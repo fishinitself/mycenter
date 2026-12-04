@@ -204,8 +204,8 @@ class ConfigProblems(unittest.TestCase):
     def write(self, text):
         with open(config.PATH, "w") as f:
             f.write(text)
-        t = time.time() + 1 + len(text) / 1000  # a new mtime each time, whatever the clock's resolution
-        os.utime(config.PATH, (t, t))
+        self._t = max(getattr(self, "_t", 0), time.time()) + 2  # a new mtime each time, 2 s on: a coarse clock (Windows) cannot merge two writes
+        os.utime(config.PATH, (self._t, self._t))
 
     def test_hand_edits(self):
         self.write('{"mail": {"unread_limit": 7}}')

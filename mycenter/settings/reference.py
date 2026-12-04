@@ -1,7 +1,7 @@
 """What the board knows about its own settings (docs/rules.md CFG-5..CFG-7), for the configure skill.
 
 reference.json lists every setting by path. This module resolves an entry to what the skill needs, from the one place
-each part already lives: the default from DEFAULTS, the text from the README's Configuration table or from the
+each part already lives: the default from DEFAULTS, the text from the Configuration table (docs/configuration.md) or from the
 Settings label and hint (the en texts of static/js/i18n.js), and the Settings tab it is on. The skill asks for one
 section at a time (mcconfig.py schema SECTION), or for the index of sections first."""
 import json, os, re
@@ -33,9 +33,9 @@ def en_texts():
 
 
 def readme_rows():
-    """{key: text} of the README's Configuration table."""
+    """{key: text} of the Configuration table (docs/configuration.md)."""
     if "readme" not in _cache:
-        with open(os.path.join(ROOT, "README.md"), encoding="utf-8") as f:
+        with open(os.path.join(ROOT, "docs", "configuration.md"), encoding="utf-8") as f:
             _cache["readme"] = dict(re.findall(r"^\| `([a-z_]+)` \| (.*) \|$", f.read(), re.M))
     return _cache["readme"]
 

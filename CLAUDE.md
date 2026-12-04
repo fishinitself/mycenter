@@ -2,7 +2,7 @@
 
 A local board of Claude Code sessions, and of everything else that waits for the user: PRs, issues and their news (Jira, GitHub, Linear), Slack, mail, the calendar and the user's own lists. It is one Python server and one HTML page, and it ships as a Claude Code plugin.
 - Read `docs/architecture.md` before larger changes.
-- `README.md` is the user's guide and the reference for config keys.
+- `README.md` is the short front page; `docs/guide.md` is the user's guide; `docs/configuration.md` is the reference for config keys (its table).
 
 ## Ground rules
 
@@ -109,7 +109,7 @@ around a test.
   - its default in `DEFAULTS` (`mycenter/settings/config.py`);
   - its entry in the reference, `mycenter/settings/reference.json`: the configure skill reads it (`mcconfig.py schema`)
     instead of the README and the code; `tests/test_reference.py` fails without it;
-  - a row or a word in the README's "Configuration" table;
+  - a row or a word in the "Configuration" table of `docs/configuration.md`;
   - a field in the Settings `SCHEMA` (`static/js/settings.js`), if the user sets it there;
   - for a new top-level key, `confgate.KNOWN` accepts it from `DEFAULTS`, so check `validate` does not flag it.
 - **Write for the reader.**

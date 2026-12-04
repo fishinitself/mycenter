@@ -1,5 +1,5 @@
 {
- "_about": "What the board knows about its own settings (docs/rules.md CFG-5..CFG-7). Per path: tab (its Settings tab), readme (the text is its row in README's Configuration table), label/hint (keys of the en texts in static/js/i18n.js), text (only where nothing else says it), part_of (described with that key), legacy (an old form and where it went), map (its keys are free: languages, prefixes, colors, models). Defaults come from DEFAULTS in config.py. tests/test_reference.py keeps it current.",
+ "_about": "What the board knows about its own settings (docs/rules.md CFG-5..CFG-7). Per path: tab (its Settings tab), readme (the text is its row in the Configuration table, docs/configuration.md), label/hint (keys of the en texts in static/js/i18n.js), text (only where nothing else says it), part_of (described with that key), legacy (an old form and where it went), map (its keys are free: languages, prefixes, colors, models). Defaults come from DEFAULTS in config.py. tests/test_reference.py keeps it current.",
  "entries": {
   "attention": {
    "tab": "lists",
