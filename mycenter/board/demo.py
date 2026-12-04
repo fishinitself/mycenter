@@ -65,8 +65,8 @@ def transcript(s, cwd, now):
 
 
 def project_dir(claude, cwd):
-    """Where Claude Code keeps a directory's transcripts: its path with every "/" and "." made "-"."""
-    return os.path.join(claude, "projects", re.sub(r"[/.]", "-", cwd))
+    """Where Claude Code keeps a directory's transcripts: its path in one folder name, every "/", "\\", ":" and "." made "-"."""
+    return os.path.join(claude, "projects", re.sub(r"[/\\.:]", "-", cwd))
 
 
 def build(root, pids, scenario=SCENARIO, now=None, home=None):
