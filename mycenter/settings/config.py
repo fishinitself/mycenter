@@ -3,6 +3,7 @@ import base64, json, os, re, shutil, subprocess, sys, time
 
 HOME = os.path.expanduser("~")
 DATA = os.environ.get("MYCENTER_HOME") or os.path.join(HOME, ".mycenter")
+CLAUDE_HOME = os.environ.get("MYCENTER_CLAUDE_HOME") or os.path.join(HOME, ".claude")  # DEMO-1: the demo's own Claude home
 os.makedirs(DATA, exist_ok=True)
 PATH = os.path.join(DATA, "config.json")
 

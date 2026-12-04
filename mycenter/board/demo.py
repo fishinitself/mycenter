@@ -1,0 +1,120 @@
+"""DEMO-1..DEMO-5: the demo board's made-up world, built from one scenario file (demo/scenario.json).
+
+build() writes a Claude home (the sessions' registry and their transcripts) and the board's own data directory (its
+config, the sessions' recaps) under one root; bin/demo starts the stand-in processes of the live sessions and the board
+on them. Times in the scenario are relative to now ("-2h30m"), so the world always looks fresh."""
+import json, os, re, subprocess, sys, time
+
+from mycenter.settings import config
+
+UNITS = {"d": 86400, "h": 3600, "m": 60, "s": 1}
+SCENARIO = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), "demo", "scenario.json")
+MODEL = "claude-opus-5-5"
+
+
+def when(rel, now):
+    """"-1d2h30m" -> now less a day, two hours and a half; "+15m" -> a quarter of an hour on."""
+    m = re.fullmatch(r"([+-])((?:\d+[dhms])+)", (rel or "").strip())
+    if not m:
+        raise ValueError(f"not a relative time: {rel!r}")
+    secs = sum(int(n) * UNITS[u] for n, u in re.findall(r"(\d+)([dhms])", m.group(2)))
+    return now + (secs if m.group(1) == "+" else -secs)
+
+
+def iso(t):
+    return time.strftime("%Y-%m-%dT%H:%M:%S", time.gmtime(t)) + ".%03dZ" % int((t % 1) * 1000)
+
+
+def _tool_input(name, arg):
+    return {"Bash": {"command": arg}, "Grep": {"pattern": arg}}.get(name, {"file_path": arg})
+
+
+def transcript(s, cwd, now):
+    """The records of a session's transcript, as Claude Code writes them, and (its last text's time, its last prompt)."""
+    sid, base = s["id"], {"sessionId": s["id"], "cwd": cwd, "gitBranch": s.get("branch") or "main", "version": "2.1.334"}
+    recs = [{"type": "custom-title", "customTitle": s["name"], "sessionId": sid}]
+    if s.get("color"):
+        recs.append({"type": "agent-color", "agentColor": s["color"], "sessionId": sid})
+    n, last_text_ts, last_prompt = 0, None, None
+    for turn in s.get("turns", []):
+        t = when(turn["at"], now)
+        if "you" in turn:
+            recs.append({**base, "type": "user", "timestamp": iso(t), "message": {"role": "user", "content": turn["you"]}})
+            last_prompt = turn["you"].strip()[:500]
+            continue
+        for i, (name, arg) in enumerate(turn.get("tools", [])):
+            n += 1
+            at = iso(t - 60 * (len(turn["tools"]) - i))
+            recs.append({**base, "type": "assistant", "timestamp": at, "message": {"role": "assistant", "model": MODEL, "content": [
+                {"type": "tool_use", "id": f"toolu_demo{n}", "name": name, "input": _tool_input(name, arg)}]}})
+            recs.append({**base, "type": "user", "timestamp": at, "message": {"role": "user", "content": [
+                {"type": "tool_result", "tool_use_id": f"toolu_demo{n}", "content": "ok"}]}})
+        recs.append({**base, "type": "assistant", "timestamp": iso(t), "message": {"role": "assistant", "model": MODEL,
+                     "content": [{"type": "text", "text": turn["claude"]}],
+                     "usage": {"input_tokens": 12000 + 9000 * n, "cache_read_input_tokens": 40000 + 15000 * n}}})
+        last_text_ts = iso(t)
+    for url in s.get("prs", []):
+        recs.append({"type": "pr-link", "prUrl": url, "sessionId": sid})
+    if s.get("pending"):  # a working session: the step that runs now
+        name, arg = s["pending"]
+        recs.append({**base, "type": "assistant", "timestamp": iso(now - 40), "message": {"role": "assistant", "model": MODEL, "content": [
+            {"type": "tool_use", "id": "toolu_demo_now", "name": name, "input": _tool_input(name, arg)}]}})
+    if s.get("away"):
+        recs.append({**base, "type": "system", "subtype": "away_summary", "content": s["away"], "timestamp": iso(now - 120)})
+    return recs, last_text_ts, last_prompt
+
+
+def project_dir(claude, cwd):
+    """Where Claude Code keeps a directory's transcripts: its path in one folder name, every "/", "\\", ":" and "." made "-"."""
+    return os.path.join(claude, "projects", re.sub(r"[/\\.:]", "-", cwd))
+
+
+def build(root, pids, scenario=SCENARIO, now=None, home=None):
+    """Write the world under root: root/claude (the Claude home) and root/data (the board's data directory). pids: the
+    stand-in process of each live session, by its id. -> {"claude", "data", "live": [ids]}."""
+    now, home = now or time.time(), home or config.HOME
+    with open(scenario, encoding="utf-8") as f:
+        sc = json.load(f)
+    claude, data = os.path.join(root, "claude"), os.path.join(root, "data")
+    os.makedirs(os.path.join(claude, "sessions"), exist_ok=True)
+    os.makedirs(data, exist_ok=True)
+    last, feed, live = {}, [], []
+    for s in sc["sessions"]:
+        cwd = os.path.join(home, sc.get("home", "work"), s.get("repo") or "project")
+        recs, text_ts, prompt = transcript(s, cwd, now)
+        d = project_dir(claude, cwd)
+        os.makedirs(d, exist_ok=True)
+        with open(os.path.join(d, s["id"] + ".jsonl"), "w", encoding="utf-8") as f:
+            f.write("\n".join(json.dumps(r, ensure_ascii=False) for r in recs) + "\n")
+        if not s.get("live"):
+            continue
+        live.append(s["id"])
+        turns = [when(t["at"], now) for t in s.get("turns", [])]
+        reg = {"pid": pids[s["id"]], "sessionId": s["id"], "cwd": cwd, "startedAt": int(when(s["started"], now) * 1000),
+               "kind": "interactive", "entrypoint": "cli", "name": s["name"], "nameSource": "user",
+               "status": "busy" if s.get("state") == "busy" else "idle",
+               "statusUpdatedAt": int((max(turns) if turns else now) * 1000), "updatedAt": int(now * 1000)}
+        with open(os.path.join(claude, "sessions", f"{pids[s['id']]}.json"), "w", encoding="utf-8") as f:
+            json.dump(reg, f)
+        rc = s.get("recap")
+        if rc:  # DEMO-4: the recaps come from the scenario, fresh (of the session's last words), so no model is asked
+            at = when(next(t["at"] for t in reversed(s["turns"]) if "claude" in t), now)
+            last[s["id"]] = {"sig": f"{text_ts or ''}|{prompt or ''}"[:300], "at": at, **rc}
+            for e in reversed(s.get("earlier", [])):
+                feed.append({"sid": s["id"], "name": s["name"], "at": when(e["at"], now), "task": rc["task"], "done": e["done"], "next": ""})
+            feed.append({"sid": s["id"], "name": s["name"], "at": at, **{k: rc[k] for k in ("task", "done", "next")}})
+    with open(os.path.join(data, "recaps.json"), "w", encoding="utf-8") as f:
+        json.dump({"last": last, "feed": sorted(feed, key=lambda x: x["at"])}, f, ensure_ascii=False)
+    cfg = {"language": "en", "theme": "aurora", "autostart": False, "radar": {"check": False, "recaps": True, "model": "haiku"}}
+    with open(os.path.join(data, "config.json"), "w", encoding="utf-8") as f:
+        json.dump(cfg, f, indent=1)
+    with open(os.path.join(root, ".mycenter-demo"), "w") as f:  # bin/demo removes only a directory with this mark
+        f.write("the MY CENTER demo's world\n")
+    return {"claude": claude, "data": data, "live": live}
+
+
+def stand_in():
+    """DEMO-3: a live session's stand-in: a process with no terminal (a session of its own), so the board sees it live
+    and nothing the board does to it reaches a tab of the user's."""
+    return subprocess.Popen([sys.executable, "-c", "import time\nwhile True: time.sleep(3600)"], start_new_session=True,
+                            stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)

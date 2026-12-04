@@ -1,0 +1,139 @@
+{
+  "about": "A made-up week of the payments team at Acme: the demo board's world (docs/rules.md DEMO-1..DEMO-5). Times are relative to now: -2h30m is two and a half hours ago.",
+  "home": "work/acme",
+  "sessions": [
+    {
+      "id": "d0000001-0000-4000-8000-000000000412",
+      "name": "PAY-412 Retry card payments on gateway timeouts",
+      "live": true, "state": "busy", "color": "blue",
+      "repo": "payments-api", "branch": "PAY-412-gateway-retries", "started": "-3h10m",
+      "turns": [
+        {"at": "-3h10m", "you": "PAY-412: card payments fail when the gateway times out after 30 s. Add retries with backoff, but never charge a card twice. Same idempotency rules as PAY-405."},
+        {"at": "-3h02m", "claude": "The gateway client gives up on the first timeout and the order is marked failed, although the gateway sometimes still charges the card. I'll retry up to three times with exponential backoff, and send the same idempotency key on every attempt so the gateway dedupes a charge that went through.", "tools": [["Read", "src/gateway/client.py"], ["Grep", "idempotency_key"]]},
+        {"at": "-2h20m", "claude": "Retries are in, with jittered backoff (0.5 s, 1 s, 2 s) and one idempotency key per payment attempt. A timeout after the gateway accepted the charge now resolves to 'paid' on the retry instead of a second charge. Opened PR #318.", "tools": [["Edit", "src/gateway/client.py"], ["Bash", "gh pr create --fill"]]},
+        {"at": "-14m", "you": "Maya asked for a test where the gateway answers 504 twice and then 200. Add it and run the suite."},
+        {"at": "-6m", "claude": "Added test_retry_after_two_504s and a fake gateway that fails twice before it answers.", "tools": [["Edit", "tests/payments/test_retries.py"]]}
+      ],
+      "pending": ["Bash", "pytest tests/payments -q"],
+      "prs": ["https://github.com/acme/payments-api/pull/318"],
+      "recap": {"task": "PAY-412: retry card payments on gateway timeouts, never charge twice", "done": "Retries with backoff and one idempotency key per attempt; PR #318 open", "next": "Run the payments suite with Maya's 504 test, then ask her to re-review", "waits": "other"},
+      "earlier": [{"at": "-2h20m", "done": "Retries with backoff in the gateway client; PR #318 opened"}, {"at": "-3h02m", "done": "Found why timeouts fail orders: the client gives up on the first one"}]
+    },
+    {
+      "id": "d0000002-0000-4000-8000-000000000405",
+      "name": "PAY-405 Idempotency keys for refunds",
+      "live": true, "state": "idle", "color": "yellow",
+      "repo": "payments-api", "branch": "PAY-405-refund-idempotency", "started": "-5h40m",
+      "turns": [
+        {"at": "-5h40m", "you": "PAY-405: a double click on Refund sometimes refunds twice. Make refunds idempotent."},
+        {"at": "-5h20m", "claude": "Refunds go out with no idempotency key at all, so two clicks within the gateway's window make two refunds. I reproduced it with two parallel requests.", "tools": [["Bash", "pytest tests/refunds -k double -q"]]},
+        {"at": "-22m", "claude": "Two ways to go:\n\n1. Reuse the payment's idempotency key with a suffix (`pay_123:refund:1`). Simple, nothing new to store, but a second partial refund needs a counter we keep in step by hand.\n2. Mint a new key per refund request and store it on the refund row. One more column, but partial refunds and retries just work.\n\nI lean to 2, since PAY-412 already stores one key per attempt. Which one do you want?"}
+      ],
+      "recap": {"task": "PAY-405: make refunds idempotent so a double click refunds once", "done": "Reproduced the double refund; two designs written up", "next": "Your choice: reuse the payment's key, or a new key per refund", "waits": "user"},
+      "earlier": [{"at": "-5h20m", "done": "Reproduced the double refund with two parallel requests"}]
+    },
+    {
+      "id": "d0000003-0000-4000-8000-000000000221",
+      "name": "Review: mobile-app#221 Biometric login",
+      "live": true, "state": "idle", "color": "purple",
+      "repo": "mobile-app", "branch": "biometric-login", "started": "-1h05m",
+      "turns": [
+        {"at": "-1h05m", "you": "Review Priya's PR https://github.com/acme/mobile-app/pull/221 (MOB-218 biometric login). Don't post anything without my OK."},
+        {"at": "-40m", "claude": "The flow works on both platforms. Three things I'd raise:\n\n- The refresh token is stored in shared preferences on Android, not in the Keystore.\n- When Face ID fails three times there is no fallback to the PIN screen.\n- No test for a revoked biometric enrollment.\n\nShall I post these as a review with 'Request changes'?", "tools": [["Bash", "gh pr diff 221"], ["Read", "android/app/src/main/java/com/acme/auth/TokenStore.kt"]]}
+      ],
+      "prs": ["https://github.com/acme/mobile-app/pull/221"],
+      "recap": {"task": "Review of mobile-app#221, biometric login (MOB-218)", "done": "Three findings drafted: token storage, no PIN fallback, a missing test", "next": "Your OK to post them as 'Request changes'", "waits": "user"},
+      "earlier": []
+    },
+    {
+      "id": "d0000004-0000-4000-8000-000000000077",
+      "name": "OPS-77 Nightly reconciliation runs 40 min late",
+      "live": true, "state": "idle", "color": "green",
+      "repo": "ledger-service", "branch": "OPS-77-reconcile-index", "started": "-1d2h",
+      "turns": [
+        {"at": "-1d2h", "you": "OPS-77: the nightly reconciliation finished at 02:45 again, it should be done by 02:05. Find out why."},
+        {"at": "-1d1h", "claude": "The time goes into one query: matching settlements to payments by (merchant_id, settled_at) scans 40M rows, because the index is on settled_at alone. The table grew 3x since March.", "tools": [["Bash", "psql -c 'EXPLAIN ANALYZE …'"]]},
+        {"at": "-20h", "claude": "Added a composite index, built concurrently. On last night's data the query takes 38 s instead of 31 min. PR #92 merged and deployed.", "tools": [["Edit", "migrations/0142_settlements_merchant_index.sql"], ["Bash", "gh pr merge 92 --squash"]]},
+        {"at": "-2h", "you": "How did last night go?"},
+        {"at": "-1h50m", "claude": "Finished at 01:58, seven minutes early. I'll keep the issue open one more night to be sure, then close OPS-77."}
+      ],
+      "prs": ["https://github.com/acme/ledger-service/pull/92"],
+      "recap": {"task": "OPS-77: nightly reconciliation runs 40 min late", "done": "Composite index added (PR #92); last night finished at 01:58", "next": "Watch tonight's run, then close OPS-77", "waits": "other"},
+      "earlier": [{"at": "-20h", "done": "Composite index added and deployed; the query takes 38 s, not 31 min"}, {"at": "-1d1h", "done": "Found the slow query: an index on settled_at alone"}]
+    },
+    {
+      "id": "d0000005-0000-4000-8000-000000000398",
+      "name": "PAY-398 Upgrade the Postgres driver",
+      "live": true, "state": "idle", "color": "cyan",
+      "repo": "payments-api", "branch": "PAY-398-pg-driver", "started": "-4h",
+      "turns": [
+        {"at": "-4h", "you": "PAY-398: bump the Postgres driver to 42.7, there is a CVE in ours."},
+        {"at": "-3h30m", "claude": "Bumped to 42.7.4 and fixed the one breaking change (prepared statement caching is now off by default; turned it back on explicitly). Unit tests pass locally. CI runs the integration suite against a real Postgres, about 25 minutes.", "tools": [["Edit", "build.gradle"], ["Bash", "./gradlew test"]]}
+      ],
+      "prs": ["https://github.com/acme/payments-api/pull/320"],
+      "recap": {"task": "PAY-398: upgrade the Postgres driver for a CVE", "done": "Driver 42.7.4, statement caching kept; unit tests green", "next": "CI's integration suite, then merge PR #320", "waits": "other"},
+      "earlier": []
+    },
+    {
+      "id": "d0000006-0000-4000-8000-000000000019",
+      "name": "DOCS-19 On-call runbook for payments",
+      "live": true, "state": "idle", "color": "orange",
+      "repo": "handbook", "branch": "DOCS-19-payments-runbook", "started": "-6h",
+      "turns": [
+        {"at": "-6h", "you": "DOCS-19: write the on-call runbook for payments: what each alert means and the first three things to check."},
+        {"at": "-4h40m", "claude": "Done: runbooks/payments.md covers the seven payment alerts, each with what it means, a dashboard link and the first three checks, plus how to pause the retry queue (from PAY-412) during a gateway outage. PR #58 merged.", "tools": [["Write", "runbooks/payments.md"], ["Bash", "gh pr merge 58 --squash"]]}
+      ],
+      "prs": ["https://github.com/acme/handbook/pull/58"],
+      "recap": {"task": "DOCS-19: on-call runbook for payments", "done": "Runbook for the seven payment alerts merged (PR #58)", "next": "Nothing left", "waits": "none"},
+      "earlier": []
+    },
+    {
+      "id": "d0000007-0000-4000-8000-000000000007",
+      "name": "Spike: an event-sourced ledger",
+      "live": true, "state": "idle", "color": "pink",
+      "repo": "ledger-service", "branch": "spike-event-ledger", "started": "-2d3h",
+      "turns": [
+        {"at": "-2d3h", "you": "Spike: could the ledger be event-sourced? I want the trade-offs, not code."},
+        {"at": "-2d1h", "claude": "Short version: event sourcing gives us an audit trail for free and makes OPS-77-style reconciliation a replay, but every report becomes a projection to keep up to date. A middle way: keep the tables, add an append-only journal of ledger events. I wrote the trade-offs in docs/spikes/event-ledger.md."}
+      ],
+      "recap": {"task": "Spike: should the ledger be event-sourced?", "done": "Trade-offs written in docs/spikes/event-ledger.md", "next": "Pick a direction when there is time", "waits": "none"},
+      "earlier": []
+    },
+    {
+      "id": "d0000101-0000-4000-8000-000000000380",
+      "name": "PAY-380 3-D Secure 2 challenge flow",
+      "live": false, "color": "blue", "repo": "payments-api", "branch": "PAY-380-3ds2", "started": "-5d",
+      "turns": [
+        {"at": "-5d", "you": "PAY-380: support the 3-D Secure 2 challenge flow for EU cards."},
+        {"at": "-4d20h", "claude": "The challenge flow is in: frictionless payments go straight through, challenged ones redirect and come back to /3ds/return. PR #301 merged."}
+      ]
+    },
+    {
+      "id": "d0000102-0000-4000-8000-000000000070",
+      "name": "OPS-70 Tune the error-rate alerts",
+      "live": false, "color": "green", "repo": "infra", "branch": "OPS-70-alerts", "started": "-9d",
+      "turns": [
+        {"at": "-9d", "you": "OPS-70: we got 40 pages last week, most of them noise. Tune the error-rate alerts."},
+        {"at": "-8d22h", "claude": "Moved four alerts from 'any error' to a 5-minute error rate over 2%, and made the card-declined ones a daily report instead of a page. Last week's data would have paged 6 times instead of 40."}
+      ]
+    },
+    {
+      "id": "d0000103-0000-4000-8000-000000000210",
+      "name": "MOB-210 Crash on Android 15 when the camera is denied",
+      "live": false, "color": "purple", "repo": "mobile-app", "branch": "MOB-210-camera", "started": "-12d",
+      "turns": [
+        {"at": "-12d", "you": "MOB-210: the app crashes on Android 15 when the user denies the camera on the card-scan screen."},
+        {"at": "-11d23h", "claude": "The scanner assumed the permission was granted. It now shows the manual card entry instead. Released in 4.18.2."}
+      ]
+    },
+    {
+      "id": "d0000104-0000-4000-8000-000000000001",
+      "name": "Onboarding: a tour of the payments code",
+      "live": false, "color": "orange", "repo": "payments-api", "branch": "main", "started": "-20d",
+      "turns": [
+        {"at": "-20d", "you": "I'm new on the payments team. Give me a tour of this codebase: the main flows and where they live."},
+        {"at": "-19d23h", "claude": "Four flows matter: authorize (src/payments/authorize.py), capture, refund and the nightly reconciliation in ledger-service. A payment's life is in the payments table with an append-only status history."}
+      ]
+    }
+  ]
+}

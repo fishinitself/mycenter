@@ -143,6 +143,14 @@ If the settings window is open while Claude changes the config, **Save** says so
 
 Every key of the config file is in [configuration.md](configuration.md).
 
+## Demo
+
+`python3 bin/demo.py [--port 7790] [--dir DIR]` runs the board on a made-up world: the payments team of a company
+called Acme, with live sessions in every state (one working, two waiting for an answer, others done), their recaps and
+the archive. It has its own data directory, its own Claude home and its own port, so your board, sessions and sources
+are not touched. A live session of the demo is a stand-in process with no terminal: going to it or typing into it
+reaches no tab of yours. The world is `demo/scenario.json`; times in it are relative to now. Ctrl+C stops it all.
+
 ## What it shows
 
 - **Live sessions.** Read from `~/.claude/sessions/<pid>.json`, the Claude Code registry with name, status and cwd. Each card also shows:

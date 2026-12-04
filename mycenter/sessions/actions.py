@@ -6,7 +6,7 @@ from ..settings import i18n
 from . import ops, terminals
 from ..services import connections
 from ..settings.i18n import UserError
-from .core import DATA, HOME, config
+from .core import DATA, config
 from ..services import issuekeys
 
 STATE_PATH = os.path.join(DATA, "state.json")
@@ -89,7 +89,7 @@ def pending(sid=None):
 
 # /model and /effort also save themselves as Claude Code's defaults for new sessions; the board changes
 # only the one session, so it puts these settings back afterwards.
-CLAUDE_SETTINGS = os.path.join(HOME, ".claude", "settings.json")
+CLAUDE_SETTINGS = os.path.join(cfgmod.CLAUDE_HOME, "settings.json")
 DEFAULT_KEYS = ("model", "modelSettings", "effortLevel")
 _MISSING = object()
 

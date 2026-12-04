@@ -1,0 +1,62 @@
+#!/usr/bin/env python3
+"""The MY CENTER demo (docs/rules.md DEMO-1..DEMO-5): the board on a made-up world, beside yours and apart from it.
+
+    python3 bin/demo.py [--port 7790] [--dir DIR]
+
+It builds the world of demo/scenario.json in DIR (by default a folder in the system's temp directory), starts a
+stand-in process for each live session and the board on them, prints the page's address, and stops it all on Ctrl+C.
+Your board, its data, your sessions and your sources are not touched."""
+import argparse, os, shutil, signal, socket, subprocess, sys, tempfile, time
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, ROOT)
+from mycenter.board import demo  # noqa: E402
+
+
+def free(port):
+    with socket.socket() as s:
+        return s.connect_ex(("127.0.0.1", port)) != 0
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
+    ap.add_argument("--port", type=int, default=7790)
+    ap.add_argument("--dir", default=os.path.join(tempfile.gettempdir(), "mycenter-demo"))
+    a = ap.parse_args()
+    if not free(a.port):
+        sys.exit(f"port {a.port} is taken: --port another")
+    if os.path.exists(a.dir):
+        if not os.path.exists(os.path.join(a.dir, ".mycenter-demo")):
+            sys.exit(f"{a.dir} exists and is not a demo's world: --dir another")
+        shutil.rmtree(a.dir)
+    procs = []
+
+    def stop(*_):
+        for p in procs:
+            p.terminate()
+        sys.exit(0)
+    signal.signal(signal.SIGINT, stop)
+    signal.signal(signal.SIGTERM, stop)
+    with open(demo.SCENARIO, encoding="utf-8") as f:
+        import json
+        live = [s["id"] for s in json.load(f)["sessions"] if s.get("live")]
+    pids = {}
+    for sid in live:
+        p = demo.stand_in()
+        procs.append(p)
+        pids[sid] = p.pid
+    w = demo.build(a.dir, pids)
+    env = {**os.environ, "MYCENTER_HOME": w["data"], "MYCENTER_CLAUDE_HOME": w["claude"], "MYCENTER_PORT": str(a.port)}
+    procs.append(subprocess.Popen([sys.executable, os.path.join(ROOT, "server.py")], env=env, start_new_session=True))
+    for _ in range(120):
+        if not free(a.port):
+            break
+        time.sleep(0.5)
+    print(f"MY CENTER demo: http://127.0.0.1:{a.port}  ({len(live)} live sessions; the world is in {a.dir}; Ctrl+C stops it)", flush=True)
+    while all(p.poll() is None for p in procs):
+        time.sleep(1)
+    stop()
+
+
+if __name__ == "__main__":
+    main()
