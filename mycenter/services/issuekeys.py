@@ -47,10 +47,15 @@ def key_re():
         return re.compile(r"\b(?:" + "|".join(re.escape(p) for p in prefixes) + r")-\d{1,6}\b")
     generic = re.compile(r"\b[A-Z][A-Z0-9]{1,9}-\d{1,6}\b")
 
-    class _Generic:  # same findall() interface, minus the stop-list
+    class _Generic:  # the findall() and fullmatch() of a compiled pattern, minus the stop-list
         @staticmethod
         def findall(text):
             return [k for k in generic.findall(text) if k.split("-")[0] not in config.NOT_KEYS]
+
+        @staticmethod
+        def fullmatch(text):
+            m = generic.fullmatch(text or "")
+            return m if m and m.group(0).split("-")[0] not in config.NOT_KEYS else None
     return _Generic
 
 
