@@ -1,0 +1,96 @@
+#!/usr/bin/env python3
+"""The plugin's MCP tool server (MCP-1..MCP-5): gives a Claude Code session the board's tools.
+
+A thin client over stdio (JSON-RPC, one message a line): it answers the handshake by itself, and sends each tool call
+to the running board with the session's parent processes, so the board knows which session asks. Its list of tools is
+fixed; what a tool answers is decided by the board, so a session started before a board update gets the new answers.
+Standard library only; runs under the system's python3 too."""
+import json, os, subprocess, sys, urllib.request
+
+PORT = int(os.environ.get("MYCENTER_PORT", "7777"))
+DATA = os.environ.get("MYCENTER_HOME") or os.path.join(os.path.expanduser("~"), ".mycenter")
+DOWN = "The MY CENTER board does not answer (it may be stopped); go on without it."
+
+# MCP-3: when Claude asks, said in the server's instructions and in the tools' descriptions
+INSTRUCTIONS = ("MY CENTER is the user's board of all their Claude Code sessions and what each works on. When the user "
+                "gives you an issue to work on (a key like ABC-123), call who_works_on once for that key before you start, "
+                "not for every key you merely see. If another live session works on it, tell the user and offer to go "
+                "there (go_to_session) before doing any of the work. When you go on with the key here, call take_key.")
+KEY = {"type": "object", "properties": {"key": {"type": "string", "description": "The issue key, like ABC-123"}}, "required": ["key"]}
+TOOLS = [
+    {"name": "who_works_on", "inputSchema": KEY,
+     "description": "Which other Claude sessions work on an issue key, with their state, branch and pull requests; else the "
+                    "last closed session that did. Call it once when the user gives you the key to work on, before you start."},
+    {"name": "go_to_session", "inputSchema": {"type": "object", "properties": {"session": {"type": "string", "description": "The session id who_works_on gave"}}, "required": ["session"]},
+     "description": "Bring another live session's terminal tab (or its Claude app window) forward. Only when the user agrees to go there."},
+    {"name": "what_waits_for_me", "inputSchema": {"type": "object", "properties": {}},
+     "description": "What waits for the user now, as the board shows it: the sessions that wait for them, their pull "
+                    "requests and reviews, mail, Jira questions and lists. Call it when the user asks what waits for them."},
+    {"name": "take_key", "inputSchema": KEY,
+     "description": "Tell the board this session works on the issue key, so its card shows the key as its own task. "
+                    "Call it when you go on with a key the user gave you; the user can unlink it on the board."},
+]
+
+
+def parents():
+    """This process's ancestors, nearest first: the board finds the session among them (a shell may stand between)."""
+    out, pid = [], os.getppid()
+    for _ in range(12):
+        if pid <= 1:
+            break
+        out.append(pid)
+        try:
+            pid = int(subprocess.run(["ps", "-o", "ppid=", "-p", str(pid)], capture_output=True, text=True, timeout=3).stdout.strip() or 0)
+        except Exception:
+            break
+    return out
+
+
+def board(tool, args):
+    with open(os.path.join(DATA, "token")) as f:
+        token = f.read().strip()
+    req = urllib.request.Request(f"http://127.0.0.1:{PORT}/api/mcp/{tool}", data=json.dumps({"pids": parents(), "args": args}).encode(),
+                                 headers={"Content-Type": "application/json", "X-Token": token})
+    with urllib.request.urlopen(req, timeout=10) as r:
+        return json.load(r).get("text") or ""
+
+
+def handle(msg, ask=board):
+    """One JSON-RPC message -> the reply, or None for a notification."""
+    m, mid, p = msg.get("method"), msg.get("id"), msg.get("params") or {}
+    if mid is None:
+        return None
+    if m == "initialize":
+        res = {"protocolVersion": p.get("protocolVersion") or "2025-06-18", "capabilities": {"tools": {}},
+               "serverInfo": {"name": "mycenter", "version": "1"}, "instructions": INSTRUCTIONS}
+    elif m == "tools/list":
+        res = {"tools": TOOLS}
+    elif m == "tools/call":
+        try:
+            text = ask(p.get("name"), p.get("arguments") or {})
+        except Exception:  # MCP-1: a board that does not answer is said in plain words, the session goes on
+            text = DOWN
+        res = {"content": [{"type": "text", "text": text}]}
+    elif m == "ping":
+        res = {}
+    else:
+        return {"jsonrpc": "2.0", "id": mid, "error": {"code": -32601, "message": "Method not found: " + str(m)}}
+    return {"jsonrpc": "2.0", "id": mid, "result": res}
+
+
+def main():
+    for line in sys.stdin:
+        line = line.strip()
+        if not line:
+            continue
+        try:
+            reply = handle(json.loads(line))
+        except Exception as ex:
+            reply = {"jsonrpc": "2.0", "id": None, "error": {"code": -32700, "message": str(ex)}}
+        if reply is not None:
+            sys.stdout.write(json.dumps(reply) + "\n")
+            sys.stdout.flush()
+
+
+if __name__ == "__main__":
+    main()

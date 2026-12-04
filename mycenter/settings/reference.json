@@ -1,0 +1,750 @@
+{
+ "_about": "What the board knows about its own settings (docs/rules.md CFG-5..CFG-7). Per path: tab (its Settings tab), readme (the text is its row in README's Configuration table), label/hint (keys of the en texts in static/js/i18n.js), text (only where nothing else says it), part_of (described with that key), legacy (an old form and where it went), map (its keys are free: languages, prefixes, colors, models). Defaults come from DEFAULTS in config.py. tests/test_reference.py keeps it current.",
+ "entries": {
+  "attention": {
+   "tab": "lists",
+   "readme": true
+  },
+  "attention.rules": {
+   "tab": "lists",
+   "label": "fAttnRules",
+   "hint": "h_attnRules"
+  },
+  "attention.rules[].action": {
+   "tab": "lists",
+   "text": "What the rule does: \"me\" (into the tiles), \"fyi\" (out of the tiles, still in its list) or \"hide\" (out of the Radar, into the \"hidden by rules\" pill). The first matching rule wins."
+  },
+  "attention.rules[].key": {
+   "tab": "lists",
+   "text": "A condition on its issue key: a pattern or a list of them (any matches). mcconfig.py explain-* shows how an item looks to the rules (seen_as)."
+  },
+  "attention.rules[].newer_than": {
+   "tab": "lists",
+   "text": "A condition: the item is newer than this many days."
+  },
+  "attention.rules[].note": {
+   "tab": "lists",
+   "text": "Why the rule exists, in the user's words."
+  },
+  "attention.rules[].older_than": {
+   "tab": "lists",
+   "text": "A condition: the item is older than this many days."
+  },
+  "attention.rules[].source": {
+   "tab": "lists",
+   "text": "Where the rule applies: a feed (\"prs\", \"calendar\", \"slack\", \"linear\") or a list's title (\"Jira\"), or a list of them; empty = everywhere."
+  },
+  "attention.rules[].state": {
+   "tab": "lists",
+   "text": "A condition on how the board itself filed the item, in that source's values (the editor in Settings → Lists offers them)."
+  },
+  "attention.rules[].text": {
+   "tab": "lists",
+   "text": "A condition on its title or text (prefer a narrower condition): a pattern or a list of them (any matches). mcconfig.py explain-* shows how an item looks to the rules (seen_as)."
+  },
+  "attention.rules[].where": {
+   "tab": "lists",
+   "text": "A condition on where the item is: a project, a repository, a channel, a mailbox: a pattern or a list of them (any matches). mcconfig.py explain-* shows how an item looks to the rules (seen_as)."
+  },
+  "attention.rules[].who": {
+   "tab": "lists",
+   "text": "A condition on who it is from: an author, a sender: a pattern or a list of them (any matches). mcconfig.py explain-* shows how an item looks to the rules (seen_as)."
+  },
+  "auto_colors_exclude": {
+   "tab": "sessions",
+   "readme": true
+  },
+  "autostart": {
+   "tab": "general",
+   "readme": true,
+   "hint": "h_autostart",
+   "label": "setAutostart"
+  },
+  "bitbucket": {
+   "tab": "sources",
+   "readme": true
+  },
+  "bitbucket.password": {
+   "tab": "sources",
+   "label": "fPassword",
+   "hint": "h_password"
+  },
+  "bitbucket.url": {
+   "tab": "sources",
+   "label": "fUrl",
+   "hint": "h_bbUrl"
+  },
+  "bitbucket.user": {
+   "tab": "sources",
+   "label": "fUser",
+   "hint": "h_user"
+  },
+  "calendar": {
+   "tab": "calendar",
+   "readme": true,
+   "label": "fCalEnabled"
+  },
+  "calendar.interval": {
+   "tab": "calendar",
+   "label": "fInterval"
+  },
+  "calendar.join_patterns": {
+   "tab": "calendar",
+   "label": "fJoin",
+   "hint": "fJoinHint"
+  },
+  "calendar.remind_minutes": {
+   "tab": "calendar",
+   "label": "fRemind"
+  },
+  "calendar.workday": {
+   "tab": "calendar",
+   "hint": "h_time",
+   "text": "The workday as [start, end], e.g. [\"09:00\", \"18:00\"]: the day strip and the free windows."
+  },
+  "colors": {
+   "tab": "sessions",
+   "readme": true
+  },
+  "configure_model": {
+   "tab": "json",
+   "readme": true
+  },
+  "context_window": {
+   "tab": "sessions",
+   "readme": true,
+   "map": true
+  },
+  "dir_by_prefix": {
+   "tab": "workspace",
+   "readme": true,
+   "map": true
+  },
+  "efforts": {
+   "tab": "sessions",
+   "label": "sxEfforts",
+   "part_of": "new_session"
+  },
+  "exchange": {
+   "tab": "sources",
+   "readme": true
+  },
+  "exchange.auth": {
+   "tab": "sources",
+   "label": "fEwsAuth",
+   "hint": "h_ewsAuth"
+  },
+  "exchange.ews_url": {
+   "tab": "sources",
+   "label": "fEwsUrl",
+   "hint": "fEwsUrlHint"
+  },
+  "exchange.password": {
+   "tab": "sources",
+   "label": "fPassword",
+   "hint": "h_password"
+  },
+  "exchange.read_mail": {
+   "tab": "sources",
+   "label": "fReadMail",
+   "hint": "h_readMail"
+  },
+  "exchange.user": {
+   "tab": "sources",
+   "label": "fUser",
+   "hint": "h_user"
+  },
+  "exchange.web_url": {
+   "tab": "sources",
+   "label": "fWebUrl",
+   "hint": "fWebUrlHint"
+  },
+  "github": {
+   "tab": "sources",
+   "readme": true
+  },
+  "github.cli": {
+   "tab": "sources",
+   "label": "fCli",
+   "hint": "h_ghCli"
+  },
+  "gmail": {
+   "tab": "sources",
+   "readme": true
+  },
+  "gmail[].password": {
+   "tab": "sources",
+   "label": "fGmailPass",
+   "hint": "h_gmailPass"
+  },
+  "gmail[].read_mail": {
+   "tab": "sources",
+   "label": "fReadMail",
+   "hint": "h_readMail"
+  },
+  "gmail[].user": {
+   "tab": "sources",
+   "label": "fGmailUser",
+   "hint": "h_gmailUser"
+  },
+  "handoff_model": {
+   "tab": "json",
+   "readme": true
+  },
+  "handover_days": {
+   "tab": "json",
+   "readme": true
+  },
+  "ical": {
+   "tab": "sources",
+   "readme": true
+  },
+  "ical[].email": {
+   "tab": "sources",
+   "label": "fIcalEmail",
+   "hint": "h_icalEmail"
+  },
+  "ical[].name": {
+   "tab": "sources",
+   "label": "fIcalName",
+   "hint": "h_icalName"
+  },
+  "ical[].url": {
+   "tab": "sources",
+   "label": "fIcalUrl",
+   "hint": "h_icalUrl"
+  },
+  "issues": {
+   "tab": "lists",
+   "readme": true,
+   "legacy": "read and saved as the GitHub list: lists[] with \"preset\": \"github\""
+  },
+  "jira": {
+   "tab": "sources",
+   "readme": true
+  },
+  "jira[].password": {
+   "tab": "sources",
+   "label": "fPassword",
+   "hint": "h_password"
+  },
+  "jira[].prefixes": {
+   "tab": "sources",
+   "label": "fPrefixes",
+   "hint": "h_prefixes"
+  },
+  "jira[].url": {
+   "tab": "sources",
+   "label": "fUrl",
+   "hint": "h_jiraUrl"
+  },
+  "jira[].user": {
+   "tab": "sources",
+   "label": "fUser",
+   "hint": "h_user"
+  },
+  "key_prefixes": {
+   "tab": "general",
+   "readme": true,
+   "hint": "h_keyPrefixes",
+   "label": "setKeyPrefixes"
+  },
+  "language": {
+   "tab": "general",
+   "readme": true,
+   "label": "setLanguage"
+  },
+  "linear": {
+   "tab": "sources",
+   "readme": true
+  },
+  "linear[].api_key": {
+   "tab": "sources",
+   "label": "fLinearKey",
+   "hint": "h_linearKey"
+  },
+  "linear[].ask_patterns": {
+   "tab": "sources",
+   "label": "fAsk",
+   "hint": "h_ask"
+  },
+  "linear[].days": {
+   "tab": "sources",
+   "label": "fSlackDays"
+  },
+  "linear[].name": {
+   "tab": "sources",
+   "label": "fSlackName",
+   "hint": "h_slackName"
+  },
+  "lists": {
+   "tab": "lists",
+   "readme": true,
+   "hint": "h_lists",
+   "label": "fLists"
+  },
+  "lists[].about": {
+   "tab": "lists",
+   "label": "fListAbout",
+   "hint": "h_listAbout"
+  },
+  "lists[].ask_patterns": {
+   "tab": "lists",
+   "label": "fAsk",
+   "hint": "h_ask"
+  },
+  "lists[].jira_rules.ask_patterns": {
+   "tab": "lists",
+   "text": "The Jira list's own setting: what counts as a question (regex); empty list = any word."
+  },
+  "lists[].jira_rules.bot_patterns": {
+   "tab": "lists",
+   "text": "The Jira list's own setting: authors that are bots (regex)."
+  },
+  "lists[].jira_rules.skip_done": {
+   "tab": "lists",
+   "text": "The Jira list's own setting: skip issues that are done (default true)."
+  },
+  "lists[].jira_rules.sources": {
+   "tab": "lists",
+   "text": "The Jira list's own setting: which Jira events count as news (comments that mention me, assignments, ...)."
+  },
+  "lists[].match.github": {
+   "tab": "lists",
+   "label": "fListGithub",
+   "hint": "h_listGithub"
+  },
+  "lists[].match.github_project": {
+   "tab": "lists",
+   "label": "fListGhProject",
+   "hint": "h_listGhProject"
+  },
+  "lists[].match.github_project_query": {
+   "tab": "lists",
+   "label": "fListGhQuery",
+   "hint": "h_listGhQuery"
+  },
+  "lists[].match.github_project_view": {
+   "tab": "lists",
+   "label": "fListGhView",
+   "hint": "h_listGhView"
+  },
+  "lists[].match.jira": {
+   "tab": "lists",
+   "label": "fListJira",
+   "hint": "h_listJira"
+  },
+  "lists[].match.jira_instance": {
+   "tab": "lists",
+   "label": "fListJiraInst"
+  },
+  "lists[].match.linear": {
+   "tab": "lists",
+   "label": "fListLinear",
+   "hint": "h_listLinear"
+  },
+  "lists[].match.linear_filter": {
+   "tab": "lists",
+   "text": "A Linear issue filter (GraphQL IssueFilter as JSON) for the list.",
+   "map": true
+  },
+  "lists[].match.linear_view": {
+   "tab": "lists",
+   "text": "A Linear saved view's id (from mcconfig.py choices linear): the list shows its issues."
+  },
+  "lists[].match.linear_workspace": {
+   "tab": "lists",
+   "text": "Which Linear workspace (its name in Sources) the view or filter belongs to."
+  },
+  "lists[].match.slack": {
+   "tab": "lists",
+   "label": "fListSlack",
+   "hint": "h_listSlack"
+  },
+  "lists[].news.comments": {
+   "tab": "lists",
+   "label": "fListComments"
+  },
+  "lists[].news.new": {
+   "tab": "lists",
+   "label": "fListNew"
+  },
+  "lists[].news.status": {
+   "tab": "lists",
+   "label": "fListStatus"
+  },
+  "lists[].preset": {
+   "tab": "lists",
+   "text": "A built-in list: \"mail\" (the Mail list), \"jira\" (Jira news), \"github\" (GitHub issues)."
+  },
+  "lists[].rules": {
+   "tab": "lists",
+   "label": "fListRules",
+   "hint": "h_listRules"
+  },
+  "lists[].rules[].news": {
+   "tab": "lists",
+   "text": "A condition on the kind of news: \"new\", \"comments\" or \"status\"."
+  },
+  "lists[].rules[].to": {
+   "tab": "lists",
+   "text": "Where a matching item goes: \"waits\" (the tiles), \"hide\", or a pill's name. The first matching rule wins; without rules news goes into the list's pill."
+  },
+  "lists[].rules[].verdict": {
+   "tab": "lists",
+   "text": "A condition on the source's own judgment of the item: Jira waits | fyi; GitHub waits | assigned | mine | involved; the Mail list's groups (waits, flagged, work, cc, robot, noise). The conditions of attention.rules[] work here too."
+  },
+  "lists[].title": {
+   "tab": "lists",
+   "label": "fListTitle",
+   "hint": "h_listTitle"
+  },
+  "lists[].waits": {
+   "tab": "lists",
+   "label": "fListWaits",
+   "hint": "h_listWaits"
+  },
+  "mail": {
+   "tab": "mail",
+   "readme": true,
+   "label": "fMailEnabled"
+  },
+  "mail.interval": {
+   "tab": "mail",
+   "label": "fInterval"
+  },
+  "mail.my_names": {
+   "tab": "mail",
+   "label": "fMyNames",
+   "hint": "fMyNamesHint"
+  },
+  "mail.robot_patterns": {
+   "tab": "mail",
+   "label": "fRobotSenders",
+   "hint": "h_robotSenders"
+  },
+  "mail.rules": {
+   "tab": "mail",
+   "legacy": "the mail rules of a board that was a mail client (here or as the Mail list's mail_rules): read once, as robots' senders and mailboxes left out (MAIL-6); the rest is dropped"
+  },
+  "mail.unread_limit": {
+   "tab": "mail",
+   "label": "fUnreadLimit"
+  },
+  "models": {
+   "tab": "sessions",
+   "label": "sxModels",
+   "part_of": "new_session"
+  },
+  "new_session": {
+   "tab": "sessions",
+   "readme": true
+  },
+  "new_session.effort": {
+   "tab": "sessions",
+   "label": "sxEffort",
+   "text": "The effort of new sessions (claude --effort); empty = the model's default; one of efforts."
+  },
+  "new_session.model": {
+   "tab": "sessions",
+   "label": "sxModel",
+   "text": "The model of new sessions (claude --model); empty = Claude Code's own; one of models."
+  },
+  "new_session.permission_mode": {
+   "tab": "sessions",
+   "label": "sxPerm",
+   "text": "The permission mode of new sessions (claude --permission-mode); empty = Claude Code's own; one of permission_modes. A resumed session keeps its own."
+  },
+  "open_in": {
+   "tab": "sessions",
+   "readme": true
+  },
+  "permission_modes": {
+   "tab": "sessions",
+   "part_of": "new_session",
+   "text": "The permission modes the Sessions tab offers for new sessions (claude --permission-mode); bypassPermissions is left out on purpose."
+  },
+  "picker": {
+   "tab": "picker",
+   "readme": true,
+   "hint": "h_taskGroups",
+   "label": "fTaskGroups"
+  },
+  "picker[].board": {
+   "tab": "picker",
+   "text": "Jira: the board id whose active sprint \"sprint\" shows (mcconfig.py choices jira offers the boards)."
+  },
+  "picker[].effort": {
+   "tab": "picker",
+   "text": "The effort of sessions started from this group; overrides new_session.effort."
+  },
+  "picker[].exclude_previous": {
+   "tab": "picker",
+   "text": "Leave out the issues an earlier group already shows."
+  },
+  "picker[].instance": {
+   "tab": "picker",
+   "text": "Jira only: which instance (its host, as in Sources) when there are several."
+  },
+  "picker[].jira": {
+   "tab": "picker",
+   "legacy": "an older Jira group's instance: read as \"source\": \"jira\" with \"instance\""
+  },
+  "picker[].jql": {
+   "tab": "picker",
+   "legacy": "an older Jira group's query: read as \"query\" with \"show\": \"custom\""
+  },
+  "picker[].limit": {
+   "tab": "picker",
+   "text": "How many issues the group shows at most."
+  },
+  "picker[].model": {
+   "tab": "picker",
+   "text": "The model of sessions started from this group; overrides new_session.model."
+  },
+  "picker[].project": {
+   "tab": "picker",
+   "text": "GitHub: the project as \"owner/number\" (or its URL) for \"sprint\" and \"project\"; reading projects needs gh's read:project scope."
+  },
+  "picker[].query": {
+   "tab": "picker",
+   "text": "The group's own query: JQL for Jira (\"custom\"), a GitHub search, or a GitHub project filter (with \"sprint\"/\"project\", instead of assignee:@me)."
+  },
+  "picker[].scope": {
+   "tab": "picker",
+   "text": "GitHub: where to look, e.g. \"org:my-org\" or \"repo:me/app\"."
+  },
+  "picker[].show": {
+   "tab": "picker",
+   "text": "What the group shows: \"mine\" (my open issues), \"sprint\" (the active sprint of a Jira board, a Linear team's cycle, a GitHub project's current iteration), \"project\" (a GitHub project's items), \"following\", \"created\", or \"custom\" (its own query)."
+  },
+  "picker[].source": {
+   "tab": "picker",
+   "text": "Which tracker the group reads: \"jira\", \"github\" or \"linear\"."
+  },
+  "picker[].team": {
+   "tab": "picker",
+   "text": "Linear: the team key whose active cycle \"sprint\" shows, e.g. \"ENG\"."
+  },
+  "picker[].title": {
+   "tab": "picker",
+   "text": "The group's name in the Tasks window, a text or {language: text} (e.g. {\"ru\": ..., \"en\": ...}); {sprint} in it is the sprint's or iteration's name.",
+   "map": true
+  },
+  "picker[].view": {
+   "tab": "picker",
+   "text": "GitHub: the number of the project's view (as in its URL, …/views/3) whose filter \"project\" follows."
+  },
+  "prs": {
+   "tab": "prs",
+   "readme": true,
+   "label": "fPrsEnabled"
+  },
+  "prs.ack_patterns": {
+   "tab": "prs",
+   "label": "fAck",
+   "hint": "h_ack"
+  },
+  "prs.bitbucket": {
+   "tab": "prs",
+   "text": "false: no pull requests from Bitbucket (on when the bitbucket source is configured)."
+  },
+  "prs.bitbucket_user": {
+   "tab": "prs",
+   "label": "fBbUser"
+  },
+  "prs.bot_patterns": {
+   "tab": "prs",
+   "label": "fBots",
+   "hint": "h_bots"
+  },
+  "prs.github": {
+   "tab": "prs",
+   "text": "false: no pull requests from GitHub; or an object with the GitHub searches (author_query, review_query) and its own interval."
+  },
+  "prs.github.author_query": {
+   "tab": "prs",
+   "label": "fGhAuthor",
+   "hint": "h_ghQuery"
+  },
+  "prs.github.interval": {
+   "tab": "prs",
+   "text": "Seconds between GitHub polls (at least 60, default 180): GitHub's GraphQL budget is shared with everything the user runs with gh."
+  },
+  "prs.github.review_query": {
+   "tab": "prs",
+   "label": "fGhReview",
+   "hint": "h_ghQuery"
+  },
+  "prs.interval": {
+   "tab": "prs",
+   "label": "fInterval"
+  },
+  "prs.summary_block": {
+   "tab": "prs",
+   "label": "fSummaryBlock",
+   "hint": "h_summaryBlock"
+  },
+  "prs.summary_pattern": {
+   "tab": "prs",
+   "label": "fSummary",
+   "hint": "h_summary"
+  },
+  "query_model": {
+   "tab": "json",
+   "readme": true
+  },
+  "questions": {
+   "tab": "lists",
+   "readme": true,
+   "legacy": "read and saved as the Jira list: lists[] with \"preset\": \"jira\""
+  },
+  "questions.sources": {
+   "tab": "lists",
+   "legacy": "lists[].jira_rules.sources of the Jira list"
+  },
+  "quiet_days": {
+   "tab": "json",
+   "readme": true
+  },
+  "radar": {
+   "tab": "radar",
+   "readme": true,
+   "label": "tab_radar"
+  },
+  "radar.check": {
+   "tab": "radar",
+   "label": "fRadarCheck",
+   "hint": "h_radarCheck"
+  },
+  "radar.recaps": {
+   "tab": "radar",
+   "label": "fRadarRecaps",
+   "hint": "h_radarRecaps"
+  },
+  "radar.days": {
+   "tab": "radar",
+   "label": "fRadarDays",
+   "hint": "h_radarDays"
+  },
+  "radar.hide_done": {
+   "tab": "radar",
+   "label": "fRadarHideDone",
+   "hint": "h_radarHideDone"
+  },
+  "radar.model": {
+   "tab": "radar",
+   "label": "fRadarModel",
+   "hint": "h_radarModel"
+  },
+  "radar.place": {
+   "tab": "radar",
+   "label": "fRadarPlace",
+   "hint": "h_radarPlace"
+  },
+  "radar.place.answer": {
+   "tab": "radar",
+   "label": "rsAct_answer",
+   "part_of": "radar.place"
+  },
+  "radar.place.meeting": {
+   "tab": "radar",
+   "label": "rsAct_meeting",
+   "part_of": "radar.place"
+  },
+  "radar.place.message": {
+   "tab": "radar",
+   "label": "rsAct_message",
+   "part_of": "radar.place"
+  },
+  "radar.place.mypr": {
+   "tab": "radar",
+   "label": "rsAct_mypr",
+   "part_of": "radar.place"
+  },
+  "radar.place.review": {
+   "tab": "radar",
+   "label": "rsAct_review",
+   "part_of": "radar.place"
+  },
+  "roots": {
+   "tab": "workspace",
+   "readme": true
+  },
+  "slack": {
+   "tab": "sources",
+   "readme": true
+  },
+  "slack[].ask_patterns": {
+   "tab": "sources",
+   "label": "fAsk",
+   "hint": "h_ask"
+  },
+  "slack[].days": {
+   "tab": "sources",
+   "label": "fSlackDays"
+  },
+  "slack[].name": {
+   "tab": "sources",
+   "label": "fSlackName",
+   "hint": "h_slackName"
+  },
+  "slack[].token": {
+   "tab": "sources",
+   "label": "fSlackToken",
+   "hint": "h_slackToken"
+  },
+  "tab_color": {
+   "tab": "sessions",
+   "label": "sxTabColor",
+   "part_of": "colors"
+  },
+  "tab_colors": {
+   "tab": "json",
+   "part_of": "colors",
+   "text": "RGB overrides of the session colors for iTerm2 tabs, e.g. {\"red\": [214, 69, 47]}.",
+   "map": true
+  },
+  "task_prompt": {
+   "tab": "sessions",
+   "readme": true
+  },
+  "teamcity": {
+   "tab": "sources",
+   "readme": true
+  },
+  "teamcity[].cli": {
+   "tab": "sources",
+   "label": "fCli",
+   "hint": "h_tcCli"
+  },
+  "teamcity[].token": {
+   "tab": "sources",
+   "label": "fToken",
+   "hint": "h_tcToken"
+  },
+  "teamcity[].url": {
+   "tab": "sources",
+   "label": "fUrl",
+   "hint": "h_tcUrl"
+  },
+  "theme": {
+   "tab": "general",
+   "readme": true,
+   "label": "setTheme"
+  },
+  "workspace": {
+   "tab": "workspace",
+   "readme": true
+  },
+  "workspace.housekeeping_days": {
+   "tab": "workspace",
+   "label": "fWsHousekeep",
+   "hint": "h_wsHousekeep"
+  },
+  "workspace.worktree_path": {
+   "tab": "workspace",
+   "legacy": "no longer used: a task's place is <worktree_root>/<KEY>, its repositories <worktree_root>/<KEY>/<repo> (docs/rules.md S-6)"
+  }
+ }
+}

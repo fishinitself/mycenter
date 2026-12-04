@@ -1,0 +1,595 @@
+// ---- pull requests ----
+let PRS = null;
+const PR_BY_URL = new Map();
+function whoList(w) { return (w || []).join(", "); }
+function prReason(r) {
+  const k = "r_" + r.code;
+  if (r.code === "threads") return t(k, r.n, whoList(r.who));
+  if (r.code === "tasks") return t(k, r.n);
+  if (r.code === "summary") return t(k, whoList(r.who), r.verdict);
+  if (r.code === "merge_check") return r.text;  // the platform's own words
+  if (r.code === "others_review") return (r.states || []).map(x => t("r_other_" + x.state, x.who)).join(", ");  // RAD-2: who else is on it
+  if ((r.code === "ci_failed" || r.code === "ci_running") && r.who) return t(k + "_req", whoList(r.who));
+  return t(k, whoList(r.who));
+}
+function prEvent(e, role) {  // role: a PR I review names its column as reviews do ("✔ I approved")
+  if (e.code === "ev_category") return t("ev_category", t((role === "reviewer" ? "rcat_" : "cat_") + e.to));
+  if (e.code === "ev_comments") return t("ev_comments", e.n);
+  if (e.mine && (e.code === "ev_approved" || e.code === "ev_changes")) return t(e.code + "_me");  // my own review: "you approved", not my login
+  return t(e.code, e.who || "");
+}
+function prCatLabel(pr) { return pr.role === "reviewer" ? t("rcat_" + pr.category) : t("cat_" + pr.category); }
+// a PR's state as a colored dot (my PRs): waits for me, not ready, checks, in review, ready to merge
+const CAT_COLOR = {me: "var(--me)", incomplete: "var(--muted)", checks: "var(--busy)", review: "#d4a514", ready: "var(--done)"};
+const catDot = pr => pr.role !== "reviewer" && CAT_COLOR[pr.category] ? el("span", {class: "cdot", style: "background:" + CAT_COLOR[pr.category]}) : null;
+function prSessionBtn(pr, primary) {
+  if (pr.sessions.length) return sessionMenuBtn(pr.sessions, {seen: () => prSeen(pr), ask: sid => prAsk(pr, undefined, sid), fresh: () => prNewSession(pr),
+    handover: sid => splitPr(sid, pr)}, primary);
+  return el("button", {class: primary ? "primary" : "", text: pr.role === "reviewer" ? t("prReviewSession") : t("prSession"),
+    onclick: ev => { ev.stopPropagation(); prNewSession(pr); }});
+}
+async function prNewSession(pr, cloneTo, extra, again) {  // extra: more for the first message (a handoff from another session); again: RAD-2 review_again (W-3)
+  const r = await api("/api/prs/session", {key: pr.key, url: pr.url, reasons: (pr.reasons || []).map(prReason).join("; "), clone_to: cloneTo, extra, again: !!again}).catch(x => { toast(x.message); return null; });
+  if (!r) return false;
+  if (r.no_clone) return askClone(r, d => prNewSession(pr, d, extra, again));
+  toast(openingMsg()); setTimeout(loadPrs, 1500); return true;
+}
+// the repository is not on this computer: the dialog proposes where to clone it; the same field takes an existing clone
+let CLONING = null;
+function askClone(r, retry) {
+  CLONING = retry; $("clHint").textContent = t("cloneHint", r.repo); $("clDir").value = r.dest;
+  $("dClone").showModal(); $("clDir").focus();
+  return false;
+}
+async function cloneGo() {
+  const d = $("clDir").value.trim(), go = $("clGo");
+  if (!d || !CLONING || go.disabled) return;
+  go.disabled = true; go.textContent = t("cloning", d.split("/").pop());
+  try { if (await CLONING(d)) $("dClone").close(); }  // on an error the dialog stays, for another directory
+  finally { go.disabled = false; go.textContent = t("cloneGo"); }
+}
+function prSeen(pr) { if (pr.events && pr.events.length) api("/api/prs/seen", {key: pr.key}).then(() => { pr.events = []; renderPrs(); }).catch(() => {}); }
+function prLink(pr) { return el("a", {class: "pk-key", href: pr.url, target: "_blank", text: `${pr.repo}#${pr.id}`, onclick: () => prSeen(pr)}); }
+function prEvents(pr) {
+  return pr.events && pr.events.length ? el("span", {class: "pr-new", title: pr.events.map(e => prEvent(e, pr.role)).join("\n")}, "● " + t("prNew") + ": " + prEvent(pr.events[pr.events.length - 1], pr.role)) : null;
+}
+function prAskBtn(pr, primary) {
+  return el("button", {class: primary ? "primary mini-btn" : "mini-btn", text: t("prAsk"), title: t("prAskTip"), onclick: ev => {
+    ev.stopPropagation();
+    prAsk(pr);
+  }});
+}
+// the answer of an "Ask Claude" (a PR, a mail, a list's item): where the text went. sessions, sid: the object's
+// sessions and the one picked (none: the best), to say when a busy session gets it later
+function askDone(r, sessions, sid) {
+  if (r.result === "in_app") return askInApp(r);
+  const s = sid ? (sessions || []).find(x => x.sid === sid) : (sessions || [])[0];
+  toast(r.result === "queued_app" ? t("askQueuedApp") : r.result === "queued" ? (s && s.status === "busy" ? t("askQueued") : t("askSent"))
+    : r.result === "resumed" ? t("askResumed") : openingMsg());
+}
+async function prAsk(pr, cloneTo, sid, again) {  // sid: the session picked (W-1), "new", or none for the best one; again: RAD-2 review_again (W-3)
+  const r = await api("/api/prs/ask", {key: pr.key, reasons: pr.reasons.map(prReason).join("; "), clone_to: cloneTo, sid, again: !!again}).catch(x => { toast(x.message); return null; });
+  if (!r) return false;
+  if (r.no_clone) return askClone(r, d => prAsk(pr, d, sid, again));
+  askDone(r, pr.sessions, sid);
+  setTimeout(() => { refresh(); loadPrs(); }, 1500);
+  return true;
+}
+function prShort(pr) {  // "#298: Needs Work, 1 thread"
+  const bits = pr.reasons.filter(r => ["ci_failed", "conflict", "changes", "summary", "threads", "tasks"].includes(r.code))
+    .map(r => t("s_" + r.code, r.n || ""));
+  return `#${pr.id}: ` + [...new Set(bits)].join(", ");
+}
+const liveOwner = pr => pr.card_of || null;  // the live session whose card shows it: the server decides (turn.card_of)
+// RAD-14: what is seen is the server's word (seen); a mark just made shows at once (PENDING)
+const seenNow = (o, did) => PENDING.has(did) ? PENDING.get(did) : !!o.seen;
+function sessionPrs(sid) { return [...PRS.mine, ...PRS.reviews].filter(p => liveOwner(p) === sid && !seenNow(p, prD(p).did)); }
+function renderPrs() {
+  if (!PRS) return;
+  PR_BY_URL.clear();
+  for (const p of [...PRS.mine, ...PRS.reviews]) PR_BY_URL.set(p.url, p);
+  renderInbox();
+}
+async function loadPrs() {
+  try { PRS = await api("/api/prs"); renderPrs(); refresh.local = true; await refresh(); refresh.local = false; } catch (_) {}
+}
+
+// ---- questions in Jira (like PRs) ----
+// M-1: the live session whose card shows an object is the server's decision (turn.card_of)
+const feedOwner = it => it.card_of || null;
+function sessionWaits(sid) {
+  const out = [];
+  for (const [name, f] of feedsOn()) for (const it of f.items)
+    if (feedOwner(it) === sid && !seenNow(it, "f:" + name + ":" + it.id)) out.push([name, it]);
+  return out;
+}
+
+// ---- calendar: a strip of the day under the header, the next meeting, meeting cards in "Radar" ----
+let CAL = null;
+function hhmm(d) { return d.toLocaleTimeString(LANG, {hour: "2-digit", minute: "2-digit"}); }
+function dur(min) { min = Math.max(0, Math.round(min)); return min < 60 ? min + " " + t("min") : Math.floor(min / 60) + " " + t("h") + (min % 60 ? " " + (min % 60) + " " + t("min") : ""); }
+function calEvents() {
+  if (!CAL) return [];
+  return CAL.events.filter(e => !e.all_day && e.busy !== "Free").map(e => ({...e, s: new Date(e.start), e: new Date(e.end)}));
+}
+function sameDay(a, b) { return a.toDateString() === b.toDateString(); }
+function calJoinBtn(ev, primary) {
+  return ev.join ? el("a", {class: "btnlink" + (primary ? " join" : ""), href: ev.join, target: "_blank"}, icon("phone"), " " + t("calJoin")) : null;
+}
+function calWebBtn(ev) { return ev.web ? el("a", {class: "btnlink", href: ev.web, target: "_blank", text: t("calOutlook")}) : null; }
+function renderStrip() {
+  const box = $("dayStrip");
+  if (!CAL || !CAL.enabled) { box.style.display = "none"; return; }
+  const now = new Date(), evs = calEvents(), today = evs.filter(e => sameDay(e.s, now));
+  const [ws, we] = CAL.workday.map(x => { const d = new Date(now); const [h, m] = x.split(":"); d.setHours(+h, +m, 0, 0); return d; });
+  const from = new Date(Math.min(ws, ...today.map(e => e.s))), to = new Date(Math.max(we, ...today.map(e => e.e)));
+  const span = to - from, pos = d => Math.max(0, Math.min(100, (d - from) / span * 100));
+  const bar = el("div", {class: "dbar"});
+  for (let h = new Date(from); h <= to; h = new Date(h.getTime() + 3600e3)) {
+    if (h.getMinutes() === 0) bar.append(el("span", {class: "dhour" + (pos(h) > 97 ? " end" : ""), style: `left:${pos(h)}%`}, el("span", {text: h.getHours()})));
+  }
+  // free windows of 30 min or more inside the workday
+  let cur = new Date(Math.max(ws, now));
+  for (const e of [...today].sort((a, b) => a.s - b.s).concat([{s: we, e: we}])) {
+    const gapEnd = new Date(Math.min(e.s, we));
+    if (gapEnd - cur >= 30 * 60e3) bar.append(el("span", {class: "dfree", style: `left:${pos(cur)}%;width:${pos(gapEnd) - pos(cur)}%`, title: t("calFree", dur((gapEnd - cur) / 60e3))}, t("calFree", dur((gapEnd - cur) / 60e3))));
+    if (e.e > cur) cur = new Date(e.e);
+  }
+  // the next meeting is outlined only while none runs: during one, that one is what matters
+  const upcoming = today.some(e => e.s <= now && now < e.e) ? null : today.find(e => e.s > now), nearNext = upcoming && (upcoming.s - now) / 60e3 <= CAL.remind;
+  for (const e of today) {
+    const past = e.e < now, live = e.s <= now && now < e.e;
+    bar.append(el("a", {class: "dev" + (past ? " past" : "") + (live ? " live" : "") + (e === upcoming ? " next" + (nearNext ? " soon" : "") : "") + (e.unanswered ? " unanswered" : "") + (e.response === "Tentative" ? " tentative" : ""),
+      style: `left:${pos(e.s)}%;width:${Math.max(0.8, pos(e.e) - pos(e.s))}%`, href: e.join || e.web || "#", target: "_blank",
+      title: `${hhmm(e.s)}–${hhmm(e.e)} ${e.subject}` + (e.organizer ? "\n" + t("calOrg", e.organizer) : "") + (e.unanswered ? "\n" + t("calAnswer") : "")}, e.subject));
+  }
+  for (const e of today) {
+    if (!e.join || now >= e.e || e.s - now > CAL.remind * 60e3) continue;
+    const right = pos(e.e) < 93;  // after the meeting, or before it near the right edge
+    bar.append(el("a", {class: "djoin" + (right ? "" : " before"), href: e.join, target: "_blank", title: t("calJoin") + ": " + e.subject,
+      style: right ? `left:${pos(e.e)}%` : `left:${pos(e.s)}%`}, icon("phone")));
+  }
+  if (now > from) bar.prepend(el("span", {class: "dpast", style: `width:${pos(now)}%`}));
+  if (now >= from && now <= to) bar.append(el("span", {class: "dnow", style: `left:${pos(now)}%`}, el("span", {class: "dnow-t", text: now.getHours() + ":" + String(now.getMinutes()).padStart(2, "0")})));
+  // the next or current meeting, beside the strip only when it says more than the strip: one running now (when it
+  // ends, Join), one about to start (Join), or tomorrow's first; a later one today is the outlined block, and the free
+  // window before it is the time left
+  const live = evs.find(e => e.s <= now && now < e.e), next = evs.find(e => e.s > now);
+  let info = null;
+  if (live) info = el("span", {class: "dnext live"}, el("b", {text: live.subject}), " · " + t("calNow", dur((live.e - now) / 60e3)) + " ", calJoinBtn(live, true));
+  else if (next) { const near = (next.s - now) / 60e3 <= CAL.remind;  // joining makes sense only shortly before the start
+    if (near || !sameDay(next.s, now))
+      info = el("span", {class: "dnext" + (near ? " soon" : "")}, (sameDay(next.s, now) ? t("calIn", dur((next.s - now) / 60e3)) : t("calTomorrow") + " " + hhmm(next.s)) + " · ", el("b", {text: next.subject}), near ? " " : null, near ? calJoinBtn(next, true) : null); }
+  box.replaceChildren(el("div", {class: "dwrap"}, bar), ...(info ? [info] : []));
+  box.style.display = "";
+  // a free window shows its label only where it fits; the tooltip keeps it
+  requestAnimationFrame(() => bar.querySelectorAll(".dfree").forEach(f => { if (f.scrollWidth > f.clientWidth + 1) f.textContent = ""; }));
+}
+async function loadCal() { try { CAL = await api("/api/calendar"); renderStrip(); renderInbox(); refresh.local = true; await refresh(); refresh.local = false; } catch (_) {} }
+setInterval(() => { renderStrip(); renderInbox(); }, 30000);
+
+// ---- mail: never marked read; delete (to Deleted Items) and flag only on request ----
+let MAIL = null;
+function mailWhen(m) { return ago(Date.now() / 1000 - tsSec(m.received)); }
+const mailOwner = m => m.card_of || null;
+function sessionMails(sid) { return MAIL ? MAIL.items.filter(m => mailOwner(m) === sid && !seenNow(m, mD(m).did)) : []; }
+function whyBtn(kind, query, label) {  // "?": why is this here, or "this is not right": Claude makes a rule for items like it
+  return el("button", {class: "mini-btn why-btn", text: "?", title: t("whyTip"), onclick: ev => { ev.stopPropagation(); attnMenu(ev.currentTarget, kind, query, label); }});
+}
+// "why is this here", or "this is not right": a Claude session explains it, or makes a rule for items like it
+function attnActs(kind, query, label) {
+  const l = (label || "").length > 70 ? label.slice(0, 69) + "…" : label;
+  const go = (ask, ctx) => () => { $("attnMenu") && $("attnMenu").remove(); ccLaunch(ask, ctx); };
+  return {why: go(t("whyAsk", l), t("whyCtx", kind, query, label)),
+    rule: a => go(t("ruleAsk_" + a, l), t("ruleCtx", kind, query, label, a) + (kind === "mail" ? " " + t("ruleCtxMail") : ""))};
+}
+function attnMenu(btn, kind, query, label) {
+  const {why, rule} = attnActs(kind, query, label);
+  popMenu(btn, "attnMenu", [
+    el("button", {text: t("whyItem"), onclick: why}),
+    el("div", {class: "meta attn-sep", text: t("ruleHead")}),
+    el("button", {text: t("ruleMe"), onclick: rule("me")}), el("button", {text: t("ruleFyi"), onclick: rule("fyi")}),
+    el("button", {text: t("ruleHide"), onclick: rule("hide")})]);
+}
+// W-1: the sessions that work on an object, best first; each one can be opened, or given the task; or a new session.
+// o: {seen(), ask(sid), fresh()}; null when the object has no session
+// M-11: a live session silent for days; W-10: a closed one better handed over than resumed
+const quietMark = s => s.quiet ? " · " + t("smQuiet", s.quiet) : s.handover ? " · " + t("smHandover") : "";
+function sessionMenuBtn(sessions, o, primary) {
+  const best = (sessions || [])[0];
+  if (!best) return null;
+  return el("button", {class: primary ? "primary" : "", text: (best.live ? "→ " : "↻ ") + (best.name || t("session")) + quietMark(best) + " ▾", title: t("smTip"),
+    onclick: ev => { ev.stopPropagation(); o.seen && o.seen();
+      popMenu(ev.currentTarget, "sessMenu", [
+        ...sessions.map(s => el("div", {class: "sm-row"},
+          el("button", {text: (s.live ? "→ " : "↻ ") + (s.name || s.sid.slice(0, 8)) + quietMark(s), title: t(s.live ? "goLiveTip" : "smResumeSend"), onclick: () => s.live ? openSession(s) : o.ask(s.sid)}),
+          s.live ? el("button", {class: "sm-send", text: "✉", title: t("smSend"), onclick: () => o.ask(s.sid)}) : null,  // W-1a: a closed one is resumed with the task
+          o.handover && !s.live ? el("button", {class: "sm-send" + (s.handover ? " primary" : ""), text: "⇢", title: t("smHandoverTip"), onclick: () => o.handover(s.sid)}) : null)),
+        el("button", {class: "sm-new", text: t("newSessionItem"), onclick: () => o.fresh()})]); }});
+}
+function mailAskBtn(m, primary) {
+  return el("button", {class: (primary ? "primary " : "") + "mini-btn", text: t("prAsk"), onclick: ev => { ev.stopPropagation(); mailAsk(m); }});
+}
+function mailAsk(m, sid) {  // sid: the session picked (W-1), "new", or none for the best one
+    api("/api/mail/ask", {id: m.id, sid}).then(async r => {
+      if (r.result === "choose_dir") {
+        if (r.key) { openPicker(); await openCreate(r.key); $("jExtra").value = r.text; }
+        else { $("nCwd").value = ""; $("nPlace").checked = true; $("nGo").dataset.key = ""; $("nName").value = (m.subject || "").slice(0, 80); $("nPrompt").value = r.text; $("dNew").showModal(); }
+        toast(t("needDir")); return;
+      }
+      askDone(r, m.sessions, sid);
+    }).catch(x => toast(x.message));
+}
+function renderMail() { if (MAIL) renderInbox(); }
+async function loadMail() { try { MAIL = await api("/api/mail"); renderMail(); refresh.local = true; await refresh(); refresh.local = false; } catch (_) {} }
+
+// ---- inbox: everything that is not a session, as two-line rows, with tabs ----
+function ibPr(pr) {
+  return {kind: pr.role === "reviewer" ? "review" : "pr", ...prD(pr), icon: pr.role === "reviewer" ? "search" : "pr",
+    color: pr.role !== "reviewer" ? CAT_COLOR[pr.category] || null : null,  // my PR's state as the row's stripe, as its dot elsewhere: ready to merge is green
+    key: `${pr.repo}#${pr.id}`, url: pr.url, title: pr.title, age: ago(Date.now() / 1000 - pr.updated),
+    again: pr.role === "reviewer" && pr.reasons.some(r => r.code === "you_changes_pushed"),
+    aside: pr.reasons.filter(r => r.code === "others_review" || r.code === "team_request").map(prReason).join(", ") || null,  // RAD-12 "Others review" ready: pr.role !== "reviewer" && pr.category === "ready", urgent: pr.category === "me" && pr.role === "author", fresh: pr.events && pr.events.length, seen: () => prSeen(pr),
+    sub: (pr.role === "reviewer" ? "@" + pr.author : prCatLabel(pr)) + " · " + pr.reasons.map(prReason).join(" · ") + (pr.events && pr.events.length ? " · ● " + prEvent(pr.events[pr.events.length - 1], pr.role) : ""),
+    actions: [prAskBtn(pr, pr.category === "me"), prSessionBtn(pr, false)],
+    m: {open: "rsOpenPr", sessions: pr.sessions, ask: (sid, ctx) => prAsk(pr, undefined, sid, ctx && ctx.again), fresh: ctx => prNewSession(pr, undefined, undefined, ctx && ctx.again)}, why: () => whyBtn("pr", pr.key, `${pr.repo}#${pr.id} ${pr.title}`), attn: ["pr", pr.key, `${pr.repo}#${pr.id} ${pr.title}`]};
+}
+// with mail from several boxes, a message names its box (Gmail: the address)
+const mailBox = m => MAIL && new Set(MAIL.items.map(x => x.box || "exchange")).size > 1 ? ((m.box || "exchange").startsWith("gmail:") ? m.box.slice(6) : "Exchange") + " · " : "";
+function ibMail(m) {
+  return {kind: "mail", ...mD(m), rk: "mail:" + m.id, icon: "mail", key: null, url: m.web, title: m.subject || "—", age: mailWhen(m), urgent: m.group === "me",
+    sub: mailBox(m) + m.from + (m.preview ? ": " + m.preview : ""),
+    actions: [mailAskBtn(m, true),
+      sessionMenuBtn(m.sessions, {ask: sid => mailAsk(m, sid), fresh: () => mailAsk(m, "new")})], checked: m.checked || null, why: () => whyBtn("mail", m.id, m.subject || m.from), attn: ["mail", m.id, m.subject || m.from],
+    m: {open: "rsOpenMail", sessions: m.sessions || [], ask: sid => mailAsk(m, sid), fresh: () => mailAsk(m, "new")}};
+}
+function ibCal(e) {
+  const now = new Date();
+  const when = e.s <= now ? t("calNow", dur((e.e - now) / 60e3)) : e.soon ? t("calIn", dur((e.s - now) / 60e3)) : hhmm(e.s);
+  return {kind: "cal", did: "c:" + (e.id || e.subject) + "|" + e.start, dsig: "", icon: "cal", key: null, url: e.join || e.web, title: e.subject, age: when, urgent: e.soon,
+    invite: !!e.unanswered && !e.soon,  // RAD-2 meeting_invite: the action is to answer it
+    sub: [hhmm(e.s) + "–" + hhmm(e.e), e.organizer && t("calOrg", e.organizer), e.unanswered && t("calAnswer")].filter(Boolean).join(" · "),
+    actions: [calJoinBtn(e, true), calWebBtn(e)], m: {join: e.join, web: e.web}};
+}
+let DISMISSED = {};  // id -> signature: hidden from "Radar" and session cards until the item changes
+const prD = pr => ({did: "pr:" + pr.key, dsig: String(pr.updated)});
+const mD = m => ({did: "m:" + m.id, dsig: ""});
+function hideRef(sid, ref, off) {
+  api("/api/hide_ref", off ? {sid, off: true} : {sid, ref}).then(() => refresh()).catch(x => toast(x.message));
+}
+function showRef(sid, ref) {  // CARD-12: one hidden object shown again
+  api("/api/hide_ref", {sid, ref, show: true}).then(() => refresh()).catch(x => toast(x.message));
+}
+function xBtn(d) {  // ✕ on a block inside a session card
+  return el("button", {class: "pb-x", text: "✕", title: t("dismissTip"), onclick: ev => { ev.stopPropagation(); dismiss(d); }});
+}
+function allDismissed() {  // every item marked seen, wherever it was shown, for the "removed" pill: the server's list
+  const top = radarTop(), out = radarSeen().filter(o => PENDING.get(o.did) !== false);
+  return [...out, ...top.filter(o => PENDING.get(o.did) === true && !out.some(x => x.did === o.did))];
+}
+// alt: the same item as an older part of the board signed it (a Jira news question, "q:KEY"): a ✕ made there still holds
+const isDismissed = o => (o.did in DISMISSED && DISMISSED[o.did] === o.dsig) || !!(o.alt && o.alt.did in DISMISSED && DISMISSED[o.alt.did] === o.alt.dsig);
+// what the user just marked (true) or unmarked (false), shown so at once until the next state has it from the server
+const PENDING = new Map();
+function dismiss(o, off) {
+  if (off) delete DISMISSED[o.did]; else DISMISSED[o.did] = o.dsig;
+  PENDING.set(o.did, !off);
+  renderInbox(); refresh.local = true; refresh().finally(() => refresh.local = false);
+  api("/api/dismiss", {id: o.did, sig: o.dsig, off: !!off}).then(() => refresh()).catch(x => toast(x.message)).finally(() => { PENDING.delete(o.did); renderInbox(); });
+}
+// ---- feeds in the common item format (GET /api/feed/<name>), drawn from their items alone ----
+const FEEDS = {};
+async function loadFeeds() {
+  for (const n of (CFG && CFG.feeds) || []) { try { FEEDS[n] = await api("/api/feed/" + n); } catch (_) {} }
+  if (PREVIEW && FEEDS.lists && FEEDS.lists.ts !== PREVIEW.ts) {  // the lists were read again
+    if (PREVIEW.until) { if (FEEDS.lists.ts > PREVIEW.until) return boardPreview(null); }  // saved: the board places it now
+    else if (PREVIEW.again) { PREVIEW.ts = FEEDS.lists.ts; PREVIEW.again(); }  // the draft of the new read
+  }
+  renderInbox();
+}
+const feedsOn = () => Object.entries(PREVIEW && FEEDS.lists ? {...FEEDS, lists: pvLists()} : FEEDS).filter(([, f]) => f && f.enabled);
+// ---- the rules editor's preview on the board: the lists as the edited rules would place them, and what it points at ----
+let PREVIEW = null;  // {feed, gid, title, moved: Set of item keys (rid, or mail:<id>), again, until} while Settings shows a list's draft here
+const pvMine = g => !!(PREVIEW && g && (g === PREVIEW.gid || g.startsWith(PREVIEW.gid + ":")));  // a pill of the list being edited
+function pvLists() {  // the lists as they are, but the edited one as its draft places it (the other lists stay live)
+  const real = FEEDS.lists, d = PREVIEW.feed, mine = pvMine;
+  const at = real.groups.indexOf(PREVIEW.gid), groups = real.groups.filter(g => !mine(g));
+  groups.splice(at < 0 ? groups.length : at, 0, ...d.groups.filter(mine));
+  return {...real, groups, items: [...real.items.filter(x => !mine(x.group)), ...d.items.filter(x => mine(x.group))],
+    labels: {...real.labels, ...d.labels}, named: {...(real.named || {}), ...(d.named || {})}};
+}
+let PV_HL = null;    // {rks: Set, gs: Set} the items and pills to point at; everything else in the column dims
+const pvMoved = o => !!(PREVIEW && o.rk && PREVIEW.moved.has(o.rk));
+function boardPreview(p) {  // the column and the session cards (they hold the items of their keys) both follow it
+  PREVIEW = p; if (!p) PV_HL = null; renderInbox();
+  refresh.local = true; refresh().finally(() => refresh.local = false);
+}
+function pvHighlight(h, scroll) {
+  PV_HL = h && (h.rks.size || h.gs.size) ? h : null;
+  const col = document.querySelector(".colinbox");
+  col.classList.toggle("pv-dim", !!PV_HL);
+  col.querySelectorAll(".pv-hl").forEach(e => e.classList.remove("pv-hl"));
+  if (!PV_HL) return;
+  const hits = [...col.querySelectorAll("[data-rk]")].filter(e => PV_HL.rks.has(e.dataset.rk))
+    .concat([...col.querySelectorAll("[data-g]")].filter(e => PV_HL.gs.has(e.dataset.g)));
+  hits.forEach(e => e.classList.add("pv-hl"));
+  const sc = col.querySelector(".ibscroll");  // on hover, the first hit comes into view: the column scrolls, never the page
+  if (scroll && hits[0] && sc) { const r = hits[0].getBoundingClientRect(), b = sc.getBoundingClientRect();
+    if (r.top < b.top) sc.scrollTop -= b.top - r.top + 8; else if (r.bottom > b.bottom) sc.scrollTop += r.bottom - b.bottom + 8; }
+}
+const FEED_ICONS = {issue: "msg", slack: "msg", linear: "msg", list: "msg", jira: "msg"};
+function feedAskBtn(name, it, primary) {  // Claude about the item: in its repository when the board finds one, else pick a folder
+  return el("button", {class: (primary ? "primary " : "") + "mini-btn", text: t("prAsk"), onclick: ev => { ev.stopPropagation(); feedAsk(name, it); }});
+}
+function feedAsk(name, it, sid) {  // sid: the session picked (W-1), "new", or none for the best one
+    api("/api/feed/ask", {feed: name, id: it.id, sid}).then(r => {
+      if (r.result === "choose_dir") { $("nCwd").value = ""; $("nPlace").checked = true; $("nGo").dataset.key = r.key || ""; $("nName").value = r.name || ""; $("nPrompt").value = r.text; $("dNew").showModal(); toast(t("needDir")); return; }
+      askDone(r, it.sessions, sid);
+    }).catch(x => toast(x.message));
+}
+function listSeen(it) {  // a list's item was opened: its news is not new any more; one that only came to me leaves the top (RAD-8)
+  if (!it.fresh && !it.opens) return;
+  it.fresh = false; api("/api/lists/seen", {id: it.id, sig: it.sig}).then(() => { renderInbox(); refresh(); }).catch(() => {});
+}
+function listSessionBtn(it) {  // as a question: its session, or a new one for its Jira key
+  if ((it.sessions || []).length) return sessionMenuBtn(it.sessions, {seen: () => listSeen(it), ask: sid => feedAsk("lists", it, sid),
+    fresh: () => it.src === "jira" ? issueFor("lists", it) : feedAsk("lists", it, "new"),
+    handover: it.src === "jira" && it.key ? sid => splitKey(sid, it.key) : null});
+  return it.src === "jira" ? el("button", {text: t("prSession"), onclick: ev => { ev.stopPropagation(); issueFor("lists", it); }}) : null;
+}
+async function issueFor(name, it) {  // W-3: a new session for the item's issue, set up in the dialog, with the item's words in it
+  openPicker(); await openCreate(it.key);
+  const r = await api("/api/feed/ask", {feed: name, id: it.id, draft: true}).catch(() => null);
+  if (r && r.text && !$("jExtra").value) $("jExtra").value = r.text;
+}
+function ibFeed(name, it) {
+  const list = name === "lists";
+  return {kind: it.kind, did: "f:" + name + ":" + it.id, dsig: it.sig || "", rk: list ? it.rid : null, icon: FEED_ICONS[it.kind] || "msg", key: it.key, url: it.url,
+    title: it.title, age: it.when ? ago((Date.now() - Date.parse(it.when)) / 1000) : "", urgent: !!it.urgent, sub: it.sub || "",
+    fresh: list && !!it.fresh, seen: list ? () => listSeen(it) : null, alt: it.alt || null, opens: !!it.opens, checked: it.checked || null,
+    actions: [feedAskBtn(name, it, !!it.urgent), list ? listSessionBtn(it) : null],
+    m: {open: it.key ? "rsOpenIssue" : "rsOpenItem", sessions: it.sessions || [], ask: sid => feedAsk(name, it, sid),
+      fresh: list && it.src === "jira" && it.key ? () => issueFor(name, it) : () => feedAsk(name, it, "new")},
+    why: () => whyBtn(it.kind, it.id, it.key + " " + it.title), attn: [it.kind, it.id, it.key + " " + it.title]};
+}
+function inboxNeeds(withHidden) {  // what waits for me and is not inside a live session's card (RAD-14: the server's top)
+  if (withHidden) return allDismissed();
+  return [...pvTop(radarTop()).filter(o => PENDING.get(o.did) !== true), ...radarSeen().filter(o => PENDING.get(o.did) === false)];
+}
+// RAD-14: the server decides the top and what of it is seen; the page finds each ref among the objects it loaded
+function radarObj(e) {
+  const ref = e.ref, kind = ref.slice(0, ref.indexOf(":"));
+  if (e.kind === "cal") { const ev = calEvents().find(x => "c:" + (x.id || x.subject) + "|" + x.start === ref); return ev ? ibCal({...ev, soon: e.soon}) : null; }
+  if (kind === "pr") { const p = PRS && [...PRS.mine, ...PRS.reviews].find(x => "pr:" + x.key === ref); return p ? ibPr(p) : null; }
+  if (kind === "m") { const m = MAIL && MAIL.items.find(x => "m:" + x.id === ref); return m ? ibMail(m) : null; }
+  if (kind === "f") {
+    const rest = ref.slice(2), name = rest.slice(0, rest.indexOf(":")), id = rest.slice(name.length + 1), f = FEEDS[name];
+    const it = f && f.enabled && f.items.find(x => String(x.id) === id);
+    return it ? ibFeed(name, it) : null;
+  }
+  return null;
+}
+// each with its place on the strip (at: the time of its last event; old: past the strip's end, RAD-10)
+const radarList = name => ((LAST && LAST.radar && LAST.radar[name]) || []).map(e => { const o = radarObj(e); return o && {...o, at: e.at, old: !!e.old, again: o.again || !!e.again, action: e.action, sid: e.sid || null, until: e.until || null}; }).filter(Boolean);
+const radarTop = () => radarList("top"), radarSeen = () => radarList("seen");
+// the one place the page places items on the top itself: Settings shows a list's draft, which the server does not know;
+// the draft's items take the place of the list's (and the mail it lists)
+function pvTop(top) {
+  if (!PREVIEW || !FEEDS.lists) return top;
+  const out = top.filter(o => !o.did.startsWith("f:lists:"));
+  for (const it of pvLists().items) {
+    if (!it.needs_me || feedOwner(it)) continue;
+    const o = ibFeed("lists", it);
+    const at = Date.parse(it.when) / 1000 || 0;
+    if (o && !isDismissed(o)) out.push({...o, at, old: at < Date.now() / 1000 - radarDays() * 86400});
+  }
+  return out;
+}
+// ---- the Radar's strip (RAD-10): what waits, by the time of its last event; meetings above "now"; done and seen faded ----
+// what a row wants is the server's word (radar.action_of); a draft's item in Settings' preview has none: as the server would
+const ACTION = {cal: "meeting", pr: "mypr", review: "review", mail: "message"};
+const actionOf = o => o.action || ACTION[o.kind] || "answer";
+const RS_ACTIONS = ["answer", "review", "mypr", "message", "meeting"];
+const ACT_ICON = {answer: "reply", review: "eye", mypr: "wrench", message: "mail", meeting: "cal"};  // what to do, not what it is
+function rsWhyLine(o) {  // RAD-11g: what the row wants and why, in words, on top of its menu
+  const a = actionOf(o);
+  const why = a === "meeting" ? (o.invite ? "rsWhy_invite" : "rsWhy_meeting") : a === "answer" && o.opens ? "rsWhy_assigned"
+    : a === "mypr" && o.ready ? "rsWhy_ready" : a === "review" && o.again ? "rsWhy_review_again" : "rsWhy_" + a;
+  const said = !o.faded && o.checked && o.checked.why && ((o.checked.new_task ? t("rsWhy_task_mail") + ": " : "") + o.checked.why);  // RAD-5: the model's own words; RAD-2 task_mail
+  // a faded row (RAD-7) says what became of it, not what it wanted
+  const text = o.inWork ? t("rsWhy_work") : o.inOthers && o.aside ? o.aside : o.faded === "later" ? t("rsWhy_later", new Date(o.until * 1000).toLocaleString(LANG, {weekday: "short", hour: "2-digit", minute: "2-digit"})) : o.faded === "dropped" ? "✦ " + t("rsWhy_dropped", (o.checked && o.checked.why) || "") : o.faded ? t(o.faded === "seen" ? "rsWhy_seen" : "rsWhy_done") : said ? "✦ " + said : t(why);
+  return el("div", {class: "cm-head rs-why a-" + a}, el("div", {class: "rs-why-act"}, icon(ACT_ICON[a]), " " + t("rsAct_" + a)),
+    el("div", {text, title: said ? t("rsChecked") : null}));
+}
+// RAD-10d: the legend above the strip: each action with its count; a click shows only it (legendPick, as the map's legend)
+let RS_HIDE = new Set();
+try { RS_HIDE = new Set(JSON.parse(localStorage.getItem("mc.rsHide") || "[]")); } catch (_) {}
+function rsLegend(items) {  // under the strip, apart from its time line
+  return RS_ACTIONS.map(a => {
+    const n = items.filter(o => actionOf(o) === a && !o.faded).length;
+    return el("button", {class: "rs-lg a-" + a + (RS_HIDE.has(a) ? " off" : ""), title: t("rsLgTip_" + a) + "\n" + t("mapLgClick"),
+      onclick: ev => { RS_HIDE = legendPick(RS_HIDE, RS_ACTIONS, a, ev.metaKey || ev.ctrlKey); try { localStorage.setItem("mc.rsHide", JSON.stringify([...RS_HIDE])); } catch (_) {} renderInbox(); }},
+      el("span", {class: "ib-ic"}, icon(ACT_ICON[a])), t("rsAct_" + a), n ? el("span", {class: "n", text: n}) : null);
+  });
+}
+const radarDays = () => (LAST && LAST.radar && LAST.radar.days) || 7;
+function rsDayStart(k, now) {  // the start of the day k days back (local time)
+  const d = new Date(now * 1000); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() - k);
+  return d.getTime() / 1000;
+}
+function rsDay(k, now) {  // RAD-10b: the scale's marks: today, yesterday, the days of this week, then dates
+  if (k === 0) return t("rsToday");
+  if (k === 1) return t("rsYesterday");
+  const d = new Date(rsDayStart(k, now) * 1000);
+  const w = k < 7 ? d.toLocaleDateString(LANG, {weekday: "long"}) : d.toLocaleDateString(LANG, {weekday: "short", day: "numeric", month: "short"});
+  return w.charAt(0).toUpperCase() + w.slice(1);
+}
+function rsAge(o, now) {  // RAD-11b: "15 min", "3 h", "2 d"; a meeting keeps its own words ("in 10 min", "until 15:00")
+  if (o.kind === "cal" || !o.at) return o.age || "";
+  const s = Math.max(0, now - o.at);
+  return s < 3600 ? Math.max(1, Math.round(s / 60)) + " " + t("min") : s < 86400 ? Math.round(s / 3600) + " " + t("h") : Math.round(s / 86400) + " " + t("d");
+}
+const rsKey = o => o.kind === "pr" || o.kind === "review" ? "#" + o.key.split("#").pop() : o.key;  // a pull request by its number: its repository is in the line below
+// RAD-7 "In work": the live session that works on the row's object
+const rsSession = o => o.sid && LAST ? (LAST.live || []).find(s => s.entry.id === o.sid) || null : null;
+const rsSesName = s => s.name || s.entry.title || s.entry.id.slice(0, 8);
+// RAD-11g: what can be done with a row, in words: open it; Claude (its sessions, a new one); why it is here, seen
+function rsMenu(o, row) {
+  const head = [o.key !== rsKey(o) ? o.key : "", o.sub].filter(Boolean).join(" · "), c = o.m || {}, name = s => s.name || s.sid.slice(0, 8);
+  const ctx = {again: actionOf(o) === "review" && !!o.again};  // W-3: what the row says goes with the task
+  const open = () => { window.open(o.url, "_blank"); o.seen && o.seen(); };
+  const ses = o.faded ? [] : (c.sessions || []).slice(0, 3);
+  chipMenu(row, [rsWhyLine(o), {head},
+    c.join ? [t("calJoin"), () => window.open(c.join, "_blank")] : null, c.web ? [t("calOutlook"), () => window.open(c.web, "_blank")] : null,
+    o.url && c.open ? [t(c.open), open] : null, "-",
+    // W-1a: a closed session is resumed with the task; only "Go to the session" sends nothing
+    ...ses.flatMap(s => s.live ? [[t("rsGoSession", name(s)), () => openSession(s)], c.ask ? [t("rsSendSession", name(s)), () => c.ask(s.sid, ctx)] : null]
+      : [[t("rsResumeSession", name(s)), () => c.ask ? c.ask(s.sid, ctx) : openSession(s)]]),
+    !o.faded && c.fresh ? [t("rsNewSession"), () => c.fresh(ctx)] : null, "-",
+    ...(o.attn ? (({why, rule}) => [[t("rsWhy"), why], t("ruleHead"), [t("ruleMe"), rule("me")], [t("ruleFyi"), rule("fyi")], [t("ruleHide"), rule("hide")], "-"])(attnActs(...o.attn)) : []),
+    o.faded ? null : menuRow(t("cmSnooze"), [[t("cmSnooze1h"), () => putOff(o, "1h")], [t("cmSnooze3h"), () => putOff(o, "3h")], [t("cmSnoozeTomorrow"), () => putOff(o, "tomorrow")]]),
+    o.faded === "later" ? [t("undismiss"), () => putOff(o, null)] : null,
+    o.faded === "seen" ? [t("undismiss"), () => dismiss(o, true)] : o.faded ? null : [t("rsSeen"), () => dismiss(o)]]);
+  if (CHIP_MENU) CHIP_MENU.menu.classList.add("rs-menu");
+}
+function putOff(o, kind) {  // RAD-7 "Later": until a time (snoozeUntil, as a session's), or back now (null)
+  api("/api/later", kind ? {id: o.did, sig: o.dsig, until: snoozeUntil(kind)} : {id: o.did, off: true}).then(() => refresh()).catch(x => toast(x.message));
+}
+function rsSessionMark(o) {  // a dot in the session's color: a live session works on it (RAD-7 "In work")
+  const s = rsSession(o);
+  return s ? el("span", {class: "rs-ses", style: "background:" + (COLORS[s.entry.color] || "var(--muted)"), title: t("rsInSession", rsSesName(s))}) : null;
+}
+// RAD-11g: a click takes the row to its session with the row's task (W-1a): the live one is handed it (once for each
+// state of the row) and gone to, a closed one resumed with it, or a new one a moment later (it can be cancelled); a
+// meeting is joined. With nowhere to go (a done row with no session, a meeting with no link) the click opens the menu.
+// what was handed to a live session already (the row and its time): a second click on the same row only goes there;
+// kept over reloads, so a reload does not send the same task again
+const RS_SENT = (() => { try { return new Set(JSON.parse(localStorage.getItem("mc.rsSent") || "[]")); } catch (_) { return new Set(); } })();
+function rsSent(k) {
+  RS_SENT.add(k);
+  try { localStorage.setItem("mc.rsSent", JSON.stringify([...RS_SENT].slice(-300))); } catch (_) {}
+}
+function rsGo(o, row) {
+  const c = o.m || {}, ctx = {again: actionOf(o) === "review" && !!o.again}, ses = o.faded ? (c.sessions || []).filter(s => s.live) : c.sessions || [];
+  if (c.join) return window.open(c.join, "_blank");
+  const live = ses.find(s => s.live), any = live || ses[0], news = (o.rk || o.key) + ":" + o.at;
+  if (live && c.ask && !o.faded && !RS_SENT.has(news)) { rsSent(news); return Promise.resolve(c.ask(live.sid, ctx)).then(() => openSession(live)); }
+  if (live) return openSession(live);
+  if (any) return c.ask ? c.ask(any.sid, ctx) : openSession(any);
+  if (c.fresh && !o.faded) return undoToast(t("rsMaking", o.key ? rsKey(o) : o.title), () => c.fresh(ctx));
+  rsMenu(o, row);
+}
+function rsRow(o) {
+  const link = o.url && !o.key;  // with no key, the title is the link
+  const menu = ev => { if (ev.target.closest("a,button")) return; ev.preventDefault(); rsMenu(o, ev.currentTarget); };
+  const go = ev => { if (ev.target.closest("a,button") || String(getSelection())) return; closeChipMenu(); rsGo(o, ev.currentTarget); };
+  const tip = [o.key !== rsKey(o) ? o.key : "", o.sub].filter(Boolean).join(" · ") || o.title;
+  return el("div", {class: "rs-row a-" + actionOf(o) + (o.fresh ? " fresh" : "") + (o.faded ? " faded" : "") + (pvMoved(o) ? " pv-moved" : ""),
+    "data-rk": o.rk || null, title: tip + "\n\n" + t((o.m || {}).join ? "rsJoinTip" : "rsRowTip"), onclick: go, oncontextmenu: menu},
+    el("div", {class: "rs-l1"}, el("span", {class: "rs-dot"}), el("span", {class: "ib-ic"}, icon(ACT_ICON[actionOf(o)])),
+      o.key ? el("a", {class: "pk-key", href: o.url, target: "_blank", text: rsKey(o), onclick: () => o.seen && o.seen()}) : null,
+      link ? el("a", {class: "rs-title", href: o.url, target: "_blank", text: o.title, onclick: () => o.seen && o.seen()})
+        : el("span", {class: "rs-title", text: o.title}),
+      actionOf(o) === "review" && o.again && !o.faded ? el("span", {class: "rs-again", text: "↻", title: t("rsWhy_review_again")}) : null,
+      rsSessionMark(o), el("span", {class: "ib-age", text: rsAge(o, Date.now() / 1000)}),
+      el("button", {class: "icon rs-dots", text: "⋯", title: t("cardMenuTip"), onclick: ev => { ev.stopPropagation(); rsMenu(o, ev.currentTarget.closest(".rs-row")); }})));
+}
+function rsStrip(items, now) {  // the rows in time, newest on top: the future, the "now" line, then the past by the scale
+  const at = o => o.kind === "cal" && o.at <= now ? now : o.at || 0;  // a meeting that runs sits at "now" (RAD-10a)
+  const future = items.filter(o => at(o) > now).sort((a, b) => at(b) - at(a)), past = items.filter(o => at(o) <= now).sort((a, b) => at(b) - at(a));
+  const out = [...future.map(rsRow), el("div", {class: "rs-sep rs-now"}, el("span", {text: t("rsNow")}))];
+  // the last hour right under "now"; then every day back to the oldest row, an empty day a faint mark, so time reads on
+  const hour = past.filter(o => now - at(o) < 3600), older = past.filter(o => now - at(o) >= 3600);
+  out.push(...hour.map(rsRow));
+  const day = o => { for (let k = 0; ; k++) if (at(o) >= rsDayStart(k, now)) return k; };
+  const last = older.length ? day(older[older.length - 1]) : -1;
+  for (let k = 0; k <= last; k++) {
+    const rows = older.filter(o => day(o) === k);
+    if (rows.length) { out.push(el("div", {class: "rs-sep"}, el("span", {text: rsDay(k, now)})), ...rows.map(rsRow)); continue; }
+    let e = k;  // days with nothing in a row: one faint mark, "Sunday – Friday"
+    while (e + 1 <= last && !older.some(o => day(o) === e + 1)) e++;
+    out.push(el("div", {class: "rs-sep empty"}, el("span", {text: e > k ? rsDay(k, now) + " – " + rsDay(e, now) : rsDay(k, now)})));
+    k = e;
+  }
+  return out;
+}
+// RAD-12: under the strip, its tails: what left it, folded; the open ones are kept in the browser
+let RS_TAILS = new Set();
+try { RS_TAILS = new Set(JSON.parse(localStorage.getItem("mc.rsTails") || "[]")); } catch (_) {}
+function rsTail(k, label, items) {
+  const open = RS_TAILS.has(k), now = Date.now() / 1000;
+  const flip = () => { if (open) RS_TAILS.delete(k); else RS_TAILS.add(k); try { localStorage.setItem("mc.rsTails", JSON.stringify([...RS_TAILS])); } catch (_) {} renderInbox(); };
+  const how = t("rsTailTip_" + k, radarDays());  // how rows come into this tail: on hover, and on top of it when open
+  return el("div", {class: "rs-tail" + (open ? " open" : "")},
+    el("button", {class: "rs-tail-h", title: how, onclick: flip}, el("span", {class: "rs-tail-ar", text: open ? "▾" : "▸"}), label, el("span", {class: "n", text: items.length})),
+    ...(open ? [el("div", {class: "rs-tail-how", text: how}), ...[...items].sort((a, b) => (b.at || 0) - (a.at || 0)).map(o => rsRow(o))] : []));
+}
+function renderInbox() {
+  // the top search box filters the Radar too: key, title, author, link
+  const q = $("q").value.trim().toLowerCase();
+  const hit = o => !q || q.split(/\s+/).every(w => [o.key, o.title, o.sub, o.url].join(" ").toLowerCase().includes(w));
+  const now = Date.now() / 1000, since = now - radarDays() * 86400;
+  const waiting = inboxNeeds().filter(hit), needs = waiting.filter(o => !o.old), olds = waiting.filter(o => o.old);
+  const hideDone = !!(LAST && LAST.radar && LAST.radar.hide_done);  // RAD-13
+  $("nNeeds").textContent = needs.length; paintViewBtns();
+  // RAD-7: done and seen stay on the strip, faded, until they pass its end
+  const shown = new Set(needs.map(o => o.did));
+  const faded = hideDone ? [] : [...radarList("done").filter(o => !shown.has(o.did)).map(o => ({...o, faded: "done"})),
+    ...allDismissed().filter(o => o.at >= since && !shown.has(o.did)).map(o => ({...o, faded: "seen"}))].filter(hit);
+  const fadedIds = new Set(faded.map(o => o.did));
+  let onbOff = false; try { onbOff = localStorage.getItem("mc.onbOff") === "1"; } catch (_) {}
+  const onb = CFG && CFG.unconfigured && !onbOff ? el("div", {class: "onb"},
+    el("div", {class: "onb-t", text: t("onbTitle")}), el("div", {class: "meta", text: t("onbText")}),
+    el("div", {class: "row"}, el("button", {class: "primary", text: t("onbBtn"), onclick: () => ccLaunch(t("onbAsk"), "first setup: no sources are configured yet", true)}),
+      el("button", {class: "mini", text: t("onbLater"), onclick: () => { try { localStorage.setItem("mc.onbOff", "1"); } catch (_) {} renderInbox(); }}))) : null;
+  const pvBar = PREVIEW ? el("div", {class: "pv-bar"}, el("b", {text: t("pvBanner", PREVIEW.title)}), el("span", {text: PREVIEW.moved.size ? t("pvMoved", PREVIEW.moved.size) : t("pvNoMove")})) : null;
+  const strip = [...needs, ...faded], visible = strip.filter(o => !RS_HIDE.has(actionOf(o)));
+  $("rsLegend").replaceChildren(...(strip.length ? rsLegend(strip) : []));
+  $("lNeeds").replaceChildren(...[pvBar, onb,
+    ...(visible.length ? rsStrip(visible, now) : [el("div", {class: "empty", text: strip.length ? t("rsAllHidden") : t("ibClear")})])].filter(Boolean));
+  // RAD-12: the tails: still waiting past the strip's end; what the model check dropped; marked seen and not on the strip
+  const dropped = radarList("dropped").filter(o => !shown.has(o.did)).map(o => ({...o, faded: "dropped"})).filter(hit);
+  const seen = allDismissed().filter(o => hit(o) && !fadedIds.has(o.did)).map(o => ({...o, faded: "seen"}));
+  const later = radarList("later").map(o => ({...o, faded: "later"})).filter(hit);
+  const others = radarList("others").map(o => ({...o, inOthers: true})).filter(hit);  // RAD-12: reviews someone else is on
+  const work = radarList("work").map(o => ({...o, inWork: true})).filter(hit);  // REC-7: a live session works on it, waits for others
+  const tails = [["work", t("rsWorkTail"), work], ["others", t("rsOthersTail"), others], ["later", t("rsLaterTail"), later], ["long", t("rsLong"), olds], ["dropped", t("rsDropped"), dropped], ["seen", t("rsSeenTail"), seen]].filter(([, , xs]) => xs.length);
+  SEARCH.inbox = needs.length + (q ? tails.reduce((n, [, , xs]) => n + xs.length, 0) : 0);
+  $("rsTails").replaceChildren(...tails.map(([k, l, xs]) => rsTail(k, l, xs)));
+  const errs = [CFGPROB.length && t("cfgProblems", CFGPROB.map(p => (p.path ? p.path + ": " : "") + p.problem).join("; ")),
+    PRS && PRS.errors.length && PRS.errors.join("; "), MAIL && MAIL.errors.length && MAIL.errors.join("; "),
+    CAL && CAL.errors && CAL.errors.length && CAL.errors.join("; "),
+    ...feedsOn().map(([, f]) => f.errors.length && f.errors.join("; "))].filter(Boolean);
+  $("ibTs").textContent = errs.join(" · ");
+  $("ibTs").title = errs.join("\n");  // the line is cut to fit: the whole error on hover
+  document.querySelector(".colinbox").classList.toggle("pv-on", !!PREVIEW);
+  if (PV_HL) pvHighlight(PV_HL);
+  if (errs.length) $("ibTs").append(" ", el("button", {class: "cc-btn", text: t("ccAsk"), title: t("ccErrTip"), onclick: () => ccLaunch(t("ccFixErr"), t("ccCtxErr", errs.join(" · ")))}));
+}
+
+// REC-3, REC-4: the sessions feed, its own pane under the Radar: one entry per session, its newest recap (when, which
+// session, its task, what was done, what is next), newest on top; "+N" opens its earlier steps. A click goes to the
+// session (a closed one is resumed), as a click on its card does (CARD-14)
+const RC_OPEN = new Set();
+function renderRecaps(items, live) {
+  const box = $("lRecaps"), aside = box.closest(".colinbox");
+  const sig = LANG + JSON.stringify(items.map(x => [x.sid, x.at, x.live, RC_OPEN.has(x.sid)])) + Math.floor(Date.now() / 60000);
+  if (box.dataset.sig === sig) return;  // drawn again only when it changed: a node taken out under a press loses the click
+  box.dataset.sig = sig;
+  if (aside) aside.classList.toggle("no-rc", !items.length);
+  $("nRecaps").textContent = items.length;
+  if (!items.length) return box.replaceChildren();
+  const byId = new Map(live.map(s => [s.entry.id, s])), now = Date.now() / 1000;
+  const hm = at => new Date(at * 1000).toLocaleTimeString(LANG, {hour: "2-digit", minute: "2-digit"});
+  const line = (k, v) => v ? el("div", {class: "rc-l", title: t(k) + " " + v}, recapMark(k), v) : null;
+  box.replaceChildren(...items.map(x => {
+    const s = byId.get(x.sid), color = s && s.entry.color ? COLORS[s.entry.color] || "var(--line)" : "var(--line)", open = RC_OPEN.has(x.sid);
+    const go = ev => { if (ev.target.closest("a, button, .rc-earlier") || String(getSelection())) return; s ? goTo(s) : openSession({sid: x.sid, live: false, name: x.name}); };
+    const more = (x.earlier || []).length ? el("button", {class: "icon rc-more", text: (open ? "−" : "+") + x.earlier.length, title: t("rcMoreTip"),
+      onclick: ev => { ev.stopPropagation(); if (open) RC_OPEN.delete(x.sid); else RC_OPEN.add(x.sid); renderRecaps(items, live); }}) : null;
+    return el("div", {class: "rc-item" + (x.live ? "" : " gone"), style: "border-left-color:" + color, title: t(x.live ? "rcTip" : "rcTipResume"), onclick: go},
+      el("div", {class: "rc-top"}, el("span", {class: "rc-name", text: (s && s.name) || x.name || x.sid.slice(0, 8)}), more, el("span", {class: "rc-age", text: ago(now - x.at)})),
+      line("rcTask", x.task), line("rcDone", x.done), line("rcNext", x.next),
+      open ? el("div", {class: "rc-earlier"}, ...x.earlier.map(y => el("div", {class: "rc-e"}, el("span", {class: "rc-at", text: hm(y.at)}), " " + y.done))) : null);
+  }));
+}

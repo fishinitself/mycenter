@@ -1,0 +1,231 @@
+"""mycenter/settings: secrets, the sources' config shapes, the config gate.
+Run: python3 -m unittest discover -s tests"""
+import json, os, shutil, subprocess, sys, time, unittest
+
+import home  # noqa: F401  (first: the test home, before mycenter reads it)
+from mycenter.settings import config, i18n
+from mycenter.rules import attention  # noqa: F401  (these register their config checks and conversions, as on the board)
+from mycenter.sources import lists, mail, tasks  # noqa: F401
+
+
+class Secrets(unittest.TestCase):
+    """user/password values: the value itself, $NAME from the environment, keychain:NAME from the OS keychain."""
+
+    def setUp(self):
+        config._keychain.clear()
+
+    def test_value_and_env(self):
+        os.environ["MC_TEST_SECRET"] = "s3"
+        self.assertEqual(config.secret("plain"), "plain")
+        self.assertEqual(config.secret("$MC_TEST_SECRET"), "s3")
+        self.assertEqual(config.secret("${MC_TEST_SECRET}"), "s3")
+        self.assertEqual(config.secret("$$literal"), "$literal")
+
+    def test_keychain_lookup_is_cached(self):
+        calls = []
+
+        def run(cmd, **kw):
+            calls.append(cmd)
+            return subprocess.CompletedProcess(cmd, 0, stdout="pw\n", stderr="")
+        real, real_which = config.subprocess.run, config.shutil.which
+        config.subprocess.run, config.shutil.which = run, lambda name: "/usr/bin/" + name
+        try:
+            self.assertEqual(config.secret("keychain:mc-test"), "pw")
+            self.assertEqual(config.secret("keychain:mc-test"), "pw")
+        finally:
+            config.subprocess.run, config.shutil.which = real, real_which
+        if sys.platform in ("darwin", "linux"):
+            self.assertEqual(len(calls), 1)
+            self.assertIn("mc-test", calls[0])
+
+    def test_missing_keychain_entry_is_looked_up_again(self):
+        out = ["", "pw"]
+
+        def run(cmd, **kw):
+            v = out.pop(0)
+            return subprocess.CompletedProcess(cmd, 0 if v else 44, stdout=v + "\n" if v else "", stderr="")
+        real, real_which = config.subprocess.run, config.shutil.which
+        config.subprocess.run, config.shutil.which = run, lambda name: "/usr/bin/" + name
+        try:
+            if sys.platform in ("darwin", "linux"):
+                self.assertEqual(config.secret("keychain:mc-later"), "")  # not stored yet
+                self.assertEqual(config.secret("keychain:mc-later"), "pw")  # stored meanwhile: found at once
+        finally:
+            config.subprocess.run, config.shutil.which = real, real_which
+
+    def test_missing_keychain_entry(self):
+        self.assertEqual(config.secret("keychain:mycenter-test-no-such-entry"), "")
+
+    def test_missing_creds_name_the_reference(self):
+        with self.assertRaises(i18n.UserError) as cm:
+            config.creds({"user": "me", "password": "keychain:mycenter-test-no-such-entry"})
+        self.assertIn("keychain:mycenter-test-no-such-entry", cm.exception.render("en"))
+
+
+class Sources(unittest.TestCase):
+    """config.sources(kind): one object, a list, null, or switched off with "enabled": false."""
+
+    def test_shapes(self):
+        cfg = {"teamcity": {"url": "a"}, "jira": [{"url": "j1"}, {"url": "j2", "enabled": False}],
+               "bitbucket": None, "exchange": {"ews_url": "e", "enabled": False}}
+        self.assertEqual(config.sources("teamcity", cfg), [{"url": "a"}])
+        self.assertEqual([j["url"] for j in config.sources("jira", cfg)], ["j1"])
+        self.assertEqual(config.sources("bitbucket", cfg), [])
+        self.assertIsNone(config.source("exchange", cfg))
+        self.assertEqual(config.sources("github", {"github": [{"cli": "gh"}, {"cli": "gh2"}]})[1]["cli"], "gh2")
+
+
+class ConfGate(unittest.TestCase):
+    """Claude's way to the config: secrets hidden and kept, references only, checks, history and undo, conflicts."""
+
+    def setUp(self):
+        from mycenter.settings import confgate
+        self.g = confgate
+        self.saved = config.user_config()
+        shutil.rmtree(confgate.HIST, ignore_errors=True)
+        config.save_user_config({"jira": [{"url": "https://j.example.com", "user": "ann", "password": "s3cret"},
+                                          {"url": "https://k.example.com", "user": "bob", "password": "keychain:k"}],
+                                 "ical": [{"url": "https://calendar.google.com/private-abc/basic.ics"}],
+                                 "mail": {"rules": [{"from": "github", "action": "normal"}]}})
+
+    def tearDown(self):
+        config.save_user_config(self.saved)
+        shutil.rmtree(self.g.HIST, ignore_errors=True)
+
+    def test_redact(self):  # CFG-4: Claude never sees a secret
+        r = self.g.redact(config.user_config())
+        self.assertEqual(r["jira"][0]["password"], "***")
+        self.assertEqual(r["jira"][1]["password"], "keychain:k")  # a reference is not a secret
+        self.assertEqual(r["ical"][0]["url"], "https://calendar.google.com/***")
+        self.assertNotIn("s3cret", json.dumps(r))
+
+    def test_patch_keeps_secrets(self):
+        view = self.g.redact(config.user_config())
+        jira = list(reversed(view["jira"]))  # the list comes back reordered, masks and all
+        jira.append({"url": "https://new.example.com", "user": "cy", "password": "$NEW_PASS"})
+        r = self.g.patch({"jira": jira, "mail": {"unread_limit": 50}}, "add a Jira", base=self.g.version())
+        cfg = config.user_config()
+        self.assertEqual([j["password"] for j in cfg["jira"]], ["keychain:k", "s3cret", "$NEW_PASS"])
+        self.assertEqual(cfg["ical"][0]["url"], "https://calendar.google.com/private-abc/basic.ics")
+        self.assertNotIn("rules", cfg["mail"])  # an old mail.rules is stored as what is left of it (MAIL-6): no rules
+        self.assertFalse([x for x in cfg.get("lists") or [] if x.get("preset") == "mail"])
+        self.assertTrue(r["changes"] and r["id"])
+        self.assertNotIn("s3cret", json.dumps(r))
+
+    def test_refusals(self):
+        with self.assertRaises(self.g.Refused):  # a secret as a value
+            self.g.patch({"jira": [{"url": "https://x", "password": "plain"}]}, "x")
+        with self.assertRaises(self.g.Refused):  # no reason
+            self.g.patch({"theme": "dark"}, "")
+        with self.assertRaises(self.g.Refused):  # a typo in a top-level key
+            self.g.patch({"thme": "dark"}, "x")
+        with self.assertRaises(self.g.Conflict):
+            self.g.patch({"theme": "dark"}, "x", base="0000")
+        with self.assertRaises(self.g.Refused):  # a masked secret with nothing to keep
+            self.g.patch({"bitbucket": {"url": "https://b", "password": "***"}}, "x")
+
+    def test_a_change_by_hand_is_in_the_history(self):  # CFG-12
+        import os, time
+        self.g.patch({"theme": "dark"}, "dark theme")
+        cfg = config.user_config()
+        config.save_user_config({**cfg, "theme": "light", "open_in": "tmux"})  # by hand, as an editor would
+        os.utime(config.PATH, (time.time() + 5, time.time() + 5))  # a later time even on a coarse clock
+        top = self.g.history(5)[0]
+        self.assertEqual(top["who"], "by hand")
+        self.assertIn("open_in", [c["path"] for c in top["changes"]])
+        self.assertEqual(self.g.history(5)[0]["id"], top["id"])  # once
+        self.g.patch({"mail": {"unread_limit": 9}}, "fewer unread")
+        self.g.undo()  # undoing the later change keeps the hand edit
+        self.assertEqual(config.user_config()["open_in"], "tmux")
+        self.g.undo(top["id"])  # and the hand edit itself is undone like any other
+        self.assertEqual(config.user_config()["theme"], "dark")
+        self.assertNotIn("open_in", config.user_config())
+        config.save_user_config({**config.user_config(), "open_in": "iterm"})  # by hand, and a save right after it
+        os.utime(config.PATH, (time.time() + 9, time.time() + 9))
+        self.g.patch({"mail": {"unread_limit": 7}}, "fewer unread")
+        self.g.undo()
+        self.assertEqual(config.user_config()["open_in"], "iterm")
+
+    def test_scrub(self):
+        err = {"errors": ["fetch https://calendar.google.com/private-abc/basic.ics failed", "login ann/s3cret refused"]}
+        out = json.dumps(self.g.scrub(err))
+        self.assertNotIn("s3cret", out)
+        self.assertNotIn("private-abc", out)
+
+    def test_validate(self):
+        probs = self.g.validate({"mail": {"robot_patterns": ["a("]}, "jira": [{}]})
+        paths = {p["path"] for p in probs}
+        self.assertTrue({"mail.robot_patterns", "jira[0].url"} <= paths)
+
+    def test_history_undo(self):  # CFG-10: any change can be undone
+        self.g.patch({"theme": "dark"}, "dark theme")
+        self.g.patch({"theme": "light"}, "light theme")
+        h = self.g.history()
+        self.assertEqual([x["why"] for x in h[:2]], ["light theme", "dark theme"])
+        self.g.undo()
+        self.assertEqual(config.user_config()["theme"], "dark")
+        self.g.undo(h[1]["id"])  # before "dark theme": no theme
+        self.assertNotIn("theme", config.user_config())
+        self.assertEqual(config.user_config()["jira"][0]["password"], "s3cret")
+
+
+class PatchStoresListsForm(unittest.TestCase):
+    """A patch with an old section (Jira news, GitHub issues) is stored as the lists the board reads it as, as Settings
+    saves it."""
+
+    def test_questions_patch_becomes_the_jira_list(self):
+        from unittest import mock
+        from mycenter.settings import confgate
+        saved = {}
+        with mock.patch.object(confgate.cfgmod, "user_config", lambda: {}), \
+                mock.patch.object(confgate.cfgmod, "save_user_config", lambda c: saved.update(c)), \
+                mock.patch.object(confgate, "_write_hist", lambda *a, **k: "h1"), mock.patch.object(confgate, "_hist_files", lambda: ["x"]), \
+                mock.patch.object(confgate, "_catch_up", lambda: None):
+            r = confgate.patch({"questions": {"days": 7}, "issues": {}}, "onboarding")
+        self.assertNotIn("questions", saved)
+        self.assertNotIn("issues", saved)
+        self.assertEqual([x.get("preset") for x in saved["lists"]], ["jira", "github"])
+        self.assertIn("updated >= -7d", saved["lists"][0]["match"]["jira"])
+        self.assertTrue(r["changes"])
+
+
+class ConfigProblems(unittest.TestCase):
+    """docs/rules.md CFG-1: a file changed by hand is read at once, and its problems reach the page; a broken file
+    does not take the sources away: the board keeps the last good config."""
+
+    def setUp(self):
+        from mycenter.settings import confgate
+        self.g = confgate
+        self.saved = config.user_config()
+
+    def tearDown(self):
+        config.save_user_config(self.saved)
+
+    def write(self, text):
+        with open(config.PATH, "w") as f:
+            f.write(text)
+        t = time.time() + 1 + len(text) / 1000  # a new mtime each time, whatever the clock's resolution
+        os.utime(config.PATH, (t, t))
+
+    def test_hand_edits(self):
+        self.write('{"mail": {"unread_limit": 7}}')
+        self.assertEqual(config.get()["mail"]["unread_limit"], 7)
+        self.assertEqual(self.g.problems(), [])
+        self.write('{"mail": {"unread_limit": 7},')  # broken by hand
+        self.assertEqual(config.get()["mail"]["unread_limit"], 7)  # the last good config stays
+        p = self.g.problems()
+        self.assertEqual(len(p), 1)
+        self.assertIn("cannot be read", p[0]["problem"])
+        self.assertIn("keeps the last good settings", p[0]["problem"])
+        with self.assertRaises(config.Unreadable):  # Settings and Claude get a plain refusal, not a crash
+            config.user_config()
+        self.assertEqual(self.g.scrub({"x": 1}), {"x": 1})  # hiding secrets still works, from the last good config
+        self.write('{"mial": {}}')  # readable, but wrong
+        self.assertIsNone(config.read_error())
+        self.assertIn("mial", [x["path"] for x in self.g.problems()])
+        self.write('{}')
+        self.assertEqual(self.g.problems(), [])
+
+
+if __name__ == "__main__":
+    unittest.main()

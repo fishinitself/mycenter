@@ -1,0 +1,264 @@
+"""What the page shows: the state, pull requests, mail, lists, tasks, the archive, the calendar."""
+import re, time
+from ..sessions import actions, core, fit, links
+from ..rules import attention, turn
+from ..sources import mail, meetings, prs, tasks, titles
+from ..settings import confgate
+from . import base, checks, configure, radar, recaps, repos
+
+
+def _dismissed():
+    return actions.load_state().get("dismissed") or {}
+
+
+def _seen(ref, sig, alt, dismissed):
+    """M-9, RAD-14: marked seen and not changed since: the server says so for the Radar and the sessions' cards alike."""
+    return radar.is_seen({"ref": ref, "sig": sig or "", "alt": alt}, dismissed)
+
+
+def mail_view():
+    snap = mail.snapshot()
+    entries, live = fit.known(base.INDEX)
+    linked_all = actions.load_state().get("tasks", {})
+    items = []
+    for m in snap["items"]:
+        ss = []
+        for k in m["keys"]:
+            strong, _ = fit.for_key(k, entries, live, set(linked_all.get(k, [])))
+            ss += [x for x in strong if x["sid"] not in {y["sid"] for y in ss}]
+        items.append({**m, "sessions": ss[:3], "carry": turn.carried(m["group"], m.get("flagged"))})
+    out = []
+    for m in items:
+        board, checked = m["group"] == "me" and not m.get("read"), None
+        if board:  # RAD-4, MAIL-2: a person's mail to me: the model says whether it asks something of me
+            checked = checks.verdict("m:" + m["id"], "", {"kind": "mail", "from": f"{m.get('from') or ''} <{m.get('addr') or ''}>",
+                                                         "title": m.get("subject"), "text": m.get("preview")})
+            board = checked is None or checked["wants"]
+        out.append({**m, "card_of": turn.card_of(m, turn.carries(m)), "needs_me": turn.needs_me(m, board), "checked": checked})
+    dis = _dismissed()
+    return {**snap, "items": [{**m, "seen": _seen("m:" + m["id"], "", None, dis)} for m in out]}
+
+
+def work_context(n=15):
+    """What the past sessions say about the user's work, for Claude writing queries: issue key prefixes, GitHub repos."""
+    import collections
+    prefixes, repos = collections.Counter(), collections.Counter()
+    for e in list(base.INDEX.entries.values()):
+        for k in e.keys or []:
+            prefixes[k.split("-")[0]] += 1
+        for u in e.prs or []:
+            m = re.match(r"https?://github\.com/([^/]+/[^/]+)/pull/", u)
+            if m:
+                repos[m.group(1)] += 1
+    return {"prefixes": [k for k, _ in prefixes.most_common(n)], "repos": [k for k, _ in repos.most_common(n)]}
+
+
+def feed_out(name, snap):
+    """A feed as the page gets it: the lists' items with the sessions of their key, every item with what a rule for all
+    lists does with it, the live session whose card shows it and whether it waits for me (the rules editor's draft goes the same way)."""
+    snap = lists_view(snap) if name == "lists" else snap
+    items = attention.annotate(name, snap["items"])
+    out = []
+    for it in items:
+        board, checked = bool(it.get("urgent")), None
+        if board and not it.get("opens"):  # RAD-4: a conversation's last word to me: the model says whether it asks something
+            checked = checks.verdict(f"f:{name}:{it['id']}", it.get("sig"), {"kind": f"{it.get('src') or name} comment",
+                                     "from": it.get("who"), "title": f"{it.get('key') or ''} {it.get('title') or ''}".strip(), "text": it.get("sub")})
+            board = checked is None or checked["wants"]
+        out.append({**it, "card_of": turn.card_of(it, turn.carries(it)), "needs_me": turn.needs_me(it, board), "checked": checked})
+    dis = _dismissed()
+    return {**snap, "items": [{**it, "seen": _seen(f"f:{name}:{it['id']}", it.get("sig"), it.get("alt"), dis)} for it in out]}
+
+
+def lists_view(snap, every=True):
+    """The lists' items get the sessions of their key, as questions do: the page shows those that are not only
+    information in the card of a live one (M-1, turn.carried), and offers the others' sessions."""
+    if not snap["items"]:
+        return snap
+    entries, live = fit.known(base.INDEX)
+    linked_all = actions.load_state().get("tasks", {})
+    out = []
+    by_key = {}
+    for it in snap["items"]:
+        if (every or it.get("urgent")) and it.get("key"):
+            if it["key"] not in by_key:
+                by_key[it["key"]] = fit.for_key(it["key"], entries, live, set(linked_all.get(it["key"], [])))[0][:3]
+            it = {**it, "sessions": by_key[it["key"]]}
+        it = {**it, "carry": turn.carried(it.get("verdict"), it.get("verdict") == "flagged")}
+        out.append(it)
+    return {**snap, "items": out}
+
+
+def _works_on_pr(e, pr, pr_sids, linked):
+    """A session works on a pull request when linked to it, when it created or pushed it, when it is on its branch in
+    its repository, or when it is linked to one of its issue keys."""
+    return bool(e.id in pr_sids.get(pr["key"], []) or pr["url"] in (e.pr_links or [])
+                or (e.branch and e.branch == pr["branch"] and repos._same_repo(links.repo_of(e.cwd) if e.cwd else None, pr))
+                or set(pr["keys"]) & set(linked.get(e.id, [])))
+
+
+def tasks_view(force=False):
+    """The Tasks window: my issues by group, each with the sessions that work on it and those that mention it."""
+    data = tasks.my_tasks(force=force)
+    entries, live = fit.known(base.INDEX)
+    linked_all = actions.load_state().get("tasks", {})
+    groups = []
+    for g in data["groups"]:
+        items = []
+        for it in g["issues"]:
+            ss, n = fit.for_key(it["key"], entries, live, set(linked_all.get(it["key"], [])))
+            items.append({**it, "sessions": ss[:3], "mentions": n[:3], "n_mentions": len(n)})
+        groups.append({**g, "issues": items})
+    return {"groups": groups, "errors": data["errors"]}
+
+
+_PR_SEEN = {"at": 0.0, "by_url": {}}  # the last pr_view's pull requests by link, for the cards' roles (CARD-7)
+
+
+def _prs_by_url():
+    """The board's pull requests by link, as the last pr_view gave them (the page asks for it every 15 s); none
+    asked for a minute (no page open, or a test): computed here."""
+    if time.time() - _PR_SEEN["at"] > 60:
+        pr_view()
+    return _PR_SEEN["by_url"]
+
+
+def pr_view():
+    snap = prs.snapshot()
+    st = actions.load_state()
+    linked = base.linked_keys(st)
+    pr_sids = st.get("pr_sessions", {})
+    entries, live = fit.known(base.INDEX)
+    for group in ("mine", "reviews"):
+        out = []
+        for pr in snap[group]:
+            strong, mention = fit.split(entries, live, lambda e, lv: _works_on_pr(e, pr, pr_sids, linked),
+                                        lambda e, lv: pr["url"] in (e.prs or []) or any(k in (e.keys or []) for k in pr["keys"]))
+            out.append({**pr, "sessions": strong[:3], "mentions": mention[:3]})
+        # RAD-2: my pull request that waits for me or is ready to merge (my_pr_ready: merging is my step), and a person's
+        # that waits for my review (not a bot's, not one with enough approvals without me: other categories)
+        snap[group] = [{**pr, "card_of": turn.card_of(pr),
+                        "needs_me": turn.needs_me(pr, pr.get("category") == "me" or (group == "mine" and pr.get("category") == "ready"))}
+                       for pr in attention.annotate("prs", out)]
+    dis = _dismissed()
+    for group in ("mine", "reviews"):
+        snap[group] = [{**pr, "seen": _seen("pr:" + pr["key"], radar.js_str(pr.get("updated")), None, dis)} for pr in snap[group]]
+    _PR_SEEN.update(at=time.time(), by_url={pr["url"]: pr for g in ("mine", "reviews") for pr in snap[g]})
+    return snap
+
+
+def _titled(tree, by_url, branch_prs=None):
+    """CARD-23: titles on a card's tree: what is known now; the rest comes on a later refresh. A PR that is neither on
+    the board's list nor in its branch's lookup (merged, or another's) is looked up by its link."""
+    known = set(by_url) | {p["url"] for p in branch_prs or [] if p.get("title")}
+    refs = fit.task_refs(tree)
+    return fit.titled(tree, titles.get(refs), by_url, branch_prs,
+                      titles.get_prs([u for u in fit.pr_refs(tree) if u not in known]), titles.missing(refs))
+
+
+def snoozed(sz, e, now):
+    """M-9: a snoozed session's turn is not mine until the time, or until Claude says something new after the snooze."""
+    return bool(sz) and now < sz["until"] and (e.get("last_text_ts") or "") <= sz["set_iso"]
+
+
+def live_snooze(sz, e, now):
+    """M-9: the snooze the card shows; one whose time came, or that Claude's new words ended, is gone."""
+    return sz if snoozed(sz, e, now) else None
+
+
+def state():
+    st = actions.load_state()
+    links_by_sid, snooze, pend = base.linked_keys(st), st.get("snooze", {}), st.get("pending", {})
+    hidden = st.get("hidden_refs", {})
+    live, now, ended = [], time.time(), []
+    all_live = core.live_sessions(base.INDEX)
+    by_url = _prs_by_url()
+    for s in all_live:
+        lane, label = core.classify(s)
+        ended.append((s, lane == "busy"))  # REC-2: a session is recapped when its turn has ended
+        e = s["entry"]
+        sid = e.get("id")
+        sz = live_snooze(snooze.get(sid), e, now)
+        if lane == "me" and sz:
+            lane, label = "done", {**label, "snoozed": True}
+        cwd = e.get("cwd") or s["registry_cwd"]
+        lk, mine = links.get(cwd, e.get("branch")), links_by_sid.get(sid, [])
+        own = fit.own_sessions(sid, list(dict.fromkeys(mine + (e.get("keys") or []))), st, all_live, base.INDEX)
+        live.append({**s, "lane": lane, "label": label, "short": base._short(cwd), "links": lk, "quiet": fit.quiet(e.get("last_ts")),
+                     "linked": mine, "snooze": sz, "pending": pend.get(sid, []), "config": configure.is_config_session(e, st),
+                     "tree": _titled(fit.tree(fit.roles(sid, list(dict.fromkeys((e.get("wrote") or []) + (e.get("keys") or []))), mine, hidden.get(sid, []), own,
+                                                        fit.made_prs((lk or {}).get("prs"), e.get("pr_links"), set(e.get("prs") or []) | set(by_url)),
+                                                        e.get("prs") or [], by_url,
+                                                        fit.named(s.get("name"), e.get("title"), e.get("branch"), e.get("first_prompt"), e.get("wrote"))),
+                                              e.get("branch"), lk, e.get("tc") or []), by_url, (lk or {}).get("prs"))})
+    recaps.note(ended, base.INDEX)
+    ch = confgate.latest()  # a change Claude made to the config lately: the page offers to undo it
+    ch = confgate.scrub(ch) if ch and ch["who"] == "claude" and now - ch["ts"] < 86400 else None
+    return {"live": live, "now": now, "front": actions.front(), "power": st.get("power_off"), "cfg_change": ch, "cfg_version": confgate.mtime_version(), "cfg_problems": confgate.problems(),
+            "dismissed": {k: v.get("sig", "") for k, v in (st.get("dismissed") or {}).items()},
+            "radar": radar.refs(radar.now_top(st.get("dismissed") or {})), "recaps": recaps.items(all_live)}
+
+
+def archive(q, live_ids, limit=100, live=None, offset=0, counted=None):
+    """Past sessions, newest first, searched by q; each with its objects as a tree (CARD-9): its own are the tasks linked
+    by hand or named in it and the PRs it created; nothing is looked up for a closed session's branch. offset and limit:
+    the page of them; counted: a dict that gets how many there are in all ("total")."""
+    q = (q or "").lower().strip()
+    rows = []
+    with base.INDEX.lock:
+        entries = list(base.INDEX.entries.values())
+    st = actions.load_state()
+    notes, titles = st.get("notes", {}), st.get("titles", {})
+    for e in entries:
+        if e.id in live_ids or not e.n_prompts:
+            continue
+        hay = " ".join(filter(None, [titles.get(e.id), e.title, e.ai_title, e.first_prompt, e.away, e.cwd, e.branch, " ".join(e.keys),
+                                     " ".join(n["text"] for n in notes.get(e.id, [])), e.search])).lower()
+        if q and not all(w in hay for w in q.split()):
+            continue
+        d = e.to_dict()
+        d.pop("search", None)
+        d["short"] = base._short(e.cwd)
+        d["notes"] = notes.get(e.id, [])
+        if titles.get(e.id):
+            d["title"] = titles[e.id]
+        rows.append(d)
+    rows.sort(key=lambda d: d.get("last_ts") or "", reverse=True)
+    if counted is not None:
+        counted["total"] = len(rows)
+    rows = rows[offset:offset + limit]
+    linked, hidden, by_url = base.linked_keys(st), st.get("hidden_refs", {}), _prs_by_url()
+    for d in rows:
+        sid, mine = d["id"], linked.get(d["id"], [])
+        own = fit.own_sessions(sid, list(dict.fromkeys(mine + (d.get("keys") or []))), st, live or [], base.INDEX)
+        made = fit.made_prs([], d.get("pr_links"))  # the PRs it created: its branch's, without a lookup
+        objs = fit.roles(sid, list(dict.fromkeys((d.get("wrote") or []) + (d.get("keys") or []))), mine, hidden.get(sid, []), own, made, d.get("prs") or [], by_url,
+                         fit.named(None, d.get("title"), d.get("branch"), d.get("first_prompt"), d.get("wrote")))
+        d["tree"] = _titled(fit.tree(objs, d.get("branch"), {"prs": made}, d.get("tc") or []), by_url)
+    return rows
+
+
+# ---- what the page asks for (server.py routes each call here) ----
+
+def archive_view(q, offset=0, limit=100):
+    """The archive: past sessions, searched by q, without the live ones: a page of them and how many there are."""
+    live = core.live_sessions(base.INDEX)
+    counted: dict = {}
+    items = archive(q, {s["entry"].get("id") for s in live}, limit=limit, live=live, offset=offset, counted=counted)
+    return {"items": items, "total": counted["total"], "offset": offset}
+
+
+def calendar_view():
+    snap = meetings.snapshot()
+    return {**snap, "events": attention.annotate("calendar", snap["events"])}
+
+
+def issue_view(key):
+    """A Jira issue for the new-session dialog, with the notes of its past sessions and where its work would go."""
+    issue = actions.jira_issue(key)
+    issue["notes"] = base.task_notes(issue["key"])
+    issue["where"] = repos.where(issue)
+    snap = prs.snapshot()  # S-9: the pull requests of the issue, offered to work on in the same session
+    issue["related"] = [{"key": p["key"], "title": f"{p['repo']}#{p['id']} {p['title']}", "url": p["url"]}
+                        for p in snap["mine"] + snap["reviews"] if issue["key"] in (p.get("keys") or [])]
+    return issue

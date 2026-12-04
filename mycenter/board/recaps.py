@@ -1,0 +1,221 @@
+"""REC-1..REC-4: a feed of the sessions' recaps under the Radar. A cheap model writes a recap of a live session in three
+lines: the task, what was done, what is next. A session is recapped when its turn has ended and it has said something
+new since its last recap, at most once in GAP seconds; the model reads its task (the first prompt), the tail of its
+conversation and its last recap. Several sessions go in one call, in the background. Each recap is an entry of the
+feed, newest on top; the feed keeps FEED_DAYS.
+
+Config "radar": {"recaps": true, "model": "haiku"}; kept in <data>/recaps.json: {"last": {sid: recap}, "feed": [entry]}."""
+import json, os, re, threading, time
+
+from mycenter.services import connections
+from mycenter.sessions import core
+from mycenter.settings import config, i18n
+
+PATH = os.path.join(config.DATA, "recaps.json")
+TIMEOUT, BATCH, GAP, TAIL, KEEP, FEED_DAYS, FEED_MAX, EARLIER = 180, 4, 300, 6000, 14 * 86400, 7, 300, 8
+_lock = threading.Lock()
+_cache: dict = {}    # sid -> its last recap {"sig", "task", "done", "next", "at"}
+_feed: list = []     # the feed, oldest first: {"sid", "name", "task", "done", "next", "at"}
+_pending: dict = {}  # sid -> {"sig", "path", "first"}
+_state = {"loaded": False, "error": "", "version": 0}
+_live_sig: dict = {}  # sid -> what its recap would be of now (REC-7: is its recap fresh)
+_wake = threading.Event()
+
+
+def settings(cfg=None):
+    """(on, model): on unless radar.recaps is false or the model is empty."""
+    r = (cfg if cfg is not None else config.get()).get("radar") or {}
+    model = r.get("model", "haiku")
+    return r.get("recaps", True) is not False and bool(model), model
+
+
+def _load():
+    if _state["loaded"]:
+        return
+    _state["loaded"] = True
+    try:
+        with open(PATH) as f:
+            got = json.load(f)
+        if isinstance(got, dict):
+            _cache.update({k: v for k, v in (got.get("last") or {}).items() if isinstance(v, dict)})
+            _feed.extend(x for x in got.get("feed") or [] if isinstance(x, dict))
+    except (OSError, ValueError):
+        pass
+
+
+def _save():
+    now = time.time()
+    keep = {k: v for k, v in _cache.items() if now - (v.get("at") or 0) < KEEP}
+    _feed[:] = [x for x in _feed if now - (x.get("at") or 0) < FEED_DAYS * 86400][-FEED_MAX:]
+    tmp = PATH + ".tmp"
+    with open(tmp, "w") as f:
+        json.dump({"last": keep, "feed": _feed}, f, ensure_ascii=False)
+    os.replace(tmp, PATH)
+
+
+def sig_of(e):
+    """What a recap is of: the session's last text and last prompt; a new one of either asks for a new recap."""
+    return f"{e.get('last_text_ts') or ''}|{e.get('last_prompt') or ''}"[:300]
+
+
+def due(sid, sig, busy, now=None, cache=None):
+    """REC-2: a session wants a recap when its turn has ended, it has something new since its recap, and its last
+    recap is GAP seconds old (a session with none at once)."""
+    now = now or time.time()
+    c = (cache if cache is not None else _cache).get(sid)
+    return not busy and (c is None or "waits" not in c or (c.get("sig") != sig and now - (c.get("at") or 0) >= GAP))  # a recap from before REC-6: once more
+
+
+def note(live, index):
+    """Queue the live sessions that want a recap: live is [(session, busy)]."""
+    if not settings()[0]:
+        return
+    woke = False
+    with _lock:
+        _load()
+        for s, busy in live:
+            e = s["entry"]
+            sid, sig = e.get("id"), sig_of(e)
+            if sid and _live_sig.get(sid) != sig:
+                _live_sig[sid] = sig
+                _state["version"] += 1
+            if sid and sig != "|" and sid not in _pending and due(sid, sig, busy):
+                path = index.find_path(sid)
+                if path:
+                    name = s.get("name") or e.get("title") or e.get("ai_title") or ""
+                    _pending[sid] = {"sig": sig, "path": path, "first": e.get("first_prompt") or "", "name": name}
+                    woke = True
+    if woke:
+        _wake.set()
+
+
+def tail(path, chars=TAIL):
+    """The end of a session's conversation as text: the user's prompts and Claude's texts, newest last, about chars
+    long (tools, their results and side chains left out)."""
+    try:
+        with open(path, "rb") as f:
+            f.seek(0, 2)
+            f.seek(max(0, f.tell() - 1_500_000))
+            raw = f.read().decode("utf-8", "replace").splitlines()
+    except OSError:
+        return ""
+    out = []
+    for line in raw:
+        try:
+            rec = json.loads(line)
+        except ValueError:
+            continue
+        if rec.get("isSidechain"):
+            continue
+        if rec.get("type") == "user" and core._is_human(rec):
+            out.append("User: " + core._text_of(rec.get("message", {}).get("content")).strip())
+        elif rec.get("type") == "assistant":
+            t = core._text_of(rec.get("message", {}).get("content")).strip()
+            if t:
+                out.append("Claude: " + t)
+    text = "\n\n".join(re.sub(r"\n{3,}", "\n\n", x) for x in out)
+    return text[-chars:]
+
+
+def prompt(batch, lang):
+    parts = []
+    for i, (a, last) in enumerate(batch, 1):
+        was = f"Its last recap: task: {last.get('task')}; done: {last.get('done')}; next: {last.get('next')}\n" if last else ""
+        first = re.sub(r"\s+", " ", a["first"])[:600]
+        parts.append(f"=== Session {i}\nIts first prompt: {first}\n{was}The end of its conversation:\n{a['text']}")
+    return ("Below are coding sessions of a person, the user, with an AI assistant. For each, write a recap in three short "
+            f"lines, in {lang}: \"task\" — what the session works on (a few words, name the issue or PR if there is one); "
+            "\"done\" — what was done lately; \"next\" — what is left, or what the session waits for from the user. Each line "
+            "at most 15 words, plain words, no lists. And \"waits\": whom the session waits for now — \"user\" when it asks the "
+            "user something or waits for their decision, answer or OK; \"other\" when it waits for something else (tests, a "
+            "build, a reviewer or another person, an agent, a release); \"none\" when its work is done and nothing is pending.\n"
+            'Answer with JSON only: {"items": [{"id": 1, "task": "...", "done": "...", "next": "...", "waits": "user"}]}\n\n' + "\n\n".join(parts))
+
+
+def run_once(ask=None):
+    """Recap one batch of the queued sessions; -> how many recaps came."""
+    on, model = settings()
+    with _lock:
+        todo = list(_pending.items())[:BATCH]
+    if not on or not todo:
+        with _lock:
+            for sid, _ in todo:
+                _pending.pop(sid, None)
+        return 0
+    lang = {"ru": "Russian", "id": "Indonesian", "el": "Greek"}.get(i18n.lang_of(config.get().get("language")), "English")
+    batch = [({**a, "text": tail(a["path"])}, _cache.get(sid)) for sid, a in todo]
+    try:
+        answer, _cost = (ask or connections.claude.ask)(prompt(batch, lang), model, TIMEOUT, own_settings=False)
+        m = re.search(r"\{.*\}", answer, re.S)
+        got = {int(x["id"]): x for x in json.loads(m.group(0) if m else "{}").get("items") or []
+               if isinstance(x, dict) and str(x.get("id", "")).isdigit()}
+    except Exception as e:  # asked again when the session next says something new
+        _state["error"] = config.err_text(e)
+        with _lock:
+            for sid, _ in todo:
+                _pending.pop(sid, None)
+        return 0
+    now, n = time.time(), 0
+    with _lock:
+        for i, (sid, a) in enumerate(todo, 1):
+            _pending.pop(sid, None)
+            x = got.get(i)
+            if not x or not all(isinstance(x.get(k), str) for k in ("task", "done", "next")):
+                continue
+            r = {k: x[k].strip()[:200] for k in ("task", "done", "next")}
+            r["waits"] = x.get("waits") if x.get("waits") in ("user", "other", "none") else ""  # REC-6
+            _cache[sid] = {"sig": a["sig"], "at": now, **r}
+            _feed.append({"sid": sid, "name": a.get("name") or "", "at": now, **r})
+            n += 1
+        _state["error"] = ""
+        if n:
+            _state["version"] += 1
+            _save()
+    return n
+
+
+def in_work(sid):
+    """REC-7: the session works on it: its recap is fresh (the session said nothing since) and says it waits for someone
+    or something else, or for nothing."""
+    with _lock:
+        c = _cache.get(sid)
+        return bool(c) and c.get("waits") in ("other", "none") and _live_sig.get(sid) == c.get("sig")
+
+
+def version():
+    return _state["version"]
+
+
+def items(live):
+    """REC-3, REC-4: the feed, one entry per session: its newest recap, newest first, with whether the session is live and
+    its earlier steps (when, what was done), newest first: [{sid, name, task, done, next, at, live, earlier}]."""
+    ids = {s["entry"].get("id") for s in live}
+    since = time.time() - FEED_DAYS * 86400
+    latest: dict = {}
+    with _lock:
+        _load()
+        for x in reversed(_feed):
+            if (x.get("at") or 0) < since:
+                continue
+            sid = x.get("sid")
+            if sid not in latest:
+                latest[sid] = {**x, "live": sid in ids, "earlier": []}
+            elif len(latest[sid]["earlier"]) < EARLIER:
+                latest[sid]["earlier"].append({"at": x.get("at"), "done": x.get("done") or ""})
+    return list(latest.values())
+
+
+def error():
+    return _state["error"]
+
+
+def worker():
+    """The background thread: recaps what was queued, a batch at a time."""
+    while True:
+        _wake.wait(60)
+        _wake.clear()
+        try:
+            while run_once():
+                pass
+        except Exception:
+            pass

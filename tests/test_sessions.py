@@ -1,0 +1,667 @@
+"""mycenter/sessions: lanes, the command queue, terminals, the handoff, a removed worktree.
+Run: python3 -m unittest discover -s tests"""
+import json, os, shutil, subprocess, sys, tempfile, time, unittest
+from unittest import mock
+
+from home import TMP  # first: the test home, before mycenter reads it
+from mycenter.sessions import actions, core, terminals
+
+
+class Classify(unittest.TestCase):
+    """Which lane a session goes to, from the registry status and the transcript."""
+
+    def lane(self, status=None, waiting_for=None, **entry):
+        return core.classify({"status": status, "waiting_for": waiting_for, "entry": entry})
+
+    def test_busy(self):
+        self.assertEqual(self.lane("busy")[0], "busy")
+
+    def test_waits_for_permission(self):
+        self.assertEqual(self.lane("waiting", "permission prompt"), ("me", {"code": "permission", "arg": None}))
+
+    def test_waits_for_answer(self):
+        self.assertEqual(self.lane("waiting", "input needed"), ("me", {"code": "question"}))
+
+    def test_question_in_last_text(self):
+        self.assertEqual(self.lane("idle", last_text="Shall I push it?**"), ("me", {"code": "question"}))
+
+    def test_done(self):
+        self.assertEqual(self.lane("idle", last_text="Done."), ("done", {"code": "ready"}))
+
+
+class Queue(unittest.TestCase):
+    def setUp(self):
+        actions.update_state(lambda st: st.pop("pending", None))
+
+    def test_same_command_replaces_older(self):  # W-4: a busy session gets it when idle, once
+        actions.queue_commands("s1", ["/model a", "hello"])
+        actions.queue_commands("s1", ["/model b", "hello"])
+        self.assertEqual(actions.pending("s1"), ["hello", "/model b"])
+
+
+class Terminals(unittest.TestCase):
+    def test_unknown_tty_gets_default_driver(self):
+        self.assertIs(terminals.of_tty("/dev/ttys999"), terminals.DEFAULT)
+
+
+class OwnRuns(unittest.TestCase):
+    """S-14: a session whose parent is the board (its own headless claude) is not on the board."""
+    def test_left_out(self):
+        reg = tempfile.mkdtemp()
+        os.makedirs(os.path.join(reg, "sessions"))
+        for pid, sid in ((101, "mine"), (102, "boards")):
+            with open(os.path.join(reg, "sessions", f"{pid}.json"), "w") as f:
+                json.dump({"pid": pid, "sessionId": sid, "kind": "interactive", "cwd": "/w"}, f)
+        idx = mock.Mock(find_path=lambda sid: None)
+        with mock.patch.object(core, "CLAUDE", reg), mock.patch.object(core, "alive", lambda pid: True), \
+                mock.patch.object(core, "_proc", lambda pid: ("/dev/ttys1", 1 if pid == 101 else os.getpid())):
+            got = [s["entry"]["id"] for s in core.live_sessions(idx)]
+        shutil.rmtree(reg)
+        self.assertEqual(got, ["mine"])
+
+
+class FastFocus(unittest.TestCase):
+    """MCP-4: going to an iTerm2 tab asks one long-lived process (fast); when it fails or hangs, the slow way."""
+    ECHO = "import sys\nfor l in sys.stdin: print('ok' if l.strip() == '/dev/a' else 'notfound', flush=True)"
+
+    def test_answers(self):
+        w = terminals.FocusWorker([sys.executable, "-c", self.ECHO])
+        self.assertEqual([w.ask("/dev/a"), w.ask("/dev/b"), w.ask("/dev/a")], ["ok", "notfound", "ok"])
+        pid = w.p.pid
+        w.ask("/dev/a")
+        self.assertEqual(w.p.pid, pid)  # the same process each time
+        w.p.kill()
+
+    def test_trouble_is_none(self):
+        self.assertIsNone(terminals.FocusWorker([sys.executable, "-c", "print('boom', flush=True)"]).ask("/dev/a"))
+        self.assertIsNone(terminals.FocusWorker([sys.executable, "-c", "import time; time.sleep(9)"]).ask("/dev/a", timeout=0.3))
+
+    def test_slow_way(self):
+        it = terminals.DRIVERS["iterm"]
+        with mock.patch.object(it, "worker", mock.Mock(ask=lambda tty: None)), mock.patch.object(terminals, "osa", lambda sc: "ok"):
+            self.assertEqual(it.focus("/dev/a"), "ok")
+
+
+@unittest.skipUnless(terminals.Tmux()._bin(), "tmux is not installed")
+class TmuxDriver(unittest.TestCase):
+    """The tmux driver against a real tmux server of its own (TMUX_TMPDIR), never the user's."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.old_tmpdir = os.environ.get("TMUX_TMPDIR")
+        os.environ["TMUX_TMPDIR"] = tempfile.mkdtemp(prefix="mc-tmux-")
+        os.environ.pop("TMUX", None)
+        cls.drv = terminals.DRIVERS["tmux"]
+        cls.hosts = {k: terminals.DRIVERS[k].new_tab for k in ("iterm", "terminal")}
+        for k in cls.hosts:  # no terminal app is opened to attach
+            terminals.DRIVERS[k].new_tab = lambda command: "ok"
+
+    @classmethod
+    def tearDownClass(cls):
+        try:
+            cls.drv.run("kill-server")
+        except Exception:
+            pass
+        for k, f in cls.hosts.items():
+            terminals.DRIVERS[k].new_tab = f
+        shutil.rmtree(os.environ["TMUX_TMPDIR"], ignore_errors=True)
+        if cls.old_tmpdir is None:
+            os.environ.pop("TMUX_TMPDIR", None)
+        else:
+            os.environ["TMUX_TMPDIR"] = cls.old_tmpdir
+
+    def wait_screen(self, tty, text):
+        for _ in range(50):
+            if text in self.drv.screen(tty):
+                return True
+            time.sleep(0.1)
+        return False
+
+    def test_session_lifecycle(self):
+        self.assertEqual(self.drv.new_tab("echo mc-$((40+2))"), "ok")
+        panes = self.drv.panes()
+        self.assertEqual(len(panes), 1)
+        tty, (pane, session) = next(iter(panes.items()))
+        self.assertEqual(session, terminals.Tmux.SESSION)
+        self.assertTrue(self.wait_screen(tty, "mc-42"))
+        self.assertIs(terminals.of_tty(tty), self.drv)
+        self.assertEqual(self.drv.type_line(tty, "echo typed-$((1+1))"), "ok")
+        self.assertTrue(self.wait_screen(tty, "typed-2"))
+        self.drv.set_color(tty, (214, 69, 47))
+        self.assertIn("bg=#d6452f", self.drv.run("show-window-options", "-t", pane, "window-status-style"))
+        self.drv.set_color(tty, None)
+        self.assertEqual(self.drv.new_tab("true"), "ok")  # a second window in the same session
+        self.assertEqual(len(self.drv.panes()), 2)
+        self.assertEqual(self.drv.focus(tty), "ok")
+        self.assertEqual(self.drv.close(tty), "ok")
+        self.assertNotIn(tty, self.drv.panes())
+        self.assertEqual(self.drv.type_line(tty, "x"), "notfound")
+
+
+class ExitOnce(unittest.TestCase):
+    """rules.md S-10: /exit goes into a session once; two lines for one tab do not interleave."""
+
+    def setUp(self):
+        actions._exits.clear()
+
+    def test_a_second_close_types_nothing(self):
+        typed = []
+        with mock.patch.object(actions, "type_line", side_effect=lambda tty, text: typed.append((tty, text)) or "ok"):
+            self.assertEqual(actions.send_exit("/dev/ttys001"), "ok")
+            self.assertEqual(actions.send_exit("/dev/ttys001"), "ok")  # a double click
+            self.assertEqual(actions.send_exit("/dev/ttys002"), "ok")  # another tab
+        self.assertEqual(typed, [("/dev/ttys001", "/exit"), ("/dev/ttys002", "/exit")])
+        with mock.patch.object(actions, "type_line", return_value="notfound"):
+            self.assertEqual(actions.send_exit("/dev/ttys003"), "notfound")
+        with mock.patch.object(actions, "type_line", return_value="ok") as tl:
+            actions.send_exit("/dev/ttys003")  # nothing was typed the first time: it may try again
+        tl.assert_called_once()
+        actions._exits["/dev/ttys001"] -= actions.EXIT_ONCE + 1
+        with mock.patch.object(actions, "type_line", return_value="ok") as tl:
+            actions.send_exit("/dev/ttys001")  # later, a close again is typed
+        tl.assert_called_once()
+
+    def test_two_lines_for_one_tab_do_not_interleave(self):
+        import threading as th
+        keys, inside = [], th.Lock()
+
+        class Drv:
+            def type_line(self, tty, text):
+                if not inside.acquire(blocking=False):
+                    keys.append("interleaved")
+                    return "ok"
+                keys.append(text)
+                time.sleep(0.2)
+                inside.release()
+                return "ok"
+        with mock.patch.object(actions, "clear_input"), mock.patch.object(actions.terminals, "of_tty", return_value=Drv()):
+            ts = [th.Thread(target=actions.type_line, args=("/dev/ttys009", x)) for x in ("a", "b")]
+            [t.start() for t in ts]
+            [t.join() for t in ts]
+        self.assertEqual(sorted(keys), ["a", "b"])
+
+
+class UnsentDraft(unittest.TestCase):
+    """rules.md S-10: the input box is emptied before the board types into it."""
+    RULE = "─" * 60
+    TOP = "─" * 48 + " fix login ─"
+
+    def screen(self, *box):
+        return "\n".join(["✻ Brewed for 5s · done 3:28 PM", " ", self.TOP, *box, self.RULE, "  repo │ main │ ██ 21%",
+                          "  ⏵⏵ auto mode on (shift+tab to cycle)"])
+
+    def draft(self, text):
+        with mock.patch.object(actions, "screen", return_value=text):
+            return actions.draft("/dev/ttys001")
+
+    def test_draft(self):
+        self.assertEqual(self.draft(self.screen("❯\xa0 ")), "")
+        self.assertEqual(self.draft(self.screen("❯\xa0status of the release tests? ")), "status of the release tests?")
+        self.assertEqual(self.draft(self.screen("❯\xa0first line", "  second line")), "first line   second line")
+        self.assertEqual(self.draft(self.screen('❯\xa0Try "fix the build"')), "")  # a hint, not the user's text
+        self.assertEqual(self.draft("❯ /color orange\n  ⎿ Session color set to: orange"), None)  # no input box seen
+        with mock.patch.object(actions, "screen", side_effect=RuntimeError("no tab")):
+            self.assertIsNone(actions.draft("/dev/ttys001"))
+
+    def test_erased_first(self):
+        keys = []
+
+        class Drv:
+            def erase(self, tty, n):
+                keys.append(("erase", n))
+
+            def type_line(self, tty, text):
+                keys.append(("type", text))
+                return "ok"
+        with mock.patch.object(actions, "screen", return_value=self.screen("❯\xa0/er-posting ")), \
+                mock.patch.object(actions.terminals, "of_tty", return_value=Drv()), mock.patch.object(actions.time, "sleep"):
+            self.assertEqual(actions.send_exit("/dev/ttys001"), "ok")
+        self.assertEqual(keys, [("erase", len("/er-posting") + 10), ("type", "/exit")])
+        keys.clear()
+        with mock.patch.object(actions, "screen", return_value=self.screen("❯\xa0 ")), \
+                mock.patch.object(actions.terminals, "of_tty", return_value=Drv()):
+            actions.type_line("/dev/ttys001", "/color red")
+        self.assertEqual(keys, [("type", "/color red")])  # an empty box: nothing erased
+
+
+class SessionsTab(unittest.TestCase):
+    """The starter prompt with lines given (the Sessions tab's preview)."""
+
+    def test_prompt_lines(self):
+        issue = {"key": "ABC-1", "summary": "Do it", "url": "u", "type": "Bug", "status": "Open", "components": [], "description": ""}
+        self.assertEqual(actions.task_prompt(issue, [], "en", lines=["Task {key}: {summary}", "{components_line}", "Go."]), "Task ABC-1: Do it\nGo.")
+
+
+class Handoff(unittest.TestCase):
+    """Splitting an issue of a session into its own session: the handoff, and the mark on the issue's chip."""
+
+    def test_command_and_env(self):
+        from unittest import mock
+        from mycenter.services import connections
+        from mycenter.sessions import handoff
+        cmd = connections.claude.args(handoff.prompt("ABC-1", "ru"), handoff.model(), fork_of="abc")
+        for flag in ("--resume", "--fork-session", "--no-session-persistence", "--tools"):
+            self.assertIn(flag, cmd)
+        self.assertEqual(cmd[cmd.index("--resume") + 1], "abc")
+        self.assertEqual(cmd[cmd.index("--tools") + 1], "")  # no tools: it only writes
+        self.assertEqual(cmd[cmd.index("--model") + 1], "haiku")
+        self.assertIn("Russian", cmd[-1])
+        # what the handoff really asks for: a fork of this session, run in its directory
+        handoff._jobs[("abc", "ABC-1")] = {"state": "running"}
+        with mock.patch.object(connections.claude, "ask", return_value=("the handoff", 0.0)) as ask:
+            handoff._run("abc", "ABC-1", "/w", "ru")
+        self.assertEqual((ask.call_args.kwargs.get("fork_of"), ask.call_args.kwargs.get("cwd")), ("abc", "/w"))
+        self.assertEqual(ask.call_args.args[1:], ("haiku", handoff.TIMEOUT))
+        self.assertEqual(handoff._jobs.pop(("abc", "ABC-1"))["text"], "the handoff")
+        with mock.patch.dict(os.environ, {"CLAUDECODE": "1", "CLAUDE_CODE_ENTRYPOINT": "cli", "CLAUDE_CONFIG_DIR": "/c", "KEEP": "1"}):
+            env = connections.claude.env()
+        self.assertEqual(("CLAUDECODE" in env, "CLAUDE_CODE_ENTRYPOINT" in env, env.get("CLAUDE_CONFIG_DIR"), env.get("KEEP")), (False, False, "/c", "1"))
+
+    def test_run_and_fallback(self):
+        from unittest import mock
+        from mycenter.sessions import handoff
+        ok = subprocess.CompletedProcess([], 0, json.dumps({"result": "Why ABC-1 exists."}), "")
+        with mock.patch.object(handoff.subprocess, "run", return_value=ok) as run:
+            handoff._jobs[("s1", "ABC-1")] = {"state": "running", "started": time.time()}
+            handoff._run("s1", "ABC-1", "/tmp", "en")
+        self.assertEqual(handoff.status("s1", "ABC-1")["text"], "Why ABC-1 exists.")
+        self.assertEqual(run.call_args.kwargs["cwd"], "/tmp")
+        with mock.patch.object(handoff.subprocess, "run", side_effect=subprocess.TimeoutExpired("claude", 120)):
+            handoff._jobs[("s2", "ABC-1")] = {"state": "running", "started": time.time()}
+            handoff._run("s2", "ABC-1", "/tmp", "en")
+        self.assertEqual(handoff.status("s2", "ABC-1")["state"], "failed")  # the page keeps the excerpts
+
+    def test_excerpts(self):  # W-7: the draft handover: the parent's recap and what mentions the object
+        from mycenter.sessions import handoff
+        p = os.path.join(tempfile.mkdtemp(dir=TMP), "t.jsonl")
+        recs = [{"type": "user", "message": {"content": "fix the build"}},
+                {"type": "assistant", "message": {"content": [{"type": "text", "text": "I created ABC-7 for the flaky test."}]}},
+                {"type": "assistant", "message": {"content": [{"type": "text", "text": "ABC-7 waits for the vendor."}]}}]
+        with open(p, "w") as f:
+            f.write("\n".join(json.dumps(r) for r in recs))
+        d = handoff.excerpts(p, "ABC-7", "Build fix", "We fixed the build.", "en")
+        self.assertIn('"Build fix"', d)
+        self.assertIn("We fixed the build.", d)
+        self.assertIn("I created ABC-7 for the flaky test.", d)
+        self.assertIn("ABC-7 waits for the vendor.", d)
+        self.assertNotIn("fix the build", d)
+
+    def test_own_sessions(self):  # W-8: the new session works on the object, the parent only mentions it
+        from mycenter.sessions import fit
+        from types import SimpleNamespace
+        idx = SimpleNamespace(entries={})
+        live = [{"entry": {"id": "p"}, "name": "ABC-1 parent"}, {"entry": {"id": "c"}, "name": "ABC-2 split off"}]
+        st = {"tasks": {"ABC-1": ["p"], "ABC-2": ["c"]}}
+        own = fit.own_sessions("p", ["ABC-1", "ABC-2", "ABC-3"], st, live, idx)
+        self.assertEqual(set(own), {"ABC-2"})  # not its own key: that one is this session
+        self.assertEqual((own["ABC-2"]["sid"], own["ABC-2"]["live"]), ("c", True))
+        own = fit.own_sessions("p", ["ABC-2"], {"tasks": {}}, live, idx)  # no record (the Claude app): found by the name
+        self.assertEqual(own["ABC-2"]["sid"], "c")
+
+    def test_start_dir(self):  # the folder the session started in, not the last one it worked in
+        from mycenter.sessions import handoff
+        top = tempfile.mkdtemp(dir=TMP)
+        p = os.path.join(top, "t.jsonl")
+        with open(p, "w") as f:
+            f.write(json.dumps({"type": "user", "cwd": top}) + "\n" + json.dumps({"type": "user", "cwd": "/gone/scratch"}) + "\n")
+        self.assertEqual(handoff.start_dir(p, "/gone/scratch"), top)
+
+
+class _PlacesBase(unittest.TestCase):
+    """Temporary repositories, a temporary root and an empty registry of places."""
+
+    def setUp(self):
+        from mycenter.sessions import places, workspace
+        self.p, self.ws = places, workspace
+        top = tempfile.mkdtemp(dir=TMP)
+        self.root, self.repos = os.path.join(top, "auto"), os.path.join(top, "src")
+        self.cfg = dict(workspace.DEFAULTS, worktree_root=self.root, fetch=False)
+        self.patch = mock.patch.object(workspace, "settings", return_value=self.cfg)
+        self.patch.start()
+        self.addCleanup(self.patch.stop)
+        from mycenter.sessions import actions as acts
+        acts.update_state(lambda st: st.pop("places", None))
+
+    def repo(self, name):
+        path = os.path.join(self.repos, name)
+        os.makedirs(path)
+        git = lambda *a: subprocess.run(["git", *a], cwd=path, check=True, capture_output=True)
+        git("init", "-q", "-b", "main")
+        git("-c", "user.email=a@example.com", "-c", "user.name=a", "commit", "-q", "--allow-empty", "-m", "first")
+        subprocess.run(["git", "update-ref", "refs/remotes/origin/main", "HEAD"], cwd=path, check=True, capture_output=True)
+        return path
+
+
+class Places(_PlacesBase):
+    """Where a session works (docs/rules.md S-4..S-6, S-11)."""
+
+    def test_a_place_is_named_and_found_again(self):  # S-11
+        p = self.p.make(key="ABC-1")
+        self.assertEqual(p, os.path.join(self.root, "ABC-1"))
+        self.assertEqual(self.p.make(key="ABC-1"), p)  # every session of the task works in it
+        self.assertEqual(self.p.registry()[p]["key"], "ABC-1")
+        import datetime
+        q = self.p.make(name="sonar flaky / retry")
+        self.assertEqual(os.path.basename(q), datetime.date.today().isoformat() + "-sonar-flaky-retry")
+        self.assertEqual(self.p.make(name="sonar flaky / retry"), q + "-2")  # without a task: always a new one
+        os.makedirs(os.path.join(self.root, "ABC-9"))  # made before places
+        self.assertEqual(self.p.for_key("ABC-9"), os.path.join(self.root, "ABC-9"))
+
+    def test_a_place_holds_several_repositories(self):  # S-6: everything new only in a place
+        a, b = self.repo("svc"), self.repo("lib")
+        place = self.p.make(key="ABC-2")
+        wa, wb = self.p.add_repo(place, a, "ABC-2"), self.p.add_repo(place, b, "ABC-2")
+        self.assertEqual((wa, wb), (os.path.join(place, "svc"), os.path.join(place, "lib")))
+        self.assertTrue(os.path.isfile(os.path.join(wa, ".git")))  # a worktree of the user's clone
+        self.assertEqual(sorted(self.p.registry()[place]["repos"]), sorted([a, b]))
+        legacy = os.path.join(self.root, "ABC-3")
+        subprocess.run(["git", "worktree", "add", "--detach", legacy], cwd=a, check=True, capture_output=True)
+        self.assertEqual(self.p.add_repo(legacy, b, "ABC-3"), legacy)  # a worktree made before places holds only its own
+
+    def test_my_project_is_left_as_it_is(self):  # S-5
+        from mycenter.board import asks
+        proj = self.repo("mine")
+        with mock.patch.object(asks.actions, "jira_issue", return_value={"key": "ABC-4", "summary": "x"}), \
+             mock.patch.object(asks.repos, "where", return_value={"project": proj, "repo": "mine", "branch": None}), \
+             mock.patch.object(asks.places, "make") as make, mock.patch.object(self.ws, "ensure_worktree") as wt, \
+             mock.patch.object(asks.actions, "launch", return_value="sid") as launch, mock.patch.object(asks.ops, "step"):
+            asks.create_issue_session("ABC-4", "project", None, "", None, None, "en")
+        self.assertFalse(make.called or wt.called)
+        self.assertEqual(launch.call_args[0][0], proj)
+        self.assertEqual(self.p.live_in(proj, [proj + "/sub", "/elsewhere", None]), [proj + "/sub"])
+
+    def test_what_the_board_proposes(self):  # S-4: the project the facts point to, the task's place, who works there
+        from mycenter.board import repos
+        proj = self.repo("svc2")
+        live = [{"entry": {"cwd": proj}}]
+        with mock.patch.object(repos, "suggest_workspace", return_value={"clone": proj, "source": "pr", "pr": "u", "branch": "ABC-5"}), \
+             mock.patch.object(repos.core, "live_sessions", return_value=live):
+            w = repos.where({"key": "ABC-5"})
+            self.assertEqual((w["project"], w["source"], w["busy"], w["repo"], w["mode"]), (proj, "pr", 1, "svc2", "place"))
+            self.assertEqual((w["place"], w["place_exists"]), (os.path.join(self.root, "ABC-5"), False))
+            self.p.make(key="ABC-5")
+            self.assertTrue(repos.where({"key": "ABC-5"})["place_exists"])
+
+
+class PlacesEverywhere(_PlacesBase):
+    """Every way the board starts a session for an object goes through places (S-4, S-6): a GitHub task, a pull
+    request on its own branch, a new session by hand for a task the board found no folder for."""
+
+    def test_a_github_task(self):
+        from mycenter.board import asks
+        clone = self.repo("app")
+        with mock.patch.object(asks.repos, "clone_of", return_value=clone), mock.patch.object(asks.actions, "launch", return_value="s") as launch, \
+             mock.patch.object(asks.actions, "in_app", return_value=False):
+            asks.start_task({"src": "github", "key": "me/app#12", "slug": "app-12", "repo": "me/app", "summary": "x"}, "en")
+        self.assertEqual(launch.call_args[0][0], os.path.join(self.root, "app-12", "app"))
+        self.cfg["mode"] = "clone"
+        with mock.patch.object(asks.repos, "clone_of", return_value=clone), mock.patch.object(asks.actions, "launch", return_value="s") as launch, \
+             mock.patch.object(asks.actions, "in_app", return_value=False):
+            asks.start_task({"src": "github", "key": "me/app#13", "slug": "app-13", "repo": "me/app", "summary": "x"}, "en")
+        self.assertEqual(launch.call_args[0][0], clone)  # my project, as it is
+
+    def test_a_pull_request_on_its_branch(self):
+        from mycenter.board import asks
+        clone = self.repo("svc3")
+        subprocess.run(["git", "branch", "feat"], cwd=clone, check=True, capture_output=True)
+        pr = {"key": "bb:P/svc3#7", "keys": ["ABC-7"], "repo": "svc3", "id": 7, "title": "t", "role": "author", "branch": "feat", "src": "BB", "project": "P", "url": "https://bb/P/svc3/7", "reasons": []}
+        with mock.patch.object(asks.prs, "snapshot", return_value={"mine": [pr], "reviews": []}), mock.patch.object(asks.prs, "seen"), \
+             mock.patch.object(asks.repos, "find_clone", return_value=clone), mock.patch.object(asks.actions, "launch", return_value="s") as launch:
+            r = asks.pr_session({"key": pr["key"]}, "en")
+        wt = os.path.join(self.root, "ABC-7", "svc3")
+        self.assertEqual((r["cwd"], launch.call_args[0][0]), (wt, wt))
+        head = subprocess.run(["git", "rev-parse", "--abbrev-ref", "HEAD"], cwd=wt, capture_output=True, text=True).stdout.strip()
+        self.assertEqual(head, "feat")
+
+    def test_several_objects(self):  # S-9: the issue, a pull request in another repository, another issue
+        from mycenter.board import asks
+        from mycenter.sessions import actions as acts
+        svc, lib = self.repo("svc"), self.repo("lib")
+        pr = {"key": "bb:P/lib#5", "keys": ["ABC-1"], "repo": "lib", "id": 5, "title": "lib fix", "url": "https://bb/P/lib/5", "branch": None, "src": "BB"}
+        issues = {"ABC-1": {"key": "ABC-1", "summary": "main", "url": "u1"}, "ABC-2": {"key": "ABC-2", "summary": "other", "url": "u2"}}
+        with mock.patch.object(asks.actions, "jira_issue", side_effect=lambda k: issues[k]), \
+             mock.patch.object(asks.repos, "where", return_value={"project": svc, "repo": "svc", "branch": None}), \
+             mock.patch.object(asks.prs, "snapshot", return_value={"mine": [pr], "reviews": []}), mock.patch.object(asks.repos, "find_clone", return_value=lib), \
+             mock.patch.object(asks.base, "task_notes", return_value=[]), mock.patch.object(asks.ops, "step"), \
+             mock.patch.object(asks.actions, "launch", return_value="sid9") as launch:
+            asks.create_issue_session("ABC-1", "place", None, "", None, None, "en", also=["bb:P/lib#5", "ABC-2"])
+        prompt = launch.call_args[1]["prompt"]
+        self.assertIn("https://bb/P/lib/5", prompt)
+        self.assertIn("ABC-2 other", prompt)
+        self.assertTrue(os.path.isdir(os.path.join(self.root, "ABC-1", "lib")))  # the pull request's repository joined the place
+        st = acts.load_state()
+        self.assertIn("sid9", st["tasks"]["ABC-2"])
+        self.assertIn("sid9", st["pr_sessions"]["bb:P/lib#5"])
+
+    def test_a_task_with_no_folder_found(self):
+        from mycenter.board import sessionops
+        with mock.patch.object(sessionops.actions, "launch", return_value="s") as launch:
+            sessionops.new_session({"place": True, "key": "ABC-8", "name": "ABC-8 fix"})
+        self.assertEqual(launch.call_args[0][0], os.path.join(self.root, "ABC-8"))
+
+
+class RemovingPlaces(_PlacesBase):
+    """S-12: the user removes a place safely: what would be lost first, a confirmation for it, never under a live
+    session, only the board's own; a worktree leaves its repository too."""
+
+    def worktrees(self, clone):
+        out = subprocess.run(["git", "worktree", "list", "--porcelain"], cwd=clone, capture_output=True, text=True).stdout
+        return [os.path.realpath(x[9:]) for x in out.splitlines() if x.startswith("worktree ")]
+
+    def test_a_clean_place_goes_with_its_worktree(self):
+        clone = self.repo("svc")
+        place = self.p.make(key="ABC-1")
+        wt = self.p.add_repo(place, clone, "ABC-1")
+        self.assertIn(os.path.realpath(wt), self.worktrees(clone))
+        self.assertEqual(self.p.remove(place, []), {"removed": os.path.realpath(place)})
+        self.assertFalse(os.path.exists(place))
+        self.assertNotIn(os.path.realpath(wt), self.worktrees(clone))
+        self.assertEqual(self.p.registry(), {})
+
+    def test_what_would_be_lost_is_shown_first(self):
+        clone = self.repo("svc")
+        place = self.p.make(key="ABC-2")
+        wt = self.p.add_repo(place, clone, "ABC-2")
+        git = lambda *a: subprocess.run(["git", "-c", "user.email=a@example.com", "-c", "user.name=a", *a], cwd=wt, check=True, capture_output=True)
+        git("commit", "-q", "--allow-empty", "-m", "not pushed")
+        with open(os.path.join(wt, "draft.txt"), "w") as f:
+            f.write("x")
+        with open(os.path.join(place, "notes.md"), "w") as f:
+            f.write("x")
+        r = self.p.remove(place, [])
+        self.assertEqual(r["lost"], [{"repo": "svc", "changes": 1, "commits": 1}, {"files": ["notes.md"], "n_files": 1}])
+        self.assertTrue(os.path.isdir(place))  # nothing removed without the user's yes
+        self.assertIn("removed", self.p.remove(place, [], confirm=True))
+        self.assertFalse(os.path.exists(place))
+
+    def test_never_under_a_live_session_or_not_the_boards(self):
+        from mycenter.settings.i18n import UserError
+        place = self.p.make(key="ABC-3")
+        with self.assertRaises(UserError):
+            self.p.remove(place, [os.path.join(place, "sub")])
+        mine = os.path.join(self.root, "mine")
+        os.makedirs(mine)
+        with self.assertRaises(UserError):
+            self.p.remove(mine, [])
+        self.assertTrue(os.path.isdir(place) and os.path.isdir(mine))
+
+    def test_a_worktree_made_before_places(self):
+        clone = self.repo("svc")
+        old = os.path.join(self.root, "ABC-4")
+        subprocess.run(["git", "worktree", "add", "--detach", old], cwd=clone, check=True, capture_output=True)
+        self.assertEqual(self.p.make(key="ABC-4"), old)  # adopted, so it is the board's now
+        self.assertEqual([x["name"] for x in self.p.listing([])], ["ABC-4"])
+        self.assertIn("removed", self.p.remove(old, []))
+        self.assertNotIn(os.path.realpath(old), self.worktrees(clone))
+
+
+class Housekeeping(_PlacesBase):
+    """S-13: the board removes its own places nobody has worked in for the days set, only when nothing would be lost."""
+    DAY = 86400
+
+    def aged(self, key, days_ago, repo=None):
+        place = self.p.make(key=key)
+        if repo:
+            self.p.add_repo(place, repo, key)
+        t = time.time() - days_ago * self.DAY
+        from mycenter.sessions import actions as acts
+        acts.update_state(lambda st: st["places"][place].__setitem__("created", t))
+        for d, dirs, files in os.walk(place):
+            for f in files + dirs:
+                os.utime(os.path.join(d, f), (t, t), follow_symlinks=False)
+        os.utime(place, (t, t))
+        return place
+
+    def test_who_goes_and_who_stays(self):
+        repo = self.repo("svc")
+        old, new, busy, live, edited, dirty = (self.aged("OLD-1", 10), self.aged("NEW-1", 1), self.aged("BUSY-1", 10),
+                                               self.aged("LIVE-1", 10), self.aged("EDIT-1", 10), self.aged("DIRTY-1", 10, repo))
+        with open(os.path.join(edited, "notes.md"), "w") as f:
+            f.write("today")
+        with open(os.path.join(dirty, "svc", "draft.txt"), "w") as f:
+            f.write("x")
+        os.utime(os.path.join(dirty, "svc", "draft.txt"), (time.time() - 10 * self.DAY,) * 2)
+        os.utime(edited, (time.time() - 10 * self.DAY,) * 2)
+        r = self.p.housekeep(7, [os.path.join(live, "x")], {busy: time.time() - self.DAY})
+        self.assertEqual(r["removed"], ["OLD-1"])
+        self.assertEqual([k["name"] for k in r["kept"]], ["DIRTY-1"])  # old, but a change not committed
+        self.assertFalse(os.path.exists(old))
+        for p in (new, busy, live, edited, dirty):
+            self.assertTrue(os.path.isdir(p), p)
+        from mycenter.sessions import actions as acts
+        self.assertEqual(acts.load_state()["places_removed"][0]["name"], "OLD-1")  # kept in the history
+
+    def test_off(self):
+        old = self.aged("OLD-2", 30)
+        self.assertEqual(self.p.housekeep(0, [], {}), {"removed": [], "kept": []})
+        self.assertTrue(os.path.isdir(old))
+
+
+class AddingRepositories(_PlacesBase):
+    """S-6: one more of the user's repositories in a place, from the list of places."""
+
+    def test_add(self):
+        from mycenter.board import repos
+        from mycenter.settings.i18n import UserError
+        a, b = self.repo("svc"), self.repo("lib")
+        place = self.p.make(key="ABC-1")
+        self.p.add_repo(place, a, "ABC-1")
+        r = repos.add_place_repo({"path": place, "repo": b})
+        self.assertEqual(r["cwd"], os.path.join(place, "lib"))
+        self.assertEqual(sorted(self.p.listing([])[0]["repos"]), ["lib", "svc"])
+        with self.assertRaises(UserError):
+            repos.add_place_repo({"path": place, "repo": self.root})  # not a repository
+        with self.assertRaises(UserError):
+            repos.add_place_repo({"path": self.repos, "repo": b})  # not a place the board made
+        old = os.path.join(self.root, "ABC-2")
+        subprocess.run(["git", "worktree", "add", "--detach", old], cwd=a, check=True, capture_output=True)
+        self.p.make(key="ABC-2")
+        with self.assertRaises(UserError):
+            repos.add_place_repo({"path": old, "repo": b})  # a worktree made before places holds only its own
+
+
+class GoneDir(unittest.TestCase):
+    """A closed session whose worktree was removed: its clone is found, and the worktree is made again at the same path."""
+
+    def setUp(self):
+        self.top = tempfile.mkdtemp(dir=TMP)
+        self.clone = os.path.join(self.top, "src", "svc")
+        git = lambda *a, cwd=None: subprocess.run(["git", *a], cwd=cwd or self.clone, check=True, capture_output=True)
+        os.makedirs(self.clone)
+        git("init", "-q", "-b", "main")
+        git("-c", "user.email=a@example.com", "-c", "user.name=a", "commit", "-q", "--allow-empty", "-m", "first")
+        git("branch", "feat")
+        self.git = git
+
+    def test_clone_for_takes_the_repo_folder_of_the_path(self):
+        from mycenter.sessions import workspace
+        other = os.path.join(self.top, "src", "other")
+        os.makedirs(os.path.join(other, ".git"))
+        path = os.path.join(self.top, "auto", "svc", "ABC-1")
+        self.assertEqual(workspace.clone_for(path, [other, self.clone]), self.clone)
+        self.assertIsNone(workspace.clone_for(os.path.join(self.top, "auto", "nope", "ABC-1"), [other, self.clone]))
+
+    def test_restore_on_its_branch_or_detached(self):
+        from unittest import mock
+        from mycenter.sessions import workspace
+        path = os.path.join(self.top, "auto", "svc", "ABC-1")
+        self.git("worktree", "add", "-q", path, "feat")
+        self.git("worktree", "remove", "--force", path)  # the worktree was removed; its branch stays
+        with mock.patch.object(workspace, "settings", lambda: {"fetch": False}):
+            self.assertEqual(workspace.restore_worktree(self.clone, path, "feat"), {"on": "feat"})
+            self.assertTrue(os.path.isdir(path))
+            shutil.rmtree(path)  # gone without "git worktree remove": its record stays until pruned
+            with mock.patch.object(workspace, "_default_ref", lambda c: "main"):
+                self.assertEqual(workspace.restore_worktree(self.clone, path, "no-such-branch"), {"on": "main"})
+        self.assertTrue(os.path.isdir(path))
+
+    def test_resume_asks_then_restores(self):  # W-6: not resumed blindly when its directory is gone
+        from unittest import mock
+        from mycenter.board import base, repos, sessionops
+        path = os.path.join(self.top, "auto", "svc", "ABC-2")
+        e = type("E", (), {"cwd": path, "branch": "HEAD", "title": "t", "ai_title": "", "model": None, "effort": None, "path": ""})()
+        with mock.patch.dict(base.INDEX.entries, {"s1": e}), mock.patch.object(repos, "candidate_dirs", lambda: [self.clone]):
+            self.assertEqual(repos.gone_dir("s1"), {"path": path, "clone": self.clone, "branch": None})
+            with mock.patch.object(base.actions, "launch") as launch, mock.patch.object(repos.workspace, "restore_worktree") as rw:
+                sessionops.resume_session("s1", restore="worktree")
+            rw.assert_called_once_with(self.clone, path, None)
+            self.assertEqual(launch.call_args[0][0], path)
+            with mock.patch.object(base.actions, "launch"):
+                sessionops.resume_session("s1", restore="empty")
+            self.assertTrue(os.path.isdir(path))
+            self.assertIsNone(repos.gone_dir("s1"))  # there now: nothing to ask
+
+
+class ClipText(unittest.TestCase):
+    """CARD-5: Claude's last text keeps its start (the result) and its end (a question); a long one loses its middle."""
+
+    def test_clip(self):
+        from mycenter.sessions import core
+        self.assertEqual(core.clip_text("  short  "), "short")
+        long = "RESULT first.\n\n" + "x" * 4000 + "\n\nShall I go on?"
+        got = core.clip_text(long)
+        self.assertTrue(got.startswith("RESULT first.") and got.endswith("Shall I go on?") and "\n\n…\n\n" in got)
+        self.assertLessEqual(len(got), 3010)
+
+
+
+if __name__ == "__main__":
+    unittest.main()
+
+
+class Quiet(unittest.TestCase):
+    """M-11: how many days a live session is quiet, counted from its last word; under quiet_days it is not quiet."""
+
+    def test_days(self):
+        import datetime
+        from mycenter.sessions.fit import quiet
+        now = 1_800_000_000.0
+
+        def iso(days):
+            return datetime.datetime.fromtimestamp(now - days * 86400, datetime.timezone.utc).isoformat().replace("+00:00", "Z")
+        self.assertEqual(quiet(iso(4.5), now, 3), 4)
+        self.assertEqual(quiet(iso(3), now, 3), 3)
+        self.assertEqual(quiet(iso(2.9), now, 3), 0)
+        self.assertEqual(quiet(iso(30), now, 0), 0)  # 0: never quiet
+        self.assertEqual(quiet(None, now, 3), 0)
+        self.assertEqual(quiet("not a time", now, 3), 0)
+
+
+class Handover(unittest.TestCase):
+    """W-10: a closed session is better handed over when it is old or its context was half full."""
+
+    def test_old_or_full(self):
+        import datetime, types
+        from mycenter.sessions.fit import handover
+        now = 1_800_000_000.0
+        cfg = {"handover_days": 7, "context_window": {"default": 1000000, "claude-small": 200000}}
+
+        def e(days, ctx=0, model="claude-opus"):
+            ts = datetime.datetime.fromtimestamp(now - days * 86400, datetime.timezone.utc).isoformat().replace("+00:00", "Z")
+            return types.SimpleNamespace(last_ts=ts, ctx=ctx, model=model)
+        self.assertFalse(handover(e(2), now, cfg))
+        self.assertTrue(handover(e(8), now, cfg))
+        self.assertTrue(handover(e(1, 500000), now, cfg))
+        self.assertFalse(handover(e(1, 400000), now, cfg))
+        self.assertTrue(handover(e(1, 100000, "claude-small-1"), now, cfg))  # the model's own window
+        self.assertFalse(handover(e(30), now, {**cfg, "handover_days": 0}))  # 0: age does not count

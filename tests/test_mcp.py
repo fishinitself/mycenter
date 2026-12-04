@@ -1,0 +1,360 @@
+"""MCP-1..MCP-5: the board's tools for the sessions: the plugin's tool server (a thin client) and the board's answers.
+No test here reaches the user's board: calls go to a closed port, focus and open are replaced.
+Run: python3 -m unittest discover -s tests"""
+import importlib.util, json, os, re, subprocess, sys, time, unittest
+from unittest import mock
+
+from home import ROOT, TMP, clean_env
+
+
+def load(path, name):
+    spec = importlib.util.spec_from_file_location(name, os.path.join(ROOT, path))
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+client = load("mcp/board.py", "mc_mcp_board")
+
+
+class ToolServer(unittest.TestCase):
+    def test_handshake_and_tools(self):  # MCP-1, MCP-3: asked once for a key given to work on, before the work
+        r = client.handle({"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": "2025-06-18"}})["result"]
+        self.assertEqual(r["protocolVersion"], "2025-06-18")
+        self.assertIn("tools", r["capabilities"])
+        self.assertTrue(re.search(r"\bonce\b", r["instructions"]) and "before" in r["instructions"] and "not for every key" in r["instructions"])
+        names = [x["name"] for x in client.handle({"jsonrpc": "2.0", "id": 2, "method": "tools/list"})["result"]["tools"]]
+        self.assertEqual(names, ["who_works_on", "go_to_session", "what_waits_for_me", "take_key"])
+        self.assertIsNone(client.handle({"jsonrpc": "2.0", "method": "notifications/initialized"}))
+        self.assertIn("error", client.handle({"jsonrpc": "2.0", "id": 3, "method": "nope"}))
+
+    def test_a_call_goes_to_the_board(self):  # MCP-1
+        got = []
+        r = client.handle({"jsonrpc": "2.0", "id": 4, "method": "tools/call", "params": {"name": "who_works_on", "arguments": {"key": "ABC-1"}}},
+                          ask=lambda n, a: got.append((n, a)) or "an answer")
+        self.assertEqual(got, [("who_works_on", {"key": "ABC-1"})])
+        self.assertEqual(r["result"]["content"], [{"type": "text", "text": "an answer"}])
+
+    def test_a_board_that_does_not_answer_is_said_in_words(self):  # MCP-1
+        def down(n, a):
+            raise OSError("refused")
+        r = client.handle({"jsonrpc": "2.0", "id": 5, "method": "tools/call", "params": {"name": "take_key", "arguments": {"key": "ABC-1"}}}, ask=down)
+        self.assertEqual(r["result"]["content"][0]["text"], client.DOWN)
+        self.assertNotIn("isError", r["result"])
+
+    def test_over_stdio_with_the_board_away(self):  # MCP-1: a real process, a port nobody listens on
+        data = os.path.join(TMP, "mcpdata")
+        os.makedirs(data, exist_ok=True)
+        with open(os.path.join(data, "token"), "w") as f:
+            f.write("t")
+        lines = [{"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {}}, {"jsonrpc": "2.0", "method": "notifications/initialized"},
+                 {"jsonrpc": "2.0", "id": 2, "method": "tools/call", "params": {"name": "who_works_on", "arguments": {"key": "ABC-1"}}}]
+        for py in dict.fromkeys([sys.executable, "/usr/bin/python3"]):
+            if not os.path.exists(py):
+                continue
+            out = subprocess.run([py, os.path.join(ROOT, "mcp", "board.py")], input="\n".join(map(json.dumps, lines)) + "\n",
+                                 capture_output=True, text=True, timeout=30, env=clean_env(MYCENTER_HOME=data, MYCENTER_PORT="9")).stdout
+            replies = [json.loads(x) for x in out.splitlines()]
+            self.assertEqual([x["id"] for x in replies], [1, 2], py)
+            self.assertEqual(replies[1]["result"]["content"][0]["text"], client.DOWN, py)
+
+    def test_parents_start_at_the_parent(self):  # MCP-1: the board finds the session among them
+        p = client.parents()
+        self.assertEqual(p[0], os.getppid())
+
+
+class Permission(unittest.TestCase):
+    def test_the_plugin_allows_its_own_tools(self):  # MCP-1: no permission prompt
+        with open(os.path.join(ROOT, ".claude-plugin", "plugin.json")) as f:
+            manifest = json.load(f)
+        plugin, servers = manifest["name"], list(manifest["mcpServers"])
+        self.assertFalse(os.path.exists(os.path.join(ROOT, ".mcp.json")))  # the plugin's root is the repository's: a session there would load it too
+        with open(os.path.join(ROOT, "hooks", "hooks.json")) as f:
+            matchers = [h["matcher"] for h in json.load(f)["hooks"]["PreToolUse"] if "allow.py" in json.dumps(h)]
+        names = [f"mcp__plugin_{plugin}_{s}__{t['name']}" for s in servers for t in client.TOOLS]
+        self.assertTrue(names and all(any(re.fullmatch(m, n) for m in matchers) for n in names), (names, matchers))
+        self.assertFalse(any(re.fullmatch(m, "mcp__plugin_other_board__x") or re.fullmatch(m, "Bash") for m in matchers))
+        out = json.loads(subprocess.run([sys.executable, os.path.join(ROOT, "hooks", "allow.py")], capture_output=True, text=True, timeout=10).stdout)
+        self.assertEqual(out["hookSpecificOutput"]["permissionDecision"], "allow")
+
+
+def sess(sid, pid, name, roots, code="ready", tty="/dev/ttys001", app_id=None):
+    return {"pid": pid, "tty": tty, "app_id": app_id, "name": name, "status_since": time.time() - 3700, "label": {"code": code},
+            "entry": {"id": sid, "branch": "feat/x"}, "tree": {"roots": roots, "groups": {}}}
+
+
+TASK = {"kind": "task", "ref": "ABC-1", "role": "own", "children": []}
+UNDER = {"kind": "branch", "ref": "feat/x", "role": "own", "children": [TASK, {"kind": "pr", "ref": "https://github.com/o/r/pull/9", "label": "r#9", "children": []}]}
+
+
+class Answers(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        from mycenter.board import mcptools
+        from mycenter.sessions import actions
+        cls.m, cls.actions = mcptools, actions
+
+    def setUp(self):
+        self.actions.update_state(lambda st: st.pop("tasks", None))
+        self.me = sess("s1", 100, "Mine", [])
+        self.other = sess("s2", 200, "Other", [UNDER], code="question")
+        self.live = [self.me, self.other, sess("s3", 300, "Third", [])]
+
+    def call(self, tool, args, pids=(999, 100)):
+        with mock.patch.object(self.m.views, "state", return_value={"live": self.live}):
+            return self.m.call(tool, {"pids": list(pids), "args": args})["text"]
+
+    def test_the_caller_is_found_among_the_parents(self):  # MCP-1
+        self.assertIs(self.m.caller([5, 300, 100], self.live), self.live[2])
+        self.assertIsNone(self.m.caller([5, 6], self.live))
+
+    def test_who_works_on(self):  # MCP-2, MCP-3
+        t = self.m.who_works_on("ABC-1", self.me, self.live, None, time.time())
+        self.assertIn('"Other" (id s2)', t)
+        self.assertIn("waits for the user's answer for 1 h 1 min", t)
+        self.assertIn("branch feat/x", t)
+        self.assertIn("r#9", t)
+        self.assertEqual(self.m._pr_name("https://bb.example.com/projects/P/repos/gen/pull-requests/841"), "gen#841")
+        self.assertIn("Tell the user before doing any of the work", t)
+        self.assertNotIn("Third", t)
+        mine = self.m.who_works_on("ABC-1", self.other, self.live, None, time.time())  # the asking session is not "another"
+        self.assertIn("no other session", mine)
+        self.assertIn("already works on it", mine)
+        closed = self.m.who_works_on("ABC-2", self.me, self.live, {"sid": "old", "name": "Old one", "live": False}, time.time())
+        self.assertIn('closed: "Old one" (id old)', closed)
+        notes = ["[2026-11-30 Old one] Stopped at the parser"]
+        self.assertIn("left about it (newest last):\n- [2026-11-30 Old one] Stopped at the parser",
+                      self.m.who_works_on("ABC-2", self.me, self.live, None, time.time(), notes))  # MCP-6
+        self.assertNotIn("Old one", self.m.who_works_on("ABC-1", self.other, self.live, None, time.time(), notes))  # it works on it already
+        unknown = self.m.who_works_on("ABC-1", None, self.live, None, time.time())  # MCP-1: the caller not found
+        self.assertIn("cannot tell which session this is", unknown)
+        self.assertNotIn("take_key", unknown)
+        self.assertIn('"Other" (id s2)', self.call("who_works_on", {"key": "ABC-1"}))  # through the board's call
+
+    def test_earlier_notes_leave_out_the_asking_session(self):  # MCP-6
+        from types import SimpleNamespace as NS
+        from mycenter.board import base
+        es = {i: NS(id=i, keys=["ABC-1"], last_ts=f"2026-11-2{n}", title=t, ai_title=None, branch=None, first_prompt=None, wrote=[], away=f"summary of {i} (turn off recaps in /config)")
+              for n, (i, t) in enumerate([("old", "ABC-1 fix"), ("me", "ABC-1 again"), ("talk", "Something else")])}
+        with mock.patch.object(base.INDEX, "entries", es):
+            self.assertEqual(base.task_notes("ABC-1", but="me"), ["[2026-11-20 ABC-1 fix] summary of old"])
+            self.assertEqual(len(base.task_notes("ABC-1")), 2)  # "talk" only mentions it
+
+    def test_go_there(self):  # MCP-4: the tab comes forward; nothing real is focused or opened
+        with mock.patch.object(self.m.actions, "focus", return_value="ok") as f:
+            self.assertIn("in front", self.call("go_to_session", {"session": "s2"}))
+        f.assert_called_once_with("/dev/ttys001")
+        self.live.append(sess("s4", 400, "App", [], tty=None, app_id="app-4"))
+        with mock.patch.object(self.m.actions, "open_url") as o:
+            self.call("go_to_session", {"session": "s4"})
+        o.assert_called_once_with("claude://code/continue?session=app-4")
+        self.assertIn("No live session", self.call("go_to_session", {"session": "zzz"}))
+
+    def test_take_a_key(self):  # MCP-5: a link by hand; another session on it is named
+        t = self.call("take_key", {"key": "abc-1"})
+        self.assertEqual(self.actions.load_state()["tasks"]["ABC-1"], ["s1"])
+        self.assertIn('"Other" (id s2)', t)
+        self.assertIn("nothing was linked", self.call("take_key", {"key": "ABC-1"}, pids=(5,)))
+        self.assertIn("not an issue key", self.call("take_key", {"key": "nope"}))
+
+
+class Radar(unittest.TestCase):  # RAD-14, MCP-7: the top is decided once; the tool tells it, less what is seen or carried
+    @classmethod
+    def setUpClass(cls):
+        from mycenter.board import mcptools, radar
+        cls.m, cls.r = mcptools, radar
+
+    def top(self, *a, **kw):
+        return self.r.top(*a, **kw)
+
+    def test_what_waits(self):
+        pr = lambda k, **kw: {"key": k, "repo": "r", "id": k[-1], "title": "T" + k, "url": "u" + k, "updated": 100.0, "needs_me": True, **kw}
+        prs = {"enabled": True, "mine": [pr("p1"), pr("p2", card_of="s1"), pr("p3", needs_me=False), pr("p4")],
+               "reviews": [pr("p5", role="reviewer", card_of="s1")]}
+        mail = {"enabled": True, "items": [{"id": "m1", "subject": "Hi", "from": "A", "needs_me": True}, {"id": "m2", "subject": "Lo", "needs_me": False}]}
+        feeds = {"lists": {"enabled": True, "items": [{"id": "a", "key": "ABC-1", "title": "Q", "needs_me": True, "sig": "s1"},
+                                                      {"id": "b", "key": "ABC-2", "title": "Carried", "needs_me": True, "card_of": "s2"},
+                                                      {"id": "c", "key": "ABC-3", "title": "Seen", "needs_me": True, "sig": "old"},
+                                                      {"id": "e", "key": "ABC-5", "title": "Seen long ago", "needs_me": True, "sig": "new",
+                                                       "alt": {"did": "q:ABC-5", "dsig": "x"}}]},
+                 "slack": {"enabled": False, "items": [{"id": "z", "needs_me": True}]}}
+        dismissed = {"pr:p4": {"sig": "100"}, "f:lists:c": {"sig": "old"}, "q:ABC-5": {"sig": "x"}, "m:m2": {"sig": ""}}  # the page's String(100.0) is "100"
+        r = self.top(prs, mail, {}, feeds, dismissed)
+        refs = [e["ref"] for e in r["top"]]
+        # RAD-7 "In work": what a live session's card carries waits on the strip too, marked with the session
+        self.assertEqual(refs, ["pr:p1", "pr:p2", "pr:p5", "m:m1", "f:lists:a", "f:lists:b"])
+        self.assertEqual([x.get("sid") for x in self.r.refs(r)["top"]], [None, "s1", "s1", None, None, "s2"])
+        self.assertEqual(sorted(e["ref"] for e in r["seen"]), ["f:lists:c", "f:lists:e", "m:m2", "pr:p4"])  # seen: also what was not on the top
+        self.assertEqual(self.top({"enabled": False, "mine": [pr("p1")]}, {}, {}, {}, {})["top"], [])
+        live = [sess("s9", 9, "Waiting", [], code="question") | {"lane": "me"}, sess("s8", 8, "Done", []) | {"lane": "done"}]
+        t = self.m.waits_for_me(live, r["top"], time.time())
+        self.assertIn("Sessions that wait for the user (1):", t)
+        self.assertIn('"Waiting"', t)
+        self.assertNotIn('"Done"', t)
+        self.assertIn("- r#1 Tp1 up1", t)
+        self.assertIn("review: r#5", t)
+        self.assertIn("Hi (from A)", t)
+        self.assertIn("ABC-1 Q", t)
+        self.assertIn('Carried (a live session works on it: "s2", id s2)', t)
+        quiet = self.m.waits_for_me([], [], time.time())
+        self.assertIn("No session waits", quiet)
+        self.assertIn("Nothing else waits", quiet)
+
+    def test_the_strip(self):  # RAD-10: each at its last event; RAD-7: done stays (faded) till the strip's end, gone and in work leave, old waits below
+        now = 1_800_000_000.0
+        pr = lambda k, age_d, **kw: {"key": k, "repo": "r", "id": 1, "title": k, "updated": now - age_d * 86400, "needs_me": True, "role": "reviewer", **kw}
+        f = lambda *ps: {"enabled": True, "mine": [], "reviews": list(ps)}
+        j = {}
+        r = self.top(f(pr("a", 1), pr("b", 2), pr("old", 9)), {}, {}, {}, {}, now, j)
+        self.assertEqual([(e["ref"], e["at"], e["old"]) for e in r["top"]],
+                         [("pr:a", now - 86400, False), ("pr:b", now - 2 * 86400, False), ("pr:old", now - 9 * 86400, True)])
+        self.assertEqual(j, {"pr:a": {"state": "waits"}, "pr:b": {"state": "waits"}, "pr:old": {"state": "waits"}})
+        # a: I reviewed it (still there, waits no more): done; b: a live session took it (in work: it still waits); old: closed (gone)
+        r = self.top(f(pr("a", 0.5, needs_me=False), pr("b", 2, card_of="s1")), {}, {}, {}, {}, now, j)
+        self.assertEqual([e["ref"] for e in r["top"]], ["pr:b"])  # a review stays on the top though a card carries it
+        mine_b = {"enabled": True, "mine": [pr("b", 2, card_of="s1", role="author")], "reviews": [pr("a", 0.5, needs_me=False)]}
+        r = self.top(mine_b, {}, {}, {}, {}, now, j)  # b is my own pull request now, carried by the session's card
+        self.assertEqual([(e["ref"], e["at"]) for e in r["done"]], [("pr:a", now - 0.5 * 86400)])
+        # old is out of the lists (closed, or I am no longer asked): remembered for the strip's days, not shown
+        self.assertEqual(j, {"pr:a": {"state": "done"}, "pr:b": {"state": "waits"}, "pr:old": {"state": "left", "ts": now}})
+        self.assertEqual([(e["ref"], e["obj"].get("card_of")) for e in r["top"]], [("pr:b", "s1")])
+        r = self.top(f(pr("a", 8, needs_me=False)), {}, {}, {}, {}, now, j)  # its last event passed the end
+        self.assertEqual((r["done"], sorted(j)), ([], ["pr:b", "pr:old"]))
+        r = self.top(f(pr("a", 1)), {}, {}, {}, {}, now, j)  # news: it waits again
+        self.assertEqual(([e["ref"] for e in r["top"]], j["pr:a"]), (["pr:a"], {"state": "waits"}))
+        later = now + 31 * 86400
+        self.top(f(), {}, {}, {}, {}, later, j)
+        self.assertEqual(j, {"pr:a": {"state": "left", "ts": later}})  # out of the lists longer than the strip: forgotten
+
+    def test_review_again(self):  # RAD-2 review_again: a review done, or out of my list, that waits for me again
+        now = 1_800_000_000.0
+        pr = lambda k, age_d, **kw: {"key": k, "repo": "r", "id": 1, "title": k, "updated": now - age_d * 86400, "needs_me": True, "role": "reviewer", **kw}
+        f = lambda *ps: {"enabled": True, "mine": [], "reviews": list(ps)}
+        j = {}
+        self.top(f(pr("a", 2), pr("b", 2)), {}, {}, {}, {}, now - 3600, j)
+        # a: I asked for changes (done); b: I commented, the platform drops it from my reviews (left)
+        self.top(f(pr("a", 2, needs_me=False)), {}, {}, {}, {}, now - 1800, j)
+        self.assertEqual((j["pr:a"]["state"], j["pr:b"]["state"]), ("done", "left"))
+        r = self.top(f(pr("a", 1), pr("b", 1)), {}, {}, {}, {}, now, j)  # both wait for me again, with older last events
+        self.assertEqual([(e["ref"], e["at"], e.get("again")) for e in r["top"]], [("pr:a", now, True), ("pr:b", now, True)])
+        self.assertEqual([x.get("again") for x in self.r.refs(r)["top"]], [True, True])
+        r = self.top(f(pr("a", -0.01), pr("b", 1)), {}, {}, {}, {}, now + 600, j)  # kept while it waits; a newer event moves it on
+        self.assertEqual([(e["ref"], e["at"]) for e in r["top"]], [("pr:a", now + 864), ("pr:b", now)])
+        j2 = {"pr:d": {"state": "done"}}  # the board starts: no pull request read yet, or the read failed: none has left
+        self.top({"enabled": True, "mine": [], "reviews": [], "ts": 0, "errors": []}, {}, {}, {}, {}, now, j2)
+        self.top({"enabled": True, "mine": [], "reviews": [], "ts": now, "errors": ["GH: 502"]}, {}, {}, {}, {}, now, j2)
+        r = self.top({"enabled": True, "mine": [], "reviews": [pr("d", 1)], "ts": now, "errors": []}, {}, {}, {}, {}, now, j2)
+        self.assertEqual(r["top"][0].get("again"), True)  # it was done before the restart: back
+        j3 = {"pr:e": {"state": "waits"}}
+        self.top({"enabled": True, "mine": [], "reviews": [], "ts": 0, "errors": []}, {}, {}, {}, {}, now, j3)
+        r = self.top({"enabled": True, "mine": [], "reviews": [pr("e", 1)], "ts": now, "errors": []}, {}, {}, {}, {}, now, j3)
+        self.assertEqual(r["top"][0].get("again"), None)  # waited through the restart: not "again"
+        r = self.top(f(pr("c", 1)), {}, {}, {}, {}, now, {})  # a new one is not "again"
+        self.assertEqual(r["top"][0].get("again"), None)
+
+    def test_others_review(self):  # RAD-2, RAD-12: a review someone else is on waits in the tail "Others review", not on the strip
+        now = 1_800_000_000.0
+        pr = lambda k, *codes, **kw: {"key": k, "repo": "r", "id": 1, "title": k, "updated": now - 3600, "needs_me": True, "role": "reviewer",
+                                      "reasons": [{"code": c} for c in codes], **kw}
+        f = lambda *ps: {"enabled": True, "mine": [], "reviews": list(ps)}
+        j = {}
+        r = self.top(f(pr("a", "not_looked"), pr("b", "not_looked", "others_review"), pr("c", "team_request")), {}, {}, {}, {}, now, j)
+        self.assertEqual(([e["ref"] for e in r["top"]], [e["ref"] for e in r["others"]]), (["pr:a"], ["pr:b", "pr:c"]))
+        self.assertEqual([x["ref"] for x in self.r.refs(r)["others"]], ["pr:b", "pr:c"])
+        self.assertEqual(j["pr:b"], {"state": "waits"})  # in the tail it still waits: not done on the strip
+        j["pr:b"] = {"state": "left", "ts": now}  # asked again myself after I had been in it: back on the strip
+        r = self.top(f(pr("b", "not_looked", "others_review")), {}, {}, {}, {}, now, j)
+        self.assertEqual(([e["ref"] for e in r["top"]], r["others"]), (["pr:b"], []))
+
+    def test_in_work(self):  # REC-7: what a live session works on, waiting for someone else, is in the tail "In work"
+        now = 1_800_000_000.0
+        pr = lambda k, sid=None: {"key": k, "repo": "r", "id": 1, "title": k, "updated": now - 3600, "needs_me": True, "role": "author",
+                                  "reasons": [{"code": "threads", "n": 1}], **({"card_of": sid} if sid else {})}
+        f = lambda *ps: {"enabled": True, "mine": list(ps), "reviews": []}
+        r = self.r.top(f(pr("a"), pr("b", "s-other"), pr("c", "s-me")), {}, {}, {}, {}, now, {}, in_work=lambda sid: sid == "s-other")
+        self.assertEqual(([e["ref"] for e in r["top"]], [e["ref"] for e in r["work"]]), (["pr:a", "pr:c"], ["pr:b"]))
+        self.assertEqual([x["ref"] for x in self.r.refs(r)["work"]], ["pr:b"])
+        r = self.r.top(f(pr("b", "s-other")), {}, {}, {}, {}, now, {})  # no word from the recaps: on the top
+        self.assertEqual(([e["ref"] for e in r["top"]], r["work"]), (["pr:b"], []))
+
+    def test_not_an_action_is_not_done(self):  # RAD-7: what the model check drops waits below, in its list, not faded on the strip
+        now = 1_800_000_000.0
+        j = {}
+        when = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(now - 3600))
+        it = lambda **kw: {"id": "l0:A", "rid": "A", "key": "ABC-1", "title": "Q", "when": when, "sig": "s", **kw}
+        self.top({}, {}, {}, {"lists": {"enabled": True, "items": [it(needs_me=True)]}}, {}, now, j)
+        r = self.top({}, {}, {}, {"lists": {"enabled": True, "items": [it(needs_me=False, checked={"wants": False, "why": "thanks"})]}}, {}, now, j)
+        self.assertEqual((r["done"], j), ([], {}))
+
+    def test_the_tail_not_an_action(self):  # RAD-12: what the model check dropped is in its tail, not seen, within the strip
+        now = 1_800_000_000.0
+        iso = lambda h: time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(now - h * 3600))
+        it = lambda i, h, **kw: {"id": i, "rid": i, "key": "ABC-" + i, "title": "Q", "when": iso(h), "sig": "s", "needs_me": False, **kw}
+        no = {"wants": False, "why": "thanks only"}
+        feeds = {"lists": {"enabled": True, "items": [it("1", 1, checked=no), it("2", 1), it("3", 24 * 9, checked=no), it("4", 1, checked=no)]}}
+        r = self.top({}, {}, {}, feeds, {"f:lists:4": {"sig": "s"}}, now, {})
+        self.assertEqual([e["ref"] for e in r["dropped"]], ["f:lists:1"])  # not unchecked, not past the end, not seen
+        self.assertEqual(self.r.refs(r)["dropped"], [{"ref": "f:lists:1", "kind": "list", "action": "answer", "at": now - 3600}])
+        self.assertEqual(self.r.settings({"radar": {"place": {"review": "below", "mail": "off", "meeting": "off"}}})[2], {"meeting": "off"})  # no "below" any more
+
+    def test_later(self):  # RAD-7 "Later": off the strip until the time, or sooner with news; not done meanwhile
+        now = 1_800_000_000.0
+        pr = lambda k, upd: {"key": k, "repo": "r", "id": 1, "title": k, "updated": upd, "needs_me": True, "role": "reviewer"}
+        f = lambda *ps: {"enabled": True, "mine": [], "reviews": list(ps)}
+        j, later = {}, {"pr:a": {"sig": self.r.js_str(now - 60.0), "until": now + 3600}}
+        self.top(f(pr("a", now - 60.0)), {}, {}, {}, {}, now, j)  # it waited before it was put off
+        r = self.top(f(pr("a", now - 60.0), pr("b", now - 60.0)), {}, {}, {}, {}, now, j, 7, {}, later)
+        self.assertEqual(([e["ref"] for e in r["top"]], [(e["ref"], e["until"]) for e in r["later"]]), (["pr:b"], [("pr:a", now + 3600)]))
+        self.assertEqual(j["pr:a"], {"state": "waits"})  # put off is not done
+        self.assertEqual(self.r.refs(r)["later"][0]["until"], now + 3600)
+        r = self.top(f(pr("a", now - 30.0)), {}, {}, {}, {}, now, j, 7, {}, later)  # news: back sooner
+        self.assertEqual(([e["ref"] for e in r["top"]], r["later"]), (["pr:a"], []))
+        r = self.top(f(pr("a", now - 60.0)), {}, {}, {}, {}, now + 7200, j, 7, {}, later)  # the time came
+        self.assertEqual([e["ref"] for e in r["top"]], ["pr:a"])
+
+    def test_a_list_item_stays_itself_across_pills(self):  # RAD-7: answered, a list's item moves to another pill: it is done, not gone
+        now = 1_800_000_000.0
+        when = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(now - 3600))
+        it = lambda gid, **kw: {"id": gid + ":A-1", "rid": "A-1", "key": "ABC-1", "title": "Q", "when": when, "sig": "s", **kw}
+        j = {}
+        self.top({}, {}, {}, {"lists": {"enabled": True, "items": [it("l0", needs_me=True)]}}, {}, now, j)
+        r = self.top({}, {}, {}, {"lists": {"enabled": True, "items": [it("l0:fyi")]}}, {}, now, j)
+        self.assertEqual([(e["ref"], e["at"]) for e in r["done"]], [("f:lists:l0:fyi:A-1", now - 3600)])
+        self.assertEqual(self.r.refs(r)["done"], [{"ref": "f:lists:l0:fyi:A-1", "kind": "list", "action": "answer", "at": now - 3600}])
+
+    def test_settings(self):  # RAD-13: each action on the strip or off; the strip's length; a wrong value is its default
+        now = 1_800_000_000.0
+        pr = lambda k, role: {"key": k, "repo": "r", "id": 1, "title": k, "updated": now - 3600, "needs_me": True, "role": role}
+        prs = {"enabled": True, "mine": [pr("m", "author")], "reviews": [pr("r", "reviewer")]}
+        mail = {"enabled": True, "items": [{"id": "x", "subject": "S", "needs_me": True, "received": "2027-01-15T07:00:00Z"}]}
+        r = self.top(prs, mail, {}, {}, {"m:x": {"sig": ""}}, now, {}, 7, {"review": "off", "message": "off"})
+        self.assertEqual([(e["ref"], e["action"]) for e in r["top"]], [("pr:m", "mypr")])
+        self.assertEqual(r["seen"], [])  # an action that is off is not in the Radar at all, seen or not
+        self.assertEqual(self.r.settings({}), (7, False, {}))
+        self.assertEqual(self.r.settings({"radar": {"days": "x", "hide_done": 1, "place": {"review": "off", "mail": "off", "answer": "up"}}}),
+                         (7, True, {"review": "off"}))
+        self.assertEqual(self.r.settings({"radar": {"days": 3}})[0], 3)
+        self.assertTrue(self.top(prs, {}, {}, {}, {}, now + 2 * 86400, {}, 1)["top"][0]["old"])  # a strip of one day
+
+    def test_meetings(self):  # M-5: time alone changes the turn: a meeting comes `remind` minutes before it starts, leaves at its end; and unanswered invitations
+        now = 1_800_000_000.0
+        iso = lambda m: time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(now + m * 60))
+        ev = lambda i, s, e, **kw: {"id": i, "subject": "M" + i, "start": iso(s), "end": iso(e), **kw}
+        cal = {"enabled": True, "remind": 10, "events": [
+            ev("soon", 5, 35), ev("running", -10, 20), ev("later", 60, 90), ev("ended", -60, -30),
+            ev("invite", 600, 630, unanswered=True), ev("free", 5, 35, busy="Free"), ev("allday", 5, 35, all_day=True),
+            ev("hidden", 5, 35, attn={"action": "hide"})]}
+        r = self.top({}, {}, cal, {}, {"c:running|" + iso(-10): {"sig": ""}}, now)
+        self.assertEqual([e["obj"]["id"] for e in r["top"]], ["soon", "invite"])
+        self.assertEqual([e["obj"]["id"] for e in r["seen"]], ["running"])
+        self.assertEqual(self.top({}, {}, {**cal, "enabled": False}, {}, {}, now)["top"], [])
+        local = time.strftime("%Y-%m-%dT%H:%M:%S", time.localtime(now + 300))  # no zone: local time, as the page reads it
+        self.assertEqual(self.r.epoch(local), now + 300)
+        t = self.m.waits_for_me([], r["top"], now)
+        self.assertIn("Meetings (2):", t)
+        self.assertIn("Msoon starts soon", t)
+        self.assertIn("Minvite invitation not answered", t)
+
+
+if __name__ == "__main__":
+    unittest.main()

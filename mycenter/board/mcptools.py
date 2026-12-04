@@ -1,0 +1,153 @@
+"""MCP-1..MCP-5: what the sessions ask the board through the plugin's tool server (mcp/board.py), and what they tell
+it. The tool server is a thin client: it sends its parent processes and the call here, and the answer is decided here,
+from the same state the cards show, so a fix reaches the sessions already running."""
+import re, time
+
+from mycenter.board import radar, sessionops, views
+from mycenter.sessions import actions
+
+KEY = re.compile(r"[A-Z][A-Z0-9]+-\d+")
+STATES = {"working": "working", "permission": "waits for the user's permission", "question": "waits for the user's answer",
+          "status": "waits for the user", "ready": "done, waits for the next task"}
+
+
+def caller(pids, live):
+    """MCP-1: the live session the tool server runs under: the first of its parent processes (nearest first) that is a
+    session in Claude Code's registry. Looked up at each call: /clear and resume change the session in one process."""
+    by_pid = {s.get("pid"): s for s in live}
+    return next((by_pid[p] for p in pids or [] if p in by_pid), None)
+
+
+def _nodes(nodes):
+    for n in nodes or []:
+        yield n
+        yield from _nodes(n.get("children"))
+
+
+def works_on(s, key):
+    """M-1 as the card shows it: the key is one of the card's own objects."""
+    tr = s.get("tree", {})
+    return any(n.get("kind") == "task" and n.get("ref") == key for n in _nodes((tr.get("roots") or []) + ((tr.get("groups") or {}).get("done") or [])))
+
+
+def _ago(sec):
+    sec = max(0, int(sec))
+    return f"{sec // 86400} d" if sec >= 86400 else f"{sec // 3600} h {sec % 3600 // 60} min" if sec >= 3600 else f"{sec // 60} min"
+
+
+def _pr_name(url):
+    """A pull request without a label: its repository and number from its link (.../repos/r/pull-requests/9 -> r#9)."""
+    m = re.search(r"([^/]+)/pulls?(?:-requests)?/(\d+)/?$", url)
+    return f"{m[1]}#{m[2]}" if m else url
+
+
+def describe(s, now):
+    e = s.get("entry") or {}
+    code = (s.get("label") or {}).get("code")
+    prs = [n.get("label") or _pr_name(n.get("ref") or "") for n in _nodes(s.get("tree", {}).get("roots")) if n.get("kind") == "pr"]
+    bits = [f"session \"{s.get('name') or e.get('title') or e.get('ai_title') or e.get('id', '')[:8]}\" (id {e.get('id')})",
+            f"{STATES.get(code, code or 'unknown')} for {_ago(now - (s.get('status_since') or now))}"]
+    if e.get("branch"):
+        bits.append(f"branch {e['branch']}")
+    if prs:
+        bits.append("pull requests " + ", ".join(prs))
+    bits.append("in a terminal tab" if s.get("tty") else "in the Claude app" if s.get("app_id") else "with no tab the board can bring forward")
+    return "; ".join(bits)
+
+
+def who_works_on(key, me, live, last_closed, now, notes=()):
+    """MCP-2: the other live sessions that work on the key, else the last closed one; MCP-6: for a session new on the
+    key, what the others left about it (notes). A plain answer for Claude."""
+    sid = (me or {}).get("entry", {}).get("id")
+    others = [s for s in live if s.get("entry", {}).get("id") != sid and works_on(s, key)]
+    mine = bool(me) and works_on(me, key)
+    out = [] if me else ["The board cannot tell which session this is: one of the sessions below may be this one."]
+    if others:
+        out.append(f"{key}: another live session works on it:" if len(others) == 1 else f"{key}: other live sessions work on it:")
+        out += ["- " + describe(s, now) for s in others]
+        out.append("Tell the user before doing any of the work, and offer to go there (go_to_session).")
+    elif last_closed:
+        out.append(f"{key}: no live session works on it; the last one that did is closed: \"{last_closed.get('name')}\" "
+                   f"(id {last_closed.get('sid')}). The user can resume it from the board.")
+    else:
+        out.append(f"{key}: no other session works on it.")
+    if notes and not mine:
+        out.append("What earlier sessions left about it (newest last):")
+        out += ["- " + n for n in notes]
+    if me:
+        out.append("This session already works on it on the board." if mine else
+                   "If you go on with it here, call take_key so the board shows it as this session's task.")
+    return "\n".join(out)
+
+
+def waits_for_me(live, top, now):
+    """MCP-7: a plain answer: the live sessions that wait for the user, then the Radar's top (RAD-14)."""
+    out = []
+    ss = [s for s in live if s.get("lane") == "me"]
+    out.append(f"Sessions that wait for the user ({len(ss)}):" if ss else "No session waits for the user.")
+    out += ["- " + describe(s, now) for s in ss]
+    names = {(s.get("entry") or {}).get("id"): s.get("name") or (s.get("entry") or {}).get("title") or "" for s in live}
+    def at(o):  # RAD-7 "In work": the live session that works on it
+        sid = o.get("card_of")
+        return f' (a live session works on it: "{names.get(sid) or sid[:8]}", id {sid})' if sid else ""
+    of = lambda *kinds: [e["obj"] for e in top if e["kind"] in kinds]
+    cal, prs, mail = of("cal"), of("pr", "review"), of("mail")
+    items = [e["obj"] for e in top if e["kind"] not in ("cal", "pr", "review", "mail")]
+    if cal:
+        out.append(f"Meetings ({len(cal)}):")
+        out += [f"- {e.get('subject') or '—'} {('now' if radar.epoch(e.get('start')) <= now else 'starts soon') if e.get('soon') else 'invitation not answered'}"
+                f", {e.get('start')} to {e.get('end')} {e.get('join') or e.get('web') or ''}".rstrip() for e in cal]
+    if prs:
+        out.append(f"Pull requests ({len(prs)}):")
+        out += [f"- {'review: ' if p.get('role') == 'reviewer' else ''}{p.get('repo')}#{p.get('id')} {p.get('title')} {p.get('url')}{at(p)}" for p in prs]
+    if mail:
+        out.append(f"Mail ({len(mail)}):")
+        out += [(f"- {m.get('subject') or '—'} (from {m.get('from')}) {m.get('web') or ''}".rstrip() + at(m)) for m in mail]
+    if items:
+        out.append(f"Issues and lists ({len(items)}):")
+        out += [f"- {(it.get('key') or '') + ' ' if it.get('key') else ''}{it.get('title')}{' — ' + it['sub'] if it.get('sub') else ''} {it.get('url') or ''}".rstrip() + at(it)
+                for it in items]
+    if not top:
+        out.append("Nothing else waits for the user on the board's Radar.")
+    out.append("Left out: what the user marked seen.")
+    return "\n".join(out)
+
+
+def call(tool, b):
+    """A tool call from a session: {pids, args} -> {text}."""
+    args = b.get("args") or {}
+    st = views.state()
+    live, now = st["live"], time.time()
+    me = caller(b.get("pids"), live)
+    if tool == "go_to_session":  # MCP-4
+        want = str(args.get("session") or "").strip()
+        s = next((x for x in live if x.get("entry", {}).get("id") == want), None)
+        if not s:
+            return {"text": f"No live session with id {want!r} on the board."}
+        if s.get("app_id"):
+            actions.open_url("claude://code/continue?session=" + s["app_id"])
+            return {"text": "The Claude app opens that session."}
+        if not s.get("tty"):
+            return {"text": "That session has no terminal tab the board can bring forward."}
+        r = actions.focus(s["tty"])
+        return {"text": "Its tab is in front now." if r == "ok" else "The board could not find its tab."}
+    if tool == "what_waits_for_me":  # MCP-7
+        return {"text": waits_for_me(live, radar.now_top()["top"], now)}
+    key = str(args.get("key") or "").strip().upper()
+    if not KEY.fullmatch(key):
+        return {"text": f"{key!r} is not an issue key (like ABC-123)."}
+    if tool == "who_works_on":  # MCP-2
+        from mycenter.board import base
+        from mycenter.sessions import core, fit
+        sid = (me or {}).get("entry", {}).get("id")
+        own = fit.own_sessions(sid, [key], actions.load_state(), core.live_sessions(base.INDEX), base.INDEX).get(key)
+        return {"text": who_works_on(key, me, live, own if own and not own["live"] else None, now, base.task_notes(key, but=sid))}
+    if tool == "take_key":  # MCP-5
+        if not me:
+            return {"text": "The board cannot tell which session this is, so nothing was linked."}
+        sid = me["entry"]["id"]
+        sessionops.link({"sid": sid, "key": key})
+        others = [s for s in live if s.get("entry", {}).get("id") != sid and works_on(s, key)]
+        return {"text": f"{key} is now this session's task on the board (the user can unlink it on the card)."
+                + ("".join("\nNote: " + describe(s, now) + " works on it too." for s in others))}
+    return {"text": f"Unknown tool {tool!r}."}

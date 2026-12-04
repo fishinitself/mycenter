@@ -1,0 +1,349 @@
+{
+  "language": "en",
+  "theme": "aurora",
+  "roots": [
+    "~/work"
+  ],
+  "open_in": "iterm",
+  "key_prefixes": [],
+  "dir_by_prefix": {
+    "PROJ": "~/work/project"
+  },
+  "workspace": {
+    "mode": "worktree",
+    "worktree_root": "~/worktrees",
+    "worktree_path": "{root}/{repo}/{key}",
+    "branch": {
+      "github": null,
+      "bitbucket": null
+    },
+    "hints": [
+      "pr",
+      "session",
+      "component",
+      "prefix"
+    ],
+    "fetch": true
+  },
+  "jira": [
+    {
+      "url": "https://jira.example.com",
+      "user": "$JIRA_USER",
+      "password": "$JIRA_PASSWORD"
+    },
+    {
+      "url": "https://servicedesk.example.com",
+      "user": "$JIRA_USER",
+      "password": "$JIRA_PASSWORD"
+    }
+  ],
+  "bitbucket": {
+    "url": "https://bitbucket.example.com",
+    "user": "$BITBUCKET_USER",
+    "password": "keychain:mycenter-bitbucket"
+  },
+  "github": {
+    "cli": "gh"
+  },
+  "teamcity": {
+    "url": "https://teamcity.example.com",
+    "cli": "teamcity"
+  },
+  "exchange": {
+    "ews_url": "https://mail.example.com/EWS/Exchange.asmx",
+    "auth": "ntlm",
+    "user": "$MAIL_USER",
+    "password": "$MAIL_PASSWORD",
+    "web_url": "https://mail.example.com/owa/"
+  },
+  "gmail": [
+    {
+      "user": "me@gmail.com",
+      "password": "keychain:mycenter-gmail"
+    }
+  ],
+  "ical": [
+    {
+      "url": "keychain:mycenter-ical",
+      "name": "Personal"
+    }
+  ],
+  "slack": [
+    {
+      "token": "keychain:mycenter-slack",
+      "name": "Acme",
+      "days": 3
+    }
+  ],
+  "linear": [
+    {
+      "api_key": "keychain:mycenter-linear",
+      "name": "Acme"
+    }
+  ],
+  "picker": [
+    {
+      "source": "jira",
+      "instance": "jira.example.com",
+      "show": "sprint",
+      "board": 1,
+      "title": "Sprint {sprint}"
+    },
+    {
+      "source": "jira",
+      "instance": "servicedesk.example.com",
+      "show": "mine",
+      "title": "Service Desk"
+    },
+    {
+      "source": "jira",
+      "instance": "jira.example.com",
+      "show": "custom",
+      "title": "My bugs",
+      "query": "filter = 12345"
+    },
+    {
+      "source": "github",
+      "show": "sprint",
+      "project": "my-org/7",
+      "title": "Roadmap · {sprint}"
+    },
+    {
+      "source": "github",
+      "show": "mine"
+    },
+    {
+      "source": "linear",
+      "show": "sprint",
+      "team": "ENG"
+    }
+  ],
+  "prs": {
+    "interval": 60,
+    "github": {
+      "interval": 180,
+      "author_query": "is:pr is:open author:@me archived:false",
+      "review_query": "is:pr is:open review-requested:@me archived:false"
+    },
+    "ack_patterns": [
+      "^\\s*\\*\\*(Fixed|Resolved)\\*\\*"
+    ],
+    "summary_pattern": "^\\s*\\*\\*Recommendation:\\s*(APPROVE|REQUEST CHANGES|COMMENT)",
+    "summary_block": [
+      "REQUEST CHANGES"
+    ],
+    "bot_patterns": [
+      "\\[bot\\]$",
+      "renovate",
+      "dependabot"
+    ]
+  },
+  "calendar": {
+    "interval": 300,
+    "workday": [
+      "09:00",
+      "18:00"
+    ],
+    "remind_minutes": 10
+  },
+  "mail": {
+    "interval": 90,
+    "unread_limit": 100
+  },
+  "lists": [
+    {
+      "title": "Jira",
+      "preset": "jira",
+      "match": {
+        "jira": "(comment ~ currentUser() OR assignee = currentUser() OR reporter = currentUser()) AND updated >= -14d ORDER BY updated DESC",
+        "jira_instances": []
+      },
+      "limit": 100,
+      "interval": 120,
+      "news": {
+        "new": false,
+        "comments": true,
+        "status": true
+      },
+      "rules": [
+        {
+          "verdict": "waits",
+          "to": "waits"
+        },
+        {
+          "verdict": "fyi",
+          "to": "fyi"
+        },
+        {
+          "to": "hide"
+        }
+      ],
+      "jira_rules": {
+        "sources": {
+          "mentions": true,
+          "assigned": true,
+          "reported": true,
+          "assignments": true
+        },
+        "bot_patterns": [
+          "\\bbot\\b",
+          "automation"
+        ],
+        "skip_done": true
+      }
+    },
+    {
+      "title": "GitHub",
+      "preset": "github",
+      "match": {
+        "github": "is:issue is:open involves:@me archived:false"
+      },
+      "limit": 50,
+      "interval": 120,
+      "news": {
+        "new": false,
+        "comments": true,
+        "status": true
+      },
+      "rules": [
+        {
+          "verdict": "waits",
+          "to": "waits"
+        },
+        {
+          "verdict": "assigned",
+          "to": "assigned"
+        },
+        {
+          "verdict": "mine",
+          "to": "mine"
+        },
+        {
+          "verdict": "involved",
+          "to": "involved"
+        }
+      ]
+    },
+    {
+      "title": "Mail",
+      "preset": "mail",
+      "match": {
+        "inbox": true
+      },
+      "interval": 60,
+      "news": {
+        "new": false,
+        "comments": false,
+        "status": false
+      },
+      "mail_rules": [
+        {
+          "from": "teamcity",
+          "subject": "SUCCESSFUL",
+          "action": "noise"
+        },
+        {
+          "box": "gmail:me@gmail.com",
+          "from": "github.com",
+          "action": "work"
+        },
+        {
+          "box": "gmail:me@gmail.com",
+          "action": "hide"
+        }
+      ],
+      "rules": [
+        {
+          "verdict": "waits",
+          "to": "waits"
+        },
+        {
+          "verdict": "flagged",
+          "to": "flagged"
+        },
+        {
+          "verdict": "work",
+          "to": "work"
+        },
+        {
+          "verdict": "cc",
+          "to": "cc"
+        },
+        {
+          "verdict": "robot",
+          "to": "robot"
+        },
+        {
+          "verdict": "noise",
+          "to": "noise"
+        }
+      ]
+    },
+    {
+      "title": "OOM on Java 17",
+      "match": {
+        "jira": "text ~ \"OutOfMemoryError\" AND text ~ \"Java 17\"",
+        "github": "OutOfMemoryError \"java 17\" org:my-org",
+        "slack": "OutOfMemoryError in:#incidents"
+      },
+      "news": {
+        "new": true,
+        "comments": true,
+        "status": true
+      }
+    },
+    {
+      "title": "Builds",
+      "match": {
+        "mail_folder": "Inbox/Builds",
+        "mail_box": "exchange"
+      }
+    },
+    {
+      "title": "Roadmap",
+      "match": {
+        "linear_filter": {
+          "project": {
+            "id": {
+              "eq": "<a project's id>"
+            }
+          }
+        },
+        "linear_workspace": "Acme"
+      }
+    },
+    {
+      "title": "Roadmap: in progress",
+      "match": {
+        "github_project": "my-org/7",
+        "github_project_view": 3,
+        "github_project_query": "assignee:@me"
+      },
+      "news": {
+        "new": true,
+        "comments": true,
+        "status": true
+      }
+    }
+  ],
+  "attention": {
+    "rules": [
+      {
+        "source": "prs",
+        "who": [
+          "dependabot",
+          "renovate"
+        ],
+        "action": "hide",
+        "note": "dependency bots"
+      }
+    ]
+  },
+  "auto_colors_exclude": [
+    "red"
+  ],
+  "new_session": {
+    "model": null,
+    "effort": null
+  }
+}

@@ -1,0 +1,190 @@
+# Architecture
+
+One process, `server.py`, serves one page, `static/` (`index.html` with its styles and scripts), on `127.0.0.1`. Background threads poll the sources. The page polls the server and draws the board.
+
+Nothing leaves the machine except the board's own calls to the user's sources: Jira, Bitbucket, GitHub through `gh`, Exchange, Gmail, iCal, Slack, Linear and TeamCity (through its CLI). Claude is called only when the user asks for it ("Claude writes the queries", a handoff).
+
+```
+ Claude Code files            sources (Jira, Bitbucket, GitHub, Exchange, Gmail, iCal, Slack, Linear, TeamCity)
+ ~/.claude/sessions, transcripts          │ polled by threads (feed.py)
+        │ read                            ▼
+   core.py (index) ──┐   prs  lists (Jira, GitHub, Mail, own)  mail  meetings  slack  linear   (each: poll → snapshot)
+                     ▼     │        │                            │      │        │      │
+                 server.py ◄┴───────┴────────────────────────────┴──────┴────────┴──────┘
+       /api/state, /api/prs, /api/feed/<name>, ...  │  actions.py, terminals.py → terminal tabs, the Claude app
+                     ▼                       │
+           static/index.html (the board) ────┘ POST /api/... (with the page's token)
+```
+
+## The server (`server.py`)
+
+`server.py` holds only HTTP: it reads a request, calls the board (`mycenter/board/`) and the modules, and sends the answer. What the board does (the views, starting and resuming sessions, clones, the settings' checks, the power switch) is in the board's modules, which know nothing of HTTP.
+
+- **HTTP.** A `ThreadingHTTPServer` on `127.0.0.1:$MYCENTER_PORT` (7777 by default). The port doubles as the single-instance lock.
+- **Reads (GET):**
+  - the page itself (with its token) and the fonts;
+  - `/api/state`, the live sessions, polled every few seconds;
+  - per-source snapshots: `/api/prs`, `/api/mail`, `/api/calendar`, and `/api/feed/<name>` for the feeds in the common format (lists, Slack, Linear);
+  - `/api/archive` (search), `/api/settings`, `/api/config` (what the page needs to build links).
+- **Actions (POST)** need the `X-Token` from `<data>/token`, which the page gets embedded:
+  - focus a session or type into it;
+  - start, resume or close a session;
+  - notes and snoozes;
+  - "ask Claude" about a PR, a question or a mail;
+  - save settings;
+  - `/api/refresh`, every feed polls now (the ↻ of "Radar");
+  - Claude's config tools under `/api/cc/...`.
+- **Threads:**
+  - the transcript indexer;
+  - the command applier, which types queued text into idle sessions;
+  - the front-tab watcher;
+  - one poller per source.
+
+## Modules (`mycenter/`)
+
+The modules sit in five packages, by what they are for, and the `board` package above them. The rules that keep them so, each with the test that guards it, are in `CLAUDE.md`, "How the code is organized".
+
+- `settings/`: the config, the one way Claude changes it (`confgate.py`), the server's texts (`i18n.py`).
+- `services/`: one connection per service kind (`connections.py`); the only code that calls a service.
+- `sources/`: what comes in (issues, PRs, mail, the calendar, Slack, Linear, lists, the task picker), each a feed.
+- `rules/`: decisions made once for every source: whose turn it is (`turn.py`), where attention goes, patterns.
+- `sessions/`: Claude Code sessions: the transcript index, terminals, launching and acting, worktrees, handoffs.
+
+The packages are layers: `settings` at the bottom; `services`, `rules` and `sessions` above it; `sources` above those; the `board` package on top, and only `server.py` imports it. A module imports from its own package and the layers below; `tests/test_layers.py` fails on any other import. A part of the config that another module owns (the attention rules, the task picker's groups, the mail section and its old rules, the old lists' forms) registers its check (`@confgate.check`) or conversion (`@confgate.conversion`) with `settings/confgate.py`, the way feeds register with `feed.register`, so the config gate knows none of them.
+
+| Module | Job |
+|---|---|
+| `board/` | What the page shows and does, without HTTP, one module per part: `base` (the sessions' index `INDEX`, a live session, colors, notes), `views` (state, PRs, mail, lists, tasks, archive, calendar), `asks` (Ask Claude into the session picked, new sessions for issues, PRs and tasks), `sessionops` (resume, close, props, handoff, snooze, links, hiding), `repos` (clones, worktrees, directories), `power` (the power switch), `watch` (the background threads), `configure` (the settings page, its checks, Claude's config tools, the first setup), `radar` (what the Radar's strip holds, once for the page and the sessions' tool, and its journal), `mcptools` (the sessions' tools). `server.py` turns requests into these calls. |
+| `settings/config.py` | The config (`<data>/config.json`, re-read when the file changes), `DEFAULTS`, the sources (`sources(kind)`), credentials (`secret()`: `$VAR`, `keychain:NAME`). |
+| `services/connections.py` | The services: a `Connection` per kind (configs, the settings' check, the calls); the only module that calls a service. |
+| `services/issuekeys.py` | Issue keys and their Jira: the project keys each Jira lists (asked once a day), the keys to look for in text (`key_re`), the instance and the link of a key (`jira_for`, `issue_url`), the page's key routes. |
+| `sources/objects.py` | Issues of Jira, GitHub and Linear in one form (`id`, key, title, status, category, assignee, last word...), for the task picker, the lists and the choices (rules.md SRC-2); and the open pull requests as Bitbucket's and GitHub's searches give them, for `prs.py`. |
+| `rules/turn.py` | Whose turn it is, for every source, from the facts the sources gather (rules.md SRC-5): `waits` for any conversation (CONV-1..CONV-8: acks, asks, bots, mentions), `my_pr` and `review` for pull requests (PR-1..PR-7). |
+| `settings/confgate.py` | Claude's way to the config:<br>• the config with secrets hidden<br>• merge patches that keep them<br>• checks (`validate`)<br>• a history with undo<br>• version conflicts<br>• scrubbing secrets from replies<br><br>The settings window writes through it too. |
+| `sessions/core.py` | Claude Code sessions: the live registry, and an incremental index of the transcripts (titles, last words, issue keys, PRs, search text). |
+| `sessions/actions.py`, `sessions/terminals.py` | Side effects: drivers for iTerm2, macOS Terminal and tmux (go to a tab, type, close), the Claude app (`claude://` links), launching `claude`, the state file (notes, snoozes, links). |
+| `sessions/workspace.py` | Where a session for an issue runs: finds the repository and a worktree; makes a removed worktree again when its session is reopened. |
+| `sources/prs.py` | Bitbucket and GitHub PRs: mine and my review requests. What blocks the merge comes from the platform: Bitbucket merge vetoes; GitHub review decision, required checks, merge state. it gathers the facts, `turn.my_pr` and `turn.review` pick the column; `explain` says why. |
+| `sources/questions.py` | The rule for Jira comments (`_evaluate`): whether the last comment asks me something. The "Jira" list (`lists.jira_preset`) uses it for its verdict. `ask_patterns()` is what counts as a question here and in Slack, Linear and the GitHub list (from the Jira list's `jira_rules`). |
+| `sources/lists.py` | Every list: the built-in Jira and GitHub lists (`converted` reads the old `questions` and `issues` as them) and the user's own. A query per source (Jira JQL, a GitHub search, Slack, Linear text, a view or a filter), news about what they find, and where each item goes (`rules`, `placement`). |
+| `sources/choices.py` | What the user already prepared in each source, offered as a list's `match` or a Tasks group: Jira filters and boards, GitHub repositories, projects and their views, Slack channels, Linear views, projects and teams. |
+| `sources/ghprojects.py` | GitHub Projects through `gh`: a project's items as a view's filter and a query show them (GitHub filters them), with Status and Iteration; the user's projects and their views. |
+| `rules/attention.py` | The rules for all lists: where an item of any feed goes in "Radar" (`me`, `fyi`, `hide`). |
+| `sources/issues.py` | GitHub issues's rule (`classify`) and the `gh` helpers; the "GitHub" list uses it. |
+| `sources/slack.py`, `sources/linear.py` | Slack (DMs, mentions, answered threads) and Linear (its inbox, my issues): feeds in the common format. |
+| `sources/querywriter.py` | "Claude writes the queries": a `claude -p` call that writes a list's queries from a sentence and checks what they find. |
+| `sessions/handoff.py` | The note Claude writes when an issue of a session gets a session of its own. |
+| `sessions/ops.py` | Progress steps of slow actions (reading the issue, fetching, making the worktree, opening the terminal) for the page. |
+| `sources/mail.py`, `sources/mailboxes.py`, `services/exchange.py` | Mail as events for the Radar (MAIL-1..MAIL-6): the unread inbox of Exchange (EWS) and Gmail (IMAP), read only; a person's mail to me is a candidate, a robot's makes PRs and issues be read sooner. The poll records why each mail is a candidate or not (`explain`); `converted` reads old mail rules once. |
+| `sources/meetings.py`, `services/ical.py` | The calendar from Exchange and iCal addresses, with RRULE expansion. |
+| `sources/tasks.py` | The task picker: groups of issues from Jira (mine, a sprint, a filter or JQL), GitHub (a search, a project's current iteration or view) and Linear (a team's cycle). |
+| `sessions/links.py` | Links of a branch: PRs and TeamCity builds. |
+| `settings/i18n.py` | Server messages in the page's language. |
+
+## The page (`static/`)
+
+`index.html` holds the markup, the theme set before the first paint and the token. `css/board.css` holds the styles, themes included. The scripts in `js/` are plain scripts sharing one global scope, loaded in this order:
+
+| Script | What it holds |
+|---|---|
+| `i18n.js` | the texts (`I18N`, `t()`) |
+| `util.js` | icons, the build-chain graph, safe markdown, `api()`, small helpers |
+| `sessions.js` | session cards and properties |
+| `inbox.js` | PRs, Jira comments, the calendar, mail, the "Radar" column |
+| `board.js` | rendering, `refresh()`, the aurora sky, search, sections |
+| `settings.js` | the Settings window (`SCHEMA`, `fieldEl`) |
+| `dialogs.js` | dialogs, the task picker, full screen, power, themes, and the start of everything |
+
+A script may use a function of a later one only inside functions, never at load time. `tests/browser_smoke.mjs` catches a slip.
+- **Data:** state comes from polling `/api/state` and the per-source snapshots; local re-renders use `refresh.local`.
+- **`SCHEMA`** (in `settings.js`) declares the Settings tabs and their fields; `fieldEl` draws them by type.
+- **`I18N`** holds the texts of the four languages.
+- **Themes** are CSS custom properties under `:root[data-theme=...]`.
+- **The page applies config changes from outside** (Claude, the file) when `/api/state`'s `cfg_version` changes.
+
+## The plugin
+
+| Part | What it does |
+|---|---|
+| `.claude-plugin/plugin.json` | The name and version; every change bumps it, and a newer plugin replaces an older running server. |
+| `hooks/start.py` (SessionStart) | Starts the board if it is not running; replaces one from an older plugin version, with the same data directory. |
+| `hooks/stop.py` (Stop) | Hands text queued for a Claude app session to it. |
+| `hooks/guard.py` (PreToolUse) | Keeps every tool off `config.json`, its `.bak` and its history. |
+| `commands/open.md` | `/mycenter:open`, the board's address. |
+| `skills/configure`, `skills/onboard` | `/mycenter:configure` and `/mycenter:onboard`: Claude sets the board up through `bin/mcconfig.py`. |
+| `bin/mcconfig.py` | The CLI over `/api/cc/*`: `overview`, `config`, `patch` (with `--test`), `validate`, `preview-attention`, `preview-list`, `discover`, `choices`, `test`, `explain-mail`, `-pr`, `-jira`, `-issue`, `-slack`, `-linear`, `-list`, `status`, `history`, `undo`. A patch is stored as the board reads it (`lists.converted`). |
+
+## Security model
+
+- **The server listens on `127.0.0.1` only.**
+  - Every action needs the page's token, so another site in the browser cannot act.
+  - Host headers are checked.
+- **Credentials are references** to the OS keychain or the server's environment.
+  - A literal password in the config is allowed for the user, but never shown to Claude and never accepted from Claude.
+  - `config.json`, its history and the token are readable by the user only.
+- **Claude never sees the raw config.**
+  - `/api/cc/*` replies are scrubbed of every literal secret.
+  - The guard hook blocks direct reads.
+
+## Feeds and connections
+
+Two layers, kept apart (`docs/rules.md`, Sources):
+- **Connections** are the way to one account of one service: Jira (Cloud or Server/Data Center), Bitbucket, GitHub,
+  TeamCity, Exchange, Gmail, iCal, Slack, Linear. They are the "Sources" in Settings (`config.SOURCE_KINDS`).
+  `mycenter/services/connections.py` holds them: a `Connection` per kind with `configs()` (the switched-on accounts),
+  `test()` (the settings' check; a failure is an answer, never an exception) and the calls of that service
+  (`github.graphql`, `jira.search`, `bitbucket.paged`, `teamcity.api`, `exchange.call`...). The differences between
+  variants of a service stay inside its connection (Jira Cloud and Server: the API, a person's id, a mention).
+- **Feeds** turn one or more connections into what the board shows: `prs`, `mail`, `calendar`, `lists`, `slack`,
+  `linear`. Jira comments and GitHub issues come through lists. One feed can read several connections (PRs: Bitbucket
+  and GitHub), and one connection can feed several feeds (Exchange: mail and the calendar).
+
+Only `connections.py` calls a service (HTTP, the `gh` and `teamcity` CLIs, IMAP, curl for EWS); `tests/test_sources.py`
+fails when another module does. The others call `connections.<kind>.<call>` themselves, with no helper of their own
+that only passes the call on; the same test fails on such a helper.
+
+`mycenter/sources/feed.py` holds what every feed does alike:
+- the poll thread;
+- the interval from the feed's config section, with a floor;
+- "poll now" (`refresh_soon`);
+- the registry the server starts (`feed.start_all`), refreshes after a config change (`feed.refresh_all`) and reports on (`feed.status`, which `mcconfig.py status` shows).
+
+A feed module keeps its own `poll()`, state and `snapshot()`, and registers itself:
+
+```python
+FEED = feed.register(feed.Feed("calendar", poll=lambda: poll(), enabled=lambda: enabled(), snapshot=lambda: snapshot(),
+                               rules=lambda: rules(), interval=300, minimum=60))
+```
+
+## Adding a connection
+
+1. A `Connection` subclass in `connections.py` with its `kind`, `check(conf)` and the calls the feeds need; add it to
+   `KINDS`.
+2. The kind in `config.SOURCE_KINDS`, and a catalog entry and fields in `SCHEMA` (`settings.js`) for the settings.
+3. `tests/test_sources.py` checks that it is registered and that the settings' check goes through it.
+
+## Adding a feed
+
+1. A module with `rules()`, `enabled()`, `poll()` and `snapshot()`, optionally `explain(query)`, and its `FEED`
+   registration. It calls services only through a connection.
+2. If it has conversations: it gathers their facts and asks `turn.waits`, and gets an adapter in
+   `tests/test_conformance.py`, which runs the same scenarios (rules.md CONV-1..CONV-8) on every such source.
+3. A GET endpoint for its snapshot in `server.py`.
+4. Its rendering on the page.
+
+**The common item format.** A feed registered with `generic=True` returns `{items, groups, ts, errors, enabled}`. Each item is:
+
+```
+{id, kind, key, title, url, who, when, group, urgent, sub, sig, why}
+```
+
+- `GET /api/feed/<name>` serves it.
+- `/api/config` lists such feeds in `feeds`.
+- The page draws them with no code of its own (`loadFeeds`, `ibFeed`):
+  - urgent items become lines on the Radar's strip (the server decides which: `board/radar.py`);
+  - every other group becomes a pill under the feed's name.
+- A new feed brings only its texts: `feed_<name>`, `fg_<name>_<group>`.
+- "Ask Claude" on an item (`POST /api/feed/ask`) opens a session in a local clone when the item names a `repo` (`owner/repo` on GitHub); otherwise the user picks the folder.
+- `sig` changes when the item has news, which brings a dismissed item back.
+
+`lists`, `slack` and `linear` are such feeds.

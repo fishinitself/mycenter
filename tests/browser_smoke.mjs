@@ -1,0 +1,386 @@
+// The page in a real browser: the server in an empty home, the board loaded in headless Chrome, then every view,
+// every Settings tab, every theme and the task picker. Any uncaught JS error or console error fails the run.
+// Run: node tests/browser_smoke.mjs   (Node 22+; Chrome from $CHROME, else the usual install paths; no Chrome: skipped)
+import { spawn } from "node:child_process";
+import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { createServer } from "node:net";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
+const CHROMES = [process.env.CHROME, "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome", "/usr/bin/google-chrome",
+  "/usr/bin/google-chrome-stable", "/usr/bin/chromium", "/usr/bin/chromium-browser",
+  "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe", "C:\\Program Files (x86)\\Google\\Chrome\\Application\\chrome.exe"];
+const chrome = CHROMES.find(p => p && existsSync(p));
+if (!chrome) { console.log("skipped: no Chrome found (set $CHROME)"); process.exit(0); }
+
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const freePort = () => new Promise(r => { const s = createServer().listen(0, "127.0.0.1", () => { const p = s.address().port; s.close(() => r(p)); }); });
+const home = mkdtempSync(join(tmpdir(), "mycenter-smoke-"));
+const port = await freePort(), cdp = await freePort();
+const env = {...process.env, HOME: home, USERPROFILE: home, MYCENTER_HOME: join(home, "data"), MYCENTER_PORT: String(port)};
+for (const k of Object.keys(env)) if (k.startsWith("CLAUDE")) delete env[k];
+const py = process.platform === "win32" ? "python" : "python3";
+const server = spawn(py, [join(ROOT, "server.py")], {cwd: ROOT, env, stdio: ["ignore", "pipe", "pipe"]});
+let serverLog = ""; server.stdout.on("data", d => serverLog += d); server.stderr.on("data", d => serverLog += d);
+const browser = spawn(chrome, ["--headless=new", "--no-sandbox", "--disable-gpu", `--remote-debugging-port=${cdp}`,
+  `--user-data-dir=${mkdtempSync(join(tmpdir(), "mycenter-chrome-"))}`, "about:blank"], {stdio: "ignore"});
+
+const errors = [];
+let code = 1;
+try {
+  for (let i = 0; i < 300; i++) {  // the server answers once the (empty) index is built
+    try { if ((await fetch(`http://127.0.0.1:${port}/api/version`)).ok) break; } catch (_) {}
+    await sleep(100);
+  }
+  let ws;
+  for (let i = 0; i < 300 && !ws; i++) {  // Chrome may take a while to start on a busy CI machine
+    await sleep(100);
+    try { ws = (await (await fetch(`http://127.0.0.1:${cdp}/json`)).json()).find(x => x.type === "page")?.webSocketDebuggerUrl; } catch (_) {}
+  }
+  if (!ws) throw new Error("Chrome did not start");
+  const sock = new WebSocket(ws); await new Promise((r, j) => { sock.onopen = r; sock.onerror = j; });
+  let id = 0; const pend = new Map();
+  sock.onmessage = m => {
+    const d = JSON.parse(m.data);
+    if (pend.has(d.id)) { pend.get(d.id)(d); pend.delete(d.id); return; }
+    if (d.method === "Runtime.exceptionThrown") errors.push("exception: " + (d.params.exceptionDetails.exception?.description || d.params.exceptionDetails.text));
+    if (d.method === "Runtime.consoleAPICalled" && d.params.type === "error") errors.push("console.error: " + d.params.args.map(a => a.value ?? a.description).join(" "));
+    if (d.method === "Log.entryAdded" && d.params.entry.level === "error" && !/favicon/.test(d.params.entry.url || "")) errors.push("log: " + d.params.entry.text + " " + (d.params.entry.url || ""));
+  };
+  const cmd = (method, params = {}) => new Promise(r => { const i = ++id; pend.set(i, r); sock.send(JSON.stringify({id: i, method, params})); });
+  const ev = async (expr, what) => {
+    const r = await cmd("Runtime.evaluate", {expression: expr, awaitPromise: true, returnByValue: true});
+    if (r.result?.exceptionDetails) errors.push(what + ": " + (r.result.exceptionDetails.exception?.description || r.result.exceptionDetails.text));
+    return r.result?.result?.value;
+  };
+  await cmd("Runtime.enable"); await cmd("Log.enable");
+  await cmd("Emulation.setDeviceMetricsOverride", {width: 1400, height: 900, deviceScaleFactor: 1, mobile: false});
+  await cmd("Page.navigate", {url: `http://127.0.0.1:${port}/`});
+  await sleep(4000);
+  const title = await ev("document.querySelector('h1') && document.querySelector('h1').textContent", "title");
+  if (title !== "MY CENTER") errors.push("the page did not render its header: " + title);
+  for (const v of ["huge", "big", "small", "list", "map", "fit"]) { await ev(`setView(${JSON.stringify(v)})`, "view " + v); await sleep(150); }
+  // W-1a, W-3: the Radar's menu resumes a closed session with the task, and a review that waits again says so to it
+  const task = await ev(`(() => {
+    const calls = [], row = document.createElement("div"); document.body.append(row);
+    const o = {kind: "review", action: "review", again: true, key: "r#1", title: "T", url: "u",
+      m: {open: "rsOpenPr", sessions: [{sid: "s1", name: "Old", live: false}], ask: (sid, c) => calls.push("ask " + sid + " " + !!(c && c.again)), fresh: c => calls.push("new " + !!(c && c.again))}};
+    const click = label => { rsMenu(o, row); const b = [...document.querySelectorAll(".cm-menu .cm-item")].find(x => x.firstChild.textContent === label); b ? b.click() : calls.push("no " + label); };
+    click(t("rsResumeSession", "Old")); click(t("rsNewSession")); row.remove(); return calls.join(", ");
+  })()`, "radar task");
+  if (task !== "ask s1 true, new true") errors.push("the Radar's menu and the task (W-1a, W-3): " + task);
+  // RAD-11g: a row's click goes to its session with the task: live (handed it once a state), closed (resumed with it), new (a
+  // moment later, with Cancel); a meeting is joined; nowhere to go opens the menu
+  const rsClicks = await ev(`(() => {
+    const calls = [], os = openSession, ut = undoToast, wo = window.open;
+    openSession = s => { calls.push("go " + s.sid); return Promise.resolve(true); };
+    undoToast = (msg, go) => { calls.push("soon"); go(); }; window.open = u => calls.push("join " + u);
+    const m = ses => ({open: "rsOpenPr", sessions: ses, ask: (sid, c) => calls.push("ask " + sid + " " + !!(c && c.again)), fresh: c => calls.push("new " + !!(c && c.again))});
+    const row = o => { const r = rsRow({kind: "review", action: "review", key: "r#1", title: "T", url: "u", at: 5, rk: "k" + Math.random(), ...o}); document.body.append(r); return r; };
+    const click = r => r.querySelector(".rs-title").dispatchEvent(new MouseEvent("click", {bubbles: true}));
+    const live = row({again: true, m: m([{sid: "a", live: true}, {sid: "b", live: false}])});
+    click(live); click(live);
+    click(row({m: m([{sid: "e", live: true}])}));
+    click(row({m: m([{sid: "c", live: false}])}));
+    click(row({again: true, m: m([])}));
+    click(row({kind: "cal", action: "meeting", key: null, url: null, m: {join: "https://meet/x"}}));
+    click(row({faded: "done", m: m([{sid: "d", live: false}])})); const menu = !!document.querySelector(".cm-menu"); closeChipMenu();
+    document.querySelectorAll(".rs-row").forEach(r => r.isConnected && r.parentNode === document.body && r.remove());
+    return new Promise(res => setTimeout(() => { openSession = os; undoToast = ut; window.open = wo; res(calls.join(", ") + " | " + menu); }, 50)); })()`, "radar clicks");
+  if (rsClicks !== "ask a true, go a, ask e false, ask c false, soon, new true, join https://meet/x, go a, go e | true") errors.push("radar clicks (RAD-11g): " + rsClicks);
+  // CARD-2: "Fill the screen": the cards share the room under the title and end above the window's edge; with more
+  // cards they drop "Now", "You" and the summary line, down to the head, and the page scrolls past the minimum
+  const fit = await ev(`(() => {
+    const box = document.getElementById("lSess"), keep = [...box.childNodes];
+    const card = () => el("div", {class: "card v-fit"}, el("div", {class: "top"}, el("span", {class: "name", text: "n"}), el("span", {class: "state", text: "s"})),
+      el("div", {class: "you", text: "y"}), el("div", {class: "now", text: "w"}), el("div", {class: "sumline", text: "o"}));
+    const run = n => { box.replaceChildren(...Array.from({length: n}, card)); FIT.sig = ""; fitCards();
+      const last = box.lastElementChild.getBoundingClientRect(), h = box.firstElementChild.getBoundingClientRect().height;
+      return [box.dataset.fit, Math.round(last.bottom) <= innerHeight ? "in" : "out", Math.round(h) === parseInt(box.style.getPropertyValue("--card-h")) ? "h" : "h?" + h,
+        getComputedStyle(box.firstElementChild.querySelector(".now")).display === "none" ? "-now" : "+now"].join(" "); };
+    const r = [run(4), run(60)]; box.replaceChildren(...keep); FIT.sig = ""; return r.join(" | ");
+  })()`, "fit");
+  if (fit !== "all in h +now | head out h -now") errors.push("fill the screen (CARD-2): " + fit);
+  await ev(`setView("big")`, "view big"); await sleep(150);
+  // CARD-22, CARD-26, CARD-27: the map in the page, changed in place: a session's new state moves no node, the zoom
+  // and the lit node stay, an open menu keeps its chip (the empty home has no sessions: two are made up here)
+  const still = await ev(`(() => {
+    const n = (ref, role) => ({kind: "task", ref, role, key: ref, children: []});
+    const s = (id, label, roots, mention) => ({entry: {id, title: id, color: "blue"}, lane: "done", label, tree: {roots, groups: {owned: [], mention, hidden: []}}});
+    const box = document.createElement("div"); box.style.width = "1000px"; document.body.append(box);
+    const draw = l => { const r = mapView([s("a", {text: l}, [n("ABC-1", "own")], []), s("b", {text: "x"}, [], [n("ABC-1", "mention")])]); if (r.parentNode !== box) box.append(r); mapApply(); return r; };
+    const at = () => [...box.querySelectorAll(".mn")].map(e => e.dataset.k + "@" + e.getBoundingClientRect().x + "," + e.getBoundingClientRect().y).join(" ");
+    draw("one"); const p1 = at(), kept = box.querySelector('[data-k="o:ABC-1"]');
+    mapSetView({k: 1.3, x: -20, y: 5}); mapLight("s:a");
+    const p2 = at(); draw("two");
+    const out = [p1 !== "", p2 === at(), box.querySelector('[data-k="o:ABC-1"]') === kept, box.querySelector(".map-stage").style.transform.includes("1.3"),
+      box.querySelector(".map-wrap").classList.contains("lit"), box.querySelectorAll(".mn.on").length];
+    mapSetView(null); mapLight(null); box.remove(); MAPV.root = null; MAPV.nodes.clear(); MAPV.shown = {}; MAP.key = null; MAP.pos = null;
+    return JSON.stringify(out); })()`, "the map in place");
+  if (still !== JSON.stringify([true, true, true, true, true, 2])) errors.push("the map in place (CARD-22, CARD-26, CARD-27): " + still);
+  // CARD-28, CARD-30: in focus the map shows the focus and its links only; it follows the terminal's tab; a node in
+  // both focuses is the same element (it glides, it is not drawn again)
+  const focus = await ev(`(() => {
+    const n = (ref, role) => ({kind: "task", ref, role, key: ref, children: []});
+    const s = (id, tty, roots, mention) => ({entry: {id, title: id, color: "blue"}, tty, lane: "done", label: {text: "x"}, tree: {roots, groups: {owned: [], mention, hidden: []}}});
+    const ss = [s("a", "t1", [n("ABC-1", "own")], [n("ABC-2", "mention")]), s("b", "t2", [], [n("ABC-1", "mention"), n("ABC-3", "mention")]), s("c", "t3", [n("ABC-3", "own")], [])];
+    const box = document.createElement("div"); box.style.width = "1000px"; document.body.append(box);
+    const front = FRONT;
+    const draw = tty => { FRONT = {tty}; const r = mapView(ss); if (r.parentNode !== box) box.append(r); mapApply(); return [...MAPV.nodes.keys()].sort().join(" "); };
+    const one = draw("t1"), keep = MAPV.nodes.get("s:b").el, two = draw("t3"), same = MAPV.nodes.get("s:b").el === keep;
+    // CARD-31: the navigator has a tile for each session; a click on one puts it in focus
+    const tiles = [...box.querySelectorAll(".map-nav .nv")].map(b => b.className.replace("nv", "").trim() || "-").join(",");
+    // CARD-27: the pointer over a line lights the line and its two ends; the line tells what it links
+    const hit = box.querySelector(".ml-hit"); hit.dispatchEvent(new PointerEvent("pointerover", {bubbles: true}));
+    const lineLit = [box.querySelectorAll(".ml.on").length, box.querySelectorAll(".mn.on").length, !!hit.querySelector("title").textContent].join("/");
+    box.querySelector(".map-stage").dispatchEvent(new PointerEvent("pointerleave"));
+    // CARD-28: a node's edge is where its text ends: no room left after it
+    const gaps = [...box.querySelectorAll(".mo")].map(n => { const t = n.querySelector(".mo-t"), r = document.createRange(); r.selectNodeContents(t);
+      const rs = [...r.getClientRects()].filter(x => x.width > 0), k = n.getBoundingClientRect().width / n.offsetWidth;
+      return Math.round(n.getBoundingClientRect().width / k - (Math.max(...rs.map(x => x.right)) - Math.min(...rs.map(x => x.left))) / k); });
+    const tight = gaps.every(g => g <= 12);
+    const r0 = refresh; refresh = () => Promise.resolve(); box.querySelectorAll(".map-nav .nv")[0].click(); refresh = r0; const three = draw("t3");
+    FRONT = front; box.remove(); MAPV.root = null; MAPV.nodes.clear(); MAPV.shown = {}; MAP.key = null; MAP.pos = null;
+    Object.assign(MAPF, {key: null, hist: [], tty: undefined, view: null});
+    return JSON.stringify([one, two, same, tiles, three, lineLit, tight || gaps]); })()`, "the map's focus");
+  if (focus !== JSON.stringify(["o:ABC-1 o:ABC-2 s:a s:b", "o:ABC-3 s:b s:c", true, "-,lit,focus", "o:ABC-1 o:ABC-2 s:a s:b", "1/2/true", true])) errors.push("the map's focus (CARD-27, CARD-28, CARD-30, CARD-31): " + focus);
+  // CARD-16: one button folds every open card (a fold inside a card stays as it was); it shows while a card is open
+  const folded = await ev(`(() => {
+    const was = new Set(OPEN), r0 = refresh; refresh = () => Promise.resolve(); refresh.local = false;
+    OPEN = new Set(["x1", "a:y2", "grp:x1|grp:mention"]); $("bCollapse").hidden = false;
+    $("bCollapse").click();
+    const left = [...OPEN].sort().join(",");
+    OPEN = was; refresh = r0;
+    return left; })()`, "collapse all");
+  if (folded !== "grp:x1|grp:mention") errors.push("collapse all (CARD-16): " + folded);
+  // CARD-14: a click on a card goes to the session (a closed one resumed); only the fold mark folds and opens; a
+  // click on a link or with text selected does not go
+  const clicks = await ev(`(() => {
+    const log = [], os = openSession, tg = toggle;
+    openSession = x => log.push("go " + x.sid); toggle = id => log.push("fold " + id);
+    const e = {id: "e1", title: "Old work", short: "~/w", last_ts: "2026-11-30T10:00:00Z", tree: {roots: [], groups: {owned: [], mention: [], hidden: []}}};
+    for (const open of [false, true]) {
+      if (open) OPEN.add("a:e1"); else OPEN.delete("a:e1");
+      const c = archCard(e); document.body.append(c);
+      c.querySelector(".name").click(); c.querySelector(".tog").click();
+      c.remove();
+    }
+    OPEN.delete("a:e1"); openSession = os; toggle = tg;
+    return log.join(", "); })()`, "card clicks");
+  if (clicks !== "go e1, fold a:e1, go e1, fold a:e1") errors.push("card clicks (CARD-14): " + clicks);
+  // REC-3, REC-4: the sessions feed in its own pane: one entry per session, three lines, "+N" opens its earlier steps;
+  // a click goes to a live session or resumes a closed one; no entries, no pane
+  const feed = await ev(`(() => {
+    const calls = [], g0 = goTo, o0 = openSession;
+    goTo = s => { calls.push("go " + s.entry.id); return Promise.resolve(); }; openSession = s => { calls.push("resume " + s.sid); return Promise.resolve(true); };
+    const now = Date.now() / 1000, live = [{entry: {id: "a1", color: "blue"}, name: "Board"}];
+    const items = [{sid: "a1", name: "Board", task: "Radar", done: "PR 407", next: "Check it", at: now - 60, live: true, earlier: [{at: now - 900, done: "Tests"}]},
+                   {sid: "b2", name: "Docker", task: "Images", done: "Built", next: "", at: now - 3600, live: false, earlier: []}];
+    renderRecaps(items, live);
+    const pane = !document.querySelector(".colinbox").classList.contains("no-rc"), n = $("nRecaps").textContent;
+    let rows = [...document.querySelectorAll("#lRecaps .rc-item")];
+    const lines = rows[0].querySelectorAll(".rc-l").length + "/" + rows[1].querySelectorAll(".rc-l").length;
+    rows[0].querySelector(".rc-more").click();
+    const earlier = [...document.querySelectorAll("#lRecaps .rc-e")].map(x => x.textContent.split(" ").pop()).join();
+    rows = [...document.querySelectorAll("#lRecaps .rc-item")]; rows.forEach(x => x.querySelector(".rc-name").click());
+    renderRecaps([], live); const gone = document.querySelector(".colinbox").classList.contains("no-rc");
+    goTo = g0; openSession = o0; RC_OPEN.clear();
+    return [calls.join(), lines, pane, n, earlier, gone].join("|"); })()`, "sessions feed");
+  if (feed !== "go a1,resume b2|3/2|true|2|Tests|true") errors.push("sessions feed (REC-3, REC-4): " + feed);
+  // REC-5: a card shows its session's recap on top: big: the three and Claude's words under them; small: the three, no
+  // words; waiting for my answer: the whole recap above the question; no recap: as before
+  const rcard = await ev(`(() => {
+    const v0 = VIEW, r0 = RECAPS, base = {tty: "/dev/ttys9", tree: {roots: [], groups: {owned: [], mention: [], hidden: []}}, status_since: Date.now() / 1000};
+    RECAPS = new Map([["r1", {sid: "r1", task: "Radar", done: "Feed", next: "Release", at: Date.now() / 1000}]]);
+    const card = (lane, view, id = "r1") => { VIEW = view; const c = liveCard({...base, lane, label: {code: lane === "me" ? "question" : "ready"},
+      entry: {id, title: "R", last_text: "Claude words", last_text_ts: new Date(Date.now() - 60000).toISOString(), last_prompt: "go"}}); VIEW = v0;
+      return c.querySelectorAll(".rcp-l").length + (c.querySelector(".now") ? "w" : "") + (c.querySelector(".recap.stale") ? "s" : ""); };
+    const out = [card("done", "big"), card("done", "small"), card("me", "big"), card("me", "small"), card("done", "big", "r2")].join();
+    RECAPS = r0; return out; })()`, "recap on cards");
+  if (rcard !== "3w,3,3w,3w,0w") errors.push("recap on cards (REC-5): " + rcard);
+  // REC-6: a fresh recap that says the session waits for someone else keeps a PR that waits for me from making the card
+  // wait; one that waits for me, an old one, or none: the PR does (M-8)
+  const rwait = await ev(`(() => {
+    const r0 = RECAPS, now = Date.now() / 1000, pr = [{needs_me: true, reasons: [{code: "threads", n: 2}], repo: "r", id: 1}];
+    const s0 = {lane: "done", label: {code: "ready"}, entry: {id: "w1", last_text_ts: new Date((now - 120) * 1000).toISOString()}};
+    const lane = rc => { RECAPS = new Map(rc ? [["w1", {sid: "w1", at: now - 60, ...rc}]] : []); return sessionTurn(s0, pr, [], []).lane; };
+    const out = [lane({waits: "other"}), lane({waits: "none"}), lane({waits: "user"}), lane({waits: "other", at: now - 600}), lane(null)].join();
+    RECAPS = r0; return out; })()`, "recap waits");
+  if (rwait !== "done,done,me,me,me") errors.push("recap waits (REC-6): " + rwait);
+  // CARD-14: drawing the cards again takes out only the cards that changed (one taken out under a press loses the click)
+  const kept = await ev(`(() => {
+    const box = document.createElement("div"), mk = n => el("div", {class: "card", text: n}); document.body.append(box);
+    const [a, b, c, a2, d] = ["a", "b", "c", "a2", "d"].map(mk); box.append(a, b, c);
+    const out = []; const mo = new MutationObserver(ms => ms.forEach(m => m.removedNodes.forEach(n => out.push(n.textContent)))); mo.observe(box, {childList: true});
+    syncKids(box, [a2, b, c]); syncKids(box, [a2, b, c, d]); syncKids(box, [b, c, d]);
+    return new Promise(res => setTimeout(() => { mo.disconnect(); const order = [...box.children].map(x => x.textContent).join(""); box.remove(); res(out.join() + "|" + order); })); })()`, "kept cards");
+  if (kept !== "a,a2|bcd") errors.push("cards drawn again (CARD-14): " + kept);
+  // CARD-14, CARD-21: a live card's click goes to the session at once, no menu; a right click and ⋯ open the menu,
+  // its first items open in Claude, reply, show on the map, fold; the map's button again goes back
+  const menu = await ev(`(() => {
+    const s = {entry: {id: "m1", title: "Menu"}, lane: "done", label: {code: "ready"}, tty: "/dev/ttys9", tree: {roots: [], groups: {owned: [], mention: [], hidden: []}}};
+    const c = sessCard(s, [el("div", {class: "top"}, el("span", {class: "name", text: "Menu"}))], "red", false, "");
+    const v0 = VIEW; setView("big");
+    const gone = [], g0 = goTo; goTo = x => { gone.push(x.entry.id); return Promise.resolve(); };
+    document.body.append(c); getSelection().removeAllRanges();
+    c.querySelector(".name").dispatchEvent(new MouseEvent("click", {bubbles: true, clientX: 50, clientY: 60, detail: 1}));
+    const noMenu = !document.querySelector(".cm-menu");
+    c.querySelector(".name").dispatchEvent(new MouseEvent("contextmenu", {bubbles: true, clientX: 50, clientY: 60}));
+    const items = [...document.querySelectorAll(".cm-menu .cm-item")].slice(0, 4).map(b => b.textContent); closeChipMenu();
+    c.querySelector(".card-dots").click(); const dots = !!document.querySelector(".cm-menu"); closeChipMenu();
+    c.remove(); goTo = g0;
+    const was = v0; setView("small"); pickView("map"); const onMap = VIEW; pickView("map"); const back = VIEW; setView(was);
+    const want = [t("cmOpen", "Claude"), t("cmReply", "Claude"), t("cmOnMap"), t("cmUnfold")];
+    return JSON.stringify([JSON.stringify(items) === JSON.stringify(want) || items, onMap, back, gone.join(), noMenu, dots]); })()`, "card menu");
+  if (menu !== JSON.stringify([true, "map", "small", "m1", true, true])) errors.push("card menu (CARD-14, CARD-21): " + menu);
+  // CARD-17: an open card keeps its height while its session writes on; the user's action (a node opened in it, the
+  // card folded and opened) takes it again
+  const held = await ev(`(() => {
+    const box = document.createElement("div"); box.style.width = "600px"; document.body.append(box);
+    const c = document.createElement("div"); c.className = "card open"; c.dataset.sid = "h1"; c.innerHTML = "<div class='text'>one</div>"; box.append(c);
+    cardHeights(box); const h1 = c.offsetHeight;
+    c.insertAdjacentHTML("beforeend", "<div class='text'>two</div><div class='meta'>three</div><div class='text'>four</div>"); cardHeights(box); const h2 = c.offsetHeight;
+    // the held card's blocks keep their own height and do not lie over each other: the card scrolls instead
+    const apart = [...c.children].every(p => p.clientHeight >= p.scrollHeight);
+    cardResize("h1"); cardHeights(box); const h3 = c.offsetHeight;
+    // a shorter text makes it shorter: it does not stand half empty
+    while (c.children.length > 1) c.lastChild.remove(); cardHeights(box); const h4 = c.offsetHeight;
+    box.remove(); cardResize();
+    return [h1 === h2, h3 > h2, apart, h4 < h3].join(); })()`, "held height");
+  if (held !== "true,true,true,true") errors.push("open card's height (CARD-17): " + held);
+  // CARD-12: a node's menu follows its role: own (unlink one linked by hand), has its own session (go there), mention
+  // (make it own, split it off), any PR can be split off (not only one the board's list holds); all but own hide
+  const menus = await ev(`(() => {
+    const items = w => { w.querySelector(".cm-dots").click(); const m = [...document.querySelectorAll(".cm-menu .cm-item")].map(b => b.firstChild.textContent); closeChipMenu(); return m; };
+    const has = (m, k) => m.includes(t(k)) ? k : "";
+    const roles = [["own", {role: "own", linked: true}], ["owned", {role: "owned", owner: {sid: "z", live: true, name: "Z"}}], ["mention", {role: "mention"}]];
+    const out = roles.map(([n, o]) => { const m = items(taskChip({ref: "ABC-1", ...o}, "s1")); return n + ":" + ["unlink", "cmGoto", "cmMakeOwn", "cmSplit", "cmRemove"].map(k => has(m, k)).filter(Boolean).join("+"); });
+    const pm = items(prChip({kind: "pr", ref: "https://github.com/o/r/pull/9", role: "mention"}, "s1"));
+    out.push("pr:" + ["cmSplit", "cmRemove"].map(k => has(pm, k)).filter(Boolean).join("+"));
+    return out.join(" "); })()`, "node menus");
+  if (menus !== "own:unlink owned:cmGoto+cmRemove mention:cmMakeOwn+cmSplit+cmRemove pr:cmSplit+cmRemove") errors.push("node menus (CARD-12): " + menus);
+  // CARD-15: a card's menu holds what the user does often (snooze or wake, note, rename, color, link a task, close) and
+  // leads to the properties; a session in the Claude app has no rename, color or close there
+  const cmenu = await ev(`(() => {
+    const items = s => { const b = document.createElement("button"); document.body.append(b); cardMenu(s, b);
+      const m = document.querySelector(".cm-menu"), r = [...m.querySelectorAll(".cm-item")].map(x => x.firstChild.textContent).concat(m.querySelector(".cm-colors") ? ["colors"] : [], m.querySelector(".cm-head") ? ["head"] : [],
+        m.querySelector(".cm-row") && m.querySelectorAll(".cm-row .cm-pick").length === 3 ? ["row"] : [], [...m.querySelectorAll(".cm-pick")].map(x => x.textContent));
+      closeChipMenu(); b.remove(); return r; };
+    const v0 = VIEW; setView("big");  // not the map: there the menu has no fold
+    const name = k => t(k), term = items({entry: {id: "s1", color: "blue"}, tty: "t1", status: "done", name: "X"});
+    const asleep = items({entry: {id: "s1"}, tty: "t1", status: "busy", snooze: {until: Date.now() / 1000 + 3600}});
+    const app = items({entry: {id: "s2"}, host: "app", status: "done"});
+    const want = [t("cmOpen", "Claude"), t("cmReply", "Claude"), ...["cmOnMap", "cmUnfold", "cmNote", "cmRename", "cmLink", "cmProps", "cmClose"].map(name), "colors", "row", ...["cmSnooze1h", "cmSnooze3h", "cmSnoozeTomorrow"].map(name)];
+    return [JSON.stringify(term) === JSON.stringify(want) || JSON.stringify(term), asleep.includes(t("cmWake")) && !asleep.includes(t("cmClose")),
+      !app.includes(t("cmRename")) && !app.includes("colors") && !app.includes(t("cmClose")) && app.includes(t("cmProps"))].join() + (setView(v0), ""); })()`, "card menu");
+  if (cmenu !== "true,true,true") errors.push("card menu (CARD-15): " + cmenu);
+  // CARD-28: on the flower's left side a long title is cut, never its key
+  const lkey = await ev(`(() => {
+    const n = el("div", {class: "mn mo lft", style: "position:absolute;left:0;top:0;width:220px;height:42px"},
+      el("div", {class: "mo-t"}, el("span", {class: "tn-t", text: "A very long title of an issue that does not fit in two lines of this node at all, not even close"}),
+        taskChip({ref: "ABC-1", role: "own"}, "s1")));
+    document.body.append(n); const r = n.getBoundingClientRect(), c = n.querySelector(".chip, .mchip").getBoundingClientRect(); n.remove();
+    return c.width > 0 && c.right <= r.right + 1 && c.bottom <= r.bottom + 1 && c.top >= r.top - 1 || JSON.stringify([r, c]); })()`, "left key");
+  if (lkey !== true) errors.push("left key (CARD-28): " + lkey);
+  // CARD-11: a carried PR's node has its reasons beside it and its actions in its menu; a question's node its words
+  const carried = await ev(`(() => {
+    const s = {entry: {id: "c1"}, tree: {roots: [], groups: {owned: [], mention: [], hidden: []}},
+      prs: [{url: "https://github.com/o/r/pull/5", repo: "r", id: 5, key: "gh:o/r#5", title: "Fix", reasons: [{code: "conflict"}], events: []}],
+      waits: [["jira", {key: "ABC-9", title: "Q", sub: "Is it done?", url: "#"}]], mails: []};
+    const tr = objTree({...s, tree: carriedTree(s)}, new Set()); document.body.append(tr);
+    const reasons = tr.querySelector(".tn-r") && tr.querySelector(".tn-r").textContent, q = tr.querySelector(".tn-q") && tr.querySelector(".tn-q").textContent;
+    tr.querySelector(".cm-dots").click();
+    const items = [...document.querySelectorAll(".cm-menu .cm-item")].map(b => b.firstChild.textContent); closeChipMenu(); tr.remove();
+    return [!!reasons, q, items.includes(t("prAsk")), items.includes(t("cmDismiss"))].join("|"); })()`, "carried nodes");
+  if (carried !== "true|Is it done?|true|true") errors.push("carried nodes (CARD-11): " + carried);
+  // CARD-1..CARD-4: a folded card holds the head (with the alerts as marks), "You" in one line, "Now" in the view's
+  // lines (busy: the tool and what it runs on) and the summary line, nothing else; the list row has no text (CARD-2)
+  const folded2 = await ev(`(() => {
+    const s0 = {entry: {id: "f1", title: "Fold", last_prompt: "fix the login\\nplease", last_text: "Done.\\n\\nMerge it?", ctx: 5000000, model: "claude-opus-5-5", pending_tool: "Bash", pending_input: "git push"},
+      lane: "busy", label: {code: "working", arg: "Bash"}, status_since: Date.now() / 1000 - 30, tree: {roots: [], groups: {owned: [], mention: [], hidden: []}},
+      snooze: {until: Date.now() / 1000 + 3600}, pending: ["/compact"], bg: [{age: 4 * 3600, cmd: "npm run dev"}], quiet: 0};
+    const v0 = VIEW, out = [];
+    for (const v of ["small", "big", "huge"]) {
+      VIEW = v; const c = liveCard(s0);
+      out.push([v, c.querySelector(".now").style.getPropertyValue("--lines"), !!c.querySelector(".you"), !!c.querySelector(".sumline"), !c.querySelector(".text"),
+        c.querySelector(".now b") && c.querySelector(".now b").textContent + " " + (c.querySelector(".now .now-in") || {}).textContent].join(":"));
+    }
+    const card = liveCard({...s0, lane: "me", label: {code: "question"}}), marks = card.querySelectorAll(".top .alerts .al").length;
+    VIEW = "list"; const row = liveCard(s0); VIEW = v0;
+    return out.join(" ") + " | " + card.querySelector(".now").textContent + " | " + marks + " | " + !row.querySelector(".lsnip, .text, .now"); })()`, "folded card");
+  if (folded2 !== "small:2:true:true:true:Bash git push big:3:true:true:true:Bash git push huge:6:true:true:true:Bash git push | Done.Merge it? | 4 | true")
+    errors.push("folded card (CARD-1..CARD-4): " + folded2);
+  // CARD-6: a reply is on demand: no box in the card (Now keeps its lines); a ↵ in a waiting card's head and "Reply…" in
+  // the card's menu open a one-line box
+  const reply = await ev(`(() => {
+    const s0 = {entry: {id: "r1", title: "R", last_text: "Merge it?"}, lane: "me", label: {code: "question"}, status_since: Date.now() / 1000,
+      tree: {roots: [], groups: {owned: [], mention: [], hidden: []}}};
+    const v0 = VIEW; VIEW = "big";
+    const c = liveCard(s0), box = !!c.querySelector(".reply, .reply-in"), lines = c.querySelector(".now").style.getPropertyValue("--lines");
+    const btn = c.querySelector(".top .reply-btn"), busy = !!liveCard({...s0, lane: "busy", label: {code: "working"}}).querySelector(".reply-btn");
+    btn.click(); const opened = $("dAsk") && $("dAsk").open; $("dAsk").close();
+    const b = document.createElement("button"); document.body.append(b); cardMenu(s0, b);
+    const inMenu = [...document.querySelectorAll(".cm-menu .cm-item")].some(x => x.firstChild.textContent === t("cmReply", "Claude")); closeChipMenu(); b.remove();
+    VIEW = v0;
+    return [box, lines, !!btn, busy, opened, inMenu].join(); })()`, "reply on demand");
+  if (reply !== "false,3,true,false,true,true") errors.push("reply on demand (CARD-6): " + reply);
+  // the list view is columns: every row's name, its summary line and its state's right edge line up,
+  // with the waiting dot or without it
+  const cols = await ev(`(() => {
+    const v0 = VIEW; VIEW = "list";
+    const mk = (id, lane, name, label) => liveCard({entry: {id, title: name}, lane, label, status_since: Date.now() / 1000 - 99,
+      tree: {roots: [{kind: "task", ref: "ABC-1", role: "own", children: []}], groups: {owned: [], mention: [], hidden: []}}});
+    const box = document.createElement("div"); box.style.width = "1300px"; document.body.append(box);
+    box.append(mk("l1", "me", "A long name of a session that waits", {code: "question"}), mk("l2", "done", "Short", {code: "ready"}));
+    const at = [...box.children].map(c => [c.querySelector(".name").getBoundingClientRect().x, c.querySelector(".top > .state").getBoundingClientRect().right, c.querySelector(".sumline").getBoundingClientRect().x].map(Math.round));
+    box.remove(); VIEW = v0;
+    return JSON.stringify(at[0]) === JSON.stringify(at[1]) || JSON.stringify(at); })()`, "list columns");
+  if (cols !== true) errors.push("list columns: " + cols);
+  // CARD-8, CARD-10: the done group: counted in the summary line, folded at first in the open card
+  const doneGrp = await ev(`(() => {
+    const s = {entry: {id: "d1"}, tree: {roots: [{kind: "task", ref: "ABC-1", role: "own", children: []}],
+      groups: {done: [{kind: "pr", ref: "https://github.com/o/r/pull/1", role: "own", state: "MERGED", children: []}, {kind: "task", ref: "ABC-2", role: "own", done: true, children: []}], owned: [], mention: [], hidden: []}}};
+    const sl = sumLine(s, new Set()), tr = objTree(s, new Set());
+    return [sl.querySelector(".sl-g") && sl.querySelector(".sl-g").textContent, tr.querySelectorAll(".tn-grp").length, tr.querySelectorAll(".tn:not(.tn-grp)").length,
+      !!sumLine({...s, tree: {...s.tree, roots: []}}, new Set()).querySelector(".sl-none")].join("|"); })()`, "done group");
+  if (doneGrp !== "✓ 2|1|1|false") errors.push("done group (CARD-8): " + doneGrp);
+  // CARD-4: a busy card shows no words of Claude from before the last prompt (they are an earlier turn's), this turn's yes
+  const turnNow = await ev(`(() => {
+    const at = (x, p) => nowBlock({entry: {last_text: "Shall I do it?", last_text_ts: x, last_prompt_ts: p, pending_tool: "Bash"}, lane: "busy", label: {}}, 3).textContent;
+    return [at("2026-12-03T09:00:00Z", "2026-12-03T09:01:00Z").includes("Shall I"), at("2026-12-03T09:02:00Z", "2026-12-03T09:01:00Z").includes("Shall I")].join(); })()`, "busy now");
+  if (turnNow !== "false,true") errors.push("busy now (CARD-4): " + turnNow);
+  // CARD-4: a short reply has above it what it answered (Claude's last words before it); a long prompt or a newer text does not
+  const prev = await ev(`(() => {
+    const at = (p, tt) => { const y = youLine({entry: {last_prompt: p, last_prompt_ts: "2026-12-03T10:13:00Z", last_text: "Long story.\\n\\nShall I do it?", last_text_ts: tt}});
+      const x = y && y.querySelector(".prev-turn"); return x ? x.textContent : "-"; };
+    return [at("yes", "2026-12-03T10:12:00Z"), at("a long request that explains by itself what has to be done now", "2026-12-03T10:12:00Z"), at("yes", "2026-12-03T10:14:00Z")].join("|"); })()`, "previous turn");
+  if (prev !== "Shall I do it?|-|-") errors.push("previous turn (CARD-4): " + prev);
+  // CARD-2, CARD-5: a list row with nothing of its own shows Claude's words in the objects' place: a result's first paragraph
+  const bare = await ev(`(() => {
+    const v0 = VIEW; VIEW = "list";
+    const c = liveCard({entry: {id: "l3", title: "Bare", last_text: "First part.\\n\\nAll worklogs are posted."}, lane: "done", label: {code: "ready"},
+      status_since: Date.now() / 1000 - 99, tree: {roots: [], groups: {owned: [], mention: [], hidden: []}}});
+    VIEW = v0; const x = c.querySelector(".sumline .sl-last"); return x ? x.textContent : "none"; })()`, "bare list row");
+  if (bare !== "First part.") errors.push("bare list row (CARD-2): " + bare);
+  await ev("setSide(false); setSide(true)", "side column");
+  const tabs = await ev("openSettings().then(() => SCHEMA.map(x => x.tab))", "open settings") || [];
+  if (tabs.length < 5) errors.push("settings tabs: " + JSON.stringify(tabs));
+  for (const tab of tabs) { await ev(`STAB = ${JSON.stringify(tab)}; drawSettings()`, "settings tab " + tab); await sleep(150); }
+  await ev("document.getElementById('dSettings').close()", "close settings");
+  for (const th of await ev("THEMES", "themes") || []) { await ev(`applyTheme(${JSON.stringify(th)})`, "theme " + th); await sleep(100); }
+  await ev("openPicker(); document.getElementById('dJira').close()", "task picker");
+  await sleep(500);
+  sock.close();
+  console.log(`views, ${tabs.length} settings tabs, themes, the task picker: ${errors.length ? errors.length + " errors" : "no errors"}`);
+  code = errors.length ? 1 : 0;
+} catch (e) {
+  errors.push(String(e && e.stack || e));
+} finally {
+  browser.kill(); server.kill();
+  await sleep(300);
+  if (errors.length) console.error(errors.join("\n") + "\n--- server ---\n" + serverLog.slice(-3000));
+  try { rmSync(home, {recursive: true, force: true}); } catch (_) {}
+  process.exit(code);
+}

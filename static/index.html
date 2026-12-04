@@ -1,0 +1,146 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MY CENTER</title>
+<script>  // the theme before the first paint, so a light page never flashes dark or back
+function themeFonts(th) {  // a theme's display fonts, served by the board (static/fonts); loaded only when the theme is on
+  const css = {comic: "comic.css", poster: "poster.css"}[th];
+  if (!css || document.getElementById("f-" + th)) return;
+  const l = document.createElement("link"); l.id = "f-" + th; l.rel = "stylesheet";
+  l.href = "/fonts/" + css; document.head.appendChild(l);
+}
+try { const v = localStorage.getItem("mc.view"); if (["huge", "small", "list", "map", "fit"].includes(v)) document.documentElement.dataset.view = v; if (localStorage.getItem("mc.side") === "off") document.documentElement.dataset.side = "off"; } catch (_) {}
+const THEMES = ["aurora", "dawn", "comic", "cyber", "arena", "poster", "light", "dark", "system"];  // "system": light or dark as the OS
+try { let th = localStorage.getItem("mc.theme"); if (!THEMES.includes(th)) th = "aurora"; if (th !== "system") { document.documentElement.dataset.theme = th; themeFonts(th); } } catch (_) { document.documentElement.dataset.theme = "aurora"; }
+</script>
+<link rel="stylesheet" href="/css/board.css">
+</head>
+<body>
+<header>
+  <h1>MY CENTER</h1>
+  <span class="qwrap"><input id="q" data-i18n-ph="searchPh" autocomplete="off"><button id="qClear" class="qclear" title="Esc">✕</button></span><span class="meta" id="qInfo"></span>
+  <span class="viewsw" style="margin-left:auto"><button id="vHuge" data-view="huge" data-i18n-title="viewHuge"></button><button id="vBig" data-view="big" data-i18n-title="viewBig"></button><button id="vSmall" data-view="small" data-i18n-title="viewSmall"></button><button id="vList" data-view="list" data-i18n-title="viewList"></button><button id="vFit" data-view="fit" data-i18n-title="viewFit"></button><button id="vMap" data-view="map" data-i18n-title="viewMap"></button></span>
+  <button id="bSide" data-i18n-title="sideTip"></button>
+  <button id="bFull" data-i18n-title="fullScreen"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"/></svg></button>
+  <button id="bPower" data-i18n-title="powerOffTip"></button>
+  <button id="bSettings" data-i18n-title="settings"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></button>
+  <div id="dayStrip" class="daystrip" style="display:none"></div>
+  <!-- in the header: its height is counted where the inbox column fits itself to the window (--hdr) -->
+  <div id="cfgBanner" class="cfgbanner" hidden></div>
+</header>
+<main class="cols">
+  <div class="colmain">
+    <div class="ibhead"><h2><span data-i18n="sessions"></span> <span class="n" id="nSess">0</span></h2><button id="bNew" class="primary" data-i18n="newSession" data-i18n-title="newTip">＋ сессия</button><span class="meta" id="sessCounts"></span><button id="bCollapse" class="collapse-all" hidden data-i18n-title="collapseAll"></button></div>
+    <div class="powerbar" id="powerBar" hidden></div>
+    <div class="grid" id="lSess"></div>
+    <div id="tasksQ" style="display:none"><h2><span data-i18n="tasks"></span> <span class="n" id="nTasksQ">0</span></h2><div id="lTasksQ"></div></div>
+    <h2 class="sec" data-sec="arch" data-target="lArch" data-default="closed"><span class="sec-tog"></span><span data-i18n="laneArch">Архив</span> <span class="n" id="nArch">0</span></h2><div class="grid" id="lArch"></div>
+  </div>
+  <aside class="colinbox no-rc">
+    <div class="colsplit" id="colSplit" data-i18n-title="colSplitTip"></div>
+    <div class="ibhead"><h2><span data-i18n="needsMe"></span> <span class="n" id="nNeeds">0</span></h2><span class="meta" id="ibTs"></span><button id="ibRefresh" class="mini" data-i18n-title="ibRefresh">↻</button></div>
+    <div class="ibscroll">
+      <div class="rs" id="lNeeds"></div>
+      <div class="rs-tails" id="rsTails"></div>
+      <div class="rs-legend" id="rsLegend"></div>
+    </div>
+    <div class="rowsplit" id="rowSplit" data-i18n-title="rowSplitTip"></div>
+    <div class="ibhead rchead"><h2><span data-i18n="rcHead"></span> <span class="n" id="nRecaps">0</span></h2></div>
+    <div class="ibscroll rcscroll"><div class="rc" id="lRecaps"></div></div>
+  </aside>
+</main>
+
+<dialog id="dNew">
+  <h3 data-i18n="dNewTitle"></h3>
+  <label data-i18n="dir"></label>
+  <div class="where">
+    <label class="where-opt" for="nPlace"><input type="radio" name="nWhere" id="nPlace" checked><span><b data-i18n="nPlace"></b><div class="meta where-detail" data-i18n="nPlaceHint"></div></span></label>
+    <label class="where-opt" for="nDir"><input type="radio" name="nWhere" id="nDir"><span><b data-i18n="nFolder"></b></span><input id="nCwd" list="projList" placeholder="~/work/project"></label>
+  </div>
+  <datalist id="projList"></datalist>
+  <label data-i18n="sessName"></label><input id="nName" data-i18n-ph="sessNamePh">
+  <label data-i18n="startPrompt"></label><textarea id="nPrompt"></textarea>
+  <div class="row"><button data-close data-i18n="cancel"></button><button class="primary" id="nGo" data-i18n="openIterm"></button></div>
+</dialog>
+
+<dialog id="dJira" class="picker">
+  <div class="pk-head"><h3 data-i18n="dNewTitle"></h3><span class="meta" id="jSub"></span><button id="jBlank" data-i18n="blankSession"></button><button id="jReload" data-i18n-title="reloadJira">↻</button></div>
+  <input id="jKey" data-i18n-ph="pickerPh" autocomplete="off">
+  <div id="jList"></div>
+  <div id="jInfo" style="display:none">
+    <label data-i18n="issue"></label><div class="issue" id="jIssue"></div>
+    <label data-i18n="dir"></label>
+    <div id="jWhere" class="where"></div>
+    <label data-i18n="jAlso"></label><div id="jAlso" class="where"></div>
+    <label data-i18n="extraPrompt"></label><textarea id="jExtra"></textarea><p class="meta" id="jHandoff" hidden></p>
+  </div>
+  <div class="row"><button id="jBack" style="display:none;margin-right:auto" data-i18n="backToList"></button><button data-close data-i18n="cancel"></button><button class="primary" id="jGo" style="display:none" data-i18n="openIterm"></button></div>
+</dialog>
+
+<dialog id="dProps" class="props-dlg">
+  <h3><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg> <span id="pTitle"></span></h3>
+  <p class="meta" id="pBusy" style="color:var(--me)"></p>
+  <div class="pgrid">
+    <section>
+      <p class="apponly s-app"><span class="apptag"></span><span data-i18n="propsInApp"></span></p>
+      <label class="termonly" data-i18n="model"></label><select class="termonly" id="pModel"></select>
+      <label class="termonly">Effort</label><select class="termonly" id="pEffort"></select>
+      <div class="row termonly" style="justify-content:flex-start"><button id="pCompact" data-i18n-title="compactTitle">Compact</button></div>
+      <p class="meta" id="pPending"></p><button id="pPendingClear" style="display:none" data-i18n="clearQueue"></button>
+    </section>
+  </div>
+  <details><summary class="meta" data-i18n="details"></summary><dl id="pInfo" class="info"></dl></details>
+  <div class="row"><button data-close data-i18n="cancel"></button><button class="primary" id="pGo" data-i18n="apply"></button></div>
+</dialog>
+
+<dialog id="dSettings" class="settings-dlg">
+  <div class="s-head"><h3 data-i18n="settings"></h3><button id="sPath" class="spath" data-i18n-title="jsonOpen"></button></div>
+  <div class="s-main"><nav class="stabs" id="sTabs"></nav><div class="sbody" id="sBody"></div></div>
+  <div class="s-foot"><button data-close data-i18n="cancel"></button><button class="primary" id="sSave" data-i18n="setSave"></button></div>
+</dialog>
+
+<dialog id="dClose">
+  <h3><span data-i18n="closeTitle"></span> <span id="cName"></span></h3>
+  <p class="meta" data-i18n="closeHint"></p>
+  <p class="meta" id="cBg" style="color:var(--me)"></p>
+  <label data-i18n="closeNote"></label><textarea id="cNote"></textarea>
+  <label class="check"><input type="checkbox" id="cTab"> <span data-i18n="closeTab"></span></label>
+  <div class="row"><button data-close data-i18n="cancel"></button><button class="primary" id="cGo" data-i18n="close"></button></div>
+</dialog>
+
+<dialog id="dGone">
+  <h3><span data-i18n="goneTitle"></span> <span id="gnName"></span></h3>
+  <p class="meta" id="gnText"></p>
+  <code class="gone-path" id="gnPath"></code>
+  <div class="row"><button data-close data-i18n="cancel"></button><button id="gnEmpty" data-i18n="goneEmpty"></button><button class="primary" id="gnTree" data-i18n="goneTree"></button></div>
+</dialog>
+
+<dialog id="dSplit">
+  <h3 id="spTitle"></h3>
+  <label data-i18n="extraPrompt"></label><textarea id="spText" spellcheck="false" style="min-height:180px"></textarea><p class="meta" id="spNote" hidden></p>
+  <div class="row"><button data-close data-i18n="cancel"></button><button class="primary" id="spGo" data-i18n="create"></button></div>
+</dialog>
+
+<dialog id="dClone">
+  <h3 data-i18n="cloneTitle"></h3>
+  <p class="meta" id="clHint" style="white-space:normal"></p>
+  <label data-i18n="cloneDir"></label><input id="clDir" spellcheck="false" autocomplete="off">
+  <div class="row"><button data-close data-i18n="cancel"></button><button class="primary" id="clGo" data-i18n="cloneGo"></button></div>
+</dialog>
+
+<button id="frontPtr" class="front-ptr" type="button" hidden></button>
+<div id="toast"></div>
+
+<script>const TOKEN = "__TOKEN__";  // put in by the server</script>
+<script src="/js/i18n.js"></script>
+<script src="/js/util.js"></script>
+<script src="/js/sessions.js"></script>
+<script src="/js/map.js"></script>
+<script src="/js/inbox.js"></script>
+<script src="/js/board.js"></script>
+<script src="/js/settings.js"></script>
+<script src="/js/dialogs.js"></script>
+</body>
+</html>

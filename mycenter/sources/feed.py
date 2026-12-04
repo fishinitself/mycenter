@@ -1,0 +1,90 @@
+"""Feeds: what the board polls in the background and shows. PRs, Jira news, mail and the calendar each read one or
+more connections (the "Sources" in Settings: Jira, Bitbucket, Exchange, ...) and keep what they found for the page.
+
+A feed module keeps its own state and snapshot; what every feed does alike lives here: the poll thread, its interval
+from the feed's config section, "poll now", and the list of feeds the server starts, refreshes after a config
+change and reports on (mcconfig.py status).
+"""
+import threading, traceback
+
+_feeds = []
+
+
+class Feed:
+    def __init__(self, name, poll, enabled, snapshot, rules, interval, minimum=30, on_refresh=None, generic=False):
+        """name: as status reports it; poll(), enabled() and snapshot(): the module's; rules(): its config section
+        (a dict, or None when absent); interval: seconds between polls unless the section says "interval", never
+        under minimum; on_refresh(): called on "poll now" before the poll is woken; generic: its snapshot is in the common
+        item format, which the page draws without code of its own (GET /api/feed/<name>)."""
+        self.name, self.poll, self.enabled, self.snapshot, self.rules = name, poll, enabled, snapshot, rules
+        self.default, self.minimum, self.on_refresh, self.generic = interval, minimum, on_refresh, generic
+        self._wake = threading.Event()
+
+    def interval(self):
+        try:
+            return max(self.minimum, int((self.rules() or {}).get("interval", self.default)))
+        except (TypeError, ValueError):
+            return max(self.minimum, self.default)
+
+    def loop(self):
+        """Poll while switched on, then wait for the interval or for refresh_soon()."""
+        while True:
+            try:
+                if self.enabled():
+                    self.poll()
+            except Exception:
+                traceback.print_exc()
+            self._wake.wait(self.interval())
+            self._wake.clear()
+
+    def refresh_soon(self):
+        if self.on_refresh:
+            self.on_refresh()
+        self._wake.set()
+
+    def start(self):
+        threading.Thread(target=self.loop, name="feed-" + self.name, daemon=True).start()
+
+
+def register(feed):
+    _feeds.append(feed)
+    if feed.generic:  # items in the common item format look alike to the attention rules
+        from ..rules import attention
+        attention.register(feed.name, lambda it: {"where": it.get("where") or "", "who": it.get("who"), "key": it.get("key"),
+                                                  "text": f"{it.get('title') or ''} {it.get('sub') or ''}", "state": it.get("group"),
+                                                  "ts": attention.epoch(it.get("when"))})
+        attention.items_of(feed.name, lambda: feed.snapshot()["items"])
+    return feed
+
+
+def feeds():
+    """Every feed, in the order they were registered."""
+    return list(_feeds)
+
+
+def get(name):
+    return next((f for f in _feeds if f.name == name), None)
+
+
+def generic():
+    """The names of the feeds in the common item format."""
+    return [f.name for f in _feeds if f.generic]
+
+
+def start_all():
+    for f in _feeds:
+        f.start()
+
+
+def refresh_all():
+    for f in _feeds:
+        f.refresh_soon()
+
+
+def status():
+    """{name: {enabled, errors, polled}} of every feed."""
+    out = {}
+    for f in _feeds:
+        snap = f.snapshot()
+        out[f.name] = {"enabled": f.enabled(), "errors": snap.get("errors") or [], "polled": snap.get("ts")}
+    return out

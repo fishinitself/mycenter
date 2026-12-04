@@ -1,0 +1,430 @@
+"""Claude Code sessions: the live registry (~/.claude/sessions) and an incremental transcript index."""
+import glob, json, os, re, subprocess, threading
+from typing import Any
+
+from ..settings import config as cfgmod
+from ..settings.config import DATA, HOME
+from ..services import issuekeys
+
+CLAUDE = os.path.join(HOME, ".claude")
+
+
+def config():
+    return cfgmod.get()
+
+
+class Rx:
+    """Patterns for what we pick out of transcripts; they depend on the config."""
+    def __init__(self):
+        self.keys, self.pr, self.tc = issuekeys.key_re(), cfgmod.pr_re(), cfgmod.tc_re()
+
+
+def key_re():
+    return Rx()
+
+
+def index_version():
+    """The index is rebuilt when the extraction rules change (version bump or the config they depend on)."""
+    c = config()
+    return json.dumps([10, issuekeys.effective_prefixes(), (cfgmod.source("bitbucket", c) or {}).get("url"), [tc.get("url") for tc in cfgmod.sources("teamcity", c)]])
+
+
+SEARCH_CAP = 40_000  # chars of user prompts kept per session for search
+
+# M-1: a write to an issue in a tracker's REST API (Jira, Service Desk): the issue itself, or its comments, transitions, ...
+_ISSUE_URL = re.compile(r"/rest/api/(?:2|3|latest)/issue(?:/([A-Z][A-Z0-9]+-\d+))?(/[a-z]+)?")
+_KEY = re.compile(r"[A-Z][A-Z0-9]+-\d+")
+
+
+def tool_brief(inp):
+    """CARD-4: what a tool runs on, in a few words: a command's first line, a file's name, a pattern, a link, a task."""
+    inp = inp if isinstance(inp, dict) else {}
+    for k in ("command", "file_path", "notebook_path", "pattern", "url", "query", "description", "prompt"):
+        v = inp.get(k)
+        if isinstance(v, str) and v.strip():
+            v = os.path.basename(v) if k in ("file_path", "notebook_path") else v.strip().splitlines()[0]
+            return v[:140]
+    return None
+
+
+def issue_writes(name, inp):
+    """M-1: the issue keys a tool call writes to (creates, edits, comments on, moves), and whether it creates an issue
+    (its key then comes in the call's result). A curl that sends data or names POST, PUT or DELETE writes; one that
+    only reads (GET) does not. A tracker tool of an MCP server writes when its name says so."""
+    keys, creates, inp = [], False, inp if isinstance(inp, dict) else {}
+    if name == "Bash":
+        for part in re.split(r"&&|\|\||;|\n", inp.get("command") or ""):
+            if "curl" not in part or not re.search(r"-X\s*['\"]?(?:POST|PUT|DELETE)|--request\s+['\"]?(?:POST|PUT|DELETE)|\s(?:-d|--data(?:-raw|-binary)?|--json)[\s=]", part):
+                continue
+            for m in _ISSUE_URL.finditer(part):
+                if m[1]:
+                    keys.append(m[1])
+                elif not m[2]:
+                    creates = True
+    elif re.search(r"jira|atlassian", name or "", re.I) and re.search(r"create|edit|update|add|transition|comment", name or "", re.I):
+        keys = [v for f in ("issueIdOrKey", "issueKey", "key") if isinstance(v := inp.get(f), str) and _KEY.fullmatch(v)]
+        creates = "create" in (name or "").lower() and not keys
+    return keys, creates
+
+
+def _text_of(content):
+    if isinstance(content, str):
+        return content
+    if isinstance(content, list):
+        return "\n".join(b.get("text", "") for b in content if isinstance(b, dict) and b.get("type") == "text")
+    return ""
+
+
+def _is_human(rec):
+    """A prompt typed by the user (not a tool result, not meta, not a slash-command echo)."""
+    if rec.get("isMeta") or rec.get("isSidechain") or rec.get("isCompactSummary"):  # a compaction summary is not typed by the user
+        return False
+    c = rec.get("message", {}).get("content")
+    if isinstance(c, list) and any(isinstance(b, dict) and b.get("type") == "tool_result" for b in c):
+        return False
+    t = _text_of(c).strip()
+    return bool(t) and not t.startswith("<")
+
+
+def clip_text(text, head=1500, tail=1500):
+    """Claude's last text as the cards need it (CARD-5): its start, where the result is, and its end, where a question
+    is; a long one keeps both, the middle cut at a paragraph's start."""
+    t = (text or "").strip()
+    if len(t) <= head + tail:
+        return t
+    end = t[-tail:]
+    cut = end.find("\n\n")
+    return t[:head].rstrip() + "\n\n…\n\n" + (end[cut + 2:] if 0 <= cut < tail // 2 else end).lstrip()
+
+
+class Entry:
+    """What we know about one transcript; updated incrementally from new bytes only."""
+    FIELDS = ("id", "path", "offset", "size", "mtime", "cwd", "branch", "title", "ai_title", "color",
+              "first_prompt", "last_prompt", "last_text", "last_text_ts", "away", "away_ts",
+              "pending_tool", "last_ts", "started_ts", "keys", "prs", "tc", "search", "n_prompts",
+              "model", "effort", "perm_mode", "ctx", "version", "pr_links", "first_cmd", "wrote", "pending_input",
+              "last_prompt_ts")
+    # the fields, for the type checker (__init__ sets them in a loop)
+    id: Any; path: Any; offset: Any; size: Any; mtime: Any; cwd: Any; branch: Any; title: Any; ai_title: Any; color: Any
+    first_prompt: Any; last_prompt: Any; last_text: Any; last_text_ts: Any; away: Any; away_ts: Any; pending_tool: Any
+    last_ts: Any; started_ts: Any; keys: Any; prs: Any; tc: Any; search: Any; n_prompts: Any; model: Any; effort: Any
+    perm_mode: Any; ctx: Any; version: Any; pr_links: Any; first_cmd: Any; wrote: Any; pending_input: Any; last_prompt_ts: Any
+
+    def __init__(self, **kw):
+        for f in self.FIELDS:
+            setattr(self, f, kw.get(f))
+        self.offset = self.offset or 0
+        self.keys = self.keys or []
+        self.prs = self.prs or []
+        self.tc = self.tc or []
+        self.pr_links = self.pr_links or []  # PRs Claude created or worked on in this session (pr-link records)
+        self.wrote = self.wrote or []  # M-1: the issues it created or changed in their tracker, most recent first
+        self._creating = set()  # the calls that create an issue, until their result names it
+        self.search = self.search or ""
+        self.n_prompts = self.n_prompts or 0
+
+    def to_dict(self):
+        return {f: getattr(self, f) for f in self.FIELDS}
+
+    def _add_urls(self, text, rx):
+        for r, lst, cap in ((rx.pr, self.prs, 8), (rx.tc, self.tc, 8)):
+            if r is None:
+                continue
+            for u in r.findall(text or ""):
+                if u in lst:
+                    lst.remove(u)
+                lst.insert(0, u)
+            del lst[cap:]
+
+    def _add_keys(self, text, rx):
+        self._add_urls(text, rx)
+        for k in rx.keys.findall(text or ""):
+            if k in self.keys:
+                self.keys.remove(k)
+            self.keys.insert(0, k)  # most recent first
+        del self.keys[12:]
+
+    def _wrote(self, key, rx):
+        if not rx.keys.fullmatch(key):  # only the keys of the trackers the board knows (a test's ABC-1 is not one)
+            return
+        if key in self.wrote:
+            self.wrote.remove(key)
+        self.wrote.insert(0, key)
+        del self.wrote[20:]
+        self._add_keys(key, rx)
+
+    def feed(self, rec, rx):
+        t = rec.get("type")
+        ts = rec.get("timestamp")
+        if ts:
+            self.last_ts = ts
+            self.started_ts = self.started_ts or ts
+        if rec.get("version"):
+            self.version = rec["version"]
+        if rec.get("permissionMode"):
+            self.perm_mode = rec["permissionMode"]
+        if rec.get("cwd"):
+            self.cwd = rec["cwd"]
+        if rec.get("gitBranch") and rec.get("gitBranch") != "HEAD":
+            if rec["gitBranch"] != self.branch:
+                self._add_keys(rec["gitBranch"], rx)
+            self.branch = rec["gitBranch"]
+        if t == "custom-title":
+            self.title = rec.get("customTitle")
+            self._add_keys(self.title, rx)
+        elif t == "ai-title":
+            self.ai_title = rec.get("aiTitle")
+        elif t == "agent-color":
+            self.color = rec.get("agentColor")
+        elif t == "pr-link" and rec.get("prUrl"):
+            if rec["prUrl"] not in self.pr_links:
+                self.pr_links.append(rec["prUrl"])
+            if rec["prUrl"] in self.prs:
+                self.prs.remove(rec["prUrl"])
+            self.prs.insert(0, rec["prUrl"])
+            del self.prs[8:]
+        elif t == "system" and rec.get("subtype") == "away_summary":
+            self.away, self.away_ts = rec.get("content"), ts
+            self._add_keys(self.away, rx)
+        elif t == "user" and not rec.get("isSidechain"):
+            c = rec.get("message", {}).get("content")
+            if isinstance(c, list) and any(isinstance(b, dict) and b.get("type") == "tool_result" for b in c):
+                self.pending_tool = self.pending_input = None
+                for b in c:  # an issue a call created: its key is in the result
+                    if isinstance(b, dict) and b.get("tool_use_id") in self._creating:
+                        self._creating.discard(b["tool_use_id"])
+                        out = _text_of(b.get("content")) if not isinstance(b.get("content"), str) else b["content"]
+                        # the key field of the answer, or an output that is little more than the key (a script printed it);
+                        # not a key in an error message that came back with no error status
+                        out = (out or "").strip()
+                        m = re.search(r'"key"\s*:\s*"([A-Z][A-Z0-9]+-\d+)"', out) or (len(out) <= 40 and _KEY.search(out))
+                        if m and not b.get("is_error"):
+                            self._wrote(m[1] if m.lastindex else m[0], rx)
+            elif not self.first_cmd and not self.first_prompt and "<command-name>" in _text_of(c):
+                m = re.search(r"<command-name>(/[^<\s]+)</command-name>", _text_of(c))
+                self.first_cmd = m.group(1) if m else None
+            elif _is_human(rec):
+                txt = _text_of(c).strip()
+                self.first_prompt = self.first_prompt or txt[:500]
+                self.last_prompt, self.last_prompt_ts = txt[:500], rec.get("timestamp")
+                self.pending_tool = self.pending_input = None
+                self.n_prompts += 1
+                self._add_keys(txt, rx)
+                if len(self.search) < SEARCH_CAP:
+                    self.search += "\n" + txt[:4000]
+        elif t == "assistant" and not rec.get("isSidechain"):
+            msg = rec.get("message") or {}
+            if msg.get("model") and not msg["model"].startswith("<"):
+                self.model = msg["model"]
+            if rec.get("effort"):
+                self.effort = rec["effort"]
+            u = msg.get("usage") or {}
+            if u.get("input_tokens") is not None:
+                self.ctx = (u.get("input_tokens") or 0) + (u.get("cache_read_input_tokens") or 0) + (u.get("cache_creation_input_tokens") or 0)
+            c = msg.get("content")
+            if isinstance(c, list):
+                for b in c:
+                    if not isinstance(b, dict):
+                        continue
+                    if b.get("type") == "tool_use":
+                        self.pending_tool, self.pending_input = b.get("name"), tool_brief(b.get("input"))
+                        ks, creates = issue_writes(b.get("name"), b.get("input"))
+                        for k in ks:
+                            self._wrote(k, rx)
+                        if creates and b.get("id"):
+                            self._creating.add(b["id"])
+                    elif b.get("type") == "text" and b.get("text", "").strip():
+                        self.last_text, self.last_text_ts = clip_text(b["text"]), ts
+                        self.pending_tool = self.pending_input = None
+                        self._add_keys(b["text"], rx)
+
+
+class Index:
+    """Incremental index of every transcript in ~/.claude/projects, cached in ~/.mycenter/index.json."""
+
+    def __init__(self):
+        self.path = os.path.join(DATA, "index.json")
+        self.lock = threading.Lock()
+        self.entries = {}
+        try:
+            with open(self.path) as f:
+                data = json.load(f)
+            self.version = data.get("version") if isinstance(data, dict) else None
+            if isinstance(data, dict) and data.get("version") == index_version():
+                for d in data["entries"]:
+                    self.entries[d["id"]] = Entry(**d)
+        except Exception:
+            pass
+
+    def save(self):
+        with self.lock:
+            data = {"version": index_version(), "entries": [e.to_dict() for e in self.entries.values()]}
+        tmp = self.path + ".tmp"
+        with open(tmp, "w") as f:
+            json.dump(data, f)
+        os.replace(tmp, self.path)
+
+    def update_file(self, path, rx=None):
+        try:
+            st = os.stat(path)
+        except FileNotFoundError:
+            return None
+        sid = os.path.basename(path)[:-6]
+        e = self.entries.get(sid)
+        if e and e.size == st.st_size and e.mtime == st.st_mtime and e.path == path:
+            return e
+        if not e or e.path != path or st.st_size < (e.offset or 0):
+            e = Entry(id=sid, path=path)
+        rx = rx or key_re()
+        with open(path, "rb") as f:
+            f.seek(e.offset)
+            data = f.read()
+        end = data.rfind(b"\n")
+        if end >= 0:
+            for line in data[: end + 1].splitlines():
+                if not line.strip():
+                    continue
+                try:
+                    rec = json.loads(line)
+                except Exception:
+                    continue
+                if isinstance(rec, dict):
+                    e.feed(rec, rx)
+            e.offset += end + 1
+        e.size, e.mtime = st.st_size, st.st_mtime
+        with self.lock:
+            self.entries[sid] = e
+        return e
+
+    def find_path(self, sid):
+        e = self.entries.get(sid)
+        if e and os.path.exists(e.path):
+            return e.path
+        hits = glob.glob(os.path.join(CLAUDE, "projects", "*", sid + ".jsonl"))
+        return hits[0] if hits else None
+
+    def scan_all(self):
+        v = index_version()
+        if v != getattr(self, "version", None):  # rules changed (settings): read every transcript again
+            with self.lock:
+                if getattr(self, "version", None) is not None:
+                    self.entries = {}
+                self.version = v
+        rx = key_re()
+        found = glob.glob(os.path.join(CLAUDE, "projects", "*", "*.jsonl"))
+        for p in found:
+            self.update_file(p, rx)
+        # a transcript that is gone (deleted in the Claude app, claude purge, cleanupPeriodDays) leaves the archive
+        ids = {os.path.basename(p)[:-6] for p in found}
+        with self.lock:
+            for sid in [k for k in self.entries if k not in ids]:
+                del self.entries[sid]
+        self.save()
+
+
+def alive(pid):
+    """Is the process running? (no ps: works without a terminal and on any OS)"""
+    try:
+        os.kill(int(pid), 0)
+    except PermissionError:
+        return True
+    except (OSError, ValueError, TypeError):
+        return False
+    return True
+
+
+def _proc(pid):
+    """(its terminal tab's tty or None, its parent's pid or None), in one ps."""
+    try:
+        out = subprocess.run(["ps", "-p", str(pid), "-o", "tty=,ppid="], capture_output=True, text=True, timeout=3).stdout.split()
+    except Exception:
+        return None, None
+    tty = out[0] if out else ""
+    ppid = int(out[1]) if len(out) > 1 and out[1].isdigit() else None
+    return (None if not tty or tty == "??" else "/dev/" + tty), ppid
+
+
+def _tty(pid):
+    return _proc(pid)[0]
+
+
+def _etime(t):
+    """ps etime '[[dd-]hh:]mm:ss' -> seconds"""
+    d, _, rest = t.strip().rpartition("-")
+    parts = [int(x) for x in rest.split(":")]
+    while len(parts) < 3:
+        parts.insert(0, 0)
+    return (int(d) if d else 0) * 86400 + parts[0] * 3600 + parts[1] * 60 + parts[2]
+
+
+def background(pid):
+    """Background shells Claude started (Bash run_in_background, monitors): direct child processes."""
+    try:
+        kids = subprocess.run(["pgrep", "-P", str(pid)], capture_output=True, text=True, timeout=3).stdout.split()
+        if not kids:
+            return []
+        out = subprocess.run(["ps", "-o", "pid=,etime=,command=", "-p", ",".join(kids)],
+                             capture_output=True, text=True, timeout=3).stdout
+    except Exception:
+        return []
+    res = []
+    for line in out.splitlines():
+        parts = line.split(None, 2)
+        if len(parts) < 3:
+            continue
+        cmd = parts[2]
+        m = re.search(r"\beval (.*)", cmd)  # Claude wraps commands: zsh -c 'source snapshot ... && eval <cmd>'
+        cmd = (m.group(1) if m else cmd).strip("'\" ")
+        res.append({"pid": int(parts[0]), "age": _etime(parts[1]), "cmd": cmd[:300]})
+    return sorted(res, key=lambda r: -r["age"])
+
+
+def live_sessions(index):
+    """Registry files of running interactive sessions, merged with the transcript index."""
+    out = []
+    for f in glob.glob(os.path.join(CLAUDE, "sessions", "*.json")):
+        try:
+            with open(f) as fh:
+                d = json.load(fh)
+        except Exception:
+            continue
+        if d.get("kind") != "interactive":
+            continue
+        if not alive(d.get("pid")):  # process gone, stale registry file
+            continue
+        tty, ppid = _proc(d.get("pid"))  # tty: None for a session in the Claude app or an IDE: no terminal tab
+        if ppid == os.getpid():  # S-14: the board's own headless claude (a recap, a check), not a session of the user's
+            continue
+        host = "app" if d.get("entrypoint") == "claude-desktop" else "term" if tty else "other"
+        path = index.find_path(d.get("sessionId", ""))
+        e = index.update_file(path) if path else None
+        name = d.get("name")
+        if d.get("nameSource") == "derived" and e:  # Claude Code made it from the directory: say what the session does
+            name = e.ai_title or e.first_cmd or name
+        out.append({"pid": d.get("pid"), "tty": tty, "bg": background(d.get("pid")) if d.get("status") == "shell" else [], "name": name, "name_source": d.get("nameSource"),
+                    "status": d.get("status"), "status_since": int(d.get("statusUpdatedAt") or 0) / 1000,
+                    "came": int(d.get("startedAt") or 0) / 1000,  # when the session came on the board (CARD-18)
+                    "registry_cwd": d.get("cwd"), "entry": e.to_dict() if e else {"id": d.get("sessionId")},
+                    "host": host, "app_id": d.get("hostSessionId") if host == "app" else None, "waiting_for": d.get("waitingFor")})
+    return out
+
+
+def classify(s):
+    """State for the board: (lane, label), label = {code, arg?}; the page words it."""
+    e, st = s["entry"], s.get("status")
+    if st == "busy":
+        return "busy", {"code": "working", "arg": e.get("pending_tool")}
+    if st == "waiting":  # the registry knows what the session waits for, in a terminal and in the Claude app alike
+        wf = s.get("waiting_for") or ""
+        if wf.startswith("permission"):
+            return "me", {"code": "permission", "arg": e.get("pending_tool")}
+        if wf == "input needed":
+            return "me", {"code": "question"}
+    if st not in (None, "idle", "shell"):
+        return "me", {"code": "status", "arg": st}  # unknown registry status (e.g. a prompt on screen): surface it
+    if e.get("pending_tool"):
+        return "me", {"code": "permission", "arg": e["pending_tool"]}
+    txt = re.sub(r"[\s*_`)\]]+$", "", e.get("last_text") or "")
+    if txt.endswith("?"):
+        return "me", {"code": "question"}
+    return "done", {"code": "ready"}

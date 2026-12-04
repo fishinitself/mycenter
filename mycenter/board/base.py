@@ -1,0 +1,65 @@
+"""What every part of the board shares: the port, the sessions' index, a live session, colors, notes."""
+import os, re, time
+from ..sessions import actions, core, fit
+
+
+PORT = int(os.environ.get("MYCENTER_PORT", "7777"))
+
+
+ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
+
+INDEX = core.Index()
+
+
+def _short(path):
+    return (path or "").replace(core.HOME + "/wrk/", "").replace(core.HOME, "~")
+
+
+def linked_keys(st):
+    """sid -> issue keys explicitly linked to it (picker, properties)."""
+    out = {}
+    for key, sids in st.get("tasks", {}).items():
+        for sid in sids:
+            out.setdefault(sid, []).append(key)
+    return out
+
+
+def used_colors():
+    return [s["entry"].get("color") for s in core.live_sessions(INDEX) if s["entry"].get("color")]
+
+
+def task_color(key):
+    """Color of the latest session of the task, so a task keeps its color across sessions."""
+    sids = set(actions.load_state().get("tasks", {}).get(key, []))
+    with INDEX.lock:
+        es = [e for e in INDEX.entries.values() if (e.id in sids or (e.title and key in e.title)) and e.color]
+    return max(es, key=lambda e: e.last_ts or "").color if es else None
+
+
+def task_notes(key, but=None):
+    """Handoff notes and Claude's away-summaries of earlier sessions that worked on the key (M-1: linked to it, named
+    after it, on its branch, started with it, or wrote to it; not one that only mentions it), not of the session but."""
+    st = actions.load_state()
+    out, notes, linked = [], st.get("notes", {}), set(st.get("tasks", {}).get(key, []))
+    with INDEX.lock:
+        entries = sorted(INDEX.entries.values(), key=lambda e: e.last_ts or "")
+    for e in entries:
+        if e.id != but and (e.id in linked or fit.key_in(key, fit.named(None, e.title, e.branch, e.first_prompt, getattr(e, "wrote", None)))):
+            for n in notes.get(e.id, []):
+                out.append(f"[{(e.last_ts or '')[:10]} {e.title or e.ai_title or e.id[:8]}] {n['text']}")
+            if e.away:  # without Claude Code's own hint at its end
+                away = re.sub(r"\s*\(turn off recaps in /config\)\s*$", "", e.away)
+                out.append(f"[{(e.last_ts or '')[:10]} {e.title or e.ai_title or e.id[:8]}] {away}")
+    return list(dict.fromkeys(out))[-8:]  # the same away-summary can be recorded more than once
+
+
+def find_live(sid):
+    for s in core.live_sessions(INDEX):
+        if s["entry"].get("id") == sid:
+            return s
+    return None
+
+
+def add_note(sid, text):
+    actions.update_state(lambda st: st.setdefault("notes", {}).setdefault(sid, []).append({"ts": time.time(), "text": text.strip()}))

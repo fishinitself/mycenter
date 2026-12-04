@@ -1,0 +1,883 @@
+# Rules
+
+What the board decides, written once for every source. Each rule has an ID that a test cites, or it is listed in
+`tests/test_spec.py` (`NOT_COVERED`) with why it has no test yet; `test_spec` fails on a rule with neither and on a
+reference to a rule that does not exist. Scenarios (Given / When / Then) are given where the behaviour needs examples. A source may not do what a rule does not allow, and a rule a source cannot follow is
+listed under **Gaps** until it is fixed or the rule changes.
+
+This file grows piece by piece. Written so far: the model, sessions, taking into work, sources, conversations, pull requests, configuration, mail, session cards, the Radar. Session cards say what a card holds and does; how the page draws it is not part of it.
+
+## Model
+
+### Objects and sessions
+
+- **Session:** a Claude Code session, live (running now) or closed.
+- **Object:** one thing from a source: a pull request, an issue, a mail, a meeting, a Slack thread, a build. Its
+  identity is its connection and key (`github:org/repo#560`, `jira@jira.example.com:PROJ-123`): two Jiras may have
+  the same key. It has a title, a link, a state in the source's own
+  terms, its conversations, and its news.
+- **Conversation:** one place where people talk and an answer is expected: a thread on a line of code, a general
+  comment of a pull request with its replies, a review summary, a Jira comment, a Slack thread, a mail.
+- **Last word:** the newest message of a conversation.
+- **Mine:** done or written by the board's user (the account the source reports for the configured login).
+- **Bot:** an app account (GitHub's `Bot` type) or a login matching `bot_patterns`.
+- **Ack:** a message matching `ack_patterns` ("thanks", "ok", "done"...): it closes the conversation.
+
+### Links between sessions and objects
+
+Sessions and objects are linked many to many: a session works on several objects (an issue, its pull request, a mail
+about it), and an object can be in several sessions (written in one, reviewed in another). A link has a kind:
+
+- **works on:** the session was started for the object, is on its branch, created its pull request, created or changed
+  the issue in its tracker (a write: create, edit, comment, transition), or the user linked them (on the board, or
+  "make it its own" in a task's menu); the object's key in the session's name or branch counts too, and so does a
+  first prompt that starts with it (its first word is the key or a link to the object: "ABC-1: fix it", not "like in
+  ABC-1, fix it").
+- **mentions:** the object's link or key only appears in the session's conversation.
+
+M-1. A session that works on an object carries the object: its card shows the object (the Radar shows it too, marked
+     with the session: RAD-7 "In work"). Not an object that is only information (the verdicts `fyi`, `robot`, `noise`;
+     a flagged one is not): it stays where its turn puts it. The user's rules decide over that: "me" carries it, "hide" or "fyi" does not (`turn.carried`).
+M-2. A mention does not carry the object: it stays where its turn puts it, and the mention is shown as a hint.
+M-3. When no live session works on the object any more, the object is placed by its own turn again, like any object
+     without a session; the link stays as history, so the session can be resumed from the object.
+M-11. A live session silent for `quiet_days` (3; 0 = never) or more does not carry its objects either: they are placed
+      by their own turn again, and the session is offered with them, marked with how long it is quiet. The link stays;
+      the session carries them again once it speaks.
+
+### The turn
+
+Every object at every moment has a **turn**: whose next step it is.
+
+| Turn | Meaning | Examples |
+|------|---------|----------|
+| **mine** | I have to act | a red check or gate on my pull request; a question to me; changes requested; a meeting about to start |
+| **machine** | nobody has to act, a machine is working | checks running; a session busy with a tool |
+| **others** | someone else has to act | my pull request waits for review; I answered and wait for a reply |
+| **nobody** | no step is expected | merged, closed, done; for information |
+
+"Waits for me" in the rules below means: the turn is mine. The turn always comes with its **reasons**, named
+("unanswered threads: 1 (alice)", "build failed: sonar").
+
+M-4. The turn is computed, not kept: from the source's facts, the time, the board's rules, the user's rules, and the
+     user's own actions (seen, snoozed). The same inputs always give the same turn and reasons.
+M-5. Time alone can change the turn: a meeting becomes mine minutes before it starts, with no news from the source.
+M-6. The order of the decision is the same everywhere: the platform's facts first (checks, reviews, merge state), then
+     the board's rules in this file, then the user's rules (`attention`, a list's rules). The user's rules have the
+     last word on where an object goes, but they do not change its facts or reasons.
+
+### News
+
+**News** is what changed in an object since I last looked at it: the events (SRC-6) since then, such as a new comment,
+a new commit, a status change. It is computed by comparing with what the board remembered, and it is apart from the turn: an object can be my turn with no
+news, or have news and be nobody's turn.
+
+M-7. An object has news until I open it on the board, or until the source reports that I saw it (where it can).
+
+### A session's attention
+
+A session's own turn comes from Claude Code: **mine** when it asks a question or waits for a permission, **machine**
+while it works, **nobody** when it is done.
+
+M-8. A session's turn is mine when its own turn is mine or the turn of an object it works on is mine; its reasons are
+     both, the object's named with the object ("PR #560: unanswered threads: 1 (alice)"). An object's turn does not
+     make the session's mine while its fresh recap says it waits for someone else or nothing (REC-6).
+
+### Seen, later, and links by hand
+
+The user's own actions are inputs of the turn (M-4) and of the links:
+
+M-9. **Seen** hides an item from the Radar and the session cards until it changes (its signature: new news, a new
+     state); a "seen" older than 30 days is forgotten. **Later** takes a session's turn off (it shows as done, marked
+     snoozed) until the time chosen, or until Claude says something new after it was set, whichever is first.
+M-10. The user links a session to an issue key by hand (works on, M-1) and unlinks it; a key the session only mentions
+      is hidden from its card instead, until the user shows all of them again. A link by hand is kept by the board, not
+      computed, so it holds when the key is nowhere in the session.
+
+### A session and its attributes
+
+A board session is first of all a Claude Code session. Its attributes are of two owners:
+
+- **Claude's:** the working directory, the model, the effort, the permission mode, the name.
+- **The board's:** the color, and the objects it works on or mentions (the links).
+
+S-1. The board sets Claude's attributes when it creates or resumes a session; after that Claude owns them (the user
+     may `/model` or `/rename` inside), and the board reads them from Claude instead of keeping a copy.
+S-2. Where the session opens decides what can be set: in a terminal (iTerm2, Terminal, tmux) all of them; in the
+     Claude app not the name, the model, the effort, the permission mode or the color. The attributes are what the board asks for.
+S-3. The color is the board's choice, sent as `/color`; the terminal tab gets the same color. A session for an object
+     prefers the color its task already has, else a color no live session uses.
+S-10. Before typing into a session the board empties its input box, so a command, a task or `/exit` is not glued to
+     what is there. Mostly that is Claude's grey suggestion, which the screen's plain text cannot tell from typed text;
+     text the user typed and did not send is erased too. It types into one tab one line at a time, and `/exit` into a
+     session once: a second close of it in the next 30 seconds (a double click) types nothing.
+
+### Creating a session
+
+A session is created empty or for objects, with a task (W-1 step 3, a handover W-7, the Tasks window).
+
+Where a session works, one of two:
+
+- **My project:** a folder of the user's own under `roots`, a repository's clone or a plain folder. The board does not
+  change it.
+- **A place:** a folder the board makes for a piece of work under `workspace.worktree_root` (`~/wrk/auto`), with a name.
+  It holds what the work needs: worktrees of the user's repositories, clones of repositories the user does not have,
+  files, or nothing. It lives until it is removed.
+
+S-4. A session works in one of the user's projects or in a place; the user chooses, the board proposes. For a session
+     started from an object the board proposes what the object's facts point to: the repository of its pull request,
+     where its earlier sessions worked, its component, the last choice for its key's prefix (one memory per prefix,
+     shown and editable in Settings → Where to work). For a session without an object it proposes a new place.
+S-5. In my project the board changes nothing: no worktree, no branch, no checkout, no fetch. The session starts on the
+     branch the folder is on and makes a branch itself only when asked. When a live session already works in that
+     folder, the board says so and proposes a place instead.
+S-6. Everything new is made only in a place: worktrees of the user's repositories (on a branch named after the task's
+     key, or detached), clones, files. A place may hold several repositories, so a piece of work over several
+     repositories has one place.
+S-7. The model and the effort come from the settings (`new_session`), unless the group of the task sets its own; the
+     user can change them before the session starts. The permission mode comes from the settings too; a resumed
+     session keeps its own.
+S-8. The name is given, or made from the object (its key and title).
+S-9. The objects for the context come from the board's sources (their lists, the Tasks groups), from the object at hand
+     (its button), or from the parent session (a handover). The new session works on every one of them (M-1, W-5).
+S-11. A place made for a task is named after the task's key; a new session for that task finds the place and works in it
+      too. A place made without a task is named after the session and the date, and a task can be linked to it later;
+      the place stays where it is.
+S-12. The user removes a place, from its sessions' card or the list of places: never while a live session works in it,
+      and not with work that would be lost (changes not committed, commits not pushed) unless the user confirms after
+      seeing them. Removing a worktree removes it from its repository too.
+S-13. Housekeeping: a place nobody has worked in for a week (no session in it, no file changed; the days are a setting,
+      `workspace.housekeeping_days`, 0 = off) is removed by the board when there is nothing to lose. A place with
+      something to lose (changes not committed, commits not pushed) is never removed by the board: it is shown to the
+      user with what would be lost. Each removal is kept in the board's history. Closing a session never removes its
+      place: the power switch closes every session, and a closed session is often resumed.
+S-14. The board's own headless Claude runs (a recap, the Radar's check, a handoff) are not the user's sessions: Claude
+      Code registers them as sessions while they run, and the board leaves out every one whose parent is the board.
+
+### Taking an object into work
+
+An object is handled in a session. Taking it into work is always the same three things: **a session**, **the
+object's context**, and **a task** (fix, review, answer, look into...).
+
+W-1. The board picks the session in this order:
+     1. a live session that works on the object: the context and the task are sent into it;
+     2. a closed session that worked on it: it is resumed, and gets the context and the task;
+     3. a new session: started where the object's work belongs (its repository, a clone or a worktree, by the
+        workspace settings), with the context and the task as its first message.
+     The user can always choose otherwise: a new session instead of an existing one, or another session.
+     When more than one session fits a step, the board does not guess: the user picks one.
+     On the board: the session button of a pull request, a mail or a list's item opens a menu of the sessions that
+     work on it, best first; each one can be opened, or sent the context and the task; and a new session.
+W-1a. Every way the board takes an object into a session sends the context and the task, whichever session it is:
+      a new one, one sent to, a closed one resumed for the object. Only "Go to the session" sends nothing: it shows
+      the session as it is.
+W-2. A mention is not enough to pick a session (M-2): only a session that works on the object.
+W-3. The object's context is built by the board from the source's facts: the object's identity and link, why it is
+     taken now (its reasons: "build failed: sonar", "unanswered threads: 1 (alice)"), and what the task needs (the
+     unanswered conversations, the failed checks, the mail's text). It is a snapshot, so it also says where the fresh
+     state is (the link, the pull request's number, the issue's key), for the session to read it again. Never a secret.
+     The task follows the role and what changed: a pull request I review is to be reviewed, not fixed; one that waits
+     for my review again (RAD-2 review_again) is to be checked against my earlier remarks and the changes since. Every
+     review task asks, besides the remarks, for a recommended verdict (approve, request changes, or comment only) and
+     why; an
+     item of a list opened as a new issue session carries the item (the question, the event) with the issue.
+W-4. A live session that is busy gets it when it is idle again; where nothing can be typed into it (the Claude app),
+     it gets it when its turn ends, or the user is given the text to paste. A task sent into a session that is in the
+     middle of other work says so at its start: it is the next task, after the current one.
+W-5. From then on the session works on the object (M-1): the link is kept by the board, not guessed again.
+     Taking the same object again leads to that session; it does not start a second one or send the task twice.
+W-5a. The board does not mark a task done: the source's facts do (the answer is in the thread, the check is green),
+     and the object's turn changes with them. A task with no such fact (look into a mail) ends when the user marks
+     the object seen.
+W-6. A closed session whose directory is gone is not resumed blindly: the user chooses to restore its worktree or to
+     start it in an empty one.
+
+### Splitting an object off a session (handover)
+
+A live session can come across an object that deserves its own session (an issue found while working on another
+one). The new session starts with a **handover context** the board builds from the parent session.
+
+W-7. The handover says why the object came up in the parent and what is known about it. The board shows a draft at
+     once (the parent's recap and the passages that mention the object) and replaces it with a summary written by a
+     fork of the parent, which knows its whole history; the parent itself is not touched.
+W-8. The new session works on the object (M-1); the parent keeps only a mention of it, unless it goes on working on
+     it too (by the same signs as any *works on* link).
+W-9. A fork of the history (the whole conversation copied into a new session) is a different thing: it continues the
+     same work in two ways, it does not split an object off.
+
+W-10. Resume an old closed session, or start a new one with a handover from it: the user chooses, the board suggests.
+      A resumed session sends its whole history to the model on every step after; a handover costs one read of it by
+      a cheap model. A closed session `handover_days` old (7) or more, or whose context was half full or more, is
+      marked "better handed over" and its handover is the button in front; else resuming is.
+
+### The sessions ask the board
+
+The board knows every session and what each one works on; a session alone knows only itself. The board gives the
+sessions tools (MCP) to ask it and to tell it, so two sessions do not do the same work without knowing it.
+
+MCP-1. The plugin brings the tools to every session; a session names no address and no token. The board knows which
+       session asks: the Claude Code process the tool server runs under, looked up at each call (a `/clear` or a
+       resume changes the session in the same process). When the board does not answer, a tool says so in plain
+       words and the session goes on. The tools ask the user no permission (the plugin's own hook allows them): they
+       read, or do what the user undoes on the board.
+MCP-2. **Who works on a key:** the live sessions other than the asking one that work on it (M-1, exactly as their
+       cards show), each with its name, its state and how long, its branch and pull requests; with none live, the
+       last closed one that worked on it, to resume. Nothing when no session did.
+MCP-3. Claude asks it once for a key the user gives it to work on, not for every key it meets. When another live
+       session works on the key, Claude tells the user and offers to go there, before it does any of the work.
+MCP-4. **Go there:** the board brings the session's tab forward, as a click on its card does (CARD-14). It is quick: one
+       long-lived script goes to iTerm2's tabs (tens of milliseconds, where a new script each time takes a few hundred),
+       started when the board is opened; if it fails, the slow way.
+MCP-5. **I take this key:** the asking session works on the key, as a link by hand (M-10): its card shows the key as
+       its own, and the user unlinks it there like any link by hand. When another live session works on the key too,
+       the link is still made, and the answer names that session.
+MCP-6. **What was done before:** to a session that does not work on the key yet, the answer of MCP-2 adds what the
+       other sessions that worked on the key (M-1, not those that only mention it) left about it: the user's notes and
+       Claude's away-summaries, newest last, as a session started from the task picker gets them.
+MCP-7. **What waits for me:** when the user asks, the live sessions that wait for the user, then what the Radar's
+       top holds (RAD-14): meetings, pull requests, mail, the lists' items that wait, less what the user marked seen
+       (M-9); each with its title and link, and the live session that works on it, if one does (M-1).
+
+### How today's verdicts map to the turn
+
+| Where | Verdict today | Turn |
+|-------|---------------|------|
+| My pull requests | `me` | mine |
+| | `incomplete` (draft, no reviewers) | mine |
+| | `checks` | machine |
+| | `review` | others |
+| | `ready` | mine (merging is my step) |
+| Pull requests I review | `me` | mine |
+| | `waiting_author` | others |
+| | `team` (enough approvals without me) | nobody |
+| | `bot` (the author is a bot) | mine (reason `bot`; the page sorts it lower) |
+| | `done` (I approved the head) | nobody |
+| Lists (Jira, GitHub, own) | `waits` | mine |
+| | `fyi`, `assigned`, `mine`, `involved` | nobody, with news |
+| Mail | a person wrote to me (MAIL-2) | mine |
+| | anything else | not on the board (MAIL-6) |
+| Slack, Linear | `me` (`urgent`) | mine |
+| | `dm`, `mention`, `thread`, `inbox`, `assigned` | nobody, with news |
+| Meetings | starting within `remind_minutes`, or running | mine |
+| | later | nobody |
+| Sessions | asks a question, waits for a permission | mine |
+| | busy | machine |
+| | done | nobody |
+
+## Sources
+
+The list of sources is open: each source is a plugin, and the board works with all of them through the same
+interfaces and the same common code.
+
+### Words
+
+- **Connection:** the way to one account of one service (Jira at an address, a GitHub login, a mailbox): its settings,
+  its credentials (as references), a test, and calls.
+- **Object source:** what uses a connection to find objects and their events (pull requests of Bitbucket, issues of
+  Jira, mail of a mailbox). One connection can serve several object sources.
+- **Query:** what an object source is asked, in the source's own language: JQL, a GitHub search, a Linear filter, a mail
+  folder.
+- **Event:** a change of an object: it appeared, a message came, its state or its checks changed.
+- **Consumer:** a part of the board that takes objects: the radar, the Tasks window, the context of a new session,
+  search, the links with sessions, news.
+
+### Rules
+
+SRC-1. A source is a plugin: a connection and the object sources on top of it. Adding one does not change the common
+       code. A plugin uses the standard library only and registers itself.
+SRC-2. A connection only connects (settings, credentials, test, calls). All object sources of one account use its one
+       connection; none has a client of its own.
+SRC-2a. Variants of one service are the connection's business: Jira Cloud and Jira Server/Data Center differ in the
+        API version, how a person is named (an account id or a user name) and how a mention is written; the connection
+        hides that, and object sources do not ask which variant it is.
+SRC-3. An object source declares the kinds of objects it gives and what it can do. `query` is required; `get` (one
+       object in full), `conversation` (the facts for the turn) and `events` are optional. Common code skips what a
+       source does not declare. The rules of a kind may require operations: pull requests need `conversation` and
+       checks.
+SRC-4. A query stays in the source's own language; the board does not invent a common one. A saved query (a list)
+       names its object source and its query.
+SRC-5. A source gives facts, not verdicts: the messages and who wrote them, bot or not, checks, reviews, state. Whose
+       turn it is, is decided by one common module for every source (M-4..M-6, CONV-1..CONV-3, PR-1..PR-6).
+SRC-6. Where the source does not push, events come from comparing a poll with the last snapshot, by one common diff.
+SRC-7. Every object is brought to one form: identity (connection and key), kind, link, title, people, times, state, facts.
+SRC-8. One pipeline for every source: poll, bring to the common form, events, merging duplicates, the turn, the
+       user's rules, consumers. Duplicates are merged before the turn, so the turn sees all the facts.
+SRC-9. Consumers subscribe by kind and condition; a source does not know its consumers. The Tasks window and the
+       context of a new session ask the same `query`.
+SRC-10. A source's error stays its own: it is shown on the source, the other sources go on, and the last good data stays
+        with its age.
+SRC-11. A notification about a known object (a robot's mail about a pull request or an issue) is not an object of its
+        own: the board shows the object, whose source already says what changed, and not the notification (MAIL-4).
+        A person's message about the object (a mail to me, a link in Slack) is a conversation of its own and stays.
+
+### Sources today
+
+As of 0.1.43.
+
+| Connection | Object sources | Consumers |
+|---|---|---|
+| Jira: Cloud or Server/Data Center (also Service Desk) | issues and their comments | Tasks window, session context, radar, lists |
+| Bitbucket: Server/Data Center (not Cloud) | pull requests | radar, sessions |
+| GitHub: github.com, through `gh` | pull requests, issues, projects | radar, sessions, Tasks window, session context, lists |
+| TeamCity | builds | the checks of pull requests |
+| Exchange | mail, meetings | radar, session context |
+| Gmail | mail | radar, session context |
+| iCal | meetings | radar |
+| Slack | messages | radar, session context, lists |
+| Linear | issues | radar, Tasks window, session context, lists |
+
+## Conversations: what waits for me
+
+Applies to every source with conversations: pull requests, Jira comments, Slack threads, mail.
+
+CONV-1. A conversation waits for me when its last word is someone else's. A source or a list may narrow this with
+        `ask_patterns`: then only a last word that asks something waits.
+CONV-2. A conversation does not wait when it is resolved on the platform, or when its last word is an ack, whoever
+        wrote it. With no `ack_patterns` set, an ack is a short reply (up to four words, no question mark) made only of
+        thanks, thank you, thx, ok, okay, LGTM, done, 👍, спасибо, ок, ага, понял, принято; a reply that starts with
+        thanks (thanks, thank you, спасибо, благодарю) is an ack at any length when it has no question mark and none of
+        but, please, also, но, однако, пожалуйста, ещё. Mentions and greetings (dear, hi, hello, привет, коллеги...) do
+        not count. The user's own list replaces these.
+CONV-3. A bot's word never waits for me, and it does not hide a person's word before it.
+
+In an issue (Jira, GitHub, Linear) the source also says whether the issue concerns me and whom each word mentions:
+
+CONV-4. An issue's conversation concerns me when I am its assignee or author, or I took part in it; there, words wait
+        by CONV-1. In any other issue only a word that mentions me waits.
+CONV-5. A word that mentions me waits even without a question: `ask_patterns` narrow only the words that do not.
+CONV-6. A word addressed to someone else (it mentions others and not me) does not wait for me.
+CONV-7. In a closed issue only a word that mentions me waits.
+CONV-8. `ask_patterns` are a setting of a source or a list: on by default for issues, Slack and Linear (only a word
+        that asks waits), off for pull requests. A source or a list without its own takes the Jira list's, else the
+        built-in ones; an empty list switches them off.
+
+- Given a Jira comment by a colleague after my last comment, it waits for me.
+- Given a list with `ask_patterns`, a comment "deployed to test" does not wait, "can you check it?" does.
+- Given a Slack thread where I wrote last, it does not wait.
+
+`tests/test_conformance.py` runs scenarios like these on every source that has conversations.
+
+## Pull requests: what waits for me
+
+Applies to Bitbucket and GitHub. PR-1..PR-3 are CONV-1..CONV-3 for pull requests. The platform decides what blocks the merge (approvals, required checks, conflicts);
+these rules decide which conversations wait for my answer.
+
+### PR-1. A conversation waits for me when the last word is someone else's
+
+- Given my pull request, when a reviewer writes in a conversation and I have not answered,
+  then it waits for me: "unanswered threads: 1 (reviewer)", and the PR is in "waits for me".
+- Given the same conversation, when I answer, then it no longer waits.
+- Given a reviewer's general comment (not on a line of code), the same holds: it is a conversation like a thread.
+  On GitHub, every comment by others after my last general comment counts.
+
+### PR-2. Resolved and acknowledged conversations do not wait
+
+- Given a conversation marked resolved on the platform, it does not wait.
+- Given a conversation whose last word is an ack, it does not wait, whoever wrote it.
+
+### PR-3. Bots do not ask
+
+- Given a general comment by a bot (CodeRabbit, SonarCloud, a CI report), it does not wait for me and does not hide
+  a person's comment before it.
+
+### PR-4. Review summaries count once per reviewer
+
+- Given review summaries (`summary_pattern`, e.g. "**Recommendation: REQUEST CHANGES**"), only each reviewer's
+  newest one counts, and it waits for me only when its verdict is in `summary_block`, I have not replied to it and no
+  commits were pushed after it.
+- Given a summary written by a bot (an AI reviewer), it counts like a person's: it is a verdict, not a word of a
+  conversation (CONV-3 does not apply to it).
+- Given GitHub, a summary is found in a review's text or in a comment of the conversation; there "replied" means I
+  wrote in the conversation or sent a review after it.
+
+### PR-5. Changes requested at the head wait for me
+
+- Given a reviewer who requested changes on the current head commit, the PR waits for me ("changes requested: name").
+- Given commits pushed after that, it waits for the reviewer instead ("re-review: name").
+
+### PR-6. Red checks wait for me
+
+Checks are everything the platform reports on the head commit: builds, tests, quality gates (SonarCloud...), other
+status checks.
+
+- Given my pull request, when a check on its head commit fails, then it waits for me ("build failed: name"),
+  whether or not the platform requires that check for the merge, and it is never "ready to merge".
+- Given checks still running and none failed, it waits for the checks ("build running").
+- Given a pull request I review, a red check is shown as a reason but does not move it into my queue: it is the
+  author's to fix.
+
+### PR-7. In a pull request I review, a conversation I am in waits for me
+
+- Given a pull request I review, a conversation waits for me (CONV-1..CONV-3) when I took part in it, or when someone
+  mentioned me (`@login`) after my last word in it; it moves the pull request into my queue whatever my review says
+  (also after I approved it). My review (an approval, or changes asked) given after the conversation's last word
+  answers it: only a word after my review waits for me.
+- Given a conversation between the author and other reviewers that I am not in and that does not mention me, it does
+  not wait for me.
+- Given GitHub, the pull requests I review are those my review is requested in and those I already reviewed.
+
+## Configuration
+
+How the user sets the board up, the first time and later, and what Claude knows to do it.
+
+### Words
+
+- **Config:** `config.json` in the board's data directory; the one place every setting lives.
+- **Settings:** the ⚙ window of the page, its tabs and fields.
+- **Configure skill:** the Claude Code skill that changes the config for the user (`/mycenter:configure`, and
+  `/mycenter:onboard` for the first setup), through `bin/mcconfig.py` only.
+- **Reference:** what the board knows about its own settings, in one place in the code: for every key its path, type,
+  default, allowed values, what it does in plain words, its place in Settings and an example; and recipes for the
+  common tasks ("hide reviews from bots", "connect Jira", "add a list").
+
+### Rules
+
+CFG-1. One config, three ways to it: the file, Settings, the configure skill. Settings and the skill write through one
+       gate: a change is checked before it is written, kept in the history with who made it and why, and can be undone.
+       A change of the file by hand is read at once, and its problems are shown on the page. A file that cannot be read
+       leaves the last good config working, and the board refuses changes through it until the file is fixed.
+CFG-2. Settings cover the common settings. Where a setting is easier with Claude (rules, lists, several sources at
+       once), Settings say so and offer Claude there.
+CFG-3. Claude can be asked from any place in Settings: a tab, a section, a field, a failed check, a source's error,
+       "why is this here". The session gets that place as context: the tab and the field, its current value, the error
+       or the item. Unsaved changes are saved first, so Claude sees what the user sees.
+CFG-4. Claude changes the config only through `mcconfig.py` and never sees a secret: secrets go in as references
+       (`keychain:NAME`, `$NAME`), and the user stores the value with one command outside the chat.
+CFG-5. The reference is the skill's knowledge. The skill reads only the part it needs (`mcconfig.py schema <section>`);
+       it holds no copy of the config's structure in its own text.
+CFG-6. The cheap way is the usual one: the first look (`overview`), the reference for the section, the change with its
+       check (`patch --test`); "why is this here" through `explain-*`. The skill reads the code only when these do not
+       answer, and such a case is a gap in the reference, to be filled.
+CFG-7. The reference is always current: a test fails when a key of the config or a field of Settings has no entry,
+       when an entry names a key that is gone, or when a skill names a key or a command that does not exist. The
+       README's table of keys agrees with the reference by the same test, or is made from it.
+CFG-8. Find, propose, then ask. Before any question the skill looks at what is known (`discover`: past sessions and
+       this computer; `choices`: the filters, boards, folders, labels and views the user already made in the sources)
+       and proposes from it. It asks only what it cannot find (a login, which of the found hosts is the user's), one
+       question at a time, with options to pick from.
+CFG-9. The skill speaks the user's language, not the config's: no JSON and no key names unless the user asks. Before a
+       change it says what will change on the board; after it, it shows the result (`preview-*`, `explain-*`: "these
+       12 issues now go to information").
+CFG-10. A change that moves items (rules, lists) is previewed before it is written; any change can be undone, and the
+        skill says how.
+
+CFG-11. The configure session runs on a model of its own, `configure_model` (default sonnet): it mostly calls the
+        tool, and a cheaper model is enough for that. An empty value leaves the user's default model.
+
+CFG-12. A change of the file by hand is in the history too ("by hand"), found when the board next looks at the
+        history or changes the config; it is undone like any other, and undoing a later change does not undo it.
+
+CFG-13. The configure session works in the board's data folder (`~/.mycenter`), not in the plugin's: that one is a new
+        folder with every version, and Claude would ask to trust each of them.
+
+## Mail
+
+The board is not a mail client. Mail is one more source of events for the Radar: a person wrote to me. Everything
+else about mail (reading it, sorting it, flagging, deleting, searching) is the mail client's.
+
+MAIL-1. The board reads the unread mail of the inbox of each mailbox (Exchange, Gmail) and never changes it: it does
+        not mark it read, flag, move or delete it.
+MAIL-2. A mail is a candidate when a person wrote it to me: one of my names (`my_names`, else the mailbox's) is in
+        "To", and the sender is not a robot (`robot_patterns`, else the built-in list: no-reply, notifications, Jira,
+        GitHub, TeamCity...). What passes and is not a person's (a mailing list, a vendor) is for the model check to
+        drop (RAD-4, RAD-5).
+MAIL-3. A candidate is a row of the strip: `message`, or `task_mail` when the model check says it asks me for new work
+        (RAD-2). It leaves when I read the mail in my mail client (RAD-8), or when I mark it seen.
+MAIL-4. A robot's mail is not shown anywhere. It only makes the board read pull requests and issues again sooner: the
+        object it is about shows its own news.
+MAIL-5. A mail is an object like the others on the strip: its menu opens it in the mail client, starts a session for
+        it or hands it to one; when its subject or text names an issue a live session works on, the row is marked with
+        that session (RAD-7 "In work").
+MAIL-6. There are no mail lists, mail rules, folders, labels or mail searches on the board, and no count of unread
+        mail: what is not a candidate is not on the board.
+
+## Session cards
+
+A card shows one session on the board: a live one in the grid, a closed one in the archive. This section says what a
+card holds, when, and what its parts do; sizes, colors and fonts are not part of it. The table at the end says where
+every part of the card before these rules went, so that nothing is lost.
+
+### Words
+
+- **Folded / open:** a card shows a fixed set of parts until the user opens it; an open card shows everything.
+- **View:** huge, big, small or list: how much of the same parts a folded card shows (keys 1–4); or the map (key 5),
+  which shows one session or object in focus and its links, under a navigator of the sessions.
+- **Head:** the session's name, its turn with the time in it, its alerts and its menu.
+- **"You":** the user's last request to the session, in one line.
+- **"Now":** what the session does now, or what it wants, by its turn.
+- **Tree:** the session's objects as nodes: a task, its branch, the branch's pull requests and build chains, and groups.
+- **Summary line:** the tree's roots in one line, with the state of what is under them.
+
+### What a card holds
+
+CARD-1. A folded card answers two questions: does the session need me, and what is it about. It holds the head (one
+        line), "You" (one line), "Now" (the room left) and the summary line (one line), each cut to its lines;
+        everything else is in the open card. All folded cards of a view are one height, whatever they hold.
+CARD-2. The views differ only in the cards' height, so in how much "Now" gets: it takes the room the card has left
+        (list none: the head and the summary line in one row; a row with no objects of its own shows Claude's words
+        there instead, as "Now" would begin or end). The archive's card is held to the same rules, with a closed session's parts.
+        "Fill the screen" (key 6) has no height of its own: the sessions' cards share the room under their title, in as
+        many columns and rows as keep them near the usual shape, all folded; the archive is below the screen's edge and
+        "Radar" scrolls in its column. A card too low drops "Now" first, then "You", then the summary line, down to its
+        head (the name and the state); with more cards than that fits, the page scrolls. The grid is counted again only
+        when the number of cards or the room changes.
+CARD-3. Alerts are the facts that need the user, as marks in the head's line, each named in its tooltip: a context half full or more, quiet (M-11), better
+        handed over (W-10, a closed session), snoozed until (M-9), commands queued for the session, background
+        tasks (marked forgotten after 3 hours). The other attributes (directory, model, effort, age, version) are in
+        the open card only.
+CARD-4. "Now" follows the session's own turn (M-8): busy, the step that runs (the tool and what it runs on: the command,
+        the file) and for how long, at the bottom of "Now" with Claude's words of this turn above it (none from before
+        the last prompt: "You" stands above them); mine, Claude's question or the permission it waits for (the tool
+        and its input); done, the result. A short "You" (a reply such as "yes", "go on") has above it, faded, the end
+        of what Claude said before it, in the terminal's order, while Claude has said nothing since.
+CARD-5. The question and the result are taken from Claude's words, without a model: the recap Claude Code wrote when it
+        is newer than the last text; else, for a question, the last paragraph of the last text that ends with "?"; else
+        the last paragraph. A question is read from its end: "Now" shows the end of the text that ends with it (the recap
+        after the last text), what led to it above, as far as the card has room. A result is read from its start: the
+        recap first, then the last text from its beginning, where Claude puts the result, cut at the bottom. The whole
+        text is in the open card.
+CARD-6. A reply to a session is on demand: "Reply…" in a card's menu, and a ↵ in the head of a card whose session waits
+        for me, open a one-line box; Enter sends the reply the way an "Ask Claude" goes: typed into the session's tab
+        once its input box is emptied (S-10), queued while it is busy, and for a session in the Claude app put on the
+        clipboard with the app opening the session. The card itself keeps all its lines for "Now".
+
+### The objects of a card
+
+CARD-7. The server decides each object's role for the card, once, and the page draws it: **own** (the session works on
+        it, M-1; a pull request of its branch, or one it created that is open or that it names), **has its own
+        session** (another session carries it), **mention** (M-2), **hidden** (M-10). An object has one role on a card.
+CARD-8. The objects form a tree. An own task is a root; under it its branch (its key in the branch's name, or the
+        session's branch when the task is linked by hand); under the branch its pull requests and build chains; under a
+        chain its builds. An own object with no task (a pull request, a mail, a Jira question carried by M-1) is a root
+        of its own. Then the groups: done (the finished roots, a closed issue or a merged or closed pull request, when
+        there are two or more of them), with sessions of their own, mentions, hidden.
+CARD-9. The summary line shows the roots and what under them needs a look: a pull request or a question whose turn is
+        mine, a branch with no pull request yet, a red or running chain, and how many objects each group holds. It is the same in every view, the archive
+        included.
+CARD-10. The open card shows the tree; each node and group folds. Every group is folded at first. What is open
+         is kept in the browser.
+CARD-11. The objects M-1 gives a session are nodes of its tree, not blocks of their own; their turn raises the
+         session's as M-8 says. Their actions (ask Claude, open, seen) are in the node's
+         menu.
+CARD-12. What can be done with a node follows its role (the table). Any task or pull request can be split off, not
+         only one the board's pull request list knows. A branch and a build only open.
+
+| Role | Actions |
+|------|---------|
+| own | open; unlink a task linked by hand (M-10) |
+| has its own session | open; go to that session (live: its tab, closed: resumed); hide |
+| mention | open; make it own (link by hand, M-10); split off into a new session (W-7); hide |
+| hidden | show again, one or all |
+
+CARD-23. A node shows its object's title to the right of its key: an issue's summary and state from its tracker, a pull
+         request's title; an issue done in its tracker is dimmed. In a group each object is a line of its own, with its
+         title. Titles come in the background (an issue from its Jira, one search per instance; a pull request from the
+         board's list or its branch's lookup, else by its own link with how it ended, merged or declined) and are kept
+         an hour; a card never waits for them, and a node whose title is not known yet shows its key alone; an issue its
+         tracker says it has not shows "not in the tracker" (a tracker that could not be asked is asked again later).
+         The summary line keeps the keys; a title is its tooltip.
+CARD-13. The pull requests and builds of a branch are looked up for every branch but `master` and `main`, the same
+         branches the tree leaves out.
+
+### Clicks and menus
+
+CARD-14. A click on a live session's card goes to the session (its tab, or the Claude app), at once: no double click
+         waits behind it. A right click, or the ⋯ that shows on hover, opens its menu where the pointer is; it is so on
+         a row of the Radar too (RAD-11g). It is so in every view; a card of the archive resumes its session on a
+         click. The fold mark still folds and opens. Selecting text is not a click; a link, a button and a node do
+         their own. Enter in the search goes to the one session found. One click is enough when the browser is in
+         the back too: the board draws the cards again only after the mouse is released, and only the cards that
+         changed are taken out (one taken out under a press loses the click).
+CARD-15. A card's menu holds what the user does often, in three groups. The agent: open in it (what a click does,
+         named after the agent: "Open in Claude"), reply to it (CARD-6), show on the map (CARD-28: the map with the
+         session in focus), fold or unfold. The card: a note, rename, the color, link a task (M-10), the properties.
+         Out of sight: snooze in one line (1 hour, 3 hours, tomorrow 10:00) or, snoozed, until when and wake (M-9);
+         close. The properties window keeps the rest: the model, the effort, compact, the queue, the details. It has no
+         head: it is opened from the card that names the session.
+CARD-16. One button folds every open card.
+
+### The map
+
+CARD-21. The map is a view of the sessions like the others (key 5; its button or 5 again goes back to the view
+         before): a focus (CARD-28) under a navigator of the
+         sessions (CARD-31), drawn from the same roles and trees (CARD-7, CARD-8). Sessions and objects are nodes,
+         each once, with a line to every session it is linked to, of two kinds told apart by colour and dashes: the
+         session works on it, or only mentions it (that another session works on it shows by that session's line). Lines that meet a box on one side are spread along it, so they do not
+         merge. The map shows no archive under it.
+CARD-22. The map does not move by itself (CARD-17): places change only when the focus changes (CARD-28, CARD-30) or a
+         session in it comes or goes (or once, when a title that came later needs more room), and the nodes glide to
+         them in a moment (with "reduce motion" set in the system they jump); a new object takes a free place and moves
+         nothing else; a change inside a session changes what a node says. A click on a session goes to it (CARD-14); an
+         object has its node's menu (CARD-12).
+CARD-26. The map takes the screen below its top (at least 360 px), the focus fitted in its middle; the wheel scrolls the
+         page as anywhere else. The user can zoom the map (a pinch, Ctrl or ⌘ with the wheel, the keys + and −, the
+         buttons in its corner) and move it (drag its free space); a button fits the whole focus. The zoom and the place
+         hold until the focus changes; the map is never zoomed or moved by itself, and CARD-20 does not scroll inside
+         it.
+CARD-27. The pointer over a node lights it, its lines and the nodes they lead to, and dims the rest; over a line, it
+         lights the line and its two ends and tells what they are and how they are linked; nothing moves.
+CARD-28. The map shows a focus: one node and its links, and nothing else. A session in focus brings all its tasks and
+         pull requests (shared or not), its branches that have no pull request yet (with the state of their builds),
+         and every live session linked to them; a task or pull request in focus brings its
+         live sessions. A closed session is history and is not drawn: the chip of a task it worked on points to it (↗),
+         and the chip's menu goes there. It is drawn as a flower: the node in focus in the middle, its objects (a
+         task's: its sessions) branching out to both sides, each as wide as its text needs ("[KEY] its title" in one
+         line, the title going on to a second line when it does not fit, the two lines balanced so the box is a
+         rectangle, the line meeting the key), labels pointing outwards, those that lead to the same other session
+         together on one side; each other session beyond them, level with its objects; no two boxes overlap, and the
+         same focus gives the same flower. When the focus changes, the nodes in both glide to their new places and the
+         view fits the new focus. The user puts a node in focus by its ◎, the "focus" item of its menu or the navigator
+         (CARD-31); above the map the trail of the earlier focuses leads back to any of them. A click on a node still
+         goes to the session (CARD-14). With nothing in focus it is the session of the terminal's current tab, else the
+         last focus, else the first session that waits for the user.
+CARD-29. A node shows its state without moving: a done task is dimmed; a session that waits for the
+         user is marked, on the map and in the navigator, by a soft pulse (none with "reduce motion").
+CARD-30. The focus follows the session of the terminal's current tab, at once, also when the terminal is not the front
+         window: the map on a second screen follows the work; there is no switch for it. It follows only where the board knows the tab (iTerm2); a current tab with no
+         Claude session keeps the focus; a change waits while a menu is open. A node the user puts in focus holds
+         until the terminal's tab changes. When the session in focus is gone, the focus is chosen again as CARD-28
+         says.
+CARD-31. The navigator is a strip at the top of the map with a small tile for each live session, in the cards' order
+         (CARD-18): its color, its name, a mark when it waits for the user. The session in focus is outlined; the
+         sessions that share objects with the focus are lit, so what the current work touches is seen at once. A click
+         on a tile puts its session in focus; it does not go to the session. The strip's height depends only on the
+         number of sessions.
+CARD-32. The legend in the map's corner names the kinds of line. As in Grafana: a click on a kind shows only its lines
+         (and the objects and sessions left with no line to the focus are hidden), a click on the only kind shown shows
+         all again; with ⌘ or Ctrl a click adds the kind to those shown or takes it away. The choice is remembered in
+         the browser.
+
+### The screen stays still
+
+A board that moves by itself cannot be worked with: a card under the pointer must not slip away.
+
+CARD-17. A card's size and place change only by the user's action (open or close a card, change the view, collapse
+         all) or when a session comes or goes. A change inside a session (a new answer, an alert, its turn) changes
+         what the card says, not its size or place; only an open card whose text got shorter gets shorter with it, so
+         it never stands half empty (a longer text scrolls inside it).
+CARD-18. Cards keep their order: the terminal's tab order where the board knows it, else the order the sessions came
+         in; a new session's card comes at the end. A change of turn does not move a card: "waits for me" is shown by
+         the card, not by its place.
+CARD-19. A card the user opened stays open until the user closes it (or collapses all); a session that moves on does
+         not fold it.
+CARD-20. The page scrolls by itself only to the terminal's current tab, when the user switched tabs there and has not
+         touched the board for 20 seconds. The current tab's card is outlined; no other mark in it says so.
+
+### Today's card in the new one
+
+| Today | In the new card |
+|-------|-----------------|
+| name, turn and time, the dot of "waits for me" | the head |
+| the current terminal tab, the Claude app, a setup session, the busy progress bar | kept as they are |
+| the folded card's warnings line (context, snoozed, queue) | alerts, as marks in the head (CARD-3) |
+| background tasks | an alert; the list in the open card |
+| ⚙ properties | the card's menu and the properties window (CARD-15) |
+| ⏻ close | the card's menu (CARD-15) |
+| the busy activity and its task | "Now" (CARD-4) and "You" |
+| Claude's last text, the recap ("where it stopped") | "Now" (CARD-5); the whole text in the open card |
+| the last request in an open or huge card | "You" |
+| pull request blocks with their reasons, ask, open, ✕, ✉ N | nodes (CARD-11); reasons in the node, the rest in its menu |
+| Jira question blocks, mail lines | nodes (CARD-11) |
+| chips of tasks, pull requests, the branch, builds | the tree and the summary line (CARD-8, CARD-9) |
+| a chip's ⋯ menu | a node's menu (CARD-12) |
+| a build chain's graph | a chain node's builds (CARD-8) |
+| "+N", "hidden: N" | the groups (CARD-8, CARD-12) |
+| the open card's properties line | the open card |
+| an archive card's rename, fork, note | its menu (CARD-15) |
+| a closing card, a new session's placeholder card | kept as they are |
+
+### Open questions
+
+- **Push instead of polling.** The page asks for the state every 3 seconds; only the terminal's current tab is pushed.
+- **A question by its "?".** A session's turn is mine when Claude's text ends with "?" (`core.classify`), and CARD-5
+  finds the question the same way: both guess. Is there a surer sign from Claude Code?
+- **"Now" by a model.** A cheap model could write the question or the result after each answer: better words, but it
+  costs and it is late.
+- **Answering a permission from the card.** Yes and no buttons would type into a live prompt, which the reply box
+  (CARD-6) does not do.
+- **Closing a session in the Claude app.** The board cannot type `/exit` there; CARD-15 offers close only where it can.
+
+## Radar
+
+The Radar is the column of what waits for me to act: someone wants my review, a person asked me something, a task
+came to me, a meeting starts, my pull request is stuck. Its **top**, a strip in time (RAD-10), holds only such actions; under it
+are three folded **tails** of what left it (RAD-12). There are no lists to look through: what wants nothing from me is
+not on the Radar.
+
+### Words
+
+- **Radar item:** one object that waits for an action of mine, with the events that are why.
+- **Event:** what happened that may want an action of mine. Each has a kind (RAD-2).
+- **Coarse filter:** rules that pick candidates cheaply. They may let through too much, never too little.
+- **Model check:** a cheap Claude model reads a candidate and says whether it wants an answer or a reaction from me,
+  and which, in a few words.
+
+### What comes into the Radar
+
+RAD-1. An item of the Radar is an action of mine that someone or something waits for. One object is one item, with all
+       its events as its reasons, and the item names the action ("Answer", "Review", "Merge").
+RAD-2. The kinds of events:
+
+| Kind | Action | Comes when | Leaves when |
+|------|--------|------------|-------------|
+| `answer` | Answer | in a conversation the last word is a person's, to me or about my object, and asks (CONV-1..CONV-7) | I answer; an ack; the conversation is resolved or the object closed |
+| `message` | Read, answer | a person writes to me personally: a direct message, a mail with me in "To" | I answer or read it |
+| `review` | Review | I am a reviewer of a person's pull request, I have not reviewed its head, and it does not have enough approvals without me; on the strip when it is mine to take: I am asked myself and no other person has approved it or asked for changes yet, or I am in it already (`review_again`, a conversation asks me). Else it goes to the tail "Others review" (RAD-12): another person reviews it, or it asks a team I am in, not me | I approve or ask for changes; I am removed; it is closed |
+| `review_again` | Review again | after my "changes requested" the author pushed, or answered my threads; or a review that was done or left my list (a comment, an approval) waits for me again (asked again, pushed after my approval): it sits on the strip from when the board saw it come back, marked "Waits for your review again" | as `review` |
+| `my_pr` | Fix | my pull request waits for me (PR-1..PR-6): red checks, a conflict, changes requested, unanswered threads | the reason is gone |
+| `my_pr_ready` | Merge | my pull request has its approvals and green checks: only merging is left | it is merged or closed |
+| `task_new` | Take, answer | an issue came to me: assigned to me or created for me by someone else | I open it or take it into work; it is reassigned or closed |
+| `task_asks` | React | in an issue of mine (assigned to me, reported by me, or one I take part in) someone wants a reaction: a question, a request, a change that returns it to me (reopened, "need info") | I react: a comment, a change of the issue |
+| `task_mail` | Take, answer | a person asks me by mail or message to do something new | I take it, answer, or mark it seen |
+| `meeting_soon` | Join | a meeting I accepted starts within `remind_minutes`, or runs | it ends |
+| `meeting_invite` | Answer the invitation | an invitation I have not answered | I answer; the meeting passes |
+
+RAD-3. Never on the Radar: pull requests of bots and those with enough approvals without me or approved by me, my own
+       pull requests that wait for others, news and words for information, my own actions, mailing lists and vendors'
+       mail, robots' notifications, a notification about an object the board shows (RAD-6), a failed build (a red
+       check of my pull request is `my_pr`; a build is seen on its session's card and the map).
+
+### How an event is found
+
+RAD-4. Where words decide (`answer`, `message`, `task_asks`, `task_mail`), two steps: the coarse filter picks the
+       candidates (from a person, to me or about my object, not an ack), then the model check decides for each one
+       whether it wants an answer or a reaction from me, and names it in a few words. The other kinds are facts of
+       their source (reviewers, checks, times) and the rules alone decide them.
+RAD-5. The model sees only candidates, once per change of the object (its signature), and its verdict is kept until
+       the object changes. It reads what the source shows the user (the mail's text, the comment), so it is on only
+       where the user turned it on. With the model off or failing, the coarse filter's verdict stands, and the item
+       says it was not checked.
+RAD-6. A notification about an object the board shows (an issue tracker's mail about an issue, a mail about a pull
+       request) is not an item of its own, nor a part of the object: the board does not show it (SRC-11, MAIL-4).
+
+### Leaving the top
+
+An item leaves the top in one of the ways below. Each way says where the item goes and what brings it back; nothing
+leaves without a trace, and what I did by hand I can undo.
+
+RAD-7. The ways out:
+
+| Way | Who | Where it goes | Comes back to the top |
+|-----|-----|---------------|-----------------------|
+| **Done:** the action is done, by the source's facts (RAD-2, "Leaves when"): I answered, reviewed, merged, fixed, answered the invitation | me, in the source | stays in its place on the strip, faded, until it passes the strip's end; out at once when I hide what is done | with a new event of the object |
+| **Gone:** the object is closed, merged or deleted, or it is not mine any more (I was removed as a reviewer, the issue was reassigned), or the meeting passed | others, the source | out of the Radar | with a new event that makes it mine again |
+| **Seen:** I mark that I saw it and there is nothing to do (M-9) | me, on the board | stays in its place, faded, as done; the tail "Seen" when I hide what is done, or after the strip's end | with its next news; a mark older than 30 days is forgotten |
+| **Later:** I put it off until a time (in an hour, this evening, tomorrow morning, Monday) | me, on the board | the tail "Later", with the time | at that time, or earlier with its next news: at "now" |
+| **In work:** a live session works on the object (M-1) | me, by taking it into work | does not leave: it stays on the strip, marked with the session's color, and its menu has the session's button (go there, send to it); the session's card shows it too | — |
+| **Old:** its last event passed the strip's end, `radar.days` (7) ago | the board | the tail "Waiting long" (done ones: out of the Radar) | with its next news |
+| **Not an action:** the model check found no answer or reaction wanted (RAD-4) | the board | the tail "Not an action", with the model's words: a mistake is corrected from there ("always wait for me") | with its next news, checked again |
+| **Set aside:** its kind is off in Settings, or a rule of mine hides it or makes it information (RAD-13) | me, in Settings | out of the Radar | when I change the setting |
+
+RAD-8. Opening an item's link is not its action: the item stays on the top until the action is done, except where
+       opening is the action itself: `message` leaves when I read it, `task_new` when I open the issue on the board (or
+       take it into work); its next news brings it back.
+RAD-8a. A mail I read leaves the Radar at once, not faded: reading it was its action, and the board keeps no copy of
+        mail (MAIL-1).
+RAD-9. Leaving the top by hand (seen, later) is undone with one click, on the strip or in its tail: the item is bright
+       on the strip again at once.
+
+### The strip
+
+RAD-10. The top is a strip in time, like a feed: the newest on top. Each object is one row, at the time of its last
+        event; a new event moves it up to "now" (its events are its reasons, not rows of their own). The strip goes back
+        `radar.days` (7); what passes its end leaves (RAD-7, "Old").
+RAD-10a. Above a "now" line the near future: today's meetings that need me (RAD-2 `meeting_soon`, `meeting_invite`),
+        by their start; a meeting that runs sits at "now" until it ends.
+RAD-10b. A scale at the side marks the time: the future's hours, now, the past hours, today, yesterday, the days of the
+        week. It is compressed: the last hours take more room than the older days, so today does not shrink into the
+        first rows.
+RAD-10c. What kind of action a row wants is its icon and color (RAD-11d), not a group: the strip has no groups.
+RAD-10d. A legend under the strip names each action with its icon and the count of its rows. As on the map (CARD-32):
+        a click on one shows only that action's rows, a click on the only one shown shows all again, and with ⌘ or Ctrl
+        a click adds it or takes it away. It is the viewer's own view: it changes nothing in the settings (RAD-13) and
+        nothing for the sessions' tool.
+RAD-11. One form for an object that waits for me, wherever the board shows it: a row on the strip or in a tail, an
+        object in a session card, a line in the answer of "what waits for me". The same parts in the same order: the
+        action's icon, the object's key and title, one line of who and why (the model's words where it checked), the
+        age, and the buttons. The places differ only in how much of the line fits.
+RAD-11g. A row is one line: the action's icon, the key, the title and the age. Who and why is the row's tip. A click
+        on the row always takes it to its session with the row's task (W-1a), as a click on a card goes to its session
+        (CARD-14): the live session that works on it is handed the task and gone to (once for each state of the row: a
+        second click on the same row only goes there, something new on it sends the task again); else a closed one
+        resumed with the task; else a new session with the task, started a moment later with a Cancel in
+        the toast. A meeting is joined instead. Where there is nowhere to go (a done row with no live session, a
+        meeting with no link) the click opens the menu. A right click, or the ⋯ that shows on hover, opens its menu:
+        what the row wants and why in words on top, then who said what, then its items (RAD-11c), snooze in one line
+        as on a card (CARD-15). The key and the title's link open the object. A faded row (done, seen) is the same,
+        dimmed.
+RAD-11a. The same words for every source: the action and its reasons come from one dictionary ("Answer", "Review",
+        "red checks"); the source is only a small mark (its icon and name), never a layout of its own.
+RAD-11b. The same time everywhere: an age as "5 min", "3 h", "2 d"; an item bound to a time shows the time ("in 10
+        min", "until 15:00").
+RAD-11c. The same items in the same order, in words that say what each does: open it (the PR, the issue, the mail;
+        a meeting: join, its calendar); go to the live session that works on it, hand it to that session, resume a
+        closed one, a new session for it; why it is here (Claude explains), and "not right, items like this: always
+        wait for me, are for information, are hidden" (Claude makes the rule); seen. An item that does not apply is left out; another one
+        does not take its place.
+RAD-11d. One meaning per icon and color on the Radar: the icon says what to do (answer ↩, review 👁, fix my pull
+        request 🔧, read a message ✉, a meeting 📅), not what the object is; a color is the action's group. A session's
+        card and the map show the object's state instead (a pull request's dot: waits for me, in review, checks, ready):
+        there the state is what is worth seeing. News is one mark (a dot) everywhere; seen and later are one mark each.
+RAD-11e. A tail is one folded line, its name and its count; open, it holds rows of RAD-11, faded.
+RAD-11f. The look comes from the theme's tokens alone: no source and no kind of event has colors, fonts or shapes of
+        its own, so every theme draws every item.
+RAD-12. Under the strip, its tails, each shown when it holds something: "Others review" (a review someone else is on,
+        or asked of a team: who does what, "Pavel asked for changes"), "Waiting long" (still waits, past the strip's
+        end), "Not an action" (the model check dropped it), "Later" (put off), "Seen" (marked seen, when it is not on the
+        strip). Nothing else is under the strip. A review in "Others review" goes up to the strip when it becomes mine:
+        I am asked again myself, or a conversation asks me.
+
+### Settings
+
+RAD-13. The Radar is set in Settings: each action (answer, review, my pull requests, messages, meetings) on the strip
+        or off; the model check on or off, and its model; `radar.days`, the strip's length; whether done and seen stay
+        faded or hide. Defaults: every action on, the model check on, `radar.days` 7, done and seen stay faded. The kinds
+        of event inside an action (RAD-2) are not set one by one.
+RAD-14. The board decides the top once, on the server: the page and the tool "what waits for me" (MCP-7) show the same.
+
+### The sessions feed
+
+REC-1. Under the Radar, in its own pane, a feed of what the sessions did: a recap of a session in three lines, written by
+       a cheap model (`radar.model`, haiku by default): the task (what the session works on), done (what it did
+       lately), next (what is left, or what it waits for from me). On by default; `radar.recaps` false turns it off.
+REC-2. A live session is recapped when its turn has ended and it has said something new (a new text or a new prompt)
+       since its last recap, at most once in five minutes. The model reads its first prompt, the end of its
+       conversation (my prompts and its texts, no tools) and its last recap. Several sessions go in one call, in the
+       background; a failed call is tried again when the session next says something new.
+REC-3. The feed is its own pane under the Radar, with its title; the handle between them sets its height (a double
+       click: the default). It is in time, newest on top, and keeps seven days: one entry per session, its newest
+       recap, with when, the session's name and color, and the three lines. A click on an entry goes to the session
+       (CARD-14); one of a closed session resumes it.
+REC-5. A live session's card shows its newest recap on top, when it has one (each line with a flat mark of one color: a
+       crosshair the task, a check done, a question mark next; the word in its tip); with none (the feed off, no turn ended
+       yet) the card is as before. A big or huge card: the task in a line, done and next in two lines each, Claude's
+       words under them in the room left. A small card: the three, no words of Claude (a working session keeps its
+       running step). A row of the list: what is next, in place of Claude's last
+       words. A recap the session has gone on from (it works, or it wrote again) shows its age.
+       Done and next take two lines each. With no room, a card gives up Claude's words first (a working one keeps its
+       step), then the recap takes a line each; a waiting card keeps two lines of its question and its recap takes a
+       line each (room for one line of the question: its start; for none: its head alone says it waits). A card that waits for my answer shows the whole recap with the question under it: Claude's
+       last paragraph only (the recap says what came before), as any words under a recap: a size smaller, a shade
+       quieter, fading in from above. The card's head
+       stands apart from what is in it, and the recap from the session's words under it (a dashed line; the words a
+       shade quieter), as in the feed; an open card too.
+REC-6. The recap also says whom the session waits for now: me (a question, a decision, my answer or OK), someone or
+       something else (tests, a build, a reviewer, another person, an agent, a release), or nothing (its work is
+       done). While the recap is fresh (the session has said nothing since) and says it does not wait for me, an object
+       of its card that waits for me (M-8: a pull request, a list's item, a mail) does not make the card wait for me:
+       the object keeps its own mark, and the Radar its row. With no recap, or an old one, M-8 stands. A recap written before
+       it said whom the session waits for is written again once.
+REC-7. On the Radar, what a live session works on (its card's object) while its fresh recap says it waits for someone
+       or something else, or for nothing, goes to the tail "In work", out of the top: the top keeps what waits for my
+       action and nobody has taken. It goes back up when the session waits for me, says something new, or is gone.
+REC-4. A new recap of a session replaces its entry and takes it to the top: one session does not fill the feed. The
+       entry keeps its earlier steps (when, what was done): "+N" opens them, so how the work went is still there.
+
+## Gaps
+
+Where sources differ today; each is a candidate for the next piece of work.
+
+G1–G40 are closed: the code does what the rules say. A new gap gets a row here:
+
+| # | Rule | Gap |
+|---|------|-----|

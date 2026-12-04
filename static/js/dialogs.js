@@ -1,0 +1,316 @@
+// dialogs
+document.querySelectorAll("[data-close]").forEach(b => b.onclick = () => b.closest("dialog").close());
+async function loadProjects() {
+  const ps = await api("/api/projects");
+  $("projList").replaceChildren(...ps.map(p => el("option", {value: p})));
+}
+// one "new session" button: the task picker (with "blank, no task" in it), or the blank form when no picker is configured
+const openBlank = () => { $("nCwd").value = ""; $("nName").value = ""; $("nPrompt").value = ""; $("nPlace").checked = true; $("nGo").dataset.key = ""; $("dNew").showModal(); };
+$("nCwd").onfocus = () => { $("nDir").checked = true; };
+$("bNew").onclick = () => CFG && CFG.picker === false ? openBlank() : openPicker();
+$("nGo").onclick = () => opApi("/api/new", {place: $("nPlace").checked, key: $("nGo").dataset.key || "", cwd: $("nCwd").value, name: $("nName").value, prompt: $("nPrompt").value}, {kind: "new", title: $("nName").value || $("nCwd").value.split("/").filter(Boolean).pop()})
+  .then(() => { $("dNew").close(); toast(openingMsg()); }).catch(x => toast(x.message));
+
+// ---- task picker: groups from the config ("picker") -> go to the task's session or create one
+let TASKS = null;
+const CAT = {done: "var(--done)", indeterminate: "var(--busy)", new: "var(--muted)"};
+function showList(on) {
+  $("jList").style.display = on ? "" : "none"; $("jKey").style.display = on ? "" : "none";
+  $("jInfo").style.display = on ? "none" : ""; $("jGo").style.display = on ? "none" : ""; $("jBack").style.display = on ? "none" : "";
+}
+async function loadTasks(force) {
+  $("jSub").textContent = t("loading");
+  try { TASKS = await api("/api/tasks" + (force ? "?force=1" : "")); renderTasks(); }
+  catch (x) { $("jSub").textContent = ""; toast(x.message); }
+}
+function sessAction(ss) {
+  return () => openSession(ss).then(ok => ok !== false && $("dJira").close());
+}
+function taskRow(t) {
+  const tr = (...a) => window.t(...a);
+  const best = t.sessions[0];
+  const main = best ? sessAction(best) : (t.src || "jira") === "jira" ? () => openCreate(t.key, t._g) : () => startTask(t);
+  const extra = [...t.sessions.slice(1), ...t.mentions];
+  const row = el("div", {class: "pk-row", tabindex: 0, onclick: ev => { if (!ev.target.closest("button,a,details")) main(); },
+                         onkeydown: ev => { if (ev.key === "Enter") main(); }},
+    el("span", {class: "pk-st", text: t.status, style: "color:" + (CAT[t.category] || "var(--muted)")}),
+    el("a", {class: "pk-key", href: t.url, target: "_blank", text: t.key}),
+    el("span", {class: "pk-sum", text: t.summary, title: t.summary}),
+    el("span", {class: "pk-act"},
+      best ? el("button", {class: "primary", text: (best.live ? "→ " : "↻ ") + (best.name || tr("session")),
+                           title: best.live ? tr("goLiveTip") : tr("resumeArchTip"), onclick: main})
+           : el("button", {text: tr("create"), onclick: main}),
+      !best && t.mentions[0] && t.mentions[0].live
+        ? el("button", {text: "→ " + (t.mentions[0].name || tr("session")), title: tr("mentionTip"), onclick: sessAction(t.mentions[0])}) : null,
+      extra.length || best ? el("details", {class: "pk-more", ontoggle: placeMenu}, el("summary", {text: "⋯"}),
+        el("div", {class: "pk-menu"},
+          best ? el("button", {text: tr("newSessionItem"), onclick: () => openCreate(t.key, t._g)}) : null,
+          extra.map(ss => el("button", {text: (ss.live ? "→ " : "↻ ") + (ss.name || ss.sid.slice(0, 8)) +
+            (t.mentions.includes(ss) ? tr("mentions") : ""), onclick: sessAction(ss)})),
+          t.n_mentions > t.mentions.length ? el("span", {class: "meta", text: tr("mentionedMore", t.n_mentions - t.mentions.length)}) : null)) : null));
+  if (best && best.live && best.color) row.style.boxShadow = "inset 3px 0 0 " + (COLORS[best.color] || best.color);
+  row.dataset.hay = (t.key + " " + t.summary + " " + t.status + " " + t.sessions.map(x => x.name).join(" ")).toLowerCase();
+  return row;
+}
+// the "⋯" menu floats over the dialog (fixed position), so it is never clipped by the scrolling list
+function placeMenu(ev) {
+  const d = ev.target;
+  if (!d.open) return;
+  document.querySelectorAll("#dJira details.pk-more[open]").forEach(o => { if (o !== d) o.open = false; });
+  const r = d.querySelector("summary").getBoundingClientRect(), m = d.querySelector(".pk-menu");
+  m.style.right = Math.max(8, innerWidth - r.right) + "px";
+  m.style.top = m.style.bottom = "";
+  if (r.bottom + m.offsetHeight + 8 > innerHeight) m.style.bottom = (innerHeight - r.top + 2) + "px";
+  else m.style.top = (r.bottom + 2) + "px";
+}
+function closeMenus(ev) {
+  document.querySelectorAll("#dJira details.pk-more[open]").forEach(o => { if (!ev || !o.contains(ev.target)) o.open = false; });
+}
+function startTask(it) {  // a GitHub or Linear task: the board finds its folder, or asks for one
+  opApi("/api/tasks/start", {src: it.src, key: it.key, url: it.url, summary: it.summary, repo: it.repo, slug: it.slug}, {kind: "new", title: it.key + " " + (it.summary || "")}).then(r => {
+    if (r.result === "choose_dir") { $("dJira").close(); $("nCwd").value = ""; $("nPlace").checked = true; $("nGo").dataset.key = r.key || ""; $("nName").value = r.name || ""; $("nPrompt").value = r.text; $("dNew").showModal(); toast(t("needDir")); return; }
+    $("dJira").close();
+    if (r.result === "in_app") return askInApp(r);
+    toast(openingMsg());
+  }).catch(x => toast(x.message));
+}
+const taskId = i => (i.src || "jira") + ":" + i.key;  // a Linear key can look like a Jira one
+function groupTitle(g) {  // a group without its own title: what it shows, and where
+  const a = g.auto || {};
+  const what = a.show === "sprint" ? (a.source === "linear" ? t("tshow_cycle") : a.source === "github" ? (a.sprint && a.sprint !== "—" ? a.sprint : t("tshow_iteration", "—")) : t("tshow_sprint", a.sprint || "—")) : t("tshow_" + (a.show || "mine"));
+  const where = a.show === "sprint" ? (a.source === "linear" ? a.team : a.source === "github" ? a.where : t("tshowBoard", a.board)) : a.where;
+  return [what, where].filter(Boolean).join(" · ");
+}
+function renderTasks() {
+  if (!TASKS) return;
+  const title = g => { const x = g.title; return x && typeof x === "object" ? (x[LANG] || x.en || Object.values(x)[0]) : x || groupTitle(g); };
+  // issues with a live session of their own go to "In progress" on top and leave their groups
+  const seen = new Set(), active = [];
+  for (const g of TASKS.groups) for (const i of g.issues)
+    if (i.sessions[0] && i.sessions[0].live && !seen.has(taskId(i))) { seen.add(taskId(i)); active.push({...i, _g: g}); }
+  const groups = [...(active.length ? [[t("inProgress"), active, null]] : []),
+    ...TASKS.groups.map(g => [title(g), g.issues.filter(i => !seen.has(taskId(i))).map(i => ({...i, _g: g})), g.url])];
+  if (!groups.length) {
+    $("jList").replaceChildren(el("div", {class: "empty", text: t("noPicker", CFG.config_path)}));
+  } else $("jList").replaceChildren(...groups.map(([title, items, url]) => el("section", {class: "pk-grp"},
+    el("div", {class: "pk-gh"}, url ? el("a", {href: url, target: "_blank", text: title}) : title, el("span", {class: "n", text: items.length})),
+    items.length ? items.map(taskRow) : el("div", {class: "empty", text: t("none")}))));
+  const n = [...new Map(TASKS.groups.flatMap(g => g.issues).map(i => [taskId(i), i])).values()];
+  $("jSub").textContent = t("tasksCount", n.length, n.filter(x => x.sessions.length).length) + (TASKS.errors.length ? " · " + t("errors", TASKS.errors.join("; ")) : "");
+  filterTasks();
+}
+function filterTasks() {
+  const q = $("jKey").value.trim().toLowerCase();
+  document.querySelectorAll("#jList .pk-row").forEach(r => r.style.display = !q || q.split(/\s+/).every(w => r.dataset.hay.includes(w)) ? "" : "none");
+  document.querySelectorAll("#jList .pk-grp").forEach(g => g.style.display = [...g.querySelectorAll(".pk-row")].some(r => r.style.display !== "none") || !q ? "" : "none");
+}
+function whereOpt(mode, title, detail, checked) {
+  const id = "jw-" + mode;
+  return el("label", {class: "where-opt", for: id},
+    el("input", {type: "radio", name: "jWhere", id, value: mode, ...(checked ? {checked: ""} : {})}),
+    el("span", {}, el("b", {text: title}), detail ? el("div", {class: "meta where-detail", text: detail}) : null));
+}
+function homeShort(p) { return (p || "").replace(/^\/Users\/[^/]+|^\/home\/[^/]+/, "~"); }
+function renderWhere(w) {  // S-4: its own place, or my project as it is (S-5: never changed), or another folder of mine
+  const src = w.source ? t("src_" + w.source) + (w.pr ? " " + prLabel(w.pr) : "") : "";
+  const opts = [];
+  if (w.place) opts.push(whereOpt("place", t("whereWorktree"), homeShort(w.place) + (w.place_exists ? " · " + t("wherePlaceHas") : "") +
+    (w.repo ? " · " + t("whereAdds", w.repo) + " · " + (w.branch ? "⎇ " + w.branch : t("whereDetached")) : ""), w.mode === "place" || !w.project));
+  if (w.project) opts.push(whereOpt("project", t("whereClone"), homeShort(w.project) + (src ? " · " + src : "") +
+    (w.busy ? " · ⚠ " + t("whereBusy", w.busy) : ""), w.mode === "project"));
+  const other = el("input", {id: "jCwd", list: "projList", placeholder: "~/…"});
+  other.onfocus = () => { $("jw-other").checked = true; };
+  opts.push(el("label", {class: "where-opt", for: "jw-other"},
+    el("input", {type: "radio", name: "jWhere", id: "jw-other", value: "other", ...(opts.length ? {} : {checked: ""})}),
+    el("span", {}, el("b", {text: t("whereOther")})), other));
+  $("jWhere").replaceChildren(...opts);
+}
+function renderAlso(related) {  // S-9: the issue's pull requests (on by default) and any other keys, worked on in the same session
+  const more = el("input", {id: "jAlsoMore", placeholder: t("jAlsoPh")});
+  $("jAlso").replaceChildren(...related.map(r => el("label", {class: "where-opt"},
+    el("input", {type: "checkbox", class: "j-also", value: r.key, checked: ""}), el("span", {}, el("b", {text: r.title})))), more);
+}
+async function openCreate(key, group) {
+  $("jGo").dataset.model = (group && group.model) || ""; $("jGo").dataset.effort = (group && group.effort) || "";
+  try {
+    const i = await api("/api/jira?key=" + encodeURIComponent(key));
+    $("jIssue").textContent = `${i.key} · ${i.type} · ${i.status}${i.assignee ? " · " + i.assignee : ""}\n${i.summary}` +
+      (i.notes.length ? "\n\n" + t("fromEarlier") + "\n" + i.notes.join("\n") : "");
+    renderWhere(i.where || {}); renderAlso(i.related || []); $("jExtra").value = ""; $("jGo").dataset.key = i.key;
+    showList(false);
+    if (!$("dJira").open) { $("dJira").showModal(); loadTasks(false); }  // called from the global search
+  } catch (x) { toast(x.message); }
+}
+function openPicker() { $("jKey").value = ""; showList(true); $("dJira").showModal(); $("jKey").focus(); loadTasks(false); }
+$("jBlank").onclick = () => { $("dJira").close(); openBlank(); };
+$("jReload").onclick = () => loadTasks(true);
+$("jBack").onclick = () => showList(true);
+$("jKey").oninput = filterTasks;
+$("dJira").addEventListener("click", closeMenus);
+$("jList").addEventListener("scroll", () => closeMenus());
+$("jKey").onkeydown = ev => {
+  if (ev.key !== "Enter") return;
+  const vis = [...document.querySelectorAll("#jList .pk-row")].filter(r => r.style.display !== "none");
+  const v = $("jKey").value.trim();
+  if (/^[A-Za-z][A-Za-z0-9]+-\d+$/.test(v) && !vis.some(r => r.dataset.hay.startsWith(v.toLowerCase() + " "))) openCreate(v);
+  else if (vis.length === 1) vis[0].click();
+};
+$("jGo").onclick = () => {
+  const mode = (document.querySelector('input[name="jWhere"]:checked') || {}).value || "other";
+  if (mode === "other" && !$("jCwd").value.trim()) { $("jCwd").focus(); toast(t("needDir")); return; }
+  $("jGo").disabled = true; toast(mode === "worktree" ? t("creatingWorktree") : openingMsg());
+  const also = [...document.querySelectorAll(".j-also:checked")].map(x => x.value).concat((($("jAlsoMore") || {}).value || "").split(/[\s,]+/).filter(Boolean));
+  opApi("/api/from_jira", {key: $("jGo").dataset.key, mode, cwd: $("jCwd").value, extra: $("jExtra").value, also,
+    model: $("jGo").dataset.model || null, effort: $("jGo").dataset.effort || null}, {kind: "new", title: $("jGo").dataset.key})
+  .then(() => { $("dJira").close(); toast(openingMsg()); }).catch(x => toast(x.message)).finally(() => { $("jGo").disabled = false; });
+};
+
+
+$("pGo").onclick = applyProps;
+$("pCompact").onclick = () => api("/api/props", {sid: PROPS.entry.id, compact: true}).then(() => { $("dProps").close(); toast(t("compactQueued")); setTimeout(refresh, 800); }).catch(x => toast(x.message));
+$("pPendingClear").onclick = () => api("/api/pending/clear", {sid: PROPS.entry.id}).then(() => { $("dProps").close(); refresh(); });
+let closing = null;
+function openClose(s) {
+  let ct = "1"; try { ct = localStorage.getItem("mc.closeTab") ?? "1"; } catch (_) {}
+  $("cTab").checked = ct !== "0";
+  closing = s; $("cName").textContent = s.name || ""; $("cNote").value = s.entry.away || "";
+  $("cBg").textContent = s.bg && s.bg.length ? t("bgWillStop", s.bg.length) : "";
+  $("cGo").disabled = false;
+  $("dClose").showModal();
+}
+// S-10: one close per click: the button is off until the answer comes (a double click sent /exit twice)
+$("cGo").onclick = () => !$("cGo").disabled && ($("cGo").disabled = true) && ((function () { try { localStorage.setItem("mc.closeTab", $("cTab").checked ? "1" : "0"); } catch (_) {} })() ||
+  opApi("/api/close", {sid: closing.entry.id, note: $("cNote").value, close_tab: $("cTab").checked}, {kind: "close", sid: closing.entry.id, title: closing.name || closing.entry.title})
+  .then(r => { $("dClose").close();
+    toast(r.result === "ok" ? t("exitSent") : r.result === "ok-stopped-background" ? t("exitSentBg") : t("tabMissing"));
+    setTimeout(() => { refresh(); loadArchive(); }, 2500); })
+  .catch(x => toast(x.message)).finally(() => { $("cGo").disabled = false; }));
+
+$("frontPtr").onclick = () => { const c = document.querySelector("#lSess > .card.front"); if (c) c.scrollIntoView({behavior: "smooth", block: "center"}); };
+$("clGo").onclick = cloneGo; $("clDir").onkeydown = ev => { if (ev.key === "Enter") cloneGo(); };
+
+let qT; $("q").oninput = () => { runSearch(); clearTimeout(qT); qT = setTimeout(loadArchive, 250); };
+const clearSearch = () => { $("q").value = ""; $("q").oninput(); };
+$("qClear").onclick = () => { clearSearch(); $("q").focus(); };
+// a search is a way to get somewhere: once a found item is acted on (go to or resume a session, create one, open
+// a link), the board shows everything again. Expanding a card, "+N", "⋯", ✕ and mail actions keep the search,
+// so several found items can be handled one after another
+document.querySelector("main").addEventListener("click", ev => {
+  if (!qWords().length || ev.target.closest("summary")) return;
+  const b = ev.target.closest("a[target=_blank], button, .pk-row");
+  const go = b && (b.matches("a, .pk-row, button.primary") || /^[→↻]/.test(b.textContent) || [t("create"), t("goTo")].includes(b.textContent));
+  if (go) setTimeout(clearSearch);  // after the click's own handler has run
+}, true);
+$("q").onkeydown = ev => {
+  if (ev.key === "Escape") { clearSearch(); $("q").blur(); }
+  if (ev.key === "Enter") {  // the first hit: a live session, else a task, else an exact key
+    const card = $("lSess").querySelector(".card[data-go]"), task = $("lTasksQ").querySelector(".pk-row");
+    const one = SEARCH.sess === 1 && card && LAST && LAST.live.find(x => x.entry.id === card.dataset.sid);
+    if (one) { goTo(one); setTimeout(clearSearch); } else if (task) task.click();  // a card's click opens its menu: Enter goes there
+  }
+};
+document.addEventListener("keydown", ev => {  // "/" jumps to the search, as on GitHub; 1 2 3 4 5 switch the view, \\ the right column
+  const free = !ev.target.closest("input,textarea,select,[contenteditable]") && !document.querySelector("dialog[open]") && !ev.metaKey && !ev.ctrlKey && !ev.altKey;
+  if (free && ["1", "2", "3", "4", "5", "6"].includes(ev.key)) { ev.preventDefault(); pickView(["huge", "big", "small", "list", "map", "fit"][+ev.key - 1]); return; }
+  if (free && ev.key === "\\") { ev.preventDefault(); setSide(document.documentElement.dataset.side === "off"); return; }
+  if (ev.key === "/" && !ev.target.closest("input,textarea,select,[contenteditable]") && !document.querySelector("dialog[open]")) { ev.preventDefault(); $("q").focus(); $("q").select(); }
+});
+api("/api/config").then(c => { CFG = c; applyTheme(c.theme); openLabels();
+  if (c.language && I18N[c.language] && c.language !== LANG) { LANG = c.language; applyStatic(); renderPrs(); } if (LAST) { NODES.clear(); refresh(); } renderArchive(); }).catch(() => {});
+
+applyStatic(); applySections();
+const setHdr = () => document.documentElement.style.setProperty("--hdr", document.querySelector("header").offsetHeight + "px");
+setHdr(); window.addEventListener("resize", setHdr); new ResizeObserver(setHdr).observe(document.querySelector("header"));
+// full screen: the board alone on the display; Esc or the same button leaves it
+$("bFull").onclick = () => document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen().catch(x => toast(x.message));
+document.addEventListener("fullscreenchange", () => { const on = !!document.fullscreenElement;
+  $("bFull").replaceChildren(icon(on ? "min" : "max")); $("bFull").title = t(on ? "exitFullScreen" : "fullScreen"); });
+for (const b of document.querySelectorAll(".viewsw button")) b.onclick = () => pickView(b.dataset.view);
+$("bSide").onclick = () => setSide(document.documentElement.dataset.side === "off");
+$("bCollapse").append(icon("collapse"));
+$("bCollapse").onclick = () => collapseAll();
+paintViewBtns();
+$("bSettings").onclick = () => openSettings().catch(x => toast(x.message));
+// power: close every session (busy ones once Claude finishes) and open them all again later, in their tab order
+function renderPower(po, nLive) {
+  const b = $("bPower");
+  b.replaceChildren(icon("power")); b.classList.toggle("off", !!po); b.title = t(po ? "powerOnTip" : "powerOffTip");
+  b.disabled = !po && !nLive;
+  const bar = $("powerBar");
+  bar.hidden = !po;
+  if (!po) return bar.replaceChildren();
+  const closing = (po.closing || []).length;
+  bar.replaceChildren(...[el("span", {class: "pb-what", text: t("powerBar", po.sessions.length, hhmm(new Date(po.ts * 1000)))}),
+    closing ? el("span", {class: "pb-closing", text: t("powerClosing", closing)}) : null,  // replaceChildren would print a null
+    el("span", {class: "pb-btns"}, el("button", {class: "primary", text: t("powerOn"), onclick: powerOn}),
+      el("button", {text: t("powerForget"), title: t("powerForgetTip"), onclick: () => api("/api/power_forget", {}).then(() => refresh()).catch(x => toast(x.message))}))].filter(Boolean));
+}
+function powerOn() { api("/api/power_on", {}).then(r => { toast(t("powerOnDone", r.n)); setTimeout(refresh, 2000); }).catch(x => toast(x.message)); }
+$("bPower").onclick = () => {
+  if (LAST && LAST.power) return powerOn();
+  const n = LAST ? LAST.live.length : 0;
+  if (!n || !confirm(t("powerOffAsk", n))) return;
+  api("/api/power_off", {}).then(r => { toast(t("powerOffDone", r.n)); setTimeout(refresh, 2500); }).catch(x => toast(x.message));
+};
+// the theme comes from the config ("theme": null | "light" | "dark"); the browser keeps a copy so the next load
+// paints in it at once (see the script in <head>)
+function applyTheme(th) {  // no theme in the config: Aurora
+  if (!THEMES.includes(th)) th = "aurora";
+  themeFonts(th);
+  if (th === "system") delete document.documentElement.dataset.theme; else document.documentElement.dataset.theme = th;
+  try { localStorage.setItem("mc.theme", th); } catch (_) {}
+}
+function themeDoc() {  // the board as it is now, without scripts, dialogs and motion: each preview shows it in one theme
+  const css = "*, *::before, *::after { animation: none !important; transition: none !important; }";
+  const fonts = ["/css/board.css", "/fonts/comic.css", "/fonts/poster.css"].map(f => `<link rel="stylesheet" href="${location.origin}${f}">`).join("");
+  const body = document.body.cloneNode(true);
+  body.querySelectorAll("script, dialog, #toast, .toast").forEach(x => x.remove());
+  return {head: `<meta charset="utf-8"><base href="${location.origin}/">${fonts}<style>${css}</style>`, body: body.innerHTML,
+    cls: document.body.className, view: document.documentElement.dataset.view || "", side: document.documentElement.dataset.side || "",
+    w: Math.max(window.innerWidth, 1000), h: Math.max(window.innerHeight, 640)};
+}
+function themePreview(th, doc) {  // a scaled copy of the board in the theme
+  const W = 206, k = W / doc.w;
+  const attrs = (th === "system" ? "" : ` data-theme="${th}"`) + (doc.view ? ` data-view="${doc.view}"` : "") + (doc.side ? ` data-side="${doc.side}"` : "");
+  const f = el("iframe", {class: "tp-frame", sandbox: "allow-same-origin", tabindex: "-1", "aria-hidden": "true", loading: "lazy",
+    style: `width:${doc.w}px;height:${doc.h}px;transform:scale(${k})`});
+  f.srcdoc = `<!doctype html><html${attrs}><head>${doc.head}</head><body class="${doc.cls}">${doc.body}</body></html>`;
+  return el("div", {class: "tp-board", style: `width:${W}px;height:${Math.round(doc.h * k)}px`}, f);
+}
+$("sSave").onclick = saveSettings;
+// ↻: every feed polls now (PRs, Jira, mail, the calendar, lists, Slack, Linear); the page reads them again once they have
+$("ibRefresh").onclick = () => { const b = $("ibRefresh"); b.classList.add("spinning");
+  api("/api/refresh", {}).then(() => setTimeout(() => { loadPrs(); loadMail(); loadCal(); loadFeeds(); b.classList.remove("spinning"); }, 5000))
+    .catch(x => { b.classList.remove("spinning"); toast(x.message); }); };
+{ const q0 = new URLSearchParams(location.search).get("q"); if (q0) $("q").value = q0; }  // ?q=... opens the board with a search
+refresh(); loadArchive(); loadProjects(); loadPrs(); loadCal(); loadMail(); setTimeout(loadFeeds, 1500);
+if ($("q").value.trim()) setTimeout(runSearch, 1500);
+setInterval(loadMail, 30000);
+setInterval(loadCal, 120000);
+setInterval(loadFeeds, 30000);
+setInterval(loadPrs, 15000);
+// #chains: open the first chain graph (handy for screenshots)
+if (location.hash === "#chains" || location.hash === "#ungroup") setTimeout(() => document.querySelector('.chain button')?.click(), 2500);
+if (location.hash === "#props") setTimeout(() => LAST && LAST.live[0] && openProps(LAST.live[0]), 2500);
+if (location.hash.startsWith("#create=")) setTimeout(() => { openPicker(); openCreate(location.hash.slice(8)); }, 800);
+if (location.hash.startsWith("#settings")) setTimeout(() => openSettings().then(() => { const tb = location.hash.split("=")[1]; if (tb) { STAB = ["questions", "issues", "attention"].includes(tb) ? "lists" : tb; drawSettings(); } }), 800);
+if (location.hash === "#tasks") setTimeout(() => openPicker(), 500);
+if (location.hash === "#ungroup") setTimeout(() => document.querySelector('.pipe-sub a')?.click(), 4000);
+// CARD-14: a press of the mouse is let finish before the cards are drawn again, so the click it makes is not lost
+let PRESSED = 0;
+addEventListener("pointerdown", () => { PRESSED = Date.now(); }, true);
+for (const k of ["pointerup", "pointercancel"]) addEventListener(k, () => setTimeout(() => { PRESSED = 0; }), true);  // after the click
+const released = async () => { while (PRESSED && Date.now() - PRESSED < 1500) await new Promise(r => setTimeout(r, 30)); };
+(async function watchFront() {  // the server answers as soon as another iTerm2 tab comes to the front
+  for (;;) {
+    try {
+      const f = await api(`/api/front?tty=${encodeURIComponent(FRONT.tty || "")}&front=${FRONT.front ? 1 : 0}`);
+      if (f.tty !== FRONT.tty || !!f.front !== !!FRONT.front) {
+        await released();
+        FRONT = f;
+        if (LAST) { LAST.front = f; refresh.local = true; await refresh(); refresh.local = false; }
+      }
+    } catch (_) { await new Promise(r => setTimeout(r, 3000)); }
+  }
+})();
+setInterval(refresh, 3000); setInterval(loadArchive, 60000);

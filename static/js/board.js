@@ -1,0 +1,408 @@
+// re-render a card only when its data changed, so animations and expanded "+N TC" stay put
+const NODES = new Map();
+let VIEW = document.documentElement.dataset.view || "big";
+let VIEW_BEFORE_MAP = null;  // CARD-21: the map's button (and 5) again goes back to the view before it
+try { VIEW_BEFORE_MAP = localStorage.getItem("mc.viewBeforeMap") || null; } catch (_) {}
+function pickView(v) {
+  if (v === "map" && VIEW === "map") return setView(VIEW_BEFORE_MAP && VIEW_BEFORE_MAP !== "map" ? VIEW_BEFORE_MAP : "big");
+  if (v === "map" && VIEW !== "map") { VIEW_BEFORE_MAP = VIEW; try { localStorage.setItem("mc.viewBeforeMap", VIEW); } catch (_) {} }
+  setView(v);
+}
+function setView(v) {
+  VIEW = v; cardResize(); FIT.sig = "";
+  if (v === "big") delete document.documentElement.dataset.view; else document.documentElement.dataset.view = v;
+  try { localStorage.setItem("mc.view", v); } catch (_) {}
+  // drawn again from the state already here, in the same frame: no request to the server
+  paintViewBtns(); if (LAST) { refresh.local = true; refresh().finally(() => refresh.local = false); } renderArchive();
+}
+// CARD-2: "Fill the screen": the cards share the room under the title, as many columns and rows as keep them near the
+// usual shape; a card too low drops "Now", then "You", then the summary line, down to its head; below that the page scrolls
+const FIT = {sig: "", minW: 250, gap: 10, ratio: 1.8, head: 58, sum: 74, you: 94, now: 114};
+function fitCards() {
+  const box = $("lSess");
+  if (VIEW !== "fit") { if (FIT.sig) { FIT.sig = ""; box.style.removeProperty("--card-h"); box.style.removeProperty("--fit-cols"); delete box.dataset.fit; } return; }
+  const n = box.querySelectorAll(":scope > .card").length, W = box.clientWidth;
+  const H = innerHeight - box.getBoundingClientRect().top - scrollY - 16 - 8;  // the grid's own padding, a little air at the bottom
+  const sig = [n, W, H].join("|");
+  if (!n || sig === FIT.sig) return;  // only a new count or size draws it again: cards do not jump while sessions work
+  FIT.sig = sig;
+  let best = null;
+  for (let c = 1; c <= Math.max(1, Math.floor((W + FIT.gap) / (FIT.minW + FIT.gap))); c++) {
+    const r = Math.ceil(n / c), w = (W - (c - 1) * FIT.gap) / c, h = (H - (r - 1) * FIT.gap) / r;
+    const score = Math.min(w, h * FIT.ratio);
+    if (!best || score > best.score) best = {c, h, score};
+  }
+  const h = Math.max(FIT.head, Math.floor(best.h));
+  box.style.setProperty("--fit-cols", String(best.c));
+  box.style.setProperty("--card-h", h + "px");
+  box.dataset.fit = h < FIT.sum ? "head" : h < FIT.you ? "sum" : h < FIT.now ? "you" : "all";
+}
+addEventListener("resize", () => fitCards());
+if (window.ResizeObserver) new ResizeObserver(() => fitCards()).observe(document.querySelector(".colmain"));
+// the width of the Radar column, set by dragging the handle between the columns; kept in this browser, double-click resets
+const IBW_MIN = 260;
+function setIbw(px) {
+  const st = document.documentElement.style;
+  if (px) st.setProperty("--ibw", px + "px"); else st.removeProperty("--ibw");
+  try { px ? localStorage.setItem("mc.ibw", String(px)) : localStorage.removeItem("mc.ibw"); } catch (_) {}
+}
+function ibwClamp(px) {  // between a usable minimum and half of the columns' width
+  const cols = document.querySelector("main.cols");
+  return Math.round(Math.max(IBW_MIN, Math.min(px, (cols ? cols.clientWidth : innerWidth) / 2)));
+}
+(function colSplit() {
+  const h = $("colSplit"), cols = document.querySelector("main.cols");
+  if (!h || !cols) return;
+  try { const w = +localStorage.getItem("mc.ibw"); if (w) document.documentElement.style.setProperty("--ibw", ibwClamp(w) + "px"); } catch (_) {}
+  h.addEventListener("pointerdown", ev => {
+    ev.preventDefault(); h.setPointerCapture(ev.pointerId); h.classList.add("drag"); document.documentElement.classList.add("col-drag");
+    const right = cols.getBoundingClientRect().right - parseFloat(getComputedStyle(cols).paddingRight);
+    const move = e => document.documentElement.style.setProperty("--ibw", ibwClamp(right - e.clientX - 9) + "px");  // 9: half the gap
+    const up = e => { h.releasePointerCapture(ev.pointerId); h.classList.remove("drag"); document.documentElement.classList.remove("col-drag");
+      h.removeEventListener("pointermove", move); h.removeEventListener("pointerup", up);
+      setIbw(ibwClamp(right - e.clientX - 9)); };
+    h.addEventListener("pointermove", move); h.addEventListener("pointerup", up);
+  });
+  h.addEventListener("dblclick", () => setIbw(null));
+  window.addEventListener("resize", () => {  // a narrower window: the column keeps to half of it
+    const w = parseFloat(document.documentElement.style.getPropertyValue("--ibw"));
+    if (w) document.documentElement.style.setProperty("--ibw", ibwClamp(w) + "px");
+  });
+})();
+// REC-3: the handle between the Radar and the sessions feed: drag to set the feed's height, double-click for the default
+(function rowSplit() {
+  const h = $("rowSplit"), root = document.documentElement;
+  if (!h) return;
+  const clamp = v => Math.max(100, Math.min(innerHeight * 0.75, v));
+  try { const v = +localStorage.getItem("mc.rch"); if (v) root.style.setProperty("--rch", clamp(v) + "px"); } catch (_) {}
+  h.addEventListener("pointerdown", ev => {
+    ev.preventDefault(); h.setPointerCapture(ev.pointerId); h.classList.add("drag"); root.classList.add("row-drag");
+    const bottom = h.closest(".colinbox").getBoundingClientRect().bottom;
+    const move = e => root.style.setProperty("--rch", clamp(bottom - e.clientY - 40) + "px");  // 40: the feed's title
+    const up = e => { h.releasePointerCapture(ev.pointerId); h.classList.remove("drag"); root.classList.remove("row-drag");
+      h.removeEventListener("pointermove", move); h.removeEventListener("pointerup", up);
+      try { localStorage.setItem("mc.rch", String(Math.round(clamp(bottom - e.clientY - 40)))); } catch (_) {} };
+    h.addEventListener("pointermove", move); h.addEventListener("pointerup", up);
+  });
+  h.addEventListener("dblclick", () => { root.style.removeProperty("--rch"); try { localStorage.removeItem("mc.rch"); } catch (_) {} });
+})();
+function setSide(on) {
+  if (on) delete document.documentElement.dataset.side; else document.documentElement.dataset.side = "off";
+  try { localStorage.setItem("mc.side", on ? "" : "off"); } catch (_) {}
+  paintViewBtns();
+}
+function paintViewBtns() {  // the view switch and the right column button; a hidden column shows its count on the button
+  for (const b of document.querySelectorAll(".viewsw button")) { b.classList.toggle("on", b.dataset.view === VIEW); if (!b.firstChild) b.append(icon("v" + b.dataset.view)); }
+  const off = document.documentElement.dataset.side === "off", n = +$("nNeeds").textContent || 0, b = $("bSide"), sig = off + "|" + n;
+  b.classList.toggle("on", !off);
+  if (b.dataset.sig !== sig) { b.dataset.sig = sig; b.replaceChildren(icon("side"), off && n ? el("span", {class: "sidebadge", text: n > 99 ? "99+" : String(n)}) : ""); }
+}
+// CARD-18: cards keep their order, whatever the sessions do: the terminal's tab order where the board knows it, then the
+// rest (the Claude app, Terminal, tmux) in the order they came on the board; a new session comes at the end
+function cardOrder(sessions, tabs) {
+  const at = s => { const i = tabs.indexOf(s.tty); return i < 0 ? Infinity : i; };
+  return [...sessions].sort((a, b) => at(a) - at(b) || (a.came || 0) - (b.came || 0) || String(a.entry.id).localeCompare(String(b.entry.id)));
+}
+function keyed(id, sig, make) {
+  const c = NODES.get(id);
+  if (c && c.sig === sig) return c.node;
+  const node = make();
+  NODES.set(id, {sig, node});
+  return node;
+}
+// CARD-14: the cards are put in place without taking out those that stay: a card taken out between the press and the
+// release of a click loses the click (the browser coming to the front redraws the front tab's card just then)
+function syncKids(box, want) {
+  const keep = new Set(want);
+  for (const n of [...box.children]) if (!keep.has(n)) n.remove();
+  want.forEach((n, i) => { if (box.children[i] !== n) box.insertBefore(n, box.children[i] || null); });
+}
+function sigOf(s) { const {status_since, ...rest} = s; return JSON.stringify([VIEW, rest, (RECAPS.get(s.entry.id) || {}).at, s.lane === "busy" ? 0 : status_since, OPEN.has(s.entry.id), s.tty && s.tty === FRONT.tty ? !!FRONT.front : null, [...CHAINS].filter(k => k.startsWith(s.entry.id + "|")), treeSig(s.entry.id)]); }
+
+function fillCards(root) {  // a card with less to say shows more of its last text
+  // folded cards have one fixed height per view (board.css, --card-h): when they followed the tallest card, a working
+  // session's text gaining a line grew every card, and each row further down moved by one more line
+  const cards = [...root.querySelectorAll(".grid > .card:not(.open):not(.size-XS)")];
+  const lasts = cards.map(c => { const l = [...c.children].filter(k => k.classList.contains("text")).pop(); if (l) l.style.maxHeight = ""; return l; });
+  const grow = cards.map((c, i) => {
+    const l = lasts[i]; if (!l || l.scrollHeight <= l.clientHeight + 2) return 0;
+    // the card's free height: its inner height less what is in it (the chips sit at the bottom, so not "below the last child")
+    const cs = getComputedStyle(c), kids = [...c.children].filter(k => getComputedStyle(k).position !== "absolute");
+    const used = kids.reduce((h, k) => h + k.getBoundingClientRect().height, 0) + (parseFloat(cs.rowGap) || 0) * Math.max(0, kids.length - 1);
+    const slack = c.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom) - used;
+    return Math.min(slack, l.scrollHeight - l.clientHeight);
+  });
+  lasts.forEach((l, i) => { if (grow[i] > 8) l.style.maxHeight = (l.clientHeight + grow[i]) + "px"; });
+}
+// REC-5: a recap's lines take two lines each. A folded card with no room: a waiting card keeps two lines of its
+// question and its recap takes one line each; another card gives up Claude's words first (a working one keeps its
+// step), then its recap takes one line each
+function fitRecaps(root) {
+  for (const r of root.querySelectorAll("#lSess > .card:not(.open) > .recap")) {
+    const c = r.parentElement, now = c.querySelector(":scope > .now"), over = () => c.scrollHeight > c.clientHeight + 1;
+    r.classList.remove("tight");
+    if (now) now.classList.remove("rc-hide", "one", "fits");
+    if (c.classList.contains("lane-me")) {
+      if (over() || (now && now.clientHeight < 36)) r.classList.add("tight");
+      // room for one line of the question: its start; for none: the head says it waits
+      if (now && now.clientHeight < 36) now.classList.add(now.clientHeight >= 17 ? "one" : "rc-hide");
+      if (now && now.classList.contains("one") && over()) now.classList.replace("one", "rc-hide");
+      const body = now && now.querySelector(".now-body");  // the question fits whole: under the recap, not at the bottom
+      if (body && !now.classList.contains("one") && !now.classList.contains("rc-hide") && body.scrollHeight <= now.clientHeight) now.classList.add("fits");
+    } else if (over()) {
+      if (now && !c.classList.contains("lane-busy")) now.classList.add("rc-hide");
+      if (over()) r.classList.add("tight");
+    }
+  }
+}
+function markClipped(root) {
+  // fillCards resets the heights to measure them. Firefox reacts to that brief change: it clamps the scroll position to the
+  // briefly shorter page (the view jumped up), and its scroll anchoring moves the view up while cards above it are short,
+  // stops at the top of the page, then moves it down by the whole amount (the view jumped down while scrolling up).
+  // Hold the page's height and put the scroll position back.
+  const hold = document.body.style.minHeight, x = scrollX, y = scrollY;
+  document.body.style.minHeight = document.body.offsetHeight + "px";
+  try { fitRecaps(root); fillCards(root); } finally {
+    document.body.style.minHeight = hold;
+    if (scrollX !== x || scrollY !== y) scrollTo(x, y);
+  }
+  root.querySelectorAll(".text").forEach(t => t.classList.toggle("clipped", t.scrollHeight > t.clientHeight + 2));
+}
+addEventListener("resize", () => requestAnimationFrame(() => markClipped(document.querySelector("main"))));
+// re-check text clipping when cards are added, not on every timer tick, and at most once per frame
+let clipQueued = false;
+new MutationObserver(muts => {
+  // a live timer's text is no reason to measure again
+  if (clipQueued || muts.every(m => m.target.closest && m.target.closest("[data-since]"))) return;
+  clipQueued = true;
+  requestAnimationFrame(() => { clipQueued = false; markClipped(document.querySelector("main")); });
+}).observe(document.querySelector("main"), {childList: true, subtree: true});
+// the aurora theme's sky: now and then a falling star, each one different, and once in a while a satellite
+(function sky() {
+  const calm = matchMedia("(prefers-reduced-motion: reduce)"), rnd = (a, b) => a + Math.random() * (b - a);
+  const on = () => document.documentElement.dataset.theme === "aurora" && !document.hidden && !calm.matches;
+  const fly = (node, frames, ms) => { document.body.append(node); node.animate(frames, {duration: ms, easing: "linear"}).onfinish = () => node.remove(); };
+  function meteor() {
+    const ball = Math.random() < .08;  // a rare bright one, longer and slower
+    const len = ball ? rnd(200, 320) : rnd(50, 190), w = ball ? 2.5 : Math.random() < .3 ? 1 : 1.5;
+    const down = rnd(12, 65), ang = Math.random() < .3 ? 180 - down : down;  // most fall to the right, some to the left
+    const dist = rnd(len * 1.2, len * 2.8), rad = ang * Math.PI / 180, ms = ball ? rnd(1400, 2200) : rnd(350, 1300);
+    const x = rnd(.08, .92) * innerWidth, y = rnd(.04, .5) * innerHeight, dx = Math.cos(rad) * dist, dy = Math.sin(rad) * dist;
+    const at = (px, py, k) => `translate(${px}px, ${py}px) rotate(${ang}deg) scaleX(${k})`;
+    const m = el("div", {class: "sky-m", style: `left:${-len}px;width:${len}px;height:${w}px`});
+    fly(m, [{opacity: 0, transform: at(x, y, .2)}, {opacity: ball ? 1 : rnd(.45, .95), offset: .2}, {opacity: 0, transform: at(x + dx, y + dy, 1)}], ms);
+  }
+  function satellite() {
+    const ltr = Math.random() < .5, y0 = rnd(.05, .45) * innerHeight, y1 = Math.max(10, y0 + rnd(-.2, .2) * innerHeight);
+    const x0 = ltr ? -10 : innerWidth + 10, x1 = ltr ? innerWidth + 10 : -10, o = rnd(.4, .65);
+    const frames = [{opacity: 0, transform: `translate(${x0}px, ${y0}px)`}, {opacity: o, offset: .04}, {opacity: o, offset: .96}, {opacity: 0, transform: `translate(${x1}px, ${y1}px)`}];
+    if (Math.random() < .25) {  // a flare: the sun glints off it for a moment
+      const f = rnd(.3, .7), at = k => `translate(${x0 + (x1 - x0) * k}px, ${y0 + (y1 - y0) * k}px)`;
+      frames.splice(2, 0, {opacity: o, offset: f - .02, transform: at(f - .02)}, {opacity: 1, offset: f, transform: at(f) + " scale(2.2)"}, {opacity: o, offset: f + .02, transform: at(f + .02)});
+    }
+    fly(el("div", {class: "sky-s"}), frames, rnd(40, 75) * 1000);
+  }
+  (function nextMeteor() {
+    if (on()) { meteor(); if (Math.random() < .15) setTimeout(meteor, rnd(250, 900)); }
+    setTimeout(nextMeteor, rnd(12, 55) * 1000);
+  })();
+  setTimeout(function nextSat() { if (on()) satellite(); setTimeout(nextSat, rnd(150, 360) * 1000); }, rnd(30, 120) * 1000);
+})();
+let LAST = null, FRONT = {};
+function cfgBanner(ch) {  // Claude changed the config lately: what and why, undo
+  const b = $("cfgBanner");
+  let seen = ""; try { seen = localStorage.getItem("mc.cfgSeen") || ""; } catch (_) {}
+  CFGCH = ch;
+  if (!ch || ch.id === seen) { b.hidden = true; return; }
+  const n = (ch.changes || []).length, list = (ch.changes || []).map(c => c.path + ": " + JSON.stringify(c.old) + " → " + JSON.stringify(c.new)).join("\n");
+  const ok = () => { try { localStorage.setItem("mc.cfgSeen", ch.id); } catch (_) {} b.hidden = true; };
+  b.replaceChildren(el("span", {text: t("ccChanged")}), el("span", {class: "why", text: ch.why}), el("span", {class: "meta", title: list, text: t("ccChanges", n)}),
+    el("span", {class: "sp"}),
+    el("button", {class: "mini", text: t("ccUndo"), onclick: () => api("/api/cc/undo", {id: ch.id}).then(() => { ok(); toast(t("ccUndone")); refresh(); }).catch(x => toast(x.message))}),
+    el("button", {class: "mini", text: t("ccOk"), onclick: ok}));
+  b.hidden = false;
+}
+// M-8: a session waits for me when its own turn is mine, or when an object in its card waits for me (the server's
+// needs_me): a pull request, a list's item or a mail; the label names the object
+function sessionTurn(s0, prs, mails, waits) {
+  if (s0.lane !== "done") return {lane: s0.lane, label: s0.label};
+  // REC-6: its recap, fresh (no newer words of the session), says it waits for someone else or nothing: an object of
+  // its card that waits for me does not make the card wait (the object keeps its own mark, and the Radar its row)
+  const rc = typeof RECAPS === "undefined" ? null : RECAPS.get((s0.entry || {}).id);
+  if (rc && rc.waits && rc.waits !== "user" && rc.at >= tsSec((s0.entry || {}).last_text_ts) - 1) return {lane: s0.lane, label: s0.label};
+  const pr = prs.find(p => p.needs_me), it = waits.map(w => w[1]).find(x => x.needs_me), m = mails.find(x => x.needs_me);
+  if (pr) return {lane: "me", label: {code: "pr_waits", arg: prShort(pr)}};
+  if (it) return {lane: "me", label: {code: "q_waits", arg: (it.key ? it.key + " · " : "") + (it.who || it.title || "")}};
+  if (m) return {lane: "me", label: {code: "mail_waits", arg: m.subject || ""}};
+  return {lane: s0.lane, label: s0.label};
+}
+async function refresh() {
+  try {
+    const d = LAST && refresh.local ? LAST : await api("/api/state");
+    LAST = d; FRONT = d.front || {};
+    RECAPS = new Map((d.recaps || []).map(x => [x.sid, x]));  // REC-5: the cards show them
+    if (!refresh.local) {
+      cfgBanner(d.cfg_change);
+      const cp = d.cfg_problems || [];  // the config file's problems (a hand edit too): shown with the sources' errors
+      if (JSON.stringify(cp) !== JSON.stringify(CFGPROB)) { CFGPROB = cp; setTimeout(renderInbox); }
+      if (CFGVER && d.cfg_version && d.cfg_version !== CFGVER && !$("dSettings").open) setTimeout(() => applyConfig().catch(() => {}));
+      if (d.cfg_version && !$("dSettings").open) CFGVER = d.cfg_version;
+    }
+    if (d.dismissed && JSON.stringify(d.dismissed) !== JSON.stringify(DISMISSED)) { DISMISSED = d.dismissed; setTimeout(renderInbox); }
+    if (!refresh.local && JSON.stringify(d.radar) !== refresh.radar) { refresh.radar = JSON.stringify(d.radar); setTimeout(renderInbox); }  // RAD-14
+    const lanes = {me: [], done: [], busy: []};
+    for (const s0 of d.live) {  // a copy: LAST is re-rendered on local refreshes
+      const s = {...s0, prs: PRS ? sessionPrs(s0.entry.id) : [], mails: sessionMails(s0.entry.id), waits: sessionWaits(s0.entry.id)};
+      Object.assign(s, sessionTurn(s0, s.prs, s.mails, s.waits));
+      lanes[s.lane].push(s);
+    }
+    const liveIds = new Set(d.live.map(x => x.entry.id));
+    // a session resumed or closed moves between the live cards and the archive at once, not on the next archive poll
+    const liveKey = [...liveIds].sort().join(",");
+    if (refresh.liveKey !== undefined && refresh.liveKey !== liveKey) loadArchive();
+    refresh.liveKey = liveKey; LIVE_IDS = liveIds;
+    opsCheck(liveIds);  // a session being opened or closed: there now, or gone
+    const kept = keepOpen(OPEN, liveIds);  // a closed session's card is gone, and so is its open state
+    if (kept.size !== OPEN.size) { OPEN = kept; saveOpen(); }
+    const keptTree = keepTree(TREE, liveIds);  // and what of its tree was open, and its chain graphs
+    if (Object.keys(keptTree).length !== Object.keys(TREE).length) { TREE = keptTree; saveTree(); }
+    const keptChains = new Set([...CHAINS].filter(k => k.startsWith("a:") || liveIds.has(k.split("|")[0])));
+    if (keptChains.size !== CHAINS.size) { CHAINS = keptChains; try { localStorage.setItem("mc.chains", JSON.stringify([...CHAINS])); } catch (_) {} }
+    const all = cardOrder([...lanes.me, ...lanes.busy, ...lanes.done], (d.front && d.front.order) || []);
+    const shown = all.filter(sessHit);
+    SEARCH.sess = shown.length;
+    const nodes = [...shown.map(s => keyed("L" + s.entry.id, sigOf(s), () => liveCard(s))),
+      ...[...OPS.values()].filter(o => o.kind !== "close").map(opNode)];  // where the new card will come: the end of the grid
+    const box = $("lSess");
+    // no sessions: say so, unless the switched-off bar above already says why
+    const want = nodes.length ? nodes : all.length ? [el("div", {class: "empty", text: t("nothingFound")})] : LAST && LAST.power ? [] : [el("div", {class: "empty", text: t("empty")})];
+    if (VIEW === "map" && shown.length) {  // CARD-21: the same sessions as one picture, changed in place (CARD-26, CARD-27)
+      const root = mapView(shown);
+      if (box.children.length !== 1 || box.firstChild !== root) box.replaceChildren(root);
+      mapApply();
+    } else {
+      syncKids(box, want);
+    }
+    if (CHIP_MENU && !CHIP_MENU.anchor.isConnected) closeChipMenu();  // its chip was drawn again: no menu left hanging
+    if (VIEW !== "map") cardHeights(box);
+    fitCards();  // CARD-17: an open card's height holds while its session writes on
+    opsPaint();  // the steps on the placeholders, and a closing session's card dimmed again after drawing
+    $("nSess").textContent = shown.length === all.length ? all.length : shown.length + " / " + all.length;
+    const cnt = [lanes.me.length && t("cntMe", lanes.me.length), lanes.busy.length && t("cntBusy", lanes.busy.length),
+      lanes.done.length && t("cntDone", lanes.done.length)].filter(Boolean).join(" · ");
+    const appMe = lanes.me.filter(x => x.host === "app").length;  // the Claude app has its own list of sessions waiting for you
+    const sig = LANG + "|" + cnt + "|" + appMe;
+    if ($("sessCounts").dataset.sig !== sig) {
+      $("sessCounts").dataset.sig = sig;
+      $("sessCounts").replaceChildren(cnt, appMe ? el("a", {class: "appneeds", href: "claude://code/needs-input", title: t("appNeedsTip")}, " · ", icon("app"), " " + t("appNeeds", appMe)) : "");
+    }
+    // CARD-16: one button folds every open card; it is there while a card is open
+    const anyOpen = [...OPEN].some(k => !k.startsWith("grp:")) || CHAINS.size > 0;
+    if ($("bCollapse").hidden === anyOpen) $("bCollapse").hidden = !anyOpen;
+    const nMe = lanes.me.length + inboxNeeds().filter(o => !o.old).length;
+    document.title = (nMe ? `(${nMe}) ` : "") + "MY CENTER";
+    renderPower(d.power, d.live.length);
+    renderRecaps(d.recaps || [], d.live);
+    requestAnimationFrame(followFront);
+  } catch (x) { toast(t("serverDown", x.message)); }
+}
+// ---- the card of the terminal's current tab, when it is off screen ----
+// another tab comes to the front: the board scrolls to its card, unless the board was used in the last 20 seconds
+// (it does not pull the page away from what is being read); still off screen: a pointer at that edge scrolls to it
+let FOLLOW = {tty: undefined, used: 0};
+for (const ev of ["wheel", "mousedown", "keydown", "touchstart"]) addEventListener(ev, () => { FOLLOW.used = Date.now(); }, {passive: true, capture: true});
+function frontWhere(c) {  // "up", "down" or "" (visible enough)
+  if (!c) return "";
+  const r = c.getBoundingClientRect(), top = parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--hdr")) || 0;
+  return r.bottom < top + 40 ? "up" : r.top > innerHeight - 40 ? "down" : "";
+}
+function followFront() {
+  const c = document.querySelector("#lSess > .card.front"), tty = FRONT.tty || null;
+  if (c && tty !== FOLLOW.tty) {  // a new current tab, and its card is on the board
+    if (FOLLOW.tty !== undefined && FRONT.front && Date.now() - FOLLOW.used > 20000 && frontWhere(c))
+      c.scrollIntoView({behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "center"});
+    FOLLOW.tty = tty;
+  }
+  frontPointer(c);
+}
+function frontPointer(c) {
+  const where = frontWhere(c), p = $("frontPtr");
+  p.hidden = !where;
+  if (!where) return;
+  const name = c.querySelector(".name");
+  p.className = "front-ptr " + where;
+  p.textContent = (where === "up" ? "▲ " : "▼ ") + t("frontPtr", name ? name.firstChild.textContent : "");
+}
+addEventListener("scroll", () => requestAnimationFrame(() => frontPointer(document.querySelector("#lSess > .card.front"))), {passive: true});
+// ---- the global search: live sessions, Jira tasks (as in the Tasks window), the inbox and the archive ----
+const SEARCH = {sess: 0, tasks: 0, inbox: 0};
+const qWords = () => $("q").value.trim().toLowerCase().split(/\s+/).filter(Boolean);
+function sessHit(s) {
+  const w = qWords();
+  if (!w.length) return true;
+  const e = s.entry;
+  const hay = [s.name, e.title, e.ai_title, s.short, e.cwd, e.branch, ...(e.keys || []), ...(s.linked || []), e.last_prompt, e.last_text, e.away,
+    e.search, ...(s.prs || []).map(p => p.repo + "#" + p.id + " " + p.title), ...(s.waits || []).map(w => w[1].key + " " + w[1].title)].join(" ").toLowerCase();
+  return w.every(x => hay.includes(x));
+}
+let TASKS_Q = null;  // loaded on the first search
+async function searchTasks() {
+  const w = qWords(), box = $("lTasksQ");
+  if (!w.length) { $("tasksQ").style.display = "none"; SEARCH.tasks = 0; return; }
+  if (!TASKS_Q) { try { TASKS_Q = await api("/api/tasks"); setTimeout(() => TASKS_Q = null, 120e3); } catch (_) { TASKS_Q = {groups: []}; } }
+  const seen = new Set(), found = [];
+  for (const g of TASKS_Q.groups) for (const i of g.issues) {
+    const hay = (i.key + " " + i.summary + " " + i.status + " " + i.sessions.map(x => x.name).join(" ")).toLowerCase();
+    if (!seen.has(taskId(i)) && w.every(x => hay.includes(x))) { seen.add(taskId(i)); found.push({...i, _g: g}); }
+  }
+  const v = $("q").value.trim();
+  const isKey = /^[A-Za-z][A-Za-z0-9]+-\d+$/.test(v) && !found.some(i => i.key === v.toUpperCase());
+  const rows = found.slice(0, 15).map(taskRow);
+  if (isKey) rows.unshift(el("div", {class: "pk-row", tabindex: 0, onclick: () => openKey(v.toUpperCase())},
+    el("span", {class: "pk-st"}), el("b", {class: "pk-key", text: v.toUpperCase()}), el("span", {class: "pk-sum meta", text: t("keyOpenTip")}),
+    el("span", {class: "pk-act"}, el("button", {text: t("create")}))));
+  if (found.length > 15) rows.push(el("div", {class: "meta", text: t("moreFound", found.length - 15)}));
+  SEARCH.tasks = found.length + (isKey ? 1 : 0);
+  $("nTasksQ").textContent = SEARCH.tasks;
+  $("tasksQ").style.display = rows.length ? "" : "none";
+  box.replaceChildren(...rows);
+}
+const openKey = key => openCreate(key);
+function searchInfo() {
+  const on = qWords().length > 0;
+  $("q").parentNode.classList.toggle("on", on);
+  $("qInfo").textContent = on ? t("searchFound", SEARCH.sess, SEARCH.tasks, SEARCH.inbox, ARCH_TOTAL) : "";
+}
+async function runSearch() {
+  refresh.local = true; await refresh(); refresh.local = false;
+  renderInbox(); await searchTasks(); searchInfo();
+}
+let ARCH = [], ARCH_TOTAL = 0, ARCH_N = 100;  // the archive's cards, how many past sessions there are, how many are shown
+async function loadArchive(more) {
+  if (!more) ARCH_N = Math.max(100, ARCH_N);
+  const r = await api("/api/archive?q=" + encodeURIComponent($("q").value) + "&limit=" + ARCH_N);
+  ARCH = r.items || []; ARCH_TOTAL = r.total || 0;
+  renderArchive(); searchInfo();
+}
+function archiveMore() { ARCH_N += 100; loadArchive(true); }  // the next hundred, not all at once
+// collapsible sections: a click on the header; the archive starts closed and opens while searching
+let SECS = {};
+try { SECS = JSON.parse(localStorage.getItem("mc.sections") || "{}"); } catch (_) {}
+function secOpen(h) {
+  if (h.dataset.sec === "arch" && $("q").value.trim()) return true;
+  return SECS[h.dataset.sec] ?? h.dataset.default !== "closed";
+}
+function applySections() {
+  document.querySelectorAll("h2.sec").forEach(h => {
+    const open = secOpen(h);
+    $(h.dataset.target).style.display = open ? "" : "none";
+    h.querySelector(".sec-tog").classList.toggle("down", open);
+    h.classList.toggle("closed", !open);
+  });
+}
+document.querySelectorAll("h2.sec").forEach(h => h.addEventListener("click", ev => {
+  if (ev.target.closest("button,a")) return;
+  SECS[h.dataset.sec] = !secOpen(h);
+  try { localStorage.setItem("mc.sections", JSON.stringify(SECS)); } catch (_) {}
+  applySections();
+}));

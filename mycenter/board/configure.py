@@ -1,0 +1,313 @@
+"""The settings: the page's settings, their checks, Claude's config tools, the first setup."""
+import os, re, subprocess, sys
+from ..sessions import actions, workspace
+from ..rules import attention
+from ..sources import choices, feed, linear, lists, mail, prs, slack, tasks
+from ..settings import confgate, config, i18n, reference
+from ..services import connections
+from . import base, views
+
+
+def settings_test(kind, conf):
+    """A source's check (Settings' "Check", mcconfig.py test). One that passes asks the feeds to poll now: an error a
+    feed met before the source was fixed (a secret stored meanwhile) does not stay until its next poll."""
+    r = _settings_test(kind, conf)
+    if r.get("ok") and kind not in ("list", "dir"):
+        feed.refresh_all()
+    return r
+
+
+def _settings_test(kind, conf):
+    """Check an integration with the values from the settings window (not necessarily saved)."""
+    c = connections.get(kind)
+    if c:
+        return c.test(conf)
+    try:
+        if kind == "list":  # what each query of a list finds now (the import also starts its feed)
+            res = lists.preview(conf)
+            if not res:
+                return {"ok": False, "detail": "no query"}
+            parts = [f"{k}: {v['error']}" if "error" in v else f"{k}: {v['count']}" + (" — " + "; ".join(v["titles"][:3]) if v["titles"] else "") for k, v in res.items()]
+            return {"ok": all("error" not in v for v in res.values()), "detail": " · ".join(parts)[:600]}
+        if kind == "dir":
+            d = os.path.expanduser(conf.get("path") or "")
+            return {"ok": os.path.isdir(d), "detail": d}
+    except Exception as e:
+        return {"ok": False, "detail": (e.render("en") if isinstance(e, i18n.UserError) else str(e))[:200]}
+    return {"ok": False, "detail": "unknown check"}
+
+
+def _plugin_installed():
+    """The plugin is installed in Claude Code, so /mycenter:configure exists."""
+    cache = os.environ.get("CLAUDE_CODE_PLUGIN_CACHE_DIR") or os.path.join(os.path.expanduser("~"), ".claude", "plugins", "cache")
+    import glob
+    return bool(glob.glob(os.path.join(cache, "*", "mycenter", "*", "skills", "configure", "SKILL.md")))
+
+
+def configure_session(text, context, lang, onboard=False):
+    """Start a Claude session that configures the board: the configure skill, the user's request and where on the page
+    it was asked from. It works in the board's data folder (CFG-13): the plugin's folder is a new one with every
+    version, and Claude would ask to trust each."""
+    want = " ".join(text.split()) or {"ru": "помоги настроить доску", "en": "help me set up the board"}.get(lang, "help me set up the board")
+    ctx = f"\n\nContext from the board: {context}" if context else ""
+    default_home = os.path.join(os.path.expanduser("~"), ".mycenter")
+    if base.PORT != 7777 or os.path.realpath(config.DATA) != os.path.realpath(default_home):  # not the default board: say which
+        ctx += f"\n\nThis board is not the default one: start every mcconfig.py command with --port {base.PORT} --home {config.DATA}"
+    if _plugin_installed():
+        prompt = f"/mycenter:{'onboard' if onboard else 'configure'} {want}{ctx}"
+    else:  # a board run from a clone: the same instructions, read from the file
+        skill = os.path.join(base.ROOT, "skills", "onboard" if onboard else "configure", "SKILL.md")
+        prompt = (f"Read {skill} and follow it to configure the MY CENTER board; in it, ${{CLAUDE_PLUGIN_ROOT}} is {base.ROOT} "
+                  f"and $ARGUMENTS is the request below.\n\nRequest: {want}{ctx}")
+    model = config.get().get("configure_model")  # CFG-11: it mostly calls mcconfig.py; "" leaves the default model
+    os.makedirs(config.DATA, exist_ok=True)
+    sid = actions.launch(config.DATA, name=actions.session_name("MY CENTER: " + want), prompt=prompt, model=model or None)
+    if sid:  # the card says it is the board's own setup session
+        actions.update_state(lambda st: st.setdefault("config_sessions", []).append(sid) if sid not in st.get("config_sessions", []) else None)
+    return sid
+
+
+CONFIG_CMDS = ("/mycenter:configure", "/mycenter:onboard")
+
+
+def is_config_session(e, st):
+    """A session that sets the board up: started from the board for that, or by /mycenter:configure or :onboard."""
+    return (e.get("id") in (st.get("config_sessions") or []) or (e.get("first_cmd") or "") in CONFIG_CMDS
+            or any(c in (e.get("first_prompt") or "")[:200] for c in CONFIG_CMDS)
+            or "/skills/configure/SKILL.md" in (e.get("first_prompt") or "")[:300] or "/skills/onboard/SKILL.md" in (e.get("first_prompt") or "")[:300])
+
+
+def discover():
+    """What this machine and the past Claude sessions say about the user's work, for a first setup: repositories and
+    where they live, issue key prefixes, the hosts of Jira, Bitbucket, TeamCity and GitHub seen in links, the tools
+    installed, and what the config has already. Addresses and counts only, no secrets."""
+    import collections, shutil
+    from urllib.parse import urlsplit
+    home = os.path.expanduser("~")
+
+    def git_root(d):
+        d = os.path.realpath(d)
+        while d and d != os.path.dirname(d):
+            if os.path.exists(os.path.join(d, ".git")):
+                gf = os.path.join(d, ".git")
+                if os.path.isfile(gf):  # a worktree: its main clone
+                    try:
+                        with open(gf) as f:
+                            m = re.search(r"gitdir:\s*(.+?)/\.git/worktrees/", f.read())
+                        if m:
+                            return m[1]
+                    except OSError:
+                        pass
+                return d
+            d = os.path.dirname(d)
+        return None
+
+    repos, prefixes, hosts = collections.Counter(), collections.Counter(), {"jira": collections.Counter(), "bitbucket": collections.Counter(),
+                                                                             "teamcity": collections.Counter(), "github": collections.Counter()}
+    url_rx = re.compile(r"https?://[^\s)\]>\"'`]+")
+    roots_seen = {}
+    for e in list(base.INDEX.entries.values()):
+        if e.cwd and os.path.isdir(e.cwd):
+            r = roots_seen.get(e.cwd) or roots_seen.setdefault(e.cwd, git_root(e.cwd))
+            if r:
+                repos[r] += 1
+        for k in e.keys or []:
+            prefixes[k.split("-")[0]] += 1
+        for u in list(e.prs or []) + url_rx.findall(e.search or ""):
+            p = urlsplit(u)
+            host, path = p.netloc.lower(), p.path
+            if not host:
+                continue
+            if host == "github.com":
+                org = path.strip("/").split("/")[0]
+                if org:
+                    hosts["github"][org] += 1
+            elif "/browse/" in path or "/rest/api/2" in path or "/secure/" in path:
+                hosts["jira"][f"{p.scheme}://{host}"] += 1
+            elif "/projects/" in path and "/repos/" in path or "/scm/" in path:
+                hosts["bitbucket"][f"{p.scheme}://{host}"] += 1
+            elif "/buildConfiguration/" in path or "/viewLog.html" in path or "/viewType.html" in path:
+                hosts["teamcity"][f"{p.scheme}://{host}"] += 1
+    for other in ("bitbucket", "teamcity"):  # a host is one kind: the one it is seen as most
+        for u, n in list(hosts["jira"].items()):
+            if hosts[other][u] >= n:
+                del hosts["jira"][u]
+    parents = collections.Counter()
+    for r, n in repos.items():
+        parents[os.path.dirname(r)] += n
+    short = lambda x: x.replace(home, "~", 1)
+
+    def run(cmd):
+        try:
+            r = subprocess.run(cmd, capture_output=True, text=True, timeout=5)  # a hint for a first setup: not worth a long wait
+            return r.returncode, (r.stdout + r.stderr).strip()
+        except (OSError, subprocess.TimeoutExpired):
+            return None, ""
+
+    gh = shutil.which("gh")
+    gh_user = None
+    if gh:
+        code, out = run([gh, "auth", "status"])
+        m = re.search(r"account (\S+)|as (\S+)", out)
+        gh_user = (m[1] or m[2]) if code == 0 and m else None
+    cfg = config.user_config()
+    return {
+        "sessions": len(base.INDEX.entries),
+        "repositories": [{"path": short(r), "sessions": n} for r, n in repos.most_common(20)],
+        "repository_parents": [{"path": short(d), "sessions": n} for d, n in parents.most_common(6)],
+        "issue_key_prefixes": [{"prefix": k, "sessions": n} for k, n in prefixes.most_common(12)],
+        "seen_hosts": {k: [{"url": u, "mentions": n} for u, n in c.most_common(5)] for k, c in hosts.items() if c and k != "github"},
+        "github_orgs": [{"org": o, "mentions": n} for o, n in hosts["github"].most_common(5)],
+        "tools": {"gh": bool(gh), "gh_logged_in_as": gh_user, "teamcity_cli": bool(shutil.which("teamcity")), "tmux": bool(shutil.which("tmux")),
+                  "iterm": os.path.isdir("/Applications/iTerm.app"), "claude_app": os.path.isdir("/Applications/Claude.app"),
+                  "platform": sys.platform},
+        "configured": {k: bool(config.sources(k)) for k in config.SOURCE_KINDS} | {"roots": cfg.get("roots"), "key_prefixes": cfg.get("key_prefixes")},
+    }
+
+
+def sessions_info():
+    """For Settings → Sessions: where sessions can open on this machine, and the built-in starter prompt."""
+    import shutil
+    mac = sys.platform == "darwin"
+    app = os.path.isdir("/Applications/Claude.app") or bool(os.environ.get("LOCALAPPDATA") and os.path.isdir(os.path.join(os.environ["LOCALAPPDATA"], "AnthropicClaude")))
+    return {"open_in": {"iterm": mac and os.path.isdir("/Applications/iTerm.app"), "terminal": mac, "tmux": bool(shutil.which("tmux")), "app": app},
+            "builtin_prompt": i18n.TASK_PROMPT}
+
+
+EXAMPLE_ISSUE = {"key": "ABC-123", "summary": "Retry the payment call on a timeout", "url": "https://jira.example.com/browse/ABC-123",
+                 "type": "Bug", "status": "In Progress", "components": ["payments"],
+                 "description": "Payments fail when the bank answers slowly. Retry once after a timeout."}
+
+
+def workspace_info():
+    """For Settings → Where to work: the project folders with how many repositories each holds, and the folders the
+    board knows per issue key prefix (set in the config, or learned from the user's choices)."""
+    roots = []
+    for r in config.get()["roots"]:
+        p = os.path.expanduser(r)
+        try:
+            n = sum(1 for d in os.listdir(p) if os.path.isdir(os.path.join(p, d, ".git"))) if os.path.isdir(p) else None
+        except OSError:
+            n = None
+        roots.append({"path": r, "repos": n})
+    st = actions.load_state()
+    set_by_user = config.get()["dir_by_prefix"] or {}
+    remembered = [{"prefix": k, "dir": v, "how": "set"} for k, v in sorted(set_by_user.items())]
+    for k in sorted(set(st.get("dirs_by_prefix", {})) | set(st.get("dir_by_prefix", {}))):
+        d = actions.prefix_dir(k, st) if k not in set_by_user else None
+        if d:
+            remembered.append({"prefix": k, "dir": d.replace(os.path.expanduser("~"), "~", 1), "how": "learned"})
+    return {"roots": roots, "remembered": remembered}
+
+
+def cc_call(p, b):
+    """The config tools for Claude (/api/cc/...): the config with secrets hidden, a checked change kept in history,
+    connection tests, why a mail is where it is, what the sources report, undo."""
+    if p == "config":
+        cfg = config.user_config()
+        return {"version": confgate.version(cfg), "path": config.PATH, "config": confgate.redact(cfg), "problems": confgate.validate(cfg)}
+    if p == "patch":
+        r = confgate.patch(b.get("patch"), b.get("why") or "", base=b.get("base"))
+        feed.refresh_all()  # take the change into account now, not at the next poll
+        return r
+    if p == "validate":
+        return {"problems": confgate.validate()}
+    if p == "preview-attention":  # what candidate attention rules would move, before they are written
+        return {"changes": attention.preview(b.get("rules"))}
+    if p == "preview-list":  # where a list's items would go under candidate rules: {title, rules}; only those that move
+        title = (b.get("title") or "").strip()
+        saved = next((x for x in lists.lists() if x["title"].strip() == title), {"title": title})
+        r = lists.placement(saved, b.get("rules"))
+        return {**r, "items": [x for x in r.get("items") or [] if x["from"] != x["to"]]} if r["state"] == "ok" else r
+    if p == "discover":
+        return discover()
+    if p == "choices":  # criteria the user already set up in the sources (filters, boards, labels...), to pick from
+        return choices.choices(b.get("source") or None)
+    if p == "test":
+        kind = b.get("kind")
+        inst = config.sources(kind)
+        if b.get("url"):
+            inst = [x for x in inst if x.get("url") == b["url"]]
+        i = int(b.get("index") or 0)
+        if not inst or i >= len(inst):
+            return {"ok": False, "detail": f"no switched-on {kind} source" + (f" with url {b['url']}" if b.get("url") else "")}
+        return settings_test(kind, inst[i])
+    if p == "explain":
+        n = int(b.get("limit") or 10)
+        if "pr" in b:
+            return {"pr": prs.explain(b["pr"], n)}
+        if "jira" in b:
+            return {"jira": lists.explain(b["jira"], n)}  # Jira news is the "Jira" list
+        if "issue" in b:
+            return {"issue": lists.explain(b["issue"], n)}  # GitHub issues is the "GitHub" list
+        if "slack" in b:
+            return {"slack": slack.explain(b["slack"], n)}
+        if "linear" in b:
+            return {"linear": linear.explain(b["linear"], n)}
+        if "list" in b:
+            return {"list": lists.explain(b["list"], n)}
+        return {"mail": mail.explain(b.get("mail") or "", n)}
+    if p == "status":
+        return feed.status()
+    if p == "schema":  # the reference: the index of sections, or one section (docs/rules.md CFG-5)
+        return schema(b.get("section"))
+    if p == "history":
+        return {"history": confgate.history(int(b.get("limit") or 20))}
+    if p == "session":  # a Claude session that configures the board, started from the page with its context
+        return {"sid": configure_session(b.get("text") or "", b.get("context") or "", b.get("lang") or "en", bool(b.get("onboard")))}
+    if p == "undo":
+        r = confgate.undo(b.get("id"))
+        feed.refresh_all()
+        return r
+    return None
+
+
+def settings_view():
+    """Everything the settings page shows: the config, its defaults and what the board found."""
+    user = config.user_config()
+    return {"config": confgate.convert(user), "version": confgate.version(), "path": config.PATH,
+            "defaults": {**config.DEFAULTS, "workspace": workspace.DEFAULTS},
+            "workspace_info": workspace_info(), "sessions_info": sessions_info(), "task_sources": tasks.available(),
+            "task_shows": tasks.SHOWS,
+            "attention": {"rules": attention.rules(user), "states": attention.STATES}, "mail_robots": mail.DEFAULT_ROBOTS}
+
+
+def schema(name):
+    """What the board knows about its settings: without a section the index of sections, else that section's entries."""
+    if not name:
+        return {"sections": reference.index(), "next": "mcconfig.py schema SECTION"}
+    got = reference.section(name)
+    if not got:
+        raise confgate.Refused(f"no such settings section: {name} (mcconfig.py schema lists them)")
+    return {"section": name, "entries": got}
+
+
+def lists_placement(b):
+    """The rules editor: where the list's items go under the rules being edited."""
+    r = lists.placement(b.get("list") or {}, b.get("rules"), draft=bool(b.get("draft")))
+    if r.get("feed"):
+        r["feed"] = views.feed_out("lists", r["feed"])  # exactly as /api/feed/lists gives it
+    return r
+
+
+def save_settings(b):
+    """Save the settings page's config; every source polls with it now."""
+    cfg = b.get("config")
+    if not isinstance(cfg, dict):
+        raise i18n.UserError("bad_config", error="not a JSON object")
+    try:
+        r = confgate.save(cfg, "settings", b.get("why") or "", base=b.get("base"))
+    except confgate.Conflict:
+        raise i18n.UserError("config_changed")
+    feed.refresh_all()  # every source polls with the new settings now, not at its next interval
+    return {"ok": True, "version": r["version"]}
+
+
+def example_prompt(b, lang):
+    """The starter prompt for an example issue, for Settings → Sessions."""
+    lines = b.get("lines") if isinstance(b.get("lines"), list) else None
+    try:
+        text = actions.task_prompt(EXAMPLE_ISSUE, ["the retry must not charge twice"], lang, lines=lines or i18n.TASK_PROMPT[lang])
+    except (KeyError, IndexError, ValueError) as ex:
+        return {"error": f"unknown placeholder or brace: {ex}"}
+    return {"text": text}

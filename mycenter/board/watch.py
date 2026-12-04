@@ -1,0 +1,108 @@
+"""The background threads: the indexer, the front tab, queued commands, early polls after a session's work, the
+housekeeping of places."""
+import datetime, sys, time, traceback
+from ..sessions import actions, core, places, workspace
+from ..sources import lists, prs
+from . import base, power
+
+
+def indexer():
+    while True:
+        try:
+            base.INDEX.scan_all()
+        except Exception:
+            traceback.print_exc()
+        time.sleep(60)
+
+
+def _epoch(ts):
+    try:
+        return datetime.datetime.fromisoformat(str(ts).replace("Z", "+00:00")).timestamp()
+    except ValueError:
+        return None
+
+
+def activity():
+    """(the live sessions' directories, {a session's directory: when it was last active}) for the housekeeping."""
+    live = [(s.get("entry") or {}).get("cwd") for s in core.live_sessions(base.INDEX)]
+    with base.INDEX.lock:
+        last = {e.cwd: _epoch(e.last_ts) for e in base.INDEX.entries.values() if e.cwd and e.last_ts}
+    return live, last
+
+
+def housekeep_once():
+    """S-13 now: the places nobody worked in for workspace.housekeeping_days, with nothing to lose, are removed."""
+    live, last = activity()
+    r = places.housekeep(int(workspace.settings().get("housekeeping_days") or 0), live, last)
+    if r["removed"]:
+        print(time.strftime("%H:%M:%S"), "housekeeping removed places:", ", ".join(r["removed"]), file=sys.stderr, flush=True)
+    return r
+
+
+def housekeeper():
+    """At start (after the first index scan) and every six hours."""
+    time.sleep(120)
+    while True:
+        try:
+            housekeep_once()
+        except Exception:
+            traceback.print_exc()
+        time.sleep(6 * 3600)
+
+
+_last_view = {"t": 0}  # when the page last asked for the state: the front tab is polled only while it is open
+
+
+def front_watcher():
+    actions.watch_front(lambda: time.time() - _last_view["t"] < 40)
+
+
+def applier():
+    """Types queued slash commands (rename, color, model, effort, compact) into sessions once they are idle."""
+    while True:
+        try:
+            live = {s["entry"].get("id"): s for s in core.live_sessions(base.INDEX)}
+            if actions.pending():
+                actions.run_pending(live)
+            power.power_tick(live)
+            actions.sync_tab_colors(live)
+            watch_pr_links(live)
+            watch_done(live)
+        except Exception:
+            traceback.print_exc()
+        time.sleep(3)
+
+
+_pr_links = {"n": None}
+
+
+def watch_pr_links(live):
+    """A new pr-link in a live session (Claude created or pushed a PR) triggers an early PR poll."""
+    n = sum(len(s["entry"].get("prs") or []) for s in live.values())
+    if _pr_links["n"] is not None and n != _pr_links["n"]:
+        prs.refresh_soon()
+    _pr_links["n"] = n
+
+
+_was_busy: dict = {}  # sid -> was busy at the last look
+
+
+_done_at = {"t": 0.0}
+
+
+DONE_GAP = 60  # seconds: sessions finishing one after another read the sources again once
+
+
+def watch_done(live):
+    """A session finished its work (busy → anything else): it may have pushed, opened a PR, commented on an issue or
+    moved it, so its PRs, Jira questions and lists are read again now, not at their next poll (GitHub keeps its own
+    pace: an early read at most once a minute)."""
+    done = [sid for sid, busy in _was_busy.items() if busy and (live.get(sid) or {}).get("status") != "busy"]  # or gone while busy
+    _was_busy.clear()
+    _was_busy.update({sid: s.get("status") == "busy" for sid, s in live.items()})
+    now = time.time()
+    if done and now - _done_at["t"] >= DONE_GAP:
+        _done_at["t"] = now
+        print(time.strftime("%H:%M:%S"), "a session finished: PRs and lists are read now", file=sys.stderr, flush=True)
+        prs.refresh_soon()
+        lists.refresh_soon()

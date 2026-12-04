@@ -1,0 +1,85 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:  # 3.9 is the oldest supported; Ubuntu 26.04 images no longer have it
+          - {os: ubuntu-latest, python: "3.x"}
+          - {os: windows-latest, python: "3.x"}
+          - {os: ubuntu-24.04, python: "3.9"}
+          - {os: windows-latest, python: "3.9"}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: ${{ matrix.python }}
+      - name: tmux (for the tmux driver test)
+        if: runner.os == 'Linux'
+        run: command -v tmux || (sudo apt-get update && sudo apt-get install -y tmux)
+      - name: Python tests
+        run: python -m unittest discover -s tests -v
+      - name: Page check
+        run: node tests/check_page.js
+
+  lint:  # errors that are bugs: syntax, undefined names, unused imports (ruff.toml); wrong calls (mypy.ini)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.x"
+      - run: pip install ruff mypy
+      - run: ruff check --output-format=github .
+      - run: mypy
+
+  secrets:  # no credentials in the commits of a PR or push (secrets.yml scans the whole history)
+    runs-on: ubuntu-latest
+    permissions:  # the action lists a PR's commits
+      contents: read
+      pull-requests: read
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  browser:  # the page in headless Chrome: views, Settings tabs, themes, the task picker, no JS errors
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.x"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Browser smoke test
+        run: node tests/browser_smoke.mjs
+
+  macos:  # a macOS minute costs ten of the free quota: only after a merge to main, latest Python only
+    if: github.event_name == 'push'
+    runs-on: macos-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.x"
+      - name: Python tests
+        run: python -m unittest discover -s tests -v
+      - name: Page check
+        run: node tests/check_page.js

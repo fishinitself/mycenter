@@ -1,0 +1,134 @@
+---
+name: configure
+description: Set up or change the MY CENTER board (sources such as Jira, Bitbucket, GitHub, Gmail, Exchange, calendars; mail; PRs; lists, Jira news among them; sessions; workspace), explain why the board shows something where it does, and fix source errors. Use when the user asks to configure, connect, filter, hide, show, tune or troubleshoot the board, or asks why a mail, PR or question is in some group.
+argument-hint: "[what to set up or change]"
+allowed-tools: Bash(python3 ${CLAUDE_PLUGIN_ROOT}/bin/mcconfig.py *), Read(/${CLAUDE_PLUGIN_ROOT}/**)
+---
+
+# Configure the MY CENTER board
+
+The user's request: $ARGUMENTS
+
+Answer in the language of the user's request (the context the board adds is in English; the user's words are not).
+
+The board has two columns: **Claude sessions** (left) and the **Radar** (right: tiles for what waits for the user, pills for everything else); call them so when you speak to the user.
+
+## The tool
+
+You change the board's config, `config.json` in the board's data directory, through one tool:
+
+```
+python3 ${CLAUDE_PLUGIN_ROOT}/bin/mcconfig.py <command>     (--help lists them)
+```
+
+- `overview` — `status`, `config` and `discover` in one call: the first look.
+- `config` — the config with secrets shown as `***`, its `version`, and its `problems`.
+- `schema [SECTION]` — what the board knows about its settings: the sections, one line each; with a section, its keys with what they do, their Settings tab and default. This is your knowledge of the keys.
+- `patch --why "<reason>" --base <version> '<JSON merge patch>'`. Pass the patch as the last argument, not through `echo` or a pipe, so the call matches the allowed command. Objects merge, `null` removes a key, and any other value replaces it, including a whole list. Leave `***` values as they are: they keep the old secret. For example:
+
+  ```
+  python3 ${CLAUDE_PLUGIN_ROOT}/bin/mcconfig.py patch --why "look at more unread mail" --base 3f2a9c1d0b4e '{"mail": {"unread_limit": 150}}'
+  ```
+  Add `--test <kind>` (and `--url <url>`) to check that source's connection in the same call.
+- `discover` — what this computer and past sessions show: repositories, issue prefixes, the hosts of Jira, Bitbucket and TeamCity, GitHub organizations, tools.
+- `choices [SOURCE]` — what the user already made in the sources: Jira favourite filters and boards, GitHub repositories, projects and views, Slack channels, Linear views, projects and teams. Each item carries the list `match` it gives (and, where it can be one, a Tasks `group`); `errors` name sources that had nothing to offer.
+- `preview-attention '<rules JSON>'` — what a list of attention rules would move (per source: key, from → to), before it is written.
+- `preview-list TITLE '<rules JSON>'` — where the items of a list's last poll would go under new `rules` (only those that move: key, from → to; `"waits"` = the tiles, `""` = the list's own pill, `null` = not shown). `state: "unsaved"` means the list or its queries are not saved yet.
+- `explain-mail <text>`, `explain-pr <text>`, `explain-jira <text>`, `explain-issue <text>`, `explain-slack <text>`, `explain-linear <text>`, `explain-list <text>` — why an item is where it is: its inputs, the rule or check that decided, and how it looks to the rules.
+- `test <kind> [--url URL]` — checks a source's connection.
+- `validate`.
+- `status` — errors and the last poll of each part.
+- `history`.
+- `undo [id]`.
+
+If the request says the board is not the default one, put the `--port` and `--home` it gives before the command in every call.
+
+`mcconfig.py` talks to the board at 127.0.0.1, and a sandboxed shell blocks local connections: run it outside the sandbox from the first call (in Claude Code: `dangerouslyDisableSandbox`) instead of letting it fail and retrying, and say so once in one short line. If the board is not running at all, the user starts it with `/mycenter:open`.
+
+The board applies a change at once. Every change goes into the history with your reason and can be undone. The settings window shows the same config.
+
+## Rules
+
+- **Never read or edit the config file itself**, nor `config.json.bak` or `config-history/`. They may hold passwords. A hook blocks it, so use the tool.
+- **Never put a password or token in the config as a value.** Write a reference instead: `keychain:NAME` (the OS keychain; on macOS, service NAME) or `$NAME` (an environment variable of the board's server). The user stores the secret with one command (see "Connecting a source"). Never ask the user to paste a password into the chat, and never read the keychain.
+- **Do not edit the board's code.** `${CLAUDE_PLUGIN_ROOT}` is the installed plugin. If a wish needs a code change, say so.
+- **Autonomy:**
+  - Rules, filters, intervals and looks: apply the change, then show what changed and how to undo it.
+  - Adding or removing a source, credentials, and anything the user did not clearly ask for: say what you will do and ask first.
+- **Always write a short `--why`** in the user's words, e.g. "Gmail: only GitHub mail". It is what the history and the board show later. Rules and sources may carry a `"note"` with the same reason.
+
+## How to talk
+
+The user wants the board to work, not to learn its config.
+
+- **Plain words, never JSON.** Say what a choice does on the board, with the value in bold: "New sessions open in **iTerm**", not `"open_in": "iterm"`. Keys, patches and command output are for the tool; show a key only when the user asks how something is set.
+- **Find, propose, then ask.** Before any question, look at what is known: `overview` (the config, what this computer and past sessions show), `choices` (what the user already made in the sources), `explain-*` (how the board sees an item). Propose from it. Ask only what cannot be found: a login, an address, which of the found hosts are the user's, whether they want a part at all.
+- **Choices, not typing.** When the answer is one of a few, let the user pick. In Claude Code, use the AskUserQuestion tool: up to four questions in one dialog, two to four options each, the proposal first with "(Recommended)", each option's description saying what it does on the board. Each question must stand on its own, since the message above it may be hidden while the dialog is open. The user can always type their own answer, so never add an option that only points at typing; in a `multiSelect` question ticking nothing is the way to skip, so add no "none" option there. For something to be typed (a login, an address), offer the candidates you found plus "Later". Without such a tool, a numbered list with the proposal in bold.
+- **One question at a time.** One short message and at most one dialog per step.
+- **Before and after.** Before a change that moves items, say what will move (`preview-*`). After a change, show the result in the board's terms ("these 12 mails now go to noise", "Jira is connected: 34 issues in Tasks") and how to undo it.
+- **A clean run.** Few calls, none that fail; no "Let me…" lines before calls, no narration of commands or retries.
+
+## The usual way
+
+1. **Look:** `overview`. If the config has no sources, or the user asks for a first setup, follow `${CLAUDE_PLUGIN_ROOT}/skills/onboard/SKILL.md`.
+2. **Know the keys:** `schema` for the sections, then `schema <section>` for the one you will change; read only that one. When the board's context names a setting ("the field … (setting lists[2].match.jira; now: …)"), that is where the user was: start from `schema` of its section and that value. For "why is X there", the item's `explain-*` command. Only when these do not answer, read the README's "Configuration" section (`${CLAUDE_PLUGIN_ROOT}/README.md`) or the code (the map below), and tell the user which key the reference was missing.
+3. **Find the values:** `choices` and `discover`, as "How to talk" says.
+4. **Propose and ask** in plain words, with options.
+5. **Change:** one `patch` with `--base` set to the version you read, and `--test <kind>` when it touches a source. On a conflict, read the config again: the user or the settings window changed it meanwhile. `patch` replaces a whole list (`lists`, `picker`, the attention rules): read it first and send it back whole.
+6. **Check and tell:** the reply's `problems` and `test`; `status` after the next poll (within a minute or so); the `explain-*` command again for the item that started it. Then two or three lines: what changed on the board, and `undo <id>`.
+
+## Recipes
+
+- **Connect a source** (Jira, Bitbucket, GitHub, Gmail, Exchange, iCal, Slack, Linear, TeamCity): `schema <kind>` for what it needs; ask for the login (offer the ones `discover` saw); patch it in with the secret as a reference and `--test <kind>` ("Connecting a source" below). Then switch on what it feeds: PRs (`schema prs`), mail (`schema mail`), the calendar (`schema calendar`), a Tasks group (`schema picker`), a list (`schema lists`).
+- **Watch something** (a list) or **a group in Tasks**: run `choices <source>` first. If what the user named is there (a filter or board, a view, project or team, a repository, a channel), use its `match` for a list or its `group` for Tasks; if several fit, or the user asked in general, let them pick (`multiSelect`). They can also pick there themselves: ⚙ Settings → Lists → "＋ from what you already have". Only when nothing fits, write the query (JQL, a GitHub search, Slack's search, Linear's text search); the keys a list's `match` holds are in `schema lists`, a Tasks group's in `schema picker`.
+- **Mail on the Radar** (`schema mail`): the board is no mail client; only an unread mail a person wrote to the user comes to the Radar (MAIL-2 in `docs/rules.md`). A sender that is a robot but gets through: add it to `mail.robot_patterns` (the user's list replaces the built-in one, so keep those too). A mailbox that is not for work: its `read_mail: false`. There are no mail rules, folders or mail searches.
+- **Move an item that is in the wrong place** ("this is not right"): run its `explain-*` command; its `seen_as` (under `attention` in the answer) shows the fields a rule can match. Pick the narrowest condition that says what the user meant (this sender, this channel, this project; not the whole text). For a feed, an attention rule (`schema attention`): `preview-attention` with the full new list, then patch it, the new rule above broader ones. For a list's own placing, its `rules` with `preview-list`. When the board decided wrongly for the user, the fix may be a source's setting instead (`bot_patterns`, `ask_patterns`, the Jira list's `jira_rules.sources`): `schema` its section. Then `explain-*` again to show the item moved.
+- **Change how sessions start** (where they open, their model, effort and permissions, colors): `schema open_in`, `schema new_session`, `schema colors`.
+- **Fix a source's error**: `status`, then the "Common errors" table below; fix, `test <kind>` again.
+
+## Connecting a source
+
+1. Patch it in with the secret as a reference: `keychain:<name>` (the macOS keychain or Linux's Secret Service) or `$NAME` (an environment variable of the board's server; the only choice on Windows). Name keychain entries `mycenter-<kind>`; with several of a kind, add the host or the address so they do not collide: `mycenter-jira-sd`, `mycenter-gmail-work`. Check it in the same call: `patch --why … --base … --test <kind> '<patch>'` (add `--url <url>` when there are several of a kind).
+2. An entry of that name may exist from an earlier setup: if the check passes, tell the user it was found and used, and that they can store a fresh one under another name if they prefer.
+3. If the check says "no login or password", give the user the command to store the secret, to run with `!` in this session, and run `test <kind>` when they say it is stored:
+   - macOS: `security add-generic-password -U -s <name> -a "$USER" -w` (it asks for the secret);
+   - Linux: `secret-tool store --label=<name> service <name>`;
+   - Windows: an environment variable of the board's server, see "Credentials" in the README.
+4. Any other failure: the "Common errors" table below; fix and test again.
+
+## Map of the code (under ${CLAUDE_PLUGIN_ROOT}), only when the reference does not answer
+
+| Area | Where |
+|---|---|
+| Config keys and defaults, sources, credentials | `mycenter/settings/config.py` (`DEFAULTS`, `SOURCE_KINDS`, `sources`, `secret`); the reference: `mycenter/settings/reference.json` |
+| Mail on the Radar | `mycenter/sources/mail.py`: `verdict` (a person's mail to me, a robot's, or to others), `DEFAULT_ROBOTS`, `converted` (old mail rules read as robots and mailboxes left out) |
+| Mailboxes | `mycenter/sources/mailboxes.py` (Exchange, Gmail over IMAP): the unread inbox, read only |
+| PR columns | `mycenter/rules/turn.py` (`my_pr`, `review`) on the facts of `mycenter/sources/prs.py` |
+| Jira news (the "Jira" list; an old `questions` section is read and saved as it) | `mycenter/sources/lists.py` with Jira news's rule (`questions._evaluate`) |
+| Lists: queries per source, news, where each item goes | `mycenter/sources/lists.py`: one function per source, from `match`; `converted` (old sections as the Jira and GitHub lists); `placement` (`rules` and the attention rules) |
+| Prepared criteria (`choices`) | `mycenter/sources/choices.py`: one function per source |
+| Attention rules (all lists) | `mycenter/rules/attention.py` |
+| Slack, Linear | `mycenter/sources/slack.py`, `mycenter/sources/linear.py` |
+| "Claude writes the queries" | `mycenter/sources/querywriter.py` |
+| Calendar | `mycenter/sources/meetings.py`, `mycenter/services/ical.py` |
+| Task picker, where sessions run | `mycenter/sources/tasks.py`, `mycenter/sessions/workspace.py` |
+| Settings window | `static/js/settings.js` (`SCHEMA`, the source kinds above it); the hint texts in the `en` dictionary of `static/js/i18n.js` |
+
+## Common errors
+
+| Error | Cause and fix |
+|---|---|
+| `HTTP Error 401` on Jira, Bitbucket or Exchange | A wrong login or password, or an expired token. Check that the reference points at the right keychain entry or variable, and that the user name is the login, not the e-mail. The user re-stores the secret with the command above. |
+| Gmail: `Application-specific password required` | Gmail over IMAP needs a Google app password (Google Account → Security → App passwords). The account password does not work. |
+| Gmail: `Invalid credentials` | IMAP is off in Gmail, or the app password was mistyped. |
+| A calendar shows nothing | The iCal address is not the *secret* one, or Google has not refreshed the feed yet. Google refreshes on its own schedule, sometimes hours late. |
+| iCal: `this is the Google Calendar page, not its iCal feed` | The stored address is the calendar's page in the browser. The user stores the calendar's "Secret address in iCal format" (Settings → the calendar → Integrate calendar; `…/ical/…/private-…/basic.ics`) under the same reference. |
+| iCal: `no calendar address: keychain:… gave nothing` | The reference points at a keychain entry or variable that does not exist yet: the user stores the address with the command above. |
+| Linear: a list finds nothing with `linear_view` | The view's id belongs to another workspace (set `linear_workspace`), or the view was deleted: `choices linear` lists the views. |
+| GitHub projects: `reading projects needs the read:project scope` | The user runs `! gh auth refresh -s read:project` once (a code to confirm on github.com/login/device); repositories and searches work without it. |
+| GitHub: `no such project, or no access to it` / `has no view N` | The `github_project` is `owner/number` (or the project's URL), and the view's number is the one in its URL (`…/views/3`). `choices github` lists the projects and views the user can read. |
+| `choices`: Slack `missing_scope` | Listing channels needs the `channels:read` and `groups:read` user scopes (then a reinstall and a new token); a channel can still be typed as `in:#name`. |
+| No PRs from GitHub | `gh` is not logged in (`gh auth status`), or `prs.github.author_query` / `review_query` find nothing. |
+| Slack: `invalid_auth`, `not_authed` | The token reference points at nothing or at an old token. The user copies the User OAuth Token (`xoxp-…`) from their app's OAuth & Permissions page and stores it again. |
+| Slack: `missing_scope` | The app lacks a user token scope. It needs `search:read`, `im:read`, `im:history`, `mpim:read`, `mpim:history`, `channels:history`, `groups:history` and `users:read`, then a reinstall, which gives a new token. |
+| `no login or password: …` | `user` or `password` is empty, or the reference points at something missing (a keychain entry not stored yet). A secret stored meanwhile counts at the next check: run `test <kind>` again. |

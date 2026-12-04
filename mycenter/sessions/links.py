@@ -1,0 +1,155 @@
+"""Links for a session's branch: repo browse URL, PRs (Bitbucket/GitHub) and TeamCity builds. Cached, fetched in background."""
+import json, os, re, subprocess, threading, time, urllib.parse, urllib.request
+from concurrent.futures import ThreadPoolExecutor
+
+from ..settings import config as cfgmod
+from ..services import connections
+from . import fit
+TTL = 120
+_cache: dict = {}
+_remote: dict = {}
+_lock = threading.Lock()
+_pool = ThreadPoolExecutor(max_workers=4)
+
+
+def _run(cmd, timeout=20, env=None):
+    r = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout, env=env)
+    return r.stdout if r.returncode == 0 else None
+
+
+def repo_of(cwd):
+    """{'host': 'bb'|'gh', 'project'/'owner', 'repo'} from `git remote get-url origin`, cached per cwd."""
+    if cwd in _remote:
+        return _remote[cwd]
+    url = (_run(["git", "-C", cwd, "remote", "get-url", "origin"], 5) or "").strip() if cwd and os.path.isdir(cwd) else ""
+    info = None
+    bb = connections.bitbucket.conf()
+    if bb:
+        host = re.escape(re.sub(r"^https?://", "", bb["url"].rstrip("/")))
+        m = re.search(host + r"[:/](?:\d+/)?(?:scm/)?([^/]+)/([^/]+?)(?:\.git)?$", url)
+        if m:
+            info = {"host": "bb", "project": m[1].upper(), "repo": m[2]}
+    m = re.search(r"github\.com[:/]([^/]+)/([^/]+?)(?:\.git)?$", url)
+    if m:
+        info = {"host": "gh", "owner": m[1], "repo": m[2]}
+    _remote[cwd] = info
+    return info
+
+
+def _prs(repo, branch):
+    if repo["host"] == "bb":
+        ref = urllib.parse.quote("refs/heads/" + branch, safe="")
+        d = connections.bitbucket.get(f"/rest/api/1.0/projects/{repo['project']}/repos/{repo['repo']}/pull-requests"
+                    f"?at={ref}&direction=OUTGOING&state=ALL&limit=10", timeout=20) or {}
+        base = connections.bitbucket.conf()["url"].rstrip("/")
+        return [{"url": f"{base}/projects/{repo['project']}/repos/{repo['repo']}/pull-requests/{p['id']}",
+                 "label": f"{repo['repo']}#{p['id']}", "state": p.get("state"), "title": p.get("title")} for p in d.get("values", [])]
+    if not connections.github.cli():
+        return []
+    try:
+        out = connections.github.run(["pr", "list", "-R", f"{repo['owner']}/{repo['repo']}", "--head", branch, "--state", "all",
+                                      "--json", "number,url,state,title", "--limit", "10"], timeout=20)
+    except Exception:
+        out = None
+    return [{"url": p["url"], "label": f"{repo['repo']}#{p['number']}", "state": p["state"], "title": p.get("title")} for p in json.loads(out or "[]")]
+
+
+def _natkey(name):
+    return [int(t) if t.isdigit() else t for t in re.split(r"(\d+)", name or "")]
+
+
+def _tc(branch):
+    """Latest build of each configuration on the branch, grouped into build chains (as TeamCity shows them).
+
+    Returns groups: {root, members (whole chain incl. root, natural order), count, state, status}.
+    The root is a build no other build on the branch depends on, e.g. [3.1] Coverage on top of [3.0] Aggregate.
+    """
+    groups = []
+    for tc in cfgmod.sources("teamcity"):
+        groups += _tc_one(tc, branch)
+    # running chains first, then failed, then green; bigger chains before single builds
+    groups.sort(key=lambda g: (g["state"] == "finished", g["status"] == "SUCCESS", -g["count"]))
+    return groups
+
+
+def _tc_one(tc, branch):
+    """The build chains of one TeamCity server; each group names the server's host."""
+    loc = f"branch:(name:{branch}),defaultFilter:false,count:300"
+    out = connections.teamcity.api(tc, "/app/rest/builds?locator=" + urllib.parse.quote(loc, safe=":(),") +
+                                   "&fields=build(id,number,status,state,buildTypeId,webUrl,composite,buildType(name,projectName),snapshot-dependencies(build(id)))")
+    server = re.sub(r"^https?://", "", (tc.get("url") or "").rstrip("/"))
+    latest = {}
+    for b in (json.loads(out) if out else {}).get("build", []):
+        latest.setdefault(b["buildTypeId"], b)  # newest first
+    by_id = {b["id"]: b for b in latest.values()}
+    deps = {b["id"]: [x["id"] for x in (b.get("snapshot-dependencies") or {}).get("build", []) if x["id"] in by_id]
+            for b in latest.values()}
+    depended = {d for ds in deps.values() for d in ds}
+
+    def slim(b):
+        return {"id": b["id"], "url": b["webUrl"], "name": (b.get("buildType") or {}).get("name") or b["buildTypeId"],
+                "number": b.get("number"), "state": b.get("state"), "status": b.get("status"),
+                "composite": bool(b.get("composite")), "deps": deps.get(b["id"], []),
+                "project": (b.get("buildType") or {}).get("projectName")}
+
+    groups = []
+    for root in (b for b in latest.values() if b["id"] not in depended):
+        seen, stack = set(), [root["id"]]
+        while stack:
+            i = stack.pop()
+            if i not in seen:
+                seen.add(i)
+                stack += deps.get(i, [])
+        members = sorted((slim(by_id[i]) for i in seen), key=lambda m: _natkey(m["name"]))
+        running = any(m["state"] != "finished" for m in members)
+        failed = [m for m in members if m["state"] == "finished" and m["status"] != "SUCCESS"]
+        # name a chain by its TeamCity project, e.g. "Payments Tool [Engine]"
+        projects = {m["project"] for m in members if m.get("project")}
+        path = projects.pop() if len(projects) == 1 else slim(root)["project"] or slim(root)["name"]
+        groups.append({"root": slim(root), "title": path.split(" / ")[-1], "project_path": path, "members": members, "count": len(members),
+                       "state": "running" if running else "finished",
+                       "status": "FAILURE" if failed else "SUCCESS", "failed": len(failed),
+                       "chain_url": root["webUrl"] + ("&" if "?" in root["webUrl"] else "?") + "buildTab=dependencies", "server": server})
+    return groups
+
+
+def browse_url(repo, branch):
+    if repo["host"] == "bb":
+        return f"{connections.bitbucket.conf()['url'].rstrip('/')}/projects/{repo['project']}/repos/{repo['repo']}/browse?at=" + urllib.parse.quote("refs/heads/" + branch, safe="")
+    return f"https://github.com/{repo['owner']}/{repo['repo']}/tree/{urllib.parse.quote(branch, safe='/')}"
+
+
+def _fetch(key, cwd, branch):
+    res = {"ts": time.time(), "prs": [], "tc": [], "branch_url": None, "repo": None}
+    try:
+        repo = repo_of(cwd)
+        if repo and branch:
+            res["repo"] = repo["repo"]
+            res["branch_url"] = browse_url(repo, branch)
+            if branch not in fit.DEFAULT_BRANCHES:  # CARD-13: every other branch, develop too
+                try:
+                    res["prs"] = _prs(repo, branch)
+                except Exception as ex:
+                    res["error"] = "PR: " + str(ex)
+                try:
+                    res["tc"] = _tc(branch)
+                except Exception as ex:
+                    res["error"] = "TC: " + str(ex)
+    finally:
+        with _lock:
+            _cache[key] = res
+
+
+def get(cwd, branch):
+    """Cached links for (cwd, branch); refreshes in the background when stale. Never blocks."""
+    if not cwd or not branch:
+        return None
+    key = (cwd, branch)
+    with _lock:
+        c = _cache.get(key)
+        stale = not c or time.time() - c["ts"] > TTL
+        if stale:
+            _cache[key] = {**(c or {"prs": [], "tc": []}), "ts": time.time()}  # mark in-flight
+    if stale:
+        _pool.submit(_fetch, key, cwd, branch)
+    return c

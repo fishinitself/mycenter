@@ -1,0 +1,112 @@
+"""REC-1..REC-4: the sessions feed: when a session is recapped, what the model reads, how its answer becomes entries."""
+import json, os, tempfile, time, unittest
+from unittest import mock
+
+from home import TMP  # noqa: F401  first: the test home, before mycenter reads it
+from mycenter.board import recaps
+
+
+class Due(unittest.TestCase):
+    """REC-2: a recap when the turn has ended and something is new, at most once in five minutes."""
+    def test_rules(self):
+        now = 10_000
+        self.assertTrue(recaps.due("a", "s1", False, now, {}))                                  # never recapped
+        self.assertFalse(recaps.due("a", "s1", True, now, {}))                                  # still working
+        c = {"a": {"sig": "s1", "at": now - 10, "waits": "user"}}
+        self.assertFalse(recaps.due("a", "s1", False, now, c))                                  # nothing new
+        self.assertFalse(recaps.due("a", "s2", False, now, c))                                  # new, but too soon
+        self.assertTrue(recaps.due("a", "s2", False, now + recaps.GAP, c))                       # new, and time
+        self.assertTrue(recaps.due("a", "s1", False, now, {"a": {"sig": "s1", "at": now}}))     # a recap with no "waits": again
+
+
+class Tail(unittest.TestCase):
+    """REC-2: the model reads my prompts and the session's texts, not tools nor side chains."""
+    def test_reads(self):
+        recs = [{"type": "user", "message": {"content": "fix the radar click"}},
+                {"type": "assistant", "message": {"content": [{"type": "text", "text": "Done, PR 407."}, {"type": "tool_use", "name": "Bash"}]}},
+                {"type": "user", "message": {"content": [{"type": "tool_result", "content": "secret output"}]}},
+                {"type": "assistant", "isSidechain": True, "message": {"content": [{"type": "text", "text": "agent words"}]}}]
+        with tempfile.NamedTemporaryFile("w", suffix=".jsonl", delete=False) as f:
+            f.write("\n".join(json.dumps(r) for r in recs))
+        try:
+            text = recaps.tail(f.name)
+        finally:
+            os.remove(f.name)
+        self.assertEqual(text, "User: fix the radar click\n\nClaude: Done, PR 407.")
+
+
+class Feed(unittest.TestCase):
+    """REC-1, REC-3, REC-4: one call recaps the queued sessions; each recap is a new entry, newest first."""
+    def setUp(self):
+        self.saved = (dict(recaps._cache), list(recaps._feed), dict(recaps._pending))
+        recaps._cache.clear(); recaps._feed.clear(); recaps._pending.clear()
+        recaps._state["loaded"] = True
+
+    def tearDown(self):
+        for x, v in zip((recaps._cache, recaps._feed, recaps._pending), self.saved):
+            x.clear(); x.update(v) if isinstance(x, dict) else x.extend(v)
+
+    def run_with(self, answer):
+        seen = []
+        def ask(text, model, timeout, own_settings=True):
+            seen.append(text)
+            return answer, 0.001
+        with mock.patch.object(recaps, "tail", lambda p: "User: go"), mock.patch.object(recaps, "_save", lambda: None):
+            n = recaps.run_once(ask)
+        return n, seen
+
+    def test_entries(self):
+        recaps._pending.update({"a": {"sig": "1", "path": "p", "first": "radar task", "name": "Board"},
+                                "b": {"sig": "2", "path": "q", "first": "docker", "name": "Docker"}})
+        ans = json.dumps({"items": [{"id": 1, "task": "Radar", "done": "PR 407", "next": "check it"},
+                                    {"id": 2, "task": "Docker", "done": "built", "next": "push"}]})
+        n, seen = self.run_with(ans)
+        self.assertEqual((n, len(seen)), (2, 1))  # one call for both
+        self.assertIn("radar task", seen[0])
+        live = [{"entry": {"id": "a"}}]
+        got = recaps.items(live)
+        self.assertEqual({(x["sid"], x["name"], x["live"]) for x in got}, {("a", "Board", True), ("b", "Docker", False)})
+        recaps._pending["a"] = {"sig": "3", "path": "p", "first": "radar task", "name": "Board"}
+        self.run_with(json.dumps({"items": [{"id": 1, "task": "Radar", "done": "feed", "next": "release"}]}))
+        got = recaps.items(live)
+        self.assertEqual([x["sid"] for x in got], ["a", "b"])  # REC-4: one entry per session, the new one on top
+        self.assertEqual((got[0]["done"], [y["done"] for y in got[0]["earlier"]]), ("feed", ["PR 407"]))  # its earlier step kept
+        self.assertIn("Its last recap", recaps.prompt([({"first": "x", "text": "y"}, recaps._cache["a"])], "English"))
+
+    def test_waits(self):
+        """REC-6: whom the session waits for comes with the recap; anything else is no word."""
+        recaps._pending.update({"a": {"sig": "1", "path": "p", "first": "", "name": ""}, "b": {"sig": "1", "path": "q", "first": "", "name": ""}})
+        n, seen = self.run_with(json.dumps({"items": [{"id": 1, "task": "t", "done": "d", "next": "n", "waits": "other"},
+                                                      {"id": 2, "task": "t", "done": "d", "next": "n", "waits": "maybe"}]}))
+        self.assertIn('"waits"', seen[0])
+        self.assertEqual((recaps._cache["a"]["waits"], recaps._cache["b"]["waits"]), ("other", ""))
+
+    def test_in_work(self):
+        """REC-7: in work while the recap is fresh and says it waits for someone else or nothing."""
+        recaps._cache.update({"a": {"sig": "1", "waits": "other"}, "b": {"sig": "1", "waits": "user"}, "c": {"sig": "1", "waits": "none"}})
+        recaps._live_sig.update({"a": "1", "b": "1", "c": "2"})
+        try:
+            self.assertEqual([recaps.in_work(x) for x in "abcd"], [True, False, False, False])
+        finally:
+            for x in "abc":
+                recaps._live_sig.pop(x, None)
+
+    def test_bad_answer(self):
+        recaps._pending["a"] = {"sig": "1", "path": "p", "first": "", "name": ""}
+        self.assertEqual(self.run_with("no json")[0], 0)
+        self.assertEqual(recaps._feed, [])
+        self.assertNotIn("a", recaps._pending)  # tried again when the session says something new
+
+    def test_off(self):
+        with mock.patch.object(recaps.config, "get", lambda: {"radar": {"recaps": False}}):
+            self.assertEqual(recaps.settings()[0], False)
+        with mock.patch.object(recaps.config, "get", lambda: {"radar": {}}):
+            self.assertEqual(recaps.settings(), (True, "haiku"))
+
+    def test_old_entries_go(self):
+        recaps._feed.append({"sid": "a", "name": "", "task": "", "done": "", "next": "", "at": time.time() - 8 * 86400})
+        self.assertEqual(recaps.items([]), [])
+
+
+if __name__ == "__main__":
+    unittest.main()

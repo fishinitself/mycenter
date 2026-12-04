@@ -1,0 +1,229 @@
+"""rules.md, Conversations (CONV-1..CONV-8): the same scenarios for every source that decides "waits for me".
+
+A scenario is a conversation written once, neutrally; each source has a small adapter that writes it in the source's
+own format (its mentions, its bots, its closed state), runs the source's own code on it and says whether it waits.
+A source whose module calls turn.waits must have an adapter here, or the guard test fails."""
+import abc, os, re, sys, tempfile, unittest
+from unittest import mock
+
+TMP = tempfile.mkdtemp()
+os.environ.setdefault("MYCENTER_HOME", os.path.join(TMP, "data"))
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, ROOT)
+from mycenter.services import connections
+from mycenter.sources import issues, linear, prs, questions, slack
+from mycenter.rules import turn  # noqa: E402
+
+ASK = [re.compile(a, re.I) for a in questions.DEFAULT_ASK]
+BOTS = [re.compile(b, re.I) for b in questions.DEFAULT_BOTS]
+
+# (name, rule, words, context, waits). A word is (who, text); who is "me", "bob", "ann" or "bot"; "@me" and "@ann" in
+# a text are mentions, which each adapter writes its own way. context: concerns (False: I am neither the assignee nor
+# the author), closed. waits: with the ask patterns on; ANY: the same scenario when a source has them off (CONV-8).
+SCENARIOS = [
+    ("asks", "CONV-1", [("bob", "can you check the log?")], {}, True),
+    ("I spoke last", "CONV-1", [("bob", "can you check?"), ("me", "done")], {}, False),
+    ("news, no question", "CONV-8", [("bob", "deployed to test")], {}, False),
+    ("an ack", "CONV-2", [("me", "fixed"), ("bob", "thanks!")], {}, False),
+    ("thanks to me, long", "CONV-2", [("me", "fixed"), ("bob", "@me thanks a lot for the help")], {}, False),
+    ("a bot alone", "CONV-3", [("bot", "Build failed?")], {}, False),
+    ("a bot after a question", "CONV-3", [("bob", "can you check?"), ("bot", "linked a build")], {}, True),
+    ("not mine, a question", "CONV-4", [("bob", "can you check?")], {"concerns": False}, False),
+    ("not mine, I took part", "CONV-4", [("me", "see the log"), ("bob", "which one?")], {"concerns": False}, True),
+    ("a mention, no question", "CONV-5", [("bob", "@me deployed to test")], {}, True),
+    ("addressed to someone else", "CONV-6", [("me", "see the log"), ("bob", "@ann can you check?")], {}, False),
+    ("closed, a question", "CONV-7", [("bob", "can you check?")], {"closed": True}, False),
+    ("closed, a mention", "CONV-7", [("bob", "@me why was it closed?")], {"closed": True}, True),
+]
+ANY = {"news, no question": True}  # with the ask patterns off, a word that only tells something waits too
+
+
+def code_files():
+    """(name, path) of every module: server.py and the rest at the top, and mycenter/ with its subpackages."""
+    out = [(f, os.path.join(ROOT, f)) for f in sorted(os.listdir(ROOT)) if f.endswith(".py")]
+    for d, _, fs in sorted(os.walk(os.path.join(ROOT, "mycenter"))):
+        out += [(f, os.path.join(d, f)) for f in sorted(fs) if f.endswith(".py")]
+    assert len(out) > 30, out  # the scan sees the modules (it did not after they moved into subpackages)
+    return out
+
+
+class Adapter(abc.ABC):
+    module = ""          # the module whose code decides
+    rules = set()        # the rules that apply to this source; scenarios of other rules are skipped
+    asks = True          # the ask patterns are on (CONV-8)
+
+    @abc.abstractmethod
+    def waits(self, words, ctx):
+        """Whether the source's own code says this conversation waits for me."""
+
+
+class GitHubIssue(Adapter):
+    module, rules = "issues.py", {"CONV-1", "CONV-2", "CONV-3", "CONV-4", "CONV-5", "CONV-6", "CONV-7", "CONV-8"}
+
+    def waits(self, words, ctx):
+        issue = {"author": {"login": "ann"}, "assignees": {"nodes": [] if ctx.get("concerns") is False else [{"login": "me"}]},
+                 "state": "CLOSED" if ctx.get("closed") else "OPEN",
+                 "comments": {"nodes": [{"author": {"login": "ci", "__typename": "Bot"} if w == "bot" else {"login": w},
+                                         "body": t, "createdAt": f"2026-11-2{i}T10:00:00Z"} for i, (w, t) in enumerate(words, 1)]}}
+        return issues.classify(issue, "me", ASK)[0] == "me"
+
+
+class JiraComment(Adapter):
+    module, rules = "questions.py", GitHubIssue.rules
+
+    def waits(self, words, ctx):
+        return self.category(words, ctx) == "me"
+
+    def category(self, words, ctx):
+        c = [{"id": str(i), "author": {"name": "jira-bot" if w == "bot" else w, "displayName": w.title()},
+              "body": re.sub(r"@(\w+)", r"[~\1]", t), "created": f"2026-11-2{i}T10:00:00.000+0000"} for i, (w, t) in enumerate(words, 1)]
+        d = {"fields": {"comment": {"comments": c}}, "changelog": {"histories": []}}
+        issue = {"key": "A-1", "fields": {"assignee": {"name": "ann" if ctx.get("concerns") is False else "me"}, "reporter": {"name": "bob"}}}
+        with mock.patch.object(connections.jira, "get", lambda inst, path: d), mock.patch.object(connections.jira, "cloud", lambda inst: False):
+            r = questions._evaluate({"url": "https://jira.example.com"}, issue, "me", {}, ASK, BOTS, done=bool(ctx.get("closed")))
+        return r and r["category"]
+
+
+class SlackThread(Adapter):
+    module, rules = "slack.py", {"CONV-1", "CONV-2", "CONV-3", "CONV-5", "CONV-6", "CONV-8"}  # no issue: no CONV-4, CONV-7
+    IDS = {"me": "U1", "bob": "U2", "ann": "U3", "bot": "B9"}
+
+    def waits(self, words, ctx):
+        for w, u in self.IDS.items():
+            slack._users[("T1", u)] = w
+        raw = [{"user": self.IDS[w], "text": re.sub(r"@(\w+)", lambda m: f"<@{self.IDS[m.group(1)]}>", t), "ts": f"170.{i}",
+                **({"bot_id": "B1"} if w == "bot" else {})} for i, (w, t) in enumerate(words, 1)]
+        return slack._group(slack._conv("tok", "T1", "U1", raw), "thread", ASK) == "me"
+
+
+class LinearComment(Adapter):
+    module, rules = "linear.py", GitHubIssue.rules
+    ME = {"id": "me", "displayName": "me"}
+
+    def waits(self, words, ctx):
+        nodes = [{"body": t, "createdAt": f"2026-11-2{i}T10:00:00Z", "user": None if w == "bot" else {"id": w, "name": w},
+                  "botActor": {"name": "GitHub"} if w == "bot" else None} for i, (w, t) in enumerate(words, 1)]
+        n = {"type": "issueNewComment", "comment": nodes[-1],
+             "issue": {"state": {"type": "completed" if ctx.get("closed") else "started"}, "creator": {"id": "u9"},
+                       "assignee": {"id": "ann" if ctx.get("concerns") is False else "me"}, "comments": {"nodes": nodes}}}
+        return linear._group(n, self.ME, ASK) == "me"
+
+
+class PrThread(Adapter):
+    """A pull request's thread (Bitbucket) or its conversation (GitHub): CONV-1..CONV-3 (as PR-1, PR-2, PR-3), ask patterns
+    off (CONV-8)."""
+    module, rules, asks = "prs.py", {"CONV-1", "CONV-2", "CONV-3", "CONV-5", "CONV-8"}, False
+
+    def __init__(self, src):
+        self.src = src
+
+    def waits(self, words, ctx):
+        tr = turn.Rules(bots=[r"\bbot\b"])
+        who = lambda w: "ci-bot" if w == "bot" else w
+        if self.src == "GH":
+            nodes = [{"author": {"login": who(w)}, "body": t} for w, t in words]
+            with mock.patch.object(prs, "_summary_rx", lambda: None):
+                return bool(prs._gh_conversation({"comments": {"nodes": nodes}}, "me", tr))
+        root = {"id": 1, "author": {"name": who(words[0][0])}, "text": words[0][1], "createdDate": 1,
+                "comments": [{"author": {"name": who(w)}, "text": t, "createdDate": i} for i, (w, t) in enumerate(words[1:], 2)]}
+        acts = [{"action": "COMMENTED", "commentAction": "ADDED", "comment": root}]
+        p = {"id": 1, "toRef": {"repository": {"slug": "r", "project": {"key": "P"}}}}
+        with mock.patch.object(connections.bitbucket, "paged", lambda path, cap=500: acts), mock.patch.object(prs, "rules", lambda: {}):
+            return bool(prs._bb_threads(p, "me", tr))
+
+
+ADAPTERS = {"GitHub issue": GitHubIssue(), "Jira comment": JiraComment(), "Slack": SlackThread(), "Linear": LinearComment(),
+            "Bitbucket PR": PrThread("BB"), "GitHub PR": PrThread("GH")}
+
+
+class Conformance(unittest.TestCase):
+    def test_every_source_every_scenario(self):
+        for src, a in ADAPTERS.items():
+            for name, rule, words, ctx, want in SCENARIOS:
+                if rule not in a.rules:
+                    continue
+                with self.subTest(source=src, scenario=name, rule=rule):
+                    self.assertEqual(a.waits(words, ctx), want if a.asks else ANY.get(name, want))
+
+    def test_every_deciding_module_has_an_adapter(self):  # a new source with conversations joins these scenarios
+        mods = {f for f, path in code_files() if f != "turn.py" and "turn.waits(" in open(path, encoding="utf-8").read()}
+        self.assertEqual(mods, {a.module for a in ADAPTERS.values()})
+
+    def test_every_rule_has_a_scenario(self):
+        self.assertEqual({r for _, r, *_ in SCENARIOS}, {f"CONV-{i}" for i in range(1, 9)})
+
+
+class AnsweredByMyReview(unittest.TestCase):
+    """PR-7: in a pull request I review, my approval (or changes asked) given after a conversation's last word answers it;
+    a word after my review waits for me again."""
+    TR = turn.Rules(bots=[r"\bbot\b"])
+
+    def gh(self, reply_at, review_at):
+        iso = lambda h: f"2026-12-03T{h:02d}:00:00Z"
+        nodes = [{"author": {"login": "me"}, "body": "Why not UTF-8?", "createdAt": iso(8)},
+                 {"author": {"login": "ann"}, "body": "Declined by design.", "createdAt": iso(reply_at)}]
+        n = {"reviewThreads": {"nodes": [{"isResolved": False, "comments": {"nodes": nodes}}]},
+             "latestOpinionatedReviews": {"nodes": [{"author": {"login": "me"}, "state": "APPROVED", "submittedAt": iso(review_at)}]},
+             "commits": {"nodes": [{"commit": {"committedDate": iso(7)}}]}, "repository": {"nameWithOwner": "o/r", "name": "r", "owner": {"login": "o"}},
+             "number": 1, "title": "t", "url": "u", "author": {"login": "ann"}}
+        with mock.patch.object(prs.objects.pulls, "github", lambda q: [n]), mock.patch.object(prs, "_summary_rx", lambda: None):
+            return prs._gh_collect("q", "reviewer", "me", self.TR)[0]["threads"]
+
+    def test_github(self):
+        self.assertEqual(self.gh(reply_at=9, review_at=10), [])  # approved after her answer: answered
+        self.assertEqual(len(self.gh(reply_at=11, review_at=10)), 1)  # she wrote after my approval: waits
+
+    def bb(self, reply_at, review_at):
+        root = {"id": 1, "author": {"name": "me"}, "text": "Why not UTF-8?", "createdDate": 1000,
+                "comments": [{"author": {"name": "ann"}, "text": "Declined by design.", "createdDate": reply_at * 1000}]}
+        acts = [{"action": "COMMENTED", "commentAction": "ADDED", "comment": root},
+                {"action": "APPROVED", "user": {"name": "me"}, "createdDate": review_at * 1000}]
+        p = {"id": 1, "toRef": {"repository": {"slug": "r", "project": {"key": "P"}}}}
+        with mock.patch.object(connections.bitbucket, "paged", lambda path, cap=500: acts), mock.patch.object(prs, "rules", lambda: {}):
+            return prs._bb_threads(p, "me", self.TR, reviewer=True)
+
+    def test_bitbucket(self):
+        self.assertEqual(self.bb(reply_at=2, review_at=3), [])
+        self.assertEqual(len(self.bb(reply_at=4, review_at=3)), 1)
+
+
+class CameToMe(unittest.TestCase):
+    """RAD-2 task_new: an issue assigned to me by someone else waits; "only came to me" while no word of it waits."""
+
+    def evaluate(self, words):
+        c = [{"id": str(i), "author": {"name": w, "displayName": w.title()}, "body": t, "created": f"2026-11-2{i}T10:00:00.000+0000"}
+             for i, (w, t) in enumerate(words, 1)]
+        d = {"fields": {"comment": {"comments": c}}, "changelog": {"histories": [
+            {"author": {"name": "bob"}, "created": "2026-11-20T09:00:00.000+0000", "items": [{"field": "assignee", "to": "me"}]}]}}
+        issue = {"key": "A-1", "fields": {"assignee": {"name": "me"}, "reporter": {"name": "bob"}}}
+        with mock.patch.object(connections.jira, "get", lambda inst, path: d), mock.patch.object(connections.jira, "cloud", lambda inst: False), \
+                mock.patch.object(connections.jira, "user_id", lambda a: (a or {}).get("name") if isinstance(a, dict) else a):
+            return questions._evaluate({"url": "https://jira.example.com"}, issue, "me", {}, ASK, BOTS)
+
+    def test_assigned(self):
+        r = self.evaluate([])
+        self.assertEqual((r["category"], r["assigned_only"]), ("me", True))
+        r = self.evaluate([("ann", "[~me] can you look at it?")])
+        self.assertEqual((r["category"], r["assigned_only"]), ("me", False))
+
+
+class NotWaiting(unittest.TestCase):
+    """Where a conversation that does not wait goes, by each source's own groups."""
+
+    def test_groups(self):
+        slack._users[("T1", "U2")] = "bob"
+        news = [{"user": "U2", "text": "deployed to test", "ts": "170.1"}]
+        self.assertEqual(slack._group(slack._conv("tok", "T1", "U1", news), "thread", ASK), "thread")  # someone's news
+        self.assertIsNone(slack._group(slack._conv("tok", "T1", "U1", news + [{"user": "U1", "text": "ok", "ts": "170.2"}]), "thread", ASK))
+        n = {"type": "issueNewComment", "comment": {}, "issue": {"state": {"type": "started"}, "assignee": {"id": "me"}, "comments": {"nodes": []}}}
+        self.assertEqual(linear._group(n, LinearComment.ME, ASK), "inbox")
+        self.assertEqual(linear._group(n | {"type": "issueAssignedToYou"}, LinearComment.ME, ASK), "me")  # about me as such
+        self.assertEqual(JiraComment().category([("bob", "deployed to test")], {}), "fyi")  # concerns me, only tells
+        self.assertIsNone(JiraComment().category([("bob", "can you check?")], {"concerns": False}))  # not mine at all
+
+        self.assertEqual(issues.classify({"author": {"login": "ann"}, "assignees": {"nodes": [{"login": "me"}]},
+                                      "comments": {"nodes": [{"author": {"login": "bob"}, "body": "done"}]}}, "me", ASK)[0], "assigned")
+
+
+if __name__ == "__main__":
+    unittest.main()

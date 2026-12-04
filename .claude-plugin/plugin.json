@@ -1,0 +1,20 @@
+{
+  "name": "mycenter",
+  "version": "0.1.264",
+  "description": "MY CENTER: a local board of your Claude Code sessions (terminal and Claude app) and of the PRs, questions and mail that wait for you",
+  "repository": "https://github.com/fishinitself/mycenter",
+  "license": "Apache-2.0",
+  "keywords": [
+    "sessions",
+    "board",
+    "dashboard"
+  ],
+  "mcpServers": {
+    "board": {
+      "command": "python3",
+      "args": [
+        "${CLAUDE_PLUGIN_ROOT}/mcp/board.py"
+      ]
+    }
+  }
+}

@@ -1,0 +1,374 @@
+"""Connections: the way to one account of one service (rules.md, Sources: SRC-1, SRC-2).
+
+A connection knows how to check its settings (test). Object sources (pull requests, issues, mail...)
+work on top of a connection; the calls to the services move here one service at a time (gap G10 in rules.md)."""
+import abc, html, imaplib, json, os, re, subprocess, tempfile, urllib.error, urllib.parse, urllib.request
+
+from mycenter.settings import config, i18n
+
+
+class Connection(abc.ABC):
+    """What every connection gives; a kind must define check, or it cannot be made."""
+    kind = ""
+
+    def test(self, conf):
+        """The settings' check: {ok, detail}. A failure is an answer, never an exception (SRC-10)."""
+        try:
+            return self.check(conf)
+        except Exception as e:
+            return {"ok": False, "detail": (e.render("en") if isinstance(e, i18n.UserError) else str(e))[:200]}
+
+    @abc.abstractmethod
+    def check(self, conf):
+        """{ok, detail} of these settings; test() turns an exception into a failure."""
+
+
+class Jira(Connection):
+    """Jira Server/Data Center or Cloud: the differences (API version, how a person is named and mentioned) stay here
+    (rules.md SRC-2a)."""
+    kind = "jira"
+
+    def get(self, inst, path, timeout=30):
+        """GET <instance url><path> with the instance's credentials."""
+        return _rest(inst, path, timeout)
+
+    def cloud(self, inst):
+        """Jira Cloud (*.atlassian.net, or "cloud": true): people have an accountId and no user name, and issues are
+        searched with /rest/api/3/search/jql, which replaced /rest/api/2/search there."""
+        if "cloud" in inst:
+            return bool(inst["cloud"])
+        host = urllib.parse.urlsplit(inst.get("url") or "").hostname or ""
+        return host.endswith(".atlassian.net") or host.endswith(".jira.com")
+
+    def search(self, inst, jql, fields, limit=100, lenient=False):
+        """The issues a JQL finds, up to limit. lenient: a key that does not exist is no error (validateQuery=warn)."""
+        extra = {"validateQuery": "warn"} if lenient else {}
+        if not self.cloud(inst):
+            return self.get(inst, "/rest/api/2/search?" + urllib.parse.urlencode({"jql": jql, "fields": fields, "maxResults": limit, **extra})).get("issues", [])
+        out, token = [], None
+        while len(out) < limit:
+            q = {"jql": jql, "fields": fields, "maxResults": min(100, limit - len(out)), **extra}
+            if token:
+                q["nextPageToken"] = token
+            d = self.get(inst, "/rest/api/3/search/jql?" + urllib.parse.urlencode(q))
+            out += d.get("issues", [])
+            token = d.get("nextPageToken")
+            if d.get("isLast", True) or not token:
+                break
+        return out[:limit]
+
+    @staticmethod
+    def user_id(u):
+        """A person's id: the user name on Jira Server, the accountId on Jira Cloud."""
+        u = u or {}
+        return u.get("name") or u.get("accountId") or ""
+
+    def mention(self, inst, uid):
+        """How Jira writes a mention of this person in a comment's text."""
+        return f"[~accountid:{uid}]" if self.cloud(inst) else f"[~{uid}]"
+
+    def check(self, conf):
+        d = self.get(conf, "/rest/api/2/myself", timeout=20)
+        return {"ok": True, "detail": d.get("displayName") or d.get("name")}
+
+
+class Bitbucket(Connection):
+    """Bitbucket Server/Data Center."""
+    kind = "bitbucket"
+
+    def conf(self):
+        """The configured Bitbucket, or None."""
+        bb = config.source("bitbucket")
+        return bb if bb and bb.get("url") else None
+
+    def get(self, path, timeout=30, conf=None):
+        return _rest(conf or self.conf(), path, timeout)
+
+    def paged(self, path, cap=500):
+        """Every value of a paged answer, up to cap."""
+        out, start = [], 0
+        while len(out) < cap:
+            sep = "&" if "?" in path else "?"
+            d = self.get(f"{path}{sep}start={start}&limit=100")
+            out += d.get("values", [])
+            if d.get("isLastPage", True):
+                break
+            start = d.get("nextPageStart", start + 100)
+        return out
+
+    def check(self, conf):
+        d = self.get("/rest/api/1.0/application-properties", timeout=20, conf=conf)
+        return {"ok": True, "detail": "Bitbucket " + d.get("version", "")}
+
+
+class GitHub(Connection):
+    """GitHub through the gh CLI: it holds the login, so the board keeps no token."""
+    kind = "github"
+
+    def __init__(self):
+        self._me = {}
+
+    def cli(self, conf=None):
+        """The gh command, or None when GitHub is switched off."""
+        return (conf if conf is not None else (config.source("github") or {})).get("cli")
+
+    def run(self, args, timeout=60, conf=None):
+        """gh with these arguments: its output; an error raises."""
+        cli = self.cli(conf)
+        if not cli:
+            raise RuntimeError("GitHub (gh) is not set up")
+        r = subprocess.run([cli, *args], capture_output=True, text=True, timeout=timeout)
+        if r.returncode:
+            raise RuntimeError("gh: " + (r.stderr.strip() or "failed")[:200])
+        return r.stdout
+
+    def rest(self, path, jq=None, timeout=60, conf=None):
+        return self.run(["api", path] + (["--jq", jq] if jq else []), timeout, conf)
+
+    def graphql(self, query, timeout=60, **v):
+        """The data of a GraphQL query; variables that are None are left out, ints are sent as numbers."""
+        args = ["api", "graphql", "-f", "query=" + query]
+        for k, x in v.items():
+            if x is not None:
+                args += ["-F" if isinstance(x, int) else "-f", f"{k}={x}"]
+        return json.loads(self.run(args, timeout)).get("data") or {}
+
+    def login(self):
+        if "me" not in self._me:
+            self._me["me"] = self.rest("user", jq=".login", timeout=30).strip()
+        return self._me["me"]
+
+    def check(self, conf):
+        return {"ok": True, "detail": self.rest("user", jq=".login", timeout=30, conf=conf).strip()[:200]}
+
+
+class TeamCity(Connection):
+    """TeamCity through the teamcity CLI, which keeps the login."""
+    kind = "teamcity"
+
+    @staticmethod
+    def cmd(tc, *args):
+        """(argv, env) to run the teamcity CLI against this server: TEAMCITY_URL picks the server, whose token the CLI
+        keeps from "teamcity auth login -s URL"; an optional "token" ($NAME or keychain:NAME) is passed as TEAMCITY_TOKEN."""
+        env = dict(os.environ)
+        if tc.get("url"):
+            env["TEAMCITY_URL"] = tc["url"].rstrip("/")
+        token = config.secret(tc.get("token") or "")
+        if token:
+            env["TEAMCITY_TOKEN"] = token
+        return [tc.get("cli") or "teamcity", *args], env
+
+    def api(self, tc, path, timeout=20):
+        """The CLI's answer for a REST path, or None when it failed."""
+        cmd, env = self.cmd(tc, "api", path)
+        r = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout, env=env)
+        return r.stdout if r.returncode == 0 else None
+
+    def check(self, conf):
+        cmd, env = self.cmd(conf, "api", "/app/rest/server", "--raw")
+        r = subprocess.run(cmd, capture_output=True, text=True, timeout=30, env=env)
+        m = re.search(r'version="([^"]+)"|"version"\s*:\s*"([^"]+)"', r.stdout or "")
+        if r.returncode or not m:
+            return {"ok": False, "detail": (r.stderr or r.stdout).strip()[:200]}
+        version = "TeamCity " + (m.group(1) or m.group(2))
+        cmd, env = self.cmd(conf, "api", "/app/rest/users/current", "--raw")  # the server info needs no login
+        u = subprocess.run(cmd, capture_output=True, text=True, timeout=30, env=env)
+        try:
+            who = json.loads(u.stdout).get("name") if u.returncode == 0 else None
+        except ValueError:
+            who = None
+        if not who:
+            return {"ok": False, "detail": version + ": not logged in (teamcity auth login -s URL)"}
+        return {"ok": True, "detail": version + " · " + who}
+
+
+class Exchange(Connection):
+    """Exchange Web Services. Requests go through curl (it speaks NTLM); the credentials reach curl through its config
+    on stdin, never the command line."""
+    kind = "exchange"
+
+    def call(self, body, timeout=60, conf=None):
+        s = conf or config.source("exchange") or {}
+        user, pw = config.creds(s)
+        q = lambda v: v.replace("\\", "\\\\").replace('"', '\\"')
+        curl_conf = f'user = "{q(user)}:{q(pw)}"\n'
+        fd, path = tempfile.mkstemp(dir=config.DATA, prefix="ews-", suffix=".xml")
+        try:
+            with os.fdopen(fd, "w") as f:
+                f.write(EWS_ENV.format(body))
+            args = ["curl", "-s", "-m", str(timeout), "-K", "-", "-H", "Content-Type: text/xml; charset=utf-8",
+                    "--data-binary", "@" + path, s["ews_url"]]
+            if (s.get("auth") or "ntlm") == "ntlm":
+                args.insert(1, "--ntlm")
+            r = subprocess.run(args, input=curl_conf, capture_output=True, text=True, timeout=timeout + 10)
+        finally:
+            os.unlink(path)
+        out = r.stdout
+        if r.returncode or "ResponseClass=\"Error\"" in out or not out.strip():
+            msg = re.search(r"<m:MessageText>(.*?)<", out)
+            raise RuntimeError("EWS: " + (html.unescape(msg.group(1)) if msg else (r.stderr.strip() or f"HTTP error, curl {r.returncode}"))[:200])
+        return out
+
+    def check(self, conf):
+        from mycenter.services import exchange
+        out = self.call('<m:GetFolder><m:FolderShape><t:BaseShape>Default</t:BaseShape></m:FolderShape><m:FolderIds>'
+                        '<t:DistinguishedFolderId Id="calendar"/></m:FolderIds></m:GetFolder>', timeout=30, conf=conf)
+        return {"ok": True, "detail": "EWS: " + (exchange.field(out, "DisplayName") or "ok")}
+
+
+class Gmail(Connection):
+    kind = "gmail"
+    HOST = "imap.gmail.com"
+
+    def login(self, conf):
+        """A logged-in IMAP connection."""
+        user, pw = config.creds(conf)
+        m = imaplib.IMAP4_SSL(conf.get("host") or self.HOST, 993, timeout=30)
+        m.login(user, pw.replace(" ", ""))  # Google shows app passwords in groups of four
+        return m
+
+    @staticmethod
+    def inbox(m, readonly=True):
+        """Select the INBOX on a logged-in connection."""
+        typ, _ = m.select("INBOX", readonly=readonly)
+        if typ != "OK":
+            raise RuntimeError("Gmail: cannot open INBOX")
+        return m
+
+    def check(self, conf):
+        m = self.inbox(self.login(conf))
+        try:
+            unseen = (m.uid("SEARCH", None, "UNSEEN")[1][0] or b"").split()
+        finally:
+            m.logout()
+        return {"ok": True, "detail": f"Gmail: {len(unseen)} unread"}
+
+
+class ICal(Connection):
+    kind = "ical"
+
+    @staticmethod
+    def get(url, timeout=30):
+        """The calendar's text (webcal:// read as https://)."""
+        url = re.sub(r"^webcal://", "https://", url.strip())
+        req = urllib.request.Request(url, headers={"User-Agent": "mycenter"})
+        with urllib.request.urlopen(req, timeout=timeout) as r:
+            return r.read().decode("utf-8", "replace")
+
+    def check(self, conf):
+        from . import ical  # it reads its calendars through this module
+        url = ical.address(conf)
+        text = ical.fetch(url)
+        name, evs = ical.parse(text)
+        a, b = ical.window()
+        n = len(ical.events(text, a, b, ical.owner(url, conf)))
+        return {"ok": True, "detail": f"{conf.get('name') or name or 'iCal'}: {len(evs)} events, {n} today and tomorrow"}
+
+
+class SlackError(RuntimeError):
+    pass
+
+
+class LinearError(RuntimeError):
+    pass
+
+
+class Slack(Connection):
+    kind = "slack"
+
+    @staticmethod
+    def call(token, method, **params):
+        """One Web API call; raises SlackError with Slack's own error code."""
+        data = urllib.parse.urlencode({k: v for k, v in params.items() if v is not None}).encode()
+        req = urllib.request.Request("https://slack.com/api/" + method, data=data,
+                                     headers={"Authorization": "Bearer " + token, "Content-Type": "application/x-www-form-urlencoded"})
+        try:
+            with urllib.request.urlopen(req, timeout=30) as r:
+                out = json.load(r)
+        except urllib.error.HTTPError as e:
+            if e.code == 429:
+                raise SlackError(f"rate limited, retry after {e.headers.get('Retry-After', '?')} s")
+            raise
+        if not out.get("ok"):
+            raise SlackError(f"{method}: {out.get('error') or 'failed'}")
+        return out
+
+    def check(self, conf):
+        """Who the token is."""
+        token = config.secret(conf.get("token"))
+        if not token:
+            return {"ok": False, "detail": "no token"}
+        me = self.call(token, "auth.test")
+        return {"ok": True, "detail": f"Slack: {me.get('user')} in {me.get('team')}"}
+
+
+class Linear(Connection):
+    kind = "linear"
+    API = "https://api.linear.app/graphql"
+
+    def call(self, key, query, variables=None):
+        req = urllib.request.Request(self.API, data=json.dumps({"query": query, "variables": variables or {}}).encode(),
+                                     headers={"Content-Type": "application/json", "Authorization": key})  # a personal key goes as it is
+        with urllib.request.urlopen(req, timeout=30) as r:
+            out = json.load(r)
+        if out.get("errors"):
+            raise LinearError("; ".join(e.get("message", "") for e in out["errors"])[:200])
+        return out["data"]
+
+    def check(self, conf):
+        key = config.secret(conf.get("api_key"))
+        if not key:
+            return {"ok": False, "detail": "no API key"}
+        d = self.call(key, "{ viewer { name } organization { name } }")
+        return {"ok": True, "detail": f"Linear: {d['viewer']['name']} in {d['organization']['name']}"}
+
+
+EWS_ENV = ('<?xml version="1.0" encoding="utf-8"?><soap:Envelope xmlns:soap="http://schemas.xmlsoap.org/soap/envelope/" '
+       'xmlns:t="http://schemas.microsoft.com/exchange/services/2006/types" '
+       'xmlns:m="http://schemas.microsoft.com/exchange/services/2006/messages">'
+       '<soap:Header><t:RequestServerVersion Version="Exchange2013"/></soap:Header><soap:Body>{}</soap:Body></soap:Envelope>')
+
+
+def _rest(conf, path, timeout=30):
+    req = urllib.request.Request(conf["url"].rstrip("/") + path, headers={**config.auth_header(conf), "Accept": "application/json"})
+    with urllib.request.urlopen(req, timeout=timeout) as r:
+        return json.load(r)
+
+
+class ClaudeCLI:
+    """Claude Code run headless (claude -p) for a short job: a handoff, a list's queries. Not a source: no settings."""
+
+    def env(self):
+        """The board may run under a Claude Code session (the plugin starts it): a nested claude must not think it is one."""
+        return {k: v for k, v in os.environ.items() if k != "CLAUDECODE" and not k.startswith("CLAUDE_CODE_")}  # CLAUDE_CONFIG_DIR stays
+
+    def args(self, text, model, fork_of=None, own_settings=True):
+        """The command: no tools (it only writes), nothing kept; fork_of: a session whose conversation it starts from;
+        own_settings=False: none of the user's CLAUDE.md, memory or plugins (cheaper when they are not needed)."""
+        return (["claude", "-p", "--model", model] + (["--resume", fork_of, "--fork-session"] if fork_of else [])
+                + ([] if own_settings else ["--setting-sources", ""])
+                + ["--no-session-persistence", "--tools", "", "--output-format", "json", text])
+
+    def ask(self, text, model, timeout, fork_of=None, own_settings=True, cwd=None):
+        """-> (the answer, its cost in USD). RuntimeError with claude's own last line when it fails or says nothing;
+        OSError when there is no claude, subprocess.TimeoutExpired after timeout seconds."""
+        r = subprocess.run(self.args(text, model, fork_of, own_settings), cwd=cwd, env=self.env(), capture_output=True, text=True,
+                           timeout=timeout, stdin=subprocess.DEVNULL)
+        d = json.loads(r.stdout or "{}") if r.returncode == 0 else {}
+        answer = (d.get("result") or "").strip()
+        if r.returncode or d.get("is_error") or not answer:
+            msg = (r.stderr or r.stdout or "").strip()
+            raise RuntimeError(msg.splitlines()[-1][:300] if msg else "no answer")
+        return answer, float(d.get("total_cost_usd") or 0)
+
+
+claude = ClaudeCLI()
+
+github, jira, bitbucket, teamcity = GitHub(), Jira(), Bitbucket(), TeamCity()
+exchange, gmail, ical, slack, linear = Exchange(), Gmail(), ICal(), Slack(), Linear()
+KINDS: dict[str, Connection] = {c.kind: c for c in (jira, bitbucket, github, teamcity, exchange, gmail, ical, slack, linear)}
+
+
+def get(kind):
+    return KINDS.get(kind)
+

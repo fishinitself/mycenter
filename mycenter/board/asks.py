@@ -1,0 +1,308 @@
+"""Work for a session (W-1): Ask Claude into the session picked, a new session for an issue, a PR or a task."""
+import os, re, time
+from ..sessions import actions, fit, links, ops, places, workspace
+from ..services import issuekeys
+from ..sources import feed, lists, objects, prs
+from ..settings import i18n
+from . import base, repos, views
+
+
+def start_task(item, lang):
+    """A session for a GitHub or Linear task from the Tasks window. GitHub: in the repository's clone, in a working
+    copy and branch as Settings → Where to work says. Linear: in the folder remembered for its team. Else None (the
+    page asks for a folder)."""
+    text = i18n.task_start(lang, item)
+    name = actions.session_name(f"{item.get('key')} {item.get('summary') or ''}")
+    cwd, slug = None, item.get("slug") or (item.get("key") or "").replace("#", "-")
+    if item.get("src") == "github":  # its place with a worktree of the repository's clone, or the clone (S-4)
+        clone = repos.clone_of(item.get("repo"))
+        if clone:
+            cwd = repos.work_dir(key=slug, clone=clone, host="gh")
+    elif item.get("src") == "linear":  # the folder remembered for its team, as the place's repository when it is one
+        d = actions.prefix_dir(item["key"].split("-")[0])
+        if d:
+            cwd = repos.work_dir(key=slug, clone=d)
+    if not cwd:
+        return {"result": "choose_dir", "text": text, "name": name, "key": slug}
+    sid = actions.launch(cwd, name=name, prompt=text)
+    return {"result": "in_app", "text": text} if actions.in_app() else {"result": "created", "sid": sid}
+
+
+def _also(also, place, main_clone, key, lang):
+    """S-9: the other objects of a new session (pull requests by their board key, issues by theirs): a line each for
+    its task, and in its place the repository of a pull request it does not hold yet (S-6). -> (text, prs, keys)"""
+    if not also:
+        return "", [], []
+    snap = prs.snapshot()
+    by_key = {p["key"]: p for p in snap["mine"] + snap["reviews"]}
+    lines, pr_keys, keys = [], [], []
+    for k in dict.fromkeys(x.strip() for x in also if x and x.strip()):
+        if k in by_key:
+            p = by_key[k]
+            lines.append(f"- {p['url']} ({p['repo']}#{p['id']} {p['title']}; {p.get('branch') or '?'})")
+            pr_keys.append(k)
+            clone = repos.find_clone(p)
+            if place and clone and os.path.realpath(clone) != os.path.realpath(main_clone or ""):
+                places.add_repo(place, clone, key, p.get("branch"), "gh" if p.get("src") == "GH" else "bb")
+        elif k != key:
+            it = actions.jira_issue(k)
+            lines.append(f"- {it['key']} {it.get('summary') or ''} ({it.get('url') or ''})")
+            keys.append(it["key"])
+    return (i18n.ALSO.get(i18n.lang_of(lang)) or i18n.ALSO["en"]) + "\n" + "\n".join(lines) if lines else "", pr_keys, keys
+
+
+def create_issue_session(key, mode, cwd_in, extra, model, effort, lang, also=None):
+    """A new session for an issue (S-4): in its place, with the repository its facts point to ("place"; "worktree" as
+    before), in the project they point to as it is ("project"; "clone"), or in a folder of the user's ("other")."""
+    ops.step("jira")
+    issue = actions.jira_issue(key)
+    cwd, clone = None, None
+    place = None
+    if mode in ("place", "worktree"):
+        w = repos.where(issue)
+        place = places.make(key=issue["key"])
+        clone = w["project"] if w["repo"] else None
+        cwd = places.add_repo(place, clone, issue["key"], w["branch"], (links.repo_of(clone) or {}).get("host")) if clone else place
+        mode = "worktree"  # the prefix remembers the repository, not the place
+    elif mode in ("project", "clone"):
+        cwd = repos.where(issue)["project"]
+        mode = "clone"
+    else:
+        cwd = os.path.expanduser((cwd_in or "").strip())
+    if not cwd:
+        raise i18n.UserError("need_dir")
+    prompt = actions.task_prompt(issue, base.task_notes(issue["key"]), lang)
+    more, also_prs, also_keys = _also(also, place, clone, issue["key"], lang)
+    if more:
+        prompt += "\n\n" + more
+    if (extra or "").strip():
+        prompt += "\n\n" + extra.strip()
+    sid = actions.launch(cwd, name=actions.session_name(f"{issue['key']} {issue['summary']}"), prompt=prompt, model=model, effort=effort,
+                         color=actions.pick_color(base.used_colors(), prefer=base.task_color(issue["key"])))
+
+    def remember(st):
+        d = clone if mode == "worktree" else cwd
+        if d:  # a place without a repository leaves nothing to remember for the prefix
+            actions.remember_prefix_dir(st, issue["key"].split("-")[0], d)
+        if sid:  # None in the Claude app: the session is found by the key in its prompt
+            for k in [issue["key"], *also_keys]:  # it works on every one of its objects (S-9, M-1, W-5)
+                st.setdefault("tasks", {}).setdefault(k, []).append(sid)
+            for k in also_prs:
+                st.setdefault("pr_sessions", {}).setdefault(k, []).append(sid)
+    actions.update_state(remember)
+    return sid
+
+
+def _pick(sessions, sid):
+    """The session the user picked for an item (W-1): one of its sessions, or any known one; without a pick the best of
+    them; None for "new" or when the item has none."""
+    if sid == "new":
+        return None
+    if not sid:
+        return sessions[0] if sessions else None
+    s = next((x for x in sessions if x["sid"] == sid), None)
+    if s:
+        return s
+    entries, live = fit.known(base.INDEX)
+    e = next((x for x in entries if x.id == sid), None)
+    if not e:
+        raise i18n.UserError("not_live")
+    return fit.item(e, live.get(sid))
+
+
+def ask_route(sessions, text, sid=None):
+    """Send text to the session picked (sid), else the best of an item's sessions: typed into a live one (queued in the
+    Claude app), or a finished one resumed with it. None when there is no session to send it to, or "new" was picked
+    (the caller makes one)."""
+    s = _pick(sessions, sid)
+    if s and s["live"] and not s.get("tty"):  # in the Claude app: queued for its Stop hook, or the page copies the text
+        return queue_for_app(s["sid"], text) or {"result": "in_app", "text": text, "app_id": s.get("app_id")}
+    if s and s["live"]:
+        actions.queue_commands(s["sid"], [text])  # typed now if idle, else when it is
+        try:
+            actions.focus(s["tty"])
+        except Exception:
+            pass
+        return {"result": "queued", "sid": s["sid"]}
+    if s:
+        e = base.INDEX.entries.get(s["sid"])
+        if e and e.cwd and os.path.isdir(e.cwd):
+            actions.launch(e.cwd, resume=s["sid"], prompt=text)
+            if actions.in_app():  # the app opens the session; the page copies the text to paste
+                return {"result": "in_app", "text": text}
+            return {"result": "resumed", "sid": s["sid"]}
+    return None
+
+
+def reply(b):
+    """CARD-6: the reply box of a waiting session's card: the text goes the way "Ask Claude" goes (ask_route): typed
+    into the session's tab once its input box is empty (S-10), queued while it is busy; for a session in the Claude app
+    the page copies it and the app opens the session."""
+    text, sid = (b.get("text") or "").strip(), b.get("sid")
+    if not text:
+        return {"result": "empty"}
+    live, e = base.find_live(sid), base.INDEX.entries.get(sid)
+    if not live or not e:
+        raise i18n.UserError("not_live")
+    return ask_route([fit.item(e, live)], text, sid) or {"result": "none"}
+
+
+def feed_ask(b, lang):
+    """"Ask Claude" on an item of a feed in the common item format: a list's item goes to the session picked (b["sid"]),
+    else the best of its key's sessions, else a new one for the key; a GitHub issue to a clone of its repository."""
+    f = feed.get(b.get("feed") or "")
+    snap = (views.lists_view(f.snapshot(), every=True) if f.name == "lists" else f.snapshot()) if f and f.generic else {"items": []}
+    item = next((x for x in snap["items"] if x["id"] == b.get("id")), None)
+    if not item:
+        raise i18n.UserError("item_gone")
+    text = i18n.feed_ask(lang, f.name, item)
+    if b.get("draft"):  # W-3: the item's words for a new issue session the user sets up in the dialog
+        return {"result": "draft", "text": text}
+    if f.name == "lists":  # as a Jira question: the key's session, else a new one for the key
+        lists.seen(item["id"], item.get("sig"))
+        r = ask_route(item.get("sessions") or [], text, b.get("sid"))
+        if r:
+            return r
+        if item.get("src") == "jira":
+            try:
+                return {"result": "created", "sid": create_issue_session(
+                    item["key"], workspace.settings().get("mode") or "worktree", None, text, None, None, lang)}
+            except i18n.UserError as ex:
+                if ex.code != "need_dir":
+                    raise
+    if item.get("repo"):  # a GitHub issue: its place with a worktree of its repository's clone, or the clone
+        clone = repos.clone_of(item["repo"])
+        if clone:
+            cwd = repos.work_dir(key=(item.get("key") or "").replace("#", "-").replace("/", "-") or None, name=item.get("title"), clone=clone, host="gh")
+            sid = actions.launch(cwd, name=item.get("key"), prompt=text)
+            if actions.in_app():
+                return {"result": "in_app", "text": text}
+            return {"result": "created", "sid": sid}
+    return {"result": "choose_dir", "text": text, "name": actions.session_name(item.get("title") or ""), "key": item.get("key") if item.get("src") == "jira" else None}
+
+
+def mail_ask(b, lang):
+    """"Ask Claude" on a mail: to the session picked, else the best of its sessions, else a new one for its issue key."""
+    m = next((x for x in views.mail_view()["items"] if x["id"] == b["id"]), None)
+    if not m:
+        raise i18n.UserError("mail_gone")
+    text = i18n.mail_ask(lang, m)
+    r = ask_route(m.get("sessions") or [], text, b.get("sid"))
+    if r:
+        return r
+    if m["keys"]:
+        try:
+            sid = create_issue_session(m["keys"][0], workspace.settings().get("mode") or "worktree", None, text, None, None, lang)
+            return {"result": "created", "sid": sid}
+        except i18n.UserError as ex:
+            if ex.code != "need_dir":
+                raise
+    return {"result": "choose_dir", "text": text, "key": (m["keys"] or [None])[0]}
+
+
+AGAIN = ("you_changes_pushed", "approval_stale")
+
+
+def pr_kind(pr, b):
+    """W-3: the task follows the role and what changed: my PR is to be fixed; one I review is to be reviewed, or reviewed
+    again when it waits for me again (the Radar says so, or the author pushed after my review)."""
+    if pr.get("role") != "reviewer":
+        return "fix"
+    again = b.get("again") or any(r.get("code") in AGAIN for r in pr.get("reasons") or [])
+    return "review_again" if again else "review"
+
+
+def pr_ask(b, lang):
+    """"Ask Claude" on a pull request: to the session picked, else the best of its sessions, else a new one."""
+    view = views.pr_view()
+    pr = next((x for x in view["mine"] + view["reviews"] if x["key"] == b["key"]), None)
+    if not pr:
+        raise i18n.UserError("pr_gone")
+    text = i18n.pr_ask(lang, pr, b.get("reasons") or "", pr_kind(pr, b))
+    prs.seen(pr["key"])
+    return ask_route(pr["sessions"], text, b.get("sid")) or pr_session(b, lang)
+
+
+def pr_by_link(url):
+    """CARD-12: a pull request the board's list does not hold (merged, closed, someone else's), with what a new session
+    needs, looked up by its link; None for a link of no service the board knows."""
+    m = re.match(r"https://github\.com/([^/]+)/([^/]+)/pull/(\d+)", url or "")
+    src = "GH"
+    if not m:
+        m, src = re.search(r"/projects/([^/]+)/repos/([^/]+)/pull-requests/(\d+)", url or ""), "BB"
+    if not m:
+        return None
+    project, repo, n = m[1], m[2], int(m[3])
+    try:
+        one = objects.pulls.one(url) or {}
+    except Exception:
+        one = {}
+    title = one.get("title") or f"{repo}#{n}"
+    return {"key": f"{src.lower()}:{project}/{repo}#{n}", "src": src, "project": project, "repo": repo, "id": n, "url": url,
+            "title": title, "branch": one.get("branch"), "author": one.get("author"), "role": "author",
+            "keys": list(dict.fromkeys(issuekeys.key_re().findall(title + " " + (one.get("branch") or ""))))}
+
+
+def pr_session(b, lang):
+    """A new session for a pull request, in its clone (or the page is asked where to clone it): one of the board's
+    list, else any pull request by its link (CARD-12)."""
+    snap = prs.snapshot()
+    pr = next((x for x in snap["mine"] + snap["reviews"] if b.get("key") and x["key"] == b["key"]), None) or pr_by_link(b.get("url"))
+    if not pr:
+        raise i18n.UserError("pr_gone")
+    if (b.get("cwd") or "").strip():  # a folder the user chose: as it is
+        cwd = b["cwd"].strip()
+    else:
+        clone = repos.clone_repo(pr, b["clone_to"]) if (b.get("clone_to") or "").strip() else repos.find_clone(pr)
+        if not clone:  # the page offers to clone it, and where
+            return {"no_clone": True, "repo": f"{pr['project']}/{pr['repo']}", "dest": repos.clone_target(pr)}
+        # its place (its issue's, else its own) with a worktree on the pull request's branch, or the clone (S-4..S-6)
+        cwd = repos.work_dir(key=(pr["keys"] or [None])[0] or f"{pr['repo']}-{pr['id']}", clone=clone, branch=pr.get("branch"),
+                             host="gh" if pr.get("src") == "GH" else "bb")
+    prompt = i18n.pr_prompt(pr_kind(pr, b), lang, pr, b.get("reasons") or "")
+    if (b.get("extra") or "").strip():  # a handoff from the session the PR was split off from
+        prompt += "\n\n" + b["extra"].strip()
+    prefer = None
+    for k in pr["keys"]:
+        prefer = prefer or base.task_color(k)
+    sid = actions.launch(cwd, name=actions.session_name(f"{pr['repo']}#{pr['id']} {pr['title']}"), prompt=prompt,
+                         color=actions.pick_color(base.used_colors(), prefer=prefer))
+
+    def remember(st):
+        if not sid:  # None in the Claude app: the session is found by its branch and PR links
+            return
+        st.setdefault("pr_sessions", {}).setdefault(pr["key"], []).append(sid)
+        for k in pr["keys"]:
+            sids = st.setdefault("tasks", {}).setdefault(k, [])
+            sids.append(sid) if sid not in sids else None
+    actions.update_state(remember)
+    prs.seen(pr["key"])
+    return {"sid": sid, "cwd": cwd}
+
+
+_stop_hook = {}  # sid -> when the plugin's Stop hook in that Claude app session last asked for queued text
+
+
+def queue_for_app(sid, text):
+    """Nothing can be typed into a Claude app session: a busy one whose Stop hook has run gets the text as its turn
+    ends. Else None: the page copies the text for the user to paste (an idle session would get it only after the user's
+    next message)."""
+    lv = base.find_live(sid)
+    if lv and not lv.get("tty") and lv.get("status") in ("busy", "waiting") and sid in _stop_hook:
+        actions.queue_commands(sid, [text])
+        return {"result": "queued_app", "sid": sid}
+    return None
+
+
+def take_for_app(sid):
+    """The texts queued for a Claude app session, taken off the queue (its Stop hook gives them to Claude). A terminal
+    session's queue is typed into its tab, never taken here."""
+    _stop_hook[sid] = time.time()
+    lv = base.find_live(sid)
+    if not lv or lv.get("tty"):
+        return []
+
+    def take(st):
+        q = st.get("pending", {}).pop(sid, [])
+        return [c for c in q if not c.startswith("/")]  # slash commands cannot be passed this way
+    return actions.update_state(take)

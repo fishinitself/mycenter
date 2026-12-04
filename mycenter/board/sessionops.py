@@ -1,0 +1,199 @@
+"""What the page does to a session: resume, close, its name and model, a handoff, snooze, links, hiding."""
+import os, re, threading, time
+from ..sessions import actions, handoff, places, workspace
+from ..settings import config, i18n
+from . import base, repos
+
+
+def resume_session(sid, fork=False, keep_model=False, restore=None):
+    """Open a closed session again in a new terminal tab (or the Claude app), under the name the board shows for it.
+    Its directory gone, restore makes it again: "worktree" from its clone, "empty" an empty directory."""
+    e = base.INDEX.entries.get(sid)
+    if not e or not e.cwd:
+        raise i18n.UserError("no_cwd")
+    gone = repos.gone_dir(sid)
+    if gone and restore == "worktree" and gone["clone"]:
+        workspace.restore_worktree(gone["clone"], gone["path"], gone["branch"])
+    elif gone and restore == "empty":
+        os.makedirs(gone["path"], exist_ok=True)
+    title = actions.load_state().get("titles", {}).get(sid) or e.title
+    name = (title + " (fork)") if (fork and title) else (title if title != e.title else None)
+    model = e.model if keep_model and (e.model or "").startswith("claude-") else None  # not "<synthetic>" and the like
+    shown = title or e.ai_title
+    if actions.in_app() and not fork and shown and shown != e.title and not base.find_live(sid):
+        actions.set_transcript_title(e.path, sid, shown)  # the app names an imported session by its custom title only
+    actions.launch(e.cwd, name=name, resume=sid, fork=fork, model=model, effort=e.effort if keep_model else None)
+
+
+def close_session(b):
+    """Type /exit into an idle live session (a note first, if any); close its tab after it when asked."""
+    s = base.find_live(b["sid"])
+    if not s:
+        raise i18n.UserError("not_running")
+    if not s.get("tty"):
+        raise i18n.UserError("no_terminal")
+    if s["status"] not in ("idle", "shell"):
+        raise i18n.UserError("busy_close", status=s["status"])
+    if (b.get("note") or "").strip():
+        base.add_note(b["sid"], b["note"])
+    r = actions.send_exit(s["tty"], stop_background=bool(s.get("bg")))
+    if r.startswith("ok") and b.get("close_tab"):
+        threading.Thread(target=actions.close_tab_after_exit, args=(s["tty"], s["pid"]), daemon=True).start()
+    return {"result": r}
+
+
+def handoff_start(b, lang):
+    """A new session for a key of this one: the excerpts now, the fork's handoff in the background."""
+    e = base.INDEX.entries.get(b["sid"])
+    path = base.INDEX.find_path(b["sid"])
+    if not e or not path:
+        raise i18n.UserError("no_session")
+    s = base.find_live(b["sid"])
+    name = (s and s.get("name")) or e.title or e.ai_title or b["sid"][:8]
+    draft = handoff.excerpts(path, b["key"], name, e.away, lang)
+    home = handoff.start_dir(path, e.cwd)
+    job = handoff.start(b["sid"], b["key"], home, lang) if home else {"state": "failed"}
+    here = s and s.get("registry_cwd")  # where the running session is now; else where it started
+    return {"draft": draft, "cwd": here if here and os.path.isdir(here) else home, **job}
+
+
+def resume(b):
+    """Resume (or fork) a closed session; when its directory is gone the page is asked what to do."""
+    if base.find_live(b["sid"]) and not b.get("fork"):
+        raise i18n.UserError("already_live")
+    gone = repos.gone_dir(b["sid"])
+    if gone and b.get("restore") not in ("worktree", "empty"):  # its directory is gone: the page asks what to do
+        return {"result": "gone", "gone": {**gone, "clone": gone["clone"] and gone["clone"].replace(os.path.expanduser("~"), "~", 1),
+                                           "path": gone["path"].replace(os.path.expanduser("~"), "~", 1)}}
+    resume_session(b["sid"], fork=bool(b.get("fork")), restore=b.get("restore"))
+    return {"ok": True}
+
+
+def new_session(b):
+    """A new session with an optional name and first message: in a folder of the user's, or in a new place named after
+    the session and the date (S-4, S-11)."""
+    cwd = places.make(key=b.get("key") or None, name=(b.get("name") or "").strip() or "session") if b.get("place") else b["cwd"]
+    sid = actions.launch(cwd, name=(b.get("name") or "").strip() or None,
+                         prompt=(b.get("prompt") or "").strip() or None,
+                         color=actions.pick_color(base.used_colors()))
+    return {"sid": sid}
+
+
+def props(b):
+    """A session's name, color, model, effort or /compact: typed into it as commands; an archived one keeps the name."""
+    cfg = config.get()
+    cmds = []
+    name = actions.session_name(b.get("name") or "")  # as a new session's name: up to 80, cut at a word
+    if name:
+        cmds.append("/rename " + name)
+    for k, allowed in (("color", cfg["colors"]), ("model", None), ("effort", cfg["efforts"])):
+        v = (b.get(k) or "").strip()
+        if v:
+            if (allowed and v not in allowed) or not re.fullmatch(r"[\w.\[\]-]+", v):
+                raise i18n.UserError("bad_value", field=k, value=v)
+            cmds.append(f"/{k} {v}")
+    if b.get("compact"):
+        cmds.append("/compact")
+    lv = base.find_live(b["sid"])
+    if lv and cmds and not lv.get("tty"):  # commands are typed into a terminal tab
+        raise i18n.UserError("no_terminal")
+    if not lv:
+        if name:  # archived session: keep the name locally, used on resume
+            actions.update_state(lambda st: st.setdefault("titles", {}).__setitem__(b["sid"], name))
+            return {"queued": [], "result": "ok"}
+        raise i18n.UserError("not_live")
+    if cmds:
+        actions.queue_commands(b["sid"], cmds)
+    return {"queued": cmds}
+
+
+def forget_prefix(b):
+    """Forget the folders learned for an issue key prefix."""
+    def f(st):
+        st.get("dirs_by_prefix", {}).pop(b.get("prefix"), None)
+        st.get("dir_by_prefix", {}).pop(b.get("prefix"), None)
+    actions.update_state(f)
+    return {"ok": True}
+
+
+def pending_clear(b):
+    """Drop the commands queued for a session."""
+    actions.update_state(lambda st: st.get("pending", {}).pop(b["sid"], None))
+    return {"ok": True}
+
+
+def dismiss(b):
+    """Hide an item from the radar until it changes (sig); entries older than 30 days are dropped."""
+    def f(st):
+        d = st.setdefault("dismissed", {})
+        for k in [k for k, v in d.items() if time.time() - v.get("ts", 0) > 30 * 86400]:
+            d.pop(k)
+        if b.get("off"):
+            d.pop(b["id"], None)
+        else:
+            d[str(b["id"])[:300]] = {"sig": str(b.get("sig") or "")[:200], "ts": time.time()}
+    actions.update_state(f)
+    return {"ok": True}
+
+
+def later(b):
+    """RAD-7 "Later": a row of the Radar put off until a time (until, epoch seconds), or brought back (off). It comes back
+    at that time, or earlier when the object changes (sig); a mark whose time passed a day ago is dropped."""
+    def f(st):
+        d = st.setdefault("later", {})
+        for k in [k for k, v in d.items() if time.time() - (v.get("until") or 0) > 86400]:
+            d.pop(k)
+        if b.get("off"):
+            d.pop(b["id"], None)
+        else:
+            d[str(b["id"])[:300]] = {"sig": str(b.get("sig") or "")[:200], "until": float(b.get("until") or 0)}
+    actions.update_state(f)
+    return {"ok": True}
+
+
+def hide_ref(b):
+    """An issue key or PR the session mentioned in passing: not shown on its card (show: that one shown again; off: all
+    shown again)."""
+    def f(st):
+        h = st.setdefault("hidden_refs", {})
+        refs = h.setdefault(b["sid"], [])
+        if b.get("off"):
+            h.pop(b["sid"], None)
+        elif b.get("show"):
+            if b.get("ref") in refs:
+                refs.remove(b["ref"])
+            if not refs:
+                h.pop(b["sid"], None)
+        elif b.get("ref") and b["ref"] not in refs:
+            refs.append(str(b["ref"])[:300])
+    actions.update_state(f)
+    return {"ok": True}
+
+
+def snooze(b):
+    """Snooze a session until a time, or wake it."""
+    def f(st):
+        sz = st.setdefault("snooze", {})
+        if b.get("until"):
+            sz[b["sid"]] = {"until": float(b["until"]),
+                            "set_iso": time.strftime("%Y-%m-%dT%H:%M:%S.000Z", time.gmtime())}
+        else:
+            sz.pop(b["sid"], None)
+    actions.update_state(f)
+    return {"ok": True}
+
+
+def link(b):
+    """Link a session to an issue key (works on it), or unlink it."""
+    key = (b.get("key") or "").strip().upper()
+    if not re.fullmatch(r"[A-Z][A-Z0-9]+-\d+", key):
+        raise i18n.UserError("bad_key", key=key)
+
+    def f(st):
+        sids = st.setdefault("tasks", {}).setdefault(key, [])
+        if b.get("on", True):
+            sids.append(b["sid"]) if b["sid"] not in sids else None
+        elif b["sid"] in sids:
+            sids.remove(b["sid"])
+    actions.update_state(f)
+    return {"ok": True}

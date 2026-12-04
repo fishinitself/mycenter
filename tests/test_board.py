@@ -1,0 +1,383 @@
+"""mycenter/board: cloning the repository of a PR, a calendar address that holds nothing.
+Run: python3 -m unittest discover -s tests"""
+import os, subprocess, tempfile, time, unittest
+
+from home import TMP  # first: the test home, before mycenter reads it
+from mycenter.settings import config, i18n
+
+
+class PrClone(unittest.TestCase):
+    """A PR whose repository is not on this computer: where to clone it, and the clone itself."""
+
+    @classmethod
+    def setUpClass(cls):
+        from mycenter.board import repos
+        cls.board = repos  # clones live in board/repos.py
+        cls.pr = {"key": "gh:own/rep#1", "src": "GH", "repo": "rep", "project": "own", "url": "https://github.com/own/rep/pull/1"}
+
+    @staticmethod
+    def git_clone_of(d, url):  # a directory that looks like a clone of url
+        os.makedirs(d)
+        subprocess.run(["git", "init", "-q", d], check=True)
+        subprocess.run(["git", "-C", d, "remote", "add", "origin", url], check=True)
+
+    def test_target_is_the_root_with_clones_from_the_same_place(self):
+        from unittest import mock
+        top = tempfile.mkdtemp(dir=TMP)
+        work, gh = os.path.join(top, "work"), os.path.join(top, "gh")
+        os.makedirs(work)
+        self.git_clone_of(os.path.join(gh, "other"), "https://github.com/own/other.git")
+        with mock.patch.object(self.board.actions, "config", return_value={"roots": [work, gh]}):
+            self.assertEqual(self.board.clone_target(self.pr), os.path.join(gh, "rep"))
+            os.makedirs(os.path.join(gh, "rep"))  # the name is taken: the owner goes into it
+            self.assertEqual(self.board.clone_target(self.pr), os.path.join(gh, "rep-own"))
+
+    def test_clone(self):
+        from unittest import mock
+        from mycenter.settings import i18n as i18n_
+        top = tempfile.mkdtemp(dir=TMP)
+        mine = os.path.join(top, "rep")
+        self.git_clone_of(mine, "https://github.com/own/rep.git")
+        self.assertEqual(self.board.clone_repo(self.pr, mine), mine)  # an existing clone is taken as it is
+        self.git_clone_of(os.path.join(top, "x"), "https://github.com/own/x.git")
+        with self.assertRaises(i18n_.UserError):  # a clone of another repository
+            self.board.clone_repo(self.pr, os.path.join(top, "x"))
+        os.makedirs(os.path.join(top, "busy"))
+        open(os.path.join(top, "busy", "f"), "w").close()
+        with self.assertRaises(i18n_.UserError):  # a directory with something else in it
+            self.board.clone_repo(self.pr, os.path.join(top, "busy"))
+        done = subprocess.CompletedProcess([], 0, "", "")
+        with mock.patch.object(self.board.subprocess, "run", return_value=done) as run:
+            self.assertEqual(self.board.clone_repo(self.pr, os.path.join(top, "new")), os.path.join(top, "new"))
+        self.assertEqual(run.call_args[0][0], ["gh", "repo", "clone", "https://github.com/own/rep", os.path.join(top, "new")])
+        bb = {"key": "bb:P/r#2", "src": "BB", "repo": "r", "project": "P", "url": "https://bb.example/projects/P/repos/r/pull-requests/2"}
+        failed = subprocess.CompletedProcess([], 128, "", "Cloning into...\nfatal: Authentication failed\n")
+        with mock.patch.object(self.board.subprocess, "run", return_value=failed) as run, self.assertRaises(i18n_.UserError) as ctx:
+            self.board.clone_repo(bb, os.path.join(top, "r"))
+        self.assertEqual(run.call_args[0][0], ["git", "clone", "https://bb.example/scm/p/r.git", os.path.join(top, "r")])
+        self.assertEqual((ctx.exception.code, ctx.exception.kw["error"]), ("clone_failed", "fatal: Authentication failed"))  # git's last line
+
+    def test_bb_address_like_the_other_clones(self):  # cloned over ssh before: the new clone goes over ssh too
+        from unittest import mock
+        d = tempfile.mkdtemp(dir=TMP)
+        os.makedirs(os.path.join(d, ".git"))
+        bb = {"src": "BB", "repo": "r", "project": "P", "url": "https://bb.example/projects/P/repos/r/pull-requests/2"}
+        with mock.patch.object(self.board.actions, "projects", return_value=[d]), \
+                mock.patch.object(self.board.workspace, "_git", return_value=(0, "ssh://git@bb.example:7999/fps/web.git", "")), \
+                mock.patch.object(self.board.links, "repo_of", return_value={"host": "bb"}):
+            self.assertEqual(self.board._bb_clone_url(bb), "ssh://git@bb.example:7999/p/r.git")
+
+
+class ICalAddress(unittest.TestCase):
+    """An iCal calendar whose address is a reference that holds nothing: said plainly, not as urllib's error; a check
+    that passes makes the feeds poll at once."""
+
+    def test_missing_reference_is_named(self):
+        from mycenter.services import ical
+        config._keychain.clear()
+        with self.assertRaises(i18n.UserError) as cm:
+            ical.address({"url": "keychain:mycenter-test-no-such-entry", "name": "Personal"})
+        self.assertIn("keychain:mycenter-test-no-such-entry", str(cm.exception))
+        self.assertIn("iCal", str(cm.exception))
+        self.assertEqual(ical.address({"url": " https://example.com/basic.ics "}), "https://example.com/basic.ics")
+
+    def test_poll_error_is_the_plain_one(self):
+        from unittest import mock
+        from mycenter.sources import meetings
+        with mock.patch.object(meetings, "calendars", lambda: [("ical:x", {"url": "keychain:mycenter-test-no-such-entry", "name": "Personal"})]), \
+                mock.patch.object(meetings, "rules", lambda: {}):
+            meetings.poll()
+        err = meetings._state["errors"][0]
+        self.assertTrue(err.startswith("iCal Personal: no calendar address"), err)
+        self.assertNotIn("unknown url type", err)
+
+    def test_a_passing_check_refreshes_the_feeds(self):
+        from unittest import mock
+        from mycenter.board import configure
+        with mock.patch.object(configure, "_settings_test", lambda kind, conf: {"ok": True}), \
+                mock.patch.object(configure.feed, "refresh_all") as ra:
+            configure.settings_test("ical", {})
+            configure.settings_test("list", {})  # a list's check does not touch the sources' feeds
+        self.assertEqual(ra.call_count, 1)
+        with mock.patch.object(configure, "_settings_test", lambda kind, conf: {"ok": False}), \
+                mock.patch.object(configure.feed, "refresh_all") as ra:
+            configure.settings_test("ical", {})
+        ra.assert_not_called()
+
+
+class Notifications(unittest.TestCase):
+    """SRC-11, MAIL-4: a robot's mail about a pull request is not shown with it nor waits for me: the pull request's own
+    source says what changed. A person's mail about it is a conversation of its own and stays."""
+
+    def test_not_merged_into_the_pull_request(self):
+        from unittest import mock
+        from mycenter.board import views
+        pr = {"key": "bb:PROJ/svc#12", "url": "https://bb.example.com/projects/PROJ/repos/svc/pull-requests/12", "keys": [], "repo": "svc",
+              "project": "PROJ", "branch": "b", "id": 12, "title": "t", "role": "author", "src": "BB", "category": "review", "reasons": []}
+        m = lambda i, subj, group: {"id": i, "subject": subj, "group": group, "preview": "", "keys": [], "from": "x", "read": False}
+        mails = [m("bb", "PROJ/svc - Pull request #12: fix", "robot"), m("person", "PROJ/svc - Pull request #12: fix", "me")]
+        with mock.patch.object(views.prs, "snapshot", return_value={"mine": [pr], "reviews": []}), \
+             mock.patch.object(views.mail, "snapshot", return_value={"items": mails}), \
+             mock.patch.object(views.attention, "annotate", side_effect=lambda src, items: items):
+            got = {x["id"]: x["needs_me"] for x in views.mail_view()["items"]}
+            p = views.pr_view()["mine"][0]
+        self.assertNotIn("notes", p)
+        self.assertEqual(got, {"bb": False, "person": True})
+
+class ReviewsOnTop(unittest.TestCase):
+    """RAD-2 review: a person's pull request that waits for my review waits for me (the Radar's top); a bot's, one with
+    enough approvals without me, one waiting for its author and one I approved do not."""
+
+    def test_reviews(self):
+        from unittest import mock
+        from mycenter.board import views
+        pr = lambda k, cat, role: {"key": k, "url": "u" + k, "keys": [], "repo": "r", "project": "P", "branch": "b", "id": 1, "title": "t",
+                                   "role": role, "src": "GH", "category": cat, "reasons": []}
+        revs = [pr(c, c, "reviewer") for c in ("me", "bot", "team", "waiting_author", "done")]
+        mine = [pr("mine-me", "me", "author"), pr("mine-review", "review", "author"), pr("mine-ready", "ready", "author")]
+        with mock.patch.object(views.prs, "snapshot", return_value={"mine": mine, "reviews": revs}), \
+             mock.patch.object(views.mail, "snapshot", return_value={"items": []}), \
+             mock.patch.object(views.attention, "annotate", side_effect=lambda src, items: items):
+            v = views.pr_view()
+        self.assertEqual([p["key"] for p in v["reviews"] if p["needs_me"]], ["me"])
+        self.assertEqual([p["key"] for p in v["mine"] if p["needs_me"]], ["mine-me", "mine-ready"])  # my_pr_ready: merging is my step
+
+
+class ModelCheck(unittest.TestCase):
+    """RAD-4, RAD-5: the rules pick the candidates, a cheap model says whether each wants something from me; once per
+    change of the object, in the background; with the check off, not done yet or failing, the rules' verdict stands."""
+
+    def setUp(self):
+        import tempfile
+        from unittest import mock
+        from mycenter.board import checks
+        self.c = checks
+        self.p = [mock.patch.object(checks, "PATH", os.path.join(tempfile.mkdtemp(), "c.json")),
+                  mock.patch.dict(checks._cache, {}, clear=True), mock.patch.dict(checks._pending, {}, clear=True),
+                  mock.patch.dict(checks._state, {"loaded": True, "version": 0, "error": "", "cost": 0.0})]
+        for x in self.p:
+            x.start()
+        self.cfg = {"radar": {}}
+        self.p.append(mock.patch.object(checks.config, "get", lambda: self.cfg))
+        self.p[-1].start()
+
+    def tearDown(self):
+        for x in self.p:
+            x.stop()
+
+    def test_queued_checked_kept(self):
+        about = {"kind": "mail", "from": "Ann", "title": "Lunch?", "text": "Can you review my doc by Friday?"}
+        self.assertIsNone(self.c.verdict("m:1", "", about))  # not checked yet: the rules' verdict stands
+        self.assertTrue(self.c.allows("m:2", "", {"kind": "mail", "title": "Sale!", "text": "50% off"}))
+        asked = []
+        def ask(text, model, timeout, own_settings=True):
+            asked.append((model, own_settings, "Can you review my doc" in text, "50% off" in text))
+            return 'Sure: {"items": [{"id": 1, "wants": true, "new_task": true, "why": "review her doc by Friday"}, {"id": 2, "wants": false, "why": "an ad"}]}', 0.001
+        self.assertEqual(self.c.run_once(ask), 2)
+        self.assertEqual(asked, [("haiku", False, True, True)])
+        self.c.page_lang("ru")
+        self.assertIn("in Russian", self.c.prompt([{"kind": "mail"}], "Russian"))
+        self.assertEqual(self.c.verdict("m:1", ""), {"wants": True, "why": "review her doc by Friday", "new_task": True})  # RAD-2 task_mail
+        self.assertFalse(self.c.allows("m:2", "", {}))
+        self.assertEqual(self.c.version(), 1)
+        self.assertEqual(self.c.run_once(ask), 0)  # nothing new: no call
+        self.assertEqual(len(asked), 1)
+        self.assertIsNone(self.c.verdict("f:lists:a", "s2", about))  # news changes the signature: checked again
+        self.assertEqual(list(self.c._pending), ["f:lists:a|s2"])
+
+    def test_off_or_failing(self):
+        self.cfg = {"radar": {"check": False}}
+        self.assertIsNone(self.c.verdict("m:1", "", {"kind": "mail"}))
+        self.assertEqual(self.c._pending, {})  # off: nothing is queued, nothing is asked
+        self.cfg = {"radar": {"model": "sonnet"}}
+        self.c.verdict("m:1", "", {"kind": "mail"})
+        def boom(*a, **k):
+            raise RuntimeError("no claude")
+        self.assertEqual(self.c.run_once(boom), 0)
+        self.assertEqual(self.c.error(), "no claude")
+        self.assertIn("m:1|", self.c._pending)  # asked again on the next round
+        self.assertTrue(self.c.allows("m:1", "", None))
+
+    def test_the_board_follows_it(self):  # a candidate the model drops does not wait for me
+        from unittest import mock
+        from mycenter.board import views
+        self.c._cache["m:1|"] = {"wants": False, "why": "a newsletter", "at": time.time()}
+        mails = [{"id": "1", "subject": "News", "group": "me", "keys": [], "from": "x", "read": False},
+                 {"id": "2", "subject": "Hi", "group": "me", "keys": [], "from": "y", "read": False}]
+        with mock.patch.object(views.mail, "snapshot", return_value={"items": mails}):
+            got = {m["id"]: (m["needs_me"], (m["checked"] or {}).get("why")) for m in views.mail_view()["items"]}
+        self.assertEqual(got, {"1": (False, "a newsletter"), "2": (True, None)})
+        self.c._cache["f:slack:l0:A|s"] = {"wants": False, "why": "thanks only", "at": time.time()}
+        it = lambda i, **kw: {"id": i, "key": "ABC-1", "title": "t", "urgent": True, "sig": "s", "who": "Bob", "sub": "Bob: thanks", **kw}
+        with mock.patch.object(views.attention, "annotate", side_effect=lambda src, items: items):
+            out = {x["id"]: x["needs_me"] for x in views.feed_out("slack", {"items": [it("l0:A"), it("l0:B"), it("l0:C", opens=True)]})["items"]}
+        self.assertEqual(out, {"l0:A": False, "l0:B": True, "l0:C": True})  # a task that only came to me is not asked about
+
+
+if __name__ == "__main__":
+    unittest.main()
+
+
+class SeenLaterLinks(unittest.TestCase):
+    """M-9 seen and later, M-10 links by hand: what the user's actions keep and how they change the turn."""
+
+    def setUp(self):
+        from mycenter.board import sessionops
+        from mycenter.sessions import actions
+        self.ops, self.actions = sessionops, actions
+        actions.update_state(lambda st: [st.pop(k, None) for k in ("snooze", "dismissed", "tasks", "hidden_refs")])
+
+    def st(self):
+        return self.actions.load_state()
+
+    def test_later_holds_until_the_time_or_a_new_word(self):  # M-9
+        from mycenter.board.views import snoozed
+        sz = {"until": 1000.0, "set_iso": "2026-01-01T10:00:00.000Z"}
+        quiet, spoke = {"last_text_ts": "2026-01-01T09:00:00.000Z"}, {"last_text_ts": "2026-01-01T11:00:00.000Z"}
+        self.assertTrue(snoozed(sz, quiet, 999))
+        self.assertFalse(snoozed(sz, quiet, 1001))  # the time has come
+        self.assertFalse(snoozed(sz, spoke, 999))   # Claude said something new after the snooze
+        self.assertFalse(snoozed(None, quiet, 999))
+
+    def test_an_ended_snooze_leaves_the_card(self):  # M-9: no "Wake up" for a snooze whose time came
+        from mycenter.board.views import live_snooze
+        sz = {"until": 1000.0, "set_iso": "2026-01-01T10:00:00.000Z"}
+        quiet, spoke = {"last_text_ts": "2026-01-01T09:00:00.000Z"}, {"last_text_ts": "2026-01-01T11:00:00.000Z"}
+        self.assertEqual(live_snooze(sz, quiet, 999), sz)
+        self.assertIsNone(live_snooze(sz, quiet, 1001))
+        self.assertIsNone(live_snooze(sz, spoke, 999))
+
+    def test_later_is_kept_and_woken(self):  # M-9
+        self.ops.snooze({"sid": "s1", "until": 2000})
+        self.assertEqual(self.st()["snooze"]["s1"]["until"], 2000.0)
+        self.ops.snooze({"sid": "s1"})
+        self.assertNotIn("s1", self.st()["snooze"])
+
+    def test_seen_is_kept_by_signature_and_forgotten_after_30_days(self):  # M-9
+        import time
+        self.actions.update_state(lambda st: st.setdefault("dismissed", {}).__setitem__("old", {"sig": "a", "ts": time.time() - 31 * 86400}))
+        self.ops.dismiss({"id": "pr1", "sig": "v1"})
+        d = self.st()["dismissed"]
+        self.assertEqual(d["pr1"]["sig"], "v1")
+        self.assertNotIn("old", d)
+        self.ops.dismiss({"id": "pr1", "off": True})
+        self.assertNotIn("pr1", self.st()["dismissed"])
+
+    def test_link_by_hand_and_unlink(self):  # M-10
+        from mycenter.board import base
+        self.ops.link({"sid": "s1", "key": "abc-1"})
+        self.ops.link({"sid": "s1", "key": "ABC-1"})  # once
+        self.assertEqual(base.linked_keys(self.st()), {"s1": ["ABC-1"]})
+        self.ops.link({"sid": "s1", "key": "ABC-1", "on": False})
+        self.assertEqual(base.linked_keys(self.st()), {})
+        with self.assertRaises(i18n.UserError):
+            self.ops.link({"sid": "s1", "key": "not a key"})
+
+    def test_a_mention_is_hidden_until_shown_again(self):  # M-10: one shown again, or all
+        self.ops.hide_ref({"sid": "s1", "ref": "ABC-2"})
+        self.ops.hide_ref({"sid": "s1", "ref": "ABC-2"})
+        self.assertEqual(self.st()["hidden_refs"]["s1"], ["ABC-2"])
+        self.ops.hide_ref({"sid": "s1", "ref": "ABC-3"})
+        self.ops.hide_ref({"sid": "s1", "ref": "ABC-2", "show": True})
+        self.assertEqual(self.st()["hidden_refs"]["s1"], ["ABC-3"])
+        self.ops.hide_ref({"sid": "s1", "ref": "ABC-3", "show": True})
+        self.assertNotIn("s1", self.st()["hidden_refs"])
+        self.ops.hide_ref({"sid": "s1", "ref": "ABC-2"})
+        self.ops.hide_ref({"sid": "s1", "off": True})
+        self.assertNotIn("s1", self.st()["hidden_refs"])
+
+
+class SeenFromTheServer(unittest.TestCase):
+    """RAD-14, M-9: the server says what is seen, for the Radar and the sessions' cards alike."""
+
+    def test_seen(self):
+        from unittest import mock
+        from mycenter.board import views
+        pr = {"key": "gh:o/r#1", "url": "u1", "keys": [], "repo": "r", "project": "o", "branch": "b", "id": 1, "title": "t", "role": "author",
+              "src": "GH", "category": "me", "reasons": [], "updated": 100.0}
+        st = {"dismissed": {"pr:gh:o/r#1": {"sig": "100"}, "m:x": {"sig": ""}, "f:slack:a": {"sig": "old"}}}
+        with mock.patch.object(views.prs, "snapshot", return_value={"mine": [pr, {**pr, "key": "gh:o/r#2", "url": "u2"}], "reviews": []}), \
+             mock.patch.object(views.mail, "snapshot", return_value={"items": [{"id": "x", "group": "cc", "keys": []}]}), \
+             mock.patch.object(views.attention, "annotate", side_effect=lambda src, items: items), \
+             mock.patch.object(views.actions, "load_state", return_value=st):
+            self.assertEqual([p["seen"] for p in views.pr_view()["mine"]], [True, False])
+            self.assertEqual([m["seen"] for m in views.mail_view()["items"]], [True])
+            got = views.feed_out("slack", {"items": [{"id": "a", "sig": "old"}, {"id": "b", "sig": "s"}, {"id": "a2", "sig": "new"}]})["items"]
+            self.assertEqual([x["seen"] for x in got], [True, False, False])
+
+
+class ArchivePages(unittest.TestCase):
+    """The archive: how many past sessions there are, and a page of them (the next hundred on demand)."""
+
+    def test_total_and_page(self):
+        from unittest import mock
+        from mycenter.board import base, views
+        from mycenter.sessions import core
+        es = {f"s{i}": core.Entry(id=f"s{i}", n_prompts=1, last_ts=f"2026-11-{10 + i:02d}T10:00:00Z", title=f"t{i}") for i in range(5)}
+        with mock.patch.dict(base.INDEX.entries, es, clear=True), mock.patch.object(views.actions, "load_state", return_value={}), \
+             mock.patch.object(views, "_prs_by_url", return_value={}), mock.patch.object(views.core, "live_sessions", return_value=[]):
+            r = views.archive_view("", 0, 2)
+            self.assertEqual((r["total"], [x["id"] for x in r["items"]]), (5, ["s4", "s3"]))
+            self.assertEqual([x["id"] for x in views.archive_view("", 2, 2)["items"]], ["s2", "s1"])
+            self.assertEqual(views.archive_view("t1", 0, 100)["total"], 1)
+
+
+class Later(unittest.TestCase):
+    """RAD-7 "Later": a row put off until a time, or brought back; old marks go."""
+
+    def test_put_off_and_back(self):
+        from unittest import mock
+        from mycenter.board import sessionops
+        st = {"later": {"old": {"sig": "", "until": time.time() - 2 * 86400}}}
+        with mock.patch.object(sessionops.actions, "update_state", lambda f: f(st)):
+            sessionops.later({"id": "pr:a", "sig": "5", "until": 123.0})
+            self.assertEqual(st["later"], {"pr:a": {"sig": "5", "until": 123.0}})
+            sessionops.later({"id": "pr:a", "off": True})
+            self.assertEqual(st["later"], {})
+
+
+class ConfigureModel(unittest.TestCase):
+    """CFG-11: the configure session runs on configure_model; an empty value leaves the default model."""
+
+    def launched_with(self, cfg):
+        from unittest import mock
+        from mycenter.board import configure
+        with mock.patch.object(configure.config, "get", return_value=cfg), \
+             mock.patch.object(configure.actions, "launch", return_value=None) as launch:
+            configure.configure_session("hide the noise", "", "en")
+        return launch.call_args.kwargs["model"]
+
+    def test_in_the_boards_data_folder(self):  # CFG-13: a folder that stays the same across versions
+        from unittest import mock
+        from mycenter.board import configure
+        with mock.patch.object(configure.actions, "launch", return_value=None) as launch:
+            configure.configure_session("why is it here", "", "en")
+        self.assertEqual(launch.call_args.args[0], config.DATA)
+
+    def test_own_model(self):
+        self.assertEqual(self.launched_with({**config.DEFAULTS}), "sonnet")
+        self.assertEqual(self.launched_with({**config.DEFAULTS, "configure_model": "haiku"}), "haiku")
+        self.assertIsNone(self.launched_with({**config.DEFAULTS, "configure_model": ""}))
+
+
+class ArchiveTree(unittest.TestCase):
+    """CARD-9: an archive card shows its objects like a live card does: the server sends a closed session's tree too."""
+
+    def test_a_closed_sessions_tree(self):
+        from unittest import mock
+        from mycenter.board import base, views
+        from mycenter.sessions import core
+        pr = "https://github.com/o/r/pull/7"
+        e = core.Entry(id="old", n_prompts=3, last_ts="2026-11-01T10:00:00Z", title="fix login", branch="feat/ABC-2-login",
+                       first_prompt="go", keys=["ABC-2", "ABC-3", "ABC-4"], prs=[pr], pr_links=[pr],
+                       tc=["https://tc.example.com/build/5"])
+        st = {"tasks": {"ABC-1": ["old"]}, "hidden_refs": {"old": ["ABC-4"]}}
+        with mock.patch.dict(base.INDEX.entries, {"old": e}, clear=True), \
+             mock.patch.object(views.actions, "load_state", return_value=st), \
+             mock.patch.object(views, "_prs_by_url", return_value={}):
+            (row,) = views.archive("", set())
+        shape = lambda ns: [(n["kind"], n["ref"], shape(n["children"])) for n in ns]  # noqa: E731
+        self.assertEqual(shape(row["tree"]["roots"]), [("task", "ABC-1", []),  # linked by hand
+                                                       ("task", "ABC-2", [("branch", "feat/ABC-2-login", [("pr", pr, [])])])])  # named, its branch, the PR it made
+        self.assertEqual({k: [n["ref"] for n in v] for k, v in row["tree"]["groups"].items()},
+                         {"owned": [], "mention": ["ABC-3", "https://tc.example.com/build/5"], "hidden": ["ABC-4"]})

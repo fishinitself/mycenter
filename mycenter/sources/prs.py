@@ -1,0 +1,583 @@
+"""Pull requests: mine and the ones waiting for my review, from Bitbucket Server and GitHub.
+
+Polling is cheap: one Bitbucket dashboard call per role plus build stats per head commit, one GitHub GraphQL
+search per role. Bitbucket threads are re-read only for PRs that changed. Changes between polls become
+events ("new commits", "approved by X", "CI failed", ...) that stay marked until the PR is seen.
+Reasons and events are codes; the page words them.
+"""
+import json, os, re, threading, time
+from concurrent.futures import ThreadPoolExecutor
+
+from ..settings import config as cfgmod
+from ..services import connections
+from . import events, objects
+from ..rules import attention, turn
+from . import feed
+from ..settings.config import DATA
+from ..services import issuekeys
+
+STORE = os.path.join(DATA, "prs.json")
+GH_BAD = {"FAILURE", "ERROR", "TIMED_OUT", "CANCELLED", "ACTION_REQUIRED", "STARTUP_FAILURE"}
+GH_PENDING = {"PENDING", "EXPECTED", "IN_PROGRESS", "QUEUED", "WAITING", "REQUESTED"}
+ORDER = turn.PR_ORDER
+
+_lock = threading.Lock()
+_state: dict = {"mine": [], "reviews": [], "ts": 0, "errors": [], "running": False}
+_bb_detail: dict = {}   # key -> (fingerprint, threads)
+_merge_cache: dict = {}  # key -> (fingerprint, (can_merge, blockers)): what the platform says blocks the merge
+
+
+def rules():
+    return cfgmod.get().get("prs") or {}
+
+
+# ---------------------------------------------------------------- Bitbucket
+
+def _bb_me():
+    bb = connections.bitbucket.conf()
+    return rules().get("bitbucket_user") or cfgmod.creds(bb, required=False)[0]
+
+
+def _bb_checks(sha):
+    try:
+        s = connections.bitbucket.get(f"/rest/build-status/1.0/commits/stats/{sha}")
+    except Exception:
+        return "none"
+    if s.get("failed"):
+        return "failed"
+    if s.get("inProgress"):
+        return "pending"
+    return "success" if s.get("successful") else "none"
+
+
+def _bb_veto_kind(v):
+    t = ((v.get("summaryMessage") or "") + " " + (v.get("detailedMessage") or "")).lower()
+    if "requested changes" in t or "needs work" in t:
+        return "changes"
+    if "approv" in t or "review" in t:
+        return "approvals"
+    if "build" in t:
+        return "checks"
+    if "task" in t:
+        return "tasks"
+    if "conflict" in t:
+        return "conflict"
+    return "other"
+
+
+def _bb_merge(pr):
+    """(can merge, blockers) from the merge checks of Bitbucket: approvals, builds, quality gates, tasks..."""
+    fp = (pr["updated"], pr["head"], pr["checks"], tuple((r["login"], r["state"]) for r in pr["reviewers"]))
+    hit = _merge_cache.get(pr["key"])
+    if hit and hit[0] == fp:
+        return hit[1]
+    try:
+        m = connections.bitbucket.get(f"/rest/api/1.0/projects/{pr['project']}/repos/{pr['repo']}/pull-requests/{pr['id']}/merge")
+    except Exception:
+        return hit[1] if hit else (None, [])
+    out = (bool(m.get("canMerge")), [{"kind": _bb_veto_kind(v), "text": v.get("detailedMessage") or v.get("summaryMessage") or ""}
+                                     for v in m.get("vetoes") or []])
+    _merge_cache[pr["key"]] = (fp, out)
+    return out
+
+
+def _walk(c):
+    yield c
+    for r in c.get("comments") or []:
+        yield from _walk(r)
+
+
+def _bb_threads(p, me, tr, reviewer=False):
+    """The threads of a Bitbucket PR that wait for me (rules.md CONV-1..CONV-3, decided by turn.waits): [{who, mine, bot}].
+
+    Review summaries (config prs.summary_pattern, e.g. "**Recommendation: REQUEST CHANGES**") are not threads:
+    only each reviewer's latest one counts, and only when it blocks (prs.summary_block), I have not replied to it
+    and no commits were pushed after it."""
+    rl = rules()
+    summary_rx = re.compile(rl["summary_pattern"], re.I) if rl.get("summary_pattern") else None
+    block = {v.upper() for v in rl.get("summary_block") or []}
+    repo = p["toRef"]["repository"]
+    acts = connections.bitbucket.paged(f"/rest/api/1.0/projects/{repo['project']['key']}/repos/{repo['slug']}/pull-requests/{p['id']}/activities")
+    roots, pushes = {}, [a.get("createdDate", 0) for a in acts if a.get("action") == "RESCOPED"]
+    reviewed_at = max((a.get("createdDate", 0) / 1000 for a in acts if a.get("action") in ("APPROVED", "REVIEWED")
+                       and (a.get("user") or {}).get("name") == me), default=0)  # PR-7: my newest approval or "needs work"
+    for a in acts:
+        c = a.get("comment")
+        if a.get("action") == "COMMENTED" and c and a.get("commentAction") == "ADDED":
+            roots[c["id"]] = c
+    out, latest_summary = [], {}
+    for c in roots.values():
+        m = summary_rx.search(c.get("text") or "") if summary_rx and not reviewer else None
+        if m:
+            who = (c.get("author") or {}).get("name", "")
+            if who not in latest_summary or c.get("createdDate", 0) > latest_summary[who][0].get("createdDate", 0):
+                latest_summary[who] = (c, (m.group(1) if m.groups() else m.group(0)).upper())
+            continue
+        if c.get("severity") == "BLOCKER":
+            continue  # a task, not a conversation
+        said = [{"who": (x.get("author") or {}).get("name", ""), "text": x.get("text") or "", "bot": False, "at": x.get("createdDate", 0) / 1000,
+                 "mine": (x.get("author") or {}).get("name", "") == me} for x in sorted(_walk(c), key=lambda x: x.get("createdDate", 0))]
+        conv = {"messages": said, "resolved": bool(c.get("threadResolved") or c.get("state") == "RESOLVED")}
+        if reviewer and _answered(conv, reviewed_at):
+            continue
+        w = turn.waits(conv, tr) if not reviewer or turn.involves(conv, me) else None  # CONV-1..3; PR-7 for a PR I review
+        if w:
+            out.append({"who": w["who"], "mine": False, "bot": False})
+    for who, (c, verdict) in latest_summary.items():
+        replied = any((x.get("author") or {}).get("name") == me for x in _walk(c))
+        pushed_after = any(t > c.get("createdDate", 0) for t in pushes)
+        if verdict in block and not replied and not pushed_after and who != me:
+            out.append({"who": who, "mine": False, "bot": tr.is_bot(who), "summary": verdict})
+    return out
+
+
+def _bb_collect(role, me, tr):
+    out = []
+    for p in objects.pulls.bitbucket(role):
+        repo = p["toRef"]["repository"]
+        key = f"bb:{repo['project']['key']}/{repo['slug']}#{p['id']}"
+        head = p["fromRef"].get("latestCommit")
+        props = p.get("properties") or {}
+        fp = (p.get("updatedDate"), props.get("commentCount"), head, tuple(r.get("status") for r in p.get("reviewers") or []))  # an approval answers threads (PR-7)
+        cached = _bb_detail.get(key)
+        if cached and cached[0] == fp:
+            threads = cached[1]
+        else:
+            try:
+                threads = _bb_threads(p, me, tr, reviewer=role != "AUTHOR")
+            except Exception:
+                threads = cached[1] if cached else []
+            _bb_detail[key] = (fp, threads)
+        base = connections.bitbucket.conf()["url"].rstrip("/")
+        out.append({
+            "key": key, "src": "BB", "repo": repo["slug"], "project": repo["project"]["key"], "id": p["id"],
+            "title": p.get("title") or "", "url": f"{base}/projects/{repo['project']['key']}/repos/{repo['slug']}/pull-requests/{p['id']}",
+            "branch": p["fromRef"].get("displayId"), "head": head, "author": ((p.get("author") or {}).get("user") or {}).get("name"),
+            "draft": bool(p.get("draft")), "created": (p.get("createdDate") or 0) / 1000, "updated": (p.get("updatedDate") or 0) / 1000,
+            "reviewers": [{"login": r["user"]["name"], "name": r["user"].get("displayName") or r["user"]["name"],
+                           "state": {"APPROVED": "approved", "NEEDS_WORK": "changes"}.get(r.get("status"), "none"),
+                           "at_head": bool(head) and r.get("lastReviewedCommit") == head} for r in p.get("reviewers") or []],
+            "requested": [], "checks": "none",
+            "conflict": (props.get("mergeResult") or {}).get("outcome") == "CONFLICTED",
+            "tasks": props.get("openTaskCount") or 0, "comments": props.get("commentCount") or 0,
+            "threads": threads, "decision": None, "role": "author" if role == "AUTHOR" else "reviewer",
+        })
+    def detail(pr):  # build status of the head commit, then the merge checks
+        pr["checks"] = _bb_checks(pr["head"]) if pr["head"] else "none"
+        pr["can_merge"], pr["blockers"] = _bb_merge(pr)
+
+    with ThreadPoolExecutor(max_workers=8) as ex:
+        list(ex.map(detail, out))
+    return out
+
+
+# ---------------------------------------------------------------- GitHub
+
+GQL_REQUIRED = """query($id:ID!){ node(id:$id){ ... on PullRequest { commits(last:1){nodes{commit{statusCheckRollup{
+  contexts(first:100){nodes{ __typename
+    ... on CheckRun{name status conclusion isRequired(pullRequestId:$id)}
+    ... on StatusContext{context state isRequired(pullRequestId:$id)} }}}}}}}}}"""
+
+
+def _gh_required(node_id):
+    """The required checks of a PR: (failed names, running names)."""
+    n = connections.github.graphql(GQL_REQUIRED, id=node_id).get("node") or {}
+    c = ((n.get("commits") or {}).get("nodes") or [{}])[0].get("commit") or {}
+    failed, running = [], []
+    for x in ((c.get("statusCheckRollup") or {}).get("contexts") or {}).get("nodes") or []:
+        if not x.get("isRequired"):
+            continue
+        name = x.get("name") or x.get("context") or ""
+        state = (x.get("conclusion") or x.get("state") or "").upper()
+        if x.get("__typename") == "CheckRun" and (x.get("status") or "").upper() != "COMPLETED":
+            running.append(name)
+        elif state in GH_BAD:
+            failed.append(name)
+        elif state in GH_PENDING:
+            running.append(name)
+    return failed, running
+
+
+def _gh_merge(pr, node_id, state, rollup):
+    """(can merge, blockers) from what GitHub says: the review decision, the required checks, the branch state."""
+    decision = pr["decision"]
+    blockers = []
+    if decision == "CHANGES_REQUESTED":
+        blockers.append({"kind": "changes"})
+    elif decision == "REVIEW_REQUIRED":
+        blockers.append({"kind": "approvals"})
+    if pr["role"] == "author" and rollup:  # the required checks: only for my PRs, once per change
+        fp = (pr["head"], rollup, pr["updated"])
+        hit = _merge_cache.get(pr["key"])
+        if hit and hit[0] == fp:
+            req = hit[1]
+        else:
+            try:
+                req = _gh_required(node_id)
+                _merge_cache[pr["key"]] = (fp, req)
+            except Exception:
+                req = hit[1] if hit else ([], [])
+        if req[0]:
+            blockers.append({"kind": "checks", "who": req[0]})
+        if req[1]:
+            blockers.append({"kind": "checks_running", "who": req[1]})
+    if state == "DIRTY":
+        blockers.append({"kind": "conflict"})
+    elif state == "BEHIND":
+        blockers.append({"kind": "behind"})
+    elif state == "BLOCKED" and not blockers:
+        blockers.append({"kind": "other"})
+    if state in ("CLEAN", "HAS_HOOKS", "UNSTABLE"):
+        return True, blockers
+    return (None if state in ("UNKNOWN", "") else False), blockers
+
+
+def _ts(iso):
+    return time.mktime(time.strptime(iso[:19], "%Y-%m-%dT%H:%M:%S")) - time.timezone if iso else 0
+
+
+def _gh_said(nodes, me, tr):
+    """GitHub comments as a conversation's words: an app (CodeRabbit, SonarCloud, ...) or a bot_patterns login is a bot."""
+    out = []
+    for c in nodes or []:
+        a = c.get("author") or {}
+        who = a.get("login", "")
+        out.append({"who": who, "text": c.get("body") or "", "mine": who == me, "bot": a.get("__typename") == "Bot" or tr.is_bot(who),
+                    "at": _ts(c.get("createdAt"))})
+    return out
+
+
+def _summary_rx():
+    p = rules().get("summary_pattern")
+    return re.compile(p, re.I) if p else None
+
+
+def _answered(conv, reviewed_at):
+    """PR-7: my review (an approval or changes asked) given after the last word of a conversation answers it."""
+    last = max((m.get("at") or 0 for m in conv["messages"]), default=0)
+    return bool(reviewed_at) and bool(last) and last <= reviewed_at
+
+
+def _gh_conversation(n, me, tr, reviewer=False, reviewed_at=0):
+    """The PR's conversation (comments outside the code) as threads: one for each word of others after my last one,
+    when it waits for me (rules.md CONV-1..CONV-3, PR-1). Bitbucket's general comments are threads already. A review
+    summary is not a word of the conversation: PR-4 decides it."""
+    rx = _summary_rx()
+    nodes = [c for c in (n.get("comments") or {}).get("nodes") or [] if not (rx and rx.search(c.get("body") or ""))]
+    conv = {"messages": _gh_said(nodes, me, tr)}
+    if reviewer and _answered(conv, reviewed_at):
+        return []
+    w = turn.waits(conv, tr) if not reviewer or turn.involves(conv, me) else None
+    return [{"who": who, "mine": False, "bot": False} for who in w["words"]] if w else []
+
+
+def _gh_summaries(n, me, tr, head_at):
+    """Review summaries that wait for me (rules.md PR-4): in a review's text or a comment of the conversation, only
+    each reviewer's newest one, when its verdict is in summary_block, I have not written since and no commit came after.
+    A bot's summary counts too: it is a verdict, not a word of a conversation."""
+    rx, block = _summary_rx(), {v.upper() for v in rules().get("summary_block") or []}
+    if not rx:
+        return []
+    said = [((x.get("author") or {}), x.get("body") or "", _ts(x.get("submittedAt") or x.get("createdAt")))
+            for x in ((n.get("reviews") or {}).get("nodes") or []) + ((n.get("comments") or {}).get("nodes") or [])]
+    latest, mine = {}, [ts for a, _, ts in said if a.get("login") == me]
+    for a, body, ts in said:
+        m, who = rx.search(body), a.get("login", "")
+        if m and who != me and ts >= latest.get(who, (0,))[0]:
+            latest[who] = (ts, (m.group(1) if m.groups() else m.group(0)).upper(), a.get("__typename") == "Bot")
+    return [{"who": who, "mine": False, "bot": bot or tr.is_bot(who), "summary": verdict}
+            for who, (ts, verdict, bot) in latest.items()
+            if verdict in block and not any(t > ts for t in mine) and not head_at > ts]
+
+
+def _gh_collect(query, role, me, tr):
+    out = []
+    for n in objects.pulls.github(query):
+        if not n:
+            continue
+        c = ((n.get("commits") or {}).get("nodes") or [{}])[0].get("commit") or {}
+        rollup = ((c.get("statusCheckRollup") or {}).get("state") or "").upper()
+        head_at = _ts(c.get("committedDate"))
+        threads, unresolved = [], 0
+        reviewed_at = max((_ts(v.get("submittedAt")) for v in (n.get("latestOpinionatedReviews") or {}).get("nodes") or []
+                           if (v.get("author") or {}).get("login") == me), default=0)  # PR-7: my newest approval or changes asked
+        for t in (n.get("reviewThreads") or {}).get("nodes") or []:
+            unresolved += not t.get("isResolved")
+            conv = {"messages": _gh_said((t.get("comments") or {}).get("nodes"), me, tr), "resolved": t.get("isResolved")}
+            if role != "author" and _answered(conv, reviewed_at):
+                continue
+            w = turn.waits(conv, tr) if role == "author" or turn.involves(conv, me) else None  # PR-7 for a PR I review
+            if w:
+                threads.append({"who": w["who"], "mine": False, "bot": False})
+        talk = _gh_conversation(n, me, tr, reviewer=role != "author", reviewed_at=reviewed_at)
+        reviewers = [{"login": v["author"]["login"], "name": v["author"]["login"],
+                      "state": {"APPROVED": "approved", "CHANGES_REQUESTED": "changes"}.get(v["state"], "none"),
+                      "at_head": _ts(v.get("submittedAt")) >= head_at}
+                     for v in (n.get("latestOpinionatedReviews") or {}).get("nodes") or [] if v.get("author")]
+        requested = [(x.get("requestedReviewer") or {}).get("login") or (x.get("requestedReviewer") or {}).get("name")
+                     for x in (n.get("reviewRequests") or {}).get("nodes") or []]
+        for login in requested:
+            if login and login not in {r["login"] for r in reviewers}:
+                reviewers.append({"login": login, "name": login, "state": "none", "at_head": False})
+        repo = n["repository"]
+        out.append({
+            "key": f"gh:{repo['nameWithOwner']}#{n['number']}", "src": "GH", "repo": repo["name"], "project": repo["owner"]["login"],
+            "id": n["number"], "title": n.get("title") or "", "url": n["url"], "branch": n.get("headRefName"), "head": c.get("oid"),
+            "author": (n.get("author") or {}).get("login"), "draft": bool(n.get("isDraft")),
+            "created": _ts(n.get("createdAt")), "updated": _ts(n.get("updatedAt")),
+            "reviewers": reviewers, "requested": [x for x in requested if x],
+            "checks": "failed" if rollup in GH_BAD else "pending" if rollup in GH_PENDING else "success" if rollup == "SUCCESS" else "none",
+            "conflict": n.get("mergeable") == "CONFLICTING", "tasks": 0,
+            "comments": (n.get("comments") or {}).get("totalCount", 0) + unresolved,
+            "threads": threads + talk + (_gh_summaries(n, me, tr, head_at) if role == "author" else []),
+            "decision": n.get("reviewDecision"), "role": role,
+        })
+        out[-1]["can_merge"], out[-1]["blockers"] = _gh_merge(out[-1], n.get("id") or "", (n.get("mergeStateStatus") or "").upper(), rollup)
+    return out
+
+
+# ---------------------------------------------------------------- classification
+
+def _keys(pr):
+    rx = issuekeys.key_re()
+    return list(dict.fromkeys(rx.findall(pr["title"] or "") + rx.findall(pr["branch"] or "")))
+
+
+# ---------------------------------------------------------------- events between polls
+
+def _bots():
+    return [re.compile(b, re.I) for b in rules().get("bot_patterns") or []]
+
+
+def _fp(pr):
+    return {"cat": pr["category"], "head": pr["head"], "checks": pr["checks"], "conflict": pr["conflict"],
+            "comments": pr["comments"], "threads": len([t for t in pr["threads"] if not t["mine"]]),
+            "approved": sorted(r["login"] for r in pr["reviewers"] if r["state"] == "approved"),
+            "changes": sorted(r["login"] for r in pr["reviewers"] if r["state"] == "changes")}
+
+
+# a pull request's fingerprint for the common diff (SRC-6), in the order its events are named
+PR_FP = {"head": events.VALUE, "checks": events.VALUE, "conflict": events.BECAME, "approved": events.ADDED,
+         "changes": events.ADDED, "comments": events.MORE, "cat": events.VALUE}
+
+
+def _events(old, new, pr):
+    ev = []
+    for c in events.changes(old or None, new, PR_FP):
+        f = c["field"]
+        if f == "head":
+            ev.append({"code": "ev_commits"})
+        elif f == "checks" and c["now"] in ("failed", "success"):
+            ev.append({"code": "ev_ci_" + c["now"]})
+        elif f == "conflict":
+            ev.append({"code": "ev_conflict"})
+        elif f in ("approved", "changes"):
+            ev.append({"code": "ev_" + f, "who": c["who"], **({"mine": True} if c["who"] == pr.get("me") else {})})
+        elif f == "comments":
+            ev.append({"code": "ev_comments", "n": c["n"]})
+        elif f == "cat":
+            ev.append({"code": "ev_category", "from": c["was"], "to": c["now"]})
+    return ev
+
+
+def _load_store():
+    try:
+        with open(STORE) as f:
+            return json.load(f)
+    except Exception:
+        return {"fp": {}, "events": {}}
+
+
+def _save_store(st):
+    tmp = STORE + ".tmp"
+    with open(tmp, "w") as f:
+        json.dump(st, f)
+    os.replace(tmp, STORE)
+
+
+def seen(key):
+    with _lock:
+        st = _load_store()
+        st.get("events", {}).pop(key, None)
+        _save_store(st)
+        for pr in _state["mine"] + _state["reviews"]:
+            if pr["key"] == key:
+                pr["events"] = []
+
+
+# ---------------------------------------------------------------- polling
+
+def enabled():
+    c = cfgmod.get()
+    return bool(rules()) and (bool(connections.bitbucket.conf()) or bool(connections.github.cli(cfgmod.source("github", c) or {})))
+
+
+def poll():
+    rl = rules()
+    tr = turn.Rules.of(rl)  # acks and bots of the pull requests' settings (ask_patterns do not narrow here)
+    tr.ask = None
+    mine, reviews, errors = [], [], []
+    with ThreadPoolExecutor(max_workers=2) as ex:
+        f_bb = ex.submit(_poll_bb, rl, tr) if connections.bitbucket.conf() and rl.get("bitbucket", True) else None
+        f_gh = ex.submit(_poll_gh_paced, rl, tr) if connections.github.cli() and rl.get("github") is not False else None
+        for f in (f_bb, f_gh):
+            if f:
+                m, r, e = f.result()
+                mine += m; reviews += r; errors += e
+    _merge(mine, reviews, errors)
+
+
+def _poll_bb(rl, tr):
+    mine, reviews, errors = [], [], []
+    try:
+        me = _bb_me()
+        for pr in _bb_collect("AUTHOR", me, tr):
+            pr["category"], pr["reasons"] = turn.my_pr(pr, me)
+            mine.append(pr)
+        for pr in _bb_collect("REVIEWER", me, tr):
+            pr["category"], pr["reasons"] = turn.review(pr, me, _bots())
+            pr["me"] = me
+            reviews.append(pr)
+    except Exception as e:
+        errors.append("Bitbucket: " + cfgmod.err_text(e))
+        return _previous("BB") + (errors,)
+    return mine, reviews, errors
+
+
+def _poll_gh(rl, tr):
+    mine, reviews, errors = [], [], []
+    gh = rl.get("github") or {}
+    try:
+        me = connections.github.login()
+        for pr in _gh_collect(gh.get("author_query", "is:pr is:open author:@me archived:false"), "author", me, tr):
+            pr["category"], pr["reasons"] = turn.my_pr(pr, me)
+            mine.append(pr)
+        seen = set()
+        for q in (gh.get("review_query", "is:pr is:open review-requested:@me archived:false"),
+                  gh.get("reviewed_query", "is:pr is:open reviewed-by:@me -author:@me archived:false")):  # PR-7: after my review too
+            for pr in _gh_collect(q, "reviewer", me, tr) if q else []:
+                if pr["key"] not in seen:
+                    seen.add(pr["key"])
+                    pr["category"], pr["reasons"] = turn.review(pr, me, _bots())
+                    pr["me"] = me
+                    reviews.append(pr)
+    except Exception as e:
+        errors.append("GitHub: " + cfgmod.err_text(e))
+        return _previous("GH") + (errors,)
+    return mine, reviews, errors
+
+
+# GitHub GraphQL allows 5000 points an hour for everything the user runs with gh (the board, Claude sessions,
+# scripts); one search above costs ~16. So GitHub is polled on its own, slower period (prs.github.interval,
+# default 180 s; an early poll at most once a minute), and after a rate-limit error not until the limit resets.
+_gh_pace: dict = {"last": 0.0, "force": False, "until": 0.0, "errors": []}
+
+
+def _poll_gh_paced(rl, tr):
+    now, gh = time.time(), rl.get("github") or {}
+    due = now - _gh_pace["last"] >= max(60, int(gh.get("interval", 180))) or (_gh_pace["force"] and now - _gh_pace["last"] >= 60)
+    if now < _gh_pace["until"] or not due:
+        return _previous("GH") + (list(_gh_pace["errors"]),)
+    _gh_pace.update(last=now, force=False)
+    mine, reviews, errors = _poll_gh(rl, tr)
+    if any("rate limit" in e.lower() for e in errors):
+        reset = _gh_reset() or now + 900
+        _gh_pace["until"] = reset
+        errors = [e for e in errors if "rate limit" not in e.lower()] + [
+            "GitHub: API rate limit exceeded, next try at " + time.strftime("%H:%M", time.localtime(reset))]
+    _gh_pace["errors"] = errors
+    return mine, reviews, errors
+
+
+def _gh_reset():
+    """When the GraphQL limit resets (the rate_limit endpoint itself is free)."""
+    try:
+        return max(float(connections.github.rest("rate_limit", jq=".resources.graphql.reset", timeout=20).strip()), time.time() + 60)
+    except Exception:
+        return None
+
+
+def _previous(src):
+    """The last known PRs of a source, kept while it is unreachable."""
+    with _lock:
+        return [dict(p) for p in _state["mine"] if p["src"] == src], [dict(p) for p in _state["reviews"] if p["src"] == src]
+
+
+def _merge(mine, reviews, errors):
+    with _lock:
+        st = _load_store()
+        fps, evs = st.setdefault("fp", {}), st.setdefault("events", {})
+        live_keys = set()
+        for pr in mine + reviews:
+            pr["keys"] = _keys(pr)
+            new = _fp(pr)
+            got = _events(fps.get(pr["key"]), new, pr)
+            if got:
+                evs.setdefault(pr["key"], []).extend({**g, "ts": time.time()} for g in got)
+                evs[pr["key"]] = evs[pr["key"]][-10:]
+            fps[pr["key"]] = new
+            pr["events"] = evs.get(pr["key"], [])
+            live_keys.add(pr["key"])
+        for k in [k for k in fps if k not in live_keys]:  # merged / declined / no longer for me
+            fps.pop(k, None)
+            evs.pop(k, None)
+        _save_store(st)
+        mine.sort(key=lambda p: (ORDER.index(p["category"]) if p["category"] in ORDER else 9, -p["updated"]))
+        reviews.sort(key=lambda p: ({"me": 0, "waiting_author": 1, "team": 2, "bot": 3, "done": 4}.get(p["category"], 9), -p["updated"]))
+        _state.update(mine=mine, reviews=reviews, ts=time.time(), errors=errors)
+
+
+def refresh_soon():
+    FEED.refresh_soon()
+
+
+def explain(query, limit=10):
+    """Why the PRs matching query (a key such as bb:PROJ/repo#12, a URL, or a part of the title) are where they are:
+    their column and reasons, and what they were decided from (reviewers, checks, the platform's merge blockers)."""
+    q = (query or "").strip().lower()
+    snap = snapshot()
+    bots = [re.compile(b, re.I) for b in rules().get("bot_patterns") or []]
+    out = []
+    for pr in snap.get("mine", []) + snap.get("reviews", []):
+        if q and q not in (pr.get("key") or "").lower() and q not in (pr.get("url") or "").lower() and q not in (pr.get("title") or "").lower():
+            continue
+        d = {k: pr.get(k) for k in ("key", "url", "title", "role", "category", "reasons", "src", "project", "repo", "target", "author", "draft",
+                                     "conflict", "checks", "decision", "can_merge", "blockers", "tasks")}
+        d["reviewers"] = [{"login": r["login"], "state": r["state"], "at_head": r["at_head"]} for r in pr.get("reviewers") or []]
+        try:  # my login in the PR's source, to tell me from the others
+            d["my_login"] = connections.github._me.get("me") if pr.get("src") == "GH" else _bb_me()
+        except Exception:
+            d["my_login"] = None
+        d["open_threads"] = [{"who": t["who"], "summary": t.get("summary")} for t in pr.get("threads") or [] if not t.get("mine")]
+        if pr.get("role") == "author":
+            d["category_rule"] = ("my PR: the first column with a reason wins, in the order " + ", ".join(ORDER) +
+                                  "; blockers come from the platform's merge checks, threads and summaries from the board")
+        else:
+            d["category_rule"] = ("a review request: waiting_author when I asked for changes and nothing new came; team (enough approvals) "
+                                  "when someone else approved and the platform needs no more approvals; bot when the author matches "
+                                  "bot_patterns; done when I approved the latest commit; else me")
+            d["author_matches_bot_patterns"] = [b.pattern for b in bots if b.search(pr.get("author") or "")]
+        d["attention"] = attention.explain("prs", pr)
+        out.append(d)
+        if len(out) >= limit:
+            break
+    return out
+
+
+def snapshot():
+    with _lock:
+        return {"mine": list(_state["mine"]), "reviews": list(_state["reviews"]), "ts": _state["ts"],
+                "errors": list(_state["errors"]), "enabled": enabled()}
+
+
+def _force_gh():
+    _gh_pace["force"] = True  # "poll now" polls GitHub too, whatever its pacing says
+
+
+attention.register("prs", lambda pr: {"where": f"{pr.get('project') or ''}/{pr.get('repo') or ''}", "who": pr.get("author"),
+                                       "key": f"{pr.get('repo')}#{pr.get('id')}", "text": pr.get("title"), "state": pr.get("category"),
+                                       "ts": attention.epoch(pr.get("updated"))})
+attention.items_of("prs", lambda: snapshot()["mine"] + snapshot()["reviews"])
+
+FEED = feed.register(feed.Feed("prs", poll=lambda: poll(), enabled=lambda: enabled(), snapshot=lambda: snapshot(), rules=lambda: rules(),
+                               interval=60, minimum=30, on_refresh=lambda: _force_gh()))

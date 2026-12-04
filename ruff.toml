@@ -1,0 +1,6 @@
+# Lint: errors that are bugs (syntax, undefined names, unused imports and variables). Style is not checked.
+target-version = "py39"
+line-length = 140
+
+[lint]
+select = ["E9", "F"]

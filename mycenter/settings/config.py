@@ -1,0 +1,263 @@
+"""User configuration: ~/.mycenter/config.json (see config.example.json). Nothing org-specific lives in code."""
+import base64, json, os, re, shutil, subprocess, sys, time
+
+HOME = os.path.expanduser("~")
+DATA = os.environ.get("MYCENTER_HOME") or os.path.join(HOME, ".mycenter")
+os.makedirs(DATA, exist_ok=True)
+PATH = os.path.join(DATA, "config.json")
+
+# Generic defaults: the board works with no config at all (sessions, archive, iTerm2 or Terminal);
+# Jira, Bitbucket, GitHub and TeamCity features switch on when they are configured.
+DEFAULTS = {
+    "roots": ["~"],                # project picker: these directories and their subdirectories
+    "key_prefixes": [],            # issue keys recognised in transcripts; empty = any KEY-123
+    "dir_by_prefix": {},           # default working directory for "new session from issue", per key prefix
+    "jira": [],                    # [{url, prefixes: ["SD"] | ["*"], user, password}]; "$NAME" = env variable
+    "picker": [],                  # task picker groups: [{title, jira, jql, board?, exclude_previous?}]
+    "bitbucket": None,             # {url, user, password}
+    "github": {"cli": "gh"},       # PRs by branch via the gh CLI; null to switch off
+    "teamcity": None,              # {url, cli: "teamcity"}
+    # new sessions: model/effort/permission_mode passed to claude (null = Claude Code settings / the model's default);
+    # picker groups may override the model and the effort with their own "model"/"effort"
+    "new_session": {"model": None, "effort": None, "permission_mode": None},
+    "models": ["opus", "sonnet", "haiku", "fable"],          # offered in the session properties
+    "efforts": ["low", "medium", "high", "xhigh", "max"],
+    "permission_modes": ["manual", "acceptEdits", "plan", "auto", "dontAsk"],  # claude --permission-mode; no bypassPermissions: tasks carry text from mail and chats
+    "colors": ["red", "blue", "green", "yellow", "purple", "orange", "pink", "cyan"],
+    "exchange": None,              # {ews_url, auth: ntlm|basic, user, password, web_url}: Exchange for calendar and mail
+    "calendar": None,              # {interval, workday: [start, end], remind_minutes, join_patterns}; null = off
+    "mail": None,                  # {interval, unread_limit, my_names, rules}; null = off (rules: see mail.py)
+    "questions": None,             # questions in Jira: see config.example.json ("questions"); null switches them off
+    "attention": None,             # attention rules across feeds: {"rules": [...]} (see attention.py and the README)
+    "issues": None,                # GitHub issues that involve me, through gh: {"query": ..., "interval": ...}; null: off
+    "prs": None,                   # pull requests: see config.example.json ("prs"); null switches them off
+    "language": None,              # interface language: null = the browser's, or "en" / "ru" / "id" / "el"
+    "theme": None,                 # null = "aurora"; or "dawn" / "comic" / "cyber" / "arena" / "poster" / "light" / "dark" / "system" (light or dark as the OS)
+    "auto_colors_exclude": ["red"],  # colors not picked automatically for new sessions (red reads as "waits for me")
+    "radar": {"days": 7, "hide_done": False, "place": {}, "check": True, "model": "haiku", "recaps": True},  # RAD-13: the strip's length; done and seen hidden, not faded; per action: "below" or "off"; RAD-4: the model check and its model; REC-1: the sessions' recaps
+    "lists": [],                   # what to keep an eye on: [{title, match: {jira, github, slack, linear, mail, ...}, news, rules}] (lists.py)
+    "handoff_model": "haiku",      # the model that writes the handoff when an issue of a session gets its own session
+    "query_model": "sonnet",       # the model that writes a list's queries ("Claude writes the queries")
+    "configure_model": "sonnet",   # the model of a session that sets the board up (CFG-11); "" = your default model
+    "handover_days": 7,            # W-10: a closed session this old (or half full) is better handed over than resumed
+    "quiet_days": 3,               # M-11: a live session silent this long no longer carries its objects; 0 = never
+    "autostart": True,             # the Claude Code plugin starts the board with a session when it is not running
+    "open_in": "iterm",            # where new and reopened sessions open: "iterm" (an iTerm2 tab), "terminal" (a Terminal window), "tmux" (a tmux window) or "app" (the Claude app)
+    "tab_color": True,             # color the iTerm2 tab like the session (false to switch off)
+    "tab_colors": {},              # optional RGB overrides: {"red": [214, 69, 47], ...}
+    # context window per model id prefix; the longest matching prefix wins
+    "context_window": {"default": 1000000, "claude-haiku-4-5": 200000, "claude-sonnet-4-5": 200000,
+                       "claude-opus-4-5": 200000, "claude-opus-4-1": 200000, "claude-3": 200000},
+}
+
+# words that look like issue keys but are not (used when key_prefixes is empty)
+NOT_KEYS = {"UTF", "ISO", "SHA", "HTTP", "HTTPS", "TLS", "SSL", "RFC", "CVE", "GMT", "UTC", "COVID", "ES", "X", "MD"}
+
+_cache = {"mtime": None, "cfg": None, "error": None}
+
+
+def get():
+    """The merged config, re-read when the file changes."""
+    try:
+        mtime = os.stat(PATH).st_mtime
+    except FileNotFoundError:
+        mtime = None
+    if _cache["cfg"] is not None and _cache["mtime"] == mtime:
+        return _cache["cfg"]
+    cfg, err = json.loads(json.dumps(DEFAULTS)), None
+    if mtime is not None:
+        try:
+            with open(PATH) as f:
+                got = json.load(f)
+            if not isinstance(got, dict):
+                raise ValueError("the config must be a JSON object")
+            cfg.update(got)
+        except Exception as e:  # a file broken by hand: say so, and keep working with the last good config (CFG-1)
+            err = f"{os.path.basename(PATH)} cannot be read ({e})" + ("; the board keeps the last good settings" if _cache["cfg"] is not None else "")
+            print(f"config: cannot read {PATH}: {e}", flush=True)
+            if _cache["cfg"] is not None:
+                cfg = _cache["cfg"]
+    _cache.update(mtime=mtime, cfg=cfg, error=err)
+    return cfg
+
+
+def read_error():
+    """Why the config file cannot be read now, or None."""
+    get()
+    return _cache["error"]
+
+
+SOURCE_KINDS = ("jira", "bitbucket", "github", "teamcity", "gmail", "exchange", "ical", "slack", "linear")
+
+
+def sources(kind, cfg=None):
+    """The switched-on instances of a source: its config value may be one object, a list of them or null; an
+    instance with "enabled": false is kept in the file but off."""
+    v = (cfg or get()).get(kind)
+    items = v if isinstance(v, list) else [v] if isinstance(v, dict) else []
+    return [x for x in items if isinstance(x, dict) and x.get("enabled", True) is not False]
+
+
+def source(kind, cfg=None):
+    """The first switched-on instance of a source, or None (for sources the board uses one instance of)."""
+    return (sources(kind, cfg) or [None])[0]
+
+
+class Unreadable(ValueError):
+    """The config file cannot be read (broken by hand): nothing can be changed through the board until it is fixed."""
+
+
+def user_config():
+    """The config file as written by the user (no defaults merged in)."""
+    try:
+        with open(PATH) as f:
+            d = json.load(f)
+        return d if isinstance(d, dict) else {}
+    except FileNotFoundError:
+        return {}
+    except ValueError as e:
+        raise Unreadable(f"{os.path.basename(PATH)} cannot be read ({e}): fix it by hand; the version before the last "
+                         f"save is {os.path.basename(PATH)}.bak next to it") from None
+
+
+def save_user_config(cfg):
+    """Write the config atomically, keeping the previous version as config.json.bak."""
+    if not isinstance(cfg, dict):
+        raise ValueError("config must be a JSON object")
+    data = json.dumps(cfg, ensure_ascii=False, indent=2) + "\n"
+    if os.path.exists(PATH):
+        with open(PATH) as f, open(PATH + ".bak", "w") as b:
+            b.write(f.read())
+    tmp = PATH + ".tmp"
+    with open(os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w") as f:  # it may hold passwords
+        f.write(data)
+    os.replace(tmp, PATH)
+    _cache.update(mtime=None, cfg=None)
+
+
+def _host_re(url):
+    return re.escape(re.sub(r"^https?://", "", (url or "").rstrip("/")))
+
+
+def pr_re():
+    parts = [r"https://github\.com/[^/\s]+/[^/\s]+/pull/\d+"]
+    bb = source("bitbucket")
+    if bb and bb.get("url"):
+        parts.insert(0, rf"https?://{_host_re(bb['url'])}/projects/[^/\s]+/repos/[^/\s]+/pull-requests/\d+")
+    return re.compile("|".join(parts))
+
+
+def tc_re():
+    """Build links of any configured TeamCity server."""
+    hosts = [_host_re(tc["url"]) for tc in sources("teamcity") if tc.get("url")]
+    if not hosts:
+        return None
+    return re.compile(rf"https?://(?:{'|'.join(hosts)})/(?:buildConfiguration/[\w.-]+/\d+"
+                      r"|viewLog\.html\?buildId=\d+(?:&buildTypeId=[\w.-]+)?|build/\d+)")
+
+
+# ---- Jira instances --------------------------------------------------------
+
+def inst_id(inst):
+    """How other settings refer to a Jira instance: its host (an explicit "name" still works)."""
+    return re.sub(r"^https?://", "", (inst.get("url") or "").rstrip("/")).split("/")[0]
+
+
+def jira_named(ref):
+    """An instance by its host, URL or legacy name."""
+    for j in sources("jira"):
+        if ref in (j.get("name"), inst_id(j), j.get("url"), (j.get("url") or "").rstrip("/")):
+            return j
+    from .i18n import UserError
+    raise UserError("no_jira_named", name=ref, path=PATH)
+
+
+KEYCHAIN_TTL = 300  # seconds a value read from the OS keychain is kept, so requests do not each run a lookup
+_keychain: dict = {}  # service -> (time read, value)
+
+
+def keychain(service):
+    """A password stored under the service name: the login keychain on macOS (security), the Secret Service on
+    Linux (secret-tool, attribute "service"). "" when there is none or no such tool. Only a found value is kept: a
+    missing entry is looked up again next time, so one stored meanwhile counts at once."""
+    hit = _keychain.get(service)
+    if hit and time.time() - hit[0] < KEYCHAIN_TTL:
+        return hit[1]
+    if sys.platform == "darwin":
+        cmd = ["security", "find-generic-password", "-s", service, "-w"]
+    elif shutil.which("secret-tool"):
+        cmd = ["secret-tool", "lookup", "service", service]
+    else:
+        return ""
+    try:
+        r = subprocess.run(cmd, capture_output=True, text=True, timeout=10)
+        value = r.stdout.rstrip("\n") if r.returncode == 0 else ""
+    except Exception:
+        value = ""
+    if value:
+        _keychain[service] = (time.time(), value)
+    return value
+
+
+def is_ref(ref):
+    """The value points elsewhere ($NAME, keychain:NAME) rather than being the secret itself."""
+    ref = ref or ""
+    return (ref.startswith("$") and not ref.startswith("$$")) or ref.startswith("keychain:")
+
+
+def secret(ref):
+    """A config value that may point elsewhere: "$NAME" or "${NAME}" is the server's environment variable,
+    "keychain:NAME" the password stored under that service name in the OS keychain, "$$..." a literal "$...";
+    anything else is the value itself."""
+    ref = ref or ""
+    if ref.startswith("$$"):
+        return ref[1:]
+    if ref.startswith("keychain:"):
+        return keychain(ref[len("keychain:"):].strip())
+    m = re.fullmatch(r"\$\{?(\w+)\}?", ref.strip())
+    return os.environ.get(m[1], "") if m else ref
+
+
+def cred_refs(block):
+    """("user", "password") as written in a Jira/Bitbucket/Exchange block; the older user_env/pass_env
+    (bare variable names) are read as "$NAME"."""
+    def one(key, old):
+        if block.get(key):
+            return block[key]
+        return "$" + block[old] if block.get(old) else ""
+    return one("user", "user_env"), one("password", "pass_env")
+
+
+def creds(block, required=True):
+    """(login, password) of a Jira/Bitbucket/Exchange block."""
+    ru, rp = cred_refs(block)
+    u, p = secret(ru), secret(rp)
+    if required and (not u or not p):
+        from .i18n import UserError
+        raise UserError("no_creds", user=ru or "—", password=rp if is_ref(rp) else ("***" if rp else "—"))
+    return u, p
+
+
+def auth_header(inst):
+    u, p = creds(inst)
+    return {"Authorization": "Basic " + base64.b64encode(f"{u}:{p}".encode()).decode()}
+
+
+def public():
+    """What the page needs to build links."""
+    c = get()
+    return {"issue_bases": [{"prefixes": j.get("prefixes") or [], "url": j["url"].rstrip("/")} for j in sources("jira", c)],
+            "jira_ids": [inst_id(j) for j in sources("jira", c)],
+            "picker": bool(c["picker"]), "config_path": PATH, "models": c["models"], "efforts": c["efforts"], "permission_modes": c["permission_modes"], "open_in": c.get("open_in") or "iterm",
+            "colors": c["colors"], "context_window": c["context_window"], "language": c.get("language"), "theme": c.get("theme"),
+            # nothing connected yet but GitHub through gh: the page offers a first setup with Claude
+            "unconfigured": not any(sources(k, c) for k in SOURCE_KINDS if k != "github")}
+
+
+def err_text(e):
+    """A short text for a polling error; network failures read as "unreachable" instead of urlopen noise."""
+    txt = str(getattr(e, "reason", None) or e)
+    if re.search(r"nodename nor servname|Name or service not known|getaddrinfo|timed out|Connection refused|"
+                 r"Network is unreachable|No route to host|Could not resolve host|curl (6|7|28)$", txt, re.I):
+        return "unreachable (network or VPN?)"
+    return txt[:200]
