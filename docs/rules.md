@@ -886,6 +886,12 @@ DEMO-3. A live session of the demo is a stand-in process with no terminal: the b
 DEMO-4. The demo asks no model: the recaps come from the scenario, made fresh, and the Radar's check is off.
 DEMO-5. Ctrl+C stops the board and every stand-in; a second run builds the world anew, in a directory that holds a
         demo's world or none.
+DEMO-6. The demo's sources are one stdlib server of its own, on the port after the board's: it plays Jira, Bitbucket
+        Server and an iCal calendar from the scenario's "jira", "bitbucket" and "calendar", in the shapes the board
+        reads from the real systems, with the world's times fixed when it starts. The sessions' pull request links
+        point at it. So the Radar has its events (a question, a new task, a review, a meeting) and the "In work" tail.
+DEMO-7. The demo reaches no real system: every source in its config is its own server's, and GitHub (`gh` reads the
+        user's own account) and the Radar's model check are off.
 
 ## Gaps
 

@@ -6,11 +6,11 @@
 It builds the world of demo/scenario.json in DIR (by default a folder in the system's temp directory), starts a
 stand-in process for each live session and the board on them, prints the page's address, and stops it all on Ctrl+C.
 Your board, its data, your sessions and your sources are not touched."""
-import argparse, os, shutil, signal, socket, subprocess, sys, tempfile, time
+import argparse, json, os, shutil, signal, socket, subprocess, sys, tempfile, time
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
-from mycenter.board import demo  # noqa: E402
+from mycenter.board import demo, demo_mock  # noqa: E402
 
 
 def free(port):
@@ -38,21 +38,27 @@ def main():
     signal.signal(signal.SIGINT, stop)
     signal.signal(signal.SIGTERM, stop)
     with open(demo.SCENARIO, encoding="utf-8") as f:
-        import json
         live = [s["id"] for s in json.load(f)["sessions"] if s.get("live")]
     pids = {}
     for sid in live:
         p = demo.stand_in()
         procs.append(p)
         pids[sid] = p.pid
-    w = demo.build(a.dir, pids)
+    now = time.time()
+    with open(demo.SCENARIO, encoding="utf-8") as f:
+        sc = json.load(f)
+    if not free(a.port + 1):
+        sys.exit(f"port {a.port + 1} (the demo's sources) is taken: --port another")
+    _, mock = demo_mock.serve(sc, now, a.port + 1)  # DEMO-6: Jira, Bitbucket and the calendar of the world
+    w = demo.build(a.dir, pids, now=now, mock=mock)
     env = {**os.environ, "MYCENTER_HOME": w["data"], "MYCENTER_CLAUDE_HOME": w["claude"], "MYCENTER_PORT": str(a.port)}
     procs.append(subprocess.Popen([sys.executable, os.path.join(ROOT, "server.py")], env=env, start_new_session=True))
     for _ in range(120):
         if not free(a.port):
             break
         time.sleep(0.5)
-    print(f"MY CENTER demo: http://127.0.0.1:{a.port}  ({len(live)} live sessions; the world is in {a.dir}; Ctrl+C stops it)", flush=True)
+    print(f"MY CENTER demo: http://127.0.0.1:{a.port}  ({len(live)} live sessions; its Jira, Bitbucket and calendar at {mock};"
+          f" the world is in {a.dir}; Ctrl+C stops it)", flush=True)
     while all(p.poll() is None for p in procs):
         time.sleep(1)
     stop()

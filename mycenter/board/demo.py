@@ -29,7 +29,7 @@ def _tool_input(name, arg):
     return {"Bash": {"command": arg}, "Grep": {"pattern": arg}}.get(name, {"file_path": arg})
 
 
-def transcript(s, cwd, now):
+def transcript(s, cwd, now, mock=""):
     """The records of a session's transcript, as Claude Code writes them, and (its last text's time, its last prompt)."""
     sid, base = s["id"], {"sessionId": s["id"], "cwd": cwd, "gitBranch": s.get("branch") or "main", "version": "2.1.334"}
     recs = [{"type": "custom-title", "customTitle": s["name"], "sessionId": sid}]
@@ -53,8 +53,8 @@ def transcript(s, cwd, now):
                      "content": [{"type": "text", "text": turn["claude"]}],
                      "usage": {"input_tokens": 12000 + 9000 * n, "cache_read_input_tokens": 40000 + 15000 * n}}})
         last_text_ts = iso(t)
-    for url in s.get("prs", []):
-        recs.append({"type": "pr-link", "prUrl": url, "sessionId": sid})
+    for url in s.get("prs", []):  # "{bitbucket}": the demo's Bitbucket (DEMO-6)
+        recs.append({"type": "pr-link", "prUrl": url.replace("{bitbucket}", mock + "/bb"), "sessionId": sid})
     if s.get("pending"):  # a working session: the step that runs now
         name, arg = s["pending"]
         recs.append({**base, "type": "assistant", "timestamp": iso(now - 40), "message": {"role": "assistant", "model": MODEL, "content": [
@@ -69,9 +69,22 @@ def project_dir(claude, cwd):
     return os.path.join(claude, "projects", re.sub(r"[/\\.:]", "-", cwd))
 
 
-def build(root, pids, scenario=SCENARIO, now=None, home=None):
+def sources(mock, sc):
+    """DEMO-6: the demo's sources, all on its mock server (mock: its base URL), in the board's config."""
+    me = sc.get("jira", {}).get("me", "you")
+    return {"github": None,  # DEMO-7: gh would read the user's own GitHub; off until the demo plays it
+            "jira": [{"url": mock + "/jira", "user": me, "password": "demo"}],
+            "bitbucket": {"url": mock + "/bb", "user": me, "password": "demo"},
+            "ical": [{"url": mock + "/calendar.ics", "name": "Work", "email": f"{me}@acme.example"}],
+            "key_prefixes": sorted(sc.get("jira", {}).get("projects", {})),
+            "prs": {"interval": 60}, "calendar": {}, "questions": {"days": 14},
+            "picker": [{"source": "jira", "show": "mine"}, {"source": "jira", "show": "sprint", "board": (sc.get("jira", {}).get("sprint") or {}).get("board", 1)}]}
+
+
+def build(root, pids, scenario=SCENARIO, now=None, home=None, mock=""):
     """Write the world under root: root/claude (the Claude home) and root/data (the board's data directory). pids: the
-    stand-in process of each live session, by its id. -> {"claude", "data", "live": [ids]}."""
+    stand-in process of each live session, by its id; mock: the base URL of the demo's sources (DEMO-6), none for none.
+    -> {"claude", "data", "live": [ids]}."""
     now, home = now or time.time(), home or config.HOME
     with open(scenario, encoding="utf-8") as f:
         sc = json.load(f)
@@ -81,7 +94,7 @@ def build(root, pids, scenario=SCENARIO, now=None, home=None):
     last, feed, live = {}, [], []
     for s in sc["sessions"]:
         cwd = os.path.join(home, sc.get("home", "work"), s.get("repo") or "project")
-        recs, text_ts, prompt = transcript(s, cwd, now)
+        recs, text_ts, prompt = transcript(s, cwd, now, mock)
         d = project_dir(claude, cwd)
         os.makedirs(d, exist_ok=True)
         with open(os.path.join(d, s["id"] + ".jsonl"), "w", encoding="utf-8") as f:
@@ -105,7 +118,8 @@ def build(root, pids, scenario=SCENARIO, now=None, home=None):
             feed.append({"sid": s["id"], "name": s["name"], "at": at, **{k: rc[k] for k in ("task", "done", "next")}})
     with open(os.path.join(data, "recaps.json"), "w", encoding="utf-8") as f:
         json.dump({"last": last, "feed": sorted(feed, key=lambda x: x["at"])}, f, ensure_ascii=False)
-    cfg = {"language": "en", "theme": "aurora", "autostart": False, "radar": {"check": False, "recaps": True, "model": "haiku"}}
+    cfg = {"language": "en", "theme": "aurora", "autostart": False, "radar": {"check": False, "recaps": True, "model": "haiku"},
+           "github": None, **(sources(mock, sc) if mock else {})}
     with open(os.path.join(data, "config.json"), "w", encoding="utf-8") as f:
         json.dump(cfg, f, indent=1)
     with open(os.path.join(root, ".mycenter-demo"), "w") as f:  # bin/demo removes only a directory with this mark

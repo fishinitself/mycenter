@@ -36,7 +36,7 @@ def code_files():
 def queriers():
     out = set()
     for f, path in code_files():
-        if f not in ("objects.py", "connections.py", "actions.py"):
+        if f not in ("objects.py", "connections.py", "actions.py", "demo_mock.py"):  # demo_mock serves those paths (DEMO-6), asks none
             if QUERY.search(open(path, encoding="utf-8").read()):
                 out.add(f)
     return out
