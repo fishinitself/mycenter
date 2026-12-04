@@ -66,7 +66,7 @@ try { let th = localStorage.getItem("mc.theme"); if (!THEMES.includes(th)) th = 
 </dialog>
 
 <dialog id="dJira" class="picker">
-  <div class="pk-head"><h3 data-i18n="dNewTitle"></h3><span class="meta" id="jSub"></span><button id="jBlank" data-i18n="blankSession"></button><button id="jReload" data-i18n-title="reloadJira">↻</button></div>
+  <div class="pk-head"><h3 data-i18n="dNewTitle"></h3><span class="meta" id="jSub"></span><button class="icon pk-x" data-close data-i18n-title="close">✕</button></div>
   <input id="jKey" data-i18n-ph="pickerPh" autocomplete="off">
   <div id="jList"></div>
   <div id="jInfo" style="display:none">
@@ -76,7 +76,7 @@ try { let th = localStorage.getItem("mc.theme"); if (!THEMES.includes(th)) th = 
     <label data-i18n="jAlso"></label><div id="jAlso" class="where"></div>
     <label data-i18n="extraPrompt"></label><textarea id="jExtra"></textarea><p class="meta" id="jHandoff" hidden></p>
   </div>
-  <div class="row"><button id="jBack" style="display:none;margin-right:auto" data-i18n="backToList"></button><button data-close data-i18n="cancel"></button><button class="primary" id="jGo" style="display:none" data-i18n="openIterm"></button></div>
+  <div class="row"><button id="jBack" style="display:none;margin-right:auto" data-i18n="backToList"></button><button class="primary" id="jGo" style="display:none" data-i18n="openIterm"></button></div>
 </dialog>
 
 <dialog id="dProps" class="props-dlg">
