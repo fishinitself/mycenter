@@ -873,6 +873,20 @@ REC-7. On the Radar, what a live session works on (its card's object) while its 
 REC-4. A new recap of a session replaces its entry and takes it to the top: one session does not fill the feed. The
        entry keeps its earlier steps (when, what was done): "+N" opens them, so how the work went is still there.
 
+## Demo
+
+DEMO-1. `bin/demo.py` runs the board on a made-up world, beside the user's board and apart from it: its own data
+        directory, its own Claude home (`MYCENTER_CLAUDE_HOME`), its own port (7790 by default). The user's board,
+        sessions and sources are not touched.
+DEMO-2. The world comes from one scenario file, `demo/scenario.json`: the sessions, live and closed, with their
+        conversations, branches, pull requests and recaps; times are relative to now, so the world always looks fresh.
+        Its people, companies, issues and repositories are made up.
+DEMO-3. A live session of the demo is a stand-in process with no terminal: the board sees it live, and nothing the
+        board does to it (go to it, type into it) reaches a tab of the user's.
+DEMO-4. The demo asks no model: the recaps come from the scenario, made fresh, and the Radar's check is off.
+DEMO-5. Ctrl+C stops the board and every stand-in; a second run builds the world anew, in a directory that holds a
+        demo's world or none.
+
 ## Gaps
 
 Where sources differ today; each is a candidate for the next piece of work.

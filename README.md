@@ -32,6 +32,9 @@ The first time the board switches a terminal tab, macOS asks whether it may cont
 
 Without the plugin: `git clone https://github.com/fishinitself/mycenter.git && cd mycenter && python3 server.py`.
 
+**Just looking?** `python3 bin/demo.py` in a clone runs the board on a made-up team's week at
+**http://127.0.0.1:7790**, beside your own board and apart from it: nothing to connect, nothing of yours touched.
+
 ## Set it up
 
 Out of the box the board shows your live sessions, the archive of past ones, and search over both.

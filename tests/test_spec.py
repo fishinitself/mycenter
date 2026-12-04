@@ -7,7 +7,7 @@ import glob, os, re, unittest
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 RULES = os.path.join(ROOT, "docs", "rules.md")
-ID = r"(?:M|S|W|SRC|CONV|PR|CFG|CARD|MCP|RAD|MAIL|REC)-\d+[a-z]?"
+ID = r"(?:M|S|W|SRC|CONV|PR|CFG|CARD|MCP|RAD|MAIL|REC|DEMO)-\d+[a-z]?"
 
 # Rules no test checks yet, and why. This list only shrinks: a rule gets a test, or the rule changes.
 NOT_COVERED = {

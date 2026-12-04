@@ -3,10 +3,10 @@ import glob, json, os, re, subprocess, threading
 from typing import Any
 
 from ..settings import config as cfgmod
-from ..settings.config import DATA, HOME
+from ..settings.config import CLAUDE_HOME, DATA, HOME  # noqa: F401  HOME: others read it as core.HOME
 from ..services import issuekeys
 
-CLAUDE = os.path.join(HOME, ".claude")
+CLAUDE = CLAUDE_HOME
 
 
 def config():
