@@ -371,6 +371,21 @@ try {
   await ev("document.getElementById('dSettings').close()", "close settings");
   for (const th of await ev("THEMES", "themes") || []) { await ev(`applyTheme(${JSON.stringify(th)})`, "theme " + th); await sleep(100); }
   await ev("openPicker(); document.getElementById('dJira').close()", "task picker");
+  // the picker: a blank session is its first row (an empty filter's Enter takes it), no refresh and no Cancel buttons, a
+  // close × in its head, a group with nothing in it left out
+  const pick = await ev(`(() => {
+    const t0 = TASKS;
+    TASKS = {groups: [{title: "Mine", issues: [{key: "ABC-1", summary: "One", status: "Open", category: "new", url: "#", sessions: [], mentions: []}]},
+                      {title: "Empty", issues: []}], errors: []};
+    $("dJira").showModal(); showList(true); renderTasks();
+    const first = document.querySelector("#jList > :first-child").classList.contains("pk-blank");
+    const groups = [...document.querySelectorAll("#jList .pk-gh")].map(g => g.firstChild.textContent).join();
+    $("jKey").value = ""; $("jKey").dispatchEvent(new KeyboardEvent("keydown", {key: "Enter"}));
+    const blank = $("dNew").open ? 1 : 0; if ($("dNew").open) $("dNew").close();
+    const out = [first, groups, blank, !document.getElementById("jBlank") && !document.getElementById("jReload"), !!document.querySelector("#dJira .pk-x"),
+      ![...document.querySelectorAll("#dJira .row button")].some(b => b.textContent === t("cancel"))].join();
+    if ($("dJira").open) $("dJira").close(); TASKS = t0; return out; })()`, "task picker look");
+  if (pick !== "true,Mine,1,true,true,true") errors.push("task picker (no refresh, no Cancel, blank row first): " + pick);
   await sleep(500);
   sock.close();
   console.log(`views, ${tabs.length} settings tabs, themes, the task picker: ${errors.length ? errors.length + " errors" : "no errors"}`);

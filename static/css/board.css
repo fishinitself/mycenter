@@ -478,6 +478,16 @@ dialog.picker { width: min(980px, calc(100vw - 32px)); margin-top: 8vh; }  /* an
 .pk-act { display: flex; gap: 4px; align-items: center; position: relative; }
 button.why-btn { font-weight: 700; color: var(--muted); min-width: 22px; }
 .pk-act > button { padding: 2px 8px; font-size: 12px; max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* the row's session: a quiet chip, a dot in its color and its name; a row without one: a quiet "create" */
+.pk-act > .pk-ses, .pk-act > .pk-new { background: transparent; border: 1px solid var(--line); color: var(--fg); box-shadow: none; }
+.pk-act > .pk-ses:hover, .pk-act > .pk-new:hover { background: var(--chip); }
+.pk-act > .pk-ses.gone { color: var(--muted); }
+.pk-act > .pk-new { color: var(--muted); }
+.pk-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 6px; vertical-align: 0; }
+/* the first row: a blank session, no task */
+.pk-row.pk-blank { grid-template-columns: 1fr; color: var(--primary); font-weight: 600; margin-bottom: 6px; }
+.pk-head .pk-x { font-size: 14px; }
+.pk-more-sp { display: inline-block; width: 26px; }
 .pk-more summary { list-style: none; cursor: pointer; padding: 0 6px; color: var(--muted); }
 .pk-menu { position: fixed; z-index: 50; background: var(--card); border: 1px solid var(--line); border-radius: 6px; padding: 4px; display: flex; flex-direction: column; gap: 3px; min-width: 240px; box-shadow: 0 4px 14px rgba(0,0,0,.25); }
 .pk-menu button { text-align: left; font-size: 12px; }

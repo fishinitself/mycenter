@@ -18,10 +18,10 @@ function showList(on) {
   $("jList").style.display = on ? "" : "none"; $("jKey").style.display = on ? "" : "none";
   $("jInfo").style.display = on ? "none" : ""; $("jGo").style.display = on ? "none" : ""; $("jBack").style.display = on ? "none" : "";
 }
-async function loadTasks(force) {
-  $("jSub").textContent = t("loading");
-  try { TASKS = await api("/api/tasks" + (force ? "?force=1" : "")); renderTasks(); }
-  catch (x) { $("jSub").textContent = ""; toast(x.message); }
+async function loadTasks(force) {  // force: read the trackers anew, quietly, over what is shown
+  if (!force || !TASKS) $("jSub").textContent = t("loading");
+  try { TASKS = await api("/api/tasks" + (force ? "?force=1" : "")); if ($("dJira").open) renderTasks(); }
+  catch (x) { if (!force) { $("jSub").textContent = ""; toast(x.message); } }
 }
 function sessAction(ss) {
   return () => openSession(ss).then(ok => ok !== false && $("dJira").close());
@@ -36,18 +36,17 @@ function taskRow(t) {
     el("span", {class: "pk-st", text: t.status, style: "color:" + (CAT[t.category] || "var(--muted)")}),
     el("a", {class: "pk-key", href: t.url, target: "_blank", text: t.key}),
     el("span", {class: "pk-sum", text: t.summary, title: t.summary}),
-    el("span", {class: "pk-act"},
-      best ? el("button", {class: "primary", text: (best.live ? "→ " : "↻ ") + (best.name || tr("session")),
-                           title: best.live ? tr("goLiveTip") : tr("resumeArchTip"), onclick: main})
-           : el("button", {text: tr("create"), onclick: main}),
-      !best && t.mentions[0] && t.mentions[0].live
-        ? el("button", {text: "→ " + (t.mentions[0].name || tr("session")), title: tr("mentionTip"), onclick: sessAction(t.mentions[0])}) : null,
+    el("span", {class: "pk-act"},  // what a click on the row does: its session (a dot in its color and its name), or create one
+      best ? el("button", {class: "pk-ses" + (best.live ? "" : " gone"), title: best.live ? tr("goLiveTip") : tr("resumeArchTip"), onclick: main},
+                 el("span", {class: "pk-dot", style: "background:" + (COLORS[best.color] || "var(--muted)")}), (best.live ? "" : "↻ ") + (best.name || tr("session")))
+           : el("button", {class: "pk-new", text: tr("create"), onclick: main}),
       extra.length || best ? el("details", {class: "pk-more", ontoggle: placeMenu}, el("summary", {text: "⋯"}),
         el("div", {class: "pk-menu"},
           best ? el("button", {text: tr("newSessionItem"), onclick: () => openCreate(t.key, t._g)}) : null,
           extra.map(ss => el("button", {text: (ss.live ? "→ " : "↻ ") + (ss.name || ss.sid.slice(0, 8)) +
             (t.mentions.includes(ss) ? tr("mentions") : ""), onclick: sessAction(ss)})),
-          t.n_mentions > t.mentions.length ? el("span", {class: "meta", text: tr("mentionedMore", t.n_mentions - t.mentions.length)}) : null)) : null));
+          t.n_mentions > t.mentions.length ? el("span", {class: "meta", text: tr("mentionedMore", t.n_mentions - t.mentions.length)}) : null))
+        : el("span", {class: "pk-more-sp"})));  // no menu: its room kept, so the buttons line up
   if (best && best.live && best.color) row.style.boxShadow = "inset 3px 0 0 " + (COLORS[best.color] || best.color);
   row.dataset.hay = (t.key + " " + t.summary + " " + t.status + " " + t.sessions.map(x => x.name).join(" ")).toLowerCase();
   return row;
@@ -90,18 +89,22 @@ function renderTasks() {
     if (i.sessions[0] && i.sessions[0].live && !seen.has(taskId(i))) { seen.add(taskId(i)); active.push({...i, _g: g}); }
   const groups = [...(active.length ? [[t("inProgress"), active, null]] : []),
     ...TASKS.groups.map(g => [title(g), g.issues.filter(i => !seen.has(taskId(i))).map(i => ({...i, _g: g})), g.url])];
-  if (!groups.length) {
-    $("jList").replaceChildren(el("div", {class: "empty", text: t("noPicker", CFG.config_path)}));
-  } else $("jList").replaceChildren(...groups.map(([title, items, url]) => el("section", {class: "pk-grp"},
-    el("div", {class: "pk-gh"}, url ? el("a", {href: url, target: "_blank", text: title}) : title, el("span", {class: "n", text: items.length})),
-    items.length ? items.map(taskRow) : el("div", {class: "empty", text: t("none")}))));
+  // a blank session, no task, is the list's first row (Enter on an empty filter takes it); a group with nothing in it is left out
+  const blank = el("div", {class: "pk-row pk-blank", tabindex: 0, onclick: () => { $("dJira").close(); openBlank(); },
+    onkeydown: ev => { if (ev.key === "Enter") { $("dJira").close(); openBlank(); } }}, el("span", {class: "pk-sum", text: "＋ " + t("blankSession")}));
+  blank.dataset.hay = "";
+  const full = groups.filter(([, items]) => items.length);
+  $("jList").replaceChildren(blank, ...(!full.length ? [el("div", {class: "empty", text: groups.length ? t("none") : t("noPicker", CFG.config_path)})]
+    : full.map(([title, items, url]) => el("section", {class: "pk-grp"},
+      el("div", {class: "pk-gh"}, url ? el("a", {href: url, target: "_blank", text: title}) : title, el("span", {class: "n", text: items.length})),
+      items.map(taskRow)))));
   const n = [...new Map(TASKS.groups.flatMap(g => g.issues).map(i => [taskId(i), i])).values()];
   $("jSub").textContent = t("tasksCount", n.length, n.filter(x => x.sessions.length).length) + (TASKS.errors.length ? " · " + t("errors", TASKS.errors.join("; ")) : "");
   filterTasks();
 }
 function filterTasks() {
   const q = $("jKey").value.trim().toLowerCase();
-  document.querySelectorAll("#jList .pk-row").forEach(r => r.style.display = !q || q.split(/\s+/).every(w => r.dataset.hay.includes(w)) ? "" : "none");
+  document.querySelectorAll("#jList .pk-row").forEach(r => r.style.display = !q || (r.dataset.hay && q.split(/\s+/).every(w => r.dataset.hay.includes(w))) ? "" : "none");
   document.querySelectorAll("#jList .pk-grp").forEach(g => g.style.display = [...g.querySelectorAll(".pk-row")].some(r => r.style.display !== "none") || !q ? "" : "none");
 }
 function whereOpt(mode, title, detail, checked) {
@@ -141,9 +144,9 @@ async function openCreate(key, group) {
     if (!$("dJira").open) { $("dJira").showModal(); loadTasks(false); }  // called from the global search
   } catch (x) { toast(x.message); }
 }
-function openPicker() { $("jKey").value = ""; showList(true); $("dJira").showModal(); $("jKey").focus(); loadTasks(false); }
-$("jBlank").onclick = () => { $("dJira").close(); openBlank(); };
-$("jReload").onclick = () => loadTasks(true);
+// what is known shows at once, and the trackers are read anew behind it: no button to refresh
+function openPicker() { $("jKey").value = ""; showList(true); $("dJira").showModal(); $("jKey").focus(); if (TASKS) { renderTasks(); loadTasks(true); } else loadTasks(false).then(() => loadTasks(true)); }
+$("dJira").addEventListener("mousedown", ev => { if (ev.target === $("dJira")) $("dJira").close(); });  // a click outside it closes it
 $("jBack").onclick = () => showList(true);
 $("jKey").oninput = filterTasks;
 $("dJira").addEventListener("click", closeMenus);
@@ -153,6 +156,7 @@ $("jKey").onkeydown = ev => {
   const vis = [...document.querySelectorAll("#jList .pk-row")].filter(r => r.style.display !== "none");
   const v = $("jKey").value.trim();
   if (/^[A-Za-z][A-Za-z0-9]+-\d+$/.test(v) && !vis.some(r => r.dataset.hay.startsWith(v.toLowerCase() + " "))) openCreate(v);
+  else if (!v) document.querySelector("#jList .pk-blank").click();  // an empty filter: a blank session
   else if (vis.length === 1) vis[0].click();
 };
 $("jGo").onclick = () => {
