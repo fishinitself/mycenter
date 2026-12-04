@@ -52,7 +52,7 @@ class Spec(unittest.TestCase):
         self.rules = rules()
         self.tests = texts("tests/*.py", "tests/*.js", "tests/*.mjs")
         self.tests.pop(os.path.relpath(__file__, ROOT), None)  # its own list of rules without a test cites nothing
-        self.code = texts("mycenter/**/*.py", "static/js/*.js", "skills/*/SKILL.md", "server.py", "CLAUDE.md", "README.md")
+        self.code = texts("mycenter/**/*.py", "static/js/*.js", "skills/*/SKILL.md", "server.py", "CLAUDE.md", "README.md", "docs/guide.md", "docs/configuration.md")
 
     def test_rule_ids_are_unique(self):
         self.assertEqual(sorted({r for r in self.rules if self.rules.count(r) > 1}), [])

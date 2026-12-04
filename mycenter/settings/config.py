@@ -28,7 +28,7 @@ DEFAULTS = {
     "calendar": None,              # {interval, workday: [start, end], remind_minutes, join_patterns}; null = off
     "mail": None,                  # {interval, unread_limit, my_names, rules}; null = off (rules: see mail.py)
     "questions": None,             # questions in Jira: see config.example.json ("questions"); null switches them off
-    "attention": None,             # attention rules across feeds: {"rules": [...]} (see attention.py and the README)
+    "attention": None,             # attention rules across feeds: {"rules": [...]} (see attention.py and docs/configuration.md)
     "issues": None,                # GitHub issues that involve me, through gh: {"query": ..., "interval": ...}; null: off
     "prs": None,                   # pull requests: see config.example.json ("prs"); null switches them off
     "language": None,              # interface language: null = the browser's, or "en" / "ru" / "id" / "el"

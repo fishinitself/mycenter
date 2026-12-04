@@ -93,7 +93,7 @@ The user wants the board to work, not to learn its config.
 3. If the check says "no login or password", give the user the command to store the secret, to run with `!` in this session, and run `test <kind>` when they say it is stored:
    - macOS: `security add-generic-password -U -s <name> -a "$USER" -w` (it asks for the secret);
    - Linux: `secret-tool store --label=<name> service <name>`;
-   - Windows: an environment variable of the board's server, see "Credentials" in the README.
+   - Windows: an environment variable of the board's server, see "Credentials" in docs/configuration.md.
 4. Any other failure: the "Common errors" table below; fix and test again.
 
 ## Map of the code (under ${CLAUDE_PLUGIN_ROOT}), only when the reference does not answer

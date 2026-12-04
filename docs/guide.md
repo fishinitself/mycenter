@@ -1,0 +1,329 @@
+# MY CENTER: the guide
+
+Everything about installing, setting up and using the board. [Back to the README](../README.md) · [Every setting](configuration.md) · [The rules it follows](rules.md)
+
+## Requirements
+
+| What | Why |
+|---|---|
+| **macOS** | The board drives iTerm2 and Terminal through AppleScript (`osascript`). |
+| **[iTerm2](https://iterm2.com), Terminal or the Claude app** | Where the sessions run. In iTerm2 and Terminal the board focuses a session's tab, opens new ones and types `/rename`, `/color`, `/exit` into them; iTerm2 tabs also take the session's color. Terminal opens new sessions in new windows (in tabs with System Settings → Desktop & Dock → "Prefer tabs when opening documents: Always"). Other terminals are not supported yet. |
+| Optional: [tmux](https://github.com/tmux/tmux) | Sessions inside tmux (in any terminal, on macOS or Linux) are driven through tmux itself: go to selects the session's window and pane and brings forward the terminal tab that shows it, text is typed with `send-keys`, the window's name in the status line takes the session's color. With "Open sessions in: tmux", new sessions open as new tmux windows; when no tmux runs, the board starts a `mycenter` tmux session and attaches to it in an iTerm2 tab (or Terminal). |
+| **Claude Code CLI** | `claude` on the `PATH` of the shell your terminal starts. The board reads its session registry (`~/.claude/sessions/`) and transcripts (`~/.claude/projects/`). Tested with Claude Code 2.1. |
+| **Python 3.9 or newer** | Only the standard library, nothing to install. The `python3` that comes with macOS (3.9) works. |
+| **A browser** | Any current one; used daily in Firefox and Chrome. |
+| Optional: [`gh`](https://cli.github.com) | GitHub PRs (logged in with `gh auth login`). |
+| Optional: the `teamcity` CLI | TeamCity build chains on a session's branch. |
+| Optional: Jira, Bitbucket Server, Exchange (EWS), Gmail, iCal, Slack, Linear | Issues and their news, PRs, mail, the calendar and messages. GitHub issues, PRs and Projects go through `gh`. Each is switched on in ⚙ Settings → Sources. |
+
+## Install and run
+
+```bash
+git clone https://github.com/fishinitself/mycenter.git
+cd mycenter
+python3 server.py
+```
+
+Then open **http://127.0.0.1:7777**.
+
+- **The first start** indexes every transcript in `~/.claude/projects` into `~/.mycenter/index.json`. With a large history this takes a minute or two, and the page is served once it is done. Later starts read the index and update it incrementally.
+- **macOS permission.** The first time the board talks to iTerm2 or Terminal, macOS asks whether the app that started the server (Terminal, iTerm2, or `python3` for a LaunchAgent or the plugin) may control it. Allow it. You can change it later in System Settings → Privacy & Security → Automation.
+- **Stop** with Ctrl+C.
+- **Update** with `git pull` and a restart. Changes to `static/` need only a page reload.
+- **Another port or data directory:** `MYCENTER_PORT=7778 MYCENTER_HOME=~/mc-test python3 server.py`.
+- **Keep transcripts longer.** Claude Code deletes transcripts after 30 days by default, and the archive and notes go with them. To keep a year, set `"cleanupPeriodDays": 365` in `~/.claude/settings.json`.
+
+### As a Claude Code plugin
+
+The repository is also a Claude Code plugin. Installed this way, the board starts by itself with the first Claude Code
+session (in a terminal or in the Claude app), and `/mycenter:open` gives its address:
+
+```
+/plugin marketplace add fishinitself/mycenter
+/plugin install mycenter@mycenter
+```
+
+- **Start.** When a session starts and nothing listens on the board's port, the plugin starts the server in the
+  background. Its output goes to `~/.mycenter/server.log`. A board you started yourself (from a clone, a LaunchAgent)
+  is left alone.
+- **Update.** After `/plugin update`, the next session start replaces a server running from the older plugin version.
+- **Switch off the start** with ⚙ Settings → General → "start the board with a Claude Code session"
+  (`"autostart": false` in the config), for example when a LaunchAgent runs the board.
+- **Did the hook run?** `~/.mycenter/hook.json` holds its last run: time, what it did, the kind of session.
+- `python3` must be on the `PATH` of Claude Code.
+
+### With the Claude app
+
+The board also works with sessions in the Claude desktop app, with no terminal:
+- Settings → Sessions → "Open sessions in: Claude app". New, reopened and issue sessions then open in the app
+  (a prompt waits in its input box; press Enter), and "go to" switches to the app's session.
+- With the plugin installed, the board starts with the first app session.
+- Asking a session about a PR, a mail or a Jira question: nothing can be typed into an app session from outside.
+  While it is busy, the plugin's Stop hook gives Claude the text as its turn ends, and Claude goes on with it.
+  When it is idle (or ran no turn since the board started), the text is copied for you to paste.
+- Open the board in the app's built-in browser, next to the sessions. Its `claude://` links (go to, open again,
+  ＋ session, "in the app N") work from there too.
+
+### Start at login (optional)
+
+A LaunchAgent keeps the board running. Save this as `~/Library/LaunchAgents/local.mycenter.plist`, with your paths:
+
+```xml
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+  <key>Label</key><string>local.mycenter</string>
+  <key>ProgramArguments</key><array>
+    <string>/usr/bin/python3</string><string>/Users/YOU/mycenter/server.py</string>
+  </array>
+  <key>EnvironmentVariables</key><dict>
+    <key>PATH</key><string>/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin</string>
+  </dict>
+  <key>RunAtLoad</key><true/>
+  <key>KeepAlive</key><true/>
+  <key>StandardOutPath</key><string>/Users/YOU/.mycenter/server.log</string>
+  <key>StandardErrorPath</key><string>/Users/YOU/.mycenter/server.log</string>
+</dict></plist>
+```
+
+Load it with `launchctl load ~/Library/LaunchAgents/local.mycenter.plist` (and `unload` to stop it).
+
+A LaunchAgent does not see the variables of your shell profile:
+- **`PATH`** must reach `gh`, `teamcity` and `curl`.
+- **Credentials** given as `$NAME` in the config must go into `EnvironmentVariables` too; `keychain:NAME` needs nothing there.
+
+## First setup
+
+**Without any config,** the board already shows:
+- the live Claude sessions and which one waits for you;
+- the archive of past sessions, with search;
+- the active terminal tab.
+
+It can also start, resume, rename, color and close sessions.
+
+**The quickest way to set up the rest is with Claude.** With the plugin, run `/mycenter:onboard` in any Claude
+session, or press the button that "Radar" offers while the board has no sources. Claude looks at this computer and your past
+sessions (repositories, issue trackers, code review, CI, tools), then goes part by part, most important first: language
+and where sessions open, where your tasks live (Jira, GitHub, Linear), code review (Bitbucket, GitHub), messages (Slack,
+mail), the calendar, CI (TeamCity), and lists of what you already keep in those sources (Jira filters and boards, mail
+folders and labels, Linear views). You answer mostly by picking options; passwords never go through the chat.
+
+**Or switch things on yourself in ⚙ Settings,** in the header (or copy `config.example.json` to the board's
+`config.json` and edit it):
+1. **General:** language and theme.
+2. **Sources:** add Jira, Bitbucket, GitHub, Gmail, Exchange, iCal, Slack, Linear or TeamCity, and press **Check**.
+3. **Where to work:** the folders your repositories live in, and how a session for a task gets its working copy and
+   branch; an example task shows the result as you change it.
+4. **Tasks:** groups of your issues for the task picker.
+5. **Lists:** what the board watches and where it puts it: Jira news, GitHub issues, mail with its rules, and your own
+   lists (**＋ from what you already have** offers the filters, folders, labels and views of the connected sources).
+6. **Pull Requests**, **Calendar**, **Sessions:** switch them on and tune them.
+
+### Set it up with Claude
+
+With the plugin, ask Claude in any session, or run `/mycenter:configure <what you want>`. In ⚙ Settings, **✦ Set up with Claude** by a tab's title, or the small **✦** by any field, source or list, opens a Claude session that already knows where you were: the tab, the field and its setting, and its value (a password never: only its `keychain:`/`$` reference). Where a setting is easier to describe than to fill in (sources, Tasks groups, where sessions work, lists and their rules), Settings say so with **Describe it to Claude**. Examples:
+- "connect my Gmail";
+- "show only GitHub mail from Gmail";
+- "why is this mail in noise?";
+- "Bitbucket says 401".
+
+Claude works on the config only through the board, with `bin/mcconfig.py`, which:
+- shows Claude the config with every password hidden (`***`); references such as `keychain:NAME` and `$NAME` stay visible;
+- accepts a password only as such a reference, so the secret never passes through Claude. Claude gives you the command to store it;
+- checks each change, applies it at once, and records it in the history with its reason;
+- can undo any change (`mcconfig.py undo [id]`).
+
+The plugin's hook stops any session from reading or editing `config.json`, its `.bak` or its history directly.
+
+Claude applies changes to rules, filters and looks by itself and then shows what changed. Before adding a source or touching credentials, it asks.
+
+If the settings window is open while Claude changes the config, **Save** says so instead of overwriting Claude's change.
+
+## Configuration
+
+Every key of the config file is in [configuration.md](configuration.md).
+
+## What it shows
+
+- **Live sessions.** Read from `~/.claude/sessions/<pid>.json`, the Claude Code registry with name, status and cwd. Each card also shows:
+  - the tail of the session transcript: Claude's last reply, its `away_summary` ("where we stopped"), PR links, branch, and the task keys it mentions;
+  - a lane: **waits for me** (Claude asks a question or waits for a tool permission), **done**, or **working**.
+- **Archive.** Every transcript in `~/.claude/projects`, indexed incrementally into `~/.mycenter/index.json`. Searchable by key, word or project.
+- **Search.** The box at the top searches everywhere at once: live sessions (name, directory, keys, PRs, prompts and answers), the Jira tasks of the Tasks window (with go-to / create buttons; an exact key like `ABC-123` offers a new session), the inbox and the archive. `/` jumps to it, Esc clears it, Enter opens the first hit; `?q=...` in the URL opens the board with a search.
+
+## Language and themes
+
+**Language.** The interface language is chosen in ⚙ Settings → General: English, Russian, Indonesian or Greek. By default it follows the browser. Server messages and the prompts the board types into sessions follow the same language. Text written by Claude is shown as it is.
+
+**Themes.** Themes are chosen in the same place, from small previews; a click shows the theme on the whole page, and Cancel brings the previous one back. Aurora is the default. The animated touches:
+- aurora: drifting stars, falling stars and a satellite;
+- arena: a radar sweep;
+- cyber: a scan line.
+
+None of them moves when the system asks for reduced motion.
+
+## Layout
+
+The page has two columns, so it rarely needs vertical scrolling:
+- **Left: Claude sessions.** All live sessions in one grid of same-size cards; a 1920 px screen fits four in a row. Cards follow the order of the tabs in iTerm2; the others (Terminal, tmux, the Claude app) come after, in the order they started. A card does not move when its session's state changes: a session that waits for you is marked by a red frame and dot. The card of the active terminal tab has a frame. A click on a card goes to its session; a right click, or the ⋯ that shows on hover, opens its menu (open in Claude, reply, show on the map, note, rename, color, link a task, properties, snooze, close); the fold mark ▸ opens a card. The views are on the buttons in the header and on the keys 1–6: huge, big, small, list, the map, and fill the screen. The archive is below, collapsed.
+- **The map (key 5).** One session (or task, or PR) in focus and its links, drawn as a flower: the focus in the middle, its tasks and PRs branching out to both sides, the other sessions that share them beyond. At the top the navigator: a tile for each live session in the cards' order; the focus is outlined, the sessions linked to it are lit, a waiting one pulses; a click on a tile puts that session in focus. Under it the trail of earlier focuses; a click on one goes back. The focus also follows the session of iTerm2's current tab by itself, even when iTerm2 is behind, so a map on a second screen follows your work; ◎ on a node or "focus" in its menu puts it in focus by hand. The legend in the corner names the two kinds of line (works on it: solid blue; mentions it: grey dots; that another session works on a mentioned task shows by that session's solid line to it); a click on one hides or shows those links. The pointer over a node or a line lights it and what it links. A click on a session node goes to the session; a task or PR has its usual menu. The map is as tall as the focus, the wheel scrolls the page; zoom with a pinch, Ctrl/⌘ and the wheel, + and − or the buttons in the corner, move by dragging the free space; "fit" shows the whole focus.
+- **Right: Radar.** A narrow column. At the top is a strip in time of what needs you now, newest on top, like a feed:
+  - meetings of today above the "now" line, a running one at it;
+  - what a list finds urgent: a question in Jira, a GitHub issue, Slack or Linear that waits for me;
+  - pull requests of people that wait for my review, and my PRs that wait for me;
+  - mail to me.
+
+  Each object is one line at the time of its last event, with a dot in its action's color (answer, review, my PR, message, meeting); the pointer on a line shows who and why. A click takes the line to its session: the live one that works on it, handed the task; else a closed one, resumed with the task; else a new session, started three seconds later with a Cancel in the toast. A meeting is joined instead. A right click, or the ⋯ on hover, opens the line's menu: why it is here, open it, the sessions, snooze in one line, seen. A scale marks the last hour, today, yesterday and the days of the week; the strip goes back a week. What is done or marked seen stays in its place, faded, until it passes the strip's end; what still waits after a week goes to the tail "Waiting long".
+
+  Under the strip, folded tails of what left it: In work (a live session works on it and waits for someone else, by its recap), Others review (a review someone else already took on, or asked of a team), Later (snoozed until a time), Waiting long (still waits, older than the strip), Not an action (the model check found nothing asked of you; correct it there with "Always wait for me"), Seen. Nothing else: what wants nothing from you is not on the Radar.
+
+  **An object a live session works on** (a question, PR, mail or list item with its issue key) is shown inside that session's card, and stays on the Radar's strip with a mark in the session's color; its menu has the session's button. A session works on a task when it is named after it (its name, branch or first word), created or changed it in Jira (a create, edit, comment or transition the session made), or you linked them; "Make it this session's task" in a task's ⋯ menu links it by hand. Objects that are only information stay in the lists: "for information", notifications from robots and noise. A rule for all lists decides over both: "me" puts an object into the card or the strip, "fyi" and "hide" keep it out.
+
+**The width of the columns** is yours to set: drag the handle between them (the Radar takes from 260 px to half the width), and double-click it for the default. The browser remembers it.
+
+On a narrow screen the columns stack, with the Radar first.
+
+## Sessions feed and recaps
+
+Under the Radar, in its own pane, the **sessions feed**: a cheap model (haiku by default, `radar.model`) writes a recap of
+each live session in three lines, each with a flat mark: a crosshair for the task, a check for what was done, a question
+mark for what is next. A session is recapped when its turn ends with something new, at most once in five minutes. The
+feed keeps one entry per session, newest on top; "+N" opens its earlier steps. A click goes to the session (a closed one
+is resumed). The newest recap is also on top of the session's card. The recap says whom the session waits for, too: while
+it waits for someone else (tests, a reviewer, an agent), its objects do not make its card wait for you, and on the Radar
+they go to the tail **In work**. `radar.recaps: false` turns all this off.
+
+## Cards
+
+- **Folded and open.** Folded cards in a row are the same height. A card with less to say shows more of its last text, and links that do not fit go behind "N more". Click a card's header to open it; an open card stays open when its status changes. A working card shows a progress bar and a live timer.
+- **Mentions removed by hand.** A key or PR that a session only mentioned in passing can be removed from its card with the ✕ on the link. "Hidden: N" brings the links back.
+- **Links on a card:**
+  - Jira/SD keys;
+  - PRs, found by the session's branch (Bitbucket REST / `gh`) or mentioned by Claude;
+  - the branch in Bitbucket/GitHub;
+  - TeamCity build chains on the branch (via the `teamcity` CLI), drawn as a TeamCity-like graph with composite groups (Ungroup / Group).
+- **Background tasks.** Background shells a session left running are listed on its card. Forgotten ones (older than 3 h) are highlighted.
+- **Markdown.** Texts are rendered as markdown by a small DOM-only renderer that never uses innerHTML.
+
+## Calendar
+
+- **Day strip.** Under the header: the workday, today's meetings (past ones faded, the current one highlighted, tentative or unanswered ones hatched), the "now" line, and free windows of 30 minutes or more.
+- **Next meeting.** Outlined on the strip; the free window before it shows the time left. To the right of the strip only when that says more: the meeting running now (when it ends, **Join**), one about to start (a countdown, **Join**), or tomorrow's first.
+- **Radar.** `remind_minutes` before the start, the meeting gets a card in "Radar" with Join and Outlook, and it stays there until it ends. Invitations I have not answered get a card too.
+- **Marking seen.** "Seen" in a line's menu on the Radar: the item stays faded until it changes (a new comment, a PR update), and **Bring back** on it returns it at once. What was marked seen is in the tail Seen.
+- **What is hidden.** Cancelled and declined meetings.
+
+## Mail
+
+The board is not a mail client: it reads unread mail and never changes it (no read marks, flags, moves or deletes).
+- **To you.** A person wrote to you directly. The mail is a line on the Radar's strip; its menu opens it in your mail, starts a session for it or hands it to one. It leaves when you read it.
+- **About work.** A mail that mentions an issue key is marked with the live session that works on that issue.
+- **Notifications as triggers.** A new notification from Jira or Service Desk triggers an early poll of the lists (Jira news among them); one from Bitbucket or GitHub triggers an early poll of PRs.
+
+## News from Jira
+
+Jira news is the built-in **"Jira" list** (Settings → Lists): its rules and its lines on the strip work like those of any list.
+
+The board tells two kinds apart: **questions** (the last comment asks you something, or the issue was just assigned to you) are lines on the Radar's strip; **for information** (the last word is not yours but asks nothing) stays off it.
+
+A question someone asked me in Jira is treated like a PR that waits for me:
+- **Without a session,** a click on its line starts one for the issue with the question, asked to propose an answer without posting anything; its menu opens it in Jira.
+- **With a live session,** the question goes into that session's card, and a click on the line hands it to that session.
+- **"Thanks / ok" replies** do not count as questions.
+- **Answering in Jira** removes the question from the board.
+
+## Pull requests
+
+**My PRs** are grouped by what they need: waits for me, not ready for review, checks, in review, ready to merge. Each group has its own colored dot. **Reviews** are others' PRs: the ones waiting for my review, waiting for the author, approved by the team, from bots, and approved by me. My PRs that wait for me, and PRs of people that wait for my review, get a line on the Radar's strip; bots' PRs and those with enough approvals stay off it.
+
+- **Polling.** Every `interval` seconds the board makes one Bitbucket dashboard call per role plus build status per head commit, and one GitHub GraphQL search per role. Bitbucket threads are re-read only for PRs that changed. A new PR link in a live session triggers an early poll.
+  GitHub is polled on its own, slower period (`github.interval`, at most one early poll a minute): GraphQL allows 5000 points an hour for everything the user runs with `gh`, and one search costs about 16. After a rate-limit error GitHub is not polled again until the limit resets.
+- **Changes between polls** (new commits, CI result, approvals, changes requested, new comments, category) are marked "new" until the PR is opened.
+- **Each PR is tied to its session.** A strong tie is one of: the session created or touched the PR (Claude's `pr-link`); the session is on the PR's branch in its repository; the session is linked to the PR's issue key. When there is no session, **＋ session** starts one in the local clone with a prompt built from the PR's reasons.
+
+## Actions
+
+| Action | How it works |
+|---|---|
+| Go to | Focuses the session's tab in iTerm2 or Terminal, matched by its tty (AppleScript), its tmux window and pane, or the session in the Claude app. |
+| Properties (in the card's menu) | Name, color, model and effort of a session, plus its directory, branch, context use and linked issues. The changes are typed into the session as `/rename`, `/color`, `/model`, `/effort` once it is idle. An iTerm2 tab takes the session's color. For archived sessions, the name is kept locally and used on resume. |
+| Snooze | Takes a session that waits for you out of "Radar" until a time, or until Claude says something new. |
+| Close… | Only for idle sessions. Saves an optional note, types `/exit` into the session and, unless you untick it, closes the tab. Background tasks of the session are stopped. |
+| Resume / Fork | Opens a new terminal tab ("Open sessions in" in settings) with `claude --resume <id>` (`--fork-session` for a fork). |
+| Switch off / on | The power button in the header closes every live session and its tab; busy ones close once Claude finishes. The board remembers them in tab order (`power_off` in `~/.mycenter/state.json`). **Switch on** opens them all again with `claude --resume`, in that order, with each session's name, model and effort. **Forget** drops the list. |
+| ＋ session | Opens a new tab in a new place (a folder of its own under `workspace.worktree_root`, named after the date and the session) or in a folder of yours: `claude --session-id <uuid> -n <name> [--model …] [--effort …] [--permission-mode …] [prompt]`, with the model, effort and permissions of Settings → Sessions → New sessions (a Tasks group may set its own model and effort). |
+| Tasks | A picker of your issues, grouped as `picker` in the config says. Each row offers to go to the issue's live session, resume its archived one, or create a new one: in the issue's own place (`<worktree_root>/<KEY>`, with a worktree of the repository its facts point to; every session of the issue works there) or in your project as it is (the board changes nothing in it, and warns when a live session already works there). A new session's prompt holds the ticket plus the notes and away-summaries of earlier sessions about it. You can also type any key and press Enter. |
+| ✦ Ask Claude | On a PR, question, list item or mail: sends it to the session it belongs to, or starts one, with a prompt built from it (the PR's reasons, the question, the mail). |
+| ▾ sessions | Next to ✦ on a PR, list item or mail: the sessions that work on it, best first (live, then the most recent). Each row goes to its session (→, or ↻ to resume a closed one) or sends it the task (✉); **＋ new session** starts another one. |
+
+## Tools for the sessions
+
+The plugin gives every Claude Code session four tools of the board (an MCP server, `mcp/board.py`), so the sessions
+know about each other:
+
+- **who_works_on**: Claude asks it once when you give it an issue to work on. If another live session already works on
+  the key, Claude tells you, with that session's state, branch and pull requests, and offers to go there before it
+  does any of the work. With none live, it names the last closed session that did.
+- **go_to_session**: brings that session's tab (or its Claude app window) forward, when you agree.
+- **what_waits_for_me**: when you ask a session what waits for you, it gets the sessions that wait for you and what
+  what waits on the Radar's strip (meetings, PRs, mail, Jira questions, lists), without what you marked seen.
+- **take_key**: the session tells the board it works on the key; its card shows the key as its own, and you unlink
+  it on the card like any link by hand.
+
+The plugin's own hook allows these tools, so they ask no permission. When the board is not running, they say so and the
+session goes on.
+
+## Security
+
+- **Local only.** The server listens on `127.0.0.1` only and answers only requests whose `Host` is `127.0.0.1` or `localhost`. That rules out DNS-rebinding pages.
+- **Token.** Every action needs a token, `~/.mycenter/token`, readable by you only, which the page gets with itself. Another site open in the browser cannot act on the board.
+- **What it reads.** The board reads Claude Code's files. It writes to a session only what you ask for: a typed command or a prompt.
+- **Mail and Jira.** It never marks mail read and never posts to Jira or PRs.
+- **The sessions' tools.** They reach only the local board, with the same token; a session can link a key to itself and
+  bring a tab forward, nothing more.
+- **What goes to a model.** Two features ask a cheap Claude model (haiku by default), through your own Claude Code and
+  account, in the background: the Radar's check reads the start of people's mail to you and of questions in issues,
+  to drop what wants nothing from you; the sessions feed reads the end of a session's conversation (your prompts and
+  Claude's texts, no tool output) to write its recap. Both are on by default and both go off in Settings → Radar
+  (`radar.check`, `radar.recaps`). Nothing else leaves the computer, apart from the board's own calls to the sources
+  you set up.
+- **Passwords.** The configuration keeps references (`keychain:NAME` or `$VARIABLE`), not secrets, unless you type one
+  in yourself.
+
+## Files
+
+- `~/.mycenter/config.json`: the configuration (see [configuration.md](configuration.md)), with the previous version in `config.json.bak`.
+- `~/.mycenter/config-history/`: the latest 100 versions of the configuration, each with who changed it (the settings window, Claude, or "by hand" for an edit of the file itself) and why; readable by you only.
+- `~/.mycenter/index.json`: the transcript index for the archive and search.
+- `~/.mycenter/state.json`: notes per session, names, colors, snoozes, the issue → sessions link, removed items, hidden links, queued commands, the switched-off sessions and the remembered directories.
+- `~/.mycenter/projects.json`: cached project keys of the Jira instances.
+- `~/.mycenter/prs.json`, `lists.json`, `calendar.json`: what each feed found last, so a restart
+  brings no false news and keeps the meetings when a calendar is briefly unreachable.
+- `~/.mycenter/hook.json`: what the plugin's start hook did last, and in which kind of session.
+- `~/.mycenter/server.log`: the server's output when the plugin or a LaunchAgent runs it.
+- `~/.mycenter/prompts/`: starter prompts handed to new sessions.
+- `~/.mycenter/token`: the token of the page's requests.
+
+## Troubleshooting
+
+- **The page does not open.** Check that `python3 server.py` is running and printed `MY CENTER: http://127.0.0.1:7777`. On the very first start it prints `indexing transcripts…` and serves the page when that is done.
+- **"Go to" does nothing, new sessions do not open.** macOS has not allowed the server to control iTerm2 or Terminal. Allow it in System Settings → Privacy & Security → Automation.
+- **A new tab opens but says `claude: command not found`.** `claude` is not on the `PATH` of the shell the terminal starts.
+- **No PRs, questions or mail.** Open ⚙ Settings, press **Check** on the integration, and look at the error line under "Radar". With a LaunchAgent, check `PATH` and the credential variables, and look in `~/.mycenter/server.log`.
+
+## Tests
+
+Before a change is merged, five checks run:
+
+```
+python3 -m unittest discover -s tests       # the server in an empty home, sessions, sources, hooks, the config gateway, rules
+node tests/check_page.js                    # the page's scripts parse; every language has every text; every Settings field is in the reference
+node tests/browser_smoke.mjs                # the page in headless Chrome: views, Settings tabs, themes, no script errors
+ruff check .                                # bugs only: syntax, undefined names, unused imports
+mypy                                        # calls with arguments a function does not take, missing attributes (mypy.ini)
+```
+
+The unit tests are one file per package (`tests/test_<package>.py`); each passes when run alone.
+
+GitHub Actions runs them on Linux and Windows with Python 3.9 and the latest, and on macOS after a merge to main.
+

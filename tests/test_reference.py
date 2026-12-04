@@ -41,7 +41,7 @@ def resolves(name, entries):
                 return "code"
         except ImportError:
             pass
-    with open(os.path.join(ROOT, "README.md"), encoding="utf-8") as f:
+    with open(os.path.join(ROOT, "docs", "guide.md"), encoding="utf-8") as f:
         files_section = f.read().split("## Files", 1)[1].split("\n## ", 1)[0]
     if f"`{name}`" in files_section or f"/{name}`" in files_section or glob.glob(os.path.join(ROOT, "**", name), recursive=True):
         return "file"
@@ -295,7 +295,7 @@ class Reference(unittest.TestCase):
                     if k in e:
                         self.assertIn(e[k], en, f"{p}: no en text {e[k]}")
                 if e.get("readme"):
-                    self.assertIn(p, rows, f"{p}: no row in README's Configuration table")
+                    self.assertIn(p, rows, f"{p}: no row in the Configuration table (docs/configuration.md)")
                 if e.get("part_of"):
                     self.assertIn(e["part_of"], self.e)
                 self.assertTrue(reference.resolve(p)["what"] or e.get("legacy"), f"{p} says nothing")

@@ -450,7 +450,7 @@ CFG-6. The cheap way is the usual one: the first look (`overview`), the referenc
        answer, and such a case is a gap in the reference, to be filled.
 CFG-7. The reference is always current: a test fails when a key of the config or a field of Settings has no entry,
        when an entry names a key that is gone, or when a skill names a key or a command that does not exist. The
-       README's table of keys agrees with the reference by the same test, or is made from it.
+       the table of keys (docs/configuration.md) agrees with the reference by the same test, or is made from it.
 CFG-8. Find, propose, then ask. Before any question the skill looks at what is known (`discover`: past sessions and
        this computer; `choices`: the filters, boards, folders, labels and views the user already made in the sources)
        and proposes from it. It asks only what it cannot find (a login, which of the found hosts is the user's), one
