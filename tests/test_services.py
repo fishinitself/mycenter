@@ -1,6 +1,7 @@
 """mycenter/services: TeamCity servers, iCal calendars, Jira Cloud.
 Run: python3 -m unittest discover -s tests"""
 import datetime as dt, os, unittest
+from unittest import mock
 
 import home  # noqa: F401  (first: the test home, before mycenter reads it)
 from mycenter.settings import config
@@ -117,6 +118,19 @@ class JiraCloud(unittest.TestCase):
         inst = {"url": "https://abc.atlassian.net"}
         self.assertEqual(questions.plain(questions.named_mentions(inst, "[~accountid:557058:abc] can you?")), "@Ann Lee can you?")
 
+
+
+class GenericKeys(unittest.TestCase):
+    """With no tracker set up (a new user), any KEY-123 is a key, and the pattern answers every call the code makes:
+    the index of a fresh board read a session's issue writes with fullmatch() and failed to start."""
+    def test_findall_and_fullmatch(self):
+        from mycenter.services import issuekeys
+        with mock.patch.object(issuekeys, "effective_prefixes", lambda: []):
+            rx = issuekeys.key_re()
+        self.assertEqual(rx.findall("see ABC-1 and XY-22"), ["ABC-1", "XY-22"])
+        self.assertTrue(rx.fullmatch("ABC-1"))
+        self.assertFalse(rx.fullmatch("ABC-1 more"))
+        self.assertFalse(rx.fullmatch(""))
 
 if __name__ == "__main__":
     unittest.main()
