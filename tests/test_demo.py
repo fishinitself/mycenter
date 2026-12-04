@@ -65,6 +65,19 @@ class World(unittest.TestCase):
             demo.when("yesterday", 0)
 
 
+class Alive(unittest.TestCase):
+    """A live process is live and a gone one is not, on every OS (on Windows without sending it Ctrl+C)."""
+    def test_alive(self):
+        p = demo.stand_in()
+        try:
+            self.assertTrue(core.alive(p.pid))
+        finally:
+            p.terminate()
+            p.wait()
+        self.assertFalse(core.alive(p.pid))
+        self.assertTrue(core.alive(os.getpid()))
+
+
 class StandIn(unittest.TestCase):
     def test_no_terminal(self):  # DEMO-3: nothing the board does to it reaches a tab of the user's
         p = demo.stand_in()

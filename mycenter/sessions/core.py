@@ -322,8 +322,27 @@ class Index:
         self.save()
 
 
+def _alive_nt(pid):
+    """Windows: os.kill(pid, 0) there is Ctrl+C to the process, not a question; ask the system for the process."""
+    import ctypes
+    k = ctypes.WinDLL("kernel32", use_last_error=True)  # type: ignore[attr-defined]
+    h = k.OpenProcess(0x1000, False, int(pid))  # PROCESS_QUERY_LIMITED_INFORMATION
+    if not h:
+        return ctypes.get_last_error() == 5  # type: ignore[attr-defined]  # 5: access denied, so it exists
+    try:
+        code = ctypes.c_ulong()
+        return bool(k.GetExitCodeProcess(h, ctypes.byref(code))) and code.value == 259  # STILL_ACTIVE
+    finally:
+        k.CloseHandle(h)
+
+
 def alive(pid):
     """Is the process running? (no ps: works without a terminal and on any OS)"""
+    if os.name == "nt":
+        try:
+            return _alive_nt(pid)
+        except (OSError, ValueError, TypeError, AttributeError):
+            return False
     try:
         os.kill(int(pid), 0)
     except PermissionError:
@@ -341,7 +360,7 @@ def _proc(pid):
         return None, None
     tty = out[0] if out else ""
     ppid = int(out[1]) if len(out) > 1 and out[1].isdigit() else None
-    return (None if not tty or tty == "??" else "/dev/" + tty), ppid
+    return (None if not tty or tty.strip("?") == "" else "/dev/" + tty), ppid  # no terminal: "??" on macOS, "?" on Linux
 
 
 def _tty(pid):
