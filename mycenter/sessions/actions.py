@@ -393,7 +393,7 @@ def open_url(url):
     if sys.platform == "darwin":
         subprocess.run(["open", url], capture_output=True, timeout=15)
     elif os.name == "nt":
-        os.startfile(url)  # the Windows shell opener
+        getattr(os, "startfile")(url)  # the Windows shell opener (not in os elsewhere)
     else:
         subprocess.run(["xdg-open", url], capture_output=True, timeout=15)
 
