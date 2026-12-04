@@ -198,11 +198,15 @@ class StartHookReplace(unittest.TestCase):
 
     def test_home_of_reads_a_process_environment(self):
         m = self.hook()
-        p = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(5)"], env=clean_env(MYCENTER_HOME="/tmp/mc-home-x"))
+        p = subprocess.Popen([sys.executable, "-c", "import time; print('ready', flush=True); time.sleep(5)"],
+                             env=clean_env(MYCENTER_HOME="/tmp/mc-home-x"), stdout=subprocess.PIPE, text=True)
         try:
+            p.stdout.readline()  # the child runs with its own environment: read before that, Linux shows the parent's
             got = m.home_of(p.pid)
         finally:
             p.kill()
+            p.stdout.close()
+            p.wait()
         if got is not None:  # where the environment of a process cannot be read, the hook falls back to its own
             self.assertEqual(got, "/tmp/mc-home-x")
 

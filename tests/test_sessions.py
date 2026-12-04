@@ -60,6 +60,7 @@ class OwnRuns(unittest.TestCase):
         self.assertEqual(got, ["mine"])
 
 
+@unittest.skipIf(sys.platform == "win32", "the long-lived focus script is iTerm2's, on macOS; Windows cannot select() on a pipe")
 class FastFocus(unittest.TestCase):
     """MCP-4: going to an iTerm2 tab asks one long-lived process (fast); when it fails or hangs, the slow way."""
     ECHO = "import sys\nfor l in sys.stdin: print('ok' if l.strip() == '/dev/a' else 'notfound', flush=True)"
@@ -508,7 +509,10 @@ class Housekeeping(_PlacesBase):
         acts.update_state(lambda st: st["places"][place].__setitem__("created", t))
         for d, dirs, files in os.walk(place):
             for f in files + dirs:
-                os.utime(os.path.join(d, f), (t, t), follow_symlinks=False)
+                if os.utime in os.supports_follow_symlinks:  # Windows cannot set a link's own times
+                    os.utime(os.path.join(d, f), (t, t), follow_symlinks=False)
+                else:
+                    os.utime(os.path.join(d, f), (t, t))
         os.utime(place, (t, t))
         return place
 
