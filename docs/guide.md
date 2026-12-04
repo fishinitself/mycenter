@@ -147,8 +147,10 @@ Every key of the config file is in [configuration.md](configuration.md).
 
 `python3 bin/demo.py [--port 7790] [--dir DIR]` runs the board on a made-up world: the payments team of a company
 called Acme, with live sessions in every state (one working, two waiting for an answer, others done), their recaps and
-the archive. It has its own data directory, its own Claude home and its own port, so your board, sessions and sources
-are not touched. A live session of the demo is a stand-in process with no terminal: going to it or typing into it
+the archive, and its own Jira, Bitbucket and calendar on a small server of the demo (the next port), so the Radar has
+a question, a new task, a review, a meeting and the "In work" tail. It has its own data directory, its own Claude home
+and its own port, and it reaches no real system (GitHub is off in it), so your board, sessions and sources are not
+touched. A live session of the demo is a stand-in process with no terminal: going to it or typing into it
 reaches no tab of yours. The world is `demo/scenario.json`; times in it are relative to now. Ctrl+C stops it all.
 
 ## What it shows

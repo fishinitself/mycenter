@@ -90,5 +90,71 @@ class StandIn(unittest.TestCase):
             p.wait()
 
 
+
+class Sources(unittest.TestCase):
+    """DEMO-6, DEMO-7: the demo's Jira, Bitbucket and calendar answer in the shapes the board reads; nothing real."""
+    @classmethod
+    def setUpClass(cls):
+        from mycenter.board import demo_mock
+        with open(demo.SCENARIO, encoding="utf-8") as f:
+            cls.sc = json.load(f)
+        cls.now = time.time()
+        cls.srv, cls.base = demo_mock.serve(cls.sc, cls.now, 0)  # 0: any free port
+        cls.base = f"http://127.0.0.1:{cls.srv.server_address[1]}"
+        cls.w = demo_mock.World(cls.sc, cls.now, cls.base)
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.srv.shutdown()
+        cls.srv.server_close()
+
+    def get(self, path):
+        import urllib.request
+        with urllib.request.urlopen(self.base + path, timeout=5) as r:
+            return r.read().decode()
+
+    def test_jira(self):
+        me = json.loads(self.get("/jira/rest/api/2/myself"))
+        self.assertEqual(me["name"], self.sc["jira"]["me"])
+        mine = json.loads(self.get("/jira/rest/api/2/search?jql=" + "assignee%20%3D%20currentUser()%20AND%20resolution%20%3D%20Unresolved"))
+        keys = [i["key"] for i in mine["issues"]]
+        self.assertIn("PAY-420", keys)
+        self.assertNotIn("DOCS-19", keys)  # done
+        self.assertNotIn("MOB-218", keys)  # not mine
+        one = json.loads(self.get("/jira/rest/api/2/issue/PAY-420?fields=comment&expand=changelog"))
+        self.assertEqual(one["changelog"]["histories"][0]["items"][0], {"field": "assignee", "to": "you"})
+        news = self.w.search("(comment ~ currentUser() OR assignee = currentUser()) AND updated >= -14d")
+        self.assertIn("MOB-218", [i["key"] for _, i in news])  # an OR: no filter by assignee
+
+    def test_bitbucket(self):
+        mine = json.loads(self.get("/bb/rest/api/1.0/dashboard/pull-requests?role=AUTHOR&state=OPEN&start=0&limit=100"))
+        review = json.loads(self.get("/bb/rest/api/1.0/dashboard/pull-requests?role=REVIEWER&state=OPEN&start=0&limit=100"))
+        self.assertEqual(sorted(p["id"] for p in mine["values"]), [318, 320])
+        self.assertEqual([p["id"] for p in review["values"]], [95])
+        p = mine["values"][0]
+        self.assertEqual(p["toRef"]["repository"]["project"]["key"], "PAY")
+        acts = json.loads(self.get("/bb/rest/api/1.0/projects/PAY/repos/payments-api/pull-requests/318/activities?start=0&limit=100"))
+        self.assertEqual(acts["values"][0]["comment"]["author"]["name"], "maya")
+        merge = json.loads(self.get("/bb/rest/api/1.0/projects/PAY/repos/payments-api/pull-requests/318/merge"))
+        self.assertFalse(merge["canMerge"])
+        stats = json.loads(self.get("/bb/rest/build-status/1.0/commits/stats/" + p["fromRef"]["latestCommit"]))
+        self.assertTrue(stats["successful"] or stats["inProgress"])
+
+    def test_calendar(self):
+        import datetime as dt
+        from mycenter.services import ical
+        u = lambda t: dt.datetime.fromtimestamp(t, dt.timezone.utc)
+        evs = ical.events(self.get("/calendar.ics"), u(self.now - 86400), u(self.now + 2 * 86400), "you@acme.example")
+        self.assertEqual({e["subject"] for e in evs}, {e["title"] for e in self.sc["calendar"]})
+
+    def test_nothing_real(self):  # DEMO-7
+        cfg = demo.sources("http://127.0.0.1:1", self.sc)
+        self.assertIsNone(cfg["github"])
+        urls = [cfg["bitbucket"]["url"]] + [x["url"] for x in cfg["jira"] + cfg["ical"]]
+        self.assertTrue(all(x.startswith("http://127.0.0.1:1/") for x in urls), urls)
+        for s in self.sc["sessions"]:
+            for url in s.get("prs", []):
+                self.assertTrue(url.startswith("{bitbucket}/") or "github.com/acme/" in url, url)
+
 if __name__ == "__main__":
     unittest.main()
