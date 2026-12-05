@@ -88,8 +88,10 @@ class Demo(unittest.TestCase):
         prs = self.get("/api/prs")
         self.assertEqual(prs["errors"], [])
         self.assertEqual({p["key"] for p in prs["mine"]}, {"bb:PAY/payments-api#318", "bb:PAY/payments-api#320", "gh:acme/payments-sdk#47"})
-        pay412 = next(s for s in self.state["live"] if s["name"].startswith("PAY-412"))
-        links = pay412.get("links") or {}
+        pay412 = lambda s: next(x for x in s["live"] if x["name"].startswith("PAY-412"))
+        # a session's links (its branch's PRs and build chains) are read in the background: wait for them
+        state = self.wait(lambda s: (pay412(s).get("links") or {}).get("prs") and (pay412(s).get("links") or {}).get("tc"), 90)
+        links = pay412(state).get("links") or {}
         self.assertIn("payments-api#318", [p["label"] for p in links.get("prs", [])])
         self.assertTrue(links.get("tc"))
 
