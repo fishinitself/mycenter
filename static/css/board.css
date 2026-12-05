@@ -1197,7 +1197,9 @@ a.rs-title:hover { text-decoration: underline; }
 .card .card-dots { position: absolute; top: 0; right: 16px; z-index: 2; font-size: 18px; line-height: 10px; height: 14px; padding: 0 12px 3px;
   background: var(--chip); border: 1px solid var(--line); border-top: 0; border-radius: 0 0 8px 8px; color: var(--fg); }
 .card .card-dots:hover { color: var(--fg); }
-.rs-row .rs-dots { flex: none; font-size: 13px; line-height: 1; padding: 0 3px; }
+/* the row's ⋯ takes no room of its own: on hover it stands where the age is, so the age reaches the panel's edge */
+.rs-row .rs-dots { position: absolute; right: 4px; top: 1px; height: 20px; font-size: 13px; line-height: 1; padding: 0 3px; }
+.rs-row:hover .ib-age, .rs-row:has(.rs-dots.on) .ib-age { visibility: hidden; }
 .cm-menu .cm-colors .sw { width: 16px; height: 16px; border-radius: 50%; border: 2px solid transparent; cursor: pointer; padding: 0; }
 .cm-menu .cm-colors .sw.on { border-color: var(--fg); }
 .ask-dlg { min-width: 360px; } .ask-dlg input { width: 100%; margin: 6px 0 10px; }
