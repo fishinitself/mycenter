@@ -353,6 +353,11 @@ function liveCard(s) {
     const parts = s.lane === "me" ? [recapBlock(s, rc), view === "huge" ? youLine(s) : null, nowBlock(s, lines, true)]
       : view === "small" ? [recapBlock(s, rc), s.lane === "busy" ? nowBlock(s, 1) : null]
       : [recapBlock(s, rc), view === "huge" ? youLine(s) : null, nowBlock(s, view === "huge" ? 3 : 1)];
+    if (view === "small") {  // CARD-9: no summary line; its signals in the state line
+      const sg = sigLine(ct), st = top.querySelector(".state");
+      if (sg && st) { const w = el("div", {class: "stline"}); st.before(w); w.append(st, sg); }  // the state's own text ticks, so beside it
+      return sessCard(s, [top, ...parts], color, isFront, cls);
+    }
     return sessCard(s, [top, ...parts, sumLine(ct, new Set())], color, isFront, cls);
   }
   const kids = [top, RECAPS.get(e.id) ? recapBlock(s, RECAPS.get(e.id)) : null];

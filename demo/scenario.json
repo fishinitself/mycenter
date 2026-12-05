@@ -422,11 +422,11 @@
    "turns": [
     {
      "at": "-22m",
-     "you": "PAY-420: show how many times we retried a payment on its page in the back office. The attempts come from PAY-412's payment_attempts table."
+     "you": "PAY-420: show how many times we retried a payment on its page in the back office. The attempts are in the payment_attempts table."
     },
     {
      "at": "-8m",
-     "claude": "PAY-412's payment_attempts table has all we need. I'm adding a 'Retries' row to the payment's page, with a tooltip that lists each attempt: its time and the gateway's answer.",
+     "claude": "The payment_attempts table has all we need. I'm adding a 'Retries' row to the payment's page, with a tooltip that lists each attempt: its time and the gateway's answer.",
      "tools": [
       [
        "Read",
@@ -442,7 +442,7 @@
    "prs": [],
    "recap": {
     "task": "PAY-420: the retry count on the payment's page",
-    "done": "The data is in PAY-412's attempts table",
+    "done": "The data is in the payment_attempts table",
     "next": "The Retries row and its tooltip, then a PR",
     "waits": "none"
    },
@@ -506,11 +506,11 @@
    "turns": [
     {
      "at": "-1h10m",
-     "you": "OPS-81: page us when gateway timeouts pass 2% for 5 minutes. Use the metric PAY-412 adds, payment_gateway_timeouts_total. Same style as the alerts from OPS-70."
+     "you": "OPS-81: page us when gateway timeouts pass 2% for 5 minutes. Use the new payment_gateway_timeouts_total metric. Same style as the alerts from OPS-70."
     },
     {
      "at": "-30m",
-     "claude": "Wrote the rule: the timeout rate over 5 minutes, paging above 2% and a warning above 1%. Added tests for both, and a link to the runbook's 'Gateway timeouts' section from DOCS-19.",
+     "claude": "Wrote the rule: the timeout rate over 5 minutes, paging above 2% and a warning above 1%. Added tests for both, and a link to the runbook's 'Gateway timeouts' section.",
      "tools": [
       [
        "Edit",
@@ -526,7 +526,7 @@
    "prs": [],
    "recap": {
     "task": "OPS-81: page when gateway timeouts pass 2% for 5 minutes",
-    "done": "Rule and tests written, linked to the DOCS-19 runbook",
+    "done": "Rule and tests written, linked to the runbook",
     "next": "Rule tests pass, then a PR to infra",
     "waits": "none"
    },
