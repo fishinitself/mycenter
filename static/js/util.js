@@ -254,7 +254,7 @@ function sumLine(s, embedded, tid = s.entry.id) {
     return el("span", {class: "sl-root"},
       url ? el("a", {href: url, target: "_blank", text: head, title: [r.label, r.title].filter(Boolean).join(" · "), class: r.me ? "me" : ""}) : el("span", {text: head}), r.kind === "pr" ? dot(r.ref) : null,
       r.title ? el("span", {class: "sl-t", text: r.title, title: r.title}) : null,  // shown where a row has room (the list)
-      ...(r.branches || []).map(b => el(b.url ? "a" : "span", {class: "sl-b sl-br", href: b.url || null, target: b.url ? "_blank" : null, text: "⎇ " + b.ref,
+      ...(r.branches || []).filter(b => !(r.kind === "task" && sameKey(b.ref, r.ref))).map(b => el(b.url ? "a" : "span", {class: "sl-b sl-br", href: b.url || null, target: b.url ? "_blank" : null, text: "⎇ " + b.ref,
         title: b.ref + (b.repo ? " · " + b.repo : "")})),
       ...r.prs.map(p => el("a", {class: "sl-b" + (p.me ? " me" : ""), href: p.ref, target: "_blank", text: "⇄ " + p.label}, dot(p.ref))),
       r.tc ? el("span", {class: "sl-b " + r.tc.cls, text: "TC " + r.tc.ic + (r.tc.of > 1 ? " " + r.tc.n + "/" + r.tc.of : "")}) : null);
@@ -265,6 +265,22 @@ function sumLine(s, embedded, tid = s.entry.id) {
   return el("div", {class: "sumline"},
     el("span", {class: "sl-roots"}, ...(sm.roots.length ? sm.roots.map(rootEl) : sm.done ? [] : [el("span", {class: "sl-none", text: t("noOwn")})])),
     el("span", {class: "sl-grp"}, ...grp));
+}
+// CARD-9: a branch named after its task (PAY-1-fix for PAY-1) says nothing the key does not
+const sameKey = (branch, key) => new RegExp("(^|[^A-Za-z0-9])" + key.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "(?!\\d)").test(branch || "");
+// CARD-9: the small view's signals, in the head's state line instead of a summary line: only what has a state (pull
+// requests with theirs, a red or running chain) or waits for me; null when there is none
+function sigLine(s) {
+  const sm = summary(s.tree || {roots: [], groups: {}}, new Set()), out = [];
+  const dot = u => { const p = PR_BY_URL.get(u); return p ? catDot(p) : null; };
+  const pr = (u, label, me) => el("a", {class: "sl-b" + (me ? " me" : ""), href: u, target: "_blank", text: "⇄ " + label}, dot(u));
+  for (const r of sm.roots) {
+    if (r.kind === "pr") out.push(pr(r.ref, "#" + ((r.ref.match(/(\d+)\/?$/) || [])[1] || r.label), r.me));
+    else if (r.me) out.push(el("span", {class: "sl-b me", text: (r.kind === "mail" ? "✉ " + r.label : "◆ " + r.ref), title: r.title || ""}));
+    for (const p of r.prs) out.push(pr(p.ref, p.label, p.me));
+    if (r.tc) out.push(el("span", {class: "sl-b " + r.tc.cls, text: "TC " + r.tc.ic + (r.tc.of > 1 ? " " + r.tc.n + "/" + r.tc.of : "")}));
+  }
+  return out.length ? el("span", {class: "sigs"}, ...out) : null;
 }
 // an object's title to the right of its key, its state in the tooltip (CARD-23)
 // CARD-23: a node's title; an issue its tracker has not says so, dimmed (a key named in passing that is no issue)

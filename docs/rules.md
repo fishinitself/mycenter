@@ -552,8 +552,10 @@ CARD-8. The objects form a tree. An own task is a root; under it its branch (its
         of its own. Then the groups: done (the finished roots, a closed issue or a merged or closed pull request, when
         there are two or more of them), with sessions of their own, mentions, hidden.
 CARD-9. The summary line shows the roots and what under them needs a look: a pull request or a question whose turn is
-        mine, a branch with no pull request yet, a red or running chain, and how many objects each group holds. It is the same in every view, the archive
-        included.
+        mine, a branch with no pull request yet (not one named after its task's key: the key says it), a red or running
+        chain, and how many objects each group holds. It is the same in every view, the archive included, but the small
+        one: there the card has no summary line, and what has a state (pull requests with theirs, a red or running
+        chain) or waits for me stands in the head's line, after the session's state.
 CARD-10. The open card shows the tree; each node and group folds. Every group is folded at first. What is open
          is kept in the browser.
 CARD-11. The objects M-1 gives a session are nodes of its tree, not blocks of their own; their turn raises the

@@ -73,9 +73,11 @@ in **⚙ Settings**, or ask Claude for any change later (`/mycenter:configure co
 - **Inside the sessions.** Each session can ask the board who already works on an issue, go to that session, or see
   what waits for you.
 
+![The map: the release session in focus, the tasks and the pull request it works on, and the sessions that share them](docs/images/map.png)
+
 <table><tr>
-<td width="32%"><img src="docs/images/radar.png" alt="The Radar: what needs you, in time, and the sessions feed under it"></td>
-<td><img src="docs/images/map.png" alt="The map: a session in focus, its issue, branch and build, and the sessions it shares an issue with"></td>
+<td width="30%"><img src="docs/images/radar.png" alt="The Radar: what needs you, in time, and the sessions feed under it"></td>
+<td><img src="docs/images/small.png" alt="Twelve sessions in the small view: four at work, three waiting for an answer, the rest done"></td>
 </tr></table>
 
 The pictures are the [demo](docs/guide.md#demo) (`python3 bin/demo.py`): a made-up team, nobody's real work.
@@ -92,6 +94,20 @@ The pictures are the [demo](docs/guide.md#demo) (`python3 bin/demo.py`): a made-
 - [The guide](docs/guide.md): install options, every part of the page, files, troubleshooting, tests.
 - [Every setting](docs/configuration.md).
 - [The rules the board follows](docs/rules.md), the spec its tests check.
+
+## Themes
+
+The board is dark and calm by default. If that gets dull, **⚙ Settings → General** has livelier themes:
+
+<table><tr>
+<td><img src="docs/images/theme-comic.png" alt="The Comic theme"><br>Comic</td>
+<td><img src="docs/images/theme-cyber.png" alt="The Cyberpunk theme"><br>Cyberpunk</td>
+</tr><tr>
+<td><img src="docs/images/theme-poster.png" alt="The Poster theme"><br>Poster</td>
+<td><img src="docs/images/theme-arena.png" alt="The Arena theme"><br>Arena</td>
+</tr></table>
+
+Light and plain ones are there too.
 
 ## License
 

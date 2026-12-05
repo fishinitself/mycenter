@@ -318,6 +318,11 @@ h2.sec:hover { color: var(--fg); }
 .card.v-small .top { flex-wrap: wrap; row-gap: 1px; }
 .card.v-small .top .name { flex: 1 1 0; min-width: 0; }
 .card.v-small .top .state { order: 10; flex: 0 0 100%; max-width: none; margin-left: 0; padding-left: 22px; font-size: 11.5px; }
+/* CARD-9: the small view's signals, after the state, in its line */
+.card.v-small .top .stline { order: 10; flex: 0 0 100%; display: flex; align-items: baseline; min-width: 0; padding-left: 22px; font-size: 11.5px; }
+.card.v-small .top .stline > .state { order: 0; flex: none; max-width: 100%; padding-left: 0; }
+.card.v-small .top .stline > .sigs { flex: 0 1 auto; min-width: 0; margin-left: 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.card.v-small .top .stline .sl-b { margin-left: 8px; }
 .state { margin-left: auto; font-size: 12px; white-space: nowrap; font-weight: 600; flex: none; max-width: 50%; overflow: hidden; text-overflow: ellipsis; }  /* a long state stops at half the row, the title keeps the rest */
 .lane-me .state { color: var(--me); } .lane-done .state { color: var(--done); } .lane-busy .state { color: var(--busy); }
 .meta { color: var(--muted); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -1197,6 +1202,7 @@ a.rs-title:hover { text-decoration: underline; }
 .card .now.md.head::before { top: auto; bottom: 0; background: linear-gradient(transparent, var(--fadebg, var(--card))); }
 .card .now.me { color: var(--fg); } .card .now .now-k { color: var(--me); font-weight: 600; }
 .card .now .now-in { font-size: 12px; margin-left: 6px; color: var(--muted); }
+.card:not(.open) .now.busy .now-step, .card:not(.open) .now.busy .now-step .now-in { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }  /* the step in one line, cut at its end (CARD-4) */
 .card .alerts { display: inline-flex; gap: 6px; align-items: center; margin-left: 4px; flex: none; }
 .card .al { display: inline-flex; align-items: center; gap: 2px; font-size: 11px; color: var(--muted); }
 .card .al svg.ic { width: 12px; height: 12px; }
