@@ -58,7 +58,8 @@ function nowBlock(s, lines, lastPara) {  // lastPara: only Claude's last paragra
     // Claude's words from before the last prompt are an earlier turn's: not shown under "You" (CARD-4)
     const fresh = !e.last_prompt_ts || tsSec(e.last_text_ts) >= tsSec(e.last_prompt_ts);
     const before = fresh ? (e.last_text || "").replace(/<\/?[a-z][\w-]*(\s[^<>]*)?>/gi, "").trim() : "";
-    return el("div", {class: "now md busy", style}, el("div", {class: "now-body"}, lines > 1 && before ? md(before.length > 3000 ? "…" + before.slice(-3000) : before) : null,
+    // the words above the step as far as the card has room (the step stays at the bottom, the words are cut above it)
+    return el("div", {class: "now md busy", style}, el("div", {class: "now-body"}, before ? md(before.length > 3000 ? "…" + before.slice(-3000) : before) : null,
       el("div", {class: "now-step"}, sp, " ", ...what(e.pending_tool || t("lbl_working"), e.pending_input))));
   }
   if (l.code === "permission") return el("div", {class: "now me", style}, el("span", {class: "now-k", text: t("nowPermission") + " "}), ...what(e.pending_tool || l.arg, e.pending_input));
