@@ -73,6 +73,10 @@ Then switch on what they feed:
 
 ## Pull requests
 
+**When `gh` already works** (discover shows it logged in) and no Bitbucket host was seen, there is nothing to choose:
+ask one question, "GitHub is available as <login>. Turn on PRs in Radar?" (Yes, recommended · Not now), and on yes
+switch PRs on. Offer Bitbucket only when discover saw a Bitbucket host or the user names one.
+
 - **GitHub**: through `gh` (`gh auth status`). Nothing to store.
 - **Bitbucket** (Server/Data Center): the login and a personal access token (Profile → Manage account → HTTP access tokens; read is enough). `schema bitbucket`.
 - Other hosts (GitLab, Gerrit, Azure DevOps) are not supported. Say so if the user names one.
