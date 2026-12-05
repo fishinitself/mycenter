@@ -165,7 +165,10 @@ W-1. The board picks the session in this order:
      3. a new session: started where the object's work belongs (its repository, a clone or a worktree, by the
         workspace settings), with the context and the task as its first message.
      The user can always choose otherwise: a new session instead of an existing one, or another session.
-     When more than one session fits a step, the board does not guess: the user picks one.
+     Among the sessions that work on the object, best first: live before closed; then the one most the object's own
+     (started for it or linked to it by hand, then named after it, then one that only wrote to it in its tracker); then
+     the latest. When more than one session fits a step alike, the board does not guess: the user picks one (a
+     Radar row's click then opens its menu instead of sending).
      On the board: the session button of a pull request, a mail or a list's item opens a menu of the sessions that
      work on it, best first; each one can be opened, or sent the context and the task; and a new session.
 W-1a. Every way the board takes an object into a session sends the context and the task, whichever session it is:

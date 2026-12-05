@@ -44,16 +44,18 @@ def handover(e, now=None, cfg=None):
     return bool(e.ctx) and e.ctx >= ctx_window(e.model, cfg) / 2
 
 
-def item(e, live):
-    """A session as the page shows it next to an object; a live one says how many days it is quiet (M-11)."""
-    return {"sid": e.id, "live": bool(live), "name": (live and live.get("name")) or e.title or e.ai_title,
+def item(e, live, rank=1):
+    """A session as the page shows it next to an object; a live one says how many days it is quiet (M-11). rank: how
+    strongly it works on the object (W-1): 3 started for it or linked by hand, 2 named after it, 1 only wrote to it."""
+    return {"sid": e.id, "live": bool(live), "rank": rank, "name": (live and live.get("name")) or e.title or e.ai_title,
             "tty": live and live.get("tty"), "app_id": live and live.get("app_id"), "status": live and live.get("status"),
             "last_ts": e.last_ts, "color": e.color, "quiet": quiet(e.last_ts) if live else 0,
             "handover": False if live else handover(e)}
 
 
 def best_first(items):
-    return sorted(items, key=lambda s: (s["live"], s["last_ts"] or ""), reverse=True)
+    """W-1: live first; then the session the object is most its own (rank); then the latest."""
+    return sorted(items, key=lambda s: (s["live"], s.get("rank", 1), s["last_ts"] or ""), reverse=True)
 
 
 def split(entries, live, works, mentions):
@@ -62,8 +64,9 @@ def split(entries, live, works, mentions):
     strong, mention = [], []
     for e in entries:
         lv = live.get(e.id)
-        if works(e, lv):
-            strong.append(item(e, lv))
+        w = works(e, lv)  # True, or a rank (W-1)
+        if w:
+            strong.append(item(e, lv, 1 if w is True else int(w)))
         elif mentions(e, lv):
             mention.append(item(e, lv))
     return best_first(strong), best_first(mention)
@@ -84,8 +87,13 @@ def key_in(key, text):
 def for_key(key, entries, live, linked):
     """An issue key: a session works on it when linked to it, or named after it, on its branch or started with it;
     it mentions it when the key only appears in its text."""
-    return split(entries, live, lambda e, lv: e.id in linked or key_in(key, named(lv and lv.get("name"), e.title, e.branch, e.first_prompt, getattr(e, "wrote", None))),
-                 lambda e, lv: key in (e.keys or []))
+    def works(e, lv):  # W-1: how strongly: started for it or linked (3), named after it (2), only wrote to it (1)
+        if e.id in linked:
+            return 3
+        if key_in(key, named(lv and lv.get("name"), e.title, e.branch, e.first_prompt)):
+            return 2
+        return 1 if key in (getattr(e, "wrote", None) or []) else 0
+    return split(entries, live, works, lambda e, lv: key in (e.keys or []))
 
 
 def own_sessions(sid, keys, st, live, index):

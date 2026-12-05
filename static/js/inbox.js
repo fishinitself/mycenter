@@ -472,7 +472,11 @@ function rsSent(k) {
 function rsGo(o, row) {
   const c = o.m || {}, ctx = {again: actionOf(o) === "review" && !!o.again}, ses = o.faded ? (c.sessions || []).filter(s => s.live) : c.sessions || [];
   if (c.join) return window.open(c.join, "_blank");
-  const live = ses.find(s => s.live), any = live || ses[0], news = (o.rk || o.key) + ":" + o.at;
+  // W-1: the board goes on its own only to the one session that is clearly the object's (live first, then by how
+  // strongly it works on it); with two alike it does not guess: the menu lists them, best first, and the user picks
+  const pool = ses.some(s => s.live) ? ses.filter(s => s.live) : ses, news = (o.rk || o.key) + ":" + o.at;
+  if (pool.length > 1 && (pool[0].rank || 1) <= (pool[1].rank || 1)) return rsMenu(o, row);
+  const live = pool[0] && pool[0].live ? pool[0] : null, any = pool[0];
   if (live && c.ask && !o.faded && !RS_SENT.has(news)) { rsSent(news); return Promise.resolve(c.ask(live.sid, ctx)).then(() => openSession(live)); }
   if (live) return openSession(live);
   if (any) return c.ask ? c.ask(any.sid, ctx) : openSession(any);
