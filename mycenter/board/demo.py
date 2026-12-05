@@ -84,7 +84,9 @@ def sources(mock, sc, root):
             "linear": [{"api_key": "demo-key", "name": sc.get("linear", {}).get("team", "Acme"), "days": 7}],
             "key_prefixes": sorted(sc.get("jira", {}).get("projects", {})),
             "prs": {"interval": 60}, "calendar": {}, "questions": {"days": 14},
-            "picker": [{"source": "jira", "show": "mine"}, {"source": "jira", "show": "sprint", "board": (sc.get("jira", {}).get("sprint") or {}).get("board", 1)}]}
+            "picker": [{"source": "jira", "show": "mine", "title": "My open tasks"},  # titled: not the demo server's host
+                       {"source": "jira", "show": "sprint", "title": "Sprint: " + (sc.get("jira", {}).get("sprint") or {}).get("name", "current"),
+                        "board": (sc.get("jira", {}).get("sprint") or {}).get("board", 1)}]}
 
 
 def tools(root, scenario, now, mock):
