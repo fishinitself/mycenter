@@ -133,13 +133,14 @@ try {
     click(t("rsResumeSession", "Old")); click(t("rsNewSession")); row.remove(); return calls.join(", ");
   })()`, "radar task");
   if (task !== "ask s1 true, new true") errors.push("the Radar's menu and the task (W-1a, W-3): " + task);
-  // RAD-11g: a row's click goes to its session with the task: live (handed it once a state), closed (resumed with it), new (a
-  // moment later, with Cancel); a meeting is joined; nowhere to go opens the menu
+  // RAD-11g: a row's click goes to its session with the task: live (handed it once a state, and once at a time: the second
+  // click while the first is on its way sends nothing), closed (resumed with it), new (a moment later, with Cancel); a
+  // meeting is joined; nowhere to go opens the menu
   const rsClicks = await ev(`(() => {
     const calls = [], os = openSession, ut = undoToast, wo = window.open;
     openSession = s => { calls.push("go " + s.sid); return Promise.resolve(true); };
     undoToast = (msg, go) => { calls.push("soon"); go(); }; window.open = u => calls.push("join " + u);
-    const m = ses => ({open: "rsOpenPr", sessions: ses, ask: (sid, c) => calls.push("ask " + sid + " " + !!(c && c.again)), fresh: c => calls.push("new " + !!(c && c.again))});
+    const m = ses => ({open: "rsOpenPr", sessions: ses, ask: (sid, c) => (calls.push("ask " + sid + " " + !!(c && c.again)), true), fresh: c => calls.push("new " + !!(c && c.again))});
     const row = o => { const r = rsRow({kind: "review", action: "review", key: "r#1", title: "T", url: "u", at: 5, rk: "k" + Math.random(), ...o}); document.body.append(r); return r; };
     const click = r => r.querySelector(".rs-title").dispatchEvent(new MouseEvent("click", {bubbles: true}));
     const live = row({again: true, m: m([{sid: "a", live: true}, {sid: "b", live: false}])});
@@ -151,7 +152,7 @@ try {
     click(row({faded: "done", m: m([{sid: "d", live: false}])})); const menu = !!document.querySelector(".cm-menu"); closeChipMenu();
     document.querySelectorAll(".rs-row").forEach(r => r.isConnected && r.parentNode === document.body && r.remove());
     return new Promise(res => setTimeout(() => { openSession = os; undoToast = ut; window.open = wo; res(calls.join(", ") + " | " + menu); }, 50)); })()`, "radar clicks");
-  if (rsClicks !== "ask a true, go a, ask e false, ask c false, soon, new true, join https://meet/x, go a, go e | true") errors.push("radar clicks (RAD-11g): " + rsClicks);
+  if (rsClicks !== "ask a true, ask e false, ask c false, soon, new true, join https://meet/x, go a, go e | true") errors.push("radar clicks (RAD-11g): " + rsClicks);
   // CARD-2: "Fill the screen": the cards share the room under the title and end above the window's edge; with more
   // cards they drop "Now", "You" and the summary line, down to the head, and the page scrolls past the minimum
   const fit = await ev(`(() => {

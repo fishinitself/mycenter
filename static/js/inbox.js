@@ -64,8 +64,21 @@ function prAskBtn(pr, primary) {
 function askDone(r, sessions, sid) {
   if (r.result === "in_app") return askInApp(r);
   const s = sid ? (sessions || []).find(x => x.sid === sid) : (sessions || [])[0];
-  toast(r.result === "queued_app" ? t("askQueuedApp") : r.result === "queued" ? (s && s.status === "busy" ? t("askQueued") : t("askSent"))
+  const name = (s && s.name) || t("session");
+  if (r.result === "queued") askWatch(r.sid || (s && s.sid), name);
+  toast(r.result === "queued_app" ? t("askQueuedApp") : r.result === "queued" ? t(s && s.status === "busy" ? "askBusyFor" : "askQueuedFor", name)
     : r.result === "resumed" ? t("askResumed") : openingMsg());
+}
+// a text queued for a live session's tab is typed in by the board once its input box is free (S-10): until then the
+// card shows it in its queue; the page says so when it has gone in, not before
+const ASK_WATCH = new Map();
+function askWatch(sid, name) { if (sid) ASK_WATCH.set(sid, {name, at: Date.now()}); }
+function askWatched(live) {
+  for (const [sid, w] of ASK_WATCH) {
+    const s = live.find(x => x.entry.id === sid), age = Date.now() - w.at;
+    if (!s || age > 600000) ASK_WATCH.delete(sid);
+    else if (age > 800 && !(s.pending || []).length) { ASK_WATCH.delete(sid); toast(t("askTyped", w.name)); }
+  }
 }
 async function prAsk(pr, cloneTo, sid, again) {  // sid: the session picked (W-1), "new", or none for the best one; again: RAD-2 review_again (W-3)
   const r = await api("/api/prs/ask", {key: pr.key, reasons: pr.reasons.map(prReason).join("; "), clone_to: cloneTo, sid, again: !!again}).catch(x => { toast(x.message); return null; });
@@ -210,15 +223,16 @@ function sessionMenuBtn(sessions, o, primary) {
 function mailAskBtn(m, primary) {
   return el("button", {class: (primary ? "primary " : "") + "mini-btn", text: t("prAsk"), onclick: ev => { ev.stopPropagation(); mailAsk(m); }});
 }
-function mailAsk(m, sid) {  // sid: the session picked (W-1), "new", or none for the best one
-    api("/api/mail/ask", {id: m.id, sid}).then(async r => {
+function mailAsk(m, sid) {  // sid: the session picked (W-1), "new", or none for the best one; true when the task went
+    return api("/api/mail/ask", {id: m.id, sid}).then(async r => {
       if (r.result === "choose_dir") {
         if (r.key) { openPicker(); await openCreate(r.key); $("jExtra").value = r.text; }
         else { $("nCwd").value = ""; $("nPlace").checked = true; $("nGo").dataset.key = ""; $("nName").value = (m.subject || "").slice(0, 80); $("nPrompt").value = r.text; $("dNew").showModal(); }
-        toast(t("needDir")); return;
+        toast(t("needDir")); return false;
       }
       askDone(r, m.sessions, sid);
-    }).catch(x => toast(x.message));
+      return true;
+    }).catch(x => { toast(x.message); return false; });
 }
 function renderMail() { if (MAIL) renderInbox(); }
 async function loadMail() { try { MAIL = await api("/api/mail"); renderMail(); refresh.local = true; await refresh(); refresh.local = false; } catch (_) {} }
@@ -321,11 +335,12 @@ const FEED_ICONS = {issue: "msg", slack: "msg", linear: "msg", list: "msg", jira
 function feedAskBtn(name, it, primary) {  // Claude about the item: in its repository when the board finds one, else pick a folder
   return el("button", {class: (primary ? "primary " : "") + "mini-btn", text: t("prAsk"), onclick: ev => { ev.stopPropagation(); feedAsk(name, it); }});
 }
-function feedAsk(name, it, sid) {  // sid: the session picked (W-1), "new", or none for the best one
-    api("/api/feed/ask", {feed: name, id: it.id, sid}).then(r => {
-      if (r.result === "choose_dir") { $("nCwd").value = ""; $("nPlace").checked = true; $("nGo").dataset.key = r.key || ""; $("nName").value = r.name || ""; $("nPrompt").value = r.text; $("dNew").showModal(); toast(t("needDir")); return; }
+function feedAsk(name, it, sid) {  // sid: the session picked (W-1), "new", or none for the best one; true when the task went
+    return api("/api/feed/ask", {feed: name, id: it.id, sid}).then(r => {
+      if (r.result === "choose_dir") { $("nCwd").value = ""; $("nPlace").checked = true; $("nGo").dataset.key = r.key || ""; $("nName").value = r.name || ""; $("nPrompt").value = r.text; $("dNew").showModal(); toast(t("needDir")); return false; }
       askDone(r, it.sessions, sid);
-    }).catch(x => toast(x.message));
+      return true;
+    }).catch(x => { toast(x.message); return false; });
 }
 function listSeen(it) {  // a list's item was opened: its news is not new any more; one that only came to me leaves the top (RAD-8)
   if (!it.fresh && !it.opens) return;
@@ -469,19 +484,42 @@ function rsSent(k) {
   RS_SENT.add(k);
   try { localStorage.setItem("mc.rsSent", JSON.stringify([...RS_SENT].slice(-300))); } catch (_) {}
 }
-function rsGo(o, row) {
-  const c = o.m || {}, ctx = {again: actionOf(o) === "review" && !!o.again}, ses = o.faded ? (c.sessions || []).filter(s => s.live) : c.sessions || [];
-  if (c.join) return window.open(c.join, "_blank");
+// what a click on a row does (RAD-11g): {act: "join" | "pick" | "send" | "go" | "resume" | "new" | "menu", s}
+function rsTarget(o) {
+  const c = o.m || {}, ses = o.faded ? (c.sessions || []).filter(s => s.live) : c.sessions || [];
+  if (c.join) return {act: "join"};
   // W-1: the board goes on its own only to the one session that is clearly the object's (live first, then by how
   // strongly it works on it); with two alike it does not guess: the menu lists them, best first, and the user picks
-  const pool = ses.some(s => s.live) ? ses.filter(s => s.live) : ses, news = (o.rk || o.key) + ":" + o.at;
-  if (pool.length > 1 && (pool[0].rank || 1) <= (pool[1].rank || 1)) return rsMenu(o, row);
-  const live = pool[0] && pool[0].live ? pool[0] : null, any = pool[0];
-  if (live && c.ask && !o.faded && !RS_SENT.has(news)) { rsSent(news); return Promise.resolve(c.ask(live.sid, ctx)).then(() => openSession(live)); }
-  if (live) return openSession(live);
-  if (any) return c.ask ? c.ask(any.sid, ctx) : openSession(any);
-  if (c.fresh && !o.faded) return undoToast(t("rsMaking", o.key ? rsKey(o) : o.title), () => c.fresh(ctx));
-  rsMenu(o, row);
+  const pool = ses.some(s => s.live) ? ses.filter(s => s.live) : ses;
+  if (pool.length > 1 && (pool[0].rank || 1) <= (pool[1].rank || 1)) return {act: "pick", n: pool.length};
+  const s = pool[0];
+  if (s && s.live) return {act: c.ask && !o.faded && !RS_SENT.has(rsNews(o)) ? "send" : "go", s};
+  if (s) return {act: c.ask ? "resume" : "go", s};
+  if (c.fresh && !o.faded) return {act: "new"};
+  return {act: "menu"};
+}
+const rsNews = o => (o.rk || o.key) + ":" + o.at, RS_FLIGHT = new Set();
+function rsTip(o) {  // the row's tip says where its click goes, with the session's name
+  const g = rsTarget(o), name = g.s && (g.s.name || g.s.sid.slice(0, 8));
+  const what = {join: t("rsJoinTip"), pick: t("rsTipPick", g.n), send: t("rsTipSend", name), go: t("rsTipGo", name),
+    resume: t("rsTipResume", name), new: t("rsTipNew"), menu: t("rsTipMenuOnly")}[g.act];
+  return what + (g.act === "join" ? "" : "\n" + t("rsTipMenu"));
+}
+async function rsGo(o, row) {
+  const c = o.m || {}, ctx = {again: actionOf(o) === "review" && !!o.again}, g = rsTarget(o);
+  if (g.act === "join") return window.open(c.join, "_blank");
+  if (g.act === "pick" || g.act === "menu") return rsMenu(o, row);
+  // the row counts as handed over only once the task went: a failed send leaves it to be sent again by the next click
+  if (g.act === "send") {  // once at a time: a second click while the first is on its way sends nothing
+    const k = rsNews(o);
+    if (RS_FLIGHT.has(k)) return;
+    RS_FLIGHT.add(k);
+    try { if (await c.ask(g.s.sid, ctx) === true) { rsSent(k); openSession(g.s); } } finally { RS_FLIGHT.delete(k); }
+    return;
+  }
+  if (g.act === "go") return openSession(g.s);
+  if (g.act === "resume") return c.ask(g.s.sid, ctx);
+  if (g.act === "new") return undoToast(t("rsMaking", o.key ? rsKey(o) : o.title), () => c.fresh(ctx));
 }
 function rsRow(o) {
   const link = o.url && !o.key;  // with no key, the title is the link
@@ -489,7 +527,7 @@ function rsRow(o) {
   const go = ev => { if (ev.target.closest("a,button") || String(getSelection())) return; closeChipMenu(); rsGo(o, ev.currentTarget); };
   const tip = [o.key !== rsKey(o) ? o.key : "", o.sub].filter(Boolean).join(" · ") || o.title;
   return el("div", {class: "rs-row a-" + actionOf(o) + (o.fresh ? " fresh" : "") + (o.faded ? " faded" : "") + (pvMoved(o) ? " pv-moved" : ""),
-    "data-rk": o.rk || null, title: tip + "\n\n" + t((o.m || {}).join ? "rsJoinTip" : "rsRowTip"), onclick: go, oncontextmenu: menu},
+    "data-rk": o.rk || null, title: tip + "\n\n" + rsTip(o), onclick: go, oncontextmenu: menu},
     el("div", {class: "rs-l1"}, el("span", {class: "rs-dot"}), el("span", {class: "ib-ic"}, icon(ACT_ICON[actionOf(o)])),
       o.key ? el("a", {class: "pk-key", href: o.url, target: "_blank", text: rsKey(o), onclick: () => o.seen && o.seen()}) : null,
       link ? el("a", {class: "rs-title", href: o.url, target: "_blank", text: o.title, onclick: () => o.seen && o.seen()})

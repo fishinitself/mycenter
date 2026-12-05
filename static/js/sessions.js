@@ -76,7 +76,8 @@ function replyTo(s) {
   const e = s.entry || {};
   askText(t("replyTo", s.name || e.title || e.ai_title || ""), "", text => api("/api/reply", {sid: e.id, text}).then(r => {
     if (r.result === "in_app") return askInApp(r);
-    toast(t(r.result === "queued" ? "askSent" : "saved"));
+    if (r.result === "queued") askWatch(e.id, s.name || e.title || t("session"));
+    toast(r.result === "queued" ? t(s.lane === "busy" ? "askBusyFor" : "askQueuedFor", s.name || e.title || t("session")) : t("saved"));
   }));
 }
 // "You": the user's last request, in one line

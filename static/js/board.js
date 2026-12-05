@@ -303,6 +303,7 @@ async function refresh() {
     document.title = (nMe ? `(${nMe}) ` : "") + "MY CENTER";
     renderPower(d.power, d.live.length);
     renderRecaps(d.recaps || [], d.live);
+    if (!refresh.local) askWatched(d.live);  // a queued text that has gone into its session's tab
     requestAnimationFrame(followFront);
   } catch (x) { toast(t("serverDown", x.message)); }
 }
