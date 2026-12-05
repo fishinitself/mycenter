@@ -2,6 +2,8 @@
 
 **One page for everything your Claude Code sessions, and your work, need from you.**
 
+![The board: Claude sessions with their recaps on the left; the Radar and the sessions feed on the right](docs/images/hero.png)
+
 For people who run many Claude Code sessions at once, in iTerm2, Terminal, tmux or the Claude app. MY CENTER is a local
 board in your browser that answers three questions at a glance:
 
@@ -46,6 +48,8 @@ in **⚙ Settings**, or ask Claude for any change later (`/mycenter:configure co
 
 ## Use it
 
+![A tour: the views (big, small, huge, list, fill the screen, the map) and the task picker](docs/images/tour.gif)
+
 - **Cards.** A click goes to the session's tab. A right click or ⋯ opens the menu: reply, show on the map, note,
   rename, color, snooze, close. Keys 1–6 switch the view: huge, big, small, list, the map of links, fill the screen.
 - **Radar.** A click on a line takes it to its session: the one already on it gets the task, or a new one starts.
@@ -55,6 +59,13 @@ in **⚙ Settings**, or ask Claude for any change later (`/mycenter:configure co
   left behind.
 - **Inside the sessions.** Each session can ask the board who already works on an issue, go to that session, or see
   what waits for you.
+
+<table><tr>
+<td width="32%"><img src="docs/images/radar.png" alt="The Radar: what needs you, in time, and the sessions feed under it"></td>
+<td><img src="docs/images/map.png" alt="The map: a session in focus, its issue, branch and build, and the sessions it shares an issue with"></td>
+</tr></table>
+
+The pictures are the [demo](docs/guide.md#demo) (`python3 bin/demo.py`): a made-up team, nobody's real work.
 
 ## Privacy
 
