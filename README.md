@@ -1,11 +1,24 @@
 # MY CENTER
 
-**One page for everything your Claude Code sessions, and your work, need from you.**
+**Run many Claude Code sessions at once without keeping them all in your head.**
 
 ![The board: Claude sessions with their recaps on the left; the Radar and the sessions feed on the right](docs/images/hero.png)
 
-For people who run many Claude Code sessions at once, in iTerm2, Terminal, tmux or the Claude app. MY CENTER is a local
-board in your browser that answers three questions at a glance:
+## Why
+
+Starting Claude Code sessions in parallel is easy; keeping them in your head is not. Each has its own task, its own state
+and maybe a question waiting for you, and around them runs the rest of the day: reviews, questions in Jira and Slack,
+mail, meetings. A few sessions at once were my limit, and they wore me out: most of the effort went into remembering
+where each one was and what was waiting, not into the work.
+
+MY CENTER keeps all of that on one page instead of in my head: which session waits for me, what it has done and what is
+next, and what else needs me, in order of time. Now I keep many more contexts going at once and end the day still
+standing.
+
+## What it does
+
+A local board in your browser for the sessions you run in iTerm2, Terminal, tmux or the Claude app. It answers three
+questions at a glance:
 
 - **Which session needs me?** Every live session is a card: waiting for you, working, or done. On top of it, a
   three-line recap of where it is: the task, what was done, what is next.
