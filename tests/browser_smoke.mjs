@@ -61,6 +61,16 @@ try {
   await sleep(4000);
   const title = await ev("document.querySelector('h1') && document.querySelector('h1').textContent", "title");
   if (title !== "MY CENTER") errors.push("the page did not render its header: " + title);
+  // CFG-14: a change of the sources says what it gave: the Radar checking, a source's error, what it holds; nothing for others
+  const ccGot = await ev(`(() => {
+    const r0 = LAST.radar.sources, ch = {ts: 10, changes: [{path: "prs"}]};
+    try {
+      LAST.radar.sources = [{name: "prs", ts: 0, failed: false}]; const a = ccResult(ch);
+      LAST.radar.sources = [{name: "prs", ts: 20, failed: false}]; const b = ccResult(ch), c = ccResult({ts: 10, changes: [{path: "theme"}]});
+      LAST.radar.sources = [{name: "prs", ts: 20, failed: true}]; const d = ccResult(ch);
+      return [a === t("ccRadarChecking"), b === t("ccRadarEmpty") || b.indexOf(t("ccRadarNow", "")) === 0, c === "", d === t("rsSourceError")].join();
+    } finally { LAST.radar.sources = r0; } })()`, "change result");
+  if (ccGot !== "true,true,true,true") errors.push("a change's result (CFG-14): " + ccGot);
   // RAD-15: guided onboarding, manual setup and the states of the source checks.
   const firstRadar = await ev("(" + (() => {
     const radar = LAST.radar, box = $("lNeeds"), status = $("ibTs");
