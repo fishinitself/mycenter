@@ -21,7 +21,7 @@ try { let th = localStorage.getItem("mc.theme"); if (!THEMES.includes(th)) th = 
 <header>
   <h1>MY CENTER</h1>
   <span class="qwrap"><input id="q" data-i18n-ph="searchPh" autocomplete="off"><button id="qClear" class="qclear" title="Esc">✕</button></span><span class="meta" id="qInfo"></span>
-  <span class="viewsw" style="margin-left:auto"><button id="vHuge" data-view="huge" data-i18n-title="viewHuge"></button><button id="vBig" data-view="big" data-i18n-title="viewBig"></button><button id="vSmall" data-view="small" data-i18n-title="viewSmall"></button><button id="vList" data-view="list" data-i18n-title="viewList"></button><button id="vFit" data-view="fit" data-i18n-title="viewFit"></button><button id="vMap" data-view="map" data-i18n-title="viewMap"></button></span>
+  <span class="viewsw"><button id="vHuge" data-view="huge" data-i18n-title="viewHuge"></button><button id="vBig" data-view="big" data-i18n-title="viewBig"></button><button id="vSmall" data-view="small" data-i18n-title="viewSmall"></button><button id="vList" data-view="list" data-i18n-title="viewList"></button><button id="vFit" data-view="fit" data-i18n-title="viewFit"></button><button id="vMap" data-view="map" data-i18n-title="viewMap"></button></span>
   <button id="bSide" data-i18n-title="sideTip"></button>
   <button id="bFull" data-i18n-title="fullScreen"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"/></svg></button>
   <button id="bPower" data-i18n-title="powerOffTip"></button>
@@ -40,7 +40,7 @@ try { let th = localStorage.getItem("mc.theme"); if (!THEMES.includes(th)) th = 
   </div>
   <aside class="colinbox no-rc">
     <div class="colsplit" id="colSplit" data-i18n-title="colSplitTip"></div>
-    <div class="ibhead"><h2><span data-i18n="needsMe"></span> <span class="n" id="nNeeds">0</span></h2><span class="meta" id="ibTs"></span><button id="ibRefresh" class="mini" data-i18n-title="ibRefresh">↻</button></div>
+    <div class="ibhead"><h2><span data-i18n="needsMe"></span> <span class="n" id="nNeeds"></span></h2><span class="meta" id="ibTs"></span><button id="ibRefresh" class="mini" data-i18n-title="ibRefresh">↻</button></div>
     <div class="ibscroll">
       <div class="rs" id="lNeeds"></div>
       <div class="rs-tails" id="rsTails"></div>

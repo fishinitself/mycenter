@@ -524,6 +524,18 @@ function rsTail(k, label, items) {
     el("button", {class: "rs-tail-h", title: how, onclick: flip}, el("span", {class: "rs-tail-ar", text: open ? "▾" : "▸"}), label, el("span", {class: "n", text: items.length})),
     ...(open ? [el("div", {class: "rs-tail-how", text: how}), ...[...items].sort((a, b) => (b.at || 0) - (a.at || 0)).map(o => rsRow(o))] : []));
 }
+function radarSetup(showHelp) {
+  return el("div", {class: "onb"},
+    el("div", {class: "onb-t", text: t("onbTitle")}),
+    showHelp ? el("div", {class: "meta", text: t("onbText")}) : null,
+    el("div", {class: "onb-actions"},
+      showHelp ? el("button", {class: "primary", text: t("onbBtn"), onclick: () => ccLaunch(t("onbAsk"), "first setup: no active Radar sources", true)}) : null,
+      el("button", {class: "mini", text: t("onbManual"), onclick: () => openSettings("sources").catch(x => toast(x.message))}),
+      showHelp ? el("button", {class: "mini", text: t("onbLater"), onclick: () => {
+        try { localStorage.setItem("mc.onbOff", "1"); } catch (_) {}
+        renderInbox();
+      }}) : null));
+}
 function renderInbox() {
   // the top search box filters the Radar too: key, title, author, link
   const q = $("q").value.trim().toLowerCase();
@@ -531,22 +543,28 @@ function renderInbox() {
   const now = Date.now() / 1000, since = now - radarDays() * 86400;
   const waiting = inboxNeeds().filter(hit), needs = waiting.filter(o => !o.old), olds = waiting.filter(o => o.old);
   const hideDone = !!(LAST && LAST.radar && LAST.radar.hide_done);  // RAD-13
-  $("nNeeds").textContent = needs.length; paintViewBtns();
+  const radar = LAST && LAST.radar, sources = radar && radar.sources;
+  const failed = sources && sources.some(s => s.failed);
+  const unread = !sources || sources.some(s => !s.ts);
+  const loadingRows = !q && radar && (radar.top || []).some(r => !r.old && !radarObj(r));
+  const inactive = sources && !sources.length && !CFGPROB.length;
+  $("nNeeds").textContent = !needs.length && (inactive || unread || failed || loadingRows) ? "" : needs.length;
+  paintViewBtns();
   // RAD-7: done and seen stay on the strip, faded, until they pass its end
   const shown = new Set(needs.map(o => o.did));
   const faded = hideDone ? [] : [...radarList("done").filter(o => !shown.has(o.did)).map(o => ({...o, faded: "done"})),
     ...allDismissed().filter(o => o.at >= since && !shown.has(o.did)).map(o => ({...o, faded: "seen"}))].filter(hit);
   const fadedIds = new Set(faded.map(o => o.did));
-  let onbOff = false; try { onbOff = localStorage.getItem("mc.onbOff") === "1"; } catch (_) {}
-  const onb = CFG && CFG.unconfigured && !onbOff ? el("div", {class: "onb"},
-    el("div", {class: "onb-t", text: t("onbTitle")}), el("div", {class: "meta", text: t("onbText")}),
-    el("div", {class: "row"}, el("button", {class: "primary", text: t("onbBtn"), onclick: () => ccLaunch(t("onbAsk"), "first setup: no sources are configured yet", true)}),
-      el("button", {class: "mini", text: t("onbLater"), onclick: () => { try { localStorage.setItem("mc.onbOff", "1"); } catch (_) {} renderInbox(); }}))) : null;
+  let onbOff = false;
+  try { onbOff = localStorage.getItem("mc.onbOff") === "1"; } catch (_) {}
   const pvBar = PREVIEW ? el("div", {class: "pv-bar"}, el("b", {text: t("pvBanner", PREVIEW.title)}), el("span", {text: PREVIEW.moved.size ? t("pvMoved", PREVIEW.moved.size) : t("pvNoMove")})) : null;
   const strip = [...needs, ...faded], visible = strip.filter(o => !RS_HIDE.has(actionOf(o)));
   $("rsLegend").replaceChildren(...(strip.length ? rsLegend(strip) : []));
-  $("lNeeds").replaceChildren(...[pvBar, onb,
-    ...(visible.length ? rsStrip(visible, now) : [el("div", {class: "empty", text: strip.length ? t("rsAllHidden") : t("ibClear")})])].filter(Boolean));
+  const emptyLabel = strip.length ? "rsAllHidden" : failed || CFGPROB.length ? "rsSourceError"
+    : unread || loadingRows ? "rsChecking" : q ? "nothingFound" : "ibClear";
+  const content = visible.length ? rsStrip(visible, now)
+    : [inactive ? radarSetup(!onbOff) : el("div", {class: "empty", text: t(emptyLabel)})];
+  $("lNeeds").replaceChildren(...[pvBar, ...content].filter(Boolean));
   // RAD-12: the tails: still waiting past the strip's end; what the model check dropped; marked seen and not on the strip
   const dropped = radarList("dropped").filter(o => !shown.has(o.did)).map(o => ({...o, faded: "dropped"})).filter(hit);
   const seen = allDismissed().filter(o => hit(o) && !fadedIds.has(o.did)).map(o => ({...o, faded: "seen"}));
@@ -560,8 +578,13 @@ function renderInbox() {
     PRS && PRS.errors.length && PRS.errors.join("; "), MAIL && MAIL.errors.length && MAIL.errors.join("; "),
     CAL && CAL.errors && CAL.errors.length && CAL.errors.join("; "),
     ...feedsOn().map(([, f]) => f.errors.length && f.errors.join("; "))].filter(Boolean);
-  $("ibTs").textContent = errs.join(" · ");
-  $("ibTs").title = errs.join("\n");  // the line is cut to fit: the whole error on hover
+  const checkedAt = !inactive && !unread && !failed && !errs.length ? Math.min(...sources.map(s => s.ts)) : 0;
+  const checked = checkedAt ? t("rsCheckedAt", new Date(checkedAt * 1000).toLocaleString(LANG, {
+    month: "short", day: "numeric", hour: "2-digit", minute: "2-digit",
+  })) : "";
+  const status = failed ? t("rsSourceError") : checked;
+  $("ibTs").textContent = errs.length ? errs.join(" · ") : status;
+  $("ibTs").title = errs.length ? errs.join("\n") : status;  // the line is cut to fit: the whole error on hover
   document.querySelector(".colinbox").classList.toggle("pv-on", !!PREVIEW);
   if (PV_HL) pvHighlight(PV_HL);
   if (errs.length) $("ibTs").append(" ", el("button", {class: "cc-btn", text: t("ccAsk"), title: t("ccErrTip"), onclick: () => ccLaunch(t("ccFixErr"), t("ccCtxErr", errs.join(" · ")))}));
