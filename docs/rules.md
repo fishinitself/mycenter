@@ -807,7 +807,12 @@ RAD-11g. A row is one line: the action's icon, the key, the title and the age. W
         (CARD-14): the live session that works on it is handed the task and gone to (once for each state of the row: a
         second click on the same row only goes there, something new on it sends the task again); else a closed one
         resumed with the task; else a new session with the task, started a moment later with a Cancel in
-        the toast. A meeting is joined instead. Where there is nowhere to go (a done row with no live session, a
+        the toast. The row's tip says beforehand what its click does and with which session. A row counts as handed
+        over only once the task went: after a failed send the next click sends it again. Handed over, it is kept with
+        the session that got the task: a later click goes to that session while it lives, even when another one ranks
+        first now (that one gets the task from the menu). A text for a live session's
+        tab is queued and typed in once its input box is free: the page says it is queued, and that it went in when it
+        has. A meeting is joined instead. Where there is nowhere to go (a done row with no live session, a
         meeting with no link) the click opens the menu. A right click, or the ⋯ that shows on hover, opens its menu:
         what the row wants and why in words on top, then who said what, then its items (RAD-11c), snooze in one line
         as on a card (CARD-15). The key and the title's link open the object. A faded row (done, seen) is the same,
