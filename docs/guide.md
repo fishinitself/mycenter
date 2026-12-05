@@ -26,7 +26,7 @@ python3 server.py
 
 Then open **http://127.0.0.1:7777**.
 
-- **The first start** indexes every transcript in `~/.claude/projects` into `~/.mycenter/index.json`. With a large history this takes a minute or two, and the page is served once it is done. Later starts read the index and update it incrementally.
+- **The first start** indexes every transcript in `~/.claude/projects` into `~/.mycenter/index.json`. With a large history this takes a minute or two; the page opens at once and says "Loading the Claude Code history…" with how far it has got, and the sessions show when it is done. Later starts read the index and update it incrementally.
 - **macOS permission.** The first time the board talks to iTerm2 or Terminal, macOS asks whether the app that started the server (Terminal, iTerm2, or `python3` for a LaunchAgent or the plugin) may control it. Allow it. You can change it later in System Settings → Privacy & Security → Automation.
 - **Stop** with Ctrl+C.
 - **Update** with `git pull` and a restart. Changes to `static/` need only a page reload.
@@ -322,7 +322,7 @@ session goes on.
 
 ## Troubleshooting
 
-- **The page does not open.** Check that `python3 server.py` is running and printed `MY CENTER: http://127.0.0.1:7777`. On the very first start it prints `indexing transcripts…` and serves the page when that is done.
+- **The page does not open.** Check that `python3 server.py` is running and printed `MY CENTER: http://127.0.0.1:7777`. On the very first start it prints `indexing transcripts…`; the page opens meanwhile and shows how far the index has got.
 - **"Go to" does nothing, new sessions do not open.** macOS has not allowed the server to control iTerm2 or Terminal. Allow it in System Settings → Privacy & Security → Automation.
 - **A new tab opens but says `claude: command not found`.** `claude` is not on the `PATH` of the shell the terminal starts.
 - **No PRs, questions or mail.** Open ⚙ Settings, press **Check** on the integration, and look at the error line under "Radar". With a LaunchAgent, check `PATH` and the credential variables, and look in `~/.mycenter/server.log`.

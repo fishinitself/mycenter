@@ -33,6 +33,12 @@ function toast(msg) {  // a message at the bottom: it rises in, stays 4 s and fa
 async function api(path, body) {
   const r = await fetch(path, body ? {method: "POST", headers: {"Content-Type": "application/json", "X-Token": TOKEN, "X-Lang": LANG}, body: JSON.stringify(body)} : {headers: {"X-Lang": LANG}});
   const d = await r.json().catch(() => ({}));
+  if (r.status === 503 && d.indexing) {  // the board is reading the sessions' history: say so, wait, ask again
+    const box = document.getElementById("lSess"), pr = d.progress, n = pr && pr[1] ? pr[0] + " / " + pr[1] : "";
+    if (box && !box.querySelector(".card")) box.replaceChildren(el("div", {class: "empty", text: t("loadingHistory", n)}));
+    await new Promise(res => setTimeout(res, 700));
+    return api(path, body);
+  }
   if (r.status === 403 && body) { toast(t("stalePage")); setTimeout(() => location.reload(), 800); }
   if (!r.ok) throw new Error(d.error || r.statusText);
   return d;
