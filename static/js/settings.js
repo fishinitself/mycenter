@@ -786,7 +786,8 @@ function fieldEl(f, obj) {
       const firstPRs = github && github.enabled !== false && !getP(obj, "prs") ? el("div", {class: "cc-easy"},
         el("span", {text: t("onbGithubHint")}),
         el("button", {class: "mini", text: t("onbGithubPRs"), onclick: () => {
-          setP(obj, "prs", {bitbucket: false});
+          const bb = f.kinds.find(k => k.key === "bitbucket");  // a non-empty section turns PRs on; Bitbucket's stay on if it is there
+          setP(obj, "prs", bb && shown(bb).length ? {interval: 60} : {bitbucket: false});
           STAB = "prs"; drawSettings();
         }})) : null;
       box.replaceChildren(...rows, ...(rows.length ? [] : [el("div", {class: "shint", text: t("setNoSources")})]),
