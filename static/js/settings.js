@@ -8,7 +8,8 @@ const SOURCE_KINDS = [
     W("prefixes", "fPrefixes", "csv", {hint: "h_prefixes", adv: true})]},
   {key: "bitbucket", label: "Bitbucket", test: "bitbucket", sub: g => hostOf(g.url), blank: {url: "", user: "", password: ""}, item: [
     W("url", "fUrl", "text", {hint: "h_bbUrl"}), W("user", "fUser", "text", {hint: "h_user", half: true}), W("password", "fPassword", "secret", {hint: "h_password", half: true})]},
-  {key: "github", label: "GitHub", test: "github", sub: g => g.cli, blank: {cli: "gh"}, item: [W("cli", "fCli", "text", {hint: "h_ghCli", half: true})]},
+  // the row says both: how the board reaches GitHub, and whether its PRs come to the Radar (on only with a "prs" section)
+  {key: "github", label: "GitHub", test: "github", sub: g => g.cli + (getP(SWORK, "prs") ? "" : " · " + t("ghPrsOff")), blank: {cli: "gh"}, item: [W("cli", "fCli", "text", {hint: "h_ghCli", half: true})]},
   {key: "teamcity", label: "TeamCity", many: true, test: "teamcity", sub: g => hostOf(g.url), blank: {url: "", cli: "teamcity"}, item: [
     W("url", "fUrl", "text", {hint: "h_tcUrl", half: true}), W("cli", "fCli", "text", {hint: "h_tcCli", half: true}),
     W("token", "fToken", "secret", {hint: "h_tcToken", adv: true})]},
@@ -744,7 +745,8 @@ function fieldEl(f, obj) {
     const stored = k => { const v = getP(obj, k.key); return Array.isArray(v) ? v : v && typeof v === "object" ? [v] : []; };
     const shown = k => {  // a source on by default (GitHub) shows its default until it is edited
       const v = stored(k), d = getP(SDEF, k.key);
-      return v.length || getP(obj, k.key) !== undefined || !d ? v : [clone(d)];
+      if (v.length || getP(obj, k.key) !== undefined || !d) return v;
+      return Array.isArray(d) ? d.map(clone) : [clone(d)];  // a list's default is its items: none for an empty one (no blank Jira row)
     };
     const keep = (k, it) => { if (getP(obj, k.key) === undefined) setP(obj, k.key, k.many ? [it] : it); };  // a shown default becomes the user's
     const remove = (k, it) => {
