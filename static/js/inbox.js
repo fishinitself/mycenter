@@ -560,11 +560,24 @@ function renderInbox() {
   const pvBar = PREVIEW ? el("div", {class: "pv-bar"}, el("b", {text: t("pvBanner", PREVIEW.title)}), el("span", {text: PREVIEW.moved.size ? t("pvMoved", PREVIEW.moved.size) : t("pvNoMove")})) : null;
   const strip = [...needs, ...faded], visible = strip.filter(o => !RS_HIDE.has(actionOf(o)));
   $("rsLegend").replaceChildren(...(strip.length ? rsLegend(strip) : []));
+  // RAD-10d: a filter left on says so above the strip, with what it hides and the way back
+  const hiddenN = needs.filter(o => RS_HIDE.has(actionOf(o))).length;
+  const filterBar = RS_HIDE.size && strip.length ? el("div", {class: "rs-filter"},
+    el("span", {text: t("rsOnly", RS_ACTIONS.filter(a => !RS_HIDE.has(a)).map(a => t("rsAct_" + a)).join(", "))}),
+    hiddenN ? el("span", {text: t("rsHiddenN", hiddenN)}) : null,
+    el("button", {class: "link", text: t("rsShowAll"), onclick: () => {
+      RS_HIDE = new Set(); try { localStorage.setItem("mc.rsHide", "[]"); } catch (_) {} renderInbox(); }})) : null;
+  // RAD-12: nothing new, but something still waits past the strip's end: say so, and open that tail in one click
+  const longLine = !needs.length && olds.length && !inactive ? el("div", {class: "empty rs-nonew"},
+    el("span", {text: t("rsNoNew")}),
+    el("button", {class: "link", text: t("rsLongN", olds.length), onclick: () => {
+      RS_TAILS.add("long"); try { localStorage.setItem("mc.rsTails", JSON.stringify([...RS_TAILS])); } catch (_) {} renderInbox();
+      const tl = document.querySelector(".rs-tail.open .rs-tail-h"); if (tl) tl.scrollIntoView({block: "nearest"}); }})) : null;
   const emptyLabel = strip.length ? "rsAllHidden" : failed || CFGPROB.length ? "rsSourceError"
     : unread || loadingRows ? "rsChecking" : q ? "nothingFound" : "ibClear";
   const content = visible.length ? rsStrip(visible, now)
-    : [inactive ? radarSetup(!onbOff) : el("div", {class: "empty", text: t(emptyLabel)})];
-  $("lNeeds").replaceChildren(...[pvBar, ...content].filter(Boolean));
+    : [inactive ? radarSetup(!onbOff) : longLine && !strip.length && emptyLabel === "ibClear" ? null : el("div", {class: "empty", text: t(emptyLabel)})];
+  $("lNeeds").replaceChildren(...[pvBar, filterBar, longLine, ...content].filter(Boolean));
   // RAD-12: the tails: still waiting past the strip's end; what the model check dropped; marked seen and not on the strip
   const dropped = radarList("dropped").filter(o => !shown.has(o.did)).map(o => ({...o, faded: "dropped"})).filter(hit);
   const seen = allDismissed().filter(o => hit(o) && !fadedIds.has(o.did)).map(o => ({...o, faded: "seen"}));

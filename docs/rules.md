@@ -793,7 +793,8 @@ RAD-10c. What kind of action a row wants is its icon and color (RAD-11d), not a 
 RAD-10d. A legend under the strip names each action with its icon and the count of its rows. As on the map (CARD-32):
         a click on one shows only that action's rows, a click on the only one shown shows all again, and with ⌘ or Ctrl
         a click adds it or takes it away. It is the viewer's own view: it changes nothing in the settings (RAD-13) and
-        nothing for the sessions' tool.
+        nothing for the sessions' tool. It holds over a reload, so a filter left on says so above the strip: the
+        actions shown, how many rows it hides, and "Show all".
 RAD-11. One form for an object that waits for me, wherever the board shows it: a row on the strip or in a tail, an
         object in a session card, a line in the answer of "what waits for me". The same parts in the same order: the
         action's icon, the object's key and title, one line of who and why (the model's words where it checked), the
@@ -828,7 +829,8 @@ RAD-12. Under the strip, its tails, each shown when it holds something: "Others 
         or asked of a team: who does what, "Pavel asked for changes"), "Waiting long" (still waits, past the strip's
         end), "Not an action" (the model check dropped it), "Later" (put off), "Seen" (marked seen, when it is not on the
         strip). Nothing else is under the strip. A review in "Others review" goes up to the strip when it becomes mine:
-        I am asked again myself, or a conversation asks me.
+        I am asked again myself, or a conversation asks me. With nothing new on the strip but something waiting long,
+        the Radar does not say that nothing waits: it says "No new actions" and how many wait long, which opens that tail.
 
 ### Settings
 

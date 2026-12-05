@@ -982,6 +982,11 @@ a.rs-title:hover { text-decoration: underline; }
 /* RAD-10d: the legend: each action; a click shows only it, as in Grafana and the map's legend */
 .rs-legend { display: flex; flex-wrap: wrap; gap: 0 2px; margin: 8px 0 0; padding-top: 6px; border-top: 1px solid var(--line); }
 .rs-legend:empty { display: none; }
+/* RAD-10d, RAD-12: a filter left on, and nothing new but something waiting long: one line above the strip */
+.rs-filter, .rs-nonew { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; margin: 0 0 6px; font-size: 12.5px; color: var(--muted); }
+.rs-filter > span:first-child { color: var(--fg); }
+.rs-filter .link, .rs-nonew .link { background: none; border: 0; padding: 0; color: var(--primary); font: inherit; cursor: pointer; }
+.rs-filter .link:hover, .rs-nonew .link:hover { text-decoration: underline; }
 /* REC-5: a session's recap on its card */
 .recap { font-size: 12.5px; line-height: 1.4; flex: none; }
 .rcp-l { overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }  /* done and next: two lines */
