@@ -161,6 +161,21 @@ class Sources(unittest.TestCase):
         body = self.w.ews(f'<m:GetItem><m:ItemIds><t:ItemId Id="{iid}" ChangeKey="{ck}"/></m:ItemIds></m:GetItem>')
         self.assertIn("meet.google.com", exchange.field(body, "Location") + exchange.field(body, "Body"))
 
+    def test_slack(self):  # DEMO-10: the board's own Slack source reads it, by MYCENTER_SLACK_API
+        import re
+        from mycenter.sources import slack
+        with mock.patch.dict(os.environ, {"MYCENTER_SLACK_API": self.base + "/slack/api/"}):
+            items = slack._poll_workspace({"token": "demo-token", "days": 3}, 0, [re.compile(r"\?")], self.now)
+        kinds = sorted(i["why"]["kind"] for i in items if i["group"] == "me")
+        self.assertEqual(kinds, ["dm", "mention", "thread"])
+
+    def test_linear(self):  # DEMO-10: the board's own Linear source reads it, by MYCENTER_LINEAR_API
+        import re
+        from mycenter.sources import linear
+        with mock.patch.dict(os.environ, {"MYCENTER_LINEAR_API": self.base + "/linear/graphql"}):
+            items = linear._poll_workspace({"api_key": "demo-key", "days": 7}, 0, [re.compile(r"\?")], self.now)
+        self.assertEqual(sorted((i["key"], i["group"]) for i in items), [("DES-14", "me"), ("DES-9", "assigned")])
+
     @unittest.skipUnless(shutil.which("curl"), "curl")
     def test_exchange_mail(self):  # DEMO-9: the board's own Exchange inbox reads it, through curl, with basic auth
         from mycenter.sources import mailboxes

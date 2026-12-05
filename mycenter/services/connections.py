@@ -280,7 +280,8 @@ class Slack(Connection):
     def call(token, method, **params):
         """One Web API call; raises SlackError with Slack's own error code."""
         data = urllib.parse.urlencode({k: v for k, v in params.items() if v is not None}).encode()
-        req = urllib.request.Request("https://slack.com/api/" + method, data=data,
+        base = os.environ.get("MYCENTER_SLACK_API") or "https://slack.com/api/"  # DEMO-10: the demo's own Slack
+        req = urllib.request.Request(base + method, data=data,
                                      headers={"Authorization": "Bearer " + token, "Content-Type": "application/x-www-form-urlencoded"})
         try:
             with urllib.request.urlopen(req, timeout=30) as r:
@@ -307,7 +308,8 @@ class Linear(Connection):
     API = "https://api.linear.app/graphql"
 
     def call(self, key, query, variables=None):
-        req = urllib.request.Request(self.API, data=json.dumps({"query": query, "variables": variables or {}}).encode(),
+        api = os.environ.get("MYCENTER_LINEAR_API") or self.API  # DEMO-10: the demo's own Linear
+        req = urllib.request.Request(api, data=json.dumps({"query": query, "variables": variables or {}}).encode(),
                                      headers={"Content-Type": "application/json", "Authorization": key})  # a personal key goes as it is
         with urllib.request.urlopen(req, timeout=30) as r:
             out = json.load(r)
