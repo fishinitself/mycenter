@@ -837,6 +837,18 @@ RAD-13. The Radar is set in Settings: each action (answer, review, my pull reque
         of event inside an action (RAD-2) are not set one by one.
 RAD-14. The board decides the top once, on the server: the page and the tool "what waits for me" (MCP-7) show the same.
 
+### First opening
+
+RAD-15. With no active sources, Radar explains what connecting sources adds and recommends guided setup.
+        Guided setup opens a Claude session with an onboarding prompt. The user chooses a language first, and
+        the conversation continues in that language. The user's first goal for Radar determines which sources
+        Claude offers to configure before optional settings. Manual setup lets the user configure sources directly.
+        The user can connect multiple sources, stop after any step, or defer setup and return later. Radar reports
+        progress and source failures. It reports that nothing needs attention after the active sources have been
+        checked successfully.
+RAD-16. The first-run and manual source setup workflows remain usable in a narrow embedded browser without
+        horizontal scrolling of the page or configuration form.
+
 ### The sessions feed
 
 REC-1. Under the Radar, in its own pane, a feed of what the sessions did: a recap of a session in three lines, written by

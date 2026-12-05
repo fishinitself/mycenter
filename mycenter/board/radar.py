@@ -228,7 +228,8 @@ def refs(r):
                      **({"soon": e["obj"].get("soon")} if e["kind"] == "cal" else {})}
     return {"top": [ref(e) for e in r["top"]], "seen": [ref(e) for e in r["seen"]], "done": [ref(e) for e in r.get("done", [])],
             "dropped": [ref(e) for e in r.get("dropped", [])], "others": [ref(e) for e in r.get("others", [])], "work": [ref(e) for e in r.get("work", [])], "later": [{**ref(e), "until": e["until"]} for e in r.get("later", [])],
-            "days": r.get("days", DAYS), "hide_done": bool(r.get("hide_done")), "check_error": r.get("check_error") or ""}
+            "days": r.get("days", DAYS), "hide_done": bool(r.get("hide_done")), "check_error": r.get("check_error") or "",
+            "sources": r.get("sources", [])}
 
 
 def load_journal():
@@ -259,22 +260,27 @@ def now_top(dismissed=None):
     from mycenter.sources import feed, lists, mail, meetings, prs
     if dismissed is None:
         dismissed = actions.load_state().get("dismissed") or {}
-    gen = [f for f in feed.feeds() if f.generic and f.enabled()]
+    generic = {f.name: f.snapshot() for f in feed.feeds() if f.generic and f.enabled()}
+    snapshots = {"prs": prs.snapshot(), "mail": mail.snapshot(), "calendar": meetings.snapshot(), **generic}
+    sources = [{"name": name, "ts": snap.get("ts", 0), "failed": bool(snap.get("errors"))}
+               for name, snap in snapshots.items() if snap.get("enabled")]
     from mycenter.settings import confgate
     days, hide_done, place = settings()
     later = actions.load_state().get("later") or {}
     from mycenter.board import checks, recaps
-    key = (confgate.mtime_version(), checks.version(), recaps.version(), repr(sorted(later.items())), int(time.time() // 60), repr(sorted((k, (v or {}).get("sig")) for k, v in dismissed.items())), prs.snapshot().get("ts"), mail.snapshot().get("ts"),
-           meetings.snapshot().get("ts"), lists.seen_version(), tuple((f.name, f.snapshot().get("ts")) for f in gen))
+    key = (confgate.mtime_version(), checks.version(), recaps.version(), repr(sorted(later.items())), int(time.time() // 60),
+           repr(sorted((k, (v or {}).get("sig")) for k, v in dismissed.items())), lists.seen_version(),
+           tuple((name, snap.get("ts")) for name, snap in snapshots.items()), sources)
     now = time.time()
     if _CACHE["key"] == key and now - _CACHE["at"] < TTL:
         return _CACHE["top"]
-    feeds = {f.name: views.feed_out(f.name, f.snapshot()) for f in gen}
+    feeds = {name: views.feed_out(name, snap) for name, snap in generic.items()}
     with _jlock:
         journal = load_journal()
         was = json.dumps(journal, sort_keys=True)
         r = top(views.pr_view(), views.mail_view(), views.calendar_view(), feeds, dismissed, now, journal, days, place, later, recaps.in_work)
-        r = {**r, "days": days, "hide_done": hide_done, "done": [] if hide_done else r["done"], "check_error": checks.error()}
+        r = {**r, "days": days, "hide_done": hide_done, "done": [] if hide_done else r["done"],
+             "check_error": checks.error(), "sources": sources}
         if json.dumps(journal, sort_keys=True) != was:
             save_journal(journal)
     _CACHE.update(key=key, at=now, top=r)

@@ -101,12 +101,16 @@ A LaunchAgent does not see the variables of your shell profile:
 
 It can also start, resume, rename, color and close sessions.
 
-**The quickest way to set up the rest is with Claude.** With the plugin, run `/mycenter:onboard` in any Claude
-session, or press the button that "Radar" offers while the board has no sources. Claude looks at this computer and your past
-sessions (repositories, issue trackers, code review, CI, tools), then goes part by part, most important first: language
-and where sessions open, where your tasks live (Jira, GitHub, Linear), code review (Bitbucket, GitHub), messages (Slack,
-mail), the calendar, CI (TeamCity), and lists of what you already keep in those sources (Jira filters and boards, mail
-folders and labels, Linear views). You answer mostly by picking options; passwords never go through the chat.
+On a fresh board, Radar offers **Set up with Claude** and **Set up manually** until it has an active feed.
+Radar shows when the first check is in progress, reports source errors, and shows the check time once all active feeds
+have checked successfully.
+For GitHub, use its **Check** button, then choose **Show GitHub PRs** and save.
+Settings → Radar has the controls for model checks and session recaps.
+
+**To set up with Claude**, use Radar's setup action or run `/mycenter:onboard` in a Claude session with the plugin.
+Choose a language first. Then, in that language, Claude asks what you want to see in Radar and uses what it finds
+on your computer and in past sessions to suggest sources. Once the first feed is working, you can finish or set up
+more sources and preferences. You answer mostly by picking options. Passwords stay out of the chat.
 
 **Or switch things on yourself in ⚙ Settings,** in the header (or copy `config.example.json` to the board's
 `config.json` and edit it):

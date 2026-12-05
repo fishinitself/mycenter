@@ -767,7 +767,11 @@ function fieldEl(f, obj) {
             testBtn(k.test, () => it), ccHere(() => d.querySelector("summary"), () => t("ccCtxItem", enText("tab_" + STAB), k.label, k.sub(it) || "new", spath)), chk,
             el("button", {class: "s-x", text: "✕", title: t("setRemove"), onclick: () => remove(k, it)}))),
         ...fieldsEl(k.item, it));
-      chk.onchange = () => { keep(k, it); if (chk.checked) delete it.enabled; else it.enabled = false; d.classList.toggle("off", !chk.checked); };
+      chk.onchange = () => {
+        keep(k, it);
+        if (chk.checked) delete it.enabled; else it.enabled = false;
+        if (k.key === "github") draw(); else d.classList.toggle("off", !chk.checked);
+      };
       d.addEventListener("toggle", () => d.open ? OPEN_ITEMS.add(it) : OPEN_ITEMS.delete(it));
       d.addEventListener("input", () => { keep(k, it); sub.textContent = k.sub(it) || ""; });
       d.addEventListener("change", () => keep(k, it));
@@ -778,7 +782,16 @@ function fieldEl(f, obj) {
       const free = f.kinds.filter(k => k.many || !shown(k).length);
       const menu = el("div", {class: "s-addmenu", hidden: ""}, ...free.map(k => el("button", {class: "chip", text: k.label, onclick: () => add(k)})));
       const addBtn = el("button", {class: "s-add", text: t("setAddSource"), onclick: () => { addBtn.hidden = true; menu.hidden = false; }});
-      box.replaceChildren(...rows, ...(rows.length ? [] : [el("div", {class: "shint", text: t("setNoSources")})]), ...(free.length ? [addBtn, menu] : []));
+      const github = shown(f.kinds.find(k => k.key === "github"))[0];
+      const firstPRs = github && github.enabled !== false && !getP(obj, "prs") ? el("div", {class: "cc-easy"},
+        el("span", {text: t("onbGithubHint")}),
+        el("button", {class: "mini", text: t("onbGithubPRs"), onclick: () => {
+          const bb = f.kinds.find(k => k.key === "bitbucket");  // a non-empty section turns PRs on; Bitbucket's stay on if it is there
+          setP(obj, "prs", bb && shown(bb).length ? {interval: 60} : {bitbucket: false});
+          STAB = "prs"; drawSettings();
+        }})) : null;
+      box.replaceChildren(...rows, ...(rows.length ? [] : [el("div", {class: "shint", text: t("setNoSources")})]),
+        ...[firstPRs, ...(free.length ? [addBtn, menu] : [])].filter(Boolean));
     };
     draw();
     return f.cc ? el("div", {}, wrap.querySelector(".cc-easy"), box) : box;  // its own row, with the line pointing to Claude above it
@@ -931,9 +944,9 @@ function prune(o, top = true) {  // drop empty objects left behind by cleared fi
   for (const k of Object.keys(o)) { o[k] = prune(o[k], false); if (!top && o[k] && typeof o[k] === "object" && !Array.isArray(o[k]) && !Object.keys(o[k]).length) delete o[k]; }
   return o;
 }
-async function openSettings() {
+async function openSettings(tab = "general") {
   const d = await api("/api/settings");
-  SWORK = clone(d.config) || {}; SVER = d.version; SDEF = d.defaults || {}; SINFO = d.sessions_info || {}; TSOURCES = d.task_sources || []; TSHOWS = d.task_shows || {}; WSINFO = d.workspace_info || {}; ARULES = (d.attention || {}).rules || []; ASTATES = (d.attention || {}).states || {}; MROBOTS = d.mail_robots || []; STAB = "general";
+  SWORK = clone(d.config) || {}; SVER = d.version; SDEF = d.defaults || {}; SINFO = d.sessions_info || {}; TSOURCES = d.task_sources || []; TSHOWS = d.task_shows || {}; WSINFO = d.workspace_info || {}; ARULES = (d.attention || {}).rules || []; ASTATES = (d.attention || {}).states || {}; MROBOTS = d.mail_robots || []; STAB = tab;
   const host = j => (j.url || "").replace(/^https?:\/\//, "").replace(/\/.*$/, "");
   const byName = Object.fromEntries((SWORK.jira || []).filter(j => j.name).map(j => [j.name, host(j)]));
   for (const g of SWORK.picker || []) if (byName[g.jira]) g.jira = byName[g.jira];

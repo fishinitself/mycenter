@@ -61,6 +61,68 @@ try {
   await sleep(4000);
   const title = await ev("document.querySelector('h1') && document.querySelector('h1').textContent", "title");
   if (title !== "MY CENTER") errors.push("the page did not render its header: " + title);
+  // RAD-15: guided onboarding, manual setup and the states of the source checks.
+  const firstRadar = await ev("(" + (() => {
+    const radar = LAST.radar, box = $("lNeeds"), status = $("ibTs");
+    const buttons = [...box.querySelectorAll("button")];
+    const fresh = box.textContent.includes(t("onbTitle")) && !box.textContent.includes(t("ibClear"))
+      && buttons.length === 3 && buttons[0].textContent === t("onbBtn") && buttons[1].textContent === t("onbManual")
+      && buttons[0].classList.contains("primary") && buttons.slice(1).every(b => b.classList.contains("mini"))
+      && buttons[2].textContent === t("onbLater");
+    const launch = ccLaunch;
+    let guided = false;
+    try {
+      ccLaunch = (prompt, context, onboard) => { guided = prompt === t("onbAsk") && onboard; };
+      buttons[0]?.click();
+    } finally { ccLaunch = launch; }
+    try {
+      radar.sources = [{name: "prs", ts: 0, failed: false}];
+      renderInbox();
+      const checking = box.textContent.includes(t("rsChecking"));
+      radar.sources[0].failed = true;
+      renderInbox();
+      const failed = box.textContent.includes(t("rsSourceError"));
+      radar.sources[0] = {name: "prs", ts: Date.now() / 1000, failed: false};
+      renderInbox();
+      const cleared = box.textContent.includes(t("ibClear")) && status.textContent.length > 0;
+      return [fresh, guided, checking, failed, cleared];
+    } finally { radar.sources = []; renderInbox(); }
+  }).toString() + ")()", "first-run Radar");
+  if (JSON.stringify(firstRadar) !== "[true,true,true,true,true]") errors.push("Radar should offer guided setup and distinguish the source check states");
+  const firstSource = await ev("(" + (async () => {
+    await openSettings("sources");
+    const show = Array.from($("sBody").querySelectorAll("button")).find(b => b.textContent === t("onbGithubPRs"));
+    if (!show) return false;
+    show.click();
+    const enabled = STAB === "prs" && SWORK.prs.bitbucket === false
+      && $("sBody").querySelector("input[type=checkbox]").checked;
+    $("dSettings").close();
+    return enabled;
+  }).toString() + ")()", "first source setup");
+  if (firstSource !== true) errors.push("First-run Sources should offer to show GitHub PRs");
+  // RAD-16: the first screen and Sources fit an embedded browser and a narrow viewport.
+  for (const width of [960, 360]) {
+    await cmd("Emulation.setDeviceMetricsOverride", {width, height: 900, deviceScaleFactor: 1, mobile: false});
+    const fits = await ev("(" + (async () => {
+      const root = document.documentElement, radar = document.querySelector(".colinbox"), sessions = document.querySelector(".colmain");
+      const card = $("lNeeds").querySelector(".onb"), firstAction = card.querySelector("button");
+      const inView = e => {
+        const r = e.getBoundingClientRect();
+        return r.width > 0 && r.left >= 0 && r.right <= root.clientWidth;
+      };
+      const boardFits = root.scrollWidth === root.clientWidth
+        && radar.getBoundingClientRect().bottom <= sessions.getBoundingClientRect().top
+        && firstAction.getBoundingClientRect().left === card.querySelector(".onb-t").getBoundingClientRect().left
+        && [$("q"), ...document.querySelectorAll("header button"), ...card.querySelectorAll("button")]
+          .filter(b => b.getClientRects().length).every(inView);
+      await openSettings("sources");
+      const form = $("sBody"), sourcesFit = inView($("dSettings")) && form.scrollWidth <= form.clientWidth;
+      $("dSettings").close();
+      return {boardFits, sourcesFit};
+    }).toString() + ")()", "narrow first-run layout");
+    if (!fits?.boardFits || !fits.sourcesFit) errors.push("First-run layout at " + width + " px: " + JSON.stringify(fits));
+  }
+  await cmd("Emulation.setDeviceMetricsOverride", {width: 1400, height: 900, deviceScaleFactor: 1, mobile: false});
   for (const v of ["huge", "big", "small", "list", "map", "fit"]) { await ev(`setView(${JSON.stringify(v)})`, "view " + v); await sleep(150); }
   // W-1a, W-3: the Radar's menu resumes a closed session with the task, and a review that waits again says so to it
   const task = await ev(`(() => {
