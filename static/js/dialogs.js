@@ -238,8 +238,10 @@ $("bSettings").onclick = () => openSettings().catch(x => toast(x.message));
 // power: close every session (busy ones once Claude finishes) and open them all again later, in their tab order
 function renderPower(po, nLive) {
   const b = $("bPower");
-  b.replaceChildren(icon("power")); b.classList.toggle("off", !!po); b.title = t(po ? "powerOnTip" : "powerOffTip");
-  b.disabled = !po && !nLive;
+  // by the sessions' title, in words: it closes the sessions (and can open them again), it does not switch the board off;
+  // while they are switched off, the bar under the title has "Switch on"
+  b.replaceChildren(icon("power"), el("span", {text: t("powerOffLbl")})); b.title = t("powerOffTip");
+  b.hidden = !!po || !nLive;
   const bar = $("powerBar");
   bar.hidden = !po;
   if (!po) return bar.replaceChildren();
