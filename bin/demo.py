@@ -51,7 +51,8 @@ def main():
         sys.exit(f"port {a.port + 1} (the demo's sources) is taken: --port another")
     _, mock = demo_mock.serve(sc, now, a.port + 1)  # DEMO-6: Jira, Bitbucket and the calendar of the world
     w = demo.build(a.dir, pids, now=now, mock=mock)
-    env = {**os.environ, "MYCENTER_HOME": w["data"], "MYCENTER_CLAUDE_HOME": w["claude"], "MYCENTER_PORT": str(a.port)}
+    env = {**os.environ, "MYCENTER_HOME": w["data"], "MYCENTER_CLAUDE_HOME": w["claude"], "MYCENTER_PORT": str(a.port),
+           "MYCENTER_SLACK_API": mock + "/slack/api/", "MYCENTER_LINEAR_API": mock + "/linear/graphql"}  # DEMO-10
     procs.append(subprocess.Popen([sys.executable, os.path.join(ROOT, "server.py")], env=env, start_new_session=True))
     for _ in range(120):
         if not free(a.port):

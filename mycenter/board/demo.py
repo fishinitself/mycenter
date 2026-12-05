@@ -80,6 +80,8 @@ def sources(mock, sc, root):
             "ical": [{"url": mock + "/calendar.ics", "name": "Personal", "email": f"{me}@acme.example"}],
             "exchange": {"ews_url": mock + "/ews/exchange.asmx", "auth": "basic", "user": me, "password": "demo"},  # DEMO-9: basic, as curl's NTLM wants a real handshake
             "mail": {},
+            "slack": [{"token": "demo-token", "name": sc.get("slack", {}).get("team", "Acme"), "days": 3}],  # DEMO-10: on the demo's server by MYCENTER_SLACK_API
+            "linear": [{"api_key": "demo-key", "name": sc.get("linear", {}).get("team", "Acme"), "days": 7}],
             "key_prefixes": sorted(sc.get("jira", {}).get("projects", {})),
             "prs": {"interval": 60}, "calendar": {}, "questions": {"days": 14},
             "picker": [{"source": "jira", "show": "mine"}, {"source": "jira", "show": "sprint", "board": (sc.get("jira", {}).get("sprint") or {}).get("board", 1)}]}

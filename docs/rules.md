@@ -895,6 +895,8 @@ DEMO-7. The demo reaches no real system: every source in its config is its own s
 DEMO-9. The demo's server also plays Exchange Web Services: the inbox (people's mail to me and to the team, a robot's
         notification), the work calendar with meeting bodies; an iCal calendar is the personal one. Its Exchange uses
         basic authentication, as curl's NTLM needs a real handshake.
+DEMO-10. The demo's server also plays Slack's Web API and Linear's GraphQL API; the board reaches them there because
+        MYCENTER_SLACK_API and MYCENTER_LINEAR_API (set by bin/demo.py, and by tests) replace their public addresses.
 DEMO-8. The demo plays GitHub and TeamCity with stand-ins for their command line tools (`gh`, `teamcity`), which the
         board finds by its config's "cli" as it finds the real ones; they answer the calls the board makes from the
         scenario's "github" and "teamcity". The live sessions work in folders of the demo's world (`~/.mycenter-demo`

@@ -229,6 +229,65 @@ class World:
                 f'<m:{op}ResponseMessage ResponseClass="Success"><m:ResponseCode>NoError</m:ResponseCode>{inner}'
                 f'</m:{op}ResponseMessage></m:ResponseMessages></m:{op}Response></s:Body></s:Envelope>')
 
+    # ---- Slack (DEMO-10): its Web API methods the board calls, under /slack/api/
+    def slack(self, method, q):
+        s = self.sc.get("slack", {})
+        me, users = s.get("me", "U0YOU"), s.get("users", {})
+        ts = lambda rel: f"{self.t(rel):.6f}"
+        msg = lambda m: {"type": "message", "user": m["who"], "text": m["text"], "ts": ts(m["at"])}
+        link = lambda ch, t: f"{self.base}/slack/archives/{ch}/p{t.replace('.', '')}"
+        if method == "auth.test":
+            return {"ok": True, "user_id": me, "user": users.get(me, "you"), "team": s.get("team", "Acme"), "team_id": "T0DEMO",
+                    "url": self.base + "/slack/"}
+        if method == "users.info":
+            name = users.get(q.get("user"), q.get("user"))
+            return {"ok": True, "user": {"id": q.get("user"), "name": name, "real_name": self.people.get(name, name),
+                                         "profile": {"display_name": self.people.get(name, name)}}}
+        if method == "conversations.list":
+            return {"ok": True, "channels": [{"id": d["id"], "is_im": True, "user": d["with"]} for d in s.get("dms", [])]}
+        if method == "conversations.history":
+            d = next((d for d in s.get("dms", []) if d["id"] == q.get("channel")), None)
+            return {"ok": True, "messages": [msg(m) for m in reversed((d or {}).get("messages", []))]}
+        if method == "conversations.replies":
+            for c in s.get("channels", []):
+                for m in c["messages"]:
+                    if c["id"] == q.get("channel") and ts(m["at"]) == q.get("ts"):
+                        return {"ok": True, "messages": [msg(m)] + [{**msg(r), "thread_ts": ts(m["at"])} for r in m.get("replies", [])]}
+            return {"ok": True, "messages": []}
+        if method == "search.messages":
+            query, out = q.get("query", ""), []
+            for c in s.get("channels", []):
+                for m in c["messages"]:
+                    hit = (query.startswith(f"<@{me}>") and f"<@{me}>" in m["text"] and m["who"] != me) or \
+                          (query.startswith(f"from:<@{me}>") and m["who"] == me)
+                    if hit:
+                        out.append({**msg(m), "channel": {"id": c["id"], "name": c["name"]}, "permalink": link(c["id"], ts(m["at"]))})
+            return {"ok": True, "messages": {"matches": out}}
+        return {"ok": False, "error": "unknown_method"}
+
+    # ---- Linear (DEMO-10): its one query, under /linear/graphql
+    def linear(self, query):
+        lin = self.sc.get("linear", {})
+        v = lin.get("viewer", {"id": "lin-you", "name": "You", "displayName": "you"})
+        if "notifications" not in query:
+            return {"data": {"viewer": v, "organization": {"name": "Acme"}}}
+        url = lambda i: f"{self.base}/linear/acme/issue/{i['identifier']}"
+        nodes = []
+        for k, n in enumerate(lin.get("notifications", [])):
+            i = n["issue"]
+            nodes.append({"id": f"notif-{k}", "type": n["type"], "createdAt": jira_time(self.t(n["at"])).replace(".000+0000", ".000Z"),
+                          "readAt": None, "archivedAt": None, "snoozedUntilAt": None, "actor": {"name": n.get("actor")},
+                          "issue": {"id": i["id"], "identifier": i["identifier"], "title": i["title"], "url": url(i),
+                                    "state": {"type": i.get("state", "started")}, "assignee": None, "creator": None,
+                                    "comments": {"nodes": [{"body": c["body"], "createdAt": jira_time(self.t(c["at"])).replace(".000+0000", ".000Z"),
+                                                            "user": {"id": "lin-" + c["who"].split()[0].lower(), "name": c["who"]}, "botActor": None}
+                                                           for c in i.get("comments", [])]}},
+                          "comment": n.get("comment") and {"body": n["comment"]["body"], "url": url(i), "user": {"name": n["comment"]["user"]}}})
+        assigned = [{"id": a["id"], "identifier": a["identifier"], "title": a["title"], "url": url(a),
+                     "updatedAt": jira_time(self.t(a["updated"])).replace(".000+0000", ".000Z"), "state": {"name": a["state"]}}
+                    for a in lin.get("assigned", [])]
+        return {"data": {"viewer": v, "notifications": {"nodes": nodes}, "issues": {"assignedIssues": {"nodes": assigned}}}}
+
     # ---- iCal: the personal calendar
     def ics(self):
         lines = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//MY CENTER demo//EN"]
@@ -256,9 +315,18 @@ def serve(sc, now, port, host="127.0.0.1"):
         def log_message(self, *a):
             pass
 
+        def answer(self, body, ctype="application/json"):
+            self.send_response(200)
+            self.send_header("Content-Type", ctype)
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
         def do_GET(self):
             u = urllib.parse.urlsplit(self.path)
             qs = dict(urllib.parse.parse_qsl(u.query))
+            if u.path.startswith("/slack/api/"):
+                return self.answer(json.dumps(world.slack(u.path[len("/slack/api/"):], qs)).encode())
             if u.path == "/calendar.ics":
                 body, ctype = world.ics().encode(), "text/calendar; charset=utf-8"
             else:
@@ -280,7 +348,12 @@ def serve(sc, now, port, host="127.0.0.1"):
         def do_POST(self):
             n = int(self.headers.get("Content-Length") or 0)
             body = self.rfile.read(n).decode("utf-8", "replace")
-            if urllib.parse.urlsplit(self.path).path != "/ews/exchange.asmx":
+            path = urllib.parse.urlsplit(self.path).path
+            if path.startswith("/slack/api/"):
+                return self.answer(json.dumps(world.slack(path[len("/slack/api/"):], dict(urllib.parse.parse_qsl(body)))).encode())
+            if path == "/linear/graphql":
+                return self.answer(json.dumps(world.linear((json.loads(body or "{}") or {}).get("query", ""))).encode())
+            if path != "/ews/exchange.asmx":
                 self.send_response(404)
                 self.end_headers()
                 return

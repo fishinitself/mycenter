@@ -870,5 +870,95 @@
    "subject": "[JIRA] (PAY-420) Show the retry count on the payment's page",
    "body": "Maya Chen assigned PAY-420 to you."
   }
- ]
+ ],
+ "slack": {
+  "me": "U0YOU",
+  "team": "Acme",
+  "users": {
+   "U0YOU": "you",
+   "U0LEO": "leo",
+   "U0AIKO": "aiko",
+   "U0TOMAS": "tomas"
+  },
+  "dms": [
+   {
+    "id": "D0LEO",
+    "with": "U0LEO",
+    "messages": [
+     {
+      "who": "U0LEO",
+      "at": "-28m",
+      "text": "hey, did you see my mail about the refunds? support keeps asking me, can you give me an ETA?"
+     }
+    ]
+   }
+  ],
+  "channels": [
+   {
+    "id": "C0PAY",
+    "name": "payments",
+    "messages": [
+     {
+      "who": "U0AIKO",
+      "at": "-2h",
+      "text": "<@U0YOU> the gateway timeout alert fired twice last night. Is it the same thing as PAY-412?",
+      "replies": []
+     },
+     {
+      "who": "U0YOU",
+      "at": "-21h",
+      "text": "Deploying the reconciliation index now (OPS-77).",
+      "replies": [
+       {
+        "who": "U0TOMAS",
+        "at": "-9h",
+        "text": "01:58 last night, nice. Could you post the before/after timings in the incident doc?"
+       }
+      ]
+     }
+    ]
+   }
+  ]
+ },
+ "linear": {
+  "viewer": {
+   "id": "lin-you",
+   "name": "You",
+   "displayName": "you"
+  },
+  "team": "Design",
+  "notifications": [
+   {
+    "type": "issueMention",
+    "at": "-1h20m",
+    "actor": "Aiko Tanaka",
+    "issue": {
+     "id": "lin-14",
+     "identifier": "DES-14",
+     "title": "Error states of the new checkout",
+     "state": "started",
+     "comments": [
+      {
+       "who": "Aiko Tanaka",
+       "at": "-1h20m",
+       "body": "@you which errors can the payment form get from the gateway? I need the list to write the copy."
+      }
+     ]
+    },
+    "comment": {
+     "body": "@you which errors can the payment form get from the gateway? I need the list to write the copy.",
+     "user": "Aiko Tanaka"
+    }
+   }
+  ],
+  "assigned": [
+   {
+    "id": "lin-9",
+    "identifier": "DES-9",
+    "title": "Review the payment receipt email",
+    "state": "Todo",
+    "updated": "-2d"
+   }
+  ]
+ }
 }
