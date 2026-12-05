@@ -140,12 +140,37 @@ class Sources(unittest.TestCase):
         stats = json.loads(self.get("/bb/rest/build-status/1.0/commits/stats/" + p["fromRef"]["latestCommit"]))
         self.assertTrue(stats["successful"] or stats["inProgress"])
 
-    def test_calendar(self):
+    def test_calendar(self):  # the personal calendar is iCal; the work one is Exchange's
         import datetime as dt
         from mycenter.services import ical
         u = lambda t: dt.datetime.fromtimestamp(t, dt.timezone.utc)
         evs = ical.events(self.get("/calendar.ics"), u(self.now - 86400), u(self.now + 2 * 86400), "you@acme.example")
-        self.assertEqual({e["subject"] for e in evs}, {e["title"] for e in self.sc["calendar"]})
+        self.assertEqual({e["subject"] for e in evs}, {e["title"] for e in self.sc["calendar"] if e.get("source") == "ical"})
+
+    def test_exchange_calendar(self):  # DEMO-9
+        import re
+        from mycenter.services import exchange
+        a, b = (time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(self.now + d)) for d in (-86400, 2 * 86400))
+        out = self.w.ews(f'<m:FindItem Traversal="Shallow"><m:CalendarView StartDate="{a}" EndDate="{b}"/>'
+                         '<m:ParentFolderIds><t:DistinguishedFolderId Id="calendar"/></m:ParentFolderIds></m:FindItem>')
+        items = re.findall(r"<t:CalendarItem>(.*?)</t:CalendarItem>", out, re.S)
+        self.assertEqual({exchange.field(x, "Subject") for x in items}, {e["title"] for e in self.sc["calendar"] if e.get("source", "exchange") == "exchange"})
+        invite = next(x for x in items if exchange.field(x, "Subject") == "Release planning")
+        self.assertEqual(exchange.field(invite, "MyResponseType"), "NoResponseReceived")
+        iid, ck = exchange.item_id(items[1])
+        body = self.w.ews(f'<m:GetItem><m:ItemIds><t:ItemId Id="{iid}" ChangeKey="{ck}"/></m:ItemIds></m:GetItem>')
+        self.assertIn("meet.google.com", exchange.field(body, "Location") + exchange.field(body, "Body"))
+
+    @unittest.skipUnless(shutil.which("curl"), "curl")
+    def test_exchange_mail(self):  # DEMO-9: the board's own Exchange inbox reads it, through curl, with basic auth
+        from mycenter.sources import mailboxes
+        box = mailboxes.ExchangeBox({"ews_url": self.base + "/ews/exchange.asmx", "auth": "basic", "user": "you", "password": "demo"})
+        total, msgs, _ = box.fetch(20)
+        self.assertEqual(total, len(self.sc["mail"]))
+        leo = next(m for m in msgs if m["from"] == "Leo Novak")
+        self.assertIn("you", leo["to"])
+        self.assertIn("double refunds", box.bodies([(leo["id"], leo["ck"])])[leo["id"]])
+        self.assertEqual(box.my_names(), ["you"])
 
     def test_nothing_real(self):  # DEMO-7: its own server and its own tools, never the user's gh or teamcity
         cfg = demo.sources("http://127.0.0.1:1", self.sc, "/demo")

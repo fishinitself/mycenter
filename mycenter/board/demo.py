@@ -77,7 +77,9 @@ def sources(mock, sc, root):
             "teamcity": [{"url": mock + "/tc", "cli": os.path.join(root, "bin", "teamcity")}],
             "jira": [{"url": mock + "/jira", "user": me, "password": "demo"}],
             "bitbucket": {"url": mock + "/bb", "user": me, "password": "demo"},
-            "ical": [{"url": mock + "/calendar.ics", "name": "Work", "email": f"{me}@acme.example"}],
+            "ical": [{"url": mock + "/calendar.ics", "name": "Personal", "email": f"{me}@acme.example"}],
+            "exchange": {"ews_url": mock + "/ews/exchange.asmx", "auth": "basic", "user": me, "password": "demo"},  # DEMO-9: basic, as curl's NTLM wants a real handshake
+            "mail": {},
             "key_prefixes": sorted(sc.get("jira", {}).get("projects", {})),
             "prs": {"interval": 60}, "calendar": {}, "questions": {"days": 14},
             "picker": [{"source": "jira", "show": "mine"}, {"source": "jira", "show": "sprint", "board": (sc.get("jira", {}).get("sprint") or {}).get("board", 1)}]}

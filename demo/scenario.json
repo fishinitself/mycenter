@@ -710,6 +710,13 @@
    "minutes": 60,
    "organizer": "leo",
    "invite": true
+  },
+  {
+   "title": "Dentist",
+   "start": "+1d6h",
+   "minutes": 45,
+   "organizer": "you",
+   "source": "ical"
   }
  ],
  "github": {
@@ -821,5 +828,47 @@
   "ledger-service": "{bitbucket}/scm/led/ledger-service.git",
   "handbook": "{bitbucket}/scm/doc/handbook.git",
   "mobile-app": "https://github.com/acme/mobile-app.git"
- }
+ },
+ "mail": [
+  {
+   "from": "maya",
+   "to": [
+    "you"
+   ],
+   "at": "-50m",
+   "subject": "Can we demo the retries at Friday's review?",
+   "body": "Hi! The finance team asked how we avoid double charges. Could you show the PAY-412 retries at Friday's review, 10 minutes? Let me know by tomorrow."
+  },
+  {
+   "from": "leo",
+   "to": [
+    "you"
+   ],
+   "cc": [
+    "maya"
+   ],
+   "at": "-34m",
+   "subject": "Refund incidents this week",
+   "body": "Support had two more double refunds this morning (PAY-405). Can you send me a short status I can pass on to them?"
+  },
+  {
+   "from": "aiko",
+   "to": [
+    "payments-team"
+   ],
+   "at": "-3h",
+   "subject": "On-call rota for December",
+   "body": "The December rota is in the handbook. Swap requests by Wednesday, please."
+  },
+  {
+   "from": "jira",
+   "addr": "jira@acme.example",
+   "to": [
+    "you"
+   ],
+   "at": "-25m",
+   "subject": "[JIRA] (PAY-420) Show the retry count on the payment's page",
+   "body": "Maya Chen assigned PAY-420 to you."
+  }
+ ]
 }

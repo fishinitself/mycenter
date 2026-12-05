@@ -892,6 +892,9 @@ DEMO-6. The demo's sources are one stdlib server of its own, on the port after t
         point at it. So the Radar has its events (a question, a new task, a review, a meeting) and the "In work" tail.
 DEMO-7. The demo reaches no real system: every source in its config is its own server's or its own tool's, never the
         user's `gh` (it reads the user's own GitHub) nor `teamcity`; the Radar's model check is off.
+DEMO-9. The demo's server also plays Exchange Web Services: the inbox (people's mail to me and to the team, a robot's
+        notification), the work calendar with meeting bodies; an iCal calendar is the personal one. Its Exchange uses
+        basic authentication, as curl's NTLM needs a real handshake.
 DEMO-8. The demo plays GitHub and TeamCity with stand-ins for their command line tools (`gh`, `teamcity`), which the
         board finds by its config's "cli" as it finds the real ones; they answer the calls the board makes from the
         scenario's "github" and "teamcity". The live sessions work in folders of the demo's world (`~/.mycenter-demo`

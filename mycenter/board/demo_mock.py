@@ -1,9 +1,10 @@
-"""DEMO-6: the demo's sources: one stdlib HTTP server that plays Jira (under /jira), Bitbucket Server (under /bb) and an
-iCal calendar (/calendar.ics) for the board, from the scenario's "jira", "bitbucket" and "calendar" (demo/scenario.json).
+"""DEMO-6, DEMO-9: the demo's sources: one stdlib HTTP server that plays Jira (under /jira), Bitbucket Server (under
+/bb), Exchange Web Services (/ews/exchange.asmx: the inbox and the work calendar) and an iCal calendar (/calendar.ics:
+a personal one) for the board, from the scenario's "jira", "bitbucket", "mail" and "calendar" (demo/scenario.json).
 
 It answers in the shapes the board reads (the same parsers as for the real systems), with the world's times fixed when
 it starts. A search is not a JQL engine: it knows the parts the board asks with (my issues, unresolved, a sprint, keys)."""
-import hashlib, json, re, threading, time, urllib.parse
+import calendar, hashlib, html, json, re, threading, time, urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from mycenter.board.demo import when
@@ -162,10 +163,78 @@ class World:
             return {"values": acts, "isLastPage": True}
         return self.pr(p)
 
-    # ---- iCal
+    # ---- Exchange (EWS): the answers are XML the board reads by its tags
+    def mailbox(self, name, addr=None):
+        e = html.escape
+        return f"<t:Mailbox><t:Name>{e(self.people.get(name, name))}</t:Name><t:EmailAddress>{e(addr or name + '@acme.example')}</t:EmailAddress></t:Mailbox>"
+
+    def ews_time(self, t):
+        return time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(t))
+
+    def message(self, k, m, body=False):
+        e = html.escape
+        names = lambda xs: "; ".join(self.people.get(x, x) for x in xs)
+        return (f'<t:Message><t:ItemId Id="mail-{k}" ChangeKey="ck-{k}"/><t:Subject>{e(m["subject"])}</t:Subject>'
+                f'<t:DateTimeReceived>{self.ews_time(self.t(m["at"]))}</t:DateTimeReceived>'
+                f'<t:From>{self.mailbox(m["from"], m.get("addr"))}</t:From><t:DisplayTo>{e(names(m.get("to", [])))}</t:DisplayTo>'
+                f'<t:DisplayCc>{e(names(m.get("cc", [])))}</t:DisplayCc><t:Importance>Normal</t:Importance><t:IsRead>false</t:IsRead>'
+                + (f'<t:Body BodyType="Text">{e(m.get("body", ""))}</t:Body>' if body else "") + "</t:Message>")
+
+    def meeting(self, k, c, body=False):
+        e, start = html.escape, self.t(c["start"])
+        org = c.get("organizer", self.me)
+        resp = "Organizer" if org == self.me else "NoResponseReceived" if c.get("invite") else "Accept"
+        return (f'<t:CalendarItem><t:ItemId Id="cal-{k}" ChangeKey="ck-{k}"/><t:Subject>{e(c["title"])}</t:Subject>'
+                f'<t:Start>{self.ews_time(start)}</t:Start><t:End>{self.ews_time(start + 60 * c.get("minutes", 30))}</t:End>'
+                f'<t:Location>{e(c.get("join") or c.get("room", ""))}</t:Location><t:MyResponseType>{resp}</t:MyResponseType>'
+                f'<t:IsCancelled>false</t:IsCancelled><t:LegacyFreeBusyStatus>Busy</t:LegacyFreeBusyStatus><t:IsAllDayEvent>false</t:IsAllDayEvent>'
+                f'<t:Organizer>{self.mailbox(org)}</t:Organizer>'
+                + (f'<t:Body BodyType="Text">{e("Join: " + c["join"] if c.get("join") else "")}</t:Body>' if body else "") + "</t:CalendarItem>")
+
+    def work_calendar(self):
+        return [(k, c) for k, c in enumerate(self.sc.get("calendar", [])) if c.get("source", "exchange") == "exchange"]
+
+    def ews(self, body):
+        """The answer to an EWS request (its operation and folder decide), wrapped as EWS wraps it."""
+        op = (re.search(r"<m:(\w+)[\s>]", body) or [None, "Unknown"])[1]
+        if op == "GetFolder":
+            inner = "<m:Folders><t:CalendarFolder><t:DisplayName>Calendar</t:DisplayName></t:CalendarFolder></m:Folders>"
+        elif op == "ResolveNames":
+            inner = f"<m:ResolutionSet><t:Resolution>{self.mailbox(self.me)}</t:Resolution></m:ResolutionSet>"
+        elif op == "FindItem" and 'Id="inbox"' in body:
+            mails = sorted(enumerate(self.sc.get("mail", [])), key=lambda x: -self.t(x[1]["at"]))
+            inner = (f'<m:RootFolder TotalItemsInView="{len(mails)}"><t:Items>' + "".join(self.message(k, m) for k, m in mails)
+                     + "</t:Items></m:RootFolder>")
+        elif op == "FindItem" and "CalendarView" in body:
+            a, b = re.search(r'StartDate="([^"]+)" EndDate="([^"]+)"', body).groups()
+            span = [calendar.timegm(time.strptime(x[:19], "%Y-%m-%dT%H:%M:%S")) for x in (a, b)]
+            items = [(k, c) for k, c in self.work_calendar() if span[0] <= self.t(c["start"]) < span[1]]
+            inner = '<m:RootFolder><t:Items>' + "".join(self.meeting(k, c) for k, c in items) + "</t:Items></m:RootFolder>"
+        elif op == "GetItem":
+            parts = []
+            for iid in re.findall(r'<t:ItemId Id="([^"]+)"', body):
+                kind, _, k = iid.partition("-")
+                if kind == "mail" and int(k) < len(self.sc.get("mail", [])):
+                    parts.append(self.message(int(k), self.sc["mail"][int(k)], body=True))
+                elif kind == "cal" and int(k) < len(self.sc.get("calendar", [])):
+                    parts.append(self.meeting(int(k), self.sc["calendar"][int(k)], body=True))
+            inner = "<m:Items>" + "".join(parts) + "</m:Items>"
+        else:
+            return (f'<s:Envelope xmlns:s="http://schemas.xmlsoap.org/soap/envelope/"><s:Body><m:{op}Response xmlns:m="m" xmlns:t="t">'
+                    f'<m:ResponseMessages><m:{op}ResponseMessage ResponseClass="Error"><m:MessageText>not in the demo</m:MessageText>'
+                    f'</m:{op}ResponseMessage></m:ResponseMessages></m:{op}Response></s:Body></s:Envelope>')
+        return (f'<?xml version="1.0" encoding="utf-8"?><s:Envelope xmlns:s="http://schemas.xmlsoap.org/soap/envelope/"><s:Body>'
+                f'<m:{op}Response xmlns:m="http://schemas.microsoft.com/exchange/services/2006/messages" '
+                f'xmlns:t="http://schemas.microsoft.com/exchange/services/2006/types"><m:ResponseMessages>'
+                f'<m:{op}ResponseMessage ResponseClass="Success"><m:ResponseCode>NoError</m:ResponseCode>{inner}'
+                f'</m:{op}ResponseMessage></m:ResponseMessages></m:{op}Response></s:Body></s:Envelope>')
+
+    # ---- iCal: the personal calendar
     def ics(self):
         lines = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//MY CENTER demo//EN"]
         for k, e in enumerate(self.sc.get("calendar", [])):
+            if e.get("source", "exchange") != "ical":
+                continue
             start = self.t(e["start"])
             org = e.get("organizer", self.me)
             lines += ["BEGIN:VEVENT", f"UID:demo-{k}@acme.example", f"DTSTAMP:{ics_time(self.now)}",
@@ -207,6 +276,20 @@ def serve(sc, now, port, host="127.0.0.1"):
             self.send_header("Content-Length", str(len(body)))
             self.end_headers()
             self.wfile.write(body)
+
+        def do_POST(self):
+            n = int(self.headers.get("Content-Length") or 0)
+            body = self.rfile.read(n).decode("utf-8", "replace")
+            if urllib.parse.urlsplit(self.path).path != "/ews/exchange.asmx":
+                self.send_response(404)
+                self.end_headers()
+                return
+            out = world.ews(body).encode()
+            self.send_response(200)
+            self.send_header("Content-Type", "text/xml; charset=utf-8")
+            self.send_header("Content-Length", str(len(out)))
+            self.end_headers()
+            self.wfile.write(out)
 
     srv = ThreadingHTTPServer((host, port), H)
     threading.Thread(target=srv.serve_forever, daemon=True).start()
