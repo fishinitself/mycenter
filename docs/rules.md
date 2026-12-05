@@ -466,12 +466,14 @@ CFG-10. A change that moves items (rules, lists) is previewed before it is writt
 
 CFG-11. The configure session runs on a model of its own, `configure_model` (default sonnet): it mostly calls the
         tool, and a cheaper model is enough for that. An empty value leaves the user's default model.
-
 CFG-12. A change of the file by hand is in the history too ("by hand"), found when the board next looks at the
         history or changes the config; it is undone like any other, and undoing a later change does not undo it.
 
 CFG-13. The configure session works in the board's data folder (`~/.mycenter`), not in the plugin's: that one is a new
         folder with every version, and Claude would ask to trust each of them.
+CFG-14. When Claude changes the sources, the board's note of the change also says what it gave, from the board's own
+        data: that the Radar still checks them, a source's error, or what the Radar holds now by action ("Radar:
+        Review 3 · My PRs 1"), or that nothing waits.
 
 ## Mail
 

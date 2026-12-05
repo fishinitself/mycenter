@@ -209,15 +209,29 @@ new MutationObserver(muts => {
   setTimeout(function nextSat() { if (on()) satellite(); setTimeout(nextSat, rnd(150, 360) * 1000); }, rnd(30, 120) * 1000);
 })();
 let LAST = null, FRONT = {};
-function cfgBanner(ch) {  // Claude changed the config lately: what and why, undo
+// CFG-14: what a change of the sources gave the user, from the board's own data: the Radar still checking, a source's
+// error, or what the Radar holds now by action ("Radar: Review 3 · My PRs 1"); nothing for a change of anything else
+const CC_SOURCES = /^(jira|bitbucket|github|gmail|exchange|ical|slack|linear|teamcity|prs|mail|calendar|lists|questions|issues)\b/;
+function ccResult(ch) {
+  if (!(ch.changes || []).some(c => CC_SOURCES.test(c.path || ""))) return "";
+  const src = (LAST && LAST.radar && LAST.radar.sources) || [];
+  if (!src.length) return "";
+  if (src.some(s => s.failed)) return t("rsSourceError");
+  if (src.some(s => !s.ts || s.ts < ch.ts)) return t("ccRadarChecking");  // not polled since the change yet
+  const needs = inboxNeeds().filter(o => !o.old);
+  const parts = RS_ACTIONS.map(a => [a, needs.filter(o => actionOf(o) === a).length]).filter(([, n]) => n).map(([a, n]) => t("rsAct_" + a) + " " + n);
+  return parts.length ? t("ccRadarNow", parts.join(" · ")) : t("ccRadarEmpty");
+}
+function cfgBanner(ch) {  // Claude changed the config lately: what and why, what it gave (CFG-14), undo
   const b = $("cfgBanner");
   let seen = ""; try { seen = localStorage.getItem("mc.cfgSeen") || ""; } catch (_) {}
   CFGCH = ch;
   if (!ch || ch.id === seen) { b.hidden = true; return; }
   const n = (ch.changes || []).length, list = (ch.changes || []).map(c => c.path + ": " + JSON.stringify(c.old) + " → " + JSON.stringify(c.new)).join("\n");
   const ok = () => { try { localStorage.setItem("mc.cfgSeen", ch.id); } catch (_) {} b.hidden = true; };
+  const got = ccResult(ch);
   b.replaceChildren(el("span", {text: t("ccChanged")}), el("span", {class: "why", text: ch.why}), el("span", {class: "meta", title: list, text: t("ccChanges", n)}),
-    el("span", {class: "sp"}),
+    got ? el("span", {class: "cc-got", text: got}) : null, el("span", {class: "sp"}),
     el("button", {class: "mini", text: t("ccUndo"), onclick: () => api("/api/cc/undo", {id: ch.id}).then(() => { ok(); toast(t("ccUndone")); refresh(); }).catch(x => toast(x.message))}),
     el("button", {class: "mini", text: t("ccOk"), onclick: ok}));
   b.hidden = false;
