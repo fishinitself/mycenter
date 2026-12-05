@@ -358,7 +358,8 @@ try {
     return [!!reasons, q, items.includes(t("prAsk")), items.includes(t("cmDismiss"))].join("|"); })()`, "carried nodes");
   if (carried !== "true|Is it done?|true|true") errors.push("carried nodes (CARD-11): " + carried);
   // CARD-1..CARD-4: a folded card holds the head (with the alerts as marks), "You" in one line, "Now" in the view's
-  // lines (busy: the tool and what it runs on) and the summary line, nothing else; the list row has no text (CARD-2)
+  // lines (busy: the tool and what it runs on) and the summary line when it has roots (none here: CARD-9), nothing else;
+  // the list row has no text (CARD-2)
   const folded2 = await ev(`(() => {
     const s0 = {entry: {id: "f1", title: "Fold", last_prompt: "fix the login\\nplease", last_text: "Done.\\n\\nMerge it?", ctx: 5000000, model: "claude-opus-5-5", pending_tool: "Bash", pending_input: "git push"},
       lane: "busy", label: {code: "working", arg: "Bash"}, status_since: Date.now() / 1000 - 30, tree: {roots: [], groups: {owned: [], mention: [], hidden: []}},
@@ -372,7 +373,7 @@ try {
     const card = liveCard({...s0, lane: "me", label: {code: "question"}}), marks = card.querySelectorAll(".top .alerts .al").length;
     VIEW = "list"; const row = liveCard(s0); VIEW = v0;
     return out.join(" ") + " | " + card.querySelector(".now").textContent + " | " + marks + " | " + !row.querySelector(".lsnip, .text, .now"); })()`, "folded card");
-  if (folded2 !== "small:2:true:true:true:Bash git push big:3:true:true:true:Bash git push huge:6:true:true:true:Bash git push | Done.Merge it? | 4 | true")
+  if (folded2 !== "small:2:true:false:true:Bash git push big:3:true:false:true:Bash git push huge:6:true:false:true:Bash git push | Done.Merge it? | 4 | true")
     errors.push("folded card (CARD-1..CARD-4): " + folded2);
   // CARD-6: a reply is on demand: no box in the card (Now keeps its lines); a ↵ in a waiting card's head and "Reply…" in
   // the card's menu open a one-line box
@@ -400,14 +401,15 @@ try {
     box.remove(); VIEW = v0;
     return JSON.stringify(at[0]) === JSON.stringify(at[1]) || JSON.stringify(at); })()`, "list columns");
   if (cols !== true) errors.push("list columns: " + cols);
-  // CARD-8, CARD-10: the done group: counted in the summary line, folded at first in the open card
+  // CARD-8, CARD-9, CARD-10: the done group: not in the summary line, folded at first in the open card; a card with no
+  // roots has no summary line
   const doneGrp = await ev(`(() => {
     const s = {entry: {id: "d1"}, tree: {roots: [{kind: "task", ref: "ABC-1", role: "own", children: []}],
       groups: {done: [{kind: "pr", ref: "https://github.com/o/r/pull/1", role: "own", state: "MERGED", children: []}, {kind: "task", ref: "ABC-2", role: "own", done: true, children: []}], owned: [], mention: [], hidden: []}}};
     const sl = sumLine(s, new Set()), tr = objTree(s, new Set());
-    return [sl.querySelector(".sl-g") && sl.querySelector(".sl-g").textContent, tr.querySelectorAll(".tn-grp").length, tr.querySelectorAll(".tn:not(.tn-grp)").length,
-      !!sumLine({...s, tree: {...s.tree, roots: []}}, new Set()).querySelector(".sl-none")].join("|"); })()`, "done group");
-  if (doneGrp !== "✓ 2|1|1|false") errors.push("done group (CARD-8): " + doneGrp);
+    return [sl.textContent.includes("✓"), tr.querySelectorAll(".tn-grp").length, tr.querySelectorAll(".tn:not(.tn-grp)").length,
+      ownLine({...s, tree: {...s.tree, roots: []}}) === null].join("|"); })()`, "done group");
+  if (doneGrp !== "false|1|1|true") errors.push("done group (CARD-8, CARD-9): " + doneGrp);
   // CARD-4: a busy card shows no words of Claude from before the last prompt (they are an earlier turn's), this turn's yes
   const turnNow = await ev(`(() => {
     const at = (x, p) => nowBlock({entry: {last_text: "Shall I do it?", last_text_ts: x, last_prompt_ts: p, pending_tool: "Bash"}, lane: "busy", label: {}}, 3).textContent;

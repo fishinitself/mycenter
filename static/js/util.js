@@ -259,12 +259,8 @@ function sumLine(s, embedded, tid = s.entry.id) {
       ...r.prs.map(p => el("a", {class: "sl-b" + (p.me ? " me" : ""), href: p.ref, target: "_blank", text: "⇄ " + p.label}, dot(p.ref))),
       r.tc ? el("span", {class: "sl-b " + r.tc.cls, text: "TC " + r.tc.ic + (r.tc.of > 1 ? " " + r.tc.n + "/" + r.tc.of : "")}) : null);
   };
-  // a group's count opens the card with that group open
-  const grp = GROUPS.filter(([k]) => sm[k]).map(([k, ic, lbl]) => el("button", {class: "sl-g", text: ic + " " + sm[k], title: t(lbl) + ": " + sm[k],
-    onclick: ev => { ev.stopPropagation(); TREE[tid + "|grp:" + k] = true; saveTree(); if (!OPEN.has(tid)) toggle(tid); }}));
-  return el("div", {class: "sumline"},
-    el("span", {class: "sl-roots"}, ...(sm.roots.length ? sm.roots.map(rootEl) : sm.done ? [] : [el("span", {class: "sl-none", text: t("noOwn")})])),
-    el("span", {class: "sl-grp"}, ...grp));
+  // CARD-9: the roots only; the groups (done, in other sessions, mentions) are in the open card's tree
+  return el("div", {class: "sumline" + (sm.roots.length ? "" : " sl-empty")}, el("span", {class: "sl-roots"}, ...sm.roots.map(rootEl)));
 }
 // CARD-9: a branch named after its task (PAY-1-fix for PAY-1) says nothing the key does not
 const sameKey = (branch, key) => new RegExp("(^|[^A-Za-z0-9])" + key.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "(?!\\d)").test(branch || "");
