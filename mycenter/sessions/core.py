@@ -26,7 +26,7 @@ def key_re():
 def index_version():
     """The index is rebuilt when the extraction rules change (version bump or the config they depend on)."""
     c = config()
-    return json.dumps([10, issuekeys.effective_prefixes(), (cfgmod.source("bitbucket", c) or {}).get("url"), [tc.get("url") for tc in cfgmod.sources("teamcity", c)]])
+    return json.dumps([10, issuekeys.effective_prefixes(), sorted(issuekeys.ignored()), (cfgmod.source("bitbucket", c) or {}).get("url"), [tc.get("url") for tc in cfgmod.sources("teamcity", c)]])
 
 
 SEARCH_CAP = 40_000  # chars of user prompts kept per session for search

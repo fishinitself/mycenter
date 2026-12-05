@@ -41,21 +41,28 @@ def effective_prefixes():
     return config.get()["key_prefixes"] or project_keys()
 
 
+def ignored():
+    """key_ignore: prefixes that are never issue keys, even when a tracker has such a project (a spec's rule ids, PR-7)."""
+    return {str(p).strip().upper() for p in config.get().get("key_ignore") or [] if str(p).strip()}
+
+
 def key_re():
-    prefixes = effective_prefixes()
+    prefixes, skip = effective_prefixes(), ignored()
     if prefixes:
-        return re.compile(r"\b(?:" + "|".join(re.escape(p) for p in prefixes) + r")-\d{1,6}\b")
+        keep = [p for p in prefixes if p not in skip]
+        return re.compile(r"\b(?:" + "|".join(re.escape(p) for p in keep) + r")-\d{1,6}\b" if keep else r"(?!x)x")
     generic = re.compile(r"\b[A-Z][A-Z0-9]{1,9}-\d{1,6}\b")
+    stop = set(config.NOT_KEYS) | skip
 
     class _Generic:  # the findall() and fullmatch() of a compiled pattern, minus the stop-list
         @staticmethod
         def findall(text):
-            return [k for k in generic.findall(text) if k.split("-")[0] not in config.NOT_KEYS]
+            return [k for k in generic.findall(text) if k.split("-")[0] not in stop]
 
         @staticmethod
         def fullmatch(text):
             m = generic.fullmatch(text or "")
-            return m if m and m.group(0).split("-")[0] not in config.NOT_KEYS else None
+            return m if m and m.group(0).split("-")[0] not in stop else None
     return _Generic
 
 

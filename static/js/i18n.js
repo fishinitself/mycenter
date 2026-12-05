@@ -91,7 +91,7 @@ const I18N = {
     advanced: "Дополнительно", firstJira: "Первый экземпляр",
    
    
-    h_keyPrefixes: "Обычно пусто: табло берёт список проектов из Jira. Заполни, только чтобы ограничить: по строке, например ABC",
+    h_keyPrefixes: "Обычно пусто: табло берёт список проектов из Jira. Заполни, только чтобы ограничить: по строке, например ABC", h_keyIgnore: "Префиксы, которые никогда не считаются ключами задач, даже если в трекере есть такой проект: например, номера правил спеки (PR-7). По строке",
    
     h_jiraUrl: "Адрес Jira, например https://jira.example.com; экземпляров может быть несколько (основная, Service Desk…), какие проекты где живут, табло узнаёт у самой Jira",
     h_user: "Логин или $ПЕРЕМЕННАЯ окружения",
@@ -133,7 +133,7 @@ const I18N = {
     tab_sources: "Источники", tab_general: "Общие", tab_jira: "Jira", tab_picker: "Задачи", tab_workspace: "Где работать", tab_integrations: "Интеграции", tab_prs: "Pull Requests", tab_sessions: "Сессии", tab_json: "JSON",
     setLanguage: "Язык интерфейса", langAuto: "Как в браузере",
    
-    setKeyPrefixes: "Префиксы ключей задач",
+    setKeyPrefixes: "Префиксы ключей задач", setKeyIgnore: "Не ключи задач",
     fUrl: "URL", fPrefixes: "Префиксы",
     fUser: "Логин", fPassword: "Пароль",
    
@@ -255,7 +255,7 @@ const I18N = {
     advanced: "Advanced", firstJira: "The first instance",
    
    
-    h_keyPrefixes: "Usually empty: the board takes the project list from Jira. Fill it only to restrict: one per line, e.g. ABC",
+    h_keyPrefixes: "Usually empty: the board takes the project list from Jira. Fill it only to restrict: one per line, e.g. ABC", h_keyIgnore: "Prefixes that are never issue keys, even when the tracker has such a project: a spec’s rule ids, say (PR-7). One per line",
    
     h_jiraUrl: "The Jira address, e.g. https://jira.example.com; there may be several instances (the main one, Service Desk…), and the board asks each which projects live there",
     h_user: "The login, or an environment $VARIABLE",
@@ -297,7 +297,7 @@ const I18N = {
     tab_sources: "Sources", tab_general: "General", tab_jira: "Jira", tab_picker: "Tasks", tab_workspace: "Where to work", tab_integrations: "Integrations", tab_prs: "Pull Requests", tab_sessions: "Sessions", tab_json: "JSON",
     setLanguage: "Interface language", langAuto: "As the browser",
    
-    setKeyPrefixes: "Issue key prefixes",
+    setKeyPrefixes: "Issue key prefixes", setKeyIgnore: "Not issue keys",
     fUrl: "URL", fPrefixes: "Prefixes",
     fUser: "Login", fPassword: "Password",
    
@@ -404,7 +404,7 @@ const I18N = {
     lbl_ready: "Claude selesai", lbl_status: "{0}", snoozed: "Ditunda", lbl_pr_waits: "PR menunggu Anda: {0}", sessions: "Sesi Claude",
     inbox: "Kotak masuk", colSplitTip: "Seret untuk mengubah lebar kolom; klik dua kali untuk bawaan", needsMe: "Radar", cntMe: "{0} menunggu Anda", cntBusy: "{0} bekerja",
     cntDone: "{0} selesai", ibClear: "Tidak ada yang menunggu Anda", advanced: "Lanjutan", firstJira: "Instance pertama",
-    h_keyPrefixes: "Biasanya kosong: papan mengambil daftar proyek dari Jira. Isi hanya untuk membatasi: satu per baris, mis. ABC", h_jiraUrl: "Alamat Jira, mis. https://jira.example.com; bisa ada beberapa instance (yang utama, Service Desk…), dan papan menanyakan ke masing-masing proyek mana yang ada di sana", h_user: "Login, atau $VARIABEL lingkungan",
+    h_keyPrefixes: "Biasanya kosong: papan mengambil daftar proyek dari Jira. Isi hanya untuk membatasi: satu per baris, mis. ABC", h_keyIgnore: "Prefiks yang tidak pernah dianggap key issue, meski pelacak punya proyek itu: misalnya nomor aturan spesifikasi (PR-7). Satu per baris", h_jiraUrl: "Alamat Jira, mis. https://jira.example.com; bisa ada beberapa instance (yang utama, Service Desk…), dan papan menanyakan ke masing-masing proyek mana yang ada di sana", h_user: "Login, atau $VARIABEL lingkungan",
     h_password: "$VARIABEL lingkungan, keychain:NAMA dari keychain sistem, atau kata sandinya sendiri (lalu disimpan di config.json)", h_prefixes: "Biasanya kosong. Key proyek, dipisah koma, agar selalu dibuka di instance ini, atau * untuk \"yang tidak ditemukan\"",
     
     h_bbUrl: "Alamat Bitbucket Server, mis. https://bitbucket.example.com", h_ghCli: "Perintah GitHub CLI, biasanya gh (sudah login: gh auth login)", h_tcUrl: "Alamat TeamCity, mis. https://teamcity.example.com", h_tcCli: "Perintah TeamCity CLI, biasanya teamcity; login ke setiap server sekali: teamcity auth login -s ALAMAT",
@@ -426,7 +426,7 @@ const I18N = {
     jsonOpen: "Sunting file sebagai JSON", setBadJson: "Kesalahan JSON: {0}", setOk: "✓ {0}", setFail: "✗ {0}", tab_sources: "Sumber", tab_general: "Umum",
     tab_jira: "Jira", tab_picker: "Tugas", tab_workspace: "Tempat kerja", tab_integrations: "Integrasi", tab_prs: "Pull Requests", tab_sessions: "Sesi",
     tab_json: "JSON", setLanguage: "Bahasa antarmuka", langAuto: "Mengikuti peramban",
-    setKeyPrefixes: "Prefiks key issue",
+    setKeyPrefixes: "Prefiks key issue", setKeyIgnore: "Bukan key issue",
     fUrl: "URL", fPrefixes: "Prefiks", fUser: "Login",
     fPassword: "Kata sandi",
     fLimit: "Batas",
@@ -526,7 +526,7 @@ const I18N = {
     lbl_ready: "Το Claude τελείωσε", lbl_status: "{0}", snoozed: "Σε αναβολή", lbl_pr_waits: "PR σας περιμένει: {0}", sessions: "Συνεδρίες Claude",
     inbox: "Εισερχόμενα", colSplitTip: "Σύρετε για να αλλάξετε το πλάτος των στηλών· διπλό κλικ για το προεπιλεγμένο", needsMe: "Ραντάρ", cntMe: "{0} σας περιμένουν", cntBusy: "{0} εργάζονται",
     cntDone: "{0} έτοιμες", ibClear: "Τίποτα δεν σας περιμένει", advanced: "Για προχωρημένους", firstJira: "Το πρώτο instance",
-    h_keyPrefixes: "Συνήθως κενό: ο πίνακας παίρνει τη λίστα των projects από το Jira. Συμπληρώστε μόνο για περιορισμό: ένα ανά γραμμή, π.χ. ABC", h_jiraUrl: "Η διεύθυνση του Jira, π.χ. https://jira.example.com· μπορεί να υπάρχουν πολλά instances (το κύριο, το Service Desk…), και ο πίνακας ρωτά το καθένα ποια projects έχει", h_user: "Το όνομα χρήστη, ή μια $ΜΕΤΑΒΛΗΤΗ περιβάλλοντος",
+    h_keyPrefixes: "Συνήθως κενό: ο πίνακας παίρνει τη λίστα των projects από το Jira. Συμπληρώστε μόνο για περιορισμό: ένα ανά γραμμή, π.χ. ABC", h_keyIgnore: "Προθέματα που δεν είναι ποτέ κλειδιά issue, ακόμη κι αν ο tracker έχει τέτοιο project: π.χ. αριθμοί κανόνων μιας προδιαγραφής (PR-7). Ένα ανά γραμμή", h_jiraUrl: "Η διεύθυνση του Jira, π.χ. https://jira.example.com· μπορεί να υπάρχουν πολλά instances (το κύριο, το Service Desk…), και ο πίνακας ρωτά το καθένα ποια projects έχει", h_user: "Το όνομα χρήστη, ή μια $ΜΕΤΑΒΛΗΤΗ περιβάλλοντος",
     h_password: "Μια $ΜΕΤΑΒΛΗΤΗ περιβάλλοντος, keychain:ΟΝΟΜΑ από το keychain του συστήματος, ή ο ίδιος ο κωδικός (τότε τον κρατά το config.json)", h_prefixes: "Συνήθως κενό. Κλειδιά projects, χωρισμένα με κόμμα, για να ανοίγουν πάντα σε αυτό το instance, ή * για «ό,τι δεν βρέθηκε»",
     
     h_bbUrl: "Η διεύθυνση του Bitbucket Server, π.χ. https://bitbucket.example.com", h_ghCli: "Η εντολή του GitHub CLI, συνήθως gh (με σύνδεση: gh auth login)", h_tcUrl: "Η διεύθυνση του TeamCity, π.χ. https://teamcity.example.com", h_tcCli: "Η εντολή του TeamCity CLI, συνήθως teamcity· συνδεθείτε μία φορά σε κάθε server: teamcity auth login -s ΔΙΕΥΘΥΝΣΗ",
@@ -548,7 +548,7 @@ const I18N = {
     jsonOpen: "Επεξεργασία του αρχείου ως JSON", setBadJson: "Σφάλμα JSON: {0}", setOk: "✓ {0}", setFail: "✗ {0}", tab_sources: "Πηγές", tab_general: "Γενικά",
     tab_jira: "Jira", tab_picker: "Εργασίες", tab_workspace: "Πού δουλεύω", tab_integrations: "Ενσωματώσεις", tab_prs: "Pull Requests", tab_sessions: "Συνεδρίες",
     tab_json: "JSON", setLanguage: "Γλώσσα διεπαφής", langAuto: "Όπως ο περιηγητής",
-    setKeyPrefixes: "Προθέματα κλειδιών issue",
+    setKeyPrefixes: "Προθέματα κλειδιών issue", setKeyIgnore: "Όχι κλειδιά issue",
     fUrl: "URL", fPrefixes: "Προθέματα", fUser: "Όνομα χρήστη",
     fPassword: "Κωδικός",
     fLimit: "Όριο",

@@ -132,5 +132,18 @@ class GenericKeys(unittest.TestCase):
         self.assertFalse(rx.fullmatch("ABC-1 more"))
         self.assertFalse(rx.fullmatch(""))
 
+    def test_ignored_prefixes(self):  # key_ignore: a spec's rule ids (PR-7) are no issues, even of a real project
+        from mycenter.services import issuekeys
+        with mock.patch.object(issuekeys, "ignored", lambda: {"PR"}):
+            with mock.patch.object(issuekeys, "effective_prefixes", lambda: ["ABC", "PR"]):
+                rx = issuekeys.key_re()
+            self.assertEqual(rx.findall("PR-7 and ABC-1"), ["ABC-1"])
+            with mock.patch.object(issuekeys, "effective_prefixes", lambda: ["PR"]):
+                self.assertEqual(issuekeys.key_re().findall("PR-7 and ABC-1"), [])
+            with mock.patch.object(issuekeys, "effective_prefixes", lambda: []):
+                rx = issuekeys.key_re()
+            self.assertEqual(rx.findall("PR-7 and ABC-1"), ["ABC-1"])
+            self.assertFalse(rx.fullmatch("PR-7"))
+
 if __name__ == "__main__":
     unittest.main()
