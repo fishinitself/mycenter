@@ -14,12 +14,19 @@ def entry(sid, ts, title="", keys=(), branch=None):
 
 
 class ForKey(unittest.TestCase):
-    def test_order_and_mentions(self):  # W-1 live first; W-2 a mention does not pick; W-5 a linked session does
+    def test_order_and_mentions(self):  # W-1 live first, then the object's own; W-2 a mention does not pick; W-5 a linked session does
         es = [entry("old", "2026-01-01", "ABC-1 fix"), entry("new", "2026-02-01", "ABC-1 more"), entry("live", "2025-01-01", "ABC-1"),
               entry("talks", "2026-03-01", "other", keys=["ABC-1"]), entry("linked", "2024-01-01"), entry("none", "2026-04-01")]
         strong, mention = fit.for_key("ABC-1", es, {"live": {"name": "ABC-1"}}, {"linked"})
-        self.assertEqual([s["sid"] for s in strong], ["live", "new", "old", "linked"])  # live first, then the most recent
+        self.assertEqual([s["sid"] for s in strong], ["live", "linked", "new", "old"])  # live first, then linked, then the most recent
         self.assertEqual([s["sid"] for s in mention], ["talks"])
+
+    def test_its_own_session_first(self):  # W-1: a session named after the key goes before one that only wrote to it
+        own = entry("own", "2026-01-01 10:00", "PAY-405 Idempotency keys")
+        release = entry("release", "2026-01-01 11:00", "PAY-430 Release 3.2")
+        release.wrote = ["PAY-405", "PAY-412"]
+        strong, _ = fit.for_key("PAY-405", [own, release], {"own": {"name": "PAY-405 Idempotency keys"}, "release": {"name": "PAY-430 Release 3.2"}}, set())
+        self.assertEqual([(s["sid"], s["rank"]) for s in strong], [("own", 2), ("release", 1)])
 
     def test_the_whole_key(self):
         es = [entry("longer", "2026-01-01", "ABC-12 other"), entry("prefixed", "2026-01-01", "XABC-1"),
