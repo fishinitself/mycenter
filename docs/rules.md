@@ -898,6 +898,10 @@ DEMO-9. The demo's server also plays Exchange Web Services: the inbox (people's 
         basic authentication, as curl's NTLM needs a real handshake.
 DEMO-10. The demo's server also plays Slack's Web API and Linear's GraphQL API; the board reaches them there because
         MYCENTER_SLACK_API and MYCENTER_LINEAR_API (set by bin/demo.py, and by tests) replace their public addresses.
+DEMO-11. A functional test runs the whole demo (`tests/test_demo_e2e.py`): the board, its sources' server and the
+        stand-in sessions, as `bin/demo.py` starts them; it checks what the board shows from every source against the
+        scenario: the cards and their recaps, the Radar's top and "In work", the pull requests and build chains, no
+        source in error, nothing real reached. It runs in CI on Linux and macOS.
 DEMO-8. The demo plays GitHub and TeamCity with stand-ins for their command line tools (`gh`, `teamcity`), which the
         board finds by its config's "cli" as it finds the real ones; they answer the calls the board makes from the
         scenario's "github" and "teamcity". The live sessions work in folders of the demo's world (`~/.mycenter-demo`
