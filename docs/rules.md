@@ -867,9 +867,10 @@ REC-6. The recap also says whom the session waits for now: me (a question, a dec
        of its card that waits for me (M-8: a pull request, a list's item, a mail) does not make the card wait for me:
        the object keeps its own mark, and the Radar its row. With no recap, or an old one, M-8 stands. A recap written before
        it said whom the session waits for is written again once.
-REC-7. On the Radar, what a live session works on (its card's object) while its fresh recap says it waits for someone
-       or something else, or for nothing, goes to the tail "In work", out of the top: the top keeps what waits for my
-       action and nobody has taken. It goes back up when the session waits for me, says something new, or is gone.
+REC-7. On the Radar, a pull request (mine or one I review) that a live session works on (its card's object) while its
+       fresh recap says it waits for someone or something else, or for nothing, goes to the tail "In work", out of the
+       top: the top keeps what waits for my action and nobody has taken. Mail and questions to me stay on the top even
+       then: a session cannot answer them for me. It goes back up when the session waits for me, says something new, or is gone.
 REC-4. A new recap of a session replaces its entry and takes it to the top: one session does not fill the feed. The
        entry keeps its earlier steps (when, what was done): "+N" opens them, so how the work went is still there.
 

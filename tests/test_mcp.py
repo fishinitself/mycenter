@@ -274,6 +274,10 @@ class Radar(unittest.TestCase):  # RAD-14, MCP-7: the top is decided once; the t
         r = self.r.top(f(pr("a"), pr("b", "s-other"), pr("c", "s-me")), {}, {}, {}, {}, now, {}, in_work=lambda sid: sid == "s-other")
         self.assertEqual(([e["ref"] for e in r["top"]], [e["ref"] for e in r["work"]]), (["pr:a", "pr:c"], ["pr:b"]))
         self.assertEqual([x["ref"] for x in self.r.refs(r)["work"]], ["pr:b"])
+        mail = {"enabled": True, "items": [{"id": "m1", "subject": "Can you demo it?", "received": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(now - 600)),
+                                             "needs_me": True, "card_of": "s-other", "sig": "x"}]}
+        r = self.r.top({}, mail, {}, {}, {}, now, {}, in_work=lambda sid: True)
+        self.assertEqual(([e["ref"] for e in r["top"]], r["work"]), (["m:m1"], []))  # a mail to me stays on the top
         r = self.r.top(f(pr("b", "s-other")), {}, {}, {}, {}, now, {})  # no word from the recaps: on the top
         self.assertEqual(([e["ref"] for e in r["top"]], r["work"]), (["pr:b"], []))
 
