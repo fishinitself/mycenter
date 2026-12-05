@@ -6,8 +6,8 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 # importing a source registers its feed (feed.register), and the order they register in is their order on the page
 from mycenter.sources import linear, lists, slack  # noqa: F401
 from mycenter.sessions import actions, handoff, ops
-from mycenter.board import asks, base, checks, configure, mcptools, power, recaps, repos, sessionops, views, watch
-from mycenter.sources import choices, feed, mail, prs, querywriter, tasks
+from mycenter.board import asks, base, boot, checks, configure, mcptools, power, repos, sessionops, views, watch
+from mycenter.sources import choices, feed, prs, querywriter, tasks
 from mycenter.settings import confgate, config, i18n
 from mycenter.services import issuekeys
 
@@ -103,6 +103,8 @@ class H(BaseHTTPRequestHandler):
                 return
             if u.path == "/api/version":  # for the plugin's start hook: replace a server from an older plugin version
                 return self._send(200, {"version": VERSION, "root": ROOT, "pid": os.getpid(), "home": config.DATA})  # a replacement keeps the home
+            if u.path.startswith("/api/") and not boot.READY.is_set():
+                return self._send(503, boot.indexing())
             if u.path == "/api/state":
                 watch._last_view["t"] = time.time()
                 checks.page_lang(self.headers.get("X-Lang"))  # the model's words in the page's language (RAD-5)
@@ -150,6 +152,8 @@ class H(BaseHTTPRequestHandler):
         try:
             b = json.loads(self.rfile.read(n) or b"{}")
             p = urllib.parse.urlparse(self.path).path
+            if not boot.READY.is_set():
+                return self._send(503, boot.indexing())
             ops.begin(b.get("op") if isinstance(b, dict) else None)  # a slow session operation: its steps for the page
             if p.startswith("/api/cc/"):
                 try:
@@ -279,30 +283,21 @@ class H(BaseHTTPRequestHandler):
 
 
 def main():
-    try:  # the port first: it is the single-instance lock, and the page waits in the backlog while the index is built
+    try:  # the port first: it is the single-instance lock; the page loads at once, its data waits for the first index
         srv = ThreadingHTTPServer(("127.0.0.1", PORT), H)
     except OSError as ex:
         print(f"MY CENTER: port {PORT} is taken ({ex}); is the board already running?", flush=True)
         sys.exit(1)
     signal.signal(signal.SIGTERM, lambda *_: (base.INDEX.save(), os._exit(0)))
-    print("indexing transcripts…", flush=True)
-    t0 = time.time()
-    base.INDEX.scan_all()
-    print(f"indexed {len(base.INDEX.entries)} transcripts in {time.time() - t0:.1f}s", flush=True)
-    threading.Thread(target=watch.indexer, daemon=True).start()
-    threading.Thread(target=watch.applier, daemon=True).start()
-    threading.Thread(target=watch.front_watcher, daemon=True).start()
-    threading.Thread(target=watch.housekeeper, daemon=True).start()
-    threading.Thread(target=checks.worker, daemon=True).start()  # RAD-4: the model check of the Radar's candidates
-    threading.Thread(target=recaps.worker, daemon=True).start()  # REC-1: the sessions' recaps
-    mail.on_signal.update(pr=prs.refresh_soon, jira=lists.refresh_soon)  # a notification mail = poll that source now
-    feed.start_all()  # PRs, Jira news, mail, the calendar
+    boot.READY.clear()
+    threading.Thread(target=boot.start, daemon=True).start()  # the first index and the workers, while the page already loads
     print(f"MY CENTER: http://127.0.0.1:{PORT}", flush=True)
     try:
         srv.serve_forever()
     except KeyboardInterrupt:
         base.INDEX.save()
         sys.exit(0)
+
 
 
 if __name__ == "__main__":

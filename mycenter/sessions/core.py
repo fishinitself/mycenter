@@ -312,8 +312,10 @@ class Index:
                 self.version = v
         rx = key_re()
         found = glob.glob(os.path.join(CLAUDE, "projects", "*", "*.jsonl"))
+        self.progress = [0, len(found)]  # read so far, of all: the page shows it while the board starts
         for p in found:
             self.update_file(p, rx)
+            self.progress[0] += 1
         # a transcript that is gone (deleted in the Claude app, claude purge, cleanupPeriodDays) leaves the archive
         ids = {os.path.basename(p)[:-6] for p in found}
         with self.lock:

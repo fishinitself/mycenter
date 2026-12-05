@@ -1,0 +1,32 @@
+"""The board's start: it answers at once (its page, styles, scripts and /api/version), while the first index of the
+transcripts is built (seconds on a long history) and then the workers start. A call before then gets 503 with how
+far the index has got, and the page waits for it."""
+import threading, time
+
+from mycenter.board import base, checks, recaps, watch
+from mycenter.sources import feed, lists, mail, prs
+
+READY = threading.Event()
+READY.set()  # set for the tests and tools that use the handler directly; server.main() clears it until start() is done
+
+
+def indexing():
+    """What a call made before the first index gets (503)."""
+    return {"indexing": True, "error": "indexing", "progress": getattr(base.INDEX, "progress", None)}
+
+
+def start():
+    """The first index of the transcripts, then the workers and the feeds; then the board answers every call."""
+    print("indexing transcripts…", flush=True)
+    t0 = time.time()
+    base.INDEX.scan_all()
+    print(f"indexed {len(base.INDEX.entries)} transcripts in {time.time() - t0:.1f}s", flush=True)
+    threading.Thread(target=watch.indexer, daemon=True).start()
+    threading.Thread(target=watch.applier, daemon=True).start()
+    threading.Thread(target=watch.front_watcher, daemon=True).start()
+    threading.Thread(target=watch.housekeeper, daemon=True).start()
+    threading.Thread(target=checks.worker, daemon=True).start()  # RAD-4: the model check of the Radar's candidates
+    threading.Thread(target=recaps.worker, daemon=True).start()  # REC-1: the sessions' recaps
+    mail.on_signal.update(pr=prs.refresh_soon, jira=lists.refresh_soon)  # a notification mail = poll that source now
+    feed.start_all()  # PRs, Jira news, mail, the calendar
+    READY.set()
