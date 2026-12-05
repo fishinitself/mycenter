@@ -38,9 +38,11 @@ class World(unittest.TestCase):
         self.assertIn("me", lanes)  # a question waits for me
         self.assertIn("done", lanes)
 
-    def test_the_working_one_shows_its_step(self):
-        busy = next(s for s in self.sessions() if s.get("status") == "busy")
-        self.assertEqual(busy["entry"].get("pending_tool"), "Bash")
+    def test_the_working_ones_show_their_step(self):
+        want = {s["id"]: s["pending"][0] for s in self.live if s.get("state") == "busy"}
+        got = {s["entry"]["id"]: s["entry"].get("pending_tool") for s in self.sessions() if s.get("status") == "busy"}
+        self.assertGreater(len(want), 1)  # several at work at once
+        self.assertEqual(got, want)
 
     def test_closed_ones_are_archived(self):  # closed sessions: transcripts, no registry entry
         files = [f for d, _, fs in os.walk(os.path.join(self.w["claude"], "projects")) for f in fs]

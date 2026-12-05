@@ -342,6 +342,240 @@
    "prs": []
   },
   {
+   "id": "d0000008-0000-4000-8000-000000000430",
+   "name": "PAY-430 Release 3.2 on Friday",
+   "live": true,
+   "state": "idle",
+   "color": "red",
+   "repo": "payments-sdk",
+   "branch": "release-3.2",
+   "started": "-2h30m",
+   "turns": [
+    {
+     "at": "-2h30m",
+     "you": "PAY-430: release 3.2 goes out on Friday. Walk through what is in it (PAY-412, PAY-405, PAY-398, OPS-81 and the SDK's payments-sdk#47) and tell me what blocks it. Keep the Jira issues up to date as you go."
+    },
+    {
+     "at": "-1h50m",
+     "claude": "Where 3.2 stands:\n\n- PAY-412, retries: PR #318 waits for Maya's second approval and a 504 test.\n- PAY-405, refund keys: waits for a design choice; its build is red.\n- PAY-398, the driver: the integration suite runs on PR #320.\n- OPS-81, the timeout alert: in progress, needs PAY-412's metric.\n- payments-sdk#47: approved, but integration-tests (3.12) fails.\n\nI commented the status on each issue.",
+     "tools": [
+      [
+       "mcp__atlassian__addCommentToJiraIssue",
+       "PAY-412"
+      ],
+      [
+       "mcp__atlassian__addCommentToJiraIssue",
+       "PAY-405"
+      ],
+      [
+       "mcp__atlassian__transitionJiraIssue",
+       "PAY-398"
+      ],
+      [
+       "mcp__atlassian__editJiraIssue",
+       "OPS-81"
+      ]
+     ]
+    },
+    {
+     "at": "-20m",
+     "you": "PAY-420 too, if it fits. Can we still make Friday?"
+    },
+    {
+     "at": "-15m",
+     "claude": "PAY-420 is small (a row and a tooltip on the payment's page), and a session works on it now; I put it in the release. Friday holds if PAY-405 gets a decision today and the SDK's test is fixed.\n\nShall I write the release notes now, or wait for PAY-405?",
+     "tools": [
+      [
+       "mcp__atlassian__editJiraIssue",
+       "PAY-420"
+      ]
+     ]
+    }
+   ],
+   "prs": [],
+   "recap": {
+    "task": "PAY-430: release 3.2 on Friday: five changes and the SDK",
+    "done": "Each change's state commented in Jira; PAY-420 added to the release",
+    "next": "Your call: the release notes now, or after PAY-405's decision",
+    "waits": "user"
+   },
+   "earlier": [
+    {
+     "at": "-1h50m",
+     "done": "Two things block Friday: PAY-405's design and the SDK's failing test"
+    }
+   ]
+  },
+  {
+   "id": "d0000009-0000-4000-8000-000000000420",
+   "name": "PAY-420 Retry count on the payment's page",
+   "live": true,
+   "state": "busy",
+   "color": "green",
+   "repo": "back-office",
+   "branch": "PAY-420-retry-count",
+   "started": "-22m",
+   "pending": [
+    "Edit",
+    "src/pages/payment/RetriesRow.tsx"
+   ],
+   "turns": [
+    {
+     "at": "-22m",
+     "you": "PAY-420: show how many times we retried a payment on its page in the back office. The attempts come from PAY-412's payment_attempts table."
+    },
+    {
+     "at": "-8m",
+     "claude": "PAY-412's payment_attempts table has all we need. I'm adding a 'Retries' row to the payment's page, with a tooltip that lists each attempt: its time and the gateway's answer.",
+     "tools": [
+      [
+       "Read",
+       "src/pages/payment/PaymentPage.tsx"
+      ],
+      [
+       "Grep",
+       "payment_attempts"
+      ]
+     ]
+    }
+   ],
+   "prs": [],
+   "recap": {
+    "task": "PAY-420: the retry count on the payment's page",
+    "done": "The data is in PAY-412's attempts table",
+    "next": "The Retries row and its tooltip, then a PR",
+    "waits": "none"
+   },
+   "earlier": []
+  },
+  {
+   "id": "d0000010-0000-4000-8000-000000000031",
+   "name": "Review: LED-31 Partition settlements by month",
+   "live": true,
+   "state": "busy",
+   "color": "purple",
+   "repo": "ledger-service",
+   "branch": "LED-31-partition",
+   "started": "-35m",
+   "pending": [
+    "Bash",
+    "psql -f migrations/V31__partition_settlements.sql review_copy"
+   ],
+   "turns": [
+    {
+     "at": "-35m",
+     "you": "Review Tomás's PR for LED-31 (ledger-service#95). Check the migration on a copy of last month's data, and that OPS-77's nightly query still uses its index. Don't post anything without my OK."
+    },
+    {
+     "at": "-12m",
+     "claude": "The migration moves rows month by month, so the table stays readable. OPS-77's query filters on settled_at, the partition key, so it will touch one partition: it should get faster. Running the migration on the copy now.",
+     "tools": [
+      [
+       "Read",
+       "migrations/V31__partition_settlements.sql"
+      ],
+      [
+       "Bash",
+       "git diff main...LED-31-partition --stat"
+      ]
+     ]
+    }
+   ],
+   "prs": [],
+   "recap": {
+    "task": "Review of ledger-service#95 (LED-31): monthly partitions",
+    "done": "Migration read; OPS-77's query will hit one partition",
+    "next": "Run it on last month's copy, then the findings",
+    "waits": "none"
+   },
+   "earlier": []
+  },
+  {
+   "id": "d0000011-0000-4000-8000-000000000081",
+   "name": "OPS-81 Page us when gateway timeouts pass 2%",
+   "live": true,
+   "state": "busy",
+   "color": "cyan",
+   "repo": "infra",
+   "branch": "OPS-81-timeout-alert",
+   "started": "-1h10m",
+   "pending": [
+    "Bash",
+    "promtool test rules alerts/payments_test.yml"
+   ],
+   "turns": [
+    {
+     "at": "-1h10m",
+     "you": "OPS-81: page us when gateway timeouts pass 2% for 5 minutes. Use the metric PAY-412 adds, payment_gateway_timeouts_total. Same style as the alerts from OPS-70."
+    },
+    {
+     "at": "-30m",
+     "claude": "Wrote the rule: the timeout rate over 5 minutes, paging above 2% and a warning above 1%. Added tests for both, and a link to the runbook's 'Gateway timeouts' section from DOCS-19.",
+     "tools": [
+      [
+       "Edit",
+       "alerts/payments.yml"
+      ],
+      [
+       "Edit",
+       "alerts/payments_test.yml"
+      ]
+     ]
+    }
+   ],
+   "prs": [],
+   "recap": {
+    "task": "OPS-81: page when gateway timeouts pass 2% for 5 minutes",
+    "done": "Rule and tests written, linked to the DOCS-19 runbook",
+    "next": "Rule tests pass, then a PR to infra",
+    "waits": "none"
+   },
+   "earlier": [
+    {
+     "at": "-30m",
+     "done": "The alert rule on PAY-412's timeout metric, with tests"
+    }
+   ]
+  },
+  {
+   "id": "d0000012-0000-4000-8000-000000000415",
+   "name": "PAY-415 Refund webhooks for merchants",
+   "live": true,
+   "state": "idle",
+   "color": "yellow",
+   "repo": "payments-api",
+   "branch": "PAY-415-refund-webhooks",
+   "started": "-1d5h",
+   "turns": [
+    {
+     "at": "-1d5h",
+     "you": "PAY-415: send merchants a webhook when a refund settles. It must never fire twice for one refund: see PAY-405."
+    },
+    {
+     "at": "-1d2h",
+     "claude": "Done: a 'refund.settled' webhook, signed like the others, sent once per refund by the refund's id. When PAY-405 lands it will use the refund's idempotency key instead. Merged.",
+     "tools": [
+      [
+       "Edit",
+       "src/webhooks/refunds.py"
+      ],
+      [
+       "Bash",
+       "pytest tests/webhooks -q"
+      ]
+     ]
+    }
+   ],
+   "prs": [],
+   "recap": {
+    "task": "PAY-415: a webhook to merchants when a refund settles",
+    "done": "refund.settled sent once per refund; merged",
+    "next": "Switch to PAY-405's keys when they land",
+    "waits": "none"
+   },
+   "earlier": []
+  },
+  {
    "id": "d0000101-0000-4000-8000-000000000380",
    "name": "PAY-380 3-D Secure 2 challenge flow",
    "live": false,
@@ -417,6 +651,1926 @@
     {
      "at": "-19d23h",
      "claude": "Four flows matter: authorize (src/payments/authorize.py), capture, refund and the nightly reconciliation in ledger-service. A payment's life is in the payments table with an append-only status history."
+    }
+   ],
+   "prs": []
+  },
+  {
+   "id": "d0000201-0000-4000-8000-000000000001",
+   "name": "PAY-412 Why do card payments fail on gateway timeouts?",
+   "live": false,
+   "color": "blue",
+   "repo": "payments-api",
+   "branch": "PAY-412-why-do-card-payments",
+   "started": "-1d9h",
+   "turns": [
+    {
+     "at": "-1d9h",
+     "you": "PAY-412: why do card payments fail on gateway timeouts?."
+    },
+    {
+     "at": "-1d8h",
+     "claude": "The client gives up on the first timeout while the gateway sometimes still charges the card."
+    }
+   ],
+   "prs": []
+  },
+  {
+   "id": "d0000201-0000-4000-8000-000000000002",
+   "name": "PAY-405 Find how a refund goes out twice",
+   "live": false,
+   "color": "green",
+   "repo": "payments-api",
+   "branch": "PAY-405-find-how-a-refund",
+   "started": "-1d14h",
+   "turns": [
+    {
+     "at": "-1d14h",
+     "you": "PAY-405: find how a refund goes out twice."
+    },
+    {
+     "at": "-1d12h",
+     "claude": "Two parallel requests both pass the 'already refunded?' check: there is no lock and no key."
+    }
+   ],
+   "prs": []
+  },
+  {
+   "id": "d0000201-0000-4000-8000-000000000003",
+   "name": "LED-31 Estimate partitioning the settlements table",
+   "live": false,
+   "color": "purple",
+   "repo": "ledger-service",
+   "branch": "LED-31-estimate-partitioning-the-settlements",
+   "started": "-2d11h",
+   "turns": [
+    {
+     "at": "-2d11h",
+     "you": "LED-31: estimate partitioning the settlements table."
+    },
+    {
+     "at": "-2d8h",
+     "claude": "Monthly partitions: about 2 days, and the nightly job gets faster too."
+    }
+   ],
+   "prs": []
+  },
+  {
+   "id": "d0000201-0000-4000-8000-000000000004",
+   "name": "PAY-401 Show the decline reason to the cardholder",
+   "live": false,
+   "color": "orange",
+   "repo": "payments-api",
+   "branch": "PAY-401-show-the-decline-reason",
+   "started": "-3d16h",
+   "turns": [
+    {
+     "at": "-3d16h",
+     "you": "PAY-401: show the decline reason to the cardholder."
+    },
+    {
+     "at": "-3d15h",
+     "claude": "Mapped the gateway's 46 decline codes to 9 messages people understand."
+    }
+   ],
+   "prs": []
+  },
+  {
+   "id": "d0000201-0000-4000-8000-000000000005",
+   "name": "PAY-399 Apple Pay token decryption fails on new devices",
+   "live": false,
+   "color": "cyan",
+   "repo": "payments-api",
+   "branch": "PAY-399-apple-pay-token-decryption",
+   "started": "-4d13h",
+   "turns": [
+    {
+     "at": "-4d13h",
+     "you": "PAY-399: apple Pay token decryption fails on new devices."
+    },
+    {
+     "at": "-4d11h",
+     "claude": "The new certificate was not in the trust store; added it with a test."
+    }
+   ],
+   "prs": []
+  },
+  {
+   "id": "d0000201-0000-4000-8000-000000000006",
+   "name": "PAY-396 Partial captures for hotel bookings",
+   "live": false,
+   "color": "yellow",
+   "repo": "payments-api",
+   "branch": "PAY-396-partial-captures-for-hotel",
+   "started": "-4d10h",
+   "turns": [
+    {
+     "at": "-4d10h",
+     "you": "PAY-396: partial captures for hotel bookings."
+    },
+    {
+     "at": "-4d7h",
+     "claude": "Captures can now be split; the rest is released after 7 days."
+    }
+   ],
+   "prs": []
+  },
+  {
+   "id": "d0000201-0000-4000-8000-000000000007",
+   "name": "PAY-393 Retry webhooks with backoff",
+   "live": false,
+   "color": "pink",
+   "repo": "payments-api",
+   "branch": "PAY-393-retry-webhooks-with-backoff",
+   "started": "-5d15h",
+   "turns": [
+    {
+     "at": "-5d15h",
+     "you": "PAY-393: retry webhooks with backoff."
+    },
+    {
+     "at": "-5d14h",
+     "claude": "Webhooks retry 8 times over 24 h; a dead-letter queue keeps the rest."
+    }
+   ],
+   "prs": []
+  },
+  {
+   "id": "d0000201-0000-4000-8000-000000000008",
+   "name": "PAY-390 Currency rounding in the refund amount",
+   "live": false,
+   "color": "red",
+   "repo": "payments-api",
+   "branch": "PAY-390-currency-rounding-in-the",
+   "started": "-6d12h",
+   "turns": [
+    {
+     "at": "-6d12h",
+     "you": "PAY-390: currency rounding in the refund amount."
+    },
+    {
+     "at": "-6d10h",
+     "claude": "Refunds of JPY were rounded to cents; now each currency uses its own minor unit."
+    }
+   ],
+   "prs": []
+  },
+  {
+   "id": "d0000201-0000-4000-8000-000000000009",
+   "name": "PAY-388 Payment links that expire",
+   "live": false,
+   "color": "blue",
+   "repo": "payments-api",
+   "branch": "PAY-388-payment-links-that-expire",
+   "started": "-7d9h",
+   "turns": [
+    {
+     "at": "-7d9h",
+     "you": "PAY-388: payment links that expire."
+    },
+    {
+     "at": "-7d6h",
+     "claude": "Links expire after 7 days by default, configurable per merchant."
+    }
+   ],
+   "prs": []
+  },
+  {
+   "id": "d0000201-0000-4000-8000-000000000010",
+   "name": "PAY-385 Strong customer authentication exemptions",
+   "live": false,
+   "color": "green",
+   "repo": "payments-api",
+   "branch": "PAY-385-strong-customer-authentication-exemptions",
+   "started": "-7d14h",
+   "turns": [
+    {
+     "at": "-7d14h",
+     "you": "PAY-385: strong customer authentication exemptions."
+    },
+    {
+     "at": "-7d13h",
+     "claude": "Low-value and trusted-merchant exemptions sent to the gateway; challenge rate down 30%."
+    }
+   ],
+   "prs": []
+  },
+  {
+   "id": "d0000201-0000-4000-8000-000000000011",
+   "name": "PAY-383 Merchant category codes in the reports",
+   "live": false,
+   "color": "purple",
+   "repo": "payments-api",
+   "branch": "PAY-383-merchant-category-codes-in",
+   "started": "-8d11h",
+   "turns": [
+    {
+     "at": "-8d11h",
+     "you": "PAY-383: merchant category codes in the reports."
+    },
+    {
+     "at": "-8d9h",
+     "claude": "Added the MCC column and a filter by it."
+    }
+   ],
+   "prs": []
+  },
+  {
+   "id": "d0000201-0000-4000-8000-000000000012",
+   "name": "PAY-380 3-D Secure 2: the frictionless flow",
+   "live": false,
+   "color": "orange",
+   "repo": "payments-api",
+   "branch": "PAY-380-3-d-secure-2-the",
+   "started": "-9d16h",
+   "turns": [
+    {
+     "at": "-9d16h",
+     "you": "PAY-380: 3-D Secure 2: the frictionless flow."
+    },
+    {
+     "at": "-9d13h",
+     "claude": "Frictionless when the issuer allows it; the challenge flow comes next."
+    }
+   ],
+   "prs": []
+  },
+  {
+   "id": "d0000201-0000-4000-8000-000000000013",
+   "name": "PAY-377 Card network fees: what the report would need",
+   "live": false,
+   "color": "cyan",
+   "repo": "payments-api",
+   "branch": "PAY-377-card-network-fees-what",
+   "started": "-10d13h",
+   "turns": [
+    {
+     "at": "-10d13h",
+     "you": "PAY-377: card network fees: what the report would need."
+    },
+    {
+     "at": "-10d12h",
+     "claude": "Fees come in the settlement file; the report needs a join on the batch id."
+    }
+   ],
+   "prs": []
+  },
+  {
+   "id": "d0000201-0000-4000-8000-000000000014",
+   "name": "PAY-374 Refunds of split payments",
+   "live": false,
+   "color": "yellow",
+   "repo": "payments-api",
+   "branch": "PAY-374-refunds-of-split-payments",
+   "started": "-11d10h",
+   "turns": [
+    {
+     "at": "-11d10h",
+     "you": "PAY-374: refunds of split payments."
+    },
+    {
+     "at": "-11d8h",
+     "claude": "A refund now goes back to each card in proportion to what it paid."
+    }
+   ],
+   "prs": []
+  },
+  {
+   "id": "d0000201-0000-4000-8000-000000000015",
+   "name": "PAY-371 Remove the old v1 checkout endpoints",
+   "live": false,
+   "color": "pink",
+   "repo": "payments-api",
+   "branch": "PAY-371-remove-the-old-v1",
+   "started": "-11d15h",
+   "turns": [
+    {
+     "at": "-11d15h",
+     "you": "PAY-371: remove the old v1 checkout endpoints."
+    },
+    {
+     "at": "-11d12h",
+     "claude": "Three merchants still called v1; mailed them, endpoints removed after a month."
+    }
+   ],
+   "prs": []
+  },
+  {
+   "id": "d0000201-0000-4000-8000-000000000016",
+   "name": "PAY-368 Duplicate payment detection",
+   "live": false,
+   "color": "red",
+   "repo": "payments-api",
+   "branch": "PAY-368-duplicate-payment-detection",
+   "started": "-12d12h",
+   "turns": [
+    {
+     "at": "-12d12h",
+     "you": "PAY-368: duplicate payment detection."
+    },
+    {
+     "at": "-12d11h",
+     "claude": "Same card, amount and merchant within 60 s now asks before charging."
+    }
+   ],
+   "prs": []
+  },
+  {
+   "id": "d0000201-0000-4000-8000-000000000017",
+   "name": "PAY-365 Stored cards: update expiry dates from the network",
+   "live": false,
+   "color": "blue",
+   "repo": "payments-api",
+   "branch": "PAY-365-stored-cards-update-expiry",
+   "started": "-13d9h",
+   "turns": [
+    {
+     "at": "-13d9h",
+     "you": "PAY-365: stored cards: update expiry dates from the network."
+    },
+    {
+     "at": "-13d7h",
+     "claude": "Account updater runs nightly; 4% of stored cards got a new expiry."
+    }
+   ],
+   "prs": []
+  },
+  {
+   "id": "d0000201-0000-4000-8000-000000000018",
+   "name": "PAY-362 Payouts in EUR to non-EUR accounts",
+   "live": false,
+   "color": "green",
+   "repo": "payments-api",
+   "branch": "PAY-362-payouts-in-eur-to",
+   "started": "-14d14h",
+   "turns": [
+    {
+     "at": "-14d14h",
+     "you": "PAY-362: payouts in EUR to non-EUR accounts."
+    },
+    {
+     "at": "-14d11h",
+     "claude": "Payouts convert at the day's rate; the rate is shown on the statement."
+    }
+   ],
+   "prs": []
+  },
+  {
+   "id": "d0000201-0000-4000-8000-000000000019",
+   "name": "PAY-359 The checkout page is slow on mobile",
+   "live": false,
+   "color": "purple",
+   "repo": "payments-api",
+   "branch": "PAY-359-the-checkout-page-is",
+   "started": "-14d11h",
+   "turns": [
+    {
+     "at": "-14d11h",
+     "you": "PAY-359: the checkout page is slow on mobile."
+    },
+    {
+     "at": "-14d10h",
+     "claude": "Deferred the fraud script; the page is interactive 1.2 s sooner."
+    }
+   ],
+   "prs": []
+  },
+  {
+   "id": "d0000201-0000-4000-8000-000000000020",
+   "name": "PAY-356 Chargeback notifications to merchants",
+   "live": false,
+   "color": "orange",
+   "repo": "payments-api",
+   "branch": "PAY-356-chargeback-notifications-to-merchants",
+   "started": "-15d16h",
+   "turns": [
+    {
+     "at": "-15d16h",
+     "you": "PAY-356: chargeback notifications to merchants."
+    },
+    {
+     "at": "-15d14h",
+     "claude": "Merchants get a mail and a webhook within an hour of a chargeback."
+    }
+   ],
+   "prs": []
+  },
+  {
+   "id": "d0000201-0000-4000-8000-000000000021",
+   "name": "PAY-352 Rate limit the payment API per merchant",
+   "live": false,
+   "color": "cyan",
+   "repo": "payments-api",
+   "branch": "PAY-352-rate-limit-the-payment",
+   "started": "-16d13h",
+   "turns": [
+    {
+     "at": "-16d13h",
+     "you": "PAY-352: rate limit the payment API per merchant."
+    },
+    {
+     "at": "-16d10h",
+     "claude": "100 requests a second per merchant, with a Retry-After header."
+    }
+   ],
+   "prs": []
+  },
+  {
+   "id": "d0000201-0000-4000-8000-000000000022",
+   "name": "PAY-349 Zero-amount card checks",
+   "live": false,
+   "color": "yellow",
+   "repo": "payments-api",
+   "branch": "PAY-349-zero-amount-card-checks",
+   "started": "-17d10h",
+   "turns": [
+    {
+     "at": "-17d10h",
+     "you": "PAY-349: zero-amount card checks."
+    },
+    {
+     "at": "-17d9h",
+     "claude": "Cards are checked with a zero-amount authorization instead of 1 EUR."
+    }
+   ],
+   "prs": []
+  },
+  {
+   "id": "d0000201-0000-4000-8000-000000000023",
+   "name": "PAY-345 Migrate the gateway client to HTTP/2",
+   "live": false,
+   "color": "pink",
+   "repo": "payments-api",
+   "branch": "PAY-345-migrate-the-gateway-client",
+   "started": "-17d15h",
+   "turns": [
+    {
+     "at": "-17d15h",
+     "you": "PAY-345: migrate the gateway client to HTTP/2."
+    },
+    {
+     "at": "-17d13h",
+     "claude": "Connections reused; p99 latency down from 900 to 600 ms."
+    }
+   ],
+   "prs": []
+  },
+  {
+   "id": "d0000201-0000-4000-8000-000000000024",
+   "name": "PAY-341 Idempotency keys for payments",
+   "live": false,
+   "color": "red",
+   "repo": "payments-api",
+   "branch": "PAY-341-idempotency-keys-for-payments",
+   "started": "-18d12h",
+   "turns": [
+    {
+     "at": "-18d12h",
+     "you": "PAY-341: idempotency keys for payments."
+    },
+    {
+     "at": "-18d9h",
+     "claude": "Every payment request takes an Idempotency-Key; a repeat gets the first answer."
+    }
+   ],
+   "prs": []
+  },
+  {
+   "id": "d0000201-0000-4000-8000-000000000025",
+   "name": "OPS-77 Nightly reconciliation: where the time goes",
+   "live": false,
+   "color": "blue",
+   "repo": "ledger-service",
+   "branch": "OPS-77-nightly-reconciliation-where-the",
+   "started": "-19d9h",
+   "turns": [
+    {
+     "at": "-19d9h",
+     "you": "OPS-77: nightly reconciliation: where the time goes."
+    },
+    {
+     "at": "-19d8h",
+     "claude": "31 minutes of the run are one query on settled_at."
+    }
+   ],
+   "prs": []
+  },
+  {
+   "id": "d0000201-0000-4000-8000-000000000026",
+   "name": "OPS-75 Postgres disk fills up every Sunday",
+   "live": false,
+   "color": "green",
+   "repo": "infra",
+   "branch": "OPS-75-postgres-disk-fills-up",
+   "started": "-20d14h",
+   "turns": [
+    {
+     "at": "-20d14h",
+     "you": "OPS-75: postgres disk fills up every Sunday."
+    },
+    {
+     "at": "-20d12h",
+     "claude": "The weekly vacuum held a snapshot during the backup; moved the backup to Saturday."
+    }
+   ],
+   "prs": []
+  },
+  {
+   "id": "d0000201-0000-4000-8000-000000000027",
+   "name": "OPS-73 Rotate the gateway API keys",
+   "live": false,
+   "color": "purple",
+   "repo": "infra",
+   "branch": "OPS-73-rotate-the-gateway-api",
+   "started": "-21d11h",
+   "turns": [
+    {
+     "at": "-21d11h",
+     "you": "OPS-73: rotate the gateway API keys."
+    },
+    {
+     "at": "-21d8h",
+     "claude": "Keys rotated with no downtime; the old ones revoked a day later."
+    }
+   ],
+   "prs": []
+  },
+  {
+   "id": "d0000201-0000-4000-8000-000000000028",
+   "name": "OPS-72 Dashboards for the payment success rate",
+   "live": false,
+   "color": "orange",
+   "repo": "infra",
+   "branch": "OPS-72-dashboards-for-the-payment",
+   "started": "-21d16h",
+   "turns": [
+    {
+     "at": "-21d16h",
+     "you": "OPS-72: dashboards for the payment success rate."
+    },
+    {
+     "at": "-21d15h",
+     "claude": "One dashboard per gateway, and a total, by card brand."
+    }
+   ],
+   "prs": []
+  },
+  {
+   "id": "d0000201-0000-4000-8000-000000000029",
+   "name": "OPS-70 Tune the error-rate alerts",
+   "live": false,
+   "color": "cyan",
+   "repo": "infra",
+   "branch": "OPS-70-tune-the-error-rate-alerts",
+   "started": "-22d13h",
+   "turns": [
+    {
+     "at": "-22d13h",
+     "you": "OPS-70: tune the error-rate alerts."
+    },
+    {
+     "at": "-22d11h",
+     "claude": "40 pages last week would have been 6 with the new rules."
+    }
+   ],
+   "prs": []
+  },
+  {
+   "id": "d0000201-0000-4000-8000-000000000030",
+   "name": "OPS-68 Upgrade the Kubernetes nodes",
+   "live": false,
+   "color": "yellow",
+   "repo": "infra",
+   "branch": "OPS-68-upgrade-the-kubernetes-nodes",
+   "started": "-23d10h",
+   "turns": [
+    {
+     "at": "-23d10h",
+     "you": "OPS-68: upgrade the Kubernetes nodes."
+    },
+    {
+     "at": "-23d7h",
+     "claude": "All three node pools on the new version, one at a time."
+    }
+   ],
+   "prs": []
+  },
+  {
+   "id": "d0000201-0000-4000-8000-000000000031",
+   "name": "OPS-66 Staging data is a month old",
+   "live": false,
+   "color": "pink",
+   "repo": "infra",
+   "branch": "OPS-66-staging-data-is-a",
+   "started": "-24d15h",
+   "turns": [
+    {
+     "at": "-24d15h",
+     "you": "OPS-66: staging data is a month old."
+    },
+    {
+     "at": "-24d14h",
+     "claude": "Staging now gets an anonymized copy of production every night."
+    }
+   ],
+   "prs": []
+  },
+  {
+   "id": "d0000201-0000-4000-8000-000000000032",
+   "name": "OPS-64 Move the cron jobs to the scheduler",
+   "live": false,
+   "color": "red",
+   "repo": "infra",
+   "branch": "OPS-64-move-the-cron-jobs",
+   "started": "-24d12h",
+   "turns": [
+    {
+     "at": "-24d12h",
+     "you": "OPS-64: move the cron jobs to the scheduler."
+    },
+    {
+     "at": "-24d10h",
+     "claude": "Eleven cron jobs moved; each has an owner and an alert now."
+    }
+   ],
+   "prs": []
+  },
+  {
+   "id": "d0000201-0000-4000-8000-000000000033",
+   "name": "OPS-61 Certificates expire without warning",
+   "live": false,
+   "color": "blue",
+   "repo": "infra",
+   "branch": "OPS-61-certificates-expire-without-warning",
+   "started": "-25d9h",
+   "turns": [
+    {
+     "at": "-25d9h",
+     "you": "OPS-61: certificates expire without warning."
+    },
+    {
+     "at": "-25d6h",
+     "claude": "An alert 21 days before any certificate expires."
+    }
+   ],
+   "prs": []
+  },
+  {
+   "id": "d0000201-0000-4000-8000-000000000034",
+   "name": "OPS-58 Logs cost too much",
+   "live": false,
+   "color": "green",
+   "repo": "infra",
+   "branch": "OPS-58-logs-cost-too-much",
+   "started": "-26d14h",
+   "turns": [
+    {
+     "at": "-26d14h",
+     "you": "OPS-58: logs cost too much."
+    },
+    {
+     "at": "-26d13h",
+     "claude": "Debug logs off in production and sampling for health checks: half the bill."
+    }
+   ],
+   "prs": []
+  },
+  {
+   "id": "d0000201-0000-4000-8000-000000000035",
+   "name": "OPS-55 The deploy takes 25 minutes",
+   "live": false,
+   "color": "purple",
+   "repo": "infra",
+   "branch": "OPS-55-the-deploy-takes-25",
+   "started": "-27d11h",
+   "turns": [
+    {
+     "at": "-27d11h",
+     "you": "OPS-55: the deploy takes 25 minutes."
+    },
+    {
+     "at": "-27d9h",
+     "claude": "Docker layers cached and tests split; the deploy takes 9 minutes."
+    }
+   ],
+   "prs": []
+  },
+  {
+   "id": "d0000201-0000-4000-8000-000000000036",
+   "name": "OPS-52 Postmortem: the 3 May payment outage",
+   "live": false,
+   "color": "orange",
+   "repo": "handbook",
+   "branch": "OPS-52-postmortem-the-3-may",
+   "started": "-27d16h",
+   "turns": [
+    {
+     "at": "-27d16h",
+     "you": "OPS-52: postmortem: the 3 May payment outage."
+    },
+    {
+     "at": "-27d13h",
+     "claude": "The gateway's DNS changed; we cached it for a day. Now 60 s."
+    }
+   ],
+   "prs": []
+  },
+  {
+   "id": "d0000201-0000-4000-8000-000000000037",
+   "name": "MOB-218 Biometric login: how to store the token",
+   "live": false,
+   "color": "cyan",
+   "repo": "mobile-app",
+   "branch": "MOB-218-biometric-login-how-to",
+   "started": "-28d13h",
+   "turns": [
+    {
+     "at": "-28d13h",
+     "you": "MOB-218: biometric login: how to store the token."
+    },
+    {
+     "at": "-28d12h",
+     "claude": "Keystore on Android, Keychain on iOS; never shared preferences."
+    }
+   ],
+   "prs": []
+  },
+  {
+   "id": "d0000201-0000-4000-8000-000000000038",
+   "name": "MOB-215 Dark mode for the receipts",
+   "live": false,
+   "color": "yellow",
+   "repo": "mobile-app",
+   "branch": "MOB-215-dark-mode-for-the",
+   "started": "-29d10h",
+   "turns": [
+    {
+     "at": "-29d10h",
+     "you": "MOB-215: dark mode for the receipts."
+    },
+    {
+     "at": "-29d8h",
+     "claude": "Receipts follow the system theme; the logo has a dark version."
+    }
+   ],
+   "prs": []
+  },
+  {
+   "id": "d0000201-0000-4000-8000-000000000039",
+   "name": "MOB-212 Push notifications for refunds",
+   "live": false,
+   "color": "pink",
+   "repo": "mobile-app",
+   "branch": "MOB-212-push-notifications-for-refunds",
+   "started": "-30d15h",
+   "turns": [
+    {
+     "at": "-30d15h",
+     "you": "MOB-212: push notifications for refunds."
+    },
+    {
+     "at": "-30d12h",
+     "claude": "A push when a refund is sent and when it settles."
+    }
+   ],
+   "prs": []
+  },
+  {
+   "id": "d0000201-0000-4000-8000-000000000040",
+   "name": "MOB-210 Crash on Android 15 when the camera is denied",
+   "live": false,
+   "color": "red",
+   "repo": "mobile-app",
+   "branch": "MOB-210-crash-on-android-15",
+   "started": "-31d12h",
+   "turns": [
+    {
+     "at": "-31d12h",
+     "you": "MOB-210: crash on Android 15 when the camera is denied."
+    },
+    {
+     "at": "-31d11h",
+     "claude": "The card scanner did not check the permission; now it asks and falls back to typing."
+    }
+   ],
+   "prs": []
+  },
+  {
+   "id": "d0000201-0000-4000-8000-000000000041",
+   "name": "MOB-207 The app is 80 MB",
+   "live": false,
+   "color": "blue",
+   "repo": "mobile-app",
+   "branch": "MOB-207-the-app-is-80",
+   "started": "-31d9h",
+   "turns": [
+    {
+     "at": "-31d9h",
+     "you": "MOB-207: the app is 80 MB."
+    },
+    {
+     "at": "-31d7h",
+     "claude": "Unused fonts and two copies of the maps SDK removed: 52 MB."
+    }
+   ],
+   "prs": []
+  },
+  {
+   "id": "d0000201-0000-4000-8000-000000000042",
+   "name": "MOB-204 Card scanning misreads 8 as 3",
+   "live": false,
+   "color": "green",
+   "repo": "mobile-app",
+   "branch": "MOB-204-card-scanning-misreads-8",
+   "started": "-32d14h",
+   "turns": [
+    {
+     "at": "-32d14h",
+     "you": "MOB-204: card scanning misreads 8 as 3."
+    },
+    {
+     "at": "-32d11h",
+     "claude": "Raised the OCR's contrast; misreads down from 4% to 0.5%."
+    }
+   ],
+   "prs": []
+  },
+  {
+   "id": "d0000201-0000-4000-8000-000000000043",
+   "name": "MOB-201 Deep links into a payment",
+   "live": false,
+   "color": "purple",
+   "repo": "mobile-app",
+   "branch": "MOB-201-deep-links-into-a",
+   "started": "-33d11h",
+   "turns": [
+    {
+     "at": "-33d11h",
+     "you": "MOB-201: deep links into a payment."
+    },
+    {
+     "at": "-33d10h",
+     "claude": "acme://payment/<id> opens the payment, after login."
+    }
+   ],
+   "prs": []
+  },
+  {
+   "id": "d0000201-0000-4000-8000-000000000044",
+   "name": "MOB-198 Accessibility of the checkout",
+   "live": false,
+   "color": "orange",
+   "repo": "mobile-app",
+   "branch": "MOB-198-accessibility-of-the-checkout",
+   "started": "-34d16h",
+   "turns": [
+    {
+     "at": "-34d16h",
+     "you": "MOB-198: accessibility of the checkout."
+    },
+    {
+     "at": "-34d14h",
+     "claude": "Labels for every field and the pay button; VoiceOver reads them in order."
+    }
+   ],
+   "prs": []
+  },
+  {
+   "id": "d0000201-0000-4000-8000-000000000045",
+   "name": "MOB-195 Release 4.18 crash rate",
+   "live": false,
+   "color": "cyan",
+   "repo": "mobile-app",
+   "branch": "MOB-195-release-4.18-crash-rate",
+   "started": "-34d13h",
+   "turns": [
+    {
+     "at": "-34d13h",
+     "you": "MOB-195: release 4.18 crash rate."
+    },
+    {
+     "at": "-34d10h",
+     "claude": "One crash in the onboarding carousel on small screens; fixed in 4.18.1."
+    }
+   ],
+   "prs": []
+  },
+  {
+   "id": "d0000201-0000-4000-8000-000000000046",
+   "name": "LED-29 Double-entry check for every posting",
+   "live": false,
+   "color": "yellow",
+   "repo": "ledger-service",
+   "branch": "LED-29-double-entry-check-for-every",
+   "started": "-35d10h",
+   "turns": [
+    {
+     "at": "-35d10h",
+     "you": "LED-29: double-entry check for every posting."
+    },
+    {
+     "at": "-35d9h",
+     "claude": "A posting that does not balance is refused, with a test for each kind."
+    }
+   ],
+   "prs": []
+  },
+  {
+   "id": "d0000201-0000-4000-8000-000000000047",
+   "name": "LED-27 Export the ledger for the auditors",
+   "live": false,
+   "color": "pink",
+   "repo": "ledger-service",
+   "branch": "LED-27-export-the-ledger-for",
+   "started": "-36d15h",
+   "turns": [
+    {
+     "at": "-36d15h",
+     "you": "LED-27: export the ledger for the auditors."
+    },
+    {
+     "at": "-36d13h",
+     "claude": "A CSV per month with every posting and its source."
+    }
+   ],
+   "prs": []
+  },
+  {
+   "id": "d0000201-0000-4000-8000-000000000048",
+   "name": "LED-25 Ledger balances drift by a cent",
+   "live": false,
+   "color": "red",
+   "repo": "ledger-service",
+   "branch": "LED-25-ledger-balances-drift-by",
+   "started": "-37d12h",
+   "turns": [
+    {
+     "at": "-37d12h",
+     "you": "LED-25: ledger balances drift by a cent."
+    },
+    {
+     "at": "-37d9h",
+     "claude": "Float in one old report; it uses decimals now, and the cent is back."
+    }
+   ],
+   "prs": []
+  },
+  {
+   "id": "d0000201-0000-4000-8000-000000000049",
+   "name": "LED-23 Archive postings older than 7 years",
+   "live": false,
+   "color": "blue",
+   "repo": "ledger-service",
+   "branch": "LED-23-archive-postings-older-than",
+   "started": "-38d9h",
+   "turns": [
+    {
+     "at": "-38d9h",
+     "you": "LED-23: archive postings older than 7 years."
+    },
+    {
+     "at": "-38d8h",
+     "claude": "Moved to cold storage monthly; still searchable by id."
+    }
+   ],
+   "prs": []
+  },
+  {
+   "id": "d0000201-0000-4000-8000-000000000050",
+   "name": "LED-21 Settlement file from the new acquirer",
+   "live": false,
+   "color": "green",
+   "repo": "ledger-service",
+   "branch": "LED-21-settlement-file-from-the",
+   "started": "-38d14h",
+   "turns": [
+    {
+     "at": "-38d14h",
+     "you": "LED-21: settlement file from the new acquirer."
+    },
+    {
+     "at": "-38d12h",
+     "claude": "A parser for their format, with their sample files as tests."
+    }
+   ],
+   "prs": []
+  },
+  {
+   "id": "d0000201-0000-4000-8000-000000000051",
+   "name": "LED-19 Speed up the balance query",
+   "live": false,
+   "color": "purple",
+   "repo": "ledger-service",
+   "branch": "LED-19-speed-up-the-balance",
+   "started": "-39d11h",
+   "turns": [
+    {
+     "at": "-39d11h",
+     "you": "LED-19: speed up the balance query."
+    },
+    {
+     "at": "-39d8h",
+     "claude": "A running balance per account: 4 s down to 40 ms."
+    }
+   ],
+   "prs": []
+  },
+  {
+   "id": "d0000201-0000-4000-8000-000000000052",
+   "name": "DOCS-19 Collect the payment alerts for the runbook",
+   "live": false,
+   "color": "orange",
+   "repo": "handbook",
+   "branch": "DOCS-19-collect-the-payment-alerts",
+   "started": "-40d16h",
+   "turns": [
+    {
+     "at": "-40d16h",
+     "you": "DOCS-19: collect the payment alerts for the runbook."
+    },
+    {
+     "at": "-40d15h",
+     "claude": "Seven alerts, who gets paged, and the first step for each."
+    }
+   ],
+   "prs": []
+  },
+  {
+   "id": "d0000201-0000-4000-8000-000000000053",
+   "name": "DOCS-17 Write the payments onboarding guide",
+   "live": false,
+   "color": "cyan",
+   "repo": "handbook",
+   "branch": "DOCS-17-write-the-payments-onboarding",
+   "started": "-41d13h",
+   "turns": [
+    {
+     "at": "-41d13h",
+     "you": "DOCS-17: write the payments onboarding guide."
+    },
+    {
+     "at": "-41d11h",
+     "claude": "From a clone to a test payment in an afternoon, with the gotchas."
+    }
+   ],
+   "prs": []
+  },
+  {
+   "id": "d0000201-0000-4000-8000-000000000054",
+   "name": "DOCS-15 Document the webhook signatures",
+   "live": false,
+   "color": "yellow",
+   "repo": "handbook",
+   "branch": "DOCS-15-document-the-webhook-signatures",
+   "started": "-41d10h",
+   "turns": [
+    {
+     "at": "-41d10h",
+     "you": "DOCS-15: document the webhook signatures."
+    },
+    {
+     "at": "-41d7h",
+     "claude": "How to check a signature in four languages, with test vectors."
+    }
+   ],
+   "prs": []
+  },
+  {
+   "id": "d0000201-0000-4000-8000-000000000055",
+   "name": "DOCS-12 API changelog for 3.1",
+   "live": false,
+   "color": "pink",
+   "repo": "handbook",
+   "branch": "DOCS-12-api-changelog-for-3.1",
+   "started": "-42d15h",
+   "turns": [
+    {
+     "at": "-42d15h",
+     "you": "DOCS-12: aPI changelog for 3.1."
+    },
+    {
+     "at": "-42d14h",
+     "claude": "Eleven changes, two of them breaking, each with an example."
+    }
+   ],
+   "prs": []
+  },
+  {
+   "id": "d0000201-0000-4000-8000-000000000056",
+   "name": "DOCS-10 Architecture decision records",
+   "live": false,
+   "color": "red",
+   "repo": "handbook",
+   "branch": "DOCS-10-architecture-decision-records",
+   "started": "-43d12h",
+   "turns": [
+    {
+     "at": "-43d12h",
+     "you": "DOCS-10: architecture decision records."
+    },
+    {
+     "at": "-43d10h",
+     "claude": "A template and the first five records, from the old wiki."
+    }
+   ],
+   "prs": []
+  },
+  {
+   "id": "d0000201-0000-4000-8000-000000000057",
+   "name": "PAY-336 Klarna as a payment method",
+   "live": false,
+   "color": "blue",
+   "repo": "payments-api",
+   "branch": "PAY-336-klarna-as-a-payment",
+   "started": "-44d9h",
+   "turns": [
+    {
+     "at": "-44d9h",
+     "you": "PAY-336: klarna as a payment method."
+    },
+    {
+     "at": "-44d6h",
+     "claude": "Klarna in the checkout for SE, DE and NL merchants."
+    }
+   ],
+   "prs": []
+  },
+  {
+   "id": "d0000201-0000-4000-8000-000000000058",
+   "name": "PAY-333 Saved cards for returning customers",
+   "live": false,
+   "color": "green",
+   "repo": "payments-api",
+   "branch": "PAY-333-saved-cards-for-returning",
+   "started": "-44d14h",
+   "turns": [
+    {
+     "at": "-44d14h",
+     "you": "PAY-333: saved cards for returning customers."
+    },
+    {
+     "at": "-44d13h",
+     "claude": "Cards saved with consent; the network token is stored, not the number."
+    }
+   ],
+   "prs": []
+  },
+  {
+   "id": "d0000201-0000-4000-8000-000000000059",
+   "name": "PAY-330 Payment timeline in the back office",
+   "live": false,
+   "color": "purple",
+   "repo": "back-office",
+   "branch": "PAY-330-payment-timeline-in-the",
+   "started": "-45d11h",
+   "turns": [
+    {
+     "at": "-45d11h",
+     "you": "PAY-330: payment timeline in the back office."
+    },
+    {
+     "at": "-45d9h",
+     "claude": "Every step of a payment on one page, with the gateway's answers."
+    }
+   ],
+   "prs": []
+  },
+  {
+   "id": "d0000201-0000-4000-8000-000000000060",
+   "name": "PAY-327 Search payments by the last four digits",
+   "live": false,
+   "color": "orange",
+   "repo": "back-office",
+   "branch": "PAY-327-search-payments-by-the",
+   "started": "-46d16h",
+   "turns": [
+    {
+     "at": "-46d16h",
+     "you": "PAY-327: search payments by the last four digits."
+    },
+    {
+     "at": "-46d13h",
+     "claude": "Last four plus a date range; under 200 ms on a year of data."
+    }
+   ],
+   "prs": []
+  },
+  {
+   "id": "d0000201-0000-4000-8000-000000000061",
+   "name": "PAY-324 Manual refunds need a second approval",
+   "live": false,
+   "color": "cyan",
+   "repo": "back-office",
+   "branch": "PAY-324-manual-refunds-need-a",
+   "started": "-47d13h",
+   "turns": [
+    {
+     "at": "-47d13h",
+     "you": "PAY-324: manual refunds need a second approval."
+    },
+    {
+     "at": "-47d12h",
+     "claude": "Refunds over 1,000 EUR need a second person's OK."
+    }
+   ],
+   "prs": []
+  },
+  {
+   "id": "d0000201-0000-4000-8000-000000000062",
+   "name": "PAY-321 Export payments to CSV",
+   "live": false,
+   "color": "yellow",
+   "repo": "back-office",
+   "branch": "PAY-321-export-payments-to-csv",
+   "started": "-48d10h",
+   "turns": [
+    {
+     "at": "-48d10h",
+     "you": "PAY-321: export payments to CSV."
+    },
+    {
+     "at": "-48d8h",
+     "claude": "Any search exports, up to a million rows, mailed when ready."
+    }
+   ],
+   "prs": []
+  },
+  {
+   "id": "d0000201-0000-4000-8000-000000000063",
+   "name": "PAY-318 Gateway failover",
+   "live": false,
+   "color": "pink",
+   "repo": "payments-api",
+   "branch": "PAY-318-gateway-failover",
+   "started": "-48d15h",
+   "turns": [
+    {
+     "at": "-48d15h",
+     "you": "PAY-318: gateway failover."
+    },
+    {
+     "at": "-48d12h",
+     "claude": "When the main gateway errors 5 times a minute, new payments go to the second."
+    }
+   ],
+   "prs": []
+  },
+  {
+   "id": "d0000201-0000-4000-8000-000000000064",
+   "name": "PAY-315 Fraud score in the payment's details",
+   "live": false,
+   "color": "red",
+   "repo": "back-office",
+   "branch": "PAY-315-fraud-score-in-the",
+   "started": "-49d12h",
+   "turns": [
+    {
+     "at": "-49d12h",
+     "you": "PAY-315: fraud score in the payment's details."
+    },
+    {
+     "at": "-49d11h",
+     "claude": "The score and its top three reasons on the payment's page."
+    }
+   ],
+   "prs": []
+  },
+  {
+   "id": "d0000201-0000-4000-8000-000000000065",
+   "name": "PAY-312 SEPA direct debit mandates",
+   "live": false,
+   "color": "blue",
+   "repo": "payments-api",
+   "branch": "PAY-312-sepa-direct-debit-mandates",
+   "started": "-50d9h",
+   "turns": [
+    {
+     "at": "-50d9h",
+     "you": "PAY-312: sEPA direct debit mandates."
+    },
+    {
+     "at": "-50d7h",
+     "claude": "Mandates created, stored and shown; collections run daily."
+    }
+   ],
+   "prs": []
+  },
+  {
+   "id": "d0000201-0000-4000-8000-000000000066",
+   "name": "PAY-309 Pay by bank in the UK",
+   "live": false,
+   "color": "green",
+   "repo": "payments-api",
+   "branch": "PAY-309-pay-by-bank-in",
+   "started": "-51d14h",
+   "turns": [
+    {
+     "at": "-51d14h",
+     "you": "PAY-309: pay by bank in the UK."
+    },
+    {
+     "at": "-51d11h",
+     "claude": "Open banking payments through the new provider, behind a flag."
+    }
+   ],
+   "prs": []
+  },
+  {
+   "id": "d0000201-0000-4000-8000-000000000067",
+   "name": "PAY-306 Payment method icons are blurry",
+   "live": false,
+   "color": "purple",
+   "repo": "payments-sdk",
+   "branch": "PAY-306-payment-method-icons-are",
+   "started": "-51d11h",
+   "turns": [
+    {
+     "at": "-51d11h",
+     "you": "PAY-306: payment method icons are blurry."
+    },
+    {
+     "at": "-51d10h",
+     "claude": "SVG icons for every method; sharp on any screen."
+    }
+   ],
+   "prs": []
+  },
+  {
+   "id": "d0000201-0000-4000-8000-000000000068",
+   "name": "PAY-303 SDK: TypeScript types for the events",
+   "live": false,
+   "color": "orange",
+   "repo": "payments-sdk",
+   "branch": "PAY-303-sdk-typescript-types-for",
+   "started": "-52d16h",
+   "turns": [
+    {
+     "at": "-52d16h",
+     "you": "PAY-303: sDK: TypeScript types for the events."
+    },
+    {
+     "at": "-52d14h",
+     "claude": "Every event typed; the old any is gone from the public API."
+    }
+   ],
+   "prs": []
+  },
+  {
+   "id": "d0000201-0000-4000-8000-000000000069",
+   "name": "PAY-300 SDK: support React 19",
+   "live": false,
+   "color": "cyan",
+   "repo": "payments-sdk",
+   "branch": "PAY-300-sdk-support-react-19",
+   "started": "-53d13h",
+   "turns": [
+    {
+     "at": "-53d13h",
+     "you": "PAY-300: sDK: support React 19."
+    },
+    {
+     "at": "-53d10h",
+     "claude": "The SDK works on 18 and 19; the tests run on both."
+    }
+   ],
+   "prs": []
+  },
+  {
+   "id": "d0000201-0000-4000-8000-000000000070",
+   "name": "PAY-297 SDK: retry on network errors",
+   "live": false,
+   "color": "yellow",
+   "repo": "payments-sdk",
+   "branch": "PAY-297-sdk-retry-on-network",
+   "started": "-54d10h",
+   "turns": [
+    {
+     "at": "-54d10h",
+     "you": "PAY-297: sDK: retry on network errors."
+    },
+    {
+     "at": "-54d9h",
+     "claude": "Retries GETs only; payments are never repeated by the SDK."
+    }
+   ],
+   "prs": []
+  },
+  {
+   "id": "d0000201-0000-4000-8000-000000000071",
+   "name": "Explain how a payment flows through our services",
+   "live": false,
+   "color": "pink",
+   "repo": "payments-api",
+   "branch": "main",
+   "started": "-54d15h",
+   "turns": [
+    {
+     "at": "-54d15h",
+     "you": "Explain how a payment flows through our services."
+    },
+    {
+     "at": "-54d13h",
+     "claude": "A diagram from the checkout to the ledger, in docs/flow.md."
+    }
+   ],
+   "prs": []
+  },
+  {
+   "id": "d0000201-0000-4000-8000-000000000072",
+   "name": "Why is CI so slow on the payments repo?",
+   "live": false,
+   "color": "red",
+   "repo": "payments-api",
+   "branch": "main",
+   "started": "-55d12h",
+   "turns": [
+    {
+     "at": "-55d12h",
+     "you": "Why is CI so slow on the payments repo?."
+    },
+    {
+     "at": "-55d9h",
+     "claude": "Testcontainers start Postgres per test class; one per run saves 6 minutes."
+    }
+   ],
+   "prs": []
+  },
+  {
+   "id": "d0000201-0000-4000-8000-000000000073",
+   "name": "Clean up the feature flags",
+   "live": false,
+   "color": "blue",
+   "repo": "payments-api",
+   "branch": "main",
+   "started": "-56d9h",
+   "turns": [
+    {
+     "at": "-56d9h",
+     "you": "Clean up the feature flags."
+    },
+    {
+     "at": "-56d8h",
+     "claude": "23 flags on for everyone for months; removed them and their dead code."
+    }
+   ],
+   "prs": []
+  },
+  {
+   "id": "d0000201-0000-4000-8000-000000000074",
+   "name": "Draft the Q1 plan for the payments team",
+   "live": false,
+   "color": "green",
+   "repo": "handbook",
+   "branch": "main",
+   "started": "-57d14h",
+   "turns": [
+    {
+     "at": "-57d14h",
+     "you": "Draft the Q1 plan for the payments team."
+    },
+    {
+     "at": "-57d12h",
+     "claude": "Three goals: no double charges, faster refunds, the new acquirer."
+    }
+   ],
+   "prs": []
+  },
+  {
+   "id": "d0000201-0000-4000-8000-000000000075",
+   "name": "Prepare my talk on idempotency",
+   "live": false,
+   "color": "purple",
+   "repo": "handbook",
+   "branch": "main",
+   "started": "-58d11h",
+   "turns": [
+    {
+     "at": "-58d11h",
+     "you": "Prepare my talk on idempotency."
+    },
+    {
+     "at": "-58d8h",
+     "claude": "Slides: the double refund story, keys, and what we got wrong."
+    }
+   ],
+   "prs": []
+  },
+  {
+   "id": "d0000201-0000-4000-8000-000000000076",
+   "name": "Compare two ways to store idempotency keys",
+   "live": false,
+   "color": "orange",
+   "repo": "payments-api",
+   "branch": "main",
+   "started": "-58d16h",
+   "turns": [
+    {
+     "at": "-58d16h",
+     "you": "Compare two ways to store idempotency keys."
+    },
+    {
+     "at": "-58d15h",
+     "claude": "Postgres with a unique index wins over Redis: no second store to run."
+    }
+   ],
+   "prs": []
+  },
+  {
+   "id": "d0000201-0000-4000-8000-000000000077",
+   "name": "Read the new acquirer's API docs",
+   "live": false,
+   "color": "cyan",
+   "repo": "payments-api",
+   "branch": "main",
+   "started": "-59d13h",
+   "turns": [
+    {
+     "at": "-59d13h",
+     "you": "Read the new acquirer's API docs."
+    },
+    {
+     "at": "-59d11h",
+     "claude": "Their API is close to ours; refunds and 3-D Secure differ."
+    }
+   ],
+   "prs": []
+  },
+  {
+   "id": "d0000201-0000-4000-8000-000000000078",
+   "name": "Find flaky tests in the ledger",
+   "live": false,
+   "color": "yellow",
+   "repo": "ledger-service",
+   "branch": "main",
+   "started": "-60d10h",
+   "turns": [
+    {
+     "at": "-60d10h",
+     "you": "Find flaky tests in the ledger."
+    },
+    {
+     "at": "-60d7h",
+     "claude": "Four tests depend on the clock; they take a fixed time now."
+    }
+   ],
+   "prs": []
+  },
+  {
+   "id": "d0000201-0000-4000-8000-000000000079",
+   "name": "Upgrade Python to 3.13 in the ledger",
+   "live": false,
+   "color": "pink",
+   "repo": "ledger-service",
+   "branch": "main",
+   "started": "-61d15h",
+   "turns": [
+    {
+     "at": "-61d15h",
+     "you": "Upgrade Python to 3.13 in the ledger."
+    },
+    {
+     "at": "-61d14h",
+     "claude": "One library pinned an old version; upgraded it, tests green."
+    }
+   ],
+   "prs": []
+  },
+  {
+   "id": "d0000201-0000-4000-8000-000000000080",
+   "name": "Review Leo's refund API change",
+   "live": false,
+   "color": "red",
+   "repo": "payments-api",
+   "branch": "main",
+   "started": "-61d12h",
+   "turns": [
+    {
+     "at": "-61d12h",
+     "you": "Review Leo's refund API change."
+    },
+    {
+     "at": "-61d10h",
+     "claude": "Two findings: a missing index and a log line with the card's BIN."
+    }
+   ],
+   "prs": []
+  },
+  {
+   "id": "d0000201-0000-4000-8000-000000000081",
+   "name": "Review Aiko's runbook template",
+   "live": false,
+   "color": "blue",
+   "repo": "handbook",
+   "branch": "main",
+   "started": "-62d9h",
+   "turns": [
+    {
+     "at": "-62d9h",
+     "you": "Review Aiko's runbook template."
+    },
+    {
+     "at": "-62d6h",
+     "claude": "Good; suggested a 'first five minutes' section."
+    }
+   ],
+   "prs": []
+  },
+  {
+   "id": "d0000201-0000-4000-8000-000000000082",
+   "name": "Review Priya's offline mode PR",
+   "live": false,
+   "color": "green",
+   "repo": "mobile-app",
+   "branch": "main",
+   "started": "-63d14h",
+   "turns": [
+    {
+     "at": "-63d14h",
+     "you": "Review Priya's offline mode PR."
+    },
+    {
+     "at": "-63d13h",
+     "claude": "Queued payments must not be retried after 24 h; she fixed it."
+    }
+   ],
+   "prs": []
+  },
+  {
+   "id": "d0000201-0000-4000-8000-000000000083",
+   "name": "Review Tomás's settlement parser",
+   "live": false,
+   "color": "purple",
+   "repo": "ledger-service",
+   "branch": "main",
+   "started": "-64d11h",
+   "turns": [
+    {
+     "at": "-64d11h",
+     "you": "Review Tomás's settlement parser."
+    },
+    {
+     "at": "-64d9h",
+     "claude": "One file format edge case: a trailing empty line."
+    }
+   ],
+   "prs": []
+  },
+  {
+   "id": "d0000201-0000-4000-8000-000000000084",
+   "name": "Summarize last week's incidents",
+   "live": false,
+   "color": "orange",
+   "repo": "handbook",
+   "branch": "main",
+   "started": "-64d16h",
+   "turns": [
+    {
+     "at": "-64d16h",
+     "you": "Summarize last week's incidents."
+    },
+    {
+     "at": "-64d13h",
+     "claude": "Two incidents, both gateway timeouts; both lead to PAY-412."
+    }
+   ],
+   "prs": []
+  },
+  {
+   "id": "d0000201-0000-4000-8000-000000000085",
+   "name": "Write the interview task for a backend developer",
+   "live": false,
+   "color": "cyan",
+   "repo": "handbook",
+   "branch": "main",
+   "started": "-65d13h",
+   "turns": [
+    {
+     "at": "-65d13h",
+     "you": "Write the interview task for a backend developer."
+    },
+    {
+     "at": "-65d12h",
+     "claude": "A small refunds service, two hours, with three hidden edge cases."
+    }
+   ],
+   "prs": []
+  },
+  {
+   "id": "d0000201-0000-4000-8000-000000000086",
+   "name": "Set up the dev environment on the new laptop",
+   "live": false,
+   "color": "yellow",
+   "repo": "payments-api",
+   "branch": "main",
+   "started": "-66d10h",
+   "turns": [
+    {
+     "at": "-66d10h",
+     "you": "Set up the dev environment on the new laptop."
+    },
+    {
+     "at": "-66d8h",
+     "claude": "Docker, the database seed and the gateway sandbox keys, in 40 minutes."
+    }
+   ],
+   "prs": []
+  },
+  {
+   "id": "d0000201-0000-4000-8000-000000000087",
+   "name": "Benchmark the gateway client",
+   "live": false,
+   "color": "pink",
+   "repo": "payments-api",
+   "branch": "main",
+   "started": "-67d15h",
+   "turns": [
+    {
+     "at": "-67d15h",
+     "you": "Benchmark the gateway client."
+    },
+    {
+     "at": "-67d12h",
+     "claude": "2,000 payments a second on one instance before the pool runs out."
+    }
+   ],
+   "prs": []
+  },
+  {
+   "id": "d0000201-0000-4000-8000-000000000088",
+   "name": "Spike: GraphQL for the back office",
+   "live": false,
+   "color": "red",
+   "repo": "back-office",
+   "branch": "main",
+   "started": "-68d12h",
+   "turns": [
+    {
+     "at": "-68d12h",
+     "you": "Spike: GraphQL for the back office."
+    },
+    {
+     "at": "-68d11h",
+     "claude": "Not worth it yet: three screens would gain, the rest would not."
+    }
+   ],
+   "prs": []
+  },
+  {
+   "id": "d0000201-0000-4000-8000-000000000089",
+   "name": "Spike: one database per service?",
+   "live": false,
+   "color": "blue",
+   "repo": "ledger-service",
+   "branch": "main",
+   "started": "-68d9h",
+   "turns": [
+    {
+     "at": "-68d9h",
+     "you": "Spike: one database per service?."
+    },
+    {
+     "at": "-68d7h",
+     "claude": "Not for the ledger: its reports join with payments every night."
+    }
+   ],
+   "prs": []
+  },
+  {
+   "id": "d0000201-0000-4000-8000-000000000090",
+   "name": "Translate the checkout into Polish",
+   "live": false,
+   "color": "green",
+   "repo": "payments-sdk",
+   "branch": "main",
+   "started": "-69d14h",
+   "turns": [
+    {
+     "at": "-69d14h",
+     "you": "Translate the checkout into Polish."
+    },
+    {
+     "at": "-69d11h",
+     "claude": "All strings in pl.json, checked by a native speaker."
+    }
+   ],
+   "prs": []
+  },
+  {
+   "id": "d0000201-0000-4000-8000-000000000091",
+   "name": "Find why the refund report misses rows",
+   "live": false,
+   "color": "purple",
+   "repo": "back-office",
+   "branch": "main",
+   "started": "-70d11h",
+   "turns": [
+    {
+     "at": "-70d11h",
+     "you": "Find why the refund report misses rows."
+    },
+    {
+     "at": "-70d10h",
+     "claude": "It filtered on created_at in UTC and the report on local time."
+    }
+   ],
+   "prs": []
+  },
+  {
+   "id": "d0000201-0000-4000-8000-000000000092",
+   "name": "Draft an answer to the auditors' questions",
+   "live": false,
+   "color": "orange",
+   "repo": "handbook",
+   "branch": "main",
+   "started": "-71d16h",
+   "turns": [
+    {
+     "at": "-71d16h",
+     "you": "Draft an answer to the auditors' questions."
+    },
+    {
+     "at": "-71d14h",
+     "claude": "Seven answers, each with a link to the control that proves it."
+    }
+   ],
+   "prs": []
+  },
+  {
+   "id": "d0000201-0000-4000-8000-000000000093",
+   "name": "Go through the dependency alerts",
+   "live": false,
+   "color": "cyan",
+   "repo": "payments-api",
+   "branch": "main",
+   "started": "-71d13h",
+   "turns": [
+    {
+     "at": "-71d13h",
+     "you": "Go through the dependency alerts."
+    },
+    {
+     "at": "-71d10h",
+     "claude": "Twelve alerts: nine upgrades, three not reachable from our code."
+    }
+   ],
+   "prs": []
+  },
+  {
+   "id": "d0000201-0000-4000-8000-000000000094",
+   "name": "Make the payments API docs runnable",
+   "live": false,
+   "color": "yellow",
+   "repo": "handbook",
+   "branch": "main",
+   "started": "-72d10h",
+   "turns": [
+    {
+     "at": "-72d10h",
+     "you": "Make the payments API docs runnable."
+    },
+    {
+     "at": "-72d9h",
+     "claude": "Every example runs against the sandbox in the docs' own console."
+    }
+   ],
+   "prs": []
+  },
+  {
+   "id": "d0000201-0000-4000-8000-000000000095",
+   "name": "Check the PCI scope of the back office",
+   "live": false,
+   "color": "pink",
+   "repo": "back-office",
+   "branch": "main",
+   "started": "-73d15h",
+   "turns": [
+    {
+     "at": "-73d15h",
+     "you": "Check the PCI scope of the back office."
+    },
+    {
+     "at": "-73d13h",
+     "claude": "The back office never sees a full card number; out of scope."
+    }
+   ],
+   "prs": []
+  },
+  {
+   "id": "d0000201-0000-4000-8000-000000000096",
+   "name": "Plan the move to the new acquirer",
+   "live": false,
+   "color": "red",
+   "repo": "handbook",
+   "branch": "main",
+   "started": "-74d12h",
+   "turns": [
+    {
+     "at": "-74d12h",
+     "you": "Plan the move to the new acquirer."
+    },
+    {
+     "at": "-74d9h",
+     "claude": "Five steps over two months, each behind a flag, with a way back."
     }
    ],
    "prs": []
@@ -588,6 +2742,864 @@
     "created": "-9d",
     "updated": "-2d",
     "sprint": true,
+    "comments": []
+   },
+   {
+    "key": "PAY-430",
+    "summary": "Release 3.2 on Friday",
+    "type": "Task",
+    "status": "In Progress",
+    "category": "indeterminate",
+    "assignee": "you",
+    "reporter": "maya",
+    "created": "-3d",
+    "updated": "-15m",
+    "sprint": true,
+    "comments": []
+   },
+   {
+    "key": "OPS-81",
+    "summary": "Page us when gateway timeouts pass 2%",
+    "type": "Task",
+    "status": "In Progress",
+    "category": "indeterminate",
+    "assignee": "you",
+    "reporter": "tomas",
+    "created": "-2d",
+    "updated": "-1h",
+    "sprint": true,
+    "comments": []
+   },
+   {
+    "key": "PAY-415",
+    "summary": "Refund webhooks for merchants",
+    "type": "Story",
+    "status": "Done",
+    "category": "done",
+    "assignee": "you",
+    "reporter": "leo",
+    "created": "-6d",
+    "updated": "-1d2h",
+    "sprint": true,
+    "comments": []
+   },
+   {
+    "key": "PAY-401",
+    "summary": "Show the decline reason to the cardholder",
+    "type": "Task",
+    "status": "Done",
+    "category": "done",
+    "assignee": "you",
+    "reporter": "maya",
+    "created": "-5d",
+    "updated": "-3d15h",
+    "sprint": false,
+    "comments": []
+   },
+   {
+    "key": "PAY-399",
+    "summary": "Apple Pay token decryption fails on new devices",
+    "type": "Task",
+    "status": "Done",
+    "category": "done",
+    "assignee": "you",
+    "reporter": "maya",
+    "created": "-6d",
+    "updated": "-4d11h",
+    "sprint": false,
+    "comments": []
+   },
+   {
+    "key": "PAY-396",
+    "summary": "Partial captures for hotel bookings",
+    "type": "Task",
+    "status": "Done",
+    "category": "done",
+    "assignee": "you",
+    "reporter": "maya",
+    "created": "-6d",
+    "updated": "-4d7h",
+    "sprint": false,
+    "comments": []
+   },
+   {
+    "key": "PAY-393",
+    "summary": "Retry webhooks with backoff",
+    "type": "Task",
+    "status": "Done",
+    "category": "done",
+    "assignee": "you",
+    "reporter": "maya",
+    "created": "-7d",
+    "updated": "-5d14h",
+    "sprint": false,
+    "comments": []
+   },
+   {
+    "key": "PAY-390",
+    "summary": "Currency rounding in the refund amount",
+    "type": "Task",
+    "status": "Done",
+    "category": "done",
+    "assignee": "you",
+    "reporter": "maya",
+    "created": "-8d",
+    "updated": "-6d10h",
+    "sprint": false,
+    "comments": []
+   },
+   {
+    "key": "PAY-388",
+    "summary": "Payment links that expire",
+    "type": "Task",
+    "status": "Done",
+    "category": "done",
+    "assignee": "you",
+    "reporter": "maya",
+    "created": "-9d",
+    "updated": "-7d6h",
+    "sprint": false,
+    "comments": []
+   },
+   {
+    "key": "PAY-385",
+    "summary": "Strong customer authentication exemptions",
+    "type": "Task",
+    "status": "Done",
+    "category": "done",
+    "assignee": "you",
+    "reporter": "maya",
+    "created": "-9d",
+    "updated": "-7d13h",
+    "sprint": false,
+    "comments": []
+   },
+   {
+    "key": "PAY-383",
+    "summary": "Merchant category codes in the reports",
+    "type": "Task",
+    "status": "Done",
+    "category": "done",
+    "assignee": "you",
+    "reporter": "maya",
+    "created": "-10d",
+    "updated": "-8d9h",
+    "sprint": false,
+    "comments": []
+   },
+   {
+    "key": "PAY-380",
+    "summary": "3-D Secure 2: the frictionless flow",
+    "type": "Task",
+    "status": "Done",
+    "category": "done",
+    "assignee": "you",
+    "reporter": "maya",
+    "created": "-11d",
+    "updated": "-9d13h",
+    "sprint": false,
+    "comments": []
+   },
+   {
+    "key": "PAY-374",
+    "summary": "Refunds of split payments",
+    "type": "Task",
+    "status": "Done",
+    "category": "done",
+    "assignee": "you",
+    "reporter": "maya",
+    "created": "-13d",
+    "updated": "-11d8h",
+    "sprint": false,
+    "comments": []
+   },
+   {
+    "key": "PAY-371",
+    "summary": "Remove the old v1 checkout endpoints",
+    "type": "Task",
+    "status": "Done",
+    "category": "done",
+    "assignee": "you",
+    "reporter": "maya",
+    "created": "-13d",
+    "updated": "-11d12h",
+    "sprint": false,
+    "comments": []
+   },
+   {
+    "key": "PAY-368",
+    "summary": "Duplicate payment detection",
+    "type": "Task",
+    "status": "Done",
+    "category": "done",
+    "assignee": "you",
+    "reporter": "maya",
+    "created": "-14d",
+    "updated": "-12d11h",
+    "sprint": false,
+    "comments": []
+   },
+   {
+    "key": "PAY-365",
+    "summary": "Stored cards: update expiry dates from the network",
+    "type": "Task",
+    "status": "Done",
+    "category": "done",
+    "assignee": "you",
+    "reporter": "maya",
+    "created": "-15d",
+    "updated": "-13d7h",
+    "sprint": false,
+    "comments": []
+   },
+   {
+    "key": "PAY-362",
+    "summary": "Payouts in EUR to non-EUR accounts",
+    "type": "Task",
+    "status": "Done",
+    "category": "done",
+    "assignee": "you",
+    "reporter": "maya",
+    "created": "-16d",
+    "updated": "-14d11h",
+    "sprint": false,
+    "comments": []
+   },
+   {
+    "key": "PAY-359",
+    "summary": "The checkout page is slow on mobile",
+    "type": "Task",
+    "status": "Done",
+    "category": "done",
+    "assignee": "you",
+    "reporter": "maya",
+    "created": "-16d",
+    "updated": "-14d10h",
+    "sprint": false,
+    "comments": []
+   },
+   {
+    "key": "PAY-356",
+    "summary": "Chargeback notifications to merchants",
+    "type": "Task",
+    "status": "Done",
+    "category": "done",
+    "assignee": "you",
+    "reporter": "maya",
+    "created": "-17d",
+    "updated": "-15d14h",
+    "sprint": false,
+    "comments": []
+   },
+   {
+    "key": "PAY-352",
+    "summary": "Rate limit the payment API per merchant",
+    "type": "Task",
+    "status": "Done",
+    "category": "done",
+    "assignee": "you",
+    "reporter": "maya",
+    "created": "-18d",
+    "updated": "-16d10h",
+    "sprint": false,
+    "comments": []
+   },
+   {
+    "key": "PAY-349",
+    "summary": "Zero-amount card checks",
+    "type": "Task",
+    "status": "Done",
+    "category": "done",
+    "assignee": "you",
+    "reporter": "maya",
+    "created": "-19d",
+    "updated": "-17d9h",
+    "sprint": false,
+    "comments": []
+   },
+   {
+    "key": "PAY-345",
+    "summary": "Migrate the gateway client to HTTP/2",
+    "type": "Task",
+    "status": "Done",
+    "category": "done",
+    "assignee": "you",
+    "reporter": "maya",
+    "created": "-19d",
+    "updated": "-17d13h",
+    "sprint": false,
+    "comments": []
+   },
+   {
+    "key": "PAY-341",
+    "summary": "Idempotency keys for payments",
+    "type": "Task",
+    "status": "Done",
+    "category": "done",
+    "assignee": "you",
+    "reporter": "maya",
+    "created": "-20d",
+    "updated": "-18d9h",
+    "sprint": false,
+    "comments": []
+   },
+   {
+    "key": "OPS-75",
+    "summary": "Postgres disk fills up every Sunday",
+    "type": "Task",
+    "status": "Done",
+    "category": "done",
+    "assignee": "you",
+    "reporter": "tomas",
+    "created": "-22d",
+    "updated": "-20d12h",
+    "sprint": false,
+    "comments": []
+   },
+   {
+    "key": "OPS-73",
+    "summary": "Rotate the gateway API keys",
+    "type": "Task",
+    "status": "Done",
+    "category": "done",
+    "assignee": "you",
+    "reporter": "tomas",
+    "created": "-23d",
+    "updated": "-21d8h",
+    "sprint": false,
+    "comments": []
+   },
+   {
+    "key": "OPS-72",
+    "summary": "Dashboards for the payment success rate",
+    "type": "Task",
+    "status": "Done",
+    "category": "done",
+    "assignee": "you",
+    "reporter": "tomas",
+    "created": "-23d",
+    "updated": "-21d15h",
+    "sprint": false,
+    "comments": []
+   },
+   {
+    "key": "OPS-70",
+    "summary": "Tune the error-rate alerts",
+    "type": "Task",
+    "status": "Done",
+    "category": "done",
+    "assignee": "you",
+    "reporter": "tomas",
+    "created": "-24d",
+    "updated": "-22d11h",
+    "sprint": false,
+    "comments": []
+   },
+   {
+    "key": "OPS-68",
+    "summary": "Upgrade the Kubernetes nodes",
+    "type": "Task",
+    "status": "Done",
+    "category": "done",
+    "assignee": "you",
+    "reporter": "tomas",
+    "created": "-25d",
+    "updated": "-23d7h",
+    "sprint": false,
+    "comments": []
+   },
+   {
+    "key": "OPS-66",
+    "summary": "Staging data is a month old",
+    "type": "Task",
+    "status": "Done",
+    "category": "done",
+    "assignee": "you",
+    "reporter": "tomas",
+    "created": "-26d",
+    "updated": "-24d14h",
+    "sprint": false,
+    "comments": []
+   },
+   {
+    "key": "OPS-64",
+    "summary": "Move the cron jobs to the scheduler",
+    "type": "Task",
+    "status": "Done",
+    "category": "done",
+    "assignee": "you",
+    "reporter": "tomas",
+    "created": "-26d",
+    "updated": "-24d10h",
+    "sprint": false,
+    "comments": []
+   },
+   {
+    "key": "OPS-61",
+    "summary": "Certificates expire without warning",
+    "type": "Task",
+    "status": "Done",
+    "category": "done",
+    "assignee": "you",
+    "reporter": "tomas",
+    "created": "-27d",
+    "updated": "-25d6h",
+    "sprint": false,
+    "comments": []
+   },
+   {
+    "key": "OPS-58",
+    "summary": "Logs cost too much",
+    "type": "Task",
+    "status": "Done",
+    "category": "done",
+    "assignee": "you",
+    "reporter": "tomas",
+    "created": "-28d",
+    "updated": "-26d13h",
+    "sprint": false,
+    "comments": []
+   },
+   {
+    "key": "OPS-55",
+    "summary": "The deploy takes 25 minutes",
+    "type": "Task",
+    "status": "Done",
+    "category": "done",
+    "assignee": "you",
+    "reporter": "tomas",
+    "created": "-29d",
+    "updated": "-27d9h",
+    "sprint": false,
+    "comments": []
+   },
+   {
+    "key": "OPS-52",
+    "summary": "Postmortem: the 3 May payment outage",
+    "type": "Task",
+    "status": "Done",
+    "category": "done",
+    "assignee": "you",
+    "reporter": "tomas",
+    "created": "-29d",
+    "updated": "-27d13h",
+    "sprint": false,
+    "comments": []
+   },
+   {
+    "key": "MOB-215",
+    "summary": "Dark mode for the receipts",
+    "type": "Task",
+    "status": "Done",
+    "category": "done",
+    "assignee": "you",
+    "reporter": "tomas",
+    "created": "-31d",
+    "updated": "-29d8h",
+    "sprint": false,
+    "comments": []
+   },
+   {
+    "key": "MOB-212",
+    "summary": "Push notifications for refunds",
+    "type": "Task",
+    "status": "Done",
+    "category": "done",
+    "assignee": "you",
+    "reporter": "tomas",
+    "created": "-32d",
+    "updated": "-30d12h",
+    "sprint": false,
+    "comments": []
+   },
+   {
+    "key": "MOB-210",
+    "summary": "Crash on Android 15 when the camera is denied",
+    "type": "Task",
+    "status": "Done",
+    "category": "done",
+    "assignee": "you",
+    "reporter": "tomas",
+    "created": "-33d",
+    "updated": "-31d11h",
+    "sprint": false,
+    "comments": []
+   },
+   {
+    "key": "MOB-207",
+    "summary": "The app is 80 MB",
+    "type": "Task",
+    "status": "Done",
+    "category": "done",
+    "assignee": "you",
+    "reporter": "tomas",
+    "created": "-33d",
+    "updated": "-31d7h",
+    "sprint": false,
+    "comments": []
+   },
+   {
+    "key": "MOB-204",
+    "summary": "Card scanning misreads 8 as 3",
+    "type": "Task",
+    "status": "Done",
+    "category": "done",
+    "assignee": "you",
+    "reporter": "tomas",
+    "created": "-34d",
+    "updated": "-32d11h",
+    "sprint": false,
+    "comments": []
+   },
+   {
+    "key": "MOB-201",
+    "summary": "Deep links into a payment",
+    "type": "Task",
+    "status": "Done",
+    "category": "done",
+    "assignee": "you",
+    "reporter": "tomas",
+    "created": "-35d",
+    "updated": "-33d10h",
+    "sprint": false,
+    "comments": []
+   },
+   {
+    "key": "MOB-198",
+    "summary": "Accessibility of the checkout",
+    "type": "Task",
+    "status": "Done",
+    "category": "done",
+    "assignee": "you",
+    "reporter": "tomas",
+    "created": "-36d",
+    "updated": "-34d14h",
+    "sprint": false,
+    "comments": []
+   },
+   {
+    "key": "MOB-195",
+    "summary": "Release 4.18 crash rate",
+    "type": "Task",
+    "status": "Done",
+    "category": "done",
+    "assignee": "you",
+    "reporter": "tomas",
+    "created": "-36d",
+    "updated": "-34d10h",
+    "sprint": false,
+    "comments": []
+   },
+   {
+    "key": "LED-29",
+    "summary": "Double-entry check for every posting",
+    "type": "Task",
+    "status": "Done",
+    "category": "done",
+    "assignee": "you",
+    "reporter": "tomas",
+    "created": "-37d",
+    "updated": "-35d9h",
+    "sprint": false,
+    "comments": []
+   },
+   {
+    "key": "LED-27",
+    "summary": "Export the ledger for the auditors",
+    "type": "Task",
+    "status": "Done",
+    "category": "done",
+    "assignee": "you",
+    "reporter": "tomas",
+    "created": "-38d",
+    "updated": "-36d13h",
+    "sprint": false,
+    "comments": []
+   },
+   {
+    "key": "LED-25",
+    "summary": "Ledger balances drift by a cent",
+    "type": "Task",
+    "status": "Done",
+    "category": "done",
+    "assignee": "you",
+    "reporter": "tomas",
+    "created": "-39d",
+    "updated": "-37d9h",
+    "sprint": false,
+    "comments": []
+   },
+   {
+    "key": "LED-23",
+    "summary": "Archive postings older than 7 years",
+    "type": "Task",
+    "status": "Done",
+    "category": "done",
+    "assignee": "you",
+    "reporter": "tomas",
+    "created": "-40d",
+    "updated": "-38d8h",
+    "sprint": false,
+    "comments": []
+   },
+   {
+    "key": "LED-21",
+    "summary": "Settlement file from the new acquirer",
+    "type": "Task",
+    "status": "Done",
+    "category": "done",
+    "assignee": "you",
+    "reporter": "tomas",
+    "created": "-40d",
+    "updated": "-38d12h",
+    "sprint": false,
+    "comments": []
+   },
+   {
+    "key": "LED-19",
+    "summary": "Speed up the balance query",
+    "type": "Task",
+    "status": "Done",
+    "category": "done",
+    "assignee": "you",
+    "reporter": "tomas",
+    "created": "-41d",
+    "updated": "-39d8h",
+    "sprint": false,
+    "comments": []
+   },
+   {
+    "key": "DOCS-17",
+    "summary": "Write the payments onboarding guide",
+    "type": "Task",
+    "status": "Done",
+    "category": "done",
+    "assignee": "you",
+    "reporter": "tomas",
+    "created": "-43d",
+    "updated": "-41d11h",
+    "sprint": false,
+    "comments": []
+   },
+   {
+    "key": "DOCS-15",
+    "summary": "Document the webhook signatures",
+    "type": "Task",
+    "status": "Done",
+    "category": "done",
+    "assignee": "you",
+    "reporter": "tomas",
+    "created": "-43d",
+    "updated": "-41d7h",
+    "sprint": false,
+    "comments": []
+   },
+   {
+    "key": "DOCS-12",
+    "summary": "API changelog for 3.1",
+    "type": "Task",
+    "status": "Done",
+    "category": "done",
+    "assignee": "you",
+    "reporter": "tomas",
+    "created": "-44d",
+    "updated": "-42d14h",
+    "sprint": false,
+    "comments": []
+   },
+   {
+    "key": "DOCS-10",
+    "summary": "Architecture decision records",
+    "type": "Task",
+    "status": "Done",
+    "category": "done",
+    "assignee": "you",
+    "reporter": "tomas",
+    "created": "-45d",
+    "updated": "-43d10h",
+    "sprint": false,
+    "comments": []
+   },
+   {
+    "key": "PAY-336",
+    "summary": "Klarna as a payment method",
+    "type": "Task",
+    "status": "Done",
+    "category": "done",
+    "assignee": "you",
+    "reporter": "maya",
+    "created": "-46d",
+    "updated": "-44d6h",
+    "sprint": false,
+    "comments": []
+   },
+   {
+    "key": "PAY-333",
+    "summary": "Saved cards for returning customers",
+    "type": "Task",
+    "status": "Done",
+    "category": "done",
+    "assignee": "you",
+    "reporter": "maya",
+    "created": "-46d",
+    "updated": "-44d13h",
+    "sprint": false,
+    "comments": []
+   },
+   {
+    "key": "PAY-330",
+    "summary": "Payment timeline in the back office",
+    "type": "Task",
+    "status": "Done",
+    "category": "done",
+    "assignee": "you",
+    "reporter": "maya",
+    "created": "-47d",
+    "updated": "-45d9h",
+    "sprint": false,
+    "comments": []
+   },
+   {
+    "key": "PAY-327",
+    "summary": "Search payments by the last four digits",
+    "type": "Task",
+    "status": "Done",
+    "category": "done",
+    "assignee": "you",
+    "reporter": "maya",
+    "created": "-48d",
+    "updated": "-46d13h",
+    "sprint": false,
+    "comments": []
+   },
+   {
+    "key": "PAY-324",
+    "summary": "Manual refunds need a second approval",
+    "type": "Task",
+    "status": "Done",
+    "category": "done",
+    "assignee": "you",
+    "reporter": "maya",
+    "created": "-49d",
+    "updated": "-47d12h",
+    "sprint": false,
+    "comments": []
+   },
+   {
+    "key": "PAY-321",
+    "summary": "Export payments to CSV",
+    "type": "Task",
+    "status": "Done",
+    "category": "done",
+    "assignee": "you",
+    "reporter": "maya",
+    "created": "-50d",
+    "updated": "-48d8h",
+    "sprint": false,
+    "comments": []
+   },
+   {
+    "key": "PAY-318",
+    "summary": "Gateway failover",
+    "type": "Task",
+    "status": "Done",
+    "category": "done",
+    "assignee": "you",
+    "reporter": "maya",
+    "created": "-50d",
+    "updated": "-48d12h",
+    "sprint": false,
+    "comments": []
+   },
+   {
+    "key": "PAY-315",
+    "summary": "Fraud score in the payment's details",
+    "type": "Task",
+    "status": "Done",
+    "category": "done",
+    "assignee": "you",
+    "reporter": "maya",
+    "created": "-51d",
+    "updated": "-49d11h",
+    "sprint": false,
+    "comments": []
+   },
+   {
+    "key": "PAY-312",
+    "summary": "SEPA direct debit mandates",
+    "type": "Task",
+    "status": "Done",
+    "category": "done",
+    "assignee": "you",
+    "reporter": "maya",
+    "created": "-52d",
+    "updated": "-50d7h",
+    "sprint": false,
+    "comments": []
+   },
+   {
+    "key": "PAY-309",
+    "summary": "Pay by bank in the UK",
+    "type": "Task",
+    "status": "Done",
+    "category": "done",
+    "assignee": "you",
+    "reporter": "maya",
+    "created": "-53d",
+    "updated": "-51d11h",
+    "sprint": false,
+    "comments": []
+   },
+   {
+    "key": "PAY-306",
+    "summary": "Payment method icons are blurry",
+    "type": "Task",
+    "status": "Done",
+    "category": "done",
+    "assignee": "you",
+    "reporter": "maya",
+    "created": "-53d",
+    "updated": "-51d10h",
+    "sprint": false,
+    "comments": []
+   },
+   {
+    "key": "PAY-303",
+    "summary": "SDK: TypeScript types for the events",
+    "type": "Task",
+    "status": "Done",
+    "category": "done",
+    "assignee": "you",
+    "reporter": "maya",
+    "created": "-54d",
+    "updated": "-52d14h",
+    "sprint": false,
+    "comments": []
+   },
+   {
+    "key": "PAY-300",
+    "summary": "SDK: support React 19",
+    "type": "Task",
+    "status": "Done",
+    "category": "done",
+    "assignee": "you",
+    "reporter": "maya",
+    "created": "-55d",
+    "updated": "-53d10h",
+    "sprint": false,
+    "comments": []
+   },
+   {
+    "key": "PAY-297",
+    "summary": "SDK: retry on network errors",
+    "type": "Task",
+    "status": "Done",
+    "category": "done",
+    "assignee": "you",
+    "reporter": "maya",
+    "created": "-56d",
+    "updated": "-54d9h",
+    "sprint": false,
     "comments": []
    }
   ]
@@ -827,7 +3839,10 @@
   "payments-api": "{bitbucket}/scm/pay/payments-api.git",
   "ledger-service": "{bitbucket}/scm/led/ledger-service.git",
   "handbook": "{bitbucket}/scm/doc/handbook.git",
-  "mobile-app": "https://github.com/acme/mobile-app.git"
+  "mobile-app": "https://github.com/acme/mobile-app.git",
+  "payments-sdk": "https://github.com/acme/payments-sdk.git",
+  "back-office": "{bitbucket}/scm/pay/back-office.git",
+  "infra": "{bitbucket}/scm/ops/infra.git"
  },
  "mail": [
   {

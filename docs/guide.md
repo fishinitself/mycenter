@@ -146,8 +146,9 @@ Every key of the config file is in [configuration.md](configuration.md).
 ## Demo
 
 `python3 bin/demo.py [--port 7790] [--dir DIR]` runs the board on a made-up world: the payments team of a company
-called Acme, with live sessions in every state (one working, two waiting for an answer, others done), their recaps and
-the archive; its own Jira, Bitbucket and calendar on a small server of the demo (the next port), and stand-ins for
+called Acme, with twelve live sessions in every state (four working, three waiting for an answer, others done), their
+recaps, a hundred closed ones in the archive, and a release session whose map is a big flower (its tasks, its PR, and
+the sessions that share them); its own Jira, Bitbucket and calendar on a small server of the demo (the next port), and stand-ins for
 `gh` and `teamcity`, Exchange (mail and the work calendar), Slack and Linear, so the Radar has questions, mail to you, Slack messages, a new task, reviews on
 Bitbucket and GitHub, a PR with a red check and a meeting, and the cards have their pull requests and TeamCity build chains. Its world lives in `~/.mycenter-demo`
 (made anew each run), with its own data directory, its own Claude home and its own port, and it reaches no real

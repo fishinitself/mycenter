@@ -74,11 +74,12 @@ class Demo(unittest.TestCase):
         self.assertEqual(len(self.state["recaps"]), len(self.state["live"]))
         self.assertTrue(all(s.get("tty") is None for s in self.state["live"]))  # DEMO-3: no terminal of the user's
 
-    def test_radar(self):  # DEMO-6..DEMO-10, REC-7: every source on the top; my PR a session works on in "In work"
-        top = [x["ref"] for x in self.state["radar"]["top"]]
-        work = [x["ref"] for x in self.state["radar"].get("work", [])]
-        self.assertIn("pr:bb:PAY/payments-api#318", work)
-        for want in ("pr:bb:LED/ledger-service#95", "pr:gh:acme/mobile-app#221", "pr:gh:acme/payments-sdk#47",
+    def test_radar(self):  # DEMO-6..DEMO-10, REC-7: every source on the top; a PR a session works on (mine, or one it reviews) in "In work"
+        refs = lambda s, part: [x["ref"] for x in s["radar"].get(part) or []]
+        # a session's branch PRs are read in the background: the ones live sessions work on go to "In work" then
+        state = self.wait(lambda s: {"pr:bb:PAY/payments-api#318", "pr:bb:LED/ledger-service#95"} <= set(refs(s, "work")), 90)
+        top, work = refs(state, "top"), refs(state, "work")
+        for want in ("pr:gh:acme/mobile-app#221", "pr:gh:acme/payments-sdk#47",
                      "f:lists:l0:jira:PAY-405", "f:lists:l0:jira:PAY-420"):
             self.assertIn(want, top)
         self.assertTrue(any(r.startswith("m:") for r in top))  # mail to me, never "In work"

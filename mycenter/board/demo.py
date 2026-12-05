@@ -26,6 +26,8 @@ def iso(t):
 
 
 def _tool_input(name, arg):
+    if "Jira" in name:  # a tracker tool of an MCP server: its issue (a write marks the session's work, M-1)
+        return {"issueIdOrKey": arg}
     return {"Bash": {"command": arg}, "Grep": {"pattern": arg}}.get(name, {"file_path": arg})
 
 
