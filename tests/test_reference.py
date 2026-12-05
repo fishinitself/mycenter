@@ -375,6 +375,16 @@ class Skills(unittest.TestCase):
             text = f.read()
         self.assertEqual(sorted(c for c in dispatched if f"`{c}" not in text), [])
 
+    def test_onboarding_tells_radar_from_radar(self):
+        """RAD-17: guided setup says a feed works from its confirmed state, and names what Radar holds from Radar (MCP-7)."""
+        with open(os.path.join(ROOT, "skills", "onboard", "SKILL.md"), encoding="utf-8") as f:
+            text = f.read()
+        head = text.split("---")[1]
+        self.assertIn("mcp__plugin_mycenter_board__what_waits_for_me", head)  # the tool is allowed
+        part = text.split("## Where a feed stands", 1)[1].split("\n## ", 1)[0]
+        for want in ("`polled` 0", "`errors`", "what_waits_for_me", "proves access only"):
+            self.assertIn(want, part)
+
 
 if __name__ == "__main__":
     unittest.main()

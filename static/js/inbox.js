@@ -579,9 +579,8 @@ function renderInbox() {
     CAL && CAL.errors && CAL.errors.length && CAL.errors.join("; "),
     ...feedsOn().map(([, f]) => f.errors.length && f.errors.join("; "))].filter(Boolean);
   const checkedAt = !inactive && !unread && !failed && !errs.length ? Math.min(...sources.map(s => s.ts)) : 0;
-  const checked = checkedAt ? t("rsCheckedAt", new Date(checkedAt * 1000).toLocaleString(LANG, {
-    month: "short", day: "numeric", hour: "2-digit", minute: "2-digit",
-  })) : "";
+  const at = new Date(checkedAt * 1000), today = at.toDateString() === new Date().toDateString();  // the time, and the day only when not today
+  const checked = checkedAt ? t("rsCheckedAt", at.toLocaleString(LANG, {...(today ? {} : {month: "short", day: "numeric"}), hour: "2-digit", minute: "2-digit"})) : "";
   const status = failed ? t("rsSourceError") : checked;
   $("ibTs").textContent = errs.length ? errs.join(" · ") : status;
   $("ibTs").title = errs.length ? errs.join("\n") : status;  // the line is cut to fit: the whole error on hover

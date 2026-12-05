@@ -849,6 +849,8 @@ RAD-15. With no active sources, Radar explains what connecting sources adds and 
         checked successfully.
 RAD-16. The first-run and manual source setup workflows remain usable in a narrow embedded browser without
         horizontal scrolling of the page or configuration form.
+RAD-17. What guided setup tells the user about a source rests on the source's confirmed state (checking, failed,
+        working), and what it says Radar holds is taken from Radar itself (MCP-7), not from a test or a look of its own.
 
 ### The sessions feed
 

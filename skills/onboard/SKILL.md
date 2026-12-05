@@ -2,7 +2,7 @@
 name: onboard
 description: First setup of the MY CENTER board. Start with the user's language, then ask what they want to see in Radar first. Suggest sources based on this computer and past Claude sessions, connect and check the sources the user chooses, then offer more setup. Use when the board has no sources yet or the user asks to set the board up from scratch.
 argument-hint: "[anything to start with]"
-allowed-tools: Bash(python3 ${CLAUDE_PLUGIN_ROOT}/bin/mcconfig.py *), Bash(gh auth status*), Read(/${CLAUDE_PLUGIN_ROOT}/**)
+allowed-tools: Bash(python3 ${CLAUDE_PLUGIN_ROOT}/bin/mcconfig.py *), Bash(gh auth status*), Read(/${CLAUDE_PLUGIN_ROOT}/**), mcp__plugin_mycenter_board__what_waits_for_me
 ---
 
 # First setup of the MY CENTER board
@@ -48,8 +48,8 @@ In the selected language, ask what they want to see first: **PRs that need atten
 it gives them in Radar. If they already named a priority, go straight to the matching sources. They can skip source setup.
 
 Use the matching section below to offer relevant sources and connect the ones the user agrees to. Enable the feed
-for their chosen result, check the connection and tell them what will appear in Radar. If a checked feed has no items,
-say so. If the source needs credentials, explain how to store them without sharing them in the chat.
+for their chosen result and check the connection. If the source needs credentials, explain how to store them without
+sharing them in the chat. Then tell the user where the feed stands, as "Where a feed stands" below says.
 After the selected feed is working, the user can finish or set up another Radar area. Offer session settings, CI and
 other extras only if they want to continue.
 
@@ -123,9 +123,23 @@ The user has usually already said what matters to them, in their sources: Jira f
 - Something the user names that is not offered still works by hand: a Jira filter as `filter = <id or "name">`, a channel as `in:#name`, a repository as `repo:owner/name is:open`.
 - `errors` say which source had nothing to offer. Mention one only when it matters: Slack without the `channels:read` and `groups:read` scopes cannot list channels (the user can add them and reinstall the app, or type channel names); GitHub projects need `! gh auth refresh -s read:project`.
 
+## Where a feed stands
+
+What you tell the user about a feed rests on what the board confirmed, never on a guess:
+
+- **A connection test proves access only**, not that the feed works. `mcconfig.py status` says where each feed is:
+  - `polled` 0: the first check still runs. Say so, and that Radar fills in within a minute or two.
+  - `errors`: the check failed. Say what failed and fix it.
+  - `polled` set and no `errors`: the feed works.
+- **What Radar shows comes from Radar.** To name pull requests, questions or mail, or to count them, call the board's
+  tool `what_waits_for_me`: it returns the Radar's own rows. Name only those. Never name items from a connection
+  test, `discover`, `gh` or any other look of yours: they are not what Radar shows.
+- A feed that works and has nothing in Radar: say that nothing waits for the user now.
+- Without the tool, give the feed's state and suggest a look at Radar.
+
 ## Finish
 
-- Run `status` after a minute: every part that is on should show a recent poll and no errors.
+- Run `status` after a minute: every part that is on should show a recent poll and no errors ("Where a feed stands").
 - Tell the user in two or three lines what is connected and what was left out. Mention:
   - ⚙ Settings shows all of it;
   - "✦ Set up with Claude" there changes anything later;
