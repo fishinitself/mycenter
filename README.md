@@ -95,20 +95,6 @@ The pictures are the [demo](docs/guide.md#demo) (`python3 bin/demo.py`): a made-
 - [Every setting](docs/configuration.md).
 - [The rules the board follows](docs/rules.md), the spec its tests check.
 
-## Themes
-
-The board is dark and calm by default. If that gets dull, **⚙ Settings → General** has livelier themes:
-
-<table><tr>
-<td><img src="docs/images/theme-comic.png" alt="The Comic theme"><br>Comic</td>
-<td><img src="docs/images/theme-cyber.png" alt="The Cyberpunk theme"><br>Cyberpunk</td>
-</tr><tr>
-<td><img src="docs/images/theme-poster.png" alt="The Poster theme"><br>Poster</td>
-<td><img src="docs/images/theme-arena.png" alt="The Arena theme"><br>Arena</td>
-</tr></table>
-
-Light and plain ones are there too.
-
 ## License
 
 Apache License 2.0: see [LICENSE](LICENSE) and [NOTICE](NOTICE). The bundled fonts are under the SIL Open Font
