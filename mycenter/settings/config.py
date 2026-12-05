@@ -12,6 +12,7 @@ PATH = os.path.join(DATA, "config.json")
 DEFAULTS = {
     "roots": ["~"],                # project picker: these directories and their subdirectories
     "key_prefixes": [],            # issue keys recognised in transcripts; empty = any KEY-123
+    "key_ignore": [],              # prefixes that are never issue keys, even of a real project (a spec's rule ids)
     "dir_by_prefix": {},           # default working directory for "new session from issue", per key prefix
     "jira": [],                    # [{url, prefixes: ["SD"] | ["*"], user, password}]; "$NAME" = env variable
     "picker": [],                  # task picker groups: [{title, jira, jql, board?, exclude_previous?}]

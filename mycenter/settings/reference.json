@@ -249,6 +249,12 @@
    "hint": "h_keyPrefixes",
    "label": "setKeyPrefixes"
   },
+  "key_ignore": {
+   "tab": "general",
+   "readme": true,
+   "hint": "h_keyIgnore",
+   "label": "setKeyIgnore"
+  },
   "language": {
    "tab": "general",
    "readme": true,

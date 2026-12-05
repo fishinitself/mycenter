@@ -6,6 +6,7 @@
   ],
   "open_in": "iterm",
   "key_prefixes": [],
+  "key_ignore": [],
   "dir_by_prefix": {
     "PROJ": "~/work/project"
   },
