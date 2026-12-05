@@ -1001,6 +1001,7 @@ a.rs-title:hover { text-decoration: underline; }
 /* the head of a card stands apart from what is in it */
 .card > .top:not(.lrow) { padding-bottom: 6px; border-bottom: 1px solid color-mix(in srgb, var(--line) 80%, transparent); }
 .card .recap ~ .now { flex: 0 1 auto; min-height: 0; overflow: hidden; }  /* Claude's words under the recap: what room is left */
+.card .recap ~ .now.busy { min-height: 19px; }  /* a working card's step stays whole: its words above it give way first */
 .rcp-m { display: inline-block; width: 1.35em; color: var(--muted); text-align: left; }  /* one flat mark, one color */
 .rcp-m .ic { width: 0.95em; height: 0.95em; vertical-align: -0.12em; }
 .recap.stale .rcp-l { color: color-mix(in srgb, var(--fg) 78%, transparent); }
@@ -1218,6 +1219,7 @@ a.rs-title:hover { text-decoration: underline; }
 .card .now.md { display: flex; flex-direction: column; justify-content: flex-end; position: relative; }
 .card .now.md .now-body > :first-child { margin-top: 0; } .card .now.md .now-body > :last-child { margin-bottom: 0; }
 .card .now.md::before { content: ""; position: absolute; left: 0; right: 0; top: 0; height: 12px; background: linear-gradient(var(--fadebg, var(--card)), transparent); pointer-events: none; z-index: 1; }
+.card .now.busy:has(.now-step:only-child)::before { display: none; }  /* the step alone: no words to fade, no band over the empty room */
 /* a result reads from its start: it is cut at the bottom, the fade there (CARD-5) */
 .card .now.md.head { justify-content: flex-start; }
 .card .now.md.head::before { top: auto; bottom: 0; background: linear-gradient(transparent, var(--fadebg, var(--card))); }
