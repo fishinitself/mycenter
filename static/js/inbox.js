@@ -610,22 +610,26 @@ function renderInbox() {
 // session, its task, what was done, what is next), newest on top; "+N" opens its earlier steps. A click goes to the
 // session (a closed one is resumed), as a click on its card does (CARD-14)
 const RC_OPEN = new Set();
-function renderRecaps(items, live) {
-  const box = $("lRecaps"), aside = box.closest(".colinbox");
-  const sig = LANG + JSON.stringify(items.map(x => [x.sid, x.at, x.live, RC_OPEN.has(x.sid)])) + Math.floor(Date.now() / 60000);
+function renderRecaps(all, live) {
+  const box = $("lRecaps"), aside = box.closest(".colinbox"), w = qWords();
+  const byId = new Map(live.map(s => [s.entry.id, s])), now = Date.now() / 1000;
+  // REC-1: a search narrows the feed as it narrows the cards: a live session's recap when its card is found, a closed
+  // one's when its words are
+  const said = x => [x.name, x.task, x.done, x.next, ...(x.earlier || []).map(y => y.done)].join(" ").toLowerCase();
+  const items = w.length ? all.filter(x => { const s = byId.get(x.sid); return (s && sessHit(s)) || w.every(v => said(x).includes(v)); }) : all;
+  const sig = LANG + w.join(" ") + JSON.stringify(items.map(x => [x.sid, x.at, x.live, RC_OPEN.has(x.sid)])) + Math.floor(Date.now() / 60000);
   if (box.dataset.sig === sig) return;  // drawn again only when it changed: a node taken out under a press loses the click
   box.dataset.sig = sig;
-  if (aside) aside.classList.toggle("no-rc", !items.length);
+  if (aside) aside.classList.toggle("no-rc", !all.length);
   $("nRecaps").textContent = items.length;
-  if (!items.length) return box.replaceChildren();
-  const byId = new Map(live.map(s => [s.entry.id, s])), now = Date.now() / 1000;
+  if (!items.length) return box.replaceChildren(...(all.length ? [el("div", {class: "empty", text: t("nothingFound")})] : []));
   const hm = at => new Date(at * 1000).toLocaleTimeString(LANG, {hour: "2-digit", minute: "2-digit"});
   const line = (k, v) => v ? el("div", {class: "rc-l", title: t(k) + " " + v}, recapMark(k), v) : null;
   box.replaceChildren(...items.map(x => {
     const s = byId.get(x.sid), color = s && s.entry.color ? COLORS[s.entry.color] || "var(--line)" : "var(--line)", open = RC_OPEN.has(x.sid);
     const go = ev => { if (ev.target.closest("a, button, .rc-earlier") || String(getSelection())) return; s ? goTo(s) : openSession({sid: x.sid, live: false, name: x.name}); };
     const more = (x.earlier || []).length ? el("button", {class: "icon rc-more", text: (open ? "−" : "+") + x.earlier.length, title: t("rcMoreTip"),
-      onclick: ev => { ev.stopPropagation(); if (open) RC_OPEN.delete(x.sid); else RC_OPEN.add(x.sid); renderRecaps(items, live); }}) : null;
+      onclick: ev => { ev.stopPropagation(); if (open) RC_OPEN.delete(x.sid); else RC_OPEN.add(x.sid); renderRecaps(all, live); }}) : null;
     return el("div", {class: "rc-item" + (x.live ? "" : " gone"), style: "border-left-color:" + color, title: t(x.live ? "rcTip" : "rcTipResume"), onclick: go},
       el("div", {class: "rc-top"}, el("span", {class: "rc-name", text: (s && s.name) || x.name || x.sid.slice(0, 8)}), more, el("span", {class: "rc-age", text: ago(now - x.at)})),
       line("rcTask", x.task), line("rcDone", x.done), line("rcNext", x.next),

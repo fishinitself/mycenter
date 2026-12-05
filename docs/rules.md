@@ -861,7 +861,9 @@ RAD-17. What guided setup tells the user about a source rests on the source's co
 
 REC-1. Under the Radar, in its own pane, a feed of what the sessions did: a recap of a session in three lines, written by
        a cheap model (`radar.model`, haiku by default): the task (what the session works on), done (what it did
-       lately), next (what is left, or what it waits for from me). On by default; `radar.recaps` false turns it off.
+       lately), next (what is left, or what it waits for from me). On by default; `radar.recaps` false turns it off. The
+       search box narrows it as it narrows the cards: a live session's recap stays when its card is found, a closed
+       session's when its words match.
 REC-2. A live session is recapped when its turn has ended and it has said something new (a new text or a new prompt)
        since its last recap, at most once in five minutes. The model reads its first prompt, the end of its
        conversation (my prompts and its texts, no tools) and its last recap. Several sessions go in one call, in the
