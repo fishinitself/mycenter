@@ -890,8 +890,13 @@ DEMO-6. The demo's sources are one stdlib server of its own, on the port after t
         Server and an iCal calendar from the scenario's "jira", "bitbucket" and "calendar", in the shapes the board
         reads from the real systems, with the world's times fixed when it starts. The sessions' pull request links
         point at it. So the Radar has its events (a question, a new task, a review, a meeting) and the "In work" tail.
-DEMO-7. The demo reaches no real system: every source in its config is its own server's, and GitHub (`gh` reads the
-        user's own account) and the Radar's model check are off.
+DEMO-7. The demo reaches no real system: every source in its config is its own server's or its own tool's, never the
+        user's `gh` (it reads the user's own GitHub) nor `teamcity`; the Radar's model check is off.
+DEMO-8. The demo plays GitHub and TeamCity with stand-ins for their command line tools (`gh`, `teamcity`), which the
+        board finds by its config's "cli" as it finds the real ones; they answer the calls the board makes from the
+        scenario's "github" and "teamcity". The live sessions work in folders of the demo's world (`~/.mycenter-demo`
+        by default) that are git folders with an origin only, so the board finds their pull requests and build chains
+        by the branch.
 
 ## Gaps
 

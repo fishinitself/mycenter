@@ -711,5 +711,115 @@
    "organizer": "leo",
    "invite": true
   }
- ]
+ ],
+ "github": {
+  "me": "you",
+  "prs": [
+   {
+    "repo": "acme/mobile-app",
+    "number": 221,
+    "title": "MOB-218 Biometric login",
+    "branch": "biometric-login",
+    "author": "priya",
+    "created": "-1d",
+    "updated": "-1h05m",
+    "checks": "SUCCESS",
+    "requested": [
+     "you"
+    ],
+    "reviews": [],
+    "comments": [
+     {
+      "who": "priya",
+      "at": "-1h05m",
+      "text": "Ready for review. @you could you take a look today? It blocks the 4.19 release."
+     }
+    ]
+   },
+   {
+    "repo": "acme/payments-sdk",
+    "number": 47,
+    "title": "Release 3.2: retries in the SDK",
+    "branch": "release-3.2",
+    "author": "you",
+    "created": "-1d3h",
+    "updated": "-30m",
+    "checks": "FAILURE",
+    "failing": "integration-tests (3.12)",
+    "decision": "APPROVED",
+    "requested": [],
+    "reviews": [
+     {
+      "who": "aiko",
+      "state": "APPROVED",
+      "at": "-2h"
+     }
+    ],
+    "comments": []
+   }
+  ]
+ },
+ "teamcity": {
+  "project": "Payments",
+  "builds": {
+   "PAY-412-gateway-retries": [
+    {
+     "name": "[1.0] Compile & UT",
+     "status": "SUCCESS"
+    },
+    {
+     "name": "[2.0] Integration tests",
+     "state": "running",
+     "deps": [
+      0
+     ]
+    }
+   ],
+   "PAY-398-pg-driver": [
+    {
+     "name": "[1.0] Compile & UT",
+     "status": "SUCCESS"
+    },
+    {
+     "name": "[2.0] Integration tests",
+     "state": "running",
+     "deps": [
+      0
+     ]
+    }
+   ],
+   "OPS-77-reconcile-index": [
+    {
+     "name": "[1.0] Build",
+     "status": "SUCCESS"
+    },
+    {
+     "name": "[2.0] Migration check",
+     "status": "SUCCESS",
+     "deps": [
+      0
+     ]
+    },
+    {
+     "name": "[3.0] Deploy to prod",
+     "status": "SUCCESS",
+     "deps": [
+      1
+     ]
+    }
+   ],
+   "PAY-405-refund-idempotency": [
+    {
+     "name": "[1.0] Compile & UT",
+     "status": "FAILURE"
+    }
+   ]
+  }
+ },
+ "repos": {
+  "payments-api": "{bitbucket}/scm/pay/payments-api.git",
+  "ledger-service": "{bitbucket}/scm/led/ledger-service.git",
+  "handbook": "{bitbucket}/scm/doc/handbook.git",
+  "mobile-app": "https://github.com/acme/mobile-app.git"
+ }
 }

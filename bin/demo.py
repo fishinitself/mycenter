@@ -3,10 +3,10 @@
 
     python3 bin/demo.py [--port 7790] [--dir DIR]
 
-It builds the world of demo/scenario.json in DIR (by default a folder in the system's temp directory), starts a
+It builds the world of demo/scenario.json in DIR (by default ~/.mycenter-demo, made anew each run), starts a
 stand-in process for each live session and the board on them, prints the page's address, and stops it all on Ctrl+C.
 Your board, its data, your sessions and your sources are not touched."""
-import argparse, json, os, shutil, signal, socket, subprocess, sys, tempfile, time
+import argparse, json, os, shutil, signal, socket, subprocess, sys, time
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
@@ -21,7 +21,7 @@ def free(port):
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("--port", type=int, default=7790)
-    ap.add_argument("--dir", default=os.path.join(tempfile.gettempdir(), "mycenter-demo"))
+    ap.add_argument("--dir", default=os.path.join(os.path.expanduser("~"), ".mycenter-demo"))
     a = ap.parse_args()
     if not free(a.port):
         sys.exit(f"port {a.port} is taken: --port another")

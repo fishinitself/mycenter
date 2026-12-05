@@ -69,10 +69,12 @@ def project_dir(claude, cwd):
     return os.path.join(claude, "projects", re.sub(r"[/\\.:]", "-", cwd))
 
 
-def sources(mock, sc):
-    """DEMO-6: the demo's sources, all on its mock server (mock: its base URL), in the board's config."""
+def sources(mock, sc, root):
+    """DEMO-6, DEMO-8: the demo's sources, in the board's config: its own server (mock: its base URL) and its own gh and
+    teamcity (root/bin), never the user's (DEMO-7)."""
     me = sc.get("jira", {}).get("me", "you")
-    return {"github": None,  # DEMO-7: gh would read the user's own GitHub; off until the demo plays it
+    return {"github": {"cli": os.path.join(root, "bin", "gh")},
+            "teamcity": [{"url": mock + "/tc", "cli": os.path.join(root, "bin", "teamcity")}],
             "jira": [{"url": mock + "/jira", "user": me, "password": "demo"}],
             "bitbucket": {"url": mock + "/bb", "user": me, "password": "demo"},
             "ical": [{"url": mock + "/calendar.ics", "name": "Work", "email": f"{me}@acme.example"}],
@@ -81,19 +83,45 @@ def sources(mock, sc):
             "picker": [{"source": "jira", "show": "mine"}, {"source": "jira", "show": "sprint", "board": (sc.get("jira", {}).get("sprint") or {}).get("board", 1)}]}
 
 
+def tools(root, scenario, now, mock):
+    """DEMO-8: the stand-in gh and teamcity in root/bin, and the world they answer from (root/world.json)."""
+    os.makedirs(os.path.join(root, "bin"), exist_ok=True)
+    world = os.path.join(root, "world.json")
+    with open(world, "w", encoding="utf-8") as f:
+        json.dump({"scenario": os.path.abspath(scenario), "now": now, "mock": mock}, f)
+    cli = os.path.join(os.path.dirname(os.path.abspath(__file__)), "demo_cli.py")
+    for name in ("gh", "teamcity"):
+        path = os.path.join(root, "bin", name)
+        with open(path, "w", encoding="utf-8") as f:
+            f.write(f'#!/bin/sh\nMYCENTER_DEMO_WORLD="{world}" exec "{sys.executable}" "{cli}" {name} "$@"\n')
+        os.chmod(path, 0o755)
+
+
+def clone(cwd, remote):
+    """A session's working copy, as far as the board looks at one: a git folder with its origin (no files, no network)."""
+    os.makedirs(cwd, exist_ok=True)
+    subprocess.run(["git", "init", "-q", cwd], capture_output=True, timeout=30)
+    subprocess.run(["git", "-C", cwd, "remote", "add", "origin", remote], capture_output=True, timeout=30)
+
+
 def build(root, pids, scenario=SCENARIO, now=None, home=None, mock=""):
     """Write the world under root: root/claude (the Claude home) and root/data (the board's data directory). pids: the
     stand-in process of each live session, by its id; mock: the base URL of the demo's sources (DEMO-6), none for none.
     -> {"claude", "data", "live": [ids]}."""
-    now, home = now or time.time(), home or config.HOME
+    now, home = now or time.time(), home or (root if mock else config.HOME)
     with open(scenario, encoding="utf-8") as f:
         sc = json.load(f)
     claude, data = os.path.join(root, "claude"), os.path.join(root, "data")
     os.makedirs(os.path.join(claude, "sessions"), exist_ok=True)
     os.makedirs(data, exist_ok=True)
     last, feed, live = {}, [], []
+    repos = sc.get("repos", {}) if mock else {}
+    if mock:
+        tools(root, scenario, now, mock)
     for s in sc["sessions"]:
         cwd = os.path.join(home, sc.get("home", "work"), s.get("repo") or "project")
+        if s.get("live") and s.get("repo") in repos and not os.path.isdir(os.path.join(cwd, ".git")):
+            clone(cwd, repos[s["repo"]].replace("{bitbucket}", mock + "/bb"))
         recs, text_ts, prompt = transcript(s, cwd, now, mock)
         d = project_dir(claude, cwd)
         os.makedirs(d, exist_ok=True)
@@ -119,7 +147,7 @@ def build(root, pids, scenario=SCENARIO, now=None, home=None, mock=""):
     with open(os.path.join(data, "recaps.json"), "w", encoding="utf-8") as f:
         json.dump({"last": last, "feed": sorted(feed, key=lambda x: x["at"])}, f, ensure_ascii=False)
     cfg = {"language": "en", "theme": "aurora", "autostart": False, "radar": {"check": False, "recaps": True, "model": "haiku"},
-           "github": None, **(sources(mock, sc) if mock else {})}
+           "github": None, **(sources(mock, sc, root) if mock else {})}  # DEMO-7: without its own gh, none (gh reads the user's GitHub)
     with open(os.path.join(data, "config.json"), "w", encoding="utf-8") as f:
         json.dump(cfg, f, indent=1)
     with open(os.path.join(root, ".mycenter-demo"), "w") as f:  # bin/demo removes only a directory with this mark
