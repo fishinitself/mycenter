@@ -347,7 +347,7 @@ function liveCard(s) {
   const ct = {...s, tree: carriedTree(s)};  // CARD-11: its PRs, questions and mails are nodes of its tree
   if (!open) {  // CARD-1, CARD-2: the head, "You", "Now" in the view's lines, the summary line: one height for all
     const lines = {small: 2, big: 3, huge: 6}[view] || 3, rc = RECAPS.get(e.id), cls = view === "huge" ? "v-huge" : view === "small" ? "v-small" : view === "fit" ? "v-fit" : "";
-    if (!rc) return sessCard(s, [top, youLine(s), nowBlock(s, lines), sumLine(ct, new Set())], color, isFront, cls);
+    if (!rc) return sessCard(s, [top, youLine(s), nowBlock(s, lines), ownLine(ct)], color, isFront, cls);
     // REC-5: the recap on top; a card that waits for me: the question under it, as room allows; Claude's words under the
     // recap as room allows
     const parts = s.lane === "me" ? [recapBlock(s, rc), view === "huge" ? youLine(s) : null, nowBlock(s, lines, true)]
@@ -358,7 +358,7 @@ function liveCard(s) {
       if (sg && st) { const w = el("div", {class: "stline"}); st.before(w); w.append(st, sg); }  // the state's own text ticks, so beside it
       return sessCard(s, [top, ...parts], color, isFront, cls);
     }
-    return sessCard(s, [top, ...parts, sumLine(ct, new Set())], color, isFront, cls);
+    return sessCard(s, [top, ...parts, ownLine(ct)], color, isFront, cls);
   }
   const kids = [top, RECAPS.get(e.id) ? recapBlock(s, RECAPS.get(e.id)) : null];
   if (s.lane === "busy") {
@@ -376,6 +376,8 @@ function liveCard(s) {
   kids.push(propsLine(s, name));  // details last: directory, model, context, age...
   return sessCard(s, kids, color, isFront, "", open);
 }
+// CARD-9: a folded card's summary line, none when it has nothing of its own: "Now" takes the room (CARD-2)
+function ownLine(ct) { const l = sumLine(ct, new Set()); return l.classList.contains("sl-empty") ? null : l; }
 function sessCard(s, kids, color, isFront, cls, open) {
   const card = el("div", {class: `card lane-${s.lane} size-${cls === "v-list" ? "XS" : SIZE[s.lane]} ${cls}` + (open ? " open" : "") + (s.config ? " cfg" : "") + (isFront ? (FRONT.front ? " front" : " front bg") : ""), style: "border-left-color:" + color, "data-go": 1, "data-sid": s.entry.id, title: t("cardClickTip"),
     onclick: cardClick(() => { closeChipMenu(); goTo(s); }),  // CARD-14: a click goes to the session

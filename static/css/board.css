@@ -1058,7 +1058,6 @@ a.rs-title:hover { text-decoration: underline; }
 /* CARD-9: a folded card's objects in one line: the roots and their badges give way, the groups' counts never do */
 .sumline { display: flex; gap: 8px; align-items: baseline; min-width: 0; flex-wrap: nowrap; font-size: 12px; }
 .card:not(.open) .sumline > .sl-roots { flex: 1 1 auto; max-width: none; min-width: 0; }
-.card:not(.open) .sumline > .sl-grp { flex: none; max-width: none; }
 .sl-roots { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .sl-root { margin-right: 12px; }
 .sl-root > a, .sl-b { color: var(--fg); text-decoration: none; }
@@ -1066,10 +1065,6 @@ a.rs-title:hover { text-decoration: underline; }
 .sl-b { margin-left: 6px; color: var(--muted); }
 .sl-b.me, .sl-root > a.me { color: var(--me); font-weight: 600; }
 .sl-b.ok { color: var(--done); } .sl-b.bad { color: var(--me); } .sl-b.run { color: var(--busy); }
-.sl-none { color: var(--muted); }
-.sl-grp { display: inline-flex; gap: 4px; white-space: nowrap; }
-.sl-g { border: 0; background: none; padding: 0 3px; color: var(--muted); font-size: 12px; cursor: pointer; }
-.sl-g:hover { color: var(--fg); text-decoration: underline; }
 /* CARD-10: an open card's objects as a tree; each node and group folds */
 .otree { display: flex; flex-direction: column; gap: 2px; flex-wrap: nowrap; }
 .tn { display: flex; align-items: center; gap: 4px; min-width: 0; padding-left: calc(var(--d, 0) * 18px); }
@@ -1084,7 +1079,6 @@ a.rs-title:hover { text-decoration: underline; }
 .card.v-list .sumline { flex: 1 1 0; max-width: none; min-width: 0; }
 .card.size-XS > .top > .sumline { flex: 1 1 auto; min-width: 0; }
 .card.v-list .sumline > .sl-roots, .card.size-XS .sumline > .sl-roots { flex: 0 1 auto; min-width: 0; }
-.card.size-XS .sl-none, .card.v-list .sl-none { display: none; }
 .sl-last { color: var(--muted); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }  /* a row says nothing when there is nothing of its own */
 /* CARD-23: an object's title to the right of its key; a done issue dimmed */
 .tn > .chip, .tn > .mchip, .tn > .chain { flex: none; max-width: 60%; }
@@ -1286,7 +1280,6 @@ a.rs-title:hover { text-decoration: underline; }
 :root[data-theme="comic"] button.primary, :root[data-theme="comic"] a.btnlink.join { background: var(--primary); color: #fff; border-color: var(--ink); }
 :root[data-theme="comic"] button.primary:hover, :root[data-theme="comic"] a.btnlink.join:hover { background: #24579a; }
 :root[data-theme="comic"] button.chip { border-radius: 3px; }
-:root[data-theme="comic"] .sl-g { border: 0; }
 :root[data-theme="comic"] input, :root[data-theme="comic"] select, :root[data-theme="comic"] textarea { border: 1.5px solid var(--ink); border-radius: 4px; background: #fff; }
 :root[data-theme="comic"] dialog { border: 2px solid var(--ink); border-radius: 4px; background: var(--card); }
 :root[data-theme="comic"] .sitem, :root[data-theme="comic"] .scard { border: 1.5px solid var(--ink); }
@@ -1317,7 +1310,7 @@ a.rs-title:hover { text-decoration: underline; }
 :root[data-theme="comic"] .text.claude, :root[data-theme="comic"] .card .now, :root[data-theme="comic"] button, :root[data-theme="comic"] .chip,
 :root[data-theme="comic"] input, :root[data-theme="comic"] select, :root[data-theme="comic"] textarea { box-shadow: var(--pencil); }
 :root[data-theme="comic"] .card.front { box-shadow: var(--pencil); }
-:root[data-theme="comic"] header > button, :root[data-theme="comic"] .ibhead button:not(.primary), :root[data-theme="comic"] .sl-g { box-shadow: none; }
+:root[data-theme="comic"] header > button, :root[data-theme="comic"] .ibhead button:not(.primary) { box-shadow: none; }
 :root[data-theme="comic"] .map-lines .ml { stroke: #5a554e; }
 /* comic: the terminal's current tab is the panel lifted off the page: a heavier line, and behind it an ochre sheet
    drawn in pencil, set off down and right; while the terminal is in the background the sheet is paler */
@@ -1329,7 +1322,7 @@ a.rs-title:hover { text-decoration: underline; }
 :root[data-theme="comic"] .cm-menu, :root[data-theme="comic"] .pk-menu { background: var(--card); border: 2px solid var(--ink); border-radius: 4px;
   box-shadow: var(--pencil), 3px 3px 0 rgba(71, 67, 61, .12); }
 :root[data-theme="comic"] .cm-menu .cm-item, :root[data-theme="comic"] .pk-menu button, :root[data-theme="comic"] .stab, :root[data-theme="comic"] .tn-f,
-:root[data-theme="comic"] .sl-g, :root[data-theme="comic"] .pb-x, :root[data-theme="comic"] .map-crumb,
+:root[data-theme="comic"] .pb-x, :root[data-theme="comic"] .map-crumb,
 :root[data-theme="comic"] .map-lg, :root[data-theme="comic"] button.icon, :root[data-theme="comic"] .cm-dots, :root[data-theme="comic"] .sx-dot,
 :root[data-theme="comic"] .s-x { border: 0; box-shadow: none; background: none; font-weight: inherit; transform: none; }
 :root[data-theme="comic"] .cm-menu .cm-item:hover, :root[data-theme="comic"] .pk-menu button:hover, :root[data-theme="comic"] .stab:hover,
