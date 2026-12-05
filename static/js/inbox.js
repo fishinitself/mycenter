@@ -479,21 +479,25 @@ function rsSessionMark(o) {  // a dot in the session's color: a live session wor
 // meeting is joined. With nowhere to go (a done row with no session, a meeting with no link) the click opens the menu.
 // what was handed to a live session already (the row and its time): a second click on the same row only goes there;
 // kept over reloads, so a reload does not send the same task again
-const RS_SENT = (() => { try { return new Set(JSON.parse(localStorage.getItem("mc.rsSent") || "[]")); } catch (_) { return new Set(); } })();
-function rsSent(k) {
-  RS_SENT.add(k);
+// RS_SENT: the row's state -> the session that got its task (an older mark, a bare state, knows no session)
+const RS_SENT = (() => { try { return new Map(JSON.parse(localStorage.getItem("mc.rsSent") || "[]").map(x => Array.isArray(x) ? x : [x, null])); } catch (_) { return new Map(); } })();
+function rsSent(k, sid) {
+  RS_SENT.delete(k); RS_SENT.set(k, sid);
   try { localStorage.setItem("mc.rsSent", JSON.stringify([...RS_SENT].slice(-300))); } catch (_) {}
 }
 // what a click on a row does (RAD-11g): {act: "join" | "pick" | "send" | "go" | "resume" | "new" | "menu", s}
 function rsTarget(o) {
   const c = o.m || {}, ses = o.faded ? (c.sessions || []).filter(s => s.live) : c.sessions || [];
   if (c.join) return {act: "join"};
+  // handed over already: the click goes to the session that got the task, while it lives (another one gets it from the menu)
+  const got = RS_SENT.has(rsNews(o)) ? RS_SENT.get(rsNews(o)) : undefined, had = got && ses.find(x => x.sid === got && x.live);
+  if (had) return {act: "go", s: had};
   // W-1: the board goes on its own only to the one session that is clearly the object's (live first, then by how
   // strongly it works on it); with two alike it does not guess: the menu lists them, best first, and the user picks
   const pool = ses.some(s => s.live) ? ses.filter(s => s.live) : ses;
   if (pool.length > 1 && (pool[0].rank || 1) <= (pool[1].rank || 1)) return {act: "pick", n: pool.length};
   const s = pool[0];
-  if (s && s.live) return {act: c.ask && !o.faded && !RS_SENT.has(rsNews(o)) ? "send" : "go", s};
+  if (s && s.live) return {act: c.ask && !o.faded && (got === undefined || (got && got !== s.sid)) ? "send" : "go", s};
   if (s) return {act: c.ask ? "resume" : "go", s};
   if (c.fresh && !o.faded) return {act: "new"};
   return {act: "menu"};
@@ -514,7 +518,7 @@ async function rsGo(o, row) {
     const k = rsNews(o);
     if (RS_FLIGHT.has(k)) return;
     RS_FLIGHT.add(k);
-    try { if (await c.ask(g.s.sid, ctx) === true) { rsSent(k); openSession(g.s); } } finally { RS_FLIGHT.delete(k); }
+    try { if (await c.ask(g.s.sid, ctx) === true) { rsSent(k, g.s.sid); openSession(g.s); } } finally { RS_FLIGHT.delete(k); }
     return;
   }
   if (g.act === "go") return openSession(g.s);

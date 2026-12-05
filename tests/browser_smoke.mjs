@@ -153,6 +153,18 @@ try {
     document.querySelectorAll(".rs-row").forEach(r => r.isConnected && r.parentNode === document.body && r.remove());
     return new Promise(res => setTimeout(() => { openSession = os; undoToast = ut; window.open = wo; res(calls.join(", ") + " | " + menu); }, 50)); })()`, "radar clicks");
   if (rsClicks !== "ask a true, ask e false, ask c false, soon, new true, join https://meet/x, go a, go e | true") errors.push("radar clicks (RAD-11g): " + rsClicks);
+  // RAD-11g: a task handed over is remembered with its session: a later click goes to that one, though another one now
+  // ranks first; with that one gone, the best one is handed the task
+  const rsTo = await ev(`(async () => {
+    const calls = [], os = openSession; openSession = s => { calls.push("go " + s.sid); return Promise.resolve(true); };
+    const ask = sid => (calls.push("ask " + sid), true), o = ses => ({kind: "review", action: "review", key: "q#1", title: "T", url: "u", at: 7, rk: "to-test",
+      m: {open: "rsOpenPr", sessions: ses, ask}});
+    const tick = () => new Promise(r => setTimeout(r, 20));
+    await rsGo(o([{sid: "a", live: true, rank: 2}])); await tick();
+    await rsGo(o([{sid: "z", live: true, rank: 3}, {sid: "a", live: true, rank: 2}])); await tick();
+    await rsGo(o([{sid: "z", live: true, rank: 3}])); await tick();
+    openSession = os; RS_SENT.delete("to-test:7"); return calls.join(", "); })()`, "radar recipient");
+  if (rsTo !== "ask a, go a, go a, ask z, go z") errors.push("radar recipient (RAD-11g): " + rsTo);
   // CARD-2: "Fill the screen": the cards share the room under the title and end above the window's edge; with more
   // cards they drop "Now", "You" and the summary line, down to the head, and the page scrolls past the minimum
   const fit = await ev(`(() => {
