@@ -28,7 +28,7 @@ def callers():
     """The modules, apart from connections.py, that call a service."""
     out = set()
     for f, path in code_files():
-        if f != "connections.py":
+        if f not in ("connections.py", "demo_cli.py"):  # demo_cli is the demo's gh and teamcity (DEMO-8): it answers calls, makes none
             src = open(path, encoding="utf-8").read()
             if any(NETWORK.search(line) and not line.lstrip().startswith("#") for line in src.splitlines()):
                 out.add(f)

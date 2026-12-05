@@ -147,14 +147,75 @@ class Sources(unittest.TestCase):
         evs = ical.events(self.get("/calendar.ics"), u(self.now - 86400), u(self.now + 2 * 86400), "you@acme.example")
         self.assertEqual({e["subject"] for e in evs}, {e["title"] for e in self.sc["calendar"]})
 
-    def test_nothing_real(self):  # DEMO-7
-        cfg = demo.sources("http://127.0.0.1:1", self.sc)
-        self.assertIsNone(cfg["github"])
-        urls = [cfg["bitbucket"]["url"]] + [x["url"] for x in cfg["jira"] + cfg["ical"]]
+    def test_nothing_real(self):  # DEMO-7: its own server and its own tools, never the user's gh or teamcity
+        cfg = demo.sources("http://127.0.0.1:1", self.sc, "/demo")
+        self.assertEqual(cfg["github"]["cli"], os.path.join("/demo", "bin", "gh"))
+        self.assertEqual([t["cli"] for t in cfg["teamcity"]], [os.path.join("/demo", "bin", "teamcity")])
+        urls = [cfg["bitbucket"]["url"]] + [x["url"] for x in cfg["jira"] + cfg["ical"] + cfg["teamcity"]]
         self.assertTrue(all(x.startswith("http://127.0.0.1:1/") for x in urls), urls)
         for s in self.sc["sessions"]:
             for url in s.get("prs", []):
                 self.assertTrue(url.startswith("{bitbucket}/") or "github.com/acme/" in url, url)
+
+
+class Tools(unittest.TestCase):
+    """DEMO-8: the stand-in gh and teamcity answer the board's calls from the scenario."""
+    @classmethod
+    def setUpClass(cls):
+        from mycenter.board import demo_cli
+        with open(demo.SCENARIO, encoding="utf-8") as f:
+            cls.sc = json.load(f)
+        cls.gh, cls.tc = demo_cli.GH(cls.sc, time.time()), demo_cli.TC(cls.sc, time.time(), "http://127.0.0.1:1")
+
+    def gql(self, query, **v):
+        args = ["api", "graphql", "-f", "query=" + query] + [x for k, val in v.items() for x in ("-f", f"{k}={val}")]
+        out, code = self.gh.run(args)
+        self.assertEqual(code, 0)
+        return json.loads(out)["data"]
+
+    def test_gh_searches(self):
+        from mycenter.sources import objects
+        mine = [n["number"] for n in self.gql(objects.PullRequests.GITHUB, q="is:pr is:open author:@me archived:false")["search"]["nodes"]]
+        review = [n["number"] for n in self.gql(objects.PullRequests.GITHUB, q="is:pr is:open review-requested:@me archived:false")["search"]["nodes"]]
+        self.assertEqual((mine, review), ([47], [221]))
+        self.assertEqual(self.gql(objects.PullRequests.GITHUB, q="is:pr is:open reviewed-by:@me -author:@me")["search"]["nodes"], [])
+        self.assertEqual(self.gh.run(["api", "user", "--jq", ".login"]), ("you\n", 0))
+
+    def test_gh_failing_check_and_branch(self):
+        from mycenter.sources import prs
+        node = self.gql(prs.GQL_REQUIRED, id="PR_demo_47")["node"]
+        ctx = node["commits"]["nodes"][0]["commit"]["statusCheckRollup"]["contexts"]["nodes"]
+        self.assertEqual([c["conclusion"] for c in ctx], ["FAILURE"])
+        out, _ = self.gh.run(["pr", "list", "-R", "acme/mobile-app", "--head", "biometric-login", "--state", "all", "--json", "number"])
+        self.assertEqual([p["number"] for p in json.loads(out)], [221])
+        self.assertEqual(self.gh.run(["repo", "clone", "x"])[1], 1)  # an unknown call fails, as with the real gh
+
+    def test_teamcity_chain(self):
+        import urllib.parse
+        loc = urllib.parse.quote("branch:(name:OPS-77-reconcile-index),defaultFilter:false,count:300", safe=":(),")
+        d = json.loads(self.tc.run(["api", "/app/rest/builds?locator=" + loc + "&fields=build(id)"])[0])
+        names = {b["buildType"]["name"]: b for b in d["build"]}
+        self.assertEqual(len(names), 3)
+        deploy = names["[3.0] Deploy to prod"]
+        self.assertEqual([x["id"] for x in deploy["snapshot-dependencies"]["build"]], [names["[2.0] Migration check"]["id"]])
+        self.assertIn("2025.11", self.tc.run(["api", "/app/rest/server", "--raw"])[0])
+
+    @unittest.skipUnless(shutil.which("git") and os.name != "nt", "git and a POSIX shell")
+    def test_world_with_tools(self):  # the wrappers run, and the sessions' folders are git folders with their origin
+        import subprocess
+        root = tempfile.mkdtemp()
+        try:
+            live = [s for s in self.sc["sessions"] if s.get("live")]
+            w = demo.build(root, {s["id"]: 91001 + i for i, s in enumerate(live)}, mock="http://127.0.0.1:1")
+            out = subprocess.run([os.path.join(root, "bin", "gh"), "api", "user"], capture_output=True, text=True, timeout=60)
+            self.assertEqual(out.stdout.strip(), "you")
+            cwd = os.path.join(root, self.sc["home"], "payments-api")
+            origin = subprocess.run(["git", "-C", cwd, "remote", "get-url", "origin"], capture_output=True, text=True).stdout.strip()
+            self.assertEqual(origin, "http://127.0.0.1:1/bb/scm/pay/payments-api.git")
+            with open(os.path.join(w["data"], "config.json"), encoding="utf-8") as f:
+                self.assertEqual(json.load(f)["github"]["cli"], os.path.join(root, "bin", "gh"))
+        finally:
+            shutil.rmtree(root)
 
 if __name__ == "__main__":
     unittest.main()
