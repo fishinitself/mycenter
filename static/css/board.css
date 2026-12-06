@@ -1071,6 +1071,8 @@ a.rs-title:hover { text-decoration: underline; }
 .sl-roots { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .sl-root { margin-right: 12px; }
 .sl-root > a, .sl-b { color: var(--fg); text-decoration: none; }
+.sumline.sl-place, .sumline.sl-place .sl-b { color: var(--muted); }  /* CARD-9: no objects of its own: where it works, muted */
+.sl-place .sl-dir .ic { width: 12px; height: 12px; vertical-align: -1px; }
 .sl-root > a:hover, a.sl-b:hover { text-decoration: underline; }
 .sl-b { margin-left: 6px; color: var(--muted); }
 .sl-b.me, .sl-root > a.me { color: var(--me); font-weight: 600; }
