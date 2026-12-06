@@ -1002,6 +1002,7 @@ a.rs-title:hover { text-decoration: underline; }
 #lSess > .card > .now.fits { justify-content: flex-start; }
 #lSess > .card > .now.one .now-body { display: -webkit-box; -webkit-line-clamp: 1; -webkit-box-orient: vertical; overflow: hidden; }
 #lSess > .card > .now.one .now-body > * { display: inline; margin: 0; }
+#lSess > .card > .now.one .now-body > :not(:last-child) { display: none; }  /* one line: the question's start, not the words before it */
 /* the recap apart from the session's words under it, as in the feed: a dashed line, the words a shade quieter */
 .card > .recap:has(~ .you, ~ .you-wrap, ~ .now:not(.rc-hide), ~ .text) { padding-bottom: 6px; border-bottom: 1px dashed var(--line); }
 .card > .recap ~ .you, .card > .recap ~ .you-wrap, .card > .recap ~ .now, .card > .recap ~ .now.me, .card > .recap ~ .text { color: color-mix(in srgb, var(--fg) 72%, transparent); }

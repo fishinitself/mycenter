@@ -369,7 +369,8 @@ function liveCard(s) {
     if (!rc) return sessCard(s, [top, youLine(s), nowBlock(s, lines), ownLine(ct)], color, isFront, cls);
     // REC-5: the recap on top; a card that waits for me: the question under it, as room allows; Claude's words under the
     // recap as room allows
-    const parts = s.lane === "me" ? [recapBlock(s, rc), view === "huge" ? youLine(s) : null, nowBlock(s, lines, true)]
+    // REC-5: a waiting card: the question at the bottom, the words before it (the options to choose from) above it
+    const parts = s.lane === "me" ? [recapBlock(s, rc), view === "huge" ? youLine(s) : null, nowBlock(s, lines)]
       : view === "small" ? [recapBlock(s, rc), s.lane === "busy" ? nowBlock(s, 1) : null]
       : [recapBlock(s, rc), view === "huge" ? youLine(s) : null, nowBlock(s, view === "huge" ? 3 : 1)];
     if (view === "small") {  // CARD-9: no summary line; its signals in the state line
