@@ -351,12 +351,19 @@ class ClaudeCLI:
                 + ([] if own_settings else ["--setting-sources", ""])
                 + ["--no-session-persistence", "--tools", "", "--output-format", "json", text])
 
-    def ask(self, text, model, timeout, fork_of=None, own_settings=True, cwd=None):
+    def ask(self, text, model, timeout, fork_of=None, own_settings=True, cwd=None, purpose=None):
         """-> (the answer, its cost in USD). RuntimeError with claude's own last line when it fails or says nothing;
-        OSError when there is no claude, subprocess.TimeoutExpired after timeout seconds."""
+        OSError when there is no claude, subprocess.TimeoutExpired after timeout seconds. purpose: what the call is for,
+        so its tokens and cost are counted under it (CFG-16)."""
         r = subprocess.run(self.args(text, model, fork_of, own_settings), cwd=cwd, env=self.env(), capture_output=True, text=True,
                            timeout=timeout, stdin=subprocess.DEVNULL)
         d = json.loads(r.stdout or "{}") if r.returncode == 0 else {}
+        if d.get("usage") or d.get("total_cost_usd"):  # CFG-16: a failed call that ran costs too
+            try:
+                from . import usage
+                usage.record(purpose, d)
+            except OSError:
+                pass
         answer = (d.get("result") or "").strip()
         if r.returncode or d.get("is_error") or not answer:
             msg = (r.stderr or r.stdout or "").strip()

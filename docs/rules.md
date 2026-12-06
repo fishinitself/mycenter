@@ -484,6 +484,11 @@ CFG-15. The board tells about a newer version it has confirmed and the next step
         this computer alone: a newer plugin version on disk while an older board runs (it moves to the new one with the
         next session's start, or now on the user's word), and, for the plugin, whether Claude Code updates it by itself.
 
+CFG-16. The board counts what its own model calls cost (the recaps, the Radar's check, the queries for lists, a
+        handoff), as Claude Code reports each call: tokens and the cost at API prices. Settings → Usage shows them by
+        feature for today and the last 7 days, with where each one is turned off, and says that with a subscription
+        nothing is charged separately but the same limit is used.
+
 ### Versions and releases
 
 REL-1. A version is numbers: a release has two parts (`0.2`), the builds on `main` after it three (`0.2.1`, `0.2.2`,
