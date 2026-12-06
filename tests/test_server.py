@@ -18,9 +18,9 @@ class Server(unittest.TestCase):
         cls.proc = subprocess.Popen([sys.executable, os.path.join(ROOT, "server.py")], cwd=ROOT, stdout=cls.log,
                                     stderr=subprocess.STDOUT, env=clean_env(HOME=cls.home, USERPROFILE=cls.home,
                                                                             MYCENTER_HOME=cls.data, MYCENTER_PORT=str(cls.port)))
-        for _ in range(300):
+        for _ in range(300):  # ready once the first index is built: /api/version answers before, the rest after
             try:
-                cls.get("/api/version")
+                cls.get("/api/state")
                 break
             except Exception:
                 if cls.proc.poll() is not None:
