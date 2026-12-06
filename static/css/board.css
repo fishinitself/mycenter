@@ -1087,7 +1087,10 @@ a.rs-title:hover { text-decoration: underline; }
 .tn-g { color: var(--muted); font-size: 12px; }
 .tn-graph { padding-left: calc(var(--d, 0) * 18px); min-width: 0; }
 /* the summary line at the bottom of a folded card, in a list row and in a folded archive row (CARD-9) */
-#lSess > .card:not(.open):not(.size-XS) > .sumline { margin-top: auto; }
+#lSess > .card:not(.open):not(.size-XS) > .sumline { margin-top: auto; flex-shrink: 0; }  /* the card's status bar: never squeezed away (CARD-2) */
+/* a working card's words under its recap: as tall as they are, not stretched (stretched, the room above them showed
+   as an empty band); short of room, they give way first, its step stays whole (CARD-4) */
+#lSess > .card:not(.open):not(.size-XS) > .recap ~ .now.busy { flex: 0 1 auto; }
 .card.v-list .sumline { flex: 1 1 0; max-width: none; min-width: 0; }
 .card.size-XS > .top > .sumline { flex: 1 1 auto; min-width: 0; }
 .card.v-list .sumline > .sl-roots, .card.size-XS .sumline > .sl-roots { flex: 0 1 auto; min-width: 0; }
