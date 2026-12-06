@@ -303,14 +303,16 @@ function fieldEl(f, obj) {
   } else if (f.type === "usage") {  // CFG-16: what the board's own model calls cost, by feature, today and 7 days
     const box = el("div", {class: "usage"}), where = {recaps: "radar", radar_check: "radar", lists: "lists", handoff: "sessions"};
     const num = n => new Intl.NumberFormat(LANG, {notation: "compact", maximumFractionDigits: 1}).format(n);
-    const cell = a => el("td", {title: t("useCacheTip", num(a.cache_read)), text: a.calls ? t("useCell", a.calls, num(a.tokens), a.cost.toFixed(2)) : "—"});
+    const money = c => c >= 0.01 ? "≈$" + c.toFixed(2) : c > 0 ? "<$0.01" : "$0";  // a few cents' worth is not shown as nothing
+    const cell = a => el("td", {title: t("useCacheTip", num(a.cache_read)), text: a.calls ? t("useCell", a.calls, num(a.tokens), money(a.cost)) : "—"});
     box.append(el("div", {class: "meta", text: t("useLoading")}));
     api("/api/usage").then(d => {
       const rows = d.rows.filter(r => r.week.calls || where[r.purpose]);
       box.replaceChildren(el("table", {class: "use-t"},
         el("thead", {}, el("tr", {}, el("th", {text: ""}), el("th", {text: t("useToday")}), el("th", {text: t("useWeek")}), el("th", {text: ""}))),
         el("tbody", {}, ...rows.map(r => el("tr", {}, el("td", {text: t("use_" + r.purpose)}), cell(r.today), cell(r.week),
-          el("td", {}, where[r.purpose] ? el("button", {class: "link", text: t("useWhere"), onclick: () => { STAB = where[r.purpose]; drawSettings(); }}) : null))),
+          el("td", {class: "use-go"}, where[r.purpose] ? el("button", {class: "icon use-gear", title: t("useWhere") + ": " + t("tab_" + where[r.purpose]),
+            "aria-label": t("useWhere"), onclick: () => { STAB = where[r.purpose]; drawSettings(); }}, icon("gear")) : null))),
           el("tr", {class: "use-total"}, el("td", {text: t("useTotal")}), cell(d.total.today), cell(d.total.week), el("td")))),
         el("div", {class: "shint", text: t("useHead")}), el("div", {class: "shint", text: t("useNote")}));
     }).catch(x => box.replaceChildren(el("div", {class: "meta", text: x.message})));
