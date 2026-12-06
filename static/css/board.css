@@ -1229,6 +1229,12 @@ a.rs-title:hover { text-decoration: underline; }
 .card .you { display: flex; gap: 6px; min-width: 0; font-size: 12.5px; line-height: 18px; }
 .card .you .lbl { color: var(--muted); font-size: 11px; flex: none; }
 .card .you .you-t { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+/* CARD-4: a working card with no words of this turn yet: the prompt it works on, in the room there is; it gives way
+   first, the step stays whole */
+.card .you.multi { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; overflow: hidden; }  /* "You" leads its first line */
+.card .you.multi .lbl, .card .you.multi .you-t { display: inline; white-space: normal; }
+.card .you.multi .lbl { margin-right: 6px; }
+#lSess > .card:not(.open) > .recap ~ .you.multi, #lSess > .card:not(.open) > .recap ~ .you-wrap:has(.you.multi) { flex: none; }  /* whole lines: fitYou */
 /* CARD-4: what a short reply answered, as in the terminal: Claude's last words of the turn before, faded, above "You" */
 .card .prev-turn { font-size: 12px; line-height: 17px; color: var(--muted); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .card .now { font-size: 13px; line-height: 19px; max-height: calc(var(--lines, 3) * 19px); overflow: hidden; word-break: break-word; }

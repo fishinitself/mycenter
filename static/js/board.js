@@ -137,6 +137,22 @@ function fillCards(root) {  // a card with less to say shows more of its last te
 // REC-5: a recap's lines take two lines each. A folded card with no room: a waiting card keeps two lines of its
 // question and its recap takes one line each; another card gives up Claude's words first (a working one keeps its
 // step), then its recap takes one line each
+// CARD-4: a working card's "You" (no words of this turn yet) in whole lines: as many as the room under the recap holds,
+// none when not one; the words Claude said before a short "You" only when a line is left over for them
+function fitYou(root) {
+  for (const y of root.querySelectorAll("#lSess > .card:not(.open) .you.multi")) {
+    const c = y.closest(".card"), w = y.parentElement.classList.contains("you-wrap") ? y.parentElement : y, prev = w.querySelector(".prev-turn");
+    w.style.display = ""; y.style.webkitLineClamp = ""; if (prev) prev.style.display = "none";
+    const cs = getComputedStyle(c), kids = [...c.children].filter(k => k !== w && getComputedStyle(k).position !== "absolute" && k.getClientRects().length);
+    const used = kids.reduce((h, k) => h + k.getBoundingClientRect().height, 0) + (parseFloat(cs.rowGap) || 0) * kids.length;
+    const room = c.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom) - used, lh = parseFloat(getComputedStyle(y).lineHeight) || 18;
+    const n = Math.floor(room / lh);
+    if (n < 1) { w.style.display = "none"; continue; }
+    const need = Math.max(1, Math.ceil(y.scrollHeight / lh));  // the lines the prompt itself takes
+    y.style.webkitLineClamp = String(Math.min(n, need));
+    if (prev && n - need >= 1) { prev.style.display = ""; prev.style.webkitLineClamp = String(Math.min(2, n - need)); }
+  }
+}
 function fitRecaps(root) {
   for (const r of root.querySelectorAll("#lSess > .card:not(.open) > .recap")) {
     const c = r.parentElement, now = c.querySelector(":scope > .now"), over = () => c.scrollHeight > c.clientHeight + 1;
@@ -162,7 +178,7 @@ function markClipped(root) {
   // Hold the page's height and put the scroll position back.
   const hold = document.body.style.minHeight, x = scrollX, y = scrollY;
   document.body.style.minHeight = document.body.offsetHeight + "px";
-  try { fitRecaps(root); fillCards(root); } finally {
+  try { fitRecaps(root); fitYou(root); fillCards(root); } finally {
     document.body.style.minHeight = hold;
     if (scrollX !== x || scrollY !== y) scrollTo(x, y);
   }

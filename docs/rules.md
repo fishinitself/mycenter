@@ -557,7 +557,9 @@ CARD-4. "Now" follows the session's own turn (M-8): busy, the step that runs (th
         the file) and for how long, at the bottom of "Now" with Claude's words of this turn above it (none from before
         the last prompt: "You" stands above them); mine, Claude's question or the permission it waits for (the tool
         and its input); done, the result. A short "You" (a reply such as "yes", "go on") has above it, faded, the end
-        of what Claude said before it, in the terminal's order, while Claude has said nothing since.
+        of what Claude said before it, in the terminal's order, while Claude has said nothing since. A working card
+        with no words of this turn yet (Claude thinks, or a long tool call is still being written) shows "You" above
+        its step even under a recap, in the room there is: it gives way first, the step stays whole.
 CARD-5. The question and the result are taken from Claude's words, without a model: the recap Claude Code wrote when it
         is newer than the last text; else, for a question, the last paragraph of the last text that ends with "?"; else
         the last paragraph. A question is read from its end: "Now" shows the end of the text that ends with it (the recap
