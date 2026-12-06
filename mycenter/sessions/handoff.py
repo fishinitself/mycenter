@@ -80,7 +80,7 @@ def model():
 def _run(sid, key, cwd, lang):
     job = _jobs[(sid, key)]
     try:  # a fork of the session writes it, from the session's conversation
-        text, _ = connections.claude.ask(prompt(key, lang), model(), TIMEOUT, fork_of=sid, cwd=cwd)
+        text, _ = connections.claude.ask(prompt(key, lang), model(), TIMEOUT, fork_of=sid, cwd=cwd, purpose="handoff")
         job.update(state="done", text=text)
     except (OSError, ValueError, RuntimeError, subprocess.TimeoutExpired) as ex:  # no claude, a timeout, a bad answer: the excerpts stay
         job.update(state="failed", error=str(ex)[:300])

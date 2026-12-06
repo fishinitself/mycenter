@@ -94,7 +94,8 @@ The pictures are the [demo](docs/guide.md#demo) (`python3 bin/demo.py`): a made-
 
 - Everything stays on your computer, apart from the board's own calls to the sources you connect.
 - Two features ask a cheap Claude model through your own Claude Code: the Radar's check (the start of people's mail
-  and questions to you) and the sessions' recaps (the end of a session's conversation). Both go off in Settings → Radar.
+  and questions to you) and the sessions' recaps (the end of a session's conversation). Both go off in Settings → Radar; Settings → Usage
+  shows what they cost.
 - The configuration keeps references to passwords (`keychain:NAME`, `$VARIABLE`), not the passwords.
 
 ## More

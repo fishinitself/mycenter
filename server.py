@@ -9,7 +9,7 @@ from mycenter.sessions import actions, handoff, ops
 from mycenter.board import asks, base, boot, update, checks, configure, mcptools, power, repos, sessionops, views, watch
 from mycenter.sources import choices, feed, prs, querywriter, tasks
 from mycenter.settings import confgate, config, i18n
-from mycenter.services import issuekeys
+from mycenter.services import issuekeys, usage
 
 # When the server is started from a Claude Code session (a Bash tool call, a hook), it inherits the variables
 # Claude Code gives its child processes. A terminal the board starts would pass them on, and Claude started there would
@@ -105,6 +105,8 @@ class H(BaseHTTPRequestHandler):
                 return self._send(200, {"version": VERSION, "root": ROOT, "pid": os.getpid(), "home": config.DATA})  # a replacement keeps the home
             if u.path.startswith("/api/") and not boot.READY.is_set():
                 return self._send(503, boot.indexing())
+            if u.path == "/api/usage":  # CFG-16: what the board's own model calls cost
+                return self._send(200, usage.summary())
             if u.path == "/api/state":
                 watch._last_view["t"] = time.time()
                 checks.page_lang(self.headers.get("X-Lang"))  # the model's words in the page's language (RAD-5)

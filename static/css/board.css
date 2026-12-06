@@ -1391,3 +1391,11 @@ a.rs-title:hover { text-decoration: underline; }
 /* CFG-15: the board's version in Settings' head, and whether the plugin updates by itself */
 .s-head .sver { margin-left: auto; font-size: 12px; white-space: nowrap; display: inline-flex; align-items: center; gap: 6px; }
 .s-head .sver .sver-auto { color: var(--me); cursor: help; }
+
+/* CFG-16: Settings → Usage: a table by feature, today and 7 days */
+.usage .use-t { border-collapse: collapse; width: 100%; font-size: 13px; }
+.usage .use-t th { text-align: left; color: var(--muted); font-weight: 500; padding: 4px 10px 6px 0; }
+.usage .use-t td { padding: 5px 10px 5px 0; border-top: 1px solid var(--line); white-space: nowrap; }
+.usage .use-t tr.use-total td { font-weight: 600; }
+.usage .link { background: none; border: 0; padding: 0; color: var(--primary); font: inherit; cursor: pointer; }
+.usage .shint { margin-top: 8px; }

@@ -5,7 +5,7 @@ conversation and its last recap. Several sessions go in one call, in the backgro
 feed, newest on top; the feed keeps FEED_DAYS.
 
 Config "radar": {"recaps": true, "model": "haiku"}; kept in <data>/recaps.json: {"last": {sid: recap}, "feed": [entry]}."""
-import json, os, re, threading, time
+import functools, json, os, re, threading, time
 
 from mycenter.services import connections
 from mycenter.sessions import core
@@ -145,7 +145,7 @@ def run_once(ask=None):
     lang = {"ru": "Russian", "id": "Indonesian", "el": "Greek"}.get(i18n.lang_of(config.get().get("language")), "English")
     batch = [({**a, "text": tail(a["path"])}, _cache.get(sid)) for sid, a in todo]
     try:
-        answer, _cost = (ask or connections.claude.ask)(prompt(batch, lang), model, TIMEOUT, own_settings=False)
+        answer, _cost = (ask or functools.partial(connections.claude.ask, purpose="recaps"))(prompt(batch, lang), model, TIMEOUT, own_settings=False)
         m = re.search(r"\{.*\}", answer, re.S)
         got = {int(x["id"]): x for x in json.loads(m.group(0) if m else "{}").get("items") or []
                if isinstance(x, dict) and str(x.get("id", "")).isdigit()}

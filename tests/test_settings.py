@@ -291,3 +291,41 @@ class Versions(unittest.TestCase):
             self.assertTrue(adds, doc)
             self.assertEqual(set(adds), {"fishinitself/mycenter#release"}, doc)
 
+
+class Usage(unittest.TestCase):
+    """CFG-16: each of the board's own model calls is counted under its purpose; the sum by purpose, today and 7 days."""
+    def setUp(self):
+        from mycenter.services import usage
+        self.u = usage
+        try:
+            os.remove(usage.path())
+        except OSError:
+            pass
+
+    def answer(self, cost, out=10):
+        return {"total_cost_usd": cost, "usage": {"input_tokens": 5, "output_tokens": out, "cache_creation_input_tokens": 100,
+                                                  "cache_read_input_tokens": 1000}, "modelUsage": {"claude-haiku-5-5": {}}}
+
+    def test_summary(self):
+        now = time.time()
+        self.u.record("recaps", self.answer(0.01), now - 60)
+        self.u.record("recaps", self.answer(0.02), now - 3 * 86400)
+        self.u.record("radar_check", self.answer(0.005), now - 60)
+        self.u.record("recaps", self.answer(1.0), now - 40 * 86400)  # past the 30 days kept: dropped
+        s = self.u.summary(now)
+        rows = {r["purpose"]: r for r in s["rows"]}
+        self.assertEqual(rows["recaps"]["today"], {"calls": 1, "tokens": 115, "cache_read": 1000, "cost": 0.01})
+        self.assertEqual(rows["recaps"]["week"]["calls"], 2)
+        self.assertEqual(rows["handoff"]["week"]["calls"], 0)
+        self.assertEqual(s["total"]["today"]["calls"], 2)
+        with open(self.u.path()) as f:
+            self.assertEqual(len(f.readlines()), 3)
+
+    def test_a_call_is_counted_under_its_purpose(self):
+        from unittest import mock
+        from mycenter.services import connections
+        done = mock.Mock(returncode=0, stdout=json.dumps({**self.answer(0.003), "result": "ok"}), stderr="")
+        with mock.patch.object(connections.subprocess, "run", return_value=done):
+            self.assertEqual(connections.claude.ask("hi", "haiku", 10, purpose="lists"), ("ok", 0.003))
+        rows = {r["purpose"]: r for r in self.u.summary()["rows"]}
+        self.assertEqual(rows["lists"]["today"]["calls"], 1)

@@ -48,7 +48,7 @@ def connected():
 
 def _ask(text, model):
     # no settings sources: none of the user's CLAUDE.md, memory or plugins is needed to write queries (and it costs ~10x less)
-    answer, cost = connections.claude.ask(text, model, TIMEOUT, own_settings=False)
+    answer, cost = connections.claude.ask(text, model, TIMEOUT, own_settings=False, purpose="lists")
     m = re.search(r"\{.*\}", answer, re.S)  # the answer is JSON, maybe inside a code fence
     if not m:
         raise RuntimeError("the answer is not JSON")
