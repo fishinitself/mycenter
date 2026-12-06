@@ -255,3 +255,39 @@ class BoardUpdate(unittest.TestCase):
         folder = update.info(os.path.dirname(os.path.dirname(os.path.abspath(update.__file__))), ch)
         self.assertEqual((folder["kind"], folder["newer"]), ("folder", None))
 
+
+class Versions(unittest.TestCase):
+    """REL-1: versions are numbers, a release two parts and the builds after it three; REL-2: installed from the
+    release channel."""
+    ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
+    def test_compared_as_numbers(self):
+        from mycenter.board import update
+        sys.path.insert(0, os.path.join(self.ROOT, "hooks"))
+        import start  # the plugin's start hook: it replaces a board of an older version
+        import tempfile
+
+        def plugin(v):  # a plugin folder of version v, as the hook reads it
+            d = tempfile.mkdtemp()
+            os.makedirs(os.path.join(d, ".claude-plugin"))
+            with open(os.path.join(d, ".claude-plugin", "plugin.json"), "w") as f:
+                json.dump({"version": v}, f)
+            return d
+        for older, newer in (("0.1.300", "0.2"), ("0.2", "0.2.1"), ("0.2.5", "0.3"), ("0.1.9", "0.1.10")):
+            self.assertLess(update._ver(older), update._ver(newer))
+            self.assertLess(start.version_of(plugin(older)), start.version_of(plugin(newer)))
+
+    def test_the_version_has_two_or_three_parts(self):
+        with open(os.path.join(self.ROOT, ".claude-plugin", "plugin.json")) as f:
+            v = json.load(f)["version"]
+        self.assertRegex(v, r"^\d+\.\d+(\.\d+)?$")
+
+    def test_installed_from_the_release_channel(self):
+        import re
+        for doc in ("README.md", os.path.join("docs", "guide.md")):
+            with open(os.path.join(self.ROOT, doc), encoding="utf-8") as f:
+                text = f.read()
+            adds = re.findall(r"^/plugin marketplace add (\S+)$", text, re.M)  # the install commands in code blocks
+            self.assertTrue(adds, doc)
+            self.assertEqual(set(adds), {"fishinitself/mycenter#release"}, doc)
+

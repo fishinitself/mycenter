@@ -39,14 +39,16 @@ The repository is also a Claude Code plugin. Installed this way, the board start
 session (in a terminal or in the Claude app), and `/mycenter:open` gives its address:
 
 ```
-/plugin marketplace add fishinitself/mycenter
+/plugin marketplace add fishinitself/mycenter#release
 /plugin install mycenter@mycenter
 ```
 
 - **Start.** When a session starts and nothing listens on the board's port, the plugin starts the server in the
   background. Its output goes to `~/.mycenter/server.log`. A board you started yourself (from a clone, a LaunchAgent)
   is left alone.
-- **Update.** After `/plugin update`, the next session start replaces a server running from the older plugin version.
+- **Update.** After `/plugin update` (or Claude Code's auto-update), the next session start replaces a server running
+  from the older plugin version; "Restart now" in the board's strip does it at once. See
+  [Releases and updates](#releases-and-updates).
 - **Switch off the start** with ⚙ Settings → General → "start the board with a Claude Code session"
   (`"autostart": false` in the config), for example when a LaunchAgent runs the board.
 - **Did the hook run?** `~/.mycenter/hook.json` holds its last run: time, what it did, the kind of session.
@@ -319,6 +321,25 @@ session goes on.
 - `~/.mycenter/server.log`: the server's output when the plugin or a LaunchAgent runs it.
 - `~/.mycenter/prompts/`: starter prompts handed to new sessions.
 - `~/.mycenter/token`: the token of the page's requests.
+
+## Releases and updates
+
+- **Two channels**, as two branches of the repository:
+  - `release` (`/plugin marketplace add fishinitself/mycenter#release`): the releases, 0.2, 0.3, … Each has its
+    [release notes](https://github.com/fishinitself/mycenter/releases). This is the one to use.
+  - `main` (`/plugin marketplace add fishinitself/mycenter`): every merged change, as it lands. For working on the board.
+- **Version numbers.** A release has two parts: `0.2`. The builds on `main` after it have three: `0.2.1`, `0.2.2`, …
+  (each merged change adds one). Versions are compared as numbers: `0.2.5` is newer than `0.2`, and `0.3` newer than
+  `0.2.5`. Claude Code sees an update when the version string changes.
+- **Getting updates.** Claude Code does not update a third-party plugin by itself until you turn it on:
+  `/plugin` → Marketplaces → mycenter → Enable auto-update. By hand: `/plugin marketplace update mycenter`, then
+  `/plugin update mycenter@mycenter`. A running board moves to the new version with the next Claude Code session's
+  start, or at once with **Restart now** in the strip it shows while a newer version is installed. ⚙ Settings shows
+  the version that runs, how it was installed, and whether auto-update is off.
+- **Switching channel:** remove the marketplace (`/plugin marketplace remove mycenter`) and add it again with or
+  without `#release`.
+- **From a clone:** `git checkout release` (or stay on `main`), `git pull`, start `server.py` again.
+- How a release is made: [releasing.md](releasing.md).
 
 ## Troubleshooting
 
