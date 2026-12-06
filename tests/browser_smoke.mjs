@@ -61,6 +61,19 @@ try {
   await sleep(4000);
   const title = await ev("document.querySelector('h1') && document.querySelector('h1').textContent", "title");
   if (title !== "MY CENTER") errors.push("the page did not render its header: " + title);
+  // CARD-33: the waiting count opens what each session waits for (the recap's next, else its question); a click goes there
+  const waitList = await ev(`(() => {
+    const w0 = WAITING, g0 = goTo, r0 = RECAPS, went = [], a = document.createElement("button"); document.body.append(a);
+    try {
+      goTo = s => went.push(s.entry.id);
+      RECAPS = new Map([["w1", {waits: "user", next: "Pick the key scheme"}]]);
+      WAITING = [{entry: {id: "w1"}, name: "Refunds"}, {entry: {id: "w2", last_text: "Done.\\n\\nShall I post the review?"}, name: "Review"}];
+      waitingMenu(a);
+      const items = [...document.querySelectorAll(".wm-menu .cm-item")].map(b => b.textContent);
+      document.querySelector(".wm-menu .cm-item").click();
+      return JSON.stringify([items, went]);
+    } finally { WAITING = w0; goTo = g0; RECAPS = r0; closeChipMenu(); a.remove(); } })()`, "waiting list");
+  if (waitList !== JSON.stringify([["RefundsPick the key scheme", "ReviewShall I post the review?"], ["w1"]])) errors.push("waiting list (CARD-33): " + waitList);
   // CFG-14: a change of the sources says what it gave: the Radar checking, a source's error, what it holds; nothing for others
   const ccGot = await ev(`(() => {
     const r0 = LAST.radar.sources, ch = {ts: 10, changes: [{path: "prs"}]};

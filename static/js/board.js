@@ -117,6 +117,21 @@ function syncKids(box, want) {
   for (const n of [...box.children]) if (!keep.has(n)) n.remove();
   want.forEach((n, i) => { if (box.children[i] !== n) box.insertBefore(n, box.children[i] || null); });
 }
+// CARD-33: the sessions that wait for me as a short list of what each waits for (its recap's next step, else its question);
+// a click goes to the session; the order is the cards'
+let WAITING = [];
+function waitingMenu(anchor) {
+  const ask = s => {
+    const rc = RECAPS.get(s.entry.id);
+    if (rc && rc.waits === "user" && rc.next) return rc.next;
+    const p = (nowText(s.entry, "me") || "").split(/\n\s*\n/).filter(x => x.trim()).pop() || "";
+    return p.replace(/[*_`#>]/g, "").replace(/\s+/g, " ").trim();
+  };
+  const cut = (x, n) => x.length > n ? x.slice(0, n - 1) + "…" : x;
+  chipMenu(anchor, [{head: t("cntMeHead")}, ...WAITING.map(s => [el("span", {class: "wm-i"},
+    el("span", {class: "wm-n", text: cut(s.name || s.entry.title || s.entry.id.slice(0, 8), 60)}), el("span", {class: "wm-q", text: cut(ask(s), 140)})), () => goTo(s)])]);
+  if (CHIP_MENU) CHIP_MENU.menu.classList.add("wm-menu");
+}
 function sigOf(s) { const {status_since, ...rest} = s; return JSON.stringify([VIEW, rest, (RECAPS.get(s.entry.id) || {}).at, s.lane === "busy" ? 0 : status_since, OPEN.has(s.entry.id), s.tty && s.tty === FRONT.tty ? !!FRONT.front : null, [...CHAINS].filter(k => k.startsWith(s.entry.id + "|")), treeSig(s.entry.id)]); }
 
 function fillCards(root) {  // a card with less to say shows more of its last text
@@ -338,13 +353,15 @@ async function refresh() {
     fitCards();  // CARD-17: an open card's height holds while its session writes on
     opsPaint();  // the steps on the placeholders, and a closing session's card dimmed again after drawing
     $("nSess").textContent = shown.length === all.length ? all.length : shown.length + " / " + all.length;
-    const cnt = [lanes.me.length && t("cntMe", lanes.me.length), lanes.busy.length && t("cntBusy", lanes.busy.length),
-      lanes.done.length && t("cntDone", lanes.done.length)].filter(Boolean).join(" · ");
+    WAITING = lanes.me;  // CARD-33: what the count of waiting sessions opens
+    const cnt = [lanes.busy.length && t("cntBusy", lanes.busy.length), lanes.done.length && t("cntDone", lanes.done.length)].filter(Boolean).join(" · ");
     const appMe = lanes.me.filter(x => x.host === "app").length;  // the Claude app has its own list of sessions waiting for you
-    const sig = LANG + "|" + cnt + "|" + appMe;
+    const sig = LANG + "|" + lanes.me.length + "|" + cnt + "|" + appMe;
     if ($("sessCounts").dataset.sig !== sig) {
       $("sessCounts").dataset.sig = sig;
-      $("sessCounts").replaceChildren(cnt, appMe ? el("a", {class: "appneeds", href: "claude://code/needs-input", title: t("appNeedsTip")}, " · ", icon("app"), " " + t("appNeeds", appMe)) : "");
+      const me = lanes.me.length ? el("button", {class: "cnt-me", text: t("cntMe", lanes.me.length), title: t("cntMeTip"),
+        onclick: ev => { ev.stopPropagation(); waitingMenu(ev.currentTarget); }}) : null;
+      $("sessCounts").replaceChildren(...[me, me && cnt ? " · " : "", cnt].filter(Boolean), appMe ? el("a", {class: "appneeds", href: "claude://code/needs-input", title: t("appNeedsTip")}, " · ", icon("app"), " " + t("appNeeds", appMe)) : "");
     }
     // CARD-16: one button folds every open card; it is there while a card is open
     const anyOpen = [...OPEN].some(k => !k.startsWith("grp:")) || CHAINS.size > 0;

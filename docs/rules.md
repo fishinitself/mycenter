@@ -629,6 +629,9 @@ CARD-15. A card's menu holds what the user does often, in three groups. The agen
          close. The properties window keeps the rest: the model, the effort, compact, the queue, the details. It has no
          head: it is opened from the card that names the session.
 CARD-16. One button folds every open card.
+CARD-33. The count of the sessions that wait for me opens a short list of them, in the cards' order, each with what it
+         waits for (its recap's next step, else its question): a decision can be taken from there without finding the
+         card on the page (it may be out of sight); a click goes to the session.
 
 ### The map
 
