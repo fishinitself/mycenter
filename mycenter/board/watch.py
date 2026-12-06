@@ -62,6 +62,7 @@ def applier():
     while True:
         try:
             live = {s["entry"].get("id"): s for s in core.live_sessions(base.INDEX)}
+            actions.strand_gone(live)  # S-15: tasks queued for a session that went away are not typed into it later
             if actions.pending():
                 actions.run_pending(live)
             power.power_tick(live)

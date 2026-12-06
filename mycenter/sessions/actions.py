@@ -82,6 +82,58 @@ def queue_commands(sid, cmds):
     update_state(f)
 
 
+STRAND_AFTER = 15  # seconds a session is gone before its queued tasks are taken off its queue (a resume is not a gap)
+_gone: dict = {}  # sid -> when it was first seen gone with tasks queued
+
+
+def strand_gone(live, now=None):
+    """S-15: a session that went away with tasks still queued for its tab: the tasks (not the slash commands, which
+    are safe to apply when it comes back) move to its "stranded" list, shown on its card; they are never typed into it
+    on their own when it is resumed, maybe for other work. live: {sid: session}. Returns {sid: [texts moved]}."""
+    now = now or time.time()
+    queued = pending()
+    for sid in list(_gone):
+        if sid in live or sid not in queued:
+            _gone.pop(sid, None)
+    moved = {}
+    for sid, cmds in queued.items():
+        texts = [c for c in cmds if not c.startswith("/")]
+        if sid in live or not texts:
+            continue
+        if now - _gone.setdefault(sid, now) >= STRAND_AFTER:
+            moved[sid] = texts
+    if moved:
+        def f(st):
+            for sid, texts in moved.items():
+                q = st.get("pending", {}).get(sid, [])
+                q[:] = [c for c in q if c not in texts]
+                if not q:
+                    st.get("pending", {}).pop(sid, None)
+                lst = st.setdefault("stranded", {}).setdefault(sid, [])
+                lst += [{"text": c, "at": now} for c in texts if c not in {x["text"] for x in lst}]
+        update_state(f)
+        for sid in moved:
+            _gone.pop(sid, None)
+    return moved
+
+
+def stranded(sid=None):
+    """S-15: the tasks that did not reach their session before it went away: {sid: [{text, at}]}, or one session's."""
+    s = load_state().get("stranded", {})
+    return s.get(sid, []) if sid else s
+
+
+def unstrand(sid, text):
+    """Take a stranded task off its session's list (sent now, or dropped)."""
+    def f(st):
+        lst = [x for x in st.get("stranded", {}).get(sid, []) if x["text"] != text]
+        if lst:
+            st["stranded"][sid] = lst
+        else:
+            st.get("stranded", {}).pop(sid, None)
+    update_state(f)
+
+
 def pending(sid=None):
     p = load_state().get("pending", {})
     return p.get(sid, []) if sid else p

@@ -39,6 +39,24 @@ class Queue(unittest.TestCase):
         self.assertEqual(actions.pending("s1"), ["hello", "/model b"])
 
 
+class Stranded(unittest.TestCase):
+    """S-15: tasks queued for a session that went away are taken off its queue, never typed into it on their own."""
+    def setUp(self):
+        actions.update_state(lambda st: (st.pop("pending", None), st.pop("stranded", None)))
+        actions._gone.clear()
+
+    def test_moved_aside_after_a_while(self):
+        actions.queue_commands("s1", ["/rename x", "fix the login"])
+        self.assertEqual(actions.strand_gone({}, now=100), {})  # just gone: a resume is not a gap
+        self.assertEqual(actions.strand_gone({"s1": {}}, now=110), {})  # back: nothing moves
+        self.assertEqual(actions.strand_gone({}, now=120), {})
+        self.assertEqual(actions.strand_gone({}, now=136), {"s1": ["fix the login"]})
+        self.assertEqual(actions.pending("s1"), ["/rename x"])  # the slash command stays for its return
+        self.assertEqual([x["text"] for x in actions.stranded("s1")], ["fix the login"])
+        actions.unstrand("s1", "fix the login")
+        self.assertEqual(actions.stranded("s1"), [])
+
+
 class Terminals(unittest.TestCase):
     def test_unknown_tty_gets_default_driver(self):
         self.assertIs(terminals.of_tty("/dev/ttys999"), terminals.DEFAULT)
