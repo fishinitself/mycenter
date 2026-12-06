@@ -23,11 +23,28 @@ function nameEl(name, title) {  // the key is left out: it is among the card's c
 }
 // CARD-3: the facts that need the user, as marks in the head's line, each named in its tooltip: a context half full or
 // more, quiet (M-11), snoozed until, commands queued for the session, background tasks (forgotten after 3 hours)
+// S-15: tasks that did not reach the session before it went away: a mark on its card, and for each one send (into it
+// if it lives, else it is resumed with it), copy (to give it to another session) or drop
+function strandMark(sid, list) {
+  const short = x => x.text.replace(/\s+/g, " ").slice(0, 60) + (x.text.length > 60 ? "…" : "");
+  const act = (x, a) => api("/api/stranded", {sid, text: x.text, act: a}).then(r => {
+    if (a === "send") askDone(r, [], sid); else toast(t("strandDropped"));
+    refresh(); loadArchive();
+  }).catch(e => toast(e.message));
+  return el("button", {class: "al al-strand", title: t("strandTip") + "\n" + list.map(short).join("\n"), onclick: ev => {
+    ev.stopPropagation();
+    chipMenu(ev.currentTarget, [{head: t("strandHead")}, ...list.flatMap(x => [
+      [t("strandSend", short(x)), () => act(x, "send")],
+      [t("strandCopy"), () => navigator.clipboard.writeText(x.text).then(() => toast(t("strandCopied")))],
+      [t("strandDrop"), () => act(x, "drop")], "-"])].slice(0, -1));
+  }}, icon("alert"), String(list.length));
+}
 function alertMarks(s) {
   const m = [], e = s.entry || {}, pct = e.ctx ? Math.min(100, Math.round(e.ctx / ctxWindow(e.model) * 100)) : null;
   if (pct >= 50) m.push(el("span", {class: "al al-ctx" + (pct >= 70 ? " hot" : ""), title: t("ctxTip", e.ctx.toLocaleString(LANG), ctxWindow(e.model).toLocaleString(LANG))}, pct + "%"));
   if (s.quiet) m.push(el("span", {class: "al", title: t("smQuiet", s.quiet)}, icon("moon"), s.quiet + t("d")));
   if (s.snooze) m.push(el("span", {class: "al", title: t("snoozedUntil", new Date(s.snooze.until * 1000).toLocaleString(LANG, {weekday: "short", hour: "2-digit", minute: "2-digit"}))}, icon("clock")));
+  if ((s.stranded || []).length) m.push(strandMark(s.entry.id, s.stranded));
   const q = queued(s);
   if (q.length) m.push(el("span", {class: "al", title: t("queuedTip") + "\n" + q.join(", ")}, "⧗" + q.length));
   if (s.bg && s.bg.length) { const old = s.bg[0].age > 3 * 3600;
@@ -442,7 +459,7 @@ function archCard(e) {
   if (!open) {
     return el("div", {class: "card size-XS", style: "border-left-color:" + color, title: e.away || e.last_text || "", "data-go": 1, onclick: cardClick(resume)},
       el("div", {class: "top", style: "flex:1;min-width:0"},
-        togMark("a:" + e.id, false), nameEl(name, ""),
+        togMark("a:" + e.id, false), nameEl(name, ""), (e.stranded || []).length ? strandMark(e.id, e.stranded) : null,
         el("span", {class: "meta", text: e.short}),
         sumLine({entry: e, tree: e.tree}, new Set(), "a:" + e.id),  // CARD-9: as on a live card
         el("span", {class: "state", text: ago(Date.now() / 1000 - tsSec(e.last_ts))})));

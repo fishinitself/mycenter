@@ -1380,3 +1380,6 @@ a.rs-title:hover { text-decoration: underline; }
 .arch-more { grid-column: 1 / -1; justify-self: center; margin: 6px 0; }  /* the archive's next hundred */
 /* RAD-2 review_again: a review that came back to me */
 .rs-row .rs-again { flex: none; color: var(--me); font-weight: 700; font-size: 12px; margin-left: 2px; }
+/* S-15: tasks that did not reach their session: a mark in the warning color, a button */
+.al.al-strand { border: 0; background: none; padding: 0 2px; font: inherit; color: var(--me); cursor: pointer; display: inline-flex; align-items: center; gap: 2px; }
+.al.al-strand .ic { width: 13px; height: 13px; }

@@ -151,6 +151,12 @@ S-13. Housekeeping: a place nobody has worked in for a week (no session in it, n
       something to lose (changes not committed, commits not pushed) is never removed by the board: it is shown to the
       user with what would be lost. Each removal is kept in the board's history. Closing a session never removes its
       place: the power switch closes every session, and a closed session is often resumed.
+S-15. A task queued for a session's tab that did not go in before the session went away is not typed into it later
+      on its own: the session may be resumed for other work. Once the session has been gone a while, its queued tasks
+      (not its slash commands, which are safe to apply when it comes back) move aside: its card shows them, in the
+      archive and once it is live again, and each can be sent (into it if it lives, else it is resumed with it),
+      copied (to give it to another session) or dropped.
+
 S-14. The board's own headless Claude runs (a recap, the Radar's check, a handoff) are not the user's sessions: Claude
       Code registers them as sessions while they run, and the board leaves out every one whose parent is the board.
 

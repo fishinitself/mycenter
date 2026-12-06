@@ -75,6 +75,8 @@ MSG = {
                     "el": "η διακλάδωση δεν ανοίγει στην εφαρμογή Claude: αλλάξτε το \u00abΆνοιγμα συνεδριών σε\u00bb σε τερματικό"},
     "app_prompt_file": {"ru": "Прочитай задание в файле {path} и выполни его.", "en": "Read the task in the file {path} and do it.",
                         "id": "Baca tugas di file {path} lalu kerjakan.", "el": "Διάβασε την εργασία στο αρχείο {path} και κάν' την."},
+    "strand_gone": {"ru": "эта задача уже не ждёт", "en": "this task no longer waits",
+                    "id": "tugas ini sudah tidak menunggu", "el": "αυτή η εργασία δεν περιμένει πια"},
     "not_live": {"ru": "сессия не запущена", "en": "the session is not running",
                 "id": "sesi tidak berjalan",
                 "el": "η συνεδρία δεν εκτελείται"},

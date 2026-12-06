@@ -185,7 +185,8 @@ def state():
         lk, mine = links.get(cwd, e.get("branch")), links_by_sid.get(sid, [])
         own = fit.own_sessions(sid, list(dict.fromkeys(mine + (e.get("keys") or []))), st, all_live, base.INDEX)
         live.append({**s, "lane": lane, "label": label, "short": base._short(cwd), "links": lk, "quiet": fit.quiet(e.get("last_ts")),
-                     "linked": mine, "snooze": sz, "pending": pend.get(sid, []), "config": configure.is_config_session(e, st),
+                     "linked": mine, "snooze": sz, "pending": pend.get(sid, []), "stranded": st.get("stranded", {}).get(sid, []),
+                     "config": configure.is_config_session(e, st),
                      "tree": _titled(fit.tree(fit.roles(sid, list(dict.fromkeys((e.get("wrote") or []) + (e.get("keys") or []))), mine, hidden.get(sid, []), own,
                                                         fit.made_prs((lk or {}).get("prs"), e.get("pr_links"), set(e.get("prs") or []) | set(by_url)),
                                                         e.get("prs") or [], by_url,
@@ -220,6 +221,7 @@ def archive(q, live_ids, limit=100, live=None, offset=0, counted=None):
         d.pop("search", None)
         d["short"] = base._short(e.cwd)
         d["notes"] = notes.get(e.id, [])
+        d["stranded"] = st.get("stranded", {}).get(e.id, [])  # S-15
         if titles.get(e.id):
             d["title"] = titles[e.id]
         rows.append(d)

@@ -134,6 +134,22 @@ def ask_route(sessions, text, sid=None):
     return None
 
 
+def stranded(b):
+    """S-15: a task that did not reach its session before it went away: "send" (typed into it if it lives, else the
+    session is resumed with it) or "drop"."""
+    sid, text, act = b.get("sid") or "", b.get("text") or "", b.get("act")
+    if not any(x["text"] == text for x in actions.stranded(sid)):
+        raise i18n.UserError("strand_gone")
+    if act == "drop":
+        actions.unstrand(sid, text)
+        return {"result": "dropped"}
+    r = ask_route([], text, sid)
+    if not r:
+        raise i18n.UserError("not_live")
+    actions.unstrand(sid, text)
+    return r
+
+
 def reply(b):
     """CARD-6: the reply box of a waiting session's card: the text goes the way "Ask Claude" goes (ask_route): typed
     into the session's tab once its input box is empty (S-10), queued while it is busy; for a session in the Claude app
