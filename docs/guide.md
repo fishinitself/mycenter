@@ -163,6 +163,22 @@ reaches no tab of yours. The world is `demo/scenario.json`; times in it are rela
 
 ## What it shows
 
+![The map: the release session in focus, the tasks and the pull request it works on, and the sessions that share them](images/map.png)
+
+<table><tr>
+<td width="30%"><img src="images/radar.png" alt="The Radar: what needs you, in time, and the sessions feed under it"></td>
+<td><img src="images/small.png" alt="Twelve sessions in the small view: four at work, three waiting for an answer, the rest done"></td>
+</tr></table>
+
+The pictures are the [demo](#demo): a made-up team, nobody's real work.
+
+- **Using it.** Keys 1–6 switch the view: huge, big, small, list, the map of links, fill the screen. A click on a card
+  goes to the session's tab; a right click or ⋯ opens its menu: reply, show on the map, note, rename, color, snooze,
+  close. A click on a Radar row takes it to its session: the one already on it gets the task, or a new one starts;
+  below the timeline, folded tails: In work, Others review, Later, Waiting long, Not an action, Seen. Under the Radar,
+  the sessions feed: each session's latest recap, newest on top, "+N" for its earlier steps. Each session can ask the
+  board who already works on an issue, go to that session, or see what waits for you ([Tools for the
+  sessions](#tools-for-the-sessions)).
 - **Live sessions.** Read from `~/.claude/sessions/<pid>.json`, the Claude Code registry with name, status and cwd. Each card also shows:
   - the tail of the session transcript: Claude's last reply, its `away_summary` ("where we stopped"), PR links, branch, and the task keys it mentions;
   - a lane: **waits for me** (Claude asks a question or waits for a tool permission), **done**, or **working**.
