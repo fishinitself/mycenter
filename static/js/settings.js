@@ -962,6 +962,10 @@ async function openSettings(tab = "general") {
     delete b.user_env; delete b.pass_env;
   }
   $("sPath").textContent = t("setFile", homeShort(d.path));
+  const bv = d.board || {};  // CFG-15: the version that runs, how it is installed, and how it is kept up to date
+  $("sVer").replaceChildren(...[t(bv.kind === "plugin" ? "verPlugin" : "verFolder", bv.version || "?"),
+    bv.kind === "plugin" && bv.auto_update === false ? el("span", {class: "sver-auto", title: t("verAutoOffTip"), text: "· " + t("verAutoOff")}) : null,
+    bv.newer ? el("button", {class: "mini", text: t("updRestart"), title: t("updNewer", bv.newer, bv.version), onclick: updRestart}) : null].filter(Boolean));
   $("sPath").onclick = () => { if (STAB !== "json") { STAB = "json"; drawSettings(); } };
   SORIG = JSON.stringify(prune(clone(SWORK)));
   drawSettings(); $("dSettings").showModal(); placeSettings();

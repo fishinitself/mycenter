@@ -229,3 +229,29 @@ class ConfigProblems(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class BoardUpdate(unittest.TestCase):
+    """CFG-15: a newer plugin version on disk, how the board was installed, and the marketplace's auto-update, from
+    this computer alone."""
+    def test_info(self):
+        import tempfile
+        from mycenter.board import update
+        ch = tempfile.mkdtemp()
+        cache = update.plugin_dir(ch)
+        for v in ("0.1.9", "0.1.10", "0.1.11"):
+            os.makedirs(os.path.join(cache, v, ".claude-plugin"))
+            with open(os.path.join(cache, v, ".claude-plugin", "plugin.json"), "w") as f:
+                json.dump({"version": v}, f)
+            if v != "0.1.11":  # a version with no server.py cannot run a board
+                open(os.path.join(cache, v, "server.py"), "w").close()
+        old = os.path.join(cache, "0.1.9")
+        self.assertEqual(update.info(old, ch), {"version": "0.1.9", "kind": "plugin", "newer": "0.1.10", "auto_update": None})
+        self.assertIsNone(update.info(os.path.join(cache, "0.1.10"), ch)["newer"])  # 0.1.10 > 0.1.9: by number, not text
+        os.makedirs(os.path.join(ch, "plugins"), exist_ok=True)
+        with open(os.path.join(ch, "plugins", "known_marketplaces.json"), "w") as f:
+            json.dump({"mycenter": {"source": {}}}, f)
+        self.assertIs(update.info(old, ch)["auto_update"], False)  # a third party's marketplace: off unless turned on
+        folder = update.info(os.path.dirname(os.path.dirname(os.path.abspath(update.__file__))), ch)
+        self.assertEqual((folder["kind"], folder["newer"]), ("folder", None))
+

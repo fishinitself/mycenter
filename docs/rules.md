@@ -480,6 +480,9 @@ CFG-13. The configure session works in the board's data folder (`~/.mycenter`), 
 CFG-14. When Claude changes the sources, the board's note of the change also says what it gave, from the board's own
         data: that the Radar still checks them, a source's error, or what the Radar holds now by action ("Radar:
         Review 3 · My PRs 1"), or that nothing waits.
+CFG-15. The board tells about a newer version it has confirmed and the next step for the way it was installed, from
+        this computer alone: a newer plugin version on disk while an older board runs (it moves to the new one with the
+        next session's start, or now on the user's word), and, for the plugin, whether Claude Code updates it by itself.
 
 ## Mail
 

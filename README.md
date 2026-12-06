@@ -47,6 +47,11 @@ The first time the board switches a terminal tab, macOS asks whether it may cont
 
 Without the plugin: `git clone https://github.com/fishinitself/mycenter.git && cd mycenter && python3 server.py`.
 
+**Updating.** Turn on auto-update for it once: `/plugin` → Marketplaces → mycenter → Enable auto-update (a third-party
+marketplace is off by default). Or by hand: `/plugin marketplace update mycenter`, then `/plugin update mycenter@mycenter`.
+The board moves to the new version with the next Claude Code session, or at once with "Restart now" in the strip it
+shows. From a clone: `git pull` and start `server.py` again.
+
 **Just looking?** `python3 bin/demo.py` in a clone runs the board on a made-up team's week at
 **http://127.0.0.1:7790**, beside your own board and apart from it: nothing to connect, nothing of yours touched.
 

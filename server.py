@@ -6,7 +6,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 # importing a source registers its feed (feed.register), and the order they register in is their order on the page
 from mycenter.sources import linear, lists, slack  # noqa: F401
 from mycenter.sessions import actions, handoff, ops
-from mycenter.board import asks, base, boot, checks, configure, mcptools, power, repos, sessionops, views, watch
+from mycenter.board import asks, base, boot, update, checks, configure, mcptools, power, repos, sessionops, views, watch
 from mycenter.sources import choices, feed, prs, querywriter, tasks
 from mycenter.settings import confgate, config, i18n
 from mycenter.services import issuekeys
@@ -226,6 +226,8 @@ class H(BaseHTTPRequestHandler):
                     return self._send(200, {"error": config.err_text(ex)})
             if p == "/api/tasks/start":  # a session for a GitHub or Linear task from the Tasks window
                 return self._send(200, asks.start_task(b, i18n.lang_of(self.headers.get("X-Lang"))))
+            if p == "/api/update/restart":  # CFG-15: the board on the newer plugin version now, not at the next session
+                return self._send(200, update.restart(base.INDEX.save))
             if p == "/api/stranded":  # S-15: send or drop a task that did not reach its session before it went away
                 return self._send(200, asks.stranded(b))
             if p == "/api/reply":  # CARD-6: the reply box of a waiting session's card

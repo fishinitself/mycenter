@@ -195,7 +195,8 @@ def state():
     recaps.note(ended, base.INDEX)
     ch = confgate.latest()  # a change Claude made to the config lately: the page offers to undo it
     ch = confgate.scrub(ch) if ch and ch["who"] == "claude" and now - ch["ts"] < 86400 else None
-    return {"live": live, "now": now, "front": actions.front(), "power": st.get("power_off"), "cfg_change": ch, "cfg_version": confgate.mtime_version(), "cfg_problems": confgate.problems(),
+    from mycenter.board import update
+    return {"live": live, "now": now, "front": actions.front(), "update": update.info(), "power": st.get("power_off"), "cfg_change": ch, "cfg_version": confgate.mtime_version(), "cfg_problems": confgate.problems(),
             "dismissed": {k: v.get("sig", "") for k, v in (st.get("dismissed") or {}).items()},
             "radar": radar.refs(radar.now_top(st.get("dismissed") or {})), "recaps": recaps.items(all_live)}
 

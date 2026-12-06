@@ -414,6 +414,7 @@ header > button, .ibhead button:not(.primary) { background: none; border-color: 
 /* "Close all": by the sessions' title, small and quiet, in words (it closes sessions, not the board) */
 .ibhead .close-all { display: inline-flex; align-items: center; gap: 5px; padding: 2px 8px; font-size: 12.5px; color: var(--muted); background: none; }
 .ibhead .close-all:hover { color: var(--fg); background: var(--chip); }
+.ibhead .close-all[hidden] { display: none; }  /* its display above would show it hidden */
 .ibhead .close-all .ic { width: 14px; height: 14px; }
 /* sessions switched off with the power button: what will open again */
 .powerbar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; margin: 0 0 10px; padding: 8px 12px; border: 1px dashed color-mix(in srgb, var(--me) 55%, var(--line));
@@ -1387,3 +1388,6 @@ a.rs-title:hover { text-decoration: underline; }
 /* S-15: tasks that did not reach their session: a mark in the warning color, a button */
 .al.al-strand { border: 0; background: none; padding: 0 2px; font: inherit; color: var(--me); cursor: pointer; display: inline-flex; align-items: center; gap: 2px; }
 .al.al-strand .ic { width: 13px; height: 13px; }
+/* CFG-15: the board's version in Settings' head, and whether the plugin updates by itself */
+.s-head .sver { margin-left: auto; font-size: 12px; white-space: nowrap; display: inline-flex; align-items: center; gap: 6px; }
+.s-head .sver .sver-auto { color: var(--me); cursor: help; }

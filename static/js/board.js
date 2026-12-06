@@ -222,6 +222,25 @@ function ccResult(ch) {
   const parts = RS_ACTIONS.map(a => [a, needs.filter(o => actionOf(o) === a).length]).filter(([, n]) => n).map(([a, n]) => t("rsAct_" + a) + " " + n);
   return parts.length ? t("ccRadarNow", parts.join(" · ")) : t("ccRadarEmpty");
 }
+// CFG-15: a newer version of the board is on disk while this one runs: say so, offer the restart; hidden until the next
+function updBanner(u) {
+  const b = $("updBanner");
+  let seen = ""; try { seen = localStorage.getItem("mc.updSeen") || ""; } catch (_) {}
+  if (!u || !u.newer || u.newer === seen) { b.hidden = true; return; }
+  b.replaceChildren(el("span", {text: t("updNewer", u.newer, u.version)}), el("span", {class: "sp"}),
+    el("button", {class: "mini primary", text: t("updRestart"), onclick: updRestart}),
+    el("button", {class: "mini", text: "×", title: t("updHide"), onclick: () => { try { localStorage.setItem("mc.updSeen", u.newer); } catch (_) {} b.hidden = true; }}));
+  b.hidden = false;
+}
+async function updRestart() {  // the board starts again on the newer version; the page comes back when it answers
+  const r = await api("/api/update/restart", {}).catch(x => { toast(x.message); return null; });
+  if (!r || r.result !== "restarting") return;
+  toast(t("updRestarting", r.version));
+  for (let i = 0; i < 60; i++) {
+    await new Promise(res => setTimeout(res, 1000));
+    try { const v = await (await fetch("/api/version")).json(); if (v.version === r.version) return location.reload(); } catch (_) {}
+  }
+}
 function cfgBanner(ch) {  // Claude changed the config lately: what and why, what it gave (CFG-14), undo
   const b = $("cfgBanner");
   let seen = ""; try { seen = localStorage.getItem("mc.cfgSeen") || ""; } catch (_) {}
@@ -257,6 +276,7 @@ async function refresh() {
     RECAPS = new Map((d.recaps || []).map(x => [x.sid, x]));  // REC-5: the cards show them
     if (!refresh.local) {
       cfgBanner(d.cfg_change);
+      updBanner(d.update);
       const cp = d.cfg_problems || [];  // the config file's problems (a hand edit too): shown with the sources' errors
       if (JSON.stringify(cp) !== JSON.stringify(CFGPROB)) { CFGPROB = cp; setTimeout(renderInbox); }
       if (CFGVER && d.cfg_version && d.cfg_version !== CFGVER && !$("dSettings").open) setTimeout(() => applyConfig().catch(() => {}));
