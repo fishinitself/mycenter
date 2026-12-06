@@ -895,8 +895,9 @@ REC-5. A live session's card shows its newest recap on top, when it has one (eac
        Done and next take two lines each. With no room, a card gives up Claude's words first (a working one keeps its
        step), then the recap takes a line each; a waiting card keeps two lines of its question and its recap takes a
        line each (room for one line of the question: its start; for none: its head alone says it waits). A card that waits for my answer shows the whole recap with the question under it: Claude's
-       last paragraph only (the recap says what came before), as any words under a recap: a size smaller, a shade
-       quieter, fading in from above. The card's head
+       words ending with the question, the question at the bottom and the paragraphs before it (the options to choose
+       from) above it as far as the room goes (with room for one line only, the question's start), as any words under
+       a recap: a size smaller, a shade quieter, fading in from above. The card's head
        stands apart from what is in it, and the recap from the session's words under it (a dashed line; the words a
        shade quieter), as in the feed; an open card too.
 REC-6. The recap also says whom the session waits for now: me (a question, a decision, my answer or OK), someone or
