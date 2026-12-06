@@ -265,7 +265,8 @@ def cc_call(p, b):
 def settings_view():
     """Everything the settings page shows: the config, its defaults and what the board found."""
     user = config.user_config()
-    return {"config": confgate.convert(user), "version": confgate.version(), "path": config.PATH,
+    from mycenter.board import update
+    return {"config": confgate.convert(user), "version": confgate.version(), "path": config.PATH, "board": update.info(),
             "defaults": {**config.DEFAULTS, "workspace": workspace.DEFAULTS},
             "workspace_info": workspace_info(), "sessions_info": sessions_info(), "task_sources": tasks.available(),
             "task_shows": tasks.SHOWS,
