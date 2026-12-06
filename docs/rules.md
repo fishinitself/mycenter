@@ -565,8 +565,8 @@ CARD-8. The objects form a tree. An own task is a root; under it its branch (its
 CARD-9. The summary line shows the roots, pull requests the newest first, and what under them needs a look: a pull request or a question whose turn is
         mine, a branch with no pull request yet (not one named after its task's key: the key says it), a red or running
         chain. The groups (done, in other sessions, mentions, hidden) are in the open card's tree only; a folded card with
-        no roots shows instead where the session works, muted: its folder, and its branch when that is not the main
-        one, so every card ends the same way. It is the same in every view, the archive included, but the small
+        no roots shows instead what the session finished lately, muted and marked done: its merged pull requests and
+        closed issues, the newest first (none: no line). It is the same in every view, the archive included, but the small
         one: there the card has no summary line, and what has a state (pull requests with theirs, a red or running
         chain) or waits for me stands in the head's line, after the session's state.
 CARD-10. The open card shows the tree; each node and group folds. Every group is folded at first. What is open
