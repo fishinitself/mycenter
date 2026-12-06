@@ -378,8 +378,17 @@ function liveCard(s) {
   kids.push(propsLine(s, name));  // details last: directory, model, context, age...
   return sessCard(s, kids, color, isFront, "", open);
 }
-// CARD-9: a folded card's summary line, none when it has nothing of its own: "Now" takes the room (CARD-2)
-function ownLine(ct) { const l = sumLine(ct, new Set()); return l.classList.contains("sl-empty") ? null : l; }
+// CARD-9: a folded card's summary line; with nothing of its own, where the session works instead (its folder, and its
+// branch when that is not the main one), muted, so every card ends the same way
+function ownLine(ct) {
+  const l = sumLine(ct, new Set());
+  if (!l.classList.contains("sl-empty")) return l;
+  const e = ct.entry || {}, br = e.branch && !DEFAULT_BRANCH.test(e.branch) ? e.branch : "";
+  if (!ct.short && !br) return null;
+  return el("div", {class: "sumline sl-place", title: e.cwd || ""}, el("span", {class: "sl-roots"},
+    ct.short ? el("span", {class: "sl-dir"}, icon("folder"), " " + ct.short) : null, br ? el("span", {class: "sl-b sl-br", text: "⎇ " + br}) : null));
+}
+const DEFAULT_BRANCH = /^(main|master)$/;  // CARD-13: no one task's work
 function sessCard(s, kids, color, isFront, cls, open) {
   const card = el("div", {class: `card lane-${s.lane} size-${cls === "v-list" ? "XS" : SIZE[s.lane]} ${cls}` + (open ? " open" : "") + (s.config ? " cfg" : "") + (isFront ? (FRONT.front ? " front" : " front bg") : ""), style: "border-left-color:" + color, "data-go": 1, "data-sid": s.entry.id, title: t("cardClickTip"),
     onclick: cardClick(() => { closeChipMenu(); goTo(s); }),  // CARD-14: a click goes to the session

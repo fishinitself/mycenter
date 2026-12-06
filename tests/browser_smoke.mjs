@@ -425,14 +425,16 @@ try {
     return JSON.stringify(at[0]) === JSON.stringify(at[1]) || JSON.stringify(at); })()`, "list columns");
   if (cols !== true) errors.push("list columns: " + cols);
   // CARD-8, CARD-9, CARD-10: the done group: not in the summary line, folded at first in the open card; a card with no
-  // roots has no summary line
+  // roots shows where it works instead (its folder, a branch other than main), and nothing when it knows neither
   const doneGrp = await ev(`(() => {
     const s = {entry: {id: "d1"}, tree: {roots: [{kind: "task", ref: "ABC-1", role: "own", children: []}],
       groups: {done: [{kind: "pr", ref: "https://github.com/o/r/pull/1", role: "own", state: "MERGED", children: []}, {kind: "task", ref: "ABC-2", role: "own", done: true, children: []}], owned: [], mention: [], hidden: []}}};
     const sl = sumLine(s, new Set()), tr = objTree(s, new Set());
     return [sl.textContent.includes("✓"), tr.querySelectorAll(".tn-grp").length, tr.querySelectorAll(".tn:not(.tn-grp)").length,
-      ownLine({...s, tree: {...s.tree, roots: []}}) === null].join("|"); })()`, "done group");
-  if (doneGrp !== "false|1|1|true") errors.push("done group (CARD-8, CARD-9): " + doneGrp);
+      ownLine({...s, tree: {...s.tree, roots: []}}) === null,
+      ownLine({...s, short: "github/x", entry: {id: "d1", branch: "feat-1"}, tree: {...s.tree, roots: []}}).textContent.trim(),
+      ownLine({...s, short: "github/x", entry: {id: "d1", branch: "main"}, tree: {...s.tree, roots: []}}).textContent.trim()].join("|"); })()`, "done group");
+  if (doneGrp !== "false|1|1|true|github/x⎇ feat-1|github/x") errors.push("done group (CARD-8, CARD-9): " + doneGrp);
   // CARD-4: a busy card shows no words of Claude from before the last prompt (they are an earlier turn's), this turn's yes
   const turnNow = await ev(`(() => {
     const at = (x, p) => nowBlock({entry: {last_text: "Shall I do it?", last_text_ts: x, last_prompt_ts: p, pending_tool: "Bash"}, lane: "busy", label: {}}, 3).textContent;
