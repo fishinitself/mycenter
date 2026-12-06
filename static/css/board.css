@@ -1408,3 +1408,10 @@ a.rs-title:hover { text-decoration: underline; }
 .usage .use-gear:hover { color: var(--fg); }
 .usage .use-gear .ic { width: 15px; height: 15px; }
 .usage .shint { margin-top: 8px; }
+/* CARD-33: "N waiting for you" opens the list of what each waits for */
+#sessCounts .cnt-me { background: none; border: 0; padding: 0; font: inherit; color: var(--me); cursor: pointer; text-decoration: underline dotted; text-underline-offset: 3px; }
+#sessCounts .cnt-me:hover { text-decoration-style: solid; }
+.cm-menu.wm-menu { max-width: min(520px, calc(100vw - 32px)); }
+.wm-menu .wm-i { display: flex; flex-direction: column; gap: 2px; text-align: left; white-space: normal; }
+.wm-menu .wm-n { font-weight: 600; }
+.wm-menu .wm-q { color: var(--muted); font-size: 12px; line-height: 16px; }

@@ -87,7 +87,7 @@ const I18N = {
     exitSentBg: "Отправил /exit, фоновые задачи остановлены", tabMissing: "Вкладка не найдена",
     lbl_working: "Claude работает", lbl_permission: "Claude ждёт разрешения ({0})", lbl_question: "Claude ждёт твоего ответа", lbl_ready: "Claude закончил", lbl_status: "{0}",
     snoozed: "Отложено", lbl_pr_waits: "PR ждёт тебя — {0}",
-    sessions: "Сессии Claude", inbox: "Входящие", colSplitTip: "Потяни, чтобы изменить ширину колонок; двойной щелчок — как было", needsMe: "Радар", cntMe: "{0} ждут тебя", cntBusy: "{0} работают", cntDone: "{0} готовы", ibClear: "Ничего не ждёт тебя",
+    sessions: "Сессии Claude", inbox: "Входящие", colSplitTip: "Потяни, чтобы изменить ширину колонок; двойной щелчок — как было", needsMe: "Радар", cntMe: "{0} ждут тебя", cntMeTip: "Что ждут эти сессии: список, клик — в сессию", cntMeHead: "Ждут тебя", cntBusy: "{0} работают", cntDone: "{0} готовы", ibClear: "Ничего не ждёт тебя",
     advanced: "Дополнительно", firstJira: "Первый экземпляр",
    
    
@@ -251,7 +251,7 @@ const I18N = {
     exitSentBg: "Sent /exit, background tasks stopped", tabMissing: "Tab not found",
     lbl_working: "Claude is working", lbl_permission: "Claude waits for your permission ({0})", lbl_question: "Claude waits for your answer", lbl_ready: "Claude is done", lbl_status: "{0}",
     snoozed: "Snoozed", lbl_pr_waits: "PR waits for you: {0}",
-    sessions: "Claude sessions", inbox: "Inbox", colSplitTip: "Drag to change the columns' width; double-click for the default", needsMe: "Radar", cntMe: "{0} waiting for you", cntBusy: "{0} working", cntDone: "{0} done", ibClear: "Nothing waits for you",
+    sessions: "Claude sessions", inbox: "Inbox", colSplitTip: "Drag to change the columns' width; double-click for the default", needsMe: "Radar", cntMe: "{0} waiting for you", cntMeTip: "What these sessions wait for: a list, a click goes to the session", cntMeHead: "Waiting for you", cntBusy: "{0} working", cntDone: "{0} done", ibClear: "Nothing waits for you",
     advanced: "Advanced", firstJira: "The first instance",
    
    
@@ -402,7 +402,7 @@ const I18N = {
     tasksCount: "{0} issue · {1} dengan sesi", errors: "kesalahan: {0}", fromEarlier: "Dari sesi sebelumnya:", needDir: "Pilih direktori untuk sesi", compactQueued: "/compact masuk antrean", bgWillStop: "Sesi memiliki {0} tugas latar belakang; semuanya berhenti bersama sesi.",
     exitSent: "/exit terkirim", exitSentBg: "/exit terkirim, tugas latar belakang dihentikan", tabMissing: "Tab tidak ditemukan", lbl_working: "Claude bekerja", lbl_permission: "Claude menunggu izin Anda ({0})", lbl_question: "Claude menunggu jawaban Anda",
     lbl_ready: "Claude selesai", lbl_status: "{0}", snoozed: "Ditunda", lbl_pr_waits: "PR menunggu Anda: {0}", sessions: "Sesi Claude",
-    inbox: "Kotak masuk", colSplitTip: "Seret untuk mengubah lebar kolom; klik dua kali untuk bawaan", needsMe: "Radar", cntMe: "{0} menunggu Anda", cntBusy: "{0} bekerja",
+    inbox: "Kotak masuk", colSplitTip: "Seret untuk mengubah lebar kolom; klik dua kali untuk bawaan", needsMe: "Radar", cntMe: "{0} menunggu Anda", cntMeTip: "Apa yang ditunggu sesi-sesi ini: daftar, klik untuk ke sesinya", cntMeHead: "Menunggu Anda", cntBusy: "{0} bekerja",
     cntDone: "{0} selesai", ibClear: "Tidak ada yang menunggu Anda", advanced: "Lanjutan", firstJira: "Instance pertama",
     h_keyPrefixes: "Biasanya kosong: papan mengambil daftar proyek dari Jira. Isi hanya untuk membatasi: satu per baris, mis. ABC", h_keyIgnore: "Prefiks yang tidak pernah dianggap key issue, meski pelacak punya proyek itu: misalnya nomor aturan spesifikasi (PR-7). Satu per baris", h_jiraUrl: "Alamat Jira, mis. https://jira.example.com; bisa ada beberapa instance (yang utama, Service Desk…), dan papan menanyakan ke masing-masing proyek mana yang ada di sana", h_user: "Login, atau $VARIABEL lingkungan",
     h_password: "$VARIABEL lingkungan, keychain:NAMA dari keychain sistem, atau kata sandinya sendiri (lalu disimpan di config.json)", h_prefixes: "Biasanya kosong. Key proyek, dipisah koma, agar selalu dibuka di instance ini, atau * untuk \"yang tidak ditemukan\"",
@@ -524,7 +524,7 @@ const I18N = {
     tasksCount: "{0} issues · {1} με συνεδρία", errors: "σφάλματα: {0}", fromEarlier: "Από προηγούμενες συνεδρίες:", needDir: "Επιλέξτε φάκελο για τη συνεδρία", compactQueued: "Το /compact μπήκε στην ουρά", bgWillStop: "Η συνεδρία έχει {0} εργασίες παρασκηνίου· σταματούν μαζί της.",
     exitSent: "Στάλθηκε /exit", exitSentBg: "Στάλθηκε /exit, οι εργασίες παρασκηνίου σταμάτησαν", tabMissing: "Η καρτέλα δεν βρέθηκε", lbl_working: "Το Claude δουλεύει", lbl_permission: "Το Claude περιμένει άδεια ({0})", lbl_question: "Το Claude περιμένει την απάντησή σας",
     lbl_ready: "Το Claude τελείωσε", lbl_status: "{0}", snoozed: "Σε αναβολή", lbl_pr_waits: "PR σας περιμένει: {0}", sessions: "Συνεδρίες Claude",
-    inbox: "Εισερχόμενα", colSplitTip: "Σύρετε για να αλλάξετε το πλάτος των στηλών· διπλό κλικ για το προεπιλεγμένο", needsMe: "Ραντάρ", cntMe: "{0} σας περιμένουν", cntBusy: "{0} εργάζονται",
+    inbox: "Εισερχόμενα", colSplitTip: "Σύρετε για να αλλάξετε το πλάτος των στηλών· διπλό κλικ για το προεπιλεγμένο", needsMe: "Ραντάρ", cntMe: "{0} σας περιμένουν", cntMeTip: "Τι περιμένουν αυτές οι συνεδρίες: λίστα, κλικ για τη συνεδρία", cntMeHead: "Σας περιμένουν", cntBusy: "{0} εργάζονται",
     cntDone: "{0} έτοιμες", ibClear: "Τίποτα δεν σας περιμένει", advanced: "Για προχωρημένους", firstJira: "Το πρώτο instance",
     h_keyPrefixes: "Συνήθως κενό: ο πίνακας παίρνει τη λίστα των projects από το Jira. Συμπληρώστε μόνο για περιορισμό: ένα ανά γραμμή, π.χ. ABC", h_keyIgnore: "Προθέματα που δεν είναι ποτέ κλειδιά issue, ακόμη κι αν ο tracker έχει τέτοιο project: π.χ. αριθμοί κανόνων μιας προδιαγραφής (PR-7). Ένα ανά γραμμή", h_jiraUrl: "Η διεύθυνση του Jira, π.χ. https://jira.example.com· μπορεί να υπάρχουν πολλά instances (το κύριο, το Service Desk…), και ο πίνακας ρωτά το καθένα ποια projects έχει", h_user: "Το όνομα χρήστη, ή μια $ΜΕΤΑΒΛΗΤΗ περιβάλλοντος",
     h_password: "Μια $ΜΕΤΑΒΛΗΤΗ περιβάλλοντος, keychain:ΟΝΟΜΑ από το keychain του συστήματος, ή ο ίδιος ο κωδικός (τότε τον κρατά το config.json)", h_prefixes: "Συνήθως κενό. Κλειδιά projects, χωρισμένα με κόμμα, για να ανοίγουν πάντα σε αυτό το instance, ή * για «ό,τι δεν βρέθηκε»",
