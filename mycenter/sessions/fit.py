@@ -137,7 +137,9 @@ def roles(sid, keys, linked, hidden, own, branch_prs, prs, by_url, names=""):
         role = "own" if mine else "hidden" if k in hid else "owned" if other else "mention"
         out.append({"kind": "task", "ref": k, "role": role, "owner": other, "linked": k in linked})
     branch = {p["url"]: p for p in branch_prs or []}
-    for u in dict.fromkeys([*branch, *prs]):
+    # CARD-9: pull requests in one steady order, the newest (the highest number) first, not by when the text named them
+    pr_no = lambda u: int(m[1]) if (m := re.search(r"(\d+)/?$", u)) else 0
+    for u in sorted(dict.fromkeys([*branch, *prs]), key=lambda u: (-pr_no(u), u)):
         b = by_url.get(u)
         mine = u in branch or bool(b and b.get("card_of") == sid)
         s = None if mine or not b else next((x for x in b.get("sessions") or [] if x["sid"] != sid), None)

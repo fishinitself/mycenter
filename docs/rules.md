@@ -562,7 +562,7 @@ CARD-8. The objects form a tree. An own task is a root; under it its branch (its
         chain its builds. An own object with no task (a pull request, a mail, a Jira question carried by M-1) is a root
         of its own. Then the groups: done (the finished roots, a closed issue or a merged or closed pull request, when
         there are two or more of them), with sessions of their own, mentions, hidden.
-CARD-9. The summary line shows the roots and what under them needs a look: a pull request or a question whose turn is
+CARD-9. The summary line shows the roots, pull requests the newest first, and what under them needs a look: a pull request or a question whose turn is
         mine, a branch with no pull request yet (not one named after its task's key: the key says it), a red or running
         chain. The groups (done, in other sessions, mentions, hidden) are in the open card's tree only; a folded card with
         no roots shows instead where the session works, muted: its folder, and its branch when that is not the main
