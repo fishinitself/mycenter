@@ -106,9 +106,12 @@ function prevTurn(e, p) {
   const last = (e.last_text.split(/\n\s*\n/).map(x => x.trim()).filter(Boolean).pop() || "").replace(/[*_\x60#>]/g, "").replace(/\s+/g, " ");
   return last ? el("div", {class: "prev-turn", title: e.last_text.slice(-1500), text: last.length > 160 ? "…" + last.slice(-160) : last}) : null;
 }
-function youLine(s) {
+// CARD-4: Claude's words of this turn (none from before the last prompt): a working card with none yet (it thinks, or a
+// long tool call is still being written) shows what it works on instead: the user's last prompt
+const turnWords = e => (!e.last_prompt_ts || tsSec(e.last_text_ts) >= tsSec(e.last_prompt_ts)) && (e.last_text || "").trim();
+function youLine(s, multi) {  // multi: the prompt in as many lines as the card has room for (a working card's room)
   const e = s.entry || {}, p = (e.last_prompt || "").replace(/<\/?[a-z][\w-]*(\s[^<>]*)?>/gi, "").replace(/\s+/g, " ").trim();
-  const you = p ? el("div", {class: "you", title: p.slice(0, 1500)}, el("span", {class: "lbl", text: t("youLbl")}), el("span", {class: "you-t", text: p.slice(0, 300)})) : null;
+  const you = p ? el("div", {class: "you" + (multi ? " multi" : ""), title: p.slice(0, 1500)}, el("span", {class: "lbl", text: t("youLbl")}), el("span", {class: "you-t", text: p.slice(0, multi ? 1200 : 300)})) : null;
   const prev = you && prevTurn(e, p);
   return prev ? el("div", {class: "you-wrap"}, prev, you) : you;
 }
@@ -372,7 +375,7 @@ function liveCard(s) {
     // REC-5: a waiting card: the question at the bottom, the words before it (the options to choose from) above it
     const parts = s.lane === "me" ? [recapBlock(s, rc), view === "huge" ? youLine(s) : null, nowBlock(s, lines)]
       : view === "small" ? [recapBlock(s, rc), s.lane === "busy" ? nowBlock(s, 1) : null]
-      : [recapBlock(s, rc), view === "huge" ? youLine(s) : null, nowBlock(s, view === "huge" ? 3 : 1)];
+      : [recapBlock(s, rc), view === "huge" || (s.lane === "busy" && !turnWords(e)) ? youLine(s, view !== "huge") : null, nowBlock(s, view === "huge" ? 3 : 1)];
     if (view === "small") {  // CARD-9: no summary line; its signals in the state line
       const sg = sigLine(ct), st = top.querySelector(".state");
       if (sg && st) { const w = el("div", {class: "stline"}); st.before(w); w.append(st, sg); }  // the state's own text ticks, so beside it
