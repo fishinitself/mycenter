@@ -1397,5 +1397,8 @@ a.rs-title:hover { text-decoration: underline; }
 .usage .use-t th { text-align: left; color: var(--muted); font-weight: 500; padding: 4px 10px 6px 0; }
 .usage .use-t td { padding: 5px 10px 5px 0; border-top: 1px solid var(--line); white-space: nowrap; }
 .usage .use-t tr.use-total td { font-weight: 600; }
-.usage .link { background: none; border: 0; padding: 0; color: var(--primary); font: inherit; cursor: pointer; }
+.usage .use-go { width: 1%; text-align: right; padding-right: 0; }
+.usage .use-gear { background: none; border: 0; padding: 2px 4px; color: var(--muted); cursor: pointer; line-height: 0; }
+.usage .use-gear:hover { color: var(--fg); }
+.usage .use-gear .ic { width: 15px; height: 15px; }
 .usage .shint { margin-top: 8px; }
