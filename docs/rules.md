@@ -484,6 +484,15 @@ CFG-15. The board tells about a newer version it has confirmed and the next step
         this computer alone: a newer plugin version on disk while an older board runs (it moves to the new one with the
         next session's start, or now on the user's word), and, for the plugin, whether Claude Code updates it by itself.
 
+### Versions and releases
+
+REL-1. A version is numbers: a release has two parts (`0.2`), the builds on `main` after it three (`0.2.1`, `0.2.2`,
+       …). The board and its start hook compare versions as numbers: `0.2` is newer than `0.1.300`, `0.2.1` than `0.2`,
+       `0.3` than `0.2.5`.
+REL-2. The board is installed from the release channel (`fishinitself/mycenter#release`), so only a release changes a
+       user's version; `main`, every merged change, is for working on the board. How a release is made:
+       `docs/releasing.md`.
+
 ## Mail
 
 The board is not a mail client. Mail is one more source of events for the Radar: a person wrote to me. Everything
