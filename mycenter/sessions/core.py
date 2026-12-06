@@ -26,7 +26,7 @@ def key_re():
 def index_version():
     """The index is rebuilt when the extraction rules change (version bump or the config they depend on)."""
     c = config()
-    return json.dumps([10, issuekeys.effective_prefixes(), sorted(issuekeys.ignored()), (cfgmod.source("bitbucket", c) or {}).get("url"), [tc.get("url") for tc in cfgmod.sources("teamcity", c)]])
+    return json.dumps([11, issuekeys.effective_prefixes(), sorted(issuekeys.ignored()), (cfgmod.source("bitbucket", c) or {}).get("url"), [tc.get("url") for tc in cfgmod.sources("teamcity", c)]])
 
 
 SEARCH_CAP = 40_000  # chars of user prompts kept per session for search
@@ -237,6 +237,11 @@ class Entry:
                         self.last_text, self.last_text_ts = clip_text(b["text"]), ts
                         self.pending_tool = self.pending_input = None
                         self._add_keys(b["text"], rx)
+                    elif b.get("type") == "thinking" and rec.get("thinkingDisplay") == "updates" and (b.get("thinking") or "").strip():
+                        # CARD-4: an update Claude Code shows the user in the terminal (a line with "· summary") is
+                        # Claude's words of the turn as much as a text is; a hidden thought is written empty
+                        self.last_text, self.last_text_ts = clip_text(b["thinking"]), ts
+                        self.pending_tool = self.pending_input = None
 
 
 class Index:

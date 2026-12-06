@@ -25,6 +25,18 @@ class ToolBrief(unittest.TestCase):
         e.feed({"type": "user", "message": {"content": [{"type": "tool_result", "tool_use_id": "t", "content": "ok"}]}}, rx)
         self.assertEqual((e.pending_tool, e.pending_input), (None, None))
 
+    def test_shown_updates_are_words(self):  # CARD-4: an update shown in the terminal is the turn's words; a hidden thought is not
+        import re
+        rx = type("Rx", (), {"keys": re.compile(r"\bABC-\d+\b"), "pr": None, "tc": None})()
+        e = core.Entry(id="s")
+        e.feed({"type": "assistant", "timestamp": "2026-12-06T08:00:00Z", "message": {"content": [{"type": "text", "text": "Looking."}]}}, rx)
+        e.feed({"type": "assistant", "timestamp": "2026-12-06T08:01:00Z", "thinkingDisplay": "updates",
+                "message": {"content": [{"type": "thinking", "thinking": "", "signature": "x"}]}}, rx)
+        self.assertEqual(e.last_text, "Looking.")
+        e.feed({"type": "assistant", "timestamp": "2026-12-06T08:02:00Z", "thinkingDisplay": "updates",
+                "message": {"content": [{"type": "thinking", "thinking": "Found it: the line shrinks.", "signature": "x"}]}}, rx)
+        self.assertEqual((e.last_text, e.last_text_ts), ("Found it: the line shrinks.", "2026-12-06T08:02:00Z"))
+
 
 if __name__ == "__main__":
     unittest.main()
