@@ -7,6 +7,17 @@ from ..services import connections, issuekeys
 from . import objects
 
 TTL, RETRY = 3600, 600  # a known title is fetched again after an hour; a failed or unknown one after ten minutes
+OPEN_TTL = 300  # a pull request still open is asked again sooner: merged a few minutes after, it must not show open for an hour
+ENDED = {"MERGED", "CLOSED", "DECLINED"}
+
+
+def _ttl(k, c):
+    """How long a cached entry holds: a failed or unknown one briefly, an open pull request's state a few minutes."""
+    if c.get("missing") or c.get("failed"):
+        return RETRY
+    if k.startswith("pr:") and (c.get("state") or "").upper() not in ENDED:
+        return OPEN_TTL
+    return TTL
 _cache: dict = {}  # key -> {"title", "status", "done", "ts"}, {"missing": True, "ts"} (its tracker has no such issue) or {"failed": True, "ts"}
 _want: set = set()
 _lock = threading.Lock()
@@ -21,7 +32,7 @@ def get(keys):
             c = _cache.get(k)
             if c and not c.get("missing") and not c.get("failed"):
                 out[k] = c
-            if (not c or now - c["ts"] > (RETRY if c.get("missing") or c.get("failed") else TTL)) and k not in _want:
+            if (not c or now - c["ts"] > _ttl(k, c)) and k not in _want:
                 new.append(k)
         _want.update(new)
         start = bool(_want) and not _busy[0]

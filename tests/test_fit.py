@@ -28,6 +28,18 @@ class ForKey(unittest.TestCase):
         strong, _ = fit.for_key("PAY-405", [own, release], {"own": {"name": "PAY-405 Idempotency keys"}, "release": {"name": "PAY-430 Release 3.2"}}, set())
         self.assertEqual([(s["sid"], s["rank"]) for s in strong], [("own", 2), ("release", 1)])
 
+    def test_prs_newest_first(self):  # CARD-9: a steady order, by number, not by when the text named them
+        named = ["https://github.com/o/r/pull/27", "https://github.com/o/r/pull/24", "https://github.com/o/r/pull/30"]
+        objs = fit.roles("s", [], [], [], {}, [{"url": "https://github.com/o/r/pull/28"}], named, {})
+        self.assertEqual([o["ref"].rsplit("/", 1)[1] for o in objs if o["kind"] == "pr"], ["30", "28", "27", "24"])
+
+    def test_an_open_prs_state_is_asked_again_soon(self):  # CARD-9: merged minutes after, it is not shown open for an hour
+        from mycenter.sources import titles
+        self.assertEqual(titles._ttl("pr:u", {"state": "OPEN"}), titles.OPEN_TTL)
+        self.assertEqual(titles._ttl("pr:u", {"state": "MERGED"}), titles.TTL)
+        self.assertEqual(titles._ttl("ABC-1", {"title": "t"}), titles.TTL)
+        self.assertEqual(titles._ttl("pr:u", {"failed": True}), titles.RETRY)
+
     def test_the_whole_key(self):
         es = [entry("longer", "2026-01-01", "ABC-12 other"), entry("prefixed", "2026-01-01", "XABC-1"),
               entry("branch", "2026-01-01", branch="fix/ABC-1-retry"), entry("lower", "2026-01-01", "abc-1 fix")]
