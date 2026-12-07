@@ -6,7 +6,7 @@ import json, os, threading, time
 from ..settings import config
 
 KEEP_DAYS = 30
-PURPOSES = ("recaps", "radar_check", "lists", "handoff")
+PURPOSES = ("recaps", "close_note", "radar_check", "lists", "handoff")
 _lock = threading.Lock()
 
 

@@ -301,7 +301,7 @@ function fieldEl(f, obj) {
     if (f.hint) wrap.insertBefore(el("div", {class: "shint", text: lbl(f.hint)}), box);
     return wrap;
   } else if (f.type === "usage") {  // CFG-16: what the board's own model calls cost, by feature, today and 7 days
-    const box = el("div", {class: "usage"}), where = {recaps: "radar", radar_check: "radar", lists: "lists", handoff: "sessions"};
+    const box = el("div", {class: "usage"}), where = {recaps: "radar", close_note: "radar", radar_check: "radar", lists: "lists", handoff: "sessions"};
     const num = n => new Intl.NumberFormat(LANG, {notation: "compact", maximumFractionDigits: 1}).format(n);
     const money = c => c >= 0.01 ? "≈$" + c.toFixed(2) : c > 0 ? "<$0.01" : "$0";  // a few cents' worth is not shown as nothing
     const cell = a => el("td", {title: t("useCacheTip", num(a.cache_read)), text: a.calls ? t("useCell", a.calls, num(a.tokens), money(a.cost)) : "—"});
