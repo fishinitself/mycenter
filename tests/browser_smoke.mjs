@@ -535,6 +535,17 @@ try {
     setLayout(null);
     return out.join("|"); })()`, "splitters");
   if (split !== "true|true|true||true|2|") errors.push("splitters (PANE-6): " + split);
+  // PANE-7: the view switch is in the sessions' title row, not the header; a narrow row: one button, the rest in its menu
+  const vsw = await ev(`(() => {
+    const sw = document.querySelector(".viewsw"), head = document.querySelector(".colmain > .ibhead"), out = [!!sw.closest(".colmain > .ibhead"), !document.querySelector("header .viewsw")];
+    fitViewSw(); out.push(sw.classList.contains("compact"));
+    head.style.width = "430px"; fitViewSw();
+    const shown = [...sw.querySelectorAll("button")].filter(b => b.getClientRects().length);
+    out.push(sw.classList.contains("compact") && shown.length === 1 && shown[0].dataset.view === VIEW && head.scrollWidth <= head.clientWidth + 1);
+    shown[0].click(); const items = document.querySelectorAll(".cm-menu .cm-item").length; closeChipMenu(); out.push(items);
+    head.style.width = ""; fitViewSw(); out.push(sw.classList.contains("compact"));
+    return out.join(); })()`, "view switch");
+  if (vsw !== "true,true,false,true,6,false") errors.push("view switch (PANE-7): " + vsw);
   // PANE-5: the layout's rules: Sessions alone in its column, at most four columns, every pane once; a move that breaks
   // them leaves the layout; moved panes stand where the layout says, and the reset brings back the first one
   const dock = await ev(`(() => {
