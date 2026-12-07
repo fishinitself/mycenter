@@ -160,6 +160,12 @@ S-16. One click starts one session. The same start (the same folder, first promp
       asked again within 30 seconds, by more clicks, a page that lags or another tab, starts nothing: it gives the
       session the first one started. On the page, a Radar row that is starting or resuming a session takes no more
       clicks until it is done.
+S-17. Closing a session offers a note for later, written from its recap (task, done, next): the recap it has when it
+      is fresh (the session said nothing since), else one the recaps' model writes now for it alone (its own row in
+      Usage, "Notes on closing"; the session's newest entry in Recaps). With recaps off, Claude Code's own "where it stopped".
+      What the user typed meanwhile is not replaced, and a close sent while the note is being written waits for it.
+      The note stays on the board: the archive, the search, and the next session for the same task ("from earlier
+      sessions").
 
 S-14. The board's own headless Claude runs (a recap, the Radar's check, a handoff) are not the user's sessions: Claude
       Code registers them as sessions while they run, and the board leaves out every one whose parent is the board.
@@ -491,8 +497,8 @@ CFG-15. The board tells about a newer version it has confirmed and the next step
 CFG-17. An open page follows the board: when the board starts again on another version, the page loads anew within
         seconds, so it never shows the new board with the old page's look; not while a window is open, a search is
         typed or a pane is being moved (then a little later).
-CFG-16. The board counts what its own model calls cost (the recaps, the Radar's check, the queries for lists, a
-        handoff), as Claude Code reports each call: tokens and the cost at API prices. Settings → Usage shows them by
+CFG-16. The board counts what its own model calls cost (the recaps, the note written when a session is closed (S-17),
+        the Radar's check, the queries for lists, a handoff), as Claude Code reports each call: tokens and the cost at API prices. Settings → Usage shows them by
         feature for today and the last 7 days, with where each one is turned off, and says that with a subscription
         nothing is charged separately but the same limit is used.
 

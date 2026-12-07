@@ -179,6 +179,8 @@ class H(BaseHTTPRequestHandler):
                 return self._send(200, {"ok": True})
             if p == "/api/close":
                 return self._send(200, sessionops.close_session(b))
+            if p == "/api/close_note":
+                return self._send(200, sessionops.close_note(b))
             if p == "/api/handoff":  # a new session for a key of this one: the excerpts now, the fork's handoff in the background
                 return self._send(200, sessionops.handoff_start(b, i18n.lang_of(self.headers.get("X-Lang"))))
             if p == "/api/lists/write":  # Claude writes a list's queries from what the user wants to watch

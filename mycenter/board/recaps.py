@@ -142,10 +142,15 @@ def run_once(ask=None):
             for sid, _ in todo:
                 _pending.pop(sid, None)
         return 0
+    return _recap(todo, model, ask)
+
+
+def _recap(todo, model, ask=None, purpose="recaps"):
+    """Ask the model for the recaps of todo [(sid, {sig, path, first, name})] in one call and keep them; -> how many came."""
     lang = {"ru": "Russian", "id": "Indonesian", "el": "Greek"}.get(i18n.lang_of(config.get().get("language")), "English")
     batch = [({**a, "text": tail(a["path"])}, _cache.get(sid)) for sid, a in todo]
     try:
-        answer, _cost = (ask or functools.partial(connections.claude.ask, purpose="recaps"))(prompt(batch, lang), model, TIMEOUT, own_settings=False)
+        answer, _cost = (ask or functools.partial(connections.claude.ask, purpose=purpose))(prompt(batch, lang), model, TIMEOUT, own_settings=False)
         m = re.search(r"\{.*\}", answer, re.S)
         got = {int(x["id"]): x for x in json.loads(m.group(0) if m else "{}").get("items") or []
                if isinstance(x, dict) and str(x.get("id", "")).isdigit()}
@@ -172,6 +177,31 @@ def run_once(ask=None):
             _state["version"] += 1
             _save()
     return n
+
+
+def for_close(s, path, ask=None):
+    """S-17: the note offered when a live session is closed, from its recap: the one it has when it is fresh (the session
+    said nothing since), else one written now for it alone; None with recaps off, or no recap to be had.
+    -> {"task", "done", "next", "fresh"}."""
+    on, model = settings()
+    e = s.get("entry") or {}
+    sid, sig = e.get("id"), sig_of(e)
+    if not on or not sid:
+        return None
+    with _lock:
+        _load()
+        c = _cache.get(sid)
+        if c and c.get("sig") == sig:
+            return {k: c.get(k) or "" for k in ("task", "done", "next")} | {"fresh": True}
+        _pending.pop(sid, None)  # recapped here, not by the worker as well
+    if not path:
+        return None
+    name = s.get("name") or e.get("title") or e.get("ai_title") or ""
+    if not _recap([(sid, {"sig": sig, "path": path, "first": e.get("first_prompt") or "", "name": name})], model, ask, "close_note"):  # CFG-16: its own row in Usage
+        return None
+    with _lock:
+        c = _cache.get(sid) or {}
+        return {k: c.get(k) or "" for k in ("task", "done", "next")} | {"fresh": False}
 
 
 def in_work(sid):

@@ -25,8 +25,17 @@ def resume_session(sid, fork=False, keep_model=False, restore=None):
     actions.launch(e.cwd, name=name, resume=sid, fork=fork, model=model, effort=e.effort if keep_model else None)
 
 
+def close_note(b):
+    """S-17: the note the close dialog offers, from the session's recap (written now when it is not fresh)."""
+    from . import recaps
+    s = base.find_live(b["sid"])
+    if not s:
+        raise i18n.UserError("not_running")
+    return recaps.for_close(s, base.INDEX.find_path(b["sid"])) or {}
+
+
 def close_session(b):
-    """Type /exit into an idle live session (a note first, if any); close its tab after it when asked."""
+    """Type /exit into an idle live session; its note, if any, stays on the board (S-17); close its tab after it when asked."""
     s = base.find_live(b["sid"])
     if not s:
         raise i18n.UserError("not_running")

@@ -173,21 +173,31 @@ $("jGo").onclick = () => {
 $("pGo").onclick = applyProps;
 $("pCompact").onclick = () => api("/api/props", {sid: PROPS.entry.id, compact: true}).then(() => { $("dProps").close(); toast(t("compactQueued")); setTimeout(refresh, 800); }).catch(x => toast(x.message));
 $("pPendingClear").onclick = () => api("/api/pending/clear", {sid: PROPS.entry.id}).then(() => { $("dProps").close(); refresh(); });
-let closing = null;
+let closing = null, closeNote = null;
+// S-17: the note for later, from the session's recap (task, done, next): at once when it is fresh, else written now by
+// the recaps' model; recaps off: Claude Code's own "where it stopped". What the user typed is never replaced.
+const recapNote = r => r && (r.task || r.done || r.next) ? [[t("rcTask"), r.task], [t("rcDone"), r.done], [t("rcNext"), r.next]].filter(x => x[1]).map(x => x[0] + " " + x[1]).join("\n") : "";
 function openClose(s) {
   let ct = "1"; try { ct = localStorage.getItem("mc.closeTab") ?? "1"; } catch (_) {}
   $("cTab").checked = ct !== "0";
-  closing = s; $("cName").textContent = s.name || ""; $("cNote").value = s.entry.away || "";
+  closing = s; $("cName").textContent = s.name || "";
+  const e = s.entry, rc = RECAPS.get(e.id), fresh = rc && rc.at >= tsSec(e.last_text_ts) - 1, box = $("cNote");
+  box.value = fresh ? recapNote(rc) : ""; box.placeholder = fresh ? "" : t("closeNoteMaking");
+  const start = box.value;
+  closeNote = fresh ? null : api("/api/close_note", {sid: e.id}).catch(() => ({})).then(r => {
+    if (closing === s && box.value === start) box.value = recapNote(r) || e.away || "";
+    box.placeholder = ""; closeNote = null;
+  });
   $("cBg").textContent = s.bg && s.bg.length ? t("bgWillStop", s.bg.length) : "";
   $("cGo").disabled = false;
   $("dClose").showModal();
 }
 // S-10: one close per click: the button is off until the answer comes (a double click sent /exit twice)
 $("cGo").onclick = () => !$("cGo").disabled && ($("cGo").disabled = true) && ((function () { try { localStorage.setItem("mc.closeTab", $("cTab").checked ? "1" : "0"); } catch (_) {} })() ||
-  opApi("/api/close", {sid: closing.entry.id, note: $("cNote").value, close_tab: $("cTab").checked}, {kind: "close", sid: closing.entry.id, title: closing.name || closing.entry.title})
+  Promise.resolve(closeNote).then(() => opApi("/api/close", {sid: closing.entry.id, note: $("cNote").value, close_tab: $("cTab").checked}, {kind: "close", sid: closing.entry.id, title: closing.name || closing.entry.title})
   .then(r => { $("dClose").close();
     toast(r.result === "ok" ? t("exitSent") : r.result === "ok-stopped-background" ? t("exitSentBg") : t("tabMissing"));
-    setTimeout(() => { refresh(); loadArchive(); }, 2500); })
+    setTimeout(() => { refresh(); loadArchive(); }, 2500); }))
   .catch(x => toast(x.message)).finally(() => { $("cGo").disabled = false; }));
 
 $("frontPtr").onclick = () => { const c = document.querySelector("#lSess > .card.front"); if (c) c.scrollIntoView({behavior: "smooth", block: "center"}); };

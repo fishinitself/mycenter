@@ -110,3 +110,53 @@ class Feed(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class CloseNote(unittest.TestCase):
+    """S-17: closing a session offers its recap as the note: the fresh one with no call, else one written now."""
+    def setUp(self):
+        self.saved = (dict(recaps._cache), list(recaps._feed), dict(recaps._pending))
+        recaps._cache.clear(); recaps._feed.clear(); recaps._pending.clear()
+        recaps._state["loaded"] = True
+
+    def tearDown(self):
+        for x, v in zip((recaps._cache, recaps._feed, recaps._pending), self.saved):
+            x.clear(); x.update(v) if isinstance(x, dict) else x.extend(v)
+
+    def note(self, cfg=None, ask_too=True):
+        calls = []
+        def ask(text, model, timeout, own_settings=True):
+            calls.append(text)
+            return json.dumps({"items": [{"id": 1, "task": "Radar", "done": "PR 52 merged", "next": "release", "waits": "none"}]}), 0.001
+        s = {"entry": {"id": "a", "last_text_ts": "t2", "last_prompt": "go", "first_prompt": "radar"}, "name": "Board"}
+        with mock.patch.object(recaps, "tail", lambda p: "User: go"), mock.patch.object(recaps, "_save", lambda: None), \
+             mock.patch.object(recaps.config, "get", return_value=cfg or {"radar": {"recaps": True, "model": "haiku"}}):
+            return recaps.for_close(s, "path", ask if ask_too else None), calls
+
+    def test_fresh_recap_no_call(self):
+        recaps._cache["a"] = {"sig": recaps.sig_of({"last_text_ts": "t2", "last_prompt": "go"}), "at": time.time(), "task": "T", "done": "D", "next": "N", "waits": "user"}
+        got, calls = self.note()
+        self.assertEqual((got, calls), ({"task": "T", "done": "D", "next": "N", "fresh": True}, []))
+
+    def test_stale_recap_written_now(self):
+        recaps._cache["a"] = {"sig": "old", "at": time.time() - 10, "task": "T", "done": "D", "next": "N", "waits": "user"}
+        recaps._pending["a"] = {"sig": "x", "path": "p", "first": "", "name": ""}
+        got, calls = self.note()
+        self.assertEqual(len(calls), 1)
+        self.assertEqual(got, {"task": "Radar", "done": "PR 52 merged", "next": "release", "fresh": False})
+        self.assertNotIn("a", recaps._pending)  # not recapped a second time by the worker
+        self.assertEqual(recaps.items([])[0]["done"], "PR 52 merged")  # and it is the session's newest entry in Recaps
+
+    def test_recaps_off(self):
+        got, calls = self.note({"radar": {"recaps": False}})
+        self.assertEqual((got, calls), (None, []))
+
+    def test_counted_as_its_own(self):
+        """CFG-16: the note's call is counted in Usage under its own purpose."""
+        seen = {}
+        def claude_ask(text, model, timeout, own_settings=True, purpose=None):
+            seen["purpose"] = purpose
+            return json.dumps({"items": [{"id": 1, "task": "T", "done": "D", "next": "N"}]}), 0.0
+        with mock.patch.object(recaps.connections.claude, "ask", claude_ask):
+            self.note(ask_too=False)
+        self.assertEqual(seen.get("purpose"), "close_note")
