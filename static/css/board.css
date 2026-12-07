@@ -996,8 +996,7 @@ a.rs-title:hover { text-decoration: underline; }
 .rs-filter .link:hover, .rs-nonew .link:hover { text-decoration: underline; }
 /* REC-5: a session's recap on its card */
 .recap { font-size: 12.5px; line-height: 1.4; flex: none; }
-.rcp-l { overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; padding-left: 1.35em; text-indent: -1.35em; }  /* done and next: two lines; REC-1: a wrapped line goes on under its text, not under its mark */
-.rcp-l.rcTask, .recap.tight .rcp-l { -webkit-line-clamp: 1; }  /* no room for two lines: one each (fitRecaps) */
+.rcp-l { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }  /* REC-1: one line each, cut with …; the whole in its tip */
 .card:not(.open) > .recap ~ .now.md::before { height: 22px; }  /* Claude's words under a recap fade in from above */
 #lSess > .card > .now.rc-hide { display: none; }  /* no room for both: the recap stays (fitRecaps) */
 #lSess > .card > .now.one { justify-content: flex-start; }  /* room for a line of the question: its start (fitRecaps) */
@@ -1083,7 +1082,7 @@ a.rs-title:hover { text-decoration: underline; }
 .rc-name { font-weight: 600; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; }
 .rc-age { color: var(--muted); font-size: 11.5px; flex: none; }
 .rc-more { flex: none; font-size: 11px; padding: 0 5px; line-height: 16px; border-radius: 8px; }
-.rc-l { color: var(--fg); overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; padding-left: 1.35em; text-indent: -1.35em; }  /* REC-1: wrapped lines under the text */
+.rc-l { color: var(--fg); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }  /* REC-1: one line each, cut with …; the whole in its tip */
 .rc-earlier { margin-top: 4px; padding-top: 4px; border-top: 1px dashed var(--line); cursor: default; }
 .rc-e { color: var(--muted); font-size: 12px; } .rc-at { font-variant-numeric: tabular-nums; }
 .rs-lg { display: inline-flex; align-items: center; gap: 5px; border: 0; background: none; box-shadow: none; color: var(--muted); font-size: 11.5px; padding: 2px 6px; border-radius: 6px; cursor: pointer; }

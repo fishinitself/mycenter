@@ -478,20 +478,19 @@ try {
     setSide(true); out.push(panesOff().length);
     return out.join("|"); })()`, "panes");
   if (panes !== "false,true,true,radar|false,true|false|off,false|0") errors.push("panes (PANE-1, PANE-2): " + panes);
-  // REC-1: a recap line that wraps goes on under its text, not under its mark (the pane's lines and the cards')
-  const hang = await ev(`(() => {
+  // REC-1: a recap line stays one line, cut with …, the whole in its tip (the pane's lines and the cards')
+  const oneLine = await ev(`(() => {
     const long = "Review fixes pushed in 5a8df44; CI green; replies posted; re-review requested from the second reviewer";
     const box = el("div", {style: "width: 260px; position: absolute; left: 0; top: 0"}); document.body.append(box);
     const out = [];
     for (const cls of ["rc-l", "rcp-l"]) {
-      const d = el("div", {class: cls}, recapMark("rcDone"), long); box.append(d);
-      const r = document.createRange(); r.selectNodeContents(d.lastChild); const lines = [...r.getClientRects()];
-      const mark = d.querySelector(".rcp-m").getBoundingClientRect(), ic = d.querySelector(".rcp-m .ic").getBoundingClientRect(), box0 = d.getBoundingClientRect();
-      out.push(lines.length > 1 && Math.abs(lines[1].left - lines[0].left) < 2 && lines[1].left >= mark.right - 1 && ic.width > 0 && ic.left >= box0.left - 0.5 && ic.right <= lines[0].left + 1
-        || JSON.stringify([box0.left, ic.left, ic.right, mark.left, mark.right, lines.map(x => Math.round(x.left))]));
+      const d = el("div", {class: cls, title: long}, recapMark("rcDone"), long); box.append(d);
+      const r = document.createRange(); r.selectNodeContents(d.lastChild); const lines = new Set([...r.getClientRects()].map(x => Math.round(x.top)));
+      const cs = getComputedStyle(d), ic = d.querySelector(".rcp-m .ic").getBoundingClientRect();
+      out.push(lines.size === 1 && cs.textOverflow === "ellipsis" && d.scrollWidth > d.clientWidth && ic.width > 0 || JSON.stringify([lines.size, cs.textOverflow, ic.width]));
     }
-    box.remove(); return out.join(); })()`, "recap hanging indent");
-  if (hang !== "true,true") errors.push("recap hanging indent (REC-1): " + hang);
+    box.remove(); return out.join(); })()`, "recap one line");
+  if (oneLine !== "true,true") errors.push("recap one line (REC-1): " + oneLine);
   // PANE-2: every pane's title looks the same: the top ones on one line with the sessions' title, each as far from its
   // own box, and nearer its own box than the pane above it
   const gaps = await ev(`(() => {
@@ -515,9 +514,11 @@ try {
     const r = $("lNeeds").getBoundingClientRect(), s = document.querySelector(".colmain").getBoundingClientRect();
     out.push(r.right <= s.left);
     setLayout(null); out.push(localStorage.getItem("mc.layout"));
+    const cs = $("colSplit"), rs = $("rowSplit");  // the handles came back with the panes (an id finds them)
+    out.push(!!cs && cs.getClientRects().length > 0 && !!rs && rs.parentElement === document.querySelector(".p-radar").parentElement);
     out.push([...document.querySelector("main.cols").children].filter(n => n.tagName === "ASIDE" && !n.hidden).length);
     return out.join("|"); })()`, "dock");
-  if (dock !== '[["sessions"],["turn","recaps"],["radar"]]|[["sessions"],["recaps","turn","radar"]]|true|[["turn","radar","recaps"],["sessions"]]|[["turn"],["sessions"],["radar"],["recaps"]]|p-radar,S,p-turn+p-recaps|true||1')
+  if (dock !== '[["sessions"],["turn","recaps"],["radar"]]|[["sessions"],["recaps","turn","radar"]]|true|[["turn","radar","recaps"],["sessions"]]|[["turn"],["sessions"],["radar"],["recaps"]]|p-radar,S,p-turn+p-recaps|true||true|1')
     errors.push("dock (PANE-5): " + dock);
   // PANE-2: Sessions hidden, then shown again, in every view: the cards (or the map) come back with their size
   for (const v of ["huge", "big", "small", "list", "fit", "map"]) {

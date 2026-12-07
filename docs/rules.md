@@ -898,8 +898,8 @@ RAD-17. What Claude tells the user about a source, in guided setup and after any
 
 REC-1. The Recaps pane (PANE-1; called the sessions feed before): what the sessions did: a recap of a session in three lines, written by
        a cheap model (`radar.model`, haiku by default): the task (what the session works on), done (what it did
-       lately), next (what is left, or what it waits for from me), each after its mark; a line that wraps goes on under
-       its text, not under the mark, in the pane and on the cards alike. On by default; `radar.recaps` false turns it off. The
+       lately), next (what is left, or what it waits for from me), each after its mark and in one line, cut with … when
+       longer (the whole line in its tip), in the pane and on the cards alike. On by default; `radar.recaps` false turns it off. The
        search box narrows it as it narrows the cards: a live session's recap stays when its card is found, a closed
        session's when its words match.
 REC-2. A live session is recapped when its turn has ended and it has said something new (a new text or a new prompt)
