@@ -466,6 +466,28 @@ try {
     VIEW = v0; const x = c.querySelector(".sumline .sl-last"); return x ? x.textContent : "none"; })()`, "bare list row");
   if (bare !== "First part.") errors.push("bare list row (CARD-2): " + bare);
   await ev("setSide(false); setSide(true)", "side column");
+  // PANE-1, PANE-2: each pane hides on its own and takes no room; one stays; the choice is kept; with Sessions hidden the
+  // others stand side by side; with the right ones hidden there is no right column
+  const panes = await ev(`(() => {
+    const vis = sel => document.querySelector(sel).getClientRects().length > 0, out = [];
+    setPanes(["radar"]); out.push([vis(".p-radar"), vis(".p-turn"), vis(".colmain"), JSON.parse(localStorage.getItem("mc.panes")).join()].join());
+    setPanes(["sessions"]); const a = document.querySelector(".p-turn").getBoundingClientRect(), b = document.querySelector(".p-radar").getBoundingClientRect();
+    out.push([vis(".colmain"), Math.abs(a.top - b.top) < 2 && b.left > a.right].join());
+    out.push(setPanes(["sessions", "turn", "radar", "recaps"]));
+    setPanes(["turn", "radar", "recaps"]); out.push([document.documentElement.dataset.side, vis(".colinbox")].join());
+    setSide(true); out.push(panesOff().length);
+    return out.join("|"); })()`, "panes");
+  if (panes !== "false,true,true,radar|false,true|false|off,false|0") errors.push("panes (PANE-1, PANE-2): " + panes);
+  // PANE-3: Your turn: only the sessions' own questions and permissions, the longest waiting first; none: one line
+  const turn = await ev(`(() => {
+    const now = Date.now() / 1000, mk = (id, code, ago, text) => ({entry: {id, title: id, last_text: text}, name: id, lane: "me", label: {code}, status_since: now - ago});
+    renderTurn([mk("new", "permission", 60, "Run it?"), mk("pr", "pr_waits", 900, ""), mk("old", "question", 600, "Which one?")]);
+    const rows = [...document.querySelectorAll("#lTurn .tr-row")].map(r => r.querySelector(".tr-n").textContent + ":" + (r.querySelector(".tr-q") || {}).textContent);
+    const n = $("nTurn").textContent;
+    renderTurn([]); const empty = $("lTurn").textContent === t("turnEmpty");
+    renderTurn(WAITING);
+    return rows.join() + "|" + n + "|" + empty; })()`, "your turn");
+  if (turn !== "old:Which one?,new:Run it?|2|true") errors.push("your turn (PANE-3): " + turn);
   const tabs = await ev("openSettings().then(() => SCHEMA.map(x => x.tab))", "open settings") || [];
   if (tabs.length < 5) errors.push("settings tabs: " + JSON.stringify(tabs));
   for (const tab of tabs) { await ev(`STAB = ${JSON.stringify(tab)}; drawSettings()`, "settings tab " + tab); await sleep(150); }

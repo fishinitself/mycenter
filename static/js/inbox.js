@@ -327,7 +327,7 @@ function pvHighlight(h, scroll) {
   const hits = [...col.querySelectorAll("[data-rk]")].filter(e => PV_HL.rks.has(e.dataset.rk))
     .concat([...col.querySelectorAll("[data-g]")].filter(e => PV_HL.gs.has(e.dataset.g)));
   hits.forEach(e => e.classList.add("pv-hl"));
-  const sc = col.querySelector(".ibscroll");  // on hover, the first hit comes into view: the column scrolls, never the page
+  const sc = col.querySelector(".p-radar .ibscroll");  // on hover, the first hit comes into view: the column scrolls, never the page
   if (scroll && hits[0] && sc) { const r = hits[0].getBoundingClientRect(), b = sc.getBoundingClientRect();
     if (r.top < b.top) sc.scrollTop -= b.top - r.top + 8; else if (r.bottom > b.bottom) sc.scrollTop += r.bottom - b.bottom + 8; }
 }
