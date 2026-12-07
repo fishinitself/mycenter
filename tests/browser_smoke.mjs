@@ -492,12 +492,13 @@ try {
     }
     box.remove(); return out.join(); })()`, "recap hanging indent");
   if (hang !== "true,true") errors.push("recap hanging indent (REC-1): " + hang);
-  // PANE-2: a pane's title is nearer its own box than the pane above it
+  // PANE-2: every pane's title looks the same: the top ones on one line with the sessions' title, each as far from its
+  // own box, and nearer its own box than the pane above it
   const gaps = await ev(`(() => {
-    const turn = document.querySelector(".p-turn .ibscroll").getBoundingClientRect(), h = document.querySelector(".p-radar > .ibhead").getBoundingClientRect(),
-      box = document.querySelector(".p-radar > .ibscroll").getBoundingClientRect();
-    const above = h.top - turn.bottom, below = box.top - h.bottom;
-    return above > below + 4 || JSON.stringify([above, below]); })()`, "pane gaps");
+    const R = s => document.querySelector(s).getBoundingClientRect();
+    const turn = R(".p-turn .ibscroll"), h = R(".p-radar > .ibhead h2"), box = R(".p-radar > .ibscroll"), th = R(".p-turn > .ibhead h2"), sh = R(".colmain > .ibhead h2");
+    const above = h.top - turn.bottom, below = box.top - h.bottom, below0 = turn.top - th.bottom;
+    return above > below + 4 && Math.abs(below - below0) < 1.5 && Math.abs(th.top - sh.top) < 1.5 || JSON.stringify([above, below, below0, th.top, sh.top]); })()`, "pane gaps");
   if (gaps !== true) errors.push("pane gaps (PANE-2): " + gaps);
   // PANE-5: the layout's rules: Sessions alone in its column, at most four columns, every pane once; a move that breaks
   // them leaves the layout; moved panes stand where the layout says, and the reset brings back the first one
