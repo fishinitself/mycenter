@@ -385,6 +385,16 @@ class Skills(unittest.TestCase):
         for want in ("`polled` 0", "`errors`", "what_waits_for_me", "proves access only"):
             self.assertIn(want, part)
 
+    def test_configure_tells_radar_from_radar(self):
+        """RAD-17: after a change, the configure skill too names what Radar holds from Radar (MCP-7)."""
+        with open(os.path.join(ROOT, "skills", "configure", "SKILL.md"), encoding="utf-8") as f:
+            text = f.read()
+        head = text.split("---")[1]
+        self.assertIn("mcp__plugin_mycenter_board__what_waits_for_me", head)  # the tool is allowed
+        part = text.split("6. **Check and tell:**", 1)[1].split("\n## ", 1)[0]
+        for want in ("`polled` 0", "`errors`", "what_waits_for_me"):
+            self.assertIn(want, part)
+
 
 if __name__ == "__main__":
     unittest.main()

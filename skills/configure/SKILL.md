@@ -2,7 +2,7 @@
 name: configure
 description: Set up or change the MY CENTER board (sources such as Jira, Bitbucket, GitHub, Gmail, Exchange, calendars; mail; PRs; lists, Jira news among them; sessions; workspace), explain why the board shows something where it does, and fix source errors. Use when the user asks to configure, connect, filter, hide, show, tune or troubleshoot the board, or asks why a mail, PR or question is in some group.
 argument-hint: "[what to set up or change]"
-allowed-tools: Bash(python3 ${CLAUDE_PLUGIN_ROOT}/bin/mcconfig.py *), Read(/${CLAUDE_PLUGIN_ROOT}/**)
+allowed-tools: Bash(python3 ${CLAUDE_PLUGIN_ROOT}/bin/mcconfig.py *), Read(/${CLAUDE_PLUGIN_ROOT}/**), mcp__plugin_mycenter_board__what_waits_for_me
 ---
 
 # Configure the MY CENTER board
@@ -76,6 +76,9 @@ The user wants the board to work, not to learn its config.
 4. **Propose and ask** in plain words, with options.
 5. **Change:** one `patch` with `--base` set to the version you read, and `--test <kind>` when it touches a source. On a conflict, read the config again: the user or the settings window changed it meanwhile. `patch` replaces a whole list (`lists`, `picker`, the attention rules): read it first and send it back whole.
 6. **Check and tell:** the reply's `problems` and `test`; `status` after the next poll (within a minute or so); the `explain-*` command again for the item that started it. Then two or three lines: what changed on the board, and `undo <id>`.
+   - What the change gave on the Radar comes from the Radar: after the poll, call the board's tool `what_waits_for_me` and name or count only its rows. A connection test, `discover`, `gh` or your own look at a source is not what the Radar shows.
+   - `status` with `polled` 0: the check still runs; say so. `errors`: say what failed. Polled, no errors and no rows: nothing waits for the user now.
+   - Without the tool, give the feed's state and suggest a look at the Radar.
 
 ## Recipes
 
