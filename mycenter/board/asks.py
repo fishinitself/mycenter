@@ -287,7 +287,8 @@ def pr_session(b, lang):
     def remember(st):
         if not sid:  # None in the Claude app: the session is found by its branch and PR links
             return
-        st.setdefault("pr_sessions", {}).setdefault(pr["key"], []).append(sid)
+        sids = st.setdefault("pr_sessions", {}).setdefault(pr["key"], [])
+        sids.append(sid) if sid not in sids else None
         for k in pr["keys"]:
             sids = st.setdefault("tasks", {}).setdefault(k, [])
             sids.append(sid) if sid not in sids else None
