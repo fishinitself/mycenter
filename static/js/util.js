@@ -120,10 +120,10 @@ function menuRow(label, choices) {
     ...choices.filter(Boolean).map(([txt, go]) => el("button", {class: "cm-pick", text: txt, onclick: ev => { ev.stopPropagation(); closeChipMenu(); go(); }})));
 }
 // RAD-11g: what a click starts that is heavy (a new session) starts a moment later; the toast's Cancel stops it
-function undoToast(msg, go, ms = 3000) {
+function undoToast(msg, go, ms = 3000, cancelled) {
   const tt = $("toast"); let off = false;
   const tm = setTimeout(() => { if (!off) go(); }, ms);
-  tt.replaceChildren(el("span", {text: msg + " "}), el("button", {class: "mini-btn", text: t("cancel"), onclick: () => { off = true; clearTimeout(tm); tt.classList.remove("show"); }}));
+  tt.replaceChildren(el("span", {text: msg + " "}), el("button", {class: "mini-btn", text: t("cancel"), onclick: () => { off = true; clearTimeout(tm); tt.classList.remove("show"); if (cancelled) cancelled(); }}));
   tt.classList.remove("show"); void tt.offsetWidth; tt.classList.add("show");
   clearTimeout(toast.t); toast.t = setTimeout(() => tt.classList.remove("show"), ms);
   return () => { off = true; clearTimeout(tm); };

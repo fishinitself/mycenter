@@ -522,8 +522,14 @@ async function rsGo(o, row) {
     return;
   }
   if (g.act === "go") return openSession(g.s);
-  if (g.act === "resume") return c.ask(g.s.sid, ctx);
-  if (g.act === "new") return undoToast(t("rsMaking", o.key ? rsKey(o) : o.title), () => c.fresh(ctx));
+  // S-16: a row's resume or new session goes once: more clicks while it waits or is on its way start nothing more
+  const k = rsNews(o);
+  if (RS_FLIGHT.has(k)) return;
+  RS_FLIGHT.add(k);
+  const done = () => setTimeout(() => RS_FLIGHT.delete(k), 5000);  // and a little after: the new card takes a moment to show
+  if (g.act === "resume") return Promise.resolve(c.ask(g.s.sid, ctx)).finally(done);
+  if (g.act === "new") return undoToast(t("rsMaking", o.key ? rsKey(o) : o.title), () => Promise.resolve(c.fresh(ctx)).finally(done), 3000, () => RS_FLIGHT.delete(k));
+  RS_FLIGHT.delete(k);
 }
 function rsRow(o) {
   const link = o.url && !o.key;  // with no key, the title is the link

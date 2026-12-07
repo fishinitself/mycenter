@@ -156,6 +156,10 @@ S-15. A task queued for a session's tab that did not go in before the session we
       (not its slash commands, which are safe to apply when it comes back) move aside: its card shows them, in the
       archive and once it is live again, and each can be sent (into it if it lives, else it is resumed with it),
       copied (to give it to another session) or dropped.
+S-16. One click starts one session. The same start (the same folder, first prompt, name, or the same session resumed)
+      asked again within 30 seconds, by more clicks, a page that lags or another tab, starts nothing: it gives the
+      session the first one started. On the page, a Radar row that is starting or resuming a session takes no more
+      clicks until it is done.
 
 S-14. The board's own headless Claude runs (a recap, the Radar's check, a handoff) are not the user's sessions: Claude
       Code registers them as sessions while they run, and the board leaves out every one whose parent is the board.

@@ -546,6 +546,15 @@ try {
     head.style.width = ""; fitViewSw(); out.push(sw.classList.contains("compact"));
     return out.join(); })()`, "view switch");
   if (vsw !== "true,true,false,true,6,false") errors.push("view switch (PANE-7): " + vsw);
+  // S-16: a Radar row that starts a new session takes one click: more clicks during its countdown start nothing more
+  const once = await ev(`(async () => {
+    let n = 0; const o = {key: "ABC-7", title: "T", at: 1, rk: "f:x:7", m: {fresh: () => { n++; return Promise.resolve(); }}};
+    const tg = rsTarget; rsTarget = () => ({act: "new"});
+    rsGo(o, null); rsGo(o, null); rsGo(o, null);
+    await new Promise(r => setTimeout(r, 3300));
+    rsTarget = tg; const busy = RS_FLIGHT.has(rsNews(o)); RS_FLIGHT.delete(rsNews(o));
+    return n + "," + busy; })()`, "one start per row");
+  if (once !== "1,true") errors.push("one start per row (S-16): " + once);
   // PANE-5: the layout's rules: Sessions alone in its column, at most four columns, every pane once; a move that breaks
   // them leaves the layout; moved panes stand where the layout says, and the reset brings back the first one
   const dock = await ev(`(() => {
