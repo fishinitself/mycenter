@@ -87,6 +87,8 @@ class Feed(unittest.TestCase):
         recaps._live_sig.update({"a": "1", "b": "1", "c": "2"})
         try:
             self.assertEqual([recaps.in_work(x) for x in "abcd"], [True, False, False, False])
+            recaps._cache["a"]["at"] = 100
+            self.assertEqual((recaps.in_work("a", 90), recaps.in_work("a", 110)), (True, False))  # news after the recap: not in work
         finally:
             for x in "abc":
                 recaps._live_sig.pop(x, None)

@@ -569,6 +569,14 @@ try {
     $("cNote").value = "mine"; await new Promise(r => setTimeout(r, 150)); out.push($("cNote").value === "mine"); $("dClose").close();
     api = a0; return out.join(); })()`, "close note");
   if (cnote !== "true,true,true,true") errors.push("close note (S-17): " + cnote);
+  // REC-6: a fresh recap that waits for someone else holds the card off "waits for me" only for what had no news after it
+  const rc6 = await ev(`(() => {
+    const s0 = {entry: {id: "r6", last_text_ts: "2026-12-07T10:00:00Z"}, lane: "done", label: {code: "ready"}};
+    RECAPS.set("r6", {sid: "r6", waits: "other", at: Date.parse("2026-12-07T10:05:00Z") / 1000});
+    const pr = at => [{needs_me: true, updated: Date.parse(at) / 1000, repo: "r", id: 8, key: "k", reasons: []}];
+    const out = [sessionTurn(s0, pr("2026-12-07T10:01:00Z"), [], []).lane, sessionTurn(s0, pr("2026-12-07T10:20:00Z"), [], []).lane];
+    RECAPS.delete("r6"); return out.join(); })()`, "news after the recap");
+  if (rc6 !== "done,me") errors.push("news after the recap (REC-6): " + rc6);
   // PANE-5: the layout's rules: Sessions alone in its column, at most four columns, every pane once; a move that breaks
   // them leaves the layout; moved panes stand where the layout says, and the reset brings back the first one
   const dock = await ev(`(() => {

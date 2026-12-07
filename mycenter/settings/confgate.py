@@ -427,7 +427,7 @@ def _undo(hid, who):
     _catch_up()
     files = _hist_files()
     if hid:
-        names = [x for x in files if x.startswith(hid)]
+        names = [x for x in files if x == hid + ".json"]  # exactly: two changes in one clock tick get ids X and X1 (CFG-10)
         if not names:
             raise Refused(f"no change {hid} in the history")
         i = files.index(names[0])
