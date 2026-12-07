@@ -132,11 +132,13 @@ function setLayout(l) {
   if (LAST) { refresh.local = true; refresh().finally(() => refresh.local = false); }
   dispatchEvent(new Event("resize"));
 }
-const PANE_NODES = {};  // found once: a pane moving between columns is out of the page for a moment
+const PANE_NODES = {}, HANDLES = {};  // found once: a pane moving between columns is out of the page for a moment
 const paneNode = p => PANE_NODES[p] || (PANE_NODES[p] = p === "sessions" ? document.querySelector(".colmain") : document.querySelector(".p-" + p));
 function applyLayout() {
   const l = getLayout(), main = document.querySelector("main.cols"), off = panesOff();
   if (!main || !PANES.every(paneNode)) return;
+  // the handles too are found once: moved with the panes, they are out of the page for a moment, where an id finds nothing
+  HANDLES.row = HANDLES.row || $("rowSplit"); HANDLES.col = HANDLES.col || $("colSplit");
   const spare = [...main.querySelectorAll(":scope > aside.colinbox")], noRc = spare.some(a => a.classList.contains("no-rc"));
   const kids = [], tmpl = [], sIdx = l.findIndex(c => c[0] === "sessions"), sOn = !off.includes("sessions");
   const shown = l.filter(c => c.some(p => !off.includes(p)));
@@ -144,7 +146,7 @@ function applyLayout() {
     if (col[0] === "sessions") { kids.push(paneNode("sessions")); if (sOn) tmpl.push("minmax(0, 1fr)"); return; }
     const a = spare.shift() || el("aside", {class: "colinbox"});
     const nodes = col.map(paneNode), r = col.indexOf("recaps");
-    if (r > 0 && col[r - 1] === "radar") nodes.splice(r, 0, $("rowSplit"));  // REC-3: the handle between the Radar and the recaps under it
+    if (r > 0 && col[r - 1] === "radar") nodes.splice(r, 0, HANDLES.row);  // REC-3: the handle between the Radar and the recaps under it
     const vis = col.some(p => !off.includes(p));
     a.hidden = !vis;
     a.classList.toggle("wide", vis && shown.length === 1);  // PANE-2: the only column: its panes side by side
@@ -157,7 +159,7 @@ function applyLayout() {
   if (kids.some((n, k) => main.children[k] !== n) || main.children.length !== kids.length) main.replaceChildren(...kids);
   main.style.setProperty("--cols", tmpl.join(" ") || "minmax(0, 1fr)");
   // the width handle: on the stack nearest the sessions, on its side facing them
-  const h = $("colSplit"), near = kids.filter(n => n.tagName === "ASIDE" && !n.hidden).sort((a, b) => Math.abs(kids.indexOf(a) - sIdx) - Math.abs(kids.indexOf(b) - sIdx))[0];
+  const h = HANDLES.col, near = kids.filter(n => n.tagName === "ASIDE" && !n.hidden).sort((a, b) => Math.abs(kids.indexOf(a) - sIdx) - Math.abs(kids.indexOf(b) - sIdx))[0];
   if (h && near) { if (h.parentElement !== near) near.prepend(h); h.classList.toggle("end", near.dataset.side === "start"); }
   const rcBox = $("lRecaps") && $("lRecaps").closest(".colinbox"); if (rcBox && noRc) rcBox.classList.add("no-rc");
 }
