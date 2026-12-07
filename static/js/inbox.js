@@ -320,7 +320,7 @@ function boardPreview(p) {  // the column and the session cards (they hold the i
 }
 function pvHighlight(h, scroll) {
   PV_HL = h && (h.rks.size || h.gs.size) ? h : null;
-  const col = document.querySelector(".colinbox");
+  const col = $("lNeeds").closest(".colinbox");
   col.classList.toggle("pv-dim", !!PV_HL);
   col.querySelectorAll(".pv-hl").forEach(e => e.classList.remove("pv-hl"));
   if (!PV_HL) return;
@@ -643,7 +643,7 @@ function renderInbox() {
   const status = failed ? t("rsSourceError") : checked;
   $("ibTs").textContent = errs.length ? errs.join(" · ") : status;
   $("ibTs").title = errs.length ? errs.join("\n") : status;  // the line is cut to fit: the whole error on hover
-  document.querySelector(".colinbox").classList.toggle("pv-on", !!PREVIEW);
+  $("lNeeds").closest(".colinbox").classList.toggle("pv-on", !!PREVIEW);
   if (PV_HL) pvHighlight(PV_HL);
   if (errs.length) $("ibTs").append(" ", el("button", {class: "cc-btn", text: t("ccAsk"), title: t("ccErrTip"), onclick: () => ccLaunch(t("ccFixErr"), t("ccCtxErr", errs.join(" · ")))}));
 }

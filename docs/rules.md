@@ -951,6 +951,12 @@ PANE-3. Your turn lists every live session that waits for me, the same ones the 
         a question, a mail), with the card's reason ("PR waits for you: #850: changes requested"). In each part the
         longest waiting comes first; a row has the session's name and how long it waits; a click goes to the session.
         With none, one line says so.
+PANE-5. The panes stand in columns, in an order the user sets: a pane is moved by its title, onto another pane's upper
+        or lower half (it goes above or below it) or onto a column's edge (it makes a new column there); marks show
+        where it would go, and Esc leaves it. Sessions stands alone in its column, as it scrolls with the page; the
+        others stack in theirs and stay in view. At most four columns. The browser keeps the layout; "Reset the layout"
+        in the Panes menu brings back the first one. The columns beside Sessions share one width, set by the handle on
+        the one next to it. A narrow window keeps one column, as before.
 PANE-4. Hiding a pane only hides it: the board keeps its work. Recaps are still written (the cards show them), the Radar
         still checks its sources and counts. The choice stays in the browser; the server never hears of it.
 
