@@ -162,7 +162,8 @@ S-16. One click starts one session. The same start (the same folder, first promp
       clicks until it is done.
 S-17. Closing a session offers a note for later on what the whole session did, not only its last step: the recaps'
       model writes it as the dialog opens, in the board's language, from the session's task, its recaps in time and
-      the end of its conversation: the task, what was done (a few results, oldest first) and what is left. One call
+      the end of its conversation: the task, what was done (a few results, oldest first) and what is left; while it is
+      written, the dialog says so above the field (a few seconds). One call
       each time, its own row in Usage ("Notes on closing"). With recaps off, Claude Code's own "where it stopped".
       What the user typed meanwhile is not replaced, and a close sent while the note is being written waits for it.
       The note stays on the board: the archive, the search, and the next session for the same task ("from earlier

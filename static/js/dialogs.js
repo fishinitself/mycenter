@@ -183,11 +183,11 @@ function openClose(s) {
   $("cTab").checked = ct !== "0";
   closing = s; $("cName").textContent = s.name || "";
   const e = s.entry, box = $("cNote");
-  box.value = ""; box.placeholder = t("closeNoteMaking");
+  box.value = ""; box.placeholder = ""; $("cWait").hidden = false; box.classList.add("waiting");  // S-17: the wait is seen
   const start = box.value;
   closeNote = api("/api/close_note", {sid: e.id}).catch(() => ({})).then(r => {
     if (closing === s && box.value === start) box.value = recapNote(r) || e.away || "";
-    box.placeholder = ""; closeNote = null;
+    $("cWait").hidden = true; box.classList.remove("waiting"); closeNote = null;
   });
   $("cBg").textContent = s.bg && s.bg.length ? t("bgWillStop", s.bg.length) : "";
   $("cGo").disabled = false;

@@ -560,11 +560,11 @@ try {
     const a0 = api, out = []; let calls = 0;
     api = (p, b) => p === "/api/close_note" ? (calls++, new Promise(r => setTimeout(() => r({task: "T", done: ["D1", "D2"], left: "L"}), 50))) : a0(p, b);
     const s = {entry: {id: "cn1", last_text_ts: "2026-12-07T10:00:00Z"}, name: "N"};
-    openClose(s); out.push($("cNote").placeholder === t("closeNoteMaking")); await closeNote;
+    openClose(s); out.push(!$("cWait").hidden && $("cWait").textContent === t("closeNoteMaking")); await closeNote; out.push($("cWait").hidden);
     out.push($("cNote").value === [t("rcTask") + " T", t("rcDone"), "- D1", "- D2", t("rcNext") + " L"].join("\\n") && calls === 1); $("dClose").close();
     openClose(s); $("cNote").value = "mine"; await new Promise(r => setTimeout(r, 120)); out.push($("cNote").value === "mine"); $("dClose").close();
     api = a0; return out.join(); })()`, "close note");
-  if (cnote !== "true,true,true") errors.push("close note (S-17): " + cnote);
+  if (cnote !== "true,true,true,true") errors.push("close note (S-17): " + cnote);
   // PANE-5: the layout's rules: Sessions alone in its column, at most four columns, every pane once; a move that breaks
   // them leaves the layout; moved panes stand where the layout says, and the reset brings back the first one
   const dock = await ev(`(() => {

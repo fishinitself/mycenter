@@ -1471,3 +1471,9 @@ a.rs-title:hover { text-decoration: underline; }
 
 /* S-17: the close note is a few lines: the task, what was done, what is left */
 #cNote { min-height: 11em; }
+.cn-wait { display: flex; align-items: center; gap: 8px; margin: 2px 0 6px; color: var(--primary); font-size: 13px; }
+.cn-wait[hidden] { display: none; }
+.cn-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--primary); animation: cn-pulse 1s ease-in-out infinite; }
+@keyframes cn-pulse { 50% { opacity: .25; transform: scale(.7); } }
+@media (prefers-reduced-motion: reduce) { .cn-dot { animation: none; } }
+#cNote.waiting { opacity: .55; }  /* the note is being written: it is still the user's to type in */
