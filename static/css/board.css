@@ -1471,9 +1471,20 @@ a.rs-title:hover { text-decoration: underline; }
 
 /* S-17: the close note is a few lines: the task, what was done, what is left */
 #cNote { min-height: 11em; }
-.cn-wait { display: flex; align-items: center; gap: 8px; margin: 2px 0 6px; color: var(--primary); font-size: 13px; }
-.cn-wait[hidden] { display: none; }
-.cn-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--primary); animation: cn-pulse 1s ease-in-out infinite; }
-@keyframes cn-pulse { 50% { opacity: .25; transform: scale(.7); } }
-@media (prefers-reduced-motion: reduce) { .cn-dot { animation: none; } }
-#cNote.waiting { opacity: .55; }  /* the note is being written: it is still the user's to type in */
+/* S-17: the wait for the note, over the shut field: a spinner, the seconds, lines being drawn, "Write it myself" */
+.cn-box { position: relative; }
+.cn-box > #cNote { display: block; width: 100%; box-sizing: border-box; }  /* no gap under it: the wait covers it exactly */
+.cn-over { position: absolute; inset: 0; border-radius: 8px; background: color-mix(in srgb, var(--card) 88%, transparent);
+  display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 10px; padding: 14px; }
+.cn-over[hidden] { display: none; }
+.cn-sk { position: absolute; inset: 14px 16px auto; display: grid; gap: 9px; opacity: .5; }
+.cn-sk i { display: block; height: 10px; border-radius: 5px; background: linear-gradient(90deg, var(--line) 25%, color-mix(in srgb, var(--primary) 35%, var(--line)) 50%, var(--line) 75%);
+  background-size: 300% 100%; animation: cn-shine 1.4s linear infinite; }
+.cn-sk i:nth-child(1) { width: 55%; } .cn-sk i:nth-child(2) { width: 90%; } .cn-sk i:nth-child(3) { width: 80%; }
+@keyframes cn-shine { from { background-position: 100% 0; } to { background-position: -200% 0; } }
+.cn-msg { position: relative; display: flex; align-items: center; gap: 10px; font-size: 15px; font-weight: 600; color: var(--fg); }
+.cn-spin { width: 18px; height: 18px; border-radius: 50%; border: 2.5px solid color-mix(in srgb, var(--primary) 25%, transparent); border-top-color: var(--primary); animation: cn-turn .8s linear infinite; }
+@keyframes cn-turn { to { transform: rotate(360deg); } }
+#cWaitS { color: var(--muted); font-weight: 400; font-variant-numeric: tabular-nums; }
+.cn-over .mini { position: relative; }
+@media (prefers-reduced-motion: reduce) { .cn-sk i, .cn-spin { animation: none; } }

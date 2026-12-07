@@ -555,14 +555,18 @@ try {
     rsTarget = tg; const busy = RS_FLIGHT.has(rsNews(o)); RS_FLIGHT.delete(rsNews(o));
     return n + "," + busy; })()`, "one start per row");
   if (once !== "1,true") errors.push("one start per row (S-16): " + once);
-  // S-17: the close dialog's note: what the whole session did, written as the dialog opens; the user's words are kept
+  // S-17: the close dialog's note: the field is shut and covered while it is written; then it is the note; "Write it
+  // myself" stops waiting at once and what comes later does not replace the user's words
   const cnote = await ev(`(async () => {
     const a0 = api, out = []; let calls = 0;
-    api = (p, b) => p === "/api/close_note" ? (calls++, new Promise(r => setTimeout(() => r({task: "T", done: ["D1", "D2"], left: "L"}), 50))) : a0(p, b);
-    const s = {entry: {id: "cn1", last_text_ts: "2026-12-07T10:00:00Z"}, name: "N"};
-    openClose(s); out.push(!$("cWait").hidden && $("cWait").textContent === t("closeNoteMaking")); await closeNote; out.push($("cWait").hidden);
-    out.push($("cNote").value === [t("rcTask") + " T", t("rcDone"), "- D1", "- D2", t("rcNext") + " L"].join("\\n") && calls === 1); $("dClose").close();
-    openClose(s); $("cNote").value = "mine"; await new Promise(r => setTimeout(r, 120)); out.push($("cNote").value === "mine"); $("dClose").close();
+    api = (p, b) => p === "/api/close_note" ? (calls++, new Promise(r => setTimeout(() => r({task: "T", done: ["D1", "D2"], left: "L"}), 80))) : a0(p, b);
+    const s = {entry: {id: "cn1", last_text_ts: "2026-12-07T10:00:00Z", away: "where"}, name: "N"};
+    openClose(s); const w = $("cWait"), r = w.getBoundingClientRect(), f = $("cNote").getBoundingClientRect();
+    out.push(!w.hidden && $("cNote").readOnly && Math.abs(r.top - f.top) < 2 && Math.abs(r.height - f.height) < 2 && /\\d/.test($("cWaitS").textContent));
+    const p = closeNote; await p;
+    out.push(w.hidden && !$("cNote").readOnly && $("cNote").value === [t("rcTask") + " T", t("rcDone"), "- D1", "- D2", t("rcNext") + " L"].join("\\n") && calls === 1); $("dClose").close();
+    openClose(s); $("cSelf").click(); out.push(w.hidden && !$("cNote").readOnly && $("cNote").value === "where");
+    $("cNote").value = "mine"; await new Promise(r => setTimeout(r, 150)); out.push($("cNote").value === "mine"); $("dClose").close();
     api = a0; return out.join(); })()`, "close note");
   if (cnote !== "true,true,true,true") errors.push("close note (S-17): " + cnote);
   // PANE-5: the layout's rules: Sessions alone in its column, at most four columns, every pane once; a move that breaks
