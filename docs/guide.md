@@ -221,9 +221,10 @@ On a narrow screen the columns stack, with the Radar first.
 
 The page has four panes: **Sessions**, **Your turn**, **Radar** and **Recaps**. The Panes button in the header shows or
 hides each, and the browser remembers it; `\` hides the right ones or brings them back. **Your turn** lists the sessions
-that asked you something (a question or a permission), the longest waiting first, with how long each waits and what it
-asks; a click goes there. A session that waits only because of its pull request, question or mail is not listed: that
-item is a Radar row. With Sessions hidden, the other panes stand side by side: handy on a second monitor. Hiding a pane
+that wait for you: first those that asked you something (a question or a permission), with what they ask, then those
+that wait because of their pull request, question or mail, with the reason; the longest waiting first in each, with how
+long each waits; a click goes there. It holds the same sessions as "N waiting for you". With Sessions hidden, the other panes stand side by side. The choice is one for the whole browser: every tab of the
+board shows the same panes. Hiding a pane
 does not stop its work: recaps are still written and the Radar still checks its sources.
 
 ## Recaps
@@ -326,7 +327,7 @@ session goes on.
   bring a tab forward, nothing more.
 - **What goes to a model.** Two features ask a cheap Claude model (haiku by default), through your own Claude Code and
   account, in the background: the Radar's check reads the start of people's mail to you and of questions in issues,
-  to drop what wants nothing from you; the sessions feed reads the end of a session's conversation (your prompts and
+  to drop what wants nothing from you; the recaps read the end of a session's conversation (your prompts and
   Claude's texts, no tool output) to write its recap. Both are on by default and both go off in Settings → Radar
   (`radar.check`, `radar.recaps`). Nothing else leaves the computer, apart from the board's own calls to the sources
   you set up.
