@@ -363,7 +363,8 @@ session goes on.
   `/plugin` → Marketplaces → mycenter → Enable auto-update. By hand: `/plugin marketplace update mycenter`, then
   `/plugin update mycenter@mycenter`. A running board moves to the new version with the next Claude Code session's
   start, or at once with **Restart now** in the strip it shows while a newer version is installed. ⚙ Settings shows
-  the version that runs, how it was installed, and whether auto-update is off.
+  the version that runs, how it was installed, and whether auto-update is off. An open page loads anew by itself
+  when the board starts on a new version (not while a window is open or a search is typed).
 - **Switching channel:** remove the marketplace (`/plugin marketplace remove mycenter`) and add it again with or
   without `#release`.
 - **From a clone:** `git checkout release` (or stay on `main`), `git pull`, start `server.py` again.

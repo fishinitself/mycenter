@@ -499,6 +499,15 @@ try {
     const above = h.top - turn.bottom, below = box.top - h.bottom, below0 = turn.top - th.bottom;
     return above > below + 4 && Math.abs(below - below0) < 1.5 && Math.abs(th.top - sh.top) < 1.5 || JSON.stringify([above, below, below0, th.top, sh.top]); })()`, "pane gaps");
   if (gaps !== true) errors.push("pane gaps (PANE-2): " + gaps);
+  // CFG-17: the page loads anew when the board answers with another version; not while a window is open
+  const follow = await ev(`(async () => {
+    const was = PAGE_VER, rl = pageReload; let n = 0; pageReload = () => n++;
+    PAGE_VER = "0.0.0-older"; await verCheck(); const moved = n;
+    $("dNew").showModal(); await verCheck(); const held = n; $("dNew").close();
+    PAGE_VER = null; await verCheck(); const first = PAGE_VER && n === held;  // the first look only learns the version
+    PAGE_VER = was; pageReload = rl;
+    return [moved, held, first].join(); })()`, "page follows the board");
+  if (follow !== "1,1,true") errors.push("page follows the board (CFG-17): " + follow);
   // PANE-5: the layout's rules: Sessions alone in its column, at most four columns, every pane once; a move that breaks
   // them leaves the layout; moved panes stand where the layout says, and the reset brings back the first one
   const dock = await ev(`(() => {
