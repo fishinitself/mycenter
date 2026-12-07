@@ -478,16 +478,27 @@ try {
     setSide(true); out.push(panesOff().length);
     return out.join("|"); })()`, "panes");
   if (panes !== "false,true,true,radar|false,true|false|off,false|0") errors.push("panes (PANE-1, PANE-2): " + panes);
-  // PANE-3: Your turn: only the sessions' own questions and permissions, the longest waiting first; none: one line
+  // PANE-2: Sessions hidden, then shown again, in every view: the cards (or the map) come back with their size
+  for (const v of ["huge", "big", "small", "list", "fit", "map"]) {
+    await ev(`setView("${v}"); setPanes(["sessions"])`, "hide sessions " + v); await sleep(300);
+    await ev(`setPanes([])`, "show sessions " + v); await sleep(400);
+    const back = await ev(`(() => { const n = document.querySelector("#lSess > *"); if (!n) return "none"; const r = n.getBoundingClientRect(); return r.width > 0 && r.height > 0 || JSON.stringify(r); })()`, "sessions back " + v);
+    if (back !== true && back !== "none") errors.push(`sessions back in ${v} (PANE-2): ${back}`);
+  }
+  await ev(`setView("big")`, "view back");
+  // PANE-3: Your turn: every waiting session, the count's too: first their own questions and permissions, then those
+  // waiting for an object of their card with its reason; the longest waiting first in each; none: one line
   const turn = await ev(`(() => {
-    const now = Date.now() / 1000, mk = (id, code, ago, text) => ({entry: {id, title: id, last_text: text}, name: id, lane: "me", label: {code}, status_since: now - ago});
-    renderTurn([mk("new", "permission", 60, "Run it?"), mk("pr", "pr_waits", 900, ""), mk("old", "question", 600, "Which one?")]);
+    const now = Date.now() / 1000, mk = (id, label, ago, text) => ({entry: {id, title: id, last_text: text}, name: id, lane: "me", label, status_since: now - ago});
+    const pr = {code: "pr_waits", arg: "#5: changes requested"};
+    renderTurn([mk("new", {code: "permission"}, 60, "Run it?"), mk("pr", pr, 900, ""), mk("old", {code: "question"}, 600, "Which one?")]);
     const rows = [...document.querySelectorAll("#lTurn .tr-row")].map(r => r.querySelector(".tr-n").textContent + ":" + (r.querySelector(".tr-q") || {}).textContent);
+    const want = ["old:Which one?", "new:Run it?", "pr:" + labelText(pr)].join();
     const n = $("nTurn").textContent;
     renderTurn([]); const empty = $("lTurn").textContent === t("turnEmpty");
     renderTurn(WAITING);
-    return rows.join() + "|" + n + "|" + empty; })()`, "your turn");
-  if (turn !== "old:Which one?,new:Run it?|2|true") errors.push("your turn (PANE-3): " + turn);
+    return (rows.join() === want || rows.join()) + "|" + n + "|" + empty; })()`, "your turn");
+  if (turn !== "true|3|true") errors.push("your turn (PANE-3): " + turn);
   const tabs = await ev("openSettings().then(() => SCHEMA.map(x => x.tab))", "open settings") || [];
   if (tabs.length < 5) errors.push("settings tabs: " + JSON.stringify(tabs));
   for (const tab of tabs) { await ev(`STAB = ${JSON.stringify(tab)}; drawSettings()`, "settings tab " + tab); await sleep(150); }

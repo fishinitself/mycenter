@@ -945,11 +945,12 @@ PANE-1. The page has four panes: Sessions, Your turn, Radar and Recaps. The Pane
 PANE-2. Sessions are on the left; Your turn, Radar and Recaps one under another on the right. With Sessions hidden the
         others stand side by side over the width (a narrow window keeps them one under another); with the right panes
         all hidden the sessions take the width.
-PANE-3. Your turn lists the live sessions whose own turn is mine: a question or a permission they ask. A session counted
-        only for an object of its card (a pull request, a question, a mail: M-8) is not listed: that object is the
-        Radar's row (RAD-7), so one thing to do is shown once. The longest waiting comes first; a row has the session's
-        name, how long it waits and what it asks (as CARD-33 says it); a click goes to the session. With none, one
-        line says so. The count "N wait for you" stays the cards' (M-8, CARD-33), so it can be larger.
+PANE-3. Your turn lists every live session that waits for me, the same ones the count "N wait for you" counts (M-8,
+        CARD-33), so the two never disagree. First those that ask me something themselves (a question, a permission),
+        with what they ask (as CARD-33 says it); then those that wait only for an object of their card (a pull request,
+        a question, a mail), with the card's reason ("PR waits for you: #850: changes requested"). In each part the
+        longest waiting comes first; a row has the session's name and how long it waits; a click goes to the session.
+        With none, one line says so.
 PANE-4. Hiding a pane only hides it: the board keeps its work. Recaps are still written (the cards show them), the Radar
         still checks its sources and counts. The choice stays in the browser; the server never hears of it.
 

@@ -140,7 +140,7 @@ function syncKids(box, want) {
 // a click goes to the session; the order is the cards'
 let WAITING = [];
 function waitAsk(s) {
-  const rc = RECAPS.get(s.entry.id);
+  const rc = typeof RECAPS === "undefined" ? null : RECAPS.get(s.entry.id);
   if (rc && rc.waits === "user" && rc.next) return rc.next;
   const p = (nowText(s.entry, "me") || "").split(/\n\s*\n/).filter(x => x.trim()).pop() || "";
   return p.replace(/[*_`#>]/g, "").replace(/\s+/g, " ").trim();
@@ -152,18 +152,20 @@ function waitingMenu(anchor) {
     el("span", {class: "wm-n", text: waitName(s)}), el("span", {class: "wm-q", text: cutTo(waitAsk(s), 140)})), () => goTo(s)])]);
   if (CHIP_MENU) CHIP_MENU.menu.classList.add("wm-menu");
 }
-// PANE-3: Your turn: the live sessions whose own turn is mine (a question, a permission; not an object of the card: that
-// one is the Radar's row), the longest waiting first, each with how long it waits and what it asks; a click goes there
+// PANE-3: Your turn: every session that waits for me, as the count over the cards says (M-8): first those that ask me
+// something themselves (a question, a permission), then those that wait for an object of their card (its pull request,
+// question or mail: the reason in place of the question); in each part the longest waiting first; a click goes there
 function renderTurn(ss) {
-  const now = Date.now() / 1000;
-  const own = ss.filter(s => !/_waits$/.test((s.label || {}).code || "")).sort((a, b) => (a.status_since || 0) - (b.status_since || 0));
-  const rows = own.map(s => [s, waitName(s), ago(Math.max(0, now - (s.status_since || now))), cutTo(waitAsk(s), 240)]);
+  const now = Date.now() / 1000, byObj = s => /_waits$/.test((s.label || {}).code || ""), since = (a, b) => (a.status_since || 0) - (b.status_since || 0);
+  const row = (s, q, obj) => [s, waitName(s), ago(Math.max(0, now - (s.status_since || now))), cutTo(q, 240), obj];
+  const rows = [...ss.filter(s => !byObj(s)).sort(since).map(s => row(s, waitAsk(s), false)),
+                ...ss.filter(byObj).sort(since).map(s => row(s, labelText(s.label), true))];
   const sig = LANG + "|" + JSON.stringify(rows.map(r => [r[0].entry.id, ...r.slice(1)]));
   const box = $("lTurn");
-  $("nTurn").textContent = own.length || "";
+  $("nTurn").textContent = rows.length || "";
   if (box.dataset.sig === sig) return;
   box.dataset.sig = sig;
-  box.replaceChildren(...(rows.length ? rows.map(([s, name, age, q]) => el("div", {class: "tr-row", title: t("turnTip"), onclick: () => goTo(s)},
+  box.replaceChildren(...(rows.length ? rows.map(([s, name, age, q, obj]) => el("div", {class: "tr-row" + (obj ? " tr-obj" : ""), title: t("turnTip"), onclick: () => goTo(s)},
     el("span", {class: "dot"}), el("span", {class: "tr-n", text: name}), el("span", {class: "tr-t", text: age}), q ? el("span", {class: "tr-q", text: q}) : null))
     : [el("div", {class: "tr-empty", text: t("turnEmpty")})]));
 }
