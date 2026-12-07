@@ -277,13 +277,13 @@ try {
     const items = [{sid: "a1", name: "Board", task: "Radar", done: "PR 407", next: "Check it", at: now - 60, live: true, earlier: [{at: now - 900, done: "Tests"}]},
                    {sid: "b2", name: "Docker", task: "Images", done: "Built", next: "", at: now - 3600, live: false, earlier: []}];
     renderRecaps(items, live);
-    const pane = !document.querySelector(".colinbox").classList.contains("no-rc"), n = $("nRecaps").textContent;
+    const pane = !document.documentElement.classList.contains("rc-empty"), n = $("nRecaps").textContent;
     let rows = [...document.querySelectorAll("#lRecaps .rc-item")];
     const lines = rows[0].querySelectorAll(".rc-l").length + "/" + rows[1].querySelectorAll(".rc-l").length;
     rows[0].querySelector(".rc-more").click();
     const earlier = [...document.querySelectorAll("#lRecaps .rc-e")].map(x => x.textContent.split(" ").pop()).join();
     rows = [...document.querySelectorAll("#lRecaps .rc-item")]; rows.forEach(x => x.querySelector(".rc-name").click());
-    renderRecaps([], live); const gone = document.querySelector(".colinbox").classList.contains("no-rc");
+    renderRecaps([], live); const gone = document.documentElement.classList.contains("rc-empty");
     goTo = g0; openSession = o0; RC_OPEN.clear();
     return [calls.join(), lines, pane, n, earlier, gone].join("|"); })()`, "sessions feed");
   if (feed !== "go a1,resume b2|3/2|true|2|Tests|true") errors.push("sessions feed (REC-3, REC-4): " + feed);
@@ -508,6 +508,33 @@ try {
     PAGE_VER = was; pageReload = rl;
     return [moved, held, first].join(); })()`, "page follows the board");
   if (follow !== "1,1,true") errors.push("page follows the board (CFG-17): " + follow);
+  // PANE-6: handles unseen until the pointer is on them; one between two stacked panes trades their heights (the
+  // column's height stays), one between two columns of panes trades their widths; a double click forgets them
+  const split = await ev(`(() => {
+    const out = [], P = (type, x, y) => new PointerEvent(type, {clientX: x, clientY: y, button: 0, bubbles: true});
+    localStorage.removeItem("mc.paneh"); localStorage.removeItem("mc.colw"); setLayout(null);
+    const ps = document.querySelector(".p-radar").previousElementSibling;
+    out.push(ps.classList.contains("psplit") && getComputedStyle(ps, "::after").backgroundColor === "rgba(0, 0, 0, 0)");
+    const T = document.querySelector(".p-turn"), Rd = document.querySelector(".p-radar"), H = n => n.getBoundingClientRect().height;
+    const t0 = H(T), r0 = H(Rd), b = ps.getBoundingClientRect(), x = b.x + 20, y = b.y + 5;
+    ps.dispatchEvent(P("pointerdown", x, y)); dispatchEvent(P("pointermove", x, y + 40)); dispatchEvent(P("pointerup", x, y + 40));
+    const t1 = H(T), r1 = H(Rd), b2 = ps.getBoundingClientRect();  // then the column is the window's height: a drag trades
+    ps.dispatchEvent(P("pointerdown", x, b2.y + 5)); dispatchEvent(P("pointermove", x, b2.y - 15)); dispatchEvent(P("pointerup", x, b2.y - 15));
+    const t2 = H(T), r2 = H(Rd);
+    out.push(Math.abs(t1 - t0 - 40) < 2 && Math.abs(t1 - t2 - 20) < 2 && Math.abs(r2 - r1 - 20) < 2 || JSON.stringify([t0, t1, t2, r0, r1, r2]));
+    out.push(!!(JSON.parse(localStorage.getItem("mc.paneh") || "{}")).turn);
+    ps.dispatchEvent(new MouseEvent("dblclick", {bubbles: true})); out.push(localStorage.getItem("mc.paneh"));
+    setLayout(layoutMove(getLayout(), "radar", {newCol: 2}));
+    const asides = [...document.querySelectorAll("main.cols > aside")].filter(n => !n.hidden), cs = asides[1].querySelector(":scope > .csplit");
+    const W = () => asides.map(n => Math.round(n.getBoundingClientRect().width)), w0 = W(), c = cs.getBoundingClientRect();
+    cs.dispatchEvent(P("pointerdown", c.x + 5, c.y + 100)); dispatchEvent(P("pointermove", c.x + 35, c.y + 100)); dispatchEvent(P("pointerup", c.x + 35, c.y + 100));
+    const w1 = W();
+    out.push(Math.abs(w1[0] - w0[0] - 30) < 2 && Math.abs(w0[1] - w1[1] - 30) < 2 || JSON.stringify([w0, w1]));
+    out.push([...document.querySelectorAll(".csplit")].filter(n => n.getClientRects().length).length);
+    cs.dispatchEvent(new MouseEvent("dblclick", {bubbles: true})); out.push(localStorage.getItem("mc.colw"));
+    setLayout(null);
+    return out.join("|"); })()`, "splitters");
+  if (split !== "true|true|true||true|2|") errors.push("splitters (PANE-6): " + split);
   // PANE-5: the layout's rules: Sessions alone in its column, at most four columns, every pane once; a move that breaks
   // them leaves the layout; moved panes stand where the layout says, and the reset brings back the first one
   const dock = await ev(`(() => {
@@ -523,8 +550,8 @@ try {
     const r = $("lNeeds").getBoundingClientRect(), s = document.querySelector(".colmain").getBoundingClientRect();
     out.push(r.right <= s.left);
     setLayout(null); out.push(localStorage.getItem("mc.layout"));
-    const cs = $("colSplit"), rs = $("rowSplit");  // the handles came back with the panes (an id finds them)
-    out.push(!!cs && cs.getClientRects().length > 0 && !!rs && rs.parentElement === document.querySelector(".p-radar").parentElement);
+    const cs = document.querySelector("main.cols > aside > .csplit"), ps = document.querySelector(".p-radar").previousElementSibling;  // the handles came back with the panes
+    out.push(!!cs && cs.getClientRects().length > 0 && !!ps && ps.classList.contains("psplit"));
     out.push([...document.querySelector("main.cols").children].filter(n => n.tagName === "ASIDE" && !n.hidden).length);
     return out.join("|"); })()`, "dock");
   if (dock !== '[["sessions"],["turn","recaps"],["radar"]]|[["sessions"],["recaps","turn","radar"]]|true|[["turn","radar","recaps"],["sessions"]]|[["turn"],["sessions"],["radar"],["recaps"]]|p-radar,S,p-turn+p-recaps|true||true|1')

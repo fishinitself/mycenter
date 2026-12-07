@@ -909,8 +909,7 @@ REC-2. A live session is recapped when its turn has ended and it has said someth
        since its last recap, at most once in five minutes. The model reads its first prompt, the end of its
        conversation (my prompts and its texts, no tools) and its last recap. Several sessions go in one call, in the
        background; a failed call is tried again when the session next says something new.
-REC-3. The feed is its own pane under the Radar, with its title; the handle between them sets its height (a double
-       click: the default). It is in time, newest on top, and keeps seven days: one entry per session, its newest
+REC-3. The recaps are their own pane (PANE-1), with its title; the handles set its size (PANE-6). It is in time, newest on top, and keeps seven days: one entry per session, its newest
        recap, with when, the session's name and color, and the three lines. A click on an entry goes to the session
        (CARD-14); one of a closed session resumes it.
 REC-5. A live session's card shows its newest recap on top, when it has one (each line with a flat mark of one color: a
@@ -962,6 +961,12 @@ PANE-5. The panes stand in columns, in an order the user sets: a pane is moved b
         others stack in theirs and stay in view. At most four columns. The browser keeps the layout; "Reset the layout"
         in the Panes menu brings back the first one. The columns beside Sessions share one width, set by the handle on
         the one next to it. A narrow window keeps one column, as before.
+PANE-6. Handles stand between every two shown columns and between every two shown panes of a column, unseen until the
+        pointer is on them. Dragging one shares the room of the two beside it and leaves the rest: two columns of panes
+        trade width, a column beside Sessions takes its width from them (they keep a minimum); two stacked panes trade
+        height, and once a column has a height set, its last shown pane takes the rest. The browser keeps the sizes; a
+        double click on a handle gives the two beside it their own sizes back. Sessions moves like any pane: over the
+        body of another column, it goes to that column's nearer side.
 PANE-4. Hiding a pane only hides it: the board keeps its work. Recaps are still written (the cards show them), the Radar
         still checks its sources and counts. The choice stays in the browser; the server never hears of it.
 

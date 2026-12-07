@@ -881,11 +881,12 @@ main.cols { max-width: none; display: grid; grid-template-columns: var(--cols, m
 main.cols { padding-bottom: 8px; }
 .colinbox { position: sticky; top: calc(var(--hdr, 90px) + 8px); max-height: calc(100vh - var(--hdr, 90px) - 16px); display: flex; flex-direction: column; min-width: 0; }
 /* the handle between the columns, in the gap left of the Radar: drag to set its width, double-click for the default */
-.colsplit { position: absolute; left: -14px; top: 0; bottom: 0; width: 10px; cursor: col-resize; z-index: 1; touch-action: none; }
-.colsplit.end { left: auto; right: -14px; }  /* a stack left of the sessions: its handle on its right */
+/* PANE-6: the handles between columns and between stacked panes: unseen until the pointer is on them */
+.csplit { position: absolute; left: -14px; top: 0; bottom: 0; width: 10px; cursor: col-resize; z-index: 2; touch-action: none; }
+.colmain { position: relative; }
 .colinbox[hidden] { display: none; }
-.colsplit::after { content: ""; position: absolute; left: 4px; top: 8px; bottom: 8px; width: 2px; border-radius: 2px; background: transparent; transition: background .15s; }
-.colsplit:hover::after, .colsplit.drag::after { background: color-mix(in srgb, var(--primary) 70%, transparent); }
+.csplit::after { content: ""; position: absolute; left: 4px; top: 8px; bottom: 8px; width: 2px; border-radius: 2px; background: transparent; transition: background .15s; }
+.csplit:hover::after, .csplit.drag::after, .psplit:hover::after, .psplit.drag::after { background: color-mix(in srgb, var(--primary) 70%, transparent); }
 :root.col-drag, :root.col-drag * { cursor: col-resize !important; user-select: none !important; }
 /* the title row sits on the page like the sessions title; only the list is a panel */
 .ibscroll { margin-top: 11px; overflow-y: auto; min-height: 0; overscroll-behavior: contain;  /* level with the first cards (#lSess pads 8px for the current tab's frame; its title row is 3px taller) */
@@ -1027,7 +1028,7 @@ a.rs-title:hover { text-decoration: underline; }
 /* PANE-2: a pane's title belongs to its own box: room above it, from the pane before, and less below it (the first
    pane's box keeps its 11px, level with the first cards) */
 .colinbox:not(.wide) > .pane ~ .pane { margin-top: 24px; }
-.colinbox:not(.wide) > .rowsplit + .pane { margin-top: 12px; }
+.colinbox:not(.wide) > .psplit + .pane { margin-top: 4px; }
 /* PANE-2: every pane's title looks the same: on the line of the sessions' title (its row is taller: "+ session"), and
    the same room down to its own box */
 .colmain > .ibhead, .colinbox .ibhead { align-items: center; min-height: 32px; }  /* centred in one height: what else the row holds moves no title */
@@ -1036,11 +1037,11 @@ a.rs-title:hover { text-decoration: underline; }
 .colinbox .pane > .ibscroll { margin-top: 8px; }  /* as far as the first cards from the sessions title; the first box level with them */
 .colinbox > .p-recaps { flex: 0 1 auto; min-height: 120px; }
 .colinbox .rcscroll { flex: 0 1 var(--rch, 34vh); min-height: 60px; }
-.colinbox.no-rc .p-recaps, .colinbox.no-rc .rowsplit { display: none; }
+:root.rc-empty .p-recaps { display: none; }
 /* PANE-1, PANE-2: a hidden pane takes no room; with the Radar hidden the recaps take its room; with Sessions hidden the
    others stand side by side over the width (a narrow window keeps them one under another) */
 :root[data-off~="turn"] .p-turn, :root[data-off~="radar"] .p-radar, :root[data-off~="recaps"] .p-recaps,
-:root[data-off~="radar"] .rowsplit, :root[data-off~="recaps"] .rowsplit, :root[data-off~="sessions"] .colmain, :root[data-off~="sessions"] .colsplit { display: none; }
+:root[data-off~="sessions"] .colmain { display: none; }
 :root[data-off~="radar"] .colinbox > .p-recaps { flex: 1 1 auto; }
 :root[data-off~="radar"] .colinbox > .p-turn { flex-shrink: 0; }  /* no Radar: Your turn shows its rows (up to its own cap), the recaps take the rest */
 :root[data-off~="radar"] .colinbox .rcscroll { flex: 1 1 auto; }
@@ -1050,7 +1051,7 @@ a.rs-title:hover { text-decoration: underline; }
   .colinbox.wide > .pane { flex: 1 1 0; min-height: 0; }
   .colinbox.wide .rcscroll { flex: 0 1 auto; }
   .colinbox.wide .turnscroll { max-height: none; flex: 0 1 auto; }
-  .colinbox.wide .rowsplit { display: none; }
+  .colinbox.wide .psplit { display: none; }
 }
 /* PANE-3: Your turn: the sessions whose own turn is mine, a row each; none: one line */
 .turnscroll { max-height: 26vh; flex: 0 1 auto; }
@@ -1070,9 +1071,13 @@ a.rs-title:hover { text-decoration: underline; }
 .drop-mark { position: fixed; z-index: 50; border-radius: 3px; background: var(--primary); box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary) 30%, transparent); pointer-events: none; }
 .drop-mark[hidden] { display: none; }
 .pm-i { display: inline-flex; gap: 8px; } .pm-c { display: inline-block; width: 1em; color: var(--primary); }
-.rowsplit { flex: none; height: 10px; margin: 4px 0 0; cursor: row-resize; position: relative; touch-action: none; }
-.rowsplit::after { content: ""; position: absolute; left: 8px; right: 8px; top: 4px; height: 2px; border-radius: 2px; background: var(--line); transition: background .15s; }
-.rowsplit:hover::after, .rowsplit.drag::after { background: color-mix(in srgb, var(--primary) 70%, transparent); }
+.psplit { flex: none; height: 14px; margin: 6px 0 0; cursor: row-resize; position: relative; touch-action: none; }
+.psplit::after { content: ""; position: absolute; left: 8px; right: 8px; top: 6px; height: 2px; border-radius: 2px; background: transparent; transition: background .15s; }
+.colinbox:not(.wide) > .psplit + .pane { margin-top: 0; }
+/* a pane given a height, or taking the rest: its list fills it, whatever its own size was */
+.colinbox > .pane.sized, .colinbox > .pane.fill { min-height: 80px; }
+.colinbox.sized { height: calc(100vh - var(--hdr, 90px) - 16px); }
+.pane.sized > .ibscroll, .pane.fill > .ibscroll { flex: 1 1 auto; max-height: none; min-height: 0; }
 :root.row-drag, :root.row-drag * { cursor: row-resize !important; user-select: none !important; }
 .rc { padding: 4px 2px; }
 .rc-item { border-left: 3px solid var(--line); padding: 4px 8px; margin: 0 0 6px; border-radius: 4px; cursor: pointer; font-size: 12.5px; line-height: 1.35; }
@@ -1093,7 +1098,7 @@ a.rs-title:hover { text-decoration: underline; }
 .ib-age { flex: none; color: var(--muted); font-size: 11.5px; }
 .card.lane-me { border-color: color-mix(in srgb, var(--me) 45%, var(--line)); background: color-mix(in srgb, var(--me) 5%, var(--card)); }
 .card:not(.open) .pr-block .q-quote { --lines: 2; }
-@media (max-width: 1000px) { main.cols { grid-template-columns: minmax(0, 1fr); } .colinbox { position: static; max-height: none; order: -1; } .colsplit { display: none; } }
+@media (max-width: 1000px) { main.cols { grid-template-columns: minmax(0, 1fr); } .colinbox { position: static; max-height: none; order: -1; } .csplit, .psplit { display: none; } .colinbox.sized { height: auto; } .colinbox > .pane { flex: none !important; } }
 @media (max-width: 640px) {
   header { gap: 6px; padding: 8px 12px; }
   header h1 { flex: 1; margin-right: 0; }

@@ -50,42 +50,8 @@ function ibwClamp(px) {  // between a usable minimum and half of the columns' wi
   const cols = document.querySelector("main.cols");
   return Math.round(Math.max(IBW_MIN, Math.min(px, (cols ? cols.clientWidth : innerWidth) / 2)));
 }
-(function colSplit() {
-  const h = $("colSplit"), cols = document.querySelector("main.cols");
-  if (!h || !cols) return;
+(function ibwLoad() {  // an older board's one width of the right column: the default width of a stack beside the sessions
   try { const w = +localStorage.getItem("mc.ibw"); if (w) document.documentElement.style.setProperty("--ibw", ibwClamp(w) + "px"); } catch (_) {}
-  h.addEventListener("pointerdown", ev => {
-    ev.preventDefault(); h.setPointerCapture(ev.pointerId); h.classList.add("drag"); document.documentElement.classList.add("col-drag");
-    const r = h.parentElement.getBoundingClientRect(), end = h.classList.contains("end");  // end: the stack is left of the sessions
-    const w = x => ibwClamp((end ? x - r.left : r.right - x) - 9);  // 9: half the gap
-    const move = e => document.documentElement.style.setProperty("--ibw", w(e.clientX) + "px");
-    const up = e => { h.releasePointerCapture(ev.pointerId); h.classList.remove("drag"); document.documentElement.classList.remove("col-drag");
-      h.removeEventListener("pointermove", move); h.removeEventListener("pointerup", up);
-      setIbw(w(e.clientX)); };
-    h.addEventListener("pointermove", move); h.addEventListener("pointerup", up);
-  });
-  h.addEventListener("dblclick", () => setIbw(null));
-  window.addEventListener("resize", () => {  // a narrower window: the column keeps to half of it
-    const w = parseFloat(document.documentElement.style.getPropertyValue("--ibw"));
-    if (w) document.documentElement.style.setProperty("--ibw", ibwClamp(w) + "px");
-  });
-})();
-// REC-3: the handle between the Radar and the sessions feed: drag to set the feed's height, double-click for the default
-(function rowSplit() {
-  const h = $("rowSplit"), root = document.documentElement;
-  if (!h) return;
-  const clamp = v => Math.max(100, Math.min(innerHeight * 0.75, v));
-  try { const v = +localStorage.getItem("mc.rch"); if (v) root.style.setProperty("--rch", clamp(v) + "px"); } catch (_) {}
-  h.addEventListener("pointerdown", ev => {
-    ev.preventDefault(); h.setPointerCapture(ev.pointerId); h.classList.add("drag"); root.classList.add("row-drag");
-    const bottom = h.closest(".colinbox").getBoundingClientRect().bottom;
-    const move = e => root.style.setProperty("--rch", clamp(bottom - e.clientY - 40) + "px");  // 40: the feed's title
-    const up = e => { h.releasePointerCapture(ev.pointerId); h.classList.remove("drag"); root.classList.remove("row-drag");
-      h.removeEventListener("pointermove", move); h.removeEventListener("pointerup", up);
-      try { localStorage.setItem("mc.rch", String(Math.round(clamp(bottom - e.clientY - 40)))); } catch (_) {} };
-    h.addEventListener("pointermove", move); h.addEventListener("pointerup", up);
-  });
-  h.addEventListener("dblclick", () => { root.style.removeProperty("--rch"); try { localStorage.removeItem("mc.rch"); } catch (_) {} });
 })();
 // PANE-1: four panes, each shown or hidden from the Panes menu, one at least shown; the browser keeps the choice (the
 // hidden ones in mc.panes); the backslash key hides the right ones or brings them back
@@ -134,35 +100,117 @@ function setLayout(l) {
 }
 const PANE_NODES = {}, HANDLES = {};  // found once: a pane moving between columns is out of the page for a moment
 const paneNode = p => PANE_NODES[p] || (PANE_NODES[p] = p === "sessions" ? document.querySelector(".colmain") : document.querySelector(".p-" + p));
+// PANE-6: the sizes the handles set, kept by the browser: a column's width (mc.colw, by the panes it holds) and a
+// stacked pane's height (mc.paneh); a double click on a handle forgets the two it sets
+const SPLIT_MIN = 80, COL_MIN = IBW_MIN, SESS_MIN = 360;
+function sizes(k) { try { return JSON.parse(localStorage.getItem(k)) || {}; } catch (_) { return {}; } }
+function setSizes(k, v) { try { if (Object.keys(v).length) localStorage.setItem(k, JSON.stringify(v)); else localStorage.removeItem(k); } catch (_) {} }
+const colKey = col => col.join("+");
+function handle(key, cls, tip) {  // one element per place, kept: a handle is out of the page while the panes move
+  if (!HANDLES[key]) { HANDLES[key] = el("div", {class: cls, title: t(tip)}); HANDLES[key].dataset.i18nTitle = tip; }
+  return HANDLES[key];
+}
+function shownPanes(col) {
+  const off = panesOff(), rcEmpty = document.documentElement.classList.contains("rc-empty");
+  return col.filter(p => !off.includes(p) && !(p === "recaps" && rcEmpty));
+}
 function applyLayout() {
   const l = getLayout(), main = document.querySelector("main.cols"), off = panesOff();
   if (!main || !PANES.every(paneNode)) return;
-  // the handles too are found once: moved with the panes, they are out of the page for a moment, where an id finds nothing
-  HANDLES.row = HANDLES.row || $("rowSplit"); HANDLES.col = HANDLES.col || $("colSplit");
-  const spare = [...main.querySelectorAll(":scope > aside.colinbox")], noRc = spare.some(a => a.classList.contains("no-rc"));
-  const kids = [], tmpl = [], sIdx = l.findIndex(c => c[0] === "sessions"), sOn = !off.includes("sessions");
-  const shown = l.filter(c => c.some(p => !off.includes(p)));
+  const spare = [...main.querySelectorAll(":scope > aside.colinbox")], heights = sizes("mc.paneh");
+  const kids = [], sIdx = l.findIndex(c => c[0] === "sessions"), sOn = !off.includes("sessions");
+  const shown = l.filter(c => shownPanes(c).length);
   l.forEach((col, i) => {
-    if (col[0] === "sessions") { kids.push(paneNode("sessions")); if (sOn) tmpl.push("minmax(0, 1fr)"); return; }
-    const a = spare.shift() || el("aside", {class: "colinbox"});
-    const nodes = col.map(paneNode), r = col.indexOf("recaps");
-    if (r > 0 && col[r - 1] === "radar") nodes.splice(r, 0, HANDLES.row);  // REC-3: the handle between the Radar and the recaps under it
-    const vis = col.some(p => !off.includes(p));
-    a.hidden = !vis;
-    a.classList.toggle("wide", vis && shown.length === 1);  // PANE-2: the only column: its panes side by side
-    a.classList.remove("no-rc");
+    if (col[0] === "sessions") { kids.push(paneNode("sessions")); return; }
+    const a = spare.shift() || el("aside", {class: "colinbox"}), vp = shownPanes(col), wide = vp.length > 0 && shown.length === 1;
+    const nodes = [];
+    col.forEach(p => {  // a handle above each shown pane but the first
+      if (vp.indexOf(p) > 0) { const hk = "row:" + vp[vp.indexOf(p) - 1] + "|" + p; nodes.push(handle(hk, "psplit", "rowSplitTip")); HANDLES[hk].dataset.a = vp[vp.indexOf(p) - 1]; HANDLES[hk].dataset.b = p; }
+      nodes.push(paneNode(p));
+    });
+    a.hidden = !vp.length;
+    a.classList.toggle("wide", wide);  // PANE-2: the only column: its panes side by side
+    a.dataset.col = colKey(col);
     if ([...a.children].some((n, k) => n !== nodes[k]) || a.children.length !== nodes.length) a.replaceChildren(...nodes);
-    if (vis) tmpl.push(sOn && shown.length > 1 ? "var(--ibw, minmax(300px, 20%))" : "minmax(0, 1fr)");
+    // heights: none set, the panes' own; some set, those hold and the last shown pane takes the rest
+    const sized = !wide && vp.some((p, k) => k < vp.length - 1 && heights[p]);
+    a.classList.toggle("sized", sized);  // a column with heights set is the window's height: the last pane takes what is left
+    for (const p of col) {
+      const n = paneNode(p), k = vp.indexOf(p), last = k === vp.length - 1, h = !wide && k >= 0 && !last && heights[p];
+      n.classList.toggle("sized", !!h); n.classList.toggle("fill", sized && last);
+      n.style.flex = h ? `0 1 ${h}px` : sized && last ? "1 1 0" : "";
+    }
     kids.push(a);
     a.dataset.side = i < sIdx ? "start" : "end";
   });
   if (kids.some((n, k) => main.children[k] !== n) || main.children.length !== kids.length) main.replaceChildren(...kids);
-  main.style.setProperty("--cols", tmpl.join(" ") || "minmax(0, 1fr)");
-  // the width handle: on the stack nearest the sessions, on its side facing them
-  const h = HANDLES.col, near = kids.filter(n => n.tagName === "ASIDE" && !n.hidden).sort((a, b) => Math.abs(kids.indexOf(a) - sIdx) - Math.abs(kids.indexOf(b) - sIdx))[0];
-  if (h && near) { if (h.parentElement !== near) near.prepend(h); h.classList.toggle("end", near.dataset.side === "start"); }
-  const rcBox = $("lRecaps") && $("lRecaps").closest(".colinbox"); if (rcBox && noRc) rcBox.classList.add("no-rc");
+  // a handle on the left of each shown column but the first: it sets the widths of the two it stands between
+  const vis = kids.filter(n => n.tagName !== "ASIDE" ? sOn : !n.hidden);
+  vis.forEach((n, k) => {
+    const hk = "col:" + k;
+    if (k === 0) return;
+    const h = handle(hk, "csplit", "colSplitTip");
+    if (h.parentElement !== n) n.prepend(h);
+  });
+  for (const [hk, h] of Object.entries(HANDLES)) if (hk.startsWith("col:") && +hk.slice(4) >= vis.length) h.remove();
+  colTemplate();
 }
+function colTemplate() {  // PANE-6: the grid's columns from the widths set; Sessions takes the rest
+  const l = getLayout(), off = panesOff(), main = document.querySelector("main.cols"), w = sizes("mc.colw"), sOn = !off.includes("sessions");
+  const shown = l.filter(c => c[0] === "sessions" ? sOn : shownPanes(c).length);
+  const tmpl = shown.map(c => c[0] === "sessions" ? "minmax(0, 1fr)"
+    : sOn && shown.length > 1 ? (w[colKey(c)] ? w[colKey(c)] + "px" : "var(--ibw, minmax(300px, 20%))") : `minmax(0, ${w[colKey(c)] || 300}fr)`);
+  main.style.setProperty("--cols", tmpl.join(" ") || "minmax(0, 1fr)");
+}
+// PANE-6: dragging a handle: the two panes (or columns) beside it share their room, the rest stays as it is
+function splitDrag(ev, h) {
+  if (ev.button !== 0) return;
+  ev.preventDefault();
+  const row = h.classList.contains("psplit"), root = document.documentElement;
+  let set, save;
+  if (row) {
+    const A = paneNode(h.dataset.a), Bn = paneNode(h.dataset.b), vp = shownPanes(getLayout().find(c => c.includes(h.dataset.a)) || []);
+    // the first drag in a column holds every pane at the height it has: from then on only the two beside the handle change
+    const hs0 = sizes("mc.paneh"), last = vp[vp.length - 1];
+    if (!vp.some(p => p !== last && hs0[p])) { for (const p of vp) if (p !== last) hs0[p] = Math.round(paneNode(p).getBoundingClientRect().height); setSizes("mc.paneh", hs0); applyLayout(); }
+    const ra = A.getBoundingClientRect().height, rb = Bn.getBoundingClientRect().height, lastB = last === h.dataset.b;
+    const pick = dy => { const a = Math.round(Math.max(SPLIT_MIN, Math.min(ra + rb - SPLIT_MIN, ra + dy))); return [a, ra + rb - a]; };
+    set = dy => { const [a, b] = pick(dy); A.parentElement.classList.add("sized"); A.style.flex = `0 1 ${a}px`; A.classList.add("sized"); if (lastB) { Bn.style.flex = "1 1 0"; Bn.classList.add("fill"); } else { Bn.style.flex = `0 1 ${b}px`; Bn.classList.add("sized"); } };
+    save = dy => { const [a, b] = pick(dy), hs = sizes("mc.paneh"); hs[h.dataset.a] = a; if (lastB) delete hs[h.dataset.b]; else hs[h.dataset.b] = b; setSizes("mc.paneh", hs); applyLayout(); };
+  } else {
+    const R = h.parentElement, L = R.previousElementSibling && [...R.parentElement.children].slice(0, [...R.parentElement.children].indexOf(R)).reverse().find(n => n.getClientRects().length);
+    if (!L) return;
+    const rl = L.getBoundingClientRect().width, rr = R.getBoundingClientRect().width, main = R.parentElement.getBoundingClientRect().width;
+    const lS = L.classList.contains("colmain"), rS = R.classList.contains("colmain"), w0 = sizes("mc.colw");
+    const others = [...R.parentElement.children].filter(n => n !== L && n !== R && n.tagName === "ASIDE" && !n.hidden).reduce((s, n) => s + n.getBoundingClientRect().width + 18, 0);
+    const room = lS || rS ? main - others - SESS_MIN - 18 : rl + rr;  // a stack beside the sessions leaves them their minimum
+    const pick = dx => {
+      if (rS) return [Math.round(Math.max(COL_MIN, Math.min(room, rl + dx))), null];
+      if (lS) return [null, Math.round(Math.max(COL_MIN, Math.min(room, rr - dx)))];
+      const a = Math.round(Math.max(COL_MIN, Math.min(rl + rr - COL_MIN, rl + dx))); return [a, rl + rr - a];
+    };
+    const widths = dx => { const [a, b] = pick(dx), w = {...w0}; if (a !== null) w[L.dataset.col] = a; if (b !== null) w[R.dataset.col] = b; return w; };
+    set = dx => { setSizes("mc.colw", widths(dx)); colTemplate(); };
+    save = dx => { setSizes("mc.colw", widths(dx)); colTemplate(); };
+  }
+  h.classList.add("drag"); root.classList.add(row ? "row-drag" : "col-drag");
+  const x0 = ev.clientX, y0 = ev.clientY, d = e => row ? e.clientY - y0 : e.clientX - x0;
+  const move = e => set(d(e));
+  const up = e => { removeEventListener("pointermove", move); removeEventListener("pointerup", up); h.classList.remove("drag"); root.classList.remove("row-drag", "col-drag");
+    save(d(e)); dispatchEvent(new Event("resize")); };
+  addEventListener("pointermove", move); addEventListener("pointerup", up);
+}
+function splitReset(h) {  // a double click: the two beside the handle go back to their own sizes
+  if (h.classList.contains("psplit")) { const hs = sizes("mc.paneh"); delete hs[h.dataset.a]; delete hs[h.dataset.b]; setSizes("mc.paneh", hs); applyLayout(); }
+  else {
+    const R = h.parentElement, w = sizes("mc.colw");
+    for (const n of R.parentElement.children) if (n === R || n.nextElementSibling === R) delete w[n.dataset.col];
+    setSizes("mc.colw", w); setIbw(null); colTemplate();
+  }
+  dispatchEvent(new Event("resize"));
+}
+document.addEventListener("pointerdown", ev => { const h = ev.target.closest(".psplit, .csplit"); if (h && innerWidth > 1000) splitDrag(ev, h); });
+document.addEventListener("dblclick", ev => { const h = ev.target.closest(".psplit, .csplit"); if (h) splitReset(h); });
 // PANE-5: a pane is moved by its title; the marks show where it would go; Esc or a drop outside leaves it
 function paneDrag(ev, p) {
   if (ev.button !== 0 || ev.target.closest("button, a, input") || innerWidth <= 1000) return;
@@ -177,7 +225,14 @@ function paneDrag(ev, p) {
       const r = node.getBoundingClientRect();
       zones.push({to: {newCol: i}, x: r.left - 9, y: r.top, h: Math.min(r.height, innerHeight - r.top), v: true, hit: (x, y) => x >= r.left - 18 && x < r.left + 28 && y >= r.top && y <= r.bottom});
       zones.push({to: {newCol: i + 1}, x: r.right + 9, y: r.top, h: Math.min(r.height, innerHeight - r.top), v: true, hit: (x, y) => x > r.right - 28 && x <= r.right + 18 && y >= r.top && y <= r.bottom});
-      if (col[0] === "sessions" || p === "sessions") return;
+      // over the body of a column that cannot take the pane in it: the nearer side of that column
+      if (col[0] === "sessions" || p === "sessions") {
+        if (col.includes(p)) return;
+        const mid = r.left + r.width / 2;
+        zones.push({to: {newCol: i}, x: r.left - 9, y: r.top, h: Math.min(r.height, innerHeight - r.top), v: true, late: true, hit: (x, y) => x >= r.left && x < mid && y >= r.top && y <= r.bottom});
+        zones.push({to: {newCol: i + 1}, x: r.right + 9, y: r.top, h: Math.min(r.height, innerHeight - r.top), v: true, late: true, hit: (x, y) => x >= mid && x <= r.right && y >= r.top && y <= r.bottom});
+        return;
+      }
       col.forEach((q, k) => {
         const n = paneNode(q); if (q === p || off.includes(q) || !n.getClientRects().length) return;
         const b = n.getBoundingClientRect(), mid = b.top + b.height / 2;
@@ -192,7 +247,7 @@ function paneDrag(ev, p) {
       on = true; build(); document.documentElement.classList.add("pane-drag");
       mark = el("div", {class: "drop-mark"}); document.body.append(mark); paneNode(p).classList.add("dragging");
     }
-    best = zones.find(z => z.hit(e.clientX, e.clientY)) || null;
+    best = zones.find(z => !z.late && z.hit(e.clientX, e.clientY)) || zones.find(z => z.late && z.hit(e.clientX, e.clientY)) || null;
     mark.hidden = !best;
     if (best) Object.assign(mark.style, best.v ? {left: best.x - 2 + "px", top: best.y + "px", width: "4px", height: best.h + "px"}
                                                 : {left: best.x + "px", top: best.y + "px", width: best.w + "px", height: "4px"});

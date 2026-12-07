@@ -224,7 +224,9 @@ hides each, and the browser remembers it; `\` hides the right ones or brings the
 that wait for you: first those that asked you something (a question or a permission), with what they ask, then those
 that wait because of their pull request, question or mail, with the reason; the longest waiting first in each, with how
 long each waits; a click goes there. It holds the same sessions as "N waiting for you". Drag a pane by its title to move it: onto another pane to go above or below it, or to a column's edge to make a new
-column (Sessions stays alone in its column); "Reset the layout" in the menu puts them back. With Sessions hidden and
+column (Sessions stays alone in its column); "Reset the layout" in the menu puts them back.
+The handles between the columns and between the panes of a column (they show under the pointer) share the room of the
+two beside them; a double click gives the two their own sizes back. With Sessions hidden and
 the others in one column, they stand side by side. The choice is one for the whole browser: every tab of the
 board shows the same panes. Hiding a pane
 does not stop its work: recaps are still written and the Radar still checks its sources.

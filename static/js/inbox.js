@@ -653,7 +653,7 @@ function renderInbox() {
 // session (a closed one is resumed), as a click on its card does (CARD-14)
 const RC_OPEN = new Set();
 function renderRecaps(all, live) {
-  const box = $("lRecaps"), aside = box.closest(".colinbox"), w = qWords();
+  const box = $("lRecaps"), w = qWords();
   const byId = new Map(live.map(s => [s.entry.id, s])), now = Date.now() / 1000;
   // REC-1: a search narrows the feed as it narrows the cards: a live session's recap when its card is found, a closed
   // one's when its words are
@@ -662,7 +662,8 @@ function renderRecaps(all, live) {
   const sig = LANG + w.join(" ") + JSON.stringify(items.map(x => [x.sid, x.at, x.live, RC_OPEN.has(x.sid)])) + Math.floor(Date.now() / 60000);
   if (box.dataset.sig === sig) return;  // drawn again only when it changed: a node taken out under a press loses the click
   box.dataset.sig = sig;
-  if (aside) aside.classList.toggle("no-rc", !all.length);
+  const empty = !all.length;  // no recaps at all: their pane takes no room (PANE-6: the handles around it go too)
+  if (document.documentElement.classList.contains("rc-empty") !== empty) { document.documentElement.classList.toggle("rc-empty", empty); applyLayout(); }
   $("nRecaps").textContent = items.length;
   if (!items.length) return box.replaceChildren(...(all.length ? [el("div", {class: "empty", text: t("nothingFound")})] : []));
   const hm = at => new Date(at * 1000).toLocaleTimeString(LANG, {hour: "2-digit", minute: "2-digit"});
