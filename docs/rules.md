@@ -158,8 +158,8 @@ S-15. A task queued for a session's tab that did not go in before the session we
       copied (to give it to another session) or dropped.
 S-16. One click starts one session. The same start (the same folder, first prompt, name, or the same session resumed)
       asked again within 30 seconds, by more clicks, a page that lags or another tab, starts nothing: it gives the
-      session the first one started. On the page, a Radar row that is starting or resuming a session takes no more
-      clicks until it is done.
+      session the first one started. On the page, a Radar row that is resuming a session takes no more clicks
+      until it is done (a row never starts a new session on a click: RAD-11g).
 S-17. Closing a session offers a note for later on what the whole session did, not only its last step: the recaps'
       model writes it as the dialog opens, in the board's language, from the session's task, its recaps in time and
       the end of its conversation: the task, what was done (a few results, oldest first) and what is left; while it is
@@ -193,6 +193,9 @@ W-1. The board picks the session in this order:
 W-1a. Every way the board takes an object into a session sends the context and the task, whichever session it is:
       a new one, one sent to, a closed one resumed for the object. Only "Go to the session" sends nothing: it shows
       the session as it is.
+W-1b. An object no session works on (a message with no key, say) may be about the work of the same person's other
+      object: their latest row of the last three days that a live session works on. That session is a guess: offered
+      first in the row's menu, with why ("the same person also wrote about …"), never sent to without the user's pick.
 W-2. A mention is not enough to pick a session (M-2): only a session that works on the object.
 W-3. The object's context is built by the board from the source's facts: the object's identity and link, why it is
      taken now (its reasons: "build failed: sonar", "unanswered threads: 1 (alice)"), and what the task needs (the
@@ -853,8 +856,11 @@ RAD-11g. A row is one line: the action's icon, the key, the title and the age. W
         on the row always takes it to its session with the row's task (W-1a), as a click on a card goes to its session
         (CARD-14): the live session that works on it is handed the task and gone to (once for each state of the row: a
         second click on the same row only goes there, something new on it sends the task again); else a closed one
-        resumed with the task; else a new session with the task, started a moment later with a Cancel in
-        the toast. The row's tip says beforehand what its click does and with which session. A row counts as handed
+        resumed with the task. A click acts at once only where the session is sure (W-1); where it is a guess (W-1b),
+        several are alike, or none works on the object, the click opens the menu, the guess first, and a new session is
+        one of its choices, never started by the click alone (one work is not split into two sessions). Under the
+        pointer the row shows where its click goes (→ a live session, ↻ a closed one, ⋯ the choice); its tip says it
+        in words. A row counts as handed
         over only once the task went: after a failed send the next click sends it again. Handed over, it is kept with
         the session that got the task: a later click goes to that session while it lives, even when another one ranks
         first now (that one gets the task from the menu). A text for a live session's

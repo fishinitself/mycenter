@@ -157,8 +157,8 @@ try {
   })()`, "radar task");
   if (task !== "ask s1 true, new true") errors.push("the Radar's menu and the task (W-1a, W-3): " + task);
   // RAD-11g: a row's click goes to its session with the task: live (handed it once a state, and once at a time: the second
-  // click while the first is on its way sends nothing), closed (resumed with it), new (a moment later, with Cancel); a
-  // meeting is joined; nowhere to go opens the menu
+  // click while the first is on its way sends nothing), closed (resumed with it); no session: the menu, never a new
+  // session on the click alone; a meeting is joined; nowhere to go opens the menu
   const rsClicks = await ev(`(() => {
     const calls = [], os = openSession, ut = undoToast, wo = window.open;
     openSession = s => { calls.push("go " + s.sid); return Promise.resolve(true); };
@@ -175,7 +175,7 @@ try {
     click(row({faded: "done", m: m([{sid: "d", live: false}])})); const menu = !!document.querySelector(".cm-menu"); closeChipMenu();
     document.querySelectorAll(".rs-row").forEach(r => r.isConnected && r.parentNode === document.body && r.remove());
     return new Promise(res => setTimeout(() => { openSession = os; undoToast = ut; window.open = wo; res(calls.join(", ") + " | " + menu); }, 50)); })()`, "radar clicks");
-  if (rsClicks !== "ask a true, ask e false, ask c false, soon, new true, join https://meet/x, go a, go e | true") errors.push("radar clicks (RAD-11g): " + rsClicks);
+  if (rsClicks !== "ask a true, ask e false, ask c false, join https://meet/x, go a, go e | true") errors.push("radar clicks (RAD-11g): " + rsClicks);
   // RAD-11g: a task handed over is remembered with its session: a later click goes to that one, though another one now
   // ranks first; with that one gone, the best one is handed the task
   const rsTo = await ev(`(async () => {
@@ -546,12 +546,12 @@ try {
     head.style.width = ""; fitViewSw(); out.push(sw.classList.contains("compact"));
     return out.join(); })()`, "view switch");
   if (vsw !== "true,true,false,true,6,false") errors.push("view switch (PANE-7): " + vsw);
-  // S-16: a Radar row that starts a new session takes one click: more clicks during its countdown start nothing more
+  // S-16: a Radar row that resumes a session takes one click: more clicks while it is on its way resume nothing more
   const once = await ev(`(async () => {
-    let n = 0; const o = {key: "ABC-7", title: "T", at: 1, rk: "f:x:7", m: {fresh: () => { n++; return Promise.resolve(); }}};
-    const tg = rsTarget; rsTarget = () => ({act: "new"});
+    let n = 0; const o = {key: "ABC-7", title: "T", at: 1, rk: "f:x:7", m: {ask: () => { n++; return new Promise(r => setTimeout(r, 300)); }}};
+    const tg = rsTarget; rsTarget = () => ({act: "resume", s: {sid: "z"}});
     rsGo(o, null); rsGo(o, null); rsGo(o, null);
-    await new Promise(r => setTimeout(r, 3300));
+    await new Promise(r => setTimeout(r, 500));
     rsTarget = tg; const busy = RS_FLIGHT.has(rsNews(o)); RS_FLIGHT.delete(rsNews(o));
     return n + "," + busy; })()`, "one start per row");
   if (once !== "1,true") errors.push("one start per row (S-16): " + once);
@@ -577,6 +577,22 @@ try {
     const out = [sessionTurn(s0, pr("2026-12-07T10:01:00Z"), [], []).lane, sessionTurn(s0, pr("2026-12-07T10:20:00Z"), [], []).lane];
     RECAPS.delete("r6"); return out.join(); })()`, "news after the recap");
   if (rc6 !== "done,me") errors.push("news after the recap (REC-6): " + rc6);
+  // RAD-11g, W-1b: a row no session works on opens the menu (no new session on a click); a row of the same person as a
+  // row a live session works on offers that session first, as a guess; under the pointer the row says where it goes
+  const guess = await ev(`(() => {
+    const L0 = LAST; const live = {sid: "s405", name: "PAY-405 keys", live: true, rank: 3};
+    const mailRow = {kind: "mail", did: "m:1", key: null, title: "Refund incidents", who: "Leo Novak", at: 1000, m: {sessions: [live], ask: () => 1, fresh: () => 1}};
+    const slackRow = {kind: "slack", did: "f:slack:2", key: "@Leo Novak", title: "did you see my mail?", who: "@Leo Novak", at: 1200, m: {sessions: [], ask: () => 1, fresh: () => 1}};
+    const other = {kind: "slack", did: "f:slack:3", key: "#payments", title: "alert", who: "Maya", at: 1200, m: {sessions: [], ask: () => 1, fresh: () => 1}};
+    const rr = radarRows; radarRows = () => [mailRow, slackRow, other];
+    const out = [rsTarget(slackRow).act + ":" + (rsTarget(slackRow).s || {}).sid, rsTarget(other).act, rsTarget(mailRow).act,
+      rsTo(slackRow).textContent.startsWith("? "), rsTo(other).textContent.startsWith("⋯"), rsTo(mailRow).textContent.startsWith("→ ")];
+    const b = document.createElement("div"); document.body.append(b); rsMenu(slackRow, b);
+    const items = [...document.querySelectorAll(".cm-menu .cm-item")].map(x => x.firstChild.textContent);
+    out.push(items.indexOf(t("rsSendSession", "PAY-405 keys")) >= 0 && items.indexOf(t("rsSendSession", "PAY-405 keys")) < items.indexOf(t("rsNewSession")));
+    closeChipMenu(); b.remove(); radarRows = rr; LAST = L0;
+    return out.join(); })()`, "radar click");
+  if (guess !== "guess:s405,menu,send,true,true,true,true") errors.push("radar click (RAD-11g, W-1b): " + guess);
   // PANE-5: the layout's rules: Sessions alone in its column, at most four columns, every pane once; a move that breaks
   // them leaves the layout; moved panes stand where the layout says, and the reset brings back the first one
   const dock = await ev(`(() => {
