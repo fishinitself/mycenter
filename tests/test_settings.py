@@ -157,6 +157,16 @@ class ConfGate(unittest.TestCase):
         paths = {p["path"] for p in probs}
         self.assertTrue({"mail.robot_patterns", "jira[0].url"} <= paths)
 
+    def test_undo_the_change_named_in_one_tick(self):  # CFG-10: two changes in one clock tick (Windows): each undone as named
+        from unittest import mock
+        with mock.patch.object(self.g.time, "time", return_value=1_800_000_000.123456):
+            self.g.patch({"theme": "dark"}, "dark theme")
+            self.g.patch({"theme": "light"}, "light theme")
+        h = self.g.history()
+        self.assertNotEqual(h[0]["id"], h[1]["id"])
+        self.g.undo(h[1]["id"])  # before "dark theme": no theme, not the state before "light theme"
+        self.assertNotIn("theme", config.user_config())
+
     def test_history_undo(self):  # CFG-10: any change can be undone
         self.g.patch({"theme": "dark"}, "dark theme")
         self.g.patch({"theme": "light"}, "light theme")
@@ -291,3 +301,41 @@ class Versions(unittest.TestCase):
             self.assertTrue(adds, doc)
             self.assertEqual(set(adds), {"fishinitself/mycenter#release"}, doc)
 
+
+class Usage(unittest.TestCase):
+    """CFG-16: each of the board's own model calls is counted under its purpose; the sum by purpose, today and 7 days."""
+    def setUp(self):
+        from mycenter.services import usage
+        self.u = usage
+        try:
+            os.remove(usage.path())
+        except OSError:
+            pass
+
+    def answer(self, cost, out=10):
+        return {"total_cost_usd": cost, "usage": {"input_tokens": 5, "output_tokens": out, "cache_creation_input_tokens": 100,
+                                                  "cache_read_input_tokens": 1000}, "modelUsage": {"claude-haiku-5-5": {}}}
+
+    def test_summary(self):
+        now = time.time()
+        self.u.record("recaps", self.answer(0.01), now - 60)
+        self.u.record("recaps", self.answer(0.02), now - 3 * 86400)
+        self.u.record("radar_check", self.answer(0.005), now - 60)
+        self.u.record("recaps", self.answer(1.0), now - 40 * 86400)  # past the 30 days kept: dropped
+        s = self.u.summary(now)
+        rows = {r["purpose"]: r for r in s["rows"]}
+        self.assertEqual(rows["recaps"]["today"], {"calls": 1, "tokens": 115, "cache_read": 1000, "cost": 0.01})
+        self.assertEqual(rows["recaps"]["week"]["calls"], 2)
+        self.assertEqual(rows["handoff"]["week"]["calls"], 0)
+        self.assertEqual(s["total"]["today"]["calls"], 2)
+        with open(self.u.path()) as f:
+            self.assertEqual(len(f.readlines()), 3)
+
+    def test_a_call_is_counted_under_its_purpose(self):
+        from unittest import mock
+        from mycenter.services import connections
+        done = mock.Mock(returncode=0, stdout=json.dumps({**self.answer(0.003), "result": "ok"}), stderr="")
+        with mock.patch.object(connections.subprocess, "run", return_value=done):
+            self.assertEqual(connections.claude.ask("hi", "haiku", 10, purpose="lists"), ("ok", 0.003))
+        rows = {r["purpose"]: r for r in self.u.summary()["rows"]}
+        self.assertEqual(rows["lists"]["today"]["calls"], 1)

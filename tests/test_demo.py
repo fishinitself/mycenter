@@ -209,6 +209,15 @@ class Tools(unittest.TestCase):
             cls.sc = json.load(f)
         cls.gh, cls.tc = demo_cli.GH(cls.sc, time.time()), demo_cli.TC(cls.sc, time.time(), "http://127.0.0.1:1")
 
+    def test_claude_stand_in(self):
+        """DEMO-4: the demo's claude makes the closing note from the recaps it is sent, and answers nothing else."""
+        from mycenter.board import demo_cli, recaps
+        text = recaps.close_prompt("Review PR 221", [{"done": "Read the diff", "next": "comment"}, {"done": "Posted three findings", "next": "your OK"}], "", "English")
+        out, code = demo_cli.Claude().run(["-p", "--model", "haiku", text])
+        note = json.loads(json.loads(out)["result"])
+        self.assertEqual((code, note["done"], note["left"]), (0, ["Read the diff", "Posted three findings"], "your OK"))
+        self.assertEqual(demo_cli.Claude().run(["-p", "--model", "haiku", "Recap these sessions"])[1], 1)
+
     def gql(self, query, **v):
         args = ["api", "graphql", "-f", "query=" + query] + [x for k, val in v.items() for x in ("-f", f"{k}={val}")]
         out, code = self.gh.run(args)

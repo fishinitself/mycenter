@@ -163,6 +163,22 @@ reaches no tab of yours. The world is `demo/scenario.json`; times in it are rela
 
 ## What it shows
 
+![The map: the release session in focus, the tasks and the pull request it works on, and the sessions that share them](images/map.png)
+
+<table><tr>
+<td width="30%"><img src="images/radar.png" alt="Your turn and the Radar: the sessions that wait for you, and what else needs you, in time"></td>
+<td><img src="images/small.png" alt="Twelve sessions in the small view: four at work, three waiting for an answer, the rest done"></td>
+</tr></table>
+
+The pictures are the [demo](#demo): a made-up team, nobody's real work.
+
+- **Using it.** Keys 1–6 switch the view: huge, big, small, list, the map of links, fill the screen. A click on a card
+  goes to the session's tab; a right click or ⋯ opens its menu: reply, show on the map, note, rename, color, snooze,
+  close. A click on a Radar row takes it to its session: the one already on it gets the task, or a new one starts;
+  below the timeline, folded tails: In work, Others review, Later, Waiting long, Not an action, Seen. On the right,
+  the recaps: each session's latest recap, newest on top, "+N" for its earlier steps. Each session can ask the
+  board who already works on an issue, go to that session, or see what waits for you ([Tools for the
+  sessions](#tools-for-the-sessions)).
 - **Live sessions.** Read from `~/.claude/sessions/<pid>.json`, the Claude Code registry with name, status and cwd. Each card also shows:
   - the tail of the session transcript: Claude's last reply, its `away_summary` ("where we stopped"), PR links, branch, and the task keys it mentions;
   - a lane: **waits for me** (Claude asks a question or waits for a tool permission), **done**, or **working**.
@@ -182,10 +198,12 @@ None of them moves when the system asks for reduced motion.
 
 ## Layout
 
-The page has two columns, so it rarely needs vertical scrolling:
-- **Left: Claude sessions.** All live sessions in one grid of same-size cards; a 1920 px screen fits four in a row. Cards follow the order of the tabs in iTerm2; the others (Terminal, tmux, the Claude app) come after, in the order they started. A card does not move when its session's state changes: a session that waits for you is marked by a red frame and dot. The card of the active terminal tab has a frame. A click on a card goes to its session; a right click, or the ⋯ that shows on hover, opens its menu (open in Claude, reply, show on the map, note, rename, color, link a task, properties, snooze, close); the fold mark ▸ opens a card. The views are on the buttons in the header and on the keys 1–6: huge, big, small, list, the map, and fill the screen. The archive is below, collapsed.
+At first the page has three columns, so it rarely needs vertical scrolling: **Your turn** and the **Radar** on the
+left (what waits for you), **Claude sessions** in the middle (the work), **Recaps** on the right (what was done). The
+panes can be moved, sized and hidden ([Panes](#panes)).
+- **Middle: Claude sessions.** All live sessions in one grid of same-size cards; a 1920 px screen fits four in a row. Cards follow the order of the tabs in iTerm2; the others (Terminal, tmux, the Claude app) come after, in the order they started. A card does not move when its session's state changes: a session that waits for you is marked by a red frame and dot. The card of the active terminal tab has a frame. A click on a card goes to its session; a right click, or the ⋯ that shows on hover, opens its menu (open in Claude, reply, show on the map, note, rename, color, link a task, properties, snooze, close); the fold mark ▸ opens a card. The views are on the buttons at the right of the sessions' title and on the keys 1–6 (a narrow sessions column shows only the view in use; its menu has the rest): huge, big, small, list, the map, and fill the screen. The archive is below, collapsed.
 - **The map (key 5).** One session (or task, or PR) in focus and its links, drawn as a flower: the focus in the middle, its tasks and PRs branching out to both sides, the other sessions that share them beyond. At the top the navigator: a tile for each live session in the cards' order; the focus is outlined, the sessions linked to it are lit, a waiting one pulses; a click on a tile puts that session in focus. Under it the trail of earlier focuses; a click on one goes back. The focus also follows the session of iTerm2's current tab by itself, even when iTerm2 is behind, so a map on a second screen follows your work; ◎ on a node or "focus" in its menu puts it in focus by hand. The legend in the corner names the two kinds of line (works on it: solid blue; mentions it: grey dots; that another session works on a mentioned task shows by that session's solid line to it); a click on one hides or shows those links. The pointer over a node or a line lights it and what it links. A click on a session node goes to the session; a task or PR has its usual menu. The map is as tall as the focus, the wheel scrolls the page; zoom with a pinch, Ctrl/⌘ and the wheel, + and − or the buttons in the corner, move by dragging the free space; "fit" shows the whole focus.
-- **Right: Radar.** A narrow column. At the top is a strip in time of what needs you now, newest on top, like a feed:
+- **Left: Radar**, under Your turn. A strip in time of what needs you now, newest on top, like a feed:
   - meetings of today above the "now" line, a running one at it;
   - what a list finds urgent: a question in Jira, a GitHub issue, Slack or Linear that waits for me;
   - pull requests of people that wait for my review, and my PRs that wait for me;
@@ -193,17 +211,31 @@ The page has two columns, so it rarely needs vertical scrolling:
 
   Each object is one line at the time of its last event, with a dot in its action's color (answer, review, my PR, message, meeting); the pointer on a line shows who and why. A click takes the line to its session: the live one that works on it, handed the task; else a closed one, resumed with the task; else a new session, started three seconds later with a Cancel in the toast. A meeting is joined instead. A right click, or the ⋯ on hover, opens the line's menu: why it is here, open it, the sessions, snooze in one line, seen. A scale marks the last hour, today, yesterday and the days of the week; the strip goes back a week. What is done or marked seen stays in its place, faded, until it passes the strip's end; what still waits after a week goes to the tail "Waiting long".
 
-  Under the strip, folded tails of what left it: In work (a live session works on it and waits for someone else, by its recap), Others review (a review someone else already took on, or asked of a team), Later (snoozed until a time), Waiting long (still waits, older than the strip), Not an action (the model check found nothing asked of you; correct it there with "Always wait for me"), Seen. Nothing else: what wants nothing from you is not on the Radar.
+  Under the strip, folded tails of what left it: In work (a live session works on it and waits for someone else, by its recap written after the object's last news), Others review (a review someone else already took on, or asked of a team), Later (snoozed until a time), Waiting long (still waits, older than the strip), Not an action (the model check found nothing asked of you; correct it there with "Always wait for me"), Seen. Nothing else: what wants nothing from you is not on the Radar.
 
   **An object a live session works on** (a question, PR, mail or list item with its issue key) is shown inside that session's card, and stays on the Radar's strip with a mark in the session's color; its menu has the session's button. A session works on a task when it is named after it (its name, branch or first word), created or changed it in Jira (a create, edit, comment or transition the session made), or you linked them; "Make it this session's task" in a task's ⋯ menu links it by hand. Objects that are only information stay in the lists: "for information", notifications from robots and noise. A rule for all lists decides over both: "me" puts an object into the card or the strip, "fyi" and "hide" keep it out.
 
-**The width of the columns** is yours to set: drag the handle between them (the Radar takes from 260 px to half the width), and double-click it for the default. The browser remembers it.
+**The width of the columns** is yours to set: drag the handle between two of them (a column of panes takes at least 260 px, Sessions keep 360 px), and double-click it for the default. The browser remembers it.
 
-On a narrow screen the columns stack, with the Radar first.
+On a narrow screen the columns stack, the panes first.
 
-## Sessions feed and recaps
+## Panes
 
-Under the Radar, in its own pane, the **sessions feed**: a cheap model (haiku by default, `radar.model`) writes a recap of
+The page has four panes: **Sessions**, **Your turn**, **Radar** and **Recaps**. The Panes button in the header shows or
+hides each, and the browser remembers it; `\` hides all but Sessions or brings them back. **Your turn** lists the sessions
+that wait for you: first those that asked you something (a question or a permission), with what they ask, then those
+that wait because of their pull request, question or mail, with the reason; the longest waiting first in each, with how
+long each waits; a click goes there. It holds the same sessions as "N waiting for you". Drag a pane by its title to move it: onto another pane to go above or below it, or to a column's edge to make a new
+column (Sessions stays alone in its column); "Reset the layout" in the menu puts them back.
+The handles between the columns and between the panes of a column (they show under the pointer) share the room of the
+two beside them; a double click gives the two their own sizes back. With Sessions hidden and
+the others in one column, they stand side by side. The choice is one for the whole browser: every tab of the
+board shows the same panes. Hiding a pane
+does not stop its work: recaps are still written and the Radar still checks its sources.
+
+## Recaps
+
+In its own pane, **Recaps**: a cheap model (haiku by default, `radar.model`) writes a recap of
 each live session in three lines, each with a flat mark: a crosshair for the task, a check for what was done, a question
 mark for what is next. A session is recapped when its turn ends with something new, at most once in five minutes. The
 feed keeps one entry per session, newest on top; "+N" opens its earlier steps. A click goes to the session (a closed one
@@ -301,7 +333,7 @@ session goes on.
   bring a tab forward, nothing more.
 - **What goes to a model.** Two features ask a cheap Claude model (haiku by default), through your own Claude Code and
   account, in the background: the Radar's check reads the start of people's mail to you and of questions in issues,
-  to drop what wants nothing from you; the sessions feed reads the end of a session's conversation (your prompts and
+  to drop what wants nothing from you; the recaps read the end of a session's conversation (your prompts and
   Claude's texts, no tool output) to write its recap. Both are on by default and both go off in Settings → Radar
   (`radar.check`, `radar.recaps`). Nothing else leaves the computer, apart from the board's own calls to the sources
   you set up.
@@ -335,7 +367,8 @@ session goes on.
   `/plugin` → Marketplaces → mycenter → Enable auto-update. By hand: `/plugin marketplace update mycenter`, then
   `/plugin update mycenter@mycenter`. A running board moves to the new version with the next Claude Code session's
   start, or at once with **Restart now** in the strip it shows while a newer version is installed. ⚙ Settings shows
-  the version that runs, how it was installed, and whether auto-update is off.
+  the version that runs, how it was installed, and whether auto-update is off. An open page loads anew by itself
+  when the board starts on a new version (not while a window is open or a search is typed).
 - **Switching channel:** remove the marketplace (`/plugin marketplace remove mycenter`) and add it again with or
   without `#release`.
 - **From a clone:** `git checkout release` (or stay on `main`), `git pull`, start `server.py` again.

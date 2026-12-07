@@ -182,7 +182,7 @@ FEED = feed.register(feed.Feed("calendar", poll=lambda: poll(), enabled=lambda: 
 - `/api/config` lists such feeds in `feeds`.
 - The page draws them with no code of its own (`loadFeeds`, `ibFeed`):
   - urgent items become lines on the Radar's strip (the server decides which: `board/radar.py`);
-  - every other group becomes a pill under the feed's name.
+  - every other group is for information and stays off the Radar.
 - A new feed brings only its texts: `feed_<name>`, `fg_<name>_<group>`.
 - "Ask Claude" on an item (`POST /api/feed/ask`) opens a session in a local clone when the item names a `repo` (`owner/repo` on GitHub); otherwise the user picks the folder.
 - `sig` changes when the item has news, which brings a dismissed item back.

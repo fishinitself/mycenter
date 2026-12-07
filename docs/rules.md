@@ -156,6 +156,19 @@ S-15. A task queued for a session's tab that did not go in before the session we
       (not its slash commands, which are safe to apply when it comes back) move aside: its card shows them, in the
       archive and once it is live again, and each can be sent (into it if it lives, else it is resumed with it),
       copied (to give it to another session) or dropped.
+S-16. One click starts one session. The same start (the same folder, first prompt, name, or the same session resumed)
+      asked again within 30 seconds, by more clicks, a page that lags or another tab, starts nothing: it gives the
+      session the first one started. On the page, a Radar row that is starting or resuming a session takes no more
+      clicks until it is done.
+S-17. Closing a session offers a note for later on what the whole session did, not only its last step: the recaps'
+      model writes it as the dialog opens, in the board's language, from the session's task, its recaps in time and
+      the end of its conversation: the task, what was done (a few results, oldest first) and what is left; while it is
+      written, the field is shut and covered by the wait: a spinner, the seconds so far, lines being drawn, and
+      "Write it myself", which stops waiting and opens the field. One call
+      each time, its own row in Usage ("Notes on closing"). With recaps off, Claude Code's own "where it stopped".
+      What the user typed meanwhile is not replaced, and a close sent while the note is being written waits for it.
+      The note stays on the board: the archive, the search, and the next session for the same task ("from earlier
+      sessions").
 
 S-14. The board's own headless Claude runs (a recap, the Radar's check, a handoff) are not the user's sessions: Claude
       Code registers them as sessions while they run, and the board leaves out every one whose parent is the board.
@@ -484,6 +497,14 @@ CFG-15. The board tells about a newer version it has confirmed and the next step
         this computer alone: a newer plugin version on disk while an older board runs (it moves to the new one with the
         next session's start, or now on the user's word), and, for the plugin, whether Claude Code updates it by itself.
 
+CFG-17. An open page follows the board: when the board starts again on another version, the page loads anew within
+        seconds, so it never shows the new board with the old page's look; not while a window is open, a search is
+        typed or a pane is being moved (then a little later).
+CFG-16. The board counts what its own model calls cost (the recaps, the note written when a session is closed (S-17),
+        the Radar's check, the queries for lists, a handoff), as Claude Code reports each call: tokens and the cost at API prices. Settings → Usage shows them by
+        feature for today and the last 7 days, with where each one is turned off, and says that with a subscription
+        nothing is charged separately but the same limit is used.
+
 ### Versions and releases
 
 REL-1. A version is numbers: a release has two parts (`0.2`), the builds on `main` after it three (`0.2.1`, `0.2.2`,
@@ -552,7 +573,9 @@ CARD-4. "Now" follows the session's own turn (M-8): busy, the step that runs (th
         the file) and for how long, at the bottom of "Now" with Claude's words of this turn above it (none from before
         the last prompt: "You" stands above them); mine, Claude's question or the permission it waits for (the tool
         and its input); done, the result. A short "You" (a reply such as "yes", "go on") has above it, faded, the end
-        of what Claude said before it, in the terminal's order, while Claude has said nothing since.
+        of what Claude said before it, in the terminal's order, while Claude has said nothing since. A working card
+        with no words of this turn yet (Claude thinks, or a long tool call is still being written) shows "You" above
+        its step even under a recap, in the room there is: it gives way first, the step stays whole.
 CARD-5. The question and the result are taken from Claude's words, without a model: the recap Claude Code wrote when it
         is newer than the last text; else, for a question, the last paragraph of the last text that ends with "?"; else
         the last paragraph. A question is read from its end: "Now" shows the end of the text that ends with it (the recap
@@ -622,6 +645,9 @@ CARD-15. A card's menu holds what the user does often, in three groups. The agen
          close. The properties window keeps the rest: the model, the effort, compact, the queue, the details. It has no
          head: it is opened from the card that names the session.
 CARD-16. One button folds every open card.
+CARD-33. The count of the sessions that wait for me opens a short list of them, in the cards' order, each with what it
+         waits for (its recap's next step, else its question): a decision can be taken from there without finding the
+         card on the page (it may be out of sight); a click goes to the session.
 
 ### The map
 
@@ -880,22 +906,23 @@ RAD-15. With no active sources, Radar explains what connecting sources adds and 
         checked successfully.
 RAD-16. The first-run and manual source setup workflows remain usable in a narrow embedded browser without
         horizontal scrolling of the page or configuration form.
-RAD-17. What guided setup tells the user about a source rests on the source's confirmed state (checking, failed,
-        working), and what it says Radar holds is taken from Radar itself (MCP-7), not from a test or a look of its own.
+RAD-17. What Claude tells the user about a source, in guided setup and after any later change it makes, rests on the
+        source's confirmed state (checking, failed, working), and what it says Radar holds is taken from Radar itself
+        (MCP-7), not from a test or a look of its own.
 
-### The sessions feed
+### Recaps
 
-REC-1. Under the Radar, in its own pane, a feed of what the sessions did: a recap of a session in three lines, written by
+REC-1. The Recaps pane (PANE-1; called the sessions feed before): what the sessions did: a recap of a session in three lines, written by
        a cheap model (`radar.model`, haiku by default): the task (what the session works on), done (what it did
-       lately), next (what is left, or what it waits for from me). On by default; `radar.recaps` false turns it off. The
+       lately), next (what is left, or what it waits for from me), each after its mark and in one line, cut with … when
+       longer (the whole line in its tip), in the pane and on the cards alike. On by default; `radar.recaps` false turns it off. The
        search box narrows it as it narrows the cards: a live session's recap stays when its card is found, a closed
        session's when its words match.
 REC-2. A live session is recapped when its turn has ended and it has said something new (a new text or a new prompt)
        since its last recap, at most once in five minutes. The model reads its first prompt, the end of its
        conversation (my prompts and its texts, no tools) and its last recap. Several sessions go in one call, in the
        background; a failed call is tried again when the session next says something new.
-REC-3. The feed is its own pane under the Radar, with its title; the handle between them sets its height (a double
-       click: the default). It is in time, newest on top, and keeps seven days: one entry per session, its newest
+REC-3. The recaps are their own pane (PANE-1), with its title; the handles set its size (PANE-6). It is in time, newest on top, and keeps seven days: one entry per session, its newest
        recap, with when, the session's name and color, and the three lines. A click on an entry goes to the session
        (CARD-14); one of a closed session resumes it.
 REC-5. A live session's card shows its newest recap on top, when it has one (each line with a flat mark of one color: a
@@ -916,14 +943,52 @@ REC-6. The recap also says whom the session waits for now: me (a question, a dec
        something else (tests, a build, a reviewer, another person, an agent, a release), or nothing (its work is
        done). While the recap is fresh (the session has said nothing since) and says it does not wait for me, an object
        of its card that waits for me (M-8: a pull request, a list's item, a mail) does not make the card wait for me:
-       the object keeps its own mark, and the Radar its row. With no recap, or an old one, M-8 stands. A recap written before
+       the object keeps its own mark, and the Radar its row. An object with news after the recap (a comment, a failed
+       build, a mail) does make it wait for me: the recap was written before the session could know of it. With no recap, or an old one, M-8 stands. A recap written before
        it said whom the session waits for is written again once.
 REC-7. On the Radar, a pull request (mine or one I review) that a live session works on (its card's object) while its
-       fresh recap says it waits for someone or something else, or for nothing, goes to the tail "In work", out of the
-       top: the top keeps what waits for my action and nobody has taken. Mail and questions to me stay on the top even
-       then: a session cannot answer them for me. It goes back up when the session waits for me, says something new, or is gone.
+       fresh recap, written after the pull request's last news, says it waits for someone or something else, or for
+       nothing, goes to the tail "In work", out of the top: the top keeps what waits for my action and nobody has taken.
+       Mail and questions to me stay on the top even then: a session cannot answer them for me. It goes back up when the
+       session waits for me, says something new, or is gone, or when the pull request has news after the recap (a new
+       comment, a failed build): the session has not taken that in.
 REC-4. A new recap of a session replaces its entry and takes it to the top: one session does not fill the feed. The
        entry keeps its earlier steps (when, what was done): "+N" opens them, so how the work went is still there.
+
+## Panes
+
+PANE-1. The page has four panes: Sessions, Your turn, Radar and Recaps. The Panes menu in the header shows or hides
+        each; one at least stays shown. The browser keeps the choice. At first all four are shown; a board whose right
+        column was hidden before keeps Your turn, Radar and Recaps hidden. The backslash key hides all but Sessions or
+        brings them back. With the Radar hidden, the menu's button carries the Radar's count.
+PANE-2. At first Your turn and the Radar stand one under the other on the left (what waits for me), Sessions in the
+        middle (the work) and Recaps on the right (what was done). With Sessions hidden the
+        others stand side by side over the width (a narrow window keeps them one under another); with the right panes
+        all hidden the sessions take the width. Every pane's title looks the same: the top ones on one line, each as far from its own box,
+        and nearer its own box than the pane above it.
+PANE-3. Your turn lists every live session that waits for me, the same ones the count "N wait for you" counts (M-8,
+        CARD-33), so the two never disagree. First those that ask me something themselves (a question, a permission),
+        with what they ask (as CARD-33 says it); then those that wait only for an object of their card (a pull request,
+        a question, a mail), with the card's reason ("PR waits for you: #850: changes requested"). In each part the
+        longest waiting comes first; a row has the session's name and how long it waits; a click goes to the session.
+        With none, one line says so.
+PANE-5. The panes stand in columns, in an order the user sets: a pane is moved by its title, onto another pane's upper
+        or lower half (it goes above or below it) or onto a column's edge (it makes a new column there); marks show
+        where it would go, and Esc leaves it. Sessions stands alone in its column, as it scrolls with the page; the
+        others stack in theirs and stay in view. At most four columns. The browser keeps the layout; "Reset the layout"
+        in the Panes menu brings back the first one. The columns beside Sessions share one width, set by the handle on
+        the one next to it. A narrow window keeps one column, as before.
+PANE-6. Handles stand between every two shown columns and between every two shown panes of a column, unseen until the
+        pointer is on them. Dragging one shares the room of the two beside it and leaves the rest: two columns of panes
+        trade width, a column beside Sessions takes its width from them (they keep a minimum); two stacked panes trade
+        height, and once a column has a height set, its last shown pane takes the rest. The browser keeps the sizes; a
+        double click on a handle gives the two beside it their own sizes back. Sessions moves like any pane: over the
+        body of another column, it goes to that column's nearer side.
+PANE-7. The views (huge, big, small, list, fill the screen, the map) are Sessions' own: their switch is in the
+        sessions' title row, not in the page's header, and goes with the pane. When the row is too narrow for it and the
+        counts, it is one button, the view in use, whose menu holds the others. The keys 1-6 switch them as before.
+PANE-4. Hiding a pane only hides it: the board keeps its work. Recaps are still written (the cards show them), the Radar
+        still checks its sources and counts. The choice stays in the browser; the server never hears of it.
 
 ## Demo
 
@@ -935,7 +1000,9 @@ DEMO-2. The world comes from one scenario file, `demo/scenario.json`: the sessio
         Its people, companies, issues and repositories are made up.
 DEMO-3. A live session of the demo is a stand-in process with no terminal: the board sees it live, and nothing the
         board does to it (go to it, type into it) reaches a tab of the user's.
-DEMO-4. The demo asks no model: the recaps come from the scenario, made fresh, and the Radar's check is off.
+DEMO-4. The demo asks no model: the recaps come from the scenario, made fresh, and the Radar's check is off. Its
+        stand-in for `claude -p` makes the note on closing a session (S-17) from the recaps the board sends, and gives
+        no answer to any other call.
 DEMO-5. Ctrl+C stops the board and every stand-in; a second run builds the world anew, in a directory that holds a
         demo's world or none.
 DEMO-6. The demo's sources are one stdlib server of its own, on the port after the board's: it plays Jira, Bitbucket

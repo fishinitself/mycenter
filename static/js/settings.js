@@ -78,11 +78,12 @@ const SCHEMA = [
     ...["answer", "review", "mypr", "message", "meeting"].map(a => W("radar.place." + a, "rsAct_" + a, "select", {half: true,
       options: [["", "pTop"], ["off", "pOff"]]}))]},
   {tab: "sessions", grp: "base", fields: [W("", "", "sessions")]},
+  {tab: "usage", grp: "feat", fields: [W("", "", "usage")]},  // CFG-16
   {tab: "json", grp: "raw", fields: []},
 ];
 // the order of the sections in the left column
 const SGROUPS = [["base", ["general", "sessions", "workspace", "sources"]],
-  ["feat", ["radar", "mail", "picker", "calendar", "lists", "prs"]]];
+  ["feat", ["radar", "mail", "picker", "calendar", "lists", "prs", "usage"]]];
 const hostOf = u => (u || "").replace(/^https?:\/\//, "").replace(/\/.*$/, "");
 let SINFO = {}, TSOURCES = [], TSHOWS = {}, WSINFO = {}, ARULES = [], ASTATES = {}, SVER = null, SORIG = "", CFGCH = null, CFGVER = null, CFGPROB = [], SWORK = {}, SDEF = {}, STAB = "general", MROBOTS = [];
 const clone = o => JSON.parse(JSON.stringify(o ?? null));
@@ -299,6 +300,23 @@ function fieldEl(f, obj) {
     wrap.append(box);
     if (f.hint) wrap.insertBefore(el("div", {class: "shint", text: lbl(f.hint)}), box);
     return wrap;
+  } else if (f.type === "usage") {  // CFG-16: what the board's own model calls cost, by feature, today and 7 days
+    const box = el("div", {class: "usage"}), where = {recaps: "radar", close_note: "radar", radar_check: "radar", lists: "lists", handoff: "sessions"};
+    const num = n => new Intl.NumberFormat(LANG, {notation: "compact", maximumFractionDigits: 1}).format(n);
+    const money = c => c >= 0.01 ? "≈$" + c.toFixed(2) : c > 0 ? "<$0.01" : "$0";  // a few cents' worth is not shown as nothing
+    const cell = a => el("td", {title: t("useCacheTip", num(a.cache_read)), text: a.calls ? t("useCell", a.calls, num(a.tokens), money(a.cost)) : "—"});
+    box.append(el("div", {class: "meta", text: t("useLoading")}));
+    api("/api/usage").then(d => {
+      const rows = d.rows.filter(r => r.week.calls || where[r.purpose]);
+      box.replaceChildren(el("table", {class: "use-t"},
+        el("thead", {}, el("tr", {}, el("th", {text: ""}), el("th", {text: t("useToday")}), el("th", {text: t("useWeek")}), el("th", {text: ""}))),
+        el("tbody", {}, ...rows.map(r => el("tr", {}, el("td", {text: t("use_" + r.purpose)}), cell(r.today), cell(r.week),
+          el("td", {class: "use-go"}, where[r.purpose] ? el("button", {class: "icon use-gear", title: t("useWhere") + ": " + t("tab_" + where[r.purpose]),
+            "aria-label": t("useWhere"), onclick: () => { STAB = where[r.purpose]; drawSettings(); }}, icon("gear")) : null))),
+          el("tr", {class: "use-total"}, el("td", {text: t("useTotal")}), cell(d.total.today), cell(d.total.week), el("td")))),
+        el("div", {class: "shint", text: t("useHead")}), el("div", {class: "shint", text: t("useNote")}));
+    }).catch(x => box.replaceChildren(el("div", {class: "meta", text: x.message})));
+    return box;
   } else if (f.type === "sessions") {  // where sessions open, their model and effort, colors, and the starter prompt of a task
     const box = el("div", {class: "wsx sx"}), D = SDEF;
     const val = k => getP(SWORK, k) ?? getP(D, k);
@@ -981,7 +999,7 @@ $("dSettings").addEventListener("close", () => {
 // a list's rules shown on the board: Settings steps aside, to the side away from "Radar"
 // Settings opens right beside "Radar" (when there is room), so a list's draft is seen there as the rules change
 function placeSettings() {
-  const d = $("dSettings"), c = document.querySelector(".colinbox"), r = c && c.getBoundingClientRect();
+  const d = $("dSettings"), c = $("lNeeds").closest(".colinbox"), r = c && c.getBoundingClientRect();
   const room = r && r.width && r.left > innerWidth / 2 ? r.left - 24 : 0, w = Math.min(980, room), on = room >= 560;
   d.classList.toggle("beside", on);
   d.style.width = on ? w + "px" : ""; d.style.left = on ? (r.left - 12 - w) + "px" : "";
@@ -989,7 +1007,7 @@ function placeSettings() {
 addEventListener("resize", () => { if ($("dSettings").open) placeSettings(); });
 function pvOff() { $("dSettings").classList.remove("pv-live"); pvHighlight(null); boardPreview(null); }
 function pvBlink() {
-  const col = document.querySelector(".colinbox");
+  const col = $("lNeeds").closest(".colinbox");
   col.classList.remove("pv-blink"); void col.offsetWidth; col.classList.add("pv-blink");
   clearTimeout(pvBlink.t); pvBlink.t = setTimeout(() => col.classList.remove("pv-blink"), 1600);
 }

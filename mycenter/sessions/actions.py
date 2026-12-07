@@ -497,7 +497,35 @@ def session_name(text, n=NAME_MAX):
     return (cut.rsplit(" ", 1)[0] if " " in cut[n // 2:] else cut).rstrip(" ,.;:-–") + "…"
 
 
+# S-16: the starts of the last seconds: (folder, resumed id, fork, name, prompt) -> (when, the session id it gave)
+_STARTS, _STARTS_LOCK, START_AGAIN = {}, threading.Lock(), 30
+
+
 def launch(cwd, name=None, prompt=None, resume=None, fork=False, session_id=None, model=None, effort=None, color=None):
+    """S-16: the same start asked again within START_AGAIN seconds (a second click, a lagging page, another tab) starts
+    nothing: it gives the session the first one started."""
+    if not resume:
+        session_id = session_id or str(uuid.uuid4())
+    key = (os.path.expanduser(cwd), resume or "", bool(fork), name or "", prompt or "")
+    with _STARTS_LOCK:
+        now = time.time()
+        for k in [k for k, (at, _) in _STARTS.items() if now - at > START_AGAIN]:
+            del _STARTS[k]
+        if key in _STARTS:
+            return _STARTS[key][1]
+        _STARTS[key] = (now, session_id or resume)  # known before it starts: a second ask while it starts gets it too
+    try:
+        sid = _launch(cwd, name, prompt, resume, fork, session_id, model, effort, color)
+    except BaseException:
+        with _STARTS_LOCK:
+            _STARTS.pop(key, None)  # it did not start: it may be asked again at once
+        raise
+    with _STARTS_LOCK:
+        _STARTS[key] = (now, sid)
+    return sid
+
+
+def _launch(cwd, name, prompt, resume, fork, session_id, model, effort, color):
     """Start or resume a session in a terminal tab (iTerm2 or Terminal), or in the Claude app when open_in is "app": there the name,
     model, effort, permission mode and color cannot be set, a prompt waits in the input box (without one, "/rename <name>" does, which
     names the session), and the new session's id is unknown (None)."""
@@ -519,7 +547,6 @@ def launch(cwd, name=None, prompt=None, resume=None, fork=False, session_id=None
     if resume:
         cmd += ["--resume", resume] + (["--fork-session"] if fork else [])
     else:
-        session_id = session_id or str(uuid.uuid4())
         cmd += ["--session-id", session_id]
     if name:
         cmd += ["-n", name]

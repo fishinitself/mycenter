@@ -50,51 +50,251 @@ function ibwClamp(px) {  // between a usable minimum and half of the columns' wi
   const cols = document.querySelector("main.cols");
   return Math.round(Math.max(IBW_MIN, Math.min(px, (cols ? cols.clientWidth : innerWidth) / 2)));
 }
-(function colSplit() {
-  const h = $("colSplit"), cols = document.querySelector("main.cols");
-  if (!h || !cols) return;
+(function ibwLoad() {  // an older board's one width of the right column: the default width of a stack beside the sessions
   try { const w = +localStorage.getItem("mc.ibw"); if (w) document.documentElement.style.setProperty("--ibw", ibwClamp(w) + "px"); } catch (_) {}
-  h.addEventListener("pointerdown", ev => {
-    ev.preventDefault(); h.setPointerCapture(ev.pointerId); h.classList.add("drag"); document.documentElement.classList.add("col-drag");
-    const right = cols.getBoundingClientRect().right - parseFloat(getComputedStyle(cols).paddingRight);
-    const move = e => document.documentElement.style.setProperty("--ibw", ibwClamp(right - e.clientX - 9) + "px");  // 9: half the gap
-    const up = e => { h.releasePointerCapture(ev.pointerId); h.classList.remove("drag"); document.documentElement.classList.remove("col-drag");
-      h.removeEventListener("pointermove", move); h.removeEventListener("pointerup", up);
-      setIbw(ibwClamp(right - e.clientX - 9)); };
-    h.addEventListener("pointermove", move); h.addEventListener("pointerup", up);
-  });
-  h.addEventListener("dblclick", () => setIbw(null));
-  window.addEventListener("resize", () => {  // a narrower window: the column keeps to half of it
-    const w = parseFloat(document.documentElement.style.getPropertyValue("--ibw"));
-    if (w) document.documentElement.style.setProperty("--ibw", ibwClamp(w) + "px");
-  });
 })();
-// REC-3: the handle between the Radar and the sessions feed: drag to set the feed's height, double-click for the default
-(function rowSplit() {
-  const h = $("rowSplit"), root = document.documentElement;
-  if (!h) return;
-  const clamp = v => Math.max(100, Math.min(innerHeight * 0.75, v));
-  try { const v = +localStorage.getItem("mc.rch"); if (v) root.style.setProperty("--rch", clamp(v) + "px"); } catch (_) {}
-  h.addEventListener("pointerdown", ev => {
-    ev.preventDefault(); h.setPointerCapture(ev.pointerId); h.classList.add("drag"); root.classList.add("row-drag");
-    const bottom = h.closest(".colinbox").getBoundingClientRect().bottom;
-    const move = e => root.style.setProperty("--rch", clamp(bottom - e.clientY - 40) + "px");  // 40: the feed's title
-    const up = e => { h.releasePointerCapture(ev.pointerId); h.classList.remove("drag"); root.classList.remove("row-drag");
-      h.removeEventListener("pointermove", move); h.removeEventListener("pointerup", up);
-      try { localStorage.setItem("mc.rch", String(Math.round(clamp(bottom - e.clientY - 40)))); } catch (_) {} };
-    h.addEventListener("pointermove", move); h.addEventListener("pointerup", up);
-  });
-  h.addEventListener("dblclick", () => { root.style.removeProperty("--rch"); try { localStorage.removeItem("mc.rch"); } catch (_) {} });
-})();
-function setSide(on) {
-  if (on) delete document.documentElement.dataset.side; else document.documentElement.dataset.side = "off";
-  try { localStorage.setItem("mc.side", on ? "" : "off"); } catch (_) {}
+// PANE-1: four panes, each shown or hidden from the Panes menu, one at least shown; the browser keeps the choice (the
+// hidden ones in mc.panes); the backslash key hides all but Sessions or brings them back
+const PANES = ["sessions", "turn", "radar", "recaps"], RIGHT = ["turn", "radar", "recaps"];
+function panesOff() { return (document.documentElement.dataset.off || "").split(" ").filter(Boolean); }
+function setPanes(off) {
+  off = PANES.filter(p => off.includes(p));
+  if (off.length === PANES.length) return false;
+  const root = document.documentElement;
+  if (off.length) root.dataset.off = off.join(" "); else delete root.dataset.off;
+  if (RIGHT.every(p => off.includes(p))) root.dataset.side = "off"; else delete root.dataset.side;  // no right column
+  try { localStorage.setItem("mc.panes", JSON.stringify(off)); localStorage.removeItem("mc.side"); } catch (_) {}
+  applyLayout();
   paintViewBtns();
+  if (LAST) { refresh.local = true; refresh().finally(() => refresh.local = false); }  // the cards and the feed fit their new room
+  dispatchEvent(new Event("resize"));
+  return true;
 }
+// PANE-5: where the panes stand: columns, each a list of panes, the order of the page. Sessions stands alone in its
+// column (it scrolls with the page); the others stack in theirs and stay in view. A pane moves by its title: onto
+// another pane's upper or lower half (above or below it), or onto a column's edge (a new column there). The browser
+// keeps it (mc.layout); "Reset layout" in the Panes menu brings back the first one.
+const LAYOUT0 = [["turn", "radar"], ["sessions"], ["recaps"]], COLS_MAX = 4;  // PANE-2: what waits for me, the work, what was done
+function layoutOk(l) {
+  if (!Array.isArray(l) || !l.length || l.length > COLS_MAX || !l.every(c => Array.isArray(c) && c.length)) return false;
+  const all = l.flat();
+  return all.length === PANES.length && PANES.every(p => all.includes(p)) && l.every(c => !c.includes("sessions") || c.length === 1);
+}
+function getLayout() {
+  try { const l = JSON.parse(localStorage.getItem("mc.layout")); if (layoutOk(l)) return l; } catch (_) {}
+  return LAYOUT0.map(c => [...c]);
+}
+// p moved to {col, at}: into column col before its pane at; or to {newCol}: a new column at that place; the places are
+// counted in l, before p leaves its own; a move that breaks the rules leaves l as it was
+function layoutMove(l, p, to) {
+  const c = l.map(col => col.map(x => x === p ? null : x));
+  if (to.newCol !== undefined) c.splice(to.newCol, 0, [p]); else if (c[to.col]) c[to.col].splice(to.at, 0, p); else return l;
+  const out = c.map(col => col.filter(x => x !== null)).filter(col => col.length);
+  return layoutOk(out) ? out : l;
+}
+function setLayout(l) {
+  try { if (l && JSON.stringify(l) !== JSON.stringify(LAYOUT0)) localStorage.setItem("mc.layout", JSON.stringify(l)); else localStorage.removeItem("mc.layout"); } catch (_) {}
+  applyLayout();
+  if (LAST) { refresh.local = true; refresh().finally(() => refresh.local = false); }
+  dispatchEvent(new Event("resize"));
+}
+const PANE_NODES = {}, HANDLES = {};  // found once: a pane moving between columns is out of the page for a moment
+const paneNode = p => PANE_NODES[p] || (PANE_NODES[p] = p === "sessions" ? document.querySelector(".colmain") : document.querySelector(".p-" + p));
+// PANE-6: the sizes the handles set, kept by the browser: a column's width (mc.colw, by the panes it holds) and a
+// stacked pane's height (mc.paneh); a double click on a handle forgets the two it sets
+const SPLIT_MIN = 80, COL_MIN = IBW_MIN, SESS_MIN = 360;
+function sizes(k) { try { return JSON.parse(localStorage.getItem(k)) || {}; } catch (_) { return {}; } }
+function setSizes(k, v) { try { if (Object.keys(v).length) localStorage.setItem(k, JSON.stringify(v)); else localStorage.removeItem(k); } catch (_) {} }
+const colKey = col => col.join("+");
+function handle(key, cls, tip) {  // one element per place, kept: a handle is out of the page while the panes move
+  if (!HANDLES[key]) { HANDLES[key] = el("div", {class: cls, title: t(tip)}); HANDLES[key].dataset.i18nTitle = tip; }
+  return HANDLES[key];
+}
+function shownPanes(col) {
+  const off = panesOff(), rcEmpty = document.documentElement.classList.contains("rc-empty");
+  return col.filter(p => !off.includes(p) && !(p === "recaps" && rcEmpty));
+}
+function applyLayout() {
+  const l = getLayout(), main = document.querySelector("main.cols"), off = panesOff();
+  if (!main || !PANES.every(paneNode)) return;
+  const spare = [...main.querySelectorAll(":scope > aside.colinbox")], heights = sizes("mc.paneh");
+  const kids = [], sIdx = l.findIndex(c => c[0] === "sessions"), sOn = !off.includes("sessions");
+  const shown = l.filter(c => shownPanes(c).length);
+  l.forEach((col, i) => {
+    if (col[0] === "sessions") { kids.push(paneNode("sessions")); return; }
+    const a = spare.shift() || el("aside", {class: "colinbox"}), vp = shownPanes(col), wide = vp.length > 0 && shown.length === 1;
+    const nodes = [];
+    col.forEach(p => {  // a handle above each shown pane but the first
+      if (vp.indexOf(p) > 0) { const hk = "row:" + vp[vp.indexOf(p) - 1] + "|" + p; nodes.push(handle(hk, "psplit", "rowSplitTip")); HANDLES[hk].dataset.a = vp[vp.indexOf(p) - 1]; HANDLES[hk].dataset.b = p; }
+      nodes.push(paneNode(p));
+    });
+    a.hidden = !vp.length;
+    a.classList.toggle("wide", wide);  // PANE-2: the only column: its panes side by side
+    a.dataset.col = colKey(col);
+    if ([...a.children].some((n, k) => n !== nodes[k]) || a.children.length !== nodes.length) a.replaceChildren(...nodes);
+    // heights: none set, the panes' own; some set, those hold and the last shown pane takes the rest
+    const sized = !wide && vp.some((p, k) => k < vp.length - 1 && heights[p]);
+    a.classList.toggle("sized", sized);  // a column with heights set is the window's height: the last pane takes what is left
+    for (const p of col) {
+      const n = paneNode(p), k = vp.indexOf(p), last = k === vp.length - 1, h = !wide && k >= 0 && !last && heights[p];
+      n.classList.toggle("sized", !!h); n.classList.toggle("fill", sized && last);
+      n.style.flex = h ? `0 1 ${h}px` : sized && last ? "1 1 0" : "";
+    }
+    kids.push(a);
+    a.dataset.side = i < sIdx ? "start" : "end";
+  });
+  if (kids.some((n, k) => main.children[k] !== n) || main.children.length !== kids.length) main.replaceChildren(...kids);
+  // a handle on the left of each shown column but the first: it sets the widths of the two it stands between
+  const vis = kids.filter(n => n.tagName !== "ASIDE" ? sOn : !n.hidden);
+  vis.forEach((n, k) => {
+    const hk = "col:" + k;
+    if (k === 0) return;
+    const h = handle(hk, "csplit", "colSplitTip");
+    if (h.parentElement !== n) n.prepend(h);
+  });
+  for (const [hk, h] of Object.entries(HANDLES)) if (hk.startsWith("col:") && +hk.slice(4) >= vis.length) h.remove();
+  colTemplate();
+}
+function colTemplate() {  // PANE-6: the grid's columns from the widths set; Sessions takes the rest
+  const l = getLayout(), off = panesOff(), main = document.querySelector("main.cols"), w = sizes("mc.colw"), sOn = !off.includes("sessions");
+  const shown = l.filter(c => c[0] === "sessions" ? sOn : shownPanes(c).length);
+  const tmpl = shown.map(c => c[0] === "sessions" ? "minmax(0, 1fr)"
+    : sOn && shown.length > 1 ? (w[colKey(c)] ? w[colKey(c)] + "px" : "var(--ibw, minmax(300px, 20%))") : `minmax(0, ${w[colKey(c)] || 300}fr)`);
+  main.style.setProperty("--cols", tmpl.join(" ") || "minmax(0, 1fr)");
+}
+// PANE-6: dragging a handle: the two panes (or columns) beside it share their room, the rest stays as it is
+function splitDrag(ev, h) {
+  if (ev.button !== 0) return;
+  ev.preventDefault();
+  const row = h.classList.contains("psplit"), root = document.documentElement;
+  let set, save;
+  if (row) {
+    const A = paneNode(h.dataset.a), Bn = paneNode(h.dataset.b), vp = shownPanes(getLayout().find(c => c.includes(h.dataset.a)) || []);
+    // the first drag in a column holds every pane at the height it has: from then on only the two beside the handle change
+    const hs0 = sizes("mc.paneh"), last = vp[vp.length - 1];
+    if (!vp.some(p => p !== last && hs0[p])) { for (const p of vp) if (p !== last) hs0[p] = Math.round(paneNode(p).getBoundingClientRect().height); setSizes("mc.paneh", hs0); applyLayout(); }
+    const ra = A.getBoundingClientRect().height, rb = Bn.getBoundingClientRect().height, lastB = last === h.dataset.b;
+    const pick = dy => { const a = Math.round(Math.max(SPLIT_MIN, Math.min(ra + rb - SPLIT_MIN, ra + dy))); return [a, ra + rb - a]; };
+    set = dy => { const [a, b] = pick(dy); A.parentElement.classList.add("sized"); A.style.flex = `0 1 ${a}px`; A.classList.add("sized"); if (lastB) { Bn.style.flex = "1 1 0"; Bn.classList.add("fill"); } else { Bn.style.flex = `0 1 ${b}px`; Bn.classList.add("sized"); } };
+    save = dy => { const [a, b] = pick(dy), hs = sizes("mc.paneh"); hs[h.dataset.a] = a; if (lastB) delete hs[h.dataset.b]; else hs[h.dataset.b] = b; setSizes("mc.paneh", hs); applyLayout(); };
+  } else {
+    const R = h.parentElement, L = R.previousElementSibling && [...R.parentElement.children].slice(0, [...R.parentElement.children].indexOf(R)).reverse().find(n => n.getClientRects().length);
+    if (!L) return;
+    const rl = L.getBoundingClientRect().width, rr = R.getBoundingClientRect().width, main = R.parentElement.getBoundingClientRect().width;
+    const lS = L.classList.contains("colmain"), rS = R.classList.contains("colmain"), w0 = sizes("mc.colw");
+    const others = [...R.parentElement.children].filter(n => n !== L && n !== R && n.tagName === "ASIDE" && !n.hidden).reduce((s, n) => s + n.getBoundingClientRect().width + 18, 0);
+    const room = lS || rS ? main - others - SESS_MIN - 18 : rl + rr;  // a stack beside the sessions leaves them their minimum
+    const pick = dx => {
+      if (rS) return [Math.round(Math.max(COL_MIN, Math.min(room, rl + dx))), null];
+      if (lS) return [null, Math.round(Math.max(COL_MIN, Math.min(room, rr - dx)))];
+      const a = Math.round(Math.max(COL_MIN, Math.min(rl + rr - COL_MIN, rl + dx))); return [a, rl + rr - a];
+    };
+    const widths = dx => { const [a, b] = pick(dx), w = {...w0}; if (a !== null) w[L.dataset.col] = a; if (b !== null) w[R.dataset.col] = b; return w; };
+    set = dx => { setSizes("mc.colw", widths(dx)); colTemplate(); };
+    save = dx => { setSizes("mc.colw", widths(dx)); colTemplate(); };
+  }
+  h.classList.add("drag"); root.classList.add(row ? "row-drag" : "col-drag");
+  const x0 = ev.clientX, y0 = ev.clientY, d = e => row ? e.clientY - y0 : e.clientX - x0;
+  const move = e => set(d(e));
+  const up = e => { removeEventListener("pointermove", move); removeEventListener("pointerup", up); h.classList.remove("drag"); root.classList.remove("row-drag", "col-drag");
+    save(d(e)); dispatchEvent(new Event("resize")); };
+  addEventListener("pointermove", move); addEventListener("pointerup", up);
+}
+function splitReset(h) {  // a double click: the two beside the handle go back to their own sizes
+  if (h.classList.contains("psplit")) { const hs = sizes("mc.paneh"); delete hs[h.dataset.a]; delete hs[h.dataset.b]; setSizes("mc.paneh", hs); applyLayout(); }
+  else {
+    const R = h.parentElement, w = sizes("mc.colw");
+    for (const n of R.parentElement.children) if (n === R || n.nextElementSibling === R) delete w[n.dataset.col];
+    setSizes("mc.colw", w); setIbw(null); colTemplate();
+  }
+  dispatchEvent(new Event("resize"));
+}
+document.addEventListener("pointerdown", ev => { const h = ev.target.closest(".psplit, .csplit"); if (h && innerWidth > 1000) splitDrag(ev, h); });
+document.addEventListener("dblclick", ev => { const h = ev.target.closest(".psplit, .csplit"); if (h) splitReset(h); });
+// PANE-5: a pane is moved by its title; the marks show where it would go; Esc or a drop outside leaves it
+function paneDrag(ev, p) {
+  if (ev.button !== 0 || ev.target.closest("button, a, input") || innerWidth <= 1000) return;
+  const x0 = ev.clientX, y0 = ev.clientY;
+  let on = false, best = null, mark = null, zones = [];
+  const build = () => {
+    const l = getLayout(), off = panesOff();
+    zones = [];
+    l.forEach((col, i) => {
+      const node = col[0] === "sessions" ? paneNode("sessions") : paneNode(col.find(q => !off.includes(q)) || col[0]).parentElement;
+      if (!node || !node.getClientRects().length) return;
+      const r = node.getBoundingClientRect();
+      zones.push({to: {newCol: i}, x: r.left - 9, y: r.top, h: Math.min(r.height, innerHeight - r.top), v: true, hit: (x, y) => x >= r.left - 18 && x < r.left + 28 && y >= r.top && y <= r.bottom});
+      zones.push({to: {newCol: i + 1}, x: r.right + 9, y: r.top, h: Math.min(r.height, innerHeight - r.top), v: true, hit: (x, y) => x > r.right - 28 && x <= r.right + 18 && y >= r.top && y <= r.bottom});
+      // over the body of a column that cannot take the pane in it: the nearer side of that column
+      if (col[0] === "sessions" || p === "sessions") {
+        if (col.includes(p)) return;
+        const mid = r.left + r.width / 2;
+        zones.push({to: {newCol: i}, x: r.left - 9, y: r.top, h: Math.min(r.height, innerHeight - r.top), v: true, late: true, hit: (x, y) => x >= r.left && x < mid && y >= r.top && y <= r.bottom});
+        zones.push({to: {newCol: i + 1}, x: r.right + 9, y: r.top, h: Math.min(r.height, innerHeight - r.top), v: true, late: true, hit: (x, y) => x >= mid && x <= r.right && y >= r.top && y <= r.bottom});
+        return;
+      }
+      col.forEach((q, k) => {
+        const n = paneNode(q); if (q === p || off.includes(q) || !n.getClientRects().length) return;
+        const b = n.getBoundingClientRect(), mid = b.top + b.height / 2;
+        zones.push({to: {col: i, at: k}, x: b.left, y: b.top - 5, w: b.width, hit: (x, y) => x >= b.left && x <= b.right && y >= b.top && y < mid});
+        zones.push({to: {col: i, at: k + 1}, x: b.left, y: b.bottom + 1, w: b.width, hit: (x, y) => x >= b.left && x <= b.right && y >= mid && y <= b.bottom});
+      });
+    });
+  };
+  const move = e => {
+    if (!on) {
+      if (Math.hypot(e.clientX - x0, e.clientY - y0) < 6) return;
+      on = true; build(); document.documentElement.classList.add("pane-drag");
+      mark = el("div", {class: "drop-mark"}); document.body.append(mark); paneNode(p).classList.add("dragging");
+    }
+    best = zones.find(z => !z.late && z.hit(e.clientX, e.clientY)) || zones.find(z => z.late && z.hit(e.clientX, e.clientY)) || null;
+    mark.hidden = !best;
+    if (best) Object.assign(mark.style, best.v ? {left: best.x - 2 + "px", top: best.y + "px", width: "4px", height: best.h + "px"}
+                                                : {left: best.x + "px", top: best.y + "px", width: best.w + "px", height: "4px"});
+  };
+  const end = drop => {
+    removeEventListener("pointermove", move); removeEventListener("pointerup", up); removeEventListener("keydown", esc, true);
+    if (!on) return;
+    document.documentElement.classList.remove("pane-drag"); mark.remove(); paneNode(p).classList.remove("dragging");
+    if (drop && best) { const l = getLayout(), n = layoutMove(l, p, best.to); if (JSON.stringify(n) !== JSON.stringify(l)) setLayout(n); }
+  };
+  const up = () => end(true), esc = e => { if (e.key === "Escape") { e.stopPropagation(); end(false); } };
+  addEventListener("pointermove", move); addEventListener("pointerup", up); addEventListener("keydown", esc, true);
+}
+(function paneGrips() {
+  for (const p of PANES) {
+    const h = p === "sessions" ? document.querySelector(".colmain > .ibhead h2") : document.querySelector(".p-" + p + " > .ibhead h2");
+    if (!h) continue;
+    h.classList.add("pane-grip"); h.dataset.i18nTitle = "paneMoveTip"; h.title = t("paneMoveTip");
+    h.addEventListener("pointerdown", ev => paneDrag(ev, p));
+  }
+  applyLayout();
+})();
+function setSide(on) { setPanes(on ? panesOff().filter(p => !RIGHT.includes(p)) : [...panesOff().filter(p => p !== "sessions"), ...RIGHT]); }
+function panesMenu(anchor) {  // opens again after a tick, so several panes can be switched at once
+  const off = panesOff();
+  const moved = (() => { try { return !!localStorage.getItem("mc.layout"); } catch (_) { return false; } })();
+  chipMenu(anchor, [{head: t("panesHead")}, ...PANES.map(p => [el("span", {class: "pm-i"}, el("span", {class: "pm-c", text: off.includes(p) ? "" : "✓"}), t("pane_" + p)), () => {
+    const now = panesOff();
+    if (!setPanes(now.includes(p) ? now.filter(x => x !== p) : [...now, p])) toast(t("panesLast"));
+    panesMenu(anchor);
+  }]), "-", t("paneMoveHint"), moved ? [t("panesReset"), () => setLayout(null)] : null]);
+}
+// PANE-7: the views are Sessions' own, so their switch is in its title row; when the row is too narrow for it and the
+// counts, it is one button, the view in use, and its menu holds the others
+function fitViewSw() {
+  const head = document.querySelector(".colmain > .ibhead"), sw = head && head.querySelector(".viewsw"), meta = $("sessCounts");
+  if (!sw) return;
+  sw.classList.remove("compact");
+  if (head.getClientRects().length && innerWidth > 640 && (head.scrollWidth > head.clientWidth + 1 || meta.clientWidth < 90)) sw.classList.add("compact");
+}
+function viewMenu(anchor) {
+  chipMenu(anchor, [...document.querySelectorAll(".viewsw button")].map(b => [el("span", {class: "pm-i"}, icon("v" + b.dataset.view), t("view" + b.dataset.view[0].toUpperCase() + b.dataset.view.slice(1))), () => pickView(b.dataset.view)]));
+}
+if (window.ResizeObserver) new ResizeObserver(() => fitViewSw()).observe(document.querySelector(".colmain > .ibhead"));
 function paintViewBtns() {  // the view switch and the right column button; a hidden column shows its count on the button
   for (const b of document.querySelectorAll(".viewsw button")) { b.classList.toggle("on", b.dataset.view === VIEW); if (!b.firstChild) b.append(icon("v" + b.dataset.view)); }
-  const off = document.documentElement.dataset.side === "off", n = +$("nNeeds").textContent || 0, b = $("bSide"), sig = off + "|" + n;
-  b.classList.toggle("on", !off);
+  const off = panesOff().includes("radar"), n = +$("nNeeds").textContent || 0, b = $("bPanes"), sig = off + "|" + n;  // a hidden Radar: its count on the button
   if (b.dataset.sig !== sig) { b.dataset.sig = sig; b.replaceChildren(icon("side"), off && n ? el("span", {class: "sidebadge", text: n > 99 ? "99+" : String(n)}) : ""); }
 }
 // CARD-18: cards keep their order, whatever the sessions do: the terminal's tab order where the board knows it, then the
@@ -117,6 +317,39 @@ function syncKids(box, want) {
   for (const n of [...box.children]) if (!keep.has(n)) n.remove();
   want.forEach((n, i) => { if (box.children[i] !== n) box.insertBefore(n, box.children[i] || null); });
 }
+// CARD-33: the sessions that wait for me as a short list of what each waits for (its recap's next step, else its question);
+// a click goes to the session; the order is the cards'
+let WAITING = [];
+function waitAsk(s) {
+  const rc = typeof RECAPS === "undefined" ? null : RECAPS.get(s.entry.id);
+  if (rc && rc.waits === "user" && rc.next) return rc.next;
+  const p = (nowText(s.entry, "me") || "").split(/\n\s*\n/).filter(x => x.trim()).pop() || "";
+  return p.replace(/[*_`#>]/g, "").replace(/\s+/g, " ").trim();
+}
+const cutTo = (x, n) => x.length > n ? x.slice(0, n - 1) + "…" : x;
+const waitName = s => cutTo(s.name || s.entry.title || s.entry.id.slice(0, 8), 60);
+function waitingMenu(anchor) {
+  chipMenu(anchor, [{head: t("cntMeHead")}, ...WAITING.map(s => [el("span", {class: "wm-i"},
+    el("span", {class: "wm-n", text: waitName(s)}), el("span", {class: "wm-q", text: cutTo(waitAsk(s), 140)})), () => goTo(s)])]);
+  if (CHIP_MENU) CHIP_MENU.menu.classList.add("wm-menu");
+}
+// PANE-3: Your turn: every session that waits for me, as the count over the cards says (M-8): first those that ask me
+// something themselves (a question, a permission), then those that wait for an object of their card (its pull request,
+// question or mail: the reason in place of the question); in each part the longest waiting first; a click goes there
+function renderTurn(ss) {
+  const now = Date.now() / 1000, byObj = s => /_waits$/.test((s.label || {}).code || ""), since = (a, b) => (a.status_since || 0) - (b.status_since || 0);
+  const row = (s, q, obj) => [s, waitName(s), ago(Math.max(0, now - (s.status_since || now))), cutTo(q, 240), obj];
+  const rows = [...ss.filter(s => !byObj(s)).sort(since).map(s => row(s, waitAsk(s), false)),
+                ...ss.filter(byObj).sort(since).map(s => row(s, labelText(s.label), true))];
+  const sig = LANG + "|" + JSON.stringify(rows.map(r => [r[0].entry.id, ...r.slice(1)]));
+  const box = $("lTurn");
+  $("nTurn").textContent = rows.length || "";
+  if (box.dataset.sig === sig) return;
+  box.dataset.sig = sig;
+  box.replaceChildren(...(rows.length ? rows.map(([s, name, age, q, obj]) => el("div", {class: "tr-row" + (obj ? " tr-obj" : ""), title: (q ? q + "\n" : "") + t("turnTip"), onclick: () => goTo(s)},
+    el("span", {class: "dot"}), el("span", {class: "tr-n", text: name}), el("span", {class: "tr-t", text: age}), q ? el("span", {class: "tr-q", text: q}) : null))
+    : [el("div", {class: "tr-empty", text: t("turnEmpty")})]));
+}
 function sigOf(s) { const {status_since, ...rest} = s; return JSON.stringify([VIEW, rest, (RECAPS.get(s.entry.id) || {}).at, s.lane === "busy" ? 0 : status_since, OPEN.has(s.entry.id), s.tty && s.tty === FRONT.tty ? !!FRONT.front : null, [...CHAINS].filter(k => k.startsWith(s.entry.id + "|")), treeSig(s.entry.id)]); }
 
 function fillCards(root) {  // a card with less to say shows more of its last text
@@ -137,6 +370,22 @@ function fillCards(root) {  // a card with less to say shows more of its last te
 // REC-5: a recap's lines take two lines each. A folded card with no room: a waiting card keeps two lines of its
 // question and its recap takes one line each; another card gives up Claude's words first (a working one keeps its
 // step), then its recap takes one line each
+// CARD-4: a working card's "You" (no words of this turn yet) in whole lines: as many as the room under the recap holds,
+// none when not one; the words Claude said before a short "You" only when a line is left over for them
+function fitYou(root) {
+  for (const y of root.querySelectorAll("#lSess > .card:not(.open) .you.multi")) {
+    const c = y.closest(".card"), w = y.parentElement.classList.contains("you-wrap") ? y.parentElement : y, prev = w.querySelector(".prev-turn");
+    w.style.display = ""; y.style.webkitLineClamp = ""; if (prev) prev.style.display = "none";
+    const cs = getComputedStyle(c), kids = [...c.children].filter(k => k !== w && getComputedStyle(k).position !== "absolute" && k.getClientRects().length);
+    const used = kids.reduce((h, k) => h + k.getBoundingClientRect().height, 0) + (parseFloat(cs.rowGap) || 0) * kids.length;
+    const room = c.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom) - used, lh = parseFloat(getComputedStyle(y).lineHeight) || 18;
+    const n = Math.floor(room / lh);
+    if (n < 1) { w.style.display = "none"; continue; }
+    const need = Math.max(1, Math.ceil(y.scrollHeight / lh));  // the lines the prompt itself takes
+    y.style.webkitLineClamp = String(Math.min(n, need));
+    if (prev && n - need >= 1) { prev.style.display = ""; prev.style.webkitLineClamp = String(Math.min(2, n - need)); }
+  }
+}
 function fitRecaps(root) {
   for (const r of root.querySelectorAll("#lSess > .card:not(.open) > .recap")) {
     const c = r.parentElement, now = c.querySelector(":scope > .now"), over = () => c.scrollHeight > c.clientHeight + 1;
@@ -162,7 +411,7 @@ function markClipped(root) {
   // Hold the page's height and put the scroll position back.
   const hold = document.body.style.minHeight, x = scrollX, y = scrollY;
   document.body.style.minHeight = document.body.offsetHeight + "px";
-  try { fitRecaps(root); fillCards(root); } finally {
+  try { fitRecaps(root); fitYou(root); fillCards(root); } finally {
     document.body.style.minHeight = hold;
     if (scrollX !== x || scrollY !== y) scrollTo(x, y);
   }
@@ -241,6 +490,22 @@ async function updRestart() {  // the board starts again on the newer version; t
     try { const v = await (await fetch("/api/version")).json(); if (v.version === r.version) return location.reload(); } catch (_) {}
   }
 }
+// CFG-17: the page follows the board: when the board answers with another version than the one this page came from
+// (it started again on an update), the page loads anew, so its styles and scripts are the new ones; not while a window
+// is open, a search is typed or a pane is being moved: then at the next look
+let PAGE_VER = null, pageReload = () => location.reload();
+function pageBusy() {
+  const a = document.activeElement;
+  return [...document.querySelectorAll("dialog")].some(d => d.open) || document.documentElement.classList.contains("pane-drag")
+    || !!(a && (a.tagName === "TEXTAREA" || a.tagName === "INPUT" && a.value));
+}
+async function verCheck() {
+  let v; try { v = (await (await fetch("/api/version")).json()).version; } catch (_) { return; }
+  if (!v) return;
+  if (!PAGE_VER) { PAGE_VER = v; return; }
+  if (v !== PAGE_VER && !pageBusy()) pageReload();
+}
+verCheck(); setInterval(verCheck, 15000);
 function cfgBanner(ch) {  // Claude changed the config lately: what and why, what it gave (CFG-14), undo
   const b = $("cfgBanner");
   let seen = ""; try { seen = localStorage.getItem("mc.cfgSeen") || ""; } catch (_) {}
@@ -261,9 +526,12 @@ function sessionTurn(s0, prs, mails, waits) {
   if (s0.lane !== "done") return {lane: s0.lane, label: s0.label};
   // REC-6: its recap, fresh (no newer words of the session), says it waits for someone else or nothing: an object of
   // its card that waits for me does not make the card wait (the object keeps its own mark, and the Radar its row)
+  // ... but only for what had no news after the recap: news it came after, the session has not taken in
   const rc = typeof RECAPS === "undefined" ? null : RECAPS.get((s0.entry || {}).id);
-  if (rc && rc.waits && rc.waits !== "user" && rc.at >= tsSec((s0.entry || {}).last_text_ts) - 1) return {lane: s0.lane, label: s0.label};
-  const pr = prs.find(p => p.needs_me), it = waits.map(w => w[1]).find(x => x.needs_me), m = mails.find(x => x.needs_me);
+  const held = rc && rc.waits && rc.waits !== "user" && rc.at >= tsSec((s0.entry || {}).last_text_ts) - 1;
+  const news = at => !held || at() > rc.at;  // at: the object's news time, asked only when a recap holds
+  const pr = prs.find(p => p.needs_me && news(() => p.updated || 0)), it = waits.map(w => w[1]).find(x => x.needs_me && news(() => tsSec(x.when))),
+    m = mails.find(x => x.needs_me && news(() => tsSec(x.received)));
   if (pr) return {lane: "me", label: {code: "pr_waits", arg: prShort(pr)}};
   if (it) return {lane: "me", label: {code: "q_waits", arg: (it.key ? it.key + " · " : "") + (it.who || it.title || "")}};
   if (m) return {lane: "me", label: {code: "mail_waits", arg: m.subject || ""}};
@@ -322,13 +590,16 @@ async function refresh() {
     fitCards();  // CARD-17: an open card's height holds while its session writes on
     opsPaint();  // the steps on the placeholders, and a closing session's card dimmed again after drawing
     $("nSess").textContent = shown.length === all.length ? all.length : shown.length + " / " + all.length;
-    const cnt = [lanes.me.length && t("cntMe", lanes.me.length), lanes.busy.length && t("cntBusy", lanes.busy.length),
-      lanes.done.length && t("cntDone", lanes.done.length)].filter(Boolean).join(" · ");
+    WAITING = lanes.me;  // CARD-33: what the count of waiting sessions opens
+    renderTurn(lanes.me);
+    const cnt = [lanes.busy.length && t("cntBusy", lanes.busy.length), lanes.done.length && t("cntDone", lanes.done.length)].filter(Boolean).join(" · ");
     const appMe = lanes.me.filter(x => x.host === "app").length;  // the Claude app has its own list of sessions waiting for you
-    const sig = LANG + "|" + cnt + "|" + appMe;
+    const sig = LANG + "|" + lanes.me.length + "|" + cnt + "|" + appMe;
     if ($("sessCounts").dataset.sig !== sig) {
       $("sessCounts").dataset.sig = sig;
-      $("sessCounts").replaceChildren(cnt, appMe ? el("a", {class: "appneeds", href: "claude://code/needs-input", title: t("appNeedsTip")}, " · ", icon("app"), " " + t("appNeeds", appMe)) : "");
+      const me = lanes.me.length ? el("button", {class: "cnt-me", text: t("cntMe", lanes.me.length), title: t("cntMeTip"),
+        onclick: ev => { ev.stopPropagation(); waitingMenu(ev.currentTarget); }}) : null;
+      $("sessCounts").replaceChildren(...[me, me && cnt ? " · " : "", cnt].filter(Boolean), appMe ? el("a", {class: "appneeds", href: "claude://code/needs-input", title: t("appNeedsTip")}, " · ", icon("app"), " " + t("appNeeds", appMe)) : "");
     }
     // CARD-16: one button folds every open card; it is there while a card is open
     const anyOpen = [...OPEN].some(k => !k.startsWith("grp:")) || CHAINS.size > 0;

@@ -835,12 +835,14 @@ textarea.sjson { min-height: 50vh; font: 12px/1.4 ui-monospace, Menlo, monospace
 @media (max-width: 700px) { .daystrip { flex-wrap: wrap; } .dnext { max-width: none; } }
 
 /* views of the sessions (header switch): big cards, small cards, a list; the "Radar" column can be hidden */
-.viewsw { display: inline-flex; gap: 1px; margin-left: auto; } .viewsw button { background: none; border-color: transparent; color: var(--muted); padding: 5px 7px; }
+.viewsw { display: inline-flex; gap: 1px; flex: none; }
+header > #bPanes { margin-left: auto; }  /* the views went to the sessions' title row (PANE-7): the header's buttons keep to the right */
+.viewsw.compact button:not(.on) { display: none; }  /* PANE-7: a narrow sessions column: the view in use, its menu the rest */ .viewsw button { background: none; border-color: transparent; color: var(--muted); padding: 5px 7px; }
 .viewsw button:hover { background: var(--chip); color: var(--fg); }
-.viewsw button.on, header > button#bSide.on { background: var(--chip); color: var(--fg); }
+.viewsw button.on, header > button#bPanes.on { background: var(--chip); color: var(--fg); }
 :root[data-theme] .viewsw button { border-color: transparent; box-shadow: none; }
-header > button#bSide { position: relative; }
-#bSide .sidebadge { position: absolute; top: -3px; right: -5px; min-width: 15px; height: 15px; padding: 0 3px; border-radius: 8px; background: var(--me); color: #fff; font-size: 10px; line-height: 15px; text-align: center; font-weight: 600; }
+header > button#bPanes { position: relative; }
+#bPanes .sidebadge { position: absolute; top: -3px; right: -5px; min-width: 15px; height: 15px; padding: 0 3px; border-radius: 8px; background: var(--me); color: #fff; font-size: 10px; line-height: 15px; text-align: center; font-weight: 600; }
 :root[data-side="off"] main.cols { grid-template-columns: minmax(0, 1fr); } :root[data-side="off"] .colinbox { display: none; }
 :root[data-view="huge"] #lSess { grid-template-columns: repeat(auto-fill, minmax(560px, 1fr)); gap: 14px; }
 .card.v-huge { padding: 14px 18px; gap: 8px; } .card.v-huge .name { font-size: 18px; }
@@ -876,14 +878,17 @@ header > button#bSide { position: relative; }
 @media (hover: none) { .pr-mini .pm-acts { display: inline-flex; } .pr-mini .pm-cat, .pr-mini .pr-title { display: none; } }
 .card.v-list .lprs { display: inline-flex; gap: 8px; flex: none; } .card.v-list .lprs .pr-mini { display: inline-flex; gap: 4px; }
 .card.v-list .progress { display: none; }
-main.cols { max-width: none; display: grid; grid-template-columns: minmax(0, 1fr) var(--ibw, minmax(300px, 20%)); gap: 18px; align-items: start; padding-top: 8px; }  /* = the inbox's sticky offset, so it never shifts */
+main.cols { max-width: none; display: grid; grid-template-columns: var(--cols, minmax(0, 1fr) var(--ibw, minmax(300px, 20%))); gap: 18px; align-items: start; padding-top: 8px; }  /* = the inbox's sticky offset, so it never shifts */
 .colmain { min-width: 0; padding-bottom: 52px; }  /* the page's end room is inside the row, so the inbox column, sticky in it, keeps its place at the very end */
 main.cols { padding-bottom: 8px; }
 .colinbox { position: sticky; top: calc(var(--hdr, 90px) + 8px); max-height: calc(100vh - var(--hdr, 90px) - 16px); display: flex; flex-direction: column; min-width: 0; }
 /* the handle between the columns, in the gap left of the Radar: drag to set its width, double-click for the default */
-.colsplit { position: absolute; left: -14px; top: 0; bottom: 0; width: 10px; cursor: col-resize; z-index: 1; touch-action: none; }
-.colsplit::after { content: ""; position: absolute; left: 4px; top: 8px; bottom: 8px; width: 2px; border-radius: 2px; background: transparent; transition: background .15s; }
-.colsplit:hover::after, .colsplit.drag::after { background: color-mix(in srgb, var(--primary) 70%, transparent); }
+/* PANE-6: the handles between columns and between stacked panes: unseen until the pointer is on them */
+.csplit { position: absolute; left: -14px; top: 0; bottom: 0; width: 10px; cursor: col-resize; z-index: 2; touch-action: none; }
+.colmain { position: relative; }
+.colinbox[hidden] { display: none; }
+.csplit::after { content: ""; position: absolute; left: 4px; top: 8px; bottom: 8px; width: 2px; border-radius: 2px; background: transparent; transition: background .15s; }
+.csplit:hover::after, .csplit.drag::after, .psplit:hover::after, .psplit.drag::after { background: color-mix(in srgb, var(--primary) 70%, transparent); }
 :root.col-drag, :root.col-drag * { cursor: col-resize !important; user-select: none !important; }
 /* the title row sits on the page like the sessions title; only the list is a panel */
 .ibscroll { margin-top: 11px; overflow-y: auto; min-height: 0; overscroll-behavior: contain;  /* level with the first cards (#lSess pads 8px for the current tab's frame; its title row is 3px taller) */
@@ -994,8 +999,7 @@ a.rs-title:hover { text-decoration: underline; }
 .rs-filter .link:hover, .rs-nonew .link:hover { text-decoration: underline; }
 /* REC-5: a session's recap on its card */
 .recap { font-size: 12.5px; line-height: 1.4; flex: none; }
-.rcp-l { overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }  /* done and next: two lines */
-.rcp-l.rcTask, .recap.tight .rcp-l { -webkit-line-clamp: 1; }  /* no room for two lines: one each (fitRecaps) */
+.rcp-l { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }  /* REC-1: one line each, cut with …; the whole in its tip */
 .card:not(.open) > .recap ~ .now.md::before { height: 22px; }  /* Claude's words under a recap fade in from above */
 #lSess > .card > .now.rc-hide { display: none; }  /* no room for both: the recap stays (fitRecaps) */
 #lSess > .card > .now.one { justify-content: flex-start; }  /* room for a line of the question: its start (fitRecaps) */
@@ -1013,19 +1017,70 @@ a.rs-title:hover { text-decoration: underline; }
 .card > .top:not(.lrow) { padding-bottom: 6px; border-bottom: 1px solid color-mix(in srgb, var(--line) 80%, transparent); }
 .card .recap ~ .now { flex: 0 1 auto; min-height: 0; overflow: hidden; }  /* Claude's words under the recap: what room is left */
 .card .recap ~ .now.busy { min-height: 19px; }  /* a working card's step stays whole: its words above it give way first */
-.rcp-m { display: inline-block; width: 1.35em; color: var(--muted); text-align: left; }  /* one flat mark, one color */
+.rcp-m { display: inline-block; width: 1.35em; color: var(--muted); text-align: left; text-indent: 0; }  /* its line's hanging indent is not its own */  /* one flat mark, one color */
 .rcp-m .ic { width: 0.95em; height: 0.95em; vertical-align: -0.12em; }
 .recap.stale .rcp-l { color: color-mix(in srgb, var(--fg) 78%, transparent); }
 .rcp-age { color: var(--muted); font-size: 11.5px; }
 /* REC-3: the sessions feed, its own pane under the Radar, its height dragged on the handle between them */
-.colinbox > .ibscroll:not(.rcscroll) { flex: 1 1 auto; }
-.colinbox .rcscroll { flex: 0 0 var(--rch, 34vh); margin-top: 4px; }
-.colinbox.no-rc .rcscroll, .colinbox.no-rc .rchead, .colinbox.no-rc .rowsplit { display: none; }
-.rowsplit { flex: none; height: 10px; margin: 4px 0 0; cursor: row-resize; position: relative; touch-action: none; }
-.rowsplit::after { content: ""; position: absolute; left: 8px; right: 8px; top: 4px; height: 2px; border-radius: 2px; background: var(--line); transition: background .15s; }
-.rowsplit:hover::after, .rowsplit.drag::after { background: color-mix(in srgb, var(--primary) 70%, transparent); }
+.colinbox > .pane { display: flex; flex-direction: column; min-height: 0; min-width: 0; }
+/* PANE-2: in a short window the Radar keeps a third of it; Your turn and the recaps give way first */
+.colinbox > .p-radar { flex: 1 1 auto; min-height: min(34vh, 300px); }
+.colinbox .p-radar > .ibscroll { flex: 1 1 auto; }
+.colinbox > .p-turn { flex: 0 1 auto; min-height: 90px; }
+/* PANE-2: a pane's title belongs to its own box: room above it, from the pane before, and less below it (the first
+   pane's box keeps its 11px, level with the first cards) */
+.colinbox:not(.wide) > .pane ~ .pane { margin-top: 24px; }
+.colinbox:not(.wide) > .psplit + .pane { margin-top: 4px; }
+/* PANE-2: every pane's title looks the same: on the line of the sessions' title (its row is taller: "+ session"), and
+   the same room down to its own box */
+.colmain > .ibhead, .colinbox .ibhead { align-items: center; min-height: 32px; }  /* centred in one height: what else the row holds moves no title */
+.colmain > .ibhead h2, .colinbox .ibhead h2 { margin: 0; }
+.colmain > .ibhead #bNew { margin: 0 4px; }
+.colinbox .pane > .ibscroll { margin-top: 8px; }  /* as far as the first cards from the sessions title; the first box level with them */
+.colinbox > .p-recaps { flex: 0 1 auto; min-height: 120px; }
+.colinbox .rcscroll { flex: 0 1 var(--rch, 34vh); min-height: 60px; }
+:root.rc-empty .p-recaps { display: none; }
+/* PANE-1, PANE-2: a hidden pane takes no room; with the Radar hidden the recaps take its room; with Sessions hidden the
+   others stand side by side over the width (a narrow window keeps them one under another) */
+:root[data-off~="turn"] .p-turn, :root[data-off~="radar"] .p-radar, :root[data-off~="recaps"] .p-recaps,
+:root[data-off~="sessions"] .colmain { display: none; }
+:root[data-off~="radar"] .colinbox > .p-recaps { flex: 1 1 auto; }
+:root[data-off~="radar"] .colinbox > .p-turn { flex-shrink: 0; }  /* no Radar: Your turn shows its rows (up to its own cap), the recaps take the rest */
+:root[data-off~="radar"] .colinbox .rcscroll { flex: 1 1 auto; }
+.colinbox:not(:has(> .p-radar)) > .p-recaps { flex: 1 1 auto; } .colinbox:not(:has(> .p-radar)) > .p-turn { flex-shrink: 0; } .colinbox:not(:has(> .p-radar)) .rcscroll { flex: 1 1 auto; }  /* PANE-5: no Radar in its column: the recaps take its room */
+@media (min-width: 1001px) {
+  .colinbox.wide { flex-direction: row; gap: 18px; height: calc(100vh - var(--hdr, 90px) - 16px); }
+  .colinbox.wide > .pane { flex: 1 1 0; min-height: 0; }
+  .colinbox.wide .rcscroll { flex: 0 1 auto; }
+  .colinbox.wide .turnscroll { max-height: none; flex: 0 1 auto; }
+  .colinbox.wide .psplit { display: none; }
+}
+/* PANE-3: Your turn: the sessions whose own turn is mine, a row each; none: one line */
+.turnscroll { max-height: 26vh; flex: 0 1 auto; }
+.tr-row { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; column-gap: 7px; align-items: baseline; padding: 5px 4px; border-radius: 6px; cursor: pointer; }
+.tr-row + .tr-row { border-top: 1px solid var(--line); }
+.tr-row:hover { background: color-mix(in srgb, var(--me) 9%, transparent); }
+.tr-row .dot { align-self: center; }
+.tr-n { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tr-t { color: var(--muted); font-size: 12px; white-space: nowrap; }
+.tr-q { grid-column: 2 / 4; color: var(--muted); font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }  /* one line: more sessions in view; the tip has it all */
+.tr-empty { color: var(--muted); font-size: 13px; }
+.tr-obj .tr-q { color: var(--me); }  /* what of the card waits: the card's own words for it */
+/* PANE-5: a pane moves by its title */
+@media (min-width: 1001px) { .pane-grip { cursor: grab; } }
+:root.pane-drag, :root.pane-drag * { cursor: grabbing !important; user-select: none !important; }
+.dragging { opacity: .55; }
+.drop-mark { position: fixed; z-index: 50; border-radius: 3px; background: var(--primary); box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary) 30%, transparent); pointer-events: none; }
+.drop-mark[hidden] { display: none; }
+.pm-i { display: inline-flex; gap: 8px; } .pm-c { display: inline-block; width: 1em; color: var(--primary); }
+.psplit { flex: none; height: 14px; margin: 6px 0 0; cursor: row-resize; position: relative; touch-action: none; }
+.psplit::after { content: ""; position: absolute; left: 8px; right: 8px; top: 6px; height: 2px; border-radius: 2px; background: transparent; transition: background .15s; }
+.colinbox:not(.wide) > .psplit + .pane { margin-top: 0; }
+/* a pane given a height, or taking the rest: its list fills it, whatever its own size was */
+.colinbox > .pane.sized, .colinbox > .pane.fill { min-height: 80px; }
+.colinbox.sized { height: calc(100vh - var(--hdr, 90px) - 16px); }
+.pane.sized > .ibscroll, .pane.fill > .ibscroll { flex: 1 1 auto; max-height: none; min-height: 0; }
 :root.row-drag, :root.row-drag * { cursor: row-resize !important; user-select: none !important; }
-.rchead h2 { margin: 2px 0 0; }
 .rc { padding: 4px 2px; }
 .rc-item { border-left: 3px solid var(--line); padding: 4px 8px; margin: 0 0 6px; border-radius: 4px; cursor: pointer; font-size: 12.5px; line-height: 1.35; }
 .rc-item:hover { background: var(--chip); }
@@ -1034,8 +1089,7 @@ a.rs-title:hover { text-decoration: underline; }
 .rc-name { font-weight: 600; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; }
 .rc-age { color: var(--muted); font-size: 11.5px; flex: none; }
 .rc-more { flex: none; font-size: 11px; padding: 0 5px; line-height: 16px; border-radius: 8px; }
-.rc-l { color: var(--fg); overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
-.rc-l .rcp-m { margin-right: 2px; }
+.rc-l { color: var(--fg); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }  /* REC-1: one line each, cut with …; the whole in its tip */
 .rc-earlier { margin-top: 4px; padding-top: 4px; border-top: 1px dashed var(--line); cursor: default; }
 .rc-e { color: var(--muted); font-size: 12px; } .rc-at { font-variant-numeric: tabular-nums; }
 .rs-lg { display: inline-flex; align-items: center; gap: 5px; border: 0; background: none; box-shadow: none; color: var(--muted); font-size: 11.5px; padding: 2px 6px; border-radius: 6px; cursor: pointer; }
@@ -1046,12 +1100,11 @@ a.rs-title:hover { text-decoration: underline; }
 .ib-age { flex: none; color: var(--muted); font-size: 11.5px; }
 .card.lane-me { border-color: color-mix(in srgb, var(--me) 45%, var(--line)); background: color-mix(in srgb, var(--me) 5%, var(--card)); }
 .card:not(.open) .pr-block .q-quote { --lines: 2; }
-@media (max-width: 1000px) { main.cols { grid-template-columns: minmax(0, 1fr); } .colinbox { position: static; max-height: none; order: -1; } .colsplit { display: none; } }
+@media (max-width: 1000px) { main.cols { grid-template-columns: minmax(0, 1fr); } .colinbox { position: static; max-height: none; order: -1; } .csplit, .psplit { display: none; } .colinbox.sized { height: auto; } .colinbox > .pane { flex: none !important; } }
 @media (max-width: 640px) {
   header { gap: 6px; padding: 8px 12px; }
   header h1 { flex: 1; margin-right: 0; }
   .qwrap { flex: 1 0 100%; min-width: 0; order: 1; }
-  .viewsw { order: 2; margin-left: 0; }
   #qInfo { order: 2; flex: 1; }
   .daystrip, .cfgbanner { order: 3; }
   main.cols { padding-inline: 12px; gap: 16px; }
@@ -1229,6 +1282,12 @@ a.rs-title:hover { text-decoration: underline; }
 .card .you { display: flex; gap: 6px; min-width: 0; font-size: 12.5px; line-height: 18px; }
 .card .you .lbl { color: var(--muted); font-size: 11px; flex: none; }
 .card .you .you-t { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+/* CARD-4: a working card with no words of this turn yet: the prompt it works on, in the room there is; it gives way
+   first, the step stays whole */
+.card .you.multi { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; overflow: hidden; }  /* "You" leads its first line */
+.card .you.multi .lbl, .card .you.multi .you-t { display: inline; white-space: normal; }
+.card .you.multi .lbl { margin-right: 6px; }
+#lSess > .card:not(.open) > .recap ~ .you.multi, #lSess > .card:not(.open) > .recap ~ .you-wrap:has(.you.multi) { flex: none; }  /* whole lines: fitYou */
 /* CARD-4: what a short reply answered, as in the terminal: Claude's last words of the turn before, faded, above "You" */
 .card .prev-turn { font-size: 12px; line-height: 17px; color: var(--muted); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .card .now { font-size: 13px; line-height: 19px; max-height: calc(var(--lines, 3) * 19px); overflow: hidden; word-break: break-word; }
@@ -1391,3 +1450,41 @@ a.rs-title:hover { text-decoration: underline; }
 /* CFG-15: the board's version in Settings' head, and whether the plugin updates by itself */
 .s-head .sver { margin-left: auto; font-size: 12px; white-space: nowrap; display: inline-flex; align-items: center; gap: 6px; }
 .s-head .sver .sver-auto { color: var(--me); cursor: help; }
+
+/* CFG-16: Settings → Usage: a table by feature, today and 7 days */
+.usage .use-t { border-collapse: collapse; width: 100%; font-size: 13px; }
+.usage .use-t th { text-align: left; color: var(--muted); font-weight: 500; padding: 4px 10px 6px 0; }
+.usage .use-t td { padding: 5px 10px 5px 0; border-top: 1px solid var(--line); white-space: nowrap; }
+.usage .use-t tr.use-total td { font-weight: 600; }
+.usage .use-go { width: 1%; text-align: right; padding-right: 0; }
+.usage .use-gear { background: none; border: 0; padding: 2px 4px; color: var(--muted); cursor: pointer; line-height: 0; }
+.usage .use-gear:hover { color: var(--fg); }
+.usage .use-gear .ic { width: 15px; height: 15px; }
+.usage .shint { margin-top: 8px; }
+/* CARD-33: "N waiting for you" opens the list of what each waits for */
+#sessCounts .cnt-me { background: none; border: 0; padding: 0; font: inherit; color: var(--me); cursor: pointer; text-decoration: underline dotted; text-underline-offset: 3px; }
+#sessCounts .cnt-me:hover { text-decoration-style: solid; }
+.cm-menu.wm-menu { max-width: min(520px, calc(100vw - 32px)); }
+.wm-menu .wm-i { display: flex; flex-direction: column; gap: 2px; text-align: left; white-space: normal; }
+.wm-menu .wm-n { font-weight: 600; }
+.wm-menu .wm-q { color: var(--muted); font-size: 12px; line-height: 16px; }
+
+/* S-17: the close note is a few lines: the task, what was done, what is left */
+#cNote { min-height: 11em; }
+/* S-17: the wait for the note, over the shut field: a spinner, the seconds, lines being drawn, "Write it myself" */
+.cn-box { position: relative; }
+.cn-box > #cNote { display: block; width: 100%; box-sizing: border-box; }  /* no gap under it: the wait covers it exactly */
+.cn-over { position: absolute; inset: 0; border-radius: 8px; background: color-mix(in srgb, var(--card) 88%, transparent);
+  display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 10px; padding: 14px; }
+.cn-over[hidden] { display: none; }
+.cn-sk { position: absolute; inset: 14px 16px auto; display: grid; gap: 9px; opacity: .5; }
+.cn-sk i { display: block; height: 10px; border-radius: 5px; background: linear-gradient(90deg, var(--line) 25%, color-mix(in srgb, var(--primary) 35%, var(--line)) 50%, var(--line) 75%);
+  background-size: 300% 100%; animation: cn-shine 1.4s linear infinite; }
+.cn-sk i:nth-child(1) { width: 55%; } .cn-sk i:nth-child(2) { width: 90%; } .cn-sk i:nth-child(3) { width: 80%; }
+@keyframes cn-shine { from { background-position: 100% 0; } to { background-position: -200% 0; } }
+.cn-msg { position: relative; display: flex; align-items: center; gap: 10px; font-size: 15px; font-weight: 600; color: var(--fg); }
+.cn-spin { width: 18px; height: 18px; border-radius: 50%; border: 2.5px solid color-mix(in srgb, var(--primary) 25%, transparent); border-top-color: var(--primary); animation: cn-turn .8s linear infinite; }
+@keyframes cn-turn { to { transform: rotate(360deg); } }
+#cWaitS { color: var(--muted); font-weight: 400; font-variant-numeric: tabular-nums; }
+.cn-over .mini { position: relative; }
+@media (prefers-reduced-motion: reduce) { .cn-sk i, .cn-spin { animation: none; } }

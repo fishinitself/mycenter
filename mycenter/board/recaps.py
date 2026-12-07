@@ -5,7 +5,7 @@ conversation and its last recap. Several sessions go in one call, in the backgro
 feed, newest on top; the feed keeps FEED_DAYS.
 
 Config "radar": {"recaps": true, "model": "haiku"}; kept in <data>/recaps.json: {"last": {sid: recap}, "feed": [entry]}."""
-import json, os, re, threading, time
+import functools, json, os, re, threading, time
 
 from mycenter.services import connections
 from mycenter.sessions import core
@@ -142,10 +142,15 @@ def run_once(ask=None):
             for sid, _ in todo:
                 _pending.pop(sid, None)
         return 0
+    return _recap(todo, model, ask)
+
+
+def _recap(todo, model, ask=None, purpose="recaps"):
+    """Ask the model for the recaps of todo [(sid, {sig, path, first, name})] in one call and keep them; -> how many came."""
     lang = {"ru": "Russian", "id": "Indonesian", "el": "Greek"}.get(i18n.lang_of(config.get().get("language")), "English")
     batch = [({**a, "text": tail(a["path"])}, _cache.get(sid)) for sid, a in todo]
     try:
-        answer, _cost = (ask or connections.claude.ask)(prompt(batch, lang), model, TIMEOUT, own_settings=False)
+        answer, _cost = (ask or functools.partial(connections.claude.ask, purpose=purpose))(prompt(batch, lang), model, TIMEOUT, own_settings=False)
         m = re.search(r"\{.*\}", answer, re.S)
         got = {int(x["id"]): x for x in json.loads(m.group(0) if m else "{}").get("items") or []
                if isinstance(x, dict) and str(x.get("id", "")).isdigit()}
@@ -174,12 +179,58 @@ def run_once(ask=None):
     return n
 
 
-def in_work(sid):
-    """REC-7: the session works on it: its recap is fresh (the session said nothing since) and says it waits for someone
-    or something else, or for nothing."""
+def close_prompt(first, steps, text, lang):
+    """S-17: what the model reads for a closing session's note: its task, its recaps in time (what each step did and what
+    was next), and the end of its conversation."""
+    first = re.sub(r"\s+", " ", first or "")[:800]
+    hist = "\n".join(f"- {x.get('done')} (next then: {x.get('next')})" for x in steps if x.get("done")) or "- (none)"
+    return ("Below is a finished coding session of a person, the user, with an AI assistant. Write a short note about the whole "
+            f"session for later, in {lang}: \"task\" — what the session worked on (a few words, name the issue or PR if there is "
+            "one); \"done\" — what the session did and reached over all of it, 1 to 5 items, oldest first, results rather than "
+            "attempts (a PR opened, reviewed or merged, a commit, a comment posted, a decision taken), each at most 15 words, "
+            "no repeats; \"left\" — what is left or what it waits for, one line, or that nothing is left.\n"
+            'Answer with JSON only: {"task": "...", "done": ["...", "..."], "left": "..."}\n\n'
+            f"Its first prompt: {first}\nIts recaps, oldest first (each was written after a step):\n{hist}\n"
+            f"The end of its conversation:\n{text}")
+
+
+def for_close(s, path, ask=None):
+    """S-17: the note offered when a live session is closed: what the whole session did, written now by the recaps'
+    model from its task, its recaps and the end of its conversation (one call, counted as close_note); None with recaps
+    off or when the model gives nothing. -> {"task", "done": [items], "left"}."""
+    on, model = settings()
+    e = s.get("entry") or {}
+    sid = e.get("id")
+    if not on or not sid:
+        return None
+    with _lock:
+        _load()
+        steps = sorted((x for x in _feed if x.get("sid") == sid), key=lambda x: x.get("at") or 0)
+    lang = {"ru": "Russian", "id": "Indonesian", "el": "Greek"}.get(i18n.lang_of(config.get().get("language")), "English")
+    text = tail(path, TAIL * 2) if path else ""
+    if not steps and not text:
+        return None
+    try:
+        answer, _cost = (ask or functools.partial(connections.claude.ask, purpose="close_note"))(  # CFG-16: its own row in Usage
+            close_prompt(e.get("first_prompt") or "", steps, text, lang), model, TIMEOUT, own_settings=False)
+        m = re.search(r"\{.*\}", answer, re.S)
+        got = json.loads(m.group(0) if m else "{}")
+    except Exception as x:
+        _state["error"] = config.err_text(x)
+        return None
+    done = [str(d).strip()[:200] for d in (got.get("done") or []) if str(d).strip()][:5] if isinstance(got.get("done"), list) else []
+    task, left = str(got.get("task") or "").strip()[:200], str(got.get("left") or "").strip()[:200]
+    return {"task": task, "done": done, "left": left} if task or done or left else None
+
+
+def in_work(sid, since=None):
+    """REC-7: the session works on it: its recap is fresh (the session said nothing since), written after the object's
+    last news (since: its time; news after the recap is something the session has not taken in), and says it waits for
+    someone or something else, or for nothing."""
     with _lock:
         c = _cache.get(sid)
-        return bool(c) and c.get("waits") in ("other", "none") and _live_sig.get(sid) == c.get("sig")
+        return (bool(c) and c.get("waits") in ("other", "none") and _live_sig.get(sid) == c.get("sig")
+                and (since is None or (c.get("at") or 0) >= since))
 
 
 def version():

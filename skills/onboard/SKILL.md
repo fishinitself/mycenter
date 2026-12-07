@@ -66,7 +66,7 @@ The issue trackers. Each gives the Tasks window a group of the user's issues, an
 
 Then switch on what they feed:
 - **Task picker** (`schema picker`): one group "my open issues" per tracker. Offer a sprint group when the user works in sprints: a Jira board's active sprint, a Linear team's cycle, a GitHub project's current iteration. What the user already set up in the trackers makes groups without a query: offer the items of `mcconfig.py choices` ("Prepared criteria" below) that have a `group`.
-- **Jira news**: switch on the `questions` section (`schema questions`); the board stores it as the "Jira" list (the reply's `changes` show it): questions to the user wait in the tiles of the Radar, the rest goes under a pill. Later changes go to that list.
+- **Jira news**: switch on the `questions` section (`schema questions`); the board stores it as the "Jira" list (the reply's `changes` show it): questions to the user go to the Radar, the rest is for information and stays off it. Later changes go to that list.
 - **GitHub issues**: the `issues` section, stored as the "GitHub" list the same way.
 - Linear's inbox shows as soon as Linear is connected.
 - **Issue keys** (`schema key_prefixes`): leave them empty. The board then takes the project keys of the connected Jira instances. Set them only when the user's keys live elsewhere, and then list every prefix: the list replaces the Jira keys.
@@ -81,7 +81,7 @@ switch PRs on. Offer Bitbucket only when discover saw a Bitbucket host or the us
 - **Bitbucket** (Server/Data Center): the login and a personal access token (Profile → Manage account → HTTP access tokens; read is enough). `schema bitbucket`.
 - Other hosts (GitLab, Gerrit, Azure DevOps) are not supported. Say so if the user names one.
 
-Then switch on PRs (`schema prs`). The user's own PRs show what each still needs, and review requests wait under a pill.
+Then switch on PRs (`schema prs`). The user's own PRs that wait for them and review requests go to the Radar; each PR also shows on its session's card.
 
 ## Messages and mail
 

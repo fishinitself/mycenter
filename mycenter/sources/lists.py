@@ -14,8 +14,9 @@ Config "lists": [{"title": "OOM on Java 17",
                   "rules": [{"verdict": "waits", "to": "waits"}, {"verdict": "fyi", "to": "for information"}, ...]}]
 Rules (optional) decide where each item goes, the first that matches: conditions as in attention rules (where, who, key,
 text, state, older_than, newer_than) plus "verdict" (the source's own judgment: Jira waits | fyi, GitHub waits |
-assigned | mine | involved) and "news" (new | comments | status); "to": "waits" (the tiles), "hide", or a pill's name.
-Without rules: news goes into the list's pill, and with "waits" what waits for me into the tiles.
+assigned | mine | involved) and "news" (new | comments | status); "to": "waits" (the Radar), "hide", or another
+name (for information: off the Radar). Without rules: news is for information, and with "waits" what waits for me goes
+to the Radar.
                   "limit": 30, "days": 7}
 "days": on a list's first poll, what was created in the last days counts as new (the rest is the starting point).
 

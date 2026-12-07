@@ -173,21 +173,38 @@ $("jGo").onclick = () => {
 $("pGo").onclick = applyProps;
 $("pCompact").onclick = () => api("/api/props", {sid: PROPS.entry.id, compact: true}).then(() => { $("dProps").close(); toast(t("compactQueued")); setTimeout(refresh, 800); }).catch(x => toast(x.message));
 $("pPendingClear").onclick = () => api("/api/pending/clear", {sid: PROPS.entry.id}).then(() => { $("dProps").close(); refresh(); });
-let closing = null;
+let closing = null, closeNote = null;
+// S-17: the note for later: what the whole session did, written by the recaps' model as the dialog opens; recaps off:
+// Claude Code's own "where it stopped". What the user typed meanwhile is never replaced.
+const recapNote = r => !r || !(r.task || (r.done || []).length || r.left) ? "" : [r.task ? t("rcTask") + " " + r.task : "",
+  (r.done || []).length ? t("rcDone") + "\n" + r.done.map(x => "- " + x).join("\n") : "", r.left ? t("rcNext") + " " + r.left : ""].filter(Boolean).join("\n");
 function openClose(s) {
   let ct = "1"; try { ct = localStorage.getItem("mc.closeTab") ?? "1"; } catch (_) {}
   $("cTab").checked = ct !== "0";
-  closing = s; $("cName").textContent = s.name || ""; $("cNote").value = s.entry.away || "";
+  closing = s; $("cName").textContent = s.name || "";
+  const e = s.entry, box = $("cNote");
+  // S-17: while the note is written the field is shut and covered by the wait, with its seconds; "Write it myself"
+  // stops waiting and opens the field
+  box.value = ""; box.placeholder = ""; box.readOnly = true; $("cWait").hidden = false;
+  const t0 = Date.now(), tick = () => { $("cWaitS").textContent = Math.floor((Date.now() - t0) / 1000) + " " + t("s"); };
+  tick(); clearInterval(openClose.tm); openClose.tm = setInterval(tick, 500);
+  let mine = false;
+  const open = () => { clearInterval(openClose.tm); $("cWait").hidden = true; box.readOnly = false; closeNote = null; };
+  $("cSelf").onclick = () => { mine = true; open(); box.value = e.away || ""; box.focus(); };
+  closeNote = api("/api/close_note", {sid: e.id}).catch(() => ({})).then(r => {
+    if (closing !== s || mine) return;
+    box.value = recapNote(r) || e.away || ""; open();
+  });
   $("cBg").textContent = s.bg && s.bg.length ? t("bgWillStop", s.bg.length) : "";
   $("cGo").disabled = false;
   $("dClose").showModal();
 }
 // S-10: one close per click: the button is off until the answer comes (a double click sent /exit twice)
 $("cGo").onclick = () => !$("cGo").disabled && ($("cGo").disabled = true) && ((function () { try { localStorage.setItem("mc.closeTab", $("cTab").checked ? "1" : "0"); } catch (_) {} })() ||
-  opApi("/api/close", {sid: closing.entry.id, note: $("cNote").value, close_tab: $("cTab").checked}, {kind: "close", sid: closing.entry.id, title: closing.name || closing.entry.title})
+  Promise.resolve(closeNote).then(() => opApi("/api/close", {sid: closing.entry.id, note: $("cNote").value, close_tab: $("cTab").checked}, {kind: "close", sid: closing.entry.id, title: closing.name || closing.entry.title})
   .then(r => { $("dClose").close();
     toast(r.result === "ok" ? t("exitSent") : r.result === "ok-stopped-background" ? t("exitSentBg") : t("tabMissing"));
-    setTimeout(() => { refresh(); loadArchive(); }, 2500); })
+    setTimeout(() => { refresh(); loadArchive(); }, 2500); }))
   .catch(x => toast(x.message)).finally(() => { $("cGo").disabled = false; }));
 
 $("frontPtr").onclick = () => { const c = document.querySelector("#lSess > .card.front"); if (c) c.scrollIntoView({behavior: "smooth", block: "center"}); };
@@ -229,8 +246,8 @@ setHdr(); window.addEventListener("resize", setHdr); new ResizeObserver(setHdr).
 $("bFull").onclick = () => document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen().catch(x => toast(x.message));
 document.addEventListener("fullscreenchange", () => { const on = !!document.fullscreenElement;
   $("bFull").replaceChildren(icon(on ? "min" : "max")); $("bFull").title = t(on ? "exitFullScreen" : "fullScreen"); });
-for (const b of document.querySelectorAll(".viewsw button")) b.onclick = () => pickView(b.dataset.view);
-$("bSide").onclick = () => setSide(document.documentElement.dataset.side === "off");
+for (const b of document.querySelectorAll(".viewsw button")) b.onclick = () => b.parentElement.classList.contains("compact") ? viewMenu(b) : pickView(b.dataset.view);
+$("bPanes").onclick = () => panesMenu($("bPanes"));
 $("bCollapse").append(icon("collapse"));
 $("bCollapse").onclick = () => collapseAll();
 paintViewBtns();
@@ -272,12 +289,12 @@ function themeDoc() {  // the board as it is now, without scripts, dialogs and m
   const body = document.body.cloneNode(true);
   body.querySelectorAll("script, dialog, #toast, .toast").forEach(x => x.remove());
   return {head: `<meta charset="utf-8"><base href="${location.origin}/">${fonts}<style>${css}</style>`, body: body.innerHTML,
-    cls: document.body.className, view: document.documentElement.dataset.view || "", side: document.documentElement.dataset.side || "",
+    cls: document.body.className, view: document.documentElement.dataset.view || "", side: document.documentElement.dataset.side || "", off: document.documentElement.dataset.off || "",
     w: Math.max(window.innerWidth, 1000), h: Math.max(window.innerHeight, 640)};
 }
 function themePreview(th, doc) {  // a scaled copy of the board in the theme
   const W = 206, k = W / doc.w;
-  const attrs = (th === "system" ? "" : ` data-theme="${th}"`) + (doc.view ? ` data-view="${doc.view}"` : "") + (doc.side ? ` data-side="${doc.side}"` : "");
+  const attrs = (th === "system" ? "" : ` data-theme="${th}"`) + (doc.view ? ` data-view="${doc.view}"` : "") + (doc.side ? ` data-side="${doc.side}"` : "") + (doc.off ? ` data-off="${doc.off}"` : "");
   const f = el("iframe", {class: "tp-frame", sandbox: "allow-same-origin", tabindex: "-1", "aria-hidden": "true", loading: "lazy",
     style: `width:${doc.w}px;height:${doc.h}px;transform:scale(${k})`});
   f.srcdoc = `<!doctype html><html${attrs}><head>${doc.head}</head><body class="${doc.cls}">${doc.body}</body></html>`;

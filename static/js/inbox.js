@@ -320,14 +320,14 @@ function boardPreview(p) {  // the column and the session cards (they hold the i
 }
 function pvHighlight(h, scroll) {
   PV_HL = h && (h.rks.size || h.gs.size) ? h : null;
-  const col = document.querySelector(".colinbox");
+  const col = $("lNeeds").closest(".colinbox");
   col.classList.toggle("pv-dim", !!PV_HL);
   col.querySelectorAll(".pv-hl").forEach(e => e.classList.remove("pv-hl"));
   if (!PV_HL) return;
   const hits = [...col.querySelectorAll("[data-rk]")].filter(e => PV_HL.rks.has(e.dataset.rk))
     .concat([...col.querySelectorAll("[data-g]")].filter(e => PV_HL.gs.has(e.dataset.g)));
   hits.forEach(e => e.classList.add("pv-hl"));
-  const sc = col.querySelector(".ibscroll");  // on hover, the first hit comes into view: the column scrolls, never the page
+  const sc = col.querySelector(".p-radar .ibscroll");  // on hover, the first hit comes into view: the column scrolls, never the page
   if (scroll && hits[0] && sc) { const r = hits[0].getBoundingClientRect(), b = sc.getBoundingClientRect();
     if (r.top < b.top) sc.scrollTop -= b.top - r.top + 8; else if (r.bottom > b.bottom) sc.scrollTop += r.bottom - b.bottom + 8; }
 }
@@ -522,8 +522,14 @@ async function rsGo(o, row) {
     return;
   }
   if (g.act === "go") return openSession(g.s);
-  if (g.act === "resume") return c.ask(g.s.sid, ctx);
-  if (g.act === "new") return undoToast(t("rsMaking", o.key ? rsKey(o) : o.title), () => c.fresh(ctx));
+  // S-16: a row's resume or new session goes once: more clicks while it waits or is on its way start nothing more
+  const k = rsNews(o);
+  if (RS_FLIGHT.has(k)) return;
+  RS_FLIGHT.add(k);
+  const done = () => setTimeout(() => RS_FLIGHT.delete(k), 5000);  // and a little after: the new card takes a moment to show
+  if (g.act === "resume") return Promise.resolve(c.ask(g.s.sid, ctx)).finally(done);
+  if (g.act === "new") return undoToast(t("rsMaking", o.key ? rsKey(o) : o.title), () => Promise.resolve(c.fresh(ctx)).finally(done), 3000, () => RS_FLIGHT.delete(k));
+  RS_FLIGHT.delete(k);
 }
 function rsRow(o) {
   const link = o.url && !o.key;  // with no key, the title is the link
@@ -643,7 +649,7 @@ function renderInbox() {
   const status = failed ? t("rsSourceError") : checked;
   $("ibTs").textContent = errs.length ? errs.join(" · ") : status;
   $("ibTs").title = errs.length ? errs.join("\n") : status;  // the line is cut to fit: the whole error on hover
-  document.querySelector(".colinbox").classList.toggle("pv-on", !!PREVIEW);
+  $("lNeeds").closest(".colinbox").classList.toggle("pv-on", !!PREVIEW);
   if (PV_HL) pvHighlight(PV_HL);
   if (errs.length) $("ibTs").append(" ", el("button", {class: "cc-btn", text: t("ccAsk"), title: t("ccErrTip"), onclick: () => ccLaunch(t("ccFixErr"), t("ccCtxErr", errs.join(" · ")))}));
 }
@@ -653,7 +659,7 @@ function renderInbox() {
 // session (a closed one is resumed), as a click on its card does (CARD-14)
 const RC_OPEN = new Set();
 function renderRecaps(all, live) {
-  const box = $("lRecaps"), aside = box.closest(".colinbox"), w = qWords();
+  const box = $("lRecaps"), w = qWords();
   const byId = new Map(live.map(s => [s.entry.id, s])), now = Date.now() / 1000;
   // REC-1: a search narrows the feed as it narrows the cards: a live session's recap when its card is found, a closed
   // one's when its words are
@@ -662,7 +668,8 @@ function renderRecaps(all, live) {
   const sig = LANG + w.join(" ") + JSON.stringify(items.map(x => [x.sid, x.at, x.live, RC_OPEN.has(x.sid)])) + Math.floor(Date.now() / 60000);
   if (box.dataset.sig === sig) return;  // drawn again only when it changed: a node taken out under a press loses the click
   box.dataset.sig = sig;
-  if (aside) aside.classList.toggle("no-rc", !all.length);
+  const empty = !all.length;  // no recaps at all: their pane takes no room (PANE-6: the handles around it go too)
+  if (document.documentElement.classList.contains("rc-empty") !== empty) { document.documentElement.classList.toggle("rc-empty", empty); applyLayout(); }
   $("nRecaps").textContent = items.length;
   if (!items.length) return box.replaceChildren(...(all.length ? [el("div", {class: "empty", text: t("nothingFound")})] : []));
   const hm = at => new Date(at * 1000).toLocaleTimeString(LANG, {hour: "2-digit", minute: "2-digit"});

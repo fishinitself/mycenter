@@ -98,7 +98,7 @@ def tools(root, scenario, now, mock):
     with open(world, "w", encoding="utf-8") as f:
         json.dump({"scenario": os.path.abspath(scenario), "now": now, "mock": mock}, f)
     cli = os.path.join(os.path.dirname(os.path.abspath(__file__)), "demo_cli.py")
-    for name in ("gh", "teamcity"):
+    for name in ("gh", "teamcity", "claude"):  # claude: DEMO-4, the note on closing a session, from the scenario
         path = os.path.join(root, "bin", name)
         with open(path, "w", encoding="utf-8") as f:
             f.write(f'#!/bin/sh\nMYCENTER_DEMO_WORLD="{world}" exec "{sys.executable}" "{cli}" {name} "$@"\n')

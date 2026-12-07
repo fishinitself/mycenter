@@ -4,7 +4,7 @@ which, in a few words. It sees only candidates, once per change of the object (i
 verdict is kept until the object changes. With the check off, not done yet or failing, the rules' verdict stands.
 
 Config "radar": {"check": true, "model": "haiku"}; the verdicts are kept in <data>/radar_checks.json."""
-import json, os, re, threading, time
+import functools, json, os, re, threading, time
 
 from mycenter.services import connections
 from mycenter.settings import config, i18n
@@ -110,7 +110,7 @@ def run_once(ask=None):
         return 0
     lang = {"ru": "Russian", "id": "Indonesian", "el": "Greek"}.get(i18n.lang_of(config.get().get("language") or _state["lang"]), "English")
     try:
-        answer, cost = (ask or connections.claude.ask)(prompt([a for _, a in todo], lang), model, TIMEOUT, own_settings=False)
+        answer, cost = (ask or functools.partial(connections.claude.ask, purpose="radar_check"))(prompt([a for _, a in todo], lang), model, TIMEOUT, own_settings=False)
         m = re.search(r"\{.*\}", answer, re.S)
         got = {int(x["id"]): x for x in json.loads(m.group(0) if m else "{}").get("items") or []
                if isinstance(x, dict) and str(x.get("id", "")).isdigit()}

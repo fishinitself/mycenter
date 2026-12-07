@@ -87,6 +87,8 @@ class Feed(unittest.TestCase):
         recaps._live_sig.update({"a": "1", "b": "1", "c": "2"})
         try:
             self.assertEqual([recaps.in_work(x) for x in "abcd"], [True, False, False, False])
+            recaps._cache["a"]["at"] = 100
+            self.assertEqual((recaps.in_work("a", 90), recaps.in_work("a", 110)), (True, False))  # news after the recap: not in work
         finally:
             for x in "abc":
                 recaps._live_sig.pop(x, None)
@@ -110,3 +112,59 @@ class Feed(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class CloseNote(unittest.TestCase):
+    """S-17: closing a session offers a note on what the whole session did: one call over its task, its recaps in time
+    and the end of its conversation, in the board's language."""
+    def setUp(self):
+        self.saved = (dict(recaps._cache), list(recaps._feed), dict(recaps._pending))
+        recaps._cache.clear(); recaps._feed.clear(); recaps._pending.clear()
+        recaps._state["loaded"] = True
+
+    def tearDown(self):
+        for x, v in zip((recaps._cache, recaps._feed, recaps._pending), self.saved):
+            x.clear(); x.update(v) if isinstance(x, dict) else x.extend(v)
+
+    def note(self, cfg=None, ask_too=True, answer=None):
+        calls = []
+        def ask(text, model, timeout, own_settings=True):
+            calls.append(text)
+            return answer or json.dumps({"task": "Review PR 224", "done": ["Reviewed and approved", "Re-reviewed 6428f44, approved again"], "left": "Nothing"}), 0.001
+        s = {"entry": {"id": "a", "last_text_ts": "t2", "last_prompt": "go", "first_prompt": "review PR 224"}, "name": "Board"}
+        cfg = cfg or {"language": "ru", "radar": {"recaps": True, "model": "haiku"}}
+        with mock.patch.object(recaps, "tail", lambda p, chars=0: "User: go"), mock.patch.object(recaps.config, "get", return_value=cfg):
+            return recaps.for_close(s, "path", ask if ask_too else None), calls
+
+    def test_the_whole_session(self):
+        now = time.time()
+        recaps._feed.extend([{"sid": "a", "at": now - 300, "done": "Checked the diff", "next": "comment"},
+                             {"sid": "b", "at": now - 200, "done": "Other session", "next": "x"},
+                             {"sid": "a", "at": now - 100, "done": "Approved the PR", "next": "nothing"}])
+        got, calls = self.note()
+        self.assertEqual(got, {"task": "Review PR 224", "done": ["Reviewed and approved", "Re-reviewed 6428f44, approved again"], "left": "Nothing"})
+        self.assertEqual(len(calls), 1)
+        p = calls[0]
+        self.assertLess(p.index("Checked the diff"), p.index("Approved the PR"))  # its steps in time
+        self.assertNotIn("Other session", p)
+        self.assertIn("in Russian", p)  # the board's language
+        self.assertIn("review PR 224", p)
+
+    def test_a_fresh_recap_is_not_enough(self):
+        recaps._cache["a"] = {"sig": recaps.sig_of({"last_text_ts": "t2", "last_prompt": "go"}), "at": time.time(), "task": "T", "done": "D", "next": "N", "waits": "none"}
+        _, calls = self.note()
+        self.assertEqual(len(calls), 1)  # still written for the whole session
+
+    def test_recaps_off_or_nothing_given(self):
+        self.assertEqual(self.note({"radar": {"recaps": False}}), (None, []))
+        self.assertIsNone(self.note(answer="no json")[0])
+
+    def test_counted_as_its_own(self):
+        """CFG-16: the note's call is counted in Usage under its own purpose."""
+        seen = {}
+        def claude_ask(text, model, timeout, own_settings=True, purpose=None):
+            seen["purpose"] = purpose
+            return json.dumps({"task": "T", "done": ["D"], "left": "L"}), 0.0
+        with mock.patch.object(recaps.connections.claude, "ask", claude_ask):
+            self.note(ask_too=False)
+        self.assertEqual(seen.get("purpose"), "close_note")

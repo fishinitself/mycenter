@@ -61,6 +61,19 @@ try {
   await sleep(4000);
   const title = await ev("document.querySelector('h1') && document.querySelector('h1').textContent", "title");
   if (title !== "MY CENTER") errors.push("the page did not render its header: " + title);
+  // CARD-33: the waiting count opens what each session waits for (the recap's next, else its question); a click goes there
+  const waitList = await ev(`(() => {
+    const w0 = WAITING, g0 = goTo, r0 = RECAPS, went = [], a = document.createElement("button"); document.body.append(a);
+    try {
+      goTo = s => went.push(s.entry.id);
+      RECAPS = new Map([["w1", {waits: "user", next: "Pick the key scheme"}]]);
+      WAITING = [{entry: {id: "w1"}, name: "Refunds"}, {entry: {id: "w2", last_text: "Done.\\n\\nShall I post the review?"}, name: "Review"}];
+      waitingMenu(a);
+      const items = [...document.querySelectorAll(".wm-menu .cm-item")].map(b => b.textContent);
+      document.querySelector(".wm-menu .cm-item").click();
+      return JSON.stringify([items, went]);
+    } finally { WAITING = w0; goTo = g0; RECAPS = r0; closeChipMenu(); a.remove(); } })()`, "waiting list");
+  if (waitList !== JSON.stringify([["RefundsPick the key scheme", "ReviewShall I post the review?"], ["w1"]])) errors.push("waiting list (CARD-33): " + waitList);
   // CFG-14: a change of the sources says what it gave: the Radar checking, a source's error, what it holds; nothing for others
   const ccGot = await ev(`(() => {
     const r0 = LAST.radar.sources, ch = {ts: 10, changes: [{path: "prs"}]};
@@ -264,13 +277,13 @@ try {
     const items = [{sid: "a1", name: "Board", task: "Radar", done: "PR 407", next: "Check it", at: now - 60, live: true, earlier: [{at: now - 900, done: "Tests"}]},
                    {sid: "b2", name: "Docker", task: "Images", done: "Built", next: "", at: now - 3600, live: false, earlier: []}];
     renderRecaps(items, live);
-    const pane = !document.querySelector(".colinbox").classList.contains("no-rc"), n = $("nRecaps").textContent;
+    const pane = !document.documentElement.classList.contains("rc-empty"), n = $("nRecaps").textContent;
     let rows = [...document.querySelectorAll("#lRecaps .rc-item")];
     const lines = rows[0].querySelectorAll(".rc-l").length + "/" + rows[1].querySelectorAll(".rc-l").length;
     rows[0].querySelector(".rc-more").click();
     const earlier = [...document.querySelectorAll("#lRecaps .rc-e")].map(x => x.textContent.split(" ").pop()).join();
     rows = [...document.querySelectorAll("#lRecaps .rc-item")]; rows.forEach(x => x.querySelector(".rc-name").click());
-    renderRecaps([], live); const gone = document.querySelector(".colinbox").classList.contains("no-rc");
+    renderRecaps([], live); const gone = document.documentElement.classList.contains("rc-empty");
     goTo = g0; openSession = o0; RC_OPEN.clear();
     return [calls.join(), lines, pane, n, earlier, gone].join("|"); })()`, "sessions feed");
   if (feed !== "go a1,resume b2|3/2|true|2|Tests|true") errors.push("sessions feed (REC-3, REC-4): " + feed);
@@ -453,6 +466,159 @@ try {
     VIEW = v0; const x = c.querySelector(".sumline .sl-last"); return x ? x.textContent : "none"; })()`, "bare list row");
   if (bare !== "First part.") errors.push("bare list row (CARD-2): " + bare);
   await ev("setSide(false); setSide(true)", "side column");
+  // PANE-1, PANE-2: each pane hides on its own and takes no room; one stays; the choice is kept; with Sessions hidden the
+  // others stand side by side; with the right ones hidden there is no right column
+  const panes = await ev(`(() => {
+    const vis = sel => document.querySelector(sel).getClientRects().length > 0, out = [];
+    setPanes(["radar"]); out.push([vis(".p-radar"), vis(".p-turn"), vis(".colmain"), JSON.parse(localStorage.getItem("mc.panes")).join()].join());
+    setPanes(["sessions"]); const a = document.querySelector(".p-turn").getBoundingClientRect(), b = document.querySelector(".p-radar").getBoundingClientRect();
+    out.push([vis(".colmain"), Math.abs(a.top - b.top) < 2 && b.left > a.right].join());
+    out.push(setPanes(["sessions", "turn", "radar", "recaps"]));
+    setPanes(["turn", "radar", "recaps"]); out.push([document.documentElement.dataset.side, vis(".colinbox")].join());
+    setSide(true); out.push(panesOff().length);
+    return out.join("|"); })()`, "panes");
+  if (panes !== "false,true,true,radar|false,true|false|off,false|0") errors.push("panes (PANE-1, PANE-2): " + panes);
+  // REC-1: a recap line stays one line, cut with …, the whole in its tip (the pane's lines and the cards')
+  const oneLine = await ev(`(() => {
+    const long = "Review fixes pushed in 5a8df44; CI green; replies posted; re-review requested from the second reviewer";
+    const box = el("div", {style: "width: 260px; position: absolute; left: 0; top: 0"}); document.body.append(box);
+    const out = [];
+    for (const cls of ["rc-l", "rcp-l"]) {
+      const d = el("div", {class: cls, title: long}, recapMark("rcDone"), long); box.append(d);
+      const r = document.createRange(); r.selectNodeContents(d.lastChild); const lines = new Set([...r.getClientRects()].map(x => Math.round(x.top)));
+      const cs = getComputedStyle(d), ic = d.querySelector(".rcp-m .ic").getBoundingClientRect();
+      out.push(lines.size === 1 && cs.textOverflow === "ellipsis" && d.scrollWidth > d.clientWidth && ic.width > 0 || JSON.stringify([lines.size, cs.textOverflow, ic.width]));
+    }
+    box.remove(); return out.join(); })()`, "recap one line");
+  if (oneLine !== "true,true") errors.push("recap one line (REC-1): " + oneLine);
+  // PANE-2: every pane's title looks the same: the top ones on one line with the sessions' title, each as far from its
+  // own box, and nearer its own box than the pane above it
+  const gaps = await ev(`(() => {
+    const R = s => document.querySelector(s).getBoundingClientRect();
+    const turn = R(".p-turn .ibscroll"), h = R(".p-radar > .ibhead h2"), box = R(".p-radar > .ibscroll"), th = R(".p-turn > .ibhead h2"), sh = R(".colmain > .ibhead h2");
+    const above = h.top - turn.bottom, below = box.top - h.bottom, below0 = turn.top - th.bottom;
+    return above > below + 4 && Math.abs(below - below0) < 1.5 && Math.abs(th.top - sh.top) < 1.5 || JSON.stringify([above, below, below0, th.top, sh.top]); })()`, "pane gaps");
+  if (gaps !== true) errors.push("pane gaps (PANE-2): " + gaps);
+  // CFG-17: the page loads anew when the board answers with another version; not while a window is open
+  const follow = await ev(`(async () => {
+    const was = PAGE_VER, rl = pageReload; let n = 0; pageReload = () => n++;
+    PAGE_VER = "0.0.0-older"; await verCheck(); const moved = n;
+    $("dNew").showModal(); await verCheck(); const held = n; $("dNew").close();
+    PAGE_VER = null; await verCheck(); const first = PAGE_VER && n === held;  // the first look only learns the version
+    PAGE_VER = was; pageReload = rl;
+    return [moved, held, first].join(); })()`, "page follows the board");
+  if (follow !== "1,1,true") errors.push("page follows the board (CFG-17): " + follow);
+  // PANE-6: handles unseen until the pointer is on them; one between two stacked panes trades their heights (the
+  // column's height stays), one between two columns of panes trades their widths; a double click forgets them
+  const split = await ev(`(() => {
+    const out = [], P = (type, x, y) => new PointerEvent(type, {clientX: x, clientY: y, button: 0, bubbles: true});
+    localStorage.removeItem("mc.paneh"); localStorage.removeItem("mc.colw"); setLayout(null);
+    const ps = document.querySelector(".p-radar").previousElementSibling;
+    out.push(ps.classList.contains("psplit") && getComputedStyle(ps, "::after").backgroundColor === "rgba(0, 0, 0, 0)");
+    const T = document.querySelector(".p-turn"), Rd = document.querySelector(".p-radar"), H = n => n.getBoundingClientRect().height;
+    const t0 = H(T), r0 = H(Rd), b = ps.getBoundingClientRect(), x = b.x + 20, y = b.y + 5;
+    ps.dispatchEvent(P("pointerdown", x, y)); dispatchEvent(P("pointermove", x, y + 40)); dispatchEvent(P("pointerup", x, y + 40));
+    const t1 = H(T), r1 = H(Rd), b2 = ps.getBoundingClientRect();  // then the column is the window's height: a drag trades
+    ps.dispatchEvent(P("pointerdown", x, b2.y + 5)); dispatchEvent(P("pointermove", x, b2.y - 15)); dispatchEvent(P("pointerup", x, b2.y - 15));
+    const t2 = H(T), r2 = H(Rd);
+    out.push(Math.abs(t1 - t0 - 40) < 2 && Math.abs(t1 - t2 - 20) < 2 && Math.abs(r2 - r1 - 20) < 2 || JSON.stringify([t0, t1, t2, r0, r1, r2]));
+    out.push(!!(JSON.parse(localStorage.getItem("mc.paneh") || "{}")).turn);
+    ps.dispatchEvent(new MouseEvent("dblclick", {bubbles: true})); out.push(localStorage.getItem("mc.paneh"));
+    setLayout([["sessions"], ["turn", "recaps"], ["radar"]]);  // two columns of panes side by side
+    const asides = [...document.querySelectorAll("main.cols > aside")].filter(n => !n.hidden), cs = asides[1].querySelector(":scope > .csplit");
+    const W = () => asides.map(n => Math.round(n.getBoundingClientRect().width)), w0 = W(), c = cs.getBoundingClientRect();
+    cs.dispatchEvent(P("pointerdown", c.x + 5, c.y + 100)); dispatchEvent(P("pointermove", c.x + 35, c.y + 100)); dispatchEvent(P("pointerup", c.x + 35, c.y + 100));
+    const w1 = W();
+    out.push(Math.abs(w1[0] - w0[0] - 30) < 2 && Math.abs(w0[1] - w1[1] - 30) < 2 || JSON.stringify([w0, w1]));
+    out.push([...document.querySelectorAll(".csplit")].filter(n => n.getClientRects().length).length);
+    cs.dispatchEvent(new MouseEvent("dblclick", {bubbles: true})); out.push(localStorage.getItem("mc.colw"));
+    setLayout(null);
+    return out.join("|"); })()`, "splitters");
+  if (split !== "true|true|true||true|2|") errors.push("splitters (PANE-6): " + split);
+  // PANE-7: the view switch is in the sessions' title row, not the header; a narrow row: one button, the rest in its menu
+  const vsw = await ev(`(() => {
+    const sw = document.querySelector(".viewsw"), head = document.querySelector(".colmain > .ibhead"), out = [!!sw.closest(".colmain > .ibhead"), !document.querySelector("header .viewsw")];
+    fitViewSw(); out.push(sw.classList.contains("compact"));
+    head.style.width = "430px"; fitViewSw();
+    const shown = [...sw.querySelectorAll("button")].filter(b => b.getClientRects().length);
+    out.push(sw.classList.contains("compact") && shown.length === 1 && shown[0].dataset.view === VIEW && head.scrollWidth <= head.clientWidth + 1);
+    shown[0].click(); const items = document.querySelectorAll(".cm-menu .cm-item").length; closeChipMenu(); out.push(items);
+    head.style.width = ""; fitViewSw(); out.push(sw.classList.contains("compact"));
+    return out.join(); })()`, "view switch");
+  if (vsw !== "true,true,false,true,6,false") errors.push("view switch (PANE-7): " + vsw);
+  // S-16: a Radar row that starts a new session takes one click: more clicks during its countdown start nothing more
+  const once = await ev(`(async () => {
+    let n = 0; const o = {key: "ABC-7", title: "T", at: 1, rk: "f:x:7", m: {fresh: () => { n++; return Promise.resolve(); }}};
+    const tg = rsTarget; rsTarget = () => ({act: "new"});
+    rsGo(o, null); rsGo(o, null); rsGo(o, null);
+    await new Promise(r => setTimeout(r, 3300));
+    rsTarget = tg; const busy = RS_FLIGHT.has(rsNews(o)); RS_FLIGHT.delete(rsNews(o));
+    return n + "," + busy; })()`, "one start per row");
+  if (once !== "1,true") errors.push("one start per row (S-16): " + once);
+  // S-17: the close dialog's note: the field is shut and covered while it is written; then it is the note; "Write it
+  // myself" stops waiting at once and what comes later does not replace the user's words
+  const cnote = await ev(`(async () => {
+    const a0 = api, out = []; let calls = 0;
+    api = (p, b) => p === "/api/close_note" ? (calls++, new Promise(r => setTimeout(() => r({task: "T", done: ["D1", "D2"], left: "L"}), 80))) : a0(p, b);
+    const s = {entry: {id: "cn1", last_text_ts: "2026-12-07T10:00:00Z", away: "where"}, name: "N"};
+    openClose(s); const w = $("cWait"), r = w.getBoundingClientRect(), f = $("cNote").getBoundingClientRect();
+    out.push(!w.hidden && $("cNote").readOnly && Math.abs(r.top - f.top) < 2 && Math.abs(r.height - f.height) < 2 && /\\d/.test($("cWaitS").textContent));
+    const p = closeNote; await p;
+    out.push(w.hidden && !$("cNote").readOnly && $("cNote").value === [t("rcTask") + " T", t("rcDone"), "- D1", "- D2", t("rcNext") + " L"].join("\\n") && calls === 1); $("dClose").close();
+    openClose(s); $("cSelf").click(); out.push(w.hidden && !$("cNote").readOnly && $("cNote").value === "where");
+    $("cNote").value = "mine"; await new Promise(r => setTimeout(r, 150)); out.push($("cNote").value === "mine"); $("dClose").close();
+    api = a0; return out.join(); })()`, "close note");
+  if (cnote !== "true,true,true,true") errors.push("close note (S-17): " + cnote);
+  // REC-6: a fresh recap that waits for someone else holds the card off "waits for me" only for what had no news after it
+  const rc6 = await ev(`(() => {
+    const s0 = {entry: {id: "r6", last_text_ts: "2026-12-07T10:00:00Z"}, lane: "done", label: {code: "ready"}};
+    RECAPS.set("r6", {sid: "r6", waits: "other", at: Date.parse("2026-12-07T10:05:00Z") / 1000});
+    const pr = at => [{needs_me: true, updated: Date.parse(at) / 1000, repo: "r", id: 8, key: "k", reasons: []}];
+    const out = [sessionTurn(s0, pr("2026-12-07T10:01:00Z"), [], []).lane, sessionTurn(s0, pr("2026-12-07T10:20:00Z"), [], []).lane];
+    RECAPS.delete("r6"); return out.join(); })()`, "news after the recap");
+  if (rc6 !== "done,me") errors.push("news after the recap (REC-6): " + rc6);
+  // PANE-5: the layout's rules: Sessions alone in its column, at most four columns, every pane once; a move that breaks
+  // them leaves the layout; moved panes stand where the layout says, and the reset brings back the first one
+  const dock = await ev(`(() => {
+    const L = [["sessions"], ["turn", "radar", "recaps"]], out = [];
+    out.push(JSON.stringify(layoutMove(L, "radar", {newCol: 2})));
+    out.push(JSON.stringify(layoutMove(L, "recaps", {col: 1, at: 0})));
+    out.push(JSON.stringify(layoutMove(L, "turn", {col: 0, at: 0})) === JSON.stringify(L));
+    out.push(JSON.stringify(layoutMove(L, "sessions", {newCol: 2})));
+    out.push(JSON.stringify(layoutMove(layoutMove(layoutMove(L, "radar", {newCol: 2}), "recaps", {newCol: 3}), "turn", {newCol: 0})));
+    setLayout(layoutMove(L, "radar", {newCol: 0}));
+    const kids = [...document.querySelector("main.cols").children].filter(n => !n.hidden && n.getClientRects().length);
+    out.push(kids.map(n => n.classList.contains("colmain") ? "S" : [...n.querySelectorAll(".pane")].map(x => x.className.split(" ")[1]).join("+")).join(","));
+    const r = $("lNeeds").getBoundingClientRect(), s = document.querySelector(".colmain").getBoundingClientRect();
+    out.push(r.right <= s.left);
+    setLayout(null); out.push(localStorage.getItem("mc.layout"));
+    const cs = document.querySelector("main.cols .csplit"), ps = document.querySelector(".p-radar").previousElementSibling;  // the handles came back with the panes
+    out.push(!!cs && cs.getClientRects().length > 0 && !!ps && ps.classList.contains("psplit"));
+    out.push([...document.querySelector("main.cols").children].filter(n => n.tagName === "ASIDE" && !n.hidden).length);
+    return out.join("|"); })()`, "dock");
+  if (dock !== '[["sessions"],["turn","recaps"],["radar"]]|[["sessions"],["recaps","turn","radar"]]|true|[["turn","radar","recaps"],["sessions"]]|[["turn"],["sessions"],["radar"],["recaps"]]|p-radar,S,p-turn+p-recaps|true||true|1')
+    errors.push("dock (PANE-5): " + dock);
+  // PANE-2: Sessions hidden, then shown again, in every view: the cards (or the map) come back with their size
+  for (const v of ["huge", "big", "small", "list", "fit", "map"]) {
+    await ev(`setView("${v}"); setPanes(["sessions"])`, "hide sessions " + v); await sleep(300);
+    await ev(`setPanes([])`, "show sessions " + v); await sleep(400);
+    const back = await ev(`(() => { const n = document.querySelector("#lSess > *"); if (!n) return "none"; const r = n.getBoundingClientRect(); return r.width > 0 && r.height > 0 || JSON.stringify(r); })()`, "sessions back " + v);
+    if (back !== true && back !== "none") errors.push(`sessions back in ${v} (PANE-2): ${back}`);
+  }
+  await ev(`setView("big")`, "view back");
+  // PANE-3: Your turn: every waiting session, the count's too: first their own questions and permissions, then those
+  // waiting for an object of their card with its reason; the longest waiting first in each; none: one line
+  const turn = await ev(`(() => {
+    const now = Date.now() / 1000, mk = (id, label, ago, text) => ({entry: {id, title: id, last_text: text}, name: id, lane: "me", label, status_since: now - ago});
+    const pr = {code: "pr_waits", arg: "#5: changes requested"};
+    renderTurn([mk("new", {code: "permission"}, 60, "Run it?"), mk("pr", pr, 900, ""), mk("old", {code: "question"}, 600, "Which one?")]);
+    const rows = [...document.querySelectorAll("#lTurn .tr-row")].map(r => r.querySelector(".tr-n").textContent + ":" + (r.querySelector(".tr-q") || {}).textContent);
+    const want = ["old:Which one?", "new:Run it?", "pr:" + labelText(pr)].join();
+    const n = $("nTurn").textContent;
+    renderTurn([]); const empty = $("lTurn").textContent === t("turnEmpty");
+    renderTurn(WAITING);
+    return (rows.join() === want || rows.join()) + "|" + n + "|" + empty; })()`, "your turn");
+  if (turn !== "true|3|true") errors.push("your turn (PANE-3): " + turn);
   const tabs = await ev("openSettings().then(() => SCHEMA.map(x => x.tab))", "open settings") || [];
   if (tabs.length < 5) errors.push("settings tabs: " + JSON.stringify(tabs));
   for (const tab of tabs) { await ev(`STAB = ${JSON.stringify(tab)}; drawSettings()`, "settings tab " + tab); await sleep(150); }
