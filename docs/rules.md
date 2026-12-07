@@ -959,9 +959,10 @@ REC-4. A new recap of a session replaces its entry and takes it to the top: one 
 
 PANE-1. The page has four panes: Sessions, Your turn, Radar and Recaps. The Panes menu in the header shows or hides
         each; one at least stays shown. The browser keeps the choice. At first all four are shown; a board whose right
-        column was hidden before keeps Your turn, Radar and Recaps hidden. The backslash key hides the right panes or
+        column was hidden before keeps Your turn, Radar and Recaps hidden. The backslash key hides all but Sessions or
         brings them back. With the Radar hidden, the menu's button carries the Radar's count.
-PANE-2. Sessions are on the left; Your turn, Radar and Recaps one under another on the right. With Sessions hidden the
+PANE-2. At first Your turn and the Radar stand one under the other on the left (what waits for me), Sessions in the
+        middle (the work) and Recaps on the right (what was done). With Sessions hidden the
         others stand side by side over the width (a narrow window keeps them one under another); with the right panes
         all hidden the sessions take the width. Every pane's title looks the same: the top ones on one line, each as far from its own box,
         and nearer its own box than the pane above it.

@@ -11,7 +11,7 @@ The user's request: $ARGUMENTS
 
 Answer in the language of the user's request (the context the board adds is in English; the user's words are not).
 
-The board has two columns: **Claude sessions** (left) and the **Radar** (right: tiles for what waits for the user, pills for everything else); call them so when you speak to the user.
+The board's page has four panes the user can move: **Your turn** (the sessions that wait for the user), the **Radar** (a strip in time of what else waits for the user: PRs, questions, mail, meetings), **Claude sessions** (the cards) and **Recaps**; call them so when you speak to the user. What is only for information is not on the Radar.
 
 ## The tool
 
@@ -33,7 +33,7 @@ python3 ${CLAUDE_PLUGIN_ROOT}/bin/mcconfig.py <command>     (--help lists them)
 - `discover` — what this computer and past sessions show: repositories, issue prefixes, the hosts of Jira, Bitbucket and TeamCity, GitHub organizations, tools.
 - `choices [SOURCE]` — what the user already made in the sources: Jira favourite filters and boards, GitHub repositories, projects and views, Slack channels, Linear views, projects and teams. Each item carries the list `match` it gives (and, where it can be one, a Tasks `group`); `errors` name sources that had nothing to offer.
 - `preview-attention '<rules JSON>'` — what a list of attention rules would move (per source: key, from → to), before it is written.
-- `preview-list TITLE '<rules JSON>'` — where the items of a list's last poll would go under new `rules` (only those that move: key, from → to; `"waits"` = the tiles, `""` = the list's own pill, `null` = not shown). `state: "unsaved"` means the list or its queries are not saved yet.
+- `preview-list TITLE '<rules JSON>'` — where the items of a list's last poll would go under new `rules` (only those that move: key, from → to; `"waits"` = the Radar, `""` = for information, off the Radar, `null` = hidden). `state: "unsaved"` means the list or its queries are not saved yet.
 - `explain-mail <text>`, `explain-pr <text>`, `explain-jira <text>`, `explain-issue <text>`, `explain-slack <text>`, `explain-linear <text>`, `explain-list <text>` — why an item is where it is: its inputs, the rule or check that decided, and how it looks to the rules.
 - `test <kind> [--url URL]` — checks a source's connection.
 - `validate`.
