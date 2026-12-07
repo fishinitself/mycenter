@@ -174,17 +174,18 @@ $("pGo").onclick = applyProps;
 $("pCompact").onclick = () => api("/api/props", {sid: PROPS.entry.id, compact: true}).then(() => { $("dProps").close(); toast(t("compactQueued")); setTimeout(refresh, 800); }).catch(x => toast(x.message));
 $("pPendingClear").onclick = () => api("/api/pending/clear", {sid: PROPS.entry.id}).then(() => { $("dProps").close(); refresh(); });
 let closing = null, closeNote = null;
-// S-17: the note for later, from the session's recap (task, done, next): at once when it is fresh, else written now by
-// the recaps' model; recaps off: Claude Code's own "where it stopped". What the user typed is never replaced.
-const recapNote = r => r && (r.task || r.done || r.next) ? [[t("rcTask"), r.task], [t("rcDone"), r.done], [t("rcNext"), r.next]].filter(x => x[1]).map(x => x[0] + " " + x[1]).join("\n") : "";
+// S-17: the note for later: what the whole session did, written by the recaps' model as the dialog opens; recaps off:
+// Claude Code's own "where it stopped". What the user typed meanwhile is never replaced.
+const recapNote = r => !r || !(r.task || (r.done || []).length || r.left) ? "" : [r.task ? t("rcTask") + " " + r.task : "",
+  (r.done || []).length ? t("rcDone") + "\n" + r.done.map(x => "- " + x).join("\n") : "", r.left ? t("rcNext") + " " + r.left : ""].filter(Boolean).join("\n");
 function openClose(s) {
   let ct = "1"; try { ct = localStorage.getItem("mc.closeTab") ?? "1"; } catch (_) {}
   $("cTab").checked = ct !== "0";
   closing = s; $("cName").textContent = s.name || "";
-  const e = s.entry, rc = RECAPS.get(e.id), fresh = rc && rc.at >= tsSec(e.last_text_ts) - 1, box = $("cNote");
-  box.value = fresh ? recapNote(rc) : ""; box.placeholder = fresh ? "" : t("closeNoteMaking");
+  const e = s.entry, box = $("cNote");
+  box.value = ""; box.placeholder = t("closeNoteMaking");
   const start = box.value;
-  closeNote = fresh ? null : api("/api/close_note", {sid: e.id}).catch(() => ({})).then(r => {
+  closeNote = api("/api/close_note", {sid: e.id}).catch(() => ({})).then(r => {
     if (closing === s && box.value === start) box.value = recapNote(r) || e.away || "";
     box.placeholder = ""; closeNote = null;
   });

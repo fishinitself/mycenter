@@ -347,7 +347,8 @@ class ClaudeCLI:
     def args(self, text, model, fork_of=None, own_settings=True):
         """The command: no tools (it only writes), nothing kept; fork_of: a session whose conversation it starts from;
         own_settings=False: none of the user's CLAUDE.md, memory or plugins (cheaper when they are not needed)."""
-        return (["claude", "-p", "--model", model] + (["--resume", fork_of, "--fork-session"] if fork_of else [])
+        exe = os.environ.get("MYCENTER_CLAUDE_CLI") or "claude"  # DEMO-4: the demo's stand-in, which asks no model
+        return ([exe, "-p", "--model", model] + (["--resume", fork_of, "--fork-session"] if fork_of else [])
                 + ([] if own_settings else ["--setting-sources", ""])
                 + ["--no-session-persistence", "--tools", "", "--output-format", "json", text])
 
