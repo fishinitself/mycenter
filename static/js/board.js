@@ -423,6 +423,22 @@ async function updRestart() {  // the board starts again on the newer version; t
     try { const v = await (await fetch("/api/version")).json(); if (v.version === r.version) return location.reload(); } catch (_) {}
   }
 }
+// CFG-17: the page follows the board: when the board answers with another version than the one this page came from
+// (it started again on an update), the page loads anew, so its styles and scripts are the new ones; not while a window
+// is open, a search is typed or a pane is being moved: then at the next look
+let PAGE_VER = null, pageReload = () => location.reload();
+function pageBusy() {
+  const a = document.activeElement;
+  return [...document.querySelectorAll("dialog")].some(d => d.open) || document.documentElement.classList.contains("pane-drag")
+    || !!(a && (a.tagName === "TEXTAREA" || a.tagName === "INPUT" && a.value));
+}
+async function verCheck() {
+  let v; try { v = (await (await fetch("/api/version")).json()).version; } catch (_) { return; }
+  if (!v) return;
+  if (!PAGE_VER) { PAGE_VER = v; return; }
+  if (v !== PAGE_VER && !pageBusy()) pageReload();
+}
+verCheck(); setInterval(verCheck, 15000);
 function cfgBanner(ch) {  // Claude changed the config lately: what and why, what it gave (CFG-14), undo
   const b = $("cfgBanner");
   let seen = ""; try { seen = localStorage.getItem("mc.cfgSeen") || ""; } catch (_) {}

@@ -484,6 +484,9 @@ CFG-15. The board tells about a newer version it has confirmed and the next step
         this computer alone: a newer plugin version on disk while an older board runs (it moves to the new one with the
         next session's start, or now on the user's word), and, for the plugin, whether Claude Code updates it by itself.
 
+CFG-17. An open page follows the board: when the board starts again on another version, the page loads anew within
+        seconds, so it never shows the new board with the old page's look; not while a window is open, a search is
+        typed or a pane is being moved (then a little later).
 CFG-16. The board counts what its own model calls cost (the recaps, the Radar's check, the queries for lists, a
         handoff), as Claude Code reports each call: tokens and the cost at API prices. Settings → Usage shows them by
         feature for today and the last 7 days, with where each one is turned off, and says that with a subscription
