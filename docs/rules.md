@@ -898,7 +898,8 @@ RAD-17. What Claude tells the user about a source, in guided setup and after any
 
 REC-1. The Recaps pane (PANE-1; called the sessions feed before): what the sessions did: a recap of a session in three lines, written by
        a cheap model (`radar.model`, haiku by default): the task (what the session works on), done (what it did
-       lately), next (what is left, or what it waits for from me). On by default; `radar.recaps` false turns it off. The
+       lately), next (what is left, or what it waits for from me), each after its mark; a line that wraps goes on under
+       its text, not under the mark, in the pane and on the cards alike. On by default; `radar.recaps` false turns it off. The
        search box narrows it as it narrows the cards: a live session's recap stays when its card is found, a closed
        session's when its words match.
 REC-2. A live session is recapped when its turn has ended and it has said something new (a new text or a new prompt)
@@ -944,7 +945,7 @@ PANE-1. The page has four panes: Sessions, Your turn, Radar and Recaps. The Pane
         brings them back. With the Radar hidden, the menu's button carries the Radar's count.
 PANE-2. Sessions are on the left; Your turn, Radar and Recaps one under another on the right. With Sessions hidden the
         others stand side by side over the width (a narrow window keeps them one under another); with the right panes
-        all hidden the sessions take the width.
+        all hidden the sessions take the width. A pane's title stands nearer its own box than the pane above it.
 PANE-3. Your turn lists every live session that waits for me, the same ones the count "N wait for you" counts (M-8,
         CARD-33), so the two never disagree. First those that ask me something themselves (a question, a permission),
         with what they ask (as CARD-33 says it); then those that wait only for an object of their card (a pull request,

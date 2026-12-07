@@ -478,6 +478,27 @@ try {
     setSide(true); out.push(panesOff().length);
     return out.join("|"); })()`, "panes");
   if (panes !== "false,true,true,radar|false,true|false|off,false|0") errors.push("panes (PANE-1, PANE-2): " + panes);
+  // REC-1: a recap line that wraps goes on under its text, not under its mark (the pane's lines and the cards')
+  const hang = await ev(`(() => {
+    const long = "Review fixes pushed in 5a8df44; CI green; replies posted; re-review requested from the second reviewer";
+    const box = el("div", {style: "width: 260px; position: absolute; left: 0; top: 0"}); document.body.append(box);
+    const out = [];
+    for (const cls of ["rc-l", "rcp-l"]) {
+      const d = el("div", {class: cls}, recapMark("rcDone"), long); box.append(d);
+      const r = document.createRange(); r.selectNodeContents(d.lastChild); const lines = [...r.getClientRects()];
+      const mark = d.querySelector(".rcp-m").getBoundingClientRect(), ic = d.querySelector(".rcp-m .ic").getBoundingClientRect(), box0 = d.getBoundingClientRect();
+      out.push(lines.length > 1 && Math.abs(lines[1].left - lines[0].left) < 2 && lines[1].left >= mark.right - 1 && ic.width > 0 && ic.left >= box0.left - 0.5 && ic.right <= lines[0].left + 1
+        || JSON.stringify([box0.left, ic.left, ic.right, mark.left, mark.right, lines.map(x => Math.round(x.left))]));
+    }
+    box.remove(); return out.join(); })()`, "recap hanging indent");
+  if (hang !== "true,true") errors.push("recap hanging indent (REC-1): " + hang);
+  // PANE-2: a pane's title is nearer its own box than the pane above it
+  const gaps = await ev(`(() => {
+    const turn = document.querySelector(".p-turn .ibscroll").getBoundingClientRect(), h = document.querySelector(".p-radar > .ibhead").getBoundingClientRect(),
+      box = document.querySelector(".p-radar > .ibscroll").getBoundingClientRect();
+    const above = h.top - turn.bottom, below = box.top - h.bottom;
+    return above > below + 4 || JSON.stringify([above, below]); })()`, "pane gaps");
+  if (gaps !== true) errors.push("pane gaps (PANE-2): " + gaps);
   // PANE-5: the layout's rules: Sessions alone in its column, at most four columns, every pane once; a move that breaks
   // them leaves the layout; moved panes stand where the layout says, and the reset brings back the first one
   const dock = await ev(`(() => {
