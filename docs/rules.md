@@ -943,12 +943,15 @@ REC-6. The recap also says whom the session waits for now: me (a question, a dec
        something else (tests, a build, a reviewer, another person, an agent, a release), or nothing (its work is
        done). While the recap is fresh (the session has said nothing since) and says it does not wait for me, an object
        of its card that waits for me (M-8: a pull request, a list's item, a mail) does not make the card wait for me:
-       the object keeps its own mark, and the Radar its row. With no recap, or an old one, M-8 stands. A recap written before
+       the object keeps its own mark, and the Radar its row. An object with news after the recap (a comment, a failed
+       build, a mail) does make it wait for me: the recap was written before the session could know of it. With no recap, or an old one, M-8 stands. A recap written before
        it said whom the session waits for is written again once.
 REC-7. On the Radar, a pull request (mine or one I review) that a live session works on (its card's object) while its
-       fresh recap says it waits for someone or something else, or for nothing, goes to the tail "In work", out of the
-       top: the top keeps what waits for my action and nobody has taken. Mail and questions to me stay on the top even
-       then: a session cannot answer them for me. It goes back up when the session waits for me, says something new, or is gone.
+       fresh recap, written after the pull request's last news, says it waits for someone or something else, or for
+       nothing, goes to the tail "In work", out of the top: the top keeps what waits for my action and nobody has taken.
+       Mail and questions to me stay on the top even then: a session cannot answer them for me. It goes back up when the
+       session waits for me, says something new, or is gone, or when the pull request has news after the recap (a new
+       comment, a failed build): the session has not taken that in.
 REC-4. A new recap of a session replaces its entry and takes it to the top: one session does not fill the feed. The
        entry keeps its earlier steps (when, what was done): "+N" opens them, so how the work went is still there.
 

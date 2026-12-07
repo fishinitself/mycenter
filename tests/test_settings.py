@@ -157,6 +157,16 @@ class ConfGate(unittest.TestCase):
         paths = {p["path"] for p in probs}
         self.assertTrue({"mail.robot_patterns", "jira[0].url"} <= paths)
 
+    def test_undo_the_change_named_in_one_tick(self):  # CFG-10: two changes in one clock tick (Windows): each undone as named
+        from unittest import mock
+        with mock.patch.object(self.g.time, "time", return_value=1_800_000_000.123456):
+            self.g.patch({"theme": "dark"}, "dark theme")
+            self.g.patch({"theme": "light"}, "light theme")
+        h = self.g.history()
+        self.assertNotEqual(h[0]["id"], h[1]["id"])
+        self.g.undo(h[1]["id"])  # before "dark theme": no theme, not the state before "light theme"
+        self.assertNotIn("theme", config.user_config())
+
     def test_history_undo(self):  # CFG-10: any change can be undone
         self.g.patch({"theme": "dark"}, "dark theme")
         self.g.patch({"theme": "light"}, "light theme")

@@ -526,9 +526,12 @@ function sessionTurn(s0, prs, mails, waits) {
   if (s0.lane !== "done") return {lane: s0.lane, label: s0.label};
   // REC-6: its recap, fresh (no newer words of the session), says it waits for someone else or nothing: an object of
   // its card that waits for me does not make the card wait (the object keeps its own mark, and the Radar its row)
+  // ... but only for what had no news after the recap: news it came after, the session has not taken in
   const rc = typeof RECAPS === "undefined" ? null : RECAPS.get((s0.entry || {}).id);
-  if (rc && rc.waits && rc.waits !== "user" && rc.at >= tsSec((s0.entry || {}).last_text_ts) - 1) return {lane: s0.lane, label: s0.label};
-  const pr = prs.find(p => p.needs_me), it = waits.map(w => w[1]).find(x => x.needs_me), m = mails.find(x => x.needs_me);
+  const held = rc && rc.waits && rc.waits !== "user" && rc.at >= tsSec((s0.entry || {}).last_text_ts) - 1;
+  const news = at => !held || at() > rc.at;  // at: the object's news time, asked only when a recap holds
+  const pr = prs.find(p => p.needs_me && news(() => p.updated || 0)), it = waits.map(w => w[1]).find(x => x.needs_me && news(() => tsSec(x.when))),
+    m = mails.find(x => x.needs_me && news(() => tsSec(x.received)));
   if (pr) return {lane: "me", label: {code: "pr_waits", arg: prShort(pr)}};
   if (it) return {lane: "me", label: {code: "q_waits", arg: (it.key ? it.key + " · " : "") + (it.who || it.title || "")}};
   if (m) return {lane: "me", label: {code: "mail_waits", arg: m.subject || ""}};

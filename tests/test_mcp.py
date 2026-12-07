@@ -271,13 +271,21 @@ class Radar(unittest.TestCase):  # RAD-14, MCP-7: the top is decided once; the t
         pr = lambda k, sid=None: {"key": k, "repo": "r", "id": 1, "title": k, "updated": now - 3600, "needs_me": True, "role": "author",
                                   "reasons": [{"code": "threads", "n": 1}], **({"card_of": sid} if sid else {})}
         f = lambda *ps: {"enabled": True, "mine": list(ps), "reviews": []}
-        r = self.r.top(f(pr("a"), pr("b", "s-other"), pr("c", "s-me")), {}, {}, {}, {}, now, {}, in_work=lambda sid: sid == "s-other")
+        r = self.r.top(f(pr("a"), pr("b", "s-other"), pr("c", "s-me")), {}, {}, {}, {}, now, {}, in_work=lambda sid, at=None: sid == "s-other")
         self.assertEqual(([e["ref"] for e in r["top"]], [e["ref"] for e in r["work"]]), (["pr:a", "pr:c"], ["pr:b"]))
         self.assertEqual([x["ref"] for x in self.r.refs(r)["work"]], ["pr:b"])
         mail = {"enabled": True, "items": [{"id": "m1", "subject": "Can you demo it?", "received": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(now - 600)),
                                              "needs_me": True, "card_of": "s-other", "sig": "x"}]}
-        r = self.r.top({}, mail, {}, {}, {}, now, {}, in_work=lambda sid: True)
+        r = self.r.top({}, mail, {}, {}, {}, now, {}, in_work=lambda sid, at=None: True)
         self.assertEqual(([e["ref"] for e in r["top"]], r["work"]), (["m:m1"], []))  # a mail to me stays on the top
+        # news after the recap (the recap at now - 7200, the pull request's news at now - 3600): back on the top
+        from mycenter.board import recaps
+        with mock.patch.dict(recaps._cache, {"s-other": {"sig": "1", "waits": "other", "at": now - 7200}}), mock.patch.dict(recaps._live_sig, {"s-other": "1"}):
+            r = self.r.top(f(pr("b", "s-other")), {}, {}, {}, {}, now, {}, in_work=recaps.in_work)
+            self.assertEqual(([e["ref"] for e in r["top"]], r["work"]), (["pr:b"], []))
+            recaps._cache["s-other"]["at"] = now - 60  # a recap after the news: in work
+            r = self.r.top(f(pr("b", "s-other")), {}, {}, {}, {}, now, {}, in_work=recaps.in_work)
+            self.assertEqual([e["ref"] for e in r["work"]], ["pr:b"])
         r = self.r.top(f(pr("b", "s-other")), {}, {}, {}, {}, now, {})  # no word from the recaps: on the top
         self.assertEqual(([e["ref"] for e in r["top"]], r["work"]), (["pr:b"], []))
 

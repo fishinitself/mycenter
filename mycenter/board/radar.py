@@ -205,7 +205,7 @@ def top(prs, mail, cal, feeds, dismissed, now=None, journal=None, days=DAYS, pla
     waiting = [e for e in waiting if e not in others]
     # REC-7: a pull request a live session works on and waits for someone else on (its recap says): the tail "In work";
     # mail and questions to me stay on the strip, as a session cannot answer them for me
-    work = [e for e in waiting if action_of(e["kind"]) in ("mypr", "review") and e["obj"].get("card_of") and in_work and in_work(e["obj"]["card_of"])]
+    work = [e for e in waiting if action_of(e["kind"]) in ("mypr", "review") and e["obj"].get("card_of") and in_work and in_work(e["obj"]["card_of"], e["at"])]
     waiting = [e for e in waiting if e not in work]
     # RAD-12: what the model check dropped (RAD-4), for the tail "Not an action": within the strip's days, not marked seen
     dropped = [{**e, "at": at_of(e), "action": action_of(e["kind"])} for e in objs.values()
