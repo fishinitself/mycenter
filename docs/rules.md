@@ -160,9 +160,10 @@ S-16. One click starts one session. The same start (the same folder, first promp
       asked again within 30 seconds, by more clicks, a page that lags or another tab, starts nothing: it gives the
       session the first one started. On the page, a Radar row that is starting or resuming a session takes no more
       clicks until it is done.
-S-17. Closing a session offers a note for later, written from its recap (task, done, next): the recap it has when it
-      is fresh (the session said nothing since), else one the recaps' model writes now for it alone (its own row in
-      Usage, "Notes on closing"; the session's newest entry in Recaps). With recaps off, Claude Code's own "where it stopped".
+S-17. Closing a session offers a note for later on what the whole session did, not only its last step: the recaps'
+      model writes it as the dialog opens, in the board's language, from the session's task, its recaps in time and
+      the end of its conversation: the task, what was done (a few results, oldest first) and what is left. One call
+      each time, its own row in Usage ("Notes on closing"). With recaps off, Claude Code's own "where it stopped".
       What the user typed meanwhile is not replaced, and a close sent while the note is being written waits for it.
       The note stays on the board: the archive, the search, and the next session for the same task ("from earlier
       sessions").
@@ -993,7 +994,9 @@ DEMO-2. The world comes from one scenario file, `demo/scenario.json`: the sessio
         Its people, companies, issues and repositories are made up.
 DEMO-3. A live session of the demo is a stand-in process with no terminal: the board sees it live, and nothing the
         board does to it (go to it, type into it) reaches a tab of the user's.
-DEMO-4. The demo asks no model: the recaps come from the scenario, made fresh, and the Radar's check is off.
+DEMO-4. The demo asks no model: the recaps come from the scenario, made fresh, and the Radar's check is off. Its
+        stand-in for `claude -p` makes the note on closing a session (S-17) from the recaps the board sends, and gives
+        no answer to any other call.
 DEMO-5. Ctrl+C stops the board and every stand-in; a second run builds the world anew, in a directory that holds a
         demo's world or none.
 DEMO-6. The demo's sources are one stdlib server of its own, on the port after the board's: it plays Jira, Bitbucket

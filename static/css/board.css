@@ -1468,3 +1468,6 @@ a.rs-title:hover { text-decoration: underline; }
 .wm-menu .wm-i { display: flex; flex-direction: column; gap: 2px; text-align: left; white-space: normal; }
 .wm-menu .wm-n { font-weight: 600; }
 .wm-menu .wm-q { color: var(--muted); font-size: 12px; line-height: 16px; }
+
+/* S-17: the close note is a few lines: the task, what was done, what is left */
+#cNote { min-height: 11em; }

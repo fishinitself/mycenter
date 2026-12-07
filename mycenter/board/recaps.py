@@ -179,29 +179,48 @@ def _recap(todo, model, ask=None, purpose="recaps"):
     return n
 
 
+def close_prompt(first, steps, text, lang):
+    """S-17: what the model reads for a closing session's note: its task, its recaps in time (what each step did and what
+    was next), and the end of its conversation."""
+    first = re.sub(r"\s+", " ", first or "")[:800]
+    hist = "\n".join(f"- {x.get('done')} (next then: {x.get('next')})" for x in steps if x.get("done")) or "- (none)"
+    return ("Below is a finished coding session of a person, the user, with an AI assistant. Write a short note about the whole "
+            f"session for later, in {lang}: \"task\" — what the session worked on (a few words, name the issue or PR if there is "
+            "one); \"done\" — what the session did and reached over all of it, 1 to 5 items, oldest first, results rather than "
+            "attempts (a PR opened, reviewed or merged, a commit, a comment posted, a decision taken), each at most 15 words, "
+            "no repeats; \"left\" — what is left or what it waits for, one line, or that nothing is left.\n"
+            'Answer with JSON only: {"task": "...", "done": ["...", "..."], "left": "..."}\n\n'
+            f"Its first prompt: {first}\nIts recaps, oldest first (each was written after a step):\n{hist}\n"
+            f"The end of its conversation:\n{text}")
+
+
 def for_close(s, path, ask=None):
-    """S-17: the note offered when a live session is closed, from its recap: the one it has when it is fresh (the session
-    said nothing since), else one written now for it alone; None with recaps off, or no recap to be had.
-    -> {"task", "done", "next", "fresh"}."""
+    """S-17: the note offered when a live session is closed: what the whole session did, written now by the recaps'
+    model from its task, its recaps and the end of its conversation (one call, counted as close_note); None with recaps
+    off or when the model gives nothing. -> {"task", "done": [items], "left"}."""
     on, model = settings()
     e = s.get("entry") or {}
-    sid, sig = e.get("id"), sig_of(e)
+    sid = e.get("id")
     if not on or not sid:
         return None
     with _lock:
         _load()
-        c = _cache.get(sid)
-        if c and c.get("sig") == sig:
-            return {k: c.get(k) or "" for k in ("task", "done", "next")} | {"fresh": True}
-        _pending.pop(sid, None)  # recapped here, not by the worker as well
-    if not path:
+        steps = sorted((x for x in _feed if x.get("sid") == sid), key=lambda x: x.get("at") or 0)
+    lang = {"ru": "Russian", "id": "Indonesian", "el": "Greek"}.get(i18n.lang_of(config.get().get("language")), "English")
+    text = tail(path, TAIL * 2) if path else ""
+    if not steps and not text:
         return None
-    name = s.get("name") or e.get("title") or e.get("ai_title") or ""
-    if not _recap([(sid, {"sig": sig, "path": path, "first": e.get("first_prompt") or "", "name": name})], model, ask, "close_note"):  # CFG-16: its own row in Usage
+    try:
+        answer, _cost = (ask or functools.partial(connections.claude.ask, purpose="close_note"))(  # CFG-16: its own row in Usage
+            close_prompt(e.get("first_prompt") or "", steps, text, lang), model, TIMEOUT, own_settings=False)
+        m = re.search(r"\{.*\}", answer, re.S)
+        got = json.loads(m.group(0) if m else "{}")
+    except Exception as x:
+        _state["error"] = config.err_text(x)
         return None
-    with _lock:
-        c = _cache.get(sid) or {}
-        return {k: c.get(k) or "" for k in ("task", "done", "next")} | {"fresh": False}
+    done = [str(d).strip()[:200] for d in (got.get("done") or []) if str(d).strip()][:5] if isinstance(got.get("done"), list) else []
+    task, left = str(got.get("task") or "").strip()[:200], str(got.get("left") or "").strip()[:200]
+    return {"task": task, "done": done, "left": left} if task or done or left else None
 
 
 def in_work(sid):

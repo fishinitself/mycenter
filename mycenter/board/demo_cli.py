@@ -128,16 +128,31 @@ class TC:
         return "", 1
 
 
+class Claude:
+    """DEMO-4: the demo's stand-in for claude -p: it asks no model. The note on closing a session (S-17) is made from
+    what the board sends: the task, the recaps in time and what was next after the last; any other call has no answer."""
+
+    def run(self, args):
+        text = args[-1] if args else ""
+        if "note about the whole session" not in text:
+            return json.dumps({"is_error": True, "result": ""}), 1
+        first = re.search(r"Its first prompt: (.*)", text)
+        steps = re.findall(r"^- (.*) \(next then: (.*)\)$", text, re.M)
+        task = re.split(r"(?<=[.!?])\s", first[1] if first else "")[0][:120]  # its first sentence
+        note = {"task": task, "done": [d for d, _ in steps][-5:], "left": steps[-1][1] if steps else ""}
+        return json.dumps({"result": json.dumps(note), "total_cost_usd": 0}), 0
+
+
 def main(argv):
     with open(os.environ["MYCENTER_DEMO_WORLD"], encoding="utf-8") as f:
         w = json.load(f)
     with open(w["scenario"], encoding="utf-8") as f:
         sc = json.load(f)
-    tool = GH(sc, w["now"]) if argv[0] == "gh" else TC(sc, w["now"], w["mock"])
+    tool = GH(sc, w["now"]) if argv[0] == "gh" else Claude() if argv[0] == "claude" else TC(sc, w["now"], w["mock"])
     out, code = tool.run(argv[1:])
     sys.stdout.write(out)
     if code:
-        sys.stderr.write(f"{argv[0]} (MY CENTER demo): no answer for {' '.join(argv[1:3])}\n")
+        sys.stderr.write(f"{argv[0]} (MY CENTER demo): no answer for {' '.join(argv[1:3])[:80]}\n")
     return code
 
 
