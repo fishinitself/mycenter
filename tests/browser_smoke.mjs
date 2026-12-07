@@ -478,6 +478,25 @@ try {
     setSide(true); out.push(panesOff().length);
     return out.join("|"); })()`, "panes");
   if (panes !== "false,true,true,radar|false,true|false|off,false|0") errors.push("panes (PANE-1, PANE-2): " + panes);
+  // PANE-5: the layout's rules: Sessions alone in its column, at most four columns, every pane once; a move that breaks
+  // them leaves the layout; moved panes stand where the layout says, and the reset brings back the first one
+  const dock = await ev(`(() => {
+    const L = [["sessions"], ["turn", "radar", "recaps"]], out = [];
+    out.push(JSON.stringify(layoutMove(L, "radar", {newCol: 2})));
+    out.push(JSON.stringify(layoutMove(L, "recaps", {col: 1, at: 0})));
+    out.push(JSON.stringify(layoutMove(L, "turn", {col: 0, at: 0})) === JSON.stringify(L));
+    out.push(JSON.stringify(layoutMove(L, "sessions", {newCol: 2})));
+    out.push(JSON.stringify(layoutMove(layoutMove(layoutMove(L, "radar", {newCol: 2}), "recaps", {newCol: 3}), "turn", {newCol: 0})));
+    setLayout(layoutMove(L, "radar", {newCol: 0}));
+    const kids = [...document.querySelector("main.cols").children].filter(n => !n.hidden && n.getClientRects().length);
+    out.push(kids.map(n => n.classList.contains("colmain") ? "S" : [...n.querySelectorAll(".pane")].map(x => x.className.split(" ")[1]).join("+")).join(","));
+    const r = $("lNeeds").getBoundingClientRect(), s = document.querySelector(".colmain").getBoundingClientRect();
+    out.push(r.right <= s.left);
+    setLayout(null); out.push(localStorage.getItem("mc.layout"));
+    out.push([...document.querySelector("main.cols").children].filter(n => n.tagName === "ASIDE" && !n.hidden).length);
+    return out.join("|"); })()`, "dock");
+  if (dock !== '[["sessions"],["turn","recaps"],["radar"]]|[["sessions"],["recaps","turn","radar"]]|true|[["turn","radar","recaps"],["sessions"]]|[["turn"],["sessions"],["radar"],["recaps"]]|p-radar,S,p-turn+p-recaps|true||1')
+    errors.push("dock (PANE-5): " + dock);
   // PANE-2: Sessions hidden, then shown again, in every view: the cards (or the map) come back with their size
   for (const v of ["huge", "big", "small", "list", "fit", "map"]) {
     await ev(`setView("${v}"); setPanes(["sessions"])`, "hide sessions " + v); await sleep(300);

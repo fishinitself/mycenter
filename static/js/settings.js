@@ -999,7 +999,7 @@ $("dSettings").addEventListener("close", () => {
 // a list's rules shown on the board: Settings steps aside, to the side away from "Radar"
 // Settings opens right beside "Radar" (when there is room), so a list's draft is seen there as the rules change
 function placeSettings() {
-  const d = $("dSettings"), c = document.querySelector(".colinbox"), r = c && c.getBoundingClientRect();
+  const d = $("dSettings"), c = $("lNeeds").closest(".colinbox"), r = c && c.getBoundingClientRect();
   const room = r && r.width && r.left > innerWidth / 2 ? r.left - 24 : 0, w = Math.min(980, room), on = room >= 560;
   d.classList.toggle("beside", on);
   d.style.width = on ? w + "px" : ""; d.style.left = on ? (r.left - 12 - w) + "px" : "";
@@ -1007,7 +1007,7 @@ function placeSettings() {
 addEventListener("resize", () => { if ($("dSettings").open) placeSettings(); });
 function pvOff() { $("dSettings").classList.remove("pv-live"); pvHighlight(null); boardPreview(null); }
 function pvBlink() {
-  const col = document.querySelector(".colinbox");
+  const col = $("lNeeds").closest(".colinbox");
   col.classList.remove("pv-blink"); void col.offsetWidth; col.classList.add("pv-blink");
   clearTimeout(pvBlink.t); pvBlink.t = setTimeout(() => col.classList.remove("pv-blink"), 1600);
 }

@@ -56,11 +56,12 @@ function ibwClamp(px) {  // between a usable minimum and half of the columns' wi
   try { const w = +localStorage.getItem("mc.ibw"); if (w) document.documentElement.style.setProperty("--ibw", ibwClamp(w) + "px"); } catch (_) {}
   h.addEventListener("pointerdown", ev => {
     ev.preventDefault(); h.setPointerCapture(ev.pointerId); h.classList.add("drag"); document.documentElement.classList.add("col-drag");
-    const right = cols.getBoundingClientRect().right - parseFloat(getComputedStyle(cols).paddingRight);
-    const move = e => document.documentElement.style.setProperty("--ibw", ibwClamp(right - e.clientX - 9) + "px");  // 9: half the gap
+    const r = h.parentElement.getBoundingClientRect(), end = h.classList.contains("end");  // end: the stack is left of the sessions
+    const w = x => ibwClamp((end ? x - r.left : r.right - x) - 9);  // 9: half the gap
+    const move = e => document.documentElement.style.setProperty("--ibw", w(e.clientX) + "px");
     const up = e => { h.releasePointerCapture(ev.pointerId); h.classList.remove("drag"); document.documentElement.classList.remove("col-drag");
       h.removeEventListener("pointermove", move); h.removeEventListener("pointerup", up);
-      setIbw(ibwClamp(right - e.clientX - 9)); };
+      setIbw(w(e.clientX)); };
     h.addEventListener("pointermove", move); h.addEventListener("pointerup", up);
   });
   h.addEventListener("dblclick", () => setIbw(null));
@@ -97,19 +98,130 @@ function setPanes(off) {
   if (off.length) root.dataset.off = off.join(" "); else delete root.dataset.off;
   if (RIGHT.every(p => off.includes(p))) root.dataset.side = "off"; else delete root.dataset.side;  // no right column
   try { localStorage.setItem("mc.panes", JSON.stringify(off)); localStorage.removeItem("mc.side"); } catch (_) {}
+  applyLayout();
   paintViewBtns();
   if (LAST) { refresh.local = true; refresh().finally(() => refresh.local = false); }  // the cards and the feed fit their new room
   dispatchEvent(new Event("resize"));
   return true;
 }
+// PANE-5: where the panes stand: columns, each a list of panes, the order of the page. Sessions stands alone in its
+// column (it scrolls with the page); the others stack in theirs and stay in view. A pane moves by its title: onto
+// another pane's upper or lower half (above or below it), or onto a column's edge (a new column there). The browser
+// keeps it (mc.layout); "Reset layout" in the Panes menu brings back the first one.
+const LAYOUT0 = [["sessions"], ["turn", "radar", "recaps"]], COLS_MAX = 4;
+function layoutOk(l) {
+  if (!Array.isArray(l) || !l.length || l.length > COLS_MAX || !l.every(c => Array.isArray(c) && c.length)) return false;
+  const all = l.flat();
+  return all.length === PANES.length && PANES.every(p => all.includes(p)) && l.every(c => !c.includes("sessions") || c.length === 1);
+}
+function getLayout() {
+  try { const l = JSON.parse(localStorage.getItem("mc.layout")); if (layoutOk(l)) return l; } catch (_) {}
+  return LAYOUT0.map(c => [...c]);
+}
+// p moved to {col, at}: into column col before its pane at; or to {newCol}: a new column at that place; the places are
+// counted in l, before p leaves its own; a move that breaks the rules leaves l as it was
+function layoutMove(l, p, to) {
+  const c = l.map(col => col.map(x => x === p ? null : x));
+  if (to.newCol !== undefined) c.splice(to.newCol, 0, [p]); else if (c[to.col]) c[to.col].splice(to.at, 0, p); else return l;
+  const out = c.map(col => col.filter(x => x !== null)).filter(col => col.length);
+  return layoutOk(out) ? out : l;
+}
+function setLayout(l) {
+  try { if (l && JSON.stringify(l) !== JSON.stringify(LAYOUT0)) localStorage.setItem("mc.layout", JSON.stringify(l)); else localStorage.removeItem("mc.layout"); } catch (_) {}
+  applyLayout();
+  if (LAST) { refresh.local = true; refresh().finally(() => refresh.local = false); }
+  dispatchEvent(new Event("resize"));
+}
+const PANE_NODES = {};  // found once: a pane moving between columns is out of the page for a moment
+const paneNode = p => PANE_NODES[p] || (PANE_NODES[p] = p === "sessions" ? document.querySelector(".colmain") : document.querySelector(".p-" + p));
+function applyLayout() {
+  const l = getLayout(), main = document.querySelector("main.cols"), off = panesOff();
+  if (!main || !PANES.every(paneNode)) return;
+  const spare = [...main.querySelectorAll(":scope > aside.colinbox")], noRc = spare.some(a => a.classList.contains("no-rc"));
+  const kids = [], tmpl = [], sIdx = l.findIndex(c => c[0] === "sessions"), sOn = !off.includes("sessions");
+  const shown = l.filter(c => c.some(p => !off.includes(p)));
+  l.forEach((col, i) => {
+    if (col[0] === "sessions") { kids.push(paneNode("sessions")); if (sOn) tmpl.push("minmax(0, 1fr)"); return; }
+    const a = spare.shift() || el("aside", {class: "colinbox"});
+    const nodes = col.map(paneNode), r = col.indexOf("recaps");
+    if (r > 0 && col[r - 1] === "radar") nodes.splice(r, 0, $("rowSplit"));  // REC-3: the handle between the Radar and the recaps under it
+    const vis = col.some(p => !off.includes(p));
+    a.hidden = !vis;
+    a.classList.toggle("wide", vis && shown.length === 1);  // PANE-2: the only column: its panes side by side
+    a.classList.remove("no-rc");
+    if ([...a.children].some((n, k) => n !== nodes[k]) || a.children.length !== nodes.length) a.replaceChildren(...nodes);
+    if (vis) tmpl.push(sOn && shown.length > 1 ? "var(--ibw, minmax(300px, 20%))" : "minmax(0, 1fr)");
+    kids.push(a);
+    a.dataset.side = i < sIdx ? "start" : "end";
+  });
+  if (kids.some((n, k) => main.children[k] !== n) || main.children.length !== kids.length) main.replaceChildren(...kids);
+  main.style.setProperty("--cols", tmpl.join(" ") || "minmax(0, 1fr)");
+  // the width handle: on the stack nearest the sessions, on its side facing them
+  const h = $("colSplit"), near = kids.filter(n => n.tagName === "ASIDE" && !n.hidden).sort((a, b) => Math.abs(kids.indexOf(a) - sIdx) - Math.abs(kids.indexOf(b) - sIdx))[0];
+  if (h && near) { if (h.parentElement !== near) near.prepend(h); h.classList.toggle("end", near.dataset.side === "start"); }
+  const rcBox = $("lRecaps") && $("lRecaps").closest(".colinbox"); if (rcBox && noRc) rcBox.classList.add("no-rc");
+}
+// PANE-5: a pane is moved by its title; the marks show where it would go; Esc or a drop outside leaves it
+function paneDrag(ev, p) {
+  if (ev.button !== 0 || ev.target.closest("button, a, input") || innerWidth <= 1000) return;
+  const x0 = ev.clientX, y0 = ev.clientY;
+  let on = false, best = null, mark = null, zones = [];
+  const build = () => {
+    const l = getLayout(), off = panesOff();
+    zones = [];
+    l.forEach((col, i) => {
+      const node = col[0] === "sessions" ? paneNode("sessions") : paneNode(col.find(q => !off.includes(q)) || col[0]).parentElement;
+      if (!node || !node.getClientRects().length) return;
+      const r = node.getBoundingClientRect();
+      zones.push({to: {newCol: i}, x: r.left - 9, y: r.top, h: Math.min(r.height, innerHeight - r.top), v: true, hit: (x, y) => x >= r.left - 18 && x < r.left + 28 && y >= r.top && y <= r.bottom});
+      zones.push({to: {newCol: i + 1}, x: r.right + 9, y: r.top, h: Math.min(r.height, innerHeight - r.top), v: true, hit: (x, y) => x > r.right - 28 && x <= r.right + 18 && y >= r.top && y <= r.bottom});
+      if (col[0] === "sessions" || p === "sessions") return;
+      col.forEach((q, k) => {
+        const n = paneNode(q); if (q === p || off.includes(q) || !n.getClientRects().length) return;
+        const b = n.getBoundingClientRect(), mid = b.top + b.height / 2;
+        zones.push({to: {col: i, at: k}, x: b.left, y: b.top - 5, w: b.width, hit: (x, y) => x >= b.left && x <= b.right && y >= b.top && y < mid});
+        zones.push({to: {col: i, at: k + 1}, x: b.left, y: b.bottom + 1, w: b.width, hit: (x, y) => x >= b.left && x <= b.right && y >= mid && y <= b.bottom});
+      });
+    });
+  };
+  const move = e => {
+    if (!on) {
+      if (Math.hypot(e.clientX - x0, e.clientY - y0) < 6) return;
+      on = true; build(); document.documentElement.classList.add("pane-drag");
+      mark = el("div", {class: "drop-mark"}); document.body.append(mark); paneNode(p).classList.add("dragging");
+    }
+    best = zones.find(z => z.hit(e.clientX, e.clientY)) || null;
+    mark.hidden = !best;
+    if (best) Object.assign(mark.style, best.v ? {left: best.x - 2 + "px", top: best.y + "px", width: "4px", height: best.h + "px"}
+                                                : {left: best.x + "px", top: best.y + "px", width: best.w + "px", height: "4px"});
+  };
+  const end = drop => {
+    removeEventListener("pointermove", move); removeEventListener("pointerup", up); removeEventListener("keydown", esc, true);
+    if (!on) return;
+    document.documentElement.classList.remove("pane-drag"); mark.remove(); paneNode(p).classList.remove("dragging");
+    if (drop && best) { const l = getLayout(), n = layoutMove(l, p, best.to); if (JSON.stringify(n) !== JSON.stringify(l)) setLayout(n); }
+  };
+  const up = () => end(true), esc = e => { if (e.key === "Escape") { e.stopPropagation(); end(false); } };
+  addEventListener("pointermove", move); addEventListener("pointerup", up); addEventListener("keydown", esc, true);
+}
+(function paneGrips() {
+  for (const p of PANES) {
+    const h = p === "sessions" ? document.querySelector(".colmain > .ibhead h2") : document.querySelector(".p-" + p + " > .ibhead h2");
+    if (!h) continue;
+    h.classList.add("pane-grip"); h.dataset.i18nTitle = "paneMoveTip"; h.title = t("paneMoveTip");
+    h.addEventListener("pointerdown", ev => paneDrag(ev, p));
+  }
+  applyLayout();
+})();
 function setSide(on) { setPanes(on ? panesOff().filter(p => !RIGHT.includes(p)) : [...panesOff().filter(p => p !== "sessions"), ...RIGHT]); }
 function panesMenu(anchor) {  // opens again after a tick, so several panes can be switched at once
   const off = panesOff();
+  const moved = (() => { try { return !!localStorage.getItem("mc.layout"); } catch (_) { return false; } })();
   chipMenu(anchor, [{head: t("panesHead")}, ...PANES.map(p => [el("span", {class: "pm-i"}, el("span", {class: "pm-c", text: off.includes(p) ? "" : "✓"}), t("pane_" + p)), () => {
     const now = panesOff();
     if (!setPanes(now.includes(p) ? now.filter(x => x !== p) : [...now, p])) toast(t("panesLast"));
     panesMenu(anchor);
-  }])]);
+  }]), "-", t("paneMoveHint"), moved ? [t("panesReset"), () => setLayout(null)] : null]);
 }
 function paintViewBtns() {  // the view switch and the right column button; a hidden column shows its count on the button
   for (const b of document.querySelectorAll(".viewsw button")) { b.classList.toggle("on", b.dataset.view === VIEW); if (!b.firstChild) b.append(icon("v" + b.dataset.view)); }
@@ -165,7 +277,7 @@ function renderTurn(ss) {
   $("nTurn").textContent = rows.length || "";
   if (box.dataset.sig === sig) return;
   box.dataset.sig = sig;
-  box.replaceChildren(...(rows.length ? rows.map(([s, name, age, q, obj]) => el("div", {class: "tr-row" + (obj ? " tr-obj" : ""), title: t("turnTip"), onclick: () => goTo(s)},
+  box.replaceChildren(...(rows.length ? rows.map(([s, name, age, q, obj]) => el("div", {class: "tr-row" + (obj ? " tr-obj" : ""), title: (q ? q + "\n" : "") + t("turnTip"), onclick: () => goTo(s)},
     el("span", {class: "dot"}), el("span", {class: "tr-n", text: name}), el("span", {class: "tr-t", text: age}), q ? el("span", {class: "tr-q", text: q}) : null))
     : [el("div", {class: "tr-empty", text: t("turnEmpty")})]));
 }
