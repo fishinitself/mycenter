@@ -996,7 +996,7 @@ a.rs-title:hover { text-decoration: underline; }
 .rs-filter .link:hover, .rs-nonew .link:hover { text-decoration: underline; }
 /* REC-5: a session's recap on its card */
 .recap { font-size: 12.5px; line-height: 1.4; flex: none; }
-.rcp-l { overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }  /* done and next: two lines */
+.rcp-l { overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; padding-left: 1.35em; text-indent: -1.35em; }  /* done and next: two lines; REC-1: a wrapped line goes on under its text, not under its mark */
 .rcp-l.rcTask, .recap.tight .rcp-l { -webkit-line-clamp: 1; }  /* no room for two lines: one each (fitRecaps) */
 .card:not(.open) > .recap ~ .now.md::before { height: 22px; }  /* Claude's words under a recap fade in from above */
 #lSess > .card > .now.rc-hide { display: none; }  /* no room for both: the recap stays (fitRecaps) */
@@ -1015,7 +1015,7 @@ a.rs-title:hover { text-decoration: underline; }
 .card > .top:not(.lrow) { padding-bottom: 6px; border-bottom: 1px solid color-mix(in srgb, var(--line) 80%, transparent); }
 .card .recap ~ .now { flex: 0 1 auto; min-height: 0; overflow: hidden; }  /* Claude's words under the recap: what room is left */
 .card .recap ~ .now.busy { min-height: 19px; }  /* a working card's step stays whole: its words above it give way first */
-.rcp-m { display: inline-block; width: 1.35em; color: var(--muted); text-align: left; }  /* one flat mark, one color */
+.rcp-m { display: inline-block; width: 1.35em; color: var(--muted); text-align: left; text-indent: 0; }  /* its line's hanging indent is not its own */  /* one flat mark, one color */
 .rcp-m .ic { width: 0.95em; height: 0.95em; vertical-align: -0.12em; }
 .recap.stale .rcp-l { color: color-mix(in srgb, var(--fg) 78%, transparent); }
 .rcp-age { color: var(--muted); font-size: 11.5px; }
@@ -1025,6 +1025,11 @@ a.rs-title:hover { text-decoration: underline; }
 .colinbox > .p-radar { flex: 1 1 auto; min-height: min(34vh, 300px); }
 .colinbox .p-radar > .ibscroll { flex: 1 1 auto; }
 .colinbox > .p-turn { flex: 0 1 auto; min-height: 90px; }
+/* PANE-2: a pane's title belongs to its own box: room above it, from the pane before, and less below it (the first
+   pane's box keeps its 11px, level with the first cards) */
+.colinbox:not(.wide) > .pane ~ .pane { margin-top: 18px; }
+.colinbox:not(.wide) > .rowsplit + .pane { margin-top: 6px; }
+.colinbox:not(.wide) > .pane ~ .pane > .ibscroll { margin-top: 3px; }
 .colinbox > .p-recaps { flex: 0 1 auto; min-height: 120px; }
 .colinbox .rcscroll { flex: 0 1 var(--rch, 34vh); min-height: 60px; margin-top: 4px; }
 .colinbox.no-rc .p-recaps, .colinbox.no-rc .rowsplit { display: none; }
@@ -1074,8 +1079,7 @@ a.rs-title:hover { text-decoration: underline; }
 .rc-name { font-weight: 600; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; }
 .rc-age { color: var(--muted); font-size: 11.5px; flex: none; }
 .rc-more { flex: none; font-size: 11px; padding: 0 5px; line-height: 16px; border-radius: 8px; }
-.rc-l { color: var(--fg); overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
-.rc-l .rcp-m { margin-right: 2px; }
+.rc-l { color: var(--fg); overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; padding-left: 1.35em; text-indent: -1.35em; }  /* REC-1: wrapped lines under the text */
 .rc-earlier { margin-top: 4px; padding-top: 4px; border-top: 1px dashed var(--line); cursor: default; }
 .rc-e { color: var(--muted); font-size: 12px; } .rc-at { font-variant-numeric: tabular-nums; }
 .rs-lg { display: inline-flex; align-items: center; gap: 5px; border: 0; background: none; box-shadow: none; color: var(--muted); font-size: 11.5px; padding: 2px 6px; border-radius: 6px; cursor: pointer; }
