@@ -86,15 +86,34 @@ function ibwClamp(px) {  // between a usable minimum and half of the columns' wi
   });
   h.addEventListener("dblclick", () => { root.style.removeProperty("--rch"); try { localStorage.removeItem("mc.rch"); } catch (_) {} });
 })();
-function setSide(on) {
-  if (on) delete document.documentElement.dataset.side; else document.documentElement.dataset.side = "off";
-  try { localStorage.setItem("mc.side", on ? "" : "off"); } catch (_) {}
+// PANE-1: four panes, each shown or hidden from the Panes menu, one at least shown; the browser keeps the choice (the
+// hidden ones in mc.panes); the backslash key hides the right ones or brings them back
+const PANES = ["sessions", "turn", "radar", "recaps"], RIGHT = ["turn", "radar", "recaps"];
+function panesOff() { return (document.documentElement.dataset.off || "").split(" ").filter(Boolean); }
+function setPanes(off) {
+  off = PANES.filter(p => off.includes(p));
+  if (off.length === PANES.length) return false;
+  const root = document.documentElement;
+  if (off.length) root.dataset.off = off.join(" "); else delete root.dataset.off;
+  if (RIGHT.every(p => off.includes(p))) root.dataset.side = "off"; else delete root.dataset.side;  // no right column
+  try { localStorage.setItem("mc.panes", JSON.stringify(off)); localStorage.removeItem("mc.side"); } catch (_) {}
   paintViewBtns();
+  if (LAST) { refresh.local = true; refresh().finally(() => refresh.local = false); }  // the cards and the feed fit their new room
+  dispatchEvent(new Event("resize"));
+  return true;
+}
+function setSide(on) { setPanes(on ? panesOff().filter(p => !RIGHT.includes(p)) : [...panesOff().filter(p => p !== "sessions"), ...RIGHT]); }
+function panesMenu(anchor) {  // opens again after a tick, so several panes can be switched at once
+  const off = panesOff();
+  chipMenu(anchor, [{head: t("panesHead")}, ...PANES.map(p => [el("span", {class: "pm-i"}, el("span", {class: "pm-c", text: off.includes(p) ? "" : "✓"}), t("pane_" + p)), () => {
+    const now = panesOff();
+    if (!setPanes(now.includes(p) ? now.filter(x => x !== p) : [...now, p])) toast(t("panesLast"));
+    panesMenu(anchor);
+  }])]);
 }
 function paintViewBtns() {  // the view switch and the right column button; a hidden column shows its count on the button
   for (const b of document.querySelectorAll(".viewsw button")) { b.classList.toggle("on", b.dataset.view === VIEW); if (!b.firstChild) b.append(icon("v" + b.dataset.view)); }
-  const off = document.documentElement.dataset.side === "off", n = +$("nNeeds").textContent || 0, b = $("bSide"), sig = off + "|" + n;
-  b.classList.toggle("on", !off);
+  const off = panesOff().includes("radar"), n = +$("nNeeds").textContent || 0, b = $("bPanes"), sig = off + "|" + n;  // a hidden Radar: its count on the button
   if (b.dataset.sig !== sig) { b.dataset.sig = sig; b.replaceChildren(icon("side"), off && n ? el("span", {class: "sidebadge", text: n > 99 ? "99+" : String(n)}) : ""); }
 }
 // CARD-18: cards keep their order, whatever the sessions do: the terminal's tab order where the board knows it, then the
@@ -120,17 +139,33 @@ function syncKids(box, want) {
 // CARD-33: the sessions that wait for me as a short list of what each waits for (its recap's next step, else its question);
 // a click goes to the session; the order is the cards'
 let WAITING = [];
+function waitAsk(s) {
+  const rc = RECAPS.get(s.entry.id);
+  if (rc && rc.waits === "user" && rc.next) return rc.next;
+  const p = (nowText(s.entry, "me") || "").split(/\n\s*\n/).filter(x => x.trim()).pop() || "";
+  return p.replace(/[*_`#>]/g, "").replace(/\s+/g, " ").trim();
+}
+const cutTo = (x, n) => x.length > n ? x.slice(0, n - 1) + "…" : x;
+const waitName = s => cutTo(s.name || s.entry.title || s.entry.id.slice(0, 8), 60);
 function waitingMenu(anchor) {
-  const ask = s => {
-    const rc = RECAPS.get(s.entry.id);
-    if (rc && rc.waits === "user" && rc.next) return rc.next;
-    const p = (nowText(s.entry, "me") || "").split(/\n\s*\n/).filter(x => x.trim()).pop() || "";
-    return p.replace(/[*_`#>]/g, "").replace(/\s+/g, " ").trim();
-  };
-  const cut = (x, n) => x.length > n ? x.slice(0, n - 1) + "…" : x;
   chipMenu(anchor, [{head: t("cntMeHead")}, ...WAITING.map(s => [el("span", {class: "wm-i"},
-    el("span", {class: "wm-n", text: cut(s.name || s.entry.title || s.entry.id.slice(0, 8), 60)}), el("span", {class: "wm-q", text: cut(ask(s), 140)})), () => goTo(s)])]);
+    el("span", {class: "wm-n", text: waitName(s)}), el("span", {class: "wm-q", text: cutTo(waitAsk(s), 140)})), () => goTo(s)])]);
   if (CHIP_MENU) CHIP_MENU.menu.classList.add("wm-menu");
+}
+// PANE-3: Your turn: the live sessions whose own turn is mine (a question, a permission; not an object of the card: that
+// one is the Radar's row), the longest waiting first, each with how long it waits and what it asks; a click goes there
+function renderTurn(ss) {
+  const now = Date.now() / 1000;
+  const own = ss.filter(s => !/_waits$/.test((s.label || {}).code || "")).sort((a, b) => (a.status_since || 0) - (b.status_since || 0));
+  const rows = own.map(s => [s, waitName(s), ago(Math.max(0, now - (s.status_since || now))), cutTo(waitAsk(s), 240)]);
+  const sig = LANG + "|" + JSON.stringify(rows.map(r => [r[0].entry.id, ...r.slice(1)]));
+  const box = $("lTurn");
+  $("nTurn").textContent = own.length || "";
+  if (box.dataset.sig === sig) return;
+  box.dataset.sig = sig;
+  box.replaceChildren(...(rows.length ? rows.map(([s, name, age, q]) => el("div", {class: "tr-row", title: t("turnTip"), onclick: () => goTo(s)},
+    el("span", {class: "dot"}), el("span", {class: "tr-n", text: name}), el("span", {class: "tr-t", text: age}), q ? el("span", {class: "tr-q", text: q}) : null))
+    : [el("div", {class: "tr-empty", text: t("turnEmpty")})]));
 }
 function sigOf(s) { const {status_since, ...rest} = s; return JSON.stringify([VIEW, rest, (RECAPS.get(s.entry.id) || {}).at, s.lane === "busy" ? 0 : status_since, OPEN.has(s.entry.id), s.tty && s.tty === FRONT.tty ? !!FRONT.front : null, [...CHAINS].filter(k => k.startsWith(s.entry.id + "|")), treeSig(s.entry.id)]); }
 
@@ -354,6 +389,7 @@ async function refresh() {
     opsPaint();  // the steps on the placeholders, and a closing session's card dimmed again after drawing
     $("nSess").textContent = shown.length === all.length ? all.length : shown.length + " / " + all.length;
     WAITING = lanes.me;  // CARD-33: what the count of waiting sessions opens
+    renderTurn(lanes.me);
     const cnt = [lanes.busy.length && t("cntBusy", lanes.busy.length), lanes.done.length && t("cntDone", lanes.done.length)].filter(Boolean).join(" · ");
     const appMe = lanes.me.filter(x => x.host === "app").length;  // the Claude app has its own list of sessions waiting for you
     const sig = LANG + "|" + lanes.me.length + "|" + cnt + "|" + appMe;

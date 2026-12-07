@@ -894,9 +894,9 @@ RAD-17. What Claude tells the user about a source, in guided setup and after any
         source's confirmed state (checking, failed, working), and what it says Radar holds is taken from Radar itself
         (MCP-7), not from a test or a look of its own.
 
-### The sessions feed
+### Recaps
 
-REC-1. Under the Radar, in its own pane, a feed of what the sessions did: a recap of a session in three lines, written by
+REC-1. The Recaps pane (PANE-1; called the sessions feed before): what the sessions did: a recap of a session in three lines, written by
        a cheap model (`radar.model`, haiku by default): the task (what the session works on), done (what it did
        lately), next (what is left, or what it waits for from me). On by default; `radar.recaps` false turns it off. The
        search box narrows it as it narrows the cards: a live session's recap stays when its card is found, a closed
@@ -935,6 +935,23 @@ REC-7. On the Radar, a pull request (mine or one I review) that a live session w
        then: a session cannot answer them for me. It goes back up when the session waits for me, says something new, or is gone.
 REC-4. A new recap of a session replaces its entry and takes it to the top: one session does not fill the feed. The
        entry keeps its earlier steps (when, what was done): "+N" opens them, so how the work went is still there.
+
+## Panes
+
+PANE-1. The page has four panes: Sessions, Your turn, Radar and Recaps. The Panes menu in the header shows or hides
+        each; one at least stays shown. The browser keeps the choice. At first all four are shown; a board whose right
+        column was hidden before keeps Your turn, Radar and Recaps hidden. The backslash key hides the right panes or
+        brings them back. With the Radar hidden, the menu's button carries the Radar's count.
+PANE-2. Sessions are on the left; Your turn, Radar and Recaps one under another on the right. With Sessions hidden the
+        others stand side by side over the width (a narrow window keeps them one under another); with the right panes
+        all hidden the sessions take the width.
+PANE-3. Your turn lists the live sessions whose own turn is mine: a question or a permission they ask. A session counted
+        only for an object of its card (a pull request, a question, a mail: M-8) is not listed: that object is the
+        Radar's row (RAD-7), so one thing to do is shown once. The longest waiting comes first; a row has the session's
+        name, how long it waits and what it asks (as CARD-33 says it); a click goes to the session. With none, one
+        line says so. The count "N wait for you" stays the cards' (M-8, CARD-33), so it can be larger.
+PANE-4. Hiding a pane only hides it: the board keeps its work. Recaps are still written (the cards show them), the Radar
+        still checks its sources and counts. The choice stays in the browser; the server never hears of it.
 
 ## Demo
 

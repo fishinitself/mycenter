@@ -11,7 +11,8 @@ function themeFonts(th) {  // a theme's display fonts, served by the board (stat
   const l = document.createElement("link"); l.id = "f-" + th; l.rel = "stylesheet";
   l.href = "/fonts/" + css; document.head.appendChild(l);
 }
-try { const v = localStorage.getItem("mc.view"); if (["huge", "small", "list", "map", "fit"].includes(v)) document.documentElement.dataset.view = v; if (localStorage.getItem("mc.side") === "off") document.documentElement.dataset.side = "off"; } catch (_) {}
+try { const v = localStorage.getItem("mc.view"); if (["huge", "small", "list", "map", "fit"].includes(v)) document.documentElement.dataset.view = v; let off = JSON.parse(localStorage.getItem("mc.panes") || "null"); if (!Array.isArray(off)) off = localStorage.getItem("mc.side") === "off" ? ["turn", "radar", "recaps"] : [];  /* PANE-1: the panes hidden; the old "right column hidden" hides the right ones */
+  off = off.filter(p => ["sessions", "turn", "radar", "recaps"].includes(p)); if (off.length && off.length < 4) document.documentElement.dataset.off = off.join(" "); if (["turn", "radar", "recaps"].every(p => off.includes(p))) document.documentElement.dataset.side = "off"; } catch (_) {}
 const THEMES = ["aurora", "dawn", "comic", "cyber", "arena", "poster", "light", "dark", "system"];  // "system": light or dark as the OS
 try { let th = localStorage.getItem("mc.theme"); if (!THEMES.includes(th)) th = "aurora"; if (th !== "system") { document.documentElement.dataset.theme = th; themeFonts(th); } } catch (_) { document.documentElement.dataset.theme = "aurora"; }
 </script>
@@ -22,7 +23,7 @@ try { let th = localStorage.getItem("mc.theme"); if (!THEMES.includes(th)) th = 
   <h1>MY CENTER</h1>
   <span class="qwrap"><input id="q" data-i18n-ph="searchPh" autocomplete="off"><button id="qClear" class="qclear" title="Esc">✕</button></span><span class="meta" id="qInfo"></span>
   <span class="viewsw"><button id="vHuge" data-view="huge" data-i18n-title="viewHuge"></button><button id="vBig" data-view="big" data-i18n-title="viewBig"></button><button id="vSmall" data-view="small" data-i18n-title="viewSmall"></button><button id="vList" data-view="list" data-i18n-title="viewList"></button><button id="vFit" data-view="fit" data-i18n-title="viewFit"></button><button id="vMap" data-view="map" data-i18n-title="viewMap"></button></span>
-  <button id="bSide" data-i18n-title="sideTip"></button>
+  <button id="bPanes" data-i18n-title="panesTip"></button>
   <button id="bFull" data-i18n-title="fullScreen"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"/></svg></button>
   <button id="bSettings" data-i18n-title="settings"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></button>
   <div id="dayStrip" class="daystrip" style="display:none"></div>
@@ -40,15 +41,23 @@ try { let th = localStorage.getItem("mc.theme"); if (!THEMES.includes(th)) th = 
   </div>
   <aside class="colinbox no-rc">
     <div class="colsplit" id="colSplit" data-i18n-title="colSplitTip"></div>
-    <div class="ibhead"><h2><span data-i18n="needsMe"></span> <span class="n" id="nNeeds"></span></h2><span class="meta" id="ibTs"></span><button id="ibRefresh" class="mini" data-i18n-title="ibRefresh">↻</button></div>
-    <div class="ibscroll">
-      <div class="rs" id="lNeeds"></div>
-      <div class="rs-tails" id="rsTails"></div>
-      <div class="rs-legend" id="rsLegend"></div>
-    </div>
+    <section class="pane p-turn">
+      <div class="ibhead"><h2><span data-i18n="pane_turn"></span> <span class="n" id="nTurn"></span></h2></div>
+      <div class="ibscroll turnscroll"><div class="turn" id="lTurn"></div></div>
+    </section>
+    <section class="pane p-radar">
+      <div class="ibhead"><h2><span data-i18n="needsMe"></span> <span class="n" id="nNeeds"></span></h2><span class="meta" id="ibTs"></span><button id="ibRefresh" class="mini" data-i18n-title="ibRefresh">↻</button></div>
+      <div class="ibscroll">
+        <div class="rs" id="lNeeds"></div>
+        <div class="rs-tails" id="rsTails"></div>
+        <div class="rs-legend" id="rsLegend"></div>
+      </div>
+    </section>
     <div class="rowsplit" id="rowSplit" data-i18n-title="rowSplitTip"></div>
-    <div class="ibhead rchead"><h2><span data-i18n="rcHead"></span> <span class="n" id="nRecaps">0</span></h2></div>
-    <div class="ibscroll rcscroll"><div class="rc" id="lRecaps"></div></div>
+    <section class="pane p-recaps">
+      <div class="ibhead rchead"><h2><span data-i18n="rcHead"></span> <span class="n" id="nRecaps">0</span></h2></div>
+      <div class="ibscroll rcscroll"><div class="rc" id="lRecaps"></div></div>
+    </section>
   </aside>
 </main>
 

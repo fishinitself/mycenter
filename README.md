@@ -2,7 +2,7 @@
 
 **Run many Claude Code sessions at once without keeping them all in your head.**
 
-![The board: Claude sessions with their recaps on the left; the Radar and the sessions feed on the right](docs/images/hero.png)
+![The board: Claude sessions with their recaps on the left; your turn, the Radar and the recaps on the right](docs/images/hero.png)
 
 ## Why
 

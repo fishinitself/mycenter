@@ -230,7 +230,7 @@ $("bFull").onclick = () => document.fullscreenElement ? document.exitFullscreen(
 document.addEventListener("fullscreenchange", () => { const on = !!document.fullscreenElement;
   $("bFull").replaceChildren(icon(on ? "min" : "max")); $("bFull").title = t(on ? "exitFullScreen" : "fullScreen"); });
 for (const b of document.querySelectorAll(".viewsw button")) b.onclick = () => pickView(b.dataset.view);
-$("bSide").onclick = () => setSide(document.documentElement.dataset.side === "off");
+$("bPanes").onclick = () => panesMenu($("bPanes"));
 $("bCollapse").append(icon("collapse"));
 $("bCollapse").onclick = () => collapseAll();
 paintViewBtns();
@@ -272,12 +272,12 @@ function themeDoc() {  // the board as it is now, without scripts, dialogs and m
   const body = document.body.cloneNode(true);
   body.querySelectorAll("script, dialog, #toast, .toast").forEach(x => x.remove());
   return {head: `<meta charset="utf-8"><base href="${location.origin}/">${fonts}<style>${css}</style>`, body: body.innerHTML,
-    cls: document.body.className, view: document.documentElement.dataset.view || "", side: document.documentElement.dataset.side || "",
+    cls: document.body.className, view: document.documentElement.dataset.view || "", side: document.documentElement.dataset.side || "", off: document.documentElement.dataset.off || "",
     w: Math.max(window.innerWidth, 1000), h: Math.max(window.innerHeight, 640)};
 }
 function themePreview(th, doc) {  // a scaled copy of the board in the theme
   const W = 206, k = W / doc.w;
-  const attrs = (th === "system" ? "" : ` data-theme="${th}"`) + (doc.view ? ` data-view="${doc.view}"` : "") + (doc.side ? ` data-side="${doc.side}"` : "");
+  const attrs = (th === "system" ? "" : ` data-theme="${th}"`) + (doc.view ? ` data-view="${doc.view}"` : "") + (doc.side ? ` data-side="${doc.side}"` : "") + (doc.off ? ` data-off="${doc.off}"` : "");
   const f = el("iframe", {class: "tp-frame", sandbox: "allow-same-origin", tabindex: "-1", "aria-hidden": "true", loading: "lazy",
     style: `width:${doc.w}px;height:${doc.h}px;transform:scale(${k})`});
   f.srcdoc = `<!doctype html><html${attrs}><head>${doc.head}</head><body class="${doc.cls}">${doc.body}</body></html>`;

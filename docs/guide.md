@@ -166,7 +166,7 @@ reaches no tab of yours. The world is `demo/scenario.json`; times in it are rela
 ![The map: the release session in focus, the tasks and the pull request it works on, and the sessions that share them](images/map.png)
 
 <table><tr>
-<td width="30%"><img src="images/radar.png" alt="The Radar: what needs you, in time, and the sessions feed under it"></td>
+<td width="30%"><img src="images/radar.png" alt="The Radar: what needs you, in time, and the recaps under it"></td>
 <td><img src="images/small.png" alt="Twelve sessions in the small view: four at work, three waiting for an answer, the rest done"></td>
 </tr></table>
 
@@ -176,7 +176,7 @@ The pictures are the [demo](#demo): a made-up team, nobody's real work.
   goes to the session's tab; a right click or ⋯ opens its menu: reply, show on the map, note, rename, color, snooze,
   close. A click on a Radar row takes it to its session: the one already on it gets the task, or a new one starts;
   below the timeline, folded tails: In work, Others review, Later, Waiting long, Not an action, Seen. Under the Radar,
-  the sessions feed: each session's latest recap, newest on top, "+N" for its earlier steps. Each session can ask the
+  the recaps: each session's latest recap, newest on top, "+N" for its earlier steps. Each session can ask the
   board who already works on an issue, go to that session, or see what waits for you ([Tools for the
   sessions](#tools-for-the-sessions)).
 - **Live sessions.** Read from `~/.claude/sessions/<pid>.json`, the Claude Code registry with name, status and cwd. Each card also shows:
@@ -217,9 +217,18 @@ The page has two columns, so it rarely needs vertical scrolling:
 
 On a narrow screen the columns stack, with the Radar first.
 
-## Sessions feed and recaps
+## Panes
 
-Under the Radar, in its own pane, the **sessions feed**: a cheap model (haiku by default, `radar.model`) writes a recap of
+The page has four panes: **Sessions**, **Your turn**, **Radar** and **Recaps**. The Panes button in the header shows or
+hides each, and the browser remembers it; `\` hides the right ones or brings them back. **Your turn** lists the sessions
+that asked you something (a question or a permission), the longest waiting first, with how long each waits and what it
+asks; a click goes there. A session that waits only because of its pull request, question or mail is not listed: that
+item is a Radar row. With Sessions hidden, the other panes stand side by side: handy on a second monitor. Hiding a pane
+does not stop its work: recaps are still written and the Radar still checks its sources.
+
+## Recaps
+
+In its own pane, **Recaps**: a cheap model (haiku by default, `radar.model`) writes a recap of
 each live session in three lines, each with a flat mark: a crosshair for the task, a check for what was done, a question
 mark for what is next. A session is recapped when its turn ends with something new, at most once in five minutes. The
 feed keeps one entry per session, newest on top; "+N" opens its earlier steps. A click goes to the session (a closed one
