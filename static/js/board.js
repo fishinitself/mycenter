@@ -54,7 +54,7 @@ function ibwClamp(px) {  // between a usable minimum and half of the columns' wi
   try { const w = +localStorage.getItem("mc.ibw"); if (w) document.documentElement.style.setProperty("--ibw", ibwClamp(w) + "px"); } catch (_) {}
 })();
 // PANE-1: four panes, each shown or hidden from the Panes menu, one at least shown; the browser keeps the choice (the
-// hidden ones in mc.panes); the backslash key hides the right ones or brings them back
+// hidden ones in mc.panes); the backslash key hides all but Sessions or brings them back
 const PANES = ["sessions", "turn", "radar", "recaps"], RIGHT = ["turn", "radar", "recaps"];
 function panesOff() { return (document.documentElement.dataset.off || "").split(" ").filter(Boolean); }
 function setPanes(off) {
@@ -74,7 +74,7 @@ function setPanes(off) {
 // column (it scrolls with the page); the others stack in theirs and stay in view. A pane moves by its title: onto
 // another pane's upper or lower half (above or below it), or onto a column's edge (a new column there). The browser
 // keeps it (mc.layout); "Reset layout" in the Panes menu brings back the first one.
-const LAYOUT0 = [["sessions"], ["turn", "radar", "recaps"]], COLS_MAX = 4;
+const LAYOUT0 = [["turn", "radar"], ["sessions"], ["recaps"]], COLS_MAX = 4;  // PANE-2: what waits for me, the work, what was done
 function layoutOk(l) {
   if (!Array.isArray(l) || !l.length || l.length > COLS_MAX || !l.every(c => Array.isArray(c) && c.length)) return false;
   const all = l.flat();

@@ -2,7 +2,7 @@
 
 **Run many Claude Code sessions at once without keeping them all in your head.**
 
-![The board: Claude sessions with their recaps on the left; your turn, the Radar and the recaps on the right](docs/images/hero.png)
+![The board: your turn and the Radar on the left, the Claude sessions in the middle, the recaps on the right](docs/images/hero.png)
 
 ## Why
 
@@ -21,7 +21,8 @@ A local board in your browser for the Claude Code sessions you run in iTerm2, Te
 answers three questions at a glance:
 
 - **Which session needs me?** Every live session is a card: waiting for you, working, or done, with a three-line recap
-  of where it is (the task, what was done, what is next). "3 waiting for you" opens the list of their questions.
+  of where it is (the task, what was done, what is next). **Your turn** lists the sessions that wait for you, with
+  their questions and how long they wait.
 - **What else needs me?** The Radar: PRs to review, your PRs that wait for you, questions in Jira, GitHub, Slack and
   Linear, mail to you and today's meetings, in one timeline, newest on top.
 - **Who works on what?** Sessions are tied to their issues, branches and PRs, so the Radar knows which session a row
@@ -87,6 +88,9 @@ keychain. You can also do it all in **⚙ Settings**, or ask Claude for any chan
 - **Radar**: a click hands the row's task to its session, or starts one.
 - **Tasks**: pick an issue, and its session opens in the issue's own worktree, with the ticket and what earlier
   sessions left behind.
+- **Panes**: Your turn, Radar, Sessions and Recaps can be moved by their titles, sized by the handles between them and
+  hidden from the Panes menu.
+- **Closing a session**: the board offers a note on what the session did, for the next one on the same task.
 
 Every view, key and menu is in [the guide](docs/guide.md). The pictures are the demo: a made-up team, nobody's real work.
 

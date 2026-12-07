@@ -524,7 +524,7 @@ try {
     out.push(Math.abs(t1 - t0 - 40) < 2 && Math.abs(t1 - t2 - 20) < 2 && Math.abs(r2 - r1 - 20) < 2 || JSON.stringify([t0, t1, t2, r0, r1, r2]));
     out.push(!!(JSON.parse(localStorage.getItem("mc.paneh") || "{}")).turn);
     ps.dispatchEvent(new MouseEvent("dblclick", {bubbles: true})); out.push(localStorage.getItem("mc.paneh"));
-    setLayout(layoutMove(getLayout(), "radar", {newCol: 2}));
+    setLayout([["sessions"], ["turn", "recaps"], ["radar"]]);  // two columns of panes side by side
     const asides = [...document.querySelectorAll("main.cols > aside")].filter(n => !n.hidden), cs = asides[1].querySelector(":scope > .csplit");
     const W = () => asides.map(n => Math.round(n.getBoundingClientRect().width)), w0 = W(), c = cs.getBoundingClientRect();
     cs.dispatchEvent(P("pointerdown", c.x + 5, c.y + 100)); dispatchEvent(P("pointermove", c.x + 35, c.y + 100)); dispatchEvent(P("pointerup", c.x + 35, c.y + 100));
@@ -592,7 +592,7 @@ try {
     const r = $("lNeeds").getBoundingClientRect(), s = document.querySelector(".colmain").getBoundingClientRect();
     out.push(r.right <= s.left);
     setLayout(null); out.push(localStorage.getItem("mc.layout"));
-    const cs = document.querySelector("main.cols > aside > .csplit"), ps = document.querySelector(".p-radar").previousElementSibling;  // the handles came back with the panes
+    const cs = document.querySelector("main.cols .csplit"), ps = document.querySelector(".p-radar").previousElementSibling;  // the handles came back with the panes
     out.push(!!cs && cs.getClientRects().length > 0 && !!ps && ps.classList.contains("psplit"));
     out.push([...document.querySelector("main.cols").children].filter(n => n.tagName === "ASIDE" && !n.hidden).length);
     return out.join("|"); })()`, "dock");
