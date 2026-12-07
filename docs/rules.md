@@ -945,7 +945,8 @@ PANE-1. The page has four panes: Sessions, Your turn, Radar and Recaps. The Pane
         brings them back. With the Radar hidden, the menu's button carries the Radar's count.
 PANE-2. Sessions are on the left; Your turn, Radar and Recaps one under another on the right. With Sessions hidden the
         others stand side by side over the width (a narrow window keeps them one under another); with the right panes
-        all hidden the sessions take the width. A pane's title stands nearer its own box than the pane above it.
+        all hidden the sessions take the width. Every pane's title looks the same: the top ones on one line, each as far from its own box,
+        and nearer its own box than the pane above it.
 PANE-3. Your turn lists every live session that waits for me, the same ones the count "N wait for you" counts (M-8,
         CARD-33), so the two never disagree. First those that ask me something themselves (a question, a permission),
         with what they ask (as CARD-33 says it); then those that wait only for an object of their card (a pull request,

@@ -1027,11 +1027,16 @@ a.rs-title:hover { text-decoration: underline; }
 .colinbox > .p-turn { flex: 0 1 auto; min-height: 90px; }
 /* PANE-2: a pane's title belongs to its own box: room above it, from the pane before, and less below it (the first
    pane's box keeps its 11px, level with the first cards) */
-.colinbox:not(.wide) > .pane ~ .pane { margin-top: 18px; }
-.colinbox:not(.wide) > .rowsplit + .pane { margin-top: 6px; }
-.colinbox:not(.wide) > .pane ~ .pane > .ibscroll { margin-top: 3px; }
+.colinbox:not(.wide) > .pane ~ .pane { margin-top: 24px; }
+.colinbox:not(.wide) > .rowsplit + .pane { margin-top: 12px; }
+/* PANE-2: every pane's title looks the same: on the line of the sessions' title (its row is taller: "+ session"), and
+   the same room down to its own box */
+.colmain > .ibhead, .colinbox .ibhead { align-items: center; min-height: 32px; }  /* centred in one height: what else the row holds moves no title */
+.colmain > .ibhead h2, .colinbox .ibhead h2 { margin: 0; }
+.colmain > .ibhead #bNew { margin: 0 4px; }
+.colinbox .pane > .ibscroll { margin-top: 8px; }  /* as far as the first cards from the sessions title; the first box level with them */
 .colinbox > .p-recaps { flex: 0 1 auto; min-height: 120px; }
-.colinbox .rcscroll { flex: 0 1 var(--rch, 34vh); min-height: 60px; margin-top: 4px; }
+.colinbox .rcscroll { flex: 0 1 var(--rch, 34vh); min-height: 60px; }
 .colinbox.no-rc .p-recaps, .colinbox.no-rc .rowsplit { display: none; }
 /* PANE-1, PANE-2: a hidden pane takes no room; with the Radar hidden the recaps take its room; with Sessions hidden the
    others stand side by side over the width (a narrow window keeps them one under another) */
@@ -1070,7 +1075,6 @@ a.rs-title:hover { text-decoration: underline; }
 .rowsplit::after { content: ""; position: absolute; left: 8px; right: 8px; top: 4px; height: 2px; border-radius: 2px; background: var(--line); transition: background .15s; }
 .rowsplit:hover::after, .rowsplit.drag::after { background: color-mix(in srgb, var(--primary) 70%, transparent); }
 :root.row-drag, :root.row-drag * { cursor: row-resize !important; user-select: none !important; }
-.rchead h2 { margin: 2px 0 0; }
 .rc { padding: 4px 2px; }
 .rc-item { border-left: 3px solid var(--line); padding: 4px 8px; margin: 0 0 6px; border-radius: 4px; cursor: pointer; font-size: 12.5px; line-height: 1.35; }
 .rc-item:hover { background: var(--chip); }
