@@ -967,6 +967,9 @@ PANE-6. Handles stand between every two shown columns and between every two show
         height, and once a column has a height set, its last shown pane takes the rest. The browser keeps the sizes; a
         double click on a handle gives the two beside it their own sizes back. Sessions moves like any pane: over the
         body of another column, it goes to that column's nearer side.
+PANE-7. The views (huge, big, small, list, fill the screen, the map) are Sessions' own: their switch is in the
+        sessions' title row, not in the page's header, and goes with the pane. When the row is too narrow for it and the
+        counts, it is one button, the view in use, whose menu holds the others. The keys 1-6 switch them as before.
 PANE-4. Hiding a pane only hides it: the board keeps its work. Recaps are still written (the cards show them), the Radar
         still checks its sources and counts. The choice stays in the browser; the server never hears of it.
 

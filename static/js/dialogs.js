@@ -229,7 +229,7 @@ setHdr(); window.addEventListener("resize", setHdr); new ResizeObserver(setHdr).
 $("bFull").onclick = () => document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen().catch(x => toast(x.message));
 document.addEventListener("fullscreenchange", () => { const on = !!document.fullscreenElement;
   $("bFull").replaceChildren(icon(on ? "min" : "max")); $("bFull").title = t(on ? "exitFullScreen" : "fullScreen"); });
-for (const b of document.querySelectorAll(".viewsw button")) b.onclick = () => pickView(b.dataset.view);
+for (const b of document.querySelectorAll(".viewsw button")) b.onclick = () => b.parentElement.classList.contains("compact") ? viewMenu(b) : pickView(b.dataset.view);
 $("bPanes").onclick = () => panesMenu($("bPanes"));
 $("bCollapse").append(icon("collapse"));
 $("bCollapse").onclick = () => collapseAll();

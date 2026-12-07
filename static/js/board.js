@@ -280,6 +280,18 @@ function panesMenu(anchor) {  // opens again after a tick, so several panes can 
     panesMenu(anchor);
   }]), "-", t("paneMoveHint"), moved ? [t("panesReset"), () => setLayout(null)] : null]);
 }
+// PANE-7: the views are Sessions' own, so their switch is in its title row; when the row is too narrow for it and the
+// counts, it is one button, the view in use, and its menu holds the others
+function fitViewSw() {
+  const head = document.querySelector(".colmain > .ibhead"), sw = head && head.querySelector(".viewsw"), meta = $("sessCounts");
+  if (!sw) return;
+  sw.classList.remove("compact");
+  if (head.getClientRects().length && innerWidth > 640 && (head.scrollWidth > head.clientWidth + 1 || meta.clientWidth < 90)) sw.classList.add("compact");
+}
+function viewMenu(anchor) {
+  chipMenu(anchor, [...document.querySelectorAll(".viewsw button")].map(b => [el("span", {class: "pm-i"}, icon("v" + b.dataset.view), t("view" + b.dataset.view[0].toUpperCase() + b.dataset.view.slice(1))), () => pickView(b.dataset.view)]));
+}
+if (window.ResizeObserver) new ResizeObserver(() => fitViewSw()).observe(document.querySelector(".colmain > .ibhead"));
 function paintViewBtns() {  // the view switch and the right column button; a hidden column shows its count on the button
   for (const b of document.querySelectorAll(".viewsw button")) { b.classList.toggle("on", b.dataset.view === VIEW); if (!b.firstChild) b.append(icon("v" + b.dataset.view)); }
   const off = panesOff().includes("radar"), n = +$("nNeeds").textContent || 0, b = $("bPanes"), sig = off + "|" + n;  // a hidden Radar: its count on the button

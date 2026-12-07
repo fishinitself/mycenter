@@ -835,7 +835,9 @@ textarea.sjson { min-height: 50vh; font: 12px/1.4 ui-monospace, Menlo, monospace
 @media (max-width: 700px) { .daystrip { flex-wrap: wrap; } .dnext { max-width: none; } }
 
 /* views of the sessions (header switch): big cards, small cards, a list; the "Radar" column can be hidden */
-.viewsw { display: inline-flex; gap: 1px; margin-left: auto; } .viewsw button { background: none; border-color: transparent; color: var(--muted); padding: 5px 7px; }
+.viewsw { display: inline-flex; gap: 1px; flex: none; }
+header > #bPanes { margin-left: auto; }  /* the views went to the sessions' title row (PANE-7): the header's buttons keep to the right */
+.viewsw.compact button:not(.on) { display: none; }  /* PANE-7: a narrow sessions column: the view in use, its menu the rest */ .viewsw button { background: none; border-color: transparent; color: var(--muted); padding: 5px 7px; }
 .viewsw button:hover { background: var(--chip); color: var(--fg); }
 .viewsw button.on, header > button#bPanes.on { background: var(--chip); color: var(--fg); }
 :root[data-theme] .viewsw button { border-color: transparent; box-shadow: none; }
@@ -1103,7 +1105,6 @@ a.rs-title:hover { text-decoration: underline; }
   header { gap: 6px; padding: 8px 12px; }
   header h1 { flex: 1; margin-right: 0; }
   .qwrap { flex: 1 0 100%; min-width: 0; order: 1; }
-  .viewsw { order: 2; margin-left: 0; }
   #qInfo { order: 2; flex: 1; }
   .daystrip, .cfgbanner { order: 3; }
   main.cols { padding-inline: 12px; gap: 16px; }
