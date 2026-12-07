@@ -183,11 +183,17 @@ function openClose(s) {
   $("cTab").checked = ct !== "0";
   closing = s; $("cName").textContent = s.name || "";
   const e = s.entry, box = $("cNote");
-  box.value = ""; box.placeholder = ""; $("cWait").hidden = false; box.classList.add("waiting");  // S-17: the wait is seen
-  const start = box.value;
+  // S-17: while the note is written the field is shut and covered by the wait, with its seconds; "Write it myself"
+  // stops waiting and opens the field
+  box.value = ""; box.placeholder = ""; box.readOnly = true; $("cWait").hidden = false;
+  const t0 = Date.now(), tick = () => { $("cWaitS").textContent = Math.floor((Date.now() - t0) / 1000) + " " + t("s"); };
+  tick(); clearInterval(openClose.tm); openClose.tm = setInterval(tick, 500);
+  let mine = false;
+  const open = () => { clearInterval(openClose.tm); $("cWait").hidden = true; box.readOnly = false; closeNote = null; };
+  $("cSelf").onclick = () => { mine = true; open(); box.value = e.away || ""; box.focus(); };
   closeNote = api("/api/close_note", {sid: e.id}).catch(() => ({})).then(r => {
-    if (closing === s && box.value === start) box.value = recapNote(r) || e.away || "";
-    $("cWait").hidden = true; box.classList.remove("waiting"); closeNote = null;
+    if (closing !== s || mine) return;
+    box.value = recapNote(r) || e.away || ""; open();
   });
   $("cBg").textContent = s.bg && s.bg.length ? t("bgWillStop", s.bg.length) : "";
   $("cGo").disabled = false;
