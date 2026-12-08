@@ -700,7 +700,7 @@ function renderRecaps(all, live) {
   const line = (k, v) => v ? el("div", {class: "rc-l", title: t(k) + " " + v}, recapMark(k), v) : null;
   box.replaceChildren(...items.map(x => {
     const s = byId.get(x.sid), color = s && s.entry.color ? COLORS[s.entry.color] || "var(--line)" : "var(--line)", open = RC_OPEN.has(x.sid);
-    const go = ev => { if (ev.target.closest("a, button, .rc-earlier") || String(getSelection())) return; s ? goTo(s) : openSession({sid: x.sid, live: false, name: x.name}); };
+    const go = ev => { if (ev.target.closest("a, button") || String(getSelection())) return; s ? goTo(s) : openSession({sid: x.sid, live: false, name: x.name}); };
     const more = (x.earlier || []).length ? el("button", {class: "icon rc-more", text: (open ? "−" : "+") + x.earlier.length, title: t("rcMoreTip"),
       onclick: ev => { ev.stopPropagation(); if (open) RC_OPEN.delete(x.sid); else RC_OPEN.add(x.sid); renderRecaps(all, live); }}) : null;
     return el("div", {class: "rc-item" + (x.live ? "" : " gone") + (x.sid === front ? mark : ""), "data-sid": x.sid, style: "border-left-color:" + color, title: t(x.live ? "rcTip" : "rcTipResume"), onclick: go},

@@ -284,10 +284,11 @@ try {
     const earlier = [...document.querySelectorAll("#lRecaps .rc-d")].map(x => x.textContent).join()
       + [...document.querySelectorAll("#lRecaps .rc-d")].map(x => { const c = getComputedStyle(x); return c.whiteSpace === "nowrap" && c.textOverflow === "ellipsis" && x.parentElement.title.endsWith(x.textContent) ? "" : " (not one line with its tip)"; }).join("");
     rows = [...document.querySelectorAll("#lRecaps .rc-item")]; rows.forEach(x => x.querySelector(".rc-name").click());
+    document.querySelector("#lRecaps .rc-d").click();  // an opened earlier step goes to the session too
     renderRecaps([], live); const gone = document.documentElement.classList.contains("rc-empty");
     goTo = g0; openSession = o0; RC_OPEN.clear();
     return [calls.join(), lines, pane, n, earlier, gone].join("|"); })()`, "sessions feed");
-  if (feed !== "go a1,resume b2|3/2|true|2|Tests|true") errors.push("sessions feed (REC-3, REC-4): " + feed);
+  if (feed !== "go a1,resume b2,go a1|3/2|true|2|Tests|true") errors.push("sessions feed (REC-3, REC-4): " + feed);
   // REC-8: the recap of the terminal's current tab is framed as its card; the terminal in front: the others fade;
   // not in front: a lighter frame, nothing fades; no session in that tab: nothing marked
   const rcFront = await ev(`(() => {
