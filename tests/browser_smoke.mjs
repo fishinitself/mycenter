@@ -287,6 +287,18 @@ try {
     goTo = g0; openSession = o0; RC_OPEN.clear();
     return [calls.join(), lines, pane, n, earlier, gone].join("|"); })()`, "sessions feed");
   if (feed !== "go a1,resume b2|3/2|true|2|Tests|true") errors.push("sessions feed (REC-3, REC-4): " + feed);
+  // REC-8: the recap of the terminal's current tab is framed as its card; the terminal in front: the others fade;
+  // not in front: a lighter frame, nothing fades; no session in that tab: nothing marked
+  const rcFront = await ev(`(() => {
+    const f0 = FRONT, now = Date.now() / 1000, live = [{entry: {id: "a1"}, name: "A", tty: "/dev/ttys001"}, {entry: {id: "b2"}, name: "B", tty: "/dev/ttys002"}];
+    const items = [{sid: "a1", name: "A", task: "x", at: now, live: true}, {sid: "b2", name: "B", task: "y", at: now - 60, live: true}];
+    const state = () => [...document.querySelectorAll("#lRecaps .rc-item")].map(x => x.className.replace("rc-item", "").trim() + ":" + getComputedStyle(x).opacity).join(",");
+    const out = [];
+    for (const f of [{tty: "/dev/ttys002", front: true}, {tty: "/dev/ttys002", front: false}, {tty: "/dev/ttys009", front: true}]) {
+      FRONT = f; renderRecaps(items, live); out.push(state()); }
+    FRONT = f0; renderRecaps([], []);
+    return out.join("|"); })()`, "recaps follow the front tab");
+  if (!/^:0\.5,front:1\|:1,front bg:1\|:1,:1$/.test(rcFront)) errors.push("recaps follow the front tab (REC-8): " + rcFront);
   // REC-5: a card shows its session's recap on top: big: the three and Claude's words under them; small: the three, no
   // words; waiting for my answer: the whole recap above the question; no recap: as before
   const rcard = await ev(`(() => {

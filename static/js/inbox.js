@@ -687,7 +687,9 @@ function renderRecaps(all, live) {
   // one's when its words are
   const said = x => [x.name, x.task, x.done, x.next, ...(x.earlier || []).map(y => y.done)].join(" ").toLowerCase();
   const items = w.length ? all.filter(x => { const s = byId.get(x.sid); return (s && sessHit(s)) || w.every(v => said(x).includes(v)); }) : all;
-  const sig = LANG + w.join(" ") + JSON.stringify(items.map(x => [x.sid, x.at, x.live, RC_OPEN.has(x.sid)])) + Math.floor(Date.now() / 60000);
+  // REC-8: the recap of the terminal's current tab's session is marked as its card is (CARD-30's tab)
+  const front = (live.find(s => s.tty && s.tty === FRONT.tty) || {entry: {}}).entry.id, mark = FRONT.front ? " front" : " front bg";
+  const sig = LANG + w.join(" ") + JSON.stringify(items.map(x => [x.sid, x.at, x.live, RC_OPEN.has(x.sid)])) + Math.floor(Date.now() / 60000) + "|" + front + mark;
   if (box.dataset.sig === sig) return;  // drawn again only when it changed: a node taken out under a press loses the click
   box.dataset.sig = sig;
   const empty = !all.length;  // no recaps at all: their pane takes no room (PANE-6: the handles around it go too)
@@ -701,7 +703,7 @@ function renderRecaps(all, live) {
     const go = ev => { if (ev.target.closest("a, button, .rc-earlier") || String(getSelection())) return; s ? goTo(s) : openSession({sid: x.sid, live: false, name: x.name}); };
     const more = (x.earlier || []).length ? el("button", {class: "icon rc-more", text: (open ? "−" : "+") + x.earlier.length, title: t("rcMoreTip"),
       onclick: ev => { ev.stopPropagation(); if (open) RC_OPEN.delete(x.sid); else RC_OPEN.add(x.sid); renderRecaps(all, live); }}) : null;
-    return el("div", {class: "rc-item" + (x.live ? "" : " gone"), style: "border-left-color:" + color, title: t(x.live ? "rcTip" : "rcTipResume"), onclick: go},
+    return el("div", {class: "rc-item" + (x.live ? "" : " gone") + (x.sid === front ? mark : ""), "data-sid": x.sid, style: "border-left-color:" + color, title: t(x.live ? "rcTip" : "rcTipResume"), onclick: go},
       el("div", {class: "rc-top"}, el("span", {class: "rc-name", text: (s && s.name) || x.name || x.sid.slice(0, 8)}), more, el("span", {class: "rc-age", text: ago(now - x.at)})),
       line("rcTask", x.task), line("rcDone", x.done), line("rcNext", x.next),
       open ? el("div", {class: "rc-earlier"}, ...x.earlier.map(y => el("div", {class: "rc-e"}, el("span", {class: "rc-at", text: hm(y.at)}), " " + y.done))) : null);

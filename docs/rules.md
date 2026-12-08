@@ -979,6 +979,9 @@ REC-7. On the Radar, a pull request (mine or one I review) that a live session w
        comment, a failed build): the session has not taken that in.
 REC-4. A new recap of a session replaces its entry and takes it to the top: one session does not fill the feed. The
        entry keeps its earlier steps (when, what was done): "+N" opens them, so how the work went is still there.
+REC-8. The Recaps pane follows the sessions: the entry of the session of the terminal's current tab is framed as its
+       card is (a lighter frame while the terminal is not in front), and while the terminal is in front the other
+       entries fade, as the other cards do (back to normal under the mouse). No such session, nothing is marked.
 
 ## Panes
 
