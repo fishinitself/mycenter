@@ -546,6 +546,13 @@ try {
     head.style.width = ""; fitViewSw(); out.push(sw.classList.contains("compact"));
     return out.join(); })()`, "view switch");
   if (vsw !== "true,true,false,true,6,false") errors.push("view switch (PANE-7): " + vsw);
+  // a search cleared while the tasks were still loading leaves no Tasks block behind (it drew the old search's tasks)
+  const stale = await ev(`(async () => {
+    const a0 = api; TASKS_Q = null;
+    api = (p, b) => p === "/api/tasks" ? new Promise(r => setTimeout(() => r({groups: [{issues: [{key: "SAPI-1", summary: "pay", status: "Open", sessions: [], src: "jira"}]}]}), 200)) : a0(p, b);
+    $("q").value = "pay"; const first = searchTasks(); $("q").value = ""; await searchTasks(); await first;
+    api = a0; TASKS_Q = null; return $("tasksQ").style.display; })()`, "stale tasks");
+  if (stale !== "none") errors.push("a cleared search left its tasks: " + stale);
   // PANE-7, PANE-8: a view change that brings − / + back asks again whether the switch fits: the row never runs over,
   // and the switch is whole wherever it fits
   const refit = await ev(`(async () => {
