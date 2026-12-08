@@ -28,5 +28,6 @@ How MY CENTER is released. [Back to the guide](guide.md#releases-and-updates)
    `gh release create v0.N --target release --title "MY CENTER 0.N" --notes-file notes.md`.
 5. **Next on `main`:** the next pull request sets the version to `0.N.1`.
 
-Users of the `release` channel with auto-update on get it at their next Claude Code session; the board's strip offers
-"Restart now" meanwhile.
+Users of the `release` channel learn of it from the board itself: within a day its strip says "MY CENTER 0.N is out",
+with the release notes and **Update** (CFG-18). With Claude Code's auto-update on, they get it at their next Claude Code
+session, and the strip offers "Restart now" meanwhile.
