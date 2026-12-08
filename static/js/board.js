@@ -3,7 +3,26 @@ const NODES = new Map();
 let VIEW = document.documentElement.dataset.view || "big";
 let VIEW_BEFORE_MAP = null;  // CARD-21: the map's button (and 5) again goes back to the view before it
 try { VIEW_BEFORE_MAP = localStorage.getItem("mc.viewBeforeMap") || null; } catch (_) {}
+// PANE-8: the mosaic is one kind in three sizes (small, big, huge) and the list one in three densities; − / + step
+// through them; the mosaic's button comes back to the size last used
+const MOSAIC = ["small", "big", "huge"], LIST_SIZES = ["s", "m", "l"];
+let LIST_SIZE = document.documentElement.dataset.list || "m";
+function lastMosaic() { let v = null; try { v = localStorage.getItem("mc.mosaic"); } catch (_) {} return MOSAIC.includes(v) ? v : MOSAIC.includes(VIEW) ? VIEW : "big"; }
+function zoomView(d) {
+  if (MOSAIC.includes(VIEW)) {
+    const v = MOSAIC[Math.max(0, Math.min(MOSAIC.length - 1, MOSAIC.indexOf(VIEW) + d))];
+    if (v !== VIEW) setView(v);
+  } else if (VIEW === "list") {
+    const s = LIST_SIZES[Math.max(0, Math.min(LIST_SIZES.length - 1, LIST_SIZES.indexOf(LIST_SIZE) + d))];
+    if (s === LIST_SIZE) return;
+    LIST_SIZE = s;
+    if (s === "m") delete document.documentElement.dataset.list; else document.documentElement.dataset.list = s;
+    try { localStorage.setItem("mc.listSize", s); } catch (_) {}
+    paintViewBtns();
+  }
+}
 function pickView(v) {
+  if (v === "mosaic") v = MOSAIC.includes(VIEW) ? VIEW : lastMosaic();
   if (v === "map" && VIEW === "map") return setView(VIEW_BEFORE_MAP && VIEW_BEFORE_MAP !== "map" ? VIEW_BEFORE_MAP : "big");
   if (v === "map" && VIEW !== "map") { VIEW_BEFORE_MAP = VIEW; try { localStorage.setItem("mc.viewBeforeMap", VIEW); } catch (_) {} }
   setView(v);
@@ -11,7 +30,7 @@ function pickView(v) {
 function setView(v) {
   VIEW = v; cardResize(); FIT.sig = "";
   if (v === "big") delete document.documentElement.dataset.view; else document.documentElement.dataset.view = v;
-  try { localStorage.setItem("mc.view", v); } catch (_) {}
+  try { localStorage.setItem("mc.view", v); if (MOSAIC.includes(v)) localStorage.setItem("mc.mosaic", v); } catch (_) {}
   // drawn again from the state already here, in the same frame: no request to the server
   paintViewBtns(); if (LAST) { refresh.local = true; refresh().finally(() => refresh.local = false); } renderArchive();
 }
@@ -289,11 +308,22 @@ function fitViewSw() {
   if (head.getClientRects().length && innerWidth > 640 && (head.scrollWidth > head.clientWidth + 1 || meta.clientWidth < 90)) sw.classList.add("compact");
 }
 function viewMenu(anchor) {
-  chipMenu(anchor, [...document.querySelectorAll(".viewsw button")].map(b => [el("span", {class: "pm-i"}, icon("v" + b.dataset.view), t("view" + b.dataset.view[0].toUpperCase() + b.dataset.view.slice(1))), () => pickView(b.dataset.view)]));
+  // PANE-8: in a narrow row − / + are in the same menu
+  const z = [["vLess", -1, "viewLess"], ["vMore", 1, "viewMore"]].filter(([id]) => !$(id).disabled).map(([, d, k]) => [t(k), () => zoomView(d)]);
+  chipMenu(anchor, [...[...document.querySelectorAll(".viewsw button")].map(b => [el("span", {class: "pm-i"}, icon(b.dataset.ic || "v" + b.dataset.view), t("view" + b.dataset.view[0].toUpperCase() + b.dataset.view.slice(1))), () => pickView(b.dataset.view)]),
+    ...(z.length ? ["-", ...z] : [])]);
 }
 if (window.ResizeObserver) new ResizeObserver(() => fitViewSw()).observe(document.querySelector(".colmain > .ibhead"));
 function paintViewBtns() {  // the view switch and the right column button; a hidden column shows its count on the button
-  for (const b of document.querySelectorAll(".viewsw button")) { b.classList.toggle("on", b.dataset.view === VIEW); if (!b.firstChild) b.append(icon("v" + b.dataset.view)); }
+  for (const b of document.querySelectorAll(".viewsw button")) {
+    const on = b.dataset.view === VIEW || (b.dataset.view === "mosaic" && MOSAIC.includes(VIEW));
+    b.classList.toggle("on", on);
+    const ic = b.dataset.view === "mosaic" ? "v" + (MOSAIC.includes(VIEW) ? VIEW : lastMosaic()) : "v" + b.dataset.view;  // the mosaic's icon is its size
+    if (b.dataset.ic !== ic) { b.dataset.ic = ic; b.replaceChildren(icon(ic)); }
+  }
+  const at = MOSAIC.includes(VIEW) ? [MOSAIC.indexOf(VIEW), MOSAIC.length] : VIEW === "list" ? [LIST_SIZES.indexOf(LIST_SIZE), LIST_SIZES.length] : null;
+  $("vLess").disabled = !at || at[0] <= 0; $("vMore").disabled = !at || at[0] >= at[1] - 1;
+  document.querySelector(".vzoom").classList.toggle("off", !at);
   const off = panesOff().includes("radar"), n = +$("nNeeds").textContent || 0, b = $("bPanes"), sig = off + "|" + n;  // a hidden Radar: its count on the button
   if (b.dataset.sig !== sig) { b.dataset.sig = sig; b.replaceChildren(icon("side"), off && n ? el("span", {class: "sidebadge", text: n > 99 ? "99+" : String(n)}) : ""); }
 }

@@ -839,6 +839,17 @@ textarea.sjson { min-height: 50vh; font: 12px/1.4 ui-monospace, Menlo, monospace
 header > #bPanes { margin-left: auto; }  /* the views went to the sessions' title row (PANE-7): the header's buttons keep to the right */
 .viewsw.compact button:not(.on) { display: none; }  /* PANE-7: a narrow sessions column: the view in use, its menu the rest */ .viewsw button { background: none; border-color: transparent; color: var(--muted); padding: 5px 7px; }
 .viewsw button:hover { background: var(--chip); color: var(--fg); }
+/* PANE-8: − / + of the mosaic's size and the list's density, beside the kinds; off where they mean nothing */
+.vzoom { display: inline-flex; gap: 1px; flex: none; margin-left: 4px; padding-left: 5px; border-left: 1px solid var(--line); }
+.vzoom button { background: none; border-color: transparent; color: var(--muted); padding: 3px 8px; font-size: 17px; line-height: 1; font-weight: 600; min-width: 28px; }
+.vzoom button:hover:not(:disabled) { background: var(--chip); color: var(--fg); }
+.vzoom button:disabled { opacity: .35; cursor: default; }
+.vzoom.off, .viewsw.compact + .vzoom { display: none; }  /* a narrow row: the keys − and + still work */
+:root[data-theme] .vzoom button { border-color: transparent; box-shadow: none; }
+:root[data-view="list"][data-list="s"] .card.v-list { zoom: .88; }  /* the list's density: every part of a row scales */
+:root[data-view="list"][data-list="l"] .card.v-list { zoom: 1.15; }
+:root[data-view="list"][data-list="s"] #lSess, :root[data-view="list"][data-list="s"] #lArch { gap: 2px; }
+:root[data-view="list"][data-list="l"] #lSess, :root[data-view="list"][data-list="l"] #lArch { gap: 5px; }
 .viewsw button.on, header > button#bPanes.on { background: var(--chip); color: var(--fg); }
 :root[data-theme] .viewsw button { border-color: transparent; box-shadow: none; }
 header > button#bPanes { position: relative; }

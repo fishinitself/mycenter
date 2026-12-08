@@ -541,11 +541,28 @@ try {
     fitViewSw(); out.push(sw.classList.contains("compact"));
     head.style.width = "430px"; fitViewSw();
     const shown = [...sw.querySelectorAll("button")].filter(b => b.getClientRects().length);
-    out.push(sw.classList.contains("compact") && shown.length === 1 && shown[0].dataset.view === VIEW && head.scrollWidth <= head.clientWidth + 1);
+    out.push(sw.classList.contains("compact") && shown.length === 1 && shown[0].classList.contains("on") && head.scrollWidth <= head.clientWidth + 1);
     shown[0].click(); const items = document.querySelectorAll(".cm-menu .cm-item").length; closeChipMenu(); out.push(items);
     head.style.width = ""; fitViewSw(); out.push(sw.classList.contains("compact"));
     return out.join(); })()`, "view switch");
   if (vsw !== "true,true,false,true,6,false") errors.push("view switch (PANE-7): " + vsw);
+  // PANE-8: − / + step through the cards' sizes and the list's densities, off at the ends and where there is no size;
+  // the cards' button comes back to the size last used
+  const zoom = await ev(`(async () => {
+    const v0 = VIEW, l0 = LIST_SIZE, out = [];
+    setView("big"); zoomView(1); out.push(VIEW); zoomView(1); out.push(VIEW, $("vMore").disabled);
+    zoomView(-1); zoomView(-1); zoomView(-1); out.push(VIEW, $("vLess").disabled);
+    out.push(document.querySelector("#vMosaic").classList.contains("on"));
+    pickView("list"); out.push(document.querySelector("#vMosaic").classList.contains("on"));
+    pickView("mosaic"); out.push(VIEW);
+    pickView("list"); await new Promise(r => setTimeout(r, 400)); const probe = el("div", {class: "card v-list", text: "probe"}); $("lSess").append(probe); const h = () => probe.getBoundingClientRect().height;
+    for (let i = 0; i < 3 && LIST_SIZE !== "m"; i++) zoomView(LIST_SIZE === "s" ? 1 : -1);
+    const m = h(); zoomView(1); const l = h(); out.push(LIST_SIZE, document.documentElement.dataset.list, l > m);
+    zoomView(-1); zoomView(-1); out.push(LIST_SIZE, h() < m);
+    for (let i = 0; i < 3 && LIST_SIZE !== l0; i++) zoomView(LIST_SIZES.indexOf(l0) > LIST_SIZES.indexOf(LIST_SIZE) ? 1 : -1);
+    probe.remove(); pickView("fit"); out.push(document.querySelector(".vzoom").classList.contains("off"));
+    setView(v0); return out.join(); })()`, "view size");
+  if (zoom !== "huge,huge,true,small,true,true,false,small,l,l,true,s,true,true") errors.push("view size (PANE-8): " + zoom);
   // S-16: a Radar row that resumes a session takes one click: more clicks while it is on its way resume nothing more
   const once = await ev(`(async () => {
     let n = 0; const o = {key: "ABC-7", title: "T", at: 1, rk: "f:x:7", m: {ask: () => { n++; return new Promise(r => setTimeout(r, 300)); }}};
