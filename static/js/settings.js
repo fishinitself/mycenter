@@ -314,7 +314,7 @@ function fieldEl(f, obj) {
           el("td", {class: "use-go"}, where[r.purpose] ? el("button", {class: "icon use-gear", title: t("useWhere") + ": " + t("tab_" + where[r.purpose]),
             "aria-label": t("useWhere"), onclick: () => { STAB = where[r.purpose]; drawSettings(); }}, icon("gear")) : null))),
           el("tr", {class: "use-total"}, el("td", {text: t("useTotal")}), cell(d.total.today), cell(d.total.week), el("td")))),
-        el("div", {class: "shint", text: t("useHead")}), el("div", {class: "shint", text: t("useNote")}));
+        el("div", {class: "shint", text: t("useOnly")}), el("div", {class: "shint", text: t("useHead")}), el("div", {class: "shint", text: t("useNote")}));
     }).catch(x => box.replaceChildren(el("div", {class: "meta", text: x.message})));
     return box;
   } else if (f.type === "sessions") {  // where sessions open, their model and effort, colors, and the starter prompt of a task

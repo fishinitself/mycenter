@@ -112,7 +112,7 @@ try { let th = localStorage.getItem("mc.theme"); if (!THEMES.includes(th)) th = 
   <h3><span data-i18n="closeTitle"></span> <span id="cName"></span></h3>
   <p class="meta" data-i18n="closeHint"></p>
   <p class="meta" id="cBg" style="color:var(--me)"></p>
-  <label data-i18n="closeNote"></label><div class="cn-box"><textarea id="cNote"></textarea><div class="cn-over" id="cWait" hidden><div class="cn-sk"><i></i><i></i><i></i></div><div class="cn-msg"><span class="cn-spin"></span><span data-i18n="closeNoteMaking"></span> <span id="cWaitS"></span></div><button class="mini" id="cSelf" data-i18n="closeNoteSelf"></button></div></div>
+  <label data-i18n="closeNote"></label><div class="cn-box"><textarea id="cNote"></textarea><div class="cn-over" id="cWait" hidden><div class="cn-sk"><i></i><i></i><i></i></div><div class="cn-msg"><span class="cn-spin"></span><span data-i18n="closeNoteMaking"></span> <span id="cWaitS"></span></div><div class="cn-later" data-i18n="closeNoteLater"></div><button class="mini" id="cSelf" data-i18n="closeNoteSelf"></button></div></div>
   <label class="check"><input type="checkbox" id="cTab"> <span data-i18n="closeTab"></span></label>
   <div class="row"><button data-close data-i18n="cancel"></button><button class="primary" id="cGo" data-i18n="close"></button></div>
 </dialog>

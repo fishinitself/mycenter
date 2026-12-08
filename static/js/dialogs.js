@@ -192,7 +192,7 @@ function openClose(s) {
   const open = () => { clearInterval(openClose.tm); $("cWait").hidden = true; box.readOnly = false; closeNote = null; };
   $("cSelf").onclick = () => { mine = true; open(); box.value = e.away || ""; box.focus(); };
   closeNote = api("/api/close_note", {sid: e.id}).catch(() => ({})).then(r => {
-    if (closing !== s || mine) return;
+    if (closing !== s || mine || !$("dClose").open) return;
     box.value = recapNote(r) || e.away || ""; open();
   });
   $("cBg").textContent = s.bg && s.bg.length ? t("bgWillStop", s.bg.length) : "";
@@ -200,9 +200,10 @@ function openClose(s) {
   $("dClose").showModal();
 }
 // S-10: one close per click: the button is off until the answer comes (a double click sent /exit twice)
+// S-17: Close never waits for the note: one still being written is finished and kept by the board
 $("cGo").onclick = () => !$("cGo").disabled && ($("cGo").disabled = true) && ((function () { try { localStorage.setItem("mc.closeTab", $("cTab").checked ? "1" : "0"); } catch (_) {} })() ||
-  Promise.resolve(closeNote).then(() => opApi("/api/close", {sid: closing.entry.id, note: $("cNote").value, close_tab: $("cTab").checked}, {kind: "close", sid: closing.entry.id, title: closing.name || closing.entry.title})
-  .then(r => { $("dClose").close();
+  Promise.resolve(!!closeNote).then(later => opApi("/api/close", {sid: closing.entry.id, note: later ? "" : $("cNote").value, note_later: later, close_tab: $("cTab").checked}, {kind: "close", sid: closing.entry.id, title: closing.name || closing.entry.title})
+  .then(r => { $("dClose").close(); clearInterval(openClose.tm); closing = closeNote = null;
     toast(r.result === "ok" ? t("exitSent") : r.result === "ok-stopped-background" ? t("exitSentBg") : t("tabMissing"));
     setTimeout(() => { refresh(); loadArchive(); }, 2500); }))
   .catch(x => toast(x.message)).finally(() => { $("cGo").disabled = false; }));

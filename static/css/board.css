@@ -1493,4 +1493,5 @@ a.rs-title:hover { text-decoration: underline; }
 @keyframes cn-turn { to { transform: rotate(360deg); } }
 #cWaitS { color: var(--muted); font-weight: 400; font-variant-numeric: tabular-nums; }
 .cn-over .mini { position: relative; }
+.cn-later { position: relative; font-size: 12.5px; color: var(--muted); text-align: center; }
 @media (prefers-reduced-motion: reduce) { .cn-sk i, .cn-spin { animation: none; } }
