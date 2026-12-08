@@ -1134,21 +1134,22 @@ a.rs-title:hover { text-decoration: underline; }
 .colinbox.sized { height: calc(100vh - var(--hdr, 90px) - 16px); }
 .pane.sized > .ibscroll, .pane.fill > .ibscroll { flex: 1 1 auto; max-height: none; min-height: 0; }
 :root.row-drag, :root.row-drag * { cursor: row-resize !important; user-select: none !important; }
-.rc { padding: 4px 2px; }
-.rc-item { border-left: 3px solid var(--line); padding: 4px 8px; margin: 0 0 6px; border-radius: 4px; cursor: pointer; font-size: 12.5px; line-height: 1.35; }
-.rc-item:hover { background: var(--chip); }
+/* REC-3: the recaps look as the session cards do: no box around them, each a card of its own (its fill, frame, shadow,
+   corners, the session's color on its left; blurred behind in Aurora and Dawn); under the mouse its frame takes the
+   cards' hover color. The pane's scroll keeps room for the current tab's frame, drawn outside the recap as on a card */
+:root .p-recaps > .rcscroll.ibscroll { background: transparent; backdrop-filter: none; box-shadow: none; border: 0; border-radius: 0; padding: 8px 8px; }
+.rc { padding: 0; }
+.rc-item { position: relative; background: var(--card); box-shadow: var(--shadow); border: 1px solid var(--line); border-left: 5px solid var(--line); border-radius: 8px;
+  padding: 8px 10px; margin: 0 0 10px; cursor: pointer; font-size: 12.5px; line-height: 1.35; }
+.rc-item:hover { border-color: color-mix(in srgb, var(--busy) 55%, var(--line)); }
+:root[data-theme="aurora"] .rc-item, :root[data-theme="dawn"] .rc-item { backdrop-filter: blur(12px); }
 .rc-item.gone { opacity: .6; }
-/* REC-8: the recap of the terminal's current tab, framed as its card (inside: the pane's scroll would cut an outline);
-   while the terminal is in front the other recaps fade, back to normal under the mouse */
-.rc-item.front { box-shadow: inset 0 0 0 2px var(--busy), 0 0 10px color-mix(in srgb, var(--busy) 35%, transparent); }
-.rc-item.front.bg { box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--busy) 70%, transparent); }
+/* REC-8: the recap of the terminal's current tab, framed as its card; while the terminal is in front the other recaps
+   fade and the page shows through them, as the other cards do (back to normal under the mouse) */
+.rc-item.front { outline: 4px solid var(--busy); outline-offset: 2px; box-shadow: 0 0 18px color-mix(in srgb, var(--busy) 45%, transparent); }
+.rc-item.front.bg { outline: 3px solid color-mix(in srgb, var(--busy) 70%, transparent); box-shadow: var(--shadow); }
 #lRecaps > .rc-item { transition: opacity .2s, filter .2s; }
 #lRecaps:has(> .rc-item.front:not(.bg)) > .rc-item:not(.front):not(:hover) { opacity: .5; filter: saturate(.6); }
-/* ... and the page shows through them, as through the faded cards: the pane's box gives up its fill (its frame stays)
-   and each recap carries the cards' fill itself */
-:root .rcscroll:has(> #lRecaps > .rc-item.front:not(.bg)) { background: transparent; backdrop-filter: none; }
-#lRecaps:has(> .rc-item.front:not(.bg)) > .rc-item { background: var(--card); }
-:root[data-theme="aurora"] #lRecaps:has(> .rc-item.front:not(.bg)) > .rc-item, :root[data-theme="dawn"] #lRecaps:has(> .rc-item.front:not(.bg)) > .rc-item { backdrop-filter: blur(12px); }
 .rc-top { display: flex; gap: 8px; align-items: baseline; }
 .rc-name { font-weight: 600; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; }
 .rc-age { color: var(--muted); font-size: 11.5px; flex: none; }

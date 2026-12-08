@@ -948,7 +948,9 @@ REC-2. A live session is recapped when its turn has ended and it has said someth
        conversation (my prompts and its texts, no tools) and its last recap. Several sessions go in one call, in the
        background; a failed call is tried again when the session next says something new.
 REC-3. The recaps are their own pane (PANE-1), with its title; the handles set its size (PANE-6). It is in time, newest on top, and keeps seven days: one entry per session, its newest
-       recap, with when, the session's name and color, and the three lines. A click on an entry, anywhere on it (its opened
+       recap, with when, the session's name and color, and the three lines; each entry looks as a session card does (its
+       fill, frame, shadow and corners, the session's color on its left; under the mouse its frame takes the cards'
+       hover color), with no box around them. A click on an entry, anywhere on it (its opened
        earlier steps too), goes to the session (CARD-14); one of a closed session resumes it.
 REC-5. A live session's card shows its newest recap on top, when it has one (each line with a flat mark of one color: a
        crosshair the task, a check done, a question mark next; the word in its tip); with none (the feed off, no turn ended
