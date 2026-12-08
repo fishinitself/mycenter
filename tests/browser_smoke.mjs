@@ -296,9 +296,13 @@ try {
     const out = [];
     for (const f of [{tty: "/dev/ttys002", front: true}, {tty: "/dev/ttys002", front: false}, {tty: "/dev/ttys009", front: true}]) {
       FRONT = f; renderRecaps(items, live); out.push(state()); }
+    FRONT = {tty: "/dev/ttys002", front: true}; renderRecaps(items, live);  // the page shows through: the box has no fill, each recap has
+    const fill = x => getComputedStyle(x).backgroundColor, see = fill($("lRecaps").parentElement) + ";" + (fill(document.querySelector("#lRecaps .rc-item")) !== "rgba(0, 0, 0, 0)");
+    FRONT = {tty: "/dev/ttys002", front: false}; renderRecaps(items, live);  // not in front: the box as before
+    out.push(see + ";" + (fill($("lRecaps").parentElement) !== "rgba(0, 0, 0, 0)"));
     FRONT = f0; renderRecaps([], []);
     return out.join("|"); })()`, "recaps follow the front tab");
-  if (!/^:0\.5,front:1\|:1,front bg:1\|:1,:1$/.test(rcFront)) errors.push("recaps follow the front tab (REC-8): " + rcFront);
+  if (!/^:0\.5,front:1\|:1,front bg:1\|:1,:1\|rgba\(0, 0, 0, 0\);true;true$/.test(rcFront)) errors.push("recaps follow the front tab (REC-8): " + rcFront);
   // REC-5: a card shows its session's recap on top: big: the three and Claude's words under them; small: the three, no
   // words; waiting for my answer: the whole recap above the question; no recap: as before
   const rcard = await ev(`(() => {

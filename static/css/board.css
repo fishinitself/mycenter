@@ -1144,6 +1144,11 @@ a.rs-title:hover { text-decoration: underline; }
 .rc-item.front.bg { box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--busy) 70%, transparent); }
 #lRecaps > .rc-item { transition: opacity .2s, filter .2s; }
 #lRecaps:has(> .rc-item.front:not(.bg)) > .rc-item:not(.front):not(:hover) { opacity: .5; filter: saturate(.6); }
+/* ... and the page shows through them, as through the faded cards: the pane's box gives up its fill (its frame stays)
+   and each recap carries the cards' fill itself */
+:root .rcscroll:has(> #lRecaps > .rc-item.front:not(.bg)) { background: transparent; backdrop-filter: none; }
+#lRecaps:has(> .rc-item.front:not(.bg)) > .rc-item { background: var(--card); }
+:root[data-theme="aurora"] #lRecaps:has(> .rc-item.front:not(.bg)) > .rc-item, :root[data-theme="dawn"] #lRecaps:has(> .rc-item.front:not(.bg)) > .rc-item { backdrop-filter: blur(12px); }
 .rc-top { display: flex; gap: 8px; align-items: baseline; }
 .rc-name { font-weight: 600; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; }
 .rc-age { color: var(--muted); font-size: 11.5px; flex: none; }

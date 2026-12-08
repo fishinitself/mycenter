@@ -981,7 +981,7 @@ REC-4. A new recap of a session replaces its entry and takes it to the top: one 
        entry keeps its earlier steps (when, what was done): "+N" opens them, so how the work went is still there.
 REC-8. The Recaps pane follows the sessions: the entry of the session of the terminal's current tab is framed as its
        card is (a lighter frame while the terminal is not in front), and while the terminal is in front the other
-       entries fade, as the other cards do (back to normal under the mouse). No such session, nothing is marked.
+       entries fade, as the other cards do: the page shows through them (back to normal under the mouse). No such session, nothing is marked.
 
 ## Panes
 
