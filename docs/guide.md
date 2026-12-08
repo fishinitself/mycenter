@@ -359,7 +359,7 @@ session goes on.
 
 - **Two channels**, as two branches of the repository:
   - `release` (`/plugin marketplace add fishinitself/mycenter#release`): the releases, 0.2, 0.3, … Each has its
-    [release notes](https://github.com/fishinitself/mycenter/releases). This is the one to use.
+    release notes, in [CHANGELOG.md](../CHANGELOG.md) and on [GitHub](https://github.com/fishinitself/mycenter/releases). This is the one to use.
   - `main` (`/plugin marketplace add fishinitself/mycenter`): every merged change, as it lands. For working on the board.
 - **Version numbers.** A release has two parts: `0.2`. The builds on `main` after it have three: `0.2.1`, `0.2.2`, …
   (each merged change adds one). Versions are compared as numbers: `0.2.5` is newer than `0.2`, and `0.3` newer than

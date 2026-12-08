@@ -66,7 +66,7 @@ connect sources (below).
 Without the plugin: `git clone https://github.com/fishinitself/mycenter.git && cd mycenter && python3 server.py`.
 
 **Updating.** `#release` follows the releases (0.2, 0.3, …), each with its
-[release notes](https://github.com/fishinitself/mycenter/releases). The board tells you when a new release is out and
+[release notes](CHANGELOG.md). The board tells you when a new release is out and
 updates itself on your click (it reads the version on GitHub once a day; nothing about you is sent). Or turn on
 auto-update once: `/plugin` → Marketplaces → mycenter → Enable auto-update (a third-party marketplace is off by
 default). By hand: `/plugin marketplace update mycenter`, then `/plugin update mycenter@mycenter`. The board moves to
@@ -108,7 +108,7 @@ Every view, key and menu is in [the guide](docs/guide.md). The pictures are the 
 - [The guide](docs/guide.md): install options, every part of the page, files, troubleshooting, tests.
 - [Every setting](docs/configuration.md).
 - [The rules the board follows](docs/rules.md), the spec its tests check.
-- [Release notes](https://github.com/fishinitself/mycenter/releases), and [how a release is made](docs/releasing.md).
+- [What changed in each release](CHANGELOG.md) (also on [GitHub Releases](https://github.com/fishinitself/mycenter/releases)), and [how a release is made](docs/releasing.md).
 
 ## License
 
