@@ -471,18 +471,30 @@ function ccResult(ch) {
   const parts = RS_ACTIONS.map(a => [a, needs.filter(o => actionOf(o) === a).length]).filter(([, n]) => n).map(([a, n]) => t("rsAct_" + a) + " " + n);
   return parts.length ? t("ccRadarNow", parts.join(" · ")) : t("ccRadarEmpty");
 }
-// CFG-15: a newer version of the board is on disk while this one runs: say so, offer the restart; hidden until the next
+// CFG-15: a newer version of the board is on disk while this one runs: say so, offer the restart; CFG-18: else a newer
+// one on GitHub: say so, offer the update. One strip; each hidden until the next version (its own mark: hiding "is out"
+// does not hide "installed")
 function updBanner(u) {
-  const b = $("updBanner");
-  let seen = ""; try { seen = localStorage.getItem("mc.updSeen") || ""; } catch (_) {}
-  if (!u || !u.newer || u.newer === seen) { b.hidden = true; return; }
-  b.replaceChildren(el("span", {text: t("updNewer", u.newer, u.version)}), el("span", {class: "sp"}),
-    el("button", {class: "mini primary", text: t("updRestart"), onclick: updRestart}),
-    el("button", {class: "mini", text: "×", title: t("updHide"), onclick: () => { try { localStorage.setItem("mc.updSeen", u.newer); } catch (_) {} b.hidden = true; }}));
+  const b = $("updBanner"), seen = k => { try { return localStorage.getItem(k) || ""; } catch (_) { return ""; } };
+  const hide = (k, v) => el("button", {class: "mini", text: "×", title: t("updHide"), onclick: () => { try { localStorage.setItem(k, v); } catch (_) {} b.hidden = true; }});
+  if (u && u.newer && u.newer !== seen("mc.updSeen")) {
+    b.replaceChildren(el("span", {text: t("updNewer", u.newer, u.version)}), el("span", {class: "sp"}),
+      el("button", {class: "mini primary", text: t("updRestart"), onclick: () => updRestart()}), hide("mc.updSeen", u.newer));
+  } else if (u && !u.newer && u.out && u.out !== seen("mc.updOutSeen")) {
+    b.replaceChildren(el("span", {text: t("updOut", u.out, u.version)}),
+      u.notes ? el("a", {class: "upd-notes", href: u.notes, target: "_blank", rel: "noopener", text: t("updNotes")}) : null, el("span", {class: "sp"}),
+      el("button", {class: "mini primary", text: t("updGet"), onclick: ev => updGet(u.out, ev.currentTarget)}), hide("mc.updOutSeen", u.out));
+  } else { b.hidden = true; return; }
   b.hidden = false;
 }
-async function updRestart() {  // the board starts again on the newer version; the page comes back when it answers
-  const r = await api("/api/update/restart", {}).catch(x => { toast(x.message); return null; });
+async function updGet(v, btn) {  // CFG-18: Claude Code fetches the new version, then the board starts again on it
+  if (btn) btn.disabled = true;
+  toast(t("updGetting", v));
+  await updRestart("/api/update/get");
+  if (btn) btn.disabled = false;
+}
+async function updRestart(path = "/api/update/restart") {  // the board starts again on the newer version; the page comes back when it answers
+  const r = await api(path, {}).catch(x => { toast(x.message); return null; });
   if (!r || r.result !== "restarting") return;
   toast(t("updRestarting", r.version));
   for (let i = 0; i < 60; i++) {

@@ -363,9 +363,12 @@ session goes on.
 - **Version numbers.** A release has two parts: `0.2`. The builds on `main` after it have three: `0.2.1`, `0.2.2`, …
   (each merged change adds one). Versions are compared as numbers: `0.2.5` is newer than `0.2`, and `0.3` newer than
   `0.2.5`. Claude Code sees an update when the version string changes.
-- **Getting updates.** Claude Code does not update a third-party plugin by itself until you turn it on:
-  `/plugin` → Marketplaces → mycenter → Enable auto-update. By hand: `/plugin marketplace update mycenter`, then
-  `/plugin update mycenter@mycenter`. A running board moves to the new version with the next Claude Code session's
+- **Getting updates.** Once a day the board reads the version on its channel on GitHub (one file; nothing about you is
+  sent). When a newer one is out, its strip says "MY CENTER 0.4 is out", with what is new and **Update**: Claude Code
+  fetches it and the board starts again on it. ⚙ Settings has "Check for updates" next to the version, and General →
+  "Check GitHub for a new version once a day" turns the reading off. Claude Code can also update a third-party plugin
+  by itself once you turn it on: `/plugin` → Marketplaces → mycenter → Enable auto-update. By hand:
+  `/plugin marketplace update mycenter`, then `/plugin update mycenter@mycenter`. A running board moves to the new version with the next Claude Code session's
   start, or at once with **Restart now** in the strip it shows while a newer version is installed. ⚙ Settings shows
   the version that runs, how it was installed, and whether auto-update is off. An open page loads anew by itself
   when the board starts on a new version (not while a window is open or a search is typed).

@@ -77,6 +77,8 @@ MSG = {
                         "id": "Baca tugas di file {path} lalu kerjakan.", "el": "Διάβασε την εργασία στο αρχείο {path} και κάν' την."},
     "strand_gone": {"ru": "эта задача уже не ждёт", "en": "this task no longer waits",
                     "id": "tugas ini sudah tidak menunggu", "el": "αυτή η εργασία δεν περιμένει πια"},
+    "update_failed": {"ru": "обновить не удалось: {error}", "en": "the update failed: {error}",
+                      "id": "pembaruan gagal: {error}", "el": "η ενημέρωση απέτυχε: {error}"},
     "note_task": {"ru": "Задача:", "en": "Task:", "id": "Tugas:", "el": "Εργασία:"},
     "note_done": {"ru": "Сделано:", "en": "Done:", "id": "Selesai:", "el": "Έγινε:"},
     "note_left": {"ru": "Дальше:", "en": "Next:", "id": "Berikutnya:", "el": "Επόμενο:"},

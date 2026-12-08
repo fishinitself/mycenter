@@ -739,6 +739,12 @@
    "readme": true,
    "label": "setTheme"
   },
+  "update_check": {
+   "tab": "general",
+   "readme": true,
+   "label": "setUpdateCheck",
+   "hint": "h_updateCheck"
+  },
   "workspace": {
    "tab": "workspace",
    "readme": true

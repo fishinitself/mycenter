@@ -33,6 +33,7 @@ const SCHEMA = [
     W("language", "setLanguage", "select", {options: [["", "langAuto"], ["en", "English"], ["ru", "Русский"], ["id", "Bahasa Indonesia"], ["el", "Ελληνικά"]], half: true}),
     W("theme", "setTheme", "themes"),
     W("autostart", "setAutostart", "bool", {dflt: true, hint: "h_autostart"}),
+    W("update_check", "setUpdateCheck", "bool", {dflt: true, hint: "h_updateCheck"}),
     W("key_prefixes", "setKeyPrefixes", "list", {hint: "h_keyPrefixes", adv: true}),
     W("key_ignore", "setKeyIgnore", "list", {hint: "h_keyIgnore", adv: true})]},
   {tab: "sources", grp: "base", fields: [W("sources", "tab_sources", "catalog", {kinds: SOURCE_KINDS, cc: "ccEasySources"})]},
@@ -980,13 +981,20 @@ async function openSettings(tab = "general") {
     delete b.user_env; delete b.pass_env;
   }
   $("sPath").textContent = t("setFile", homeShort(d.path));
-  const bv = d.board || {};  // CFG-15: the version that runs, how it is installed, and how it is kept up to date
-  $("sVer").replaceChildren(...[t(bv.kind === "plugin" ? "verPlugin" : "verFolder", bv.version || "?"),
-    bv.kind === "plugin" && bv.auto_update === false ? el("span", {class: "sver-auto", title: t("verAutoOffTip"), text: "· " + t("verAutoOff")}) : null,
-    bv.newer ? el("button", {class: "mini", text: t("updRestart"), title: t("updNewer", bv.newer, bv.version), onclick: updRestart}) : null].filter(Boolean));
+  verLine(d.board || {});
   $("sPath").onclick = () => { if (STAB !== "json") { STAB = "json"; drawSettings(); } };
   SORIG = JSON.stringify(prune(clone(SWORK)));
   drawSettings(); $("dSettings").showModal(); placeSettings();
+}
+// CFG-15: the version that runs, how it is installed, and how it is kept up to date; CFG-18: a newer one on GitHub, and
+// a check now
+function verLine(bv) {
+  $("sVer").replaceChildren(...[t(bv.kind === "plugin" ? "verPlugin" : "verFolder", bv.version || "?"),
+    bv.kind === "plugin" && bv.auto_update === false ? el("span", {class: "sver-auto", title: t("verAutoOffTip"), text: "· " + t("verAutoOff")}) : null,
+    bv.newer ? el("button", {class: "mini", text: t("updRestart"), title: t("updNewer", bv.newer, bv.version), onclick: () => updRestart()})
+      : bv.out ? el("button", {class: "mini primary", text: t("updGetTo", bv.out), title: t("updOut", bv.out, bv.version), onclick: ev => updGet(bv.out, ev.currentTarget)})
+      : bv.can_check ? el("button", {class: "mini", text: t("updCheck"), onclick: ev => { ev.currentTarget.disabled = true;
+          api("/api/update/check", {}).then(u => { verLine(u); updBanner(u); if (!u.newer && !u.out) toast(t("updLatest")); }).catch(x => toast(x.message)); }}) : null].filter(Boolean));
 }
 let SSAVED = false;
 const QW_NOTES = new WeakMap();  // a list -> what Claude's writing of its queries found (shown until Settings is drawn anew from the file)

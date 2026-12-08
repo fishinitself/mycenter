@@ -1,6 +1,7 @@
 """mycenter/settings: secrets, the sources' config shapes, the config gate.
 Run: python3 -m unittest discover -s tests"""
 import json, os, shutil, subprocess, sys, time, unittest
+from unittest import mock
 
 import home  # noqa: F401  (first: the test home, before mycenter reads it)
 from mycenter.settings import config, i18n
@@ -256,7 +257,8 @@ class BoardUpdate(unittest.TestCase):
             if v != "0.1.11":  # a version with no server.py cannot run a board
                 open(os.path.join(cache, v, "server.py"), "w").close()
         old = os.path.join(cache, "0.1.9")
-        self.assertEqual(update.info(old, ch), {"version": "0.1.9", "kind": "plugin", "newer": "0.1.10", "auto_update": None})
+        self.assertEqual(update.info(old, ch), {"version": "0.1.9", "kind": "plugin", "newer": "0.1.10", "auto_update": None,
+                                                  "out": None, "can_check": False, "notes": None})
         self.assertIsNone(update.info(os.path.join(cache, "0.1.10"), ch)["newer"])  # 0.1.10 > 0.1.9: by number, not text
         os.makedirs(os.path.join(ch, "plugins"), exist_ok=True)
         with open(os.path.join(ch, "plugins", "known_marketplaces.json"), "w") as f:
@@ -264,6 +266,116 @@ class BoardUpdate(unittest.TestCase):
         self.assertIs(update.info(old, ch)["auto_update"], False)  # a third party's marketplace: off unless turned on
         folder = update.info(os.path.dirname(os.path.dirname(os.path.abspath(update.__file__))), ch)
         self.assertEqual((folder["kind"], folder["newer"]), ("folder", None))
+
+
+class UpdateFromGitHub(unittest.TestCase):
+    """CFG-18: once a day the version on the plugin's own channel on GitHub; one strip, a version on disk first; the
+    update on the user's word through Claude Code; off by the setting and for a board from a folder."""
+    def setUp(self):
+        import tempfile
+        from mycenter.board import update
+        self.u = update
+        self.saved = dict(update._gh)
+        update._gh.update(at=0.0, channel=None, version=None, loaded=True)
+        update._cache["info"] = None
+        self.ch = tempfile.mkdtemp()
+        cache = update.plugin_dir(self.ch)
+        for v in ("0.3", "0.3.3"):
+            os.makedirs(os.path.join(cache, v, ".claude-plugin"))
+            with open(os.path.join(cache, v, ".claude-plugin", "plugin.json"), "w") as f:
+                json.dump({"version": v}, f)
+            open(os.path.join(cache, v, "server.py"), "w").close()
+        self.root = os.path.join(cache, "0.3")
+        self.market({"source": "github", "repo": "fishinitself/mycenter", "ref": "release"})
+        self.cfg = mock.patch.object(update.config, "get", return_value={})
+        self.cfg.start()
+        self.data = mock.patch.object(update.config, "DATA", self.ch)
+        self.data.start()
+
+    def tearDown(self):
+        self.cfg.stop(); self.data.stop()
+        self.u._gh.clear(); self.u._gh.update(self.saved)
+        self.u._cache["info"] = None
+
+    def market(self, src):
+        os.makedirs(os.path.join(self.ch, "plugins"), exist_ok=True)
+        with open(os.path.join(self.ch, "plugins", "known_marketplaces.json"), "w") as f:
+            json.dump({"mycenter": {"source": src}}, f)
+
+    def check(self, got="0.4", now=False, root=None):
+        seen = []
+        def fetch(url):
+            seen.append(url)
+            if isinstance(got, Exception):
+                raise got
+            return {"version": got}
+        return self.u.check(now=now, home=self.ch, fetch=fetch, root=root or self.root), seen
+
+    def test_channel(self):
+        self.assertEqual(self.u.channel(self.ch), "fishinitself/mycenter@release")
+        self.market({"source": "github", "repo": "fishinitself/mycenter"})
+        self.assertEqual(self.u.channel(self.ch), "fishinitself/mycenter@HEAD")  # the default branch
+        self.market({"source": "git", "url": "https://example.com/x.git"})
+        self.assertIsNone(self.u.channel(self.ch))
+        self.assertIsNone(self.check()[0])
+
+    def test_once_a_day_and_its_own_branch(self):
+        v, seen = self.check()
+        self.assertEqual((v, seen), ("0.4", ["https://raw.githubusercontent.com/fishinitself/mycenter/release/.claude-plugin/plugin.json"]))
+        self.assertEqual(self.check("0.5")[1], [])  # read today already
+        self.assertEqual(self.check("0.5", now=True)[0], "0.5")  # "Check for updates"
+        with open(os.path.join(self.ch, "update.json")) as f:
+            self.assertEqual(json.load(f)["version"], "0.5")  # kept over restarts
+
+    def test_one_strip(self):
+        self.check("0.4")
+        i = self.u.info(self.root, self.ch)
+        self.assertEqual((i["newer"], i["out"], i["notes"]), ("0.3.3", None, "https://github.com/fishinitself/mycenter/releases"))  # on disk wins
+        i = self.u.info(os.path.join(self.u.plugin_dir(self.ch), "0.3.3"), self.ch)
+        self.assertEqual((i["newer"], i["out"]), (None, "0.4"))
+        self.check("0.3.3", now=True)
+        self.assertIsNone(self.u.info(os.path.join(self.u.plugin_dir(self.ch), "0.3.3"), self.ch)["out"])  # the same: nothing
+
+    def test_main_builds(self):
+        self.market({"source": "github", "repo": "fishinitself/mycenter"})
+        self.check("0.3.4")
+        self.assertEqual(self.u.info(os.path.join(self.u.plugin_dir(self.ch), "0.3.3"), self.ch)["out"], "0.3.4")
+
+    def test_a_failed_read_says_nothing(self):
+        self.check("0.4")
+        v, _ = self.check(OSError("blocked"), now=True)
+        self.assertEqual(v, "0.4")  # the last one stays
+        self.u._gh.update(at=0.0, channel=None, version=None)
+        self.assertIsNone(self.check(OSError("blocked"))[0])
+        self.assertIsNone(self.check("not a version", now=True)[0])
+
+    def test_off_and_folder(self):
+        self.cfg.stop()
+        with mock.patch.object(self.u.config, "get", return_value={"update_check": False}):
+            self.assertEqual(self.check(), (None, []))
+            self.u._gh.update(channel="fishinitself/mycenter@release", version="0.4")
+            i = self.u.info(os.path.join(self.u.plugin_dir(self.ch), "0.3.3"), self.ch)
+            self.assertEqual((i["out"], i["can_check"]), (None, False))
+        self.cfg.start()
+        folder = os.path.dirname(os.path.dirname(os.path.abspath(self.u.__file__)))
+        self.assertEqual(self.check(root=folder), (None, []))  # a folder and the demo never read GitHub
+        self.assertIsNone(self.u.info(folder, self.ch)["out"])
+
+    def test_download(self):
+        calls = []
+        def run(args, **kw):
+            calls.append(args[1:])
+            return mock.Mock(returncode=0, stdout="ok", stderr="")
+        with mock.patch.object(self.u, "restart", return_value={"result": "restarting", "version": "0.4"}) as rs:
+            self.assertEqual(self.u.download(lambda: None, run=run)["result"], "restarting")
+        self.assertEqual(calls, [["plugin", "marketplace", "update", "mycenter"], ["plugin", "update", "mycenter@mycenter"]])
+        rs.assert_called_once()
+        def bad(args, **kw):
+            return mock.Mock(returncode=1, stdout="", stderr="Checking…\nError: network unreachable\n")
+        from mycenter.settings import i18n
+        with self.assertRaises(i18n.UserError) as x:
+            self.u.download(lambda: None, run=bad)
+        self.assertIn("network unreachable", x.exception.render("en"))
 
 
 class Versions(unittest.TestCase):
