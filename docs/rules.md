@@ -442,6 +442,14 @@ status checks.
   not wait for me.
 - Given GitHub, the pull requests I review are those my review is requested in and those I already reviewed.
 
+### PR-8. A pull request's news is what others did in it
+
+- Given a pull request, its time of news (what "seen" and "in work" (REC-7) are measured against) is the newest of its
+  own update time and what someone else did in it: a comment or a reply, a review or an approval, a push.
+- Given Bitbucket, whose update time moves only with pushes, that is read from the pull request's activity; the
+  activity is read again when the pull request changes and at least every five minutes, since a comment or a second
+  review with the same verdict does not change it.
+
 ## Configuration
 
 How the user sets the board up, the first time and later, and what Claude knows to do it.
