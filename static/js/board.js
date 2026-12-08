@@ -324,6 +324,7 @@ function paintViewBtns() {  // the view switch and the right column button; a hi
   const at = MOSAIC.includes(VIEW) ? [MOSAIC.indexOf(VIEW), MOSAIC.length] : VIEW === "list" ? [LIST_SIZES.indexOf(LIST_SIZE), LIST_SIZES.length] : null;
   $("vLess").disabled = !at || at[0] <= 0; $("vMore").disabled = !at || at[0] >= at[1] - 1;
   document.querySelector(".vzoom").classList.toggle("off", !at);
+  fitViewSw();  // PANE-7: the switch changed (− / + came or went): whether it still fits is asked again, not only on a resize
   const off = panesOff().includes("radar"), n = +$("nNeeds").textContent || 0, b = $("bPanes"), sig = off + "|" + n;  // a hidden Radar: its count on the button
   if (b.dataset.sig !== sig) { b.dataset.sig = sig; b.replaceChildren(icon("side"), off && n ? el("span", {class: "sidebadge", text: n > 99 ? "99+" : String(n)}) : ""); }
 }
