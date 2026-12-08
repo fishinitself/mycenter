@@ -289,6 +289,19 @@ try {
     goTo = g0; openSession = o0; RC_OPEN.clear();
     return [calls.join(), lines, pane, n, earlier, gone].join("|"); })()`, "sessions feed");
   if (feed !== "go a1,resume b2,go a1|3/2|true|2|Tests|true") errors.push("sessions feed (REC-3, REC-4): " + feed);
+  // REC-3: a recap looks as a session card does: the same fill, frame, shadow and corners; no box around the recaps;
+  // under the mouse no other fill (a hover rule of the recaps sets only the frame's color)
+  const rcLook = await ev(`(() => {
+    const now = Date.now() / 1000; renderRecaps([{sid: "a1", name: "A", task: "x", at: now, live: true}], [{entry: {id: "a1"}, name: "A"}]);
+    const card = el("div", {class: "card"}); document.body.append(card);
+    const keys = ["backgroundColor", "borderTopWidth", "borderTopColor", "borderLeftWidth", "borderRadius", "boxShadow"], c = getComputedStyle(card), r = getComputedStyle(document.querySelector("#lRecaps .rc-item"));
+    const diff = keys.filter(k => c[k] !== r[k]).map(k => k + " " + r[k] + " vs " + c[k]);
+    card.remove();
+    const box = getComputedStyle($("lRecaps").parentElement), boxed = box.backgroundColor !== "rgba(0, 0, 0, 0)" || box.borderTopWidth !== "0px" || box.boxShadow !== "none";
+    const hover = [...document.styleSheets].flatMap(s => [...s.cssRules]).filter(x => x.selectorText && /\\.rc-item:hover/.test(x.selectorText) && /background/.test(x.style.cssText)).length;
+    renderRecaps([], []);
+    return [diff.join("; ") || "same", boxed ? "boxed" : "no box", hover ? "hover fill" : "no hover fill"].join("|"); })()`, "recaps look as cards");
+  if (rcLook !== "same|no box|no hover fill") errors.push("recaps look as cards (REC-3): " + rcLook);
   // REC-8: the recap of the terminal's current tab is framed as its card; the terminal in front: the others fade;
   // not in front: a lighter frame, nothing fades; no session in that tab: nothing marked
   const rcFront = await ev(`(() => {
@@ -300,11 +313,10 @@ try {
       FRONT = f; renderRecaps(items, live); out.push(state()); }
     FRONT = {tty: "/dev/ttys002", front: true}; renderRecaps(items, live);  // the page shows through: the box has no fill, each recap has
     const fill = x => getComputedStyle(x).backgroundColor, see = fill($("lRecaps").parentElement) + ";" + (fill(document.querySelector("#lRecaps .rc-item")) !== "rgba(0, 0, 0, 0)");
-    FRONT = {tty: "/dev/ttys002", front: false}; renderRecaps(items, live);  // not in front: the box as before
-    out.push(see + ";" + (fill($("lRecaps").parentElement) !== "rgba(0, 0, 0, 0)"));
+    out.push(see);
     FRONT = f0; renderRecaps([], []);
     return out.join("|"); })()`, "recaps follow the front tab");
-  if (!/^:0\.5,front:1\|:1,front bg:1\|:1,:1\|rgba\(0, 0, 0, 0\);true;true$/.test(rcFront)) errors.push("recaps follow the front tab (REC-8): " + rcFront);
+  if (!/^:0\.5,front:1\|:1,front bg:1\|:1,:1\|rgba\(0, 0, 0, 0\);true$/.test(rcFront)) errors.push("recaps follow the front tab (REC-8): " + rcFront);
   // REC-5: a card shows its session's recap on top: big: the three and Claude's words under them; small: the three, no
   // words; waiting for my answer: the whole recap above the question; no recap: as before
   const rcard = await ev(`(() => {
