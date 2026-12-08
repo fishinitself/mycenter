@@ -546,6 +546,21 @@ try {
     head.style.width = ""; fitViewSw(); out.push(sw.classList.contains("compact"));
     return out.join(); })()`, "view switch");
   if (vsw !== "true,true,false,true,6,false") errors.push("view switch (PANE-7): " + vsw);
+  // PANE-7, PANE-8: a view change that brings − / + back asks again whether the switch fits: the row never runs over,
+  // and the switch is whole wherever it fits
+  const refit = await ev(`(async () => {
+    const v0 = VIEW, head = document.querySelector(".colmain > .ibhead"), sw = document.querySelector(".viewsw"), bad = [];
+    for (let w = 380; w <= 1000; w += 20) {
+      head.style.width = w + "px"; fitViewSw();
+      for (const v of ["fit", "big", "list", "fit", "small"]) {
+        setView(v);
+        if (head.scrollWidth > head.clientWidth + 1) bad.push(w + ":" + v + ":over");
+        const was = sw.classList.contains("compact"); fitViewSw();
+        if (sw.classList.contains("compact") !== was) bad.push(w + ":" + v + ":stale");
+      }
+    }
+    head.style.width = ""; setView(v0); fitViewSw(); return bad.join() || "ok"; })()`, "switch refit");
+  if (refit !== "ok") errors.push("view switch refit (PANE-7): " + refit);
   // PANE-8: − / + step through the cards' sizes and the list's densities, off at the ends and where there is no size;
   // the cards' button comes back to the size last used
   const zoom = await ev(`(async () => {

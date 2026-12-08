@@ -1003,10 +1003,11 @@ PANE-6. Handles stand between every two shown columns and between every two show
         body of another column, it goes to that column's nearer side.
 PANE-7. The views (cards, list, fill the screen, the map) are Sessions' own: their switch is in the sessions' title
         row, not in the page's header, and goes with the pane. When the row is too narrow for it and the counts, it is
-        one button, the view in use, whose menu holds the others. The keys 1-4 switch them.
+        one button, the view in use, whose menu holds the others; whether it fits is asked again whenever the row's
+        width or the switch itself changes (− / + come and go with the view). The keys 1-4 switch them.
 PANE-8. The cards come in three sizes (small, big, huge) and the list in three densities, behind one button each:
         − and + beside the switch (and the keys − and +) step through them, and are off at the ends and in the views
-        that have no size (fill the screen, the map). The cards' button shows the size in use and comes back to the
+        that have no size (fill the screen, the map). The cards' button (one icon for every size) comes back to the
         size last used; the browser keeps both. In a row too narrow for the switch (PANE-7), − and + are in its menu.
 PANE-4. Hiding a pane only hides it: the board keeps its work. Recaps are still written (the cards show them), the Radar
         still checks its sources and counts. The choice stays in the browser; the server never hears of it.
