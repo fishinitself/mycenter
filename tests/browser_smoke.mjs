@@ -695,6 +695,34 @@ try {
   for (const tab of tabs) { await ev(`STAB = ${JSON.stringify(tab)}; drawSettings()`, "settings tab " + tab); await sleep(150); }
   await ev("document.getElementById('dSettings').close()", "close settings");
   for (const th of await ev("THEMES", "themes") || []) { await ev(`applyTheme(${JSON.stringify(th)})`, "theme " + th); await sleep(100); }
+  await ev('applyTheme("aurora")', "Aurora");
+  const earth = await ev(`new Promise(resolve => {
+    const horizon = getComputedStyle(document.body, "::after").backgroundImage;
+    const image = new Image();
+    image.onload = () => resolve(image.naturalWidth > 0 && horizon.includes("/images/aurora-earth.jpg"));
+    image.onerror = () => resolve(false);
+    image.src = "/images/aurora-earth.jpg";
+  })`, "Aurora's horizon");
+  if (!earth) errors.push("Aurora's horizon did not load");
+  const starMotion = `[getComputedStyle(document.body, "::before"), getComputedStyle($("auroraNearStars"))]
+    .map(style => style.animationName).join(",")`;
+  await cmd("Emulation.setEmulatedMedia", {features: [{name: "prefers-reduced-motion", value: "no-preference"}]});
+  if (await ev(starMotion, "Aurora's drift") !== "orbit-distant-drift,orbit-near-drift")
+    errors.push("Aurora did not start both layers of stars");
+  await cmd("Emulation.setEmulatedMedia", {features: [{name: "prefers-reduced-motion", value: "reduce"}]});
+  if (await ev(starMotion, "Aurora with reduced motion") !== "none,none")
+    errors.push("Aurora's stars moved with reduced motion");
+  await cmd("Emulation.setEmulatedMedia", {features: []});
+  // PANE-3: a question in Your turn is one line (with …); clipped text fades by a
+  // mask in every theme, so no band of another colour lies over it
+  const looks = await ev(`(() => {
+    const out = [], q = el("div", {class: "tr-row tr-obj"}, el("span", {class: "tr-q", text: "x ".repeat(400)})), t = el("div", {class: "text clipped", text: "y"});
+    $("lTurn") ? $("lTurn").append(q) : document.body.append(q); document.body.append(t);
+    for (const th of THEMES) { applyTheme(th); const qs = getComputedStyle(q.firstChild), ts = getComputedStyle(t);
+      if (qs.whiteSpace !== "nowrap" || qs.textOverflow !== "ellipsis" || q.firstChild.clientHeight > 24) out.push(th + ":turn");
+      if (!/gradient/.test(ts.maskImage || ts.webkitMaskImage || "")) out.push(th + ":mask"); }
+    q.remove(); t.remove(); applyTheme("aurora"); return out.join() || "ok"; })()`, "one line, fade");
+  if (looks !== "ok") errors.push("Your turn one line / clipped fade: " + looks);
   await ev("openPicker(); document.getElementById('dJira').close()", "task picker");
   // the picker: a blank session is its first row (an empty filter's Enter takes it), no refresh and no Cancel buttons, a
   // close × in its head, a group with nothing in it left out

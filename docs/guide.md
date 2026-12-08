@@ -191,7 +191,7 @@ The pictures are the [demo](#demo): a made-up team, nobody's real work.
 **Language.** The interface language is chosen in ⚙ Settings → General: English, Russian, Indonesian or Greek. By default it follows the browser. Server messages and the prompts the board types into sessions follow the same language. Text written by Claude is shown as it is.
 
 **Themes.** Themes are chosen in the same place, from small previews; a click shows the theme on the whole page, and Cancel brings the previous one back. Aurora is the default. The animated touches:
-- aurora: drifting stars, falling stars and a satellite;
+- aurora: Earth's night side from orbit, with two slowly drifting layers of stars, falling stars and a satellite;
 - arena: a radar sweep;
 - cyber: a scan line.
 

@@ -84,11 +84,12 @@ class H(BaseHTTPRequestHandler):
             if u.path == "/":
                 with open(os.path.join(ROOT, "static", "index.html"), "rb") as f:
                     return self._send(200, f.read().replace(b"__TOKEN__", TOKEN.encode()), "text/html")
-            m = re.fullmatch(r"/(fonts|css|js)/([\w.-]+)", u.path)
-            if m:  # the page's styles and scripts (static/css, static/js) and the themes' fonts (static/fonts)
+            m = re.fullmatch(r"/(fonts|css|js|images)/([\w.-]+)", u.path)
+            if m:  # local assets for the board and its themes
                 folder, name = m[1], m[2]
                 path = os.path.join(ROOT, "static", folder, name)
-                types = {".woff2": "font/woff2", ".css": "text/css; charset=utf-8", ".js": "text/javascript; charset=utf-8"}
+                types = {".woff2": "font/woff2", ".css": "text/css; charset=utf-8", ".js": "text/javascript; charset=utf-8",
+                         ".jpg": "image/jpeg"}
                 if os.path.splitext(name)[1] not in types or not os.path.isfile(path):
                     return self._send(404, {"error": "not found"})
                 with open(path, "rb") as f:
@@ -96,8 +97,8 @@ class H(BaseHTTPRequestHandler):
                 self.send_response(200)
                 self.send_header("Content-Type", types[os.path.splitext(name)[1]])
                 self.send_header("Content-Length", str(len(body)))
-                # fonts never change; styles and scripts change with the board, so the browser asks again each load
-                self.send_header("Cache-Control", "max-age=604800" if folder == "fonts" else "no-cache")
+                # fonts and images never change under the same name; styles and scripts change with the board, so the browser asks again each load
+                self.send_header("Cache-Control", "max-age=604800" if folder in ("fonts", "images") else "no-cache")
                 self.end_headers()
                 self.wfile.write(body)
                 return
