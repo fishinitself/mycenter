@@ -576,6 +576,22 @@ try {
     out.push(!!sent && sent[0] === "/api/close" && sent[1].note === "" && sent[1].note_later === true && !$("dClose").open);
     opApi = o0; api = a0; return out.join(); })()`, "close note");
   if (cnote !== "true,true,true,true,true,true") errors.push("close note (S-17): " + cnote);
+  // CFG-15/18: one strip: a version on disk (Restart now) before one on GitHub (is out · Update); hiding "is out" does
+  // not hide "installed"; Settings offers the same next to the version, or the check
+  const upd = await ev(`(() => {
+    const b = $("updBanner"), out = [], ls = ["mc.updSeen", "mc.updOutSeen"].map(k => localStorage.getItem(k));
+    ["mc.updSeen", "mc.updOutSeen"].forEach(k => localStorage.removeItem(k));
+    updBanner({version: "0.3", newer: null, out: "0.4", notes: "https://github.com/x/y/releases"});
+    out.push(!b.hidden && b.textContent.includes("0.4") && !!b.querySelector("a.upd-notes") && b.querySelector(".primary").textContent === t("updGet"));
+    b.querySelector("button[title]").click(); updBanner({version: "0.3", newer: null, out: "0.4"}); out.push(b.hidden);
+    updBanner({version: "0.3", newer: "0.4", out: null}); out.push(!b.hidden && b.querySelector(".primary").textContent === t("updRestart"));
+    updBanner({version: "0.3", newer: "0.4", out: "0.5"}); out.push(b.querySelector(".primary").textContent === t("updRestart"));
+    verLine({version: "0.3", kind: "plugin", out: "0.4", can_check: true}); out.push($("sVer").textContent.includes(t("updGetTo", "0.4")));
+    verLine({version: "0.3", kind: "plugin", can_check: true}); out.push($("sVer").textContent.includes(t("updCheck")));
+    verLine({version: "0.3", kind: "folder"}); out.push(!$("sVer").querySelector("button"));
+    ["mc.updSeen", "mc.updOutSeen"].forEach((k, i) => ls[i] === null ? localStorage.removeItem(k) : localStorage.setItem(k, ls[i]));
+    updBanner(null); return out.join(); })()`, "updates");
+  if (upd !== "true,true,true,true,true,true,true") errors.push("updates (CFG-15, CFG-18): " + upd);
   // REC-6: a fresh recap that waits for someone else holds the card off "waits for me" only for what had no news after it
   const rc6 = await ev(`(() => {
     const s0 = {entry: {id: "r6", last_text_ts: "2026-12-07T10:00:00Z"}, lane: "done", label: {code: "ready"}};

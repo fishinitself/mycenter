@@ -66,10 +66,11 @@ connect sources (below).
 Without the plugin: `git clone https://github.com/fishinitself/mycenter.git && cd mycenter && python3 server.py`.
 
 **Updating.** `#release` follows the releases (0.2, 0.3, …), each with its
-[release notes](https://github.com/fishinitself/mycenter/releases). Turn on auto-update for it once: `/plugin` →
-Marketplaces → mycenter → Enable auto-update (a third-party marketplace is off by default). Or by hand:
-`/plugin marketplace update mycenter`, then `/plugin update mycenter@mycenter`. The board moves to the new version with
-the next Claude Code session, or at once with "Restart now" in the strip it shows.
+[release notes](https://github.com/fishinitself/mycenter/releases). The board tells you when a new release is out and
+updates itself on your click (it reads the version on GitHub once a day; nothing about you is sent). Or turn on
+auto-update once: `/plugin` → Marketplaces → mycenter → Enable auto-update (a third-party marketplace is off by
+default). By hand: `/plugin marketplace update mycenter`, then `/plugin update mycenter@mycenter`. The board moves to
+the new version with the next Claude Code session, or at once with "Restart now" in the strip it shows.
 [More on releases](docs/guide.md#releases-and-updates).
 
 ## Connect your sources

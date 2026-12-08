@@ -497,9 +497,17 @@ CFG-13. The configure session works in the board's data folder (`~/.mycenter`), 
 CFG-14. When Claude changes the sources, the board's note of the change also says what it gave, from the board's own
         data: that the Radar still checks them, a source's error, or what the Radar holds now by action ("Radar:
         Review 3 · My PRs 1"), or that nothing waits.
-CFG-15. The board tells about a newer version it has confirmed and the next step for the way it was installed, from
-        this computer alone: a newer plugin version on disk while an older board runs (it moves to the new one with the
-        next session's start, or now on the user's word), and, for the plugin, whether Claude Code updates it by itself.
+CFG-15. The board tells about a newer version it has confirmed and the next step for the way it was installed: a
+        newer plugin version on disk while an older board runs (it moves to the new one with the next session's start,
+        or now on the user's word), and, for the plugin, whether Claude Code updates it by itself.
+CFG-18. A board installed as the plugin from GitHub reads, once a day, the version on its own channel there (the branch
+        its marketplace was added with: `#release`, or the default branch): one file, with nothing about the user sent;
+        a failed read says nothing and keeps the last one. A version there newer than the one that runs and than any on
+        disk is told in the same strip, "MY CENTER 0.4 is out", with what is new and Update: on the user's word Claude
+        Code fetches it (the marketplace, then the plugin) and the board starts again on it; a failure says claude's own
+        words. A version already on disk is told as in CFG-15 instead. Settings shows the same next to the version, and
+        "Check for updates" reads it now. Off with "Check GitHub for a new version once a day"; a board from a folder
+        (and the demo) never reads it.
 
 CFG-17. An open page follows the board: when the board starts again on another version, the page loads anew within
         seconds, so it never shows the new board with the old page's look; not while a window is open, a search is

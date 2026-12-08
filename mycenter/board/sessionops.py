@@ -33,15 +33,16 @@ def _note_job(sid, s):
     from . import recaps
     with _notes_lock:
         j = _notes.get(sid)
-        if j and not j["done"].is_set():
+        if j and (not j["done"].is_set() or time.time() - j["at"] < 120):  # being written, or written a moment ago
             mine = False
         else:
-            j, mine = {"done": threading.Event(), "note": None}, True
+            j, mine = {"done": threading.Event(), "note": None, "at": float("inf")}, True
             _notes[sid] = j
     if mine:
         try:
             j["note"] = recaps.for_close(s, base.INDEX.find_path(sid)) or {}
         finally:
+            j["at"] = time.time()
             j["done"].set()
     else:
         j["done"].wait(recaps.TIMEOUT + 15)
