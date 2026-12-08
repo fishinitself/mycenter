@@ -706,6 +706,6 @@ function renderRecaps(all, live) {
     return el("div", {class: "rc-item" + (x.live ? "" : " gone") + (x.sid === front ? mark : ""), "data-sid": x.sid, style: "border-left-color:" + color, title: t(x.live ? "rcTip" : "rcTipResume"), onclick: go},
       el("div", {class: "rc-top"}, el("span", {class: "rc-name", text: (s && s.name) || x.name || x.sid.slice(0, 8)}), more, el("span", {class: "rc-age", text: ago(now - x.at)})),
       line("rcTask", x.task), line("rcDone", x.done), line("rcNext", x.next),
-      open ? el("div", {class: "rc-earlier"}, ...x.earlier.map(y => el("div", {class: "rc-e"}, el("span", {class: "rc-at", text: hm(y.at)}), " " + y.done))) : null);
+      open ? el("div", {class: "rc-earlier"}, ...x.earlier.map(y => el("div", {class: "rc-e", title: hm(y.at) + " " + y.done}, el("span", {class: "rc-at", text: hm(y.at)}), el("span", {class: "rc-d", text: y.done})))) : null);
   }));
 }

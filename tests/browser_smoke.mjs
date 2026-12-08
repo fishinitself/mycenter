@@ -281,7 +281,8 @@ try {
     let rows = [...document.querySelectorAll("#lRecaps .rc-item")];
     const lines = rows[0].querySelectorAll(".rc-l").length + "/" + rows[1].querySelectorAll(".rc-l").length;
     rows[0].querySelector(".rc-more").click();
-    const earlier = [...document.querySelectorAll("#lRecaps .rc-e")].map(x => x.textContent.split(" ").pop()).join();
+    const earlier = [...document.querySelectorAll("#lRecaps .rc-d")].map(x => x.textContent).join()
+      + [...document.querySelectorAll("#lRecaps .rc-d")].map(x => { const c = getComputedStyle(x); return c.whiteSpace === "nowrap" && c.textOverflow === "ellipsis" && x.parentElement.title.endsWith(x.textContent) ? "" : " (not one line with its tip)"; }).join("");
     rows = [...document.querySelectorAll("#lRecaps .rc-item")]; rows.forEach(x => x.querySelector(".rc-name").click());
     renderRecaps([], live); const gone = document.documentElement.classList.contains("rc-empty");
     goTo = g0; openSession = o0; RC_OPEN.clear();

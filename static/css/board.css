@@ -1155,7 +1155,12 @@ a.rs-title:hover { text-decoration: underline; }
 .rc-more { flex: none; font-size: 11px; padding: 0 5px; line-height: 16px; border-radius: 8px; }
 .rc-l { color: var(--fg); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }  /* REC-1: one line each, cut with …; the whole in its tip */
 .rc-earlier { margin-top: 4px; padding-top: 4px; border-top: 1px dashed var(--line); cursor: default; }
-.rc-e { color: var(--muted); font-size: 12px; } .rc-at { font-variant-numeric: tabular-nums; }
+/* REC-4: the earlier steps as a time line: the times in a column of their own, each step a line cut with … (the
+   whole in its tip), as the recap's own lines */
+.rc-earlier { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 2px 8px; }
+.rc-e { display: contents; color: var(--muted); font-size: 12px; }
+.rc-at { font-variant-numeric: tabular-nums; white-space: nowrap; opacity: .8; }
+.rc-d { color: color-mix(in srgb, var(--fg) 78%, transparent); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .rs-lg { display: inline-flex; align-items: center; gap: 5px; border: 0; background: none; box-shadow: none; color: var(--muted); font-size: 11.5px; padding: 2px 6px; border-radius: 6px; cursor: pointer; }
 .rs-lg:hover { background: var(--btnh); color: var(--fg); }
 .rs-lg .ib-ic { color: var(--k); } .rs-lg .n { color: var(--fg); font-weight: 600; }
