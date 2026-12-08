@@ -84,11 +84,12 @@ class H(BaseHTTPRequestHandler):
             if u.path == "/":
                 with open(os.path.join(ROOT, "static", "index.html"), "rb") as f:
                     return self._send(200, f.read().replace(b"__TOKEN__", TOKEN.encode()), "text/html")
-            m = re.fullmatch(r"/(fonts|css|js)/([\w.-]+)", u.path)
-            if m:  # the page's styles and scripts (static/css, static/js) and the themes' fonts (static/fonts)
+            m = re.fullmatch(r"/(fonts|css|js|images)/([\w.-]+)", u.path)
+            if m:  # local assets for the board and its themes
                 folder, name = m[1], m[2]
                 path = os.path.join(ROOT, "static", folder, name)
-                types = {".woff2": "font/woff2", ".css": "text/css; charset=utf-8", ".js": "text/javascript; charset=utf-8"}
+                types = {".woff2": "font/woff2", ".css": "text/css; charset=utf-8", ".js": "text/javascript; charset=utf-8",
+                         ".jpg": "image/jpeg"}
                 if os.path.splitext(name)[1] not in types or not os.path.isfile(path):
                     return self._send(404, {"error": "not found"})
                 with open(path, "rb") as f:
