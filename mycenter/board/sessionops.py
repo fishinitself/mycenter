@@ -25,13 +25,54 @@ def resume_session(sid, fork=False, keep_model=False, restore=None):
     actions.launch(e.cwd, name=name, resume=sid, fork=fork, model=model, effort=e.effort if keep_model else None)
 
 
-def close_note(b):
-    """S-17: the note the close dialog offers, from the session's recap (written now when it is not fresh)."""
+_notes, _notes_lock = {}, threading.Lock()  # S-17: sid -> the note being written for its close dialog
+
+
+def _note_job(sid, s):
+    """The note being written for this session, or a new one written now in this thread: {"done": Event, "note"}."""
     from . import recaps
+    with _notes_lock:
+        j = _notes.get(sid)
+        if j and (not j["done"].is_set() or time.time() - j["at"] < 120):  # being written, or written a moment ago
+            mine = False
+        else:
+            j, mine = {"done": threading.Event(), "note": None, "at": float("inf")}, True
+            _notes[sid] = j
+    if mine:
+        try:
+            j["note"] = recaps.for_close(s, base.INDEX.find_path(sid)) or {}
+        finally:
+            j["at"] = time.time()
+            j["done"].set()
+    else:
+        j["done"].wait(recaps.TIMEOUT + 15)
+    return j
+
+
+def note_text(r, lang):
+    """S-17: the note as the dialog shows it: the task, what was done (a list), what is left."""
+    r = r or {}
+    done = [d for d in r.get("done") or [] if d]
+    return "\n".join(x for x in (
+        r.get("task") and i18n.text("note_task", lang) + " " + r["task"],
+        done and i18n.text("note_done", lang) + "\n" + "\n".join("- " + d for d in done),
+        r.get("left") and i18n.text("note_left", lang) + " " + r["left"]) if x)
+
+
+def close_note(b):
+    """S-17: the note the close dialog offers, from the session's recap (written now when it is not fresh); a second
+    ask while it is written waits for the same one."""
     s = base.find_live(b["sid"])
     if not s:
         raise i18n.UserError("not_running")
-    return recaps.for_close(s, base.INDEX.find_path(b["sid"])) or {}
+    return _note_job(b["sid"], s)["note"] or {}
+
+
+def _note_later(sid, s):
+    """S-17: the session was closed before its note was ready: finish it and keep it with the session."""
+    text = note_text(_note_job(sid, s)["note"], i18n.lang_of(config.get().get("language")))
+    if text:
+        base.add_note(sid, text)
 
 
 def close_session(b):
@@ -45,6 +86,8 @@ def close_session(b):
         raise i18n.UserError("busy_close", status=s["status"])
     if (b.get("note") or "").strip():
         base.add_note(b["sid"], b["note"])
+    elif b.get("note_later"):  # S-17: closed without waiting for the note: the board finishes it and keeps it
+        threading.Thread(target=_note_later, args=(b["sid"], s), daemon=True).start()
     r = actions.send_exit(s["tty"], stop_background=bool(s.get("bg")))
     if r.startswith("ok") and b.get("close_tab"):
         threading.Thread(target=actions.close_tab_after_exit, args=(s["tty"], s["pid"]), daemon=True).start()

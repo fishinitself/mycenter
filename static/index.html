@@ -11,7 +11,7 @@ function themeFonts(th) {  // a theme's display fonts, served by the board (stat
   const l = document.createElement("link"); l.id = "f-" + th; l.rel = "stylesheet";
   l.href = "/fonts/" + css; document.head.appendChild(l);
 }
-try { const v = localStorage.getItem("mc.view"); if (["huge", "small", "list", "map", "fit"].includes(v)) document.documentElement.dataset.view = v; let off = JSON.parse(localStorage.getItem("mc.panes") || "null"); if (!Array.isArray(off)) off = localStorage.getItem("mc.side") === "off" ? ["turn", "radar", "recaps"] : [];  /* PANE-1: the panes hidden; the old "right column hidden" hides the right ones */
+try { const v = localStorage.getItem("mc.view"); if (["huge", "small", "list", "map", "fit"].includes(v)) document.documentElement.dataset.view = v; const ls = localStorage.getItem("mc.listSize"); if (ls === "s" || ls === "l") document.documentElement.dataset.list = ls; let off = JSON.parse(localStorage.getItem("mc.panes") || "null"); if (!Array.isArray(off)) off = localStorage.getItem("mc.side") === "off" ? ["turn", "radar", "recaps"] : [];  /* PANE-1: the panes hidden; the old "right column hidden" hides the right ones */
   off = off.filter(p => ["sessions", "turn", "radar", "recaps"].includes(p)); if (off.length && off.length < 4) document.documentElement.dataset.off = off.join(" "); if (["turn", "radar", "recaps"].every(p => off.includes(p))) document.documentElement.dataset.side = "off"; } catch (_) {}
 document.documentElement.classList.add("rc-empty");  /* no recaps until they come: their pane takes no room */
 const THEMES = ["aurora", "dawn", "comic", "cyber", "arena", "poster", "light", "dark", "system"];  // "system": light or dark as the OS
@@ -20,6 +20,7 @@ try { let th = localStorage.getItem("mc.theme"); if (!THEMES.includes(th)) th = 
 <link rel="stylesheet" href="/css/board.css">
 </head>
 <body>
+<div id="auroraNearStars" aria-hidden="true"></div>
 <header>
   <h1>MY CENTER</h1>
   <span class="qwrap"><input id="q" data-i18n-ph="searchPh" autocomplete="off"><button id="qClear" class="qclear" title="Esc">✕</button></span><span class="meta" id="qInfo"></span>
@@ -33,7 +34,7 @@ try { let th = localStorage.getItem("mc.theme"); if (!THEMES.includes(th)) th = 
 </header>
 <main class="cols">
   <div class="colmain">
-    <div class="ibhead"><h2><span data-i18n="sessions"></span> <span class="n" id="nSess">0</span></h2><button id="bNew" class="primary" data-i18n="newSession" data-i18n-title="newTip">＋ сессия</button><span class="meta" id="sessCounts"></span><span class="viewsw"><button id="vHuge" data-view="huge" data-i18n-title="viewHuge"></button><button id="vBig" data-view="big" data-i18n-title="viewBig"></button><button id="vSmall" data-view="small" data-i18n-title="viewSmall"></button><button id="vList" data-view="list" data-i18n-title="viewList"></button><button id="vFit" data-view="fit" data-i18n-title="viewFit"></button><button id="vMap" data-view="map" data-i18n-title="viewMap"></button></span><button id="bCollapse" class="collapse-all" hidden data-i18n-title="collapseAll"></button><button id="bPower" class="close-all" data-i18n-title="powerOffTip"></button></div>
+    <div class="ibhead"><h2><span data-i18n="sessions"></span> <span class="n" id="nSess">0</span></h2><button id="bNew" class="primary" data-i18n="newSession" data-i18n-title="newTip">＋ сессия</button><span class="meta" id="sessCounts"></span><span class="viewsw"><button id="vMosaic" data-view="mosaic" data-i18n-title="viewMosaic"></button><button id="vList" data-view="list" data-i18n-title="viewList"></button><button id="vFit" data-view="fit" data-i18n-title="viewFit"></button><button id="vMap" data-view="map" data-i18n-title="viewMap"></button></span><span class="vzoom"><button id="vLess" data-zoom="-1" data-i18n-title="viewLess">−</button><button id="vMore" data-zoom="1" data-i18n-title="viewMore">+</button></span><button id="bCollapse" class="collapse-all" hidden data-i18n-title="collapseAll"></button><button id="bPower" class="close-all" data-i18n-title="powerOffTip"></button></div>
     <div class="powerbar" id="powerBar" hidden></div>
     <div class="grid" id="lSess"></div>
     <div id="tasksQ" style="display:none"><h2><span data-i18n="tasks"></span> <span class="n" id="nTasksQ">0</span></h2><div id="lTasksQ"></div></div>
@@ -112,7 +113,7 @@ try { let th = localStorage.getItem("mc.theme"); if (!THEMES.includes(th)) th = 
   <h3><span data-i18n="closeTitle"></span> <span id="cName"></span></h3>
   <p class="meta" data-i18n="closeHint"></p>
   <p class="meta" id="cBg" style="color:var(--me)"></p>
-  <label data-i18n="closeNote"></label><div class="cn-box"><textarea id="cNote"></textarea><div class="cn-over" id="cWait" hidden><div class="cn-sk"><i></i><i></i><i></i></div><div class="cn-msg"><span class="cn-spin"></span><span data-i18n="closeNoteMaking"></span> <span id="cWaitS"></span></div><button class="mini" id="cSelf" data-i18n="closeNoteSelf"></button></div></div>
+  <label data-i18n="closeNote"></label><div class="cn-box"><textarea id="cNote"></textarea><div class="cn-over" id="cWait" hidden><div class="cn-sk"><i></i><i></i><i></i></div><div class="cn-msg"><span class="cn-spin"></span><span data-i18n="closeNoteMaking"></span> <span id="cWaitS"></span></div><div class="cn-later" data-i18n="closeNoteLater"></div><button class="mini" id="cSelf" data-i18n="closeNoteSelf"></button></div></div>
   <label class="check"><input type="checkbox" id="cTab"> <span data-i18n="closeTab"></span></label>
   <div class="row"><button data-close data-i18n="cancel"></button><button class="primary" id="cGo" data-i18n="close"></button></div>
 </dialog>

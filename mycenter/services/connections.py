@@ -382,3 +382,11 @@ KINDS: dict[str, Connection] = {c.kind: c for c in (jira, bitbucket, github, tea
 def get(kind):
     return KINDS.get(kind)
 
+
+
+def public_json(url, timeout=5):
+    """A public JSON file (CFG-18: the plugin's version on GitHub): no login, a generic agent name, nothing about the
+    user; the system's proxy."""
+    req = urllib.request.Request(url, headers={"User-Agent": "mycenter-update-check"})
+    with urllib.request.urlopen(req, timeout=timeout) as r:
+        return json.loads(r.read(65536).decode("utf-8"))

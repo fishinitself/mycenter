@@ -23,7 +23,7 @@ ORDER = turn.PR_ORDER
 
 _lock = threading.Lock()
 _state: dict = {"mine": [], "reviews": [], "ts": 0, "errors": [], "running": False}
-_bb_detail: dict = {}   # key -> (fingerprint, threads)
+_bb_detail: dict = {}   # key -> (fingerprint, threads, news (PR-8), when read)
 _merge_cache: dict = {}  # key -> (fingerprint, (can_merge, blockers)): what the platform says blocks the merge
 
 
@@ -87,7 +87,24 @@ def _walk(c):
         yield from _walk(r)
 
 
-def _bb_threads(p, me, tr, reviewer=False):
+def _bb_acts(p):
+    repo = p["toRef"]["repository"]
+    return connections.bitbucket.paged(f"/rest/api/1.0/projects/{repo['project']['key']}/repos/{repo['slug']}/pull-requests/{p['id']}/activities")
+
+
+def _bb_news(acts, me):
+    """PR-8: the newest thing someone else did in the PR (a comment or a reply, a review, an approval, a push), in seconds;
+    Bitbucket's own update time moves only with pushes."""
+    at = [a.get("createdDate", 0) for a in acts if (a.get("user") or {}).get("name") not in (None, me)]
+    at += [x.get("createdDate", 0) for a in acts if a.get("comment") for x in _walk(a["comment"])
+           if (x.get("author") or {}).get("name") not in (None, me)]
+    return max(at, default=0) / 1000
+
+
+BB_REREAD = 300  # PR-8: a PR's activity is read again at least this often (s): comments and reviews do not move its fingerprint
+
+
+def _bb_threads(p, me, tr, reviewer=False, acts=None):
     """The threads of a Bitbucket PR that wait for me (rules.md CONV-1..CONV-3, decided by turn.waits): [{who, mine, bot}].
 
     Review summaries (config prs.summary_pattern, e.g. "**Recommendation: REQUEST CHANGES**") are not threads:
@@ -96,8 +113,7 @@ def _bb_threads(p, me, tr, reviewer=False):
     rl = rules()
     summary_rx = re.compile(rl["summary_pattern"], re.I) if rl.get("summary_pattern") else None
     block = {v.upper() for v in rl.get("summary_block") or []}
-    repo = p["toRef"]["repository"]
-    acts = connections.bitbucket.paged(f"/rest/api/1.0/projects/{repo['project']['key']}/repos/{repo['slug']}/pull-requests/{p['id']}/activities")
+    acts = _bb_acts(p) if acts is None else acts
     roots, pushes = {}, [a.get("createdDate", 0) for a in acts if a.get("action") == "RESCOPED"]
     reviewed_at = max((a.get("createdDate", 0) / 1000 for a in acts if a.get("action") in ("APPROVED", "REVIEWED")
                        and (a.get("user") or {}).get("name") == me), default=0)  # PR-7: my newest approval or "needs work"
@@ -139,21 +155,22 @@ def _bb_collect(role, me, tr):
         head = p["fromRef"].get("latestCommit")
         props = p.get("properties") or {}
         fp = (p.get("updatedDate"), props.get("commentCount"), head, tuple(r.get("status") for r in p.get("reviewers") or []))  # an approval answers threads (PR-7)
-        cached = _bb_detail.get(key)
-        if cached and cached[0] == fp:
-            threads = cached[1]
+        cached, now = _bb_detail.get(key), time.time()
+        if cached and cached[0] == fp and now - cached[3] < BB_REREAD:
+            threads, news = cached[1], cached[2]
         else:
             try:
-                threads = _bb_threads(p, me, tr, reviewer=role != "AUTHOR")
+                acts = _bb_acts(p)
+                threads, news = _bb_threads(p, me, tr, reviewer=role != "AUTHOR", acts=acts), _bb_news(acts, me)
             except Exception:
-                threads = cached[1] if cached else []
-            _bb_detail[key] = (fp, threads)
+                threads, news = (cached[1], cached[2]) if cached else ([], 0)
+            _bb_detail[key] = (fp, threads, news, now)
         base = connections.bitbucket.conf()["url"].rstrip("/")
         out.append({
             "key": key, "src": "BB", "repo": repo["slug"], "project": repo["project"]["key"], "id": p["id"],
             "title": p.get("title") or "", "url": f"{base}/projects/{repo['project']['key']}/repos/{repo['slug']}/pull-requests/{p['id']}",
             "branch": p["fromRef"].get("displayId"), "head": head, "author": ((p.get("author") or {}).get("user") or {}).get("name"),
-            "draft": bool(p.get("draft")), "created": (p.get("createdDate") or 0) / 1000, "updated": (p.get("updatedDate") or 0) / 1000,
+            "draft": bool(p.get("draft")), "created": (p.get("createdDate") or 0) / 1000, "updated": max((p.get("updatedDate") or 0) / 1000, news),  # PR-8
             "reviewers": [{"login": r["user"]["name"], "name": r["user"].get("displayName") or r["user"]["name"],
                            "state": {"APPROVED": "approved", "NEEDS_WORK": "changes"}.get(r.get("status"), "none"),
                            "at_head": bool(head) and r.get("lastReviewedCommit") == head} for r in p.get("reviewers") or []],

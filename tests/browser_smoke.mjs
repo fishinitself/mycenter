@@ -157,8 +157,8 @@ try {
   })()`, "radar task");
   if (task !== "ask s1 true, new true") errors.push("the Radar's menu and the task (W-1a, W-3): " + task);
   // RAD-11g: a row's click goes to its session with the task: live (handed it once a state, and once at a time: the second
-  // click while the first is on its way sends nothing), closed (resumed with it), new (a moment later, with Cancel); a
-  // meeting is joined; nowhere to go opens the menu
+  // click while the first is on its way sends nothing), closed (resumed with it); no session: the menu, never a new
+  // session on the click alone; a meeting is joined; nowhere to go opens the menu
   const rsClicks = await ev(`(() => {
     const calls = [], os = openSession, ut = undoToast, wo = window.open;
     openSession = s => { calls.push("go " + s.sid); return Promise.resolve(true); };
@@ -175,7 +175,7 @@ try {
     click(row({faded: "done", m: m([{sid: "d", live: false}])})); const menu = !!document.querySelector(".cm-menu"); closeChipMenu();
     document.querySelectorAll(".rs-row").forEach(r => r.isConnected && r.parentNode === document.body && r.remove());
     return new Promise(res => setTimeout(() => { openSession = os; undoToast = ut; window.open = wo; res(calls.join(", ") + " | " + menu); }, 50)); })()`, "radar clicks");
-  if (rsClicks !== "ask a true, ask e false, ask c false, soon, new true, join https://meet/x, go a, go e | true") errors.push("radar clicks (RAD-11g): " + rsClicks);
+  if (rsClicks !== "ask a true, ask e false, ask c false, join https://meet/x, go a, go e | true") errors.push("radar clicks (RAD-11g): " + rsClicks);
   // RAD-11g: a task handed over is remembered with its session: a later click goes to that one, though another one now
   // ranks first; with that one gone, the best one is handed the task
   const rsTo = await ev(`(async () => {
@@ -541,17 +541,56 @@ try {
     fitViewSw(); out.push(sw.classList.contains("compact"));
     head.style.width = "430px"; fitViewSw();
     const shown = [...sw.querySelectorAll("button")].filter(b => b.getClientRects().length);
-    out.push(sw.classList.contains("compact") && shown.length === 1 && shown[0].dataset.view === VIEW && head.scrollWidth <= head.clientWidth + 1);
+    out.push(sw.classList.contains("compact") && shown.length === 1 && shown[0].classList.contains("on") && head.scrollWidth <= head.clientWidth + 1);
     shown[0].click(); const items = document.querySelectorAll(".cm-menu .cm-item").length; closeChipMenu(); out.push(items);
     head.style.width = ""; fitViewSw(); out.push(sw.classList.contains("compact"));
     return out.join(); })()`, "view switch");
   if (vsw !== "true,true,false,true,6,false") errors.push("view switch (PANE-7): " + vsw);
-  // S-16: a Radar row that starts a new session takes one click: more clicks during its countdown start nothing more
+  // a search cleared while the tasks were still loading leaves no Tasks block behind (it drew the old search's tasks)
+  const stale = await ev(`(async () => {
+    const a0 = api; TASKS_Q = null;
+    api = (p, b) => p === "/api/tasks" ? new Promise(r => setTimeout(() => r({groups: [{issues: [{key: "SAPI-1", summary: "pay", status: "Open", sessions: [], src: "jira"}]}]}), 200)) : a0(p, b);
+    $("q").value = "pay"; const first = searchTasks(); $("q").value = ""; await searchTasks(); await first;
+    api = a0; TASKS_Q = null; return $("tasksQ").style.display; })()`, "stale tasks");
+  if (stale !== "none") errors.push("a cleared search left its tasks: " + stale);
+  // PANE-7, PANE-8: a view change that brings − / + back asks again whether the switch fits: the row never runs over,
+  // and the switch is whole wherever it fits
+  const refit = await ev(`(async () => {
+    const v0 = VIEW, head = document.querySelector(".colmain > .ibhead"), sw = document.querySelector(".viewsw"), bad = [];
+    for (let w = 380; w <= 1000; w += 20) {
+      head.style.width = w + "px"; fitViewSw();
+      for (const v of ["fit", "big", "list", "fit", "small"]) {
+        setView(v);
+        if (head.scrollWidth > head.clientWidth + 1) bad.push(w + ":" + v + ":over");
+        const was = sw.classList.contains("compact"); fitViewSw();
+        if (sw.classList.contains("compact") !== was) bad.push(w + ":" + v + ":stale");
+      }
+    }
+    head.style.width = ""; setView(v0); fitViewSw(); return bad.join() || "ok"; })()`, "switch refit");
+  if (refit !== "ok") errors.push("view switch refit (PANE-7): " + refit);
+  // PANE-8: − / + step through the cards' sizes and the list's densities, off at the ends and where there is no size;
+  // the cards' button comes back to the size last used
+  const zoom = await ev(`(async () => {
+    const v0 = VIEW, l0 = LIST_SIZE, out = [];
+    setView("big"); zoomView(1); out.push(VIEW); zoomView(1); out.push(VIEW, $("vMore").disabled);
+    zoomView(-1); zoomView(-1); zoomView(-1); out.push(VIEW, $("vLess").disabled);
+    out.push(document.querySelector("#vMosaic").classList.contains("on"));
+    pickView("list"); out.push(document.querySelector("#vMosaic").classList.contains("on"));
+    pickView("mosaic"); out.push(VIEW);
+    pickView("list"); await new Promise(r => setTimeout(r, 400)); const probe = el("div", {class: "card v-list", text: "probe"}); $("lSess").append(probe); const h = () => probe.getBoundingClientRect().height;
+    for (let i = 0; i < 3 && LIST_SIZE !== "m"; i++) zoomView(LIST_SIZE === "s" ? 1 : -1);
+    const m = h(); zoomView(1); const l = h(); out.push(LIST_SIZE, document.documentElement.dataset.list, l > m);
+    zoomView(-1); zoomView(-1); out.push(LIST_SIZE, h() < m);
+    for (let i = 0; i < 3 && LIST_SIZE !== l0; i++) zoomView(LIST_SIZES.indexOf(l0) > LIST_SIZES.indexOf(LIST_SIZE) ? 1 : -1);
+    probe.remove(); pickView("fit"); out.push(document.querySelector(".vzoom").classList.contains("off"));
+    setView(v0); return out.join(); })()`, "view size");
+  if (zoom !== "huge,huge,true,small,true,true,false,small,l,l,true,s,true,true") errors.push("view size (PANE-8): " + zoom);
+  // S-16: a Radar row that resumes a session takes one click: more clicks while it is on its way resume nothing more
   const once = await ev(`(async () => {
-    let n = 0; const o = {key: "ABC-7", title: "T", at: 1, rk: "f:x:7", m: {fresh: () => { n++; return Promise.resolve(); }}};
-    const tg = rsTarget; rsTarget = () => ({act: "new"});
+    let n = 0; const o = {key: "ABC-7", title: "T", at: 1, rk: "f:x:7", m: {ask: () => { n++; return new Promise(r => setTimeout(r, 300)); }}};
+    const tg = rsTarget; rsTarget = () => ({act: "resume", s: {sid: "z"}});
     rsGo(o, null); rsGo(o, null); rsGo(o, null);
-    await new Promise(r => setTimeout(r, 3300));
+    await new Promise(r => setTimeout(r, 500));
     rsTarget = tg; const busy = RS_FLIGHT.has(rsNews(o)); RS_FLIGHT.delete(rsNews(o));
     return n + "," + busy; })()`, "one start per row");
   if (once !== "1,true") errors.push("one start per row (S-16): " + once);
@@ -567,8 +606,31 @@ try {
     out.push(w.hidden && !$("cNote").readOnly && $("cNote").value === [t("rcTask") + " T", t("rcDone"), "- D1", "- D2", t("rcNext") + " L"].join("\\n") && calls === 1); $("dClose").close();
     openClose(s); $("cSelf").click(); out.push(w.hidden && !$("cNote").readOnly && $("cNote").value === "where");
     $("cNote").value = "mine"; await new Promise(r => setTimeout(r, 150)); out.push($("cNote").value === "mine"); $("dClose").close();
-    api = a0; return out.join(); })()`, "close note");
-  if (cnote !== "true,true,true,true") errors.push("close note (S-17): " + cnote);
+    // Close never waits: while the note is written it goes at once and leaves the note to the board
+    const o0 = opApi; let sent = null;
+    api = p => p === "/api/close_note" ? new Promise(() => {}) : a0(p);
+    opApi = (p, b) => { sent = [p, b]; return Promise.resolve({result: "ok"}); };
+    openClose(s); out.push(getComputedStyle(document.querySelector(".cn-later")).display !== "none" && !!document.querySelector(".cn-later").textContent);
+    $("cGo").click(); await new Promise(r => setTimeout(r, 50));
+    out.push(!!sent && sent[0] === "/api/close" && sent[1].note === "" && sent[1].note_later === true && !$("dClose").open);
+    opApi = o0; api = a0; return out.join(); })()`, "close note");
+  if (cnote !== "true,true,true,true,true,true") errors.push("close note (S-17): " + cnote);
+  // CFG-15/18: one strip: a version on disk (Restart now) before one on GitHub (is out · Update); hiding "is out" does
+  // not hide "installed"; Settings offers the same next to the version, or the check
+  const upd = await ev(`(() => {
+    const b = $("updBanner"), out = [], ls = ["mc.updSeen", "mc.updOutSeen"].map(k => localStorage.getItem(k));
+    ["mc.updSeen", "mc.updOutSeen"].forEach(k => localStorage.removeItem(k));
+    updBanner({version: "0.3", newer: null, out: "0.4", notes: "https://github.com/x/y/releases"});
+    out.push(!b.hidden && b.textContent.includes("0.4") && !!b.querySelector("a.upd-notes") && b.querySelector(".primary").textContent === t("updGet"));
+    b.querySelector("button[title]").click(); updBanner({version: "0.3", newer: null, out: "0.4"}); out.push(b.hidden);
+    updBanner({version: "0.3", newer: "0.4", out: null}); out.push(!b.hidden && b.querySelector(".primary").textContent === t("updRestart"));
+    updBanner({version: "0.3", newer: "0.4", out: "0.5"}); out.push(b.querySelector(".primary").textContent === t("updRestart"));
+    verLine({version: "0.3", kind: "plugin", out: "0.4", can_check: true}); out.push($("sVer").textContent.includes(t("updGetTo", "0.4")));
+    verLine({version: "0.3", kind: "plugin", can_check: true}); out.push($("sVer").textContent.includes(t("updCheck")));
+    verLine({version: "0.3", kind: "folder"}); out.push(!$("sVer").querySelector("button"));
+    ["mc.updSeen", "mc.updOutSeen"].forEach((k, i) => ls[i] === null ? localStorage.removeItem(k) : localStorage.setItem(k, ls[i]));
+    updBanner(null); return out.join(); })()`, "updates");
+  if (upd !== "true,true,true,true,true,true,true") errors.push("updates (CFG-15, CFG-18): " + upd);
   // REC-6: a fresh recap that waits for someone else holds the card off "waits for me" only for what had no news after it
   const rc6 = await ev(`(() => {
     const s0 = {entry: {id: "r6", last_text_ts: "2026-12-07T10:00:00Z"}, lane: "done", label: {code: "ready"}};
@@ -577,6 +639,22 @@ try {
     const out = [sessionTurn(s0, pr("2026-12-07T10:01:00Z"), [], []).lane, sessionTurn(s0, pr("2026-12-07T10:20:00Z"), [], []).lane];
     RECAPS.delete("r6"); return out.join(); })()`, "news after the recap");
   if (rc6 !== "done,me") errors.push("news after the recap (REC-6): " + rc6);
+  // RAD-11g, W-1b: a row no session works on opens the menu (no new session on a click); a row of the same person as a
+  // row a live session works on offers that session first, as a guess; under the pointer the row says where it goes
+  const guess = await ev(`(() => {
+    const L0 = LAST; const live = {sid: "s405", name: "PAY-405 keys", live: true, rank: 3};
+    const mailRow = {kind: "mail", did: "m:1", key: null, title: "Refund incidents", who: "Leo Novak", at: 1000, m: {sessions: [live], ask: () => 1, fresh: () => 1}};
+    const slackRow = {kind: "slack", did: "f:slack:2", key: "@Leo Novak", title: "did you see my mail?", who: "@Leo Novak", at: 1200, m: {sessions: [], ask: () => 1, fresh: () => 1}};
+    const other = {kind: "slack", did: "f:slack:3", key: "#payments", title: "alert", who: "Maya", at: 1200, m: {sessions: [], ask: () => 1, fresh: () => 1}};
+    const rr = radarRows; radarRows = () => [mailRow, slackRow, other];
+    const out = [rsTarget(slackRow).act + ":" + (rsTarget(slackRow).s || {}).sid, rsTarget(other).act, rsTarget(mailRow).act,
+      rsTo(slackRow).textContent.startsWith("? "), rsTo(other).textContent.startsWith("⋯"), rsTo(mailRow).textContent.startsWith("→ ")];
+    const b = document.createElement("div"); document.body.append(b); rsMenu(slackRow, b);
+    const items = [...document.querySelectorAll(".cm-menu .cm-item")].map(x => x.firstChild.textContent);
+    out.push(items.indexOf(t("rsSendSession", "PAY-405 keys")) >= 0 && items.indexOf(t("rsSendSession", "PAY-405 keys")) < items.indexOf(t("rsNewSession")));
+    closeChipMenu(); b.remove(); radarRows = rr; LAST = L0;
+    return out.join(); })()`, "radar click");
+  if (guess !== "guess:s405,menu,send,true,true,true,true") errors.push("radar click (RAD-11g, W-1b): " + guess);
   // PANE-5: the layout's rules: Sessions alone in its column, at most four columns, every pane once; a move that breaks
   // them leaves the layout; moved panes stand where the layout says, and the reset brings back the first one
   const dock = await ev(`(() => {
@@ -624,6 +702,34 @@ try {
   for (const tab of tabs) { await ev(`STAB = ${JSON.stringify(tab)}; drawSettings()`, "settings tab " + tab); await sleep(150); }
   await ev("document.getElementById('dSettings').close()", "close settings");
   for (const th of await ev("THEMES", "themes") || []) { await ev(`applyTheme(${JSON.stringify(th)})`, "theme " + th); await sleep(100); }
+  await ev('applyTheme("aurora")', "Aurora");
+  const earth = await ev(`new Promise(resolve => {
+    const horizon = getComputedStyle(document.body, "::after").backgroundImage;
+    const image = new Image();
+    image.onload = () => resolve(image.naturalWidth > 0 && horizon.includes("/images/aurora-earth.jpg"));
+    image.onerror = () => resolve(false);
+    image.src = "/images/aurora-earth.jpg";
+  })`, "Aurora's horizon");
+  if (!earth) errors.push("Aurora's horizon did not load");
+  const starMotion = `[getComputedStyle(document.body, "::before"), getComputedStyle($("auroraNearStars"))]
+    .map(style => style.animationName).join(",")`;
+  await cmd("Emulation.setEmulatedMedia", {features: [{name: "prefers-reduced-motion", value: "no-preference"}]});
+  if (await ev(starMotion, "Aurora's drift") !== "orbit-distant-drift,orbit-near-drift")
+    errors.push("Aurora did not start both layers of stars");
+  await cmd("Emulation.setEmulatedMedia", {features: [{name: "prefers-reduced-motion", value: "reduce"}]});
+  if (await ev(starMotion, "Aurora with reduced motion") !== "none,none")
+    errors.push("Aurora's stars moved with reduced motion");
+  await cmd("Emulation.setEmulatedMedia", {features: []});
+  // PANE-3: a question in Your turn is one line (with …); clipped text fades by a
+  // mask in every theme, so no band of another colour lies over it
+  const looks = await ev(`(() => {
+    const out = [], q = el("div", {class: "tr-row tr-obj"}, el("span", {class: "tr-q", text: "x ".repeat(400)})), t = el("div", {class: "text clipped", text: "y"});
+    $("lTurn") ? $("lTurn").append(q) : document.body.append(q); document.body.append(t);
+    for (const th of THEMES) { applyTheme(th); const qs = getComputedStyle(q.firstChild), ts = getComputedStyle(t);
+      if (qs.whiteSpace !== "nowrap" || qs.textOverflow !== "ellipsis" || q.firstChild.clientHeight > 24) out.push(th + ":turn");
+      if (!/gradient/.test(ts.maskImage || ts.webkitMaskImage || "")) out.push(th + ":mask"); }
+    q.remove(); t.remove(); applyTheme("aurora"); return out.join() || "ok"; })()`, "one line, fade");
+  if (looks !== "ok") errors.push("Your turn one line / clipped fade: " + looks);
   await ev("openPicker(); document.getElementById('dJira').close()", "task picker");
   // the picker: a blank session is its first row (an empty filter's Enter takes it), no refresh and no Cancel buttons, a
   // close × in its head, a group with nothing in it left out

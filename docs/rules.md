@@ -158,15 +158,16 @@ S-15. A task queued for a session's tab that did not go in before the session we
       copied (to give it to another session) or dropped.
 S-16. One click starts one session. The same start (the same folder, first prompt, name, or the same session resumed)
       asked again within 30 seconds, by more clicks, a page that lags or another tab, starts nothing: it gives the
-      session the first one started. On the page, a Radar row that is starting or resuming a session takes no more
-      clicks until it is done.
+      session the first one started. On the page, a Radar row that is resuming a session takes no more clicks
+      until it is done (a row never starts a new session on a click: RAD-11g).
 S-17. Closing a session offers a note for later on what the whole session did, not only its last step: the recaps'
       model writes it as the dialog opens, in the board's language, from the session's task, its recaps in time and
       the end of its conversation: the task, what was done (a few results, oldest first) and what is left; while it is
       written, the field is shut and covered by the wait: a spinner, the seconds so far, lines being drawn, and
-      "Write it myself", which stops waiting and opens the field. One call
+      "Write it myself", which stops waiting and opens the field, and the word that Close need not wait. One call
       each time, its own row in Usage ("Notes on closing"). With recaps off, Claude Code's own "where it stopped".
-      What the user typed meanwhile is not replaced, and a close sent while the note is being written waits for it.
+      What the user typed meanwhile is not replaced. Close never waits: a note still being written is finished by
+      the board after the session is closed and kept with it, as if it had been in the field.
       The note stays on the board: the archive, the search, and the next session for the same task ("from earlier
       sessions").
 
@@ -193,6 +194,9 @@ W-1. The board picks the session in this order:
 W-1a. Every way the board takes an object into a session sends the context and the task, whichever session it is:
       a new one, one sent to, a closed one resumed for the object. Only "Go to the session" sends nothing: it shows
       the session as it is.
+W-1b. An object no session works on (a message with no key, say) may be about the work of the same person's other
+      object: their latest row of the last three days that a live session works on. That session is a guess: offered
+      first in the row's menu, with why ("the same person also wrote about …"), never sent to without the user's pick.
 W-2. A mention is not enough to pick a session (M-2): only a session that works on the object.
 W-3. The object's context is built by the board from the source's facts: the object's identity and link, why it is
      taken now (its reasons: "build failed: sonar", "unanswered threads: 1 (alice)"), and what the task needs (the
@@ -438,6 +442,14 @@ status checks.
   not wait for me.
 - Given GitHub, the pull requests I review are those my review is requested in and those I already reviewed.
 
+### PR-8. A pull request's news is what others did in it
+
+- Given a pull request, its time of news (what "seen" and "in work" (REC-7) are measured against) is the newest of its
+  own update time and what someone else did in it: a comment or a reply, a review or an approval, a push.
+- Given Bitbucket, whose update time moves only with pushes, that is read from the pull request's activity; the
+  activity is read again when the pull request changes and at least every five minutes, since a comment or a second
+  review with the same verdict does not change it.
+
 ## Configuration
 
 How the user sets the board up, the first time and later, and what Claude knows to do it.
@@ -493,9 +505,17 @@ CFG-13. The configure session works in the board's data folder (`~/.mycenter`), 
 CFG-14. When Claude changes the sources, the board's note of the change also says what it gave, from the board's own
         data: that the Radar still checks them, a source's error, or what the Radar holds now by action ("Radar:
         Review 3 · My PRs 1"), or that nothing waits.
-CFG-15. The board tells about a newer version it has confirmed and the next step for the way it was installed, from
-        this computer alone: a newer plugin version on disk while an older board runs (it moves to the new one with the
-        next session's start, or now on the user's word), and, for the plugin, whether Claude Code updates it by itself.
+CFG-15. The board tells about a newer version it has confirmed and the next step for the way it was installed: a
+        newer plugin version on disk while an older board runs (it moves to the new one with the next session's start,
+        or now on the user's word), and, for the plugin, whether Claude Code updates it by itself.
+CFG-18. A board installed as the plugin from GitHub reads, once a day, the version on its own channel there (the branch
+        its marketplace was added with: `#release`, or the default branch): one file, with nothing about the user sent;
+        a failed read says nothing and keeps the last one. A version there newer than the one that runs and than any on
+        disk is told in the same strip, "MY CENTER 0.4 is out", with what is new and Update: on the user's word Claude
+        Code fetches it (the marketplace, then the plugin) and the board starts again on it; a failure says claude's own
+        words. A version already on disk is told as in CFG-15 instead. Settings shows the same next to the version, and
+        "Check for updates" reads it now. Off with "Check GitHub for a new version once a day"; a board from a folder
+        (and the demo) never reads it.
 
 CFG-17. An open page follows the board: when the board starts again on another version, the page loads anew within
         seconds, so it never shows the new board with the old page's look; not while a window is open, a search is
@@ -503,7 +523,8 @@ CFG-17. An open page follows the board: when the board starts again on another v
 CFG-16. The board counts what its own model calls cost (the recaps, the note written when a session is closed (S-17),
         the Radar's check, the queries for lists, a handoff), as Claude Code reports each call: tokens and the cost at API prices. Settings → Usage shows them by
         feature for today and the last 7 days, with where each one is turned off, and says that with a subscription
-        nothing is charged separately but the same limit is used.
+        nothing is charged separately but the same limit is used. Its sum is called the board's, and the tab says that
+        the working sessions are not in it.
 
 ### Versions and releases
 
@@ -544,7 +565,8 @@ every part of the card before these rules went, so that nothing is lost.
 ### Words
 
 - **Folded / open:** a card shows a fixed set of parts until the user opens it; an open card shows everything.
-- **View:** huge, big, small or list: how much of the same parts a folded card shows (keys 1–4); or the map (key 5),
+- **View:** cards (huge, big or small, by − / +) or list: how much of the same parts a folded card shows (keys 1, 2);
+  or the map (key 4),
   which shows one session or object in focus and its links, under a navigator of the sessions.
 - **Head:** the session's name, its turn with the time in it, its alerts and its menu.
 - **"You":** the user's last request to the session, in one line.
@@ -560,7 +582,7 @@ CARD-1. A folded card answers two questions: does the session need me, and what 
 CARD-2. The views differ only in the cards' height, so in how much "Now" gets: it takes the room the card has left
         (list none: the head and the summary line in one row; a row with no objects of its own shows Claude's words
         there instead, as "Now" would begin or end). The archive's card is held to the same rules, with a closed session's parts.
-        "Fill the screen" (key 6) has no height of its own: the sessions' cards share the room under their title, in as
+        "Fill the screen" (key 3) has no height of its own: the sessions' cards share the room under their title, in as
         many columns and rows as keep them near the usual shape, all folded; the archive is below the screen's edge and
         "Radar" scrolls in its column. A card too low drops "Now" first, then "You", then the summary line, down to its
         head (the name and the state); with more cards than that fits, the page scrolls. The grid is counted again only
@@ -651,7 +673,7 @@ CARD-33. The count of the sessions that wait for me opens a short list of them, 
 
 ### The map
 
-CARD-21. The map is a view of the sessions like the others (key 5; its button or 5 again goes back to the view
+CARD-21. The map is a view of the sessions like the others (key 4; its button or 4 again goes back to the view
          before): a focus (CARD-28) under a navigator of the
          sessions (CARD-31), drawn from the same roles and trees (CARD-7, CARD-8). Sessions and objects are nodes,
          each once, with a line to every session it is linked to, of two kinds told apart by colour and dashes: the
@@ -853,8 +875,11 @@ RAD-11g. A row is one line: the action's icon, the key, the title and the age. W
         on the row always takes it to its session with the row's task (W-1a), as a click on a card goes to its session
         (CARD-14): the live session that works on it is handed the task and gone to (once for each state of the row: a
         second click on the same row only goes there, something new on it sends the task again); else a closed one
-        resumed with the task; else a new session with the task, started a moment later with a Cancel in
-        the toast. The row's tip says beforehand what its click does and with which session. A row counts as handed
+        resumed with the task. A click acts at once only where the session is sure (W-1); where it is a guess (W-1b),
+        several are alike, or none works on the object, the click opens the menu, the guess first, and a new session is
+        one of its choices, never started by the click alone (one work is not split into two sessions). Under the
+        pointer the row shows where its click goes (→ a live session, ↻ a closed one, ⋯ the choice); its tip says it
+        in words. A row counts as handed
         over only once the task went: after a failed send the next click sends it again. Handed over, it is kept with
         the session that got the task: a later click goes to that session while it lives, even when another one ranks
         first now (that one gets the task from the menu). A text for a live session's
@@ -984,9 +1009,14 @@ PANE-6. Handles stand between every two shown columns and between every two show
         height, and once a column has a height set, its last shown pane takes the rest. The browser keeps the sizes; a
         double click on a handle gives the two beside it their own sizes back. Sessions moves like any pane: over the
         body of another column, it goes to that column's nearer side.
-PANE-7. The views (huge, big, small, list, fill the screen, the map) are Sessions' own: their switch is in the
-        sessions' title row, not in the page's header, and goes with the pane. When the row is too narrow for it and the
-        counts, it is one button, the view in use, whose menu holds the others. The keys 1-6 switch them as before.
+PANE-7. The views (cards, list, fill the screen, the map) are Sessions' own: their switch is in the sessions' title
+        row, not in the page's header, and goes with the pane. When the row is too narrow for it and the counts, it is
+        one button, the view in use, whose menu holds the others; whether it fits is asked again whenever the row's
+        width or the switch itself changes (− / + come and go with the view). The keys 1-4 switch them.
+PANE-8. The cards come in three sizes (small, big, huge) and the list in three densities, behind one button each:
+        − and + beside the switch (and the keys − and +) step through them, and are off at the ends and in the views
+        that have no size (fill the screen, the map). The cards' button (one icon for every size) comes back to the
+        size last used; the browser keeps both. In a row too narrow for the switch (PANE-7), − and + are in its menu.
 PANE-4. Hiding a pane only hides it: the board keeps its work. Recaps are still written (the cards show them), the Radar
         still checks its sources and counts. The choice stays in the browser; the server never hears of it.
 

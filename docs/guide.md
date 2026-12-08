@@ -172,9 +172,10 @@ reaches no tab of yours. The world is `demo/scenario.json`; times in it are rela
 
 The pictures are the [demo](#demo): a made-up team, nobody's real work.
 
-- **Using it.** Keys 1–6 switch the view: huge, big, small, list, the map of links, fill the screen. A click on a card
+- **Using it.** Keys 1–4 switch the view: cards, list, fill the screen, the map of links; − and + make the cards or the
+  list's rows smaller or bigger. A click on a card
   goes to the session's tab; a right click or ⋯ opens its menu: reply, show on the map, note, rename, color, snooze,
-  close. A click on a Radar row takes it to its session: the one already on it gets the task, or a new one starts;
+  close. A click on a Radar row hands it to the session sure to be on it; otherwise its menu offers where to go;
   below the timeline, folded tails: In work, Others review, Later, Waiting long, Not an action, Seen. On the right,
   the recaps: each session's latest recap, newest on top, "+N" for its earlier steps. Each session can ask the
   board who already works on an issue, go to that session, or see what waits for you ([Tools for the
@@ -190,7 +191,7 @@ The pictures are the [demo](#demo): a made-up team, nobody's real work.
 **Language.** The interface language is chosen in ⚙ Settings → General: English, Russian, Indonesian or Greek. By default it follows the browser. Server messages and the prompts the board types into sessions follow the same language. Text written by Claude is shown as it is.
 
 **Themes.** Themes are chosen in the same place, from small previews; a click shows the theme on the whole page, and Cancel brings the previous one back. Aurora is the default. The animated touches:
-- aurora: drifting stars, falling stars and a satellite;
+- aurora: Earth's night side from orbit, with two slowly drifting layers of stars, falling stars and a satellite;
 - arena: a radar sweep;
 - cyber: a scan line.
 
@@ -201,7 +202,7 @@ None of them moves when the system asks for reduced motion.
 At first the page has three columns, so it rarely needs vertical scrolling: **Your turn** and the **Radar** on the
 left (what waits for you), **Claude sessions** in the middle (the work), **Recaps** on the right (what was done). The
 panes can be moved, sized and hidden ([Panes](#panes)).
-- **Middle: Claude sessions.** All live sessions in one grid of same-size cards; a 1920 px screen fits four in a row. Cards follow the order of the tabs in iTerm2; the others (Terminal, tmux, the Claude app) come after, in the order they started. A card does not move when its session's state changes: a session that waits for you is marked by a red frame and dot. The card of the active terminal tab has a frame. A click on a card goes to its session; a right click, or the ⋯ that shows on hover, opens its menu (open in Claude, reply, show on the map, note, rename, color, link a task, properties, snooze, close); the fold mark ▸ opens a card. The views are on the buttons at the right of the sessions' title and on the keys 1–6 (a narrow sessions column shows only the view in use; its menu has the rest): huge, big, small, list, the map, and fill the screen. The archive is below, collapsed.
+- **Middle: Claude sessions.** All live sessions in one grid of same-size cards; a 1920 px screen fits four in a row. Cards follow the order of the tabs in iTerm2; the others (Terminal, tmux, the Claude app) come after, in the order they started. A card does not move when its session's state changes: a session that waits for you is marked by a red frame and dot. The card of the active terminal tab has a frame. A click on a card goes to its session; a right click, or the ⋯ that shows on hover, opens its menu (open in Claude, reply, show on the map, note, rename, color, link a task, properties, snooze, close); the fold mark ▸ opens a card. The views are on the buttons at the right of the sessions' title and on the keys 1–4 (a narrow sessions column shows only the view in use; its menu has the rest): cards, list, fill the screen and the map. − and + beside them (or the keys − and +) change the cards' size (small, big, huge) and the list's density. The archive is below, collapsed.
 - **The map (key 5).** One session (or task, or PR) in focus and its links, drawn as a flower: the focus in the middle, its tasks and PRs branching out to both sides, the other sessions that share them beyond. At the top the navigator: a tile for each live session in the cards' order; the focus is outlined, the sessions linked to it are lit, a waiting one pulses; a click on a tile puts that session in focus. Under it the trail of earlier focuses; a click on one goes back. The focus also follows the session of iTerm2's current tab by itself, even when iTerm2 is behind, so a map on a second screen follows your work; ◎ on a node or "focus" in its menu puts it in focus by hand. The legend in the corner names the two kinds of line (works on it: solid blue; mentions it: grey dots; that another session works on a mentioned task shows by that session's solid line to it); a click on one hides or shows those links. The pointer over a node or a line lights it and what it links. A click on a session node goes to the session; a task or PR has its usual menu. The map is as tall as the focus, the wheel scrolls the page; zoom with a pinch, Ctrl/⌘ and the wheel, + and − or the buttons in the corner, move by dragging the free space; "fit" shows the whole focus.
 - **Left: Radar**, under Your turn. A strip in time of what needs you now, newest on top, like a feed:
   - meetings of today above the "now" line, a running one at it;
@@ -209,7 +210,7 @@ panes can be moved, sized and hidden ([Panes](#panes)).
   - pull requests of people that wait for my review, and my PRs that wait for me;
   - mail to me.
 
-  Each object is one line at the time of its last event, with a dot in its action's color (answer, review, my PR, message, meeting); the pointer on a line shows who and why. A click takes the line to its session: the live one that works on it, handed the task; else a closed one, resumed with the task; else a new session, started three seconds later with a Cancel in the toast. A meeting is joined instead. A right click, or the ⋯ on hover, opens the line's menu: why it is here, open it, the sessions, snooze in one line, seen. A scale marks the last hour, today, yesterday and the days of the week; the strip goes back a week. What is done or marked seen stays in its place, faded, until it passes the strip's end; what still waits after a week goes to the tail "Waiting long".
+  Each object is one line at the time of its last event, with a dot in its action's color (answer, review, my PR, message, meeting); the pointer on a line shows who and why. A click takes the line to its session when the board is sure which: the live one that works on it, handed the task; else a closed one, resumed with the task. When it is not sure (several fit, or none works on it yet) the click opens the menu to choose, a new session among the choices; a message from someone whose other message a session already works on offers that session first. Under the pointer the line shows where its click goes. A meeting is joined instead. A right click, or the ⋯ on hover, opens the line's menu: why it is here, open it, the sessions, snooze in one line, seen. A scale marks the last hour, today, yesterday and the days of the week; the strip goes back a week. What is done or marked seen stays in its place, faded, until it passes the strip's end; what still waits after a week goes to the tail "Waiting long".
 
   Under the strip, folded tails of what left it: In work (a live session works on it and waits for someone else, by its recap written after the object's last news), Others review (a review someone else already took on, or asked of a team), Later (snoozed until a time), Waiting long (still waits, older than the strip), Not an action (the model check found nothing asked of you; correct it there with "Always wait for me"), Seen. Nothing else: what wants nothing from you is not on the Radar.
 
@@ -298,7 +299,7 @@ A question someone asked me in Jira is treated like a PR that waits for me:
 | Go to | Focuses the session's tab in iTerm2 or Terminal, matched by its tty (AppleScript), its tmux window and pane, or the session in the Claude app. |
 | Properties (in the card's menu) | Name, color, model and effort of a session, plus its directory, branch, context use and linked issues. The changes are typed into the session as `/rename`, `/color`, `/model`, `/effort` once it is idle. An iTerm2 tab takes the session's color. For archived sessions, the name is kept locally and used on resume. |
 | Snooze | Takes a session that waits for you out of "Radar" until a time, or until Claude says something new. |
-| Close… | Only for idle sessions. Saves an optional note, types `/exit` into the session and, unless you untick it, closes the tab. Background tasks of the session are stopped. |
+| Close… | Only for idle sessions. Offers a note on what the whole session did (written by the recaps' model; you can edit it or write your own), types `/exit` into the session and, unless you untick it, closes the tab. Close does not wait for the note: one still being written is finished and kept by the board. Background tasks of the session are stopped. |
 | Resume / Fork | Opens a new terminal tab ("Open sessions in" in settings) with `claude --resume <id>` (`--fork-session` for a fork). |
 | Close all / Switch on | "⏻ Close all" by the sessions' title closes every live session and its tab; busy ones close once Claude finishes. The board remembers them in tab order (`power_off` in `~/.mycenter/state.json`). **Switch on** opens them all again with `claude --resume`, in that order, with each session's name, model and effort. **Forget** drops the list. |
 | ＋ session | Opens a new tab in a new place (a folder of its own under `workspace.worktree_root`, named after the date and the session) or in a folder of yours: `claude --session-id <uuid> -n <name> [--model …] [--effort …] [--permission-mode …] [prompt]`, with the model, effort and permissions of Settings → Sessions → New sessions (a Tasks group may set its own model and effort). |
@@ -358,14 +359,17 @@ session goes on.
 
 - **Two channels**, as two branches of the repository:
   - `release` (`/plugin marketplace add fishinitself/mycenter#release`): the releases, 0.2, 0.3, … Each has its
-    [release notes](https://github.com/fishinitself/mycenter/releases). This is the one to use.
+    release notes, in [CHANGELOG.md](../CHANGELOG.md) and on [GitHub](https://github.com/fishinitself/mycenter/releases). This is the one to use.
   - `main` (`/plugin marketplace add fishinitself/mycenter`): every merged change, as it lands. For working on the board.
 - **Version numbers.** A release has two parts: `0.2`. The builds on `main` after it have three: `0.2.1`, `0.2.2`, …
   (each merged change adds one). Versions are compared as numbers: `0.2.5` is newer than `0.2`, and `0.3` newer than
   `0.2.5`. Claude Code sees an update when the version string changes.
-- **Getting updates.** Claude Code does not update a third-party plugin by itself until you turn it on:
-  `/plugin` → Marketplaces → mycenter → Enable auto-update. By hand: `/plugin marketplace update mycenter`, then
-  `/plugin update mycenter@mycenter`. A running board moves to the new version with the next Claude Code session's
+- **Getting updates.** Once a day the board reads the version on its channel on GitHub (one file; nothing about you is
+  sent). When a newer one is out, its strip says "MY CENTER 0.4 is out", with what is new and **Update**: Claude Code
+  fetches it and the board starts again on it. ⚙ Settings has "Check for updates" next to the version, and General →
+  "Check GitHub for a new version once a day" turns the reading off. Claude Code can also update a third-party plugin
+  by itself once you turn it on: `/plugin` → Marketplaces → mycenter → Enable auto-update. By hand:
+  `/plugin marketplace update mycenter`, then `/plugin update mycenter@mycenter`. A running board moves to the new version with the next Claude Code session's
   start, or at once with **Restart now** in the strip it shows while a newer version is installed. ⚙ Settings shows
   the version that runs, how it was installed, and whether auto-update is off. An open page loads anew by itself
   when the board starts on a new version (not while a window is open or a search is typed).

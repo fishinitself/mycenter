@@ -168,3 +168,55 @@ class CloseNote(unittest.TestCase):
         with mock.patch.object(recaps.connections.claude, "ask", claude_ask):
             self.note(ask_too=False)
         self.assertEqual(seen.get("purpose"), "close_note")
+
+
+class CloseWithoutWaiting(unittest.TestCase):
+    """S-17: Close never waits for the note: one still being written is finished by the board and kept with the
+    session; a second ask while it is written shares the same call."""
+    def setUp(self):
+        from mycenter.board import sessionops
+        self.ops = sessionops
+        sessionops._notes.clear()
+
+    def test_closed_before_the_note(self):
+        import threading
+        gate, calls, notes = threading.Event(), [], []
+        def for_close(s, path):
+            calls.append(1); gate.wait(5)
+            return {"task": "Review PR 224", "done": ["Approved", "Re-approved"], "left": "Nothing"}
+        live = {"tty": "/dev/ttys001", "pid": 1, "status": "idle", "entry": {"id": "a"}}
+        with mock.patch.object(recaps, "for_close", for_close), \
+                mock.patch.object(self.ops.base, "find_live", return_value=live), \
+                mock.patch.object(self.ops.base.INDEX, "find_path", return_value="p"), \
+                mock.patch.object(self.ops.base, "add_note", lambda sid, text: notes.append((sid, text))), \
+                mock.patch.object(self.ops.actions, "send_exit", return_value="ok") as exit_, \
+                mock.patch.object(self.ops.config, "get", return_value={"language": "en"}):
+            dialog = threading.Thread(target=self.ops.close_note, args=({"sid": "a"},)); dialog.start()
+            time.sleep(0.1)
+            t0 = time.time()
+            self.assertEqual(self.ops.close_session({"sid": "a", "note": "", "note_later": True}), {"result": "ok"})
+            self.assertLess(time.time() - t0, 1)  # closed at once
+            exit_.assert_called_once()
+            self.assertEqual(notes, [])
+            gate.set(); dialog.join(5)
+            for _ in range(50):
+                if notes:
+                    break
+                time.sleep(0.05)
+        self.assertEqual(len(calls), 1)  # the dialog's call, not a second one
+        self.assertEqual(notes, [("a", "Task: Review PR 224\nDone:\n- Approved\n- Re-approved\nNext: Nothing")])
+
+    def test_the_users_words_win(self):
+        live = {"tty": "/dev/ttys001", "pid": 1, "status": "idle", "entry": {"id": "a"}}
+        notes = []
+        with mock.patch.object(self.ops.base, "find_live", return_value=live), \
+                mock.patch.object(self.ops.base, "add_note", lambda sid, text: notes.append(text)), \
+                mock.patch.object(self.ops.actions, "send_exit", return_value="ok"), \
+                mock.patch.object(recaps, "for_close") as fc:
+            self.ops.close_session({"sid": "a", "note": "mine", "note_later": True})
+        self.assertEqual(notes, ["mine"])
+        fc.assert_not_called()
+
+    def test_nothing_to_keep(self):
+        self.assertEqual(self.ops.note_text({}, "ru"), "")
+        self.assertEqual(self.ops.note_text({"left": "PR"}, "ru"), "Дальше: PR")

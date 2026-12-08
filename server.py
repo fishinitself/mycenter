@@ -84,11 +84,12 @@ class H(BaseHTTPRequestHandler):
             if u.path == "/":
                 with open(os.path.join(ROOT, "static", "index.html"), "rb") as f:
                     return self._send(200, f.read().replace(b"__TOKEN__", TOKEN.encode()), "text/html")
-            m = re.fullmatch(r"/(fonts|css|js)/([\w.-]+)", u.path)
-            if m:  # the page's styles and scripts (static/css, static/js) and the themes' fonts (static/fonts)
+            m = re.fullmatch(r"/(fonts|css|js|images)/([\w.-]+)", u.path)
+            if m:  # local assets for the board and its themes
                 folder, name = m[1], m[2]
                 path = os.path.join(ROOT, "static", folder, name)
-                types = {".woff2": "font/woff2", ".css": "text/css; charset=utf-8", ".js": "text/javascript; charset=utf-8"}
+                types = {".woff2": "font/woff2", ".css": "text/css; charset=utf-8", ".js": "text/javascript; charset=utf-8",
+                         ".jpg": "image/jpeg"}
                 if os.path.splitext(name)[1] not in types or not os.path.isfile(path):
                     return self._send(404, {"error": "not found"})
                 with open(path, "rb") as f:
@@ -96,8 +97,8 @@ class H(BaseHTTPRequestHandler):
                 self.send_response(200)
                 self.send_header("Content-Type", types[os.path.splitext(name)[1]])
                 self.send_header("Content-Length", str(len(body)))
-                # fonts never change; styles and scripts change with the board, so the browser asks again each load
-                self.send_header("Cache-Control", "max-age=604800" if folder == "fonts" else "no-cache")
+                # fonts and images never change under the same name; styles and scripts change with the board, so the browser asks again each load
+                self.send_header("Cache-Control", "max-age=604800" if folder in ("fonts", "images") else "no-cache")
                 self.end_headers()
                 self.wfile.write(body)
                 return
@@ -230,6 +231,11 @@ class H(BaseHTTPRequestHandler):
                     return self._send(200, {"error": config.err_text(ex)})
             if p == "/api/tasks/start":  # a session for a GitHub or Linear task from the Tasks window
                 return self._send(200, asks.start_task(b, i18n.lang_of(self.headers.get("X-Lang"))))
+            if p == "/api/update/get":  # CFG-18: Claude Code fetches the version on GitHub, then the restart
+                return self._send(200, update.download(base.INDEX.save))
+            if p == "/api/update/check":  # CFG-18: read the channel on GitHub now
+                update.check(now=True)
+                return self._send(200, update.info())
             if p == "/api/update/restart":  # CFG-15: the board on the newer plugin version now, not at the next session
                 return self._send(200, update.restart(base.INDEX.save))
             if p == "/api/stranded":  # S-15: send or drop a task that did not reach its session before it went away
@@ -299,6 +305,7 @@ def main():
     signal.signal(signal.SIGTERM, lambda *_: (base.INDEX.save(), os._exit(0)))
     boot.READY.clear()
     threading.Thread(target=boot.start, daemon=True).start()  # the first index and the workers, while the page already loads
+    update.watch()  # CFG-18: the version on GitHub, once a day
     print(f"MY CENTER: http://127.0.0.1:{PORT}", flush=True)
     try:
         srv.serve_forever()

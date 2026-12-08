@@ -227,3 +227,49 @@ class NotWaiting(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class BitbucketNews(unittest.TestCase):
+    """PR-8: a Bitbucket PR's news is the newest thing someone else did in it (its own update time moves only with
+    pushes); its activity is read again at least every five minutes even when nothing in the PR list changed."""
+    def setUp(self):
+        prs._bb_detail.clear()
+
+    def pr(self):
+        repo = {"slug": "r", "project": {"key": "P"}}
+        return {"id": 852, "toRef": {"repository": repo}, "fromRef": {"displayId": "b", "latestCommit": "abc"}, "title": "T",
+                "updatedDate": 1_000_000, "createdDate": 1, "author": {"user": {"name": "me"}},
+                "reviewers": [{"user": {"name": "rev"}, "status": "NEEDS_WORK"}], "properties": {}}
+
+    def collect(self, acts, now):
+        calls = []
+        def paged(path, cap=500):
+            calls.append(path)
+            return acts
+        with mock.patch.object(prs.objects.pulls, "bitbucket", lambda role: [self.pr()]), \
+                mock.patch.object(connections.bitbucket, "paged", paged), \
+                mock.patch.object(connections.bitbucket, "conf", lambda: {"url": "https://bb.example.com"}), \
+                mock.patch.object(prs, "_bb_checks", lambda sha: "none"), mock.patch.object(prs, "_bb_merge", lambda pr: (True, [])), \
+                mock.patch.object(prs, "rules", lambda: {}), mock.patch.object(prs.time, "time", lambda: now):
+            return prs._bb_collect("AUTHOR", "me", prs.turn.Rules()), calls
+
+    def test_news_is_others_activity(self):
+        mine = {"action": "RESCOPED", "createdDate": 1_000_000, "user": {"name": "me"}}
+        review = {"action": "REVIEWED", "createdDate": 5_000_000, "user": {"name": "rev"}}
+        reply = {"action": "COMMENTED", "commentAction": "ADDED", "createdDate": 2_000_000, "user": {"name": "me"},
+                 "comment": {"id": 1, "author": {"name": "me"}, "createdDate": 2_000_000, "text": "done",
+                             "comments": [{"id": 2, "author": {"name": "rev"}, "createdDate": 7_000_000, "text": "not quite"}]}}
+        got, _ = self.collect([mine, review, reply], 10_000)
+        self.assertEqual(got[0]["updated"], 7_000)  # the reviewer's reply, not the push (updatedDate 1 000 s)
+        got, _ = self.collect([mine], 10_100)
+        self.assertEqual(got[0]["updated"], 7_000, "within five minutes the cached reading stands")
+
+    def test_read_again_after_five_minutes(self):
+        first = [{"action": "REVIEWED", "createdDate": 2_000_000, "user": {"name": "rev"}}]
+        _, calls = self.collect(first, 10_000)
+        self.assertEqual(len(calls), 1)
+        later = first + [{"action": "REVIEWED", "createdDate": 9_000_000, "user": {"name": "rev"}}]  # same verdict, same fingerprint
+        got, calls = self.collect(later, 10_000 + 60)
+        self.assertEqual((calls, got[0]["updated"]), ([], 2_000))
+        got, calls = self.collect(later, 10_000 + prs.BB_REREAD + 1)
+        self.assertEqual((len(calls), got[0]["updated"]), (1, 9_000))

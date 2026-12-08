@@ -1,0 +1,97 @@
+# Changelog
+
+What changed for the people who use MY CENTER, release by release. Builds on `main` between releases are not listed; see
+[releasing](docs/releasing.md) for how a release is made.
+
+## 0.4 — 2026-12-08
+
+The board now tells you itself when a new version is out and updates on a click, a Radar click no longer guesses where to go, and closing a session never waits.
+
+**Updates**
+- Once a day the board reads the version on its channel on GitHub (one file; nothing about you is sent). When a newer one is out, its strip says "MY CENTER 0.4 is out", with what is new and **Update**: Claude Code fetches it and the board starts again on it.
+- ⚙ Settings has "Check for updates" next to the version; General → "Check GitHub for a new version once a day" turns the reading off.
+
+**Radar**
+- A click on a row acts at once only where the session is sure: the one already on that issue or pull request gets it. Otherwise the row's menu opens: the live sessions, a new one, the closed one to resume. No new session starts from a single click any more.
+- When nothing works on a row yet, a live session the same person wrote about lately is offered first in that menu, with why ("The same person also wrote about “Refund incidents this week”: that is with “PAY-405 …”").
+- Under the pointer a row shows where a click goes: → hand to a live session, ↻ resume a closed one, ? a guess, ⋯ choose.
+- A Bitbucket pull request with a new review or comment after its session's last recap comes back to the top: before, Bitbucket's own update time (which only pushes move) hid such news, and a second "needs work" from the same reviewer was not read at all.
+
+**Sessions**
+- The view switch is cards, list, fill the screen and the map (keys 1–4). **−** and **+** beside it (or the keys − and +) make the cards smaller or bigger and the list's rows denser or roomier.
+- Closing a session never waits for its note: close at once and the board finishes the note and keeps it with the session (the archive, search, the next session for the same task).
+
+**Themes**
+- Aurora shows the Earth's night side from orbit under two slowly drifting layers of stars (still with reduced motion).
+- Easier reading in every theme: stronger secondary text, darker buttons in Aurora and Dawn, lighter frames in Comic, red only for what waits for you in Poster; clipped text fades out cleanly on any background.
+
+**Settings**
+- Usage says its sum is the board's own ("The board in all"): your working sessions are not counted there.
+
+**Fixes**
+- The − / + buttons could stay hidden after Fill until the page was switched to the list and back.
+- The cards button kept the icon of the last card size; it is one grid now.
+- Tasks found by a search could stay under the sessions after the search was cleared, if it was cleared while they were still loading.
+
+## 0.3 — 2026-12-07
+
+The page is now made of panes you arrange yourself, with a new one for the sessions that wait for you, and closing a session leaves a note on what it did.
+
+**Panes**
+- The page has four panes: **Your turn**, **Radar**, **Claude sessions** and **Recaps** (the sessions feed is renamed). The new default: Your turn and the Radar on the left, the sessions in the middle, the recaps on the right.
+- Show or hide each one from the Panes menu; `\` hides all but the sessions.
+- Move a pane by its title: onto another pane, or to a column's edge for a new column. "Reset the layout" puts them back.
+- Handles between the columns and between the panes of a column, seen under the pointer, share the room of the two beside them; a double click gives back their own sizes.
+- The view buttons (huge, big, small, list, fill, map) moved to the sessions' title row; in a narrow column they fold into one button.
+
+**Your turn**
+- The sessions that wait for you, each with its question (or why it waits: its PR, a question, a mail) and how long it waits; a click goes there. "N waiting for you" opens the same list.
+
+**Sessions**
+- Closing a session offers a note on what the whole session did (the task, the results, what is left), written by the cheap model in the board's language. It shows in the archive, in search, and in the next session for the same task. While it is written the dialog says so; "Write it myself" skips it.
+- A working card with no words of Claude yet shows your last prompt instead of an empty band.
+- Recap lines stay one line each, cut with "…"; the whole line is in its tip.
+
+**Radar**
+- A pull request a session works on comes back to the top when it gets news (a comment, a failed build) after the session's last recap: the session has not seen it yet.
+
+**Settings**
+- Settings → Usage shows what the board's own model calls cost (recaps, notes on closing, the Radar's check, list queries, handing over), today and for 7 days, in tokens and at API prices, with a link to where each is turned off.
+
+**Updates**
+- An open page loads anew by itself when the board restarts on a new version.
+
+**Fixes**
+- Clicking several times while the board lags no longer starts several identical sessions.
+- Undoing a settings change could undo the change next to it when both were made in the same instant.
+- After setup, Claude names only what the Radar really shows.
+- Help texts in Settings described an older Radar; they now say what the page does.
+
+## 0.2 — 2026-12-06
+
+The first release of MY CENTER: one page for everything your Claude Code sessions, and your work, need from you.
+
+Then start a new Claude Code session and open http://127.0.0.1:7777. To look first without connecting anything: `python3 bin/demo.py` in a clone.
+
+**Sessions**
+- Every live Claude Code session as a card (iTerm2, Terminal, tmux or the Claude app): waiting for you, working, or done, with a three-line recap of where it is (the task, what was done, what is next).
+- A working card shows the step that runs and Claude's latest words; a waiting card shows the question with the options before it.
+- Each card ends with what the session works on: its issues, pull requests (newest first), builds; with nothing going on, what it finished lately.
+- Views: huge, big, small, list, fill the screen, and a map of how sessions share issues and pull requests.
+- The archive of past sessions, searchable; one search box narrows the cards, the Radar and the sessions feed together.
+
+**Radar**
+- What needs you, in one timeline: PRs to review, your PRs that wait for you, questions in Jira, GitHub, Slack and Linear, mail to you, today's meetings.
+- A click hands the task to the session that owns it (the one started for the issue or named after it, not the latest one that touched it); the row's tip says where it goes first. A failed send can be sent again; "queued" is said as queued, and the page says when the text went in.
+- A filter left on says so; something waiting long is never hidden behind "nothing waits".
+
+**Setup**
+- `/mycenter:onboard`: Claude looks at this computer and your past sessions and connects your sources, starting from what you want to see in Radar. Passwords stay in the keychain.
+- Or ⚙ Settings by hand. After a change of the sources the board says what it gave ("Radar: Review 3 · My PRs 1").
+- The page opens at once, even on a first start with a long history.
+
+**Updates**
+- The board tells when a newer version is installed and can restart on it ("Restart now"); Settings shows the version and whether auto-update is on.
+
+**Privacy**
+- The board runs on your computer only. Two features ask a cheap Claude model through your own Claude Code (the Radar's check and the recaps); both can be turned off.
