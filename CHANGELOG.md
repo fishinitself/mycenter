@@ -31,6 +31,7 @@ The board now tells you itself when a new version is out and updates on a click,
 **Fixes**
 - The − / + buttons could stay hidden after Fill until the page was switched to the list and back.
 - The cards button kept the icon of the last card size; it is one grid now.
+- Tasks found by a search could stay under the sessions after the search was cleared, if it was cleared while they were still loading.
 
 ## 0.3 — 2026-12-07
 
