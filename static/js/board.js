@@ -318,7 +318,7 @@ function paintViewBtns() {  // the view switch and the right column button; a hi
   for (const b of document.querySelectorAll(".viewsw button")) {
     const on = b.dataset.view === VIEW || (b.dataset.view === "mosaic" && MOSAIC.includes(VIEW));
     b.classList.toggle("on", on);
-    const ic = b.dataset.view === "mosaic" ? "v" + (MOSAIC.includes(VIEW) ? VIEW : lastMosaic()) : "v" + b.dataset.view;  // the mosaic's icon is its size
+    const ic = b.dataset.view === "mosaic" ? "vbig" : "v" + b.dataset.view;  // the cards' icon is one grid, whatever their size
     if (b.dataset.ic !== ic) { b.dataset.ic = ic; b.replaceChildren(icon(ic)); }
   }
   const at = MOSAIC.includes(VIEW) ? [MOSAIC.indexOf(VIEW), MOSAIC.length] : VIEW === "list" ? [LIST_SIZES.indexOf(LIST_SIZE), LIST_SIZES.length] : null;

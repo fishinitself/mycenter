@@ -1007,7 +1007,7 @@ PANE-7. The views (cards, list, fill the screen, the map) are Sessions' own: the
         width or the switch itself changes (− / + come and go with the view). The keys 1-4 switch them.
 PANE-8. The cards come in three sizes (small, big, huge) and the list in three densities, behind one button each:
         − and + beside the switch (and the keys − and +) step through them, and are off at the ends and in the views
-        that have no size (fill the screen, the map). The cards' button shows the size in use and comes back to the
+        that have no size (fill the screen, the map). The cards' button (one icon for every size) comes back to the
         size last used; the browser keeps both. In a row too narrow for the switch (PANE-7), − and + are in its menu.
 PANE-4. Hiding a pane only hides it: the board keeps its work. Recaps are still written (the cards show them), the Radar
         still checks its sources and counts. The choice stays in the browser; the server never hears of it.
