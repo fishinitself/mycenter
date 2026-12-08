@@ -557,7 +557,8 @@ every part of the card before these rules went, so that nothing is lost.
 ### Words
 
 - **Folded / open:** a card shows a fixed set of parts until the user opens it; an open card shows everything.
-- **View:** huge, big, small or list: how much of the same parts a folded card shows (keys 1–4); or the map (key 5),
+- **View:** cards (huge, big or small, by − / +) or list: how much of the same parts a folded card shows (keys 1, 2);
+  or the map (key 4),
   which shows one session or object in focus and its links, under a navigator of the sessions.
 - **Head:** the session's name, its turn with the time in it, its alerts and its menu.
 - **"You":** the user's last request to the session, in one line.
@@ -573,7 +574,7 @@ CARD-1. A folded card answers two questions: does the session need me, and what 
 CARD-2. The views differ only in the cards' height, so in how much "Now" gets: it takes the room the card has left
         (list none: the head and the summary line in one row; a row with no objects of its own shows Claude's words
         there instead, as "Now" would begin or end). The archive's card is held to the same rules, with a closed session's parts.
-        "Fill the screen" (key 6) has no height of its own: the sessions' cards share the room under their title, in as
+        "Fill the screen" (key 3) has no height of its own: the sessions' cards share the room under their title, in as
         many columns and rows as keep them near the usual shape, all folded; the archive is below the screen's edge and
         "Radar" scrolls in its column. A card too low drops "Now" first, then "You", then the summary line, down to its
         head (the name and the state); with more cards than that fits, the page scrolls. The grid is counted again only
@@ -664,7 +665,7 @@ CARD-33. The count of the sessions that wait for me opens a short list of them, 
 
 ### The map
 
-CARD-21. The map is a view of the sessions like the others (key 5; its button or 5 again goes back to the view
+CARD-21. The map is a view of the sessions like the others (key 4; its button or 4 again goes back to the view
          before): a focus (CARD-28) under a navigator of the
          sessions (CARD-31), drawn from the same roles and trees (CARD-7, CARD-8). Sessions and objects are nodes,
          each once, with a line to every session it is linked to, of two kinds told apart by colour and dashes: the
@@ -1000,9 +1001,13 @@ PANE-6. Handles stand between every two shown columns and between every two show
         height, and once a column has a height set, its last shown pane takes the rest. The browser keeps the sizes; a
         double click on a handle gives the two beside it their own sizes back. Sessions moves like any pane: over the
         body of another column, it goes to that column's nearer side.
-PANE-7. The views (huge, big, small, list, fill the screen, the map) are Sessions' own: their switch is in the
-        sessions' title row, not in the page's header, and goes with the pane. When the row is too narrow for it and the
-        counts, it is one button, the view in use, whose menu holds the others. The keys 1-6 switch them as before.
+PANE-7. The views (cards, list, fill the screen, the map) are Sessions' own: their switch is in the sessions' title
+        row, not in the page's header, and goes with the pane. When the row is too narrow for it and the counts, it is
+        one button, the view in use, whose menu holds the others. The keys 1-4 switch them.
+PANE-8. The cards come in three sizes (small, big, huge) and the list in three densities, behind one button each:
+        − and + beside the switch (and the keys − and +) step through them, and are off at the ends and in the views
+        that have no size (fill the screen, the map). The cards' button shows the size in use and comes back to the
+        size last used; the browser keeps both. In a row too narrow for the switch (PANE-7), − and + are in its menu.
 PANE-4. Hiding a pane only hides it: the board keeps its work. Recaps are still written (the cards show them), the Radar
         still checks its sources and counts. The choice stays in the browser; the server never hears of it.
 
