@@ -1270,6 +1270,12 @@ a.rs-title:hover { text-decoration: underline; }
 /* the row's ⋯ takes no room of its own: on hover it stands where the age is, so the age reaches the panel's edge */
 .rs-row .rs-dots { position: absolute; right: 4px; top: 1px; height: 20px; font-size: 13px; line-height: 1; padding: 0 3px; }
 .rs-row:hover .ib-age, .rs-row:has(.rs-dots.on) .ib-age { visibility: hidden; }
+/* RAD-11g: where the click goes, on the row under the pointer: in the age's place, left of its ⋯; the title gives way */
+.rs-row .rs-to { display: none; flex: 0 1 auto; max-width: 50%; margin-right: 20px; font-size: 11.5px; white-space: nowrap; overflow: hidden;
+  text-overflow: ellipsis; color: var(--primary); }
+.rs-row .rs-to.unsure { color: var(--muted); }
+.rs-row:hover .rs-to { display: block; }
+.rs-row:hover .ib-age:has(~ .rs-to) { display: none; }
 .cm-menu .cm-colors .sw { width: 16px; height: 16px; border-radius: 50%; border: 2px solid transparent; cursor: pointer; padding: 0; }
 .cm-menu .cm-colors .sw.on { border-color: var(--fg); }
 .ask-dlg { min-width: 360px; } .ask-dlg input { width: 100%; margin: 6px 0 10px; }
