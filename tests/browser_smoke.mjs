@@ -713,6 +713,16 @@ try {
   if (await ev(starMotion, "Aurora with reduced motion") !== "none,none")
     errors.push("Aurora's stars moved with reduced motion");
   await cmd("Emulation.setEmulatedMedia", {features: []});
+  // PANE-3: a question in Your turn is one line (with …); clipped text fades by a
+  // mask in every theme, so no band of another colour lies over it
+  const looks = await ev(`(() => {
+    const out = [], q = el("div", {class: "tr-row tr-obj"}, el("span", {class: "tr-q", text: "x ".repeat(400)})), t = el("div", {class: "text clipped", text: "y"});
+    $("lTurn") ? $("lTurn").append(q) : document.body.append(q); document.body.append(t);
+    for (const th of THEMES) { applyTheme(th); const qs = getComputedStyle(q.firstChild), ts = getComputedStyle(t);
+      if (qs.whiteSpace !== "nowrap" || qs.textOverflow !== "ellipsis" || q.firstChild.clientHeight > 24) out.push(th + ":turn");
+      if (!/gradient/.test(ts.maskImage || ts.webkitMaskImage || "")) out.push(th + ":mask"); }
+    q.remove(); t.remove(); applyTheme("aurora"); return out.join() || "ok"; })()`, "one line, fade");
+  if (looks !== "ok") errors.push("Your turn one line / clipped fade: " + looks);
   await ev("openPicker(); document.getElementById('dJira').close()", "task picker");
   // the picker: a blank session is its first row (an empty filter's Enter takes it), no refresh and no Cancel buttons, a
   // close × in its head, a group with nothing in it left out

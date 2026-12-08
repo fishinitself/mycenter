@@ -97,8 +97,8 @@ class H(BaseHTTPRequestHandler):
                 self.send_response(200)
                 self.send_header("Content-Type", types[os.path.splitext(name)[1]])
                 self.send_header("Content-Length", str(len(body)))
-                # fonts never change; styles and scripts change with the board, so the browser asks again each load
-                self.send_header("Cache-Control", "max-age=604800" if folder == "fonts" else "no-cache")
+                # fonts and images never change under the same name; styles and scripts change with the board, so the browser asks again each load
+                self.send_header("Cache-Control", "max-age=604800" if folder in ("fonts", "images") else "no-cache")
                 self.end_headers()
                 self.wfile.write(body)
                 return
