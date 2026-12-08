@@ -164,9 +164,10 @@ S-17. Closing a session offers a note for later on what the whole session did, n
       model writes it as the dialog opens, in the board's language, from the session's task, its recaps in time and
       the end of its conversation: the task, what was done (a few results, oldest first) and what is left; while it is
       written, the field is shut and covered by the wait: a spinner, the seconds so far, lines being drawn, and
-      "Write it myself", which stops waiting and opens the field. One call
+      "Write it myself", which stops waiting and opens the field, and the word that Close need not wait. One call
       each time, its own row in Usage ("Notes on closing"). With recaps off, Claude Code's own "where it stopped".
-      What the user typed meanwhile is not replaced, and a close sent while the note is being written waits for it.
+      What the user typed meanwhile is not replaced. Close never waits: a note still being written is finished by
+      the board after the session is closed and kept with it, as if it had been in the field.
       The note stays on the board: the archive, the search, and the next session for the same task ("from earlier
       sessions").
 
@@ -506,7 +507,8 @@ CFG-17. An open page follows the board: when the board starts again on another v
 CFG-16. The board counts what its own model calls cost (the recaps, the note written when a session is closed (S-17),
         the Radar's check, the queries for lists, a handoff), as Claude Code reports each call: tokens and the cost at API prices. Settings → Usage shows them by
         feature for today and the last 7 days, with where each one is turned off, and says that with a subscription
-        nothing is charged separately but the same limit is used.
+        nothing is charged separately but the same limit is used. Its sum is called the board's, and the tab says that
+        the working sessions are not in it.
 
 ### Versions and releases
 

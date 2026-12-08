@@ -567,8 +567,15 @@ try {
     out.push(w.hidden && !$("cNote").readOnly && $("cNote").value === [t("rcTask") + " T", t("rcDone"), "- D1", "- D2", t("rcNext") + " L"].join("\\n") && calls === 1); $("dClose").close();
     openClose(s); $("cSelf").click(); out.push(w.hidden && !$("cNote").readOnly && $("cNote").value === "where");
     $("cNote").value = "mine"; await new Promise(r => setTimeout(r, 150)); out.push($("cNote").value === "mine"); $("dClose").close();
-    api = a0; return out.join(); })()`, "close note");
-  if (cnote !== "true,true,true,true") errors.push("close note (S-17): " + cnote);
+    // Close never waits: while the note is written it goes at once and leaves the note to the board
+    const o0 = opApi; let sent = null;
+    api = p => p === "/api/close_note" ? new Promise(() => {}) : a0(p);
+    opApi = (p, b) => { sent = [p, b]; return Promise.resolve({result: "ok"}); };
+    openClose(s); out.push(getComputedStyle(document.querySelector(".cn-later")).display !== "none" && !!document.querySelector(".cn-later").textContent);
+    $("cGo").click(); await new Promise(r => setTimeout(r, 50));
+    out.push(!!sent && sent[0] === "/api/close" && sent[1].note === "" && sent[1].note_later === true && !$("dClose").open);
+    opApi = o0; api = a0; return out.join(); })()`, "close note");
+  if (cnote !== "true,true,true,true,true,true") errors.push("close note (S-17): " + cnote);
   // REC-6: a fresh recap that waits for someone else holds the card off "waits for me" only for what had no news after it
   const rc6 = await ev(`(() => {
     const s0 = {entry: {id: "r6", last_text_ts: "2026-12-07T10:00:00Z"}, lane: "done", label: {code: "ready"}};
