@@ -8,6 +8,7 @@ from . import base, sessionops
 def _close(s):
     r = actions.send_exit(s["tty"], stop_background=bool(s.get("bg")))
     if r.startswith("ok"):
+        sessionops.closed_here(s["entry"].get("id"))  # S-18: the power switch closes to open them again: no notes
         threading.Thread(target=actions.close_tab_after_exit, args=(s["tty"], s["pid"]), daemon=True).start()
     return r
 

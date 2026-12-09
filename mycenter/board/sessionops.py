@@ -1,5 +1,5 @@
 """What the page does to a session: resume, close, its name and model, a handoff, snooze, links, hiding."""
-import os, re, threading, time
+import datetime, os, queue, re, threading, time
 from ..sessions import actions, handoff, places, workspace
 from ..settings import config, i18n
 from . import base, repos
@@ -89,9 +89,81 @@ def close_session(b):
     elif b.get("note_later"):  # S-17: closed without waiting for the note: the board finishes it and keeps it
         threading.Thread(target=_note_later, args=(b["sid"], s), daemon=True).start()
     r = actions.send_exit(s["tty"], stop_background=bool(s.get("bg")))
+    if r.startswith("ok"):
+        closed_here(b["sid"])  # S-18: the dialog has decided on its note: the watch of closed sessions writes none
     if r.startswith("ok") and b.get("close_tab"):
         threading.Thread(target=actions.close_tab_after_exit, args=(s["tty"], s["pid"]), daemon=True).start()
     return {"result": r}
+
+
+# S-18: a session closed outside the board (its tab or window closed, /exit typed) gets the note a Close would give
+GONE_AFTER = 20  # seconds a terminal session is gone before it counts as closed (a resume or a missed look is not)
+_closed_here: dict = {}  # sid -> when the board closed it (Close, the power switch): the board decided on its note
+_seen: dict = {}  # sid -> the session as last seen live (its entry is all a note needs once it is gone)
+_gone_at: dict = {}  # sid -> when it was first seen gone
+_seeded = {"done": False}
+_jobs: "queue.Queue" = queue.Queue()
+_worker = {"t": None}
+
+
+def closed_here(sid):
+    _closed_here[sid] = time.time()
+
+
+def _epoch(ts):
+    try:
+        return datetime.datetime.fromisoformat(str(ts).replace("Z", "+00:00")).timestamp()
+    except ValueError:
+        return None
+
+
+def _noted_since(sid, s):
+    """It has a note written after its last activity (a resumed session closed again with nothing new)."""
+    last = _epoch((s.get("entry") or {}).get("last_ts"))
+    notes = actions.load_state().get("notes", {}).get(sid, [])
+    return bool(notes) and (last is None or max(n.get("ts") or 0 for n in notes) >= last)
+
+
+def _write_notes():
+    while True:
+        sid, s = _jobs.get()
+        try:
+            _note_later(sid, s)
+        except Exception:
+            import traceback
+            traceback.print_exc()
+
+
+def watch_gone(live, now=None, start=True):
+    """S-18: live: {sid: session}, every few seconds. A terminal session gone GONE_AFTER seconds, not closed by the board,
+    with nothing noted since its last activity: its note is written as a Close's would be, one at a time, in the
+    background. The first look after the board starts only takes in who is live. -> the sids whose note is queued."""
+    now = now or time.time()
+    for sid, s in live.items():
+        _gone_at.pop(sid, None)
+        if s.get("tty"):
+            _seen[sid] = s
+    if not _seeded["done"]:
+        _seeded["done"] = True
+        return []
+    queued = []
+    for sid in [k for k in _seen if k not in live]:
+        if _closed_here.pop(sid, None):
+            _seen.pop(sid); _gone_at.pop(sid, None)
+            continue
+        if now - _gone_at.setdefault(sid, now) < GONE_AFTER:
+            continue
+        s = _seen.pop(sid); _gone_at.pop(sid, None)
+        if _noted_since(sid, s):
+            continue
+        _jobs.put((sid, s)); queued.append(sid)
+    for sid, t in list(_closed_here.items()):  # closed by the board but never seen live here: forgotten after a day
+        if sid not in _seen and now - t > 86400:
+            _closed_here.pop(sid, None)
+    if queued and start and not _worker["t"]:
+        _worker["t"] = threading.Thread(target=_write_notes, daemon=True)
+        _worker["t"].start()
+    return queued
 
 
 def handoff_start(b, lang):

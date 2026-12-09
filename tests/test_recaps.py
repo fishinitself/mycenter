@@ -220,3 +220,88 @@ class CloseWithoutWaiting(unittest.TestCase):
     def test_nothing_to_keep(self):
         self.assertEqual(self.ops.note_text({}, "ru"), "")
         self.assertEqual(self.ops.note_text({"left": "PR"}, "ru"), "Дальше: PR")
+
+
+class ClosedOutsideTheBoard(unittest.TestCase):
+    """S-18: a terminal session closed outside the board gets the note Close would give, once it has been gone a while;
+    not when the board closed it, not when noted since its last activity, not at the board's first look."""
+    def setUp(self):
+        from mycenter.board import sessionops
+        self.ops = sessionops
+        for d in (sessionops._notes, sessionops._closed_here, sessionops._seen, sessionops._gone_at):
+            d.clear()
+        sessionops._seeded["done"] = False
+        while not sessionops._jobs.empty():
+            sessionops._jobs.get()
+
+    @staticmethod
+    def live(*sids, last="2026-12-08T10:00:00Z"):
+        return {sid: {"tty": "/dev/" + sid, "pid": 1, "status": "idle", "entry": {"id": sid, "last_ts": last}} for sid in sids}
+
+    def watch(self, live, now, notes=None):
+        with mock.patch.object(self.ops.actions, "load_state", return_value={"notes": notes or {}}):
+            return self.ops.watch_gone(live, now=now, start=False)
+
+    def test_gone_a_while_then_noted(self):
+        self.assertEqual(self.watch(self.live("a", "b"), 1000), [])      # the first look only takes in who is live
+        self.assertEqual(self.watch(self.live("a", "b"), 1003), [])
+        self.assertEqual(self.watch(self.live("b"), 1006), [])           # gone, not yet a while
+        self.assertEqual(self.watch(self.live("b"), 1006 + self.ops.GONE_AFTER), ["a"])
+        self.assertEqual(self.watch(self.live("b"), 1100), [])           # once
+        sid, s = self.ops._jobs.get_nowait()
+        self.assertEqual((sid, s["entry"]["id"]), ("a", "a"))
+        notes = []
+        with mock.patch.object(recaps, "for_close", return_value={"task": "PR 224", "done": ["Approved"], "left": ""}) as fc, \
+                mock.patch.object(self.ops.base.INDEX, "find_path", return_value="p"), \
+                mock.patch.object(self.ops.base, "add_note", lambda sid, text: notes.append((sid, text))), \
+                mock.patch.object(self.ops.config, "get", return_value={"language": "en"}):
+            self.ops._note_later(sid, s)
+        fc.assert_called_once()
+        self.assertEqual(notes, [("a", "Task: PR 224\nDone:\n- Approved")])
+
+    def test_back_in_time_is_no_close(self):
+        self.watch(self.live("a"), 1000)
+        self.watch({}, 1003)
+        self.assertEqual(self.watch(self.live("a"), 1010), [])           # resumed, or a look that missed it
+        self.assertEqual(self.watch(self.live("a"), 1100), [])
+
+    def test_closed_by_the_board(self):
+        self.watch(self.live("a", "b"), 1000)
+        self.ops.closed_here("a")                                         # Close (its dialog decided) or the power switch
+        self.watch(self.live("b"), 1003)
+        self.assertEqual(self.watch(self.live("b"), 1100), [])
+        self.watch(self.live("a", "b"), 1200)                             # resumed later, then closed in the terminal
+        self.watch(self.live("b"), 1203)
+        self.assertEqual(self.watch(self.live("b"), 1300), ["a"])
+
+    def test_close_session_marks_it_only_when_exit_went(self):
+        s = self.live("a")["a"]
+        with mock.patch.object(self.ops.base, "find_live", return_value=s), \
+                mock.patch.object(self.ops.actions, "send_exit", return_value="busy"):
+            self.ops.close_session({"sid": "a", "note": ""})
+        self.assertNotIn("a", self.ops._closed_here)
+        with mock.patch.object(self.ops.base, "find_live", return_value=s), \
+                mock.patch.object(self.ops.actions, "send_exit", return_value="ok"):
+            self.ops.close_session({"sid": "a", "note": ""})
+        self.assertIn("a", self.ops._closed_here)
+
+    def test_noted_since_its_last_activity(self):
+        self.watch(self.live("a", last="2026-12-08T10:00:00Z"), 1000)
+        self.watch({}, 1003)
+        later = time.mktime((2026, 12, 8, 23, 0, 0, 0, 0, -1))
+        self.assertEqual(self.watch({}, 1100, notes={"a": [{"ts": later, "text": "x"}]}), [])
+        self.watch(self.live("b", last="2026-12-08T10:00:00Z"), 1200)
+        self.watch({}, 1203)
+        self.assertEqual(self.watch({}, 1300, notes={"b": [{"ts": 1.0, "text": "old"}]}), ["b"])  # an older note: a new one
+
+    def test_app_sessions_are_left_out(self):
+        self.watch({"a": {"entry": {"id": "a"}, "status": "idle"}}, 1000)   # the Claude app: no terminal tab
+        self.watch({"a": {"entry": {"id": "a"}, "status": "idle"}}, 1003)
+        self.watch({}, 1006)
+        self.assertEqual(self.watch({}, 1100), [])
+
+    def test_several_at_once_one_after_another(self):
+        self.watch(self.live("a", "b", "c"), 1000)
+        self.watch({}, 1003)
+        self.assertEqual(sorted(self.watch({}, 1100)), ["a", "b", "c"])
+        self.assertEqual(self.ops._jobs.qsize(), 3)                      # one queue, one worker
