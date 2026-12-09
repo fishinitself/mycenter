@@ -12,11 +12,17 @@ class Due(unittest.TestCase):
         now = 10_000
         self.assertTrue(recaps.due("a", "s1", False, now, {}))                                  # never recapped
         self.assertFalse(recaps.due("a", "s1", True, now, {}))                                  # still working
-        c = {"a": {"sig": "s1", "at": now - 10, "waits": "user"}}
+        c = {"a": {"sig": "s1", "at": now - 10, "waits": "other"}}
         self.assertFalse(recaps.due("a", "s1", False, now, c))                                  # nothing new
         self.assertFalse(recaps.due("a", "s2", False, now, c))                                  # new, but too soon
         self.assertTrue(recaps.due("a", "s2", False, now + recaps.GAP, c))                       # new, and time
         self.assertTrue(recaps.due("a", "s1", False, now, {"a": {"sig": "s1", "at": now}}))     # a recap with no "waits": again
+        asked = {"a": {"sig": "s1", "at": now - 10, "waits": "other"}}
+        self.assertFalse(recaps.due("a", "s2", False, now, asked))                                # waits for someone else: the gap holds
+        asked["a"]["waits"] = "user"
+        self.assertTrue(recaps.due("a", "s2", False, now, asked))                                 # it waited for me, I answered: at once
+        self.assertFalse(recaps.due("a", "s1", False, now, asked))                                # ... but only with something new
+        self.assertFalse(recaps.due("a", "s2", True, now, asked))                                 # ... and once its turn has ended
 
 
 class Tail(unittest.TestCase):

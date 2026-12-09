@@ -60,10 +60,15 @@ def sig_of(e):
 
 def due(sid, sig, busy, now=None, cache=None):
     """REC-2: a session wants a recap when its turn has ended, it has something new since its recap, and its last
-    recap is GAP seconds old (a session with none at once)."""
+    recap is GAP seconds old (a session with none at once); one that said it waits for me, at once: I answered, and
+    "waits for your OK" must not stay on top of what is done."""
     now = now or time.time()
     c = (cache if cache is not None else _cache).get(sid)
-    return not busy and (c is None or "waits" not in c or (c.get("sig") != sig and now - (c.get("at") or 0) >= GAP))  # a recap from before REC-6: once more
+    if busy:
+        return False
+    if c is None or "waits" not in c:  # a recap from before REC-6: once more
+        return True
+    return c.get("sig") != sig and (c.get("waits") == "user" or now - (c.get("at") or 0) >= GAP)
 
 
 def note(live, index):

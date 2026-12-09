@@ -950,7 +950,8 @@ REC-1. The Recaps pane (PANE-1; called the sessions feed before): what the sessi
        search box narrows it as it narrows the cards: a live session's recap stays when its card is found, a closed
        session's when its words match.
 REC-2. A live session is recapped when its turn has ended and it has said something new (a new text or a new prompt)
-       since its last recap, at most once in five minutes. The model reads its first prompt, the end of its
+       since its last recap, at most once in five minutes; but at once when its last recap said it waits for me (REC-6):
+       I answered, and a recap asking for what is done must not stay on top. The model reads its first prompt, the end of its
        conversation (my prompts and its texts, no tools) and its last recap. Several sessions go in one call, in the
        background; a failed call is tried again when the session next says something new.
 REC-3. The recaps are their own pane (PANE-1), with its title; the handles set its size (PANE-6). It is in time, newest on top, and keeps seven days: one entry per session, its newest
