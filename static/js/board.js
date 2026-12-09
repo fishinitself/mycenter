@@ -580,12 +580,39 @@ function sessionTurn(s0, prs, mails, waits) {
   if (m) return {lane: "me", label: {code: "mail_waits", arg: m.subject || ""}};
   return {lane: s0.lane, label: s0.label};
 }
+// RAD-18: what I have done leaves the Radar and Your turn soon. The page reads a source again as soon as the board has
+// read it (each source's last read comes with the state, every 3 seconds), not at its own slower pace; and back on
+// the board after a while away (I may have answered, approved or merged elsewhere) every source is read now, at most
+// once in 30 seconds
+const SRC_TS = {}, BACK = {away: 0, at: 0}, AWAY_MIN = 5000, BACK_GAP = 30000;
+function followSources(src) {
+  const load = new Set();
+  for (const s of src || []) {
+    const was = SRC_TS[s.name];
+    SRC_TS[s.name] = s.ts;
+    if (was !== undefined && was !== s.ts) load.add({prs: loadPrs, mail: loadMail, calendar: loadCal}[s.name] || loadFeeds);
+  }
+  load.forEach(f => f());
+  return load.size;
+}
+function pageAway(now = Date.now()) { if (!BACK.away) BACK.away = now; }
+function pageBack(now = Date.now()) {
+  const was = BACK.away;
+  BACK.away = 0;
+  if (!was || now - was < AWAY_MIN || now - BACK.at < BACK_GAP) return false;
+  BACK.at = now;
+  api("/api/refresh", {}).catch(() => {});  // the page follows the new reads by followSources
+  return true;
+}
+addEventListener("blur", () => pageAway()); addEventListener("focus", () => pageBack());
+document.addEventListener("visibilitychange", () => document.hidden ? pageAway() : pageBack());
 async function refresh() {
   try {
     const d = LAST && refresh.local ? LAST : await api("/api/state");
     LAST = d; FRONT = d.front || {};
     RECAPS = new Map((d.recaps || []).map(x => [x.sid, x]));  // REC-5: the cards show them
     if (!refresh.local) {
+      followSources(d.radar && d.radar.sources);
       cfgBanner(d.cfg_change);
       updBanner(d.update);
       const cp = d.cfg_problems || [];  // the config file's problems (a hand edit too): shown with the sources' errors

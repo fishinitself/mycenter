@@ -302,6 +302,27 @@ try {
     renderRecaps([], []);
     return [diff.join("; ") || "same", boxed ? "boxed" : "no box", hover ? "hover fill" : "no hover fill"].join("|"); })()`, "recaps look as cards");
   if (rcLook !== "same|no box|no hover fill") errors.push("recaps look as cards (REC-3): " + rcLook);
+  // RAD-18: the page reads a source again as soon as the board has read it (not at the first look); back on the board
+  // after five seconds away every source is read now, at most once in 30 seconds
+  const fresh = await ev(`(() => {
+    const calls = [], keep = {loadPrs, loadMail, loadCal, loadFeeds, api, BACK: {...BACK}};
+    loadPrs = () => calls.push("prs"); loadMail = () => calls.push("mail"); loadCal = () => calls.push("cal"); loadFeeds = () => calls.push("feeds");
+    api = p => { calls.push(p); return Promise.resolve({}); };
+    for (const k in SRC_TS) delete SRC_TS[k];
+    const n = [followSources([{name: "prs", ts: 1}, {name: "mail", ts: 1}, {name: "lists", ts: 1}, {name: "slack", ts: 1}]),
+               followSources([{name: "prs", ts: 2}, {name: "mail", ts: 1}, {name: "lists", ts: 3}, {name: "slack", ts: 3}]),
+               followSources([{name: "prs", ts: 2}, {name: "mail", ts: 1}, {name: "lists", ts: 3}, {name: "slack", ts: 3}])].join();
+    const loads = calls.splice(0).join();
+    BACK.away = 0; BACK.at = 0;
+    const t0 = 1e6;
+    pageAway(t0); const short = pageBack(t0 + 3000);
+    pageAway(t0 + 10000); const back = pageBack(t0 + 20000);
+    pageAway(t0 + 30000); const soon = pageBack(t0 + 40000);
+    pageAway(t0 + 50000); const again = pageBack(t0 + 60000);
+    const stay = pageBack(t0 + 100000);
+    ({loadPrs, loadMail, loadCal, loadFeeds, api} = keep); Object.assign(BACK, keep.BACK);
+    return [n, loads, [short, back, soon, again, stay].join(), calls.join()].join("|"); })()`, "the page follows the sources");
+  if (fresh !== "0,2,0|prs,feeds|false,true,false,true,false|/api/refresh,/api/refresh") errors.push("the page follows the sources (RAD-18): " + fresh);
   // REC-8: the recap of the terminal's current tab is framed as its card; the terminal in front: the others fade;
   // not in front: a lighter frame, nothing fades; no session in that tab: nothing marked
   const rcFront = await ev(`(() => {

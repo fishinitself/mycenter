@@ -925,6 +925,10 @@ RAD-13. The Radar is set in Settings: each action (answer, review, my pull reque
         faded or hide. Defaults: every action on, the model check on, `radar.days` 7, done and seen stay faded. The kinds
         of event inside an action (RAD-2) are not set one by one.
 RAD-14. The board decides the top once, on the server: the page and the tool "what waits for me" (MCP-7) show the same.
+RAD-18. What I have done leaves the Radar and Your turn soon. The page reads a source's items again as soon as the board
+        has read the source, not at a slower pace of its own. When I come back to the board after at least five
+        seconds away (another window or tab: I may have answered, approved or merged there), every source is read at
+        once, as the ↻ does, at most once in 30 seconds.
 
 ### First opening
 
