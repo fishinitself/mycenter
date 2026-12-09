@@ -170,6 +170,12 @@ S-17. Closing a session offers a note for later on what the whole session did, n
       the board after the session is closed and kept with it, as if it had been in the field.
       The note stays on the board: the archive, the search, and the next session for the same task ("from earlier
       sessions").
+S-18. A terminal session closed outside the board (its tab or window closed, `/exit` typed, the terminal quit) gets the
+      note Close would give (S-17), written by the board once the session has been gone 20 seconds (a resume, or a look
+      that missed it, is not a close) and kept with it the same way. Not when the board closed it: Close's dialog
+      decided on its note, and the power switch closes sessions to open them again. Not for a session closed while the
+      board was not running, not with the recaps off, and not when it has a note newer than its last activity. Several
+      closed at once are written one after another, in the background.
 
 S-14. The board's own headless Claude runs (a recap, the Radar's check, a handoff) are not the user's sessions: Claude
       Code registers them as sessions while they run, and the board leaves out every one whose parent is the board.
