@@ -103,7 +103,7 @@ _seen: dict = {}  # sid -> the session as last seen live (its entry is all a not
 _gone_at: dict = {}  # sid -> when it was first seen gone
 _seeded = {"done": False}
 _jobs: "queue.Queue" = queue.Queue()
-_worker = {"t": None}
+_worker: dict = {"t": None}
 
 
 def closed_here(sid):
@@ -161,8 +161,9 @@ def watch_gone(live, now=None, start=True):
         if sid not in _seen and now - t > 86400:
             _closed_here.pop(sid, None)
     if queued and start and not _worker["t"]:
-        _worker["t"] = threading.Thread(target=_write_notes, daemon=True)
-        _worker["t"].start()
+        t = threading.Thread(target=_write_notes, daemon=True)
+        t.start()
+        _worker["t"] = t
     return queued
 
 
