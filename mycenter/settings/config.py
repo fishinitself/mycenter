@@ -56,6 +56,9 @@ DEFAULTS = {
 # words that look like issue keys but are not (used when key_prefixes is empty)
 NOT_KEYS = {"UTF", "ISO", "SHA", "HTTP", "HTTPS", "TLS", "SSL", "RFC", "CVE", "GMT", "UTC", "COVID", "ES", "X", "MD"}
 
+# CFG-19: the parts that are on by default and switched off by a null in the file. A null for them in a change is kept as
+# null (off); for any other key a null in a change takes the key out, back to its default
+NULL_OFF = ("github",)
 _cache = {"mtime": None, "cfg": None, "error": None}
 
 

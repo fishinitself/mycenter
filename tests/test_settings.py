@@ -200,6 +200,35 @@ class PatchStoresListsForm(unittest.TestCase):
         self.assertTrue(r["changes"])
 
 
+class OnAndOff(unittest.TestCase):
+    """docs/rules.md CFG-19: on and off mean the same from Settings, from Claude and in the file."""
+
+    def patched(self, old, p):
+        from unittest import mock
+        from mycenter.settings import confgate
+        saved = {}
+        with mock.patch.object(confgate.cfgmod, "user_config", lambda: dict(old)), \
+                mock.patch.object(confgate.cfgmod, "save_user_config", lambda c: saved.update(c)), \
+                mock.patch.object(confgate, "_write_hist", lambda *a, **k: "h1"), mock.patch.object(confgate, "_hist_files", lambda: ["x"]), \
+                mock.patch.object(confgate, "_catch_up", lambda: None):
+            confgate.patch(p, "test")
+        return saved
+
+    def test_github_null_switches_it_off(self):
+        self.assertEqual(self.patched({"github": {"cli": "gh"}}, {"github": None}), {"github": None})
+        self.assertEqual(self.patched({}, {"github": None}), {"github": None})  # off, not the default back
+        self.assertEqual(self.patched({"teamcity": {"url": "https://tc"}}, {"teamcity": None}), {})  # others: taken out
+
+    def test_a_section_switches_prs_on(self):
+        from unittest import mock
+        from mycenter.sources import prs
+        for sec, on in (({}, True), ({"interval": 60}, True), (None, False), (False, False)):
+            with mock.patch.object(prs.cfgmod, "get", lambda: {"prs": sec, "github": {"cli": "gh"}}), \
+                    mock.patch.object(prs.connections.github, "cli", lambda *a: "gh"), \
+                    mock.patch.object(prs.connections.bitbucket, "conf", lambda *a: None):
+                self.assertEqual(prs.enabled(), on, sec)
+
+
 class ConfigProblems(unittest.TestCase):
     """docs/rules.md CFG-1: a file changed by hand is read at once, and its problems reach the page; a broken file
     does not take the sources away: the board keeps the last good config."""

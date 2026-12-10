@@ -402,6 +402,9 @@ def _patch(p, why, base, who):
     if base and base != version(old):
         raise Conflict("the config changed since it was read; read it again")
     new = restore(merge(redact(old), p), old)
+    for k in cfgmod.NULL_OFF:  # CFG-19: {"github": null} switches GitHub off, as in the file, not back to its default
+        if k in p and p[k] is None:
+            new[k] = None
     new = convert(new)  # stored as the board reads it and Settings saves it (an old "questions" section becomes a list...)
     lit = literal_secrets(new, old)
     if who == "claude" and lit:
