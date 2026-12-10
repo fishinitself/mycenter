@@ -4,6 +4,7 @@ import json, os, shutil, subprocess, sys, time, unittest
 from unittest import mock
 
 import home  # noqa: F401  (first: the test home, before mycenter reads it)
+from home import ROOT
 from mycenter.settings import config, i18n
 from mycenter.rules import attention  # noqa: F401  (these register their config checks and conversions, as on the board)
 from mycenter.sources import lists, mail, tasks  # noqa: F401
@@ -258,6 +259,54 @@ class OnAndOff(unittest.TestCase):
                     mock.patch.object(prs.connections.github, "cli", lambda *a: "gh"), \
                     mock.patch.object(prs.connections.bitbucket, "conf", lambda *a: None):
                 self.assertEqual(prs.enabled(), on, sec)
+
+
+class ToldIsTrue(unittest.TestCase):
+    """docs/rules.md CFG-21: what Claude is told the board can do, it can do."""
+
+    def test_choices_names_what_it_covers(self):
+        import re
+        from mycenter.sources import choices
+        for kind in ("gmail", "exchange", "mail"):
+            r = choices.choices(kind)
+            self.assertEqual(r["items"], [])
+            self.assertIn("jira", r["unsupported"])
+        self.assertNotIn("unsupported", choices.choices("slack"))
+        for f in ("bin/mcconfig.py", "docs/configuration.md"):
+            with open(os.path.join(ROOT, f), encoding="utf-8") as fh:
+                text = re.sub(r"\s+", " ", fh.read())
+            told = re.search(r"sources: ([a-z, ]+?)[;)]", text)
+            self.assertEqual(set(told.group(1).replace(" ", "").split(",")), set(choices.SOURCES), f)
+            self.assertNotIn("Gmail labels", text, f)
+
+    def test_mail_rules_from_claude_are_refused(self):
+        from unittest import mock
+        from mycenter.settings import confgate
+        saved = {}
+        with mock.patch.object(confgate.cfgmod, "user_config", lambda: {}), \
+                mock.patch.object(confgate.cfgmod, "save_user_config", lambda c: saved.update(c)), \
+                mock.patch.object(confgate, "_write_hist", lambda *a, **k: "h1"), mock.patch.object(confgate, "_hist_files", lambda: ["x"]), \
+                mock.patch.object(confgate, "_catch_up", lambda: None):
+            for p in ({"mail": {"rules": [{"subject": "invoice", "action": "hide"}]}},
+                      {"lists": [{"title": "Mail", "preset": "mail", "mail_rules": []}]}):
+                with self.assertRaises(confgate.Refused) as e:
+                    confgate.patch(p, "hide invoices")
+                self.assertIn("robot_patterns", str(e.exception))
+            self.assertEqual(saved, {})
+            confgate.patch({"mail": {"robot_patterns": ["billing@"]}}, "billing is a robot")  # what works goes through
+            self.assertEqual(saved["mail"]["robot_patterns"], ["billing@"])
+            saved.clear()
+            confgate.patch({"mail": {"rules": [{"from": "x@y", "action": "noise"}]}}, "by hand", who="settings")
+            self.assertNotIn("rules", saved["mail"])  # not Claude: an old form is still read as before (converted)
+
+    def test_not_right_on_a_mail_tells_what_works(self):
+        import re
+        with open(os.path.join(ROOT, "static", "js", "i18n.js"), encoding="utf-8") as fh:
+            texts = re.findall(r'ruleCtxMail: "([^"]*)"', fh.read())
+        self.assertEqual(len(texts), 4)
+        for x in texts:
+            self.assertNotIn("mail.rules", x)
+            self.assertIn("robot_patterns", x)
 
 
 class ConfigProblems(unittest.TestCase):

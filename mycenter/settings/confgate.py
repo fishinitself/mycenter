@@ -195,6 +195,7 @@ KNOWN = set(cfgmod.DEFAULTS) | set(cfgmod.SOURCE_KINDS) | {"workspace", "task_pr
 # (cfg -> [{path, problem}]) and the conversions of their old forms (cfg -> cfg, as the board reads it).
 CHECKS: list = []
 CONVERSIONS: list = []
+REFUSALS: list = []  # a change from Claude (patch -> a reason, or None) that would be dropped by a conversion: refused (CFG-21)
 
 
 def check(f):
@@ -204,6 +205,11 @@ def check(f):
 
 def conversion(f):
     CONVERSIONS.append(f)
+    return f
+
+
+def refusal(f):
+    REFUSALS.append(f)
     return f
 
 
@@ -401,6 +407,10 @@ def _patch(p, why, base, who):
     old = cfgmod.user_config()
     if base and base != version(old):
         raise Conflict("the config changed since it was read; read it again")
+    if who == "claude":  # CFG-21: what the board would drop is refused, not saved as if it took
+        why_not = [r for r in (f(p) for f in REFUSALS) if r]
+        if why_not:
+            raise Refused("; ".join(why_not))
     new = restore(merge(redact(old), p), old)
     for k in cfgmod.NULL_OFF:  # CFG-19: {"github": null} switches GitHub off, as in the file, not back to its default
         if k in p and p[k] is None:
