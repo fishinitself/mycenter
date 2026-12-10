@@ -38,6 +38,8 @@ keeps it in the history and applies it at once.
   mcconfig.py undo [ID]                    take back change ID and only it (default: the latest); later changes stay;
                                            refused when a later change touched the same setting
   mcconfig.py rollback ID                  bring back the whole config as it was before change ID: later changes go too
+  mcconfig.py tool NAME [ARGS]             a config tool as the sessions' board tools call it (github_prs_read, ...), with
+                                           its arguments as a JSON object; the same functions as the commands above
 
 --port PORT and --home DIR (before the command) pick a board other than the default one.
 
@@ -180,6 +182,10 @@ def main(argv):
         out = call("history", {"limit": int(args[0]) if args else 20})
     elif cmd == "undo":
         out = call("undo", {"id": args[0] if args else None})
+    elif cmd == "tool":
+        if not args:
+            sys.exit("tool needs a name (github_prs_read, github_prs_preview, github_prs_apply, github_prs_test, source_test, board_explain, config_undo)")
+        out = call("tool", {"name": args[0], "args": json.loads(args[1]) if len(args) > 1 else {}})
     elif cmd == "rollback":
         if not args:
             sys.exit("rollback needs the change's ID (mcconfig.py history)")

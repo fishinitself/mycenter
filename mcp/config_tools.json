@@ -1,0 +1,206 @@
+[
+ {
+  "name": "github_prs_read",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "since": {
+     "type": "number",
+     "description": "An apply's saved_at: then status.fresh says whether the PRs were read with that change yet."
+    }
+   },
+   "required": [],
+   "additionalProperties": false
+  },
+  "description": "GitHub pull requests on the board: whether they are on, the searches in use and their defaults, the gh login, what the last read reported. Call it first when the user asks about GitHub PRs on the board."
+ },
+ {
+  "name": "github_prs_preview",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "on": {
+     "type": "boolean",
+     "description": "true: pull requests from GitHub on (it makes the prs section if there is none, so Bitbucket's come too when Bitbucket is connected); false: GitHub's off (prs.github false), Bitbucket's untouched. Setting a field below turns it on too."
+    },
+    "author_query": {
+     "type": [
+      "string",
+      "null"
+     ],
+     "description": "A GitHub search for my pull requests; null: back to the default (github_prs_read shows it); \"\": none."
+    },
+    "review_query": {
+     "type": [
+      "string",
+      "null"
+     ],
+     "description": "A GitHub search for pull requests waiting for my review; null: back to the default (github_prs_read shows it); \"\": none."
+    },
+    "reviewed_query": {
+     "type": [
+      "string",
+      "null"
+     ],
+     "description": "A GitHub search for pull requests I reviewed that are still open (they come back when they wait for me again); null: back to the default (github_prs_read shows it); \"\": none."
+    },
+    "interval": {
+     "type": [
+      "integer",
+      "null"
+     ],
+     "minimum": 60,
+     "description": "Seconds between GitHub reads (GitHub's GraphQL budget is shared with all gh use); null: the default."
+    }
+   },
+   "required": [],
+   "additionalProperties": false
+  },
+  "description": "What a change of GitHub PRs would do, nothing saved: the merge patch, the Radar rows that would leave and come, and what each search finds now (count, first titles). Show it to the user before apply."
+ },
+ {
+  "name": "github_prs_apply",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "on": {
+     "type": "boolean",
+     "description": "true: pull requests from GitHub on (it makes the prs section if there is none, so Bitbucket's come too when Bitbucket is connected); false: GitHub's off (prs.github false), Bitbucket's untouched. Setting a field below turns it on too."
+    },
+    "author_query": {
+     "type": [
+      "string",
+      "null"
+     ],
+     "description": "A GitHub search for my pull requests; null: back to the default (github_prs_read shows it); \"\": none."
+    },
+    "review_query": {
+     "type": [
+      "string",
+      "null"
+     ],
+     "description": "A GitHub search for pull requests waiting for my review; null: back to the default (github_prs_read shows it); \"\": none."
+    },
+    "reviewed_query": {
+     "type": [
+      "string",
+      "null"
+     ],
+     "description": "A GitHub search for pull requests I reviewed that are still open (they come back when they wait for me again); null: back to the default (github_prs_read shows it); \"\": none."
+    },
+    "interval": {
+     "type": [
+      "integer",
+      "null"
+     ],
+     "minimum": 60,
+     "description": "Seconds between GitHub reads (GitHub's GraphQL budget is shared with all gh use); null: the default."
+    },
+    "base_version": {
+     "type": "string",
+     "description": "The version github_prs_read gave: refused if the config changed since."
+    },
+    "why": {
+     "type": "string",
+     "description": "The reason in the user's words; the history shows it."
+    }
+   },
+   "required": [
+    "base_version",
+    "why"
+   ],
+   "additionalProperties": false
+  },
+  "description": "Write a change of GitHub PRs: one change in the config's history (config_undo takes it back). Returns its id and saved_at; then github_prs_read with since=saved_at shows the first read with it."
+ },
+ {
+  "name": "github_prs_test",
+  "inputSchema": {
+   "type": "object",
+   "properties": {},
+   "required": [],
+   "additionalProperties": false
+  },
+  "description": "Check GitHub PRs now: gh's login, and what each search in use finds (count, first titles, or the error)."
+ },
+ {
+  "name": "source_test",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "kind": {
+     "type": "string",
+     "enum": [
+      "bitbucket",
+      "exchange",
+      "github",
+      "gmail",
+      "ical",
+      "jira",
+      "linear",
+      "slack",
+      "teamcity",
+      "list",
+      "dir"
+     ]
+    },
+    "url": {
+     "type": "string",
+     "description": "Which instance, when there are several."
+    }
+   },
+   "required": [
+    "kind"
+   ],
+   "additionalProperties": false
+  },
+  "description": "Check a source's connection with the saved config, as Settings' Check does."
+ },
+ {
+  "name": "board_explain",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "source": {
+     "type": "string",
+     "enum": [
+      "issue",
+      "jira",
+      "linear",
+      "list",
+      "mail",
+      "pr",
+      "slack"
+     ]
+    },
+    "text": {
+     "type": "string",
+     "description": "A key, a URL, or a part of the title, sender or text."
+    }
+   },
+   "required": [
+    "source",
+    "text"
+   ],
+   "additionalProperties": false
+  },
+  "description": "Why an item is where it is on the board: its facts, the rule that decided, and the settings that would move it."
+ },
+ {
+  "name": "config_undo",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "change_id": {
+     "type": "string",
+     "description": "The id an apply returned, or one from the history."
+    }
+   },
+   "required": [
+    "change_id"
+   ],
+   "additionalProperties": false
+  },
+  "description": "Take back one change of the config and only it; later changes stay. Refused when a later change touched the same setting."
+ }
+]

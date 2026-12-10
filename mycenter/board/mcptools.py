@@ -1,6 +1,7 @@
 """MCP-1..MCP-5: what the sessions ask the board through the plugin's tool server (mcp/board.py), and what they tell
 it. The tool server is a thin client: it sends its parent processes and the call here, and the answer is decided here,
 from the same state the cards show, so a fix reaches the sessions already running."""
+import json
 import re, time
 
 from mycenter.board import radar, sessionops, views
@@ -116,6 +117,11 @@ def waits_for_me(live, top, now):
 def call(tool, b):
     """A tool call from a session: {pids, args} -> {text}."""
     args = b.get("args") or {}
+    from . import cfgtools
+    if tool == "_tools":  # MCP-8: the config tools with their registries' values as of now, for the tool server's list
+        return {"text": json.dumps(cfgtools.tools())}
+    if tool in {t["name"] for t in cfgtools.tools()}:
+        return {"text": cfgtools.text(tool, args)}
     st = views.state()
     live, now = st["live"], time.time()
     me = caller(b.get("pids"), live)

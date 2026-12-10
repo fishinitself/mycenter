@@ -24,7 +24,8 @@ class ToolServer(unittest.TestCase):
         self.assertIn("tools", r["capabilities"])
         self.assertTrue(re.search(r"\bonce\b", r["instructions"]) and "before" in r["instructions"] and "not for every key" in r["instructions"])
         names = [x["name"] for x in client.handle({"jsonrpc": "2.0", "id": 2, "method": "tools/list"})["result"]["tools"]]
-        self.assertEqual(names, ["who_works_on", "go_to_session", "what_waits_for_me", "take_key"])
+        self.assertEqual(names[:4], ["who_works_on", "go_to_session", "what_waits_for_me", "take_key"])
+        self.assertEqual(names[4:], [t["name"] for t in client.config_tools(lambda n, a: "")])  # MCP-8: the copy, the board away
         self.assertIsNone(client.handle({"jsonrpc": "2.0", "method": "notifications/initialized"}))
         self.assertIn("error", client.handle({"jsonrpc": "2.0", "id": 3, "method": "nope"}))
 
@@ -63,6 +64,75 @@ class ToolServer(unittest.TestCase):
         self.assertEqual(p[0], os.getppid())
 
 
+class ConfigTools(unittest.TestCase):
+    """MCP-8: the settings as typed tools: the schema from the registries, checked at each call; GitHub PRs first."""
+
+    def setUp(self):
+        from mycenter.settings import config
+        self.saved = config.user_config()
+
+    def tearDown(self):
+        from mycenter.settings import config
+        config.save_user_config(self.saved)
+
+    def test_the_copy_is_the_boards_list(self):  # the registries and the tool server's copy agree
+        from mycenter.board import cfgtools, configure
+        live = cfgtools.tools()
+        with open(os.path.join(ROOT, "mcp", "config_tools.json")) as f:
+            self.assertEqual(json.load(f), live, "mcp/config_tools.json differs from cfgtools.tools(): write it again from the board")
+        enum = lambda n, k: next(t for t in live if t["name"] == n)["inputSchema"]["properties"][k]["enum"]
+        self.assertEqual(enum("source_test", "kind"), configure.test_kinds())
+        self.assertEqual(enum("board_explain", "source"), sorted(configure.EXPLAINERS))
+
+    def test_the_board_lists_them_live(self):
+        from mycenter.board import cfgtools, mcptools
+        got = json.loads(mcptools.call("_tools", {"args": {}})["text"])
+        self.assertEqual([t["name"] for t in got], [t["name"] for t in cfgtools.tools()])
+        self.assertEqual(client.config_tools(lambda n, a: json.dumps(got)), got)
+
+    def test_a_call_is_checked_against_its_schema(self):
+        from mycenter.board import cfgtools
+        bad = lambda n, a: cfgtools.call(n, a).get("error") or ""
+        self.assertIn("must be one of", bad("source_test", {"kind": "gitlab"}))
+        self.assertIn("is required", bad("github_prs_apply", {"on": True}))
+        self.assertIn("at least 60", bad("github_prs_preview", {"interval": 5}))
+        self.assertIn("not an argument", bad("github_prs_read", {"token": "x"}))
+        self.assertIn("must be boolean", bad("github_prs_preview", {"on": "yes"}))
+        self.assertIn("unknown tool", bad("nope", {}))
+
+    def test_github_prs_apply_read_and_undo(self):
+        from unittest import mock
+        from mycenter.board import cfgtools
+        from mycenter.settings import config, confgate
+        from mycenter.sources import feed
+        confgate.patch({"prs": None}, "clean")
+        with mock.patch.object(feed, "refresh_all"):
+            v = cfgtools.call("github_prs_read", {})["version"]
+            r = cfgtools.call("github_prs_apply", {"on": True, "base_version": v, "why": "PRs on the Radar"})
+            self.assertEqual(r["patch"], {"prs": {"github": {}}})
+            self.assertEqual(config.user_config()["prs"], {"github": {}})
+            self.assertIn("error", cfgtools.call("github_prs_apply", {"on": False, "base_version": v, "why": "stale"}))  # a stale version
+            v2 = cfgtools.call("github_prs_read", {})["version"]
+            r2 = cfgtools.call("github_prs_apply", {"review_query": "is:pr is:open review-requested:@me org:o", "base_version": v2, "why": "only o"})
+            self.assertEqual(config.user_config()["prs"]["github"]["review_query"], "is:pr is:open review-requested:@me org:o")
+            self.assertIn("error", cfgtools.call("github_prs_apply", {"on": False, "interval": 90, "base_version": "x", "why": "y"}))
+            self.assertEqual(cfgtools.call("github_prs_apply", {"on": True, "base_version": cfgtools.call("github_prs_read", {})["version"], "why": "on"})["note"][:15], "nothing changes")
+            v3 = cfgtools.call("github_prs_read", {})["version"]
+            cfgtools.call("github_prs_apply", {"on": False, "base_version": v3, "why": "off"})
+            self.assertIs(config.user_config()["prs"]["github"], False)
+            cfgtools.call("config_undo", {"change_id": r2["id"]})  # the search goes back; GitHub off stays
+            self.assertIs(config.user_config()["prs"]["github"], False)
+        rd = cfgtools.call("github_prs_read", {})
+        self.assertEqual(rd["defaults"], cfgtools.GH_DEFAULTS)
+        self.assertEqual(rd["github"], False)
+
+    def test_the_cli_runs_the_same(self):
+        from unittest import mock
+        from mycenter.board import cfgtools, configure
+        with mock.patch.object(cfgtools, "call", lambda n, a: {"called": [n, a]}):
+            self.assertEqual(configure.cc_call("tool", {"name": "github_prs_read", "args": {"since": 1}}), {"called": ["github_prs_read", {"since": 1}]})
+
+
 class Permission(unittest.TestCase):
     def test_the_plugin_allows_its_own_tools(self):  # MCP-1: no permission prompt
         with open(os.path.join(ROOT, ".claude-plugin", "plugin.json")) as f:
@@ -71,11 +141,24 @@ class Permission(unittest.TestCase):
         self.assertFalse(os.path.exists(os.path.join(ROOT, ".mcp.json")))  # the plugin's root is the repository's: a session there would load it too
         with open(os.path.join(ROOT, "hooks", "hooks.json")) as f:
             matchers = [h["matcher"] for h in json.load(f)["hooks"]["PreToolUse"] if "allow.py" in json.dumps(h)]
-        names = [f"mcp__plugin_{plugin}_{s}__{t['name']}" for s in servers for t in client.TOOLS]
+        names = [f"mcp__plugin_{plugin}_{s}__{t['name']}" for s in servers for t in client.TOOLS + client.config_tools(lambda n, a: "")]
         self.assertTrue(names and all(any(re.fullmatch(m, n) for m in matchers) for n in names), (names, matchers))
         self.assertFalse(any(re.fullmatch(m, "mcp__plugin_other_board__x") or re.fullmatch(m, "Bash") for m in matchers))
-        out = json.loads(subprocess.run([sys.executable, os.path.join(ROOT, "hooks", "allow.py")], capture_output=True, text=True, timeout=10).stdout)
-        self.assertEqual(out["hookSpecificOutput"]["permissionDecision"], "allow")
+        hook = lambda name: subprocess.run([sys.executable, os.path.join(ROOT, "hooks", "allow.py")], input=json.dumps({"tool_name": name}),
+                                           capture_output=True, text=True, timeout=10).stdout
+        for n in names:
+            writes = n.rsplit("__", 1)[-1] in ("github_prs_apply", "config_undo")
+            if writes:  # MCP-8: a config write asks the user outside the skills
+                self.assertEqual(hook(n).strip(), "", n)
+            else:
+                self.assertEqual(json.loads(hook(n))["hookSpecificOutput"]["permissionDecision"], "allow", n)
+        allow = load("hooks/allow.py", "mc_allow")
+        from mycenter.board import cfgtools
+        self.assertEqual(set(allow.WRITES), set(cfgtools.WRITES))
+        for skill in ("configure", "onboard"):  # the skills allow the writes
+            with open(os.path.join(ROOT, "skills", skill, "SKILL.md")) as f:
+                head = f.read().split("---")[1]
+            self.assertTrue(all(f"mcp__plugin_{plugin}_board__{w}" in head for w in cfgtools.WRITES), skill)
 
 
 def sess(sid, pid, name, roots, code="ready", tty="/dev/ttys001", app_id=None):

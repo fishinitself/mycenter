@@ -2,7 +2,7 @@
 name: onboard
 description: First setup of the MY CENTER board. Start with the user's language, then ask what they want to see in Radar first. Suggest sources based on this computer and past Claude sessions, connect and check the sources the user chooses, then offer more setup. Use when the board has no sources yet or the user asks to set the board up from scratch.
 argument-hint: "[anything to start with]"
-allowed-tools: Bash(python3 ${CLAUDE_PLUGIN_ROOT}/bin/mcconfig.py *), Bash(gh auth status*), Read(/${CLAUDE_PLUGIN_ROOT}/**), mcp__plugin_mycenter_board__what_waits_for_me
+allowed-tools: Bash(python3 ${CLAUDE_PLUGIN_ROOT}/bin/mcconfig.py *), Bash(gh auth status*), Read(/${CLAUDE_PLUGIN_ROOT}/**), mcp__plugin_mycenter_board__what_waits_for_me, mcp__plugin_mycenter_board__github_prs_read, mcp__plugin_mycenter_board__github_prs_preview, mcp__plugin_mycenter_board__github_prs_apply, mcp__plugin_mycenter_board__github_prs_test, mcp__plugin_mycenter_board__source_test, mcp__plugin_mycenter_board__board_explain, mcp__plugin_mycenter_board__config_undo
 ---
 
 # First setup of the MY CENTER board
@@ -76,7 +76,8 @@ Then switch on what they feed:
 
 **When `gh` already works** (discover shows it logged in) and no Bitbucket host was seen, there is nothing to choose:
 ask one question, "GitHub is available as <login>. Turn on PRs in Radar?" (Yes, recommended · Not now), and on yes
-switch PRs on. Offer Bitbucket only when discover saw a Bitbucket host or the user names one.
+switch them on with the board's tools: `github_prs_read` for the `version`, `github_prs_apply` with `on` true, then
+`github_prs_read` with `since` its `saved_at`. Offer Bitbucket only when discover saw a Bitbucket host or the user names one.
 
 - **GitHub**: through `gh` (`gh auth status`). Nothing to store.
 - **Bitbucket** (Server/Data Center): the login and a personal access token (Profile → Manage account → HTTP access tokens; read is enough). `schema bitbucket`.

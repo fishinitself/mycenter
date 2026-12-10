@@ -200,6 +200,47 @@ def workspace_info():
     return {"roots": roots, "remembered": remembered}
 
 
+def do_patch(patch, why, base=None):
+    """A change from Claude (mcconfig patch, the config tools): checked, kept in the history, read by the sources now."""
+    r = confgate.patch(patch, why or "", base=base)
+    saved = time.time()  # CFG-22: a read that begins after this one uses the change
+    feed.refresh_all()  # take the change into account now, not at the next poll
+    return {**r, "saved_at": saved}
+
+
+def test_kinds():
+    """What a connection check knows (mcconfig test, the source_test tool): the connections, a list, a folder."""
+    return sorted(connections.KINDS) + ["list", "dir"]
+
+
+def do_test(kind, url=None, index=0):
+    inst = config.sources(kind)
+    if url:
+        inst = [x for x in inst if x.get("url") == url]
+    i = int(index or 0)
+    if not inst or i >= len(inst):
+        return {"ok": False, "detail": f"no switched-on {kind} source" + (f" with url {url}" if url else "")}
+    return settings_test(kind, inst[i])
+
+
+EXPLAINERS = {  # why an item is where it is, per source (mcconfig explain-*, the board_explain tool)
+    "pr": lambda q, n: prs.explain(q, n), "jira": lambda q, n: lists.explain(q, n),  # Jira news is the "Jira" list
+    "issue": lambda q, n: lists.explain(q, n),  # GitHub issues is the "GitHub" list
+    "slack": lambda q, n: slack.explain(q, n), "linear": lambda q, n: linear.explain(q, n),
+    "list": lambda q, n: lists.explain(q, n), "mail": lambda q, n: mail.explain(q, n)}
+
+
+def do_explain(source, text, limit=10):
+    return {source: EXPLAINERS[source](text or "", int(limit or 10))}
+
+
+def do_undo(hid, whole=False):
+    """CFG-20: undo takes back one change; rollback (whole), the whole config as it was before it."""
+    r = confgate.rollback(hid) if whole else confgate.undo(hid)
+    feed.refresh_all()
+    return r
+
+
 def cc_call(p, b):
     """The config tools for Claude (/api/cc/...): the config with secrets hidden, a checked change kept in history,
     connection tests, why a mail is where it is, what the sources report, undo."""
@@ -207,10 +248,10 @@ def cc_call(p, b):
         cfg = config.user_config()
         return {"version": confgate.version(cfg), "path": config.PATH, "config": confgate.redact(cfg), "problems": confgate.validate(cfg)}
     if p == "patch":
-        r = confgate.patch(b.get("patch"), b.get("why") or "", base=b.get("base"))
-        saved = time.time()  # CFG-22: a read that begins after this one uses the change
-        feed.refresh_all()  # take the change into account now, not at the next poll
-        return {**r, "saved_at": saved}
+        return do_patch(b.get("patch"), b.get("why") or "", base=b.get("base"))
+    if p == "tool":  # #112: a config tool by name, as the sessions' MCP tools call it (mcconfig tool)
+        from . import cfgtools
+        return cfgtools.call(b.get("name") or "", b.get("args") or {})
     if p == "validate":
         return {"problems": confgate.validate()}
     if p == "preview-attention":  # what candidate attention rules would move, before they are written
@@ -239,29 +280,10 @@ def cc_call(p, b):
     if p == "choices":  # criteria the user already set up in the sources (filters, boards, labels...), to pick from
         return choices.choices(b.get("source") or None)
     if p == "test":
-        kind = b.get("kind")
-        inst = config.sources(kind)
-        if b.get("url"):
-            inst = [x for x in inst if x.get("url") == b["url"]]
-        i = int(b.get("index") or 0)
-        if not inst or i >= len(inst):
-            return {"ok": False, "detail": f"no switched-on {kind} source" + (f" with url {b['url']}" if b.get("url") else "")}
-        return settings_test(kind, inst[i])
+        return do_test(b.get("kind"), b.get("url"), b.get("index"))
     if p == "explain":
-        n = int(b.get("limit") or 10)
-        if "pr" in b:
-            return {"pr": prs.explain(b["pr"], n)}
-        if "jira" in b:
-            return {"jira": lists.explain(b["jira"], n)}  # Jira news is the "Jira" list
-        if "issue" in b:
-            return {"issue": lists.explain(b["issue"], n)}  # GitHub issues is the "GitHub" list
-        if "slack" in b:
-            return {"slack": slack.explain(b["slack"], n)}
-        if "linear" in b:
-            return {"linear": linear.explain(b["linear"], n)}
-        if "list" in b:
-            return {"list": lists.explain(b["list"], n)}
-        return {"mail": mail.explain(b.get("mail") or "", n)}
+        src = next((k for k in EXPLAINERS if k in b and k != "mail"), "mail")
+        return do_explain(src, b.get(src) or "", b.get("limit"))
     if p == "status":
         return feed.status(b.get("since"))
     if p == "schema":  # the reference: the index of sections, or one section (docs/rules.md CFG-5)
@@ -271,9 +293,7 @@ def cc_call(p, b):
     if p == "session":  # a Claude session that configures the board, started from the page with its context
         return {"sid": configure_session(b.get("text") or "", b.get("context") or "", b.get("lang") or "en", bool(b.get("onboard")))}
     if p in ("undo", "rollback"):  # CFG-20: undo takes back one change; rollback, the whole config as it was before it
-        r = confgate.undo(b.get("id")) if p == "undo" else confgate.rollback(b.get("id"))
-        feed.refresh_all()
-        return r
+        return do_undo(b.get("id"), whole=p == "rollback")
     return None
 
 
