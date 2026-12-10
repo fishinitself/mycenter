@@ -282,7 +282,6 @@ class ToldIsTrue(unittest.TestCase):
     def test_mail_rules_from_claude_are_refused(self):
         from unittest import mock
         from mycenter.settings import confgate
-        from mycenter.sources import mail  # noqa: F401  (registers its refusal)
         saved = {}
         with mock.patch.object(confgate.cfgmod, "user_config", lambda: {}), \
                 mock.patch.object(confgate.cfgmod, "save_user_config", lambda c: saved.update(c)), \
