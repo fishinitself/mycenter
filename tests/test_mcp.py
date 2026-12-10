@@ -166,6 +166,46 @@ class ConfigTools(unittest.TestCase):
         self.assertNotIn("plain-value", text)
         self.assertIn("keychain:NAME", text)
 
+    def test_a_list_by_its_title(self):
+        from unittest import mock
+        from mycenter.board import cfgtools, preview
+        from mycenter.settings import config, confgate
+        from mycenter.sources import choices, feed, lists
+        self.assertEqual(set(lists.SOURCES) - set(cfgtools.MATCH), set())  # every source a list reads has its match field
+        enum = next(t for t in cfgtools.tools() if t["name"] == "list_choices")["inputSchema"]["properties"]["source"]["enum"]
+        self.assertEqual(enum, sorted(choices.SOURCES))
+        jira = {"title": "Jira", "preset": "jira", "match": {"jira": "assignee = currentUser()"}, "rules": [{"to": "waits"}]}
+        confgate.patch({"lists": [jira, {"title": "OOM", "match": {"jira": "text ~ OOM"}}]}, "two lists")
+        err = lambda a: cfgtools.call("list_preview", a).get("error") or ""
+        self.assertIn("rules[0].to is required", err({"title": "OOM", "list": {"rules": [{"verdict": "waits"}]}}))
+        self.assertIn("match.jql is not an argument", err({"title": "OOM", "list": {"match": {"jql": "x"}}}))
+        self.assertIn("news.new must be boolean", err({"title": "OOM", "list": {"news": {"new": "yes"}}}))
+        self.assertIn("needs a match", err({"title": "New", "list": {"about": "x"}}))
+        with mock.patch.object(lists, "preview", lambda l: {"github": {"count": 2, "titles": ["r#1 a", "r#2 b"]}}), \
+                mock.patch.object(preview, "board_diff", lambda p: {"radar": {"n_leave": 0, "n_come": 0}, "lists": [x["title"] for x in p["lists"]]}):
+            pv = cfgtools.call("list_preview", {"title": "Java 17", "list": {"match": {"github": "OOM java17 org:o"}}})
+        self.assertEqual(pv["found"]["github"]["count"], 2)
+        self.assertEqual(pv["board"]["lists"], ["Jira", "OOM", "Java 17"])
+        with mock.patch.object(feed, "refresh_all"):
+            v = cfgtools.call("lists_read", {})["version"]
+            made = cfgtools.call("list_apply", {"title": "Java 17", "list": {"match": {"github": "OOM java17 org:o"}, "news": {"new": True}}, "base_version": v, "why": "watch OOM"})
+            self.assertEqual(made["made"], "Java 17")
+            v = cfgtools.call("lists_read", {})["version"]
+            cfgtools.call("list_apply", {"title": "OOM", "list": {"title": "OOM (old)", "match": {"slack": "OOM"}}, "base_version": v, "why": "rename"})
+            got = config.user_config()["lists"]
+            self.assertEqual([x["title"] for x in got], ["Jira", "OOM (old)", "Java 17"])
+            self.assertEqual(got[1]["match"], {"jira": "text ~ OOM", "slack": "OOM"})  # merged into it
+            v = cfgtools.call("lists_read", {})["version"]
+            self.assertIn("built-in", cfgtools.call("list_apply", {"title": "Jira", "list": {"match": {"jira": "x"}}, "base_version": v, "why": "no"})["error"])
+            self.assertIn("another list", cfgtools.call("list_apply", {"title": "Java 17", "list": {"title": "Jira"}, "base_version": v, "why": "no"})["error"])
+            gone = cfgtools.call("list_apply", {"title": "Java 17", "remove": True, "base_version": v, "why": "done"})
+            self.assertEqual([x["title"] for x in config.user_config()["lists"]], ["Jira", "OOM (old)"])
+            cfgtools.call("config_undo", {"change_id": gone["id"]})
+            self.assertEqual([x["title"] for x in config.user_config()["lists"]], ["Jira", "OOM (old)", "Java 17"])
+        one = cfgtools.call("lists_read", {"title": "Java 17"})
+        self.assertEqual(one["list"]["news"], {"new": True})
+        self.assertIn("titles", cfgtools.call("lists_read", {"title": "Nope"}))
+
     def test_the_cli_runs_the_same(self):
         from unittest import mock
         from mycenter.board import cfgtools, configure
