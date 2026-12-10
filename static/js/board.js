@@ -601,8 +601,33 @@ function pageBack(now = Date.now()) {
   BACK.away = 0;
   if (!was || now - was < AWAY_MIN || now - BACK.at < BACK_GAP) return false;
   BACK.at = now;
-  api("/api/refresh", {}).catch(() => {});  // the page follows the new reads by followSources
+  checkSources(false);  // the page follows the new reads by followSources
   return true;
+}
+// RAD-19: the header's ↻ checks every source. It spins until each source on has finished a read that began after the
+// check was asked (a read already going then does not count), not for a set time; one still out after CHECK_MAX is
+// named, when the user asked. Its tip: each source, when it was read last, and whether that read failed.
+const CHECK = {at: 0, t0: 0, asked: false}, CHECK_MAX = 120000;
+let SOURCES = [];
+const srcName = s => t("src_" + s.name) === "src_" + s.name ? s.name : t("src_" + s.name);
+async function checkSources(asked = true) {
+  if (CHECK.at && asked) return;  // one check at a time
+  const r = await api("/api/refresh", {}).catch(x => { if (asked) toast(x.message); return null; });
+  if (!r) return showCheck();
+  Object.assign(CHECK, {at: r.at || Date.now() / 1000, t0: Date.now(), asked: asked || CHECK.asked});
+  showCheck();
+}
+function showCheck(src = SOURCES, now = Date.now()) {
+  const out = CHECK.at ? src.filter(s => (s.began || 0) < CHECK.at) : [];
+  if (CHECK.at && (!out.length || now - CHECK.t0 > CHECK_MAX)) {
+    if (out.length && CHECK.asked) toast(t("checkLate", out.map(srcName).join(", ")));
+    Object.assign(CHECK, {at: 0, t0: 0, asked: false});
+  }
+  const busy = !!CHECK.at, hm = at => new Date(at * 1000).toLocaleTimeString(LANG, {hour: "2-digit", minute: "2-digit"});
+  const line = s => srcName(s) + ": " + (busy && out.includes(s) ? t("checkNow") : (s.ts ? hm(s.ts) : t("checkNever")) + (s.failed ? ", " + t("checkFailed") : ""));
+  const b = $("bCheck");
+  if (b) { b.classList.toggle("spinning", busy); b.title = [t(busy ? "checkBusy" : "checkSrc"), ...src.map(line)].join("\n"); }
+  return busy;
 }
 addEventListener("blur", () => pageAway()); addEventListener("focus", () => pageBack());
 document.addEventListener("visibilitychange", () => document.hidden ? pageAway() : pageBack());
@@ -613,6 +638,7 @@ async function refresh() {
     RECAPS = new Map((d.recaps || []).map(x => [x.sid, x]));  // REC-5: the cards show them
     if (!refresh.local) {
       followSources(d.radar && d.radar.sources);
+      SOURCES = (d.radar && d.radar.sources) || []; showCheck();
       cfgBanner(d.cfg_change);
       updBanner(d.update);
       const cp = d.cfg_problems || [];  // the config file's problems (a hand edit too): shown with the sources' errors

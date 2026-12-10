@@ -5,7 +5,7 @@ A feed module keeps its own state and snapshot; what every feed does alike lives
 from the feed's config section, "poll now", and the list of feeds the server starts, refreshes after a config
 change and reports on (mcconfig.py status).
 """
-import threading, traceback
+import threading, time, traceback
 
 _feeds = []
 
@@ -19,6 +19,7 @@ class Feed:
         self.name, self.poll, self.enabled, self.snapshot, self.rules = name, poll, enabled, snapshot, rules
         self.default, self.minimum, self.on_refresh, self.generic = interval, minimum, on_refresh, generic
         self._wake = threading.Event()
+        self.began = 0.0  # when the last finished read began, failed or not (RAD-19: a check waits for one begun after it)
 
     def interval(self):
         try:
@@ -31,7 +32,11 @@ class Feed:
         while True:
             try:
                 if self.enabled():
-                    self.poll()
+                    t0 = time.time()
+                    try:
+                        self.poll()
+                    finally:
+                        self.began = t0
             except Exception:
                 traceback.print_exc()
             self._wake.wait(self.interval())

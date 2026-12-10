@@ -323,6 +323,22 @@ try {
     ({loadPrs, loadMail, loadCal, loadFeeds, api} = keep); Object.assign(BACK, keep.BACK);
     return [n, loads, [short, back, soon, again, stay].join(), calls.join()].join("|"); })()`, "the page follows the sources");
   if (fresh !== "0,2,0|prs,feeds|false,true,false,true,false|/api/refresh,/api/refresh") errors.push("the page follows the sources (RAD-18): " + fresh);
+  // RAD-19: the header's ↻ spins until each source has finished a read begun after the check (one going then does not
+  // count), names the late ones when asked; its tip lists each source with its last read and failure
+  const chk = await ev(`(async () => {
+    const keep = {api, toast, CHECK: {at: 0, t0: 0, asked: false}, SOURCES}, toasts = [], b = $("bCheck");
+    api = () => Promise.resolve({at: 100}); toast = m => toasts.push(m);
+    const src = began => [{name: "prs", ts: 90, began: 85, failed: false}, {name: "mail", ts: 95, began, failed: true}];
+    const inHeader = !!b && b.parentElement.tagName === "HEADER" && !document.querySelector(".ibhead #bCheck, #ibRefresh");
+    SOURCES = src(85); await checkSources();
+    const s1 = [b.classList.contains("spinning"), b.title.split("\\n").length].join();
+    const s2 = showCheck([{...src(85)[0], began: 101}, src(99)[1]]);
+    const s3 = showCheck([{...src(85)[0], began: 101}, src(102)[1]]);
+    SOURCES = src(85); await checkSources(); CHECK.t0 = Date.now() - 200000; const s4 = showCheck(src(85));
+    const tip = b.title;
+    ({api, toast} = keep); Object.assign(CHECK, keep.CHECK); SOURCES = keep.SOURCES; showCheck();
+    return [inHeader, s1, s2, s3, s4, toasts.length, /Mail|Почта/.test(toasts[0] || ""), tip.split("\\n").length].join("|"); })()`, "check sources");
+  if (chk !== "true|true,3|true|false|false|1|true|3") errors.push("check sources (RAD-19): " + chk);
   // REC-8: the recap of the terminal's current tab is framed as its card; the terminal in front: the others fade;
   // not in front: a lighter frame, nothing fades; no session in that tab: nothing marked
   const rcFront = await ev(`(() => {

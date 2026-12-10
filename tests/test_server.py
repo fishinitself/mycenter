@@ -53,7 +53,10 @@ class Server(unittest.TestCase):
             return json.load(r)
 
     def test_refresh_is_one_call_for_every_feed(self):
-        self.assertEqual(self.post("/api/refresh", {}), {"ok": True})  # the ↻ of "Waiting for me"
+        t0 = time.time()  # RAD-19: the header's ↻; at: when it was asked, a read begun after it is fresh
+        r = self.post("/api/refresh", {})
+        self.assertEqual(r["ok"], True)
+        self.assertTrue(t0 <= r["at"] <= time.time())
         with self.assertRaises(urllib.error.HTTPError):
             self.post("/api/refresh", {}, token=False)
 
