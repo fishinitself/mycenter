@@ -78,7 +78,7 @@ class ConfigTools(unittest.TestCase):
     def test_the_copy_is_the_boards_list(self):  # the registries and the tool server's copy agree
         from mycenter.board import cfgtools, configure
         live = cfgtools.tools()
-        with open(os.path.join(ROOT, "mcp", "config_tools.json")) as f:
+        with open(os.path.join(ROOT, "mcp", "config_tools.json"), encoding="utf-8") as f:
             self.assertEqual(json.load(f), live, "mcp/config_tools.json differs from cfgtools.tools(): write it again from the board")
         enum = lambda n, k: next(t for t in live if t["name"] == n)["inputSchema"]["properties"][k]["enum"]
         self.assertEqual(enum("source_test", "kind"), configure.test_kinds())
@@ -156,7 +156,7 @@ class Permission(unittest.TestCase):
         from mycenter.board import cfgtools
         self.assertEqual(set(allow.WRITES), set(cfgtools.WRITES))
         for skill in ("configure", "onboard"):  # the skills allow the writes
-            with open(os.path.join(ROOT, "skills", skill, "SKILL.md")) as f:
+            with open(os.path.join(ROOT, "skills", skill, "SKILL.md"), encoding="utf-8") as f:
                 head = f.read().split("---")[1]
             self.assertTrue(all(f"mcp__plugin_{plugin}_board__{w}" in head for w in cfgtools.WRITES), skill)
 

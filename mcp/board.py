@@ -42,7 +42,7 @@ def config_tools(ask=None):
             return got
     except Exception:
         pass
-    with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "config_tools.json")) as f:
+    with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "config_tools.json"), encoding="utf-8") as f:
         return json.load(f)
 
 
