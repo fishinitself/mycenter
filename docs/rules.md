@@ -269,7 +269,7 @@ MCP-6. **What was done before:** to a session that does not work on the key yet,
 MCP-7. **What waits for me:** when the user asks, the live sessions that wait for the user, then what the Radar's
        top holds (RAD-14): meetings, pull requests, mail, the lists' items that wait, less what the user marked seen
        (M-9); each with its title and link, and the live session that works on it, if one does (M-1).
-MCP-8. **The settings as typed tools** (#112), one capability at a time: GitHub and Bitbucket pull requests, then the lists (one list by its title; the others stay): read, preview,
+MCP-8. **The settings as typed tools** (#112), one capability at a time: GitHub and Bitbucket pull requests, then the lists and the Tasks groups (one by its title; the others stay): read, preview,
        apply with the version it read, test, and with them a source's check, why an item is where it is, and undo of
        one change. A tool's schema is the contract: its fields' types, what null means, and the values a registry of
        the board allows (the checks it knows, the sources it explains), filled from the registries when the session

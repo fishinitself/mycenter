@@ -783,6 +783,328 @@
   "description": "Write one list: the merge patch on it (a new list with a title not there), or its removal; the other lists stay as they are. One change in the history (config_undo takes it back)."
  },
  {
+  "name": "tasks_read",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "title": {
+     "type": "string",
+     "description": "One group in full; without it, every group in short."
+    }
+   },
+   "required": [],
+   "additionalProperties": false
+  },
+  "description": "The groups of the Tasks window (the user's issues, sprints, projects to start sessions from), in their order, and the trackers a group can read."
+ },
+ {
+  "name": "task_group_preview",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "title": {
+     "type": "string",
+     "description": "The group's title (in any language it has; a new one for a new group)."
+    },
+    "group": {
+     "type": "object",
+     "additionalProperties": false,
+     "description": "A merge patch on the group: a field null removes it.",
+     "properties": {
+      "title": {
+       "type": [
+        "string",
+        "object"
+       ],
+       "description": "A new name: a text, or {language: text}; {sprint} in it is the sprint's name"
+      },
+      "source": {
+       "type": "string",
+       "enum": [
+        "github",
+        "jira",
+        "linear"
+       ],
+       "description": "Which tracker the group reads"
+      },
+      "show": {
+       "type": "string",
+       "enum": [
+        "created",
+        "custom",
+        "following",
+        "mine",
+        "project",
+        "sprint"
+       ],
+       "description": "jira: mine, sprint, following, created, custom; github: mine, sprint, project, following, created, custom; linear: mine, sprint, following, created. mine: my open issues; sprint: a Jira board's active sprint, a Linear team's cycle, a GitHub project's iteration; project: a GitHub project's items; custom: its own query"
+      },
+      "instance": {
+       "type": [
+        "string",
+        "null"
+       ],
+       "description": "Jira: which instance (its host, as in Sources); Linear: the workspace"
+      },
+      "board": {
+       "type": [
+        "integer",
+        "null"
+       ],
+       "description": "Jira: the board whose active sprint sprint shows (list_choices jira offers them)"
+      },
+      "team": {
+       "type": [
+        "string",
+        "null"
+       ],
+       "description": "Linear: the team key whose cycle sprint shows"
+      },
+      "project": {
+       "type": [
+        "string",
+        "null"
+       ],
+       "description": "GitHub: owner/number or the project's URL"
+      },
+      "view": {
+       "type": [
+        "integer",
+        "null"
+       ],
+       "description": "GitHub: the project view's number (…/views/3)"
+      },
+      "scope": {
+       "type": [
+        "string",
+        "null"
+       ],
+       "description": "GitHub: where to look, e.g. org:my-org"
+      },
+      "query": {
+       "type": [
+        "string",
+        "null"
+       ],
+       "description": "Its own query: JQL, a GitHub search, or a project filter"
+      },
+      "limit": {
+       "type": [
+        "integer",
+        "null"
+       ],
+       "minimum": 1
+      },
+      "exclude_previous": {
+       "type": [
+        "boolean",
+        "null"
+       ],
+       "description": "Leave out what a group above shows"
+      },
+      "model": {
+       "type": [
+        "string",
+        "null"
+       ],
+       "enum": [
+        "opus",
+        "sonnet",
+        "haiku",
+        "fable",
+        null
+       ],
+       "description": "The model of sessions started from it"
+      },
+      "effort": {
+       "type": [
+        "string",
+        "null"
+       ],
+       "enum": [
+        "low",
+        "medium",
+        "high",
+        "xhigh",
+        "max",
+        null
+       ],
+       "description": "The effort of sessions started from it"
+      }
+     }
+    }
+   },
+   "required": [
+    "title"
+   ],
+   "additionalProperties": false
+  },
+  "description": "What a group would show, nothing saved: the count and first tasks, its link, and the problems of the draft. With the title alone, the saved group checked now."
+ },
+ {
+  "name": "task_group_apply",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "title": {
+     "type": "string",
+     "description": "The group's title; a title not there makes a new group."
+    },
+    "group": {
+     "type": "object",
+     "additionalProperties": false,
+     "description": "A merge patch on the group: a field null removes it.",
+     "properties": {
+      "title": {
+       "type": [
+        "string",
+        "object"
+       ],
+       "description": "A new name: a text, or {language: text}; {sprint} in it is the sprint's name"
+      },
+      "source": {
+       "type": "string",
+       "enum": [
+        "github",
+        "jira",
+        "linear"
+       ],
+       "description": "Which tracker the group reads"
+      },
+      "show": {
+       "type": "string",
+       "enum": [
+        "created",
+        "custom",
+        "following",
+        "mine",
+        "project",
+        "sprint"
+       ],
+       "description": "jira: mine, sprint, following, created, custom; github: mine, sprint, project, following, created, custom; linear: mine, sprint, following, created. mine: my open issues; sprint: a Jira board's active sprint, a Linear team's cycle, a GitHub project's iteration; project: a GitHub project's items; custom: its own query"
+      },
+      "instance": {
+       "type": [
+        "string",
+        "null"
+       ],
+       "description": "Jira: which instance (its host, as in Sources); Linear: the workspace"
+      },
+      "board": {
+       "type": [
+        "integer",
+        "null"
+       ],
+       "description": "Jira: the board whose active sprint sprint shows (list_choices jira offers them)"
+      },
+      "team": {
+       "type": [
+        "string",
+        "null"
+       ],
+       "description": "Linear: the team key whose cycle sprint shows"
+      },
+      "project": {
+       "type": [
+        "string",
+        "null"
+       ],
+       "description": "GitHub: owner/number or the project's URL"
+      },
+      "view": {
+       "type": [
+        "integer",
+        "null"
+       ],
+       "description": "GitHub: the project view's number (…/views/3)"
+      },
+      "scope": {
+       "type": [
+        "string",
+        "null"
+       ],
+       "description": "GitHub: where to look, e.g. org:my-org"
+      },
+      "query": {
+       "type": [
+        "string",
+        "null"
+       ],
+       "description": "Its own query: JQL, a GitHub search, or a project filter"
+      },
+      "limit": {
+       "type": [
+        "integer",
+        "null"
+       ],
+       "minimum": 1
+      },
+      "exclude_previous": {
+       "type": [
+        "boolean",
+        "null"
+       ],
+       "description": "Leave out what a group above shows"
+      },
+      "model": {
+       "type": [
+        "string",
+        "null"
+       ],
+       "enum": [
+        "opus",
+        "sonnet",
+        "haiku",
+        "fable",
+        null
+       ],
+       "description": "The model of sessions started from it"
+      },
+      "effort": {
+       "type": [
+        "string",
+        "null"
+       ],
+       "enum": [
+        "low",
+        "medium",
+        "high",
+        "xhigh",
+        "max",
+        null
+       ],
+       "description": "The effort of sessions started from it"
+      }
+     }
+    },
+    "position": {
+     "type": "integer",
+     "minimum": 0,
+     "description": "Its place among the groups, 0 first (exclude_previous looks above it)"
+    },
+    "remove": {
+     "type": "boolean",
+     "description": "true: remove the group"
+    },
+    "base_version": {
+     "type": "string",
+     "description": "The version tasks_read gave."
+    },
+    "why": {
+     "type": "string",
+     "description": "The reason in the user's words."
+    }
+   },
+   "required": [
+    "title",
+    "base_version",
+    "why"
+   ],
+   "additionalProperties": false
+  },
+  "description": "Write one group of the Tasks window: the merge patch on it (a new group with a title not there), its place, or its removal; the other groups stay. Refused when the group would have a problem. One change in the history."
+ },
+ {
   "name": "source_test",
   "inputSchema": {
    "type": "object",

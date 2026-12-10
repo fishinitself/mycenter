@@ -206,6 +206,44 @@ class ConfigTools(unittest.TestCase):
         self.assertEqual(one["list"]["news"], {"new": True})
         self.assertIn("titles", cfgtools.call("lists_read", {"title": "Nope"}))
 
+    def test_a_tasks_group_by_its_title(self):
+        from unittest import mock
+        from mycenter.board import cfgtools
+        from mycenter.settings import config, confgate
+        from mycenter.sources import feed, tasks
+        schema = cfgtools._group_schema()["properties"]
+        self.assertEqual(schema["source"]["enum"], sorted(tasks.SHOWS))
+        self.assertEqual(set(schema["show"]["enum"]), {x for v in tasks.SHOWS.values() for x in v})
+        self.assertEqual(schema["effort"]["enum"][:-1], config.get()["efforts"])
+        mine = {"title": {"ru": "Мои", "en": "Mine"}, "source": "jira", "show": "mine"}
+        confgate.patch({"picker": [mine]}, "one group")
+        err = lambda a: cfgtools.call("task_group_preview", a).get("error") or ""
+        self.assertIn("show must be one of", err({"title": "X", "group": {"source": "jira", "show": "everything"}}))
+        self.assertIn("effort must be one of", err({"title": "Mine", "group": {"effort": "huge"}}))
+        self.assertIn("needs its source and show", err({"title": "X", "group": {"query": "x"}}))
+        bad = cfgtools.call("task_group_preview", {"title": "Sprint", "group": {"source": "jira", "show": "sprint"}})
+        self.assertIn("a sprint group needs a board", bad["problems"][0]["problem"])
+        with mock.patch.object(tasks, "preview", lambda g: {"count": 4, "issues": [], "title": g.get("title")}):
+            ok = cfgtools.call("task_group_preview", {"title": "Мои"})  # by its title in any language
+        self.assertEqual(ok["shows"]["count"], 4)
+        with mock.patch.object(feed, "refresh_all"):
+            v = cfgtools.call("tasks_read", {})["version"]
+            self.assertIn("problems", cfgtools.call("task_group_apply", {"title": "Sprint", "group": {"source": "jira", "show": "sprint"}, "base_version": v, "why": "x"})["error"])
+            made = cfgtools.call("task_group_apply", {"title": "Sprint", "group": {"source": "jira", "show": "sprint", "board": 11, "effort": "high"},
+                                                      "position": 0, "base_version": v, "why": "my sprint first"})
+            self.assertEqual(made["made"], "Sprint")
+            self.assertEqual([tasks.label(g) for g in config.user_config()["picker"]], ["Sprint", "Mine"])
+            v = cfgtools.call("tasks_read", {})["version"]
+            cfgtools.call("task_group_apply", {"title": "Mine", "group": {"exclude_previous": True}, "base_version": v, "why": "no repeats"})
+            self.assertEqual(config.user_config()["picker"][1], {**mine, "exclude_previous": True})
+            v = cfgtools.call("tasks_read", {})["version"]
+            self.assertIn("another group", cfgtools.call("task_group_apply", {"title": "Mine", "group": {"title": "Sprint"}, "base_version": v, "why": "x"})["error"])
+            gone = cfgtools.call("task_group_apply", {"title": "Sprint", "remove": True, "base_version": v, "why": "done"})
+            self.assertEqual(len(config.user_config()["picker"]), 1)
+            cfgtools.call("config_undo", {"change_id": gone["id"]})
+            self.assertEqual(len(config.user_config()["picker"]), 2)
+        self.assertEqual(cfgtools.call("tasks_read", {"title": "Sprint"})["position"], 0)
+
     def test_the_cli_runs_the_same(self):
         from unittest import mock
         from mycenter.board import cfgtools, configure
