@@ -63,6 +63,26 @@ class MergeChecks(unittest.TestCase):
         mine["reviewers"][1]["at_head"] = False
         self.assertNotIn("others_review", codes(mine))  # I am in it already: review again
 
+    def test_a_reviewer_who_wrote_is_on_it(self):  # RAD-2: a comment or a review summary from another reviewer: theirs
+        import re
+        from mycenter.rules import turn
+        p = self.pr(role="reviewer", reviewers=[("phil", "none"), ("me", "none"), ("ann", "none")])
+        p["reviewers"][0]["name"] = "Phil"
+        p["commented"] = ["phil", "dan", "me", "renovate-bot"]  # the author and I do not count, nor a bot
+        _, rs = turn.review(p, "me", [re.compile("bot")])
+        self.assertIn({"code": "others_review", "who": ["Phil"], "states": [{"who": "Phil", "state": "commented"}]}, rs)
+        p["commented"] = ["dan", "me"]
+        self.assertNotIn("others_review", [r["code"] for r in turn.review(p, "me")[1]])  # nobody else wrote: mine
+        p["commented"], p["reviewers"][0]["state"] = ["phil"], "approved"  # approved and wrote: named once, as approved
+        self.assertIn({"who": "Phil", "state": "approved"}, next(r for r in turn.review(p, "me")[1] if r["code"] == "others_review")["states"])
+        self.assertEqual(len(next(r for r in turn.review(p, "me")[1] if r["code"] == "others_review")["states"]), 1)
+
+    def test_who_wrote_in_a_pr(self):  # RAD-2: Bitbucket's activities: comments and their replies, by their authors
+        from mycenter.sources import prs
+        acts = [{"action": "COMMENTED", "comment": {"author": {"name": "phil"}, "comments": [{"author": {"name": "ann"}}]}},
+                {"action": "APPROVED", "user": {"name": "bob"}}, {"action": "COMMENTED", "comment": {"author": {"name": "phil"}}}]
+        self.assertEqual(prs._bb_commenters(acts), ["ann", "phil"])
+
     def test_review_again(self):  # RAD-2 review_again: after my changes requested the author pushed: it waits for me again
         from mycenter.rules import turn
         p = self.pr(role="reviewer", reviewers=[("ann", "approved"), ("me", "changes")], blockers=[{"kind": "other", "text": "x"}])
