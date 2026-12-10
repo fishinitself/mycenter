@@ -304,10 +304,7 @@ function themePreview(th, doc) {  // a scaled copy of the board in the theme
   return el("div", {class: "tp-board", style: `width:${W}px;height:${Math.round(doc.h * k)}px`}, f);
 }
 $("sSave").onclick = saveSettings;
-// ↻: every feed polls now (PRs, Jira, mail, the calendar, lists, Slack, Linear); the page reads them again once they have
-$("ibRefresh").onclick = () => { const b = $("ibRefresh"); b.classList.add("spinning");
-  api("/api/refresh", {}).then(() => setTimeout(() => { loadPrs(); loadMail(); loadCal(); loadFeeds(); b.classList.remove("spinning"); }, 5000))
-    .catch(x => { b.classList.remove("spinning"); toast(x.message); }); };
+$("bCheck").onclick = () => checkSources();  // RAD-19: every source is read now; the button spins until they are
 { const q0 = new URLSearchParams(location.search).get("q"); if (q0) $("q").value = q0; }  // ?q=... opens the board with a search
 refresh(); loadArchive(); loadProjects(); loadPrs(); loadCal(); loadMail(); setTimeout(loadFeeds, 1500);
 if ($("q").value.trim()) setTimeout(runSearch, 1500);

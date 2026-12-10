@@ -928,7 +928,12 @@ RAD-14. The board decides the top once, on the server: the page and the tool "wh
 RAD-18. What I have done leaves the Radar and Your turn soon. The page reads a source's items again as soon as the board
         has read the source, not at a slower pace of its own. When I come back to the board after at least five
         seconds away (another window or tab: I may have answered, approved or merged there), every source is read at
-        once, as the ↻ does, at most once in 30 seconds.
+        once, as the ↻ does (RAD-19), at most once in 30 seconds.
+RAD-19. The ↻ that reads every source again (PRs, Jira, mail, the calendar, lists, Slack, Linear) is in the board's
+        header, not in one pane: it is about the whole board. It spins until each source that is on has finished a
+        read that began after the check was asked (a read already going then does not count), not for a set time;
+        the check on coming back (RAD-18) spins it too. A source still not read after two minutes is named, when I
+        asked. Its tip lists each source: when it was read last, and whether that read failed.
 
 ### First opening
 

@@ -262,7 +262,8 @@ def now_top(dismissed=None):
         dismissed = actions.load_state().get("dismissed") or {}
     generic = {f.name: f.snapshot() for f in feed.feeds() if f.generic and f.enabled()}
     snapshots = {"prs": prs.snapshot(), "mail": mail.snapshot(), "calendar": meetings.snapshot(), **generic}
-    sources = [{"name": name, "ts": snap.get("ts", 0), "failed": bool(snap.get("errors"))}
+    began = {f.name: f.began for f in feed.feeds()}  # RAD-19: when each source's last finished read began
+    sources = [{"name": name, "ts": snap.get("ts", 0), "failed": bool(snap.get("errors")), "began": began.get(name, 0)}
                for name, snap in snapshots.items() if snap.get("enabled")]
     from mycenter.settings import confgate
     days, hide_done, place = settings()

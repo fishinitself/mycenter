@@ -147,7 +147,7 @@ const I18N = {
    
     jsonHint: "Правки здесь применяются при сохранении", collapseAll: "Свернуть все",
     s_ci_failed: "сборка упала", s_conflict: "конфликт", s_changes: "Needs Work", s_summary: "Needs Work", s_threads: "тредов: {0}", s_tasks: "задач: {0}",
-    ibRefresh: "Обновить всё: PR, Jira, почту, календарь, списки",
+    checkSrc: "Проверить источники: PR, Jira, почту, календарь, списки, Slack, Linear", checkBusy: "Источники проверяются…", checkNow: "проверяется", checkNever: "ещё не прочитан", checkFailed: "ошибка", checkLate: "Не ответили за 2 минуты: {0}", src_prs: "PR", src_mail: "Почта", src_calendar: "Календарь", src_lists: "Списки", src_slack: "Slack", src_linear: "Linear",
     cat_me: "Ждёт меня", cat_incomplete: "Не готов к ревью", cat_checks: "Проверки", cat_review: "На ревью", cat_ready: "Готов к мержу",
     rcat_me: "Ждёт моего ревью", rcat_waiting_author: "↩ ждём автора", rcat_team: "Апрувов уже хватает", rcat_bot: "Боты", rcat_done: "✔ я апрувнул",
     r_ci_failed: "Сборка упала", r_conflict: "Конфликт", r_changes: "Needs Work: {0}", r_threads: "Неотвеченных тредов: {0} ({1})", r_tasks: "Открытых задач: {0}",
@@ -311,7 +311,7 @@ const I18N = {
    
     jsonHint: "Edits here apply on save", collapseAll: "Collapse all",
     s_ci_failed: "build failed", s_conflict: "conflict", s_changes: "changes requested", s_summary: "changes requested", s_threads: "threads: {0}", s_tasks: "tasks: {0}",
-    ibRefresh: "Refresh everything: PRs, Jira, mail, the calendar, lists",
+    checkSrc: "Check the sources: PRs, Jira, mail, the calendar, lists, Slack, Linear", checkBusy: "Checking the sources…", checkNow: "being checked", checkNever: "not read yet", checkFailed: "failed", checkLate: "No answer in 2 minutes: {0}", src_prs: "PRs", src_mail: "Mail", src_calendar: "Calendar", src_lists: "Lists", src_slack: "Slack", src_linear: "Linear",
     cat_me: "Waits for me", cat_incomplete: "Not ready for review", cat_checks: "Checks", cat_review: "In review", cat_ready: "Ready to merge",
     rcat_me: "Waits for my review", rcat_waiting_author: "↩ waiting for the author", rcat_team: "Enough approvals", rcat_bot: "Bots", rcat_done: "✔ I approved",
     r_ci_failed: "Build failed", r_conflict: "Conflict", r_changes: "Changes requested: {0}", r_threads: "Unanswered threads: {0} ({1})", r_tasks: "Open tasks: {0}",
@@ -437,7 +437,7 @@ const I18N = {
    
     jsonHint: "Perubahan di sini diterapkan saat disimpan", collapseAll: "Ciutkan semua",
     s_ci_failed: "build gagal", s_conflict: "konflik", s_changes: "perubahan diminta", s_summary: "perubahan diminta", s_threads: "thread: {0}",
-    s_tasks: "tugas: {0}", ibRefresh: "Segarkan semua: PR, Jira, surel, kalender, daftar",
+    s_tasks: "tugas: {0}", checkSrc: "Periksa sumber: PR, Jira, surel, kalender, daftar, Slack, Linear", checkBusy: "Memeriksa sumber…", checkNow: "sedang diperiksa", checkNever: "belum dibaca", checkFailed: "gagal", checkLate: "Tidak menjawab dalam 2 menit: {0}", src_prs: "PR", src_mail: "Surel", src_calendar: "Kalender", src_lists: "Daftar", src_slack: "Slack", src_linear: "Linear",
     cat_me: "Menunggu saya", cat_incomplete: "Belum siap direview", cat_checks: "Pemeriksaan", cat_review: "Dalam review", cat_ready: "Siap di-merge", rcat_me: "Menunggu review saya",
     rcat_waiting_author: "↩ menunggu penulis", rcat_team: "Persetujuan sudah cukup", rcat_bot: "Bot", rcat_done: "✔ saya menyetujui", r_ci_failed: "Build gagal", r_conflict: "Konflik",
     r_changes: "Perubahan diminta: {0}", r_threads: "Thread belum dijawab: {0} ({1})", r_tasks: "Tugas terbuka: {0}", r_draft: "Draf", r_no_reviewers: "Tanpa reviewer",
@@ -559,7 +559,7 @@ const I18N = {
    
     jsonHint: "Οι αλλαγές εδώ εφαρμόζονται με την αποθήκευση", collapseAll: "Σύμπτυξη όλων",
     s_ci_failed: "το build απέτυχε", s_conflict: "σύγκρουση", s_changes: "ζητήθηκαν αλλαγές", s_summary: "ζητήθηκαν αλλαγές", s_threads: "threads: {0}",
-    s_tasks: "εργασίες: {0}", ibRefresh: "Ανανέωση όλων: PR, Jira, αλληλογραφία, ημερολόγιο, λίστες",
+    s_tasks: "εργασίες: {0}", checkSrc: "Έλεγχος πηγών: PR, Jira, αλληλογραφία, ημερολόγιο, λίστες, Slack, Linear", checkBusy: "Γίνεται έλεγχος πηγών…", checkNow: "ελέγχεται", checkNever: "δεν έχει διαβαστεί", checkFailed: "απέτυχε", checkLate: "Χωρίς απάντηση σε 2 λεπτά: {0}", src_prs: "PR", src_mail: "Αλληλογραφία", src_calendar: "Ημερολόγιο", src_lists: "Λίστες", src_slack: "Slack", src_linear: "Linear",
     cat_me: "Με περιμένει", cat_incomplete: "Δεν είναι έτοιμο για review", cat_checks: "Έλεγχοι", cat_review: "Σε review", cat_ready: "Έτοιμο για merge", rcat_me: "Περιμένει το review μου",
     rcat_waiting_author: "↩ περιμένει τον συντάκτη", rcat_team: "Αρκετές εγκρίσεις", rcat_bot: "Bots", rcat_done: "✔ ενέκρινα", r_ci_failed: "Το build απέτυχε", r_conflict: "Σύγκρουση",
     r_changes: "Ζητήθηκαν αλλαγές: {0}", r_threads: "Αναπάντητα threads: {0} ({1})", r_tasks: "Ανοιχτές εργασίες: {0}", r_draft: "Πρόχειρο", r_no_reviewers: "Χωρίς reviewers",

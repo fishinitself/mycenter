@@ -253,9 +253,10 @@ class H(BaseHTTPRequestHandler):
             if p == "/api/prs/seen":
                 prs.seen(b["key"])
                 return self._send(200, {"ok": True})
-            if p == "/api/refresh":  # the ↻ of "Radar": every feed polls now
+            if p == "/api/refresh":  # the header's ↻ (RAD-19): every feed polls now; at: a read begun after it is fresh
+                at = time.time()
                 feed.refresh_all()
-                return self._send(200, {"ok": True})
+                return self._send(200, {"ok": True, "at": at})
             if p == "/api/prs/ask":
                 lang = i18n.lang_of(self.headers.get("X-Lang"))
                 return self._send(200, asks.pr_ask(b, lang))
