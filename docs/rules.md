@@ -555,6 +555,11 @@ CFG-25. Any change can be seen before it is written, as a difference on the boar
         not the strip's memory; no model check is asked for a row the draft brings. CFG-10's preview is this one.
         In Settings, Save first shows it (rows that leave or come to the Radar, Tasks groups) and a second Save writes
         the same settings; a change that moves nothing on the board is written at once.
+CFG-26. A setting is fixed from the row that shows the problem. A Radar row's menu has "Don't show such" and "Always
+        show such": the board proposes the rules itself (by the row's author, by where it is, by both; for a mail, its
+        sender as a robot's, as there are no mail rules), each with what it would do on the Radar now (CFG-25). A pick
+        writes that rule first in the attention rules, as a change of its own in the history, and the toast offers Undo
+        (CFG-20). What the board cannot make goes to Claude with the row ("Describe it to Claude").
 
 CFG-17. An open page follows the board: when the board starts again on another version, the page loads anew within
         seconds, so it never shows the new board with the old page's look; not while a window is open, a search is

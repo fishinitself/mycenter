@@ -203,6 +203,50 @@ class BoardDiff(unittest.TestCase):
                 preview.board_diff({"mail": {"rules": [{"subject": "x", "action": "hide"}]}})
 
 
+class FixFromTheRow(unittest.TestCase):
+    """docs/rules.md CFG-26: the board proposes rules for rows like this one, with their effect; a pick is undone alone."""
+
+    def test_candidates_and_apply(self):
+        from unittest import mock
+        from mycenter.board import fixrow, preview
+        from mycenter.rules import attention
+        from mycenter.settings import config, confgate
+        from mycenter.sources import mail, prs
+        pr = {"key": "gh:o/r#5", "author": "dependabot", "project": "o", "repo": "r"}
+        effect = {"radar": {"n_leave": 2, "n_come": 0, "leave": [{"title": "r#5"}], "come": []}}
+        saved = config.user_config()
+        try:
+            with mock.patch.object(prs, "snapshot", lambda: {"mine": [], "reviews": [pr]}), \
+                    mock.patch.object(attention, "_views", {"prs": lambda p: {"who": p["author"], "where": f"{p['project']}/{p['repo']}"}}), \
+                    mock.patch.object(preview, "board_diff", lambda patch, who: effect):
+                r = fixrow.candidates("prs", "gh:o/r#5", "hide")
+                self.assertEqual([c["label"] for c in r["candidates"]],
+                                 [{"by": "dependabot", "in": None}, {"by": None, "in": "o/r"}, {"by": "dependabot", "in": "o/r"}])
+                first = r["candidates"][0]["patch"]["attention"]["rules"][0]
+                self.assertEqual((first["who"], first["action"], first["source"]), ("^dependabot$", "hide", "prs"))
+                self.assertEqual(r["candidates"][0]["effect"]["n_leave"], 2)
+                self.assertIn("error", fixrow.candidates("prs", "gh:o/r#9", "hide"))  # gone from its source
+                self.assertEqual(fixrow.candidates("prs", "gh:o/r#5", "fyi").keys(), {"error"})
+            with mock.patch.object(mail, "snapshot", lambda: {"items": [{"id": "m1", "addr": "Billing@Shop.example"}]}), \
+                    mock.patch.object(preview, "board_diff", lambda patch, who: effect):
+                m = fixrow.candidates("mail", "m1", "hide")["candidates"]
+                self.assertEqual(m[0]["label"], {"sender": "billing@shop.example"})
+                self.assertEqual(m[0]["patch"]["mail"]["robot_patterns"][-1], r"billing@shop\.example")
+                self.assertEqual(fixrow.candidates("mail", "m1", "me"), {"candidates": []})  # no mail rules (MAIL-6)
+            from mycenter.sources import feed
+            with mock.patch.object(feed, "refresh_all"):
+                confgate.patch({"theme": "dawn"}, "before")
+                a = fixrow.apply(r["candidates"][0]["patch"], "From a Radar row: By dependabot")
+                confgate.patch({"language": "en"}, "after")
+            self.assertEqual(config.user_config()["attention"]["rules"][0]["who"], "^dependabot$")
+            self.assertEqual(confgate.history()[1]["who"], "board")
+            confgate.undo(a["id"])  # the rule goes, the later change stays (CFG-20)
+            self.assertFalse((config.user_config().get("attention") or {}).get("rules"))
+            self.assertEqual(config.user_config()["language"], "en")
+        finally:
+            config.save_user_config(saved)
+
+
 class Notifications(unittest.TestCase):
     """SRC-11, MAIL-4: a robot's mail about a pull request is not shown with it nor waits for me: the pull request's own
     source says what changed. A person's mail about it is a conversation of its own and stays."""
