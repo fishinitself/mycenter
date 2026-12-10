@@ -39,7 +39,8 @@ python3 ${CLAUDE_PLUGIN_ROOT}/bin/mcconfig.py <command>     (--help lists them)
 - `validate`.
 - `status` — errors and the last poll of each part.
 - `history`.
-- `undo [id]`.
+- `undo [id]` — takes back that change only; later changes stay. Refused when a later change touched the same setting: then undo that one first.
+- `rollback <id>` — the whole config as it was before that change, later changes too. Only when the user asks for it.
 
 If the request says the board is not the default one, put the `--port` and `--home` it gives before the command in every call.
 

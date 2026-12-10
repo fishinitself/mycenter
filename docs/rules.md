@@ -526,6 +526,11 @@ CFG-19. On and off mean the same from Settings, from Claude and in the file. A p
         one too (`"prs": {}` shows PRs, as Settings shows the switch on); null or no section switches it off. GitHub is on
         by default: null switches it off, and a change from Claude with `"github": null` switches it off too, instead of
         taking the key out and so bringing the default back; for any other key a null in a change takes it out.
+CFG-20. Undo takes back one change and only it: the settings it changed go back to what they were before it, and
+        what later changes did stays. When a later change touched one of the same settings, the undo is refused and
+        names them: undo the later one first. A list is compared item by item while its length is the same, so an edit
+        of one item and a later edit of another do not touch. Bringing back the whole config as it was before a change,
+        later changes too, is another operation (`rollback`), only on the user's word.
 
 CFG-17. An open page follows the board: when the board starts again on another version, the page loads anew within
         seconds, so it never shows the new board with the old page's look; not while a window is open, a search is
