@@ -119,6 +119,13 @@ function menuRow(label, choices) {
   return el("div", {class: "cm-row"}, el("span", {class: "cm-row-l", text: label}),
     ...choices.filter(Boolean).map(([txt, go]) => el("button", {class: "cm-pick", text: txt, onclick: ev => { ev.stopPropagation(); closeChipMenu(); go(); }})));
 }
+// a message with one action (CFG-26: Undo of a rule just made); it stays longer than a plain toast
+function actToast(msg, label, act, ms = 8000) {
+  const tt = $("toast");
+  tt.replaceChildren(el("span", {text: msg + " "}), el("button", {class: "mini-btn", text: label, onclick: () => { tt.classList.remove("show"); act(); }}));
+  tt.classList.remove("show"); void tt.offsetWidth; tt.classList.add("show");
+  clearTimeout(toast.t); toast.t = setTimeout(() => tt.classList.remove("show"), ms);
+}
 // RAD-11g: what a click starts that is heavy (a new session) starts a moment later; the toast's Cancel stops it
 function undoToast(msg, go, ms = 3000, cancelled) {
   const tt = $("toast"); let off = false;

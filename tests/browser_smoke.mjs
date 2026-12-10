@@ -356,6 +356,25 @@ try {
       return [shown, first, calls.join(), $("sDiff").hidden, $("sSave").textContent === t("setSave")].join("|");
     } finally { api = keep; if ($("dSettings").open) $("dSettings").close(); } })()`, "settings diff");
   if (sdiff !== "true,true,true,true|/api/settings/preview,/api/settings|/api/settings/preview,/api/settings|true|true") errors.push("settings show the board difference (CFG-25): " + sdiff);
+  // CFG-26: "Don't show such": the board's own rules for the row, with their effect; a pick writes it, the toast undoes it
+  const fix = await ev(`(async () => {
+    const keep = api, calls = [], row = document.createElement("div"); document.body.append(row);
+    api = (p, b) => !p.startsWith("/api/fix/") && p !== "/api/cc/undo" ? keep(p, b) : (calls.push(p + (b && b.id ? ":" + b.id : "")), Promise.resolve(p === "/api/fix/candidates"
+      ? {candidates: [{label: {by: "dependabot"}, patch: {attention: {rules: []}}, effect: {n_leave: 2, n_come: 0}}]}
+      : p === "/api/fix/apply" ? {id: "h9"} : {}));  // the fix's calls; the rest goes on
+    try {
+      const o = {attn: ["pr", "gh:o/r#5", "r#5 Bump", "prs"]};
+      await fixMenu(o, row, "hide");
+      const items = [...document.querySelectorAll(".cm-menu .cm-item")].map(b => b.textContent);
+      const pick = [...document.querySelectorAll(".cm-menu .cm-item")].find(b => b.textContent.startsWith(t("fxBy", "dependabot")));
+      pick.click(); await new Promise(r => setTimeout(r, 50));
+      const undo = $("toast").querySelector("button"), had = !!undo && undo.textContent === t("ccUndo");
+      undo && undo.click(); await new Promise(r => setTimeout(r, 50));
+      const want = [t("fxBy", "dependabot") + " −2", t("fxClaude")].join("/");
+      return [items.join("/") === want || items.join("/"), calls.join(","), had].join("|");
+    } finally { api = keep; row.remove(); closeChipMenu(); } })()`, "fix from the row");
+  if (fix !== "true|/api/fix/candidates:gh:o/r#5,/api/fix/apply,/api/cc/undo:h9|true")
+    errors.push("fix from the row (CFG-26): " + fix);
   // REC-8: the recap of the terminal's current tab is framed as its card; the terminal in front: the others fade;
   // not in front: a lighter frame, nothing fades; no session in that tab: nothing marked
   const rcFront = await ev(`(() => {

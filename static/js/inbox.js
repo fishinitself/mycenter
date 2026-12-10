@@ -246,7 +246,7 @@ function ibPr(pr) {
     aside: pr.reasons.filter(r => r.code === "others_review" || r.code === "team_request").map(prReason).join(", ") || null,  // RAD-12 "Others review" ready: pr.role !== "reviewer" && pr.category === "ready", urgent: pr.category === "me" && pr.role === "author", fresh: pr.events && pr.events.length, seen: () => prSeen(pr),
     sub: (pr.role === "reviewer" ? "@" + pr.author : prCatLabel(pr)) + " · " + pr.reasons.map(prReason).join(" · ") + (pr.events && pr.events.length ? " · ● " + prEvent(pr.events[pr.events.length - 1], pr.role) : ""),
     actions: [prAskBtn(pr, pr.category === "me"), prSessionBtn(pr, false)],
-    m: {open: "rsOpenPr", sessions: pr.sessions, ask: (sid, ctx) => prAsk(pr, undefined, sid, ctx && ctx.again), fresh: ctx => prNewSession(pr, undefined, undefined, ctx && ctx.again)}, why: () => whyBtn("pr", pr.key, `${pr.repo}#${pr.id} ${pr.title}`), attn: ["pr", pr.key, `${pr.repo}#${pr.id} ${pr.title}`]};
+    m: {open: "rsOpenPr", sessions: pr.sessions, ask: (sid, ctx) => prAsk(pr, undefined, sid, ctx && ctx.again), fresh: ctx => prNewSession(pr, undefined, undefined, ctx && ctx.again)}, why: () => whyBtn("pr", pr.key, `${pr.repo}#${pr.id} ${pr.title}`), attn: ["pr", pr.key, `${pr.repo}#${pr.id} ${pr.title}`, "prs"]};
 }
 // with mail from several boxes, a message names its box (Gmail: the address)
 const mailBox = m => MAIL && new Set(MAIL.items.map(x => x.box || "exchange")).size > 1 ? ((m.box || "exchange").startsWith("gmail:") ? m.box.slice(6) : "Exchange") + " · " : "";
@@ -254,7 +254,7 @@ function ibMail(m) {
   return {kind: "mail", ...mD(m), rk: "mail:" + m.id, icon: "mail", key: null, url: m.web, title: m.subject || "—", age: mailWhen(m), urgent: m.group === "me", who: m.from || null,
     sub: mailBox(m) + m.from + (m.preview ? ": " + m.preview : ""),
     actions: [mailAskBtn(m, true),
-      sessionMenuBtn(m.sessions, {ask: sid => mailAsk(m, sid), fresh: () => mailAsk(m, "new")})], checked: m.checked || null, why: () => whyBtn("mail", m.id, m.subject || m.from), attn: ["mail", m.id, m.subject || m.from],
+      sessionMenuBtn(m.sessions, {ask: sid => mailAsk(m, sid), fresh: () => mailAsk(m, "new")})], checked: m.checked || null, why: () => whyBtn("mail", m.id, m.subject || m.from), attn: ["mail", m.id, m.subject || m.from, "mail"],
     m: {open: "rsOpenMail", sessions: m.sessions || [], ask: sid => mailAsk(m, sid), fresh: () => mailAsk(m, "new")}};
 }
 function ibCal(e) {
@@ -365,7 +365,7 @@ function ibFeed(name, it) {
     actions: [feedAskBtn(name, it, !!it.urgent), list ? listSessionBtn(it) : null],
     m: {open: it.key ? "rsOpenIssue" : "rsOpenItem", sessions: it.sessions || [], ask: sid => feedAsk(name, it, sid),
       fresh: list && it.src === "jira" && it.key ? () => issueFor(name, it) : () => feedAsk(name, it, "new")},
-    why: () => whyBtn(it.kind, it.id, it.key + " " + it.title), attn: [it.kind, it.id, it.key + " " + it.title]};
+    why: () => whyBtn(it.kind, it.id, it.key + " " + it.title), attn: [it.kind, it.id, it.key + " " + it.title, name]};
 }
 function inboxNeeds(withHidden) {  // what waits for me and is not inside a live session's card (RAD-14: the server's top)
   if (withHidden) return allDismissed();
@@ -462,11 +462,33 @@ function rsMenu(o, row) {
     ...ses.flatMap(s => s.live ? [[t("rsGoSession", name(s)), () => openSession(s)], c.ask ? [t("rsSendSession", name(s)), () => c.ask(s.sid, ctx)] : null]
       : [[t("rsResumeSession", name(s)), () => c.ask ? c.ask(s.sid, ctx) : openSession(s)]]),
     !o.faded && c.fresh ? [t("rsNewSession"), () => c.fresh(ctx)] : null, "-",
-    ...(o.attn ? (({why, rule}) => [[t("rsWhy"), why], t("ruleHead"), [t("ruleMe"), rule("me")], [t("ruleFyi"), rule("fyi")], [t("ruleHide"), rule("hide")], "-"])(attnActs(...o.attn)) : []),
+    // CFG-26: "not right": the board proposes the rule itself (fixMenu); what it cannot make goes to Claude
+    ...(o.attn ? (({why, rule}) => [[t("rsWhy"), why], t("ruleHead"), [t("fxHide"), () => fixMenu(o, row, "hide")], [t("fxMe"), () => fixMenu(o, row, "me")],
+      [t("ruleFyi"), rule("fyi")], "-"])(attnActs(...o.attn)) : []),
     o.faded ? null : menuRow(t("cmSnooze"), [[t("cmSnooze1h"), () => putOff(o, "1h")], [t("cmSnooze3h"), () => putOff(o, "3h")], [t("cmSnoozeTomorrow"), () => putOff(o, "tomorrow")]]),
     o.faded === "later" ? [t("undismiss"), () => putOff(o, null)] : null,
     o.faded === "seen" ? [t("undismiss"), () => dismiss(o, true)] : o.faded ? null : [t("rsSeen"), () => dismiss(o)]]);
   if (CHIP_MENU) CHIP_MENU.menu.classList.add("rs-menu");
+}
+// CFG-26: a setting fixed from the row: the rules the board would make for rows like it (by author, where, both; a mail's
+// sender as a robot's), each with what it does on the Radar now (CFG-25); a pick writes it, and the toast can undo it
+async function fixMenu(o, row, action) {
+  const [kind, id, label, source] = o.attn, {rule} = attnActs(kind, id, label), tok = fixMenu.n = (fixMenu.n || 0) + 1;
+  chipMenu(row, [{head: t("fxHead_" + action)}, t("fxLooking")]);
+  const r = await api("/api/fix/candidates", {source, id, action}).catch(x => ({error: x.message}));
+  if (!CHIP_MENU || CHIP_MENU.anchor !== row || fixMenu.n !== tok) return;  // closed, or another menu meanwhile
+  closeChipMenu();
+  const cs = r.candidates || [];
+  const eff = e => e.n_leave || e.n_come ? [e.n_leave ? "−" + e.n_leave : "", e.n_come ? "+" + e.n_come : ""].filter(Boolean).join(" ") : t("fxNone");
+  chipMenu(row, [{head: t("fxHead_" + action)}, r.error || (cs.length ? null : t("fxNoRule")),
+    ...cs.map(c => [fxName(c.label), () => fixApply(c), eff(c.effect)]), "-", [t("fxClaude"), rule(action)]]);
+}
+const fxName = l => l.sender ? t("fxSender", l.sender) : l.by && l.in ? t("fxByIn", l.by, l.in) : l.by ? t("fxBy", l.by) : t("fxIn", l.in);
+async function fixApply(c) {
+  const name = fxName(c.label), r = await api("/api/fix/apply", {patch: c.patch, why: t("fxWhy", name)}).catch(x => ({error: x.message}));
+  if (r.error || !r.id) return toast(r.error || t("fxNothing"));
+  actToast(t("fxDone", name), t("ccUndo"), () => api("/api/cc/undo", {id: r.id}).then(() => { toast(t("ccUndone")); refresh(); }).catch(x => toast(x.message)));
+  refresh();
 }
 function putOff(o, kind) {  // RAD-7 "Later": until a time (snoozeUntil, as a session's), or back now (null)
   api("/api/later", kind ? {id: o.did, sig: o.dsig, until: snoozeUntil(kind)} : {id: o.did, off: true}).then(() => refresh()).catch(x => toast(x.message));

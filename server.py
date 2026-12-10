@@ -265,6 +265,11 @@ class H(BaseHTTPRequestHandler):
                 return self._send(200, asks.pr_session(b, lang))
             if p == "/api/settings":
                 return self._send(200, configure.save_settings(b))
+            if p in ("/api/fix/candidates", "/api/fix/apply"):  # CFG-26: a setting fixed from a row of the Radar
+                from mycenter.board import fixrow
+                if p == "/api/fix/apply":
+                    return self._send(200, fixrow.apply(b.get("patch") or {}, b.get("why") or ""))
+                return self._send(200, fixrow.candidates(b.get("source") or "", b.get("id") or "", b.get("action") or ""))
             if p == "/api/settings/preview":  # CFG-25: what Save would do on the board, nothing saved
                 from mycenter.board import preview
                 return self._send(200, preview.board_diff(whole=b.get("config")))
