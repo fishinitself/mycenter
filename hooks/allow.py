@@ -1,7 +1,26 @@
 #!/usr/bin/env python3
 """PreToolUse hook for the plugin's own board tools (MCP-1): they ask the user no permission. They read the board, bring
-a tab forward, or link a key to the session, which the user undoes on the board."""
-import json
+a tab forward, or link a key to the session, which the user undoes on the board. A config tool that writes (MCP-8:
+github_prs_apply, config_undo) is not allowed here: the configure and onboard skills allow it, elsewhere the user is
+asked, as for mcconfig.py."""
+import json, sys
 
-print(json.dumps({"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "allow",
-                                         "permissionDecisionReason": "MY CENTER's own board tool"}}))
+WRITES = ("github_prs_apply", "config_undo")  # mycenter/board/cfgtools.py WRITES
+
+
+def decide(event):
+    name = str((event or {}).get("tool_name") or "")
+    if name.rsplit("__", 1)[-1] in WRITES:
+        return None
+    return {"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "allow",
+                                   "permissionDecisionReason": "MY CENTER's own board tool"}}
+
+
+if __name__ == "__main__":
+    try:
+        ev = json.load(sys.stdin)
+    except Exception:
+        ev = {}
+    out = decide(ev)
+    if out:
+        print(json.dumps(out))

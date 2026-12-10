@@ -14,7 +14,7 @@ A local board of Claude Code sessions, and of everything else that waits for the
 - **The platform decides what it already knows.** Merge requirements come from GitHub and Bitbucket, not from board settings. The board's own rules are about attention: what to show, where, and what is urgent.
 - **Secrets never pass through code you write or through Claude.**
   - The config takes `keychain:NAME` or `$NAME` references.
-  - Claude reads and changes the config only through `bin/mcconfig.py`; the plugin's guard hook enforces this.
+  - Claude reads and changes the config only through `bin/mcconfig.py` and the board's config tools (MCP-8); the plugin's guard hook enforces this.
 
 ## Workflow
 
