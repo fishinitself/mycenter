@@ -101,6 +101,12 @@ def _bb_news(acts, me):
     return max(at, default=0) / 1000
 
 
+def _bb_commenters(acts):
+    """RAD-2: who has written in the PR (a comment, a reply, a review summary): a reviewer who did is on it."""
+    return sorted({(x.get("author") or {}).get("name") for a in acts if a.get("action") == "COMMENTED" and a.get("comment")
+                   for x in _walk(a["comment"])} - {None})
+
+
 BB_REREAD = 300  # PR-8: a PR's activity is read again at least this often (s): comments and reviews do not move its fingerprint
 
 
@@ -157,14 +163,14 @@ def _bb_collect(role, me, tr):
         fp = (p.get("updatedDate"), props.get("commentCount"), head, tuple(r.get("status") for r in p.get("reviewers") or []))  # an approval answers threads (PR-7)
         cached, now = _bb_detail.get(key), time.time()
         if cached and cached[0] == fp and now - cached[3] < BB_REREAD:
-            threads, news = cached[1], cached[2]
+            threads, news, wrote = cached[1], cached[2], cached[4]
         else:
             try:
                 acts = _bb_acts(p)
-                threads, news = _bb_threads(p, me, tr, reviewer=role != "AUTHOR", acts=acts), _bb_news(acts, me)
+                threads, news, wrote = _bb_threads(p, me, tr, reviewer=role != "AUTHOR", acts=acts), _bb_news(acts, me), _bb_commenters(acts)
             except Exception:
-                threads, news = (cached[1], cached[2]) if cached else ([], 0)
-            _bb_detail[key] = (fp, threads, news, now)
+                threads, news, wrote = (cached[1], cached[2], cached[4]) if cached else ([], 0, [])
+            _bb_detail[key] = (fp, threads, news, now, wrote)
         base = connections.bitbucket.conf()["url"].rstrip("/")
         out.append({
             "key": key, "src": "BB", "repo": repo["slug"], "project": repo["project"]["key"], "id": p["id"],
@@ -178,6 +184,7 @@ def _bb_collect(role, me, tr):
             "conflict": (props.get("mergeResult") or {}).get("outcome") == "CONFLICTED",
             "tasks": props.get("openTaskCount") or 0, "comments": props.get("commentCount") or 0,
             "threads": threads, "decision": None, "role": "author" if role == "AUTHOR" else "reviewer",
+            "commented": [x for x in wrote if x in {r["user"]["name"] for r in p.get("reviewers") or []}],  # RAD-2: reviewers who wrote
         })
     def detail(pr):  # build status of the head commit, then the merge checks
         pr["checks"] = _bb_checks(pr["head"]) if pr["head"] else "none"
@@ -331,6 +338,11 @@ def _gh_collect(query, role, me, tr):
                       "state": {"APPROVED": "approved", "CHANGES_REQUESTED": "changes"}.get(v["state"], "none"),
                       "at_head": _ts(v.get("submittedAt")) >= head_at}
                      for v in (n.get("latestOpinionatedReviews") or {}).get("nodes") or [] if v.get("author")]
+        # RAD-2: who reviewed with words only (a review "Comment", a comment on a line): they are on it too
+        wrote = sorted(({(x.get("author") or {}).get("login") for x in (n.get("reviews") or {}).get("nodes") or []
+                        if (x.get("author") or {}).get("__typename") != "Bot"}
+                       | {(x.get("author") or {}).get("login") for t in (n.get("reviewThreads") or {}).get("nodes") or []
+                          for x in (t.get("comments") or {}).get("nodes") or [] if (x.get("author") or {}).get("__typename") != "Bot"}) - {None})
         requested = [(x.get("requestedReviewer") or {}).get("login") or (x.get("requestedReviewer") or {}).get("name")
                      for x in (n.get("reviewRequests") or {}).get("nodes") or []]
         for login in requested:
@@ -342,7 +354,7 @@ def _gh_collect(query, role, me, tr):
             "id": n["number"], "title": n.get("title") or "", "url": n["url"], "branch": n.get("headRefName"), "head": c.get("oid"),
             "author": (n.get("author") or {}).get("login"), "draft": bool(n.get("isDraft")),
             "created": _ts(n.get("createdAt")), "updated": _ts(n.get("updatedAt")),
-            "reviewers": reviewers, "requested": [x for x in requested if x],
+            "reviewers": reviewers, "requested": [x for x in requested if x], "commented": wrote,
             "checks": "failed" if rollup in GH_BAD else "pending" if rollup in GH_PENDING else "success" if rollup == "SUCCESS" else "none",
             "conflict": n.get("mergeable") == "CONFLICTING", "tasks": 0,
             "comments": (n.get("comments") or {}).get("totalCount", 0) + unresolved,
