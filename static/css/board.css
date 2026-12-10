@@ -1049,6 +1049,11 @@ a.rs-title:hover { text-decoration: underline; }
 .rs-legend { display: flex; flex-wrap: wrap; gap: 0 2px; margin: 8px 0 0; padding-top: 6px; border-top: 1px solid var(--line); }
 .rs-legend:empty { display: none; }
 /* RAD-10d, RAD-12: a filter left on, and nothing new but something waiting long: one line above the strip */
+.rs-suggest { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; margin: 0 0 6px; padding: 4px 8px; font-size: 12.5px;
+  border-left: 2px solid var(--primary); background: color-mix(in srgb, var(--primary) 6%, transparent); border-radius: 4px; }
+.rs-suggest .sg-eff { color: var(--muted); }
+.rs-suggest .link { background: none; border: 0; padding: 0; color: var(--primary); font: inherit; cursor: pointer; }
+.rs-suggest .sg-no { color: var(--muted); }
 .rs-filter, .rs-nonew { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; margin: 0 0 6px; font-size: 12.5px; color: var(--muted); }
 .rs-filter > span:first-child { color: var(--fg); }
 .rs-filter .link, .rs-nonew .link { background: none; border: 0; padding: 0; color: var(--primary); font: inherit; cursor: pointer; }

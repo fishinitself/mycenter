@@ -447,7 +447,7 @@ if (unknown.length) { console.error("Settings fields with no entry in mycenter/s
 {
   const FRAGMENTS = new Set([
     "checkNow", "checkNever", "checkFailed",
-    "fxNone",  // CFG-26: after a rule's name in the row's menu  // RAD-19: after a source's name in the ↻'s tip
+    // RAD-19: after a source's name in the ↻'s tip
   "plFiles", "wsExNoBranch",
   "ago", "appNeeds", "builds", "byDefault", "calAnswer", "calNow", "calOrg", "ccCtxCheck", "ccCtxErr", "ccCtxField",
   "ccCtxItem", "ccCtxTab", "ccFixCheck", "ccFixErr", "cmHasOwn", "cmMention", "cmOwnPr", "cmOwnTask", "d", "errors",

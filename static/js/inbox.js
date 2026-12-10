@@ -289,7 +289,7 @@ function dismiss(o, off) {
   if (off) delete DISMISSED[o.did]; else DISMISSED[o.did] = o.dsig;
   PENDING.set(o.did, !off);
   renderInbox(); refresh.local = true; refresh().finally(() => refresh.local = false);
-  api("/api/dismiss", {id: o.did, sig: o.dsig, off: !!off}).then(() => refresh()).catch(x => toast(x.message)).finally(() => { PENDING.delete(o.did); renderInbox(); });
+  api("/api/dismiss", {id: o.did, sig: o.dsig, off: !!off, ...(o.attn ? {source: o.attn[3], attn_id: o.attn[1]} : {})}).then(() => refresh()).catch(x => toast(x.message)).finally(() => { PENDING.delete(o.did); renderInbox(); });
 }
 // ---- feeds in the common item format (GET /api/feed/<name>), drawn from their items alone ----
 const FEEDS = {};
@@ -479,9 +479,8 @@ async function fixMenu(o, row, action) {
   if (!CHIP_MENU || CHIP_MENU.anchor !== row || fixMenu.n !== tok) return;  // closed, or another menu meanwhile
   closeChipMenu();
   const cs = r.candidates || [];
-  const eff = e => e.n_leave || e.n_come ? [e.n_leave ? "−" + e.n_leave : "", e.n_come ? "+" + e.n_come : ""].filter(Boolean).join(" ") : t("fxNone");
   chipMenu(row, [{head: t("fxHead_" + action)}, r.error || (cs.length ? null : t("fxNoRule")),
-    ...cs.map(c => [fxName(c.label), () => fixApply(c), eff(c.effect)]), "-", [t("fxClaude"), rule(action)]]);
+    ...cs.map(c => [fxName(c.label), () => fixApply(c), fxEff(c.effect)]), "-", [t("fxClaude"), rule(action)]]);
 }
 const fxName = l => l.sender ? t("fxSender", l.sender) : l.by && l.in ? t("fxByIn", l.by, l.in) : l.by ? t("fxBy", l.by) : t("fxIn", l.in);
 async function fixApply(c) {
@@ -489,6 +488,42 @@ async function fixApply(c) {
   if (r.error || !r.id) return toast(r.error || t("fxNothing"));
   actToast(t("fxDone", name), t("ccUndo"), () => api("/api/cc/undo", {id: r.id}).then(() => { toast(t("ccUndone")); refresh(); }).catch(x => toast(x.message)));
   refresh();
+}
+// CFG-27: the board's proposal, one at a time, as a quiet line at the head of the Radar: Apply (its effect on the strip
+// beside it, then Undo) or Claude, and "Not now" (a week)
+let SUGGEST = null;
+async function loadSuggest(force) {
+  if (!force && Date.now() - (loadSuggest.at || 0) < 60000) return;
+  loadSuggest.at = Date.now();
+  const r = await api("/api/suggest", {}).catch(() => null);
+  const s = r && r.suggestion || null;
+  if (JSON.stringify(s) !== JSON.stringify(SUGGEST)) { SUGGEST = s; renderInbox(); }
+}
+const fxEff = e => e.n_leave || e.n_come ? [e.n_leave ? "−" + e.n_leave : "", e.n_come ? "+" + e.n_come : ""].filter(Boolean).join(" ") : t("fxNone");
+function sgText(s) {
+  const a = s.args || {};
+  if (s.kind === "seen") return a.sender ? t("sgSeenSender", a.sender, s.n) : a.by ? t("sgSeenBy", a.by, s.n) : t("sgSeenIn", a.in, s.n);
+  if (s.kind === "fail") return t("sgFail", srcName({name: a.source}), new Date(a.since * 1000).toLocaleTimeString(LANG, {hour: "2-digit", minute: "2-digit"}), a.error);
+  if (s.kind === "idle") return t("sgIdle", a.rule, a.days);
+  return t("sgEmpty", a.list, a.days);
+}
+function suggestLine() {
+  const s = SUGGEST;
+  if (!s) return null;
+  const a = s.args || {}, text = sgText(s);
+  const go = s.act === "apply" ? [t("sgApply"), async () => {
+      const r = await api("/api/suggest/apply", {id: s.id, why: text}).catch(x => ({error: x.message}));
+      SUGGEST = null; renderInbox(); loadSuggest(true);
+      if (r.error || !r.id) return toast(r.error || t("fxNothing"));
+      actToast(t("sgDone", text), t("ccUndo"), () => api("/api/cc/undo", {id: r.id}).then(() => { toast(t("ccUndone")); refresh(); }).catch(x => toast(x.message)));
+      refresh(); }]
+    : [t("sgAsk"), () => s.kind === "fail" ? ccLaunch(t("sgAskFail", srcName({name: a.source})), t("sgCtxFail", srcName({name: a.source}), new Date(a.since * 1000).toLocaleString(LANG), a.error))
+      : ccLaunch(t("sgAskEmpty", a.list), t("sgCtxEmpty", a.list, a.days))];
+  return el("div", {class: "rs-suggest"}, el("span", {class: "sg-i", text: "💡"}), el("span", {text}),
+    s.effect ? el("span", {class: "sg-eff", text: t("sgEffect", fxEff(s.effect))}) : null,
+    el("button", {class: "link", text: go[0], onclick: go[1]}),
+    el("button", {class: "link sg-no", text: t("sgNotNow"), title: t("sgNotNowTip"), onclick: () => {
+      SUGGEST = null; renderInbox(); api("/api/suggest/quiet", {id: s.id}).then(() => loadSuggest(true)).catch(x => toast(x.message)); }}));
 }
 function putOff(o, kind) {  // RAD-7 "Later": until a time (snoozeUntil, as a session's), or back now (null)
   api("/api/later", kind ? {id: o.did, sig: o.dsig, until: snoozeUntil(kind)} : {id: o.did, off: true}).then(() => refresh()).catch(x => toast(x.message));
@@ -673,7 +708,7 @@ function renderInbox() {
     : unread || loadingRows ? "rsChecking" : q ? "nothingFound" : "ibClear";
   const content = visible.length ? rsStrip(visible, now)
     : [inactive ? radarSetup(!onbOff) : longLine && !strip.length && emptyLabel === "ibClear" ? null : el("div", {class: "empty", text: t(emptyLabel)})];
-  $("lNeeds").replaceChildren(...[pvBar, filterBar, longLine, ...content].filter(Boolean));
+  $("lNeeds").replaceChildren(...[pvBar, PREVIEW ? null : suggestLine(), filterBar, longLine, ...content].filter(Boolean));
   // RAD-12: the tails: still waiting past the strip's end; what the model check dropped; marked seen and not on the strip
   const dropped = radarList("dropped").filter(o => !shown.has(o.did)).map(o => ({...o, faded: "dropped"})).filter(hit);
   const seen = allDismissed().filter(o => hit(o) && !fadedIds.has(o.did)).map(o => ({...o, faded: "seen"}));

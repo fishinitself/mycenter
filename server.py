@@ -286,7 +286,20 @@ class H(BaseHTTPRequestHandler):
             if p == "/api/pending/clear":
                 return self._send(200, sessionops.pending_clear(b))
             if p == "/api/dismiss":
+                if b.get("source") and not b.get("off"):  # CFG-27: rows like it marked seen again and again
+                    from mycenter.board import suggest
+                    try:
+                        suggest.note_seen(b.get("source"), b.get("attn_id"))
+                    except Exception:
+                        traceback.print_exc()
                 return self._send(200, sessionops.dismiss(b))
+            if p in ("/api/suggest", "/api/suggest/apply", "/api/suggest/quiet"):  # CFG-27: the board proposes a setting
+                from mycenter.board import suggest
+                if p == "/api/suggest/apply":
+                    return self._send(200, suggest.apply(b.get("id") or "", b.get("why") or ""))
+                if p == "/api/suggest/quiet":
+                    return self._send(200, suggest.quiet(b.get("id") or ""))
+                return self._send(200, confgate.scrub(suggest.current()))
             if p == "/api/later":
                 return self._send(200, sessionops.later(b))
             if p == "/api/hide_ref":
