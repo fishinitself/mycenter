@@ -4,7 +4,7 @@ A tool's JSON schema is the contract: the types, what null means, the values a r
 registries when the list is asked for), and the board checks each call against it. The tools and the CLI (mcconfig.py)
 run the same functions (configure.do_*); every write goes through confgate and its history, no secret goes in or out
 (CFG-4). A write tool (WRITES) asks the user's permission outside the configure and onboard skills."""
-import json
+import json, re
 
 from mycenter.settings import config, confgate
 
@@ -12,7 +12,8 @@ GH_DEFAULTS = {"author_query": "is:pr is:open author:@me archived:false",
                "review_query": "is:pr is:open review-requested:@me archived:false",
                "reviewed_query": "is:pr is:open reviewed-by:@me -author:@me archived:false",
                "interval": 180}
-WRITES = ("github_prs_apply", "config_undo")
+WRITES = ("github_prs_apply", "bitbucket_prs_apply", "config_undo")
+REF = r"^(keychain:[^\s]+|\$[A-Za-z_][A-Za-z0-9_]*)$"  # CFG-4: a secret goes in as a reference, never as its value
 SAMPLE = 3
 
 
@@ -30,6 +31,18 @@ GH_FIELDS = {
     "reviewed_query": _q("pull requests I reviewed that are still open (they come back when they wait for me again)"),
     "interval": {"type": ["integer", "null"], "minimum": 60,
                  "description": "Seconds between GitHub reads (GitHub's GraphQL budget is shared with all gh use); null: the default."},
+}
+
+
+BB_FIELDS = {
+    "on": {"type": "boolean", "description": "true: pull requests from Bitbucket on (it makes the prs section if there is none, so "
+                                             "GitHub's come too when gh is set up); false: Bitbucket's off (prs.bitbucket false), "
+                                             "the connection kept for branch links."},
+    "url": {"type": "string", "description": "The Bitbucket Server/Data Center address, e.g. https://bitbucket.example.com"},
+    "user": {"type": "string", "description": "The login, or an environment $VARIABLE that holds it."},
+    "password_ref": {"type": "string", "pattern": REF,
+                     "description": "Where the personal access token is: keychain:NAME (the user stores it with one command "
+                                    "outside the chat) or $VARIABLE. Never the token itself."},
 }
 
 
@@ -52,6 +65,20 @@ def tools():
                         "id and saved_at; then github_prs_read with since=saved_at shows the first read with it."},
         {"name": "github_prs_test", "inputSchema": obj({}),
          "description": "Check GitHub PRs now: gh's login, and what each search in use finds (count, first titles, or the error)."},
+        {"name": "bitbucket_prs_read", "inputSchema": obj({"since": {"type": "number", "description": "An apply's saved_at: then status.fresh says whether the PRs were read with that change yet."}}),
+         "description": "Bitbucket pull requests on the board: the connection (address, login, where the token is), whether PRs "
+                        "from it are on, what the last read reported. Call it first when the user asks about Bitbucket on the board."},
+        {"name": "bitbucket_prs_preview", "inputSchema": obj(BB_FIELDS),
+         "description": "What a change of Bitbucket would do, nothing saved: the merge patch, the Radar rows that would leave and "
+                        "come, and with a new address, login or token, a check of that connection with how many PRs it finds."},
+        {"name": "bitbucket_prs_apply", "inputSchema": obj({**BB_FIELDS,
+                                                             "base_version": {"type": "string", "description": "The version bitbucket_prs_read gave: refused if the config changed since."},
+                                                             "why": {"type": "string", "description": "The reason in the user's words; the history shows it."}},
+                                                            ["base_version", "why"]),
+         "description": "Write a change of Bitbucket: one change in the config's history (config_undo takes it back). Returns its id "
+                        "and saved_at; then bitbucket_prs_read with since=saved_at shows the first read with it."},
+        {"name": "bitbucket_prs_test", "inputSchema": obj({}),
+         "description": "Check Bitbucket now with the saved config: the server, the login, how many open PRs are mine and wait for my review."},
         {"name": "source_test", "inputSchema": obj({"kind": {"type": "string", "enum": configure.test_kinds()},
                                                      "url": {"type": "string", "description": "Which instance, when there are several."}}, ["kind"]),
          "description": "Check a source's connection with the saved config, as Settings' Check does."},
@@ -84,6 +111,8 @@ def check(schema, args):
             bad.append(f"{k} must be {p['type'] if isinstance(p['type'], str) else ' or '.join(p['type'])}")
         elif "enum" in p and v not in p["enum"]:
             bad.append(f"{k} must be one of {', '.join(p['enum'])}")
+        elif "pattern" in p and isinstance(v, str) and not re.search(p["pattern"], v):
+            bad.append(f"{k} must match {p['pattern']}" + (": a reference, not the secret itself" if p["pattern"] == REF else ""))
         elif "minimum" in p and isinstance(v, (int, float)) and v < p["minimum"]:
             bad.append(f"{k} must be at least {p['minimum']}")
     return bad
@@ -180,6 +209,83 @@ def test(a):
     return {"login": r, "found": _found(_in_use(gh)) if r.get("ok") else {}}
 
 
+# ---------------------------------------------------------------- Bitbucket
+
+def _bb_conn_patch(a):
+    m = {"url": "url", "user": "user", "password_ref": "password"}
+    return {m[k]: a[k].rstrip("/") if k == "url" else a[k] for k in m if k in a}
+
+
+def _bb_patch(a):
+    """The merge patch of Bitbucket fields: the connection's, and on (prs.bitbucket false or not)."""
+    conn, p = _bb_conn_patch(a), {}
+    if conn:
+        p["bitbucket"] = conn
+    prs = config.user_config().get("prs")
+    if a.get("on") is False:
+        p["prs"] = {"bitbucket": False}
+    elif a.get("on") is True and not (isinstance(prs, dict) and prs.get("bitbucket") is not False):
+        p["prs"] = {"bitbucket": None}  # null: on (and the prs section made when there was none)
+    if not a:
+        raise confgate.Refused("nothing to change: give on, or a field")
+    return p
+
+
+def _bb_found(conf):
+    """The connection's check and how many open PRs are mine and wait for my review: a login that fails says so."""
+    from mycenter.services import connections
+    r = connections.bitbucket.test(conf)
+    if not r.get("ok"):
+        return {"connection": r}
+    out = {"connection": r}
+    try:
+        for role, k in (("AUTHOR", "mine"), ("REVIEWER", "reviews")):
+            out[k] = connections.bitbucket.open_prs(conf, role)
+    except Exception as e:
+        out["login"] = {"ok": False, "detail": config.err_text(e)[:300]}
+    return out
+
+
+def bb_read(a):
+    from mycenter.sources import feed, prs as prsmod
+    cfg = config.user_config()
+    bb, prs = cfg.get("bitbucket") if isinstance(cfg.get("bitbucket"), dict) else None, cfg.get("prs")
+    st = feed.status(a.get("since")).get("prs") or {}
+    pw = (bb or {}).get("password")
+    return {"version": confgate.version(cfg),
+            "connection": {"url": (bb or {}).get("url"), "user": (bb or {}).get("user"),
+                           "password_ref": pw if isinstance(pw, str) and re.search(REF, pw) else ("a value kept in config.json: offer to move it to keychain:NAME" if pw else None)} if bb else None,
+            "on": bool(bb and bb.get("url") and prsmod.enabled() and not (isinstance(prs, dict) and prs.get("bitbucket") is False)),
+            "prs_section": "absent" if "prs" not in cfg else "off" if prs in (None, False) else "on",
+            "status": {k: st.get(k) for k in ("enabled", "errors", "polled", "fresh") if k in st}}
+
+
+def bb_preview(a):
+    from . import preview
+    patch = _bb_patch(a)
+    out = {"patch": patch, "board": preview.board_diff(patch) if patch else {"note": "nothing changes"}}
+    if "bitbucket" in patch:  # the new connection, checked before it is written
+        conf = {**(config.user_config().get("bitbucket") or {}), **patch["bitbucket"]}
+        out["check"] = _bb_found(conf)  # a reference is read where the request is made (config.auth_header)
+    return out
+
+
+def bb_apply(a):
+    from . import configure
+    patch = _bb_patch({k: v for k, v in a.items() if k not in ("base_version", "why")})
+    if not patch:
+        return {"note": "nothing changes: Bitbucket PRs are on already", "version": confgate.version()}
+    r = configure.do_patch(patch, a["why"], base=a["base_version"])
+    return {"id": r.get("id"), "version": r.get("version"), "saved_at": r["saved_at"], "patch": patch,
+            "next": "bitbucket_prs_read with since=saved_at: status.fresh true once the PRs were read with this change"}
+
+
+def bb_test(a):
+    from mycenter.services import connections
+    conf = connections.bitbucket.conf()
+    return _bb_found(conf) if conf else {"connection": {"ok": False, "detail": "no Bitbucket in the config: bitbucket_prs_apply with url, user and password_ref"}}
+
+
 def call(name, args):
     """A tool call: its answer (a dict), or {error} for arguments the schema refuses, a refusal or a conflict."""
     from . import configure
@@ -198,6 +304,8 @@ def call(name, args):
             return apply(args)
         if name == "github_prs_test":
             return test(args)
+        if name.startswith("bitbucket_prs_"):
+            return {"read": bb_read, "preview": bb_preview, "apply": bb_apply, "test": bb_test}[name[len("bitbucket_prs_"):]](args)
         if name == "source_test":
             return configure.do_test(args["kind"], args.get("url"))
         if name == "board_explain":

@@ -126,6 +126,46 @@ class ConfigTools(unittest.TestCase):
         self.assertEqual(rd["defaults"], cfgtools.GH_DEFAULTS)
         self.assertEqual(rd["github"], False)
 
+    def test_bitbucket_connect_off_and_undo(self):
+        from unittest import mock
+        from mycenter.board import cfgtools, preview
+        from mycenter.services import connections
+        from mycenter.settings import config, confgate
+        from mycenter.sources import feed
+        confgate.patch({"bitbucket": None, "prs": {"bitbucket": False}}, "clean")
+        self.assertIn("a reference, not the secret", cfgtools.call("bitbucket_prs_preview", {"password_ref": "s3cr3t-token"})["error"])
+        self.assertIsNone(cfgtools.call("bitbucket_prs_read", {})["connection"])
+        self.assertIn("no Bitbucket", cfgtools.call("bitbucket_prs_test", {})["connection"]["detail"])
+        conn = {"url": "https://bb.example.com/", "user": "ann", "password_ref": "keychain:mycenter-bb"}
+        checked = []
+        with mock.patch.object(connections.bitbucket, "test", lambda c: checked.append(c) or {"ok": True, "detail": "Bitbucket 8"}), \
+                mock.patch.object(connections.bitbucket, "get", lambda path, conf=None, timeout=30: {"values": [1, 2], "isLastPage": True}), \
+                mock.patch.object(preview, "board_diff", lambda patch: {"radar": {"n_leave": 0, "n_come": 2}}):
+            pv = cfgtools.call("bitbucket_prs_preview", {**conn, "on": True})
+        self.assertEqual(pv["patch"], {"bitbucket": {"url": "https://bb.example.com", "user": "ann", "password": "keychain:mycenter-bb"}, "prs": {"bitbucket": None}})
+        self.assertEqual((pv["check"]["mine"], pv["check"]["reviews"]), (2, 2))
+        self.assertEqual(checked[0]["password"], "keychain:mycenter-bb")  # the reference; the value is read where it is sent
+        with mock.patch.object(feed, "refresh_all"):
+            v = cfgtools.call("bitbucket_prs_read", {})["version"]
+            r = cfgtools.call("bitbucket_prs_apply", {**conn, "on": True, "base_version": v, "why": "Bitbucket PRs"})
+            self.assertNotIn("bitbucket", config.user_config()["prs"])  # null: on
+            self.assertEqual(config.user_config()["bitbucket"]["user"], "ann")
+            rd = cfgtools.call("bitbucket_prs_read", {})
+            self.assertEqual(rd["connection"]["password_ref"], "keychain:mycenter-bb")
+            off = cfgtools.call("bitbucket_prs_apply", {"on": False, "base_version": rd["version"], "why": "off"})
+            self.assertIs(config.user_config()["prs"]["bitbucket"], False)
+            self.assertEqual(config.user_config()["bitbucket"]["url"], "https://bb.example.com")  # the connection stays
+            cfgtools.call("config_undo", {"change_id": off["id"]})
+            self.assertNotIn("bitbucket", config.user_config()["prs"])
+            cfgtools.call("config_undo", {"change_id": r["id"]})
+        self.assertIsNone(config.user_config().get("bitbucket"))
+        cfg = config.user_config()
+        cfg["bitbucket"] = {"url": "https://bb.example.com", "user": "ann", "password": "plain-value"}
+        config.save_user_config(cfg)
+        text = cfgtools.text("bitbucket_prs_read", {})
+        self.assertNotIn("plain-value", text)
+        self.assertIn("keychain:NAME", text)
+
     def test_the_cli_runs_the_same(self):
         from unittest import mock
         from mycenter.board import cfgtools, configure
@@ -147,7 +187,7 @@ class Permission(unittest.TestCase):
         hook = lambda name: subprocess.run([sys.executable, os.path.join(ROOT, "hooks", "allow.py")], input=json.dumps({"tool_name": name}),
                                            capture_output=True, text=True, timeout=10).stdout
         for n in names:
-            writes = n.rsplit("__", 1)[-1] in ("github_prs_apply", "config_undo")
+            writes = n.rsplit("__", 1)[-1] in __import__("mycenter.board.cfgtools", fromlist=["x"]).WRITES
             if writes:  # MCP-8: a config write asks the user outside the skills
                 self.assertEqual(hook(n).strip(), "", n)
             else:
