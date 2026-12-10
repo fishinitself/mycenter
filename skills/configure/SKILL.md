@@ -73,7 +73,7 @@ The user wants the board to work, not to learn its config.
 
 ## The usual way
 
-1. **Look:** `overview`. If the config has no sources, or the user asks for a first setup, follow `${CLAUDE_PLUGIN_ROOT}/skills/onboard/SKILL.md`.
+1. **Look:** `overview`. Go by what the user asked, not by how empty the board is. A request to set the board up, or none, is a first setup: follow `${CLAUDE_PLUGIN_ROOT}/skills/onboard/SKILL.md`. A request for one thing (connect GitHub PRs, a theme, why a mail is there, fix an error) is done here, on an empty board too: what it rests on first (the source it needs), nothing else; no language or Radar-goal questions. At the end, one line offers the rest of the setup.
 2. **Know the keys:** `schema` for the sections, then `schema <section>` for the one you will change; read only that one. When the board's context names a setting ("the field … (setting lists[2].match.jira; now: …)"), that is where the user was: start from `schema` of its section and that value. For "why is X there", the item's `explain-*` command. Only when these do not answer, read the README's "Configuration" section (`${CLAUDE_PLUGIN_ROOT}/README.md`) or the code (the map below), and tell the user which key the reference was missing.
 3. **Find the values:** `choices` and `discover`, as "How to talk" says.
 4. **Propose and ask** in plain words, with options.
