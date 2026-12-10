@@ -12,6 +12,10 @@ keeps it in the history and applies it at once.
                                            SECTION its keys with what they do, their Settings tab and default
   mcconfig.py preview-attention RULES      what a list of attention rules (JSON) would move, before it is written
   mcconfig.py preview-list TITLE RULES     where a list's items would go under its rules (JSON): those that move
+  mcconfig.py preview-group GROUP          what a Tasks group (JSON, as in picker) would show now: count, first tasks,
+                                           its link; nothing is saved
+  mcconfig.py preview-query LIST           what a list's queries (JSON, as in lists) find now, per source: count and
+                                           first titles, or the error; nothing is saved
   mcconfig.py discover                     for a first setup: repositories, issue prefixes, Jira/Bitbucket/TeamCity/GitHub
                                            hosts seen in past sessions, installed tools, what is configured already
   mcconfig.py choices [SOURCE]             criteria the user already prepared in the sources, to offer as options:
@@ -132,6 +136,12 @@ def main(argv):
         except ValueError as e:
             sys.exit(f"the rules are not valid JSON: {e}")
         out = call("preview-list", {"title": args[0], "rules": rules.get("rules") if isinstance(rules, dict) else rules})
+    elif cmd == "preview-group" or cmd == "preview-query":
+        try:
+            draft = json.loads(args[0] if args else sys.stdin.read())
+        except ValueError as e:
+            sys.exit(f"the draft is not valid JSON: {e}")
+        out = call(cmd, {"draft": draft})
     elif cmd == "discover":
         out = call("discover")
     elif cmd == "choices":
