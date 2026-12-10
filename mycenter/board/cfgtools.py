@@ -12,7 +12,7 @@ GH_DEFAULTS = {"author_query": "is:pr is:open author:@me archived:false",
                "review_query": "is:pr is:open review-requested:@me archived:false",
                "reviewed_query": "is:pr is:open reviewed-by:@me -author:@me archived:false",
                "interval": 180}
-WRITES = ("github_prs_apply", "bitbucket_prs_apply", "config_undo")
+WRITES = ("github_prs_apply", "bitbucket_prs_apply", "list_apply", "config_undo")
 REF = r"^(keychain:[^\s]+|\$[A-Za-z_][A-Za-z0-9_]*)$"  # CFG-4: a secret goes in as a reference, never as its value
 SAMPLE = 3
 
@@ -44,6 +44,44 @@ BB_FIELDS = {
                      "description": "Where the personal access token is: keychain:NAME (the user stores it with one command "
                                     "outside the chat) or $VARIABLE. Never the token itself."},
 }
+
+
+S, N = {"type": ["string", "null"]}, {"type": "null"}
+MATCH = {  # a list's queries per source (lists.SOURCES: a test holds each source here)
+    "jira": {**S, "description": "A JQL"}, "jira_instance": {**S, "description": "Which Jira (its name in Sources), when there are several"},
+    "jira_instances": {"type": ["array", "null"], "items": {"type": "string"}, "description": "Several Jira instances; [] all"},
+    "github": {**S, "description": "A GitHub search, e.g. OutOfMemoryError org:my-org in:title,body"},
+    "github_project": {**S, "description": "A GitHub project: owner/number or its URL"},
+    "github_project_view": {"type": ["integer", "string", "null"], "description": "The number of the project's view (…/views/3)"},
+    "github_project_query": {**S, "description": "The project's filter, as in its filter bar"},
+    "slack": {**S, "description": "A Slack search, e.g. OutOfMemoryError in:#incidents"},
+    "linear": {**S, "description": "Words to search Linear issues for"}, "linear_view": {**S, "description": "A Linear saved view's id (list_choices linear)"},
+    "linear_filter": {"type": ["object", "null"], "description": "A Linear IssueFilter as JSON"},
+    "linear_workspace": {**S, "description": "Which Linear workspace the view or filter belongs to"}}
+NEWS = ("new", "comments", "status")
+
+
+def _list_schema():
+    from mycenter.rules import attention
+    rule = {"type": "object", "properties": {
+        "to": {"type": "string", "description": "\"waits\" (the Radar), \"hide\", or a pill's name (for information)"},
+        "verdict": {"type": ["string", "array"], "description": "The source's own judgment: Jira waits | fyi; GitHub waits | assigned | mine | involved"},
+        "news": {"type": ["string", "array"], "description": "The kind of news: " + " | ".join(NEWS)},
+        **{k: {"type": ["string", "array"], "description": "A pattern (regex) on the item's " + k} for k in attention.CONDS},
+        "older_than": {"type": "number"}, "newer_than": {"type": "number"}, "note": {"type": "string"}},
+        "required": ["to"], "additionalProperties": False}
+    return {"type": "object", "additionalProperties": False, "description": "A merge patch on the list: a field null removes it; an "
+            "object merges; any other value replaces it (rules and lists whole).", "properties": {
+        "title": {"type": "string", "description": "A new title (renames the list)"},
+        "about": {**S, "description": "What to watch, in the user's words"},
+        "match": {"type": "object", "properties": MATCH, "additionalProperties": False},
+        "news": {"type": ["object", "null"], "properties": {k: {"type": "boolean"} for k in NEWS}, "additionalProperties": False,
+                 "description": "What counts as news: new items, new comments, status changes"},
+        "rules": {"type": ["array", "null"], "items": rule, "description": "Where each item goes: the first that matches decides; none: news is for information"},
+        "waits": {"type": ["boolean", "null"], "description": "What waits for me (each source's own rule: Jira and GitHub) goes to the Radar"},
+        "ask_patterns": {"type": ["array", "null"], "items": {"type": "string"}, "description": "What counts as a question (regex); [] off"},
+        "interval": {"type": ["integer", "null"], "minimum": 60, "description": "Seconds between reads"},
+        "limit": {"type": ["integer", "null"], "minimum": 1, "description": "How many items a query reads"}}}
 
 
 def tools():
@@ -79,6 +117,24 @@ def tools():
                         "and saved_at; then bitbucket_prs_read with since=saved_at shows the first read with it."},
         {"name": "bitbucket_prs_test", "inputSchema": obj({}),
          "description": "Check Bitbucket now with the saved config: the server, the login, how many open PRs are mine and wait for my review."},
+        {"name": "lists_read", "inputSchema": obj({"title": {"type": "string", "description": "One list in full; without it, every list in short."}}),
+         "description": "The lists (what the user watches beyond what involves them): each with its queries, rules, what it found at "
+                        "its last read and since when it finds nothing; one in full with its title."},
+        {"name": "list_choices", "inputSchema": obj({"source": {"type": "string", "enum": sorted(choices_sources())}}),
+         "description": "What the user already made in the sources (Jira filters and boards, GitHub repositories, projects and views, "
+                        "Slack channels, Linear views, projects and teams), each with the match it gives a list. Offer these before writing a query."},
+        {"name": "list_preview", "inputSchema": obj({"title": {"type": "string", "description": "The list's title (a new one for a new list)."},
+                                                      "list": _list_schema()}, ["title"]),
+         "description": "What a list would be, nothing saved: what each of its queries finds now (count, first titles, or the error), where "
+                        "its items would go under its rules, and the Radar rows that would leave and come. With the title alone, the saved list checked now."},
+        {"name": "list_apply", "inputSchema": obj({"title": {"type": "string", "description": "The list's title; a title not there makes a new list."},
+                                                    "list": _list_schema(),
+                                                    "remove": {"type": "boolean", "description": "true: remove the list (nothing else with it)"},
+                                                    "base_version": {"type": "string", "description": "The version lists_read gave."},
+                                                    "why": {"type": "string", "description": "The reason in the user's words."}},
+                                                   ["title", "base_version", "why"]),
+         "description": "Write one list: the merge patch on it (a new list with a title not there), or its removal; the other lists "
+                        "stay as they are. One change in the history (config_undo takes it back)."},
         {"name": "source_test", "inputSchema": obj({"kind": {"type": "string", "enum": configure.test_kinds()},
                                                      "url": {"type": "string", "description": "Which instance, when there are several."}}, ["kind"]),
          "description": "Check a source's connection with the saved config, as Settings' Check does."},
@@ -94,20 +150,21 @@ def _type_ok(v, t):
     ts = t if isinstance(t, list) else [t]
     return any({"string": isinstance(v, str), "number": isinstance(v, (int, float)) and not isinstance(v, bool),
                 "integer": isinstance(v, int) and not isinstance(v, bool), "boolean": isinstance(v, bool),
-                "null": v is None, "object": isinstance(v, dict)}[x] for x in ts)
+                "null": v is None, "object": isinstance(v, dict), "array": isinstance(v, list)}[x] for x in ts)
 
 
-def check(schema, args):
-    """The problems of a call's arguments against the tool's schema: [text]."""
+def check(schema, args, at=""):
+    """The problems of a call's arguments against the tool's schema: [text]; objects and arrays inside are checked too."""
     if not isinstance(args, dict):
-        return ["the arguments must be an object"]
+        return [f"{at or 'the arguments'} must be an object"]
     props, bad = schema.get("properties") or {}, []
-    bad += [f"{k} is required" for k in schema.get("required") or [] if k not in args]
-    for k, v in args.items():
-        p = props.get(k)
+    bad += [f"{at}{k} is required" for k in schema.get("required") or [] if k not in args]
+    for k0, v in args.items():
+        p, k = props.get(k0), at + k0
         if p is None:
-            bad.append(f"{k} is not an argument of this tool (it takes {', '.join(props) or 'none'})")
-        elif not _type_ok(v, p["type"]):
+            if schema.get("additionalProperties", True) is False:
+                bad.append(f"{k} is not an argument here (it takes {', '.join(props) or 'none'})")
+        elif "type" in p and not _type_ok(v, p["type"]):
             bad.append(f"{k} must be {p['type'] if isinstance(p['type'], str) else ' or '.join(p['type'])}")
         elif "enum" in p and v not in p["enum"]:
             bad.append(f"{k} must be one of {', '.join(p['enum'])}")
@@ -115,6 +172,15 @@ def check(schema, args):
             bad.append(f"{k} must match {p['pattern']}" + (": a reference, not the secret itself" if p["pattern"] == REF else ""))
         elif "minimum" in p and isinstance(v, (int, float)) and v < p["minimum"]:
             bad.append(f"{k} must be at least {p['minimum']}")
+        elif isinstance(v, dict) and "properties" in p:
+            bad += check(p, v, k + ".")
+        elif isinstance(v, list) and isinstance(p.get("items"), dict):
+            for i, x in enumerate(v):
+                it = p["items"]
+                if it.get("type") == "object":
+                    bad += check(it, x, f"{k}[{i}].")
+                elif "type" in it and not _type_ok(x, it["type"]):
+                    bad.append(f"{k}[{i}] must be {it['type']}")
     return bad
 
 
@@ -207,6 +273,100 @@ def test(a):
     _, gh = _gh_now()
     r = connections.github.test(config.source("github") or {})
     return {"login": r, "found": _found(_in_use(gh)) if r.get("ok") else {}}
+
+
+# ---------------------------------------------------------------- lists
+
+def choices_sources():
+    from mycenter.sources import choices
+    return list(choices.SOURCES)
+
+
+def _lists():
+    ls = config.user_config().get("lists")
+    return ls if isinstance(ls, list) else []
+
+
+def _find(title):
+    t = (title or "").strip()
+    return next((i for i, x in enumerate(_lists()) if isinstance(x, dict) and (x.get("title") or "").strip() == t), None)
+
+
+def _drafted(a):
+    """(the lists after the call, the list after it or None, its index or None, new)."""
+    ls, i = [dict(x) if isinstance(x, dict) else x for x in _lists()], _find(a["title"])
+    if a.get("remove"):
+        if a.get("list"):
+            raise confgate.Refused("remove takes no list patch")
+        if i is None:
+            raise confgate.Refused(f"no list titled {a['title']!r} (lists_read names them)")
+        return ls[:i] + ls[i + 1:], None, i, False
+    patch = a.get("list") or {}
+    if i is None:
+        if not (patch.get("match") or {}):
+            raise confgate.Refused("a new list needs a match (list_choices offers what the user made in the sources)")
+        new = confgate.merge({"title": a["title"].strip()}, patch)
+        return ls + [new], new, len(ls), True
+    if ls[i].get("preset") and "match" in patch:
+        raise confgate.Refused(f"{a['title']!r} is a built-in list: its queries are kept by the board; change its rules or news")
+    got = confgate.merge(ls[i], patch)
+    if (got.get("title") or "").strip() != a["title"].strip() and _find(got.get("title")) is not None:
+        raise confgate.Refused(f"another list is titled {got.get('title')!r}")
+    ls[i] = got
+    return ls, got, i, False
+
+
+def lists_read(a):
+    from mycenter.sources import lists
+    slots, cfg = lists._load(), config.user_config()
+    found = {t: v for t, v in lists._found.items()}
+
+    def short(x):
+        t = (x.get("title") or "").strip()
+        s, f = slots.get(t) or {}, found.get(t) or {}
+        return {"title": t, "preset": x.get("preset"), "match": x.get("match"), "rules": len(x.get("rules") or []), "waits": x.get("waits"),
+                "last_read": {"items": len(f.get("items") or []), "at": f.get("ts")} if f else None,
+                "found_nothing_since": s.get("found_at") or s.get("first") if s and not f.get("items") else None}
+    ls = [x for x in _lists() if isinstance(x, dict)]
+    if a.get("title"):
+        i = _find(a["title"])
+        if i is None:
+            return {"error": f"no list titled {a['title']!r}", "titles": [x.get("title") for x in ls]}
+        return {"version": confgate.version(cfg), "list": confgate.redact(ls[i]), "now": short(ls[i])}
+    return {"version": confgate.version(cfg), "lists": [short(x) for x in ls]}
+
+
+def list_preview(a):
+    from mycenter.sources import lists
+    from . import preview
+    change = bool(a.get("list") or a.get("remove"))
+    if change:
+        ls, lst, _, new = _drafted(a)
+    else:  # the saved list, checked now
+        i = _find(a["title"])
+        if i is None:
+            return {"error": f"no list titled {a['title']!r}: give list with its match to see a new one"}
+        ls, lst, new = _lists(), _lists()[i], False
+    out = {}
+    if lst is not None:
+        try:
+            out["found"] = lists.preview(lst) or {"error": "the list has no query"}
+        except Exception as e:
+            out["found"] = {"error": config.err_text(e)[:300]}
+        if lst.get("rules") is not None and not new:
+            r = lists.placement(lst, lst.get("rules"), draft=True)
+            out["placement"] = {"state": r.get("state"), "moves": [x for x in r.get("items") or [] if x.get("from") != x.get("to")][:20]}
+    if change:
+        out["board"] = preview.board_diff({"lists": ls})
+    return out
+
+
+def list_apply(a):
+    from . import configure
+    ls, lst, _, new = _drafted(a)
+    r = configure.do_patch({"lists": ls}, a["why"], base=a["base_version"])
+    return {"id": r.get("id"), "version": r.get("version"), "saved_at": r["saved_at"], "made" if new else "removed" if lst is None else "changed": a["title"],
+            "next": "list_preview with the title: what it finds now"}
 
 
 # ---------------------------------------------------------------- Bitbucket
@@ -306,6 +466,15 @@ def call(name, args):
             return test(args)
         if name.startswith("bitbucket_prs_"):
             return {"read": bb_read, "preview": bb_preview, "apply": bb_apply, "test": bb_test}[name[len("bitbucket_prs_"):]](args)
+        if name == "lists_read":
+            return lists_read(args)
+        if name == "list_choices":
+            from mycenter.sources import choices
+            return choices.choices(args.get("source"))
+        if name == "list_preview":
+            return list_preview(args)
+        if name == "list_apply":
+            return list_apply(args)
         if name == "source_test":
             return configure.do_test(args["kind"], args.get("url"))
         if name == "board_explain":

@@ -216,6 +216,573 @@
   "description": "Check Bitbucket now with the saved config: the server, the login, how many open PRs are mine and wait for my review."
  },
  {
+  "name": "lists_read",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "title": {
+     "type": "string",
+     "description": "One list in full; without it, every list in short."
+    }
+   },
+   "required": [],
+   "additionalProperties": false
+  },
+  "description": "The lists (what the user watches beyond what involves them): each with its queries, rules, what it found at its last read and since when it finds nothing; one in full with its title."
+ },
+ {
+  "name": "list_choices",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "source": {
+     "type": "string",
+     "enum": [
+      "github",
+      "jira",
+      "linear",
+      "slack"
+     ]
+    }
+   },
+   "required": [],
+   "additionalProperties": false
+  },
+  "description": "What the user already made in the sources (Jira filters and boards, GitHub repositories, projects and views, Slack channels, Linear views, projects and teams), each with the match it gives a list. Offer these before writing a query."
+ },
+ {
+  "name": "list_preview",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "title": {
+     "type": "string",
+     "description": "The list's title (a new one for a new list)."
+    },
+    "list": {
+     "type": "object",
+     "additionalProperties": false,
+     "description": "A merge patch on the list: a field null removes it; an object merges; any other value replaces it (rules and lists whole).",
+     "properties": {
+      "title": {
+       "type": "string",
+       "description": "A new title (renames the list)"
+      },
+      "about": {
+       "type": [
+        "string",
+        "null"
+       ],
+       "description": "What to watch, in the user's words"
+      },
+      "match": {
+       "type": "object",
+       "properties": {
+        "jira": {
+         "type": [
+          "string",
+          "null"
+         ],
+         "description": "A JQL"
+        },
+        "jira_instance": {
+         "type": [
+          "string",
+          "null"
+         ],
+         "description": "Which Jira (its name in Sources), when there are several"
+        },
+        "jira_instances": {
+         "type": [
+          "array",
+          "null"
+         ],
+         "items": {
+          "type": "string"
+         },
+         "description": "Several Jira instances; [] all"
+        },
+        "github": {
+         "type": [
+          "string",
+          "null"
+         ],
+         "description": "A GitHub search, e.g. OutOfMemoryError org:my-org in:title,body"
+        },
+        "github_project": {
+         "type": [
+          "string",
+          "null"
+         ],
+         "description": "A GitHub project: owner/number or its URL"
+        },
+        "github_project_view": {
+         "type": [
+          "integer",
+          "string",
+          "null"
+         ],
+         "description": "The number of the project's view (…/views/3)"
+        },
+        "github_project_query": {
+         "type": [
+          "string",
+          "null"
+         ],
+         "description": "The project's filter, as in its filter bar"
+        },
+        "slack": {
+         "type": [
+          "string",
+          "null"
+         ],
+         "description": "A Slack search, e.g. OutOfMemoryError in:#incidents"
+        },
+        "linear": {
+         "type": [
+          "string",
+          "null"
+         ],
+         "description": "Words to search Linear issues for"
+        },
+        "linear_view": {
+         "type": [
+          "string",
+          "null"
+         ],
+         "description": "A Linear saved view's id (list_choices linear)"
+        },
+        "linear_filter": {
+         "type": [
+          "object",
+          "null"
+         ],
+         "description": "A Linear IssueFilter as JSON"
+        },
+        "linear_workspace": {
+         "type": [
+          "string",
+          "null"
+         ],
+         "description": "Which Linear workspace the view or filter belongs to"
+        }
+       },
+       "additionalProperties": false
+      },
+      "news": {
+       "type": [
+        "object",
+        "null"
+       ],
+       "properties": {
+        "new": {
+         "type": "boolean"
+        },
+        "comments": {
+         "type": "boolean"
+        },
+        "status": {
+         "type": "boolean"
+        }
+       },
+       "additionalProperties": false,
+       "description": "What counts as news: new items, new comments, status changes"
+      },
+      "rules": {
+       "type": [
+        "array",
+        "null"
+       ],
+       "items": {
+        "type": "object",
+        "properties": {
+         "to": {
+          "type": "string",
+          "description": "\"waits\" (the Radar), \"hide\", or a pill's name (for information)"
+         },
+         "verdict": {
+          "type": [
+           "string",
+           "array"
+          ],
+          "description": "The source's own judgment: Jira waits | fyi; GitHub waits | assigned | mine | involved"
+         },
+         "news": {
+          "type": [
+           "string",
+           "array"
+          ],
+          "description": "The kind of news: new | comments | status"
+         },
+         "where": {
+          "type": [
+           "string",
+           "array"
+          ],
+          "description": "A pattern (regex) on the item's where"
+         },
+         "who": {
+          "type": [
+           "string",
+           "array"
+          ],
+          "description": "A pattern (regex) on the item's who"
+         },
+         "key": {
+          "type": [
+           "string",
+           "array"
+          ],
+          "description": "A pattern (regex) on the item's key"
+         },
+         "text": {
+          "type": [
+           "string",
+           "array"
+          ],
+          "description": "A pattern (regex) on the item's text"
+         },
+         "state": {
+          "type": [
+           "string",
+           "array"
+          ],
+          "description": "A pattern (regex) on the item's state"
+         },
+         "older_than": {
+          "type": "number"
+         },
+         "newer_than": {
+          "type": "number"
+         },
+         "note": {
+          "type": "string"
+         }
+        },
+        "required": [
+         "to"
+        ],
+        "additionalProperties": false
+       },
+       "description": "Where each item goes: the first that matches decides; none: news is for information"
+      },
+      "waits": {
+       "type": [
+        "boolean",
+        "null"
+       ],
+       "description": "What waits for me (each source's own rule: Jira and GitHub) goes to the Radar"
+      },
+      "ask_patterns": {
+       "type": [
+        "array",
+        "null"
+       ],
+       "items": {
+        "type": "string"
+       },
+       "description": "What counts as a question (regex); [] off"
+      },
+      "interval": {
+       "type": [
+        "integer",
+        "null"
+       ],
+       "minimum": 60,
+       "description": "Seconds between reads"
+      },
+      "limit": {
+       "type": [
+        "integer",
+        "null"
+       ],
+       "minimum": 1,
+       "description": "How many items a query reads"
+      }
+     }
+    }
+   },
+   "required": [
+    "title"
+   ],
+   "additionalProperties": false
+  },
+  "description": "What a list would be, nothing saved: what each of its queries finds now (count, first titles, or the error), where its items would go under its rules, and the Radar rows that would leave and come. With the title alone, the saved list checked now."
+ },
+ {
+  "name": "list_apply",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "title": {
+     "type": "string",
+     "description": "The list's title; a title not there makes a new list."
+    },
+    "list": {
+     "type": "object",
+     "additionalProperties": false,
+     "description": "A merge patch on the list: a field null removes it; an object merges; any other value replaces it (rules and lists whole).",
+     "properties": {
+      "title": {
+       "type": "string",
+       "description": "A new title (renames the list)"
+      },
+      "about": {
+       "type": [
+        "string",
+        "null"
+       ],
+       "description": "What to watch, in the user's words"
+      },
+      "match": {
+       "type": "object",
+       "properties": {
+        "jira": {
+         "type": [
+          "string",
+          "null"
+         ],
+         "description": "A JQL"
+        },
+        "jira_instance": {
+         "type": [
+          "string",
+          "null"
+         ],
+         "description": "Which Jira (its name in Sources), when there are several"
+        },
+        "jira_instances": {
+         "type": [
+          "array",
+          "null"
+         ],
+         "items": {
+          "type": "string"
+         },
+         "description": "Several Jira instances; [] all"
+        },
+        "github": {
+         "type": [
+          "string",
+          "null"
+         ],
+         "description": "A GitHub search, e.g. OutOfMemoryError org:my-org in:title,body"
+        },
+        "github_project": {
+         "type": [
+          "string",
+          "null"
+         ],
+         "description": "A GitHub project: owner/number or its URL"
+        },
+        "github_project_view": {
+         "type": [
+          "integer",
+          "string",
+          "null"
+         ],
+         "description": "The number of the project's view (…/views/3)"
+        },
+        "github_project_query": {
+         "type": [
+          "string",
+          "null"
+         ],
+         "description": "The project's filter, as in its filter bar"
+        },
+        "slack": {
+         "type": [
+          "string",
+          "null"
+         ],
+         "description": "A Slack search, e.g. OutOfMemoryError in:#incidents"
+        },
+        "linear": {
+         "type": [
+          "string",
+          "null"
+         ],
+         "description": "Words to search Linear issues for"
+        },
+        "linear_view": {
+         "type": [
+          "string",
+          "null"
+         ],
+         "description": "A Linear saved view's id (list_choices linear)"
+        },
+        "linear_filter": {
+         "type": [
+          "object",
+          "null"
+         ],
+         "description": "A Linear IssueFilter as JSON"
+        },
+        "linear_workspace": {
+         "type": [
+          "string",
+          "null"
+         ],
+         "description": "Which Linear workspace the view or filter belongs to"
+        }
+       },
+       "additionalProperties": false
+      },
+      "news": {
+       "type": [
+        "object",
+        "null"
+       ],
+       "properties": {
+        "new": {
+         "type": "boolean"
+        },
+        "comments": {
+         "type": "boolean"
+        },
+        "status": {
+         "type": "boolean"
+        }
+       },
+       "additionalProperties": false,
+       "description": "What counts as news: new items, new comments, status changes"
+      },
+      "rules": {
+       "type": [
+        "array",
+        "null"
+       ],
+       "items": {
+        "type": "object",
+        "properties": {
+         "to": {
+          "type": "string",
+          "description": "\"waits\" (the Radar), \"hide\", or a pill's name (for information)"
+         },
+         "verdict": {
+          "type": [
+           "string",
+           "array"
+          ],
+          "description": "The source's own judgment: Jira waits | fyi; GitHub waits | assigned | mine | involved"
+         },
+         "news": {
+          "type": [
+           "string",
+           "array"
+          ],
+          "description": "The kind of news: new | comments | status"
+         },
+         "where": {
+          "type": [
+           "string",
+           "array"
+          ],
+          "description": "A pattern (regex) on the item's where"
+         },
+         "who": {
+          "type": [
+           "string",
+           "array"
+          ],
+          "description": "A pattern (regex) on the item's who"
+         },
+         "key": {
+          "type": [
+           "string",
+           "array"
+          ],
+          "description": "A pattern (regex) on the item's key"
+         },
+         "text": {
+          "type": [
+           "string",
+           "array"
+          ],
+          "description": "A pattern (regex) on the item's text"
+         },
+         "state": {
+          "type": [
+           "string",
+           "array"
+          ],
+          "description": "A pattern (regex) on the item's state"
+         },
+         "older_than": {
+          "type": "number"
+         },
+         "newer_than": {
+          "type": "number"
+         },
+         "note": {
+          "type": "string"
+         }
+        },
+        "required": [
+         "to"
+        ],
+        "additionalProperties": false
+       },
+       "description": "Where each item goes: the first that matches decides; none: news is for information"
+      },
+      "waits": {
+       "type": [
+        "boolean",
+        "null"
+       ],
+       "description": "What waits for me (each source's own rule: Jira and GitHub) goes to the Radar"
+      },
+      "ask_patterns": {
+       "type": [
+        "array",
+        "null"
+       ],
+       "items": {
+        "type": "string"
+       },
+       "description": "What counts as a question (regex); [] off"
+      },
+      "interval": {
+       "type": [
+        "integer",
+        "null"
+       ],
+       "minimum": 60,
+       "description": "Seconds between reads"
+      },
+      "limit": {
+       "type": [
+        "integer",
+        "null"
+       ],
+       "minimum": 1,
+       "description": "How many items a query reads"
+      }
+     }
+    },
+    "remove": {
+     "type": "boolean",
+     "description": "true: remove the list (nothing else with it)"
+    },
+    "base_version": {
+     "type": "string",
+     "description": "The version lists_read gave."
+    },
+    "why": {
+     "type": "string",
+     "description": "The reason in the user's words."
+    }
+   },
+   "required": [
+    "title",
+    "base_version",
+    "why"
+   ],
+   "additionalProperties": false
+  },
+  "description": "Write one list: the merge patch on it (a new list with a title not there), or its removal; the other lists stay as they are. One change in the history (config_undo takes it back)."
+ },
+ {
   "name": "source_test",
   "inputSchema": {
    "type": "object",
