@@ -356,6 +356,23 @@ try {
       return [shown, first, calls.join(), $("sDiff").hidden, $("sSave").textContent === t("setSave")].join("|");
     } finally { api = keep; if ($("dSettings").open) $("dSettings").close(); } })()`, "settings diff");
   if (sdiff !== "true,true,true,true|/api/settings/preview,/api/settings|/api/settings/preview,/api/settings|true|true") errors.push("settings show the board difference (CFG-25): " + sdiff);
+  // CFG-27: the board's proposal at the head of the Radar: Apply writes it, the toast undoes it; "Not now" asks to be quiet
+  const sg = await ev(`(async () => {
+    const keep = api, calls = [];
+    api = (p, b) => !p.startsWith("/api/suggest") && p !== "/api/cc/undo" ? keep(p, b) : (calls.push(p + (b && b.id ? ":" + b.id : "")), Promise.resolve(
+      p === "/api/suggest" ? {suggestion: calls.filter(c => c.startsWith("/api/suggest:") || c === "/api/suggest").length > 1 ? null
+        : {id: "seen:prs:who:dependabot", kind: "seen", act: "apply", n: 3, args: {source: "prs", by: "dependabot"}, effect: {n_leave: 2, n_come: 0}}}
+      : p === "/api/suggest/apply" ? {id: "h7"} : {}));
+    try {
+      await loadSuggest(true);
+      const line = document.querySelector("#lNeeds .rs-suggest"), text = line ? line.textContent : "";
+      const ok = text.includes(t("sgSeenBy", "dependabot", 3)) && text.includes(t("sgEffect", "−2"));
+      [...line.querySelectorAll("button")].find(b => b.textContent === t("sgApply")).click();
+      await new Promise(r => setTimeout(r, 80));
+      const undo = $("toast").querySelector("button"); undo && undo.click(); await new Promise(r => setTimeout(r, 50));
+      return [ok || text, calls.join(","), !document.querySelector("#lNeeds .rs-suggest")].join("|");
+    } finally { api = keep; SUGGEST = null; renderInbox(); } })()`, "board suggests");
+  if (sg !== "true|/api/suggest,/api/suggest/apply:seen:prs:who:dependabot,/api/suggest,/api/cc/undo:h7|true") errors.push("board suggests (CFG-27): " + sg);
   // CFG-26: "Don't show such": the board's own rules for the row, with their effect; a pick writes it, the toast undoes it
   const fix = await ev(`(async () => {
     const keep = api, calls = [], row = document.createElement("div"); document.body.append(row);

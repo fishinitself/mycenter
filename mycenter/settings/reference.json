@@ -638,6 +638,11 @@
    "label": "fRadarHideDone",
    "hint": "h_radarHideDone"
   },
+  "radar.suggest": {
+   "tab": "radar",
+   "label": "fRadarSuggest",
+   "hint": "h_radarSuggest"
+  },
   "radar.model": {
    "tab": "radar",
    "label": "fRadarModel",

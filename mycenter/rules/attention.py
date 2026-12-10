@@ -15,7 +15,7 @@ values of that source (STATES). A rule with no condition at all is skipped.
 Rules are applied when items leave the server: each feed keeps its own classification, and an item gets
 attn = {"action", "index", "rule"} (or None). Each source registers how its items look to the rules (register).
 """
-import re, threading, time
+import json, re, threading, time
 
 from ..settings import config as cfgmod
 from ..settings import confgate
@@ -118,6 +118,14 @@ def decide(source, view, compiled, now=None):
     return None
 
 
+HITS: dict = {}  # CFG-27: a rule's fingerprint -> when it last decided a real item (not a draft's)
+
+
+def fingerprint(rule):
+    """A rule by its conditions and action, its note aside: rules move when one is put first."""
+    return json.dumps({k: v for k, v in (rule or {}).items() if k != "note"}, sort_keys=True, ensure_ascii=False)
+
+
 def _attn(source, item, compiled, now):
     view = _views.get(source)
     if not view or not compiled:
@@ -126,6 +134,8 @@ def _attn(source, item, compiled, now):
     if not hit:
         return None
     i, r = hit
+    if not cfgmod.drafting():
+        HITS[fingerprint(r)] = now
     return {"action": r["action"], "index": i, "note": r.get("note") or ""}
 
 

@@ -31,9 +31,7 @@ def _candidates(source, it, action):
         addr = (it.get("addr") or "").strip().lower()
         if action != "hide" or not addr:
             return []
-        from mycenter.sources import mail
-        have = list((config.get().get("mail") or {}).get("robot_patterns") or mail.DEFAULT_ROBOTS)
-        return [({"sender": addr}, {"mail": {"robot_patterns": have + [re.escape(addr)]}})]
+        return [({"sender": addr}, rule_patch("mail", {"who": addr}, "hide"))]
     view = attention._views.get(source)
     if not view:
         return []
@@ -42,12 +40,27 @@ def _candidates(source, it, action):
     conds = [c for c in ({"who": who}, {"where": where}, {"who": who, "where": where}) if all(c.values())]
     if len(conds) == 3 and conds[0] == conds[2]:
         conds = conds[:2]
-    rules = attention.rules()
-    out = []
-    for c in conds:
-        rule = {"source": source, **{k: _exact(x) for k, x in c.items()}, "action": action, "note": "made from a row of the Radar"}
-        out.append(({"by": c.get("who"), "in": c.get("where")}, {"attention": {"rules": [rule] + rules}}))
-    return out
+    return [({"by": c.get("who"), "in": c.get("where")}, rule_patch(source, c, action)) for c in conds]
+
+
+def view_of(source, it):
+    """{who, where} of a row's object as the rules see it (a mail: its sender as who)."""
+    if source == "mail":
+        return {"who": (it.get("addr") or "").strip().lower(), "where": ""}
+    view = attention._views.get(source)
+    v = view(it) if view else {}
+    return {"who": str(v.get("who") or "").strip(), "where": str(v.get("where") or "").strip(" /")}
+
+
+def rule_patch(source, cond, action, note="made from a row of the Radar"):
+    """The patch that puts first, before the rules saved now, a rule for rows of source matching cond {who, where}
+    exactly; a mail's sender becomes a robot's (MAIL-6)."""
+    if source == "mail":
+        from mycenter.sources import mail
+        have = list((config.get().get("mail") or {}).get("robot_patterns") or mail.DEFAULT_ROBOTS)
+        return {"mail": {"robot_patterns": have + [re.escape(cond["who"])]}}
+    rule = {"source": source, **{k: _exact(x) for k, x in cond.items() if x}, "action": action, "note": note}
+    return {"attention": {"rules": [rule] + attention.rules()}}
 
 
 def candidates(source, iid, action):

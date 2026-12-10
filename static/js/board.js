@@ -646,6 +646,7 @@ async function refresh() {
       if (CFGVER && d.cfg_version && d.cfg_version !== CFGVER && !$("dSettings").open) setTimeout(() => applyConfig().catch(() => {}));
       if (d.cfg_version && !$("dSettings").open) CFGVER = d.cfg_version;
     }
+    loadSuggest();  // CFG-27: at most once a minute
     if (d.dismissed && JSON.stringify(d.dismissed) !== JSON.stringify(DISMISSED)) { DISMISSED = d.dismissed; setTimeout(renderInbox); }
     if (!refresh.local && JSON.stringify(d.radar) !== refresh.radar) { refresh.radar = JSON.stringify(d.radar); setTimeout(renderInbox); }  // RAD-14
     const lanes = {me: [], done: [], busy: []};

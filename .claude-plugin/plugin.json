@@ -1,6 +1,6 @@
 {
   "name": "mycenter",
-  "version": "0.4.20",
+  "version": "0.4.21",
   "description": "MY CENTER: a local board of your Claude Code sessions (terminal and Claude app) and of the PRs, questions and mail that wait for you",
   "repository": "https://github.com/fishinitself/mycenter",
   "license": "Apache-2.0",

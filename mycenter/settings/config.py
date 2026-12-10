@@ -36,7 +36,7 @@ DEFAULTS = {
     "language": None,              # interface language: null = the browser's, or "en" / "ru" / "id" / "el"
     "theme": None,                 # null = "aurora"; or "dawn" / "comic" / "cyber" / "arena" / "poster" / "light" / "dark" / "system" (light or dark as the OS)
     "auto_colors_exclude": ["red"],  # colors not picked automatically for new sessions (red reads as "waits for me")
-    "radar": {"days": 7, "hide_done": False, "place": {}, "check": True, "model": "haiku", "recaps": True},  # RAD-13: the strip's length; done and seen hidden, not faded; per action: "" (on the strip) or "off"; RAD-4: the model check and its model; REC-1: the sessions' recaps
+    "radar": {"days": 7, "hide_done": False, "place": {}, "check": True, "model": "haiku", "recaps": True, "suggest": True},  # CFG-27: the board's proposals; RAD-13: the strip's length; done and seen hidden, not faded; per action: "" (on the strip) or "off"; RAD-4: the model check and its model; REC-1: the sessions' recaps
     "lists": [],                   # what to keep an eye on: [{title, match: {jira, github, slack, linear, mail, ...}, news, rules}] (lists.py)
     "handoff_model": "haiku",      # the model that writes the handoff when an issue of a session gets its own session
     "query_model": "sonnet",       # the model that writes a list's queries ("Claude writes the queries")

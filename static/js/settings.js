@@ -72,6 +72,7 @@ const SCHEMA = [
   {tab: "radar", grp: "feat", fields: [  // RAD-13
     W("radar.days", "fRadarDays", "number", {hint: "h_radarDays", half: true, narrow: true, ph: 7}),
     W("radar.hide_done", "fRadarHideDone", "bool", {hint: "h_radarHideDone"}),
+    W("radar.suggest", "fRadarSuggest", "bool", {hint: "h_radarSuggest"}),
     W("radar.check", "fRadarCheck", "bool", {dflt: true, hint: "h_radarCheck"}),
     W("radar.model", "fRadarModel", "text", {hint: "h_radarModel", half: true, narrow: true, ph: "haiku"}),
     W("radar.recaps", "fRadarRecaps", "bool", {dflt: true, hint: "h_radarRecaps"}),

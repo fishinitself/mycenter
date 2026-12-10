@@ -203,6 +203,106 @@ class BoardDiff(unittest.TestCase):
                 preview.board_diff({"mail": {"rules": [{"subject": "x", "action": "hide"}]}})
 
 
+class BoardSuggests(unittest.TestCase):
+    """docs/rules.md CFG-27: the board proposes a setting from what it sees, one at a time; apply is undone alone."""
+
+    def setUp(self):
+        import tempfile
+        from unittest import mock
+        from mycenter.board import suggest
+        from mycenter.rules import attention
+        from mycenter.settings import config
+        self.saved, self.dir = config.user_config(), tempfile.mkdtemp()
+        self.patches = [mock.patch.object(suggest, "PATH", os.path.join(self.dir, "suggest.json")),
+                        mock.patch.object(attention, "HITS", {}),
+                        mock.patch.object(suggest, "_fail_signals", lambda now: []),
+                        mock.patch.object(suggest, "_empty_signals", lambda now: [])]
+        for p in self.patches:
+            p.start()
+        suggest._cache.update(at=0.0, list=None, effect={})
+
+    def tearDown(self):
+        from mycenter.settings import config
+        for p in self.patches:
+            p.stop()
+        config.save_user_config(self.saved)
+
+    def test_rows_marked_seen_again_and_again(self):
+        from unittest import mock
+        from mycenter.board import fixrow, suggest
+        from mycenter.rules import attention
+        from mycenter.settings import confgate
+        items = {f"k{i}": {"author": "dependabot", "repo": f"r{i}"} for i in range(4)}
+        with mock.patch.object(fixrow, "_item", lambda s, i: items.get(i)), \
+                mock.patch.object(attention, "_views", {"prs": lambda p: {"who": p["author"], "where": "o/" + p["repo"]}}):
+            confgate.patch({"attention": {"rules": []}}, "clean")
+            for i in ("k0", "k1", "k1"):  # the same row twice counts once
+                suggest.note_seen("prs", i)
+            self.assertEqual([s for s in suggest.signals() if s["kind"] == "seen"], [])
+            suggest.note_seen("prs", "k2")
+            s = [s for s in suggest.signals() if s["kind"] == "seen"]
+            self.assertEqual([(x["id"], x["n"]) for x in s], [("seen:prs:who:dependabot", 3)])
+            rule = s[0]["patch"]()["attention"]["rules"][0]
+            self.assertEqual((rule["who"], rule["action"]), ("^dependabot$", "hide"))
+            confgate.patch({"attention": {"rules": [rule]}}, "a rule covers them")
+            self.assertEqual([s for s in suggest.signals() if s["kind"] == "seen"], [])  # decided already: not proposed
+
+    def test_a_rule_that_never_decides(self):
+        import time
+        from mycenter.board import suggest
+        from mycenter.rules import attention
+        from mycenter.settings import config, confgate
+        a, b = {"source": "prs", "who": "^ann$", "action": "hide"}, {"source": "prs", "who": "^bob$", "action": "fyi"}
+        confgate.patch({"attention": {"rules": [a]}}, "a")
+        now = time.time()
+        self.assertEqual(suggest.signals(now), [])  # first seen now
+        idle = [s for s in suggest.signals(now + 15 * 86400) if s["kind"] == "idle"]
+        self.assertEqual(len(idle), 1)
+        confgate.patch({"attention": {"rules": [b, a]}}, "b added after it was proposed")
+        with config.drafted({"attention": {"rules": [a]}}):
+            attention.HITS.clear()
+            attention._attn("prs", {"x": 1}, attention.compile_rules([a]), now)
+        self.assertEqual(attention.HITS, {})  # a draft's preview is no hit
+        attention.HITS[attention.fingerprint(b)] = now + 14 * 86400
+        late = now + 15 * 86400
+        with __import__("unittest").mock.patch.object(suggest.time, "time", lambda: late):
+            r = suggest.apply(idle[0]["id"])
+        self.assertEqual(config.user_config()["attention"]["rules"], [b])  # built from the rules of now: b stays
+        confgate.patch({"language": "en"}, "later")
+        confgate.undo(r["id"])
+        self.assertEqual(config.user_config()["attention"]["rules"], [b, a])
+        self.assertEqual(config.user_config()["language"], "en")
+
+    def test_one_at_a_time_not_now_and_off(self):
+        from unittest import mock
+        from mycenter.board import suggest
+        from mycenter.settings import confgate
+        two = [{"id": "fail:prs:1", "kind": "fail", "act": "claude", "args": {}}, {"id": "empty:X", "kind": "empty", "act": "claude", "args": {}}]
+        with mock.patch.object(suggest, "signals", lambda now=None: two):
+            self.assertEqual(suggest.current()["suggestion"]["id"], "fail:prs:1")
+            suggest.quiet("fail:prs:1")
+            self.assertEqual(suggest.current()["suggestion"]["id"], "empty:X")
+            confgate.patch({"radar": {"suggest": False}}, "off")
+            self.assertEqual(suggest.current(), {})
+        self.assertIn("error", suggest.apply("idle:nothing"))
+
+    def test_signals_of_sources_and_lists(self):
+        import time
+        from unittest import mock
+        from mycenter.board import suggest
+        from mycenter.sources import feed, lists
+        for p in self.patches[2:]:
+            p.stop()
+        self.patches = self.patches[:2]
+        now = time.time()
+        st = {"prs": {"enabled": True, "failing": now - 31 * 60, "errors": ["401"]}, "mail": {"enabled": True, "failing": now - 600, "errors": ["x"]}}
+        with mock.patch.object(feed, "status", lambda: st):
+            self.assertEqual([s["id"] for s in suggest._fail_signals(now)], [f"fail:prs:{int(now - 31 * 60)}"])
+        slots = {"Old": {"first": now - 20 * 86400, "found_at": now - 15 * 86400}, "Busy": {"first": now - 20 * 86400, "found_at": now - 3600}, "New": {"first": now - 86400}}
+        with mock.patch.object(lists, "_load", lambda: slots), mock.patch.object(lists, "lists", lambda: [{"title": t} for t in slots]):
+            self.assertEqual([(s["id"], s["args"]["days"]) for s in suggest._empty_signals(now)], [("empty:Old", 15)])
+
+
 class FixFromTheRow(unittest.TestCase):
     """docs/rules.md CFG-26: the board proposes rules for rows like this one, with their effect; a pick is undone alone."""
 

@@ -567,6 +567,9 @@ def poll():
                                             "ts": time.time()}
         items += arrange(gid, lst, [(it, evs.get(it["id"]), vs.get(it["id"])) for it in found], compiled, groups, labels, named)
         slot["polled"] = time.time()
+        slot.setdefault("first", slot["polled"])  # CFG-27: a list that finds nothing for long
+        if found:
+            slot["found_at"] = slot["polled"]
     for title in set(st) - {x["title"].strip() for x in ls} - {"_seen"}:  # a removed list: forget it
         st.pop(title)
     with _lock:

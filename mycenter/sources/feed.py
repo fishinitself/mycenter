@@ -20,6 +20,7 @@ class Feed:
         self.default, self.minimum, self.on_refresh, self.generic = interval, minimum, on_refresh, generic
         self._wake = threading.Event()
         self.began = 0.0  # when the last finished read began, failed or not (RAD-19: a check waits for one begun after it)
+        self.failing = None  # CFG-27: since when every read failed (the first failed read's start), None when the last was clean
 
     def interval(self):
         try:
@@ -37,6 +38,8 @@ class Feed:
                         self.poll()
                     finally:
                         self.began = t0
+                        bad = bool((self.snapshot() or {}).get("errors"))
+                        self.failing = (self.failing or t0) if bad else None
             except Exception:
                 traceback.print_exc()
             self._wake.wait(self.interval())
@@ -92,7 +95,8 @@ def status(since=None):
     out = {}
     for f in _feeds:
         snap = f.snapshot()
-        out[f.name] = {"enabled": f.enabled(), "errors": snap.get("errors") or [], "polled": snap.get("ts"), "began": f.began}
+        out[f.name] = {"enabled": f.enabled(), "errors": snap.get("errors") or [], "polled": snap.get("ts"), "began": f.began,
+                       "failing": f.failing}
         if since is not None:
             out[f.name]["fresh"] = f.began >= float(since)
     return out
