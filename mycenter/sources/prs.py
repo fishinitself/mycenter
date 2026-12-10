@@ -424,9 +424,9 @@ def seen(key):
 
 # ---------------------------------------------------------------- polling
 
-def enabled():
+def enabled():  # CFG-19: a "prs" section switches them on, an empty one too (as Settings shows it); null: off
     c = cfgmod.get()
-    return bool(rules()) and (bool(connections.bitbucket.conf()) or bool(connections.github.cli(cfgmod.source("github", c) or {})))
+    return c.get("prs") is not None and c.get("prs") is not False and (bool(connections.bitbucket.conf()) or bool(connections.github.cli(cfgmod.source("github", c) or {})))
 
 
 def poll():

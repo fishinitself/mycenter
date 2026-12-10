@@ -522,6 +522,10 @@ CFG-18. A board installed as the plugin from GitHub reads, once a day, the versi
         words. A version already on disk is told as in CFG-15 instead. Settings shows the same next to the version, and
         "Check for updates" reads it now. Off with "Check GitHub for a new version once a day"; a board from a folder
         (and the demo) never reads it.
+CFG-19. On and off mean the same from Settings, from Claude and in the file. A part's section switches it on, an empty
+        one too (`"prs": {}` shows PRs, as Settings shows the switch on); null or no section switches it off. GitHub is on
+        by default: null switches it off, and a change from Claude with `"github": null` switches it off too, instead of
+        taking the key out and so bringing the default back; for any other key a null in a change takes it out.
 
 CFG-17. An open page follows the board: when the board starts again on another version, the page loads anew within
         seconds, so it never shows the new board with the old page's look; not while a window is open, a search is
