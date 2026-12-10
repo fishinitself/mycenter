@@ -100,6 +100,12 @@ class Bitbucket(Connection):
         d = self.get("/rest/api/1.0/application-properties", timeout=20, conf=conf)
         return {"ok": True, "detail": "Bitbucket " + d.get("version", "")}
 
+    def open_prs(self, conf, role):
+        """How many open PRs the login has in a role (AUTHOR, REVIEWER), up to 100 ("100+"): a check of the login itself,
+        which the server's version does not need (MCP-8)."""
+        d = self.get(f"/rest/api/1.0/dashboard/pull-requests?state=OPEN&role={role}&limit=100", conf=conf)
+        return len(d.get("values") or []) if d.get("isLastPage", True) else "100+"
+
 
 class GitHub(Connection):
     """GitHub through the gh CLI: it holds the login, so the board keeps no token."""

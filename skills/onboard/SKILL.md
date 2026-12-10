@@ -2,7 +2,7 @@
 name: onboard
 description: First setup of the MY CENTER board. Start with the user's language, then ask what they want to see in Radar first. Suggest sources based on this computer and past Claude sessions, connect and check the sources the user chooses, then offer more setup. Use when the board has no sources yet or the user asks to set the board up from scratch.
 argument-hint: "[anything to start with]"
-allowed-tools: Bash(python3 ${CLAUDE_PLUGIN_ROOT}/bin/mcconfig.py *), Bash(gh auth status*), Read(/${CLAUDE_PLUGIN_ROOT}/**), mcp__plugin_mycenter_board__what_waits_for_me, mcp__plugin_mycenter_board__github_prs_read, mcp__plugin_mycenter_board__github_prs_preview, mcp__plugin_mycenter_board__github_prs_apply, mcp__plugin_mycenter_board__github_prs_test, mcp__plugin_mycenter_board__source_test, mcp__plugin_mycenter_board__board_explain, mcp__plugin_mycenter_board__config_undo
+allowed-tools: Bash(python3 ${CLAUDE_PLUGIN_ROOT}/bin/mcconfig.py *), Bash(gh auth status*), Read(/${CLAUDE_PLUGIN_ROOT}/**), mcp__plugin_mycenter_board__what_waits_for_me, mcp__plugin_mycenter_board__github_prs_read, mcp__plugin_mycenter_board__github_prs_preview, mcp__plugin_mycenter_board__github_prs_apply, mcp__plugin_mycenter_board__github_prs_test, mcp__plugin_mycenter_board__bitbucket_prs_read, mcp__plugin_mycenter_board__bitbucket_prs_preview, mcp__plugin_mycenter_board__bitbucket_prs_apply, mcp__plugin_mycenter_board__bitbucket_prs_test, mcp__plugin_mycenter_board__source_test, mcp__plugin_mycenter_board__board_explain, mcp__plugin_mycenter_board__config_undo
 ---
 
 # First setup of the MY CENTER board
@@ -80,7 +80,7 @@ switch them on with the board's tools: `github_prs_read` for the `version`, `git
 `github_prs_read` with `since` its `saved_at`. Offer Bitbucket only when discover saw a Bitbucket host or the user names one.
 
 - **GitHub**: through `gh` (`gh auth status`). Nothing to store.
-- **Bitbucket** (Server/Data Center): the login and a personal access token (Profile → Manage account → HTTP access tokens; read is enough). `schema bitbucket`.
+- **Bitbucket** (Server/Data Center): the login and a personal access token (Profile → Manage account → HTTP access tokens; read is enough), stored by the user under a keychain name. Then `bitbucket_prs_preview` with `url`, `user` and `password_ref` (it checks them and counts the PRs), and `bitbucket_prs_apply` with the same and `on` true.
 - Other hosts (GitLab, Gerrit, Azure DevOps) are not supported. Say so if the user names one.
 
 Then switch on PRs (`schema prs`). The user's own PRs that wait for them and review requests go to the Radar; each PR also shows on its session's card.

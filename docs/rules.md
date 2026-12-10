@@ -269,12 +269,13 @@ MCP-6. **What was done before:** to a session that does not work on the key yet,
 MCP-7. **What waits for me:** when the user asks, the live sessions that wait for the user, then what the Radar's
        top holds (RAD-14): meetings, pull requests, mail, the lists' items that wait, less what the user marked seen
        (M-9); each with its title and link, and the live session that works on it, if one does (M-1).
-MCP-8. **The settings as typed tools** (#112), one capability at a time, GitHub pull requests first: read, preview,
+MCP-8. **The settings as typed tools** (#112), one capability at a time: GitHub and Bitbucket pull requests first: read, preview,
        apply with the version it read, test, and with them a source's check, why an item is where it is, and undo of
        one change. A tool's schema is the contract: its fields' types, what null means, and the values a registry of
        the board allows (the checks it knows, the sources it explains), filled from the registries when the session
        asks for the list; the board checks each call against it. When the board does not answer in time, the list is
-       the copy kept beside the tool server, held equal to the board's by a test. The tools and mcconfig.py run the
+       the copy kept beside the tool server, held equal to the board's by a test. A secret goes in only as a reference
+       (`keychain:NAME`, `$NAME`), which the schema demands (CFG-4). The tools and mcconfig.py run the
        same functions; every write goes through the history (CFG-20). The writing ones (apply, undo) are allowed in
        the configure and onboard skills; elsewhere the user is asked, as for mcconfig.py.
 

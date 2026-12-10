@@ -124,6 +124,98 @@
   "description": "Check GitHub PRs now: gh's login, and what each search in use finds (count, first titles, or the error)."
  },
  {
+  "name": "bitbucket_prs_read",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "since": {
+     "type": "number",
+     "description": "An apply's saved_at: then status.fresh says whether the PRs were read with that change yet."
+    }
+   },
+   "required": [],
+   "additionalProperties": false
+  },
+  "description": "Bitbucket pull requests on the board: the connection (address, login, where the token is), whether PRs from it are on, what the last read reported. Call it first when the user asks about Bitbucket on the board."
+ },
+ {
+  "name": "bitbucket_prs_preview",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "on": {
+     "type": "boolean",
+     "description": "true: pull requests from Bitbucket on (it makes the prs section if there is none, so GitHub's come too when gh is set up); false: Bitbucket's off (prs.bitbucket false), the connection kept for branch links."
+    },
+    "url": {
+     "type": "string",
+     "description": "The Bitbucket Server/Data Center address, e.g. https://bitbucket.example.com"
+    },
+    "user": {
+     "type": "string",
+     "description": "The login, or an environment $VARIABLE that holds it."
+    },
+    "password_ref": {
+     "type": "string",
+     "pattern": "^(keychain:[^\\s]+|\\$[A-Za-z_][A-Za-z0-9_]*)$",
+     "description": "Where the personal access token is: keychain:NAME (the user stores it with one command outside the chat) or $VARIABLE. Never the token itself."
+    }
+   },
+   "required": [],
+   "additionalProperties": false
+  },
+  "description": "What a change of Bitbucket would do, nothing saved: the merge patch, the Radar rows that would leave and come, and with a new address, login or token, a check of that connection with how many PRs it finds."
+ },
+ {
+  "name": "bitbucket_prs_apply",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "on": {
+     "type": "boolean",
+     "description": "true: pull requests from Bitbucket on (it makes the prs section if there is none, so GitHub's come too when gh is set up); false: Bitbucket's off (prs.bitbucket false), the connection kept for branch links."
+    },
+    "url": {
+     "type": "string",
+     "description": "The Bitbucket Server/Data Center address, e.g. https://bitbucket.example.com"
+    },
+    "user": {
+     "type": "string",
+     "description": "The login, or an environment $VARIABLE that holds it."
+    },
+    "password_ref": {
+     "type": "string",
+     "pattern": "^(keychain:[^\\s]+|\\$[A-Za-z_][A-Za-z0-9_]*)$",
+     "description": "Where the personal access token is: keychain:NAME (the user stores it with one command outside the chat) or $VARIABLE. Never the token itself."
+    },
+    "base_version": {
+     "type": "string",
+     "description": "The version bitbucket_prs_read gave: refused if the config changed since."
+    },
+    "why": {
+     "type": "string",
+     "description": "The reason in the user's words; the history shows it."
+    }
+   },
+   "required": [
+    "base_version",
+    "why"
+   ],
+   "additionalProperties": false
+  },
+  "description": "Write a change of Bitbucket: one change in the config's history (config_undo takes it back). Returns its id and saved_at; then bitbucket_prs_read with since=saved_at shows the first read with it."
+ },
+ {
+  "name": "bitbucket_prs_test",
+  "inputSchema": {
+   "type": "object",
+   "properties": {},
+   "required": [],
+   "additionalProperties": false
+  },
+  "description": "Check Bitbucket now with the saved config: the server, the login, how many open PRs are mine and wait for my review."
+ },
+ {
   "name": "source_test",
   "inputSchema": {
    "type": "object",
