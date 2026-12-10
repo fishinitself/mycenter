@@ -231,6 +231,9 @@ def cc_call(p, b):
             return {"found": found} if found else {"error": "the list has no query"}
         except Exception as e:
             return {"error": (e.render("en") if isinstance(e, i18n.UserError) else config.err_text(e))[:300]}
+    if p == "preview":  # CFG-25: what a change would do on the board, nothing saved
+        from . import preview
+        return preview.board_diff(b.get("patch"))
     if p == "discover":
         return discover()
     if p == "choices":  # criteria the user already set up in the sources (filters, boards, labels...), to pick from

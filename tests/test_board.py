@@ -144,6 +144,56 @@ class DraftPreviews(unittest.TestCase):
         self.assertEqual(config.user_config(), before)
 
 
+class BoardDiff(unittest.TestCase):
+    """docs/rules.md CFG-25: a change seen before it is written, as a difference on the board; nothing saved."""
+
+    def test_the_draft_is_seen_by_one_thread_only(self):
+        import threading
+        from mycenter.settings import config
+        saved, seen = config.get(), []
+        with config.drafted({"theme": "comic"}):
+            self.assertEqual((config.get(), config.drafting()), ({"theme": "comic"}, True))
+            t = threading.Thread(target=lambda: seen.append(config.get()))
+            t.start(); t.join()
+        self.assertEqual((seen, config.get(), config.drafting()), ([saved], saved, False))
+
+    def test_a_draft_queues_no_model_check(self):
+        from unittest import mock
+        from mycenter.board import checks
+        from mycenter.settings import config
+        with mock.patch.object(checks, "settings", lambda: (True,)), mock.patch.dict(checks._pending, {}, clear=True):
+            with config.drafted({"x": 1}):
+                checks.verdict("m:draft", "s1", {"kind": "mail"})
+            self.assertEqual(dict(checks._pending), {})
+            checks.verdict("m:saved", "s1", {"kind": "mail"})
+            self.assertEqual(list(checks._pending), [checks.key("m:saved", "s1")])
+
+    def test_rows_leave_and_come(self):
+        from unittest import mock
+        from mycenter.board import preview, radar
+        from mycenter.settings import config, confgate
+        def entry(ref, kind, **obj):
+            return {"ref": ref, "kind": kind, "action": radar.action_of(kind), "obj": obj}
+        def compute(dismissed, later, now, journal):  # what the board would show under the config get() gives now
+            off = (config.get().get("radar") or {}).get("place", {}).get("review") == "off"
+            top = [entry("pr:1", "pr", repo="r", id=1, title="Mine")] + ([] if off else [entry("pr:2", "review", repo="r", id=2, title="Theirs")])
+            journal["touched"] = True
+            return {"top": top}
+        before = config.user_config()
+        with mock.patch.object(radar, "compute", compute), mock.patch.object(radar, "save_journal") as save, \
+                mock.patch.object(confgate, "_save") as write:
+            d = preview.board_diff({"radar": {"place": {"review": "off"}}})
+            save.assert_not_called(); write.assert_not_called()
+        self.assertEqual(d["radar"], {"leave": [{"ref": "pr:2", "action": "review", "title": "r#2 Theirs"}], "come": [],
+                                      "n_leave": 1, "n_come": 0, "stay": 1})
+        self.assertEqual((d["needs_read"], d["tasks"]), ([], []))
+        self.assertEqual(config.user_config(), before)
+        with mock.patch.object(radar, "compute", compute):
+            self.assertEqual(preview.board_diff({"prs": {"interval": 90}})["needs_read"], ["prs"])  # read by the sources
+            with self.assertRaises(confgate.Refused):  # refused as the patch would be (CFG-21)
+                preview.board_diff({"mail": {"rules": [{"subject": "x", "action": "hide"}]}})
+
+
 class Notifications(unittest.TestCase):
     """SRC-11, MAIL-4: a robot's mail about a pull request is not shown with it nor waits for me: the pull request's own
     source says what changed. A person's mail about it is a conversation of its own and stays."""

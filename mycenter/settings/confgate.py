@@ -399,6 +399,25 @@ def patch(p, why, base=None, who="claude"):
         return _patch(p, why, base, who)
 
 
+def drafted(p, who="claude"):
+    """CFG-25: the config a patch would make, as the board reads it (the defaults under it), and its new problems;
+    nothing is saved. Refused as patch would refuse it."""
+    if not isinstance(p, dict):
+        raise Refused("the patch must be a JSON object")
+    if who == "claude":
+        why_not = [r for r in (f(p) for f in REFUSALS) if r]
+        if why_not:
+            raise Refused("; ".join(why_not))
+    old = cfgmod.user_config()
+    new = restore(merge(redact(old), p), old)
+    for k in cfgmod.NULL_OFF:
+        if k in p and p[k] is None:
+            new[k] = None
+    new = convert(new)
+    before = {(x["path"], x["problem"]) for x in validate(old)}
+    return {**copy.deepcopy(cfgmod.DEFAULTS), **new}, [x for x in validate(new) if (x["path"], x["problem"]) not in before]
+
+
 def _patch(p, why, base, who):
     if not isinstance(p, dict):
         raise Refused("the patch must be a JSON object")

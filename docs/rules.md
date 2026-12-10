@@ -548,6 +548,11 @@ CFG-24. Claude goes by what the user asked, not by how empty the board is. A req
         is the guided first setup (RAD-15). A request for one thing (a source, a theme, why an item is where it is, an
         error) is done directly, on an empty board too: only what it rests on comes first (the source it needs), with
         no language or Radar-goal questions; one line at the end offers the rest of the setup.
+CFG-25. Any change can be seen before it is written, as a difference on the board, not in the config: the board works
+        out the Radar from what the sources read last under the saved config and under the draft, and says which rows
+        leave and which come (with their names and counts), what changed Tasks groups would show now, and which parts
+        are read by the sources, so their full effect shows only after the next read. Nothing is saved: not the config,
+        not the strip's memory; no model check is asked for a row the draft brings. CFG-10's preview is this one.
 
 CFG-17. An open page follows the board: when the board starts again on another version, the page loads anew within
         seconds, so it never shows the new board with the old page's look; not while a window is open, a search is

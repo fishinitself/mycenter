@@ -1,5 +1,5 @@
 """User configuration: ~/.mycenter/config.json (see config.example.json). Nothing org-specific lives in code."""
-import base64, json, os, re, shutil, subprocess, sys, time
+import base64, contextlib, json, os, re, shutil, subprocess, sys, threading, time
 
 HOME = os.path.expanduser("~")
 DATA = os.environ.get("MYCENTER_HOME") or os.path.join(HOME, ".mycenter")
@@ -62,8 +62,29 @@ NULL_OFF = ("github",)
 _cache = {"mtime": None, "cfg": None, "error": None}
 
 
+_draft = threading.local()  # CFG-25: a draft config, seen by one thread while the board works out what it would show
+
+
+@contextlib.contextmanager
+def drafted(cfg):
+    """Within it, get() in this thread is cfg (the draft as the board reads it); other threads keep the saved one."""
+    was = getattr(_draft, "cfg", None)
+    _draft.cfg = cfg
+    try:
+        yield cfg
+    finally:
+        _draft.cfg = was
+
+
+def drafting():
+    return getattr(_draft, "cfg", None) is not None
+
+
 def get():
-    """The merged config, re-read when the file changes."""
+    """The merged config, re-read when the file changes (a draft instead, within drafted())."""
+    d = getattr(_draft, "cfg", None)
+    if d is not None:
+        return d
     try:
         mtime = os.stat(PATH).st_mtime
     except FileNotFoundError:

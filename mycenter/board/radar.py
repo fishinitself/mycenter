@@ -252,10 +252,20 @@ _CACHE = {"key": None, "at": 0.0, "top": None}
 TTL = 15  # seconds: the sessions' links and the minutes of a meeting change the top too, with no new data of a source
 
 
+def compute(dismissed, later, now, journal):
+    """The top from the sources' current views under the config get() gives (a draft too, CFG-25); journal is changed in
+    place."""
+    from mycenter.board import recaps, views
+    from mycenter.sources import feed
+    days, hide_done, place = settings()
+    feeds = {f.name: views.feed_out(f.name, f.snapshot()) for f in feed.feeds() if f.generic and f.enabled()}
+    r = top(views.pr_view(), views.mail_view(), views.calendar_view(), feeds, dismissed, now, journal, days, place, later, recaps.in_work)
+    return {**r, "days": days, "hide_done": hide_done, "done": [] if hide_done else r["done"]}
+
+
 def now_top(dismissed=None):
     """The top as the board has it now, from the sources' current views. The views are slow: the top is kept while no
     source read anew, the seen marks are the same and TTL has not passed."""
-    from mycenter.board import views
     from mycenter.sessions import actions
     from mycenter.sources import feed, lists, mail, meetings, prs
     if dismissed is None:
@@ -266,7 +276,6 @@ def now_top(dismissed=None):
     sources = [{"name": name, "ts": snap.get("ts", 0), "failed": bool(snap.get("errors")), "began": began.get(name, 0)}
                for name, snap in snapshots.items() if snap.get("enabled")]
     from mycenter.settings import confgate
-    days, hide_done, place = settings()
     later = actions.load_state().get("later") or {}
     from mycenter.board import checks, recaps
     key = (confgate.mtime_version(), checks.version(), recaps.version(), repr(sorted(later.items())), int(time.time() // 60),
@@ -275,13 +284,11 @@ def now_top(dismissed=None):
     now = time.time()
     if _CACHE["key"] == key and now - _CACHE["at"] < TTL:
         return _CACHE["top"]
-    feeds = {name: views.feed_out(name, snap) for name, snap in generic.items()}
     with _jlock:
         journal = load_journal()
         was = json.dumps(journal, sort_keys=True)
-        r = top(views.pr_view(), views.mail_view(), views.calendar_view(), feeds, dismissed, now, journal, days, place, later, recaps.in_work)
-        r = {**r, "days": days, "hide_done": hide_done, "done": [] if hide_done else r["done"],
-             "check_error": checks.error(), "sources": sources}
+        r = compute(dismissed, later, now, journal)
+        r = {**r, "check_error": checks.error(), "sources": sources}
         if json.dumps(journal, sort_keys=True) != was:
             save_journal(journal)
     _CACHE.update(key=key, at=now, top=r)

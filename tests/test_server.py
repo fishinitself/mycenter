@@ -285,6 +285,10 @@ class McConfig(unittest.TestCase):
         self.assertEqual(self.calls, [("preview-group", {"draft": {"source": "jira", "jql": "assignee = currentUser()"}}),
                                       ("preview-query", {"draft": {"title": "W", "match": {"github": "is:open"}}})])
 
+    def test_preview_sends_the_patch(self):  # CFG-25
+        self.run_mc("preview", '{"theme": "dawn"}')
+        self.assertEqual(self.calls, [("preview", {"patch": {"theme": "dawn"}})])
+
     def test_patch_without_test_makes_one_call(self):
         self.run_mc("patch", "--why", "x", '{"theme": "dawn"}')
         self.assertEqual([c[0] for c in self.calls], ["patch"])
