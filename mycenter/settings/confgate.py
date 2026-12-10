@@ -299,7 +299,7 @@ def _write_hist(cfg, who, why, ver):
     if last and last[0][:-5] >= hid:  # ids sort in the order of the changes
         hid = last[0][:-5] + "1"
     path = os.path.join(HIST, hid + ".json")
-    with open(os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w") as f:  # it may hold passwords
+    with open(os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w", encoding="utf-8") as f:  # it may hold passwords
         json.dump({"id": hid, "ts": time.time(), "who": who, "why": why, "version": ver, "config": cfg}, f, ensure_ascii=False)
     files = sorted(x for x in os.listdir(HIST) if x.endswith(".json"))
     for x in files[:-KEEP]:
@@ -315,8 +315,7 @@ def _hist_files():
 
 
 def _load(name):
-    with open(os.path.join(HIST, name)) as f:
-        return json.load(f)
+    return json.loads(cfgmod.read_text(os.path.join(HIST, name)))
 
 
 _seen = {"mtime": None}  # the file's time when it was last compared with the history

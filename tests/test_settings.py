@@ -232,6 +232,27 @@ class PatchStoresListsForm(unittest.TestCase):
         self.assertTrue(r["changes"])
 
 
+class Utf8(unittest.TestCase):
+    """The config and its history are UTF-8 whatever the locale (Windows' code page cannot write Cyrillic); an older
+    file in the locale's code page still reads."""
+
+    def test_written_and_read_as_utf8(self):
+        from unittest import mock
+        from mycenter.settings import config, confgate
+        saved = config.user_config()
+        try:
+            confgate.patch({"picker": [{"title": {"ru": "Мои задачи"}, "source": "jira", "show": "mine"}]}, "кириллица")  # UTF-8 bytes, whatever the locale
+            with open(config.PATH, "rb") as f:
+                self.assertIn("Мои задачи".encode("utf-8"), f.read())
+            self.assertEqual(confgate.history(1)[0]["why"], "кириллица")
+            with open(config.PATH, "wb") as f:
+                f.write('{"theme": "café"}'.encode("cp1252"))  # an older file in Windows' code page
+            with mock.patch("locale.getpreferredencoding", lambda *a: "cp1252"):
+                self.assertEqual(config.read_text(config.PATH), '{"theme": "café"}')
+        finally:
+            config.save_user_config(saved)
+
+
 class OnAndOff(unittest.TestCase):
     """docs/rules.md CFG-19: on and off mean the same from Settings, from Claude and in the file."""
 

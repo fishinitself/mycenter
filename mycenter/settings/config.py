@@ -94,8 +94,7 @@ def get():
     cfg, err = json.loads(json.dumps(DEFAULTS)), None
     if mtime is not None:
         try:
-            with open(PATH) as f:
-                got = json.load(f)
+            got = json.loads(read_text(PATH))
             if not isinstance(got, dict):
                 raise ValueError("the config must be a JSON object")
             cfg.update(got)
@@ -137,8 +136,7 @@ class Unreadable(ValueError):
 def user_config():
     """The config file as written by the user (no defaults merged in)."""
     try:
-        with open(PATH) as f:
-            d = json.load(f)
+        d = json.loads(read_text(PATH))
         return d if isinstance(d, dict) else {}
     except FileNotFoundError:
         return {}
@@ -147,16 +145,28 @@ def user_config():
                          f"save is {os.path.basename(PATH)}.bak next to it") from None
 
 
+def read_text(path):
+    """A file the board wrote: UTF-8; one written before the board said so (Windows: the locale's code page) still reads."""
+    with open(path, "rb") as f:
+        raw = f.read()
+    try:
+        return raw.decode("utf-8")
+    except UnicodeDecodeError:
+        import locale
+        return raw.decode(locale.getpreferredencoding(False), errors="replace")
+
+
 def save_user_config(cfg):
     """Write the config atomically, keeping the previous version as config.json.bak."""
     if not isinstance(cfg, dict):
         raise ValueError("config must be a JSON object")
     data = json.dumps(cfg, ensure_ascii=False, indent=2) + "\n"
     if os.path.exists(PATH):
-        with open(PATH) as f, open(PATH + ".bak", "w") as b:
-            b.write(f.read())
+        old = read_text(PATH)
+        with open(PATH + ".bak", "w", encoding="utf-8") as b:
+            b.write(old)
     tmp = PATH + ".tmp"
-    with open(os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w") as f:  # it may hold passwords
+    with open(os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w", encoding="utf-8") as f:  # it may hold passwords
         f.write(data)
     os.replace(tmp, PATH)
     _cache.update(mtime=None, cfg=None)
