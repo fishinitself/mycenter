@@ -544,6 +544,10 @@ CFG-23. Claude checks a draft as Settings does, before it is written: what a Tas
         the count, the first tasks, its link) and what a list's queries find (`preview-query`: per source the count and
         first titles), or the error; nothing is saved. A draft that finds nothing or fails is fixed before the patch.
         Where a saved list's items would go under new rules stays `preview-list`.
+CFG-24. Claude goes by what the user asked, not by how empty the board is. A request to set the board up, or none,
+        is the guided first setup (RAD-15). A request for one thing (a source, a theme, why an item is where it is, an
+        error) is done directly, on an empty board too: only what it rests on comes first (the source it needs), with
+        no language or Radar-goal questions; one line at the end offers the rest of the setup.
 
 CFG-17. An open page follows the board: when the board starts again on another version, the page loads anew within
         seconds, so it never shows the new board with the old page's look; not while a window is open, a search is
@@ -960,8 +964,8 @@ RAD-19. The ↻ that reads every source again (PRs, Jira, mail, the calendar, li
 ### First opening
 
 RAD-15. With no active sources, Radar explains what connecting sources adds and recommends guided setup.
-        Guided setup opens a Claude session with an onboarding prompt. The user chooses a language first, and
-        the conversation continues in that language. The user's first goal for Radar determines which sources
+        Guided setup opens a Claude session with an onboarding prompt. The user chooses a language first (unless
+        the board's language is set already: then that one, and no question), and the conversation continues in it. The user's first goal for Radar determines which sources
         Claude offers to configure before optional settings. Manual setup lets the user configure sources directly.
         The user can connect multiple sources, stop after any step, or defer setup and return later. Radar reports
         progress and source failures. It reports that nothing needs attention after the active sources have been

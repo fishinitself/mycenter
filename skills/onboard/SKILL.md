@@ -35,8 +35,9 @@ Run `mcconfig.py overview` for the board's status, config and discovery in one c
 
 ## 1. Language
 
-The first message is a short welcome and one question about the language of the board and the setup conversation.
-Offer English, Русский, Bahasa Indonesia and Ελληνικά. Ask in the language of the user's words if supported,
+When the config's `language` is set already, that is the language: welcome the user in it, say they can change it any
+time, and go on to step 2 without asking. Otherwise the first message is a short welcome and one question about the
+language of the board and the setup conversation. Offer English, Русский, Bahasa Indonesia and Ελληνικά. Ask in the language of the user's words if supported,
 otherwise use the board's configured language or English. Recommend that language. After the user answers, switch
 the conversation to their choice immediately. Use `schema language` and save their choice with `patch` if it differs
 from the saved setting.

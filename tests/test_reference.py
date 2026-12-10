@@ -385,6 +385,19 @@ class Skills(unittest.TestCase):
         for want in ("`waiting`", "`--wait`", "`errors`", "what_waits_for_me", "proves access only"):  # CFG-22: fresh reads
             self.assertIn(want, part)
 
+    def test_one_thing_is_not_a_first_setup(self):
+        """CFG-24: a request for one thing is done directly, on an empty board too; RAD-15: no language question when
+        the board's language is set."""
+        with open(os.path.join(ROOT, "skills", "configure", "SKILL.md"), encoding="utf-8") as f:
+            step = f.read().split("1. **Look:**", 1)[1].split("\n2. ", 1)[0]
+        self.assertNotIn("has no sources", step)  # an empty board alone no longer sends Claude to onboarding
+        for want in ("not by how empty the board is", "A request for one thing", "on an empty board too", "onboard/SKILL.md"):
+            self.assertIn(want, step)
+        with open(os.path.join(ROOT, "skills", "onboard", "SKILL.md"), encoding="utf-8") as f:
+            lang = f.read().split("## 1. Language", 1)[1].split("\n## ", 1)[0]
+        self.assertIn("`language` is set already", lang)
+        self.assertIn("without asking", lang)
+
     def test_configure_tells_radar_from_radar(self):
         """RAD-17: after a change, the configure skill too names what Radar holds from Radar (MCP-7)."""
         with open(os.path.join(ROOT, "skills", "configure", "SKILL.md"), encoding="utf-8") as f:
