@@ -170,6 +170,21 @@ OLD_KEYS = ("rules", "keep_patterns", "noise_patterns", "flagged_limit")
 _BOX_KEY = {"gmail": lambda c: "gmail:" + (c.get("user") or "").lower(), "exchange": lambda c: "exchange"}
 
 
+@confgate.refusal
+def refused(p):
+    """CFG-21, MAIL-6: mail rules, mail lists and the old pattern keys are no longer read; a change from Claude that writes
+    them is refused with what does work, instead of being dropped by the conversion below."""
+    m = p.get("mail") if isinstance(p.get("mail"), dict) else {}
+    old = [k for k in OLD_KEYS if m.get(k) is not None]
+    ls = p.get("lists") if isinstance(p.get("lists"), list) else []
+    if not old and not any(isinstance(x, dict) and (x.get("preset") == "mail" or x.get("mail_rules")) for x in ls):
+        return None
+    return ("the board has no mail rules or mail lists (MAIL-6)" + (f": mail.{', mail.'.join(old)} is not read" if old else "")
+            + ". A mail comes to the Radar when a person wrote it to one of mail.my_names and the sender is no robot: to keep a "
+            "sender's mail off, add it to mail.robot_patterns (it replaces the built-in list: keep those); to stop a mailbox, set read_mail: false on it. Subjects and "
+            "folders cannot be matched")
+
+
 @confgate.conversion
 def converted(cfg):
     """MAIL-6: the mail rules of a board that was a mail client, read as what is left of them. A rule that hides a whole

@@ -15,9 +15,9 @@ keeps it in the history and applies it at once.
   mcconfig.py discover                     for a first setup: repositories, issue prefixes, Jira/Bitbucket/TeamCity/GitHub
                                            hosts seen in past sessions, installed tools, what is configured already
   mcconfig.py choices [SOURCE]             criteria the user already prepared in the sources, to offer as options:
-                                           Jira filters and boards, Exchange folders, Gmail labels, GitHub repositories, projects, views,
-                                           Slack channels, Linear views, projects and teams; each with the list
-                                           "match" (and Tasks "group") it gives
+                                           Jira filters and boards, GitHub repositories, projects, views, Slack channels,
+                                           Linear views, projects and teams (sources: jira, github, slack, linear; mail has
+                                           none); each with the list "match" (and Tasks "group") it gives
   mcconfig.py test KIND [--url URL]        check a source's connection (jira, bitbucket, gmail, exchange, ical, ...)
   mcconfig.py explain-mail TEXT            why mail matching TEXT (subject, sender, address, id) is in its group
   mcconfig.py explain-pr TEXT              why a PR (key like bb:PROJ/repo#12, URL, or a part of the title) is in its column

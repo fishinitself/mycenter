@@ -531,6 +531,11 @@ CFG-20. Undo takes back one change and only it: the settings it changed go back 
         names them: undo the later one first. A list is compared item by item while its length is the same, so an edit
         of one item and a later edit of another do not touch. Bringing back the whole config as it was before a change,
         later changes too, is another operation (`rollback`), only on the user's word.
+CFG-21. What Claude is told the board can do, it can do. `choices` names the sources it covers (Jira, GitHub, Slack,
+        Linear), and for any other source, mail among them, answers that it has none to offer, not an empty list that
+        reads as "the user prepared nothing". A change from Claude that the board would drop is refused with what does
+        work, not saved as if it took: mail rules and mail lists (MAIL-6) among them. "Not right" on a mail tells Claude
+        what decides a mail (my names, robots' senders, a mailbox read or not), not to write mail rules.
 
 CFG-17. An open page follows the board: when the board starts again on another version, the page loads anew within
         seconds, so it never shows the new board with the old page's look; not while a window is open, a search is
