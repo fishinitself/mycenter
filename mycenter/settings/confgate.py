@@ -418,6 +418,16 @@ def drafted(p, who="claude"):
     return {**copy.deepcopy(cfgmod.DEFAULTS), **new}, [x for x in validate(new) if (x["path"], x["problem"]) not in before]
 
 
+def drafted_whole(cfg):
+    """CFG-25: a whole config from Settings as the board would read it once saved, and its new problems; nothing saved."""
+    if not isinstance(cfg, dict):
+        raise Refused("the config must be a JSON object")
+    old = cfgmod.user_config()
+    new = convert(cfg)
+    before = {(x["path"], x["problem"]) for x in validate(old)}
+    return {**copy.deepcopy(cfgmod.DEFAULTS), **new}, [x for x in validate(new) if (x["path"], x["problem"]) not in before]
+
+
 def _patch(p, why, base, who):
     if not isinstance(p, dict):
         raise Refused("the patch must be a JSON object")

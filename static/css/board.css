@@ -842,6 +842,9 @@ input.switch:focus-visible { outline: 2px solid var(--primary); outline-offset: 
 .stest > button, :root[data-theme] .stest > button { background: none; border-color: transparent; box-shadow: none; color: var(--busy); font-size: 12px; padding: 2px 8px; }
 .stest > button:hover, :root[data-theme] .stest > button:hover { background: var(--chip); }
 .s-foot { display: flex; justify-content: flex-end; gap: 8px; padding: 10px 18px; border-top: 1px solid var(--line); }
+.s-foot { align-items: flex-end; }  /* the buttons keep their height beside the difference */
+.s-diff { flex: 1; min-width: 0; max-height: 140px; overflow: auto; font-size: 12px; line-height: 1.4; }  /* CFG-25: what Save does on the board */
+.s-diff .sd-row { padding-left: 10px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 textarea.sjson { min-height: 50vh; font: 12px/1.4 ui-monospace, Menlo, monospace; white-space: pre; }
 .daystrip { flex-basis: 100%; display: flex; align-items: flex-end; gap: 12px; font-size: 12.5px; }
 .dwrap { flex: 1; min-width: 200px; padding-top: 13px; }

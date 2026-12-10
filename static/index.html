@@ -107,7 +107,7 @@ try { let th = localStorage.getItem("mc.theme"); if (!THEMES.includes(th)) th = 
 <dialog id="dSettings" class="settings-dlg">
   <div class="s-head"><h3 data-i18n="settings"></h3><button id="sPath" class="spath" data-i18n-title="jsonOpen"></button><span id="sVer" class="meta sver"></span></div>
   <div class="s-main"><nav class="stabs" id="sTabs"></nav><div class="sbody" id="sBody"></div></div>
-  <div class="s-foot"><button data-close data-i18n="cancel"></button><button class="primary" id="sSave" data-i18n="setSave"></button></div>
+  <div class="s-foot"><div id="sDiff" class="s-diff" hidden></div><button data-close data-i18n="cancel"></button><button class="primary" id="sSave" data-i18n="setSave"></button></div>
 </dialog>
 
 <dialog id="dClose">

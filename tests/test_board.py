@@ -168,6 +168,15 @@ class BoardDiff(unittest.TestCase):
             checks.verdict("m:saved", "s1", {"kind": "mail"})
             self.assertEqual(list(checks._pending), [checks.key("m:saved", "s1")])
 
+    def test_settings_whole_config(self):  # CFG-25: Settings sends the whole config it would save
+        from unittest import mock
+        from mycenter.board import preview, radar
+        from mycenter.settings import config
+        tops = lambda d, l, n, j: {"top": [{"ref": "t:" + str(config.get().get("theme")), "kind": "jira", "obj": {"key": "ABC-1"}}]}
+        with mock.patch.object(radar, "compute", tops):
+            d = preview.board_diff(whole={**config.user_config(), "theme": "comic"})
+        self.assertEqual((d["radar"]["n_leave"], d["radar"]["n_come"], d["radar"]["come"][0]["ref"]), (1, 1, "t:comic"))
+
     def test_rows_leave_and_come(self):
         from unittest import mock
         from mycenter.board import preview, radar

@@ -265,6 +265,9 @@ class H(BaseHTTPRequestHandler):
                 return self._send(200, asks.pr_session(b, lang))
             if p == "/api/settings":
                 return self._send(200, configure.save_settings(b))
+            if p == "/api/settings/preview":  # CFG-25: what Save would do on the board, nothing saved
+                from mycenter.board import preview
+                return self._send(200, preview.board_diff(whole=b.get("config")))
             if p == "/api/settings/test":
                 return self._send(200, configure.settings_test(b.get("kind"), b.get("conf") or {}))
             if p == "/api/sessions/prompt":  # the starter prompt for an example issue, for Settings → Sessions
