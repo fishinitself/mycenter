@@ -105,6 +105,22 @@ class ICalAddress(unittest.TestCase):
         ra.assert_not_called()
 
 
+class SavedAt(unittest.TestCase):
+    """docs/rules.md CFG-22: a change from Claude answers with when it was saved, and the sources are read again."""
+
+    def test_patch_answers_its_time(self):
+        import time
+        from unittest import mock
+        from mycenter.board import configure
+        t0 = time.time()
+        with mock.patch.object(configure.confgate, "patch", lambda p, why, base=None: {"id": "h1"}), \
+                mock.patch.object(configure.feed, "refresh_all") as ra:
+            r = configure.cc_call("patch", {"patch": {"theme": "dawn"}, "why": "x"})
+        self.assertEqual(r["id"], "h1")
+        self.assertTrue(t0 <= r["saved_at"] <= time.time())
+        ra.assert_called_once()
+
+
 class Notifications(unittest.TestCase):
     """SRC-11, MAIL-4: a robot's mail about a pull request is not shown with it nor waits for me: the pull request's own
     source says what changed. A person's mail about it is a conversation of its own and stays."""

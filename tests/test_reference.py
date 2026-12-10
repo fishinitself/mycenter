@@ -382,7 +382,7 @@ class Skills(unittest.TestCase):
         head = text.split("---")[1]
         self.assertIn("mcp__plugin_mycenter_board__what_waits_for_me", head)  # the tool is allowed
         part = text.split("## Where a feed stands", 1)[1].split("\n## ", 1)[0]
-        for want in ("`polled` 0", "`errors`", "what_waits_for_me", "proves access only"):
+        for want in ("`waiting`", "`--wait`", "`errors`", "what_waits_for_me", "proves access only"):  # CFG-22: fresh reads
             self.assertIn(want, part)
 
     def test_configure_tells_radar_from_radar(self):
@@ -392,7 +392,7 @@ class Skills(unittest.TestCase):
         head = text.split("---")[1]
         self.assertIn("mcp__plugin_mycenter_board__what_waits_for_me", head)  # the tool is allowed
         part = text.split("6. **Check and tell:**", 1)[1].split("\n## ", 1)[0]
-        for want in ("`polled` 0", "`errors`", "what_waits_for_me"):
+        for want in ("`waiting`", "`--wait`", "`errors`", "what_waits_for_me"):  # CFG-22: reads begun after the change
             self.assertIn(want, part)
 
 

@@ -131,10 +131,11 @@ The user has usually already said what matters to them, in their sources: Jira f
 
 What you tell the user about a feed rests on what the board confirmed, never on a guess:
 
-- **A connection test proves access only**, not that the feed works. `mcconfig.py status` says where each feed is:
-  - `polled` 0: the first check still runs. Say so, and that Radar fills in within a minute or two.
+- **A connection test proves access only**, not that the feed works. Give the `patch` that connects a source `--wait`:
+  its `after` says where each feed is, from reads that began after the change (a read from before it proves nothing):
+  - a feed in `waiting`: its check still runs. Say so, and that Radar fills in within a minute or two.
   - `errors`: the check failed. Say what failed and fix it.
-  - `polled` set and no `errors`: the feed works.
+  - read again (`fresh`) and no `errors`: the feed works.
 - **What Radar shows comes from Radar.** To name pull requests, questions or mail, or to count them, call the board's
   tool `what_waits_for_me`: it returns the Radar's own rows. Name only those. Never name items from a connection
   test, `discover`, `gh` or any other look of yours: they are not what Radar shows.

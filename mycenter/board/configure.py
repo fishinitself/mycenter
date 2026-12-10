@@ -1,5 +1,5 @@
 """The settings: the page's settings, their checks, Claude's config tools, the first setup."""
-import os, re, subprocess, sys
+import os, re, subprocess, sys, time
 from ..sessions import actions, workspace
 from ..rules import attention
 from ..sources import choices, feed, linear, lists, mail, prs, slack, tasks
@@ -208,8 +208,9 @@ def cc_call(p, b):
         return {"version": confgate.version(cfg), "path": config.PATH, "config": confgate.redact(cfg), "problems": confgate.validate(cfg)}
     if p == "patch":
         r = confgate.patch(b.get("patch"), b.get("why") or "", base=b.get("base"))
+        saved = time.time()  # CFG-22: a read that begins after this one uses the change
         feed.refresh_all()  # take the change into account now, not at the next poll
-        return r
+        return {**r, "saved_at": saved}
     if p == "validate":
         return {"problems": confgate.validate()}
     if p == "preview-attention":  # what candidate attention rules would move, before they are written
@@ -248,7 +249,7 @@ def cc_call(p, b):
             return {"list": lists.explain(b["list"], n)}
         return {"mail": mail.explain(b.get("mail") or "", n)}
     if p == "status":
-        return feed.status()
+        return feed.status(b.get("since"))
     if p == "schema":  # the reference: the index of sections, or one section (docs/rules.md CFG-5)
         return schema(b.get("section"))
     if p == "history":

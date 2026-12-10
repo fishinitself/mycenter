@@ -86,10 +86,13 @@ def refresh_all():
         f.refresh_soon()
 
 
-def status():
-    """{name: {enabled, errors, polled}} of every feed."""
+def status(since=None):
+    """{name: {enabled, errors, polled, began}} of every feed; with since (a time), also fresh: whether its last finished
+    read began after it, so read with the config saved then (CFG-22)."""
     out = {}
     for f in _feeds:
         snap = f.snapshot()
-        out[f.name] = {"enabled": f.enabled(), "errors": snap.get("errors") or [], "polled": snap.get("ts")}
+        out[f.name] = {"enabled": f.enabled(), "errors": snap.get("errors") or [], "polled": snap.get("ts"), "began": f.began}
+        if since is not None:
+            out[f.name]["fresh"] = f.began >= float(since)
     return out

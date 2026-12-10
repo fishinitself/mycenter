@@ -536,6 +536,10 @@ CFG-21. What Claude is told the board can do, it can do. `choices` names the sou
         reads as "the user prepared nothing". A change from Claude that the board would drop is refused with what does
         work, not saved as if it took: mail rules and mail lists (MAIL-6) among them. "Not right" on a mail tells Claude
         what decides a mail (my names, robots' senders, a mailbox read or not), not to write mail rules.
+CFG-22. What Claude says a change gave rests on reads that began after the change was saved, not on a read that was
+        already going or done: the save answers with its time, `status` says of each part whether its last read began
+        after a given time (`fresh`), and `patch --wait` waits for every part that is on (two minutes at most) and names
+        the ones not read yet.
 
 CFG-17. An open page follows the board: when the board starts again on another version, the page loads anew within
         seconds, so it never shows the new board with the old page's look; not while a window is open, a search is
