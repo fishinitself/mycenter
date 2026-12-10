@@ -339,6 +339,23 @@ try {
     ({api, toast} = keep); Object.assign(CHECK, keep.CHECK); SOURCES = keep.SOURCES; showCheck();
     return [inHeader, s1, s2, s3, s4, toasts.length, /Mail|Почта/.test(toasts[0] || ""), tip.split("\\n").length].join("|"); })()`, "check sources");
   if (chk !== "true|true,3|true|false|false|1|true|3") errors.push("check sources (RAD-19): " + chk);
+  // CFG-25: Settings' Save first shows what it would do on the board; a second Save of the same settings writes them;
+  // nothing to show: it writes at once
+  const sdiff = await ev(`(async () => {
+    const keep = api, calls = [];
+    let diff = {radar: {leave: [{title: "r#2 Theirs"}], come: [], n_leave: 1, n_come: 0, stay: 3}, tasks: []};
+    api = (p, b) => p === "/api/settings/preview" || p === "/api/settings" && b ? (calls.push(p), Promise.resolve(p === "/api/settings" ? {version: "v"} : diff)) : keep(p, b);  // Save's calls; the rest goes on
+    try {
+      await openSettings();
+      await saveSettings();
+      const shown = [!$("sDiff").hidden, $("sDiff").textContent.includes("r#2 Theirs"), $("sSave").textContent === t("sdSave"), $("dSettings").open].join();
+      await saveSettings();
+      const first = calls.splice(0).join();
+      diff = {radar: {leave: [], come: [], n_leave: 0, n_come: 0, stay: 3}, tasks: []};
+      await openSettings(); await saveSettings();
+      return [shown, first, calls.join(), $("sDiff").hidden, $("sSave").textContent === t("setSave")].join("|");
+    } finally { api = keep; if ($("dSettings").open) $("dSettings").close(); } })()`, "settings diff");
+  if (sdiff !== "true,true,true,true|/api/settings/preview,/api/settings|/api/settings/preview,/api/settings|true|true") errors.push("settings show the board difference (CFG-25): " + sdiff);
   // REC-8: the recap of the terminal's current tab is framed as its card; the terminal in front: the others fade;
   // not in front: a lighter frame, nothing fades; no session in that tab: nothing marked
   const rcFront = await ev(`(() => {

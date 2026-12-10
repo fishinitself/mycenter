@@ -35,12 +35,12 @@ def _groups(cfg):
     return [g for g in (cfg.get("picker") or []) if isinstance(g, dict)]
 
 
-def board_diff(patch, who="claude"):
+def board_diff(patch=None, who="claude", whole=None):
     """{radar: {leave, come, stay}, tasks: [{title, count, sample} or {title, error}, {title, gone: true}], needs_read:
-    [parts], problems: [the draft's new problems]}."""
+    [parts], problems: [the draft's new problems]}. whole: the whole config Settings would save, instead of a patch."""
     from mycenter.sessions import actions
     from mycenter.sources import tasks
-    draft, problems = confgate.drafted(patch, who)
+    draft, problems = confgate.drafted_whole(whole) if whole is not None else confgate.drafted(patch, who)
     saved = {**copy.deepcopy(config.DEFAULTS), **config.user_config()}
     st = actions.load_state()
     dismissed, later, now = st.get("dismissed") or {}, st.get("later") or {}, time.time()
