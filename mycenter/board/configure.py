@@ -220,6 +220,17 @@ def cc_call(p, b):
         saved = next((x for x in lists.lists() if x["title"].strip() == title), {"title": title})
         r = lists.placement(saved, b.get("rules"))
         return {**r, "items": [x for x in r.get("items") or [] if x["from"] != x["to"]]} if r["state"] == "ok" else r
+    if p in ("preview-group", "preview-query"):  # CFG-23: what a draft finds now, as Settings checks it; nothing saved
+        d = b.get("draft")
+        if not isinstance(d, dict):
+            return {"error": "the draft must be a JSON object"}
+        try:
+            if p == "preview-group":
+                return tasks.preview(d)
+            found = lists.preview(d)
+            return {"found": found} if found else {"error": "the list has no query"}
+        except Exception as e:
+            return {"error": (e.render("en") if isinstance(e, i18n.UserError) else config.err_text(e))[:300]}
     if p == "discover":
         return discover()
     if p == "choices":  # criteria the user already set up in the sources (filters, boards, labels...), to pick from

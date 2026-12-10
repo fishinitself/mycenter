@@ -121,6 +121,29 @@ class SavedAt(unittest.TestCase):
         ra.assert_called_once()
 
 
+class DraftPreviews(unittest.TestCase):
+    """docs/rules.md CFG-23: Claude checks a draft Tasks group or list as Settings does; nothing is saved."""
+
+    def test_group_and_query(self):
+        from unittest import mock
+        from mycenter.board import configure
+        from mycenter.settings import config
+        before = config.user_config()
+        got = {"count": 2, "issues": [{"key": "ABC-1"}], "auto": None, "url": "u", "title": "Mine"}
+        with mock.patch.object(configure.tasks, "preview", lambda g: got if g == {"source": "jira", "jql": "x"} else None), \
+                mock.patch.object(configure.lists, "preview", lambda d: {"jira": {"count": 3, "titles": ["ABC-2 t"]}} if d.get("match") else {}), \
+                mock.patch.object(configure.confgate, "patch") as patch:
+            self.assertEqual(configure.cc_call("preview-group", {"draft": {"source": "jira", "jql": "x"}}), got)
+            self.assertEqual(configure.cc_call("preview-query", {"draft": {"title": "W", "match": {"jira": "x"}}}),
+                             {"found": {"jira": {"count": 3, "titles": ["ABC-2 t"]}}})
+            self.assertIn("error", configure.cc_call("preview-query", {"draft": {"title": "W"}}))
+            self.assertIn("error", configure.cc_call("preview-group", {"draft": "x"}))
+            patch.assert_not_called()
+        with mock.patch.object(configure.tasks, "preview", side_effect=RuntimeError("JQL: bad field")):
+            self.assertEqual(configure.cc_call("preview-group", {"draft": {"source": "jira"}}), {"error": "JQL: bad field"})
+        self.assertEqual(config.user_config(), before)
+
+
 class Notifications(unittest.TestCase):
     """SRC-11, MAIL-4: a robot's mail about a pull request is not shown with it nor waits for me: the pull request's own
     source says what changed. A person's mail about it is a conversation of its own and stays."""

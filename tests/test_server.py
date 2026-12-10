@@ -277,6 +277,14 @@ class McConfig(unittest.TestCase):
         self.assertEqual(self.mc.wait_fresh(1.0, timeout=120, sleep=lambda s: None, clock=lambda: next(t)),
                          {"fresh": False, "waiting": ["prs"], "status": {"prs": {"enabled": True, "fresh": False}}})
 
+    def test_draft_previews(self):  # CFG-23: a draft goes to the board as it is, under "draft"
+        import io
+        self.run_mc("preview-group", '{"source": "jira", "jql": "assignee = currentUser()"}')
+        self.out = io.StringIO()
+        self.run_mc("preview-query", '{"title": "W", "match": {"github": "is:open"}}')
+        self.assertEqual(self.calls, [("preview-group", {"draft": {"source": "jira", "jql": "assignee = currentUser()"}}),
+                                      ("preview-query", {"draft": {"title": "W", "match": {"github": "is:open"}}})])
+
     def test_patch_without_test_makes_one_call(self):
         self.run_mc("patch", "--why", "x", '{"theme": "dawn"}')
         self.assertEqual([c[0] for c in self.calls], ["patch"])

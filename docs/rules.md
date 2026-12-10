@@ -540,6 +540,10 @@ CFG-22. What Claude says a change gave rests on reads that began after the chang
         already going or done: the save answers with its time, `status` says of each part whether its last read began
         after a given time (`fresh`), and `patch --wait` waits for every part that is on (two minutes at most) and names
         the ones not read yet.
+CFG-23. Claude checks a draft as Settings does, before it is written: what a Tasks group would show (`preview-group`:
+        the count, the first tasks, its link) and what a list's queries find (`preview-query`: per source the count and
+        first titles), or the error; nothing is saved. A draft that finds nothing or fails is fixed before the patch.
+        Where a saved list's items would go under new rules stays `preview-list`.
 
 CFG-17. An open page follows the board: when the board starts again on another version, the page loads anew within
         seconds, so it never shows the new board with the old page's look; not while a window is open, a search is
