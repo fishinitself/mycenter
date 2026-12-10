@@ -162,11 +162,42 @@ class ConfGate(unittest.TestCase):
         from unittest import mock
         with mock.patch.object(self.g.time, "time", return_value=1_800_000_000.123456):
             self.g.patch({"theme": "dark"}, "dark theme")
-            self.g.patch({"theme": "light"}, "light theme")
+            self.g.patch({"language": "en"}, "english")
         h = self.g.history()
         self.assertNotEqual(h[0]["id"], h[1]["id"])
-        self.g.undo(h[1]["id"])  # before "dark theme": no theme, not the state before "light theme"
+        self.g.undo(h[1]["id"])  # "dark theme" itself, not "english"
         self.assertNotIn("theme", config.user_config())
+        self.assertEqual(config.user_config()["language"], "en")
+
+    def test_undo_keeps_later_changes(self):  # CFG-20: undo takes back one change; later ones stay or refuse it
+        self.g.patch({"theme": "dark", "mail": {"unread_limit": 7}}, "dark and fewer")
+        first = self.g.history()[0]["id"]
+        self.g.patch({"language": "en", "mail": {"interval": 120}}, "english, slower mail")
+        self.g.undo(first)
+        c = config.user_config()
+        self.assertNotIn("theme", c)
+        self.assertEqual((c["language"], c["mail"].get("interval"), c["mail"].get("unread_limit")), ("en", 120, None))
+        self.g.patch({"theme": "light"}, "light")
+        light = self.g.history()[0]["id"]
+        self.g.patch({"theme": "comic"}, "comic")
+        with self.assertRaises(self.g.Refused) as e:  # a later change touched the theme
+            self.g.undo(light)
+        self.assertIn("theme", str(e.exception))
+        self.assertEqual(config.user_config()["theme"], "comic")
+        self.g.rollback(light)  # the whole config before "light": the later "comic" goes too
+        self.assertNotIn("theme", config.user_config())
+        self.assertEqual(config.user_config()["language"], "en")
+
+    def test_undo_one_item_of_a_list(self):  # CFG-20: lists item by item while their length is the same
+        self.g.patch({"roots": ["~/a", "~/b"]}, "two roots")
+        self.g.patch({"roots": ["~/a2", "~/b"]}, "first root")
+        first = self.g.history()[0]["id"]
+        self.g.patch({"roots": ["~/a2", "~/b2"]}, "second root")
+        self.g.undo(first)
+        self.assertEqual(config.user_config()["roots"], ["~/a", "~/b2"])
+        self.g.patch({"roots": ["~/a", "~/b2", "~/c"]}, "third root")
+        with self.assertRaises(self.g.Refused):  # the length changed later: the list is one setting
+            self.g.undo(first)
 
     def test_history_undo(self):  # CFG-10: any change can be undone
         self.g.patch({"theme": "dark"}, "dark theme")

@@ -255,8 +255,8 @@ def cc_call(p, b):
         return {"history": confgate.history(int(b.get("limit") or 20))}
     if p == "session":  # a Claude session that configures the board, started from the page with its context
         return {"sid": configure_session(b.get("text") or "", b.get("context") or "", b.get("lang") or "en", bool(b.get("onboard")))}
-    if p == "undo":
-        r = confgate.undo(b.get("id"))
+    if p in ("undo", "rollback"):  # CFG-20: undo takes back one change; rollback, the whole config as it was before it
+        r = confgate.undo(b.get("id")) if p == "undo" else confgate.rollback(b.get("id"))
         feed.refresh_all()
         return r
     return None

@@ -421,12 +421,21 @@ def _patch(p, why, base, who):
 
 
 def undo(hid=None, who="undo"):
-    """Bring back the config as it was before change hid (the latest when None)."""
+    """Take back change hid (the latest when None) and only it (CFG-20): what later changes did stays; refused when a
+    later change touched the same setting."""
     with _lock:
         return _undo(hid, who)
 
 
-def _undo(hid, who):
+def rollback(hid, who="undo"):
+    """Bring back the whole config as it was before change hid: later changes go too (CFG-20)."""
+    with _lock:
+        target, prev = _pair(hid)
+        return _save(prev["config"], who, f"back to before {target['id']}: {target['why']}", None)
+
+
+def _pair(hid):
+    """(the change hid, or the latest, and the step before it) from the history."""
     _catch_up()
     files = _hist_files()
     if hid:
@@ -438,6 +447,55 @@ def _undo(hid, who):
         i = 0
     if i + 1 >= len(files):
         raise Refused("nothing before that change to go back to")
-    target = _load(files[i])
-    prev = _load(files[i + 1])
-    return _save(prev["config"], who, f"undo {target['id']}: {target['why']}", None)
+    return _load(files[i]), _load(files[i + 1])
+
+
+_GONE = object()  # a key that is not there
+
+
+def _steps(a, b, path=()):
+    """[(path, a's value, b's value)] of the settings that differ: dicts key by key, lists of one length item by item
+    (an edit of one item and a later edit of another do not touch), anything else whole."""
+    if isinstance(a, dict) and isinstance(b, dict):
+        return [x for k in list(a) + [k for k in b if k not in a] for x in _steps(a.get(k, _GONE), b.get(k, _GONE), path + (k,))]
+    if isinstance(a, list) and isinstance(b, list) and len(a) == len(b):
+        return [x for i, (u, v) in enumerate(zip(a, b)) for x in _steps(u, v, path + (i,))]
+    return [] if a == b else [(path, a, b)]
+
+
+def _at(c, path):
+    for k in path:
+        if isinstance(c, dict) and k in c:
+            c = c[k]
+        elif isinstance(c, list) and isinstance(k, int) and k < len(c):
+            c = c[k]
+        else:
+            return _GONE
+    return c
+
+
+def _put(c, path, v):
+    for k in path[:-1]:
+        c = c.setdefault(k, {}) if isinstance(c, dict) else c[k]
+    if v is _GONE:
+        c.pop(path[-1], None)
+    else:
+        c[path[-1]] = copy.deepcopy(v)
+
+
+def _pstr(path):
+    return "".join(f"[{k}]" if isinstance(k, int) else ("." if i else "") + str(k) for i, k in enumerate(path))
+
+
+def _undo(hid, who):
+    target, prev = _pair(hid)
+    cur = copy.deepcopy(cfgmod.user_config())
+    steps = _steps(prev["config"], target["config"])
+    clash = [_pstr(p) for p, before, after in steps  # a later change of it, or of the setting that holds it
+             if _at(cur, p) != after or before is not _GONE and len(p) > 1 and not isinstance(_at(cur, p[:-1]), (dict, list, type(_GONE)))]
+    if clash:
+        raise Refused(f"a later change touched {', '.join(clash)}: undo that one first, or bring back the whole config as "
+                      f"it was before this change (rollback {target['id']}), which takes the later changes back too")
+    for p, before, _ in steps:
+        _put(cur, p, before)
+    return _save(cur, who, f"undo {target['id']}: {target['why']}", None)

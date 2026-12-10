@@ -28,7 +28,9 @@ keeps it in the history and applies it at once.
   mcconfig.py explain-list TEXT            why an item of a list (a key or a part of the title) is where it is: the list, the rule, the verdict
   mcconfig.py status                       what each part of the board reports: switched on, errors, last poll
   mcconfig.py history [N]                  the latest config changes
-  mcconfig.py undo [ID]                    bring back the config as it was before change ID (default: the latest)
+  mcconfig.py undo [ID]                    take back change ID and only it (default: the latest); later changes stay;
+                                           refused when a later change touched the same setting
+  mcconfig.py rollback ID                  bring back the whole config as it was before change ID: later changes go too
 
 --port PORT and --home DIR (before the command) pick a board other than the default one.
 
@@ -142,6 +144,10 @@ def main(argv):
         out = call("history", {"limit": int(args[0]) if args else 20})
     elif cmd == "undo":
         out = call("undo", {"id": args[0] if args else None})
+    elif cmd == "rollback":
+        if not args:
+            sys.exit("rollback needs the change's ID (mcconfig.py history)")
+        out = call("rollback", {"id": args[0]})
     else:
         sys.exit(f"unknown command {cmd!r}; see --help")
     print(json.dumps(out, ensure_ascii=False, indent=1))
