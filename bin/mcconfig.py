@@ -4,7 +4,7 @@ keeps it in the history and applies it at once.
 
   mcconfig.py overview                     status, config and discover in one call: the first look of a setup
   mcconfig.py config                       the config (secrets as ***), its version, its problems
-  mcconfig.py patch --why TEXT [--base V] [--test KIND [--url URL]]
+  mcconfig.py patch --why TEXT [--base V] [--test KIND [--url URL]] [--wait]
                                            apply a JSON merge patch read from stdin (or the next argument);
                                            --test then checks that source's connection, in the same call
   mcconfig.py validate                     problems of the config
@@ -36,7 +36,7 @@ keeps it in the history and applies it at once.
 
 Prints JSON. Exit status 1 when the board refuses (the reason is printed), 2 when the board is not reachable.
 """
-import json, os, sys, urllib.error, urllib.request
+import json, os, sys, time, urllib.error, urllib.request
 
 PORT = int(os.environ.get("MYCENTER_PORT", "7777"))
 DATA = os.environ.get("MYCENTER_HOME") or os.path.join(os.path.expanduser("~"), ".mycenter")
@@ -65,6 +65,19 @@ def call(path, body=None):
         sys.exit(2)
 
 
+def wait_fresh(since, timeout=120.0, step=2.0, sleep=None, clock=None):
+    """CFG-22: the status once every part that is on has finished a read begun after since (the change's save), or at
+    timeout: {fresh, waiting: [parts not read yet], status}."""
+    sleep, clock = sleep or time.sleep, clock or time.time
+    end = clock() + timeout
+    while True:
+        st = call("status", {"since": since})
+        waiting = [k for k, v in st.items() if isinstance(v, dict) and v.get("enabled") and not v.get("fresh")]
+        if not waiting or clock() >= end:
+            return {"fresh": not waiting, "waiting": waiting, "status": st}
+        sleep(step)
+
+
 def opt(args, name):
     if name in args:
         i = args.index(name)
@@ -89,6 +102,8 @@ def main(argv):
         out = call("config")
     elif cmd == "patch":
         why, base, kind, url = opt(args, "--why"), opt(args, "--base"), opt(args, "--test"), opt(args, "--url")
+        wait = "--wait" in args
+        args = [a for a in args if a != "--wait"]
         text = args[0] if args else sys.stdin.read()
         try:
             patch = json.loads(text)
@@ -97,6 +112,8 @@ def main(argv):
         out = call("patch", {"patch": patch, "why": why or "", "base": base})
         if kind:
             out["test"] = call("test", {"kind": kind, "url": url})
+        if wait and out.get("saved_at"):  # CFG-22: what the change gave, from reads begun after it
+            out["after"] = wait_fresh(out["saved_at"])
     elif cmd == "schema":
         out = call("schema", {"section": args[0] if args else None})
     elif cmd == "validate":

@@ -75,10 +75,10 @@ The user wants the board to work, not to learn its config.
 2. **Know the keys:** `schema` for the sections, then `schema <section>` for the one you will change; read only that one. When the board's context names a setting ("the field … (setting lists[2].match.jira; now: …)"), that is where the user was: start from `schema` of its section and that value. For "why is X there", the item's `explain-*` command. Only when these do not answer, read the README's "Configuration" section (`${CLAUDE_PLUGIN_ROOT}/README.md`) or the code (the map below), and tell the user which key the reference was missing.
 3. **Find the values:** `choices` and `discover`, as "How to talk" says.
 4. **Propose and ask** in plain words, with options.
-5. **Change:** one `patch` with `--base` set to the version you read, and `--test <kind>` when it touches a source. On a conflict, read the config again: the user or the settings window changed it meanwhile. `patch` replaces a whole list (`lists`, `picker`, the attention rules): read it first and send it back whole.
-6. **Check and tell:** the reply's `problems` and `test`; `status` after the next poll (within a minute or so); the `explain-*` command again for the item that started it. Then two or three lines: what changed on the board, and `undo <id>`.
+5. **Change:** one `patch` with `--base` set to the version you read, `--test <kind>` when it touches a source, and `--wait` when its result is to be shown. On a conflict, read the config again: the user or the settings window changed it meanwhile. `patch` replaces a whole list (`lists`, `picker`, the attention rules): read it first and send it back whole.
+6. **Check and tell:** the reply's `problems` and `test`; with `--wait`, its `after`: every part read again after the change (`fresh`), or the parts still `waiting` after two minutes (say so), and each part's `errors` in its status there; the `explain-*` command again for the item that started it. Then two or three lines: what changed on the board, and `undo <id>`.
    - What the change gave on the Radar comes from the Radar: after the poll, call the board's tool `what_waits_for_me` and name or count only its rows. A connection test, `discover`, `gh` or your own look at a source is not what the Radar shows.
-   - `status` with `polled` 0: the check still runs; say so. `errors`: say what failed. Polled, no errors and no rows: nothing waits for the user now.
+   - A part still `waiting`: its check still runs; say so. `errors`: say what failed. Read again, no errors and no rows: nothing waits for the user now.
    - Without the tool, give the feed's state and suggest a look at the Radar.
 
 ## Recipes

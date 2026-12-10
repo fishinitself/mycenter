@@ -263,6 +263,20 @@ class McConfig(unittest.TestCase):
         self.assertEqual(self.calls[1], ("test", {"kind": "jira", "url": "https://j.example.com"}))
         self.assertEqual(out["test"], {"path": "test"})
 
+    def test_patch_wait_reads_after_the_change(self):  # CFG-22: patch --wait waits for reads begun after the save
+        seq = iter([{"prs": {"enabled": True, "fresh": False}, "mail": {"enabled": False, "fresh": False}},
+                    {"prs": {"enabled": True, "fresh": True}, "mail": {"enabled": False, "fresh": False}}])
+        self.mc.call = lambda path, body=None: self.calls.append((path, body)) or ({"id": "h1", "saved_at": 50.0} if path == "patch" else next(seq))
+        from unittest import mock
+        with mock.patch.object(self.mc.time, "sleep"):
+            out = self.run_mc("patch", "--why", "prs", "--wait", '{"prs": {}}')
+        self.assertEqual([c for c in self.calls if c[0] == "status"], [("status", {"since": 50.0})] * 2)
+        self.assertEqual((out["after"]["fresh"], out["after"]["waiting"]), (True, []))
+        self.mc.call = lambda path, body=None: {"prs": {"enabled": True, "fresh": False}}  # never read again: named, at the end
+        t = iter(range(0, 1000, 60))
+        self.assertEqual(self.mc.wait_fresh(1.0, timeout=120, sleep=lambda s: None, clock=lambda: next(t)),
+                         {"fresh": False, "waiting": ["prs"], "status": {"prs": {"enabled": True, "fresh": False}}})
+
     def test_patch_without_test_makes_one_call(self):
         self.run_mc("patch", "--why", "x", '{"theme": "dawn"}')
         self.assertEqual([c[0] for c in self.calls], ["patch"])
