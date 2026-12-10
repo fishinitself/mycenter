@@ -12,6 +12,9 @@ keeps it in the history and applies it at once.
                                            SECTION its keys with what they do, their Settings tab and default
   mcconfig.py preview-attention RULES      what a list of attention rules (JSON) would move, before it is written
   mcconfig.py preview-list TITLE RULES     where a list's items would go under its rules (JSON): those that move
+  mcconfig.py preview PATCH                what the patch (JSON) would do on the board, nothing saved: the Radar's rows that
+                                           leave and come, Tasks groups as they would show, the parts whose result needs
+                                           a read of the sources, the draft's problems
   mcconfig.py preview-group GROUP          what a Tasks group (JSON, as in picker) would show now: count, first tasks,
                                            its link; nothing is saved
   mcconfig.py preview-query LIST           what a list's queries (JSON, as in lists) find now, per source: count and
@@ -136,6 +139,12 @@ def main(argv):
         except ValueError as e:
             sys.exit(f"the rules are not valid JSON: {e}")
         out = call("preview-list", {"title": args[0], "rules": rules.get("rules") if isinstance(rules, dict) else rules})
+    elif cmd == "preview":
+        try:
+            patch = json.loads(args[0] if args else sys.stdin.read())
+        except ValueError as e:
+            sys.exit(f"the patch is not valid JSON: {e}")
+        out = call("preview", {"patch": patch})
     elif cmd == "preview-group" or cmd == "preview-query":
         try:
             draft = json.loads(args[0] if args else sys.stdin.read())
