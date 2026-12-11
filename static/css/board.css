@@ -1167,6 +1167,10 @@ a.rs-title:hover { text-decoration: underline; }
 /* REC-4: the earlier steps as a time line: the times in a column of their own, each step a line cut with … (the
    whole in its tip), as the recap's own lines */
 .rc-earlier { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 2px 8px; }
+.rc-fold { grid-column: 1 / -1; justify-self: start; display: flex; align-items: center; gap: 5px; font-size: 11.5px; color: var(--muted); cursor: pointer; }
+:root .rc-fold { border: 0 !important; box-shadow: none !important; background: none !important; padding: 1px 4px 1px 0; }
+:root .rc-fold:hover { color: var(--fg); }
+.rc-fold .n { opacity: .7; } .rc-ar { width: 10px; }
 .rc-e { display: contents; color: var(--muted); font-size: 12px; }
 .rc-at { font-variant-numeric: tabular-nums; white-space: nowrap; opacity: .8; }
 .rc-d { color: color-mix(in srgb, var(--fg) 78%, transparent); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
