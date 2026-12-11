@@ -321,6 +321,41 @@ class ConfigTools(unittest.TestCase):
             self.assertEqual(config.user_config()["calendar"]["workday"], ["08:30", "17:30"])
         self.assertTrue(r["id"])
 
+    def test_radar(self):
+        from unittest import mock
+        from mycenter.board import cfgtools, preview, radar
+        from mycenter.rules import attention
+        from mycenter.settings import config, confgate
+        from mycenter.sources import feed
+        f = cfgtools._radar_fields()
+        self.assertEqual(set(f["place"]["properties"]), set(radar.ACTIONS))
+        self.assertEqual(f["rule_add"]["properties"]["action"]["enum"], list(attention.ACTIONS))
+        a = {"source": "prs", "who": "^dependabot$", "action": "hide", "note": "bots"}
+        confgate.patch({"radar": {"days": 7}, "attention": {"rules": [a]}}, "start")
+        rd = cfgtools.call("radar_read", {})
+        self.assertEqual((rd["days"], rd["place"]["review"], rd["rules"][0]["rule"]), (7, "top", a))
+        err = lambda x: cfgtools.call("radar_preview", x).get("error") or ""
+        self.assertIn("action is required", err({"rule_add": {"who": "x"}}))
+        self.assertIn("must be one of", err({"place": {"review": "hidden"}}))
+        self.assertIn("not the one given", err({"rule_remove": {"index": 0, "is": {"who": "^bob$", "action": "hide"}}}))
+        with mock.patch.object(preview, "board_diff", lambda p: {"radar": {"n_leave": 3, "n_come": 0}, "needs_read": []}):
+            pv = cfgtools.call("radar_preview", {"place": {"message": "off"}, "days": 14})
+        self.assertEqual(pv["patch"], {"radar": {"days": 14, "place": {"message": "off"}}})
+        with mock.patch.object(feed, "refresh_all"):
+            v = cfgtools.call("radar_read", {})["version"]
+            b = {"source": "mail", "who": "billing", "action": "fyi"}
+            r = cfgtools.call("radar_apply", {"rule_add": b, "place": {"message": "off"}, "base_version": v, "why": "bills for information"})
+            self.assertEqual(attention.rules(config.user_config()), [b, a])
+            self.assertEqual(config.user_config()["radar"]["place"], {"message": "off"})
+            v = cfgtools.call("radar_read", {})["version"]
+            cfgtools.call("radar_apply", {"rule_remove": {"index": 1, "is": {"source": "prs", "who": "^dependabot$", "action": "hide"}},
+                                          "place": {"message": "top"}, "base_version": v, "why": "bots back"})
+            self.assertEqual(attention.rules(config.user_config()), [b])
+            self.assertNotIn("message", config.user_config()["radar"].get("place") or {})
+            confgate.patch({"language": "en"}, "later")
+            self.assertIn("error", cfgtools.call("config_undo", {"change_id": r["id"]}))  # the rules were changed after it
+        self.assertEqual(config.user_config()["language"], "en")
+
     def test_the_cli_runs_the_same(self):
         from unittest import mock
         from mycenter.board import cfgtools, configure

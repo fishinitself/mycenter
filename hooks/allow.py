@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
 """PreToolUse hook for the plugin's own board tools (MCP-1): they ask the user no permission. They read the board, bring
 a tab forward, or link a key to the session, which the user undoes on the board. A config tool that writes (MCP-8:
-github_prs_apply, bitbucket_prs_apply, list_apply, task_group_apply, mail_apply, calendar_apply, config_undo) is not allowed here: the configure and onboard skills allow it, elsewhere the user is
+github_prs_apply, bitbucket_prs_apply, list_apply, task_group_apply, mail_apply, calendar_apply, radar_apply, config_undo) is not allowed here: the configure and onboard skills allow it, elsewhere the user is
 asked, as for mcconfig.py."""
 import json, sys
 
-WRITES = ("github_prs_apply", "bitbucket_prs_apply", "list_apply", "task_group_apply", "mail_apply", "calendar_apply", "config_undo")  # mycenter/board/cfgtools.py WRITES
+WRITES = ("github_prs_apply", "bitbucket_prs_apply", "list_apply", "task_group_apply", "mail_apply", "calendar_apply", "radar_apply", "config_undo")  # mycenter/board/cfgtools.py WRITES
 
 
 def decide(event):

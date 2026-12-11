@@ -1479,6 +1479,585 @@
   "description": "Write a change of the calendar: one change in the history (config_undo takes it back)."
  },
  {
+  "name": "radar_read",
+  "inputSchema": {
+   "type": "object",
+   "properties": {},
+   "required": [],
+   "additionalProperties": false
+  },
+  "description": "The Radar's settings (the strip's length, done rows, which actions are on it, the model check, recaps, proposals) and the attention rules in order, each with when it last decided a row."
+ },
+ {
+  "name": "radar_preview",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "days": {
+     "type": "integer",
+     "minimum": 1,
+     "description": "How far back the strip goes; what waits longer moves to the tail Waiting long"
+    },
+    "hide_done": {
+     "type": "boolean",
+     "description": "Done and seen rows leave the strip at once, instead of staying faded till its end"
+    },
+    "place": {
+     "type": "object",
+     "additionalProperties": false,
+     "description": "Per action: on the strip or off the Radar",
+     "properties": {
+      "answer": {
+       "type": "string",
+       "enum": [
+        "top",
+        "off"
+       ]
+      },
+      "review": {
+       "type": "string",
+       "enum": [
+        "top",
+        "off"
+       ]
+      },
+      "mypr": {
+       "type": "string",
+       "enum": [
+        "top",
+        "off"
+       ]
+      },
+      "message": {
+       "type": "string",
+       "enum": [
+        "top",
+        "off"
+       ]
+      },
+      "meeting": {
+       "type": "string",
+       "enum": [
+        "top",
+        "off"
+       ]
+      }
+     }
+    },
+    "check": {
+     "type": "boolean",
+     "description": "A cheap model reads people's mail and the questions in issues and drops what wants nothing from the user"
+    },
+    "model": {
+     "type": "string",
+     "enum": [
+      "opus",
+      "sonnet",
+      "haiku",
+      "fable",
+      ""
+     ],
+     "description": "The check's model; \"\": no check"
+    },
+    "recaps": {
+     "type": "boolean",
+     "description": "Session recaps by the same model"
+    },
+    "suggest": {
+     "type": "boolean",
+     "description": "The board's proposals at the head of the Radar"
+    },
+    "rule_add": {
+     "type": "object",
+     "additionalProperties": false,
+     "required": [
+      "action"
+     ],
+     "properties": {
+      "source": {
+       "type": [
+        "string",
+        "array"
+       ],
+       "items": {
+        "type": "string"
+       },
+       "description": "Which rows: calendar, linear, lists, prs, slack, or a list's title; none: all"
+      },
+      "where": {
+       "type": [
+        "string",
+        "array"
+       ],
+       "items": {
+        "type": "string"
+       },
+       "description": "A pattern (regex, case-insensitive) on the row's where; board_explain shows how a row looks to the rules"
+      },
+      "who": {
+       "type": [
+        "string",
+        "array"
+       ],
+       "items": {
+        "type": "string"
+       },
+       "description": "A pattern (regex, case-insensitive) on the row's who; board_explain shows how a row looks to the rules"
+      },
+      "key": {
+       "type": [
+        "string",
+        "array"
+       ],
+       "items": {
+        "type": "string"
+       },
+       "description": "A pattern (regex, case-insensitive) on the row's key; board_explain shows how a row looks to the rules"
+      },
+      "text": {
+       "type": [
+        "string",
+        "array"
+       ],
+       "items": {
+        "type": "string"
+       },
+       "description": "A pattern (regex, case-insensitive) on the row's text; board_explain shows how a row looks to the rules"
+      },
+      "state": {
+       "type": [
+        "string",
+        "array"
+       ],
+       "items": {
+        "type": "string"
+       },
+       "description": "A pattern (regex, case-insensitive) on the row's state; board_explain shows how a row looks to the rules"
+      },
+      "older_than": {
+       "type": "number",
+       "description": "Days"
+      },
+      "newer_than": {
+       "type": "number",
+       "description": "Days"
+      },
+      "action": {
+       "type": "string",
+       "enum": [
+        "me",
+        "fyi",
+        "hide"
+       ],
+       "description": "me: on the strip; fyi: for information, off it; hide: nowhere"
+      },
+      "note": {
+       "type": "string",
+       "description": "Why, in the user's words"
+      }
+     },
+     "description": "An attention rule, put first (the first that matches decides)"
+    },
+    "rule_remove": {
+     "type": "object",
+     "additionalProperties": false,
+     "required": [
+      "index",
+      "is"
+     ],
+     "properties": {
+      "index": {
+       "type": "integer",
+       "minimum": 0
+      },
+      "is": {
+       "type": "object",
+       "additionalProperties": false,
+       "required": [],
+       "properties": {
+        "source": {
+         "type": [
+          "string",
+          "array"
+         ],
+         "items": {
+          "type": "string"
+         },
+         "description": "Which rows: calendar, linear, lists, prs, slack, or a list's title; none: all"
+        },
+        "where": {
+         "type": [
+          "string",
+          "array"
+         ],
+         "items": {
+          "type": "string"
+         },
+         "description": "A pattern (regex, case-insensitive) on the row's where; board_explain shows how a row looks to the rules"
+        },
+        "who": {
+         "type": [
+          "string",
+          "array"
+         ],
+         "items": {
+          "type": "string"
+         },
+         "description": "A pattern (regex, case-insensitive) on the row's who; board_explain shows how a row looks to the rules"
+        },
+        "key": {
+         "type": [
+          "string",
+          "array"
+         ],
+         "items": {
+          "type": "string"
+         },
+         "description": "A pattern (regex, case-insensitive) on the row's key; board_explain shows how a row looks to the rules"
+        },
+        "text": {
+         "type": [
+          "string",
+          "array"
+         ],
+         "items": {
+          "type": "string"
+         },
+         "description": "A pattern (regex, case-insensitive) on the row's text; board_explain shows how a row looks to the rules"
+        },
+        "state": {
+         "type": [
+          "string",
+          "array"
+         ],
+         "items": {
+          "type": "string"
+         },
+         "description": "A pattern (regex, case-insensitive) on the row's state; board_explain shows how a row looks to the rules"
+        },
+        "older_than": {
+         "type": "number",
+         "description": "Days"
+        },
+        "newer_than": {
+         "type": "number",
+         "description": "Days"
+        },
+        "action": {
+         "type": "string",
+         "enum": [
+          "me",
+          "fyi",
+          "hide"
+         ],
+         "description": "me: on the strip; fyi: for information, off it; hide: nowhere"
+        },
+        "note": {
+         "type": "string",
+         "description": "Why, in the user's words"
+        }
+       },
+       "description": "The rule as radar_read showed it: refused if another is there now"
+      }
+     }
+    }
+   },
+   "required": [],
+   "additionalProperties": false
+  },
+  "description": "What a change of the Radar would do, nothing saved: the merge patch, its problems, and the Radar rows that leave and come (a few by name)."
+ },
+ {
+  "name": "radar_apply",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "days": {
+     "type": "integer",
+     "minimum": 1,
+     "description": "How far back the strip goes; what waits longer moves to the tail Waiting long"
+    },
+    "hide_done": {
+     "type": "boolean",
+     "description": "Done and seen rows leave the strip at once, instead of staying faded till its end"
+    },
+    "place": {
+     "type": "object",
+     "additionalProperties": false,
+     "description": "Per action: on the strip or off the Radar",
+     "properties": {
+      "answer": {
+       "type": "string",
+       "enum": [
+        "top",
+        "off"
+       ]
+      },
+      "review": {
+       "type": "string",
+       "enum": [
+        "top",
+        "off"
+       ]
+      },
+      "mypr": {
+       "type": "string",
+       "enum": [
+        "top",
+        "off"
+       ]
+      },
+      "message": {
+       "type": "string",
+       "enum": [
+        "top",
+        "off"
+       ]
+      },
+      "meeting": {
+       "type": "string",
+       "enum": [
+        "top",
+        "off"
+       ]
+      }
+     }
+    },
+    "check": {
+     "type": "boolean",
+     "description": "A cheap model reads people's mail and the questions in issues and drops what wants nothing from the user"
+    },
+    "model": {
+     "type": "string",
+     "enum": [
+      "opus",
+      "sonnet",
+      "haiku",
+      "fable",
+      ""
+     ],
+     "description": "The check's model; \"\": no check"
+    },
+    "recaps": {
+     "type": "boolean",
+     "description": "Session recaps by the same model"
+    },
+    "suggest": {
+     "type": "boolean",
+     "description": "The board's proposals at the head of the Radar"
+    },
+    "rule_add": {
+     "type": "object",
+     "additionalProperties": false,
+     "required": [
+      "action"
+     ],
+     "properties": {
+      "source": {
+       "type": [
+        "string",
+        "array"
+       ],
+       "items": {
+        "type": "string"
+       },
+       "description": "Which rows: calendar, linear, lists, prs, slack, or a list's title; none: all"
+      },
+      "where": {
+       "type": [
+        "string",
+        "array"
+       ],
+       "items": {
+        "type": "string"
+       },
+       "description": "A pattern (regex, case-insensitive) on the row's where; board_explain shows how a row looks to the rules"
+      },
+      "who": {
+       "type": [
+        "string",
+        "array"
+       ],
+       "items": {
+        "type": "string"
+       },
+       "description": "A pattern (regex, case-insensitive) on the row's who; board_explain shows how a row looks to the rules"
+      },
+      "key": {
+       "type": [
+        "string",
+        "array"
+       ],
+       "items": {
+        "type": "string"
+       },
+       "description": "A pattern (regex, case-insensitive) on the row's key; board_explain shows how a row looks to the rules"
+      },
+      "text": {
+       "type": [
+        "string",
+        "array"
+       ],
+       "items": {
+        "type": "string"
+       },
+       "description": "A pattern (regex, case-insensitive) on the row's text; board_explain shows how a row looks to the rules"
+      },
+      "state": {
+       "type": [
+        "string",
+        "array"
+       ],
+       "items": {
+        "type": "string"
+       },
+       "description": "A pattern (regex, case-insensitive) on the row's state; board_explain shows how a row looks to the rules"
+      },
+      "older_than": {
+       "type": "number",
+       "description": "Days"
+      },
+      "newer_than": {
+       "type": "number",
+       "description": "Days"
+      },
+      "action": {
+       "type": "string",
+       "enum": [
+        "me",
+        "fyi",
+        "hide"
+       ],
+       "description": "me: on the strip; fyi: for information, off it; hide: nowhere"
+      },
+      "note": {
+       "type": "string",
+       "description": "Why, in the user's words"
+      }
+     },
+     "description": "An attention rule, put first (the first that matches decides)"
+    },
+    "rule_remove": {
+     "type": "object",
+     "additionalProperties": false,
+     "required": [
+      "index",
+      "is"
+     ],
+     "properties": {
+      "index": {
+       "type": "integer",
+       "minimum": 0
+      },
+      "is": {
+       "type": "object",
+       "additionalProperties": false,
+       "required": [],
+       "properties": {
+        "source": {
+         "type": [
+          "string",
+          "array"
+         ],
+         "items": {
+          "type": "string"
+         },
+         "description": "Which rows: calendar, linear, lists, prs, slack, or a list's title; none: all"
+        },
+        "where": {
+         "type": [
+          "string",
+          "array"
+         ],
+         "items": {
+          "type": "string"
+         },
+         "description": "A pattern (regex, case-insensitive) on the row's where; board_explain shows how a row looks to the rules"
+        },
+        "who": {
+         "type": [
+          "string",
+          "array"
+         ],
+         "items": {
+          "type": "string"
+         },
+         "description": "A pattern (regex, case-insensitive) on the row's who; board_explain shows how a row looks to the rules"
+        },
+        "key": {
+         "type": [
+          "string",
+          "array"
+         ],
+         "items": {
+          "type": "string"
+         },
+         "description": "A pattern (regex, case-insensitive) on the row's key; board_explain shows how a row looks to the rules"
+        },
+        "text": {
+         "type": [
+          "string",
+          "array"
+         ],
+         "items": {
+          "type": "string"
+         },
+         "description": "A pattern (regex, case-insensitive) on the row's text; board_explain shows how a row looks to the rules"
+        },
+        "state": {
+         "type": [
+          "string",
+          "array"
+         ],
+         "items": {
+          "type": "string"
+         },
+         "description": "A pattern (regex, case-insensitive) on the row's state; board_explain shows how a row looks to the rules"
+        },
+        "older_than": {
+         "type": "number",
+         "description": "Days"
+        },
+        "newer_than": {
+         "type": "number",
+         "description": "Days"
+        },
+        "action": {
+         "type": "string",
+         "enum": [
+          "me",
+          "fyi",
+          "hide"
+         ],
+         "description": "me: on the strip; fyi: for information, off it; hide: nowhere"
+        },
+        "note": {
+         "type": "string",
+         "description": "Why, in the user's words"
+        }
+       },
+       "description": "The rule as radar_read showed it: refused if another is there now"
+      }
+     }
+    },
+    "base_version": {
+     "type": "string",
+     "description": "The version radar_read gave."
+    },
+    "why": {
+     "type": "string",
+     "description": "The reason in the user's words."
+    }
+   },
+   "required": [
+    "base_version",
+    "why"
+   ],
+   "additionalProperties": false
+  },
+  "description": "Write a change of the Radar: one change in the history (config_undo takes it back)."
+ },
+ {
   "name": "source_test",
   "inputSchema": {
    "type": "object",
