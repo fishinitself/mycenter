@@ -1,5 +1,5 @@
 """The dialogue checks' runner (bin/dialogues.py, #107): how it reads a dialogue, without a model."""
-import importlib.util, os, subprocess, sys, unittest
+import importlib.util, os, unittest
 
 from home import ROOT
 
