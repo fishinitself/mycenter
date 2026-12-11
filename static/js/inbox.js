@@ -475,9 +475,10 @@ function rsMenu(o, row) {
 async function fixMenu(o, row, action) {
   const [kind, id, label, source] = o.attn, {rule} = attnActs(kind, id, label), tok = fixMenu.n = (fixMenu.n || 0) + 1;
   chipMenu(row, [{head: t("fxHead_" + action)}, t("fxLooking")]);
+  const mine = CHIP_MENU;
   const r = await api("/api/fix/candidates", {source, id, action}).catch(x => ({error: x.message}));
-  if (!CHIP_MENU || CHIP_MENU.anchor !== row || fixMenu.n !== tok) return;  // closed, or another menu meanwhile
-  closeChipMenu();
+  if (!CHIP_MENU || CHIP_MENU !== mine || fixMenu.n !== tok) return;  // closed, or another menu meanwhile
+  closeChipMenu(true);
   const cs = r.candidates || [];
   chipMenu(row, [{head: t("fxHead_" + action)}, r.error || (cs.length ? null : t("fxNoRule")),
     ...cs.map(c => [fxName(c.label), () => fixApply(c), fxEff(c.effect)]), "-", [t("fxClaude"), rule(action)]]);
@@ -610,13 +611,18 @@ async function rsGo(o, row) {
   if (g.act === "resume") return Promise.resolve(c.ask(g.s.sid, ctx)).finally(done);
   RS_FLIGHT.delete(k);
 }
+// RAD-11h: the title fades out where the words "where the click goes" begin (--to: how far they reach over it)
+function rsFade(ev) {
+  const r = ev.currentTarget, to = r.querySelector(".rs-to"), tl = r.querySelector(".rs-title");
+  r.style.setProperty("--to", (to ? Math.max(0, tl.getBoundingClientRect().right - to.getBoundingClientRect().left + 4) : -14) + "px");
+}
 function rsRow(o) {
   const link = o.url && !o.key;  // with no key, the title is the link
   const menu = ev => { if (ev.target.closest("a,button")) return; ev.preventDefault(); rsMenu(o, ev.currentTarget); };
   const go = ev => { if (ev.target.closest("a,button") || String(getSelection())) return; closeChipMenu(); rsGo(o, ev.currentTarget); };
   const tip = [o.key !== rsKey(o) ? o.key : "", o.sub].filter(Boolean).join(" · ") || o.title;
   return el("div", {class: "rs-row a-" + actionOf(o) + (o.fresh ? " fresh" : "") + (o.faded ? " faded" : "") + (pvMoved(o) ? " pv-moved" : ""),
-    "data-rk": o.rk || null, title: tip + "\n\n" + rsTip(o), onclick: go, oncontextmenu: menu},
+    "data-rk": o.rk || null, "data-mk": o.did || o.rk || null, title: tip + "\n\n" + rsTip(o), onclick: go, oncontextmenu: menu, onmouseenter: rsFade},
     el("div", {class: "rs-l1"}, el("span", {class: "rs-dot"}), el("span", {class: "ib-ic"}, icon(ACT_ICON[actionOf(o)])),
       o.key ? el("a", {class: "pk-key", href: o.url, target: "_blank", text: rsKey(o), onclick: () => o.seen && o.seen()}) : null,
       link ? el("a", {class: "rs-title", href: o.url, target: "_blank", text: o.title, onclick: () => o.seen && o.seen()})
@@ -651,7 +657,7 @@ function rsTail(k, label, items) {
   const open = RS_TAILS.has(k), now = Date.now() / 1000;
   const flip = () => { if (open) RS_TAILS.delete(k); else RS_TAILS.add(k); try { localStorage.setItem("mc.rsTails", JSON.stringify([...RS_TAILS])); } catch (_) {} renderInbox(); };
   const how = t("rsTailTip_" + k, radarDays());  // how rows come into this tail: on hover, and on top of it when open
-  return el("div", {class: "rs-tail" + (open ? " open" : "")},
+  return el("div", {class: "rs-tail" + (open ? " open" : ""), "data-mk": "tail:" + k},
     el("button", {class: "rs-tail-h", title: how, onclick: flip}, el("span", {class: "rs-tail-ar", text: open ? "▾" : "▸"}), label, el("span", {class: "n", text: items.length})),
     ...(open ? [el("div", {class: "rs-tail-how", text: how}), ...[...items].sort((a, b) => (b.at || 0) - (a.at || 0)).map(o => rsRow(o))] : []));
 }
@@ -668,6 +674,7 @@ function radarSetup(showHelp) {
       }}) : null));
 }
 function renderInbox() {
+  const refocus = holdFocus();  // RAD-11h
   // the top search box filters the Radar too: key, title, author, link
   const q = $("q").value.trim().toLowerCase();
   const hit = o => !q || q.split(/\s+/).every(w => [o.key, o.title, o.sub, o.url].join(" ").toLowerCase().includes(w));
@@ -731,6 +738,7 @@ function renderInbox() {
   $("lNeeds").closest(".colinbox").classList.toggle("pv-on", !!PREVIEW);
   if (PV_HL) pvHighlight(PV_HL);
   if (errs.length) $("ibTs").append(" ", el("button", {class: "cc-btn", text: t("ccAsk"), title: t("ccErrTip"), onclick: () => ccLaunch(t("ccFixErr"), t("ccCtxErr", errs.join(" · ")))}));
+  refocus(); keepMenu();
 }
 
 // REC-3, REC-4: the sessions feed, its own pane under the Radar: one entry per session, its newest recap (when, which

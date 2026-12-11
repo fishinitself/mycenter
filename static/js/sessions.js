@@ -448,6 +448,7 @@ let AT_POINTER = null;
 function atPointer(ev) {
   if (!AT_POINTER) { AT_POINTER = el("span", {class: "at-pointer"}); document.body.append(AT_POINTER); }
   AT_POINTER.style.left = ev.clientX + "px"; AT_POINTER.style.top = ev.clientY + "px";
+  AT_POINTER.under = ev.target;
   return AT_POINTER;
 }
 function cardClick(go) {  // selecting text is not a click; a link, a button and a node do their own (CARD-14)

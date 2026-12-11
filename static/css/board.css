@@ -1341,19 +1341,22 @@ a.rs-title:hover { text-decoration: underline; }
 .cm-menu .cm-pick:hover { background: color-mix(in srgb, var(--primary) 18%, transparent); }
 /* CARD-14, RAD-11g: a click goes to the session; the menu is a right click or the ⋯ that shows on hover */
 .card .card-dots, .rs-row .rs-dots { opacity: 0; transition: opacity .12s; }
-.card:hover .card-dots, .rs-row:hover .rs-dots, .card-dots.on, .rs-dots.on { opacity: 1; }
+.card:hover .card-dots, .rs-row:hover .rs-dots, .card-dots.on, .rs-dots.on, .card-dots:focus-visible, .rs-dots:focus-visible, .rs-row.on .rs-dots { opacity: 1; }
 .card .card-dots { position: absolute; top: 0; right: 16px; z-index: 2; font-size: 18px; line-height: 10px; height: 14px; padding: 0 12px 3px;
   background: var(--chip); border: 1px solid var(--line); border-top: 0; border-radius: 0 0 8px 8px; color: var(--fg); }
 .card .card-dots:hover { color: var(--fg); }
 /* the row's ⋯ takes no room of its own: on hover it stands where the age is, so the age reaches the panel's edge */
 .rs-row .rs-dots { position: absolute; right: 4px; top: 1px; height: 20px; font-size: 13px; line-height: 1; padding: 0 3px; }
-.rs-row:hover .ib-age, .rs-row:has(.rs-dots.on) .ib-age { visibility: hidden; }
-/* RAD-11g: where the click goes, on the row under the pointer: in the age's place, left of its ⋯; the title gives way */
-.rs-row .rs-to { display: none; flex: 0 1 auto; max-width: 50%; margin-right: 20px; font-size: 11.5px; white-space: nowrap; overflow: hidden;
-  text-overflow: ellipsis; color: var(--primary); }
+.rs-row:hover .ib-age, .rs-row.on .ib-age, .rs-row:has(.rs-dots:focus-visible) .ib-age { visibility: hidden; }
+/* RAD-11g, RAD-11h: where the click goes, on the row under the pointer: over the title's end and the age, left of its ⋯;
+   nothing in the row moves for it */
+.rs-row .rs-to { display: none; position: absolute; right: 26px; top: 1px; max-width: 55%; pointer-events: none; font-size: 11.5px; line-height: 20px;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--primary); }
+.rs-row:hover .rs-title { -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - var(--to, -14px) - 14px), transparent calc(100% - var(--to, -14px)));
+  mask-image: linear-gradient(90deg, #000 calc(100% - var(--to, -14px) - 14px), transparent calc(100% - var(--to, -14px))); }
+.rs-row:hover:has(.rs-to) .rs-title ~ :is(.rs-again, .rs-ses) { visibility: hidden; }
 .rs-row .rs-to.unsure { color: var(--muted); }
 .rs-row:hover .rs-to { display: block; }
-.rs-row:hover .ib-age:has(~ .rs-to) { display: none; }
 .cm-menu .cm-colors .sw { width: 16px; height: 16px; border-radius: 50%; border: 2px solid transparent; cursor: pointer; padding: 0; }
 .cm-menu .cm-colors .sw.on { border-color: var(--fg); }
 .ask-dlg { min-width: 360px; } .ask-dlg input { width: 100%; margin: 6px 0 10px; }
