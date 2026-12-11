@@ -93,6 +93,8 @@ class World:
         sp = self.jira.get("sprint") or {}
         if path == "/rest/agile/1.0/board":
             return {"values": [{"id": sp.get("board", 1), "name": "Payments", "type": "scrum"}], "isLast": True}
+        if re.fullmatch(r"/rest/agile/1.0/board/\d+/configuration", path):  # what offering the board as a choice asks
+            return {"id": sp.get("board", 1), "name": "Payments", "filter": {"id": "1"}}
         if re.fullmatch(r"/rest/agile/1.0/board/\d+/sprint", path):
             return {"values": [{"id": sp.get("id", 1), "name": sp.get("name", "Sprint"), "state": "active"}], "isLast": True}
         if path.startswith("/rest/dev-status/"):

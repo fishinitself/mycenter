@@ -229,7 +229,12 @@ class Gmail(Connection):
     def login(self, conf):
         """A logged-in IMAP connection."""
         user, pw = config.creds(conf)
-        m = imaplib.IMAP4_SSL(conf.get("host") or self.HOST, 993, timeout=30)
+        test = os.environ.get("MYCENTER_IMAP")  # host:port of a stand-in (bin/dialogues.py), as MYCENTER_SLACK_API
+        if test:
+            host, port = test.rsplit(":", 1)
+            m: imaplib.IMAP4 = imaplib.IMAP4(host, int(port), timeout=30)
+        else:
+            m = imaplib.IMAP4_SSL(conf.get("host") or self.HOST, 993, timeout=30)
         m.login(user, pw.replace(" ", ""))  # Google shows app passwords in groups of four
         return m
 

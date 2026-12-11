@@ -1,0 +1,14 @@
+{
+ "what": "One targeted change on an empty board: the theme, and no tour of the setup (#107)",
+ "config": {"language": "en"},
+ "say": "Make the board's theme dark.",
+ "answers": [{"if": "dark", "say": "The plain dark one."}],
+ "otherwise": "No thanks, only the theme.",
+ "turns": 4,
+ "expect": {"config": {"theme": "dark"}, "changes": ["theme"], "questions_at_most": 0, "read_after_write": false},
+ "replay": [
+  {"cli": ["schema", "theme"], "gives": "Dark simple"},
+  {"cli": ["config"]},
+  {"cli": ["patch", "--why", "The theme dark", "--base", "$version", "{\"theme\": \"dark\"}"], "gives": "\"id\""}
+ ]
+}
