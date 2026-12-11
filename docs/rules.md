@@ -1066,7 +1066,8 @@ REC-7. On the Radar, a pull request (mine or one I review) that a live session w
        fresh recap, written after the pull request's last news, says whom it waits for (someone or something else,
        nothing, or me), goes to the tail "In work", out of the top: the top keeps what waits for my action and nobody has
        taken. When the session waits for me, it is in "Your turn" with the right action (answer it), not the pull
-       request again with an action the session took over. Mail and questions to me stay on the top even then: a
+       request again with an action the session took over; but a session I snoozed (M-9) is out of Your turn, so
+       its pull request stays on the top: the two are apart (#87). Mail and questions to me stay on the top even then: a
        session cannot answer them for me. It goes back up when the session is gone, or when the pull request has news for it after
        the recap (a new comment, a failed build, changes asked, a conflict): the session has not taken that in. Its own
        work (its commits, the builds they pass) and its own words since are no news: a working session's row stays in

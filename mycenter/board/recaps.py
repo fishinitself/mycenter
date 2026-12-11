@@ -298,6 +298,13 @@ def in_work(sid, since=None):
                 and (since is None or (c.get("at") or 0) >= since))
 
 
+def asks_me_since(sid):
+    """When the live session's last recap said it waits for me (its time), or None (#87: a snooze ends that)."""
+    with _lock:
+        c = _cache.get(sid)
+        return (c.get("at") or 0) if c and c.get("waits") == "user" and sid in _live_sig else None
+
+
 def version():
     return _state["version"]
 
