@@ -545,7 +545,7 @@ try {
     const reasons = tr.querySelector(".tn-r") && tr.querySelector(".tn-r").textContent, q = tr.querySelector(".tn-q") && tr.querySelector(".tn-q").textContent;
     tr.querySelector(".cm-dots").click();
     const items = [...document.querySelectorAll(".cm-menu .cm-item")].map(b => b.firstChild.textContent); closeChipMenu(); tr.remove();
-    return [!!reasons, q, items.includes(t("prAsk")), items.includes(t("cmDismiss"))].join("|"); })()`, "carried nodes");
+    return [!!reasons, q, items.includes(t("prAsk")), items.includes(t("rsSeen")) && items.indexOf(t("cmOpenPr")) === 0 && items.indexOf(t("rsSeen")) > items.indexOf(t("prAsk"))].join("|"); })()`, "carried nodes");
   if (carried !== "true|Is it done?|true|true") errors.push("carried nodes (CARD-11): " + carried);
   // CARD-1..CARD-4: a folded card holds the head (with the alerts as marks), "You" in one line, "Now" in the view's
   // lines (busy: the tool and what it runs on) and the summary line when it has roots (none here: CARD-9), nothing else;
