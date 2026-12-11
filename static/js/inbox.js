@@ -657,7 +657,6 @@ function rsRow(o) {
     el("div", {class: "rs-l1"}, el("span", {class: "rs-dot"}), el("span", {class: "ib-ic"}, icon(ACT_ICON[actionOf(o)])),
       o.key ? el("a", {class: "pk-key", href: o.url, target: "_blank", text: rsKey(o), onclick: () => o.seen && o.seen()}) : null,
       el("span", {class: "rs-title", text: o.title}),
-      actionOf(o) === "review" && o.again && !o.faded ? el("span", {class: "rs-again", text: t("rsAgainShort"), title: t("rsWhy_review_again")}) : null,
       rsSessionMark(o), el("span", {class: "ib-age", text: rsAge(o, Date.now() / 1000)}),
       el("span", {class: "rs-hover"}, rsTo(o), rsHandBtn(o)),
       el("button", {class: "icon rs-dots", text: "⋯", title: t("cardMenuTip"), onclick: ev => { ev.stopPropagation(); rsMenu(o, ev.currentTarget.closest(".rs-row")); }})));
