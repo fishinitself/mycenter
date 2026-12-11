@@ -719,6 +719,16 @@ class Radar(unittest.TestCase):  # RAD-14, MCP-7: the top is decided once; the t
             recaps._cache["s-other"]["waits"] = "user"  # #133: the session asks me: in work too, the session in Your turn says so
             r = self.r.top(f(pr("b", "s-other")), {}, {}, {}, {}, now, {}, in_work=recaps.in_work)
             self.assertEqual(([e["ref"] for e in r["top"]], [e["ref"] for e in r["work"]]), ([], ["pr:b"]))
+            # #87 (REC-7, M-9): that session snoozed is out of Your turn: its pull request stays on the top, apart from it
+            iso = lambda t: time.strftime("%Y-%m-%dT%H:%M:%S.000Z", time.gmtime(t))
+            for sz, where in (({"until": now + 3600, "set_iso": iso(now - 30)}, "top"),   # snoozed after the recap
+                              ({"until": now - 10, "set_iso": iso(now - 30)}, "work"),    # its time came
+                              ({"until": now + 3600, "set_iso": iso(now - 600)}, "work")):  # a recap after the snooze ended it
+                r = self.r.top(f(pr("b", "s-other")), {}, {}, {}, {}, now, {}, in_work=self.r.work_of(recaps, {"s-other": sz}, now))
+                self.assertEqual([k for k in ("top", "work") if r[k]], [where], sz)
+            recaps._cache["s-other"]["waits"] = "other"  # it waits for someone else: snoozed or not, in work
+            r = self.r.top(f(pr("b", "s-other")), {}, {}, {}, {}, now, {}, in_work=self.r.work_of(recaps, {"s-other": {"until": now + 3600, "set_iso": iso(now - 30)}}, now))
+            self.assertEqual([e["ref"] for e in r["work"]], ["pr:b"])
         # #146: what the session did itself (its commits, a build they passed, my own approval) is no news for it
         ev = lambda code, ago, **k: {"code": code, "ts": now - ago, **k}
         with mock.patch.dict(recaps._cache, {"s-other": {"sig": "1", "waits": "other", "at": now - 600}}), mock.patch.dict(recaps._live_sig, {"s-other": "2"}):

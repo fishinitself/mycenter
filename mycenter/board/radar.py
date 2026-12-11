@@ -4,7 +4,7 @@ the tool "what waits for me" (MCP-7) tells it; neither decides it again.
 An entry is {"ref", "kind", "obj"}: ref is the id a "seen" mark is kept under (M-9: "pr:<key>", "m:<id>",
 "f:<feed>:<id>", "c:<id>|<start>"), kind is how the page groups it, obj the object as its source's view gives it."""
 import datetime as dt
-import json, os, threading, time
+import calendar, json, os, threading, time
 
 from mycenter.settings import config
 
@@ -265,6 +265,23 @@ _CACHE = {"key": None, "at": 0.0, "top": None}
 TTL = 15  # seconds: the sessions' links and the minutes of a meeting change the top too, with no new data of a source
 
 
+def actions_snooze():
+    from mycenter.sessions import actions
+    return actions.load_state().get("snooze", {})
+
+
+def work_of(recaps, snooze, now):
+    """REC-7 with M-9 (#87): a session that waits for me hands its pull request to "Your turn"; snoozed (till its time, or
+    till a recap after the snooze), it is out of Your turn, so the pull request stays on the top: the two are apart."""
+    def snoozed(sid):
+        sz, asks = snooze.get(sid), recaps.asks_me_since(sid)
+        if not sz or asks is None or now >= sz.get("until", 0):
+            return False
+        set_at = calendar.timegm(time.strptime(sz["set_iso"][:19], "%Y-%m-%dT%H:%M:%S")) if sz.get("set_iso") else 0
+        return asks <= set_at
+    return lambda sid, since=None: recaps.in_work(sid, since) and not snoozed(sid)
+
+
 def compute(dismissed, later, now, journal):
     """The top from the sources' current views under the config get() gives (a draft too, CFG-25); journal is changed in
     place."""
@@ -272,7 +289,8 @@ def compute(dismissed, later, now, journal):
     from mycenter.sources import feed
     days, hide_done, place = settings()
     feeds = {f.name: views.feed_out(f.name, f.snapshot()) for f in feed.feeds() if f.generic and f.enabled()}
-    r = top(views.pr_view(), views.mail_view(), views.calendar_view(), feeds, dismissed, now, journal, days, place, later, recaps.in_work)
+    r = top(views.pr_view(), views.mail_view(), views.calendar_view(), feeds, dismissed, now, journal, days, place, later,
+            work_of(recaps, actions_snooze(), now))
     return {**r, "days": days, "hide_done": hide_done, "done": [] if hide_done else r["done"]}
 
 
