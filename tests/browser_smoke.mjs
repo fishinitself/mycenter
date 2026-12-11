@@ -152,30 +152,36 @@ try {
     const calls = [], row = document.createElement("div"); document.body.append(row);
     const o = {kind: "review", action: "review", again: true, key: "r#1", title: "T", url: "u",
       m: {open: "rsOpenPr", sessions: [{sid: "s1", name: "Old", live: false}], ask: (sid, c) => calls.push("ask " + sid + " " + !!(c && c.again)), fresh: c => calls.push("new " + !!(c && c.again))}};
-    const click = label => { rsMenu(o, row); const b = [...document.querySelectorAll(".cm-menu .cm-item")].find(x => x.firstChild.textContent === label); b ? b.click() : calls.push("no " + label); };
+    const click = label => { rsMenu(o, row); const b = [...document.querySelectorAll(".cm-menu .cm-item")].find(x => (x.querySelector(".cm-k") ? x.querySelector(".cm-k").firstChild : x.firstChild).textContent === label); b ? b.click() : calls.push("no " + label); };
     click(t("rsResumeSession", "Old")); click(t("rsNewSession")); row.remove(); return calls.join(", ");
   })()`, "radar task");
   if (task !== "ask s1 true, new true") errors.push("the Radar's menu and the task (W-1a, W-3): " + task);
-  // RAD-11g: a row's click goes to its session with the task: live (handed it once a state, and once at a time: the second
-  // click while the first is on its way sends nothing), closed (resumed with it); no session: the menu, never a new
-  // session on the click alone; a meeting is joined; nowhere to go opens the menu
-  const rsClicks = await ev(`(() => {
+  // RAD-11g: a row's click only goes: to a live session, a closed one resumed; no session: the menu, never a new
+  // session on the click alone; a meeting is joined; nowhere to go opens the menu. The task goes only on a ⌘-click or
+  // "Hand over" (once a state: handed, the row says so and a ⌘-click only goes)
+  const rsClicks = await ev(`(async () => {
     const calls = [], os = openSession, ut = undoToast, wo = window.open;
     openSession = s => { calls.push("go " + s.sid); return Promise.resolve(true); };
     undoToast = (msg, go) => { calls.push("soon"); go(); }; window.open = u => calls.push("join " + u);
     const m = ses => ({open: "rsOpenPr", sessions: ses, ask: (sid, c) => (calls.push("ask " + sid + " " + !!(c && c.again)), true), fresh: c => calls.push("new " + !!(c && c.again))});
     const row = o => { const r = rsRow({kind: "review", action: "review", key: "r#1", title: "T", url: "u", at: 5, rk: "k" + Math.random(), ...o}); document.body.append(r); return r; };
-    const click = r => r.querySelector(".rs-title").dispatchEvent(new MouseEvent("click", {bubbles: true}));
-    const live = row({again: true, m: m([{sid: "a", live: true}, {sid: "b", live: false}])});
-    click(live); click(live);
+    const click = (r, metaKey) => r.querySelector(".rs-title").dispatchEvent(new MouseEvent("click", {bubbles: true, metaKey}));
+    const live = row({again: true, rk: "kk", m: m([{sid: "a", live: true}, {sid: "b", live: false}])});
+    const has = r => r.querySelector(".rs-hand") ? "hand" : r.querySelector(".rs-handed") ? "handed" : "none";
+    click(live); calls.push(has(live)); click(live, true); await new Promise(r => setTimeout(r, 30));
+    const live2 = row({again: true, rk: "kk", m: m([{sid: "a", live: true}, {sid: "b", live: false}])}); calls.push(has(live2)); click(live2, true);
     click(row({m: m([{sid: "e", live: true}])}));
-    click(row({m: m([{sid: "c", live: false}])}));
+    const closed = row({m: m([{sid: "c", live: false}])}); click(closed); closed.querySelector(".rs-hand").click();
     click(row({again: true, m: m([])}));
     click(row({kind: "cal", action: "meeting", key: null, url: null, m: {join: "https://meet/x"}}));
     click(row({faded: "done", m: m([{sid: "d", live: false}])})); const menu = !!document.querySelector(".cm-menu"); closeChipMenu();
     document.querySelectorAll(".rs-row").forEach(r => r.isConnected && r.parentNode === document.body && r.remove());
-    return new Promise(res => setTimeout(() => { openSession = os; undoToast = ut; window.open = wo; res(calls.join(", ") + " | " + menu); }, 50)); })()`, "radar clicks");
-  if (rsClicks !== "ask a true, ask e false, ask c false, join https://meet/x, go a, go e | true") errors.push("radar clicks (RAD-11g): " + rsClicks);
+    const menuKey = (() => { const r = row({m: m([{sid: "f", live: true, name: "F"}])}); rsMenu({kind: "review", action: "review", key: "r#1", title: "T", url: "u", at: 5, rk: "mk", m: m([{sid: "f", live: true, name: "F"}])}, r);
+      const k = [...document.querySelectorAll(".cm-menu .cm-item")].filter(b => b.querySelector(".cm-key")).map(b => b.firstChild.firstChild.textContent + "=" + b.querySelector(".cm-key").textContent); closeChipMenu(); return k.join(); })();
+    document.querySelectorAll(".rs-row").forEach(r => r.isConnected && r.parentNode === document.body && r.remove());
+    return new Promise(res => setTimeout(() => { openSession = os; undoToast = ut; window.open = wo; RS_SENT.delete("kk:5"); res(calls.join(", ") + " | " + menu + " | " + menuKey); }, 50)); })()`, "radar clicks");
+  const wantClicks = "go a, hand, ask a true, go a, handed, go a, go e, go c, ask c false, join https://meet/x | true | " + await ev(`t("rsSendSession", "F") + "=" + t("cmdClick", CMD)`, "menu key");
+  if (rsClicks !== wantClicks) errors.push("radar clicks (RAD-11g): " + rsClicks + ", expected " + wantClicks);
   // RAD-11g: a task handed over is remembered with its session: a later click goes to that one, though another one now
   // ranks first; with that one gone, the best one is handed the task
   const rsTo = await ev(`(async () => {
@@ -183,9 +189,9 @@ try {
     const ask = sid => (calls.push("ask " + sid), true), o = ses => ({kind: "review", action: "review", key: "q#1", title: "T", url: "u", at: 7, rk: "to-test",
       m: {open: "rsOpenPr", sessions: ses, ask}});
     const tick = () => new Promise(r => setTimeout(r, 20));
-    await rsGo(o([{sid: "a", live: true, rank: 2}])); await tick();
-    await rsGo(o([{sid: "z", live: true, rank: 3}, {sid: "a", live: true, rank: 2}])); await tick();
-    await rsGo(o([{sid: "z", live: true, rank: 3}])); await tick();
+    await rsGo(o([{sid: "a", live: true, rank: 2}]), null, true); await tick();
+    await rsGo(o([{sid: "z", live: true, rank: 3}, {sid: "a", live: true, rank: 2}]), null, true); await tick();
+    await rsGo(o([{sid: "z", live: true, rank: 3}]), null, true); await tick();
     openSession = os; RS_SENT.delete("to-test:7"); return calls.join(", "); })()`, "radar recipient");
   if (rsTo !== "ask a, go a, go a, ask z, go z") errors.push("radar recipient (RAD-11g): " + rsTo);
   // CARD-2: "Fill the screen": the cards share the room under the title and end above the window's edge; with more
@@ -709,7 +715,7 @@ try {
   const once = await ev(`(async () => {
     let n = 0; const o = {key: "ABC-7", title: "T", at: 1, rk: "f:x:7", m: {ask: () => { n++; return new Promise(r => setTimeout(r, 300)); }}};
     const tg = rsTarget; rsTarget = () => ({act: "resume", s: {sid: "z"}});
-    rsGo(o, null); rsGo(o, null); rsGo(o, null);
+    rsGo(o, null, true); rsGo(o, null, true); rsGo(o, null, true);
     await new Promise(r => setTimeout(r, 500));
     rsTarget = tg; const busy = RS_FLIGHT.has(rsNews(o)); RS_FLIGHT.delete(rsNews(o));
     return n + "," + busy; })()`, "one start per row");
@@ -806,17 +812,25 @@ try {
   await ev(`setView("big")`, "view back");
   // PANE-3: Your turn: every waiting session, the count's too: first their own questions and permissions, then those
   // waiting for an object of their card with its reason; the longest waiting first in each; none: one line
-  const turn = await ev(`(() => {
+  const turn = await ev(`(async () => {
     const now = Date.now() / 1000, mk = (id, label, ago, text) => ({entry: {id, title: id, last_text: text}, name: id, lane: "me", label, status_since: now - ago});
     const pr = {code: "pr_waits", arg: "#5: changes requested"};
     renderTurn([mk("new", {code: "permission"}, 60, "Run it?"), mk("pr", pr, 900, ""), mk("old", {code: "question"}, 600, "Which one?")]);
     const rows = [...document.querySelectorAll("#lTurn .tr-row")].map(r => r.querySelector(".tr-n").textContent + ":" + (r.querySelector(".tr-q") || {}).textContent);
     const want = ["old:Which one?", "new:Run it?", "pr:" + labelText(pr)].join();
     const n = $("nTurn").textContent;
+    // a session that waits for an object's news: "Hand over" gives it, once a state; a plain click only goes
+    const sent = [], g0 = goTo; goTo = s => { sent.push("go " + s.entry.id); return Promise.resolve(); };
+    const obj = {...mk("obj", pr, 30, ""), via: {sig: "pr:x:1", ask: sid => (sent.push("ask " + sid), true)}};
+    renderTurn([obj]); const r0 = () => $("lTurn").querySelector(".tr-row");
+    r0().click(); r0().querySelector(".rs-hand").click();
+    await new Promise(r => setTimeout(r, 30)); sent.push(r0().querySelector(".rs-handed") ? "handed" : "not");
+    r0().dispatchEvent(new MouseEvent("click", {bubbles: true, metaKey: true})); goTo = g0; RS_SENT.delete("t:pr:x:1");
+    renderTurn([mk("own", {code: "question"}, 30, "Which?")]); sent.push($("lTurn").querySelector(".rs-hand") ? "button on a question" : "no button");
     renderTurn([]); const empty = $("lTurn").textContent === t("turnEmpty");
     renderTurn(WAITING);
-    return (rows.join() === want || rows.join()) + "|" + n + "|" + empty; })()`, "your turn");
-  if (turn !== "true|3|true") errors.push("your turn (PANE-3): " + turn);
+    return (rows.join() === want || rows.join()) + "|" + n + "|" + empty + "|" + sent.join(); })()`, "your turn");
+  if (turn !== "true|3|true|go obj,ask obj,go obj,handed,go obj,no button") errors.push("your turn (PANE-3): " + turn);
   {
   // RAD-11h (#86): a row's menu and the keyboard's focus outlive a refresh. Real keys, the page's own refresh running.
   const key = async (k, code) => { for (const type of ["keyDown", "keyUp"]) await cmd("Input.dispatchKeyEvent", {type, key: k, code: k, windowsVirtualKeyCode: code, ...(k === "Enter" && type === "keyDown" ? {text: "\r"} : {})}); await sleep(60); };

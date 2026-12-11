@@ -936,16 +936,16 @@ RAD-11. One form for an object that waits for me, wherever the board shows it: a
         action's icon, the object's key and title, one line of who and why (the model's words where it checked), the
         age, and the buttons. The places differ only in how much of the line fits.
 RAD-11g. A row is one line: the action's icon, the key, the title and the age. Who and why is the row's tip. A click
-        on the row always takes it to its session with the row's task (W-1a), as a click on a card goes to its session
-        (CARD-14): the live session that works on it is handed the task and gone to (once for each state of the row: a
-        second click on the same row only goes there, something new on it sends the task again); else a closed one
-        resumed with the task. A click acts at once only where the session is sure (W-1); where it is a guess (W-1b),
-        several are alike, or none works on the object, the click opens the menu, the guess first, and a new session is
-        one of its choices, never started by the click alone (one work is not split into two sessions). Under the
-        pointer the row shows where its click goes (→ a live session, ↻ a closed one, ⋯ the choice); its tip says it
-        in words. A row counts as handed
-        over only once the task went: after a failed send the next click sends it again. Handed over, it is kept with
-        the session that got the task: a later click goes to that session while it lives, even when another one ranks
+        on the row only goes, as a click on a card does (CARD-14), and the same every time: to the live session that
+        works on it, a closed one resumed, a meeting joined. The task goes (W-1a) only when the user asks: "Hand over" on
+        the row under the pointer, a ⌘-click (Ctrl elsewhere) on it, or the menu, whose item a ⌘-click does says so.
+        Handed over, the row says "✓ Handed over" until it has news, and then offers it again. Where the session is a
+        guess (W-1b), several are alike, or none works on the object, the click opens the menu, the guess first, and a
+        new session is one of its choices, never started by the click alone (one work is not split into two sessions).
+        Under the pointer the row shows where its click goes (→ a live session, ↻ a closed one, ⋯ the choice); its tip
+        says it in words. A row counts as handed
+        over only once the task went: after a failed send "Hand over" is offered again. Handed over, it is kept with
+        the session that got the task: the click goes to that session while it lives, even when another one ranks
         first now (that one gets the task from the menu). A text for a live session's
         tab is queued and typed in once its input box is free: the page says it is queued, and that it went in when it
         has. A meeting is joined instead. Where there is nowhere to go (a done row with no live session, a
@@ -1087,6 +1087,8 @@ PANE-3. Your turn lists every live session that waits for me, the same ones the 
         with what they ask (as CARD-33 says it); then those that wait only for an object of their card (a pull request,
         a question, a mail), with the card's reason ("PR waits for you: #850: changes requested"). In each part the
         longest waiting comes first; a row has the session's name and how long it waits; a click goes to the session.
+        A session that waits for an object's news can be handed it, as a Radar row is (RAD-11g): "Hand over" or a
+        ⌘-click; the row then says it was, until the object has news again.
         With none, one line says so.
 PANE-5. The panes stand in columns, in an order the user sets: a pane is moved by its title, onto another pane's upper
         or lower half (it goes above or below it) or onto a column's edge (it makes a new column there); marks show
