@@ -1061,6 +1061,7 @@ let LIVE_IDS = new Set();
 function renderArchive() {
   ARCH = ARCH.filter(e => !LIVE_IDS.has(e.id));
   const more = ARCH_TOTAL > ARCH.length ? el("button", {class: "arch-more", text: t("archMore", Math.min(100, ARCH_TOTAL - ARCH.length)), onclick: archiveMore}) : null;
+  if (!ARCH_READ) { $("lArch").replaceChildren(); $("nArch").textContent = ARCH_TOTAL; return applySections(); }
   $("lArch").replaceChildren(...(ARCH.length ? ARCH.map(archCard) : [el("div", {class: "empty", text: t("nothingFound")})]), ...(more ? [more] : []));
   $("nArch").textContent = ARCH_TOTAL > ARCH.length ? t("archOf", ARCH.length, ARCH_TOTAL) : ARCH.length;
   applySections();

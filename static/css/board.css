@@ -473,6 +473,9 @@ input, select, textarea { background: var(--card); border: 1px solid var(--line)
 .qclear { position: absolute; right: 4px; top: 50%; transform: translateY(-50%); border: 0; background: none; color: var(--muted); padding: 0 4px; display: none; }
 .qwrap.on .qclear { display: block; } .qwrap.on #q { border-color: var(--busy); }
 #qInfo { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+/* PANE-9: while a search is on, the headings of what it narrows carry its mark */
+body.q-on :is(#nSess, #nTasksQ, #nNeeds, #nRecaps, #nArch)::after { content: " ⌕"; color: var(--busy); }
+.qback { border: 0; background: none; box-shadow: none; padding: 0; font: inherit; color: var(--busy); cursor: pointer; }
 #lTasksQ .pk-row { background: var(--card); border: 1px solid var(--line); margin-bottom: 3px; }
 .empty { color: var(--muted); font-size: 13px; }
 dialog { background: var(--card); color: var(--fg); border: 1px solid var(--line); border-radius: 10px; width: min(640px, calc(100vw - 32px)); }

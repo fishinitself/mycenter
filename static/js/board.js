@@ -668,7 +668,7 @@ async function refresh() {
     const keptChains = new Set([...CHAINS].filter(k => k.startsWith("a:") || liveIds.has(k.split("|")[0])));
     if (keptChains.size !== CHAINS.size) { CHAINS = keptChains; try { localStorage.setItem("mc.chains", JSON.stringify([...CHAINS])); } catch (_) {} }
     const all = cardOrder([...lanes.me, ...lanes.busy, ...lanes.done], (d.front && d.front.order) || []);
-    const shown = all.filter(sessHit);
+    const shown = qFirst(all, sessHit);
     SEARCH.sess = shown.length;
     const nodes = [...shown.map(s => keyed("L" + s.entry.id, sigOf(s), () => liveCard(s))),
       ...[...OPS.values()].filter(o => o.kind !== "close").map(opNode)];  // where the new card will come: the end of the grid
@@ -739,14 +739,31 @@ function frontPointer(c) {
 addEventListener("scroll", () => requestAnimationFrame(() => frontPointer(document.querySelector("#lSess > .card.front"))), {passive: true});
 // ---- the global search: live sessions, Jira tasks (as in the Tasks window), the inbox and the archive ----
 const SEARCH = {sess: 0, tasks: 0, inbox: 0};
+// PANE-9: one rule of what a search finds, for every panel; the archive's own copy is mycenter/rules/find.py (a test
+// holds the two together). 0: not found; 1: by its words; 2: one of the thing's names is exactly the query
+function qExact(q) {
+  q = q.trim().toLowerCase();
+  if (/^[a-z][a-z0-9]+-\d+$/.test(q)) return new RegExp("(?<![a-z0-9])" + q + "(?!\\d)");
+  if (q.includes(" ")) return null;
+  const m = q.match(/github\.com\/[^/\s]+\/([^/\s]+)\/pull\/(\d+)/) || q.match(/\/repos\/([^/\s]+)\/pull-requests\/(\d+)/) || q.match(/^(?:[\w.-]+\/)?([\w.-]+)#(\d+)$/);
+  return m ? new RegExp("(?<![\\w.-])" + m[1].replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "(?:#|/pull/|/pull-requests/)" + m[2] + "(?!\\d)") : null;
+}
+function qHit(names, rest, q = $("q").value) {
+  q = q.trim().toLowerCase();
+  if (!q) return 1;
+  names = names.toLowerCase();
+  const rx = qExact(q);
+  if (rx && rx.test(names)) return 2;
+  const hay = names + " " + (rest || "").toLowerCase();
+  return q.split(/\s+/).every(w => hay.includes(w)) || (rx && rx.test(hay)) ? 1 : 0;
+}
+// exact ones first, the order else kept
+const qFirst = (xs, hit) => xs.map(x => [hit(x), x]).filter(([h]) => h).sort((a, b) => b[0] - a[0]).map(([, x]) => x);
 const qWords = () => $("q").value.trim().toLowerCase().split(/\s+/).filter(Boolean);
 function sessHit(s) {
-  const w = qWords();
-  if (!w.length) return true;
-  const e = s.entry;
-  const hay = [s.name, e.title, e.ai_title, s.short, e.cwd, e.branch, ...(e.keys || []), ...(s.linked || []), e.last_prompt, e.last_text, e.away,
-    e.search, ...(s.prs || []).map(p => p.repo + "#" + p.id + " " + p.title), ...(s.waits || []).map(w => w[1].key + " " + w[1].title)].join(" ").toLowerCase();
-  return w.every(x => hay.includes(x));
+  const e = s.entry, prs = [...(s.prs || []).map(p => p.repo + "#" + p.id + " " + p.url), ...(e.prs || []), ...(e.pr_links || []), ...((s.links || {}).prs || []).map(p => p.url || "")];
+  return qHit([s.name, e.title, e.ai_title, e.branch, ...(e.keys || []), ...(s.linked || []), ...prs, ...(s.waits || []).map(w => w[1].key)].filter(Boolean).join(" "),
+    [s.short, e.cwd, e.last_prompt, e.last_text, e.away, e.search, ...(s.prs || []).map(p => p.title), ...(s.waits || []).map(w => w[1].title)].filter(Boolean).join(" "));
 }
 let TASKS_Q = null;  // loaded on the first search
 async function searchTasks() {
@@ -756,9 +773,10 @@ async function searchTasks() {
   if (qWords().join(" ") !== w.join(" ")) return;  // the search changed while the tasks loaded: that later call draws
   const seen = new Set(), found = [];
   for (const g of TASKS_Q.groups) for (const i of g.issues) {
-    const hay = (i.key + " " + i.summary + " " + i.status + " " + i.sessions.map(x => x.name).join(" ")).toLowerCase();
-    if (!seen.has(taskId(i)) && w.every(x => hay.includes(x))) { seen.add(taskId(i)); found.push({...i, _g: g}); }
+    const how = qHit(i.key + " " + (i.url || ""), i.summary + " " + i.status + " " + i.sessions.map(x => x.name).join(" "));
+    if (!seen.has(taskId(i)) && how) { seen.add(taskId(i)); found.push({...i, _g: g, _how: how}); }
   }
+  found.sort((a, b) => b._how - a._how);
   const v = $("q").value.trim();
   const isKey = /^[A-Za-z][A-Za-z0-9]+-\d+$/.test(v) && !found.some(i => i.key === v.toUpperCase());
   const rows = found.slice(0, 15).map(taskRow);
@@ -772,20 +790,28 @@ async function searchTasks() {
   box.replaceChildren(...rows);
 }
 const openKey = key => openCreate(key);
+let Q_BACK = "";  // PANE-9: the search that took the user somewhere: one click brings it back
 function searchInfo() {
   const on = qWords().length > 0;
   $("q").parentNode.classList.toggle("on", on);
-  $("qInfo").textContent = on ? t("searchFound", SEARCH.sess, SEARCH.tasks, SEARCH.inbox, ARCH_TOTAL) : "";
+  document.body.classList.toggle("q-on", on);  // PANE-9: the headings of the panes it narrows say so
+  if (on) Q_BACK = "";
+  $("qInfo").replaceChildren(on ? t("searchFound", SEARCH.sess, SEARCH.tasks, SEARCH.inbox, ARCH_TOTAL)
+    : Q_BACK ? el("button", {class: "link qback", text: "↩ " + cutTo(Q_BACK, 40), title: t("qBackTip"), onclick: () => { $("q").value = Q_BACK; $("q").oninput(); }}) : "");
 }
 async function runSearch() {
   refresh.local = true; await refresh(); refresh.local = false;
   renderInbox(); await searchTasks(); searchInfo();
 }
+let ARCH_READ = false;  // its cards are read (not only counted)
 let ARCH = [], ARCH_TOTAL = 0, ARCH_N = 100;  // the archive's cards, how many past sessions there are, how many are shown
 async function loadArchive(more) {
   if (!more) ARCH_N = Math.max(100, ARCH_N);
-  const r = await api("/api/archive?q=" + encodeURIComponent($("q").value) + "&limit=" + ARCH_N);
-  ARCH = r.items || []; ARCH_TOTAL = r.total || 0;
+  // PANE-10: a folded archive asks only how many there are; an answer that comes after a later call is dropped
+  const open = secOpen(document.querySelector('h2[data-sec="arch"]')), mine = loadArchive.n = (loadArchive.n || 0) + 1;
+  const r = await api("/api/archive?q=" + encodeURIComponent($("q").value) + "&limit=" + (open ? ARCH_N : 0));
+  if (mine !== loadArchive.n) return;
+  ARCH_READ = open; ARCH = r.items || []; ARCH_TOTAL = r.total || 0;
   renderArchive(); searchInfo();
 }
 function archiveMore() { ARCH_N += 100; loadArchive(true); }  // the next hundred, not all at once
@@ -809,4 +835,5 @@ document.querySelectorAll("h2.sec").forEach(h => h.addEventListener("click", ev 
   SECS[h.dataset.sec] = !secOpen(h);
   try { localStorage.setItem("mc.sections", JSON.stringify(SECS)); } catch (_) {}
   applySections();
+  if (h.dataset.sec === "arch") loadArchive();
 }));

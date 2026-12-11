@@ -1,7 +1,7 @@
 """What the page shows: the state, pull requests, mail, lists, tasks, the archive, the calendar."""
 import re, time
 from ..sessions import actions, core, fit, links
-from ..rules import attention, turn
+from ..rules import attention, find, turn
 from ..sources import mail, meetings, prs, tasks, titles
 from ..settings import confgate
 from . import base, checks, configure, radar, recaps, repos
@@ -205,8 +205,7 @@ def archive(q, live_ids, limit=100, live=None, offset=0, counted=None):
     """Past sessions, newest first, searched by q; each with its objects as a tree (CARD-9): its own are the tasks linked
     by hand or named in it and the PRs it created; nothing is looked up for a closed session's branch. offset and limit:
     the page of them; counted: a dict that gets how many there are in all ("total")."""
-    q = (q or "").lower().strip()
-    rows = []
+    found = []
     with base.INDEX.lock:
         entries = list(base.INDEX.entries.values())
     st = actions.load_state()
@@ -214,10 +213,15 @@ def archive(q, live_ids, limit=100, live=None, offset=0, counted=None):
     for e in entries:
         if e.id in live_ids or not e.n_prompts:
             continue
-        hay = " ".join(filter(None, [titles.get(e.id), e.title, e.ai_title, e.first_prompt, e.away, e.cwd, e.branch, " ".join(e.keys),
-                                     " ".join(n["text"] for n in notes.get(e.id, [])), e.search])).lower()
-        if q and not all(w in hay for w in q.split()):
-            continue
+        names = " ".join(filter(None, [titles.get(e.id), e.title, e.ai_title, e.branch, *e.keys, *e.prs, *e.pr_links]))
+        how = find.hit(q, names, " ".join(filter(None, [e.first_prompt, e.away, e.cwd, *(n["text"] for n in notes.get(e.id, [])), e.search])))
+        if how:
+            found.append((how, e.last_ts or "", e))
+    found.sort(key=lambda x: x[:2], reverse=True)  # PANE-9: what the query names exactly comes first
+    if counted is not None:
+        counted["total"] = len(found)
+    rows = []
+    for _, _, e in found[offset:offset + limit]:  # PANE-10: only the page asked for is built (none: just the count)
         d = e.to_dict()
         d.pop("search", None)
         d["short"] = base._short(e.cwd)
@@ -226,10 +230,8 @@ def archive(q, live_ids, limit=100, live=None, offset=0, counted=None):
         if titles.get(e.id):
             d["title"] = titles[e.id]
         rows.append(d)
-    rows.sort(key=lambda d: d.get("last_ts") or "", reverse=True)
-    if counted is not None:
-        counted["total"] = len(rows)
-    rows = rows[offset:offset + limit]
+    if not rows:
+        return rows
     linked, hidden, by_url = base.linked_keys(st), st.get("hidden_refs", {}), _prs_by_url()
     for d in rows:
         sid, mine = d["id"], linked.get(d["id"], [])

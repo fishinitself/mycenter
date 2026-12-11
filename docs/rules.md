@@ -1108,6 +1108,15 @@ PANE-8. The cards come in three sizes (small, big, huge) and the list in three d
         − and + beside the switch (and the keys − and +) step through them, and are off at the ends and in the views
         that have no size (fill the screen, the map). The cards' button (one icon for every size) comes back to the
         size last used; the browser keeps both. In a row too narrow for the switch (PANE-7), − and + are in its menu.
+PANE-9. The search box narrows Sessions, Tasks, the Radar, Recaps and the archive by one rule: a thing is found when its
+        text holds all the words; the headings of these panes carry the search's mark meanwhile ("Your turn" is not
+        narrowed). An issue's key, a pull request's link or repo#12 names one thing: what is exactly it comes first in
+        each pane (ABC-1 before ABC-12; on the Radar above the strip, out of a folded tail too), and a pull request is
+        found by its link and by its name alike. A found thing acted on ends the search, and "↩" by the box brings it
+        back.
+PANE-10. The archive costs nothing while it is folded: the board reads only how many past sessions there are. Opened, or
+        while a search is on, it reads their cards a hundred at a time; an answer that comes after a later search's
+        question is dropped.
 PANE-4. Hiding a pane only hides it: the board keeps its work. Recaps are still written (the cards show them), the Radar
         still checks its sources and counts. The choice stays in the browser; the server never hears of it.
 
