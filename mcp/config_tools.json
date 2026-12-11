@@ -1299,6 +1299,186 @@
   "description": "Write a change of mail: one change in the history (config_undo takes it back)."
  },
  {
+  "name": "calendar_read",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "since": {
+     "type": "number",
+     "description": "An apply's saved_at: then status.fresh says whether the calendars were read with it."
+    }
+   },
+   "required": [],
+   "additionalProperties": false
+  },
+  "description": "Meetings on the board: the calendars (Exchange, iCal ones by name) and how many meetings each gave today and tomorrow, the workday, how early a meeting comes to the Radar, the join link patterns, errors."
+ },
+ {
+  "name": "calendar_preview",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "on": {
+     "type": "boolean",
+     "description": "true: meetings on the board (the calendar section); false: none (the calendars stay in Sources)"
+    },
+    "workday": {
+     "type": [
+      "array",
+      "null"
+     ],
+     "items": {
+      "type": "string"
+     },
+     "description": "[start, end] as HH:MM, e.g. [\"09:00\", \"18:00\"]: the day strip and its free windows; null: the default"
+    },
+    "remind_minutes": {
+     "type": [
+      "integer",
+      "null"
+     ],
+     "minimum": 0,
+     "description": "How many minutes before its start a meeting comes to the Radar"
+    },
+    "interval": {
+     "type": [
+      "integer",
+      "null"
+     ],
+     "minimum": 60,
+     "description": "Seconds between reads"
+    },
+    "join_patterns": {
+     "type": [
+      "array",
+      "null"
+     ],
+     "items": {
+      "type": "string"
+     },
+     "description": "Regexes of a join link in the location or description; null: Teams, Zoom, Google Meet"
+    },
+    "ical_add": {
+     "type": "object",
+     "additionalProperties": false,
+     "required": [
+      "url_ref"
+     ],
+     "properties": {
+      "url_ref": {
+       "type": "string",
+       "pattern": "^(keychain:[^\\s]+|\\$[A-Za-z_][A-Za-z0-9_]*)$",
+       "description": "Where the calendar's secret iCal address is: keychain:NAME or $VARIABLE (Google: settings → Secret address in iCal format). Never the address itself"
+      },
+      "name": {
+       "type": "string",
+       "description": "A label for it"
+      },
+      "email": {
+       "type": "string",
+       "description": "My address in it, to see invitations without my answer (Google's comes from the link)"
+      }
+     }
+    },
+    "ical_remove": {
+     "type": "string",
+     "description": "The name of an iCal calendar to remove (calendar_read names them)"
+    }
+   },
+   "required": [],
+   "additionalProperties": false
+  },
+  "description": "What a change of the calendar would do, nothing saved: the merge patch, its problems, the Radar rows that leave and come, and with a new iCal calendar, a read of it (how many meetings today and tomorrow)."
+ },
+ {
+  "name": "calendar_apply",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "on": {
+     "type": "boolean",
+     "description": "true: meetings on the board (the calendar section); false: none (the calendars stay in Sources)"
+    },
+    "workday": {
+     "type": [
+      "array",
+      "null"
+     ],
+     "items": {
+      "type": "string"
+     },
+     "description": "[start, end] as HH:MM, e.g. [\"09:00\", \"18:00\"]: the day strip and its free windows; null: the default"
+    },
+    "remind_minutes": {
+     "type": [
+      "integer",
+      "null"
+     ],
+     "minimum": 0,
+     "description": "How many minutes before its start a meeting comes to the Radar"
+    },
+    "interval": {
+     "type": [
+      "integer",
+      "null"
+     ],
+     "minimum": 60,
+     "description": "Seconds between reads"
+    },
+    "join_patterns": {
+     "type": [
+      "array",
+      "null"
+     ],
+     "items": {
+      "type": "string"
+     },
+     "description": "Regexes of a join link in the location or description; null: Teams, Zoom, Google Meet"
+    },
+    "ical_add": {
+     "type": "object",
+     "additionalProperties": false,
+     "required": [
+      "url_ref"
+     ],
+     "properties": {
+      "url_ref": {
+       "type": "string",
+       "pattern": "^(keychain:[^\\s]+|\\$[A-Za-z_][A-Za-z0-9_]*)$",
+       "description": "Where the calendar's secret iCal address is: keychain:NAME or $VARIABLE (Google: settings → Secret address in iCal format). Never the address itself"
+      },
+      "name": {
+       "type": "string",
+       "description": "A label for it"
+      },
+      "email": {
+       "type": "string",
+       "description": "My address in it, to see invitations without my answer (Google's comes from the link)"
+      }
+     }
+    },
+    "ical_remove": {
+     "type": "string",
+     "description": "The name of an iCal calendar to remove (calendar_read names them)"
+    },
+    "base_version": {
+     "type": "string",
+     "description": "The version calendar_read gave."
+    },
+    "why": {
+     "type": "string",
+     "description": "The reason in the user's words."
+    }
+   },
+   "required": [
+    "base_version",
+    "why"
+   ],
+   "additionalProperties": false
+  },
+  "description": "Write a change of the calendar: one change in the history (config_undo takes it back)."
+ },
+ {
   "name": "source_test",
   "inputSchema": {
    "type": "object",
