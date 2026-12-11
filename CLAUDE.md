@@ -30,6 +30,10 @@ A local board of Claude Code sessions, and of everything else that waits for the
   mypy                                        # calls with arguments a function does not take, missing attributes (mypy.ini)
   ```
 
+  A change to the configure or onboard skills or to the board's config tools: also `python3 bin/dialogues.py --runs 3`
+  (a real Claude sets up a test board, never the user's, by the scenarios in `tests/dialogues/`; it asks a model and costs
+  tokens, so it is not in the five). `--plugin DIR` runs the same on another checkout, to compare with it.
+
   The unit tests go in one file per package they check (`test_server`, `test_settings`, `test_services`,
   `test_sessions`, `test_rules`, `test_sources_*`, `test_board`), besides the rule and guard tests (`test_turn`,
   `test_fit`, `test_layers`, ...). A file that needs the temporary home imports `tests/home.py` before mycenter,
