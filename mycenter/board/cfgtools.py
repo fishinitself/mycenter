@@ -12,7 +12,7 @@ GH_DEFAULTS = {"author_query": "is:pr is:open author:@me archived:false",
                "review_query": "is:pr is:open review-requested:@me archived:false",
                "reviewed_query": "is:pr is:open reviewed-by:@me -author:@me archived:false",
                "interval": 180}
-WRITES = ("github_prs_apply", "bitbucket_prs_apply", "list_apply", "task_group_apply", "mail_apply", "calendar_apply", "radar_apply", "config_undo")
+WRITES = ("github_prs_apply", "bitbucket_prs_apply", "list_apply", "task_group_apply", "mail_apply", "calendar_apply", "radar_apply", "sessions_apply", "config_undo")
 REF = r"^(keychain:[^\s]+|\$[A-Za-z_][A-Za-z0-9_]*)$"  # CFG-4: a secret goes in as a reference, never as its value
 SAMPLE = 3
 
@@ -165,6 +165,24 @@ def _radar_fields():
             "index": {"type": "integer", "minimum": 0}, "is": {**_rule_schema(), "required": [], "description": "The rule as radar_read showed it: refused if another is there now"}}}}
 
 
+NEVER_MODES = ("bypassPermissions",)  # S-1: tasks carry text from mail and chats; no tool offers it, whatever the config lists
+
+
+def _session_fields():
+    from mycenter.sessions import terminals
+    d = config.get()
+    one = lambda vals, what: {"type": ["string", "null"], "enum": list(vals) + [None], "description": what}
+    return {
+        "model": one(d["models"], "The model of new sessions (claude --model); null: Claude Code's own"),
+        "effort": one(d["efforts"], "The effort of new sessions (claude --effort); null: the model's default"),
+        "permission_mode": one([m for m in d["permission_modes"] if m not in NEVER_MODES],
+                               "The permission mode of new sessions (claude --permission-mode); null: Claude Code's own. A resumed session keeps its own"),
+        "open_in": {"type": "string", "enum": sorted(terminals.DRIVERS) + ["app"], "description": "Where new and reopened sessions open: a terminal, or the Claude app"},
+        "tab_color": {"type": "boolean", "description": "Color the iTerm2 tab like the session"},
+        "auto_colors_exclude": {"type": ["array", "null"], "items": {"type": "string", "enum": list(d["colors"])},
+                                "description": "Colors never picked automatically for a new session"}}
+
+
 def tools():
     """The tools, with the values of their registries as of now."""
     from . import configure
@@ -264,6 +282,17 @@ def tools():
                                                      "why": {"type": "string", "description": "The reason in the user's words."}},
                                                     ["base_version", "why"]),
          "description": "Write a change of the Radar: one change in the history (config_undo takes it back)."},
+        {"name": "sessions_read", "inputSchema": obj({}),
+         "description": "How the board starts sessions: their model, effort and permission mode, where they open and what this machine "
+                        "has (iTerm2, Terminal, tmux, the Claude app), the tab colors."},
+        {"name": "sessions_preview", "inputSchema": obj(_session_fields()),
+         "description": "What a change of how sessions start would do, nothing saved: the merge patch, the flags a new session would get, and "
+                        "where it would open, with a warning when this machine lacks it."},
+        {"name": "sessions_apply", "inputSchema": obj({**_session_fields(),
+                                                        "base_version": {"type": "string", "description": "The version sessions_read gave."},
+                                                        "why": {"type": "string", "description": "The reason in the user's words."}},
+                                                       ["base_version", "why"]),
+         "description": "Write a change of how sessions start: one change in the history (config_undo takes it back). Running sessions keep theirs."},
         {"name": "source_test", "inputSchema": obj({"kind": {"type": "string", "enum": configure.test_kinds()},
                                                      "url": {"type": "string", "description": "Which instance, when there are several."}}, ["kind"]),
          "description": "Check a source's connection with the saved config, as Settings' Check does."},
@@ -818,6 +847,51 @@ def radar_apply(a):
     return {"id": r.get("id"), "version": r.get("version"), "patch": patch}
 
 
+# ---------------------------------------------------------------- sessions
+
+def _sessions_patch(a):
+    if not a:
+        raise confgate.Refused("nothing to change: give a field")
+    p = {k: a[k] for k in ("open_in", "tab_color", "auto_colors_exclude") if k in a}
+    ns = {k: a[k] for k in ("model", "effort", "permission_mode") if k in a}
+    if ns:
+        p["new_session"] = ns
+    return p
+
+
+def _flags(ns):
+    return " ".join(f"--{f} {ns[k]}" for k, f in (("model", "model"), ("effort", "effort"), ("permission_mode", "permission-mode")) if ns.get(k)) or "(none: Claude Code's own settings)"
+
+
+def sessions_read(a):
+    from . import configure
+    cfg = config.get()
+    ns = cfg.get("new_session") or {}
+    return {"version": confgate.version(), "new_session": {k: ns.get(k) for k in ("model", "effort", "permission_mode")}, "flags": _flags(ns),
+            "open_in": cfg.get("open_in") or "iterm", "this_machine_has": configure.sessions_info()["open_in"],
+            "tab_color": cfg.get("tab_color", True) is not False, "auto_colors_exclude": cfg.get("auto_colors_exclude") or [],
+            "offered": {"models": cfg["models"], "efforts": cfg["efforts"], "permission_modes": [m for m in cfg["permission_modes"] if m not in NEVER_MODES]}}
+
+
+def sessions_preview(a):
+    from . import configure
+    patch = _sessions_patch(a)
+    draft, problems = confgate.drafted(patch)
+    where = draft.get("open_in") or "iterm"
+    has = configure.sessions_info()["open_in"]
+    out = {"patch": patch, "problems": problems, "flags": _flags(draft.get("new_session") or {}), "opens_in": where}
+    if not has.get(where):
+        out["warning"] = f"this machine has no {where}: new sessions could not open there"
+    return out
+
+
+def sessions_apply(a):
+    from . import configure
+    patch = _sessions_patch({k: v for k, v in a.items() if k not in ("base_version", "why")})
+    r = configure.do_patch(patch, a["why"], base=a["base_version"])
+    return {"id": r.get("id"), "version": r.get("version"), "patch": patch, "note": "new sessions start so; running ones keep theirs"}
+
+
 # ---------------------------------------------------------------- Bitbucket
 
 def _bb_conn_patch(a):
@@ -948,6 +1022,12 @@ def call(name, args):
             return radar_preview(args)
         if name == "radar_apply":
             return radar_apply(args)
+        if name == "sessions_read":
+            return sessions_read(args)
+        if name == "sessions_preview":
+            return sessions_preview(args)
+        if name == "sessions_apply":
+            return sessions_apply(args)
         if name == "source_test":
             return configure.do_test(args["kind"], args.get("url"))
         if name == "board_explain":
