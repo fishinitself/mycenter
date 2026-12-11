@@ -2257,6 +2257,231 @@
   "description": "Write a change of how sessions start: one change in the history (config_undo takes it back). Running sessions keep theirs."
  },
  {
+  "name": "workspace_read",
+  "inputSchema": {
+   "type": "object",
+   "properties": {},
+   "required": [],
+   "additionalProperties": false
+  },
+  "description": "Where sessions work: the folders offered (with how many repositories each holds), the folder per issue key prefix (set, or learned from the user's choices), which keys count as issues, and how a session for an issue gets its place."
+ },
+ {
+  "name": "workspace_preview",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "roots_add": {
+     "type": "array",
+     "items": {
+      "type": "string",
+      "minLength": 1
+     },
+     "description": "Folders (and their subfolders) to offer when a session is created"
+    },
+    "roots_remove": {
+     "type": "array",
+     "items": {
+      "type": "string",
+      "minLength": 1
+     },
+     "description": "Folders to stop offering, as workspace_read shows them"
+    },
+    "prefix_dirs": {
+     "type": "object",
+     "description": "Per issue key prefix, its folder (e.g. {\"ABC\": \"~/src/abc\"}); null: the board learns it again",
+     "additionalProperties": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "minLength": 1
+     }
+    },
+    "key_prefixes": {
+     "type": "array",
+     "items": {
+      "type": "string",
+      "pattern": "^[A-Z][A-Z0-9_]*$"
+     },
+     "description": "Which KEY-123 strings count as issues; empty: the project keys of the configured Jira instances"
+    },
+    "mode": {
+     "type": "string",
+     "enum": [
+      "worktree",
+      "clone"
+     ],
+     "description": "worktree: a session for an issue works in its own place with a git worktree; clone: in the repository as it is"
+    },
+    "worktree_root": {
+     "type": "string",
+     "minLength": 1,
+     "description": "Where the places of issues go: <worktree_root>/<KEY>"
+    },
+    "housekeeping_days": {
+     "type": "integer",
+     "minimum": 0,
+     "description": "Places unused this many days are removed when nothing would be lost; 0: never"
+    },
+    "branch": {
+     "type": "object",
+     "additionalProperties": false,
+     "description": "A new worktree without a PR: a new branch named so (\"{key}\" is the issue key), or null: detached",
+     "properties": {
+      "github": {
+       "type": [
+        "string",
+        "null"
+       ],
+       "minLength": 1
+      },
+      "bitbucket": {
+       "type": [
+        "string",
+        "null"
+       ],
+       "minLength": 1
+      }
+     }
+    },
+    "hints": {
+     "type": "array",
+     "items": {
+      "type": "string",
+      "enum": [
+       "pr",
+       "session",
+       "component",
+       "prefix"
+      ]
+     },
+     "description": "How the board finds an issue's repository, in order: its PR, earlier sessions about it, a repository named like its component, the prefix's folder"
+    },
+    "fetch": {
+     "type": "boolean",
+     "description": "git fetch before a worktree is made"
+    }
+   },
+   "required": [],
+   "additionalProperties": false
+  },
+  "description": "What a change of where sessions work would do, nothing saved: the merge patch, its problems, and per folder named whether it exists and how many repositories it holds."
+ },
+ {
+  "name": "workspace_apply",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "roots_add": {
+     "type": "array",
+     "items": {
+      "type": "string",
+      "minLength": 1
+     },
+     "description": "Folders (and their subfolders) to offer when a session is created"
+    },
+    "roots_remove": {
+     "type": "array",
+     "items": {
+      "type": "string",
+      "minLength": 1
+     },
+     "description": "Folders to stop offering, as workspace_read shows them"
+    },
+    "prefix_dirs": {
+     "type": "object",
+     "description": "Per issue key prefix, its folder (e.g. {\"ABC\": \"~/src/abc\"}); null: the board learns it again",
+     "additionalProperties": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "minLength": 1
+     }
+    },
+    "key_prefixes": {
+     "type": "array",
+     "items": {
+      "type": "string",
+      "pattern": "^[A-Z][A-Z0-9_]*$"
+     },
+     "description": "Which KEY-123 strings count as issues; empty: the project keys of the configured Jira instances"
+    },
+    "mode": {
+     "type": "string",
+     "enum": [
+      "worktree",
+      "clone"
+     ],
+     "description": "worktree: a session for an issue works in its own place with a git worktree; clone: in the repository as it is"
+    },
+    "worktree_root": {
+     "type": "string",
+     "minLength": 1,
+     "description": "Where the places of issues go: <worktree_root>/<KEY>"
+    },
+    "housekeeping_days": {
+     "type": "integer",
+     "minimum": 0,
+     "description": "Places unused this many days are removed when nothing would be lost; 0: never"
+    },
+    "branch": {
+     "type": "object",
+     "additionalProperties": false,
+     "description": "A new worktree without a PR: a new branch named so (\"{key}\" is the issue key), or null: detached",
+     "properties": {
+      "github": {
+       "type": [
+        "string",
+        "null"
+       ],
+       "minLength": 1
+      },
+      "bitbucket": {
+       "type": [
+        "string",
+        "null"
+       ],
+       "minLength": 1
+      }
+     }
+    },
+    "hints": {
+     "type": "array",
+     "items": {
+      "type": "string",
+      "enum": [
+       "pr",
+       "session",
+       "component",
+       "prefix"
+      ]
+     },
+     "description": "How the board finds an issue's repository, in order: its PR, earlier sessions about it, a repository named like its component, the prefix's folder"
+    },
+    "fetch": {
+     "type": "boolean",
+     "description": "git fetch before a worktree is made"
+    },
+    "base_version": {
+     "type": "string",
+     "description": "The version workspace_read gave."
+    },
+    "why": {
+     "type": "string",
+     "description": "The reason in the user's words."
+    }
+   },
+   "required": [
+    "base_version",
+    "why"
+   ],
+   "additionalProperties": false
+  },
+  "description": "Write a change of where sessions work: one change in the history (config_undo takes it back). Places already made stay."
+ },
+ {
   "name": "source_test",
   "inputSchema": {
    "type": "object",

@@ -4,7 +4,7 @@ A tool's JSON schema is the contract: the types, what null means, the values a r
 registries when the list is asked for), and the board checks each call against it. The tools and the CLI (mcconfig.py)
 run the same functions (configure.do_*); every write goes through confgate and its history, no secret goes in or out
 (CFG-4). A write tool (WRITES) asks the user's permission outside the configure and onboard skills."""
-import json, re
+import json, os, re
 
 from mycenter.settings import config, confgate
 
@@ -12,7 +12,7 @@ GH_DEFAULTS = {"author_query": "is:pr is:open author:@me archived:false",
                "review_query": "is:pr is:open review-requested:@me archived:false",
                "reviewed_query": "is:pr is:open reviewed-by:@me -author:@me archived:false",
                "interval": 180}
-WRITES = ("github_prs_apply", "bitbucket_prs_apply", "list_apply", "task_group_apply", "mail_apply", "calendar_apply", "radar_apply", "sessions_apply", "config_undo")
+WRITES = ("github_prs_apply", "bitbucket_prs_apply", "list_apply", "task_group_apply", "mail_apply", "calendar_apply", "radar_apply", "sessions_apply", "workspace_apply", "config_undo")
 REF = r"^(keychain:[^\s]+|\$[A-Za-z_][A-Za-z0-9_]*)$"  # CFG-4: a secret goes in as a reference, never as its value
 SAMPLE = 3
 
@@ -183,6 +183,29 @@ def _session_fields():
                                 "description": "Colors never picked automatically for a new session"}}
 
 
+HINTS = ("pr", "session", "component", "prefix")
+PREFIX = r"^[A-Z][A-Z0-9_]*$"
+
+
+def _workspace_fields():
+    path = {"type": "string", "minLength": 1}
+    return {
+        "roots_add": {"type": "array", "items": path, "description": "Folders (and their subfolders) to offer when a session is created"},
+        "roots_remove": {"type": "array", "items": path, "description": "Folders to stop offering, as workspace_read shows them"},
+        "prefix_dirs": {"type": "object", "description": "Per issue key prefix, its folder (e.g. {\"ABC\": \"~/src/abc\"}); null: the board learns it again",
+                        "additionalProperties": {"type": ["string", "null"], "minLength": 1}},
+        "key_prefixes": {"type": "array", "items": {"type": "string", "pattern": PREFIX},
+                         "description": "Which KEY-123 strings count as issues; empty: the project keys of the configured Jira instances"},
+        "mode": {"type": "string", "enum": ["worktree", "clone"], "description": "worktree: a session for an issue works in its own place with a git worktree; clone: in the repository as it is"},
+        "worktree_root": {**path, "description": "Where the places of issues go: <worktree_root>/<KEY>"},
+        "housekeeping_days": {"type": "integer", "minimum": 0, "description": "Places unused this many days are removed when nothing would be lost; 0: never"},
+        "branch": {"type": "object", "additionalProperties": False, "description": "A new worktree without a PR: a new branch named so (\"{key}\" is the issue key), or null: detached",
+                   "properties": {h: {"type": ["string", "null"], "minLength": 1} for h in ("github", "bitbucket")}},
+        "hints": {"type": "array", "items": {"type": "string", "enum": list(HINTS)},
+                  "description": "How the board finds an issue's repository, in order: its PR, earlier sessions about it, a repository named like its component, the prefix's folder"},
+        "fetch": {"type": "boolean", "description": "git fetch before a worktree is made"}}
+
+
 def tools():
     """The tools, with the values of their registries as of now."""
     from . import configure
@@ -293,6 +316,17 @@ def tools():
                                                         "why": {"type": "string", "description": "The reason in the user's words."}},
                                                        ["base_version", "why"]),
          "description": "Write a change of how sessions start: one change in the history (config_undo takes it back). Running sessions keep theirs."},
+        {"name": "workspace_read", "inputSchema": obj({}),
+         "description": "Where sessions work: the folders offered (with how many repositories each holds), the folder per issue key prefix "
+                        "(set, or learned from the user's choices), which keys count as issues, and how a session for an issue gets its place."},
+        {"name": "workspace_preview", "inputSchema": obj(_workspace_fields()),
+         "description": "What a change of where sessions work would do, nothing saved: the merge patch, its problems, and per folder named "
+                        "whether it exists and how many repositories it holds."},
+        {"name": "workspace_apply", "inputSchema": obj({**_workspace_fields(),
+                                                         "base_version": {"type": "string", "description": "The version workspace_read gave."},
+                                                         "why": {"type": "string", "description": "The reason in the user's words."}},
+                                                        ["base_version", "why"]),
+         "description": "Write a change of where sessions work: one change in the history (config_undo takes it back). Places already made stay."},
         {"name": "source_test", "inputSchema": obj({"kind": {"type": "string", "enum": configure.test_kinds()},
                                                      "url": {"type": "string", "description": "Which instance, when there are several."}}, ["kind"]),
          "description": "Check a source's connection with the saved config, as Settings' Check does."},
@@ -314,32 +348,39 @@ def _type_ok(v, t):
 def check(schema, args, at=""):
     """The problems of a call's arguments against the tool's schema: [text]; objects and arrays inside are checked too."""
     if not isinstance(args, dict):
-        return [f"{at or 'the arguments'} must be an object"]
-    props, bad = schema.get("properties") or {}, []
+        return [f"{at.rstrip('.') or 'the arguments'} must be an object"]
+    props, more, bad = schema.get("properties") or {}, schema.get("additionalProperties", True), []
     bad += [f"{at}{k} is required" for k in schema.get("required") or [] if k not in args]
     for k0, v in args.items():
-        p, k = props.get(k0), at + k0
+        p = props.get(k0)
+        if p is None and isinstance(more, dict):
+            p = more
         if p is None:
-            if schema.get("additionalProperties", True) is False:
-                bad.append(f"{k} is not an argument here (it takes {', '.join(props) or 'none'})")
-        elif "type" in p and not _type_ok(v, p["type"]):
-            bad.append(f"{k} must be {p['type'] if isinstance(p['type'], str) else ' or '.join(p['type'])}")
-        elif "enum" in p and v not in p["enum"]:
-            bad.append(f"{k} must be one of {', '.join(str(x) for x in p['enum'] if x is not None)}")
-        elif "pattern" in p and isinstance(v, str) and not re.search(p["pattern"], v):
-            bad.append(f"{k} must match {p['pattern']}" + (": a reference, not the secret itself" if p["pattern"] == REF else ""))
-        elif "minimum" in p and isinstance(v, (int, float)) and v < p["minimum"]:
-            bad.append(f"{k} must be at least {p['minimum']}")
-        elif isinstance(v, dict) and "properties" in p:
-            bad += check(p, v, k + ".")
-        elif isinstance(v, list) and isinstance(p.get("items"), dict):
-            for i, x in enumerate(v):
-                it = p["items"]
-                if it.get("type") == "object":
-                    bad += check(it, x, f"{k}[{i}].")
-                elif "type" in it and not _type_ok(x, it["type"]):
-                    bad.append(f"{k}[{i}] must be {it['type']}")
+            if more is False:
+                bad.append(f"{at}{k0} is not an argument here (it takes {', '.join(props) or 'none'})")
+            continue
+        bad += _value(p, v, at + k0)
     return bad
+
+
+def _value(p, v, k):
+    """The problems of one value against its schema, at any depth."""
+    if "type" in p and not _type_ok(v, p["type"]):
+        return [f"{k} must be {p['type'] if isinstance(p['type'], str) else ' or '.join(p['type'])}"]
+    if "enum" in p and v not in p["enum"]:
+        return [f"{k} must be one of {', '.join(str(x) for x in p['enum'] if x is not None)}"]
+    if isinstance(v, str):
+        if "pattern" in p and not re.search(p["pattern"], v):
+            return [f"{k} must match {p['pattern']}" + (": a reference, not the secret itself" if p["pattern"] == REF else "")]
+        if len(v) < p.get("minLength", 0):
+            return [f"{k} must not be empty"]
+    if isinstance(v, (int, float)) and not isinstance(v, bool) and "minimum" in p and v < p["minimum"]:
+        return [f"{k} must be at least {p['minimum']}"]
+    if isinstance(v, dict) and ("properties" in p or isinstance(p.get("additionalProperties"), dict)):
+        return check(p, v, k + ".")
+    if isinstance(v, list) and isinstance(p.get("items"), dict):
+        return [x for i, y in enumerate(v) for x in _value(p["items"], y, f"{k}[{i}]")]
+    return []
 
 
 def _gh_now():
@@ -892,6 +933,77 @@ def sessions_apply(a):
     return {"id": r.get("id"), "version": r.get("version"), "patch": patch, "note": "new sessions start so; running ones keep theirs"}
 
 
+# ---------------------------------------------------------------- workspace
+
+def _workspace_patch(a):
+    if not a:
+        raise confgate.Refused("nothing to change: give a field")
+    cfg = config.get()
+    p = {}
+    if "roots_add" in a or "roots_remove" in a:
+        roots = list(cfg.get("roots") or [])
+        gone = [r for r in a.get("roots_remove") or [] if r not in roots]
+        if gone:
+            raise confgate.Refused(f"not among the folders offered: {', '.join(gone)} (workspace_read lists them)")
+        roots = [r for r in roots if r not in (a.get("roots_remove") or [])]
+        roots += [r for r in a.get("roots_add") or [] if r not in roots]
+        if not roots:
+            raise confgate.Refused("no folder would be offered: keep one")
+        p["roots"] = roots
+    if "prefix_dirs" in a:
+        bad = [k for k in a["prefix_dirs"] if not re.match(PREFIX, k)]
+        if bad:
+            raise confgate.Refused(f"not a key prefix: {', '.join(bad)}")
+        p["dir_by_prefix"] = a["prefix_dirs"]
+    if "key_prefixes" in a:
+        p["key_prefixes"] = a["key_prefixes"]
+    if "hints" in a and len(set(a["hints"])) != len(a["hints"]):
+        raise confgate.Refused("a hint is given twice")
+    ws = {k: a[k] for k in ("mode", "worktree_root", "housekeeping_days", "branch", "hints", "fetch") if k in a}
+    if ws:
+        p["workspace"] = ws
+    return p
+
+
+def _folder(path):
+    p = os.path.expanduser(path)
+    if not os.path.isdir(p):
+        return {"exists": False}
+    try:
+        n = sum(1 for d in os.listdir(p) if os.path.isdir(os.path.join(p, d, ".git")))
+    except OSError:
+        n = None
+    return {"exists": True, "git_repository": os.path.exists(os.path.join(p, ".git")), "repositories_inside": n}
+
+
+def workspace_read(a):
+    from . import configure
+    from mycenter.sessions import workspace
+    cfg = config.get()
+    ws = workspace.settings()
+    info = configure.workspace_info()
+    return {"version": confgate.version(), "roots": info["roots"], "prefix_dirs": info["remembered"], "key_prefixes": cfg.get("key_prefixes") or [],
+            "places": {k: ws.get(k) for k in ("mode", "worktree_root", "housekeeping_days", "branch", "hints", "fetch")}}
+
+
+def workspace_preview(a):
+    patch = _workspace_patch(a)
+    _, problems = confgate.drafted(patch)
+    named = list(a.get("roots_add") or []) + [d for d in (a.get("prefix_dirs") or {}).values() if d] + ([a["worktree_root"]] if a.get("worktree_root") else [])
+    out = {"patch": patch, "problems": problems, "folders": {d: _folder(d) for d in named}}
+    missing = [d for d, f in out["folders"].items() if not f["exists"] and d != a.get("worktree_root")]
+    if missing:
+        out["warning"] = f"no such folder: {', '.join(missing)}"
+    return out
+
+
+def workspace_apply(a):
+    from . import configure
+    patch = _workspace_patch({k: v for k, v in a.items() if k not in ("base_version", "why")})
+    r = configure.do_patch(patch, a["why"], base=a["base_version"])
+    return {"id": r.get("id"), "version": r.get("version"), "patch": patch, "note": "places already made stay where they are"}
+
+
 # ---------------------------------------------------------------- Bitbucket
 
 def _bb_conn_patch(a):
@@ -1028,6 +1140,12 @@ def call(name, args):
             return sessions_preview(args)
         if name == "sessions_apply":
             return sessions_apply(args)
+        if name == "workspace_read":
+            return workspace_read(args)
+        if name == "workspace_preview":
+            return workspace_preview(args)
+        if name == "workspace_apply":
+            return workspace_apply(args)
         if name == "source_test":
             return configure.do_test(args["kind"], args.get("url"))
         if name == "board_explain":
