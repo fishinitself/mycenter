@@ -935,15 +935,15 @@ RAD-11. One form for an object that waits for me, wherever the board shows it: a
         object in a session card, a line in the answer of "what waits for me". The same parts in the same order: the
         action's icon, the object's key and title, one line of who and why (the model's words where it checked), the
         age, and the buttons. The places differ only in how much of the line fits.
-RAD-11g. A row is one line: the action's icon, the key, the title and the age. Who and why is the row's tip. A click
+RAD-11g. A row is one line: the action's icon, the key, the title and the age, and no tip of its own: its whole title, who
+        and why head its menu. A click
         on the row only goes, as a click on a card does (CARD-14), and the same every time: to the live session that
         works on it, a closed one resumed, a meeting joined. The task goes (W-1a) only when the user asks: "Hand over" on
         the row under the pointer, a ⌘-click (Ctrl elsewhere) on it, or the menu, whose item a ⌘-click does says so.
         Handed over, the row says "✓ Handed over" until it has news, and then offers it again. Where the session is a
         guess (W-1b), several are alike, or none works on the object, the click opens the menu, the guess first, and a
         new session is one of its choices, never started by the click alone (one work is not split into two sessions).
-        Under the pointer the row shows where its click goes (→ a live session, ↻ a closed one, ⋯ the choice); its tip
-        says it in words. A row counts as handed
+        Under the pointer the row shows where its click goes (→ a live session, ↻ a closed one, ⋯ the choice). A row counts as handed
         over only once the task went: after a failed send "Hand over" is offered again. Handed over, it is kept with
         the session that got the task: the click goes to that session while it lives, even when another one ranks
         first now (that one gets the task from the menu). A text for a live session's
@@ -951,7 +951,7 @@ RAD-11g. A row is one line: the action's icon, the key, the title and the age. W
         has. A meeting is joined instead. Where there is nowhere to go (a done row with no live session, a
         meeting with no link) the click opens the menu. A right click, or the ⋯ that shows on hover, opens its menu:
         what the row wants and why in words on top, then who said what, then its items (RAD-11c), snooze in one line
-        as on a card (CARD-15). The key and the title's link open the object. A faded row (done, seen) is the same,
+        as on a card (CARD-15). The key opens the object; the title is no link. A faded row (done, seen) is the same,
         dimmed.
 RAD-11h. A refresh does not take the page from under the user's hands. A row's open menu outlives it: it stays where it
         is, and belongs to the same object's new row; it closes when the object leaves. Scrolling the Radar takes the

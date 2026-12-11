@@ -450,7 +450,8 @@ const rsSession = o => o.sid && LAST ? (LAST.live || []).find(s => s.entry.id ==
 const rsSesName = s => s.name || s.entry.title || s.entry.id.slice(0, 8);
 // RAD-11g: what can be done with a row, in words: open it; Claude (its sessions, a new one); why it is here, seen
 function rsMenu(o, row) {
-  const head = [o.key !== rsKey(o) ? o.key : "", o.sub].filter(Boolean).join(" · "), c = o.m || {}, name = s => s.name || s.sid.slice(0, 8);
+  // RAD-11g: the row has no tip: its whole title, who and why are here
+  const head = [o.title, o.key !== rsKey(o) ? o.key : "", o.sub].filter(Boolean).join(" · "), c = o.m || {}, name = s => s.name || s.sid.slice(0, 8);
   const ctx = {again: actionOf(o) === "review" && !!o.again};  // W-3: what the row says goes with the task
   const open = () => { window.open(o.url, "_blank"); o.seen && o.seen(); };
   const g = rsTarget(o), guess = g.act === "guess" ? [g.s] : [];
@@ -601,13 +602,6 @@ function rsHandBtn(o) {
   return el("button", {class: "rs-hand", text: t("rsHand"), title: t("rsTipHand", name, CMD),
     onclick: ev => { ev.stopPropagation(); closeChipMenu(); rsGo(o, ev.currentTarget.closest(".rs-row"), true); }});
 }
-function rsTip(o) {  // the row's tip says where its click goes, with the session's name, and what hands the task over
-  const g = rsTarget(o), name = g.s && (g.s.name || g.s.sid.slice(0, 8));
-  const what = {join: t("rsJoinTip"), pick: t("rsTipPick", g.n), send: t("rsTipGo", name), go: t("rsTipGo", name),
-    resume: t("rsTipOpen", name), guess: g.via && t("rsTipGuess", g.via.title || "", name), menu: (o.m || {}).fresh && !o.faded ? t("rsTipChoose") : t("rsTipMenuOnly")}[g.act];
-  const hand = g.act === "send" || g.act === "resume" ? "\n" + t("rsTipHand", name, CMD) : "";
-  return what + hand + (g.act === "join" ? "" : "\n" + t("rsTipMenu"));
-}
 // the task to a session the user picked (the menu): sent once at a time, remembered with the session
 function rsHand(o, s, ctx) {
   const k = rsNews(o);
@@ -629,16 +623,13 @@ function rsFade(ev) {
   r.style.setProperty("--to", (to && to.children.length ? Math.max(0, tl.getBoundingClientRect().right - to.getBoundingClientRect().left + 4) : -14) + "px");
 }
 function rsRow(o) {
-  const link = o.url && !o.key;  // with no key, the title is the link
   const menu = ev => { if (ev.target.closest("a,button")) return; ev.preventDefault(); rsMenu(o, ev.currentTarget); };
   const go = ev => { if (ev.target.closest("a,button") || String(getSelection())) return; closeChipMenu(); rsGo(o, ev.currentTarget, isCmd(ev)); };
-  const tip = [o.key !== rsKey(o) ? o.key : "", o.sub].filter(Boolean).join(" · ") || o.title;
   return el("div", {class: "rs-row a-" + actionOf(o) + (o.fresh ? " fresh" : "") + (o.faded ? " faded" : "") + (pvMoved(o) ? " pv-moved" : ""),
-    "data-rk": o.rk || null, "data-mk": o.did || o.rk || null, title: tip + "\n\n" + rsTip(o), onclick: go, oncontextmenu: menu, onmouseenter: rsFade},
+    "data-rk": o.rk || null, "data-mk": o.did || o.rk || null, onclick: go, oncontextmenu: menu, onmouseenter: rsFade},
     el("div", {class: "rs-l1"}, el("span", {class: "rs-dot"}), el("span", {class: "ib-ic"}, icon(ACT_ICON[actionOf(o)])),
       o.key ? el("a", {class: "pk-key", href: o.url, target: "_blank", text: rsKey(o), onclick: () => o.seen && o.seen()}) : null,
-      link ? el("a", {class: "rs-title", href: o.url, target: "_blank", text: o.title, onclick: () => o.seen && o.seen()})
-        : el("span", {class: "rs-title", text: o.title}),
+      el("span", {class: "rs-title", text: o.title}),
       actionOf(o) === "review" && o.again && !o.faded ? el("span", {class: "rs-again", text: "↻", title: t("rsWhy_review_again")}) : null,
       rsSessionMark(o), el("span", {class: "ib-age", text: rsAge(o, Date.now() / 1000)}),
       el("span", {class: "rs-hover"}, rsTo(o), rsHandBtn(o)),
@@ -806,7 +797,7 @@ function renderRecaps(all, live) {
     const go = ev => { if (ev.target.closest("a, button") || String(getSelection())) return; s ? goTo(s) : openSession({sid: x.sid, live: false, name: x.name}); };
     const more = (x.earlier || []).length ? el("button", {class: "icon rc-more", text: (open ? "−" : "+") + x.earlier.length, title: t("rcMoreTip"),
       onclick: ev => { ev.stopPropagation(); if (open) RC_OPEN.delete(x.sid); else RC_OPEN.add(x.sid); renderRecaps(all, live); }}) : null;
-    return el("div", {class: "rc-item" + (x.live ? "" : " gone") + (x.sid === front ? mark : ""), "data-sid": x.sid, "data-mk": "rc:" + x.sid, style: "border-left-color:" + color, title: t(x.live ? "rcTip" : "rcTipResume"), onclick: go},
+    return el("div", {class: "rc-item" + (x.live ? "" : " gone") + (x.sid === front ? mark : ""), "data-sid": x.sid, "data-mk": "rc:" + x.sid, style: "border-left-color:" + color, onclick: go},
       el("div", {class: "rc-top"}, el("span", {class: "rc-name", text: (s && s.name) || x.name || x.sid.slice(0, 8)}), more, el("span", {class: "rc-age", text: ago(now - x.at)})),
       line("rcTask", x.task), line("rcDone", x.done), line("rcNext", x.next),
       open ? recapSteps(x, hm, now, redraw) : null);

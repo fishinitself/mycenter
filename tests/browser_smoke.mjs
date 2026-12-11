@@ -182,6 +182,15 @@ try {
     return new Promise(res => setTimeout(() => { openSession = os; undoToast = ut; window.open = wo; RS_SENT.delete("kk:5"); res(calls.join(", ") + " | " + menu + " | " + menuKey); }, 50)); })()`, "radar clicks");
   const wantClicks = "go a, hand, ask a true, go a, handed, go a, go e, go c, ask c false, join https://meet/x | true | " + await ev(`t("rsSendSession", "F") + "=" + t("cmdClick", CMD)`, "menu key");
   if (rsClicks !== wantClicks) errors.push("radar clicks (RAD-11g): " + rsClicks + ", expected " + wantClicks);
+  // RAD-11g, #147: a row has no tip of its own and one link (its key); its menu heads with the whole title, who and why
+  const quiet = await ev(`(() => {
+    const r = rsRow({kind: "mail", action: "message", key: null, url: "https://mail/x", title: "A long subject", sub: "Ann: hello", at: 5, rk: "qr", m: {open: "rsOpenMail", sessions: []}});
+    const k = rsRow({kind: "review", action: "review", key: "web#7", url: "https://x/7", title: "T", sub: "@bob", at: 5, rk: "qk", m: {sessions: []}});
+    document.body.append(r, k); const out = [r.title, [...r.querySelectorAll("[title]")].map(x => x.className).join("+"), r.querySelectorAll("a").length, k.querySelectorAll("a").length];
+    rsMenu({kind: "mail", action: "message", key: null, url: "u", title: "A long subject", sub: "Ann: hello", m: {}}, r);
+    out.push([...document.querySelectorAll(".cm-menu .cm-head")].map(x => x.textContent).pop()); closeChipMenu(); r.remove(); k.remove();
+    return out.join("|"); })()`, "quiet rows");
+  if (quiet !== "|icon rs-dots|0|1|A long subject · Ann: hello") errors.push("quiet rows (RAD-11g): " + quiet);
   // RAD-11g: a task handed over is remembered with its session: a later click goes to that one, though another one now
   // ranks first; with that one gone, the best one is handed the task
   const rsTo = await ev(`(async () => {
