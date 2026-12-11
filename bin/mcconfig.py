@@ -4,7 +4,7 @@ keeps it in the history and applies it at once.
 
   mcconfig.py overview                     status, config and discover in one call: the first look of a setup
   mcconfig.py config                       the config (secrets as ***), its version, its problems
-  mcconfig.py patch --why TEXT [--base V] [--test KIND [--url URL]] [--wait]
+  mcconfig.py patch --why TEXT [--base V] [--test KIND [--instance ID]] [--wait]
                                            apply a JSON merge patch read from stdin (or the next argument);
                                            --test then checks that source's connection, in the same call
   mcconfig.py validate                     problems of the config
@@ -25,7 +25,8 @@ keeps it in the history and applies it at once.
                                            Jira filters and boards, GitHub repositories, projects, views, Slack channels,
                                            Linear views, projects and teams (sources: jira, github, slack, linear; mail has
                                            none); each with the list "match" (and Tasks "group") it gives
-  mcconfig.py test KIND [--url URL]        check a source's connection (jira, bitbucket, gmail, exchange, ical, ...)
+  mcconfig.py test KIND [--instance ID]    check a source's connections (jira, bitbucket, gmail, exchange, ical, ...): all of
+                                           the kind, or the one named by its id in status, address, URL or name
   mcconfig.py explain-mail TEXT            why mail matching TEXT (subject, sender, address, id) is in its group
   mcconfig.py explain-pr TEXT              why a PR (key like bb:PROJ/repo#12, URL, or a part of the title) is in its column
   mcconfig.py explain-jira TEXT            why Jira news (issue key or a part of the summary) waits for me or is for information
@@ -110,7 +111,7 @@ def main(argv):
     elif cmd == "config":
         out = call("config")
     elif cmd == "patch":
-        why, base, kind, url = opt(args, "--why"), opt(args, "--base"), opt(args, "--test"), opt(args, "--url")
+        why, base, kind, url = opt(args, "--why"), opt(args, "--base"), opt(args, "--test"), opt(args, "--instance") or opt(args, "--url")
         wait = "--wait" in args
         args = [a for a in args if a != "--wait"]
         text = args[0] if args else sys.stdin.read()
@@ -120,7 +121,10 @@ def main(argv):
             sys.exit(f"the patch is not valid JSON: {e}")
         out = call("patch", {"patch": patch, "why": why or "", "base": base})
         if kind:
-            out["test"] = call("test", {"kind": kind, "url": url})
+            try:
+                out["test"] = call("test", {"kind": kind, "instance": url})
+            except SystemExit:  # the change is saved all the same: its id is told
+                out["test"] = {"ok": False, "detail": "the change is saved, but its check gave no answer: run test again"}
         if wait and out.get("saved_at"):  # CFG-22: what the change gave, from reads begun after it
             out["after"] = wait_fresh(out["saved_at"])
     elif cmd == "schema":
@@ -158,10 +162,10 @@ def main(argv):
     elif cmd == "choices":
         out = call("choices", {"source": args[0] if args else None})
     elif cmd == "test":
-        url = opt(args, "--url")
+        url = opt(args, "--instance") or opt(args, "--url")
         if not args:
-            sys.exit("test KIND [--url URL]")
-        out = call("test", {"kind": args[0], "url": url})
+            sys.exit("test KIND [--instance ID]")
+        out = call("test", {"kind": args[0], "instance": url})
     elif cmd == "explain-mail":
         out = call("explain", {"mail": " ".join(args)})
     elif cmd == "explain-pr":

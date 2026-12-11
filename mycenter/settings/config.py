@@ -1,5 +1,5 @@
 """User configuration: ~/.mycenter/config.json (see config.example.json). Nothing org-specific lives in code."""
-import base64, contextlib, json, os, re, shutil, subprocess, sys, threading, time
+import base64, contextlib, hashlib, json, os, re, shutil, subprocess, sys, threading, time
 
 HOME = os.path.expanduser("~")
 DATA = os.environ.get("MYCENTER_HOME") or os.path.join(HOME, ".mycenter")
@@ -127,6 +127,31 @@ def sources(kind, cfg=None):
 def source(kind, cfg=None):
     """The first switched-on instance of a source, or None (for sources the board uses one instance of)."""
     return (sources(kind, cfg) or [None])[0]
+
+
+def instance_id(kind, inst):
+    """What an instance of a source is called, with no secret in it: a Gmail's address, an iCal's name (or a mark of its
+    address), else the host of its URL or its name."""
+    if kind == "gmail":
+        return (inst.get("user") or "").strip().lower() or kind
+    if kind == "ical":
+        return inst.get("name") or "ical:" + hashlib.sha1((inst.get("url") or "").encode()).hexdigest()[:8]
+    return inst_id({"url": inst.get("url") or inst.get("ews_url")}) or inst.get("name") or kind
+
+
+def instances(kind, named=None):
+    """[(its id, the instance)] of a source's switched-on instances; named: only those of that id, URL, user or name."""
+    out: list = []
+    for x in sources(kind):
+        i, n = instance_id(kind, x), 2
+        while any(i == o for o, _ in out):  # two at one host
+            i, n = f"{instance_id(kind, x)}#{n}", n + 1
+        out.append((i, x))
+    if not named:
+        return out
+    low = lambda v: str(v or "").strip().rstrip("/").lower()
+    return [(i, x) for i, x in out if low(i) == low(named)] or \
+        [(i, x) for i, x in out if low(named) in [low(x.get(k)) for k in ("url", "ews_url", "user", "name") if x.get(k)]]
 
 
 class Unreadable(ValueError):

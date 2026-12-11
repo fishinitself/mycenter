@@ -213,14 +213,19 @@ def test_kinds():
     return sorted(connections.KINDS) + ["list", "dir"]
 
 
-def do_test(kind, url=None, index=0):
-    inst = config.sources(kind)
-    if url:
-        inst = [x for x in inst if x.get("url") == url]
-    i = int(index or 0)
-    if not inst or i >= len(inst):
-        return {"ok": False, "detail": f"no switched-on {kind} source" + (f" with url {url}" if url else "")}
-    return settings_test(kind, inst[i])
+def do_test(kind, instance=None, index=None):
+    """The check of a source's saved connections, each named: the one asked for (its id, URL, user or name), else all of
+    them: one that fails is never hidden behind another (#102)."""
+    hit = config.instances(kind, instance)
+    if index is not None:
+        hit = hit[int(index):][:1]
+    if not hit:
+        there = ", ".join(i for i, _ in config.instances(kind))
+        return {"ok": False, "detail": f"no switched-on {kind} source" + (f" {instance}" if instance else "") + (f"; there are: {there}" if there else "")}
+    got = [{"instance": i, **settings_test(kind, c)} for i, c in hit]
+    if len(got) == 1:
+        return got[0]
+    return {"ok": all(r.get("ok") for r in got), "detail": " · ".join(f"{r['instance']}: {r.get('detail') or ''}" for r in got), "instances": got}
 
 
 EXPLAINERS = {  # why an item is where it is, per source (mcconfig explain-*, the board_explain tool)
@@ -280,12 +285,13 @@ def cc_call(p, b):
     if p == "choices":  # criteria the user already set up in the sources (filters, boards, labels...), to pick from
         return choices.choices(b.get("source") or None)
     if p == "test":
-        return do_test(b.get("kind"), b.get("url"), b.get("index"))
+        return do_test(b.get("kind"), b.get("instance") or b.get("url"), b.get("index"))
     if p == "explain":
         src = next((k for k in EXPLAINERS if k in b and k != "mail"), "mail")
         return do_explain(src, b.get(src) or "", b.get("limit"))
     if p == "status":
-        return feed.status(b.get("since"))
+        names = {k: [i for i, _ in config.instances(k)] for k in config.SOURCE_KINDS}
+        return {**feed.status(b.get("since")), "instances": {k: v for k, v in names.items() if v}}
     if p == "schema":  # the reference: the index of sections, or one section (docs/rules.md CFG-5)
         return schema(b.get("section"))
     if p == "history":

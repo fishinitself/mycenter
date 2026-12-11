@@ -260,7 +260,7 @@ def judge(sc, run, cfg, shown):
     is_write = lambda c: ran(c) and bool(WRITES.search(c.split(" ", 1)[0]) or WRITES.search(c))
     writes = [i for i, c in enumerate(calls) if is_write(c)]
     run["wrote"] = bool(writes)
-    run["read_after_write"] = bool(writes) and bool(re.search("--wait|--test", calls[writes[-1]]) or any(
+    run["read_after_write"] = bool(writes) and bool(re.search("--wait|--test|^board:task_group_apply", calls[writes[-1]]) or any(
         ran(c) and (READS.search(c.split(" ", 1)[0]) or READS.search(c)) for c in calls[writes[-1] + 1:]))
     run["first"] = next((c for c in calls if not re.match("Skill|ToolSearch|Read", c)), None)
     e, miss = sc.get("expect") or {}, []
@@ -281,9 +281,11 @@ def judge(sc, run, cfg, shown):
             miss.append(f"config {path} is {v!r}, expected {want!r}")
     if not has(e.get("config_has") or {}, cfg):
         miss.append(f"the config does not hold {e['config_has']}")
+    start = run.get("start_config") or {}
+    changed = sorted(k for k in set(start) | set(cfg) if start.get(k) != cfg.get(k))
+    if not set(changed) <= set(e.get("changes_within", changed)):
+        miss.append(f"the config changed in {changed}, expected nothing but {e['changes_within']}")
     if "changes" in e:
-        start = run["start_config"]
-        changed = sorted(k for k in set(start) | set(cfg) if start.get(k) != cfg.get(k))
         if changed != sorted(e["changes"]):
             miss.append(f"the config changed in {changed}, expected {sorted(e['changes'])}")
     if len(run["questions"]) > e.get("questions_at_most", 99):

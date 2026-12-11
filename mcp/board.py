@@ -7,10 +7,11 @@ the four session tools, then the config tools (MCP-8) as the board gives them, w
 board does not answer in time, as config_tools.json keeps them (a test holds it equal to the board's). What a tool
 answers is decided by the board, so a session started before a board update gets the new answers.
 Standard library only; runs under the system's python3 too."""
-import json, os, subprocess, sys, urllib.request
+import json, os, socket, subprocess, sys, urllib.request
 
 PORT = int(os.environ.get("MYCENTER_PORT", "7777"))
 DATA = os.environ.get("MYCENTER_HOME") or os.path.join(os.path.expanduser("~"), ".mycenter")
+LATE = "The board did not answer in time. A change may be saved all the same: read before trying again."
 DOWN = "The MY CENTER board does not answer (it may be stopped); go on without it."
 
 # MCP-3: when Claude asks, said in the server's instructions and in the tools' descriptions
@@ -60,7 +61,9 @@ def parents():
     return out
 
 
-def board(tool, args, timeout=10):
+def board(tool, args, timeout=None):
+    if timeout is None:  # a config tool may ask the sources (Jira, IMAP) before it answers
+        timeout = 10 if tool in [t["name"] for t in TOOLS] else 90
     with open(os.path.join(DATA, "token")) as f:
         token = f.read().strip()
     req = urllib.request.Request(f"http://127.0.0.1:{PORT}/api/mcp/{tool}", data=json.dumps({"pids": parents(), "args": args}).encode(),
@@ -82,6 +85,8 @@ def handle(msg, ask=board):
     elif m == "tools/call":
         try:
             text = ask(p.get("name"), p.get("arguments") or {})
+        except (TimeoutError, socket.timeout):  # two names until Python 3.10; the board may have saved the change: not "down"
+            text = LATE
         except Exception:  # MCP-1: a board that does not answer is said in plain words, the session goes on
             text = DOWN
         res = {"content": [{"type": "text", "text": text}]}

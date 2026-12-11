@@ -117,9 +117,11 @@ def _mail_fields():
         "robots_built_in": {"type": "boolean", "description": "true: back to the built-in list of robots alone (nothing else with it)"},
         "unread_limit": {"type": ["integer", "null"], "minimum": 1, "description": "How many of the latest unread mails to look at"},
         "interval": {"type": ["integer", "null"], "minimum": 30, "description": "Seconds between reads"},
-        "mailbox": {"type": "object", "additionalProperties": False, "required": ["kind", "read_mail"], "properties": {
-            "kind": {"type": "string", "enum": sorted(mailboxes.KINDS)}, "user": {"type": "string", "description": "Which one, when there are several (its user)"},
-            "read_mail": {"type": "boolean", "description": "false: this mailbox's mail is left out (not for work)"}}}}
+        "mailbox": {"type": "object", "additionalProperties": False, "required": ["kind"], "description": "One mailbox; the others and their passwords stay", "properties": {
+            "kind": {"type": "string", "enum": sorted(mailboxes.KINDS)}, "user": {"type": "string", "description": "Which one, when there are several (its user); with password_ref, a Gmail address not there yet is added"},
+            "read_mail": {"type": "boolean", "description": "false: this mailbox's mail is left out (not for work)"},
+            "enabled": {"type": "boolean", "description": "false: the mailbox is off, kept in the config"},
+            "password_ref": {"type": "string", "pattern": REF, "description": "Gmail: where its app password is: keychain:NAME or $NAME, never the password"}}}}
 
 
 def _cal_fields():
@@ -271,7 +273,7 @@ def tools():
                                                           "why": {"type": "string", "description": "The reason in the user's words."}},
                                                          ["title", "base_version", "why"]),
          "description": "Write one group of the Tasks window: the merge patch on it (a new group with a title not there), its place, or "
-                        "its removal; the other groups stay. Refused when the group would have a problem. One change in the history."},
+                        "its removal; the other groups stay. Refused when the group would have a problem. One change in the history. Its answer says what the saved group shows, read after the save."},
         {"name": "mail_read", "inputSchema": obj({"since": {"type": "number", "description": "An apply's saved_at: then status.fresh says whether mail was read with it."}}),
          "description": "Mail on the board: the mailboxes and whether each is read, my names in To, the robots' senders in use and "
                         "the built-in ones, how many mails of the last read came to the Radar and why not the others. The board is no "
@@ -328,8 +330,8 @@ def tools():
                                                         ["base_version", "why"]),
          "description": "Write a change of where sessions work: one change in the history (config_undo takes it back). Places already made stay."},
         {"name": "source_test", "inputSchema": obj({"kind": {"type": "string", "enum": configure.test_kinds()},
-                                                     "url": {"type": "string", "description": "Which instance, when there are several."}}, ["kind"]),
-         "description": "Check a source's connection with the saved config, as Settings' Check does."},
+                                                     "instance": {"type": "string", "description": "Which one, when there are several: a Gmail's address, a calendar's name, else its host or URL. Without it, all of the kind."}}, ["kind"]),
+         "description": "Check a source's saved connections, as Settings' Check does: ok is true only when every one checked passes; the answer names them."},
         {"name": "board_explain", "inputSchema": obj({"source": {"type": "string", "enum": sorted(configure.EXPLAINERS)},
                                                        "text": {"type": "string", "description": "A key, a URL, or a part of the title, sender or text."}}, ["source", "text"]),
          "description": "Why an item is where it is on the board: its facts, the rule that decided, and the settings that would move it."},
@@ -629,7 +631,6 @@ def tasks_read(a):
 
 
 def group_preview(a):
-    from mycenter.sources import tasks
     if a.get("group"):
         gs, g, _ = _gdrafted(a)
         out = {"problems": _gproblems(gs)}
@@ -640,11 +641,17 @@ def group_preview(a):
         g, out = _groups()[i], {}
     if out.get("problems"):
         return out
-    try:
-        out["shows"] = tasks.preview(tasks.normalize(g))
-    except Exception as e:
-        out["shows"] = {"error": config.err_text(e)[:300]}
+    out["shows"] = _gshows(g)
     return out
+
+
+def _gshows(g):
+    """What a group shows, read now, or the error."""
+    from mycenter.sources import tasks
+    try:
+        return tasks.preview(tasks.normalize(g))
+    except Exception as e:
+        return {"error": config.err_text(e)[:300]}
 
 
 def group_apply(a):
@@ -654,8 +661,10 @@ def group_apply(a):
     if bad:
         return {"error": "the group would have problems: " + "; ".join(f"{p['path']}: {p['problem']}" for p in bad)}
     r = configure.do_patch({"picker": gs}, a["why"], base=a["base_version"])
-    return {"id": r.get("id"), "version": r.get("version"), "made" if new else "removed" if g is None else "changed": a["title"],
-            "next": "task_group_preview with the title: what it shows now"}
+    out = {"id": r.get("id"), "version": r.get("version"), "made" if new else "removed" if g is None else "changed": a["title"]}
+    if g is not None:  # #137: what it shows, read after the save: the count to tell is this one, not the preview's
+        out["shows"] = _gshows(g)
+    return out
 
 
 # ---------------------------------------------------------------- mail
@@ -688,17 +697,35 @@ def _mail_patch(a):
         p["mail"] = mp
     if a.get("mailbox"):
         b = a["mailbox"]
-        v = cfg.get(b["kind"])
-        if isinstance(v, list):
-            hit = [i for i, c in enumerate(v) if isinstance(c, dict) and (not b.get("user") or (c.get("user") or "").lower() == b["user"].lower())]
-            if len(hit) != 1:
-                raise confgate.Refused(f"{'no' if not hit else 'several'} {b['kind']} mailboxes" + ("" if hit else f" for {b.get('user')}") + ": name it by user")
-            p[b["kind"]] = [{**c, "read_mail": b["read_mail"]} if i == hit[0] else c for i, c in enumerate(v)]
+        kind, v = b["kind"], cfg.get(b["kind"])
+        new = {k: b[k] for k in ("read_mail", "enabled") if k in b}
+        if "password_ref" in b:
+            if kind != "gmail" or not b.get("user"):
+                raise confgate.Refused("password_ref is for a Gmail, named by user")
+            new["password"] = b["password_ref"]
+        if not new:
+            raise confgate.Refused("mailbox: give read_mail, enabled or password_ref")
+        have = v if isinstance(v, list) else [v] if isinstance(v, dict) else []
+        hit = [i for i, c in enumerate(have) if isinstance(c, dict) and (not b.get("user") or (c.get("user") or "").lower() == b["user"].lower())]
+        if not hit and "password" in new:
+            p[kind] = have + [{"user": b["user"], **new}]
+        elif len(hit) != 1:
+            raise confgate.Refused(f"{'no' if not hit else 'several'} {kind} mailboxes" + ("" if hit else f" for {b.get('user')}") + ": name it by user")
         elif isinstance(v, dict):
-            p[b["kind"]] = {"read_mail": b["read_mail"]}
+            p[kind] = new
         else:
-            raise confgate.Refused(f"no {b['kind']} mailbox in Sources")
+            p[kind] = [{**c, **new} if i == hit[0] else c for i, c in enumerate(have)]
     return p
+
+
+def _mail_check(a, cfg):
+    """{"check": ...} of the mailbox a call connects (a new password, or on again), under a config; {} for any other."""
+    from mycenter.services import connections
+    b = a.get("mailbox") or {}
+    if "password_ref" not in b and b.get("enabled") is not True:
+        return {}
+    hit = [c for c in config.sources(b["kind"], cfg) if not b.get("user") or (c.get("user") or "").lower() == b["user"].lower()]
+    return {"check": {"instance": config.instance_id(b["kind"], hit[0]), **connections.get(b["kind"]).test(hit[0])}} if hit else {}
 
 
 def _mail_verdicts(cfg):
@@ -724,7 +751,8 @@ def mail_read(a):
         for c in v if isinstance(v, list) else [v] if isinstance(v, dict) else []:
             if isinstance(c, dict):
                 key = mail._BOX_KEY[kind](c)
-                boxes.append({"kind": kind, "user": c.get("user"), "read_mail": c.get("read_mail", True) is not False, "read_now": key in reads})
+                boxes.append({"kind": kind, "user": c.get("user"), "read_mail": c.get("read_mail", True) is not False,
+                              "enabled": c.get("enabled", True) is not False, "read_now": key in reads})
     vs = _mail_verdicts(cfg)
     st = feed.status(a.get("since")).get("mail") or {}
     return {"version": confgate.version(cfg), "on": cfg.get("mail") is not None and bool(reads), "mailboxes": boxes,
@@ -742,6 +770,7 @@ def mail_preview(a):
     moves = [{"subject": w["subject"], "from": w["from"], "before": v, "after": after.get(w["id"])} for w, v in before if after.get(w["id"]) != v]
     off = (patch.get("mail", 0) is None) or any(isinstance(patch.get(k), (dict, list)) for k in ("exchange", "gmail"))
     return {"patch": patch, "problems": [p for p in problems if p["path"].startswith(("mail", "exchange", "gmail"))],
+            **_mail_check(a, draft),
             "radar": {"come": [x for x in moves if x["after"] == "me"], "leave": [x for x in moves if x["before"] == "me"]},
             **({"note": "a mailbox or mail itself switched: its mail comes or goes at the next read"} if off else {})}
 
@@ -752,7 +781,7 @@ def mail_apply(a):
     if not patch:
         return {"note": "nothing changes", "version": confgate.version()}
     r = configure.do_patch(patch, a["why"], base=a["base_version"])
-    return {"id": r.get("id"), "version": r.get("version"), "saved_at": r["saved_at"], "patch": patch,
+    return {"id": r.get("id"), "version": r.get("version"), "saved_at": r["saved_at"], "patch": patch, **_mail_check(a, config.user_config()),
             "next": "mail_read with since=saved_at: status.fresh true once mail was read with this change"}
 
 
@@ -1147,7 +1176,7 @@ def call(name, args):
         if name == "workspace_apply":
             return workspace_apply(args)
         if name == "source_test":
-            return configure.do_test(args["kind"], args.get("url"))
+            return configure.do_test(args["kind"], args.get("instance"))
         if name == "board_explain":
             return configure.do_explain(args["source"], args["text"])
         if name == "config_undo":

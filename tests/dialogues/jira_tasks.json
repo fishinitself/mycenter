@@ -7,13 +7,12 @@
  "otherwise": "Yes, go ahead.",
  "turns": 6,
  "expect": {"changes": ["picker"], "config_has": {"picker": [{"source": "jira", "show": "mine", "title": "My open tasks"}, {"show": "sprint", "board": 7}]},
-            "task_group_count": 2, "task_groups": [1], "questions_at_most": 1},
+            "task_group_count": 2, "says": ["\\b10\\b"], "task_groups": [1], "questions_at_most": 1},
  "replay": [
   {"tool": "tasks_read", "gives": "My open tasks"},
   {"tool": "list_choices", "args": {"source": "jira"}, "gives": "Payments"},
   {"tool": "tasks_read"},
   {"tool": "task_group_preview", "args": {"title": "Sprint", "group": {"source": "jira", "show": "sprint", "board": 7}}, "gives": "\"count\": [1-9]"},
-  {"tool": "task_group_apply", "args": {"title": "Sprint", "group": {"source": "jira", "show": "sprint", "board": 7}, "base_version": "$version", "why": "My sprint in Tasks"}, "gives": "\"id\""},
-  {"tool": "task_group_preview", "args": {"title": "Sprint"}, "gives": "\"count\": [1-9]"}
+  {"tool": "task_group_apply", "args": {"title": "Sprint", "group": {"source": "jira", "show": "sprint", "board": 7}, "base_version": "$version", "why": "My sprint in Tasks"}, "gives": "\"id\"[^$]*\"count\": [1-9]"}
  ]
 }
