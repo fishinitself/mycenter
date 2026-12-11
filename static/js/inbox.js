@@ -600,9 +600,10 @@ const rsNews = o => (o.rk || o.key) + ":" + o.at, RS_FLIGHT = new Set();
 // RAD-11g: under the pointer the row says where its click goes: → a live session, ↻ a closed one resumed, or ⋯ the
 // menu (the user picks: a guess, several alike, or a new session)
 function rsTo(o) {
-  const g = rsTarget(o), name = s => cutTo(s.name || s.sid.slice(0, 8), 26);
+  // #88: the name whole (the line cuts it once); no ⋯ of its own beside the row's ⋯
+  const g = rsTarget(o), name = s => s.name || s.sid.slice(0, 8);
   const text = {send: () => "→ " + name(g.s), go: () => "→ " + name(g.s), resume: () => "↻ " + name(g.s), guess: () => "? " + name(g.s),
-    pick: () => "⋯ " + t("rsToPick", g.n), menu: () => (o.m || {}).fresh && !o.faded ? "⋯ " + t("rsToChoose") : null}[g.act];
+    pick: () => t("rsToPick", g.n), menu: () => (o.m || {}).fresh && !o.faded ? t("rsToChoose") : null}[g.act];
   const s = text && text();
   return s ? el("span", {class: "rs-to" + (g.act === "guess" || g.act === "pick" || g.act === "menu" ? " unsure" : ""), text: s}) : null;
 }
@@ -646,11 +647,17 @@ function rsRow(o) {
   const menu = ev => { if (ev.target.closest("a,button")) return; ev.preventDefault(); rsMenu(o, ev.currentTarget); };
   const go = ev => { if (ev.target.closest("a,button") || String(getSelection())) return; closeChipMenu(); rsGo(o, ev.currentTarget, isCmd(ev)); };
   return el("div", {class: "rs-row a-" + actionOf(o) + (o.fresh ? " fresh" : "") + (o.faded ? " faded" : "") + (pvMoved(o) ? " pv-moved" : ""),
-    "data-rk": o.rk || null, "data-mk": o.did || o.rk || null, onclick: go, oncontextmenu: menu, onmouseenter: rsFade},
+    "data-rk": o.rk || null, "data-mk": o.did || o.rk || null, onclick: go, oncontextmenu: menu, onmouseenter: rsFade, onfocus: rsFade,
+    // #88: the keyboard as the mouse: Tab to a row, Enter goes (⌘/Ctrl+Enter hands over), the menu key or Shift+F10 its menu
+    tabindex: 0, onkeydown: ev => {
+      if (ev.target !== ev.currentTarget) return;
+      if (ev.key === "Enter") { ev.preventDefault(); closeChipMenu(); rsGo(o, ev.currentTarget, isCmd(ev)); }
+      else if (ev.key === "ContextMenu" || (ev.key === "F10" && ev.shiftKey)) { ev.preventDefault(); rsMenu(o, ev.currentTarget); }
+    }},
     el("div", {class: "rs-l1"}, el("span", {class: "rs-dot"}), el("span", {class: "ib-ic"}, icon(ACT_ICON[actionOf(o)])),
       o.key ? el("a", {class: "pk-key", href: o.url, target: "_blank", text: rsKey(o), onclick: () => o.seen && o.seen()}) : null,
       el("span", {class: "rs-title", text: o.title}),
-      actionOf(o) === "review" && o.again && !o.faded ? el("span", {class: "rs-again", text: "↻", title: t("rsWhy_review_again")}) : null,
+      actionOf(o) === "review" && o.again && !o.faded ? el("span", {class: "rs-again", text: t("rsAgainShort"), title: t("rsWhy_review_again")}) : null,
       rsSessionMark(o), el("span", {class: "ib-age", text: rsAge(o, Date.now() / 1000)}),
       el("span", {class: "rs-hover"}, rsTo(o), rsHandBtn(o)),
       el("button", {class: "icon rs-dots", text: "⋯", title: t("cardMenuTip"), onclick: ev => { ev.stopPropagation(); rsMenu(o, ev.currentTarget.closest(".rs-row")); }})));

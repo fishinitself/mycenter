@@ -191,6 +191,20 @@ try {
     rsMenu({kind: "mail", action: "message", key: null, url: "u", title: "A long subject", sub: "Ann: hello", m: {}}, r);
     out.push([...document.querySelectorAll(".cm-menu .cm-head")].map(x => x.textContent).pop()); closeChipMenu(); r.remove(); k.remove();
     return out.join("|"); })()`, "quiet rows");
+  // #88: the keyboard: a row takes the focus and shows where it goes; Enter goes, ⌘+Enter hands over, Shift+F10 its menu
+  const keys = await ev(`(async () => {
+    const calls = [], os = openSession; openSession = s => { calls.push("go " + s.sid); return Promise.resolve(true); };
+    const o = {kind: "review", action: "review", again: true, key: "k#1", title: "T", url: "u", at: 9, rk: "kb", m: {open: "rsOpenPr", sessions: [{sid: "a", live: true, name: "A"}], ask: sid => (calls.push("ask " + sid), true)}};
+    const r = rsRow(o); $("lNeeds").prepend(r); r.focus();
+    // the focus shows what the pointer would (a script's focus is not :focus-visible: the rule itself is looked for)
+    const rule = [...document.styleSheets].flatMap(s => { try { return [...s.cssRules]; } catch (_) { return []; } }).some(x => (x.selectorText || "").includes(".rs-row:focus-visible .rs-hover"));
+    const shows = (rule ? "flex" : "no rule") + "/" + r.querySelector(".rs-again").textContent;
+    const k = (key, x = {}) => r.dispatchEvent(new KeyboardEvent("keydown", {key, bubbles: true, ...x}));
+    k("Enter"); k("Enter", {metaKey: true}); await new Promise(res => setTimeout(res, 30)); k("F10", {shiftKey: true});
+    const menu = !!document.querySelector(".rs-menu"); closeChipMenu(); r.remove(); RS_SENT.delete("kb:9"); openSession = os;
+    return [document.activeElement === document.body || !r.isConnected, shows, calls.join(","), menu].join("|"); })()`, "keyboard");
+  const wantKeys = await ev(`"true|flex/" + t("rsAgainShort") + "|go a,ask a,go a|true"`, "k");
+  if (keys !== wantKeys) errors.push("keyboard (#88, RAD-11g): " + keys + ", expected " + wantKeys);
   // ... and the platform's merge check is not said twice when "Waiting for" names the people
   const twice = await ev(`(() => { const r = (codes) => rowReasons({reasons: codes.map(code => ({code, text: "x must approve", who: ["x"]}))}).map(r => r.code).join("+");
     return [r(["threads", "merge_check", "waiting"]), r(["merge_check"])].join("|"); })()`, "merge check once");
@@ -788,7 +802,7 @@ try {
     const other = {kind: "slack", did: "f:slack:3", key: "#payments", title: "alert", who: "Maya", at: 1200, m: {sessions: [], ask: () => 1, fresh: () => 1}};
     const rr = radarRows; radarRows = () => [mailRow, slackRow, other];
     const out = [rsTarget(slackRow).act + ":" + (rsTarget(slackRow).s || {}).sid, rsTarget(other).act, rsTarget(mailRow).act,
-      rsTo(slackRow).textContent.startsWith("? "), rsTo(other).textContent.startsWith("⋯"), rsTo(mailRow).textContent.startsWith("→ ")];
+      rsTo(slackRow).textContent.startsWith("? "), rsTo(other).textContent === t("rsToChoose"), rsTo(mailRow).textContent.startsWith("→ ")];
     const b = document.createElement("div"); document.body.append(b); rsMenu(slackRow, b);
     const items = [...document.querySelectorAll(".cm-menu .cm-item")].map(x => x.firstChild.textContent);
     out.push(items.indexOf("→ PAY-405 keys") >= 0 && items.indexOf("→ PAY-405 keys") < items.indexOf(t("rsNewSession")) && !!document.querySelector(".cm-menu .cm-ses .cm-pick"));

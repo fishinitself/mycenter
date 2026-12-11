@@ -1031,7 +1031,8 @@ main.cols { padding-bottom: 8px; }
 .rs-now::after { content: ""; flex: 1; height: 1px; background: var(--fg); opacity: .35; }
 .rs-now::before { width: 9px; height: 9px; left: -14px; top: calc(50% - 4.5px); border-radius: 50%; background: var(--fg); }
 .rs-row { position: relative; padding: 1px 6px; border-radius: 5px; cursor: pointer; min-width: 0; }
-.rs-row:hover, .rs-row.on { background: var(--chip); }
+.rs-row:hover, .rs-row.on, .rs-row:focus-visible { background: var(--chip); }
+.rs-row:focus-visible, .tr-row:focus-visible { outline: 2px solid var(--primary); outline-offset: -2px; }  /* #88 */
 .rs-l1 { display: flex; gap: 6px; align-items: baseline; font-size: 12.5px; line-height: 20px; min-width: 0; }
 .rs-dot { position: absolute; left: -13px; top: 7px; width: 7px; height: 7px; border-radius: 50%; background: var(--k); }
 .rs-l1 .ib-ic { color: var(--k); }
@@ -1360,21 +1361,21 @@ a.rs-title:hover { text-decoration: underline; }
 .cm-menu .cm-pick:hover { background: color-mix(in srgb, var(--primary) 18%, transparent); }
 /* CARD-14, RAD-11g: a click goes to the session; the menu is a right click or the ⋯ that shows on hover */
 .card .card-dots, .rs-row .rs-dots { opacity: 0; transition: opacity .12s; }
-.card:hover .card-dots, .rs-row:hover .rs-dots, .card-dots.on, .rs-dots.on, .card-dots:focus-visible, .rs-dots:focus-visible, .rs-row.on .rs-dots { opacity: 1; }
+.card:hover .card-dots, .rs-row:hover .rs-dots, .rs-row:focus-visible .rs-dots, .card-dots.on, .rs-dots.on, .card-dots:focus-visible, .rs-dots:focus-visible, .rs-row.on .rs-dots { opacity: 1; }
 .card .card-dots { position: absolute; top: 0; right: 16px; z-index: 2; font-size: 18px; line-height: 10px; height: 14px; padding: 0 12px 3px;
   background: var(--chip); border: 1px solid var(--line); border-top: 0; border-radius: 0 0 8px 8px; color: var(--fg); }
 .card .card-dots:hover { color: var(--fg); }
 /* the row's ⋯ takes no room of its own: on hover it stands where the age is, so the age reaches the panel's edge */
 .rs-row .rs-dots { position: absolute; right: 4px; top: 1px; height: 20px; font-size: 13px; line-height: 1; padding: 0 3px; }
-.rs-row:hover .ib-age, .rs-row.on .ib-age, .rs-row:has(.rs-dots:focus-visible) .ib-age { visibility: hidden; }
+.rs-row:hover .ib-age, .rs-row:focus-visible .ib-age, .rs-row.on .ib-age, .rs-row:has(.rs-dots:focus-visible) .ib-age { visibility: hidden; }
 /* RAD-11g, RAD-11h: where the click goes, on the row under the pointer: over the title's end and the age, left of its ⋯;
    nothing in the row moves for it */
 .rs-row .rs-hover { display: none; position: absolute; right: 26px; top: 1px; max-width: 70%; align-items: center; gap: 6px; line-height: 20px; }
-.rs-row:hover .rs-hover, .rs-row:has(.rs-hand:focus-visible) .rs-hover { display: flex; }
+.rs-row:hover .rs-hover, .rs-row:focus-visible .rs-hover, .rs-row:has(.rs-hand:focus-visible) .rs-hover { display: flex; }
 .rs-row .rs-to { pointer-events: none; min-width: 0; font-size: 11.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--primary); }
-.rs-row:hover .rs-title { -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - var(--to, -14px) - 14px), transparent calc(100% - var(--to, -14px)));
+.rs-row:is(:hover, :focus-visible) .rs-title { -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - var(--to, -14px) - 14px), transparent calc(100% - var(--to, -14px)));
   mask-image: linear-gradient(90deg, #000 calc(100% - var(--to, -14px) - 14px), transparent calc(100% - var(--to, -14px))); }
-.rs-row:hover:has(.rs-hover > *) .rs-title ~ :is(.rs-again, .rs-ses) { visibility: hidden; }
+.rs-row:is(:hover, :focus-visible):has(.rs-hover > *) .rs-title ~ :is(.rs-again, .rs-ses) { visibility: hidden; }
 .rs-row .rs-to.unsure { color: var(--muted); }
 .cm-menu .cm-colors .sw { width: 16px; height: 16px; border-radius: 50%; border: 2px solid transparent; cursor: pointer; padding: 0; }
 .cm-menu .cm-colors .sw.on { border-color: var(--fg); }
@@ -1590,7 +1591,7 @@ a.rs-title:hover { text-decoration: underline; }
 .at-pointer { position: fixed; width: 0; height: 0; pointer-events: none; }  /* where a card's menu opens: the click */
 .arch-more { grid-column: 1 / -1; justify-self: center; margin: 6px 0; }  /* the archive's next hundred */
 /* RAD-2 review_again: a review that came back to me */
-.rs-row .rs-again { flex: none; color: var(--me); font-weight: 700; font-size: 12px; margin-left: 2px; }
+.rs-row .rs-again { flex: none; color: var(--me); font-weight: 600; font-size: 11px; margin-left: 2px; }
 /* S-15: tasks that did not reach their session: a mark in the warning color, a button */
 .al.al-strand { border: 0; background: none; padding: 0 2px; font: inherit; color: var(--me); cursor: pointer; display: inline-flex; align-items: center; gap: 2px; }
 .al.al-strand .ic { width: 13px; height: 13px; }
@@ -1643,5 +1644,5 @@ a.rs-title:hover { text-decoration: underline; }
 :root .rs-hand:hover { background: color-mix(in srgb, var(--primary) 16%, transparent) !important; }
 .rs-handed { flex: none; font-size: 11.5px; color: var(--muted); }
 .tr-t { display: flex; gap: 6px; align-items: baseline; }
-.tr-row .rs-hand { visibility: hidden; } .tr-row:hover .rs-hand, .tr-row .rs-hand:focus-visible { visibility: visible; }
+.tr-row .rs-hand { visibility: hidden; } .tr-row:hover .rs-hand, .tr-row:focus-visible .rs-hand, .tr-row .rs-hand:focus-visible { visibility: visible; }
 .cm-k { display: flex; gap: 12px; justify-content: space-between; } .cm-key { color: var(--muted); font-size: 11.5px; flex: none; }
