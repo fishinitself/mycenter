@@ -200,19 +200,24 @@ addEventListener("scroll", ev => {
 // M-1: the user says the session works on a task it only mentions (or another session has): linked by hand
 function unlinkKey(sid, key) { return api("/api/link", {sid, key, on: false}).then(() => { toast(t("unlinked")); refresh(); }).catch(x => toast(x.message)); }
 function makeOwn(sid, key) { return api("/api/link", {sid, key}).then(() => { toast(t("madeOwn", key)); refresh(); }).catch(x => toast(x.message)); }
+// a chip menu's extra items: a list (the map's focus) goes with the actions; carriedItems also gives what ends the menu
+const chipExtra = x => Array.isArray(x) ? {act: x, end: []} : x || {act: [], end: []};
+const chipEnd = (end, remove) => { const r = [...end, remove].filter(Boolean); return r.length ? ["-", ...r] : []; };
 function taskChip(o, sid, extra) {  // extra: more menu items (the map's "focus")
   const k = o.ref, url = keyUrl(k), mine = o.role === "own", own = o.owner;
   const c = url ? link(url, "◆ " + k, mine ? t("cmOwnTask") : t("issueTip")) : el("span", {class: "chip", text: "◆ " + k});
   if (own) c.append(el("span", {class: "cm-own", text: "↗", title: t("ownSessTip", own.name)}));
   if (!sid) return c;
   // the menu: first what the chip is to this session, then what can be done with it
-  const items = [{head: k + " · " + t(mine ? "cmOwnTask" : own ? "cmHasOwn" : "cmMention")}, ...(extra || []), url && [t("cmOpenIssue"), () => window.open(url, "_blank")],
+  // #145: as every menu: what it is, open it, what to do with it, then what takes it out of sight
+  const ex = chipExtra(extra);
+  const items = [{head: k + " · " + t(mine ? "cmOwnTask" : own ? "cmHasOwn" : "cmMention")}, url && [t("cmOpenIssue"), () => window.open(url, "_blank")], ...ex.act,
     // CARD-12: what can be done follows the role: own (unlink one linked by hand), has its own session (go there),
     // mention (make it own, split it off); any but own can be hidden
     mine && o.linked ? [t("unlink"), () => unlinkKey(sid, k)] : null,
     own ? [t("cmGoto"), () => openOwn(own), own.name] : !mine ? [t("cmMakeOwn"), () => makeOwn(sid, k)] : null,
     !mine && !own ? [t("cmSplit"), () => splitKey(sid, k)] : null,
-    ...(mine ? [] : ["-", [t("cmRemove"), () => hideRef(sid, k)]])];
+    ...chipEnd(ex.end, mine ? null : [t("cmRemove"), () => hideRef(sid, k)])];
   return chipWrap(c, (mine ? "mine " : "") + (own ? "owned" : ""), items);
 }
 function prChip(o, sid, extra) {
@@ -223,9 +228,10 @@ function prChip(o, sid, extra) {
   if (own) a.append(el("span", {class: "cm-own", text: "↗", title: t("ownSessTip", own.name)}));
   if (!sid) return a;
   const label = o.label || prLabel(o.ref);
-  const items = [{head: label + " · " + t(mine ? "cmOwnPr" : own ? "cmHasOwn" : "cmMention")}, ...(extra || []), [t("cmOpenPr"), () => window.open(o.ref, "_blank")],
+  const ex = chipExtra(extra);
+  const items = [{head: label + " · " + t(mine ? "cmOwnPr" : own ? "cmHasOwn" : "cmMention")}, [t("cmOpenPr"), () => window.open(o.ref, "_blank")], ...ex.act,
     own ? [t("cmGoto"), () => openOwn(own), own.name] : !mine ? [t("cmSplit"), () => splitPr(sid, live || {url: o.ref, label})] : null,
-    ...(mine ? [] : ["-", [t("cmRemove"), () => hideRef(sid, o.ref)]])];
+    ...chipEnd(ex.end, mine ? null : [t("cmRemove"), () => hideRef(sid, o.ref)])];
   if (mine) a.title = t("cmOwnPr") + "\n" + a.title;
   return chipWrap(a, mine ? "mine" : own ? "owned" : "", items);
 }
@@ -351,12 +357,12 @@ const titleOf = n => n.title ? el("span", {class: "tn-t", text: n.title, title: 
   : n.missing ? el("span", {class: "tn-t tn-missing", text: t("noSuchIssue"), title: t("noSuchIssueTip")}) : null;
 // CARD-11: a carried object's actions, in its node's menu: ask Claude, open, its notification mails, take it off Radar
 function carriedItems(n, chipOf) {
+  // #145: "Seen" is the Radar row's own word and act (its news read, the row off the Radar)
   const pr = n.carried, q = n.question, m = n.mail;
-  if (pr) return [[t("prAsk"), () => prAsk(pr)],
-    pr.events && pr.events.length ? [t("cmSeen"), () => prSeen(pr)] : null, [t("cmDismiss"), () => dismiss(prD(pr))]];
-  if (q) return [[t("prAsk"), () => feedAsk(q.name, q.it)], [t("qOpen"), () => window.open(q.it.url, "_blank")], [t("cmDismiss"), () => dismiss(ibFeed(q.name, q.it))]];
-  if (m) return [[t("prAsk"), () => mailAsk(m)], m.web ? [t("mailOpen"), () => window.open(m.web, "_blank")] : null, [t("cmDismiss"), () => dismiss(mD(m))]];
-  return [];
+  if (pr) return {act: [[t("prAsk"), () => prAsk(pr)]], end: [[t("rsSeen"), () => { prSeen(pr); dismiss(prD(pr)); }]]};
+  if (q) return {act: [[t("prAsk"), () => feedAsk(q.name, q.it)]], end: [[t("rsSeen"), () => dismiss(ibFeed(q.name, q.it))]]};
+  if (m) return {act: [m.web ? [t("mailOpen"), () => window.open(m.web, "_blank")] : null, [t("prAsk"), () => mailAsk(m)]], end: [[t("rsSeen"), () => dismiss(mD(m))]]};
+  return {act: [], end: []};
 }
 function objTree(s, embedded, tid = s.entry.id) {
   const sid = s.entry.id, tree = s.tree || {roots: [], groups: {}}, rows = [];
@@ -369,7 +375,7 @@ function objTree(s, embedded, tid = s.entry.id) {
     if (n.kind === "pr" && embedded.has(n.ref)) chip = el("span", {class: "tn-above", text: "⇄ " + (n.label || prLabel(n.ref)) + " — " + t("shownAbove")});
     else if (n.kind === "task") chip = taskChip(n, sid, n.question ? carriedItems(n, () => chip) : undefined);
     else if (n.kind === "pr") chip = prChip(n, sid, n.carried ? carriedItems(n, () => chip) : undefined);
-    else if (n.kind === "mail") chip = chipWrap(el("span", {class: "chip mail" + (n.me ? " me" : "")}, icon("mail"), " " + n.mail.from), "mine", [{head: n.mail.from}, ...carriedItems(n, () => chip)]);
+    else if (n.kind === "mail") chip = chipWrap(el("span", {class: "chip mail" + (n.me ? " me" : "")}, icon("mail"), " " + n.mail.from), "mine", (x => [{head: n.mail.from}, ...x.act, ...chipEnd(x.end)])(carriedItems(n, () => chip)));
     else if (n.kind === "branch") chip = branchChip(n);
     else if (n.kind === "chain") chip = chainChip(n.tc, sid, x => { graph = x; });
     else chip = buildChip(n.ref);

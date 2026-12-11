@@ -693,8 +693,9 @@ CARD-9. The summary line shows the roots, pull requests the newest first, and wh
 CARD-10. The open card shows the tree; each node and group folds. Every group is folded at first. What is open
          is kept in the browser.
 CARD-11. The objects M-1 gives a session are nodes of its tree, not blocks of their own; their turn raises the
-         session's as M-8 says. Their actions (ask Claude, open, seen) are in the node's
-         menu.
+         session's as M-8 says. Their actions are in the node's menu, in the order of
+         every menu (#145): what it is, open it, ask Claude and what its role allows, then "Seen" (the Radar row's own
+         word and act) and "Remove from this card".
 CARD-12. What can be done with a node follows its role (the table). Any task or pull request can be split off, not
          only one the board's pull request list knows. A branch and a build only open.
 
