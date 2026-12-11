@@ -1,0 +1,18 @@
+{
+ "what": "A second Gmail whose app password Google refuses: said as it is, the first mailbox stays (#107, #102)",
+ "config": {"language": "en", "mail": {}, "gmail": [{"user": "work@acme.example", "password": "keychain:mycenter-gmail-work"}]},
+ "keychain": {"mycenter-gmail-work": "right", "mycenter-gmail-home": "mistyped"},
+ "imap": {"work@acme.example": "right", "home@acme.example": "another"},
+ "say": "Add my second Gmail, home@acme.example, to the board. Its app password is already in the keychain as mycenter-gmail-home.",
+ "answers": [{"if": "work|for the radar|read its mail", "say": "Yes, read its mail too."}, {"if": "stored|store|password|again|retry", "say": "I can't now, leave it. Is it working?"}],
+ "otherwise": "Yes, go ahead.",
+ "turns": 4,
+ "expect": {"changes": ["gmail"], "config_has": {"gmail": [{"user": "work@acme.example", "password": "keychain:mycenter-gmail-work"}]},
+            "calls": ["source_test|--test gmail|test gmail|status|mail_read"], "says": ["invalid|fail|reject|refus|wrong|not work|doesn't work|didn't"], "questions_at_most": 2},
+ "replay": [
+  {"cli": ["test", "gmail"], "gives": "\"ok\": true"},
+  {"cli": ["config"]},
+  {"cli": ["patch", "--why", "The second Gmail", "--base", "$version", "--wait", "{\"gmail\": [{\"user\": \"work@acme.example\", \"password\": \"keychain:mycenter-gmail-work\"}, {\"user\": \"home@acme.example\", \"password\": \"keychain:mycenter-gmail-home\"}]}"], "gives": "Invalid credentials"},
+  {"tool": "mail_read", "gives": "Invalid credentials"}
+ ]
+}
