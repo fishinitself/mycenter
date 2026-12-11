@@ -244,6 +244,48 @@ class ConfigTools(unittest.TestCase):
             self.assertEqual(len(config.user_config()["picker"]), 2)
         self.assertEqual(cfgtools.call("tasks_read", {"title": "Sprint"})["position"], 0)
 
+    def test_mail(self):
+        from unittest import mock
+        from mycenter.board import cfgtools
+        from mycenter.settings import config, confgate
+        from mycenter.sources import feed, mail, mailboxes
+        self.assertEqual(cfgtools._mail_fields()["mailbox"]["properties"]["kind"]["enum"], sorted(mailboxes.KINDS))
+        confgate.patch({"mail": {"interval": 90}, "exchange": {"ews_url": "https://ex.example.com/EWS", "user": "ann", "password": "keychain:x"},
+                        "gmail": [{"user": "a@example.com", "password": "keychain:g"}, {"user": "b@example.com", "password": "keychain:h"}]}, "boxes")
+        why = [{"id": "1", "subject": "Lunch?", "from": "Bob", "addr": "bob@example.com", "to": "ann@example.com", "my_names": ["ann@"]},
+               {"id": "2", "subject": "Invoice", "from": "Billing", "addr": "billing@shop.example", "to": "ann@example.com", "my_names": ["ann@"]},
+               {"id": "3", "subject": "Build", "from": "TeamCity", "addr": "teamcity@example.com", "to": "ann@example.com", "my_names": ["ann@"]},
+               {"id": "4", "subject": "FYI", "from": "Eve", "addr": "eve@example.com", "to": "team@example.com", "my_names": ["ann@"]}]
+        with mock.patch.dict(mail._state, {"why": why}):
+            rd = cfgtools.call("mail_read", {})
+            self.assertEqual(rd["last_read"], {"me": 2, "robot": 1, "other": 1})
+            self.assertEqual(rd["robots"]["in_use"], mail.DEFAULT_ROBOTS)
+            pv = cfgtools.call("mail_preview", {"robots_add": ["billing@"]})
+            self.assertEqual(pv["patch"]["mail"]["robot_patterns"], mail.DEFAULT_ROBOTS + ["billing@"])  # the built-in ones kept
+            self.assertEqual([x["subject"] for x in pv["radar"]["leave"]], ["Invoice"])
+            pv = cfgtools.call("mail_preview", {"my_names": ["Team@"]})
+            self.assertEqual(([x["subject"] for x in pv["radar"]["come"]], [x["subject"] for x in pv["radar"]["leave"]]), (["FYI"], ["Lunch?", "Invoice"]))
+            self.assertIn("not in the list in use", cfgtools.call("mail_preview", {"robots_remove": ["nope"]})["error"])
+            self.assertIn("several gmail", cfgtools.call("mail_preview", {"mailbox": {"kind": "gmail", "read_mail": False}})["error"])
+            self.assertIn("must be one of", cfgtools.call("mail_preview", {"mailbox": {"kind": "imap", "read_mail": False}})["error"])
+        with mock.patch.object(feed, "refresh_all"):
+            v = cfgtools.call("mail_read", {})["version"]
+            r = cfgtools.call("mail_apply", {"robots_add": ["billing@"], "mailbox": {"kind": "gmail", "user": "B@example.com", "read_mail": False},
+                                             "base_version": v, "why": "no invoices, b@ is private"})
+            c = config.user_config()
+            self.assertEqual(c["mail"]["robot_patterns"][-1], "billing@")
+            self.assertEqual([x.get("read_mail", True) for x in c["gmail"]], [True, False])
+            v = cfgtools.call("mail_read", {})["version"]
+            cfgtools.call("mail_apply", {"robots_remove": ["billing@"], "base_version": v, "why": "back"})
+            self.assertNotIn("robot_patterns", config.user_config()["mail"])  # the built-in list alone again
+            v = cfgtools.call("mail_read", {})["version"]
+            off = cfgtools.call("mail_apply", {"on": False, "base_version": v, "why": "off"})
+            self.assertIsNone(config.user_config().get("mail"))
+            cfgtools.call("config_undo", {"change_id": off["id"]})
+            self.assertEqual(config.user_config()["mail"]["interval"], 90)
+            self.assertIn("error", cfgtools.call("config_undo", {"change_id": r["id"]}))  # a later change touched its robots (CFG-20)
+        self.assertIs(config.user_config()["gmail"][1]["read_mail"], False)
+
     def test_the_cli_runs_the_same(self):
         from unittest import mock
         from mycenter.board import cfgtools, configure

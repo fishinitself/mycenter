@@ -1105,6 +1105,200 @@
   "description": "Write one group of the Tasks window: the merge patch on it (a new group with a title not there), its place, or its removal; the other groups stay. Refused when the group would have a problem. One change in the history."
  },
  {
+  "name": "mail_read",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "since": {
+     "type": "number",
+     "description": "An apply's saved_at: then status.fresh says whether mail was read with it."
+    }
+   },
+   "required": [],
+   "additionalProperties": false
+  },
+  "description": "Mail on the board: the mailboxes and whether each is read, my names in To, the robots' senders in use and the built-in ones, how many mails of the last read came to the Radar and why not the others. The board is no mail client: a mail comes to the Radar when a person wrote it to me (MAIL-2); there are no mail rules."
+ },
+ {
+  "name": "mail_preview",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "on": {
+     "type": "boolean",
+     "description": "true: mail on the Radar (the mail section); false: no mail on the Radar (the mailboxes stay for the calendar)"
+    },
+    "my_names": {
+     "type": [
+      "array",
+      "null"
+     ],
+     "items": {
+      "type": "string"
+     },
+     "description": "How the user appears in To (a part of the address or name, lower case); null: asked from each mailbox. A mail comes to the Radar only when one is in To"
+    },
+    "robots_add": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     },
+     "description": "Senders that are robots (a part of the address or name, or a regex): their mail stays off the Radar. Added to the list in use, the built-in ones kept"
+    },
+    "robots_remove": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     },
+     "description": "Patterns taken out of the list in use (exactly as mail_read shows them)"
+    },
+    "robots_built_in": {
+     "type": "boolean",
+     "description": "true: back to the built-in list of robots alone (nothing else with it)"
+    },
+    "unread_limit": {
+     "type": [
+      "integer",
+      "null"
+     ],
+     "minimum": 1,
+     "description": "How many of the latest unread mails to look at"
+    },
+    "interval": {
+     "type": [
+      "integer",
+      "null"
+     ],
+     "minimum": 30,
+     "description": "Seconds between reads"
+    },
+    "mailbox": {
+     "type": "object",
+     "additionalProperties": false,
+     "required": [
+      "kind",
+      "read_mail"
+     ],
+     "properties": {
+      "kind": {
+       "type": "string",
+       "enum": [
+        "exchange",
+        "gmail"
+       ]
+      },
+      "user": {
+       "type": "string",
+       "description": "Which one, when there are several (its user)"
+      },
+      "read_mail": {
+       "type": "boolean",
+       "description": "false: this mailbox's mail is left out (not for work)"
+      }
+     }
+    }
+   },
+   "required": [],
+   "additionalProperties": false
+  },
+  "description": "What a change of mail would do, nothing saved: the merge patch, and the mails of the last read that would come to the Radar or leave it (subject, sender, before and after)."
+ },
+ {
+  "name": "mail_apply",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "on": {
+     "type": "boolean",
+     "description": "true: mail on the Radar (the mail section); false: no mail on the Radar (the mailboxes stay for the calendar)"
+    },
+    "my_names": {
+     "type": [
+      "array",
+      "null"
+     ],
+     "items": {
+      "type": "string"
+     },
+     "description": "How the user appears in To (a part of the address or name, lower case); null: asked from each mailbox. A mail comes to the Radar only when one is in To"
+    },
+    "robots_add": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     },
+     "description": "Senders that are robots (a part of the address or name, or a regex): their mail stays off the Radar. Added to the list in use, the built-in ones kept"
+    },
+    "robots_remove": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     },
+     "description": "Patterns taken out of the list in use (exactly as mail_read shows them)"
+    },
+    "robots_built_in": {
+     "type": "boolean",
+     "description": "true: back to the built-in list of robots alone (nothing else with it)"
+    },
+    "unread_limit": {
+     "type": [
+      "integer",
+      "null"
+     ],
+     "minimum": 1,
+     "description": "How many of the latest unread mails to look at"
+    },
+    "interval": {
+     "type": [
+      "integer",
+      "null"
+     ],
+     "minimum": 30,
+     "description": "Seconds between reads"
+    },
+    "mailbox": {
+     "type": "object",
+     "additionalProperties": false,
+     "required": [
+      "kind",
+      "read_mail"
+     ],
+     "properties": {
+      "kind": {
+       "type": "string",
+       "enum": [
+        "exchange",
+        "gmail"
+       ]
+      },
+      "user": {
+       "type": "string",
+       "description": "Which one, when there are several (its user)"
+      },
+      "read_mail": {
+       "type": "boolean",
+       "description": "false: this mailbox's mail is left out (not for work)"
+      }
+     }
+    },
+    "base_version": {
+     "type": "string",
+     "description": "The version mail_read gave."
+    },
+    "why": {
+     "type": "string",
+     "description": "The reason in the user's words."
+    }
+   },
+   "required": [
+    "base_version",
+    "why"
+   ],
+   "additionalProperties": false
+  },
+  "description": "Write a change of mail: one change in the history (config_undo takes it back)."
+ },
+ {
   "name": "source_test",
   "inputSchema": {
    "type": "object",

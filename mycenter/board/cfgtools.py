@@ -12,7 +12,7 @@ GH_DEFAULTS = {"author_query": "is:pr is:open author:@me archived:false",
                "review_query": "is:pr is:open review-requested:@me archived:false",
                "reviewed_query": "is:pr is:open reviewed-by:@me -author:@me archived:false",
                "interval": 180}
-WRITES = ("github_prs_apply", "bitbucket_prs_apply", "list_apply", "task_group_apply", "config_undo")
+WRITES = ("github_prs_apply", "bitbucket_prs_apply", "list_apply", "task_group_apply", "mail_apply", "config_undo")
 REF = r"^(keychain:[^\s]+|\$[A-Za-z_][A-Za-z0-9_]*)$"  # CFG-4: a secret goes in as a reference, never as its value
 SAMPLE = 3
 
@@ -104,6 +104,24 @@ def _group_schema():
         "effort": {"type": ["string", "null"], "enum": d["efforts"] + [None], "description": "The effort of sessions started from it"}}}
 
 
+def _mail_fields():
+    from mycenter.sources import mailboxes
+    arr = {"type": "array", "items": {"type": "string"}}
+    return {
+        "on": {"type": "boolean", "description": "true: mail on the Radar (the mail section); false: no mail on the Radar (the mailboxes stay for the calendar)"},
+        "my_names": {"type": ["array", "null"], "items": {"type": "string"}, "description": "How the user appears in To (a part of the address "
+                     "or name, lower case); null: asked from each mailbox. A mail comes to the Radar only when one is in To"},
+        "robots_add": {**arr, "description": "Senders that are robots (a part of the address or name, or a regex): their mail stays off the "
+                       "Radar. Added to the list in use, the built-in ones kept"},
+        "robots_remove": {**arr, "description": "Patterns taken out of the list in use (exactly as mail_read shows them)"},
+        "robots_built_in": {"type": "boolean", "description": "true: back to the built-in list of robots alone (nothing else with it)"},
+        "unread_limit": {"type": ["integer", "null"], "minimum": 1, "description": "How many of the latest unread mails to look at"},
+        "interval": {"type": ["integer", "null"], "minimum": 30, "description": "Seconds between reads"},
+        "mailbox": {"type": "object", "additionalProperties": False, "required": ["kind", "read_mail"], "properties": {
+            "kind": {"type": "string", "enum": sorted(mailboxes.KINDS)}, "user": {"type": "string", "description": "Which one, when there are several (its user)"},
+            "read_mail": {"type": "boolean", "description": "false: this mailbox's mail is left out (not for work)"}}}}
+
+
 def tools():
     """The tools, with the values of their registries as of now."""
     from . import configure
@@ -170,6 +188,18 @@ def tools():
                                                          ["title", "base_version", "why"]),
          "description": "Write one group of the Tasks window: the merge patch on it (a new group with a title not there), its place, or "
                         "its removal; the other groups stay. Refused when the group would have a problem. One change in the history."},
+        {"name": "mail_read", "inputSchema": obj({"since": {"type": "number", "description": "An apply's saved_at: then status.fresh says whether mail was read with it."}}),
+         "description": "Mail on the board: the mailboxes and whether each is read, my names in To, the robots' senders in use and "
+                        "the built-in ones, how many mails of the last read came to the Radar and why not the others. The board is no "
+                        "mail client: a mail comes to the Radar when a person wrote it to me (MAIL-2); there are no mail rules."},
+        {"name": "mail_preview", "inputSchema": obj(_mail_fields()),
+         "description": "What a change of mail would do, nothing saved: the merge patch, and the mails of the last read that would "
+                        "come to the Radar or leave it (subject, sender, before and after)."},
+        {"name": "mail_apply", "inputSchema": obj({**_mail_fields(),
+                                                    "base_version": {"type": "string", "description": "The version mail_read gave."},
+                                                    "why": {"type": "string", "description": "The reason in the user's words."}},
+                                                   ["base_version", "why"]),
+         "description": "Write a change of mail: one change in the history (config_undo takes it back)."},
         {"name": "source_test", "inputSchema": obj({"kind": {"type": "string", "enum": configure.test_kinds()},
                                                      "url": {"type": "string", "description": "Which instance, when there are several."}}, ["kind"]),
          "description": "Check a source's connection with the saved config, as Settings' Check does."},
@@ -494,6 +524,104 @@ def group_apply(a):
             "next": "task_group_preview with the title: what it shows now"}
 
 
+# ---------------------------------------------------------------- mail
+
+def _mail_patch(a):
+    from mycenter.sources import mail
+    cfg = config.user_config()
+    m, p = cfg.get("mail") if isinstance(cfg.get("mail"), dict) else {}, {}
+    if not a:
+        raise confgate.Refused("nothing to change: give on, or a field")
+    if a.get("on") is False:
+        if len(a) > 1:
+            raise confgate.Refused("on false takes no other field")
+        return {"mail": None}
+    mp = {k: a[k] for k in ("my_names", "unread_limit", "interval") if k in a}
+    if "my_names" in mp and mp["my_names"] is not None:
+        mp["my_names"] = [n.strip().lower() for n in mp["my_names"] if n.strip()]
+    if a.get("robots_built_in"):
+        if a.get("robots_add") or a.get("robots_remove"):
+            raise confgate.Refused("robots_built_in takes no robots_add or robots_remove")
+        mp["robot_patterns"] = None
+    elif a.get("robots_add") or a.get("robots_remove"):
+        have = list(m.get("robot_patterns") or mail.DEFAULT_ROBOTS)
+        gone = [x for x in a.get("robots_remove") or [] if x not in have]
+        if gone:
+            raise confgate.Refused(f"not in the list in use: {', '.join(gone)} (mail_read shows it)")
+        new = [x for x in have if x not in (a.get("robots_remove") or [])] + [x for x in a.get("robots_add") or [] if x not in have]
+        mp["robot_patterns"] = None if new == mail.DEFAULT_ROBOTS else new
+    if mp or a.get("on") is True and cfg.get("mail") is None:
+        p["mail"] = mp
+    if a.get("mailbox"):
+        b = a["mailbox"]
+        v = cfg.get(b["kind"])
+        if isinstance(v, list):
+            hit = [i for i, c in enumerate(v) if isinstance(c, dict) and (not b.get("user") or (c.get("user") or "").lower() == b["user"].lower())]
+            if len(hit) != 1:
+                raise confgate.Refused(f"{'no' if not hit else 'several'} {b['kind']} mailboxes" + ("" if hit else f" for {b.get('user')}") + ": name it by user")
+            p[b["kind"]] = [{**c, "read_mail": b["read_mail"]} if i == hit[0] else c for i, c in enumerate(v)]
+        elif isinstance(v, dict):
+            p[b["kind"]] = {"read_mail": b["read_mail"]}
+        else:
+            raise confgate.Refused(f"no {b['kind']} mailbox in Sources")
+    return p
+
+
+def _mail_verdicts(cfg):
+    """The last read's mails as a config decides them: [(why entry, verdict)]."""
+    from mycenter.rules import patterns
+    from mycenter.sources import mail
+    with mail._lock:
+        why = [dict(w) for w in mail._state.get("why") or []]
+    m = cfg.get("mail") if isinstance(cfg.get("mail"), dict) else {}
+    robots = patterns.rx(m.get("robot_patterns") or mail.DEFAULT_ROBOTS)
+    names = [n.lower() for n in m["my_names"]] if m.get("my_names") else None
+    return [(w, mail.verdict(w, names if names is not None else w.get("my_names") or [], robots)) for w in why]
+
+
+def mail_read(a):
+    from mycenter.sources import feed, mail, mailboxes
+    cfg = config.user_config()
+    m = cfg.get("mail") if isinstance(cfg.get("mail"), dict) else {}
+    reads = {b.key for b in mailboxes.boxes()}
+    boxes = []
+    for kind in sorted(mailboxes.KINDS):
+        v = cfg.get(kind)
+        for c in v if isinstance(v, list) else [v] if isinstance(v, dict) else []:
+            if isinstance(c, dict):
+                key = mail._BOX_KEY[kind](c)
+                boxes.append({"kind": kind, "user": c.get("user"), "read_mail": c.get("read_mail", True) is not False, "read_now": key in reads})
+    vs = _mail_verdicts(cfg)
+    st = feed.status(a.get("since")).get("mail") or {}
+    return {"version": confgate.version(cfg), "on": cfg.get("mail") is not None and bool(reads), "mailboxes": boxes,
+            "my_names": {"set": m.get("my_names"), "asked_from_the_mailboxes": sorted({n for w, _ in vs for n in w.get("my_names") or []})},
+            "robots": {"in_use": m.get("robot_patterns") or mail.DEFAULT_ROBOTS, "own_list": bool(m.get("robot_patterns")), "built_in": mail.DEFAULT_ROBOTS},
+            "unread_limit": m.get("unread_limit", 100), "interval": m.get("interval", 90),
+            "last_read": {v: sum(1 for _, x in vs if x == v) for v in ("me", "robot", "other")},
+            "status": {k: st.get(k) for k in ("enabled", "errors", "polled", "fresh") if k in st}}
+
+
+def mail_preview(a):
+    patch = _mail_patch(a)
+    draft, problems = confgate.drafted(patch)
+    before, after = _mail_verdicts(config.user_config()), dict((w["id"], v) for w, v in _mail_verdicts(draft))
+    moves = [{"subject": w["subject"], "from": w["from"], "before": v, "after": after.get(w["id"])} for w, v in before if after.get(w["id"]) != v]
+    off = (patch.get("mail", 0) is None) or any(isinstance(patch.get(k), (dict, list)) for k in ("exchange", "gmail"))
+    return {"patch": patch, "problems": [p for p in problems if p["path"].startswith(("mail", "exchange", "gmail"))],
+            "radar": {"come": [x for x in moves if x["after"] == "me"], "leave": [x for x in moves if x["before"] == "me"]},
+            **({"note": "a mailbox or mail itself switched: its mail comes or goes at the next read"} if off else {})}
+
+
+def mail_apply(a):
+    from . import configure
+    patch = _mail_patch({k: v for k, v in a.items() if k not in ("base_version", "why")})
+    if not patch:
+        return {"note": "nothing changes", "version": confgate.version()}
+    r = configure.do_patch(patch, a["why"], base=a["base_version"])
+    return {"id": r.get("id"), "version": r.get("version"), "saved_at": r["saved_at"], "patch": patch,
+            "next": "mail_read with since=saved_at: status.fresh true once mail was read with this change"}
+
+
 # ---------------------------------------------------------------- Bitbucket
 
 def _bb_conn_patch(a):
@@ -606,6 +734,12 @@ def call(name, args):
             return group_preview(args)
         if name == "task_group_apply":
             return group_apply(args)
+        if name == "mail_read":
+            return mail_read(args)
+        if name == "mail_preview":
+            return mail_preview(args)
+        if name == "mail_apply":
+            return mail_apply(args)
         if name == "source_test":
             return configure.do_test(args["kind"], args.get("url"))
         if name == "board_explain":
