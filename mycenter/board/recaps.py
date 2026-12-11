@@ -229,12 +229,12 @@ def for_close(s, path, ask=None):
 
 
 def in_work(sid, since=None):
-    """REC-7: the session works on it: its recap is fresh (the session said nothing since), written after the object's
-    last news (since: its time; news after the recap is something the session has not taken in), and says it waits for
-    someone or something else, or for nothing."""
+    """REC-7: the session works on it: its recap is fresh (the session said nothing since) and written after the object's
+    last news (since: its time; news after the recap is something the session has not taken in). Whoever it waits for:
+    when it waits for me, the session in "Your turn" says so, with the right action (#133)."""
     with _lock:
         c = _cache.get(sid)
-        return (bool(c) and c.get("waits") in ("other", "none") and _live_sig.get(sid) == c.get("sig")
+        return (bool(c) and c.get("waits") in ("user", "other", "none") and _live_sig.get(sid) == c.get("sig")
                 and (since is None or (c.get("at") or 0) >= since))
 
 
