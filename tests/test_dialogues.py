@@ -34,6 +34,8 @@ class Runner(unittest.TestCase):
         shown = {"prs": {}, "tasks": {}}
         self.assertEqual(dl.judge({"expect": {"changes": ["theme"]}}, run, {"language": "en", "theme": "dark"}, shown), [])
         self.assertTrue(dl.judge({"expect": {"changes": ["theme"]}}, run, {"language": "ru", "theme": "dark"}, shown))
+        self.assertEqual(dl.judge({"expect": {"changes_within": ["theme"]}}, run, {"language": "en"}, shown), [])
+        self.assertTrue(dl.judge({"expect": {"changes_within": ["theme"]}}, run, {"language": "ru"}, shown))
         self.assertTrue(dl.judge({"expect": {"says": ["refused"]}}, run, {}, shown))
         self.assertEqual(dl.judge({}, run, {"gmail": [{"user": "a", "password": "keychain:x"}]}, shown), [])
         self.assertIn("gmail.0.password", dl.judge({}, run, {"gmail": [{"user": "a", "password": "written out"}]}, shown)[0])

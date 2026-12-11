@@ -268,6 +268,21 @@ class ConfigTools(unittest.TestCase):
             self.assertIn("not in the list in use", cfgtools.call("mail_preview", {"robots_remove": ["nope"]})["error"])
             self.assertIn("several gmail", cfgtools.call("mail_preview", {"mailbox": {"kind": "gmail", "read_mail": False}})["error"])
             self.assertIn("must be one of", cfgtools.call("mail_preview", {"mailbox": {"kind": "imap", "read_mail": False}})["error"])
+        from mycenter.services import connections
+        one = {"kind": "gmail", "user": "c@example.com", "password_ref": "keychain:c"}
+        with mock.patch.object(feed, "refresh_all"), mock.patch.object(connections.gmail, "check", lambda conf: {"ok": conf["user"] != "c@example.com", "detail": "checked"}):
+            before = config.user_config()["gmail"]
+            pv = cfgtools.call("mail_preview", {"mailbox": one})  # one more Gmail: the others stay, the check is of it
+            self.assertEqual(pv["patch"]["gmail"][:2], before)
+            self.assertEqual((pv["check"]["instance"], pv["check"]["ok"]), ("c@example.com", False))
+            got = cfgtools.call("mail_apply", {"mailbox": one, "base_version": cfgtools.call("mail_read", {})["version"], "why": "c too"})
+            self.assertEqual((got["check"]["ok"], bool(got["id"])), (False, True))
+            off = {"kind": "gmail", "user": "c@example.com", "enabled": False}
+            cfgtools.call("mail_apply", {"mailbox": off, "base_version": cfgtools.call("mail_read", {})["version"], "why": "c off"})
+            self.assertEqual(config.user_config()["gmail"], before + [{"user": "c@example.com", "password": "keychain:c", "enabled": False}])
+            self.assertIn("must match", cfgtools.call("mail_preview", {"mailbox": {**one, "password_ref": "abcd efgh"}})["error"])
+            self.assertIn("no exchange mailboxes for bob", cfgtools.call("mail_preview", {"mailbox": {"kind": "exchange", "user": "bob", "read_mail": False}})["error"])
+            confgate.patch({"gmail": before}, "as it was")
         with mock.patch.object(feed, "refresh_all"):
             v = cfgtools.call("mail_read", {})["version"]
             r = cfgtools.call("mail_apply", {"robots_add": ["billing@"], "mailbox": {"kind": "gmail", "user": "B@example.com", "read_mail": False},
@@ -379,6 +394,53 @@ class ConfigTools(unittest.TestCase):
             self.assertEqual(config.user_config()["new_session"], {"model": "opus"})
             cfgtools.call("config_undo", {"change_id": r["id"]})
         self.assertEqual(config.user_config()["new_session"], {"permission_mode": "auto"})
+
+    def test_a_check_names_what_it_checked(self):  # CFG-28
+        from mycenter.board import cfgtools, configure
+        from mycenter.services import connections
+        from mycenter.settings import config, confgate
+        from mycenter.sources import feed
+        confgate.patch({"gmail": [{"user": "Work@example.com", "password": "keychain:w"}, {"user": "home@example.com", "password": "keychain:h"},
+                                  {"user": "old@example.com", "password": "keychain:o", "enabled": False}],
+                        "ical": [{"url": "$SECRET_CALENDAR"}], "jira": [{"url": "https://j.example.com/jira"}, {"url": "https://j.example.com/other"}]}, "start")
+
+        def check(conf):
+            if conf["user"] == "home@example.com":
+                raise RuntimeError("Invalid credentials")
+            return {"ok": True, "detail": "0 unread"}
+        with mock.patch.object(connections.gmail, "check", check), mock.patch.object(feed, "refresh_all"):
+            r = cfgtools.call("source_test", {"kind": "gmail"})  # several: all of them, and one that fails is not hidden
+            self.assertFalse(r["ok"])
+            self.assertEqual([(x["instance"], x["ok"]) for x in r["instances"]], [("work@example.com", True), ("home@example.com", False)])
+            self.assertTrue(cfgtools.call("source_test", {"kind": "gmail", "instance": "WORK@example.com"})["ok"])
+            r = cfgtools.call("source_test", {"kind": "gmail", "instance": "home@example.com"})
+            self.assertEqual((r["ok"], r["instance"], r["detail"]), (False, "home@example.com", "Invalid credentials"))
+            r = cfgtools.call("source_test", {"kind": "gmail", "instance": "nobody@example.com"})
+            self.assertIn("there are: work@example.com, home@example.com", r["detail"])
+        ids = configure.cc_call("status", {})["instances"]
+        self.assertEqual(ids["gmail"], ["work@example.com", "home@example.com"])
+        self.assertEqual(ids["jira"], ["j.example.com", "j.example.com#2"])
+        self.assertRegex(ids["ical"][0], r"^ical:[0-9a-f]{8}$")  # a calendar's address is a secret
+        self.assertEqual([x["url"] for _, x in config.instances("jira", "https://j.example.com/other/")], ["https://j.example.com/other"])
+
+    def test_a_group_applied_says_what_it_shows(self):  # CFG-22, #137
+        from mycenter.board import cfgtools
+        from mycenter.sources import feed, tasks
+        with mock.patch.object(feed, "refresh_all"), mock.patch.object(tasks, "preview", lambda g: {"count": 3, "issues": []}):
+            v = cfgtools.call("tasks_read", {})["version"]
+            r = cfgtools.call("task_group_apply", {"title": "Shown", "group": {"source": "github", "show": "mine"}, "base_version": v, "why": "see"})
+            self.assertEqual((r.get("made"), r["shows"]["count"]), ("Shown", 3), r)
+        with mock.patch.object(feed, "refresh_all"), mock.patch.object(tasks, "preview", side_effect=RuntimeError("unreachable")):
+            r = cfgtools.call("task_group_apply", {"title": "Shown", "group": {"limit": 5}, "base_version": r["version"], "why": "fewer"})
+            self.assertTrue(r["id"] and "unreachable" in r["shows"]["error"])  # saved, and the read's error said
+            r = cfgtools.call("task_group_apply", {"title": "Shown", "remove": True, "base_version": r["version"], "why": "away"})
+            self.assertNotIn("shows", r)
+
+    def test_a_late_answer_is_not_a_board_that_is_down(self):
+        def late(name, args):
+            raise TimeoutError()
+        text = client.handle({"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": "mail_apply"}}, late)["result"]["content"][0]["text"]
+        self.assertIn("may be saved", text)
 
     def test_where_sessions_work(self):
         import tempfile

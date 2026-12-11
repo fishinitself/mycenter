@@ -1102,7 +1102,7 @@
    ],
    "additionalProperties": false
   },
-  "description": "Write one group of the Tasks window: the merge patch on it (a new group with a title not there), its place, or its removal; the other groups stay. Refused when the group would have a problem. One change in the history."
+  "description": "Write one group of the Tasks window: the merge patch on it (a new group with a title not there), its place, or its removal; the other groups stay. Refused when the group would have a problem. One change in the history. Its answer says what the saved group shows, read after the save."
  },
  {
   "name": "mail_read",
@@ -1176,9 +1176,9 @@
      "type": "object",
      "additionalProperties": false,
      "required": [
-      "kind",
-      "read_mail"
+      "kind"
      ],
+     "description": "One mailbox; the others and their passwords stay",
      "properties": {
       "kind": {
        "type": "string",
@@ -1189,11 +1189,20 @@
       },
       "user": {
        "type": "string",
-       "description": "Which one, when there are several (its user)"
+       "description": "Which one, when there are several (its user); with password_ref, a Gmail address not there yet is added"
       },
       "read_mail": {
        "type": "boolean",
        "description": "false: this mailbox's mail is left out (not for work)"
+      },
+      "enabled": {
+       "type": "boolean",
+       "description": "false: the mailbox is off, kept in the config"
+      },
+      "password_ref": {
+       "type": "string",
+       "pattern": "^(keychain:[^\\s]+|\\$[A-Za-z_][A-Za-z0-9_]*)$",
+       "description": "Gmail: where its app password is: keychain:NAME or $NAME, never the password"
       }
      }
     }
@@ -1260,9 +1269,9 @@
      "type": "object",
      "additionalProperties": false,
      "required": [
-      "kind",
-      "read_mail"
+      "kind"
      ],
+     "description": "One mailbox; the others and their passwords stay",
      "properties": {
       "kind": {
        "type": "string",
@@ -1273,11 +1282,20 @@
       },
       "user": {
        "type": "string",
-       "description": "Which one, when there are several (its user)"
+       "description": "Which one, when there are several (its user); with password_ref, a Gmail address not there yet is added"
       },
       "read_mail": {
        "type": "boolean",
        "description": "false: this mailbox's mail is left out (not for work)"
+      },
+      "enabled": {
+       "type": "boolean",
+       "description": "false: the mailbox is off, kept in the config"
+      },
+      "password_ref": {
+       "type": "string",
+       "pattern": "^(keychain:[^\\s]+|\\$[A-Za-z_][A-Za-z0-9_]*)$",
+       "description": "Gmail: where its app password is: keychain:NAME or $NAME, never the password"
       }
      }
     },
@@ -2502,9 +2520,9 @@
       "dir"
      ]
     },
-    "url": {
+    "instance": {
      "type": "string",
-     "description": "Which instance, when there are several."
+     "description": "Which one, when there are several: a Gmail's address, a calendar's name, else its host or URL. Without it, all of the kind."
     }
    },
    "required": [
@@ -2512,7 +2530,7 @@
    ],
    "additionalProperties": false
   },
-  "description": "Check a source's connection with the saved config, as Settings' Check does."
+  "description": "Check a source's saved connections, as Settings' Check does: ok is true only when every one checked passes; the answer names them."
  },
  {
   "name": "board_explain",

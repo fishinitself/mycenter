@@ -76,13 +76,14 @@ def poll():
     errors, items, ids, stale, why = [], [], set(), [], []
     signal = {"pr": False, "jira": False}
     boxes = mailboxes.boxes()
+    said = lambda box, e: f"{box.key}: {e}" if len(boxes) > 1 else e  # several boxes: whose error it is
     try:
         for box in boxes:
             try:
                 _, raw, errs = box.fetch(int(rl.get("unread_limit", 100)))
-                errors += errs
+                errors += [said(box, e) for e in errs]
             except Exception as e:  # the box is unreachable for now: its mail from the last poll stays
-                errors.append(cfgmod.err_text(e))
+                errors.append(said(box, cfgmod.err_text(e)))
                 with _lock:
                     stale += [i for i in _state["items"] if i.get("box", "exchange") == box.key]
                 continue
@@ -111,7 +112,7 @@ def poll():
             try:
                 _previews(box, [(p["id"], p["ck"]) for p in mine])
             except Exception as e:
-                errors.append(cfgmod.err_text(e))
+                errors.append(said(box, cfgmod.err_text(e)))
             for p in mine:
                 p["web"] = box.web(p["id"])
                 _, preview, body_keys = _bodies.get(p["id"], (None, "", []))

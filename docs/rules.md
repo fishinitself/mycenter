@@ -269,7 +269,7 @@ MCP-6. **What was done before:** to a session that does not work on the key yet,
 MCP-7. **What waits for me:** when the user asks, the live sessions that wait for the user, then what the Radar's
        top holds (RAD-14): meetings, pull requests, mail, the lists' items that wait, less what the user marked seen
        (M-9); each with its title and link, and the live session that works on it, if one does (M-1).
-MCP-8. **The settings as typed tools** (#112), one capability at a time: GitHub and Bitbucket pull requests, then the lists and the Tasks groups (one by its title; the others stay), then mail (robots added to the list in use, the built-in ones kept), then the calendar, then the Radar and its attention rules (one put first, or one taken away when it is still the one read), then how sessions start (no tool offers bypassPermissions), then where they work (a folder removed only when it is offered, never the last one): read, preview,
+MCP-8. **The settings as typed tools** (#112), one capability at a time: GitHub and Bitbucket pull requests, then the lists and the Tasks groups (one by its title; the others stay), then mail (robots added to the list in use, the built-in ones kept; one mailbox added, switched or left out, the others kept), then the calendar, then the Radar and its attention rules (one put first, or one taken away when it is still the one read), then how sessions start (no tool offers bypassPermissions), then where they work (a folder removed only when it is offered, never the last one): read, preview,
        apply with the version it read, test, and with them a source's check, why an item is where it is, and undo of
        one change. A tool's schema is the contract: its fields' types, what null means, and the values a registry of
        the board allows (the checks it knows, the sources it explains), filled from the registries when the session
@@ -549,6 +549,10 @@ CFG-22. What Claude says a change gave rests on reads that began after the chang
         already going or done: the save answers with its time, `status` says of each part whether its last read began
         after a given time (`fresh`), and `patch --wait` waits for every part that is on (two minutes at most) and names
         the ones not read yet.
+CFG-28. A check names what it checked. Each switched-on connection of a source has an id with no secret in it (a Gmail's
+        address, a calendar's name, else the host), listed in `status`. Asked for one, a check is of that one; asked
+        for a kind with several, it checks them all, passes only when all pass, and gives each one's answer. With
+        several mailboxes, a mail error says whose it is. A change saved before its check failed says it is saved.
 CFG-23. Claude checks a draft as Settings does, before it is written: what a Tasks group would show (`preview-group`:
         the count, the first tasks, its link) and what a list's queries find (`preview-query`: per source the count and
         first titles), or the error; nothing is saved. A draft that finds nothing or fails is fixed before the patch.

@@ -260,7 +260,7 @@ class McConfig(unittest.TestCase):
     def test_patch_with_test_checks_the_source(self):
         out = self.run_mc("patch", "--why", "jira", "--base", "v1", "--test", "jira", "--url", "https://j.example.com", '{"jira": []}')
         self.assertEqual(self.calls[0], ("patch", {"patch": {"jira": []}, "why": "jira", "base": "v1"}))
-        self.assertEqual(self.calls[1], ("test", {"kind": "jira", "url": "https://j.example.com"}))
+        self.assertEqual(self.calls[1], ("test", {"kind": "jira", "instance": "https://j.example.com"}))
         self.assertEqual(out["test"], {"path": "test"})
 
     def test_patch_wait_reads_after_the_change(self):  # CFG-22: patch --wait waits for reads begun after the save
