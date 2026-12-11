@@ -518,15 +518,15 @@ try {
   const cmenu = await ev(`(() => {
     const items = s => { const b = document.createElement("button"); document.body.append(b); cardMenu(s, b);
       const m = document.querySelector(".cm-menu"), r = [...m.querySelectorAll(".cm-item")].map(x => x.firstChild.textContent).concat(m.querySelector(".cm-colors") ? ["colors"] : [], m.querySelector(".cm-head") ? ["head"] : [],
-        m.querySelector(".cm-row") && m.querySelectorAll(".cm-row .cm-pick").length === 3 ? ["row"] : [], [...m.querySelectorAll(".cm-pick")].map(x => x.textContent));
+        [...m.querySelectorAll(".cm-row")].map(x => "row" + x.querySelectorAll(".cm-pick").length), [...m.querySelectorAll(".cm-pick")].map(x => x.textContent));
       closeChipMenu(); b.remove(); return r; };
     const v0 = VIEW; setView("big");  // not the map: there the menu has no fold
     const name = k => t(k), term = items({entry: {id: "s1", color: "blue"}, tty: "t1", status: "done", name: "X"});
     const asleep = items({entry: {id: "s1"}, tty: "t1", status: "busy", snooze: {until: Date.now() / 1000 + 3600}});
     const app = items({entry: {id: "s2"}, host: "app", status: "done"});
-    const want = [t("cmOpen", "Claude"), t("cmReply", "Claude"), ...["cmOnMap", "cmUnfold", "cmNote", "cmRename", "cmLink", "cmProps", "cmClose"].map(name), "colors", "row", ...["cmSnooze1h", "cmSnooze3h", "cmSnoozeTomorrow"].map(name)];
+    const want = [t("cmOpen", "Claude"), t("cmReply", "Claude"), ...["cmOnMap", "cmUnfold", "cmProps", "cmClose"].map(name), "colors", "row3", "row3", ...["cmNotePick", "cmRenamePick", "cmLinkPick", "cmSnooze1h", "cmSnooze3h", "cmSnoozeTomorrow"].map(name)];
     return [JSON.stringify(term) === JSON.stringify(want) || JSON.stringify(term), asleep.includes(t("cmWake")) && !asleep.includes(t("cmClose")),
-      !app.includes(t("cmRename")) && !app.includes("colors") && !app.includes(t("cmClose")) && app.includes(t("cmProps"))].join() + (setView(v0), ""); })()`, "card menu");
+      !app.includes(t("cmRenamePick")) && app.includes(t("cmNotePick")) && !app.includes("colors") && !app.includes(t("cmClose")) && app.includes(t("cmProps"))].join() + (setView(v0), ""); })()`, "card menu");
   if (cmenu !== "true,true,true") errors.push("card menu (CARD-15): " + cmenu);
   // CARD-28: on the flower's left side a long title is cut, never its key
   const lkey = await ev(`(() => {
