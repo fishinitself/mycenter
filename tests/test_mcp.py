@@ -380,6 +380,37 @@ class ConfigTools(unittest.TestCase):
             cfgtools.call("config_undo", {"change_id": r["id"]})
         self.assertEqual(config.user_config()["new_session"], {"permission_mode": "auto"})
 
+    def test_where_sessions_work(self):
+        import tempfile
+        from unittest import mock
+        from mycenter.board import cfgtools
+        from mycenter.settings import config, confgate
+        from mycenter.sources import feed
+        d = tempfile.mkdtemp()
+        os.makedirs(os.path.join(d, "repo", ".git"))
+        confgate.patch({"roots": ["~/src"], "dir_by_prefix": {"ABC": "~/src/abc"}}, "start")
+        rd = cfgtools.call("workspace_read", {})
+        self.assertEqual(([r["path"] for r in rd["roots"]], rd["prefix_dirs"][0]["prefix"], rd["places"]["mode"]), (["~/src"], "ABC", "worktree"))
+        err = lambda x: cfgtools.call("workspace_preview", x).get("error") or ""
+        self.assertIn("not among the folders offered", err({"roots_remove": ["~/elsewhere"]}))
+        self.assertIn("keep one", err({"roots_remove": ["~/src"]}))
+        self.assertIn("must be one of", err({"hints": ["pr", "guess"]}))
+        self.assertIn("twice", err({"hints": ["pr", "pr"]}))
+        self.assertIn("must match", err({"key_prefixes": ["abc"]}))
+        self.assertIn("must not be empty", err({"prefix_dirs": {"ABC": ""}}))
+        self.assertIn("not a key prefix", err({"prefix_dirs": {"abc": d}}))
+        pv = cfgtools.call("workspace_preview", {"roots_add": [d, d + "/nope"], "mode": "clone"})
+        self.assertEqual(pv["patch"], {"roots": ["~/src", d, d + "/nope"], "workspace": {"mode": "clone"}})
+        self.assertEqual(pv["folders"][d], {"exists": True, "git_repository": False, "repositories_inside": 1})
+        self.assertIn("nope", pv["warning"])
+        with mock.patch.object(feed, "refresh_all"):
+            r = cfgtools.call("workspace_apply", {"roots_add": [d], "roots_remove": ["~/src"], "prefix_dirs": {"ABC": None, "XYZ": d},
+                                                  "base_version": rd["version"], "why": "my projects moved"})
+            c = config.user_config()
+            self.assertEqual((c["roots"], c["dir_by_prefix"]), ([d], {"XYZ": d}))
+            cfgtools.call("config_undo", {"change_id": r["id"]})
+        self.assertEqual(config.user_config()["roots"], ["~/src"])
+
     def test_the_cli_runs_the_same(self):
         from unittest import mock
         from mycenter.board import cfgtools, configure
