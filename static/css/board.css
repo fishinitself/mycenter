@@ -1050,7 +1050,10 @@ a.rs-title:hover { text-decoration: underline; }
 .rs-menu .rs-why + .cm-head { padding-top: 0; }
 /* #145: the object in two short parts: its title, then who and why, each cut at two lines */
 .rs-what-t { color: var(--fg); font-weight: 600; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
-.rs-what-m.news { color: var(--busy); } .rs-what-m.key { font-variant-numeric: tabular-nums; }
+.rs-what-m .news { color: var(--busy); } .rs-what-m .lbl { color: var(--muted); }
+.rs-what-m { color: var(--fg); } .rs-what-m .key { color: var(--muted); }
+.rs-menu .rs-why-next { display: flex; gap: 5px; align-items: baseline; margin-top: 3px; color: var(--muted); }
+.rs-menu .rs-why-next svg.ic { width: 11px; height: 11px; flex: none; }
 .cm-menu button:focus:not(:focus-visible) { outline: none; }
 .rs-what-m { margin-top: 2px; padding-left: 9px; text-indent: -9px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 /* a session in one line: go there, and Hand over at its end */
