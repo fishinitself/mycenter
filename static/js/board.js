@@ -369,16 +369,23 @@ function waitingMenu(anchor) {
 // question or mail: the reason in place of the question); in each part the longest waiting first; a click goes there
 function renderTurn(ss) {
   const now = Date.now() / 1000, byObj = s => /_waits$/.test((s.label || {}).code || ""), since = (a, b) => (a.status_since || 0) - (b.status_since || 0);
-  const row = (s, q, obj) => [s, waitName(s), ago(Math.max(0, now - (s.status_since || now))), cutTo(q, 240), obj];
+  const row = (s, q, obj) => [s, waitName(s), ago(Math.max(0, now - (s.status_since || now))), cutTo(q, 240), obj, obj && s.via ? (RS_SENT.get("t:" + s.via.sig) === s.entry.id ? 2 : 1) : 0];
   const rows = [...ss.filter(s => !byObj(s)).sort(since).map(s => row(s, waitAsk(s), false)),
                 ...ss.filter(byObj).sort(since).map(s => row(s, labelText(s.label), true))];
-  const sig = LANG + "|" + JSON.stringify(rows.map(r => [r[0].entry.id, ...r.slice(1)]));
+  const sig = LANG + "|" + JSON.stringify(rows.map(r => [r[0].entry.id, ...r.slice(1)]));  // the hand-over state (r[5]) too
   const box = $("lTurn");
   $("nTurn").textContent = rows.length || "";
   if (box.dataset.sig === sig) return;
   box.dataset.sig = sig;
-  box.replaceChildren(...(rows.length ? rows.map(([s, name, age, q, obj]) => el("div", {class: "tr-row" + (obj ? " tr-obj" : ""), title: (q ? q + "\n" : "") + t("turnTip"), onclick: () => goTo(s)},
-    el("span", {class: "dot"}), el("span", {class: "tr-n", text: name}), el("span", {class: "tr-t", text: age}), q ? el("span", {class: "tr-q", text: q}) : null))
+  // a session that waits for an object of its card: its news can be handed to it ("Hand over", a ⌘-click), once a state
+  const hand = s => { const k = "t:" + s.via.sig; if (RS_FLIGHT.has(k)) return; RS_FLIGHT.add(k);
+    Promise.resolve(s.via.ask(s.entry.id)).then(ok => { if (ok === true) { rsSent(k, s.entry.id); box.dataset.sig = ""; renderTurn(ss); goTo(s); } }).finally(() => RS_FLIGHT.delete(k)); };
+  box.replaceChildren(...(rows.length ? rows.map(([s, name, age, q, obj, can]) => el("div", {class: "tr-row" + (obj ? " tr-obj" : ""),
+    title: (q ? q + "\n" : "") + t("turnTip") + (can === 1 ? "\n" + t("rsTipHand", name, CMD) : ""), onclick: ev => can === 1 && isCmd(ev) ? hand(s) : goTo(s)},
+    el("span", {class: "dot"}), el("span", {class: "tr-n", text: name}),
+    el("span", {class: "tr-t"}, can === 1 ? el("button", {class: "rs-hand", text: t("rsHand"), title: t("rsTipHand", name, CMD), onclick: ev => { ev.stopPropagation(); hand(s); }})
+      : can === 2 ? el("span", {class: "rs-handed", text: t("rsHanded"), title: t("rsHandedTip", name)}) : null, age),
+    q ? el("span", {class: "tr-q", text: q}) : null))
     : [el("div", {class: "tr-empty", text: t("turnEmpty")})]));
 }
 function sigOf(s) { const {status_since, ...rest} = s; return JSON.stringify([VIEW, rest, (RECAPS.get(s.entry.id) || {}).at, s.lane === "busy" ? 0 : status_since, OPEN.has(s.entry.id), s.tty && s.tty === FRONT.tty ? !!FRONT.front : null, [...CHAINS].filter(k => k.startsWith(s.entry.id + "|")), treeSig(s.entry.id)]); }
@@ -575,9 +582,11 @@ function sessionTurn(s0, prs, mails, waits) {
   const news = at => !held || at() > rc.at;  // at: the object's news time, asked only when a recap holds
   const pr = prs.find(p => p.needs_me && news(() => p.updated || 0)), it = waits.map(w => w[1]).find(x => x.needs_me && news(() => tsSec(x.when))),
     m = mails.find(x => x.needs_me && news(() => tsSec(x.received)));
-  if (pr) return {lane: "me", label: {code: "pr_waits", arg: prShort(pr)}};
-  if (it) return {lane: "me", label: {code: "q_waits", arg: (it.key ? it.key + " · " : "") + (it.who || it.title || "")}};
-  if (m) return {lane: "me", label: {code: "mail_waits", arg: m.subject || ""}};
+  // via: what it waits for, so Your turn can hand it over (PANE-3); the sig says which state of it
+  if (pr) return {lane: "me", label: {code: "pr_waits", arg: prShort(pr)}, via: {sig: "pr:" + pr.key + ":" + pr.updated, ask: sid => prAsk(pr, undefined, sid)}};
+  if (it) { const name = waits.find(w => w[1] === it)[0];
+    return {lane: "me", label: {code: "q_waits", arg: (it.key ? it.key + " · " : "") + (it.who || it.title || "")}, via: {sig: "f:" + name + ":" + it.id + ":" + (it.sig || ""), ask: sid => feedAsk(name, it, sid)}}; }
+  if (m) return {lane: "me", label: {code: "mail_waits", arg: m.subject || ""}, via: {sig: "m:" + m.id, ask: sid => mailAsk(m, sid)}};
   return {lane: s0.lane, label: s0.label};
 }
 // RAD-18: what I have done leaves the Radar and Your turn soon. The page reads a source again as soon as the board has

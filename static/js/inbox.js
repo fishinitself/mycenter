@@ -459,8 +459,9 @@ function rsMenu(o, row) {
     c.join ? [t("calJoin"), () => window.open(c.join, "_blank")] : null, c.web ? [t("calOutlook"), () => window.open(c.web, "_blank")] : null,
     o.url && c.open ? [t(c.open), open] : null, "-",
     // W-1a: a closed session is resumed with the task; only "Go to the session" sends nothing
-    ...ses.flatMap(s => s.live ? [[t("rsGoSession", name(s)), () => openSession(s)], c.ask ? [t("rsSendSession", name(s)), () => c.ask(s.sid, ctx)] : null]
-      : [[t("rsResumeSession", name(s)), () => c.ask ? c.ask(s.sid, ctx) : openSession(s)]]),
+    // RAD-11g: the item a ⌘-click on the row does says so
+    ...ses.flatMap(s => s.live ? [[t("rsGoSession", name(s)), () => openSession(s)], c.ask ? [withKey(t("rsSendSession", name(s)), handTo(g, s)), () => rsHand(o, s, ctx)] : null]
+      : [[withKey(t("rsResumeSession", name(s)), c.ask && handTo(g, s)), () => c.ask ? rsHand(o, s, ctx) : openSession(s)]]),
     !o.faded && c.fresh ? [t("rsNewSession"), () => c.fresh(ctx)] : null, "-",
     // CFG-26: "not right": the board proposes the rule itself (fixMenu); what it cannot make goes to Claude
     ...(o.attn ? (({why, rule}) => [[t("rsWhy"), why], t("ruleHead"), [t("fxHide"), () => fixMenu(o, row, "hide")], [t("fxMe"), () => fixMenu(o, row, "me")],
@@ -584,42 +585,53 @@ function rsTo(o) {
   const s = text && text();
   return s ? el("span", {class: "rs-to" + (g.act === "guess" || g.act === "pick" || g.act === "menu" ? " unsure" : ""), text: s}) : null;
 }
-function rsTip(o) {  // the row's tip says where its click goes, with the session's name
-  const g = rsTarget(o), name = g.s && (g.s.name || g.s.sid.slice(0, 8));
-  const what = {join: t("rsJoinTip"), pick: t("rsTipPick", g.n), send: t("rsTipSend", name), go: t("rsTipGo", name),
-    resume: t("rsTipResume", name), guess: g.via && t("rsTipGuess", g.via.title || "", name), menu: (o.m || {}).fresh && !o.faded ? t("rsTipChoose") : t("rsTipMenuOnly")}[g.act];
-  return what + (g.act === "join" ? "" : "\n" + t("rsTipMenu"));
+// RAD-11g: a click only goes (to a live session, a closed one resumed, the menu when unsure); the task goes only on
+// "Hand over", a ⌘-click (Ctrl on other systems) or the menu
+const CMD = /Mac|iPhone|iPad/.test(navigator.platform || "") ? "⌘" : "Ctrl";
+const isCmd = ev => ev.metaKey || ev.ctrlKey;
+const handTo = (g, s) => (g.act === "send" || g.act === "resume") && g.s.sid === s.sid;  // the session a ⌘-click hands the task to
+const withKey = (label, on) => on ? el("span", {class: "cm-k"}, label, el("span", {class: "cm-key", text: t("cmdClick", CMD)})) : label;
+// what the row's "Hand over" is: null with nothing to hand (no session sure, no task, faded), else the button or its ✓
+function rsHandBtn(o) {
+  const g = rsTarget(o), c = o.m || {};
+  if (!c.ask || o.faded || !g.s) return null;
+  const name = g.s.name || g.s.sid.slice(0, 8);
+  if (g.act === "go") return RS_SENT.get(rsNews(o)) === g.s.sid ? el("span", {class: "rs-handed", text: t("rsHanded"), title: t("rsHandedTip", name)}) : null;
+  if (g.act !== "send" && g.act !== "resume") return null;
+  return el("button", {class: "rs-hand", text: t("rsHand"), title: t("rsTipHand", name, CMD),
+    onclick: ev => { ev.stopPropagation(); closeChipMenu(); rsGo(o, ev.currentTarget.closest(".rs-row"), true); }});
 }
-async function rsGo(o, row) {
-  const c = o.m || {}, ctx = {again: actionOf(o) === "review" && !!o.again}, g = rsTarget(o);
-  if (g.act === "join") return window.open(c.join, "_blank");
-  if (g.act === "pick" || g.act === "menu" || g.act === "guess") return rsMenu(o, row);  // W-1b: not sure: the user picks
-  // the row counts as handed over only once the task went: a failed send leaves it to be sent again by the next click
-  if (g.act === "send") {  // once at a time: a second click while the first is on its way sends nothing
-    const k = rsNews(o);
-    if (RS_FLIGHT.has(k)) return;
-    RS_FLIGHT.add(k);
-    try { if (await c.ask(g.s.sid, ctx) === true) { rsSent(k, g.s.sid); openSession(g.s); } } finally { RS_FLIGHT.delete(k); }
-    return;
-  }
-  if (g.act === "go") return openSession(g.s);
-  // S-16: a row's resume or new session goes once: more clicks while it waits or is on its way start nothing more
+function rsTip(o) {  // the row's tip says where its click goes, with the session's name, and what hands the task over
+  const g = rsTarget(o), name = g.s && (g.s.name || g.s.sid.slice(0, 8));
+  const what = {join: t("rsJoinTip"), pick: t("rsTipPick", g.n), send: t("rsTipGo", name), go: t("rsTipGo", name),
+    resume: t("rsTipOpen", name), guess: g.via && t("rsTipGuess", g.via.title || "", name), menu: (o.m || {}).fresh && !o.faded ? t("rsTipChoose") : t("rsTipMenuOnly")}[g.act];
+  const hand = g.act === "send" || g.act === "resume" ? "\n" + t("rsTipHand", name, CMD) : "";
+  return what + hand + (g.act === "join" ? "" : "\n" + t("rsTipMenu"));
+}
+// the task to a session the user picked (the menu): sent once at a time, remembered with the session
+function rsHand(o, s, ctx) {
   const k = rsNews(o);
   if (RS_FLIGHT.has(k)) return;
   RS_FLIGHT.add(k);
-  const done = () => setTimeout(() => RS_FLIGHT.delete(k), 5000);  // and a little after: the new card takes a moment to show
-  if (g.act === "resume") return Promise.resolve(c.ask(g.s.sid, ctx)).finally(done);
-  RS_FLIGHT.delete(k);
+  return Promise.resolve((o.m || {}).ask(s.sid, ctx)).then(ok => { if (ok === true && s.live) { rsSent(k, s.sid); openSession(s); renderInbox(); } })
+    .finally(() => setTimeout(() => RS_FLIGHT.delete(k), s.live ? 0 : 5000));
+}
+async function rsGo(o, row, hand) {  // hand: "Hand over", a ⌘-click; else the click only goes
+  const c = o.m || {}, ctx = {again: actionOf(o) === "review" && !!o.again}, g = rsTarget(o);
+  if (g.act === "join") return window.open(c.join, "_blank");
+  if (g.act === "pick" || g.act === "menu" || g.act === "guess") return rsMenu(o, row);  // W-1b: not sure: the user picks
+  if (!hand || (g.act !== "send" && g.act !== "resume")) return openSession(g.s);
+  return rsHand(o, g.s, ctx);
 }
 // RAD-11h: the title fades out where the words "where the click goes" begin (--to: how far they reach over it)
 function rsFade(ev) {
-  const r = ev.currentTarget, to = r.querySelector(".rs-to"), tl = r.querySelector(".rs-title");
-  r.style.setProperty("--to", (to ? Math.max(0, tl.getBoundingClientRect().right - to.getBoundingClientRect().left + 4) : -14) + "px");
+  const r = ev.currentTarget, to = r.querySelector(".rs-hover"), tl = r.querySelector(".rs-title");
+  r.style.setProperty("--to", (to && to.children.length ? Math.max(0, tl.getBoundingClientRect().right - to.getBoundingClientRect().left + 4) : -14) + "px");
 }
 function rsRow(o) {
   const link = o.url && !o.key;  // with no key, the title is the link
   const menu = ev => { if (ev.target.closest("a,button")) return; ev.preventDefault(); rsMenu(o, ev.currentTarget); };
-  const go = ev => { if (ev.target.closest("a,button") || String(getSelection())) return; closeChipMenu(); rsGo(o, ev.currentTarget); };
+  const go = ev => { if (ev.target.closest("a,button") || String(getSelection())) return; closeChipMenu(); rsGo(o, ev.currentTarget, isCmd(ev)); };
   const tip = [o.key !== rsKey(o) ? o.key : "", o.sub].filter(Boolean).join(" · ") || o.title;
   return el("div", {class: "rs-row a-" + actionOf(o) + (o.fresh ? " fresh" : "") + (o.faded ? " faded" : "") + (pvMoved(o) ? " pv-moved" : ""),
     "data-rk": o.rk || null, "data-mk": o.did || o.rk || null, title: tip + "\n\n" + rsTip(o), onclick: go, oncontextmenu: menu, onmouseenter: rsFade},
@@ -628,7 +640,8 @@ function rsRow(o) {
       link ? el("a", {class: "rs-title", href: o.url, target: "_blank", text: o.title, onclick: () => o.seen && o.seen()})
         : el("span", {class: "rs-title", text: o.title}),
       actionOf(o) === "review" && o.again && !o.faded ? el("span", {class: "rs-again", text: "↻", title: t("rsWhy_review_again")}) : null,
-      rsSessionMark(o), el("span", {class: "ib-age", text: rsAge(o, Date.now() / 1000)}), rsTo(o),
+      rsSessionMark(o), el("span", {class: "ib-age", text: rsAge(o, Date.now() / 1000)}),
+      el("span", {class: "rs-hover"}, rsTo(o), rsHandBtn(o)),
       el("button", {class: "icon rs-dots", text: "⋯", title: t("cardMenuTip"), onclick: ev => { ev.stopPropagation(); rsMenu(o, ev.currentTarget.closest(".rs-row")); }})));
 }
 function rsStrip(items, now) {  // the rows in time, newest on top: the future, the "now" line, then the past by the scale

@@ -1357,13 +1357,13 @@ a.rs-title:hover { text-decoration: underline; }
 .rs-row:hover .ib-age, .rs-row.on .ib-age, .rs-row:has(.rs-dots:focus-visible) .ib-age { visibility: hidden; }
 /* RAD-11g, RAD-11h: where the click goes, on the row under the pointer: over the title's end and the age, left of its ⋯;
    nothing in the row moves for it */
-.rs-row .rs-to { display: none; position: absolute; right: 26px; top: 1px; max-width: 55%; pointer-events: none; font-size: 11.5px; line-height: 20px;
-  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--primary); }
+.rs-row .rs-hover { display: none; position: absolute; right: 26px; top: 1px; max-width: 70%; align-items: center; gap: 6px; line-height: 20px; }
+.rs-row:hover .rs-hover, .rs-row:has(.rs-hand:focus-visible) .rs-hover { display: flex; }
+.rs-row .rs-to { pointer-events: none; min-width: 0; font-size: 11.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--primary); }
 .rs-row:hover .rs-title { -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - var(--to, -14px) - 14px), transparent calc(100% - var(--to, -14px)));
   mask-image: linear-gradient(90deg, #000 calc(100% - var(--to, -14px) - 14px), transparent calc(100% - var(--to, -14px))); }
-.rs-row:hover:has(.rs-to) .rs-title ~ :is(.rs-again, .rs-ses) { visibility: hidden; }
+.rs-row:hover:has(.rs-hover > *) .rs-title ~ :is(.rs-again, .rs-ses) { visibility: hidden; }
 .rs-row .rs-to.unsure { color: var(--muted); }
-.rs-row:hover .rs-to { display: block; }
 .cm-menu .cm-colors .sw { width: 16px; height: 16px; border-radius: 50%; border: 2px solid transparent; cursor: pointer; padding: 0; }
 .cm-menu .cm-colors .sw.on { border-color: var(--fg); }
 .ask-dlg { min-width: 360px; } .ask-dlg input { width: 100%; margin: 6px 0 10px; }
@@ -1625,3 +1625,11 @@ a.rs-title:hover { text-decoration: underline; }
 .cn-over .mini { position: relative; }
 .cn-later { position: relative; font-size: 12.5px; color: var(--muted); text-align: center; }
 @media (prefers-reduced-motion: reduce) { .cn-sk i, .cn-spin { animation: none; } }
+/* RAD-11g, PANE-3: "Hand over": the task goes only on it (or a ⌘-click); done, a quiet ✓ until the row has news */
+:root .rs-hand { flex: none; padding: 0 7px; height: 18px; line-height: 16px; font-size: 11.5px; border-radius: 9px; border: 1px solid var(--primary) !important;
+  background: none !important; box-shadow: none !important; color: var(--primary); cursor: pointer; }
+:root .rs-hand:hover { background: color-mix(in srgb, var(--primary) 16%, transparent) !important; }
+.rs-handed { flex: none; font-size: 11.5px; color: var(--muted); }
+.tr-t { display: flex; gap: 6px; align-items: baseline; }
+.tr-row .rs-hand { visibility: hidden; } .tr-row:hover .rs-hand, .tr-row .rs-hand:focus-visible { visibility: visible; }
+.cm-k { display: flex; gap: 12px; justify-content: space-between; } .cm-key { color: var(--muted); font-size: 11.5px; flex: none; }
