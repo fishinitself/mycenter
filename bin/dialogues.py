@@ -97,7 +97,7 @@ def converse(sc, env, cwd, model, log):
     def say(text):
         p.stdin.write(json.dumps({"type": "user", "message": {"role": "user", "content": [{"type": "text", "text": text}]}}) + "\n")
         p.stdin.flush()
-    out = {"questions": [], "calls": [], "turns": 0, "cost": 0.0, "said": [sc["say"]], "texts": [], "init_tools": None}
+    out: dict = {"questions": [], "calls": [], "turns": 0, "cost": 0.0, "said": [sc["say"]], "texts": [], "init_tools": None}
     say(sc["say"])
     last = ""
     for line in p.stdout:
