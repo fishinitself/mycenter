@@ -12,7 +12,7 @@ GH_DEFAULTS = {"author_query": "is:pr is:open author:@me archived:false",
                "review_query": "is:pr is:open review-requested:@me archived:false",
                "reviewed_query": "is:pr is:open reviewed-by:@me -author:@me archived:false",
                "interval": 180}
-WRITES = ("github_prs_apply", "bitbucket_prs_apply", "list_apply", "task_group_apply", "mail_apply", "calendar_apply", "config_undo")
+WRITES = ("github_prs_apply", "bitbucket_prs_apply", "list_apply", "task_group_apply", "mail_apply", "calendar_apply", "radar_apply", "config_undo")
 REF = r"^(keychain:[^\s]+|\$[A-Za-z_][A-Za-z0-9_]*)$"  # CFG-4: a secret goes in as a reference, never as its value
 SAMPLE = 3
 
@@ -136,6 +136,35 @@ def _cal_fields():
         "ical_remove": {"type": "string", "description": "The name of an iCal calendar to remove (calendar_read names them)"}}
 
 
+def _rule_schema():
+    from mycenter.rules import attention
+    pat = {"type": ["string", "array"], "items": {"type": "string"}}
+    return {"type": "object", "additionalProperties": False, "required": ["action"], "properties": {
+        "source": {"type": ["string", "array"], "items": {"type": "string"}, "description": "Which rows: " + ", ".join(sorted(attention._views))
+                   + ", or a list's title; none: all"},
+        **{k: {**pat, "description": f"A pattern (regex, case-insensitive) on the row's {k}; board_explain shows how a row looks to the rules"} for k in attention.CONDS},
+        "older_than": {"type": "number", "description": "Days"}, "newer_than": {"type": "number", "description": "Days"},
+        "action": {"type": "string", "enum": list(attention.ACTIONS), "description": "me: on the strip; fyi: for information, off it; hide: nowhere"},
+        "note": {"type": "string", "description": "Why, in the user's words"}}}
+
+
+def _radar_fields():
+    from mycenter.board import radar
+    d = config.get()
+    return {
+        "days": {"type": "integer", "minimum": 1, "description": "How far back the strip goes; what waits longer moves to the tail Waiting long"},
+        "hide_done": {"type": "boolean", "description": "Done and seen rows leave the strip at once, instead of staying faded till its end"},
+        "place": {"type": "object", "additionalProperties": False, "description": "Per action: on the strip or off the Radar",
+                  "properties": {a: {"type": "string", "enum": ["top", "off"]} for a in radar.ACTIONS}},
+        "check": {"type": "boolean", "description": "A cheap model reads people's mail and the questions in issues and drops what wants nothing from the user"},
+        "model": {"type": "string", "enum": d["models"] + [""], "description": "The check's model; \"\": no check"},
+        "recaps": {"type": "boolean", "description": "Session recaps by the same model"},
+        "suggest": {"type": "boolean", "description": "The board's proposals at the head of the Radar"},
+        "rule_add": {**_rule_schema(), "description": "An attention rule, put first (the first that matches decides)"},
+        "rule_remove": {"type": "object", "additionalProperties": False, "required": ["index", "is"], "properties": {
+            "index": {"type": "integer", "minimum": 0}, "is": {**_rule_schema(), "required": [], "description": "The rule as radar_read showed it: refused if another is there now"}}}}
+
+
 def tools():
     """The tools, with the values of their registries as of now."""
     from . import configure
@@ -225,6 +254,16 @@ def tools():
                                                         "why": {"type": "string", "description": "The reason in the user's words."}},
                                                        ["base_version", "why"]),
          "description": "Write a change of the calendar: one change in the history (config_undo takes it back)."},
+        {"name": "radar_read", "inputSchema": obj({}),
+         "description": "The Radar's settings (the strip's length, done rows, which actions are on it, the model check, recaps, "
+                        "proposals) and the attention rules in order, each with when it last decided a row."},
+        {"name": "radar_preview", "inputSchema": obj(_radar_fields()),
+         "description": "What a change of the Radar would do, nothing saved: the merge patch, its problems, and the Radar rows that leave and come (a few by name)."},
+        {"name": "radar_apply", "inputSchema": obj({**_radar_fields(),
+                                                     "base_version": {"type": "string", "description": "The version radar_read gave."},
+                                                     "why": {"type": "string", "description": "The reason in the user's words."}},
+                                                    ["base_version", "why"]),
+         "description": "Write a change of the Radar: one change in the history (config_undo takes it back)."},
         {"name": "source_test", "inputSchema": obj({"kind": {"type": "string", "enum": configure.test_kinds()},
                                                      "url": {"type": "string", "description": "Which instance, when there are several."}}, ["kind"]),
          "description": "Check a source's connection with the saved config, as Settings' Check does."},
@@ -725,6 +764,60 @@ def calendar_apply(a):
             "next": "calendar_read with since=saved_at: status.fresh true once the calendars were read with this change"}
 
 
+# ---------------------------------------------------------------- Radar
+
+def _radar_patch(a):
+    from mycenter.rules import attention
+    if not a:
+        raise confgate.Refused("nothing to change: give a field")
+    rp = {k: a[k] for k in ("days", "hide_done", "check", "model", "recaps", "suggest") if k in a}
+    if "place" in a:
+        rp["place"] = {k: ("off" if v == "off" else None) for k, v in a["place"].items()}  # on the strip: the key goes
+    p = {"radar": rp} if rp else {}
+    if a.get("rule_add") or a.get("rule_remove"):
+        rules = list(attention.rules())
+        rm = a.get("rule_remove")
+        if rm:
+            i = rm["index"]
+            if i >= len(rules) or attention.fingerprint(rules[i]) != attention.fingerprint(rm["is"]):  # its note aside
+                raise confgate.Refused(f"rule {i} is not the one given: read the rules again (radar_read)")
+            rules.pop(i)
+        if a.get("rule_add"):
+            rules = [a["rule_add"]] + rules
+        p["attention"] = {"rules": rules}
+    return p
+
+
+def radar_read(a):
+    from mycenter.board import radar, suggest
+    from mycenter.rules import attention
+    cfg = config.get()
+    r = cfg.get("radar") or {}
+    days, hide_done, off = radar.settings(cfg)
+    hits = {**(suggest._load().get("hits") or {}), **attention.HITS}
+    return {"version": confgate.version(), "days": days, "hide_done": hide_done,
+            "place": {x: "off" if x in off else "top" for x in radar.ACTIONS},
+            "check": r.get("check", True) is not False and bool(r.get("model", "haiku")), "model": r.get("model", "haiku"),
+            "recaps": r.get("recaps", True) is not False, "suggest": r.get("suggest", True) is not False,
+            "rules": [{"index": i, "rule": x, "last_decided": hits.get(attention.fingerprint(x))} for i, x in enumerate(attention.rules())]}
+
+
+def radar_preview(a):
+    from . import preview
+    patch = _radar_patch(a)
+    _, problems = confgate.drafted(patch)
+    d = preview.board_diff(patch)
+    return {"patch": patch, "problems": [p for p in problems if p["path"].startswith(("radar", "attention"))], "radar": d.get("radar"),
+            "needs_read": d.get("needs_read")}
+
+
+def radar_apply(a):
+    from . import configure
+    patch = _radar_patch({k: v for k, v in a.items() if k not in ("base_version", "why")})
+    r = configure.do_patch(patch, a["why"], base=a["base_version"])
+    return {"id": r.get("id"), "version": r.get("version"), "patch": patch}
+
+
 # ---------------------------------------------------------------- Bitbucket
 
 def _bb_conn_patch(a):
@@ -849,6 +942,12 @@ def call(name, args):
             return calendar_preview(args)
         if name == "calendar_apply":
             return calendar_apply(args)
+        if name == "radar_read":
+            return radar_read(args)
+        if name == "radar_preview":
+            return radar_preview(args)
+        if name == "radar_apply":
+            return radar_apply(args)
         if name == "source_test":
             return configure.do_test(args["kind"], args.get("url"))
         if name == "board_explain":

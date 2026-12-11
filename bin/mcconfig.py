@@ -184,7 +184,7 @@ def main(argv):
         out = call("undo", {"id": args[0] if args else None})
     elif cmd == "tool":
         if not args:
-            sys.exit("tool needs a name (github_prs_read, github_prs_preview, github_prs_apply, github_prs_test, bitbucket_prs_read, bitbucket_prs_preview, bitbucket_prs_apply, bitbucket_prs_test, lists_read, list_choices, list_preview, list_apply, tasks_read, task_group_preview, task_group_apply, mail_read, mail_preview, mail_apply, calendar_read, calendar_preview, calendar_apply, source_test, board_explain, config_undo)")
+            sys.exit("tool needs a name (github_prs_read, github_prs_preview, github_prs_apply, github_prs_test, bitbucket_prs_read, bitbucket_prs_preview, bitbucket_prs_apply, bitbucket_prs_test, lists_read, list_choices, list_preview, list_apply, tasks_read, task_group_preview, task_group_apply, mail_read, mail_preview, mail_apply, calendar_read, calendar_preview, calendar_apply, radar_read, radar_preview, radar_apply, source_test, board_explain, config_undo)")
         out = call("tool", {"name": args[0], "args": json.loads(args[1]) if len(args) > 1 else {}})
     elif cmd == "rollback":
         if not args:
