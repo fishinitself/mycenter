@@ -356,6 +356,30 @@ class ConfigTools(unittest.TestCase):
             self.assertIn("error", cfgtools.call("config_undo", {"change_id": r["id"]}))  # the rules were changed after it
         self.assertEqual(config.user_config()["language"], "en")
 
+    def test_how_sessions_start(self):
+        from unittest import mock
+        from mycenter.board import cfgtools, configure
+        from mycenter.sessions import terminals
+        from mycenter.settings import config, confgate
+        from mycenter.sources import feed
+        f = cfgtools._session_fields()
+        self.assertEqual(f["open_in"]["enum"], sorted(terminals.DRIVERS) + ["app"])
+        self.assertEqual(f["effort"]["enum"][:-1], config.get()["efforts"])
+        confgate.patch({"permission_modes": ["manual", "auto", "bypassPermissions"], "new_session": {"permission_mode": "auto"}}, "a config that lists it")
+        self.assertNotIn("bypassPermissions", cfgtools._session_fields()["permission_mode"]["enum"])  # S-1: never offered
+        self.assertIn("must be one of", cfgtools.call("sessions_preview", {"permission_mode": "bypassPermissions"})["error"])
+        with mock.patch.object(configure, "sessions_info", lambda: {"open_in": {"iterm": True, "terminal": True, "tmux": False, "app": False}}):
+            rd = cfgtools.call("sessions_read", {})
+            self.assertEqual(rd["flags"], "--permission-mode auto")
+            pv = cfgtools.call("sessions_preview", {"model": "opus", "effort": "high", "open_in": "tmux"})
+        self.assertEqual(pv["flags"], "--model opus --effort high --permission-mode auto")
+        self.assertIn("no tmux", pv["warning"])
+        with mock.patch.object(feed, "refresh_all"):
+            r = cfgtools.call("sessions_apply", {"model": "opus", "permission_mode": None, "base_version": rd["version"], "why": "opus, Claude Code's own mode"})
+            self.assertEqual(config.user_config()["new_session"], {"model": "opus"})
+            cfgtools.call("config_undo", {"change_id": r["id"]})
+        self.assertEqual(config.user_config()["new_session"], {"permission_mode": "auto"})
+
     def test_the_cli_runs_the_same(self):
         from unittest import mock
         from mycenter.board import cfgtools, configure

@@ -2058,6 +2058,205 @@
   "description": "Write a change of the Radar: one change in the history (config_undo takes it back)."
  },
  {
+  "name": "sessions_read",
+  "inputSchema": {
+   "type": "object",
+   "properties": {},
+   "required": [],
+   "additionalProperties": false
+  },
+  "description": "How the board starts sessions: their model, effort and permission mode, where they open and what this machine has (iTerm2, Terminal, tmux, the Claude app), the tab colors."
+ },
+ {
+  "name": "sessions_preview",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "model": {
+     "type": [
+      "string",
+      "null"
+     ],
+     "enum": [
+      "opus",
+      "sonnet",
+      "haiku",
+      "fable",
+      null
+     ],
+     "description": "The model of new sessions (claude --model); null: Claude Code's own"
+    },
+    "effort": {
+     "type": [
+      "string",
+      "null"
+     ],
+     "enum": [
+      "low",
+      "medium",
+      "high",
+      "xhigh",
+      "max",
+      null
+     ],
+     "description": "The effort of new sessions (claude --effort); null: the model's default"
+    },
+    "permission_mode": {
+     "type": [
+      "string",
+      "null"
+     ],
+     "enum": [
+      "manual",
+      "acceptEdits",
+      "plan",
+      "auto",
+      "dontAsk",
+      null
+     ],
+     "description": "The permission mode of new sessions (claude --permission-mode); null: Claude Code's own. A resumed session keeps its own"
+    },
+    "open_in": {
+     "type": "string",
+     "enum": [
+      "iterm",
+      "terminal",
+      "tmux",
+      "app"
+     ],
+     "description": "Where new and reopened sessions open: a terminal, or the Claude app"
+    },
+    "tab_color": {
+     "type": "boolean",
+     "description": "Color the iTerm2 tab like the session"
+    },
+    "auto_colors_exclude": {
+     "type": [
+      "array",
+      "null"
+     ],
+     "items": {
+      "type": "string",
+      "enum": [
+       "red",
+       "blue",
+       "green",
+       "yellow",
+       "purple",
+       "orange",
+       "pink",
+       "cyan"
+      ]
+     },
+     "description": "Colors never picked automatically for a new session"
+    }
+   },
+   "required": [],
+   "additionalProperties": false
+  },
+  "description": "What a change of how sessions start would do, nothing saved: the merge patch, the flags a new session would get, and where it would open, with a warning when this machine lacks it."
+ },
+ {
+  "name": "sessions_apply",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "model": {
+     "type": [
+      "string",
+      "null"
+     ],
+     "enum": [
+      "opus",
+      "sonnet",
+      "haiku",
+      "fable",
+      null
+     ],
+     "description": "The model of new sessions (claude --model); null: Claude Code's own"
+    },
+    "effort": {
+     "type": [
+      "string",
+      "null"
+     ],
+     "enum": [
+      "low",
+      "medium",
+      "high",
+      "xhigh",
+      "max",
+      null
+     ],
+     "description": "The effort of new sessions (claude --effort); null: the model's default"
+    },
+    "permission_mode": {
+     "type": [
+      "string",
+      "null"
+     ],
+     "enum": [
+      "manual",
+      "acceptEdits",
+      "plan",
+      "auto",
+      "dontAsk",
+      null
+     ],
+     "description": "The permission mode of new sessions (claude --permission-mode); null: Claude Code's own. A resumed session keeps its own"
+    },
+    "open_in": {
+     "type": "string",
+     "enum": [
+      "iterm",
+      "terminal",
+      "tmux",
+      "app"
+     ],
+     "description": "Where new and reopened sessions open: a terminal, or the Claude app"
+    },
+    "tab_color": {
+     "type": "boolean",
+     "description": "Color the iTerm2 tab like the session"
+    },
+    "auto_colors_exclude": {
+     "type": [
+      "array",
+      "null"
+     ],
+     "items": {
+      "type": "string",
+      "enum": [
+       "red",
+       "blue",
+       "green",
+       "yellow",
+       "purple",
+       "orange",
+       "pink",
+       "cyan"
+      ]
+     },
+     "description": "Colors never picked automatically for a new session"
+    },
+    "base_version": {
+     "type": "string",
+     "description": "The version sessions_read gave."
+    },
+    "why": {
+     "type": "string",
+     "description": "The reason in the user's words."
+    }
+   },
+   "required": [
+    "base_version",
+    "why"
+   ],
+   "additionalProperties": false
+  },
+  "description": "Write a change of how sessions start: one change in the history (config_undo takes it back). Running sessions keep theirs."
+ },
+ {
   "name": "source_test",
   "inputSchema": {
    "type": "object",
