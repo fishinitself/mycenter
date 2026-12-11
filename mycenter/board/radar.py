@@ -89,6 +89,19 @@ def at_of(e):
     return epoch(o.get("start") if k == "cal" else o.get("received") if k == "mail" else o.get("when"))
 
 
+# REC-7: a pull request's news for the session that works on it: what it has to take in, not what it did itself (its
+# commits, the builds they made pass, the category they moved it to)
+NEWS = ("ev_ci_failed", "ev_conflict", "ev_changes", "ev_comments", "ev_approved")
+
+
+def news_at(e):
+    """REC-7: when the object last had news for its session: a pull request's last such event, else its last event."""
+    o = e["obj"]
+    if e["kind"] in ("pr", "review") and "events" in o:
+        return max((x.get("ts") or 0 for x in o.get("events") or [] if x.get("code") in NEWS and not x.get("mine")), default=0)
+    return e["at"]
+
+
 def stable(e):
     """An object's id that does not change when its list moves it from one pill to another (a list item's id names its
     pill): the journal keeps it by this."""
@@ -205,7 +218,7 @@ def top(prs, mail, cal, feeds, dismissed, now=None, journal=None, days=DAYS, pla
     waiting = [e for e in waiting if e not in others]
     # REC-7: a pull request a live session works on and waits for someone else on (its recap says): the tail "In work";
     # mail and questions to me stay on the strip, as a session cannot answer them for me
-    work = [e for e in waiting if action_of(e["kind"]) in ("mypr", "review") and e["obj"].get("card_of") and in_work and in_work(e["obj"]["card_of"], e["at"])]
+    work = [e for e in waiting if action_of(e["kind"]) in ("mypr", "review") and e["obj"].get("card_of") and in_work and in_work(e["obj"]["card_of"], news_at(e))]
     waiting = [e for e in waiting if e not in work]
     # RAD-12: what the model check dropped (RAD-4), for the tail "Not an action": within the strip's days, not marked seen
     dropped = [{**e, "at": at_of(e), "action": action_of(e["kind"])} for e in objs.values()

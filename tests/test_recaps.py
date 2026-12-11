@@ -128,15 +128,18 @@ class Feed(unittest.TestCase):
         self.assertEqual((recaps._cache["a"]["waits"], recaps._cache["b"]["waits"]), ("other", ""))
 
     def test_in_work(self):
-        """REC-7: in work while the recap is fresh, whoever it waits for (me too: the session in Your turn says so)."""
+        """REC-7: in work while the session lives and its recap said whom it waits for, whoever (me too: the session in
+        Your turn says so); its own words since do not take it out (#146)."""
         recaps._cache.update({"a": {"sig": "1", "waits": "other"}, "b": {"sig": "1", "waits": "user"}, "c": {"sig": "1", "waits": "none"}})
         recaps._live_sig.update({"a": "1", "b": "1", "c": "2"})
         try:
-            self.assertEqual([recaps.in_work(x) for x in "abcd"], [True, True, False, False])  # c said something since; d has none
+            self.assertEqual([recaps.in_work(x) for x in "abcd"], [True, True, True, False])  # c said something since: still; d has none
             recaps._cache["b"]["waits"] = ""  # a recap that did not say whom it waits for
             self.assertFalse(recaps.in_work("b"))
             recaps._cache["a"]["at"] = 100
             self.assertEqual((recaps.in_work("a", 90), recaps.in_work("a", 110)), (True, False))  # news after the recap: not in work
+            recaps._live_sig.pop("a")
+            self.assertFalse(recaps.in_work("a"))  # the session is gone
         finally:
             for x in "abc":
                 recaps._live_sig.pop(x, None)
