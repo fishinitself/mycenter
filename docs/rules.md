@@ -726,7 +726,8 @@ CARD-14. A click on a live session's card goes to the session (its tab, or the C
          changed are taken out (one taken out under a press loses the click).
 CARD-15. A card's menu holds what the user does often, in three groups. The agent: open in it (what a click does,
          named after the agent: "Open in Claude"), reply to it (CARD-6), show on the map (CARD-28: the map with the
-         session in focus), fold or unfold. The card: a note, rename, the color, link a task (M-10), the properties.
+         session in focus), fold or unfold. The card: "Edit" in one line (a note, the name, link a task (M-10)), the color,
+         the properties.
          Out of sight: snooze in one line (1 hour, 3 hours, tomorrow 10:00) or, snoozed, until when and wake (M-9);
          close. The properties window keeps the rest: the model, the effort, compact, the queue, the details. It has no
          head: it is opened from the card that names the session.
