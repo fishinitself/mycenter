@@ -943,7 +943,10 @@ RAD-11g. A row is one line: the action's icon, the key, the title and the age, a
         Handed over, the row says "✓ Handed over" until it has news, and then offers it again. Where the session is a
         guess (W-1b), several are alike, or none works on the object, the click opens the menu, the guess first, and a
         new session is one of its choices, never started by the click alone (one work is not split into two sessions).
-        Under the pointer the row shows where its click goes (→ a live session, ↻ a closed one, ⋯ the choice). A row counts as handed
+        Under the pointer the row shows where its click goes (→ a live session, ↻ a closed one, or that the user picks), and a review that waits
+        again says "again" in words. The keyboard does what the mouse does: Tab reaches each row (and each row of Your
+        turn), which then shows what the pointer would; Enter goes, ⌘/Ctrl+Enter hands over, the menu key or Shift+F10
+        opens its menu. A row counts as handed
         over only once the task went: after a failed send "Hand over" is offered again. Handed over, it is kept with
         the session that got the task: the click goes to that session while it lives, even when another one ranks
         first now (that one gets the task from the menu). A text for a live session's

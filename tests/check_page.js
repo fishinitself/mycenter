@@ -447,6 +447,8 @@ if (unknown.length) { console.error("Settings fields with no entry in mycenter/s
 {
   const FRAGMENTS = new Set([
     "checkNow", "checkNever", "checkFailed",
+    // #88: a small tag after a row's title
+    "rsAgainShort",
     // RAD-19: after a source's name in the ↻'s tip
   "plFiles", "wsExNoBranch",
   "ago", "appNeeds", "builds", "byDefault", "calAnswer", "calNow", "calOrg", "ccCtxCheck", "ccCtxErr", "ccCtxField",

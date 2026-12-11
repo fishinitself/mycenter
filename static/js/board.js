@@ -381,7 +381,8 @@ function renderTurn(ss) {
   const hand = s => { const k = "t:" + s.via.sig; if (RS_FLIGHT.has(k)) return; RS_FLIGHT.add(k);
     Promise.resolve(s.via.ask(s.entry.id)).then(ok => { if (ok === true) { rsSent(k, s.entry.id); box.dataset.sig = ""; renderTurn(ss); goTo(s); } }).finally(() => RS_FLIGHT.delete(k)); };
   box.replaceChildren(...(rows.length ? rows.map(([s, name, age, q, obj, can]) => el("div", {class: "tr-row" + (obj ? " tr-obj" : ""),
-    title: q || null, onclick: ev => can === 1 && isCmd(ev) ? hand(s) : goTo(s)},
+    title: q || null, onclick: ev => can === 1 && isCmd(ev) ? hand(s) : goTo(s),
+    tabindex: 0, onkeydown: ev => { if (ev.key === "Enter" && ev.target === ev.currentTarget) { ev.preventDefault(); can === 1 && isCmd(ev) ? hand(s) : goTo(s); } }},
     el("span", {class: "dot"}), el("span", {class: "tr-n", text: name}),
     el("span", {class: "tr-t"}, can === 1 ? el("button", {class: "rs-hand", text: t("rsHand"), title: t("rsTipHand", name, CMD), onclick: ev => { ev.stopPropagation(); hand(s); }})
       : can === 2 ? el("span", {class: "rs-handed", text: t("rsHanded"), title: t("rsHandedTip", name)}) : null, age),
