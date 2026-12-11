@@ -950,7 +950,9 @@ RAD-11g. A row is one line: the action's icon, the key, the title and the age, a
         tab is queued and typed in once its input box is free: the page says it is queued, and that it went in when it
         has. A meeting is joined instead. Where there is nowhere to go (a done row with no live session, a
         meeting with no link) the click opens the menu. A right click, or the ⋯ that shows on hover, opens its menu:
-        what the row wants and why in words on top, then its whole title and who said what (each cut at two lines),
+        what the row wants and why in words on top (a row in work: which session has it, that there is nothing for me,
+        and what that session waits for, from its recap), then its whole title, its key with its news, and who said
+        what, one fact a line (each cut at two lines),
         then its items (RAD-11c): open it; each of its sessions in one line (→ go there, ↻ resume it; "Hand over" at the
         line's end); a new session; snooze in one line as on a card (CARD-15) and seen; and "Not right…", which holds
         the rules for items like it and "Why is it here?". The key opens the object; the title is no link. A faded row (done, seen) is the same,

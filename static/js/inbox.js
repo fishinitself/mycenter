@@ -412,9 +412,11 @@ function rsWhyLine(o) {  // RAD-11g: what the row wants and why, in words, on to
     : a === "mypr" && o.ready ? "rsWhy_ready" : a === "review" && o.again ? "rsWhy_review_again" : "rsWhy_" + a;
   const said = !o.faded && o.checked && o.checked.why && ((o.checked.new_task ? t("rsWhy_task_mail") + ": " : "") + o.checked.why);  // RAD-5: the model's own words; RAD-2 task_mail
   // a faded row (RAD-7) says what became of it, not what it wanted
-  const text = o.inWork ? t("rsWhy_work") : o.inOthers && o.aside ? o.aside : o.faded === "later" ? t("rsWhy_later", new Date(o.until * 1000).toLocaleString(LANG, {weekday: "short", hour: "2-digit", minute: "2-digit"})) : o.faded === "dropped" ? "✦ " + t("rsWhy_dropped", (o.checked && o.checked.why) || "") : o.faded ? t(o.faded === "seen" ? "rsWhy_seen" : "rsWhy_done") : said ? "✦ " + said : t(why);
-  return el("div", {class: "cm-head rs-why a-" + a}, el("div", {class: "rs-why-act"}, icon(ACT_ICON[a]), " " + t("rsAct_" + a)),
-    el("div", {text, title: said ? t("rsChecked") : null}));
+  // In work: whose it is and what that session waits for (its recap), so it is plain there is nothing for me
+  const by = o.inWork && rsSession(o), next = by && typeof RECAPS !== "undefined" && (RECAPS.get(by.entry.id) || {}).next;
+  const text = o.inWork ? (by ? t("rsWhy_workBy", rsSesName(by)) : t("rsWhy_work")) : o.inOthers && o.aside ? o.aside : o.faded === "later" ? t("rsWhy_later", new Date(o.until * 1000).toLocaleString(LANG, {weekday: "short", hour: "2-digit", minute: "2-digit"})) : o.faded === "dropped" ? "✦ " + t("rsWhy_dropped", (o.checked && o.checked.why) || "") : o.faded ? t(o.faded === "seen" ? "rsWhy_seen" : "rsWhy_done") : said ? "✦ " + said : t(why);
+  return el("div", {class: "cm-head rs-why a-" + a}, el("div", {class: "rs-why-act"}, icon(ACT_ICON[a]), " " + t("rsAct_" + a) + (o.inWork ? " · " + t("rsWorkTail") : "")),
+    el("div", {text, title: said ? t("rsChecked") : null}), next ? el("div", {class: "rs-why-next"}, recapMark("rcNext"), next) : null);
 }
 // RAD-10d: the legend above the strip: each action with its count; a click shows only it (legendPick, as the map's legend)
 let RS_HIDE = new Set();
@@ -456,7 +458,8 @@ function rsMenu(o, row) {
   const ctx = {again: actionOf(o) === "review" && !!o.again};  // W-3: what the row says goes with the task
   const open = () => { window.open(o.url, "_blank"); o.seen && o.seen(); };
   const g = rsTarget(o), guess = g.act === "guess" ? [g.s] : [];
-  const ses = o.faded ? [] : [...guess, ...(c.sessions || []).filter(s => !guess.some(x => x.sid === s.sid))].slice(0, 3);
+  const mine = s => s.sid === o.sid ? 0 : 1;  // the session the row is in work with comes first
+  const ses = o.faded ? [] : [...guess, ...(c.sessions || []).filter(s => !guess.some(x => x.sid === s.sid)).sort((a, b) => mine(a) - mine(b))].slice(0, 3);
   // the row's who and why, one fact a line (its parts were joined with ·); news marked; "waits for me" is said above
   const facts = [...new Set([o.key !== rsKey(o) ? o.key : "", ...String(o.sub || "").split(" · ")].map(x => x.trim()).filter(Boolean))]
     .filter(x => x !== t("cat_me"));
@@ -465,7 +468,11 @@ function rsMenu(o, row) {
     c.ask ? el("button", {class: "cm-pick", onclick: ev => { ev.stopPropagation(); closeChipMenu(true); rsHand(o, s, ctx); }},
       t("rsHand"), handTo(g, s) ? el("span", {class: "cm-key", text: " " + t("cmdClick", CMD)}) : null) : null);
   chipMenu(row, [rsWhyLine(o), el("div", {class: "cm-head rs-what"}, el("div", {class: "rs-what-t", text: o.title || ""}),
-      ...facts.map((x, i) => el("div", {class: "rs-what-m" + (/^●/.test(x) ? " news" : "") + (!i && x === o.key ? " key" : ""), text: x}))),
+      // the key and the news on one line; then a fact a line, "label: value" with the label quiet
+      el("div", {class: "rs-what-m"}, ...[facts.find(x => x === o.key), ...facts.filter(x => /^●/.test(x))].filter(Boolean)
+        .flatMap((x, i) => [i ? " · " : "", el("span", {class: /^●/.test(x) ? "news" : "key", text: x})])),
+      ...facts.filter(x => x !== o.key && !/^●/.test(x)).map(x => { const m = x.match(/^([^:]{2,32}):\s+(.+)$/);
+        return el("div", {class: "rs-what-m"}, ...(m ? [el("span", {class: "lbl", text: m[1] + ": "}), m[2]] : [x])); })),
     g.act === "guess" ? t("rsGuessWhy", g.via.title || "", name(g.s)) : null,
     c.join ? [t("calJoin"), () => window.open(c.join, "_blank")] : null, c.web ? [t("calOutlook"), () => window.open(c.web, "_blank")] : null,
     o.url && c.open ? [t(c.open), open] : null, "-",
