@@ -191,6 +191,10 @@ try {
     rsMenu({kind: "mail", action: "message", key: null, url: "u", title: "A long subject", sub: "Ann: hello", m: {}}, r);
     out.push([...document.querySelectorAll(".cm-menu .cm-head")].map(x => x.textContent).pop()); closeChipMenu(); r.remove(); k.remove();
     return out.join("|"); })()`, "quiet rows");
+  // ... and the platform's merge check is not said twice when "Waiting for" names the people
+  const twice = await ev(`(() => { const r = (codes) => rowReasons({reasons: codes.map(code => ({code, text: "x must approve", who: ["x"]}))}).map(r => r.code).join("+");
+    return [r(["threads", "merge_check", "waiting"]), r(["merge_check"])].join("|"); })()`, "merge check once");
+  if (twice !== "threads+waiting|merge_check") errors.push("merge check once (RAD-11g): " + twice);
   if (quiet !== "|icon rs-dots|0|1|A long subjectAnn: hello") errors.push("quiet rows (RAD-11g): " + quiet);
   // RAD-11g: a task handed over is remembered with its session: a later click goes to that one, though another one now
   // ranks first; with that one gone, the best one is handed the task
