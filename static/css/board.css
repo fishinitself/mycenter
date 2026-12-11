@@ -1048,6 +1048,15 @@ a.rs-title:hover { text-decoration: underline; }
 .rs-why-act { color: var(--k); font-size: 10.5px; font-weight: 600; text-transform: uppercase; letter-spacing: .06em; margin-bottom: 2px; }
 .rs-why-act svg.ic { width: 11px; height: 11px; vertical-align: -1px; }
 .rs-menu .rs-why + .cm-head { padding-top: 0; }
+/* #145: the object in two short parts: its title, then who and why, each cut at two lines */
+.rs-what-t { color: var(--fg); font-weight: 600; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.rs-what-m.news { color: var(--busy); } .rs-what-m.key { font-variant-numeric: tabular-nums; }
+.cm-menu button:focus:not(:focus-visible) { outline: none; }
+.rs-what-m { margin-top: 2px; padding-left: 9px; text-indent: -9px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+/* a session in one line: go there, and Hand over at its end */
+.cm-menu .cm-ses { display: flex; align-items: center; gap: 6px; padding-right: 6px; }
+.cm-menu .cm-ses .cm-item { flex: 1; min-width: 0; }
+.cm-menu .cm-ses .cm-pick { flex: none; white-space: nowrap; }
 /* RAD-10d: the legend: each action; a click shows only it, as in Grafana and the map's legend */
 .rs-legend { display: flex; flex-wrap: wrap; gap: 0 2px; margin: 8px 0 0; padding-top: 6px; border-top: 1px solid var(--line); }
 .rs-legend:empty { display: none; }
