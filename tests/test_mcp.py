@@ -719,6 +719,14 @@ class Radar(unittest.TestCase):  # RAD-14, MCP-7: the top is decided once; the t
             recaps._cache["s-other"]["waits"] = "user"  # #133: the session asks me: in work too, the session in Your turn says so
             r = self.r.top(f(pr("b", "s-other")), {}, {}, {}, {}, now, {}, in_work=recaps.in_work)
             self.assertEqual(([e["ref"] for e in r["top"]], [e["ref"] for e in r["work"]]), ([], ["pr:b"]))
+        # #146: what the session did itself (its commits, a build they passed, my own approval) is no news for it
+        ev = lambda code, ago, **k: {"code": code, "ts": now - ago, **k}
+        with mock.patch.dict(recaps._cache, {"s-other": {"sig": "1", "waits": "other", "at": now - 600}}), mock.patch.dict(recaps._live_sig, {"s-other": "2"}):
+            for evs, where in (([ev("ev_commits", 60), ev("ev_ci_success", 30), ev("ev_category", 20), ev("ev_approved", 10, mine=True)], "work"),
+                               ([ev("ev_comments", 1200), ev("ev_commits", 60)], "work"), ([ev("ev_ci_failed", 30)], "top"),
+                               ([ev("ev_comments", 30)], "top"), ([ev("ev_changes", 30)], "top"), ([], "work")):
+                r = self.r.top(f({**pr("b", "s-other"), "updated": now - 10, "events": evs}), {}, {}, {}, {}, now, {}, in_work=recaps.in_work)
+                self.assertEqual([k for k in ("top", "work") if r[k]], [where], evs)
         r = self.r.top(f(pr("b", "s-other")), {}, {}, {}, {}, now, {})  # no word from the recaps: on the top
         self.assertEqual(([e["ref"] for e in r["top"]], r["work"]), (["pr:b"], []))
 
