@@ -198,12 +198,12 @@ try {
     const r = rsRow(o); $("lNeeds").prepend(r); r.focus();
     // the focus shows what the pointer would (a script's focus is not :focus-visible: the rule itself is looked for)
     const rule = [...document.styleSheets].flatMap(s => { try { return [...s.cssRules]; } catch (_) { return []; } }).some(x => (x.selectorText || "").includes(".rs-row:focus-visible .rs-hover"));
-    const shows = (rule ? "flex" : "no rule") + "/" + r.querySelector(".rs-again").textContent;
+    const shows = (rule ? "flex" : "no rule") + "/" + !r.querySelector(".rs-again");
     const k = (key, x = {}) => r.dispatchEvent(new KeyboardEvent("keydown", {key, bubbles: true, ...x}));
     k("Enter"); k("Enter", {metaKey: true}); await new Promise(res => setTimeout(res, 30)); k("F10", {shiftKey: true});
     const menu = !!document.querySelector(".rs-menu"); closeChipMenu(); r.remove(); RS_SENT.delete("kb:9"); openSession = os;
     return [document.activeElement === document.body || !r.isConnected, shows, calls.join(","), menu].join("|"); })()`, "keyboard");
-  const wantKeys = await ev(`"true|flex/" + t("rsAgainShort") + "|go a,ask a,go a|true"`, "k");
+  const wantKeys = await ev(`"true|flex/true|go a,ask a,go a|true"`, "k");
   if (keys !== wantKeys) errors.push("keyboard (#88, RAD-11g): " + keys + ", expected " + wantKeys);
   // ... and the platform's merge check is not said twice when "Waiting for" names the people
   const twice = await ev(`(() => { const r = (codes) => rowReasons({reasons: codes.map(code => ({code, text: "x must approve", who: ["x"]}))}).map(r => r.code).join("+");

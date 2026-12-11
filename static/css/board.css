@@ -1375,7 +1375,7 @@ a.rs-title:hover { text-decoration: underline; }
 .rs-row .rs-to { pointer-events: none; min-width: 0; font-size: 11.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--primary); }
 .rs-row:is(:hover, :focus-visible) .rs-title { -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - var(--to, -14px) - 14px), transparent calc(100% - var(--to, -14px)));
   mask-image: linear-gradient(90deg, #000 calc(100% - var(--to, -14px) - 14px), transparent calc(100% - var(--to, -14px))); }
-.rs-row:is(:hover, :focus-visible):has(.rs-hover > *) .rs-title ~ :is(.rs-again, .rs-ses) { visibility: hidden; }
+.rs-row:is(:hover, :focus-visible):has(.rs-hover > *) .rs-title ~ .rs-ses { visibility: hidden; }
 .rs-row .rs-to.unsure { color: var(--muted); }
 .cm-menu .cm-colors .sw { width: 16px; height: 16px; border-radius: 50%; border: 2px solid transparent; cursor: pointer; padding: 0; }
 .cm-menu .cm-colors .sw.on { border-color: var(--fg); }
@@ -1591,7 +1591,6 @@ a.rs-title:hover { text-decoration: underline; }
 .at-pointer { position: fixed; width: 0; height: 0; pointer-events: none; }  /* where a card's menu opens: the click */
 .arch-more { grid-column: 1 / -1; justify-self: center; margin: 6px 0; }  /* the archive's next hundred */
 /* RAD-2 review_again: a review that came back to me */
-.rs-row .rs-again { flex: none; color: var(--me); font-weight: 600; font-size: 11px; margin-left: 2px; }
 /* S-15: tasks that did not reach their session: a mark in the warning color, a button */
 .al.al-strand { border: 0; background: none; padding: 0 2px; font: inherit; color: var(--me); cursor: pointer; display: inline-flex; align-items: center; gap: 2px; }
 .al.al-strand .ic { width: 13px; height: 13px; }
