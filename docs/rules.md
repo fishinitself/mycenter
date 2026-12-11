@@ -953,6 +953,11 @@ RAD-11g. A row is one line: the action's icon, the key, the title and the age. W
         what the row wants and why in words on top, then who said what, then its items (RAD-11c), snooze in one line
         as on a card (CARD-15). The key and the title's link open the object. A faded row (done, seen) is the same,
         dimmed.
+RAD-11h. A refresh does not take the page from under the user's hands. A row's open menu outlives it: it stays where it
+        is, and belongs to the same object's new row; it closes when the object leaves. Scrolling the Radar takes the
+        menu along with its row. The focus goes into a menu when it opens (arrows move in it, Tab leaves it) and back
+        to what opened it on Escape or a pick; a focused button of the Radar keeps the focus over a refresh. Nothing in
+        a row moves under the pointer: where its click goes shows over the title's end.
 RAD-11a. The same words for every source: the action and its reasons come from one dictionary ("Answer", "Review",
         "red checks"); the source is only a small mark (its icon and name), never a layout of its own.
 RAD-11b. The same time everywhere: an age as "5 min", "3 h", "2 d"; an item bound to a time shows the time ("in 10

@@ -817,6 +817,49 @@ try {
     renderTurn(WAITING);
     return (rows.join() === want || rows.join()) + "|" + n + "|" + empty; })()`, "your turn");
   if (turn !== "true|3|true") errors.push("your turn (PANE-3): " + turn);
+  {
+  // RAD-11h (#86): a row's menu and the keyboard's focus outlive a refresh. Real keys, the page's own refresh running.
+  const key = async (k, code) => { for (const type of ["keyDown", "keyUp"]) await cmd("Input.dispatchKeyEvent", {type, key: k, code: k, windowsVirtualKeyCode: code, ...(k === "Enter" && type === "keyDown" ? {text: "\r"} : {})}); await sleep(60); };
+  const redraw = "renderInbox(); refresh.local = false; await refresh(); await new Promise(r => setTimeout(r, 120));";
+  const menuState = `(() => { const m = document.querySelector(".cm-menu"), a = document.activeElement, on = document.querySelector(".rs-row.on");
+    return [m ? "open" : "closed", m && m.contains(a) ? "in:" + a.textContent.slice(0, 20) : a.closest(".rs-row") ? a.className + "@" + a.closest(".rs-row").querySelector(".rs-title").textContent : a.tagName,
+      on ? on.querySelector(".rs-title").textContent : "-"].join("|"); })()`;
+  await ev(`(() => { window.ROWS0 = inboxNeeds; const now = Date.now() / 1000; window.OPENED = [];
+    window.MENUROWS = ["First", "Second", ...Array.from({length: 40}, (_, i) => "More " + i)].map((x, i) => ({did: "d" + i, dsig: "1", rk: "d" + i, key: "", title: x, sub: "", kind: "mail", at: now - 600 - i, m: {}}));
+    inboxNeeds = () => MENUROWS; renderInbox();
+    document.querySelectorAll(".rs-row .rs-dots")[1].focus(); })()`, "rows for the menu");
+  const held = {};
+  await ev(`(async () => { ${redraw} })()`, "redraw"); held.focusKept = await ev(menuState, "menu state");
+  await ev(`document.querySelectorAll(".rs-row .rs-dots")[1].focus()`, "focus");
+  await key("Enter", 13); held.opened = await ev(menuState, "menu state");
+  await key("ArrowDown", 40); await key("ArrowUp", 38); held.arrows = await ev(menuState, "menu state");
+  await ev(`(async () => { MENUROWS.unshift({...MENUROWS[0], did: "dn", rk: "dn", title: "New", at: Date.now() / 1000}); ${redraw} ${redraw} })()`, "redraw"); held.redrawn = await ev(menuState, "menu state");
+  await key("Escape", 27); held.escaped = await ev(menuState, "menu state");
+  await key("Enter", 13);
+  const gap = `(() => { const m = document.querySelector(".cm-menu"), r = document.querySelector(".rs-row.on"); if (!m || !r) return null; const a = m.getBoundingClientRect(), b = r.getBoundingClientRect(); return Math.round(Math.min(Math.abs(a.top - b.bottom), Math.abs(b.top - a.bottom))); })()`;
+  await ev(`(async () => { let n = document.querySelector(".rs-row.on"); while (n && !(n.scrollHeight > n.clientHeight + 2 && /auto|scroll/.test(getComputedStyle(n).overflowY))) n = n.parentElement;
+    (n || document.scrollingElement).scrollTop += 12; await new Promise(r => setTimeout(r, 150)); })()`, "scroll");
+  held.scrolled = await ev(menuState, "menu state") + "|" + await ev(gap, "gap");
+  await ev(`(async () => { MENUROWS.splice(MENUROWS.findIndex(x => x.title === "Second"), 1); ${redraw} })()`, "redraw"); held.gone = (await ev(menuState, "menu state")).split("|")[0];
+  // the row's text does not move under the pointer
+  const at = await ev(`(() => { const r = document.querySelector(".rs-row").getBoundingClientRect(); return [r.left + 60, r.top + 8]; })()`, "row");
+  const width = `document.querySelector(".rs-row .rs-title").getBoundingClientRect().width`;
+  await cmd("Input.dispatchMouseEvent", {type: "mouseMoved", x: 5, y: 5}); await sleep(100); 
+  await ev(`MENUROWS.forEach(o => o.m = {fresh: () => {}}); renderInbox()`, "a row that says where its click goes"); const w1 = await ev(width, "width");
+  await cmd("Input.dispatchMouseEvent", {type: "mouseMoved", x: at[0], y: at[1]}); await sleep(200);
+  held.hover = [w1, await ev(width, "width"), await ev(`getComputedStyle(document.querySelector(".rs-row:hover .rs-to")).display !== "none"`, "where a click goes")].join();
+  if (process.env.MENU30) {  // by hand: half a minute of the page's own refresh, the sources' reads with it
+    await ev(`document.querySelectorAll(".rs-row .rs-dots")[1].focus()`, "focus"); await key("Enter", 13); await sleep(32000);
+    held.after30 = await ev(menuState, "menu state");
+  }
+  await ev(`closeChipMenu(); inboxNeeds = ROWS0; renderInbox()`, "rows back");
+  const item1 = (held.opened || "").split("|")[1];
+  const wantMenus = {focusKept: "closed|icon rs-dots@Second|-", opened: `open|${item1}|Second`, arrows: `open|${item1}|Second`, redrawn: `open|${item1}|Second`,
+    escaped: "closed|icon rs-dots@Second|-", scrolled: `open|${item1}|Second|4`, gone: "closed", hover: [w1, w1, true].join(), ...(held.after30 ? {after30: held.after30.replace(/^closed/, "open (30 s)")} : {})};
+  if (!/^in:/.test(item1)) errors.push("menu: the focus is not in it: " + held.opened);
+  for (const k of Object.keys(wantMenus)) if (held[k] !== wantMenus[k]) errors.push(`menu (RAD-11h) ${k}: ${held[k]}, expected ${wantMenus[k]}`);
+  if (process.env.MENU30) console.log("after 30 s: " + held.after30);
+  }
   const tabs = await ev("openSettings().then(() => SCHEMA.map(x => x.tab))", "open settings") || [];
   if (tabs.length < 5) errors.push("settings tabs: " + JSON.stringify(tabs));
   for (const tab of tabs) { await ev(`STAB = ${JSON.stringify(tab)}; drawSettings()`, "settings tab " + tab); await sleep(150); }

@@ -682,7 +682,7 @@ async function refresh() {
     } else {
       syncKids(box, want);
     }
-    if (CHIP_MENU && !CHIP_MENU.anchor.isConnected) closeChipMenu();  // its chip was drawn again: no menu left hanging
+    keepMenu();  // its chip was drawn again: the menu is the new one's, or none left hanging
     if (VIEW !== "map") cardHeights(box);
     fitCards();  // CARD-17: an open card's height holds while its session writes on
     opsPaint();  // the steps on the placeholders, and a closing session's card dimmed again after drawing
