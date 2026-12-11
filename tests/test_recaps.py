@@ -26,18 +26,36 @@ class Due(unittest.TestCase):
 
 
 class Tail(unittest.TestCase):
-    """REC-2: the model reads my prompts and the session's texts, not tools nor side chains."""
+    """REC-2: the model reads my prompts, the session's texts and what its tools did in its own words: no commands, no
+    results, no side chains."""
+    def read(self, recs):
+        with tempfile.NamedTemporaryFile("w", suffix=".jsonl", delete=False) as f:
+            f.write("\n".join(json.dumps(r) for r in recs))
+        try:
+            return recaps.tail(f.name)
+        finally:
+            os.remove(f.name)
+
+    def test_work_without_words(self):
+        def tool(name, **inp):
+            return {"type": "assistant", "message": {"content": [{"type": "tool_use", "id": name, "name": name, "input": inp}]}}
+        text = self.read([{"type": "user", "message": {"content": "fix it"}},
+                          tool("Read", file_path="/x/secret.py"), tool("Bash", command="run --key k1", description="Run the tests"),
+                          tool("Bash", command="run --key k1", description="Run the tests"), tool("Edit", file_path="/x/a.py", new_string="body"),
+                          {"type": "user", "message": {"content": [{"type": "tool_result", "tool_use_id": "Edit", "content": "secret output"}]}},
+                          {"type": "assistant", "message": {"content": [{"type": "text", "text": "Passes."}]}},
+                          tool("Write", file_path="/x/Edit"), tool("Edit", file_path="/x/b.py"), tool("Bash", command="gh pr create", description="Open the PR")])
+        self.assertEqual(text, "User: fix it\n\nClaude did: Run the tests; Edit a.py\n\nClaude: Passes.\n\nClaude did: Edit b.py\n\n"
+                         "Claude is doing now, not finished: Write Edit; Open the PR")
+        long = recaps._did_line([(i, f"step {i}") for i in range(500)])
+        self.assertTrue(len(long) < 900 and long.endswith("step 499"))  # a long work: its latest
+
     def test_reads(self):
         recs = [{"type": "user", "message": {"content": "fix the radar click"}},
                 {"type": "assistant", "message": {"content": [{"type": "text", "text": "Done, PR 407."}, {"type": "tool_use", "name": "Bash"}]}},
                 {"type": "user", "message": {"content": [{"type": "tool_result", "content": "secret output"}]}},
                 {"type": "assistant", "isSidechain": True, "message": {"content": [{"type": "text", "text": "agent words"}]}}]
-        with tempfile.NamedTemporaryFile("w", suffix=".jsonl", delete=False) as f:
-            f.write("\n".join(json.dumps(r) for r in recs))
-        try:
-            text = recaps.tail(f.name)
-        finally:
-            os.remove(f.name)
+        text = self.read(recs)
         self.assertEqual(text, "User: fix the radar click\n\nClaude: Done, PR 407.")
 
 
@@ -78,6 +96,28 @@ class Feed(unittest.TestCase):
         self.assertEqual([x["sid"] for x in got], ["a", "b"])  # REC-4: one entry per session, the new one on top
         self.assertEqual((got[0]["done"], [y["done"] for y in got[0]["earlier"]]), ("feed", ["PR 407"]))  # its earlier step kept
         self.assertIn("Its last recap", recaps.prompt([({"first": "x", "text": "y"}, recaps._cache["a"])], "English"))
+
+    def test_one_step_once(self):
+        """REC-4: a recap that says the same was done is not a new step; all the steps kept are shown."""
+        def say(done, next_="n"):
+            recaps._pending["a"] = {"sig": next_, "path": "p", "first": "", "name": "A"}
+            self.run_with(json.dumps({"items": [{"id": 1, "task": "t", "done": done, "next": next_, "waits": "none"}]}))
+        say("Tests pass.", "ask"); first = recaps._feed[-1]["at"]
+        recaps._feed.append({"sid": "b", "name": "B", "task": "", "done": "Tests pass.", "next": "", "at": first})
+        say("tests  pass", "open the PR")
+        self.assertEqual([x["sid"] for x in recaps._feed], ["b", "a"])  # in place of the last one, on top
+        got = recaps.items([])[0]
+        self.assertEqual((got["next"], got["earlier"], got["since"]), ("open the PR", [], first))
+        for i in range(12):
+            say(f"step {i}")
+        self.assertEqual(len(recaps.items([])[0]["earlier"]), 12)  # no limit of its own
+        self.assertEqual(recaps.items([])[0]["earlier"][-1]["at"], first)
+        say("step 3"); self.assertEqual(recaps.items([])[0]["earlier"][0]["done"], "step 11")  # said long ago, not last: a step
+        # repeats kept from before: shown once, at the time of the first
+        now = time.time()
+        recaps._feed[:] = [{"sid": "a", "done": d, "at": now - 100 + i} for i, d in enumerate(["x", "x", "y", "y", "z", "z"])]
+        got = recaps.items([])[0]
+        self.assertEqual((got["done"], [(y["done"], round(y["at"] - now)) for y in got["earlier"]]), ("z", [("y", -98), ("x", -100)]))
 
     def test_waits(self):
         """REC-6: whom the session waits for comes with the recap; anything else is no word."""

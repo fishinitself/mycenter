@@ -1024,7 +1024,8 @@ REC-1. The Recaps pane (PANE-1; called the sessions feed before): what the sessi
 REC-2. A live session is recapped when its turn has ended and it has said something new (a new text or a new prompt)
        since its last recap, at most once in five minutes; but at once when its last recap said it waits for me (REC-6):
        I answered, and a recap asking for what is done must not stay on top. The model reads its first prompt, the end of its
-       conversation (my prompts and its texts, no tools) and its last recap. Several sessions go in one call, in the
+       conversation (my prompts, its texts and, between them, what its tool calls did, in the words it gave them: no
+       commands, no results) and its last recap: a session often works for long without a word. Several sessions go in one call, in the
        background; a failed call is tried again when the session next says something new.
 REC-3. The recaps are their own pane (PANE-1), with its title; the handles set its size (PANE-6). It is in time, newest on top, and keeps seven days: one entry per session, its newest
        recap, with when, the session's name and color, and the three lines; each entry looks as a session card does (its
@@ -1061,7 +1062,11 @@ REC-7. On the Radar, a pull request (mine or one I review) that a live session w
        pull request has news after the recap (a new comment, a failed build): the session has not taken that in.
 REC-4. A new recap of a session replaces its entry and takes it to the top: one session does not fill the feed. The
        entry keeps its earlier steps (when, what was done): "+N" opens them, so how the work went is still there. Open,
-       they are a time line: the times in a column of their own, each step one line cut with … (the whole in its tip).
+       they are a time line: the times in a column of their own, each step one line cut with … (the whole in
+       its tip). All the steps the feed keeps are there, a long history folded: up to eight steps are all shown, under
+       their days; of more, the latest day's eight (its "+N" shows the rest of it), and each earlier day is one line with
+       its count, which opens it. A recap that says the same was done as the session's last one
+       is not a new step: it takes that one's place.
 REC-8. The Recaps pane follows the sessions: the entry of the session of the terminal's current tab is framed as its
        card is (a lighter frame while the terminal is not in front), and while the terminal is in front the other
        entries fade, as the other cards do: the page shows through them (back to normal under the mouse). No such session, nothing is marked.

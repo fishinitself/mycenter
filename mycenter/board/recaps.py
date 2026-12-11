@@ -12,10 +12,10 @@ from mycenter.sessions import core
 from mycenter.settings import config, i18n
 
 PATH = os.path.join(config.DATA, "recaps.json")
-TIMEOUT, BATCH, GAP, TAIL, KEEP, FEED_DAYS, FEED_MAX, EARLIER = 180, 4, 300, 6000, 14 * 86400, 7, 300, 8
+TIMEOUT, BATCH, GAP, TAIL, KEEP, FEED_DAYS, FEED_MAX = 180, 4, 300, 6000, 14 * 86400, 7, 300
 _lock = threading.Lock()
 _cache: dict = {}    # sid -> its last recap {"sig", "task", "done", "next", "at"}
-_feed: list = []     # the feed, oldest first: {"sid", "name", "task", "done", "next", "at"}
+_feed: list = []     # the feed, oldest first: {"sid", "name", "task", "done", "next", "at"[, "since"]}
 _pending: dict = {}  # sid -> {"sig", "path", "first"}
 _state = {"loaded": False, "error": "", "version": 0}
 _live_sig: dict = {}  # sid -> what its recap would be of now (REC-7: is its recap fresh)
@@ -94,9 +94,33 @@ def note(live, index):
         _wake.set()
 
 
+def _did(content):
+    """What Claude's tool calls of a message did, in the words it gave them (a call's description; the file's name for an
+    edit); never their commands nor results: [(the call's id, words)]."""
+    out = []
+    for b in content if isinstance(content, list) else []:
+        inp = b.get("input") if isinstance(b, dict) and b.get("type") == "tool_use" else None
+        if not isinstance(inp, dict):
+            continue
+        if isinstance(inp.get("description"), str) and inp["description"].strip():
+            out.append((b.get("id"), re.sub(r"\s+", " ", inp["description"]).strip()[:100]))
+        elif b.get("name") in ("Edit", "Write", "NotebookEdit"):
+            path = inp.get("file_path") or inp.get("notebook_path")
+            if isinstance(path, str) and path:
+                out.append((b.get("id"), b["name"] + " " + os.path.basename(path)[:80]))
+    return out
+
+
+def _did_line(calls, chars=800, head="Claude did: "):
+    """One line of what was done between two texts, oldest first; of a long work, its latest."""
+    steps = [x for i, (_, x) in enumerate(calls) if not i or x != calls[i - 1][1]]
+    text = "; ".join(steps)
+    return head + (text if len(text) <= chars else "…" + text[-chars:])
+
+
 def tail(path, chars=TAIL):
-    """The end of a session's conversation as text: the user's prompts and Claude's texts, newest last, about chars
-    long (tools, their results and side chains left out)."""
+    """The end of a session's conversation as text: the user's prompts, Claude's texts and, between them, what its tool
+    calls did in its own words, newest last, about chars long (commands, results and side chains left out)."""
     try:
         with open(path, "rb") as f:
             f.seek(0, 2)
@@ -104,7 +128,9 @@ def tail(path, chars=TAIL):
             raw = f.read().decode("utf-8", "replace").splitlines()
     except OSError:
         return ""
-    out = []
+    out: list = []
+    did: list = []
+    ended = set()  # the calls that gave their result: the others still run
     for line in raw:
         try:
             rec = json.loads(line)
@@ -112,12 +138,28 @@ def tail(path, chars=TAIL):
             continue
         if rec.get("isSidechain"):
             continue
+        if rec.get("type") == "user":
+            got = rec.get("message", {}).get("content")
+            ended.update(b.get("tool_use_id") for b in (got if isinstance(got, list) else []) if isinstance(b, dict))
         if rec.get("type") == "user" and core._is_human(rec):
+            if did:
+                out.append(_did_line(did))
+                did = []
             out.append("User: " + core._text_of(rec.get("message", {}).get("content")).strip())
         elif rec.get("type") == "assistant":
-            t = core._text_of(rec.get("message", {}).get("content")).strip()
+            content = rec.get("message", {}).get("content")
+            t = core._text_of(content).strip()
             if t:
+                if did:
+                    out.append(_did_line(did))
+                    did = []
                 out.append("Claude: " + t)
+            did += _did(content)
+    over = [x for x in did if x[0] in ended]
+    if over:
+        out.append(_did_line(over))
+    if len(over) < len(did):
+        out.append(_did_line([x for x in did if x[0] not in ended], head="Claude is doing now, not finished: "))
     text = "\n\n".join(re.sub(r"\n{3,}", "\n\n", x) for x in out)
     return text[-chars:]
 
@@ -130,7 +172,8 @@ def prompt(batch, lang):
         parts.append(f"=== Session {i}\nIts first prompt: {first}\n{was}The end of its conversation:\n{a['text']}")
     return ("Below are coding sessions of a person, the user, with an AI assistant. For each, write a recap in three short "
             f"lines, in {lang}: \"task\" — what the session works on (a few words, name the issue or PR if there is one); "
-            "\"done\" — what was done lately; \"next\" — what is left, or what the session waits for from the user. Each line "
+            "\"done\" — what the session did since its last recap (lately, when it has none), work it is still at too, "
+            "as begun, not as done; when nothing at all was done since, the last recap's done, word for word; \"next\" — what is left, or what the session waits for from the user. Each line "
             "at most 15 words, plain words, no lists. And \"waits\": whom the session waits for now — \"user\" when it asks the "
             "user something or waits for their decision, answer or OK; \"other\" when it waits for something else (tests, a "
             "build, a reviewer or another person, an agent, a release); \"none\" when its work is done and nothing is pending.\n"
@@ -148,6 +191,22 @@ def run_once(ask=None):
                 _pending.pop(sid, None)
         return 0
     return _recap(todo, model, ask)
+
+
+def _same(a, b):
+    """REC-4: two recaps tell of one step: the same done, case, spaces and the end's punctuation aside."""
+    x, y = (re.sub(r"\s+", " ", v.get("done") or "").strip().rstrip(".!…").lower() for v in (a, b))
+    return x == y
+
+
+def _add(entry):
+    """REC-4: a new entry of the feed; one that tells of the session's last step again takes its place, with the time of
+    the first (since)."""
+    i = next((i for i in range(len(_feed) - 1, -1, -1) if _feed[i].get("sid") == entry["sid"]), None)
+    if i is not None and _same(_feed[i], entry):
+        was = _feed.pop(i)
+        entry["since"] = was.get("since") or was.get("at")
+    _feed.append(entry)
 
 
 def _recap(todo, model, ask=None, purpose="recaps"):
@@ -175,7 +234,7 @@ def _recap(todo, model, ask=None, purpose="recaps"):
             r = {k: x[k].strip()[:200] for k in ("task", "done", "next")}
             r["waits"] = x.get("waits") if x.get("waits") in ("user", "other", "none") else ""  # REC-6
             _cache[sid] = {"sig": a["sig"], "at": now, **r}
-            _feed.append({"sid": sid, "name": a.get("name") or "", "at": now, **r})
+            _add({"sid": sid, "name": a.get("name") or "", "at": now, **r})
             n += 1
         _state["error"] = ""
         if n:
@@ -244,10 +303,11 @@ def version():
 
 def items(live):
     """REC-3, REC-4: the feed, one entry per session: its newest recap, newest first, with whether the session is live and
-    its earlier steps (when, what was done), newest first: [{sid, name, task, done, next, at, live, earlier}]."""
+    its earlier steps (when, what was done), newest first, one that repeats (written before _add) once: [{sid, name, task, done, next, at, live, earlier}]."""
     ids = {s["entry"].get("id") for s in live}
     since = time.time() - FEED_DAYS * 86400
     latest: dict = {}
+    last: dict = {}  # sid -> its step seen last, the next one in time
     with _lock:
         _load()
         for x in reversed(_feed):
@@ -256,8 +316,11 @@ def items(live):
             sid = x.get("sid")
             if sid not in latest:
                 latest[sid] = {**x, "live": sid in ids, "earlier": []}
-            elif len(latest[sid]["earlier"]) < EARLIER:
-                latest[sid]["earlier"].append({"at": x.get("at"), "done": x.get("done") or ""})
+            elif not _same(x, last[sid]):
+                latest[sid]["earlier"].append({"at": x.get("since") or x.get("at"), "done": x.get("done") or ""})
+            elif latest[sid]["earlier"]:
+                latest[sid]["earlier"][-1]["at"] = x.get("since") or x.get("at")  # the step's first time
+            last[sid] = x
     return list(latest.values())
 
 

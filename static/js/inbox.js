@@ -745,6 +745,29 @@ function renderInbox() {
 // session, its task, what was done, what is next), newest on top; "+N" opens its earlier steps. A click goes to the
 // session (a closed one is resumed), as a click on its card does (CARD-14)
 const RC_OPEN = new Set();
+const RC_DAYS = new Set();  // what was opened or folded by hand in an entry's steps: "<sid>|<the day's start>" and "…|more"
+const RC_FEW = 8;
+// REC-4: an entry's earlier steps by day: a few are all shown; of more, the latest day's few, the rest behind a line
+function recapSteps(x, hm, now, redraw) {
+  const days = [];
+  for (const y of x.earlier) {
+    let k = 0; while (y.at < rsDayStart(k, now)) k++;
+    if (!days.length || days[days.length - 1].k !== k) days.push({k, steps: []});
+    days[days.length - 1].steps.push(y);
+  }
+  const few = x.earlier.length <= RC_FEW;
+  const fold = (key, open, text, n) => el("button", {class: "rc-fold", "aria-expanded": String(open),
+    onclick: ev => { ev.stopPropagation(); if (RC_DAYS.has(key)) RC_DAYS.delete(key); else RC_DAYS.add(key); redraw(); }},
+    el("span", {class: "rc-ar", text: open ? "▾" : "▸"}), text, n ? el("span", {class: "n", text: n}) : null);
+  return el("div", {class: "rc-earlier"}, ...days.flatMap((d, i) => {
+    const key = x.sid + "|" + rsDayStart(d.k, now), open = (few || !i) !== RC_DAYS.has(key), all = few || i > 0 || RC_DAYS.has(key + "|more");
+    const rest = d.steps.length - RC_FEW;
+    return [i || d.k ? fold(key, open, rsDay(d.k, now), d.steps.length) : null,
+      ...(open || (!i && !d.k) ? (all ? d.steps : d.steps.slice(0, RC_FEW)).map(y => el("div", {class: "rc-e", title: hm(y.at) + " " + y.done},
+        el("span", {class: "rc-at", text: hm(y.at)}), el("span", {class: "rc-d", text: y.done}))) : []),
+      open && !few && !i && rest > 0 ? fold(key + "|more", all, (all ? "−" : "+") + rest) : null].filter(Boolean);
+  }));
+}
 function renderRecaps(all, live) {
   const box = $("lRecaps"), w = qWords();
   const byId = new Map(live.map(s => [s.entry.id, s])), now = Date.now() / 1000;
@@ -755,6 +778,7 @@ function renderRecaps(all, live) {
   // REC-8: the recap of the terminal's current tab's session is marked as its card is (CARD-30's tab)
   const front = (live.find(s => s.tty && s.tty === FRONT.tty) || {entry: {}}).entry.id, mark = FRONT.front ? " front" : " front bg";
   const sig = LANG + w.join(" ") + JSON.stringify(items.map(x => [x.sid, x.at, x.live, RC_OPEN.has(x.sid)])) + Math.floor(Date.now() / 60000) + "|" + front + mark;
+  const redraw = () => { box.dataset.sig = ""; renderRecaps(all, live); };
   if (box.dataset.sig === sig) return;  // drawn again only when it changed: a node taken out under a press loses the click
   box.dataset.sig = sig;
   const empty = !all.length;  // no recaps at all: their pane takes no room (PANE-6: the handles around it go too)
@@ -763,14 +787,16 @@ function renderRecaps(all, live) {
   if (!items.length) return box.replaceChildren(...(all.length ? [el("div", {class: "empty", text: t("nothingFound")})] : []));
   const hm = at => new Date(at * 1000).toLocaleTimeString(LANG, {hour: "2-digit", minute: "2-digit"});
   const line = (k, v) => v ? el("div", {class: "rc-l", title: t(k) + " " + v}, recapMark(k), v) : null;
+  const refocus = holdFocus();  // RAD-11h
   box.replaceChildren(...items.map(x => {
     const s = byId.get(x.sid), color = s && s.entry.color ? COLORS[s.entry.color] || "var(--line)" : "var(--line)", open = RC_OPEN.has(x.sid);
     const go = ev => { if (ev.target.closest("a, button") || String(getSelection())) return; s ? goTo(s) : openSession({sid: x.sid, live: false, name: x.name}); };
     const more = (x.earlier || []).length ? el("button", {class: "icon rc-more", text: (open ? "−" : "+") + x.earlier.length, title: t("rcMoreTip"),
       onclick: ev => { ev.stopPropagation(); if (open) RC_OPEN.delete(x.sid); else RC_OPEN.add(x.sid); renderRecaps(all, live); }}) : null;
-    return el("div", {class: "rc-item" + (x.live ? "" : " gone") + (x.sid === front ? mark : ""), "data-sid": x.sid, style: "border-left-color:" + color, title: t(x.live ? "rcTip" : "rcTipResume"), onclick: go},
+    return el("div", {class: "rc-item" + (x.live ? "" : " gone") + (x.sid === front ? mark : ""), "data-sid": x.sid, "data-mk": "rc:" + x.sid, style: "border-left-color:" + color, title: t(x.live ? "rcTip" : "rcTipResume"), onclick: go},
       el("div", {class: "rc-top"}, el("span", {class: "rc-name", text: (s && s.name) || x.name || x.sid.slice(0, 8)}), more, el("span", {class: "rc-age", text: ago(now - x.at)})),
       line("rcTask", x.task), line("rcDone", x.done), line("rcNext", x.next),
-      open ? el("div", {class: "rc-earlier"}, ...x.earlier.map(y => el("div", {class: "rc-e", title: hm(y.at) + " " + y.done}, el("span", {class: "rc-at", text: hm(y.at)}), el("span", {class: "rc-d", text: y.done})))) : null);
+      open ? recapSteps(x, hm, now, redraw) : null);
   }));
+  refocus();
 }
