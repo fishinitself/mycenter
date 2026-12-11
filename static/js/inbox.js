@@ -450,26 +450,37 @@ const rsSession = o => o.sid && LAST ? (LAST.live || []).find(s => s.entry.id ==
 const rsSesName = s => s.name || s.entry.title || s.entry.id.slice(0, 8);
 // RAD-11g: what can be done with a row, in words: open it; Claude (its sessions, a new one); why it is here, seen
 function rsMenu(o, row) {
-  // RAD-11g: the row has no tip: its whole title, who and why are here
-  const head = [o.title, o.key !== rsKey(o) ? o.key : "", o.sub].filter(Boolean).join(" · "), c = o.m || {}, name = s => s.name || s.sid.slice(0, 8);
+  // #145: short: what and why, then the object, its sessions one line each (Hand over in the line), a new one; then
+  // snooze and seen; the rules behind "Not right…"
+  const c = o.m || {}, name = s => s.name || s.sid.slice(0, 8);
   const ctx = {again: actionOf(o) === "review" && !!o.again};  // W-3: what the row says goes with the task
   const open = () => { window.open(o.url, "_blank"); o.seen && o.seen(); };
   const g = rsTarget(o), guess = g.act === "guess" ? [g.s] : [];
-  const ses = o.faded ? [] : [...guess, ...(c.sessions || [])].slice(0, 3);
-  chipMenu(row, [rsWhyLine(o), {head}, g.act === "guess" ? t("rsGuessWhy", g.via.title || "", name(g.s)) : null,
+  const ses = o.faded ? [] : [...guess, ...(c.sessions || []).filter(s => !guess.some(x => x.sid === s.sid))].slice(0, 3);
+  // the row's who and why, one fact a line (its parts were joined with ·); news marked; "waits for me" is said above
+  const facts = [...new Set([o.key !== rsKey(o) ? o.key : "", ...String(o.sub || "").split(" · ")].map(x => x.trim()).filter(Boolean))]
+    .filter(x => x !== t("cat_me"));
+  const sesRow = s => el("div", {class: "cm-ses"},
+    el("button", {class: "cm-item", onclick: ev => { ev.stopPropagation(); closeChipMenu(true); openSession(s); }}, (s.live ? "→ " : "↻ ") + name(s)),
+    c.ask ? el("button", {class: "cm-pick", onclick: ev => { ev.stopPropagation(); closeChipMenu(true); rsHand(o, s, ctx); }},
+      t("rsHand"), handTo(g, s) ? el("span", {class: "cm-key", text: " " + t("cmdClick", CMD)}) : null) : null);
+  chipMenu(row, [rsWhyLine(o), el("div", {class: "cm-head rs-what"}, el("div", {class: "rs-what-t", text: o.title || ""}),
+      ...facts.map((x, i) => el("div", {class: "rs-what-m" + (/^●/.test(x) ? " news" : "") + (!i && x === o.key ? " key" : ""), text: x}))),
+    g.act === "guess" ? t("rsGuessWhy", g.via.title || "", name(g.s)) : null,
     c.join ? [t("calJoin"), () => window.open(c.join, "_blank")] : null, c.web ? [t("calOutlook"), () => window.open(c.web, "_blank")] : null,
     o.url && c.open ? [t(c.open), open] : null, "-",
-    // W-1a: a closed session is resumed with the task; only "Go to the session" sends nothing
-    // RAD-11g: the item a ⌘-click on the row does says so
-    ...ses.flatMap(s => s.live ? [[t("rsGoSession", name(s)), () => openSession(s)], c.ask ? [withKey(t("rsSendSession", name(s)), handTo(g, s)), () => rsHand(o, s, ctx)] : null]
-      : [[withKey(t("rsResumeSession", name(s)), c.ask && handTo(g, s)), () => c.ask ? rsHand(o, s, ctx) : openSession(s)]]),
+    ...ses.map(sesRow),
     !o.faded && c.fresh ? [t("rsNewSession"), () => c.fresh(ctx)] : null, "-",
-    // CFG-26: "not right": the board proposes the rule itself (fixMenu); what it cannot make goes to Claude
-    ...(o.attn ? (({why, rule}) => [[t("rsWhy"), why], t("ruleHead"), [t("fxHide"), () => fixMenu(o, row, "hide")], [t("fxMe"), () => fixMenu(o, row, "me")],
-      [t("ruleFyi"), rule("fyi")], "-"])(attnActs(...o.attn)) : []),
     o.faded ? null : menuRow(t("cmSnooze"), [[t("cmSnooze1h"), () => putOff(o, "1h")], [t("cmSnooze3h"), () => putOff(o, "3h")], [t("cmSnoozeTomorrow"), () => putOff(o, "tomorrow")]]),
     o.faded === "later" ? [t("undismiss"), () => putOff(o, null)] : null,
-    o.faded === "seen" ? [t("undismiss"), () => dismiss(o, true)] : o.faded ? null : [t("rsSeen"), () => dismiss(o)]]);
+    o.faded === "seen" ? [t("undismiss"), () => dismiss(o, true)] : o.faded ? null : [t("rsSeen"), () => dismiss(o)],
+    o.attn ? [t("rsNotRight"), () => rsRuleMenu(o, row)] : null]);
+  if (CHIP_MENU) CHIP_MENU.menu.classList.add("rs-menu");
+}
+// "Not right…": why it is here (Claude), and rules for items like it (CFG-26: the board proposes the rule itself)
+function rsRuleMenu(o, row) {
+  const {why, rule} = attnActs(...o.attn);
+  chipMenu(row, [{head: t("ruleHead")}, [t("fxHide"), () => fixMenu(o, row, "hide")], [t("fxMe"), () => fixMenu(o, row, "me")], [t("ruleFyi"), rule("fyi")], "-", [t("rsWhy"), why]]);
   if (CHIP_MENU) CHIP_MENU.menu.classList.add("rs-menu");
 }
 // CFG-26: a setting fixed from the row: the rules the board would make for rows like it (by author, where, both; a mail's

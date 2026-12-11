@@ -152,10 +152,11 @@ try {
     const calls = [], row = document.createElement("div"); document.body.append(row);
     const o = {kind: "review", action: "review", again: true, key: "r#1", title: "T", url: "u",
       m: {open: "rsOpenPr", sessions: [{sid: "s1", name: "Old", live: false}], ask: (sid, c) => calls.push("ask " + sid + " " + !!(c && c.again)), fresh: c => calls.push("new " + !!(c && c.again))}};
-    const click = label => { rsMenu(o, row); const b = [...document.querySelectorAll(".cm-menu .cm-item")].find(x => (x.querySelector(".cm-k") ? x.querySelector(".cm-k").firstChild : x.firstChild).textContent === label); b ? b.click() : calls.push("no " + label); };
-    click(t("rsResumeSession", "Old")); click(t("rsNewSession")); row.remove(); return calls.join(", ");
+    const click = label => { rsMenu(o, row); const b = [...document.querySelectorAll(".cm-menu button")].find(x => x.firstChild.textContent === label); b ? b.click() : calls.push("no " + label); };
+    const os = openSession; openSession = s => calls.push("open " + s.sid);
+    click("↻ Old"); click(t("rsHand")); click(t("rsNewSession")); openSession = os; row.remove(); return calls.join(", ");
   })()`, "radar task");
-  if (task !== "ask s1 true, new true") errors.push("the Radar's menu and the task (W-1a, W-3): " + task);
+  if (task !== "open s1, ask s1 true, new true") errors.push("the Radar's menu and the task (W-1a, W-3): " + task);
   // RAD-11g: a row's click only goes: to a live session, a closed one resumed; no session: the menu, never a new
   // session on the click alone; a meeting is joined; nowhere to go opens the menu. The task goes only on a ⌘-click or
   // "Hand over" (once a state: handed, the row says so and a ⌘-click only goes)
@@ -177,10 +178,10 @@ try {
     click(row({faded: "done", m: m([{sid: "d", live: false}])})); const menu = !!document.querySelector(".cm-menu"); closeChipMenu();
     document.querySelectorAll(".rs-row").forEach(r => r.isConnected && r.parentNode === document.body && r.remove());
     const menuKey = (() => { const r = row({m: m([{sid: "f", live: true, name: "F"}])}); rsMenu({kind: "review", action: "review", key: "r#1", title: "T", url: "u", at: 5, rk: "mk", m: m([{sid: "f", live: true, name: "F"}])}, r);
-      const k = [...document.querySelectorAll(".cm-menu .cm-item")].filter(b => b.querySelector(".cm-key")).map(b => b.firstChild.firstChild.textContent + "=" + b.querySelector(".cm-key").textContent); closeChipMenu(); return k.join(); })();
+      const k = [...document.querySelectorAll(".cm-menu .cm-ses")].filter(b => b.querySelector(".cm-key")).map(b => b.querySelector(".cm-item").textContent + "=" + b.querySelector(".cm-key").textContent.trim()); closeChipMenu(); return k.join(); })();
     document.querySelectorAll(".rs-row").forEach(r => r.isConnected && r.parentNode === document.body && r.remove());
     return new Promise(res => setTimeout(() => { openSession = os; undoToast = ut; window.open = wo; RS_SENT.delete("kk:5"); res(calls.join(", ") + " | " + menu + " | " + menuKey); }, 50)); })()`, "radar clicks");
-  const wantClicks = "go a, hand, ask a true, go a, handed, go a, go e, go c, ask c false, join https://meet/x | true | " + await ev(`t("rsSendSession", "F") + "=" + t("cmdClick", CMD)`, "menu key");
+  const wantClicks = "go a, hand, ask a true, go a, handed, go a, go e, go c, ask c false, join https://meet/x | true | " + await ev(`"→ F=" + t("cmdClick", CMD)`, "menu key");
   if (rsClicks !== wantClicks) errors.push("radar clicks (RAD-11g): " + rsClicks + ", expected " + wantClicks);
   // RAD-11g, #147: a row has no tip of its own and one link (its key); its menu heads with the whole title, who and why
   const quiet = await ev(`(() => {
@@ -190,7 +191,7 @@ try {
     rsMenu({kind: "mail", action: "message", key: null, url: "u", title: "A long subject", sub: "Ann: hello", m: {}}, r);
     out.push([...document.querySelectorAll(".cm-menu .cm-head")].map(x => x.textContent).pop()); closeChipMenu(); r.remove(); k.remove();
     return out.join("|"); })()`, "quiet rows");
-  if (quiet !== "|icon rs-dots|0|1|A long subject · Ann: hello") errors.push("quiet rows (RAD-11g): " + quiet);
+  if (quiet !== "|icon rs-dots|0|1|A long subjectAnn: hello") errors.push("quiet rows (RAD-11g): " + quiet);
   // RAD-11g: a task handed over is remembered with its session: a later click goes to that one, though another one now
   // ranks first; with that one gone, the best one is handed the task
   const rsTo = await ev(`(async () => {
@@ -786,7 +787,7 @@ try {
       rsTo(slackRow).textContent.startsWith("? "), rsTo(other).textContent.startsWith("⋯"), rsTo(mailRow).textContent.startsWith("→ ")];
     const b = document.createElement("div"); document.body.append(b); rsMenu(slackRow, b);
     const items = [...document.querySelectorAll(".cm-menu .cm-item")].map(x => x.firstChild.textContent);
-    out.push(items.indexOf(t("rsSendSession", "PAY-405 keys")) >= 0 && items.indexOf(t("rsSendSession", "PAY-405 keys")) < items.indexOf(t("rsNewSession")));
+    out.push(items.indexOf("→ PAY-405 keys") >= 0 && items.indexOf("→ PAY-405 keys") < items.indexOf(t("rsNewSession")) && !!document.querySelector(".cm-menu .cm-ses .cm-pick"));
     closeChipMenu(); b.remove(); radarRows = rr; LAST = L0;
     return out.join(); })()`, "radar click");
   if (guess !== "guess:s405,menu,send,true,true,true,true") errors.push("radar click (RAD-11g, W-1b): " + guess);
