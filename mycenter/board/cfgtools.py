@@ -12,7 +12,7 @@ GH_DEFAULTS = {"author_query": "is:pr is:open author:@me archived:false",
                "review_query": "is:pr is:open review-requested:@me archived:false",
                "reviewed_query": "is:pr is:open reviewed-by:@me -author:@me archived:false",
                "interval": 180}
-WRITES = ("github_prs_apply", "bitbucket_prs_apply", "list_apply", "task_group_apply", "mail_apply", "config_undo")
+WRITES = ("github_prs_apply", "bitbucket_prs_apply", "list_apply", "task_group_apply", "mail_apply", "calendar_apply", "config_undo")
 REF = r"^(keychain:[^\s]+|\$[A-Za-z_][A-Za-z0-9_]*)$"  # CFG-4: a secret goes in as a reference, never as its value
 SAMPLE = 3
 
@@ -122,6 +122,20 @@ def _mail_fields():
             "read_mail": {"type": "boolean", "description": "false: this mailbox's mail is left out (not for work)"}}}}
 
 
+def _cal_fields():
+    return {
+        "on": {"type": "boolean", "description": "true: meetings on the board (the calendar section); false: none (the calendars stay in Sources)"},
+        "workday": {"type": ["array", "null"], "items": {"type": "string"}, "description": "[start, end] as HH:MM, e.g. [\"09:00\", \"18:00\"]: the day strip and its free windows; null: the default"},
+        "remind_minutes": {"type": ["integer", "null"], "minimum": 0, "description": "How many minutes before its start a meeting comes to the Radar"},
+        "interval": {"type": ["integer", "null"], "minimum": 60, "description": "Seconds between reads"},
+        "join_patterns": {"type": ["array", "null"], "items": {"type": "string"}, "description": "Regexes of a join link in the location or description; null: Teams, Zoom, Google Meet"},
+        "ical_add": {"type": "object", "additionalProperties": False, "required": ["url_ref"], "properties": {
+            "url_ref": {"type": "string", "pattern": REF, "description": "Where the calendar's secret iCal address is: keychain:NAME or $VARIABLE (Google: settings → Secret address in iCal format). Never the address itself"},
+            "name": {"type": "string", "description": "A label for it"},
+            "email": {"type": "string", "description": "My address in it, to see invitations without my answer (Google's comes from the link)"}}},
+        "ical_remove": {"type": "string", "description": "The name of an iCal calendar to remove (calendar_read names them)"}}
+
+
 def tools():
     """The tools, with the values of their registries as of now."""
     from . import configure
@@ -200,6 +214,17 @@ def tools():
                                                     "why": {"type": "string", "description": "The reason in the user's words."}},
                                                    ["base_version", "why"]),
          "description": "Write a change of mail: one change in the history (config_undo takes it back)."},
+        {"name": "calendar_read", "inputSchema": obj({"since": {"type": "number", "description": "An apply's saved_at: then status.fresh says whether the calendars were read with it."}}),
+         "description": "Meetings on the board: the calendars (Exchange, iCal ones by name) and how many meetings each gave today and "
+                        "tomorrow, the workday, how early a meeting comes to the Radar, the join link patterns, errors."},
+        {"name": "calendar_preview", "inputSchema": obj(_cal_fields()),
+         "description": "What a change of the calendar would do, nothing saved: the merge patch, its problems, the Radar rows that leave and "
+                        "come, and with a new iCal calendar, a read of it (how many meetings today and tomorrow)."},
+        {"name": "calendar_apply", "inputSchema": obj({**_cal_fields(),
+                                                        "base_version": {"type": "string", "description": "The version calendar_read gave."},
+                                                        "why": {"type": "string", "description": "The reason in the user's words."}},
+                                                       ["base_version", "why"]),
+         "description": "Write a change of the calendar: one change in the history (config_undo takes it back)."},
         {"name": "source_test", "inputSchema": obj({"kind": {"type": "string", "enum": configure.test_kinds()},
                                                      "url": {"type": "string", "description": "Which instance, when there are several."}}, ["kind"]),
          "description": "Check a source's connection with the saved config, as Settings' Check does."},
@@ -622,6 +647,84 @@ def mail_apply(a):
             "next": "mail_read with since=saved_at: status.fresh true once mail was read with this change"}
 
 
+# ---------------------------------------------------------------- calendar
+
+def _icals():
+    v = config.user_config().get("ical")
+    return [c for c in (v if isinstance(v, list) else [v] if isinstance(v, dict) else []) if isinstance(c, dict)]
+
+
+def _cal_patch(a):
+    cfg = config.user_config()
+    if not a:
+        raise confgate.Refused("nothing to change: give on, or a field")
+    if a.get("on") is False:
+        if len(a) > 1:
+            raise confgate.Refused("on false takes no other field")
+        return {"calendar": None}
+    p, cp = {}, {k: a[k] for k in ("workday", "remind_minutes", "interval", "join_patterns") if k in a}
+    wd = cp.get("workday")
+    if wd is not None and not (len(wd) == 2 and all(re.fullmatch(r"([01]\d|2[0-3]):[0-5]\d", x) for x in wd) and wd[0] < wd[1]):
+        raise confgate.Refused("workday is [start, end] as HH:MM, the start before the end, e.g. [\"09:00\", \"18:00\"]")
+    if cp or a.get("on") is True and cfg.get("calendar") is None:
+        p["calendar"] = cp
+    cals = _icals()
+    if a.get("ical_remove"):
+        hit = [c for c in cals if (c.get("name") or "").strip().lower() == a["ical_remove"].strip().lower()]
+        if len(hit) != 1:
+            raise confgate.Refused(f"no single iCal calendar named {a['ical_remove']!r} (calendar_read names them)")
+        cals = [c for c in cals if c is not hit[0]]
+    if a.get("ical_add"):
+        x = a["ical_add"]
+        if any(c.get("url") == x["url_ref"] for c in cals):
+            raise confgate.Refused("that calendar is there already")
+        cals = cals + [{"url": x["url_ref"], **{k: x[k] for k in ("name", "email") if x.get(k)}}]
+    if a.get("ical_add") or a.get("ical_remove"):
+        p["ical"] = cals or None
+    return p
+
+
+def calendar_read(a):
+    from mycenter.services import exchange, ical
+    from mycenter.sources import feed, meetings
+    cfg = config.user_config()
+    c = cfg.get("calendar") if isinstance(cfg.get("calendar"), dict) else {}
+    with meetings._lock:
+        got = {k: len(v or []) for k, v in meetings._state.get("by_src", {}).items()}
+    cals = ([{"kind": "exchange", "meetings": got.get("exchange")}] if exchange.enabled() else [])
+    for x in _icals():
+        u = x.get("url") or ""
+        cals.append({"kind": "ical", "name": x.get("name"), "url_ref": u if re.search(REF, u) else "an address kept in config.json: offer to move it to keychain:NAME",
+                     "email": x.get("email"), "meetings": got.get(ical.source_key(x))})
+    st = feed.status(a.get("since")).get("calendar") or {}
+    return {"version": confgate.version(cfg), "on": meetings.enabled(), "calendars": cals,
+            "workday": c.get("workday") or ["09:00", "18:00"], "remind_minutes": c.get("remind_minutes", 10), "interval": c.get("interval"),
+            "join_patterns": {"in_use": c.get("join_patterns") or meetings.DEFAULT_JOIN, "own": bool(c.get("join_patterns"))},
+            "status": {k: st.get(k) for k in ("enabled", "errors", "polled", "fresh") if k in st}}
+
+
+def calendar_preview(a):
+    from mycenter.services import connections
+    from . import preview
+    patch = _cal_patch(a)
+    _, problems = confgate.drafted(patch)
+    out = {"patch": patch, "problems": [p for p in problems if p["path"].startswith(("calendar", "ical"))], "board": preview.board_diff(patch)}
+    if a.get("ical_add"):  # the new calendar, read before it is written
+        x = a["ical_add"]
+        out["check"] = connections.ical.test({"url": x["url_ref"], **{k: x[k] for k in ("name", "email") if x.get(k)}})
+    return out
+
+
+def calendar_apply(a):
+    from . import configure
+    patch = _cal_patch({k: v for k, v in a.items() if k not in ("base_version", "why")})
+    if not patch:
+        return {"note": "nothing changes", "version": confgate.version()}
+    r = configure.do_patch(patch, a["why"], base=a["base_version"])
+    return {"id": r.get("id"), "version": r.get("version"), "saved_at": r["saved_at"], "patch": patch,
+            "next": "calendar_read with since=saved_at: status.fresh true once the calendars were read with this change"}
+
+
 # ---------------------------------------------------------------- Bitbucket
 
 def _bb_conn_patch(a):
@@ -740,6 +843,12 @@ def call(name, args):
             return mail_preview(args)
         if name == "mail_apply":
             return mail_apply(args)
+        if name == "calendar_read":
+            return calendar_read(args)
+        if name == "calendar_preview":
+            return calendar_preview(args)
+        if name == "calendar_apply":
+            return calendar_apply(args)
         if name == "source_test":
             return configure.do_test(args["kind"], args.get("url"))
         if name == "board_explain":

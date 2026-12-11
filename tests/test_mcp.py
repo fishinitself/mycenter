@@ -286,6 +286,41 @@ class ConfigTools(unittest.TestCase):
             self.assertIn("error", cfgtools.call("config_undo", {"change_id": r["id"]}))  # a later change touched its robots (CFG-20)
         self.assertIs(config.user_config()["gmail"][1]["read_mail"], False)
 
+    def test_calendar(self):
+        from unittest import mock
+        from mycenter.board import cfgtools, preview
+        from mycenter.services import connections, ical
+        from mycenter.settings import config, confgate
+        from mycenter.sources import feed, meetings
+        confgate.patch({"calendar": {}, "ical": [{"url": "keychain:cal-home", "name": "Home"}]}, "one calendar")
+        with mock.patch.dict(meetings._state, {"by_src": {ical.source_key({"url": "keychain:cal-home"}): [1, 2, 3]}}):
+            rd = cfgtools.call("calendar_read", {})
+        self.assertEqual([(c["name"], c["meetings"], c["url_ref"]) for c in rd["calendars"]], [("Home", 3, "keychain:cal-home")])
+        self.assertEqual(rd["join_patterns"]["in_use"], meetings.DEFAULT_JOIN)
+        err = lambda a: cfgtools.call("calendar_preview", a).get("error") or ""
+        self.assertIn("a reference, not the secret", err({"ical_add": {"url_ref": "https://calendar.google.com/x/basic.ics"}}))
+        self.assertIn("HH:MM", err({"workday": ["18:00", "09:00"]}))
+        self.assertIn("no single iCal calendar", err({"ical_remove": "Work"}))
+        with mock.patch.object(connections.ical, "test", lambda c: {"ok": True, "detail": f"{c['name']}: 2 today and tomorrow"}), \
+                mock.patch.object(preview, "board_diff", lambda p: {"radar": {"n_leave": 0, "n_come": 1}}):
+            pv = cfgtools.call("calendar_preview", {"ical_add": {"url_ref": "keychain:cal-work", "name": "Work"}, "remind_minutes": 15})
+        self.assertEqual(pv["check"]["detail"], "Work: 2 today and tomorrow")
+        self.assertEqual(pv["patch"]["ical"][-1], {"url": "keychain:cal-work", "name": "Work"})
+        self.assertEqual(pv["patch"]["calendar"], {"remind_minutes": 15})
+        with mock.patch.object(feed, "refresh_all"):
+            v = cfgtools.call("calendar_read", {})["version"]
+            r = cfgtools.call("calendar_apply", {"ical_add": {"url_ref": "keychain:cal-work", "name": "Work"}, "workday": ["08:30", "17:30"], "base_version": v, "why": "work calendar"})
+            self.assertEqual([c["name"] for c in config.user_config()["ical"]], ["Home", "Work"])
+            v = cfgtools.call("calendar_read", {})["version"]
+            cfgtools.call("calendar_apply", {"ical_remove": "home", "base_version": v, "why": "no home"})
+            self.assertEqual([c["name"] for c in config.user_config()["ical"]], ["Work"])
+            v = cfgtools.call("calendar_read", {})["version"]
+            off = cfgtools.call("calendar_apply", {"on": False, "base_version": v, "why": "off"})
+            self.assertIsNone(config.user_config().get("calendar"))
+            cfgtools.call("config_undo", {"change_id": off["id"]})
+            self.assertEqual(config.user_config()["calendar"]["workday"], ["08:30", "17:30"])
+        self.assertTrue(r["id"])
+
     def test_the_cli_runs_the_same(self):
         from unittest import mock
         from mycenter.board import cfgtools, configure
