@@ -653,8 +653,8 @@ function rsStrip(items, now) {  // the rows in time, newest on top: the future, 
 // RAD-12: under the strip, its tails: what left it, folded; the open ones are kept in the browser
 let RS_TAILS = new Set();
 try { RS_TAILS = new Set(JSON.parse(localStorage.getItem("mc.rsTails") || "[]")); } catch (_) {}
-function rsTail(k, label, items) {
-  const open = RS_TAILS.has(k), now = Date.now() / 1000;
+function rsTail(k, label, items, found) {  // found: the search names one of its rows exactly (PANE-9): open
+  const open = found || RS_TAILS.has(k), now = Date.now() / 1000;
   const flip = () => { if (open) RS_TAILS.delete(k); else RS_TAILS.add(k); try { localStorage.setItem("mc.rsTails", JSON.stringify([...RS_TAILS])); } catch (_) {} renderInbox(); };
   const how = t("rsTailTip_" + k, radarDays());  // how rows come into this tail: on hover, and on top of it when open
   return el("div", {class: "rs-tail" + (open ? " open" : ""), "data-mk": "tail:" + k},
@@ -677,7 +677,7 @@ function renderInbox() {
   const refocus = holdFocus();  // RAD-11h
   // the top search box filters the Radar too: key, title, author, link
   const q = $("q").value.trim().toLowerCase();
-  const hit = o => !q || q.split(/\s+/).every(w => [o.key, o.title, o.sub, o.url].join(" ").toLowerCase().includes(w));
+  const how = o => qHit([o.key, o.url].join(" "), [o.title, o.sub].join(" ")), hit = o => how(o) > 0;
   const now = Date.now() / 1000, since = now - radarDays() * 86400;
   const waiting = inboxNeeds().filter(hit), needs = waiting.filter(o => !o.old), olds = waiting.filter(o => o.old);
   const hideDone = !!(LAST && LAST.radar && LAST.radar.hide_done);  // RAD-13
@@ -713,7 +713,7 @@ function renderInbox() {
       const tl = document.querySelector(".rs-tail.open .rs-tail-h"); if (tl) tl.scrollIntoView({block: "nearest"}); }})) : null;
   const emptyLabel = strip.length ? "rsAllHidden" : failed || CFGPROB.length ? "rsSourceError"
     : unread || loadingRows ? "rsChecking" : q ? "nothingFound" : "ibClear";
-  const content = visible.length ? rsStrip(visible, now)
+  const content = visible.length ? [...(q ? visible.filter(o => how(o) > 1).map(rsRow) : []), ...rsStrip(q ? visible.filter(o => how(o) < 2) : visible, now)]
     : [inactive ? radarSetup(!onbOff) : longLine && !strip.length && emptyLabel === "ibClear" ? null : el("div", {class: "empty", text: t(emptyLabel)})];
   $("lNeeds").replaceChildren(...[pvBar, PREVIEW ? null : suggestLine(), filterBar, longLine, ...content].filter(Boolean));
   // RAD-12: the tails: still waiting past the strip's end; what the model check dropped; marked seen and not on the strip
@@ -724,7 +724,7 @@ function renderInbox() {
   const work = radarList("work").map(o => ({...o, inWork: true})).filter(hit);  // REC-7: a live session works on it, waits for others
   const tails = [["work", t("rsWorkTail"), work], ["others", t("rsOthersTail"), others], ["later", t("rsLaterTail"), later], ["long", t("rsLong"), olds], ["dropped", t("rsDropped"), dropped], ["seen", t("rsSeenTail"), seen]].filter(([, , xs]) => xs.length);
   SEARCH.inbox = needs.length + (q ? tails.reduce((n, [, , xs]) => n + xs.length, 0) : 0);
-  $("rsTails").replaceChildren(...tails.map(([k, l, xs]) => rsTail(k, l, xs)));
+  $("rsTails").replaceChildren(...tails.map(([k, l, xs]) => rsTail(k, l, xs, q && xs.some(o => how(o) > 1))));
   const errs = [CFGPROB.length && t("cfgProblems", CFGPROB.map(p => (p.path ? p.path + ": " : "") + p.problem).join("; ")),
     PRS && PRS.errors.length && PRS.errors.join("; "), MAIL && MAIL.errors.length && MAIL.errors.join("; "),
     CAL && CAL.errors && CAL.errors.length && CAL.errors.join("; "),
@@ -773,8 +773,8 @@ function renderRecaps(all, live) {
   const byId = new Map(live.map(s => [s.entry.id, s])), now = Date.now() / 1000;
   // REC-1: a search narrows the feed as it narrows the cards: a live session's recap when its card is found, a closed
   // one's when its words are
-  const said = x => [x.name, x.task, x.done, x.next, ...(x.earlier || []).map(y => y.done)].join(" ").toLowerCase();
-  const items = w.length ? all.filter(x => { const s = byId.get(x.sid); return (s && sessHit(s)) || w.every(v => said(x).includes(v)); }) : all;
+  const said = x => qHit([x.name, x.task, x.done, x.next, ...(x.earlier || []).map(y => y.done)].join(" "));
+  const items = w.length ? all.filter(x => { const s = byId.get(x.sid); return (s && sessHit(s)) || said(x); }) : all;
   // REC-8: the recap of the terminal's current tab's session is marked as its card is (CARD-30's tab)
   const front = (live.find(s => s.tty && s.tty === FRONT.tty) || {entry: {}}).entry.id, mark = FRONT.front ? " front" : " front bg";
   const sig = LANG + w.join(" ") + JSON.stringify(items.map(x => [x.sid, x.at, x.live, RC_OPEN.has(x.sid)])) + Math.floor(Date.now() / 60000) + "|" + front + mark;

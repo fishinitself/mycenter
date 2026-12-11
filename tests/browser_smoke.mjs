@@ -860,6 +860,40 @@ try {
   for (const k of Object.keys(wantMenus)) if (held[k] !== wantMenus[k]) errors.push(`menu (RAD-11h) ${k}: ${held[k]}, expected ${wantMenus[k]}`);
   if (process.env.MENU30) console.log("after 30 s: " + held.after30);
   }
+  // PANE-9, PANE-10: the page's copy of the search rule; the archive read only when open; a late answer dropped; the way back
+  {
+  const cases = JSON.parse((await import("node:fs")).readFileSync(new URL("./find_cases.json", import.meta.url), "utf8"));
+  const bad = await ev(`${JSON.stringify(cases)}.filter(([q, n, r, want]) => qHit(n, r, q) !== want).map(x => x.join(" | ")).join("; ")`, "search rule");
+  if (bad) errors.push("search rule (PANE-9), the page's copy differs from mycenter/rules/find.py: " + bad);
+  const find = await ev(`(async () => {
+    const api0 = api, card0 = archCard, calls = [], out = [], wait = ms => new Promise(r => setTimeout(r, ms)), h = document.querySelector('h2[data-sec="arch"]');
+    let built = 0, slow = 0;
+    archCard = e => { built++; return el("div", {class: "card", text: e.id}); };
+    api = async (p, b) => { if (!p.startsWith("/api/archive")) return api0(p, b);
+      const u = new URL(p, "http://x"), q = u.searchParams.get("q"), n = +u.searchParams.get("limit"); calls.push(q + ":" + n);
+      if (q === slow) await wait(400);
+      return {items: n ? [{id: "for-" + q}] : [], total: 243}; };
+    const cards = () => $("lArch").children.length + " " + $("nArch").textContent;
+    delete SECS.arch; applySections(); await loadArchive(); await loadArchive();
+    out.push(calls.splice(0).join(), built, cards());                                     // folded: the count alone
+    h.click(); await wait(50); out.push(calls.splice(0).join(), $("lArch").querySelectorAll(".card").length);  // opened: its cards
+    h.click(); await wait(50); out.push(calls.splice(0).join(), $("lArch").children.length); // folded again: none
+    const type = v => { $("q").value = v; $("q").oninput(); };
+    slow = "ab"; type("ab"); await wait(300); type("abc-1"); await wait(900);              // the answer for "ab" comes last
+    out.push(calls.splice(0).join(), $("lArch").querySelector(".card").textContent, getComputedStyle($("lArch")).display !== "none", document.body.classList.contains("q-on"));
+    const w0 = inboxNeeds, at = Date.now() / 1000, row = (i, url, title, ago) => ({did: "q" + i, rk: "q" + i, key: "web#" + i, url, title, sub: "", kind: "mail", at: at - ago, m: {}});
+    inboxNeeds = () => [row(123, "https://github.com/o/web/pull/123", "newer", 10), row(12, "https://github.com/o/web/pull/12", "older", 9000), row(5, "https://github.com/o/web/pull/5", "other", 20)];
+    type("web#12"); await wait(300); out.push([...document.querySelectorAll("#lNeeds .rs-title")].map(x => x.textContent).join());
+    type("zzz nothing"); await wait(300); out.push(document.querySelectorAll("#lNeeds .rs-row").length);
+    inboxNeeds = w0;
+    type("abc-7"); searchDone(); await wait(400); out.push($("q").value, $("qInfo").textContent, document.body.classList.contains("q-on"));
+    $("qInfo").querySelector("button").click(); await wait(400); out.push($("q").value);
+    clearSearch(); await wait(400); out.push($("qInfo").textContent);
+    api = api0; archCard = card0; await loadArchive();
+    return out.join(" / "); })()`, "archive and search");
+  const wantFind = ":0,:0 / 0 / 0 243 / :100 / 1 / :0 / 0 / ab:100,abc-1:100 / for-abc-1 / true / true / older,newer / 0 /  / ↩ abc-7 / false / abc-7 / ";
+  if (find !== wantFind) errors.push("archive and search (PANE-9, PANE-10): " + find + ", expected " + wantFind);
+  }
   // REC-4: a long history folds by day
   const steps = await ev(`(() => {
     const now = Date.now() / 1000, day = k => rsDayStart(k, now) + (k ? 40000 : 1), sh = [];

@@ -213,6 +213,7 @@ $("clGo").onclick = cloneGo; $("clDir").onkeydown = ev => { if (ev.key === "Ente
 
 let qT; $("q").oninput = () => { runSearch(); clearTimeout(qT); qT = setTimeout(loadArchive, 250); };
 const clearSearch = () => { $("q").value = ""; $("q").oninput(); };
+const searchDone = () => { Q_BACK = $("q").value.trim(); clearSearch(); };  // the search took the user somewhere (PANE-9)
 $("qClear").onclick = () => { clearSearch(); $("q").focus(); };
 // a search is a way to get somewhere: once a found item is acted on (go to or resume a session, create one, open
 // a link), the board shows everything again. Expanding a card, "+N", "⋯", ✕ and mail actions keep the search,
@@ -221,14 +222,14 @@ document.querySelector("main").addEventListener("click", ev => {
   if (!qWords().length || ev.target.closest("summary")) return;
   const b = ev.target.closest("a[target=_blank], button, .pk-row");
   const go = b && (b.matches("a, .pk-row, button.primary") || /^[→↻]/.test(b.textContent) || [t("create"), t("goTo")].includes(b.textContent));
-  if (go) setTimeout(clearSearch);  // after the click's own handler has run
+  if (go) setTimeout(searchDone);  // after the click's own handler has run
 }, true);
 $("q").onkeydown = ev => {
   if (ev.key === "Escape") { clearSearch(); $("q").blur(); }
   if (ev.key === "Enter") {  // the first hit: a live session, else a task, else an exact key
     const card = $("lSess").querySelector(".card[data-go]"), task = $("lTasksQ").querySelector(".pk-row");
     const one = SEARCH.sess === 1 && card && LAST && LAST.live.find(x => x.entry.id === card.dataset.sid);
-    if (one) { goTo(one); setTimeout(clearSearch); } else if (task) task.click();  // a card's click opens its menu: Enter goes there
+    if (one) { goTo(one); setTimeout(searchDone); } else if (task) task.click();  // a card's click opens its menu: Enter goes there
   }
 };
 document.addEventListener("keydown", ev => {  // "/" jumps to the search, as on GitHub; 1 2 3 4 switch the view, − + its size (PANE-8), \\ the right column

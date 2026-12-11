@@ -456,7 +456,7 @@ function cardClick(go) {  // selecting text is not a click; a link, a button and
     if (ev.target.closest("a, button, .tog, .chips, .sumline, .otree, details, summary, input, select, textarea")) return;
     if (String(getSelection())) return;
     go(ev);
-    if ($("q").value.trim()) setTimeout(clearSearch);
+    if ($("q").value.trim()) setTimeout(searchDone);
   };
 }
 function archCard(e) {
