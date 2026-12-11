@@ -603,7 +603,7 @@ class Radar(unittest.TestCase):  # RAD-14, MCP-7: the top is decided once; the t
         r = self.top(f(pr("b", "not_looked", "others_review")), {}, {}, {}, {}, now, j)
         self.assertEqual(([e["ref"] for e in r["top"]], r["others"]), (["pr:b"], []))
 
-    def test_in_work(self):  # REC-7: what a live session works on, waiting for someone else, is in the tail "In work"
+    def test_in_work(self):  # REC-7: what a live session works on, with a fresh recap, is in the tail "In work"
         now = 1_800_000_000.0
         pr = lambda k, sid=None: {"key": k, "repo": "r", "id": 1, "title": k, "updated": now - 3600, "needs_me": True, "role": "author",
                                   "reasons": [{"code": "threads", "n": 1}], **({"card_of": sid} if sid else {})}
@@ -623,6 +623,9 @@ class Radar(unittest.TestCase):  # RAD-14, MCP-7: the top is decided once; the t
             recaps._cache["s-other"]["at"] = now - 60  # a recap after the news: in work
             r = self.r.top(f(pr("b", "s-other")), {}, {}, {}, {}, now, {}, in_work=recaps.in_work)
             self.assertEqual([e["ref"] for e in r["work"]], ["pr:b"])
+            recaps._cache["s-other"]["waits"] = "user"  # #133: the session asks me: in work too, the session in Your turn says so
+            r = self.r.top(f(pr("b", "s-other")), {}, {}, {}, {}, now, {}, in_work=recaps.in_work)
+            self.assertEqual(([e["ref"] for e in r["top"]], [e["ref"] for e in r["work"]]), ([], ["pr:b"]))
         r = self.r.top(f(pr("b", "s-other")), {}, {}, {}, {}, now, {})  # no word from the recaps: on the top
         self.assertEqual(([e["ref"] for e in r["top"]], r["work"]), (["pr:b"], []))
 

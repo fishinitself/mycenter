@@ -88,11 +88,13 @@ class Feed(unittest.TestCase):
         self.assertEqual((recaps._cache["a"]["waits"], recaps._cache["b"]["waits"]), ("other", ""))
 
     def test_in_work(self):
-        """REC-7: in work while the recap is fresh and says it waits for someone else or nothing."""
+        """REC-7: in work while the recap is fresh, whoever it waits for (me too: the session in Your turn says so)."""
         recaps._cache.update({"a": {"sig": "1", "waits": "other"}, "b": {"sig": "1", "waits": "user"}, "c": {"sig": "1", "waits": "none"}})
         recaps._live_sig.update({"a": "1", "b": "1", "c": "2"})
         try:
-            self.assertEqual([recaps.in_work(x) for x in "abcd"], [True, False, False, False])
+            self.assertEqual([recaps.in_work(x) for x in "abcd"], [True, True, False, False])  # c said something since; d has none
+            recaps._cache["b"]["waits"] = ""  # a recap that did not say whom it waits for
+            self.assertFalse(recaps.in_work("b"))
             recaps._cache["a"]["at"] = 100
             self.assertEqual((recaps.in_work("a", 90), recaps.in_work("a", 110)), (True, False))  # news after the recap: not in work
         finally:

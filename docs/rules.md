@@ -1044,11 +1044,12 @@ REC-6. The recap also says whom the session waits for now: me (a question, a dec
        build, a mail) does make it wait for me: the recap was written before the session could know of it. With no recap, or an old one, M-8 stands. A recap written before
        it said whom the session waits for is written again once.
 REC-7. On the Radar, a pull request (mine or one I review) that a live session works on (its card's object) while its
-       fresh recap, written after the pull request's last news, says it waits for someone or something else, or for
-       nothing, goes to the tail "In work", out of the top: the top keeps what waits for my action and nobody has taken.
-       Mail and questions to me stay on the top even then: a session cannot answer them for me. It goes back up when the
-       session waits for me, says something new, or is gone, or when the pull request has news after the recap (a new
-       comment, a failed build): the session has not taken that in.
+       fresh recap, written after the pull request's last news, says whom it waits for (someone or something else,
+       nothing, or me), goes to the tail "In work", out of the top: the top keeps what waits for my action and nobody has
+       taken. When the session waits for me, it is in "Your turn" with the right action (answer it), not the pull
+       request again with an action the session took over. Mail and questions to me stay on the top even then: a
+       session cannot answer them for me. It goes back up when the session says something new or is gone, or when the
+       pull request has news after the recap (a new comment, a failed build): the session has not taken that in.
 REC-4. A new recap of a session replaces its entry and takes it to the top: one session does not fill the feed. The
        entry keeps its earlier steps (when, what was done): "+N" opens them, so how the work went is still there. Open,
        they are a time line: the times in a column of their own, each step one line cut with … (the whole in its tip).
