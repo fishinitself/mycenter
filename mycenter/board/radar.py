@@ -293,7 +293,7 @@ def work_of(recaps, snooze, now):
             return "snooze"
         at = recaps.recap_at(sid)
         return "news" if at is not None and since and at < since else None
-    work.why = why
+    setattr(work, "why", why)
     return work
 
 
