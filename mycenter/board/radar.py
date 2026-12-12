@@ -129,13 +129,19 @@ def strip(waiting, seen, now_objs, journal, now, days=DAYS, prs_read=True):
     from its source (closed, deleted, a meeting) or that a live session's card carries now (in work) leaves.
     RAD-2 review_again: one that waits again after it was done, or after it left its source's list for a while (a pull
     request I reviewed drops out of my reviews until its author asks me again), keeps "back", when the board saw it
-    come back: it sits on the strip from then.
+    come back: it sits on the strip from then. When it changed after it left (its last event is later), "back" is the
+    time of that change, not of the read that saw it (#160: a board that was asleep or offline reads late).
     journal: {stable id: {"state": "waits" | "done" | "left", "back"?: ts, "ts"?: ts}}, changed in place; -> the done entries."""
     end = now - days * 86400
-    ids = {stable(e) for e in waiting}
+    by = {stable(e): e for e in waiting}
+    ids = set(by)
     for i in ids:
         j = journal.get(i) or {}
-        back = now if j.get("state") in ("done", "left") else j.get("back") if j.get("state") == "waits" else None
+        if j.get("state") in ("done", "left"):
+            at = at_of(by[i]) or 0
+            back = at if j.get("ts") and at > j["ts"] else now  # #160: from its change after it left, when it has one
+        else:
+            back = j.get("back") if j.get("state") == "waits" else None
         journal[i] = {"state": "waits", **({"back": back} if back else {})}
     seen_ids = {stable(e) for e in seen}
     done = []
@@ -153,7 +159,7 @@ def strip(waiting, seen, now_objs, journal, now, days=DAYS, prs_read=True):
             journal.pop(i)  # gone, or not an action: the model check found nothing asked (RAD-12: in the tail "Not an action")
             continue
         if j["state"] == "waits":
-            journal[i] = j = {"state": "done"}
+            journal[i] = j = {"state": "done", "ts": now}
         at = at_of(e)
         if at is None or at < end:
             journal.pop(i)  # past the strip's end
