@@ -300,6 +300,32 @@ class Reference(unittest.TestCase):
                     self.assertIn(e["part_of"], self.e)
                 self.assertTrue(reference.resolve(p)["what"] or e.get("legacy"), f"{p} says nothing")
 
+    def test_the_page_offers_the_reference_values(self):  # #106: a setting's values live in the reference; the page's
+        import re                                          # choices are checked against it, not kept as a second truth
+        root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        js = open(os.path.join(root, "static", "js", "settings.js"), encoding="utf-8").read()
+        html = open(os.path.join(root, "static", "index.html"), encoding="utf-8").read()
+        q = lambda s: re.findall(r'"([^"]*)"', s)
+        page = {
+            "theme": q(re.search(r"const THEMES = \[([^\]]*)\]", html).group(1)),
+            "language": [v for v in q(re.search(r'W\("language".*?options: \[(.*?)\]\]', js).group(1))[::2] if v],
+            "open_in": q(re.search(r"\.\.\.\[([^\]]*)\]\.map\(k => el\(\"button\", \{\s*class: \"sx-card", js).group(1)),
+            "exchange.auth": q(re.search(r'W\("auth".*?options: \[(.*?)\]\]', js).group(1))[::2],
+            "radar.place.answer": [v for v in q(re.search(r'W\("radar\.place\." \+ a.*?options: \[(.*?)\]\]', js, re.S).group(1))[::2] if v],
+        }
+        for p, vals in page.items():
+            with self.subTest(p):
+                self.assertEqual(sorted(vals), sorted(self.e[p]["values"]))
+
+    def test_validate_reads_the_reference(self):  # #106: required keys and values from the reference
+        from mycenter.settings import confgate
+        got = confgate.validate({"theme": "neon", "language": "ru", "open_in": "app", "radar": {"place": {"review": "side"}},
+                                 "exchange": {"ews_url": "u", "auth": "kerberos"}, "jira": [{"user": "x"}], "bitbucket": {"url": "b"}})
+        self.assertEqual(sorted(x["path"] for x in got), ["exchange.auth", "jira[0].url", "radar.place.review", "theme"])
+        self.assertIn("not one of: aurora", next(x["problem"] for x in got if x["path"] == "theme"))
+        self.assertEqual(reference.resolve("open_in")["values"], ["iterm", "terminal", "tmux", "app"])
+        self.assertTrue(reference.resolve("jira[].url")["required"])
+
     def test_the_readme_table_is_the_reference(self):
         rows = reference.readme_rows()
         self.assertEqual(sorted(k for k in rows if not self.e.get(k, {}).get("readme")), [], "a README row the reference does not point at")

@@ -243,6 +243,34 @@ def problems():
     return _problems["out"]
 
 
+def _required(kind):
+    from . import reference
+    return [re.split(r"[.\]]", p)[-1] for p, e in reference.constrained().items() if e.get("required") and reference.section_of(p) == kind]
+
+
+def _bad_values(cfg):
+    """A setting the reference limits to some values (#106: "values") that has another one; null or none is its default."""
+    from . import reference
+    out = []
+    for p, e in reference.constrained().items():
+        if not e.get("values"):
+            continue
+        head, *rest = re.split(r"\[\]\.|\.", p)
+        tops = cfg.get(head)
+        insts = [(head, cfg)] if not rest else [(f"{head}[{i}]", x) for i, x in enumerate(tops)] if isinstance(tops, list) else [(head, tops)]
+        for pre, x in insts:
+            if not rest:
+                v = x.get(head) if isinstance(x, dict) else None
+            else:
+                v = x
+                for k in rest:
+                    v = v.get(k) if isinstance(v, dict) else None
+            if v not in (None, "") and v not in e["values"]:
+                where = pre + "".join("." + k for k in rest)
+                out.append({"path": where, "problem": "not one of: " + ", ".join(map(str, e["values"])) + " (it is " + json.dumps(v) + ")"})
+    return out
+
+
 def validate(cfg=None):
     """Problems of a config: [{path, problem}]. Unknown keys, wrong shapes, patterns that do not compile."""
     cfg = cfgmod.user_config() if cfg is None else cfg
@@ -260,8 +288,10 @@ def validate(cfg=None):
         for i, x in enumerate(v if isinstance(v, list) else [v] if isinstance(v, dict) else []):
             if not isinstance(x, dict):
                 out.append({"path": f"{kind}[{i}]", "problem": "a source instance is an object"})
-            elif kind in ("jira", "bitbucket", "ical") and not x.get("url"):
-                out.append({"path": f"{kind}[{i}].url" if isinstance(v, list) else f"{kind}.url", "problem": "missing"})
+            else:
+                for key in _required(kind):  # from the reference (#106), not a list of its own here
+                    if not x.get(key):
+                        out.append({"path": f"{kind}[{i}].{key}" if isinstance(v, list) else f"{kind}.{key}", "problem": "missing"})
     for sec, k in (("prs", "ack_patterns"), ("prs", "bot_patterns"), ("questions", "ask_patterns"), ("questions", "bot_patterns"),
                    ("mail", "robot_patterns"), ("mail", "noise_patterns"), ("mail", "keep_patterns"), ("calendar", "join_patterns")):
         for i, p in enumerate((cfg.get(sec) or {}).get(k) or [] if isinstance(cfg.get(sec), dict) else []):
@@ -284,6 +314,7 @@ def validate(cfg=None):
             for i, p in enumerate(jr.get(k) or [] if isinstance(jr.get(k), list) else []):
                 if not _rx_ok(p):
                     out.append({"path": f"lists[{li}].jira_rules.{k}[{i}]", "problem": "not a valid regular expression (it will match as plain text)"})
+    out += _bad_values(cfg)
     for f in CHECKS:  # the checks of the parts other modules own
         out += f(cfg)
     return out

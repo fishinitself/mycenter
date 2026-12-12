@@ -33,8 +33,8 @@ DEFAULTS = {
     "attention": None,             # attention rules across feeds: {"rules": [...]} (see attention.py and docs/configuration.md)
     "issues": None,                # GitHub issues that involve me, through gh: {"query": ..., "interval": ...}; null: off
     "prs": None,                   # pull requests: see config.example.json ("prs"); null switches them off
-    "language": None,              # interface language: null = the browser's, or "en" / "ru" / "id" / "el"
-    "theme": None,                 # null = "aurora"; or "dawn" / "comic" / "cyber" / "arena" / "poster" / "light" / "dark" / "system" (light or dark as the OS)
+    "language": None,              # interface language: null = the browser's (the languages: reference.json)
+    "theme": None,                 # null = "aurora" (the themes: reference.json; "system" = light or dark as the OS)
     "auto_colors_exclude": ["red"],  # colors not picked automatically for new sessions (red reads as "waits for me")
     "radar": {"days": 7, "hide_done": False, "place": {}, "check": True, "model": "haiku", "recaps": True, "suggest": True},  # CFG-27: the board's proposals; RAD-13: the strip's length; done and seen hidden, not faded; per action: "" (on the strip) or "off"; RAD-4: the model check and its model; REC-1: the sessions' recaps
     "lists": [],                   # what to keep an eye on: [{title, match: {jira, github, slack, linear, mail, ...}, news, rules}] (lists.py)
@@ -45,7 +45,7 @@ DEFAULTS = {
     "quiet_days": 3,               # M-11: a live session silent this long no longer carries its objects; 0 = never
     "autostart": True,             # the Claude Code plugin starts the board with a session when it is not running
     "update_check": True,          # CFG-18: once a day, read the plugin's version on GitHub and offer the update
-    "open_in": "iterm",            # where new and reopened sessions open: "iterm" (an iTerm2 tab), "terminal" (a Terminal window), "tmux" (a tmux window) or "app" (the Claude app)
+    "open_in": "iterm",            # where new and reopened sessions open (the places: reference.json)
     "tab_color": True,             # color the iTerm2 tab like the session (false to switch off)
     "tab_colors": {},              # optional RGB overrides: {"red": [214, 69, 47], ...}
     # context window per model id prefix; the longest matching prefix wins
