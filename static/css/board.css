@@ -1181,6 +1181,15 @@ a.rs-title:hover { text-decoration: underline; }
 .rc-age { color: var(--muted); font-size: 11.5px; flex: none; }
 .rc-more { flex: none; font-size: 11px; padding: 0 5px; line-height: 16px; border-radius: 8px; }
 .rc-l { color: var(--fg); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }  /* REC-1: one line each, cut with …; the whole in its tip */
+/* #95: what is next in two lines; an open entry has its lines whole */
+.rc-l.rcNext, .recap .rcp-l.rcNext { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.rc-item.open .rc-l { white-space: normal; display: block; -webkit-line-clamp: unset; }
+/* #95: a narrow card: the state under the name, so neither cuts the other */
+#lSess > .card:not(.v-list) { container-type: inline-size; }
+@container (max-width: 360px) {
+  .top { flex-wrap: wrap; row-gap: 1px; } .top .name { flex: 1 1 calc(100% - 60px); min-width: 0; }
+  .top > .state { order: 10; flex: 0 0 100%; max-width: none; margin-left: 0; padding-left: 22px; font-size: 11.5px; text-align: left; }
+}
 .rc-earlier { margin-top: 4px; padding-top: 4px; border-top: 1px dashed var(--line); }
 /* REC-4: the earlier steps as a time line: the times in a column of their own, each step a line cut with … (the
    whole in its tip), as the recap's own lines */

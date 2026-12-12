@@ -736,6 +736,7 @@ CARD-16. One button folds every open card.
 CARD-33. The count of the sessions that wait for me opens a short list of them, in the cards' order, each with what it
          waits for (its recap's next step, else its question): a decision can be taken from there without finding the
          card on the page (it may be out of sight); a click goes to the session.
+CARD-35. A narrow card (360px or less) puts its state under its name, so neither cuts the other (#95).
 CARD-34. A folded card (every view but the list) shows the dialogue as a feed under its recap, the newest at the
          bottom: my last words ("You", two lines, one when tight) and Claude's last (as "Now" says them, CARD-4,
          CARD-5: the step that runs, the question, the result) are always there; Claude's words before mine (a turn just
@@ -1037,7 +1038,8 @@ RAD-17. What Claude tells the user about a source, in guided setup and after any
 REC-1. The Recaps pane (PANE-1; called the sessions feed before): what the sessions did: a recap of a session in three lines, written by
        a cheap model (`radar.model`, haiku by default): the task (what the session works on), done (what it did
        lately), next (what is left, or what it waits for from me), each after its mark and in one line, cut with … when
-       longer (the whole line in its tip), in the pane and on the cards alike. On by default; `radar.recaps` false turns it off. The
+       longer (the whole line in its tip), next in two (#95), in the pane and on the cards alike; "+" on an entry of the
+       pane opens it there, its lines whole (#95). On by default; `radar.recaps` false turns it off. The
        search box narrows it as it narrows the cards: a live session's recap stays when its card is found, a closed
        session's when its words match.
 REC-2. A live session is recapped when its turn has ended and it has said something new (a new text or a new prompt)

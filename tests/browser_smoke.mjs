@@ -219,6 +219,18 @@ try {
     $("lTurn").dataset.sig = ""; renderTurn([]); const h0 = p.getBoundingClientRect().height, e0 = p.classList.contains("empty");
     p.style.flex = f0; $("lTurn").dataset.sig = ""; return [e0, h0 < 80 || Math.round(h0)].join(); })()`, "empty turn");
   if (tEmpty !== "true,true") errors.push("empty Your turn (PANE-3): " + tEmpty);
+  // #95 (REC-1, CARD-35): a recap opens on the board, its lines whole; a narrow card puts its state under its name
+  const r95 = await ev(`(() => { const now = Date.now() / 1000, long = "A long next step that says what is left to do in more words than one line can hold here";
+    const items = [{sid: "z9", name: "Z", task: long, done: "d", next: long, at: now, live: false, earlier: []}];
+    renderRecaps(items, []); const it = () => document.querySelector("#lRecaps .rc-item"), nx = () => it().querySelector(".rc-l.rcNext"), task = () => it().querySelector(".rc-l.rcTask");
+    const two = Math.round(nx().getBoundingClientRect().height / parseFloat(getComputedStyle(nx()).lineHeight)), t1 = task().getBoundingClientRect().height;
+    it().querySelector(".rc-more").click(); const t2 = task().getBoundingClientRect().height, open = it().classList.contains("open");
+    RC_OPEN.delete("z9"); renderRecaps([], []);
+    const box = $("lSess"), keep = [...box.childNodes], c = liveCard({entry: {id: "n1", title: "A session name that is long"}, lane: "me", label: {code: "question"}, status_since: now, tree: {roots: [], groups: {owned: [], mention: [], hidden: []}}});
+    box.replaceChildren(c); c.style.width = "300px"; const nm = c.querySelector(".name").getBoundingClientRect(), st = c.querySelector(".top > .state").getBoundingClientRect();
+    box.replaceChildren(...keep);
+    return [two, open, t2 > t1, st.top >= nm.bottom - 1].join(); })()`, "recap open");
+  if (r95 !== "2,true,true,true") errors.push("recap opens, narrow card (#95, REC-1, CARD-35): " + r95);
   // ... and the platform's merge check is not said twice when "Waiting for" names the people
   const twice = await ev(`(() => { const r = (codes) => rowReasons({reasons: codes.map(code => ({code, text: "x must approve", who: ["x"]}))}).map(r => r.code).join("+");
     return [r(["threads", "merge_check", "waiting"]), r(["merge_check"])].join("|"); })()`, "merge check once");
