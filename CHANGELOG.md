@@ -3,6 +3,46 @@
 What changed for the people who use MY CENTER, release by release. Builds on `main` between releases are not listed; see
 [releasing](docs/releasing.md) for how a release is made.
 
+## 0.5 — 2026-12-12
+
+Session cards now show the dialogue as a feed, the Radar says why each row is there and whose it is, and Claude sets the board up through tools it cannot get wrong.
+
+**Sessions**
+- A card shows the conversation as a feed: your last words, apart from Claude's, and Claude's latest answer with its formatting; earlier turns fill the room the card has.
+- A new session's window sums up where it opens, its name, its task and what it starts with, before it opens.
+- **Close all** lists what closes now, what closes when Claude finishes, and what stays open (the Claude app). **Switch on** says how many sessions opened, and for each that did not, why, with **Open it** again.
+- A session closed in its terminal gets its closing note too.
+- A narrow card puts its state under its name.
+
+**Recaps**
+- Recaps follow the selected session: its recap framed, the others faded; they look like the session cards.
+- A recap opens on the board to show its earlier steps as a time line; a session's history covers what it did, with no repeats.
+- A session that waited for you is recapped as soon as you answer.
+
+**Radar**
+- A click on a row only goes: to the session working on it, or a closed one resumed. The task goes to a session only on **Hand over** or a ⌘-click.
+- A row in work says which session has it and that there is nothing for you; a pull request in work stays on the Radar while its session works, also when that session is snoozed and waits for you.
+- What you have done leaves the Radar and Your turn soon; a row that comes back says why, and sits at the time of its change, not of the board's read.
+- A row's menu is half as long: one fact a line, its sessions, Snooze, Seen, and "Not right…" to fix the rule behind it.
+- Rows work from the keyboard: Tab, Enter to go, ⌘/Ctrl+Enter to hand over, the menu key for the menu.
+- The tails under the strip (Others review, Waiting long, Not an action, Later, Seen) look alike; how a row comes into one is behind its (i).
+- A meeting's title opens its details; Join is its own button.
+
+**Map**
+- Following the terminal is a mode: pin the focus and it stays until you follow again.
+
+**Settings and Claude**
+- Claude changes the settings through typed board tools (pull requests, lists, Tasks, mail, calendar, Radar, how and where sessions start), checks a draft before writing it, and confirms a change by reads that began after it.
+- See a change as a difference on the board before it is saved; undo takes back one change and keeps the later ones.
+- The board proposes a setting when it sees a reason, and a setting can be fixed from the Radar row that shows the problem.
+- Checking sources from the header says what it checked, connection by connection.
+- Settings check a setting's values against one reference: a theme, a language or a place that does not exist is pointed out.
+
+**Fixes**
+- An open menu and the keyboard's focus survive the page's refresh.
+- One search rule for every pane; the archive is read only when it is open.
+- A review another reviewer commented on counts as theirs; a row does not say its merge check twice.
+
 ## 0.4 — 2026-12-08
 
 The board now tells you itself when a new version is out and updates on a click, a Radar click no longer guesses where to go, and closing a session never waits.
