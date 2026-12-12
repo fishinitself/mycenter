@@ -648,6 +648,18 @@ try {
   const apart = await ev(`(() => { const f = feedBlock({entry: {turns: [{who: "you", text: "a", ts: "1"}, {who: "claude", text: "b", ts: "2"}, {who: "you", text: "c", ts: "3"}, {who: "claude", text: "d", ts: "4"}]}, lane: "done", label: {}}, 3);
     const c = el("div", {class: "card"}, f); document.body.append(c); const bg = x => getComputedStyle(x).backgroundColor, clear = "rgba(0, 0, 0, 0)";
     const r = [bg(f.querySelector(".fd-u")) !== clear, getComputedStyle(f.querySelector(".fd-u")).borderLeftWidth, bg(f.querySelector(".fd-you")) !== clear, bg(f.querySelector(".fd-c")) === clear, bg(f.querySelector(".now")) === clear].join(); c.remove(); return r; })()`, "apart");
+  // #165: Claude's earlier words keep their markdown: a table is a table, not "| a | b |"
+  const fmd = await ev(`(() => { const f = feedBlock({entry: {turns: [{who: "claude", text: "Done:\\n\\n| A | B |\\n|---|---|\\n| 1 | 2 |\\n\\n**ok** \x60x\x60", ts: "1"}, {who: "you", text: "c", ts: "2"}, {who: "claude", text: "d", ts: "3"}, {who: "you", text: "e", ts: "4"}]}, lane: "busy", label: {}}, 3);
+    const o = f.querySelector(".fd-old .fd-c"); return [!!o.querySelector("table"), !!o.querySelector("b, strong"), !!o.querySelector("code"), !o.textContent.includes("|")].join(); })()`, "feed markdown");
+  if (fmd !== "true,true,true,true") errors.push("feed markdown (CARD-34, #165): " + fmd);
+  // ... cut at three lines, whole when the card has room (one card filling the screen)
+  const fwhole = await ev(`(() => { const box = $("lSess"), keep = [...box.childNodes], v0 = VIEW;
+    const long = Array.from({length: 8}, (_, i) => "Line " + i + " of the result").join("\\n\\n");
+    const T = [{who: "claude", text: long, ts: "1"}, {who: "you", text: "ok", ts: "2"}, {who: "claude", text: "done", ts: "3"}];
+    const s = {entry: {id: "w9", turns: T, last_text: "done", last_text_ts: "3", last_prompt: "ok", last_prompt_ts: "2"}, lane: "done", label: {code: "ready"}, status_since: Date.now() / 1000, tree: {roots: [], groups: {owned: [], mention: [], hidden: []}}};
+    const at = v => { setView(v); const c = liveCard(s); box.replaceChildren(c); FIT.sig = "x"; fitCards(); markClipped(box); return c.querySelector(".fd-old .fd-c").classList.contains("whole"); };
+    const r = [at("small"), at("fit")].join(); box.replaceChildren(...keep); setView(v0); FIT.sig = "x"; fitCards(); return r; })()`, "feed whole");
+  if (fwhole !== "false,true") errors.push("feed whole (CARD-34, #165): " + fwhole);
   if (apart !== "true,2px,true,true,true") errors.push("my words apart (CARD-34): " + apart);
   if (cfeed !== "small:true,true,true,true,true big:true,true,true,true,true huge:true,true,true,true,true fit:true,true,true,true,true") errors.push("feed (CARD-34): " + cfeed);
   // CARD-2, CARD-5: a list row with nothing of its own shows Claude's words in the objects' place: a result's first paragraph

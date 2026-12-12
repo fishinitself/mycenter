@@ -1662,6 +1662,13 @@ a.rs-title:hover { text-decoration: underline; }
 .card > .feed.fits > .fd-old { flex: none; -webkit-mask-image: none; mask-image: none; }
 .fd-old > .fd-i { flex: none; font-size: 12px; line-height: 17px; color: var(--muted); display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; word-break: break-word; }
 .fd-old > .fd-u { color: color-mix(in srgb, var(--fg) 62%, transparent); }
+/* #165: Claude's earlier words keep their markdown (a table, code, bold): cut by height, faded at the cut */
+.card > .feed .fd-c.md { display: block; max-height: calc(3 * 17px); overflow: hidden; -webkit-line-clamp: unset;
+  -webkit-mask-image: linear-gradient(#000 calc(100% - 10px), transparent); mask-image: linear-gradient(#000 calc(100% - 10px), transparent); }
+.card > .feed .fd-old > .fd-c.md.whole { max-height: none; -webkit-mask-image: none; mask-image: none; }
+.card > .feed .fd-c.md > * { margin: 0 0 2px; } .card > .feed .fd-c.md p { margin: 0; }
+.card > .feed .fd-c.md .tbl table { font-size: 11px; } .card > .feed .fd-c.md td, .card > .feed .fd-c.md th { padding: 0 6px; }
+.card > .feed .fd-c.md code { font-size: 11px; } .card > .feed .fd-c.md h1, .card > .feed .fd-c.md h2, .card > .feed .fd-c.md h3 { font-size: 12px; margin: 0; }
 .fd-i .lbl { color: var(--muted); font-size: 11px; margin-right: 6px; }
 .card > .feed > .fd-you { -webkit-line-clamp: 2; }
 /* my words apart from Claude's: a tinted line with a bar on the left, as a quote; Claude's are plain text */
