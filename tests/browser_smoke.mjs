@@ -639,6 +639,11 @@ try {
     }
     box.replaceChildren(...keep); RECAPS = r0; setView(v0); FIT.sig = ""; fitCards();
     return out.join(" "); })()`, "feed");
+  // ... my words apart from Claude's: tinted with a bar, Claude's plain
+  const apart = await ev(`(() => { const f = feedBlock({entry: {turns: [{who: "you", text: "a", ts: "1"}, {who: "claude", text: "b", ts: "2"}, {who: "you", text: "c", ts: "3"}, {who: "claude", text: "d", ts: "4"}]}, lane: "done", label: {}}, 3);
+    const c = el("div", {class: "card"}, f); document.body.append(c); const bg = x => getComputedStyle(x).backgroundColor, clear = "rgba(0, 0, 0, 0)";
+    const r = [bg(f.querySelector(".fd-u")) !== clear, getComputedStyle(f.querySelector(".fd-u")).borderLeftWidth, bg(f.querySelector(".fd-you")) !== clear, bg(f.querySelector(".fd-c")) === clear, bg(f.querySelector(".now")) === clear].join(); c.remove(); return r; })()`, "apart");
+  if (apart !== "true,2px,true,true,true") errors.push("my words apart (CARD-34): " + apart);
   if (cfeed !== "small:true,true,true,true,true big:true,true,true,true,true huge:true,true,true,true,true fit:true,true,true,true,true") errors.push("feed (CARD-34): " + cfeed);
   // CARD-2, CARD-5: a list row with nothing of its own shows Claude's words in the objects' place: a result's first paragraph
   const bare = await ev(`(() => {
