@@ -183,7 +183,7 @@ try {
     return new Promise(res => setTimeout(() => { openSession = os; undoToast = ut; window.open = wo; RS_SENT.delete("kk:5"); res(calls.join(", ") + " | " + menu + " | " + menuKey); }, 50)); })()`, "radar clicks");
   const wantClicks = "go a, hand, ask a true, go a, handed, go a, go e, go c, ask c false, join https://meet/x | true | " + await ev(`"→ F=" + t("cmdClick", CMD)`, "menu key");
   if (rsClicks !== wantClicks) errors.push("radar clicks (RAD-11g): " + rsClicks + ", expected " + wantClicks);
-  // RAD-11g, #147: a row has no tip of its own and one link (its key); its menu heads with the whole title, who and why
+  // RAD-11g, #147: a row has no tip of its own (but its age's short one, #87) and one link (its key); its menu heads with the whole title, who and why
   const quiet = await ev(`(() => {
     const r = rsRow({kind: "mail", action: "message", key: null, url: "https://mail/x", title: "A long subject", sub: "Ann: hello", at: 5, rk: "qr", m: {open: "rsOpenMail", sessions: []}});
     const k = rsRow({kind: "review", action: "review", key: "web#7", url: "https://x/7", title: "T", sub: "@bob", at: 5, rk: "qk", m: {sessions: []}});
@@ -205,11 +205,20 @@ try {
     return [document.activeElement === document.body || !r.isConnected, shows, calls.join(","), menu].join("|"); })()`, "keyboard");
   const wantKeys = await ev(`"true|flex/true|go a,ask a,go a|true"`, "k");
   if (keys !== wantKeys) errors.push("keyboard (#88, RAD-11g): " + keys + ", expected " + wantKeys);
+  // #87: a row its session works on, on the top all the same, says why in its menu; its age says what it measures
+  const back = await ev(`(() => {
+    const l0 = LAST.live; LAST.live = [{entry: {id: "w1", title: "W"}, name: "Wsess"}];
+    const o = {kind: "pr", action: "mypr", key: "r#1", url: "u", title: "T", at: Date.now() / 1000 - 600, rk: "bk", sid: "w1", back: "snooze", m: {open: "rsOpenPr"}};
+    const r = rsRow(o); $("lNeeds").prepend(r); rsMenu(o, r);
+    const line = (document.querySelector(".rs-menu .rs-back") || {}).textContent, tip = r.querySelector(".ib-age").title;
+    closeChipMenu(); r.remove(); LAST.live = l0;
+    return [line === t("rsBack_snooze", "Wsess"), tip.startsWith(t("rsAgeLast", "").trim())].join(); })()`, "why back");
+  if (back !== "true,true") errors.push("why back (#87, REC-7): " + back);
   // ... and the platform's merge check is not said twice when "Waiting for" names the people
   const twice = await ev(`(() => { const r = (codes) => rowReasons({reasons: codes.map(code => ({code, text: "x must approve", who: ["x"]}))}).map(r => r.code).join("+");
     return [r(["threads", "merge_check", "waiting"]), r(["merge_check"])].join("|"); })()`, "merge check once");
   if (twice !== "threads+waiting|merge_check") errors.push("merge check once (RAD-11g): " + twice);
-  if (quiet !== "|icon rs-dots|0|1|A long subjectAnn: hello") errors.push("quiet rows (RAD-11g): " + quiet);
+  if (quiet !== "|ib-age+icon rs-dots|0|1|A long subjectAnn: hello") errors.push("quiet rows (RAD-11g): " + quiet);
   // RAD-11g: a task handed over is remembered with its session: a later click goes to that one, though another one now
   // ranks first; with that one gone, the best one is handed the task
   const rsTo = await ev(`(async () => {
