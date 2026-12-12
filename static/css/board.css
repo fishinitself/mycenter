@@ -1585,14 +1585,22 @@ a.rs-title:hover { text-decoration: underline; }
 .rs-tail-h { display: flex; align-items: center; gap: 6px; width: 100%; border: 0; background: none; box-shadow: none; padding: 3px 4px; border-radius: 5px;
   color: var(--muted); font-size: 12px; text-align: left; cursor: pointer; }
 .rs-tail-h:hover { background: var(--chip); color: var(--fg); }
-.rs-tail-h .n { color: var(--fg); font-weight: 600; } .rs-tail-ar { width: 10px; }
+.rs-tail-h .n { color: var(--fg); font-weight: 600; } .rs-tail-ar { width: 12px; font-size: 13px; line-height: 1; }
 .rs-tails { margin-top: 8px; padding-top: 6px; border-top: 1px solid var(--line); }
-.rs-tail .rs-row { padding-left: 18px; }
-.rs-tail .rs-dot { left: 4px; }
+.rs-tail-rows { margin: 0 0 6px 10px; padding-left: 4px; border-left: 1px solid var(--line); }  /* RAD-12: its rows hang under it */
+.rs-tail-rows .rs-row { padding-left: 14px; }
+.rs-tail-rows .rs-dot { left: 2px; }
+.rs-tail-hrow { display: flex; align-items: center; gap: 4px; }
+.rs-tail-hrow > .rs-tail-h { flex: 1; min-width: 0; }
+.rs-tail-name { text-transform: uppercase; letter-spacing: .06em; font-size: 10.5px; font-weight: 600; }
+.rs-tail-h .n { font-size: 10.5px; padding: 0 6px; border-radius: 8px; background: var(--chip); line-height: 16px; }
+.rs-tail-i { flex: none; width: 16px; height: 16px; border-radius: 50%; border: 1px solid var(--line); color: var(--muted); font: italic 600 10px/14px Georgia, serif;
+  text-align: center; cursor: help; opacity: .55; user-select: none; }
+.rs-tail-hrow:hover .rs-tail-i, .rs-tail-i:focus-visible, .rs-tail-i.on { opacity: 1; } .rs-tail-i:hover, .rs-tail-i.on { color: var(--fg); border-color: var(--muted); }
 /* the tails' heads and the legend are plain text buttons in every theme (a theme's button style is not theirs) */
 :root .rs-tail-h, :root .rs-lg { border: 0 !important; box-shadow: none !important; background: none !important; border-radius: 5px !important; }
 :root .rs-tail-h:hover, :root .rs-lg:hover { background: var(--chip) !important; }
-.rs-tail-how { margin: 0 4px 4px 22px; font-size: 11.5px; line-height: 1.35; color: var(--muted); }  /* how rows come into an open tail */
+.rs-tail-how { margin: 0 4px 6px 20px; font-size: 11.5px; line-height: 1.35; color: var(--muted); }  /* how rows come into an open tail */
 .mo-br { display: inline-flex; gap: 4px; align-items: center; min-width: 0; }  /* a branch on the map: its chip and its builds' state */
 .sl-b.sl-br { flex: 0 1 auto; min-width: 2.2em; max-width: 14em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }  /* a branch gives way first: the builds' mark stays */
 .at-pointer { position: fixed; width: 0; height: 0; pointer-events: none; }  /* where a card's menu opens: the click */

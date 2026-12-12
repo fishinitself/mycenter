@@ -1011,6 +1011,8 @@ RAD-12. Under the strip, its tails, each shown when it holds something: "Others 
         strip). Nothing else is under the strip. A review in "Others review" goes up to the strip when it becomes mine:
         I am asked again myself, or a conversation asks me. With nothing new on the strip but something waiting long,
         the Radar does not say that nothing waits: it says "No new actions" and how many wait long, which opens that tail.
+        Every tail looks the same: its name, its count, and an (i) that says how rows come into it (on hover; a click
+        shows it in words); its rows hang under it, not as a paragraph that pushes them down (#173).
 
 ### Settings
 
