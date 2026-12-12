@@ -387,7 +387,7 @@ function radarObj(e) {
   return null;
 }
 // each with its place on the strip (at: the time of its last event; old: past the strip's end, RAD-10)
-const radarList = name => ((LAST && LAST.radar && LAST.radar[name]) || []).map(e => { const o = radarObj(e); return o && {...o, at: e.at, old: !!e.old, again: o.again || !!e.again, action: e.action, sid: e.sid || null, until: e.until || null}; }).filter(Boolean);
+const radarList = name => ((LAST && LAST.radar && LAST.radar[name]) || []).map(e => { const o = radarObj(e); return o && {...o, at: e.at, old: !!e.old, again: o.again || !!e.again, back: e.back || null, action: e.action, sid: e.sid || null, until: e.until || null}; }).filter(Boolean);
 const radarTop = () => radarList("top"), radarSeen = () => radarList("seen");
 // the one place the page places items on the top itself: Settings shows a list's draft, which the server does not know;
 // the draft's items take the place of the list's (and the mail it lists)
@@ -416,9 +416,12 @@ function rsWhyLine(o) {  // RAD-11g: what the row wants and why, in words, on to
   // a faded row (RAD-7) says what became of it, not what it wanted
   // In work: whose it is and what that session waits for (its recap), so it is plain there is nothing for me
   const by = o.inWork && rsSession(o), next = by && typeof RECAPS !== "undefined" && (RECAPS.get(by.entry.id) || {}).next;
+  // #87: one its session works on, here all the same, says why: news the session has not taken in, or it is snoozed
+  const bs = !o.inWork && !o.faded && o.back && rsSession(o), back = bs && t("rsBack_" + o.back, rsSesName(bs));
   const text = o.inWork ? (by ? t("rsWhy_workBy", rsSesName(by)) : t("rsWhy_work")) : o.inOthers && o.aside ? o.aside : o.faded === "later" ? t("rsWhy_later", new Date(o.until * 1000).toLocaleString(LANG, {weekday: "short", hour: "2-digit", minute: "2-digit"})) : o.faded === "dropped" ? "✦ " + t("rsWhy_dropped", (o.checked && o.checked.why) || "") : o.faded ? t(o.faded === "seen" ? "rsWhy_seen" : "rsWhy_done") : said ? "✦ " + said : t(why);
   return el("div", {class: "cm-head rs-why a-" + a}, el("div", {class: "rs-why-act"}, icon(ACT_ICON[a]), " " + t("rsAct_" + a) + (o.inWork ? " · " + t("rsWorkTail") : "")),
-    el("div", {text, title: said ? t("rsChecked") : null}), next ? el("div", {class: "rs-why-next"}, recapMark("rcNext"), next) : null);
+    el("div", {text, title: said ? t("rsChecked") : null}), next ? el("div", {class: "rs-why-next"}, recapMark("rcNext"), next) : null,
+    back ? el("div", {class: "rs-why-next rs-back", text: back}) : null);
 }
 // RAD-10d: the legend above the strip: each action with its count; a click shows only it (legendPick, as the map's legend)
 let RS_HIDE = new Set();
@@ -443,11 +446,19 @@ function rsDay(k, now) {  // RAD-10b: the scale's marks: today, yesterday, the d
   const w = k < 7 ? d.toLocaleDateString(LANG, {weekday: "long"}) : d.toLocaleDateString(LANG, {weekday: "short", day: "numeric", month: "short"});
   return w.charAt(0).toUpperCase() + w.slice(1);
 }
+function openLong() {  // RAD-12: the tail "Waiting long" opened and in sight
+  RS_TAILS.add("long"); try { localStorage.setItem("mc.rsTails", JSON.stringify([...RS_TAILS])); } catch (_) {} renderInbox();
+  const tl = [...document.querySelectorAll(".rs-tail.open .rs-tail-h")].find(h => h.textContent.startsWith(t("rsLong")));
+  if (tl) tl.scrollIntoView({block: "nearest"});
+}
 function rsAge(o, now) {  // RAD-11b: "15 min", "3 h", "2 d"; a meeting keeps its own words ("in 10 min", "until 15:00")
   if (o.kind === "cal" || !o.at) return o.age || "";
   const s = Math.max(0, now - o.at);
   return s < 3600 ? Math.max(1, Math.round(s / 60)) + " " + t("min") : s < 86400 ? Math.round(s / 3600) + " " + t("h") : Math.round(s / 86400) + " " + t("d");
 }
+// #87: what a row's age measures, in a short tip: since its last change, or since it came back to me
+const rsAgeTip = o => o.kind === "cal" || !o.at ? null
+  : t(o.again ? "rsAgeBack" : "rsAgeLast", new Date(o.at * 1000).toLocaleString(LANG, {weekday: "short", hour: "2-digit", minute: "2-digit"}));
 const rsKey = o => o.kind === "pr" || o.kind === "review" ? "#" + o.key.split("#").pop() : o.key;  // a pull request by its number: its repository is in the line below
 // RAD-7 "In work": the live session that works on the row's object
 const rsSession = o => o.sid && LAST ? (LAST.live || []).find(s => s.entry.id === o.sid) || null : null;
@@ -657,7 +668,7 @@ function rsRow(o) {
     el("div", {class: "rs-l1"}, el("span", {class: "rs-dot"}), el("span", {class: "ib-ic"}, icon(ACT_ICON[actionOf(o)])),
       o.key ? el("a", {class: "pk-key", href: o.url, target: "_blank", text: rsKey(o), onclick: () => o.seen && o.seen()}) : null,
       el("span", {class: "rs-title", text: o.title}),
-      rsSessionMark(o), el("span", {class: "ib-age", text: rsAge(o, Date.now() / 1000)}),
+      rsSessionMark(o), el("span", {class: "ib-age", text: rsAge(o, Date.now() / 1000), title: rsAgeTip(o)}),
       el("span", {class: "rs-hover"}, rsTo(o), rsHandBtn(o)),
       el("button", {class: "icon rs-dots", text: "⋯", title: t("cardMenuTip"), onclick: ev => { ev.stopPropagation(); rsMenu(o, ev.currentTarget.closest(".rs-row")); }})));
 }
@@ -717,6 +728,8 @@ function renderInbox() {
   const loadingRows = !q && radar && (radar.top || []).some(r => !r.old && !radarObj(r));
   const inactive = sources && !sources.length && !CFGPROB.length;
   $("nNeeds").textContent = !needs.length && (inactive || unread || failed || loadingRows) ? "" : needs.length;
+  // #87: what waits long is not in the count, but beside it: "+N", a click opens that tail
+  if (olds.length && !inactive) $("nNeeds").append(el("button", {class: "n-long", text: "+" + olds.length, title: t("rsLongN", olds.length), onclick: ev => { ev.stopPropagation(); openLong(); }}));
   paintViewBtns();
   // RAD-7: done and seen stay on the strip, faded, until they pass its end
   const shown = new Set(needs.map(o => o.did));
@@ -738,9 +751,7 @@ function renderInbox() {
   // RAD-12: nothing new, but something still waits past the strip's end: say so, and open that tail in one click
   const longLine = !needs.length && olds.length && !inactive ? el("div", {class: "empty rs-nonew"},
     el("span", {text: t("rsNoNew")}),
-    el("button", {class: "link", text: t("rsLongN", olds.length), onclick: () => {
-      RS_TAILS.add("long"); try { localStorage.setItem("mc.rsTails", JSON.stringify([...RS_TAILS])); } catch (_) {} renderInbox();
-      const tl = document.querySelector(".rs-tail.open .rs-tail-h"); if (tl) tl.scrollIntoView({block: "nearest"}); }})) : null;
+    el("button", {class: "link", text: t("rsLongN", olds.length), onclick: openLong})) : null;
   const emptyLabel = strip.length ? "rsAllHidden" : failed || CFGPROB.length ? "rsSourceError"
     : unread || loadingRows ? "rsChecking" : q ? "nothingFound" : "ibClear";
   const content = visible.length ? [...(q ? visible.filter(o => how(o) > 1).map(rsRow) : []), ...rsStrip(q ? visible.filter(o => how(o) < 2) : visible, now)]

@@ -220,6 +220,12 @@ def top(prs, mail, cal, feeds, dismissed, now=None, journal=None, days=DAYS, pla
     # mail and questions to me stay on the strip, as a session cannot answer them for me
     work = [e for e in waiting if action_of(e["kind"]) in ("mypr", "review") and e["obj"].get("card_of") and in_work and in_work(e["obj"]["card_of"], news_at(e))]
     waiting = [e for e in waiting if e not in work]
+    why = getattr(in_work, "why", None)
+    for e in waiting:  # #87: one its session works on says why it is here all the same
+        if why and action_of(e["kind"]) in ("mypr", "review") and e["obj"].get("card_of"):
+            b = why(e["obj"]["card_of"], news_at(e))
+            if b:
+                e["back"] = b
     # RAD-12: what the model check dropped (RAD-4), for the tail "Not an action": within the strip's days, not marked seen
     dropped = [{**e, "at": at_of(e), "action": action_of(e["kind"])} for e in objs.values()
                if (e["obj"].get("checked") or {}).get("wants") is False and not is_seen(e, dismissed)]
@@ -236,7 +242,7 @@ def refs(r):
     """The top and the seen as the page gets them with the state: refs to the objects it has loaded (a meeting with
     whether it is soon)."""
     ref = lambda e: {"ref": e["ref"], "kind": e["kind"], "action": e.get("action") or action_of(e["kind"]), "at": e.get("at"),
-                     **({"old": True} if e.get("old") else {}), **({"again": True} if e.get("again") else {}),
+                     **({"old": True} if e.get("old") else {}), **({"again": True} if e.get("again") else {}), **({"back": e["back"]} if e.get("back") else {}),
                      **({"sid": e["obj"]["card_of"]} if e["obj"].get("card_of") else {}),  # the live session that works on it
                      **({"soon": e["obj"].get("soon")} if e["kind"] == "cal" else {})}
     return {"top": [ref(e) for e in r["top"]], "seen": [ref(e) for e in r["seen"]], "done": [ref(e) for e in r.get("done", [])],
@@ -279,7 +285,16 @@ def work_of(recaps, snooze, now):
             return False
         set_at = calendar.timegm(time.strptime(sz["set_iso"][:19], "%Y-%m-%dT%H:%M:%S")) if sz.get("set_iso") else 0
         return asks <= set_at
-    return lambda sid, since=None: recaps.in_work(sid, since) and not snoozed(sid)
+    def work(sid, since=None):
+        return recaps.in_work(sid, since) and not snoozed(sid)
+
+    def why(sid, since=None):  # #87: why a pull request its session works on is on the top, not in work
+        if snoozed(sid):
+            return "snooze"
+        at = recaps.recap_at(sid)
+        return "news" if at is not None and since and at < since else None
+    work.why = why
+    return work
 
 
 def compute(dismissed, later, now, journal):

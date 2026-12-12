@@ -726,6 +726,11 @@ class Radar(unittest.TestCase):  # RAD-14, MCP-7: the top is decided once; the t
                               ({"until": now + 3600, "set_iso": iso(now - 600)}, "work")):  # a recap after the snooze ended it
                 r = self.r.top(f(pr("b", "s-other")), {}, {}, {}, {}, now, {}, in_work=self.r.work_of(recaps, {"s-other": sz}, now))
                 self.assertEqual([k for k in ("top", "work") if r[k]], [where], sz)
+            w = self.r.work_of(recaps, {"s-other": {"until": now + 3600, "set_iso": iso(now - 30)}}, now)  # #87: says why it is on the top
+            self.assertEqual(self.r.refs(self.r.top(f(pr("b", "s-other")), {}, {}, {}, {}, now, {}, in_work=w))["top"][0]["back"], "snooze")
+            recaps._cache["s-other"]["at"] = now - 7200  # news after the recap
+            self.assertEqual(self.r.refs(self.r.top(f(pr("b", "s-other")), {}, {}, {}, {}, now, {}, in_work=self.r.work_of(recaps, {}, now)))["top"][0]["back"], "news")
+            recaps._cache["s-other"]["at"] = now - 60
             recaps._cache["s-other"]["waits"] = "other"  # it waits for someone else: snoozed or not, in work
             r = self.r.top(f(pr("b", "s-other")), {}, {}, {}, {}, now, {}, in_work=self.r.work_of(recaps, {"s-other": {"until": now + 3600, "set_iso": iso(now - 30)}}, now))
             self.assertEqual([e["ref"] for e in r["work"]], ["pr:b"])
