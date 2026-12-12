@@ -455,7 +455,7 @@ function rsDay(k, now) {  // RAD-10b: the scale's marks: today, yesterday, the d
 }
 function openLong() {  // RAD-12: the tail "Waiting long" opened and in sight
   RS_TAILS.add("long"); try { localStorage.setItem("mc.rsTails", JSON.stringify([...RS_TAILS])); } catch (_) {} renderInbox();
-  const tl = [...document.querySelectorAll(".rs-tail.open .rs-tail-h")].find(h => h.textContent.startsWith(t("rsLong")));
+  const tl = document.querySelector('.rs-tail.open[data-mk="tail:long"] .rs-tail-h');
   if (tl) tl.scrollIntoView({block: "nearest"});
 }
 function rsAge(o, now) {  // RAD-11b: "15 min", "3 h", "2 d"; a meeting keeps its own words ("in 10 min", "until 15:00")
@@ -699,15 +699,22 @@ function rsStrip(items, now) {  // the rows in time, newest on top: the future, 
   return out;
 }
 // RAD-12: under the strip, its tails: what left it, folded; the open ones are kept in the browser
-let RS_TAILS = new Set();
+let RS_TAILS = new Set(); const RS_TAIL_HOW = new Set();
 try { RS_TAILS = new Set(JSON.parse(localStorage.getItem("mc.rsTails") || "[]")); } catch (_) {}
 function rsTail(k, label, items, found) {  // found: the search names one of its rows exactly (PANE-9): open
   const open = found || RS_TAILS.has(k), now = Date.now() / 1000;
   const flip = () => { if (open) RS_TAILS.delete(k); else RS_TAILS.add(k); try { localStorage.setItem("mc.rsTails", JSON.stringify([...RS_TAILS])); } catch (_) {} renderInbox(); };
-  const how = t("rsTailTip_" + k, radarDays());  // how rows come into this tail: on hover, and on top of it when open
+  // RAD-12 (#173): one look for every tail: ▸ name count, and (i) at the end with how rows come into it (its tip; a
+  // click shows it in words under the name, for a touch screen); the open tail's rows hang on a line under it
+  const how = t("rsTailTip_" + k, radarDays()), info = RS_TAIL_HOW.has(k);
+  const i = el("span", {class: "rs-tail-i" + (info ? " on" : ""), role: "button", tabindex: "0", title: how, "aria-label": how, text: "i",
+    onclick: ev => { ev.stopPropagation(); if (info) RS_TAIL_HOW.delete(k); else RS_TAIL_HOW.add(k); renderInbox(); }});
   return el("div", {class: "rs-tail" + (open ? " open" : ""), "data-mk": "tail:" + k},
-    el("button", {class: "rs-tail-h", title: how, onclick: flip}, el("span", {class: "rs-tail-ar", text: open ? "▾" : "▸"}), label, el("span", {class: "n", text: items.length})),
-    ...(open ? [el("div", {class: "rs-tail-how", text: how}), ...[...items].sort((a, b) => (b.at || 0) - (a.at || 0)).map(o => rsRow(o))] : []));
+    el("div", {class: "rs-tail-hrow"},
+      el("button", {class: "rs-tail-h", "aria-expanded": String(open), onclick: flip}, el("span", {class: "rs-tail-ar", text: open ? "▾" : "▸"}),
+        el("span", {class: "rs-tail-name", text: label}), el("span", {class: "n", text: items.length})), i),
+    info ? el("div", {class: "rs-tail-how", text: how}) : null,
+    open ? el("div", {class: "rs-tail-rows"}, ...[...items].sort((a, b) => (b.at || 0) - (a.at || 0)).map(o => rsRow(o))) : null);
 }
 function radarSetup(showHelp) {
   return el("div", {class: "onb"},

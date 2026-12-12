@@ -226,6 +226,14 @@ try {
     box.replaceChildren(...keep);
     return [two, open, t2 > t1, st.top >= nm.bottom - 1].join(); })()`, "recap open");
   if (r95 !== "2,true,true,true") errors.push("recap opens, narrow card (#95, REC-1, CARD-35): " + r95);
+  // RAD-12 (#173): every tail looks the same: name, count, (i) with how rows come in; open, its rows hang under it
+  const tails = await ev(`(() => { const ri = renderInbox; renderInbox = () => {}; RS_TAILS.add("seen");
+    const tl = rsTail("seen", "Seen", [{kind: "review", action: "review", key: "r#1", title: "T", url: "u", at: 5, rk: "t1"}]);
+    const a = [tl.querySelectorAll(".rs-tail-rows > .rs-row").length, !tl.querySelector(".rs-tail-how"), tl.querySelector(".rs-tail-i").title === t("rsTailTip_seen", radarDays()),
+      tl.querySelector(".rs-tail-name").textContent, tl.querySelector(".n").textContent];
+    tl.querySelector(".rs-tail-i").click(); const b = rsTail("seen", "Seen", []).querySelector(".rs-tail-how") !== null;
+    RS_TAIL_HOW.clear(); RS_TAILS.delete("seen"); renderInbox = ri; return [...a, b].join(); })()`, "tails");
+  if (tails !== "1,true,true,Seen,1,true") errors.push("radar tails (RAD-12): " + tails);
   // CARD-30, RAD-10a (#96): following the terminal is a mode, off the focus is pinned; a meeting's title on the
   // day's strip opens its details and never joins, Join is an item there
   const pin = await ev(`(() => {
