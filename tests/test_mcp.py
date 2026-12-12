@@ -646,7 +646,7 @@ class Radar(unittest.TestCase):  # RAD-14, MCP-7: the top is decided once; the t
         r = self.top(mine_b, {}, {}, {}, {}, now, j)  # b is my own pull request now, carried by the session's card
         self.assertEqual([(e["ref"], e["at"]) for e in r["done"]], [("pr:a", now - 0.5 * 86400)])
         # old is out of the lists (closed, or I am no longer asked): remembered for the strip's days, not shown
-        self.assertEqual(j, {"pr:a": {"state": "done"}, "pr:b": {"state": "waits"}, "pr:old": {"state": "left", "ts": now}})
+        self.assertEqual(j, {"pr:a": {"state": "done", "ts": now}, "pr:b": {"state": "waits"}, "pr:old": {"state": "left", "ts": now}})
         self.assertEqual([(e["ref"], e["obj"].get("card_of")) for e in r["top"]], [("pr:b", "s1")])
         r = self.top(f(pr("a", 8, needs_me=False)), {}, {}, {}, {}, now, j)  # its last event passed the end
         self.assertEqual((r["done"], sorted(j)), ([], ["pr:b", "pr:old"]))
@@ -668,6 +668,10 @@ class Radar(unittest.TestCase):  # RAD-14, MCP-7: the top is decided once; the t
         r = self.top(f(pr("a", 1), pr("b", 1)), {}, {}, {}, {}, now, j)  # both wait for me again, with older last events
         self.assertEqual([(e["ref"], e["at"], e.get("again")) for e in r["top"]], [("pr:a", now, True), ("pr:b", now, True)])
         self.assertEqual([x.get("again") for x in self.r.refs(r)["top"]], [True, True])
+        # #160: it changed after it left (the author answered while the board was asleep): from that change, not the read
+        jl = {"pr:x": {"state": "left", "ts": now - 7200}, "pr:y": {"state": "done", "ts": now - 7200}}
+        r = self.top(f(pr("x", 1 / 24), pr("y", 1 / 48)), {}, {}, {}, {}, now, jl)
+        self.assertEqual([(e["ref"], e["at"], e.get("again")) for e in r["top"]], [("pr:x", now - 3600, True), ("pr:y", now - 1800, True)])
         r = self.top(f(pr("a", -0.01), pr("b", 1)), {}, {}, {}, {}, now + 600, j)  # kept while it waits; a newer event moves it on
         self.assertEqual([(e["ref"], e["at"]) for e in r["top"]], [("pr:a", now + 864), ("pr:b", now)])
         j2 = {"pr:d": {"state": "done"}}  # the board starts: no pull request read yet, or the read failed: none has left
