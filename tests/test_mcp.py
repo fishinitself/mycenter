@@ -24,7 +24,8 @@ class ToolServer(unittest.TestCase):
         self.assertIn("tools", r["capabilities"])
         self.assertTrue(re.search(r"\bonce\b", r["instructions"]) and "before" in r["instructions"] and "not for every key" in r["instructions"])
         names = [x["name"] for x in client.handle({"jsonrpc": "2.0", "id": 2, "method": "tools/list"})["result"]["tools"]]
-        self.assertEqual(names, ["who_works_on", "go_to_session", "what_waits_for_me", "take_key"])
+        self.assertEqual(names[:4], ["who_works_on", "go_to_session", "what_waits_for_me", "take_key"])
+        self.assertEqual(names[4:], [t["name"] for t in client.config_tools(lambda n, a: "")])  # MCP-8: the copy, the board away
         self.assertIsNone(client.handle({"jsonrpc": "2.0", "method": "notifications/initialized"}))
         self.assertIn("error", client.handle({"jsonrpc": "2.0", "id": 3, "method": "nope"}))
 
@@ -63,6 +64,422 @@ class ToolServer(unittest.TestCase):
         self.assertEqual(p[0], os.getppid())
 
 
+class ConfigTools(unittest.TestCase):
+    """MCP-8: the settings as typed tools: the schema from the registries, checked at each call; GitHub PRs first."""
+
+    def setUp(self):
+        from mycenter.settings import config
+        self.saved = config.user_config()
+
+    def tearDown(self):
+        from mycenter.settings import config
+        config.save_user_config(self.saved)
+
+    def test_the_copy_is_the_boards_list(self):  # the registries and the tool server's copy agree
+        from mycenter.board import cfgtools, configure
+        live = cfgtools.tools()
+        with open(os.path.join(ROOT, "mcp", "config_tools.json"), encoding="utf-8") as f:
+            self.assertEqual(json.load(f), live, "mcp/config_tools.json differs from cfgtools.tools(): write it again from the board")
+        enum = lambda n, k: next(t for t in live if t["name"] == n)["inputSchema"]["properties"][k]["enum"]
+        self.assertEqual(enum("source_test", "kind"), configure.test_kinds())
+        self.assertEqual(enum("board_explain", "source"), sorted(configure.EXPLAINERS))
+
+    def test_the_board_lists_them_live(self):
+        from mycenter.board import cfgtools, mcptools
+        got = json.loads(mcptools.call("_tools", {"args": {}})["text"])
+        self.assertEqual([t["name"] for t in got], [t["name"] for t in cfgtools.tools()])
+        self.assertEqual(client.config_tools(lambda n, a: json.dumps(got)), got)
+
+    def test_a_call_is_checked_against_its_schema(self):
+        from mycenter.board import cfgtools
+        bad = lambda n, a: cfgtools.call(n, a).get("error") or ""
+        self.assertIn("must be one of", bad("source_test", {"kind": "gitlab"}))
+        self.assertIn("is required", bad("github_prs_apply", {"on": True}))
+        self.assertIn("at least 60", bad("github_prs_preview", {"interval": 5}))
+        self.assertIn("not an argument", bad("github_prs_read", {"token": "x"}))
+        self.assertIn("must be boolean", bad("github_prs_preview", {"on": "yes"}))
+        self.assertIn("unknown tool", bad("nope", {}))
+
+    def test_github_prs_apply_read_and_undo(self):
+        from unittest import mock
+        from mycenter.board import cfgtools
+        from mycenter.settings import config, confgate
+        from mycenter.sources import feed
+        confgate.patch({"prs": None}, "clean")
+        with mock.patch.object(feed, "refresh_all"):
+            v = cfgtools.call("github_prs_read", {})["version"]
+            r = cfgtools.call("github_prs_apply", {"on": True, "base_version": v, "why": "PRs on the Radar"})
+            self.assertEqual(r["patch"], {"prs": {"github": {}}})
+            self.assertEqual(config.user_config()["prs"], {"github": {}})
+            self.assertIn("error", cfgtools.call("github_prs_apply", {"on": False, "base_version": v, "why": "stale"}))  # a stale version
+            v2 = cfgtools.call("github_prs_read", {})["version"]
+            r2 = cfgtools.call("github_prs_apply", {"review_query": "is:pr is:open review-requested:@me org:o", "base_version": v2, "why": "only o"})
+            self.assertEqual(config.user_config()["prs"]["github"]["review_query"], "is:pr is:open review-requested:@me org:o")
+            self.assertIn("error", cfgtools.call("github_prs_apply", {"on": False, "interval": 90, "base_version": "x", "why": "y"}))
+            self.assertEqual(cfgtools.call("github_prs_apply", {"on": True, "base_version": cfgtools.call("github_prs_read", {})["version"], "why": "on"})["note"][:15], "nothing changes")
+            v3 = cfgtools.call("github_prs_read", {})["version"]
+            cfgtools.call("github_prs_apply", {"on": False, "base_version": v3, "why": "off"})
+            self.assertIs(config.user_config()["prs"]["github"], False)
+            cfgtools.call("config_undo", {"change_id": r2["id"]})  # the search goes back; GitHub off stays
+            self.assertIs(config.user_config()["prs"]["github"], False)
+        rd = cfgtools.call("github_prs_read", {})
+        self.assertEqual(rd["defaults"], cfgtools.GH_DEFAULTS)
+        self.assertEqual(rd["github"], False)
+
+    def test_bitbucket_connect_off_and_undo(self):
+        from unittest import mock
+        from mycenter.board import cfgtools, preview
+        from mycenter.services import connections
+        from mycenter.settings import config, confgate
+        from mycenter.sources import feed
+        confgate.patch({"bitbucket": None, "prs": {"bitbucket": False}}, "clean")
+        self.assertIn("a reference, not the secret", cfgtools.call("bitbucket_prs_preview", {"password_ref": "s3cr3t-token"})["error"])
+        self.assertIsNone(cfgtools.call("bitbucket_prs_read", {})["connection"])
+        self.assertIn("no Bitbucket", cfgtools.call("bitbucket_prs_test", {})["connection"]["detail"])
+        conn = {"url": "https://bb.example.com/", "user": "ann", "password_ref": "keychain:mycenter-bb"}
+        checked = []
+        with mock.patch.object(connections.bitbucket, "test", lambda c: checked.append(c) or {"ok": True, "detail": "Bitbucket 8"}), \
+                mock.patch.object(connections.bitbucket, "get", lambda path, conf=None, timeout=30: {"values": [1, 2], "isLastPage": True}), \
+                mock.patch.object(preview, "board_diff", lambda patch: {"radar": {"n_leave": 0, "n_come": 2}}):
+            pv = cfgtools.call("bitbucket_prs_preview", {**conn, "on": True})
+        self.assertEqual(pv["patch"], {"bitbucket": {"url": "https://bb.example.com", "user": "ann", "password": "keychain:mycenter-bb"}, "prs": {"bitbucket": None}})
+        self.assertEqual((pv["check"]["mine"], pv["check"]["reviews"]), (2, 2))
+        self.assertEqual(checked[0]["password"], "keychain:mycenter-bb")  # the reference; the value is read where it is sent
+        with mock.patch.object(feed, "refresh_all"):
+            v = cfgtools.call("bitbucket_prs_read", {})["version"]
+            r = cfgtools.call("bitbucket_prs_apply", {**conn, "on": True, "base_version": v, "why": "Bitbucket PRs"})
+            self.assertNotIn("bitbucket", config.user_config()["prs"])  # null: on
+            self.assertEqual(config.user_config()["bitbucket"]["user"], "ann")
+            rd = cfgtools.call("bitbucket_prs_read", {})
+            self.assertEqual(rd["connection"]["password_ref"], "keychain:mycenter-bb")
+            off = cfgtools.call("bitbucket_prs_apply", {"on": False, "base_version": rd["version"], "why": "off"})
+            self.assertIs(config.user_config()["prs"]["bitbucket"], False)
+            self.assertEqual(config.user_config()["bitbucket"]["url"], "https://bb.example.com")  # the connection stays
+            cfgtools.call("config_undo", {"change_id": off["id"]})
+            self.assertNotIn("bitbucket", config.user_config()["prs"])
+            cfgtools.call("config_undo", {"change_id": r["id"]})
+        self.assertIsNone(config.user_config().get("bitbucket"))
+        cfg = config.user_config()
+        cfg["bitbucket"] = {"url": "https://bb.example.com", "user": "ann", "password": "plain-value"}
+        config.save_user_config(cfg)
+        text = cfgtools.text("bitbucket_prs_read", {})
+        self.assertNotIn("plain-value", text)
+        self.assertIn("keychain:NAME", text)
+
+    def test_a_list_by_its_title(self):
+        from unittest import mock
+        from mycenter.board import cfgtools, preview
+        from mycenter.settings import config, confgate
+        from mycenter.sources import choices, feed, lists
+        self.assertEqual(set(lists.SOURCES) - set(cfgtools.MATCH), set())  # every source a list reads has its match field
+        enum = next(t for t in cfgtools.tools() if t["name"] == "list_choices")["inputSchema"]["properties"]["source"]["enum"]
+        self.assertEqual(enum, sorted(choices.SOURCES))
+        jira = {"title": "Jira", "preset": "jira", "match": {"jira": "assignee = currentUser()"}, "rules": [{"to": "waits"}]}
+        confgate.patch({"lists": [jira, {"title": "OOM", "match": {"jira": "text ~ OOM"}}]}, "two lists")
+        err = lambda a: cfgtools.call("list_preview", a).get("error") or ""
+        self.assertIn("rules[0].to is required", err({"title": "OOM", "list": {"rules": [{"verdict": "waits"}]}}))
+        self.assertIn("match.jql is not an argument", err({"title": "OOM", "list": {"match": {"jql": "x"}}}))
+        self.assertIn("news.new must be boolean", err({"title": "OOM", "list": {"news": {"new": "yes"}}}))
+        self.assertIn("needs a match", err({"title": "New", "list": {"about": "x"}}))
+        with mock.patch.object(lists, "preview", lambda l: {"github": {"count": 2, "titles": ["r#1 a", "r#2 b"]}}), \
+                mock.patch.object(preview, "board_diff", lambda p: {"radar": {"n_leave": 0, "n_come": 0}, "lists": [x["title"] for x in p["lists"]]}):
+            pv = cfgtools.call("list_preview", {"title": "Java 17", "list": {"match": {"github": "OOM java17 org:o"}}})
+        self.assertEqual(pv["found"]["github"]["count"], 2)
+        self.assertEqual(pv["board"]["lists"], ["Jira", "OOM", "Java 17"])
+        with mock.patch.object(feed, "refresh_all"):
+            v = cfgtools.call("lists_read", {})["version"]
+            made = cfgtools.call("list_apply", {"title": "Java 17", "list": {"match": {"github": "OOM java17 org:o"}, "news": {"new": True}}, "base_version": v, "why": "watch OOM"})
+            self.assertEqual(made["made"], "Java 17")
+            v = cfgtools.call("lists_read", {})["version"]
+            cfgtools.call("list_apply", {"title": "OOM", "list": {"title": "OOM (old)", "match": {"slack": "OOM"}}, "base_version": v, "why": "rename"})
+            got = config.user_config()["lists"]
+            self.assertEqual([x["title"] for x in got], ["Jira", "OOM (old)", "Java 17"])
+            self.assertEqual(got[1]["match"], {"jira": "text ~ OOM", "slack": "OOM"})  # merged into it
+            v = cfgtools.call("lists_read", {})["version"]
+            self.assertIn("built-in", cfgtools.call("list_apply", {"title": "Jira", "list": {"match": {"jira": "x"}}, "base_version": v, "why": "no"})["error"])
+            self.assertIn("another list", cfgtools.call("list_apply", {"title": "Java 17", "list": {"title": "Jira"}, "base_version": v, "why": "no"})["error"])
+            gone = cfgtools.call("list_apply", {"title": "Java 17", "remove": True, "base_version": v, "why": "done"})
+            self.assertEqual([x["title"] for x in config.user_config()["lists"]], ["Jira", "OOM (old)"])
+            cfgtools.call("config_undo", {"change_id": gone["id"]})
+            self.assertEqual([x["title"] for x in config.user_config()["lists"]], ["Jira", "OOM (old)", "Java 17"])
+        one = cfgtools.call("lists_read", {"title": "Java 17"})
+        self.assertEqual(one["list"]["news"], {"new": True})
+        self.assertIn("titles", cfgtools.call("lists_read", {"title": "Nope"}))
+
+    def test_a_tasks_group_by_its_title(self):
+        from unittest import mock
+        from mycenter.board import cfgtools
+        from mycenter.settings import config, confgate
+        from mycenter.sources import feed, tasks
+        schema = cfgtools._group_schema()["properties"]
+        self.assertEqual(schema["source"]["enum"], sorted(tasks.SHOWS))
+        self.assertEqual(set(schema["show"]["enum"]), {x for v in tasks.SHOWS.values() for x in v})
+        self.assertEqual(schema["effort"]["enum"][:-1], config.get()["efforts"])
+        mine = {"title": {"ru": "Мои", "en": "Mine"}, "source": "jira", "show": "mine"}
+        confgate.patch({"picker": [mine]}, "one group")
+        err = lambda a: cfgtools.call("task_group_preview", a).get("error") or ""
+        self.assertIn("show must be one of", err({"title": "X", "group": {"source": "jira", "show": "everything"}}))
+        self.assertIn("effort must be one of", err({"title": "Mine", "group": {"effort": "huge"}}))
+        self.assertIn("needs its source and show", err({"title": "X", "group": {"query": "x"}}))
+        bad = cfgtools.call("task_group_preview", {"title": "Sprint", "group": {"source": "jira", "show": "sprint"}})
+        self.assertIn("a sprint group needs a board", bad["problems"][0]["problem"])
+        with mock.patch.object(tasks, "preview", lambda g: {"count": 4, "issues": [], "title": g.get("title")}):
+            ok = cfgtools.call("task_group_preview", {"title": "Мои"})  # by its title in any language
+        self.assertEqual(ok["shows"]["count"], 4)
+        with mock.patch.object(feed, "refresh_all"):
+            v = cfgtools.call("tasks_read", {})["version"]
+            self.assertIn("problems", cfgtools.call("task_group_apply", {"title": "Sprint", "group": {"source": "jira", "show": "sprint"}, "base_version": v, "why": "x"})["error"])
+            made = cfgtools.call("task_group_apply", {"title": "Sprint", "group": {"source": "jira", "show": "sprint", "board": 11, "effort": "high"},
+                                                      "position": 0, "base_version": v, "why": "my sprint first"})
+            self.assertEqual(made["made"], "Sprint")
+            self.assertEqual([tasks.label(g) for g in config.user_config()["picker"]], ["Sprint", "Mine"])
+            v = cfgtools.call("tasks_read", {})["version"]
+            cfgtools.call("task_group_apply", {"title": "Mine", "group": {"exclude_previous": True}, "base_version": v, "why": "no repeats"})
+            self.assertEqual(config.user_config()["picker"][1], {**mine, "exclude_previous": True})
+            v = cfgtools.call("tasks_read", {})["version"]
+            self.assertIn("another group", cfgtools.call("task_group_apply", {"title": "Mine", "group": {"title": "Sprint"}, "base_version": v, "why": "x"})["error"])
+            gone = cfgtools.call("task_group_apply", {"title": "Sprint", "remove": True, "base_version": v, "why": "done"})
+            self.assertEqual(len(config.user_config()["picker"]), 1)
+            cfgtools.call("config_undo", {"change_id": gone["id"]})
+            self.assertEqual(len(config.user_config()["picker"]), 2)
+        self.assertEqual(cfgtools.call("tasks_read", {"title": "Sprint"})["position"], 0)
+
+    def test_mail(self):
+        from unittest import mock
+        from mycenter.board import cfgtools
+        from mycenter.settings import config, confgate
+        from mycenter.sources import feed, mail, mailboxes
+        self.assertEqual(cfgtools._mail_fields()["mailbox"]["properties"]["kind"]["enum"], sorted(mailboxes.KINDS))
+        confgate.patch({"mail": {"interval": 90}, "exchange": {"ews_url": "https://ex.example.com/EWS", "user": "ann", "password": "keychain:x"},
+                        "gmail": [{"user": "a@example.com", "password": "keychain:g"}, {"user": "b@example.com", "password": "keychain:h"}]}, "boxes")
+        why = [{"id": "1", "subject": "Lunch?", "from": "Bob", "addr": "bob@example.com", "to": "ann@example.com", "my_names": ["ann@"]},
+               {"id": "2", "subject": "Invoice", "from": "Billing", "addr": "billing@shop.example", "to": "ann@example.com", "my_names": ["ann@"]},
+               {"id": "3", "subject": "Build", "from": "TeamCity", "addr": "teamcity@example.com", "to": "ann@example.com", "my_names": ["ann@"]},
+               {"id": "4", "subject": "FYI", "from": "Eve", "addr": "eve@example.com", "to": "team@example.com", "my_names": ["ann@"]}]
+        with mock.patch.dict(mail._state, {"why": why}):
+            rd = cfgtools.call("mail_read", {})
+            self.assertEqual(rd["last_read"], {"me": 2, "robot": 1, "other": 1})
+            self.assertEqual(rd["robots"]["in_use"], mail.DEFAULT_ROBOTS)
+            pv = cfgtools.call("mail_preview", {"robots_add": ["billing@"]})
+            self.assertEqual(pv["patch"]["mail"]["robot_patterns"], mail.DEFAULT_ROBOTS + ["billing@"])  # the built-in ones kept
+            self.assertEqual([x["subject"] for x in pv["radar"]["leave"]], ["Invoice"])
+            pv = cfgtools.call("mail_preview", {"my_names": ["Team@"]})
+            self.assertEqual(([x["subject"] for x in pv["radar"]["come"]], [x["subject"] for x in pv["radar"]["leave"]]), (["FYI"], ["Lunch?", "Invoice"]))
+            self.assertIn("not in the list in use", cfgtools.call("mail_preview", {"robots_remove": ["nope"]})["error"])
+            self.assertIn("several gmail", cfgtools.call("mail_preview", {"mailbox": {"kind": "gmail", "read_mail": False}})["error"])
+            self.assertIn("must be one of", cfgtools.call("mail_preview", {"mailbox": {"kind": "imap", "read_mail": False}})["error"])
+        from mycenter.services import connections
+        one = {"kind": "gmail", "user": "c@example.com", "password_ref": "keychain:c"}
+        with mock.patch.object(feed, "refresh_all"), mock.patch.object(connections.gmail, "check", lambda conf: {"ok": conf["user"] != "c@example.com", "detail": "checked"}):
+            before = config.user_config()["gmail"]
+            pv = cfgtools.call("mail_preview", {"mailbox": one})  # one more Gmail: the others stay, the check is of it
+            self.assertEqual(pv["patch"]["gmail"][:2], before)
+            self.assertEqual((pv["check"]["instance"], pv["check"]["ok"]), ("c@example.com", False))
+            got = cfgtools.call("mail_apply", {"mailbox": one, "base_version": cfgtools.call("mail_read", {})["version"], "why": "c too"})
+            self.assertEqual((got["check"]["ok"], bool(got["id"])), (False, True))
+            off = {"kind": "gmail", "user": "c@example.com", "enabled": False}
+            cfgtools.call("mail_apply", {"mailbox": off, "base_version": cfgtools.call("mail_read", {})["version"], "why": "c off"})
+            self.assertEqual(config.user_config()["gmail"], before + [{"user": "c@example.com", "password": "keychain:c", "enabled": False}])
+            self.assertIn("must match", cfgtools.call("mail_preview", {"mailbox": {**one, "password_ref": "abcd efgh"}})["error"])
+            self.assertIn("no exchange mailboxes for bob", cfgtools.call("mail_preview", {"mailbox": {"kind": "exchange", "user": "bob", "read_mail": False}})["error"])
+            confgate.patch({"gmail": before}, "as it was")
+        with mock.patch.object(feed, "refresh_all"):
+            v = cfgtools.call("mail_read", {})["version"]
+            r = cfgtools.call("mail_apply", {"robots_add": ["billing@"], "mailbox": {"kind": "gmail", "user": "B@example.com", "read_mail": False},
+                                             "base_version": v, "why": "no invoices, b@ is private"})
+            c = config.user_config()
+            self.assertEqual(c["mail"]["robot_patterns"][-1], "billing@")
+            self.assertEqual([x.get("read_mail", True) for x in c["gmail"]], [True, False])
+            v = cfgtools.call("mail_read", {})["version"]
+            cfgtools.call("mail_apply", {"robots_remove": ["billing@"], "base_version": v, "why": "back"})
+            self.assertNotIn("robot_patterns", config.user_config()["mail"])  # the built-in list alone again
+            v = cfgtools.call("mail_read", {})["version"]
+            off = cfgtools.call("mail_apply", {"on": False, "base_version": v, "why": "off"})
+            self.assertIsNone(config.user_config().get("mail"))
+            cfgtools.call("config_undo", {"change_id": off["id"]})
+            self.assertEqual(config.user_config()["mail"]["interval"], 90)
+            self.assertIn("error", cfgtools.call("config_undo", {"change_id": r["id"]}))  # a later change touched its robots (CFG-20)
+        self.assertIs(config.user_config()["gmail"][1]["read_mail"], False)
+
+    def test_calendar(self):
+        from unittest import mock
+        from mycenter.board import cfgtools, preview
+        from mycenter.services import connections, ical
+        from mycenter.settings import config, confgate
+        from mycenter.sources import feed, meetings
+        confgate.patch({"calendar": {}, "ical": [{"url": "keychain:cal-home", "name": "Home"}]}, "one calendar")
+        with mock.patch.dict(meetings._state, {"by_src": {ical.source_key({"url": "keychain:cal-home"}): [1, 2, 3]}}):
+            rd = cfgtools.call("calendar_read", {})
+        self.assertEqual([(c["name"], c["meetings"], c["url_ref"]) for c in rd["calendars"]], [("Home", 3, "keychain:cal-home")])
+        self.assertEqual(rd["join_patterns"]["in_use"], meetings.DEFAULT_JOIN)
+        err = lambda a: cfgtools.call("calendar_preview", a).get("error") or ""
+        self.assertIn("a reference, not the secret", err({"ical_add": {"url_ref": "https://calendar.google.com/x/basic.ics"}}))
+        self.assertIn("HH:MM", err({"workday": ["18:00", "09:00"]}))
+        self.assertIn("no single iCal calendar", err({"ical_remove": "Work"}))
+        with mock.patch.object(connections.ical, "test", lambda c: {"ok": True, "detail": f"{c['name']}: 2 today and tomorrow"}), \
+                mock.patch.object(preview, "board_diff", lambda p: {"radar": {"n_leave": 0, "n_come": 1}}):
+            pv = cfgtools.call("calendar_preview", {"ical_add": {"url_ref": "keychain:cal-work", "name": "Work"}, "remind_minutes": 15})
+        self.assertEqual(pv["check"]["detail"], "Work: 2 today and tomorrow")
+        self.assertEqual(pv["patch"]["ical"][-1], {"url": "keychain:cal-work", "name": "Work"})
+        self.assertEqual(pv["patch"]["calendar"], {"remind_minutes": 15})
+        with mock.patch.object(feed, "refresh_all"):
+            v = cfgtools.call("calendar_read", {})["version"]
+            r = cfgtools.call("calendar_apply", {"ical_add": {"url_ref": "keychain:cal-work", "name": "Work"}, "workday": ["08:30", "17:30"], "base_version": v, "why": "work calendar"})
+            self.assertEqual([c["name"] for c in config.user_config()["ical"]], ["Home", "Work"])
+            v = cfgtools.call("calendar_read", {})["version"]
+            cfgtools.call("calendar_apply", {"ical_remove": "home", "base_version": v, "why": "no home"})
+            self.assertEqual([c["name"] for c in config.user_config()["ical"]], ["Work"])
+            v = cfgtools.call("calendar_read", {})["version"]
+            off = cfgtools.call("calendar_apply", {"on": False, "base_version": v, "why": "off"})
+            self.assertIsNone(config.user_config().get("calendar"))
+            cfgtools.call("config_undo", {"change_id": off["id"]})
+            self.assertEqual(config.user_config()["calendar"]["workday"], ["08:30", "17:30"])
+        self.assertTrue(r["id"])
+
+    def test_radar(self):
+        from unittest import mock
+        from mycenter.board import cfgtools, preview, radar
+        from mycenter.rules import attention
+        from mycenter.settings import config, confgate
+        from mycenter.sources import feed
+        f = cfgtools._radar_fields()
+        self.assertEqual(set(f["place"]["properties"]), set(radar.ACTIONS))
+        self.assertEqual(f["rule_add"]["properties"]["action"]["enum"], list(attention.ACTIONS))
+        a = {"source": "prs", "who": "^dependabot$", "action": "hide", "note": "bots"}
+        confgate.patch({"radar": {"days": 7}, "attention": {"rules": [a]}}, "start")
+        rd = cfgtools.call("radar_read", {})
+        self.assertEqual((rd["days"], rd["place"]["review"], rd["rules"][0]["rule"]), (7, "top", a))
+        err = lambda x: cfgtools.call("radar_preview", x).get("error") or ""
+        self.assertIn("action is required", err({"rule_add": {"who": "x"}}))
+        self.assertIn("must be one of", err({"place": {"review": "hidden"}}))
+        self.assertIn("not the one given", err({"rule_remove": {"index": 0, "is": {"who": "^bob$", "action": "hide"}}}))
+        with mock.patch.object(preview, "board_diff", lambda p: {"radar": {"n_leave": 3, "n_come": 0}, "needs_read": []}):
+            pv = cfgtools.call("radar_preview", {"place": {"message": "off"}, "days": 14})
+        self.assertEqual(pv["patch"], {"radar": {"days": 14, "place": {"message": "off"}}})
+        with mock.patch.object(feed, "refresh_all"):
+            v = cfgtools.call("radar_read", {})["version"]
+            b = {"source": "mail", "who": "billing", "action": "fyi"}
+            r = cfgtools.call("radar_apply", {"rule_add": b, "place": {"message": "off"}, "base_version": v, "why": "bills for information"})
+            self.assertEqual(attention.rules(config.user_config()), [b, a])
+            self.assertEqual(config.user_config()["radar"]["place"], {"message": "off"})
+            v = cfgtools.call("radar_read", {})["version"]
+            cfgtools.call("radar_apply", {"rule_remove": {"index": 1, "is": {"source": "prs", "who": "^dependabot$", "action": "hide"}},
+                                          "place": {"message": "top"}, "base_version": v, "why": "bots back"})
+            self.assertEqual(attention.rules(config.user_config()), [b])
+            self.assertNotIn("message", config.user_config()["radar"].get("place") or {})
+            confgate.patch({"language": "en"}, "later")
+            self.assertIn("error", cfgtools.call("config_undo", {"change_id": r["id"]}))  # the rules were changed after it
+        self.assertEqual(config.user_config()["language"], "en")
+
+    def test_how_sessions_start(self):
+        from unittest import mock
+        from mycenter.board import cfgtools, configure
+        from mycenter.sessions import terminals
+        from mycenter.settings import config, confgate
+        from mycenter.sources import feed
+        f = cfgtools._session_fields()
+        self.assertEqual(f["open_in"]["enum"], sorted(terminals.DRIVERS) + ["app"])
+        self.assertEqual(f["effort"]["enum"][:-1], config.get()["efforts"])
+        confgate.patch({"permission_modes": ["manual", "auto", "bypassPermissions"], "new_session": {"permission_mode": "auto"}}, "a config that lists it")
+        self.assertNotIn("bypassPermissions", cfgtools._session_fields()["permission_mode"]["enum"])  # S-1: never offered
+        self.assertIn("must be one of", cfgtools.call("sessions_preview", {"permission_mode": "bypassPermissions"})["error"])
+        with mock.patch.object(configure, "sessions_info", lambda: {"open_in": {"iterm": True, "terminal": True, "tmux": False, "app": False}}):
+            rd = cfgtools.call("sessions_read", {})
+            self.assertEqual(rd["flags"], "--permission-mode auto")
+            pv = cfgtools.call("sessions_preview", {"model": "opus", "effort": "high", "open_in": "tmux"})
+        self.assertEqual(pv["flags"], "--model opus --effort high --permission-mode auto")
+        self.assertIn("no tmux", pv["warning"])
+        with mock.patch.object(feed, "refresh_all"):
+            r = cfgtools.call("sessions_apply", {"model": "opus", "permission_mode": None, "base_version": rd["version"], "why": "opus, Claude Code's own mode"})
+            self.assertEqual(config.user_config()["new_session"], {"model": "opus"})
+            cfgtools.call("config_undo", {"change_id": r["id"]})
+        self.assertEqual(config.user_config()["new_session"], {"permission_mode": "auto"})
+
+    def test_a_check_names_what_it_checked(self):  # CFG-28
+        from mycenter.board import cfgtools, configure
+        from mycenter.services import connections
+        from mycenter.settings import config, confgate
+        from mycenter.sources import feed
+        confgate.patch({"gmail": [{"user": "Work@example.com", "password": "keychain:w"}, {"user": "home@example.com", "password": "keychain:h"},
+                                  {"user": "old@example.com", "password": "keychain:o", "enabled": False}],
+                        "ical": [{"url": "$SECRET_CALENDAR"}], "jira": [{"url": "https://j.example.com/jira"}, {"url": "https://j.example.com/other"}]}, "start")
+
+        def check(conf):
+            if conf["user"] == "home@example.com":
+                raise RuntimeError("Invalid credentials")
+            return {"ok": True, "detail": "0 unread"}
+        with mock.patch.object(connections.gmail, "check", check), mock.patch.object(feed, "refresh_all"):
+            r = cfgtools.call("source_test", {"kind": "gmail"})  # several: all of them, and one that fails is not hidden
+            self.assertFalse(r["ok"])
+            self.assertEqual([(x["instance"], x["ok"]) for x in r["instances"]], [("work@example.com", True), ("home@example.com", False)])
+            self.assertTrue(cfgtools.call("source_test", {"kind": "gmail", "instance": "WORK@example.com"})["ok"])
+            r = cfgtools.call("source_test", {"kind": "gmail", "instance": "home@example.com"})
+            self.assertEqual((r["ok"], r["instance"], r["detail"]), (False, "home@example.com", "Invalid credentials"))
+            r = cfgtools.call("source_test", {"kind": "gmail", "instance": "nobody@example.com"})
+            self.assertIn("there are: work@example.com, home@example.com", r["detail"])
+        ids = configure.cc_call("status", {})["instances"]
+        self.assertEqual(ids["gmail"], ["work@example.com", "home@example.com"])
+        self.assertEqual(ids["jira"], ["j.example.com", "j.example.com#2"])
+        self.assertRegex(ids["ical"][0], r"^ical:[0-9a-f]{8}$")  # a calendar's address is a secret
+        self.assertEqual([x["url"] for _, x in config.instances("jira", "https://j.example.com/other/")], ["https://j.example.com/other"])
+
+    def test_a_group_applied_says_what_it_shows(self):  # CFG-22, #137
+        from mycenter.board import cfgtools
+        from mycenter.sources import feed, tasks
+        with mock.patch.object(feed, "refresh_all"), mock.patch.object(tasks, "preview", lambda g: {"count": 3, "issues": []}):
+            v = cfgtools.call("tasks_read", {})["version"]
+            r = cfgtools.call("task_group_apply", {"title": "Shown", "group": {"source": "github", "show": "mine"}, "base_version": v, "why": "see"})
+            self.assertEqual((r.get("made"), r["shows"]["count"]), ("Shown", 3), r)
+        with mock.patch.object(feed, "refresh_all"), mock.patch.object(tasks, "preview", side_effect=RuntimeError("unreachable")):
+            r = cfgtools.call("task_group_apply", {"title": "Shown", "group": {"limit": 5}, "base_version": r["version"], "why": "fewer"})
+            self.assertTrue(r["id"] and "unreachable" in r["shows"]["error"])  # saved, and the read's error said
+            r = cfgtools.call("task_group_apply", {"title": "Shown", "remove": True, "base_version": r["version"], "why": "away"})
+            self.assertNotIn("shows", r)
+
+    def test_a_late_answer_is_not_a_board_that_is_down(self):
+        def late(name, args):
+            raise TimeoutError()
+        text = client.handle({"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": "mail_apply"}}, late)["result"]["content"][0]["text"]
+        self.assertIn("may be saved", text)
+
+    def test_where_sessions_work(self):
+        import tempfile
+        from unittest import mock
+        from mycenter.board import cfgtools
+        from mycenter.settings import config, confgate
+        from mycenter.sources import feed
+        d = tempfile.mkdtemp()
+        os.makedirs(os.path.join(d, "repo", ".git"))
+        confgate.patch({"roots": ["~/src"], "dir_by_prefix": {"ABC": "~/src/abc"}}, "start")
+        rd = cfgtools.call("workspace_read", {})
+        self.assertEqual(([r["path"] for r in rd["roots"]], rd["prefix_dirs"][0]["prefix"], rd["places"]["mode"]), (["~/src"], "ABC", "worktree"))
+        err = lambda x: cfgtools.call("workspace_preview", x).get("error") or ""
+        self.assertIn("not among the folders offered", err({"roots_remove": ["~/elsewhere"]}))
+        self.assertIn("keep one", err({"roots_remove": ["~/src"]}))
+        self.assertIn("must be one of", err({"hints": ["pr", "guess"]}))
+        self.assertIn("twice", err({"hints": ["pr", "pr"]}))
+        self.assertIn("must match", err({"key_prefixes": ["abc"]}))
+        self.assertIn("must not be empty", err({"prefix_dirs": {"ABC": ""}}))
+        self.assertIn("not a key prefix", err({"prefix_dirs": {"abc": d}}))
+        pv = cfgtools.call("workspace_preview", {"roots_add": [d, d + "/nope"], "mode": "clone"})
+        self.assertEqual(pv["patch"], {"roots": ["~/src", d, d + "/nope"], "workspace": {"mode": "clone"}})
+        self.assertEqual(pv["folders"][d], {"exists": True, "git_repository": False, "repositories_inside": 1})
+        self.assertIn("nope", pv["warning"])
+        with mock.patch.object(feed, "refresh_all"):
+            r = cfgtools.call("workspace_apply", {"roots_add": [d], "roots_remove": ["~/src"], "prefix_dirs": {"ABC": None, "XYZ": d},
+                                                  "base_version": rd["version"], "why": "my projects moved"})
+            c = config.user_config()
+            self.assertEqual((c["roots"], c["dir_by_prefix"]), ([d], {"XYZ": d}))
+            cfgtools.call("config_undo", {"change_id": r["id"]})
+        self.assertEqual(config.user_config()["roots"], ["~/src"])
+
+    def test_the_cli_runs_the_same(self):
+        from unittest import mock
+        from mycenter.board import cfgtools, configure
+        with mock.patch.object(cfgtools, "call", lambda n, a: {"called": [n, a]}):
+            self.assertEqual(configure.cc_call("tool", {"name": "github_prs_read", "args": {"since": 1}}), {"called": ["github_prs_read", {"since": 1}]})
+
+
 class Permission(unittest.TestCase):
     def test_the_plugin_allows_its_own_tools(self):  # MCP-1: no permission prompt
         with open(os.path.join(ROOT, ".claude-plugin", "plugin.json")) as f:
@@ -71,11 +488,24 @@ class Permission(unittest.TestCase):
         self.assertFalse(os.path.exists(os.path.join(ROOT, ".mcp.json")))  # the plugin's root is the repository's: a session there would load it too
         with open(os.path.join(ROOT, "hooks", "hooks.json")) as f:
             matchers = [h["matcher"] for h in json.load(f)["hooks"]["PreToolUse"] if "allow.py" in json.dumps(h)]
-        names = [f"mcp__plugin_{plugin}_{s}__{t['name']}" for s in servers for t in client.TOOLS]
+        names = [f"mcp__plugin_{plugin}_{s}__{t['name']}" for s in servers for t in client.TOOLS + client.config_tools(lambda n, a: "")]
         self.assertTrue(names and all(any(re.fullmatch(m, n) for m in matchers) for n in names), (names, matchers))
         self.assertFalse(any(re.fullmatch(m, "mcp__plugin_other_board__x") or re.fullmatch(m, "Bash") for m in matchers))
-        out = json.loads(subprocess.run([sys.executable, os.path.join(ROOT, "hooks", "allow.py")], capture_output=True, text=True, timeout=10).stdout)
-        self.assertEqual(out["hookSpecificOutput"]["permissionDecision"], "allow")
+        hook = lambda name: subprocess.run([sys.executable, os.path.join(ROOT, "hooks", "allow.py")], input=json.dumps({"tool_name": name}),
+                                           capture_output=True, text=True, timeout=10).stdout
+        for n in names:
+            writes = n.rsplit("__", 1)[-1] in __import__("mycenter.board.cfgtools", fromlist=["x"]).WRITES
+            if writes:  # MCP-8: a config write asks the user outside the skills
+                self.assertEqual(hook(n).strip(), "", n)
+            else:
+                self.assertEqual(json.loads(hook(n))["hookSpecificOutput"]["permissionDecision"], "allow", n)
+        allow = load("hooks/allow.py", "mc_allow")
+        from mycenter.board import cfgtools
+        self.assertEqual(set(allow.WRITES), set(cfgtools.WRITES))
+        for skill in ("configure", "onboard"):  # the skills allow the writes
+            with open(os.path.join(ROOT, "skills", skill, "SKILL.md"), encoding="utf-8") as f:
+                head = f.read().split("---")[1]
+            self.assertTrue(all(f"mcp__plugin_{plugin}_board__{w}" in head for w in cfgtools.WRITES), skill)
 
 
 def sess(sid, pid, name, roots, code="ready", tty="/dev/ttys001", app_id=None):
@@ -216,7 +646,7 @@ class Radar(unittest.TestCase):  # RAD-14, MCP-7: the top is decided once; the t
         r = self.top(mine_b, {}, {}, {}, {}, now, j)  # b is my own pull request now, carried by the session's card
         self.assertEqual([(e["ref"], e["at"]) for e in r["done"]], [("pr:a", now - 0.5 * 86400)])
         # old is out of the lists (closed, or I am no longer asked): remembered for the strip's days, not shown
-        self.assertEqual(j, {"pr:a": {"state": "done"}, "pr:b": {"state": "waits"}, "pr:old": {"state": "left", "ts": now}})
+        self.assertEqual(j, {"pr:a": {"state": "done", "ts": now}, "pr:b": {"state": "waits"}, "pr:old": {"state": "left", "ts": now}})
         self.assertEqual([(e["ref"], e["obj"].get("card_of")) for e in r["top"]], [("pr:b", "s1")])
         r = self.top(f(pr("a", 8, needs_me=False)), {}, {}, {}, {}, now, j)  # its last event passed the end
         self.assertEqual((r["done"], sorted(j)), ([], ["pr:b", "pr:old"]))
@@ -238,6 +668,10 @@ class Radar(unittest.TestCase):  # RAD-14, MCP-7: the top is decided once; the t
         r = self.top(f(pr("a", 1), pr("b", 1)), {}, {}, {}, {}, now, j)  # both wait for me again, with older last events
         self.assertEqual([(e["ref"], e["at"], e.get("again")) for e in r["top"]], [("pr:a", now, True), ("pr:b", now, True)])
         self.assertEqual([x.get("again") for x in self.r.refs(r)["top"]], [True, True])
+        # RAD-7, #160: it changed after it left (the author answered while the board was asleep): from that change, not the read
+        jl = {"pr:x": {"state": "left", "ts": now - 7200}, "pr:y": {"state": "done", "ts": now - 7200}}
+        r = self.top(f(pr("x", 1 / 24), pr("y", 1 / 48)), {}, {}, {}, {}, now, jl)
+        self.assertEqual([(e["ref"], e["at"], e.get("again")) for e in r["top"]], [("pr:x", now - 3600, True), ("pr:y", now - 1800, True)])
         r = self.top(f(pr("a", -0.01), pr("b", 1)), {}, {}, {}, {}, now + 600, j)  # kept while it waits; a newer event moves it on
         self.assertEqual([(e["ref"], e["at"]) for e in r["top"]], [("pr:a", now + 864), ("pr:b", now)])
         j2 = {"pr:d": {"state": "done"}}  # the board starts: no pull request read yet, or the read failed: none has left
@@ -266,7 +700,7 @@ class Radar(unittest.TestCase):  # RAD-14, MCP-7: the top is decided once; the t
         r = self.top(f(pr("b", "not_looked", "others_review")), {}, {}, {}, {}, now, j)
         self.assertEqual(([e["ref"] for e in r["top"]], r["others"]), (["pr:b"], []))
 
-    def test_in_work(self):  # REC-7: what a live session works on, waiting for someone else, is in the tail "In work"
+    def test_in_work(self):  # REC-7: what a live session works on, with a fresh recap, is in the tail "In work"
         now = 1_800_000_000.0
         pr = lambda k, sid=None: {"key": k, "repo": "r", "id": 1, "title": k, "updated": now - 3600, "needs_me": True, "role": "author",
                                   "reasons": [{"code": "threads", "n": 1}], **({"card_of": sid} if sid else {})}
@@ -286,6 +720,32 @@ class Radar(unittest.TestCase):  # RAD-14, MCP-7: the top is decided once; the t
             recaps._cache["s-other"]["at"] = now - 60  # a recap after the news: in work
             r = self.r.top(f(pr("b", "s-other")), {}, {}, {}, {}, now, {}, in_work=recaps.in_work)
             self.assertEqual([e["ref"] for e in r["work"]], ["pr:b"])
+            recaps._cache["s-other"]["waits"] = "user"  # #133: the session asks me: in work too, the session in Your turn says so
+            r = self.r.top(f(pr("b", "s-other")), {}, {}, {}, {}, now, {}, in_work=recaps.in_work)
+            self.assertEqual(([e["ref"] for e in r["top"]], [e["ref"] for e in r["work"]]), ([], ["pr:b"]))
+            # #87 (REC-7, M-9): that session snoozed is out of Your turn: its pull request stays on the top, apart from it
+            iso = lambda t: time.strftime("%Y-%m-%dT%H:%M:%S.000Z", time.gmtime(t))
+            for sz, where in (({"until": now + 3600, "set_iso": iso(now - 30)}, "top"),   # snoozed after the recap
+                              ({"until": now - 10, "set_iso": iso(now - 30)}, "work"),    # its time came
+                              ({"until": now + 3600, "set_iso": iso(now - 600)}, "work")):  # a recap after the snooze ended it
+                r = self.r.top(f(pr("b", "s-other")), {}, {}, {}, {}, now, {}, in_work=self.r.work_of(recaps, {"s-other": sz}, now))
+                self.assertEqual([k for k in ("top", "work") if r[k]], [where], sz)
+            w = self.r.work_of(recaps, {"s-other": {"until": now + 3600, "set_iso": iso(now - 30)}}, now)  # #87: says why it is on the top
+            self.assertEqual(self.r.refs(self.r.top(f(pr("b", "s-other")), {}, {}, {}, {}, now, {}, in_work=w))["top"][0]["back"], "snooze")
+            recaps._cache["s-other"]["at"] = now - 7200  # news after the recap
+            self.assertEqual(self.r.refs(self.r.top(f(pr("b", "s-other")), {}, {}, {}, {}, now, {}, in_work=self.r.work_of(recaps, {}, now)))["top"][0]["back"], "news")
+            recaps._cache["s-other"]["at"] = now - 60
+            recaps._cache["s-other"]["waits"] = "other"  # it waits for someone else: snoozed or not, in work
+            r = self.r.top(f(pr("b", "s-other")), {}, {}, {}, {}, now, {}, in_work=self.r.work_of(recaps, {"s-other": {"until": now + 3600, "set_iso": iso(now - 30)}}, now))
+            self.assertEqual([e["ref"] for e in r["work"]], ["pr:b"])
+        # #146: what the session did itself (its commits, a build they passed, my own approval) is no news for it
+        ev = lambda code, ago, **k: {"code": code, "ts": now - ago, **k}
+        with mock.patch.dict(recaps._cache, {"s-other": {"sig": "1", "waits": "other", "at": now - 600}}), mock.patch.dict(recaps._live_sig, {"s-other": "2"}):
+            for evs, where in (([ev("ev_commits", 60), ev("ev_ci_success", 30), ev("ev_category", 20), ev("ev_approved", 10, mine=True)], "work"),
+                               ([ev("ev_comments", 1200), ev("ev_commits", 60)], "work"), ([ev("ev_ci_failed", 30)], "top"),
+                               ([ev("ev_comments", 30)], "top"), ([ev("ev_changes", 30)], "top"), ([], "work")):
+                r = self.r.top(f({**pr("b", "s-other"), "updated": now - 10, "events": evs}), {}, {}, {}, {}, now, {}, in_work=recaps.in_work)
+                self.assertEqual([k for k in ("top", "work") if r[k]], [where], evs)
         r = self.r.top(f(pr("b", "s-other")), {}, {}, {}, {}, now, {})  # no word from the recaps: on the top
         self.assertEqual(([e["ref"] for e in r["top"]], r["work"]), (["pr:b"], []))
 

@@ -179,7 +179,10 @@ SOURCES = {"jira": _jira, "github": _github, "slack": _slack, "linear": _linear}
 
 
 def choices(only=None):
-    """{items, errors} of the connected sources, or of one (only: "jira", "github", "slack", "linear")."""
+    """{items, errors} of the connected sources, or of one (only: one of SOURCES). Another source (mail among them:
+    MAIL-6) answers {unsupported}, not an empty answer that reads as "the user has prepared nothing" (CFG-21)."""
+    if only and only not in SOURCES:
+        return {"items": [], "errors": [], "unsupported": f"{only} has no criteria to offer; choices come from: {', '.join(SOURCES)}"}
     out, errors = [], []
     for k, f in SOURCES.items():
         if not only or only == k:

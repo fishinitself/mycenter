@@ -2,7 +2,7 @@
 name: onboard
 description: First setup of the MY CENTER board. Start with the user's language, then ask what they want to see in Radar first. Suggest sources based on this computer and past Claude sessions, connect and check the sources the user chooses, then offer more setup. Use when the board has no sources yet or the user asks to set the board up from scratch.
 argument-hint: "[anything to start with]"
-allowed-tools: Bash(python3 ${CLAUDE_PLUGIN_ROOT}/bin/mcconfig.py *), Bash(gh auth status*), Read(/${CLAUDE_PLUGIN_ROOT}/**), mcp__plugin_mycenter_board__what_waits_for_me
+allowed-tools: Bash(python3 ${CLAUDE_PLUGIN_ROOT}/bin/mcconfig.py *), Bash(gh auth status*), Read(/${CLAUDE_PLUGIN_ROOT}/**), mcp__plugin_mycenter_board__what_waits_for_me, mcp__plugin_mycenter_board__github_prs_read, mcp__plugin_mycenter_board__github_prs_preview, mcp__plugin_mycenter_board__github_prs_apply, mcp__plugin_mycenter_board__github_prs_test, mcp__plugin_mycenter_board__bitbucket_prs_read, mcp__plugin_mycenter_board__bitbucket_prs_preview, mcp__plugin_mycenter_board__bitbucket_prs_apply, mcp__plugin_mycenter_board__bitbucket_prs_test, mcp__plugin_mycenter_board__lists_read, mcp__plugin_mycenter_board__list_choices, mcp__plugin_mycenter_board__list_preview, mcp__plugin_mycenter_board__list_apply, mcp__plugin_mycenter_board__tasks_read, mcp__plugin_mycenter_board__task_group_preview, mcp__plugin_mycenter_board__task_group_apply, mcp__plugin_mycenter_board__mail_read, mcp__plugin_mycenter_board__mail_preview, mcp__plugin_mycenter_board__mail_apply, mcp__plugin_mycenter_board__calendar_read, mcp__plugin_mycenter_board__calendar_preview, mcp__plugin_mycenter_board__calendar_apply, mcp__plugin_mycenter_board__radar_read, mcp__plugin_mycenter_board__radar_preview, mcp__plugin_mycenter_board__radar_apply, mcp__plugin_mycenter_board__sessions_read, mcp__plugin_mycenter_board__sessions_preview, mcp__plugin_mycenter_board__sessions_apply, mcp__plugin_mycenter_board__workspace_read, mcp__plugin_mycenter_board__workspace_preview, mcp__plugin_mycenter_board__workspace_apply, mcp__plugin_mycenter_board__source_test, mcp__plugin_mycenter_board__board_explain, mcp__plugin_mycenter_board__config_undo
 ---
 
 # First setup of the MY CENTER board
@@ -35,8 +35,9 @@ Run `mcconfig.py overview` for the board's status, config and discovery in one c
 
 ## 1. Language
 
-The first message is a short welcome and one question about the language of the board and the setup conversation.
-Offer English, Русский, Bahasa Indonesia and Ελληνικά. Ask in the language of the user's words if supported,
+When the config's `language` is set already, that is the language: welcome the user in it, say they can change it any
+time, and go on to step 2 without asking. Otherwise the first message is a short welcome and one question about the
+language of the board and the setup conversation. Offer English, Русский, Bahasa Indonesia and Ελληνικά. Ask in the language of the user's words if supported,
 otherwise use the board's configured language or English. Recommend that language. After the user answers, switch
 the conversation to their choice immediately. Use `schema language` and save their choice with `patch` if it differs
 from the saved setting.
@@ -75,10 +76,11 @@ Then switch on what they feed:
 
 **When `gh` already works** (discover shows it logged in) and no Bitbucket host was seen, there is nothing to choose:
 ask one question, "GitHub is available as <login>. Turn on PRs in Radar?" (Yes, recommended · Not now), and on yes
-switch PRs on. Offer Bitbucket only when discover saw a Bitbucket host or the user names one.
+switch them on with the board's tools: `github_prs_read` for the `version`, `github_prs_apply` with `on` true, then
+`github_prs_read` with `since` its `saved_at`. Offer Bitbucket only when discover saw a Bitbucket host or the user names one.
 
 - **GitHub**: through `gh` (`gh auth status`). Nothing to store.
-- **Bitbucket** (Server/Data Center): the login and a personal access token (Profile → Manage account → HTTP access tokens; read is enough). `schema bitbucket`.
+- **Bitbucket** (Server/Data Center): the login and a personal access token (Profile → Manage account → HTTP access tokens; read is enough), stored by the user under a keychain name. Then `bitbucket_prs_preview` with `url`, `user` and `password_ref` (it checks them and counts the PRs), and `bitbucket_prs_apply` with the same and `on` true.
 - Other hosts (GitLab, Gerrit, Azure DevOps) are not supported. Say so if the user names one.
 
 Then switch on PRs (`schema prs`). The user's own PRs that wait for them and review requests go to the Radar; each PR also shows on its session's card.
@@ -99,7 +101,7 @@ Then switch on PRs (`schema prs`). The user's own PRs that wait for them and rev
 
 ## Optional session settings
 
-The keys are `schema open_in`, `schema roots` and `schema workspace`.
+The tools are `sessions_read`/`sessions_preview`/`sessions_apply` (where sessions open) and `workspace_read`/`workspace_preview`/`workspace_apply` (the folders, the prefix folders, worktrees).
 
 - **Where sessions open**: iTerm if it is installed, else Terminal; tmux or the Claude app only if the user works there. Ask only when more than one fits.
 - **Directories for new sessions**: the parent directories of the found repositories, the busiest first. Drop a directory that lies inside another one already proposed. No repositories found: ask, default `~`.
@@ -123,7 +125,7 @@ The user has usually already said what matters to them, in their sources: Jira f
 - Run `mcconfig.py choices` once the sources are connected (or `choices <source>` right after connecting one). Each item has `source`, `kind` (filter, board, repository, project, channel, view, team), `name`, `detail` (a filter's query, a board's type and project, a repository's description), `match` (what a list holds) and, where it can be one, `group` (a Tasks group).
 - Linear's saved views are the best of all: the list follows the view as the user changes it in Linear. Offer them first among Linear's items.
 - Offer them in `multiSelect` questions, one per source and purpose ("Your Jira filters: which should be lists on the board? Tick none to skip."), each option an item's name with its `detail` in plain words as the description; up to four options, the most likely first, the rest named in the question text so the user can type them.
-- A picked item becomes a list named like it, with its `match`, or a Tasks group (its `group`).
+- A picked item becomes a list named like it, with its `match` (`list_apply` with that title, after `list_preview` shows what it finds), or a Tasks group with its `group` (`task_group_apply`, after `task_group_preview`).
 - Something the user names that is not offered still works by hand: a Jira filter as `filter = <id or "name">`, a channel as `in:#name`, a repository as `repo:owner/name is:open`.
 - `errors` say which source had nothing to offer. Mention one only when it matters: Slack without the `channels:read` and `groups:read` scopes cannot list channels (the user can add them and reinstall the app, or type channel names); GitHub projects need `! gh auth refresh -s read:project`.
 
@@ -131,10 +133,11 @@ The user has usually already said what matters to them, in their sources: Jira f
 
 What you tell the user about a feed rests on what the board confirmed, never on a guess:
 
-- **A connection test proves access only**, not that the feed works. `mcconfig.py status` says where each feed is:
-  - `polled` 0: the first check still runs. Say so, and that Radar fills in within a minute or two.
+- **A connection test proves access only**, not that the feed works. Give the `patch` that connects a source `--wait`:
+  its `after` says where each feed is, from reads that began after the change (a read from before it proves nothing):
+  - a feed in `waiting`: its check still runs. Say so, and that Radar fills in within a minute or two.
   - `errors`: the check failed. Say what failed and fix it.
-  - `polled` set and no `errors`: the feed works.
+  - read again (`fresh`) and no `errors`: the feed works.
 - **What Radar shows comes from Radar.** To name pull requests, questions or mail, or to count them, call the board's
   tool `what_waits_for_me`: it returns the Radar's own rows. Name only those. Never name items from a connection
   test, `discover`, `gh` or any other look of yours: they are not what Radar shows.

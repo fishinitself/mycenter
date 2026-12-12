@@ -100,6 +100,12 @@ class Bitbucket(Connection):
         d = self.get("/rest/api/1.0/application-properties", timeout=20, conf=conf)
         return {"ok": True, "detail": "Bitbucket " + d.get("version", "")}
 
+    def open_prs(self, conf, role):
+        """How many open PRs the login has in a role (AUTHOR, REVIEWER), up to 100 ("100+"): a check of the login itself,
+        which the server's version does not need (MCP-8)."""
+        d = self.get(f"/rest/api/1.0/dashboard/pull-requests?state=OPEN&role={role}&limit=100", conf=conf)
+        return len(d.get("values") or []) if d.get("isLastPage", True) else "100+"
+
 
 class GitHub(Connection):
     """GitHub through the gh CLI: it holds the login, so the board keeps no token."""
@@ -223,7 +229,12 @@ class Gmail(Connection):
     def login(self, conf):
         """A logged-in IMAP connection."""
         user, pw = config.creds(conf)
-        m = imaplib.IMAP4_SSL(conf.get("host") or self.HOST, 993, timeout=30)
+        test = os.environ.get("MYCENTER_IMAP")  # host:port of a stand-in (bin/dialogues.py), as MYCENTER_SLACK_API
+        if test:
+            host, port = test.rsplit(":", 1)
+            m: imaplib.IMAP4 = imaplib.IMAP4(host, int(port), timeout=30)
+        else:
+            m = imaplib.IMAP4_SSL(conf.get("host") or self.HOST, 993, timeout=30)
         m.login(user, pw.replace(" ", ""))  # Google shows app passwords in groups of four
         return m
 

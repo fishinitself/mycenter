@@ -1,5 +1,5 @@
 """The settings: the page's settings, their checks, Claude's config tools, the first setup."""
-import os, re, subprocess, sys
+import os, re, subprocess, sys, time
 from ..sessions import actions, workspace
 from ..rules import attention
 from ..sources import choices, feed, linear, lists, mail, prs, slack, tasks
@@ -200,6 +200,52 @@ def workspace_info():
     return {"roots": roots, "remembered": remembered}
 
 
+def do_patch(patch, why, base=None):
+    """A change from Claude (mcconfig patch, the config tools): checked, kept in the history, read by the sources now."""
+    r = confgate.patch(patch, why or "", base=base)
+    saved = time.time()  # CFG-22: a read that begins after this one uses the change
+    feed.refresh_all()  # take the change into account now, not at the next poll
+    return {**r, "saved_at": saved}
+
+
+def test_kinds():
+    """What a connection check knows (mcconfig test, the source_test tool): the connections, a list, a folder."""
+    return sorted(connections.KINDS) + ["list", "dir"]
+
+
+def do_test(kind, instance=None, index=None):
+    """The check of a source's saved connections, each named: the one asked for (its id, URL, user or name), else all of
+    them: one that fails is never hidden behind another (#102)."""
+    hit = config.instances(kind, instance)
+    if index is not None:
+        hit = hit[int(index):][:1]
+    if not hit:
+        there = ", ".join(i for i, _ in config.instances(kind))
+        return {"ok": False, "detail": f"no switched-on {kind} source" + (f" {instance}" if instance else "") + (f"; there are: {there}" if there else "")}
+    got = [{"instance": i, **settings_test(kind, c)} for i, c in hit]
+    if len(got) == 1:
+        return got[0]
+    return {"ok": all(r.get("ok") for r in got), "detail": " · ".join(f"{r['instance']}: {r.get('detail') or ''}" for r in got), "instances": got}
+
+
+EXPLAINERS = {  # why an item is where it is, per source (mcconfig explain-*, the board_explain tool)
+    "pr": lambda q, n: prs.explain(q, n), "jira": lambda q, n: lists.explain(q, n),  # Jira news is the "Jira" list
+    "issue": lambda q, n: lists.explain(q, n),  # GitHub issues is the "GitHub" list
+    "slack": lambda q, n: slack.explain(q, n), "linear": lambda q, n: linear.explain(q, n),
+    "list": lambda q, n: lists.explain(q, n), "mail": lambda q, n: mail.explain(q, n)}
+
+
+def do_explain(source, text, limit=10):
+    return {source: EXPLAINERS[source](text or "", int(limit or 10))}
+
+
+def do_undo(hid, whole=False):
+    """CFG-20: undo takes back one change; rollback (whole), the whole config as it was before it."""
+    r = confgate.rollback(hid) if whole else confgate.undo(hid)
+    feed.refresh_all()
+    return r
+
+
 def cc_call(p, b):
     """The config tools for Claude (/api/cc/...): the config with secrets hidden, a checked change kept in history,
     connection tests, why a mail is where it is, what the sources report, undo."""
@@ -207,9 +253,10 @@ def cc_call(p, b):
         cfg = config.user_config()
         return {"version": confgate.version(cfg), "path": config.PATH, "config": confgate.redact(cfg), "problems": confgate.validate(cfg)}
     if p == "patch":
-        r = confgate.patch(b.get("patch"), b.get("why") or "", base=b.get("base"))
-        feed.refresh_all()  # take the change into account now, not at the next poll
-        return r
+        return do_patch(b.get("patch"), b.get("why") or "", base=b.get("base"))
+    if p == "tool":  # #112: a config tool by name, as the sessions' MCP tools call it (mcconfig tool)
+        from . import cfgtools
+        return cfgtools.call(b.get("name") or "", b.get("args") or {})
     if p == "validate":
         return {"problems": confgate.validate()}
     if p == "preview-attention":  # what candidate attention rules would move, before they are written
@@ -219,46 +266,40 @@ def cc_call(p, b):
         saved = next((x for x in lists.lists() if x["title"].strip() == title), {"title": title})
         r = lists.placement(saved, b.get("rules"))
         return {**r, "items": [x for x in r.get("items") or [] if x["from"] != x["to"]]} if r["state"] == "ok" else r
+    if p in ("preview-group", "preview-query"):  # CFG-23: what a draft finds now, as Settings checks it; nothing saved
+        d = b.get("draft")
+        if not isinstance(d, dict):
+            return {"error": "the draft must be a JSON object"}
+        try:
+            if p == "preview-group":
+                return tasks.preview(d)
+            found = lists.preview(d)
+            return {"found": found} if found else {"error": "the list has no query"}
+        except Exception as e:
+            return {"error": (e.render("en") if isinstance(e, i18n.UserError) else config.err_text(e))[:300]}
+    if p == "preview":  # CFG-25: what a change would do on the board, nothing saved
+        from . import preview
+        return preview.board_diff(b.get("patch"))
     if p == "discover":
         return discover()
     if p == "choices":  # criteria the user already set up in the sources (filters, boards, labels...), to pick from
         return choices.choices(b.get("source") or None)
     if p == "test":
-        kind = b.get("kind")
-        inst = config.sources(kind)
-        if b.get("url"):
-            inst = [x for x in inst if x.get("url") == b["url"]]
-        i = int(b.get("index") or 0)
-        if not inst or i >= len(inst):
-            return {"ok": False, "detail": f"no switched-on {kind} source" + (f" with url {b['url']}" if b.get("url") else "")}
-        return settings_test(kind, inst[i])
+        return do_test(b.get("kind"), b.get("instance") or b.get("url"), b.get("index"))
     if p == "explain":
-        n = int(b.get("limit") or 10)
-        if "pr" in b:
-            return {"pr": prs.explain(b["pr"], n)}
-        if "jira" in b:
-            return {"jira": lists.explain(b["jira"], n)}  # Jira news is the "Jira" list
-        if "issue" in b:
-            return {"issue": lists.explain(b["issue"], n)}  # GitHub issues is the "GitHub" list
-        if "slack" in b:
-            return {"slack": slack.explain(b["slack"], n)}
-        if "linear" in b:
-            return {"linear": linear.explain(b["linear"], n)}
-        if "list" in b:
-            return {"list": lists.explain(b["list"], n)}
-        return {"mail": mail.explain(b.get("mail") or "", n)}
+        src = next((k for k in EXPLAINERS if k in b and k != "mail"), "mail")
+        return do_explain(src, b.get(src) or "", b.get("limit"))
     if p == "status":
-        return feed.status()
+        names = {k: [i for i, _ in config.instances(k)] for k in config.SOURCE_KINDS}
+        return {**feed.status(b.get("since")), "instances": {k: v for k, v in names.items() if v}}
     if p == "schema":  # the reference: the index of sections, or one section (docs/rules.md CFG-5)
         return schema(b.get("section"))
     if p == "history":
         return {"history": confgate.history(int(b.get("limit") or 20))}
     if p == "session":  # a Claude session that configures the board, started from the page with its context
         return {"sid": configure_session(b.get("text") or "", b.get("context") or "", b.get("lang") or "en", bool(b.get("onboard")))}
-    if p == "undo":
-        r = confgate.undo(b.get("id"))
-        feed.refresh_all()
-        return r
+    if p in ("undo", "rollback"):  # CFG-20: undo takes back one change; rollback, the whole config as it was before it
+        return do_undo(b.get("id"), whole=p == "rollback")
     return None
 
 

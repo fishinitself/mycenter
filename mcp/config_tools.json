@@ -1,0 +1,2582 @@
+[
+ {
+  "name": "github_prs_read",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "since": {
+     "type": "number",
+     "description": "An apply's saved_at: then status.fresh says whether the PRs were read with that change yet."
+    }
+   },
+   "required": [],
+   "additionalProperties": false
+  },
+  "description": "GitHub pull requests on the board: whether they are on, the searches in use and their defaults, the gh login, what the last read reported. Call it first when the user asks about GitHub PRs on the board."
+ },
+ {
+  "name": "github_prs_preview",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "on": {
+     "type": "boolean",
+     "description": "true: pull requests from GitHub on (it makes the prs section if there is none, so Bitbucket's come too when Bitbucket is connected); false: GitHub's off (prs.github false), Bitbucket's untouched. Setting a field below turns it on too."
+    },
+    "author_query": {
+     "type": [
+      "string",
+      "null"
+     ],
+     "description": "A GitHub search for my pull requests; null: back to the default (github_prs_read shows it); \"\": none."
+    },
+    "review_query": {
+     "type": [
+      "string",
+      "null"
+     ],
+     "description": "A GitHub search for pull requests waiting for my review; null: back to the default (github_prs_read shows it); \"\": none."
+    },
+    "reviewed_query": {
+     "type": [
+      "string",
+      "null"
+     ],
+     "description": "A GitHub search for pull requests I reviewed that are still open (they come back when they wait for me again); null: back to the default (github_prs_read shows it); \"\": none."
+    },
+    "interval": {
+     "type": [
+      "integer",
+      "null"
+     ],
+     "minimum": 60,
+     "description": "Seconds between GitHub reads (GitHub's GraphQL budget is shared with all gh use); null: the default."
+    }
+   },
+   "required": [],
+   "additionalProperties": false
+  },
+  "description": "What a change of GitHub PRs would do, nothing saved: the merge patch, the Radar rows that would leave and come, and what each search finds now (count, first titles). Show it to the user before apply."
+ },
+ {
+  "name": "github_prs_apply",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "on": {
+     "type": "boolean",
+     "description": "true: pull requests from GitHub on (it makes the prs section if there is none, so Bitbucket's come too when Bitbucket is connected); false: GitHub's off (prs.github false), Bitbucket's untouched. Setting a field below turns it on too."
+    },
+    "author_query": {
+     "type": [
+      "string",
+      "null"
+     ],
+     "description": "A GitHub search for my pull requests; null: back to the default (github_prs_read shows it); \"\": none."
+    },
+    "review_query": {
+     "type": [
+      "string",
+      "null"
+     ],
+     "description": "A GitHub search for pull requests waiting for my review; null: back to the default (github_prs_read shows it); \"\": none."
+    },
+    "reviewed_query": {
+     "type": [
+      "string",
+      "null"
+     ],
+     "description": "A GitHub search for pull requests I reviewed that are still open (they come back when they wait for me again); null: back to the default (github_prs_read shows it); \"\": none."
+    },
+    "interval": {
+     "type": [
+      "integer",
+      "null"
+     ],
+     "minimum": 60,
+     "description": "Seconds between GitHub reads (GitHub's GraphQL budget is shared with all gh use); null: the default."
+    },
+    "base_version": {
+     "type": "string",
+     "description": "The version github_prs_read gave: refused if the config changed since."
+    },
+    "why": {
+     "type": "string",
+     "description": "The reason in the user's words; the history shows it."
+    }
+   },
+   "required": [
+    "base_version",
+    "why"
+   ],
+   "additionalProperties": false
+  },
+  "description": "Write a change of GitHub PRs: one change in the config's history (config_undo takes it back). Returns its id and saved_at; then github_prs_read with since=saved_at shows the first read with it."
+ },
+ {
+  "name": "github_prs_test",
+  "inputSchema": {
+   "type": "object",
+   "properties": {},
+   "required": [],
+   "additionalProperties": false
+  },
+  "description": "Check GitHub PRs now: gh's login, and what each search in use finds (count, first titles, or the error)."
+ },
+ {
+  "name": "bitbucket_prs_read",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "since": {
+     "type": "number",
+     "description": "An apply's saved_at: then status.fresh says whether the PRs were read with that change yet."
+    }
+   },
+   "required": [],
+   "additionalProperties": false
+  },
+  "description": "Bitbucket pull requests on the board: the connection (address, login, where the token is), whether PRs from it are on, what the last read reported. Call it first when the user asks about Bitbucket on the board."
+ },
+ {
+  "name": "bitbucket_prs_preview",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "on": {
+     "type": "boolean",
+     "description": "true: pull requests from Bitbucket on (it makes the prs section if there is none, so GitHub's come too when gh is set up); false: Bitbucket's off (prs.bitbucket false), the connection kept for branch links."
+    },
+    "url": {
+     "type": "string",
+     "description": "The Bitbucket Server/Data Center address, e.g. https://bitbucket.example.com"
+    },
+    "user": {
+     "type": "string",
+     "description": "The login, or an environment $VARIABLE that holds it."
+    },
+    "password_ref": {
+     "type": "string",
+     "pattern": "^(keychain:[^\\s]+|\\$[A-Za-z_][A-Za-z0-9_]*)$",
+     "description": "Where the personal access token is: keychain:NAME (the user stores it with one command outside the chat) or $VARIABLE. Never the token itself."
+    }
+   },
+   "required": [],
+   "additionalProperties": false
+  },
+  "description": "What a change of Bitbucket would do, nothing saved: the merge patch, the Radar rows that would leave and come, and with a new address, login or token, a check of that connection with how many PRs it finds."
+ },
+ {
+  "name": "bitbucket_prs_apply",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "on": {
+     "type": "boolean",
+     "description": "true: pull requests from Bitbucket on (it makes the prs section if there is none, so GitHub's come too when gh is set up); false: Bitbucket's off (prs.bitbucket false), the connection kept for branch links."
+    },
+    "url": {
+     "type": "string",
+     "description": "The Bitbucket Server/Data Center address, e.g. https://bitbucket.example.com"
+    },
+    "user": {
+     "type": "string",
+     "description": "The login, or an environment $VARIABLE that holds it."
+    },
+    "password_ref": {
+     "type": "string",
+     "pattern": "^(keychain:[^\\s]+|\\$[A-Za-z_][A-Za-z0-9_]*)$",
+     "description": "Where the personal access token is: keychain:NAME (the user stores it with one command outside the chat) or $VARIABLE. Never the token itself."
+    },
+    "base_version": {
+     "type": "string",
+     "description": "The version bitbucket_prs_read gave: refused if the config changed since."
+    },
+    "why": {
+     "type": "string",
+     "description": "The reason in the user's words; the history shows it."
+    }
+   },
+   "required": [
+    "base_version",
+    "why"
+   ],
+   "additionalProperties": false
+  },
+  "description": "Write a change of Bitbucket: one change in the config's history (config_undo takes it back). Returns its id and saved_at; then bitbucket_prs_read with since=saved_at shows the first read with it."
+ },
+ {
+  "name": "bitbucket_prs_test",
+  "inputSchema": {
+   "type": "object",
+   "properties": {},
+   "required": [],
+   "additionalProperties": false
+  },
+  "description": "Check Bitbucket now with the saved config: the server, the login, how many open PRs are mine and wait for my review."
+ },
+ {
+  "name": "lists_read",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "title": {
+     "type": "string",
+     "description": "One list in full; without it, every list in short."
+    }
+   },
+   "required": [],
+   "additionalProperties": false
+  },
+  "description": "The lists (what the user watches beyond what involves them): each with its queries, rules, what it found at its last read and since when it finds nothing; one in full with its title."
+ },
+ {
+  "name": "list_choices",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "source": {
+     "type": "string",
+     "enum": [
+      "github",
+      "jira",
+      "linear",
+      "slack"
+     ]
+    }
+   },
+   "required": [],
+   "additionalProperties": false
+  },
+  "description": "What the user already made in the sources (Jira filters and boards, GitHub repositories, projects and views, Slack channels, Linear views, projects and teams), each with the match it gives a list. Offer these before writing a query."
+ },
+ {
+  "name": "list_preview",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "title": {
+     "type": "string",
+     "description": "The list's title (a new one for a new list)."
+    },
+    "list": {
+     "type": "object",
+     "additionalProperties": false,
+     "description": "A merge patch on the list: a field null removes it; an object merges; any other value replaces it (rules and lists whole).",
+     "properties": {
+      "title": {
+       "type": "string",
+       "description": "A new title (renames the list)"
+      },
+      "about": {
+       "type": [
+        "string",
+        "null"
+       ],
+       "description": "What to watch, in the user's words"
+      },
+      "match": {
+       "type": "object",
+       "properties": {
+        "jira": {
+         "type": [
+          "string",
+          "null"
+         ],
+         "description": "A JQL"
+        },
+        "jira_instance": {
+         "type": [
+          "string",
+          "null"
+         ],
+         "description": "Which Jira (its name in Sources), when there are several"
+        },
+        "jira_instances": {
+         "type": [
+          "array",
+          "null"
+         ],
+         "items": {
+          "type": "string"
+         },
+         "description": "Several Jira instances; [] all"
+        },
+        "github": {
+         "type": [
+          "string",
+          "null"
+         ],
+         "description": "A GitHub search, e.g. OutOfMemoryError org:my-org in:title,body"
+        },
+        "github_project": {
+         "type": [
+          "string",
+          "null"
+         ],
+         "description": "A GitHub project: owner/number or its URL"
+        },
+        "github_project_view": {
+         "type": [
+          "integer",
+          "string",
+          "null"
+         ],
+         "description": "The number of the project's view (…/views/3)"
+        },
+        "github_project_query": {
+         "type": [
+          "string",
+          "null"
+         ],
+         "description": "The project's filter, as in its filter bar"
+        },
+        "slack": {
+         "type": [
+          "string",
+          "null"
+         ],
+         "description": "A Slack search, e.g. OutOfMemoryError in:#incidents"
+        },
+        "linear": {
+         "type": [
+          "string",
+          "null"
+         ],
+         "description": "Words to search Linear issues for"
+        },
+        "linear_view": {
+         "type": [
+          "string",
+          "null"
+         ],
+         "description": "A Linear saved view's id (list_choices linear)"
+        },
+        "linear_filter": {
+         "type": [
+          "object",
+          "null"
+         ],
+         "description": "A Linear IssueFilter as JSON"
+        },
+        "linear_workspace": {
+         "type": [
+          "string",
+          "null"
+         ],
+         "description": "Which Linear workspace the view or filter belongs to"
+        }
+       },
+       "additionalProperties": false
+      },
+      "news": {
+       "type": [
+        "object",
+        "null"
+       ],
+       "properties": {
+        "new": {
+         "type": "boolean"
+        },
+        "comments": {
+         "type": "boolean"
+        },
+        "status": {
+         "type": "boolean"
+        }
+       },
+       "additionalProperties": false,
+       "description": "What counts as news: new items, new comments, status changes"
+      },
+      "rules": {
+       "type": [
+        "array",
+        "null"
+       ],
+       "items": {
+        "type": "object",
+        "properties": {
+         "to": {
+          "type": "string",
+          "description": "\"waits\" (the Radar), \"hide\", or a pill's name (for information)"
+         },
+         "verdict": {
+          "type": [
+           "string",
+           "array"
+          ],
+          "description": "The source's own judgment: Jira waits | fyi; GitHub waits | assigned | mine | involved"
+         },
+         "news": {
+          "type": [
+           "string",
+           "array"
+          ],
+          "description": "The kind of news: new | comments | status"
+         },
+         "where": {
+          "type": [
+           "string",
+           "array"
+          ],
+          "description": "A pattern (regex) on the item's where"
+         },
+         "who": {
+          "type": [
+           "string",
+           "array"
+          ],
+          "description": "A pattern (regex) on the item's who"
+         },
+         "key": {
+          "type": [
+           "string",
+           "array"
+          ],
+          "description": "A pattern (regex) on the item's key"
+         },
+         "text": {
+          "type": [
+           "string",
+           "array"
+          ],
+          "description": "A pattern (regex) on the item's text"
+         },
+         "state": {
+          "type": [
+           "string",
+           "array"
+          ],
+          "description": "A pattern (regex) on the item's state"
+         },
+         "older_than": {
+          "type": "number"
+         },
+         "newer_than": {
+          "type": "number"
+         },
+         "note": {
+          "type": "string"
+         }
+        },
+        "required": [
+         "to"
+        ],
+        "additionalProperties": false
+       },
+       "description": "Where each item goes: the first that matches decides; none: news is for information"
+      },
+      "waits": {
+       "type": [
+        "boolean",
+        "null"
+       ],
+       "description": "What waits for me (each source's own rule: Jira and GitHub) goes to the Radar"
+      },
+      "ask_patterns": {
+       "type": [
+        "array",
+        "null"
+       ],
+       "items": {
+        "type": "string"
+       },
+       "description": "What counts as a question (regex); [] off"
+      },
+      "interval": {
+       "type": [
+        "integer",
+        "null"
+       ],
+       "minimum": 60,
+       "description": "Seconds between reads"
+      },
+      "limit": {
+       "type": [
+        "integer",
+        "null"
+       ],
+       "minimum": 1,
+       "description": "How many items a query reads"
+      }
+     }
+    }
+   },
+   "required": [
+    "title"
+   ],
+   "additionalProperties": false
+  },
+  "description": "What a list would be, nothing saved: what each of its queries finds now (count, first titles, or the error), where its items would go under its rules, and the Radar rows that would leave and come. With the title alone, the saved list checked now."
+ },
+ {
+  "name": "list_apply",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "title": {
+     "type": "string",
+     "description": "The list's title; a title not there makes a new list."
+    },
+    "list": {
+     "type": "object",
+     "additionalProperties": false,
+     "description": "A merge patch on the list: a field null removes it; an object merges; any other value replaces it (rules and lists whole).",
+     "properties": {
+      "title": {
+       "type": "string",
+       "description": "A new title (renames the list)"
+      },
+      "about": {
+       "type": [
+        "string",
+        "null"
+       ],
+       "description": "What to watch, in the user's words"
+      },
+      "match": {
+       "type": "object",
+       "properties": {
+        "jira": {
+         "type": [
+          "string",
+          "null"
+         ],
+         "description": "A JQL"
+        },
+        "jira_instance": {
+         "type": [
+          "string",
+          "null"
+         ],
+         "description": "Which Jira (its name in Sources), when there are several"
+        },
+        "jira_instances": {
+         "type": [
+          "array",
+          "null"
+         ],
+         "items": {
+          "type": "string"
+         },
+         "description": "Several Jira instances; [] all"
+        },
+        "github": {
+         "type": [
+          "string",
+          "null"
+         ],
+         "description": "A GitHub search, e.g. OutOfMemoryError org:my-org in:title,body"
+        },
+        "github_project": {
+         "type": [
+          "string",
+          "null"
+         ],
+         "description": "A GitHub project: owner/number or its URL"
+        },
+        "github_project_view": {
+         "type": [
+          "integer",
+          "string",
+          "null"
+         ],
+         "description": "The number of the project's view (…/views/3)"
+        },
+        "github_project_query": {
+         "type": [
+          "string",
+          "null"
+         ],
+         "description": "The project's filter, as in its filter bar"
+        },
+        "slack": {
+         "type": [
+          "string",
+          "null"
+         ],
+         "description": "A Slack search, e.g. OutOfMemoryError in:#incidents"
+        },
+        "linear": {
+         "type": [
+          "string",
+          "null"
+         ],
+         "description": "Words to search Linear issues for"
+        },
+        "linear_view": {
+         "type": [
+          "string",
+          "null"
+         ],
+         "description": "A Linear saved view's id (list_choices linear)"
+        },
+        "linear_filter": {
+         "type": [
+          "object",
+          "null"
+         ],
+         "description": "A Linear IssueFilter as JSON"
+        },
+        "linear_workspace": {
+         "type": [
+          "string",
+          "null"
+         ],
+         "description": "Which Linear workspace the view or filter belongs to"
+        }
+       },
+       "additionalProperties": false
+      },
+      "news": {
+       "type": [
+        "object",
+        "null"
+       ],
+       "properties": {
+        "new": {
+         "type": "boolean"
+        },
+        "comments": {
+         "type": "boolean"
+        },
+        "status": {
+         "type": "boolean"
+        }
+       },
+       "additionalProperties": false,
+       "description": "What counts as news: new items, new comments, status changes"
+      },
+      "rules": {
+       "type": [
+        "array",
+        "null"
+       ],
+       "items": {
+        "type": "object",
+        "properties": {
+         "to": {
+          "type": "string",
+          "description": "\"waits\" (the Radar), \"hide\", or a pill's name (for information)"
+         },
+         "verdict": {
+          "type": [
+           "string",
+           "array"
+          ],
+          "description": "The source's own judgment: Jira waits | fyi; GitHub waits | assigned | mine | involved"
+         },
+         "news": {
+          "type": [
+           "string",
+           "array"
+          ],
+          "description": "The kind of news: new | comments | status"
+         },
+         "where": {
+          "type": [
+           "string",
+           "array"
+          ],
+          "description": "A pattern (regex) on the item's where"
+         },
+         "who": {
+          "type": [
+           "string",
+           "array"
+          ],
+          "description": "A pattern (regex) on the item's who"
+         },
+         "key": {
+          "type": [
+           "string",
+           "array"
+          ],
+          "description": "A pattern (regex) on the item's key"
+         },
+         "text": {
+          "type": [
+           "string",
+           "array"
+          ],
+          "description": "A pattern (regex) on the item's text"
+         },
+         "state": {
+          "type": [
+           "string",
+           "array"
+          ],
+          "description": "A pattern (regex) on the item's state"
+         },
+         "older_than": {
+          "type": "number"
+         },
+         "newer_than": {
+          "type": "number"
+         },
+         "note": {
+          "type": "string"
+         }
+        },
+        "required": [
+         "to"
+        ],
+        "additionalProperties": false
+       },
+       "description": "Where each item goes: the first that matches decides; none: news is for information"
+      },
+      "waits": {
+       "type": [
+        "boolean",
+        "null"
+       ],
+       "description": "What waits for me (each source's own rule: Jira and GitHub) goes to the Radar"
+      },
+      "ask_patterns": {
+       "type": [
+        "array",
+        "null"
+       ],
+       "items": {
+        "type": "string"
+       },
+       "description": "What counts as a question (regex); [] off"
+      },
+      "interval": {
+       "type": [
+        "integer",
+        "null"
+       ],
+       "minimum": 60,
+       "description": "Seconds between reads"
+      },
+      "limit": {
+       "type": [
+        "integer",
+        "null"
+       ],
+       "minimum": 1,
+       "description": "How many items a query reads"
+      }
+     }
+    },
+    "remove": {
+     "type": "boolean",
+     "description": "true: remove the list (nothing else with it)"
+    },
+    "base_version": {
+     "type": "string",
+     "description": "The version lists_read gave."
+    },
+    "why": {
+     "type": "string",
+     "description": "The reason in the user's words."
+    }
+   },
+   "required": [
+    "title",
+    "base_version",
+    "why"
+   ],
+   "additionalProperties": false
+  },
+  "description": "Write one list: the merge patch on it (a new list with a title not there), or its removal; the other lists stay as they are. One change in the history (config_undo takes it back)."
+ },
+ {
+  "name": "tasks_read",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "title": {
+     "type": "string",
+     "description": "One group in full; without it, every group in short."
+    }
+   },
+   "required": [],
+   "additionalProperties": false
+  },
+  "description": "The groups of the Tasks window (the user's issues, sprints, projects to start sessions from), in their order, and the trackers a group can read."
+ },
+ {
+  "name": "task_group_preview",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "title": {
+     "type": "string",
+     "description": "The group's title (in any language it has; a new one for a new group)."
+    },
+    "group": {
+     "type": "object",
+     "additionalProperties": false,
+     "description": "A merge patch on the group: a field null removes it.",
+     "properties": {
+      "title": {
+       "type": [
+        "string",
+        "object"
+       ],
+       "description": "A new name: a text, or {language: text}; {sprint} in it is the sprint's name"
+      },
+      "source": {
+       "type": "string",
+       "enum": [
+        "github",
+        "jira",
+        "linear"
+       ],
+       "description": "Which tracker the group reads"
+      },
+      "show": {
+       "type": "string",
+       "enum": [
+        "created",
+        "custom",
+        "following",
+        "mine",
+        "project",
+        "sprint"
+       ],
+       "description": "jira: mine, sprint, following, created, custom; github: mine, sprint, project, following, created, custom; linear: mine, sprint, following, created. mine: my open issues; sprint: a Jira board's active sprint, a Linear team's cycle, a GitHub project's iteration; project: a GitHub project's items; custom: its own query"
+      },
+      "instance": {
+       "type": [
+        "string",
+        "null"
+       ],
+       "description": "Jira: which instance (its host, as in Sources); Linear: the workspace"
+      },
+      "board": {
+       "type": [
+        "integer",
+        "null"
+       ],
+       "description": "Jira: the board whose active sprint sprint shows (list_choices jira offers them)"
+      },
+      "team": {
+       "type": [
+        "string",
+        "null"
+       ],
+       "description": "Linear: the team key whose cycle sprint shows"
+      },
+      "project": {
+       "type": [
+        "string",
+        "null"
+       ],
+       "description": "GitHub: owner/number or the project's URL"
+      },
+      "view": {
+       "type": [
+        "integer",
+        "null"
+       ],
+       "description": "GitHub: the project view's number (…/views/3)"
+      },
+      "scope": {
+       "type": [
+        "string",
+        "null"
+       ],
+       "description": "GitHub: where to look, e.g. org:my-org"
+      },
+      "query": {
+       "type": [
+        "string",
+        "null"
+       ],
+       "description": "Its own query: JQL, a GitHub search, or a project filter"
+      },
+      "limit": {
+       "type": [
+        "integer",
+        "null"
+       ],
+       "minimum": 1
+      },
+      "exclude_previous": {
+       "type": [
+        "boolean",
+        "null"
+       ],
+       "description": "Leave out what a group above shows"
+      },
+      "model": {
+       "type": [
+        "string",
+        "null"
+       ],
+       "enum": [
+        "opus",
+        "sonnet",
+        "haiku",
+        "fable",
+        null
+       ],
+       "description": "The model of sessions started from it"
+      },
+      "effort": {
+       "type": [
+        "string",
+        "null"
+       ],
+       "enum": [
+        "low",
+        "medium",
+        "high",
+        "xhigh",
+        "max",
+        null
+       ],
+       "description": "The effort of sessions started from it"
+      }
+     }
+    }
+   },
+   "required": [
+    "title"
+   ],
+   "additionalProperties": false
+  },
+  "description": "What a group would show, nothing saved: the count and first tasks, its link, and the problems of the draft. With the title alone, the saved group checked now."
+ },
+ {
+  "name": "task_group_apply",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "title": {
+     "type": "string",
+     "description": "The group's title; a title not there makes a new group."
+    },
+    "group": {
+     "type": "object",
+     "additionalProperties": false,
+     "description": "A merge patch on the group: a field null removes it.",
+     "properties": {
+      "title": {
+       "type": [
+        "string",
+        "object"
+       ],
+       "description": "A new name: a text, or {language: text}; {sprint} in it is the sprint's name"
+      },
+      "source": {
+       "type": "string",
+       "enum": [
+        "github",
+        "jira",
+        "linear"
+       ],
+       "description": "Which tracker the group reads"
+      },
+      "show": {
+       "type": "string",
+       "enum": [
+        "created",
+        "custom",
+        "following",
+        "mine",
+        "project",
+        "sprint"
+       ],
+       "description": "jira: mine, sprint, following, created, custom; github: mine, sprint, project, following, created, custom; linear: mine, sprint, following, created. mine: my open issues; sprint: a Jira board's active sprint, a Linear team's cycle, a GitHub project's iteration; project: a GitHub project's items; custom: its own query"
+      },
+      "instance": {
+       "type": [
+        "string",
+        "null"
+       ],
+       "description": "Jira: which instance (its host, as in Sources); Linear: the workspace"
+      },
+      "board": {
+       "type": [
+        "integer",
+        "null"
+       ],
+       "description": "Jira: the board whose active sprint sprint shows (list_choices jira offers them)"
+      },
+      "team": {
+       "type": [
+        "string",
+        "null"
+       ],
+       "description": "Linear: the team key whose cycle sprint shows"
+      },
+      "project": {
+       "type": [
+        "string",
+        "null"
+       ],
+       "description": "GitHub: owner/number or the project's URL"
+      },
+      "view": {
+       "type": [
+        "integer",
+        "null"
+       ],
+       "description": "GitHub: the project view's number (…/views/3)"
+      },
+      "scope": {
+       "type": [
+        "string",
+        "null"
+       ],
+       "description": "GitHub: where to look, e.g. org:my-org"
+      },
+      "query": {
+       "type": [
+        "string",
+        "null"
+       ],
+       "description": "Its own query: JQL, a GitHub search, or a project filter"
+      },
+      "limit": {
+       "type": [
+        "integer",
+        "null"
+       ],
+       "minimum": 1
+      },
+      "exclude_previous": {
+       "type": [
+        "boolean",
+        "null"
+       ],
+       "description": "Leave out what a group above shows"
+      },
+      "model": {
+       "type": [
+        "string",
+        "null"
+       ],
+       "enum": [
+        "opus",
+        "sonnet",
+        "haiku",
+        "fable",
+        null
+       ],
+       "description": "The model of sessions started from it"
+      },
+      "effort": {
+       "type": [
+        "string",
+        "null"
+       ],
+       "enum": [
+        "low",
+        "medium",
+        "high",
+        "xhigh",
+        "max",
+        null
+       ],
+       "description": "The effort of sessions started from it"
+      }
+     }
+    },
+    "position": {
+     "type": "integer",
+     "minimum": 0,
+     "description": "Its place among the groups, 0 first (exclude_previous looks above it)"
+    },
+    "remove": {
+     "type": "boolean",
+     "description": "true: remove the group"
+    },
+    "base_version": {
+     "type": "string",
+     "description": "The version tasks_read gave."
+    },
+    "why": {
+     "type": "string",
+     "description": "The reason in the user's words."
+    }
+   },
+   "required": [
+    "title",
+    "base_version",
+    "why"
+   ],
+   "additionalProperties": false
+  },
+  "description": "Write one group of the Tasks window: the merge patch on it (a new group with a title not there), its place, or its removal; the other groups stay. Refused when the group would have a problem. One change in the history. Its answer says what the saved group shows, read after the save."
+ },
+ {
+  "name": "mail_read",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "since": {
+     "type": "number",
+     "description": "An apply's saved_at: then status.fresh says whether mail was read with it."
+    }
+   },
+   "required": [],
+   "additionalProperties": false
+  },
+  "description": "Mail on the board: the mailboxes and whether each is read, my names in To, the robots' senders in use and the built-in ones, how many mails of the last read came to the Radar and why not the others. The board is no mail client: a mail comes to the Radar when a person wrote it to me (MAIL-2); there are no mail rules."
+ },
+ {
+  "name": "mail_preview",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "on": {
+     "type": "boolean",
+     "description": "true: mail on the Radar (the mail section); false: no mail on the Radar (the mailboxes stay for the calendar)"
+    },
+    "my_names": {
+     "type": [
+      "array",
+      "null"
+     ],
+     "items": {
+      "type": "string"
+     },
+     "description": "How the user appears in To (a part of the address or name, lower case); null: asked from each mailbox. A mail comes to the Radar only when one is in To"
+    },
+    "robots_add": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     },
+     "description": "Senders that are robots (a part of the address or name, or a regex): their mail stays off the Radar. Added to the list in use, the built-in ones kept"
+    },
+    "robots_remove": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     },
+     "description": "Patterns taken out of the list in use (exactly as mail_read shows them)"
+    },
+    "robots_built_in": {
+     "type": "boolean",
+     "description": "true: back to the built-in list of robots alone (nothing else with it)"
+    },
+    "unread_limit": {
+     "type": [
+      "integer",
+      "null"
+     ],
+     "minimum": 1,
+     "description": "How many of the latest unread mails to look at"
+    },
+    "interval": {
+     "type": [
+      "integer",
+      "null"
+     ],
+     "minimum": 30,
+     "description": "Seconds between reads"
+    },
+    "mailbox": {
+     "type": "object",
+     "additionalProperties": false,
+     "required": [
+      "kind"
+     ],
+     "description": "One mailbox; the others and their passwords stay",
+     "properties": {
+      "kind": {
+       "type": "string",
+       "enum": [
+        "exchange",
+        "gmail"
+       ]
+      },
+      "user": {
+       "type": "string",
+       "description": "Which one, when there are several (its user); with password_ref, a Gmail address not there yet is added"
+      },
+      "read_mail": {
+       "type": "boolean",
+       "description": "false: this mailbox's mail is left out (not for work)"
+      },
+      "enabled": {
+       "type": "boolean",
+       "description": "false: the mailbox is off, kept in the config"
+      },
+      "password_ref": {
+       "type": "string",
+       "pattern": "^(keychain:[^\\s]+|\\$[A-Za-z_][A-Za-z0-9_]*)$",
+       "description": "Gmail: where its app password is: keychain:NAME or $NAME, never the password"
+      }
+     }
+    }
+   },
+   "required": [],
+   "additionalProperties": false
+  },
+  "description": "What a change of mail would do, nothing saved: the merge patch, and the mails of the last read that would come to the Radar or leave it (subject, sender, before and after)."
+ },
+ {
+  "name": "mail_apply",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "on": {
+     "type": "boolean",
+     "description": "true: mail on the Radar (the mail section); false: no mail on the Radar (the mailboxes stay for the calendar)"
+    },
+    "my_names": {
+     "type": [
+      "array",
+      "null"
+     ],
+     "items": {
+      "type": "string"
+     },
+     "description": "How the user appears in To (a part of the address or name, lower case); null: asked from each mailbox. A mail comes to the Radar only when one is in To"
+    },
+    "robots_add": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     },
+     "description": "Senders that are robots (a part of the address or name, or a regex): their mail stays off the Radar. Added to the list in use, the built-in ones kept"
+    },
+    "robots_remove": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     },
+     "description": "Patterns taken out of the list in use (exactly as mail_read shows them)"
+    },
+    "robots_built_in": {
+     "type": "boolean",
+     "description": "true: back to the built-in list of robots alone (nothing else with it)"
+    },
+    "unread_limit": {
+     "type": [
+      "integer",
+      "null"
+     ],
+     "minimum": 1,
+     "description": "How many of the latest unread mails to look at"
+    },
+    "interval": {
+     "type": [
+      "integer",
+      "null"
+     ],
+     "minimum": 30,
+     "description": "Seconds between reads"
+    },
+    "mailbox": {
+     "type": "object",
+     "additionalProperties": false,
+     "required": [
+      "kind"
+     ],
+     "description": "One mailbox; the others and their passwords stay",
+     "properties": {
+      "kind": {
+       "type": "string",
+       "enum": [
+        "exchange",
+        "gmail"
+       ]
+      },
+      "user": {
+       "type": "string",
+       "description": "Which one, when there are several (its user); with password_ref, a Gmail address not there yet is added"
+      },
+      "read_mail": {
+       "type": "boolean",
+       "description": "false: this mailbox's mail is left out (not for work)"
+      },
+      "enabled": {
+       "type": "boolean",
+       "description": "false: the mailbox is off, kept in the config"
+      },
+      "password_ref": {
+       "type": "string",
+       "pattern": "^(keychain:[^\\s]+|\\$[A-Za-z_][A-Za-z0-9_]*)$",
+       "description": "Gmail: where its app password is: keychain:NAME or $NAME, never the password"
+      }
+     }
+    },
+    "base_version": {
+     "type": "string",
+     "description": "The version mail_read gave."
+    },
+    "why": {
+     "type": "string",
+     "description": "The reason in the user's words."
+    }
+   },
+   "required": [
+    "base_version",
+    "why"
+   ],
+   "additionalProperties": false
+  },
+  "description": "Write a change of mail: one change in the history (config_undo takes it back)."
+ },
+ {
+  "name": "calendar_read",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "since": {
+     "type": "number",
+     "description": "An apply's saved_at: then status.fresh says whether the calendars were read with it."
+    }
+   },
+   "required": [],
+   "additionalProperties": false
+  },
+  "description": "Meetings on the board: the calendars (Exchange, iCal ones by name) and how many meetings each gave today and tomorrow, the workday, how early a meeting comes to the Radar, the join link patterns, errors."
+ },
+ {
+  "name": "calendar_preview",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "on": {
+     "type": "boolean",
+     "description": "true: meetings on the board (the calendar section); false: none (the calendars stay in Sources)"
+    },
+    "workday": {
+     "type": [
+      "array",
+      "null"
+     ],
+     "items": {
+      "type": "string"
+     },
+     "description": "[start, end] as HH:MM, e.g. [\"09:00\", \"18:00\"]: the day strip and its free windows; null: the default"
+    },
+    "remind_minutes": {
+     "type": [
+      "integer",
+      "null"
+     ],
+     "minimum": 0,
+     "description": "How many minutes before its start a meeting comes to the Radar"
+    },
+    "interval": {
+     "type": [
+      "integer",
+      "null"
+     ],
+     "minimum": 60,
+     "description": "Seconds between reads"
+    },
+    "join_patterns": {
+     "type": [
+      "array",
+      "null"
+     ],
+     "items": {
+      "type": "string"
+     },
+     "description": "Regexes of a join link in the location or description; null: Teams, Zoom, Google Meet"
+    },
+    "ical_add": {
+     "type": "object",
+     "additionalProperties": false,
+     "required": [
+      "url_ref"
+     ],
+     "properties": {
+      "url_ref": {
+       "type": "string",
+       "pattern": "^(keychain:[^\\s]+|\\$[A-Za-z_][A-Za-z0-9_]*)$",
+       "description": "Where the calendar's secret iCal address is: keychain:NAME or $VARIABLE (Google: settings → Secret address in iCal format). Never the address itself"
+      },
+      "name": {
+       "type": "string",
+       "description": "A label for it"
+      },
+      "email": {
+       "type": "string",
+       "description": "My address in it, to see invitations without my answer (Google's comes from the link)"
+      }
+     }
+    },
+    "ical_remove": {
+     "type": "string",
+     "description": "The name of an iCal calendar to remove (calendar_read names them)"
+    }
+   },
+   "required": [],
+   "additionalProperties": false
+  },
+  "description": "What a change of the calendar would do, nothing saved: the merge patch, its problems, the Radar rows that leave and come, and with a new iCal calendar, a read of it (how many meetings today and tomorrow)."
+ },
+ {
+  "name": "calendar_apply",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "on": {
+     "type": "boolean",
+     "description": "true: meetings on the board (the calendar section); false: none (the calendars stay in Sources)"
+    },
+    "workday": {
+     "type": [
+      "array",
+      "null"
+     ],
+     "items": {
+      "type": "string"
+     },
+     "description": "[start, end] as HH:MM, e.g. [\"09:00\", \"18:00\"]: the day strip and its free windows; null: the default"
+    },
+    "remind_minutes": {
+     "type": [
+      "integer",
+      "null"
+     ],
+     "minimum": 0,
+     "description": "How many minutes before its start a meeting comes to the Radar"
+    },
+    "interval": {
+     "type": [
+      "integer",
+      "null"
+     ],
+     "minimum": 60,
+     "description": "Seconds between reads"
+    },
+    "join_patterns": {
+     "type": [
+      "array",
+      "null"
+     ],
+     "items": {
+      "type": "string"
+     },
+     "description": "Regexes of a join link in the location or description; null: Teams, Zoom, Google Meet"
+    },
+    "ical_add": {
+     "type": "object",
+     "additionalProperties": false,
+     "required": [
+      "url_ref"
+     ],
+     "properties": {
+      "url_ref": {
+       "type": "string",
+       "pattern": "^(keychain:[^\\s]+|\\$[A-Za-z_][A-Za-z0-9_]*)$",
+       "description": "Where the calendar's secret iCal address is: keychain:NAME or $VARIABLE (Google: settings → Secret address in iCal format). Never the address itself"
+      },
+      "name": {
+       "type": "string",
+       "description": "A label for it"
+      },
+      "email": {
+       "type": "string",
+       "description": "My address in it, to see invitations without my answer (Google's comes from the link)"
+      }
+     }
+    },
+    "ical_remove": {
+     "type": "string",
+     "description": "The name of an iCal calendar to remove (calendar_read names them)"
+    },
+    "base_version": {
+     "type": "string",
+     "description": "The version calendar_read gave."
+    },
+    "why": {
+     "type": "string",
+     "description": "The reason in the user's words."
+    }
+   },
+   "required": [
+    "base_version",
+    "why"
+   ],
+   "additionalProperties": false
+  },
+  "description": "Write a change of the calendar: one change in the history (config_undo takes it back)."
+ },
+ {
+  "name": "radar_read",
+  "inputSchema": {
+   "type": "object",
+   "properties": {},
+   "required": [],
+   "additionalProperties": false
+  },
+  "description": "The Radar's settings (the strip's length, done rows, which actions are on it, the model check, recaps, proposals) and the attention rules in order, each with when it last decided a row."
+ },
+ {
+  "name": "radar_preview",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "days": {
+     "type": "integer",
+     "minimum": 1,
+     "description": "How far back the strip goes; what waits longer moves to the tail Waiting long"
+    },
+    "hide_done": {
+     "type": "boolean",
+     "description": "Done and seen rows leave the strip at once, instead of staying faded till its end"
+    },
+    "place": {
+     "type": "object",
+     "additionalProperties": false,
+     "description": "Per action: on the strip or off the Radar",
+     "properties": {
+      "answer": {
+       "type": "string",
+       "enum": [
+        "top",
+        "off"
+       ]
+      },
+      "review": {
+       "type": "string",
+       "enum": [
+        "top",
+        "off"
+       ]
+      },
+      "mypr": {
+       "type": "string",
+       "enum": [
+        "top",
+        "off"
+       ]
+      },
+      "message": {
+       "type": "string",
+       "enum": [
+        "top",
+        "off"
+       ]
+      },
+      "meeting": {
+       "type": "string",
+       "enum": [
+        "top",
+        "off"
+       ]
+      }
+     }
+    },
+    "check": {
+     "type": "boolean",
+     "description": "A cheap model reads people's mail and the questions in issues and drops what wants nothing from the user"
+    },
+    "model": {
+     "type": "string",
+     "enum": [
+      "opus",
+      "sonnet",
+      "haiku",
+      "fable",
+      ""
+     ],
+     "description": "The check's model; \"\": no check"
+    },
+    "recaps": {
+     "type": "boolean",
+     "description": "Session recaps by the same model"
+    },
+    "suggest": {
+     "type": "boolean",
+     "description": "The board's proposals at the head of the Radar"
+    },
+    "rule_add": {
+     "type": "object",
+     "additionalProperties": false,
+     "required": [
+      "action"
+     ],
+     "properties": {
+      "source": {
+       "type": [
+        "string",
+        "array"
+       ],
+       "items": {
+        "type": "string"
+       },
+       "description": "Which rows: calendar, linear, lists, prs, slack, or a list's title; none: all"
+      },
+      "where": {
+       "type": [
+        "string",
+        "array"
+       ],
+       "items": {
+        "type": "string"
+       },
+       "description": "A pattern (regex, case-insensitive) on the row's where; board_explain shows how a row looks to the rules"
+      },
+      "who": {
+       "type": [
+        "string",
+        "array"
+       ],
+       "items": {
+        "type": "string"
+       },
+       "description": "A pattern (regex, case-insensitive) on the row's who; board_explain shows how a row looks to the rules"
+      },
+      "key": {
+       "type": [
+        "string",
+        "array"
+       ],
+       "items": {
+        "type": "string"
+       },
+       "description": "A pattern (regex, case-insensitive) on the row's key; board_explain shows how a row looks to the rules"
+      },
+      "text": {
+       "type": [
+        "string",
+        "array"
+       ],
+       "items": {
+        "type": "string"
+       },
+       "description": "A pattern (regex, case-insensitive) on the row's text; board_explain shows how a row looks to the rules"
+      },
+      "state": {
+       "type": [
+        "string",
+        "array"
+       ],
+       "items": {
+        "type": "string"
+       },
+       "description": "A pattern (regex, case-insensitive) on the row's state; board_explain shows how a row looks to the rules"
+      },
+      "older_than": {
+       "type": "number",
+       "description": "Days"
+      },
+      "newer_than": {
+       "type": "number",
+       "description": "Days"
+      },
+      "action": {
+       "type": "string",
+       "enum": [
+        "me",
+        "fyi",
+        "hide"
+       ],
+       "description": "me: on the strip; fyi: for information, off it; hide: nowhere"
+      },
+      "note": {
+       "type": "string",
+       "description": "Why, in the user's words"
+      }
+     },
+     "description": "An attention rule, put first (the first that matches decides)"
+    },
+    "rule_remove": {
+     "type": "object",
+     "additionalProperties": false,
+     "required": [
+      "index",
+      "is"
+     ],
+     "properties": {
+      "index": {
+       "type": "integer",
+       "minimum": 0
+      },
+      "is": {
+       "type": "object",
+       "additionalProperties": false,
+       "required": [],
+       "properties": {
+        "source": {
+         "type": [
+          "string",
+          "array"
+         ],
+         "items": {
+          "type": "string"
+         },
+         "description": "Which rows: calendar, linear, lists, prs, slack, or a list's title; none: all"
+        },
+        "where": {
+         "type": [
+          "string",
+          "array"
+         ],
+         "items": {
+          "type": "string"
+         },
+         "description": "A pattern (regex, case-insensitive) on the row's where; board_explain shows how a row looks to the rules"
+        },
+        "who": {
+         "type": [
+          "string",
+          "array"
+         ],
+         "items": {
+          "type": "string"
+         },
+         "description": "A pattern (regex, case-insensitive) on the row's who; board_explain shows how a row looks to the rules"
+        },
+        "key": {
+         "type": [
+          "string",
+          "array"
+         ],
+         "items": {
+          "type": "string"
+         },
+         "description": "A pattern (regex, case-insensitive) on the row's key; board_explain shows how a row looks to the rules"
+        },
+        "text": {
+         "type": [
+          "string",
+          "array"
+         ],
+         "items": {
+          "type": "string"
+         },
+         "description": "A pattern (regex, case-insensitive) on the row's text; board_explain shows how a row looks to the rules"
+        },
+        "state": {
+         "type": [
+          "string",
+          "array"
+         ],
+         "items": {
+          "type": "string"
+         },
+         "description": "A pattern (regex, case-insensitive) on the row's state; board_explain shows how a row looks to the rules"
+        },
+        "older_than": {
+         "type": "number",
+         "description": "Days"
+        },
+        "newer_than": {
+         "type": "number",
+         "description": "Days"
+        },
+        "action": {
+         "type": "string",
+         "enum": [
+          "me",
+          "fyi",
+          "hide"
+         ],
+         "description": "me: on the strip; fyi: for information, off it; hide: nowhere"
+        },
+        "note": {
+         "type": "string",
+         "description": "Why, in the user's words"
+        }
+       },
+       "description": "The rule as radar_read showed it: refused if another is there now"
+      }
+     }
+    }
+   },
+   "required": [],
+   "additionalProperties": false
+  },
+  "description": "What a change of the Radar would do, nothing saved: the merge patch, its problems, and the Radar rows that leave and come (a few by name)."
+ },
+ {
+  "name": "radar_apply",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "days": {
+     "type": "integer",
+     "minimum": 1,
+     "description": "How far back the strip goes; what waits longer moves to the tail Waiting long"
+    },
+    "hide_done": {
+     "type": "boolean",
+     "description": "Done and seen rows leave the strip at once, instead of staying faded till its end"
+    },
+    "place": {
+     "type": "object",
+     "additionalProperties": false,
+     "description": "Per action: on the strip or off the Radar",
+     "properties": {
+      "answer": {
+       "type": "string",
+       "enum": [
+        "top",
+        "off"
+       ]
+      },
+      "review": {
+       "type": "string",
+       "enum": [
+        "top",
+        "off"
+       ]
+      },
+      "mypr": {
+       "type": "string",
+       "enum": [
+        "top",
+        "off"
+       ]
+      },
+      "message": {
+       "type": "string",
+       "enum": [
+        "top",
+        "off"
+       ]
+      },
+      "meeting": {
+       "type": "string",
+       "enum": [
+        "top",
+        "off"
+       ]
+      }
+     }
+    },
+    "check": {
+     "type": "boolean",
+     "description": "A cheap model reads people's mail and the questions in issues and drops what wants nothing from the user"
+    },
+    "model": {
+     "type": "string",
+     "enum": [
+      "opus",
+      "sonnet",
+      "haiku",
+      "fable",
+      ""
+     ],
+     "description": "The check's model; \"\": no check"
+    },
+    "recaps": {
+     "type": "boolean",
+     "description": "Session recaps by the same model"
+    },
+    "suggest": {
+     "type": "boolean",
+     "description": "The board's proposals at the head of the Radar"
+    },
+    "rule_add": {
+     "type": "object",
+     "additionalProperties": false,
+     "required": [
+      "action"
+     ],
+     "properties": {
+      "source": {
+       "type": [
+        "string",
+        "array"
+       ],
+       "items": {
+        "type": "string"
+       },
+       "description": "Which rows: calendar, linear, lists, prs, slack, or a list's title; none: all"
+      },
+      "where": {
+       "type": [
+        "string",
+        "array"
+       ],
+       "items": {
+        "type": "string"
+       },
+       "description": "A pattern (regex, case-insensitive) on the row's where; board_explain shows how a row looks to the rules"
+      },
+      "who": {
+       "type": [
+        "string",
+        "array"
+       ],
+       "items": {
+        "type": "string"
+       },
+       "description": "A pattern (regex, case-insensitive) on the row's who; board_explain shows how a row looks to the rules"
+      },
+      "key": {
+       "type": [
+        "string",
+        "array"
+       ],
+       "items": {
+        "type": "string"
+       },
+       "description": "A pattern (regex, case-insensitive) on the row's key; board_explain shows how a row looks to the rules"
+      },
+      "text": {
+       "type": [
+        "string",
+        "array"
+       ],
+       "items": {
+        "type": "string"
+       },
+       "description": "A pattern (regex, case-insensitive) on the row's text; board_explain shows how a row looks to the rules"
+      },
+      "state": {
+       "type": [
+        "string",
+        "array"
+       ],
+       "items": {
+        "type": "string"
+       },
+       "description": "A pattern (regex, case-insensitive) on the row's state; board_explain shows how a row looks to the rules"
+      },
+      "older_than": {
+       "type": "number",
+       "description": "Days"
+      },
+      "newer_than": {
+       "type": "number",
+       "description": "Days"
+      },
+      "action": {
+       "type": "string",
+       "enum": [
+        "me",
+        "fyi",
+        "hide"
+       ],
+       "description": "me: on the strip; fyi: for information, off it; hide: nowhere"
+      },
+      "note": {
+       "type": "string",
+       "description": "Why, in the user's words"
+      }
+     },
+     "description": "An attention rule, put first (the first that matches decides)"
+    },
+    "rule_remove": {
+     "type": "object",
+     "additionalProperties": false,
+     "required": [
+      "index",
+      "is"
+     ],
+     "properties": {
+      "index": {
+       "type": "integer",
+       "minimum": 0
+      },
+      "is": {
+       "type": "object",
+       "additionalProperties": false,
+       "required": [],
+       "properties": {
+        "source": {
+         "type": [
+          "string",
+          "array"
+         ],
+         "items": {
+          "type": "string"
+         },
+         "description": "Which rows: calendar, linear, lists, prs, slack, or a list's title; none: all"
+        },
+        "where": {
+         "type": [
+          "string",
+          "array"
+         ],
+         "items": {
+          "type": "string"
+         },
+         "description": "A pattern (regex, case-insensitive) on the row's where; board_explain shows how a row looks to the rules"
+        },
+        "who": {
+         "type": [
+          "string",
+          "array"
+         ],
+         "items": {
+          "type": "string"
+         },
+         "description": "A pattern (regex, case-insensitive) on the row's who; board_explain shows how a row looks to the rules"
+        },
+        "key": {
+         "type": [
+          "string",
+          "array"
+         ],
+         "items": {
+          "type": "string"
+         },
+         "description": "A pattern (regex, case-insensitive) on the row's key; board_explain shows how a row looks to the rules"
+        },
+        "text": {
+         "type": [
+          "string",
+          "array"
+         ],
+         "items": {
+          "type": "string"
+         },
+         "description": "A pattern (regex, case-insensitive) on the row's text; board_explain shows how a row looks to the rules"
+        },
+        "state": {
+         "type": [
+          "string",
+          "array"
+         ],
+         "items": {
+          "type": "string"
+         },
+         "description": "A pattern (regex, case-insensitive) on the row's state; board_explain shows how a row looks to the rules"
+        },
+        "older_than": {
+         "type": "number",
+         "description": "Days"
+        },
+        "newer_than": {
+         "type": "number",
+         "description": "Days"
+        },
+        "action": {
+         "type": "string",
+         "enum": [
+          "me",
+          "fyi",
+          "hide"
+         ],
+         "description": "me: on the strip; fyi: for information, off it; hide: nowhere"
+        },
+        "note": {
+         "type": "string",
+         "description": "Why, in the user's words"
+        }
+       },
+       "description": "The rule as radar_read showed it: refused if another is there now"
+      }
+     }
+    },
+    "base_version": {
+     "type": "string",
+     "description": "The version radar_read gave."
+    },
+    "why": {
+     "type": "string",
+     "description": "The reason in the user's words."
+    }
+   },
+   "required": [
+    "base_version",
+    "why"
+   ],
+   "additionalProperties": false
+  },
+  "description": "Write a change of the Radar: one change in the history (config_undo takes it back)."
+ },
+ {
+  "name": "sessions_read",
+  "inputSchema": {
+   "type": "object",
+   "properties": {},
+   "required": [],
+   "additionalProperties": false
+  },
+  "description": "How the board starts sessions: their model, effort and permission mode, where they open and what this machine has (iTerm2, Terminal, tmux, the Claude app), the tab colors."
+ },
+ {
+  "name": "sessions_preview",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "model": {
+     "type": [
+      "string",
+      "null"
+     ],
+     "enum": [
+      "opus",
+      "sonnet",
+      "haiku",
+      "fable",
+      null
+     ],
+     "description": "The model of new sessions (claude --model); null: Claude Code's own"
+    },
+    "effort": {
+     "type": [
+      "string",
+      "null"
+     ],
+     "enum": [
+      "low",
+      "medium",
+      "high",
+      "xhigh",
+      "max",
+      null
+     ],
+     "description": "The effort of new sessions (claude --effort); null: the model's default"
+    },
+    "permission_mode": {
+     "type": [
+      "string",
+      "null"
+     ],
+     "enum": [
+      "manual",
+      "acceptEdits",
+      "plan",
+      "auto",
+      "dontAsk",
+      null
+     ],
+     "description": "The permission mode of new sessions (claude --permission-mode); null: Claude Code's own. A resumed session keeps its own"
+    },
+    "open_in": {
+     "type": "string",
+     "enum": [
+      "iterm",
+      "terminal",
+      "tmux",
+      "app"
+     ],
+     "description": "Where new and reopened sessions open: a terminal, or the Claude app"
+    },
+    "tab_color": {
+     "type": "boolean",
+     "description": "Color the iTerm2 tab like the session"
+    },
+    "auto_colors_exclude": {
+     "type": [
+      "array",
+      "null"
+     ],
+     "items": {
+      "type": "string",
+      "enum": [
+       "red",
+       "blue",
+       "green",
+       "yellow",
+       "purple",
+       "orange",
+       "pink",
+       "cyan"
+      ]
+     },
+     "description": "Colors never picked automatically for a new session"
+    }
+   },
+   "required": [],
+   "additionalProperties": false
+  },
+  "description": "What a change of how sessions start would do, nothing saved: the merge patch, the flags a new session would get, and where it would open, with a warning when this machine lacks it."
+ },
+ {
+  "name": "sessions_apply",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "model": {
+     "type": [
+      "string",
+      "null"
+     ],
+     "enum": [
+      "opus",
+      "sonnet",
+      "haiku",
+      "fable",
+      null
+     ],
+     "description": "The model of new sessions (claude --model); null: Claude Code's own"
+    },
+    "effort": {
+     "type": [
+      "string",
+      "null"
+     ],
+     "enum": [
+      "low",
+      "medium",
+      "high",
+      "xhigh",
+      "max",
+      null
+     ],
+     "description": "The effort of new sessions (claude --effort); null: the model's default"
+    },
+    "permission_mode": {
+     "type": [
+      "string",
+      "null"
+     ],
+     "enum": [
+      "manual",
+      "acceptEdits",
+      "plan",
+      "auto",
+      "dontAsk",
+      null
+     ],
+     "description": "The permission mode of new sessions (claude --permission-mode); null: Claude Code's own. A resumed session keeps its own"
+    },
+    "open_in": {
+     "type": "string",
+     "enum": [
+      "iterm",
+      "terminal",
+      "tmux",
+      "app"
+     ],
+     "description": "Where new and reopened sessions open: a terminal, or the Claude app"
+    },
+    "tab_color": {
+     "type": "boolean",
+     "description": "Color the iTerm2 tab like the session"
+    },
+    "auto_colors_exclude": {
+     "type": [
+      "array",
+      "null"
+     ],
+     "items": {
+      "type": "string",
+      "enum": [
+       "red",
+       "blue",
+       "green",
+       "yellow",
+       "purple",
+       "orange",
+       "pink",
+       "cyan"
+      ]
+     },
+     "description": "Colors never picked automatically for a new session"
+    },
+    "base_version": {
+     "type": "string",
+     "description": "The version sessions_read gave."
+    },
+    "why": {
+     "type": "string",
+     "description": "The reason in the user's words."
+    }
+   },
+   "required": [
+    "base_version",
+    "why"
+   ],
+   "additionalProperties": false
+  },
+  "description": "Write a change of how sessions start: one change in the history (config_undo takes it back). Running sessions keep theirs."
+ },
+ {
+  "name": "workspace_read",
+  "inputSchema": {
+   "type": "object",
+   "properties": {},
+   "required": [],
+   "additionalProperties": false
+  },
+  "description": "Where sessions work: the folders offered (with how many repositories each holds), the folder per issue key prefix (set, or learned from the user's choices), which keys count as issues, and how a session for an issue gets its place."
+ },
+ {
+  "name": "workspace_preview",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "roots_add": {
+     "type": "array",
+     "items": {
+      "type": "string",
+      "minLength": 1
+     },
+     "description": "Folders (and their subfolders) to offer when a session is created"
+    },
+    "roots_remove": {
+     "type": "array",
+     "items": {
+      "type": "string",
+      "minLength": 1
+     },
+     "description": "Folders to stop offering, as workspace_read shows them"
+    },
+    "prefix_dirs": {
+     "type": "object",
+     "description": "Per issue key prefix, its folder (e.g. {\"ABC\": \"~/src/abc\"}); null: the board learns it again",
+     "additionalProperties": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "minLength": 1
+     }
+    },
+    "key_prefixes": {
+     "type": "array",
+     "items": {
+      "type": "string",
+      "pattern": "^[A-Z][A-Z0-9_]*$"
+     },
+     "description": "Which KEY-123 strings count as issues; empty: the project keys of the configured Jira instances"
+    },
+    "mode": {
+     "type": "string",
+     "enum": [
+      "worktree",
+      "clone"
+     ],
+     "description": "worktree: a session for an issue works in its own place with a git worktree; clone: in the repository as it is"
+    },
+    "worktree_root": {
+     "type": "string",
+     "minLength": 1,
+     "description": "Where the places of issues go: <worktree_root>/<KEY>"
+    },
+    "housekeeping_days": {
+     "type": "integer",
+     "minimum": 0,
+     "description": "Places unused this many days are removed when nothing would be lost; 0: never"
+    },
+    "branch": {
+     "type": "object",
+     "additionalProperties": false,
+     "description": "A new worktree without a PR: a new branch named so (\"{key}\" is the issue key), or null: detached",
+     "properties": {
+      "github": {
+       "type": [
+        "string",
+        "null"
+       ],
+       "minLength": 1
+      },
+      "bitbucket": {
+       "type": [
+        "string",
+        "null"
+       ],
+       "minLength": 1
+      }
+     }
+    },
+    "hints": {
+     "type": "array",
+     "items": {
+      "type": "string",
+      "enum": [
+       "pr",
+       "session",
+       "component",
+       "prefix"
+      ]
+     },
+     "description": "How the board finds an issue's repository, in order: its PR, earlier sessions about it, a repository named like its component, the prefix's folder"
+    },
+    "fetch": {
+     "type": "boolean",
+     "description": "git fetch before a worktree is made"
+    }
+   },
+   "required": [],
+   "additionalProperties": false
+  },
+  "description": "What a change of where sessions work would do, nothing saved: the merge patch, its problems, and per folder named whether it exists and how many repositories it holds."
+ },
+ {
+  "name": "workspace_apply",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "roots_add": {
+     "type": "array",
+     "items": {
+      "type": "string",
+      "minLength": 1
+     },
+     "description": "Folders (and their subfolders) to offer when a session is created"
+    },
+    "roots_remove": {
+     "type": "array",
+     "items": {
+      "type": "string",
+      "minLength": 1
+     },
+     "description": "Folders to stop offering, as workspace_read shows them"
+    },
+    "prefix_dirs": {
+     "type": "object",
+     "description": "Per issue key prefix, its folder (e.g. {\"ABC\": \"~/src/abc\"}); null: the board learns it again",
+     "additionalProperties": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "minLength": 1
+     }
+    },
+    "key_prefixes": {
+     "type": "array",
+     "items": {
+      "type": "string",
+      "pattern": "^[A-Z][A-Z0-9_]*$"
+     },
+     "description": "Which KEY-123 strings count as issues; empty: the project keys of the configured Jira instances"
+    },
+    "mode": {
+     "type": "string",
+     "enum": [
+      "worktree",
+      "clone"
+     ],
+     "description": "worktree: a session for an issue works in its own place with a git worktree; clone: in the repository as it is"
+    },
+    "worktree_root": {
+     "type": "string",
+     "minLength": 1,
+     "description": "Where the places of issues go: <worktree_root>/<KEY>"
+    },
+    "housekeeping_days": {
+     "type": "integer",
+     "minimum": 0,
+     "description": "Places unused this many days are removed when nothing would be lost; 0: never"
+    },
+    "branch": {
+     "type": "object",
+     "additionalProperties": false,
+     "description": "A new worktree without a PR: a new branch named so (\"{key}\" is the issue key), or null: detached",
+     "properties": {
+      "github": {
+       "type": [
+        "string",
+        "null"
+       ],
+       "minLength": 1
+      },
+      "bitbucket": {
+       "type": [
+        "string",
+        "null"
+       ],
+       "minLength": 1
+      }
+     }
+    },
+    "hints": {
+     "type": "array",
+     "items": {
+      "type": "string",
+      "enum": [
+       "pr",
+       "session",
+       "component",
+       "prefix"
+      ]
+     },
+     "description": "How the board finds an issue's repository, in order: its PR, earlier sessions about it, a repository named like its component, the prefix's folder"
+    },
+    "fetch": {
+     "type": "boolean",
+     "description": "git fetch before a worktree is made"
+    },
+    "base_version": {
+     "type": "string",
+     "description": "The version workspace_read gave."
+    },
+    "why": {
+     "type": "string",
+     "description": "The reason in the user's words."
+    }
+   },
+   "required": [
+    "base_version",
+    "why"
+   ],
+   "additionalProperties": false
+  },
+  "description": "Write a change of where sessions work: one change in the history (config_undo takes it back). Places already made stay."
+ },
+ {
+  "name": "source_test",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "kind": {
+     "type": "string",
+     "enum": [
+      "bitbucket",
+      "exchange",
+      "github",
+      "gmail",
+      "ical",
+      "jira",
+      "linear",
+      "slack",
+      "teamcity",
+      "list",
+      "dir"
+     ]
+    },
+    "instance": {
+     "type": "string",
+     "description": "Which one, when there are several: a Gmail's address, a calendar's name, else its host or URL. Without it, all of the kind."
+    }
+   },
+   "required": [
+    "kind"
+   ],
+   "additionalProperties": false
+  },
+  "description": "Check a source's saved connections, as Settings' Check does: ok is true only when every one checked passes; the answer names them."
+ },
+ {
+  "name": "board_explain",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "source": {
+     "type": "string",
+     "enum": [
+      "issue",
+      "jira",
+      "linear",
+      "list",
+      "mail",
+      "pr",
+      "slack"
+     ]
+    },
+    "text": {
+     "type": "string",
+     "description": "A key, a URL, or a part of the title, sender or text."
+    }
+   },
+   "required": [
+    "source",
+    "text"
+   ],
+   "additionalProperties": false
+  },
+  "description": "Why an item is where it is on the board: its facts, the rule that decided, and the settings that would move it."
+ },
+ {
+  "name": "config_undo",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "change_id": {
+     "type": "string",
+     "description": "The id an apply returned, or one from the history."
+    }
+   },
+   "required": [
+    "change_id"
+   ],
+   "additionalProperties": false
+  },
+  "description": "Take back one change of the config and only it; later changes stay. Refused when a later change touched the same setting."
+ }
+]

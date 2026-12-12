@@ -24,6 +24,7 @@ try { let th = localStorage.getItem("mc.theme"); if (!THEMES.includes(th)) th = 
 <header>
   <h1>MY CENTER</h1>
   <span class="qwrap"><input id="q" data-i18n-ph="searchPh" autocomplete="off"><button id="qClear" class="qclear" title="Esc">✕</button></span><span class="meta" id="qInfo"></span>
+  <button id="bCheck" data-i18n-title="checkSrc">↻</button>
   <button id="bPanes" data-i18n-title="panesTip"></button>
   <button id="bFull" data-i18n-title="fullScreen"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"/></svg></button>
   <button id="bSettings" data-i18n-title="settings"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></button>
@@ -46,7 +47,7 @@ try { let th = localStorage.getItem("mc.theme"); if (!THEMES.includes(th)) th = 
       <div class="ibscroll turnscroll"><div class="turn" id="lTurn"></div></div>
     </section>
     <section class="pane p-radar">
-      <div class="ibhead"><h2><span data-i18n="needsMe"></span> <span class="n" id="nNeeds"></span></h2><span class="meta" id="ibTs"></span><button id="ibRefresh" class="mini" data-i18n-title="ibRefresh">↻</button></div>
+      <div class="ibhead"><h2><span data-i18n="needsMe"></span> <span class="n" id="nNeeds"></span></h2><span class="meta" id="ibTs"></span></div>
       <div class="ibscroll">
         <div class="rs" id="lNeeds"></div>
         <div class="rs-tails" id="rsTails"></div>
@@ -70,6 +71,7 @@ try { let th = localStorage.getItem("mc.theme"); if (!THEMES.includes(th)) th = 
   <datalist id="projList"></datalist>
   <label data-i18n="sessName"></label><input id="nName" data-i18n-ph="sessNamePh">
   <label data-i18n="startPrompt"></label><textarea id="nPrompt"></textarea>
+  <div class="n-sum" id="nSum"></div>
   <div class="row"><button data-close data-i18n="cancel"></button><button class="primary" id="nGo" data-i18n="openIterm"></button></div>
 </dialog>
 
@@ -83,6 +85,7 @@ try { let th = localStorage.getItem("mc.theme"); if (!THEMES.includes(th)) th = 
     <div id="jWhere" class="where"></div>
     <label data-i18n="jAlso"></label><div id="jAlso" class="where"></div>
     <label data-i18n="extraPrompt"></label><textarea id="jExtra"></textarea><p class="meta" id="jHandoff" hidden></p>
+    <div class="n-sum" id="jSum"></div>
   </div>
   <div class="row"><button id="jBack" style="display:none;margin-right:auto" data-i18n="backToList"></button><button class="primary" id="jGo" style="display:none" data-i18n="openIterm"></button></div>
 </dialog>
@@ -106,7 +109,7 @@ try { let th = localStorage.getItem("mc.theme"); if (!THEMES.includes(th)) th = 
 <dialog id="dSettings" class="settings-dlg">
   <div class="s-head"><h3 data-i18n="settings"></h3><button id="sPath" class="spath" data-i18n-title="jsonOpen"></button><span id="sVer" class="meta sver"></span></div>
   <div class="s-main"><nav class="stabs" id="sTabs"></nav><div class="sbody" id="sBody"></div></div>
-  <div class="s-foot"><button data-close data-i18n="cancel"></button><button class="primary" id="sSave" data-i18n="setSave"></button></div>
+  <div class="s-foot"><div id="sDiff" class="s-diff" hidden></div><button data-close data-i18n="cancel"></button><button class="primary" id="sSave" data-i18n="setSave"></button></div>
 </dialog>
 
 <dialog id="dClose">

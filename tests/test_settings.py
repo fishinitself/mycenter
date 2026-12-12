@@ -4,6 +4,7 @@ import json, os, shutil, subprocess, sys, time, unittest
 from unittest import mock
 
 import home  # noqa: F401  (first: the test home, before mycenter reads it)
+from home import ROOT
 from mycenter.settings import config, i18n
 from mycenter.rules import attention  # noqa: F401  (these register their config checks and conversions, as on the board)
 from mycenter.sources import lists, mail, tasks  # noqa: F401
@@ -162,11 +163,42 @@ class ConfGate(unittest.TestCase):
         from unittest import mock
         with mock.patch.object(self.g.time, "time", return_value=1_800_000_000.123456):
             self.g.patch({"theme": "dark"}, "dark theme")
-            self.g.patch({"theme": "light"}, "light theme")
+            self.g.patch({"language": "en"}, "english")
         h = self.g.history()
         self.assertNotEqual(h[0]["id"], h[1]["id"])
-        self.g.undo(h[1]["id"])  # before "dark theme": no theme, not the state before "light theme"
+        self.g.undo(h[1]["id"])  # "dark theme" itself, not "english"
         self.assertNotIn("theme", config.user_config())
+        self.assertEqual(config.user_config()["language"], "en")
+
+    def test_undo_keeps_later_changes(self):  # CFG-20: undo takes back one change; later ones stay or refuse it
+        self.g.patch({"theme": "dark", "mail": {"unread_limit": 7}}, "dark and fewer")
+        first = self.g.history()[0]["id"]
+        self.g.patch({"language": "en", "mail": {"interval": 120}}, "english, slower mail")
+        self.g.undo(first)
+        c = config.user_config()
+        self.assertNotIn("theme", c)
+        self.assertEqual((c["language"], c["mail"].get("interval"), c["mail"].get("unread_limit")), ("en", 120, None))
+        self.g.patch({"theme": "light"}, "light")
+        light = self.g.history()[0]["id"]
+        self.g.patch({"theme": "comic"}, "comic")
+        with self.assertRaises(self.g.Refused) as e:  # a later change touched the theme
+            self.g.undo(light)
+        self.assertIn("theme", str(e.exception))
+        self.assertEqual(config.user_config()["theme"], "comic")
+        self.g.rollback(light)  # the whole config before "light": the later "comic" goes too
+        self.assertNotIn("theme", config.user_config())
+        self.assertEqual(config.user_config()["language"], "en")
+
+    def test_undo_one_item_of_a_list(self):  # CFG-20: lists item by item while their length is the same
+        self.g.patch({"roots": ["~/a", "~/b"]}, "two roots")
+        self.g.patch({"roots": ["~/a2", "~/b"]}, "first root")
+        first = self.g.history()[0]["id"]
+        self.g.patch({"roots": ["~/a2", "~/b2"]}, "second root")
+        self.g.undo(first)
+        self.assertEqual(config.user_config()["roots"], ["~/a", "~/b2"])
+        self.g.patch({"roots": ["~/a", "~/b2", "~/c"]}, "third root")
+        with self.assertRaises(self.g.Refused):  # the length changed later: the list is one setting
+            self.g.undo(first)
 
     def test_history_undo(self):  # CFG-10: any change can be undone
         self.g.patch({"theme": "dark"}, "dark theme")
@@ -198,6 +230,104 @@ class PatchStoresListsForm(unittest.TestCase):
         self.assertEqual([x.get("preset") for x in saved["lists"]], ["jira", "github"])
         self.assertIn("updated >= -7d", saved["lists"][0]["match"]["jira"])
         self.assertTrue(r["changes"])
+
+
+class Utf8(unittest.TestCase):
+    """The config and its history are UTF-8 whatever the locale (Windows' code page cannot write Cyrillic); an older
+    file in the locale's code page still reads."""
+
+    def test_written_and_read_as_utf8(self):
+        from unittest import mock
+        from mycenter.settings import config, confgate
+        saved = config.user_config()
+        try:
+            confgate.patch({"picker": [{"title": {"ru": "Мои задачи"}, "source": "jira", "show": "mine"}]}, "кириллица")  # UTF-8 bytes, whatever the locale
+            with open(config.PATH, "rb") as f:
+                self.assertIn("Мои задачи".encode("utf-8"), f.read())
+            self.assertEqual(confgate.history(1)[0]["why"], "кириллица")
+            with open(config.PATH, "wb") as f:
+                f.write('{"theme": "café"}'.encode("cp1252"))  # an older file in Windows' code page
+            with mock.patch("locale.getpreferredencoding", lambda *a: "cp1252"):
+                self.assertEqual(config.read_text(config.PATH), '{"theme": "café"}')
+        finally:
+            config.save_user_config(saved)
+
+
+class OnAndOff(unittest.TestCase):
+    """docs/rules.md CFG-19: on and off mean the same from Settings, from Claude and in the file."""
+
+    def patched(self, old, p):
+        from unittest import mock
+        from mycenter.settings import confgate
+        saved = {}
+        with mock.patch.object(confgate.cfgmod, "user_config", lambda: dict(old)), \
+                mock.patch.object(confgate.cfgmod, "save_user_config", lambda c: saved.update(c)), \
+                mock.patch.object(confgate, "_write_hist", lambda *a, **k: "h1"), mock.patch.object(confgate, "_hist_files", lambda: ["x"]), \
+                mock.patch.object(confgate, "_catch_up", lambda: None):
+            confgate.patch(p, "test")
+        return saved
+
+    def test_github_null_switches_it_off(self):
+        self.assertEqual(self.patched({"github": {"cli": "gh"}}, {"github": None}), {"github": None})
+        self.assertEqual(self.patched({}, {"github": None}), {"github": None})  # off, not the default back
+        self.assertEqual(self.patched({"teamcity": {"url": "https://tc"}}, {"teamcity": None}), {})  # others: taken out
+
+    def test_a_section_switches_prs_on(self):
+        from unittest import mock
+        from mycenter.sources import prs
+        for sec, on in (({}, True), ({"interval": 60}, True), (None, False), (False, False)):
+            with mock.patch.object(prs.cfgmod, "get", lambda: {"prs": sec, "github": {"cli": "gh"}}), \
+                    mock.patch.object(prs.connections.github, "cli", lambda *a: "gh"), \
+                    mock.patch.object(prs.connections.bitbucket, "conf", lambda *a: None):
+                self.assertEqual(prs.enabled(), on, sec)
+
+
+class ToldIsTrue(unittest.TestCase):
+    """docs/rules.md CFG-21: what Claude is told the board can do, it can do."""
+
+    def test_choices_names_what_it_covers(self):
+        import re
+        from mycenter.sources import choices
+        for kind in ("gmail", "exchange", "mail"):
+            r = choices.choices(kind)
+            self.assertEqual(r["items"], [])
+            self.assertIn("jira", r["unsupported"])
+        self.assertNotIn("unsupported", choices.choices("slack"))
+        for f in ("bin/mcconfig.py", "docs/configuration.md"):
+            with open(os.path.join(ROOT, f), encoding="utf-8") as fh:
+                text = re.sub(r"\s+", " ", fh.read())
+            told = re.search(r"sources: ([a-z, ]+?)[;)]", text)
+            self.assertEqual(set(told.group(1).replace(" ", "").split(",")), set(choices.SOURCES), f)
+            self.assertNotIn("Gmail labels", text, f)
+
+    def test_mail_rules_from_claude_are_refused(self):
+        from unittest import mock
+        from mycenter.settings import confgate
+        saved = {}
+        with mock.patch.object(confgate.cfgmod, "user_config", lambda: {}), \
+                mock.patch.object(confgate.cfgmod, "save_user_config", lambda c: saved.update(c)), \
+                mock.patch.object(confgate, "_write_hist", lambda *a, **k: "h1"), mock.patch.object(confgate, "_hist_files", lambda: ["x"]), \
+                mock.patch.object(confgate, "_catch_up", lambda: None):
+            for p in ({"mail": {"rules": [{"subject": "invoice", "action": "hide"}]}},
+                      {"lists": [{"title": "Mail", "preset": "mail", "mail_rules": []}]}):
+                with self.assertRaises(confgate.Refused) as e:
+                    confgate.patch(p, "hide invoices")
+                self.assertIn("robot_patterns", str(e.exception))
+            self.assertEqual(saved, {})
+            confgate.patch({"mail": {"robot_patterns": ["billing@"]}}, "billing is a robot")  # what works goes through
+            self.assertEqual(saved["mail"]["robot_patterns"], ["billing@"])
+            saved.clear()
+            confgate.patch({"mail": {"rules": [{"from": "x@y", "action": "noise"}]}}, "by hand", who="settings")
+            self.assertNotIn("rules", saved["mail"])  # not Claude: an old form is still read as before (converted)
+
+    def test_not_right_on_a_mail_tells_what_works(self):
+        import re
+        with open(os.path.join(ROOT, "static", "js", "i18n.js"), encoding="utf-8") as fh:
+            texts = re.findall(r'ruleCtxMail: "([^"]*)"', fh.read())
+        self.assertEqual(len(texts), 4)
+        for x in texts:
+            self.assertNotIn("mail.rules", x)
+            self.assertIn("robot_patterns", x)
 
 
 class ConfigProblems(unittest.TestCase):

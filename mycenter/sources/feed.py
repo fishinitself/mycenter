@@ -5,7 +5,7 @@ A feed module keeps its own state and snapshot; what every feed does alike lives
 from the feed's config section, "poll now", and the list of feeds the server starts, refreshes after a config
 change and reports on (mcconfig.py status).
 """
-import threading, traceback
+import threading, time, traceback
 
 _feeds = []
 
@@ -19,6 +19,8 @@ class Feed:
         self.name, self.poll, self.enabled, self.snapshot, self.rules = name, poll, enabled, snapshot, rules
         self.default, self.minimum, self.on_refresh, self.generic = interval, minimum, on_refresh, generic
         self._wake = threading.Event()
+        self.began = 0.0  # when the last finished read began, failed or not (RAD-19: a check waits for one begun after it)
+        self.failing = None  # CFG-27: since when every read failed (the first failed read's start), None when the last was clean
 
     def interval(self):
         try:
@@ -31,7 +33,13 @@ class Feed:
         while True:
             try:
                 if self.enabled():
-                    self.poll()
+                    t0 = time.time()
+                    try:
+                        self.poll()
+                    finally:
+                        self.began = t0
+                        bad = bool((self.snapshot() or {}).get("errors"))
+                        self.failing = (self.failing or t0) if bad else None
             except Exception:
                 traceback.print_exc()
             self._wake.wait(self.interval())
@@ -81,10 +89,14 @@ def refresh_all():
         f.refresh_soon()
 
 
-def status():
-    """{name: {enabled, errors, polled}} of every feed."""
+def status(since=None):
+    """{name: {enabled, errors, polled, began}} of every feed; with since (a time), also fresh: whether its last finished
+    read began after it, so read with the config saved then (CFG-22)."""
     out = {}
     for f in _feeds:
         snap = f.snapshot()
-        out[f.name] = {"enabled": f.enabled(), "errors": snap.get("errors") or [], "polled": snap.get("ts")}
+        out[f.name] = {"enabled": f.enabled(), "errors": snap.get("errors") or [], "polled": snap.get("ts"), "began": f.began,
+                       "failing": f.failing}
+        if since is not None:
+            out[f.name]["fresh"] = f.began >= float(since)
     return out

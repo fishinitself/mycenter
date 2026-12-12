@@ -152,30 +152,128 @@ try {
     const calls = [], row = document.createElement("div"); document.body.append(row);
     const o = {kind: "review", action: "review", again: true, key: "r#1", title: "T", url: "u",
       m: {open: "rsOpenPr", sessions: [{sid: "s1", name: "Old", live: false}], ask: (sid, c) => calls.push("ask " + sid + " " + !!(c && c.again)), fresh: c => calls.push("new " + !!(c && c.again))}};
-    const click = label => { rsMenu(o, row); const b = [...document.querySelectorAll(".cm-menu .cm-item")].find(x => x.firstChild.textContent === label); b ? b.click() : calls.push("no " + label); };
-    click(t("rsResumeSession", "Old")); click(t("rsNewSession")); row.remove(); return calls.join(", ");
+    const click = label => { rsMenu(o, row); const b = [...document.querySelectorAll(".cm-menu button")].find(x => x.firstChild.textContent === label); b ? b.click() : calls.push("no " + label); };
+    const os = openSession; openSession = s => calls.push("open " + s.sid);
+    click("↻ Old"); click(t("rsHand")); click(t("rsNewSession")); openSession = os; row.remove(); return calls.join(", ");
   })()`, "radar task");
-  if (task !== "ask s1 true, new true") errors.push("the Radar's menu and the task (W-1a, W-3): " + task);
-  // RAD-11g: a row's click goes to its session with the task: live (handed it once a state, and once at a time: the second
-  // click while the first is on its way sends nothing), closed (resumed with it); no session: the menu, never a new
-  // session on the click alone; a meeting is joined; nowhere to go opens the menu
-  const rsClicks = await ev(`(() => {
+  if (task !== "open s1, ask s1 true, new true") errors.push("the Radar's menu and the task (W-1a, W-3): " + task);
+  // RAD-11g: a row's click only goes: to a live session, a closed one resumed; no session: the menu, never a new
+  // session on the click alone; a meeting is joined; nowhere to go opens the menu. The task goes only on a ⌘-click or
+  // "Hand over" (once a state: handed, the row says so and a ⌘-click only goes)
+  const rsClicks = await ev(`(async () => {
     const calls = [], os = openSession, ut = undoToast, wo = window.open;
     openSession = s => { calls.push("go " + s.sid); return Promise.resolve(true); };
     undoToast = (msg, go) => { calls.push("soon"); go(); }; window.open = u => calls.push("join " + u);
     const m = ses => ({open: "rsOpenPr", sessions: ses, ask: (sid, c) => (calls.push("ask " + sid + " " + !!(c && c.again)), true), fresh: c => calls.push("new " + !!(c && c.again))});
     const row = o => { const r = rsRow({kind: "review", action: "review", key: "r#1", title: "T", url: "u", at: 5, rk: "k" + Math.random(), ...o}); document.body.append(r); return r; };
-    const click = r => r.querySelector(".rs-title").dispatchEvent(new MouseEvent("click", {bubbles: true}));
-    const live = row({again: true, m: m([{sid: "a", live: true}, {sid: "b", live: false}])});
-    click(live); click(live);
+    const click = (r, metaKey) => r.querySelector(".rs-title").dispatchEvent(new MouseEvent("click", {bubbles: true, metaKey}));
+    const live = row({again: true, rk: "kk", m: m([{sid: "a", live: true}, {sid: "b", live: false}])});
+    const has = r => r.querySelector(".rs-hand") ? "hand" : r.querySelector(".rs-handed") ? "handed" : "none";
+    click(live); calls.push(has(live)); click(live, true); await new Promise(r => setTimeout(r, 30));
+    const live2 = row({again: true, rk: "kk", m: m([{sid: "a", live: true}, {sid: "b", live: false}])}); calls.push(has(live2)); click(live2, true);
     click(row({m: m([{sid: "e", live: true}])}));
-    click(row({m: m([{sid: "c", live: false}])}));
+    const closed = row({m: m([{sid: "c", live: false}])}); click(closed); closed.querySelector(".rs-hand").click();
     click(row({again: true, m: m([])}));
     click(row({kind: "cal", action: "meeting", key: null, url: null, m: {join: "https://meet/x"}}));
     click(row({faded: "done", m: m([{sid: "d", live: false}])})); const menu = !!document.querySelector(".cm-menu"); closeChipMenu();
     document.querySelectorAll(".rs-row").forEach(r => r.isConnected && r.parentNode === document.body && r.remove());
-    return new Promise(res => setTimeout(() => { openSession = os; undoToast = ut; window.open = wo; res(calls.join(", ") + " | " + menu); }, 50)); })()`, "radar clicks");
-  if (rsClicks !== "ask a true, ask e false, ask c false, join https://meet/x, go a, go e | true") errors.push("radar clicks (RAD-11g): " + rsClicks);
+    const menuKey = (() => { const r = row({m: m([{sid: "f", live: true, name: "F"}])}); rsMenu({kind: "review", action: "review", key: "r#1", title: "T", url: "u", at: 5, rk: "mk", m: m([{sid: "f", live: true, name: "F"}])}, r);
+      const k = [...document.querySelectorAll(".cm-menu .cm-ses")].filter(b => b.querySelector(".cm-key")).map(b => b.querySelector(".cm-item").textContent + "=" + b.querySelector(".cm-key").textContent.trim()); closeChipMenu(); return k.join(); })();
+    document.querySelectorAll(".rs-row").forEach(r => r.isConnected && r.parentNode === document.body && r.remove());
+    return new Promise(res => setTimeout(() => { openSession = os; undoToast = ut; window.open = wo; RS_SENT.delete("kk:5"); res(calls.join(", ") + " | " + menu + " | " + menuKey); }, 50)); })()`, "radar clicks");
+  const wantClicks = "go a, hand, ask a true, go a, handed, go a, go e, go c, ask c false | true | " + await ev(`"→ F=" + t("cmdClick", CMD)`, "menu key");
+  if (rsClicks !== wantClicks) errors.push("radar clicks (RAD-11g): " + rsClicks + ", expected " + wantClicks);
+  // RAD-11g, #147: a row has no tip of its own (but its age's short one, #87) and one link (its key); its menu heads with the whole title, who and why
+  const quiet = await ev(`(() => {
+    const r = rsRow({kind: "mail", action: "message", key: null, url: "https://mail/x", title: "A long subject", sub: "Ann: hello", at: 5, rk: "qr", m: {open: "rsOpenMail", sessions: []}});
+    const k = rsRow({kind: "review", action: "review", key: "web#7", url: "https://x/7", title: "T", sub: "@bob", at: 5, rk: "qk", m: {sessions: []}});
+    document.body.append(r, k); const out = [r.title, [...r.querySelectorAll("[title]")].map(x => x.className).join("+"), r.querySelectorAll("a").length, k.querySelectorAll("a").length];
+    rsMenu({kind: "mail", action: "message", key: null, url: "u", title: "A long subject", sub: "Ann: hello", m: {}}, r);
+    out.push([...document.querySelectorAll(".cm-menu .cm-head")].map(x => x.textContent).pop()); closeChipMenu(); r.remove(); k.remove();
+    return out.join("|"); })()`, "quiet rows");
+  // #88: the keyboard: a row takes the focus and shows where it goes; Enter goes, ⌘+Enter hands over, Shift+F10 its menu
+  const keys = await ev(`(async () => {
+    const calls = [], os = openSession; openSession = s => { calls.push("go " + s.sid); return Promise.resolve(true); };
+    const o = {kind: "review", action: "review", again: true, key: "k#1", title: "T", url: "u", at: 9, rk: "kb", m: {open: "rsOpenPr", sessions: [{sid: "a", live: true, name: "A"}], ask: sid => (calls.push("ask " + sid), true)}};
+    const r = rsRow(o); $("lNeeds").prepend(r); r.focus();
+    // the focus shows what the pointer would (a script's focus is not :focus-visible: the rule itself is looked for)
+    const rule = [...document.styleSheets].flatMap(s => { try { return [...s.cssRules]; } catch (_) { return []; } }).some(x => (x.selectorText || "").includes(".rs-row:focus-visible .rs-hover"));
+    const shows = (rule ? "flex" : "no rule") + "/" + !r.querySelector(".rs-again");
+    const k = (key, x = {}) => r.dispatchEvent(new KeyboardEvent("keydown", {key, bubbles: true, ...x}));
+    k("Enter"); k("Enter", {metaKey: true}); await new Promise(res => setTimeout(res, 30)); k("F10", {shiftKey: true});
+    const menu = !!document.querySelector(".rs-menu"); closeChipMenu(); r.remove(); RS_SENT.delete("kb:9"); openSession = os;
+    return [document.activeElement === document.body || !r.isConnected, shows, calls.join(","), menu].join("|"); })()`, "keyboard");
+  const wantKeys = await ev(`"true|flex/true|go a,ask a,go a|true"`, "k");
+  if (keys !== wantKeys) errors.push("keyboard (#88, RAD-11g): " + keys + ", expected " + wantKeys);
+  // #87: a row its session works on, on the top all the same, says why in its menu; its age says what it measures
+  const back = await ev(`(() => {
+    const l0 = LAST.live; LAST.live = [{entry: {id: "w1", title: "W"}, name: "Wsess"}];
+    const o = {kind: "pr", action: "mypr", key: "r#1", url: "u", title: "T", at: Date.now() / 1000 - 600, rk: "bk", sid: "w1", back: "snooze", m: {open: "rsOpenPr"}};
+    const r = rsRow(o); $("lNeeds").prepend(r); rsMenu(o, r);
+    const line = (document.querySelector(".rs-menu .rs-back") || {}).textContent, tip = r.querySelector(".ib-age").title;
+    closeChipMenu(); r.remove(); LAST.live = l0;
+    return [line === t("rsBack_snooze", "Wsess"), tip.startsWith(t("rsAgeLast", "").trim())].join(); })()`, "why back");
+  if (back !== "true,true") errors.push("why back (#87, REC-7): " + back);
+  // #95 (REC-1, CARD-35): a recap opens on the board, its lines whole; a narrow card puts its state under its name
+  const r95 = await ev(`(() => { const now = Date.now() / 1000, long = "A long next step that says what is left to do in more words than one line can hold here";
+    const items = [{sid: "z9", name: "Z", task: long, done: "d", next: long, at: now, live: false, earlier: []}];
+    renderRecaps(items, []); const it = () => document.querySelector("#lRecaps .rc-item"), nx = () => it().querySelector(".rc-l.rcNext"), task = () => it().querySelector(".rc-l.rcTask");
+    const two = Math.round(nx().getBoundingClientRect().height / parseFloat(getComputedStyle(nx()).lineHeight)), t1 = task().getBoundingClientRect().height;
+    it().querySelector(".rc-more").click(); const t2 = task().getBoundingClientRect().height, open = it().classList.contains("open");
+    RC_OPEN.delete("z9"); renderRecaps([], []);
+    const box = $("lSess"), keep = [...box.childNodes], c = liveCard({entry: {id: "n1", title: "A session name that is long"}, lane: "me", label: {code: "question"}, status_since: now, tree: {roots: [], groups: {owned: [], mention: [], hidden: []}}});
+    box.replaceChildren(c); c.style.width = "300px"; const nm = c.querySelector(".name").getBoundingClientRect(), st = c.querySelector(".top > .state").getBoundingClientRect();
+    box.replaceChildren(...keep);
+    return [two, open, t2 > t1, st.top >= nm.bottom - 1].join(); })()`, "recap open");
+  if (r95 !== "2,true,true,true") errors.push("recap opens, narrow card (#95, REC-1, CARD-35): " + r95);
+  // RAD-12 (#173): every tail looks the same: name, count, (i) with how rows come in; open, its rows hang under it
+  const tails = await ev(`(() => { const ri = renderInbox; renderInbox = () => {}; RS_TAILS.add("seen");
+    const tl = rsTail("seen", "Seen", [{kind: "review", action: "review", key: "r#1", title: "T", url: "u", at: 5, rk: "t1"}]);
+    const a = [tl.querySelectorAll(".rs-tail-rows > .rs-row").length, !tl.querySelector(".rs-tail-how"), tl.querySelector(".rs-tail-i").title === t("rsTailTip_seen", radarDays()),
+      tl.querySelector(".rs-tail-name").textContent, tl.querySelector(".n").textContent];
+    tl.querySelector(".rs-tail-i").click(); const b = rsTail("seen", "Seen", []).querySelector(".rs-tail-how") !== null;
+    RS_TAIL_HOW.clear(); RS_TAILS.delete("seen"); renderInbox = ri; return [...a, b].join(); })()`, "tails");
+  if (tails !== "1,true,true,Seen,1,true") errors.push("radar tails (RAD-12): " + tails);
+  // CARD-30, RAD-10a (#96): following the terminal is a mode, off the focus is pinned; a meeting's title on the
+  // day's strip opens its details and never joins, Join is an item there
+  const pin = await ev(`(() => {
+    const st = {key: "s:a", hist: [], tty: "t1"}, inp = f => ({tty: "t2", follow: f, valid: new Set(["s:a", "s:b"]), sessions: [{id: "a", tty: "t1"}, {id: "b", tty: "t2"}]});
+    const on = mapNextFocus(st, inp(true)).key, off = mapNextFocus(st, inp(false)).key;
+    const was = MAPF.follow, mr = mapRefresh; mapRefresh = () => {}; mapFollow(false); const stored = localStorage.getItem("mc.mapFollow"), f1 = MAPF.follow; mapFollow(was); mapRefresh = mr;
+    const opened = [], wo = window.open; window.open = u => opened.push(u);
+    const b = el("button"); document.body.append(b);
+    calDetails({subject: "Sync", s: new Date(2026, 0, 1, 10), e: new Date(2026, 0, 1, 11), join: "https://meet/x", web: "https://cal/x"}, b);
+    const items = [...document.querySelectorAll(".cm-menu .cm-item")].map(x => x.textContent);
+    const head = (document.querySelector(".cm-menu .cm-head") || {}).textContent;
+    document.querySelector(".cm-menu .cm-item").click(); window.open = wo; b.remove();
+    const row = rsTarget({m: {join: "https://meet/x"}}).act;
+    return [on, off, stored, f1, head, items.join("/"), opened.join(), row].join("|"); })()`, "map pin");
+  const wantPin = await ev(`["s:b", "s:a", "0", false, "Sync", t("calJoin") + "/" + t("calOutlook"), "https://meet/x", "menu"].join("|")`, "pin want");
+  if (pin !== wantPin) errors.push("map pin and meeting details (CARD-30, RAD-10a): " + pin + " != " + wantPin);
+  // S-19 (#97): a new session says where it opens and what it starts with; "Close all" says what closes now, waits,
+  // stays; "Switch on" says what opened and what failed, with "Open it" again
+  const s19 = await ev(`(() => {
+    $("nPlace").checked = true; $("nName").value = "Fix"; $("nPrompt").value = "Look at the login\\nand more"; newSum(); const a = $("nSum").textContent;
+    $("nDir").checked = true; $("nCwd").value = "/Users/x/work/app"; $("nPrompt").value = ""; newSum(); const b = $("nSum").textContent;
+    const g = powerGroups([{entry: {id: "1"}, name: "A", tty: "t1", lane: "done"}, {entry: {id: "2"}, name: "B", tty: "t2", lane: "busy"}, {entry: {id: "3"}, name: "C", lane: "done"}, {entry: {id: "4"}, name: "D", tty: "t4", lane: "me", pending: ["/compact"]}]);
+    const d = powerAsk([{entry: {id: "1"}, name: "A", tty: "t1", lane: "done"}, {entry: {id: "3"}, name: "C", lane: "done"}]), dl = d.querySelectorAll(".pw-g").length, go = d.querySelector(".primary").textContent; d.close();
+    const calls = [], os = openSession; openSession = s => calls.push(s.sid);
+    const bar = el("div", {}, ...powerOutcome({items: [{sid: "a", name: "A", state: "opened"}, {sid: "b", name: "B", state: "failed", why: "gone"}, {sid: "c", name: "C", state: "waiting"}]}));
+    bar.querySelector(".pb-fail button").click(); openSession = os;
+    return [a === t("sumPlace") + t("sumName", "Fix") + t("sumStart", "Look at the login"), b === t("sumDir", "~/work/app") + t("sumName", "Fix") + t("sumEmpty"),
+      JSON.stringify(g), dl, go === t("powerOffGo", 1), bar.textContent.includes(t("powerOnBar", 1, 3)) && bar.textContent.includes(t("powerOnGone")) && !bar.textContent.includes(t("powerOnOk")), calls.join()].join("|"); })()`, "S-19");
+  if (s19 !== 'true|true|{"now":["A"],"wait":["B","D"],"stay":["C"]}|2|true|true|b') errors.push("before and after (S-19): " + s19);
+  // PANE-3: an empty Your turn keeps the height it was given, and its handle
+  const tEmpty = await ev(`(() => { const p = document.querySelector(".p-turn"), f0 = p.style.flex; p.style.flex = "0 1 300px";
+    $("lTurn").dataset.sig = ""; renderTurn([]); const h0 = p.getBoundingClientRect().height, sp = p.nextElementSibling;
+    const vis = !!sp && sp.classList.contains("psplit") && getComputedStyle(sp).visibility !== "hidden";
+    p.style.flex = f0; $("lTurn").dataset.sig = ""; return [h0 > 200 || Math.round(h0), vis].join(); })()`, "empty turn");
+  if (tEmpty !== "true,true") errors.push("empty Your turn keeps its height (PANE-3): " + tEmpty);
+  // ... and the platform's merge check is not said twice when "Waiting for" names the people
+  const twice = await ev(`(() => { const r = (codes) => rowReasons({reasons: codes.map(code => ({code, text: "x must approve", who: ["x"]}))}).map(r => r.code).join("+");
+    return [r(["threads", "merge_check", "waiting"]), r(["merge_check"])].join("|"); })()`, "merge check once");
+  if (twice !== "threads+waiting|merge_check") errors.push("merge check once (RAD-11a, RAD-11g): " + twice);
+  if (quiet !== "|ib-age+icon rs-dots|0|1|A long subjectAnn: hello") errors.push("quiet rows (RAD-11g): " + quiet);
   // RAD-11g: a task handed over is remembered with its session: a later click goes to that one, though another one now
   // ranks first; with that one gone, the best one is handed the task
   const rsTo = await ev(`(async () => {
@@ -183,9 +281,9 @@ try {
     const ask = sid => (calls.push("ask " + sid), true), o = ses => ({kind: "review", action: "review", key: "q#1", title: "T", url: "u", at: 7, rk: "to-test",
       m: {open: "rsOpenPr", sessions: ses, ask}});
     const tick = () => new Promise(r => setTimeout(r, 20));
-    await rsGo(o([{sid: "a", live: true, rank: 2}])); await tick();
-    await rsGo(o([{sid: "z", live: true, rank: 3}, {sid: "a", live: true, rank: 2}])); await tick();
-    await rsGo(o([{sid: "z", live: true, rank: 3}])); await tick();
+    await rsGo(o([{sid: "a", live: true, rank: 2}]), null, true); await tick();
+    await rsGo(o([{sid: "z", live: true, rank: 3}, {sid: "a", live: true, rank: 2}]), null, true); await tick();
+    await rsGo(o([{sid: "z", live: true, rank: 3}]), null, true); await tick();
     openSession = os; RS_SENT.delete("to-test:7"); return calls.join(", "); })()`, "radar recipient");
   if (rsTo !== "ask a, go a, go a, ask z, go z") errors.push("radar recipient (RAD-11g): " + rsTo);
   // CARD-2: "Fill the screen": the cards share the room under the title and end above the window's edge; with more
@@ -281,14 +379,133 @@ try {
     let rows = [...document.querySelectorAll("#lRecaps .rc-item")];
     const lines = rows[0].querySelectorAll(".rc-l").length + "/" + rows[1].querySelectorAll(".rc-l").length;
     rows[0].querySelector(".rc-more").click();
-    const earlier = [...document.querySelectorAll("#lRecaps .rc-e")].map(x => x.textContent.split(" ").pop()).join();
+    const earlier = [...document.querySelectorAll("#lRecaps .rc-d")].map(x => x.textContent).join()
+      + [...document.querySelectorAll("#lRecaps .rc-d")].map(x => { const c = getComputedStyle(x); return c.whiteSpace === "nowrap" && c.textOverflow === "ellipsis" && x.parentElement.title.endsWith(x.textContent) ? "" : " (not one line with its tip)"; }).join("");
     rows = [...document.querySelectorAll("#lRecaps .rc-item")]; rows.forEach(x => x.querySelector(".rc-name").click());
+    document.querySelector("#lRecaps .rc-d").click();  // an opened earlier step goes to the session too
     renderRecaps([], live); const gone = document.documentElement.classList.contains("rc-empty");
     goTo = g0; openSession = o0; RC_OPEN.clear();
     return [calls.join(), lines, pane, n, earlier, gone].join("|"); })()`, "sessions feed");
-  if (feed !== "go a1,resume b2|3/2|true|2|Tests|true") errors.push("sessions feed (REC-3, REC-4): " + feed);
-  // REC-5: a card shows its session's recap on top: big: the three and Claude's words under them; small: the three, no
-  // words; waiting for my answer: the whole recap above the question; no recap: as before
+  if (feed !== "go a1,resume b2,go a1|3/2|true|2|Tests|true") errors.push("sessions feed (REC-3, REC-4): " + feed);
+  // REC-3: a recap looks as a session card does: the same fill, frame, shadow and corners; no box around the recaps;
+  // under the mouse no other fill (a hover rule of the recaps sets only the frame's color)
+  const rcLook = await ev(`(() => {
+    const now = Date.now() / 1000; renderRecaps([{sid: "a1", name: "A", task: "x", at: now, live: true}], [{entry: {id: "a1"}, name: "A"}]);
+    const card = el("div", {class: "card"}); document.body.append(card);
+    const keys = ["backgroundColor", "borderTopWidth", "borderTopColor", "borderLeftWidth", "borderRadius", "boxShadow"], c = getComputedStyle(card), r = getComputedStyle(document.querySelector("#lRecaps .rc-item"));
+    const diff = keys.filter(k => c[k] !== r[k]).map(k => k + " " + r[k] + " vs " + c[k]);
+    card.remove();
+    const box = getComputedStyle($("lRecaps").parentElement), boxed = box.backgroundColor !== "rgba(0, 0, 0, 0)" || box.borderTopWidth !== "0px" || box.boxShadow !== "none";
+    const hover = [...document.styleSheets].flatMap(s => [...s.cssRules]).filter(x => x.selectorText && /\\.rc-item:hover/.test(x.selectorText) && /background/.test(x.style.cssText)).length;
+    renderRecaps([], []);
+    return [diff.join("; ") || "same", boxed ? "boxed" : "no box", hover ? "hover fill" : "no hover fill"].join("|"); })()`, "recaps look as cards");
+  if (rcLook !== "same|no box|no hover fill") errors.push("recaps look as cards (REC-3): " + rcLook);
+  // RAD-18: the page reads a source again as soon as the board has read it (not at the first look); back on the board
+  // after five seconds away every source is read now, at most once in 30 seconds
+  const fresh = await ev(`(() => {
+    const calls = [], keep = {loadPrs, loadMail, loadCal, loadFeeds, api, BACK: {...BACK}};
+    loadPrs = () => calls.push("prs"); loadMail = () => calls.push("mail"); loadCal = () => calls.push("cal"); loadFeeds = () => calls.push("feeds");
+    api = p => { calls.push(p); return Promise.resolve({}); };
+    for (const k in SRC_TS) delete SRC_TS[k];
+    const n = [followSources([{name: "prs", ts: 1}, {name: "mail", ts: 1}, {name: "lists", ts: 1}, {name: "slack", ts: 1}]),
+               followSources([{name: "prs", ts: 2}, {name: "mail", ts: 1}, {name: "lists", ts: 3}, {name: "slack", ts: 3}]),
+               followSources([{name: "prs", ts: 2}, {name: "mail", ts: 1}, {name: "lists", ts: 3}, {name: "slack", ts: 3}])].join();
+    const loads = calls.splice(0).join();
+    BACK.away = 0; BACK.at = 0;
+    const t0 = 1e6;
+    pageAway(t0); const short = pageBack(t0 + 3000);
+    pageAway(t0 + 10000); const back = pageBack(t0 + 20000);
+    pageAway(t0 + 30000); const soon = pageBack(t0 + 40000);
+    pageAway(t0 + 50000); const again = pageBack(t0 + 60000);
+    const stay = pageBack(t0 + 100000);
+    ({loadPrs, loadMail, loadCal, loadFeeds, api} = keep); Object.assign(BACK, keep.BACK);
+    return [n, loads, [short, back, soon, again, stay].join(), calls.join()].join("|"); })()`, "the page follows the sources");
+  if (fresh !== "0,2,0|prs,feeds|false,true,false,true,false|/api/refresh,/api/refresh") errors.push("the page follows the sources (RAD-18): " + fresh);
+  // RAD-19: the header's ↻ spins until each source has finished a read begun after the check (one going then does not
+  // count), names the late ones when asked; its tip lists each source with its last read and failure
+  const chk = await ev(`(async () => {
+    const keep = {api, toast, CHECK: {at: 0, t0: 0, asked: false}, SOURCES}, toasts = [], b = $("bCheck");
+    api = () => Promise.resolve({at: 100}); toast = m => toasts.push(m);
+    const src = began => [{name: "prs", ts: 90, began: 85, failed: false}, {name: "mail", ts: 95, began, failed: true}];
+    const inHeader = !!b && b.parentElement.tagName === "HEADER" && !document.querySelector(".ibhead #bCheck, #ibRefresh");
+    SOURCES = src(85); await checkSources();
+    const s1 = [b.classList.contains("spinning"), b.title.split("\\n").length].join();
+    const s2 = showCheck([{...src(85)[0], began: 101}, src(99)[1]]);
+    const s3 = showCheck([{...src(85)[0], began: 101}, src(102)[1]]);
+    SOURCES = src(85); await checkSources(); CHECK.t0 = Date.now() - 200000; const s4 = showCheck(src(85));
+    const tip = b.title;
+    ({api, toast} = keep); Object.assign(CHECK, keep.CHECK); SOURCES = keep.SOURCES; showCheck();
+    return [inHeader, s1, s2, s3, s4, toasts.length, /Mail|Почта/.test(toasts[0] || ""), tip.split("\\n").length].join("|"); })()`, "check sources");
+  if (chk !== "true|true,3|true|false|false|1|true|3") errors.push("check sources (RAD-19): " + chk);
+  // CFG-25: Settings' Save first shows what it would do on the board; a second Save of the same settings writes them;
+  // nothing to show: it writes at once
+  const sdiff = await ev(`(async () => {
+    const keep = api, calls = [];
+    let diff = {radar: {leave: [{title: "r#2 Theirs"}], come: [], n_leave: 1, n_come: 0, stay: 3}, tasks: []};
+    api = (p, b) => p === "/api/settings/preview" || p === "/api/settings" && b ? (calls.push(p), Promise.resolve(p === "/api/settings" ? {version: "v"} : diff)) : keep(p, b);  // Save's calls; the rest goes on
+    try {
+      await openSettings();
+      await saveSettings();
+      const shown = [!$("sDiff").hidden, $("sDiff").textContent.includes("r#2 Theirs"), $("sSave").textContent === t("sdSave"), $("dSettings").open].join();
+      await saveSettings();
+      const first = calls.splice(0).join();
+      diff = {radar: {leave: [], come: [], n_leave: 0, n_come: 0, stay: 3}, tasks: []};
+      await openSettings(); await saveSettings();
+      return [shown, first, calls.join(), $("sDiff").hidden, $("sSave").textContent === t("setSave")].join("|");
+    } finally { api = keep; if ($("dSettings").open) $("dSettings").close(); } })()`, "settings diff");
+  if (sdiff !== "true,true,true,true|/api/settings/preview,/api/settings|/api/settings/preview,/api/settings|true|true") errors.push("settings show the board difference (CFG-25): " + sdiff);
+  // CFG-27: the board's proposal at the head of the Radar: Apply writes it, the toast undoes it; "Not now" asks to be quiet
+  const sg = await ev(`(async () => {
+    const keep = api, calls = [];
+    api = (p, b) => !p.startsWith("/api/suggest") && p !== "/api/cc/undo" ? keep(p, b) : (calls.push(p + (b && b.id ? ":" + b.id : "")), Promise.resolve(
+      p === "/api/suggest" ? {suggestion: calls.filter(c => c.startsWith("/api/suggest:") || c === "/api/suggest").length > 1 ? null
+        : {id: "seen:prs:who:dependabot", kind: "seen", act: "apply", n: 3, args: {source: "prs", by: "dependabot"}, effect: {n_leave: 2, n_come: 0}}}
+      : p === "/api/suggest/apply" ? {id: "h7"} : {}));
+    try {
+      await loadSuggest(true);
+      const line = document.querySelector("#lNeeds .rs-suggest"), text = line ? line.textContent : "";
+      const ok = text.includes(t("sgSeenBy", "dependabot", 3)) && text.includes(t("sgEffect", "−2"));
+      [...line.querySelectorAll("button")].find(b => b.textContent === t("sgApply")).click();
+      await new Promise(r => setTimeout(r, 80));
+      const undo = $("toast").querySelector("button"); undo && undo.click(); await new Promise(r => setTimeout(r, 50));
+      return [ok || text, calls.join(","), !document.querySelector("#lNeeds .rs-suggest")].join("|");
+    } finally { api = keep; SUGGEST = null; renderInbox(); } })()`, "board suggests");
+  if (sg !== "true|/api/suggest,/api/suggest/apply:seen:prs:who:dependabot,/api/suggest,/api/cc/undo:h7|true") errors.push("board suggests (CFG-27): " + sg);
+  // CFG-26: "Don't show such": the board's own rules for the row, with their effect; a pick writes it, the toast undoes it
+  const fix = await ev(`(async () => {
+    const keep = api, calls = [], row = document.createElement("div"); document.body.append(row);
+    api = (p, b) => !p.startsWith("/api/fix/") && p !== "/api/cc/undo" ? keep(p, b) : (calls.push(p + (b && b.id ? ":" + b.id : "")), Promise.resolve(p === "/api/fix/candidates"
+      ? {candidates: [{label: {by: "dependabot"}, patch: {attention: {rules: []}}, effect: {n_leave: 2, n_come: 0}}]}
+      : p === "/api/fix/apply" ? {id: "h9"} : {}));  // the fix's calls; the rest goes on
+    try {
+      const o = {attn: ["pr", "gh:o/r#5", "r#5 Bump", "prs"]};
+      await fixMenu(o, row, "hide");
+      const items = [...document.querySelectorAll(".cm-menu .cm-item")].map(b => b.textContent);
+      const pick = [...document.querySelectorAll(".cm-menu .cm-item")].find(b => b.textContent.startsWith(t("fxBy", "dependabot")));
+      pick.click(); await new Promise(r => setTimeout(r, 50));
+      const undo = $("toast").querySelector("button"), had = !!undo && undo.textContent === t("ccUndo");
+      undo && undo.click(); await new Promise(r => setTimeout(r, 50));
+      const want = [t("fxBy", "dependabot") + " −2", t("fxClaude")].join("/");
+      return [items.join("/") === want || items.join("/"), calls.join(","), had].join("|");
+    } finally { api = keep; row.remove(); closeChipMenu(); } })()`, "fix from the row");
+  if (fix !== "true|/api/fix/candidates:gh:o/r#5,/api/fix/apply,/api/cc/undo:h9|true")
+    errors.push("fix from the row (CFG-26): " + fix);
+  // REC-8: the recap of the terminal's current tab is framed as its card; the terminal in front: the others fade;
+  // not in front: a lighter frame, nothing fades; no session in that tab: nothing marked
+  const rcFront = await ev(`(() => {
+    const f0 = FRONT, now = Date.now() / 1000, live = [{entry: {id: "a1"}, name: "A", tty: "/dev/ttys001"}, {entry: {id: "b2"}, name: "B", tty: "/dev/ttys002"}];
+    const items = [{sid: "a1", name: "A", task: "x", at: now, live: true}, {sid: "b2", name: "B", task: "y", at: now - 60, live: true}];
+    const state = () => [...document.querySelectorAll("#lRecaps .rc-item")].map(x => x.className.replace("rc-item", "").trim() + ":" + getComputedStyle(x).opacity).join(",");
+    const out = [];
+    for (const f of [{tty: "/dev/ttys002", front: true}, {tty: "/dev/ttys002", front: false}, {tty: "/dev/ttys009", front: true}]) {
+      FRONT = f; renderRecaps(items, live); out.push(state()); }
+    FRONT = {tty: "/dev/ttys002", front: true}; renderRecaps(items, live);  // the page shows through: the box has no fill, each recap has
+    const fill = x => getComputedStyle(x).backgroundColor, see = fill($("lRecaps").parentElement) + ";" + (fill(document.querySelector("#lRecaps .rc-item")) !== "rgba(0, 0, 0, 0)");
+    out.push(see);
+    FRONT = f0; renderRecaps([], []);
+    return out.join("|"); })()`, "recaps follow the front tab");
+  if (!/^:0\.5,front:1\|:1,front bg:1\|:1,:1\|rgba\(0, 0, 0, 0\);true$/.test(rcFront)) errors.push("recaps follow the front tab (REC-8): " + rcFront);
+  // REC-5: a card shows its session's recap on top, Claude's words under it (CARD-34); waiting for my answer: the whole recap above the question; no recap: as before
   const rcard = await ev(`(() => {
     const v0 = VIEW, r0 = RECAPS, base = {tty: "/dev/ttys9", tree: {roots: [], groups: {owned: [], mention: [], hidden: []}}, status_since: Date.now() / 1000};
     RECAPS = new Map([["r1", {sid: "r1", task: "Radar", done: "Feed", next: "Release", at: Date.now() / 1000}]]);
@@ -297,7 +514,7 @@ try {
       return c.querySelectorAll(".rcp-l").length + (c.querySelector(".now") ? "w" : "") + (c.querySelector(".recap.stale") ? "s" : ""); };
     const out = [card("done", "big"), card("done", "small"), card("me", "big"), card("me", "small"), card("done", "big", "r2")].join();
     RECAPS = r0; return out; })()`, "recap on cards");
-  if (rcard !== "3w,3,3w,3w,0w") errors.push("recap on cards (REC-5): " + rcard);
+  if (rcard !== "3w,3w,3w,3w,0w") errors.push("recap on cards (REC-5, CARD-34): " + rcard);  // small too: the feed keeps Claude's last words
   // REC-6: a fresh recap that says the session waits for someone else keeps a PR that waits for me from making the card
   // wait; one that waits for me, an old one, or none: the PR does (M-8)
   const rwait = await ev(`(() => {
@@ -364,15 +581,15 @@ try {
   const cmenu = await ev(`(() => {
     const items = s => { const b = document.createElement("button"); document.body.append(b); cardMenu(s, b);
       const m = document.querySelector(".cm-menu"), r = [...m.querySelectorAll(".cm-item")].map(x => x.firstChild.textContent).concat(m.querySelector(".cm-colors") ? ["colors"] : [], m.querySelector(".cm-head") ? ["head"] : [],
-        m.querySelector(".cm-row") && m.querySelectorAll(".cm-row .cm-pick").length === 3 ? ["row"] : [], [...m.querySelectorAll(".cm-pick")].map(x => x.textContent));
+        [...m.querySelectorAll(".cm-row")].map(x => "row" + x.querySelectorAll(".cm-pick").length), [...m.querySelectorAll(".cm-pick")].map(x => x.textContent));
       closeChipMenu(); b.remove(); return r; };
     const v0 = VIEW; setView("big");  // not the map: there the menu has no fold
     const name = k => t(k), term = items({entry: {id: "s1", color: "blue"}, tty: "t1", status: "done", name: "X"});
     const asleep = items({entry: {id: "s1"}, tty: "t1", status: "busy", snooze: {until: Date.now() / 1000 + 3600}});
     const app = items({entry: {id: "s2"}, host: "app", status: "done"});
-    const want = [t("cmOpen", "Claude"), t("cmReply", "Claude"), ...["cmOnMap", "cmUnfold", "cmNote", "cmRename", "cmLink", "cmProps", "cmClose"].map(name), "colors", "row", ...["cmSnooze1h", "cmSnooze3h", "cmSnoozeTomorrow"].map(name)];
+    const want = [t("cmOpen", "Claude"), t("cmReply", "Claude"), ...["cmOnMap", "cmUnfold", "cmProps", "cmClose"].map(name), "colors", "row3", "row3", ...["cmNotePick", "cmRenamePick", "cmLinkPick", "cmSnooze1h", "cmSnooze3h", "cmSnoozeTomorrow"].map(name)];
     return [JSON.stringify(term) === JSON.stringify(want) || JSON.stringify(term), asleep.includes(t("cmWake")) && !asleep.includes(t("cmClose")),
-      !app.includes(t("cmRename")) && !app.includes("colors") && !app.includes(t("cmClose")) && app.includes(t("cmProps"))].join() + (setView(v0), ""); })()`, "card menu");
+      !app.includes(t("cmRenamePick")) && app.includes(t("cmNotePick")) && !app.includes("colors") && !app.includes(t("cmClose")) && app.includes(t("cmProps"))].join() + (setView(v0), ""); })()`, "card menu");
   if (cmenu !== "true,true,true") errors.push("card menu (CARD-15): " + cmenu);
   // CARD-28: on the flower's left side a long title is cut, never its key
   const lkey = await ev(`(() => {
@@ -391,7 +608,7 @@ try {
     const reasons = tr.querySelector(".tn-r") && tr.querySelector(".tn-r").textContent, q = tr.querySelector(".tn-q") && tr.querySelector(".tn-q").textContent;
     tr.querySelector(".cm-dots").click();
     const items = [...document.querySelectorAll(".cm-menu .cm-item")].map(b => b.firstChild.textContent); closeChipMenu(); tr.remove();
-    return [!!reasons, q, items.includes(t("prAsk")), items.includes(t("cmDismiss"))].join("|"); })()`, "carried nodes");
+    return [!!reasons, q, items.includes(t("prAsk")), items.includes(t("rsSeen")) && items.indexOf(t("cmOpenPr")) === 0 && items.indexOf(t("rsSeen")) > items.indexOf(t("prAsk"))].join("|"); })()`, "carried nodes");
   if (carried !== "true|Is it done?|true|true") errors.push("carried nodes (CARD-11): " + carried);
   // CARD-1..CARD-4: a folded card holds the head (with the alerts as marks), "You" in one line, "Now" in the view's
   // lines (busy: the tool and what it runs on) and the summary line when it has roots (none here: CARD-9), nothing else;
@@ -452,12 +669,49 @@ try {
     const at = (x, p) => nowBlock({entry: {last_text: "Shall I do it?", last_text_ts: x, last_prompt_ts: p, pending_tool: "Bash"}, lane: "busy", label: {}}, 3).textContent;
     return [at("2026-12-03T09:00:00Z", "2026-12-03T09:01:00Z").includes("Shall I"), at("2026-12-03T09:02:00Z", "2026-12-03T09:01:00Z").includes("Shall I")].join(); })()`, "busy now");
   if (turnNow !== "false,true") errors.push("busy now (CARD-4): " + turnNow);
-  // CARD-4: a short reply has above it what it answered (Claude's last words before it); a long prompt or a newer text does not
+  // CARD-4, CARD-34: a turn just begun has above "You" what Claude said before it; once Claude speaks, its words are below
   const prev = await ev(`(() => {
-    const at = (p, tt) => { const y = youLine({entry: {last_prompt: p, last_prompt_ts: "2026-12-03T10:13:00Z", last_text: "Long story.\\n\\nShall I do it?", last_text_ts: tt}});
-      const x = y && y.querySelector(".prev-turn"); return x ? x.textContent : "-"; };
-    return [at("yes", "2026-12-03T10:12:00Z"), at("a long request that explains by itself what has to be done now", "2026-12-03T10:12:00Z"), at("yes", "2026-12-03T10:14:00Z")].join("|"); })()`, "previous turn");
-  if (prev !== "Shall I do it?|-|-") errors.push("previous turn (CARD-4): " + prev);
+    const at = tt => { const f = feedBlock({entry: {last_prompt: "yes", last_prompt_ts: "2026-12-03T10:13:00Z", last_text: "Long story.\\n\\nShall I do it?", last_text_ts: tt}, lane: "busy", label: {}}, 3);
+      return [...f.children].filter(x => x.className !== "fd-old").map(x => x.className.split(" ").pop()).join(">"); };
+    return [at("2026-12-03T10:12:00Z"), at("2026-12-03T10:14:00Z")].join("|"); })()`, "previous turn");
+  if (prev !== "fd-prev>fd-you>busy|fd-you>busy") errors.push("previous turn (CARD-4, CARD-34): " + prev);
+  // CARD-34: in every view my last words and Claude's last are in the card, the card keeps its height; one card filling
+  // the screen shows the turns before them too
+  const cfeed = await ev(`(() => {
+    const box = $("lSess"), keep = [...box.childNodes], v0 = VIEW, r0 = RECAPS;
+    const turns = [["you", "Make the board"], ["claude", "Made it."], ["you", "Now the feed please"], ["claude", "Working on the feed: three parts."], ["you", "And tests"], ["claude", "Tests added, all green."]]
+      .map(([who, text], i) => ({who, text, ts: "2026-12-03T10:0" + i + ":00Z"}));
+    const rc = new Map([["fd1", {sid: "fd1", task: "Feed", done: "Wrote the parser and the card part", next: "Run the checks and open the pull request", at: Date.now() / 1000}]]);
+    const s = {entry: {id: "fd1", title: "F", turns, last_text: "Tests added, all green.", last_text_ts: turns[5].ts, last_prompt: "And tests", last_prompt_ts: turns[4].ts},
+      lane: "done", label: {code: "ready"}, status_since: Date.now() / 1000, tree: {roots: [], groups: {owned: [], mention: [], hidden: []}}};
+    const inside = (c, x) => { const a = c.getBoundingClientRect(), b = x && x.getBoundingClientRect(); return !!b && b.height > 0 && b.top >= a.top - 1 && b.bottom <= a.bottom + 1; };
+    const out = [];
+    for (const v of ["small", "big", "huge", "fit"]) {
+      setView(v); RECAPS = rc; const c = liveCard(s); box.replaceChildren(c); FIT.sig = "x"; fitCards(); markClipped(box);
+      const h = Math.round(c.getBoundingClientRect().height), want = parseInt(getComputedStyle(box).getPropertyValue("--card-h"));
+      const olds = [...c.querySelectorAll(".fd-old > .fd-i")].filter(x => inside(c, x) && inside(c.querySelector(".fd-old"), x)).length;
+      out.push(v + ":" + [!!c.querySelector(".recap .rcTask") && inside(c, c.querySelector(".recap .rcTask")), inside(c, c.querySelector(".fd-you")), inside(c, c.querySelector(".feed > .now")), Math.abs(h - want) <= 1, v === "fit" ? olds >= 2 : true].join());
+    }
+    box.replaceChildren(...keep); RECAPS = r0; setView(v0); FIT.sig = ""; fitCards();
+    return out.join(" "); })()`, "feed");
+  // ... my words apart from Claude's: tinted with a bar, Claude's plain
+  const apart = await ev(`(() => { const f = feedBlock({entry: {turns: [{who: "you", text: "a", ts: "1"}, {who: "claude", text: "b", ts: "2"}, {who: "you", text: "c", ts: "3"}, {who: "claude", text: "d", ts: "4"}]}, lane: "done", label: {}}, 3);
+    const c = el("div", {class: "card"}, f); document.body.append(c); const bg = x => getComputedStyle(x).backgroundColor, clear = "rgba(0, 0, 0, 0)";
+    const r = [bg(f.querySelector(".fd-u")) !== clear, getComputedStyle(f.querySelector(".fd-u")).borderLeftWidth, bg(f.querySelector(".fd-you")) !== clear, bg(f.querySelector(".fd-c")) === clear, bg(f.querySelector(".now")) === clear].join(); c.remove(); return r; })()`, "apart");
+  // #165: Claude's earlier words keep their markdown: a table is a table, not "| a | b |"
+  const fmd = await ev(`(() => { const f = feedBlock({entry: {turns: [{who: "claude", text: "Done:\\n\\n| A | B |\\n|---|---|\\n| 1 | 2 |\\n\\n**ok** \x60x\x60", ts: "1"}, {who: "you", text: "c", ts: "2"}, {who: "claude", text: "d", ts: "3"}, {who: "you", text: "e", ts: "4"}]}, lane: "busy", label: {}}, 3);
+    const o = f.querySelector(".fd-old .fd-c"); return [!!o.querySelector("table"), !!o.querySelector("b, strong"), !!o.querySelector("code"), !o.textContent.includes("|")].join(); })()`, "feed markdown");
+  if (fmd !== "true,true,true,true") errors.push("feed markdown (CARD-34, #165): " + fmd);
+  // ... cut at three lines, whole when the card has room (one card filling the screen)
+  const fwhole = await ev(`(() => { const box = $("lSess"), keep = [...box.childNodes], v0 = VIEW;
+    const long = Array.from({length: 8}, (_, i) => "Line " + i + " of the result").join("\\n\\n");
+    const T = [{who: "claude", text: long, ts: "1"}, {who: "you", text: "ok", ts: "2"}, {who: "claude", text: "done", ts: "3"}];
+    const s = {entry: {id: "w9", turns: T, last_text: "done", last_text_ts: "3", last_prompt: "ok", last_prompt_ts: "2"}, lane: "done", label: {code: "ready"}, status_since: Date.now() / 1000, tree: {roots: [], groups: {owned: [], mention: [], hidden: []}}};
+    const at = v => { setView(v); const c = liveCard(s); box.replaceChildren(c); FIT.sig = "x"; fitCards(); markClipped(box); return c.querySelector(".fd-old .fd-c").classList.contains("whole"); };
+    const r = [at("small"), at("fit")].join(); box.replaceChildren(...keep); setView(v0); FIT.sig = "x"; fitCards(); return r; })()`, "feed whole");
+  if (fwhole !== "false,true") errors.push("feed whole (CARD-34, #165): " + fwhole);
+  if (apart !== "true,2px,true,true,true") errors.push("my words apart (CARD-34): " + apart);
+  if (cfeed !== "small:true,true,true,true,true big:true,true,true,true,true huge:true,true,true,true,true fit:true,true,true,true,true") errors.push("feed (CARD-34): " + cfeed);
   // CARD-2, CARD-5: a list row with nothing of its own shows Claude's words in the objects' place: a result's first paragraph
   const bare = await ev(`(() => {
     const v0 = VIEW; VIEW = "list";
@@ -589,7 +843,7 @@ try {
   const once = await ev(`(async () => {
     let n = 0; const o = {key: "ABC-7", title: "T", at: 1, rk: "f:x:7", m: {ask: () => { n++; return new Promise(r => setTimeout(r, 300)); }}};
     const tg = rsTarget; rsTarget = () => ({act: "resume", s: {sid: "z"}});
-    rsGo(o, null); rsGo(o, null); rsGo(o, null);
+    rsGo(o, null, true); rsGo(o, null, true); rsGo(o, null, true);
     await new Promise(r => setTimeout(r, 500));
     rsTarget = tg; const busy = RS_FLIGHT.has(rsNews(o)); RS_FLIGHT.delete(rsNews(o));
     return n + "," + busy; })()`, "one start per row");
@@ -648,10 +902,10 @@ try {
     const other = {kind: "slack", did: "f:slack:3", key: "#payments", title: "alert", who: "Maya", at: 1200, m: {sessions: [], ask: () => 1, fresh: () => 1}};
     const rr = radarRows; radarRows = () => [mailRow, slackRow, other];
     const out = [rsTarget(slackRow).act + ":" + (rsTarget(slackRow).s || {}).sid, rsTarget(other).act, rsTarget(mailRow).act,
-      rsTo(slackRow).textContent.startsWith("? "), rsTo(other).textContent.startsWith("⋯"), rsTo(mailRow).textContent.startsWith("→ ")];
+      rsTo(slackRow).textContent.startsWith("? "), rsTo(other).textContent === t("rsToChoose"), rsTo(mailRow).textContent.startsWith("→ ")];
     const b = document.createElement("div"); document.body.append(b); rsMenu(slackRow, b);
     const items = [...document.querySelectorAll(".cm-menu .cm-item")].map(x => x.firstChild.textContent);
-    out.push(items.indexOf(t("rsSendSession", "PAY-405 keys")) >= 0 && items.indexOf(t("rsSendSession", "PAY-405 keys")) < items.indexOf(t("rsNewSession")));
+    out.push(items.indexOf("→ PAY-405 keys") >= 0 && items.indexOf("→ PAY-405 keys") < items.indexOf(t("rsNewSession")) && !!document.querySelector(".cm-menu .cm-ses .cm-pick"));
     closeChipMenu(); b.remove(); radarRows = rr; LAST = L0;
     return out.join(); })()`, "radar click");
   if (guess !== "guess:s405,menu,send,true,true,true,true") errors.push("radar click (RAD-11g, W-1b): " + guess);
@@ -686,17 +940,118 @@ try {
   await ev(`setView("big")`, "view back");
   // PANE-3: Your turn: every waiting session, the count's too: first their own questions and permissions, then those
   // waiting for an object of their card with its reason; the longest waiting first in each; none: one line
-  const turn = await ev(`(() => {
+  const turn = await ev(`(async () => {
     const now = Date.now() / 1000, mk = (id, label, ago, text) => ({entry: {id, title: id, last_text: text}, name: id, lane: "me", label, status_since: now - ago});
     const pr = {code: "pr_waits", arg: "#5: changes requested"};
     renderTurn([mk("new", {code: "permission"}, 60, "Run it?"), mk("pr", pr, 900, ""), mk("old", {code: "question"}, 600, "Which one?")]);
     const rows = [...document.querySelectorAll("#lTurn .tr-row")].map(r => r.querySelector(".tr-n").textContent + ":" + (r.querySelector(".tr-q") || {}).textContent);
     const want = ["old:Which one?", "new:Run it?", "pr:" + labelText(pr)].join();
     const n = $("nTurn").textContent;
+    // a session that waits for an object's news: "Hand over" gives it, once a state; a plain click only goes
+    const sent = [], g0 = goTo; goTo = s => { sent.push("go " + s.entry.id); return Promise.resolve(); };
+    const obj = {...mk("obj", pr, 30, ""), via: {sig: "pr:x:1", ask: sid => (sent.push("ask " + sid), true)}};
+    renderTurn([obj]); const r0 = () => $("lTurn").querySelector(".tr-row");
+    r0().click(); r0().querySelector(".rs-hand").click();
+    await new Promise(r => setTimeout(r, 30)); sent.push(r0().querySelector(".rs-handed") ? "handed" : "not");
+    r0().dispatchEvent(new MouseEvent("click", {bubbles: true, metaKey: true})); goTo = g0; RS_SENT.delete("t:pr:x:1");
+    renderTurn([mk("own", {code: "question"}, 30, "Which?")]); sent.push($("lTurn").querySelector(".rs-hand") ? "button on a question" : "no button");
     renderTurn([]); const empty = $("lTurn").textContent === t("turnEmpty");
     renderTurn(WAITING);
-    return (rows.join() === want || rows.join()) + "|" + n + "|" + empty; })()`, "your turn");
-  if (turn !== "true|3|true") errors.push("your turn (PANE-3): " + turn);
+    return (rows.join() === want || rows.join()) + "|" + n + "|" + empty + "|" + sent.join(); })()`, "your turn");
+  if (turn !== "true|3|true|go obj,ask obj,go obj,handed,go obj,no button") errors.push("your turn (PANE-3): " + turn);
+  {
+  // RAD-11h (#86): a row's menu and the keyboard's focus outlive a refresh. Real keys, the page's own refresh running.
+  const key = async (k, code) => { for (const type of ["keyDown", "keyUp"]) await cmd("Input.dispatchKeyEvent", {type, key: k, code: k, windowsVirtualKeyCode: code, ...(k === "Enter" && type === "keyDown" ? {text: "\r"} : {})}); await sleep(60); };
+  const redraw = "renderInbox(); refresh.local = false; await refresh(); await new Promise(r => setTimeout(r, 120));";
+  const menuState = `(() => { const m = document.querySelector(".cm-menu"), a = document.activeElement, on = document.querySelector(".rs-row.on");
+    return [m ? "open" : "closed", m && m.contains(a) ? "in:" + a.textContent.slice(0, 20) : a.closest(".rs-row") ? a.className + "@" + a.closest(".rs-row").querySelector(".rs-title").textContent : a.tagName,
+      on ? on.querySelector(".rs-title").textContent : "-"].join("|"); })()`;
+  await ev(`(() => { window.ROWS0 = inboxNeeds; const now = Date.now() / 1000; window.OPENED = [];
+    window.MENUROWS = ["First", "Second", ...Array.from({length: 40}, (_, i) => "More " + i)].map((x, i) => ({did: "d" + i, dsig: "1", rk: "d" + i, key: "", title: x, sub: "", kind: "mail", at: now - 600 - i, m: {}}));
+    inboxNeeds = () => MENUROWS; renderInbox();
+    document.querySelectorAll(".rs-row .rs-dots")[1].focus(); })()`, "rows for the menu");
+  const held = {};
+  await ev(`(async () => { ${redraw} })()`, "redraw"); held.focusKept = await ev(menuState, "menu state");
+  await ev(`document.querySelectorAll(".rs-row .rs-dots")[1].focus()`, "focus");
+  await key("Enter", 13); held.opened = await ev(menuState, "menu state");
+  await key("ArrowDown", 40); await key("ArrowUp", 38); held.arrows = await ev(menuState, "menu state");
+  await ev(`(async () => { MENUROWS.unshift({...MENUROWS[0], did: "dn", rk: "dn", title: "New", at: Date.now() / 1000}); ${redraw} ${redraw} })()`, "redraw"); held.redrawn = await ev(menuState, "menu state");
+  await key("Escape", 27); held.escaped = await ev(menuState, "menu state");
+  await key("Enter", 13);
+  const gap = `(() => { const m = document.querySelector(".cm-menu"), r = document.querySelector(".rs-row.on"); if (!m || !r) return null; const a = m.getBoundingClientRect(), b = r.getBoundingClientRect(); return Math.round(Math.min(Math.abs(a.top - b.bottom), Math.abs(b.top - a.bottom))); })()`;
+  await ev(`(async () => { let n = document.querySelector(".rs-row.on"); while (n && !(n.scrollHeight > n.clientHeight + 2 && /auto|scroll/.test(getComputedStyle(n).overflowY))) n = n.parentElement;
+    (n || document.scrollingElement).scrollTop += 12; await new Promise(r => setTimeout(r, 150)); })()`, "scroll");
+  held.scrolled = await ev(menuState, "menu state") + "|" + await ev(gap, "gap");
+  await ev(`(async () => { MENUROWS.splice(MENUROWS.findIndex(x => x.title === "Second"), 1); ${redraw} })()`, "redraw"); held.gone = (await ev(menuState, "menu state")).split("|")[0];
+  // the row's text does not move under the pointer
+  const at = await ev(`(() => { const r = document.querySelector(".rs-row").getBoundingClientRect(); return [r.left + 60, r.top + 8]; })()`, "row");
+  const width = `document.querySelector(".rs-row .rs-title").getBoundingClientRect().width`;
+  await cmd("Input.dispatchMouseEvent", {type: "mouseMoved", x: 5, y: 5}); await sleep(100); 
+  await ev(`MENUROWS.forEach(o => o.m = {fresh: () => {}}); renderInbox()`, "a row that says where its click goes"); const w1 = await ev(width, "width");
+  await cmd("Input.dispatchMouseEvent", {type: "mouseMoved", x: at[0], y: at[1]}); await sleep(200);
+  held.hover = [w1, await ev(width, "width"), await ev(`getComputedStyle(document.querySelector(".rs-row:hover .rs-to")).display !== "none"`, "where a click goes")].join();
+  if (process.env.MENU30) {  // by hand: half a minute of the page's own refresh, the sources' reads with it
+    await ev(`document.querySelectorAll(".rs-row .rs-dots")[1].focus()`, "focus"); await key("Enter", 13); await sleep(32000);
+    held.after30 = await ev(menuState, "menu state");
+  }
+  await ev(`closeChipMenu(); inboxNeeds = ROWS0; renderInbox()`, "rows back");
+  const item1 = (held.opened || "").split("|")[1];
+  const wantMenus = {focusKept: "closed|icon rs-dots@Second|-", opened: `open|${item1}|Second`, arrows: `open|${item1}|Second`, redrawn: `open|${item1}|Second`,
+    escaped: "closed|icon rs-dots@Second|-", scrolled: `open|${item1}|Second|4`, gone: "closed", hover: [w1, w1, true].join(), ...(held.after30 ? {after30: held.after30.replace(/^closed/, "open (30 s)")} : {})};
+  if (!/^in:/.test(item1)) errors.push("menu: the focus is not in it: " + held.opened);
+  for (const k of Object.keys(wantMenus)) if (held[k] !== wantMenus[k]) errors.push(`menu (RAD-11h) ${k}: ${held[k]}, expected ${wantMenus[k]}`);
+  if (process.env.MENU30) console.log("after 30 s: " + held.after30);
+  }
+  // PANE-9, PANE-10: the page's copy of the search rule; the archive read only when open; a late answer dropped; the way back
+  {
+  const cases = JSON.parse((await import("node:fs")).readFileSync(new URL("./find_cases.json", import.meta.url), "utf8"));
+  const bad = await ev(`${JSON.stringify(cases)}.filter(([q, n, r, want]) => qHit(n, r, q) !== want).map(x => x.join(" | ")).join("; ")`, "search rule");
+  if (bad) errors.push("search rule (PANE-9), the page's copy differs from mycenter/rules/find.py: " + bad);
+  const find = await ev(`(async () => {
+    const api0 = api, card0 = archCard, calls = [], out = [], wait = ms => new Promise(r => setTimeout(r, ms)), h = document.querySelector('h2[data-sec="arch"]');
+    let built = 0, slow = 0;
+    archCard = e => { built++; return el("div", {class: "card", text: e.id}); };
+    api = async (p, b) => { if (!p.startsWith("/api/archive")) return api0(p, b);
+      const u = new URL(p, "http://x"), q = u.searchParams.get("q"), n = +u.searchParams.get("limit"); calls.push(q + ":" + n);
+      if (q === slow) await wait(400);
+      return {items: n ? [{id: "for-" + q}] : [], total: 243}; };
+    const cards = () => $("lArch").children.length + " " + $("nArch").textContent;
+    delete SECS.arch; applySections(); await loadArchive(); await loadArchive();
+    out.push(calls.splice(0).join(), built, cards());                                     // folded: the count alone
+    h.click(); await wait(50); out.push(calls.splice(0).join(), $("lArch").querySelectorAll(".card").length);  // opened: its cards
+    h.click(); await wait(50); out.push(calls.splice(0).join(), $("lArch").children.length); // folded again: none
+    const type = v => { $("q").value = v; $("q").oninput(); };
+    slow = "ab"; type("ab"); await wait(300); type("abc-1"); await wait(900);              // the answer for "ab" comes last
+    out.push(calls.splice(0).join(), $("lArch").querySelector(".card").textContent, getComputedStyle($("lArch")).display !== "none", document.body.classList.contains("q-on"));
+    const w0 = inboxNeeds, at = Date.now() / 1000, row = (i, url, title, ago) => ({did: "q" + i, rk: "q" + i, key: "web#" + i, url, title, sub: "", kind: "mail", at: at - ago, m: {}});
+    inboxNeeds = () => [row(123, "https://github.com/o/web/pull/123", "newer", 10), row(12, "https://github.com/o/web/pull/12", "older", 9000), row(5, "https://github.com/o/web/pull/5", "other", 20)];
+    type("web#12"); await wait(300); out.push([...document.querySelectorAll("#lNeeds .rs-title")].map(x => x.textContent).join());
+    type("zzz nothing"); await wait(300); out.push(document.querySelectorAll("#lNeeds .rs-row").length);
+    inboxNeeds = w0;
+    type("abc-7"); searchDone(); await wait(400); out.push($("q").value, $("qInfo").textContent, document.body.classList.contains("q-on"));
+    $("qInfo").querySelector("button").click(); await wait(400); out.push($("q").value);
+    clearSearch(); await wait(400); out.push($("qInfo").textContent);
+    api = api0; archCard = card0; await loadArchive();
+    return out.join(" / "); })()`, "archive and search");
+  const wantFind = ":0,:0 / 0 / 0 243 / :100 / 1 / :0 / 0 / ab:100,abc-1:100 / for-abc-1 / true / true / older,newer / 0 /  / ↩ abc-7 / false / abc-7 / ";
+  if (find !== wantFind) errors.push("archive and search (PANE-9, PANE-10): " + find + ", expected " + wantFind);
+  }
+  // REC-4: a long history folds by day
+  const steps = await ev(`(() => {
+    const now = Date.now() / 1000, day = k => rsDayStart(k, now) + (k ? 40000 : 1), sh = [];
+    const mk = (n, k) => Array.from({length: n}, (_, i) => ({at: day(k) - i / 100, done: "s" + k + "." + i}));
+    const box = $("lRecaps"), show = () => sh.push([...box.querySelectorAll(".rc-earlier > *")].map(n => n.classList.contains("rc-e") ? "." : n.textContent).join(""));
+    const day0 = Array.from({length: 11}, (_, i) => ({at: rsDayStart(0, now) + 0.5 - i / 100, done: "t" + i}));
+    const draw = earlier => { box.dataset.sig = ""; RC_OPEN.add("rx"); renderRecaps([{sid: "rx", name: "X", task: "a", done: "b", next: "c", at: now, live: false, earlier}], []); show(); };
+    draw([...day0, ...mk(3, 1), ...mk(2, 2)]);
+    const btn = i => { box.querySelectorAll(".rc-fold")[i].click(); show(); };
+    btn(0); btn(1); btn(0);
+    RC_DAYS.clear(); draw([...mk(2, 1), ...mk(2, 2)]); btn(0);
+    const n = box.querySelector(".rc-more").textContent;
+    RC_OPEN.delete("rx"); RC_DAYS.clear(); renderRecaps([], []);
+    const d2 = rsDay(2, now); return sh.map(x => x.replaceAll(rsDay(1, now), "Y").replaceAll(d2, "D")).join(" / ") + " / " + n; })()`, "recap steps");
+  const wantSteps = "........▸+3▸Y3▸D2 / ...........▾−3▸Y3▸D2 / ...........▾−3▾Y3...▸D2 / ........▸+3▾Y3...▸D2 / ▾Y2..▾D2.. / ▸Y2▾D2.. / −4";
+  if (steps !== wantSteps) errors.push("recap steps (REC-4): " + steps + ", expected " + wantSteps);
   const tabs = await ev("openSettings().then(() => SCHEMA.map(x => x.tab))", "open settings") || [];
   if (tabs.length < 5) errors.push("settings tabs: " + JSON.stringify(tabs));
   for (const tab of tabs) { await ev(`STAB = ${JSON.stringify(tab)}; drawSettings()`, "settings tab " + tab); await sleep(150); }

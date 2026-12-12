@@ -72,6 +72,7 @@ const SCHEMA = [
   {tab: "radar", grp: "feat", fields: [  // RAD-13
     W("radar.days", "fRadarDays", "number", {hint: "h_radarDays", half: true, narrow: true, ph: 7}),
     W("radar.hide_done", "fRadarHideDone", "bool", {hint: "h_radarHideDone"}),
+    W("radar.suggest", "fRadarSuggest", "bool", {hint: "h_radarSuggest"}),
     W("radar.check", "fRadarCheck", "bool", {dflt: true, hint: "h_radarCheck"}),
     W("radar.model", "fRadarModel", "text", {hint: "h_radarModel", half: true, narrow: true, ph: "haiku"}),
     W("radar.recaps", "fRadarRecaps", "bool", {dflt: true, hint: "h_radarRecaps"}),
@@ -999,6 +1000,7 @@ function verLine(bv) {
 let SSAVED = false;
 const QW_NOTES = new WeakMap();  // a list -> what Claude's writing of its queries found (shown until Settings is drawn anew from the file)
 $("dSettings").addEventListener("close", () => {
+  diffHide();
   const saved = SSAVED;
   if (!saved) applyTheme(CFG && CFG.theme); SSAVED = false; $("dSettings").classList.remove("pv-live"); pvHighlight(null);
   if (saved && PREVIEW) { PREVIEW.until = Date.now() / 1000; PREVIEW.again = null; setTimeout(() => { if (PREVIEW && PREVIEW.until) boardPreview(null); }, 60000); }
@@ -1019,10 +1021,32 @@ function pvBlink() {
   col.classList.remove("pv-blink"); void col.offsetWidth; col.classList.add("pv-blink");
   clearTimeout(pvBlink.t); pvBlink.t = setTimeout(() => col.classList.remove("pv-blink"), 1600);
 }
+// CFG-25: Save first shows what it would do on the board (rows that leave or come to the Radar, Tasks groups); a
+// second Save of the same settings writes them. Nothing to show: it writes at once
+let SDIFF = null;
+function diffShown(d) {
+  const r = (d && d.radar) || {}, tk = (d && d.tasks) || [];
+  if (!r.n_leave && !r.n_come && !tk.length) return false;
+  const row = (sign, x) => el("div", {class: "sd-row", text: sign + " " + x.title});
+  const more = (n, shown) => n > shown ? [el("div", {class: "sd-row meta", text: t("sdMore", n - shown)})] : [];
+  $("sDiff").replaceChildren(el("b", {text: t("sdHead")}),
+    ...(r.n_leave ? [el("div", {text: t("sdLeave", r.n_leave)}), ...(r.leave || []).map(x => row("−", x)), ...more(r.n_leave, (r.leave || []).length)] : []),
+    ...(r.n_come ? [el("div", {text: t("sdCome", r.n_come)}), ...(r.come || []).map(x => row("+", x)), ...more(r.n_come, (r.come || []).length)] : []),
+    ...tk.map(g => el("div", {text: g.gone ? t("sdTaskGone", g.title) : g.error ? t("sdTaskErr", g.title, g.error) : t("sdTask", g.title, g.count)})));
+  $("sDiff").hidden = false; $("sSave").textContent = t("sdSave");
+  return true;
+}
+function diffHide() { SDIFF = null; $("sDiff").hidden = true; $("sSave").textContent = t("setSave"); }
 async function saveSettings() {
   if (STAB === "json" && !syncJson()) return;
+  const cfg = prune(clone(SWORK)), key = JSON.stringify(cfg);
+  if (key !== SDIFF) {
+    const d = await api("/api/settings/preview", {config: cfg}).catch(() => null);  // a failed preview does not stop Save
+    if (diffShown(d)) { SDIFF = key; return; }
+  }
+  diffHide();
   try {
-    const r = await api("/api/settings", {config: prune(clone(SWORK)), base: SVER}); SVER = r.version;
+    const r = await api("/api/settings", {config: cfg, base: SVER}); SVER = r.version;
     SSAVED = true; $("dSettings").close(); toast(t("setSaved"));
     CFGVER = null; await applyConfig();  // the next state brings the new file mark
   } catch (x) { toast(x.message); }
@@ -1037,6 +1061,7 @@ let LIVE_IDS = new Set();
 function renderArchive() {
   ARCH = ARCH.filter(e => !LIVE_IDS.has(e.id));
   const more = ARCH_TOTAL > ARCH.length ? el("button", {class: "arch-more", text: t("archMore", Math.min(100, ARCH_TOTAL - ARCH.length)), onclick: archiveMore}) : null;
+  if (!ARCH_READ) { $("lArch").replaceChildren(); $("nArch").textContent = ARCH_TOTAL; return applySections(); }
   $("lArch").replaceChildren(...(ARCH.length ? ARCH.map(archCard) : [el("div", {class: "empty", text: t("nothingFound")})]), ...(more ? [more] : []));
   $("nArch").textContent = ARCH_TOTAL > ARCH.length ? t("archOf", ARCH.length, ARCH_TOTAL) : ARCH.length;
   applySections();

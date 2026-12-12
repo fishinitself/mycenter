@@ -67,7 +67,7 @@ def resolve(path):
     d = default(path)
     if d is not None:
         out["default"] = d
-    for k in ("part_of", "legacy"):
+    for k in ("part_of", "legacy", "values", "required"):
         if e.get(k):
             out[k] = e[k]
     return out
@@ -87,3 +87,8 @@ def index():
 def section(name):
     """Every entry of a section, and the keys described with it (part_of)."""
     return [resolve(p) for p, e in entries().items() if section_of(p) == name or e.get("part_of") == name]
+
+
+def constrained():
+    """{path: entry} of the entries that limit their values or are required (#106: validate and the page read these)."""
+    return {p: e for p, e in entries().items() if e.get("values") or e.get("required")}

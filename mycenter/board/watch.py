@@ -3,7 +3,7 @@ housekeeping of places."""
 import datetime, sys, time, traceback
 from ..sessions import actions, core, places, workspace
 from ..sources import lists, prs
-from . import base, power
+from . import base, power, sessionops
 
 
 def indexer():
@@ -63,6 +63,7 @@ def applier():
         try:
             live = {s["entry"].get("id"): s for s in core.live_sessions(base.INDEX)}
             actions.strand_gone(live)  # S-15: tasks queued for a session that went away are not typed into it later
+            sessionops.watch_gone(live)  # S-18: a session closed outside the board gets its note
             if actions.pending():
                 actions.run_pending(live)
             power.power_tick(live)

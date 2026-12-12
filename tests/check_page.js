@@ -446,6 +446,10 @@ if (unknown.length) { console.error("Settings fields with no entry in mycenter/s
 // request the server builds); those are listed here, and a text that starts with a command keeps its case.
 {
   const FRAGMENTS = new Set([
+    "checkNow", "checkNever", "checkFailed",
+    // S-19: after a session's name in the switch-on bar
+    "powerOnWaiting", "powerOnGone", "powerOnErr", "powerOnFailed",
+    // RAD-19: after a source's name in the ↻'s tip
   "plFiles", "wsExNoBranch",
   "ago", "appNeeds", "builds", "byDefault", "calAnswer", "calNow", "calOrg", "ccCtxCheck", "ccCtxErr", "ccCtxField",
   "ccCtxItem", "ccCtxTab", "ccFixCheck", "ccFixErr", "cmHasOwn", "cmMention", "cmOwnPr", "cmOwnTask", "d", "errors",

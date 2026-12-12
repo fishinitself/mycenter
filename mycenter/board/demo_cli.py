@@ -63,6 +63,8 @@ class GH:
         """-> (stdout, exit code)."""
         if args[:2] == ["api", "user"]:
             return self.me + "\n", 0
+        if args[:2] == ["auth", "status"]:  # gh is logged in, as the world's user
+            return f"github.com\n  ✓ Logged in to github.com account {self.me} (keyring)\n", 0
         if args[:2] == ["api", "rate_limit"]:
             return str(int(self.now) + 3600) + "\n", 0
         if args[:2] == ["api", "graphql"]:

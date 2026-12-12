@@ -105,6 +105,248 @@ class ICalAddress(unittest.TestCase):
         ra.assert_not_called()
 
 
+class SavedAt(unittest.TestCase):
+    """docs/rules.md CFG-22: a change from Claude answers with when it was saved, and the sources are read again."""
+
+    def test_patch_answers_its_time(self):
+        import time
+        from unittest import mock
+        from mycenter.board import configure
+        t0 = time.time()
+        with mock.patch.object(configure.confgate, "patch", lambda p, why, base=None: {"id": "h1"}), \
+                mock.patch.object(configure.feed, "refresh_all") as ra:
+            r = configure.cc_call("patch", {"patch": {"theme": "dawn"}, "why": "x"})
+        self.assertEqual(r["id"], "h1")
+        self.assertTrue(t0 <= r["saved_at"] <= time.time())
+        ra.assert_called_once()
+
+
+class DraftPreviews(unittest.TestCase):
+    """docs/rules.md CFG-23: Claude checks a draft Tasks group or list as Settings does; nothing is saved."""
+
+    def test_group_and_query(self):
+        from unittest import mock
+        from mycenter.board import configure
+        from mycenter.settings import config
+        before = config.user_config()
+        got = {"count": 2, "issues": [{"key": "ABC-1"}], "auto": None, "url": "u", "title": "Mine"}
+        with mock.patch.object(configure.tasks, "preview", lambda g: got if g == {"source": "jira", "jql": "x"} else None), \
+                mock.patch.object(configure.lists, "preview", lambda d: {"jira": {"count": 3, "titles": ["ABC-2 t"]}} if d.get("match") else {}), \
+                mock.patch.object(configure.confgate, "patch") as patch:
+            self.assertEqual(configure.cc_call("preview-group", {"draft": {"source": "jira", "jql": "x"}}), got)
+            self.assertEqual(configure.cc_call("preview-query", {"draft": {"title": "W", "match": {"jira": "x"}}}),
+                             {"found": {"jira": {"count": 3, "titles": ["ABC-2 t"]}}})
+            self.assertIn("error", configure.cc_call("preview-query", {"draft": {"title": "W"}}))
+            self.assertIn("error", configure.cc_call("preview-group", {"draft": "x"}))
+            patch.assert_not_called()
+        with mock.patch.object(configure.tasks, "preview", side_effect=RuntimeError("JQL: bad field")):
+            self.assertEqual(configure.cc_call("preview-group", {"draft": {"source": "jira"}}), {"error": "JQL: bad field"})
+        self.assertEqual(config.user_config(), before)
+
+
+class BoardDiff(unittest.TestCase):
+    """docs/rules.md CFG-25: a change seen before it is written, as a difference on the board; nothing saved."""
+
+    def test_the_draft_is_seen_by_one_thread_only(self):
+        import threading
+        from mycenter.settings import config
+        saved, seen = config.get(), []
+        with config.drafted({"theme": "comic"}):
+            self.assertEqual((config.get(), config.drafting()), ({"theme": "comic"}, True))
+            t = threading.Thread(target=lambda: seen.append(config.get()))
+            t.start(); t.join()
+        self.assertEqual((seen, config.get(), config.drafting()), ([saved], saved, False))
+
+    def test_a_draft_queues_no_model_check(self):
+        from unittest import mock
+        from mycenter.board import checks
+        from mycenter.settings import config
+        with mock.patch.object(checks, "settings", lambda: (True,)), mock.patch.dict(checks._pending, {}, clear=True):
+            with config.drafted({"x": 1}):
+                checks.verdict("m:draft", "s1", {"kind": "mail"})
+            self.assertEqual(dict(checks._pending), {})
+            checks.verdict("m:saved", "s1", {"kind": "mail"})
+            self.assertEqual(list(checks._pending), [checks.key("m:saved", "s1")])
+
+    def test_settings_whole_config(self):  # CFG-25: Settings sends the whole config it would save
+        from unittest import mock
+        from mycenter.board import preview, radar
+        from mycenter.settings import config
+        tops = lambda d, l, n, j: {"top": [{"ref": "t:" + str(config.get().get("theme")), "kind": "jira", "obj": {"key": "ABC-1"}}]}
+        with mock.patch.object(radar, "compute", tops):
+            d = preview.board_diff(whole={**config.user_config(), "theme": "comic"})
+        self.assertEqual((d["radar"]["n_leave"], d["radar"]["n_come"], d["radar"]["come"][0]["ref"]), (1, 1, "t:comic"))
+
+    def test_rows_leave_and_come(self):
+        from unittest import mock
+        from mycenter.board import preview, radar
+        from mycenter.settings import config, confgate
+        def entry(ref, kind, **obj):
+            return {"ref": ref, "kind": kind, "action": radar.action_of(kind), "obj": obj}
+        def compute(dismissed, later, now, journal):  # what the board would show under the config get() gives now
+            off = (config.get().get("radar") or {}).get("place", {}).get("review") == "off"
+            top = [entry("pr:1", "pr", repo="r", id=1, title="Mine")] + ([] if off else [entry("pr:2", "review", repo="r", id=2, title="Theirs")])
+            journal["touched"] = True
+            return {"top": top}
+        before = config.user_config()
+        with mock.patch.object(radar, "compute", compute), mock.patch.object(radar, "save_journal") as save, \
+                mock.patch.object(confgate, "_save") as write:
+            d = preview.board_diff({"radar": {"place": {"review": "off"}}})
+            save.assert_not_called(); write.assert_not_called()
+        self.assertEqual(d["radar"], {"leave": [{"ref": "pr:2", "action": "review", "title": "r#2 Theirs"}], "come": [],
+                                      "n_leave": 1, "n_come": 0, "stay": 1})
+        self.assertEqual((d["needs_read"], d["tasks"]), ([], []))
+        self.assertEqual(config.user_config(), before)
+        with mock.patch.object(radar, "compute", compute):
+            self.assertEqual(preview.board_diff({"prs": {"interval": 90}})["needs_read"], ["prs"])  # read by the sources
+            with self.assertRaises(confgate.Refused):  # refused as the patch would be (CFG-21)
+                preview.board_diff({"mail": {"rules": [{"subject": "x", "action": "hide"}]}})
+
+
+class BoardSuggests(unittest.TestCase):
+    """docs/rules.md CFG-27: the board proposes a setting from what it sees, one at a time; apply is undone alone."""
+
+    def setUp(self):
+        import tempfile
+        from unittest import mock
+        from mycenter.board import suggest
+        from mycenter.rules import attention
+        from mycenter.settings import config
+        self.saved, self.dir = config.user_config(), tempfile.mkdtemp()
+        self.patches = [mock.patch.object(suggest, "PATH", os.path.join(self.dir, "suggest.json")),
+                        mock.patch.object(attention, "HITS", {}),
+                        mock.patch.object(suggest, "_fail_signals", lambda now: []),
+                        mock.patch.object(suggest, "_empty_signals", lambda now: [])]
+        for p in self.patches:
+            p.start()
+        suggest._cache.update(at=0.0, list=None, effect={})
+
+    def tearDown(self):
+        from mycenter.settings import config
+        for p in self.patches:
+            p.stop()
+        config.save_user_config(self.saved)
+
+    def test_rows_marked_seen_again_and_again(self):
+        from unittest import mock
+        from mycenter.board import fixrow, suggest
+        from mycenter.rules import attention
+        from mycenter.settings import confgate
+        items = {f"k{i}": {"author": "dependabot", "repo": f"r{i}"} for i in range(4)}
+        with mock.patch.object(fixrow, "_item", lambda s, i: items.get(i)), \
+                mock.patch.object(attention, "_views", {"prs": lambda p: {"who": p["author"], "where": "o/" + p["repo"]}}):
+            confgate.patch({"attention": {"rules": []}}, "clean")
+            for i in ("k0", "k1", "k1"):  # the same row twice counts once
+                suggest.note_seen("prs", i)
+            self.assertEqual([s for s in suggest.signals() if s["kind"] == "seen"], [])
+            suggest.note_seen("prs", "k2")
+            s = [s for s in suggest.signals() if s["kind"] == "seen"]
+            self.assertEqual([(x["id"], x["n"]) for x in s], [("seen:prs:who:dependabot", 3)])
+            rule = s[0]["patch"]()["attention"]["rules"][0]
+            self.assertEqual((rule["who"], rule["action"]), ("^dependabot$", "hide"))
+            confgate.patch({"attention": {"rules": [rule]}}, "a rule covers them")
+            self.assertEqual([s for s in suggest.signals() if s["kind"] == "seen"], [])  # decided already: not proposed
+
+    def test_a_rule_that_never_decides(self):
+        import time
+        from mycenter.board import suggest
+        from mycenter.rules import attention
+        from mycenter.settings import config, confgate
+        a, b = {"source": "prs", "who": "^ann$", "action": "hide"}, {"source": "prs", "who": "^bob$", "action": "fyi"}
+        confgate.patch({"attention": {"rules": [a]}}, "a")
+        now = time.time()
+        self.assertEqual(suggest.signals(now), [])  # first seen now
+        idle = [s for s in suggest.signals(now + 15 * 86400) if s["kind"] == "idle"]
+        self.assertEqual(len(idle), 1)
+        confgate.patch({"attention": {"rules": [b, a]}}, "b added after it was proposed")
+        with config.drafted({"attention": {"rules": [a]}}):
+            attention.HITS.clear()
+            attention._attn("prs", {"x": 1}, attention.compile_rules([a]), now)
+        self.assertEqual(attention.HITS, {})  # a draft's preview is no hit
+        attention.HITS[attention.fingerprint(b)] = now + 14 * 86400
+        late = now + 15 * 86400
+        with __import__("unittest").mock.patch.object(suggest.time, "time", lambda: late):
+            r = suggest.apply(idle[0]["id"])
+        self.assertEqual(config.user_config()["attention"]["rules"], [b])  # built from the rules of now: b stays
+        confgate.patch({"language": "en"}, "later")
+        confgate.undo(r["id"])
+        self.assertEqual(config.user_config()["attention"]["rules"], [b, a])
+        self.assertEqual(config.user_config()["language"], "en")
+
+    def test_one_at_a_time_not_now_and_off(self):
+        from unittest import mock
+        from mycenter.board import suggest
+        from mycenter.settings import confgate
+        two = [{"id": "fail:prs:1", "kind": "fail", "act": "claude", "args": {}}, {"id": "empty:X", "kind": "empty", "act": "claude", "args": {}}]
+        with mock.patch.object(suggest, "signals", lambda now=None: two):
+            self.assertEqual(suggest.current()["suggestion"]["id"], "fail:prs:1")
+            suggest.quiet("fail:prs:1")
+            self.assertEqual(suggest.current()["suggestion"]["id"], "empty:X")
+            confgate.patch({"radar": {"suggest": False}}, "off")
+            self.assertEqual(suggest.current(), {})
+        self.assertIn("error", suggest.apply("idle:nothing"))
+
+    def test_signals_of_sources_and_lists(self):
+        import time
+        from unittest import mock
+        from mycenter.board import suggest
+        from mycenter.sources import feed, lists
+        for p in self.patches[2:]:
+            p.stop()
+        self.patches = self.patches[:2]
+        now = time.time()
+        st = {"prs": {"enabled": True, "failing": now - 31 * 60, "errors": ["401"]}, "mail": {"enabled": True, "failing": now - 600, "errors": ["x"]}}
+        with mock.patch.object(feed, "status", lambda: st):
+            self.assertEqual([s["id"] for s in suggest._fail_signals(now)], [f"fail:prs:{int(now - 31 * 60)}"])
+        slots = {"Old": {"first": now - 20 * 86400, "found_at": now - 15 * 86400}, "Busy": {"first": now - 20 * 86400, "found_at": now - 3600}, "New": {"first": now - 86400}}
+        with mock.patch.object(lists, "_load", lambda: slots), mock.patch.object(lists, "lists", lambda: [{"title": t} for t in slots]):
+            self.assertEqual([(s["id"], s["args"]["days"]) for s in suggest._empty_signals(now)], [("empty:Old", 15)])
+
+
+class FixFromTheRow(unittest.TestCase):
+    """docs/rules.md CFG-26: the board proposes rules for rows like this one, with their effect; a pick is undone alone."""
+
+    def test_candidates_and_apply(self):
+        from unittest import mock
+        from mycenter.board import fixrow, preview
+        from mycenter.rules import attention
+        from mycenter.settings import config, confgate
+        from mycenter.sources import mail, prs
+        pr = {"key": "gh:o/r#5", "author": "dependabot", "project": "o", "repo": "r"}
+        effect = {"radar": {"n_leave": 2, "n_come": 0, "leave": [{"title": "r#5"}], "come": []}}
+        saved = config.user_config()
+        try:
+            with mock.patch.object(prs, "snapshot", lambda: {"mine": [], "reviews": [pr]}), \
+                    mock.patch.object(attention, "_views", {"prs": lambda p: {"who": p["author"], "where": f"{p['project']}/{p['repo']}"}}), \
+                    mock.patch.object(preview, "board_diff", lambda patch, who: effect):
+                r = fixrow.candidates("prs", "gh:o/r#5", "hide")
+                self.assertEqual([c["label"] for c in r["candidates"]],
+                                 [{"by": "dependabot", "in": None}, {"by": None, "in": "o/r"}, {"by": "dependabot", "in": "o/r"}])
+                first = r["candidates"][0]["patch"]["attention"]["rules"][0]
+                self.assertEqual((first["who"], first["action"], first["source"]), ("^dependabot$", "hide", "prs"))
+                self.assertEqual(r["candidates"][0]["effect"]["n_leave"], 2)
+                self.assertIn("error", fixrow.candidates("prs", "gh:o/r#9", "hide"))  # gone from its source
+                self.assertEqual(fixrow.candidates("prs", "gh:o/r#5", "fyi").keys(), {"error"})
+            with mock.patch.object(mail, "snapshot", lambda: {"items": [{"id": "m1", "addr": "Billing@Shop.example"}]}), \
+                    mock.patch.object(preview, "board_diff", lambda patch, who: effect):
+                m = fixrow.candidates("mail", "m1", "hide")["candidates"]
+                self.assertEqual(m[0]["label"], {"sender": "billing@shop.example"})
+                self.assertEqual(m[0]["patch"]["mail"]["robot_patterns"][-1], r"billing@shop\.example")
+                self.assertEqual(fixrow.candidates("mail", "m1", "me"), {"candidates": []})  # no mail rules (MAIL-6)
+            from mycenter.sources import feed
+            with mock.patch.object(feed, "refresh_all"):
+                confgate.patch({"theme": "dawn"}, "before")
+                a = fixrow.apply(r["candidates"][0]["patch"], "From a Radar row: By dependabot")
+                confgate.patch({"language": "en"}, "after")
+            self.assertEqual(config.user_config()["attention"]["rules"][0]["who"], "^dependabot$")
+            self.assertEqual(confgate.history()[1]["who"], "board")
+            confgate.undo(a["id"])  # the rule goes, the later change stays (CFG-20)
+            self.assertFalse((config.user_config().get("attention") or {}).get("rules"))
+            self.assertEqual(config.user_config()["language"], "en")
+        finally:
+            config.save_user_config(saved)
+
+
 class Notifications(unittest.TestCase):
     """SRC-11, MAIL-4: a robot's mail about a pull request is not shown with it nor waits for me: the pull request's own
     source says what changed. A person's mail about it is a conversation of its own and stays."""

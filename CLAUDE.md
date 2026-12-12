@@ -14,7 +14,7 @@ A local board of Claude Code sessions, and of everything else that waits for the
 - **The platform decides what it already knows.** Merge requirements come from GitHub and Bitbucket, not from board settings. The board's own rules are about attention: what to show, where, and what is urgent.
 - **Secrets never pass through code you write or through Claude.**
   - The config takes `keychain:NAME` or `$NAME` references.
-  - Claude reads and changes the config only through `bin/mcconfig.py`; the plugin's guard hook enforces this.
+  - Claude reads and changes the config only through `bin/mcconfig.py` and the board's config tools (MCP-8); the plugin's guard hook enforces this.
 
 ## Workflow
 
@@ -29,6 +29,10 @@ A local board of Claude Code sessions, and of everything else that waits for the
   ruff check .                                # bugs only: syntax, undefined names, unused imports
   mypy                                        # calls with arguments a function does not take, missing attributes (mypy.ini)
   ```
+
+  A change to the configure or onboard skills or to the board's config tools: also `python3 bin/dialogues.py --runs 3`
+  (a real Claude sets up a test board, never the user's, by the scenarios in `tests/dialogues/`; it asks a model and costs
+  tokens, so it is not in the five). `--plugin DIR` runs the same on another checkout, to compare with it.
 
   The unit tests go in one file per package they check (`test_server`, `test_settings`, `test_services`,
   `test_sessions`, `test_rules`, `test_sources_*`, `test_board`), besides the rule and guard tests (`test_turn`,

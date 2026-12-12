@@ -1,5 +1,5 @@
 """User configuration: ~/.mycenter/config.json (see config.example.json). Nothing org-specific lives in code."""
-import base64, json, os, re, shutil, subprocess, sys, time
+import base64, contextlib, hashlib, json, os, re, shutil, subprocess, sys, threading, time
 
 HOME = os.path.expanduser("~")
 DATA = os.environ.get("MYCENTER_HOME") or os.path.join(HOME, ".mycenter")
@@ -33,10 +33,10 @@ DEFAULTS = {
     "attention": None,             # attention rules across feeds: {"rules": [...]} (see attention.py and docs/configuration.md)
     "issues": None,                # GitHub issues that involve me, through gh: {"query": ..., "interval": ...}; null: off
     "prs": None,                   # pull requests: see config.example.json ("prs"); null switches them off
-    "language": None,              # interface language: null = the browser's, or "en" / "ru" / "id" / "el"
-    "theme": None,                 # null = "aurora"; or "dawn" / "comic" / "cyber" / "arena" / "poster" / "light" / "dark" / "system" (light or dark as the OS)
+    "language": None,              # interface language: null = the browser's (the languages: reference.json)
+    "theme": None,                 # null = "aurora" (the themes: reference.json; "system" = light or dark as the OS)
     "auto_colors_exclude": ["red"],  # colors not picked automatically for new sessions (red reads as "waits for me")
-    "radar": {"days": 7, "hide_done": False, "place": {}, "check": True, "model": "haiku", "recaps": True},  # RAD-13: the strip's length; done and seen hidden, not faded; per action: "" (on the strip) or "off"; RAD-4: the model check and its model; REC-1: the sessions' recaps
+    "radar": {"days": 7, "hide_done": False, "place": {}, "check": True, "model": "haiku", "recaps": True, "suggest": True},  # CFG-27: the board's proposals; RAD-13: the strip's length; done and seen hidden, not faded; per action: "" (on the strip) or "off"; RAD-4: the model check and its model; REC-1: the sessions' recaps
     "lists": [],                   # what to keep an eye on: [{title, match: {jira, github, slack, linear, mail, ...}, news, rules}] (lists.py)
     "handoff_model": "haiku",      # the model that writes the handoff when an issue of a session gets its own session
     "query_model": "sonnet",       # the model that writes a list's queries ("Claude writes the queries")
@@ -45,7 +45,7 @@ DEFAULTS = {
     "quiet_days": 3,               # M-11: a live session silent this long no longer carries its objects; 0 = never
     "autostart": True,             # the Claude Code plugin starts the board with a session when it is not running
     "update_check": True,          # CFG-18: once a day, read the plugin's version on GitHub and offer the update
-    "open_in": "iterm",            # where new and reopened sessions open: "iterm" (an iTerm2 tab), "terminal" (a Terminal window), "tmux" (a tmux window) or "app" (the Claude app)
+    "open_in": "iterm",            # where new and reopened sessions open (the places: reference.json)
     "tab_color": True,             # color the iTerm2 tab like the session (false to switch off)
     "tab_colors": {},              # optional RGB overrides: {"red": [214, 69, 47], ...}
     # context window per model id prefix; the longest matching prefix wins
@@ -56,11 +56,35 @@ DEFAULTS = {
 # words that look like issue keys but are not (used when key_prefixes is empty)
 NOT_KEYS = {"UTF", "ISO", "SHA", "HTTP", "HTTPS", "TLS", "SSL", "RFC", "CVE", "GMT", "UTC", "COVID", "ES", "X", "MD"}
 
+# CFG-19: the parts that are on by default and switched off by a null in the file. A null for them in a change is kept as
+# null (off); for any other key a null in a change takes the key out, back to its default
+NULL_OFF = ("github",)
 _cache = {"mtime": None, "cfg": None, "error": None}
 
 
+_draft = threading.local()  # CFG-25: a draft config, seen by one thread while the board works out what it would show
+
+
+@contextlib.contextmanager
+def drafted(cfg):
+    """Within it, get() in this thread is cfg (the draft as the board reads it); other threads keep the saved one."""
+    was = getattr(_draft, "cfg", None)
+    _draft.cfg = cfg
+    try:
+        yield cfg
+    finally:
+        _draft.cfg = was
+
+
+def drafting():
+    return getattr(_draft, "cfg", None) is not None
+
+
 def get():
-    """The merged config, re-read when the file changes."""
+    """The merged config, re-read when the file changes (a draft instead, within drafted())."""
+    d = getattr(_draft, "cfg", None)
+    if d is not None:
+        return d
     try:
         mtime = os.stat(PATH).st_mtime
     except FileNotFoundError:
@@ -70,8 +94,7 @@ def get():
     cfg, err = json.loads(json.dumps(DEFAULTS)), None
     if mtime is not None:
         try:
-            with open(PATH) as f:
-                got = json.load(f)
+            got = json.loads(read_text(PATH))
             if not isinstance(got, dict):
                 raise ValueError("the config must be a JSON object")
             cfg.update(got)
@@ -106,6 +129,31 @@ def source(kind, cfg=None):
     return (sources(kind, cfg) or [None])[0]
 
 
+def instance_id(kind, inst):
+    """What an instance of a source is called, with no secret in it: a Gmail's address, an iCal's name (or a mark of its
+    address), else the host of its URL or its name."""
+    if kind == "gmail":
+        return (inst.get("user") or "").strip().lower() or kind
+    if kind == "ical":
+        return inst.get("name") or "ical:" + hashlib.sha1((inst.get("url") or "").encode()).hexdigest()[:8]
+    return inst_id({"url": inst.get("url") or inst.get("ews_url")}) or inst.get("name") or kind
+
+
+def instances(kind, named=None):
+    """[(its id, the instance)] of a source's switched-on instances; named: only those of that id, URL, user or name."""
+    out: list = []
+    for x in sources(kind):
+        i, n = instance_id(kind, x), 2
+        while any(i == o for o, _ in out):  # two at one host
+            i, n = f"{instance_id(kind, x)}#{n}", n + 1
+        out.append((i, x))
+    if not named:
+        return out
+    low = lambda v: str(v or "").strip().rstrip("/").lower()
+    return [(i, x) for i, x in out if low(i) == low(named)] or \
+        [(i, x) for i, x in out if low(named) in [low(x.get(k)) for k in ("url", "ews_url", "user", "name") if x.get(k)]]
+
+
 class Unreadable(ValueError):
     """The config file cannot be read (broken by hand): nothing can be changed through the board until it is fixed."""
 
@@ -113,8 +161,7 @@ class Unreadable(ValueError):
 def user_config():
     """The config file as written by the user (no defaults merged in)."""
     try:
-        with open(PATH) as f:
-            d = json.load(f)
+        d = json.loads(read_text(PATH))
         return d if isinstance(d, dict) else {}
     except FileNotFoundError:
         return {}
@@ -123,16 +170,28 @@ def user_config():
                          f"save is {os.path.basename(PATH)}.bak next to it") from None
 
 
+def read_text(path):
+    """A file the board wrote: UTF-8; one written before the board said so (Windows: the locale's code page) still reads."""
+    with open(path, "rb") as f:
+        raw = f.read()
+    try:
+        return raw.decode("utf-8")
+    except UnicodeDecodeError:
+        import locale
+        return raw.decode(locale.getpreferredencoding(False), errors="replace")
+
+
 def save_user_config(cfg):
     """Write the config atomically, keeping the previous version as config.json.bak."""
     if not isinstance(cfg, dict):
         raise ValueError("config must be a JSON object")
     data = json.dumps(cfg, ensure_ascii=False, indent=2) + "\n"
     if os.path.exists(PATH):
-        with open(PATH) as f, open(PATH + ".bak", "w") as b:
-            b.write(f.read())
+        old = read_text(PATH)
+        with open(PATH + ".bak", "w", encoding="utf-8") as b:
+            b.write(old)
     tmp = PATH + ".tmp"
-    with open(os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w") as f:  # it may hold passwords
+    with open(os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w", encoding="utf-8") as f:  # it may hold passwords
         f.write(data)
     os.replace(tmp, PATH)
     _cache.update(mtime=None, cfg=None)

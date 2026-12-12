@@ -195,6 +195,7 @@ KNOWN = set(cfgmod.DEFAULTS) | set(cfgmod.SOURCE_KINDS) | {"workspace", "task_pr
 # (cfg -> [{path, problem}]) and the conversions of their old forms (cfg -> cfg, as the board reads it).
 CHECKS: list = []
 CONVERSIONS: list = []
+REFUSALS: list = []  # a change from Claude (patch -> a reason, or None) that would be dropped by a conversion: refused (CFG-21)
 
 
 def check(f):
@@ -204,6 +205,11 @@ def check(f):
 
 def conversion(f):
     CONVERSIONS.append(f)
+    return f
+
+
+def refusal(f):
+    REFUSALS.append(f)
     return f
 
 
@@ -237,6 +243,34 @@ def problems():
     return _problems["out"]
 
 
+def _required(kind):
+    from . import reference
+    return [re.split(r"[.\]]", p)[-1] for p, e in reference.constrained().items() if e.get("required") and reference.section_of(p) == kind]
+
+
+def _bad_values(cfg):
+    """A setting the reference limits to some values (#106: "values") that has another one; null or none is its default."""
+    from . import reference
+    out = []
+    for p, e in reference.constrained().items():
+        if not e.get("values"):
+            continue
+        head, *rest = re.split(r"\[\]\.|\.", p)
+        tops = cfg.get(head)
+        insts = [(head, cfg)] if not rest else [(f"{head}[{i}]", x) for i, x in enumerate(tops)] if isinstance(tops, list) else [(head, tops)]
+        for pre, x in insts:
+            if not rest:
+                v = x.get(head) if isinstance(x, dict) else None
+            else:
+                v = x
+                for k in rest:
+                    v = v.get(k) if isinstance(v, dict) else None
+            if v not in (None, "") and v not in e["values"]:
+                where = pre + "".join("." + k for k in rest)
+                out.append({"path": where, "problem": "not one of: " + ", ".join(map(str, e["values"])) + " (it is " + json.dumps(v) + ")"})
+    return out
+
+
 def validate(cfg=None):
     """Problems of a config: [{path, problem}]. Unknown keys, wrong shapes, patterns that do not compile."""
     cfg = cfgmod.user_config() if cfg is None else cfg
@@ -254,8 +288,10 @@ def validate(cfg=None):
         for i, x in enumerate(v if isinstance(v, list) else [v] if isinstance(v, dict) else []):
             if not isinstance(x, dict):
                 out.append({"path": f"{kind}[{i}]", "problem": "a source instance is an object"})
-            elif kind in ("jira", "bitbucket", "ical") and not x.get("url"):
-                out.append({"path": f"{kind}[{i}].url" if isinstance(v, list) else f"{kind}.url", "problem": "missing"})
+            else:
+                for key in _required(kind):  # from the reference (#106), not a list of its own here
+                    if not x.get(key):
+                        out.append({"path": f"{kind}[{i}].{key}" if isinstance(v, list) else f"{kind}.{key}", "problem": "missing"})
     for sec, k in (("prs", "ack_patterns"), ("prs", "bot_patterns"), ("questions", "ask_patterns"), ("questions", "bot_patterns"),
                    ("mail", "robot_patterns"), ("mail", "noise_patterns"), ("mail", "keep_patterns"), ("calendar", "join_patterns")):
         for i, p in enumerate((cfg.get(sec) or {}).get(k) or [] if isinstance(cfg.get(sec), dict) else []):
@@ -278,6 +314,7 @@ def validate(cfg=None):
             for i, p in enumerate(jr.get(k) or [] if isinstance(jr.get(k), list) else []):
                 if not _rx_ok(p):
                     out.append({"path": f"lists[{li}].jira_rules.{k}[{i}]", "problem": "not a valid regular expression (it will match as plain text)"})
+    out += _bad_values(cfg)
     for f in CHECKS:  # the checks of the parts other modules own
         out += f(cfg)
     return out
@@ -293,7 +330,7 @@ def _write_hist(cfg, who, why, ver):
     if last and last[0][:-5] >= hid:  # ids sort in the order of the changes
         hid = last[0][:-5] + "1"
     path = os.path.join(HIST, hid + ".json")
-    with open(os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w") as f:  # it may hold passwords
+    with open(os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w", encoding="utf-8") as f:  # it may hold passwords
         json.dump({"id": hid, "ts": time.time(), "who": who, "why": why, "version": ver, "config": cfg}, f, ensure_ascii=False)
     files = sorted(x for x in os.listdir(HIST) if x.endswith(".json"))
     for x in files[:-KEEP]:
@@ -309,8 +346,7 @@ def _hist_files():
 
 
 def _load(name):
-    with open(os.path.join(HIST, name)) as f:
-        return json.load(f)
+    return json.loads(cfgmod.read_text(os.path.join(HIST, name)))
 
 
 _seen = {"mtime": None}  # the file's time when it was last compared with the history
@@ -393,6 +429,35 @@ def patch(p, why, base=None, who="claude"):
         return _patch(p, why, base, who)
 
 
+def drafted(p, who="claude"):
+    """CFG-25: the config a patch would make, as the board reads it (the defaults under it), and its new problems;
+    nothing is saved. Refused as patch would refuse it."""
+    if not isinstance(p, dict):
+        raise Refused("the patch must be a JSON object")
+    if who == "claude":
+        why_not = [r for r in (f(p) for f in REFUSALS) if r]
+        if why_not:
+            raise Refused("; ".join(why_not))
+    old = cfgmod.user_config()
+    new = restore(merge(redact(old), p), old)
+    for k in cfgmod.NULL_OFF:
+        if k in p and p[k] is None:
+            new[k] = None
+    new = convert(new)
+    before = {(x["path"], x["problem"]) for x in validate(old)}
+    return {**copy.deepcopy(cfgmod.DEFAULTS), **new}, [x for x in validate(new) if (x["path"], x["problem"]) not in before]
+
+
+def drafted_whole(cfg):
+    """CFG-25: a whole config from Settings as the board would read it once saved, and its new problems; nothing saved."""
+    if not isinstance(cfg, dict):
+        raise Refused("the config must be a JSON object")
+    old = cfgmod.user_config()
+    new = convert(cfg)
+    before = {(x["path"], x["problem"]) for x in validate(old)}
+    return {**copy.deepcopy(cfgmod.DEFAULTS), **new}, [x for x in validate(new) if (x["path"], x["problem"]) not in before]
+
+
 def _patch(p, why, base, who):
     if not isinstance(p, dict):
         raise Refused("the patch must be a JSON object")
@@ -401,7 +466,14 @@ def _patch(p, why, base, who):
     old = cfgmod.user_config()
     if base and base != version(old):
         raise Conflict("the config changed since it was read; read it again")
+    if who == "claude":  # CFG-21: what the board would drop is refused, not saved as if it took
+        why_not = [r for r in (f(p) for f in REFUSALS) if r]
+        if why_not:
+            raise Refused("; ".join(why_not))
     new = restore(merge(redact(old), p), old)
+    for k in cfgmod.NULL_OFF:  # CFG-19: {"github": null} switches GitHub off, as in the file, not back to its default
+        if k in p and p[k] is None:
+            new[k] = None
     new = convert(new)  # stored as the board reads it and Settings saves it (an old "questions" section becomes a list...)
     lit = literal_secrets(new, old)
     if who == "claude" and lit:
@@ -418,12 +490,21 @@ def _patch(p, why, base, who):
 
 
 def undo(hid=None, who="undo"):
-    """Bring back the config as it was before change hid (the latest when None)."""
+    """Take back change hid (the latest when None) and only it (CFG-20): what later changes did stays; refused when a
+    later change touched the same setting."""
     with _lock:
         return _undo(hid, who)
 
 
-def _undo(hid, who):
+def rollback(hid, who="undo"):
+    """Bring back the whole config as it was before change hid: later changes go too (CFG-20)."""
+    with _lock:
+        target, prev = _pair(hid)
+        return _save(prev["config"], who, f"back to before {target['id']}: {target['why']}", None)
+
+
+def _pair(hid):
+    """(the change hid, or the latest, and the step before it) from the history."""
     _catch_up()
     files = _hist_files()
     if hid:
@@ -435,6 +516,55 @@ def _undo(hid, who):
         i = 0
     if i + 1 >= len(files):
         raise Refused("nothing before that change to go back to")
-    target = _load(files[i])
-    prev = _load(files[i + 1])
-    return _save(prev["config"], who, f"undo {target['id']}: {target['why']}", None)
+    return _load(files[i]), _load(files[i + 1])
+
+
+_GONE = object()  # a key that is not there
+
+
+def _steps(a, b, path=()):
+    """[(path, a's value, b's value)] of the settings that differ: dicts key by key, lists of one length item by item
+    (an edit of one item and a later edit of another do not touch), anything else whole."""
+    if isinstance(a, dict) and isinstance(b, dict):
+        return [x for k in list(a) + [k for k in b if k not in a] for x in _steps(a.get(k, _GONE), b.get(k, _GONE), path + (k,))]
+    if isinstance(a, list) and isinstance(b, list) and len(a) == len(b):
+        return [x for i, (u, v) in enumerate(zip(a, b)) for x in _steps(u, v, path + (i,))]
+    return [] if a == b else [(path, a, b)]
+
+
+def _at(c, path):
+    for k in path:
+        if isinstance(c, dict) and k in c:
+            c = c[k]
+        elif isinstance(c, list) and isinstance(k, int) and k < len(c):
+            c = c[k]
+        else:
+            return _GONE
+    return c
+
+
+def _put(c, path, v):
+    for k in path[:-1]:
+        c = c.setdefault(k, {}) if isinstance(c, dict) else c[k]
+    if v is _GONE:
+        c.pop(path[-1], None)
+    else:
+        c[path[-1]] = copy.deepcopy(v)
+
+
+def _pstr(path):
+    return "".join(f"[{k}]" if isinstance(k, int) else ("." if i else "") + str(k) for i, k in enumerate(path))
+
+
+def _undo(hid, who):
+    target, prev = _pair(hid)
+    cur = copy.deepcopy(cfgmod.user_config())
+    steps = _steps(prev["config"], target["config"])
+    clash = [_pstr(p) for p, before, after in steps  # a later change of it, or of the setting that holds it
+             if _at(cur, p) != after or before is not _GONE and len(p) > 1 and not isinstance(_at(cur, p[:-1]), (dict, list, type(_GONE)))]
+    if clash:
+        raise Refused(f"a later change touched {', '.join(clash)}: undo that one first, or bring back the whole config as "
+                      f"it was before this change (rollback {target['id']}), which takes the later changes back too")
+    for p, before, _ in steps:
+        _put(cur, p, before)
+    return _save(cur, who, f"undo {target['id']}: {target['why']}", None)

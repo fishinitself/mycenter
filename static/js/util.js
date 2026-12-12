@@ -8,6 +8,7 @@ ICONS.eye = `<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColo
 ICONS.reply = `<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="9 14 4 9 9 4"/><path d="M20 20v-7a4 4 0 0 0-4-4H4"/></svg>`;
 ICONS.wrench = `<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg>`;
 ICONS.app = `<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg>`;
+ICONS.pin = `<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="12" y1="17" x2="12" y2="22"/><path d="M5 17h14v-1.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V6h1a2 2 0 0 0 0-4H8a2 2 0 0 0 0 4h1v4.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24Z"/></svg>`;
 ICONS.term = `<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="4 17 10 11 4 5"/><line x1="12" y1="19" x2="20" y2="19"/></svg>`;
 ICONS.zoomOut = `<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="5" y1="12" x2="19" y2="12"/></svg>`;
 ICONS.zoomIn = `<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>`;
@@ -85,23 +86,54 @@ function askText(title, value, ok) {
   $("aGo").onclick = go; $("aInput").onkeydown = ev => { if (ev.key === "Enter") go(); };
   d.showModal(); $("aInput").focus(); $("aInput").select();
 }
+// RAD-11h: a redraw makes the page's elements anew. An element's mark finds the one that stands for it now: by the object
+// it is of (a Radar row's data-mk, a card's session, else the nearest id) and, inside, the same kind with the same words
+function markOf(n) {
+  const h = n && n.closest && n.closest("[data-mk], .card[data-sid], [id]");
+  if (!h) return null;
+  const sel = h.dataset.mk ? `[data-mk="${CSS.escape(h.dataset.mk)}"]` : h.dataset.sid ? `.card[data-sid="${CSS.escape(h.dataset.sid)}"]` : "#" + CSS.escape(h.id);
+  if (h === n) return {sel};
+  const like = x => x.tagName === n.tagName && (x.classList[0] || "") === (n.classList[0] || "") && x.textContent === n.textContent;
+  return {sel, like, i: [...h.querySelectorAll("*")].filter(like).indexOf(n)};
+}
+function twinOf(m) {
+  const h = m && document.querySelector(m.sel);
+  return !h ? null : m.like ? [...h.querySelectorAll("*")].filter(m.like)[m.i] || null : h;
+}
+// the keyboard's focus over a redraw: -> what puts it back where it was
+function holdFocus() {
+  const a = document.activeElement, m = a && a !== document.body ? markOf(a) : null;
+  return () => { if (m && !a.isConnected) { const n = twinOf(m); if (n) n.focus({preventScroll: true}); } };
+}
+// after a redraw: the open menu belongs to its object's new element; with the object gone, it closes
+function keepMenu() {
+  if (!CHIP_MENU || CHIP_MENU.anchor.isConnected) return;
+  const a = twinOf(CHIP_MENU.mark);
+  if (!a) return closeChipMenu();
+  CHIP_MENU.anchor = a; a.classList.add("on");
+}
+function placeChipMenu() {
+  const {menu: m, anchor: w} = CHIP_MENU, r = w.getBoundingClientRect(), mw = m.offsetWidth, mh = m.offsetHeight;
+  m.style.left = Math.max(8, Math.min(r.left, innerWidth - mw - 8)) + "px";
+  m.style.top = (r.bottom + 4 + mh > innerHeight - 8 ? r.top - 4 - mh : r.bottom + 4) + "px";
+}
 function chipMenu(w, items) {
+  if (!w.isConnected) w = twinOf(markOf(w)) || w;  // drawn again since
   if (CHIP_MENU) { const same = CHIP_MENU.anchor === w; closeChipMenu(); if (same) return; }
-  const list = items.filter(Boolean), m = el("div", {class: "cm-menu"});
+  const list = items.filter(Boolean), m = el("div", {class: "cm-menu", role: "menu", tabindex: "-1"}), was = document.activeElement;
   for (const it of list) {
     if (it === "-") m.append(el("hr"));
     else if (it.head !== undefined) { if (it.head) m.append(el("div", {class: "cm-head", text: it.head})); }  // an empty head: none
     else if (typeof it === "string") m.append(el("div", {class: "cm-note", text: it}));
     else if (it instanceof Element) m.append(it);  // a row of its own (a card menu's colors)
-    else m.append(el("button", {class: "cm-item", onclick: ev => { ev.stopPropagation(); closeChipMenu(); it[1](); }}, it[0], it[2] ? el("b", {text: " " + it[2]}) : null));
+    else m.append(el("button", {class: "cm-item", onclick: ev => { ev.stopPropagation(); closeChipMenu(true); it[1](); }}, it[0], it[2] ? el("b", {text: " " + it[2]}) : null));
   }
   while (m.firstChild && m.firstChild.tagName === "HR") m.firstChild.remove();
   document.body.append(m);
-  const r = w.getBoundingClientRect(), mw = m.offsetWidth, mh = m.offsetHeight;
-  m.style.left = Math.max(8, Math.min(r.left, innerWidth - mw - 8)) + "px";
-  m.style.top = (r.bottom + 4 + mh > innerHeight - 8 ? r.top - 4 - mh : r.bottom + 4) + "px";
   w.classList.add("on");
-  CHIP_MENU = {menu: m, anchor: w};
+  CHIP_MENU = {menu: m, anchor: w, mark: markOf(w), from: was && was !== document.body ? {node: was, mark: markOf(was)} : null};
+  placeChipMenu();
+  (m.querySelector("button") || m).focus({preventScroll: true});
 }
 // a legend's click, as in Grafana (CARD-32, RAD-10d): a click shows only that kind, or all again when it was the only one
 // shown; with ⌘ or Ctrl it adds the kind to those shown or takes it away; hiding them all shows them all -> the hidden kinds
@@ -117,7 +149,14 @@ function legendPick(hidden, all, k, add) {
 // CARD-15, RAD-11g: one line of a menu: a word, then its choices as small buttons (snooze for 1 h, 3 h, until tomorrow)
 function menuRow(label, choices) {
   return el("div", {class: "cm-row"}, el("span", {class: "cm-row-l", text: label}),
-    ...choices.filter(Boolean).map(([txt, go]) => el("button", {class: "cm-pick", text: txt, onclick: ev => { ev.stopPropagation(); closeChipMenu(); go(); }})));
+    ...choices.filter(Boolean).map(([txt, go]) => el("button", {class: "cm-pick", text: txt, onclick: ev => { ev.stopPropagation(); closeChipMenu(true); go(); }})));
+}
+// a message with one action (CFG-26: Undo of a rule just made); it stays longer than a plain toast
+function actToast(msg, label, act, ms = 8000) {
+  const tt = $("toast");
+  tt.replaceChildren(el("span", {text: msg + " "}), el("button", {class: "mini-btn", text: label, onclick: () => { tt.classList.remove("show"); act(); }}));
+  tt.classList.remove("show"); void tt.offsetWidth; tt.classList.add("show");
+  clearTimeout(toast.t); toast.t = setTimeout(() => tt.classList.remove("show"), ms);
 }
 // RAD-11g: what a click starts that is heavy (a new session) starts a moment later; the toast's Cancel stops it
 function undoToast(msg, go, ms = 3000, cancelled) {
@@ -128,10 +167,33 @@ function undoToast(msg, go, ms = 3000, cancelled) {
   clearTimeout(toast.t); toast.t = setTimeout(() => tt.classList.remove("show"), ms);
   return () => { off = true; clearTimeout(tm); };
 }
-function closeChipMenu() { if (!CHIP_MENU) return; CHIP_MENU.menu.remove(); CHIP_MENU.anchor.classList.remove("on"); CHIP_MENU = null; }
+function closeChipMenu(back) {  // back: the focus goes back to what opened it (Escape, a pick)
+  if (!CHIP_MENU) return;
+  const {menu, anchor, from} = CHIP_MENU;
+  CHIP_MENU = null; menu.remove(); anchor.classList.remove("on");
+  const n = back && from && (from.node.isConnected ? from.node : twinOf(from.mark));
+  if (n) n.focus({preventScroll: true});
+}
 addEventListener("mousedown", ev => { if (CHIP_MENU && !CHIP_MENU.menu.contains(ev.target) && !CHIP_MENU.anchor.contains(ev.target)) closeChipMenu(); });
-addEventListener("keydown", ev => { if (ev.key === "Escape") closeChipMenu(); });
-addEventListener("scroll", () => closeChipMenu(), {passive: true, capture: true});
+addEventListener("keydown", ev => {
+  if (!CHIP_MENU) return;
+  if (ev.key === "Escape") { ev.preventDefault(); ev.stopPropagation(); return closeChipMenu(true); }
+  const m = CHIP_MENU.menu, all = [...m.querySelectorAll("button")], i = all.indexOf(document.activeElement);
+  if (!m.contains(document.activeElement)) return;
+  if (ev.key === "Tab") return closeChipMenu(true);  // and on from what opened it
+  const to = {ArrowDown: (i + 1) % all.length, ArrowUp: (i - 1 + all.length) % all.length, Home: 0, End: all.length - 1}[ev.key];
+  if (to === undefined || !all.length) return;
+  ev.preventDefault(); all[to].focus();
+}, true);
+// RAD-11h: a scroll takes the menu along with its element, till that is out of sight; a scroll elsewhere leaves it alone
+addEventListener("scroll", ev => {
+  if (!CHIP_MENU || CHIP_MENU.menu.contains(ev.target)) return;
+  const a = CHIP_MENU.anchor, page = ev.target === document, at = a.classList.contains("at-pointer");
+  if (!page && !ev.target.contains(at ? a.under : a)) return;
+  if (at) return closeChipMenu();  // opened at the pointer: what was there is elsewhere now
+  const r = a.getBoundingClientRect(), b = page ? {top: 0, bottom: innerHeight} : ev.target.getBoundingClientRect();
+  if (r.bottom < b.top || r.top > b.bottom) closeChipMenu(); else placeChipMenu();
+}, {passive: true, capture: true});
 // ---- a card's objects as chips: a task, a pull request, the branch, a build chain, a build ----
 // CARD-7: each task and PR comes with its role for the card, decided by the server (fit.roles): the session's own one
 // is marked; one in another session carries ↗; the others are mentions. "⋯" on hover opens what can be done with a
@@ -139,19 +201,24 @@ addEventListener("scroll", () => closeChipMenu(), {passive: true, capture: true}
 // M-1: the user says the session works on a task it only mentions (or another session has): linked by hand
 function unlinkKey(sid, key) { return api("/api/link", {sid, key, on: false}).then(() => { toast(t("unlinked")); refresh(); }).catch(x => toast(x.message)); }
 function makeOwn(sid, key) { return api("/api/link", {sid, key}).then(() => { toast(t("madeOwn", key)); refresh(); }).catch(x => toast(x.message)); }
+// a chip menu's extra items: a list (the map's focus) goes with the actions; carriedItems also gives what ends the menu
+const chipExtra = x => Array.isArray(x) ? {act: x, end: []} : x || {act: [], end: []};
+const chipEnd = (end, remove) => { const r = [...end, remove].filter(Boolean); return r.length ? ["-", ...r] : []; };
 function taskChip(o, sid, extra) {  // extra: more menu items (the map's "focus")
   const k = o.ref, url = keyUrl(k), mine = o.role === "own", own = o.owner;
   const c = url ? link(url, "◆ " + k, mine ? t("cmOwnTask") : t("issueTip")) : el("span", {class: "chip", text: "◆ " + k});
   if (own) c.append(el("span", {class: "cm-own", text: "↗", title: t("ownSessTip", own.name)}));
   if (!sid) return c;
   // the menu: first what the chip is to this session, then what can be done with it
-  const items = [{head: k + " · " + t(mine ? "cmOwnTask" : own ? "cmHasOwn" : "cmMention")}, ...(extra || []), url && [t("cmOpenIssue"), () => window.open(url, "_blank")],
+  // #145: as every menu: what it is, open it, what to do with it, then what takes it out of sight
+  const ex = chipExtra(extra);
+  const items = [{head: k + " · " + t(mine ? "cmOwnTask" : own ? "cmHasOwn" : "cmMention")}, url && [t("cmOpenIssue"), () => window.open(url, "_blank")], ...ex.act,
     // CARD-12: what can be done follows the role: own (unlink one linked by hand), has its own session (go there),
     // mention (make it own, split it off); any but own can be hidden
     mine && o.linked ? [t("unlink"), () => unlinkKey(sid, k)] : null,
     own ? [t("cmGoto"), () => openOwn(own), own.name] : !mine ? [t("cmMakeOwn"), () => makeOwn(sid, k)] : null,
     !mine && !own ? [t("cmSplit"), () => splitKey(sid, k)] : null,
-    ...(mine ? [] : ["-", [t("cmRemove"), () => hideRef(sid, k)]])];
+    ...chipEnd(ex.end, mine ? null : [t("cmRemove"), () => hideRef(sid, k)])];
   return chipWrap(c, (mine ? "mine " : "") + (own ? "owned" : ""), items);
 }
 function prChip(o, sid, extra) {
@@ -162,9 +229,10 @@ function prChip(o, sid, extra) {
   if (own) a.append(el("span", {class: "cm-own", text: "↗", title: t("ownSessTip", own.name)}));
   if (!sid) return a;
   const label = o.label || prLabel(o.ref);
-  const items = [{head: label + " · " + t(mine ? "cmOwnPr" : own ? "cmHasOwn" : "cmMention")}, ...(extra || []), [t("cmOpenPr"), () => window.open(o.ref, "_blank")],
+  const ex = chipExtra(extra);
+  const items = [{head: label + " · " + t(mine ? "cmOwnPr" : own ? "cmHasOwn" : "cmMention")}, [t("cmOpenPr"), () => window.open(o.ref, "_blank")], ...ex.act,
     own ? [t("cmGoto"), () => openOwn(own), own.name] : !mine ? [t("cmSplit"), () => splitPr(sid, live || {url: o.ref, label})] : null,
-    ...(mine ? [] : ["-", [t("cmRemove"), () => hideRef(sid, o.ref)]])];
+    ...chipEnd(ex.end, mine ? null : [t("cmRemove"), () => hideRef(sid, o.ref)])];
   if (mine) a.title = t("cmOwnPr") + "\n" + a.title;
   return chipWrap(a, mine ? "mine" : own ? "owned" : "", items);
 }
@@ -290,12 +358,12 @@ const titleOf = n => n.title ? el("span", {class: "tn-t", text: n.title, title: 
   : n.missing ? el("span", {class: "tn-t tn-missing", text: t("noSuchIssue"), title: t("noSuchIssueTip")}) : null;
 // CARD-11: a carried object's actions, in its node's menu: ask Claude, open, its notification mails, take it off Radar
 function carriedItems(n, chipOf) {
+  // #145: "Seen" is the Radar row's own word and act (its news read, the row off the Radar)
   const pr = n.carried, q = n.question, m = n.mail;
-  if (pr) return [[t("prAsk"), () => prAsk(pr)],
-    pr.events && pr.events.length ? [t("cmSeen"), () => prSeen(pr)] : null, [t("cmDismiss"), () => dismiss(prD(pr))]];
-  if (q) return [[t("prAsk"), () => feedAsk(q.name, q.it)], [t("qOpen"), () => window.open(q.it.url, "_blank")], [t("cmDismiss"), () => dismiss(ibFeed(q.name, q.it))]];
-  if (m) return [[t("prAsk"), () => mailAsk(m)], m.web ? [t("mailOpen"), () => window.open(m.web, "_blank")] : null, [t("cmDismiss"), () => dismiss(mD(m))]];
-  return [];
+  if (pr) return {act: [[t("prAsk"), () => prAsk(pr)]], end: [[t("rsSeen"), () => { prSeen(pr); dismiss(prD(pr)); }]]};
+  if (q) return {act: [[t("prAsk"), () => feedAsk(q.name, q.it)]], end: [[t("rsSeen"), () => dismiss(ibFeed(q.name, q.it))]]};
+  if (m) return {act: [m.web ? [t("mailOpen"), () => window.open(m.web, "_blank")] : null, [t("prAsk"), () => mailAsk(m)]], end: [[t("rsSeen"), () => dismiss(mD(m))]]};
+  return {act: [], end: []};
 }
 function objTree(s, embedded, tid = s.entry.id) {
   const sid = s.entry.id, tree = s.tree || {roots: [], groups: {}}, rows = [];
@@ -308,7 +376,7 @@ function objTree(s, embedded, tid = s.entry.id) {
     if (n.kind === "pr" && embedded.has(n.ref)) chip = el("span", {class: "tn-above", text: "⇄ " + (n.label || prLabel(n.ref)) + " — " + t("shownAbove")});
     else if (n.kind === "task") chip = taskChip(n, sid, n.question ? carriedItems(n, () => chip) : undefined);
     else if (n.kind === "pr") chip = prChip(n, sid, n.carried ? carriedItems(n, () => chip) : undefined);
-    else if (n.kind === "mail") chip = chipWrap(el("span", {class: "chip mail" + (n.me ? " me" : "")}, icon("mail"), " " + n.mail.from), "mine", [{head: n.mail.from}, ...carriedItems(n, () => chip)]);
+    else if (n.kind === "mail") chip = chipWrap(el("span", {class: "chip mail" + (n.me ? " me" : "")}, icon("mail"), " " + n.mail.from), "mine", (x => [{head: n.mail.from}, ...x.act, ...chipEnd(x.end)])(carriedItems(n, () => chip)));
     else if (n.kind === "branch") chip = branchChip(n);
     else if (n.kind === "chain") chip = chainChip(n.tc, sid, x => { graph = x; });
     else chip = buildChip(n.ref);
@@ -497,11 +565,19 @@ function md(src) {
 function popMenu(btn, id, children) {
   document.querySelectorAll(".pop-menu").forEach(x => x.remove());
   const m = el("div", {id, class: "pk-menu pop-menu"}, ...children);
+  const from = {node: btn, mark: markOf(btn)};
   document.body.append(m);
   const r = btn.getBoundingClientRect();
   m.style.right = Math.max(8, innerWidth - r.right) + "px";
   if (r.bottom + m.offsetHeight + 8 > innerHeight) m.style.bottom = (innerHeight - r.top + 2) + "px"; else m.style.top = (r.bottom + 2) + "px";
   m.addEventListener("click", e => { if (e.target.closest("button")) m.remove(); });
+  m.addEventListener("keydown", e => {
+    if (e.key !== "Escape") return;
+    e.preventDefault(); e.stopPropagation(); m.remove();
+    const n = from.node.isConnected ? from.node : twinOf(from.mark);
+    if (n) n.focus({preventScroll: true}); });
+  const first = m.querySelector("button");
+  if (first) first.focus({preventScroll: true});
   setTimeout(() => document.addEventListener("click", function off(e) { if (!m.contains(e.target)) { m.remove(); document.removeEventListener("click", off); } }));
   return m;
 }

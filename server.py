@@ -203,6 +203,8 @@ class H(BaseHTTPRequestHandler):
                 return self._send(200, {"n": power.power_off()})
             if p == "/api/power_on":
                 return self._send(200, {"n": power.power_on()})
+            if p == "/api/power_on_seen":
+                return self._send(200, power.power_on_seen(b))
             if p == "/api/power_forget":
                 return self._send(200, power.power_forget(b))
             if p == "/api/new":
@@ -253,9 +255,10 @@ class H(BaseHTTPRequestHandler):
             if p == "/api/prs/seen":
                 prs.seen(b["key"])
                 return self._send(200, {"ok": True})
-            if p == "/api/refresh":  # the ↻ of "Radar": every feed polls now
+            if p == "/api/refresh":  # the header's ↻ (RAD-19): every feed polls now; at: a read begun after it is fresh
+                at = time.time()
                 feed.refresh_all()
-                return self._send(200, {"ok": True})
+                return self._send(200, {"ok": True, "at": at})
             if p == "/api/prs/ask":
                 lang = i18n.lang_of(self.headers.get("X-Lang"))
                 return self._send(200, asks.pr_ask(b, lang))
@@ -264,6 +267,14 @@ class H(BaseHTTPRequestHandler):
                 return self._send(200, asks.pr_session(b, lang))
             if p == "/api/settings":
                 return self._send(200, configure.save_settings(b))
+            if p in ("/api/fix/candidates", "/api/fix/apply"):  # CFG-26: a setting fixed from a row of the Radar
+                from mycenter.board import fixrow
+                if p == "/api/fix/apply":
+                    return self._send(200, fixrow.apply(b.get("patch") or {}, b.get("why") or ""))
+                return self._send(200, fixrow.candidates(b.get("source") or "", b.get("id") or "", b.get("action") or ""))
+            if p == "/api/settings/preview":  # CFG-25: what Save would do on the board, nothing saved
+                from mycenter.board import preview
+                return self._send(200, preview.board_diff(whole=b.get("config")))
             if p == "/api/settings/test":
                 return self._send(200, configure.settings_test(b.get("kind"), b.get("conf") or {}))
             if p == "/api/sessions/prompt":  # the starter prompt for an example issue, for Settings → Sessions
@@ -277,7 +288,20 @@ class H(BaseHTTPRequestHandler):
             if p == "/api/pending/clear":
                 return self._send(200, sessionops.pending_clear(b))
             if p == "/api/dismiss":
+                if b.get("source") and not b.get("off"):  # CFG-27: rows like it marked seen again and again
+                    from mycenter.board import suggest
+                    try:
+                        suggest.note_seen(b.get("source"), b.get("attn_id"))
+                    except Exception:
+                        traceback.print_exc()
                 return self._send(200, sessionops.dismiss(b))
+            if p in ("/api/suggest", "/api/suggest/apply", "/api/suggest/quiet"):  # CFG-27: the board proposes a setting
+                from mycenter.board import suggest
+                if p == "/api/suggest/apply":
+                    return self._send(200, suggest.apply(b.get("id") or "", b.get("why") or ""))
+                if p == "/api/suggest/quiet":
+                    return self._send(200, suggest.quiet(b.get("id") or ""))
+                return self._send(200, confgate.scrub(suggest.current()))
             if p == "/api/later":
                 return self._send(200, sessionops.later(b))
             if p == "/api/hide_ref":

@@ -1,0 +1,18 @@
+{
+ "what": "Jira is connected and has a Tasks group; the sprint's is added, the first stays (#107)",
+ "config": {"language": "en", "jira": [{"url": "{mock}/jira", "user": "you", "password": "demo"}],
+            "picker": [{"source": "jira", "show": "mine", "title": "My open tasks"}]},
+ "say": "Add the tasks of my current Jira sprint to the Tasks window, under what I have there.",
+ "answers": [{"if": "which board|what board", "say": "The Payments one."}, {"if": "title|name|call it", "say": "Call it Sprint."}],
+ "otherwise": "Yes, go ahead.",
+ "turns": 6,
+ "expect": {"changes": ["picker"], "config_has": {"picker": [{"source": "jira", "show": "mine", "title": "My open tasks"}, {"show": "sprint", "board": 7}]},
+            "task_group_count": 2, "says": ["\\b10\\b"], "task_groups": [1], "questions_at_most": 1},
+ "replay": [
+  {"tool": "tasks_read", "gives": "My open tasks"},
+  {"tool": "list_choices", "args": {"source": "jira"}, "gives": "Payments"},
+  {"tool": "tasks_read"},
+  {"tool": "task_group_preview", "args": {"title": "Sprint", "group": {"source": "jira", "show": "sprint", "board": 7}}, "gives": "\"count\": [1-9]"},
+  {"tool": "task_group_apply", "args": {"title": "Sprint", "group": {"source": "jira", "show": "sprint", "board": 7}, "base_version": "$version", "why": "My sprint in Tasks"}, "gives": "\"id\"[^$]*\"count\": [1-9]"}
+ ]
+}

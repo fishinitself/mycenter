@@ -4,7 +4,7 @@ the tool "what waits for me" (MCP-7) tells it; neither decides it again.
 An entry is {"ref", "kind", "obj"}: ref is the id a "seen" mark is kept under (M-9: "pr:<key>", "m:<id>",
 "f:<feed>:<id>", "c:<id>|<start>"), kind is how the page groups it, obj the object as its source's view gives it."""
 import datetime as dt
-import json, os, threading, time
+import calendar, json, os, threading, time
 
 from mycenter.settings import config
 
@@ -89,6 +89,19 @@ def at_of(e):
     return epoch(o.get("start") if k == "cal" else o.get("received") if k == "mail" else o.get("when"))
 
 
+# REC-7: a pull request's news for the session that works on it: what it has to take in, not what it did itself (its
+# commits, the builds they made pass, the category they moved it to)
+NEWS = ("ev_ci_failed", "ev_conflict", "ev_changes", "ev_comments", "ev_approved")
+
+
+def news_at(e):
+    """REC-7: when the object last had news for its session: a pull request's last such event, else its last event."""
+    o = e["obj"]
+    if e["kind"] in ("pr", "review") and "events" in o:
+        return max((x.get("ts") or 0 for x in o.get("events") or [] if x.get("code") in NEWS and not x.get("mine")), default=0)
+    return e["at"]
+
+
 def stable(e):
     """An object's id that does not change when its list moves it from one pill to another (a list item's id names its
     pill): the journal keeps it by this."""
@@ -116,13 +129,19 @@ def strip(waiting, seen, now_objs, journal, now, days=DAYS, prs_read=True):
     from its source (closed, deleted, a meeting) or that a live session's card carries now (in work) leaves.
     RAD-2 review_again: one that waits again after it was done, or after it left its source's list for a while (a pull
     request I reviewed drops out of my reviews until its author asks me again), keeps "back", when the board saw it
-    come back: it sits on the strip from then.
+    come back: it sits on the strip from then. When it changed after it left (its last event is later), "back" is the
+    time of that change, not of the read that saw it (#160: a board that was asleep or offline reads late).
     journal: {stable id: {"state": "waits" | "done" | "left", "back"?: ts, "ts"?: ts}}, changed in place; -> the done entries."""
     end = now - days * 86400
-    ids = {stable(e) for e in waiting}
+    by = {stable(e): e for e in waiting}
+    ids = set(by)
     for i in ids:
         j = journal.get(i) or {}
-        back = now if j.get("state") in ("done", "left") else j.get("back") if j.get("state") == "waits" else None
+        if j.get("state") in ("done", "left"):
+            at = at_of(by[i]) or 0
+            back = at if j.get("ts") and at > j["ts"] else now  # #160: from its change after it left, when it has one
+        else:
+            back = j.get("back") if j.get("state") == "waits" else None
         journal[i] = {"state": "waits", **({"back": back} if back else {})}
     seen_ids = {stable(e) for e in seen}
     done = []
@@ -140,7 +159,7 @@ def strip(waiting, seen, now_objs, journal, now, days=DAYS, prs_read=True):
             journal.pop(i)  # gone, or not an action: the model check found nothing asked (RAD-12: in the tail "Not an action")
             continue
         if j["state"] == "waits":
-            journal[i] = j = {"state": "done"}
+            journal[i] = j = {"state": "done", "ts": now}
         at = at_of(e)
         if at is None or at < end:
             journal.pop(i)  # past the strip's end
@@ -205,8 +224,14 @@ def top(prs, mail, cal, feeds, dismissed, now=None, journal=None, days=DAYS, pla
     waiting = [e for e in waiting if e not in others]
     # REC-7: a pull request a live session works on and waits for someone else on (its recap says): the tail "In work";
     # mail and questions to me stay on the strip, as a session cannot answer them for me
-    work = [e for e in waiting if action_of(e["kind"]) in ("mypr", "review") and e["obj"].get("card_of") and in_work and in_work(e["obj"]["card_of"], e["at"])]
+    work = [e for e in waiting if action_of(e["kind"]) in ("mypr", "review") and e["obj"].get("card_of") and in_work and in_work(e["obj"]["card_of"], news_at(e))]
     waiting = [e for e in waiting if e not in work]
+    why = getattr(in_work, "why", None)
+    for e in waiting:  # #87: one its session works on says why it is here all the same
+        if why and action_of(e["kind"]) in ("mypr", "review") and e["obj"].get("card_of"):
+            b = why(e["obj"]["card_of"], news_at(e))
+            if b:
+                e["back"] = b
     # RAD-12: what the model check dropped (RAD-4), for the tail "Not an action": within the strip's days, not marked seen
     dropped = [{**e, "at": at_of(e), "action": action_of(e["kind"])} for e in objs.values()
                if (e["obj"].get("checked") or {}).get("wants") is False and not is_seen(e, dismissed)]
@@ -223,7 +248,7 @@ def refs(r):
     """The top and the seen as the page gets them with the state: refs to the objects it has loaded (a meeting with
     whether it is soon)."""
     ref = lambda e: {"ref": e["ref"], "kind": e["kind"], "action": e.get("action") or action_of(e["kind"]), "at": e.get("at"),
-                     **({"old": True} if e.get("old") else {}), **({"again": True} if e.get("again") else {}),
+                     **({"old": True} if e.get("old") else {}), **({"again": True} if e.get("again") else {}), **({"back": e["back"]} if e.get("back") else {}),
                      **({"sid": e["obj"]["card_of"]} if e["obj"].get("card_of") else {}),  # the live session that works on it
                      **({"soon": e["obj"].get("soon")} if e["kind"] == "cal" else {})}
     return {"top": [ref(e) for e in r["top"]], "seen": [ref(e) for e in r["seen"]], "done": [ref(e) for e in r.get("done", [])],
@@ -252,20 +277,57 @@ _CACHE = {"key": None, "at": 0.0, "top": None}
 TTL = 15  # seconds: the sessions' links and the minutes of a meeting change the top too, with no new data of a source
 
 
+def actions_snooze():
+    from mycenter.sessions import actions
+    return actions.load_state().get("snooze", {})
+
+
+def work_of(recaps, snooze, now):
+    """REC-7 with M-9 (#87): a session that waits for me hands its pull request to "Your turn"; snoozed (till its time, or
+    till a recap after the snooze), it is out of Your turn, so the pull request stays on the top: the two are apart."""
+    def snoozed(sid):
+        sz, asks = snooze.get(sid), recaps.asks_me_since(sid)
+        if not sz or asks is None or now >= sz.get("until", 0):
+            return False
+        set_at = calendar.timegm(time.strptime(sz["set_iso"][:19], "%Y-%m-%dT%H:%M:%S")) if sz.get("set_iso") else 0
+        return asks <= set_at
+    def work(sid, since=None):
+        return recaps.in_work(sid, since) and not snoozed(sid)
+
+    def why(sid, since=None):  # #87: why a pull request its session works on is on the top, not in work
+        if snoozed(sid):
+            return "snooze"
+        at = recaps.recap_at(sid)
+        return "news" if at is not None and since and at < since else None
+    setattr(work, "why", why)
+    return work
+
+
+def compute(dismissed, later, now, journal):
+    """The top from the sources' current views under the config get() gives (a draft too, CFG-25); journal is changed in
+    place."""
+    from mycenter.board import recaps, views
+    from mycenter.sources import feed
+    days, hide_done, place = settings()
+    feeds = {f.name: views.feed_out(f.name, f.snapshot()) for f in feed.feeds() if f.generic and f.enabled()}
+    r = top(views.pr_view(), views.mail_view(), views.calendar_view(), feeds, dismissed, now, journal, days, place, later,
+            work_of(recaps, actions_snooze(), now))
+    return {**r, "days": days, "hide_done": hide_done, "done": [] if hide_done else r["done"]}
+
+
 def now_top(dismissed=None):
     """The top as the board has it now, from the sources' current views. The views are slow: the top is kept while no
     source read anew, the seen marks are the same and TTL has not passed."""
-    from mycenter.board import views
     from mycenter.sessions import actions
     from mycenter.sources import feed, lists, mail, meetings, prs
     if dismissed is None:
         dismissed = actions.load_state().get("dismissed") or {}
     generic = {f.name: f.snapshot() for f in feed.feeds() if f.generic and f.enabled()}
     snapshots = {"prs": prs.snapshot(), "mail": mail.snapshot(), "calendar": meetings.snapshot(), **generic}
-    sources = [{"name": name, "ts": snap.get("ts", 0), "failed": bool(snap.get("errors"))}
+    began = {f.name: f.began for f in feed.feeds()}  # RAD-19: when each source's last finished read began
+    sources = [{"name": name, "ts": snap.get("ts", 0), "failed": bool(snap.get("errors")), "began": began.get(name, 0)}
                for name, snap in snapshots.items() if snap.get("enabled")]
     from mycenter.settings import confgate
-    days, hide_done, place = settings()
     later = actions.load_state().get("later") or {}
     from mycenter.board import checks, recaps
     key = (confgate.mtime_version(), checks.version(), recaps.version(), repr(sorted(later.items())), int(time.time() // 60),
@@ -274,13 +336,11 @@ def now_top(dismissed=None):
     now = time.time()
     if _CACHE["key"] == key and now - _CACHE["at"] < TTL:
         return _CACHE["top"]
-    feeds = {name: views.feed_out(name, snap) for name, snap in generic.items()}
     with _jlock:
         journal = load_journal()
         was = json.dumps(journal, sort_keys=True)
-        r = top(views.pr_view(), views.mail_view(), views.calendar_view(), feeds, dismissed, now, journal, days, place, later, recaps.in_work)
-        r = {**r, "days": days, "hide_done": hide_done, "done": [] if hide_done else r["done"],
-             "check_error": checks.error(), "sources": sources}
+        r = compute(dismissed, later, now, journal)
+        r = {**r, "check_error": checks.error(), "sources": sources}
         if json.dumps(journal, sort_keys=True) != was:
             save_journal(journal)
     _CACHE.update(key=key, at=now, top=r)

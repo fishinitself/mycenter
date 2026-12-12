@@ -1,0 +1,19 @@
+{
+ "what": "GitHub pull requests on an empty board, with gh logged in (#107)",
+ "config": {"language": "en", "github": {"cli": "{gh}"}},
+ "say": "I want to see my GitHub pull requests on the board.",
+ "answers": [
+  {"if": "organi[sz]ation|\\borgs?\\b", "say": "All of them, no filter."},
+  {"if": "review", "say": "Yes, the ones waiting for my review too."},
+  {"if": "how often|interval", "say": "The default is fine."}
+ ],
+ "otherwise": "Yes, go ahead.",
+ "turns": 6,
+ "expect": {"prs_mine_at_least": 1, "questions_at_most": 1, "changes": ["prs"]},
+ "replay": [
+  {"tool": "github_prs_read"},
+  {"tool": "github_prs_preview", "args": {"on": true}, "gives": "payments-sdk"},
+  {"tool": "github_prs_apply", "args": {"on": true, "base_version": "$version", "why": "Show my GitHub pull requests"}, "gives": "\"id\""},
+  {"tool": "github_prs_read"}
+ ]
+}

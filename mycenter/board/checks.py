@@ -58,7 +58,7 @@ def verdict(ref, sig, about=None):
     with _lock:
         _load()
         v = _cache.get(k)
-        if v is None and about is not None and settings()[0] and k not in _pending:
+        if v is None and about is not None and settings()[0] and k not in _pending and not config.drafting():  # CFG-25
             _pending[k] = about
             _wake.set()
     return {"wants": bool(v["wants"]), "why": v.get("why") or "", "new_task": bool(v.get("new_task"))} if v else None

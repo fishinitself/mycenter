@@ -430,7 +430,7 @@ a.chip:hover { text-decoration: underline; }
 @keyframes slide { 0% { left: -35%; } 100% { left: 100%; } }
 .spin { display: inline-block; animation: spin 1.2s linear infinite; animation-delay: var(--phase, 0ms); }
 @keyframes spin { to { transform: rotate(360deg); } }
-#ibRefresh.spinning { animation: spin .9s linear infinite; pointer-events: none; }  /* every feed is being read again */
+#bCheck.spinning { animation: spin .9s linear infinite; }  /* RAD-19: the sources are being read again */
 .activity { font-size: 12px; color: var(--busy); font-family: ui-monospace, Menlo, monospace; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 /* S — done, ready */
@@ -473,6 +473,9 @@ input, select, textarea { background: var(--card); border: 1px solid var(--line)
 .qclear { position: absolute; right: 4px; top: 50%; transform: translateY(-50%); border: 0; background: none; color: var(--muted); padding: 0 4px; display: none; }
 .qwrap.on .qclear { display: block; } .qwrap.on #q { border-color: var(--busy); }
 #qInfo { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+/* PANE-9: while a search is on, the headings of what it narrows carry its mark */
+body.q-on :is(#nSess, #nTasksQ, #nNeeds, #nRecaps, #nArch)::after { content: " ⌕"; color: var(--busy); }
+.qback { border: 0; background: none; box-shadow: none; padding: 0; font: inherit; color: var(--busy); cursor: pointer; }
 #lTasksQ .pk-row { background: var(--card); border: 1px solid var(--line); margin-bottom: 3px; }
 .empty { color: var(--muted); font-size: 13px; }
 dialog { background: var(--card); color: var(--fg); border: 1px solid var(--line); border-radius: 10px; width: min(640px, calc(100vw - 32px)); }
@@ -842,6 +845,9 @@ input.switch:focus-visible { outline: 2px solid var(--primary); outline-offset: 
 .stest > button, :root[data-theme] .stest > button { background: none; border-color: transparent; box-shadow: none; color: var(--busy); font-size: 12px; padding: 2px 8px; }
 .stest > button:hover, :root[data-theme] .stest > button:hover { background: var(--chip); }
 .s-foot { display: flex; justify-content: flex-end; gap: 8px; padding: 10px 18px; border-top: 1px solid var(--line); }
+.s-foot { align-items: flex-end; }  /* the buttons keep their height beside the difference */
+.s-diff { flex: 1; min-width: 0; max-height: 140px; overflow: auto; font-size: 12px; line-height: 1.4; }  /* CFG-25: what Save does on the board */
+.s-diff .sd-row { padding-left: 10px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 textarea.sjson { min-height: 50vh; font: 12px/1.4 ui-monospace, Menlo, monospace; white-space: pre; }
 .daystrip { flex-basis: 100%; display: flex; align-items: flex-end; gap: 12px; font-size: 12.5px; }
 .dwrap { flex: 1; min-width: 200px; padding-top: 13px; }
@@ -878,7 +884,7 @@ textarea.sjson { min-height: 50vh; font: 12px/1.4 ui-monospace, Menlo, monospace
 
 /* views of the sessions (header switch): big cards, small cards, a list; the "Radar" column can be hidden */
 .viewsw { display: inline-flex; gap: 1px; flex: none; }
-header > #bPanes { margin-left: auto; }  /* the views went to the sessions' title row (PANE-7): the header's buttons keep to the right */
+header > #bCheck { margin-left: auto; }  /* the views went to the sessions' title row (PANE-7): the header's buttons keep to the right */
 .viewsw.compact button:not(.on) { display: none; }  /* PANE-7: a narrow sessions column: the view in use, its menu the rest */ .viewsw button { background: none; border-color: transparent; color: var(--muted); padding: 5px 7px; }
 .viewsw button:hover { background: var(--chip); color: var(--fg); }
 /* PANE-8: − / + of the mosaic's size and the list's density, beside the kinds; off where they mean nothing */
@@ -951,14 +957,13 @@ main.cols { padding-bottom: 8px; }
 /* folded cards keep one height per view, whatever their text: the board does not jump while sessions work */
 #lSess { --card-h: 172px; } :root[data-view="small"] #lSess { --card-h: 148px; } :root[data-view="huge"] #lSess { --card-h: 238px; }  /* CARD-1, CARD-2: head, You, Now in 2/3/6 lines, summary */
 #lSess > .card:not(.open):not(.size-XS):not(.op-card) { height: var(--card-h); }
-#lSess > .card:not(.open):not(.size-XS) > :not(.text) { flex: none; }  /* only the texts give way */
+#lSess > .card:not(.open):not(.size-XS) > :not(.text):not(.feed) { flex: none; }  /* only the texts and the feed give way */
 /* CARD-2: "Now" takes the folded card's free room, not a fixed count of lines */
 #lSess > .card:not(.open):not(.size-XS) > .now { flex: 1 1 0; min-height: 19px; max-height: none; }
 #lSess { padding-block: 8px; }  /* room for the current tab's frame, which is drawn outside the card (clear of "+ session" above) */
 /* CARD-2: "Fill the screen": the columns and the height are the board's count (fitCards); a low card keeps its head first */
 :root[data-view="fit"] #lSess { grid-template-columns: repeat(var(--fit-cols, 3), minmax(0, 1fr)); gap: 10px; }
 .card.v-fit .tog { display: none; }
-#lSess[data-fit="you"] > .card.v-fit > .now, #lSess[data-fit="you"] > .card.v-fit > .you-wrap > .prev-turn { display: none; }
 #lSess[data-fit="sum"] > .card.v-fit > :not(.top):not(.sumline):not(.progress):not(.cfg-mark) { display: none; }
 #lSess[data-fit="head"] > .card.v-fit > :not(.top):not(.progress):not(.cfg-mark) { display: none; }
 #lSess[data-fit="head"] > .card.v-fit { justify-content: center; } #lSess[data-fit="head"] > .card.v-fit > .top { flex-wrap: wrap; row-gap: 2px; }  /* the head alone: the name, the state under it */
@@ -1025,7 +1030,8 @@ main.cols { padding-bottom: 8px; }
 .rs-now::after { content: ""; flex: 1; height: 1px; background: var(--fg); opacity: .35; }
 .rs-now::before { width: 9px; height: 9px; left: -14px; top: calc(50% - 4.5px); border-radius: 50%; background: var(--fg); }
 .rs-row { position: relative; padding: 1px 6px; border-radius: 5px; cursor: pointer; min-width: 0; }
-.rs-row:hover, .rs-row.on { background: var(--chip); }
+.rs-row:hover, .rs-row.on, .rs-row:focus-visible { background: var(--chip); }
+.rs-row:focus-visible, .tr-row:focus-visible { outline: 2px solid var(--primary); outline-offset: -2px; }  /* #88 */
 .rs-l1 { display: flex; gap: 6px; align-items: baseline; font-size: 12.5px; line-height: 20px; min-width: 0; }
 .rs-dot { position: absolute; left: -13px; top: 7px; width: 7px; height: 7px; border-radius: 50%; background: var(--k); }
 .rs-l1 .ib-ic { color: var(--k); }
@@ -1042,10 +1048,27 @@ a.rs-title:hover { text-decoration: underline; }
 .rs-why-act { color: var(--k); font-size: 10.5px; font-weight: 600; text-transform: uppercase; letter-spacing: .06em; margin-bottom: 2px; }
 .rs-why-act svg.ic { width: 11px; height: 11px; vertical-align: -1px; }
 .rs-menu .rs-why + .cm-head { padding-top: 0; }
+/* #145: the object in two short parts: its title, then who and why, each cut at two lines */
+.rs-what-t { color: var(--fg); font-weight: 600; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.rs-what-m .news { color: var(--busy); } .rs-what-m .lbl { color: var(--muted); }
+.rs-what-m { color: var(--fg); } .rs-what-m .key { color: var(--muted); }
+.rs-menu .rs-why-next { display: flex; gap: 5px; align-items: baseline; margin-top: 3px; color: var(--muted); }
+.rs-menu .rs-why-next svg.ic { width: 11px; height: 11px; flex: none; }
+.cm-menu button:focus:not(:focus-visible) { outline: none; }
+.rs-what-m { margin-top: 2px; padding-left: 9px; text-indent: -9px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+/* a session in one line: go there, and Hand over at its end */
+.cm-menu .cm-ses { display: flex; align-items: center; gap: 6px; padding-right: 6px; }
+.cm-menu .cm-ses .cm-item { flex: 1; min-width: 0; }
+.cm-menu .cm-ses .cm-pick { flex: none; white-space: nowrap; }
 /* RAD-10d: the legend: each action; a click shows only it, as in Grafana and the map's legend */
 .rs-legend { display: flex; flex-wrap: wrap; gap: 0 2px; margin: 8px 0 0; padding-top: 6px; border-top: 1px solid var(--line); }
 .rs-legend:empty { display: none; }
 /* RAD-10d, RAD-12: a filter left on, and nothing new but something waiting long: one line above the strip */
+.rs-suggest { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; margin: 0 0 6px; padding: 4px 8px; font-size: 12.5px;
+  border-left: 2px solid var(--primary); background: color-mix(in srgb, var(--primary) 6%, transparent); border-radius: 4px; }
+.rs-suggest .sg-eff { color: var(--muted); }
+.rs-suggest .link { background: none; border: 0; padding: 0; color: var(--primary); font: inherit; cursor: pointer; }
+.rs-suggest .sg-no { color: var(--muted); }
 .rs-filter, .rs-nonew { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; margin: 0 0 6px; font-size: 12.5px; color: var(--muted); }
 .rs-filter > span:first-child { color: var(--fg); }
 .rs-filter .link, .rs-nonew .link { background: none; border: 0; padding: 0; color: var(--primary); font: inherit; cursor: pointer; }
@@ -1134,17 +1157,47 @@ a.rs-title:hover { text-decoration: underline; }
 .colinbox.sized { height: calc(100vh - var(--hdr, 90px) - 16px); }
 .pane.sized > .ibscroll, .pane.fill > .ibscroll { flex: 1 1 auto; max-height: none; min-height: 0; }
 :root.row-drag, :root.row-drag * { cursor: row-resize !important; user-select: none !important; }
-.rc { padding: 4px 2px; }
-.rc-item { border-left: 3px solid var(--line); padding: 4px 8px; margin: 0 0 6px; border-radius: 4px; cursor: pointer; font-size: 12.5px; line-height: 1.35; }
-.rc-item:hover { background: var(--chip); }
+/* REC-3: the recaps look as the session cards do: no box around them, each a card of its own (its fill, frame, shadow,
+   corners, the session's color on its left; blurred behind in Aurora and Dawn); under the mouse its frame takes the
+   cards' hover color. The pane's scroll keeps room for the current tab's frame, drawn outside the recap as on a card */
+:root .p-recaps > .rcscroll.ibscroll { background: transparent; backdrop-filter: none; box-shadow: none; border: 0; border-radius: 0; padding: 8px 8px; }
+.rc { padding: 0; }
+.rc-item { position: relative; background: var(--card); box-shadow: var(--shadow); border: 1px solid var(--line); border-left: 5px solid var(--line); border-radius: 8px;
+  padding: 8px 10px; margin: 0 0 10px; cursor: pointer; font-size: 12.5px; line-height: 1.35; }
+.rc-item:hover { border-color: color-mix(in srgb, var(--busy) 55%, var(--line)); }
+:root[data-theme="aurora"] .rc-item, :root[data-theme="dawn"] .rc-item { backdrop-filter: blur(12px); }
 .rc-item.gone { opacity: .6; }
+/* REC-8: the recap of the terminal's current tab, framed as its card; while the terminal is in front the other recaps
+   fade and the page shows through them, as the other cards do (back to normal under the mouse) */
+.rc-item.front { outline: 4px solid var(--busy); outline-offset: 2px; box-shadow: 0 0 18px color-mix(in srgb, var(--busy) 45%, transparent); }
+.rc-item.front.bg { outline: 3px solid color-mix(in srgb, var(--busy) 70%, transparent); box-shadow: var(--shadow); }
+#lRecaps > .rc-item { transition: opacity .2s, filter .2s; }
+#lRecaps:has(> .rc-item.front:not(.bg)) > .rc-item:not(.front):not(:hover) { opacity: .5; filter: saturate(.6); }
 .rc-top { display: flex; gap: 8px; align-items: baseline; }
 .rc-name { font-weight: 600; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; }
 .rc-age { color: var(--muted); font-size: 11.5px; flex: none; }
 .rc-more { flex: none; font-size: 11px; padding: 0 5px; line-height: 16px; border-radius: 8px; }
 .rc-l { color: var(--fg); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }  /* REC-1: one line each, cut with …; the whole in its tip */
-.rc-earlier { margin-top: 4px; padding-top: 4px; border-top: 1px dashed var(--line); cursor: default; }
-.rc-e { color: var(--muted); font-size: 12px; } .rc-at { font-variant-numeric: tabular-nums; }
+/* #95: what is next in two lines; an open entry has its lines whole */
+.rc-l.rcNext, .recap .rcp-l.rcNext { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.rc-item.open .rc-l { white-space: normal; display: block; -webkit-line-clamp: unset; }
+/* #95: a narrow card: the state under the name, so neither cuts the other */
+#lSess > .card:not(.v-list) { container-type: inline-size; }
+@container (max-width: 360px) {
+  .top { flex-wrap: wrap; row-gap: 1px; } .top .name { flex: 1 1 calc(100% - 60px); min-width: 0; }
+  .top > .state { order: 10; flex: 0 0 100%; max-width: none; margin-left: 0; padding-left: 22px; font-size: 11.5px; text-align: left; }
+}
+.rc-earlier { margin-top: 4px; padding-top: 4px; border-top: 1px dashed var(--line); }
+/* REC-4: the earlier steps as a time line: the times in a column of their own, each step a line cut with … (the
+   whole in its tip), as the recap's own lines */
+.rc-earlier { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 2px 8px; }
+.rc-fold { grid-column: 1 / -1; justify-self: start; display: flex; align-items: center; gap: 5px; font-size: 11.5px; color: var(--muted); cursor: pointer; }
+:root .rc-fold { border: 0 !important; box-shadow: none !important; background: none !important; padding: 1px 4px 1px 0; }
+:root .rc-fold:hover { color: var(--fg); }
+.rc-fold .n { opacity: .7; } .rc-ar { width: 10px; }
+.rc-e { display: contents; color: var(--muted); font-size: 12px; }
+.rc-at { font-variant-numeric: tabular-nums; white-space: nowrap; opacity: .8; }
+.rc-d { color: color-mix(in srgb, var(--fg) 78%, transparent); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .rs-lg { display: inline-flex; align-items: center; gap: 5px; border: 0; background: none; box-shadow: none; color: var(--muted); font-size: 11.5px; padding: 2px 6px; border-radius: 6px; cursor: pointer; }
 .rs-lg:hover { background: var(--btnh); color: var(--fg); }
 .rs-lg .ib-ic { color: var(--k); } .rs-lg .n { color: var(--fg); font-weight: 600; }
@@ -1316,19 +1369,22 @@ a.rs-title:hover { text-decoration: underline; }
 .cm-menu .cm-pick:hover { background: color-mix(in srgb, var(--primary) 18%, transparent); }
 /* CARD-14, RAD-11g: a click goes to the session; the menu is a right click or the ⋯ that shows on hover */
 .card .card-dots, .rs-row .rs-dots { opacity: 0; transition: opacity .12s; }
-.card:hover .card-dots, .rs-row:hover .rs-dots, .card-dots.on, .rs-dots.on { opacity: 1; }
+.card:hover .card-dots, .rs-row:hover .rs-dots, .rs-row:focus-visible .rs-dots, .card-dots.on, .rs-dots.on, .card-dots:focus-visible, .rs-dots:focus-visible, .rs-row.on .rs-dots { opacity: 1; }
 .card .card-dots { position: absolute; top: 0; right: 16px; z-index: 2; font-size: 18px; line-height: 10px; height: 14px; padding: 0 12px 3px;
   background: var(--chip); border: 1px solid var(--line); border-top: 0; border-radius: 0 0 8px 8px; color: var(--fg); }
 .card .card-dots:hover { color: var(--fg); }
 /* the row's ⋯ takes no room of its own: on hover it stands where the age is, so the age reaches the panel's edge */
 .rs-row .rs-dots { position: absolute; right: 4px; top: 1px; height: 20px; font-size: 13px; line-height: 1; padding: 0 3px; }
-.rs-row:hover .ib-age, .rs-row:has(.rs-dots.on) .ib-age { visibility: hidden; }
-/* RAD-11g: where the click goes, on the row under the pointer: in the age's place, left of its ⋯; the title gives way */
-.rs-row .rs-to { display: none; flex: 0 1 auto; max-width: 50%; margin-right: 20px; font-size: 11.5px; white-space: nowrap; overflow: hidden;
-  text-overflow: ellipsis; color: var(--primary); }
+.rs-row:hover .ib-age, .rs-row:focus-visible .ib-age, .rs-row.on .ib-age, .rs-row:has(.rs-dots:focus-visible) .ib-age { visibility: hidden; }
+/* RAD-11g, RAD-11h: where the click goes, on the row under the pointer: over the title's end and the age, left of its ⋯;
+   nothing in the row moves for it */
+.rs-row .rs-hover { display: none; position: absolute; right: 26px; top: 1px; max-width: 70%; align-items: center; gap: 6px; line-height: 20px; }
+.rs-row:hover .rs-hover, .rs-row:focus-visible .rs-hover, .rs-row:has(.rs-hand:focus-visible) .rs-hover { display: flex; }
+.rs-row .rs-to { pointer-events: none; min-width: 0; font-size: 11.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--primary); }
+.rs-row:is(:hover, :focus-visible) .rs-title { -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - var(--to, -14px) - 14px), transparent calc(100% - var(--to, -14px)));
+  mask-image: linear-gradient(90deg, #000 calc(100% - var(--to, -14px) - 14px), transparent calc(100% - var(--to, -14px))); }
+.rs-row:is(:hover, :focus-visible):has(.rs-hover > *) .rs-title ~ .rs-ses { visibility: hidden; }
 .rs-row .rs-to.unsure { color: var(--muted); }
-.rs-row:hover .rs-to { display: block; }
-.rs-row:hover .ib-age:has(~ .rs-to) { display: none; }
 .cm-menu .cm-colors .sw { width: 16px; height: 16px; border-radius: 50%; border: 2px solid transparent; cursor: pointer; padding: 0; }
 .cm-menu .cm-colors .sw.on { border-color: var(--fg); }
 .ask-dlg { min-width: 360px; } .ask-dlg input { width: 100%; margin: 6px 0 10px; }
@@ -1346,7 +1402,6 @@ a.rs-title:hover { text-decoration: underline; }
 .card .you.multi { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; overflow: hidden; }  /* "You" leads its first line */
 .card .you.multi .lbl, .card .you.multi .you-t { display: inline; white-space: normal; }
 .card .you.multi .lbl { margin-right: 6px; }
-#lSess > .card:not(.open) > .recap ~ .you.multi, #lSess > .card:not(.open) > .recap ~ .you-wrap:has(.you.multi) { flex: none; }  /* whole lines: fitYou */
 /* CARD-4: what a short reply answered, as in the terminal: Claude's last words of the turn before, faded, above "You" */
 .card .prev-turn { font-size: 12px; line-height: 17px; color: var(--muted); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .card .now { font-size: 13px; line-height: 19px; max-height: calc(var(--lines, 3) * 19px); overflow: hidden; word-break: break-word; }
@@ -1530,20 +1585,27 @@ a.rs-title:hover { text-decoration: underline; }
 .rs-tail-h { display: flex; align-items: center; gap: 6px; width: 100%; border: 0; background: none; box-shadow: none; padding: 3px 4px; border-radius: 5px;
   color: var(--muted); font-size: 12px; text-align: left; cursor: pointer; }
 .rs-tail-h:hover { background: var(--chip); color: var(--fg); }
-.rs-tail-h .n { color: var(--fg); font-weight: 600; } .rs-tail-ar { width: 10px; }
+.rs-tail-h .n { color: var(--fg); font-weight: 600; } .rs-tail-ar { width: 12px; font-size: 13px; line-height: 1; }
 .rs-tails { margin-top: 8px; padding-top: 6px; border-top: 1px solid var(--line); }
-.rs-tail .rs-row { padding-left: 18px; }
-.rs-tail .rs-dot { left: 4px; }
+.rs-tail-rows { margin: 0 0 6px 10px; padding-left: 4px; border-left: 1px solid var(--line); }  /* RAD-12: its rows hang under it */
+.rs-tail-rows .rs-row { padding-left: 14px; }
+.rs-tail-rows .rs-dot { left: 2px; }
+.rs-tail-hrow { display: flex; align-items: center; gap: 4px; }
+.rs-tail-hrow > .rs-tail-h { flex: 1; min-width: 0; }
+.rs-tail-name { text-transform: uppercase; letter-spacing: .06em; font-size: 10.5px; font-weight: 600; }
+.rs-tail-h .n { font-size: 10.5px; padding: 0 6px; border-radius: 8px; background: var(--chip); line-height: 16px; }
+.rs-tail-i { flex: none; width: 16px; height: 16px; border-radius: 50%; border: 1px solid var(--line); color: var(--muted); font: italic 600 10px/14px Georgia, serif;
+  text-align: center; cursor: help; opacity: .55; user-select: none; }
+.rs-tail-hrow:hover .rs-tail-i, .rs-tail-i:focus-visible, .rs-tail-i.on { opacity: 1; } .rs-tail-i:hover, .rs-tail-i.on { color: var(--fg); border-color: var(--muted); }
 /* the tails' heads and the legend are plain text buttons in every theme (a theme's button style is not theirs) */
 :root .rs-tail-h, :root .rs-lg { border: 0 !important; box-shadow: none !important; background: none !important; border-radius: 5px !important; }
 :root .rs-tail-h:hover, :root .rs-lg:hover { background: var(--chip) !important; }
-.rs-tail-how { margin: 0 4px 4px 22px; font-size: 11.5px; line-height: 1.35; color: var(--muted); }  /* how rows come into an open tail */
+.rs-tail-how { margin: 0 4px 6px 20px; font-size: 11.5px; line-height: 1.35; color: var(--muted); }  /* how rows come into an open tail */
 .mo-br { display: inline-flex; gap: 4px; align-items: center; min-width: 0; }  /* a branch on the map: its chip and its builds' state */
 .sl-b.sl-br { flex: 0 1 auto; min-width: 2.2em; max-width: 14em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }  /* a branch gives way first: the builds' mark stays */
 .at-pointer { position: fixed; width: 0; height: 0; pointer-events: none; }  /* where a card's menu opens: the click */
 .arch-more { grid-column: 1 / -1; justify-self: center; margin: 6px 0; }  /* the archive's next hundred */
 /* RAD-2 review_again: a review that came back to me */
-.rs-row .rs-again { flex: none; color: var(--me); font-weight: 700; font-size: 12px; margin-left: 2px; }
 /* S-15: tasks that did not reach their session: a mark in the warning color, a button */
 .al.al-strand { border: 0; background: none; padding: 0 2px; font: inherit; color: var(--me); cursor: pointer; display: inline-flex; align-items: center; gap: 2px; }
 .al.al-strand .ic { width: 13px; height: 13px; }
@@ -1590,3 +1652,55 @@ a.rs-title:hover { text-decoration: underline; }
 .cn-over .mini { position: relative; }
 .cn-later { position: relative; font-size: 12.5px; color: var(--muted); text-align: center; }
 @media (prefers-reduced-motion: reduce) { .cn-sk i, .cn-spin { animation: none; } }
+/* RAD-11g, PANE-3: "Hand over": the task goes only on it (or a ⌘-click); done, a quiet ✓ until the row has news */
+:root .rs-hand { flex: none; padding: 0 7px; height: 18px; line-height: 16px; font-size: 11.5px; border-radius: 9px; border: 1px solid var(--primary) !important;
+  background: none !important; box-shadow: none !important; color: var(--primary); cursor: pointer; }
+:root .rs-hand:hover { background: color-mix(in srgb, var(--primary) 16%, transparent) !important; }
+.rs-handed { flex: none; font-size: 11.5px; color: var(--muted); }
+.tr-t { display: flex; gap: 6px; align-items: baseline; }
+.tr-row .rs-hand { visibility: hidden; } .tr-row:hover .rs-hand, .tr-row:focus-visible .rs-hand, .tr-row .rs-hand:focus-visible { visibility: visible; }
+.cm-k { display: flex; gap: 12px; justify-content: space-between; } .cm-key { color: var(--muted); font-size: 11.5px; flex: none; }
+
+/* #87: why a row its session works on is here all the same; what waits long, beside the count */
+.rs-menu .rs-back { color: var(--busy); }
+#nNeeds .n-long { margin-left: 4px; padding: 0 5px; border: 1px solid var(--line); border-radius: 8px; background: none; color: var(--muted); font: inherit; font-size: 11px; cursor: pointer; }
+#nNeeds .n-long:hover { color: var(--fg); }
+
+/* CARD-34: the dialogue as a feed in a folded card: the newest at the bottom, my last words and Claude's always there,
+   the turns before them in the room left, cut at the top */
+.card > .feed { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; gap: 4px; overflow: hidden; }
+.card > .feed > * { flex: none; min-width: 0; }
+.card > .feed > .fd-old { flex: 1 1 0; min-height: 0; overflow: hidden; display: flex; flex-direction: column; justify-content: flex-end; gap: 4px;
+  -webkit-mask-image: linear-gradient(transparent, #000 18px); mask-image: linear-gradient(transparent, #000 18px); }
+.card > .feed > .fd-old:empty { display: none; }
+.card > .feed.fits > .fd-old { flex: none; -webkit-mask-image: none; mask-image: none; }
+.fd-old > .fd-i { flex: none; font-size: 12px; line-height: 17px; color: var(--muted); display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; word-break: break-word; }
+.fd-old > .fd-u { color: color-mix(in srgb, var(--fg) 62%, transparent); }
+/* #165: Claude's earlier words keep their markdown (a table, code, bold): cut by height, faded at the cut */
+.card > .feed .fd-c.md { display: block; max-height: calc(3 * 17px); overflow: hidden; -webkit-line-clamp: unset;
+  -webkit-mask-image: linear-gradient(#000 calc(100% - 10px), transparent); mask-image: linear-gradient(#000 calc(100% - 10px), transparent); }
+.card > .feed .fd-old > .fd-c.md.whole { max-height: none; -webkit-mask-image: none; mask-image: none; }
+.card > .feed .fd-c.md > * { margin: 0 0 2px; } .card > .feed .fd-c.md p { margin: 0; }
+.card > .feed .fd-c.md .tbl table { font-size: 11px; } .card > .feed .fd-c.md td, .card > .feed .fd-c.md th { padding: 0 6px; }
+.card > .feed .fd-c.md code { font-size: 11px; } .card > .feed .fd-c.md h1, .card > .feed .fd-c.md h2, .card > .feed .fd-c.md h3 { font-size: 12px; margin: 0; }
+.fd-i .lbl { color: var(--muted); font-size: 11px; margin-right: 6px; }
+.card > .feed > .fd-you { -webkit-line-clamp: 2; }
+/* my words apart from Claude's: a tinted line with a bar on the left, as a quote; Claude's are plain text */
+.card > .feed .fd-u, .card > .feed > .fd-you { background: color-mix(in srgb, var(--primary) 13%, transparent); border-left: 2px solid var(--primary);
+  border-radius: 0 4px 4px 0; padding: 1px 6px; }
+.card > .feed .fd-u .lbl, .card > .feed > .fd-you .lbl { display: none; }
+.card > .recap:has(~ .feed) { padding-bottom: 6px; border-bottom: 1px dashed var(--line); }
+.card > .recap.rc-min > :not(.rcTask) { display: none; }
+
+/* S-19: what a new session will be, before it opens; what "Close all" does to each; what "Switch on" did */
+.n-sum { margin-top: 10px; padding: 7px 10px; border-left: 3px solid var(--primary); background: color-mix(in srgb, var(--primary) 9%, transparent); border-radius: 0 6px 6px 0; font-size: 12.5px; line-height: 18px; }
+.n-sum:empty { display: none; }
+.pw-dlg { max-width: 460px; } .pw-g { margin: 8px 0; } .pw-h { font-weight: 600; } .pw-g ul { margin: 4px 0 0; padding-left: 18px; color: var(--muted); max-height: 140px; overflow: auto; }
+.pw-wait .pw-h { color: var(--busy); } .pw-stay .pw-h { color: var(--muted); }
+.powerbar .pb-fail { color: var(--me); } .powerbar .pb-fail .mini-btn { margin-left: 4px; }
+
+/* CARD-30 (#96): following the terminal is a mode; off, the focus is pinned */
+.map-bar .map-follow { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; padding: 2px 9px; border-radius: 12px; }
+.map-bar .map-follow.on { color: var(--busy); border-color: color-mix(in srgb, var(--busy) 50%, var(--line)); }
+/* #96: a meeting on the day's strip is a button: its details, not a join */
+.dbar button.dev { font: inherit; text-align: left; cursor: pointer; }

@@ -97,23 +97,29 @@ function replyTo(s) {
     toast(r.result === "queued" ? t(s.lane === "busy" ? "askBusyFor" : "askQueuedFor", s.name || e.title || t("session")) : t("saved"));
   }));
 }
-// "You": the user's last request, in one line
-// CARD-4: a short reply ("yes", "go on") says nothing by itself: above it, as in the terminal, the end of what Claude
-// said before it, faded; only while Claude's last words are from before that prompt (a turn that has just begun)
-const SHORT_REPLY = 40;
-function prevTurn(e, p) {
-  if (!p || p.length > SHORT_REPLY || !e.last_text || !e.last_prompt_ts || tsSec(e.last_text_ts) >= tsSec(e.last_prompt_ts)) return null;
-  const last = (e.last_text.split(/\n\s*\n/).map(x => x.trim()).filter(Boolean).pop() || "").replace(/[*_\x60#>]/g, "").replace(/\s+/g, " ");
-  return last ? el("div", {class: "prev-turn", title: e.last_text.slice(-1500), text: last.length > 160 ? "…" + last.slice(-160) : last}) : null;
+// CARD-34: the dialogue as a feed: the newest at the bottom; my last words and Claude's last always there (Claude's as
+// "Now" says them, CARD-4, CARD-5), the turns before them above, as far as the card has room (fitFeed)
+function feedTurns(e) {
+  if (e.turns && e.turns.length) return e.turns;
+  const t2 = [e.last_prompt && {who: "you", text: e.last_prompt, ts: e.last_prompt_ts}, e.last_text && {who: "claude", text: e.last_text, ts: e.last_text_ts}].filter(Boolean);
+  return t2.sort((a, b) => tsSec(a.ts) - tsSec(b.ts));
 }
-// CARD-4: Claude's words of this turn (none from before the last prompt): a working card with none yet (it thinks, or a
-// long tool call is still being written) shows what it works on instead: the user's last prompt
-const turnWords = e => (!e.last_prompt_ts || tsSec(e.last_text_ts) >= tsSec(e.last_prompt_ts)) && (e.last_text || "").trim();
-function youLine(s, multi) {  // multi: the prompt in as many lines as the card has room for (a working card's room)
-  const e = s.entry || {}, p = (e.last_prompt || "").replace(/<\/?[a-z][\w-]*(\s[^<>]*)?>/gi, "").replace(/\s+/g, " ").trim();
-  const you = p ? el("div", {class: "you" + (multi ? " multi" : ""), title: p.slice(0, 1500)}, el("span", {class: "lbl", text: t("youLbl")}), el("span", {class: "you-t", text: p.slice(0, multi ? 1200 : 300)})) : null;
-  const prev = you && prevTurn(e, p);
-  return prev ? el("div", {class: "you-wrap"}, prev, you) : you;
+const clean = x => (x || "").replace(/<\/?[a-z][\w-]*(\s[^<>]*)?>/gi, "").trim();
+const plain = x => (x || "").replace(/<\/?[a-z][\w-]*(\s[^<>]*)?>/gi, "").replace(/[*_\x60#>]/g, "").replace(/\s+/g, " ").trim();
+function fdItem(x, cls = "") {
+  return x.who === "you" ? el("div", {class: "fd-i fd-u " + cls}, el("span", {class: "lbl", text: t("youLbl")}), plain(x.text))
+    : el("div", {class: "fd-i fd-c md " + cls}, md(clean(x.text)));  // #165: Claude's words as markdown, as "Now" has them
+}
+function feedBlock(s, lines) {
+  const e = s.entry || {}, turns = feedTurns(e), last = w => turns.map(x => x.who).lastIndexOf(w);
+  const iy = last("you"), ic = last("claude"), said = ic > iy;  // Claude has spoken since my last words
+  const perm = (s.label || {}).code === "permission";
+  const olds = turns.filter((_, i) => i !== iy && i !== ic).filter((x, i, a) => i < a.length);
+  const you = iy >= 0 ? el("div", {class: "you multi fd-you"}, el("span", {class: "lbl", text: t("youLbl")}), el("span", {class: "you-t", text: plain(turns[iy].text).slice(0, 1200)})) : null;
+  // Claude's words before my last ones (a turn that has just begun): above "You", faded, as the terminal has them
+  const prev = !said && ic >= 0 ? el("div", {class: "prev-turn fd-c md fd-prev"}, md(clean(turns[ic].text))) : null;
+  const now = said || s.lane === "busy" || perm || iy < 0 ? nowBlock(s, lines) : null;
+  return el("div", {class: "feed"}, el("div", {class: "fd-old"}, ...olds.map(x => fdItem(x))), prev, you, now);
 }
 function propsLine(s, name) {
   const e = s.entry || {}, bits = [el("span", {text: s.short})];
@@ -160,11 +166,11 @@ function cardMenu(s, anchor) {
     [t("cmReply", agent), () => replyTo(s)],
     [t("cmOnMap"), () => { if (VIEW !== "map") pickView("map"); mapSetFocus("s:" + sid); }],
     VIEW !== "map" && VIEW !== "fit" ? [t(open ? "cmFold" : "cmUnfold"), () => toggle(sid)] : null,
-    "-",  // the card
-    [t("cmNote"), () => askText(t("noteFor"), "", txt => api("/api/note", {sid, text: txt}).then(done("saved")))],
-    term ? [t("cmRename"), () => askText(t("newName"), s.name || "", n => api("/api/props", {sid, name: n}).then(done("renamed")))] : null,
+    "-",  // the card (#145: its small edits in one line)
+    menuRow(t("cmEdit"), [[t("cmNotePick"), () => askText(t("noteFor"), "", txt => api("/api/note", {sid, text: txt}).then(done("saved")))],
+      term ? [t("cmRenamePick"), () => askText(t("newName"), s.name || "", n => api("/api/props", {sid, name: n}).then(done("renamed")))] : null,
+      [t("cmLinkPick"), () => askText(t("linkPh"), "", k => api("/api/link", {sid, key: k}).then(done("saved")))]]),
     term ? colors : null,
-    [t("cmLink"), () => askText(t("linkPh"), "", k => api("/api/link", {sid, key: k}).then(done("saved")))],
     [t("cmProps"), () => openProps(s)],
     "-",  // out of sight: snooze in one line (M-9), close
     s.snooze ? menuRow(t("snoozedUntil", hm), [[t("cmWake"), snooze("off")]])
@@ -369,13 +375,12 @@ function liveCard(s) {
   const ct = {...s, tree: carriedTree(s)};  // CARD-11: its PRs, questions and mails are nodes of its tree
   if (!open) {  // CARD-1, CARD-2: the head, "You", "Now" in the view's lines, the summary line: one height for all
     const lines = {small: 2, big: 3, huge: 6}[view] || 3, rc = RECAPS.get(e.id), cls = view === "huge" ? "v-huge" : view === "small" ? "v-small" : view === "fit" ? "v-fit" : "";
-    if (!rc) return sessCard(s, [top, youLine(s), nowBlock(s, lines), ownLine(ct)], color, isFront, cls);
+    if (!rc) return sessCard(s, [top, feedBlock(s, lines), ownLine(ct)], color, isFront, cls);
     // REC-5: the recap on top; a card that waits for me: the question under it, as room allows; Claude's words under the
     // recap as room allows
     // REC-5: a waiting card: the question at the bottom, the words before it (the options to choose from) above it
-    const parts = s.lane === "me" ? [recapBlock(s, rc), view === "huge" ? youLine(s) : null, nowBlock(s, lines)]
-      : view === "small" ? [recapBlock(s, rc), s.lane === "busy" ? nowBlock(s, 1) : null]
-      : [recapBlock(s, rc), view === "huge" || (s.lane === "busy" && !turnWords(e)) ? youLine(s, view !== "huge") : null, nowBlock(s, view === "huge" ? 3 : 1)];
+    // CARD-34: under it the feed, my last words and Claude's always (the recap gives way to them, fitFeed)
+    const parts = [recapBlock(s, rc), feedBlock(s, lines)];
     if (view === "small") {  // CARD-9: no summary line; its signals in the state line
       const sg = sigLine(ct), st = top.querySelector(".state");
       if (sg && st) { const w = el("div", {class: "stline"}); st.before(w); w.append(st, sg); }  // the state's own text ticks, so beside it
@@ -448,6 +453,7 @@ let AT_POINTER = null;
 function atPointer(ev) {
   if (!AT_POINTER) { AT_POINTER = el("span", {class: "at-pointer"}); document.body.append(AT_POINTER); }
   AT_POINTER.style.left = ev.clientX + "px"; AT_POINTER.style.top = ev.clientY + "px";
+  AT_POINTER.under = ev.target;
   return AT_POINTER;
 }
 function cardClick(go) {  // selecting text is not a click; a link, a button and a node do their own (CARD-14)
@@ -455,7 +461,7 @@ function cardClick(go) {  // selecting text is not a click; a link, a button and
     if (ev.target.closest("a, button, .tog, .chips, .sumline, .otree, details, summary, input, select, textarea")) return;
     if (String(getSelection())) return;
     go(ev);
-    if ($("q").value.trim()) setTimeout(clearSearch);
+    if ($("q").value.trim()) setTimeout(searchDone);
   };
 }
 function archCard(e) {

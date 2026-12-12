@@ -206,6 +206,10 @@ def review(pr, me, bots=()):
         others = [{"who": r["name"], "state": r["state"]} for r in pr["reviewers"]
                   if r["login"] not in (me, pr.get("author")) and r["state"] in ("approved", "changes")
                   and not any(b.search(r["login"] or "") for b in bots)]
+        # RAD-2: a reviewer who has written in it (a comment, a review summary) is on it too, approval or not
+        names, on = {r["login"]: r["name"] for r in pr["reviewers"]}, {o["who"] for o in others}
+        others += [{"who": names.get(x, x), "state": "commented"} for x in pr.get("commented") or []
+                   if x not in (me, pr.get("author")) and names.get(x, x) not in on and not any(b.search(x or "") for b in bots)]
         if others:
             reasons.append({"code": "others_review", "who": [o["who"] for o in others], "states": others})
         elif not mine:

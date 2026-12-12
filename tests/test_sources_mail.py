@@ -77,7 +77,7 @@ class Mail(unittest.TestCase):
         mail.poll()
         s = mail.snapshot()
         self.assertEqual(sorted(i["id"] for i in s["items"]), ["a1", "b1"])
-        self.assertEqual(s["errors"], ["unreachable"])
+        self.assertEqual(s["errors"], ["b: unreachable"])  # several boxes: whose it is (CFG-28)
 
     def test_a_box_left_out(self):  # MAIL-1: "read_mail": false leaves a box's mail out
         mailboxes.boxes = self.real[0]

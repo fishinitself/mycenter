@@ -22,6 +22,38 @@ class Feeds(unittest.TestCase):
         f.refresh_soon()
         self.assertEqual((hits, f._wake.is_set()), ([1], True))
 
+    def test_read_start_is_kept(self):  # RAD-19: a check waits for a read that began after it, failed or not
+        import time
+        from unittest import mock
+        from mycenter.sources import feed
+
+        class Stop(Exception):
+            pass
+
+        def stop(_):
+            raise Stop
+
+        for fail in (False, True):
+            def poll():
+                if fail:
+                    raise RuntimeError("down")
+            f = feed.Feed("t", poll=poll, enabled=lambda: True, snapshot=dict, rules=dict, interval=60)
+            self.assertEqual(f.began, 0)
+            f._wake.wait = stop  # type: ignore[method-assign]
+            t0 = time.time()
+            with self.assertRaises(Stop), mock.patch.object(feed.traceback, "print_exc"):
+                f.loop()
+            self.assertGreaterEqual(f.began, t0)
+
+    def test_status_says_fresh_since(self):  # CFG-22: whether a feed's last read began after a given time
+        from unittest import mock
+        from mycenter.sources import feed
+        f = feed.Feed("t", poll=lambda: None, enabled=lambda: True, snapshot=lambda: {"ts": 9}, rules=dict, interval=60)
+        f.began = 100.0
+        with mock.patch.object(feed, "_feeds", [f]):
+            self.assertNotIn("fresh", feed.status()["t"])
+            self.assertEqual((feed.status(99)["t"]["fresh"], feed.status(101)["t"]["fresh"]), (True, False))
+
     def test_registry(self):
         from mycenter.sources import feed, issues, linear, lists, mail, meetings, prs, questions, slack  # noqa: F401 (registering)
         # every feed module imported, so the set does not depend on what other tests imported before;

@@ -12,26 +12,50 @@ class Due(unittest.TestCase):
         now = 10_000
         self.assertTrue(recaps.due("a", "s1", False, now, {}))                                  # never recapped
         self.assertFalse(recaps.due("a", "s1", True, now, {}))                                  # still working
-        c = {"a": {"sig": "s1", "at": now - 10, "waits": "user"}}
+        c = {"a": {"sig": "s1", "at": now - 10, "waits": "other"}}
         self.assertFalse(recaps.due("a", "s1", False, now, c))                                  # nothing new
         self.assertFalse(recaps.due("a", "s2", False, now, c))                                  # new, but too soon
         self.assertTrue(recaps.due("a", "s2", False, now + recaps.GAP, c))                       # new, and time
         self.assertTrue(recaps.due("a", "s1", False, now, {"a": {"sig": "s1", "at": now}}))     # a recap with no "waits": again
+        asked = {"a": {"sig": "s1", "at": now - 10, "waits": "other"}}
+        self.assertFalse(recaps.due("a", "s2", False, now, asked))                                # waits for someone else: the gap holds
+        asked["a"]["waits"] = "user"
+        self.assertTrue(recaps.due("a", "s2", False, now, asked))                                 # it waited for me, I answered: at once
+        self.assertFalse(recaps.due("a", "s1", False, now, asked))                                # ... but only with something new
+        self.assertFalse(recaps.due("a", "s2", True, now, asked))                                 # ... and once its turn has ended
 
 
 class Tail(unittest.TestCase):
-    """REC-2: the model reads my prompts and the session's texts, not tools nor side chains."""
+    """REC-2: the model reads my prompts, the session's texts and what its tools did in its own words: no commands, no
+    results, no side chains."""
+    def read(self, recs):
+        with tempfile.NamedTemporaryFile("w", suffix=".jsonl", delete=False) as f:
+            f.write("\n".join(json.dumps(r) for r in recs))
+        try:
+            return recaps.tail(f.name)
+        finally:
+            os.remove(f.name)
+
+    def test_work_without_words(self):
+        def tool(name, **inp):
+            return {"type": "assistant", "message": {"content": [{"type": "tool_use", "id": name, "name": name, "input": inp}]}}
+        text = self.read([{"type": "user", "message": {"content": "fix it"}},
+                          tool("Read", file_path="/x/secret.py"), tool("Bash", command="run --key k1", description="Run the tests"),
+                          tool("Bash", command="run --key k1", description="Run the tests"), tool("Edit", file_path="/x/a.py", new_string="body"),
+                          {"type": "user", "message": {"content": [{"type": "tool_result", "tool_use_id": "Edit", "content": "secret output"}]}},
+                          {"type": "assistant", "message": {"content": [{"type": "text", "text": "Passes."}]}},
+                          tool("Write", file_path="/x/Edit"), tool("Edit", file_path="/x/b.py"), tool("Bash", command="gh pr create", description="Open the PR")])
+        self.assertEqual(text, "User: fix it\n\nClaude did: Run the tests; Edit a.py\n\nClaude: Passes.\n\nClaude did: Edit b.py\n\n"
+                         "Claude is doing now, not finished: Write Edit; Open the PR")
+        long = recaps._did_line([(i, f"step {i}") for i in range(500)])
+        self.assertTrue(len(long) < 900 and long.endswith("step 499"))  # a long work: its latest
+
     def test_reads(self):
         recs = [{"type": "user", "message": {"content": "fix the radar click"}},
                 {"type": "assistant", "message": {"content": [{"type": "text", "text": "Done, PR 407."}, {"type": "tool_use", "name": "Bash"}]}},
                 {"type": "user", "message": {"content": [{"type": "tool_result", "content": "secret output"}]}},
                 {"type": "assistant", "isSidechain": True, "message": {"content": [{"type": "text", "text": "agent words"}]}}]
-        with tempfile.NamedTemporaryFile("w", suffix=".jsonl", delete=False) as f:
-            f.write("\n".join(json.dumps(r) for r in recs))
-        try:
-            text = recaps.tail(f.name)
-        finally:
-            os.remove(f.name)
+        text = self.read(recs)
         self.assertEqual(text, "User: fix the radar click\n\nClaude: Done, PR 407.")
 
 
@@ -73,6 +97,28 @@ class Feed(unittest.TestCase):
         self.assertEqual((got[0]["done"], [y["done"] for y in got[0]["earlier"]]), ("feed", ["PR 407"]))  # its earlier step kept
         self.assertIn("Its last recap", recaps.prompt([({"first": "x", "text": "y"}, recaps._cache["a"])], "English"))
 
+    def test_one_step_once(self):
+        """REC-4: a recap that says the same was done is not a new step; all the steps kept are shown."""
+        def say(done, next_="n"):
+            recaps._pending["a"] = {"sig": next_, "path": "p", "first": "", "name": "A"}
+            self.run_with(json.dumps({"items": [{"id": 1, "task": "t", "done": done, "next": next_, "waits": "none"}]}))
+        say("Tests pass.", "ask"); first = recaps._feed[-1]["at"]
+        recaps._feed.append({"sid": "b", "name": "B", "task": "", "done": "Tests pass.", "next": "", "at": first})
+        say("tests  pass", "open the PR")
+        self.assertEqual([x["sid"] for x in recaps._feed], ["b", "a"])  # in place of the last one, on top
+        got = recaps.items([])[0]
+        self.assertEqual((got["next"], got["earlier"], got["since"]), ("open the PR", [], first))
+        for i in range(12):
+            say(f"step {i}")
+        self.assertEqual(len(recaps.items([])[0]["earlier"]), 12)  # no limit of its own
+        self.assertEqual(recaps.items([])[0]["earlier"][-1]["at"], first)
+        say("step 3"); self.assertEqual(recaps.items([])[0]["earlier"][0]["done"], "step 11")  # said long ago, not last: a step
+        # repeats kept from before: shown once, at the time of the first
+        now = time.time()
+        recaps._feed[:] = [{"sid": "a", "done": d, "at": now - 100 + i} for i, d in enumerate(["x", "x", "y", "y", "z", "z"])]
+        got = recaps.items([])[0]
+        self.assertEqual((got["done"], [(y["done"], round(y["at"] - now)) for y in got["earlier"]]), ("z", [("y", -98), ("x", -100)]))
+
     def test_waits(self):
         """REC-6: whom the session waits for comes with the recap; anything else is no word."""
         recaps._pending.update({"a": {"sig": "1", "path": "p", "first": "", "name": ""}, "b": {"sig": "1", "path": "q", "first": "", "name": ""}})
@@ -82,13 +128,18 @@ class Feed(unittest.TestCase):
         self.assertEqual((recaps._cache["a"]["waits"], recaps._cache["b"]["waits"]), ("other", ""))
 
     def test_in_work(self):
-        """REC-7: in work while the recap is fresh and says it waits for someone else or nothing."""
+        """REC-7: in work while the session lives and its recap said whom it waits for, whoever (me too: the session in
+        Your turn says so); its own words since do not take it out (#146)."""
         recaps._cache.update({"a": {"sig": "1", "waits": "other"}, "b": {"sig": "1", "waits": "user"}, "c": {"sig": "1", "waits": "none"}})
         recaps._live_sig.update({"a": "1", "b": "1", "c": "2"})
         try:
-            self.assertEqual([recaps.in_work(x) for x in "abcd"], [True, False, False, False])
+            self.assertEqual([recaps.in_work(x) for x in "abcd"], [True, True, True, False])  # c said something since: still; d has none
+            recaps._cache["b"]["waits"] = ""  # a recap that did not say whom it waits for
+            self.assertFalse(recaps.in_work("b"))
             recaps._cache["a"]["at"] = 100
             self.assertEqual((recaps.in_work("a", 90), recaps.in_work("a", 110)), (True, False))  # news after the recap: not in work
+            recaps._live_sig.pop("a")
+            self.assertFalse(recaps.in_work("a"))  # the session is gone
         finally:
             for x in "abc":
                 recaps._live_sig.pop(x, None)
@@ -220,3 +271,88 @@ class CloseWithoutWaiting(unittest.TestCase):
     def test_nothing_to_keep(self):
         self.assertEqual(self.ops.note_text({}, "ru"), "")
         self.assertEqual(self.ops.note_text({"left": "PR"}, "ru"), "Дальше: PR")
+
+
+class ClosedOutsideTheBoard(unittest.TestCase):
+    """S-18: a terminal session closed outside the board gets the note Close would give, once it has been gone a while;
+    not when the board closed it, not when noted since its last activity, not at the board's first look."""
+    def setUp(self):
+        from mycenter.board import sessionops
+        self.ops = sessionops
+        for d in (sessionops._notes, sessionops._closed_here, sessionops._seen, sessionops._gone_at):
+            d.clear()
+        sessionops._seeded["done"] = False
+        while not sessionops._jobs.empty():
+            sessionops._jobs.get()
+
+    @staticmethod
+    def live(*sids, last="2026-12-08T10:00:00Z"):
+        return {sid: {"tty": "/dev/" + sid, "pid": 1, "status": "idle", "entry": {"id": sid, "last_ts": last}} for sid in sids}
+
+    def watch(self, live, now, notes=None):
+        with mock.patch.object(self.ops.actions, "load_state", return_value={"notes": notes or {}}):
+            return self.ops.watch_gone(live, now=now, start=False)
+
+    def test_gone_a_while_then_noted(self):
+        self.assertEqual(self.watch(self.live("a", "b"), 1000), [])      # the first look only takes in who is live
+        self.assertEqual(self.watch(self.live("a", "b"), 1003), [])
+        self.assertEqual(self.watch(self.live("b"), 1006), [])           # gone, not yet a while
+        self.assertEqual(self.watch(self.live("b"), 1006 + self.ops.GONE_AFTER), ["a"])
+        self.assertEqual(self.watch(self.live("b"), 1100), [])           # once
+        sid, s = self.ops._jobs.get_nowait()
+        self.assertEqual((sid, s["entry"]["id"]), ("a", "a"))
+        notes = []
+        with mock.patch.object(recaps, "for_close", return_value={"task": "PR 224", "done": ["Approved"], "left": ""}) as fc, \
+                mock.patch.object(self.ops.base.INDEX, "find_path", return_value="p"), \
+                mock.patch.object(self.ops.base, "add_note", lambda sid, text: notes.append((sid, text))), \
+                mock.patch.object(self.ops.config, "get", return_value={"language": "en"}):
+            self.ops._note_later(sid, s)
+        fc.assert_called_once()
+        self.assertEqual(notes, [("a", "Task: PR 224\nDone:\n- Approved")])
+
+    def test_back_in_time_is_no_close(self):
+        self.watch(self.live("a"), 1000)
+        self.watch({}, 1003)
+        self.assertEqual(self.watch(self.live("a"), 1010), [])           # resumed, or a look that missed it
+        self.assertEqual(self.watch(self.live("a"), 1100), [])
+
+    def test_closed_by_the_board(self):
+        self.watch(self.live("a", "b"), 1000)
+        self.ops.closed_here("a")                                         # Close (its dialog decided) or the power switch
+        self.watch(self.live("b"), 1003)
+        self.assertEqual(self.watch(self.live("b"), 1100), [])
+        self.watch(self.live("a", "b"), 1200)                             # resumed later, then closed in the terminal
+        self.watch(self.live("b"), 1203)
+        self.assertEqual(self.watch(self.live("b"), 1300), ["a"])
+
+    def test_close_session_marks_it_only_when_exit_went(self):
+        s = self.live("a")["a"]
+        with mock.patch.object(self.ops.base, "find_live", return_value=s), \
+                mock.patch.object(self.ops.actions, "send_exit", return_value="busy"):
+            self.ops.close_session({"sid": "a", "note": ""})
+        self.assertNotIn("a", self.ops._closed_here)
+        with mock.patch.object(self.ops.base, "find_live", return_value=s), \
+                mock.patch.object(self.ops.actions, "send_exit", return_value="ok"):
+            self.ops.close_session({"sid": "a", "note": ""})
+        self.assertIn("a", self.ops._closed_here)
+
+    def test_noted_since_its_last_activity(self):
+        self.watch(self.live("a", last="2026-12-08T10:00:00Z"), 1000)
+        self.watch({}, 1003)
+        later = time.mktime((2026, 12, 8, 23, 0, 0, 0, 0, -1))
+        self.assertEqual(self.watch({}, 1100, notes={"a": [{"ts": later, "text": "x"}]}), [])
+        self.watch(self.live("b", last="2026-12-08T10:00:00Z"), 1200)
+        self.watch({}, 1203)
+        self.assertEqual(self.watch({}, 1300, notes={"b": [{"ts": 1.0, "text": "old"}]}), ["b"])  # an older note: a new one
+
+    def test_app_sessions_are_left_out(self):
+        self.watch({"a": {"entry": {"id": "a"}, "status": "idle"}}, 1000)   # the Claude app: no terminal tab
+        self.watch({"a": {"entry": {"id": "a"}, "status": "idle"}}, 1003)
+        self.watch({}, 1006)
+        self.assertEqual(self.watch({}, 1100), [])
+
+    def test_several_at_once_one_after_another(self):
+        self.watch(self.live("a", "b", "c"), 1000)
+        self.watch({}, 1003)
+        self.assertEqual(sorted(self.watch({}, 1100)), ["a", "b", "c"])
+        self.assertEqual(self.ops._jobs.qsize(), 3)                      # one queue, one worker

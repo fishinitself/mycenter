@@ -300,6 +300,32 @@ class Reference(unittest.TestCase):
                     self.assertIn(e["part_of"], self.e)
                 self.assertTrue(reference.resolve(p)["what"] or e.get("legacy"), f"{p} says nothing")
 
+    def test_the_page_offers_the_reference_values(self):  # #106: a setting's values live in the reference; the page's
+        import re                                          # choices are checked against it, not kept as a second truth
+        root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        js = open(os.path.join(root, "static", "js", "settings.js"), encoding="utf-8").read()
+        html = open(os.path.join(root, "static", "index.html"), encoding="utf-8").read()
+        q = lambda s: re.findall(r'"([^"]*)"', s)
+        page = {
+            "theme": q(re.search(r"const THEMES = \[([^\]]*)\]", html).group(1)),
+            "language": [v for v in q(re.search(r'W\("language".*?options: \[(.*?)\]\]', js).group(1))[::2] if v],
+            "open_in": q(re.search(r"\.\.\.\[([^\]]*)\]\.map\(k => el\(\"button\", \{\s*class: \"sx-card", js).group(1)),
+            "exchange.auth": q(re.search(r'W\("auth".*?options: \[(.*?)\]\]', js).group(1))[::2],
+            "radar.place.answer": [v for v in q(re.search(r'W\("radar\.place\." \+ a.*?options: \[(.*?)\]\]', js, re.S).group(1))[::2] if v],
+        }
+        for p, vals in page.items():
+            with self.subTest(p):
+                self.assertEqual(sorted(vals), sorted(self.e[p]["values"]))
+
+    def test_validate_reads_the_reference(self):  # #106: required keys and values from the reference
+        from mycenter.settings import confgate
+        got = confgate.validate({"theme": "neon", "language": "ru", "open_in": "app", "radar": {"place": {"review": "side"}},
+                                 "exchange": {"ews_url": "u", "auth": "kerberos"}, "jira": [{"user": "x"}], "bitbucket": {"url": "b"}})
+        self.assertEqual(sorted(x["path"] for x in got), ["exchange.auth", "jira[0].url", "radar.place.review", "theme"])
+        self.assertIn("not one of: aurora", next(x["problem"] for x in got if x["path"] == "theme"))
+        self.assertEqual(reference.resolve("open_in")["values"], ["iterm", "terminal", "tmux", "app"])
+        self.assertTrue(reference.resolve("jira[].url")["required"])
+
     def test_the_readme_table_is_the_reference(self):
         rows = reference.readme_rows()
         self.assertEqual(sorted(k for k in rows if not self.e.get(k, {}).get("readme")), [], "a README row the reference does not point at")
@@ -382,8 +408,21 @@ class Skills(unittest.TestCase):
         head = text.split("---")[1]
         self.assertIn("mcp__plugin_mycenter_board__what_waits_for_me", head)  # the tool is allowed
         part = text.split("## Where a feed stands", 1)[1].split("\n## ", 1)[0]
-        for want in ("`polled` 0", "`errors`", "what_waits_for_me", "proves access only"):
+        for want in ("`waiting`", "`--wait`", "`errors`", "what_waits_for_me", "proves access only"):  # CFG-22: fresh reads
             self.assertIn(want, part)
+
+    def test_one_thing_is_not_a_first_setup(self):
+        """CFG-24: a request for one thing is done directly, on an empty board too; RAD-15: no language question when
+        the board's language is set."""
+        with open(os.path.join(ROOT, "skills", "configure", "SKILL.md"), encoding="utf-8") as f:
+            step = f.read().split("1. **Look:**", 1)[1].split("\n2. ", 1)[0]
+        self.assertNotIn("has no sources", step)  # an empty board alone no longer sends Claude to onboarding
+        for want in ("not by how empty the board is", "A request for one thing", "on an empty board too", "onboard/SKILL.md"):
+            self.assertIn(want, step)
+        with open(os.path.join(ROOT, "skills", "onboard", "SKILL.md"), encoding="utf-8") as f:
+            lang = f.read().split("## 1. Language", 1)[1].split("\n## ", 1)[0]
+        self.assertIn("`language` is set already", lang)
+        self.assertIn("without asking", lang)
 
     def test_configure_tells_radar_from_radar(self):
         """RAD-17: after a change, the configure skill too names what Radar holds from Radar (MCP-7)."""
@@ -392,7 +431,7 @@ class Skills(unittest.TestCase):
         head = text.split("---")[1]
         self.assertIn("mcp__plugin_mycenter_board__what_waits_for_me", head)  # the tool is allowed
         part = text.split("6. **Check and tell:**", 1)[1].split("\n## ", 1)[0]
-        for want in ("`polled` 0", "`errors`", "what_waits_for_me"):
+        for want in ("`waiting`", "`--wait`", "`errors`", "what_waits_for_me"):  # CFG-22: reads begun after the change
             self.assertIn(want, part)
 
 

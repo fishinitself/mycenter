@@ -3,12 +3,15 @@
 
 A thin client over stdio (JSON-RPC, one message a line): it answers the handshake by itself, and sends each tool call
 to the running board with the session's parent processes, so the board knows which session asks. Its list of tools is
-fixed; what a tool answers is decided by the board, so a session started before a board update gets the new answers.
+the four session tools, then the config tools (MCP-8) as the board gives them, with their registries' values; when the
+board does not answer in time, as config_tools.json keeps them (a test holds it equal to the board's). What a tool
+answers is decided by the board, so a session started before a board update gets the new answers.
 Standard library only; runs under the system's python3 too."""
-import json, os, subprocess, sys, urllib.request
+import json, os, socket, subprocess, sys, urllib.request
 
 PORT = int(os.environ.get("MYCENTER_PORT", "7777"))
 DATA = os.environ.get("MYCENTER_HOME") or os.path.join(os.path.expanduser("~"), ".mycenter")
+LATE = "The board did not answer in time. A change may be saved all the same: read before trying again."
 DOWN = "The MY CENTER board does not answer (it may be stopped); go on without it."
 
 # MCP-3: when Claude asks, said in the server's instructions and in the tools' descriptions
@@ -32,6 +35,18 @@ TOOLS = [
 ]
 
 
+def config_tools(ask=None):
+    """MCP-8: the config tools as the board gives them now, else the copy kept beside this file."""
+    try:
+        got = json.loads((ask or (lambda n, a: board(n, a, timeout=2)))("_tools", {}))
+        if isinstance(got, list) and got:
+            return got
+    except Exception:
+        pass
+    with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "config_tools.json"), encoding="utf-8") as f:
+        return json.load(f)
+
+
 def parents():
     """This process's ancestors, nearest first: the board finds the session among them (a shell may stand between)."""
     out, pid = [], os.getppid()
@@ -46,12 +61,14 @@ def parents():
     return out
 
 
-def board(tool, args):
+def board(tool, args, timeout=None):
+    if timeout is None:  # a config tool may ask the sources (Jira, IMAP) before it answers
+        timeout = 10 if tool in [t["name"] for t in TOOLS] else 90
     with open(os.path.join(DATA, "token")) as f:
         token = f.read().strip()
     req = urllib.request.Request(f"http://127.0.0.1:{PORT}/api/mcp/{tool}", data=json.dumps({"pids": parents(), "args": args}).encode(),
                                  headers={"Content-Type": "application/json", "X-Token": token})
-    with urllib.request.urlopen(req, timeout=10) as r:
+    with urllib.request.urlopen(req, timeout=timeout) as r:
         return json.load(r).get("text") or ""
 
 
@@ -64,10 +81,12 @@ def handle(msg, ask=board):
         res = {"protocolVersion": p.get("protocolVersion") or "2025-06-18", "capabilities": {"tools": {}},
                "serverInfo": {"name": "mycenter", "version": "1"}, "instructions": INSTRUCTIONS}
     elif m == "tools/list":
-        res = {"tools": TOOLS}
+        res = {"tools": TOOLS + config_tools(None if ask is board else ask)}
     elif m == "tools/call":
         try:
             text = ask(p.get("name"), p.get("arguments") or {})
+        except (TimeoutError, socket.timeout):  # two names until Python 3.10; the board may have saved the change: not "down"
+            text = LATE
         except Exception:  # MCP-1: a board that does not answer is said in plain words, the session goes on
             text = DOWN
         res = {"content": [{"type": "text", "text": text}]}

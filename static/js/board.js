@@ -369,16 +369,24 @@ function waitingMenu(anchor) {
 // question or mail: the reason in place of the question); in each part the longest waiting first; a click goes there
 function renderTurn(ss) {
   const now = Date.now() / 1000, byObj = s => /_waits$/.test((s.label || {}).code || ""), since = (a, b) => (a.status_since || 0) - (b.status_since || 0);
-  const row = (s, q, obj) => [s, waitName(s), ago(Math.max(0, now - (s.status_since || now))), cutTo(q, 240), obj];
+  const row = (s, q, obj) => [s, waitName(s), ago(Math.max(0, now - (s.status_since || now))), cutTo(q, 240), obj, obj && s.via ? (RS_SENT.get("t:" + s.via.sig) === s.entry.id ? 2 : 1) : 0];
   const rows = [...ss.filter(s => !byObj(s)).sort(since).map(s => row(s, waitAsk(s), false)),
                 ...ss.filter(byObj).sort(since).map(s => row(s, labelText(s.label), true))];
-  const sig = LANG + "|" + JSON.stringify(rows.map(r => [r[0].entry.id, ...r.slice(1)]));
+  const sig = LANG + "|" + JSON.stringify(rows.map(r => [r[0].entry.id, ...r.slice(1)]));  // the hand-over state (r[5]) too
   const box = $("lTurn");
   $("nTurn").textContent = rows.length || "";
   if (box.dataset.sig === sig) return;
   box.dataset.sig = sig;
-  box.replaceChildren(...(rows.length ? rows.map(([s, name, age, q, obj]) => el("div", {class: "tr-row" + (obj ? " tr-obj" : ""), title: (q ? q + "\n" : "") + t("turnTip"), onclick: () => goTo(s)},
-    el("span", {class: "dot"}), el("span", {class: "tr-n", text: name}), el("span", {class: "tr-t", text: age}), q ? el("span", {class: "tr-q", text: q}) : null))
+  // a session that waits for an object of its card: its news can be handed to it ("Hand over", a ⌘-click), once a state
+  const hand = s => { const k = "t:" + s.via.sig; if (RS_FLIGHT.has(k)) return; RS_FLIGHT.add(k);
+    Promise.resolve(s.via.ask(s.entry.id)).then(ok => { if (ok === true) { rsSent(k, s.entry.id); box.dataset.sig = ""; renderTurn(ss); goTo(s); } }).finally(() => RS_FLIGHT.delete(k)); };
+  box.replaceChildren(...(rows.length ? rows.map(([s, name, age, q, obj, can]) => el("div", {class: "tr-row" + (obj ? " tr-obj" : ""),
+    title: q || null, onclick: ev => can === 1 && isCmd(ev) ? hand(s) : goTo(s),
+    tabindex: 0, onkeydown: ev => { if (ev.key === "Enter" && ev.target === ev.currentTarget) { ev.preventDefault(); can === 1 && isCmd(ev) ? hand(s) : goTo(s); } }},
+    el("span", {class: "dot"}), el("span", {class: "tr-n", text: name}),
+    el("span", {class: "tr-t"}, can === 1 ? el("button", {class: "rs-hand", text: t("rsHand"), title: t("rsTipHand", name, CMD), onclick: ev => { ev.stopPropagation(); hand(s); }})
+      : can === 2 ? el("span", {class: "rs-handed", text: t("rsHanded"), title: t("rsHandedTip", name)}) : null, el("span", {class: "tr-age", text: age, title: t("turnAgeTip")})),
+    q ? el("span", {class: "tr-q", text: q}) : null))
     : [el("div", {class: "tr-empty", text: t("turnEmpty")})]));
 }
 function sigOf(s) { const {status_since, ...rest} = s; return JSON.stringify([VIEW, rest, (RECAPS.get(s.entry.id) || {}).at, s.lane === "busy" ? 0 : status_since, OPEN.has(s.entry.id), s.tty && s.tty === FRONT.tty ? !!FRONT.front : null, [...CHAINS].filter(k => k.startsWith(s.entry.id + "|")), treeSig(s.entry.id)]); }
@@ -401,20 +409,36 @@ function fillCards(root) {  // a card with less to say shows more of its last te
 // REC-5: a recap's lines take two lines each. A folded card with no room: a waiting card keeps two lines of its
 // question and its recap takes one line each; another card gives up Claude's words first (a working one keeps its
 // step), then its recap takes one line each
-// CARD-4: a working card's "You" (no words of this turn yet) in whole lines: as many as the room under the recap holds,
-// none when not one; the words Claude said before a short "You" only when a line is left over for them
-function fitYou(root) {
-  for (const y of root.querySelectorAll("#lSess > .card:not(.open) .you.multi")) {
-    const c = y.closest(".card"), w = y.parentElement.classList.contains("you-wrap") ? y.parentElement : y, prev = w.querySelector(".prev-turn");
-    w.style.display = ""; y.style.webkitLineClamp = ""; if (prev) prev.style.display = "none";
-    const cs = getComputedStyle(c), kids = [...c.children].filter(k => k !== w && getComputedStyle(k).position !== "absolute" && k.getClientRects().length);
-    const used = kids.reduce((h, k) => h + k.getBoundingClientRect().height, 0) + (parseFloat(cs.rowGap) || 0) * kids.length;
-    const room = c.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom) - used, lh = parseFloat(getComputedStyle(y).lineHeight) || 18;
-    const n = Math.floor(room / lh);
-    if (n < 1) { w.style.display = "none"; continue; }
-    const need = Math.max(1, Math.ceil(y.scrollHeight / lh));  // the lines the prompt itself takes
-    y.style.webkitLineClamp = String(Math.min(n, need));
-    if (prev && n - need >= 1) { prev.style.display = ""; prev.style.webkitLineClamp = String(Math.min(2, n - need)); }
+// CARD-34: the feed in a folded card: my last words (two lines, one when tight) and Claude's last (its lines as the room
+// holds, at least one) always; when they do not fit, Claude's words before mine go, then the recap keeps its task line;
+// the turns before take what is left (cut at the top)
+function fitFeed(root) {
+  for (const f of root.querySelectorAll(".card:not(.open) > .feed")) {
+    const c = f.parentElement, rc = c.querySelector(":scope > .recap"), now = f.querySelector(":scope > .now");
+    const you = f.querySelector(":scope > .fd-you"), prev = f.querySelector(":scope > .fd-prev"), body = now && now.querySelector(".now-body");
+    if (rc) rc.classList.remove("rc-min");
+    f.classList.remove("fits");
+    if (prev) prev.style.display = "";
+    if (you) you.style.webkitLineClamp = "2";
+    const lh = 19, gap = parseFloat(getComputedStyle(f).rowGap) || 0;
+    const avail = () => f.clientHeight - (you ? you.offsetHeight + gap : 0) - (prev && prev.style.display !== "none" ? prev.offsetHeight + gap : 0);
+    const need = now ? Math.max(1, Math.ceil((body ? body.scrollHeight : now.scrollHeight) / lh)) : 0;
+    if (now) now.style.setProperty("--lines", "1");
+    const steps = [() => prev && (prev.style.display = "none"), () => you && (you.style.webkitLineClamp = "1"), () => rc && rc.classList.add("rc-min")];
+    for (const step of steps) { if (avail() >= (now ? lh : 0)) break; step(); }
+    if (now) now.style.setProperty("--lines", String(Math.max(1, Math.min(need, Math.floor(avail() / lh)))));
+    const old = f.querySelector(":scope > .fd-old");  // all of it fits: it reads from the top, the room left is below
+    // (bottom-anchored, what does not fit goes above its top, out of scrollHeight's sight: its items are summed)
+    const kids = old ? [...old.children] : [], og = old ? parseFloat(getComputedStyle(old).rowGap) || 0 : 0;
+    const sum = () => kids.reduce((h, k) => h + k.offsetHeight, 0) + og * Math.max(0, kids.length - 1);
+    // #165: room to spare: Claude's earlier words whole, the newest first, while they fit
+    kids.forEach(k => k.classList.remove("whole"));
+    for (const k of kids.slice().reverse()) {
+      if (!k.classList.contains("md")) continue;
+      k.classList.remove("whole");
+      k.classList.add("whole"); if (sum() > old.clientHeight + 1) { k.classList.remove("whole"); break; }
+    }
+    if (!old || sum() <= old.clientHeight + 1) f.classList.add("fits");
   }
 }
 function fitRecaps(root) {
@@ -442,7 +466,7 @@ function markClipped(root) {
   // Hold the page's height and put the scroll position back.
   const hold = document.body.style.minHeight, x = scrollX, y = scrollY;
   document.body.style.minHeight = document.body.offsetHeight + "px";
-  try { fitRecaps(root); fitYou(root); fillCards(root); } finally {
+  try { fitRecaps(root); fitFeed(root); fillCards(root); } finally {
     document.body.style.minHeight = hold;
     if (scrollX !== x || scrollY !== y) scrollTo(x, y);
   }
@@ -575,17 +599,72 @@ function sessionTurn(s0, prs, mails, waits) {
   const news = at => !held || at() > rc.at;  // at: the object's news time, asked only when a recap holds
   const pr = prs.find(p => p.needs_me && news(() => p.updated || 0)), it = waits.map(w => w[1]).find(x => x.needs_me && news(() => tsSec(x.when))),
     m = mails.find(x => x.needs_me && news(() => tsSec(x.received)));
-  if (pr) return {lane: "me", label: {code: "pr_waits", arg: prShort(pr)}};
-  if (it) return {lane: "me", label: {code: "q_waits", arg: (it.key ? it.key + " · " : "") + (it.who || it.title || "")}};
-  if (m) return {lane: "me", label: {code: "mail_waits", arg: m.subject || ""}};
+  // via: what it waits for, so Your turn can hand it over (PANE-3); the sig says which state of it
+  if (pr) return {lane: "me", label: {code: "pr_waits", arg: prShort(pr)}, via: {sig: "pr:" + pr.key + ":" + pr.updated, ask: sid => prAsk(pr, undefined, sid)}};
+  if (it) { const name = waits.find(w => w[1] === it)[0];
+    return {lane: "me", label: {code: "q_waits", arg: (it.key ? it.key + " · " : "") + (it.who || it.title || "")}, via: {sig: "f:" + name + ":" + it.id + ":" + (it.sig || ""), ask: sid => feedAsk(name, it, sid)}}; }
+  if (m) return {lane: "me", label: {code: "mail_waits", arg: m.subject || ""}, via: {sig: "m:" + m.id, ask: sid => mailAsk(m, sid)}};
   return {lane: s0.lane, label: s0.label};
 }
+// RAD-18: what I have done leaves the Radar and Your turn soon. The page reads a source again as soon as the board has
+// read it (each source's last read comes with the state, every 3 seconds), not at its own slower pace; and back on
+// the board after a while away (I may have answered, approved or merged elsewhere) every source is read now, at most
+// once in 30 seconds
+const SRC_TS = {}, BACK = {away: 0, at: 0}, AWAY_MIN = 5000, BACK_GAP = 30000;
+function followSources(src) {
+  const load = new Set();
+  for (const s of src || []) {
+    const was = SRC_TS[s.name];
+    SRC_TS[s.name] = s.ts;
+    if (was !== undefined && was !== s.ts) load.add({prs: loadPrs, mail: loadMail, calendar: loadCal}[s.name] || loadFeeds);
+  }
+  load.forEach(f => f());
+  return load.size;
+}
+function pageAway(now = Date.now()) { if (!BACK.away) BACK.away = now; }
+function pageBack(now = Date.now()) {
+  const was = BACK.away;
+  BACK.away = 0;
+  if (!was || now - was < AWAY_MIN || now - BACK.at < BACK_GAP) return false;
+  BACK.at = now;
+  checkSources(false);  // the page follows the new reads by followSources
+  return true;
+}
+// RAD-19: the header's ↻ checks every source. It spins until each source on has finished a read that began after the
+// check was asked (a read already going then does not count), not for a set time; one still out after CHECK_MAX is
+// named, when the user asked. Its tip: each source, when it was read last, and whether that read failed.
+const CHECK = {at: 0, t0: 0, asked: false}, CHECK_MAX = 120000;
+let SOURCES = [];
+const srcName = s => t("src_" + s.name) === "src_" + s.name ? s.name : t("src_" + s.name);
+async function checkSources(asked = true) {
+  if (CHECK.at && asked) return;  // one check at a time
+  const r = await api("/api/refresh", {}).catch(x => { if (asked) toast(x.message); return null; });
+  if (!r) return showCheck();
+  Object.assign(CHECK, {at: r.at || Date.now() / 1000, t0: Date.now(), asked: asked || CHECK.asked});
+  showCheck();
+}
+function showCheck(src = SOURCES, now = Date.now()) {
+  const out = CHECK.at ? src.filter(s => (s.began || 0) < CHECK.at) : [];
+  if (CHECK.at && (!out.length || now - CHECK.t0 > CHECK_MAX)) {
+    if (out.length && CHECK.asked) toast(t("checkLate", out.map(srcName).join(", ")));
+    Object.assign(CHECK, {at: 0, t0: 0, asked: false});
+  }
+  const busy = !!CHECK.at, hm = at => new Date(at * 1000).toLocaleTimeString(LANG, {hour: "2-digit", minute: "2-digit"});
+  const line = s => srcName(s) + ": " + (busy && out.includes(s) ? t("checkNow") : (s.ts ? hm(s.ts) : t("checkNever")) + (s.failed ? ", " + t("checkFailed") : ""));
+  const b = $("bCheck");
+  if (b) { b.classList.toggle("spinning", busy); b.title = [t(busy ? "checkBusy" : "checkSrc"), ...src.map(line)].join("\n"); }
+  return busy;
+}
+addEventListener("blur", () => pageAway()); addEventListener("focus", () => pageBack());
+document.addEventListener("visibilitychange", () => document.hidden ? pageAway() : pageBack());
 async function refresh() {
   try {
     const d = LAST && refresh.local ? LAST : await api("/api/state");
     LAST = d; FRONT = d.front || {};
     RECAPS = new Map((d.recaps || []).map(x => [x.sid, x]));  // REC-5: the cards show them
     if (!refresh.local) {
+      followSources(d.radar && d.radar.sources);
+      SOURCES = (d.radar && d.radar.sources) || []; showCheck();
       cfgBanner(d.cfg_change);
       updBanner(d.update);
       const cp = d.cfg_problems || [];  // the config file's problems (a hand edit too): shown with the sources' errors
@@ -593,6 +672,7 @@ async function refresh() {
       if (CFGVER && d.cfg_version && d.cfg_version !== CFGVER && !$("dSettings").open) setTimeout(() => applyConfig().catch(() => {}));
       if (d.cfg_version && !$("dSettings").open) CFGVER = d.cfg_version;
     }
+    loadSuggest();  // CFG-27: at most once a minute
     if (d.dismissed && JSON.stringify(d.dismissed) !== JSON.stringify(DISMISSED)) { DISMISSED = d.dismissed; setTimeout(renderInbox); }
     if (!refresh.local && JSON.stringify(d.radar) !== refresh.radar) { refresh.radar = JSON.stringify(d.radar); setTimeout(renderInbox); }  // RAD-14
     const lanes = {me: [], done: [], busy: []};
@@ -614,7 +694,7 @@ async function refresh() {
     const keptChains = new Set([...CHAINS].filter(k => k.startsWith("a:") || liveIds.has(k.split("|")[0])));
     if (keptChains.size !== CHAINS.size) { CHAINS = keptChains; try { localStorage.setItem("mc.chains", JSON.stringify([...CHAINS])); } catch (_) {} }
     const all = cardOrder([...lanes.me, ...lanes.busy, ...lanes.done], (d.front && d.front.order) || []);
-    const shown = all.filter(sessHit);
+    const shown = qFirst(all, sessHit);
     SEARCH.sess = shown.length;
     const nodes = [...shown.map(s => keyed("L" + s.entry.id, sigOf(s), () => liveCard(s))),
       ...[...OPS.values()].filter(o => o.kind !== "close").map(opNode)];  // where the new card will come: the end of the grid
@@ -628,7 +708,7 @@ async function refresh() {
     } else {
       syncKids(box, want);
     }
-    if (CHIP_MENU && !CHIP_MENU.anchor.isConnected) closeChipMenu();  // its chip was drawn again: no menu left hanging
+    keepMenu();  // its chip was drawn again: the menu is the new one's, or none left hanging
     if (VIEW !== "map") cardHeights(box);
     fitCards();  // CARD-17: an open card's height holds while its session writes on
     opsPaint();  // the steps on the placeholders, and a closing session's card dimmed again after drawing
@@ -649,7 +729,7 @@ async function refresh() {
     if ($("bCollapse").hidden === anyOpen) $("bCollapse").hidden = !anyOpen;
     const nMe = lanes.me.length + inboxNeeds().filter(o => !o.old).length;
     document.title = (nMe ? `(${nMe}) ` : "") + "MY CENTER";
-    renderPower(d.power, d.live.length);
+    renderPower(d.power, d.live.length, d.power_on);
     renderRecaps(d.recaps || [], d.live);
     if (!refresh.local) askWatched(d.live);  // a queued text that has gone into its session's tab
     requestAnimationFrame(followFront);
@@ -685,14 +765,31 @@ function frontPointer(c) {
 addEventListener("scroll", () => requestAnimationFrame(() => frontPointer(document.querySelector("#lSess > .card.front"))), {passive: true});
 // ---- the global search: live sessions, Jira tasks (as in the Tasks window), the inbox and the archive ----
 const SEARCH = {sess: 0, tasks: 0, inbox: 0};
+// PANE-9: one rule of what a search finds, for every panel; the archive's own copy is mycenter/rules/find.py (a test
+// holds the two together). 0: not found; 1: by its words; 2: one of the thing's names is exactly the query
+function qExact(q) {
+  q = q.trim().toLowerCase();
+  if (/^[a-z][a-z0-9]+-\d+$/.test(q)) return new RegExp("(?<![a-z0-9])" + q + "(?!\\d)");
+  if (q.includes(" ")) return null;
+  const m = q.match(/github\.com\/[^/\s]+\/([^/\s]+)\/pull\/(\d+)/) || q.match(/\/repos\/([^/\s]+)\/pull-requests\/(\d+)/) || q.match(/^(?:[\w.-]+\/)?([\w.-]+)#(\d+)$/);
+  return m ? new RegExp("(?<![\\w.-])" + m[1].replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "(?:#|/pull/|/pull-requests/)" + m[2] + "(?!\\d)") : null;
+}
+function qHit(names, rest, q = $("q").value) {
+  q = q.trim().toLowerCase();
+  if (!q) return 1;
+  names = names.toLowerCase();
+  const rx = qExact(q);
+  if (rx && rx.test(names)) return 2;
+  const hay = names + " " + (rest || "").toLowerCase();
+  return q.split(/\s+/).every(w => hay.includes(w)) || (rx && rx.test(hay)) ? 1 : 0;
+}
+// exact ones first, the order else kept
+const qFirst = (xs, hit) => xs.map(x => [hit(x), x]).filter(([h]) => h).sort((a, b) => b[0] - a[0]).map(([, x]) => x);
 const qWords = () => $("q").value.trim().toLowerCase().split(/\s+/).filter(Boolean);
 function sessHit(s) {
-  const w = qWords();
-  if (!w.length) return true;
-  const e = s.entry;
-  const hay = [s.name, e.title, e.ai_title, s.short, e.cwd, e.branch, ...(e.keys || []), ...(s.linked || []), e.last_prompt, e.last_text, e.away,
-    e.search, ...(s.prs || []).map(p => p.repo + "#" + p.id + " " + p.title), ...(s.waits || []).map(w => w[1].key + " " + w[1].title)].join(" ").toLowerCase();
-  return w.every(x => hay.includes(x));
+  const e = s.entry, prs = [...(s.prs || []).map(p => p.repo + "#" + p.id + " " + p.url), ...(e.prs || []), ...(e.pr_links || []), ...((s.links || {}).prs || []).map(p => p.url || "")];
+  return qHit([s.name, e.title, e.ai_title, e.branch, ...(e.keys || []), ...(s.linked || []), ...prs, ...(s.waits || []).map(w => w[1].key)].filter(Boolean).join(" "),
+    [s.short, e.cwd, e.last_prompt, e.last_text, e.away, e.search, ...(s.prs || []).map(p => p.title), ...(s.waits || []).map(w => w[1].title)].filter(Boolean).join(" "));
 }
 let TASKS_Q = null;  // loaded on the first search
 async function searchTasks() {
@@ -702,9 +799,10 @@ async function searchTasks() {
   if (qWords().join(" ") !== w.join(" ")) return;  // the search changed while the tasks loaded: that later call draws
   const seen = new Set(), found = [];
   for (const g of TASKS_Q.groups) for (const i of g.issues) {
-    const hay = (i.key + " " + i.summary + " " + i.status + " " + i.sessions.map(x => x.name).join(" ")).toLowerCase();
-    if (!seen.has(taskId(i)) && w.every(x => hay.includes(x))) { seen.add(taskId(i)); found.push({...i, _g: g}); }
+    const how = qHit(i.key + " " + (i.url || ""), i.summary + " " + i.status + " " + i.sessions.map(x => x.name).join(" "));
+    if (!seen.has(taskId(i)) && how) { seen.add(taskId(i)); found.push({...i, _g: g, _how: how}); }
   }
+  found.sort((a, b) => b._how - a._how);
   const v = $("q").value.trim();
   const isKey = /^[A-Za-z][A-Za-z0-9]+-\d+$/.test(v) && !found.some(i => i.key === v.toUpperCase());
   const rows = found.slice(0, 15).map(taskRow);
@@ -718,20 +816,28 @@ async function searchTasks() {
   box.replaceChildren(...rows);
 }
 const openKey = key => openCreate(key);
+let Q_BACK = "";  // PANE-9: the search that took the user somewhere: one click brings it back
 function searchInfo() {
   const on = qWords().length > 0;
   $("q").parentNode.classList.toggle("on", on);
-  $("qInfo").textContent = on ? t("searchFound", SEARCH.sess, SEARCH.tasks, SEARCH.inbox, ARCH_TOTAL) : "";
+  document.body.classList.toggle("q-on", on);  // PANE-9: the headings of the panes it narrows say so
+  if (on) Q_BACK = "";
+  $("qInfo").replaceChildren(on ? t("searchFound", SEARCH.sess, SEARCH.tasks, SEARCH.inbox, ARCH_TOTAL)
+    : Q_BACK ? el("button", {class: "link qback", text: "↩ " + cutTo(Q_BACK, 40), title: t("qBackTip"), onclick: () => { $("q").value = Q_BACK; $("q").oninput(); }}) : "");
 }
 async function runSearch() {
   refresh.local = true; await refresh(); refresh.local = false;
   renderInbox(); await searchTasks(); searchInfo();
 }
+let ARCH_READ = false;  // its cards are read (not only counted)
 let ARCH = [], ARCH_TOTAL = 0, ARCH_N = 100;  // the archive's cards, how many past sessions there are, how many are shown
 async function loadArchive(more) {
   if (!more) ARCH_N = Math.max(100, ARCH_N);
-  const r = await api("/api/archive?q=" + encodeURIComponent($("q").value) + "&limit=" + ARCH_N);
-  ARCH = r.items || []; ARCH_TOTAL = r.total || 0;
+  // PANE-10: a folded archive asks only how many there are; an answer that comes after a later call is dropped
+  const open = secOpen(document.querySelector('h2[data-sec="arch"]')), mine = loadArchive.n = (loadArchive.n || 0) + 1;
+  const r = await api("/api/archive?q=" + encodeURIComponent($("q").value) + "&limit=" + (open ? ARCH_N : 0));
+  if (mine !== loadArchive.n) return;
+  ARCH_READ = open; ARCH = r.items || []; ARCH_TOTAL = r.total || 0;
   renderArchive(); searchInfo();
 }
 function archiveMore() { ARCH_N += 100; loadArchive(true); }  // the next hundred, not all at once
@@ -755,4 +861,5 @@ document.querySelectorAll("h2.sec").forEach(h => h.addEventListener("click", ev 
   SECS[h.dataset.sec] = !secOpen(h);
   try { localStorage.setItem("mc.sections", JSON.stringify(SECS)); } catch (_) {}
   applySections();
+  if (h.dataset.sec === "arch") loadArchive();
 }));
