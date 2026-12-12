@@ -1,5 +1,5 @@
 {
- "_about": "What the board knows about its own settings (docs/rules.md CFG-5..CFG-7). Per path: tab (its Settings tab), readme (the text is its row in the Configuration table, docs/configuration.md), label/hint (keys of the en texts in static/js/i18n.js), text (only where nothing else says it), part_of (described with that key), legacy (an old form and where it went), map (its keys are free: languages, prefixes, colors, models). Defaults come from DEFAULTS in config.py. tests/test_reference.py keeps it current.",
+ "_about": "What the board knows about its own settings (docs/rules.md CFG-5..CFG-7). Per path: tab (its Settings tab), readme (the text is its row in the Configuration table, docs/configuration.md), label/hint (keys of the en texts in static/js/i18n.js), text (only where nothing else says it), part_of (described with that key), legacy (an old form and where it went), map (its keys are free: languages, prefixes, colors, models), values (the only values it takes; null or none is its default), required (a source instance without it is a problem). Defaults come from DEFAULTS in config.py. tests/test_reference.py keeps it current.",
  "entries": {
   "attention": {
    "tab": "lists",
@@ -72,7 +72,8 @@
   "bitbucket.url": {
    "tab": "sources",
    "label": "fUrl",
-   "hint": "h_bbUrl"
+   "hint": "h_bbUrl",
+   "required": true
   },
   "bitbucket.user": {
    "tab": "sources",
@@ -132,7 +133,11 @@
   "exchange.auth": {
    "tab": "sources",
    "label": "fEwsAuth",
-   "hint": "h_ewsAuth"
+   "hint": "h_ewsAuth",
+   "values": [
+    "ntlm",
+    "basic"
+   ]
   },
   "exchange.ews_url": {
    "tab": "sources",
@@ -212,7 +217,8 @@
   "ical[].url": {
    "tab": "sources",
    "label": "fIcalUrl",
-   "hint": "h_icalUrl"
+   "hint": "h_icalUrl",
+   "required": true
   },
   "issues": {
    "tab": "lists",
@@ -236,7 +242,8 @@
   "jira[].url": {
    "tab": "sources",
    "label": "fUrl",
-   "hint": "h_jiraUrl"
+   "hint": "h_jiraUrl",
+   "required": true
   },
   "jira[].user": {
    "tab": "sources",
@@ -258,7 +265,13 @@
   "language": {
    "tab": "general",
    "readme": true,
-   "label": "setLanguage"
+   "label": "setLanguage",
+   "values": [
+    "en",
+    "ru",
+    "id",
+    "el"
+   ]
   },
   "linear": {
    "tab": "sources",
@@ -463,7 +476,13 @@
   },
   "open_in": {
    "tab": "sessions",
-   "readme": true
+   "readme": true,
+   "values": [
+    "iterm",
+    "terminal",
+    "tmux",
+    "app"
+   ]
   },
   "permission_modes": {
    "tab": "sessions",
@@ -656,27 +675,42 @@
   "radar.place.answer": {
    "tab": "radar",
    "label": "rsAct_answer",
-   "part_of": "radar.place"
+   "part_of": "radar.place",
+   "values": [
+    "off"
+   ]
   },
   "radar.place.meeting": {
    "tab": "radar",
    "label": "rsAct_meeting",
-   "part_of": "radar.place"
+   "part_of": "radar.place",
+   "values": [
+    "off"
+   ]
   },
   "radar.place.message": {
    "tab": "radar",
    "label": "rsAct_message",
-   "part_of": "radar.place"
+   "part_of": "radar.place",
+   "values": [
+    "off"
+   ]
   },
   "radar.place.mypr": {
    "tab": "radar",
    "label": "rsAct_mypr",
-   "part_of": "radar.place"
+   "part_of": "radar.place",
+   "values": [
+    "off"
+   ]
   },
   "radar.place.review": {
    "tab": "radar",
    "label": "rsAct_review",
-   "part_of": "radar.place"
+   "part_of": "radar.place",
+   "values": [
+    "off"
+   ]
   },
   "roots": {
    "tab": "workspace",
@@ -742,7 +776,18 @@
   "theme": {
    "tab": "general",
    "readme": true,
-   "label": "setTheme"
+   "label": "setTheme",
+   "values": [
+    "aurora",
+    "dawn",
+    "comic",
+    "cyber",
+    "arena",
+    "poster",
+    "light",
+    "dark",
+    "system"
+   ]
   },
   "update_check": {
    "tab": "general",
