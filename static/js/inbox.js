@@ -827,17 +827,19 @@ function renderRecaps(all, live) {
   $("nRecaps").textContent = items.length;
   if (!items.length) return box.replaceChildren(...(all.length ? [el("div", {class: "empty", text: t("nothingFound")})] : []));
   const hm = at => new Date(at * 1000).toLocaleTimeString(LANG, {hour: "2-digit", minute: "2-digit"});
-  const line = (k, v) => v ? el("div", {class: "rc-l", title: t(k) + " " + v}, recapMark(k), v) : null;
+  const line = (k, v) => v ? el("div", {class: "rc-l " + k, title: t(k) + " " + v}, recapMark(k), v) : null;
   const refocus = holdFocus();  // RAD-11h
   box.replaceChildren(...items.map(x => {
     const s = byId.get(x.sid), color = s && s.entry.color ? COLORS[s.entry.color] || "var(--line)" : "var(--line)", open = RC_OPEN.has(x.sid);
     const go = ev => { if (ev.target.closest("a, button") || String(getSelection())) return; s ? goTo(s) : openSession({sid: x.sid, live: false, name: x.name}); };
-    const more = (x.earlier || []).length ? el("button", {class: "icon rc-more", text: (open ? "−" : "+") + x.earlier.length, title: t("rcMoreTip"),
-      onclick: ev => { ev.stopPropagation(); if (open) RC_OPEN.delete(x.sid); else RC_OPEN.add(x.sid); renderRecaps(all, live); }}) : null;
-    return el("div", {class: "rc-item" + (x.live ? "" : " gone") + (x.sid === front ? mark : ""), "data-sid": x.sid, "data-mk": "rc:" + x.sid, style: "border-left-color:" + color, onclick: go},
+    // #95: it opens here (its lines whole, its earlier steps); a click elsewhere on it still goes to the session
+    const n = (x.earlier || []).length;
+    const more = el("button", {class: "icon rc-more", text: (open ? "−" : "+") + (n || ""), title: t(n ? "rcMoreTip" : "rcOpenTip"),
+      onclick: ev => { ev.stopPropagation(); if (open) RC_OPEN.delete(x.sid); else RC_OPEN.add(x.sid); renderRecaps(all, live); }});
+    return el("div", {class: "rc-item" + (open ? " open" : "") + (x.live ? "" : " gone") + (x.sid === front ? mark : ""), "data-sid": x.sid, "data-mk": "rc:" + x.sid, style: "border-left-color:" + color, onclick: go},
       el("div", {class: "rc-top"}, el("span", {class: "rc-name", text: (s && s.name) || x.name || x.sid.slice(0, 8)}), more, el("span", {class: "rc-age", text: ago(now - x.at)})),
       line("rcTask", x.task), line("rcDone", x.done), line("rcNext", x.next),
-      open ? recapSteps(x, hm, now, redraw) : null);
+      open && n ? recapSteps(x, hm, now, redraw) : null);
   }));
   refocus();
 }
