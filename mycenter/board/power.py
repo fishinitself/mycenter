@@ -52,19 +52,48 @@ def power_on():
     po = actions.load_state().get("power_off")
     if not po:
         raise i18n.UserError("power_nothing_off")
-    actions.update_state(lambda st: st.pop("power_off", None))
     live = {s["entry"].get("id") for s in core.live_sessions(base.INDEX)}
     todo = [sid for sid in po["sessions"] if sid not in live and base.INDEX.entries.get(sid)]
+    # #97: what became of each, for the page: waiting, opened, or failed with why (its folder is gone, an error)
+    titles = actions.load_state().get("titles", {})
+    items = [{"sid": sid, "name": titles.get(sid) or base.INDEX.entries[sid].title or base.INDEX.entries[sid].ai_title or sid[:8],
+              "state": "waiting"} for sid in todo]
 
-    def run():
-        for sid in todo:
-            try:
-                sessionops.resume_session(sid, keep_model=True)
-            except Exception:
-                traceback.print_exc()
-            time.sleep(1.5)  # one tab after another, so they keep their order
-    threading.Thread(target=run, daemon=True).start()
+    def put(st):
+        st.pop("power_off", None)
+        st["power_on"] = {"ts": time.time(), "items": items}
+    actions.update_state(put)
+    threading.Thread(target=_open_all, args=(todo,), daemon=True).start()
     return len(todo)
+
+
+def _outcome(sid, state, why=""):
+    def f(st):
+        for it in (st.get("power_on") or {}).get("items", []):
+            if it["sid"] == sid:
+                it["state"], it["why"] = state, why
+    actions.update_state(f)
+
+
+def _open_all(todo, pause=1.5):
+    from . import repos
+    for sid in todo:
+        try:
+            if repos.gone_dir(sid):
+                _outcome(sid, "failed", "gone")  # its folder is gone: opened alone, the page asks how to make it again
+                continue
+            sessionops.resume_session(sid, keep_model=True)
+            _outcome(sid, "opened")
+        except Exception as x:
+            traceback.print_exc()
+            _outcome(sid, "failed", str(x)[:200])
+        time.sleep(pause)  # one tab after another, so they keep their order
+
+
+def power_on_seen(b):
+    """#97: the outcome of the last switch-on read: its bar goes."""
+    actions.update_state(lambda st: st.pop("power_on", None))
+    return {"ok": True}
 
 
 def power_forget(b):

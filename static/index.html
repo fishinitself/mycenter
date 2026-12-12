@@ -71,6 +71,7 @@ try { let th = localStorage.getItem("mc.theme"); if (!THEMES.includes(th)) th = 
   <datalist id="projList"></datalist>
   <label data-i18n="sessName"></label><input id="nName" data-i18n-ph="sessNamePh">
   <label data-i18n="startPrompt"></label><textarea id="nPrompt"></textarea>
+  <div class="n-sum" id="nSum"></div>
   <div class="row"><button data-close data-i18n="cancel"></button><button class="primary" id="nGo" data-i18n="openIterm"></button></div>
 </dialog>
 
@@ -84,6 +85,7 @@ try { let th = localStorage.getItem("mc.theme"); if (!THEMES.includes(th)) th = 
     <div id="jWhere" class="where"></div>
     <label data-i18n="jAlso"></label><div id="jAlso" class="where"></div>
     <label data-i18n="extraPrompt"></label><textarea id="jExtra"></textarea><p class="meta" id="jHandoff" hidden></p>
+    <div class="n-sum" id="jSum"></div>
   </div>
   <div class="row"><button id="jBack" style="display:none;margin-right:auto" data-i18n="backToList"></button><button class="primary" id="jGo" style="display:none" data-i18n="openIterm"></button></div>
 </dialog>

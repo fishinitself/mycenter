@@ -203,6 +203,8 @@ class H(BaseHTTPRequestHandler):
                 return self._send(200, {"n": power.power_off()})
             if p == "/api/power_on":
                 return self._send(200, {"n": power.power_on()})
+            if p == "/api/power_on_seen":
+                return self._send(200, power.power_on_seen(b))
             if p == "/api/power_forget":
                 return self._send(200, power.power_forget(b))
             if p == "/api/new":
