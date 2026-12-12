@@ -26,9 +26,10 @@ def key_re():
 def index_version():
     """The index is rebuilt when the extraction rules change (version bump or the config they depend on)."""
     c = config()
-    return json.dumps([11, issuekeys.effective_prefixes(), sorted(issuekeys.ignored()), (cfgmod.source("bitbucket", c) or {}).get("url"), [tc.get("url") for tc in cfgmod.sources("teamcity", c)]])
+    return json.dumps([12, issuekeys.effective_prefixes(), sorted(issuekeys.ignored()), (cfgmod.source("bitbucket", c) or {}).get("url"), [tc.get("url") for tc in cfgmod.sources("teamcity", c)]])
 
 
+TURNS, TURN_HEAD, TURN_TAIL = 10, 300, 300  # CARD-34: the dialogue's tail on a card: its last lines, each cut short
 SEARCH_CAP = 40_000  # chars of user prompts kept per session for search
 
 # M-1: a write to an issue in a tracker's REST API (Jira, Service Desk): the issue itself, or its comments, transitions, ...
@@ -103,12 +104,13 @@ class Entry:
               "first_prompt", "last_prompt", "last_text", "last_text_ts", "away", "away_ts",
               "pending_tool", "last_ts", "started_ts", "keys", "prs", "tc", "search", "n_prompts",
               "model", "effort", "perm_mode", "ctx", "version", "pr_links", "first_cmd", "wrote", "pending_input",
-              "last_prompt_ts")
+              "last_prompt_ts", "turns")
     # the fields, for the type checker (__init__ sets them in a loop)
     id: Any; path: Any; offset: Any; size: Any; mtime: Any; cwd: Any; branch: Any; title: Any; ai_title: Any; color: Any
     first_prompt: Any; last_prompt: Any; last_text: Any; last_text_ts: Any; away: Any; away_ts: Any; pending_tool: Any
     last_ts: Any; started_ts: Any; keys: Any; prs: Any; tc: Any; search: Any; n_prompts: Any; model: Any; effort: Any
     perm_mode: Any; ctx: Any; version: Any; pr_links: Any; first_cmd: Any; wrote: Any; pending_input: Any; last_prompt_ts: Any
+    turns: Any
 
     def __init__(self, **kw):
         for f in self.FIELDS:
@@ -122,6 +124,15 @@ class Entry:
         self._creating = set()  # the calls that create an issue, until their result names it
         self.search = self.search or ""
         self.n_prompts = self.n_prompts or 0
+        self.turns = self.turns or []  # CARD-34: the dialogue's tail, [{who: you|claude, text, ts}], oldest first
+
+    def _turn(self, who, text, ts):
+        """CARD-34: one line of the dialogue; Claude's words of one turn are one item (its newest words)."""
+        item = {"who": who, "text": clip_text(text, TURN_HEAD, TURN_TAIL), "ts": ts}
+        if who == "claude" and self.turns and self.turns[-1]["who"] == "claude":
+            self.turns[-1] = item
+        else:
+            self.turns = (self.turns + [item])[-TURNS:]
 
     def to_dict(self):
         return {f: getattr(self, f) for f in self.FIELDS}
@@ -207,6 +218,7 @@ class Entry:
                 txt = _text_of(c).strip()
                 self.first_prompt = self.first_prompt or txt[:500]
                 self.last_prompt, self.last_prompt_ts = txt[:500], rec.get("timestamp")
+                self._turn("you", txt, rec.get("timestamp"))
                 self.pending_tool = self.pending_input = None
                 self.n_prompts += 1
                 self._add_keys(txt, rx)
@@ -235,12 +247,14 @@ class Entry:
                             self._creating.add(b["id"])
                     elif b.get("type") == "text" and b.get("text", "").strip():
                         self.last_text, self.last_text_ts = clip_text(b["text"]), ts
+                        self._turn("claude", b["text"], ts)
                         self.pending_tool = self.pending_input = None
                         self._add_keys(b["text"], rx)
                     elif b.get("type") == "thinking" and rec.get("thinkingDisplay") == "updates" and (b.get("thinking") or "").strip():
                         # CARD-4: an update Claude Code shows the user in the terminal (a line with "· summary") is
                         # Claude's words of the turn as much as a text is; a hidden thought is written empty
                         self.last_text, self.last_text_ts = clip_text(b["thinking"]), ts
+                        self._turn("claude", b["thinking"], ts)
                         self.pending_tool = self.pending_input = None
 
 

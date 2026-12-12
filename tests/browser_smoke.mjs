@@ -450,8 +450,7 @@ try {
     FRONT = f0; renderRecaps([], []);
     return out.join("|"); })()`, "recaps follow the front tab");
   if (!/^:0\.5,front:1\|:1,front bg:1\|:1,:1\|rgba\(0, 0, 0, 0\);true$/.test(rcFront)) errors.push("recaps follow the front tab (REC-8): " + rcFront);
-  // REC-5: a card shows its session's recap on top: big: the three and Claude's words under them; small: the three, no
-  // words; waiting for my answer: the whole recap above the question; no recap: as before
+  // REC-5: a card shows its session's recap on top, Claude's words under it (CARD-34); waiting for my answer: the whole recap above the question; no recap: as before
   const rcard = await ev(`(() => {
     const v0 = VIEW, r0 = RECAPS, base = {tty: "/dev/ttys9", tree: {roots: [], groups: {owned: [], mention: [], hidden: []}}, status_since: Date.now() / 1000};
     RECAPS = new Map([["r1", {sid: "r1", task: "Radar", done: "Feed", next: "Release", at: Date.now() / 1000}]]);
@@ -460,7 +459,7 @@ try {
       return c.querySelectorAll(".rcp-l").length + (c.querySelector(".now") ? "w" : "") + (c.querySelector(".recap.stale") ? "s" : ""); };
     const out = [card("done", "big"), card("done", "small"), card("me", "big"), card("me", "small"), card("done", "big", "r2")].join();
     RECAPS = r0; return out; })()`, "recap on cards");
-  if (rcard !== "3w,3,3w,3w,0w") errors.push("recap on cards (REC-5): " + rcard);
+  if (rcard !== "3w,3w,3w,3w,0w") errors.push("recap on cards (REC-5, CARD-34): " + rcard);  // small too: the feed keeps Claude's last words
   // REC-6: a fresh recap that says the session waits for someone else keeps a PR that waits for me from making the card
   // wait; one that waits for me, an old one, or none: the PR does (M-8)
   const rwait = await ev(`(() => {
@@ -615,12 +614,32 @@ try {
     const at = (x, p) => nowBlock({entry: {last_text: "Shall I do it?", last_text_ts: x, last_prompt_ts: p, pending_tool: "Bash"}, lane: "busy", label: {}}, 3).textContent;
     return [at("2026-12-03T09:00:00Z", "2026-12-03T09:01:00Z").includes("Shall I"), at("2026-12-03T09:02:00Z", "2026-12-03T09:01:00Z").includes("Shall I")].join(); })()`, "busy now");
   if (turnNow !== "false,true") errors.push("busy now (CARD-4): " + turnNow);
-  // CARD-4: a short reply has above it what it answered (Claude's last words before it); a long prompt or a newer text does not
+  // CARD-4, CARD-34: a turn just begun has above "You" what Claude said before it; once Claude speaks, its words are below
   const prev = await ev(`(() => {
-    const at = (p, tt) => { const y = youLine({entry: {last_prompt: p, last_prompt_ts: "2026-12-03T10:13:00Z", last_text: "Long story.\\n\\nShall I do it?", last_text_ts: tt}});
-      const x = y && y.querySelector(".prev-turn"); return x ? x.textContent : "-"; };
-    return [at("yes", "2026-12-03T10:12:00Z"), at("a long request that explains by itself what has to be done now", "2026-12-03T10:12:00Z"), at("yes", "2026-12-03T10:14:00Z")].join("|"); })()`, "previous turn");
-  if (prev !== "Shall I do it?|-|-") errors.push("previous turn (CARD-4): " + prev);
+    const at = tt => { const f = feedBlock({entry: {last_prompt: "yes", last_prompt_ts: "2026-12-03T10:13:00Z", last_text: "Long story.\\n\\nShall I do it?", last_text_ts: tt}, lane: "busy", label: {}}, 3);
+      return [...f.children].filter(x => x.className !== "fd-old").map(x => x.className.split(" ").pop()).join(">"); };
+    return [at("2026-12-03T10:12:00Z"), at("2026-12-03T10:14:00Z")].join("|"); })()`, "previous turn");
+  if (prev !== "fd-prev>fd-you>busy|fd-you>busy") errors.push("previous turn (CARD-4, CARD-34): " + prev);
+  // CARD-34: in every view my last words and Claude's last are in the card, the card keeps its height; one card filling
+  // the screen shows the turns before them too
+  const cfeed = await ev(`(() => {
+    const box = $("lSess"), keep = [...box.childNodes], v0 = VIEW, r0 = RECAPS;
+    const turns = [["you", "Make the board"], ["claude", "Made it."], ["you", "Now the feed please"], ["claude", "Working on the feed: three parts."], ["you", "And tests"], ["claude", "Tests added, all green."]]
+      .map(([who, text], i) => ({who, text, ts: "2026-12-03T10:0" + i + ":00Z"}));
+    const rc = new Map([["fd1", {sid: "fd1", task: "Feed", done: "Wrote the parser and the card part", next: "Run the checks and open the pull request", at: Date.now() / 1000}]]);
+    const s = {entry: {id: "fd1", title: "F", turns, last_text: "Tests added, all green.", last_text_ts: turns[5].ts, last_prompt: "And tests", last_prompt_ts: turns[4].ts},
+      lane: "done", label: {code: "ready"}, status_since: Date.now() / 1000, tree: {roots: [], groups: {owned: [], mention: [], hidden: []}}};
+    const inside = (c, x) => { const a = c.getBoundingClientRect(), b = x && x.getBoundingClientRect(); return !!b && b.height > 0 && b.top >= a.top - 1 && b.bottom <= a.bottom + 1; };
+    const out = [];
+    for (const v of ["small", "big", "huge", "fit"]) {
+      setView(v); RECAPS = rc; const c = liveCard(s); box.replaceChildren(c); FIT.sig = "x"; fitCards(); markClipped(box);
+      const h = Math.round(c.getBoundingClientRect().height), want = parseInt(getComputedStyle(box).getPropertyValue("--card-h"));
+      const olds = [...c.querySelectorAll(".fd-old > .fd-i")].filter(x => inside(c, x) && inside(c.querySelector(".fd-old"), x)).length;
+      out.push(v + ":" + [!!c.querySelector(".recap .rcTask") && inside(c, c.querySelector(".recap .rcTask")), inside(c, c.querySelector(".fd-you")), inside(c, c.querySelector(".feed > .now")), Math.abs(h - want) <= 1, v === "fit" ? olds >= 2 : true].join());
+    }
+    box.replaceChildren(...keep); RECAPS = r0; setView(v0); FIT.sig = ""; fitCards();
+    return out.join(" "); })()`, "feed");
+  if (cfeed !== "small:true,true,true,true,true big:true,true,true,true,true huge:true,true,true,true,true fit:true,true,true,true,true") errors.push("feed (CARD-34): " + cfeed);
   // CARD-2, CARD-5: a list row with nothing of its own shows Claude's words in the objects' place: a result's first paragraph
   const bare = await ev(`(() => {
     const v0 = VIEW; VIEW = "list";
