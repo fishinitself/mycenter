@@ -431,7 +431,15 @@ function fitFeed(root) {
     const old = f.querySelector(":scope > .fd-old");  // all of it fits: it reads from the top, the room left is below
     // (bottom-anchored, what does not fit goes above its top, out of scrollHeight's sight: its items are summed)
     const kids = old ? [...old.children] : [], og = old ? parseFloat(getComputedStyle(old).rowGap) || 0 : 0;
-    if (!old || kids.reduce((h, k) => h + k.offsetHeight, 0) + og * Math.max(0, kids.length - 1) <= old.clientHeight + 1) f.classList.add("fits");
+    const sum = () => kids.reduce((h, k) => h + k.offsetHeight, 0) + og * Math.max(0, kids.length - 1);
+    // #165: room to spare: Claude's earlier words whole, the newest first, while they fit
+    kids.forEach(k => k.classList.remove("whole"));
+    for (const k of kids.slice().reverse()) {
+      if (!k.classList.contains("md")) continue;
+      k.classList.remove("whole");
+      k.classList.add("whole"); if (sum() > old.clientHeight + 1) { k.classList.remove("whole"); break; }
+    }
+    if (!old || sum() <= old.clientHeight + 1) f.classList.add("fits");
   }
 }
 function fitRecaps(root) {

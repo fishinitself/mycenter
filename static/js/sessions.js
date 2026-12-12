@@ -104,10 +104,11 @@ function feedTurns(e) {
   const t2 = [e.last_prompt && {who: "you", text: e.last_prompt, ts: e.last_prompt_ts}, e.last_text && {who: "claude", text: e.last_text, ts: e.last_text_ts}].filter(Boolean);
   return t2.sort((a, b) => tsSec(a.ts) - tsSec(b.ts));
 }
+const clean = x => (x || "").replace(/<\/?[a-z][\w-]*(\s[^<>]*)?>/gi, "").trim();
 const plain = x => (x || "").replace(/<\/?[a-z][\w-]*(\s[^<>]*)?>/gi, "").replace(/[*_\x60#>]/g, "").replace(/\s+/g, " ").trim();
 function fdItem(x, cls = "") {
   return x.who === "you" ? el("div", {class: "fd-i fd-u " + cls}, el("span", {class: "lbl", text: t("youLbl")}), plain(x.text))
-    : el("div", {class: "fd-i fd-c " + cls, text: plain(x.text)});
+    : el("div", {class: "fd-i fd-c md " + cls}, md(clean(x.text)));  // #165: Claude's words as markdown, as "Now" has them
 }
 function feedBlock(s, lines) {
   const e = s.entry || {}, turns = feedTurns(e), last = w => turns.map(x => x.who).lastIndexOf(w);
@@ -116,7 +117,7 @@ function feedBlock(s, lines) {
   const olds = turns.filter((_, i) => i !== iy && i !== ic).filter((x, i, a) => i < a.length);
   const you = iy >= 0 ? el("div", {class: "you multi fd-you"}, el("span", {class: "lbl", text: t("youLbl")}), el("span", {class: "you-t", text: plain(turns[iy].text).slice(0, 1200)})) : null;
   // Claude's words before my last ones (a turn that has just begun): above "You", faded, as the terminal has them
-  const prev = !said && ic >= 0 ? el("div", {class: "prev-turn fd-prev", text: plain(turns[ic].text)}) : null;
+  const prev = !said && ic >= 0 ? el("div", {class: "prev-turn fd-c md fd-prev"}, md(clean(turns[ic].text))) : null;
   const now = said || s.lane === "busy" || perm || iy < 0 ? nowBlock(s, lines) : null;
   return el("div", {class: "feed"}, el("div", {class: "fd-old"}, ...olds.map(x => fdItem(x))), prev, you, now);
 }
