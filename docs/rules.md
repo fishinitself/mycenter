@@ -1125,8 +1125,8 @@ PANE-3. Your turn lists every live session that waits for me, the same ones the 
         longest waiting comes first; a row has the session's name and how long it waits; a click goes to the session.
         A session that waits for an object's news can be handed it, as a Radar row is (RAD-11g): "Hand over" or a
         ⌘-click; the row then says it was, until the object has news again.
-        With none, one line says so, and the pane is that line whatever height it was given (#158): the room goes
-        to the pane below it.
+        With none, one line says so; the pane keeps the height it was given and the handle under it, as the user
+        asked (an empty pane shrunk to its line was taken back).
 PANE-5. The panes stand in columns, in an order the user sets: a pane is moved by its title, onto another pane's upper
         or lower half (it goes above or below it) or onto a column's edge (it makes a new column there); marks show
         where it would go, and Esc leaves it. Sessions stands alone in its column, as it scrolls with the page; the
