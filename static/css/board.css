@@ -1103,6 +1103,9 @@ a.rs-title:hover { text-decoration: underline; }
 .colinbox > .p-radar { flex: 1 1 auto; min-height: min(34vh, 300px); }
 .colinbox .p-radar > .ibscroll { flex: 1 1 auto; }
 .colinbox > .p-turn { flex: 0 1 auto; min-height: 90px; }
+.colinbox > .p-turn.empty { flex: none !important; min-height: 0; }  /* PANE-3, #158: none waits: one line, whatever height it was given */
+.colinbox:not(.wide) > .p-turn.empty .turnscroll { flex: none; }
+.colinbox > .p-turn.empty + .psplit { visibility: hidden; }  /* nothing to size */
 /* PANE-2: a pane's title belongs to its own box: room above it, from the pane before, and less below it (the first
    pane's box keeps its 11px, level with the first cards) */
 .colinbox:not(.wide) > .pane ~ .pane { margin-top: 24px; }

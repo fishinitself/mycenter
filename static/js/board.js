@@ -375,6 +375,7 @@ function renderTurn(ss) {
   const sig = LANG + "|" + JSON.stringify(rows.map(r => [r[0].entry.id, ...r.slice(1)]));  // the hand-over state (r[5]) too
   const box = $("lTurn");
   $("nTurn").textContent = rows.length || "";
+  const pane = box.closest(".p-turn"); if (pane) pane.classList.toggle("empty", !rows.length);  // PANE-3: none: one line, the room to the Radar
   if (box.dataset.sig === sig) return;
   box.dataset.sig = sig;
   // a session that waits for an object of its card: its news can be handed to it ("Hand over", a ⌘-click), once a state

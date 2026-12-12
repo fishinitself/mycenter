@@ -214,6 +214,11 @@ try {
     closeChipMenu(); r.remove(); LAST.live = l0;
     return [line === t("rsBack_snooze", "Wsess"), tip.startsWith(t("rsAgeLast", "").trim())].join(); })()`, "why back");
   if (back !== "true,true") errors.push("why back (#87, REC-7): " + back);
+  // PANE-3, #158: an empty Your turn is one line, whatever height it was given; with a session it has its rows
+  const tEmpty = await ev(`(() => { const p = document.querySelector(".p-turn"), f0 = p.style.flex; p.style.flex = "0 1 400px";
+    $("lTurn").dataset.sig = ""; renderTurn([]); const h0 = p.getBoundingClientRect().height, e0 = p.classList.contains("empty");
+    p.style.flex = f0; $("lTurn").dataset.sig = ""; return [e0, h0 < 80 || Math.round(h0)].join(); })()`, "empty turn");
+  if (tEmpty !== "true,true") errors.push("empty Your turn (PANE-3): " + tEmpty);
   // ... and the platform's merge check is not said twice when "Waiting for" names the people
   const twice = await ev(`(() => { const r = (codes) => rowReasons({reasons: codes.map(code => ({code, text: "x must approve", who: ["x"]}))}).map(r => r.code).join("+");
     return [r(["threads", "merge_check", "waiting"]), r(["merge_check"])].join("|"); })()`, "merge check once");
@@ -700,6 +705,7 @@ try {
   const split = await ev(`(() => {
     const out = [], P = (type, x, y) => new PointerEvent(type, {clientX: x, clientY: y, button: 0, bubbles: true});
     localStorage.removeItem("mc.paneh"); localStorage.removeItem("mc.colw"); setLayout(null);
+    const te = document.querySelector(".p-turn").classList.contains("empty"); document.querySelector(".p-turn").classList.remove("empty");  // a Your turn with rows
     const ps = document.querySelector(".p-radar").previousElementSibling;
     out.push(ps.classList.contains("psplit") && getComputedStyle(ps, "::after").backgroundColor === "rgba(0, 0, 0, 0)");
     const T = document.querySelector(".p-turn"), Rd = document.querySelector(".p-radar"), H = n => n.getBoundingClientRect().height;
@@ -719,7 +725,7 @@ try {
     out.push(Math.abs(w1[0] - w0[0] - 30) < 2 && Math.abs(w0[1] - w1[1] - 30) < 2 || JSON.stringify([w0, w1]));
     out.push([...document.querySelectorAll(".csplit")].filter(n => n.getClientRects().length).length);
     cs.dispatchEvent(new MouseEvent("dblclick", {bubbles: true})); out.push(localStorage.getItem("mc.colw"));
-    setLayout(null);
+    setLayout(null); document.querySelector(".p-turn").classList.toggle("empty", te);
     return out.join("|"); })()`, "splitters");
   if (split !== "true|true|true||true|2|") errors.push("splitters (PANE-6): " + split);
   // PANE-7: the view switch is in the sessions' title row, not the header; a narrow row: one button, the rest in its menu
