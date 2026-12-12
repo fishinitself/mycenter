@@ -5,7 +5,7 @@ What the board decides, written once for every source. Each rule has an ID that 
 reference to a rule that does not exist. Scenarios (Given / When / Then) are given where the behaviour needs examples. A source may not do what a rule does not allow, and a rule a source cannot follow is
 listed under **Gaps** until it is fixed or the rule changes.
 
-This file grows piece by piece. Written so far: the model, sessions, taking into work, sources, conversations, pull requests, configuration, mail, session cards, the Radar. Session cards say what a card holds and does; how the page draws it is not part of it.
+This file grows piece by piece. Written so far: the model, sessions, taking into work, sources, conversations, pull requests, configuration, versions and releases, mail, session cards, the Radar, recaps, the panes, the demo board. Session cards say what a card holds and does; how the page draws it is not part of it.
 
 ## Model
 
@@ -506,6 +506,9 @@ CFG-6. The cheap way is the usual one: the first look (`overview`), the referenc
 CFG-7. The reference is always current: a test fails when a key of the config or a field of Settings has no entry,
        when an entry names a key that is gone, or when a skill names a key or a command that does not exist. The
        the table of keys (docs/configuration.md) agrees with the reference by the same test, or is made from it.
+       The reference also holds the values a setting takes and the keys a source cannot do without: the check of a
+       config (`validate`) reads them from it, the skill gets them with the section, and a test fails when the page's
+       choices (themes, languages, where sessions open, a mail server's sign-in, the Radar's places) differ.
 CFG-8. Find, propose, then ask. Before any question the skill looks at what is known (`discover`: past sessions and
        this computer; `choices`: the filters, boards, folders, labels and views the user already made in the sources)
        and proposes from it. It asks only what it cannot find (a login, which of the found hosts is the user's), one
@@ -850,8 +853,6 @@ CARD-20. The page scrolls by itself only to the terminal's current tab, when the
 - **Push instead of polling.** The page asks for the state every 3 seconds; only the terminal's current tab is pushed.
 - **A question by its "?".** A session's turn is mine when Claude's text ends with "?" (`core.classify`), and CARD-5
   finds the question the same way: both guess. Is there a surer sign from Claude Code?
-- **"Now" by a model.** A cheap model could write the question or the result after each answer: better words, but it
-  costs and it is late.
 - **Answering a permission from the card.** Yes and no buttons would type into a live prompt, which the reply box
   (CARD-6) does not do.
 - **Closing a session in the Claude app.** The board cannot type `/exit` there; CARD-15 offers close only where it can.
@@ -919,9 +920,9 @@ RAD-7. The ways out:
 | Way | Who | Where it goes | Comes back to the top |
 |-----|-----|---------------|-----------------------|
 | **Done:** the action is done, by the source's facts (RAD-2, "Leaves when"): I answered, reviewed, merged, fixed, answered the invitation | me, in the source | stays in its place on the strip, faded, until it passes the strip's end; out at once when I hide what is done | with a new event of the object |
-| **Gone:** the object is closed, merged or deleted, or it is not mine any more (I was removed as a reviewer, the issue was reassigned), or the meeting passed | others, the source | out of the Radar | with a new event that makes it mine again |
+| **Gone:** the object is closed, merged or deleted, or it is not mine any more (I was removed as a reviewer, the issue was reassigned), or the meeting passed | others, the source | out of the Radar | with a new event that makes it mine again, at that event's time (not at the read that found it, which may be hours later) |
 | **Seen:** I mark that I saw it and there is nothing to do (M-9) | me, on the board | stays in its place, faded, as done; the tail "Seen" when I hide what is done, or after the strip's end | with its next news; a mark older than 30 days is forgotten |
-| **Later:** I put it off until a time (in an hour, this evening, tomorrow morning, Monday) | me, on the board | the tail "Later", with the time | at that time, or earlier with its next news: at "now" |
+| **Later:** I put it off until a time (in an hour, this evening, tomorrow morning, Monday) | me, on the board | the tail "Later", with the time | at that time, or earlier with its next news: at the time of that news, not of the read that found it |
 | **In work:** a live session works on the object (M-1) | me, by taking it into work | does not leave: it stays on the strip, marked with the session's color, and its menu has the session's button (go there, send to it); the session's card shows it too | — |
 | **Old:** its last event passed the strip's end, `radar.days` (7) ago | the board | the tail "Waiting long" (done ones: out of the Radar) | with its next news |
 | **Not an action:** the model check found no answer or reaction wanted (RAD-4) | the board | the tail "Not an action", with the model's words: a mistake is corrected from there ("always wait for me") | with its next news, checked again |
@@ -988,7 +989,8 @@ RAD-11h. A refresh does not take the page from under the user's hands. A row's o
         to what opened it on Escape or a pick; a focused button of the Radar keeps the focus over a refresh. Nothing in
         a row moves under the pointer: where its click goes shows over the title's end.
 RAD-11a. The same words for every source: the action and its reasons come from one dictionary ("Answer", "Review",
-        "red checks"); the source is only a small mark (its icon and name), never a layout of its own.
+        "red checks"); the source is only a small mark (its icon and name), never a layout of its own. A reason is said
+        once: the platform's merge check is not listed when "Waiting for" already names who must act.
 RAD-11b. The same time everywhere: an age as "5 min", "3 h", "2 d"; an item bound to a time shows the time ("in 10
         min", "until 15:00").
 RAD-11c. The same items in the same order, in words that say what each does: open it (the PR, the issue, the mail;

@@ -668,7 +668,7 @@ class Radar(unittest.TestCase):  # RAD-14, MCP-7: the top is decided once; the t
         r = self.top(f(pr("a", 1), pr("b", 1)), {}, {}, {}, {}, now, j)  # both wait for me again, with older last events
         self.assertEqual([(e["ref"], e["at"], e.get("again")) for e in r["top"]], [("pr:a", now, True), ("pr:b", now, True)])
         self.assertEqual([x.get("again") for x in self.r.refs(r)["top"]], [True, True])
-        # #160: it changed after it left (the author answered while the board was asleep): from that change, not the read
+        # RAD-7, #160: it changed after it left (the author answered while the board was asleep): from that change, not the read
         jl = {"pr:x": {"state": "left", "ts": now - 7200}, "pr:y": {"state": "done", "ts": now - 7200}}
         r = self.top(f(pr("x", 1 / 24), pr("y", 1 / 48)), {}, {}, {}, {}, now, jl)
         self.assertEqual([(e["ref"], e["at"], e.get("again")) for e in r["top"]], [("pr:x", now - 3600, True), ("pr:y", now - 1800, True)])
