@@ -126,6 +126,12 @@ function calEvents() {
   return CAL.events.filter(e => !e.all_day && e.busy !== "Free").map(e => ({...e, s: new Date(e.start), e: new Date(e.end)}));
 }
 function sameDay(a, b) { return a.toDateString() === b.toDateString(); }
+// #96: a meeting's details: when, who, my answer; Join and its calendar as their own items
+function calDetails(e, anchor) {
+  chipMenu(anchor, [{head: e.subject}, `${hhmm(e.s)}–${hhmm(e.e)}` + (e.organizer ? " · " + t("calOrg", e.organizer) : ""),
+    e.location ? e.location : null, e.unanswered ? t("calAnswer") : null, "-",
+    e.join ? [t("calJoin"), () => window.open(e.join, "_blank")] : null, e.web ? [t("calOutlook"), () => window.open(e.web, "_blank")] : null]);
+}
 function calJoinBtn(ev, primary) {
   return ev.join ? el("a", {class: "btnlink" + (primary ? " join" : ""), href: ev.join, target: "_blank"}, icon("phone"), " " + t("calJoin")) : null;
 }
@@ -152,9 +158,10 @@ function renderStrip() {
   const upcoming = today.some(e => e.s <= now && now < e.e) ? null : today.find(e => e.s > now), nearNext = upcoming && (upcoming.s - now) / 60e3 <= CAL.remind;
   for (const e of today) {
     const past = e.e < now, live = e.s <= now && now < e.e;
-    bar.append(el("a", {class: "dev" + (past ? " past" : "") + (live ? " live" : "") + (e === upcoming ? " next" + (nearNext ? " soon" : "") : "") + (e.unanswered ? " unanswered" : "") + (e.response === "Tentative" ? " tentative" : ""),
-      style: `left:${pos(e.s)}%;width:${Math.max(0.8, pos(e.e) - pos(e.s))}%`, href: e.join || e.web || "#", target: "_blank",
-      title: `${hhmm(e.s)}–${hhmm(e.e)} ${e.subject}` + (e.organizer ? "\n" + t("calOrg", e.organizer) : "") + (e.unanswered ? "\n" + t("calAnswer") : "")}, e.subject));
+    // #96: the title opens the meeting's details (Join is one of them, and the phone button by it); it never joins
+    bar.append(el("button", {class: "dev" + (past ? " past" : "") + (live ? " live" : "") + (e === upcoming ? " next" + (nearNext ? " soon" : "") : "") + (e.unanswered ? " unanswered" : "") + (e.response === "Tentative" ? " tentative" : ""),
+      style: `left:${pos(e.s)}%;width:${Math.max(0.8, pos(e.e) - pos(e.s))}%`, onclick: ev => { ev.stopPropagation(); calDetails(e, ev.currentTarget); },
+      title: `${hhmm(e.s)}–${hhmm(e.e)} ${e.subject}`}, e.subject));
   }
   for (const e of today) {
     if (!e.join || now >= e.e || e.s - now > CAL.remind * 60e3) continue;
@@ -580,7 +587,7 @@ function rsSent(k, sid) {
 // what a click on a row does (RAD-11g): {act: "join" | "pick" | "send" | "go" | "resume" | "new" | "menu", s}
 function rsTarget(o) {
   const c = o.m || {}, ses = o.faded ? (c.sessions || []).filter(s => s.live) : c.sessions || [];
-  if (c.join) return {act: "join"};
+  if (c.join) return {act: "menu"};  // #96: a meeting's row opens its details; Join is an item there
   // handed over already: the click goes to the session that got the task, while it lives (another one gets it from the menu)
   const got = RS_SENT.has(rsNews(o)) ? RS_SENT.get(rsNews(o)) : undefined, had = got && ses.find(x => x.sid === got && x.live);
   if (had) return {act: "go", s: had};

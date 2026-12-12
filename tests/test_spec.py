@@ -18,7 +18,7 @@ NOT_COVERED = {
     **{f"RAD-{i}": "the Radar section is new (2026-12-01): its tests come with its code (gaps G29-G38)" for i in range(1, 14) if i not in (2, 4, 5, 7, 8, 10, 12, 13)},
     **{f"RAD-11{c}": "how the page draws a row: words, time, items, colors, tails, tokens; checked by screenshots" for c in "abcdef"},
     "RAD-8a": "a mail the user read is gone from the mailbox's unread list: nothing for the board to keep",
-    **{f"RAD-10{c}": "how the page draws the strip: checked by screenshots" for c in "ac"},
+    "RAD-10c": "how the page draws the strip: checked by screenshots",
     "MAIL-3": "a mail as a row of the strip is any row (RAD-7, RAD-8); task_mail is the model check's new_task (RAD-4)",
     "MAIL-5": "a mail's menu and its session mark are any row's (RAD-7 \"In work\", RAD-11c)",
     "CFG-9": "the configure skill's behaviour (plain words, before and after): read in its SKILL.md, no test runs Claude",
