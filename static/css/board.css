@@ -1661,5 +1661,9 @@ a.rs-title:hover { text-decoration: underline; }
 .fd-old > .fd-u { color: color-mix(in srgb, var(--fg) 62%, transparent); }
 .fd-i .lbl { color: var(--muted); font-size: 11px; margin-right: 6px; }
 .card > .feed > .fd-you { -webkit-line-clamp: 2; }
+/* my words apart from Claude's: a tinted line with a bar on the left, as a quote; Claude's are plain text */
+.card > .feed .fd-u, .card > .feed > .fd-you { background: color-mix(in srgb, var(--primary) 13%, transparent); border-left: 2px solid var(--primary);
+  border-radius: 0 4px 4px 0; padding: 1px 6px; }
+.card > .feed .fd-u .lbl, .card > .feed > .fd-you .lbl { display: none; }
 .card > .recap:has(~ .feed) { padding-bottom: 6px; border-bottom: 1px dashed var(--line); }
 .card > .recap.rc-min > :not(.rcTask) { display: none; }
