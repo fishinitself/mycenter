@@ -791,7 +791,8 @@ CARD-28. The map shows a focus: one node and its links, and nothing else. A sess
 CARD-29. A node shows its state without moving: a done task is dimmed; a session that waits for the
          user is marked, on the map and in the navigator, by a soft pulse (none with "reduce motion").
 CARD-30. The focus follows the session of the terminal's current tab, at once, also when the terminal is not the front
-         window: the map on a second screen follows the work; there is no switch for it. It follows only where the board knows the tab (iTerm2); a current tab with no
+         window: the map on a second screen follows the work. It is a mode: "Follows the terminal" in the map's bar
+         turns it off, and the focus is pinned (it changes only by the user's hand) until it is turned on again (#96). It follows only where the board knows the tab (iTerm2); a current tab with no
          Claude session keeps the focus; a change waits while a menu is open. A node the user puts in focus holds
          until the terminal's tab changes. When the session in focus is gone, the focus is chosen again as CARD-28
          says.
@@ -940,7 +941,9 @@ RAD-10. The top is a strip in time, like a feed: the newest on top. Each object 
         event; a new event moves it up to "now" (its events are its reasons, not rows of their own). The strip goes back
         `radar.days` (7); what passes its end leaves (RAD-7, "Old").
 RAD-10a. Above a "now" line the near future: today's meetings that need me (RAD-2 `meeting_soon`, `meeting_invite`),
-        by their start; a meeting that runs sits at "now" until it ends.
+        by their start; a meeting that runs sits at "now" until it ends. On the day's strip of meetings a meeting's
+        title opens its details (when, who, where, my answer), with Join and its calendar as items; only the phone
+        button and Join join a meeting (#96).
 RAD-10b. A scale at the side marks the time: the future's hours, now, the past hours, today, yesterday, the days of the
         week. It is compressed: the last hours take more room than the older days, so today does not shrink into the
         first rows.
@@ -957,7 +960,7 @@ RAD-11. One form for an object that waits for me, wherever the board shows it: a
 RAD-11g. A row is one line: the action's icon, the key, the title and the age, and no tip of its own: its whole title, who
         and why head its menu. A click
         on the row only goes, as a click on a card does (CARD-14), and the same every time: to the live session that
-        works on it, a closed one resumed, a meeting joined. The task goes (W-1a) only when the user asks: "Hand over" on
+        works on it, a closed one resumed. The task goes (W-1a) only when the user asks: "Hand over" on
         the row under the pointer, a ⌘-click (Ctrl elsewhere) on it, or the menu, whose item a ⌘-click does says so.
         Handed over, the row says "✓ Handed over" until it has news, and then offers it again. Where the session is a
         guess (W-1b), several are alike, or none works on the object, the click opens the menu, the guess first, and a
@@ -970,8 +973,8 @@ RAD-11g. A row is one line: the action's icon, the key, the title and the age, a
         the session that got the task: the click goes to that session while it lives, even when another one ranks
         first now (that one gets the task from the menu). A text for a live session's
         tab is queued and typed in once its input box is free: the page says it is queued, and that it went in when it
-        has. A meeting is joined instead. Where there is nowhere to go (a done row with no live session, a
-        meeting with no link) the click opens the menu. A right click, or the ⋯ that shows on hover, opens its menu:
+        has. A meeting's click opens its menu: its details, and Join as an item of its own; a click never joins (#96).
+        Where there is nowhere to go (a done row with no live session) the click opens the menu. A right click, or the ⋯ that shows on hover, opens its menu:
         what the row wants and why in words on top (a row in work: which session has it, that there is nothing for me,
         and what that session waits for, from its recap), then its whole title, its key with its news, and who said
         what, one fact a line (each cut at two lines),

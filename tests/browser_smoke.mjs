@@ -181,7 +181,7 @@ try {
       const k = [...document.querySelectorAll(".cm-menu .cm-ses")].filter(b => b.querySelector(".cm-key")).map(b => b.querySelector(".cm-item").textContent + "=" + b.querySelector(".cm-key").textContent.trim()); closeChipMenu(); return k.join(); })();
     document.querySelectorAll(".rs-row").forEach(r => r.isConnected && r.parentNode === document.body && r.remove());
     return new Promise(res => setTimeout(() => { openSession = os; undoToast = ut; window.open = wo; RS_SENT.delete("kk:5"); res(calls.join(", ") + " | " + menu + " | " + menuKey); }, 50)); })()`, "radar clicks");
-  const wantClicks = "go a, hand, ask a true, go a, handed, go a, go e, go c, ask c false, join https://meet/x | true | " + await ev(`"→ F=" + t("cmdClick", CMD)`, "menu key");
+  const wantClicks = "go a, hand, ask a true, go a, handed, go a, go e, go c, ask c false | true | " + await ev(`"→ F=" + t("cmdClick", CMD)`, "menu key");
   if (rsClicks !== wantClicks) errors.push("radar clicks (RAD-11g): " + rsClicks + ", expected " + wantClicks);
   // RAD-11g, #147: a row has no tip of its own (but its age's short one, #87) and one link (its key); its menu heads with the whole title, who and why
   const quiet = await ev(`(() => {
@@ -231,6 +231,22 @@ try {
     box.replaceChildren(...keep);
     return [two, open, t2 > t1, st.top >= nm.bottom - 1].join(); })()`, "recap open");
   if (r95 !== "2,true,true,true") errors.push("recap opens, narrow card (#95, REC-1, CARD-35): " + r95);
+  // CARD-30, RAD-10a (#96): following the terminal is a mode, off the focus is pinned; a meeting's title on the
+  // day's strip opens its details and never joins, Join is an item there
+  const pin = await ev(`(() => {
+    const st = {key: "s:a", hist: [], tty: "t1"}, inp = f => ({tty: "t2", follow: f, valid: new Set(["s:a", "s:b"]), sessions: [{id: "a", tty: "t1"}, {id: "b", tty: "t2"}]});
+    const on = mapNextFocus(st, inp(true)).key, off = mapNextFocus(st, inp(false)).key;
+    const was = MAPF.follow, mr = mapRefresh; mapRefresh = () => {}; mapFollow(false); const stored = localStorage.getItem("mc.mapFollow"), f1 = MAPF.follow; mapFollow(was); mapRefresh = mr;
+    const opened = [], wo = window.open; window.open = u => opened.push(u);
+    const b = el("button"); document.body.append(b);
+    calDetails({subject: "Sync", s: new Date(2026, 0, 1, 10), e: new Date(2026, 0, 1, 11), join: "https://meet/x", web: "https://cal/x"}, b);
+    const items = [...document.querySelectorAll(".cm-menu .cm-item")].map(x => x.textContent);
+    const head = (document.querySelector(".cm-menu .cm-head") || {}).textContent;
+    document.querySelector(".cm-menu .cm-item").click(); window.open = wo; b.remove();
+    const row = rsTarget({m: {join: "https://meet/x"}}).act;
+    return [on, off, stored, f1, head, items.join("/"), opened.join(), row].join("|"); })()`, "map pin");
+  const wantPin = await ev(`["s:b", "s:a", "0", false, "Sync", t("calJoin") + "/" + t("calOutlook"), "https://meet/x", "menu"].join("|")`, "pin want");
+  if (pin !== wantPin) errors.push("map pin and meeting details (CARD-30, RAD-10a): " + pin + " != " + wantPin);
   // S-19 (#97): a new session says where it opens and what it starts with; "Close all" says what closes now, waits,
   // stays; "Switch on" says what opened and what failed, with "Open it" again
   const s19 = await ev(`(() => {

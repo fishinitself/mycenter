@@ -18,6 +18,14 @@ const MAP_KINDS = ["own", "mention"];
 const mapKind = l => l.closed || l.role === "own" ? "own" : "mention";
 MAP_HIDE = new Set([...MAP_HIDE].filter(k => MAP_KINDS.includes(k)));
 try { const f = localStorage.getItem("mc.mapFocus"); if (f) MAPF.hist = [f]; } catch (_) {}
+// CARD-30 (#96): following the terminal's tab is a mode the user turns on and off; off, the focus is pinned
+MAPF.follow = true;
+try { MAPF.follow = localStorage.getItem("mc.mapFollow") !== "0"; } catch (_) {}
+function mapFollow(on) {
+  MAPF.follow = on; MAPF.tty = undefined;  // on again: the current tab takes the focus at once
+  try { localStorage.setItem("mc.mapFollow", on ? "1" : "0"); } catch (_) {}
+  MAPV.bar = ""; mapRefresh();
+}
 
 // the box of a node: a session ("s:") or an object ("o:")
 // CARD-28: each node as big as its text needs (mapNodeSize), within limits; until known, a default
@@ -396,7 +404,7 @@ function mapTrail(hist, key, n) { return [...hist.slice(-n).map((k, i, a) => ({k
 function mapBackTo(i) { const k = MAPF.hist[i]; if (k) { MAPF.hist = MAPF.hist.slice(0, i); MAPF.key = k; mapRefresh(); } }
 function mapPaintBar() {
   const trail = mapTrail(MAPF.hist, MAPF.key, 4);
-  const sig = JSON.stringify([LANG, [...MAP_HIDE], trail.map(x => [x.k, MAPF.names[x.k]])]);
+  const sig = JSON.stringify([LANG, [...MAP_HIDE], MAPF.follow, trail.map(x => [x.k, MAPF.names[x.k]])]);
   if (!MAPV.root || MAPV.bar === sig) return;
   MAPV.bar = sig;
   const crumbs = [];
@@ -407,7 +415,10 @@ function mapPaintBar() {
     crumbs.push(x.cur ? el("span", {class: "map-crumb cur", text: name, title: name})
       : el("button", {class: "map-crumb", text: name, title: t("mapTrailTip", name), onclick: () => mapBackTo(x.i)}));
   });
-  MAPV.root.querySelector(".map-bar").replaceChildren(el("span", {class: "map-trail", title: t("mapTrailHelp")}, ...crumbs));
+  // CARD-30: "Follow the terminal" on, or the focus pinned
+  const fol = el("button", {class: "map-follow" + (MAPF.follow ? " on" : ""), "aria-pressed": String(MAPF.follow), title: t(MAPF.follow ? "mapFollowOnTip" : "mapFollowOffTip"),
+    onclick: () => mapFollow(!MAPF.follow)}, icon(MAPF.follow ? "term" : "pin"), " " + t(MAPF.follow ? "mapFollowOn" : "mapPinned"));
+  MAPV.root.querySelector(".map-bar").replaceChildren(fol, el("span", {class: "map-trail", title: t("mapTrailHelp")}, ...crumbs));
   // CARD-32: the legend: a sample of each kind of line; a click hides or shows that kind
   MAPV.root.querySelector(".map-legend").replaceChildren(...MAP_KINDS.map(kd => el("button", {class: "map-lg" + (MAP_HIDE.has(kd) ? " off" : ""),
     title: t("mapLgTip_" + kd) + "\n" + t("mapLgClick"), onclick: ev => {
@@ -454,7 +465,7 @@ function mapView(sessions) {
   // CARD-28, CARD-30: which node is in focus now
   const every = mapModel(sessions);
   const valid = new Set([...sessions.map(s => "s:" + s.entry.id), ...every.objs.map(o => "o:" + o.ref)]);
-  const was = MAPF.key, nx = mapNextFocus(MAPF, {tty: (typeof FRONT !== "undefined" && FRONT.tty) || null, follow: true, valid,
+  const was = MAPF.key, nx = mapNextFocus(MAPF, {tty: (typeof FRONT !== "undefined" && FRONT.tty) || null, follow: MAPF.follow, valid,
     busy: !!(typeof CHIP_MENU !== "undefined" && CHIP_MENU), sessions: sessions.map(s => ({id: s.entry.id, tty: s.tty, lane: s.lane}))});
   Object.assign(MAPF, nx);
   if (MAPF.key !== was) { MAPF.view = null; try { localStorage.setItem("mc.mapFocus", MAPF.key || ""); } catch (_) {} }

@@ -1693,3 +1693,9 @@ a.rs-title:hover { text-decoration: underline; }
 .pw-dlg { max-width: 460px; } .pw-g { margin: 8px 0; } .pw-h { font-weight: 600; } .pw-g ul { margin: 4px 0 0; padding-left: 18px; color: var(--muted); max-height: 140px; overflow: auto; }
 .pw-wait .pw-h { color: var(--busy); } .pw-stay .pw-h { color: var(--muted); }
 .powerbar .pb-fail { color: var(--me); } .powerbar .pb-fail .mini-btn { margin-left: 4px; }
+
+/* CARD-30 (#96): following the terminal is a mode; off, the focus is pinned */
+.map-bar .map-follow { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; padding: 2px 9px; border-radius: 12px; }
+.map-bar .map-follow.on { color: var(--busy); border-color: color-mix(in srgb, var(--busy) 50%, var(--line)); }
+/* #96: a meeting on the day's strip is a button: its details, not a join */
+.dbar button.dev { font: inherit; text-align: left; cursor: pointer; }
