@@ -5,8 +5,25 @@ async function loadProjects() {
   $("projList").replaceChildren(...ps.map(p => el("option", {value: p})));
 }
 // one "new session" button: the task picker (with "blank, no task" in it), or the blank form when no picker is configured
-const openBlank = () => { $("nCwd").value = ""; $("nName").value = ""; $("nPrompt").value = ""; $("nPlace").checked = true; $("nGo").dataset.key = ""; $("dNew").showModal(); };
+const openBlank = () => { $("nCwd").value = ""; $("nName").value = ""; $("nPrompt").value = ""; $("nPlace").checked = true; $("nGo").dataset.key = ""; newSum(); $("dNew").showModal(); };
 $("nCwd").onfocus = () => { $("nDir").checked = true; };
+// S-19: before a session opens, what it will be: where (its own new place, or a folder), its name, what it starts with
+function firstLine(x, n = 90) { const l = (x || "").trim().split("\n")[0]; return l.length > n ? l.slice(0, n - 1) + "…" : l; }
+function newSum() {
+  const where = $("nPlace").checked ? t("sumPlace") : $("nCwd").value.trim() ? t("sumDir", homeShort($("nCwd").value.trim())) : t("sumNoDir");
+  const bits = [where, $("nName").value.trim() ? t("sumName", $("nName").value.trim()) : null, $("nPrompt").value.trim() ? t("sumStart", firstLine($("nPrompt").value)) : t("sumEmpty")];
+  $("nSum").replaceChildren(...bits.filter(Boolean).map(b => el("div", {text: b})));
+}
+$("dNew").addEventListener("input", newSum); $("dNew").addEventListener("change", newSum);
+function jiraSum() {
+  const w = document.querySelector('input[name="jWhere"]:checked'), lbl = w && w.closest(".where-opt");
+  const where = !w ? "" : w.value === "other" ? ($("jCwd").value.trim() ? t("sumDir", homeShort($("jCwd").value.trim())) : t("sumNoDir"))
+    : (lbl.querySelector("b").textContent + (lbl.querySelector(".where-detail") ? ": " + lbl.querySelector(".where-detail").textContent : ""));
+  const also = [...document.querySelectorAll(".j-also:checked")].map(x => x.value).concat((($("jAlsoMore") || {}).value || "").split(/[\s,]+/).filter(Boolean));
+  const bits = [where, t("sumTask", $("jGo").dataset.key || "") + (also.length ? " + " + also.join(", ") : ""), $("jExtra").value.trim() ? t("sumStart", firstLine($("jExtra").value)) : null];
+  $("jSum").replaceChildren(...bits.filter(Boolean).map(b => el("div", {text: b})));
+}
+$("dJira").addEventListener("input", jiraSum); $("dJira").addEventListener("change", jiraSum);
 $("bNew").onclick = () => CFG && CFG.picker === false ? openBlank() : openPicker();
 $("nGo").onclick = () => opApi("/api/new", {place: $("nPlace").checked, key: $("nGo").dataset.key || "", cwd: $("nCwd").value, name: $("nName").value, prompt: $("nPrompt").value}, {kind: "new", title: $("nName").value || $("nCwd").value.split("/").filter(Boolean).pop()})
   .then(() => { $("dNew").close(); toast(openingMsg()); }).catch(x => toast(x.message));
@@ -67,7 +84,7 @@ function closeMenus(ev) {
 }
 function startTask(it) {  // a GitHub or Linear task: the board finds its folder, or asks for one
   opApi("/api/tasks/start", {src: it.src, key: it.key, url: it.url, summary: it.summary, repo: it.repo, slug: it.slug}, {kind: "new", title: it.key + " " + (it.summary || "")}).then(r => {
-    if (r.result === "choose_dir") { $("dJira").close(); $("nCwd").value = ""; $("nPlace").checked = true; $("nGo").dataset.key = r.key || ""; $("nName").value = r.name || ""; $("nPrompt").value = r.text; $("dNew").showModal(); toast(t("needDir")); return; }
+    if (r.result === "choose_dir") { $("dJira").close(); $("nCwd").value = ""; $("nPlace").checked = true; $("nGo").dataset.key = r.key || ""; $("nName").value = r.name || ""; $("nPrompt").value = r.text; newSum(); $("dNew").showModal(); toast(t("needDir")); return; }
     $("dJira").close();
     if (r.result === "in_app") return askInApp(r);
     toast(openingMsg());
@@ -139,7 +156,7 @@ async function openCreate(key, group) {
     const i = await api("/api/jira?key=" + encodeURIComponent(key));
     $("jIssue").textContent = `${i.key} · ${i.type} · ${i.status}${i.assignee ? " · " + i.assignee : ""}\n${i.summary}` +
       (i.notes.length ? "\n\n" + t("fromEarlier") + "\n" + i.notes.join("\n") : "");
-    renderWhere(i.where || {}); renderAlso(i.related || []); $("jExtra").value = ""; $("jGo").dataset.key = i.key;
+    renderWhere(i.where || {}); renderAlso(i.related || []); $("jExtra").value = ""; $("jGo").dataset.key = i.key; jiraSum();
     showList(false);
     if (!$("dJira").open) { $("dJira").showModal(); loadTasks(false); }  // called from the global search
   } catch (x) { toast(x.message); }
@@ -257,14 +274,15 @@ $("bCollapse").onclick = () => collapseAll();
 paintViewBtns();
 $("bSettings").onclick = () => openSettings().catch(x => toast(x.message));
 // power: close every session (busy ones once Claude finishes) and open them all again later, in their tab order
-function renderPower(po, nLive) {
+function renderPower(po, nLive, pon) {
   const b = $("bPower");
   // by the sessions' title, in words: it closes the sessions (and can open them again), it does not switch the board off;
   // while they are switched off, the bar under the title has "Switch on"
   b.replaceChildren(icon("power"), el("span", {text: t("powerOffLbl")})); b.title = t("powerOffTip");
   b.hidden = !!po || !nLive;
   const bar = $("powerBar");
-  bar.hidden = !po;
+  bar.hidden = !po && !pon;
+  if (!po && pon) return bar.replaceChildren(...powerOutcome(pon));
   if (!po) return bar.replaceChildren();
   const closing = (po.closing || []).length;
   bar.replaceChildren(...[el("span", {class: "pb-what", text: t("powerBar", po.sessions.length, hhmm(new Date(po.ts * 1000)))}),
@@ -272,12 +290,40 @@ function renderPower(po, nLive) {
     el("span", {class: "pb-btns"}, el("button", {class: "primary", text: t("powerOn"), onclick: powerOn}),
       el("button", {text: t("powerForget"), title: t("powerForgetTip"), onclick: () => api("/api/power_forget", {}).then(() => refresh()).catch(x => toast(x.message))}))].filter(Boolean));
 }
+// S-19: what became of each session switched on: opened, still waiting its turn, or failed (why, and "Open it" again,
+// which asks how to make its folder again when it is gone)
+function powerOutcome(pon) {
+  const its = pon.items || [], by = k => its.filter(x => x.state === k);
+  const failed = by("failed"), waiting = by("waiting").length;
+  return [el("span", {class: "pb-what", text: t("powerOnBar", by("opened").length, its.length)}),
+    waiting ? el("span", {class: "pb-closing", text: t("powerOnWaiting", waiting)}) : null,
+    ...failed.map(x => el("span", {class: "pb-fail"}, el("b", {text: x.name}), " " + (x.why === "gone" ? t("powerOnGone") : x.why ? t("powerOnErr", x.why) : t("powerOnFailed")) + " ",
+      el("button", {class: "mini-btn", text: t("powerOnRetry"), onclick: () => openSession({sid: x.sid, live: false, name: x.name})}))),
+    el("span", {class: "pb-btns"}, waiting ? null : el("button", {text: t("powerOnOk"), onclick: () => api("/api/power_on_seen", {}).then(() => refresh()).catch(x => toast(x.message))}))].filter(Boolean);
+}
 function powerOn() { api("/api/power_on", {}).then(r => { toast(t("powerOnDone", r.n)); setTimeout(refresh, 2000); }).catch(x => toast(x.message)); }
+// S-19: before closing them all, what becomes of each: closes now, closes when Claude finishes, stays open (in the app)
+function powerGroups(live) {
+  const name = s => s.name || s.entry.title || s.entry.ai_title || s.entry.id.slice(0, 8);
+  const g = {now: [], wait: [], stay: []};
+  for (const s of live) (!s.tty ? g.stay : s.lane === "busy" || queued(s).length ? g.wait : g.now).push(name(s));
+  return g;
+}
+function powerAsk(live) {
+  const g = powerGroups(live), n = g.now.length + g.wait.length;
+  const part = (k, list) => list.length ? el("div", {class: "pw-g pw-" + k}, el("div", {class: "pw-h", text: t("pw_" + k, list.length)}),
+    el("ul", {}, ...list.map(x => el("li", {text: x})))) : null;
+  const d = el("dialog", {class: "pw-dlg"}, el("h3", {text: t("powerOffLbl")}), part("now", g.now), part("wait", g.wait), part("stay", g.stay),
+    el("p", {class: "meta", text: t("powerOffLater")}),
+    el("div", {class: "row"}, el("button", {text: t("cancel"), onclick: () => d.close()}),
+      el("button", {class: "primary", text: t("powerOffGo", n), disabled: n ? null : "", onclick: () => { d.close();
+        api("/api/power_off", {}).then(r => { toast(t("powerOffDone", r.n)); setTimeout(refresh, 2500); }).catch(x => toast(x.message)); }})));
+  d.addEventListener("close", () => d.remove());
+  document.body.append(d); d.showModal(); return d;
+}
 $("bPower").onclick = () => {
   if (LAST && LAST.power) return powerOn();
-  const n = LAST ? LAST.live.length : 0;
-  if (!n || !confirm(t("powerOffAsk", n))) return;
-  api("/api/power_off", {}).then(r => { toast(t("powerOffDone", r.n)); setTimeout(refresh, 2500); }).catch(x => toast(x.message));
+  if (LAST && LAST.live.length) powerAsk(LAST.live);
 };
 // the theme comes from the config ("theme": null | "light" | "dark"); the browser keeps a copy so the next load
 // paints in it at once (see the script in <head>)

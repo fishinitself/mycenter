@@ -730,7 +730,7 @@ async function refresh() {
     if ($("bCollapse").hidden === anyOpen) $("bCollapse").hidden = !anyOpen;
     const nMe = lanes.me.length + inboxNeeds().filter(o => !o.old).length;
     document.title = (nMe ? `(${nMe}) ` : "") + "MY CENTER";
-    renderPower(d.power, d.live.length);
+    renderPower(d.power, d.live.length, d.power_on);
     renderRecaps(d.recaps || [], d.live);
     if (!refresh.local) askWatched(d.live);  // a queued text that has gone into its session's tab
     requestAnimationFrame(followFront);

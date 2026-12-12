@@ -231,6 +231,19 @@ try {
     box.replaceChildren(...keep);
     return [two, open, t2 > t1, st.top >= nm.bottom - 1].join(); })()`, "recap open");
   if (r95 !== "2,true,true,true") errors.push("recap opens, narrow card (#95, REC-1, CARD-35): " + r95);
+  // S-19 (#97): a new session says where it opens and what it starts with; "Close all" says what closes now, waits,
+  // stays; "Switch on" says what opened and what failed, with "Open it" again
+  const s19 = await ev(`(() => {
+    $("nPlace").checked = true; $("nName").value = "Fix"; $("nPrompt").value = "Look at the login\\nand more"; newSum(); const a = $("nSum").textContent;
+    $("nDir").checked = true; $("nCwd").value = "/Users/x/work/app"; $("nPrompt").value = ""; newSum(); const b = $("nSum").textContent;
+    const g = powerGroups([{entry: {id: "1"}, name: "A", tty: "t1", lane: "done"}, {entry: {id: "2"}, name: "B", tty: "t2", lane: "busy"}, {entry: {id: "3"}, name: "C", lane: "done"}, {entry: {id: "4"}, name: "D", tty: "t4", lane: "me", pending: ["/compact"]}]);
+    const d = powerAsk([{entry: {id: "1"}, name: "A", tty: "t1", lane: "done"}, {entry: {id: "3"}, name: "C", lane: "done"}]), dl = d.querySelectorAll(".pw-g").length, go = d.querySelector(".primary").textContent; d.close();
+    const calls = [], os = openSession; openSession = s => calls.push(s.sid);
+    const bar = el("div", {}, ...powerOutcome({items: [{sid: "a", name: "A", state: "opened"}, {sid: "b", name: "B", state: "failed", why: "gone"}, {sid: "c", name: "C", state: "waiting"}]}));
+    bar.querySelector(".pb-fail button").click(); openSession = os;
+    return [a === t("sumPlace") + t("sumName", "Fix") + t("sumStart", "Look at the login"), b === t("sumDir", "~/work/app") + t("sumName", "Fix") + t("sumEmpty"),
+      JSON.stringify(g), dl, go === t("powerOffGo", 1), bar.textContent.includes(t("powerOnBar", 1, 3)) && bar.textContent.includes(t("powerOnGone")) && !bar.textContent.includes(t("powerOnOk")), calls.join()].join("|"); })()`, "S-19");
+  if (s19 !== 'true|true|{"now":["A"],"wait":["B","D"],"stay":["C"]}|2|true|true|b') errors.push("before and after (S-19): " + s19);
   // ... and the platform's merge check is not said twice when "Waiting for" names the people
   const twice = await ev(`(() => { const r = (codes) => rowReasons({reasons: codes.map(code => ({code, text: "x must approve", who: ["x"]}))}).map(r => r.code).join("+");
     return [r(["threads", "merge_check", "waiting"]), r(["merge_check"])].join("|"); })()`, "merge check once");

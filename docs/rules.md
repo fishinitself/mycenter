@@ -177,6 +177,12 @@ S-18. A terminal session closed outside the board (its tab or window closed, `/e
       board was not running, not with the recaps off, and not when it has a note newer than its last activity. Several
       closed at once are written one after another, in the background.
 
+S-19. What a bulk or new start will do is said before it does it, and what it did after (#97). The new session's
+      window sums up where it opens (its own new place, a folder, or none chosen yet), its name, its task and the
+      keys that come with it, and what it starts with. "Close all" lists the sessions that close now, those that close
+      when Claude finishes (busy, or with something queued), and those that stay open (in the Claude app: the board
+      cannot close them). "Switch on" says how many opened of how many, how many still wait their turn, and each that
+      failed and why (its folder gone, an error), with "Open it" again (a gone folder: the window that makes it again).
 S-14. The board's own headless Claude runs (a recap, the Radar's check, a handoff) are not the user's sessions: Claude
       Code registers them as sessions while they run, and the board leaves out every one whose parent is the board.
 

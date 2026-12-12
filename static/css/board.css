@@ -1686,3 +1686,10 @@ a.rs-title:hover { text-decoration: underline; }
 .card > .feed .fd-u .lbl, .card > .feed > .fd-you .lbl { display: none; }
 .card > .recap:has(~ .feed) { padding-bottom: 6px; border-bottom: 1px dashed var(--line); }
 .card > .recap.rc-min > :not(.rcTask) { display: none; }
+
+/* S-19: what a new session will be, before it opens; what "Close all" does to each; what "Switch on" did */
+.n-sum { margin-top: 10px; padding: 7px 10px; border-left: 3px solid var(--primary); background: color-mix(in srgb, var(--primary) 9%, transparent); border-radius: 0 6px 6px 0; font-size: 12.5px; line-height: 18px; }
+.n-sum:empty { display: none; }
+.pw-dlg { max-width: 460px; } .pw-g { margin: 8px 0; } .pw-h { font-weight: 600; } .pw-g ul { margin: 4px 0 0; padding-left: 18px; color: var(--muted); max-height: 140px; overflow: auto; }
+.pw-wait .pw-h { color: var(--busy); } .pw-stay .pw-h { color: var(--muted); }
+.powerbar .pb-fail { color: var(--me); } .powerbar .pb-fail .mini-btn { margin-left: 4px; }
