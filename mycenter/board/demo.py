@@ -182,3 +182,20 @@ def answer_shape(x, path="", out: "dict | None" = None) -> dict:
         for v in x:
             answer_shape(v, path + "[]", out)
     return out
+
+
+def tc_live_branches(sc):
+    """CI-5: the branches of the demo's live sessions, as the board gives them to the builds feed."""
+    return list(dict.fromkeys(s["branch"] for s in sc["sessions"] if s.get("live") and s.get("branch")))
+
+
+def tc_requests(sc):
+    """DEMO-12: every request the board sends to the demo's TeamCity: the cards' chains of each branch, and the builds
+    feed's (as the user "you")."""
+    from mycenter.board.demo_cli import conf_id
+    from mycenter.sessions import links
+    from mycenter.sources.ci import teamcity
+    t = sc["teamcity"]
+    confs = sorted({conf_id(t["project"], b["name"]) for ch in t["builds"].values() for b in ch})
+    return ([("chains", links.tc_builds_path(b)) for b in t["builds"]] +
+            [("builds", p) for p in teamcity.ADAPTER.requests({}, tc_live_branches(sc), confs, me="you")])

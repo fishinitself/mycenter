@@ -680,6 +680,14 @@
     "off"
    ]
   },
+  "radar.place.build": {
+   "tab": "radar",
+   "label": "rsAct_build",
+   "part_of": "radar.place",
+   "values": [
+    "off"
+   ]
+  },
   "radar.place.meeting": {
    "tab": "radar",
    "label": "rsAct_meeting",

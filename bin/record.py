@@ -5,9 +5,10 @@
 
 teamcity: starts TeamCity (server and two agents) in Docker (or podman's docker), passes its first start (a new
 installation, the internal database, the license agreement accepted with no usage statistics), builds the demo
-scenario's "teamcity" world there (a git repository with its branches, made-up authors; the project "Acme / Payments"
-with its configurations and snapshot dependencies; a build that fails, one that runs), runs the builds, and writes
-the answers to the board's requests (sessions/links.tc_builds_path) into tests/recorded/teamcity/. The containers, their
+scenario's "teamcity" world there (its people as users; a git repository with its branches and their authors' commits;
+the project "Acme / Payments" with its configurations and snapshot dependencies; the default branch built before and
+after a merge; builds that fail, run, pass), runs the builds, and writes the answers to every request the board sends
+(demo.tc_requests: the cards' chains and the builds feed's, asked as the user "you") into tests/recorded/teamcity/. The containers, their
 network and volume are removed at the end unless --keep.
 
 --check writes nothing: it compares the fresh answers' shape with the recordings and exits 1 when they differ (the
@@ -15,10 +16,12 @@ weekly run and the run before a release).
 
 Heavy (two images of about 2.5 GB each, several GB of memory, some minutes); not part of the unit tests. It reaches no
 server but its own containers, and the user's teamcity CLI and its login are not used."""
-import argparse, http.cookiejar, json, os, re, subprocess, sys, time, urllib.parse, urllib.request
+import argparse, hashlib, http.cookiejar, json, os, re, subprocess, sys, time, urllib.parse, urllib.request
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
+from mycenter.board import demo  # noqa: E402
+from mycenter.board.demo_cli import conf_id  # noqa: E402
 from mycenter.sessions import links  # noqa: E402
 
 SERVER_IMG, AGENT_IMG = "docker.io/jetbrains/teamcity-server:latest", "docker.io/jetbrains/teamcity-agent:latest"
@@ -66,8 +69,8 @@ class Mnt:
 
 
 class Rest:
-    def __init__(self, token):
-        self.auth = "Basic " + __import__("base64").b64encode(f":{token}".encode()).decode()
+    def __init__(self, token, user=""):
+        self.auth = "Basic " + __import__("base64").b64encode(f"{user}:{token}".encode()).decode()
 
     def call(self, path, body=None, method=None, text=False):
         h = {"Authorization": self.auth, "Accept": "text/plain" if text else "application/json", "Origin": BASE}
@@ -103,23 +106,58 @@ def first_start():
     return rest
 
 
-def seed_repo(sc):
-    """A git repository on a volume both the server and the agents see: main and the scenario's branches, each with a
-    commit of a made-up author."""
-    names = list(sc["people"].values())
-    script = ["set -e", "rm -rf /repo/* /repo/.git 2>/dev/null || true", "cd /repo", "git init -q -b main .",
-              "echo demo > README.md", "git add .", "git commit -qm 'Initial commit'"]
-    for i, br in enumerate(sc["teamcity"]["builds"]):
-        who = names[(i + 1) % len(names)]
-        mail = re.sub(r"\W+", ".", who.lower()) + "@example.invalid"
-        script += [f"git checkout -qb {br} main", f"echo {br} > change.txt", "git add .",
-                   f"GIT_AUTHOR_NAME='{who}' GIT_AUTHOR_EMAIL={mail} GIT_COMMITTER_NAME='{who}' GIT_COMMITTER_EMAIL={mail} "
-                   f"git commit -qm 'Work on {br}'"]
-    script.append("git checkout -q main")
-    env = ["-e", "GIT_AUTHOR_NAME=Demo", "-e", "GIT_AUTHOR_EMAIL=demo@example.invalid",
-           "-e", "GIT_COMMITTER_NAME=Demo", "-e", "GIT_COMMITTER_EMAIL=demo@example.invalid", "-e", "HOME=/tmp"]
+DEMO_PW = "demo-recording"  # the made-up users' password, in a throwaway container only
+
+
+def person_mail(p):
+    return f"{p}@example.invalid"  # TeamCity names a git author by the mail's user part: the person's id
+
+
+def git(script):
+    """Runs git in the repository volume, in a throwaway container (the agent image has git), as no one of this machine."""
+    env = ["-e", "HOME=/tmp", "-e", "GIT_CONFIG_NOSYSTEM=1"]
     sh("run", "--rm", "--user", "0", "-v", f"{VOL}:/repo", *env, "--entrypoint", "sh", AGENT_IMG, "-c",
-       " && ".join(script) + " && chmod -R a+rwX /repo")
+       "set -e; cd /repo; git config --global --add safe.directory /repo; " + script + "; chmod -R a+rwX /repo")
+
+
+def commit(author, message):
+    m = person_mail(author)
+    return (f"GIT_AUTHOR_NAME={author} GIT_AUTHOR_EMAIL={m} GIT_COMMITTER_NAME={author} GIT_COMMITTER_EMAIL={m} "
+            f"git commit -q --allow-empty -m '{message}'")
+
+
+def markers(sc, chain, status_of):
+    """The files that make a configuration fail (fail/<its id>), for the entries whose status_of(entry) is FAILURE."""
+    proj = sc["teamcity"]["project"]
+    return "rm -rf fail; mkdir -p fail; " + "".join(f"touch fail/{conf_id(proj, b['name'])}; " for b in chain
+                                                  if status_of(b) == "FAILURE") + "git add -A . "
+
+
+def author_of(chain):
+    return next((b["author"] for b in chain if b.get("author")), "maya")
+
+
+def seed_repo(sc):
+    """The repository: main as it was before (the previous builds' failures), and the scenario's branches, each with a
+    commit of its author that sets which configurations fail there."""
+    t = sc["teamcity"]
+    main = t["builds"].get(t["default"], [])
+    script = ["rm -rf /repo/* /repo/.git 2>/dev/null || true", f"git init -q -b {t['default']} .", "echo demo > README.md",
+              markers(sc, main, lambda b: b.get("prev")), commit("maya", "Initial commit")]
+    for br, chain in t["builds"].items():
+        if br == t["default"]:
+            continue
+        script += [f"git checkout -qb {br} {t['default']}", f"echo {br} > change.txt",
+                   markers(sc, chain, lambda b: b.get("status")), commit(author_of(chain), f"Work on {br}")]
+    script.append(f"git checkout -q {t['default']}")
+    git("; ".join(script))
+
+
+def merge_into_main(sc):
+    """CI-6: the default branch after the merge: its author's commit sets the scenario's final failures."""
+    t = sc["teamcity"]
+    main = t["builds"].get(t["default"], [])
+    git(f"git checkout -q {t['default']}; {markers(sc, main, lambda b: b.get('status'))}; {commit(author_of(main), 'Merge the work')}")
 
 
 def configurations(sc):
@@ -127,15 +165,19 @@ def configurations(sc):
     confs = {}
     for chain in sc["teamcity"]["builds"].values():
         for b in chain:
-            confs.setdefault(b["name"], {"deps": set(), "fails": set(), "runs": False})
+            confs.setdefault(b["name"], {"deps": set(), "runs": False})
             confs[b["name"]]["deps"] |= {chain[d]["name"] for d in b.get("deps", [])}
-    for br, chain in sc["teamcity"]["builds"].items():
-        for b in chain:
-            if b.get("status") == "FAILURE":
-                confs[b["name"]]["fails"].add(br)
-            if b.get("state") == "running":
-                confs[b["name"]]["runs"] = True
+            confs[b["name"]]["runs"] |= b.get("state") == "running"
     return confs
+
+
+def users(rest, sc):
+    """The scenario's people who start builds or write commits, as TeamCity users (a new user may run builds)."""
+    t = sc["teamcity"]
+    people = {"you"} | {b.get(k) for ch in t["builds"].values() for b in ch for k in ("by", "author") if b.get(k)}
+    for p in sorted(people):
+        rest.call("/app/rest/users", {"username": p, "name": sc["people"].get(p, p), "password": DEMO_PW})
+    return {p: Rest(DEMO_PW, p) for p in people}
 
 
 def build_world(rest, sc):
@@ -145,18 +187,18 @@ def build_world(rest, sc):
     rest.call("/app/rest/projects", {"id": pid, "name": proj, "parentProject": {"locator": "id:Acme"}})
     rest.call("/app/rest/vcs-roots", {"id": pid + "_Repo", "name": "repo", "vcsName": "jetbrains.git",
                                       "project": {"id": pid}, "properties": {"property": [
-                                          {"name": "url", "value": "file:///repo"}, {"name": "branch", "value": "refs/heads/main"},
+                                          {"name": "url", "value": "file:///repo"},
+                                          {"name": "branch", "value": "refs/heads/" + sc["teamcity"]["default"]},
                                           {"name": "teamcity:branchSpec", "value": "+:refs/heads/*"},
                                           {"name": "authMethod", "value": "ANONYMOUS"}]}})
     ids = {}
     for name, c in configurations(sc).items():
-        bt = pid + "_" + re.sub(r"\W+", "", name)
-        ids[name] = bt
-        fail = " ".join(f'"{b}"' for b in sorted(c["fails"]))
-        body = "sleep 1800" if c["runs"] else (f'for b in {fail}; do [ "%teamcity.build.branch%" = "$b" ] && exit 1; done; echo ok'
-                                               if fail else "echo ok")
+        want = conf_id(proj, name)
+        body = "sleep 1800" if c["runs"] else f"if [ -f fail/{want} ]; then echo 'failed on purpose'; exit 1; fi; echo ok"
         # the parts of a configuration go in one by one: the create call takes only its name and id
-        bt = rest.call(f"/app/rest/projects/id:{pid}/buildTypes", {"id": bt, "name": name, "project": {"id": pid}})["id"]
+        bt = rest.call(f"/app/rest/projects/id:{pid}/buildTypes", {"id": want, "name": name, "project": {"id": pid}})["id"]
+        if bt != want:
+            sys.exit(f"TeamCity named the configuration {name} {bt}, the demo names it {want}: make demo_cli.conf_id agree")
         rest.call(f"/app/rest/buildTypes/id:{bt}/vcs-root-entries", {"id": pid + "_Repo", "vcs-root": {"id": pid + "_Repo"}})
         rest.call(f"/app/rest/buildTypes/id:{bt}/settings/checkoutMode", "ON_SERVER", method="PUT", text=True)
         rest.call(f"/app/rest/buildTypes/id:{bt}/steps", {"name": "run", "type": "simpleRunner", "properties": {"property": [
@@ -164,7 +206,7 @@ def build_world(rest, sc):
         got = rest.call(f"/app/rest/buildTypes/id:{bt}?fields=id,steps(count),vcs-root-entries(count)")
         if got["steps"]["count"] != 1 or got["vcs-root-entries"]["count"] != 1:
             sys.exit(f"the configuration {name} was not set up: {got}")
-        ids[name] = got["id"]
+        ids[name] = bt
     for name, c in configurations(sc).items():
         for d in sorted(c["deps"]):
             rest.call(f"/app/rest/buildTypes/id:{ids[name]}/snapshot-dependencies",
@@ -182,34 +224,47 @@ def authorize_agents(rest):
                                           .get("agent", [])) >= len(AGENTS), timeout=1200, every=10)
 
 
-def run_builds(rest, sc, ids):
-    """Each branch's chain: its tops are queued, their dependencies come with them; the finished ones first, the running
-    ones last, so the agents are free for them."""
+def run_builds(rest, sc, ids, people):
+    """Each branch's chain: its tops are queued (by their "by", else by the super user), their dependencies come with
+    them. The default branch runs twice: as it was before (the previous builds), then after the merge. The finished
+    ones first, the running ones last, so the agents are free for them."""
+    t = sc["teamcity"]
+
     def tops(chain):
         deps = {chain[d]["name"] for b in chain for d in b.get("deps", [])}
-        return [b["name"] for b in chain if b["name"] not in deps]
-    order = sorted(sc["teamcity"]["builds"].items(), key=lambda kv: any(b.get("state") == "running" for b in kv[1]))
-    for br, chain in order:
-        for name in tops(chain):
-            rest.call("/app/rest/buildQueue", {"buildType": {"id": ids[name]}, "branchName": br})
+        return [b for b in chain if b["name"] not in deps]
+
+    def idle():
+        return not rest.call("/app/rest/buildQueue").get("count") and \
+            not rest.call("/app/rest/builds?locator=running:true,defaultFilter:false").get("count")
+
+    def run(br, chain):
+        for b in tops(chain):
+            people.get(b.get("by"), rest).call("/app/rest/buildQueue", {"buildType": {"id": ids[b["name"]]}, "branchName": br})
         if not any(b.get("state") == "running" for b in chain):  # wait for it to end before the next
-            wait(f"the builds of {br}", lambda br=br: not rest.call("/app/rest/buildQueue").get("count") and
-                 not rest.call("/app/rest/builds?locator=running:true,defaultFilter:false").get("count"), timeout=1200)
+            wait(f"the builds of {br}", idle, timeout=1200)
+
+    main = t["builds"].get(t["default"], [])
+    if any(b.get("prev") for b in main):
+        run(t["default"], [{k: v for k, v in b.items() if k != "by"} for b in main])
+        merge_into_main(sc)
+    order = sorted(t["builds"].items(), key=lambda kv: (kv[0] != t["default"], any(b.get("state") == "running" for b in kv[1])))
+    for br, chain in order:
+        run(br, chain)
 
     def settled():
-        for br, chain in sc["teamcity"]["builds"].items():
-            got = answer(rest, br).get("build", [])
-            by = {(b.get("buildType") or {}).get("name"): b for b in got}
+        for br, chain in t["builds"].items():
+            got = rest.call(links.tc_builds_path(br)).get("build", [])
+            by = {}
+            for x in got:  # newest first
+                by.setdefault((x.get("buildType") or {}).get("name"), x)
             for b in chain:
                 x = by.get(b["name"])
-                if not x or x.get("state") != b.get("state", "finished"):
+                if not x or x.get("state") != b.get("state", "finished") or \
+                        (x.get("state") == "finished" and x.get("status") != b.get("status", "SUCCESS")):
                     return False
         return True
     wait("every build in its scenario state", settled, timeout=1800, every=10)
-
-
-def answer(rest, branch):
-    return rest.call(links.tc_builds_path(branch))
 
 
 def scrub(x):
@@ -217,25 +272,34 @@ def scrub(x):
     return json.loads(re.sub(r"https?://[^/\"]+", "http://localhost:8111", json.dumps(x)))
 
 
-def record(rest, sc, check):
+def record(you, sc, check):
+    """The answers to every request the board sends (demo.tc_requests), asked as the user "you"."""
     os.makedirs(OUT, exist_ok=True)
-    version = rest.call("/app/rest/server").get("version", "")
-    diff = []
-    for br in sc["teamcity"]["builds"]:
-        rec = {"system": "teamcity", "version": version, "branch": br, "request": links.tc_builds_path(br),
-               "answer": scrub(answer(rest, br))}
-        path = os.path.join(OUT, re.sub(r"\W+", "-", br).strip("-").lower() + ".json")
+    version = you.call("/app/rest/server").get("version", "")
+    diff, names = [], set()
+    for use, req in demo.tc_requests(sc):
+        branch = re.search(r"branch:\(name:([^)]*)\)", urllib.parse.unquote(req))
+        rec = {"system": "teamcity", "version": version, "use": use, "request": req, "answer": scrub(you.call(req))}
+        if use == "chains":
+            rec["branch"] = branch[1]
+            name = re.sub(r"\W+", "-", branch[1]).strip("-").lower()
+        else:
+            name = "b-" + hashlib.sha1(req.encode()).hexdigest()[:10]
+        names.add(name + ".json")
+        path = os.path.join(OUT, name + ".json")
         if check:
-            from mycenter.board.demo import answer_shape as shape
             with open(path, encoding="utf-8") as f:
                 old = json.load(f)
-            if shape(old["answer"]) != shape(rec["answer"]):
-                diff.append(br)
+            if demo.answer_shape(old["answer"]) != demo.answer_shape(rec["answer"]):
+                diff.append(req)
         else:
             with open(path, "w", encoding="utf-8") as f:
                 json.dump(rec, f, indent=1, ensure_ascii=False)
                 f.write("\n")
-            print("recorded", os.path.relpath(path, ROOT))
+    if not check:
+        for old in set(os.listdir(OUT)) - names:  # a request the board no longer sends
+            os.remove(os.path.join(OUT, old))
+        print(f"recorded {len(names)} answers into", os.path.relpath(OUT, ROOT))
     if diff:
         sys.exit("the real answers changed shape for: " + ", ".join(diff) + " (record again, fix the demo and the parser)")
 
@@ -259,12 +323,13 @@ def teamcity(keep, check):
            "-e", "TEAMCITY_SERVER_OPTS=-Dteamcity.git.allowFileUrl=true", SERVER_IMG)
         rest = first_start()
         ids = build_world(rest, sc)
+        people = users(rest, sc)
         for a in AGENTS:
             sh("run", "-d", "--name", a, "--network", NET, "-e", f"SERVER_URL=http://{SRV}:8111", "-e", f"AGENT_NAME={a}",
                "-v", f"{VOL}:/repo", AGENT_IMG)
         authorize_agents(rest)
-        run_builds(rest, sc, ids)
-        record(rest, sc, check)
+        run_builds(rest, sc, ids, people)
+        record(people["you"], sc, check)
     finally:
         if not keep:
             down()
