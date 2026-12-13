@@ -1,0 +1,66 @@
+{
+ "system": "teamcity",
+ "version": "2026.3 (build 268273)",
+ "use": "builds",
+ "request": "/app/rest/builds?locator=buildType:(id:Acme_Payments_20Migrationcheck),branch:(default:true),defaultFilter:false,count:2&fields=build(id,number,status,state,buildTypeId,webUrl,branchName,defaultBranch,startDate,finishDate,statusText,buildType(name,projectName),triggered(type,user(username)),lastChanges(change(username,user(username))))",
+ "answer": {
+  "build": [
+   {
+    "id": 6,
+    "buildTypeId": "Acme_Payments_20Migrationcheck",
+    "number": "2",
+    "status": "FAILURE",
+    "state": "finished",
+    "branchName": "main",
+    "defaultBranch": true,
+    "webUrl": "http://localhost:8111/buildConfiguration/Acme_Payments_20Migrationcheck/6",
+    "statusText": "Exit code 1 (Step: run (Command Line))",
+    "buildType": {
+     "name": "[2.0] Migration check",
+     "projectName": "Acme / Payments"
+    },
+    "startDate": "20261213T125229+0000",
+    "finishDate": "20261213T125240+0000",
+    "triggered": {
+     "type": "user",
+     "user": {
+      "username": ""
+     }
+    },
+    "lastChanges": {
+     "change": [
+      {
+       "username": "you",
+       "user": {
+        "username": "you"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "id": 3,
+    "buildTypeId": "Acme_Payments_20Migrationcheck",
+    "number": "1",
+    "status": "FAILURE",
+    "state": "finished",
+    "branchName": "main",
+    "defaultBranch": true,
+    "webUrl": "http://localhost:8111/buildConfiguration/Acme_Payments_20Migrationcheck/3",
+    "statusText": "Exit code 1 (Step: run (Command Line)) (new)",
+    "buildType": {
+     "name": "[2.0] Migration check",
+     "projectName": "Acme / Payments"
+    },
+    "startDate": "20261213T125119+0000",
+    "finishDate": "20261213T125130+0000",
+    "triggered": {
+     "type": "user",
+     "user": {
+      "username": ""
+     }
+    }
+   }
+  ]
+ }
+}

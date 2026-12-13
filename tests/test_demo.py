@@ -242,9 +242,8 @@ class Tools(unittest.TestCase):
         self.assertEqual(self.gh.run(["repo", "clone", "x"])[1], 1)  # an unknown call fails, as with the real gh
 
     def test_teamcity_chain(self):
-        import urllib.parse
-        loc = urllib.parse.quote("branch:(name:OPS-77-reconcile-index),defaultFilter:false,count:300", safe=":(),")
-        d = json.loads(self.tc.run(["api", "/app/rest/builds?locator=" + loc + "&fields=build(id)"])[0])
+        from mycenter.sessions import links
+        d = json.loads(self.tc.run(["api", links.tc_builds_path("OPS-77-reconcile-index")])[0])
         names = {b["buildType"]["name"]: b for b in d["build"]}
         self.assertEqual(len(names), 3)
         deploy = names["[3.0] Deploy to prod"]

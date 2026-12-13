@@ -3784,7 +3784,8 @@
    "PAY-412-gateway-retries": [
     {
      "name": "[1.0] Compile & UT",
-     "status": "SUCCESS"
+     "status": "SUCCESS",
+     "author": "you"
     },
     {
      "name": "[2.0] Integration tests",
@@ -3830,10 +3831,36 @@
    "PAY-405-refund-idempotency": [
     {
      "name": "[1.0] Compile & UT",
-     "status": "FAILURE"
+     "status": "FAILURE",
+     "by": "you",
+     "author": "you"
+    }
+   ],
+   "main": [
+    {
+     "name": "[1.0] Compile & UT",
+     "status": "FAILURE",
+     "author": "you",
+     "prev": "SUCCESS"
+    },
+    {
+     "name": "[1.0] Build",
+     "status": "SUCCESS",
+     "author": "you",
+     "prev": "SUCCESS"
+    },
+    {
+     "name": "[2.0] Migration check",
+     "status": "FAILURE",
+     "author": "you",
+     "prev": "FAILURE",
+     "deps": [
+      1
+     ]
     }
    ]
-  }
+  },
+  "default": "main"
  },
  "repos": {
   "payments-api": "{bitbucket}/scm/pay/payments-api.git",

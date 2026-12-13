@@ -411,10 +411,10 @@ function pvTop(top) {
 }
 // ---- the Radar's strip (RAD-10): what waits, by the time of its last event; meetings above "now"; done and seen faded ----
 // what a row wants is the server's word (radar.action_of); a draft's item in Settings' preview has none: as the server would
-const ACTION = {cal: "meeting", pr: "mypr", review: "review", mail: "message"};
+const ACTION = {cal: "meeting", pr: "mypr", review: "review", mail: "message", build: "build"};
 const actionOf = o => o.action || ACTION[o.kind] || "answer";
-const RS_ACTIONS = ["answer", "review", "mypr", "message", "meeting"];
-const ACT_ICON = {answer: "reply", review: "eye", mypr: "wrench", message: "mail", meeting: "cal"};  // what to do, not what it is
+const RS_ACTIONS = ["answer", "review", "mypr", "message", "meeting", "build"];
+const ACT_ICON = {answer: "reply", review: "eye", mypr: "wrench", message: "mail", meeting: "cal", build: "hammer"};  // what to do, not what it is
 function rsWhyLine(o) {  // RAD-11g: what the row wants and why, in words, on top of its menu
   const a = actionOf(o);
   const why = a === "meeting" ? (o.invite ? "rsWhy_invite" : "rsWhy_meeting") : a === "answer" && o.opens ? "rsWhy_assigned"

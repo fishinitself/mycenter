@@ -9,8 +9,8 @@ import calendar, json, os, threading, time
 from mycenter.settings import config
 
 DAYS = 7  # RAD-10: how far back the strip goes (radar.days)
-ACTIONS = ("answer", "review", "mypr", "message", "meeting")  # RAD-11d: what a row wants, its color and its place (RAD-13)
-_ACTION = {"cal": "meeting", "pr": "mypr", "review": "review", "mail": "message"}  # any other kind wants an answer
+ACTIONS = ("answer", "review", "mypr", "message", "meeting", "build")  # RAD-11d: what a row wants, its color and its place (RAD-13)
+_ACTION = {"cal": "meeting", "pr": "mypr", "review": "review", "mail": "message", "build": "build"}  # any other kind wants an answer
 
 
 def action_of(kind):

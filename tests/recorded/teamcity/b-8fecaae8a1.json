@@ -1,0 +1,9 @@
+{
+ "system": "teamcity",
+ "version": "2026.3 (build 268273)",
+ "use": "builds",
+ "request": "/app/rest/builds?locator=branch:(name:release-3.2),defaultFilter:false,count:50&fields=build(id,number,status,state,buildTypeId,webUrl,branchName,defaultBranch,startDate,finishDate,statusText,buildType(name,projectName),triggered(type,user(username)),lastChanges(change(username,user(username))))",
+ "answer": {
+  "build": []
+ }
+}

@@ -1559,6 +1559,13 @@
         "top",
         "off"
        ]
+      },
+      "build": {
+       "type": "string",
+       "enum": [
+        "top",
+        "off"
+       ]
       }
      }
     },
@@ -1600,7 +1607,7 @@
        "items": {
         "type": "string"
        },
-       "description": "Which rows: calendar, linear, lists, prs, slack, or a list's title; none: all"
+       "description": "Which rows: builds, calendar, linear, lists, prs, slack, or a list's title; none: all"
       },
       "where": {
        "type": [
@@ -1701,7 +1708,7 @@
          "items": {
           "type": "string"
          },
-         "description": "Which rows: calendar, linear, lists, prs, slack, or a list's title; none: all"
+         "description": "Which rows: builds, calendar, linear, lists, prs, slack, or a list's title; none: all"
         },
         "where": {
          "type": [
@@ -1838,6 +1845,13 @@
         "top",
         "off"
        ]
+      },
+      "build": {
+       "type": "string",
+       "enum": [
+        "top",
+        "off"
+       ]
       }
      }
     },
@@ -1879,7 +1893,7 @@
        "items": {
         "type": "string"
        },
-       "description": "Which rows: calendar, linear, lists, prs, slack, or a list's title; none: all"
+       "description": "Which rows: builds, calendar, linear, lists, prs, slack, or a list's title; none: all"
       },
       "where": {
        "type": [
@@ -1980,7 +1994,7 @@
          "items": {
           "type": "string"
          },
-         "description": "Which rows: calendar, linear, lists, prs, slack, or a list's title; none: all"
+         "description": "Which rows: builds, calendar, linear, lists, prs, slack, or a list's title; none: all"
         },
         "where": {
          "type": [

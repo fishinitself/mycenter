@@ -1,0 +1,114 @@
+"""The CI layer: a build in one form (CI-1..CI-3) and whose it is, whether it waits for me (CI-4, CI-5, CI-6, CI-8)."""
+import unittest
+
+from home import TMP  # noqa: F401  first: the test home, before mycenter reads it
+from mycenter.rules import builds as rules
+from mycenter.sources import ci
+from mycenter.sources.ci import teamcity
+
+ME = rules.me_names("you", ["you.too@example.invalid"])
+
+
+def b(**kw):
+    base = dict(src="teamcity", conn="tc", id="10", conf="Acme_Build", conf_name="Build", branch="PAY-1-fix", state="failed")
+    base.update(kw)
+    return ci.build(**base)
+
+
+class Contract(unittest.TestCase):
+    def test_a_build_has_one_form_and_one_set_of_states(self):  # CI-1, CI-3
+        x = b()
+        for k in ("src", "conn", "id", "conf", "conf_name", "project", "branch", "default_branch", "url", "state",
+                  "started_by", "authors", "prev"):
+            self.assertIn(k, x)
+        with self.assertRaises(ValueError):
+            b(state="SUCCESS")
+
+    def test_an_adapter_declares_what_it_can(self):  # CI-2
+        self.assertLessEqual(ci.REQUIRED, teamcity.ADAPTER.capabilities)
+        self.assertLessEqual(teamcity.ADAPTER.capabilities, ci.REQUIRED | ci.OPTIONAL)
+        self.assertIs(ci.ADAPTERS["teamcity"], teamcity.ADAPTER)
+
+    def test_teamcity_states_map_to_the_common_set(self):  # CI-3
+        s = teamcity.state_of
+        self.assertEqual(s({"state": "queued"}), "queued")
+        self.assertEqual(s({"state": "running", "status": "FAILURE"}), "running")
+        self.assertEqual(s({"state": "finished", "status": "SUCCESS"}), "passed")
+        self.assertEqual(s({"state": "finished", "status": "FAILURE"}), "failed")
+        self.assertEqual(s({"state": "finished", "status": "ERROR"}), "failed")
+        self.assertEqual(s({"state": "finished", "status": "UNKNOWN"}), "canceled")
+
+    def test_teamcity_reads_who_and_where(self):  # CI-1
+        x = teamcity.to_build({"id": 7, "buildTypeId": "A_B", "state": "finished", "status": "FAILURE", "branchName": "main",
+                               "defaultBranch": True, "startDate": "20261213T114900+0000", "triggered": {"user": {"username": "maya"}},
+                               "lastChanges": {"change": [{"username": "you"}, {"username": "leo", "user": {"username": "leo.t"}}]},
+                               "buildType": {"name": "B", "projectName": "Acme / P"}}, "tc")
+        self.assertEqual((x["state"], x["branch"], x["default_branch"], x["started_by"]), ("failed", "main", True, "maya"))
+        self.assertEqual(x["authors"], ["you", "leo.t", "leo"])
+        self.assertEqual(x["started"], "2026-12-13T11:49:00+00:00")
+
+
+class Whose(unittest.TestCase):
+    def test_who_i_am(self):  # CI-4
+        self.assertEqual(ME, {"you", "you.too@example.invalid", "you.too"})
+
+    def test_mine_by_start_branch_or_commit(self):  # CI-5
+        self.assertEqual(rules.mine(b(started_by="you"), ME), "started")
+        self.assertEqual(rules.mine(b(), ME, ["PAY-1-fix"]), "branch")
+        self.assertEqual(rules.mine(b(authors=["you.too"]), ME), "commit")
+        self.assertIsNone(rules.mine(b(started_by="maya", authors=["maya"]), ME, ["PAY-2"]))
+        # a shared branch is not mine because a session of mine is on it: only my start or my commit
+        self.assertIsNone(rules.mine(b(branch="main", default_branch=True), ME, ["main"]))
+        self.assertIsNone(rules.mine(b(branch="release-3.2"), ME, ["release-3.2"], ["release-*"]))
+
+
+class Waits(unittest.TestCase):
+    def test_red_on_my_branch_waits_always(self):  # CI-6
+        v = rules.verdict(b(prev="failed"), ME, ["PAY-1-fix"])
+        self.assertEqual((v["turn"], v["reasons"][0]["code"]), ("mine", "ci_failed"))
+
+    def test_red_on_a_shared_branch_waits_only_when_i_broke_it(self):  # CI-6
+        main = dict(branch="main", default_branch=True, authors=["you"])
+        self.assertEqual(rules.verdict(b(prev="passed", **main), ME)["turn"], "mine")
+        self.assertEqual(rules.verdict(b(prev=None, **main), ME)["turn"], "mine")
+        v = rules.verdict(b(prev="failed", **main), ME)
+        self.assertEqual((v["turn"], v["reasons"][0]["code"]), ("nobody", "ci_red_before"))
+        rel = dict(branch="release-3.2", authors=["you"], prev="failed")
+        self.assertEqual(rules.verdict(b(**rel), ME, (), ["release-*"])["turn"], "nobody")
+        self.assertEqual(rules.verdict(b(**rel), ME)["turn"], "mine")  # not named shared: a person's branch
+
+    def test_running_waits_for_the_machine(self):  # CI-8
+        for st in ("queued", "running"):
+            self.assertEqual(rules.verdict(b(state=st, started_by="you"), ME)["turn"], "machine")
+        self.assertEqual(rules.verdict(b(state="passed", started_by="you"), ME)["turn"], "nobody")
+        self.assertEqual(rules.verdict(b(state="canceled", started_by="you"), ME)["turn"], "nobody")
+
+    def test_not_mine_asks_nothing(self):  # CI-5
+        self.assertEqual(rules.verdict(b(started_by="maya"), ME)["turn"], "nobody")
+
+    def test_the_newest_build_of_a_configuration_and_branch_with_the_one_before(self):  # CI-6
+        got = rules.latest([b(id="9", state="passed"), b(id="12"), b(id="12"), b(id="3", branch="other")])
+        top = next(x for x in got if x["branch"] == "PAY-1-fix")
+        self.assertEqual((top["id"], top["prev"]), ("12", "passed"))
+        self.assertEqual(len(got), 2)
+
+
+class Feed(unittest.TestCase):
+    def test_one_row_per_configuration_and_branch_by_its_verdict(self):  # CI-6, CI-8
+        from mycenter.sources import builds
+        now = 1_800_000_000
+        iso = "2027-01-15T08:00:00+00:00"
+        items = builds.items_of([b(id="2", finished=iso, started_by="you"), b(id="1", finished=iso, state="passed"),
+                                 b(id="5", conf="Acme_IT", conf_name="IT", state="running", started=iso, started_by="you"),
+                                 b(id="6", conf="Acme_X", started_by="maya", finished=iso)], ME, [], [], now)
+        self.assertEqual([(i["title"], i["group"], i["urgent"]) for i in items], [("Build", "me", True), ("IT", "machine", False)])
+        self.assertEqual(items[0]["kind"], "build")
+        self.assertEqual(items[0]["key"], "PAY-1")
+        main = builds.items_of([b(id="3", branch="main", default_branch=True, authors=["you"], finished=iso)], ME, [], [], now)
+        self.assertEqual((main[0]["key"], main[0]["title"], main[0]["why"]["shared"]), (None, "Build · main", True))
+        old = builds.items_of([b(finished="2020-01-01T00:00:00+00:00", started_by="you")], ME, [], [], now)
+        self.assertEqual(old, [])
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -56,7 +56,7 @@ def work_context(n=15):
 def feed_out(name, snap):
     """A feed as the page gets it: the lists' items with the sessions of their key, every item with what a rule for all
     lists does with it, the live session whose card shows it and whether it waits for me (the rules editor's draft goes the same way)."""
-    snap = lists_view(snap) if name == "lists" else snap
+    snap = lists_view(snap) if name == "lists" else builds_view(snap) if name == "builds" else snap
     items = attention.annotate(name, snap["items"])
     out = []
     for it in items:
@@ -68,6 +68,23 @@ def feed_out(name, snap):
         out.append({**it, "card_of": turn.card_of(it, turn.carries(it)), "needs_me": turn.needs_me(it, board), "checked": checked})
     dis = _dismissed()
     return {**snap, "items": [{**it, "seen": _seen(f"f:{name}:{it['id']}", it.get("sig"), it.get("alt"), dis)} for it in out]}
+
+
+def builds_view(snap):
+    """CI-8, RAD-7: a build's sessions are those on its branch (and those of the issue key in the branch's name), so a
+    live one that works on it carries it in its card ("In work")."""
+    if not snap["items"]:
+        return snap
+    entries, live = fit.known(base.INDEX)
+    linked = base.linked_keys(actions.load_state())
+    out = []
+    for it in snap["items"]:
+        # a shared branch (main) is everybody's: a session on it does not work on its build
+        br, key = (None if (it.get("why") or {}).get("shared") else it.get("branch")), it.get("key")
+        strong, _ = fit.split(entries, live, lambda e, lv: bool(br and e.branch == br) or bool(key and key in linked.get(e.id, [])),
+                              lambda e, lv: False)
+        out.append({**it, "sessions": strong[:3]})
+    return {**snap, "items": out}
 
 
 def lists_view(snap, every=True):

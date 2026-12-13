@@ -79,6 +79,9 @@ The packages are layers: `settings` at the bottom; `services`, `rules` and `sess
 | `sources/meetings.py`, `services/ical.py` | The calendar from Exchange and iCal addresses, with RRULE expansion. |
 | `sources/tasks.py` | The task picker: groups of issues from Jira (mine, a sprint, a filter or JQL), GitHub (a search, a project's current iteration or view) and Linear (a team's cycle). |
 | `sessions/links.py` | Links of a branch: PRs and TeamCity builds. |
+| `sources/ci/`, `sources/ci/teamcity.py` | The CI layer: a build in one form, an adapter per CI that maps its answers onto it and declares what it can (rules.md CI-1..CI-3); TeamCity first, read-only and bounded. |
+| `rules/builds.py` | Whose build it is and whether it waits for me (CI-4, CI-5, CI-6, CI-8), the same for every CI. |
+| `sources/builds.py` | The feed `builds` in the common format: one row per configuration and branch, on the Radar as the action Builds. |
 | `settings/i18n.py` | Server messages in the page's language. |
 
 ## The page (`static/`)

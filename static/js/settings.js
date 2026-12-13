@@ -77,7 +77,7 @@ const SCHEMA = [
     W("radar.model", "fRadarModel", "text", {hint: "h_radarModel", half: true, narrow: true, ph: "haiku"}),
     W("radar.recaps", "fRadarRecaps", "bool", {dflt: true, hint: "h_radarRecaps"}),
     W("", "fRadarPlace", "note"),
-    ...["answer", "review", "mypr", "message", "meeting"].map(a => W("radar.place." + a, "rsAct_" + a, "select", {half: true,
+    ...["answer", "review", "mypr", "message", "meeting", "build"].map(a => W("radar.place." + a, "rsAct_" + a, "select", {half: true,
       options: [["", "pTop"], ["off", "pOff"]]}))]},
   {tab: "sessions", grp: "base", fields: [W("", "", "sessions")]},
   {tab: "usage", grp: "feat", fields: [W("", "", "usage")]},  // CFG-16

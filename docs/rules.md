@@ -527,8 +527,9 @@ CI-10. Approving a build and answering its input happen only on the user's click
 CI-11. A failed build of mine offers **Fix it**: a new session for the build, by the rules of any object (W-1..W-5), in
        the build's repository and on its branch; its first message holds the build's link, what failed (jobs, tests,
        build problems) and the end of the log, cut to a size.
-CI-12. Builds are read by polling with a cursor (SRC-6): each connection asks what changed since its last read, a build
-       that runs is read again until it ends, and there are no webhooks: the board is local.
+CI-12. Builds are read by polling (SRC-6), with requests bounded by count: my latest builds, each session branch's
+       latest, the last two of each configuration I build on a shared branch; a build that runs is read again until it
+       ends, and there are no webhooks: the board is local.
 CI-13. Each CI is a source kind in the one model of sources (CFG-1): `teamcity`, `github` (Actions are part of the
        GitHub source), `gitlab`, `jenkins`; there is no separate section for CI. Each kind has its entry in the
        reference (its fields, their values, what is required: CFG-7), a Check (CFG-28), a form in Settings, the config
@@ -1068,7 +1069,7 @@ RAD-11c. The same items in the same order, in words that say what each does: ope
         wait for me, are for information, are hidden" (Claude makes the rule); seen. An item that does not apply is left out; another one
         does not take its place.
 RAD-11d. One meaning per icon and color on the Radar: the icon says what to do (answer ↩, review 👁, fix my pull
-        request 🔧, read a message ✉, a meeting 📅, fix a build 🔨, decide on a build ✋), not what the object is; a color is the action's group. A session's
+        request 🔧, read a message ✉, a meeting 📅, builds: fix 🔨, decide ✋), not what the object is; a color is the action's group. A session's
         card and the map show the object's state instead (a pull request's dot: waits for me, in review, checks, ready):
         there the state is what is worth seeing. News is one mark (a dot) everywhere; seen and later are one mark each.
 RAD-11e. A tail is one folded line, its name and its count; open, it holds rows of RAD-11, faded.
@@ -1283,5 +1284,5 @@ G1–G40 are closed: the code does what the rules say. A new gap gets a row here
 
 | # | Rule | Gap |
 |---|------|-----|
-| G41 | CI-1..CI-14 | Written 2026-12-13 (#178); builds are not objects yet. TeamCity gives only the chains of a session's branch, through code of its own (`sessions/links.py`); no CI adapter, no build rows on the Radar, no Fix it. Work: #187, #179–#185 |
-| G42 | RAD-2, RAD-11d, RAD-13 | The actions `build_failed` and `build_decide` and their icons and setting are written, not drawn yet (#179) |
+| G41 | CI-7, CI-9..CI-14 | TeamCity builds are objects (CI-1..CI-6, CI-8: `sources/ci`, `rules/builds.py`, the feed `builds`); still to do: approving (CI-7, CI-10), pull requests' checks as builds (CI-9, #181), Fix it (CI-11, #182), the settings `me`, `me_emails`, `shared_branches` in Settings and for Claude (CI-13), the cards' chains as builds (CI-14), the other CIs (#180, #183, #185) |
+| G42 | RAD-2 | `build_decide` (✋) is written, not drawn: it comes with approving |

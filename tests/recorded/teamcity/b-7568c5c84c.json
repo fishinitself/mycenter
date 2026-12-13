@@ -1,0 +1,109 @@
+{
+ "system": "teamcity",
+ "version": "2026.3 (build 268273)",
+ "use": "builds",
+ "request": "/app/rest/builds?locator=branch:(name:OPS-77-reconcile-index),defaultFilter:false,count:50&fields=build(id,number,status,state,buildTypeId,webUrl,branchName,defaultBranch,startDate,finishDate,statusText,buildType(name,projectName),triggered(type,user(username)),lastChanges(change(username,user(username))))",
+ "answer": {
+  "build": [
+   {
+    "id": 9,
+    "buildTypeId": "Acme_Payments_30Deploytoprod",
+    "number": "1",
+    "status": "SUCCESS",
+    "state": "finished",
+    "branchName": "OPS-77-reconcile-index",
+    "defaultBranch": false,
+    "webUrl": "http://localhost:8111/buildConfiguration/Acme_Payments_30Deploytoprod/9",
+    "statusText": "Success",
+    "buildType": {
+     "name": "[3.0] Deploy to prod",
+     "projectName": "Acme / Payments"
+    },
+    "startDate": "20261213T125302+0000",
+    "finishDate": "20261213T125313+0000",
+    "triggered": {
+     "type": "user",
+     "user": {
+      "username": ""
+     }
+    },
+    "lastChanges": {
+     "change": [
+      {
+       "username": "you",
+       "user": {
+        "username": "you"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "id": 8,
+    "buildTypeId": "Acme_Payments_20Migrationcheck",
+    "number": "3",
+    "status": "SUCCESS",
+    "state": "finished",
+    "branchName": "OPS-77-reconcile-index",
+    "defaultBranch": false,
+    "webUrl": "http://localhost:8111/buildConfiguration/Acme_Payments_20Migrationcheck/8",
+    "statusText": "Success",
+    "buildType": {
+     "name": "[2.0] Migration check",
+     "projectName": "Acme / Payments"
+    },
+    "startDate": "20261213T125252+0000",
+    "finishDate": "20261213T125302+0000",
+    "triggered": {
+     "type": "snapshotDependency",
+     "user": {
+      "username": ""
+     }
+    },
+    "lastChanges": {
+     "change": [
+      {
+       "username": "you",
+       "user": {
+        "username": "you"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "id": 7,
+    "buildTypeId": "Acme_Payments_10Build",
+    "number": "3",
+    "status": "SUCCESS",
+    "state": "finished",
+    "branchName": "OPS-77-reconcile-index",
+    "defaultBranch": false,
+    "webUrl": "http://localhost:8111/buildConfiguration/Acme_Payments_10Build/7",
+    "statusText": "Success",
+    "buildType": {
+     "name": "[1.0] Build",
+     "projectName": "Acme / Payments"
+    },
+    "startDate": "20261213T125241+0000",
+    "finishDate": "20261213T125251+0000",
+    "triggered": {
+     "type": "snapshotDependency",
+     "user": {
+      "username": ""
+     }
+    },
+    "lastChanges": {
+     "change": [
+      {
+       "username": "you",
+       "user": {
+        "username": "you"
+       }
+      }
+     ]
+    }
+   }
+  ]
+ }
+}

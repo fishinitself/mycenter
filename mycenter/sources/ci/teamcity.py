@@ -1,0 +1,134 @@
+"""The TeamCity adapter of the CI layer (CI-1..CI-3): its builds in the common form, read through the teamcity CLI's
+login (connections.teamcity), with read-only requests that are bounded by count.
+
+Requests (each has a recording in tests/recorded/teamcity/, DEMO-12):
+  who I am            /app/rest/users/current (unless the connection says "me")
+  started by me       my latest builds on any branch
+  my session branches each branch's latest builds
+  shared branches     the last two builds of each configuration I build, on the default branch and on the connection's
+                      shared_branches that have builds: the latest and the one before it (CI-6)
+"""
+import datetime, fnmatch, json, re, urllib.parse
+from typing import Any, Dict, List, Optional
+
+from ...services import connections
+from ...settings import config as cfgmod
+from . import REQUIRED, Adapter, build, register
+
+FIELDS = ("build(id,number,status,state,buildTypeId,webUrl,branchName,defaultBranch,startDate,finishDate,statusText,"
+          "buildType(name,projectName),triggered(type,user(username)),lastChanges(change(username,user(username))))")
+COUNT_MINE, COUNT_BRANCH = 100, 50
+MAX_BRANCHES, MAX_CONFS = 20, 30
+
+
+def _q(loc: str) -> str:
+    return urllib.parse.quote(loc, safe=":(),")
+
+
+def path_me() -> str:
+    return "/app/rest/users/current?fields=username"
+
+
+def path_started_by(me: str) -> str:
+    return f"/app/rest/builds?locator={_q(f'user:(username:{me}),defaultFilter:false,count:{COUNT_MINE}')}&fields={FIELDS}"
+
+
+def path_branch(branch: str) -> str:
+    return f"/app/rest/builds?locator={_q(f'branch:(name:{branch}),defaultFilter:false,count:{COUNT_BRANCH}')}&fields={FIELDS}"
+
+
+def path_conf(conf: str, branch: Optional[str]) -> str:
+    """The last two builds of a configuration on the default branch (branch None) or on a named one."""
+    b = "default:true" if branch is None else f"name:{branch}"
+    return f"/app/rest/builds?locator={_q(f'buildType:(id:{conf}),branch:({b}),defaultFilter:false,count:2')}&fields={FIELDS}"
+
+
+def state_of(b: dict) -> str:
+    """CI-3: TeamCity's state and status in the common set."""
+    st = (b.get("state") or "").lower()
+    if st == "queued":
+        return "queued"
+    if st == "running":
+        return "running"
+    if b.get("canceledInfo") or (b.get("status") or "").upper() == "UNKNOWN":
+        return "canceled"
+    return "failed" if (b.get("status") or "").upper() in ("FAILURE", "ERROR") else "passed"
+
+
+def iso(t: Optional[str]) -> Optional[str]:
+    """TeamCity's 20261213T114900+0000 as ISO 8601."""
+    if not t:
+        return None
+    try:
+        return datetime.datetime.strptime(t, "%Y%m%dT%H%M%S%z").isoformat()
+    except ValueError:
+        return None
+
+
+def to_build(b: dict, conn: str) -> Dict[str, Any]:
+    bt = b.get("buildType") or {}
+    changes = ((b.get("lastChanges") or {}).get("change")) or []
+    authors = []
+    for c in changes:
+        for name in ((c.get("user") or {}).get("username"), c.get("username")):
+            if name and name not in authors:
+                authors.append(name)
+    return build(src="teamcity", conn=conn, id=str(b.get("id")), conf=b.get("buildTypeId") or "",
+                 conf_name=bt.get("name") or b.get("buildTypeId") or "", project=bt.get("projectName") or "",
+                 branch=b.get("branchName") or "", default_branch=bool(b.get("defaultBranch")) or not b.get("branchName"),
+                 number=str(b.get("number") or ""), url=b.get("webUrl") or "", started=iso(b.get("startDate")),
+                 finished=iso(b.get("finishDate")), text=b.get("statusText") or "", state=state_of(b),
+                 started_by=((b.get("triggered") or {}).get("user") or {}).get("username") or "", authors=authors)
+
+
+def parse(answer: Optional[dict], conn: str) -> List[Dict[str, Any]]:
+    return [to_build(b, conn) for b in (answer or {}).get("build", [])]
+
+
+class TeamCity(Adapter):
+    kind = "teamcity"
+    capabilities = REQUIRED
+
+    def _get(self, conn: dict, path: str) -> Optional[dict]:
+        out = connections.teamcity.api(conn, path)
+        if out is None:
+            raise RuntimeError("TeamCity did not answer " + path.split("?")[0])
+        return json.loads(out) if out.strip() else {}
+
+    def me(self, conn: dict) -> str:
+        return conn.get("me") or (self._get(conn, path_me()) or {}).get("username") or ""
+
+    def builds(self, conn: dict, branches: List[str]) -> Dict[str, Any]:
+        cid = cfgmod.instance_id("teamcity", conn)
+        me = self.me(conn)
+        got = parse(self._get(conn, path_started_by(me)), cid) if me else []
+        for br in branches[:MAX_BRANCHES]:
+            got += parse(self._get(conn, path_branch(br)), cid)
+        for conf, br in self.shared_reads(conn, got):
+            got += parse(self._get(conn, path_conf(conf, br)), cid)
+        return {"me": me, "builds": got}
+
+    @staticmethod
+    def shared_reads(conn: dict, got: List[dict]) -> List[tuple]:
+        """The (configuration, branch or None for the default) pairs whose last two builds are read: each configuration
+        I build, on the default branch, and on each shared_branches branch it was seen on."""
+        confs = list(dict.fromkeys(b["conf"] for b in got if b["conf"]))[:MAX_CONFS]
+        pats = conn.get("shared_branches") or []
+        named = {(b["conf"], b["branch"]) for b in got if b["branch"] and not b["default_branch"]
+                 and any(fnmatch.fnmatch(b["branch"], p) for p in pats)}
+        return [(c, None) for c in confs] + sorted(named)
+
+    def requests(self, conn: dict, branches: List[str], confs: Optional[List[str]] = None, me: str = "") -> List[str]:
+        me = conn.get("me") or me
+        out = ([] if conn.get("me") else [path_me()]) + ([path_started_by(me)] if me else [])
+        out += [path_branch(b) for b in branches[:MAX_BRANCHES]]
+        out += [path_conf(c, None) for c in (confs or [])[:MAX_CONFS]]
+        return out
+
+
+ADAPTER = register(TeamCity())
+
+
+def conf_of(path: str) -> Optional[str]:
+    m = re.search(r"buildType:\(id:([^)]*)\)", urllib.parse.unquote(path))
+    return m[1] if m else None

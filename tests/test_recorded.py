@@ -39,7 +39,8 @@ def scenario():
 
 
 def mock_tc(sc):
-    return demo_cli.TC(sc, 0, "http://127.0.0.1:1")
+    import time
+    return demo_cli.TC(sc, time.time(), "http://127.0.0.1:1")  # the world's moment: now (Windows has no time before 1970)
 
 
 class TeamCity(unittest.TestCase):
@@ -52,22 +53,25 @@ class TeamCity(unittest.TestCase):
 
     def test_every_request_the_board_makes_has_a_recording(self):
         # the board asks one kind of request, by branch: each branch of the scenario's builds has its recording
-        asked = {links.tc_builds_path(b) for b in self.sc["teamcity"]["builds"]}
+        asked = set(builds_requests(self.sc))
         recorded = {r["request"] for _, r in self.recs}
         self.assertEqual(sorted(asked - recorded), [], "record these with bin/record.py teamcity")
 
     def test_the_parser_reads_the_recordings_as_the_scenario_means(self):
         for name, r in self.recs:
+            if r.get("use") != "chains":
+                continue
             with self.subTest(name):
                 chain = self.sc["teamcity"]["builds"][r["branch"]]
                 groups = links.tc_chains(r["answer"], "tc")
-                self.assertEqual(len(groups), 1, "one chain per branch")
-                g = groups[0]
-                self.assertEqual(g["count"], len(chain))
-                self.assertEqual(g["state"], "running" if any(b.get("state") == "running" for b in chain) else "finished")
+                deps_of = {d for b in chain for d in b.get("deps", [])}
+                self.assertEqual(len(groups), sum(1 for i in range(len(chain)) if i not in deps_of), "one chain per top")
+                self.assertEqual(sum(g["count"] for g in groups), len(chain))
+                running = any(b.get("state") == "running" for b in chain)
+                self.assertEqual(any(g["state"] == "running" for g in groups), running)
                 failed = sum(1 for b in chain if b.get("status") == "FAILURE" and b.get("state", "finished") == "finished")
-                self.assertEqual((g["failed"], g["status"]), (failed, "FAILURE" if failed else "SUCCESS"))
-                deps = {m["name"]: len(m["deps"]) for m in g["members"]}
+                self.assertEqual(sum(g["failed"] for g in groups), failed)
+                deps = {m["name"]: len(m["deps"]) for g in groups for m in g["members"]}
                 self.assertEqual(deps, {b["name"]: len(b.get("deps", [])) for b in chain})
 
     def test_the_demo_answers_in_the_recorded_shape(self):
@@ -84,6 +88,68 @@ class TeamCity(unittest.TestCase):
                 for k in ENUMS:
                     real_values = set().union(*(values(x["answer"], k) for _, x in self.recs))
                     self.assertLessEqual(values(json.loads(out), k), real_values, k)
+
+
+def live_branches(sc):
+    return demo.tc_live_branches(sc)
+
+
+def builds_requests(sc):
+    return [p for _, p in demo.tc_requests(sc)]
+
+
+def expected(sc):
+    """What the scenario means for my builds (CI-5, CI-6, CI-8): {(configuration, branch): group}."""
+    t, live = sc["teamcity"], set(live_branches(sc))
+    out = {}
+    for br, chain in t["builds"].items():
+        shared = br == t.get("default")
+        for b in chain:
+            mine = b.get("by") == "you" or (br in live and not shared) or b.get("author") == "you"
+            if not mine:
+                continue
+            if b.get("state") == "running":
+                g = "machine"
+            elif b.get("status") == "FAILURE" and (not shared or b.get("prev") in (None, "SUCCESS")):
+                g = "me"
+            else:
+                g = "done"
+            out[(b["name"], br)] = g
+    return out
+
+
+def feed_items(sc, answer):
+    """The builds feed's items when TeamCity answers by answer(path) (a recording or the demo's stand-in)."""
+    from unittest import mock
+    from mycenter.rules import builds as rules
+    from mycenter.services import connections
+    from mycenter.sources import builds
+    from mycenter.sources.ci import teamcity
+    conn = {"url": "http://localhost:8111"}
+    with mock.patch.object(connections.teamcity, "api", lambda c, path, timeout=20: answer(path)):
+        got = teamcity.ADAPTER.builds(conn, live_branches(sc))
+    now = max(builds._epoch(b["finished"] or b["started"]) for b in got["builds"]) + 60  # as when it was recorded
+    items = builds.items_of(got["builds"], rules.me_names(got["me"]), live_branches(sc), [], now)
+    return {(i["conf"], i["branch"]): i["group"] for i in items}
+
+
+class Builds(unittest.TestCase):
+    """DEMO-12, CI-5, CI-6, CI-8: the builds feed on the recorded TeamCity and on the demo's stand-in gives what the scenario
+    means."""
+
+    def setUp(self):
+        self.sc = scenario()
+        self.recs = {r["request"]: r["answer"] for _, r in load("teamcity")}
+
+    def test_on_the_recordings(self):
+        def answer(path):
+            self.assertIn(path, self.recs, "record it with bin/record.py teamcity")
+            return json.dumps(self.recs[path])
+        self.assertEqual(feed_items(self.sc, answer), expected(self.sc))
+
+    def test_on_the_demo(self):
+        tc = mock_tc(self.sc)
+        self.assertEqual(feed_items(self.sc, lambda path: tc.run(["api", path])[0]), expected(self.sc))
 
 
 class Privacy(unittest.TestCase):

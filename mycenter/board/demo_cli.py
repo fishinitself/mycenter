@@ -96,37 +96,125 @@ class GH:
         return "", 1
 
 
+def conf_id(project, name):
+    """A configuration's id as TeamCity makes it from its project and name: "[1.0] Compile & UT" in Acme / Payments is
+    Acme_Payments_10CompileUT (bin/record.py gives the real server the same)."""
+    return "Acme_" + re.sub(r"\W+", "", project) + "_" + re.sub(r"[^A-Za-z0-9]+", "", name)
+
+
+def tc_time(t):
+    return time.strftime("%Y%m%dT%H%M%S+0000", time.gmtime(t))
+
+
+def fields_tree(spec):
+    """TeamCity's fields= ("build(id,buildType(name))") as {name: subtree or None}."""
+    out: dict = {}
+    stack: list = []
+    name, cur = "", out
+    for ch in spec:
+        if ch == "(":
+            cur[name] = {}
+            stack.append(cur)
+            cur, name = cur[name], ""
+        elif ch == ")":
+            if name:
+                cur[name] = None
+            cur, name = stack.pop(), ""
+        elif ch == ",":
+            if name:
+                cur[name] = None
+            name = ""
+        else:
+            name += ch
+    if name:
+        cur[name] = None
+    return out
+
+
+def project(x, tree):
+    """Only the fields asked for, as TeamCity answers: a field it has no value for is left out."""
+    if tree is None:
+        return x
+    if isinstance(x, list):
+        return [project(v, tree) for v in x]
+    if not isinstance(x, dict):
+        return x
+    out = {}
+    for k, sub in tree.items():
+        if k in x and x[k] is not None:
+            out[k] = project(x[k], sub)
+    return out
+
+
 class TC:
+    """DEMO-8, DEMO-12: the scenario's TeamCity: its "builds" are each branch's chain, newest first; an entry's "by" started
+    it, its "author" made the head commit, its "prev" is the state of the build before it on that branch. The answers
+    have the recorded real ones' shape (tests/recorded/teamcity)."""
+
     def __init__(self, sc, now, mock):
         self.sc, self.now, self.base = sc, now, mock.rstrip("/") + "/tc"
         self.t = sc.get("teamcity", {})
+        self.proj = self.t.get("project", "Demo")
 
-    def builds(self, branch):
-        out = []
+    def all(self):
+        out, n = [], 9000
         for k, (br, chain) in enumerate(self.t.get("builds", {}).items()):
-            if br != branch:
-                continue
-            ids = [9000 + k * 10 + i for i in range(len(chain))]
-            for i, b in reversed(list(enumerate(chain))):
-                bt = "Payments_" + re.sub(r"\W+", "", b["name"])
-                out.append({"id": ids[i], "number": f"{120 + k}", "status": b.get("status"), "state": b.get("state", "finished"),
-                            "buildTypeId": bt, "webUrl": f"{self.base}/buildConfiguration/{bt}/{ids[i]}", "composite": False,
-                            "buildType": {"name": b["name"], "projectName": "Acme / " + self.t.get("project", "Demo")},
-                            "snapshot-dependencies": {"build": [{"id": ids[d]} for d in b.get("deps", [])]}})
-        return {"build": out}
+            ids = {}
+            for i, b in enumerate(chain):  # the builds before: lower ids
+                if b.get("prev"):
+                    n += 1
+                    out.append(self.one(n, br, b, b["prev"], "finished", None, k, i, {}, prev=True))
+            for i, b in enumerate(chain):
+                n += 1
+                ids[i] = n
+            for i, b in enumerate(chain):
+                out.append(self.one(ids[i], br, b, b.get("status"), b.get("state", "finished"), [ids[d] for d in b.get("deps", [])], k, i, ids))
+        return sorted(out, key=lambda b: -b["id"])
+
+    def one(self, bid, br, b, status, state, deps, k, i, ids, prev=False):
+        bt = conf_id(self.proj, b["name"])
+        start = self.now - 3600 * (k + 1) - 600 * i - (86400 if prev else 0)
+        default = br == self.t.get("default")
+        author = None if prev else b.get("author")
+        return {"id": bid, "number": str(120 + k * 10 + i - (5 if prev else 0)), "status": status or "SUCCESS", "state": state,
+                "buildTypeId": bt, "webUrl": f"{self.base}/buildConfiguration/{bt}/{bid}", "composite": False,
+                "branchName": br, "defaultBranch": True if default else None,
+                "startDate": tc_time(start), "finishDate": tc_time(start + 300) if state == "finished" else None,
+                "statusText": ("Tests failed: 3 (3 new), passed: 120" if status == "FAILURE" else "Tests passed: 123")
+                if state == "finished" else "Running", "buildType": {"name": b["name"], "projectName": "Acme / " + self.proj},
+                "triggered": {"type": "user", "user": {"username": b["by"]}} if b.get("by") and not prev else {"type": "user"},
+                "lastChanges": {"change": [{"username": author}]} if author else None,
+                "snapshot-dependencies": {"build": [{"id": d} for d in (deps or [])]}}
+
+    def builds(self, loc):
+        got = self.all()
+        user = re.search(r"user:\(username:([^)]*)\)", loc)
+        br = re.search(r"branch:\(name:([^)]*)\)", loc)
+        bt = re.search(r"buildType:\(id:([^)]*)\)", loc)
+        if user:
+            got = [b for b in got if (b.get("triggered") or {}).get("user", {}).get("username") == user[1]]
+        if br:
+            got = [b for b in got if b["branchName"] == br[1]]
+        if "branch:(default:true)" in loc:
+            got = [b for b in got if b.get("defaultBranch")]
+        if bt:
+            got = [b for b in got if b["buildTypeId"] == bt[1]]
+        count = re.search(r"count:(\d+)", loc)
+        return got[:int(count[1])] if count else got
 
     def run(self, args):
         if args[:1] != ["api"] or len(args) < 2:
             return "", 1
         path = args[1]
+        q = urllib.parse.parse_qs(urllib.parse.urlsplit(path).query)
         if path.startswith("/app/rest/server"):
             return json.dumps({"version": "2025.11 (build 199999)"}), 0
         if path.startswith("/app/rest/users/current"):
-            return json.dumps({"name": "You", "username": "you"}), 0
-        m = re.search(r"locator=([^&]*)", path)
-        if path.startswith("/app/rest/builds") and m:
-            br = re.search(r"branch:\(name:([^)]*)\)", urllib.parse.unquote(m[1]))
-            return json.dumps(self.builds(br[1] if br else "")), 0
+            me = {"name": "You", "username": "you"}
+            return json.dumps(project(me, fields_tree(q["fields"][0])) if "fields" in q else me), 0
+        if path.startswith("/app/rest/builds") and "locator" in q:
+            tree = fields_tree(q.get("fields", ["build(id)"])[0])
+            return json.dumps(project({"build": self.builds(q["locator"][0])}, tree)), 0
         return "", 1
 
 

@@ -1020,7 +1020,7 @@ main.cols { padding-bottom: 8px; }
   max-width: calc(100% - 24px); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; line-height: 18px;
   padding: 3px 12px; border-radius: 12px; background: var(--bg); color: var(--busy); border: 1px solid var(--busy); box-shadow: var(--shadow); }
 /* the Radar's strip (RAD-10): a time line at the left, a dot per row in its action's color (RAD-11d), one line a row (RAD-11g) */
-.a-answer { --k: #4c8df6; } .a-review { --k: #a371f7; } .a-mypr { --k: var(--me); } .a-message { --k: #d4a514; } .a-meeting { --k: var(--busy); }
+.a-answer { --k: #4c8df6; } .a-review { --k: #a371f7; } .a-mypr { --k: var(--me); } .a-message { --k: #d4a514; } .a-meeting { --k: var(--busy); } .a-build { --k: #e5534b; }
 #lNeeds:has(.rs-row) { position: relative; padding-left: 16px; }
 #lNeeds:has(.rs-row)::before { content: ""; position: absolute; left: 6px; top: 6px; bottom: 6px; width: 1px; background: var(--line); }
 .rs-sep { position: relative; margin: 8px 0 2px; font-size: 10.5px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); }
