@@ -1,4 +1,4 @@
-"""The CI layer: a build in one form (CI-1..CI-3) and whose it is, whether it waits for me (CI-4, CI-5, CI-6, CI-8)."""
+"""The CI layer: a build in one form (CI-1..CI-3) and whose it is, whether it waits for me (CI-4..CI-8), approving (CI-10)."""
 import unittest
 
 from home import TMP  # noqa: F401  first: the test home, before mycenter reads it
@@ -108,6 +108,73 @@ class Feed(unittest.TestCase):
         self.assertEqual((main[0]["key"], main[0]["title"], main[0]["why"]["shared"]), (None, "Build · main", True))
         old = builds.items_of([b(finished="2020-01-01T00:00:00+00:00", started_by="you")], ME, [], [], now)
         self.assertEqual(old, [])
+
+
+class Decide(unittest.TestCase):
+    """CI-7: a decision I can make waits for me, whoever's build it is; CI-10: it is made only by the user's confirmed
+    click on the board, never by a session's tool."""
+
+    def can(self, yes=True, **kw):
+        return b(state="decide", branch="main", default_branch=True, queued="2027-01-15T08:00:00+00:00",
+                 decision={"kind": "approve", "what": "staging", "can": yes}, **kw)
+
+    def test_a_decision_i_can_make_waits_for_me_whoever_started_it(self):  # CI-7
+        v = rules.verdict(self.can(started_by="maya"), ME)
+        self.assertEqual((v["turn"], v["why"], v["reasons"][0]["code"], v["reasons"][0]["what"]), ("mine", "decide", "ci_decide", "staging"))
+
+    def test_another_ones_decision_is_not_mine(self):  # CI-7, CI-8
+        self.assertEqual(rules.verdict(self.can(False, started_by="you"), ME)["turn"], "machine")
+        self.assertEqual(builds_items([self.can(False, started_by="maya")]), [])
+
+    def test_the_row_waits_for_me_and_goes_when_the_decision_is_made(self):  # CI-7, CI-8
+        it = builds_items([self.can(started_by="maya")])[0]
+        self.assertEqual((it["group"], it["state"], it["decision"]["what"]), ("me", "decide", "staging"))
+        made = builds_items([self.can(started_by="maya"), b(id="11", state="running", branch="main", default_branch=True,
+                                                            started_by="maya", started="2027-01-15T08:01:00+00:00")])
+        self.assertEqual(made, [])  # another approver let it go: not mine any more, no row, no news
+        self.assertTrue(it["carry"])
+        run = builds_items([b(state="running", started_by="you", started="2027-01-15T08:01:00+00:00")])[0]
+        self.assertFalse(run["carry"], "what waits for the machine is no question on a session's card")
+
+    def test_approving_takes_the_row_the_user_saw_and_only_it(self):  # CI-10
+        from unittest import mock
+        from mycenter.sources import builds
+        conn = {"url": "https://tc.example.com"}
+        cid = __import__("mycenter.settings.config", fromlist=["x"]).instance_id("teamcity", conn)
+        sent = []
+        with mock.patch.object(builds, "connections", lambda: [("teamcity", conn)]), \
+                mock.patch.object(teamcity.ADAPTER, "builds", lambda c, br: {"me": "you", "builds": [self.can(conn=cid, id="77")]}), \
+                mock.patch.object(teamcity.ADAPTER, "approve", lambda c, i: sent.append(i)), \
+                mock.patch.object(builds.time, "time", lambda: 1_800_000_000), mock.patch.object(builds, "refresh_soon", lambda: None):
+            builds.poll()
+            it = builds.snapshot()["items"][0]
+            self.assertIn("error", builds.approve(it["id"], "76"))  # a newer build than the one seen: not approved unseen
+            self.assertIn("error", builds.approve(it["id"] + "x", "77"))
+            self.assertEqual(sent, [])
+            self.assertEqual(builds.approve(it["id"], "77"), {"ok": True})
+            self.assertEqual(sent, ["77"])
+            self.assertEqual(builds.snapshot()["items"][0]["group"], "machine")
+            self.assertIn("error", builds.approve(it["id"], "77"))  # once
+
+    def test_no_session_tool_starts_approves_or_cancels_a_build(self):  # CI-10
+        import json, os
+        from mycenter.board import cfgtools
+        root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        names = [t["name"] for t in cfgtools.tools()]
+        for f in ("mcp/config_tools.json",):
+            with open(os.path.join(root, f), encoding="utf-8") as fh:
+                names += [t["name"] for t in json.load(fh)]
+        for d, _, fs in os.walk(os.path.join(root, "mcp")):
+            for f in fs:
+                if f.endswith((".py", ".js", ".mjs")):
+                    with open(os.path.join(d, f), encoding="utf-8") as fh:
+                        self.assertNotIn("/api/builds/", fh.read(), f)
+        self.assertFalse([n for n in names if any(w in n.lower() for w in ("approve", "build", "cancel", "rerun", "re_run"))], names)
+
+
+def builds_items(bs):
+    from mycenter.sources import builds
+    return builds.items_of(bs, ME, [], [], 1_800_000_000)
 
 
 class Settings(unittest.TestCase):

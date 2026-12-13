@@ -1,0 +1,9 @@
+{
+ "system": "teamcity",
+ "version": "2026.3 (build 268273)",
+ "use": "builds",
+ "request": "/app/rest/builds?locator=buildType:(id:Acme_Payments_30Deploytostaging),branch:(default:true),defaultFilter:false,count:2&fields=build(id,number,status,state,buildTypeId,webUrl,branchName,defaultBranch,startDate,finishDate,statusText,buildType(name,projectName),triggered(type,user(username)),lastChanges(change(username,user(username))))",
+ "answer": {
+  "build": []
+ }
+}

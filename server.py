@@ -267,6 +267,9 @@ class H(BaseHTTPRequestHandler):
                 return self._send(200, asks.pr_session(b, lang))
             if p == "/api/settings":
                 return self._send(200, configure.save_settings(b))
+            if p == "/api/builds/approve":  # CI-10: only from the row's confirmed click; no session tool reaches it
+                from mycenter.sources import builds
+                return self._send(200, builds.approve(str(b.get("id") or ""), str(b.get("sig") or "")))
             if p in ("/api/fix/candidates", "/api/fix/apply"):  # CFG-26: a setting fixed from a row of the Radar
                 from mycenter.board import fixrow
                 if p == "/api/fix/apply":

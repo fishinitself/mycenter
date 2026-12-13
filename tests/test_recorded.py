@@ -67,7 +67,7 @@ class TeamCity(unittest.TestCase):
                 deps_of = {d for b in chain for d in b.get("deps", [])}
                 self.assertEqual(len(groups), sum(1 for i in range(len(chain)) if i not in deps_of), "one chain per top")
                 self.assertEqual(sum(g["count"] for g in groups), len(chain))
-                running = any(b.get("state") == "running" for b in chain)
+                running = any(b.get("state") in ("running", "queued") for b in chain)  # a chain not finished yet
                 self.assertEqual(any(g["state"] == "running" for g in groups), running)
                 failed = sum(1 for b in chain if b.get("status") == "FAILURE" and b.get("state", "finished") == "finished")
                 self.assertEqual(sum(g["failed"] for g in groups), failed)
@@ -76,9 +76,13 @@ class TeamCity(unittest.TestCase):
 
     def test_the_demo_answers_in_the_recorded_shape(self):
         tc = mock_tc(self.sc)
-        for name, r in self.recs:
+        for name, r in sorted(self.recs, key=lambda x: x[1].get("use") == "approve"):  # the approval last, as recorded
             with self.subTest(name):
-                out, code = tc.run(["api", r["request"]])
+                if r.get("use") == "approve":  # CI-10: the demo's build that waits for "you"
+                    bid = next(b["id"] for b in tc.all() if (b.get("approvalInfo") or {}).get("canBeApprovedByCurrentUser"))
+                    out, code = tc.run(["api", r["request"].replace("{id}", str(bid)), "-X", "POST"])
+                else:
+                    out, code = tc.run(["api", r["request"]])
                 self.assertEqual(code, 0)
                 mine, real = shape(json.loads(out)), shape(r["answer"])
                 extra = sorted(p for p in mine if p not in real)
@@ -99,16 +103,20 @@ def builds_requests(sc):
 
 
 def expected(sc):
-    """What the scenario means for my builds (CI-5, CI-6, CI-8): {(configuration, branch): group}."""
+    """What the scenario means for my builds (CI-5..CI-8): {(configuration, branch): group}."""
     t, live = sc["teamcity"], set(live_branches(sc))
     out = {}
     for br, chain in t["builds"].items():
         shared = br == t.get("default")
         for b in chain:
+            if b.get("state") == "queued" and b.get("approve"):  # CI-7: my decision waits for me, another's is not mine
+                if "you" in b["approve"]:
+                    out[(b["name"], br)] = "me"
+                continue
             mine = b.get("by") == "you" or (br in live and not shared) or b.get("author") == "you"
             if not mine:
                 continue
-            if b.get("state") == "running":
+            if b.get("state") in ("running", "queued"):
                 g = "machine"
             elif b.get("status") == "FAILURE" and (not shared or b.get("prev") in (None, "SUCCESS")):
                 g = "me"
@@ -150,6 +158,18 @@ class Builds(unittest.TestCase):
     def test_on_the_demo(self):
         tc = mock_tc(self.sc)
         self.assertEqual(feed_items(self.sc, lambda path: tc.run(["api", path])[0]), expected(self.sc))
+
+    def test_approving_on_the_demo_takes_the_row_away(self):  # CI-8, CI-10
+        tc = mock_tc(self.sc)
+        bid = next(b["id"] for b in tc.all() if (b.get("approvalInfo") or {}).get("canBeApprovedByCurrentUser"))
+        from mycenter.sources.ci import teamcity
+        self.assertEqual(tc.run(["api", teamcity.path_approve(str(bid))])[1], 1, "a GET approves nothing")
+        self.assertEqual(tc.run(["api", teamcity.path_approve(str(bid)), "-X", "POST"])[1], 0)
+        self.assertEqual(tc.run(["api", teamcity.path_approve(str(bid)), "-X", "POST"])[1], 1, "once")
+        got, want = feed_items(self.sc, lambda path: tc.run(["api", path])[0]), expected(self.sc)
+        key = ("[3.0] Deploy to staging", "release-3.2")
+        self.assertEqual((want[key], got[key]), ("me", "machine"))  # approved: it waits for an agent now, not for me
+        self.assertEqual({k: v for k, v in got.items() if k != key}, {k: v for k, v in want.items() if k != key})
 
 
 class Privacy(unittest.TestCase):

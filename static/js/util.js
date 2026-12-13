@@ -7,6 +7,7 @@ const ICONS = {aim: `<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="cur
 ICONS.eye = `<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>`;
 ICONS.reply = `<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="9 14 4 9 9 4"/><path d="M20 20v-7a4 4 0 0 0-4-4H4"/></svg>`;
 ICONS.wrench = `<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg>`;
+ICONS.hand = `<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 11V6a2 2 0 0 0-4 0"/><path d="M14 10V4a2 2 0 0 0-4 0v2"/><path d="M10 10.5V6a2 2 0 0 0-4 0v8"/><path d="M18 8a2 2 0 1 1 4 0v6a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.86-6-2.34l-3.6-3.6a2 2 0 0 1 2.83-2.82L7 15"/></svg>`;
 ICONS.hammer = `<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 12-8.4 8.4a2.1 2.1 0 0 1-3-3L12 9"/><path d="m18 15 4-4"/><path d="m21.5 11.5-1.9-1.9A2 2 0 0 1 19 8.2V7l-2.3-2.3a6 6 0 0 0-4.2-1.7L9 3l.9.8A6.2 6.2 0 0 1 12 8.4V10l2 2h1.2a2 2 0 0 1 1.4.6l1.9 1.9"/></svg>`;  // CI-6: fix a build
 ICONS.app = `<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg>`;
 ICONS.pin = `<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="12" y1="17" x2="12" y2="22"/><path d="M5 17h14v-1.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V6h1a2 2 0 0 0 0-4H8a2 2 0 0 0 0 4h1v4.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24Z"/></svg>`;
@@ -206,7 +207,7 @@ function makeOwn(sid, key) { return api("/api/link", {sid, key}).then(() => { to
 const chipExtra = x => Array.isArray(x) ? {act: x, end: []} : x || {act: [], end: []};
 const chipEnd = (end, remove) => { const r = [...end, remove].filter(Boolean); return r.length ? ["-", ...r] : []; };
 function taskChip(o, sid, extra) {  // extra: more menu items (the map's "focus")
-  const k = o.ref, url = keyUrl(k), mine = o.role === "own", own = o.owner;
+  const k = o.ref, url = o.keyless ? o.url : keyUrl(k), mine = o.role === "own", own = o.owner;
   const c = url ? link(url, "◆ " + k, mine ? t("cmOwnTask") : t("issueTip")) : el("span", {class: "chip", text: "◆ " + k});
   if (own) c.append(el("span", {class: "cm-own", text: "↗", title: t("ownSessTip", own.name)}));
   if (!sid) return c;
@@ -293,8 +294,8 @@ function carriedTree(s) {
     else tree.roots.push({kind: "pr", ref: pr.url, role: "own", label: pr.repo + "#" + pr.id, title: pr.title, me: !!pr.needs_me, carried: pr, children: []});
   }
   for (const [name, it] of s.waits || []) {
-    const n = find("task", it.key), q = {name, it};
-    if (n) { n.question = q; n.me = true; lift(n); } else tree.roots.push({kind: "task", ref: it.key, role: "own", title: it.title, me: true, question: q, children: []});
+    const n = it.key && find("task", it.key), q = {name, it};  // a build has no key when its branch names none
+    if (n) { n.question = q; n.me = true; lift(n); } else tree.roots.push({kind: "task", ref: it.key || it.title, keyless: !it.key, url: it.url, role: "own", title: it.key ? it.title : "", me: true, question: q, children: []});
   }
   for (const m of s.mails || []) tree.roots.push({kind: "mail", ref: "mail:" + m.id, role: "own", title: m.subject, me: !!m.needs_me, mail: m, children: []});
   return tree;
@@ -325,7 +326,7 @@ function sumLine(s, embedded, tid = s.entry.id) {
   const dot = u => { const p = PR_BY_URL.get(u); return p ? catDot(p) : null; };
   const rootEl = r => {
     const head = r.kind === "task" ? "◆ " + r.ref : r.kind === "branch" ? "⎇ " + r.ref : r.kind === "mail" ? "✉ " + r.label : "⇄ #" + ((r.ref.match(/(\d+)\/?$/) || [])[1] || r.label);
-    const url = r.kind === "task" ? keyUrl(r.ref) : r.kind === "pr" ? r.ref : r.kind === "mail" ? r.web : null;
+    const url = r.kind === "task" ? (r.keyless ? r.url : keyUrl(r.ref)) : r.kind === "pr" ? r.ref : r.kind === "mail" ? r.web : null;
     return el("span", {class: "sl-root"},
       url ? el("a", {href: url, target: "_blank", text: head, title: [r.label, r.title].filter(Boolean).join(" · "), class: r.me ? "me" : ""}) : el("span", {text: head}), r.kind === "pr" ? dot(r.ref) : null,
       r.title ? el("span", {class: "sl-t", text: r.title, title: r.title}) : null,  // shown where a row has room (the list)

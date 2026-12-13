@@ -4,6 +4,25 @@
  "use": "builds",
  "request": "/app/rest/builds?locator=branch:(name:release-3.2),defaultFilter:false,count:50&fields=build(id,number,status,state,buildTypeId,webUrl,branchName,defaultBranch,startDate,finishDate,statusText,buildType(name,projectName),triggered(type,user(username)),lastChanges(change(username,user(username))))",
  "answer": {
-  "build": []
+  "build": [
+   {
+    "id": 1,
+    "buildTypeId": "Acme_Payments_30Deploytostaging",
+    "state": "queued",
+    "branchName": "release-3.2",
+    "defaultBranch": false,
+    "webUrl": "http://localhost:8111/build/1",
+    "buildType": {
+     "name": "[3.0] Deploy to staging",
+     "projectName": "Acme / Payments"
+    },
+    "triggered": {
+     "type": "user",
+     "user": {
+      "username": "maya"
+     }
+    }
+   }
+  ]
  }
 }

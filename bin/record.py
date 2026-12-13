@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """DEMO-12: record real answers of a system for the tests, from the system run in containers, never a work server.
 
-    python3 bin/record.py teamcity [--keep] [--check]
+    python3 bin/record.py teamcity [--keep] [--check] [--only approve]
 
 teamcity: starts TeamCity (server and two agents) in Docker (or podman's docker), passes its first start (a new
 installation, the internal database, the license agreement accepted with no usage statistics), builds the demo
@@ -10,6 +10,12 @@ the project "Acme / Payments" with its configurations and snapshot dependencies;
 after a merge; builds that fail, run, pass), runs the builds, and writes the answers to every request the board sends
 (demo.tc_requests: the cards' chains and the builds feed's, asked as the user "you") into tests/recorded/teamcity/. The containers, their
 network and volume are removed at the end unless --keep.
+
+A queued entry with "approve" gets TeamCity's Build approval feature (those users approve it): it waits in the queue
+for them, its answers are recorded, then "you" approves it and that answer is recorded too (CI-7, CI-10).
+
+--only approve builds only the branches with such entries (no agents: nothing runs) and records only the requests
+about them, the queue and the approval; the other recordings stay as they are.
 
 --check writes nothing: it compares the fresh answers' shape with the recordings and exits 1 when they differ (the
 weekly run and the run before a release).
@@ -23,6 +29,7 @@ sys.path.insert(0, ROOT)
 from mycenter.board import demo  # noqa: E402
 from mycenter.board.demo_cli import conf_id  # noqa: E402
 from mycenter.sessions import links  # noqa: E402
+from mycenter.sources.ci import teamcity as tc_adapter  # noqa: E402
 
 SERVER_IMG, AGENT_IMG = "docker.io/jetbrains/teamcity-server:latest", "docker.io/jetbrains/teamcity-agent:latest"
 NET, VOL, SRV, AGENTS = "mcrec", "mcrec-repo", "mcrec-tc", ("mcrec-agent1", "mcrec-agent2")
@@ -160,21 +167,28 @@ def merge_into_main(sc):
     git(f"git checkout -q {t['default']}; {markers(sc, main, lambda b: b.get('status'))}; {commit(author_of(main), 'Merge the work')}")
 
 
+def approving(sc):
+    """The branches whose chains have a build that waits for approval."""
+    return [br for br, ch in sc["teamcity"]["builds"].items() if any(b.get("approve") for b in ch)]
+
+
 def configurations(sc):
-    """Every configuration of the scenario's chains, once, with its snapshot dependencies by name."""
+    """Every configuration of the scenario's chains, once, with its snapshot dependencies by name and its approvers."""
     confs = {}
     for chain in sc["teamcity"]["builds"].values():
         for b in chain:
-            confs.setdefault(b["name"], {"deps": set(), "runs": False})
+            confs.setdefault(b["name"], {"deps": set(), "runs": False, "approve": []})
             confs[b["name"]]["deps"] |= {chain[d]["name"] for d in b.get("deps", [])}
             confs[b["name"]]["runs"] |= b.get("state") == "running"
+            confs[b["name"]]["approve"] += [u for u in b.get("approve", []) if u not in confs[b["name"]]["approve"]]
     return confs
 
 
 def users(rest, sc):
     """The scenario's people who start builds or write commits, as TeamCity users (a new user may run builds)."""
     t = sc["teamcity"]
-    people = {"you"} | {b.get(k) for ch in t["builds"].values() for b in ch for k in ("by", "author") if b.get(k)}
+    people = {"you"} | {b.get(k) for ch in t["builds"].values() for b in ch for k in ("by", "author") if b.get(k)} | \
+        {u for ch in t["builds"].values() for b in ch for u in b.get("approve", [])}
     for p in sorted(people):
         rest.call("/app/rest/users", {"username": p, "name": sc["people"].get(p, p), "password": DEMO_PW})
     return {p: Rest(DEMO_PW, p) for p in people}
@@ -203,8 +217,11 @@ def build_world(rest, sc):
         rest.call(f"/app/rest/buildTypes/id:{bt}/settings/checkoutMode", "ON_SERVER", method="PUT", text=True)
         rest.call(f"/app/rest/buildTypes/id:{bt}/steps", {"name": "run", "type": "simpleRunner", "properties": {"property": [
             {"name": "script.content", "value": body}, {"name": "use.custom.script", "value": "true"}]}})
-        got = rest.call(f"/app/rest/buildTypes/id:{bt}?fields=id,steps(count),vcs-root-entries(count)")
-        if got["steps"]["count"] != 1 or got["vcs-root-entries"]["count"] != 1:
+        if c["approve"]:  # TeamCity's Build approval: the build waits in the queue until one of them approves it
+            rest.call(f"/app/rest/buildTypes/id:{bt}/features", {"type": "approval-feature", "properties": {"property": [
+                {"name": "rules", "value": "\n".join(f"user:{u}" for u in c["approve"])}]}})
+        got = rest.call(f"/app/rest/buildTypes/id:{bt}?fields=id,steps(count),vcs-root-entries(count),features(count)")
+        if got["steps"]["count"] != 1 or got["vcs-root-entries"]["count"] != 1 or got["features"]["count"] != (1 if c["approve"] else 0):
             sys.exit(f"the configuration {name} was not set up: {got}")
         ids[name] = bt
     for name, c in configurations(sc).items():
@@ -241,19 +258,28 @@ def run_builds(rest, sc, ids, people):
     def run(br, chain):
         for b in tops(chain):
             people.get(b.get("by"), rest).call("/app/rest/buildQueue", {"buildType": {"id": ids[b["name"]]}, "branchName": br})
-        if not any(b.get("state") == "running" for b in chain):  # wait for it to end before the next
+        if not any(b.get("state") in ("running", "queued") for b in chain):  # wait for it to end before the next
             wait(f"the builds of {br}", idle, timeout=1200)
 
     main = t["builds"].get(t["default"], [])
-    if any(b.get("prev") for b in main):
+    if any(b.get("prev") for b in main) and t["default"] in t["builds"]:
         run(t["default"], [{k: v for k, v in b.items() if k != "by"} for b in main])
         merge_into_main(sc)
-    order = sorted(t["builds"].items(), key=lambda kv: (kv[0] != t["default"], any(b.get("state") == "running" for b in kv[1])))
+    order = sorted(t["builds"].items(), key=lambda kv: (kv[0] != t["default"], any(b.get("state") == "running" for b in kv[1]),
+                                                       any(b.get("approve") for b in kv[1])))  # waiting ones last: they stay queued
     for br, chain in order:
         run(br, chain)
 
     def settled():
+        queue = rest.call("/app/rest/buildQueue?fields=build(buildType(name),branchName,approvalInfo(status))").get("build", [])
+        for b in queue:
+            if b.get("approvalInfo") and b["approvalInfo"].get("status") != "waitingForApproval":
+                return False
         for br, chain in t["builds"].items():
+            if any(b.get("approve") for b in chain):  # it waits in the queue for its approval
+                if not any(q.get("branchName") == br and q.get("approvalInfo") for q in queue):
+                    return False
+                continue
             got = rest.call(links.tc_builds_path(br)).get("build", [])
             by = {}
             for x in got:  # newest first
@@ -272,14 +298,33 @@ def scrub(x):
     return json.loads(re.sub(r"https?://[^/\"]+", "http://localhost:8111", json.dumps(x)))
 
 
-def record(you, sc, check):
-    """The answers to every request the board sends (demo.tc_requests), asked as the user "you"."""
+def about(sc, req, use):
+    """Whether a request is one --only approve records: the approval, the queue, or one about its branches or
+    configurations."""
+    t, r = sc["teamcity"], urllib.parse.unquote(req)
+    names = approving(sc) + [conf_id(t["project"], b["name"]) for br in approving(sc) for b in t["builds"][br]]
+    return use == "approve" or "/buildQueue" in r or any(f":{n})" in r for n in names)
+
+
+def approve_answer(you):
+    """CI-10: "you" approves the build that waits for them, as the board does on the user's confirmed click."""
+    q = you.call("/app/rest/buildQueue?fields=build(id,approvalInfo(status,canBeApprovedByCurrentUser))").get("build", [])
+    bid = next(b["id"] for b in q if (b.get("approvalInfo") or {}).get("canBeApprovedByCurrentUser"))
+    return you.call(tc_adapter.path_approve(str(bid)), method="POST")
+
+
+def record(you, sc, check, only=False):
+    """The answers to every request the board sends (demo.tc_requests), asked as the user "you"; the approval last.
+    only: just those about the builds that wait for approval (about())."""
     os.makedirs(OUT, exist_ok=True)
     version = you.call("/app/rest/server").get("version", "")
     diff, names = [], set()
-    for use, req in demo.tc_requests(sc):
+    reqs = [(u, r) for u, r in demo.tc_requests(sc) if not only or about(sc, r, u)]
+    for use, req in sorted(reqs, key=lambda x: x[0] == "approve"):
         branch = re.search(r"branch:\(name:([^)]*)\)", urllib.parse.unquote(req))
-        rec = {"system": "teamcity", "version": version, "use": use, "request": req, "answer": scrub(you.call(req))}
+        got = approve_answer(you) if use == "approve" else you.call(req)
+        got = json.loads(got) if isinstance(got, str) else got
+        rec = {"system": "teamcity", "version": version, "use": use, "request": req, "answer": scrub(got)}
         if use == "chains":
             rec["branch"] = branch[1]
             name = re.sub(r"\W+", "-", branch[1]).strip("-").lower()
@@ -296,7 +341,7 @@ def record(you, sc, check):
             with open(path, "w", encoding="utf-8") as f:
                 json.dump(rec, f, indent=1, ensure_ascii=False)
                 f.write("\n")
-    if not check:
+    if not check and not only:
         for old in set(os.listdir(OUT)) - names:  # a request the board no longer sends
             os.remove(os.path.join(OUT, old))
         print(f"recorded {len(names)} answers into", os.path.relpath(OUT, ROOT))
@@ -311,9 +356,12 @@ def down():
     sh("volume", "rm", VOL, check=False)
 
 
-def teamcity(keep, check):
+def teamcity(keep, check, only=False):
     with open(os.path.join(ROOT, "demo", "scenario.json"), encoding="utf-8") as f:
         sc = json.load(f)
+    if only:  # the branches that wait for approval: nothing in them runs, so no agents
+        t = sc["teamcity"]
+        sc = {**sc, "teamcity": {**t, "builds": {br: t["builds"][br] for br in approving(sc)}}}
     down()
     sh("network", "create", NET)
     sh("volume", "create", VOL)
@@ -324,6 +372,11 @@ def teamcity(keep, check):
         rest = first_start()
         ids = build_world(rest, sc)
         people = users(rest, sc)
+        if only:
+            run_builds(rest, sc, ids, people)
+            with open(os.path.join(ROOT, "demo", "scenario.json"), encoding="utf-8") as f:
+                record(people["you"], json.load(f), check, only=True)  # the requests of the whole scenario, about these
+            return
         for a in AGENTS:
             sh("run", "-d", "--name", a, "--network", NET, "-e", f"SERVER_URL=http://{SRV}:8111", "-e", f"AGENT_NAME={a}",
                "-v", f"{VOL}:/repo", AGENT_IMG)
@@ -340,8 +393,9 @@ def main():
     p.add_argument("system", choices=["teamcity"])
     p.add_argument("--keep", action="store_true", help="leave the containers running")
     p.add_argument("--check", action="store_true", help="compare with the recordings, write nothing")
+    p.add_argument("--only", choices=["approve"], help="only the builds that wait for approval (no agents)")
     a = p.parse_args()
-    teamcity(a.keep, a.check)
+    teamcity(a.keep, a.check, a.only == "approve")
 
 
 if __name__ == "__main__":

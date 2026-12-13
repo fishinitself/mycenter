@@ -1,0 +1,33 @@
+{
+ "system": "teamcity",
+ "version": "2026.3 (build 268273)",
+ "use": "builds",
+ "request": "/app/rest/buildQueue?locator=count:100&fields=build(id,number,status,state,buildTypeId,webUrl,branchName,defaultBranch,startDate,finishDate,statusText,buildType(name,projectName),triggered(type,user(username)),lastChanges(change(username,user(username))),queuedDate,approvalInfo(status,canBeApprovedByCurrentUser))",
+ "answer": {
+  "build": [
+   {
+    "id": 1,
+    "buildTypeId": "Acme_Payments_30Deploytostaging",
+    "state": "queued",
+    "branchName": "release-3.2",
+    "defaultBranch": false,
+    "webUrl": "http://localhost:8111/build/1",
+    "buildType": {
+     "name": "[3.0] Deploy to staging",
+     "projectName": "Acme / Payments"
+    },
+    "approvalInfo": {
+     "canBeApprovedByCurrentUser": true,
+     "status": "waitingForApproval"
+    },
+    "queuedDate": "20261213T133310+0000",
+    "triggered": {
+     "type": "user",
+     "user": {
+      "username": "maya"
+     }
+    }
+   }
+  ]
+ }
+}

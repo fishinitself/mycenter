@@ -148,13 +148,19 @@ def project(x, tree):
 
 class TC:
     """DEMO-8, DEMO-12: the scenario's TeamCity: its "builds" are each branch's chain, newest first; an entry's "by" started
-    it, its "author" made the head commit, its "prev" is the state of the build before it on that branch. The answers
-    have the recorded real ones' shape (tests/recorded/teamcity)."""
+    it, its "author" made the head commit, its "prev" is the state of the build before it on that branch; a queued one
+    with "approve" waits for those users' approval until one of them approves it (CI-7, CI-10; kept in the world's
+    approved file, as the real one keeps it). The answers have the recorded real ones' shape (tests/recorded/teamcity)."""
 
-    def __init__(self, sc, now, mock):
+    def __init__(self, sc, now, mock, approved=None):
         self.sc, self.now, self.base = sc, now, mock.rstrip("/") + "/tc"
         self.t = sc.get("teamcity", {})
         self.proj = self.t.get("project", "Demo")
+        self.approved_file = approved
+        self.approved = set()
+        if approved and os.path.exists(approved):
+            with open(approved, encoding="utf-8") as f:
+                self.approved = set(json.load(f))
 
     def all(self):
         out, n = [], 9000
@@ -176,15 +182,20 @@ class TC:
         start = self.now - 3600 * (k + 1) - 600 * i - (86400 if prev else 0)
         default = br == self.t.get("default")
         author = None if prev else b.get("author")
-        return {"id": bid, "number": str(120 + k * 10 + i - (5 if prev else 0)), "status": status or "SUCCESS", "state": state,
+        waits = state == "queued" and b.get("approve")
+        return {"id": bid, "number": str(120 + k * 10 + i - (5 if prev else 0)) if state != "queued" else None,
+                "status": status or "SUCCESS" if state != "queued" else None, "state": state,  # a queued one has neither
                 "buildTypeId": bt, "webUrl": f"{self.base}/buildConfiguration/{bt}/{bid}", "composite": False,
                 "branchName": br, "defaultBranch": True if default else None,
-                "startDate": tc_time(start), "finishDate": tc_time(start + 300) if state == "finished" else None,
+                "queuedDate": tc_time(start - 60), "startDate": tc_time(start) if state != "queued" else None,
+                "finishDate": tc_time(start + 300) if state == "finished" else None,
                 "statusText": ("Tests failed: 3 (3 new), passed: 120" if status == "FAILURE" else "Tests passed: 123")
-                if state == "finished" else "Running", "buildType": {"name": b["name"], "projectName": "Acme / " + self.proj},
+                if state == "finished" else "Running" if state == "running" else None, "buildType": {"name": b["name"], "projectName": "Acme / " + self.proj},
                 "triggered": {"type": "user", "user": {"username": b["by"]}} if b.get("by") and not prev else {"type": "user"},
                 "lastChanges": {"change": [{"username": author}]} if author else None,
-                "snapshot-dependencies": {"build": [{"id": d} for d in (deps or [])]}}
+                "snapshot-dependencies": {"build": [{"id": d} for d in (deps or [])]},
+                "approvalInfo": {"status": "approved" if bid in self.approved else "waitingForApproval",
+                                 "canBeApprovedByCurrentUser": bid not in self.approved and "you" in b["approve"]} if waits else None}
 
     def builds(self, loc):
         got = self.all()
@@ -202,16 +213,36 @@ class TC:
         count = re.search(r"count:(\d+)", loc)
         return got[:int(count[1])] if count else got
 
+    def approve(self, bid):
+        """POST .../approve as the user "you": the real one's answer, or its refusal once it is approved."""
+        b = next((x for x in self.all() if x["id"] == bid), None)
+        if not b or not (b.get("approvalInfo") or {}).get("canBeApprovedByCurrentUser"):
+            return "", 1
+        self.approved.add(bid)
+        if self.approved_file:
+            with open(self.approved_file, "w", encoding="utf-8") as f:
+                json.dump(sorted(self.approved), f)
+        return json.dumps({"canBeApprovedByCurrentUser": False, "configurationValid": True, "status": "approved",
+                           "timeoutTimestamp": tc_time(self.now + 6 * 3600)}), 0
+
     def run(self, args):
         if args[:1] != ["api"] or len(args) < 2:
             return "", 1
         path = args[1]
+        m = re.fullmatch(r"/app/rest/buildQueue/id:(\d+)/approve", path)
+        if m:
+            return self.approve(int(m[1])) if "POST" in args[2:] else ("", 1)
         q = urllib.parse.parse_qs(urllib.parse.urlsplit(path).query)
         if path.startswith("/app/rest/server"):
             return json.dumps({"version": "2025.11 (build 199999)"}), 0
         if path.startswith("/app/rest/users/current"):
             me = {"name": "You", "username": "you"}
             return json.dumps(project(me, fields_tree(q["fields"][0])) if "fields" in q else me), 0
+        if path.startswith("/app/rest/buildQueue") and "locator" in q:
+            tree = fields_tree(q.get("fields", ["build(id)"])[0])
+            count = re.search(r"count:(\d+)", q["locator"][0])
+            got = [b for b in self.all() if b["state"] == "queued"]
+            return json.dumps(project({"build": got[:int(count[1])] if count else got}, tree)), 0
         if path.startswith("/app/rest/builds") and "locator" in q:
             tree = fields_tree(q.get("fields", ["build(id)"])[0])
             return json.dumps(project({"build": self.builds(q["locator"][0])}, tree)), 0
@@ -238,7 +269,7 @@ def main(argv):
         w = json.load(f)
     with open(w["scenario"], encoding="utf-8") as f:
         sc = json.load(f)
-    tool = GH(sc, w["now"]) if argv[0] == "gh" else Claude() if argv[0] == "claude" else TC(sc, w["now"], w["mock"])
+    tool = GH(sc, w["now"]) if argv[0] == "gh" else Claude() if argv[0] == "claude" else TC(sc, w["now"], w["mock"], os.path.join(os.path.dirname(os.environ["MYCENTER_DEMO_WORLD"]), "tc-approved.json"))
     out, code = tool.run(argv[1:])
     sys.stdout.write(out)
     if code:

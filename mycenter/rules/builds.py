@@ -1,4 +1,4 @@
-"""Whose build it is and whether it waits for me (docs/rules.md CI-4, CI-5, CI-6, CI-8; CI-7 comes with approving), the
+"""Whose build it is and whether it waits for me (docs/rules.md CI-4..CI-8), the
 same for every CI: the adapters give facts in the common form (mycenter/sources/ci), these functions decide."""
 import fnmatch
 from typing import Iterable, List, Optional
@@ -33,13 +33,20 @@ def mine(build: dict, me: set, my_branches: Iterable[str] = (), patterns: Iterab
 
 
 def verdict(build: dict, me: set, my_branches: Iterable[str] = (), patterns: Iterable[str] = ()) -> dict:
-    """CI-6, CI-8: {"turn": "mine" | "machine" | "nobody", "why": mine()'s reason, "reasons": [...]}.
+    """CI-6, CI-7, CI-8: {"turn": "mine" | "machine" | "nobody", "why": mine()'s reason, "reasons": [...]}.
 
     A failed build of mine waits for me on a person's branch always; on a shared branch only when the previous build of
     its configuration there passed, or there was none (a red branch before me is not mine to fix). A queued or running
-    one waits for the machine. Anything else asks nothing."""
+    one waits for the machine. A build that waits for a decision I can make waits for me (CI-7), its why "decide" when
+    it is not mine otherwise; one that waits for another's decision is not mine. Anything else asks nothing."""
     why = mine(build, me, my_branches, patterns)
     st = build.get("state")
+    if st == "decide":  # CI-7: a decision I can make waits for me, whoever's build it is; another's decision is not mine
+        d = build.get("decision") or {}
+        if d.get("can"):
+            return {"turn": "mine", "why": why or "decide",
+                    "reasons": [{"code": "ci_decide", "who": [build.get("conf_name") or build.get("conf")], "what": d.get("what") or ""}]}
+        return {"turn": "machine", "why": why, "reasons": [{"code": "ci_waits_other"}]}
     if st in ("queued", "running"):
         return {"turn": "machine", "why": why, "reasons": [{"code": "ci_running"}]}
     if not why or st != "failed":

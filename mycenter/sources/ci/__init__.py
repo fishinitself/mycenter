@@ -8,11 +8,12 @@ A build:
   id             the CI's id of the build
   conf, conf_name, project   its configuration (CI words: build configuration, workflow, pipeline, job)
   branch, default_branch     its branch and whether that is the repository's default one
-  number, url, started, finished (ISO times), text (the CI's one line about it)
+  number, url, queued, started, finished (ISO times), text (the CI's one line about it)
   state          one of STATES
   started_by     the CI login of who started it ("" when a trigger did)
   authors        the head changes' authors as the CI names them (logins, or the commit's user name)
   prev           the previous build's state of the same configuration on the same branch, when it was read
+  decision       for a build in the state "decide": {"kind": "approve", "what": what it lets go on, "can": I may make it}
 """
 from typing import Any, Dict, List, Optional
 
@@ -24,8 +25,9 @@ OPTIONAL = frozenset({"log", "tests", "approve", "input"})
 def build(**kw: Any) -> Dict[str, Any]:
     """A build in the common form; an unknown state is refused (the adapter maps every state of its CI: CI-3)."""
     b: Dict[str, Any] = {"src": "", "conn": "", "id": "", "conf": "", "conf_name": "", "project": "", "branch": "",
-                         "default_branch": False, "number": "", "url": "", "started": None, "finished": None, "text": "",
-                         "state": "", "started_by": "", "authors": [], "prev": None}
+                         "default_branch": False, "number": "", "url": "", "queued": None, "started": None, "finished": None, "text": "",
+                         "state": "", "started_by": "", "authors": [], "prev": None,
+                         "decision": None}
     b.update(kw)
     if b["state"] not in STATES:
         raise ValueError(f"not a build state: {b['state']!r}")
@@ -48,6 +50,11 @@ class Adapter:
     def requests(self, conn: dict, branches: List[str], confs: Optional[List[str]] = None, me: str = "") -> List[str]:
         """DEMO-12: every request builds() can send for these branches and configurations (me: the login the CI gives
         when the connection does not say it), so each has a recording."""
+        raise NotImplementedError
+
+    def approve(self, conn: dict, build_id: str) -> None:
+        """CI-10: lets a build that waits for approval go on; only for "approve" in capabilities, and only from the
+        user's confirmed click on the board (server.py), never from a session's tool. Raises when the CI refused."""
         raise NotImplementedError
 
 
