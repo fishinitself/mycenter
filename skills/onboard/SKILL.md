@@ -109,7 +109,7 @@ The tools are `sessions_read`/`sessions_preview`/`sessions_apply` (where session
 
 ## Optional CI
 
-- **TeamCity**, through the `teamcity` CLI (`schema teamcity`). The user logs in once with `! teamcity auth login -s <url>`, so nothing goes in the config but the address. Without the CLI, say where to get it and skip.
+- **TeamCity**, through the `teamcity` CLI (`schema teamcity`). The user logs in once with `! teamcity auth login -s <url>`, so nothing goes in the config but the address. Without the CLI, say where to get it and skip. Its builds come to the Radar by themselves (my failed builds: CI-6): ask only whether the user's commits carry another email than `discover`'s `git_emails` show (`me_emails`), and whether release branches are shared like the default one (`shared_branches`, patterns such as `release-*`).
 
 ## More options
 

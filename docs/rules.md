@@ -1284,5 +1284,5 @@ G1–G40 are closed: the code does what the rules say. A new gap gets a row here
 
 | # | Rule | Gap |
 |---|------|-----|
-| G41 | CI-7, CI-9..CI-14 | TeamCity builds are objects (CI-1..CI-6, CI-8: `sources/ci`, `rules/builds.py`, the feed `builds`); still to do: approving (CI-7, CI-10), pull requests' checks as builds (CI-9, #181), Fix it (CI-11, #182), the settings `me`, `me_emails`, `shared_branches` in Settings and for Claude (CI-13), the cards' chains as builds (CI-14), the other CIs (#180, #183, #185) |
+| G41 | CI-7, CI-9..CI-12, CI-14 | TeamCity builds are objects (CI-1..CI-6, CI-8: `sources/ci`, `rules/builds.py`, the feed `builds`); still to do: approving (CI-7, CI-10), pull requests' checks as builds (CI-9, #181), Fix it (CI-11, #182), the cards' chains as builds (CI-14), the other CIs (#180, #183, #185) |
 | G42 | RAD-2 | `build_decide` (✋) is written, not drawn: it comes with approving |

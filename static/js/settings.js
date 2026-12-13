@@ -12,7 +12,9 @@ const SOURCE_KINDS = [
   {key: "github", label: "GitHub", test: "github", sub: g => g.cli + (getP(SWORK, "prs") ? "" : " · " + t("ghPrsOff")), blank: {cli: "gh"}, item: [W("cli", "fCli", "text", {hint: "h_ghCli", half: true})]},
   {key: "teamcity", label: "TeamCity", many: true, test: "teamcity", sub: g => hostOf(g.url), blank: {url: "", cli: "teamcity"}, item: [
     W("url", "fUrl", "text", {hint: "h_tcUrl", half: true}), W("cli", "fCli", "text", {hint: "h_tcCli", half: true}),
-    W("token", "fToken", "secret", {hint: "h_tcToken", adv: true})]},
+    W("token", "fToken", "secret", {hint: "h_tcToken", adv: true}),
+    W("me", "fCiMe", "text", {hint: "h_ciMe", adv: true, half: true}), W("me_emails", "fCiEmails", "list", {hint: "h_ciEmails", adv: true}),
+    W("shared_branches", "fCiShared", "list", {hint: "h_ciShared", adv: true})]},
   {key: "gmail", label: "Gmail", many: true, test: "gmail", sub: g => g.user, blank: {user: "", password: ""}, item: [
     W("user", "fGmailUser", "text", {hint: "h_gmailUser", half: true}), W("password", "fGmailPass", "secret", {hint: "h_gmailPass", half: true}),
     W("read_mail", "fReadMail", "bool", {dflt: true, hint: "h_readMail"})]},

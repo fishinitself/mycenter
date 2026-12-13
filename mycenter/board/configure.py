@@ -150,6 +150,17 @@ def discover():
         code, out = run([gh, "auth", "status"])
         m = re.search(r"account (\S+)|as (\S+)", out)
         gh_user = (m[1] or m[2]) if code == 0 and m else None
+    # CI-13: the git emails of my repositories (the global one first), for a CI connection's me_emails
+    emails = collections.Counter()
+    git = shutil.which("git")
+    if git:
+        code, out = run([git, "config", "--global", "user.email"])
+        if code == 0 and out:
+            emails[out.strip().lower()] += 1000
+        for r, _ in repos.most_common(10):
+            code, out = run([git, "-C", r, "config", "user.email"])
+            if code == 0 and out:
+                emails[out.strip().lower()] += 1
     cfg = config.user_config()
     return {
         "sessions": len(base.INDEX.entries),
@@ -158,6 +169,7 @@ def discover():
         "issue_key_prefixes": [{"prefix": k, "sessions": n} for k, n in prefixes.most_common(12)],
         "seen_hosts": {k: [{"url": u, "mentions": n} for u, n in c.most_common(5)] for k, c in hosts.items() if c and k != "github"},
         "github_orgs": [{"org": o, "mentions": n} for o, n in hosts["github"].most_common(5)],
+        "git_emails": [m for m, _ in emails.most_common(5)],
         "tools": {"gh": bool(gh), "gh_logged_in_as": gh_user, "teamcity_cli": bool(shutil.which("teamcity")), "tmux": bool(shutil.which("tmux")),
                   "iterm": os.path.isdir("/Applications/iTerm.app"), "claude_app": os.path.isdir("/Applications/Claude.app"),
                   "platform": sys.platform},
