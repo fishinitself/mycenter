@@ -776,6 +776,21 @@
    "label": "fToken",
    "hint": "h_tcToken"
   },
+  "teamcity[].me": {
+   "tab": "sources",
+   "label": "fCiMe",
+   "hint": "h_ciMe"
+  },
+  "teamcity[].me_emails": {
+   "tab": "sources",
+   "label": "fCiEmails",
+   "hint": "h_ciEmails"
+  },
+  "teamcity[].shared_branches": {
+   "tab": "sources",
+   "label": "fCiShared",
+   "hint": "h_ciShared"
+  },
   "teamcity[].url": {
    "tab": "sources",
    "label": "fUrl",

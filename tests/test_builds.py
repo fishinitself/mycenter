@@ -110,5 +110,45 @@ class Feed(unittest.TestCase):
         self.assertEqual(old, [])
 
 
+class Settings(unittest.TestCase):
+    """CI-13: a CI is a source kind: its fields are in the reference and the form, checked, and found for Claude."""
+
+    def test_the_fields_are_in_the_reference(self):
+        from mycenter.settings import reference
+        for f in ("me", "me_emails", "shared_branches"):
+            self.assertIn(f"teamcity[].{f}", reference.entries())
+
+    def test_a_wrong_value_is_named(self):
+        from mycenter.settings import confgate
+        got = confgate.validate({"teamcity": [{"url": "https://tc.example.com", "me": 5, "me_emails": "a@b", "shared_branches": ["release-*"]}]})
+        paths = {p["path"] for p in got}
+        self.assertIn("teamcity[0].me", paths)
+        self.assertIn("teamcity[0].me_emails", paths)
+        self.assertNotIn("teamcity[0].shared_branches", paths)
+
+    def test_discover_offers_my_git_emails(self):
+        import subprocess
+        from unittest import mock
+        from mycenter.board import configure
+
+        def run(cmd, **kw):
+            out = "Me@Example.invalid\n" if cmd[:3] == ["/usr/bin/git", "config", "--global"] else ""
+            return subprocess.CompletedProcess(cmd, 0 if out else 1, out, "")
+        with mock.patch("shutil.which", lambda n: "/usr/bin/git" if n == "git" else None), mock.patch.object(configure.subprocess, "run", run):
+            self.assertEqual(configure.discover()["git_emails"], ["me@example.invalid"])
+
+    def test_the_feed_reads_them(self):
+        from unittest import mock
+        from mycenter.sources import builds
+        conn = {"url": "https://tc.example.com", "me": "you", "me_emails": ["y@example.invalid"], "shared_branches": ["release-*"]}
+        rel = b(branch="release-3.2", authors=["y"], prev="failed", finished="2027-01-15T08:00:00+00:00")
+        with mock.patch.object(builds, "connections", lambda: [("teamcity", conn)]), \
+                mock.patch.object(teamcity.ADAPTER, "builds", lambda c, br: {"me": c["me"], "builds": [rel]}), \
+                mock.patch.object(builds.time, "time", lambda: 1_800_000_000):
+            builds.poll()
+        it = builds.snapshot()["items"][0]
+        self.assertEqual((it["why"]["mine"], it["why"]["shared"], it["group"]), ("commit", True, "done"))
+
+
 if __name__ == "__main__":
     unittest.main()

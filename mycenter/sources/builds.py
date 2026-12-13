@@ -8,7 +8,7 @@ import re, threading, time
 from typing import Any, Callable, Dict, List
 
 from ..rules import builds as rules
-from ..settings import config as cfgmod
+from ..settings import config as cfgmod, confgate
 from . import feed
 from .ci import ADAPTERS, teamcity  # noqa: F401  teamcity registers its adapter
 
@@ -91,6 +91,25 @@ def snapshot():
     with _lock:
         return {"items": list(_state["items"]), "groups": GROUPS, "ts": _state["ts"], "errors": list(_state["errors"]),
                 "enabled": enabled()}
+
+
+@confgate.check
+def validate(cfg):
+    """CI-13: a CI connection's me is a login, me_emails and shared_branches are lists of text."""
+    out = []
+    for kind in ADAPTERS:
+        v = cfg.get(kind)
+        for i, c in enumerate(v if isinstance(v, list) else [v] if isinstance(v, dict) else []):
+            if not isinstance(c, dict):
+                continue
+            p = f"{kind}[{i}]" if isinstance(v, list) else kind
+            if c.get("me") is not None and not isinstance(c.get("me"), str):
+                out.append({"path": p + ".me", "problem": "a login: text"})
+            for k in ("me_emails", "shared_branches"):
+                x = c.get(k)
+                if x is not None and not (isinstance(x, list) and all(isinstance(y, str) for y in x)):
+                    out.append({"path": f"{p}.{k}", "problem": "a list of text"})
+    return out
 
 
 def refresh_soon():

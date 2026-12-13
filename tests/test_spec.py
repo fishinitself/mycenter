@@ -21,7 +21,7 @@ NOT_COVERED = {
     "RAD-10c": "how the page draws the strip: checked by screenshots",
     "MAIL-3": "a mail as a row of the strip is any row (RAD-7, RAD-8); task_mail is the model check's new_task (RAD-4)",
     "MAIL-5": "a mail's menu and its session mark are any row's (RAD-7 \"In work\", RAD-11c)",
-    **{f"CI-{i}": "written with #178; its code comes with #179 (approve), #181 (checks), #182 (Fix it), the settings PR, #180 (polling of a second CI)" for i in (7, 9, 10, 11, 12, 13, 14)},
+    **{f"CI-{i}": "written with #178; its code comes with #179 (approve), #181 (checks), #182 (Fix it), the settings PR, #180 (polling of a second CI)" for i in (7, 9, 10, 11, 12, 14)},
     "CFG-9": "the configure skill's behaviour (plain words, before and after): read in its SKILL.md, no test runs Claude",
 }
 
