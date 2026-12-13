@@ -9,7 +9,7 @@ The board's rules are written once for every source in `docs/rules.md`; the **Ga
 code differs. Work goes in small PRs, one gap or one section at a time.
 
 1. **The CI layer** (epic #186): the builds of TeamCity, GitHub Actions, GitLab CI and Jenkins as one object, with
-   the rules written once (CI-1..CI-14, gaps G41 and G42). Order: the demo's mocks checked against recorded real answers
+   the rules written once (CI-1..CI-14, gap G41). Order: the demo's mocks checked against recorded real answers
    (#187), the shared module with TeamCity (#179), GitHub Actions (#180), pull requests' checks as builds (#181), Fix it
    (#182), GitLab CI and merge requests (#183, #184), Jenkins (#185). Azure DevOps Server when someone needs it.
 2. More of the spec: "seen" and "later", switching off and on, consumers and their subscriptions.

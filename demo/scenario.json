@@ -3858,6 +3858,16 @@
       1
      ]
     }
+   ],
+   "release-3.2": [
+    {
+     "name": "[3.0] Deploy to staging",
+     "state": "queued",
+     "by": "maya",
+     "approve": [
+      "you"
+     ]
+    }
    ]
   },
   "default": "main"

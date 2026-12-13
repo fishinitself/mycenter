@@ -190,12 +190,13 @@ def tc_live_branches(sc):
 
 
 def tc_requests(sc):
-    """DEMO-12: every request the board sends to the demo's TeamCity: the cards' chains of each branch, and the builds
-    feed's (as the user "you")."""
+    """DEMO-12: every request the board sends to the demo's TeamCity: the cards' chains of each branch, the builds
+    feed's (as the user "you"), and the approval ("{id}": the build's, CI-10)."""
     from mycenter.board.demo_cli import conf_id
     from mycenter.sessions import links
     from mycenter.sources.ci import teamcity
     t = sc["teamcity"]
     confs = sorted({conf_id(t["project"], b["name"]) for ch in t["builds"].values() for b in ch})
+    approve = [("approve", teamcity.path_approve("{id}"))] if any(b.get("approve") for ch in t["builds"].values() for b in ch) else []
     return ([("chains", links.tc_builds_path(b)) for b in t["builds"]] +
-            [("builds", p) for p in teamcity.ADAPTER.requests({}, tc_live_branches(sc), confs, me="you")])
+            [("builds", p) for p in teamcity.ADAPTER.requests({}, tc_live_branches(sc), confs, me="you")] + approve)

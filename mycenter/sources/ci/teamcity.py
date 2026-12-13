@@ -7,6 +7,10 @@ Requests (each has a recording in tests/recorded/teamcity/, DEMO-12):
   my session branches each branch's latest builds
   shared branches     the last two builds of each configuration I build, on the default branch and on the connection's
                       shared_branches that have builds: the latest and the one before it (CI-6)
+  the queue           its first builds, for those that wait for an approval I can give (CI-7): TeamCity has no list
+                      of them, and a build waiting for me may be anybody's on any branch
+and one that writes, only from the user's confirmed click on the board (CI-10):
+  approve             POST /app/rest/buildQueue/id:N/approve
 """
 import datetime, fnmatch, json, re, urllib.parse
 from typing import Any, Dict, List, Optional
@@ -17,7 +21,8 @@ from . import REQUIRED, Adapter, build, register
 
 FIELDS = ("build(id,number,status,state,buildTypeId,webUrl,branchName,defaultBranch,startDate,finishDate,statusText,"
           "buildType(name,projectName),triggered(type,user(username)),lastChanges(change(username,user(username))))")
-COUNT_MINE, COUNT_BRANCH = 100, 50
+FIELDS_QUEUE = FIELDS[:-1] + ",queuedDate,approvalInfo(status,canBeApprovedByCurrentUser))"  # the queue: who may approve
+COUNT_MINE, COUNT_BRANCH, COUNT_QUEUE = 100, 50, 100
 MAX_BRANCHES, MAX_CONFS = 20, 30
 
 
@@ -43,11 +48,19 @@ def path_conf(conf: str, branch: Optional[str]) -> str:
     return f"/app/rest/builds?locator={_q(f'buildType:(id:{conf}),branch:({b}),defaultFilter:false,count:2')}&fields={FIELDS}"
 
 
+def path_queue() -> str:
+    return f"/app/rest/buildQueue?locator=count:{COUNT_QUEUE}&fields={FIELDS_QUEUE}"
+
+
+def path_approve(build_id: str) -> str:
+    return f"/app/rest/buildQueue/id:{build_id}/approve"
+
+
 def state_of(b: dict) -> str:
-    """CI-3: TeamCity's state and status in the common set."""
+    """CI-3: TeamCity's state and status in the common set; a queued build that waits for approval is "decide"."""
     st = (b.get("state") or "").lower()
     if st == "queued":
-        return "queued"
+        return "decide" if (b.get("approvalInfo") or {}).get("status") == "waitingForApproval" else "queued"
     if st == "running":
         return "running"
     if b.get("canceledInfo") or (b.get("status") or "").upper() == "UNKNOWN":
@@ -73,11 +86,15 @@ def to_build(b: dict, conn: str) -> Dict[str, Any]:
         for name in ((c.get("user") or {}).get("username"), c.get("username")):
             if name and name not in authors:
                 authors.append(name)
+    st = state_of(b)
+    ap = b.get("approvalInfo") or {}
+    decision = {"kind": "approve", "what": b.get("branchName") or "", "can": bool(ap.get("canBeApprovedByCurrentUser"))} \
+        if st == "decide" else None
     return build(src="teamcity", conn=conn, id=str(b.get("id")), conf=b.get("buildTypeId") or "",
                  conf_name=bt.get("name") or b.get("buildTypeId") or "", project=bt.get("projectName") or "",
                  branch=b.get("branchName") or "", default_branch=bool(b.get("defaultBranch")) or not b.get("branchName"),
-                 number=str(b.get("number") or ""), url=b.get("webUrl") or "", started=iso(b.get("startDate")),
-                 finished=iso(b.get("finishDate")), text=b.get("statusText") or "", state=state_of(b),
+                 number=str(b.get("number") or ""), url=b.get("webUrl") or "", queued=iso(b.get("queuedDate")), started=iso(b.get("startDate")),
+                 finished=iso(b.get("finishDate")), text=b.get("statusText") or "", state=st, decision=decision,
                  started_by=((b.get("triggered") or {}).get("user") or {}).get("username") or "", authors=authors)
 
 
@@ -87,7 +104,7 @@ def parse(answer: Optional[dict], conn: str) -> List[Dict[str, Any]]:
 
 class TeamCity(Adapter):
     kind = "teamcity"
-    capabilities = REQUIRED
+    capabilities = REQUIRED | {"approve"}
 
     def _get(self, conn: dict, path: str) -> Optional[dict]:
         out = connections.teamcity.api(conn, path)
@@ -101,18 +118,23 @@ class TeamCity(Adapter):
     def builds(self, conn: dict, branches: List[str]) -> Dict[str, Any]:
         cid = cfgmod.instance_id("teamcity", conn)
         me = self.me(conn)
-        got = parse(self._get(conn, path_started_by(me)), cid) if me else []
+        # the queue first: a build read twice is the first one read (rules.latest), and only the queue says "decide"
+        got = [b for b in parse(self._get(conn, path_queue()), cid) if b["state"] == "decide"]
+        got += parse(self._get(conn, path_started_by(me)), cid) if me else []
         for br in branches[:MAX_BRANCHES]:
             got += parse(self._get(conn, path_branch(br)), cid)
         for conf, br in self.shared_reads(conn, got):
             got += parse(self._get(conn, path_conf(conf, br)), cid)
         return {"me": me, "builds": got}
 
+    def approve(self, conn: dict, build_id: str) -> None:
+        connections.teamcity.post(conn, path_approve(build_id))
+
     @staticmethod
     def shared_reads(conn: dict, got: List[dict]) -> List[tuple]:
         """The (configuration, branch or None for the default) pairs whose last two builds are read: each configuration
         I build, on the default branch, and on each shared_branches branch it was seen on."""
-        confs = list(dict.fromkeys(b["conf"] for b in got if b["conf"]))[:MAX_CONFS]
+        confs = list(dict.fromkeys(b["conf"] for b in got if b["conf"] and b["state"] != "decide"))[:MAX_CONFS]
         pats = conn.get("shared_branches") or []
         named = {(b["conf"], b["branch"]) for b in got if b["branch"] and not b["default_branch"]
                  and any(fnmatch.fnmatch(b["branch"], p) for p in pats)}
@@ -123,7 +145,7 @@ class TeamCity(Adapter):
         out = ([] if conn.get("me") else [path_me()]) + ([path_started_by(me)] if me else [])
         out += [path_branch(b) for b in branches[:MAX_BRANCHES]]
         out += [path_conf(c, None) for c in (confs or [])[:MAX_CONFS]]
-        return out
+        return out + [path_queue()]
 
 
 ADAPTER = register(TeamCity())

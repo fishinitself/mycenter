@@ -170,6 +170,16 @@ class TeamCity(Connection):
         r = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout, env=env)
         return r.stdout if r.returncode == 0 else None
 
+    def post(self, tc, path, timeout=30):
+        """A POST with no body (CI-10: approving a queued build, on the user's confirmed click only): the answer, or
+        RuntimeError with the CLI's words."""
+        cmd, env = self.cmd(tc, "api", path, "-X", "POST")
+        r = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout, env=env)
+        if r.returncode:
+            words = [x for x in (r.stderr or r.stdout).splitlines() if x.strip() and not x.startswith("!")]
+            raise RuntimeError((words[0] if words else "TeamCity refused").removeprefix("Error: ")[:200])
+        return r.stdout
+
     def check(self, conf):
         cmd, env = self.cmd(conf, "api", "/app/rest/server", "--raw")
         r = subprocess.run(cmd, capture_output=True, text=True, timeout=30, env=env)

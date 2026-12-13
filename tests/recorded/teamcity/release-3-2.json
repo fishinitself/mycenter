@@ -1,0 +1,25 @@
+{
+ "system": "teamcity",
+ "version": "2026.3 (build 268273)",
+ "use": "chains",
+ "request": "/app/rest/builds?locator=branch:(name:release-3.2),defaultFilter:false,count:300&fields=build(id,number,status,state,buildTypeId,webUrl,composite,buildType(name,projectName),snapshot-dependencies(build(id)))",
+ "answer": {
+  "build": [
+   {
+    "id": 1,
+    "buildTypeId": "Acme_Payments_30Deploytostaging",
+    "state": "queued",
+    "composite": false,
+    "webUrl": "http://localhost:8111/build/1",
+    "buildType": {
+     "name": "[3.0] Deploy to staging",
+     "projectName": "Acme / Payments"
+    },
+    "snapshot-dependencies": {
+     "build": []
+    }
+   }
+  ]
+ },
+ "branch": "release-3.2"
+}

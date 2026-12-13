@@ -1,0 +1,40 @@
+{
+ "system": "teamcity",
+ "version": "2026.3 (build 268273)",
+ "use": "approve",
+ "request": "/app/rest/buildQueue/id:{id}/approve",
+ "answer": {
+  "configurationValid": true,
+  "userApprovals": {
+   "count": 1,
+   "userApproval": [
+    {
+     "approved": true,
+     "user": {
+      "username": "you",
+      "name": "You",
+      "id": 2,
+      "href": "/app/rest/users/id:2"
+     }
+    }
+   ]
+  },
+  "groupApprovals": {
+   "count": 0,
+   "groupApproval": []
+  },
+  "compositeApprovals": {
+   "count": 0,
+   "compositeApproval": []
+  },
+  "buildChainBuilds": [],
+  "approvalReasons": [
+   {
+    "description": "This build requires approval because its parent configuration has the Build Approval feature"
+   }
+  ],
+  "canBeApprovedByCurrentUser": false,
+  "timeoutTimestamp": "20261213T193310+0000",
+  "status": "approved"
+ }
+}
