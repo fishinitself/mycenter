@@ -226,8 +226,7 @@ def record(rest, sc, check):
                "answer": scrub(answer(rest, br))}
         path = os.path.join(OUT, re.sub(r"\W+", "-", br).strip("-").lower() + ".json")
         if check:
-            sys.path.insert(0, os.path.join(ROOT, "tests"))
-            from test_recorded import shape  # noqa: E402
+            from mycenter.board.demo import answer_shape as shape
             with open(path, encoding="utf-8") as f:
                 old = json.load(f)
             if shape(old["answer"]) != shape(rec["answer"]):

@@ -5,6 +5,7 @@ import glob, json, os, re, unittest
 
 from home import ROOT, TMP  # noqa: F401  first: the test home, before mycenter reads it
 from mycenter.board import demo, demo_cli
+from mycenter.board.demo import answer_shape as shape
 from mycenter.sessions import links
 
 REC = os.path.join(ROOT, "tests", "recorded")
@@ -16,19 +17,6 @@ def load(system):
     for p in sorted(glob.glob(os.path.join(REC, system, "*.json"))):
         with open(p, encoding="utf-8") as f:
             out.append((os.path.basename(p), json.load(f)))
-    return out
-
-
-def shape(x, path="", out=None):
-    """Every key path of a JSON value with its type; a list's items share the path "[]"."""
-    out = {} if out is None else out
-    out.setdefault(path, set()).add(type(x).__name__ if x is not None else "null")
-    if isinstance(x, dict):
-        for k, v in x.items():
-            shape(v, f"{path}.{k}", out)
-    elif isinstance(x, list):
-        for v in x:
-            shape(v, path + "[]", out)
     return out
 
 
