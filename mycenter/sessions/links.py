@@ -72,14 +72,24 @@ def _tc(branch):
     return groups
 
 
+def tc_builds_path(branch):
+    """DEMO-12: the one request for a branch's builds; the board, the demo's stand-in test and bin/record.py use it."""
+    loc = f"branch:(name:{branch}),defaultFilter:false,count:300"
+    return ("/app/rest/builds?locator=" + urllib.parse.quote(loc, safe=":(),") +
+            "&fields=build(id,number,status,state,buildTypeId,webUrl,composite,buildType(name,projectName),snapshot-dependencies(build(id)))")
+
+
 def _tc_one(tc, branch):
     """The build chains of one TeamCity server; each group names the server's host."""
-    loc = f"branch:(name:{branch}),defaultFilter:false,count:300"
-    out = connections.teamcity.api(tc, "/app/rest/builds?locator=" + urllib.parse.quote(loc, safe=":(),") +
-                                   "&fields=build(id,number,status,state,buildTypeId,webUrl,composite,buildType(name,projectName),snapshot-dependencies(build(id)))")
+    out = connections.teamcity.api(tc, tc_builds_path(branch))
     server = re.sub(r"^https?://", "", (tc.get("url") or "").rstrip("/"))
+    return tc_chains(json.loads(out) if out else {}, server)
+
+
+def tc_chains(answer, server):
+    """DEMO-12: the build chains in TeamCity's answer to tc_builds_path (tested on recorded real answers)."""
     latest = {}
-    for b in (json.loads(out) if out else {}).get("build", []):
+    for b in answer.get("build", []):
         latest.setdefault(b["buildTypeId"], b)  # newest first
     by_id = {b["id"]: b for b in latest.values()}
     deps = {b["id"]: [x["id"] for x in (b.get("snapshot-dependencies") or {}).get("build", []) if x["id"] in by_id]

@@ -1267,6 +1267,13 @@ DEMO-8. The demo plays GitHub and TeamCity with stand-ins for their command line
         scenario's "github" and "teamcity". The live sessions work in folders of the demo's world (`~/.mycenter-demo`
         by default) that are git folders with an origin only, so the board finds their pull requests and build chains
         by the branch.
+DEMO-12. The demo answers as the real systems do, and that is checked, not believed. For each request the board
+        makes to a CI there is a real answer recorded in `tests/recorded/<system>/` (by `bin/record.py`, from the
+        system run in a container or a sandbox, never from a work server: the repository is public); the board's parser
+        is tested on the recordings, and the demo's stand-in's answer to the same request has only fields the recording
+        has, of the same types, with states the recording has. A recording holds no name, mail or host of a real
+        person or organization. The unit tests read the recordings only; recording again runs by hand, weekly and
+        before a release, apart from the checks of a pull request, and a difference fails that run, not a merge.
 
 ## Gaps
 

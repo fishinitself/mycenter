@@ -20,6 +20,8 @@ How MY CENTER is released. [Back to the guide](guide.md#releases-and-updates)
    for them, not how. Leave out what only touched tests, CI or the demo. This goes to `main` through a pull request
    like any change, so the notes are reviewed and kept with the code.
 2. **Pick the commit.** The head of `main` with those notes, green in CI, tried on a real board for a while.
+   Run the workflow **Recorded answers** on it (Actions → Recorded answers → Run workflow): the real systems'
+   answers, recorded again in containers, still have the shape of `tests/recorded/` (DEMO-12).
 3. **Move `release`** to the picked commit, through a pull request like any change:
    - a branch from that commit, `release-0.N`, with one commit: the version `0.N` in `.claude-plugin/plugin.json`;
    - `git merge -s ours origin/release` in that branch: `release` becomes exactly that commit and the version, and the
