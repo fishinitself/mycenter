@@ -112,6 +112,7 @@ A script may use a function of a later one only inside functions, never at load 
 | `hooks/guard.py` (PreToolUse) | Keeps every tool off `config.json`, its `.bak` and its history. |
 | `commands/open.md` | `/mycenter:open`, the board's address. |
 | `skills/configure`, `skills/onboard` | `/mycenter:configure` and `/mycenter:onboard`: Claude sets the board up through `bin/mcconfig.py`. |
+| `bin/record.py` | Records real answers of a system run in containers (TeamCity for now) into `tests/recorded/<system>/`; `--check` compares their shape with the recordings, weekly in the workflow *Recorded answers* (DEMO-12). `tests/test_recorded.py` runs the parsers and the demo's stand-ins against them. |
 | `bin/mcconfig.py` | The CLI over `/api/cc/*`: `overview`, `config`, `patch` (with `--test`), `validate`, `preview-attention`, `preview-list`, `discover`, `choices`, `test`, `explain-mail`, `-pr`, `-jira`, `-issue`, `-slack`, `-linear`, `-list`, `status`, `history`, `undo`. A patch is stored as the board reads it (`lists.converted`). |
 
 ## Security model

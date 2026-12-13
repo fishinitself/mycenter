@@ -1,0 +1,66 @@
+{
+ "system": "teamcity",
+ "version": "2026.3 (build 268273)",
+ "branch": "OPS-77-reconcile-index",
+ "request": "/app/rest/builds?locator=branch:(name:OPS-77-reconcile-index),defaultFilter:false,count:300&fields=build(id,number,status,state,buildTypeId,webUrl,composite,buildType(name,projectName),snapshot-dependencies(build(id)))",
+ "answer": {
+  "build": [
+   {
+    "id": 3,
+    "buildTypeId": "Acme_Payments_30Deploytoprod",
+    "number": "1",
+    "status": "SUCCESS",
+    "state": "finished",
+    "composite": false,
+    "webUrl": "http://localhost:8111/buildConfiguration/Acme_Payments_30Deploytoprod/3",
+    "buildType": {
+     "name": "[3.0] Deploy to prod",
+     "projectName": "Acme / Payments"
+    },
+    "snapshot-dependencies": {
+     "build": [
+      {
+       "id": 2
+      }
+     ]
+    }
+   },
+   {
+    "id": 2,
+    "buildTypeId": "Acme_Payments_20Migrationcheck",
+    "number": "1",
+    "status": "SUCCESS",
+    "state": "finished",
+    "composite": false,
+    "webUrl": "http://localhost:8111/buildConfiguration/Acme_Payments_20Migrationcheck/2",
+    "buildType": {
+     "name": "[2.0] Migration check",
+     "projectName": "Acme / Payments"
+    },
+    "snapshot-dependencies": {
+     "build": [
+      {
+       "id": 1
+      }
+     ]
+    }
+   },
+   {
+    "id": 1,
+    "buildTypeId": "Acme_Payments_10Build",
+    "number": "1",
+    "status": "SUCCESS",
+    "state": "finished",
+    "composite": false,
+    "webUrl": "http://localhost:8111/buildConfiguration/Acme_Payments_10Build/1",
+    "buildType": {
+     "name": "[1.0] Build",
+     "projectName": "Acme / Payments"
+    },
+    "snapshot-dependencies": {
+     "build": []
+    }
+   }
+  ]
+ }
+}
