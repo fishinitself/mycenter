@@ -170,9 +170,10 @@ def stand_in():
                             stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
 
-def answer_shape(x, path="", out=None):
+def answer_shape(x, path="", out: "dict | None" = None) -> dict:
     """DEMO-12: every key path of a JSON value with its type; a list's items share the path "[]"."""
-    out = {} if out is None else out  # type: dict
+    if out is None:
+        out = {}
     out.setdefault(path, set()).add(type(x).__name__ if x is not None else "null")
     if isinstance(x, dict):
         for k, v in x.items():
