@@ -39,7 +39,8 @@ def scenario():
 
 
 def mock_tc(sc):
-    return demo_cli.TC(sc, 0, "http://127.0.0.1:1")
+    import time
+    return demo_cli.TC(sc, time.time(), "http://127.0.0.1:1")  # the world's moment: now (Windows has no time before 1970)
 
 
 class TeamCity(unittest.TestCase):
