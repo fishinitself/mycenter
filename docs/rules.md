@@ -5,7 +5,7 @@ What the board decides, written once for every source. Each rule has an ID that 
 reference to a rule that does not exist. Scenarios (Given / When / Then) are given where the behaviour needs examples. A source may not do what a rule does not allow, and a rule a source cannot follow is
 listed under **Gaps** until it is fixed or the rule changes.
 
-This file grows piece by piece. Written so far: the model, sessions, taking into work, sources, conversations, pull requests, configuration, versions and releases, mail, session cards, the Radar, recaps, the panes, the demo board. Session cards say what a card holds and does; how the page draws it is not part of it.
+This file grows piece by piece. Written so far: the model, sessions, taking into work, sources, conversations, pull requests, builds, configuration, versions and releases, mail, session cards, the Radar, recaps, the panes, the demo board. Session cards say what a card holds and does; how the page draws it is not part of it.
 
 ## Model
 
@@ -359,19 +359,23 @@ SRC-11. A notification about a known object (a robot's mail about a pull request
 
 ### Sources today
 
-As of 0.1.43.
+As of 0.5.1.
 
 | Connection | Object sources | Consumers |
 |---|---|---|
 | Jira: Cloud or Server/Data Center (also Service Desk) | issues and their comments | Tasks window, session context, radar, lists |
 | Bitbucket: Server/Data Center (not Cloud) | pull requests | radar, sessions |
-| GitHub: github.com, through `gh` | pull requests, issues, projects | radar, sessions, Tasks window, session context, lists |
-| TeamCity | builds | the checks of pull requests |
+| GitHub: github.com, through `gh` | pull requests (with their checks), issues, projects | radar, sessions, Tasks window, session context, lists |
+| TeamCity: through the `teamcity` CLI, one or several servers | builds of a session's branch, grouped in chains | session cards, build links in transcripts |
 | Exchange | mail, meetings | radar, session context |
 | Gmail | mail | radar, session context |
 | iCal | meetings | radar |
 | Slack | messages | radar, session context, lists |
 | Linear | issues | radar, Tasks window, session context, lists |
+
+The checks of a pull request come from its platform (Bitbucket's build statuses, GitHub's checks), whatever CI
+reports them. The builds of every CI as objects of their own (CI-1..CI-14) are planned: TeamCity, GitHub Actions,
+GitLab (CI and merge requests), Jenkins.
 
 ## Conversations: what waits for me
 
@@ -470,6 +474,68 @@ status checks.
 - Given Bitbucket, whose update time moves only with pushes, that is read from the pull request's activity; the
   activity is read again when the pull request changes and at least every five minutes, since a comment or a second
   review with the same verdict does not change it.
+
+## Builds: what waits for me
+
+Applies to every CI the board reads: TeamCity, GitHub Actions, GitLab CI, Jenkins (Azure Pipelines when someone needs
+it). The rules are written once; each CI has an adapter that brings its builds to one form and says what it can do.
+Tested on the demo board first: its scenario has a build for each rule, and the demo plays each CI.
+
+### Words
+
+- **Build:** one run of a CI on one commit: a TeamCity build or build chain, a GitHub Actions workflow run, a GitLab
+  pipeline, a Jenkins build. Its parts (jobs, stages, the builds of a chain) are parts, not builds of their own.
+- **Configuration:** what is run again and again: a TeamCity build configuration, a workflow, a pipeline of a project,
+  a Jenkins job. "The previous build" is the previous one of the same configuration on the same branch.
+- **Decision:** what a build waits for from a person to go on: an approval (a deployment's reviewers, a TeamCity build
+  approval, a GitLab manual job) or an input (a Jenkins `input` step).
+- **Shared branch:** a branch many people push or merge into: the repository's default branch, and those named in the
+  connection's `shared_branches` (release branches). Any other branch is a person's.
+
+### Rules
+
+CI-1. A build is one object, the same from every CI (SRC-7): identity (the connection and the CI's id), configuration,
+      repository, branch, head commit, the pull request when there is one, who started it, the head commit's author,
+      state, link, times; when it failed, what failed (jobs, tests, build problems); when it waits for a decision, which
+      one and whom; the previous build's state.
+CI-2. An adapter declares what its CI can do (SRC-3). Finding my builds and the link are required; the log's tail, the
+      failed tests, approving and answering an input are optional. The board offers only what the adapter declares, and
+      a CI that cannot do something does not change how the others look.
+CI-3. A build's state is one of: queued, running, passed, failed, canceled, waits for a decision. The adapter maps the
+      CI's own states to these; a finished build the CI does not call failed (skipped, neutral) is passed.
+CI-4. Who I am in a CI is the connection's login (its `me`, else the login its CLI or token gives); a commit is mine
+      by the git emails of my repositories and the emails listed in the connection's `me_emails`.
+CI-5. A build is mine when I started it, its head commit is mine, it runs on a branch of one of my sessions, I am an
+      approver of the decision it waits for, or it is the first build on a shared branch with my merge in it. Other
+      builds are not on the board, except as the checks of a pull request (CI-9).
+CI-6. A failed build of mine waits for me ("build failed: name"):
+      - on a person's branch, always;
+      - on a shared branch, only when the previous build passed, or there was none: a branch that was red before my
+        commit or my merge is not mine to fix, and its build is not on the Radar.
+CI-7. A build that waits for a decision I can make waits for me ("waits for your approval: environment", "waits for
+      your input: question").
+CI-8. A queued or running build waits for the machine (the turn's **machine**), never for me; a session waiting on it
+      is "In work" (RAD-7). A passed build takes away the row of the failure it fixes, with the news "build passed"; a
+      deleted branch takes away its rows; a decision that is no longer asked (made by another approver, the build
+      canceled) takes away its row with no news.
+CI-9. The checks of a pull request are the builds on its head commit, whatever CI runs them, and the platform's other
+      status checks (quality gates); PR-6 decides on them. A build that is a check of a pull request on the board is
+      shown in that pull request's row, not in a row of its own (SRC-8).
+CI-10. Approving a build and answering its input happen only on the user's click on the board, which first names what
+       it lets go on (the environment, the answer) and asks once more. No tool of a session, the board's MCP tools and
+       Fix it included, starts, approves, answers or cancels a build. For now the board offers no re-run.
+CI-11. A failed build of mine offers **Fix it**: a new session for the build, by the rules of any object (W-1..W-5), in
+       the build's repository and on its branch; its first message holds the build's link, what failed (jobs, tests,
+       build problems) and the end of the log, cut to a size.
+CI-12. Builds are read by polling with a cursor (SRC-6): each connection asks what changed since its last read, a build
+       that runs is read again until it ends, and there are no webhooks: the board is local.
+CI-13. Each CI is a source kind in the one model of sources (CFG-1): `teamcity`, `github` (Actions are part of the
+       GitHub source), `gitlab`, `jenkins`; there is no separate section for CI. Each kind has its entry in the
+       reference (its fields, their values, what is required: CFG-7), a Check (CFG-28), a form in Settings, the config
+       tools for Claude (CFG-4, CFG-21), and `discover` finds it: hosts seen in the sessions, a CLI on this computer
+       (CFG-8). Secrets are references only (CFG-4).
+CI-14. On a session's card the builds of its branch are the same objects (CI-1), grouped as the CI groups them (a
+       TeamCity chain, a workflow's jobs).
 
 ## Configuration
 
@@ -891,11 +957,14 @@ RAD-2. The kinds of events:
 | `task_mail` | Take, answer | a person asks me by mail or message to do something new | I take it, answer, or mark it seen |
 | `meeting_soon` | Join | a meeting I accepted starts within `remind_minutes`, or runs | it ends |
 | `meeting_invite` | Answer the invitation | an invitation I have not answered | I answer; the meeting passes |
+| `build_failed` | Fix the build | a build of mine failed and it is mine to fix (CI-5, CI-6) | a later build of the same configuration on the branch passes; the branch is deleted |
+| `build_decide` | Decide | a build waits for a decision I can make (CI-7) | the decision is made, by me or another approver; the build ends |
 
 RAD-3. Never on the Radar: pull requests of bots and those with enough approvals without me or approved by me, my own
        pull requests that wait for others, news and words for information, my own actions, mailing lists and vendors'
-       mail, robots' notifications, a notification about an object the board shows (RAD-6), a failed build (a red
-       check of my pull request is `my_pr`; a build is seen on its session's card and the map).
+       mail, robots' notifications, a notification about an object the board shows (RAD-6), a build that is not mine
+       to act on (CI-5..CI-8) or that is a check of a pull request on the board (a red check of my pull request is
+       `my_pr`: CI-9).
 
 ### How an event is found
 
@@ -999,7 +1068,7 @@ RAD-11c. The same items in the same order, in words that say what each does: ope
         wait for me, are for information, are hidden" (Claude makes the rule); seen. An item that does not apply is left out; another one
         does not take its place.
 RAD-11d. One meaning per icon and color on the Radar: the icon says what to do (answer ↩, review 👁, fix my pull
-        request 🔧, read a message ✉, a meeting 📅), not what the object is; a color is the action's group. A session's
+        request 🔧, read a message ✉, a meeting 📅, fix a build 🔨, decide on a build ✋), not what the object is; a color is the action's group. A session's
         card and the map show the object's state instead (a pull request's dot: waits for me, in review, checks, ready):
         there the state is what is worth seeing. News is one mark (a dot) everywhere; seen and later are one mark each.
 RAD-11e. A tail is one folded line, its name and its count; open, it holds rows of RAD-11, faded.
@@ -1016,7 +1085,7 @@ RAD-12. Under the strip, its tails, each shown when it holds something: "Others 
 
 ### Settings
 
-RAD-13. The Radar is set in Settings: each action (answer, review, my pull requests, messages, meetings) on the strip
+RAD-13. The Radar is set in Settings: each action (answer, review, my pull requests, messages, meetings, builds) on the strip
         or off; the model check on or off, and its model; `radar.days`, the strip's length; whether done and seen stay
         faded or hide. Defaults: every action on, the model check on, `radar.days` 7, done and seen stay faded. The kinds
         of event inside an action (RAD-2) are not set one by one.
@@ -1207,3 +1276,5 @@ G1–G40 are closed: the code does what the rules say. A new gap gets a row here
 
 | # | Rule | Gap |
 |---|------|-----|
+| G41 | CI-1..CI-14 | Written 2026-12-13 (#178); builds are not objects yet. TeamCity gives only the chains of a session's branch, through code of its own (`sessions/links.py`); no CI adapter, no build rows on the Radar, no Fix it. Work: #187, #179–#185 |
+| G42 | RAD-2, RAD-11d, RAD-13 | The actions `build_failed` and `build_decide` and their icons and setting are written, not drawn yet (#179) |

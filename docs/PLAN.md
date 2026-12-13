@@ -8,7 +8,10 @@ was done is in git.
 The board's rules are written once for every source in `docs/rules.md`; the **Gaps** table there lists where the
 code differs. Work goes in small PRs, one gap or one section at a time.
 
-1. **G7–G9:** what a session carries, one order live → resumed → new, the permission mode.
+1. **The CI layer** (epic #186): the builds of TeamCity, GitHub Actions, GitLab CI and Jenkins as one object, with
+   the rules written once (CI-1..CI-14, gaps G41 and G42). Order: the demo's mocks checked against recorded real answers
+   (#187), the shared module with TeamCity (#179), GitHub Actions (#180), pull requests' checks as builds (#181), Fix it
+   (#182), GitLab CI and merge requests (#183, #184), Jenkins (#185). Azure DevOps Server when someone needs it.
 2. More of the spec: "seen" and "later", switching off and on, consumers and their subscriptions.
 
 Done: G6 (red checks), G10 (every service call goes through `mycenter/services/connections.py`), G13 (Jira Cloud and Server
@@ -20,7 +23,7 @@ the pull requests' too, is made in `mycenter/rules/turn.py` from the sources' fa
 
 ## Then: keeping code and spec together
 
-- Rule IDs (`M-4`, `SRC-2`, `CONV-1`, `PR-6`...) are cited in tests and code.
+- Rule IDs (`M-4`, `SRC-2`, `CONV-1`, `PR-6`, `CI-6`...) are cited in tests and code.
 - A small test fails on a reference to an ID that does not exist, and lists the rules no test cites.
 - A row in Gaps is an expected failure until it is fixed.
 - Tests are added when that code is touched anyway; `CLAUDE.md` asks to update `rules.md` with a change of logic.
