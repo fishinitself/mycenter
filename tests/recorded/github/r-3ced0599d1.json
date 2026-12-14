@@ -1,0 +1,38 @@
+{
+ "system": "github",
+ "use": "fix",
+ "request": "repos/acme/payments-sdk/actions/runs/{run}/jobs?filter=latest&per_page=30",
+ "answer": {
+  "jobs": [
+   {
+    "conclusion": "failure",
+    "html_url": "https://github.com/acme/payments-sdk/actions/runs/49271697316/job/151591324093",
+    "id": 151591324093,
+    "name": "test",
+    "steps": [
+     {
+      "conclusion": "success",
+      "name": "Set up job"
+     },
+     {
+      "conclusion": "success",
+      "name": "Run actions/checkout@v4"
+     },
+     {
+      "conclusion": "failure",
+      "name": "Run if [ -f fail/build ]; then echo \"failed on purpose\"; exit 1; fi; echo ok"
+     },
+     {
+      "conclusion": "success",
+      "name": "Post Run actions/checkout@v4"
+     },
+     {
+      "conclusion": "success",
+      "name": "Complete job"
+     }
+    ]
+   }
+  ]
+ },
+ "note": "{run}: the failed Build run; {job}: its failed job"
+}

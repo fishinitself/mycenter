@@ -210,6 +210,7 @@ panes can be moved, sized and hidden ([Panes](#panes)).
   - pull requests of people that wait for my review, and my PRs that wait for me;
   - mail to me;
   - a build of mine that failed and is mine to fix (TeamCity, GitHub Actions in my sessions' repositories): on my branch, or the default branch my merge turned red;
+  - a failed build offers **Fix it** (its button, or its pull request's menu when it is that request's check): the session on its branch, else a new one in its repository on its branch, gets its link, what failed (jobs, problems, failed tests) and the end of its log; the session is asked not to start builds or push without your OK;
   - a build that is a check of one of my pull requests is not a line of its own: the pull request's line names the checks that failed, and its menu opens each;
   - a build that waits for my approval (TeamCity's Build approval, a GitHub deployment waiting in an environment), whoever started it: ✋, and **Approve…** on the line or in its menu names what goes on and asks once more; nothing else approves a build, no session tool either;
     one that was red before me is not mine, one that runs waits for the machine.

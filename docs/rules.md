@@ -1288,4 +1288,4 @@ G1–G40 are closed: the code does what the rules say. A new gap gets a row here
 
 | # | Rule | Gap |
 |---|------|-----|
-| G41 | CI-11, CI-12, CI-14 | TeamCity builds, GitHub Actions runs and pull requests' checks are objects (CI-1..CI-10, CI-13: `sources/ci`, `rules/builds.py`, the feed `builds`, approving from the row); GitHub reads only the default branch as shared (no `shared_branches` yet); the checks' requests (Bitbucket's build list, GitHub's check contexts) have no recordings yet (#188); still to do: Fix it (CI-11, #182), the cards' chains as builds (CI-14), the other CIs (#183, #185) |
+| G41 | CI-12, CI-14 | TeamCity builds, GitHub Actions runs and pull requests' checks are objects (CI-1..CI-11, CI-13: `sources/ci`, `rules/builds.py`, the feed `builds`, approving from the row, Fix it); GitHub reads only the default branch as shared (no `shared_branches` yet); the checks' requests (Bitbucket's build list, GitHub's check contexts) have no recordings yet (#188); still to do: the cards' chains as builds (CI-14), the other CIs (#183, #185) |

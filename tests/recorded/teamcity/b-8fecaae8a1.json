@@ -6,12 +6,12 @@
  "answer": {
   "build": [
    {
-    "id": 1,
+    "id": 11,
     "buildTypeId": "Acme_Payments_30Deploytostaging",
     "state": "queued",
     "branchName": "release-3.2",
     "defaultBranch": false,
-    "webUrl": "http://localhost:8111/build/1",
+    "webUrl": "http://localhost:8111/build/11",
     "buildType": {
      "name": "[3.0] Deploy to staging",
      "projectName": "Acme / Payments"
@@ -21,6 +21,16 @@
      "user": {
       "username": "maya"
      }
+    },
+    "lastChanges": {
+     "change": [
+      {
+       "username": "you",
+       "user": {
+        "username": "you"
+       }
+      }
+     ]
     }
    }
   ]

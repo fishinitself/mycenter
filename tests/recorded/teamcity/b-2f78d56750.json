@@ -1,0 +1,18 @@
+{
+ "system": "teamcity",
+ "version": "2026.3 (build 268273)",
+ "use": "fix",
+ "request": "/app/rest/problemOccurrences?locator=build:(id:{failed}),count:20&fields=problemOccurrence(type,details)",
+ "answer": {
+  "problemOccurrence": [
+   {
+    "type": "TC_EXIT_CODE",
+    "details": "Process exited with code 1 (Step: run (Command Line))"
+   },
+   {
+    "type": "TC_FAILED_TESTS",
+    "details": "1 failed test detected"
+   }
+  ]
+ }
+}

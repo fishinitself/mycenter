@@ -180,6 +180,12 @@ class TeamCity(Connection):
         r = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout, env=env)
         return r.stdout if r.returncode == 0 else None
 
+    def log(self, tc, build_id, lines, timeout=30):
+        """CI-11: the end of a build's log (the CLI's run log --tail), or None when it failed."""
+        cmd, env = self.cmd(tc, "run", "log", str(build_id), "--tail", str(lines), "--raw", "--no-input")
+        r = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout, env=env)
+        return r.stdout if r.returncode == 0 else None
+
     def post(self, tc, path, timeout=30):
         """A POST with no body (CI-10: approving a queued build, on the user's confirmed click only): the answer, or
         RuntimeError with the CLI's words."""

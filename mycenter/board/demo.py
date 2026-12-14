@@ -198,6 +198,9 @@ def tc_requests(sc):
     t = sc["teamcity"]
     confs = sorted({conf_id(t["project"], b["name"]) for ch in t["builds"].values() for b in ch})
     approve = [("approve", teamcity.path_approve("{id}"))] if any(b.get("approve") for ch in t["builds"].values() for b in ch) else []
+    if any(b.get("status") == "FAILURE" for ch in t["builds"].values() for b in ch):  # CI-11: a failed build's ({failed})
+        approve = [("fix", teamcity.path_problems("{failed}")), ("fix", teamcity.path_tests("{failed}")),
+                   ("fix", teamcity.LOG_REQUEST)] + approve
     return ([("chains", links.tc_builds_path(b)) for b in t["builds"]] +
             [("builds", p) for p in teamcity.ADAPTER.requests({}, tc_live_branches(sc), confs, me="you")] + approve)
 
@@ -212,8 +215,8 @@ def gh_live_repos(sc):
 
 
 def gh_requests(sc):
-    """DEMO-12: every request the board sends to the demo's GitHub Actions (as the user "you"), and the approval ("{id}":
-    a waiting run's, CI-10)."""
+    """DEMO-12: every request the board sends to the demo's GitHub Actions (as the user "you"), Fix it's ("{run}": a failed
+    run's, "{job}": its failed job's, CI-11) and the approval ("{id}": a waiting run's, CI-10)."""
     from mycenter.sources.ci import github  # its own requests(): it also takes repositories, a default branch, waiting runs
     a = sc.get("actions") or {}
     if not a:
@@ -222,4 +225,7 @@ def gh_requests(sc):
     waits = any(r.get("status") == "waiting" for ch in a["runs"].values() for r in ch)
     reqs = github.GitHubActions().requests({}, [], confs, me="you", repos=gh_live_repos(sc), default=a.get("default", "main"),
                                    waiting=[f"{a['repo']}/{{id}}"] if waits else [])
-    return [("builds", p) for p in reqs] + ([("approve", github.path_pending(a["repo"], "{id}"))] if waits else [])
+    failed = any(r.get("conclusion") == "failure" for ch in a["runs"].values() for r in ch)
+    fix = [("fix", github.path_jobs(a["repo"], "{run}")), ("fix", github.path_annotations(a["repo"], "{job}")),
+           ("fix", github.path_job_log(a["repo"], "{job}"))] if failed else []  # CI-11: a failed run ({run}), its failed job
+    return [("builds", p) for p in reqs] + fix + ([("approve", github.path_pending(a["repo"], "{id}"))] if waits else [])

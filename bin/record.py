@@ -28,7 +28,8 @@ dispatches the deploy that waits for approval in "staging", records the answers 
 tests/recorded/github/, and approves the deploy last. By hand only: the workflow's token cannot dispatch or approve there.
 
 Heavy (two images of about 2.5 GB each, several GB of memory, some minutes); not part of the unit tests. It reaches no
-server but its own containers, and the user's teamcity CLI and its login are not used."""
+server but its own containers; the teamcity CLI is used only for the log, pointed at the container through its
+environment (TEAMCITY_URL, TEAMCITY_TOKEN), so the user's saved logins are not read or changed."""
 import argparse, hashlib, http.cookiejar, json, os, re, subprocess, sys, tempfile, time, urllib.parse, urllib.request
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -215,7 +216,11 @@ def build_world(rest, sc):
     ids = {}
     for name, c in configurations(sc).items():
         want = conf_id(proj, name)
-        body = "sleep 1800" if c["runs"] else f"if [ -f fail/{want} ]; then echo 'failed on purpose'; exit 1; fi; echo ok"
+        # a failure reports a failed test (CI-11: Fix it reads the failed tests), then the step fails
+        test = "##teamcity[{0} name='RefundServiceTest.refundTwiceReturnsSameResult'{1}]"
+        failing = "; ".join(["echo \"" + test.format(k, extra) + "\"" for k, extra in
+                             (("testStarted", ""), ("testFailed", " message='expected: 409 but was: 200'"), ("testFinished", ""))])
+        body = "sleep 1800" if c["runs"] else f"if [ -f fail/{want} ]; then echo 'failed on purpose'; {failing}; exit 1; fi; echo ok"
         # the parts of a configuration go in one by one: the create call takes only its name and id
         bt = rest.call(f"/app/rest/projects/id:{pid}/buildTypes", {"id": want, "name": name, "project": {"id": pid}})["id"]
         if bt != want:
@@ -310,7 +315,26 @@ def about(sc, req, use):
     configurations."""
     t, r = sc["teamcity"], urllib.parse.unquote(req)
     names = approving(sc) + [conf_id(t["project"], b["name"]) for br in approving(sc) for b in t["builds"][br]]
-    return use == "approve" or "/buildQueue" in r or any(f":{n})" in r for n in names)
+    return use == "approve" or "/buildQueue" in r or any(f":{n})" in r for n in names)  # Fix it needs a run with agents
+
+
+def failed_build(you, sc):
+    """CI-11: a finished failed build of the scenario (the first of the default branch's), for Fix it's requests."""
+    got = you.call("/app/rest/builds?locator=status:FAILURE,state:finished,defaultFilter:false,count:20&fields=build(id)").get("build", [])
+    return str(got[0]["id"])
+
+
+def tc_log(you, build_id):
+    """What the board reads for the log (the teamcity CLI's "run log --tail", connections.teamcity.log), as the user
+    "you": the CLI pointed at the container with a token of "you" made there, through its environment; its saved
+    logins are not read or changed."""
+    token = you.call("/app/rest/users/current/tokens", {"name": "recording"})["value"]
+    env = {**os.environ, "TEAMCITY_URL": BASE, "TEAMCITY_TOKEN": token}
+    r = subprocess.run(["teamcity", "run", "log", build_id, "--tail", str(tc_adapter.LOG_TAIL), "--raw", "--no-input"], capture_output=True,
+                       text=True, timeout=60, env=env)
+    if r.returncode:
+        sys.exit("teamcity run log: " + (r.stderr or r.stdout).strip()[:300])
+    return r.stdout
 
 
 def approve_answer(you):
@@ -327,10 +351,14 @@ def record(you, sc, check, only=False):
     version = you.call("/app/rest/server").get("version", "")
     diff, names = [], set()
     reqs = [(u, r) for u, r in demo.tc_requests(sc) if not only or about(sc, r, u)]
+    failed = failed_build(you, sc) if any(u == "fix" for u, _ in reqs) else ""
     for use, req in sorted(reqs, key=lambda x: x[0] == "approve"):
         branch = re.search(r"branch:\(name:([^)]*)\)", urllib.parse.unquote(req))
-        got = approve_answer(you) if use == "approve" else you.call(req)
-        got = json.loads(got) if isinstance(got, str) else got
+        if use == "fix" and req.startswith("run log"):
+            got = tc_log(you, failed)
+        else:
+            got = approve_answer(you) if use == "approve" else you.call(req.replace("{failed}", failed))
+        got = json.loads(got) if isinstance(got, str) and got[:1] in "{[" else got
         rec = {"system": "teamcity", "version": version, "use": use, "request": req, "answer": scrub(got)}
         if use == "chains":
             rec["branch"] = branch[1]
@@ -468,18 +496,29 @@ def sandbox_world(sc):
 
 def gh_scrub(text):
     """The sandbox as the scenario's repository, its owner as "you"."""
-    for a, b in ((SANDBOX, "{repo}"), (NOREPLY_LOGIN, "you"), (NOREPLY_ID, "1000001")):
+    for a, b in ((SANDBOX, "{repo}"), (SANDBOX.split("/")[1], "payments-sdk"), (NOREPLY_LOGIN, "you"), (NOREPLY_ID, "1000001")):
         text = text.replace(a, b)
     return text
+
+
+def failed_run_and_job(sc):
+    """CI-11: the sandbox's failed Build run of the scenario's red branch, and its failed job."""
+    a = sc["actions"]
+    br = next(br for br, ch in a["runs"].items() if any(r.get("conclusion") == "failure" for r in ch))
+    run = next(r for r in gh_runs(f"branch={br}&per_page=20") if r["conclusion"] == "failure")
+    jobs = json.loads(gh("api", f"repos/{SANDBOX}/actions/runs/{run['id']}/jobs?filter=latest"))["jobs"]
+    return run["id"], next(j["id"] for j in jobs if j["conclusion"] == "failure")
 
 
 def record_github(sc, check):
     a = sc["actions"]
     waiting = sandbox_world(sc)
+    run, job = failed_run_and_job(sc)
     os.makedirs(GH_OUT, exist_ok=True)
     diff, names = [], set()
     for use, req in sorted(demo.gh_requests(sc), key=lambda x: x[0] == "approve"):
-        real = req.replace(a["repo"], SANDBOX).replace("{id}", str(waiting)).replace("actor=you", "actor=" + NOREPLY_LOGIN)
+        real = req.replace(a["repo"], SANDBOX).replace("{id}", str(waiting)).replace("{run}", str(run)).replace("{job}", str(job)) \
+            .replace("actor=you", "actor=" + NOREPLY_LOGIN)
         if use == "approve":  # CI-10: as the board does on the user's confirmed click
             pend = json.loads(gh("api", real, "--jq", tc_gh.JQ_PENDING))
             args = ["api", "-X", "POST", real, "-f", "state=approved", "-f", "comment=Approved on MY CENTER"]
@@ -487,10 +526,14 @@ def record_github(sc, check):
                 args += ["-F", f"environment_ids[]={p['environment']['id']}"]
             out = gh(*args, "--jq", "[.[] | {id}]")  # the deployments it lets go on
         else:
-            out = gh("api", real, "--jq", tc_gh.jq_of(req))
-        answer = json.loads(gh_scrub(out).replace("{repo}", a["repo"]))
+            jq = tc_gh.jq_of(req)
+            out = gh("api", real, *(["--jq", jq] if jq else []))
+        text = gh_scrub(out).replace("{repo}", a["repo"])
+        answer = json.loads(text) if tc_gh.jq_of(req) or use == "approve" else text  # a job's log is text
         rec = {"system": "github", "use": use, "request": req, "answer": answer}
         name = ("approve" if use == "approve" else "r-" + hashlib.sha1(req.encode()).hexdigest()[:10]) + ".json"
+        if use == "fix":
+            rec["note"] = "{run}: the failed Build run; {job}: its failed job"
         names.add(name)
         path = os.path.join(GH_OUT, name)
         if check:

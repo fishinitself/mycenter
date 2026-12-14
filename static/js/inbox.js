@@ -250,6 +250,9 @@ const rowReasons = pr => pr.reasons.some(r => r.code === "waiting") ? pr.reasons
 // CI-9: a PR's checks are builds: the row names those that failed (its menu links each)
 const prRed = pr => { const said = new Set((pr.reasons || []).flatMap(r => r.who || []));  // a required one is named already
   return (pr.builds || []).filter(b => b.state === "failed" && !said.has(b.conf_name)); };
+// CI-11: the PR's failed builds that the builds feed folded into its row (CI-9) offer Fix it from the row's menu
+const prFixes = pr => ((FEEDS.builds && FEEDS.builds.items) || []).filter(it => it.in_pr === pr.key && it.state === "failed")
+  .map(it => [t("fixItOf", it.conf || it.title), () => feedAsk("builds", it)]);
 function ibPr(pr) {
   return {kind: pr.role === "reviewer" ? "review" : "pr", ...prD(pr), icon: pr.role === "reviewer" ? "search" : "pr",
     color: pr.role !== "reviewer" ? CAT_COLOR[pr.category] || null : null,  // my PR's state as the row's stripe, as its dot elsewhere: ready to merge is green
@@ -259,7 +262,7 @@ function ibPr(pr) {
     sub: (pr.role === "reviewer" ? "@" + pr.author : prCatLabel(pr)) + " · " + rowReasons(pr).map(prReason).join(" · ")
       + (prRed(pr).length ? " · " + t("prRedChecks", prRed(pr).map(b => b.conf_name).join(", ")) : "") + (pr.events && pr.events.length ? " · ● " + prEvent(pr.events[pr.events.length - 1], pr.role) : ""),
     actions: [prAskBtn(pr, pr.category === "me"), prSessionBtn(pr, false)],
-    m: {open: "rsOpenPr", links: (pr.builds || []).filter(b => b.state === "failed" && b.url).slice(0, 5).map(b => [t("prOpenCheck", b.conf_name), b.url]), sessions: pr.sessions, ask: (sid, ctx) => prAsk(pr, undefined, sid, ctx && ctx.again), fresh: ctx => prNewSession(pr, undefined, undefined, ctx && ctx.again)}, why: () => whyBtn("pr", pr.key, `${pr.repo}#${pr.id} ${pr.title}`), attn: ["pr", pr.key, `${pr.repo}#${pr.id} ${pr.title}`, "prs"]};
+    m: {open: "rsOpenPr", fixes: prFixes(pr), links: (pr.builds || []).filter(b => b.state === "failed" && b.url).slice(0, 5).map(b => [t("prOpenCheck", b.conf_name), b.url]), sessions: pr.sessions, ask: (sid, ctx) => prAsk(pr, undefined, sid, ctx && ctx.again), fresh: ctx => prNewSession(pr, undefined, undefined, ctx && ctx.again)}, why: () => whyBtn("pr", pr.key, `${pr.repo}#${pr.id} ${pr.title}`), attn: ["pr", pr.key, `${pr.repo}#${pr.id} ${pr.title}`, "prs"]};
 }
 // with mail from several boxes, a message names its box (Gmail: the address)
 const mailBox = m => MAIL && new Set(MAIL.items.map(x => x.box || "exchange")).size > 1 ? ((m.box || "exchange").startsWith("gmail:") ? m.box.slice(6) : "Exchange") + " · " : "";
@@ -346,7 +349,9 @@ function pvHighlight(h, scroll) {
 }
 const FEED_ICONS = {issue: "msg", slack: "msg", linear: "msg", list: "msg", jira: "msg"};
 function feedAskBtn(name, it, primary) {  // Claude about the item: in its repository when the board finds one, else pick a folder
-  return el("button", {class: (primary ? "primary " : "") + "mini-btn", text: t("prAsk"), onclick: ev => { ev.stopPropagation(); feedAsk(name, it); }});
+  const fix = name === "builds" && it.state === "failed";  // CI-11: Fix it: the session gets what failed and the end of the log
+  return el("button", {class: (primary ? "primary " : "") + "mini-btn", text: t(fix ? "fixIt" : "prAsk"), title: fix ? t("fixItTip") : null,
+    onclick: ev => { ev.stopPropagation(); feedAsk(name, it); }});
 }
 function feedAsk(name, it, sid) {  // sid: the session picked (W-1), "new", or none for the best one; true when the task went
     return api("/api/feed/ask", {feed: name, id: it.id, sid}).then(r => {
@@ -374,7 +379,8 @@ function ibFeed(name, it) {
   const list = name === "lists";
   return {kind: it.kind, did: "f:" + name + ":" + it.id, dsig: it.sig || "", rk: list ? it.rid : null, icon: FEED_ICONS[it.kind] || "msg", key: it.key, url: it.url,
     title: it.title, age: it.when ? ago((Date.now() - Date.parse(it.when)) / 1000) : "", urgent: !!it.urgent, sub: it.sub || "", who: it.who || null,
-    fresh: list && !!it.fresh, seen: list ? () => listSeen(it) : null, decide: it.state === "decide" && it.decision ? {feed: name, it} : null, alt: it.alt || null, opens: !!it.opens, checked: it.checked || null,
+    fresh: list && !!it.fresh, seen: list ? () => listSeen(it) : null, decide: it.state === "decide" && it.decision ? {feed: name, it} : null,
+    fix: name === "builds" && it.state === "failed" ? () => feedAsk(name, it) : null,  // CI-11 alt: it.alt || null, opens: !!it.opens, checked: it.checked || null,
     actions: [feedAskBtn(name, it, !!it.urgent), list ? listSessionBtn(it) : null],
     m: {open: it.key ? "rsOpenIssue" : "rsOpenItem", sessions: it.sessions || [], ask: sid => feedAsk(name, it, sid),
       fresh: list && it.src === "jira" && it.key ? () => issueFor(name, it) : () => feedAsk(name, it, "new")},
@@ -511,9 +517,9 @@ function rsMenu(o, row) {
       ...facts.filter(x => x !== o.key && !/^●/.test(x)).map(x => { const m = x.match(/^([^:]{2,32}):\s+(.+)$/);
         return el("div", {class: "rs-what-m"}, ...(m ? [el("span", {class: "lbl", text: m[1] + ": "}), m[2]] : [x])); })),
     g.act === "guess" ? t("rsGuessWhy", g.via.title || "", name(g.s)) : null,
-    o.decide ? [t("rsApprove"), () => approveMenu(o, row)] : null,
+    o.decide ? [t("rsApprove"), () => approveMenu(o, row)] : null, o.fix ? [t("fixIt"), o.fix] : null,
     c.join ? [t("calJoin"), () => window.open(c.join, "_blank")] : null, c.web ? [t("calOutlook"), () => window.open(c.web, "_blank")] : null,
-    o.url && c.open ? [t(c.open), open] : null, ...(c.links || []).map(([label, url]) => [label, () => window.open(url, "_blank")]), "-",
+    o.url && c.open ? [t(c.open), open] : null, ...(c.fixes || []), ...(c.links || []).map(([label, url]) => [label, () => window.open(url, "_blank")]), "-",
     ...ses.map(sesRow),
     !o.faded && c.fresh ? [t("rsNewSession"), () => c.fresh(ctx)] : null, "-",
     o.faded ? null : menuRow(t("cmSnooze"), [[t("cmSnooze1h"), () => putOff(o, "1h")], [t("cmSnooze3h"), () => putOff(o, "3h")], [t("cmSnoozeTomorrow"), () => putOff(o, "tomorrow")]]),
@@ -694,7 +700,8 @@ function rsRow(o) {
       o.key ? el("a", {class: "pk-key", href: o.url, target: "_blank", text: rsKey(o), onclick: () => o.seen && o.seen()}) : null,
       el("span", {class: "rs-title", text: o.title}),
       rsSessionMark(o), el("span", {class: "ib-age", text: rsAge(o, Date.now() / 1000), title: rsAgeTip(o)}),
-      el("span", {class: "rs-hover"}, o.decide ? el("button", {class: "rs-approve", text: t("rsApprove"), onclick: ev => { ev.stopPropagation(); approveMenu(o, ev.currentTarget.closest(".rs-row")); }}) : null, rsTo(o), rsHandBtn(o)),
+      el("span", {class: "rs-hover"}, o.fix ? el("button", {class: "rs-approve", text: t("fixIt"), title: t("fixItTip"), onclick: ev => { ev.stopPropagation(); o.fix(); }}) : null,
+        o.decide ? el("button", {class: "rs-approve", text: t("rsApprove"), onclick: ev => { ev.stopPropagation(); approveMenu(o, ev.currentTarget.closest(".rs-row")); }}) : null, rsTo(o), rsHandBtn(o)),
       el("button", {class: "icon rs-dots", text: "⋯", title: t("cardMenuTip"), onclick: ev => { ev.stopPropagation(); rsMenu(o, ev.currentTarget.closest(".rs-row")); }})));
 }
 function rsStrip(items, now) {  // the rows in time, newest on top: the future, the "now" line, then the past by the scale

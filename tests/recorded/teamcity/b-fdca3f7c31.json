@@ -1,0 +1,14 @@
+{
+ "system": "teamcity",
+ "version": "2026.3 (build 268273)",
+ "use": "fix",
+ "request": "/app/rest/testOccurrences?locator=build:(id:{failed}),status:FAILURE,count:20&fields=testOccurrence(name,details)",
+ "answer": {
+  "testOccurrence": [
+   {
+    "name": "RefundServiceTest.refundTwiceReturnsSameResult",
+    "details": "expected: 409 but was: 200\n"
+   }
+  ]
+ }
+}

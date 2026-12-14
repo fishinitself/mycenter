@@ -4,6 +4,7 @@
  "use": "approve",
  "request": "/app/rest/buildQueue/id:{id}/approve",
  "answer": {
+  "timeoutTimestamp": "20261214T174059+0000",
   "configurationValid": true,
   "userApprovals": {
    "count": 1,
@@ -27,14 +28,13 @@
    "count": 0,
    "compositeApproval": []
   },
-  "buildChainBuilds": [],
   "approvalReasons": [
    {
     "description": "This build requires approval because its parent configuration has the Build Approval feature"
    }
   ],
+  "buildChainBuilds": [],
   "canBeApprovedByCurrentUser": false,
-  "timeoutTimestamp": "20261213T193310+0000",
   "status": "approved"
  }
 }

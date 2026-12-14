@@ -15,6 +15,7 @@ A build:
   prev           the previous build's state of the same configuration on the same branch, when it was read
   decision       for a build in the state "decide": {"kind": "approve", "what": what it lets go on, "can": I may make it}
 """
+import re
 from typing import Any, Dict, List, Optional
 
 STATES = ("queued", "running", "passed", "failed", "canceled", "decide")
@@ -53,11 +54,32 @@ class Adapter:
         when the connection does not say it), so each has a recording."""
         raise NotImplementedError
 
+    def details(self, conn: dict, build_id: str, project: str = "") -> Dict[str, Any]:
+        """CI-11: what failed in a build, for Fix it, read on the user's click only: {"jobs": [{"name", "url"}] (the
+        failed jobs or steps), "problems": [text] (build problems, annotations), "tests": [{"name", "details"}] (failed
+        tests), "log": the end of the log}, each cut to a size (cut())."""
+        raise NotImplementedError
+
     def approve(self, conn: dict, build_id: str, project: str = "") -> None:
         """CI-10: lets a build that waits for approval go on; only for "approve" in capabilities, and only from the
         user's confirmed click on the board (server.py), never from a session's tool. project: the build's project
         (its repository, where the CI needs it). Raises when the CI refused."""
         raise NotImplementedError
+
+
+LOG_LINES, LOG_CHARS, ITEMS, ITEM_CHARS = 80, 6000, 10, 600  # CI-11: what Fix it's first message holds at most
+ANSI = re.compile(r"\x1b\[[0-9;]*[A-Za-z]")
+
+
+def cut(details: Dict[str, Any]) -> Dict[str, Any]:
+    """CI-11: the details cut to a size: the log's last lines, the first items, each item's text."""
+    short = lambda s: (s or "")[:ITEM_CHARS]
+    log = ANSI.sub("", details.get("log") or "")  # a terminal's colors are no text
+    log = "\n".join(log.rstrip().splitlines()[-LOG_LINES:])[-LOG_CHARS:]
+    return {"jobs": [{"name": short(j.get("name")), "url": j.get("url") or ""} for j in (details.get("jobs") or [])[:ITEMS]],
+            "problems": [short(p) for p in (details.get("problems") or [])[:ITEMS]],
+            "tests": [{"name": short(t.get("name")), "details": short(t.get("details"))} for t in (details.get("tests") or [])[:ITEMS]],
+            "log": log}
 
 
 def check(src: str, name: str, state: str, url: str = "", required: bool = False) -> Dict[str, Any]:

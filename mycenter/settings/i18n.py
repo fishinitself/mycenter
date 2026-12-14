@@ -258,6 +258,39 @@ def feed_ask(lang, name, item):
                              url=item.get("url") or "", sub=_sentence(clean(item.get("sub"))[:600])).split())
 
 
+BUILD_FIX = {  # CI-11: Fix it's first message; the parts below are left out when the CI did not tell them
+    "ru": {"head": "Упала сборка {name} на ветке {branch} ({ci}): {url}. Разберись, почему она упала, и почини в этой ветке. "
+                   "Сборки не запускай и ничего не пушь без моего ок.",
+           "jobs": "Упали jobs:", "problems": "Проблемы:", "tests": "Упавшие тесты:", "log": "Конец лога:"},
+    "en": {"head": "The build {name} failed on the branch {branch} ({ci}): {url}. Find out why it failed and fix it on this "
+                   "branch. Do not start builds or push anything without my OK.",
+           "jobs": "Failed jobs:", "problems": "Problems:", "tests": "Failed tests:", "log": "End of the log:"},
+    "id": {"head": "Build {name} gagal di branch {branch} ({ci}): {url}. Cari tahu mengapa gagal dan perbaiki di branch ini. "
+                   "Jangan jalankan build atau push apa pun tanpa OK saya.",
+           "jobs": "Job yang gagal:", "problems": "Masalah:", "tests": "Tes yang gagal:", "log": "Akhir log:"},
+    "el": {"head": "Το build {name} απέτυχε στο branch {branch} ({ci}): {url}. Βρες γιατί απέτυχε και διόρθωσέ το σε αυτό "
+                   "το branch. Μην ξεκινάς builds και μην κάνεις push χωρίς το ΟΚ μου.",
+           "jobs": "Jobs που απέτυχαν:", "problems": "Προβλήματα:", "tests": "Τεστ που απέτυχαν:", "log": "Το τέλος του log:"},
+}
+CI_NAME = {"teamcity": "TeamCity", "github": "GitHub Actions"}
+
+
+def build_fix(lang, item, d):
+    """CI-11: Fix it's first message: the build's link and the session's task, then what failed and the end of the log."""
+    t = BUILD_FIX.get(lang) or BUILD_FIX["en"]
+    out = [t["head"].format(name=item.get("conf") or item.get("title") or "", branch=item.get("branch") or "-",
+                            ci=CI_NAME.get(item.get("src") or "", item.get("src") or "CI"), url=item.get("url") or "")]
+    if d.get("jobs"):
+        out.append(t["jobs"] + "\n" + "\n".join(f"- {j['name']}" + (f" ({j['url']})" if j.get("url") else "") for j in d["jobs"]))
+    if d.get("problems"):
+        out.append(t["problems"] + "\n" + "\n".join(f"- {p}" for p in d["problems"]))
+    if d.get("tests"):
+        out.append(t["tests"] + "\n" + "\n".join(f"- {x['name']}" + (f": {x['details']}" if x.get("details") else "") for x in d["tests"]))
+    if d.get("log"):
+        out.append(t["log"] + "\n```\n" + d["log"] + "\n```")
+    return "\n\n".join(out)
+
+
 def _sentence(s):
     s = s.strip()
     return s + ("" if not s or s[-1] in ".?!…;:" else ".")

@@ -291,6 +291,57 @@ class PullRequestChecks(unittest.TestCase):
         self.assertIsNone(views.pr_of({**red, "state": "decide"}, mine), "a decision keeps its row: the PR's has no Approve")
 
 
+class FixIt(unittest.TestCase):
+    """CI-11: Fix it on a failed build: a session in its repository on its branch, whose first message holds the link,
+    what failed and the end of the log, cut to a size; the session gets no way to start a build (CI-10)."""
+
+    def test_the_details_are_cut_to_a_size(self):
+        d = ci.cut({"log": "\n".join(f"line {i}" for i in range(500)), "tests": [{"name": "t" * 5000, "details": "x"}] * 50,
+                    "problems": ["p"] * 50, "jobs": [{"name": "j", "url": "u"}]})
+        self.assertEqual(len(d["log"].splitlines()), ci.LOG_LINES)
+        self.assertTrue(d["log"].endswith("line 499"))
+        self.assertEqual((len(d["tests"]), len(d["tests"][0]["name"]), len(d["problems"])), (ci.ITEMS, ci.ITEM_CHARS, ci.ITEMS))
+        self.assertEqual(ci.cut({"log": "\x1b[36;1mred\x1b[0m"})["log"], "red")
+        self.assertEqual(github.to_error("a\n##[error]boom\ncleanup"), "a\n##[error]boom")  # GitHub's clean-up after the error
+
+    def test_the_first_message_holds_the_link_what_failed_and_the_log(self):
+        from mycenter.settings import i18n
+        item = {"conf": "Build", "branch": "PAY-1-fix", "src": "teamcity", "url": "https://tc.example.com/build/5"}
+        text = i18n.build_fix("en", item, {"problems": ["Tests failed: 1"], "tests": [{"name": "T.a", "details": "boom"}],
+                                           "jobs": [], "log": "the end"})
+        for part in ("https://tc.example.com/build/5", "PAY-1-fix", "Tests failed: 1", "T.a: boom", "the end", "Do not start builds"):
+            self.assertIn(part, text)
+        self.assertIn("https://tc.example.com/build/5", i18n.build_fix("ru", item, {}))  # the CI told nothing more: the link
+
+    def test_teamcity_details(self):
+        from unittest import mock
+        from mycenter.services import connections
+        ans = {"problemOccurrences": {"problemOccurrence": [{"type": "TC_EXIT_CODE", "details": "exit code 1"}]},
+               "testOccurrences": {"testOccurrence": [{"name": "T.a", "details": "boom"}]}}
+        with mock.patch.object(connections.teamcity, "api", lambda c, path, timeout=20: json.dumps(next(v for k, v in ans.items() if k in path))), \
+                mock.patch.object(connections.teamcity, "log", lambda c, i, n, timeout=30: "a\nb\nStep run (Command Line) failed\nPublishing artifacts\n"):
+            d = teamcity.ADAPTER.details({}, "5")
+        self.assertEqual((d["problems"], d["tests"], d["log"]), (["exit code 1"], [{"name": "T.a", "details": "boom"}],
+                                                                 "a\nb\nStep run (Command Line) failed"))  # without what comes after
+
+    def test_the_new_session_goes_to_the_builds_repository_and_branch(self):
+        from unittest import mock
+        from mycenter.board import asks
+        from mycenter.sources import builds
+        made = {}
+        item = {"id": "github:acme/app/build.yml:PAY-1-fix", "src": "github", "where": "acme/app", "branch": "PAY-1-fix",
+                "key": "PAY-1", "title": "Build", "conf": "Build", "url": "u", "sessions": []}
+        with mock.patch.object(builds, "details", lambda i: {}), mock.patch.object(asks.repos, "clone_of", lambda r: "/src/app" if r == "acme/app" else None), \
+                mock.patch.object(asks.repos, "work_dir", lambda **kw: made.update(kw) or "/places/PAY-1/app"), \
+                mock.patch.object(asks.links, "repo_of", lambda d: {"host": "gh"}), mock.patch.object(asks.actions, "in_app", lambda: False), \
+                mock.patch.object(asks.actions, "launch", lambda cwd, name=None, prompt=None, **kw: made.update(cwd=cwd, prompt=prompt) or "new-sid"):
+            r = asks.build_fix(item, "en")
+        self.assertEqual((r, made["clone"], made["branch"], made["cwd"]), ({"result": "created", "sid": "new-sid"}, "/src/app", "PAY-1-fix", "/places/PAY-1/app"))
+        self.assertIn("PAY-1-fix", made["prompt"])
+        with mock.patch.object(builds, "details", lambda i: {}), mock.patch.object(asks.repos, "clone_of", lambda r: None):
+            self.assertEqual(asks.build_fix({**item, "branch": "main", "why": {"shared": True}}, "en")["result"], "choose_dir")
+
+
 def builds_items(bs):
     from mycenter.sources import builds
     return builds.items_of(bs, ME, [], [], 1_800_000_000)

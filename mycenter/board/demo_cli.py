@@ -64,7 +64,7 @@ class GH:
         """-> (stdout, exit code)."""
         if args[:2] == ["api", "user"]:
             return (json.dumps({"login": self.me}) if "{login}" in args else self.me) + "\n", 0
-        if args[:1] == ["api"] and ("/actions/" in " ".join(args) or re.fullmatch(r"repos/[^/?]+/[^/?]+", args[1] if len(args) > 1 else "")):
+        if args[:1] == ["api"] and ("/actions/" in " ".join(args) or "/check-runs/" in " ".join(args) or re.fullmatch(r"repos/[^/?]+/[^/?]+", args[1] if len(args) > 1 else "")):
             return self.actions.run(args)
         if args[:2] == ["auth", "status"]:  # gh is logged in, as the world's user
             return f"github.com\n  ✓ Logged in to github.com account {self.me} (keyring)\n", 0
@@ -214,8 +214,31 @@ class Actions:
             return []
         return [{"environment": {"id": 9001, "name": r["_env"]}, "current_user_can_approve": self.me in r["_approvers"]}]
 
+    def details_of(self, path):
+        """CI-11: a failed run's jobs, a job's annotations, a job's log (job id: the run's id * 10 + 1)."""
+        m = re.search(r"/actions/runs/(\d+)/jobs", path)
+        if m:
+            r = next((x for x in self.all() if x["id"] == int(m[1])), None)
+            jobs = [{"id": r["id"] * 10 + 1, "name": "test", "conclusion": r["conclusion"],
+                     "html_url": f"{r['html_url']}/job/{r['id'] * 10 + 1}",
+                     "steps": [{"name": "Set up job", "conclusion": "success"}, {"name": "Run tests", "conclusion": r["conclusion"]}]}] if r else []
+            return {"jobs": jobs}
+        m = re.search(r"/check-runs/(\d+)/annotations", path)
+        if m:
+            return [{"annotation_level": "failure", "message": "Process completed with exit code 1.", "path": ".github", "start_line": 1}]
+        m = re.search(r"/actions/jobs/(\d+)/logs", path)
+        if m:
+            t = gh_time(self.now - 3600).replace("Z", ".0000000Z")
+            return "\n".join(f"{t} {x}" for x in ("##[group]Run tests", "npm test", "FAIL src/retry.test.ts",
+                                                    "  ● retries a timeout three times", "    expected 3 calls, got 1",
+                                                    "##[error]Process completed with exit code 1.")) + "\n"
+        return None
+
     def run(self, args):
         path = next((a for a in args[1:] if not a.startswith("-") and "/" in a), "")
+        got = self.details_of(path) if path.startswith(f"repos/{self.repo}/") else None
+        if got is not None:
+            return (got if isinstance(got, str) else json.dumps(got) + "\n"), 0
         if re.fullmatch(r"repos/[^/?]+/[^/?]+", path):  # any repository of the demo: its default branch
             return json.dumps({"default_branch": self.a.get("default", "main") if path == "repos/" + self.repo else "main"}) + "\n", 0
         if not path.startswith(f"repos/{self.repo}/"):
@@ -314,10 +337,33 @@ class TC:
         return json.dumps({"canBeApprovedByCurrentUser": False, "configurationValid": True, "status": "approved",
                            "timeoutTimestamp": tc_time(self.now + 6 * 3600)}), 0
 
+    def failed(self, bid):
+        """A finished failed build of the scenario by its id, or None (CI-11: only those have details)."""
+        return next((b for b in self.all() if b["id"] == bid and b["state"] == "finished" and b["status"] == "FAILURE"), None)
+
     def run(self, args):
+        if args[:2] == ["run", "log"] and len(args) > 2:  # CI-11: the end of a failed build's log
+            b = self.failed(int(args[2])) if args[2].isdigit() else None
+            if not b:
+                return "", 1
+            name = b["buildType"]["name"]
+            return "\n".join([f"[08:01:12] : Step 1/1: run (Command Line)", "[08:01:13] :  [Step 1/1] Running tests",
+                              "[08:01:40] :  [Step 1/1] RefundServiceTest > refundTwiceReturnsSameResult FAILED",
+                              "[08:01:40] :  [Step 1/1]     expected: 409 but was: 200",
+                              "[08:01:41] :  [Step 1/1] Tests failed: 3 (3 new), passed: 120",
+                              f"[08:01:41] : Process exited with code 1 ({name})"]) + "\n", 0
         if args[:1] != ["api"] or len(args) < 2:
             return "", 1
         path = args[1]
+        m = re.search(r"/app/rest/(problemOccurrences|testOccurrences)\?locator=build:\(id:(\d+)\)", path)
+        if m:
+            b, tree = self.failed(int(m[2])), fields_tree(urllib.parse.parse_qs(urllib.parse.urlsplit(path).query).get("fields", ["x"])[0])
+            if m[1] == "problemOccurrences":
+                got = [{"type": "TC_FAILED_TESTS", "details": "Tests failed: 3 (3 new), passed: 120"}] if b else []
+                return json.dumps(project({"problemOccurrence": got}, tree)), 0
+            got = [{"name": f"com.acme.refunds.RefundServiceTest.{n}", "details": f"expected: 409 but was: 200\n\tat RefundServiceTest.{n}"}
+                   for n in ("refundTwiceReturnsSameResult", "refundWithSameKeyIsIdempotent", "partialRefundTwice")] if b else []
+            return json.dumps(project({"testOccurrence": got}, tree)), 0
         m = re.fullmatch(r"/app/rest/buildQueue/id:(\d+)/approve", path)
         if m:
             return self.approve(int(m[1])) if "POST" in args[2:] else ("", 1)
