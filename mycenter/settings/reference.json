@@ -173,6 +173,21 @@
    "label": "fCli",
    "hint": "h_ghCli"
   },
+  "github.actions": {
+   "tab": "sources",
+   "label": "fGhActions",
+   "hint": "h_ghActions"
+  },
+  "github.me": {
+   "tab": "sources",
+   "label": "fCiMe",
+   "hint": "h_ghMe"
+  },
+  "github.me_emails": {
+   "tab": "sources",
+   "label": "fCiEmails",
+   "hint": "h_ciEmails"
+  },
   "gmail": {
    "tab": "sources",
    "readme": true

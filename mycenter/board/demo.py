@@ -200,3 +200,26 @@ def tc_requests(sc):
     approve = [("approve", teamcity.path_approve("{id}"))] if any(b.get("approve") for ch in t["builds"].values() for b in ch) else []
     return ([("chains", links.tc_builds_path(b)) for b in t["builds"]] +
             [("builds", p) for p in teamcity.ADAPTER.requests({}, tc_live_branches(sc), confs, me="you")] + approve)
+
+
+def gh_live_repos(sc):
+    """CI-5: (GitHub "owner/name", branch) of the demo's live sessions in the repository of its Actions, as the board
+    gives them to the builds feed (the other repositories have no runs in the demo)."""
+    a = sc.get("actions") or {}
+    url = sc.get("repos", {})
+    return list(dict.fromkeys((a["repo"], s["branch"]) for s in sc["sessions"] if s.get("live") and s.get("branch")
+                              and a.get("repo") and url.get(s.get("repo"), "").rstrip("/").removesuffix(".git").endswith("/" + a["repo"])))
+
+
+def gh_requests(sc):
+    """DEMO-12: every request the board sends to the demo's GitHub Actions (as the user "you"), and the approval ("{id}":
+    a waiting run's, CI-10)."""
+    from mycenter.sources.ci import github  # its own requests(): it also takes repositories, a default branch, waiting runs
+    a = sc.get("actions") or {}
+    if not a:
+        return []
+    confs = sorted({f"{a['repo']}/{r['workflow']}" for ch in a["runs"].values() for r in ch})
+    waits = any(r.get("status") == "waiting" for ch in a["runs"].values() for r in ch)
+    reqs = github.GitHubActions().requests({}, [], confs, me="you", repos=gh_live_repos(sc), default=a.get("default", "main"),
+                                   waiting=[f"{a['repo']}/{{id}}"] if waits else [])
+    return [("builds", p) for p in reqs] + ([("approve", github.path_pending(a["repo"], "{id}"))] if waits else [])

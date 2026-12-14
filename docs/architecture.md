@@ -79,7 +79,7 @@ The packages are layers: `settings` at the bottom; `services`, `rules` and `sess
 | `sources/meetings.py`, `services/ical.py` | The calendar from Exchange and iCal addresses, with RRULE expansion. |
 | `sources/tasks.py` | The task picker: groups of issues from Jira (mine, a sprint, a filter or JQL), GitHub (a search, a project's current iteration or view) and Linear (a team's cycle). |
 | `sessions/links.py` | Links of a branch: PRs and TeamCity builds. |
-| `sources/ci/`, `sources/ci/teamcity.py` | The CI layer: a build in one form, an adapter per CI that maps its answers onto it and declares what it can (rules.md CI-1..CI-3); TeamCity first, read-only and bounded. |
+| `sources/ci/`, `sources/ci/teamcity.py`, `sources/ci/github.py` | The CI layer: a build in one form, an adapter per CI that maps its answers onto it and declares what it can (rules.md CI-1..CI-3): TeamCity, and GitHub Actions in the repositories of my sessions (through `gh`); read-only and bounded, approving only on the user's confirmed click. |
 | `rules/builds.py` | Whose build it is and whether it waits for me (CI-4, CI-5, CI-6, CI-8), the same for every CI. |
 | `sources/builds.py` | The feed `builds` in the common format: one row per configuration and branch, on the Radar as the action Builds. |
 | `settings/i18n.py` | Server messages in the page's language. |
@@ -115,7 +115,7 @@ A script may use a function of a later one only inside functions, never at load 
 | `hooks/guard.py` (PreToolUse) | Keeps every tool off `config.json`, its `.bak` and its history. |
 | `commands/open.md` | `/mycenter:open`, the board's address. |
 | `skills/configure`, `skills/onboard` | `/mycenter:configure` and `/mycenter:onboard`: Claude sets the board up through `bin/mcconfig.py`. |
-| `bin/record.py` | Records real answers of a system run in containers (TeamCity for now) into `tests/recorded/<system>/`; `--only approve` records just the builds that wait for approval (no agents); `--check` compares their shape with the recordings, weekly in the workflow *Recorded answers* (DEMO-12). `tests/test_recorded.py` runs the parsers and the demo's stand-ins against them. |
+| `bin/record.py` | Records real answers of a system run in containers (TeamCity for now) into `tests/recorded/<system>/`; `github` records GitHub Actions in the sandbox repository, by hand; `--only approve` records just the builds that wait for approval (no agents); `--check` compares their shape with the recordings, weekly in the workflow *Recorded answers* (DEMO-12). `tests/test_recorded.py` runs the parsers and the demo's stand-ins against them. |
 | `bin/mcconfig.py` | The CLI over `/api/cc/*`: `overview`, `config`, `patch` (with `--test`), `validate`, `preview-attention`, `preview-list`, `discover`, `choices`, `test`, `explain-mail`, `-pr`, `-jira`, `-issue`, `-slack`, `-linear`, `-list`, `status`, `history`, `undo`. A patch is stored as the board reads it (`lists.converted`). |
 
 ## Security model

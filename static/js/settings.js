@@ -9,7 +9,9 @@ const SOURCE_KINDS = [
   {key: "bitbucket", label: "Bitbucket", test: "bitbucket", sub: g => hostOf(g.url), blank: {url: "", user: "", password: ""}, item: [
     W("url", "fUrl", "text", {hint: "h_bbUrl"}), W("user", "fUser", "text", {hint: "h_user", half: true}), W("password", "fPassword", "secret", {hint: "h_password", half: true})]},
   // the row says both: how the board reaches GitHub, and whether its PRs come to the Radar (on only with a "prs" section)
-  {key: "github", label: "GitHub", test: "github", sub: g => g.cli + (getP(SWORK, "prs") ? "" : " · " + t("ghPrsOff")), blank: {cli: "gh"}, item: [W("cli", "fCli", "text", {hint: "h_ghCli", half: true})]},
+  {key: "github", label: "GitHub", test: "github", sub: g => g.cli + (getP(SWORK, "prs") ? "" : " · " + t("ghPrsOff")), blank: {cli: "gh"}, item: [W("cli", "fCli", "text", {hint: "h_ghCli", half: true}),
+    W("actions", "fGhActions", "bool", {dflt: true, hint: "h_ghActions"}),
+    W("me", "fCiMe", "text", {hint: "h_ghMe", adv: true, half: true}), W("me_emails", "fCiEmails", "list", {hint: "h_ciEmails", adv: true})]},
   {key: "teamcity", label: "TeamCity", many: true, test: "teamcity", sub: g => hostOf(g.url), blank: {url: "", cli: "teamcity"}, item: [
     W("url", "fUrl", "text", {hint: "h_tcUrl", half: true}), W("cli", "fCli", "text", {hint: "h_tcCli", half: true}),
     W("token", "fToken", "secret", {hint: "h_tcToken", adv: true}),

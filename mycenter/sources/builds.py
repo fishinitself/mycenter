@@ -11,7 +11,7 @@ from typing import Any, Callable, Dict, List
 from ..rules import builds as rules
 from ..settings import config as cfgmod, confgate
 from . import feed
-from .ci import ADAPTERS, teamcity  # noqa: F401  teamcity registers its adapter
+from .ci import ADAPTERS, github, teamcity  # noqa: F401  each registers its adapter
 
 GROUPS = ["me", "machine", "done"]
 DAYS = 7  # a build older than this is not shown
@@ -22,14 +22,24 @@ _state: Dict[str, Any] = {"items": [], "ts": 0, "errors": []}
 
 
 BRANCHES: Callable[[], List[str]] = lambda: []  # CI-5: the branches of my sessions; the board sets it (boot.py), not a source
+REPOS: Callable[[], List[tuple]] = lambda: []  # (GitHub "owner/name", branch) of my sessions, the same way
 
 
 def connections() -> List[tuple]:
-    return [(kind, c) for kind in ADAPTERS for c in cfgmod.sources(kind)]
+    """The CI connections: each of an adapter's kind; GitHub's unless its "actions" is false (CI-13)."""
+    return [(kind, c) for kind in ADAPTERS for c in cfgmod.sources(kind) if c.get("actions", True) is not False]
 
 
 def enabled() -> bool:
-    return bool(connections())
+    """On with a CI that has its own config (TeamCity), or with GitHub (on by default) once my sessions have a GitHub
+    repository: a fresh board has no source of its own until one is set up (RAD-15)."""
+    kinds = {k for k, _ in connections()}
+    if kinds - {"github"}:
+        return True
+    try:
+        return bool(kinds) and bool(REPOS())
+    except Exception:  # noqa: BLE001  the sessions' index not ready
+        return False
 
 
 def _epoch(iso: Any) -> float:
@@ -74,12 +84,13 @@ def poll():
         prev = list(_state["items"])
     try:
         branches = BRANCHES()
+        repos = REPOS()
     except Exception:  # noqa: BLE001  the sessions' index not ready: no branch of mine yet
-        branches = []
+        branches, repos = [], []
     for kind, conn in connections():
         cid = cfgmod.instance_id(kind, conn)
         try:
-            got = ADAPTERS[kind].builds(conn, branches)
+            got = ADAPTERS[kind].builds(conn, branches, repos)
             me = rules.me_names(got["me"], conn.get("me_emails") or [])
             items += items_of(got["builds"], me, branches, conn.get("shared_branches") or [], now)
         except Exception as e:  # SRC-10: a source's error stays its own; what it had stays
@@ -97,7 +108,7 @@ def snapshot():
 
 @confgate.check
 def validate(cfg):
-    """CI-13: a CI connection's me is a login, me_emails and shared_branches are lists of text."""
+    """CI-13: a CI connection's me is a login, me_emails and shared_branches are lists of text, GitHub's actions on/off."""
     out = []
     for kind in ADAPTERS:
         v = cfg.get(kind)
@@ -107,6 +118,8 @@ def validate(cfg):
             p = f"{kind}[{i}]" if isinstance(v, list) else kind
             if c.get("me") is not None and not isinstance(c.get("me"), str):
                 out.append({"path": p + ".me", "problem": "a login: text"})
+            if c.get("actions") is not None and not isinstance(c.get("actions"), bool):
+                out.append({"path": p + ".actions", "problem": "true or false"})
             for k in ("me_emails", "shared_branches"):
                 x = c.get(k)
                 if x is not None and not (isinstance(x, list) and all(isinstance(y, str) for y in x)):
@@ -129,7 +142,7 @@ def approve(item_id: str, sig: str) -> dict:
             if "approve" not in ad.capabilities:
                 return {"error": f"{kind} builds are not approved from the board"}
             try:
-                ad.approve(conn, str(sig))
+                ad.approve(conn, str(sig), it.get("where") or "")
             except Exception as e:  # noqa: BLE001  the CI said no: the row stays as it was
                 return {"error": cfgmod.err_text(e)}
             with _lock:

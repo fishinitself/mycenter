@@ -1275,6 +1275,8 @@ DEMO-12. The demo answers as the real systems do, and that is checked, not belie
         has, of the same types, with states the recording has. A recording holds no name, mail or host of a real
         person or organization. The unit tests read the recordings only; recording again runs by hand, weekly and
         before a release, apart from the checks of a pull request, and a difference fails that run, not a merge.
+        GitHub Actions are recorded in a sandbox repository of the author's (its owner recorded as "you") and only by
+        hand: the workflow's token cannot push, dispatch or approve there.
 
 ## Gaps
 
@@ -1284,4 +1286,4 @@ G1–G40 are closed: the code does what the rules say. A new gap gets a row here
 
 | # | Rule | Gap |
 |---|------|-----|
-| G41 | CI-9, CI-11, CI-12, CI-14 | TeamCity builds are objects (CI-1..CI-8, CI-10, CI-13: `sources/ci`, `rules/builds.py`, the feed `builds`, approving from the row); still to do: pull requests' checks as builds (CI-9, #181), Fix it (CI-11, #182), the cards' chains as builds (CI-14), the other CIs (#180, #183, #185) |
+| G41 | CI-9, CI-11, CI-12, CI-14 | TeamCity builds and GitHub Actions runs are objects (CI-1..CI-8, CI-10, CI-13: `sources/ci`, `rules/builds.py`, the feed `builds`, approving from the row); GitHub reads only the default branch as shared (no `shared_branches` yet); still to do: pull requests' checks as builds (CI-9, #181), Fix it (CI-11, #182), the cards' chains as builds (CI-14), the other CIs (#183, #185) |

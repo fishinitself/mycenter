@@ -4012,5 +4012,41 @@
     "updated": "-2d"
    }
   ]
+ },
+ "actions": {
+  "repo": "acme/payments-sdk",
+  "default": "main",
+  "runs": {
+   "main": [
+    {
+     "workflow": "build.yml",
+     "name": "Build",
+     "conclusion": "success",
+     "by": "you",
+     "author": "you",
+     "prev": "success"
+    },
+    {
+     "workflow": "deploy.yml",
+     "name": "Deploy to staging",
+     "status": "waiting",
+     "by": "you",
+     "author": "you",
+     "environment": "staging",
+     "approve": [
+      "you"
+     ]
+    }
+   ],
+   "release-3.2": [
+    {
+     "workflow": "build.yml",
+     "name": "Build",
+     "conclusion": "failure",
+     "by": "you",
+     "author": "you"
+    }
+   ]
+  }
  }
 }

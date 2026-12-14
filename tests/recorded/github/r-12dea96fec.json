@@ -1,0 +1,8 @@
+{
+ "system": "github",
+ "use": "builds",
+ "request": "user",
+ "answer": {
+  "login": "you"
+ }
+}
