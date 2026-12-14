@@ -96,7 +96,7 @@ def pr_of(it, open_prs):
     for pr in open_prs:
         if pr.get("branch") != it["branch"]:
             continue
-        if it.get("src") == "github" and it.get("where") and it["where"] != f"{pr.get('project')}/{pr.get('repo')}":
+        if it.get("src") in ("github", "gitlab") and it.get("where") and it["where"] != f"{pr.get('project')}/{pr.get('repo')}":
             continue
         return pr["key"]
     return None

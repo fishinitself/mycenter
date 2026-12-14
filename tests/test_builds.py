@@ -4,7 +4,7 @@ import json, unittest
 from home import TMP  # noqa: F401  first: the test home, before mycenter reads it
 from mycenter.rules import builds as rules
 from mycenter.sources import ci
-from mycenter.sources.ci import github, teamcity
+from mycenter.sources.ci import github, gitlab, teamcity
 
 ME = rules.me_names("you", ["you.too@example.invalid"])
 
@@ -252,6 +252,142 @@ class GitHubActions(unittest.TestCase):
                 github.ADAPTER.approve({"cli": "gh"}, "9", "acme/app")
 
 
+class GitLabCI(unittest.TestCase):
+    """CI-1..CI-3, CI-5, CI-7, CI-10 for GitLab CI: a pipeline is a build, one stopped at a manual job is a decision."""
+    P = "acme/platform/infra"
+
+    def pipe(self, **kw):
+        p = {"id": 7, "iid": 3, "project_id": 77, "sha": "ab12", "ref": "OPS-1-fix", "status": "failed", "source": "push",
+             "name": None, "created_at": "2027-01-15T08:00:00.000Z", "updated_at": "2027-01-15T08:05:00.000Z",
+             "web_url": "https://gitlab.example.com/acme/platform/infra/-/pipelines/7"}
+        p.update(kw)
+        return p
+
+    def test_states_map_to_the_common_set(self):  # CI-3
+        s = lambda x: gitlab.state_of({"status": x})
+        self.assertEqual([s(x) for x in ("created", "pending", "waiting_for_resource", "preparing", "scheduled", "running")],
+                         ["queued"] * 5 + ["running"])
+        self.assertEqual([s(x) for x in ("success", "skipped", "failed", "canceled", "manual")],
+                         ["passed", "passed", "failed", "canceled", "decide"])
+
+    def test_a_pipeline_is_a_build(self):  # CI-1
+        x = gitlab.to_build(self.pipe(), "gitlab.example.com", self.P, "main", "you")
+        self.assertEqual((x["src"], x["conf"], x["conf_name"], x["project"], x["state"], x["started_by"], x["number"], x["default_branch"]),
+                         ("gitlab", self.P, "infra", self.P, "failed", "you", "3", False))
+        self.assertTrue(gitlab.to_build(self.pipe(ref="main"), "", self.P, "main")["default_branch"])
+        self.assertFalse(gitlab.ours(self.pipe(source="merge_request_event")), "a merge request's pipelines are its checks (CI-9)")
+        self.assertFalse(gitlab.ours(self.pipe(ref="refs/merge-requests/4/head")))
+
+    def answers(self, extra=None, access=30):
+        a = {"/api/v4/user": {"username": "you"},
+             f"/api/v4/projects/{gitlab._q(self.P)}": {"default_branch": "main", "permissions": {"project_access": {"access_level": access}}},
+             "status=manual": [self.pipe(id=9, ref="main", status="manual", source="web")],
+             "pipelines/9/jobs?scope[]=manual": [{"id": 91, "name": "deploy-production", "status": "manual", "allow_failure": False},
+                                                   {"id": 92, "name": "optional", "status": "manual", "allow_failure": True}],
+             "username=you": [self.pipe()]}
+        a.update(extra or {})
+        return a
+
+    def feed(self, answers, repos=(("acme/platform/infra", "OPS-1-fix"),), conn=None):
+        from unittest import mock
+        from mycenter.services import connections
+
+        def get(conf, path, timeout=30):
+            for k, v in answers.items():
+                if path == k or (not k.startswith("/") and k in path):
+                    return v
+            return []
+        with mock.patch.object(connections.gitlab, "get", get):
+            return gitlab.ADAPTER.builds(conn or {"url": "https://gitlab.example.com", "token": "$T"}, [], list(repos))
+
+    def test_a_pipeline_at_a_manual_job_a_developer_may_play_is_a_decision(self):  # CI-7
+        got = self.feed(self.answers())
+        d = next(b for b in got["builds"] if b["id"] == "9")
+        self.assertEqual((d["state"], d["decision"], d["default_branch"]), ("decide", {"kind": "approve", "what": "deploy-production", "can": True}, True))
+        self.assertEqual(rules.verdict(d, ME)["turn"], "mine")
+        guest = next(b for b in self.feed(self.answers(access=20))["builds"] if b["id"] == "9")
+        self.assertEqual(rules.verdict(guest, ME)["turn"], "machine", "a Reporter cannot play it: another's decision")
+        f = next(b for b in got["builds"] if b["id"] == "7")
+        self.assertEqual((f["started_by"], rules.verdict(f, ME, ["OPS-1-fix"])["turn"]), ("you", "mine"))  # CI-5, CI-6
+
+    def test_one_project_i_cannot_read_is_not_all(self):  # SRC-10
+        from unittest import mock
+        from mycenter.services import connections
+
+        def get(conf, path, timeout=30):
+            if "closed" in path:
+                raise RuntimeError("GitLab 404: 404 Project Not Found")
+            return {"username": "you"} if path.endswith("/user") else [self.pipe()] if "username=" in path else {}
+        with mock.patch.object(connections.gitlab, "get", get):
+            got = gitlab.ADAPTER.builds({"url": ""}, [], [("acme/closed", "x"), (self.P, "OPS-1-fix")])
+            self.assertEqual({b["project"] for b in got["builds"]}, {self.P})
+            with self.assertRaises(RuntimeError):
+                gitlab.ADAPTER.builds({"url": ""}, [], [("acme/closed", "x")])
+
+    def test_no_project_of_mine_no_request(self):  # bounded: nothing to read, nothing read
+        self.assertEqual(self.feed({}, repos=()), {"me": "", "builds": []})
+
+    def test_the_shared_branches_last_two_are_read(self):  # CI-6, CI-12
+        asked = []
+        from unittest import mock
+        from mycenter.services import connections
+
+        def get(conf, path, timeout=30):
+            asked.append(path)
+            return self.answers({"ref=OPS-1-fix": [self.pipe(ref="release-2")]}).get(path, [])
+        with mock.patch.object(connections.gitlab, "get", get):
+            gitlab.ADAPTER.builds({"url": "", "shared_branches": ["release-*"]}, [], [(self.P, "OPS-1-fix")])
+        self.assertIn(gitlab.path_branch(self.P, "main", 2), asked)
+
+    def test_playing_reads_the_jobs_again_and_plays_what_holds_the_pipeline(self):  # CI-10
+        from unittest import mock
+        from mycenter.services import connections
+        sent = []
+        jobs = self.answers()["pipelines/9/jobs?scope[]=manual"]
+        with mock.patch.object(connections.gitlab, "get", lambda conf, path, timeout=30: jobs), \
+                mock.patch.object(connections.gitlab, "post", lambda conf, path, timeout=30: sent.append(path)):
+            gitlab.ADAPTER.approve({"url": ""}, "9", self.P)
+        self.assertEqual(sent, [gitlab.path_play(self.P, "91")], "the job that holds it, not the optional one")
+        with mock.patch.object(connections.gitlab, "get", lambda conf, path, timeout=30: []):
+            with self.assertRaises(RuntimeError):
+                gitlab.ADAPTER.approve({"url": ""}, "9", self.P)
+
+    def test_a_log_without_the_runners_marks_up_to_the_failure(self):  # CI-11
+        log = ("section_start:1700000000:step_script\r\x1b[0K$ make test\r\nFAIL x\nsection_end:1700000001:step_script\r\x1b[0K"
+               "\x1b[31;1mERROR: Job failed: exit code 1\x1b[0;m\nsection_start:1700000002:cleanup\r\x1b[0KCleaning up\n")
+        out = gitlab.to_error(ci.ANSI.sub("", gitlab.plain(log)))
+        self.assertEqual(out.splitlines(), ["$ make test", "FAIL x", "ERROR: Job failed: exit code 1"])
+
+    def test_a_sessions_project_is_found_by_its_remote(self):  # CI-5
+        from unittest import mock
+        from mycenter.sessions import links
+        srcs = [{"url": "https://gitlab.example.com"}, {"url": "https://git.example.org/gitlab/"}]
+        with mock.patch.object(links.cfgmod, "sources", lambda kind, cfg=None: srcs if kind == "gitlab" else []):
+            for url, path in (("https://gitlab.example.com/acme/platform/infra.git", "acme/platform/infra"),
+                              ("git@gitlab.example.com:acme/infra.git", "acme/infra"),
+                              ("ssh://git@gitlab.example.com:2222/acme/sub/x.git", "acme/sub/x"),
+                              ("https://git.example.org/gitlab/team/app", "team/app")):
+                g = links.gitlab_of(url)
+                self.assertEqual((g or {}).get("path"), path, url)
+            self.assertEqual(links.gitlab_of("https://gitlab.example.com/acme/platform/infra.git")["owner"], "acme/platform")
+            self.assertIsNone(links.gitlab_of("https://github.com/acme/app.git"))
+            self.assertIsNone(links.gitlab_of("https://gitlab.com/acme/app.git"), "gitlab.com only when it is set up")
+
+    def test_two_cis_on_one_host_keep_their_rows_apart(self):  # CI-2: a row is approved by its own CI
+        from unittest import mock
+        from mycenter.sources import builds
+        conns = [("gitlab", {"url": "http://127.0.0.1:9/gl"}), ("teamcity", {"url": "http://127.0.0.1:9/tc"})]
+        row = {"id": "127.0.0.1:9:Acme_Deploy:main", "src": "teamcity", "state": "decide", "sig": "5", "where": "",
+               "decision": {"can": True}, "why": {}}
+        done = []
+        with mock.patch.object(builds, "connections", lambda: conns), mock.patch.dict(builds._state, items=[row]), \
+                mock.patch.object(builds.ADAPTERS["teamcity"], "approve", lambda c, i, p="": done.append(("teamcity", c["url"]))), \
+                mock.patch.object(builds.ADAPTERS["gitlab"], "approve", lambda c, i, p="": done.append(("gitlab", c["url"]))), \
+                mock.patch.object(builds, "refresh_soon", lambda: None):
+            builds.approve(row["id"], "5")
+        self.assertEqual(done, [("teamcity", "http://127.0.0.1:9/tc")])
+
+
 class PullRequestChecks(unittest.TestCase):
     """CI-9: a pull request's checks are builds on its head commit; a build that is one is shown in the PR's row."""
 
@@ -331,14 +467,14 @@ class FixIt(unittest.TestCase):
         made = {}
         item = {"id": "github:acme/app/build.yml:PAY-1-fix", "src": "github", "where": "acme/app", "branch": "PAY-1-fix",
                 "key": "PAY-1", "title": "Build", "conf": "Build", "url": "u", "sessions": []}
-        with mock.patch.object(builds, "details", lambda i: {}), mock.patch.object(asks.repos, "clone_of", lambda r: "/src/app" if r == "acme/app" else None), \
+        with mock.patch.object(builds, "details", lambda i: {}), mock.patch.object(asks.repos, "clone_of", lambda r, host="gh": "/src/app" if r == "acme/app" and host == "gh" else None), \
                 mock.patch.object(asks.repos, "work_dir", lambda **kw: made.update(kw) or "/places/PAY-1/app"), \
                 mock.patch.object(asks.links, "repo_of", lambda d: {"host": "gh"}), mock.patch.object(asks.actions, "in_app", lambda: False), \
                 mock.patch.object(asks.actions, "launch", lambda cwd, name=None, prompt=None, **kw: made.update(cwd=cwd, prompt=prompt) or "new-sid"):
             r = asks.build_fix(item, "en")
         self.assertEqual((r, made["clone"], made["branch"], made["cwd"]), ({"result": "created", "sid": "new-sid"}, "/src/app", "PAY-1-fix", "/places/PAY-1/app"))
         self.assertIn("PAY-1-fix", made["prompt"])
-        with mock.patch.object(builds, "details", lambda i: {}), mock.patch.object(asks.repos, "clone_of", lambda r: None):
+        with mock.patch.object(builds, "details", lambda i: {}), mock.patch.object(asks.repos, "clone_of", lambda r, host="gh": None):
             self.assertEqual(asks.build_fix({**item, "branch": "main", "why": {"shared": True}}, "en")["result"], "choose_dir")
 
 

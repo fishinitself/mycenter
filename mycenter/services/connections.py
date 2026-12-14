@@ -214,6 +214,54 @@ class TeamCity(Connection):
         return {"ok": True, "detail": version + " · " + who}
 
 
+class GitLab(Connection):
+    """GitLab, gitlab.com or a server of one's own, over its REST API with a personal access token given as a reference
+    ($NAME, keychain:NAME: the config holds no secret). read_api reads; playing a manual job (CI-10) needs api."""
+    kind = "gitlab"
+
+    @staticmethod
+    def base(conf):
+        return (conf.get("url") or "https://gitlab.com").rstrip("/")
+
+    def call(self, conf, path, method="GET", timeout=30):
+        """The answer's text for a path under the server (/api/v4/...); RuntimeError with GitLab's words when it refuses."""
+        headers = {"Accept": "application/json"}
+        token = config.secret(conf.get("token") or "")
+        if token:
+            headers["PRIVATE-TOKEN"] = token
+        req = urllib.request.Request(self.base(conf) + path, headers=headers, method=method,
+                                     data=b"" if method == "POST" else None)
+        try:
+            with urllib.request.urlopen(req, timeout=timeout) as r:
+                return r.read().decode("utf-8", "replace")
+        except urllib.error.HTTPError as e:
+            body = e.read().decode("utf-8", "replace")
+            try:
+                d = json.loads(body)
+                words = d.get("message") or d.get("error_description") or d.get("error") or body
+            except ValueError:
+                words = body
+            raise RuntimeError(f"GitLab {e.code}: {str(words)[:160]}") from None
+
+    def get(self, conf, path, timeout=30):
+        out = self.call(conf, path, timeout=timeout)
+        return json.loads(out) if out.strip() else {}
+
+    def text(self, conf, path, timeout=30):
+        """A text answer (a job's log)."""
+        return self.call(conf, path, timeout=timeout)
+
+    def post(self, conf, path, timeout=30):
+        """A POST with no body (CI-10: playing a manual job, on the user's confirmed click only)."""
+        out = self.call(conf, path, "POST", timeout)
+        return json.loads(out) if out.strip() else {}
+
+    def check(self, conf):
+        v = self.get(conf, "/api/v4/version", timeout=20)  # it needs a valid token
+        u = self.get(conf, "/api/v4/user", timeout=20)
+        return {"ok": True, "detail": f"GitLab {v.get('version') or ''} · {u.get('username') or ''}".strip(" ·")}
+
+
 class Exchange(Connection):
     """Exchange Web Services. Requests go through curl (it speaks NTLM); the credentials reach curl through its config
     on stdin, never the command line."""
@@ -412,9 +460,9 @@ class ClaudeCLI:
 
 claude = ClaudeCLI()
 
-github, jira, bitbucket, teamcity = GitHub(), Jira(), Bitbucket(), TeamCity()
+github, jira, bitbucket, teamcity, gitlab = GitHub(), Jira(), Bitbucket(), TeamCity(), GitLab()
 exchange, gmail, ical, slack, linear = Exchange(), Gmail(), ICal(), Slack(), Linear()
-KINDS: dict[str, Connection] = {c.kind: c for c in (jira, bitbucket, github, teamcity, exchange, gmail, ical, slack, linear)}
+KINDS: dict[str, Connection] = {c.kind: c for c in (jira, bitbucket, github, teamcity, gitlab, exchange, gmail, ical, slack, linear)}
 
 
 def get(kind):

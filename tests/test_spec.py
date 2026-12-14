@@ -21,7 +21,7 @@ NOT_COVERED = {
     "RAD-10c": "how the page draws the strip: checked by screenshots",
     "MAIL-3": "a mail as a row of the strip is any row (RAD-7, RAD-8); task_mail is the model check's new_task (RAD-4)",
     "MAIL-5": "a mail's menu and its session mark are any row's (RAD-7 \"In work\", RAD-11c)",
-    **{f"CI-{i}": "written with #178; its code comes with #179 (approve), #181 (checks), #182 (Fix it), the settings PR, #180 (polling of a second CI)" for i in (12, 14)},
+    "CI-14": "written with #178: the cards' chains as builds come later (gap G41)",
     "SEC-4": "the consent before other people's text goes to the model comes with #203 (gap G42)",
     "SEC-8": "cleaning the old hand-off prompts comes with #205 (gap G42)",
     "SEC-13": "the privacy text comes with #204 (gap G42)",

@@ -1,6 +1,7 @@
 """DEMO-6, DEMO-9: the demo's sources: one stdlib HTTP server that plays Jira (under /jira), Bitbucket Server (under
 /bb), Exchange Web Services (/ews/exchange.asmx: the inbox and the work calendar) and an iCal calendar (/calendar.ics:
-a personal one) for the board, from the scenario's "jira", "bitbucket", "mail" and "calendar" (demo/scenario.json).
+a personal one) and GitLab (under /gl: its pipelines, CI-1) for the board, from the scenario's "jira", "bitbucket",
+"mail", "calendar" and "gitlab" (demo/scenario.json).
 
 It answers in the shapes the board reads (the same parsers as for the real systems), with the world's times fixed when
 it starts. A search is not a JQL engine: it knows the parts the board asks with (my issues, unresolved, a sprint, keys)."""
@@ -27,6 +28,8 @@ class World:
         self.jira = sc.get("jira", {})
         self.prs = sc.get("bitbucket", {}).get("prs", [])
         self.me = self.jira.get("me", "you")
+        self.gl = sc.get("gitlab", {})
+        self.played: set = set()  # CI-10: the manual jobs the user played (GitLab keeps it; the demo, while it runs)
 
     def t(self, rel):
         return when(rel, self.now)
@@ -174,6 +177,102 @@ class World:
                                                       for j, r in enumerate(c.get("replies", []))]}})
             return {"values": acts, "isLastPage": True}
         return self.pr(p)
+
+    # ---- GitLab (CI-1, CI-7, CI-11): one project's pipelines by branch, newest first; a "prev" is the status of the
+    # pipeline before it; a "manual" one waits at its manual jobs until the user plays them (CI-10)
+    def gl_time(self, t):
+        return time.strftime("%Y-%m-%dT%H:%M:%S.000Z", time.gmtime(t))
+
+    def gl_all(self):
+        out, n = [], 9000
+        for k, (br, chain) in enumerate(self.gl.get("pipelines", {}).items()):
+            for i, p in enumerate(chain):
+                if p.get("prev"):
+                    n += 1
+                    out.append(self.gl_one(n, br, p, k, i, prev=True))
+            for i, p in enumerate(chain):
+                n += 1
+                out.append(self.gl_one(n, br, p, k, i))
+        return sorted(out, key=lambda p: -p["id"])
+
+    def gl_one(self, pid, br, p, k, i, prev=False):
+        t0 = self.now - 3600 * (k + 1) - 600 * i - (86400 if prev else 0)
+        st = p["prev"] if prev else p.get("status", "success")
+        if st == "manual" and pid * 10 + 2 in self.played:
+            st = "running"
+        proj = self.gl.get("project", "acme/none")
+        return {"id": pid, "iid": pid - 8900, "project_id": 77, "sha": hashlib.sha1(f"{br}{pid}".encode()).hexdigest(),
+                "ref": br, "status": st, "source": "push" if not prev and st != "manual" else "web", "name": None,
+                "created_at": self.gl_time(t0), "updated_at": self.gl_time(t0 + 300),
+                "web_url": f"{self.base}/gl/{proj}/-/pipelines/{pid}", "_by": p.get("by") or "you",
+                "_failed": [] if prev else p.get("failed", []), "_manual": [] if prev else p.get("manual", [])}
+
+    def gl_jobs(self, p, scope):
+        proj = self.gl.get("project", "acme/none")
+        url = lambda j: f"{self.base}/gl/{proj}/-/jobs/{j}"
+        if scope == "manual" and p["status"] == "manual":
+            return [{"id": p["id"] * 10 + 2, "name": j["name"], "stage": j.get("stage", "deploy"), "status": "manual",
+                     "allow_failure": False, "failure_reason": None, "web_url": url(p["id"] * 10 + 2)} for j in p["_manual"][:1]]
+        if scope == "failed" and p["status"] == "failed":
+            return [{"id": p["id"] * 10 + 1 + k, "name": j["name"], "stage": j.get("stage", "test"), "status": "failed",
+                     "allow_failure": False, "failure_reason": "script_failure", "web_url": url(p["id"] * 10 + 1 + k)}
+                    for k, j in enumerate(p["_failed"])]
+        return []
+
+    def gl_get(self, path, qs):
+        proj = self.gl.get("project", "acme/none")
+        if path == "/api/v4/user":
+            return {"id": 1, "username": self.me, "name": self.people.get(self.me, self.me)}
+        if path == "/api/v4/version":
+            return {"version": "18.6.1", "revision": "demo"}
+        m = re.fullmatch(r"/api/v4/projects/([^/]+)(/.*)?", path)
+        if not m or urllib.parse.unquote(m[1]) != proj:
+            return None
+        rest, all_ = m[2] or "", self.gl_all()
+        if not rest:
+            return {"id": 77, "path_with_namespace": proj, "default_branch": self.gl.get("default", "main"),
+                    "web_url": f"{self.base}/gl/{proj}",
+                    "permissions": {"project_access": {"access_level": self.gl.get("access", 30)}, "group_access": None}}
+        if rest == "/pipelines":
+            got = all_
+            if "username" in qs:
+                got = [p for p in got if p["_by"] == qs["username"]]
+            if "ref" in qs:
+                got = [p for p in got if p["ref"] == qs["ref"]]
+            if "status" in qs:
+                got = [p for p in got if p["status"] == qs["status"]]
+            return [{k: v for k, v in p.items() if not k.startswith("_")} for p in got[:int(qs.get("per_page", 20))]]
+        m = re.fullmatch(r"/pipelines/(\d+)/(jobs|test_report)", rest)
+        p = next((x for x in all_ if m and x["id"] == int(m[1])), None)
+        if m and m[2] == "jobs":
+            return self.gl_jobs(p, qs.get("scope[]", "")) if p else []
+        if m:
+            fails = [{"status": "failed", "name": t["name"], "classname": t.get("class", ""), "system_output": t.get("output", "")}
+                     for j in (p or {}).get("_failed", []) for t in j.get("tests", [])]
+            return {"total_count": len(fails) + 12, "failed_count": len(fails),
+                    "test_suites": [{"name": "unit", "total_count": len(fails) + 12, "failed_count": len(fails), "test_cases": fails}]}
+        return None
+
+    def gl_trace(self, path):
+        m = re.fullmatch(r"/api/v4/projects/[^/]+/jobs/(\d+)/trace", path)
+        if not m:
+            return None
+        p = next((x for x in self.gl_all() if x["id"] == int(m[1]) // 10), None)
+        j = ((p or {}).get("_failed") or [{}])[0]
+        return ("\x1b[0KRunning with gitlab-runner 18.6.0\nsection_start:1700000000:step_script\r\x1b[0K\x1b[0K\x1b[36;1m"
+                "Executing \"step_script\" stage of the job script\x1b[0;m\n" + "\n".join(j.get("log", ["make test", "FAIL"]))
+                + "\nsection_end:1700000060:step_script\r\x1b[0K\x1b[31;1mERROR: Job failed: exit code 1\n\x1b[0;m\n")
+
+    def gl_post(self, path):
+        """CI-10: playing a manual job the user may play."""
+        m = re.fullmatch(r"/api/v4/projects/[^/]+/jobs/(\d+)/play", path)
+        if not m or self.gl.get("access", 30) < 30:
+            return None
+        p = next((x for x in self.gl_all() if x["id"] == int(m[1]) // 10 and x["status"] == "manual"), None)
+        if not p:
+            return None
+        self.played.add(int(m[1]))
+        return {"id": int(m[1]), "status": "pending"}
 
     # ---- Exchange (EWS): the answers are XML the board reads by its tags
     def mailbox(self, name, addr=None):
@@ -339,6 +438,19 @@ def serve(sc, now, port, host="127.0.0.1"):
             qs = dict(urllib.parse.parse_qsl(u.query))
             if u.path.startswith("/slack/api/"):
                 return self.answer(json.dumps(world.slack(u.path[len("/slack/api/"):], qs)).encode())
+            if u.path.startswith("/gl/"):
+                gp = u.path[3:]
+                trace = world.gl_trace(gp)
+                if trace is not None:
+                    return self.answer(trace.encode(), "text/plain; charset=utf-8")
+                d = world.gl_get(gp, qs)
+                if d is None:
+                    self.send_response(404)
+                    self.send_header("Content-Type", "application/json")
+                    self.end_headers()
+                    self.wfile.write(b'{"message": "404 Not found"}')
+                    return
+                return self.answer(json.dumps(d).encode())
             if u.path == "/calendar.ics":
                 body, ctype = world.ics().encode(), "text/calendar; charset=utf-8"
             else:
@@ -363,6 +475,15 @@ def serve(sc, now, port, host="127.0.0.1"):
             path = urllib.parse.urlsplit(self.path).path
             if path.startswith("/slack/api/"):
                 return self.answer(json.dumps(world.slack(path[len("/slack/api/"):], dict(urllib.parse.parse_qsl(body)))).encode())
+            if path.startswith("/gl/"):
+                d = world.gl_post(path[3:])
+                if d is None:
+                    self.send_response(403)
+                    self.send_header("Content-Type", "application/json")
+                    self.end_headers()
+                    self.wfile.write(b'{"message": "403 Forbidden"}')
+                    return
+                return self.answer(json.dumps(d).encode())
             if path == "/linear/graphql":
                 return self.answer(json.dumps(world.linear((json.loads(body or "{}") or {}).get("query", ""))).encode())
             if path != "/ews/exchange.asmx":

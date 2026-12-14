@@ -50,6 +50,12 @@
     "url": "https://teamcity.example.com",
     "cli": "teamcity"
   },
+  "gitlab": [
+    {
+      "url": "https://gitlab.example.com",
+      "token": "keychain:mycenter-gitlab"
+    }
+  ],
   "exchange": {
     "ews_url": "https://mail.example.com/EWS/Exchange.asmx",
     "auth": "ntlm",

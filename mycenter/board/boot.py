@@ -39,6 +39,19 @@ def session_repos():
     return out
 
 
+def session_projects():
+    """CI-5: (a GitLab server's URL, the project's path, branch) of my sessions, in the order of session_branches."""
+    from mycenter.sessions import fit, links
+    entries, live = fit.known(base.INDEX)
+    now, out = time.time(), []
+    for e in sorted(entries, key=lambda e: (e.id not in live, -(e.mtime or 0))):
+        if e.cwd and (e.id in live or now - (e.mtime or 0) < builds.DAYS * 86400):
+            r = links.repo_of(e.cwd)
+            if r and r.get("host") == "gl" and (r["base"], r["path"], e.branch) not in out:
+                out.append((r["base"], r["path"], e.branch))
+    return out
+
+
 def start():
     """The first index of the transcripts, then the workers and the feeds; then the board answers every call."""
     print("indexing transcripts…", flush=True)
@@ -52,6 +65,6 @@ def start():
     threading.Thread(target=checks.worker, daemon=True).start()  # RAD-4: the model check of the Radar's candidates
     threading.Thread(target=recaps.worker, daemon=True).start()  # REC-1: the sessions' recaps
     mail.on_signal.update(pr=prs.refresh_soon, jira=lists.refresh_soon)  # a notification mail = poll that source now
-    builds.BRANCHES, builds.REPOS = session_branches, session_repos  # CI-5: the builds feed reads the branches of my sessions
+    builds.BRANCHES, builds.REPOS, builds.PROJECTS = session_branches, session_repos, session_projects  # CI-5: the builds feed reads the branches of my sessions
     feed.start_all()  # PRs, Jira news, mail, the calendar
     READY.set()

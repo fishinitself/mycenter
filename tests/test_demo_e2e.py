@@ -111,6 +111,17 @@ class Demo(unittest.TestCase):
                 self.assertTrue(x["url"].startswith(mock), x)
         self.assertTrue(cfg["bitbucket"]["url"].startswith(mock))
         self.assertTrue(cfg["github"]["cli"].startswith(self.dir))
+        for x in cfg.get("gitlab") or []:
+            self.assertTrue(x["url"].startswith(mock), x)
+
+    def test_gitlab_pipelines(self):  # CI-6, CI-7 on GitLab: a failed pipeline of my branch, one at a manual job I may play
+        def gl(s=None):
+            d = self.get("/api/feed/builds")
+            return {i["branch"]: (i["group"], i["state"]) for i in d.get("items", []) if i.get("src") == "gitlab"}
+        end = time.time() + 90
+        while time.time() < end and len(gl()) < 2:
+            time.sleep(2)
+        self.assertEqual(gl(), {"OPS-81-timeout-alert": ("me", "failed"), "main": ("me", "decide")})
 
 
 if __name__ == "__main__":

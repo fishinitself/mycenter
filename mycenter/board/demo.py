@@ -73,10 +73,11 @@ def project_dir(claude, cwd):
 
 def sources(mock, sc, root):
     """DEMO-6, DEMO-8: the demo's sources, in the board's config: its own server (mock: its base URL) and its own gh and
-    teamcity (root/bin), never the user's (DEMO-7)."""
+    teamcity (root/bin), never the user's (DEMO-7). Its GitLab is its own server's too (under /gl)."""
     me = sc.get("jira", {}).get("me", "you")
     return {"github": {"cli": os.path.join(root, "bin", "gh")},
             "teamcity": [{"url": mock + "/tc", "cli": os.path.join(root, "bin", "teamcity")}],
+            "gitlab": [{"url": mock + "/gl", "token": "demo"}] if sc.get("gitlab") else None,
             "jira": [{"url": mock + "/jira", "user": me, "password": "demo"}],
             "bitbucket": {"url": mock + "/bb", "user": me, "password": "demo"},
             "ical": [{"url": mock + "/calendar.ics", "name": "Personal", "email": f"{me}@acme.example"}],
@@ -129,7 +130,7 @@ def build(root, pids, scenario=SCENARIO, now=None, home=None, mock=""):
     for s in sc["sessions"]:
         cwd = os.path.join(home, sc.get("home", "work"), s.get("repo") or "project")
         if s.get("live") and s.get("repo") in repos and not os.path.isdir(os.path.join(cwd, ".git")):
-            clone(cwd, repos[s["repo"]].replace("{bitbucket}", mock + "/bb"))
+            clone(cwd, repos[s["repo"]].replace("{bitbucket}", mock + "/bb").replace("{gitlab}", mock + "/gl"))
         recs, text_ts, prompt = transcript(s, cwd, now, mock)
         d = project_dir(claude, cwd)
         os.makedirs(d, exist_ok=True)
@@ -229,3 +230,27 @@ def gh_requests(sc):
     fix = [("fix", github.path_jobs(a["repo"], "{run}")), ("fix", github.path_annotations(a["repo"], "{job}")),
            ("fix", github.path_job_log(a["repo"], "{job}"))] if failed else []  # CI-11: a failed run ({run}), its failed job
     return [("builds", p) for p in reqs] + fix + ([("approve", github.path_pending(a["repo"], "{id}"))] if waits else [])
+
+
+def gl_live_projects(sc):
+    """CI-5: (GitLab project path, branch) of the demo's live sessions in the project of its pipelines, as the board gives
+    them to the builds feed."""
+    g = sc.get("gitlab") or {}
+    url = sc.get("repos", {})
+    return list(dict.fromkeys((g["project"], s["branch"]) for s in sc["sessions"] if s.get("live") and s.get("branch")
+                              and g.get("project") and url.get(s.get("repo"), "").removesuffix(".git").endswith("/" + g["project"])))
+
+
+def gl_requests(sc):
+    """DEMO-12: every request the board sends to the demo's GitLab (as the user "you"), Fix it's ("{pipeline}": a failed
+    pipeline's, "{job}": its failed job's, CI-11) and the play of a manual job ("{job}", CI-10)."""
+    from mycenter.sources.ci import gitlab
+    g = sc.get("gitlab") or {}
+    if not g:
+        return []
+    pipes = [p for ch in g["pipelines"].values() for p in ch]
+    manual = [f"{g['project']}/{{pipeline}}"] if any(p.get("status") == "manual" for p in pipes) else []
+    reqs = gitlab.GitLabCI().requests({}, [], me="you", repos=gl_live_projects(sc), default=g.get("default", "main"), manual=manual)
+    fix = [("fix", gitlab.path_jobs(g["project"], "{pipeline}", "failed")), ("fix", gitlab.path_test_report(g["project"], "{pipeline}")),
+           ("fix", gitlab.path_trace(g["project"], "{job}"))] if any(p.get("status") == "failed" for p in pipes) else []
+    return [("builds", p) for p in reqs] + fix + ([("approve", gitlab.path_play(g["project"], "{job}"))] if manual else [])

@@ -188,6 +188,36 @@
    "label": "fCiEmails",
    "hint": "h_ciEmails"
   },
+  "gitlab": {
+   "tab": "sources",
+   "readme": true
+  },
+  "gitlab[].url": {
+   "tab": "sources",
+   "label": "fUrl",
+   "hint": "h_glUrl"
+  },
+  "gitlab[].token": {
+   "tab": "sources",
+   "label": "fToken",
+   "hint": "h_glToken",
+   "required": true
+  },
+  "gitlab[].me": {
+   "tab": "sources",
+   "label": "fCiMe",
+   "hint": "h_glMe"
+  },
+  "gitlab[].me_emails": {
+   "tab": "sources",
+   "label": "fCiEmails",
+   "hint": "h_ciEmails"
+  },
+  "gitlab[].shared_branches": {
+   "tab": "sources",
+   "label": "fCiShared",
+   "hint": "h_ciShared"
+  },
   "gmail": {
    "tab": "sources",
    "readme": true

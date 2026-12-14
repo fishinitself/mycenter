@@ -11,7 +11,7 @@ from typing import Any, Callable, Dict, List
 from ..rules import builds as rules
 from ..settings import config as cfgmod, confgate
 from . import feed
-from .ci import ADAPTERS, github, teamcity  # noqa: F401  each registers its adapter
+from .ci import ADAPTERS, github, gitlab, teamcity  # noqa: F401  each registers its adapter
 
 GROUPS = ["me", "machine", "done"]
 DAYS = 7  # a build older than this is not shown
@@ -23,6 +23,18 @@ _state: Dict[str, Any] = {"items": [], "ts": 0, "errors": []}
 
 BRANCHES: Callable[[], List[str]] = lambda: []  # CI-5: the branches of my sessions; the board sets it (boot.py), not a source
 REPOS: Callable[[], List[tuple]] = lambda: []  # (GitHub "owner/name", branch) of my sessions, the same way
+PROJECTS: Callable[[], List[tuple]] = lambda: []  # (a GitLab server's URL, the project's path, branch) of my sessions
+
+
+def repos_of(kind: str, conn: dict, repos: List[tuple], projects: List[tuple]) -> List[tuple]:
+    """The (repository, branch) of my sessions that live on this connection's server: GitHub's, a GitLab's."""
+    if kind == "github":
+        return repos
+    if kind == "gitlab":
+        from ..services import connections as conns
+        base = conns.gitlab.base(conn)
+        return [(p, br) for b, p, br in projects if b == base]
+    return []
 
 
 def connections() -> List[tuple]:
@@ -31,7 +43,7 @@ def connections() -> List[tuple]:
 
 
 def enabled() -> bool:
-    """On with a CI that has its own config (TeamCity), or with GitHub (on by default) once my sessions have a GitHub
+    """On with a CI that has its own config (TeamCity, GitLab), or with GitHub (on by default) once my sessions have a GitHub
     repository: a fresh board has no source of its own until one is set up (RAD-15)."""
     kinds = {k for k, _ in connections()}
     if kinds - {"github"}:
@@ -83,19 +95,18 @@ def poll():
     with _lock:
         prev = list(_state["items"])
     try:
-        branches = BRANCHES()
-        repos = REPOS()
+        branches, repos, projects = BRANCHES(), REPOS(), PROJECTS()
     except Exception:  # noqa: BLE001  the sessions' index not ready: no branch of mine yet
-        branches, repos = [], []
+        branches, repos, projects = [], [], []
     for kind, conn in connections():
         cid = cfgmod.instance_id(kind, conn)
         try:
-            got = ADAPTERS[kind].builds(conn, branches, repos)
+            got = ADAPTERS[kind].builds(conn, branches, repos_of(kind, conn, repos, projects))
             me = rules.me_names(got["me"], conn.get("me_emails") or [])
             items += items_of(got["builds"], me, branches, conn.get("shared_branches") or [], now)
         except Exception as e:  # SRC-10: a source's error stays its own; what it had stays
             errors.append(f"{kind} ({cid}): " + cfgmod.err_text(e))
-            items += [i for i in prev if i["id"].startswith(cid + ":")]
+            items += [i for i in prev if i["src"] == kind and i["id"].startswith(cid + ":")]
     with _lock:
         _state.update(items=items, ts=time.time(), errors=errors)
 
@@ -137,7 +148,7 @@ def approve(item_id: str, sig: str) -> dict:
         return {"error": "This build no longer waits for your approval"}
     for kind, conn in connections():
         cid = cfgmod.instance_id(kind, conn)
-        if item_id.startswith(cid + ":"):
+        if kind == it.get("src") and item_id.startswith(cid + ":"):  # two CIs may share a host (their ids, its name)
             ad = ADAPTERS[kind]
             if "approve" not in ad.capabilities:
                 return {"error": f"{kind} builds are not approved from the board"}
@@ -162,7 +173,7 @@ def details(item_id: str) -> Dict[str, Any]:
     if not it or it.get("state") != "failed":
         return {}
     for kind, conn in connections():
-        if item_id.startswith(cfgmod.instance_id(kind, conn) + ":"):
+        if kind == it.get("src") and item_id.startswith(cfgmod.instance_id(kind, conn) + ":"):
             ad = ADAPTERS[kind]
             if "log" not in ad.capabilities and "tests" not in ad.capabilities:
                 return {}
