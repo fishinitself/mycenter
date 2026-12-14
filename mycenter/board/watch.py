@@ -2,6 +2,7 @@
 housekeeping of places."""
 import datetime, sys, time, traceback
 from ..sessions import actions, core, places, workspace
+from ..settings import config
 from ..sources import lists, prs
 from . import base, power, sessionops
 
@@ -31,7 +32,11 @@ def activity():
 
 
 def housekeep_once():
-    """S-13 now: the places nobody worked in for workspace.housekeeping_days, with nothing to lose, are removed."""
+    """S-13 now: the places nobody worked in for workspace.housekeeping_days, with nothing to lose, are removed; and
+    what the board left in its data directory that is no longer needed (SEC-8)."""
+    gone = config.clean_leftovers()
+    if gone:
+        print(time.strftime("%H:%M:%S"), f"housekeeping removed {len(gone)} old files of the board's", file=sys.stderr, flush=True)
     live, last = activity()
     r = places.housekeep(int(workspace.settings().get("housekeeping_days") or 0), live, last)
     if r["removed"]:
