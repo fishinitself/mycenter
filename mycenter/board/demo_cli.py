@@ -347,7 +347,7 @@ class TC:
             if not b:
                 return "", 1
             name = b["buildType"]["name"]
-            return "\n".join([f"[08:01:12] : Step 1/1: run (Command Line)", "[08:01:13] :  [Step 1/1] Running tests",
+            return "\n".join(["[08:01:12] : Step 1/1: run (Command Line)", "[08:01:13] :  [Step 1/1] Running tests",
                               "[08:01:40] :  [Step 1/1] RefundServiceTest > refundTwiceReturnsSameResult FAILED",
                               "[08:01:40] :  [Step 1/1]     expected: 409 but was: 200",
                               "[08:01:41] :  [Step 1/1] Tests failed: 3 (3 new), passed: 120",
