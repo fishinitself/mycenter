@@ -129,6 +129,9 @@ The promises are the SEC-* rules in [rules.md](rules.md#security-and-privacy); t
   - A literal password in the config is allowed for the user, but never shown to Claude and never accepted from Claude.
   - The data directory and every file in it are readable by the user only (0700/0600, SEC-7): the board writes its
     files through `config.private_open`, and the server narrows what an older version left wider when it starts.
+- **The board's own model calls** (`connections.ClaudeCLI`, SEC-2, SEC-5): `claude -p` with no built-in tools
+  (`--tools ""`), none of the user's MCP servers (`--strict-mcp-config`), nothing kept; the prompt goes on stdin, so it
+  is not in the process list nor in an error that names the command.
 - **Claude never sees the raw config.**
   - `/api/cc/*` replies are scrubbed of every literal secret.
   - The guard hook blocks direct reads.

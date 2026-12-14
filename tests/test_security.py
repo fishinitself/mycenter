@@ -29,9 +29,26 @@ class ModelCalls(unittest.TestCase):
     """SEC-2: every call to the model is one of five named ones, with no tools and no session kept."""
 
     def test_no_tools_and_nothing_kept(self):
-        a = connections.claude.args("hello", "haiku")
-        self.assertEqual(a[a.index("--tools") + 1], "")
+        a = connections.claude.args("haiku")
+        self.assertEqual(a[a.index("--tools") + 1], "")  # no built-in tools
+        self.assertIn("--strict-mcp-config", a)          # and none of the user's MCP servers (no --mcp-config given)
+        self.assertNotIn("--mcp-config", a)
         self.assertIn("--no-session-persistence", a)
+
+    def test_the_prompt_on_stdin(self):
+        """SEC-5: the prompt is claude's standard input, not an argument: not in ps, nor in an error that names the
+        command (a timeout's message does)."""
+        prompt = "Mail from Ann: the vault password is hunter2"
+        run = mock.Mock(return_value=mock.Mock(returncode=0, stdout='{"result": "ok"}', stderr=""))
+        with mock.patch.object(connections.subprocess, "run", run):
+            self.assertEqual(connections.claude.ask(prompt, "haiku", 30)[0], "ok")
+        args, kw = run.call_args
+        self.assertFalse(any("hunter2" in a for a in args[0]))
+        self.assertEqual(kw["input"], prompt)
+        late = mock.Mock(side_effect=lambda cmd, **kw: (_ for _ in ()).throw(connections.subprocess.TimeoutExpired(cmd, 30)))
+        with mock.patch.object(connections.subprocess, "run", late), self.assertRaises(connections.subprocess.TimeoutExpired) as cm:
+            connections.claude.ask(prompt, "haiku", 30)
+        self.assertNotIn("hunter2", str(cm.exception))
 
     def test_the_calls_are_the_named_ones(self):
         """Each use of claude.ask names its purpose with a literal, and the purposes are the five of the rule."""

@@ -381,20 +381,21 @@ class ClaudeCLI:
         """The board may run under a Claude Code session (the plugin starts it): a nested claude must not think it is one."""
         return {k: v for k, v in os.environ.items() if k != "CLAUDECODE" and not k.startswith("CLAUDE_CODE_")}  # CLAUDE_CONFIG_DIR stays
 
-    def args(self, text, model, fork_of=None, own_settings=True):
-        """The command: no tools (it only writes), nothing kept; fork_of: a session whose conversation it starts from;
-        own_settings=False: none of the user's CLAUDE.md, memory or plugins (cheaper when they are not needed)."""
+    def args(self, model, fork_of=None, own_settings=True):
+        """The command (SEC-2): no tools, neither the built-in ones nor the user's MCP servers (it only writes), nothing
+        kept; fork_of: a session whose conversation it starts from; own_settings=False: none of the user's CLAUDE.md,
+        memory or plugins (cheaper when they are not needed). The prompt is not in it: it goes on stdin (SEC-5)."""
         exe = os.environ.get("MYCENTER_CLAUDE_CLI") or "claude"  # DEMO-4: the demo's stand-in, which asks no model
         return ([exe, "-p", "--model", model] + (["--resume", fork_of, "--fork-session"] if fork_of else [])
                 + ([] if own_settings else ["--setting-sources", ""])
-                + ["--no-session-persistence", "--tools", "", "--output-format", "json", text])
+                + ["--strict-mcp-config", "--no-session-persistence", "--tools", "", "--output-format", "json"])
 
     def ask(self, text, model, timeout, fork_of=None, own_settings=True, cwd=None, purpose=None):
         """-> (the answer, its cost in USD). RuntimeError with claude's own last line when it fails or says nothing;
         OSError when there is no claude, subprocess.TimeoutExpired after timeout seconds. purpose: what the call is for,
         so its tokens and cost are counted under it (CFG-16)."""
-        r = subprocess.run(self.args(text, model, fork_of, own_settings), cwd=cwd, env=self.env(), capture_output=True, text=True,
-                           timeout=timeout, stdin=subprocess.DEVNULL)
+        r = subprocess.run(self.args(model, fork_of, own_settings), input=text, cwd=cwd, env=self.env(), capture_output=True,
+                           text=True, timeout=timeout)  # SEC-5: the prompt on stdin, never in the arguments
         d = json.loads(r.stdout or "{}") if r.returncode == 0 else {}
         if d.get("usage") or d.get("total_cost_usd"):  # CFG-16: a failed call that ran costs too
             try:

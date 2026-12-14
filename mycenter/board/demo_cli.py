@@ -388,8 +388,8 @@ class Claude:
     """DEMO-4: the demo's stand-in for claude -p: it asks no model. The note on closing a session (S-17) is made from
     what the board sends: the task, the recaps in time and what was next after the last; any other call has no answer."""
 
-    def run(self, args):
-        text = args[-1] if args else ""
+    def run(self, args, text=""):
+        """args: as the board gives them; text: the prompt, which the board sends on stdin (SEC-5)."""
         if "note about the whole session" not in text:
             return json.dumps({"is_error": True, "result": ""}), 1
         first = re.search(r"Its first prompt: (.*)", text)
@@ -405,7 +405,7 @@ def main(argv):
     with open(w["scenario"], encoding="utf-8") as f:
         sc = json.load(f)
     tool = GH(sc, w["now"], os.path.join(os.path.dirname(os.environ["MYCENTER_DEMO_WORLD"]), "gh-approved.json")) if argv[0] == "gh" else Claude() if argv[0] == "claude" else TC(sc, w["now"], w["mock"], os.path.join(os.path.dirname(os.environ["MYCENTER_DEMO_WORLD"]), "tc-approved.json"))
-    out, code = tool.run(argv[1:])
+    out, code = tool.run(argv[1:], sys.stdin.read()) if isinstance(tool, Claude) else tool.run(argv[1:])
     sys.stdout.write(out)
     if code:
         sys.stderr.write(f"{argv[0]} (MY CENTER demo): no answer for {' '.join(argv[1:3])[:80]}\n")

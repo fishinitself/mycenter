@@ -213,10 +213,10 @@ class Tools(unittest.TestCase):
         """DEMO-4: the demo's claude makes the closing note from the recaps it is sent, and answers nothing else."""
         from mycenter.board import demo_cli, recaps
         text = recaps.close_prompt("Review PR 221", [{"done": "Read the diff", "next": "comment"}, {"done": "Posted three findings", "next": "your OK"}], "", "English")
-        out, code = demo_cli.Claude().run(["-p", "--model", "haiku", text])
+        out, code = demo_cli.Claude().run(["-p", "--model", "haiku"], text)  # SEC-5: the prompt comes on stdin
         note = json.loads(json.loads(out)["result"])
         self.assertEqual((code, note["done"], note["left"]), (0, ["Read the diff", "Posted three findings"], "your OK"))
-        self.assertEqual(demo_cli.Claude().run(["-p", "--model", "haiku", "Recap these sessions"])[1], 1)
+        self.assertEqual(demo_cli.Claude().run(["-p", "--model", "haiku"], "Recap these sessions")[1], 1)
 
     def gql(self, query, **v):
         args = ["api", "graphql", "-f", "query=" + query] + [x for k, val in v.items() for x in ("-f", f"{k}={val}")]
