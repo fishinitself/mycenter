@@ -11,6 +11,8 @@ Requests, per repository of my sessions (at most MAX_REPOS; each has a recording
   my session branches  each branch's latest runs
   the default branch   the last two runs of each workflow I ran, there (CI-6: the latest and the one before it)
   waiting              the runs that wait, and for each its pending deployments: an approval I can give (CI-7)
+and, only on the user's click on Fix it (CI-11): the run's failed jobs and steps, their annotations (the errors the
+tools reported) and the end of the first failed job's log;
 and one that writes, only from the user's confirmed click on the board (CI-10):
   approve              POST .../actions/runs/{id}/pending_deployments, the environments I may approve
 """
@@ -18,7 +20,7 @@ import json, re, urllib.parse
 from typing import Any, Dict, List, Optional
 
 from ...services import connections
-from . import REQUIRED, Adapter, build, register
+from . import REQUIRED, Adapter, build, cut, register
 
 RUN = ("{id, name, path, head_branch, status, conclusion, event, html_url, run_started_at, created_at, updated_at, "
        "actor: {login: .actor.login}, triggering_actor: {login: .triggering_actor.login}, "
@@ -30,6 +32,21 @@ JQ_PENDING = "[.[] | {environment: {id: .environment.id, name: .environment.name
 COUNT_MINE, COUNT_BRANCH, COUNT_WAITING = 30, 20, 20
 MAX_REPOS, MAX_BRANCHES, MAX_WORKFLOWS = 10, 5, 10
 NOREPLY = re.compile(r"^(?:\d+\+)?([^@]+)@users\.noreply\.github\.com$", re.I)
+
+
+TIME = re.compile(r"^\d{4}-\d\d-\d\dT[\d:.]+Z ", re.M)
+
+
+def strip_times(log: str) -> str:
+    """A job's log without the byte-order mark and the time GitHub puts before each line."""
+    return TIME.sub("", log.lstrip("\ufeff"))
+
+
+def to_error(log: str) -> str:
+    """CI-11: a job's log up to its last error (GitHub writes "##[error]" there): what comes after is the job's clean-up."""
+    lines = log.splitlines()
+    last = max((i for i, x in enumerate(lines) if x.startswith("##[error]")), default=len(lines) - 1)
+    return "\n".join(lines[:last + 1])
 
 
 def _q(v: str) -> str:
@@ -60,6 +77,22 @@ def path_waiting(repo: str) -> str:
     return f"repos/{repo}/actions/runs?status=waiting&per_page={COUNT_WAITING}"
 
 
+def path_jobs(repo: str, run_id: str) -> str:
+    return f"repos/{repo}/actions/runs/{run_id}/jobs?filter=latest&per_page=30"
+
+
+def path_annotations(repo: str, job_id: str) -> str:
+    return f"repos/{repo}/check-runs/{job_id}/annotations?per_page=20"
+
+
+def path_job_log(repo: str, job_id: str) -> str:
+    return f"repos/{repo}/actions/jobs/{job_id}/logs"
+
+
+JQ_JOBS = "{jobs: [.jobs[] | {id, name, conclusion, html_url, steps: [.steps[]? | {name, conclusion}]}]}"
+JQ_ANNOTATIONS = "[.[] | {annotation_level, message, path, start_line}]"
+
+
 def path_pending(repo: str, run_id: str) -> str:
     return f"repos/{repo}/actions/runs/{run_id}/pending_deployments"
 
@@ -70,6 +103,12 @@ def jq_of(path: str) -> str:
         return JQ_ME
     if path.endswith("/pending_deployments"):
         return JQ_PENDING
+    if "/jobs?" in path:
+        return JQ_JOBS
+    if "/annotations" in path:
+        return JQ_ANNOTATIONS
+    if path.endswith("/logs"):
+        return ""  # text
     return JQ_RUNS if "/actions/" in path else JQ_REPO
 
 
@@ -118,10 +157,12 @@ def runs(answer: Optional[dict]) -> List[dict]:
 
 class GitHubActions(Adapter):
     kind = "github"
-    capabilities = REQUIRED | {"approve"}
+    capabilities = REQUIRED | {"approve", "log"}
 
     def _get(self, conn: dict, path: str) -> Any:
-        out = connections.github.rest(path, jq=jq_of(path), timeout=30, conf=conn)
+        out = connections.github.rest(path, jq=jq_of(path) or None, timeout=30, conf=conn)
+        if not jq_of(path):
+            return out or ""
         return json.loads(out) if out and out.strip() else {}
 
     def me(self, conn: dict) -> str:
@@ -190,6 +231,19 @@ class GitHubActions(Adapter):
             out += [path_branch(repo, b) for b in bs]
             out += [path_workflow(repo, c.rsplit("/", 1)[-1], default) for c in confs or [] if c.rsplit("/", 1)[0] == repo]
         return out
+
+    def details(self, conn: dict, build_id: str, project: str = "") -> Dict[str, Any]:
+        jobs = [j for j in (self._get(conn, path_jobs(project, build_id)) or {}).get("jobs") or []
+                if j.get("conclusion") in ("failure", "timed_out", "startup_failure")]
+        problems: List[str] = []
+        for j in jobs[:2]:
+            steps = [s["name"] for s in j.get("steps") or [] if s.get("conclusion") == "failure"]
+            problems += [f"{j['name']}: step {s} failed" for s in steps]
+            problems += [f"{a.get('path') or ''}:{a.get('start_line') or ''} {a.get('message') or ''}".strip()
+                         for a in self._get(conn, path_annotations(project, str(j["id"]))) or [] if a.get("annotation_level") == "failure"]
+        log = self._get(conn, path_job_log(project, str(jobs[0]["id"]))) if jobs else ""
+        return cut({"jobs": [{"name": j.get("name") or "", "url": j.get("html_url") or ""} for j in jobs], "problems": problems,
+                    "log": to_error(strip_times(log if isinstance(log, str) else ""))})
 
     def approve(self, conn: dict, build_id: str, project: str = "") -> None:
         """Approves the environments of the run that I may approve, read again now (CI-10: as it is, not as it was)."""

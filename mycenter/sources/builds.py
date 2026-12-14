@@ -154,6 +154,25 @@ def approve(item_id: str, sig: str) -> dict:
     return {"error": "This build's server is no longer in the config"}
 
 
+def details(item_id: str) -> Dict[str, Any]:
+    """CI-11: what failed in the build of a row, for Fix it, read now from its CI (empty when the CI cannot tell, or
+    the build did not fail)."""
+    with _lock:
+        it = next((i for i in _state["items"] if i["id"] == item_id), None)
+    if not it or it.get("state") != "failed":
+        return {}
+    for kind, conn in connections():
+        if item_id.startswith(cfgmod.instance_id(kind, conn) + ":"):
+            ad = ADAPTERS[kind]
+            if "log" not in ad.capabilities and "tests" not in ad.capabilities:
+                return {}
+            try:
+                return ad.details(conn, str(it["sig"]), it.get("where") or "")
+            except Exception:  # noqa: BLE001  Fix it goes on with the link alone
+                return {}
+    return {}
+
+
 def refresh_soon():
     FEED.refresh_soon()
 

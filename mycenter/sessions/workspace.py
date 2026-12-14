@@ -262,3 +262,22 @@ def ensure_worktree(clone, path, key, branch=None, host=None):
     if rc:
         raise UserError("worktree_failed", error=(err or out)[:300])
     return path
+
+
+def git_root(d):
+    """The main clone of the git repository a folder is in (a worktree's main clone), or None."""
+    d = os.path.realpath(d)
+    while d and d != os.path.dirname(d):
+        if os.path.exists(os.path.join(d, ".git")):
+            gf = os.path.join(d, ".git")
+            if os.path.isfile(gf):  # a worktree: its main clone
+                try:
+                    with open(gf) as f:
+                        m = re.search(r"gitdir:\s*(.+?)/\.git/worktrees/", f.read())
+                    if m:
+                        return m[1]
+                except OSError:
+                    pass
+            return d
+        d = os.path.dirname(d)
+    return None

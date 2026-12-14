@@ -6,13 +6,13 @@
  "answer": {
   "build": [
    {
-    "id": 14,
+    "id": 15,
     "buildTypeId": "Acme_Payments_20Integrationtests",
     "number": "2",
     "status": "SUCCESS",
     "state": "running",
     "composite": false,
-    "webUrl": "http://localhost:8111/buildConfiguration/Acme_Payments_20Integrationtests/14",
+    "webUrl": "http://localhost:8111/buildConfiguration/Acme_Payments_20Integrationtests/15",
     "buildType": {
      "name": "[2.0] Integration tests",
      "projectName": "Acme / Payments"
@@ -20,19 +20,19 @@
     "snapshot-dependencies": {
      "build": [
       {
-       "id": 13
+       "id": 14
       }
      ]
     }
    },
    {
-    "id": 13,
+    "id": 14,
     "buildTypeId": "Acme_Payments_10CompileUT",
     "number": "5",
     "status": "SUCCESS",
     "state": "finished",
     "composite": false,
-    "webUrl": "http://localhost:8111/buildConfiguration/Acme_Payments_10CompileUT/13",
+    "webUrl": "http://localhost:8111/buildConfiguration/Acme_Payments_10CompileUT/14",
     "buildType": {
      "name": "[1.0] Compile & UT",
      "projectName": "Acme / Payments"

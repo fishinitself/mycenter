@@ -9,6 +9,8 @@ Requests (each has a recording in tests/recorded/teamcity/, DEMO-12):
                       shared_branches that have builds: the latest and the one before it (CI-6)
   the queue           its first builds, for those that wait for an approval I can give (CI-7): TeamCity has no list
                       of them, and a build waiting for me may be anybody's on any branch
+and, only on the user's click on Fix it (CI-11): the build's problems, its failed tests and the end of its log
+(the CLI's "run log --tail");
 and one that writes, only from the user's confirmed click on the board (CI-10):
   approve             POST /app/rest/buildQueue/id:N/approve
 """
@@ -17,7 +19,7 @@ from typing import Any, Dict, List, Optional
 
 from ...services import connections
 from ...settings import config as cfgmod
-from . import REQUIRED, Adapter, build, register
+from . import REQUIRED, Adapter, build, cut, register
 
 FIELDS = ("build(id,number,status,state,buildTypeId,webUrl,branchName,defaultBranch,startDate,finishDate,statusText,"
           "buildType(name,projectName),triggered(type,user(username)),lastChanges(change(username,user(username))))")
@@ -50,6 +52,28 @@ def path_conf(conf: str, branch: Optional[str]) -> str:
 
 def path_queue() -> str:
     return f"/app/rest/buildQueue?locator=count:{COUNT_QUEUE}&fields={FIELDS_QUEUE}"
+
+
+def path_problems(build_id: str) -> str:
+    return f"/app/rest/problemOccurrences?locator=build:(id:{build_id}),count:20&fields=problemOccurrence(type,details)"
+
+
+def path_tests(build_id: str) -> str:
+    return f"/app/rest/testOccurrences?locator=build:(id:{build_id}),status:FAILURE,count:20&fields=testOccurrence(name,details)"
+
+
+LOG_TAIL = 200  # the log's last lines read: the failure is before the publishing and clean-up at its end (to_error)
+LOG_REQUEST = f"run log {{failed}} --tail {LOG_TAIL}"  # the CLI's command, as its recording names it (DEMO-12)
+
+
+FAILED_AT = re.compile(r"^Step .* failed$|Process exited with code [1-9]|Changed build status to failed|testFailed|Tests failed")
+
+
+def to_error(log: str) -> str:
+    """CI-11: a build's log up to its last line about the failure: what comes after is publishing and clean-up."""
+    lines = log.splitlines()
+    last = max((i for i, x in enumerate(lines) if FAILED_AT.search(x)), default=len(lines) - 1)
+    return "\n".join(lines[:last + 1])
 
 
 def path_approve(build_id: str) -> str:
@@ -104,7 +128,7 @@ def parse(answer: Optional[dict], conn: str) -> List[Dict[str, Any]]:
 
 class TeamCity(Adapter):
     kind = "teamcity"
-    capabilities = REQUIRED | {"approve"}
+    capabilities = REQUIRED | {"approve", "log", "tests"}
 
     def _get(self, conn: dict, path: str) -> Optional[dict]:
         out = connections.teamcity.api(conn, path)
@@ -126,6 +150,13 @@ class TeamCity(Adapter):
         for conf, br in self.shared_reads(conn, got):
             got += parse(self._get(conn, path_conf(conf, br)), cid)
         return {"me": me, "builds": got}
+
+    def details(self, conn: dict, build_id: str, project: str = "") -> Dict[str, Any]:
+        probs = (self._get(conn, path_problems(build_id)) or {}).get("problemOccurrence") or []
+        tests = (self._get(conn, path_tests(build_id)) or {}).get("testOccurrence") or []
+        return cut({"problems": [p.get("details") or p.get("type") or "" for p in probs],
+                    "tests": [{"name": t.get("name") or "", "details": t.get("details") or ""} for t in tests],
+                    "log": to_error(connections.teamcity.log(conn, build_id, LOG_TAIL) or "")})
 
     def approve(self, conn: dict, build_id: str, project: str = "") -> None:
         connections.teamcity.post(conn, path_approve(build_id))

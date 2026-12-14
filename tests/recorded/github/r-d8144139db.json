@@ -9,6 +9,31 @@
      "login": "you"
     },
     "conclusion": null,
+    "created_at": "2026-12-14T11:05:21Z",
+    "event": "workflow_dispatch",
+    "head_branch": "main",
+    "head_commit": {
+     "author": {
+      "email": "1000001+you@users.noreply.github.com",
+      "name": "you"
+     }
+    },
+    "html_url": "https://github.com/acme/payments-sdk/actions/runs/49271734045",
+    "id": 49271734045,
+    "name": "Deploy to staging",
+    "path": ".github/workflows/deploy.yml",
+    "run_started_at": "2026-12-14T11:05:21Z",
+    "status": "waiting",
+    "triggering_actor": {
+     "login": "you"
+    },
+    "updated_at": "2026-12-14T11:05:24Z"
+   },
+   {
+    "actor": {
+     "login": "you"
+    },
+    "conclusion": "success",
     "created_at": "2026-12-13T14:28:28Z",
     "event": "workflow_dispatch",
     "head_branch": "main",
@@ -23,36 +48,11 @@
     "name": "Deploy to staging",
     "path": ".github/workflows/deploy.yml",
     "run_started_at": "2026-12-13T14:28:28Z",
-    "status": "waiting",
-    "triggering_actor": {
-     "login": "you"
-    },
-    "updated_at": "2026-12-13T14:28:31Z"
-   },
-   {
-    "actor": {
-     "login": "you"
-    },
-    "conclusion": "cancelled",
-    "created_at": "2026-12-13T14:21:28Z",
-    "event": "workflow_dispatch",
-    "head_branch": "main",
-    "head_commit": {
-     "author": {
-      "email": "1000001+you@users.noreply.github.com",
-      "name": "you"
-     }
-    },
-    "html_url": "https://github.com/acme/payments-sdk/actions/runs/49120888492",
-    "id": 49120888492,
-    "name": "Deploy to staging",
-    "path": ".github/workflows/deploy.yml",
-    "run_started_at": "2026-12-13T14:21:28Z",
     "status": "completed",
     "triggering_actor": {
      "login": "you"
     },
-    "updated_at": "2026-12-13T14:27:49Z"
+    "updated_at": "2026-12-13T14:28:47Z"
    }
   ]
  }

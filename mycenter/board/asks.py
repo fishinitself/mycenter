@@ -163,14 +163,42 @@ def reply(b):
     return ask_route([fit.item(e, live)], text, sid) or {"result": "none"}
 
 
+def build_fix(item, lang, sid=None):
+    """CI-11, W-1..W-5: Fix it on a failed build: its words (the link, what failed, the end of the log) to the session
+    picked, else the best of those on its branch; else a new session in its repository on its branch: GitHub's by the
+    repository, a CI without one (TeamCity) by a folder where a session of mine was on that branch; else a folder the
+    user picks."""
+    from mycenter.sessions import fit
+    from mycenter.sources import builds
+    text = i18n.build_fix(lang, item, builds.details(item["id"]))
+    r = ask_route(item.get("sessions") or [], text, sid)
+    if r:
+        return r
+    key, branch = item.get("key"), item.get("branch") or None
+    clone = repos.clone_of(item.get("where")) if item.get("src") == "github" else None
+    if not clone and branch and not (item.get("why") or {}).get("shared"):  # a shared branch (main) names no repository
+        entries, _ = fit.known(base.INDEX)
+        clone = next((workspace.git_root(e.cwd) for e in sorted(entries, key=lambda e: -(e.mtime or 0))
+                      if e.branch == branch and e.cwd and os.path.isdir(e.cwd) and workspace.git_root(e.cwd)), None)
+    if clone:
+        host = (links.repo_of(clone) or {}).get("host")
+        cwd = repos.work_dir(key=key, name=item.get("title"), clone=clone, branch=branch, host=host)
+        new = actions.launch(cwd, name=key or actions.session_name(item.get("title") or ""), prompt=text)
+        return {"result": "in_app", "text": text} if actions.in_app() else {"result": "created", "sid": new}
+    return {"result": "choose_dir", "text": text, "name": actions.session_name(item.get("title") or ""), "key": None}
+
+
 def feed_ask(b, lang):
     """"Ask Claude" on an item of a feed in the common item format: a list's item goes to the session picked (b["sid"]),
     else the best of its key's sessions, else a new one for the key; a GitHub issue to a clone of its repository."""
     f = feed.get(b.get("feed") or "")
-    snap = (views.lists_view(f.snapshot(), every=True) if f.name == "lists" else f.snapshot()) if f and f.generic else {"items": []}
+    snap = (views.lists_view(f.snapshot(), every=True) if f.name == "lists" else views.builds_view(f.snapshot()) if f.name == "builds"
+            else f.snapshot()) if f and f.generic else {"items": []}
     item = next((x for x in snap["items"] if x["id"] == b.get("id")), None)
     if not item:
         raise i18n.UserError("item_gone")
+    if f.name == "builds" and item.get("state") == "failed" and not b.get("draft"):
+        return build_fix(item, lang, b.get("sid"))
     text = i18n.feed_ask(lang, f.name, item)
     if b.get("draft"):  # W-3: the item's words for a new issue session the user sets up in the dialog
         return {"result": "draft", "text": text}

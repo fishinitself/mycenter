@@ -14,13 +14,13 @@
     "branchName": "main",
     "defaultBranch": true,
     "webUrl": "http://localhost:8111/buildConfiguration/Acme_Payments_20Migrationcheck/6",
-    "statusText": "Exit code 1 (Step: run (Command Line))",
+    "statusText": "Tests failed: 1, passed: 0",
     "buildType": {
      "name": "[2.0] Migration check",
      "projectName": "Acme / Payments"
     },
-    "startDate": "20261213T125229+0000",
-    "finishDate": "20261213T125240+0000",
+    "startDate": "20261214T113955+0000",
+    "finishDate": "20261214T114005+0000",
     "triggered": {
      "type": "user",
      "user": {
@@ -47,13 +47,13 @@
     "branchName": "main",
     "defaultBranch": true,
     "webUrl": "http://localhost:8111/buildConfiguration/Acme_Payments_20Migrationcheck/3",
-    "statusText": "Exit code 1 (Step: run (Command Line)) (new)",
+    "statusText": "Tests failed: 1 (1 new), passed: 0",
     "buildType": {
      "name": "[2.0] Migration check",
      "projectName": "Acme / Payments"
     },
-    "startDate": "20261213T125119+0000",
-    "finishDate": "20261213T125130+0000",
+    "startDate": "20261214T113927+0000",
+    "finishDate": "20261214T113937+0000",
     "triggered": {
      "type": "user",
      "user": {

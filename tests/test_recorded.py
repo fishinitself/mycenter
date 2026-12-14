@@ -81,6 +81,14 @@ class TeamCity(unittest.TestCase):
                 if r.get("use") == "approve":  # CI-10: the demo's build that waits for "you"
                     bid = next(b["id"] for b in tc.all() if (b.get("approvalInfo") or {}).get("canBeApprovedByCurrentUser"))
                     out, code = tc.run(["api", r["request"].replace("{id}", str(bid)), "-X", "POST"])
+                elif r.get("use") == "fix":  # CI-11: a failed build's problems, tests and log
+                    bid = str(next(b["id"] for b in tc.all() if b["status"] == "FAILURE" and b["state"] == "finished"))
+                    req = r["request"].replace("{failed}", bid)
+                    out, code = tc.run(req.split() if req.startswith("run log") else ["api", req])
+                    if isinstance(r["answer"], str):  # the log: text lines as the CLI prints them
+                        self.assertEqual(code, 0)
+                        self.assertTrue(out.strip() and r["answer"].strip())
+                        continue
                 else:
                     out, code = tc.run(["api", r["request"]])
                 self.assertEqual(code, 0)
@@ -230,6 +238,24 @@ class GitHubActions(unittest.TestCase):
         self.assertIn(key, self.by, "record it with bin/record.py github")
         return json.dumps(self.by[key])
 
+    def test_fix_it_reads_what_failed_in_the_recordings(self):  # CI-11
+        from unittest import mock
+        from mycenter.services import connections
+        from mycenter.sources.ci import github
+        fix = {r["request"]: r["answer"] for _, r in self.recs if r["use"] == "fix"}
+
+        def rest(path, jq=None, timeout=60, conf=None):
+            key = re.sub(r"/runs/\d+/", "/runs/{run}/", re.sub(r"/(check-runs|jobs)/\d+/", r"/\1/{job}/", path))
+            self.assertIn(key, fix)
+            a = fix[key]
+            if isinstance(a, dict) and "jobs" in a:  # the recorded job is the one asked for next
+                a = {"jobs": [{**j, "id": 1} for j in a["jobs"]]}
+            return a if isinstance(a, str) else json.dumps(a)
+        with mock.patch.object(connections.github, "rest", rest):
+            d = github.ADAPTER.details({"cli": "gh"}, "5", self.sc["actions"]["repo"])
+        self.assertTrue(d["jobs"] and d["problems"] and d["log"], d)
+        self.assertNotRegex(d["log"], r"^\d{4}-\d\d-\d\dT", "the log without GitHub's time stamps")
+
     def test_every_request_the_board_makes_has_a_recording(self):
         asked = {r for _, r in demo.gh_requests(self.sc)}
         self.assertEqual(sorted(asked - {r["request"] for _, r in self.recs}), [], "record these with bin/record.py github")
@@ -244,14 +270,19 @@ class GitHubActions(unittest.TestCase):
     def test_the_demo_answers_in_the_recorded_shape(self):
         gh = mock_gh(self.sc)
         wid = next(r["id"] for r in gh.actions.all() if r["status"] == "waiting")
+        run = next(r["id"] for r in gh.actions.all() if r["conclusion"] == "failure")
         for name, r in sorted(self.recs, key=lambda x: x[1]["use"] == "approve"):
             with self.subTest(name):
-                path = r["request"].replace("{id}", str(wid))
+                path = r["request"].replace("{id}", str(wid)).replace("{run}", str(run)).replace("{job}", str(run * 10 + 1))
                 if r["use"] == "approve":
                     out, code = gh.run(["api", "-X", "POST", path, "-f", "state=approved", "-F", "environment_ids[]=9001"])
                 else:
                     out, code = gh.run(["api", path, "--jq", jq_of(path)])
                 self.assertEqual(code, 0)
+                if isinstance(r["answer"], str):  # a job's log: text, its lines after GitHub's time stamps
+                    stamp = r"\ufeff?\d{4}-\d\d-\d\dT[\d:.]+Z "
+                    self.assertTrue(re.match(stamp, out) and re.match(stamp, r["answer"]))
+                    continue
                 mine, real = shape(json.loads(out)), shape(r["answer"])
                 self.assertEqual(sorted(p for p in mine if p not in real), [], "the demo gives fields the real GitHub does not")
                 for p, types in mine.items():
@@ -279,12 +310,14 @@ class Privacy(unittest.TestCase):
                 with open(p, encoding="utf-8") as f:
                     text = f.read()
                 hosts = set(re.findall(r"https?://([^/\"\s:]+)", text))
-                own = {"github.com", "api.github.com"} if p.startswith(os.path.join(REC, "github")) else set()
+                # GitHub's own hosts: the platform, and its blog a runner's warning links to
+                own = {"github.com", "api.github.com", "github.blog"} if p.startswith(os.path.join(REC, "github")) else set()
                 self.assertLessEqual(hosts, {"localhost", "127.0.0.1", "tc"} | own, "only the recording's own server")
                 mails = [m for m in re.findall(r"[\w.+-]+@[\w-]+\.[\w.]+", text) if m != "1000001+you@users.noreply.github.com"]
                 self.assertEqual(mails, [], "no mail addresses but the made-up user's GitHub noreply one")
                 if own:
-                    self.assertNotRegex(text, r"github\.com/(?!acme/)", "only the scenario's repositories")
+                    # the scenario's repositories, and GitHub's own (actions/...: the runner's images) a job's log names
+                    self.assertNotRegex(text, r"github\.com/(?!acme/|actions/|\.extraheader)", "only the scenario's repositories")
                 self.assertNotRegex(text.lower(), r"openway|ershov|fishinitself")
 
 
