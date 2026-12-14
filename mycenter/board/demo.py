@@ -214,12 +214,12 @@ def gh_live_repos(sc):
 def gh_requests(sc):
     """DEMO-12: every request the board sends to the demo's GitHub Actions (as the user "you"), and the approval ("{id}":
     a waiting run's, CI-10)."""
-    from mycenter.sources.ci import github
+    from mycenter.sources.ci import github  # its own requests(): it also takes repositories, a default branch, waiting runs
     a = sc.get("actions") or {}
     if not a:
         return []
     confs = sorted({f"{a['repo']}/{r['workflow']}" for ch in a["runs"].values() for r in ch})
     waits = any(r.get("status") == "waiting" for ch in a["runs"].values() for r in ch)
-    reqs = github.ADAPTER.requests({}, [], confs, me="you", repos=gh_live_repos(sc), default=a.get("default", "main"),
+    reqs = github.GitHubActions().requests({}, [], confs, me="you", repos=gh_live_repos(sc), default=a.get("default", "main"),
                                    waiting=[f"{a['repo']}/{{id}}"] if waits else [])
     return [("builds", p) for p in reqs] + ([("approve", github.path_pending(a["repo"], "{id}"))] if waits else [])
