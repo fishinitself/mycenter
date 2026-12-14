@@ -3774,7 +3774,13 @@
       "at": "-2h"
      }
     ],
-    "comments": []
+    "comments": [],
+    "other_checks": [
+     {
+      "name": "Build",
+      "conclusion": "FAILURE"
+     }
+    ]
    }
   ]
  },

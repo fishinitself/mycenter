@@ -247,15 +247,19 @@ async function loadMail() { try { MAIL = await api("/api/mail"); renderMail(); r
 // ---- inbox: everything that is not a session, as two-line rows, with tabs ----
 // a row's reasons: the platform's merge check is left out when "Waiting for" names the same people already
 const rowReasons = pr => pr.reasons.some(r => r.code === "waiting") ? pr.reasons.filter(r => r.code !== "merge_check") : pr.reasons;
+// CI-9: a PR's checks are builds: the row names those that failed (its menu links each)
+const prRed = pr => { const said = new Set((pr.reasons || []).flatMap(r => r.who || []));  // a required one is named already
+  return (pr.builds || []).filter(b => b.state === "failed" && !said.has(b.conf_name)); };
 function ibPr(pr) {
   return {kind: pr.role === "reviewer" ? "review" : "pr", ...prD(pr), icon: pr.role === "reviewer" ? "search" : "pr",
     color: pr.role !== "reviewer" ? CAT_COLOR[pr.category] || null : null,  // my PR's state as the row's stripe, as its dot elsewhere: ready to merge is green
     key: `${pr.repo}#${pr.id}`, url: pr.url, title: pr.title, age: ago(Date.now() / 1000 - pr.updated),
     again: pr.role === "reviewer" && pr.reasons.some(r => r.code === "you_changes_pushed"),
     aside: pr.reasons.filter(r => r.code === "others_review" || r.code === "team_request").map(prReason).join(", ") || null,  // RAD-12 "Others review" ready: pr.role !== "reviewer" && pr.category === "ready", urgent: pr.category === "me" && pr.role === "author", fresh: pr.events && pr.events.length, seen: () => prSeen(pr),
-    sub: (pr.role === "reviewer" ? "@" + pr.author : prCatLabel(pr)) + " · " + rowReasons(pr).map(prReason).join(" · ") + (pr.events && pr.events.length ? " · ● " + prEvent(pr.events[pr.events.length - 1], pr.role) : ""),
+    sub: (pr.role === "reviewer" ? "@" + pr.author : prCatLabel(pr)) + " · " + rowReasons(pr).map(prReason).join(" · ")
+      + (prRed(pr).length ? " · " + t("prRedChecks", prRed(pr).map(b => b.conf_name).join(", ")) : "") + (pr.events && pr.events.length ? " · ● " + prEvent(pr.events[pr.events.length - 1], pr.role) : ""),
     actions: [prAskBtn(pr, pr.category === "me"), prSessionBtn(pr, false)],
-    m: {open: "rsOpenPr", sessions: pr.sessions, ask: (sid, ctx) => prAsk(pr, undefined, sid, ctx && ctx.again), fresh: ctx => prNewSession(pr, undefined, undefined, ctx && ctx.again)}, why: () => whyBtn("pr", pr.key, `${pr.repo}#${pr.id} ${pr.title}`), attn: ["pr", pr.key, `${pr.repo}#${pr.id} ${pr.title}`, "prs"]};
+    m: {open: "rsOpenPr", links: (pr.builds || []).filter(b => b.state === "failed" && b.url).slice(0, 5).map(b => [t("prOpenCheck", b.conf_name), b.url]), sessions: pr.sessions, ask: (sid, ctx) => prAsk(pr, undefined, sid, ctx && ctx.again), fresh: ctx => prNewSession(pr, undefined, undefined, ctx && ctx.again)}, why: () => whyBtn("pr", pr.key, `${pr.repo}#${pr.id} ${pr.title}`), attn: ["pr", pr.key, `${pr.repo}#${pr.id} ${pr.title}`, "prs"]};
 }
 // with mail from several boxes, a message names its box (Gmail: the address)
 const mailBox = m => MAIL && new Set(MAIL.items.map(x => x.box || "exchange")).size > 1 ? ((m.box || "exchange").startsWith("gmail:") ? m.box.slice(6) : "Exchange") + " · " : "";
@@ -509,7 +513,7 @@ function rsMenu(o, row) {
     g.act === "guess" ? t("rsGuessWhy", g.via.title || "", name(g.s)) : null,
     o.decide ? [t("rsApprove"), () => approveMenu(o, row)] : null,
     c.join ? [t("calJoin"), () => window.open(c.join, "_blank")] : null, c.web ? [t("calOutlook"), () => window.open(c.web, "_blank")] : null,
-    o.url && c.open ? [t(c.open), open] : null, "-",
+    o.url && c.open ? [t(c.open), open] : null, ...(c.links || []).map(([label, url]) => [label, () => window.open(url, "_blank")]), "-",
     ...ses.map(sesRow),
     !o.faded && c.fresh ? [t("rsNewSession"), () => c.fresh(ctx)] : null, "-",
     o.faded ? null : menuRow(t("cmSnooze"), [[t("cmSnooze1h"), () => putOff(o, "1h")], [t("cmSnooze3h"), () => putOff(o, "3h")], [t("cmSnoozeTomorrow"), () => putOff(o, "tomorrow")]]),

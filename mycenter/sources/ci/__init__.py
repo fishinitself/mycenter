@@ -60,6 +60,14 @@ class Adapter:
         raise NotImplementedError
 
 
+def check(src: str, name: str, state: str, url: str = "", required: bool = False) -> Dict[str, Any]:
+    """CI-9: a check of a pull request as a build: what the platform says of its head commit (a CI's build or another
+    status check, a quality gate), with its name and link."""
+    b = build(src=src, conf=name, conf_name=name, url=url, state=state)
+    b["required"] = required
+    return b
+
+
 ADAPTERS: Dict[str, Adapter] = {}
 
 

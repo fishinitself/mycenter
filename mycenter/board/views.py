@@ -60,7 +60,7 @@ def feed_out(name, snap):
     items = attention.annotate(name, snap["items"])
     out = []
     for it in items:
-        board, checked = bool(it.get("urgent")), None
+        board, checked = bool(it.get("urgent")) and not it.get("in_pr"), None  # CI-9: a PR's check is in the PR's row
         if board and not it.get("opens"):  # RAD-4: a conversation's last word to me: the model says whether it asks something
             checked = checks.verdict(f"f:{name}:{it['id']}", it.get("sig"), {"kind": f"{it.get('src') or name} comment",
                                      "from": it.get("who"), "title": f"{it.get('key') or ''} {it.get('title') or ''}".strip(), "text": it.get("sub")})
@@ -77,14 +77,29 @@ def builds_view(snap):
         return snap
     entries, live = fit.known(base.INDEX)
     linked = base.linked_keys(actions.load_state())
+    open_prs = prs.snapshot()["mine"]  # CI-9: my pull requests on the board, whose checks these builds may be
     out = []
     for it in snap["items"]:
         # a shared branch (main) is everybody's: a session on it does not work on its build
         br, key = (None if (it.get("why") or {}).get("shared") else it.get("branch")), it.get("key")
         strong, _ = fit.split(entries, live, lambda e, lv: bool(br and e.branch == br) or bool(key and key in linked.get(e.id, [])),
                               lambda e, lv: False)
-        out.append({**it, "sessions": strong[:3]})
+        out.append({**it, "sessions": strong[:3], "in_pr": pr_of(it, open_prs)})
     return {**snap, "items": out}
+
+
+def pr_of(it, open_prs):
+    """CI-9: the key of my pull request whose check the build is: the same branch, and the same repository when the CI
+    has one (GitHub Actions: its project). A build that waits for my decision keeps its own row (the PR's has no Approve)."""
+    if it.get("state") == "decide" or not it.get("branch"):
+        return None
+    for pr in open_prs:
+        if pr.get("branch") != it["branch"]:
+            continue
+        if it.get("src") == "github" and it.get("where") and it["where"] != f"{pr.get('project')}/{pr.get('repo')}":
+            continue
+        return pr["key"]
+    return None
 
 
 def lists_view(snap, every=True):

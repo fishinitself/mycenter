@@ -84,8 +84,11 @@ class GH:
                                                              "author": {"login": p["author"]}}}}
             elif "node(" in q:
                 p = next((p for p in self.g.get("prs", []) if f"PR_demo_{p['number']}" == v.get("id")), None)
-                ctx = [{"__typename": "CheckRun", "name": p["failing"], "status": "COMPLETED", "conclusion": "FAILURE", "isRequired": True}] \
-                    if p and p.get("failing") else []
+                url = f"https://github.com/{p['repo']}/actions/runs/" if p else ""
+                ctx = ([{"__typename": "CheckRun", "name": p["failing"], "status": "COMPLETED", "conclusion": "FAILURE", "isRequired": True,
+                         "detailsUrl": url + "6100000001"}] if p and p.get("failing") else []) + \
+                    [{"__typename": "CheckRun", "name": c["name"], "status": "COMPLETED", "conclusion": c["conclusion"], "isRequired": False,
+                      "detailsUrl": url + str(6100000002 + i)} for i, c in enumerate((p or {}).get("other_checks", []))]
                 data = {"node": {"commits": {"nodes": [{"commit": {"statusCheckRollup": {"contexts": {"nodes": ctx}}}}]}}}
             elif "viewer" in q:
                 data = {"viewer": {"login": self.me}}
