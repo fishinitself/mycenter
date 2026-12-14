@@ -120,6 +120,8 @@ A script may use a function of a later one only inside functions, never at load 
 
 ## Security model
 
+The promises are the SEC-* rules in [rules.md](rules.md#security-and-privacy); this is how the code keeps them.
+
 - **The server listens on `127.0.0.1` only.**
   - Every action needs the page's token, so another site in the browser cannot act.
   - Host headers are checked.

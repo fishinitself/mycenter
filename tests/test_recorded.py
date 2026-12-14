@@ -302,7 +302,7 @@ class GitHubActions(unittest.TestCase):
 
 
 class Privacy(unittest.TestCase):
-    """DEMO-12: a recording holds no name, mail or host of a real person or organization."""
+    """DEMO-12, SEC-12: a recording holds no name, mail or host of a real person or organization."""
 
     def test_recordings_hold_only_made_up_people_and_local_hosts(self):
         for p in glob.glob(os.path.join(REC, "**", "*.json"), recursive=True):

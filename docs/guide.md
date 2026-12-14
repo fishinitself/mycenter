@@ -331,6 +331,8 @@ session goes on.
 
 ## Security
 
+What the board promises, and what it does not, are rules in [the spec](rules.md#security-and-privacy) (SEC-*).
+
 - **Local only.** The server listens on `127.0.0.1` only and answers only requests whose `Host` is `127.0.0.1` or `localhost`. That rules out DNS-rebinding pages.
 - **Token.** Every action needs a token, `~/.mycenter/token`, readable by you only, which the page gets with itself. Another site open in the browser cannot act on the board.
 - **What it reads.** The board reads Claude Code's files. It writes to a session only what you ask for: a typed command or a prompt.

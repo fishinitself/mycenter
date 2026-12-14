@@ -26,7 +26,7 @@ class Due(unittest.TestCase):
 
 
 class Tail(unittest.TestCase):
-    """REC-2: the model reads my prompts, the session's texts and what its tools did in its own words: no commands, no
+    """REC-2, SEC-3: the model reads my prompts, the session's texts and what its tools did in its own words: no commands, no
     results, no side chains."""
     def read(self, recs):
         with tempfile.NamedTemporaryFile("w", suffix=".jsonl", delete=False) as f:

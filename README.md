@@ -102,6 +102,7 @@ Every view, key and menu is in [the guide](docs/guide.md). The pictures are the 
   of people's mail and questions to you) and the sessions' recaps (the end of a session's conversation). Both go off in
   Settings → Radar; Settings → Usage shows what they cost.
 - The configuration keeps references to passwords (`keychain:NAME`, `$VARIABLE`), not the passwords.
+- What the board promises, and what it does not: [the security and privacy rules](docs/rules.md#security-and-privacy).
 
 ## More
 
