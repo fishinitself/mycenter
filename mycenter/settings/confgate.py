@@ -107,6 +107,15 @@ def _match(old_list, item, i):
     return old_list[i] if i < len(old_list) else None
 
 
+def unmask_item(kind, conf):
+    """SEC-6: one source's values from the settings page, its *** taken back from the saved source it stands for (the
+    same url, user or name); Refused when a hidden value has nothing to come from."""
+    old = cfgmod.user_config().get(kind)
+    if isinstance(old, list):
+        old = _match(old, conf, len(old))
+    return restore(conf, old, kind or "")
+
+
 def restore(new, old, path=""):
     """New with every MASK taken back from old; Refused when a masked secret has nothing to come from."""
     if _masked(new):
@@ -453,7 +462,7 @@ def drafted_whole(cfg):
     if not isinstance(cfg, dict):
         raise Refused("the config must be a JSON object")
     old = cfgmod.user_config()
-    new = convert(cfg)
+    new = convert(restore(cfg, old))  # SEC-6: the page holds *** where a secret is
     before = {(x["path"], x["problem"]) for x in validate(old)}
     return {**copy.deepcopy(cfgmod.DEFAULTS), **new}, [x for x in validate(new) if (x["path"], x["problem"]) not in before]
 

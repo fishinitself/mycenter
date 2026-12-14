@@ -1282,7 +1282,8 @@ SEC-4. Text new to the model goes to it by itself (not on a click) only after th
 SEC-5. The prompt reaches `claude -p` through its standard input, never its arguments: a process's arguments show in
        `ps`, in crash reports and in tools that log commands, and they have a length limit.
 SEC-6. Secrets are references only (`keychain:NAME`, `$NAME`) and Claude never sees a value (CFG-4); a calendar's
-       secret address is a secret too. The board reads the value when it makes a request, and no secret appears in a URL, a log, an error, the page or a process's
+       secret address is a secret too. The settings page gets the config with secrets hidden, as Claude does, and
+       what it sends back hidden keeps its saved value. The board reads the value when it makes a request, and no secret appears in a URL, a log, an error, the page or a process's
        arguments (Exchange's curl gets its password through its config on standard input).
 SEC-7. The data directory can be read only by the user (0700), and so can every file in it (0600): the config, its
        backups (`config.json.bak`) and history, the token, the state, the caches. A file the board copies or rewrites

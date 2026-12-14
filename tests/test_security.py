@@ -290,6 +290,60 @@ class DataDirectory(unittest.TestCase):
             shutil.rmtree(home, ignore_errors=True)
 
 
+class SettingsHideSecrets(unittest.TestCase):
+    """SEC-6: the settings page reads the config with no token (GET), so it gets secrets hidden, as Claude does; what
+    it sends back with *** keeps the saved value: Save, a source's Check, the preview."""
+
+    def setUp(self):
+        self.d = tempfile.mkdtemp()
+        self.p = mock.patch.object(config, "PATH", os.path.join(self.d, "config.json"))
+        self.p.start()
+        config._cache.update(mtime=None, cfg=None)
+        self.saved = {"jira": [{"url": "https://jira.example.com", "user": "ann", "password": "pa55-word-1"},
+                               {"url": "https://jira2.example.com", "user": "ann", "password": "keychain:jira2"}],
+                      "ical": [{"url": "https://calendar.example.com/private-abc123/basic.ics", "name": "Home"}]}
+        config.save_user_config(self.saved)
+
+    def tearDown(self):
+        self.p.stop()
+        config._cache.update(mtime=None, cfg=None)
+        shutil.rmtree(self.d)
+
+    def test_hidden_on_get_kept_on_save_check_and_preview(self):
+        from mycenter.board import configure
+        from mycenter.settings import confgate
+        view = configure.settings_view()
+        text = json.dumps(view)
+        self.assertNotIn("pa55-word-1", text)
+        self.assertNotIn("private-abc123", text)
+        self.assertIn("keychain:jira2", text)  # a reference is no secret: the page shows it
+        page = view["config"]
+        self.assertEqual(page["jira"][0]["password"], "***")
+        self.assertTrue({"path", "board", "defaults"} <= set(view))  # the rest of the view is as it was
+        # the connection's Check gets the saved password, not ***
+        with mock.patch.object(connections.jira, "test", return_value={"ok": True}) as test, \
+                mock.patch.object(configure.feed, "refresh_all"):
+            configure.settings_test("jira", page["jira"][0])
+        self.assertEqual(test.call_args.args[0]["password"], "pa55-word-1")
+        self.assertFalse(configure.settings_test("jira", {"url": "https://new.example.com", "password": "***"})["ok"])
+        # the preview reads the saved values too
+        draft, _ = confgate.drafted_whole(page)
+        self.assertEqual(draft["jira"][0]["password"], "pa55-word-1")
+        # Save: what came as *** keeps its value; a new value replaces it
+        page["jira"][1]["user"] = "bob"
+        page["ical"][0]["name"] = "Family"
+        with mock.patch.object(configure.feed, "refresh_all"):
+            configure.save_settings({"config": page, "base": view["version"], "why": "test"})
+        cfg = config.user_config()
+        self.assertEqual((cfg["jira"][0]["password"], cfg["jira"][1]["user"], cfg["ical"][0]["url"]),
+                         ("pa55-word-1", "bob", self.saved["ical"][0]["url"]))
+        page = configure.settings_view()
+        page["config"]["jira"][0]["password"] = "new-pa55-2"
+        with mock.patch.object(configure.feed, "refresh_all"):
+            configure.save_settings({"config": page["config"], "base": page["version"], "why": "test"})
+        self.assertEqual(config.user_config()["jira"][0]["password"], "new-pa55-2")
+
+
 class OnlyTheUsersClick(unittest.TestCase):
     """SEC-4, SEC-11: the routes that let something go on (an approval, the consent to send other people's text to the
     model) are reached only from the page: no MCP tool or config tool of the board's names them."""

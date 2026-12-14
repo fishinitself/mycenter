@@ -11,6 +11,10 @@ from . import base, views
 def settings_test(kind, conf):
     """A source's check (Settings' "Check", mcconfig.py test). One that passes asks the feeds to poll now: an error a
     feed met before the source was fixed (a secret stored meanwhile) does not stay until its next poll."""
+    try:
+        conf = confgate.unmask_item(kind, conf) if isinstance(conf, dict) else conf  # SEC-6: the page holds *** for a secret
+    except confgate.Refused as e:
+        return {"ok": False, "detail": str(e)}
     r = _settings_test(kind, conf)
     if r.get("ok") and kind not in ("list", "dir"):
         feed.refresh_all()
@@ -315,7 +319,8 @@ def settings_view():
     """Everything the settings page shows: the config, its defaults and what the board found."""
     user = config.user_config()
     from mycenter.board import update
-    return {"config": confgate.convert(user), "version": confgate.version(), "path": config.PATH, "board": update.info(),
+    # SEC-6: the page reads this with no token, so secrets come hidden, as Claude gets them
+    return {"config": confgate.redact(confgate.convert(user)), "version": confgate.version(), "path": config.PATH, "board": update.info(),
             "defaults": {**config.DEFAULTS, "workspace": workspace.DEFAULTS},
             "workspace_info": workspace_info(), "sessions_info": sessions_info(), "task_sources": tasks.available(),
             "task_shows": tasks.SHOWS,
@@ -346,9 +351,12 @@ def save_settings(b):
     if not isinstance(cfg, dict):
         raise i18n.UserError("bad_config", error="not a JSON object")
     try:
+        cfg = confgate.restore(cfg, config.user_config())  # SEC-6: what the page got as *** keeps its saved value
         r = confgate.save(cfg, "settings", b.get("why") or "", base=b.get("base"))
     except confgate.Conflict:
         raise i18n.UserError("config_changed")
+    except confgate.Refused as e:
+        raise i18n.UserError("bad_config", error=str(e))
     feed.refresh_all()  # every source polls with the new settings now, not at its next interval
     return {"ok": True, "version": r["version"]}
 
