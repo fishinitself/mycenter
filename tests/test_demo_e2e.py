@@ -128,7 +128,9 @@ class Demo(unittest.TestCase):
                 urllib.request.urlopen(req, timeout=10).close()
                 asked = time.time()
             time.sleep(2)
-        self.assertEqual(gl(), {"OPS-81-timeout-alert": ("me", "failed"), "main": ("me", "decide")})
+        d = self.get("/api/feed/builds")
+        self.assertEqual(gl(), {"OPS-81-timeout-alert": ("me", "failed"), "main": ("me", "decide")},
+                         f"errors: {d.get('errors')}; enabled: {d.get('enabled')}; rows: {[(i.get('src'), i.get('branch')) for i in d.get('items', [])]}")
 
 
 if __name__ == "__main__":
