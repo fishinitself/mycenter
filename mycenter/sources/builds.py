@@ -88,16 +88,22 @@ def items_of(builds: List[dict], me: set, branches: List[str], patterns: List[st
     return out
 
 
+def _sessions(read: Callable[[], List], errors: List[str]) -> List:
+    """What my sessions give (their branches, repositories, projects); one that fails is said, and the others stay."""
+    try:
+        return read()
+    except Exception as e:  # noqa: BLE001  the sessions' index not ready: none yet
+        errors.append("sessions: " + cfgmod.err_text(e))
+        return []
+
+
 def poll():
     errors: List[str] = []
     items: List[dict] = []
     now = time.time()
     with _lock:
         prev = list(_state["items"])
-    try:
-        branches, repos, projects = BRANCHES(), REPOS(), PROJECTS()
-    except Exception:  # noqa: BLE001  the sessions' index not ready: no branch of mine yet
-        branches, repos, projects = [], [], []
+    branches, repos, projects = (_sessions(f, errors) for f in (BRANCHES, REPOS, PROJECTS))
     for kind, conn in connections():
         cid = cfgmod.instance_id(kind, conn)
         try:
