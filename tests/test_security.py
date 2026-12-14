@@ -290,6 +290,21 @@ class DataDirectory(unittest.TestCase):
             shutil.rmtree(home, ignore_errors=True)
 
 
+class OnlyTheUsersClick(unittest.TestCase):
+    """SEC-4, SEC-11: the routes that let something go on (an approval, the consent to send other people's text to the
+    model) are reached only from the page: no MCP tool or config tool of the board's names them."""
+
+    def test_no_tool_names_the_routes(self):
+        bad = []
+        for rel, text in sources("mycenter", "hooks", "bin"):
+            if rel.startswith("mycenter/board/") and rel.endswith(("demo.py", "demo_cli.py", "demo_mock.py")):
+                continue
+            for route in ("/api/radar/consent", "/api/builds/approve"):
+                if route in text:
+                    bad.append(f"{rel}: {route}")
+        self.assertEqual(bad, [])
+
+
 class Repository(unittest.TestCase):
     """SEC-12: gitleaks scans every pull request and, weekly, the whole history."""
 

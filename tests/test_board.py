@@ -161,7 +161,8 @@ class BoardDiff(unittest.TestCase):
         from unittest import mock
         from mycenter.board import checks
         from mycenter.settings import config
-        with mock.patch.object(checks, "settings", lambda: (True,)), mock.patch.dict(checks._pending, {}, clear=True):
+        with mock.patch.object(checks, "settings", lambda: (True,)), mock.patch.object(checks, "consent", lambda: "yes"), \
+                mock.patch.dict(checks._pending, {}, clear=True):
             with config.drafted({"x": 1}):
                 checks.verdict("m:draft", "s1", {"kind": "mail"})
             self.assertEqual(dict(checks._pending), {})
@@ -396,7 +397,7 @@ class ModelCheck(unittest.TestCase):
         self.c = checks
         self.p = [mock.patch.object(checks, "PATH", os.path.join(tempfile.mkdtemp(), "c.json")),
                   mock.patch.dict(checks._cache, {}, clear=True), mock.patch.dict(checks._pending, {}, clear=True),
-                  mock.patch.dict(checks._state, {"loaded": True, "version": 0, "error": "", "cost": 0.0})]
+                  mock.patch.dict(checks._state, {"loaded": True, "version": 0, "error": "", "cost": 0.0, "consent": "yes", "held": False})]
         for x in self.p:
             x.start()
         self.cfg = {"radar": {}}
@@ -406,6 +407,50 @@ class ModelCheck(unittest.TestCase):
     def tearDown(self):
         for x in self.p:
             x.stop()
+
+    def test_nothing_goes_without_the_users_yes(self):
+        """SEC-4: other people's text goes to the model only after the user's yes on the board; until then the board
+        asks, and the rules alone decide. Yes and no are kept in the board's state, not in the config."""
+        from unittest import mock
+        from mycenter.sessions import actions
+        from mycenter.settings import confgate
+        st = {}
+        saved = mock.patch.multiple(actions, load_state=lambda: dict(st), update_state=lambda fn: fn(st))
+        patched = mock.patch.object(confgate, "patch")
+        with saved, patched as cfg_patch:
+            self.c._state.update(consent=None, held=False)  # as a board that never asked
+            self.c._cache["m:0|"] = {"wants": False, "why": "an ad", "at": time.time()}  # a verdict from before the question
+            self.assertTrue(self.c.allows("m:0", "", {"kind": "mail"}))  # not used without a yes: the rules decide
+            self.assertTrue(self.c.asking())  # and the bar asks at once, not only for a new candidate
+            self.c._state["held"] = False
+            about = {"kind": "mail", "from": "Ann", "title": "Lunch?", "text": "Can you review my doc?"}
+            self.assertFalse(self.c.asking())
+            self.assertIsNone(self.c.verdict("m:1", "", about))
+            self.assertEqual(self.c._pending, {})  # not queued: nothing can go
+            self.assertTrue(self.c.allows("m:1", "", about))  # the coarse filter's candidate stands
+            self.assertTrue(self.c.asking())  # the bar asks
+            self.assertEqual(self.c.run_once(lambda *a, **k: self.fail("asked the model")), 0)
+            self.cfg = {"radar": {"check": False}}
+            self.assertFalse(self.c.asking())  # switched off in Settings: nothing to ask
+            self.cfg = {"radar": {}}
+            self.assertEqual(self.c.answer(True), {"consent": "yes"})
+            self.assertEqual(st, {"check_consent": "yes"})
+            self.assertFalse(self.c.asking())
+            self.c.verdict("m:1", "", about)
+            self.assertIn("m:1|", self.c._pending)  # now it goes
+            self.assertFalse(self.c.allows("m:0", "", {"kind": "mail"}))  # and the kept verdict counts again
+            cfg_patch.assert_not_called()
+            self.c._pending.clear()
+            self.assertEqual(self.c.answer(False), {"consent": "no"})
+            self.assertEqual(st, {"check_consent": "no"})
+            cfg_patch.assert_called_once()  # no switches the check off in the settings too
+            self.assertEqual(cfg_patch.call_args.args[0], {"radar": {"check": False}})
+            self.c._state["consent"] = None  # a new board reads the answer from its state
+            self.assertEqual(self.c.consent(), "no")
+            self.c.verdict("m:2", "", about)
+            self.assertEqual(self.c._pending, {})
+            self.assertTrue(self.c.asking())  # switched on again (here: still on): it asks again
+        self.assertNotIn("consent", self.c.config.DEFAULTS["radar"])  # not a setting: no config tool can give it
 
     def test_queued_checked_kept(self):
         about = {"kind": "mail", "from": "Ann", "title": "Lunch?", "text": "Can you review my doc by Friday?"}

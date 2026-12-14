@@ -344,8 +344,10 @@ What the board promises, and what it does not, are rules in [the spec](rules.md#
 - **What goes to a model.** Two features ask a cheap Claude model (haiku by default), through your own Claude Code and
   account, in the background: the Radar's check reads the start of people's mail to you and of questions in issues,
   to drop what wants nothing from you; the recaps read the end of a session's conversation (your prompts and
-  Claude's texts, no tool output) to write its recap. Both are on by default and both go off in Settings → Radar
-  (`radar.check`, `radar.recaps`). Nothing else leaves the computer, apart from the board's own calls to the sources
+  Claude's texts, no tool output) to write its recap. The recaps are on by default. The Radar's check sends other
+  people's words, so the board asks once, in a bar above the Radar, before the first of them goes; until you allow it,
+  a simple filter alone decides. Your answer is kept in the board's state, where no tool of the board's reaches.
+  Both go off in Settings → Radar (`radar.check`, `radar.recaps`); switching the check on there again asks again. Nothing else leaves the computer, apart from the board's own calls to the sources
   you set up.
 - **Passwords.** The configuration keeps references (`keychain:NAME` or `$VARIABLE`), not secrets, unless you type one
   in yourself.

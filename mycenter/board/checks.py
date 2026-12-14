@@ -3,7 +3,10 @@ rules only pick the candidates; a cheap model then says whether each one wants a
 which, in a few words. It sees only candidates, once per change of the object (its signature), in the background; its
 verdict is kept until the object changes. With the check off, not done yet or failing, the rules' verdict stands.
 
-Config "radar": {"check": true, "model": "haiku"}; the verdicts are kept in <data>/radar_checks.json."""
+Config "radar": {"check": true, "model": "haiku"}; the verdicts are kept in <data>/radar_checks.json.
+
+SEC-4: other people's text goes to the model only after the user said yes once, on the board: the answer is kept in the
+board's state ("check_consent": "yes" or "no"), not in the config, so no config tool or undo of Claude's sets it."""
 import functools, json, os, re, threading, time
 
 from mycenter.services import connections
@@ -14,15 +17,50 @@ TIMEOUT, BATCH, KEEP = 180, 15, 30 * 86400
 _lock = threading.Lock()
 _cache: dict = {}        # key -> {"wants": bool, "why": str, "new_task": bool, "at": epoch}
 _pending: dict = {}      # key -> what the model reads about the candidate
-_state = {"loaded": False, "version": 0, "error": "", "cost": 0.0, "lang": None}
+_state = {"loaded": False, "version": 0, "error": "", "cost": 0.0, "lang": None, "consent": None, "held": False}
 _wake = threading.Event()
 
 
-def settings(cfg=None):
-    """(on, model): the check is on unless "check" is false or the model is empty."""
+def switched_on(cfg=None):
+    """(on, model) of the settings alone: on unless "check" is false or the model is empty."""
     r = (cfg if cfg is not None else config.get()).get("radar") or {}
     model = r.get("model", "haiku")
     return r.get("check", True) is not False and bool(model), model
+
+
+def consent():
+    """SEC-4: the user's answer, "yes", "no" or "" (not asked yet), from the board's state; read once, then kept."""
+    if _state["consent"] is None:
+        from mycenter.sessions import actions
+        _state["consent"] = actions.load_state().get("check_consent") or ""
+    return _state["consent"]
+
+
+def settings(cfg=None):
+    """(on, model): the check runs when it is switched on and the user agreed (SEC-4)."""
+    on, model = switched_on(cfg)
+    return on and consent() == "yes", model
+
+
+def asking():
+    """SEC-4: the board asks now: the check is switched on, the user has not agreed, and a candidate is held back."""
+    return _state["held"] and switched_on()[0] and consent() != "yes"
+
+
+def answer(yes):
+    """SEC-4: the user's answer on the board. Yes: the held candidates go to the check. No: the check is switched off
+    in the settings too, so Settings shows what is true; switching it on there asks again."""
+    from mycenter.sessions import actions
+    word = "yes" if yes else "no"
+    actions.update_state(lambda st: st.__setitem__("check_consent", word))
+    _state.update(consent=word, held=False)
+    if not yes and switched_on()[0]:
+        from mycenter.settings import confgate
+        confgate.patch({"radar": {"check": False}}, "the user said no to the Radar's model check (SEC-4)", who="settings")
+    with _lock:
+        _state["version"] += 1
+    _wake.set()
+    return {"consent": word}
 
 
 def _load():
@@ -57,6 +95,10 @@ def verdict(ref, sig, about=None):
     k = key(ref, sig)
     with _lock:
         _load()
+        if consent() != "yes":  # SEC-4: no yes, no model: the rules alone decide, a verdict kept from before included
+            if about is not None and switched_on()[0]:
+                _state["held"] = True  # the board asks
+            return None
         v = _cache.get(k)
         if v is None and about is not None and settings()[0] and k not in _pending and not config.drafting():  # CFG-25
             _pending[k] = about
