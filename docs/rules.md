@@ -1360,5 +1360,5 @@ G1–G40 are closed: the code does what the rules say. A new gap gets a row here
 
 | # | Rule | Gap |
 |---|------|-----|
-| G42 | SEC-8, SEC-12, SEC-13 | The security rules the code does not keep yet (epic #207): old hand-off prompts and Exchange's request files (`ews-*.xml` of a call that was cut off) stay in the data directory (#205); `.gitignore` lacks the local files (#206); the privacy text names two of the five model calls and not the local API (#204) |
+| G42 | SEC-8, SEC-12 | The security rules the code does not keep yet (epic #207): old hand-off prompts and Exchange's request files (`ews-*.xml` of a call that was cut off) stay in the data directory (#205); `.gitignore` lacks the local files (#206) |
 | G41 | CI-14 | TeamCity builds, GitHub Actions runs, GitLab CI pipelines and pull requests' checks are objects (CI-1..CI-13: `sources/ci`, `rules/builds.py`, the feed `builds`, approving from the row, playing a GitLab manual job, Fix it); GitHub reads only the default branch as shared (no `shared_branches` yet); the checks' requests (Bitbucket's build list, GitHub's check contexts) have no recordings yet (#188); still to do: the cards' chains as builds (CI-14), GitLab's merge requests (#184), Jenkins (#185) |

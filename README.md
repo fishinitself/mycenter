@@ -97,12 +97,17 @@ Every view, key and menu is in [the guide](docs/guide.md). The pictures are the 
 
 ## Privacy
 
-- Everything stays on your computer, apart from the board's own calls to the sources you connect.
-- Two features ask a cheap Claude model through your own Claude Code: the sessions' recaps (the end of a session's
-  conversation), on by default, and the Radar's check (the start of people's mail and questions to you), which the board
-  asks you about once, before the first of them goes. Both go off in Settings → Radar; Settings → Usage shows what they
-  cost.
+- Everything stays on your computer, apart from the board's own calls to the sources you connect, a daily look at the
+  plugin's version on GitHub (no login, nothing about you), and the calls to a Claude model below.
+- The board asks a cheap Claude model (haiku by default), through your own Claude Code, for five things and nothing
+  else. By itself: the sessions' **recaps** (the end of a session's conversation), on by default, and the **Radar's
+  check** (the start of people's mail and questions to you), only after you allow it once. On your click only: the
+  **note on closing** a session, a **handoff** of an issue to a new session, a **list's queries**. Each runs with no
+  tools and keeps nothing; [the guide](docs/guide.md#security) says what each sends. Settings → Radar turns the first two
+  off; Settings → Usage shows what they cost.
 - The configuration keeps references to passwords (`keychain:NAME`, `$VARIABLE`), not the passwords.
+- The board listens on `127.0.0.1` only. Other sites open in your browser can neither act on it nor read it; another
+  program on this computer can read what the page reads (sessions, mail, settings).
 - What the board promises, and what it does not: [the security and privacy rules](docs/rules.md#security-and-privacy).
 
 ## More
