@@ -9,7 +9,7 @@ git worktree. Everything specific (roots, worktree location, branch naming, hint
     "fetch": true                               # git fetch before creating a worktree
   }
 """
-import json, os, re, subprocess
+import json, os, re, subprocess, urllib.parse
 
 from ..settings import config as cfgmod
 from ..services import connections
@@ -35,10 +35,14 @@ def _git(cwd, *args, timeout=60):
 # ---- repository identity ------------------------------------------------------
 
 def repo_of_url(url):
-    """PR URL -> {host, project|owner, repo, number}."""
+    """PR URL -> {host, project|owner, repo, number} (a GitLab merge request: also its path and server)."""
     m = re.search(r"github\.com/([^/]+)/([^/]+)/pull/(\d+)", url or "")
     if m:
         return {"host": "gh", "owner": m[1], "repo": m[2], "number": int(m[3])}
+    m = re.match(r"(.+?)/-/merge_requests/(\d+)", url or "")
+    g = links.gitlab_of(m[1] + ".git") if m else None
+    if g:
+        return {**g, "number": int(m[2])}
     bb = cfgmod.source("bitbucket") or {}
     if bb.get("url"):
         host = re.escape(re.sub(r"^https?://", "", bb["url"].rstrip("/")))
@@ -109,6 +113,10 @@ def pr_branch(info, known):
     if known:
         return known
     try:
+        if info["host"] == "gl":
+            gl = next(c for c in cfgmod.sources("gitlab") if connections.gitlab.base(c) == info["base"])
+            p = urllib.parse.quote(info["path"], safe="")
+            return connections.gitlab.get(gl, f"/api/v4/projects/{p}/merge_requests/{info['number']}").get("source_branch") or None
         if info["host"] == "gh":
             return connections.github.rest(f"repos/{info['owner']}/{info['repo']}/pulls/{info['number']}", jq=".head.ref",
                                            timeout=30).strip() or None

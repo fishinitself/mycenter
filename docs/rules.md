@@ -367,7 +367,7 @@ As of 0.5.1.
 | Bitbucket: Server/Data Center (not Cloud) | pull requests | radar, sessions |
 | GitHub: github.com, through `gh` | pull requests (with their checks), issues, projects | radar, sessions, Tasks window, session context, lists |
 | TeamCity: through the `teamcity` CLI, one or several servers | builds of a session's branch, grouped in chains | session cards, build links in transcripts |
-| GitLab: gitlab.com or self-managed, REST with a token | CI pipelines of the sessions' projects | radar |
+| GitLab: gitlab.com or self-managed, REST with a token | merge requests (with their pipelines), CI pipelines of the sessions' projects | radar, sessions |
 | Exchange | mail, meetings | radar, session context |
 | Gmail | mail | radar, session context |
 | iCal | meetings | radar |
@@ -376,7 +376,7 @@ As of 0.5.1.
 
 The checks of a pull request come from its platform (Bitbucket's build statuses, GitHub's checks), whatever CI
 reports them. The builds of every CI are objects of their own (CI-1..CI-14): TeamCity, GitHub Actions and GitLab CI
-today; GitLab's merge requests and Jenkins are planned.
+today; Jenkins is planned.
 
 ## Conversations: what waits for me
 
@@ -411,7 +411,8 @@ CONV-8. `ask_patterns` are a setting of a source or a list: on by default for is
 
 ## Pull requests: what waits for me
 
-Applies to Bitbucket and GitHub. PR-1..PR-3 are CONV-1..CONV-3 for pull requests. The platform decides what blocks the merge (approvals, required checks, conflicts);
+Applies to Bitbucket, GitHub and GitLab (its merge requests are pull requests here). PR-1..PR-3 are CONV-1..CONV-3
+for pull requests. The platform decides what blocks the merge (approvals, required checks, conflicts);
 these rules decide which conversations wait for my answer.
 
 ### PR-1. A conversation waits for me when the last word is someone else's
@@ -420,7 +421,8 @@ these rules decide which conversations wait for my answer.
   then it waits for me: "unanswered threads: 1 (reviewer)", and the PR is in "waits for me".
 - Given the same conversation, when I answer, then it no longer waits.
 - Given a reviewer's general comment (not on a line of code), the same holds: it is a conversation like a thread.
-  On GitHub, every comment by others after my last general comment counts.
+  On GitHub, every comment by others after my last general comment counts. On GitLab a thread is a discussion (on a
+  line of code or not), resolved when GitLab says so, and the comments that start no thread count as GitHub's do.
 
 ### PR-2. Resolved and acknowledged conversations do not wait
 
@@ -440,12 +442,14 @@ these rules decide which conversations wait for my answer.
 - Given a summary written by a bot (an AI reviewer), it counts like a person's: it is a verdict, not a word of a
   conversation (CONV-3 does not apply to it).
 - Given GitHub, a summary is found in a review's text or in a comment of the conversation; there "replied" means I
-  wrote in the conversation or sent a review after it.
+  wrote in the conversation or sent a review after it. On GitLab it is found in the comments that start no thread.
 
 ### PR-5. Changes requested at the head wait for me
 
 - Given a reviewer who requested changes on the current head commit, the PR waits for me ("changes requested: name").
 - Given commits pushed after that, it waits for the reviewer instead ("re-review: name").
+- Given GitLab, a reviewer's verdict (approved, changes requested, approval taken back) and a push are its notes of
+  the merge request, with their times.
 
 ### PR-6. Red checks wait for me
 
@@ -467,11 +471,14 @@ status checks.
 - Given a conversation between the author and other reviewers that I am not in and that does not mention me, it does
   not wait for me.
 - Given GitHub, the pull requests I review are those my review is requested in and those I already reviewed.
+- Given GitLab, they are the merge requests I am a reviewer of. What blocks the merge is GitLab's own word for it
+  (its detailed merge status: approvals, a failed or running pipeline, unresolved threads, a conflict, a rebase).
 
 ### PR-8. A pull request's news is what others did in it
 
 - Given a pull request, its time of news (what "seen" and "in work" (REC-7) are measured against) is the newest of its
   own update time and what someone else did in it: a comment or a reply, a review or an approval, a push.
+- Given GitLab, its update time moves with every comment, review and push.
 - Given Bitbucket, whose update time moves only with pushes, that is read from the pull request's activity; the
   activity is read again when the pull request changes and at least every five minutes, since a comment or a second
   review with the same verdict does not change it.
@@ -1365,4 +1372,4 @@ G1–G40 and G42 (the security rules, epic #207) are closed: the code does what 
 
 | # | Rule | Gap |
 |---|------|-----|
-| G41 | CI-14 | TeamCity builds, GitHub Actions runs, GitLab CI pipelines and pull requests' checks are objects (CI-1..CI-13: `sources/ci`, `rules/builds.py`, the feed `builds`, approving from the row, playing a GitLab manual job, Fix it); GitHub reads only the default branch as shared (no `shared_branches` yet); the checks' requests (Bitbucket's build list, GitHub's check contexts) have no recordings yet (#188); still to do: the cards' chains as builds (CI-14), GitLab's merge requests (#184), Jenkins (#185) |
+| G41 | CI-14 | TeamCity builds, GitHub Actions runs, GitLab CI pipelines and pull requests' checks (GitLab merge requests' too) are objects (CI-1..CI-13: `sources/ci`, `rules/builds.py`, the feed `builds`, approving from the row, playing a GitLab manual job, Fix it); GitHub reads only the default branch as shared (no `shared_branches` yet); the checks' requests (Bitbucket's build list, GitHub's check contexts) have no recordings yet (#188); still to do: the cards' chains as builds (CI-14), Jenkins (#185) |

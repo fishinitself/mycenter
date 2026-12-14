@@ -384,7 +384,10 @@ class GitLabCI(unittest.TestCase):
         ps = w.gl_all()
         manual = next(p["id"] for p in ps if p["status"] == "manual")
         failed = next(p["id"] for p in ps if p["status"] == "failed")
+        mrs = {q for _, q in demo.gl_mr_requests(self.sc)}  # the merge requests' answers: their own test below
         for name, r in sorted(self.recs, key=lambda x: x[1]["use"] == "approve"):
+            if r["request"] in mrs:
+                continue
             with self.subTest(name):
                 req = r["request"]
                 path = req.replace("{pipeline}", str(failed if r["use"] == "fix" else manual)) \
@@ -407,6 +410,46 @@ class GitLabCI(unittest.TestCase):
                 real_values = set().union(*(values(x["answer"], "status") for _, x in self.recs))
                 self.assertLessEqual(values(got, "status") - {"manual"} if r["use"] == "approve" else values(got, "status"),
                                      real_values, "status")
+
+    def mr_key(self, path):
+        return re.sub(r"/projects/\d+/merge_requests/\d+", "/projects/{pid}/merge_requests/{iid}", path)
+
+    def test_every_merge_request_request_has_a_recording(self):  # #184
+        asked = {r for _, r in demo.gl_mr_requests(self.sc)}
+        self.assertEqual(sorted(asked - {r["request"] for _, r in self.recs}), [], "record these with bin/record.py gitlab")
+
+    def test_merge_requests_on_the_recordings(self):  # PR-1, PR-6, CI-9: mine waits for me: Maya's question, the red pipeline
+        from unittest import mock
+        from mycenter.rules import turn
+        from mycenter.services import connections
+        from mycenter.sources import prs
+        by = dict(self.by)
+        get = lambda conf, path, timeout=30: by.get(self.mr_key(path)) if self.mr_key(path) in by else self.answer(path)
+        prs._gl_cache.clear()
+        with mock.patch.object(connections.gitlab, "get", get), mock.patch.object(prs, "rules", lambda: {}), \
+                mock.patch.object(prs.cfgmod, "sources", lambda kind, cfg=None: [{"url": "http://localhost", "me": "you"}] if kind == "gitlab" else []):
+            tr = turn.Rules.of({})
+            tr.ask = None
+            mine, reviews, errors = prs._poll_gl({}, tr)
+        self.assertEqual(errors, [])
+        m = next(p for p in mine if p["branch"] == "OPS-81-timeout-alert")
+        self.assertEqual((m["category"], m["checks"]), ("me", "failed"))
+        self.assertIn("threads", [r["code"] for r in m["reasons"]])
+        self.assertTrue(m["builds"] and all(b["url"] for b in m["builds"]), m["builds"])
+        self.assertEqual([r["state"] for r in m["reviewers"] if r["login"] == "maya"], ["approved"])  # her verdict, a system note
+        self.assertEqual([p["category"] for p in reviews], ["me"], "Maya's merge request waits for my review")
+
+    def test_the_demo_merge_requests_answer_in_the_recorded_shape(self):
+        w = mock_gl(self.sc)
+        for use, req in demo.gl_mr_requests(self.sc):
+            with self.subTest(req):
+                real = next(r["answer"] for _, r in self.recs if r["request"] == req)
+                got = gl_demo_answer(w, req.replace("{pid}", "77").replace("{iid}", "3"))
+                self.assertIsNotNone(got, req)
+                mine, rec = shape(got), shape(real)
+                self.assertEqual(sorted(p for p in mine if p not in rec), [], "the demo gives fields the real GitLab does not")
+                for p, types in mine.items():
+                    self.assertLessEqual(types - {"null"}, rec[p] | {"null"} if "null" in rec[p] else rec[p], p)
 
     def test_playing_on_the_demo_takes_the_row_away(self):  # CI-8, CI-10
         w = mock_gl(self.sc)

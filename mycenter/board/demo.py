@@ -254,3 +254,16 @@ def gl_requests(sc):
     fix = [("fix", gitlab.path_jobs(g["project"], "{pipeline}", "failed")), ("fix", gitlab.path_test_report(g["project"], "{pipeline}")),
            ("fix", gitlab.path_trace(g["project"], "{job}"))] if any(p.get("status") == "failed" for p in pipes) else []
     return [("builds", p) for p in reqs] + fix + ([("approve", gitlab.path_play(g["project"], "{job}"))] if manual else [])
+
+
+def gl_mr_requests(sc):
+    """DEMO-12: every request the board sends for the demo's GitLab merge requests (as "you"): the two searches, a merge
+    request of mine ("{pid}": its project's id, "{iid}": its number) and its discussions, and a session's branch."""
+    from mycenter.sources import objects
+    g = sc.get("gitlab") or {}
+    mine = [m for m in g.get("mrs") or [] if m["author"] == "you"]
+    if not mine:
+        return []
+    return [("prs", objects.gl_mrs("author", "you")), ("prs", objects.gl_mrs("reviewer", "you")),
+            ("prs", objects.gl_mr("{pid}", "{iid}")), ("prs", objects.gl_discussions("{pid}", "{iid}")),
+            ("links", objects.gl_branch_mrs(g["project"], mine[0]["branch"]))]

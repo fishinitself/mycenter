@@ -275,6 +275,8 @@ def _host_re(url):
 
 def pr_re():
     parts = [r"https://github\.com/[^/\s]+/[^/\s]+/pull/\d+"]
+    for gl in sources("gitlab"):  # a merge request: <server>/<group/project>/-/merge_requests/<iid>
+        parts.append(rf"https?://{_host_re(gl.get('url') or 'https://gitlab.com')}/(?:[^\s/]+/)+-/merge_requests/\d+")
     bb = source("bitbucket")
     if bb and bb.get("url"):
         parts.insert(0, rf"https?://{_host_re(bb['url'])}/projects/[^/\s]+/repos/[^/\s]+/pull-requests/\d+")

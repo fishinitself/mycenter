@@ -54,8 +54,13 @@ def gitlab_of(url):
 
 
 def _prs(repo, branch):
-    if repo["host"] == "gl":
-        return []  # GitLab's merge requests come with #184
+    if repo["host"] == "gl":  # the merge requests of the branch (#184)
+        gl = next((c for c in cfgmod.sources("gitlab") if connections.gitlab.base(c) == repo["base"]), None)
+        from ..sources import objects
+        d = connections.gitlab.get(gl, objects.gl_branch_mrs(repo["path"], branch), timeout=20) if gl else []
+        st = {"opened": "OPEN", "merged": "MERGED", "closed": "DECLINED"}
+        return [{"url": m["web_url"], "label": f"{repo['repo']}!{m['iid']}", "state": st.get(m.get("state"), "OPEN"), "title": m.get("title")}
+                for m in d or []]
     if repo["host"] == "bb":
         ref = urllib.parse.quote("refs/heads/" + branch, safe="")
         d = connections.bitbucket.get(f"/rest/api/1.0/projects/{repo['project']}/repos/{repo['repo']}/pull-requests"

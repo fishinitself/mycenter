@@ -163,6 +163,10 @@ class PullRequests:
         """The pull requests a GitHub search finds (q as GitHub's search writes it)."""
         return [n for n in connections.github.graphql(self.GITHUB, q=q)["search"]["nodes"] if n]
 
+    def gitlab(self, conn, role, me):
+        """The open merge requests of a GitLab where I have the role ("author": mine; "reviewer": I am a reviewer)."""
+        return connections.gitlab.get(conn, gl_mrs(role, me)) or []
+
     ONE = "query($o:String!,$r:String!,$n:Int!){ repository(owner:$o, name:$r){ pullRequest(number:$n){ title state headRefName author{login} } } }"
 
     def one(self, url):
@@ -172,12 +176,39 @@ class PullRequests:
         if m:
             p = (connections.github.graphql(self.ONE, o=m[1], r=m[2], n=int(m[3])).get("repository") or {}).get("pullRequest")
             return p and {"title": p["title"], "state": p["state"], "branch": p.get("headRefName"), "author": (p.get("author") or {}).get("login")}
+        for gl in cfgmod.sources("gitlab"):  # a merge request: <server>/<group/project>/-/merge_requests/<iid>
+            base = connections.gitlab.base(gl)
+            m = re.match(re.escape(base) + r"/(.+?)/-/merge_requests/(\d+)", url)
+            if m:
+                d = connections.gitlab.get(gl, f"/api/v4/projects/{urllib.parse.quote(m[1], safe='')}/merge_requests/{m[2]}")
+                return {"title": d["title"], "state": {"opened": "OPEN", "merged": "MERGED", "closed": "CLOSED"}.get(d.get("state"), "OPEN"),
+                        "branch": d.get("source_branch"), "author": (d.get("author") or {}).get("username")}
         bb, m = connections.bitbucket.conf(), re.search(r"/projects/([^/]+)/repos/([^/]+)/pull-requests/(\d+)", url)
         if m and bb and url.startswith(bb["url"].rstrip("/") + "/"):
             d = connections.bitbucket.get(f"/rest/api/1.0/projects/{m[1]}/repos/{m[2]}/pull-requests/{m[3]}")
             return {"title": d["title"], "state": d["state"], "branch": (d.get("fromRef") or {}).get("displayId"),
                     "author": ((d.get("author") or {}).get("user") or {}).get("name")}
         return None
+
+def gl_mrs(role, me):
+    """GitLab's open merge requests where I have the role (DEMO-12: the requests, one place for the code and its recordings)."""
+    q = "scope=created_by_me" if role == "author" else "scope=all&reviewer_username=" + urllib.parse.quote(me, safe="")
+    return f"/api/v4/merge_requests?state=opened&{q}&per_page=50"
+
+
+def gl_mr(pid, iid):
+    return f"/api/v4/projects/{pid}/merge_requests/{iid}"
+
+
+def gl_discussions(pid, iid):
+    return f"/api/v4/projects/{pid}/merge_requests/{iid}/discussions?per_page=100"
+
+
+def gl_branch_mrs(path, branch):
+    """The merge requests of a branch, open or not (a session's card)."""
+    return (f"/api/v4/projects/{urllib.parse.quote(path, safe='')}/merge_requests?source_branch={urllib.parse.quote(branch, safe='')}"
+            f"&state=all&per_page=10")
+
 
 jira, github, linear = JiraIssues(), GitHubIssues(), LinearIssues()
 KINDS: dict[str, IssueSource] = {k.kind: k for k in (jira, github, linear)}
