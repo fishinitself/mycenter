@@ -258,13 +258,13 @@ class Handoff(unittest.TestCase):
         from unittest import mock
         from mycenter.services import connections
         from mycenter.sessions import handoff
-        cmd = connections.claude.args(handoff.prompt("ABC-1", "ru"), handoff.model(), fork_of="abc")
-        for flag in ("--resume", "--fork-session", "--no-session-persistence", "--tools"):
+        cmd = connections.claude.args(handoff.model(), fork_of="abc")
+        for flag in ("--resume", "--fork-session", "--no-session-persistence", "--tools", "--strict-mcp-config"):
             self.assertIn(flag, cmd)
         self.assertEqual(cmd[cmd.index("--resume") + 1], "abc")
         self.assertEqual(cmd[cmd.index("--tools") + 1], "")  # no tools: it only writes
         self.assertEqual(cmd[cmd.index("--model") + 1], "haiku")
-        self.assertIn("Russian", cmd[-1])
+        self.assertIn("Russian", handoff.prompt("ABC-1", "ru"))
         # what the handoff really asks for: a fork of this session, run in its directory
         handoff._jobs[("abc", "ABC-1")] = {"state": "running"}
         with mock.patch.object(connections.claude, "ask", return_value=("the handoff", 0.0)) as ask:
