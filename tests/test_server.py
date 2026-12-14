@@ -94,11 +94,36 @@ class Server(unittest.TestCase):
             self.get("/api/feed/prs")  # not in the common item format
         self.assertIn("cfg_version", self.get("/api/state"))
 
-    def test_post_needs_token(self):
+    def test_post_needs_token(self):  # SEC-9: no cross-site requests
         with self.assertRaises(urllib.error.HTTPError) as cm:
             self.post("/api/hook/stop", {"sid": "x"}, token=False)
         self.assertEqual(cm.exception.code, 403)
         cm.exception.close()
+
+    def test_host_check_and_headers(self):
+        """SEC-9: only 127.0.0.1, only a request whose Host is the board's (no DNS rebinding), no CORS, no-store."""
+        def get(host):
+            req = urllib.request.Request(f"http://127.0.0.1:{self.port}/api/version", headers={"Host": host})
+            try:
+                with urllib.request.urlopen(req, timeout=10) as r:
+                    return r.status, r.headers
+            except urllib.error.HTTPError as e:
+                e.close()
+                return e.code, e.headers
+        code, h = get(f"127.0.0.1:{self.port}")
+        self.assertEqual(code, 200)
+        self.assertEqual(h.get("Cache-Control"), "no-store")
+        self.assertIsNone(h.get("Access-Control-Allow-Origin"))
+        self.assertEqual(get(f"localhost:{self.port}")[0], 200)
+        for bad in (f"evil.example:{self.port}", "127.0.0.1", f"127.0.0.1:{self.port + 1}"):
+            self.assertEqual(get(bad)[0], 403, bad)
+        with self.assertRaises(urllib.error.HTTPError) as cm:  # a POST with the token but another Host
+            urllib.request.urlopen(urllib.request.Request(f"http://127.0.0.1:{self.port}/api/refresh", data=b"{}",
+                                   headers={"Host": "evil.example", "X-Token": self.token}), timeout=10)
+        self.assertEqual(cm.exception.code, 403)
+        cm.exception.close()
+        with open(os.path.join(ROOT, "server.py"), encoding="utf-8") as f:
+            self.assertIn('ThreadingHTTPServer(("127.0.0.1", PORT)', f.read())  # never 0.0.0.0
 
     def test_hook_stop_unknown_session(self):
         self.assertEqual(self.post("/api/hook/stop", {"sid": "no-such-session"}), {"texts": []})

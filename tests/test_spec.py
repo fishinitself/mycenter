@@ -7,7 +7,7 @@ import glob, os, re, unittest
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 RULES = os.path.join(ROOT, "docs", "rules.md")
-ID = r"(?:M|S|W|SRC|CONV|PR|CFG|CARD|MCP|RAD|MAIL|REC|DEMO|PANE|REL|CI)-\d+[a-z]?"
+ID = r"(?:M|S|W|SRC|CONV|PR|CFG|CARD|MCP|RAD|MAIL|REC|DEMO|PANE|REL|CI|SEC)-\d+[a-z]?"
 
 # Rules no test checks yet, and why. This list only shrinks: a rule gets a test, or the rule changes.
 NOT_COVERED = {
@@ -22,6 +22,12 @@ NOT_COVERED = {
     "MAIL-3": "a mail as a row of the strip is any row (RAD-7, RAD-8); task_mail is the model check's new_task (RAD-4)",
     "MAIL-5": "a mail's menu and its session mark are any row's (RAD-7 \"In work\", RAD-11c)",
     **{f"CI-{i}": "written with #178; its code comes with #179 (approve), #181 (checks), #182 (Fix it), the settings PR, #180 (polling of a second CI)" for i in (12, 14)},
+    "SEC-4": "the consent before other people's text goes to the model comes with #203 (gap G42)",
+    "SEC-5": "the prompt through standard input comes with #202 (gap G42)",
+    "SEC-7": "the data directory's and its files' rights come with #201 (gap G42)",
+    "SEC-8": "cleaning the old hand-off prompts comes with #205 (gap G42)",
+    "SEC-13": "the privacy text comes with #204 (gap G42)",
+    "SEC-14": "a statement of what the board does not protect against: nothing to run",
     "CFG-9": "the configure skill's behaviour (plain words, before and after): read in its SKILL.md, no test runs Claude",
 }
 

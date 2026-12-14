@@ -94,7 +94,7 @@ class ConfGate(unittest.TestCase):
         config.save_user_config(self.saved)
         shutil.rmtree(self.g.HIST, ignore_errors=True)
 
-    def test_redact(self):  # CFG-4: Claude never sees a secret
+    def test_redact(self):  # CFG-4, SEC-6: Claude never sees a secret
         r = self.g.redact(config.user_config())
         self.assertEqual(r["jira"][0]["password"], "***")
         self.assertEqual(r["jira"][1]["password"], "keychain:k")  # a reference is not a secret

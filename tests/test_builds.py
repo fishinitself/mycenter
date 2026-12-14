@@ -136,7 +136,7 @@ class Decide(unittest.TestCase):
         run = builds_items([b(state="running", started_by="you", started="2027-01-15T08:01:00+00:00")])[0]
         self.assertFalse(run["carry"], "what waits for the machine is no question on a session's card")
 
-    def test_approving_takes_the_row_the_user_saw_and_only_it(self):  # CI-10
+    def test_approving_takes_the_row_the_user_saw_and_only_it(self):  # CI-10, SEC-11
         from unittest import mock
         from mycenter.sources import builds
         conn = {"url": "https://tc.example.com"}

@@ -5,7 +5,7 @@ What the board decides, written once for every source. Each rule has an ID that 
 reference to a rule that does not exist. Scenarios (Given / When / Then) are given where the behaviour needs examples. A source may not do what a rule does not allow, and a rule a source cannot follow is
 listed under **Gaps** until it is fixed or the rule changes.
 
-This file grows piece by piece. Written so far: the model, sessions, taking into work, sources, conversations, pull requests, builds, configuration, versions and releases, mail, session cards, the Radar, recaps, the panes, the demo board. Session cards say what a card holds and does; how the page draws it is not part of it.
+This file grows piece by piece. Written so far: the model, sessions, taking into work, sources, conversations, pull requests, builds, configuration, versions and releases, mail, session cards, the Radar, recaps, the panes, security and privacy, the demo board. Session cards say what a card holds and does; how the page draws it is not part of it.
 
 ## Model
 
@@ -1235,6 +1235,74 @@ PANE-10. The archive costs nothing while it is folded: the board reads only how 
 PANE-4. Hiding a pane only hides it: the board keeps its work. Recaps are still written (the cards show them), the Radar
         still checks its sources and counts. The choice stays in the browser; the server never hears of it.
 
+## Security and privacy
+
+The board reads the user's work: mail, chats, issues, pull requests, builds, the sessions' conversations. It keeps
+parts of it on disk, and some of it goes to the model. These rules say what the board promises about that, and what it
+does not. A rule the code does not keep yet is listed under **Gaps** with its issue.
+
+### Words
+
+- **The model:** Claude, asked by the board through `claude -p` under the user's own Claude Code login.
+- **New to the model:** text of other people's that the model has not seen in a session of the user's: mail, Slack
+  messages, Jira and Linear comments, pull request conversations. A session's own conversation is not new to it.
+- **The data directory:** `~/.mycenter` (`MYCENTER_HOME`): the config, its backups and history, the state, the caches,
+  the token, the usage counts.
+
+### Rules
+
+SEC-1. Only three kinds of calls leave the computer: the board's own requests to the sources the user connected, with
+       the user's credentials; the plugin's daily version check (CFG-18), a public file
+       read with no login and nothing about the user; and calls to the model (SEC-2). Nothing else: no telemetry, no
+       crash reports, no fonts or scripts from the internet.
+SEC-2. Every call to the model is one of these, each counted under its own name (CFG-16). By themselves: the recaps
+       (REC-1) and the Radar's check (RAD-4), both with a switch in Settings → Radar. Only on the user's click: the note
+       on closing a session (S-17), a handoff, a list's queries. A new kind of call is a change of this rule. Each runs
+       with no tools, neither the built-in ones (`--tools ""`) nor the user's MCP servers, and keeps no session
+       (`--no-session-persistence`): the model only writes text.
+SEC-3. What each call sends:
+       - a recap: the session's first prompt, its last recap and the end of its conversation: the user's prompts,
+         Claude's texts and what its tool calls did in its own words; commands and tool results are left out;
+       - the note on closing: the session's task, its recaps and the end of its conversation, as a recap;
+       - a handoff: the parent session's whole conversation, as a fork of it (`--resume --fork-session`): what the
+         model already holds;
+       - the Radar's check: of each candidate, its kind, who it is from, its title and the start of its text (800
+         characters);
+       - a list's queries: the user's words, the names of the connected instances and workspaces, the user's issue
+         key prefixes and repositories; in its second round, each query's count, first titles and error.
+       No call sends a secret the board holds (a keychain or environment value), the config or a file of the data
+       directory. A handoff sends the conversation as it is, with whatever the session itself saw.
+SEC-4. Text new to the model goes to it by itself (not on a click) only after the user agreed once: the first time the
+       Radar's check would send such text, the board asks, and until the user says yes it decides by the coarse filter
+       alone. The user can take the yes back in Settings → Radar.
+SEC-5. The prompt reaches `claude -p` through its standard input, never its arguments: a process's arguments show in
+       `ps`, in crash reports and in tools that log commands, and they have a length limit.
+SEC-6. Secrets are references only (`keychain:NAME`, `$NAME`) and Claude never sees a value (CFG-4); a calendar's
+       secret address is a secret too. The board reads the value when it makes a request, and no secret appears in a URL, a log, an error, the page or a process's
+       arguments (Exchange's curl gets its password through its config on standard input).
+SEC-7. The data directory can be read only by the user (0700), and so can every file in it (0600): the config, its
+       backups (`config.json.bak`) and history, the token, the state, the caches. A file the board copies or rewrites
+       keeps these rights. A board started on a directory with wider rights narrows them.
+SEC-8. What would pile up is cleaned: no prompt, handoff or temporary file of the board's stays behind after its use.
+SEC-9. The board's server listens on 127.0.0.1 only. It answers only a request whose Host is `127.0.0.1:PORT` or
+       `localhost:PORT` (no DNS rebinding); a POST also needs the token the page holds (no cross-site requests), kept
+       in the data directory (SEC-7). It sends no CORS header, so no other site's page can read its answers, and every
+       answer is `no-store`.
+SEC-10. The board runs no shell: every command is a list of arguments. A string from a session or a source that goes
+        into a terminal is quoted for its language (AppleScript) or sent as plain keys (tmux `send-keys -l`).
+SEC-11. The board itself writes to a source only to approve a build or answer its input, and only on the user's click,
+        which names what it lets go on first (CI-10). It starts, re-runs and cancels no build, and sends, moves or
+        deletes no mail or message: what a session does is the session's, under the user's eyes.
+SEC-12. The repository holds no secrets, in its history either: gitleaks checks every pull request and, weekly, the
+        whole history. The recordings hold only made-up people and local hosts (DEMO-12). Local files (the data
+        directory, editors' files, virtual environments) are in `.gitignore`.
+SEC-13. The privacy text (README, the guide) names every call to the model, when it runs and what it sends (SEC-2,
+        SEC-3), and what the local server gives and to whom (SEC-9, SEC-14).
+SEC-14. What the board does not protect against: a computer used by several people; another program on the computer,
+        which can read the server's GET answers (the Host check stops web pages, not programs), and, running as the
+        user, the data directory; the model provider's own handling of what it is sent; a source that is itself
+        compromised.
+
 ## Demo
 
 DEMO-1. `bin/demo.py` runs the board on a made-up world, beside the user's board and apart from it: its own data
@@ -1288,4 +1356,5 @@ G1–G40 are closed: the code does what the rules say. A new gap gets a row here
 
 | # | Rule | Gap |
 |---|------|-----|
+| G42 | SEC-2, SEC-4, SEC-5, SEC-7, SEC-8, SEC-12, SEC-13 | The security rules the code does not keep yet (epic #207): `claude -p` runs without `--strict-mcp-config`, so the user's MCP servers may load (#202); the Radar's check sends other people's text without asking (#203); the prompt goes to `claude -p` as an argument (#202); `config.json.bak` is readable by all and the data directory's rights are not checked (#201); old hand-off prompts stay in the data directory (#205); `.gitignore` lacks the local files (#206); the privacy text names two of the five model calls and not the local API (#204) |
 | G41 | CI-12, CI-14 | TeamCity builds, GitHub Actions runs and pull requests' checks are objects (CI-1..CI-11, CI-13: `sources/ci`, `rules/builds.py`, the feed `builds`, approving from the row, Fix it); GitHub reads only the default branch as shared (no `shared_branches` yet); the checks' requests (Bitbucket's build list, GitHub's check contexts) have no recordings yet (#188); still to do: the cards' chains as builds (CI-14), the other CIs (#183, #185) |

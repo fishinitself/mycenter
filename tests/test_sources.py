@@ -36,7 +36,7 @@ def callers():
 
 
 class OneClient(unittest.TestCase):
-    """SRC-2: only connections call a service."""
+    """SRC-2: only connections call a service; SEC-1: so what leaves the computer goes through one module."""
 
     def test_no_new_callers(self):
         self.assertEqual(callers() - NOT_YET, set(), "call the service through mycenter.services.connections")
