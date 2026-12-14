@@ -1302,8 +1302,9 @@ SEC-11. The board itself writes to a source only to approve a build or answer it
         which names what it lets go on first (CI-10). It starts, re-runs and cancels no build, and sends, moves or
         deletes no mail or message: what a session does is the session's, under the user's eyes.
 SEC-12. The repository holds no secrets, in its history either: gitleaks checks every pull request and, weekly, the
-        whole history. The recordings hold only made-up people and local hosts (DEMO-12). Local files (the data
-        directory, editors' files, virtual environments) are in `.gitignore`.
+        whole history. The recordings hold only made-up people and local hosts (DEMO-12). Local files (`.env` files,
+        keys, a board config copied into the clone, editors' files, virtual environments, logs) are in `.gitignore`,
+        and no committed file is.
 SEC-13. The privacy text (README, the guide) names every call to the model, when it runs and what it sends (SEC-2,
         SEC-3), and what the local server gives and to whom (SEC-9, SEC-14).
 SEC-14. What the board does not protect against: a computer used by several people; another program on the computer,
@@ -1360,9 +1361,8 @@ DEMO-12. The demo answers as the real systems do, and that is checked, not belie
 
 Where sources differ today; each is a candidate for the next piece of work.
 
-G1–G40 are closed: the code does what the rules say. A new gap gets a row here:
+G1–G40 and G42 (the security rules, epic #207) are closed: the code does what the rules say. A new gap gets a row here:
 
 | # | Rule | Gap |
 |---|------|-----|
-| G42 | SEC-12 | The security rules the code does not keep yet (epic #207): `.gitignore` lacks the local files (#206) |
 | G41 | CI-14 | TeamCity builds, GitHub Actions runs, GitLab CI pipelines and pull requests' checks are objects (CI-1..CI-13: `sources/ci`, `rules/builds.py`, the feed `builds`, approving from the row, playing a GitLab manual job, Fix it); GitHub reads only the default branch as shared (no `shared_branches` yet); the checks' requests (Bitbucket's build list, GitHub's check contexts) have no recordings yet (#188); still to do: the cards' chains as builds (CI-14), GitLab's merge requests (#184), Jenkins (#185) |
