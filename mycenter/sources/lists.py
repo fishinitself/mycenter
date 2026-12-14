@@ -409,7 +409,7 @@ def _load():
 
 def _save(st):
     tmp = STATE_PATH + ".tmp"
-    with open(tmp, "w") as f:
+    with cfgmod.private_open(tmp) as f:
         json.dump(st, f)
     os.replace(tmp, STATE_PATH)
 

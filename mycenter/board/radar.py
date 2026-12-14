@@ -268,7 +268,7 @@ def load_journal():
 
 def save_journal(j):
     tmp = JOURNAL_PATH + ".tmp"
-    with open(tmp, "w") as f:
+    with config.private_open(tmp) as f:
         json.dump(j, f)
     os.replace(tmp, JOURNAL_PATH)
 

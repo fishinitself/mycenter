@@ -1,10 +1,49 @@
 """User configuration: ~/.mycenter/config.json (see config.example.json). Nothing org-specific lives in code."""
-import base64, contextlib, hashlib, json, os, re, shutil, subprocess, sys, threading, time
+import base64, contextlib, hashlib, json, os, re, shutil, stat, subprocess, sys, threading, time
 
 HOME = os.path.expanduser("~")
 DATA = os.environ.get("MYCENTER_HOME") or os.path.join(HOME, ".mycenter")
 CLAUDE_HOME = os.environ.get("MYCENTER_CLAUDE_HOME") or os.path.join(HOME, ".claude")  # DEMO-1: the demo's own Claude home
-os.makedirs(DATA, exist_ok=True)
+
+
+def private_open(path, mode="w", **kw):
+    """SEC-7: open a file of the data directory for writing, readable by the user only: created 0600, and narrowed
+    when it was there with wider rights. mode: "w", "a" or their "b" forms."""
+    flags = os.O_WRONLY | os.O_CREAT | (os.O_APPEND if "a" in mode else os.O_TRUNC) | getattr(os, "O_BINARY", 0) * ("b" in mode)
+    fd = os.open(path, flags, 0o600)
+    if os.name != "nt":
+        m = stat.S_IMODE(os.fstat(fd).st_mode)
+        if m & 0o077:
+            os.fchmod(fd, m & ~0o077)
+    return os.fdopen(fd, mode, **kw)
+
+
+def private_dir(path):
+    """SEC-7: a directory of the board's data, the data directory itself included: only for the user (0700)."""
+    os.makedirs(path, mode=0o700, exist_ok=True)
+    if os.name != "nt":
+        m = stat.S_IMODE(os.stat(path).st_mode)
+        if m & 0o077:
+            os.chmod(path, m & ~0o077)
+
+
+def narrow(root=None):
+    """SEC-7: take the group's and others' rights off everything in the data directory (a board started on files an
+    older version wrote with wider rights). Links are not followed; the owner's own rights stay as they are."""
+    if os.name == "nt":
+        return
+    for base, dirs, files in os.walk(root or DATA):
+        for name in [""] + dirs + files:
+            p = os.path.join(base, name) if name else base
+            try:
+                st = os.lstat(p)
+                if not stat.S_ISLNK(st.st_mode) and st.st_mode & 0o077 and st.st_uid == os.getuid():
+                    os.chmod(p, stat.S_IMODE(st.st_mode) & ~0o077)
+            except OSError:
+                pass
+
+
+private_dir(DATA)
 PATH = os.path.join(DATA, "config.json")
 
 # Generic defaults: the board works with no config at all (sessions, archive, iTerm2 or Terminal);
@@ -188,10 +227,11 @@ def save_user_config(cfg):
     data = json.dumps(cfg, ensure_ascii=False, indent=2) + "\n"
     if os.path.exists(PATH):
         old = read_text(PATH)
-        with open(PATH + ".bak", "w", encoding="utf-8") as b:
+        with private_open(PATH + ".bak.tmp", encoding="utf-8") as b:  # SEC-7: a copy of what may hold passwords
             b.write(old)
+        os.replace(PATH + ".bak.tmp", PATH + ".bak")
     tmp = PATH + ".tmp"
-    with open(os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w", encoding="utf-8") as f:  # it may hold passwords
+    with private_open(tmp, encoding="utf-8") as f:  # it may hold passwords
         f.write(data)
     os.replace(tmp, PATH)
     _cache.update(mtime=None, cfg=None)

@@ -58,8 +58,8 @@ def autostart():
 def spawn(home=None):
     """Start the server detached; home: the data directory it uses (default: this hook's, MYCENTER_HOME or ~/.mycenter)."""
     home = home or DATA
-    os.makedirs(home, exist_ok=True)
-    log = open(os.path.join(home, "server.log"), "ab")
+    os.makedirs(home, mode=0o700, exist_ok=True)  # SEC-7: the server narrows what is already there when it starts
+    log = open(os.open(os.path.join(home, "server.log"), os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o600), "ab")
     env = {k: v for k, v in os.environ.items() if not k.startswith("CLAUDE")}  # not a child of this session
     env["MYCENTER_HOME"] = home
     kw = {"stdin": subprocess.DEVNULL, "stdout": log, "stderr": log, "cwd": ROOT, "env": env, "close_fds": True}
@@ -118,7 +118,7 @@ def replace_older():
 def note(action):
     """What the last run did and in which kind of session: shows that the hook fires (in the Claude app too)."""
     try:
-        with open(os.path.join(DATA, "hook.json"), "w") as f:
+        with open(os.open(os.path.join(DATA, "hook.json"), os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w") as f:
             json.dump({"t": time.strftime("%Y-%m-%d %H:%M:%S"), "action": action, "root": ROOT,
                        "entrypoint": os.environ.get("CLAUDE_CODE_ENTRYPOINT")}, f)
     except OSError:

@@ -21,7 +21,7 @@ def record(purpose, d, now=None):
            "in": int(u.get("input_tokens") or 0), "out": int(u.get("output_tokens") or 0),
            "cache_write": int(u.get("cache_creation_input_tokens") or 0), "cache_read": int(u.get("cache_read_input_tokens") or 0),
            "cost": float(d.get("total_cost_usd") or 0)}
-    with _lock, open(path(), "a", encoding="utf-8") as f:
+    with _lock, config.private_open(path(), "a", encoding="utf-8") as f:
         f.write(json.dumps(rec) + "\n")
 
 
@@ -51,7 +51,7 @@ def summary(now=None):
         except OSError:
             pass
         if old:
-            with open(path() + ".tmp", "w", encoding="utf-8") as f:
+            with config.private_open(path() + ".tmp", encoding="utf-8") as f:
                 f.writelines(json.dumps(r) + "\n" for r in recs)
             os.replace(path() + ".tmp", path())
 

@@ -127,7 +127,8 @@ The promises are the SEC-* rules in [rules.md](rules.md#security-and-privacy); t
   - Host headers are checked.
 - **Credentials are references** to the OS keychain or the server's environment.
   - A literal password in the config is allowed for the user, but never shown to Claude and never accepted from Claude.
-  - `config.json`, its history and the token are readable by the user only.
+  - The data directory and every file in it are readable by the user only (0700/0600, SEC-7): the board writes its
+    files through `config.private_open`, and the server narrows what an older version left wider when it starts.
 - **Claude never sees the raw config.**
   - `/api/cc/*` replies are scrubbed of every literal secret.
   - The guard hook blocks direct reads.

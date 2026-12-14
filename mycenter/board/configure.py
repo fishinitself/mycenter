@@ -60,7 +60,7 @@ def configure_session(text, context, lang, onboard=False):
         prompt = (f"Read {skill} and follow it to configure the MY CENTER board; in it, ${{CLAUDE_PLUGIN_ROOT}} is {base.ROOT} "
                   f"and $ARGUMENTS is the request below.\n\nRequest: {want}{ctx}")
     model = config.get().get("configure_model")  # CFG-11: it mostly calls mcconfig.py; "" leaves the default model
-    os.makedirs(config.DATA, exist_ok=True)
+    config.private_dir(config.DATA)
     sid = actions.launch(config.DATA, name=actions.session_name("MY CENTER: " + want), prompt=prompt, model=model or None)
     if sid:  # the card says it is the board's own setup session
         actions.update_state(lambda st: st.setdefault("config_sessions", []).append(sid) if sid not in st.get("config_sessions", []) else None)

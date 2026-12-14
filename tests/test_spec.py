@@ -24,7 +24,6 @@ NOT_COVERED = {
     **{f"CI-{i}": "written with #178; its code comes with #179 (approve), #181 (checks), #182 (Fix it), the settings PR, #180 (polling of a second CI)" for i in (12, 14)},
     "SEC-4": "the consent before other people's text goes to the model comes with #203 (gap G42)",
     "SEC-5": "the prompt through standard input comes with #202 (gap G42)",
-    "SEC-7": "the data directory's and its files' rights come with #201 (gap G42)",
     "SEC-8": "cleaning the old hand-off prompts comes with #205 (gap G42)",
     "SEC-13": "the privacy text comes with #204 (gap G42)",
     "SEC-14": "a statement of what the board does not protect against: nothing to run",
