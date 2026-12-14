@@ -428,11 +428,11 @@ const ACT_ICON = {answer: "reply", review: "eye", mypr: "wrench", message: "mail
 const rowIcon = o => o.decide ? "hand" : ACT_ICON[actionOf(o)];  // RAD-11d: builds: fix 🔨, decide ✋
 // CI-10: approving is the user's click and a second one: the first names what goes on, the second lets it
 function approveMenu(o, row) {
-  const {it} = o.decide, what = it.decision.what || "";
-  chipMenu(row, [{head: t("rsApproveQ", it.conf || it.title, what || it.branch || "")}, [t("rsApproveYes"), async () => {
+  const {it} = o.decide, what = it.decision.what || "", input = it.decision.kind === "input";  // CI-7: a Jenkins input step
+  chipMenu(row, [{head: t(input ? "rsProceedQ" : "rsApproveQ", it.conf || it.title, what || it.branch || "")}, [t(input ? "rsProceedYes" : "rsApproveYes"), async () => {
     const r = await api("/api/builds/approve", {id: it.id, sig: it.sig}).catch(x => ({error: x.message}));
     if (r.error) return toast(r.error);
-    toast(t("rsApproved", it.conf || it.title));
+    toast(t(input ? "rsProceeded" : "rsApproved", it.conf || it.title));
     try { FEEDS[o.decide.feed] = await api("/api/feed/" + o.decide.feed); } catch (_) {}  // the row goes at once
     renderInbox(); refresh();
   }], [t("rsApproveNo"), () => {}]]);
@@ -517,7 +517,7 @@ function rsMenu(o, row) {
       ...facts.filter(x => x !== o.key && !/^●/.test(x)).map(x => { const m = x.match(/^([^:]{2,32}):\s+(.+)$/);
         return el("div", {class: "rs-what-m"}, ...(m ? [el("span", {class: "lbl", text: m[1] + ": "}), m[2]] : [x])); })),
     g.act === "guess" ? t("rsGuessWhy", g.via.title || "", name(g.s)) : null,
-    o.decide ? [t("rsApprove"), () => approveMenu(o, row)] : null, o.fix ? [t("fixIt"), o.fix] : null,
+    o.decide ? [t(o.decide.it.decision.kind === "input" ? "rsProceed" : "rsApprove"), () => approveMenu(o, row)] : null, o.fix ? [t("fixIt"), o.fix] : null,
     c.join ? [t("calJoin"), () => window.open(c.join, "_blank")] : null, c.web ? [t("calOutlook"), () => window.open(c.web, "_blank")] : null,
     o.url && c.open ? [t(c.open), open] : null, ...(c.fixes || []), ...(c.links || []).map(([label, url]) => [label, () => window.open(url, "_blank")]), "-",
     ...ses.map(sesRow),
@@ -701,7 +701,7 @@ function rsRow(o) {
       el("span", {class: "rs-title", text: o.title}),
       rsSessionMark(o), el("span", {class: "ib-age", text: rsAge(o, Date.now() / 1000), title: rsAgeTip(o)}),
       el("span", {class: "rs-hover"}, o.fix ? el("button", {class: "rs-approve", text: t("fixIt"), title: t("fixItTip"), onclick: ev => { ev.stopPropagation(); o.fix(); }}) : null,
-        o.decide ? el("button", {class: "rs-approve", text: t("rsApprove"), onclick: ev => { ev.stopPropagation(); approveMenu(o, ev.currentTarget.closest(".rs-row")); }}) : null, rsTo(o), rsHandBtn(o)),
+        o.decide ? el("button", {class: "rs-approve", text: t(o.decide.it.decision.kind === "input" ? "rsProceed" : "rsApprove"), onclick: ev => { ev.stopPropagation(); approveMenu(o, ev.currentTarget.closest(".rs-row")); }}) : null, rsTo(o), rsHandBtn(o)),
       el("button", {class: "icon rs-dots", text: "⋯", title: t("cardMenuTip"), onclick: ev => { ev.stopPropagation(); rsMenu(o, ev.currentTarget.closest(".rs-row")); }})));
 }
 function rsStrip(items, now) {  // the rows in time, newest on top: the future, the "now" line, then the past by the scale

@@ -90,6 +90,7 @@ DEFAULTS = {
     "github": {"cli": "gh"},       # PRs by branch via the gh CLI; null to switch off
     "teamcity": None,              # {url, cli: "teamcity"}
     "gitlab": None,                # [{url, token: "$NAME" | "keychain:NAME"}]
+    "jenkins": None,               # [{url, user, token: "$NAME" | "keychain:NAME", jobs: [...]}]
     # new sessions: model/effort/permission_mode passed to claude (null = Claude Code settings / the model's default);
     # picker groups may override the model and the effort with their own "model"/"effort"
     "new_session": {"model": None, "effort": None, "permission_mode": None},
@@ -184,7 +185,7 @@ def read_error():
     return _cache["error"]
 
 
-SOURCE_KINDS = ("jira", "bitbucket", "github", "teamcity", "gitlab", "gmail", "exchange", "ical", "slack", "linear")
+SOURCE_KINDS = ("jira", "bitbucket", "github", "teamcity", "gitlab", "jenkins", "gmail", "exchange", "ical", "slack", "linear")
 
 
 def sources(kind, cfg=None):

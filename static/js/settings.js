@@ -21,6 +21,11 @@ const SOURCE_KINDS = [
     W("url", "fUrl", "text", {hint: "h_glUrl", half: true}), W("token", "fToken", "secret", {hint: "h_glToken", half: true}),
     W("me", "fCiMe", "text", {hint: "h_glMe", adv: true, half: true}), W("me_emails", "fCiEmails", "list", {hint: "h_ciEmails", adv: true}),
     W("shared_branches", "fCiShared", "list", {hint: "h_ciShared", adv: true})]},
+  {key: "jenkins", label: "Jenkins", many: true, test: "jenkins", sub: g => hostOf(g.url), blank: {url: "", user: "", token: ""}, item: [
+    W("url", "fUrl", "text", {hint: "h_jkUrl"}), W("user", "fUser", "text", {hint: "h_jkUser", half: true}), W("token", "fToken", "secret", {hint: "h_jkToken", half: true}),
+    W("jobs", "fJkJobs", "list", {hint: "h_jkJobs"}),
+    W("me", "fCiMe", "text", {hint: "h_ciMe", adv: true, half: true}), W("me_emails", "fCiEmails", "list", {hint: "h_ciEmails", adv: true}),
+    W("shared_branches", "fCiShared", "list", {hint: "h_ciShared", adv: true})]},
   {key: "gmail", label: "Gmail", many: true, test: "gmail", sub: g => g.user, blank: {user: "", password: ""}, item: [
     W("user", "fGmailUser", "text", {hint: "h_gmailUser", half: true}), W("password", "fGmailPass", "secret", {hint: "h_gmailPass", half: true}),
     W("read_mail", "fReadMail", "bool", {dflt: true, hint: "h_readMail"})]},

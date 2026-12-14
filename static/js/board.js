@@ -515,7 +515,7 @@ new MutationObserver(muts => {
 let LAST = null, FRONT = {};
 // CFG-14: what a change of the sources gave the user, from the board's own data: the Radar still checking, a source's
 // error, or what the Radar holds now by action ("Radar: Review 3 · My PRs 1"); nothing for a change of anything else
-const CC_SOURCES = /^(jira|bitbucket|github|gmail|exchange|ical|slack|linear|teamcity|gitlab|prs|mail|calendar|lists|questions|issues)\b/;
+const CC_SOURCES = /^(jira|bitbucket|github|gmail|exchange|ical|slack|linear|teamcity|gitlab|jenkins|prs|mail|calendar|lists|questions|issues)\b/;
 function ccResult(ch) {
   if (!(ch.changes || []).some(c => CC_SOURCES.test(c.path || ""))) return "";
   const src = (LAST && LAST.radar && LAST.radar.sources) || [];

@@ -118,6 +118,13 @@ class Demo(unittest.TestCase):
         for x in cfg.get("gitlab") or []:
             self.assertTrue(x["url"].startswith(mock), x)
 
+    def test_jenkins_builds(self):  # CI-6, CI-7 on Jenkins: my red branch, my build at its input on main
+        rows = lambda: {i["branch"]: (i["group"], i["state"]) for i in self.get("/api/feed/builds").get("items", []) if i.get("src") == "jenkins"}
+        end = time.time() + 120
+        while time.time() < end and len(rows()) < 2:
+            time.sleep(2)
+        self.assertEqual(rows(), {"LED-31-partition": ("me", "failed"), "main": ("me", "decide")})
+
     def test_gitlab_pipelines(self):  # CI-6, CI-7 on GitLab: a failed pipeline of my branch, one at a manual job I may play
         def gl(s=None):
             d = self.get("/api/feed/builds")

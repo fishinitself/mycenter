@@ -1,6 +1,6 @@
 """Whose build it is and whether it waits for me (docs/rules.md CI-4..CI-8), the
 same for every CI: the adapters give facts in the common form (mycenter/sources/ci), these functions decide."""
-import fnmatch
+import fnmatch, re
 from typing import Iterable, List, Optional
 
 
@@ -45,7 +45,7 @@ def verdict(build: dict, me: set, my_branches: Iterable[str] = (), patterns: Ite
         d = build.get("decision") or {}
         if d.get("can"):
             return {"turn": "mine", "why": why or "decide",
-                    "reasons": [{"code": "ci_decide", "who": [build.get("conf_name") or build.get("conf")], "what": d.get("what") or ""}]}
+                    "reasons": [{"code": "ci_input" if d.get("kind") == "input" else "ci_decide", "who": [build.get("conf_name") or build.get("conf")], "what": d.get("what") or ""}]}
         return {"turn": "machine", "why": why, "reasons": [{"code": "ci_waits_other"}]}
     if st in ("queued", "running"):
         return {"turn": "machine", "why": why, "reasons": [{"code": "ci_running"}]}
@@ -78,7 +78,9 @@ def latest(builds: List[dict]) -> List[dict]:
 
 
 def _num(v) -> float:
+    """A build id's order: the id itself, or the number at its end (Jenkins: "<job>#<branch>#<number>")."""
     try:
         return float(v)
     except (TypeError, ValueError):
-        return 0.0
+        m = re.search(r"(\d+)$", str(v or ""))
+        return float(m[1]) if m else 0.0

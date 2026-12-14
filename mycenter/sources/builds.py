@@ -11,7 +11,7 @@ from typing import Any, Callable, Dict, List
 from ..rules import builds as rules
 from ..settings import config as cfgmod, confgate
 from . import feed
-from .ci import ADAPTERS, github, gitlab, teamcity  # noqa: F401  each registers its adapter
+from .ci import ADAPTERS, github, gitlab, jenkins, teamcity  # noqa: F401  each registers its adapter
 
 GROUPS = ["me", "machine", "done"]
 DAYS = 7  # a build older than this is not shown
@@ -43,7 +43,7 @@ def connections() -> List[tuple]:
 
 
 def enabled() -> bool:
-    """On with a CI that has its own config (TeamCity, GitLab), or with GitHub (on by default) once my sessions have a GitHub
+    """On with a CI that has its own config (TeamCity, GitLab, Jenkins), or with GitHub (on by default) once my sessions have a GitHub
     repository: a fresh board has no source of its own until one is set up (RAD-15)."""
     kinds = {k for k, _ in connections()}
     if kinds - {"github"}:
@@ -137,7 +137,7 @@ def validate(cfg):
                 out.append({"path": p + ".me", "problem": "a login: text"})
             if c.get("actions") is not None and not isinstance(c.get("actions"), bool):
                 out.append({"path": p + ".actions", "problem": "true or false"})
-            for k in ("me_emails", "shared_branches"):
+            for k in ("me_emails", "shared_branches", "jobs"):
                 x = c.get(k)
                 if x is not None and not (isinstance(x, list) and all(isinstance(y, str) for y in x)):
                     out.append({"path": f"{p}.{k}", "problem": "a list of text"})
@@ -156,7 +156,8 @@ def approve(item_id: str, sig: str) -> dict:
         cid = cfgmod.instance_id(kind, conn)
         if kind == it.get("src") and item_id.startswith(cid + ":"):  # two CIs may share a host (their ids, its name)
             ad = ADAPTERS[kind]
-            if "approve" not in ad.capabilities:
+            need = "input" if (it.get("decision") or {}).get("kind") == "input" else "approve"
+            if need not in ad.capabilities:
                 return {"error": f"{kind} builds are not approved from the board"}
             try:
                 ad.approve(conn, str(sig), it.get("where") or "")

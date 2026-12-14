@@ -50,6 +50,14 @@
     "url": "https://teamcity.example.com",
     "cli": "teamcity"
   },
+  "jenkins": [
+    {
+      "url": "https://jenkins.example.com",
+      "user": "me",
+      "token": "keychain:mycenter-jenkins",
+      "jobs": ["payments/payments-api"]
+    }
+  ],
   "gitlab": [
     {
       "url": "https://gitlab.example.com",

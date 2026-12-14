@@ -461,6 +461,115 @@ class GitLabCI(unittest.TestCase):
         self.assertNotEqual(got.get(self.sc["gitlab"]["default"]), "me")
 
 
+def jk_expected(sc):
+    """What the scenario means for my Jenkins builds (CI-5..CI-8): {branch: group}."""
+    live, out = set(demo.jk_live_branches(sc)), {}
+    from mycenter.sources.ci import jenkins as jk
+    for job in sc["jenkins"]["jobs"].values():
+        for br, chain in job.get("branches", {}).items():
+            b, shared = chain[0], br in jk.SHARED
+            if b.get("input"):
+                out[br] = "me" if b.get("by") == "you" or br in live else "machine"
+            elif b.get("result") in ("FAILURE", "UNSTABLE") and (br in live or b.get("by") == "you"):
+                out[br] = "me" if not shared or b.get("prev") in (None, "SUCCESS") else "done"
+            elif br in live or b.get("by") == "you":
+                out[br] = "done"
+    return out
+
+
+def jk_items(sc, get, url="http://localhost:8080"):
+    """The builds feed's items for Jenkins when it answers by get(path) (a recording or the demo's stand-in)."""
+    from unittest import mock
+    from mycenter.rules import builds as rules
+    from mycenter.services import connections
+    from mycenter.sources import builds
+    from mycenter.sources.ci import jenkins as jk
+    conn = {"url": url, "user": "you", "token": "$T", "jobs": sorted(sc["jenkins"]["jobs"])}
+    with mock.patch.object(connections.jenkins, "get", lambda conf, path, timeout=30: get(path)):
+        got = jk.ADAPTER.builds(conn, demo.jk_live_branches(sc))
+    now = max(builds._epoch(b["finished"] or b["started"]) for b in got["builds"]) + 60
+    items = builds.items_of(got["builds"], rules.me_names(got["me"], ["you@acme.example"]), demo.jk_live_branches(sc), [], now)
+    return {i["branch"]: i["group"] for i in items}
+
+
+class JenkinsCI(unittest.TestCase):
+    """DEMO-12, CI-5..CI-8, CI-10, CI-11 for Jenkins: recorded from Jenkins LTS in a container (bin/record.py jenkins), as
+    the user "you"."""
+
+    def setUp(self):
+        self.sc = scenario()
+        self.recs = load("jenkins")
+        self.assertTrue(self.recs, "no Jenkins recordings: run bin/record.py jenkins")
+        self.by = {r["request"]: r["answer"] for _, r in self.recs if r["use"] != "approve"}
+
+    def key(self, path):
+        from mycenter.sources.ci import jenkins as jk
+        m = re.match(r"(.*/\d+/)(wfapi/|testReport/|logText/)(.*)$", path)
+        if not m:
+            return path
+        return ("{failed}" if m[2] != "wfapi/" or m[3] == "describe" else "{build}") + m[2] + m[3]
+
+    def answer(self, path):
+        k = self.key(path)
+        self.assertIn(k, self.by, "record it with bin/record.py jenkins")
+        return self.by[k]
+
+    def test_every_request_the_board_makes_has_a_recording(self):
+        asked = {r for _, r in demo.jk_requests(self.sc)}
+        self.assertEqual(sorted(asked - {r["request"] for _, r in self.recs}), [], "record these with bin/record.py jenkins")
+
+    def test_on_the_recordings(self):
+        self.assertEqual(jk_items(self.sc, self.answer), jk_expected(self.sc))
+
+    def test_on_the_demo(self):
+        w = mock_gl(self.sc)
+        self.assertEqual(jk_items(self.sc, lambda p: jk_demo(w, p), w.base + "/jk"), jk_expected(self.sc))
+
+    def test_fix_it_reads_what_failed_in_the_recordings(self):  # CI-11
+        from unittest import mock
+        from mycenter.services import connections
+        from mycenter.sources.ci import jenkins as jk
+        log = self.by[next(r for r in self.by if r.startswith("{failed}logText/"))]
+        with mock.patch.object(connections.jenkins, "get", lambda conf, path, timeout=30: self.answer(path)), \
+                mock.patch.object(connections.jenkins, "call", lambda conf, path, method="GET", timeout=30, headers=False:
+                                  (log, {"X-Text-Size": str(len(log))}) if headers else log):
+            d = jk.ADAPTER.details({"url": ""}, "payments/ledger-service#LED-31-partition#2", "")
+        self.assertTrue(d["tests"] and d["log"] and d["problems"], d)
+        self.assertNotIn("[Pipeline] }", d["log"])
+
+    def test_the_demo_answers_in_the_recorded_shape(self):
+        w = mock_gl(self.sc)
+        from mycenter.sources.ci import jenkins as jk
+        job = next(iter(self.sc["jenkins"]["jobs"]))
+        main = jk.url_path({"url": w.base + "/jk"}, w.jk_builds(job, "main")[0]["url"])
+        failed = jk.url_path({"url": w.base + "/jk"}, next(b for br in self.sc["jenkins"]["jobs"][job]["branches"] if br != "main"
+                                                         for b in w.jk_builds(job, br)[:1])["url"])
+        for name, r in sorted(self.recs, key=lambda x: x[1]["use"] == "approve"):
+            if r["use"] == "approve" or "/logText/" in r["request"]:
+                continue  # text
+            with self.subTest(name):
+                got = jk_demo(w, r["request"].replace("{build}", main).replace("{failed}", failed))
+                self.assertIsNotNone(got, r["request"])
+                mine, real = shape(got), shape(r["answer"])
+                self.assertEqual(sorted(p for p in mine if p not in real), [], "the demo gives fields the real Jenkins does not")
+                for p, types in mine.items():
+                    self.assertLessEqual(types - {"null"}, real[p] | {"null"} if "null" in real[p] else real[p], p)
+
+    def test_answering_on_the_demo_takes_the_row_away(self):  # CI-8, CI-10
+        w = mock_gl(self.sc)
+        from mycenter.sources.ci import jenkins as jk
+        job = next(iter(self.sc["jenkins"]["jobs"]))
+        main = jk.url_path({"url": w.base + "/jk"}, w.jk_builds(job, "main")[0]["url"])
+        self.assertIsNotNone(w.jk_post(jk.path_proceed(main, "Deploy")))
+        self.assertIsNone(w.jk_post(jk.path_proceed(main, "Deploy")), "once")
+        self.assertNotEqual(jk_items(self.sc, lambda p: jk_demo(w, p), w.base + "/jk").get("main"), "me")
+
+
+def jk_demo(world, path):
+    u = urllib.parse.urlsplit(path)
+    return world.jk_get(u.path, dict(urllib.parse.parse_qsl(u.query)))
+
+
 class Privacy(unittest.TestCase):
     """DEMO-12, SEC-12: a recording holds no name, mail or host of a real person or organization."""
 

@@ -4,6 +4,7 @@
     python3 bin/record.py teamcity [--keep] [--check] [--only approve]
     python3 bin/record.py github [--check]
     python3 bin/record.py gitlab [--keep] [--check]
+    python3 bin/record.py jenkins [--keep] [--check]
 
 teamcity: starts TeamCity (server and two agents) in Docker (or podman's docker), passes its first start (a new
 installation, the internal database, the license agreement accepted with no usage statistics), builds the demo
@@ -34,6 +35,14 @@ and a manual deploy job on the default branch; the default branch pushed twice, 
 manual job; a branch whose test fails), records the answers to every request the board sends (demo.gl_requests, as
 "you") into tests/recorded/gitlab/, plays the manual job last, and removes the containers, their network, volumes and
 images unless --keep. GitLab wants about 4 GB of memory: run it alone.
+
+jenkins: builds an image of Jenkins LTS with the Pipeline plugins (multibranch, git, JUnit, Stage View), starts it
+with security on and the users "admin" and "you" (an API token of "you" made inside), a git repository with the
+scenario's branches and a Jenkinsfile (a test stage that writes a JUnit report and fails on a branch with FAIL, a
+deploy stage that waits at an input where DEPLOY is), the folder and multibranch job of the scenario's "jenkins";
+lets the branch indexing build every branch, then builds as "you" (the failed branch again, and the default branch
+with DEPLOY, which waits at its input), records the answers to every request the board sends (demo.jk_requests, as
+"you") into tests/recorded/jenkins/, answers the input last, and removes the container and its image unless --keep.
 
 Heavy (two images of about 2.5 GB each, several GB of memory, some minutes); not part of the unit tests. It reaches no
 server but its own containers; the teamcity CLI is used only for the log, pointed at the container through its
@@ -792,9 +801,220 @@ def gitlab(keep, check):
             gl_down(images=True)
 
 
+# ---------------------------------------------------------------- Jenkins
+
+JK_IMG, JK_BASE_IMG, JK_SRV = "localhost/mcrec-jenkins:latest", "docker.io/jenkins/jenkins:lts-jdk21", "mcrec-jk"
+JK_PORT = 18080
+JK_BASE = f"http://127.0.0.1:{JK_PORT}"
+JK_OUT = os.path.join(ROOT, "tests", "recorded", "jenkins")
+JK_PLUGINS = "workflow-aggregator workflow-multibranch git junit pipeline-stage-view cloudbees-folder pipeline-input-step"
+JK_INIT = """import jenkins.model.*; import hudson.security.*; import jenkins.security.*
+def j = Jenkins.get()
+def realm = new HudsonPrivateSecurityRealm(false)
+realm.createAccount("admin", "PW1"); realm.createAccount("you", "PW2")
+j.setSecurityRealm(realm)
+def auth = new FullControlOnceLoggedInAuthorizationStrategy(); auth.setAllowAnonymousRead(false)
+j.setAuthorizationStrategy(auth)
+j.setNumExecutors(4)
+j.save()
+for (n in ["admin", "you"]) {
+  def u = hudson.model.User.get(n)
+  def t = u.getProperty(ApiTokenProperty.class).tokenStore.generateNewToken("recording")
+  u.save()
+  new File("/var/jenkins_home/" + n + ".token").text = t.plainValue
+}
+"""
+JENKINSFILE = """pipeline {
+  agent any
+  stages {
+    stage('Build') { steps { sh 'echo building' } }
+    stage('Test') {
+      steps {
+        script {
+          if (fileExists('FAIL')) {
+            writeFile file: 'report.xml', text: '<testsuite name="ledger" tests="2" failures="1"><testcase classname="ledger.PartitionTest" name="settlementsSplitByMonth"><failure message="expected 12 partitions, got 11">expected 12 partitions, got 11</failure></testcase><testcase classname="ledger.PartitionTest" name="ok"/></testsuite>'
+            sh 'echo "+ ./gradlew test"; echo "PartitionTest > settlementsSplitByMonth FAILED"; echo "1 test completed, 1 failed"'
+          } else {
+            writeFile file: 'report.xml', text: '<testsuite name="ledger" tests="1" failures="0"><testcase classname="ledger.PartitionTest" name="ok"/></testsuite>'
+          }
+        }
+        junit 'report.xml'
+      }
+    }
+    stage('Deploy') {
+      when { expression { fileExists('DEPLOY') } }
+      steps { input message: 'Deploy the ledger to production?', id: 'Deploy' }
+    }
+  }
+}
+"""
+MULTIBRANCH = """<?xml version='1.1' encoding='UTF-8'?>
+<org.jenkinsci.plugins.workflow.multibranch.WorkflowMultiBranchProject>
+  <sources class="jenkins.branch.MultiBranchProject$BranchSourceList">
+    <data><jenkins.branch.BranchSource>
+      <source class="jenkins.plugins.git.GitSCMSource"><id>rec</id><remote>file:///repo</remote>
+        <traits><jenkins.plugins.git.traits.BranchDiscoveryTrait/></traits></source>
+      <strategy class="jenkins.branch.DefaultBranchPropertyStrategy"><properties class="empty-list"/></strategy>
+    </jenkins.branch.BranchSource></data>
+  </sources>
+  <factory class="org.jenkinsci.plugins.workflow.multibranch.WorkflowBranchProjectFactory"><scriptPath>Jenkinsfile</scriptPath></factory>
+</org.jenkinsci.plugins.workflow.multibranch.WorkflowMultiBranchProject>
+"""
+FOLDER = """<?xml version='1.1' encoding='UTF-8'?><com.cloudbees.hudson.plugins.folder.Folder plugin="cloudbees-folder"/>"""
+
+
+def jk_call(user, token, path, body=None, method=None, ctype="application/xml", text=False):
+    req = urllib.request.Request(JK_BASE + path, method=method or ("POST" if body is not None else "GET"),
+                                 data=body.encode() if isinstance(body, str) else body,
+                                 headers={"Authorization": "Basic " + __import__("base64").b64encode(f"{user}:{token}".encode()).decode(),
+                                          "Content-Type": ctype})
+    try:
+        with urllib.request.urlopen(req, timeout=60) as r:
+            out = r.read().decode("utf-8", "replace")
+    except urllib.error.HTTPError as e:  # an error, not an exit: a wait() goes on through one while Jenkins starts
+        raise RuntimeError(f"Jenkins {e.code} on {path}: {e.read().decode('utf-8', 'replace')[:300]}") from None
+    return out if text else (json.loads(out) if out.strip() else {})
+
+
+def jk_down(images=False):
+    sh("rm", "-f", JK_SRV, check=False)
+    if images:
+        for i in (JK_IMG, JK_BASE_IMG):
+            sh("rmi", i, check=False)
+
+
+def jk_image():
+    """Jenkins LTS with the plugins, security set up by an init script (the passwords and tokens are made inside)."""
+    d = tempfile.mkdtemp()
+    pw = lambda: hashlib.sha1(os.urandom(16)).hexdigest()
+    os.makedirs(os.path.join(d, "init"))
+    with open(os.path.join(d, "init", "security.groovy"), "w") as f:
+        f.write(JK_INIT.replace("PW1", pw()).replace("PW2", pw()))
+    with open(os.path.join(d, "Containerfile"), "w") as f:
+        f.write(f"FROM {JK_BASE_IMG}\nRUN jenkins-plugin-cli --plugins {JK_PLUGINS}\n"
+                "COPY init/security.groovy /usr/share/jenkins/ref/init.groovy.d/security.groovy\n"
+                'ENV JAVA_OPTS="-Djenkins.install.runSetupWizard=false -Dhudson.plugins.git.GitSCM.ALLOW_LOCAL_CHECKOUT=true"\n')
+    sh("build", "-q", "-t", JK_IMG, d)
+
+
+def jk_repo(sc):
+    """The scenario's branches in a git repository inside the container: the default branch first (it passes), each
+    other branch from it with FAIL where its build fails."""
+    j = next(iter(sc["jenkins"]["jobs"].values()))
+    script = ["set -e", "git config --global user.email you@acme.example", "git config --global user.name You",
+              "git config --global init.defaultBranch main", "rm -rf /repo && mkdir /repo && cd /repo && git init -q",
+              f"cat > Jenkinsfile <<'EOF'\n{JENKINSFILE}EOF", "git add . && git commit -qm 'Add the pipeline'"]
+    for br, chain in j["branches"].items():
+        if br == "main":
+            continue
+        fail = any(b.get("result") in ("FAILURE", "UNSTABLE") for b in chain)
+        script += [f"git checkout -qb {br} main", ("echo 1 > FAIL && git add FAIL && " if fail else "") + f"git commit -q --allow-empty -m '{br}'",
+                   "git checkout -q main"]
+    sh("exec", "-u", "root", JK_SRV, "sh", "-c", "\n".join(script) + "\nchown -R jenkins /repo")
+
+
+def jk_builds(tok, job, br):
+    from mycenter.sources.ci import jenkins as jk
+    return jk_call("you", tok, jk.path_builds(jk.job_path(job) + jk.branch_seg(br), 10)).get("builds") or []
+
+
+def jk_run(admin, tok, sc):
+    from mycenter.sources.ci import jenkins as jk
+    job = next(iter(sc["jenkins"]["jobs"]))
+    folder, name = job.rsplit("/", 1)
+    jk_call("admin", admin, f"/createItem?name={folder}", FOLDER)
+    jk_call("admin", admin, f"{jk.job_path(folder)}/createItem?name={name}", MULTIBRANCH)
+    jk_call("admin", admin, f"{jk.job_path(job)}/build?delay=0", "")  # the branch indexing builds every branch once
+    branches = list(sc["jenkins"]["jobs"][job]["branches"])
+    wait("every branch built once", lambda: all((b := jk_builds(tok, job, br)) and not b[0]["building"] for br in branches), timeout=900, every=10)
+    for br in branches:  # again as "you"; the default branch with DEPLOY, so it waits at its input
+        if br == "main":
+            sh("exec", JK_SRV, "sh", "-c", "cd /repo && echo 1 > DEPLOY && git add DEPLOY && git commit -qm Deploy")
+        jk_call("you", tok, f"{jk.job_path(job)}{jk.branch_seg(br)}/build?delay=0", "")
+    wait("the builds of you", lambda: all(len(jk_builds(tok, job, br)) >= 2 for br in branches), timeout=600, every=5)
+    wait("the default branch at its input", lambda: jk_call("you", tok, jk.path_inputs(
+        jk.url_path({"url": JK_BASE}, jk_builds(tok, job, "main")[0]["url"]))), timeout=600, every=5)
+    wait("the other builds done", lambda: all(not jk_builds(tok, job, br)[0]["building"] for br in branches if br != "main"), timeout=600, every=5)
+
+
+def jk_scrub(x):
+    return re.sub(r"https?://[^/\"\s]+", "http://localhost:8080", x)
+
+
+def record_jenkins(tok, sc, check):
+    from mycenter.sources.ci import jenkins as jk
+    job = next(iter(sc["jenkins"]["jobs"]))
+    path = lambda b: jk.url_path({"url": JK_BASE}, b["url"])
+    building = path(jk_builds(tok, job, "main")[0])
+    failed = next(path(b) for br in sc["jenkins"]["jobs"][job]["branches"] if br != "main" for b in jk_builds(tok, job, br)[:1])
+    version = ""
+    os.makedirs(JK_OUT, exist_ok=True)
+    diff, names = [], set()
+    for use, req in sorted(demo.jk_requests(sc), key=lambda x: x[0] == "approve"):
+        real = req.replace("{build}", building).replace("{failed}", failed).replace("%7Binput%7D", "Deploy").replace("{input}", "Deploy")
+        if use == "approve":
+            out = jk_call("you", tok, real, "", text=True)
+        else:
+            out, h = jk_call_h(tok, real)
+            version = version or h.get("X-Jenkins", "")
+        text = jk_scrub(out)
+        answer = text if "/logText/" in req or use == "approve" else json.loads(text)
+        rec = {"system": "jenkins", "version": version, "use": use, "request": req, "answer": answer}
+        if "{" in req:
+            rec["note"] = "{build}: the default branch's build at its input; {failed}: the failed branch's build"
+        name = ("approve" if use == "approve" else "r-" + hashlib.sha1(req.encode()).hexdigest()[:10]) + ".json"
+        names.add(name)
+        p = os.path.join(JK_OUT, name)
+        if check:
+            with open(p, encoding="utf-8") as f:
+                if demo.answer_shape(json.load(f)["answer"]) != demo.answer_shape(answer):
+                    diff.append(req)
+        else:
+            with open(p, "w", encoding="utf-8") as f:
+                json.dump(rec, f, indent=1, ensure_ascii=False)
+                f.write("\n")
+    if not check:
+        for old in set(os.listdir(JK_OUT)) - names:
+            os.remove(os.path.join(JK_OUT, old))
+        print(f"recorded {len(names)} answers into", os.path.relpath(JK_OUT, ROOT))
+    if diff:
+        sys.exit("the real answers changed shape for: " + ", ".join(diff))
+
+
+def jk_call_h(tok, path):
+    req = urllib.request.Request(JK_BASE + path, headers={"Authorization": "Basic " + __import__("base64").b64encode(f"you:{tok}".encode()).decode()})
+    try:
+        with urllib.request.urlopen(req, timeout=60) as r:
+            return r.read().decode("utf-8", "replace"), dict(r.headers)
+    except urllib.error.HTTPError as e:
+        sys.exit(f"Jenkins {e.code} on {path}: {e.read().decode('utf-8', 'replace')[:300]}")
+
+
+def jenkins(keep, check):
+    with open(os.path.join(ROOT, "demo", "scenario.json"), encoding="utf-8") as f:
+        sc = json.load(f)
+    jk_down()
+    try:
+        jk_image()
+        sh("run", "-d", "--name", JK_SRV, "-p", f"127.0.0.1:{JK_PORT}:8080", JK_IMG)
+
+        def up():
+            r = subprocess.run(["docker", "exec", JK_SRV, "cat", "/var/jenkins_home/you.token"], capture_output=True, text=True)
+            return r.stdout.strip() if r.returncode == 0 else None
+        tok = wait("Jenkins to start", up, timeout=900, every=10)
+        admin = subprocess.run(["docker", "exec", JK_SRV, "cat", "/var/jenkins_home/admin.token"], capture_output=True, text=True).stdout.strip()
+        wait("Jenkins to answer", lambda: jk_call("you", tok, "/me/api/json?tree=id").get("id") == "you", timeout=300, every=5)
+        jk_repo(sc)
+        jk_run(admin, tok, sc)
+        record_jenkins(tok, sc, check)
+    finally:
+        if not keep:
+            jk_down(images=True)
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    p.add_argument("system", choices=["teamcity", "github", "gitlab"])
+    p.add_argument("system", choices=["teamcity", "github", "gitlab", "jenkins"])
     p.add_argument("--keep", action="store_true", help="leave the containers running")
     p.add_argument("--check", action="store_true", help="compare with the recordings, write nothing")
     p.add_argument("--only", choices=["approve"], help="only the builds that wait for approval (no agents)")
@@ -803,6 +1023,8 @@ def main():
         return github(a.check)
     if a.system == "gitlab":
         return gitlab(a.keep, a.check)
+    if a.system == "jenkins":
+        return jenkins(a.keep, a.check)
     teamcity(a.keep, a.check, a.only == "approve")
 
 

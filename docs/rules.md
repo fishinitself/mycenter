@@ -367,6 +367,7 @@ As of 0.5.1.
 | Bitbucket: Server/Data Center (not Cloud) | pull requests | radar, sessions |
 | GitHub: github.com, through `gh` | pull requests (with their checks), issues, projects | radar, sessions, Tasks window, session context, lists |
 | TeamCity: through the `teamcity` CLI, one or several servers | builds of a session's branch, grouped in chains | session cards, build links in transcripts |
+| Jenkins: REST with a user's API token, the jobs it names | builds | radar |
 | GitLab: gitlab.com or self-managed, REST with a token | merge requests (with their pipelines), CI pipelines of the sessions' projects | radar, sessions |
 | Exchange | mail, meetings | radar, session context |
 | Gmail | mail | radar, session context |
@@ -375,8 +376,8 @@ As of 0.5.1.
 | Linear | issues | radar, Tasks window, session context, lists |
 
 The checks of a pull request come from its platform (Bitbucket's build statuses, GitHub's checks), whatever CI
-reports them. The builds of every CI are objects of their own (CI-1..CI-14): TeamCity, GitHub Actions and GitLab CI
-today; Jenkins is planned.
+reports them. The builds of every CI are objects of their own (CI-1..CI-14): TeamCity, GitHub Actions, GitLab CI
+and Jenkins.
 
 ## Conversations: what waits for me
 
@@ -539,7 +540,9 @@ CI-11. A failed build of mine offers **Fix it**: a new session for the build, by
        build problems) and the end of the log, cut to a size.
 CI-12. Builds are read by polling (SRC-6), with requests bounded by count: my latest builds, each session branch's
        latest, the last two of each configuration I build on a shared branch; a build that runs is read again until it
-       ends, and there are no webhooks: the board is local.
+       ends, and there are no webhooks: the board is local. A CI that cannot find my builds by itself (Jenkins) reads
+       the jobs its connection names (else its top-level ones, a bounded number), and in a multibranch job only the
+       branches of my sessions and the shared ones.
 CI-13. Each CI is a source kind in the one model of sources (CFG-1): `teamcity`, `github` (Actions are part of the
        GitHub source), `gitlab`, `jenkins`; there is no separate section for CI. Each kind has its entry in the
        reference (its fields, their values, what is required: CFG-7), a Check (CFG-28), a form in Settings, the config
@@ -1372,4 +1375,4 @@ G1–G40 and G42 (the security rules, epic #207) are closed: the code does what 
 
 | # | Rule | Gap |
 |---|------|-----|
-| G41 | CI-14 | TeamCity builds, GitHub Actions runs, GitLab CI pipelines and pull requests' checks (GitLab merge requests' too) are objects (CI-1..CI-13: `sources/ci`, `rules/builds.py`, the feed `builds`, approving from the row, playing a GitLab manual job, Fix it); GitHub reads only the default branch as shared (no `shared_branches` yet); the checks' requests (Bitbucket's build list, GitHub's check contexts) have no recordings yet (#188); still to do: the cards' chains as builds (CI-14), Jenkins (#185) |
+| G41 | CI-14 | TeamCity builds, GitHub Actions runs, GitLab CI pipelines, Jenkins builds and pull requests' checks (GitLab merge requests' too) are objects (CI-1..CI-13: `sources/ci`, `rules/builds.py`, the feed `builds`, approving from the row, playing a GitLab manual job, Fix it); GitHub reads only the default branch as shared (no `shared_branches` yet); the checks' requests (Bitbucket's build list, GitHub's check contexts) have no recordings yet (#188); still to do: the cards' chains as builds (CI-14) |

@@ -86,7 +86,7 @@ GITLAB_PATH = re.compile(r"/-/(?:merge_requests|pipelines|jobs|tree|blob|commit|
 
 def discover():
     """What this machine and the past Claude sessions say about the user's work, for a first setup: repositories and
-    where they live, issue key prefixes, the hosts of Jira, Bitbucket, TeamCity, GitLab and GitHub seen in links and
+    where they live, issue key prefixes, the hosts of Jira, Bitbucket, TeamCity, GitLab, Jenkins and GitHub seen in links and
     remotes, the tools
     installed, and what the config has already. Addresses and counts only, no secrets."""
     import collections, shutil
@@ -97,7 +97,7 @@ def discover():
 
     repos, prefixes, hosts = collections.Counter(), collections.Counter(), {"jira": collections.Counter(), "bitbucket": collections.Counter(),
                                                                              "teamcity": collections.Counter(), "github": collections.Counter(),
-                                                                             "gitlab": collections.Counter()}
+                                                                             "gitlab": collections.Counter(), "jenkins": collections.Counter()}
     url_rx = re.compile(r"https?://[^\s)\]>\"'`]+")
     roots_seen = {}
     for e in list(base.INDEX.entries.values()):
@@ -122,6 +122,8 @@ def discover():
                 hosts["bitbucket"][f"{p.scheme}://{host}"] += 1
             elif "/buildConfiguration/" in path or "/viewLog.html" in path or "/viewType.html" in path:
                 hosts["teamcity"][f"{p.scheme}://{host}"] += 1
+            elif re.search(r"/job/[^/]+/(?:\d+/|lastBuild|job/)", path) or host.startswith("jenkins.") or host.startswith("ci."):
+                hosts["jenkins"][f"{p.scheme}://{host}"] += 1
             elif GITLAB_PATH.search(path) or host == "gitlab.com" or host.startswith("gitlab."):
                 hosts["gitlab"][f"{p.scheme}://{host}"] += 1
     for other in ("bitbucket", "teamcity"):  # a host is one kind: the one it is seen as most

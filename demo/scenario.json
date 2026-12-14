@@ -4074,5 +4074,23 @@
           "log": ["$ make test", "alerts/test_rules.py::alert_timeout_is_5m FAILED", "1 failed, 12 passed in 2.31s"]}]}
       ]
     }
+  },
+  "jenkins": {
+    "jobs": {
+      "payments/ledger-service": {
+        "multibranch": true,
+        "branches": {
+          "LED-31-partition": [
+            {"result": "UNSTABLE", "by": "you", "author": "you@acme.example",
+             "stages": [["Build", "SUCCESS"], ["Test", "UNSTABLE"]],
+             "tests": [{"class": "ledger.PartitionTest", "name": "settlementsSplitByMonth", "error": "expected 12 partitions, got 11"}],
+             "log": ["[Pipeline] sh", "+ ./gradlew test", "PartitionTest > settlementsSplitByMonth FAILED", "1 test completed, 1 failed"]}
+          ],
+          "main": [
+            {"building": true, "by": "you", "author": "you@acme.example", "prev": "SUCCESS", "input": "Deploy the ledger to production?"}
+          ]
+        }
+      }
+    }
   }
 }
