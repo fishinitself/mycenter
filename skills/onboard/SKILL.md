@@ -30,8 +30,8 @@ Run `mcconfig.py overview` for the board's status, config and discovery in one c
 `discover` gives:
 - **repositories**, where they live and how many sessions ran in each, and their parent directories;
 - **issue key prefixes** seen in sessions;
-- **hosts seen in links**: Jira (a Service Desk is a Jira too), Bitbucket, TeamCity, and GitHub organizations;
-- **tools**: `gh` and the account it is logged in as, the `teamcity` CLI, tmux, iTerm, the Claude app.
+- **hosts seen in links**: Jira (a Service Desk is a Jira too), Bitbucket, TeamCity, GitLab (in links and in the repositories' remotes), and GitHub organizations;
+- **tools**: `gh` and the account it is logged in as, the `teamcity` CLI, `glab`, tmux, iTerm, the Claude app.
 
 ## 1. Language
 
@@ -81,7 +81,7 @@ switch them on with the board's tools: `github_prs_read` for the `version`, `git
 
 - **GitHub**: through `gh` (`gh auth status`). Nothing to store. Its Actions come to the Radar by themselves (my failed runs and deployments waiting for my approval, in my sessions' repositories): say so, and that `"actions": false` switches it off.
 - **Bitbucket** (Server/Data Center): the login and a personal access token (Profile → Manage account → HTTP access tokens; read is enough), stored by the user under a keychain name. Then `bitbucket_prs_preview` with `url`, `user` and `password_ref` (it checks them and counts the PRs), and `bitbucket_prs_apply` with the same and `on` true.
-- Other hosts (GitLab, Gerrit, Azure DevOps) are not supported. Say so if the user names one.
+- GitLab's merge requests are not read yet (its CI is: see Optional CI); Gerrit and Azure DevOps are not supported. Say so if the user names one.
 
 Then switch on PRs (`schema prs`). The user's own PRs that wait for them and review requests go to the Radar; each PR also shows on its session's card.
 
@@ -110,6 +110,7 @@ The tools are `sessions_read`/`sessions_preview`/`sessions_apply` (where session
 ## Optional CI
 
 - **TeamCity**, through the `teamcity` CLI (`schema teamcity`). The user logs in once with `! teamcity auth login -s <url>`, so nothing goes in the config but the address. Without the CLI, say where to get it and skip. Its builds come to the Radar by themselves (my failed builds: CI-6): ask only whether the user's commits carry another email than `discover`'s `git_emails` show (`me_emails`), and whether release branches are shared like the default one (`shared_branches`, patterns such as `release-*`).
+- **GitLab CI** (`schema gitlab`), offered when `discover` saw a GitLab host: the address (empty for gitlab.com) and a personal access token (GitLab → Preferences → Access tokens; `read_api`, or `api` to play manual jobs from the board) stored by the user under a keychain name, then `--test gitlab`. The pipelines of the sessions' GitLab projects come to the Radar by themselves: my failed ones, and those stopped at a manual job I may play.
 
 ## More options
 

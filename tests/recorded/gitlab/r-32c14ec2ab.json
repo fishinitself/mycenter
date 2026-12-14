@@ -1,0 +1,21 @@
+{
+ "system": "gitlab",
+ "version": "19.6.3",
+ "use": "builds",
+ "request": "/api/v4/projects/acme%2Fplatform%2Finfra/pipelines?ref=OPS-81-timeout-alert&per_page=20",
+ "answer": [
+  {
+   "id": 2,
+   "iid": 2,
+   "project_id": 1,
+   "sha": "9cd1e6ea1a36296f903a49e9b44386249c947742",
+   "ref": "OPS-81-timeout-alert",
+   "status": "failed",
+   "source": "push",
+   "created_at": "2026-12-14T13:55:02.438Z",
+   "updated_at": "2026-12-14T13:55:06.768Z",
+   "web_url": "http://localhost/acme/platform/infra/-/pipelines/2",
+   "name": null
+  }
+ ]
+}

@@ -17,6 +17,10 @@ const SOURCE_KINDS = [
     W("token", "fToken", "secret", {hint: "h_tcToken", adv: true}),
     W("me", "fCiMe", "text", {hint: "h_ciMe", adv: true, half: true}), W("me_emails", "fCiEmails", "list", {hint: "h_ciEmails", adv: true}),
     W("shared_branches", "fCiShared", "list", {hint: "h_ciShared", adv: true})]},
+  {key: "gitlab", label: "GitLab", many: true, test: "gitlab", sub: g => hostOf(g.url) || "gitlab.com", blank: {url: "", token: ""}, item: [
+    W("url", "fUrl", "text", {hint: "h_glUrl", half: true}), W("token", "fToken", "secret", {hint: "h_glToken", half: true}),
+    W("me", "fCiMe", "text", {hint: "h_glMe", adv: true, half: true}), W("me_emails", "fCiEmails", "list", {hint: "h_ciEmails", adv: true}),
+    W("shared_branches", "fCiShared", "list", {hint: "h_ciShared", adv: true})]},
   {key: "gmail", label: "Gmail", many: true, test: "gmail", sub: g => g.user, blank: {user: "", password: ""}, item: [
     W("user", "fGmailUser", "text", {hint: "h_gmailUser", half: true}), W("password", "fGmailPass", "secret", {hint: "h_gmailPass", half: true}),
     W("read_mail", "fReadMail", "bool", {dflt: true, hint: "h_readMail"})]},

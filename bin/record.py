@@ -3,6 +3,7 @@
 
     python3 bin/record.py teamcity [--keep] [--check] [--only approve]
     python3 bin/record.py github [--check]
+    python3 bin/record.py gitlab [--keep] [--check]
 
 teamcity: starts TeamCity (server and two agents) in Docker (or podman's docker), passes its first start (a new
 installation, the internal database, the license agreement accepted with no usage statistics), builds the demo
@@ -27,10 +28,17 @@ dispatches the deploy that waits for approval in "staging", records the answers 
 (demo.gh_requests, through the gh CLI as the sandbox's owner, recorded as "you" in acme/payments-sdk) into
 tests/recorded/github/, and approves the deploy last. By hand only: the workflow's token cannot dispatch or approve there.
 
+gitlab: starts GitLab CE and a runner (shell executor) in Docker, makes the scenario's "gitlab" world there (the user
+"you", a Developer of the project acme/platform/infra; its .gitlab-ci.yml with a test job that writes a JUnit report
+and a manual deploy job on the default branch; the default branch pushed twice, the second time stopping at the
+manual job; a branch whose test fails), records the answers to every request the board sends (demo.gl_requests, as
+"you") into tests/recorded/gitlab/, plays the manual job last, and removes the containers, their network, volumes and
+images unless --keep. GitLab wants about 4 GB of memory: run it alone.
+
 Heavy (two images of about 2.5 GB each, several GB of memory, some minutes); not part of the unit tests. It reaches no
 server but its own containers; the teamcity CLI is used only for the log, pointed at the container through its
 environment (TEAMCITY_URL, TEAMCITY_TOKEN), so the user's saved logins are not read or changed."""
-import argparse, hashlib, http.cookiejar, json, os, re, subprocess, sys, tempfile, time, urllib.parse, urllib.request
+import argparse, hashlib, http.cookiejar, json, os, re, subprocess, sys, tempfile, time, urllib.error, urllib.parse, urllib.request
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
@@ -557,15 +565,211 @@ def github(check):
         record_github(json.load(f), check)
 
 
+# ---------------------------------------------------------------- GitLab CI
+
+GL_IMG, GL_RUNNER_IMG = "docker.io/gitlab/gitlab-ce:latest", "docker.io/gitlab/gitlab-runner:latest"
+GL_SRV, GL_RUNNER, GL_NET, GL_VOLS = "mcrec-gl", "mcrec-gl-runner", "mcrec-gl-net", ("mcrec-gl-config", "mcrec-gl-data")
+GL_PORT = 18929
+GL_BASE = f"http://127.0.0.1:{GL_PORT}"
+GL_OUT = os.path.join(ROOT, "tests", "recorded", "gitlab")
+GL_CONFIG = ("external_url 'http://localhost'; nginx['listen_port'] = 80; gitlab_rails['gravatar_enabled'] = false; "
+             "gitlab_rails['initial_root_password'] = '{pw}'; puma['worker_processes'] = 0; sidekiq['concurrency'] = 5; "
+             "prometheus_monitoring['enable'] = false; registry['enable'] = false; gitlab_kas['enable'] = false; "
+             "gitlab_rails['usage_ping_enabled'] = false")
+CI_YML = """stages: [test, deploy]
+test:
+  stage: test
+  script:
+    - echo "$ make test"
+    - |
+      if [ -f FAIL ]; then
+        printf '<testsuite name="unit" tests="2" failures="1"><testcase classname="alerts.test_rules" name="alert_timeout_is_5m"><failure message="expected 300, got 30">expected 300, got 30</failure></testcase><testcase classname="alerts.test_rules" name="ok"/></testsuite>' > report.xml
+        echo "alerts/test_rules.py::alert_timeout_is_5m FAILED"
+        echo "1 failed, 12 passed in 2.31s"
+        exit 1
+      fi
+    - printf '<testsuite name="unit" tests="1" failures="0"><testcase classname="alerts.test_rules" name="ok"/></testsuite>' > report.xml
+  artifacts:
+    when: always
+    reports:
+      junit: report.xml
+deploy-production:
+  stage: deploy
+  script: [echo deploying]
+  rules:
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+      exists: [DEPLOY]
+      when: manual
+      allow_failure: false
+"""
+
+
+def gl_call(token, path, body=None, method=None, text=False):
+    req = urllib.request.Request(GL_BASE + path, method=method or ("POST" if body is not None else "GET"),
+                                 data=json.dumps(body).encode() if body is not None else None,
+                                 headers={"PRIVATE-TOKEN": token, "Content-Type": "application/json"})
+    try:
+        with urllib.request.urlopen(req, timeout=60) as r:
+            out = r.read().decode("utf-8", "replace")
+    except urllib.error.HTTPError as e:
+        sys.exit(f"GitLab {e.code} on {path}: {e.read().decode('utf-8', 'replace')[:300]}")
+    return out if text else (json.loads(out) if out.strip() else {})
+
+
+def gl_down(images=False):
+    for c in (GL_RUNNER, GL_SRV):
+        sh("rm", "-f", c, check=False)
+    sh("network", "rm", GL_NET, check=False)
+    for v in GL_VOLS:
+        sh("volume", "rm", v, check=False)
+    if images:
+        for i in (GL_IMG, GL_RUNNER_IMG):
+            sh("rmi", i, check=False)
+
+
+def gl_root_token():
+    """root's token, made inside the container (a new installation has no other way in)."""
+    tok = "glpat-" + hashlib.sha1(os.urandom(16)).hexdigest()[:20]
+    sh("exec", GL_SRV, "gitlab-rails", "runner",
+       f"t = User.find_by_username('root').personal_access_tokens.create(scopes: ['api', 'admin_mode', 'sudo'], "
+       f"name: 'recording', expires_at: 2.days.from_now); t.set_token('{tok}'); t.save!")
+    return tok
+
+
+def gl_world(root, sc):
+    """The user "you" (a Developer of the project), the project with its CI and its branches; -> you's token."""
+    g = sc["gitlab"]
+    you = gl_call(root, "/api/v4/users", {"username": "you", "name": "You", "email": "you@acme.example",
+                                          "password": hashlib.sha1(os.urandom(16)).hexdigest(), "skip_confirmation": True})
+    tok = gl_call(root, f"/api/v4/users/{you['id']}/personal_access_tokens",
+                  {"name": "recording", "scopes": ["api"], "expires_at": time.strftime("%Y-%m-%d", time.gmtime(time.time() + 2 * 86400))})["token"]
+    group, sub, name = g["project"].split("/")
+    gid = gl_call(root, "/api/v4/groups", {"name": group, "path": group})["id"]
+    sid = gl_call(root, "/api/v4/groups", {"name": sub, "path": sub, "parent_id": gid})["id"]
+    pid = gl_call(root, "/api/v4/projects", {"name": name, "path": name, "namespace_id": sid, "default_branch": g["default"],
+                                             "initialize_with_readme": False})["id"]
+    gl_call(root, f"/api/v4/projects/{pid}/members", {"user_id": you["id"], "access_level": g.get("access", 30)})
+    runner = gl_call(root, "/api/v4/user/runners", {"runner_type": "instance_type", "run_untagged": True, "description": "recording"})
+    sh("run", "-d", "--name", GL_RUNNER, "--network", GL_NET, GL_RUNNER_IMG)
+    sh("exec", GL_RUNNER, "gitlab-runner", "register", "--non-interactive", "--url", f"http://{GL_SRV}", "--clone-url",
+       f"http://{GL_SRV}", "--token", runner["token"], "--executor", "shell")
+    return pid, tok
+
+
+def gl_commit(tok, pid, branch, msg, files, start=None):
+    acts = [{"action": "create", "file_path": f, "content": c} for f, c in files.items()]
+    gl_call(tok, f"/api/v4/projects/{pid}/repository/commits", {"branch": branch, "commit_message": msg, "actions": acts,
+                                                                **({"start_branch": start} if start else {})})
+
+
+def gl_pipelines(tok, pid, ref):
+    return gl_call(tok, f"/api/v4/projects/{pid}/pipelines?ref={urllib.parse.quote(ref, safe='')}&per_page=20")
+
+
+def gl_run(root, tok, pid, sc):
+    """The scenario's pipelines: the default branch passes, then stops at its manual job; the other branches fail."""
+    g = sc["gitlab"]
+    main = g["default"]
+    settled = lambda ref, n, st: (lambda: (lambda ps: len(ps) >= n and ps[0]["status"] == st and ps)(gl_pipelines(tok, pid, ref)))
+    # the default branch is protected for Maintainers (its first push protects it): root pushes there, "you" to the rest
+    gl_commit(root, pid, main, "Add CI", {".gitlab-ci.yml": CI_YML, "README.md": "infra\n"})
+    wait("the default branch's first pipeline", settled(main, 1, "success"), timeout=900, every=10)
+    for br, chain in g["pipelines"].items():
+        if br != main and chain and chain[0].get("status") == "failed":
+            gl_commit(tok, pid, br, "Tune the timeout alert", {"FAIL": "1\n"}, start=main)
+            wait(f"{br}'s failed pipeline", settled(br, 1, "failed"), timeout=900, every=10)
+    # main stays protected, with Developers allowed to push and merge (as teams often set it): "you" may play its job
+    gl_call(root, f"/api/v4/projects/{pid}/protected_branches/{main}", method="DELETE", text=True)
+    gl_call(root, f"/api/v4/projects/{pid}/protected_branches", {"name": main, "push_access_level": 30, "merge_access_level": 30})
+    gl_commit(root, pid, main, "Deploy", {"DEPLOY": "1\n"})
+    wait("the default branch's pipeline at its manual job", settled(main, 2, "manual"), timeout=900, every=10)
+    time.sleep(20)  # the test report is parsed after the pipeline ends
+
+
+def gl_scrub(x):
+    """The server's own address only (as localhost); the installation's administrator as admin@acme.example."""
+    return re.sub(r"gitlab_admin_\w+@example\.com", "admin@acme.example", re.sub(r"https?://[^/\"\s]+", "http://localhost", x))
+
+
+def record_gitlab(tok, pid, sc, check):
+    g = sc["gitlab"]
+    enc = urllib.parse.quote(g["project"], safe="")
+    ps = gl_call(tok, f"/api/v4/projects/{pid}/pipelines?per_page=50")
+    manual = next(p["id"] for p in ps if p["status"] == "manual")
+    failed = next(p["id"] for p in ps if p["status"] == "failed")
+    fjob = next(j["id"] for j in gl_call(tok, f"/api/v4/projects/{pid}/pipelines/{failed}/jobs?scope[]=failed"))
+    mjob = next(j["id"] for j in gl_call(tok, f"/api/v4/projects/{pid}/pipelines/{manual}/jobs?scope[]=manual"))
+    version = gl_call(tok, "/api/v4/version").get("version", "")
+    os.makedirs(GL_OUT, exist_ok=True)
+    diff, names = [], set()
+    for use, req in sorted(demo.gl_requests(sc), key=lambda x: x[0] == "approve"):
+        real = req.replace("{pipeline}", str(failed if use == "fix" else manual)).replace("{job}", str(mjob if use == "approve" else fjob))
+        assert enc in real or not req.startswith("/api/v4/projects")
+        out = gl_call(tok, real, body={} if use == "approve" else None, text=True)
+        text = gl_scrub(out)
+        answer = text if req.endswith("/trace") else json.loads(text)
+        rec = {"system": "gitlab", "version": version, "use": use, "request": req, "answer": answer}
+        if use in ("fix", "approve") or "{pipeline}" in req:
+            rec["note"] = "{pipeline}: the failed pipeline (Fix it) or the one at its manual job; {job}: its job"
+        name = ("approve" if use == "approve" else "r-" + hashlib.sha1(req.encode()).hexdigest()[:10]) + ".json"
+        names.add(name)
+        path = os.path.join(GL_OUT, name)
+        if check:
+            with open(path, encoding="utf-8") as f:
+                if demo.answer_shape(json.load(f)["answer"]) != demo.answer_shape(answer):
+                    diff.append(req)
+        else:
+            with open(path, "w", encoding="utf-8") as f:
+                json.dump(rec, f, indent=1, ensure_ascii=False)
+                f.write("\n")
+    if not check:
+        for old in set(os.listdir(GL_OUT)) - names:
+            os.remove(os.path.join(GL_OUT, old))
+        print(f"recorded {len(names)} answers into", os.path.relpath(GL_OUT, ROOT))
+    if diff:
+        sys.exit("the real answers changed shape for: " + ", ".join(diff))
+
+
+def gitlab(keep, check):
+    with open(os.path.join(ROOT, "demo", "scenario.json"), encoding="utf-8") as f:
+        sc = json.load(f)
+    gl_down()
+    sh("network", "create", GL_NET)
+    pw = hashlib.sha1(os.urandom(16)).hexdigest()
+    try:
+        sh("run", "-d", "--name", GL_SRV, "--network", GL_NET, "--shm-size", "256m", "-p", f"127.0.0.1:{GL_PORT}:80",
+           "-v", f"{GL_VOLS[0]}:/etc/gitlab", "-v", f"{GL_VOLS[1]}:/var/opt/gitlab",
+           "-e", "GITLAB_OMNIBUS_CONFIG=" + GL_CONFIG.format(pw=pw), GL_IMG)
+
+        def up():
+            try:
+                urllib.request.urlopen(GL_BASE + "/api/v4/version", timeout=10)
+            except urllib.error.HTTPError as e:
+                return e.code == 401  # the API answers: it wants a token
+            except (OSError, ValueError):
+                return False
+            return True
+        wait("GitLab to start", up, timeout=1500, every=15)
+        root = gl_root_token()
+        pid, tok = gl_world(root, sc)
+        gl_run(root, tok, pid, sc)
+        record_gitlab(tok, pid, sc, check)
+    finally:
+        if not keep:
+            gl_down(images=True)
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    p.add_argument("system", choices=["teamcity", "github"])
+    p.add_argument("system", choices=["teamcity", "github", "gitlab"])
     p.add_argument("--keep", action="store_true", help="leave the containers running")
     p.add_argument("--check", action="store_true", help="compare with the recordings, write nothing")
     p.add_argument("--only", choices=["approve"], help="only the builds that wait for approval (no agents)")
     a = p.parse_args()
     if a.system == "github":
         return github(a.check)
+    if a.system == "gitlab":
+        return gitlab(a.keep, a.check)
     teamcity(a.keep, a.check, a.only == "approve")
 
 

@@ -1,7 +1,7 @@
 """DEMO-12: the demo answers as the real systems do. Real answers are recorded in tests/recorded/<system>/ by
 bin/record.py; here the board's parser runs on them, and the demo's stand-in's answer to the same request is checked
 against them: no field the real one lacks, the same types, only states the real one has."""
-import glob, json, os, re, unittest
+import glob, json, os, re, unittest, urllib.parse
 
 from home import ROOT, TMP  # noqa: F401  first: the test home, before mycenter reads it
 from mycenter.board import demo, demo_cli
@@ -301,6 +301,123 @@ class GitHubActions(unittest.TestCase):
         self.assertNotIn("me", [g for (wf, _), g in got.items() if wf == "Deploy to staging"])
 
 
+def gl_expected(sc):
+    """What the scenario means for my GitLab pipelines (CI-5..CI-8): {branch: group} (a project is one configuration)."""
+    g, live = sc["gitlab"], {b for _, b in demo.gl_live_projects(sc)}
+    out = {}
+    for br, chain in g["pipelines"].items():
+        p, shared = chain[0], br == g["default"]
+        if p.get("status") == "manual":
+            out[br] = "me" if g.get("access", 30) >= 30 else "machine"
+            continue
+        if not (p.get("by") == "you" or (br in live and not shared)):
+            continue
+        red = p.get("status") == "failed" and (not shared or p.get("prev") in (None, "success"))
+        out[br] = "me" if red else "done"
+    return out
+
+
+def gl_items(sc, answer):
+    """The builds feed's items for GitLab when the server answers by answer(path) (a recording or the demo's stand-in)."""
+    from unittest import mock
+    from mycenter.rules import builds as rules
+    from mycenter.services import connections
+    from mycenter.sources import builds
+    from mycenter.sources.ci import gitlab
+    with mock.patch.object(connections.gitlab, "get", lambda conf, path, timeout=30: answer(path)):
+        got = gitlab.ADAPTER.builds({"url": "http://localhost", "token": "$T"}, [], demo.gl_live_projects(sc))
+    now = max(builds._epoch(b["finished"] or b["started"]) for b in got["builds"]) + 60
+    items = builds.items_of(got["builds"], rules.me_names(got["me"]), [b for _, b in demo.gl_live_projects(sc)], [], now)
+    return {i["branch"]: i["group"] for i in items}
+
+
+def mock_gl(sc):
+    import time
+    from mycenter.board import demo_mock
+    return demo_mock.World(sc, time.time(), "http://127.0.0.1:1")
+
+
+def gl_demo_answer(world, path):
+    u = urllib.parse.urlsplit(path)
+    return world.gl_get(u.path, dict(urllib.parse.parse_qsl(u.query)))
+
+
+class GitLabCI(unittest.TestCase):
+    """DEMO-12, CI-5..CI-8, CI-10, CI-11 for GitLab CI: recorded from GitLab CE in a container (bin/record.py gitlab), as
+    the user "you", a Developer of the scenario's project."""
+
+    def setUp(self):
+        self.sc = scenario()
+        self.recs = load("gitlab")
+        self.assertTrue(self.recs, "no GitLab recordings: run bin/record.py gitlab")
+        self.by = {r["request"]: r["answer"] for _, r in self.recs if r["use"] != "approve"}
+
+    def answer(self, path):
+        key = re.sub(r"/pipelines/\d+/", "/pipelines/{pipeline}/", re.sub(r"/jobs/\d+/", "/jobs/{job}/", path))
+        self.assertIn(key, self.by, "record it with bin/record.py gitlab")
+        return self.by[key]
+
+    def test_every_request_the_board_makes_has_a_recording(self):
+        asked = {r for _, r in demo.gl_requests(self.sc)}
+        self.assertEqual(sorted(asked - {r["request"] for _, r in self.recs}), [], "record these with bin/record.py gitlab")
+
+    def test_on_the_recordings(self):
+        self.assertEqual(gl_items(self.sc, self.answer), gl_expected(self.sc))
+
+    def test_on_the_demo(self):
+        w = mock_gl(self.sc)
+        self.assertEqual(gl_items(self.sc, lambda p: gl_demo_answer(w, p)), gl_expected(self.sc))
+
+    def test_fix_it_reads_what_failed_in_the_recordings(self):  # CI-11
+        from unittest import mock
+        from mycenter.services import connections
+        from mycenter.sources.ci import gitlab
+        with mock.patch.object(connections.gitlab, "get", lambda conf, path, timeout=30: self.answer(path)), \
+                mock.patch.object(connections.gitlab, "text", lambda conf, path, timeout=30: self.answer(path)):
+            d = gitlab.ADAPTER.details({"url": ""}, "5", self.sc["gitlab"]["project"])
+        self.assertTrue(d["jobs"] and d["problems"] and d["tests"] and d["log"], d)
+        self.assertNotIn("section_", d["log"], "the log without the runner's marks")
+        self.assertRegex(d["log"].splitlines()[-1], r"^ERROR: Job failed", "cut where the job failed")
+
+    def test_the_demo_answers_in_the_recorded_shape(self):
+        w = mock_gl(self.sc)
+        ps = w.gl_all()
+        manual = next(p["id"] for p in ps if p["status"] == "manual")
+        failed = next(p["id"] for p in ps if p["status"] == "failed")
+        for name, r in sorted(self.recs, key=lambda x: x[1]["use"] == "approve"):
+            with self.subTest(name):
+                req = r["request"]
+                path = req.replace("{pipeline}", str(failed if r["use"] == "fix" else manual)) \
+                    .replace("{job}", str(manual * 10 + 2 if r["use"] == "approve" else failed * 10 + 1))
+                if r["use"] == "approve":
+                    got = w.gl_post(path)
+                elif req.endswith("/trace"):
+                    got = w.gl_trace(path)
+                    self.assertIn("ERROR: Job failed", got)
+                    self.assertIn("section_start:", r["answer"])
+                    self.assertIn("section_start:", got)
+                    continue
+                else:
+                    got = gl_demo_answer(w, path)
+                self.assertIsNotNone(got, path)
+                mine, real = shape(got), shape(r["answer"])
+                self.assertEqual(sorted(p for p in mine if p not in real), [], "the demo gives fields the real GitLab does not")
+                for p, types in mine.items():
+                    self.assertLessEqual(types - {"null"}, real[p] | {"null"} if "null" in real[p] else real[p], p)
+                real_values = set().union(*(values(x["answer"], "status") for _, x in self.recs))
+                self.assertLessEqual(values(got, "status") - {"manual"} if r["use"] == "approve" else values(got, "status"),
+                                     real_values, "status")
+
+    def test_playing_on_the_demo_takes_the_row_away(self):  # CI-8, CI-10
+        w = mock_gl(self.sc)
+        manual = next(p["id"] for p in w.gl_all() if p["status"] == "manual")
+        path = f"/api/v4/projects/{urllib.parse.quote(self.sc['gitlab']['project'], safe='')}/jobs/{manual * 10 + 2}/play"
+        self.assertIsNotNone(w.gl_post(path))
+        self.assertIsNone(w.gl_post(path), "once")
+        got = gl_items(self.sc, lambda p: gl_demo_answer(w, p))
+        self.assertNotEqual(got.get(self.sc["gitlab"]["default"]), "me")
+
+
 class Privacy(unittest.TestCase):
     """DEMO-12, SEC-12: a recording holds no name, mail or host of a real person or organization."""
 
@@ -313,8 +430,9 @@ class Privacy(unittest.TestCase):
                 # GitHub's own hosts: the platform, and its blog a runner's warning links to
                 own = {"github.com", "api.github.com", "github.blog"} if p.startswith(os.path.join(REC, "github")) else set()
                 self.assertLessEqual(hosts, {"localhost", "127.0.0.1", "tc"} | own, "only the recording's own server")
-                mails = [m for m in re.findall(r"[\w.+-]+@[\w-]+\.[\w.]+", text) if m != "1000001+you@users.noreply.github.com"]
-                self.assertEqual(mails, [], "no mail addresses but the made-up user's GitHub noreply one")
+                mails = [m for m in re.findall(r"[\w.+-]+@[\w-]+\.[\w.]+", text)
+                         if m not in ("1000001+you@users.noreply.github.com", "you@acme.example", "admin@acme.example")]
+                self.assertEqual(mails, [], "no mail addresses but the made-up user's (GitHub's noreply one, the GitLab's)")
                 if own:
                     # the scenario's repositories, and GitHub's own (actions/...: the runner's images) a job's log names
                     self.assertNotRegex(text, r"github\.com/(?!acme/|actions/|\.extraheader)", "only the scenario's repositories")

@@ -367,6 +367,7 @@ As of 0.5.1.
 | Bitbucket: Server/Data Center (not Cloud) | pull requests | radar, sessions |
 | GitHub: github.com, through `gh` | pull requests (with their checks), issues, projects | radar, sessions, Tasks window, session context, lists |
 | TeamCity: through the `teamcity` CLI, one or several servers | builds of a session's branch, grouped in chains | session cards, build links in transcripts |
+| GitLab: gitlab.com or self-managed, REST with a token | CI pipelines of the sessions' projects | radar |
 | Exchange | mail, meetings | radar, session context |
 | Gmail | mail | radar, session context |
 | iCal | meetings | radar |
@@ -374,8 +375,8 @@ As of 0.5.1.
 | Linear | issues | radar, Tasks window, session context, lists |
 
 The checks of a pull request come from its platform (Bitbucket's build statuses, GitHub's checks), whatever CI
-reports them. The builds of every CI as objects of their own (CI-1..CI-14) are planned: TeamCity, GitHub Actions,
-GitLab (CI and merge requests), Jenkins.
+reports them. The builds of every CI are objects of their own (CI-1..CI-14): TeamCity, GitHub Actions and GitLab CI
+today; GitLab's merge requests and Jenkins are planned.
 
 ## Conversations: what waits for me
 
@@ -1357,4 +1358,4 @@ G1–G40 are closed: the code does what the rules say. A new gap gets a row here
 | # | Rule | Gap |
 |---|------|-----|
 | G42 | SEC-4, SEC-8, SEC-12, SEC-13 | The security rules the code does not keep yet (epic #207): the Radar's check sends other people's text without asking (#203); old hand-off prompts and Exchange's request files (`ews-*.xml` of a call that was cut off) stay in the data directory (#205); `.gitignore` lacks the local files (#206); the privacy text names two of the five model calls and not the local API (#204) |
-| G41 | CI-12, CI-14 | TeamCity builds, GitHub Actions runs and pull requests' checks are objects (CI-1..CI-11, CI-13: `sources/ci`, `rules/builds.py`, the feed `builds`, approving from the row, Fix it); GitHub reads only the default branch as shared (no `shared_branches` yet); the checks' requests (Bitbucket's build list, GitHub's check contexts) have no recordings yet (#188); still to do: the cards' chains as builds (CI-14), the other CIs (#183, #185) |
+| G41 | CI-14 | TeamCity builds, GitHub Actions runs, GitLab CI pipelines and pull requests' checks are objects (CI-1..CI-13: `sources/ci`, `rules/builds.py`, the feed `builds`, approving from the row, playing a GitLab manual job, Fix it); GitHub reads only the default branch as shared (no `shared_branches` yet); the checks' requests (Bitbucket's build list, GitHub's check contexts) have no recordings yet (#188); still to do: the cards' chains as builds (CI-14), GitLab's merge requests (#184), Jenkins (#185) |

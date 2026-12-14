@@ -77,9 +77,13 @@ def is_config_session(e, st):
             or "/skills/configure/SKILL.md" in (e.get("first_prompt") or "")[:300] or "/skills/onboard/SKILL.md" in (e.get("first_prompt") or "")[:300])
 
 
+GITLAB_PATH = re.compile(r"/-/(?:merge_requests|pipelines|jobs|tree|blob|commit|issues)\b")
+
+
 def discover():
     """What this machine and the past Claude sessions say about the user's work, for a first setup: repositories and
-    where they live, issue key prefixes, the hosts of Jira, Bitbucket, TeamCity and GitHub seen in links, the tools
+    where they live, issue key prefixes, the hosts of Jira, Bitbucket, TeamCity, GitLab and GitHub seen in links and
+    remotes, the tools
     installed, and what the config has already. Addresses and counts only, no secrets."""
     import collections, shutil
     from urllib.parse import urlsplit
@@ -88,7 +92,8 @@ def discover():
     git_root = workspace.git_root
 
     repos, prefixes, hosts = collections.Counter(), collections.Counter(), {"jira": collections.Counter(), "bitbucket": collections.Counter(),
-                                                                             "teamcity": collections.Counter(), "github": collections.Counter()}
+                                                                             "teamcity": collections.Counter(), "github": collections.Counter(),
+                                                                             "gitlab": collections.Counter()}
     url_rx = re.compile(r"https?://[^\s)\]>\"'`]+")
     roots_seen = {}
     for e in list(base.INDEX.entries.values()):
@@ -113,6 +118,8 @@ def discover():
                 hosts["bitbucket"][f"{p.scheme}://{host}"] += 1
             elif "/buildConfiguration/" in path or "/viewLog.html" in path or "/viewType.html" in path:
                 hosts["teamcity"][f"{p.scheme}://{host}"] += 1
+            elif GITLAB_PATH.search(path) or host == "gitlab.com" or host.startswith("gitlab."):
+                hosts["gitlab"][f"{p.scheme}://{host}"] += 1
     for other in ("bitbucket", "teamcity"):  # a host is one kind: the one it is seen as most
         for u, n in list(hosts["jira"].items()):
             if hosts[other][u] >= n:
@@ -146,6 +153,10 @@ def discover():
             code, out = run([git, "-C", r, "config", "user.email"])
             if code == 0 and out:
                 emails[out.strip().lower()] += 1
+            code, out = run([git, "-C", r, "remote", "get-url", "origin"])  # CI-13: a GitLab the repositories live on
+            m = re.match(r"(?:https?://|ssh://)?(?:[^@/]+@)?(gitlab[^:/]*)[:/]", out or "") if code == 0 else None
+            if m:
+                hosts["gitlab"]["https://" + m[1].lower()] += 1
     cfg = config.user_config()
     return {
         "sessions": len(base.INDEX.entries),
@@ -155,7 +166,7 @@ def discover():
         "seen_hosts": {k: [{"url": u, "mentions": n} for u, n in c.most_common(5)] for k, c in hosts.items() if c and k != "github"},
         "github_orgs": [{"org": o, "mentions": n} for o, n in hosts["github"].most_common(5)],
         "git_emails": [m for m, _ in emails.most_common(5)],
-        "tools": {"gh": bool(gh), "gh_logged_in_as": gh_user, "teamcity_cli": bool(shutil.which("teamcity")), "tmux": bool(shutil.which("tmux")),
+        "tools": {"gh": bool(gh), "gh_logged_in_as": gh_user, "teamcity_cli": bool(shutil.which("teamcity")), "glab": bool(shutil.which("glab")), "tmux": bool(shutil.which("tmux")),
                   "iterm": os.path.isdir("/Applications/iTerm.app"), "claude_app": os.path.isdir("/Applications/Claude.app"),
                   "platform": sys.platform},
         "configured": {k: bool(config.sources(k)) for k in config.SOURCE_KINDS} | {"roots": cfg.get("roots"), "key_prefixes": cfg.get("key_prefixes")},

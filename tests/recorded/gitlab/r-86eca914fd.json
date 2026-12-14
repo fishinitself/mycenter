@@ -1,0 +1,92 @@
+{
+ "system": "gitlab",
+ "version": "19.6.3",
+ "use": "builds",
+ "request": "/api/v4/projects/acme%2Fplatform%2Finfra/pipelines/{pipeline}/jobs?scope[]=manual&per_page=50",
+ "answer": [
+  {
+   "id": 4,
+   "status": "manual",
+   "stage": "deploy",
+   "name": "deploy-production",
+   "ref": "main",
+   "tag": false,
+   "coverage": null,
+   "allow_failure": false,
+   "created_at": "2026-12-14T13:55:13.358Z",
+   "started_at": null,
+   "finished_at": null,
+   "erased_at": null,
+   "duration": null,
+   "queued_duration": null,
+   "user": {
+    "id": 1,
+    "username": "root",
+    "public_email": null,
+    "name": "Administrator",
+    "state": "active",
+    "locked": false,
+    "avatar_url": "http://localhost/avatar/607076852ef1b4a6054af00ef44c10fb6f3f6babe3d85c3dd1d0483b7da109e3?s=80&d=identicon",
+    "web_url": "http://localhost/root",
+    "created_at": "2026-12-14T13:52:58.710Z",
+    "bio": "",
+    "location": "",
+    "linkedin": "",
+    "twitter": "",
+    "discord": "",
+    "website_url": "",
+    "github": "",
+    "job_title": "",
+    "pronouns": null,
+    "organization": "",
+    "bot": false,
+    "work_information": null,
+    "followers": 0,
+    "following": 0,
+    "local_time": null
+   },
+   "commit": {
+    "id": "2d42a1cae4ae9dd068f2301a0533e556b85f4afc",
+    "short_id": "2d42a1ca",
+    "created_at": "2026-12-14T13:55:12.000+00:00",
+    "parent_ids": [
+     "eb418dae735a2894e5e460355a1bf2b7c9fab51b"
+    ],
+    "title": "Deploy",
+    "message": "Deploy",
+    "author_name": "Administrator",
+    "author_email": "admin@acme.example",
+    "authored_date": "2026-12-14T13:55:12.000+00:00",
+    "committer_name": "Administrator",
+    "committer_email": "admin@acme.example",
+    "committed_date": "2026-12-14T13:55:12.000+00:00",
+    "trailers": {},
+    "extended_trailers": {},
+    "web_url": "http://localhost/acme/platform/infra/-/commit/2d42a1cae4ae9dd068f2301a0533e556b85f4afc"
+   },
+   "pipeline": {
+    "id": 3,
+    "iid": 3,
+    "project_id": 1,
+    "sha": "2d42a1cae4ae9dd068f2301a0533e556b85f4afc",
+    "ref": "main",
+    "status": "manual",
+    "source": "push",
+    "created_at": "2026-12-14T13:55:13.285Z",
+    "updated_at": "2026-12-14T13:55:15.916Z",
+    "web_url": "http://localhost/acme/platform/infra/-/pipelines/3"
+   },
+   "web_url": "http://localhost/acme/platform/infra/-/jobs/4",
+   "project": {
+    "ci_job_token_scope_enabled": false
+   },
+   "artifacts": [],
+   "runner": null,
+   "runner_manager": null,
+   "artifacts_expire_at": null,
+   "archived": false,
+   "tag_list": []
+  }
+ ],
+ "note": "{pipeline}: the failed pipeline (Fix it) or the one at its manual job; {job}: its job"
+}

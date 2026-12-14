@@ -3885,7 +3885,7 @@
   "mobile-app": "https://github.com/acme/mobile-app.git",
   "payments-sdk": "https://github.com/acme/payments-sdk.git",
   "back-office": "{bitbucket}/scm/pay/back-office.git",
-  "infra": "{bitbucket}/scm/ops/infra.git"
+  "infra": "{gitlab}/acme/platform/infra.git"
  },
  "mail": [
   {
@@ -4054,5 +4054,20 @@
     }
    ]
   }
- }
+ },
+  "gitlab": {
+    "project": "acme/platform/infra",
+    "default": "main",
+    "access": 30,
+    "pipelines": {
+      "main": [
+        {"status": "manual", "by": "you", "prev": "success", "manual": [{"name": "deploy-production", "stage": "deploy"}]}
+      ],
+      "OPS-81-timeout-alert": [
+        {"status": "failed", "by": "you", "failed": [{"name": "terraform-plan", "stage": "test",
+          "tests": [{"name": "alert_timeout_is_5m", "class": "alerts.test_rules", "output": "expected 300, got 30"}],
+          "log": ["$ make test", "alerts/test_rules.py::alert_timeout_is_5m FAILED", "1 failed, 12 passed in 2.31s"]}]}
+      ]
+    }
+  }
 }

@@ -166,7 +166,7 @@ def reply(b):
 def build_fix(item, lang, sid=None):
     """CI-11, W-1..W-5: Fix it on a failed build: its words (the link, what failed, the end of the log) to the session
     picked, else the best of those on its branch; else a new session in its repository on its branch: GitHub's by the
-    repository, a CI without one (TeamCity) by a folder where a session of mine was on that branch; else a folder the
+    repository (GitLab's by the project), a CI without one (TeamCity) by a folder where a session of mine was on that branch; else a folder the
     user picks."""
     from mycenter.sessions import fit
     from mycenter.sources import builds
@@ -175,7 +175,8 @@ def build_fix(item, lang, sid=None):
     if r:
         return r
     key, branch = item.get("key"), item.get("branch") or None
-    clone = repos.clone_of(item.get("where")) if item.get("src") == "github" else None
+    clone = repos.clone_of(item.get("where"), {"github": "gh", "gitlab": "gl"}[item["src"]]) \
+        if item.get("src") in ("github", "gitlab") else None
     if not clone and branch and not (item.get("why") or {}).get("shared"):  # a shared branch (main) names no repository
         entries, _ = fit.known(base.INDEX)
         clone = next((workspace.git_root(e.cwd) for e in sorted(entries, key=lambda e: -(e.mtime or 0))

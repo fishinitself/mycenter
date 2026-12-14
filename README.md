@@ -77,7 +77,7 @@ the new version with the next Claude Code session, or at once with "Restart now"
 
 Run **`/mycenter:onboard`** in a session. Claude asks your language and what you want to see in the Radar first, looks at
 what is on this computer and in your past sessions, and connects the sources (Jira, GitHub, Bitbucket, mail, calendar,
-Slack, Linear, TeamCity); you answer mostly by picking options. Passwords never go through the chat: they stay in the
+Slack, Linear, TeamCity, GitLab); you answer mostly by picking options. Passwords never go through the chat: they stay in the
 keychain. You can also do it all in **⚙ Settings**, or ask Claude for any change later
 (`/mycenter:configure connect my Gmail`).
 

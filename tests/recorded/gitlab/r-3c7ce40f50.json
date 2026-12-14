@@ -1,0 +1,35 @@
+{
+ "system": "gitlab",
+ "version": "19.6.3",
+ "use": "builds",
+ "request": "/api/v4/projects/acme%2Fplatform%2Finfra/repository/branches/main",
+ "answer": {
+  "name": "main",
+  "commit": {
+   "id": "2d42a1cae4ae9dd068f2301a0533e556b85f4afc",
+   "short_id": "2d42a1ca",
+   "created_at": "2026-12-14T13:55:12.000+00:00",
+   "parent_ids": [
+    "eb418dae735a2894e5e460355a1bf2b7c9fab51b"
+   ],
+   "title": "Deploy",
+   "message": "Deploy",
+   "author_name": "Administrator",
+   "author_email": "admin@acme.example",
+   "authored_date": "2026-12-14T13:55:12.000+00:00",
+   "committer_name": "Administrator",
+   "committer_email": "admin@acme.example",
+   "committed_date": "2026-12-14T13:55:12.000+00:00",
+   "trailers": {},
+   "extended_trailers": {},
+   "web_url": "http://localhost/acme/platform/infra/-/commit/2d42a1cae4ae9dd068f2301a0533e556b85f4afc"
+  },
+  "merged": false,
+  "protected": true,
+  "developers_can_push": true,
+  "developers_can_merge": true,
+  "can_push": true,
+  "default": true,
+  "web_url": "http://localhost/acme/platform/infra/-/tree/main"
+ }
+}

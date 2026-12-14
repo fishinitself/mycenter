@@ -91,12 +91,13 @@ def clone_repo(pr, dest):
     return dest
 
 
-def clone_of(repo):
-    """A local clone of a GitHub repository ("owner/name") among the session folders and project roots, or None."""
-    owner, _, name = (repo or "").partition("/")
-    if not name:
+def clone_of(repo, host="gh"):
+    """A local clone of a GitHub repository ("owner/name"), or of a GitLab project (host "gl": "group/sub/name"), among
+    the session folders and project roots, or None."""
+    owner, _, name = (repo or "").rpartition("/")
+    if not owner or not name:
         return None
-    want = {"host": "gh", "owner": owner, "repo": name}
+    want = {"host": host, "owner": owner, "repo": name}
     return next((d for d in candidate_dirs() if os.path.isdir(os.path.join(d, ".git")) and workspace.same_repo(links.repo_of(d), want)), None)
 
 

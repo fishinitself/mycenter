@@ -111,6 +111,26 @@ class Demo(unittest.TestCase):
                 self.assertTrue(x["url"].startswith(mock), x)
         self.assertTrue(cfg["bitbucket"]["url"].startswith(mock))
         self.assertTrue(cfg["github"]["cli"].startswith(self.dir))
+        for x in cfg.get("gitlab") or []:
+            self.assertTrue(x["url"].startswith(mock), x)
+
+    def test_gitlab_pipelines(self):  # CI-6, CI-7 on GitLab: a failed pipeline of my branch, one at a manual job I may play
+        def gl(s=None):
+            d = self.get("/api/feed/builds")
+            return {i["branch"]: (i["group"], i["state"]) for i in d.get("items", []) if i.get("src") == "gitlab"}
+        with open(os.path.join(self.dir, "world", "data", "token"), encoding="utf-8") as f:
+            token = f.read().strip()
+        end, asked = time.time() + 120, 0.0
+        while time.time() < end and len(gl()) < 2:
+            if time.time() - asked > 20:  # the first read may come before the board knows the sessions' branches: ↻ (RAD-19)
+                req = urllib.request.Request(f"http://127.0.0.1:{self.port}/api/refresh", data=b"{}", method="POST",
+                                             headers={"X-Token": token, "Content-Type": "application/json"})
+                urllib.request.urlopen(req, timeout=10).close()
+                asked = time.time()
+            time.sleep(2)
+        d = self.get("/api/feed/builds")
+        self.assertEqual(gl(), {"OPS-81-timeout-alert": ("me", "failed"), "main": ("me", "decide")},
+                         f"errors: {d.get('errors')}; enabled: {d.get('enabled')}; rows: {[(i.get('src'), i.get('branch')) for i in d.get('items', [])]}")
 
 
 if __name__ == "__main__":
