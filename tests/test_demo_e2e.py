@@ -118,8 +118,15 @@ class Demo(unittest.TestCase):
         def gl(s=None):
             d = self.get("/api/feed/builds")
             return {i["branch"]: (i["group"], i["state"]) for i in d.get("items", []) if i.get("src") == "gitlab"}
-        end = time.time() + 90
+        with open(os.path.join(self.dir, "world", "data", "token"), encoding="utf-8") as f:
+            token = f.read().strip()
+        end, asked = time.time() + 120, 0.0
         while time.time() < end and len(gl()) < 2:
+            if time.time() - asked > 20:  # the first read may come before the board knows the sessions' branches: ↻ (RAD-19)
+                req = urllib.request.Request(f"http://127.0.0.1:{self.port}/api/refresh", data=b"{}", method="POST",
+                                             headers={"X-Token": token, "Content-Type": "application/json"})
+                urllib.request.urlopen(req, timeout=10).close()
+                asked = time.time()
             time.sleep(2)
         self.assertEqual(gl(), {"OPS-81-timeout-alert": ("me", "failed"), "main": ("me", "decide")})
 
