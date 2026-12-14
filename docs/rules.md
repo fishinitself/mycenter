@@ -1274,8 +1274,11 @@ SEC-3. What each call sends:
        No call sends a secret the board holds (a keychain or environment value), the config or a file of the data
        directory. A handoff sends the conversation as it is, with whatever the session itself saw.
 SEC-4. Text new to the model goes to it by itself (not on a click) only after the user agreed once: the first time the
-       Radar's check would send such text, the board asks, and until the user says yes it decides by the coarse filter
-       alone. The user can take the yes back in Settings → Radar.
+       Radar's check would send such text, the board asks in a bar above the Radar, and until the user says yes it
+       decides by the coarse filter alone. The answer is kept in the board's state, not in the config: no tool of the
+       board's (the config tools, the MCP tools, an undo) sets it, only the bar's click; until it is yes, a verdict the
+       model gave before is not used either. No switches the check off in Settings → Radar too, and the
+       user can switch it off there at any time; switching it on again asks again unless the user had said yes.
 SEC-5. The prompt reaches `claude -p` through its standard input, never its arguments: a process's arguments show in
        `ps`, in crash reports and in tools that log commands, and they have a length limit.
 SEC-6. Secrets are references only (`keychain:NAME`, `$NAME`) and Claude never sees a value (CFG-4); a calendar's
@@ -1357,5 +1360,5 @@ G1–G40 are closed: the code does what the rules say. A new gap gets a row here
 
 | # | Rule | Gap |
 |---|------|-----|
-| G42 | SEC-4, SEC-8, SEC-12, SEC-13 | The security rules the code does not keep yet (epic #207): the Radar's check sends other people's text without asking (#203); old hand-off prompts and Exchange's request files (`ews-*.xml` of a call that was cut off) stay in the data directory (#205); `.gitignore` lacks the local files (#206); the privacy text names two of the five model calls and not the local API (#204) |
+| G42 | SEC-8, SEC-12, SEC-13 | The security rules the code does not keep yet (epic #207): old hand-off prompts and Exchange's request files (`ews-*.xml` of a call that was cut off) stay in the data directory (#205); `.gitignore` lacks the local files (#206); the privacy text names two of the five model calls and not the local API (#204) |
 | G41 | CI-14 | TeamCity builds, GitHub Actions runs, GitLab CI pipelines and pull requests' checks are objects (CI-1..CI-13: `sources/ci`, `rules/builds.py`, the feed `builds`, approving from the row, playing a GitLab manual job, Fix it); GitHub reads only the default branch as shared (no `shared_branches` yet); the checks' requests (Bitbucket's build list, GitHub's check contexts) have no recordings yet (#188); still to do: the cards' chains as builds (CI-14), GitLab's merge requests (#184), Jenkins (#185) |

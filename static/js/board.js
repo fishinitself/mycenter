@@ -587,6 +587,14 @@ function cfgBanner(ch) {  // Claude changed the config lately: what and why, wha
     el("button", {class: "mini", text: t("ccOk"), onclick: ok}));
   b.hidden = false;
 }
+function consentBanner(ask) {  // SEC-4: other people's text goes to the model only after the user's yes, asked once here
+  const b = $("consentBanner");
+  if (!ask) { b.hidden = true; return; }
+  const say = yes => api("/api/radar/consent", {yes}).then(() => { b.hidden = true; if (!yes) toast(t("csNoDone")); refresh(); }).catch(x => toast(x.message));
+  b.replaceChildren(el("span", {text: t("csAsk"), title: t("csWhat")}), el("span", {class: "meta", text: t("csWhat")}), el("span", {class: "sp"}),
+    el("button", {class: "mini", text: t("csYes"), onclick: () => say(true)}), el("button", {class: "mini", text: t("csNo"), onclick: () => say(false)}));
+  b.hidden = false;
+}
 // M-8: a session waits for me when its own turn is mine, or when an object in its card waits for me (the server's
 // needs_me): a pull request, a list's item or a mail; the label names the object
 function sessionTurn(s0, prs, mails, waits) {
@@ -666,6 +674,7 @@ async function refresh() {
       followSources(d.radar && d.radar.sources);
       SOURCES = (d.radar && d.radar.sources) || []; showCheck();
       cfgBanner(d.cfg_change);
+      consentBanner(d.check_ask);
       updBanner(d.update);
       const cp = d.cfg_problems || [];  // the config file's problems (a hand edit too): shown with the sources' errors
       if (JSON.stringify(cp) !== JSON.stringify(CFGPROB)) { CFGPROB = cp; setTimeout(renderInbox); }

@@ -77,6 +77,7 @@ class Server(unittest.TestCase):
     def test_state(self):
         st = self.get("/api/state")
         self.assertEqual(st["live"], [])
+        self.assertIs(st["check_ask"], False)  # SEC-4: nothing held back, nothing asked
 
     def test_cc_tools(self):  # Claude's config tools on an empty board
         d = self.post("/api/cc/discover", {}, timeout=30)  # it asks gh whether it is logged in

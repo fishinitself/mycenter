@@ -33,8 +33,8 @@ on a Radar row gives Claude work: it hands the task, with its context, to the se
 for it. The row's tip says beforehand which.
 
 It runs on your computer: it listens on `127.0.0.1`, keeps its data in `~/.mycenter`, and needs only Python. Two
-features, on by default, send short fragments to a cheap Claude model through your own Claude Code: the Radar's check
-of people's messages and the sessions' recaps ([Privacy](#privacy)).
+features send short fragments to a cheap Claude model through your own Claude Code: the sessions' recaps, on by
+default, and the Radar's check of people's messages, after you allow it once ([Privacy](#privacy)).
 
 ## Try the demo
 
@@ -98,9 +98,10 @@ Every view, key and menu is in [the guide](docs/guide.md). The pictures are the 
 ## Privacy
 
 - Everything stays on your computer, apart from the board's own calls to the sources you connect.
-- Two features ask a cheap Claude model through your own Claude Code, both on by default: the Radar's check (the start
-  of people's mail and questions to you) and the sessions' recaps (the end of a session's conversation). Both go off in
-  Settings → Radar; Settings → Usage shows what they cost.
+- Two features ask a cheap Claude model through your own Claude Code: the sessions' recaps (the end of a session's
+  conversation), on by default, and the Radar's check (the start of people's mail and questions to you), which the board
+  asks you about once, before the first of them goes. Both go off in Settings → Radar; Settings → Usage shows what they
+  cost.
 - The configuration keeps references to passwords (`keychain:NAME`, `$VARIABLE`), not the passwords.
 - What the board promises, and what it does not: [the security and privacy rules](docs/rules.md#security-and-privacy).
 
