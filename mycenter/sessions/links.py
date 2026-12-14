@@ -56,8 +56,7 @@ def gitlab_of(url):
 def _prs(repo, branch):
     if repo["host"] == "gl":  # the merge requests of the branch (#184)
         gl = next((c for c in cfgmod.sources("gitlab") if connections.gitlab.base(c) == repo["base"]), None)
-        from ..sources import objects
-        d = connections.gitlab.get(gl, objects.gl_branch_mrs(repo["path"], branch), timeout=20) if gl else []
+        d = connections.gitlab.get(gl, connections.GitLab.branch_mrs(repo["path"], branch), timeout=20) if gl else []
         st = {"opened": "OPEN", "merged": "MERGED", "closed": "DECLINED"}
         return [{"url": m["web_url"], "label": f"{repo['repo']}!{m['iid']}", "state": st.get(m.get("state"), "OPEN"), "title": m.get("title")}
                 for m in d or []]

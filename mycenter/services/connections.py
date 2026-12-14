@@ -256,6 +256,27 @@ class GitLab(Connection):
         out = self.call(conf, path, "POST", timeout)
         return json.loads(out) if out.strip() else {}
 
+    # the merge requests' requests (#184; DEMO-12: one place for the code and its recordings)
+    @staticmethod
+    def mrs(role, me):
+        """The open merge requests where I have the role ("author": mine; "reviewer": I am a reviewer)."""
+        q = "scope=created_by_me" if role == "author" else "scope=all&reviewer_username=" + urllib.parse.quote(me, safe="")
+        return f"/api/v4/merge_requests?state=opened&{q}&per_page=50"
+
+    @staticmethod
+    def mr(pid, iid):
+        return f"/api/v4/projects/{pid}/merge_requests/{iid}"
+
+    @staticmethod
+    def discussions(pid, iid):
+        return f"/api/v4/projects/{pid}/merge_requests/{iid}/discussions?per_page=100"
+
+    @staticmethod
+    def branch_mrs(path, branch):
+        """The merge requests of a branch, open or not (a session's card)."""
+        return (f"/api/v4/projects/{urllib.parse.quote(path, safe='')}/merge_requests?source_branch={urllib.parse.quote(branch, safe='')}"
+                f"&state=all&per_page=10")
+
     def check(self, conf):
         v = self.get(conf, "/api/v4/version", timeout=20)  # it needs a valid token
         u = self.get(conf, "/api/v4/user", timeout=20)

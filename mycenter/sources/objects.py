@@ -190,24 +190,8 @@ class PullRequests:
                     "author": ((d.get("author") or {}).get("user") or {}).get("name")}
         return None
 
-def gl_mrs(role, me):
-    """GitLab's open merge requests where I have the role (DEMO-12: the requests, one place for the code and its recordings)."""
-    q = "scope=created_by_me" if role == "author" else "scope=all&reviewer_username=" + urllib.parse.quote(me, safe="")
-    return f"/api/v4/merge_requests?state=opened&{q}&per_page=50"
-
-
-def gl_mr(pid, iid):
-    return f"/api/v4/projects/{pid}/merge_requests/{iid}"
-
-
-def gl_discussions(pid, iid):
-    return f"/api/v4/projects/{pid}/merge_requests/{iid}/discussions?per_page=100"
-
-
-def gl_branch_mrs(path, branch):
-    """The merge requests of a branch, open or not (a session's card)."""
-    return (f"/api/v4/projects/{urllib.parse.quote(path, safe='')}/merge_requests?source_branch={urllib.parse.quote(branch, safe='')}"
-            f"&state=all&per_page=10")
+gl_mrs, gl_mr, gl_discussions, gl_branch_mrs = (connections.GitLab.mrs, connections.GitLab.mr, connections.GitLab.discussions,
+                                                connections.GitLab.branch_mrs)  # the merge requests' requests (DEMO-12)
 
 
 jira, github, linear = JiraIssues(), GitHubIssues(), LinearIssues()
