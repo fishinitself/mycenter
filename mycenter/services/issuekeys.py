@@ -26,7 +26,7 @@ def projects_by_instance():
         except Exception as e:
             print(f"config: cannot list projects of {j['url']}: {e}", flush=True)
             return (c or {}).get("by_url") or {}
-    with open(path, "w") as f:
+    with config.private_open(path) as f:
         json.dump({"urls": urls, "ts": time.time(), "by_url": by_url}, f)
     return by_url
 

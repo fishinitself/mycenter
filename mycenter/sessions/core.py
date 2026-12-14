@@ -279,7 +279,7 @@ class Index:
         with self.lock:
             data = {"version": index_version(), "entries": [e.to_dict() for e in self.entries.values()]}
         tmp = self.path + ".tmp"
-        with open(tmp, "w") as f:
+        with cfgmod.private_open(tmp) as f:
             json.dump(data, f)
         os.replace(tmp, self.path)
 

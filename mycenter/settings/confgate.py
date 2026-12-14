@@ -323,14 +323,14 @@ def validate(cfg=None):
 # ---------------------------------------------------------------- history
 
 def _write_hist(cfg, who, why, ver):
-    os.makedirs(HIST, mode=0o700, exist_ok=True)
+    cfgmod.private_dir(HIST)
     t = time.time()
     hid = time.strftime("%Y%m%d-%H%M%S", time.localtime(t)) + f"{int(t * 1e6) % 1000000:06d}"
     last = _hist_files()[:1]
     if last and last[0][:-5] >= hid:  # ids sort in the order of the changes
         hid = last[0][:-5] + "1"
     path = os.path.join(HIST, hid + ".json")
-    with open(os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w", encoding="utf-8") as f:  # it may hold passwords
+    with cfgmod.private_open(path, encoding="utf-8") as f:  # it may hold passwords
         json.dump({"id": hid, "ts": time.time(), "who": who, "why": why, "version": ver, "config": cfg}, f, ensure_ascii=False)
     files = sorted(x for x in os.listdir(HIST) if x.endswith(".json"))
     for x in files[:-KEEP]:

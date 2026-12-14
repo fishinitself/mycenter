@@ -22,7 +22,7 @@ def load_state():
 
 def save_state(st):
     tmp = STATE_PATH + ".tmp"
-    with open(tmp, "w") as f:
+    with cfgmod.private_open(tmp) as f:
         json.dump(st, f, ensure_ascii=False, indent=1)
     os.replace(tmp, STATE_PATH)
 
@@ -456,9 +456,9 @@ def app_new(cwd, prompt=None):
     if prompt:
         if len(prompt) > APP_PROMPT_MAX:
             pdir = os.path.join(DATA, "prompts")
-            os.makedirs(pdir, exist_ok=True)
+            cfgmod.private_dir(pdir)
             pf = os.path.join(pdir, "app-" + uuid.uuid4().hex[:12] + ".md")
-            with open(pf, "w") as f:
+            with cfgmod.private_open(pf) as f:
                 f.write(prompt)
             prompt = i18n.text("app_prompt_file", config().get("language") or "en", path=pf)
         q["q"] = prompt
@@ -561,9 +561,9 @@ def _launch(cwd, name, prompt, resume, fork, session_id, model, effort, color):
     line = "cd " + shlex.quote(cwd) + " && " + " ".join(shlex.quote(c) for c in cmd)
     if prompt:
         pdir = os.path.join(DATA, "prompts")
-        os.makedirs(pdir, exist_ok=True)
+        cfgmod.private_dir(pdir)
         pf = os.path.join(pdir, (session_id or resume) + ".md")
-        with open(pf, "w") as f:
+        with cfgmod.private_open(pf) as f:
             f.write(prompt)
         line += ' "$(cat ' + shlex.quote(pf) + ')"'
     new_tab(line)

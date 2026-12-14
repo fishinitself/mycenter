@@ -1,13 +1,15 @@
 """rules.md, Security and privacy (SEC-*): what goes to the model, secrets off the command line, no shell, the
 repository's secret scan. The local server's checks (SEC-9) are in test_server.py, the recaps' tail (SEC-3) in
 test_recaps.py."""
-import ast, os, re, unittest
+import ast, json, os, shutil, stat, subprocess, sys, tempfile, time, unittest, urllib.error, urllib.request
+import re
 from unittest import mock
 
-from home import ROOT  # first: the test home, before mycenter reads it
+from home import ROOT, clean_env, free_port  # first: the test home, before mycenter reads it
 from mycenter.board import checks
 from mycenter.services import connections
 from mycenter.sessions import terminals
+from mycenter.settings import config
 
 
 def sources(*dirs, files=()):
@@ -15,7 +17,7 @@ def sources(*dirs, files=()):
     out = [(f, os.path.join(ROOT, f)) for f in files]
     for d in dirs:
         for base, _, fs in os.walk(os.path.join(ROOT, d)):
-            out += [(os.path.relpath(os.path.join(base, f), ROOT), os.path.join(base, f)) for f in fs if f.endswith(".py")]
+            out += [(os.path.relpath(os.path.join(base, f), ROOT).replace(os.sep, "/"), os.path.join(base, f)) for f in fs if f.endswith(".py")]
     texts = []
     for rel, p in sorted(out):
         with open(p, encoding="utf-8") as f:
@@ -132,6 +134,143 @@ class NoShell(unittest.TestCase):
         inner = q[1:-1]
         self.assertIsNone(re.search(r'(?<!\\)(?:\\\\)*"', inner), "an unescaped quote ends the string early")
         self.assertEqual(inner.replace('\\"', '"').replace("\\\\", "\\"), s)
+
+
+# Files the board writes outside its data directory, or for the demo's made-up world: (file, function), "*" any.
+NOT_DATA = {("mycenter/sessions/actions.py", "_settings_restore"),  # the user's ~/.claude/settings.json: its own rights
+            ("mycenter/sessions/terminals.py", "set_color"),        # a terminal's tty
+            ("mycenter/board/demo.py", "*"), ("mycenter/board/demo_cli.py", "*")}
+
+
+def modes(root):
+    """{relative path: mode} of what is in root (links left out), root itself as "."."""
+    out = {}
+    for base, dirs, files in os.walk(root):
+        for name in [""] + dirs + files:
+            p = os.path.join(base, name) if name else base
+            st = os.lstat(p)
+            if not stat.S_ISLNK(st.st_mode):
+                out[os.path.relpath(p, root)] = stat.S_IMODE(st.st_mode)
+    return out
+
+
+class DataDirectory(unittest.TestCase):
+    """SEC-7: the data directory and every file in it only for the user, copies and backups included."""
+
+    def test_every_write_is_private(self):
+        """A file the board writes is opened by config.private_open (or os.open with 0o600 where mycenter is not
+        imported: the hooks, the restart's starter), unless it is not the board's data (NOT_DATA)."""
+        bad = []
+        for rel, text in sources("mycenter", "hooks", files=("server.py",)):
+            tree = ast.parse(text)
+            funcs = [f for f in ast.walk(tree) if isinstance(f, (ast.FunctionDef, ast.AsyncFunctionDef))]
+            for n in ast.walk(tree):
+                if not (isinstance(n, ast.Call) and isinstance(n.func, ast.Name) and n.func.id == "open"):
+                    continue
+                mode = n.args[1] if len(n.args) > 1 else next((k.value for k in n.keywords if k.arg == "mode"), None)
+                if not (isinstance(mode, ast.Constant) and set(str(mode.value)) & set("wax")):
+                    continue
+                first = n.args[0]
+                if isinstance(first, ast.Call) and ast.unparse(first.func) == "os.open" and isinstance(first.args[-1], ast.Constant) \
+                        and first.args[-1].value == 0o600:
+                    continue
+                fn = min((f for f in funcs if f.lineno <= n.lineno <= f.end_lineno), key=lambda f: f.end_lineno - f.lineno, default=None)
+                if (rel, "*") in NOT_DATA or (rel, fn and fn.name) in NOT_DATA:
+                    continue
+                bad.append(f"{rel}:{n.lineno} open({ast.unparse(first)}, {mode.value!r})")
+        self.assertEqual(bad, [], "write it with config.private_open")
+
+    @unittest.skipIf(os.name == "nt", "POSIX rights")
+    def test_private_open_narrows_and_appends(self):
+        d = tempfile.mkdtemp()
+        try:
+            p = os.path.join(d, "f")
+            with open(p, "w") as f:
+                f.write("a")
+            os.chmod(p, 0o644)
+            with config.private_open(p, "a") as f:
+                f.write("b")
+            self.assertEqual((stat.S_IMODE(os.stat(p).st_mode), open(p).read()), (0o600, "ab"))
+            with config.private_open(os.path.join(d, "g"), "wb") as f:
+                f.write(b"x")
+            self.assertEqual(stat.S_IMODE(os.stat(os.path.join(d, "g")).st_mode), 0o600)
+        finally:
+            shutil.rmtree(d)
+
+    @unittest.skipIf(os.name == "nt", "POSIX rights")
+    def test_backup_of_the_config(self):
+        """config.json.bak was written with a plain open, 0644, over a config that may hold a password."""
+        d = tempfile.mkdtemp()
+        path = os.path.join(d, "config.json")
+        try:
+            with mock.patch.object(config, "PATH", path):  # not the tests' shared config
+                config.save_user_config({"a": 1})
+                with open(path + ".bak", "w") as f:
+                    f.write("{}")
+                os.chmod(path + ".bak", 0o644)
+                config.save_user_config({"a": 2})
+                config.save_user_config({"a": 3})
+            self.assertEqual(stat.S_IMODE(os.stat(path + ".bak").st_mode), 0o600)
+            self.assertEqual(stat.S_IMODE(os.stat(path).st_mode), 0o600)
+        finally:
+            shutil.rmtree(d)
+            config._cache.update(mtime=None, cfg=None)
+
+    @unittest.skipIf(os.name == "nt", "POSIX rights")
+    def test_the_board_narrows_and_writes_private(self):
+        """A board started on a data directory an older version left 0755/0644 narrows it, and what it writes while it
+        runs (the index, the state, the token, the config and its backup and history) is the user's only."""
+        home = tempfile.mkdtemp(prefix="mycenter-sec-")
+        data, port = os.path.join(home, "data"), free_port()
+        os.makedirs(os.path.join(data, "prompts"))
+        os.chmod(data, 0o755)
+        for name in ("config.json.bak", "index.json", os.path.join("prompts", "old.md")):
+            with open(os.path.join(data, name), "w") as f:
+                f.write("{}")
+            os.chmod(os.path.join(data, name), 0o644)
+        outside = os.path.join(home, "outside.txt")  # a link in the data directory is not followed
+        with open(outside, "w") as f:
+            f.write("x")
+        os.chmod(outside, 0o644)
+        os.symlink(outside, os.path.join(data, "link"))
+        old = os.umask(0o022)
+        log = open(os.path.join(home, "server.log"), "w")
+        proc = subprocess.Popen([sys.executable, os.path.join(ROOT, "server.py")], cwd=ROOT, stdout=log, stderr=subprocess.STDOUT,
+                                env=clean_env(HOME=home, USERPROFILE=home, MYCENTER_HOME=data, MYCENTER_PORT=str(port)))
+        os.umask(old)
+        try:
+            for _ in range(300):
+                try:
+                    with urllib.request.urlopen(f"http://127.0.0.1:{port}/api/state", timeout=5):
+                        break
+                except Exception as e:
+                    getattr(e, "close", lambda: None)()  # a 503 while the first index is built
+                    if proc.poll() is not None:
+                        break
+                    time.sleep(0.1)
+            with open(os.path.join(data, "token")) as f:
+                token = f.read().strip()
+
+            def post(path, body):
+                req = urllib.request.Request(f"http://127.0.0.1:{port}{path}", data=json.dumps(body).encode(),
+                                             headers={"Content-Type": "application/json", "X-Token": token})
+                try:
+                    with urllib.request.urlopen(req, timeout=30) as r:
+                        return json.load(r)
+                except urllib.error.HTTPError as e:
+                    self.fail(f"{path}: {e.code} {e.read().decode()[:300]}")
+            for lang in ("en", "ru"):  # the config, its backup and its history
+                post("/api/cc/patch", {"patch": {"language": lang}, "why": "test"})
+            wide = {p: oct(m) for p, m in modes(data).items() if m & 0o077}
+            self.assertEqual(stat.S_IMODE(os.stat(outside).st_mode), 0o644)
+            self.assertEqual(wide, {})
+            self.assertTrue({"config.json", "config.json.bak", "token", "index.json"} <= set(modes(data)), sorted(modes(data)))
+            self.assertTrue(os.listdir(os.path.join(data, "config-history")))
+        finally:
+            proc.terminate()
+            proc.wait(10)
+            log.close()
+            shutil.rmtree(home, ignore_errors=True)
 
 
 class Repository(unittest.TestCase):

@@ -439,7 +439,7 @@ def _load_store():
 
 def _save_store(st):
     tmp = STORE + ".tmp"
-    with open(tmp, "w") as f:
+    with cfgmod.private_open(tmp) as f:
         json.dump(st, f)
     os.replace(tmp, STORE)
 

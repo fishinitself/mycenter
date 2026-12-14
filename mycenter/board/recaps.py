@@ -48,7 +48,7 @@ def _save():
     keep = {k: v for k, v in _cache.items() if now - (v.get("at") or 0) < KEEP}
     _feed[:] = [x for x in _feed if now - (x.get("at") or 0) < FEED_DAYS * 86400][-FEED_MAX:]
     tmp = PATH + ".tmp"
-    with open(tmp, "w") as f:
+    with config.private_open(tmp) as f:
         json.dump({"last": keep, "feed": _feed}, f, ensure_ascii=False)
     os.replace(tmp, PATH)
 

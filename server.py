@@ -33,8 +33,7 @@ def _token():
     except FileNotFoundError:
         pass
     t = secrets.token_hex(16)
-    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-    with os.fdopen(fd, "w") as f:
+    with config.private_open(path) as f:
         f.write(t)
     return t
 
@@ -324,6 +323,7 @@ class H(BaseHTTPRequestHandler):
 
 
 def main():
+    config.narrow()  # SEC-7: files an older version left readable by others
     try:  # the port first: it is the single-instance lock; the page loads at once, its data waits for the first index
         srv = ThreadingHTTPServer(("127.0.0.1", PORT), H)
     except OSError as ex:

@@ -31,7 +31,7 @@ def _load():
 
 def _save(st):
     tmp = PATH + ".tmp"
-    with open(tmp, "w") as f:
+    with config.private_open(tmp) as f:
         json.dump(st, f)
     os.replace(tmp, PATH)
 

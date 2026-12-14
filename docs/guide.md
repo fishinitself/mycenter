@@ -335,6 +335,7 @@ What the board promises, and what it does not, are rules in [the spec](rules.md#
 
 - **Local only.** The server listens on `127.0.0.1` only and answers only requests whose `Host` is `127.0.0.1` or `localhost`. That rules out DNS-rebinding pages.
 - **Token.** Every action needs a token, `~/.mycenter/token`, readable by you only, which the page gets with itself. Another site open in the browser cannot act on the board.
+- **Your data.** `~/.mycenter` and every file in it (the configuration and its backup, the sessions' index, recaps, prompts) are readable by you only. A board started on files an older version left readable by others narrows them.
 - **What it reads.** The board reads Claude Code's files. It writes to a session only what you ask for: a typed command or a prompt.
 - **Mail and Jira.** It never marks mail read and never posts to Jira or PRs.
 - **The sessions' tools.** They reach only the local board, with the same token; a session can link a key to itself and

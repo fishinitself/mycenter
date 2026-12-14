@@ -42,7 +42,7 @@ def _save():
     now = time.time()
     keep = {k: v for k, v in _cache.items() if now - (v.get("at") or 0) < KEEP}
     tmp = PATH + ".tmp"
-    with open(tmp, "w") as f:
+    with config.private_open(tmp) as f:
         json.dump(keep, f, ensure_ascii=False)
     os.replace(tmp, PATH)
 

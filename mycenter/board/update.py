@@ -112,7 +112,7 @@ def check(now=False, home=None, fetch=None, root=ROOT):
             return _gh["version"] if _gh["channel"] == ch else None
         _gh.update(at=time.time(), channel=ch, version=v)
         try:
-            with open(_gh_file(), "w") as f:
+            with config.private_open(_gh_file()) as f:
                 json.dump({"at": _gh["at"], "channel": ch, "version": v}, f)
         except OSError:
             pass
@@ -186,7 +186,7 @@ def restart(save):
         return {"result": "current"}
     log = os.path.join(config.DATA, "server.log")
     starter = ("import os, subprocess, sys, time; time.sleep(1.5); os.chdir(sys.argv[1]); "
-               "log = open(sys.argv[2], 'a'); "
+               "log = open(os.open(sys.argv[2], os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o600), 'a'); "
                "subprocess.Popen([sys.executable, 'server.py'], stdout=log, stderr=log, stdin=subprocess.DEVNULL, "
                "start_new_session=os.name != 'nt')")
     subprocess.Popen([sys.executable, "-c", starter, d, log], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
