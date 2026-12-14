@@ -94,6 +94,11 @@ class Waits(unittest.TestCase):
 
 
 class Feed(unittest.TestCase):
+    def test_times_in_utc_with_a_z_are_read(self):  # Python 3.9's fromisoformat reads no "Z": a build seemed ancient
+        from mycenter.sources import builds
+        for t in ("2027-01-15T08:00:00Z", "2027-01-15T08:00:00.000Z", "2027-01-15T08:00:00.026123Z", "2027-01-15T08:00:00+00:00"):
+            self.assertAlmostEqual(builds._epoch(t), 1800000000.0, delta=86400 * 400, msg=t)
+
     def test_one_row_per_configuration_and_branch_by_its_verdict(self):  # CI-6, CI-8
         from mycenter.sources import builds
         now = 1_800_000_000

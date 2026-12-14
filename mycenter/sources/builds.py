@@ -57,7 +57,7 @@ def enabled() -> bool:
 def _epoch(iso: Any) -> float:
     try:
         import datetime
-        return datetime.datetime.fromisoformat(str(iso)).timestamp()
+        return datetime.datetime.fromisoformat(str(iso).replace("Z", "+00:00")).timestamp()  # Python 3.9 reads no "Z"
     except (TypeError, ValueError):
         return 0.0
 
