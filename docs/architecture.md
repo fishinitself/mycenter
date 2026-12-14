@@ -132,7 +132,9 @@ The promises are the SEC-* rules in [rules.md](rules.md#security-and-privacy); t
 - **The board's own model calls** (`connections.ClaudeCLI`, SEC-2, SEC-5): `claude -p` with no built-in tools
   (`--tools ""`), none of the user's MCP servers (`--strict-mcp-config`), nothing kept; the prompt goes on stdin, so it
   is not in the process list nor in an error that names the command.
-- **Claude never sees the raw config.**
+- **Claude never sees the raw config, and neither does the page.** `GET /api/settings` (no token) returns
+  `confgate.redact`'s view; Save, a source's Check and the preview take `***` back from the saved config
+  (`confgate.restore`, `unmask_item`).
   - `/api/cc/*` replies are scrubbed of every literal secret.
   - The guard hook blocks direct reads.
 

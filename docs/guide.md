@@ -339,8 +339,8 @@ What the board promises, and what it does not, are rules in [the spec](rules.md#
 - **What the local server gives, and to whom.** Reading needs no token: the page reads the sessions, the Radar, mail,
   pull requests, the calendar and the settings with plain GET requests. Another site in the browser cannot read them (the
   `Host` check, no CORS header, `no-store`), but another program on this computer can, as it can read `~/.mycenter`
-  when it runs as you. The settings come back as they are saved: a password typed in as a value, not a reference, comes
-  back too, so keep passwords as references. A computer shared by several people is not what the board is made for.
+  when it runs as you. The settings come back with every secret hidden (`***`; a calendar's secret address keeps
+  only its host), as Claude gets them; what Settings sends back hidden keeps its saved value. A computer shared by several people is not what the board is made for.
 - **Your data.** `~/.mycenter` and every file in it (the configuration and its backup, the sessions' index, recaps, prompts) are readable by you only. A board started on files an older version left readable by others narrows them.
 - **What it reads.** The board reads Claude Code's files. It writes to a session only what you ask for: a typed command or a prompt.
 - **Mail, issues and builds.** It never marks mail read, never sends or moves a message, and never posts to Jira or a
