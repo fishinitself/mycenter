@@ -1,0 +1,116 @@
+{
+ "system": "jenkins",
+ "version": "2.580.3",
+ "use": "builds",
+ "request": "/job/payments/job/ledger-service/job/LED-31-partition/api/json?tree=builds[number,url,result,building,inProgress,timestamp,duration,displayName,actions[causes[userId,userName]],changeSets[items[authorEmail,author[id]]]]{0,10}",
+ "answer": {
+  "_class": "org.jenkinsci.plugins.workflow.job.WorkflowJob",
+  "builds": [
+   {
+    "_class": "org.jenkinsci.plugins.workflow.job.WorkflowRun",
+    "actions": [
+     {
+      "_class": "hudson.model.CauseAction",
+      "causes": [
+       {
+        "_class": "hudson.model.Cause$UserIdCause",
+        "userId": "you",
+        "userName": "you"
+       }
+      ]
+     },
+     {
+      "_class": "jenkins.scm.api.SCMRevisionAction"
+     },
+     {
+      "_class": "org.jenkinsci.plugins.workflow.libs.LibrariesAction"
+     },
+     {},
+     {
+      "_class": "hudson.plugins.git.util.BuildData"
+     },
+     {},
+     {
+      "_class": "hudson.tasks.junit.TestResultAction"
+     },
+     {},
+     {},
+     {},
+     {
+      "_class": "org.jenkinsci.plugins.displayurlapi.actions.RunDisplayAction"
+     },
+     {
+      "_class": "org.jenkinsci.plugins.pipeline.modeldefinition.actions.RestartDeclarativePipelineAction"
+     },
+     {},
+     {
+      "_class": "org.jenkinsci.plugins.workflow.job.views.FlowGraphAction"
+     },
+     {},
+     {}
+    ],
+    "building": false,
+    "displayName": "#2",
+    "duration": 4351,
+    "number": 2,
+    "result": "UNSTABLE",
+    "timestamp": 1797281490585,
+    "url": "http://localhost:8080/job/payments/job/ledger-service/job/LED-31-partition/2/",
+    "changeSets": [],
+    "inProgress": false
+   },
+   {
+    "_class": "org.jenkinsci.plugins.workflow.job.WorkflowRun",
+    "actions": [
+     {
+      "_class": "hudson.model.CauseAction",
+      "causes": [
+       {
+        "_class": "jenkins.branch.BranchIndexingCause"
+       }
+      ]
+     },
+     {
+      "_class": "jenkins.scm.api.SCMRevisionAction"
+     },
+     {
+      "_class": "org.jenkinsci.plugins.workflow.libs.LibrariesAction"
+     },
+     {},
+     {
+      "_class": "hudson.plugins.git.util.BuildData"
+     },
+     {},
+     {
+      "_class": "hudson.tasks.junit.TestResultAction"
+     },
+     {},
+     {},
+     {},
+     {
+      "_class": "org.jenkinsci.plugins.displayurlapi.actions.RunDisplayAction"
+     },
+     {
+      "_class": "org.jenkinsci.plugins.pipeline.modeldefinition.actions.RestartDeclarativePipelineAction"
+     },
+     {},
+     {
+      "_class": "org.jenkinsci.plugins.workflow.job.views.FlowGraphAction"
+     },
+     {},
+     {}
+    ],
+    "building": false,
+    "displayName": "#1",
+    "duration": 3270,
+    "number": 1,
+    "result": "UNSTABLE",
+    "timestamp": 1797281481023,
+    "url": "http://localhost:8080/job/payments/job/ledger-service/job/LED-31-partition/1/",
+    "changeSets": [],
+    "inProgress": false
+   }
+  ]
+ },
+ "note": "{build}: the default branch's build at its input; {failed}: the failed branch's build"
+}

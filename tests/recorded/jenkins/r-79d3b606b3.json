@@ -1,0 +1,10 @@
+{
+ "system": "jenkins",
+ "version": "2.580.3",
+ "use": "builds",
+ "request": "/me/api/json?tree=id",
+ "answer": {
+  "_class": "hudson.model.User",
+  "id": "you"
+ }
+}

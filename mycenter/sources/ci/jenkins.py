@@ -76,12 +76,13 @@ def path_proceed(build_url_path: str, input_id: str) -> str:
 
 
 LOG_BYTES = 64000  # the log's end that is read (CI-11): the failure is near the end
+NOTE = re.compile(r"\x1b\[8mha:[^\x1b]*\x1b\[0m")  # Jenkins's console notes (hidden HTML), encoded in the log's text
 FAILED_AT = re.compile(r"^(?:ERROR: |Finished: (?:FAILURE|UNSTABLE)|\[Pipeline\] error|Build step .* marked build as failure)")
 
 
 def to_error(log: str) -> str:
     """CI-11: a build's log up to its last line about the failure (the post steps and clean-up after it are dropped)."""
-    lines = [x for x in log.splitlines() if not x.startswith("[Pipeline] ") or "error" in x]
+    lines = [x for x in NOTE.sub("", log).splitlines() if not x.startswith("[Pipeline] ") or "error" in x]
     last = max((i for i, x in enumerate(lines) if FAILED_AT.search(x)), default=len(lines) - 1)
     return "\n".join(lines[:last + 1])
 

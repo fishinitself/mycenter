@@ -1,0 +1,80 @@
+{
+ "system": "jenkins",
+ "version": "2.580.3",
+ "use": "fix",
+ "request": "{failed}wfapi/describe",
+ "answer": {
+  "_links": {
+   "self": {
+    "href": "/job/payments/job/ledger-service/job/LED-31-partition/2/wfapi/describe"
+   }
+  },
+  "id": "2",
+  "name": "#2",
+  "status": "UNSTABLE",
+  "startTimeMillis": 1797281490589,
+  "endTimeMillis": 1797281494940,
+  "durationMillis": 4351,
+  "queueDurationMillis": 4,
+  "pauseDurationMillis": 0,
+  "stages": [
+   {
+    "_links": {
+     "self": {
+      "href": "/job/payments/job/ledger-service/job/LED-31-partition/2/execution/node/6/wfapi/describe"
+     }
+    },
+    "id": "6",
+    "name": "Declarative: Checkout SCM",
+    "execNode": "",
+    "status": "SUCCESS",
+    "startTimeMillis": 1797281493952,
+    "durationMillis": 158,
+    "pauseDurationMillis": 0
+   },
+   {
+    "_links": {
+     "self": {
+      "href": "/job/payments/job/ledger-service/job/LED-31-partition/2/execution/node/13/wfapi/describe"
+     }
+    },
+    "id": "13",
+    "name": "Build",
+    "execNode": "",
+    "status": "SUCCESS",
+    "startTimeMillis": 1797281494154,
+    "durationMillis": 335,
+    "pauseDurationMillis": 0
+   },
+   {
+    "_links": {
+     "self": {
+      "href": "/job/payments/job/ledger-service/job/LED-31-partition/2/execution/node/18/wfapi/describe"
+     }
+    },
+    "id": "18",
+    "name": "Test",
+    "execNode": "",
+    "status": "UNSTABLE",
+    "startTimeMillis": 1797281494506,
+    "durationMillis": 349,
+    "pauseDurationMillis": 0
+   },
+   {
+    "_links": {
+     "self": {
+      "href": "/job/payments/job/ledger-service/job/LED-31-partition/2/execution/node/30/wfapi/describe"
+     }
+    },
+    "id": "30",
+    "name": "Deploy",
+    "execNode": "",
+    "status": "NOT_EXECUTED",
+    "startTimeMillis": 1797281494869,
+    "durationMillis": 38,
+    "pauseDurationMillis": 0
+   }
+  ]
+ },
+ "note": "{build}: the default branch's build at its input; {failed}: the failed branch's build"
+}

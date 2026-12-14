@@ -545,7 +545,7 @@ class JenkinsCI(unittest.TestCase):
         failed = jk.url_path({"url": w.base + "/jk"}, next(b for br in self.sc["jenkins"]["jobs"][job]["branches"] if br != "main"
                                                          for b in w.jk_builds(job, br)[:1])["url"])
         for name, r in sorted(self.recs, key=lambda x: x[1]["use"] == "approve"):
-            if r["use"] == "approve" or "/logText/" in r["request"]:
+            if r["use"] == "approve" or "logText/" in r["request"]:
                 continue  # text
             with self.subTest(name):
                 got = jk_demo(w, r["request"].replace("{build}", main).replace("{failed}", failed))

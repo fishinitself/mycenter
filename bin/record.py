@@ -901,8 +901,8 @@ def jk_repo(sc):
     """The scenario's branches in a git repository inside the container: the default branch first (it passes), each
     other branch from it with FAIL where its build fails."""
     j = next(iter(sc["jenkins"]["jobs"].values()))
-    script = ["set -e", "git config --global user.email you@acme.example", "git config --global user.name You",
-              "git config --global init.defaultBranch main", "rm -rf /repo && mkdir /repo && cd /repo && git init -q",
+    script = ["set -e", "rm -rf /repo && mkdir /repo && cd /repo && git init -q -b main",
+              "git config user.email you@acme.example && git config user.name You",  # the repository's own: any user commits
               f"cat > Jenkinsfile <<'EOF'\n{JENKINSFILE}EOF", "git add . && git commit -qm 'Add the pipeline'"]
     for br, chain in j["branches"].items():
         if br == "main":
@@ -922,15 +922,15 @@ def jk_run(admin, tok, sc):
     from mycenter.sources.ci import jenkins as jk
     job = next(iter(sc["jenkins"]["jobs"]))
     folder, name = job.rsplit("/", 1)
-    jk_call("admin", admin, f"/createItem?name={folder}", FOLDER)
-    jk_call("admin", admin, f"{jk.job_path(folder)}/createItem?name={name}", MULTIBRANCH)
-    jk_call("admin", admin, f"{jk.job_path(job)}/build?delay=0", "")  # the branch indexing builds every branch once
+    jk_call("admin", admin, f"/createItem?name={folder}", FOLDER, text=True)
+    jk_call("admin", admin, f"{jk.job_path(folder)}/createItem?name={name}", MULTIBRANCH, text=True)
+    jk_call("admin", admin, f"{jk.job_path(job)}/build?delay=0", "", text=True)  # the branch indexing builds every branch once
     branches = list(sc["jenkins"]["jobs"][job]["branches"])
     wait("every branch built once", lambda: all((b := jk_builds(tok, job, br)) and not b[0]["building"] for br in branches), timeout=900, every=10)
     for br in branches:  # again as "you"; the default branch with DEPLOY, so it waits at its input
         if br == "main":
             sh("exec", JK_SRV, "sh", "-c", "cd /repo && echo 1 > DEPLOY && git add DEPLOY && git commit -qm Deploy")
-        jk_call("you", tok, f"{jk.job_path(job)}{jk.branch_seg(br)}/build?delay=0", "")
+        jk_call("you", tok, f"{jk.job_path(job)}{jk.branch_seg(br)}/build?delay=0", "", text=True)
     wait("the builds of you", lambda: all(len(jk_builds(tok, job, br)) >= 2 for br in branches), timeout=600, every=5)
     wait("the default branch at its input", lambda: jk_call("you", tok, jk.path_inputs(
         jk.url_path({"url": JK_BASE}, jk_builds(tok, job, "main")[0]["url"]))), timeout=600, every=5)
@@ -958,7 +958,7 @@ def record_jenkins(tok, sc, check):
             out, h = jk_call_h(tok, real)
             version = version or h.get("X-Jenkins", "")
         text = jk_scrub(out)
-        answer = text if "/logText/" in req or use == "approve" else json.loads(text)
+        answer = text if "logText/" in req or use == "approve" else json.loads(text)
         rec = {"system": "jenkins", "version": version, "use": use, "request": req, "answer": answer}
         if "{" in req:
             rec["note"] = "{build}: the default branch's build at its input; {failed}: the failed branch's build"

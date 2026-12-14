@@ -358,9 +358,7 @@ class World:
                 "displayName": f"#{n}",
                 "actions": [{"_class": "hudson.model.CauseAction", "causes": [{"_class": "hudson.model.Cause$UserIdCause",
                                                                                "userId": b.get("by") or "you", "userName": b.get("by") or "you"}]}],
-                "changeSets": [{"_class": "hudson.plugins.git.GitChangeSetList", "items": [
-                    {"_class": "hudson.plugins.git.GitChangeSet", "authorEmail": b.get("author") or "you@acme.example",
-                     "author": {"id": (b.get("author") or "you").split("@")[0]}}]}],
+                "changeSets": [],  # a build started by hand with no new commits has none (as the recorded ones)
                 "_b": b}
 
     def jk_find(self, path):
