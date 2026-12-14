@@ -17,7 +17,7 @@ def sources(*dirs, files=()):
     out = [(f, os.path.join(ROOT, f)) for f in files]
     for d in dirs:
         for base, _, fs in os.walk(os.path.join(ROOT, d)):
-            out += [(os.path.relpath(os.path.join(base, f), ROOT), os.path.join(base, f)) for f in fs if f.endswith(".py")]
+            out += [(os.path.relpath(os.path.join(base, f), ROOT).replace(os.sep, "/"), os.path.join(base, f)) for f in fs if f.endswith(".py")]
     texts = []
     for rel, p in sorted(out):
         with open(p, encoding="utf-8") as f:
