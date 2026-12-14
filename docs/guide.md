@@ -384,7 +384,8 @@ What the board promises, and what it does not, are rules in [the spec](rules.md#
   brings no false news and keeps the meetings when a calendar is briefly unreachable.
 - `~/.mycenter/hook.json`: what the plugin's start hook did last, and in which kind of session.
 - `~/.mycenter/server.log`: the server's output when the plugin or a LaunchAgent runs it.
-- `~/.mycenter/prompts/`: starter prompts handed to new sessions.
+- `~/.mycenter/prompts/`: starter prompts handed to new sessions, removed after 3 days (with other leftovers: an
+  Exchange request file after an hour, a cut-off write's `.tmp` after a day).
 - `~/.mycenter/token`: the token of the page's requests.
 
 ## Releases and updates

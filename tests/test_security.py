@@ -290,6 +290,42 @@ class DataDirectory(unittest.TestCase):
             shutil.rmtree(home, ignore_errors=True)
 
 
+class Leftovers(unittest.TestCase):
+    """SEC-8: what would pile up in the data directory is removed once it is no longer needed: prompts after 3 days,
+    a cut-off call's request file after an hour, a cut-off write's .tmp after a day; nothing else, no link."""
+
+    def test_old_leftovers_go_the_rest_stays(self):
+        d = tempfile.mkdtemp()
+        try:
+            os.makedirs(os.path.join(d, "prompts"))
+            now, day = time.time(), 86400
+            ages = {"prompts/old.md": 4 * day, "prompts/new.md": 2 * day, "ews-old.xml": 2 * 3600, "ews-new.xml": 600,
+                    "config.json.tmp": 2 * day, "index.json.tmp": 60, "config.json": 400 * day, "recaps.json": 9 * day,
+                    "prompts/notes.txt": 9 * day}
+            for name, age in ages.items():
+                p = os.path.join(d, name)
+                with open(p, "w") as f:
+                    f.write("x")
+                os.utime(p, (now - age, now - age))
+            if os.name != "nt":
+                os.symlink(os.path.join(d, "recaps.json"), os.path.join(d, "prompts", "link.md"))
+                os.utime(os.path.join(d, "prompts", "link.md"), (now - 9 * day, now - 9 * day), follow_symlinks=False)
+            gone = [g.replace(os.sep, "/") for g in config.clean_leftovers(now, d)]
+            self.assertEqual(sorted(gone), sorted(["prompts/old.md", "ews-old.xml", "config.json.tmp"]))
+            left = {os.path.relpath(os.path.join(b, f), d).replace(os.sep, "/") for b, _, fs in os.walk(d) for f in fs}
+            self.assertEqual(left, set(ages) - set(gone) | ({"prompts/link.md"} if os.name != "nt" else set()))
+        finally:
+            shutil.rmtree(d)
+
+    def test_housekeeping_cleans(self):
+        from mycenter.board import watch
+        with mock.patch.object(config, "clean_leftovers", return_value=[]) as clean, \
+                mock.patch.object(watch, "activity", return_value=([], {})), \
+                mock.patch.object(watch.places, "housekeep", return_value={"removed": [], "kept": []}):
+            watch.housekeep_once()
+        clean.assert_called_once()
+
+
 class SettingsHideSecrets(unittest.TestCase):
     """SEC-6: the settings page reads the config with no token (GET), so it gets secrets hidden, as Claude does; what
     it sends back with *** keeps the saved value: Save, a source's Check, the preview."""

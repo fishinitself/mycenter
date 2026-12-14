@@ -1288,7 +1288,10 @@ SEC-6. Secrets are references only (`keychain:NAME`, `$NAME`) and Claude never s
 SEC-7. The data directory can be read only by the user (0700), and so can every file in it (0600): the config, its
        backups (`config.json.bak`) and history, the token, the state, the caches. A file the board copies or rewrites
        keeps these rights. A board started on a directory with wider rights narrows them.
-SEC-8. What would pile up is cleaned: no prompt, handoff or temporary file of the board's stays behind after its use.
+SEC-8. What would pile up is cleaned: a prompt handed to a new session is removed 3 days after it was written (the
+       session reads it when it starts, or when the user sends it in the Claude app), a request file of a call that was
+       cut off after an hour, a temporary file of a write that was cut off after a day. The board removes them when it
+       starts and every six hours; only its own files, never a link.
 SEC-9. The board's server listens on 127.0.0.1 only. It answers only a request whose Host is `127.0.0.1:PORT` or
        `localhost:PORT` (no DNS rebinding); a POST also needs the token the page holds (no cross-site requests), kept
        in the data directory (SEC-7). It sends no CORS header, so no other site's page can read its answers, and every
@@ -1361,5 +1364,5 @@ G1–G40 are closed: the code does what the rules say. A new gap gets a row here
 
 | # | Rule | Gap |
 |---|------|-----|
-| G42 | SEC-8, SEC-12 | The security rules the code does not keep yet (epic #207): old hand-off prompts and Exchange's request files (`ews-*.xml` of a call that was cut off) stay in the data directory (#205); `.gitignore` lacks the local files (#206) |
+| G42 | SEC-12 | The security rules the code does not keep yet (epic #207): `.gitignore` lacks the local files (#206) |
 | G41 | CI-14 | TeamCity builds, GitHub Actions runs, GitLab CI pipelines and pull requests' checks are objects (CI-1..CI-13: `sources/ci`, `rules/builds.py`, the feed `builds`, approving from the row, playing a GitLab manual job, Fix it); GitHub reads only the default branch as shared (no `shared_branches` yet); the checks' requests (Bitbucket's build list, GitHub's check contexts) have no recordings yet (#188); still to do: the cards' chains as builds (CI-14), GitLab's merge requests (#184), Jenkins (#185) |

@@ -22,7 +22,6 @@ NOT_COVERED = {
     "MAIL-3": "a mail as a row of the strip is any row (RAD-7, RAD-8); task_mail is the model check's new_task (RAD-4)",
     "MAIL-5": "a mail's menu and its session mark are any row's (RAD-7 \"In work\", RAD-11c)",
     "CI-14": "written with #178: the cards' chains as builds come later (gap G41)",
-    "SEC-8": "cleaning the old hand-off prompts comes with #205 (gap G42)",
     "SEC-14": "a statement of what the board does not protect against: nothing to run",
     "CFG-9": "the configure skill's behaviour (plain words, before and after): read in its SKILL.md, no test runs Claude",
 }

@@ -43,6 +43,37 @@ def narrow(root=None):
                 pass
 
 
+# SEC-8: how long what the board leaves in its data directory is kept: a prompt handed to a new session (it is read
+# when the session starts, or when the user sends it in the Claude app), Exchange's request file of a call that was
+# cut off (it is removed after the call), a temporary file of a write that was cut off (it is renamed at once)
+LEFTOVERS = (("prompts", ".md", 3 * 86400), ("", "ews-*.xml", 3600), ("", "*.tmp", 86400))
+
+
+def clean_leftovers(now=None, root=None):
+    """SEC-8: remove what the board left behind and no longer needs; -> the names removed. Only regular files of its
+    own patterns, never a link."""
+    import fnmatch
+    now, root, gone = now or time.time(), root or DATA, []
+    for sub, pattern, keep in LEFTOVERS:
+        d = os.path.join(root, sub) if sub else root
+        try:
+            names = os.listdir(d)
+        except OSError:
+            continue
+        for name in names:
+            if not fnmatch.fnmatch(name, pattern if "*" in pattern else "*" + pattern):
+                continue
+            p = os.path.join(d, name)
+            try:
+                st = os.lstat(p)
+                if stat.S_ISREG(st.st_mode) and now - st.st_mtime > keep:
+                    os.remove(p)
+                    gone.append(os.path.join(sub, name) if sub else name)
+            except OSError:
+                pass
+    return gone
+
+
 private_dir(DATA)
 PATH = os.path.join(DATA, "config.json")
 
