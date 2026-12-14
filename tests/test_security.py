@@ -305,6 +305,35 @@ class OnlyTheUsersClick(unittest.TestCase):
         self.assertEqual(bad, [])
 
 
+class PrivacyText(unittest.TestCase):
+    """SEC-13: the privacy text (README's Privacy, the guide's Security) names every call to the model, and says what
+    the local server gives and to whom."""
+    NAMES = {"recaps": "recaps", "radar_check": "Radar's check", "close_note": "note on closing", "handoff": "handoff",
+             "lists": "list's queries"}
+
+    def section(self, path, head):
+        with open(os.path.join(ROOT, path), encoding="utf-8") as f:
+            text = f.read()
+        part = text.split(head + "\n", 1)[1].split("\n## ", 1)[0]
+        return re.sub(r"\s+", " ", part).replace("**", "")  # words, as read: line breaks and bold do not count
+
+    def test_every_model_call_is_named(self):
+        from mycenter.services import usage
+        self.assertEqual(set(self.NAMES), set(usage.PURPOSES), "a new call to the model: name it in the privacy text")
+        for path, head in (("README.md", "## Privacy"), ("docs/guide.md", "## Security")):
+            text = self.section(path, head)
+            with self.subTest(path):
+                self.assertEqual([n for n in self.NAMES.values() if n not in text], [])
+                self.assertIn("version", text)  # the daily look at the plugin's version on GitHub
+                self.assertIn("127.0.0.1", text)
+                self.assertIn("another program", text.lower())  # what the server does not protect against
+
+    def test_the_guide_says_what_each_sends(self):
+        text = self.section("docs/guide.md", "## Security")
+        for words in ("no tool output", "800 characters", "output included", "GET", "--strict-mcp-config"):
+            self.assertIn(words, text)
+
+
 class Repository(unittest.TestCase):
     """SEC-12: gitleaks scans every pull request and, weekly, the whole history."""
 

@@ -336,19 +336,40 @@ What the board promises, and what it does not, are rules in [the spec](rules.md#
 
 - **Local only.** The server listens on `127.0.0.1` only and answers only requests whose `Host` is `127.0.0.1` or `localhost`. That rules out DNS-rebinding pages.
 - **Token.** Every action needs a token, `~/.mycenter/token`, readable by you only, which the page gets with itself. Another site open in the browser cannot act on the board.
+- **What the local server gives, and to whom.** Reading needs no token: the page reads the sessions, the Radar, mail,
+  pull requests, the calendar and the settings with plain GET requests. Another site in the browser cannot read them (the
+  `Host` check, no CORS header, `no-store`), but another program on this computer can, as it can read `~/.mycenter`
+  when it runs as you. The settings come back as they are saved: a password typed in as a value, not a reference, comes
+  back too, so keep passwords as references. A computer shared by several people is not what the board is made for.
 - **Your data.** `~/.mycenter` and every file in it (the configuration and its backup, the sessions' index, recaps, prompts) are readable by you only. A board started on files an older version left readable by others narrows them.
 - **What it reads.** The board reads Claude Code's files. It writes to a session only what you ask for: a typed command or a prompt.
-- **Mail and Jira.** It never marks mail read and never posts to Jira or PRs.
-- **The sessions' tools.** They reach only the local board, with the same token; a session can link a key to itself and
-  bring a tab forward, nothing more.
-- **What goes to a model.** Two features ask a cheap Claude model (haiku by default), through your own Claude Code and
-  account, in the background: the Radar's check reads the start of people's mail to you and of questions in issues,
-  to drop what wants nothing from you; the recaps read the end of a session's conversation (your prompts and
-  Claude's texts, no tool output) to write its recap. The recaps are on by default. The Radar's check sends other
-  people's words, so the board asks once, in a bar above the Radar, before the first of them goes; until you allow it,
-  a simple filter alone decides. Your answer is kept in the board's state, where no tool of the board's reaches.
-  Both go off in Settings → Radar (`radar.check`, `radar.recaps`); switching the check on there again asks again. Nothing else leaves the computer, apart from the board's own calls to the sources
-  you set up.
+- **Mail, issues and builds.** It never marks mail read, never sends or moves a message, and never posts to Jira or a
+  pull request. The only thing it writes to a source is a build's approval (or its input, a GitLab manual job), on
+  your click, after it names what it lets go on.
+- **The sessions' tools.** They reach only the local board, with the same token: they read what waits for you and the
+  sessions, link a key to a session, bring a tab forward, and change the board's own settings with a preview first and
+  an undo. None of them reads a password, approves a build or allows the Radar's check.
+- **What goes to a model.** The board asks a cheap Claude model (haiku by default) through your own Claude Code and
+  account, for five things and nothing else. Each runs with no tools, none of your MCP servers and nothing kept
+  (`--tools ""`, `--strict-mcp-config`, `--no-session-persistence`), with the text on its standard input. Settings →
+  Usage counts each one.
+  - **The recaps**, by themselves, when a session's turn ends: its first prompt, its last recap and the end of its
+    conversation (your prompts, Claude's texts, and what its tools did in Claude's own words, file names included). No
+    commands and no tool output. On by default; off in Settings → Radar (`radar.recaps`).
+  - **The Radar's check**, by itself, for a candidate the rules found (a person's mail to you, a question in an issue,
+    a Slack message): who it is from, its title and the start of its text (800 characters). It sends other people's
+    words, so the board asks once, in a bar above the Radar, before the first of them goes; until you allow it, a
+    simple filter alone decides. Your answer is kept in the board's state, where no tool of the board's reaches. Off in
+    Settings → Radar (`radar.check`); switching it on there again asks again.
+  - **The note on closing a session**, when you close one: its task, its recaps and the end of its conversation, as a
+    recap reads it.
+  - **A handoff**, when you split an issue off a session: the session's whole conversation, as a fork of it, tool
+    output included: what that session's model has already seen.
+  - **A list's queries**, when you ask Claude to write them: your words, the names of the connected instances, your
+    issue key prefixes and repositories; then each query's count, first titles and error.
+
+  No call sends a password the board holds, the configuration or a file of `~/.mycenter`. Nothing else leaves the computer, apart from
+  the board's own calls to the sources you set up and the daily look at the plugin's version on GitHub.
 - **Passwords.** The configuration keeps references (`keychain:NAME` or `$VARIABLE`), not secrets, unless you type one
   in yourself.
 
