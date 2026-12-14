@@ -425,7 +425,20 @@ class PrivacyText(unittest.TestCase):
 
 
 class Repository(unittest.TestCase):
-    """SEC-12: gitleaks scans every pull request and, weekly, the whole history."""
+    """SEC-12: gitleaks scans every pull request and, weekly, the whole history; local files are in .gitignore."""
+
+    @unittest.skipUnless(shutil.which("git") and os.path.isdir(os.path.join(ROOT, ".git")), "a git clone")
+    def test_local_files_are_ignored(self):
+        local = [".env", ".env.work", ".venv/bin/python", "venv/x", ".claude/settings.local.json", "my.local.json",
+                 "server.pem", "deploy.key", "id_rsa", "id_ed25519.pub", ".netrc", "config.json", "config.json.bak",
+                 ".idea/workspace.xml", ".vscode/settings.json", "server.log", "index.json.tmp", "node_modules/x/y.js",
+                 ".mypy_cache/x", ".ruff_cache/x", "tests/__pycache__/a.pyc"]
+        kept = [".env.example", "config.example.json", "tests/recorded/gitlab/approve.json", "demo/scenario.json",
+                ".claude-plugin/plugin.json"]
+        git = lambda *a: subprocess.run(["git", "-C", ROOT, *a], capture_output=True, text=True)
+        self.assertEqual([p for p in local if git("check-ignore", "-q", "--no-index", p).returncode != 0], [], "add to .gitignore")
+        self.assertEqual([p for p in kept if git("check-ignore", "-q", "--no-index", p).returncode == 0], [], "ignored by mistake")
+        self.assertEqual(git("ls-files", "-ci", "--exclude-standard").stdout.split(), [], "a committed file .gitignore names")
 
     def read(self, name):
         with open(os.path.join(ROOT, ".github", "workflows", name), encoding="utf-8") as f:
