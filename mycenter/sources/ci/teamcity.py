@@ -115,7 +115,7 @@ class TeamCity(Adapter):
     def me(self, conn: dict) -> str:
         return conn.get("me") or (self._get(conn, path_me()) or {}).get("username") or ""
 
-    def builds(self, conn: dict, branches: List[str]) -> Dict[str, Any]:
+    def builds(self, conn: dict, branches: List[str], repos: Optional[List[tuple]] = None) -> Dict[str, Any]:
         cid = cfgmod.instance_id("teamcity", conn)
         me = self.me(conn)
         # the queue first: a build read twice is the first one read (rules.latest), and only the queue says "decide"
@@ -127,7 +127,7 @@ class TeamCity(Adapter):
             got += parse(self._get(conn, path_conf(conf, br)), cid)
         return {"me": me, "builds": got}
 
-    def approve(self, conn: dict, build_id: str) -> None:
+    def approve(self, conn: dict, build_id: str, project: str = "") -> None:
         connections.teamcity.post(conn, path_approve(build_id))
 
     @staticmethod

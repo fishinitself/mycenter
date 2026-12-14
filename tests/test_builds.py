@@ -1,10 +1,10 @@
 """The CI layer: a build in one form (CI-1..CI-3) and whose it is, whether it waits for me (CI-4..CI-8), approving (CI-10)."""
-import unittest
+import json, unittest
 
 from home import TMP  # noqa: F401  first: the test home, before mycenter reads it
 from mycenter.rules import builds as rules
 from mycenter.sources import ci
-from mycenter.sources.ci import teamcity
+from mycenter.sources.ci import github, teamcity
 
 ME = rules.me_names("you", ["you.too@example.invalid"])
 
@@ -143,8 +143,8 @@ class Decide(unittest.TestCase):
         cid = __import__("mycenter.settings.config", fromlist=["x"]).instance_id("teamcity", conn)
         sent = []
         with mock.patch.object(builds, "connections", lambda: [("teamcity", conn)]), \
-                mock.patch.object(teamcity.ADAPTER, "builds", lambda c, br: {"me": "you", "builds": [self.can(conn=cid, id="77")]}), \
-                mock.patch.object(teamcity.ADAPTER, "approve", lambda c, i: sent.append(i)), \
+                mock.patch.object(teamcity.ADAPTER, "builds", lambda c, br, rp=None: {"me": "you", "builds": [self.can(conn=cid, id="77")]}), \
+                mock.patch.object(teamcity.ADAPTER, "approve", lambda c, i, p="": sent.append(i)), \
                 mock.patch.object(builds.time, "time", lambda: 1_800_000_000), mock.patch.object(builds, "refresh_soon", lambda: None):
             builds.poll()
             it = builds.snapshot()["items"][0]
@@ -172,6 +172,86 @@ class Decide(unittest.TestCase):
         self.assertFalse([n for n in names if any(w in n.lower() for w in ("approve", "build", "cancel", "rerun", "re_run"))], names)
 
 
+class GitHubActions(unittest.TestCase):
+    """CI-1..CI-3, CI-7, CI-10 for GitHub Actions: a run is a build, a waiting deployment I may approve is a decision."""
+
+    def run_(self, **kw):
+        r = {"id": 5, "name": "Build", "path": ".github/workflows/build.yml", "head_branch": "PAY-1-fix", "status": "completed",
+             "conclusion": "failure", "event": "push", "html_url": "https://github.com/acme/app/actions/runs/5",
+             "run_started_at": "2027-01-15T08:00:00Z", "created_at": "2027-01-15T08:00:00Z", "updated_at": "2027-01-15T08:02:00Z",
+             "actor": {"login": "you"}, "triggering_actor": {"login": "you"},
+             "head_commit": {"author": {"email": "1000001+you@users.noreply.github.com", "name": "You Me"}}}
+        r.update(kw)
+        return r
+
+    def test_states_map_to_the_common_set(self):  # CI-3
+        s = github.state_of
+        self.assertEqual([s({"status": x}) for x in ("queued", "in_progress", "waiting")], ["queued", "running", "queued"])
+        self.assertEqual([s({"status": "completed", "conclusion": c}) for c in ("success", "failure", "timed_out", "cancelled", "skipped")],
+                         ["passed", "failed", "failed", "canceled", "passed"])
+
+    def test_a_run_is_a_build(self):  # CI-1
+        x = github.to_build(self.run_(), "github", "acme/app", "main")
+        self.assertEqual((x["conf"], x["conf_name"], x["project"], x["state"], x["started_by"], x["default_branch"]),
+                         ("acme/app/build.yml", "Build", "acme/app", "failed", "you", False))
+        self.assertIn("you", x["authors"])  # a noreply mail names the login (CI-5)
+        self.assertEqual(github.runs({"workflow_runs": [self.run_(event="pull_request"), self.run_()]}), [self.run_()])  # a pull request's runs are its checks
+
+    def feed(self, answers, repos=(("acme/app", "PAY-1-fix"),)):
+        from unittest import mock
+        from mycenter.services import connections
+
+        def rest(path, jq=None, timeout=60, conf=None):
+            for k, v in answers.items():
+                if path.startswith(k):
+                    return json.dumps(v)
+            return json.dumps({"workflow_runs": []})
+        with mock.patch.object(connections.github, "rest", rest), mock.patch.object(connections.github, "cli", lambda conf=None: "gh"):
+            return github.ADAPTER.builds({"cli": "gh"}, [], list(repos))
+
+    def test_a_waiting_deployment_i_may_approve_is_a_decision(self):  # CI-7
+        wait = self.run_(id=9, name="Deploy", path=".github/workflows/deploy.yml", head_branch="main", status="waiting",
+                         conclusion=None, event="workflow_dispatch")
+        got = self.feed({"user": {"login": "you"}, "repos/acme/app/actions/runs?status=waiting": {"workflow_runs": [wait]},
+                         "repos/acme/app/actions/runs/9/pending_deployments": [{"environment": {"id": 3, "name": "staging"},
+                                                                                "current_user_can_approve": True}],
+                         "repos/acme/app?": {}, "repos/acme/app": {"default_branch": "main"}})
+        d = next(b for b in got["builds"] if b["id"] == "9")
+        self.assertEqual((d["state"], d["decision"], d["default_branch"]), ("decide", {"kind": "approve", "what": "staging", "can": True}, True))
+        self.assertEqual(rules.verdict(d, ME)["turn"], "mine")
+
+    def test_one_repository_i_cannot_read_is_not_all(self):  # SRC-10
+        from unittest import mock
+        from mycenter.services import connections
+
+        def rest(path, jq=None, timeout=60, conf=None):
+            if path.startswith("repos/acme/closed"):
+                raise RuntimeError("gh: HTTP 404")
+            return json.dumps({"login": "you"} if path == "user" else {"workflow_runs": [self.run_()]} if "actor=" in path else {})
+        with mock.patch.object(connections.github, "rest", rest), mock.patch.object(connections.github, "cli", lambda conf=None: "gh"):
+            got = github.ADAPTER.builds({"cli": "gh"}, [], [("acme/closed", "x"), ("acme/app", "PAY-1-fix")])
+            self.assertEqual([b["project"] for b in got["builds"]], ["acme/app"])
+            with self.assertRaises(RuntimeError):
+                github.ADAPTER.builds({"cli": "gh"}, [], [("acme/closed", "x")])
+
+    def test_no_repository_of_mine_no_request(self):  # bounded: nothing to read, nothing read
+        self.assertEqual(self.feed({}, repos=()), {"me": "", "builds": []})
+
+    def test_approving_reads_the_run_again_and_approves_only_what_i_may(self):  # CI-10
+        from unittest import mock
+        from mycenter.services import connections
+        sent = []
+        pend = [{"environment": {"id": 3, "name": "staging"}, "current_user_can_approve": True},
+                {"environment": {"id": 4, "name": "prod"}, "current_user_can_approve": False}]
+        with mock.patch.object(connections.github, "rest", lambda path, jq=None, timeout=60, conf=None: json.dumps(pend)), \
+                mock.patch.object(connections.github, "post", lambda path, fields=(), typed=(), timeout=30, conf=None: sent.append((path, list(typed)))):
+            github.ADAPTER.approve({"cli": "gh"}, "9", "acme/app")
+        self.assertEqual(sent, [("repos/acme/app/actions/runs/9/pending_deployments", ["environment_ids[]=3"])])
+        with mock.patch.object(connections.github, "rest", lambda path, jq=None, timeout=60, conf=None: "[]"):
+            with self.assertRaises(RuntimeError):
+                github.ADAPTER.approve({"cli": "gh"}, "9", "acme/app")
+
+
 def builds_items(bs):
     from mycenter.sources import builds
     return builds.items_of(bs, ME, [], [], 1_800_000_000)
@@ -184,6 +264,22 @@ class Settings(unittest.TestCase):
         from mycenter.settings import reference
         for f in ("me", "me_emails", "shared_branches"):
             self.assertIn(f"teamcity[].{f}", reference.entries())
+
+    def test_github_actions_can_be_switched_off(self):  # CI-13
+        from unittest import mock
+        from mycenter.settings import confgate, reference
+        from mycenter.sources import builds
+        for f in ("actions", "me", "me_emails"):
+            self.assertIn(f"github.{f}", reference.entries())
+        self.assertEqual(confgate.validate({"github": {"cli": "gh", "actions": "no"}}), [{"path": "github.actions", "problem": "true or false"}])
+        with mock.patch.object(builds.cfgmod, "sources", lambda k: [{"cli": "gh", "actions": False}] if k == "github" else []):
+            self.assertEqual(builds.connections(), [])
+        with mock.patch.object(builds.cfgmod, "sources", lambda k: [{"cli": "gh"}] if k == "github" else []):
+            self.assertEqual(builds.connections(), [("github", {"cli": "gh"})])
+            with mock.patch.object(builds, "REPOS", lambda: []):
+                self.assertFalse(builds.enabled(), "a fresh board: GitHub's default is no source of its own (RAD-15)")
+            with mock.patch.object(builds, "REPOS", lambda: [("acme/app", "main")]):
+                self.assertTrue(builds.enabled())
 
     def test_a_wrong_value_is_named(self):
         from mycenter.settings import confgate
@@ -210,7 +306,7 @@ class Settings(unittest.TestCase):
         conn = {"url": "https://tc.example.com", "me": "you", "me_emails": ["y@example.invalid"], "shared_branches": ["release-*"]}
         rel = b(branch="release-3.2", authors=["y"], prev="failed", finished="2027-01-15T08:00:00+00:00")
         with mock.patch.object(builds, "connections", lambda: [("teamcity", conn)]), \
-                mock.patch.object(teamcity.ADAPTER, "builds", lambda c, br: {"me": c["me"], "builds": [rel]}), \
+                mock.patch.object(teamcity.ADAPTER, "builds", lambda c, br, rp=None: {"me": c["me"], "builds": [rel]}), \
                 mock.patch.object(builds.time, "time", lambda: 1_800_000_000):
             builds.poll()
         it = builds.snapshot()["items"][0]

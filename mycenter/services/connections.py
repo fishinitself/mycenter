@@ -131,6 +131,16 @@ class GitHub(Connection):
     def rest(self, path, jq=None, timeout=60, conf=None):
         return self.run(["api", path] + (["--jq", jq] if jq else []), timeout, conf)
 
+    def post(self, path, fields=(), typed=(), timeout=30, conf=None):
+        """A POST (CI-10: approving a deployment, on the user's confirmed click only): fields as text (-f), typed as
+        JSON values (-F, e.g. "ids[]=1"). Its answer; an error raises."""
+        args = ["api", "-X", "POST", path]
+        for f in fields:
+            args += ["-f", f]
+        for f in typed:
+            args += ["-F", f]
+        return self.run(args, timeout, conf)
+
     def graphql(self, query, timeout=60, **v):
         """The data of a GraphQL query; variables that are None are left out, ints are sent as numbers."""
         args = ["api", "graphql", "-f", "query=" + query]

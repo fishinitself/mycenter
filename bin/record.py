@@ -2,6 +2,7 @@
 """DEMO-12: record real answers of a system for the tests, from the system run in containers, never a work server.
 
     python3 bin/record.py teamcity [--keep] [--check] [--only approve]
+    python3 bin/record.py github [--check]
 
 teamcity: starts TeamCity (server and two agents) in Docker (or podman's docker), passes its first start (a new
 installation, the internal database, the license agreement accepted with no usage statistics), builds the demo
@@ -20,16 +21,22 @@ about them, the queue and the approval; the other recordings stay as they are.
 --check writes nothing: it compares the fresh answers' shape with the recordings and exits 1 when they differ (the
 weekly run and the run before a release).
 
+github: the scenario's "actions" in the sandbox repository fishinitself/mycenter-ci-sandbox (made for this; its owner
+approved pushes to its main): pushes the default branch twice and each other branch (fail/build where Build fails),
+dispatches the deploy that waits for approval in "staging", records the answers to every request the board sends
+(demo.gh_requests, through the gh CLI as the sandbox's owner, recorded as "you" in acme/payments-sdk) into
+tests/recorded/github/, and approves the deploy last. By hand only: the workflow's token cannot dispatch or approve there.
+
 Heavy (two images of about 2.5 GB each, several GB of memory, some minutes); not part of the unit tests. It reaches no
 server but its own containers, and the user's teamcity CLI and its login are not used."""
-import argparse, hashlib, http.cookiejar, json, os, re, subprocess, sys, time, urllib.parse, urllib.request
+import argparse, hashlib, http.cookiejar, json, os, re, subprocess, sys, tempfile, time, urllib.parse, urllib.request
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 from mycenter.board import demo  # noqa: E402
 from mycenter.board.demo_cli import conf_id  # noqa: E402
 from mycenter.sessions import links  # noqa: E402
-from mycenter.sources.ci import teamcity as tc_adapter  # noqa: E402
+from mycenter.sources.ci import github as tc_gh, teamcity as tc_adapter  # noqa: E402
 
 SERVER_IMG, AGENT_IMG = "docker.io/jetbrains/teamcity-server:latest", "docker.io/jetbrains/teamcity-agent:latest"
 NET, VOL, SRV, AGENTS = "mcrec", "mcrec-repo", "mcrec-tc", ("mcrec-agent1", "mcrec-agent2")
@@ -388,13 +395,134 @@ def teamcity(keep, check, only=False):
             down()
 
 
+# ---------------------------------------------------------------- GitHub Actions
+
+SANDBOX = "fishinitself/mycenter-ci-sandbox"  # its own public repository: two workflows, an environment "staging"
+GH_OUT = os.path.join(ROOT, "tests", "recorded", "github")
+NOREPLY_ID, NOREPLY_LOGIN = "2427004", "fishinitself"  # the sandbox owner's public id and login, recorded as "you"
+
+
+def gh(*args, check=True):
+    r = subprocess.run(["gh", *args], capture_output=True, text=True, timeout=120)
+    if check and r.returncode:
+        sys.exit("gh " + " ".join(args[:3]) + ": " + r.stderr.strip()[:300])
+    return r.stdout
+
+
+def gh_runs(q):
+    return json.loads(gh("api", f"repos/{SANDBOX}/actions/runs?{q}"))["workflow_runs"]
+
+
+def sandbox_world(sc):
+    """The scenario's runs in the sandbox: the default branch built twice (the run before and the latest), each other
+    branch pushed with fail/build where its Build fails, then the deploy dispatched to wait for approval. Commits by
+    the owner's noreply address, never a personal one."""
+    a, work = sc["actions"], tempfile.mkdtemp()
+    mail = f"{NOREPLY_ID}+{NOREPLY_LOGIN}@users.noreply.github.com"
+    env = {**os.environ, "GIT_AUTHOR_NAME": NOREPLY_LOGIN, "GIT_AUTHOR_EMAIL": mail, "GIT_COMMITTER_NAME": NOREPLY_LOGIN,
+           "GIT_COMMITTER_EMAIL": mail}
+    cred = ["-c", "credential.helper=", "-c", "credential.helper=!gh auth git-credential"]
+
+    def git(*args):
+        subprocess.run(["git", *cred, "-C", work, *args], check=True, capture_output=True, env=env, timeout=120)
+
+    for r in gh_runs("status=waiting"):  # an earlier recording's deploy: it is not this one
+        gh("api", "-X", "POST", f"repos/{SANDBOX}/actions/runs/{r['id']}/cancel", check=False)
+    subprocess.run(["git", *cred, "clone", "-q", f"https://github.com/{SANDBOX}.git", work], check=True, capture_output=True, timeout=120)
+
+    def push(branch, fail, n):
+        before = {r["id"] for r in gh_runs(f"branch={branch}&per_page=50")}
+        os.makedirs(os.path.join(work, "fail"), exist_ok=True)
+        marker = os.path.join(work, "fail", "build")
+        if fail:
+            open(marker, "w").close()
+        elif os.path.exists(marker):
+            os.remove(marker)
+        with open(os.path.join(work, "round.txt"), "w") as f:
+            f.write(f"{branch} {n} {time.time()}\n")
+        git("add", "-A")
+        git("commit", "-q", "-m", f"Recording: {branch} {n}")
+        git("push", "-q", "-f", "origin", f"HEAD:{branch}")
+
+        def done():
+            new = [r for r in gh_runs(f"branch={branch}&per_page=50") if r["id"] not in before and r["event"] == "push"]
+            return new if new and all(r["status"] == "completed" for r in new) else None
+        wait(f"the Build of {branch}", done, timeout=900, every=10)
+
+    default = a["default"]
+    git("checkout", "-q", default)
+    main = a["runs"].get(default, [])
+    build_of = lambda chain: next((r for r in chain if r["workflow"] == "build.yml"), None)
+    if build_of(main) and build_of(main).get("prev"):
+        push(default, build_of(main)["prev"] == "failure", 1)
+    push(default, (build_of(main) or {}).get("conclusion") == "failure", 2)
+    for br, chain in a["runs"].items():
+        if br != default and build_of(chain):
+            git("checkout", "-q", "-B", br, default)
+            push(br, build_of(chain).get("conclusion") == "failure", 1)
+    if any(r.get("status") == "waiting" for ch in a["runs"].values() for r in ch):
+        gh("workflow", "run", "deploy.yml", "-R", SANDBOX, "--ref", default)
+        return wait("the deploy waiting for approval", lambda: (gh_runs("status=waiting") or [None])[0], timeout=600, every=5)["id"]
+    return None
+
+
+def gh_scrub(text):
+    """The sandbox as the scenario's repository, its owner as "you"."""
+    for a, b in ((SANDBOX, "{repo}"), (NOREPLY_LOGIN, "you"), (NOREPLY_ID, "1000001")):
+        text = text.replace(a, b)
+    return text
+
+
+def record_github(sc, check):
+    a = sc["actions"]
+    waiting = sandbox_world(sc)
+    os.makedirs(GH_OUT, exist_ok=True)
+    diff, names = [], set()
+    for use, req in sorted(demo.gh_requests(sc), key=lambda x: x[0] == "approve"):
+        real = req.replace(a["repo"], SANDBOX).replace("{id}", str(waiting)).replace("actor=you", "actor=" + NOREPLY_LOGIN)
+        if use == "approve":  # CI-10: as the board does on the user's confirmed click
+            pend = json.loads(gh("api", real, "--jq", tc_gh.JQ_PENDING))
+            args = ["api", "-X", "POST", real, "-f", "state=approved", "-f", "comment=Approved on MY CENTER"]
+            for p in pend:
+                args += ["-F", f"environment_ids[]={p['environment']['id']}"]
+            out = gh(*args, "--jq", "[.[] | {id}]")  # the deployments it lets go on
+        else:
+            out = gh("api", real, "--jq", tc_gh.jq_of(req))
+        answer = json.loads(gh_scrub(out).replace("{repo}", a["repo"]))
+        rec = {"system": "github", "use": use, "request": req, "answer": answer}
+        name = ("approve" if use == "approve" else "r-" + hashlib.sha1(req.encode()).hexdigest()[:10]) + ".json"
+        names.add(name)
+        path = os.path.join(GH_OUT, name)
+        if check:
+            with open(path, encoding="utf-8") as f:
+                if demo.answer_shape(json.load(f)["answer"]) != demo.answer_shape(answer):
+                    diff.append(req)
+        else:
+            with open(path, "w", encoding="utf-8") as f:
+                json.dump(rec, f, indent=1, ensure_ascii=False)
+                f.write("\n")
+    if not check:
+        for old in set(os.listdir(GH_OUT)) - names:
+            os.remove(os.path.join(GH_OUT, old))
+        print(f"recorded {len(names)} answers into", os.path.relpath(GH_OUT, ROOT))
+    if diff:
+        sys.exit("the real answers changed shape for: " + ", ".join(diff))
+
+
+def github(check):
+    with open(os.path.join(ROOT, "demo", "scenario.json"), encoding="utf-8") as f:
+        record_github(json.load(f), check)
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    p.add_argument("system", choices=["teamcity"])
+    p.add_argument("system", choices=["teamcity", "github"])
     p.add_argument("--keep", action="store_true", help="leave the containers running")
     p.add_argument("--check", action="store_true", help="compare with the recordings, write nothing")
     p.add_argument("--only", choices=["approve"], help="only the builds that wait for approval (no agents)")
     a = p.parse_args()
+    if a.system == "github":
+        return github(a.check)
     teamcity(a.keep, a.check, a.only == "approve")
 
 

@@ -17,10 +17,11 @@ def gh_time(t):
 
 
 class GH:
-    def __init__(self, sc, now):
+    def __init__(self, sc, now, approved=None):
         self.sc, self.now = sc, now
         self.g = sc.get("github", {})
         self.me = self.g.get("me", "you")
+        self.actions = Actions(sc, now, self.me, approved)
 
     def t(self, rel):
         return when(rel, self.now)
@@ -62,7 +63,9 @@ class GH:
     def run(self, args):
         """-> (stdout, exit code)."""
         if args[:2] == ["api", "user"]:
-            return self.me + "\n", 0
+            return (json.dumps({"login": self.me}) if "{login}" in args else self.me) + "\n", 0
+        if args[:1] == ["api"] and ("/actions/" in " ".join(args) or re.fullmatch(r"repos/[^/?]+/[^/?]+", args[1] if len(args) > 1 else "")):
+            return self.actions.run(args)
         if args[:2] == ["auth", "status"]:  # gh is logged in, as the world's user
             return f"github.com\n  ✓ Logged in to github.com account {self.me} (keyring)\n", 0
         if args[:2] == ["api", "rate_limit"]:
@@ -144,6 +147,89 @@ def project(x, tree):
         if k in x and x[k] is not None:
             out[k] = project(x[k], sub)
     return out
+
+
+class Actions:
+    """DEMO-8, DEMO-12: the scenario's GitHub Actions ("actions"): each branch's runs of one repository, newest first; a
+    "prev" is the conclusion of the run before it of the same workflow; a "waiting" one waits in its "environment" for
+    the "approve" users until one of them approves it (CI-7, CI-10; kept in the world's file, as GitHub keeps it). The
+    answers have the recorded real ones' shape (tests/recorded/github), as the adapter's --jq projections give them."""
+
+    def __init__(self, sc, now, me, approved=None):
+        self.a, self.now, self.me = sc.get("actions", {}), now, me
+        self.repo = self.a.get("repo", "acme/none")
+        self.approved_file = approved
+        self.approved = set()
+        if approved and os.path.exists(approved):
+            with open(approved, encoding="utf-8") as f:
+                self.approved = set(json.load(f))
+
+    def all(self):
+        out, n = [], 7_000_000_000
+        for k, (br, chain) in enumerate(self.a.get("runs", {}).items()):
+            for i, r in enumerate(chain):
+                if r.get("prev"):
+                    n += 1
+                    out.append(self.one(n, br, r, k, i, prev=True))
+            for i, r in enumerate(chain):
+                n += 1
+                out.append(self.one(n, br, r, k, i))
+        return sorted(out, key=lambda r: -r["id"])
+
+    def one(self, rid, br, r, k, i, prev=False):
+        t0 = self.now - 3600 * (k + 1) - 600 * i - (86400 if prev else 0)
+        waits = not prev and r.get("status") == "waiting"
+        status = "waiting" if waits and rid not in self.approved else "queued" if waits else "completed"
+        who = r.get("by") or "you"
+        return {"id": rid, "name": r["name"], "path": ".github/workflows/" + r["workflow"], "head_branch": br, "status": status,
+                "conclusion": None if status != "completed" else (r["prev"] if prev else r.get("conclusion", "success")),
+                "event": "workflow_dispatch" if r.get("environment") else "push",
+                "html_url": f"https://github.com/{self.repo}/actions/runs/{rid}", "run_started_at": gh_time(t0),
+                "created_at": gh_time(t0), "updated_at": gh_time(t0 + 120), "actor": {"login": who}, "triggering_actor": {"login": who},
+                "head_commit": {"author": {"email": f"1000001+{r.get('author') or who}@users.noreply.github.com", "name": r.get("author") or who}},
+                "_env": r.get("environment"), "_approvers": r.get("approve", [])}
+
+    def runs(self, path):
+        u = urllib.parse.urlsplit(path)
+        q = {k: v[0] for k, v in urllib.parse.parse_qs(u.query).items()}
+        got = self.all()
+        wf = re.search(r"/actions/workflows/([^/]+)/runs$", u.path)
+        if wf:
+            got = [r for r in got if r["path"].endswith("/" + urllib.parse.unquote(wf[1]))]
+        if "actor" in q:
+            got = [r for r in got if r["actor"]["login"] == q["actor"]]
+        if "branch" in q:
+            got = [r for r in got if r["head_branch"] == q["branch"]]
+        if "status" in q:
+            got = [r for r in got if r["status"] == q["status"]]
+        got = got[:int(q.get("per_page", 30))]
+        return {"workflow_runs": [{k: v for k, v in r.items() if not k.startswith("_")} for r in got]}
+
+    def pending(self, rid):
+        r = next((x for x in self.all() if x["id"] == rid), None)
+        if not r or r["status"] != "waiting":
+            return []
+        return [{"environment": {"id": 9001, "name": r["_env"]}, "current_user_can_approve": self.me in r["_approvers"]}]
+
+    def run(self, args):
+        path = next((a for a in args[1:] if not a.startswith("-") and "/" in a), "")
+        if re.fullmatch(r"repos/[^/?]+/[^/?]+", path):  # any repository of the demo: its default branch
+            return json.dumps({"default_branch": self.a.get("default", "main") if path == "repos/" + self.repo else "main"}) + "\n", 0
+        if not path.startswith(f"repos/{self.repo}/"):
+            return json.dumps({"workflow_runs": []}) + "\n", 0  # another repository: no runs
+        m = re.search(r"/actions/runs/(\d+)/pending_deployments$", path)
+        if m and "POST" in args:  # CI-10: the user's approval of the environments they may approve
+            pend = [p for p in self.pending(int(m[1])) if p["current_user_can_approve"]]
+            if not pend:
+                return "", 1
+            self.approved.add(int(m[1]))
+            if self.approved_file:
+                with open(self.approved_file, "w", encoding="utf-8") as f:
+                    json.dump(sorted(self.approved), f)
+            return json.dumps([{"id": int(m[1]) + 1}]) + "\n", 0  # the deployment it lets go on
+        if m:
+            return json.dumps(self.pending(int(m[1]))) + "\n", 0
+        return json.dumps(self.runs(path)) + "\n", 0
 
 
 class TC:
@@ -269,7 +355,7 @@ def main(argv):
         w = json.load(f)
     with open(w["scenario"], encoding="utf-8") as f:
         sc = json.load(f)
-    tool = GH(sc, w["now"]) if argv[0] == "gh" else Claude() if argv[0] == "claude" else TC(sc, w["now"], w["mock"], os.path.join(os.path.dirname(os.environ["MYCENTER_DEMO_WORLD"]), "tc-approved.json"))
+    tool = GH(sc, w["now"], os.path.join(os.path.dirname(os.environ["MYCENTER_DEMO_WORLD"]), "gh-approved.json")) if argv[0] == "gh" else Claude() if argv[0] == "claude" else TC(sc, w["now"], w["mock"], os.path.join(os.path.dirname(os.environ["MYCENTER_DEMO_WORLD"]), "tc-approved.json"))
     out, code = tool.run(argv[1:])
     sys.stdout.write(out)
     if code:

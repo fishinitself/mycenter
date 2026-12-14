@@ -172,6 +172,104 @@ class Builds(unittest.TestCase):
         self.assertEqual({k: v for k, v in got.items() if k != key}, {k: v for k, v in want.items() if k != key})
 
 
+def gh_expected(sc):
+    """What the scenario means for my GitHub runs (CI-5..CI-8): {(workflow, branch): group}."""
+    a, live = sc["actions"], {b for _, b in demo.gh_live_repos(sc)}
+    out = {}
+    for br, chain in a["runs"].items():
+        shared = br == a["default"]
+        for r in chain:
+            if r.get("status") == "waiting":
+                if "you" in r.get("approve", []):
+                    out[(r["name"], br)] = "me"
+                continue
+            if not (r.get("by") == "you" or r.get("author") == "you" or (br in live and not shared)):
+                continue
+            red = r.get("conclusion") == "failure" and (not shared or r.get("prev") in (None, "success"))
+            out[(r["name"], br)] = "me" if red else "done"
+    return out
+
+
+def gh_items(sc, answer):
+    """The builds feed's items for GitHub when gh answers by answer(path) (a recording or the demo's stand-in)."""
+    from unittest import mock
+    from mycenter.rules import builds as rules
+    from mycenter.services import connections
+    from mycenter.sources import builds
+    from mycenter.sources.ci import github
+    with mock.patch.object(connections.github, "rest", lambda path, jq=None, timeout=60, conf=None: answer(path)), \
+            mock.patch.object(connections.github, "cli", lambda conf=None: "gh"):
+        got = github.ADAPTER.builds({"cli": "gh"}, [], demo.gh_live_repos(sc))
+    now = max(builds._epoch(b["finished"] or b["started"]) for b in got["builds"]) + 60
+    items = builds.items_of(got["builds"], rules.me_names(got["me"]), [b for _, b in demo.gh_live_repos(sc)], [], now)
+    return {(i["conf"], i["branch"]): i["group"] for i in items}
+
+
+def jq_of(path):
+    from mycenter.sources.ci import github
+    return github.jq_of(path)
+
+
+def mock_gh(sc):
+    import time
+    return demo_cli.GH(sc, time.time())
+
+
+class GitHubActions(unittest.TestCase):
+    """DEMO-12, CI-5..CI-8, CI-10 for GitHub Actions: recorded in the sandbox repository (bin/record.py github, by hand: its
+    runs are all the owner's, recorded as "you"; a run started by someone else is the demo's only)."""
+
+    def setUp(self):
+        self.sc = scenario()
+        self.recs = load("github")
+        self.assertTrue(self.recs, "no GitHub recordings: run bin/record.py github")
+        self.by = {r["request"]: r["answer"] for _, r in self.recs if r["use"] != "approve"}
+
+    def answer(self, path):
+        key = re.sub(r"/runs/\d+/", "/runs/{id}/", path)
+        self.assertIn(key, self.by, "record it with bin/record.py github")
+        return json.dumps(self.by[key])
+
+    def test_every_request_the_board_makes_has_a_recording(self):
+        asked = {r for _, r in demo.gh_requests(self.sc)}
+        self.assertEqual(sorted(asked - {r["request"] for _, r in self.recs}), [], "record these with bin/record.py github")
+
+    def test_on_the_recordings(self):
+        self.assertEqual(gh_items(self.sc, self.answer), gh_expected(self.sc))
+
+    def test_on_the_demo(self):
+        gh = mock_gh(self.sc)
+        self.assertEqual(gh_items(self.sc, lambda path: gh.run(["api", path, "--jq", jq_of(path)])[0]), gh_expected(self.sc))
+
+    def test_the_demo_answers_in_the_recorded_shape(self):
+        gh = mock_gh(self.sc)
+        wid = next(r["id"] for r in gh.actions.all() if r["status"] == "waiting")
+        for name, r in sorted(self.recs, key=lambda x: x[1]["use"] == "approve"):
+            with self.subTest(name):
+                path = r["request"].replace("{id}", str(wid))
+                if r["use"] == "approve":
+                    out, code = gh.run(["api", "-X", "POST", path, "-f", "state=approved", "-F", "environment_ids[]=9001"])
+                else:
+                    out, code = gh.run(["api", path, "--jq", jq_of(path)])
+                self.assertEqual(code, 0)
+                mine, real = shape(json.loads(out)), shape(r["answer"])
+                self.assertEqual(sorted(p for p in mine if p not in real), [], "the demo gives fields the real GitHub does not")
+                for p, types in mine.items():
+                    self.assertLessEqual(types - {"null"}, real[p] | {"null"} if "null" in real[p] else real[p], p)
+                for k in ("status", "conclusion"):
+                    real_values = set().union(*(values(x["answer"], k) for _, x in self.recs))
+                    self.assertLessEqual(values(json.loads(out), k), real_values, k)
+
+    def test_approving_on_the_demo_takes_the_row_away(self):  # CI-8, CI-10
+        gh = mock_gh(self.sc)
+        wid = next(r["id"] for r in gh.actions.all() if r["status"] == "waiting")
+        path = f"repos/{self.sc['actions']['repo']}/actions/runs/{wid}/pending_deployments"
+        self.assertEqual(gh.run(["api", "-X", "POST", path, "-F", "environment_ids[]=9001"])[1], 0)
+        self.assertEqual(gh.run(["api", "-X", "POST", path, "-F", "environment_ids[]=9001"])[1], 1, "once")
+        got = gh_items(self.sc, lambda p: gh.run(["api", p, "--jq", jq_of(p)])[0])
+        self.assertNotIn("me", [g for (wf, _), g in got.items() if wf == "Deploy to staging"])
+
+
 class Privacy(unittest.TestCase):
     """DEMO-12: a recording holds no name, mail or host of a real person or organization."""
 
@@ -181,8 +279,12 @@ class Privacy(unittest.TestCase):
                 with open(p, encoding="utf-8") as f:
                     text = f.read()
                 hosts = set(re.findall(r"https?://([^/\"\s:]+)", text))
-                self.assertLessEqual(hosts, {"localhost", "127.0.0.1", "tc"}, "only the recording's own server")
-                self.assertEqual(re.findall(r"[\w.+-]+@[\w-]+\.[\w.]+", text), [], "no mail addresses")
+                own = {"github.com", "api.github.com"} if p.startswith(os.path.join(REC, "github")) else set()
+                self.assertLessEqual(hosts, {"localhost", "127.0.0.1", "tc"} | own, "only the recording's own server")
+                mails = [m for m in re.findall(r"[\w.+-]+@[\w-]+\.[\w.]+", text) if m != "1000001+you@users.noreply.github.com"]
+                self.assertEqual(mails, [], "no mail addresses but the made-up user's GitHub noreply one")
+                if own:
+                    self.assertNotRegex(text, r"github\.com/(?!acme/)", "only the scenario's repositories")
                 self.assertNotRegex(text.lower(), r"openway|ershov|fishinitself")
 
 

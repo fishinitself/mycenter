@@ -42,9 +42,10 @@ class Adapter:
     kind = ""
     capabilities: frozenset = REQUIRED
 
-    def builds(self, conn: dict, branches: List[str]) -> Dict[str, Any]:
+    def builds(self, conn: dict, branches: List[str], repos: Optional[List[tuple]] = None) -> Dict[str, Any]:
         """{"me": the CI login, "builds": [build...]}: my builds (CI-5's candidates: started by me, on the given branches
-        of my sessions, on a shared branch of a configuration I build) with prev read where a shared branch needs it."""
+        of my sessions, on a shared branch of a configuration I build) with prev read where a shared branch needs it.
+        repos: (repository "owner/name", branch) of my sessions, for a CI whose builds live in a repository (GitHub)."""
         raise NotImplementedError
 
     def requests(self, conn: dict, branches: List[str], confs: Optional[List[str]] = None, me: str = "") -> List[str]:
@@ -52,9 +53,10 @@ class Adapter:
         when the connection does not say it), so each has a recording."""
         raise NotImplementedError
 
-    def approve(self, conn: dict, build_id: str) -> None:
+    def approve(self, conn: dict, build_id: str, project: str = "") -> None:
         """CI-10: lets a build that waits for approval go on; only for "approve" in capabilities, and only from the
-        user's confirmed click on the board (server.py), never from a session's tool. Raises when the CI refused."""
+        user's confirmed click on the board (server.py), never from a session's tool. project: the build's project
+        (its repository, where the CI needs it). Raises when the CI refused."""
         raise NotImplementedError
 
 

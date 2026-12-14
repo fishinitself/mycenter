@@ -1,0 +1,8 @@
+{
+ "system": "github",
+ "use": "builds",
+ "request": "repos/acme/payments-sdk",
+ "answer": {
+  "default_branch": "main"
+ }
+}

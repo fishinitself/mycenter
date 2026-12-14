@@ -79,7 +79,7 @@ ask one question, "GitHub is available as <login>. Turn on PRs in Radar?" (Yes, 
 switch them on with the board's tools: `github_prs_read` for the `version`, `github_prs_apply` with `on` true, then
 `github_prs_read` with `since` its `saved_at`. Offer Bitbucket only when discover saw a Bitbucket host or the user names one.
 
-- **GitHub**: through `gh` (`gh auth status`). Nothing to store.
+- **GitHub**: through `gh` (`gh auth status`). Nothing to store. Its Actions come to the Radar by themselves (my failed runs and deployments waiting for my approval, in my sessions' repositories): say so, and that `"actions": false` switches it off.
 - **Bitbucket** (Server/Data Center): the login and a personal access token (Profile → Manage account → HTTP access tokens; read is enough), stored by the user under a keychain name. Then `bitbucket_prs_preview` with `url`, `user` and `password_ref` (it checks them and counts the PRs), and `bitbucket_prs_apply` with the same and `on` true.
 - Other hosts (GitLab, Gerrit, Azure DevOps) are not supported. Say so if the user names one.
 
