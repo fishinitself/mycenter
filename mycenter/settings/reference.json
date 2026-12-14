@@ -646,6 +646,10 @@
    "label": "fGhReview",
    "hint": "h_ghQuery"
   },
+  "prs.gitlab": {
+   "tab": "prs",
+   "text": "false: no merge requests from GitLab (on when a gitlab source is configured): mine, and those I am a reviewer of."
+  },
   "prs.interval": {
    "tab": "prs",
    "label": "fInterval"

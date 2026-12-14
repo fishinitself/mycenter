@@ -283,7 +283,7 @@ async function splitKey(sid, key) {
 }
 // a PR of this session: no dialog of its own, so a small one with the handoff to read and edit, then the PR's session
 async function splitPr(sid, pr) {
-  const label = pr.label || `${pr.repo}#${pr.id}`;
+  const label = pr.label || prRef(pr);
   $("spTitle").textContent = t("splitPrTitle", label); $("spText").value = ""; $("spGo").onclick = async () => {
     $("spGo").disabled = true;
     try { if (await prNewSession(pr, undefined, $("spText").value)) $("dSplit").close(); } finally { $("spGo").disabled = false; }

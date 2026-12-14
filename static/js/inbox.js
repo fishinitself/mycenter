@@ -49,7 +49,7 @@ async function cloneGo() {
   finally { go.disabled = false; go.textContent = t("cloneGo"); }
 }
 function prSeen(pr) { if (pr.events && pr.events.length) api("/api/prs/seen", {key: pr.key}).then(() => { pr.events = []; renderPrs(); }).catch(() => {}); }
-function prLink(pr) { return el("a", {class: "pk-key", href: pr.url, target: "_blank", text: `${pr.repo}#${pr.id}`, onclick: () => prSeen(pr)}); }
+function prLink(pr) { return el("a", {class: "pk-key", href: pr.url, target: "_blank", text: prRef(pr), onclick: () => prSeen(pr)}); }
 function prEvents(pr) {
   return pr.events && pr.events.length ? el("span", {class: "pr-new", title: pr.events.map(e => prEvent(e, pr.role)).join("\n")}, "● " + t("prNew") + ": " + prEvent(pr.events[pr.events.length - 1], pr.role)) : null;
 }
@@ -91,7 +91,7 @@ async function prAsk(pr, cloneTo, sid, again) {  // sid: the session picked (W-1
 function prShort(pr) {  // "#298: Needs Work, 1 thread"
   const bits = pr.reasons.filter(r => ["ci_failed", "conflict", "changes", "summary", "threads", "tasks"].includes(r.code))
     .map(r => t("s_" + r.code, r.n || ""));
-  return `#${pr.id}: ` + [...new Set(bits)].join(", ");
+  return (pr.src === "GL" ? "!" : "#") + `${pr.id}: ` + [...new Set(bits)].join(", ");
 }
 const liveOwner = pr => pr.card_of || null;  // the live session whose card shows it: the server decides (turn.card_of)
 // RAD-14: what is seen is the server's word (seen); a mark just made shows at once (PENDING)
@@ -256,13 +256,13 @@ const prFixes = pr => ((FEEDS.builds && FEEDS.builds.items) || []).filter(it => 
 function ibPr(pr) {
   return {kind: pr.role === "reviewer" ? "review" : "pr", ...prD(pr), icon: pr.role === "reviewer" ? "search" : "pr",
     color: pr.role !== "reviewer" ? CAT_COLOR[pr.category] || null : null,  // my PR's state as the row's stripe, as its dot elsewhere: ready to merge is green
-    key: `${pr.repo}#${pr.id}`, url: pr.url, title: pr.title, age: ago(Date.now() / 1000 - pr.updated),
+    key: prRef(pr), url: pr.url, title: pr.title, age: ago(Date.now() / 1000 - pr.updated),
     again: pr.role === "reviewer" && pr.reasons.some(r => r.code === "you_changes_pushed"),
     aside: pr.reasons.filter(r => r.code === "others_review" || r.code === "team_request").map(prReason).join(", ") || null,  // RAD-12 "Others review" ready: pr.role !== "reviewer" && pr.category === "ready", urgent: pr.category === "me" && pr.role === "author", fresh: pr.events && pr.events.length, seen: () => prSeen(pr),
     sub: (pr.role === "reviewer" ? "@" + pr.author : prCatLabel(pr)) + " · " + rowReasons(pr).map(prReason).join(" · ")
       + (prRed(pr).length ? " · " + t("prRedChecks", prRed(pr).map(b => b.conf_name).join(", ")) : "") + (pr.events && pr.events.length ? " · ● " + prEvent(pr.events[pr.events.length - 1], pr.role) : ""),
     actions: [prAskBtn(pr, pr.category === "me"), prSessionBtn(pr, false)],
-    m: {open: "rsOpenPr", fixes: prFixes(pr), links: (pr.builds || []).filter(b => b.state === "failed" && b.url).slice(0, 5).map(b => [t("prOpenCheck", b.conf_name), b.url]), sessions: pr.sessions, ask: (sid, ctx) => prAsk(pr, undefined, sid, ctx && ctx.again), fresh: ctx => prNewSession(pr, undefined, undefined, ctx && ctx.again)}, why: () => whyBtn("pr", pr.key, `${pr.repo}#${pr.id} ${pr.title}`), attn: ["pr", pr.key, `${pr.repo}#${pr.id} ${pr.title}`, "prs"]};
+    m: {open: "rsOpenPr", fixes: prFixes(pr), links: (pr.builds || []).filter(b => b.state === "failed" && b.url).slice(0, 5).map(b => [t("prOpenCheck", b.conf_name), b.url]), sessions: pr.sessions, ask: (sid, ctx) => prAsk(pr, undefined, sid, ctx && ctx.again), fresh: ctx => prNewSession(pr, undefined, undefined, ctx && ctx.again)}, why: () => whyBtn("pr", pr.key, `${prRef(pr)} ${pr.title}`), attn: ["pr", pr.key, `${prRef(pr)} ${pr.title}`, "prs"]};
 }
 // with mail from several boxes, a message names its box (Gmail: the address)
 const mailBox = m => MAIL && new Set(MAIL.items.map(x => x.box || "exchange")).size > 1 ? ((m.box || "exchange").startsWith("gmail:") ? m.box.slice(6) : "Exchange") + " · " : "";

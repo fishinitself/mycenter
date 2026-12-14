@@ -392,7 +392,7 @@ const fail = msg => { console.error(msg); process.exit(1); };
   const u = fs.readFileSync(path.join(STATIC, "js", "util.js"), "utf8");
   const fn = name => { const i = u.indexOf("function " + name + "("); let d = 0, j = u.indexOf("{", i);
     for (; j < u.length; j++) { if (u[j] === "{") d++; else if (u[j] === "}" && --d === 0) break; } return u.slice(i, j + 1); };
-  const {carriedTree} = new Function(fn("carriedTree") + "; return {carriedTree};")();
+  const {carriedTree} = new Function(fn("prRef") + fn("carriedTree") + "; return {carriedTree};")();
   const s = {tree: {roots: [{kind: "task", ref: "ABC-1", role: "own", children: [{kind: "pr", ref: "https://github.com/o/r/pull/1", role: "own", children: []}]}],
                     groups: {owned: [], mention: [{kind: "task", ref: "ABC-2", role: "mention", children: []}], hidden: []}},
     prs: [{url: "https://github.com/o/r/pull/1", repo: "r", id: 1, needs_me: true, reasons: []}, {url: "https://github.com/o/r/pull/2", repo: "r", id: 2, title: "Two", reasons: []}],

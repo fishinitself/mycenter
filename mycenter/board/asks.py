@@ -43,7 +43,7 @@ def _also(also, place, main_clone, key, lang):
             pr_keys.append(k)
             clone = repos.find_clone(p)
             if place and clone and os.path.realpath(clone) != os.path.realpath(main_clone or ""):
-                places.add_repo(place, clone, key, p.get("branch"), "gh" if p.get("src") == "GH" else "bb")
+                places.add_repo(place, clone, key, p.get("branch"), HOSTS.get(p.get("src"), "bb"))
         elif k != key:
             it = actions.jira_issue(k)
             lines.append(f"- {it['key']} {it.get('summary') or ''} ({it.get('url') or ''})")
@@ -268,6 +268,9 @@ def pr_ask(b, lang):
     return ask_route(pr["sessions"], text, b.get("sid")) or pr_session(b, lang)
 
 
+HOSTS = {"GH": "gh", "BB": "bb", "GL": "gl"}  # a pull request's platform as the repository's host (links.repo_of)
+
+
 def pr_by_link(url):
     """CARD-12: a pull request the board's list does not hold (merged, closed, someone else's), with what a new session
     needs, looked up by its link; None for a link of no service the board knows."""
@@ -275,6 +278,9 @@ def pr_by_link(url):
     src = "GH"
     if not m:
         m, src = re.search(r"/projects/([^/]+)/repos/([^/]+)/pull-requests/(\d+)", url or ""), "BB"
+    gl = workspace.repo_of_url(url) if not m else None
+    if gl and gl.get("host") == "gl":
+        m, src = [None, gl["owner"], gl["repo"], str(gl["number"])], "GL"
     if not m:
         return None
     project, repo, n = m[1], m[2], int(m[3])
@@ -284,6 +290,7 @@ def pr_by_link(url):
         one = {}
     title = one.get("title") or f"{repo}#{n}"
     return {"key": f"{src.lower()}:{project}/{repo}#{n}", "src": src, "project": project, "repo": repo, "id": n, "url": url,
+            **({"path": f"{project}/{repo}", "base": gl["base"]} if src == "GL" else {}),
             "title": title, "branch": one.get("branch"), "author": one.get("author"), "role": "author",
             "keys": list(dict.fromkeys(issuekeys.key_re().findall(title + " " + (one.get("branch") or ""))))}
 
@@ -303,7 +310,7 @@ def pr_session(b, lang):
             return {"no_clone": True, "repo": f"{pr['project']}/{pr['repo']}", "dest": repos.clone_target(pr)}
         # its place (its issue's, else its own) with a worktree on the pull request's branch, or the clone (S-4..S-6)
         cwd = repos.work_dir(key=(pr["keys"] or [None])[0] or f"{pr['repo']}-{pr['id']}", clone=clone, branch=pr.get("branch"),
-                             host="gh" if pr.get("src") == "GH" else "bb")
+                             host=HOSTS.get(pr.get("src"), "bb"))
     prompt = i18n.pr_prompt(pr_kind(pr, b), lang, pr, b.get("reasons") or "")
     if (b.get("extra") or "").strip():  # a handoff from the session the PR was split off from
         prompt += "\n\n" + b["extra"].strip()

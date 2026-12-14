@@ -686,12 +686,42 @@ def gl_run(root, tok, pid, sc):
     time.sleep(20)  # the test report is parsed after the pipeline ends
 
 
+def gl_user(root, pid, name, level=30):
+    """A made-up user of the scenario, a member of the project, with a token: -> (id, token)."""
+    u = gl_call(root, "/api/v4/users", {"username": name, "name": name.title(), "email": f"{name}@acme.example",
+                                        "password": hashlib.sha1(os.urandom(16)).hexdigest(), "skip_confirmation": True})
+    tok = gl_call(root, f"/api/v4/users/{u['id']}/personal_access_tokens",
+                  {"name": "recording", "scopes": ["api"], "expires_at": time.strftime("%Y-%m-%d", time.gmtime(time.time() + 2 * 86400))})["token"]
+    gl_call(root, f"/api/v4/projects/{pid}/members", {"user_id": u["id"], "access_level": level})
+    return u["id"], tok
+
+
+def gl_mrs(root, tok, pid, sc):
+    """The scenario's merge requests (#184): mine from its failed branch, with Maya as the reviewer, who asks in a thread
+    and approves; and one of Maya's that I review. -> the iid of mine."""
+    g = sc["gitlab"]
+    you = gl_call(tok, "/api/v4/user")["id"]
+    maya, mtok = gl_user(root, pid, "maya")
+    mine = next(m for m in g["mrs"] if m["author"] == "you")
+    iid = gl_call(tok, f"/api/v4/projects/{pid}/merge_requests", {"source_branch": mine["branch"], "target_branch": g["default"],
+                                                                  "title": mine["title"], "reviewer_ids": [maya]})["iid"]
+    for t in mine.get("threads", []):
+        gl_call(mtok, f"/api/v4/projects/{pid}/merge_requests/{iid}/discussions", {"body": t["text"]})
+    gl_call(mtok, f"/api/v4/projects/{pid}/merge_requests/{iid}/approve", {})
+    gl_commit(mtok, pid, "OPS-90-gateway-dashboards", "Dashboards for the payment gateway", {"dashboards.json": "{}\n"}, start=g["default"])
+    gl_call(mtok, f"/api/v4/projects/{pid}/merge_requests", {"source_branch": "OPS-90-gateway-dashboards", "target_branch": g["default"],
+                                                            "title": "OPS-90 Dashboards for the payment gateway", "reviewer_ids": [you]})
+    time.sleep(15)  # the merge status is worked out after the merge request is made
+    return iid
+
+
 def gl_scrub(x):
-    """The server's own address only (as localhost); the installation's administrator as admin@acme.example."""
+    """The server's own address only (as localhost); the installation's administrator as admin@acme.example; a
+    commit's or a note's own time is kept."""
     return re.sub(r"gitlab_admin_\w+@example\.com", "admin@acme.example", re.sub(r"https?://[^/\"\s]+", "http://localhost", x))
 
 
-def record_gitlab(tok, pid, sc, check):
+def record_gitlab(tok, pid, sc, check, iid=None):
     g = sc["gitlab"]
     enc = urllib.parse.quote(g["project"], safe="")
     ps = gl_call(tok, f"/api/v4/projects/{pid}/pipelines?per_page=50")
@@ -702,13 +732,15 @@ def record_gitlab(tok, pid, sc, check):
     version = gl_call(tok, "/api/v4/version").get("version", "")
     os.makedirs(GL_OUT, exist_ok=True)
     diff, names = [], set()
-    for use, req in sorted(demo.gl_requests(sc), key=lambda x: x[0] == "approve"):
-        real = req.replace("{pipeline}", str(failed if use == "fix" else manual)).replace("{job}", str(mjob if use == "approve" else fjob))
-        assert enc in real or not req.startswith("/api/v4/projects")
+    for use, req in sorted(demo.gl_requests(sc) + (demo.gl_mr_requests(sc) if iid else []), key=lambda x: x[0] == "approve"):
+        real = req.replace("{pid}", str(pid)).replace("{iid}", str(iid)).replace("{pipeline}", str(failed if use == "fix" else manual)).replace("{job}", str(mjob if use == "approve" else fjob))
+        assert enc in real or "{pid}" in req or not req.startswith("/api/v4/projects")
         out = gl_call(tok, real, body={} if use == "approve" else None, text=True)
         text = gl_scrub(out)
         answer = text if req.endswith("/trace") else json.loads(text)
         rec = {"system": "gitlab", "version": version, "use": use, "request": req, "answer": answer}
+        if "{pid}" in req:
+            rec["note"] = "{pid}: the project's id; {iid}: my merge request's number"
         if use in ("fix", "approve") or "{pipeline}" in req:
             rec["note"] = "{pipeline}: the failed pipeline (Fix it) or the one at its manual job; {job}: its job"
         name = ("approve" if use == "approve" else "r-" + hashlib.sha1(req.encode()).hexdigest()[:10]) + ".json"
@@ -753,7 +785,8 @@ def gitlab(keep, check):
         root = gl_root_token()
         pid, tok = gl_world(root, sc)
         gl_run(root, tok, pid, sc)
-        record_gitlab(tok, pid, sc, check)
+        iid = gl_mrs(root, tok, pid, sc) if sc["gitlab"].get("mrs") else None
+        record_gitlab(tok, pid, sc, check, iid)
     finally:
         if not keep:
             gl_down(images=True)

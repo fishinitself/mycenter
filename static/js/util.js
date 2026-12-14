@@ -60,7 +60,12 @@ function keyUrl(k) {
   const inst = b.find(j => j.prefixes.includes(p)) || b.find(j => j.prefixes.includes("*"));
   return inst ? inst.url + "/browse/" + k : null;
 }
-function prLabel(u) { const m = u.match(/repos\/([^/]+)\/pull-requests\/(\d+)/) || u.match(/github\.com\/[^/]+\/([^/]+)\/pull\/(\d+)/); return m ? m[1] + "#" + m[2] : u; }
+function prRef(pr) { return pr.repo + (pr.src === "GL" ? "!" : "#") + pr.id; }  // GitLab names a merge request repo!iid
+function prLabel(u) {
+  const g = u.match(/\/([^/]+)\/-\/merge_requests\/(\d+)/);  // GitLab: repo!iid
+  if (g) return g[1] + "!" + g[2];
+  const m = u.match(/repos\/([^/]+)\/pull-requests\/(\d+)/) || u.match(/github\.com\/[^/]+\/([^/]+)\/pull\/(\d+)/); return m ? m[1] + "#" + m[2] : u;
+}
 
 // a PR no longer on the board's list: an open one in the chip's own colour (green read as "done"), merged purple, closed grey
 const PR_ST = {OPEN: "var(--fg)", MERGED: "#8a4fd0", DECLINED: "var(--muted)", CLOSED: "var(--muted)"};
@@ -291,7 +296,7 @@ function carriedTree(s) {
   for (const pr of s.prs || []) {
     const n = find("pr", pr.url);
     if (n) { n.carried = pr; n.me = n.me || !!pr.needs_me; lift(n); }
-    else tree.roots.push({kind: "pr", ref: pr.url, role: "own", label: pr.repo + "#" + pr.id, title: pr.title, me: !!pr.needs_me, carried: pr, children: []});
+    else tree.roots.push({kind: "pr", ref: pr.url, role: "own", label: prRef(pr), title: pr.title, me: !!pr.needs_me, carried: pr, children: []});
   }
   for (const [name, it] of s.waits || []) {
     const n = it.key && find("task", it.key), q = {name, it};  // a build has no key when its branch names none

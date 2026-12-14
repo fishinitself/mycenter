@@ -4059,6 +4059,11 @@
     "project": "acme/platform/infra",
     "default": "main",
     "access": 30,
+    "mrs": [
+      {"iid": 3, "title": "OPS-81 Page us when gateway timeouts pass 5 minutes", "branch": "OPS-81-timeout-alert", "author": "you",
+       "reviewers": ["maya"], "created": "-5h", "updated": "-40m", "status": "ci_must_pass",
+       "threads": [{"who": "maya", "at": "-40m", "line": true, "text": "Should the timeout be 5 minutes in every region, or only in eu-west?"}]}
+    ],
     "pipelines": {
       "main": [
         {"status": "manual", "by": "you", "prev": "success", "manual": [{"name": "deploy-production", "stage": "deploy"}]}

@@ -12,12 +12,12 @@
   "tag": false,
   "coverage": null,
   "allow_failure": false,
-  "created_at": "2026-12-14T13:55:13.358Z",
+  "created_at": "2026-12-14T16:18:01.000Z",
   "started_at": null,
   "finished_at": null,
   "erased_at": null,
   "duration": null,
-  "queued_duration": 0.286485361,
+  "queued_duration": 0.133084202,
   "user": {
    "id": 2,
    "username": "you",
@@ -27,7 +27,7 @@
    "locked": false,
    "avatar_url": "http://localhost/avatar/be7ea4bba84aedacacf79b288825eca262f580948615c97fb59a92442e4a7a3b?s=80&d=identicon",
    "web_url": "http://localhost/you",
-   "created_at": "2026-12-14T13:54:47.622Z",
+   "created_at": "2026-12-14T16:17:30.485Z",
    "bio": "",
    "location": "",
    "linkedin": "",
@@ -45,34 +45,34 @@
    "local_time": null
   },
   "commit": {
-   "id": "2d42a1cae4ae9dd068f2301a0533e556b85f4afc",
-   "short_id": "2d42a1ca",
-   "created_at": "2026-12-14T13:55:12.000+00:00",
+   "id": "af2007e1ab8024171dd65076d032d7d0bca7bd67",
+   "short_id": "af2007e1",
+   "created_at": "2026-12-14T16:17:59.000+00:00",
    "parent_ids": [
-    "eb418dae735a2894e5e460355a1bf2b7c9fab51b"
+    "c64610879a555d27882444e2ecf6d89f3aa791b1"
    ],
    "title": "Deploy",
    "message": "Deploy",
    "author_name": "Administrator",
    "author_email": "admin@acme.example",
-   "authored_date": "2026-12-14T13:55:12.000+00:00",
+   "authored_date": "2026-12-14T16:17:59.000+00:00",
    "committer_name": "Administrator",
    "committer_email": "admin@acme.example",
-   "committed_date": "2026-12-14T13:55:12.000+00:00",
+   "committed_date": "2026-12-14T16:17:59.000+00:00",
    "trailers": {},
    "extended_trailers": {},
-   "web_url": "http://localhost/acme/platform/infra/-/commit/2d42a1cae4ae9dd068f2301a0533e556b85f4afc"
+   "web_url": "http://localhost/acme/platform/infra/-/commit/af2007e1ab8024171dd65076d032d7d0bca7bd67"
   },
   "pipeline": {
    "id": 3,
    "iid": 3,
    "project_id": 1,
-   "sha": "2d42a1cae4ae9dd068f2301a0533e556b85f4afc",
+   "sha": "af2007e1ab8024171dd65076d032d7d0bca7bd67",
    "ref": "main",
    "status": "manual",
    "source": "push",
-   "created_at": "2026-12-14T13:55:13.285Z",
-   "updated_at": "2026-12-14T13:55:15.916Z",
+   "created_at": "2026-12-14T16:18:00.869Z",
+   "updated_at": "2026-12-14T16:18:06.470Z",
    "web_url": "http://localhost/acme/platform/infra/-/pipelines/3"
   },
   "web_url": "http://localhost/acme/platform/infra/-/jobs/4",

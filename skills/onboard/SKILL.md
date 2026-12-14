@@ -81,7 +81,7 @@ switch them on with the board's tools: `github_prs_read` for the `version`, `git
 
 - **GitHub**: through `gh` (`gh auth status`). Nothing to store. Its Actions come to the Radar by themselves (my failed runs and deployments waiting for my approval, in my sessions' repositories): say so, and that `"actions": false` switches it off.
 - **Bitbucket** (Server/Data Center): the login and a personal access token (Profile → Manage account → HTTP access tokens; read is enough), stored by the user under a keychain name. Then `bitbucket_prs_preview` with `url`, `user` and `password_ref` (it checks them and counts the PRs), and `bitbucket_prs_apply` with the same and `on` true.
-- GitLab's merge requests are not read yet (its CI is: see Optional CI); Gerrit and Azure DevOps are not supported. Say so if the user names one.
+- **GitLab** (`schema gitlab`): its merge requests come with the same source as its CI (see Optional CI): mine and those I review, on the Radar and the sessions' cards. Gerrit and Azure DevOps are not supported. Say so if the user names one.
 
 Then switch on PRs (`schema prs`). The user's own PRs that wait for them and review requests go to the Radar; each PR also shows on its session's card.
 

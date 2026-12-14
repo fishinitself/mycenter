@@ -225,8 +225,12 @@ class World:
             return {"id": 1, "username": self.me, "name": self.people.get(self.me, self.me)}
         if path == "/api/v4/version":
             return {"version": "18.6.1", "revision": "demo"}
+        if path == "/api/v4/merge_requests":  # mine, or those I review (PR-1..PR-8 on GitLab)
+            got = [x for x in self.gl.get("mrs", []) if (qs.get("scope") == "created_by_me" and x["author"] == self.me)
+                   or (qs.get("reviewer_username") and qs["reviewer_username"] in x.get("reviewers", []))]
+            return [self.gl_mr(x) for x in got]
         m = re.fullmatch(r"/api/v4/projects/([^/]+)(/.*)?", path)
-        if not m or urllib.parse.unquote(m[1]) != proj:
+        if not m or urllib.parse.unquote(m[1]) not in (proj, "77"):
             return None
         rest, all_ = m[2] or "", self.gl_all()
         if not rest:
@@ -239,6 +243,16 @@ class World:
             return {"name": br, "protected": br == self.gl.get("default", "main"), "developers_can_push": True,
                     "developers_can_merge": True, "default": br == self.gl.get("default", "main"),
                     "web_url": f"{self.base}/gl/{proj}/-/tree/{br}"} if br in self.gl.get("pipelines", {}) else None
+        m = re.fullmatch(r"/merge_requests(?:/(\d+)(/discussions)?)?", rest)
+        if m and not m[1]:  # a branch's merge requests (a session's card)
+            return [self.gl_mr(x) for x in self.gl.get("mrs", []) if x["branch"] == qs.get("source_branch", x["branch"])]
+        x = next((x for x in self.gl.get("mrs", []) if m and str(x["iid"]) == m[1]), None)
+        if m and not x:
+            return None
+        if m and m[2]:
+            return self.gl_discussions(x)
+        if m:
+            return self.gl_mr(x, one=True)
         if rest == "/pipelines":
             got = all_
             if "username" in qs:
@@ -258,6 +272,37 @@ class World:
             return {"total_count": len(fails) + 12, "failed_count": len(fails),
                     "test_suites": [{"name": "unit", "total_count": len(fails) + 12, "failed_count": len(fails), "test_cases": fails}]}
         return None
+
+    def gl_user(self, name):
+        return {"id": 100 + sorted(self.people).index(name) if name in self.people else 199, "username": name,
+                "name": self.people.get(name, name), "state": "active", "web_url": f"{self.base}/gl/{name}"}
+
+    def gl_mr(self, x, one=False):
+        """A merge request as GitLab's list gives it, and with one=True as its own read does (its head pipeline)."""
+        proj = self.gl.get("project", "acme/none")
+        sha = hashlib.sha1(f"{x['branch']}!{x['iid']}".encode()).hexdigest()
+        mr = {"id": 7000 + x["iid"], "iid": x["iid"], "project_id": 77, "title": x["title"], "state": "opened",
+              "created_at": self.gl_time(self.t(x["created"])), "updated_at": self.gl_time(self.t(x["updated"])),
+              "target_branch": self.gl.get("default", "main"), "source_branch": x["branch"], "author": self.gl_user(x["author"]),
+              "reviewers": [self.gl_user(r) for r in x.get("reviewers", [])], "draft": False, "sha": sha,
+              "detailed_merge_status": x.get("status", "mergeable"), "has_conflicts": False,
+              "user_notes_count": sum(1 + len(t.get("replies", [])) for t in x.get("threads", [])),
+              "web_url": f"{self.base}/gl/{proj}/-/merge_requests/{x['iid']}", "references": {"full": f"{proj}!{x['iid']}"}}
+        if one:
+            ps = [p for p in self.gl_all() if p["ref"] == x["branch"]]
+            st = x.get("pipeline") or (ps[0]["status"] if ps else None)
+            mr["head_pipeline"] = {"id": ps[0]["id"] if ps else 9900 + x["iid"], "status": st,
+                                   "web_url": ps[0]["web_url"] if ps else f"{self.base}/gl/{proj}/-/pipelines/{9900 + x['iid']}"} if st else None
+        return mr
+
+    def gl_discussions(self, x):
+        out = []
+        for k, t in enumerate(x.get("threads", [])):
+            notes = [{"id": 800 + k * 10 + j, "type": "DiffNote" if t.get("line") else None, "body": n["text"], "author": self.gl_user(n["who"]),
+                      "created_at": self.gl_time(self.t(n["at"])), "system": False, "resolvable": bool(t.get("line")),
+                      "resolved": False} for j, n in enumerate([t] + t.get("replies", []))]
+            out.append({"id": hashlib.sha1(f"{x['iid']}/{k}".encode()).hexdigest(), "individual_note": not t.get("line"), "notes": notes})
+        return out
 
     def gl_trace(self, path):
         m = re.fullmatch(r"/api/v4/projects/[^/]+/jobs/(\d+)/trace", path)

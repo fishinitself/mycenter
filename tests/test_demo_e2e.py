@@ -80,7 +80,7 @@ class Demo(unittest.TestCase):
         # the review of mobile-app#221 and the SDK's #47 wait for my OK in their sessions: in work too, those sessions in
         # Your turn say so (#133)
         state = self.wait(lambda s: {"pr:bb:PAY/payments-api#318", "pr:bb:LED/ledger-service#95", "pr:gh:acme/mobile-app#221",
-                                     "pr:gh:acme/payments-sdk#47"} <= set(refs(s, "work")), 90)
+                                     "pr:gh:acme/payments-sdk#47", "pr:gl:acme/platform/infra#3"} <= set(refs(s, "work")), 90)
         top, work = refs(state, "top"), refs(state, "work")
         self.assertFalse(any(r.startswith("pr:") for r in top))  # every PR here is taken by a live session
         for want in (
@@ -92,13 +92,17 @@ class Demo(unittest.TestCase):
     def test_pull_requests_and_chains(self):  # DEMO-8: found by the branch, with their build chains
         prs = self.get("/api/prs")
         self.assertEqual(prs["errors"], [])
-        self.assertEqual({p["key"] for p in prs["mine"]}, {"bb:PAY/payments-api#318", "bb:PAY/payments-api#320", "gh:acme/payments-sdk#47"})
+        self.assertEqual({p["key"] for p in prs["mine"]}, {"bb:PAY/payments-api#318", "bb:PAY/payments-api#320", "gh:acme/payments-sdk#47",
+                                                       "gl:acme/platform/infra#3"})
         pay412 = lambda s: next(x for x in s["live"] if x["name"].startswith("PAY-412"))
         # a session's links (its branch's PRs and build chains) are read in the background: wait for them
         state = self.wait(lambda s: (pay412(s).get("links") or {}).get("prs") and (pay412(s).get("links") or {}).get("tc"), 90)
         links = pay412(state).get("links") or {}
         self.assertIn("payments-api#318", [p["label"] for p in links.get("prs", [])])
         self.assertTrue(links.get("tc"))
+        ops81 = lambda s: next(x for x in s["live"] if x["name"].startswith("OPS-81"))  # a GitLab merge request by the branch
+        state = self.wait(lambda s: (ops81(s).get("links") or {}).get("prs"), 90)
+        self.assertIn("infra!3", [p["label"] for p in (ops81(state).get("links") or {}).get("prs", [])])
 
     def test_nothing_real(self):  # DEMO-7: every source answered by the demo itself, with no error
         with open(os.path.join(self.dir, "world", "data", "config.json"), encoding="utf-8") as f:
