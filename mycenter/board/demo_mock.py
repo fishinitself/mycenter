@@ -135,6 +135,16 @@ class World:
             ps = [p for p in self.prs if (role == "AUTHOR" and p["author"] == self.me) or
                   (role == "REVIEWER" and any(r["who"] == self.me for r in p.get("reviewers", [])))]
             return {"values": [self.pr(p) for p in ps], "isLastPage": True}
+        m = re.fullmatch(r"/rest/build-status/1.0/commits/([0-9a-f]+)", path)
+        if m:  # CI-9: the head commit's builds, named after the scenario's TeamCity chain of its branch
+            p = next((p for p in self.prs if self.sha(p) == m[1]), None)
+            c = (p or {}).get("checks", "")
+            chain = self.sc.get("teamcity", {}).get("builds", {}).get((p or {}).get("branch"), [])
+            st = lambda b: {"running": "INPROGRESS"}.get(b.get("state"), "FAILED" if b.get("status") == "FAILURE" else "SUCCESSFUL")
+            vals = [{"key": b["name"], "name": "Acme / Payments / " + b["name"], "state": st(b), "url": f"{self.base}/tc/build/{i}"}
+                    for i, b in enumerate(chain)] or ([{"key": "build", "name": "Build", "url": f"{self.base}/tc/build/0",
+                                                       "state": {"failed": "FAILED", "inProgress": "INPROGRESS"}.get(c, "SUCCESSFUL")}] if c else [])
+            return {"values": vals, "size": len(vals), "isLastPage": True}
         m = re.fullmatch(r"/rest/build-status/1.0/commits/stats/([0-9a-f]+)", path)
         if m:
             p = next((p for p in self.prs if self.sha(p) == m[1]), None)

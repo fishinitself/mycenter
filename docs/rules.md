@@ -520,7 +520,9 @@ CI-8. A queued or running build waits for the machine (the turn's **machine**), 
       canceled) takes away its row with no news.
 CI-9. The checks of a pull request are the builds on its head commit, whatever CI runs them, and the platform's other
       status checks (quality gates); PR-6 decides on them. A build that is a check of a pull request on the board is
-      shown in that pull request's row, not in a row of its own (SRC-8).
+      shown in that pull request's row, not in a row of its own (SRC-8): the row names the checks that failed, each
+      with its link. A build is taken for a check by its branch (and its repository, when the CI has one); one that
+      waits for my decision (CI-7) keeps its own row, as the pull request's row has no Approve.
 CI-10. Approving a build and answering its input happen only on the user's click on the board, which first names what
        it lets go on (the environment, the answer) and asks once more. No tool of a session, the board's MCP tools and
        Fix it included, starts, approves, answers or cancels a build. For now the board offers no re-run.
@@ -1286,4 +1288,4 @@ G1–G40 are closed: the code does what the rules say. A new gap gets a row here
 
 | # | Rule | Gap |
 |---|------|-----|
-| G41 | CI-9, CI-11, CI-12, CI-14 | TeamCity builds and GitHub Actions runs are objects (CI-1..CI-8, CI-10, CI-13: `sources/ci`, `rules/builds.py`, the feed `builds`, approving from the row); GitHub reads only the default branch as shared (no `shared_branches` yet); still to do: pull requests' checks as builds (CI-9, #181), Fix it (CI-11, #182), the cards' chains as builds (CI-14), the other CIs (#183, #185) |
+| G41 | CI-11, CI-12, CI-14 | TeamCity builds, GitHub Actions runs and pull requests' checks are objects (CI-1..CI-10, CI-13: `sources/ci`, `rules/builds.py`, the feed `builds`, approving from the row); GitHub reads only the default branch as shared (no `shared_branches` yet); the checks' requests (Bitbucket's build list, GitHub's check contexts) have no recordings yet (#188); still to do: Fix it (CI-11, #182), the cards' chains as builds (CI-14), the other CIs (#183, #185) |

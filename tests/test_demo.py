@@ -236,7 +236,8 @@ class Tools(unittest.TestCase):
         from mycenter.sources import prs
         node = self.gql(prs.GQL_REQUIRED, id="PR_demo_47")["node"]
         ctx = node["commits"]["nodes"][0]["commit"]["statusCheckRollup"]["contexts"]["nodes"]
-        self.assertEqual([c["conclusion"] for c in ctx], ["FAILURE"])
+        self.assertEqual([c["conclusion"] for c in ctx if c["isRequired"]], ["FAILURE"])
+        self.assertEqual([(c["name"], c["conclusion"]) for c in ctx if not c["isRequired"]], [("Build", "FAILURE")])  # CI-9: the Actions run
         out, _ = self.gh.run(["pr", "list", "-R", "acme/mobile-app", "--head", "biometric-login", "--state", "all", "--json", "number"])
         self.assertEqual([p["number"] for p in json.loads(out)], [221])
         self.assertEqual(self.gh.run(["repo", "clone", "x"])[1], 1)  # an unknown call fails, as with the real gh

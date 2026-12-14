@@ -10,7 +10,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 from ..settings import config as cfgmod
 from ..services import connections
-from . import events, objects
+from . import ci, events, objects
 from ..rules import attention, turn
 from . import feed
 from ..settings.config import DATA
@@ -48,6 +48,17 @@ def _bb_checks(sha):
     if s.get("inProgress"):
         return "pending"
     return "success" if s.get("successful") else "none"
+
+
+def _bb_builds(sha):
+    """CI-9: the build statuses of a head commit as builds (read only when the stats say one failed or runs)."""
+    try:
+        got = connections.bitbucket.get(f"/rest/build-status/1.0/commits/{sha}?limit=50") or {}
+    except Exception:
+        return []
+    st = {"FAILED": "failed", "INPROGRESS": "running", "SUCCESSFUL": "passed", "CANCELLED": "canceled", "UNKNOWN": "queued"}
+    return [ci.check("bitbucket", v.get("name") or v.get("key") or "", st.get((v.get("state") or "").upper(), "queued"), v.get("url") or "")
+            for v in got.get("values") or []]
 
 
 def _bb_veto_kind(v):
@@ -188,6 +199,7 @@ def _bb_collect(role, me, tr):
         })
     def detail(pr):  # build status of the head commit, then the merge checks
         pr["checks"] = _bb_checks(pr["head"]) if pr["head"] else "none"
+        pr["builds"] = _bb_builds(pr["head"]) if pr["checks"] in ("failed", "pending") else []  # CI-9
         pr["can_merge"], pr["blockers"] = _bb_merge(pr)
 
     with ThreadPoolExecutor(max_workers=8) as ex:
@@ -199,27 +211,34 @@ def _bb_collect(role, me, tr):
 
 GQL_REQUIRED = """query($id:ID!){ node(id:$id){ ... on PullRequest { commits(last:1){nodes{commit{statusCheckRollup{
   contexts(first:100){nodes{ __typename
-    ... on CheckRun{name status conclusion isRequired(pullRequestId:$id)}
-    ... on StatusContext{context state isRequired(pullRequestId:$id)} }}}}}}}}}"""
+    ... on CheckRun{name status conclusion detailsUrl isRequired(pullRequestId:$id)}
+    ... on StatusContext{context state targetUrl isRequired(pullRequestId:$id)} }}}}}}}}}"""
 
 
 def _gh_required(node_id):
-    """The required checks of a PR: (failed names, running names)."""
+    """The checks of a PR's head commit: (failed required names, running required names, every check as a build: CI-9)."""
     n = connections.github.graphql(GQL_REQUIRED, id=node_id).get("node") or {}
     c = ((n.get("commits") or {}).get("nodes") or [{}])[0].get("commit") or {}
-    failed, running = [], []
+    failed, running, builds = [], [], []
     for x in ((c.get("statusCheckRollup") or {}).get("contexts") or {}).get("nodes") or []:
-        if not x.get("isRequired"):
-            continue
         name = x.get("name") or x.get("context") or ""
         state = (x.get("conclusion") or x.get("state") or "").upper()
         if x.get("__typename") == "CheckRun" and (x.get("status") or "").upper() != "COMPLETED":
-            running.append(name)
+            st = "running"
         elif state in GH_BAD:
-            failed.append(name)
+            st = "failed"
         elif state in GH_PENDING:
+            st = "running"
+        else:
+            st = "canceled" if state == "CANCELLED" else "passed"
+        builds.append(ci.check("github", name, st, x.get("detailsUrl") or x.get("targetUrl") or "", bool(x.get("isRequired"))))
+        if not x.get("isRequired"):
+            continue
+        if st == "running":
             running.append(name)
-    return failed, running
+        elif st == "failed":
+            failed.append(name)
+    return failed, running, builds
 
 
 def _gh_merge(pr, node_id, state, rollup):
@@ -240,7 +259,8 @@ def _gh_merge(pr, node_id, state, rollup):
                 req = _gh_required(node_id)
                 _merge_cache[pr["key"]] = (fp, req)
             except Exception:
-                req = hit[1] if hit else ([], [])
+                req = hit[1] if hit else ([], [], [])
+        pr["builds"] = list(req[2]) if len(req) > 2 else []  # CI-9: the PR's checks as builds
         if req[0]:
             blockers.append({"kind": "checks", "who": req[0]})
         if req[1]:

@@ -252,6 +252,45 @@ class GitHubActions(unittest.TestCase):
                 github.ADAPTER.approve({"cli": "gh"}, "9", "acme/app")
 
 
+class PullRequestChecks(unittest.TestCase):
+    """CI-9: a pull request's checks are builds on its head commit; a build that is one is shown in the PR's row."""
+
+    def test_github_checks_are_builds(self):
+        from unittest import mock
+        from mycenter.sources import prs
+        ctx = [{"__typename": "CheckRun", "name": "test", "status": "COMPLETED", "conclusion": "FAILURE", "isRequired": True,
+                "detailsUrl": "https://github.com/acme/app/actions/runs/1"},
+               {"__typename": "CheckRun", "name": "lint", "status": "IN_PROGRESS", "conclusion": None, "isRequired": False},
+               {"__typename": "StatusContext", "context": "sonar", "state": "FAILURE", "isRequired": False, "targetUrl": "https://sonar.example.com/x"}]
+        node = {"node": {"commits": {"nodes": [{"commit": {"statusCheckRollup": {"contexts": {"nodes": ctx}}}}]}}}
+        with mock.patch.object(prs.connections.github, "graphql", lambda q, timeout=60, **v: node):
+            failed, running, got = prs._gh_required("PR_1")
+        self.assertEqual((failed, running), (["test"], []))  # PR-6's required checks, as before
+        self.assertEqual([(b["conf_name"], b["state"], b["url"], b["required"]) for b in got],
+                         [("test", "failed", "https://github.com/acme/app/actions/runs/1", True), ("lint", "running", "", False),
+                          ("sonar", "failed", "https://sonar.example.com/x", False)])
+
+    def test_bitbucket_checks_are_builds(self):
+        from unittest import mock
+        from mycenter.sources import prs
+        vals = {"values": [{"key": "c", "name": "Acme / Compile", "state": "FAILED", "url": "https://tc.example.com/build/1"},
+                           {"key": "t", "state": "INPROGRESS", "url": ""}]}
+        with mock.patch.object(prs.connections.bitbucket, "get", lambda path, **kw: vals):
+            got = prs._bb_builds("abc")
+        self.assertEqual([(b["conf_name"], b["state"]) for b in got], [("Acme / Compile", "failed"), ("t", "running")])
+
+    def test_a_build_that_is_a_check_goes_to_the_pr_row(self):
+        from mycenter.board import views
+        mine = [{"key": "gh:acme/app#7", "branch": "PAY-1-fix", "project": "acme", "repo": "app"}]
+        red = {"state": "failed", "branch": "PAY-1-fix", "src": "github", "where": "acme/app"}
+        self.assertEqual(views.pr_of(red, mine), "gh:acme/app#7")
+        self.assertIsNone(views.pr_of({**red, "where": "acme/other"}, mine), "another repository's run")
+        self.assertIsNone(views.pr_of({**red, "branch": "main"}, mine))
+        self.assertEqual(views.pr_of({"state": "failed", "branch": "PAY-1-fix", "src": "teamcity", "where": "Acme / Payments"}, mine),
+                         "gh:acme/app#7")  # TeamCity has no repository: by the branch
+        self.assertIsNone(views.pr_of({**red, "state": "decide"}, mine), "a decision keeps its row: the PR's has no Approve")
+
+
 def builds_items(bs):
     from mycenter.sources import builds
     return builds.items_of(bs, ME, [], [], 1_800_000_000)
