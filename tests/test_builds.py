@@ -311,7 +311,7 @@ class GitLabCI(unittest.TestCase):
         self.assertEqual((f["started_by"], rules.verdict(f, ME, ["OPS-1-fix"])["turn"]), ("you", "mine"))  # CI-5, CI-6
 
     def test_a_protected_branch_lets_a_developer_play_only_where_they_may_push_or_merge(self):  # CI-7
-        ref = f"repository/branches/main"
+        ref = "repository/branches/main"
         locked = {ref: {"protected": True, "developers_can_push": False, "developers_can_merge": False}}
         pick = lambda got: next(b for b in got["builds"] if b["id"] == "9")["decision"]["can"]
         self.assertFalse(pick(self.feed(self.answers(locked))), "GitLab refuses: not offered")
