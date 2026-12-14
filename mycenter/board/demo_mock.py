@@ -212,7 +212,7 @@ class World:
         url = lambda j: f"{self.base}/gl/{proj}/-/jobs/{j}"
         if scope == "manual" and p["status"] == "manual":
             return [{"id": p["id"] * 10 + 2, "name": j["name"], "stage": j.get("stage", "deploy"), "status": "manual",
-                     "allow_failure": False, "failure_reason": None, "web_url": url(p["id"] * 10 + 2)} for j in p["_manual"][:1]]
+                     "allow_failure": False, "web_url": url(p["id"] * 10 + 2)} for j in p["_manual"][:1]]
         if scope == "failed" and p["status"] == "failed":
             return [{"id": p["id"] * 10 + 1 + k, "name": j["name"], "stage": j.get("stage", "test"), "status": "failed",
                      "allow_failure": False, "failure_reason": "script_failure", "web_url": url(p["id"] * 10 + 1 + k)}
@@ -233,6 +233,12 @@ class World:
             return {"id": 77, "path_with_namespace": proj, "default_branch": self.gl.get("default", "main"),
                     "web_url": f"{self.base}/gl/{proj}",
                     "permissions": {"project_access": {"access_level": self.gl.get("access", 30)}, "group_access": None}}
+        m = re.fullmatch(r"/repository/branches/([^/]+)", rest)
+        if m:  # the default branch is protected, and Developers may push to it (CI-7: they may play its manual job)
+            br = urllib.parse.unquote(m[1])
+            return {"name": br, "protected": br == self.gl.get("default", "main"), "developers_can_push": True,
+                    "developers_can_merge": True, "default": br == self.gl.get("default", "main"),
+                    "web_url": f"{self.base}/gl/{proj}/-/tree/{br}"} if br in self.gl.get("pipelines", {}) else None
         if rest == "/pipelines":
             got = all_
             if "username" in qs:
@@ -259,9 +265,12 @@ class World:
             return None
         p = next((x for x in self.gl_all() if x["id"] == int(m[1]) // 10), None)
         j = ((p or {}).get("_failed") or [{}])[0]
-        return ("\x1b[0KRunning with gitlab-runner 18.6.0\nsection_start:1700000000:step_script\r\x1b[0K\x1b[0K\x1b[36;1m"
-                "Executing \"step_script\" stage of the job script\x1b[0;m\n" + "\n".join(j.get("log", ["make test", "FAIL"]))
-                + "\nsection_end:1700000060:step_script\r\x1b[0K\x1b[31;1mERROR: Job failed: exit code 1\n\x1b[0;m\n")
+        t = self.gl_time(self.now - 3600).replace(".000Z", ".026123Z")
+        lines = (["00O \x1b[0KRunning with gitlab-runner 19.6.2\x1b[0;m", "00O+section_start:1700000000:step_script\r\x1b[0K",
+                  "00O+\x1b[0K\x1b[36;1mExecuting \"step_script\" stage of the job script\x1b[0;m\x1b[0;m"]
+                 + ["01O " + x for x in j.get("log", ["make test", "FAIL"])]
+                 + ["00O section_end:1700000060:step_script\r\x1b[0K", "00O \x1b[31;1mERROR: Job failed: exit status 1\x1b[0;m"])
+        return "".join(f"{t} {x}\n" for x in lines)
 
     def gl_post(self, path):
         """CI-10: playing a manual job the user may play."""

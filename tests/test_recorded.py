@@ -431,7 +431,7 @@ class Privacy(unittest.TestCase):
                 own = {"github.com", "api.github.com", "github.blog"} if p.startswith(os.path.join(REC, "github")) else set()
                 self.assertLessEqual(hosts, {"localhost", "127.0.0.1", "tc"} | own, "only the recording's own server")
                 mails = [m for m in re.findall(r"[\w.+-]+@[\w-]+\.[\w.]+", text)
-                         if m not in ("1000001+you@users.noreply.github.com", "you@acme.example")]
+                         if m not in ("1000001+you@users.noreply.github.com", "you@acme.example", "admin@acme.example")]
                 self.assertEqual(mails, [], "no mail addresses but the made-up user's (GitHub's noreply one, the GitLab's)")
                 if own:
                     # the scenario's repositories, and GitHub's own (actions/...: the runner's images) a job's log names

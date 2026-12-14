@@ -10,7 +10,8 @@ Requests, per GitLab project of my sessions (at most MAX_PROJECTS; each has a re
 DEMO-12):
   who I am             /user (unless the connection says "me")
   the project          its default branch and my access level
-  manual               the pipelines that stopped at a manual job, and for each its manual jobs
+  manual               the pipelines that stopped at a manual job, for each its manual jobs, and for a Developer its
+                       branch (protected, may Developers push or merge there: may I play the job)
   started by me        my latest pipelines
   my session branches  each branch's latest pipelines
   shared branches      the last two pipelines on the default branch and on each shared_branches branch seen (CI-6)
@@ -24,12 +25,12 @@ from typing import Any, Dict, List, Optional
 
 from ...services import connections
 from ...settings import config as cfgmod
-from . import REQUIRED, Adapter, build, cut, register
+from . import ANSI, REQUIRED, Adapter, build, cut, register
 
 API = "/api/v4"
 COUNT_MINE, COUNT_BRANCH, COUNT_MANUAL = 30, 20, 20
 MAX_PROJECTS, MAX_BRANCHES, MAX_SHARED = 10, 5, 5
-DEVELOPER = 30  # GitLab's access level that may play a manual job
+DEVELOPER, MAINTAINER = 30, 40  # GitLab's access levels: a Developer plays a manual job where they may push or merge
 
 
 def _q(v: str) -> str:
@@ -50,6 +51,10 @@ def path_mine(project: str, me: str) -> str:
 
 def path_branch(project: str, branch: str, count: int = COUNT_BRANCH) -> str:
     return f"{API}/projects/{_q(project)}/pipelines?ref={_q(branch)}&per_page={count}"
+
+
+def path_ref(project: str, branch: str) -> str:
+    return f"{API}/projects/{_q(project)}/repository/branches/{_q(branch)}"
 
 
 def path_manual(project: str) -> str:
@@ -73,12 +78,15 @@ def path_play(project: str, job: str) -> str:
 
 
 SECTION = re.compile(r"section_(?:start|end):\d+:[^\r\n]*?\r(?:\x1b\[0K)?")
+STAMP = re.compile(r"^\d{4}-\d\d-\d\dT[\d:.]+Z \d\d[OE]\+? ?", re.M)  # the runner's time and stream before each line
 FAILED_AT = re.compile(r"^ERROR: Job failed")
 
 
 def plain(log: str) -> str:
-    """A job's log as text: without the runner's collapsible sections' marks and its carriage returns."""
-    return SECTION.sub("", log or "").replace("\r\n", "\n").replace("\r", "\n")
+    """A job's log as text: without the time the runner puts before each line, its collapsible sections' marks, a
+    terminal's colors and carriage returns."""
+    text = SECTION.sub("", STAMP.sub("", log or "")).replace("\r\n", "\n").replace("\r", "\n")
+    return ANSI.sub("", text)
 
 
 def to_error(log: str) -> str:
@@ -129,6 +137,14 @@ def holding(jobs: List[dict]) -> List[dict]:
     return [j for j in manual if not j.get("allow_failure")] or manual
 
 
+def may_play(level: int, ref: dict) -> bool:
+    """CI-7: whether I may play a manual job on this branch: GitLab lets a Maintainer, and a Developer where the
+    branch is not protected or Developers may push or merge into it."""
+    if level >= MAINTAINER:
+        return True
+    return level >= DEVELOPER and (not ref.get("protected") or bool(ref.get("developers_can_push") or ref.get("developers_can_merge")))
+
+
 def access(project: dict) -> int:
     perms = project.get("permissions") or {}
     return max(((perms.get(k) or {}).get("access_level") or 0) for k in ("project_access", "group_access"))
@@ -174,12 +190,16 @@ class GitLabCI(Adapter):
     def project_builds(self, conn: dict, project: str, bs: List[str], me: str) -> List[dict]:
         cid = cfgmod.instance_id("gitlab", conn)
         info = self._get(conn, path_project(project)) or {}
-        default, can = info.get("default_branch") or "", access(info) >= DEVELOPER
+        default, level, refs = info.get("default_branch") or "", access(info), {}
         got: List[dict] = []
         # the manual ones first: a pipeline read twice is the first one read (rules.latest), and only they name the job
         for p in [p for p in self._get(conn, path_manual(project)) or [] if ours(p)]:
             jobs = holding(self._get(conn, path_jobs(project, str(p["id"]), "manual")) or [])
-            d = {"kind": "approve", "what": ", ".join(j.get("name") or "" for j in jobs), "can": can and bool(jobs)}
+            ref = p.get("ref") or ""
+            if level >= DEVELOPER and level < MAINTAINER and ref not in refs:  # one read per branch, only where it decides
+                refs[ref] = self._get(conn, path_ref(project, ref)) or {}
+            d = {"kind": "approve", "what": ", ".join(j.get("name") or "" for j in jobs),
+                 "can": may_play(level, refs.get(ref) or {}) and bool(jobs)}
             got.append(to_build(p, cid, project, default, decision=d))
         got += [to_build(p, cid, project, default, me) for p in self._get(conn, path_mine(project, me)) or [] if ours(p)] if me else []
         for br in bs:
@@ -204,7 +224,9 @@ class GitLabCI(Adapter):
         out = [] if conn.get("me") else [path_me()]
         for project, bs in self.places(repos).items():
             out += [path_project(project), path_manual(project)]
-            out += [path_jobs(project, m.rsplit("/", 1)[-1], "manual") for m in manual or [] if m.rsplit("/", 1)[0] == project]
+            mine = [m for m in manual or [] if m.rsplit("/", 1)[0] == project]
+            out += [path_jobs(project, m.rsplit("/", 1)[-1], "manual") for m in mine]
+            out += [path_ref(project, default)] if mine else []  # the demo's manual pipeline is on the default branch
             out += [path_mine(project, me)] if me else []
             out += [path_branch(project, b) for b in bs]
             out += [path_branch(project, default, 2)]

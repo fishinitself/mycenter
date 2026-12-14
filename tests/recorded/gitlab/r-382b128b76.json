@@ -1,0 +1,49 @@
+{
+ "system": "gitlab",
+ "version": "19.6.3",
+ "use": "fix",
+ "request": "/api/v4/projects/acme%2Fplatform%2Finfra/pipelines/{pipeline}/test_report",
+ "answer": {
+  "total_time": 0.0,
+  "total_count": 2,
+  "success_count": 1,
+  "failed_count": 1,
+  "skipped_count": 0,
+  "error_count": 0,
+  "test_suites": [
+   {
+    "name": "test",
+    "total_time": 0.0,
+    "total_count": 2,
+    "success_count": 1,
+    "failed_count": 1,
+    "skipped_count": 0,
+    "error_count": 0,
+    "suite_error": null,
+    "test_cases": [
+     {
+      "status": "failed",
+      "name": "alert_timeout_is_5m",
+      "classname": "alerts.test_rules",
+      "file": null,
+      "execution_time": 0.0,
+      "system_output": "expected 300, got 30",
+      "stack_trace": null,
+      "recent_failures": null
+     },
+     {
+      "status": "success",
+      "name": "ok",
+      "classname": "alerts.test_rules",
+      "file": null,
+      "execution_time": 0.0,
+      "system_output": null,
+      "stack_trace": null,
+      "recent_failures": null
+     }
+    ]
+   }
+  ]
+ },
+ "note": "{pipeline}: the failed pipeline (Fix it) or the one at its manual job; {job}: its job"
+}

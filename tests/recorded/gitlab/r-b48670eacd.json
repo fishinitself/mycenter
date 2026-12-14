@@ -1,0 +1,135 @@
+{
+ "system": "gitlab",
+ "version": "19.6.3",
+ "use": "fix",
+ "request": "/api/v4/projects/acme%2Fplatform%2Finfra/pipelines/{pipeline}/jobs?scope[]=failed&per_page=50",
+ "answer": [
+  {
+   "id": 2,
+   "status": "failed",
+   "stage": "test",
+   "name": "test",
+   "ref": "OPS-81-timeout-alert",
+   "tag": false,
+   "coverage": null,
+   "allow_failure": false,
+   "created_at": "2026-12-14T13:55:02.505Z",
+   "started_at": "2026-12-14T13:55:05.759Z",
+   "finished_at": "2026-12-14T13:55:06.688Z",
+   "erased_at": null,
+   "duration": 0.928593,
+   "queued_duration": 3.026301,
+   "user": {
+    "id": 2,
+    "username": "you",
+    "public_email": null,
+    "name": "You",
+    "state": "active",
+    "locked": false,
+    "avatar_url": "http://localhost/avatar/be7ea4bba84aedacacf79b288825eca262f580948615c97fb59a92442e4a7a3b?s=80&d=identicon",
+    "web_url": "http://localhost/you",
+    "created_at": "2026-12-14T13:54:47.622Z",
+    "bio": "",
+    "location": "",
+    "linkedin": "",
+    "twitter": "",
+    "discord": "",
+    "website_url": "",
+    "github": "",
+    "job_title": "",
+    "pronouns": null,
+    "organization": "",
+    "bot": false,
+    "work_information": null,
+    "followers": 0,
+    "following": 0,
+    "local_time": null
+   },
+   "commit": {
+    "id": "9cd1e6ea1a36296f903a49e9b44386249c947742",
+    "short_id": "9cd1e6ea",
+    "created_at": "2026-12-14T13:55:01.000+00:00",
+    "parent_ids": [
+     "eb418dae735a2894e5e460355a1bf2b7c9fab51b"
+    ],
+    "title": "Tune the timeout alert",
+    "message": "Tune the timeout alert",
+    "author_name": "You",
+    "author_email": "you@acme.example",
+    "authored_date": "2026-12-14T13:55:01.000+00:00",
+    "committer_name": "You",
+    "committer_email": "you@acme.example",
+    "committed_date": "2026-12-14T13:55:01.000+00:00",
+    "trailers": {},
+    "extended_trailers": {},
+    "web_url": "http://localhost/acme/platform/infra/-/commit/9cd1e6ea1a36296f903a49e9b44386249c947742"
+   },
+   "pipeline": {
+    "id": 2,
+    "iid": 2,
+    "project_id": 1,
+    "sha": "9cd1e6ea1a36296f903a49e9b44386249c947742",
+    "ref": "OPS-81-timeout-alert",
+    "status": "failed",
+    "source": "push",
+    "created_at": "2026-12-14T13:55:02.438Z",
+    "updated_at": "2026-12-14T13:55:06.768Z",
+    "web_url": "http://localhost/acme/platform/infra/-/pipelines/2"
+   },
+   "failure_reason": "script_failure",
+   "web_url": "http://localhost/acme/platform/infra/-/jobs/2",
+   "project": {
+    "ci_job_token_scope_enabled": false
+   },
+   "artifacts": [
+    {
+     "file_type": "junit",
+     "size": 180,
+     "filename": "junit.xml.gz",
+     "file_format": "gzip"
+    }
+   ],
+   "runner": {
+    "id": 1,
+    "description": "recording",
+    "ip_address": null,
+    "active": true,
+    "paused": false,
+    "is_shared": true,
+    "runner_type": "instance_type",
+    "name": null,
+    "online": true,
+    "created_by": {
+     "id": 1,
+     "username": "root",
+     "public_email": null,
+     "name": "Administrator",
+     "state": "active",
+     "locked": false,
+     "avatar_url": "http://localhost/avatar/607076852ef1b4a6054af00ef44c10fb6f3f6babe3d85c3dd1d0483b7da109e3?s=80&d=identicon",
+     "web_url": "http://localhost/root"
+    },
+    "created_at": "2026-12-14T13:54:50.230Z",
+    "status": "online",
+    "job_execution_status": "idle"
+   },
+   "runner_manager": {
+    "id": 1,
+    "system_id": "r_1z8PcJkhCUfz",
+    "version": "19.6.2",
+    "revision": "ea3e7b9e",
+    "platform": "linux",
+    "architecture": "arm64",
+    "created_at": "2026-12-14T13:54:50.778Z",
+    "contacted_at": "2026-12-14T13:55:17.691Z",
+    "ip_address": "10.89.0.3",
+    "status": "online",
+    "job_execution_status": "idle"
+   },
+   "artifacts_expire_at": "2027-01-13T13:55:06.544Z",
+   "archived": false,
+   "tag_list": []
+  }
+ ],
+ "note": "{pipeline}: the failed pipeline (Fix it) or the one at its manual job; {job}: its job"
+}

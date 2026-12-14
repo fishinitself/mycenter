@@ -608,8 +608,11 @@ def gl_call(token, path, body=None, method=None, text=False):
     req = urllib.request.Request(GL_BASE + path, method=method or ("POST" if body is not None else "GET"),
                                  data=json.dumps(body).encode() if body is not None else None,
                                  headers={"PRIVATE-TOKEN": token, "Content-Type": "application/json"})
-    with urllib.request.urlopen(req, timeout=60) as r:
-        out = r.read().decode("utf-8", "replace")
+    try:
+        with urllib.request.urlopen(req, timeout=60) as r:
+            out = r.read().decode("utf-8", "replace")
+    except urllib.error.HTTPError as e:
+        sys.exit(f"GitLab {e.code} on {path}: {e.read().decode('utf-8', 'replace')[:300]}")
     return out if text else (json.loads(out) if out.strip() else {})
 
 
@@ -663,25 +666,29 @@ def gl_pipelines(tok, pid, ref):
     return gl_call(tok, f"/api/v4/projects/{pid}/pipelines?ref={urllib.parse.quote(ref, safe='')}&per_page=20")
 
 
-def gl_run(tok, pid, sc):
+def gl_run(root, tok, pid, sc):
     """The scenario's pipelines: the default branch passes, then stops at its manual job; the other branches fail."""
     g = sc["gitlab"]
     main = g["default"]
     settled = lambda ref, n, st: (lambda: (lambda ps: len(ps) >= n and ps[0]["status"] == st and ps)(gl_pipelines(tok, pid, ref)))
-    gl_commit(tok, pid, main, "Add CI", {".gitlab-ci.yml": CI_YML, "README.md": "infra\n"})
+    # the default branch is protected for Maintainers (its first push protects it): root pushes there, "you" to the rest
+    gl_commit(root, pid, main, "Add CI", {".gitlab-ci.yml": CI_YML, "README.md": "infra\n"})
     wait("the default branch's first pipeline", settled(main, 1, "success"), timeout=900, every=10)
     for br, chain in g["pipelines"].items():
         if br != main and chain and chain[0].get("status") == "failed":
             gl_commit(tok, pid, br, "Tune the timeout alert", {"FAIL": "1\n"}, start=main)
             wait(f"{br}'s failed pipeline", settled(br, 1, "failed"), timeout=900, every=10)
-    gl_commit(tok, pid, main, "Deploy", {"DEPLOY": "1\n"})
+    # main stays protected, with Developers allowed to push and merge (as teams often set it): "you" may play its job
+    gl_call(root, f"/api/v4/projects/{pid}/protected_branches/{main}", method="DELETE", text=True)
+    gl_call(root, f"/api/v4/projects/{pid}/protected_branches", {"name": main, "push_access_level": 30, "merge_access_level": 30})
+    gl_commit(root, pid, main, "Deploy", {"DEPLOY": "1\n"})
     wait("the default branch's pipeline at its manual job", settled(main, 2, "manual"), timeout=900, every=10)
     time.sleep(20)  # the test report is parsed after the pipeline ends
 
 
 def gl_scrub(x):
-    """The server's own address only (as localhost)."""
-    return re.sub(r"https?://[^/\"\s]+", "http://localhost", x)
+    """The server's own address only (as localhost); the installation's administrator as admin@acme.example."""
+    return re.sub(r"gitlab_admin_\w+@example\.com", "admin@acme.example", re.sub(r"https?://[^/\"\s]+", "http://localhost", x))
 
 
 def record_gitlab(tok, pid, sc, check):
@@ -745,7 +752,7 @@ def gitlab(keep, check):
         wait("GitLab to start", up, timeout=1500, every=15)
         root = gl_root_token()
         pid, tok = gl_world(root, sc)
-        gl_run(tok, pid, sc)
+        gl_run(root, tok, pid, sc)
         record_gitlab(tok, pid, sc, check)
     finally:
         if not keep:

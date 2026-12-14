@@ -310,6 +310,15 @@ class GitLabCI(unittest.TestCase):
         f = next(b for b in got["builds"] if b["id"] == "7")
         self.assertEqual((f["started_by"], rules.verdict(f, ME, ["OPS-1-fix"])["turn"]), ("you", "mine"))  # CI-5, CI-6
 
+    def test_a_protected_branch_lets_a_developer_play_only_where_they_may_push_or_merge(self):  # CI-7
+        ref = f"repository/branches/main"
+        locked = {ref: {"protected": True, "developers_can_push": False, "developers_can_merge": False}}
+        pick = lambda got: next(b for b in got["builds"] if b["id"] == "9")["decision"]["can"]
+        self.assertFalse(pick(self.feed(self.answers(locked))), "GitLab refuses: not offered")
+        self.assertTrue(pick(self.feed(self.answers({ref: {"protected": True, "developers_can_merge": True}}))))
+        self.assertTrue(pick(self.feed(self.answers(locked, access=40))), "a Maintainer may")
+        self.assertTrue(gitlab.may_play(30, {"protected": False}))
+
     def test_one_project_i_cannot_read_is_not_all(self):  # SRC-10
         from unittest import mock
         from mycenter.services import connections
