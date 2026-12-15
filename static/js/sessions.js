@@ -114,12 +114,16 @@ function feedBlock(s, lines) {
   const e = s.entry || {}, turns = feedTurns(e), last = w => turns.map(x => x.who).lastIndexOf(w);
   const iy = last("you"), ic = last("claude"), said = ic > iy;  // Claude has spoken since my last words
   const perm = (s.label || {}).code === "permission";
-  const olds = turns.filter((_, i) => i !== iy && i !== ic).filter((x, i, a) => i < a.length);
+  // before my last words: the turns before (and Claude's words just before mine: "prev"); after them, while Claude
+  // works or when it is done, its earlier words of this turn, the newest last: the turn's live feed (#208)
+  const olds = turns.filter((_, i) => i !== ic && (iy < 0 || i < iy));
+  const progress = said && iy >= 0 ? turns.slice(iy + 1, ic) : [];
   const you = iy >= 0 ? el("div", {class: "you multi fd-you"}, el("span", {class: "lbl", text: t("youLbl")}), el("span", {class: "you-t", text: plain(turns[iy].text).slice(0, 1200)})) : null;
   // Claude's words before my last ones (a turn that has just begun): above "You", faded, as the terminal has them
   const prev = !said && ic >= 0 ? el("div", {class: "prev-turn fd-c md fd-prev"}, md(clean(turns[ic].text))) : null;
   const now = said || s.lane === "busy" || perm || iy < 0 ? nowBlock(s, lines) : null;
-  return el("div", {class: "feed"}, el("div", {class: "fd-old"}, ...olds.map(x => fdItem(x))), prev, you, now);
+  return el("div", {class: "feed"}, el("div", {class: "fd-old"}, ...olds.map(x => fdItem(x))), prev, you,
+    progress.length ? el("div", {class: "fd-old fd-turn"}, ...progress.map(x => fdItem(x))) : null, now);
 }
 function propsLine(s, name) {
   const e = s.entry || {}, bits = [el("span", {text: s.short})];

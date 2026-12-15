@@ -26,10 +26,10 @@ def key_re():
 def index_version():
     """The index is rebuilt when the extraction rules change (version bump or the config they depend on)."""
     c = config()
-    return json.dumps([12, issuekeys.effective_prefixes(), sorted(issuekeys.ignored()), (cfgmod.source("bitbucket", c) or {}).get("url"), [tc.get("url") for tc in cfgmod.sources("teamcity", c)]])
+    return json.dumps([13, issuekeys.effective_prefixes(), sorted(issuekeys.ignored()), (cfgmod.source("bitbucket", c) or {}).get("url"), [tc.get("url") for tc in cfgmod.sources("teamcity", c)]])
 
 
-TURNS, TURN_HEAD, TURN_TAIL = 10, 300, 300  # CARD-34: the dialogue's tail on a card: its last lines, each cut short
+TURNS, TURN_HEAD, TURN_TAIL = 16, 300, 300  # CARD-34: the dialogue's tail on a card: its last lines, each cut short
 SEARCH_CAP = 40_000  # chars of user prompts kept per session for search
 
 # M-1: a write to an issue in a tracker's REST API (Jira, Service Desk): the issue itself, or its comments, transitions, ...
@@ -127,12 +127,17 @@ class Entry:
         self.turns = self.turns or []  # CARD-34: the dialogue's tail, [{who: you|claude, text, ts}], oldest first
 
     def _turn(self, who, text, ts):
-        """CARD-34: one line of the dialogue; Claude's words of one turn are one item (its newest words)."""
+        """CARD-34: one line of the dialogue; each of Claude's words in a turn is a line of its own (a live feed of the
+        turn). The tail keeps TURNS lines and my last words among them, however long Claude's turn after them is."""
         item = {"who": who, "text": clip_text(text, TURN_HEAD, TURN_TAIL), "ts": ts}
-        if who == "claude" and self.turns and self.turns[-1]["who"] == "claude":
-            self.turns[-1] = item
-        else:
-            self.turns = (self.turns + [item])[-TURNS:]
+        turns = self.turns + [item]
+        if len(turns) > TURNS:
+            mine = max((i for i, t in enumerate(turns) if t["who"] == "you"), default=-1)
+            tail = turns[-TURNS:]
+            if 0 <= mine < len(turns) - TURNS:  # my last words would go: they stay, the oldest of Claude's after them go
+                tail = [turns[mine]] + turns[-(TURNS - 1):]
+            turns = tail
+        self.turns = turns
 
     def to_dict(self):
         return {f: getattr(self, f) for f in self.FIELDS}

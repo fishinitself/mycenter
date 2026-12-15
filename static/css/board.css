@@ -1673,6 +1673,9 @@ a.rs-title:hover { text-decoration: underline; }
 .card > .feed > .fd-old { flex: 1 1 0; min-height: 0; overflow: hidden; display: flex; flex-direction: column; justify-content: flex-end; gap: 4px;
   -webkit-mask-image: linear-gradient(transparent, #000 18px); mask-image: linear-gradient(transparent, #000 18px); }
 .card > .feed > .fd-old:empty { display: none; }
+/* #208: the running turn's earlier words, between "You" and Claude's last: their own height while it fits, cut at the
+   top before the turns before them lose their room (those only take what is left) */
+.card > .feed > .fd-old.fd-turn { flex: 0 1 auto; }
 .card > .feed.fits > .fd-old { flex: none; -webkit-mask-image: none; mask-image: none; }
 .fd-old > .fd-i { flex: none; font-size: 12px; line-height: 17px; color: var(--muted); display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; word-break: break-word; }
 .fd-old > .fd-u { color: color-mix(in srgb, var(--fg) 62%, transparent); }

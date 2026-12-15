@@ -509,6 +509,36 @@
      "you": "OPS-81: page us when gateway timeouts pass 2% for 5 minutes. Use the new payment_gateway_timeouts_total metric. Same style as the alerts from OPS-70."
     },
     {
+     "at": "-1h04m",
+     "claude": "Reading the OPS-70 alerts to follow their style: rate over a window, a warning tier below the page.",
+     "tools": [
+      [
+       "Read",
+       "alerts/payments.yml"
+      ]
+     ]
+    },
+    {
+     "at": "-55m",
+     "claude": "The metric `payment_gateway_timeouts_total` is a counter per gateway: the rule divides it by all gateway calls.",
+     "tools": [
+      [
+       "Grep",
+       "payment_gateway_timeouts_total"
+      ]
+     ]
+    },
+    {
+     "at": "-42m",
+     "claude": "Drafted the rule; the test for the 1% warning fails on a rounding of the rate, fixing it.",
+     "tools": [
+      [
+       "Bash",
+       "make test-alerts"
+      ]
+     ]
+    },
+    {
      "at": "-30m",
      "claude": "Wrote the rule: the timeout rate over 5 minutes, paging above 2% and a warning above 1%. Added tests for both, and a link to the runbook's 'Gateway timeouts' section.",
      "tools": [
