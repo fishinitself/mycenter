@@ -1246,6 +1246,8 @@ PANE-8. The cards come in three sizes (small, big, huge) and the list in three d
         − and + beside the switch (and the keys − and +) step through them, and are off at the ends and in the views
         that have no size (fill the screen, the map). The cards' button (one icon for every size) comes back to the
         size last used; the browser keeps both. In a row too narrow for the switch (PANE-7), − and + are in its menu.
+        A size is the cards' least width, not a column's: when fewer cards are open than the row has room for, they
+        share the row's width (one session's card takes all of it), and the board leaves no empty columns beside them.
 PANE-9. The search box narrows Sessions, Tasks, the Radar, Recaps and the archive by one rule: a thing is found when its
         text holds all the words; the headings of these panes carry the search's mark meanwhile ("Your turn" is not
         narrowed). An issue's key, a pull request's link or repo#12 names one thing: what is exactly it comes first in
@@ -1339,7 +1341,8 @@ SEC-14. What the board does not protect against: a computer used by several peop
 DEMO-1. `bin/demo.py` runs the board on a made-up world, beside the user's board and apart from it: its own data
         directory, its own Claude home (`MYCENTER_CLAUDE_HOME`), its own port (7790 by default). The user's board,
         sessions and sources are not touched.
-DEMO-2. The world comes from one scenario file, `demo/scenario.json`: the sessions, live and closed, with their
+DEMO-2. The world comes from one scenario file, `demo/scenario.json` (`--live N` keeps only its first N live sessions
+        open, the rest closed: the board with few sessions): the sessions, live and closed, with their
         conversations, branches, pull requests and recaps; times are relative to now, so the world always looks fresh.
         Its people, companies, issues and repositories are made up.
 DEMO-3. A live session of the demo is a stand-in process with no terminal: the board sees it live, and nothing the

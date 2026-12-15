@@ -6,7 +6,7 @@
 It builds the world of demo/scenario.json in DIR (by default ~/.mycenter-demo, made anew each run), starts a
 stand-in process for each live session and the board on them, prints the page's address, and stops it all on Ctrl+C.
 Your board, its data, your sessions and your sources are not touched."""
-import argparse, json, os, shutil, signal, socket, subprocess, sys, time
+import argparse, json, os, shutil, signal, socket, subprocess, sys, tempfile, time
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
@@ -22,6 +22,7 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("--port", type=int, default=7790)
     ap.add_argument("--dir", default=os.path.join(os.path.expanduser("~"), ".mycenter-demo"))
+    ap.add_argument("--live", type=int, help="keep only the first N live sessions open, the rest in the archive: the board with few sessions")
     a = ap.parse_args()
     if not free(a.port):
         sys.exit(f"port {a.port} is taken: --port another")
@@ -38,19 +39,24 @@ def main():
     signal.signal(signal.SIGINT, stop)
     signal.signal(signal.SIGTERM, stop)
     with open(demo.SCENARIO, encoding="utf-8") as f:
-        live = [s["id"] for s in json.load(f)["sessions"] if s.get("live")]
+        sc = json.load(f)
+    if a.live is not None:  # DEMO-2: the same world, fewer of its sessions open
+        for s in [s for s in sc["sessions"] if s.get("live")][a.live:]:
+            s["live"] = False
+    scenario = os.path.join(tempfile.mkdtemp(prefix="mycenter-demo-"), "scenario.json")
+    with open(scenario, "w", encoding="utf-8") as f:
+        json.dump(sc, f)
+    live = [s["id"] for s in sc["sessions"] if s.get("live")]
     pids = {}
     for sid in live:
         p = demo.stand_in()
         procs.append(p)
         pids[sid] = p.pid
     now = time.time()
-    with open(demo.SCENARIO, encoding="utf-8") as f:
-        sc = json.load(f)
     if not free(a.port + 1):
         sys.exit(f"port {a.port + 1} (the demo's sources) is taken: --port another")
     _, mock = demo_mock.serve(sc, now, a.port + 1)  # DEMO-6: Jira, Bitbucket and the calendar of the world
-    w = demo.build(a.dir, pids, now=now, mock=mock)
+    w = demo.build(a.dir, pids, scenario=scenario, now=now, mock=mock)
     env = {**os.environ, "MYCENTER_HOME": w["data"], "MYCENTER_CLAUDE_HOME": w["claude"], "MYCENTER_PORT": str(a.port),
            "MYCENTER_SLACK_API": mock + "/slack/api/", "MYCENTER_LINEAR_API": mock + "/linear/graphql",  # DEMO-10
            "MYCENTER_CLAUDE_CLI": os.path.join(a.dir, "bin", "claude")}  # DEMO-4: no model is asked

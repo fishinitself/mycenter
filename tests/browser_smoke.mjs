@@ -877,6 +877,23 @@ try {
     probe.remove(); pickView("fit"); out.push(document.querySelector(".vzoom").classList.contains("off"));
     setView(v0); return out.join(); })()`, "view size");
   if (zoom !== "huge,huge,true,small,true,true,false,small,l,l,true,s,true,true") errors.push("view size (PANE-8): " + zoom);
+  // PANE-8 (#196): a size is the cards' least width: one card takes the row, two share it, in every size of the cards
+  const share = await ev(`(async () => {
+    const v0 = VIEW, box = $("lSess"), out = [], pad = () => parseFloat(getComputedStyle(box).paddingLeft) + parseFloat(getComputedStyle(box).paddingRight);
+    for (const v of ["small", "big", "huge"]) {
+      setView(v); await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));  // the view draws the cards anew
+      const others = [...box.children]; others.forEach(c => c.style.display = "none");
+      const probes = [0, 1].map(i => el("div", {class: "card v-" + v, text: "probe " + i})); box.append(...probes);
+      const wide = box.clientWidth - pad(), gap = parseFloat(getComputedStyle(box).columnGap) || 0;
+      probes[1].style.display = "none"; const one = probes[0].getBoundingClientRect().width;
+      probes[1].style.display = ""; const two = probes[0].getBoundingClientRect().width + probes[1].getBoundingClientRect().width + gap;
+      const row = probes[0].getBoundingClientRect().top === probes[1].getBoundingClientRect().top;
+      if (Math.abs(one - wide) > 2) out.push(v + ": one card " + Math.round(one) + " of " + Math.round(wide));
+      if (row && Math.abs(two - wide) > 2) out.push(v + ": two cards " + Math.round(two) + " of " + Math.round(wide));
+      probes.forEach(p => p.remove()); others.forEach(c => c.style.display = "");
+    }
+    setView(v0); return out.join("; ") || "ok"; })()`, "cards share the row");
+  if (share !== "ok") errors.push("cards share the row (PANE-8, #196): " + share);
   // S-16: a Radar row that resumes a session takes one click: more clicks while it is on its way resume nothing more
   const once = await ev(`(async () => {
     let n = 0; const o = {key: "ABC-7", title: "T", at: 1, rk: "f:x:7", m: {ask: () => { n++; return new Promise(r => setTimeout(r, 300)); }}};
