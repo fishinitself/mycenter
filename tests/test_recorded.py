@@ -1,7 +1,7 @@
 """DEMO-12: the demo answers as the real systems do. Real answers are recorded in tests/recorded/<system>/ by
 bin/record.py; here the board's parser runs on them, and the demo's stand-in's answer to the same request is checked
 against them: no field the real one lacks, the same types, only states the real one has."""
-import glob, json, os, re, unittest, urllib.parse
+import glob, json, os, re, unittest, urllib.error, urllib.parse
 
 from home import ROOT, TMP  # noqa: F401  first: the test home, before mycenter reads it
 from mycenter.board import demo, demo_cli
@@ -960,6 +960,49 @@ class JiraCloud(unittest.TestCase):
         self.assertTrue(got.get("items") if isinstance(got, dict) else got, got)
         self.assertEqual(errors, [])
         self.assertTrue(me.startswith("557058:"), "a person on Cloud is an accountId")
+
+
+class Bitbucket11(unittest.TestCase):
+    """#226 on a real Bitbucket 11 (bin/record.py bitbucket-11, its latest image): Basic authentication is off from the
+    start; the board's check signs in with an HTTP access token (Bearer), learns who it is from X-AUSERNAME, and with a
+    user and password says the server wants a token."""
+
+    def replay(self):
+        import email.message, io
+        from unittest import mock
+        recs = [r for _, r in load("bitbucket-11")]
+        self.assertTrue(recs, "no recordings: run bin/record.py bitbucket-11")
+
+        def urlopen(req, *a, **k):
+            auth = (req.headers.get("Authorization") or "").split(" ")[0]
+            path = req.full_url.split("://", 1)[1].split("/", 1)[1]
+            r = next((x for x in recs if x["request"] == "/" + path and x["auth"] == auth), None)
+            self.assertIsNotNone(r, (path, auth))
+            h = email.message.Message()
+            if r["user"]:
+                h["X-AUSERNAME"] = r["user"]
+            body = json.dumps(r["answer"]).encode()
+            if r["status"] >= 400:
+                raise urllib.error.HTTPError(req.full_url, r["status"], "", h, io.BytesIO(body))
+            resp = mock.MagicMock()
+            resp.__enter__.return_value = resp
+            resp.headers, resp.status = h, r["status"]
+            resp.read.return_value = body
+            resp.__iter__ = lambda _: iter([body])
+            return resp
+        return mock.patch("urllib.request.urlopen", urlopen)
+
+    def test_a_token_signs_in_and_basic_is_told_to_take_one(self):
+        import urllib.error  # noqa: F401  the replay raises it
+        from unittest import mock
+        from mycenter.services import connections
+        with self.replay(), mock.patch.dict(os.environ, {"BB_TOKEN": "recorded"}):
+            ok = connections.bitbucket.test({"url": "http://localhost:7990", "token": "$BB_TOKEN"})
+            no = connections.bitbucket.test({"url": "http://localhost:7990", "user": "admin", "password": "recorded"})
+        self.assertEqual(ok, {"ok": True, "detail": "Bitbucket 11.0.0 · admin"})
+        self.assertFalse(no["ok"])
+        self.assertIn("Basic Authentication has been disabled", no["detail"])
+        self.assertIn("HTTP access token", no["detail"])
 
 
 class GitHubObjects(unittest.TestCase):

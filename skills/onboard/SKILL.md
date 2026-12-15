@@ -80,7 +80,7 @@ switch them on with the board's tools: `github_prs_read` for the `version`, `git
 `github_prs_read` with `since` its `saved_at`. Offer Bitbucket only when discover saw a Bitbucket host or the user names one.
 
 - **GitHub**: through `gh` (`gh auth status`). Nothing to store. Its Actions come to the Radar by themselves (my failed runs and deployments waiting for my approval, in my sessions' repositories): say so, and that `"actions": false` switches it off.
-- **Bitbucket** (Server/Data Center): the login and a personal access token (Profile → Manage account → HTTP access tokens; read is enough), stored by the user under a keychain name. Then `bitbucket_prs_preview` with `url`, `user` and `password_ref` (it checks them and counts the PRs), and `bitbucket_prs_apply` with the same and `on` true.
+- **Bitbucket** (Server/Data Center): an HTTP access token (Profile → Manage account → HTTP access tokens; read is enough), stored by the user under a keychain name. Then `bitbucket_prs_preview` with `url` and `token_ref` (it checks them, says who the token is and counts the PRs), and `bitbucket_prs_apply` with the same and `on` true. Bitbucket 10+ takes only a token; `user` and `password_ref` are for older servers.
 - **GitLab** (`schema gitlab`): its merge requests come with the same source as its CI (see Optional CI): mine and those I review, on the Radar and the sessions' cards. Gerrit and Azure DevOps are not supported. Say so if the user names one.
 
 Then switch on PRs (`schema prs`). The user's own PRs that wait for them and review requests go to the Radar; each PR also shows on its session's card.

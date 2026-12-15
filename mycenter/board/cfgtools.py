@@ -41,8 +41,12 @@ BB_FIELDS = {
     "url": {"type": "string", "description": "The Bitbucket Server/Data Center address, e.g. https://bitbucket.example.com"},
     "user": {"type": "string", "description": "The login, or an environment $VARIABLE that holds it."},
     "password_ref": {"type": "string", "pattern": REF,
-                     "description": "Where the personal access token is: keychain:NAME (the user stores it with one command "
-                                    "outside the chat) or $VARIABLE. Never the token itself."},
+                     "description": "Where the password (or a token used as one) is: keychain:NAME (the user stores it with one "
+                                    "command outside the chat) or $VARIABLE. Never the value itself. Older servers only."},
+    "token_ref": {"type": "string", "pattern": REF,
+                  "description": "Where the HTTP access token is (keychain:NAME or $VARIABLE, never the token): the board signs in "
+                                 "with it as Bearer, which Bitbucket 10+ requires (Basic authentication is off there); with it "
+                                 "the user is not needed. Prefer it."},
 }
 
 
@@ -1036,7 +1040,7 @@ def workspace_apply(a):
 # ---------------------------------------------------------------- Bitbucket
 
 def _bb_conn_patch(a):
-    m = {"url": "url", "user": "user", "password_ref": "password"}
+    m = {"url": "url", "user": "user", "password_ref": "password", "token_ref": "token"}
     return {m[k]: a[k].rstrip("/") if k == "url" else a[k] for k in m if k in a}
 
 
@@ -1075,10 +1079,10 @@ def bb_read(a):
     cfg = config.user_config()
     bb, prs = cfg.get("bitbucket") if isinstance(cfg.get("bitbucket"), dict) else None, cfg.get("prs")
     st = feed.status(a.get("since")).get("prs") or {}
-    pw = (bb or {}).get("password")
+    pw, tok = (bb or {}).get("password"), (bb or {}).get("token")
+    ref = lambda v: v if isinstance(v, str) and re.search(REF, v) else ("a value kept in config.json: offer to move it to keychain:NAME" if v else None)
     return {"version": confgate.version(cfg),
-            "connection": {"url": (bb or {}).get("url"), "user": (bb or {}).get("user"),
-                           "password_ref": pw if isinstance(pw, str) and re.search(REF, pw) else ("a value kept in config.json: offer to move it to keychain:NAME" if pw else None)} if bb else None,
+            "connection": {"url": (bb or {}).get("url"), "user": (bb or {}).get("user"), "password_ref": ref(pw), "token_ref": ref(tok)} if bb else None,
             "on": bool(bb and bb.get("url") and prsmod.enabled() and not (isinstance(prs, dict) and prs.get("bitbucket") is False)),
             "prs_section": "absent" if "prs" not in cfg else "off" if prs in (None, False) else "on",
             "status": {k: st.get(k) for k in ("enabled", "errors", "polled", "fresh") if k in st}}

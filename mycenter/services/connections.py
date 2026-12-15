@@ -96,9 +96,40 @@ class Bitbucket(Connection):
             start = d.get("nextPageStart", start + 100)
         return out
 
+    def whoami(self, conf=None, timeout=20):
+        """The login the server signed in (Bitbucket names it in the X-AUSERNAME header of every answer): who I am
+        when the connection signs in with a token and names no user (#226). A refusal raises with Bitbucket's words."""
+        conf = conf or self.conf()
+        req = urllib.request.Request(conf["url"].rstrip("/") + "/rest/api/1.0/dashboard/pull-requests?limit=1",
+                                     headers={**config.auth_header(conf), "Accept": "application/json"})
+        try:
+            with urllib.request.urlopen(req, timeout=timeout) as r:
+                return r.headers.get("X-AUSERNAME") or ""
+        except urllib.error.HTTPError as e:
+            raise self.refusal(e, conf) from None
+
+    @staticmethod
+    def refusal(e, conf):
+        """Bitbucket's refusal in its own words; a server with Basic authentication off (10+) is told to take a token."""
+        body = e.read().decode("utf-8", "replace")
+        try:
+            d = json.loads(body)
+            words = "; ".join(x.get("message") or "" for x in d.get("errors") or []) or d.get("message") or body
+        except ValueError:
+            words = body
+        if e.code in (401, 403) and re.search(r"basic auth", words, re.I) and not conf.get("token"):
+            words += " (this server takes an HTTP access token: set the connection's token)"
+        return RuntimeError(f"Bitbucket {e.code}: {words[:240]}")
+
     def check(self, conf):
-        d = self.get("/rest/api/1.0/application-properties", timeout=20, conf=conf)
-        return {"ok": True, "detail": "Bitbucket " + d.get("version", "")}
+        try:
+            d = self.get("/rest/api/1.0/application-properties", timeout=20, conf=conf)
+        except urllib.error.HTTPError as e:  # Bitbucket 11 refuses Basic before anything else
+            raise self.refusal(e, conf) from None
+        who = self.whoami(conf)  # the server's version needs no login: this one does
+        if not who:
+            return {"ok": False, "detail": "Bitbucket " + d.get("version", "") + ": not signed in (a token, or user and password)"}
+        return {"ok": True, "detail": "Bitbucket " + d.get("version", "") + " · " + who}
 
     def open_prs(self, conf, role):
         """How many open PRs the login has in a role (AUTHOR, REVIEWER), up to 100 ("100+"): a check of the login itself,

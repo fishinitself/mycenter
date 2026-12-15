@@ -158,7 +158,12 @@
     "password_ref": {
      "type": "string",
      "pattern": "^(keychain:[^\\s]+|\\$[A-Za-z_][A-Za-z0-9_]*)$",
-     "description": "Where the personal access token is: keychain:NAME (the user stores it with one command outside the chat) or $VARIABLE. Never the token itself."
+     "description": "Where the password (or a token used as one) is: keychain:NAME (the user stores it with one command outside the chat) or $VARIABLE. Never the value itself. Older servers only."
+    },
+    "token_ref": {
+     "type": "string",
+     "pattern": "^(keychain:[^\\s]+|\\$[A-Za-z_][A-Za-z0-9_]*)$",
+     "description": "Where the HTTP access token is (keychain:NAME or $VARIABLE, never the token): the board signs in with it as Bearer, which Bitbucket 10+ requires (Basic authentication is off there); with it the user is not needed. Prefer it."
     }
    },
    "required": [],
@@ -186,7 +191,12 @@
     "password_ref": {
      "type": "string",
      "pattern": "^(keychain:[^\\s]+|\\$[A-Za-z_][A-Za-z0-9_]*)$",
-     "description": "Where the personal access token is: keychain:NAME (the user stores it with one command outside the chat) or $VARIABLE. Never the token itself."
+     "description": "Where the password (or a token used as one) is: keychain:NAME (the user stores it with one command outside the chat) or $VARIABLE. Never the value itself. Older servers only."
+    },
+    "token_ref": {
+     "type": "string",
+     "pattern": "^(keychain:[^\\s]+|\\$[A-Za-z_][A-Za-z0-9_]*)$",
+     "description": "Where the HTTP access token is (keychain:NAME or $VARIABLE, never the token): the board signs in with it as Bearer, which Bitbucket 10+ requires (Basic authentication is off there); with it the user is not needed. Prefer it."
     },
     "base_version": {
      "type": "string",
