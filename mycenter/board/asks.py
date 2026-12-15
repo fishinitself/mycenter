@@ -268,7 +268,7 @@ def pr_ask(b, lang):
     return ask_route(pr["sessions"], text, b.get("sid")) or pr_session(b, lang)
 
 
-HOSTS = {"GH": "gh", "BB": "bb", "GL": "gl"}  # a pull request's platform as the repository's host (links.repo_of)
+HOSTS = {"GH": "gh", "BB": "bb", "GL": "gl", "GT": "gt"}  # a pull request's platform as the repository's host (links.repo_of)
 
 
 def pr_by_link(url):
@@ -279,8 +279,8 @@ def pr_by_link(url):
     if not m:
         m, src = re.search(r"/projects/([^/]+)/repos/([^/]+)/pull-requests/(\d+)", url or ""), "BB"
     gl = workspace.repo_of_url(url) if not m else None
-    if gl and gl.get("host") == "gl":
-        m, src = [None, gl["owner"], gl["repo"], str(gl["number"])], "GL"
+    if gl and gl.get("host") in ("gl", "gt"):
+        m, src = [None, gl["owner"], gl["repo"], str(gl["number"])], gl["host"].upper()
     if not m:
         return None
     project, repo, n = m[1], m[2], int(m[3])
@@ -290,7 +290,7 @@ def pr_by_link(url):
         one = {}
     title = one.get("title") or f"{repo}#{n}"
     return {"key": f"{src.lower()}:{project}/{repo}#{n}", "src": src, "project": project, "repo": repo, "id": n, "url": url,
-            **({"path": f"{project}/{repo}", "base": gl["base"]} if src == "GL" else {}),
+            **({"path": f"{project}/{repo}", "base": gl["base"]} if src in ("GL", "GT") else {}),
             "title": title, "branch": one.get("branch"), "author": one.get("author"), "role": "author",
             "keys": list(dict.fromkeys(issuekeys.key_re().findall(title + " " + (one.get("branch") or ""))))}
 

@@ -369,6 +369,7 @@ As of 0.5.1.
 | TeamCity: through the `teamcity` CLI, one or several servers | builds of a session's branch, grouped in chains | session cards, build links in transcripts |
 | Jenkins: REST with a user's API token, the jobs it names | builds | radar |
 | GitLab: gitlab.com or self-managed, REST with a token | merge requests (with their pipelines), CI pipelines of the sessions' projects | radar, sessions |
+| Gitea, Forgejo, Codeberg: REST with a token | pull requests (with their commit statuses) | radar, sessions |
 | Exchange | mail, meetings | radar, session context |
 | Gmail | mail | radar, session context |
 | iCal | meetings | radar |
@@ -412,7 +413,7 @@ CONV-8. `ask_patterns` are a setting of a source or a list: on by default for is
 
 ## Pull requests: what waits for me
 
-Applies to Bitbucket, GitHub and GitLab (its merge requests are pull requests here). PR-1..PR-3 are CONV-1..CONV-3
+Applies to Bitbucket, GitHub, GitLab (its merge requests are pull requests here) and Gitea (Forgejo, Codeberg). PR-1..PR-3 are CONV-1..CONV-3
 for pull requests. The platform decides what blocks the merge (approvals, required checks, conflicts);
 these rules decide which conversations wait for my answer.
 
@@ -424,6 +425,8 @@ these rules decide which conversations wait for my answer.
 - Given a reviewer's general comment (not on a line of code), the same holds: it is a conversation like a thread.
   On GitHub, every comment by others after my last general comment counts. On GitLab a thread is a discussion (on a
   line of code or not), resolved when GitLab says so, and the comments that start no thread count as GitHub's do.
+  On Gitea a thread is the review comments on one line of one file, resolved when Gitea says so, and the comments of
+  the conversation count as GitHub's do.
 
 ### PR-2. Resolved and acknowledged conversations do not wait
 
@@ -451,6 +454,8 @@ these rules decide which conversations wait for my answer.
 - Given commits pushed after that, it waits for the reviewer instead ("re-review: name").
 - Given GitLab, a reviewer's verdict (approved, changes requested, approval taken back) and a push are its notes of
   the merge request, with their times.
+- Given Gitea, a reviewer's verdict is their newest review that approves or asks changes; one Gitea marks stale (given
+  before a push) or dismissed does not stand.
 
 ### PR-6. Red checks wait for me
 
@@ -474,12 +479,14 @@ status checks.
 - Given GitHub, the pull requests I review are those my review is requested in and those I already reviewed.
 - Given GitLab, they are the merge requests I am a reviewer of. What blocks the merge is GitLab's own word for it
   (its detailed merge status: approvals, a failed or running pipeline, unresolved threads, a conflict, a rebase).
+- Given Gitea, as GitHub: those my review is requested in and those I already reviewed. What blocks the merge is a
+  conflict and a failed commit status.
 
 ### PR-8. A pull request's news is what others did in it
 
 - Given a pull request, its time of news (what "seen" and "in work" (REC-7) are measured against) is the newest of its
   own update time and what someone else did in it: a comment or a reply, a review or an approval, a push.
-- Given GitLab, its update time moves with every comment, review and push.
+- Given GitLab or Gitea, its update time moves with every comment, review and push.
 - Given Bitbucket, whose update time moves only with pushes, that is read from the pull request's activity; the
   activity is read again when the pull request changes and at least every five minutes, since a comment or a second
   review with the same verdict does not change it.

@@ -1,0 +1,8 @@
+{
+ "system": "gitea",
+ "request": "/api/v1/version",
+ "answer": {
+  "version": "28.4.0"
+ },
+ "version": "28.4.0"
+}

@@ -272,7 +272,7 @@ BUILD_FIX = {  # CI-11: Fix it's first message; the parts below are left out whe
                    "το branch. Μην ξεκινάς builds και μην κάνεις push χωρίς το ΟΚ μου.",
            "jobs": "Jobs που απέτυχαν:", "problems": "Προβλήματα:", "tests": "Τεστ που απέτυχαν:", "log": "Το τέλος του log:"},
 }
-CI_NAME = {"teamcity": "TeamCity", "github": "GitHub Actions", "gitlab": "GitLab CI", "jenkins": "Jenkins"}
+CI_NAME = {"teamcity": "TeamCity", "github": "GitHub Actions", "gitlab": "GitLab CI", "jenkins": "Jenkins", "gitea": "Gitea Actions"}
 
 
 def build_fix(lang, item, d):

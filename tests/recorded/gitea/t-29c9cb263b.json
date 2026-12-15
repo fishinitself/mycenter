@@ -1,0 +1,48 @@
+{
+ "system": "gitea",
+ "request": "/api/v1/repos/acme/handbook/pulls/1/reviews?limit=50",
+ "answer": [
+  {
+   "id": 1,
+   "user": {
+    "id": 2,
+    "login": "aiko",
+    "type": "User",
+    "login_name": "",
+    "source_id": 0,
+    "full_name": "Aiko Tanaka",
+    "email": "aiko@acme.example",
+    "avatar_url": "http://localhost:3000/avatars/5137816160592bc2341622187f24397dfb62f57996419c256ee85a2a60d7fce0",
+    "html_url": "http://localhost:3000/aiko",
+    "language": "",
+    "is_admin": false,
+    "last_login": "0001-01-01T00:00:00Z",
+    "created": "2026-12-15T16:26:33Z",
+    "restricted": false,
+    "active": false,
+    "prohibit_login": false,
+    "location": "",
+    "website": "",
+    "description": "",
+    "visibility": "public",
+    "followers_count": 0,
+    "following_count": 0,
+    "starred_repos_count": 0,
+    "username": "aiko"
+   },
+   "team": null,
+   "state": "REQUEST_CHANGES",
+   "body": "Two things before it goes in.",
+   "commit_id": "65062e99ac1f35ef60a975ab78d0c54c919a4a61",
+   "stale": false,
+   "official": true,
+   "dismissed": false,
+   "comments_count": 1,
+   "submitted_at": "2026-12-15T16:26:34Z",
+   "updated_at": "2026-12-15T16:26:34Z",
+   "html_url": "http://localhost:3000/acme/handbook/pulls/1#pullrequestreview-1",
+   "pull_request_url": "http://localhost:3000/acme/handbook/pulls/1"
+  }
+ ],
+ "version": "28.4.0"
+}

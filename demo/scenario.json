@@ -3911,7 +3911,7 @@
  "repos": {
   "payments-api": "{bitbucket}/scm/pay/payments-api.git",
   "ledger-service": "{bitbucket}/scm/led/ledger-service.git",
-  "handbook": "{bitbucket}/scm/doc/handbook.git",
+  "handbook": "{gitea}/acme/handbook.git",
   "mobile-app": "https://github.com/acme/mobile-app.git",
   "payments-sdk": "https://github.com/acme/payments-sdk.git",
   "back-office": "{bitbucket}/scm/pay/back-office.git",
@@ -4129,5 +4129,15 @@
         }
       }
     }
+  },
+  "gitea": {
+    "prs": [
+      {"repo": "acme/handbook", "number": 7, "title": "DOCS-19 Payments runbook", "branch": "DOCS-19-payments-runbook", "author": "you",
+       "created": "-6h", "updated": "-50m", "requested": [], "status": "success",
+       "reviews": [{"who": "aiko", "state": "REQUEST_CHANGES", "at": "-50m", "body": "Two things before it goes in.",
+                    "comments": [{"path": "runbooks/payments.md", "line": 12, "at": "-50m", "text": "Can the 504 alert link to its dashboard?"}]}]},
+      {"repo": "acme/handbook", "number": 8, "title": "DOCS-21 On-call rota for the holidays", "branch": "DOCS-21-holiday-rota", "author": "aiko",
+       "created": "-3h", "updated": "-2h", "requested": ["you"], "status": "pending", "reviews": []}
+    ]
   }
 }

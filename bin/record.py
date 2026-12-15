@@ -1859,9 +1859,153 @@ def bitbucket_11(keep):
             sh("rmi", BB11_IMG, check=False)
 
 
+# ---------------------------------------------------------------- Gitea (#223)
+
+GT_IMG, GT_SRV, GT_PORT = "docker.io/gitea/gitea:latest", "mcrec-gitea", 18086
+GT_BASE = f"http://127.0.0.1:{GT_PORT}"
+GT_OUT = os.path.join(ROOT, "tests", "recorded", "gitea")
+
+
+def gt_call(auth, path, body=None, method=None):
+    """auth: (login, password) or a token."""
+    h = {"Content-Type": "application/json", "Accept": "application/json"}
+    h["Authorization"] = ("Basic " + __import__("base64").b64encode(f"{auth[0]}:{auth[1]}".encode()).decode()) if isinstance(auth, tuple) else "token " + auth
+    req = urllib.request.Request(GT_BASE + path, method=method or ("POST" if body is not None else "GET"),
+                                 data=json.dumps(body).encode() if body is not None else None, headers=h)
+    try:
+        with urllib.request.urlopen(req, timeout=60) as r:
+            out = r.read().decode("utf-8", "replace")
+    except urllib.error.HTTPError as e:
+        raise RuntimeError(f"Gitea {e.code} on {path}: {e.read().decode('utf-8', 'replace')[:300]}") from None
+    return json.loads(out) if out.strip() else {}
+
+
+def gt_down(images=False):
+    sh("rm", "-f", "-v", GT_SRV, check=False)
+    if images:
+        sh("rmi", GT_IMG, check=False)
+
+
+def gt_world(sc, admin):
+    """The scenario's Gitea: its people, the organization's repository, the pull requests with their reviewers asked,
+    their reviews (a change asked on a line) and their head's status. -> {login: password}."""
+    import base64
+    prs = sc["gitea"]["prs"]
+    people = sorted({p["author"] for p in prs} | {x for p in prs for x in p.get("requested", [])} | {r["who"] for p in prs for r in p.get("reviews", [])})
+    pw = {u: hashlib.sha1(os.urandom(16)).hexdigest() for u in people}
+    for u in people:
+        gt_call(admin, "/api/v1/admin/users", {"username": u, "password": pw[u], "email": f"{u}@acme.example", "full_name": sc.get("people", {}).get(u, u),
+                                               "must_change_password": False})
+    for full in sorted({p["repo"] for p in prs}):
+        org, repo = full.split("/")
+        gt_call(admin, "/api/v1/orgs", {"username": org, "visibility": "private"})
+        gt_call(admin, f"/api/v1/orgs/{org}/repos", {"name": repo, "auto_init": True, "default_branch": "main", "private": True})
+        for u in people:
+            gt_call(admin, f"/api/v1/repos/{full}/collaborators/{u}", {"permission": "write"}, method="PUT")
+        for p in [p for p in prs if p["repo"] == full]:
+            me = (p["author"], pw[p["author"]])
+            text = "\n".join(f"{p['title']}: line {k}" for k in range(1, 31)) + "\n"
+            path = next((c["path"] for r in p.get("reviews", []) for c in r.get("comments", [])), p["branch"] + ".md")
+            gt_call(me, f"/api/v1/repos/{full}/contents/{path}", {"content": base64.b64encode(text.encode()).decode(), "message": p["title"],
+                                                                  "branch": "main", "new_branch": p["branch"]})
+            n = gt_call(me, f"/api/v1/repos/{full}/pulls", {"head": p["branch"], "base": "main", "title": p["title"]})["number"]
+            if p.get("requested"):
+                gt_call(me, f"/api/v1/repos/{full}/pulls/{n}/requested_reviewers", {"reviewers": p["requested"]})
+            for r in p.get("reviews", []):
+                gt_call((r["who"], pw[r["who"]]), f"/api/v1/repos/{full}/pulls/{n}/reviews",
+                        {"event": r["state"], "body": r.get("body", ""),
+                         "comments": [{"path": c["path"], "body": c["text"], "new_position": c["line"]} for c in r.get("comments", [])]})
+            sha = gt_call(me, f"/api/v1/repos/{full}/pulls/{n}")["head"]["sha"]
+            gt_call(admin, f"/api/v1/repos/{full}/statuses/{sha}", {"state": p.get("status", "success"), "context": "ci/build",
+                                                                     "description": "Build", "target_url": f"http://localhost:3000/{full}/actions/runs/1"})
+    return pw
+
+
+def gt_board(text):
+    """The server as localhost:3000, and Gitea's own commit addresses (N+login@noreply.<host>) as the people's."""
+    text = re.sub(r"\b\d+\+([\w.-]+)@noreply\.[\w.-]+", r"\1@acme.example", text)
+    return re.sub(r"https?://(?:127\.0\.0\.1|localhost):\d+", "http://localhost:3000", text)
+
+
+def record_gitea(sc, token, check):
+    from unittest import mock
+    from mycenter.rules import turn
+    from mycenter.services import connections
+    from mycenter.sessions import links
+    from mycenter.settings import config as cfgmod
+    from mycenter.sources import objects, prs
+    conf = {"url": GT_BASE, "token": token}
+    calls = {}
+    real = connections.Gitea.get
+
+    def get(self, c, path, timeout=30):
+        out = real(self, c, path, timeout)
+        calls[path] = {"system": "gitea", "request": path, "answer": json.loads(gt_board(json.dumps(out)))}
+        return out
+    tr = turn.Rules.of({})
+    tr.ask = None
+    p0 = next(p for p in sc["gitea"]["prs"] if p["author"] == "you")
+    owner, repo = p0["repo"].split("/")
+    with mock.patch.object(connections.Gitea, "get", get), mock.patch.object(prs, "rules", lambda: {}), \
+            mock.patch.object(cfgmod, "sources", lambda kind, cfg=None: [conf] if kind == "gitea" else []):
+        connections.gitea.check(conf)
+        prs._gt_cache.clear()
+        mine, reviews, errors = prs._poll_gt({}, tr)
+        if errors:
+            sys.exit("; ".join(errors))
+        got = links._prs({"host": "gt", "owner": owner, "repo": repo, "path": p0["repo"], "base": GT_BASE}, p0["branch"])
+        objects.pulls.one(got[0]["url"])
+    version = calls.get("/api/v1/version", {}).get("answer", {}).get("version", "")
+    os.makedirs(GT_OUT, exist_ok=True)
+    diff, names = [], set()
+    for path, rec in calls.items():
+        rec["version"] = version
+        name = "t-" + hashlib.sha1(path.encode()).hexdigest()[:10] + ".json"
+        names.add(name)
+        f = os.path.join(GT_OUT, name)
+        if check:
+            with open(f, encoding="utf-8") as fh:
+                if demo.answer_shape(json.load(fh)["answer"]) != demo.answer_shape(rec["answer"]):
+                    diff.append(path)
+        else:
+            with open(f, "w", encoding="utf-8") as fh:
+                json.dump(rec, fh, indent=1, ensure_ascii=False)
+                fh.write("\n")
+    if not check:
+        for old in set(os.listdir(GT_OUT)) - names:
+            os.remove(os.path.join(GT_OUT, old))
+        print(f"recorded {len(names)} answers into", os.path.relpath(GT_OUT, ROOT), "from Gitea", version)
+    if diff:
+        sys.exit("the real answers changed shape for: " + ", ".join(diff))
+
+
+def gitea(keep, check):
+    with open(os.path.join(ROOT, "demo", "scenario.json"), encoding="utf-8") as f:
+        sc = json.load(f)
+    admin = ("acmeadmin", hashlib.sha1(os.urandom(16)).hexdigest())
+    gt_down()
+    try:
+        sh("run", "-d", "--name", GT_SRV, "-p", f"127.0.0.1:{GT_PORT}:3000", "-e", "GITEA__security__INSTALL_LOCK=true",
+           "-e", "GITEA__database__DB_TYPE=sqlite3", "-e", f"GITEA__server__ROOT_URL=http://localhost:{GT_PORT}/",
+           "-e", "GITEA__picture__DISABLE_GRAVATAR=true", "-e", "GITEA__service__DISABLE_REGISTRATION=true", GT_IMG)
+
+        def up():
+            return json.loads(urllib.request.urlopen(GT_BASE + "/api/v1/version", timeout=10).read())
+        wait("Gitea to start", up, timeout=300, every=3)
+        sh("exec", "-u", "git", GT_SRV, "gitea", "admin", "user", "create", "--admin", "--username", admin[0], "--password", admin[1],
+           "--email", "admin@acme.example", "--must-change-password=false")
+        pw = gt_world(sc, admin)
+        token = gt_call(("you", pw["you"]), "/api/v1/users/you/tokens", {"name": "board", "scopes": ["read:repository", "read:issue", "read:user"]})["sha1"]
+        time.sleep(3)
+        record_gitea(sc, token, check)
+    finally:
+        if not keep:
+            gt_down(images=True)
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    p.add_argument("system", choices=["teamcity", "github", "github-objects", "gitlab", "jenkins", "bitbucket", "jira", "linear-schema", "jira-cloud", "bitbucket-11"])
+    p.add_argument("system", choices=["teamcity", "github", "github-objects", "gitlab", "jenkins", "bitbucket", "jira", "linear-schema", "jira-cloud", "bitbucket-11", "gitea"])
     p.add_argument("--keep", action="store_true", help="leave the containers running")
     p.add_argument("--check", action="store_true", help="compare with the recordings, write nothing")
     p.add_argument("--only", choices=["approve"], help="only the builds that wait for approval (no agents)")
@@ -1885,6 +2029,8 @@ def main():
         return jira_cloud(a.check)
     if a.system == "bitbucket-11":
         return bitbucket_11(a.keep)
+    if a.system == "gitea":
+        return gitea(a.keep, a.check)
     teamcity(a.keep, a.check, a.only == "approve")
 
 

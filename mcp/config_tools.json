@@ -2562,6 +2562,7 @@
      "enum": [
       "bitbucket",
       "exchange",
+      "gitea",
       "github",
       "gitlab",
       "gmail",

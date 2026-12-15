@@ -33,7 +33,7 @@ def repo_of(cwd):
     m = re.search(r"github\.com[:/]([^/]+)/([^/]+?)(?:\.git)?$", url)
     if m:
         info = {"host": "gh", "owner": m[1], "repo": m[2]}
-    info = gitlab_of(url) or info
+    info = gitea_of(url) or gitlab_of(url) or info
     _remote[cwd] = info
     return info
 
@@ -53,7 +53,29 @@ def gitlab_of(url):
     return None
 
 
+def gitea_of(url):
+    """A remote on a configured Gitea or Forgejo (https or ssh) as {'host': 'gt', 'owner', 'repo', 'path', 'base'},
+    else None (#223)."""
+    for gt in cfgmod.sources("gitea"):
+        base = (gt.get("url") or "").rstrip("/")
+        p = urllib.parse.urlsplit(base)
+        if not p.hostname:
+            continue
+        host, root = re.escape(p.hostname), re.escape(p.path.rstrip("/"))
+        m = (re.fullmatch(rf"(?:https?|ssh)://(?:[^@/]+@)?{host}(?::\d+)?{root}/([^/]+)/([^/]+?)(?:\.git)?/?", url or "")
+             or re.fullmatch(rf"[^@/:]+@{host}:([^/]+)/([^/]+?)(?:\.git)?/?", url or ""))
+        if m:
+            return {"host": "gt", "owner": m[1], "repo": m[2], "path": f"{m[1]}/{m[2]}", "base": base}
+    return None
+
+
 def _prs(repo, branch):
+    if repo["host"] == "gt":  # the pull requests of the branch (#223)
+        gt = next((c for c in cfgmod.sources("gitea") if connections.gitea.base(c) == repo["base"]), None)
+        d = connections.gitea.get(gt, connections.Gitea.branch_pulls(repo["owner"], repo["repo"]), timeout=20) if gt else []
+        st = lambda p: "MERGED" if p.get("merged") else "OPEN" if p.get("state") == "open" else "DECLINED"
+        return [{"url": p["html_url"], "label": f"{repo['repo']}#{p['number']}", "state": st(p), "title": p.get("title")}
+                for p in d or [] if (p.get("head") or {}).get("ref") == branch][:10]
     if repo["host"] == "gl":  # the merge requests of the branch (#184)
         gl = next((c for c in cfgmod.sources("gitlab") if connections.gitlab.base(c) == repo["base"]), None)
         d = connections.gitlab.get(gl, connections.GitLab.branch_mrs(repo["path"], branch), timeout=20) if gl else []
@@ -147,6 +169,8 @@ def tc_chains(answer, server):
 
 
 def browse_url(repo, branch):
+    if repo["host"] == "gt":
+        return f"{repo['base']}/{repo['path']}/src/branch/{urllib.parse.quote(branch, safe='/')}"
     if repo["host"] == "gl":
         return f"{repo['base']}/{repo['path']}/-/tree/{urllib.parse.quote(branch, safe='/')}"
     if repo["host"] == "bb":

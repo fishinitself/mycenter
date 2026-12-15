@@ -93,7 +93,9 @@ class Demo(unittest.TestCase):
         prs = self.get("/api/prs")
         self.assertEqual(prs["errors"], [])
         self.assertEqual({p["key"] for p in prs["mine"]}, {"bb:PAY/payments-api#318", "bb:PAY/payments-api#320", "gh:acme/payments-sdk#47",
-                                                       "gl:acme/platform/infra#3"})
+                                                       "gl:acme/platform/infra#3", "gt:acme/handbook#7"})
+        gt = next(p for p in prs["mine"] if p["src"] == "GT")  # #223: Gitea's, a change asked on a line waits for me
+        self.assertEqual((gt["category"], [r["code"] for r in gt["reasons"]][:2]), ("me", ["changes", "threads"]))
         pay412 = lambda s: next(x for x in s["live"] if x["name"].startswith("PAY-412"))
         # a session's links (its branch's PRs and build chains) are read in the background: wait for them
         state = self.wait(lambda s: (pay412(s).get("links") or {}).get("prs") and (pay412(s).get("links") or {}).get("tc"), 90)

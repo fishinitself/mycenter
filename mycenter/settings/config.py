@@ -90,6 +90,7 @@ DEFAULTS = {
     "github": {"cli": "gh"},       # PRs by branch via the gh CLI; null to switch off
     "teamcity": None,              # {url, cli: "teamcity"}
     "gitlab": None,                # [{url, token: "$NAME" | "keychain:NAME"}]
+    "gitea": None,                 # [{url, token: "$NAME" | "keychain:NAME"}]: Gitea, Forgejo, Codeberg
     "jenkins": None,               # [{url, user, token: "$NAME" | "keychain:NAME", jobs: [...]}]
     # new sessions: model/effort/permission_mode passed to claude (null = Claude Code settings / the model's default);
     # picker groups may override the model and the effort with their own "model"/"effort"
@@ -185,7 +186,7 @@ def read_error():
     return _cache["error"]
 
 
-SOURCE_KINDS = ("jira", "bitbucket", "github", "teamcity", "gitlab", "jenkins", "gmail", "exchange", "ical", "slack", "linear")
+SOURCE_KINDS = ("jira", "bitbucket", "github", "teamcity", "gitlab", "gitea", "jenkins", "gmail", "exchange", "ical", "slack", "linear")
 
 
 def sources(kind, cfg=None):
@@ -278,6 +279,9 @@ def pr_re():
     parts = [r"https://github\.com/[^/\s]+/[^/\s]+/pull/\d+"]
     for gl in sources("gitlab"):  # a merge request: <server>/<group/project>/-/merge_requests/<iid>
         parts.append(rf"https?://{_host_re(gl.get('url') or 'https://gitlab.com')}/(?:[^\s/]+/)+-/merge_requests/\d+")
+    for gt in sources("gitea"):  # a pull request: <server>/<owner>/<repo>/pulls/<index>
+        if gt.get("url"):
+            parts.append(rf"https?://{_host_re(gt['url'])}/[^\s/]+/[^\s/]+/pulls/\d+")
     bb = source("bitbucket")
     if bb and bb.get("url"):
         parts.insert(0, rf"https?://{_host_re(bb['url'])}/projects/[^/\s]+/repos/[^/\s]+/pull-requests/\d+")

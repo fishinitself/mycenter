@@ -1,0 +1,72 @@
+{
+ "system": "gitea",
+ "request": "/api/v1/repos/issues/search?type=pulls&state=open&created=true&limit=50",
+ "answer": [
+  {
+   "id": 1,
+   "url": "http://localhost:3000/api/v1/repos/acme/handbook/issues/1",
+   "html_url": "http://localhost:3000/acme/handbook/pulls/1",
+   "number": 1,
+   "user": {
+    "id": 3,
+    "login": "you",
+    "type": "User",
+    "login_name": "",
+    "source_id": 0,
+    "full_name": "You",
+    "email": "you@acme.example",
+    "avatar_url": "http://localhost:3000/avatars/a7a990ac7e68e0c776e533500e9fa62c457f7254f135c5b6be35eca524377bf3",
+    "html_url": "http://localhost:3000/you",
+    "language": "",
+    "is_admin": false,
+    "last_login": "1970-01-01T00:00:00Z",
+    "created": "2026-12-15T16:26:33Z",
+    "restricted": false,
+    "active": true,
+    "prohibit_login": false,
+    "location": "",
+    "website": "",
+    "description": "",
+    "visibility": "public",
+    "followers_count": 0,
+    "following_count": 0,
+    "starred_repos_count": 0,
+    "username": "you"
+   },
+   "original_author": "",
+   "original_author_id": 0,
+   "title": "DOCS-19 Payments runbook",
+   "body": "",
+   "ref": "",
+   "assets": [],
+   "labels": [],
+   "milestone": null,
+   "projects": null,
+   "assignee": null,
+   "assignees": null,
+   "state": "open",
+   "is_locked": false,
+   "comments": 0,
+   "created_at": "2026-12-15T16:26:34Z",
+   "updated_at": "2026-12-15T16:26:34Z",
+   "closed_at": null,
+   "due_date": null,
+   "time_estimate": 0,
+   "pull_request": {
+    "merged": false,
+    "merged_at": null,
+    "draft": false,
+    "html_url": "http://localhost:3000/acme/handbook/pulls/1"
+   },
+   "repository": {
+    "id": 1,
+    "name": "handbook",
+    "owner": "acme",
+    "full_name": "acme/handbook"
+   },
+   "pin_order": 0,
+   "content_version": 0
+  }
+ ],
+ "version": "28.4.0"
+}

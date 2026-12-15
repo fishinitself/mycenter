@@ -64,7 +64,9 @@ function prRef(pr) { return pr.repo + (pr.src === "GL" ? "!" : "#") + pr.id; }  
 function prLabel(u) {
   const g = u.match(/\/([^/]+)\/-\/merge_requests\/(\d+)/);  // GitLab: repo!iid
   if (g) return g[1] + "!" + g[2];
-  const m = u.match(/repos\/([^/]+)\/pull-requests\/(\d+)/) || u.match(/github\.com\/[^/]+\/([^/]+)\/pull\/(\d+)/); return m ? m[1] + "#" + m[2] : u;
+  const m = u.match(/repos\/([^/]+)\/pull-requests\/(\d+)/) || u.match(/github\.com\/[^/]+\/([^/]+)\/pull\/(\d+)/)
+    || u.match(/\/[^/]+\/([^/]+)\/pulls\/(\d+)$/);  // Gitea, Forgejo: <owner>/<repo>/pulls/<index>
+  return m ? m[1] + "#" + m[2] : u;
 }
 
 // a PR no longer on the board's list: an open one in the chip's own colour (green read as "done"), merged purple, closed grey

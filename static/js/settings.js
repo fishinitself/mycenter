@@ -22,6 +22,9 @@ const SOURCE_KINDS = [
     W("url", "fUrl", "text", {hint: "h_glUrl", half: true}), W("token", "fToken", "secret", {hint: "h_glToken", half: true}),
     W("me", "fCiMe", "text", {hint: "h_glMe", adv: true, half: true}), W("me_emails", "fCiEmails", "list", {hint: "h_ciEmails", adv: true}),
     W("shared_branches", "fCiShared", "list", {hint: "h_ciShared", adv: true})]},
+  {key: "gitea", label: "Gitea", many: true, test: "gitea", sub: g => hostOf(g.url), blank: {url: "", token: ""}, item: [
+    W("url", "fUrl", "text", {hint: "h_gtUrl", half: true}), W("token", "fToken", "secret", {hint: "h_gtToken", half: true}),
+    W("me", "fCiMe", "text", {hint: "h_gtMe", adv: true, half: true})]},
   {key: "jenkins", label: "Jenkins", many: true, test: "jenkins", sub: g => hostOf(g.url), blank: {url: "", user: "", token: ""}, item: [
     W("url", "fUrl", "text", {hint: "h_jkUrl"}), W("user", "fUser", "text", {hint: "h_jkUser", half: true}), W("token", "fToken", "secret", {hint: "h_jkToken", half: true}),
     W("jobs", "fJkJobs", "list", {hint: "h_jkJobs"}),

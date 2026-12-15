@@ -31,6 +31,7 @@ class World:
         self.gl = sc.get("gitlab", {})
         self.played: set = set()
         self.jk = sc.get("jenkins", {})
+        self.gt = sc.get("gitea", {})
         self.answered: set = set()  # CI-10: the input steps the user answered (Jenkins keeps it; the demo, while it runs)  # CI-10: the manual jobs the user played (GitLab keeps it; the demo, while it runs)
 
     def t(self, rel):
@@ -459,6 +460,78 @@ class World:
         self.answered.add(b["number"] * 1000 + 1)
         return ""
 
+    # ---- Gitea (#223): its pull requests, their reviews, the comments on their lines and their head's status
+    def gt_user(self, name):
+        return {"id": 300 + sorted(self.people).index(name) if name in self.people else 399, "login": name, "full_name": self.people.get(name, name),
+                "email": f"{name}@acme.example", "avatar_url": f"{self.base}/gt/avatars/{name}", "username": name}
+
+    def gt_sha(self, p):
+        return hashlib.sha1(f"gt:{p['repo']}#{p['number']}".encode()).hexdigest()
+
+    def gt_repo(self, p):
+        owner, name = p["repo"].split("/")
+        return {"id": 41, "name": name, "owner": owner, "full_name": p["repo"]}
+
+    def gt_issue(self, p):
+        return {"id": 6000 + p["number"], "number": p["number"], "title": p["title"], "html_url": f"{self.base}/gt/{p['repo']}/pulls/{p['number']}",
+                "user": self.gt_user(p["author"]), "state": "open", "comments": 0,
+                "created_at": self.gl_time(self.t(p["created"])), "updated_at": self.gl_time(self.t(p["updated"])),
+                "repository": self.gt_repo(p), "pull_request": {"merged": False, "merged_at": None, "draft": False,
+                                                                 "html_url": f"{self.base}/gt/{p['repo']}/pulls/{p['number']}"}}
+
+    def gt_pull(self, p):
+        return {"id": 6000 + p["number"], "number": p["number"], "title": p["title"], "html_url": f"{self.base}/gt/{p['repo']}/pulls/{p['number']}",
+                "state": "open", "draft": False, "mergeable": True, "merged": False, "user": self.gt_user(p["author"]),
+                "head": {"ref": p["branch"], "sha": self.gt_sha(p), "label": p["branch"]}, "base": {"ref": "main", "label": "main"},
+                "requested_reviewers": [self.gt_user(x) for x in p.get("requested", [])], "comments": 0,
+                "created_at": self.gl_time(self.t(p["created"])), "updated_at": self.gl_time(self.t(p["updated"]))}
+
+    def gt_find(self, repo, n):
+        return next((p for p in self.gt.get("prs", []) if p["repo"] == repo and str(p["number"]) == str(n)), None)
+
+    def gt_get(self, path, qs):
+        if path == "/api/v1/version":
+            return {"version": "1.24.0"}
+        if path == "/api/v1/user":
+            return self.gt_user(self.me)
+        if path == "/api/v1/repos/issues/search":
+            prs = self.gt.get("prs", [])
+            got = [p for p in prs if (qs.get("created") == "true" and p["author"] == self.me)
+                   or (qs.get("review_requested") == "true" and self.me in p.get("requested", []))
+                   or (qs.get("reviewed") == "true" and any(r["who"] == self.me for r in p.get("reviews", [])) and p["author"] != self.me)]
+            return [self.gt_issue(p) for p in got]
+        m = re.fullmatch(r"/api/v1/repos/([^/]+/[^/]+)/(pulls|issues|commits)(?:/([^/]+)(?:/(reviews|comments|status)(?:/(\d+)/(comments))?)?)?", path)
+        if not m:
+            return None
+        repo, what, n, sub, rid = m[1], m[2], m[3], m[4], m[5]
+        if what == "pulls" and not n:
+            return [self.gt_pull(p) for p in self.gt.get("prs", []) if p["repo"] == repo]
+        if what == "commits":
+            p = next((p for p in self.gt.get("prs", []) if self.gt_sha(p) == n), None)
+            st = (p or {}).get("status", "success")
+            return {"state": st, "sha": n, "total_count": 1, "statuses": [{"id": 1, "status": st, "context": "ci/build", "description": "",
+                                                                            "target_url": f"{self.base}/gt/{repo}/actions/runs/1"}]}
+        p = self.gt_find(repo, n)
+        if not p:
+            return None
+        if what == "issues" and sub == "comments":
+            return []
+        if sub == "reviews" and not rid:  # a review asked is an entry of its own, as Gitea keeps it
+            asked = [{"id": 690 + k, "user": self.gt_user(x), "state": "REQUEST_REVIEW", "body": "", "commit_id": "", "stale": False, "official": True,
+                      "dismissed": False, "comments_count": 0, "submitted_at": self.gl_time(self.t(p["created"])), "html_url": ""}
+                     for k, x in enumerate(p.get("requested", []))]
+            return asked + [{"id": 700 + k, "user": self.gt_user(r["who"]), "state": r["state"], "body": r.get("body", ""), "commit_id": self.gt_sha(p),
+                     "stale": False, "official": True, "dismissed": False, "comments_count": len(r.get("comments", [])),
+                     "submitted_at": self.gl_time(self.t(r["at"])), "html_url": f"{self.base}/gt/{repo}/pulls/{p['number']}#issuecomment-{700 + k}"}
+                    for k, r in enumerate(p.get("reviews", []))]
+        if sub == "reviews":
+            r = p.get("reviews", [])[int(rid) - 700]
+            return [{"id": 800 + j, "body": c["text"], "user": self.gt_user(r["who"]), "path": c["path"], "position": c["line"],
+                     "original_position": c["line"], "commit_id": self.gt_sha(p), "pull_request_review_id": int(rid), "resolver": None,
+                     "created_at": self.gl_time(self.t(c["at"])), "html_url": f"{self.base}/gt/{repo}/pulls/{p['number']}/files#issuecomment-{800 + j}"}
+                    for j, c in enumerate(r.get("comments", []))]
+        return self.gt_pull(p)
+
     # ---- Exchange (EWS): the answers are XML the board reads by its tags
     def mailbox(self, name, addr=None):
         e = html.escape
@@ -623,6 +696,15 @@ def serve(sc, now, port, host="127.0.0.1"):
             qs = dict(urllib.parse.parse_qsl(u.query))
             if u.path.startswith("/slack/api/"):
                 return self.answer(json.dumps(world.slack(u.path[len("/slack/api/"):], qs)).encode())
+            if u.path.startswith("/gt/"):
+                d = world.gt_get(u.path[3:], qs)
+                if d is None:
+                    self.send_response(404)
+                    self.send_header("Content-Type", "application/json")
+                    self.end_headers()
+                    self.wfile.write(b'{"message": "not found"}')
+                    return
+                return self.answer(json.dumps(d).encode())
             if u.path.startswith("/jk/"):
                 jp = u.path[3:]
                 log = world.jk_log(jp, qs)
