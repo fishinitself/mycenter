@@ -521,7 +521,8 @@ function rsMenu(o, row) {
     c.join ? [t("calJoin"), () => window.open(c.join, "_blank")] : null, c.web ? [t("calOutlook"), () => window.open(c.web, "_blank")] : null,
     o.url && c.open ? [t(c.open), open] : null, ...(c.fixes || []), ...(c.links || []).map(([label, url]) => [label, () => window.open(url, "_blank")]), "-",
     ...ses.map(sesRow),
-    !o.faded && c.fresh ? [t("rsNewSession"), () => c.fresh(ctx)] : null, "-",
+    !o.faded && c.fresh ? [rsNewOk(o) ? el("span", {class: "cm-k"}, t("rsNewSession"), el("span", {class: "cm-key", text: t("cmdClick", ALT)})) : t("rsNewSession"),
+      () => c.fresh(ctx)] : null, "-",
     o.faded ? null : menuRow(t("cmSnooze"), [[t("cmSnooze1h"), () => putOff(o, "1h")], [t("cmSnooze3h"), () => putOff(o, "3h")], [t("cmSnoozeTomorrow"), () => putOff(o, "tomorrow")]]),
     o.faded === "later" ? [t("undismiss"), () => putOff(o, null)] : null,
     o.faded === "seen" ? [t("undismiss"), () => dismiss(o, true)] : o.faded ? null : [t("rsSeen"), () => dismiss(o)],
@@ -652,6 +653,7 @@ function rsTo(o) {
 // RAD-11g: a click only goes (to a live session, a closed one resumed, the menu when unsure); the task goes only on
 // "Hand over", a ⌘-click (Ctrl on other systems) or the menu
 const CMD = /Mac|iPhone|iPad/.test(navigator.platform || "") ? "⌘" : "Ctrl";
+const ALT = /Mac|iPhone|iPad/.test(navigator.platform || "") ? "⌥" : "Alt";  // #189: ⌥-click: a new session
 const isCmd = ev => ev.metaKey || ev.ctrlKey;
 const handTo = (g, s) => (g.act === "send" || g.act === "resume") && g.s.sid === s.sid;  // the session a ⌘-click hands the task to
 const withKey = (label, on) => on ? el("span", {class: "cm-k"}, label, el("span", {class: "cm-key", text: t("cmdClick", CMD)})) : label;
@@ -664,6 +666,23 @@ function rsHandBtn(o) {
   if (g.act !== "send" && g.act !== "resume") return null;
   return el("button", {class: "rs-hand", text: t("rsHand"), title: t("rsTipHand", name, CMD),
     onclick: ev => { ev.stopPropagation(); closeChipMenu(); rsGo(o, ev.currentTarget.closest(".rs-row"), true); }});
+}
+// #189: where no session is sure (none works on it, a guess, several alike), "New session" stands where "Hand over"
+// would: what the menu's "New session" does, from the row (an ⌥-click, Alt elsewhere, does it too); a faded row, one
+// that cannot start a session, or a failed build (its "Fix it" starts one) has none
+function rsNewOk(o) {
+  const c = o.m || {}, g = rsTarget(o);
+  return !o.faded && !o.fix && typeof c.fresh === "function" && ["menu", "pick", "guess"].includes(g.act) && !c.join;
+}
+function rsNew(o) {
+  const c = o.m || {};
+  closeChipMenu();
+  return c.fresh({again: actionOf(o) === "review" && !!o.again});
+}
+function rsNewBtn(o) {
+  if (!rsNewOk(o)) return null;
+  return el("button", {class: "rs-hand rs-new", text: t("rsNew"), title: t("rsNewTip", rsKey(o) || o.title || "", ALT),
+    onclick: ev => { ev.stopPropagation(); rsNew(o); }});
 }
 // the task to a session the user picked (the menu): sent once at a time, remembered with the session
 function rsHand(o, s, ctx) {
@@ -687,13 +706,15 @@ function rsFade(ev) {
 }
 function rsRow(o) {
   const menu = ev => { if (ev.target.closest("a,button")) return; ev.preventDefault(); rsMenu(o, ev.currentTarget); };
-  const go = ev => { if (ev.target.closest("a,button") || String(getSelection())) return; closeChipMenu(); rsGo(o, ev.currentTarget, isCmd(ev)); };
+  const go = ev => { if (ev.target.closest("a,button") || String(getSelection())) return; closeChipMenu();
+    if (ev.altKey && rsNewOk(o)) return rsNew(o);  // #189: ⌥-click starts a new session where none is sure
+    rsGo(o, ev.currentTarget, isCmd(ev)); };
   return el("div", {class: "rs-row a-" + actionOf(o) + (o.fresh ? " fresh" : "") + (o.faded ? " faded" : "") + (pvMoved(o) ? " pv-moved" : ""),
     "data-rk": o.rk || null, "data-mk": o.did || o.rk || null, onclick: go, oncontextmenu: menu, onmouseenter: rsFade, onfocus: rsFade,
     // #88: the keyboard as the mouse: Tab to a row, Enter goes (⌘/Ctrl+Enter hands over), the menu key or Shift+F10 its menu
     tabindex: 0, onkeydown: ev => {
       if (ev.target !== ev.currentTarget) return;
-      if (ev.key === "Enter") { ev.preventDefault(); closeChipMenu(); rsGo(o, ev.currentTarget, isCmd(ev)); }
+      if (ev.key === "Enter") { ev.preventDefault(); closeChipMenu(); if (ev.altKey && rsNewOk(o)) rsNew(o); else rsGo(o, ev.currentTarget, isCmd(ev)); }
       else if (ev.key === "ContextMenu" || (ev.key === "F10" && ev.shiftKey)) { ev.preventDefault(); rsMenu(o, ev.currentTarget); }
     }},
     el("div", {class: "rs-l1"}, el("span", {class: "rs-dot"}), el("span", {class: "ib-ic"}, icon(rowIcon(o))),
@@ -701,7 +722,7 @@ function rsRow(o) {
       el("span", {class: "rs-title", text: o.title}),
       rsSessionMark(o), el("span", {class: "ib-age", text: rsAge(o, Date.now() / 1000), title: rsAgeTip(o)}),
       el("span", {class: "rs-hover"}, o.fix ? el("button", {class: "rs-approve", text: t("fixIt"), title: t("fixItTip"), onclick: ev => { ev.stopPropagation(); o.fix(); }}) : null,
-        o.decide ? el("button", {class: "rs-approve", text: t(o.decide.it.decision.kind === "input" ? "rsProceed" : "rsApprove"), onclick: ev => { ev.stopPropagation(); approveMenu(o, ev.currentTarget.closest(".rs-row")); }}) : null, rsTo(o), rsHandBtn(o)),
+        o.decide ? el("button", {class: "rs-approve", text: t(o.decide.it.decision.kind === "input" ? "rsProceed" : "rsApprove"), onclick: ev => { ev.stopPropagation(); approveMenu(o, ev.currentTarget.closest(".rs-row")); }}) : null, rsTo(o), rsHandBtn(o) || rsNewBtn(o)),
       el("button", {class: "icon rs-dots", text: "⋯", title: t("cardMenuTip"), onclick: ev => { ev.stopPropagation(); rsMenu(o, ev.currentTarget.closest(".rs-row")); }})));
 }
 function rsStrip(items, now) {  // the rows in time, newest on top: the future, the "now" line, then the past by the scale

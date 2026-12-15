@@ -183,6 +183,23 @@ try {
     return new Promise(res => setTimeout(() => { openSession = os; undoToast = ut; window.open = wo; RS_SENT.delete("kk:5"); res(calls.join(", ") + " | " + menu + " | " + menuKey); }, 50)); })()`, "radar clicks");
   const wantClicks = "go a, hand, ask a true, go a, handed, go a, go e, go c, ask c false | true | " + await ev(`"→ F=" + t("cmdClick", CMD)`, "menu key");
   if (rsClicks !== wantClicks) errors.push("radar clicks (RAD-11g): " + rsClicks + ", expected " + wantClicks);
+  // #189: where no session is sure, "New session" stands where "Hand over" would, and an ⌥-click does it; a plain click
+  // still only opens the menu; a row with a sure session, a faded one, a failed build's have none
+  const rsNews = await ev(`(() => {
+    const calls = [], os = openSession; openSession = s => { calls.push("go " + s.sid); return Promise.resolve(true); };
+    const m = ses => ({open: "rsOpenPr", sessions: ses, ask: sid => (calls.push("ask " + sid), true), fresh: c => calls.push("new " + !!(c && c.again))});
+    const row = o => { const r = rsRow({kind: "review", action: "review", key: "r#2", title: "T", url: "u", at: 5, rk: "n" + Math.random(), ...o}); document.body.append(r); return r; };
+    const has = r => r.querySelector(".rs-new") ? "new" : r.querySelector(".rs-hand") ? "hand" : "none";
+    const none = row({again: true, m: m([])}), sure = row({m: m([{sid: "a", live: true}])}), faded = row({faded: "done", m: m([])}),
+      fix = row({fix: () => calls.push("fix"), m: m([])});
+    const out = [has(none), has(sure), has(faded), has(fix)];
+    none.querySelector(".rs-new").click();
+    none.querySelector(".rs-title").dispatchEvent(new MouseEvent("click", {bubbles: true, altKey: true}));
+    none.querySelector(".rs-title").dispatchEvent(new MouseEvent("click", {bubbles: true})); const menu = !!document.querySelector(".cm-menu"); closeChipMenu();
+    sure.querySelector(".rs-title").dispatchEvent(new MouseEvent("click", {bubbles: true, altKey: true}));
+    document.querySelectorAll(".rs-row").forEach(r => r.parentNode === document.body && r.remove()); openSession = os;
+    return out.join(",") + " | " + calls.join(",") + " | " + menu; })()`, "radar new session");
+  if (rsNews !== "new,hand,none,none | new true,new true,go a | true") errors.push("radar New session (#189, RAD-11g): " + rsNews);
   // RAD-11g, #147: a row has no tip of its own (but its age's short one, #87) and one link (its key); its menu heads with the whole title, who and why
   const quiet = await ev(`(() => {
     const r = rsRow({kind: "mail", action: "message", key: null, url: "https://mail/x", title: "A long subject", sub: "Ann: hello", at: 5, rk: "qr", m: {open: "rsOpenMail", sessions: []}});
@@ -926,7 +943,7 @@ try {
       rsTo(slackRow).textContent.startsWith("? "), rsTo(other).textContent === t("rsToChoose"), rsTo(mailRow).textContent.startsWith("→ ")];
     const b = document.createElement("div"); document.body.append(b); rsMenu(slackRow, b);
     const items = [...document.querySelectorAll(".cm-menu .cm-item")].map(x => x.firstChild.textContent);
-    out.push(items.indexOf("→ PAY-405 keys") >= 0 && items.indexOf("→ PAY-405 keys") < items.indexOf(t("rsNewSession")) && !!document.querySelector(".cm-menu .cm-ses .cm-pick"));
+    out.push(items.indexOf("→ PAY-405 keys") >= 0 && items.indexOf("→ PAY-405 keys") < items.findIndex(x => x.startsWith(t("rsNewSession")))  /* #189: its ⌥-click after it */ && !!document.querySelector(".cm-menu .cm-ses .cm-pick"));
     closeChipMenu(); b.remove(); radarRows = rr; LAST = L0;
     return out.join(); })()`, "radar click");
   if (guess !== "guess:s405,menu,send,true,true,true,true") errors.push("radar click (RAD-11g, W-1b): " + guess);
