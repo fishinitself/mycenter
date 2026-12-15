@@ -11,7 +11,7 @@ from typing import Any, Callable, Dict, List
 from ..rules import builds as rules
 from ..settings import config as cfgmod, confgate
 from . import feed
-from .ci import ADAPTERS, github, gitlab, jenkins, teamcity  # noqa: F401  each registers its adapter
+from .ci import ADAPTERS, gitea, github, gitlab, jenkins, teamcity  # noqa: F401  each registers its adapter
 
 GROUPS = ["me", "machine", "done"]
 DAYS = 7  # a build older than this is not shown
@@ -23,16 +23,20 @@ _state: Dict[str, Any] = {"items": [], "ts": 0, "errors": []}
 
 BRANCHES: Callable[[], List[str]] = lambda: []  # CI-5: the branches of my sessions; the board sets it (boot.py), not a source
 REPOS: Callable[[], List[tuple]] = lambda: []  # (GitHub "owner/name", branch) of my sessions, the same way
-PROJECTS: Callable[[], List[tuple]] = lambda: []  # (a GitLab server's URL, the project's path, branch) of my sessions
+PROJECTS: Callable[[], List[tuple]] = lambda: []  # (a GitLab's or a Gitea's URL, the project's path, branch) of my sessions
 
 
 def repos_of(kind: str, conn: dict, repos: List[tuple], projects: List[tuple]) -> List[tuple]:
-    """The (repository, branch) of my sessions that live on this connection's server: GitHub's, a GitLab's."""
+    """The (repository, branch) of my sessions that live on this connection's server: GitHub's, a GitLab's, a Gitea's."""
     if kind == "github":
         return repos
     if kind == "gitlab":
         from ..services import connections as conns
         base = conns.gitlab.base(conn)
+        return [(p, br) for b, p, br in projects if b == base]
+    if kind == "gitea":
+        from ..services import connections as conns
+        base = conns.gitea.base(conn)
         return [(p, br) for b, p, br in projects if b == base]
     return []
 
@@ -43,7 +47,7 @@ def connections() -> List[tuple]:
 
 
 def enabled() -> bool:
-    """On with a CI that has its own config (TeamCity, GitLab, Jenkins), or with GitHub (on by default) once my sessions have a GitHub
+    """On with a CI that has its own config (TeamCity, GitLab, Gitea, Jenkins), or with GitHub (on by default) once my sessions have a GitHub
     repository: a fresh board has no source of its own until one is set up (RAD-15)."""
     kinds = {k for k, _ in connections()}
     if kinds - {"github"}:

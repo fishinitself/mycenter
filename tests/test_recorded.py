@@ -790,6 +790,80 @@ class Gitea(unittest.TestCase):
                              states | {"APPROVED", "COMMENT"}, "review states Gitea has")
 
 
+def gt_ci_items(sc, answer):
+    """The builds feed's items for Gitea Actions when the server answers by answer(path): {(workflow name, branch): group}."""
+    from unittest import mock
+    from mycenter.rules import builds as rules
+    from mycenter.services import connections
+    from mycenter.sources import builds
+    from mycenter.sources.ci import gitea
+    live = demo.gt_live_repos(sc)
+    with mock.patch.object(connections.gitea, "get", lambda conf, path, timeout=30: answer(path)):
+        got = gitea.ADAPTER.builds({"url": "http://localhost:3000", "token": "$T"}, [], live)
+    now = max(builds._epoch(b["finished"] or b["started"]) for b in got["builds"]) + 60
+    items = builds.items_of(got["builds"], rules.me_names(got["me"]), [b for _, b in live], [], now)
+    return {(i["title"], i["branch"]): i["group"] for i in items}
+
+
+class GiteaActions(unittest.TestCase):
+    """DEMO-12, CI-5, CI-6, CI-11 for Gitea Actions (#223): recorded on Gitea with an act_runner in containers
+    (bin/record.py gitea): the default branch's runs by another, my session branch's failed tests and passed build."""
+    WANT = {("Tests", "PAY-420-retry-count"): "me", ("Build", "PAY-420-retry-count"): "done"}
+
+    def setUp(self):
+        self.sc = scenario()
+        self.recs = load("gitea-ci")
+        self.assertTrue(self.recs, "no Gitea Actions recordings: run bin/record.py gitea")
+        self.by = {r["request"]: r["answer"] for _, r in self.recs}
+
+    def answer(self, path):
+        key = re.sub(r"/actions/runs/\d+/jobs", "/actions/runs/{run}/jobs", re.sub(r"/actions/jobs/\d+/logs", "/actions/jobs/{job}/logs", path))
+        self.assertIn(key, self.by, "record it with bin/record.py gitea")
+        return self.by[key]
+
+    def test_every_request_the_board_makes_has_a_recording(self):
+        asked = {r for _, r in demo.gt_ci_requests(self.sc)}
+        self.assertEqual(sorted(asked - set(self.by)), [], "record these with bin/record.py gitea")
+
+    def test_on_the_recordings(self):
+        self.assertEqual(gt_ci_items(self.sc, self.answer), self.WANT)
+
+    def test_on_the_demo(self):
+        w = mock_gl(self.sc)
+        self.assertEqual(gt_ci_items(self.sc, lambda p: w.gt_get(urllib.parse.urlsplit(p).path, dict(urllib.parse.parse_qsl(urllib.parse.urlsplit(p).query)))),
+                         self.WANT)
+
+    def test_fix_it_reads_what_failed_in_the_recordings(self):  # CI-11
+        from unittest import mock
+        from mycenter.services import connections
+        from mycenter.sources.ci import gitea
+        with mock.patch.object(connections.gitea, "get", lambda conf, path, timeout=30: self.answer(path)), \
+                mock.patch.object(connections.gitea, "call", lambda conf, path, timeout=30: self.answer(path)):
+            d = gitea.ADAPTER.details({"url": ""}, "7", self.sc["gitea"]["actions"]["repo"])
+        self.assertEqual((d["jobs"][0]["name"], d["problems"]), ("unit", ["unit: step Run the tests failed"]))
+        self.assertIn("Failure - Main Run the tests", d["log"])
+        self.assertNotIn("Cleaning up container", d["log"], "cut where the runner cleans up")
+        self.assertNotRegex(d["log"], r"(?m)^\d{4}-\d\d-\d\dT", "the log without the times")
+
+    def test_the_demo_answers_in_the_recorded_shape(self):
+        w = mock_gl(self.sc)
+        a = self.sc["gitea"]["actions"]
+        failed = next(r["id"] for r in a["runs"] if r.get("conclusion") == "failure")
+        for name, r in self.recs:
+            with self.subTest(name):
+                u = urllib.parse.urlsplit(r["request"].replace("{run}", str(failed)).replace("{job}", str(failed * 10)))
+                got = w.gt_get(u.path, dict(urllib.parse.parse_qsl(u.query)))
+                self.assertIsNotNone(got, r["request"])
+                if isinstance(r["answer"], str):
+                    self.assertIsInstance(got, str)
+                    self.assertRegex(got.splitlines()[0], r"^\d{4}-\d\d-\d\dT[\d:]+\.\d{7}Z ", "a time before each line, as Gitea's")
+                    continue
+                subset(self, got, r["answer"], "the real Gitea")
+                self.assertLessEqual(values(got, "status") | values(got, "conclusion"),
+                                     set().union(*(values(x["answer"], "status") | values(x["answer"], "conclusion") for _, x in self.recs
+                                                   if not isinstance(x["answer"], str))) | {"failure", "in_progress", "queued"})
+
+
 JR_KINDS = [("search", r"/rest/api/2/search\?"), ("issue", r"/rest/api/2/issue/[A-Z]+-\d+"), ("project", r"/rest/api/2/project$"),
             ("myself", r"/rest/api/2/myself$"), ("field", r"/rest/api/2/field$"), ("filters", r"/rest/api/2/filter/favourite$"),
             ("boards", r"/rest/agile/1\.0/board\?"), ("config", r"/rest/agile/1\.0/board/\d+/configuration$"),

@@ -1,0 +1,41 @@
+{
+ "system": "gitea",
+ "use": "fix",
+ "request": "/api/v1/repos/acme/back-office/actions/runs/{run}/jobs",
+ "answer": {
+  "jobs": [
+   {
+    "id": 6,
+    "url": "http://localhost:3000/api/v1/repos/acme/back-office/actions/jobs/6",
+    "html_url": "http://localhost:3000/acme/back-office/actions/runs/6/jobs/6",
+    "run_id": 6,
+    "run_url": "http://localhost:3000/api/v1/repos/acme/back-office/actions/runs/6",
+    "name": "unit",
+    "labels": [
+     "ubuntu-latest"
+    ],
+    "run_attempt": 1,
+    "head_sha": "56af5fd9dc67b59fb3b41a127a32645b24231314",
+    "head_branch": "PAY-420-retry-count",
+    "status": "completed",
+    "conclusion": "failure",
+    "runner_id": 1,
+    "runner_name": "acme-runner",
+    "steps": [
+     {
+      "name": "Run the tests",
+      "number": 0,
+      "status": "completed",
+      "conclusion": "failure",
+      "started_at": "2026-12-15T16:55:20Z",
+      "completed_at": "2026-12-15T16:55:20Z"
+     }
+    ],
+    "created_at": "2026-12-15T16:55:20Z",
+    "started_at": "2026-12-15T16:55:20Z",
+    "completed_at": "2026-12-15T16:55:20Z"
+   }
+  ],
+  "total_count": 1
+ }
+}

@@ -1,9 +1,9 @@
 {
  "system": "gitea",
- "request": "/api/v1/repos/acme/runbooks/commits/0b20881f3f820338756dc10705b57ac59d8c399b/status",
+ "request": "/api/v1/repos/acme/runbooks/commits/b91a0a5d6a883787045c49c3c38105575eb76014/status",
  "answer": {
   "state": "pending",
-  "sha": "0b20881f3f820338756dc10705b57ac59d8c399b",
+  "sha": "b91a0a5d6a883787045c49c3c38105575eb76014",
   "total_count": 1,
   "statuses": [
    {
@@ -11,7 +11,7 @@
     "status": "pending",
     "target_url": "http://localhost:3000/acme/runbooks/actions/runs/1",
     "description": "Build",
-    "url": "http://localhost:3000/api/v1/repos/acme/runbooks/statuses/0b20881f3f820338756dc10705b57ac59d8c399b",
+    "url": "http://localhost:3000/api/v1/repos/acme/runbooks/statuses/b91a0a5d6a883787045c49c3c38105575eb76014",
     "context": "ci/build",
     "creator": {
      "id": 1,
@@ -26,7 +26,7 @@
      "language": "",
      "is_admin": false,
      "last_login": "0001-01-01T00:00:00Z",
-     "created": "2026-12-15T16:30:52Z",
+     "created": "2026-12-15T16:54:58Z",
      "restricted": false,
      "active": false,
      "prohibit_login": false,
@@ -39,8 +39,8 @@
      "starred_repos_count": 0,
      "username": "acmeadmin"
     },
-    "created_at": "2026-12-15T16:30:53Z",
-    "updated_at": "2026-12-15T16:30:53Z"
+    "created_at": "2026-12-15T16:55:00Z",
+    "updated_at": "2026-12-15T16:55:00Z"
    }
   ],
   "repository": {
@@ -58,7 +58,7 @@
     "language": "",
     "is_admin": false,
     "last_login": "0001-01-01T00:00:00Z",
-    "created": "2026-12-15T16:30:52Z",
+    "created": "2026-12-15T16:54:58Z",
     "restricted": false,
     "active": false,
     "prohibit_login": false,
@@ -98,8 +98,8 @@
    "release_counter": 0,
    "default_branch": "main",
    "archived": false,
-   "created_at": "2026-12-15T16:30:52Z",
-   "updated_at": "2026-12-15T16:30:53Z",
+   "created_at": "2026-12-15T16:54:58Z",
+   "updated_at": "2026-12-15T16:54:59Z",
    "archived_at": "1970-01-01T00:00:00Z",
    "permissions": {
     "admin": false,
@@ -143,8 +143,8 @@
    "topics": [],
    "licenses": []
   },
-  "commit_url": "http://localhost:3000/api/v1/repos/acme/runbooks/commits/0b20881f3f820338756dc10705b57ac59d8c399b",
-  "url": "http://localhost:3000/api/v1/repos/acme/runbooks/commits/0b20881f3f820338756dc10705b57ac59d8c399b/status"
+  "commit_url": "http://localhost:3000/api/v1/repos/acme/runbooks/commits/b91a0a5d6a883787045c49c3c38105575eb76014",
+  "url": "http://localhost:3000/api/v1/repos/acme/runbooks/commits/b91a0a5d6a883787045c49c3c38105575eb76014/status"
  },
  "version": "28.4.0"
 }

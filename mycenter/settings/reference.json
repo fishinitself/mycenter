@@ -223,6 +223,11 @@
    "label": "fCiMe",
    "hint": "h_gtMe"
   },
+  "gitea[].actions": {
+   "tab": "sources",
+   "label": "fGtActions",
+   "hint": "h_gtActions"
+  },
   "jenkins": {
    "tab": "sources",
    "readme": true

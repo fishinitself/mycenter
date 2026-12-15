@@ -369,7 +369,7 @@ As of 0.5.1.
 | TeamCity: through the `teamcity` CLI, one or several servers | builds of a session's branch, grouped in chains | session cards, build links in transcripts |
 | Jenkins: REST with a user's API token, the jobs it names | builds | radar |
 | GitLab: gitlab.com or self-managed, REST with a token | merge requests (with their pipelines), CI pipelines of the sessions' projects | radar, sessions |
-| Gitea, Forgejo, Codeberg: REST with a token | pull requests (with their commit statuses) | radar, sessions |
+| Gitea, Forgejo, Codeberg: REST with a token | pull requests (with their commit statuses), Actions runs of the sessions' repositories | radar, sessions |
 | Exchange | mail, meetings | radar, session context |
 | Gmail | mail | radar, session context |
 | iCal | meetings | radar |
@@ -377,8 +377,8 @@ As of 0.5.1.
 | Linear | issues | radar, Tasks window, session context, lists |
 
 The checks of a pull request come from its platform (Bitbucket's build statuses, GitHub's checks), whatever CI
-reports them. The builds of every CI are objects of their own (CI-1..CI-14): TeamCity, GitHub Actions, GitLab CI
-and Jenkins.
+reports them. The builds of every CI are objects of their own (CI-1..CI-14): TeamCity, GitHub Actions, GitLab CI,
+Gitea Actions and Jenkins.
 
 ## Conversations: what waits for me
 
@@ -493,7 +493,7 @@ status checks.
 
 ## Builds: what waits for me
 
-Applies to every CI the board reads: TeamCity, GitHub Actions, GitLab CI, Jenkins (Azure Pipelines when someone needs
+Applies to every CI the board reads: TeamCity, GitHub Actions, GitLab CI, Gitea Actions (Forgejo's too), Jenkins (Azure Pipelines when someone needs
 it). The rules are written once; each CI has an adapter that brings its builds to one form and says what it can do.
 Tested on the demo board first: its scenario has a build for each rule, and the demo plays each CI.
 
@@ -551,7 +551,7 @@ CI-12. Builds are read by polling (SRC-6), with requests bounded by count: my la
        the jobs its connection names (else its top-level ones, a bounded number), and in a multibranch job only the
        branches of my sessions and the shared ones.
 CI-13. Each CI is a source kind in the one model of sources (CFG-1): `teamcity`, `github` (Actions are part of the
-       GitHub source), `gitlab`, `jenkins`; there is no separate section for CI. Each kind has its entry in the
+       GitHub source), `gitlab`, `gitea` (Actions are part of the Gitea source), `jenkins`; there is no separate section for CI. Each kind has its entry in the
        reference (its fields, their values, what is required: CFG-7), a Check (CFG-28), a form in Settings, the config
        tools for Claude (CFG-4, CFG-21), and `discover` finds it: hosts seen in the sessions, a CLI on this computer
        (CFG-8). Secrets are references only (CFG-4).
@@ -1354,7 +1354,8 @@ DEMO-6. The demo's sources are one stdlib server of its own, on the port after t
         reads from the real systems, with the world's times fixed when it starts. The sessions' pull request links
         point at it. So the Radar has its events (a question, a new task, a review, a meeting) and the "In work" tail.
         It also plays Gitea from the scenario's "gitea": two pull requests no session works on (mine with changes asked
-        on a line, and one my review is asked in), so they are on the Radar's top.
+        on a line, and one my review is asked in), so they are on the Radar's top; and Gitea Actions in the back
+        office's repository, where my session's branch has failed tests.
 DEMO-7. The demo reaches no real system: every source in its config is its own server's or its own tool's, never the
         user's `gh` (it reads the user's own GitHub) nor `teamcity`; the Radar's model check is off.
 DEMO-9. The demo's server also plays Exchange Web Services: the inbox (people's mail to me and to the team, a robot's

@@ -1864,6 +1864,15 @@ def bitbucket_11(keep):
 GT_IMG, GT_SRV, GT_PORT = "docker.io/gitea/gitea:latest", "mcrec-gitea", 18086
 GT_BASE = f"http://127.0.0.1:{GT_PORT}"
 GT_OUT = os.path.join(ROOT, "tests", "recorded", "gitea")
+GT_CI_OUT = os.path.join(ROOT, "tests", "recorded", "gitea-ci")
+GT_RUNNER_IMG, GT_RUNNER, GT_NET = "docker.io/gitea/act_runner:latest", "mcrec-gtrunner", "mcrec-net"
+GT_WORKFLOWS = {  # host mode: the runner's own shell, no checkout; the tests fail off the default branch
+    "build.yml": "name: Build\non: [push]\njobs:\n  build:\n    runs-on: ubuntu-latest\n    steps:\n      - name: Build\n"
+                 "        shell: sh\n        run: echo \"built back-office\"\n",
+    "tests.yml": "name: Tests\non: [push]\njobs:\n  unit:\n    runs-on: ubuntu-latest\n    steps:\n      - name: Run the tests\n"
+                 "        shell: sh\n        run: |\n          echo \"> vitest run\"\n"
+                 "          if [ \"${{ github.ref_name }}\" != main ]; then echo \" FAIL  src/pages/payment/RetriesRow.test.tsx\"; "
+                 "echo \"AssertionError: expected 'Retries: 0' to be 'Retries: 2'\"; exit 1; fi\n          echo \"42 passed\"\n"}
 
 
 def gt_call(auth, path, body=None, method=None):
@@ -1881,9 +1890,93 @@ def gt_call(auth, path, body=None, method=None):
 
 
 def gt_down(images=False):
-    sh("rm", "-f", "-v", GT_SRV, check=False)
+    sh("rm", "-f", "-v", GT_RUNNER, GT_SRV, check=False)
+    sh("network", "rm", GT_NET, check=False)
     if images:
-        sh("rmi", GT_IMG, check=False)
+        sh("rmi", GT_IMG, GT_RUNNER_IMG, check=False)
+
+
+def gt_actions(sc, admin, pw):
+    """The scenario's Gitea Actions: a runner, the repository with its workflows, the default branch's pushes by another
+    and my session branch's push whose tests fail. -> my failed run's id."""
+    a = sc["gitea"]["actions"]
+    token = subprocess.run(["podman", "exec", "-u", "git", GT_SRV, "gitea", "actions", "generate-runner-token"], check=True,
+                           capture_output=True, text=True).stdout.strip().splitlines()[-1]
+    sh("run", "-d", "--name", GT_RUNNER, "--network", GT_NET, "-e", f"GITEA_INSTANCE_URL=http://{GT_SRV}:3000",
+       "-e", "GITEA_RUNNER_REGISTRATION_TOKEN=" + token, "-e", "GITEA_RUNNER_NAME=acme-runner", "-e", "GITEA_RUNNER_LABELS=ubuntu-latest:host", GT_RUNNER_IMG)
+    org, repo = a["repo"].split("/")
+    try:
+        gt_call(admin, "/api/v1/orgs", {"username": org, "visibility": "private"})
+    except RuntimeError:
+        pass  # made with the pull requests' repository
+    gt_call(admin, f"/api/v1/orgs/{org}/repos", {"name": repo, "auto_init": True, "default_branch": a.get("default", "main"), "private": True})
+    others = sorted({r["actor"] for r in a["runs"]} - set(pw))
+    for u in others:
+        pw[u] = hashlib.sha1(os.urandom(16)).hexdigest()
+        gt_call(admin, "/api/v1/admin/users", {"username": u, "password": pw[u], "email": f"{u}@acme.example",
+                                               "full_name": sc.get("people", {}).get(u, u), "must_change_password": False})
+    for u in sorted({r["actor"] for r in a["runs"]}):
+        gt_call(admin, f"/api/v1/repos/{a['repo']}/collaborators/{u}", {"permission": "write"}, method="PUT")
+    work = tempfile.mkdtemp()
+    url = lambda u: GT_BASE.replace("://", f"://{u}:{pw[u]}@") + f"/{a['repo']}.git"
+    git_ = lambda *x, who="you": subprocess.run(["git", "-C", work, "-c", f"user.name={who}", "-c", f"user.email={who}@acme.example", *x],
+                                               check=True, capture_output=True, timeout=120, env={**os.environ, "GIT_TERMINAL_PROMPT": "0"})
+    subprocess.run(["git", "clone", "-q", url(others[0] if others else "you"), work], check=True, capture_output=True, timeout=120)
+    os.makedirs(os.path.join(work, ".gitea", "workflows"))
+    for f, text in GT_WORKFLOWS.items():
+        open(os.path.join(work, ".gitea", "workflows", f), "w").write(text)
+    main = [r for r in a["runs"] if r["branch"] == a.get("default", "main")]
+    pushes = list({r["title"]: r for r in sorted(main, key=lambda r: r["id"])}.values())  # oldest first
+    for k, r in enumerate(pushes):
+        open(os.path.join(work, f"change-{k}.md"), "w").write(r["title"] + "\n")
+        git_("add", "-A", who=r["actor"])
+        git_("commit", "-q", "-m", r["title"], who=r["actor"])
+        git_("push", "-q", url(r["actor"]), "HEAD:" + a.get("default", "main"), who=r["actor"])
+        time.sleep(8)
+    mine = next(r for r in a["runs"] if r["actor"] == "you" and r["branch"] != a.get("default", "main"))
+    git_("checkout", "-q", "-b", mine["branch"])
+    open(os.path.join(work, "RetriesRow.tsx"), "w").write("export const RetriesRow = () => null\n")
+    git_("add", "-A")
+    git_("commit", "-q", "-m", mine["title"])
+    git_("push", "-q", url("you"), mine["branch"])
+
+    def done():
+        rs = gt_call(("you", pw["you"]), f"/api/v1/repos/{a['repo']}/actions/runs?limit=50").get("workflow_runs") or []
+        return rs if rs and all(r.get("status") == "completed" for r in rs) and len(rs) >= 2 * (len(pushes) + 1) else None
+    rs = wait("the runs to finish", done, timeout=300, every=5)
+    return next(r["id"] for r in rs if r.get("conclusion") == "failure" and r.get("head_branch") == mine["branch"])
+
+
+def record_gitea_ci(sc, token, failed, check):
+    """DEMO-12: the requests the board sends for Gitea Actions (demo.gt_ci_requests), on the real Gitea."""
+    from mycenter.services import connections
+    conf = {"url": GT_BASE, "token": token}
+    jobs = gt_call(token, f"/api/v1/repos/{sc['gitea']['actions']['repo']}/actions/runs/{failed}/jobs")["jobs"]
+    job = next(j["id"] for j in jobs if j.get("conclusion") == "failure")
+    os.makedirs(GT_CI_OUT, exist_ok=True)
+    names, diff = set(), []
+    for use, req in demo.gt_ci_requests(sc):
+        real = req.replace("{run}", str(failed)).replace("{job}", str(job))
+        text = connections.gitea.call(conf, real)
+        answer = json.loads(gt_board(text)) if not real.endswith("/logs") else gt_board(text)
+        rec = {"system": "gitea", "use": use, "request": req, "answer": answer}
+        name = "a-" + hashlib.sha1(req.encode()).hexdigest()[:10] + ".json"
+        names.add(name)
+        f = os.path.join(GT_CI_OUT, name)
+        if check:
+            with open(f, encoding="utf-8") as fh:
+                if demo.answer_shape(json.load(fh)["answer"]) != demo.answer_shape(answer):
+                    diff.append(req)
+        else:
+            with open(f, "w", encoding="utf-8") as fh:
+                json.dump(rec, fh, indent=1, ensure_ascii=False)
+                fh.write("\n")
+    if not check:
+        for old in set(os.listdir(GT_CI_OUT)) - names:
+            os.remove(os.path.join(GT_CI_OUT, old))
+        print(f"recorded {len(names)} answers into", os.path.relpath(GT_CI_OUT, ROOT))
+    if diff:
+        sys.exit("the real answers changed shape for: " + ", ".join(diff))
 
 
 def gt_world(sc, admin):
@@ -1985,7 +2078,8 @@ def gitea(keep, check):
     admin = ("acmeadmin", hashlib.sha1(os.urandom(16)).hexdigest())
     gt_down()
     try:
-        sh("run", "-d", "--name", GT_SRV, "-p", f"127.0.0.1:{GT_PORT}:3000", "-e", "GITEA__security__INSTALL_LOCK=true",
+        sh("network", "create", GT_NET)
+        sh("run", "-d", "--name", GT_SRV, "--network", GT_NET, "-p", f"127.0.0.1:{GT_PORT}:3000", "-e", "GITEA__security__INSTALL_LOCK=true",
            "-e", "GITEA__database__DB_TYPE=sqlite3", "-e", f"GITEA__server__ROOT_URL=http://localhost:{GT_PORT}/",
            "-e", "GITEA__picture__DISABLE_GRAVATAR=true", "-e", "GITEA__service__DISABLE_REGISTRATION=true", GT_IMG)
 
@@ -1995,9 +2089,12 @@ def gitea(keep, check):
         sh("exec", "-u", "git", GT_SRV, "gitea", "admin", "user", "create", "--admin", "--username", admin[0], "--password", admin[1],
            "--email", "admin@acme.example", "--must-change-password=false")
         pw = gt_world(sc, admin)
+        failed = gt_actions(sc, admin, pw) if sc["gitea"].get("actions") else None
         token = gt_call(("you", pw["you"]), "/api/v1/users/you/tokens", {"name": "board", "scopes": ["read:repository", "read:issue", "read:user"]})["sha1"]
         time.sleep(3)
         record_gitea(sc, token, check)
+        if failed:
+            record_gitea_ci(sc, token, failed, check)
     finally:
         if not keep:
             gt_down(images=True)

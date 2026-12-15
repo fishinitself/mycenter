@@ -15,7 +15,7 @@ Everything about installing, setting up and using the board. [Back to the README
 | Optional: [`gh`](https://cli.github.com) | GitHub PRs (logged in with `gh auth login`). |
 | Optional: the `teamcity` CLI | TeamCity build chains on a session's branch. |
 | Optional: a Jenkins API token | Jenkins builds of the jobs you name on the Radar. |
-| Optional: a Gitea or Forgejo token | The pull requests on your Gitea, Forgejo or Codeberg: mine and those my review is asked in (read:repository, read:issue, read:user). |
+| Optional: a Gitea or Forgejo token | The pull requests on your Gitea, Forgejo or Codeberg: mine and those my review is asked in, and the Actions runs of your sessions' repositories (read:repository, read:issue, read:user). |
 | Optional: a GitLab token | GitLab CI pipelines of your sessions' projects on the Radar (`read_api`; `api` to play a manual job). |
 | Optional: Jira, Bitbucket Server, Exchange (EWS), Gmail, iCal, Slack, Linear | Issues and their news, PRs, mail, the calendar and messages. GitHub issues, PRs and Projects go through `gh`. Each is switched on in ⚙ Settings → Sources. |
 
@@ -212,7 +212,7 @@ panes can be moved, sized and hidden ([Panes](#panes)).
   - what a list finds urgent: a question in Jira, a GitHub issue, Slack or Linear that waits for me;
   - pull requests of people that wait for my review, and my PRs that wait for me;
   - mail to me;
-  - a build of mine that failed and is mine to fix (TeamCity, GitHub Actions and GitLab CI in my sessions' repositories, the Jenkins jobs a connection names): on my branch, or the default branch my merge turned red;
+  - a build of mine that failed and is mine to fix (TeamCity, GitHub Actions, GitLab CI and Gitea Actions in my sessions' repositories, the Jenkins jobs a connection names): on my branch, or the default branch my merge turned red;
   - a failed build offers **Fix it** (its button, or its pull request's menu when it is that request's check): the session on its branch, else a new one in its repository on its branch, gets its link, what failed (jobs, problems, failed tests) and the end of its log; the session is asked not to start builds or push without your OK;
   - a build that is a check of one of my pull requests is not a line of its own: the pull request's line names the checks that failed, and its menu opens each;
   - a build that waits for my approval (TeamCity's Build approval, a GitHub deployment waiting in an environment, a GitLab pipeline stopped at a manual job: Approve plays it; a Jenkins build at an `input` step: **Proceed…** answers it), whoever started it: ✋, and **Approve…** on the line or in its menu names what goes on and asks once more; nothing else approves a build, no session tool either;
