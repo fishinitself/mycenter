@@ -4,7 +4,7 @@ import json, unittest
 from home import TMP  # noqa: F401  first: the test home, before mycenter reads it
 from mycenter.rules import builds as rules
 from mycenter.sources import ci
-from mycenter.sources.ci import github, gitlab, teamcity
+from mycenter.sources.ci import github, gitlab, jenkins, teamcity
 
 ME = rules.me_names("you", ["you.too@example.invalid"])
 
@@ -400,6 +400,91 @@ class GitLabCI(unittest.TestCase):
                 mock.patch.object(builds, "refresh_soon", lambda: None):
             builds.approve(row["id"], "5")
         self.assertEqual(done, [("teamcity", "http://127.0.0.1:9/tc")])
+
+
+class JenkinsCI(unittest.TestCase):
+    """CI-1..CI-3, CI-5, CI-7, CI-10, CI-12 for Jenkins: the jobs a connection names, a multibranch job's branches of
+    mine and the shared ones, a build at an input step waits for my answer."""
+    J = "payments/ledger-service"
+
+    def b(self, n, **kw):
+        x = {"number": n, "url": f"https://ci.example.com/job/payments/job/ledger-service/job/PAY-1/{n}/", "result": "FAILURE",
+             "building": False, "timestamp": 1800000000000, "duration": 60000, "displayName": f"#{n}",
+             "actions": [{"causes": [{"userId": "you"}]}], "changeSets": [{"items": [{"authorEmail": "you@example.invalid"}]}]}
+        x.update(kw)
+        return x
+
+    def test_states_map_to_the_common_set(self):  # CI-3: unstable (failed tests) is failed
+        s = jenkins.state_of
+        self.assertEqual([s({"result": r}) for r in ("SUCCESS", "FAILURE", "UNSTABLE", "ABORTED", "NOT_BUILT")],
+                         ["passed", "failed", "failed", "canceled", "canceled"])
+        self.assertEqual(s({"building": True}), "running")
+
+    def test_a_build_is_a_build(self):  # CI-1
+        x = jenkins.to_build(self.b(7), "ci.example.com", self.J, "PAY-1", False)
+        self.assertEqual((x["id"], x["conf"], x["conf_name"], x["state"], x["started_by"], x["authors"], x["number"]),
+                         (f"{self.J}#PAY-1#7", self.J, "ledger-service", "failed", "you", ["you@example.invalid"], "7"))
+        self.assertEqual(jenkins.Jenkins.build_path(x["id"]),
+                         "/job/payments/job/ledger-service/job/PAY-1/7/")
+        self.assertEqual(jenkins.branch_seg("feature/x"), "/job/feature%252Fx", "Jenkins names a branch with / as %2F")
+        self.assertEqual(rules._num(f"{self.J}#main#12") > rules._num(f"{self.J}#main#9"), True, "the newest by its number")
+
+    def feed(self, branches, waits=(), named=True):
+        from unittest import mock
+        from mycenter.services import connections
+        asked = []
+
+        def get(conf, path, timeout=30):
+            asked.append(path)
+            if path.startswith("/me/"):
+                return {"id": "you"}
+            if path.startswith("/api/json"):
+                return {"jobs": [{"name": "other"}]}
+            if "tree=_class" in path:
+                return {"_class": "org.jenkinsci.plugins.workflow.multibranch.WorkflowMultiBranchProject",
+                        "jobs": [{"name": n} for n in ("PAY-1", "main", "feature%2Fx", "someone-else")]}
+            if "pendingInputActions" in path:
+                return list(waits)
+            if "/job/main/" in path:
+                return {"builds": [self.b(5, building=True, result=None, url="https://ci.example.com/job/payments/job/ledger-service/job/main/5/",
+                                          actions=[{"causes": [{"userId": "maya"}]}])]}
+            return {"builds": [self.b(7)]}
+        with mock.patch.object(connections.jenkins, "get", get):
+            got = jenkins.ADAPTER.builds({"url": "https://ci.example.com", "jobs": [self.J] if named else []}, branches)
+        return got, asked
+
+    def test_only_the_branches_of_my_sessions_and_the_shared_ones_are_read(self):  # CI-5, CI-12
+        got, asked = self.feed(["PAY-1", "feature/x"])
+        read = [p for p in asked if "tree=builds" in p]
+        self.assertEqual(len(read), 3)  # PAY-1, feature/x and main; not someone-else's
+        self.assertFalse(any("someone-else" in p for p in read))
+        self.assertEqual({b["branch"] for b in got["builds"]}, {"PAY-1", "feature/x", "main"})
+        _, asked = self.feed([], named=False)
+        self.assertIn("/job/other/api/json?tree=_class,name,jobs[name,_class]{0,200}", asked, "without jobs: the top-level ones")
+
+    def test_a_build_at_an_input_waits_for_its_answer_only_when_it_is_mine(self):  # CI-7
+        w = [{"id": "Deploy", "message": "Deploy to production?"}]
+        got, _ = self.feed(["PAY-1"], w)
+        d = next(b for b in got["builds"] if b["branch"] == "main")
+        self.assertEqual((d["state"], d["decision"]["kind"], d["decision"]["what"], d["decision"]["can"]),
+                         ("decide", "input", "Deploy to production?", False), "Maya's build on main: not mine to answer")
+        self.assertEqual(rules.verdict(d, ME)["reasons"], [{"code": "ci_waits_other"}])
+
+    def test_answering_reads_the_build_again_and_proceeds(self):  # CI-10
+        from unittest import mock
+        from mycenter.services import connections
+        sent = []
+        with mock.patch.object(connections.jenkins, "get", lambda conf, path, timeout=30: [{"id": "Deploy"}]), \
+                mock.patch.object(connections.jenkins, "post", lambda conf, path, timeout=30: sent.append(path)):
+            jenkins.ADAPTER.approve({"url": ""}, f"{self.J}#main#5", self.J)
+        self.assertEqual(sent, ["/job/payments/job/ledger-service/job/main/5/input/Deploy/proceedEmpty"])
+        with mock.patch.object(connections.jenkins, "get", lambda conf, path, timeout=30: []):
+            with self.assertRaises(RuntimeError):
+                jenkins.ADAPTER.approve({"url": ""}, f"{self.J}#main#5", self.J)
+
+    def test_the_log_up_to_the_failure(self):  # CI-11
+        log = "[Pipeline] sh\n+ make test\nFAIL x\nERROR: script returned exit code 1\n[Pipeline] }\nFinished: FAILURE\n"
+        self.assertEqual(jenkins.to_error(log).splitlines(), ["+ make test", "FAIL x", "ERROR: script returned exit code 1", "Finished: FAILURE"])
 
 
 class PullRequestChecks(unittest.TestCase):

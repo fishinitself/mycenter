@@ -29,7 +29,9 @@ class World:
         self.prs = sc.get("bitbucket", {}).get("prs", [])
         self.me = self.jira.get("me", "you")
         self.gl = sc.get("gitlab", {})
-        self.played: set = set()  # CI-10: the manual jobs the user played (GitLab keeps it; the demo, while it runs)
+        self.played: set = set()
+        self.jk = sc.get("jenkins", {})
+        self.answered: set = set()  # CI-10: the input steps the user answered (Jenkins keeps it; the demo, while it runs)  # CI-10: the manual jobs the user played (GitLab keeps it; the demo, while it runs)
 
     def t(self, rel):
         return when(rel, self.now)
@@ -328,6 +330,114 @@ class World:
         self.played.add(int(m[1]))
         return {"id": int(m[1]), "status": "pending"}
 
+    # ---- Jenkins (CI-1, CI-7, CI-11): the scenario's jobs; a multibranch job's branches each have their builds, newest
+    # first, and a "prev" is the result of the build before it; a running build at an "input" waits until it is answered
+    def jk_url(self, job, branch=None, n=None):
+        from mycenter.sources.ci import jenkins as jk
+        p = self.base + "/jk" + jk.job_path(job) + (jk.branch_seg(branch) if branch else "")
+        return p + (f"/{n}/" if n else "/")
+
+    def jk_builds(self, job, branch):
+        j = self.jk.get("jobs", {}).get(job) or {}
+        chain = (j.get("branches") or {}).get(branch, []) if j.get("multibranch") else j.get("builds", [])
+        out, n = [], 40 + 10 * sorted(j.get("branches") or {"": 0}).index(branch) if j.get("multibranch") else 40
+        for i, b in enumerate(reversed(chain)):
+            if b.get("prev"):
+                n += 1
+                out.append(self.jk_build(job, branch, n, {"result": b["prev"], "by": b.get("by"), "author": b.get("author")}, i + 1, prev=True))
+            n += 1
+            out.append(self.jk_build(job, branch, n, b, i))
+        return sorted(out, key=lambda x: -x["number"])
+
+    def jk_build(self, job, branch, n, b, i, prev=False):
+        t0 = (self.now - 3600 * (i + 1) - (86400 if prev else 0)) * 1000
+        building = bool(b.get("building"))  # an answered input lets it go on: it still runs
+        return {"_class": "org.jenkinsci.plugins.workflow.job.WorkflowRun", "number": n, "url": self.jk_url(job, branch, n),
+                "result": None if b.get("building") else b.get("result", "SUCCESS"), "building": building,
+                "inProgress": building, "timestamp": int(t0), "duration": 0 if b.get("building") else 240000,
+                "displayName": f"#{n}",
+                "actions": [{"_class": "hudson.model.CauseAction", "causes": [{"_class": "hudson.model.Cause$UserIdCause",
+                                                                               "userId": b.get("by") or "you", "userName": b.get("by") or "you"}]}],
+                "changeSets": [],  # a build started by hand with no new commits has none (as the recorded ones)
+                "_b": b}
+
+    def jk_find(self, path):
+        """(job, branch, build, rest) of a path under /jk."""
+        from mycenter.sources.ci import jenkins as jk
+        for job, j in self.jk.get("jobs", {}).items():
+            base = jk.job_path(job)
+            if not path.startswith(base + "/") and path != base:
+                continue
+            rest, branch = path[len(base):], None
+            if j.get("multibranch"):
+                for br in j.get("branches", {}):
+                    seg = jk.branch_seg(br)
+                    if rest.startswith(seg + "/") or rest == seg:
+                        rest, branch = rest[len(seg):], br
+                        break
+            m = re.match(r"/(\d+)(/.*)$", rest)
+            if m:
+                b = next((x for x in self.jk_builds(job, branch) if x["number"] == int(m[1])), None)
+                return job, branch, b, m[2]
+            return job, branch, None, rest
+        return None, None, None, path
+
+    def jk_get(self, path, qs):
+        if path == "/me/api/json":
+            return {"_class": "hudson.model.User", "id": self.me}
+        if path == "/api/json":
+            if "mode" in qs.get("tree", ""):
+                return {"_class": "hudson.model.Hudson", "mode": "NORMAL"}
+            return {"_class": "hudson.model.Hudson", "jobs": [{"_class": "jenkins.branch.OrganizationFolder", "name": n.split("/")[0]}
+                                                              for n in sorted({j.split("/")[0] for j in self.jk.get("jobs", {})})]}
+        job, branch, b, rest = self.jk_find(path)
+        if not job:
+            return None
+        j = self.jk["jobs"][job]
+        clean = lambda x: {k: v for k, v in x.items() if not k.startswith("_") or k == "_class"}
+        if rest == "/api/json" and b is None:
+            if "builds[" in qs.get("tree", ""):
+                return {"_class": "org.jenkinsci.plugins.workflow.job.WorkflowJob", "builds": [clean(x) for x in self.jk_builds(job, branch)]}
+            if j.get("multibranch") and branch is None:
+                return {"_class": "org.jenkinsci.plugins.workflow.multibranch.WorkflowMultiBranchProject", "name": job.split("/")[-1],
+                        "jobs": [{"_class": "org.jenkinsci.plugins.workflow.job.WorkflowJob", "name": urllib.parse.quote(br, safe="")}
+                                 for br in sorted(j.get("branches", {}))]}
+            return {"_class": "org.jenkinsci.plugins.workflow.job.WorkflowJob", "name": job.split("/")[-1], "jobs": None}
+        if not b:
+            return None
+        x = b["_b"]
+        if rest == "/wfapi/pendingInputActions":
+            return [{"id": "Deploy", "proceedText": "Proceed", "message": x["input"],
+                     "inputs": [], "proceedUrl": f"/jk{self.jk_url(job, branch, b['number'])[len(self.base) + 3:]}wfapi/inputSubmit?inputId=Deploy",
+                     "abortUrl": f"/jk{self.jk_url(job, branch, b['number'])[len(self.base) + 3:]}input/Deploy/abort",
+                     "redirectApprovalUrl": f"/jk{self.jk_url(job, branch, b['number'])[len(self.base) + 3:]}input/"}] \
+                if b["building"] and x.get("input") and b["number"] * 1000 + 1 not in self.answered else []
+        if rest == "/wfapi/describe":
+            return {"id": str(b["number"]), "name": b["displayName"], "status": b["result"] or "IN_PROGRESS",
+                    "stages": [{"id": str(k), "name": nm, "status": st} for k, (nm, st) in enumerate(x.get("stages", []))]}
+        if rest == "/testReport/api/json":
+            cases = [{"className": t["class"], "name": t["name"], "status": "FAILED", "errorDetails": t.get("error")} for t in x.get("tests", [])]
+            return {"_class": "hudson.tasks.junit.TestResult", "suites": [{"name": "ledger", "cases": cases}]} if cases else None
+        return None
+
+    def jk_log(self, path, qs):
+        job, branch, b, rest = self.jk_find(path)
+        if not b or rest != "/logText/progressiveText":
+            return None
+        lines = ["Started by user you", "[Pipeline] Start of Pipeline"] + b["_b"].get("log", ["make"]) + \
+                ["[Pipeline] }", "[Pipeline] // stage", "[Pipeline] End of Pipeline", "Finished: " + (b["result"] or "SUCCESS")]
+        text = "\n".join(lines) + "\n"
+        return text[int(qs.get("start") or 0):], len(text)
+
+    def jk_post(self, path):
+        """CI-10: answering the input a running build waits at."""
+        job, branch, b, rest = self.jk_find(path)
+        if not b or not re.fullmatch(r"/input/[^/]+/proceedEmpty", rest) or not b["building"] or not b["_b"].get("input") \
+                or b["number"] * 1000 + 1 in self.answered:
+            return None
+        self.answered.add(b["number"] * 1000 + 1)
+        return ""
+
     # ---- Exchange (EWS): the answers are XML the board reads by its tags
     def mailbox(self, name, addr=None):
         e = html.escape
@@ -492,6 +602,33 @@ def serve(sc, now, port, host="127.0.0.1"):
             qs = dict(urllib.parse.parse_qsl(u.query))
             if u.path.startswith("/slack/api/"):
                 return self.answer(json.dumps(world.slack(u.path[len("/slack/api/"):], qs)).encode())
+            if u.path.startswith("/jk/"):
+                jp = u.path[3:]
+                log = world.jk_log(jp, qs)
+                if log is not None:
+                    body = log[0].encode()
+                    self.send_response(200)
+                    self.send_header("Content-Type", "text/plain; charset=utf-8")
+                    self.send_header("X-Text-Size", str(log[1]))
+                    self.send_header("Content-Length", str(len(body)))
+                    self.end_headers()
+                    self.wfile.write(body)
+                    return
+                d = world.jk_get(jp, qs)
+                if d is None:
+                    self.send_response(404)
+                    self.send_header("Content-Type", "text/html")
+                    self.end_headers()
+                    self.wfile.write(b"<html><body>Not Found</body></html>")
+                    return
+                body = json.dumps(d).encode()
+                self.send_response(200)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("X-Jenkins", "2.528.1")
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+                return
             if u.path.startswith("/gl/"):
                 gp = u.path[3:]
                 trace = world.gl_trace(gp)
@@ -529,6 +666,15 @@ def serve(sc, now, port, host="127.0.0.1"):
             path = urllib.parse.urlsplit(self.path).path
             if path.startswith("/slack/api/"):
                 return self.answer(json.dumps(world.slack(path[len("/slack/api/"):], dict(urllib.parse.parse_qsl(body)))).encode())
+            if path.startswith("/jk/"):
+                if world.jk_post(path[3:]) is None:
+                    self.send_response(404)
+                    self.end_headers()
+                    return
+                self.send_response(200)
+                self.send_header("Content-Length", "0")
+                self.end_headers()
+                return
             if path.startswith("/gl/"):
                 d = world.gl_post(path[3:])
                 if d is None:

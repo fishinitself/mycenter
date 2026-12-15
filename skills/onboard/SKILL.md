@@ -30,7 +30,7 @@ Run `mcconfig.py overview` for the board's status, config and discovery in one c
 `discover` gives:
 - **repositories**, where they live and how many sessions ran in each, and their parent directories;
 - **issue key prefixes** seen in sessions;
-- **hosts seen in links**: Jira (a Service Desk is a Jira too), Bitbucket, TeamCity, GitLab (in links and in the repositories' remotes), and GitHub organizations;
+- **hosts seen in links**: Jira (a Service Desk is a Jira too), Bitbucket, TeamCity, GitLab (in links and in the repositories' remotes), Jenkins, and GitHub organizations;
 - **tools**: `gh` and the account it is logged in as, the `teamcity` CLI, `glab`, tmux, iTerm, the Claude app.
 
 ## 1. Language
@@ -112,6 +112,7 @@ The tools are `sessions_read`/`sessions_preview`/`sessions_apply` (where session
 ## Optional CI
 
 - **TeamCity**, through the `teamcity` CLI (`schema teamcity`). The user logs in once with `! teamcity auth login -s <url>`, so nothing goes in the config but the address. Without the CLI, say where to get it and skip. Its builds come to the Radar by themselves (my failed builds: CI-6): ask only whether the user's commits carry another email than `discover`'s `git_emails` show (`me_emails`), and whether release branches are shared like the default one (`shared_branches`, patterns such as `release-*`).
+- **Jenkins** (`schema jenkins`), offered when `discover` saw a Jenkins host: the address, the user's login and an API token (the user's profile → Security → API Token) stored under a keychain name, and the jobs to watch (Jenkins has no query for "my builds"; without jobs, the top-level ones are read), then `--test jenkins`. A failed build of mine waits for me, and one at an `input` step waits for my answer.
 - **GitLab CI** (`schema gitlab`), offered when `discover` saw a GitLab host: the address (empty for gitlab.com) and a personal access token (GitLab → Preferences → Access tokens; `read_api`, or `api` to play manual jobs from the board) stored by the user under a keychain name, then `--test gitlab`. The pipelines of the sessions' GitLab projects come to the Radar by themselves: my failed ones, and those stopped at a manual job I may play.
 
 ## More options

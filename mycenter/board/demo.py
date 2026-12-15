@@ -78,6 +78,7 @@ def sources(mock, sc, root):
     return {"github": {"cli": os.path.join(root, "bin", "gh")},
             "teamcity": [{"url": mock + "/tc", "cli": os.path.join(root, "bin", "teamcity")}],
             "gitlab": [{"url": mock + "/gl", "token": "demo"}] if sc.get("gitlab") else None,
+            "jenkins": [{"url": mock + "/jk", "user": me, "token": "demo", "jobs": sorted(sc["jenkins"]["jobs"])}] if sc.get("jenkins") else None,
             "jira": [{"url": mock + "/jira", "user": me, "password": "demo"}],
             "bitbucket": {"url": mock + "/bb", "user": me, "password": "demo"},
             "ical": [{"url": mock + "/calendar.ics", "name": "Personal", "email": f"{me}@acme.example"}],
@@ -267,3 +268,28 @@ def gl_mr_requests(sc):
     return [("prs", objects.gl_mrs("author", "you")), ("prs", objects.gl_mrs("reviewer", "you")),
             ("prs", objects.gl_mr("{pid}", "{iid}")), ("prs", objects.gl_discussions("{pid}", "{iid}")),
             ("links", objects.gl_branch_mrs(g["project"], mine[0]["branch"]))]
+
+
+def jk_live_branches(sc):
+    """CI-5: the branches of the demo's live sessions (Jenkins knows no repository: a job's branches by name)."""
+    return tc_live_branches(sc)
+
+
+def jk_requests(sc):
+    """DEMO-12: every request the board sends to the demo's Jenkins (as "you"): its jobs, the branches of my sessions
+    it has and its shared ones, the inputs of a running build ("{build}": its URL path), Fix it's ("{failed}": a failed
+    build's URL path, CI-11) and the answer to an input (CI-10)."""
+    from mycenter.sources.ci import jenkins as jk
+    j = sc.get("jenkins") or {}
+    if not j:
+        return []
+    live = jk_live_branches(sc)
+    shared = {name: sorted(b for b in x.get("branches", {}) if b in jk.SHARED) for name, x in j["jobs"].items() if x.get("multibranch")}
+    mine = sorted({b for x in j["jobs"].values() for b in x.get("branches", {}) if b in live})
+    builds = [b for x in j["jobs"].values() for ch in (x.get("branches") or {"": x.get("builds", [])}).values() for b in ch]
+    running = ["{build}"] if any(b.get("building") for b in builds) else []
+    reqs = jk.Jenkins().requests({}, mine, sorted(j["jobs"]), me="you", shared=shared, running=running)
+    fix = [("fix", jk.path_stages("{failed}")), ("fix", jk.path_tests("{failed}")), ("fix", jk.path_log("{failed}"))] \
+        if any(b.get("result") in ("FAILURE", "UNSTABLE") for b in builds) else []
+    answer = [("approve", jk.path_proceed("{build}", "{input}"))] if any(b.get("input") for b in builds) else []
+    return [("builds", p) for p in reqs] + fix + answer

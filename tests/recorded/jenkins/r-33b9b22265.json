@@ -1,0 +1,29 @@
+{
+ "system": "jenkins",
+ "version": "2.580.3",
+ "use": "fix",
+ "request": "{failed}testReport/api/json?tree=suites[name,cases[className,name,status,errorDetails]{0,200}]{0,20}",
+ "answer": {
+  "_class": "hudson.tasks.junit.TestResult",
+  "suites": [
+   {
+    "cases": [
+     {
+      "className": "ledger.PartitionTest",
+      "errorDetails": "expected 12 partitions, got 11",
+      "name": "settlementsSplitByMonth",
+      "status": "FAILED"
+     },
+     {
+      "className": "ledger.PartitionTest",
+      "errorDetails": null,
+      "name": "ok",
+      "status": "PASSED"
+     }
+    ],
+    "name": "ledger"
+   }
+  ]
+ },
+ "note": "{build}: the default branch's build at its input; {failed}: the failed branch's build"
+}

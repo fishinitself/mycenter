@@ -197,6 +197,48 @@
    "label": "fUrl",
    "hint": "h_glUrl"
   },
+  "jenkins": {
+   "tab": "sources",
+   "readme": true
+  },
+  "jenkins[].url": {
+   "tab": "sources",
+   "label": "fUrl",
+   "hint": "h_jkUrl",
+   "required": true
+  },
+  "jenkins[].user": {
+   "tab": "sources",
+   "label": "fUser",
+   "hint": "h_jkUser",
+   "required": true
+  },
+  "jenkins[].token": {
+   "tab": "sources",
+   "label": "fToken",
+   "hint": "h_jkToken",
+   "required": true
+  },
+  "jenkins[].jobs": {
+   "tab": "sources",
+   "label": "fJkJobs",
+   "hint": "h_jkJobs"
+  },
+  "jenkins[].me": {
+   "tab": "sources",
+   "label": "fCiMe",
+   "hint": "h_ciMe"
+  },
+  "jenkins[].me_emails": {
+   "tab": "sources",
+   "label": "fCiEmails",
+   "hint": "h_ciEmails"
+  },
+  "jenkins[].shared_branches": {
+   "tab": "sources",
+   "label": "fCiShared",
+   "hint": "h_ciShared"
+  },
   "gitlab[].token": {
    "tab": "sources",
    "label": "fToken",
