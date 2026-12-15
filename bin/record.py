@@ -1567,7 +1567,7 @@ def linear_queries():
 
 def linear_schema(check):
     sys.path.insert(0, os.path.join(ROOT, "tests"))
-    import graphql_shape as g
+    import graphql_shape as g  # type: ignore[import-not-found]  # tests/: on the path just above
     sdl = urllib.request.urlopen(LINEAR_SCHEMA, timeout=120).read().decode("utf-8")
     full = g.fields(sdl)
     keep = set()
