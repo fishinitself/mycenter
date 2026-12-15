@@ -90,6 +90,10 @@ class GH:
                     [{"__typename": "CheckRun", "name": c["name"], "status": "COMPLETED", "conclusion": c["conclusion"], "isRequired": False,
                       "detailsUrl": url + str(6100000002 + i)} for i, c in enumerate((p or {}).get("other_checks", []))]
                 data = {"node": {"commits": {"nodes": [{"commit": {"statusCheckRollup": {"contexts": {"nodes": ctx}}}}]}}}
+            elif "viewer" in q and "repositories(" in q:  # the choices: the demo has no repositories or projects to offer
+                data = {"viewer": {"repositories": {"nodes": []}}}
+            elif "viewer" in q and "projectsV2(" in q:
+                data = {"viewer": {"login": self.me, "projectsV2": {"nodes": []}, "organizations": {"nodes": []}}}
             elif "viewer" in q:
                 data = {"viewer": {"login": self.me}}
             else:

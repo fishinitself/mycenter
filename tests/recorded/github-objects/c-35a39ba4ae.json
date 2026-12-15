@@ -1,0 +1,39 @@
+{
+ "system": "github",
+ "args": [
+  "api",
+  "graphql",
+  "-f",
+  "query=query($id:ID!){ node(id:$id){ ... on PullRequest { commits(last:1){nodes{commit{statusCheckRollup{\n  contexts(first:100){nodes{ __typename\n    ... on CheckRun{name status conclusion detailsUrl isRequired(pullRequestId:$id)}\n    ... on StatusContext{context state targetUrl isRequired(pullRequestId:$id)} }}}}}}}}}",
+  "-f",
+  "id=PR_kwDOWR2afs8AAAABW_Pmng"
+ ],
+ "answer": {
+  "data": {
+   "node": {
+    "commits": {
+     "nodes": [
+      {
+       "commit": {
+        "statusCheckRollup": {
+         "contexts": {
+          "nodes": [
+           {
+            "__typename": "CheckRun",
+            "name": "test",
+            "status": "COMPLETED",
+            "conclusion": "FAILURE",
+            "detailsUrl": "https://github.com/acme/payments-sdk/actions/runs/49271697316/job/151591324093",
+            "isRequired": false
+           }
+          ]
+         }
+        }
+       }
+      }
+     ]
+    }
+   }
+  }
+ }
+}

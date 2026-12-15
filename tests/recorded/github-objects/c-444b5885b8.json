@@ -1,0 +1,10 @@
+{
+ "system": "github",
+ "args": [
+  "api",
+  "user",
+  "--jq",
+  ".login"
+ ],
+ "answer": "you\n"
+}

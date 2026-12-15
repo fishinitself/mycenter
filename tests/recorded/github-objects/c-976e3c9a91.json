@@ -1,0 +1,56 @@
+{
+ "system": "github",
+ "args": [
+  "api",
+  "graphql",
+  "-f",
+  "query=query($q:String!, $n:Int!){ search(query:$q, type:ISSUE, first:$n){ nodes{ ... on Issue { __typename number title url updatedAt createdAt state author{login} repository{nameWithOwner name} labels(first:3){ nodes{ name } } assignees(first:10){ nodes{ login } } comments(last:5){ totalCount nodes{ author{login} body createdAt url } } } ... on PullRequest { __typename number title url updatedAt createdAt state author{login} repository{nameWithOwner name} labels(first:3){ nodes{ name } } assignees(first:10){ nodes{ login } } comments(last:5){ totalCount nodes{ author{login} body createdAt url } } } } } }",
+  "-f",
+  "q=is:issue is:open involves:@me archived:false",
+  "-F",
+  "n=100"
+ ],
+ "answer": {
+  "data": {
+   "search": {
+    "nodes": [
+     {
+      "__typename": "Issue",
+      "number": 2,
+      "title": "SDK: document the retry policy",
+      "url": "https://github.com/acme/payments-sdk/issues/2",
+      "updatedAt": "2026-12-15T06:27:03Z",
+      "createdAt": "2026-12-15T06:27:01Z",
+      "state": "OPEN",
+      "author": {
+       "login": "you"
+      },
+      "repository": {
+       "nameWithOwner": "acme/payments-sdk",
+       "name": "payments-sdk"
+      },
+      "labels": {
+       "nodes": []
+      },
+      "assignees": {
+       "nodes": []
+      },
+      "comments": {
+       "totalCount": 1,
+       "nodes": [
+        {
+         "author": {
+          "login": "you"
+         },
+         "body": "@you could you write it down before the release?",
+         "createdAt": "2026-12-15T06:27:03Z",
+         "url": "https://github.com/acme/payments-sdk/issues/2#issuecomment-7725908835"
+        }
+       ]
+      }
+     }
+    ]
+   }
+  }
+ }
+}

@@ -1,0 +1,18 @@
+{
+ "system": "github",
+ "args": [
+  "api",
+  "graphql",
+  "-f",
+  "query=query($q:String!){ search(query:$q, type:ISSUE, first:30){ nodes{ ... on PullRequest {\n  id number title url isDraft headRefName createdAt updatedAt mergeable mergeStateStatus reviewDecision\n  author{login} repository{nameWithOwner name owner{login}}\n  commits(last:1){nodes{commit{oid committedDate statusCheckRollup{state}}}}\n  comments(last:20){totalCount nodes{author{login __typename} body createdAt}}\n  reviews(last:20){nodes{author{login __typename} body submittedAt}}\n  reviewThreads(first:50){nodes{isResolved comments(last:10){nodes{author{login __typename} body createdAt}}}}\n  latestOpinionatedReviews(first:10){nodes{author{login} state submittedAt}}\n  reviewRequests(first:10){nodes{requestedReviewer{... on User{login} ... on Team{name}}}}\n}}}}",
+  "-f",
+  "q=is:pr is:open reviewed-by:@me -author:@me archived:false"
+ ],
+ "answer": {
+  "data": {
+   "search": {
+    "nodes": []
+   }
+  }
+ }
+}
