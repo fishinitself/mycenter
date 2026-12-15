@@ -1,0 +1,13 @@
+{
+ "system": "bitbucket",
+ "request": "/rest/api/1.0/application-properties",
+ "auth": "Bearer",
+ "status": 200,
+ "user": "admin",
+ "answer": {
+  "version": "11.0.0",
+  "buildNumber": "11000000",
+  "buildDate": "1796602617572",
+  "displayName": "Bitbucket"
+ }
+}

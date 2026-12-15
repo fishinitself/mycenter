@@ -7,6 +7,7 @@
     python3 bin/record.py gitlab [--keep] [--check]
     python3 bin/record.py jenkins [--keep] [--check]
     python3 bin/record.py bitbucket [--keep] [--check]
+    python3 bin/record.py bitbucket-11 [--keep]
     python3 bin/record.py jira [--keep] [--check]
     python3 bin/record.py linear-schema [--check]
     python3 bin/record.py jira-cloud [--check]   (JIRA_CLOUD_URL, JIRA_CLOUD_EMAIL, JIRA_CLOUD_TOKEN: a keychain: or $ reference)
@@ -81,6 +82,11 @@ name, mail and accountId made up; other projects of the site are left out (#188)
 linear-schema: Linear's published GraphQL schema (its SDK's schema.graphql, MIT), cut to the types the board's
 queries reach, into tests/recorded/linear/schema.json: the tests check each query of the board against it and the
 demo's answers against what the schema says the queries give (#188). Linear has no sandbox to record answers in.
+
+bitbucket-11: Bitbucket Data Center 11 (its latest image), where Basic authentication is off from the start (#226):
+its administrator signs in through the page's login, makes an HTTP access token, and the board's connection check
+runs with it (Bearer) and with a user and password (Basic, refused); each answer, its status and who the server says
+signed in (X-AUSERNAME) are recorded into tests/recorded/bitbucket-11/.
 
 Heavy (two images of about 2.5 GB each, several GB of memory, some minutes); not part of the unit tests. It reaches no
 server but its own containers; the teamcity CLI is used only for the log, pointed at the container through its
@@ -441,7 +447,7 @@ def record(you, sc, check, only=False):
 
 def down():
     for c in (SRV, *AGENTS):
-        sh("rm", "-f", c, check=False)
+        sh("rm", "-f", "-v", c, check=False)
     sh("network", "rm", NET, check=False)
     sh("volume", "rm", VOL, check=False)
 
@@ -665,7 +671,7 @@ def gl_call(token, path, body=None, method=None, text=False):
 
 def gl_down(images=False):
     for c in (GL_RUNNER, GL_SRV):
-        sh("rm", "-f", c, check=False)
+        sh("rm", "-f", "-v", c, check=False)
     sh("network", "rm", GL_NET, check=False)
     for v in GL_VOLS:
         sh("volume", "rm", v, check=False)
@@ -915,7 +921,7 @@ def jk_call(user, token, path, body=None, method=None, ctype="application/xml", 
 
 
 def jk_down(images=False):
-    sh("rm", "-f", JK_SRV, check=False)
+    sh("rm", "-f", "-v", JK_SRV, check=False)
     if images:
         for i in (JK_IMG, JK_BASE_IMG):
             sh("rmi", i, check=False)
@@ -1222,7 +1228,7 @@ def bb_call(user, pw, path, body=None, method=None, text=False):
 
 
 def bb_down(images=False):
-    sh("rm", "-f", BB_SRV, check=False)
+    sh("rm", "-f", "-v", BB_SRV, check=False)
     if images:
         sh("rmi", BB_IMG, check=False)
 
@@ -1435,7 +1441,7 @@ def jr_call(user, pw, path, body=None, method=None, text=False):
 
 
 def jr_down(images=False):
-    sh("rm", "-f", JR_SRV, check=False)
+    sh("rm", "-f", "-v", JR_SRV, check=False)
     if images:
         sh("rmi", JR_IMG, check=False)
 
@@ -1754,9 +1760,92 @@ def jira_cloud(check):
         sys.exit("the real answers changed shape for: " + ", ".join(diff))
 
 
+BB11_IMG, BB11_OUT = "docker.io/atlassian/bitbucket:11", os.path.join(ROOT, "tests", "recorded", "bitbucket-11")
+
+
+def bitbucket_11(keep):
+    from unittest import mock
+    from mycenter.services import connections
+    admin_pw = hashlib.sha1(os.urandom(16)).hexdigest()
+    bb_down()
+    try:
+        sh("run", "-d", "--name", BB_SRV, "-p", f"127.0.0.1:{BB_PORT}:7990", "-e", "SEARCH_ENABLED=false",
+           "-e", "JVM_MAXIMUM_MEMORY=1536m", "-e", "SETUP_DISPLAYNAME=Acme", "-e", f"SETUP_BASEURL=http://localhost:{BB_PORT}",
+           "-e", "SETUP_LICENSE=" + bb_license(), "-e", "SETUP_SYSADMIN_USERNAME=admin", "-e", "SETUP_SYSADMIN_PASSWORD=" + admin_pw,
+           "-e", "SETUP_SYSADMIN_DISPLAYNAME=Admin", "-e", "SETUP_SYSADMIN_EMAILADDRESS=admin@acme.example", BB11_IMG)
+        jar = http.cookiejar.CookieJar()
+        op = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(jar))
+
+        def login():
+            req = urllib.request.Request(BB_BASE + "/rest/tsv/1.0/authenticate", method="POST",
+                                         data=json.dumps({"username": "admin", "password": admin_pw, "rememberMe": False, "targetUrl": ""}).encode(),
+                                         headers={"Content-Type": "application/json", "X-Atlassian-Token": "no-check"})
+            try:
+                with op.open(req, timeout=30) as r:
+                    return r.status == 200
+            except Exception as e:  # noqa: BLE001  not up yet
+                print("not yet:", str(e)[:120], flush=True)
+                return False
+        def running():
+            try:
+                return json.load(urllib.request.urlopen(BB_BASE + "/status", timeout=20)).get("state") == "RUNNING"
+            except Exception as e:  # noqa: BLE001  not up yet
+                print("not yet:", str(e)[:120], flush=True)
+                return False
+        wait("Bitbucket 11 to run", running, timeout=2400, every=15)
+        wait("Bitbucket 11 to let its administrator in", login, timeout=600, every=10)
+
+        def make_token():
+            req = urllib.request.Request(BB_BASE + "/rest/access-tokens/1.0/users/admin", method="PUT",
+                                         data=json.dumps({"name": "recording", "permissions": ["PROJECT_READ", "REPO_READ"]}).encode(),
+                                         headers={"Content-Type": "application/json", "X-Atlassian-Token": "no-check"})
+            try:
+                with op.open(req, timeout=60) as r:
+                    return json.load(r)["token"]
+            except urllib.error.HTTPError as e:  # still starting: its plugins come up after the page
+                print("not yet:", e.code, flush=True)
+                login()
+                return None
+        token = wait("an HTTP access token of the administrator", make_token, timeout=600, every=15)
+        recs = []
+        real = urllib.request.urlopen
+
+        def urlopen(req, *a, **k):  # each answer the board's connection gets, with its status and X-AUSERNAME
+            auth = (req.headers.get("Authorization") or "").split(" ")[0]
+            path = req.full_url[len(BB_BASE):]
+            try:
+                r = real(req, *a, **k)
+                body = r.read()
+                recs.append({"request": path, "auth": auth, "status": r.status, "user": r.headers.get("X-AUSERNAME") or "",
+                             "answer": json.loads(body or b"{}")})
+                r.read = lambda b=body: b
+                return r
+            except urllib.error.HTTPError as e:
+                body = e.read()
+                recs.append({"request": path, "auth": auth, "status": e.code, "user": "", "answer": json.loads(body or b"{}")})
+                e.read = lambda b=body: b
+                raise
+        with mock.patch("urllib.request.urlopen", urlopen):
+            ok = connections.bitbucket.test({"url": BB_BASE, "token": token})
+            no = connections.bitbucket.test({"url": BB_BASE, "user": "admin", "password": admin_pw})
+        print("token:", ok, "| basic:", no, flush=True)
+        os.makedirs(BB11_OUT, exist_ok=True)
+        for old in os.listdir(BB11_OUT):
+            os.remove(os.path.join(BB11_OUT, old))
+        for n, rec in enumerate(recs):
+            with open(os.path.join(BB11_OUT, f"{n:02d}-{rec['auth'].lower() or 'none'}.json"), "w", encoding="utf-8") as f:
+                json.dump({"system": "bitbucket", **json.loads(bb_board(json.dumps(rec)))}, f, indent=1, ensure_ascii=False)
+                f.write("\n")
+        print(f"recorded {len(recs)} answers into", os.path.relpath(BB11_OUT, ROOT), flush=True)
+    finally:
+        if not keep:
+            sh("rm", "-f", "-v", BB_SRV, check=False)
+            sh("rmi", BB11_IMG, check=False)
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    p.add_argument("system", choices=["teamcity", "github", "github-objects", "gitlab", "jenkins", "bitbucket", "jira", "linear-schema", "jira-cloud"])
+    p.add_argument("system", choices=["teamcity", "github", "github-objects", "gitlab", "jenkins", "bitbucket", "jira", "linear-schema", "jira-cloud", "bitbucket-11"])
     p.add_argument("--keep", action="store_true", help="leave the containers running")
     p.add_argument("--check", action="store_true", help="compare with the recordings, write nothing")
     p.add_argument("--only", choices=["approve"], help="only the builds that wait for approval (no agents)")
@@ -1778,6 +1867,8 @@ def main():
         return linear_schema(a.check)
     if a.system == "jira-cloud":
         return jira_cloud(a.check)
+    if a.system == "bitbucket-11":
+        return bitbucket_11(a.keep)
     teamcity(a.keep, a.check, a.only == "approve")
 
 

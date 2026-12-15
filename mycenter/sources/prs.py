@@ -36,8 +36,20 @@ def rules():
 # ---------------------------------------------------------------- Bitbucket
 
 def _bb_me():
+    """Who I am on Bitbucket: the prs section's bitbucket_user, the connection's user, else the login its token signs
+    in as (#226: a token needs no user)."""
     bb = connections.bitbucket.conf()
-    return rules().get("bitbucket_user") or cfgmod.creds(bb, required=False)[0]
+    return rules().get("bitbucket_user") or cfgmod.creds(bb, required=False)[0] or _bb_whoami(bb)
+
+
+_whoami: dict = {}
+
+
+def _bb_whoami(bb):
+    key = (bb.get("url"), bb.get("token"))
+    if key not in _whoami:
+        _whoami[key] = connections.bitbucket.whoami(bb)
+    return _whoami[key]
 
 
 def _bb_checks(sha):

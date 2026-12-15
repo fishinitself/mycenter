@@ -1,0 +1,14 @@
+{
+ "system": "bitbucket",
+ "request": "/rest/api/1.0/dashboard/pull-requests?limit=1",
+ "auth": "Bearer",
+ "status": 200,
+ "user": "admin",
+ "answer": {
+  "size": 0,
+  "limit": 1,
+  "isLastPage": true,
+  "values": [],
+  "start": 0
+ }
+}

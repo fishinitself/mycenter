@@ -376,6 +376,15 @@ def creds(block, required=True):
 
 
 def auth_header(inst):
+    """How a Jira or Bitbucket block signs in: with its "token" (a personal or HTTP access token, as a reference) as
+    Bearer, which Bitbucket 10+ requires (it ships with Basic authentication off, #226) and Jira Data Center takes;
+    else with its user and password (Basic)."""
+    if inst.get("token"):
+        token = secret(inst["token"])
+        if not token:
+            from .i18n import UserError
+            raise UserError("no_creds", user="—", password=inst["token"] if is_ref(inst["token"]) else "***")
+        return {"Authorization": "Bearer " + token}
     u, p = creds(inst)
     return {"Authorization": "Basic " + base64.b64encode(f"{u}:{p}".encode()).decode()}
 

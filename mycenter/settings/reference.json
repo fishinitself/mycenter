@@ -69,6 +69,11 @@
    "label": "fPassword",
    "hint": "h_password"
   },
+  "bitbucket.token": {
+   "tab": "sources",
+   "label": "fToken",
+   "hint": "h_bbToken"
+  },
   "bitbucket.url": {
    "tab": "sources",
    "label": "fUrl",

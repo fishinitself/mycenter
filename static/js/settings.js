@@ -6,8 +6,9 @@ const SOURCE_KINDS = [
   {key: "jira", label: "Jira", many: true, test: "jira", sub: it => hostOf(it.url), blank: {url: "", user: "", password: ""}, item: [
     W("url", "fUrl", "text", {hint: "h_jiraUrl"}), W("user", "fUser", "text", {hint: "h_user", half: true}), W("password", "fPassword", "secret", {hint: "h_password", half: true}),
     W("prefixes", "fPrefixes", "csv", {hint: "h_prefixes", adv: true})]},
-  {key: "bitbucket", label: "Bitbucket", test: "bitbucket", sub: g => hostOf(g.url), blank: {url: "", user: "", password: ""}, item: [
-    W("url", "fUrl", "text", {hint: "h_bbUrl"}), W("user", "fUser", "text", {hint: "h_user", half: true}), W("password", "fPassword", "secret", {hint: "h_password", half: true})]},
+  {key: "bitbucket", label: "Bitbucket", test: "bitbucket", sub: g => hostOf(g.url), blank: {url: "", token: ""}, item: [
+    W("url", "fUrl", "text", {hint: "h_bbUrl"}), W("token", "fToken", "secret", {hint: "h_bbToken"}),
+    W("user", "fUser", "text", {hint: "h_user", half: true, adv: true}), W("password", "fPassword", "secret", {hint: "h_password", half: true, adv: true})]},
   // the row says both: how the board reaches GitHub, and whether its PRs come to the Radar (on only with a "prs" section)
   {key: "github", label: "GitHub", test: "github", sub: g => g.cli + (getP(SWORK, "prs") ? "" : " · " + t("ghPrsOff")), blank: {cli: "gh"}, item: [W("cli", "fCli", "text", {hint: "h_ghCli", half: true}),
     W("actions", "fGhActions", "bool", {dflt: true, hint: "h_ghActions"}),
