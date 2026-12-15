@@ -301,3 +301,19 @@ class BitbucketNews(unittest.TestCase):
         self.assertEqual((calls, got[0]["updated"]), ([], 2_000))
         got, calls = self.collect(later, 10_000 + prs.BB_REREAD + 1)
         self.assertEqual((len(calls), got[0]["updated"]), (1, 9_000))
+
+
+class BitbucketConflict(unittest.TestCase):
+    """PR-1, the platform decides: Bitbucket 8.19's dashboard says nothing of a conflict (no mergeResult); its /merge
+    does ("conflicted"), and the pull request then waits for me (recorded: tests/recorded/bitbucket)."""
+
+    def test_a_conflict_comes_from_the_merge_read(self):
+        pr = {"key": "bb:P/r#1", "project": "P", "repo": "r", "id": 1, "updated": 1, "head": "a", "checks": "none", "reviewers": []}
+        m = {"canMerge": False, "conflicted": True, "outcome": "CONFLICTED", "vetoes": []}
+        prs._merge_cache.clear()
+        with mock.patch.object(connections.bitbucket, "get", lambda path, timeout=30, conf=None: m):
+            can, blockers = prs._bb_merge(pr)
+        self.assertEqual((can, blockers), (False, [{"kind": "conflict"}]))
+        full = dict(pr, src="BB", draft=False, conflict=False, tasks=0, threads=[], title="", branch="b", author="me",
+                    can_merge=can, blockers=blockers, decision=None)
+        self.assertIn("conflict", [r["code"] for r in turn.my_pr(full, "me")[1]])

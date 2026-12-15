@@ -1,0 +1,11 @@
+{
+ "system": "bitbucket",
+ "request": "/rest/api/1.0/projects/LED/repos/ledger-service/pull-requests/1/merge",
+ "answer": {
+  "canMerge": true,
+  "conflicted": false,
+  "outcome": "CLEAN",
+  "vetoes": []
+ },
+ "version": "8.19.28"
+}

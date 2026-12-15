@@ -6,6 +6,7 @@
     python3 bin/record.py github-objects [--check]
     python3 bin/record.py gitlab [--keep] [--check]
     python3 bin/record.py jenkins [--keep] [--check]
+    python3 bin/record.py bitbucket [--keep] [--check]
 
 teamcity: starts TeamCity (server and two agents) in Docker (or podman's docker), passes its first start (a new
 installation, the internal database, the license agreement accepted with no usage statistics), builds the demo
@@ -52,6 +53,13 @@ pull request by its link and by a session's branch, the issues' and a list's sea
 through a gh that records each call and its answer into tests/recorded/github-objects/: the searches GitHub runs over
 all of the owner's work are kept to the sandbox (repo:), the answers about the owner's account (repositories,
 projects) keep only the sandbox's, and every name is the scenario's.
+
+bitbucket: Bitbucket Data Center in Docker with Atlassian's published 3-hour developer license (read from their
+timebomb page at each run, or $BITBUCKET_LICENSE), set up unattended (embedded database, no search server): the
+scenario's people as users, its projects and repositories with their branches, its pull requests (reviewers, a
+comment, approvals, a merge check of two approvals, the head commits' build statuses); the board's own code runs
+against it as "you" and each request and its answer is recorded into tests/recorded/bitbucket/ (#188). The container
+and its image are removed at the end unless --keep.
 
 Heavy (two images of about 2.5 GB each, several GB of memory, some minutes); not part of the unit tests. It reaches no
 server but its own containers; the teamcity CLI is used only for the log, pointed at the container through its
@@ -1158,9 +1166,188 @@ def record_github_objects(sc, check):
         sys.exit("the real answers changed shape for: " + "; ".join(diff))
 
 
+# ---------------------------------------------------------------- Bitbucket Data Center
+
+# the 8.19 LTS, the line the board and its demo are made for; not "latest": Bitbucket 10+ ships with Basic
+# authentication off, which the board's Bitbucket source uses (a separate issue)
+BB_IMG, BB_SRV, BB_PORT = "docker.io/atlassian/bitbucket:8.19.28-ubi9-jdk17", "mcrec-bb", 17990
+BB_BASE = f"http://127.0.0.1:{BB_PORT}"
+BB_OUT = os.path.join(ROOT, "tests", "recorded", "bitbucket")
+TIMEBOMB = "https://developer.atlassian.com/platform/marketplace/timebomb-licenses-for-testing-server-apps/"
+
+
+def bb_license():
+    """Atlassian's published 10-user Bitbucket Data Center license that expires in 3 hours (for testing)."""
+    if os.environ.get("BITBUCKET_LICENSE"):
+        return os.environ["BITBUCKET_LICENSE"]
+    page = urllib.request.urlopen(TIMEBOMB, timeout=60).read().decode("utf-8", "replace")
+    m = re.search(r"10 user Bitbucket Data Center license[^`]*```bash\\n(.*?)\\n```", page)
+    if not m:
+        sys.exit("the Bitbucket license is not on Atlassian's timebomb page: set $BITBUCKET_LICENSE")
+    return m[1].replace("\\n", "\n")
+
+
+def bb_call(user, pw, path, body=None, method=None, text=False):
+    req = urllib.request.Request(BB_BASE + path, method=method or ("POST" if body is not None else "GET"),
+                                 data=json.dumps(body).encode() if body is not None else None,
+                                 headers={"Authorization": "Basic " + __import__("base64").b64encode(f"{user}:{pw}".encode()).decode(),
+                                          "Content-Type": "application/json", "Accept": "application/json", "X-Atlassian-Token": "no-check"})
+    try:
+        with urllib.request.urlopen(req, timeout=60) as r:
+            out = r.read().decode("utf-8", "replace")
+    except urllib.error.HTTPError as e:
+        raise RuntimeError(f"Bitbucket {e.code} on {path}: {e.read().decode('utf-8', 'replace')[:300]}") from None
+    return out if text else (json.loads(out) if out.strip() else {})
+
+
+def bb_down(images=False):
+    sh("rm", "-f", BB_SRV, check=False)
+    if images:
+        sh("rmi", BB_IMG, check=False)
+
+
+def bb_world(sc, admin_pw):
+    """The scenario's Bitbucket: its people, projects, repositories and branches, and its pull requests. -> {login: password}."""
+    prs = sc["bitbucket"]["prs"]
+    people = sorted({p["author"] for p in prs} | {r["who"] for p in prs for r in p.get("reviewers", [])}
+                    | {t["who"] for p in prs for t in p.get("threads", [])})
+    pw = {u: hashlib.sha1(os.urandom(16)).hexdigest() for u in people}
+    names = sc.get("people", {})
+    for u in people:
+        bb_call("admin", admin_pw, "/rest/api/1.0/admin/users?" + urllib.parse.urlencode(
+            {"name": u, "password": pw[u], "displayName": names.get(u, u), "emailAddress": f"{u}@acme.example"}), {}, text=True)
+    for key, repo in sorted({(p["project"], p["repo"]) for p in prs}):
+        bb_call("admin", admin_pw, "/rest/api/1.0/projects", {"key": key, "name": key.title()})
+        bb_call("admin", admin_pw, f"/rest/api/1.0/projects/{key}/repos", {"name": repo, "scmId": "git", "defaultBranch": "main"})
+        for u in people:
+            bb_call("admin", admin_pw, f"/rest/api/1.0/projects/{key}/permissions/users?name={u}&permission=PROJECT_WRITE", method="PUT", text=True)
+        mine = [p for p in prs if p["project"] == key and p["repo"] == repo]
+        if any(p.get("vetoes") and "approval" in json.dumps(p["vetoes"]).lower() for p in mine):  # the merge check
+            try:
+                bb_call("admin", admin_pw, f"/rest/api/1.0/projects/{key}/repos/{repo}/settings/hooks/"
+                        "com.atlassian.bitbucket.server.bitbucket-bundled-hooks:requiredApprovers-merge-hook/enabled",
+                        {"requiredCount": 2, "enable": True}, method="PUT")
+            except RuntimeError as e:
+                print("the merge check of approvals was not set:", e)
+        work = tempfile.mkdtemp()
+        url = BB_BASE.replace("://", f"://admin:{admin_pw}@") + f"/scm/{key.lower()}/{repo}.git"
+        env = {**os.environ, "GIT_AUTHOR_NAME": "You", "GIT_AUTHOR_EMAIL": "you@acme.example", "GIT_COMMITTER_NAME": "You",
+               "GIT_COMMITTER_EMAIL": "you@acme.example", "GIT_TERMINAL_PROMPT": "0"}
+        g = lambda *a: subprocess.run(["git", "-C", work, *a], check=True, capture_output=True, env=env, timeout=120)
+        g("init", "-q", "-b", "main")
+        open(os.path.join(work, "README.md"), "w").write(repo + "\n")
+        g("add", "-A")
+        g("commit", "-q", "-m", "Start")
+        for p in mine:
+            g("checkout", "-q", "-b", p["branch"], "main")
+            open(os.path.join(work, p["branch"] + ".txt"), "w").write(p["title"] + "\n")
+            g("add", "-A")
+            g("commit", "-q", "-m", p["title"])
+            g("checkout", "-q", "main")
+        g("push", "-q", url, "--all")
+        for p in mine:
+            ref = lambda b: {"id": "refs/heads/" + b, "repository": {"slug": repo, "project": {"key": key}}}
+            n = bb_call(p["author"], pw[p["author"]], f"/rest/api/1.0/projects/{key}/repos/{repo}/pull-requests",
+                        {"title": p["title"], "fromRef": ref(p["branch"]), "toRef": ref("main"),
+                         "reviewers": [{"user": {"name": r["who"]}} for r in p.get("reviewers", [])]})
+            base = f"/rest/api/1.0/projects/{key}/repos/{repo}/pull-requests/{n['id']}"
+            for t in p.get("threads", []):
+                bb_call(t["who"], pw[t["who"]], base + "/comments", {"text": t["text"]})
+            for r in p.get("reviewers", []):
+                if r["status"] in ("APPROVED", "NEEDS_WORK"):
+                    bb_call(r["who"], pw[r["who"]], f"{base}/participants/{r['who']}", {"status": r["status"]}, method="PUT")
+            sha = n["fromRef"]["latestCommit"]
+            state = {"success": "SUCCESSFUL", "failed": "FAILED", "inProgress": "INPROGRESS"}.get(p.get("checks"), "SUCCESSFUL")
+            bb_call("admin", admin_pw, f"/rest/build-status/1.0/commits/{sha}",
+                    {"state": state, "key": "build", "name": "Acme / Payments / Build", "url": "http://localhost:8111/build/1"}, text=True)
+    return pw
+
+
+def bb_board(text):
+    """The server as localhost, its web and its ssh addresses."""
+    text = re.sub(r"https?://(?:127\.0\.0\.1|localhost):\d+", "http://localhost:7990", text)
+    return re.sub(r"git@(?:127\.0\.0\.1|localhost)", "git@localhost", text)
+
+
+def record_bitbucket(sc, pw, check):
+    from unittest import mock
+    from mycenter.rules import turn
+    from mycenter.services import connections
+    from mycenter.sessions import links
+    from mycenter.sources import objects, prs
+    conf = {"url": BB_BASE, "user": "you", "password": pw["you"]}
+    calls = {}
+    real_rest = connections._rest
+
+    def rest(c, path, timeout=30):
+        out = real_rest(c, path, timeout)
+        calls[path] = {"system": "bitbucket", "request": path, "answer": json.loads(bb_board(json.dumps(out)))}
+        return out
+    tr = turn.Rules.of({})
+    tr.ask = None
+    p0 = next(p for p in sc["bitbucket"]["prs"] if p["author"] == "you")
+    with mock.patch.object(connections, "_rest", rest), mock.patch.object(connections.Bitbucket, "conf", lambda self: conf), \
+            mock.patch.object(prs, "rules", lambda: {}):
+        connections.bitbucket.check(conf)
+        prs._bb_detail.clear()
+        prs._merge_cache.clear()
+        mine = prs._bb_collect("AUTHOR", "you", tr)
+        prs._bb_collect("REVIEWER", "you", tr)
+        links._prs({"host": "bb", "project": p0["project"], "repo": p0["repo"]}, p0["branch"])
+        one = next(p for p in mine if p["branch"] == p0["branch"])
+        objects.pulls.one(one["url"])
+    version = calls.get("/rest/api/1.0/application-properties", {}).get("answer", {}).get("version", "")
+    os.makedirs(BB_OUT, exist_ok=True)
+    diff, names = [], set()
+    for path, rec in calls.items():
+        rec["version"] = version
+        name = "b-" + hashlib.sha1(path.encode()).hexdigest()[:10] + ".json"
+        names.add(name)
+        f = os.path.join(BB_OUT, name)
+        if check:
+            with open(f, encoding="utf-8") as fh:
+                if demo.answer_shape(json.load(fh)["answer"]) != demo.answer_shape(rec["answer"]):
+                    diff.append(path)
+        else:
+            with open(f, "w", encoding="utf-8") as fh:
+                json.dump(rec, fh, indent=1, ensure_ascii=False)
+                fh.write("\n")
+    if not check:
+        for old in set(os.listdir(BB_OUT)) - names:
+            os.remove(os.path.join(BB_OUT, old))
+        print(f"recorded {len(names)} answers into", os.path.relpath(BB_OUT, ROOT))
+    if diff:
+        sys.exit("the real answers changed shape for: " + ", ".join(diff))
+
+
+def bitbucket(keep, check):
+    with open(os.path.join(ROOT, "demo", "scenario.json"), encoding="utf-8") as f:
+        sc = json.load(f)
+    lic = bb_license()
+    admin_pw = os.environ.get("BITBUCKET_ADMIN_PASSWORD") or hashlib.sha1(os.urandom(16)).hexdigest()
+    bb_down()
+    try:
+        sh("run", "-d", "--name", BB_SRV, "-p", f"127.0.0.1:{BB_PORT}:7990", "-e", "SEARCH_ENABLED=false",
+           "-e", "JVM_MAXIMUM_MEMORY=1536m", "-e", "SETUP_DISPLAYNAME=Acme", "-e", f"SETUP_BASEURL=http://localhost:{BB_PORT}",
+           "-e", "SETUP_LICENSE=" + lic, "-e", "SETUP_SYSADMIN_USERNAME=admin", "-e", "SETUP_SYSADMIN_PASSWORD=" + admin_pw,
+           "-e", "SETUP_SYSADMIN_DISPLAYNAME=Admin", "-e", "SETUP_SYSADMIN_EMAILADDRESS=admin@acme.example", BB_IMG)
+        def ready():
+            try:
+                return bb_call("admin", admin_pw, "/rest/api/1.0/users/admin").get("name") == "admin"
+            except Exception as e:  # noqa: BLE001  said, so a wait that never ends says why
+                print("not yet:", str(e)[:200], flush=True)
+                raise
+        wait("Bitbucket to start and set itself up", ready, timeout=2400, every=15)
+        pw = bb_world(sc, admin_pw)
+        record_bitbucket(sc, pw, check)
+    finally:
+        if not keep:
+            bb_down(images=True)
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    p.add_argument("system", choices=["teamcity", "github", "github-objects", "gitlab", "jenkins"])
+    p.add_argument("system", choices=["teamcity", "github", "github-objects", "gitlab", "jenkins", "bitbucket"])
     p.add_argument("--keep", action="store_true", help="leave the containers running")
     p.add_argument("--check", action="store_true", help="compare with the recordings, write nothing")
     p.add_argument("--only", choices=["approve"], help="only the builds that wait for approval (no agents)")
@@ -1174,6 +1361,8 @@ def main():
         return gitlab(a.keep, a.check)
     if a.system == "jenkins":
         return jenkins(a.keep, a.check)
+    if a.system == "bitbucket":
+        return bitbucket(a.keep, a.check)
     teamcity(a.keep, a.check, a.only == "approve")
 
 
