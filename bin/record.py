@@ -1818,12 +1818,12 @@ def bitbucket_11(keep):
                 body = r.read()
                 recs.append({"request": path, "auth": auth, "status": r.status, "user": r.headers.get("X-AUSERNAME") or "",
                              "answer": json.loads(body or b"{}")})
-                r.read = lambda b=body: b
+                r.read = (lambda data: lambda *_: data)(body)  # type: ignore[method-assign]  # read once, given again
                 return r
             except urllib.error.HTTPError as e:
                 body = e.read()
                 recs.append({"request": path, "auth": auth, "status": e.code, "user": "", "answer": json.loads(body or b"{}")})
-                e.read = lambda b=body: b
+                e.read = (lambda data: lambda *_: data)(body)  # type: ignore[method-assign]
                 raise
         with mock.patch("urllib.request.urlopen", urlopen):
             ok = connections.bitbucket.test({"url": BB_BASE, "token": token})
