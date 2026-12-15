@@ -89,7 +89,8 @@ def _bb_merge(pr):
     except Exception:
         return hit[1] if hit else (None, [])
     out = (bool(m.get("canMerge")), [{"kind": _bb_veto_kind(v), "text": v.get("detailedMessage") or v.get("summaryMessage") or ""}
-                                     for v in m.get("vetoes") or []])
+                                     for v in m.get("vetoes") or []]
+           + ([{"kind": "conflict"}] if m.get("conflicted") else []))  # the dashboard does not say it (8.19: no mergeResult)
     _merge_cache[pr["key"]] = (fp, out)
     return out
 

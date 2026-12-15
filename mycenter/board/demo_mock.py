@@ -126,7 +126,7 @@ class World:
                 "reviewers": [{"user": self.buser(r["who"]), "status": r["status"], "role": "REVIEWER",
                                "lastReviewedCommit": head if r["status"] != "UNAPPROVED" else None} for r in p.get("reviewers", [])],
                 "properties": {"commentCount": sum(1 + len(c.get("replies", [])) for c in p.get("threads", [])),
-                               "openTaskCount": 0, "mergeResult": {"outcome": "CLEAN"}},
+                               "openTaskCount": 0, "resolvedTaskCount": 0},  # no mergeResult: Bitbucket's /merge says it
                 "links": {"self": [{"href": f"{self.base}/bb/projects/{p['project']}/repos/{p['repo']}/pull-requests/{p['id']}"}]}}
 
     def find_pr(self, proj, repo, n):
@@ -167,7 +167,7 @@ class World:
             return None
         if m[4] == "merge":
             v = p.get("vetoes", [])
-            return {"canMerge": not v, "conflicted": False, "vetoes": v}
+            return {"canMerge": not v, "conflicted": False, "outcome": "CLEAN", "vetoes": v}
         if m[4] == "activities":
             acts = []
             for k, c in enumerate(p.get("threads", [])):
@@ -178,7 +178,7 @@ class World:
                                                        "createdDate": int(self.t(r["at"]) * 1000), "comments": []}
                                                       for j, r in enumerate(c.get("replies", []))]}})
             return {"values": acts, "isLastPage": True}
-        return self.pr(p)
+        return {k: v for k, v in self.pr(p).items() if k != "properties"}  # a pull request's own read has none
 
     # ---- GitLab (CI-1, CI-7, CI-11): one project's pipelines by branch, newest first; a "prev" is the status of the
     # pipeline before it; a "manual" one waits at its manual jobs until the user plays them (CI-10)

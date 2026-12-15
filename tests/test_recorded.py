@@ -569,6 +569,105 @@ def jk_demo(world, path):
     return world.jk_get(u.path, dict(urllib.parse.parse_qsl(u.query)))
 
 
+BB_KINDS = [("dashboard", r"/rest/api/1\.0/dashboard/pull-requests"), ("activities", r"/pull-requests/\d+/activities"),
+            ("merge", r"/pull-requests/\d+/merge$"), ("pr", r"/pull-requests/\d+$"), ("branch", r"/pull-requests\?at="),
+            ("stats", r"/build-status/1\.0/commits/stats/"), ("builds", r"/build-status/1\.0/commits/[0-9a-f]+\?"),
+            ("server", r"/application-properties$")]
+
+
+def bb_kind(path):
+    return next((k for k, rx in BB_KINDS if re.search(rx, path)), None)
+
+
+class BitbucketServer(unittest.TestCase):
+    """DEMO-12 (#188) for Bitbucket Server/Data Center: the board's own requests, recorded on the 8.19 LTS in a
+    container (bin/record.py bitbucket: the scenario's pull requests, reviewers, a comment, approvals, a merge check of
+    two approvals, build statuses), replayed into the board's code; the demo's Bitbucket answers each kind of request
+    in the recorded shape."""
+    CONF = {"url": "http://localhost:7990", "user": "you", "password": "recorded"}
+
+    def setUp(self):
+        self.recs = load("bitbucket")
+        self.assertTrue(self.recs, "no recordings: run bin/record.py bitbucket")
+        self.by = {r["request"]: r["answer"] for _, r in self.recs}
+
+    def replay(self):
+        from unittest import mock
+        from mycenter.services import connections
+
+        def rest(conf, path, timeout=30):
+            self.assertIn(path, self.by, "a request the board sends that has no recording: bin/record.py bitbucket")
+            return self.by[path]
+        return mock.patch.object(connections, "_rest", rest), mock.patch.object(connections.Bitbucket, "conf", lambda _self: self.CONF)
+
+    def test_the_pull_requests_are_read_as_the_scenario_means(self):  # PR-1, PR-6, PR-7, CI-9
+        from unittest import mock
+        from mycenter.rules import turn
+        from mycenter.sources import prs
+        tr = turn.Rules.of({})
+        tr.ask = None
+        a, b = self.replay()
+        with a, b, mock.patch.object(prs, "rules", lambda: {}):
+            prs._bb_detail.clear()
+            prs._merge_cache.clear()
+            mine = {p["branch"]: p for p in prs._bb_collect("AUTHOR", "you", tr)}
+            review = {p["branch"]: p for p in prs._bb_collect("REVIEWER", "you", tr)}
+        for p in mine.values():
+            p["category"], p["reasons"] = turn.my_pr(p, "you")
+        for p in review.values():
+            p["category"], p["reasons"] = turn.review(p, "you")
+        retries = mine["PAY-412-gateway-retries"]
+        self.assertEqual(retries["category"], "me")
+        self.assertIn("maya", [w for t in retries["threads"] for w in [t["who"]]], "Maya's question waits for me (PR-1)")
+        self.assertEqual({r["login"]: r["state"] for r in retries["reviewers"]}.get("leo"), "approved")
+        driver = mine["PAY-398-pg-driver"]
+        self.assertEqual(driver["checks"], "pending")
+        self.assertTrue(driver["builds"] and driver["builds"][0]["state"] == "running", driver["builds"])  # CI-9
+        self.assertEqual(review["LED-31-partition"]["category"], "me")
+
+    def test_a_pull_request_by_its_branch_and_link(self):
+        from mycenter.sessions import links
+        from mycenter.sources import objects
+        a, b = self.replay()
+        with a, b:
+            got = links._prs({"host": "bb", "project": "PAY", "repo": "payments-api"}, "PAY-412-gateway-retries")
+            one = objects.pulls.one(got[0]["url"].replace("http://localhost:7990", "http://localhost:7990"))
+        self.assertEqual(len(got), 1)
+        self.assertEqual((one["state"], one["branch"]), ("OPEN", "PAY-412-gateway-retries"))
+
+    def test_the_demo_answers_in_the_recorded_shape(self):
+        import time as _t
+        from mycenter.board import demo_mock
+        sc = scenario()
+        w = demo_mock.World(sc, _t.time(), "http://127.0.0.1:1")
+        real: dict = {}
+        for _, r in self.recs:
+            k = bb_kind(r["request"])
+            self.assertIsNotNone(k, r["request"])
+            for p, t in shape(r["answer"]).items():
+                real.setdefault(k, {}).setdefault(p, set()).update(t)
+        paths = ["/rest/api/1.0/application-properties", "/rest/api/1.0/dashboard/pull-requests"]
+        for p in sc["bitbucket"]["prs"]:
+            base = f"/rest/api/1.0/projects/{p['project']}/repos/{p['repo']}/pull-requests"
+            paths += [f"{base}/{p['id']}", f"{base}/{p['id']}/activities", f"{base}/{p['id']}/merge", base + "?at=refs/heads/" + p["branch"],
+                      f"/rest/build-status/1.0/commits/stats/{w.sha(p)}", f"/rest/build-status/1.0/commits/{w.sha(p)}?limit=50"]
+        for path in paths:
+            u = urllib.parse.urlsplit(path)
+            qs = dict(urllib.parse.parse_qsl(u.query))
+            got = w.bb_get(u.path, {**qs, "role": "AUTHOR"} if "dashboard" in path else qs)
+            k = bb_kind(path)
+            with self.subTest(path):
+                self.assertIsNotNone(got)
+                mine, rec = shape(got), real[k]
+                empty = [x for x in rec if x + "[]" not in rec and "list" in rec[x]]
+                mine = {x: t for x, t in mine.items() if not any(x.startswith(e + "[]") for e in empty)}
+                self.assertEqual(sorted(x for x in mine if x not in rec), [], "the demo gives fields the real Bitbucket does not")
+                for x, types in mine.items():
+                    if rec[x] == {"null"}:
+                        continue
+                    self.assertLessEqual(types - {"null"}, rec[x] | {"null"} if "null" in rec[x] else rec[x], x)
+
+
 class GitHubObjects(unittest.TestCase):
     """DEMO-12 (#188) for GitHub's pull requests, issues and projects: the board's own calls of gh, recorded in the
     sandbox repository (bin/record.py github-objects, by hand: a pull request of the release branch with a comment and
@@ -674,8 +773,8 @@ class Privacy(unittest.TestCase):
                 own = {"github.com", "api.github.com", "github.blog"} if p.startswith(os.path.join(REC, "github")) else set()  # github-objects too
                 self.assertLessEqual(hosts, {"localhost", "127.0.0.1", "tc"} | own, "only the recording's own server")
                 mails = [m for m in re.findall(r"[\w.+-]+@[\w-]+\.[\w.]+", text)
-                         if m not in ("1000001+you@users.noreply.github.com", "you@acme.example", "admin@acme.example")]
-                self.assertEqual(mails, [], "no mail addresses but the made-up user's (GitHub's noreply one, the GitLab's)")
+                         if m != "1000001+you@users.noreply.github.com" and not m.endswith("@acme.example") and m != "git@localhost"]
+                self.assertEqual(mails, [], "no mail addresses but the made-up people's (acme.example, GitHub's noreply one)")
                 if own:
                     # the scenario's repositories, and GitHub's own (actions/...: the runner's images) a job's log names
                     self.assertNotRegex(text, r"github\.com/(?!acme/|actions/|\.extraheader|users/you/projects/)", "only the scenario's repositories")

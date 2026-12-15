@@ -1,0 +1,392 @@
+{
+ "system": "bitbucket",
+ "request": "/rest/api/1.0/dashboard/pull-requests?role=AUTHOR&state=OPEN&start=0&limit=100",
+ "answer": {
+  "size": 2,
+  "limit": 100,
+  "isLastPage": true,
+  "values": [
+   {
+    "id": 2,
+    "version": 0,
+    "title": "PAY-398 Upgrade the Postgres driver to 42.7.4",
+    "state": "OPEN",
+    "open": true,
+    "closed": false,
+    "draft": false,
+    "createdDate": 1797327433787,
+    "updatedDate": 1797327433787,
+    "fromRef": {
+     "id": "refs/heads/PAY-398-pg-driver",
+     "displayId": "PAY-398-pg-driver",
+     "latestCommit": "6e2f24884eb3e0a5caaf984d5943fbe8db6ea087",
+     "type": "BRANCH",
+     "repository": {
+      "slug": "payments-api",
+      "id": 2,
+      "name": "payments-api",
+      "hierarchyId": "74db61c1d77edac3c196",
+      "scmId": "git",
+      "state": "AVAILABLE",
+      "statusMessage": "Available",
+      "forkable": true,
+      "project": {
+       "key": "PAY",
+       "id": 2,
+       "name": "Pay",
+       "public": false,
+       "type": "NORMAL",
+       "links": {
+        "self": [
+         {
+          "href": "http://localhost:7990/projects/PAY"
+         }
+        ]
+       }
+      },
+      "public": false,
+      "archived": false,
+      "links": {
+       "clone": [
+        {
+         "href": "ssh://git@localhost:7999/pay/payments-api.git",
+         "name": "ssh"
+        },
+        {
+         "href": "http://localhost:7990/scm/pay/payments-api.git",
+         "name": "http"
+        }
+       ],
+       "self": [
+        {
+         "href": "http://localhost:7990/projects/PAY/repos/payments-api/browse"
+        }
+       ]
+      }
+     }
+    },
+    "toRef": {
+     "id": "refs/heads/main",
+     "displayId": "main",
+     "latestCommit": "f0d6a9c21bff70933c393b420730f625712ae695",
+     "type": "BRANCH",
+     "repository": {
+      "slug": "payments-api",
+      "id": 2,
+      "name": "payments-api",
+      "hierarchyId": "74db61c1d77edac3c196",
+      "scmId": "git",
+      "state": "AVAILABLE",
+      "statusMessage": "Available",
+      "forkable": true,
+      "project": {
+       "key": "PAY",
+       "id": 2,
+       "name": "Pay",
+       "public": false,
+       "type": "NORMAL",
+       "links": {
+        "self": [
+         {
+          "href": "http://localhost:7990/projects/PAY"
+         }
+        ]
+       }
+      },
+      "public": false,
+      "archived": false,
+      "links": {
+       "clone": [
+        {
+         "href": "ssh://git@localhost:7999/pay/payments-api.git",
+         "name": "ssh"
+        },
+        {
+         "href": "http://localhost:7990/scm/pay/payments-api.git",
+         "name": "http"
+        }
+       ],
+       "self": [
+        {
+         "href": "http://localhost:7990/projects/PAY/repos/payments-api/browse"
+        }
+       ]
+      }
+     }
+    },
+    "locked": false,
+    "author": {
+     "user": {
+      "name": "you",
+      "emailAddress": "you@acme.example",
+      "active": true,
+      "displayName": "You",
+      "id": 8,
+      "slug": "you",
+      "type": "NORMAL",
+      "links": {
+       "self": [
+        {
+         "href": "http://localhost:7990/users/you"
+        }
+       ]
+      }
+     },
+     "role": "AUTHOR",
+     "approved": false,
+     "status": "UNAPPROVED"
+    },
+    "reviewers": [
+     {
+      "user": {
+       "name": "maya",
+       "emailAddress": "maya@acme.example",
+       "active": true,
+       "displayName": "Maya Chen",
+       "id": 6,
+       "slug": "maya",
+       "type": "NORMAL",
+       "links": {
+        "self": [
+         {
+          "href": "http://localhost:7990/users/maya"
+         }
+        ]
+       }
+      },
+      "lastReviewedCommit": "6e2f24884eb3e0a5caaf984d5943fbe8db6ea087",
+      "role": "REVIEWER",
+      "approved": true,
+      "status": "APPROVED"
+     },
+     {
+      "user": {
+       "name": "aiko",
+       "emailAddress": "aiko@acme.example",
+       "active": true,
+       "displayName": "Aiko Tanaka",
+       "id": 4,
+       "slug": "aiko",
+       "type": "NORMAL",
+       "links": {
+        "self": [
+         {
+          "href": "http://localhost:7990/users/aiko"
+         }
+        ]
+       }
+      },
+      "lastReviewedCommit": "6e2f24884eb3e0a5caaf984d5943fbe8db6ea087",
+      "role": "REVIEWER",
+      "approved": true,
+      "status": "APPROVED"
+     }
+    ],
+    "participants": [],
+    "properties": {
+     "resolvedTaskCount": 0,
+     "commentCount": 0,
+     "openTaskCount": 0
+    },
+    "links": {
+     "self": [
+      {
+       "href": "http://localhost:7990/projects/PAY/repos/payments-api/pull-requests/2"
+      }
+     ]
+    }
+   },
+   {
+    "id": 1,
+    "version": 0,
+    "title": "PAY-412 Retry card payments on gateway timeouts",
+    "state": "OPEN",
+    "open": true,
+    "closed": false,
+    "draft": false,
+    "createdDate": 1797327433062,
+    "updatedDate": 1797327433062,
+    "fromRef": {
+     "id": "refs/heads/PAY-412-gateway-retries",
+     "displayId": "PAY-412-gateway-retries",
+     "latestCommit": "c3d11dad61e092012889dad578d8b6eea2b6b625",
+     "type": "BRANCH",
+     "repository": {
+      "slug": "payments-api",
+      "id": 2,
+      "name": "payments-api",
+      "hierarchyId": "74db61c1d77edac3c196",
+      "scmId": "git",
+      "state": "AVAILABLE",
+      "statusMessage": "Available",
+      "forkable": true,
+      "project": {
+       "key": "PAY",
+       "id": 2,
+       "name": "Pay",
+       "public": false,
+       "type": "NORMAL",
+       "links": {
+        "self": [
+         {
+          "href": "http://localhost:7990/projects/PAY"
+         }
+        ]
+       }
+      },
+      "public": false,
+      "archived": false,
+      "links": {
+       "clone": [
+        {
+         "href": "ssh://git@localhost:7999/pay/payments-api.git",
+         "name": "ssh"
+        },
+        {
+         "href": "http://localhost:7990/scm/pay/payments-api.git",
+         "name": "http"
+        }
+       ],
+       "self": [
+        {
+         "href": "http://localhost:7990/projects/PAY/repos/payments-api/browse"
+        }
+       ]
+      }
+     }
+    },
+    "toRef": {
+     "id": "refs/heads/main",
+     "displayId": "main",
+     "latestCommit": "f0d6a9c21bff70933c393b420730f625712ae695",
+     "type": "BRANCH",
+     "repository": {
+      "slug": "payments-api",
+      "id": 2,
+      "name": "payments-api",
+      "hierarchyId": "74db61c1d77edac3c196",
+      "scmId": "git",
+      "state": "AVAILABLE",
+      "statusMessage": "Available",
+      "forkable": true,
+      "project": {
+       "key": "PAY",
+       "id": 2,
+       "name": "Pay",
+       "public": false,
+       "type": "NORMAL",
+       "links": {
+        "self": [
+         {
+          "href": "http://localhost:7990/projects/PAY"
+         }
+        ]
+       }
+      },
+      "public": false,
+      "archived": false,
+      "links": {
+       "clone": [
+        {
+         "href": "ssh://git@localhost:7999/pay/payments-api.git",
+         "name": "ssh"
+        },
+        {
+         "href": "http://localhost:7990/scm/pay/payments-api.git",
+         "name": "http"
+        }
+       ],
+       "self": [
+        {
+         "href": "http://localhost:7990/projects/PAY/repos/payments-api/browse"
+        }
+       ]
+      }
+     }
+    },
+    "locked": false,
+    "author": {
+     "user": {
+      "name": "you",
+      "emailAddress": "you@acme.example",
+      "active": true,
+      "displayName": "You",
+      "id": 8,
+      "slug": "you",
+      "type": "NORMAL",
+      "links": {
+       "self": [
+        {
+         "href": "http://localhost:7990/users/you"
+        }
+       ]
+      }
+     },
+     "role": "AUTHOR",
+     "approved": false,
+     "status": "UNAPPROVED"
+    },
+    "reviewers": [
+     {
+      "user": {
+       "name": "maya",
+       "emailAddress": "maya@acme.example",
+       "active": true,
+       "displayName": "Maya Chen",
+       "id": 6,
+       "slug": "maya",
+       "type": "NORMAL",
+       "links": {
+        "self": [
+         {
+          "href": "http://localhost:7990/users/maya"
+         }
+        ]
+       }
+      },
+      "role": "REVIEWER",
+      "approved": false,
+      "status": "UNAPPROVED"
+     },
+     {
+      "user": {
+       "name": "leo",
+       "emailAddress": "leo@acme.example",
+       "active": true,
+       "displayName": "Leo Novak",
+       "id": 5,
+       "slug": "leo",
+       "type": "NORMAL",
+       "links": {
+        "self": [
+         {
+          "href": "http://localhost:7990/users/leo"
+         }
+        ]
+       }
+      },
+      "lastReviewedCommit": "c3d11dad61e092012889dad578d8b6eea2b6b625",
+      "role": "REVIEWER",
+      "approved": true,
+      "status": "APPROVED"
+     }
+    ],
+    "participants": [],
+    "properties": {
+     "resolvedTaskCount": 0,
+     "commentCount": 1,
+     "openTaskCount": 0
+    },
+    "links": {
+     "self": [
+      {
+       "href": "http://localhost:7990/projects/PAY/repos/payments-api/pull-requests/1"
+      }
+     ]
+    }
+   }
+  ],
+  "start": 0
+ },
+ "version": "8.19.28"
+}

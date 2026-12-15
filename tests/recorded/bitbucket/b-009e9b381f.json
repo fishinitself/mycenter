@@ -1,0 +1,180 @@
+{
+ "system": "bitbucket",
+ "request": "/rest/api/1.0/dashboard/pull-requests?role=REVIEWER&state=OPEN&start=0&limit=100",
+ "answer": {
+  "size": 1,
+  "limit": 100,
+  "isLastPage": true,
+  "values": [
+   {
+    "id": 1,
+    "version": 0,
+    "title": "LED-31 Partition the settlements table by month",
+    "state": "OPEN",
+    "open": true,
+    "closed": false,
+    "draft": false,
+    "createdDate": 1797327431070,
+    "updatedDate": 1797327431070,
+    "fromRef": {
+     "id": "refs/heads/LED-31-partition",
+     "displayId": "LED-31-partition",
+     "latestCommit": "3a3f37fc594b5accf674fc1fe0b7f5c7e1b915ed",
+     "type": "BRANCH",
+     "repository": {
+      "slug": "ledger-service",
+      "id": 1,
+      "name": "ledger-service",
+      "hierarchyId": "02698b50e9e9833dc7e9",
+      "scmId": "git",
+      "state": "AVAILABLE",
+      "statusMessage": "Available",
+      "forkable": true,
+      "project": {
+       "key": "LED",
+       "id": 1,
+       "name": "Led",
+       "public": false,
+       "type": "NORMAL",
+       "links": {
+        "self": [
+         {
+          "href": "http://localhost:7990/projects/LED"
+         }
+        ]
+       }
+      },
+      "public": false,
+      "archived": false,
+      "links": {
+       "clone": [
+        {
+         "href": "ssh://git@localhost:7999/led/ledger-service.git",
+         "name": "ssh"
+        },
+        {
+         "href": "http://localhost:7990/scm/led/ledger-service.git",
+         "name": "http"
+        }
+       ],
+       "self": [
+        {
+         "href": "http://localhost:7990/projects/LED/repos/ledger-service/browse"
+        }
+       ]
+      }
+     }
+    },
+    "toRef": {
+     "id": "refs/heads/main",
+     "displayId": "main",
+     "latestCommit": "55037b28d79ba387a3689c97ebaadf0b72ddae32",
+     "type": "BRANCH",
+     "repository": {
+      "slug": "ledger-service",
+      "id": 1,
+      "name": "ledger-service",
+      "hierarchyId": "02698b50e9e9833dc7e9",
+      "scmId": "git",
+      "state": "AVAILABLE",
+      "statusMessage": "Available",
+      "forkable": true,
+      "project": {
+       "key": "LED",
+       "id": 1,
+       "name": "Led",
+       "public": false,
+       "type": "NORMAL",
+       "links": {
+        "self": [
+         {
+          "href": "http://localhost:7990/projects/LED"
+         }
+        ]
+       }
+      },
+      "public": false,
+      "archived": false,
+      "links": {
+       "clone": [
+        {
+         "href": "ssh://git@localhost:7999/led/ledger-service.git",
+         "name": "ssh"
+        },
+        {
+         "href": "http://localhost:7990/scm/led/ledger-service.git",
+         "name": "http"
+        }
+       ],
+       "self": [
+        {
+         "href": "http://localhost:7990/projects/LED/repos/ledger-service/browse"
+        }
+       ]
+      }
+     }
+    },
+    "locked": false,
+    "author": {
+     "user": {
+      "name": "tomas",
+      "emailAddress": "tomas@acme.example",
+      "active": true,
+      "displayName": "Tomás Silva",
+      "id": 7,
+      "slug": "tomas",
+      "type": "NORMAL",
+      "links": {
+       "self": [
+        {
+         "href": "http://localhost:7990/users/tomas"
+        }
+       ]
+      }
+     },
+     "role": "AUTHOR",
+     "approved": false,
+     "status": "UNAPPROVED"
+    },
+    "reviewers": [
+     {
+      "user": {
+       "name": "you",
+       "emailAddress": "you@acme.example",
+       "active": true,
+       "displayName": "You",
+       "id": 8,
+       "slug": "you",
+       "type": "NORMAL",
+       "links": {
+        "self": [
+         {
+          "href": "http://localhost:7990/users/you"
+         }
+        ]
+       }
+      },
+      "role": "REVIEWER",
+      "approved": false,
+      "status": "UNAPPROVED"
+     }
+    ],
+    "participants": [],
+    "properties": {
+     "resolvedTaskCount": 0,
+     "commentCount": 0,
+     "openTaskCount": 0
+    },
+    "links": {
+     "self": [
+      {
+       "href": "http://localhost:7990/projects/LED/repos/ledger-service/pull-requests/1"
+      }
+     ]
+    }
+   }
+  ],
+  "start": 0
+ },
+ "version": "8.19.28"
+}

@@ -1,0 +1,189 @@
+{
+ "system": "bitbucket",
+ "request": "/rest/api/1.0/projects/PAY/repos/payments-api/pull-requests/1",
+ "answer": {
+  "id": 1,
+  "version": 0,
+  "title": "PAY-412 Retry card payments on gateway timeouts",
+  "state": "OPEN",
+  "open": true,
+  "closed": false,
+  "draft": false,
+  "createdDate": 1797327433062,
+  "updatedDate": 1797327433062,
+  "fromRef": {
+   "id": "refs/heads/PAY-412-gateway-retries",
+   "displayId": "PAY-412-gateway-retries",
+   "latestCommit": "c3d11dad61e092012889dad578d8b6eea2b6b625",
+   "type": "BRANCH",
+   "repository": {
+    "slug": "payments-api",
+    "id": 2,
+    "name": "payments-api",
+    "hierarchyId": "74db61c1d77edac3c196",
+    "scmId": "git",
+    "state": "AVAILABLE",
+    "statusMessage": "Available",
+    "forkable": true,
+    "project": {
+     "key": "PAY",
+     "id": 2,
+     "name": "Pay",
+     "public": false,
+     "type": "NORMAL",
+     "links": {
+      "self": [
+       {
+        "href": "http://localhost:7990/projects/PAY"
+       }
+      ]
+     }
+    },
+    "public": false,
+    "archived": false,
+    "links": {
+     "clone": [
+      {
+       "href": "ssh://git@localhost:7999/pay/payments-api.git",
+       "name": "ssh"
+      },
+      {
+       "href": "http://localhost:7990/scm/pay/payments-api.git",
+       "name": "http"
+      }
+     ],
+     "self": [
+      {
+       "href": "http://localhost:7990/projects/PAY/repos/payments-api/browse"
+      }
+     ]
+    }
+   }
+  },
+  "toRef": {
+   "id": "refs/heads/main",
+   "displayId": "main",
+   "latestCommit": "f0d6a9c21bff70933c393b420730f625712ae695",
+   "type": "BRANCH",
+   "repository": {
+    "slug": "payments-api",
+    "id": 2,
+    "name": "payments-api",
+    "hierarchyId": "74db61c1d77edac3c196",
+    "scmId": "git",
+    "state": "AVAILABLE",
+    "statusMessage": "Available",
+    "forkable": true,
+    "project": {
+     "key": "PAY",
+     "id": 2,
+     "name": "Pay",
+     "public": false,
+     "type": "NORMAL",
+     "links": {
+      "self": [
+       {
+        "href": "http://localhost:7990/projects/PAY"
+       }
+      ]
+     }
+    },
+    "public": false,
+    "archived": false,
+    "links": {
+     "clone": [
+      {
+       "href": "ssh://git@localhost:7999/pay/payments-api.git",
+       "name": "ssh"
+      },
+      {
+       "href": "http://localhost:7990/scm/pay/payments-api.git",
+       "name": "http"
+      }
+     ],
+     "self": [
+      {
+       "href": "http://localhost:7990/projects/PAY/repos/payments-api/browse"
+      }
+     ]
+    }
+   }
+  },
+  "locked": false,
+  "author": {
+   "user": {
+    "name": "you",
+    "emailAddress": "you@acme.example",
+    "active": true,
+    "displayName": "You",
+    "id": 8,
+    "slug": "you",
+    "type": "NORMAL",
+    "links": {
+     "self": [
+      {
+       "href": "http://localhost:7990/users/you"
+      }
+     ]
+    }
+   },
+   "role": "AUTHOR",
+   "approved": false,
+   "status": "UNAPPROVED"
+  },
+  "reviewers": [
+   {
+    "user": {
+     "name": "leo",
+     "emailAddress": "leo@acme.example",
+     "active": true,
+     "displayName": "Leo Novak",
+     "id": 5,
+     "slug": "leo",
+     "type": "NORMAL",
+     "links": {
+      "self": [
+       {
+        "href": "http://localhost:7990/users/leo"
+       }
+      ]
+     }
+    },
+    "lastReviewedCommit": "c3d11dad61e092012889dad578d8b6eea2b6b625",
+    "role": "REVIEWER",
+    "approved": true,
+    "status": "APPROVED"
+   },
+   {
+    "user": {
+     "name": "maya",
+     "emailAddress": "maya@acme.example",
+     "active": true,
+     "displayName": "Maya Chen",
+     "id": 6,
+     "slug": "maya",
+     "type": "NORMAL",
+     "links": {
+      "self": [
+       {
+        "href": "http://localhost:7990/users/maya"
+       }
+      ]
+     }
+    },
+    "role": "REVIEWER",
+    "approved": false,
+    "status": "UNAPPROVED"
+   }
+  ],
+  "participants": [],
+  "links": {
+   "self": [
+    {
+     "href": "http://localhost:7990/projects/PAY/repos/payments-api/pull-requests/1"
+    }
+   ]
+  }
+ },
+ "version": "8.19.28"
+}

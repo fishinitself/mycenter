@@ -1,0 +1,76 @@
+{
+ "system": "bitbucket",
+ "request": "/rest/api/1.0/projects/PAY/repos/payments-api/pull-requests/2/activities?start=0&limit=100",
+ "answer": {
+  "size": 3,
+  "limit": 100,
+  "isLastPage": true,
+  "values": [
+   {
+    "id": 11,
+    "createdDate": 1797327434025,
+    "user": {
+     "name": "maya",
+     "emailAddress": "maya@acme.example",
+     "active": true,
+     "displayName": "Maya Chen",
+     "id": 6,
+     "slug": "maya",
+     "type": "NORMAL",
+     "links": {
+      "self": [
+       {
+        "href": "http://localhost:7990/users/maya"
+       }
+      ]
+     }
+    },
+    "action": "APPROVED"
+   },
+   {
+    "id": 10,
+    "createdDate": 1797327433984,
+    "user": {
+     "name": "aiko",
+     "emailAddress": "aiko@acme.example",
+     "active": true,
+     "displayName": "Aiko Tanaka",
+     "id": 4,
+     "slug": "aiko",
+     "type": "NORMAL",
+     "links": {
+      "self": [
+       {
+        "href": "http://localhost:7990/users/aiko"
+       }
+      ]
+     }
+    },
+    "action": "APPROVED"
+   },
+   {
+    "id": 9,
+    "createdDate": 1797327433812,
+    "user": {
+     "name": "you",
+     "emailAddress": "you@acme.example",
+     "active": true,
+     "displayName": "You",
+     "id": 8,
+     "slug": "you",
+     "type": "NORMAL",
+     "links": {
+      "self": [
+       {
+        "href": "http://localhost:7990/users/you"
+       }
+      ]
+     }
+    },
+    "action": "OPENED"
+   }
+  ],
+  "start": 0
+ },
+ "version": "8.19.28"
+}
