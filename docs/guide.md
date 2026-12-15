@@ -177,7 +177,7 @@ The pictures are the [demo](#demo): a made-up team, nobody's real work.
 - **Using it.** Keys 1–4 switch the view: cards, list, fill the screen, the map of links; − and + make the cards or the
   list's rows smaller or bigger. A click on a card
   goes to the session's tab; a right click or ⋯ opens its menu: reply, show on the map, note, rename, color, snooze,
-  close. A click on a Radar row hands it to the session sure to be on it; otherwise its menu offers where to go;
+  close. A click on a Radar row goes to the session sure to be on it (**Hand over** or a ⌘-click gives it the task); otherwise its menu offers where to go, and **New session** under the pointer (or an ⌥-click) starts one for the row;
   below the timeline, folded tails: In work, Others review, Later, Waiting long, Not an action, Seen. On the right,
   the recaps: each session's latest recap, newest on top, "+N" for its earlier steps. Each session can ask the
   board who already works on an issue, go to that session, or see what waits for you ([Tools for the

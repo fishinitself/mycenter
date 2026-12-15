@@ -1051,6 +1051,9 @@ RAD-11g. A row is one line: the action's icon, the key, the title and the age, a
         Handed over, the row says "✓ Handed over" until it has news, and then offers it again. Where the session is a
         guess (W-1b), several are alike, or none works on the object, the click opens the menu, the guess first, and a
         new session is one of its choices, never started by the click alone (one work is not split into two sessions).
+        There, under the pointer, "New session" stands where "Hand over" would, and an ⌥-click (Alt elsewhere, Alt+Enter
+        from the keyboard) on the row does the same: what the menu's "New session" does (#189); not on a faded row, a
+        row that cannot start one, or a failed build, whose "Fix it" starts one.
         Under the pointer the row shows where its click goes (→ a live session, ↻ a closed one, or that the user picks) (a review
         that waits again has no mark of its own: its menu says so). The keyboard does what the mouse does: Tab reaches each row (and each row of Your
         turn), which then shows what the pointer would; Enter goes, ⌘/Ctrl+Enter hands over, the menu key or Shift+F10
