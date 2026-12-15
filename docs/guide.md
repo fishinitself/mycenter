@@ -163,6 +163,8 @@ Bitbucket and GitHub, a PR with a red check and a meeting, a failed GitLab pipel
 (made anew each run), with its own data directory, its own Claude home and its own port, and it reaches no real
 system, so your board, sessions and sources are not touched. A live session of the demo is a stand-in process with no terminal: going to it or typing into it
 reaches no tab of yours. The world is `demo/scenario.json`; times in it are relative to now. Ctrl+C stops it all.
+`--live N` keeps only the first N live sessions open and moves the rest to the archive: the board with one or two
+sessions, as on a quiet day.
 
 ## What it shows
 
