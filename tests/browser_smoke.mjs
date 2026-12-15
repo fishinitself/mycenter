@@ -877,6 +877,20 @@ try {
     probe.remove(); pickView("fit"); out.push(document.querySelector(".vzoom").classList.contains("off"));
     setView(v0); return out.join(); })()`, "view size");
   if (zoom !== "huge,huge,true,small,true,true,false,small,l,l,true,s,true,true") errors.push("view size (PANE-8): " + zoom);
+  // CARD-34 (#198): a list by its indents: nested lists inside their items, the numbers kept
+  const lists = await ev(`(() => {
+    const tree = n => n.nodeType === 3 ? n.textContent.trim() : ["OL", "UL", "LI"].includes(n.tagName)
+      ? n.tagName.toLowerCase() + (n.getAttribute("start") ? "@" + n.getAttribute("start") : "") + "(" + [...n.childNodes].map(tree).filter(Boolean).join(",") + ")"
+      : [...n.childNodes].map(tree).filter(Boolean).join(",");
+    const show = src => md(src).map(tree).join(" ");
+    return [show("1. First.\\n   - sub a;\\n   - sub b\\n2. Second.\\n3. Third."),
+            show("- one\\n  1. a\\n  2. b\\n- two"),
+            show("1. top\\n   - mid\\n     - deep\\n2. next"),
+            show("3. three\\n\\n4. four\\n\\nAfter."),
+            show("1. item\\n   more of it\\n- other kind")].join(" | "); })()`, "nested lists");
+  const want = "ol(li(First.,ul(li(sub a;),li(sub b))),li(Second.),li(Third.)) | ul(li(one,ol(li(a),li(b))),li(two)) | "
+    + "ol(li(top,ul(li(mid,ul(li(deep))))),li(next)) | ol@3(li(three),li(four)) After. | ol(li(item,more of it)) ul(li(other kind))";
+  if (lists !== want) errors.push("nested lists (CARD-34, #198): " + lists);
   // PANE-8 (#196): a size is the cards' least width: one card takes the row, two share it, in every size of the cards
   const share = await ev(`(async () => {
     const v0 = VIEW, box = $("lSess"), out = [], pad = () => parseFloat(getComputedStyle(box).paddingLeft) + parseFloat(getComputedStyle(box).paddingRight);

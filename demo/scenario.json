@@ -329,7 +329,7 @@
     },
     {
      "at": "-2d1h",
-     "claude": "Short version: event sourcing gives us an audit trail for free and makes OPS-77-style reconciliation a replay, but every report becomes a projection to keep up to date. A middle way: keep the tables, add an append-only journal of ledger events. I wrote the trade-offs in docs/spikes/event-ledger.md."
+     "claude": "Short version: event sourcing gives us an audit trail for free and makes OPS-77-style reconciliation a replay, but every report becomes a projection to keep up to date. A middle way: keep the tables, add an append-only journal of ledger events. I wrote the trade-offs in docs/spikes/event-ledger.md.\n\nWhat it would take, in order:\n\n1. An append-only journal next to the tables.\n   - every posting writes one event;\n   - the tables stay the truth for now.\n2. Rebuild one report from the journal, settlements first.\n3. Only then decide whether the tables go."
     }
    ],
    "recap": {
