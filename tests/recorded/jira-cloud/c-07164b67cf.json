@@ -1,0 +1,5 @@
+{
+ "system": "jira-cloud",
+ "request": "/rest/api/2/filter/favourite",
+ "answer": []
+}

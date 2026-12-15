@@ -1,0 +1,309 @@
+{
+ "system": "jira-cloud",
+ "request": "/rest/api/3/search/jql?jql=assignee+%3D+currentUser%28%29+OR+reporter+%3D+currentUser%28%29+ORDER+BY+updated+DESC&fields=summary%2Cstatus%2Cissuetype%2Cupdated%2Ccreated%2Cassignee%2Creporter%2Ccustomfield_10020&maxResults=50",
+ "answer": {
+  "issues": [
+   {
+    "expand": "renderedFields,names,schema,operations,editmeta,changelog,versionedRepresentations",
+    "id": "10017",
+    "self": "https://acme.atlassian.net/rest/api/3/issue/10017",
+    "key": "PAY-4",
+    "fields": {
+     "summary": "Upgrade the Postgres driver (CVE-2026-1234)",
+     "issuetype": {
+      "self": "https://acme.atlassian.net/rest/api/3/issuetype/10010",
+      "id": "10010",
+      "description": "A small, distinct piece of work.",
+      "iconUrl": "https://acme.atlassian.net/rest/api/2/universal_avatar/view/type/issuetype/avatar/10318?size=medium",
+      "name": "Task",
+      "subtask": false,
+      "avatarId": 10318,
+      "hierarchyLevel": 0
+     },
+     "created": "2026-12-15T13:30:02.895+0200",
+     "customfield_10020": [
+      {
+       "id": 2,
+       "name": "Payments 2026.12 #2",
+       "state": "active",
+       "boardId": 3,
+       "startDate": "2026-12-15T11:30:06.000Z",
+       "endDate": "2026-12-29T11:30:06.000Z"
+      }
+     ],
+     "reporter": {
+      "self": "https://acme.atlassian.net/rest/api/3/user?accountId=557058%3A0a35ef1f-af0c-47c4-a2a0-8f9ff3933887",
+      "accountId": "557058:00000000-0000-4000-8000-000000000001",
+      "emailAddress": "you@acme.example",
+      "avatarUrls": {
+       "48x48": "https://acme.atlassian.net/avatar",
+       "24x24": "https://acme.atlassian.net/avatar",
+       "16x16": "https://acme.atlassian.net/avatar",
+       "32x32": "https://acme.atlassian.net/avatar"
+      },
+      "displayName": "You",
+      "active": true,
+      "timeZone": "UTC",
+      "accountType": "atlassian"
+     },
+     "assignee": {
+      "self": "https://acme.atlassian.net/rest/api/3/user?accountId=557058%3A0a35ef1f-af0c-47c4-a2a0-8f9ff3933887",
+      "accountId": "557058:00000000-0000-4000-8000-000000000001",
+      "emailAddress": "you@acme.example",
+      "avatarUrls": {
+       "48x48": "https://acme.atlassian.net/avatar",
+       "24x24": "https://acme.atlassian.net/avatar",
+       "16x16": "https://acme.atlassian.net/avatar",
+       "32x32": "https://acme.atlassian.net/avatar"
+      },
+      "displayName": "You",
+      "active": true,
+      "timeZone": "UTC",
+      "accountType": "atlassian"
+     },
+     "updated": "2026-12-15T13:30:06.286+0200",
+     "status": {
+      "self": "https://acme.atlassian.net/rest/api/3/status/10006",
+      "description": "",
+      "iconUrl": "https://acme.atlassian.net/images/icons/statuses/generic.png",
+      "name": "To Do",
+      "id": "10006",
+      "statusCategory": {
+       "self": "https://acme.atlassian.net/rest/api/3/statuscategory/2",
+       "id": 2,
+       "key": "new",
+       "colorName": "blue-gray",
+       "name": "To Do"
+      }
+     }
+    }
+   },
+   {
+    "expand": "renderedFields,names,schema,operations,editmeta,changelog,versionedRepresentations",
+    "id": "10016",
+    "self": "https://acme.atlassian.net/rest/api/3/issue/10016",
+    "key": "PAY-3",
+    "fields": {
+     "summary": "Show the retry count on the payment's page in the back office",
+     "issuetype": {
+      "self": "https://acme.atlassian.net/rest/api/3/issuetype/10010",
+      "id": "10010",
+      "description": "A small, distinct piece of work.",
+      "iconUrl": "https://acme.atlassian.net/rest/api/2/universal_avatar/view/type/issuetype/avatar/10318?size=medium",
+      "name": "Task",
+      "subtask": false,
+      "avatarId": 10318,
+      "hierarchyLevel": 0
+     },
+     "created": "2026-12-15T13:30:01.237+0200",
+     "customfield_10020": [
+      {
+       "id": 2,
+       "name": "Payments 2026.12 #2",
+       "state": "active",
+       "boardId": 3,
+       "startDate": "2026-12-15T11:30:06.000Z",
+       "endDate": "2026-12-29T11:30:06.000Z"
+      }
+     ],
+     "reporter": {
+      "self": "https://acme.atlassian.net/rest/api/3/user?accountId=557058%3A0a35ef1f-af0c-47c4-a2a0-8f9ff3933887",
+      "accountId": "557058:00000000-0000-4000-8000-000000000001",
+      "emailAddress": "you@acme.example",
+      "avatarUrls": {
+       "48x48": "https://acme.atlassian.net/avatar",
+       "24x24": "https://acme.atlassian.net/avatar",
+       "16x16": "https://acme.atlassian.net/avatar",
+       "32x32": "https://acme.atlassian.net/avatar"
+      },
+      "displayName": "You",
+      "active": true,
+      "timeZone": "UTC",
+      "accountType": "atlassian"
+     },
+     "assignee": {
+      "self": "https://acme.atlassian.net/rest/api/3/user?accountId=557058%3A0a35ef1f-af0c-47c4-a2a0-8f9ff3933887",
+      "accountId": "557058:00000000-0000-4000-8000-000000000001",
+      "emailAddress": "you@acme.example",
+      "avatarUrls": {
+       "48x48": "https://acme.atlassian.net/avatar",
+       "24x24": "https://acme.atlassian.net/avatar",
+       "16x16": "https://acme.atlassian.net/avatar",
+       "32x32": "https://acme.atlassian.net/avatar"
+      },
+      "displayName": "You",
+      "active": true,
+      "timeZone": "UTC",
+      "accountType": "atlassian"
+     },
+     "updated": "2026-12-15T13:30:06.125+0200",
+     "status": {
+      "self": "https://acme.atlassian.net/rest/api/3/status/10006",
+      "description": "",
+      "iconUrl": "https://acme.atlassian.net/images/icons/statuses/generic.png",
+      "name": "To Do",
+      "id": "10006",
+      "statusCategory": {
+       "self": "https://acme.atlassian.net/rest/api/3/statuscategory/2",
+       "id": 2,
+       "key": "new",
+       "colorName": "blue-gray",
+       "name": "To Do"
+      }
+     }
+    }
+   },
+   {
+    "expand": "renderedFields,names,schema,operations,editmeta,changelog,versionedRepresentations",
+    "id": "10015",
+    "self": "https://acme.atlassian.net/rest/api/3/issue/10015",
+    "key": "PAY-2",
+    "fields": {
+     "summary": "Idempotency keys for refunds",
+     "issuetype": {
+      "self": "https://acme.atlassian.net/rest/api/3/issuetype/10012",
+      "id": "10012",
+      "description": "A problem or error.",
+      "iconUrl": "https://acme.atlassian.net/rest/api/2/universal_avatar/view/type/issuetype/avatar/10303?size=medium",
+      "name": "Bug",
+      "subtask": false,
+      "avatarId": 10303,
+      "hierarchyLevel": 0
+     },
+     "created": "2026-12-15T13:29:59.362+0200",
+     "customfield_10020": [
+      {
+       "id": 2,
+       "name": "Payments 2026.12 #2",
+       "state": "active",
+       "boardId": 3,
+       "startDate": "2026-12-15T11:30:06.000Z",
+       "endDate": "2026-12-29T11:30:06.000Z"
+      }
+     ],
+     "reporter": {
+      "self": "https://acme.atlassian.net/rest/api/3/user?accountId=557058%3A0a35ef1f-af0c-47c4-a2a0-8f9ff3933887",
+      "accountId": "557058:00000000-0000-4000-8000-000000000001",
+      "emailAddress": "you@acme.example",
+      "avatarUrls": {
+       "48x48": "https://acme.atlassian.net/avatar",
+       "24x24": "https://acme.atlassian.net/avatar",
+       "16x16": "https://acme.atlassian.net/avatar",
+       "32x32": "https://acme.atlassian.net/avatar"
+      },
+      "displayName": "You",
+      "active": true,
+      "timeZone": "UTC",
+      "accountType": "atlassian"
+     },
+     "assignee": {
+      "self": "https://acme.atlassian.net/rest/api/3/user?accountId=557058%3A0a35ef1f-af0c-47c4-a2a0-8f9ff3933887",
+      "accountId": "557058:00000000-0000-4000-8000-000000000001",
+      "emailAddress": "you@acme.example",
+      "avatarUrls": {
+       "48x48": "https://acme.atlassian.net/avatar",
+       "24x24": "https://acme.atlassian.net/avatar",
+       "16x16": "https://acme.atlassian.net/avatar",
+       "32x32": "https://acme.atlassian.net/avatar"
+      },
+      "displayName": "You",
+      "active": true,
+      "timeZone": "UTC",
+      "accountType": "atlassian"
+     },
+     "updated": "2026-12-15T13:30:05.957+0200",
+     "status": {
+      "self": "https://acme.atlassian.net/rest/api/3/status/10006",
+      "description": "",
+      "iconUrl": "https://acme.atlassian.net/images/icons/statuses/generic.png",
+      "name": "To Do",
+      "id": "10006",
+      "statusCategory": {
+       "self": "https://acme.atlassian.net/rest/api/3/statuscategory/2",
+       "id": 2,
+       "key": "new",
+       "colorName": "blue-gray",
+       "name": "To Do"
+      }
+     }
+    }
+   },
+   {
+    "expand": "renderedFields,names,schema,operations,editmeta,changelog,versionedRepresentations",
+    "id": "10014",
+    "self": "https://acme.atlassian.net/rest/api/3/issue/10014",
+    "key": "PAY-1",
+    "fields": {
+     "summary": "Retry card payments on gateway timeouts",
+     "issuetype": {
+      "self": "https://acme.atlassian.net/rest/api/3/issuetype/10012",
+      "id": "10012",
+      "description": "A problem or error.",
+      "iconUrl": "https://acme.atlassian.net/rest/api/2/universal_avatar/view/type/issuetype/avatar/10303?size=medium",
+      "name": "Bug",
+      "subtask": false,
+      "avatarId": 10303,
+      "hierarchyLevel": 0
+     },
+     "created": "2026-12-15T13:29:57.073+0200",
+     "customfield_10020": [
+      {
+       "id": 2,
+       "name": "Payments 2026.12 #2",
+       "state": "active",
+       "boardId": 3,
+       "startDate": "2026-12-15T11:30:06.000Z",
+       "endDate": "2026-12-29T11:30:06.000Z"
+      }
+     ],
+     "reporter": {
+      "self": "https://acme.atlassian.net/rest/api/3/user?accountId=557058%3A0a35ef1f-af0c-47c4-a2a0-8f9ff3933887",
+      "accountId": "557058:00000000-0000-4000-8000-000000000001",
+      "emailAddress": "you@acme.example",
+      "avatarUrls": {
+       "48x48": "https://acme.atlassian.net/avatar",
+       "24x24": "https://acme.atlassian.net/avatar",
+       "16x16": "https://acme.atlassian.net/avatar",
+       "32x32": "https://acme.atlassian.net/avatar"
+      },
+      "displayName": "You",
+      "active": true,
+      "timeZone": "UTC",
+      "accountType": "atlassian"
+     },
+     "assignee": {
+      "self": "https://acme.atlassian.net/rest/api/3/user?accountId=557058%3A0a35ef1f-af0c-47c4-a2a0-8f9ff3933887",
+      "accountId": "557058:00000000-0000-4000-8000-000000000001",
+      "emailAddress": "you@acme.example",
+      "avatarUrls": {
+       "48x48": "https://acme.atlassian.net/avatar",
+       "24x24": "https://acme.atlassian.net/avatar",
+       "16x16": "https://acme.atlassian.net/avatar",
+       "32x32": "https://acme.atlassian.net/avatar"
+      },
+      "displayName": "You",
+      "active": true,
+      "timeZone": "UTC",
+      "accountType": "atlassian"
+     },
+     "updated": "2026-12-15T13:30:05.687+0200",
+     "status": {
+      "self": "https://acme.atlassian.net/rest/api/3/status/10006",
+      "description": "",
+      "iconUrl": "https://acme.atlassian.net/images/icons/statuses/generic.png",
+      "name": "To Do",
+      "id": "10006",
+      "statusCategory": {
+       "self": "https://acme.atlassian.net/rest/api/3/statuscategory/2",
+       "id": 2,
+       "key": "new",
+       "colorName": "blue-gray",
+       "name": "To Do"
+      }
+     }
+    }
+   }
+  ],
+  "isLast": true
+ }
+}
