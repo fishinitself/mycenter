@@ -15,6 +15,7 @@ Everything about installing, setting up and using the board. [Back to the README
 | Optional: [`gh`](https://cli.github.com) | GitHub PRs (logged in with `gh auth login`). |
 | Optional: the `teamcity` CLI | TeamCity build chains on a session's branch. |
 | Optional: a Jenkins API token | Jenkins builds of the jobs you name on the Radar. |
+| Optional: a Gitea or Forgejo token | The pull requests on your Gitea, Forgejo or Codeberg: mine and those my review is asked in (read:repository, read:issue, read:user). |
 | Optional: a GitLab token | GitLab CI pipelines of your sessions' projects on the Radar (`read_api`; `api` to play a manual job). |
 | Optional: Jira, Bitbucket Server, Exchange (EWS), Gmail, iCal, Slack, Linear | Issues and their news, PRs, mail, the calendar and messages. GitHub issues, PRs and Projects go through `gh`. Each is switched on in ⚙ Settings → Sources. |
 
@@ -119,7 +120,7 @@ more sources and preferences. You answer mostly by picking options. Passwords st
 **Or switch things on yourself in ⚙ Settings,** in the header (or copy `config.example.json` to the board's
 `config.json` and edit it):
 1. **General:** language and theme.
-2. **Sources:** add Jira, Bitbucket, GitHub, Gmail, Exchange, iCal, Slack, Linear, TeamCity, GitLab or Jenkins, and press **Check**.
+2. **Sources:** add Jira, Bitbucket, GitHub, Gmail, Exchange, iCal, Slack, Linear, TeamCity, GitLab, Gitea or Jenkins, and press **Check**.
 3. **Where to work:** the folders your repositories live in, and how a session for a task gets its working copy and
    branch; an example task shows the result as you change it.
 4. **Tasks:** groups of your issues for the task picker.
@@ -156,7 +157,7 @@ Every key of the config file is in [configuration.md](configuration.md).
 `python3 bin/demo.py [--port 7790] [--dir DIR]` runs the board on a made-up world: the payments team of a company
 called Acme, with twelve live sessions in every state (four working, three waiting for an answer, others done), their
 recaps, a hundred closed ones in the archive, and a release session whose map is a big flower (its tasks, its PR, and
-the sessions that share them); its own Jira, Bitbucket, GitLab and calendar on a small server of the demo (the next port), and stand-ins for
+the sessions that share them); its own Jira, Bitbucket, GitLab, Gitea and calendar on a small server of the demo (the next port), and stand-ins for
 `gh` and `teamcity`, Exchange (mail and the work calendar), Slack and Linear, so the Radar has questions, mail to you, Slack messages, a new task, reviews on
 Bitbucket and GitHub, a PR with a red check and a meeting, a failed GitLab pipeline and one at a manual job, and the cards have their pull requests and TeamCity build chains. Its world lives in `~/.mycenter-demo`
 (made anew each run), with its own data directory, its own Claude home and its own port, and it reaches no real

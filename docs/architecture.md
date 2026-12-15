@@ -5,7 +5,7 @@ One process, `server.py`, serves one page, `static/` (`index.html` with its styl
 Nothing leaves the machine except the board's own calls to the user's sources: Jira, Bitbucket, GitHub through `gh`, Exchange, Gmail, iCal, Slack, Linear, TeamCity (through its CLI), GitLab and Jenkins. Claude is called only when the user asks for it ("Claude writes the queries", a handoff).
 
 ```
- Claude Code files            sources (Jira, Bitbucket, GitHub, Exchange, Gmail, iCal, Slack, Linear, TeamCity, GitLab, Jenkins)
+ Claude Code files            sources (Jira, Bitbucket, GitHub, Exchange, Gmail, iCal, Slack, Linear, TeamCity, GitLab, Gitea, Jenkins)
  ~/.claude/sessions, transcripts          │ polled by threads (feed.py)
         │ read                            ▼
    core.py (index) ──┐   prs  lists (Jira, GitHub, Mail, own)  mail  meetings  slack  linear   (each: poll → snapshot)
@@ -115,7 +115,7 @@ A script may use a function of a later one only inside functions, never at load 
 | `hooks/guard.py` (PreToolUse) | Keeps every tool off `config.json`, its `.bak` and its history. |
 | `commands/open.md` | `/mycenter:open`, the board's address. |
 | `skills/configure`, `skills/onboard` | `/mycenter:configure` and `/mycenter:onboard`: Claude sets the board up through `bin/mcconfig.py`. |
-| `bin/record.py` | Records real answers of a system run in containers (TeamCity for now) into `tests/recorded/<system>/`; `github` records GitHub Actions in the sandbox repository, by hand; `github-objects` records the board's own gh calls for pull requests, issues and projects there (#188); `bitbucket` runs Bitbucket Data Center 8.19 with Atlassian's published 3-hour license and records the board's own requests; `jira` runs Jira Software Data Center 9.12 the same way, its setup wizard passed by the script; `jira-cloud` records the board's Cloud path on the user's own free Jira Cloud site (its address, mail and token as a reference in the environment), the site and its person made up; `linear-schema` cuts Linear's published GraphQL schema to the types the board's queries reach; Slack's answers and EWS's structure come from their reference pages (`tests/recorded/slack`, `tests/recorded/exchange`), and the demo's calendar is checked against RFC 5545; `gitlab` runs GitLab CE and a runner in containers; `jenkins` builds and runs Jenkins LTS with the Pipeline plugins; `--only approve` records just the builds that wait for approval (no agents); `--check` compares their shape with the recordings, weekly in the workflow *Recorded answers* (DEMO-12). `tests/test_recorded.py` runs the parsers and the demo's stand-ins against them. |
+| `bin/record.py` | Records real answers of a system run in containers (TeamCity for now) into `tests/recorded/<system>/`; `github` records GitHub Actions in the sandbox repository, by hand; `gitea` runs Gitea and records its pull requests, reviews, comments on lines and commit statuses (#223); `github-objects` records the board's own gh calls for pull requests, issues and projects there (#188); `bitbucket` runs Bitbucket Data Center 8.19 with Atlassian's published 3-hour license and records the board's own requests; `jira` runs Jira Software Data Center 9.12 the same way, its setup wizard passed by the script; `jira-cloud` records the board's Cloud path on the user's own free Jira Cloud site (its address, mail and token as a reference in the environment), the site and its person made up; `linear-schema` cuts Linear's published GraphQL schema to the types the board's queries reach; Slack's answers and EWS's structure come from their reference pages (`tests/recorded/slack`, `tests/recorded/exchange`), and the demo's calendar is checked against RFC 5545; `gitlab` runs GitLab CE and a runner in containers; `jenkins` builds and runs Jenkins LTS with the Pipeline plugins; `--only approve` records just the builds that wait for approval (no agents); `--check` compares their shape with the recordings, weekly in the workflow *Recorded answers* (DEMO-12). `tests/test_recorded.py` runs the parsers and the demo's stand-ins against them. |
 | `bin/mcconfig.py` | The CLI over `/api/cc/*`: `overview`, `config`, `patch` (with `--test`), `validate`, `preview-attention`, `preview-list`, `discover`, `choices`, `test`, `explain-mail`, `-pr`, `-jira`, `-issue`, `-slack`, `-linear`, `-list`, `status`, `history`, `undo`. A patch is stored as the board reads it (`lists.converted`). |
 
 ## Security model
@@ -142,7 +142,7 @@ The promises are the SEC-* rules in [rules.md](rules.md#security-and-privacy); t
 
 Two layers, kept apart (`docs/rules.md`, Sources):
 - **Connections** are the way to one account of one service: Jira (Cloud or Server/Data Center), Bitbucket, GitHub,
-  TeamCity, GitLab, Jenkins, Exchange, Gmail, iCal, Slack, Linear. They are the "Sources" in Settings (`config.SOURCE_KINDS`).
+  TeamCity, GitLab, Gitea, Jenkins, Exchange, Gmail, iCal, Slack, Linear. They are the "Sources" in Settings (`config.SOURCE_KINDS`).
   `mycenter/services/connections.py` holds them: a `Connection` per kind with `configs()` (the switched-on accounts),
   `test()` (the settings' check; a failure is an answer, never an exception) and the calls of that service
   (`github.graphql`, `jira.search`, `bitbucket.paged`, `teamcity.api`, `exchange.call`...). The differences between

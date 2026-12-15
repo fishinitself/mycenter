@@ -202,6 +202,27 @@
    "label": "fUrl",
    "hint": "h_glUrl"
   },
+  "gitea": {
+   "tab": "sources",
+   "readme": true
+  },
+  "gitea[].url": {
+   "tab": "sources",
+   "label": "fUrl",
+   "hint": "h_gtUrl",
+   "required": true
+  },
+  "gitea[].token": {
+   "tab": "sources",
+   "label": "fToken",
+   "hint": "h_gtToken",
+   "required": true
+  },
+  "gitea[].me": {
+   "tab": "sources",
+   "label": "fCiMe",
+   "hint": "h_gtMe"
+  },
   "jenkins": {
    "tab": "sources",
    "readme": true
@@ -705,6 +726,10 @@
   "prs.gitlab": {
    "tab": "prs",
    "text": "false: no merge requests from GitLab (on when a gitlab source is configured): mine, and those I am a reviewer of."
+  },
+  "prs.gitea": {
+   "tab": "prs",
+   "text": "false: no pull requests from Gitea or Forgejo (on when a gitea source is configured): mine, those my review is asked in and those I reviewed."
   },
   "prs.interval": {
    "tab": "prs",

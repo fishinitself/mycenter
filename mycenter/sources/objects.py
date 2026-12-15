@@ -176,6 +176,13 @@ class PullRequests:
         if m:
             p = (connections.github.graphql(self.ONE, o=m[1], r=m[2], n=int(m[3])).get("repository") or {}).get("pullRequest")
             return p and {"title": p["title"], "state": p["state"], "branch": p.get("headRefName"), "author": (p.get("author") or {}).get("login")}
+        for gt in cfgmod.sources("gitea"):  # a Gitea or Forgejo pull request: <server>/<owner>/<repo>/pulls/<index>
+            base = connections.gitea.base(gt)
+            m = re.match(re.escape(base) + r"/([^/]+)/([^/]+)/pulls/(\d+)$", url) if base else None
+            if m:
+                d = connections.gitea.get(gt, connections.Gitea.pull(m[1], m[2], m[3]))
+                return {"title": d["title"], "state": "MERGED" if d.get("merged") else "OPEN" if d.get("state") == "open" else "CLOSED",
+                        "branch": (d.get("head") or {}).get("ref"), "author": (d.get("user") or {}).get("login")}
         for gl in cfgmod.sources("gitlab"):  # a merge request: <server>/<group/project>/-/merge_requests/<iid>
             base = connections.gitlab.base(gl)
             m = re.match(re.escape(base) + r"/(.+?)/-/merge_requests/(\d+)", url)

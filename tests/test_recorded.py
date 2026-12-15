@@ -692,6 +692,104 @@ class BitbucketServer(unittest.TestCase):
                     self.assertLessEqual(types - {"null"}, rec[x] | {"null"} if "null" in rec[x] else rec[x], x)
 
 
+GT_KINDS = [("search", r"/repos/issues/search$"), ("reviews", r"/pulls/\d+/reviews$"), ("on_lines", r"/reviews/\d+/comments$"),
+            ("comments", r"/issues/\d+/comments$"), ("status", r"/commits/[^/]+/status$"), ("pull", r"/pulls/\d+$"), ("pulls", r"/pulls$"),
+            ("user", r"/api/v1/user$"), ("version", r"/api/v1/version$")]
+
+
+def gt_kind(path):
+    return next((k for k, rx in GT_KINDS if re.search(rx, path.split("?")[0])), None)
+
+
+class Gitea(unittest.TestCase):
+    """DEMO-12 (#223) for Gitea and Forgejo: the board's own requests, recorded on Gitea in a container (bin/record.py
+    gitea: the scenario's pull requests, a review asked, changes asked with a comment on a line, commit statuses),
+    replayed into the board's code; the demo's Gitea answers each kind of request in the recorded shape."""
+    CONF = {"url": "http://localhost:3000", "token": "recorded"}
+
+    def setUp(self):
+        self.recs = load("gitea")
+        self.assertTrue(self.recs, "no recordings: run bin/record.py gitea")
+        self.by = {r["request"]: r["answer"] for _, r in self.recs}
+
+    def replay(self):
+        from unittest import mock
+        from mycenter.services import connections
+        from mycenter.settings import config as cfgmod
+
+        def get(_self, conf, path, timeout=30):
+            self.assertIn(path, self.by, "a request the board sends that has no recording: bin/record.py gitea")
+            return self.by[path]
+        return mock.patch.object(connections.Gitea, "get", get), mock.patch.object(cfgmod, "sources", lambda kind, cfg=None: [self.CONF] if kind == "gitea" else [])
+
+    def test_the_pull_requests_are_read_as_the_scenario_means(self):  # PR-1, PR-5, PR-6, PR-7
+        from unittest import mock
+        from mycenter.rules import turn
+        from mycenter.sources import prs
+        tr = turn.Rules.of({})
+        tr.ask = None
+        a, b = self.replay()
+        with a, b, mock.patch.object(prs, "rules", lambda: {}):
+            prs._gt_cache.clear()
+            mine, review, errors = prs._poll_gt({}, tr)
+        self.assertEqual(errors, [])
+        sc = {p["branch"]: p for p in scenario()["gitea"]["prs"]}
+        self.assertEqual(sorted(p["branch"] for p in mine + review), sorted(sc))
+        runbook = next(p for p in mine if p["branch"] == "DOCS-19-payments-runbook")
+        self.assertEqual((runbook["category"], [r["code"] for r in runbook["reasons"]][:2]), ("me", ["changes", "threads"]))
+        self.assertEqual(runbook["threads"][0]["who"], "aiko")
+        rota = next(p for p in review if p["branch"] == "DOCS-21-holiday-rota")
+        self.assertEqual((rota["category"], rota["checks"], rota["builds"][0]["state"]), ("me", "pending", "running"))
+
+    def test_a_pull_request_by_its_branch_and_link(self):
+        from mycenter.sessions import links
+        from mycenter.sources import objects
+        a, b = self.replay()
+        with a, b:
+            got = links._prs({"host": "gt", "owner": "acme", "repo": "runbooks", "path": "acme/runbooks", "base": "http://localhost:3000"},
+                             "DOCS-19-payments-runbook")
+            one = objects.pulls.one(got[0]["url"])
+        self.assertEqual(len(got), 1)
+        self.assertEqual((one["state"], one["branch"], one["author"]), ("OPEN", "DOCS-19-payments-runbook", "you"))
+
+    def test_the_demo_answers_in_the_recorded_shape(self):
+        import time as _t
+        from mycenter.board import demo_mock
+        from mycenter.services import connections
+        sc = scenario()
+        w = demo_mock.World(sc, _t.time(), "http://127.0.0.1:1")
+        real: dict = {}
+        for _, r in self.recs:
+            k = gt_kind(r["request"])
+            self.assertIsNotNone(k, r["request"])
+            for p, t in shape(r["answer"]).items():
+                real.setdefault(k, {}).setdefault(p, set()).update(t)
+        g = connections.Gitea
+        paths = ["/api/v1/version", "/api/v1/user"] + [g.search(r) for r in ("author", "reviewer", "reviewed")]
+        for p in sc["gitea"]["prs"]:
+            o, r = p["repo"].split("/")
+            paths += [g.pull(o, r, p["number"]), g.reviews(o, r, p["number"]), g.comments(o, r, p["number"]), g.status(o, r, w.gt_sha(p)),
+                      g.branch_pulls(o, r)] + [g.review_comments(o, r, p["number"], 700 + k) for k, v in enumerate(p.get("reviews", []))
+                                              if v.get("comments")]
+        for path in paths:
+            u = urllib.parse.urlsplit(path)
+            got = w.gt_get(u.path, dict(urllib.parse.parse_qsl(u.query)))
+            k = gt_kind(path)
+            with self.subTest(path):
+                self.assertIsNotNone(got)
+                mine, rec = shape(got), real[k]
+                empty = [x for x in rec if x + "[]" not in rec and "list" in rec[x]]
+                mine = {x: t for x, t in mine.items() if not any(x.startswith(e + "[]") for e in empty)}
+                self.assertEqual(sorted(x for x in mine if x not in rec), [], "the demo gives fields the real Gitea does not")
+                for x, types in mine.items():
+                    if rec[x] == {"null"}:
+                        continue
+                    self.assertLessEqual(types - {"null"}, rec[x] | {"null"} if "null" in rec[x] else rec[x], x)
+        states = values([r["answer"] for _, r in self.recs if gt_kind(r["request"]) == "reviews"], "state")
+        self.assertLessEqual(values([w.gt_get(urllib.parse.urlsplit(q).path, {}) for q in paths if gt_kind(q) == "reviews"], "state"),
+                             states | {"APPROVED", "COMMENT"}, "review states Gitea has")
+
+
 JR_KINDS = [("search", r"/rest/api/2/search\?"), ("issue", r"/rest/api/2/issue/[A-Z]+-\d+"), ("project", r"/rest/api/2/project$"),
             ("myself", r"/rest/api/2/myself$"), ("field", r"/rest/api/2/field$"), ("filters", r"/rest/api/2/filter/favourite$"),
             ("boards", r"/rest/agile/1\.0/board\?"), ("config", r"/rest/agile/1\.0/board/\d+/configuration$"),

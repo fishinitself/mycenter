@@ -10,6 +10,8 @@ from . import base
 def _same_repo(info, pr):
     if not info:
         return False
+    if pr["src"] == "GT":
+        return info.get("host") == "gt" and info.get("path", "").lower() == f"{pr['project']}/{pr['repo']}".lower()
     if pr["src"] == "GL":
         return info.get("host") == "gl" and info.get("path", "").lower() == (pr.get("path") or f"{pr['project']}/{pr['repo']}").lower()
     if pr["src"] == "BB":
@@ -37,7 +39,7 @@ def find_clone(pr):
 def clone_target(pr):
     """Where to clone a PR's repository: the project root that already holds the most clones from the same place
     (the same host, then the same owner or project), as <root>/<repo>."""
-    host = {"BB": "bb", "GL": "gl"}.get(pr["src"], "gh")
+    host = {"BB": "bb", "GL": "gl", "GT": "gt"}.get(pr["src"], "gh")
     roots = [r for r in (os.path.expanduser(x) for x in actions.config()["roots"]) if os.path.isdir(r)] or [os.path.expanduser("~")]
 
     def score(root):
@@ -78,6 +80,8 @@ def clone_repo(pr, dest):
         os.makedirs(os.path.dirname(dest), exist_ok=True)
         if pr["src"] == "BB":
             cmd = ["git", "clone", _bb_clone_url(pr), dest]
+        elif pr["src"] == "GT":
+            cmd = ["git", "clone", pr["url"].split("/pulls/")[0] + ".git", dest]
         elif pr["src"] == "GL":  # git, the way the user's git is set up for that server (its credential helper)
             cmd = ["git", "clone", pr["url"].split("/-/merge_requests/")[0] + ".git", dest]
         else:  # gh clones the way gh is set up (https or ssh)

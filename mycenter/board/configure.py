@@ -97,7 +97,8 @@ def discover():
 
     repos, prefixes, hosts = collections.Counter(), collections.Counter(), {"jira": collections.Counter(), "bitbucket": collections.Counter(),
                                                                              "teamcity": collections.Counter(), "github": collections.Counter(),
-                                                                             "gitlab": collections.Counter(), "jenkins": collections.Counter()}
+                                                                             "gitlab": collections.Counter(), "jenkins": collections.Counter(),
+                                                                             "gitea": collections.Counter()}
     url_rx = re.compile(r"https?://[^\s)\]>\"'`]+")
     roots_seen = {}
     for e in list(base.INDEX.entries.values()):
@@ -124,6 +125,8 @@ def discover():
                 hosts["teamcity"][f"{p.scheme}://{host}"] += 1
             elif re.search(r"/job/[^/]+/(?:\d+/|lastBuild|job/)", path) or host.startswith("jenkins.") or host.startswith("ci."):
                 hosts["jenkins"][f"{p.scheme}://{host}"] += 1
+            elif host in ("codeberg.org", "gitea.com") or host.startswith(("gitea.", "forgejo.")) or re.search(r"/src/branch/", path):
+                hosts["gitea"][f"{p.scheme}://{host}"] += 1
             elif GITLAB_PATH.search(path) or host == "gitlab.com" or host.startswith("gitlab."):
                 hosts["gitlab"][f"{p.scheme}://{host}"] += 1
     for other in ("bitbucket", "teamcity"):  # a host is one kind: the one it is seen as most
@@ -172,7 +175,7 @@ def discover():
         "seen_hosts": {k: [{"url": u, "mentions": n} for u, n in c.most_common(5)] for k, c in hosts.items() if c and k != "github"},
         "github_orgs": [{"org": o, "mentions": n} for o, n in hosts["github"].most_common(5)],
         "git_emails": [m for m, _ in emails.most_common(5)],
-        "tools": {"gh": bool(gh), "gh_logged_in_as": gh_user, "teamcity_cli": bool(shutil.which("teamcity")), "glab": bool(shutil.which("glab")), "tmux": bool(shutil.which("tmux")),
+        "tools": {"gh": bool(gh), "gh_logged_in_as": gh_user, "teamcity_cli": bool(shutil.which("teamcity")), "glab": bool(shutil.which("glab")), "tea": bool(shutil.which("tea")), "tmux": bool(shutil.which("tmux")),
                   "iterm": os.path.isdir("/Applications/iTerm.app"), "claude_app": os.path.isdir("/Applications/Claude.app"),
                   "platform": sys.platform},
         "configured": {k: bool(config.sources(k)) for k in config.SOURCE_KINDS} | {"roots": cfg.get("roots"), "key_prefixes": cfg.get("key_prefixes")},

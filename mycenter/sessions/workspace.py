@@ -39,6 +39,10 @@ def repo_of_url(url):
     m = re.search(r"github\.com/([^/]+)/([^/]+)/pull/(\d+)", url or "")
     if m:
         return {"host": "gh", "owner": m[1], "repo": m[2], "number": int(m[3])}
+    m = re.match(r"(.+?/[^/]+/[^/]+)/pulls/(\d+)$", url or "")
+    g = links.gitea_of(m[1] + ".git") if m else None
+    if g:
+        return {**g, "number": int(m[2])}
     m = re.match(r"(.+?)/-/merge_requests/(\d+)", url or "")
     g = links.gitlab_of(m[1] + ".git") if m else None
     if g:
@@ -113,6 +117,9 @@ def pr_branch(info, known):
     if known:
         return known
     try:
+        if info["host"] == "gt":
+            gt = next(c for c in cfgmod.sources("gitea") if connections.gitea.base(c) == info["base"])
+            return (connections.gitea.get(gt, connections.Gitea.pull(info["owner"], info["repo"], info["number"])).get("head") or {}).get("ref") or None
         if info["host"] == "gl":
             gl = next(c for c in cfgmod.sources("gitlab") if connections.gitlab.base(c) == info["base"])
             p = urllib.parse.quote(info["path"], safe="")

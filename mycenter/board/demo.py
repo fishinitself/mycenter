@@ -78,6 +78,7 @@ def sources(mock, sc, root):
     return {"github": {"cli": os.path.join(root, "bin", "gh")},
             "teamcity": [{"url": mock + "/tc", "cli": os.path.join(root, "bin", "teamcity")}],
             "gitlab": [{"url": mock + "/gl", "token": "demo"}] if sc.get("gitlab") else None,
+            "gitea": [{"url": mock + "/gt", "token": "demo"}] if sc.get("gitea") else None,
             # #214: a list of the infra project's incidents in GitLab (the Jira list, made from "questions", comes first)
             "lists": [{"title": "Infra incidents", "match": {"gitlab": "project=" + sc["gitlab"]["project"] + "&labels=incident"}}]
             if (sc.get("gitlab") or {}).get("issues") else [],
@@ -134,7 +135,7 @@ def build(root, pids, scenario=SCENARIO, now=None, home=None, mock=""):
     for s in sc["sessions"]:
         cwd = os.path.join(home, sc.get("home", "work"), s.get("repo") or "project")
         if s.get("live") and s.get("repo") in repos and not os.path.isdir(os.path.join(cwd, ".git")):
-            clone(cwd, repos[s["repo"]].replace("{bitbucket}", mock + "/bb").replace("{gitlab}", mock + "/gl"))
+            clone(cwd, repos[s["repo"]].replace("{bitbucket}", mock + "/bb").replace("{gitlab}", mock + "/gl").replace("{gitea}", mock + "/gt"))
         recs, text_ts, prompt = transcript(s, cwd, now, mock)
         d = project_dir(claude, cwd)
         os.makedirs(d, exist_ok=True)

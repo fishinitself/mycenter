@@ -1,5 +1,5 @@
-"""Pull requests: mine and the ones waiting for my review, from Bitbucket Server, GitHub and GitLab (its merge
-requests).
+"""Pull requests: mine and the ones waiting for my review, from Bitbucket Server, GitHub, GitLab (its merge
+requests) and Gitea or Forgejo.
 
 Polling is cheap: one Bitbucket dashboard call per role plus build stats per head commit, one GitHub GraphQL
 search per role. Bitbucket threads are re-read only for PRs that changed. Changes between polls become
@@ -567,6 +567,119 @@ def _poll_gl(rl, tr):
     return mine, reviews, errors
 
 
+# ---------------------------------------------------------------- Gitea and Forgejo (#223)
+
+GT_STATE = {"success": "success", "failure": "failed", "error": "failed", "pending": "pending", "warning": "success"}
+GT_VERDICT = {"APPROVED": "approved", "REQUEST_CHANGES": "changes"}
+_gt_cache: dict = {}  # a pull request's key -> (its update time and head, its reviews, their comments, its comments, its status)
+
+
+def _gt_said(cs, me, tr):
+    return [{"who": (c.get("user") or {}).get("login", ""), "text": c.get("body") or "", "at": _gl_ts(c.get("created_at")),
+             "mine": (c.get("user") or {}).get("login") == me, "bot": tr.is_bot((c.get("user") or {}).get("login"))} for c in cs]
+
+
+def _gt_detail(conn, owner, repo, n, updated):
+    """A pull request's own read, its reviews (each with its comments on lines), its conversation and its head's
+    status; read again when it changed."""
+    g = connections.Gitea
+    key = f"{connections.gitea.base(conn)}:{owner}/{repo}#{n}"
+    pull = connections.gitea.get(conn, g.pull(owner, repo, n)) or {}
+    fp = (updated, (pull.get("head") or {}).get("sha"))
+    hit = _gt_cache.get(key)
+    if hit and hit[0] == fp:
+        return (pull,) + hit[1]
+    reviews = connections.gitea.get(conn, g.reviews(owner, repo, n)) or []
+    on_lines = [c for r in reviews if r.get("comments_count") for c in connections.gitea.get(conn, g.review_comments(owner, repo, n, r["id"])) or []]
+    talk = connections.gitea.get(conn, g.comments(owner, repo, n)) or []
+    sha = (pull.get("head") or {}).get("sha")
+    status = connections.gitea.get(conn, g.status(owner, repo, sha)) if sha else {}
+    _gt_cache[key] = (fp, (reviews, on_lines, talk, status))
+    return pull, reviews, on_lines, talk, status
+
+
+def _gt_collect(conn, role, me, tr):
+    out, seen = [], set()
+    base = connections.gitea.base(conn)
+    roles = ["author"] if role == "author" else ["reviewer", "reviewed"]  # PR-7: those my review is asked in, and those I reviewed
+    for r in roles:
+        for it in connections.gitea.get(conn, connections.Gitea.search(r)) or []:
+            full = (it.get("repository") or {}).get("full_name") or ""
+            if not full or it.get("html_url") in seen:
+                continue
+            seen.add(it.get("html_url"))
+            owner, repo = full.split("/", 1)
+            n = it["number"]
+            pull, reviews, on_lines, talk, status = _gt_detail(conn, owner, repo, n, it.get("updated_at"))
+            head = (pull.get("head") or {}).get("sha")
+            # each reviewer's newest verdict, and whether it was given on the head (PR-5); a stale or dismissed one is not
+            latest: dict = {}
+            for v in sorted(reviews, key=lambda v: v.get("submitted_at") or ""):
+                who = (v.get("user") or {}).get("login")
+                if who and v.get("state") in ("APPROVED", "REQUEST_CHANGES", "COMMENT") and not v.get("dismissed"):
+                    if v["state"] != "COMMENT" or who not in latest:
+                        latest[who] = v
+            mine_at = max((_gl_ts(v.get("submitted_at")) for w, v in latest.items() if w == me and v["state"] != "COMMENT"), default=0)
+            threads = []
+            by_line: dict = {}
+            for c in sorted(on_lines, key=lambda c: c.get("created_at") or ""):
+                by_line.setdefault((c.get("path"), c.get("original_position") or c.get("position")), []).append(c)
+            for cs in by_line.values():  # a thread: the comments on one line of one file, resolved when Gitea says so
+                conv = {"messages": _gt_said(cs, me, tr), "resolved": any(c.get("resolver") for c in cs)}
+                if role != "author" and _answered(conv, mine_at):
+                    continue
+                w = turn.waits(conv, tr) if role == "author" or turn.involves(conv, me) else None
+                if w:
+                    threads.append({"who": w["who"], "mine": False, "bot": False})
+            conv = {"messages": _gt_said(sorted(talk, key=lambda c: c.get("created_at") or ""), me, tr)}  # the conversation, as GitHub's
+            if not (role != "author" and _answered(conv, mine_at)):
+                w = turn.waits(conv, tr) if role == "author" or turn.involves(conv, me) else None
+                threads += [{"who": who, "mine": False, "bot": False} for who in w["words"]] if w else []
+            asked = [(x or {}).get("login") for x in pull.get("requested_reviewers") or []]
+            people = list(dict.fromkeys([x for x in asked if x] + [w for w in latest if w != (it.get("user") or {}).get("login")]))
+            reviewers = [{"login": w, "name": w, "state": GT_VERDICT.get((latest.get(w) or {}).get("state"), "none"),
+                          "at_head": bool(latest.get(w)) and not latest[w].get("stale") and (latest[w].get("commit_id") in (None, "", head))}
+                         for w in people]
+            st = (status or {}).get("state") or ""
+            checks = GT_STATE.get(st, "none") if (status or {}).get("statuses") else "none"
+            builds = [ci.check("gitea", x.get("context") or "", {"failure": "failed", "error": "failed", "pending": "running"}.get(x.get("status"), "passed"),
+                               x.get("target_url") or "") for x in (status or {}).get("statuses") or []]
+            blockers = [{"kind": "conflict"}] if pull.get("mergeable") is False else []  # a red status: "checks" (PR-6)
+            wrote = sorted({m["who"] for m in _gt_said(on_lines + talk, me, tr) if not m["bot"]})
+            out.append({
+                "key": f"gt:{owner}/{repo}#{n}", "src": "GT", "repo": repo, "project": owner, "id": n, "title": it.get("title") or "",
+                "url": it.get("html_url") or f"{base}/{owner}/{repo}/pulls/{n}", "branch": (pull.get("head") or {}).get("ref"), "head": head,
+                "author": (it.get("user") or {}).get("login"), "draft": bool(pull.get("draft")) or (it.get("title") or "").upper().startswith(("WIP:", "[WIP]")),
+                "created": _gl_ts(it.get("created_at")), "updated": _gl_ts(it.get("updated_at")),
+                "reviewers": reviewers, "requested": [x for x in asked if x], "commented": [x for x in wrote if x in people],
+                "checks": checks, "conflict": pull.get("mergeable") is False, "tasks": 0, "comments": it.get("comments") or 0,
+                "threads": threads, "decision": None, "role": role, "can_merge": None,  # Gitea's "mergeable" is only "no conflict": the approvals it requires are not said
+                "blockers": blockers, "builds": builds, "path": f"{owner}/{repo}", "base": base,
+            })
+    return out
+
+
+def _poll_gt(rl, tr):
+    mine, reviews, errors = [], [], []
+    for conn in cfgmod.sources("gitea"):
+        name = re.sub(r"^https?://", "", connections.gitea.base(conn))
+        try:
+            me = conn.get("me") or (connections.gitea.get(conn, "/api/v1/user") or {}).get("login") or ""
+            for pr in _gt_collect(conn, "author", me, tr):
+                pr["category"], pr["reasons"] = turn.my_pr(pr, me)
+                mine.append(pr)
+            for pr in _gt_collect(conn, "reviewer", me, tr):
+                pr["category"], pr["reasons"] = turn.review(pr, me, _bots())
+                pr["me"] = me
+                reviews.append(pr)
+        except Exception as e:
+            errors.append(f"Gitea ({name}): " + cfgmod.err_text(e))
+            m, r = _previous("GT", lambda p: p.get("base") == connections.gitea.base(conn))
+            mine += m
+            reviews += r
+    return mine, reviews, errors
+
+
 # ---------------------------------------------------------------- classification
 
 def _keys(pr):
@@ -641,7 +754,7 @@ def seen(key):
 def enabled():  # CFG-19: a "prs" section switches them on, an empty one too (as Settings shows it); null: off
     c = cfgmod.get()
     return c.get("prs") is not None and c.get("prs") is not False and (bool(connections.bitbucket.conf()) or bool(connections.github.cli(cfgmod.source("github", c) or {}))
-                                                                      or bool(cfgmod.sources("gitlab", c)))
+                                                                      or bool(cfgmod.sources("gitlab", c)) or bool(cfgmod.sources("gitea", c)))
 
 
 def poll():
@@ -649,11 +762,12 @@ def poll():
     tr = turn.Rules.of(rl)  # acks and bots of the pull requests' settings (ask_patterns do not narrow here)
     tr.ask = None
     mine, reviews, errors = [], [], []
-    with ThreadPoolExecutor(max_workers=3) as ex:
+    with ThreadPoolExecutor(max_workers=4) as ex:
         f_bb = ex.submit(_poll_bb, rl, tr) if connections.bitbucket.conf() and rl.get("bitbucket", True) else None
         f_gh = ex.submit(_poll_gh_paced, rl, tr) if connections.github.cli() and rl.get("github") is not False else None
         f_gl = ex.submit(_poll_gl, rl, tr) if cfgmod.sources("gitlab") and rl.get("gitlab") is not False else None
-        for f in (f_bb, f_gh, f_gl):
+        f_gt = ex.submit(_poll_gt, rl, tr) if cfgmod.sources("gitea") and rl.get("gitea") is not False else None
+        for f in (f_bb, f_gh, f_gl, f_gt):
             if f:
                 m, r, e = f.result()
                 mine += m; reviews += r; errors += e

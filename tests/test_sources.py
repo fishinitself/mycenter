@@ -12,7 +12,7 @@ sys.path.insert(0, ROOT)
 NETWORK = re.compile(r'urlopen\(|"api",|IMAP4|tc_cmd\(|\["curl"|\.get\("cli"\)|\["claude", "-p"')
 # modules that still call a service themselves; empty since gap G10 was closed, and it stays so
 NOT_YET = set()
-KINDS = {"jira", "bitbucket", "github", "teamcity", "gitlab", "jenkins", "exchange", "gmail", "ical", "slack", "linear"}
+KINDS = {"jira", "bitbucket", "github", "teamcity", "gitlab", "gitea", "jenkins", "exchange", "gmail", "ical", "slack", "linear"}
 
 
 def code_files():

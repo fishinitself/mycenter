@@ -515,7 +515,7 @@ new MutationObserver(muts => {
 let LAST = null, FRONT = {};
 // CFG-14: what a change of the sources gave the user, from the board's own data: the Radar still checking, a source's
 // error, or what the Radar holds now by action ("Radar: Review 3 · My PRs 1"); nothing for a change of anything else
-const CC_SOURCES = /^(jira|bitbucket|github|gmail|exchange|ical|slack|linear|teamcity|gitlab|jenkins|prs|mail|calendar|lists|questions|issues)\b/;
+const CC_SOURCES = /^(jira|bitbucket|github|gmail|exchange|ical|slack|linear|teamcity|gitlab|gitea|jenkins|prs|mail|calendar|lists|questions|issues)\b/;
 function ccResult(ch) {
   if (!(ch.changes || []).some(c => CC_SOURCES.test(c.path || ""))) return "";
   const src = (LAST && LAST.radar && LAST.radar.sources) || [];
@@ -780,8 +780,8 @@ function qExact(q) {
   q = q.trim().toLowerCase();
   if (/^[a-z][a-z0-9]+-\d+$/.test(q)) return new RegExp("(?<![a-z0-9])" + q + "(?!\\d)");
   if (q.includes(" ")) return null;
-  const m = q.match(/github\.com\/[^/\s]+\/([^/\s]+)\/pull\/(\d+)/) || q.match(/\/repos\/([^/\s]+)\/pull-requests\/(\d+)/) || q.match(/\/([^/\s]+)\/-\/merge_requests\/(\d+)/) || q.match(/^(?:[\w.-]+\/)?([\w.-]+)[#!](\d+)$/);
-  return m ? new RegExp("(?<![\\w.-])" + m[1].replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "(?:#|!|/pull/|/pull-requests/|/-/merge_requests/)" + m[2] + "(?!\\d)") : null;
+  const m = q.match(/github\.com\/[^/\s]+\/([^/\s]+)\/pull\/(\d+)/) || q.match(/\/repos\/([^/\s]+)\/pull-requests\/(\d+)/) || q.match(/\/([^/\s]+)\/-\/merge_requests\/(\d+)/) || q.match(/\/([^/\s]+)\/pulls\/(\d+)/) || q.match(/^(?:[\w.-]+\/)?([\w.-]+)[#!](\d+)$/);
+  return m ? new RegExp("(?<![\\w.-])" + m[1].replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "(?:#|!|/pull/|/pulls/|/pull-requests/|/-/merge_requests/)" + m[2] + "(?!\\d)") : null;
 }
 function qHit(names, rest, q = $("q").value) {
   q = q.trim().toLowerCase();

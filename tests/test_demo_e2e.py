@@ -82,7 +82,8 @@ class Demo(unittest.TestCase):
         state = self.wait(lambda s: {"pr:bb:PAY/payments-api#318", "pr:bb:LED/ledger-service#95", "pr:gh:acme/mobile-app#221",
                                      "pr:gh:acme/payments-sdk#47", "pr:gl:acme/platform/infra#3"} <= set(refs(s, "work")), 90)
         top, work = refs(state, "top"), refs(state, "work")
-        self.assertFalse(any(r.startswith("pr:") for r in top))  # every PR here is taken by a live session
+        # every PR but Gitea's is taken by a live session; Gitea's two no session works on are on the top (#223, DEMO-6)
+        self.assertEqual(sorted(r for r in top if r.startswith("pr:")), ["pr:gt:acme/runbooks#7", "pr:gt:acme/runbooks#8"])
         for want in (
                      "f:lists:l0:jira:PAY-405", "f:lists:l0:jira:PAY-420"):
             self.assertIn(want, top)
@@ -93,7 +94,9 @@ class Demo(unittest.TestCase):
         prs = self.get("/api/prs")
         self.assertEqual(prs["errors"], [])
         self.assertEqual({p["key"] for p in prs["mine"]}, {"bb:PAY/payments-api#318", "bb:PAY/payments-api#320", "gh:acme/payments-sdk#47",
-                                                       "gl:acme/platform/infra#3"})
+                                                       "gl:acme/platform/infra#3", "gt:acme/runbooks#7"})
+        gt = next(p for p in prs["mine"] if p["src"] == "GT")  # #223: Gitea's, a change asked on a line waits for me
+        self.assertEqual((gt["category"], [r["code"] for r in gt["reasons"]][:2]), ("me", ["changes", "threads"]))
         pay412 = lambda s: next(x for x in s["live"] if x["name"].startswith("PAY-412"))
         # a session's links (its branch's PRs and build chains) are read in the background: wait for them
         state = self.wait(lambda s: (pay412(s).get("links") or {}).get("prs") and (pay412(s).get("links") or {}).get("tc"), 90)
