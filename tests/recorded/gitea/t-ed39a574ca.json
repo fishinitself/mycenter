@@ -1,0 +1,6 @@
+{
+ "system": "gitea",
+ "request": "/api/v1/repos/acme/runbooks/issues/1/comments?limit=50",
+ "answer": [],
+ "version": "28.4.0"
+}

@@ -1,6 +1,0 @@
-{
- "system": "gitea",
- "request": "/api/v1/repos/acme/handbook/issues/2/comments?limit=50",
- "answer": [],
- "version": "28.4.0"
-}

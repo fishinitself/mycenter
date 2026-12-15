@@ -746,7 +746,7 @@ class Gitea(unittest.TestCase):
         from mycenter.sources import objects
         a, b = self.replay()
         with a, b:
-            got = links._prs({"host": "gt", "owner": "acme", "repo": "handbook", "path": "acme/handbook", "base": "http://localhost:3000"},
+            got = links._prs({"host": "gt", "owner": "acme", "repo": "runbooks", "path": "acme/runbooks", "base": "http://localhost:3000"},
                              "DOCS-19-payments-runbook")
             one = objects.pulls.one(got[0]["url"])
         self.assertEqual(len(got), 1)

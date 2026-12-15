@@ -1353,6 +1353,8 @@ DEMO-6. The demo's sources are one stdlib server of its own, on the port after t
         Server and an iCal calendar from the scenario's "jira", "bitbucket" and "calendar", in the shapes the board
         reads from the real systems, with the world's times fixed when it starts. The sessions' pull request links
         point at it. So the Radar has its events (a question, a new task, a review, a meeting) and the "In work" tail.
+        It also plays Gitea from the scenario's "gitea": two pull requests no session works on (mine with changes asked
+        on a line, and one my review is asked in), so they are on the Radar's top.
 DEMO-7. The demo reaches no real system: every source in its config is its own server's or its own tool's, never the
         user's `gh` (it reads the user's own GitHub) nor `teamcity`; the Radar's model check is off.
 DEMO-9. The demo's server also plays Exchange Web Services: the inbox (people's mail to me and to the team, a robot's

@@ -1,6 +1,6 @@
 {
  "system": "gitea",
- "request": "/api/v1/repos/acme/handbook/pulls/2/reviews?limit=50",
+ "request": "/api/v1/repos/acme/runbooks/pulls/2/reviews?limit=50",
  "answer": [
   {
    "id": 2,
@@ -17,7 +17,7 @@
     "language": "",
     "is_admin": false,
     "last_login": "1970-01-01T00:00:00Z",
-    "created": "2026-12-15T16:26:33Z",
+    "created": "2026-12-15T16:30:52Z",
     "restricted": false,
     "active": true,
     "prohibit_login": false,
@@ -38,10 +38,10 @@
    "official": true,
    "dismissed": false,
    "comments_count": 0,
-   "submitted_at": "2026-12-15T16:26:35Z",
-   "updated_at": "2026-12-15T16:26:35Z",
+   "submitted_at": "2026-12-15T16:30:53Z",
+   "updated_at": "2026-12-15T16:30:53Z",
    "html_url": "",
-   "pull_request_url": "http://localhost:3000/acme/handbook/pulls/2"
+   "pull_request_url": "http://localhost:3000/acme/runbooks/pulls/2"
   }
  ],
  "version": "28.4.0"

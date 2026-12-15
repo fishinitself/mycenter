@@ -1,17 +1,17 @@
 {
  "system": "gitea",
- "request": "/api/v1/repos/acme/handbook/commits/e92d68160a397392dfd19a66476bbbfffaf0316d/status",
+ "request": "/api/v1/repos/acme/runbooks/commits/0b20881f3f820338756dc10705b57ac59d8c399b/status",
  "answer": {
   "state": "pending",
-  "sha": "e92d68160a397392dfd19a66476bbbfffaf0316d",
+  "sha": "0b20881f3f820338756dc10705b57ac59d8c399b",
   "total_count": 1,
   "statuses": [
    {
     "id": 1,
     "status": "pending",
-    "target_url": "http://localhost:3000/acme/handbook/actions/runs/1",
+    "target_url": "http://localhost:3000/acme/runbooks/actions/runs/1",
     "description": "Build",
-    "url": "http://localhost:3000/api/v1/repos/acme/handbook/statuses/e92d68160a397392dfd19a66476bbbfffaf0316d",
+    "url": "http://localhost:3000/api/v1/repos/acme/runbooks/statuses/0b20881f3f820338756dc10705b57ac59d8c399b",
     "context": "ci/build",
     "creator": {
      "id": 1,
@@ -26,7 +26,7 @@
      "language": "",
      "is_admin": false,
      "last_login": "0001-01-01T00:00:00Z",
-     "created": "2026-12-15T16:26:33Z",
+     "created": "2026-12-15T16:30:52Z",
      "restricted": false,
      "active": false,
      "prohibit_login": false,
@@ -39,8 +39,8 @@
      "starred_repos_count": 0,
      "username": "acmeadmin"
     },
-    "created_at": "2026-12-15T16:26:35Z",
-    "updated_at": "2026-12-15T16:26:35Z"
+    "created_at": "2026-12-15T16:30:53Z",
+    "updated_at": "2026-12-15T16:30:53Z"
    }
   ],
   "repository": {
@@ -58,7 +58,7 @@
     "language": "",
     "is_admin": false,
     "last_login": "0001-01-01T00:00:00Z",
-    "created": "2026-12-15T16:26:33Z",
+    "created": "2026-12-15T16:30:52Z",
     "restricted": false,
     "active": false,
     "prohibit_login": false,
@@ -71,8 +71,8 @@
     "starred_repos_count": 0,
     "username": "acme"
    },
-   "name": "handbook",
-   "full_name": "acme/handbook",
+   "name": "runbooks",
+   "full_name": "acme/runbooks",
    "description": "",
    "empty": false,
    "private": true,
@@ -81,12 +81,12 @@
    "mirror": false,
    "size": 25,
    "language": "",
-   "languages_url": "http://localhost:3000/api/v1/repos/acme/handbook/languages",
-   "html_url": "http://localhost:3000/acme/handbook",
-   "url": "http://localhost:3000/api/v1/repos/acme/handbook",
+   "languages_url": "http://localhost:3000/api/v1/repos/acme/runbooks/languages",
+   "html_url": "http://localhost:3000/acme/runbooks",
+   "url": "http://localhost:3000/api/v1/repos/acme/runbooks",
    "link": "",
-   "ssh_url": "git@localhost:acme/handbook.git",
-   "clone_url": "http://localhost:3000/acme/handbook.git",
+   "ssh_url": "git@localhost:acme/runbooks.git",
+   "clone_url": "http://localhost:3000/acme/runbooks.git",
    "original_url": "",
    "website": "",
    "stars_count": 0,
@@ -98,8 +98,8 @@
    "release_counter": 0,
    "default_branch": "main",
    "archived": false,
-   "created_at": "2026-12-15T16:26:33Z",
-   "updated_at": "2026-12-15T16:26:35Z",
+   "created_at": "2026-12-15T16:30:52Z",
+   "updated_at": "2026-12-15T16:30:53Z",
    "archived_at": "1970-01-01T00:00:00Z",
    "permissions": {
     "admin": false,
@@ -143,8 +143,8 @@
    "topics": [],
    "licenses": []
   },
-  "commit_url": "http://localhost:3000/api/v1/repos/acme/handbook/commits/e92d68160a397392dfd19a66476bbbfffaf0316d",
-  "url": "http://localhost:3000/api/v1/repos/acme/handbook/commits/e92d68160a397392dfd19a66476bbbfffaf0316d/status"
+  "commit_url": "http://localhost:3000/api/v1/repos/acme/runbooks/commits/0b20881f3f820338756dc10705b57ac59d8c399b",
+  "url": "http://localhost:3000/api/v1/repos/acme/runbooks/commits/0b20881f3f820338756dc10705b57ac59d8c399b/status"
  },
  "version": "28.4.0"
 }
