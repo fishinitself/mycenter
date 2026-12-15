@@ -310,3 +310,25 @@ def gl_list_requests(sc):
     path, q = lists.gl_query("project=" + g["project"] + "&labels=incident")
     return [("lists", path + "?" + urllib.parse.urlencode({**q, "per_page": 30})),
             ("lists", "/api/v4/projects/{pid}/issues/{iid}/notes?sort=desc&order_by=created_at&per_page=10")]
+
+
+def gt_live_repos(sc):
+    """CI-5: (Gitea repository, branch) of the demo's live sessions in the repository of its Actions runs (#223)."""
+    a = (sc.get("gitea") or {}).get("actions") or {}
+    url = sc.get("repos", {})
+    return list(dict.fromkeys((a["repo"], s["branch"]) for s in sc["sessions"] if s.get("live") and s.get("branch")
+                              and a.get("repo") and url.get(s.get("repo"), "").removesuffix(".git").endswith("/" + a["repo"])))
+
+
+def gt_ci_requests(sc):
+    """DEMO-12: every request the board sends to the demo's Gitea for its Actions (as "you"), and Fix it's ("{run}": a
+    failed run's id, "{job}": its failed job's, CI-11)."""
+    from mycenter.sources.ci import gitea
+    a = (sc.get("gitea") or {}).get("actions") or {}
+    if not a:
+        return []
+    confs = sorted({f"{a['repo']}/{r['workflow']}" for r in a["runs"] if r["actor"] == "you" or any(r["branch"] == b for _, b in gt_live_repos(sc))})
+    reqs = gitea.GiteaActions().requests({}, [], confs=confs, me="you", repos=gt_live_repos(sc), default=a.get("default", "main"))
+    fix = [("fix", gitea.path_jobs(a["repo"], "{run}")), ("fix", gitea.path_job_log(a["repo"], "{job}"))] \
+        if any(r.get("conclusion") == "failure" for r in a["runs"]) else []
+    return [("builds", p) for p in reqs] + fix

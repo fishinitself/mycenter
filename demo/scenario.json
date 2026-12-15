@@ -3914,7 +3914,7 @@
   "handbook": "{bitbucket}/scm/doc/handbook.git",
   "mobile-app": "https://github.com/acme/mobile-app.git",
   "payments-sdk": "https://github.com/acme/payments-sdk.git",
-  "back-office": "{bitbucket}/scm/pay/back-office.git",
+  "back-office": "{gitea}/acme/back-office.git",
   "infra": "{gitlab}/acme/platform/infra.git"
  },
  "mail": [
@@ -4138,6 +4138,21 @@
                     "comments": [{"path": "runbooks/payments.md", "line": 12, "at": "-50m", "text": "Can the 504 alert link to its dashboard?"}]}]},
       {"repo": "acme/runbooks", "number": 8, "title": "DOCS-21 On-call rota for the holidays", "branch": "DOCS-21-holiday-rota", "author": "aiko",
        "created": "-3h", "updated": "-2h", "requested": ["you"], "status": "pending", "reviews": []}
-    ]
+    ],
+    "actions": {
+      "repo": "acme/back-office", "default": "main", "workflows": {"build.yml": "Build", "tests.yml": "Tests"},
+      "runs": [
+        {"id": 412, "number": 88, "workflow": "tests.yml", "branch": "PAY-420-retry-count", "conclusion": "failure", "actor": "you", "at": "-15m",
+         "title": "PAY-420 Retries row on the payment's page", "job": "unit", "step": "Run the tests",
+         "log": ["Run npm test", "> back-office@4.2.0 test", "> vitest run", " FAIL  src/pages/payment/RetriesRow.test.tsx > shows the retry count",
+                 "  ❌  Failure - Main Run the tests", "AssertionError: expected 'Retries: 0' to be 'Retries: 2'", " Test Files  1 failed | 41 passed (42)",
+                 "exit status 1", "Cleaning up container for job unit", "🏁  Job failed", "Job 'unit' failed"]},
+        {"id": 411, "number": 87, "workflow": "build.yml", "branch": "PAY-420-retry-count", "conclusion": "success", "actor": "you", "at": "-15m",
+         "title": "PAY-420 Retries row on the payment's page"},
+        {"id": 405, "number": 86, "workflow": "tests.yml", "branch": "main", "conclusion": "success", "actor": "leo", "at": "-5h", "title": "Merge PAY-401"},
+        {"id": 401, "number": 85, "workflow": "tests.yml", "branch": "main", "conclusion": "success", "actor": "leo", "at": "-1d", "title": "Merge PAY-399"},
+        {"id": 404, "number": 84, "workflow": "build.yml", "branch": "main", "conclusion": "success", "actor": "leo", "at": "-5h", "title": "Merge PAY-401"}
+      ]
+    }
   }
 }

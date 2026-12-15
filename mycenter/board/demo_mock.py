@@ -489,7 +489,57 @@ class World:
     def gt_find(self, repo, n):
         return next((p for p in self.gt.get("prs", []) if p["repo"] == repo and str(p["number"]) == str(n)), None)
 
+    def gt_run(self, r):
+        a = self.gt.get("actions") or {}
+        at = self.gl_time(self.t(r["at"]))
+        done = r.get("conclusion") is not None
+        out = {"id": r["id"], "run_number": r["number"], "display_title": r.get("title", ""), "event": r.get("event", "push"),
+               "path": f"{r['workflow']}@refs/heads/{r['branch']}", "head_branch": r["branch"], "head_sha": hashlib.sha1(str(r["id"]).encode()).hexdigest(),
+               "status": "completed" if done else r.get("status", "in_progress"), "html_url": f"{self.base}/gt/{a['repo']}/actions/runs/{r['number']}",
+               "actor": self.gt_user(r["actor"]), "trigger_actor": self.gt_user(r["actor"]), "run_attempt": 1, "repository_id": 41,
+               "created_at": at, "started_at": at, "completed_at": at if done else "1970-01-01T00:00:00Z", "updated_at": at}
+        if done:
+            out["conclusion"] = r["conclusion"]
+        return out
+
+    def gt_actions(self, repo, rest, qs):
+        """Gitea Actions (#223): a repository's workflows, its runs (by actor, branch, workflow), a run's jobs, a job's log."""
+        a = self.gt.get("actions") or {}
+        if not a or repo != a["repo"]:
+            return None
+        rs = sorted(a.get("runs", []), key=lambda r: -self.t(r["at"]))
+        if rest == "":
+            return {"id": 41, "name": repo.split("/")[1], "full_name": repo, "default_branch": a.get("default", "main"), "private": True,
+                    "html_url": f"{self.base}/gt/{repo}"}
+        if rest == "/actions/workflows":
+            return {"workflows": [{"id": f, "name": n, "path": f".gitea/workflows/{f}", "state": "active"} for f, n in a.get("workflows", {}).items()],
+                    "total_count": len(a.get("workflows", {}))}
+        m = re.fullmatch(r"/actions/(?:workflows/([^/]+)/)?runs", rest)
+        if m:
+            got = [r for r in rs if (not m[1] or r["workflow"] == m[1]) and (not qs.get("branch") or r["branch"] == qs["branch"])
+                   and (not qs.get("actor") or r["actor"] == qs["actor"])][:int(qs.get("limit") or 30)]
+            return {"workflow_runs": [self.gt_run(r) for r in got], "total_count": len(got)}
+        m = re.fullmatch(r"/actions/runs/(\d+)/jobs", rest)
+        if m:
+            r = next((r for r in rs if str(r["id"]) == m[1]), None)
+            if not r:
+                return None
+            at = self.gl_time(self.t(r["at"]))
+            return {"jobs": [{"id": r["id"] * 10, "run_id": r["id"], "name": r.get("job", "build"), "status": "completed", "conclusion": r.get("conclusion"),
+                              "html_url": f"{self.base}/gt/{repo}/actions/runs/{r['number']}/jobs/0", "head_branch": r["branch"],
+                              "started_at": at, "completed_at": at, "runner_name": "acme-runner",
+                              "steps": [{"name": r.get("step", "Build"), "number": 1, "status": "completed", "conclusion": r.get("conclusion"),
+                                         "started_at": at, "completed_at": at}]}], "total_count": 1}
+        m = re.fullmatch(r"/actions/jobs/(\d+)/logs", rest)
+        if m:
+            r = next((r for r in rs if str(r["id"] * 10) == m[1]), None)
+            return None if not r else "".join(f"{self.gl_time(self.t(r['at']))[:19]}.0000000Z {x}\n" for x in r.get("log", []))
+        return None
+
     def gt_get(self, path, qs):
+        m = re.fullmatch(r"/api/v1/repos/([^/]+/[^/]+)((?:/actions/.*)?)", path)
+        if m and (m[2] or (self.gt.get("actions") or {}).get("repo") == m[1]):
+            return self.gt_actions(m[1], m[2], qs)
         if path == "/api/v1/version":
             return {"version": "1.24.0"}
         if path == "/api/v1/user":
@@ -698,6 +748,8 @@ def serve(sc, now, port, host="127.0.0.1"):
                 return self.answer(json.dumps(world.slack(u.path[len("/slack/api/"):], qs)).encode())
             if u.path.startswith("/gt/"):
                 d = world.gt_get(u.path[3:], qs)
+                if isinstance(d, str):  # a job's log is text
+                    return self.answer(d.encode(), "text/plain")
                 if d is None:
                     self.send_response(404)
                     self.send_header("Content-Type", "application/json")

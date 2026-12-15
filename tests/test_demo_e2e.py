@@ -156,5 +156,22 @@ class Demo(unittest.TestCase):
                          f"errors: {d.get('errors')}; enabled: {d.get('enabled')}; rows: {[(i.get('src'), i.get('branch')) for i in d.get('items', [])]}")
 
 
+    def test_gitea_actions(self):  # CI-6 on Gitea Actions (#223): my branch's failed tests wait for me, its build passed
+        def gt():
+            d = self.get("/api/feed/builds")
+            return sorted((i["title"], i["group"], i["state"]) for i in d.get("items", []) if i.get("src") == "gitea")
+        with open(os.path.join(self.dir, "world", "data", "token"), encoding="utf-8") as f:
+            token = f.read().strip()
+        end, asked = time.time() + 120, 0.0
+        while time.time() < end and len(gt()) < 2:
+            if time.time() - asked > 20:  # the first read may come before the board knows the sessions' branches: ↻ (RAD-19)
+                req = urllib.request.Request(f"http://127.0.0.1:{self.port}/api/refresh", data=b"{}", method="POST",
+                                             headers={"X-Token": token, "Content-Type": "application/json"})
+                urllib.request.urlopen(req, timeout=10).close()
+                asked = time.time()
+            time.sleep(2)
+        d = self.get("/api/feed/builds")
+        self.assertEqual(gt(), [("Build", "done", "passed"), ("Tests", "me", "failed")], f"errors: {d.get('errors')}")
+
 if __name__ == "__main__":
     unittest.main()

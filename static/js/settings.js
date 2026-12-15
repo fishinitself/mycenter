@@ -24,7 +24,8 @@ const SOURCE_KINDS = [
     W("shared_branches", "fCiShared", "list", {hint: "h_ciShared", adv: true})]},
   {key: "gitea", label: "Gitea", many: true, test: "gitea", sub: g => hostOf(g.url), blank: {url: "", token: ""}, item: [
     W("url", "fUrl", "text", {hint: "h_gtUrl", half: true}), W("token", "fToken", "secret", {hint: "h_gtToken", half: true}),
-    W("me", "fCiMe", "text", {hint: "h_gtMe", adv: true, half: true})]},
+    W("me", "fCiMe", "text", {hint: "h_gtMe", adv: true, half: true}),
+    W("actions", "fGtActions", "bool", {dflt: true, hint: "h_gtActions"})]},
   {key: "jenkins", label: "Jenkins", many: true, test: "jenkins", sub: g => hostOf(g.url), blank: {url: "", user: "", token: ""}, item: [
     W("url", "fUrl", "text", {hint: "h_jkUrl"}), W("user", "fUser", "text", {hint: "h_jkUser", half: true}), W("token", "fToken", "secret", {hint: "h_jkToken", half: true}),
     W("jobs", "fJkJobs", "list", {hint: "h_jkJobs"}),
