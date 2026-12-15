@@ -668,6 +668,97 @@ class BitbucketServer(unittest.TestCase):
                     self.assertLessEqual(types - {"null"}, rec[x] | {"null"} if "null" in rec[x] else rec[x], x)
 
 
+JR_KINDS = [("search", r"/rest/api/2/search\?"), ("issue", r"/rest/api/2/issue/[A-Z]+-\d+"), ("project", r"/rest/api/2/project$"),
+            ("myself", r"/rest/api/2/myself$"), ("field", r"/rest/api/2/field$"), ("filters", r"/rest/api/2/filter/favourite$"),
+            ("boards", r"/rest/agile/1\.0/board\?"), ("config", r"/rest/agile/1\.0/board/\d+/configuration$"),
+            ("sprint", r"/rest/agile/1\.0/board/\d+/sprint"), ("board", r"/rest/agile/1\.0/board/\d+$")]
+
+
+def jr_kind(path):
+    return next((k for k, rx in JR_KINDS if re.search(rx, path.split("?")[0] + ("?" if "?" in path else ""))), None)
+
+
+class JiraDataCenter(unittest.TestCase):
+    """DEMO-12 (#188) for Jira Data Center: the board's own requests, recorded on the 9.12 LTS in a container
+    (bin/record.py jira: the setup wizard passed, a scrum project with a board and an active sprint, issues assigned to
+    and reported by "you", comments that mention "you"), replayed into the board's code; the demo's Jira answers each
+    kind of request in the recorded shape."""
+    INST = {"url": "http://localhost:8080", "user": "you", "password": "recorded"}
+
+    def setUp(self):
+        self.recs = load("jira")
+        self.assertTrue(self.recs, "no recordings: run bin/record.py jira")
+        self.by = {r["request"]: r["answer"] for _, r in self.recs}
+
+    def replay(self):
+        from unittest import mock
+        from mycenter.services import connections
+        from mycenter.settings import config as cfgmod
+
+        def rest(conf, path, timeout=30):
+            self.assertIn(path, self.by, "a request the board sends that has no recording: bin/record.py jira")
+            return self.by[path]
+        return (mock.patch.object(connections, "_rest", rest),
+                mock.patch.object(cfgmod, "sources", lambda kind, cfg=None: [self.INST] if kind == "jira" else []))
+
+    def board(self):
+        return int(re.search(r"/board/(\d+)/sprint", next(r for r in self.by if "/sprint" in r))[1])
+
+    def test_the_tasks_and_the_sprint(self):
+        from mycenter.sources import tasks
+        a, b = self.replay()
+        with a, b:
+            mine = tasks._jira({"source": "jira", "show": "mine"}, 50)
+            sprint = tasks._jira({"source": "jira", "show": "sprint", "board": self.board()}, 50)
+        keys = lambda g: [i["key"] for i in g["issues"]]
+        self.assertTrue(keys(mine) and all(k.startswith("PAY-") for k in keys(mine)), mine)
+        self.assertTrue(keys(sprint) and sprint["sprint"], sprint)  # the active sprint's name and its issues of mine
+
+    def test_the_jira_list_and_the_choices(self):
+        from mycenter.sources import choices, lists
+        a, b = self.replay()
+        with a, b:
+            got = lists.jira(lists.jira_preset({}))
+            out, errors = [], []
+            choices._jira(out, errors)
+        items = got.get("items") if isinstance(got, dict) else got
+        self.assertTrue(items, got)
+        self.assertEqual(errors, [])
+        self.assertTrue(any(c.get("kind") == "board" or "board" in json.dumps(c.get("group") or {}) for c in out), out)
+
+    def test_the_demo_answers_in_the_recorded_shape(self):
+        import time as _t
+        from mycenter.board import demo_mock
+        sc = scenario()
+        w = demo_mock.World(sc, _t.time(), "http://127.0.0.1:1")
+        real: dict = {}
+        for _, r in self.recs:
+            k = jr_kind(r["request"])
+            self.assertIsNotNone(k, r["request"])
+            for p, t in shape(r["answer"]).items():
+                real.setdefault(k, {}).setdefault(p, set()).update(t)
+        sp = sc["jira"].get("sprint") or {}
+        key = sc["jira"]["issues"][0]["key"]
+        paths = ["/rest/api/2/myself", "/rest/api/2/project", f"/rest/api/2/issue/{key}?fields=summary,status,issuetype,description,assignee,components",
+                 "/rest/api/2/search?" + urllib.parse.urlencode({"jql": "assignee = currentUser()", "fields": "summary,status"}),
+                 "/rest/agile/1.0/board?projectKeyOrId=PAY&maxResults=5", f"/rest/agile/1.0/board/{sp.get('board', 1)}/configuration",
+                 f"/rest/agile/1.0/board/{sp.get('board', 1)}/sprint?state=active"]
+        for path in paths:
+            u = urllib.parse.urlsplit(path)
+            got = w.jira_get(u.path, dict(urllib.parse.parse_qsl(u.query)))
+            k = jr_kind(path)
+            with self.subTest(path):
+                self.assertIsNotNone(got)
+                mine, rec = shape(got), real[k]
+                empty = [x for x in rec if x + "[]" not in rec and "list" in rec[x]]
+                mine = {x: t for x, t in mine.items() if not any(x.startswith(e + "[]") for e in empty)}
+                self.assertEqual(sorted(x for x in mine if x not in rec), [], "the demo gives fields the real Jira does not")
+                for x, types in mine.items():
+                    if rec[x] == {"null"}:
+                        continue
+                    self.assertLessEqual(types - {"null"}, rec[x] | {"null"} if "null" in rec[x] else rec[x], x)
+
+
 class GitHubObjects(unittest.TestCase):
     """DEMO-12 (#188) for GitHub's pull requests, issues and projects: the board's own calls of gh, recorded in the
     sandbox repository (bin/record.py github-objects, by hand: a pull request of the release branch with a comment and

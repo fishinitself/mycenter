@@ -1,0 +1,269 @@
+{
+ "system": "jira",
+ "request": "/rest/api/2/search?jql=assignee+%3D+currentUser%28%29+AND+resolution+%3D+Unresolved+ORDER+BY+updated+DESC&fields=summary%2Cstatus%2Cissuetype%2Cupdated%2Ccreated%2Cassignee%2Creporter&maxResults=50",
+ "answer": {
+  "expand": "schema,names",
+  "startAt": 0,
+  "maxResults": 50,
+  "total": 4,
+  "issues": [
+   {
+    "expand": "operations,versionedRepresentations,editmeta,changelog,renderedFields",
+    "id": "10001",
+    "self": "http://localhost:8080/rest/api/2/issue/10001",
+    "key": "PAY-2",
+    "fields": {
+     "summary": "Idempotency keys for refunds",
+     "issuetype": {
+      "self": "http://localhost:8080/rest/api/2/issuetype/10004",
+      "id": "10004",
+      "description": "A problem which impairs or prevents the functions of the product.",
+      "iconUrl": "http://localhost:8080/secure/viewavatar?size=xsmall&avatarId=10303&avatarType=issuetype",
+      "name": "Bug",
+      "subtask": false,
+      "avatarId": 10303
+     },
+     "created": "2026-12-15T10:17:22.000+0000",
+     "reporter": {
+      "self": "http://localhost:8080/rest/api/2/user?username=leo",
+      "name": "leo",
+      "key": "JIRAUSER10101",
+      "emailAddress": "leo@acme.example",
+      "avatarUrls": {
+       "48x48": "http://localhost:8080/gravatar/avatar/21d41fc370e0af0c7176813ad3b39381?d=mm&s=48",
+       "24x24": "http://localhost:8080/gravatar/avatar/21d41fc370e0af0c7176813ad3b39381?d=mm&s=24",
+       "16x16": "http://localhost:8080/gravatar/avatar/21d41fc370e0af0c7176813ad3b39381?d=mm&s=16",
+       "32x32": "http://localhost:8080/gravatar/avatar/21d41fc370e0af0c7176813ad3b39381?d=mm&s=32"
+      },
+      "displayName": "Leo Novak",
+      "active": true,
+      "timeZone": "Etc/UTC"
+     },
+     "assignee": {
+      "self": "http://localhost:8080/rest/api/2/user?username=you",
+      "name": "you",
+      "key": "JIRAUSER10103",
+      "emailAddress": "you@acme.example",
+      "avatarUrls": {
+       "48x48": "http://localhost:8080/gravatar/avatar/18fef7cde028f82407555c9c6f7d06d6?d=mm&s=48",
+       "24x24": "http://localhost:8080/gravatar/avatar/18fef7cde028f82407555c9c6f7d06d6?d=mm&s=24",
+       "16x16": "http://localhost:8080/gravatar/avatar/18fef7cde028f82407555c9c6f7d06d6?d=mm&s=16",
+       "32x32": "http://localhost:8080/gravatar/avatar/18fef7cde028f82407555c9c6f7d06d6?d=mm&s=32"
+      },
+      "displayName": "You",
+      "active": true,
+      "timeZone": "Etc/UTC"
+     },
+     "updated": "2026-12-15T10:17:23.000+0000",
+     "status": {
+      "self": "http://localhost:8080/rest/api/2/status/10000",
+      "description": "",
+      "iconUrl": "http://localhost:8080/",
+      "name": "To Do",
+      "id": "10000",
+      "statusCategory": {
+       "self": "http://localhost:8080/rest/api/2/statuscategory/2",
+       "id": 2,
+       "key": "new",
+       "colorName": "default",
+       "name": "To Do"
+      }
+     }
+    }
+   },
+   {
+    "expand": "operations,versionedRepresentations,editmeta,changelog,renderedFields",
+    "id": "10000",
+    "self": "http://localhost:8080/rest/api/2/issue/10000",
+    "key": "PAY-1",
+    "fields": {
+     "summary": "Retry card payments on gateway timeouts",
+     "issuetype": {
+      "self": "http://localhost:8080/rest/api/2/issuetype/10004",
+      "id": "10004",
+      "description": "A problem which impairs or prevents the functions of the product.",
+      "iconUrl": "http://localhost:8080/secure/viewavatar?size=xsmall&avatarId=10303&avatarType=issuetype",
+      "name": "Bug",
+      "subtask": false,
+      "avatarId": 10303
+     },
+     "created": "2026-12-15T10:17:21.000+0000",
+     "reporter": {
+      "self": "http://localhost:8080/rest/api/2/user?username=maya",
+      "name": "maya",
+      "key": "JIRAUSER10102",
+      "emailAddress": "maya@acme.example",
+      "avatarUrls": {
+       "48x48": "http://localhost:8080/gravatar/avatar/af18515d016d7ba6c9cc7c85f2f0c635?d=mm&s=48",
+       "24x24": "http://localhost:8080/gravatar/avatar/af18515d016d7ba6c9cc7c85f2f0c635?d=mm&s=24",
+       "16x16": "http://localhost:8080/gravatar/avatar/af18515d016d7ba6c9cc7c85f2f0c635?d=mm&s=16",
+       "32x32": "http://localhost:8080/gravatar/avatar/af18515d016d7ba6c9cc7c85f2f0c635?d=mm&s=32"
+      },
+      "displayName": "Maya Chen",
+      "active": true,
+      "timeZone": "Etc/UTC"
+     },
+     "assignee": {
+      "self": "http://localhost:8080/rest/api/2/user?username=you",
+      "name": "you",
+      "key": "JIRAUSER10103",
+      "emailAddress": "you@acme.example",
+      "avatarUrls": {
+       "48x48": "http://localhost:8080/gravatar/avatar/18fef7cde028f82407555c9c6f7d06d6?d=mm&s=48",
+       "24x24": "http://localhost:8080/gravatar/avatar/18fef7cde028f82407555c9c6f7d06d6?d=mm&s=24",
+       "16x16": "http://localhost:8080/gravatar/avatar/18fef7cde028f82407555c9c6f7d06d6?d=mm&s=16",
+       "32x32": "http://localhost:8080/gravatar/avatar/18fef7cde028f82407555c9c6f7d06d6?d=mm&s=32"
+      },
+      "displayName": "You",
+      "active": true,
+      "timeZone": "Etc/UTC"
+     },
+     "updated": "2026-12-15T10:17:23.000+0000",
+     "status": {
+      "self": "http://localhost:8080/rest/api/2/status/10000",
+      "description": "",
+      "iconUrl": "http://localhost:8080/",
+      "name": "To Do",
+      "id": "10000",
+      "statusCategory": {
+       "self": "http://localhost:8080/rest/api/2/statuscategory/2",
+       "id": 2,
+       "key": "new",
+       "colorName": "default",
+       "name": "To Do"
+      }
+     }
+    }
+   },
+   {
+    "expand": "operations,versionedRepresentations,editmeta,changelog,renderedFields",
+    "id": "10003",
+    "self": "http://localhost:8080/rest/api/2/issue/10003",
+    "key": "PAY-4",
+    "fields": {
+     "summary": "Upgrade the Postgres driver (CVE-2026-1234)",
+     "issuetype": {
+      "self": "http://localhost:8080/rest/api/2/issuetype/10002",
+      "id": "10002",
+      "description": "A task that needs to be done.",
+      "iconUrl": "http://localhost:8080/secure/viewavatar?size=xsmall&avatarId=10318&avatarType=issuetype",
+      "name": "Task",
+      "subtask": false,
+      "avatarId": 10318
+     },
+     "created": "2026-12-15T10:17:22.000+0000",
+     "reporter": {
+      "self": "http://localhost:8080/rest/api/2/user?username=aiko",
+      "name": "aiko",
+      "key": "JIRAUSER10100",
+      "emailAddress": "aiko@acme.example",
+      "avatarUrls": {
+       "48x48": "http://localhost:8080/gravatar/avatar/851438691e1f1c70493ecd647e35bc60?d=mm&s=48",
+       "24x24": "http://localhost:8080/gravatar/avatar/851438691e1f1c70493ecd647e35bc60?d=mm&s=24",
+       "16x16": "http://localhost:8080/gravatar/avatar/851438691e1f1c70493ecd647e35bc60?d=mm&s=16",
+       "32x32": "http://localhost:8080/gravatar/avatar/851438691e1f1c70493ecd647e35bc60?d=mm&s=32"
+      },
+      "displayName": "Aiko Tanaka",
+      "active": true,
+      "timeZone": "Etc/UTC"
+     },
+     "assignee": {
+      "self": "http://localhost:8080/rest/api/2/user?username=you",
+      "name": "you",
+      "key": "JIRAUSER10103",
+      "emailAddress": "you@acme.example",
+      "avatarUrls": {
+       "48x48": "http://localhost:8080/gravatar/avatar/18fef7cde028f82407555c9c6f7d06d6?d=mm&s=48",
+       "24x24": "http://localhost:8080/gravatar/avatar/18fef7cde028f82407555c9c6f7d06d6?d=mm&s=24",
+       "16x16": "http://localhost:8080/gravatar/avatar/18fef7cde028f82407555c9c6f7d06d6?d=mm&s=16",
+       "32x32": "http://localhost:8080/gravatar/avatar/18fef7cde028f82407555c9c6f7d06d6?d=mm&s=32"
+      },
+      "displayName": "You",
+      "active": true,
+      "timeZone": "Etc/UTC"
+     },
+     "updated": "2026-12-15T10:17:23.000+0000",
+     "status": {
+      "self": "http://localhost:8080/rest/api/2/status/10000",
+      "description": "",
+      "iconUrl": "http://localhost:8080/",
+      "name": "To Do",
+      "id": "10000",
+      "statusCategory": {
+       "self": "http://localhost:8080/rest/api/2/statuscategory/2",
+       "id": 2,
+       "key": "new",
+       "colorName": "default",
+       "name": "To Do"
+      }
+     }
+    }
+   },
+   {
+    "expand": "operations,versionedRepresentations,editmeta,changelog,renderedFields",
+    "id": "10002",
+    "self": "http://localhost:8080/rest/api/2/issue/10002",
+    "key": "PAY-3",
+    "fields": {
+     "summary": "Show the retry count on the payment's page in the back office",
+     "issuetype": {
+      "self": "http://localhost:8080/rest/api/2/issuetype/10002",
+      "id": "10002",
+      "description": "A task that needs to be done.",
+      "iconUrl": "http://localhost:8080/secure/viewavatar?size=xsmall&avatarId=10318&avatarType=issuetype",
+      "name": "Task",
+      "subtask": false,
+      "avatarId": 10318
+     },
+     "created": "2026-12-15T10:17:22.000+0000",
+     "reporter": {
+      "self": "http://localhost:8080/rest/api/2/user?username=maya",
+      "name": "maya",
+      "key": "JIRAUSER10102",
+      "emailAddress": "maya@acme.example",
+      "avatarUrls": {
+       "48x48": "http://localhost:8080/gravatar/avatar/af18515d016d7ba6c9cc7c85f2f0c635?d=mm&s=48",
+       "24x24": "http://localhost:8080/gravatar/avatar/af18515d016d7ba6c9cc7c85f2f0c635?d=mm&s=24",
+       "16x16": "http://localhost:8080/gravatar/avatar/af18515d016d7ba6c9cc7c85f2f0c635?d=mm&s=16",
+       "32x32": "http://localhost:8080/gravatar/avatar/af18515d016d7ba6c9cc7c85f2f0c635?d=mm&s=32"
+      },
+      "displayName": "Maya Chen",
+      "active": true,
+      "timeZone": "Etc/UTC"
+     },
+     "assignee": {
+      "self": "http://localhost:8080/rest/api/2/user?username=you",
+      "name": "you",
+      "key": "JIRAUSER10103",
+      "emailAddress": "you@acme.example",
+      "avatarUrls": {
+       "48x48": "http://localhost:8080/gravatar/avatar/18fef7cde028f82407555c9c6f7d06d6?d=mm&s=48",
+       "24x24": "http://localhost:8080/gravatar/avatar/18fef7cde028f82407555c9c6f7d06d6?d=mm&s=24",
+       "16x16": "http://localhost:8080/gravatar/avatar/18fef7cde028f82407555c9c6f7d06d6?d=mm&s=16",
+       "32x32": "http://localhost:8080/gravatar/avatar/18fef7cde028f82407555c9c6f7d06d6?d=mm&s=32"
+      },
+      "displayName": "You",
+      "active": true,
+      "timeZone": "Etc/UTC"
+     },
+     "updated": "2026-12-15T10:17:23.000+0000",
+     "status": {
+      "self": "http://localhost:8080/rest/api/2/status/10000",
+      "description": "",
+      "iconUrl": "http://localhost:8080/",
+      "name": "To Do",
+      "id": "10000",
+      "statusCategory": {
+       "self": "http://localhost:8080/rest/api/2/statuscategory/2",
+       "id": 2,
+       "key": "new",
+       "colorName": "default",
+       "name": "To Do"
+      }
+     }
+    }
+   }
+  ]
+ },
+ "version": ""
+}

@@ -1,0 +1,6 @@
+{
+ "system": "jira",
+ "request": "/rest/api/2/filter/favourite",
+ "answer": [],
+ "version": ""
+}
