@@ -1,0 +1,131 @@
+{
+ "system": "exchange",
+ "source": "https://learn.microsoft.com/en-us/exchange/client-developer/web-service-reference/",
+ "note": "The structure of EWS's success responses as Microsoft's reference pages show them (element names, nesting, attributes; no example text copied). The union of what the examples of GetItem (a message; a calendar item, AllProperties) and FindItem show is what an item may hold.",
+ "pages": {
+  "GetFolder": "https://learn.microsoft.com/en-us/exchange/client-developer/web-service-reference/getfolder-operation",
+  "ResolveNames": "https://learn.microsoft.com/en-us/exchange/client-developer/web-service-reference/resolvenames-operation",
+  "FindItem": "https://learn.microsoft.com/en-us/exchange/client-developer/web-service-reference/finditem-operation",
+  "GetItem (message)": "https://learn.microsoft.com/en-us/exchange/client-developer/web-service-reference/getitem-operation-email-message",
+  "GetItem (calendar item)": "https://learn.microsoft.com/en-us/exchange/client-developer/web-service-reference/getitem-operation-calendar-item"
+ },
+ "container": {
+  "GetFolder": "Folders",
+  "ResolveNames": "ResolutionSet",
+  "FindItem": "RootFolder",
+  "GetItem": "Items"
+ },
+ "folders": [
+  "Folder",
+  "CalendarFolder"
+ ],
+ "folder_children": [
+  "FolderId",
+  "DisplayName",
+  "TotalCount",
+  "ChildFolderCount",
+  "UnreadCount"
+ ],
+ "message_children": [
+  "Body",
+  "Culture",
+  "DateTimeCreated",
+  "DateTimeReceived",
+  "DateTimeSent",
+  "DisplayCc",
+  "DisplayTo",
+  "From",
+  "HasAttachments",
+  "Importance",
+  "IsDeliveryReceiptRequested",
+  "IsDraft",
+  "IsFromMe",
+  "IsRead",
+  "IsReadReceiptRequested",
+  "IsResend",
+  "IsSubmitted",
+  "IsUnmodified",
+  "ItemClass",
+  "ItemId",
+  "MimeContent",
+  "ParentFolderId",
+  "ReminderDueBy",
+  "ReminderIsSet",
+  "ReminderMinutesBeforeStart",
+  "ResponseObjects",
+  "Sensitivity",
+  "Size",
+  "Subject",
+  "ToRecipients"
+ ],
+ "calendar_children": [
+  "AdjacentMeetingCount",
+  "AppointmentSequenceNumber",
+  "AppointmentState",
+  "Body",
+  "CalendarItemType",
+  "ConflictingMeetingCount",
+  "ConflictingMeetings",
+  "Culture",
+  "DateTimeCreated",
+  "DateTimeReceived",
+  "DateTimeSent",
+  "DisplayCc",
+  "DisplayTo",
+  "Duration",
+  "End",
+  "From",
+  "HasAttachments",
+  "Importance",
+  "IsAllDayEvent",
+  "IsCancelled",
+  "IsDeliveryReceiptRequested",
+  "IsDraft",
+  "IsFromMe",
+  "IsMeeting",
+  "IsRead",
+  "IsReadReceiptRequested",
+  "IsRecurring",
+  "IsResend",
+  "IsSubmitted",
+  "IsUnmodified",
+  "ItemClass",
+  "ItemId",
+  "LegacyFreeBusyStatus",
+  "Location",
+  "MeetingRequestWasSent",
+  "MimeContent",
+  "MyResponseType",
+  "Organizer",
+  "ParentFolderId",
+  "ReminderDueBy",
+  "ReminderIsSet",
+  "ReminderMinutesBeforeStart",
+  "ResponseObjects",
+  "Sensitivity",
+  "Size",
+  "Start",
+  "Subject",
+  "TimeZone",
+  "ToRecipients"
+ ],
+ "mailbox_children": [
+  "Name",
+  "EmailAddress",
+  "RoutingType",
+  "MailboxType"
+ ],
+ "attributes": {
+  "ItemId": [
+   "Id",
+   "ChangeKey"
+  ],
+  "Body": [
+   "BodyType"
+  ],
+  "RootFolder": [
+   "TotalItemsInView",
+   "IncludesLastItemInRange"
+  ]
+ }
+}

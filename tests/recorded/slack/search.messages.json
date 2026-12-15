@@ -1,0 +1,50 @@
+{
+ "system": "slack",
+ "source": "https://docs.slack.dev/reference/methods/search.messages",
+ "note": "The keys and types of the method's success answer as its reference page shows them (the messages' keys of history and replies together); the values are made up.",
+ "request": "search.messages",
+ "answer": {
+  "ok": true,
+  "query": "<@U0YOU>",
+  "messages": {
+   "total": 1,
+   "matches": [
+    {
+     "iid": "a1",
+     "team": "T0ACME",
+     "channel": {
+      "id": "C0PAY",
+      "is_ext_shared": false,
+      "is_mpim": false,
+      "is_org_shared": false,
+      "is_pending_ext_shared": false,
+      "is_private": false,
+      "is_shared": false,
+      "name": "payments",
+      "pending_shared": []
+     },
+     "type": "message",
+     "user": "U0ANN",
+     "username": "ann",
+     "ts": "1800000000.000100",
+     "text": "<@U0YOU> can you check?",
+     "permalink": "http://localhost/slack/archives/C0PAY/p1800000000000100"
+    }
+   ],
+   "pagination": {
+    "first": 1,
+    "last": 1,
+    "page": 1,
+    "page_count": 1,
+    "per_page": 20,
+    "total_count": 1
+   },
+   "paging": {
+    "count": 20,
+    "page": 1,
+    "pages": 1,
+    "total": 1
+   }
+  }
+ }
+}

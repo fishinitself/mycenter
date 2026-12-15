@@ -544,8 +544,8 @@ class World:
     def linear(self, query):
         lin = self.sc.get("linear", {})
         v = lin.get("viewer", {"id": "lin-you", "name": "You", "displayName": "you"})
-        if "notifications" not in query:
-            return {"data": {"viewer": v, "organization": {"name": "Acme"}}}
+        if "notifications" not in query:  # the connection's check: who and which workspace (DEMO-12: only what it asks)
+            return {"data": {"viewer": {"name": v["name"]}, "organization": {"name": "Acme"}}}
         url = lambda i: f"{self.base}/linear/acme/issue/{i['identifier']}"
         nodes = []
         for k, n in enumerate(lin.get("notifications", [])):

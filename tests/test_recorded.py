@@ -759,6 +759,165 @@ class JiraDataCenter(unittest.TestCase):
                     self.assertLessEqual(types - {"null"}, rec[x] | {"null"} if "null" in rec[x] else rec[x], x)
 
 
+class LinearSchema(unittest.TestCase):
+    """DEMO-12 (#188) for Linear: no sandbox to record answers in, so its published GraphQL schema is the record
+    (bin/record.py linear-schema cuts it to the types the board's queries reach): every query of the board asks only
+    what the schema has, and the demo answers each as the schema says (no field not asked, the types, no null where
+    the schema forbids it)."""
+
+    def setUp(self):
+        import graphql_shape
+        self.g = graphql_shape
+        with open(os.path.join(REC, "linear", "schema.json"), encoding="utf-8") as f:
+            self.schema = json.load(f)["fields"]
+        import sys
+        sys.path.insert(0, os.path.join(ROOT, "bin"))
+        import record
+        self.queries = record.linear_queries()
+
+    def test_the_boards_queries_ask_only_what_linear_has(self):
+        for name, q in self.queries.items():
+            with self.subTest(name):
+                self.assertEqual(self.g.check_query(q, self.schema), [], "re-record with bin/record.py linear-schema if the query changed")
+
+    def test_the_demo_answers_as_the_schema_says(self):
+        import time as _t
+        from mycenter.board import demo_mock
+        w = demo_mock.World(scenario(), _t.time(), "http://127.0.0.1:1")
+        for name in ("inbox", "check"):
+            with self.subTest(name):
+                q = self.queries[name]
+                self.assertEqual(self.g.check_answer(w.linear(q)["data"], q, self.schema), [])
+
+    def test_the_check_sees_a_wrong_answer(self):  # the check itself: a field not asked, a wrong type, a forbidden null
+        q = self.queries["check"]
+        bad = self.g.check_answer({"viewer": {"name": 3, "id": "x"}, "organization": None}, q, self.schema)
+        self.assertEqual(sorted(b.split(":")[0] for b in bad), ["data.organization", "data.viewer.id", "data.viewer.name"])
+
+
+def subset(test, mine, real, what):
+    """DEMO-12: the demo's answer gives no key the real one lacks, with its types (a list left empty in the real one,
+    or a value that is null there, says nothing of what goes in it)."""
+    mine, rec = shape(mine), shape(real)
+    empty = [x for x in rec if x + "[]" not in rec and "list" in rec[x]]
+    mine = {x: t for x, t in mine.items() if not any(x.startswith(e + "[]") for e in empty)}
+    test.assertEqual(sorted(x for x in mine if x not in rec), [], f"the demo gives fields {what} does not")
+    for x, types in mine.items():
+        if rec[x] != {"null"}:
+            test.assertLessEqual(types - {"null"}, rec[x] | {"null"} if "null" in rec[x] else rec[x], x)
+
+
+def world():
+    import time as _t
+    from mycenter.board import demo_mock
+    return demo_mock.World(scenario(), _t.time(), "http://127.0.0.1:1")
+
+
+class SlackMethods(unittest.TestCase):
+    """DEMO-12 (#188) for Slack: no workspace of its own to record in, so each method's success answer is written from
+    its reference page (its keys and types, made-up values: tests/recorded/slack); the demo answers each method the
+    board calls with those keys and types only."""
+
+    def test_the_demo_answers_each_method_as_slack_does(self):
+        w, sc = world(), scenario()
+        s = sc.get("slack", {})
+        me = s.get("me", "U0YOU")
+        dm = (s.get("dms") or [{}])[0].get("id", "D0")
+        ch = (s.get("channels") or [{}])[0]
+        root = (ch.get("messages") or [{}])[0]
+        asks = {"auth.test": {}, "users.info": {"user": me}, "conversations.list": {"types": "im,mpim"},
+                "conversations.history": {"channel": dm}, "search.messages": {"query": f"<@{me}> after:2026-01-01"},
+                "conversations.replies": {"channel": ch.get("id"), "ts": f"{w.t(root['at']):.6f}" if root.get("at") else ""}}
+        for _, r in load("slack"):
+            with self.subTest(r["request"]):
+                got = w.slack(r["request"], asks[r["request"]])
+                self.assertTrue(got.get("ok"), got)
+                subset(self, got, r["answer"], "Slack's reference")
+
+
+class ExchangeEWS(unittest.TestCase):
+    """DEMO-12 (#188) for Exchange: no server to record, so the structure of EWS's success answers is taken from
+    Microsoft's reference pages (tests/recorded/exchange/contract.json): the demo answers each operation the board
+    sends inside that envelope, and its folders, items and mailboxes hold only elements those pages show."""
+
+    def setUp(self):
+        with open(os.path.join(REC, "exchange", "contract.json"), encoding="utf-8") as f:
+            self.c = json.load(f)
+
+    def ops(self):
+        from mycenter.board import demo
+        import time as _t
+        now = _t.time()
+        span = lambda a, b: f'<m:CalendarView StartDate="{demo.iso(now + a)[:19]}Z" EndDate="{demo.iso(now + b)[:19]}Z"/>'
+        return {"GetFolder": '<m:GetFolder><m:FolderIds><t:DistinguishedFolderId Id="calendar"/></m:FolderIds></m:GetFolder>',
+                "ResolveNames": "<m:ResolveNames><m:UnresolvedEntry>you</m:UnresolvedEntry></m:ResolveNames>",
+                "FindItem": '<m:FindItem><m:ParentFolderIds><t:DistinguishedFolderId Id="inbox"/></m:ParentFolderIds></m:FindItem>',
+                "FindItem calendar": f'<m:FindItem>{span(-86400, 2 * 86400)}<m:ParentFolderIds><t:DistinguishedFolderId Id="calendar"/></m:ParentFolderIds></m:FindItem>',
+                "GetItem": '<m:GetItem><m:ItemIds><t:ItemId Id="mail-0"/><t:ItemId Id="cal-0"/></m:ItemIds></m:GetItem>'}
+
+    def test_the_demo_answers_inside_ews_envelope_with_documented_elements(self):
+        import xml.etree.ElementTree as ET
+        w, c = world(), self.c
+        local = lambda e: e.tag.rsplit("}", 1)[-1]
+        seen = 0
+        for name, body in self.ops().items():
+            op = name.split()[0]
+            with self.subTest(name):
+                root = ET.fromstring(w.ews(body))
+                resp = [e for e in root.iter() if local(e) == op + "ResponseMessage"]
+                self.assertEqual(len(resp), 1)
+                self.assertEqual(resp[0].get("ResponseClass"), "Success")
+                self.assertEqual([x.text for x in resp[0] if local(x) == "ResponseCode"], ["NoError"])
+                box = [x for x in resp[0] if local(x) == c["container"][op]]
+                self.assertEqual(len(box), 1, c["container"][op])
+                for e in box[0].iter():
+                    tag, kids = local(e), [local(k) for k in e]
+                    for a in c["attributes"].get(tag, []):
+                        if tag != "RootFolder":
+                            self.assertIn(a, e.attrib, f"{tag} without {a}")
+                    allowed = {"Message": c["message_children"], "CalendarItem": c["calendar_children"], "Mailbox": c["mailbox_children"],
+                               **{f: c["folder_children"] for f in c["folders"]}}.get(tag)
+                    if allowed is not None:
+                        seen += 1
+                        self.assertEqual(sorted(set(kids) - set(allowed)), [], f"{tag}: elements EWS's pages do not show")
+        self.assertGreater(seen, 5)
+
+
+class ICalendar(unittest.TestCase):
+    """DEMO-12 (#188) for iCal: the demo's calendar is an iCalendar file as RFC 5545 makes it (CRLF lines folded at 75
+    octets, BEGIN and END in pairs, VERSION and PRODID in the calendar, UID, DTSTAMP and DTSTART in each event)."""
+
+    def test_the_demo_calendar_follows_rfc_5545(self):
+        text = world().ics()
+        self.assertTrue(text.endswith("\r\n"))
+        lines = text.split("\r\n")[:-1]
+        self.assertFalse([x for x in lines if "\n" in x or "\r" in x], "lines end with CRLF only")
+        self.assertFalse([x for x in lines if len(x.encode()) > 75], "lines folded at 75 octets")
+        unfolded = []
+        for x in lines:
+            if x[:1] in (" ", "\t"):
+                unfolded[-1] += x[1:]
+            else:
+                unfolded.append(x)
+        stack, events, cal = [], [], {}
+        for x in unfolded:
+            k, _, v = x.partition(":")
+            if k == "BEGIN":
+                stack.append((v, {}))
+            elif k == "END":
+                kind, props = stack.pop()
+                self.assertEqual(kind, v, "BEGIN and END in pairs")
+                (events.append(props) if kind == "VEVENT" else cal.update(props) if kind == "VCALENDAR" else None)
+            elif stack:
+                stack[-1][1][k.split(";")[0]] = v
+        self.assertEqual(stack, [])
+        self.assertEqual(cal.get("VERSION"), "2.0")
+        self.assertTrue(cal.get("PRODID"))
+        self.assertTrue(events)
+        for e in events:
+            self.assertLessEqual({"UID", "DTSTAMP", "DTSTART"}, set(e), e)
+
+
 class GitHubObjects(unittest.TestCase):
     """DEMO-12 (#188) for GitHub's pull requests, issues and projects: the board's own calls of gh, recorded in the
     sandbox repository (bin/record.py github-objects, by hand: a pull request of the release branch with a comment and
@@ -859,6 +1018,8 @@ class Privacy(unittest.TestCase):
             with self.subTest(os.path.relpath(p, REC)):
                 with open(p, encoding="utf-8") as f:
                     text = f.read()
+                text = re.sub(r'\n "source": "[^"]*",', "", text)  # where a published record came from (a vendor's page)
+                text = re.sub(r'\n "pages": \{[^}]*\},', "", text)
                 hosts = set(re.findall(r"https?://([^/\"\s:]+)", text))
                 # GitHub's own hosts: the platform, and its blog a runner's warning links to
                 own = {"github.com", "api.github.com", "github.blog"} if p.startswith(os.path.join(REC, "github")) else set()  # github-objects too
