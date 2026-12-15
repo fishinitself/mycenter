@@ -1,0 +1,31 @@
+{
+ "system": "jira",
+ "request": "/rest/api/2/myself",
+ "answer": {
+  "self": "http://localhost:8080/rest/api/2/user?username=you",
+  "key": "JIRAUSER10103",
+  "name": "you",
+  "emailAddress": "you@acme.example",
+  "avatarUrls": {
+   "48x48": "http://localhost:8080/gravatar/avatar/18fef7cde028f82407555c9c6f7d06d6?d=mm&s=48",
+   "24x24": "http://localhost:8080/gravatar/avatar/18fef7cde028f82407555c9c6f7d06d6?d=mm&s=24",
+   "16x16": "http://localhost:8080/gravatar/avatar/18fef7cde028f82407555c9c6f7d06d6?d=mm&s=16",
+   "32x32": "http://localhost:8080/gravatar/avatar/18fef7cde028f82407555c9c6f7d06d6?d=mm&s=32"
+  },
+  "displayName": "You",
+  "active": true,
+  "deleted": false,
+  "timeZone": "Etc/UTC",
+  "locale": "en_US",
+  "groups": {
+   "size": 1,
+   "items": []
+  },
+  "applicationRoles": {
+   "size": 1,
+   "items": []
+  },
+  "expand": "groups,applicationRoles"
+ },
+ "version": ""
+}

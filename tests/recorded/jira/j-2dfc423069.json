@@ -1,0 +1,19 @@
+{
+ "system": "jira",
+ "request": "/rest/agile/1.0/board?projectKeyOrId=PAY&maxResults=5",
+ "answer": {
+  "maxResults": 5,
+  "startAt": 0,
+  "total": 1,
+  "isLast": true,
+  "values": [
+   {
+    "id": 2,
+    "self": "http://localhost:8080/rest/agile/1.0/board/2",
+    "name": "PAY board",
+    "type": "scrum"
+   }
+  ]
+ },
+ "version": ""
+}

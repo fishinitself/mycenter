@@ -1,0 +1,24 @@
+{
+ "system": "jira",
+ "request": "/rest/agile/1.0/board/2/sprint?state=active",
+ "answer": {
+  "maxResults": 50,
+  "startAt": 0,
+  "isLast": true,
+  "values": [
+   {
+    "id": 1,
+    "self": "http://localhost:8080/rest/agile/1.0/sprint/1",
+    "state": "active",
+    "name": "Payments 2026.12 #2",
+    "startDate": "2026-12-15T10:19:04.000Z",
+    "endDate": "2026-12-29T10:19:04.000Z",
+    "activatedDate": "2026-12-15T10:17:23.294Z",
+    "originBoardId": 2,
+    "synced": false,
+    "autoStartStop": false
+   }
+  ]
+ },
+ "version": ""
+}

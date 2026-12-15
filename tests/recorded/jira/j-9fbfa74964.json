@@ -1,0 +1,57 @@
+{
+ "system": "jira",
+ "request": "/rest/agile/1.0/board/2/configuration",
+ "answer": {
+  "id": 2,
+  "name": "PAY board",
+  "type": "scrum",
+  "self": "http://localhost:8080/rest/agile/1.0/board/2/configuration",
+  "filter": {
+   "id": "10001",
+   "self": "http://localhost:8080/rest/api/2/filter/10001"
+  },
+  "columnConfig": {
+   "columns": [
+    {
+     "name": "To Do",
+     "statuses": [
+      {
+       "id": "10000",
+       "self": "http://localhost:8080/rest/api/2/status/10000"
+      }
+     ]
+    },
+    {
+     "name": "In Progress",
+     "statuses": [
+      {
+       "id": "3",
+       "self": "http://localhost:8080/rest/api/2/status/3"
+      }
+     ]
+    },
+    {
+     "name": "Done",
+     "statuses": [
+      {
+       "id": "10001",
+       "self": "http://localhost:8080/rest/api/2/status/10001"
+      }
+     ]
+    }
+   ],
+   "constraintType": "none"
+  },
+  "estimation": {
+   "type": "field",
+   "field": {
+    "fieldId": "customfield_10111",
+    "displayName": "Story Points"
+   }
+  },
+  "ranking": {
+   "rankCustomFieldId": 10108
+  }
+ },
+ "version": ""
+}

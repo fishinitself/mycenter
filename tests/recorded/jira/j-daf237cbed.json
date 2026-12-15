@@ -1,0 +1,11 @@
+{
+ "system": "jira",
+ "request": "/rest/agile/1.0/board/2",
+ "answer": {
+  "id": 2,
+  "self": "http://localhost:8080/rest/agile/1.0/board/2",
+  "name": "PAY board",
+  "type": "scrum"
+ },
+ "version": ""
+}

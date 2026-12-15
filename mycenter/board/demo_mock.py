@@ -84,7 +84,7 @@ class World:
             return [{"id": str(n), "key": k, "name": v} for n, (k, v) in enumerate(self.jira.get("projects", {}).items())]
         if path in ("/rest/api/2/search", "/rest/api/3/search/jql"):
             found = self.search(qs.get("jql", ""))
-            return {"total": len(found), "isLast": True, "issues": [self.issue(i, n, qs.get("fields")) for n, i in found]}
+            return {"startAt": 0, "maxResults": len(found), "total": len(found), "issues": [self.issue(i, n, qs.get("fields")) for n, i in found]}
         m = re.fullmatch(r"/rest/api/2/issue/([A-Z]+-\d+)(/remotelink)?", path)
         if m:
             if m[2]:

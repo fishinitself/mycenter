@@ -7,6 +7,7 @@
     python3 bin/record.py gitlab [--keep] [--check]
     python3 bin/record.py jenkins [--keep] [--check]
     python3 bin/record.py bitbucket [--keep] [--check]
+    python3 bin/record.py jira [--keep] [--check]
 
 teamcity: starts TeamCity (server and two agents) in Docker (or podman's docker), passes its first start (a new
 installation, the internal database, the license agreement accepted with no usage statistics), builds the demo
@@ -60,6 +61,13 @@ scenario's people as users, its projects and repositories with their branches, i
 comment, approvals, a merge check of two approvals, the head commits' build statuses); the board's own code runs
 against it as "you" and each request and its answer is recorded into tests/recorded/bitbucket/ (#188). The container
 and its image are removed at the end unless --keep.
+
+jira: Jira Software Data Center 9.12 LTS in Docker with Atlassian's published 3-hour developer license, its setup
+wizard passed by the script (the internal database, a private instance, the license, the administrator, no mail);
+the scenario's people as users, a scrum project with its board and an active sprint, issues assigned to and
+reported by "you" with comments that mention "you"; the board's own code runs against it as "you" (the connection's
+check, the Jira list, the Tasks window's groups, the choices, an issue for a new session) and each request and its
+answer is recorded into tests/recorded/jira/ (#188).
 
 Heavy (two images of about 2.5 GB each, several GB of memory, some minutes); not part of the unit tests. It reaches no
 server but its own containers; the teamcity CLI is used only for the log, pointed at the container through its
@@ -1181,7 +1189,7 @@ def bb_license():
     if os.environ.get("BITBUCKET_LICENSE"):
         return os.environ["BITBUCKET_LICENSE"]
     page = urllib.request.urlopen(TIMEBOMB, timeout=60).read().decode("utf-8", "replace")
-    m = re.search(r"10 user Bitbucket Data Center license[^`]*```bash\\n(.*?)\\n```", page)
+    m = re.search(r"10 user Bitbucket Data Center license[^`]*``` ?bash\\n(.*?)\\n```", page)
     if not m:
         sys.exit("the Bitbucket license is not on Atlassian's timebomb page: set $BITBUCKET_LICENSE")
     return m[1].replace("\\n", "\n")
@@ -1345,9 +1353,202 @@ def bitbucket(keep, check):
             bb_down(images=True)
 
 
+# ---------------------------------------------------------------- Jira Data Center
+
+JR_IMG, JR_SRV, JR_PORT = "docker.io/atlassian/jira-software:9.12.18", "mcrec-jira", 18085  # the 9.12 LTS, as the demo
+JR_BASE = f"http://127.0.0.1:{JR_PORT}"
+JR_OUT = os.path.join(ROOT, "tests", "recorded", "jira")
+
+
+def jr_license():
+    """Atlassian's published 10-user Jira Software Data Center license that expires in 3 hours (for testing)."""
+    if os.environ.get("JIRA_LICENSE"):
+        return os.environ["JIRA_LICENSE"]
+    page = urllib.request.urlopen(TIMEBOMB, timeout=60).read().decode("utf-8", "replace")
+    m = re.search(r"10 user Jira Software Data Center license[^`]*``` ?bash\\n(.*?)\\n```", page)
+    if not m:
+        sys.exit("the Jira license is not on Atlassian's timebomb page: set $JIRA_LICENSE")
+    return m[1].replace("\\n", "\n")
+
+
+class Wizard:
+    """Jira's setup wizard through its forms, with one cookie session (each form carries the XSRF token it shows)."""
+
+    def __init__(self):
+        self.jar = http.cookiejar.CookieJar()
+        self.op = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(self.jar))
+
+    def get(self, path):
+        with self.op.open(JR_BASE + path, timeout=120) as r:
+            return r.read().decode("utf-8", "replace"), r.geturl()
+
+    def token(self):
+        return next((c.value for c in self.jar if c.name == "atlassian.xsrf.token"), "")
+
+    def post(self, path, fields, timeout=900):
+        self.get(path.replace(".jspa", "!default.jspa"))  # the form first: its token
+        data = urllib.parse.urlencode({**fields, "atl_token": self.token()}).encode()
+        req = urllib.request.Request(JR_BASE + path, data=data, headers={"X-Atlassian-Token": "no-check"})
+        with self.op.open(req, timeout=timeout) as r:
+            return r.read().decode("utf-8", "replace"), r.geturl()
+
+
+def jr_setup(admin_pw):
+    w = Wizard()
+    steps = [("/secure/SetupMode.jspa", {"setupOption": "classic"}),
+             ("/secure/SetupDatabase.jspa", {"databaseOption": "internal"}),
+             ("/secure/SetupApplicationProperties.jspa", {"title": "Acme", "mode": "private", "baseURL": f"http://localhost:{JR_PORT}",
+                                                          "nextStep": "true"}),
+             ("/secure/SetupLicense.jspa", {"setupLicenseKey": jr_license()}),
+             ("/secure/SetupAdminAccount.jspa", {"fullname": "Admin", "email": "admin@acme.example", "username": "admin",
+                                                 "password": admin_pw, "confirm": admin_pw}),
+             ("/secure/SetupMailNotifications.jspa", {"noemail": "true"})]
+    for path, fields in steps:
+        _, url = w.post(path, fields)
+        print("setup:", path.rsplit("/", 1)[-1], "->", urllib.parse.urlsplit(url).path, flush=True)
+
+
+def jr_call(user, pw, path, body=None, method=None, text=False):
+    req = urllib.request.Request(JR_BASE + path, method=method or ("POST" if body is not None else "GET"),
+                                 data=json.dumps(body).encode() if body is not None else None,
+                                 headers={"Authorization": "Basic " + __import__("base64").b64encode(f"{user}:{pw}".encode()).decode(),
+                                          "Content-Type": "application/json", "Accept": "application/json", "X-Atlassian-Token": "no-check"})
+    try:
+        with urllib.request.urlopen(req, timeout=120) as r:
+            out = r.read().decode("utf-8", "replace")
+    except urllib.error.HTTPError as e:
+        raise RuntimeError(f"Jira {e.code} on {path}: {e.read().decode('utf-8', 'replace')[:300]}") from None
+    return out if text else (json.loads(out) if out.strip() else {})
+
+
+def jr_down(images=False):
+    sh("rm", "-f", JR_SRV, check=False)
+    if images:
+        sh("rmi", JR_IMG, check=False)
+
+
+def jr_world(sc, admin_pw):
+    """A scrum project PAY with the scenario's people, its first issues (assigned to and reported by "you", with the
+    comments that mention "you") and an active sprint holding those in the scenario's sprint. -> (passwords, board, keys)."""
+    j = sc["jira"]
+    issues = [i for i in j["issues"] if i["key"].startswith("PAY-")][:4]
+    people = sorted({"you"} | {i["reporter"] for i in issues} | {i["assignee"] for i in issues if i.get("assignee")}
+                    | {c["who"] for i in issues for c in i.get("comments", [])})
+    pw = {u: hashlib.sha1(os.urandom(16)).hexdigest() for u in people}
+    names = sc.get("people", {})
+    for u in people:
+        try:
+            jr_call("admin", admin_pw, "/rest/api/2/user", {"name": u, "password": pw[u], "emailAddress": f"{u}@acme.example",
+                                                           "displayName": names.get(u, u), "applicationKeys": ["jira-software"]})
+        except RuntimeError as e:  # made by an earlier run on a kept container: its password is set again
+            if "already" not in str(e).lower():
+                raise
+            jr_call("admin", admin_pw, f"/rest/api/2/user/password?username={u}", {"password": pw[u]}, method="PUT", text=True)
+    jr_call("admin", admin_pw, "/rest/api/2/project", {"key": "PAY", "name": j["projects"]["PAY"], "projectTypeKey": "software",
+                                                      "projectTemplateKey": "com.pyxis.greenhopper.jira:gh-scrum-template",
+                                                      "lead": "admin"})
+    roles = jr_call("admin", admin_pw, "/rest/api/2/project/PAY/role")
+    role = next((v for k, v in roles.items() if k in ("Developers", "Administrators")), None) or next(iter(roles.values()))
+    jr_call("admin", admin_pw, urllib.parse.urlsplit(role).path, {"user": people}, text=True)
+    keys = []
+    for i in issues:
+        f = {"project": {"key": "PAY"}, "summary": i["summary"], "issuetype": {"name": "Bug" if i.get("type") == "Bug" else "Task"},
+             "reporter": {"name": i["reporter"]}}
+        if i.get("assignee"):
+            f["assignee"] = {"name": i["assignee"]}
+        k = jr_call("admin", admin_pw, "/rest/api/2/issue", {"fields": f})["key"]
+        keys.append((k, i))
+        for c in i.get("comments", []):
+            jr_call(c["who"], pw[c["who"]], f"/rest/api/2/issue/{k}/comment", {"body": c["text"]})
+    board = jr_call("admin", admin_pw, "/rest/agile/1.0/board?projectKeyOrId=PAY")["values"][0]["id"]
+    sp = jr_call("admin", admin_pw, "/rest/agile/1.0/sprint", {"name": j["sprint"]["name"], "originBoardId": board})["id"]
+    jr_call("admin", admin_pw, f"/rest/agile/1.0/sprint/{sp}/issue", {"issues": [k for k, i in keys if i.get("sprint")]}, text=True)
+    stamp = lambda t: time.strftime("%Y-%m-%dT%H:%M:%S.000+0000", time.gmtime(t))
+    jr_call("admin", admin_pw, f"/rest/agile/1.0/sprint/{sp}", {"state": "active", "startDate": stamp(time.time()),
+                                                                 "endDate": stamp(time.time() + 14 * 86400)}, text=True)
+    return pw, board, keys
+
+
+def jr_board(text):
+    """The server as localhost; the avatars Jira links on gravatar.com too."""
+    text = re.sub(r"https?://(?:127\.0\.0\.1|localhost):\d+", "http://localhost:8080", text)
+    return text.replace("https://www.gravatar.com", "http://localhost:8080/gravatar")
+
+
+def record_jira(sc, pw, board, keys, check):
+    from unittest import mock
+    from mycenter.services import connections
+    from mycenter.settings import config as cfgmod
+    from mycenter.sources import choices, lists, tasks
+    inst = {"url": JR_BASE, "user": "you", "password": pw["you"]}
+    calls = {}
+    real_rest = connections._rest
+
+    def rest(c, path, timeout=30):
+        out = real_rest(c, path, timeout)
+        calls[path] = {"system": "jira", "request": path, "answer": json.loads(jr_board(json.dumps(out)))}
+        return out
+    with mock.patch.object(connections, "_rest", rest), \
+            mock.patch.object(cfgmod, "sources", lambda kind, cfg=None: [inst] if kind == "jira" else []):
+        connections.jira.check(inst)
+        connections.jira.get(inst, "/rest/api/2/project")
+        lists.jira(lists.jira_preset({}))
+        tasks._jira({"source": "jira", "show": "mine"}, 50)
+        tasks._jira({"source": "jira", "show": "sprint", "board": board}, 50)
+        choices._jira([], [])
+        connections.jira.get(inst, f"/rest/api/2/issue/{keys[0][0]}?fields=summary,status,issuetype,description,assignee,components")
+    version = calls.get("/rest/api/2/serverInfo", {}).get("answer", {}).get("version", "")
+    os.makedirs(JR_OUT, exist_ok=True)
+    diff, names = [], set()
+    for path, rec in calls.items():
+        rec["version"] = version
+        name = "j-" + hashlib.sha1(path.encode()).hexdigest()[:10] + ".json"
+        names.add(name)
+        f = os.path.join(JR_OUT, name)
+        if check:
+            with open(f, encoding="utf-8") as fh:
+                if demo.answer_shape(json.load(fh)["answer"]) != demo.answer_shape(rec["answer"]):
+                    diff.append(path)
+        else:
+            with open(f, "w", encoding="utf-8") as fh:
+                json.dump(rec, fh, indent=1, ensure_ascii=False)
+                fh.write("\n")
+    if not check:
+        for old in set(os.listdir(JR_OUT)) - names:
+            os.remove(os.path.join(JR_OUT, old))
+        print(f"recorded {len(names)} answers into", os.path.relpath(JR_OUT, ROOT), flush=True)
+    if diff:
+        sys.exit("the real answers changed shape for: " + ", ".join(diff))
+
+
+def jira(keep, check):
+    with open(os.path.join(ROOT, "demo", "scenario.json"), encoding="utf-8") as f:
+        sc = json.load(f)
+    admin_pw = os.environ.get("JIRA_ADMIN_PASSWORD") or hashlib.sha1(os.urandom(16)).hexdigest()
+    jr_down()
+    try:
+        sh("run", "-d", "--name", JR_SRV, "-p", f"127.0.0.1:{JR_PORT}:8080", "-e", "JVM_MAXIMUM_MEMORY=2048m", JR_IMG)
+
+        def wizard_up():
+            try:
+                return "Setup" in urllib.request.urlopen(JR_BASE + "/secure/SetupMode!default.jspa", timeout=20).read().decode("utf-8", "replace")
+            except Exception as e:  # noqa: BLE001  said, so a wait that never ends says why
+                print("not yet:", str(e)[:120], flush=True)
+                return False
+        wait("Jira's setup wizard", wizard_up, timeout=2400, every=15)
+        jr_setup(admin_pw)
+        wait("Jira to answer as the administrator", lambda: jr_call("admin", admin_pw, "/rest/api/2/myself").get("name") == "admin",
+             timeout=900, every=10)
+        pw, board, keys = jr_world(sc, admin_pw)
+        record_jira(sc, pw, board, keys, check)
+    finally:
+        if not keep:
+            jr_down(images=True)
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    p.add_argument("system", choices=["teamcity", "github", "github-objects", "gitlab", "jenkins", "bitbucket"])
+    p.add_argument("system", choices=["teamcity", "github", "github-objects", "gitlab", "jenkins", "bitbucket", "jira"])
     p.add_argument("--keep", action="store_true", help="leave the containers running")
     p.add_argument("--check", action="store_true", help="compare with the recordings, write nothing")
     p.add_argument("--only", choices=["approve"], help="only the builds that wait for approval (no agents)")
@@ -1363,6 +1564,8 @@ def main():
         return jenkins(a.keep, a.check)
     if a.system == "bitbucket":
         return bitbucket(a.keep, a.check)
+    if a.system == "jira":
+        return jira(a.keep, a.check)
     teamcity(a.keep, a.check, a.only == "approve")
 
 
