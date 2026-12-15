@@ -1,6 +1,6 @@
 {
  "system": "gitlab",
- "version": "19.6.3",
+ "version": "19.6.4",
  "use": "builds",
  "request": "/api/v4/user",
  "answer": {
@@ -12,7 +12,7 @@
   "locked": false,
   "avatar_url": "http://localhost/avatar/be7ea4bba84aedacacf79b288825eca262f580948615c97fb59a92442e4a7a3b?s=80&d=identicon",
   "web_url": "http://localhost/you",
-  "created_at": "2026-12-14T16:17:30.485Z",
+  "created_at": "2026-12-15T13:36:28.808Z",
   "bio": "",
   "location": "",
   "linkedin": "",
@@ -27,8 +27,8 @@
   "work_information": null,
   "local_time": null,
   "last_sign_in_at": null,
-  "confirmed_at": "2026-12-14T16:17:30.259Z",
-  "last_activity_on": "2026-12-14",
+  "confirmed_at": "2026-12-15T13:36:28.630Z",
+  "last_activity_on": "2026-12-15",
   "email": "you@acme.example",
   "theme_id": 3,
   "color_scheme_id": 1,

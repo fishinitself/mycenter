@@ -64,8 +64,8 @@ const SCHEMA = [
     W("unread_limit", "fUnreadLimit", "number", {adv: true, half: true}), W("interval", "fInterval", "number", {adv: true, half: true})]})]},
   // Jira news is the "Jira" list now: the server reads an old "questions" section as it (lists.converted)
   {tab: "lists", grp: "feat", fields: [W("attention.rules", "fAttnRules", "attnrules", {hint: "h_attnRules", cc: "ccEasyRules"}), W("lists", "fLists", "objlist", {hint: "h_lists", cc: "ccEasyLists", addLabel: "listAdd", test: "list", ready: true,
-    title: it => it.title, sub: it => [["jira", "Jira"], ["github", "GitHub"], ["slack", "Slack"], ["linear", "Linear"]].filter(([k]) => it.match && (it.match[k] || k === "linear" && (it.match.linear_view || it.match.linear_filter) || k === "mail" && it.match.mail_folder || k === "github" && it.match.github_project)).map(([, l]) => l).join(" · "),
-    blank: {title: "", match: {jira: "", github: "", slack: "", linear: ""}, news: {new: true, comments: true, status: true}},
+    title: it => it.title, sub: it => [["jira", "Jira"], ["github", "GitHub"], ["slack", "Slack"], ["linear", "Linear"], ["gitlab", "GitLab"]].filter(([k]) => it.match && (it.match[k] || k === "linear" && (it.match.linear_view || it.match.linear_filter) || k === "mail" && it.match.mail_folder || k === "github" && it.match.github_project)).map(([, l]) => l).join(" · "),
+    blank: {title: "", match: {jira: "", github: "", slack: "", linear: "", gitlab: ""}, news: {new: true, comments: true, status: true}},
     item: [W("title", "fListTitle", "text", {hint: "h_listTitle"}), W("about", "fListAbout", "querywriter", {hint: "h_listAbout"}),
       W("match.jira", "fListJira", "textarea", {hint: "h_listJira"}), W("match.jira_instance", "fListJiraInst", "jirasel", {adv: true}),
       W("match.github", "fListGithub", "text", {hint: "h_listGithub"}),
@@ -74,6 +74,7 @@ const SCHEMA = [
       W("match.github_project_query", "fListGhQuery", "text", {hint: "h_listGhQuery"}),
       W("match.slack", "fListSlack", "text", {hint: "h_listSlack"}),
       W("match.linear", "fListLinear", "text", {hint: "h_listLinear"}), W("match", "", "linearsrc"),
+      W("match.gitlab", "fListGitlab", "text", {hint: "h_listGitlab"}),
       W("waits", "fListWaits", "bool", {hint: "h_listWaits"}),
       W("ask_patterns", "fAsk", "list", {hint: "h_ask", adv: true}),
       W("rules", "fListRules", "listrules", {hint: "h_listRules", cc: "ccEasyRules"}),
@@ -617,7 +618,7 @@ function fieldEl(f, obj) {
     return wrap;
   } else if (f.type === "querywriter") {  // what to watch, in the user's words: Claude writes the queries below from it
     if (obj.preset) { wrap.style.display = "none"; return wrap; }  // a built-in list's queries are its own
-    const SRC = [["jira", "Jira"], ["github", "GitHub"], ["slack", "Slack"], ["linear", "Linear"]];
+    const SRC = [["jira", "Jira"], ["github", "GitHub"], ["slack", "Slack"], ["linear", "Linear"], ["gitlab", "GitLab"]];
     const ta = el("textarea", {rows: 2, placeholder: t("qwPh")}); ta.value = cur || "";
     ta.oninput = () => setP(obj, f.key, ta.value.trim() || undefined);
     const out = el("div", {class: "qw-out"});
@@ -895,7 +896,7 @@ function drawNav() {
 // boards, GitHub repositories and projects, Slack channels, Linear views, projects and
 // teams), picked with check boxes and added as lists; what a list already reads is marked as added
 const READY = new WeakMap();  // the open panel of a list array, so a redraw keeps it
-const READY_SRC = {jira: "Jira", github: "GitHub", slack: "Slack", linear: "Linear"};
+const READY_SRC = {jira: "Jira", github: "GitHub", slack: "Slack", linear: "Linear", gitlab: "GitLab"};
 async function readyPanel(list, draw) {
   if (READY.get(list)) { READY.delete(list); draw(); return; }  // the button again: close
   const panel = el("div", {class: "ready"}, el("div", {class: "shint", text: t("rdLoading")}));

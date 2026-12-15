@@ -249,6 +249,7 @@
      "type": "string",
      "enum": [
       "github",
+      "gitlab",
       "jira",
       "linear",
       "slack"
@@ -375,6 +376,20 @@
           "null"
          ],
          "description": "Which Linear workspace the view or filter belongs to"
+        },
+        "gitlab": {
+         "type": [
+          "string",
+          "null"
+         ],
+         "description": "GitLab's own API filters: project=group/name or group=..., type=merge_requests (else issues), labels=..., search=..., state=opened, assignee_username=..., joined with &"
+        },
+        "gitlab_instance": {
+         "type": [
+          "string",
+          "null"
+         ],
+         "description": "Which GitLab (its host), when there are several"
         }
        },
        "additionalProperties": false
@@ -634,6 +649,20 @@
           "null"
          ],
          "description": "Which Linear workspace the view or filter belongs to"
+        },
+        "gitlab": {
+         "type": [
+          "string",
+          "null"
+         ],
+         "description": "GitLab's own API filters: project=group/name or group=..., type=merge_requests (else issues), labels=..., search=..., state=opened, assignee_username=..., joined with &"
+        },
+        "gitlab_instance": {
+         "type": [
+          "string",
+          "null"
+         ],
+         "description": "Which GitLab (its host), when there are several"
         }
        },
        "additionalProperties": false

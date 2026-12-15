@@ -1,6 +1,6 @@
 {
  "system": "gitlab",
- "version": "19.6.3",
+ "version": "19.6.4",
  "use": "approve",
  "request": "/api/v4/projects/acme%2Fplatform%2Finfra/jobs/{job}/play",
  "answer": {
@@ -12,12 +12,12 @@
   "tag": false,
   "coverage": null,
   "allow_failure": false,
-  "created_at": "2026-12-14T16:18:01.000Z",
+  "created_at": "2026-12-15T13:37:34.826Z",
   "started_at": null,
   "finished_at": null,
   "erased_at": null,
   "duration": null,
-  "queued_duration": 0.133084202,
+  "queued_duration": 0.113643707,
   "user": {
    "id": 2,
    "username": "you",
@@ -27,7 +27,7 @@
    "locked": false,
    "avatar_url": "http://localhost/avatar/be7ea4bba84aedacacf79b288825eca262f580948615c97fb59a92442e4a7a3b?s=80&d=identicon",
    "web_url": "http://localhost/you",
-   "created_at": "2026-12-14T16:17:30.485Z",
+   "created_at": "2026-12-15T13:36:28.808Z",
    "bio": "",
    "location": "",
    "linkedin": "",
@@ -45,34 +45,34 @@
    "local_time": null
   },
   "commit": {
-   "id": "af2007e1ab8024171dd65076d032d7d0bca7bd67",
-   "short_id": "af2007e1",
-   "created_at": "2026-12-14T16:17:59.000+00:00",
+   "id": "4b548f3858bdc0c8d2b52a9ff3b1a0db3943ad18",
+   "short_id": "4b548f38",
+   "created_at": "2026-12-15T13:37:33.000+00:00",
    "parent_ids": [
-    "c64610879a555d27882444e2ecf6d89f3aa791b1"
+    "1ac6766c488d62030807affcebb785c778cacdab"
    ],
    "title": "Deploy",
    "message": "Deploy",
    "author_name": "Administrator",
    "author_email": "admin@acme.example",
-   "authored_date": "2026-12-14T16:17:59.000+00:00",
+   "authored_date": "2026-12-15T13:37:33.000+00:00",
    "committer_name": "Administrator",
    "committer_email": "admin@acme.example",
-   "committed_date": "2026-12-14T16:17:59.000+00:00",
+   "committed_date": "2026-12-15T13:37:33.000+00:00",
    "trailers": {},
    "extended_trailers": {},
-   "web_url": "http://localhost/acme/platform/infra/-/commit/af2007e1ab8024171dd65076d032d7d0bca7bd67"
+   "web_url": "http://localhost/acme/platform/infra/-/commit/4b548f3858bdc0c8d2b52a9ff3b1a0db3943ad18"
   },
   "pipeline": {
    "id": 3,
    "iid": 3,
    "project_id": 1,
-   "sha": "af2007e1ab8024171dd65076d032d7d0bca7bd67",
+   "sha": "4b548f3858bdc0c8d2b52a9ff3b1a0db3943ad18",
    "ref": "main",
    "status": "manual",
    "source": "push",
-   "created_at": "2026-12-14T16:18:00.869Z",
-   "updated_at": "2026-12-14T16:18:06.470Z",
+   "created_at": "2026-12-15T13:37:34.710Z",
+   "updated_at": "2026-12-15T13:37:38.624Z",
    "web_url": "http://localhost/acme/platform/infra/-/pipelines/3"
   },
   "web_url": "http://localhost/acme/platform/infra/-/jobs/4",

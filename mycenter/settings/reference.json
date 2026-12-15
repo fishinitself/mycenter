@@ -440,6 +440,15 @@
    "label": "fListGhView",
    "hint": "h_listGhView"
   },
+  "lists[].match.gitlab": {
+   "tab": "lists",
+   "label": "fListGitlab",
+   "hint": "h_listGitlab"
+  },
+  "lists[].match.gitlab_instance": {
+   "tab": "lists",
+   "text": "Which GitLab (its host in Sources) the list reads, when there are several; none: every connected one."
+  },
   "lists[].match.jira": {
    "tab": "lists",
    "label": "fListJira",

@@ -61,7 +61,10 @@ MATCH = {  # a list's queries per source (lists.SOURCES: a test holds each sourc
     "slack": {**S, "description": "A Slack search, e.g. OutOfMemoryError in:#incidents"},
     "linear": {**S, "description": "Words to search Linear issues for"}, "linear_view": {**S, "description": "A Linear saved view's id (list_choices linear)"},
     "linear_filter": {"type": ["object", "null"], "description": "A Linear IssueFilter as JSON"},
-    "linear_workspace": {**S, "description": "Which Linear workspace the view or filter belongs to"}}
+    "linear_workspace": {**S, "description": "Which Linear workspace the view or filter belongs to"},
+    "gitlab": {**S, "description": "GitLab's own API filters: project=group/name or group=..., type=merge_requests (else issues), "
+                                   "labels=..., search=..., state=opened, assignee_username=..., joined with &"},
+    "gitlab_instance": {**S, "description": "Which GitLab (its host), when there are several"}}
 NEWS = ("new", "comments", "status")
 
 

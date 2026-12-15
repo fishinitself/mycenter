@@ -1,6 +1,6 @@
 {
  "system": "gitlab",
- "version": "19.6.3",
+ "version": "19.6.4",
  "use": "fix",
  "request": "/api/v4/projects/acme%2Fplatform%2Finfra/pipelines/{pipeline}/jobs?scope[]=failed&per_page=50",
  "answer": [
@@ -13,12 +13,12 @@
    "tag": false,
    "coverage": null,
    "allow_failure": false,
-   "created_at": "2026-12-14T16:17:50.122Z",
-   "started_at": "2026-12-14T16:17:52.448Z",
-   "finished_at": "2026-12-14T16:17:53.871Z",
+   "created_at": "2026-12-15T13:37:22.818Z",
+   "started_at": "2026-12-15T13:37:24.688Z",
+   "finished_at": "2026-12-15T13:37:26.313Z",
    "erased_at": null,
-   "duration": 1.422403,
-   "queued_duration": 1.963323,
+   "duration": 1.625278,
+   "queued_duration": 1.530193,
    "user": {
     "id": 2,
     "username": "you",
@@ -28,7 +28,7 @@
     "locked": false,
     "avatar_url": "http://localhost/avatar/be7ea4bba84aedacacf79b288825eca262f580948615c97fb59a92442e4a7a3b?s=80&d=identicon",
     "web_url": "http://localhost/you",
-    "created_at": "2026-12-14T16:17:30.485Z",
+    "created_at": "2026-12-15T13:36:28.808Z",
     "bio": "",
     "location": "",
     "linkedin": "",
@@ -46,34 +46,34 @@
     "local_time": null
    },
    "commit": {
-    "id": "cb0b59fb652cd941cabfed99f652738b3dd522df",
-    "short_id": "cb0b59fb",
-    "created_at": "2026-12-14T16:17:48.000+00:00",
+    "id": "5541a035f97eebcd48462d3065ae6bde80e7d939",
+    "short_id": "5541a035",
+    "created_at": "2026-12-15T13:37:21.000+00:00",
     "parent_ids": [
-     "c64610879a555d27882444e2ecf6d89f3aa791b1"
+     "1ac6766c488d62030807affcebb785c778cacdab"
     ],
     "title": "Tune the timeout alert",
     "message": "Tune the timeout alert",
     "author_name": "You",
     "author_email": "you@acme.example",
-    "authored_date": "2026-12-14T16:17:48.000+00:00",
+    "authored_date": "2026-12-15T13:37:21.000+00:00",
     "committer_name": "You",
     "committer_email": "you@acme.example",
-    "committed_date": "2026-12-14T16:17:48.000+00:00",
+    "committed_date": "2026-12-15T13:37:21.000+00:00",
     "trailers": {},
     "extended_trailers": {},
-    "web_url": "http://localhost/acme/platform/infra/-/commit/cb0b59fb652cd941cabfed99f652738b3dd522df"
+    "web_url": "http://localhost/acme/platform/infra/-/commit/5541a035f97eebcd48462d3065ae6bde80e7d939"
    },
    "pipeline": {
     "id": 2,
     "iid": 2,
     "project_id": 1,
-    "sha": "cb0b59fb652cd941cabfed99f652738b3dd522df",
+    "sha": "5541a035f97eebcd48462d3065ae6bde80e7d939",
     "ref": "OPS-81-timeout-alert",
     "status": "failed",
     "source": "push",
-    "created_at": "2026-12-14T16:17:50.013Z",
-    "updated_at": "2026-12-14T16:17:54.096Z",
+    "created_at": "2026-12-15T13:37:22.729Z",
+    "updated_at": "2026-12-15T13:37:26.840Z",
     "web_url": "http://localhost/acme/platform/infra/-/pipelines/2"
    },
    "failure_reason": "script_failure",
@@ -106,27 +106,27 @@
      "name": "Administrator",
      "state": "active",
      "locked": false,
-     "avatar_url": "http://localhost/avatar/60c98a4b054ae034710534515ee5ee47eb0989dcaeac3db2370f88dc45f5c182?s=80&d=identicon",
+     "avatar_url": "http://localhost/avatar/4ed3246f5690a44798d85bf949cdf48cd7963ea83e98f527a87ad6a678972b6f?s=80&d=identicon",
      "web_url": "http://localhost/root"
     },
-    "created_at": "2026-12-14T16:17:33.730Z",
+    "created_at": "2026-12-15T13:36:31.189Z",
     "status": "online",
     "job_execution_status": "idle"
    },
    "runner_manager": {
     "id": 1,
-    "system_id": "r_rbrjFsRxmMP1",
+    "system_id": "r_g1jVnNqdYrvl",
     "version": "19.6.2",
     "revision": "ea3e7b9e",
     "platform": "linux",
     "architecture": "arm64",
-    "created_at": "2026-12-14T16:17:34.472Z",
-    "contacted_at": "2026-12-14T16:18:43.430Z",
+    "created_at": "2026-12-15T13:37:09.914Z",
+    "contacted_at": "2026-12-15T13:38:18.673Z",
     "ip_address": "10.89.0.3",
     "status": "online",
     "job_execution_status": "idle"
    },
-   "artifacts_expire_at": "2027-01-13T16:17:53.677Z",
+   "artifacts_expire_at": "2027-01-14T13:37:26.011Z",
    "archived": false,
    "tag_list": []
   }

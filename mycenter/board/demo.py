@@ -78,6 +78,9 @@ def sources(mock, sc, root):
     return {"github": {"cli": os.path.join(root, "bin", "gh")},
             "teamcity": [{"url": mock + "/tc", "cli": os.path.join(root, "bin", "teamcity")}],
             "gitlab": [{"url": mock + "/gl", "token": "demo"}] if sc.get("gitlab") else None,
+            # #214: a list of the infra project's incidents in GitLab (the Jira list, made from "questions", comes first)
+            "lists": [{"title": "Infra incidents", "match": {"gitlab": "project=" + sc["gitlab"]["project"] + "&labels=incident"}}]
+            if (sc.get("gitlab") or {}).get("issues") else [],
             "jenkins": [{"url": mock + "/jk", "user": me, "token": "demo", "jobs": sorted(sc["jenkins"]["jobs"])}] if sc.get("jenkins") else None,
             "jira": [{"url": mock + "/jira", "user": me, "password": "demo"}],
             "bitbucket": {"url": mock + "/bb", "user": me, "password": "demo"},
@@ -293,3 +296,16 @@ def jk_requests(sc):
         if any(b.get("result") in ("FAILURE", "UNSTABLE") for b in builds) else []
     answer = [("approve", jk.path_proceed("{build}", "{input}"))] if any(b.get("input") for b in builds) else []
     return [("builds", p) for p in reqs] + fix + answer
+
+
+def gl_list_requests(sc):
+    """DEMO-12 (#214): what the demo's GitLab list asks: its issues by GitLab's own filters, and an issue's notes
+    ("{pid}": its project's id, "{iid}": the issue's number)."""
+    import urllib.parse
+    from mycenter.sources import lists
+    g = sc.get("gitlab") or {}
+    if not g.get("issues"):
+        return []
+    path, q = lists.gl_query("project=" + g["project"] + "&labels=incident")
+    return [("lists", path + "?" + urllib.parse.urlencode({**q, "per_page": 30})),
+            ("lists", "/api/v4/projects/{pid}/issues/{iid}/notes?sort=desc&order_by=created_at&per_page=10")]

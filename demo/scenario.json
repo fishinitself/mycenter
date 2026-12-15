@@ -4089,6 +4089,13 @@
     "project": "acme/platform/infra",
     "default": "main",
     "access": 30,
+    "issues": [
+      {"iid": 12, "title": "Gateway timeout alert fired twice overnight", "labels": ["incident", "severity::2"], "author": "maya",
+       "created": "-20h", "updated": "-2h", "notes": 3},
+      {"iid": 14, "title": "Ledger reconciliation job ran out of memory", "labels": ["incident", "severity::3"], "author": "tomas",
+       "created": "-3d", "updated": "-1d", "notes": 1},
+      {"iid": 15, "title": "Rotate the gateway API keys", "labels": ["chore"], "author": "leo", "created": "-5d", "updated": "-4d", "notes": 0}
+    ],
     "mrs": [
       {"iid": 3, "title": "OPS-81 Page us when gateway timeouts pass 5 minutes", "branch": "OPS-81-timeout-alert", "author": "you",
        "reviewers": ["maya"], "created": "-5h", "updated": "-40m", "status": "ci_must_pass",

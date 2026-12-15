@@ -23,8 +23,9 @@ keeps it in the history and applies it at once.
                                            hosts seen in past sessions, installed tools, what is configured already
   mcconfig.py choices [SOURCE]             criteria the user already prepared in the sources, to offer as options:
                                            Jira filters and boards, GitHub repositories, projects, views, Slack channels,
-                                           Linear views, projects and teams (sources: jira, github, slack, linear; mail has
-                                           none); each with the list "match" (and Tasks "group") it gives
+                                           Linear views, projects and teams, GitLab projects and groups (sources: jira,
+                                           github, slack, linear, gitlab; mail has none); each with the list "match" (and
+                                           Tasks "group") it gives
   mcconfig.py test KIND [--instance ID]    check a source's connections (jira, bitbucket, gmail, exchange, ical, ...): all of
                                            the kind, or the one named by its id in status, address, URL or name
   mcconfig.py explain-mail TEXT            why mail matching TEXT (subject, sender, address, id) is in its group

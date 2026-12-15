@@ -175,7 +175,29 @@ def _linear(out, errors):
             out.append(item)
 
 
-SOURCES = {"jira": _jira, "github": _github, "slack": _slack, "linear": _linear}  # MAIL-6: no mail folders or labels
+def _gitlab(out, errors):
+    """The projects and groups of each connected GitLab that I am a member of, the most active first: each offered as
+    a list of its open issues and one of its open merge requests (#214)."""
+    import urllib.parse
+    for c in cfgmod.sources("gitlab"):
+        name = urllib.parse.urlsplit(connections.gitlab.base(c)).netloc
+        try:
+            projects = connections.gitlab.get(c, "/api/v4/projects?membership=true&order_by=last_activity_at&archived=false&simple=true&per_page=15") or []
+            groups = connections.gitlab.get(c, "/api/v4/groups?min_access_level=10&order_by=name&per_page=10") or []
+        except Exception as e:
+            errors.append({"source": "gitlab", "instance": name, "error": cfgmod.err_text(e)})
+            continue
+        on = {"gitlab_instance": name} if len(cfgmod.sources("gitlab")) > 1 else {}
+        for kind, rows, key in (("project", projects, "path_with_namespace"), ("group", groups, "full_path")):
+            for r in rows:
+                path = r.get(key) or ""
+                for what, q in (("issues", ""), ("merge requests", "&type=merge_requests")):
+                    out.append({"source": "gitlab", "instance": name, "kind": kind, "name": f"{path} · {what}",
+                                "detail": (r.get("description") or "")[:120],
+                                "match": {"gitlab": f"{kind}={urllib.parse.quote(path, safe='/')}{q}", **on}})
+
+
+SOURCES = {"jira": _jira, "github": _github, "slack": _slack, "linear": _linear, "gitlab": _gitlab}  # MAIL-6: no mail folders or labels
 
 
 def choices(only=None):
