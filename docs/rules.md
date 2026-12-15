@@ -829,8 +829,10 @@ CARD-35. A narrow card (360px or less) puts its state under its name, so neither
 CARD-34. A folded card (every view but the list) shows the dialogue as a feed under its recap, the newest at the
          bottom: my last words ("You", two lines, one when tight) and Claude's last (as "Now" says them, CARD-4,
          CARD-5: the step that runs, the question, the result) are always there; Claude's words before mine (a turn just
-         begun) above "You"; the turns before them (the index keeps the dialogue's last ten lines, each cut short) in
-         the room left, cut at the top; when all of it fits, it reads from the top and the room left is below. When the two do not fit, Claude's words before mine go first, then the recap
+         begun) above "You"; in a turn that runs or has run, Claude's earlier words of that turn (each text, each update)
+         between "You" and its last words, the newest nearest them, as a live feed of the turn, cut at the top before
+         anything else goes; the turns before them (the index keeps the dialogue's last sixteen lines, my last words
+         among them always, each cut short) in the room left, cut at the top; when all of it fits, it reads from the top and the room left is below. When the two do not fit, Claude's words before mine go first, then the recap
          keeps only its task line. The feed fills the card's own height and never sets it (CARD-1, CARD-17): a card
          with more room (one card filling the screen) shows more of the dialogue, not empty space. My words stand apart
          from Claude's: tinted, with a bar on the left; Claude's are as Claude wrote them, markdown and all (a table,

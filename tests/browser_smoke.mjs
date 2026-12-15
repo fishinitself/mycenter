@@ -712,6 +712,27 @@ try {
   if (fwhole !== "false,true") errors.push("feed whole (CARD-34, #165): " + fwhole);
   if (apart !== "true,2px,true,true,true") errors.push("my words apart (CARD-34): " + apart);
   if (cfeed !== "small:true,true,true,true,true big:true,true,true,true,true huge:true,true,true,true,true fit:true,true,true,true,true") errors.push("feed (CARD-34): " + cfeed);
+  // #208: a long turn is a live feed: Claude's updates of the running turn stand between "You" and "Now", the newest
+  // nearest it; a card that fills the screen shows them (not an empty half), a small one keeps "You" and "Now"
+  const live = await ev(`(() => {
+    const box = $("lSess"), keep = [...box.childNodes], v0 = VIEW, r0 = RECAPS;
+    const turns = [{who: "you", text: "Earlier ask", ts: "2026-12-03T09:00:00Z"}, {who: "claude", text: "Earlier answer", ts: "2026-12-03T09:01:00Z"},
+      {who: "you", text: "Work on the security epic", ts: "2026-12-03T10:00:00Z"}]
+      .concat([1, 2, 3, 4, 5, 6].map(i => ({who: "claude", text: "Update " + i + ": done the part " + i + ".", ts: "2026-12-03T10:0" + i + ":00Z"})));
+    const s = {entry: {id: "lv1", title: "L", turns, last_text: "Update 6: done the part 6.", last_text_ts: turns[8].ts, last_prompt: "Work on the security epic",
+      last_prompt_ts: turns[2].ts, pending_tool: "Bash"}, lane: "busy", label: {code: "working"}, status_since: Date.now() / 1000,
+      tree: {roots: [], groups: {owned: [], mention: [], hidden: []}}};
+    const inside = (c, x) => { const a = c.getBoundingClientRect(), b = x && x.getBoundingClientRect(); return !!b && b.height > 0 && b.top >= a.top - 1 && b.bottom <= a.bottom + 1; };
+    const out = [];
+    for (const v of ["small", "fit"]) {
+      setView(v); RECAPS = new Map(); const c = liveCard(s); box.replaceChildren(c); FIT.sig = "x"; fitCards(); markClipped(box);
+      const f = c.querySelector(".feed"), order = [...f.children].filter(x => x.offsetHeight).map(x => x.classList.contains("fd-turn") ? "turn" : x.classList.contains("fd-you") ? "you" : x.classList.contains("now") ? "now" : "old").join(">");
+      const ups = [...c.querySelectorAll(".fd-turn > .fd-i")].filter(x => inside(c, x) && inside(c.querySelector(".fd-turn"), x)).map(x => x.textContent.match(/Update (\\d)/)[1]).join("");
+      out.push(v + ":" + [inside(c, c.querySelector(".fd-you")), inside(c, f.querySelector(":scope > .now")), order.replace(/^old>/, ""), v === "fit" ? ups : ""].join());
+    }
+    box.replaceChildren(...keep); RECAPS = r0; setView(v0); FIT.sig = ""; fitCards();
+    return out.join(" "); })()`, "live feed");
+  if (!/^small:true,true,you>(turn>)?now, fit:true,true,you>turn>now,12345$/.test(live)) errors.push("live feed of a long turn (#208, CARD-34): " + live);
   // CARD-2, CARD-5: a list row with nothing of its own shows Claude's words in the objects' place: a result's first paragraph
   const bare = await ev(`(() => {
     const v0 = VIEW; VIEW = "list";

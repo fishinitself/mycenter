@@ -50,11 +50,11 @@ class Turns(unittest.TestCase):
         said("Looking.", "t2")
         e.feed({"type": "assistant", "message": {"content": [{"type": "tool_use", "id": "x", "name": "Bash", "input": {"command": "ls"}}]}}, rx)
         e.feed({"type": "user", "message": {"content": [{"type": "tool_result", "tool_use_id": "x", "content": "a.py"}]}}, rx)  # no line of its own
-        said("Done: the card is fixed.", "t3")  # the same turn: its newest words
+        said("Done: the card is fixed.", "t3")  # the same turn: a line of its own (CARD-34: a live feed of the turn)
         said("A side note", "t3b", isSidechain=True)  # a subagent's: not the dialogue
         you("Thanks", "t4")
-        self.assertEqual(e.turns, [{"who": "you", "text": "Fix the card", "ts": "t1"}, {"who": "claude", "text": "Done: the card is fixed.", "ts": "t3"},
-                                   {"who": "you", "text": "Thanks", "ts": "t4"}])
+        self.assertEqual(e.turns, [{"who": "you", "text": "Fix the card", "ts": "t1"}, {"who": "claude", "text": "Looking.", "ts": "t2"},
+                                   {"who": "claude", "text": "Done: the card is fixed.", "ts": "t3"}, {"who": "you", "text": "Thanks", "ts": "t4"}])
         for i in range(10):
             you(f"q{i}", f"q{i}")
             said("x" * 900, f"a{i}")
@@ -62,6 +62,12 @@ class Turns(unittest.TestCase):
         self.assertEqual([x["who"] for x in e.turns[-2:]], ["you", "claude"])
         self.assertLess(len(e.turns[-1]["text"]), 700)  # each cut short
         self.assertEqual(core.Entry(**{k: v for k, v in e.to_dict().items()}).turns, e.turns)  # kept in the index
+        you("Go on with the feed", "g0")
+        for i in range(30):  # one long turn: every update stays a line, my words stay with them
+            said(f"step {i}", f"s{i:02d}")
+        self.assertEqual(len(e.turns), core.TURNS)
+        self.assertEqual(e.turns[0], {"who": "you", "text": "Go on with the feed", "ts": "g0"})
+        self.assertEqual([x["text"] for x in e.turns[1:]], [f"step {i}" for i in range(30 - core.TURNS + 1, 30)])
 
 
 if __name__ == "__main__":
