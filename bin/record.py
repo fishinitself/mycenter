@@ -8,6 +8,7 @@
     python3 bin/record.py jenkins [--keep] [--check]
     python3 bin/record.py bitbucket [--keep] [--check]
     python3 bin/record.py jira [--keep] [--check]
+    python3 bin/record.py linear-schema [--check]
 
 teamcity: starts TeamCity (server and two agents) in Docker (or podman's docker), passes its first start (a new
 installation, the internal database, the license agreement accepted with no usage statistics), builds the demo
@@ -68,6 +69,10 @@ the scenario's people as users, a scrum project with its board and an active spr
 reported by "you" with comments that mention "you"; the board's own code runs against it as "you" (the connection's
 check, the Jira list, the Tasks window's groups, the choices, an issue for a new session) and each request and its
 answer is recorded into tests/recorded/jira/ (#188).
+
+linear-schema: Linear's published GraphQL schema (its SDK's schema.graphql, MIT), cut to the types the board's
+queries reach, into tests/recorded/linear/schema.json: the tests check each query of the board against it and the
+demo's answers against what the schema says the queries give (#188). Linear has no sandbox to record answers in.
 
 Heavy (two images of about 2.5 GB each, several GB of memory, some minutes); not part of the unit tests. It reaches no
 server but its own containers; the teamcity CLI is used only for the log, pointed at the container through its
@@ -1546,9 +1551,61 @@ def jira(keep, check):
             jr_down(images=True)
 
 
+# ---------------------------------------------------------------- Linear: its published schema
+
+LINEAR_SCHEMA = "https://raw.githubusercontent.com/linear/linear/master/packages/sdk/src/schema.graphql"
+LINEAR_OUT = os.path.join(ROOT, "tests", "recorded", "linear")
+
+
+def linear_queries():
+    """Every GraphQL query the board sends to Linear (the tests read the same list)."""
+    from mycenter.sources import choices, linear, objects
+    L = objects.LinearIssues
+    return {"inbox": linear.QUERY, "check": "{ viewer { name } organization { name } }", "teams": "{ teams { nodes { key name } } }",
+            "choices": choices.LIN_GQL, "search": L.SEARCH % L.FIELDS, "filter": L.FILTER % L.FIELDS}
+
+
+def linear_schema(check):
+    sys.path.insert(0, os.path.join(ROOT, "tests"))
+    import graphql_shape as g
+    sdl = urllib.request.urlopen(LINEAR_SCHEMA, timeout=120).read().decode("utf-8")
+    full = g.fields(sdl)
+    keep = set()
+    for q in linear_queries().values():  # the types the queries reach, through their fragments too
+        bad = g.check_query(q, full)
+        if bad:
+            sys.exit("the board asks Linear for fields its schema has not: " + ", ".join(bad))
+        stack = [(g.selections(q), "Query")]
+        while stack:
+            sel, typ = stack.pop()
+            keep.add(typ)
+            for _, field, kids, on in sel:
+                if on:
+                    stack.append((kids, on))
+                elif kids:
+                    stack.append((kids, g.base(full[f"{typ}.{field}"])))
+    cut = {k: v for k, v in full.items() if k.split(".")[0] in keep}
+    cut.update({k: True for k in full if k.startswith("!") and any(g.base(v) == k[1:] for v in cut.values() if isinstance(v, str))})
+    rec = {"system": "linear", "source": LINEAR_SCHEMA, "sha256": hashlib.sha256(sdl.encode()).hexdigest(), "types": sorted(keep),
+           "fields": dict(sorted(cut.items()))}
+    os.makedirs(LINEAR_OUT, exist_ok=True)
+    path = os.path.join(LINEAR_OUT, "schema.json")
+    if check:
+        with open(path, encoding="utf-8") as f:
+            old = json.load(f)["fields"]
+        gone = sorted(k for k in old if k not in cut or cut[k] != old[k])
+        if gone:
+            sys.exit("Linear's schema changed for: " + ", ".join(gone[:20]))
+        return
+    with open(path, "w", encoding="utf-8") as f:
+        json.dump(rec, f, indent=1, ensure_ascii=False)
+        f.write("\n")
+    print(f"recorded {len(cut)} fields of {len(keep)} types into", os.path.relpath(path, ROOT))
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    p.add_argument("system", choices=["teamcity", "github", "github-objects", "gitlab", "jenkins", "bitbucket", "jira"])
+    p.add_argument("system", choices=["teamcity", "github", "github-objects", "gitlab", "jenkins", "bitbucket", "jira", "linear-schema"])
     p.add_argument("--keep", action="store_true", help="leave the containers running")
     p.add_argument("--check", action="store_true", help="compare with the recordings, write nothing")
     p.add_argument("--only", choices=["approve"], help="only the builds that wait for approval (no agents)")
@@ -1566,6 +1623,8 @@ def main():
         return bitbucket(a.keep, a.check)
     if a.system == "jira":
         return jira(a.keep, a.check)
+    if a.system == "linear-schema":
+        return linear_schema(a.check)
     teamcity(a.keep, a.check, a.only == "approve")
 
 

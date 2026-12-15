@@ -1,0 +1,57 @@
+{
+ "system": "slack",
+ "source": "https://docs.slack.dev/reference/methods/conversations.list",
+ "note": "The keys and types of the method's success answer as its reference page shows them (the messages' keys of history and replies together); the values are made up.",
+ "request": "conversations.list",
+ "answer": {
+  "ok": true,
+  "channels": [
+   {
+    "id": "G0MPIM",
+    "name": "mpdm-you--ann--leo-1",
+    "is_channel": false,
+    "is_group": true,
+    "is_im": false,
+    "created": 1800000000,
+    "creator": "U0ANN",
+    "is_archived": false,
+    "is_general": false,
+    "unlinked": 0,
+    "name_normalized": "mpdm-you--ann--leo-1",
+    "is_shared": false,
+    "is_ext_shared": false,
+    "is_org_shared": false,
+    "pending_shared": [],
+    "is_pending_ext_shared": false,
+    "is_member": true,
+    "is_private": true,
+    "is_mpim": true,
+    "is_open": true,
+    "updated": 1800000000,
+    "topic": {
+     "value": "",
+     "creator": "",
+     "last_set": 0
+    },
+    "purpose": {
+     "value": "",
+     "creator": "",
+     "last_set": 0
+    },
+    "priority": 0
+   },
+   {
+    "id": "D0ANN",
+    "created": 1800000000,
+    "is_im": true,
+    "is_org_shared": false,
+    "user": "U0ANN",
+    "is_user_deleted": false,
+    "priority": 0
+   }
+  ],
+  "response_metadata": {
+   "next_cursor": ""
+  }
+ }
+}
