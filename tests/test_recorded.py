@@ -918,6 +918,50 @@ class ICalendar(unittest.TestCase):
             self.assertLessEqual({"UID", "DTSTAMP", "DTSTART"}, set(e), e)
 
 
+class JiraCloud(unittest.TestCase):
+    """DEMO-12 (#188) for Jira Cloud: the board's Cloud path (search through /rest/api/3/search/jql, people by
+    accountId) recorded on a free Cloud site (bin/record.py jira-cloud: a scrum project with an active sprint, the
+    scenario's first issues; the site as acme.atlassian.net, its one person made up) and replayed into the board's
+    code."""
+    INST = {"url": "https://acme.atlassian.net", "user": "you@acme.example", "password": "recorded"}
+
+    def setUp(self):
+        self.recs = load("jira-cloud")
+        self.assertTrue(self.recs, "no recordings: run bin/record.py jira-cloud")
+        self.by = {r["request"]: r["answer"] for _, r in self.recs}
+
+    def replay(self):
+        from unittest import mock
+        from mycenter.services import connections
+        from mycenter.settings import config as cfgmod
+
+        def rest(conf, path, timeout=30):
+            self.assertIn(path, self.by, "a request the board sends that has no recording: bin/record.py jira-cloud")
+            return self.by[path]
+        return (mock.patch.object(connections, "_rest", rest),
+                mock.patch.object(cfgmod, "sources", lambda kind, cfg=None: [self.INST] if kind == "jira" else []))
+
+    def test_the_cloud_path(self):
+        from mycenter.services import connections
+        from mycenter.sources import choices, lists, tasks
+        self.assertTrue(connections.jira.cloud(self.INST))
+        self.assertFalse([r for r in self.by if r.startswith("/rest/api/2/search")], "Cloud searches through /rest/api/3/search/jql")
+        board = int(re.search(r"/board/(\d+)/sprint", next(r for r in self.by if "/sprint" in r))[1])
+        a, b = self.replay()
+        with a, b:
+            mine = tasks._jira({"source": "jira", "show": "mine"}, 50)
+            sprint = tasks._jira({"source": "jira", "show": "sprint", "board": board}, 50)
+            got = lists.jira(lists.jira_preset({}))
+            out, errors = [], []
+            choices._jira(out, errors)
+            me = connections.jira.user_id(connections.jira.get(self.INST, "/rest/api/2/myself"))
+        self.assertTrue(mine["issues"] and all(i["key"].startswith("PAY-") for i in mine["issues"]), mine)
+        self.assertTrue(sprint["issues"] and sprint["sprint"], sprint)
+        self.assertTrue(got.get("items") if isinstance(got, dict) else got, got)
+        self.assertEqual(errors, [])
+        self.assertTrue(me.startswith("557058:"), "a person on Cloud is an accountId")
+
+
 class GitHubObjects(unittest.TestCase):
     """DEMO-12 (#188) for GitHub's pull requests, issues and projects: the board's own calls of gh, recorded in the
     sandbox repository (bin/record.py github-objects, by hand: a pull request of the release branch with a comment and
@@ -1023,6 +1067,7 @@ class Privacy(unittest.TestCase):
                 hosts = set(re.findall(r"https?://([^/\"\s:]+)", text))
                 # GitHub's own hosts: the platform, and its blog a runner's warning links to
                 own = {"github.com", "api.github.com", "github.blog"} if p.startswith(os.path.join(REC, "github")) else set()  # github-objects too
+                own |= {"acme.atlassian.net"} if p.startswith(os.path.join(REC, "jira-cloud")) else set()  # the made-up Cloud site
                 self.assertLessEqual(hosts, {"localhost", "127.0.0.1", "tc"} | own, "only the recording's own server")
                 mails = [m for m in re.findall(r"[\w.+-]+@[\w-]+\.[\w.]+", text)
                          if m != "1000001+you@users.noreply.github.com" and not m.endswith("@acme.example") and m != "git@localhost"]

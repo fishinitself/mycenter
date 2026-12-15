@@ -9,6 +9,7 @@
     python3 bin/record.py bitbucket [--keep] [--check]
     python3 bin/record.py jira [--keep] [--check]
     python3 bin/record.py linear-schema [--check]
+    python3 bin/record.py jira-cloud [--check]   (JIRA_CLOUD_URL, JIRA_CLOUD_EMAIL, JIRA_CLOUD_TOKEN: a keychain: or $ reference)
 
 teamcity: starts TeamCity (server and two agents) in Docker (or podman's docker), passes its first start (a new
 installation, the internal database, the license agreement accepted with no usage statistics), builds the demo
@@ -69,6 +70,13 @@ the scenario's people as users, a scrum project with its board and an active spr
 reported by "you" with comments that mention "you"; the board's own code runs against it as "you" (the connection's
 check, the Jira list, the Tasks window's groups, the choices, an issue for a new session) and each request and its
 answer is recorded into tests/recorded/jira/ (#188).
+
+jira-cloud: the user's own free Jira Cloud site (its address, its account's mail and an API token as a reference: the
+user's own steps); a scrum project PAY with an active sprint and the scenario's first issues, made once and found
+again; every person there is the user, as a Cloud site invites real people by mail. The board's Cloud path runs
+against it (the check, the Jira list, the Tasks window's groups, the choices, an issue for a new session) and each
+request and answer is recorded into tests/recorded/jira-cloud/ with the site as acme.atlassian.net and the user's
+name, mail and accountId made up; other projects of the site are left out (#188).
 
 linear-schema: Linear's published GraphQL schema (its SDK's schema.graphql, MIT), cut to the types the board's
 queries reach, into tests/recorded/linear/schema.json: the tests check each query of the board against it and the
@@ -1603,9 +1611,152 @@ def linear_schema(check):
     print(f"recorded {len(cut)} fields of {len(keep)} types into", os.path.relpath(path, ROOT))
 
 
+# ---------------------------------------------------------------- Jira Cloud (the user's own site)
+
+JC_OUT = os.path.join(ROOT, "tests", "recorded", "jira-cloud")
+JC_ME = {"accountId": "557058:00000000-0000-4000-8000-000000000001", "displayName": "You", "emailAddress": "you@acme.example"}
+
+
+def jc_conf():
+    from mycenter.settings import config as cfgmod
+    url, mail = os.environ.get("JIRA_CLOUD_URL", "").rstrip("/"), os.environ.get("JIRA_CLOUD_EMAIL", "")
+    token = cfgmod.secret(os.environ.get("JIRA_CLOUD_TOKEN", ""))
+    if not (url and mail and token):
+        sys.exit("set JIRA_CLOUD_URL, JIRA_CLOUD_EMAIL and JIRA_CLOUD_TOKEN (keychain:NAME or $NAME)")
+    return {"url": url, "user": mail, "password": token}
+
+
+def jc_call(conf, path, body=None, method=None, text=False):
+    req = urllib.request.Request(conf["url"] + path, method=method or ("POST" if body is not None else "GET"),
+                                 data=json.dumps(body).encode() if body is not None else None,
+                                 headers={"Authorization": "Basic " + __import__("base64").b64encode(f"{conf['user']}:{conf['password']}".encode()).decode(),
+                                          "Content-Type": "application/json", "Accept": "application/json"})
+    try:
+        with urllib.request.urlopen(req, timeout=60) as r:
+            out = r.read().decode("utf-8", "replace")
+    except urllib.error.HTTPError as e:
+        raise RuntimeError(f"Jira Cloud {e.code} on {path}: {e.read().decode('utf-8', 'replace')[:300]}") from None
+    return out if text else (json.loads(out) if out.strip() else {})
+
+
+def jc_world(conf, sc):
+    """The project PAY, its issues and an active sprint: made on the first run, found again on the next. -> (me, board, keys)."""
+    me = jc_call(conf, "/rest/api/3/myself")
+    j = sc["jira"]
+    if not any(p["key"] == "PAY" for p in jc_call(conf, "/rest/api/3/project")):
+        jc_call(conf, "/rest/api/3/project", {"key": "PAY", "name": j["projects"]["PAY"], "projectTypeKey": "software",
+                                               "projectTemplateKey": "com.pyxis.greenhopper.jira:gh-simplified-scrum-classic",
+                                               "leadAccountId": me["accountId"]})
+    found = jc_call(conf, "/rest/api/3/search/jql?" + urllib.parse.urlencode({"jql": "project = PAY ORDER BY key", "fields": "summary", "maxResults": 50}))
+    have = {i["fields"]["summary"]: i["key"] for i in found.get("issues", [])}
+    keys = []
+    for i in [i for i in j["issues"] if i["key"].startswith("PAY-")][:4]:
+        k = have.get(i["summary"])
+        if not k:
+            types = {t["name"] for t in jc_call(conf, "/rest/api/3/issue/createmeta/PAY/issuetypes").get("issueTypes", [])}
+            kind = "Bug" if i.get("type") == "Bug" and "Bug" in types else "Task" if "Task" in types else sorted(types)[0]
+            k = jc_call(conf, "/rest/api/2/issue", {"fields": {"project": {"key": "PAY"}, "summary": i["summary"], "issuetype": {"name": kind},
+                                                              "assignee": {"accountId": me["accountId"]}}})["key"]
+            for c in i.get("comments", [])[:1]:  # the scenario's first word, by the one person a Cloud site of ours has, to me
+                jc_call(conf, f"/rest/api/2/issue/{k}/comment", {"body": f"[~accountid:{me['accountId']}] " + c["text"]})
+        keys.append((k, i))
+    board = jc_call(conf, "/rest/agile/1.0/board?projectKeyOrId=PAY")["values"][0]["id"]
+    active = jc_call(conf, f"/rest/agile/1.0/board/{board}/sprint?state=active").get("values") or []
+    if not active:
+        sp = jc_call(conf, "/rest/agile/1.0/sprint", {"name": j["sprint"]["name"], "originBoardId": board})["id"]
+        jc_call(conf, f"/rest/agile/1.0/sprint/{sp}/issue", {"issues": [k for k, i in keys if i.get("sprint")]}, text=True)
+        stamp = lambda t: time.strftime("%Y-%m-%dT%H:%M:%S.000+0000", time.gmtime(t))
+        jc_call(conf, f"/rest/agile/1.0/sprint/{sp}", {"state": "active", "startDate": stamp(time.time()),
+                                                        "endDate": stamp(time.time() + 14 * 86400)}, text=True)
+    return me, board, keys
+
+
+def jc_scrub(text, conf, me):
+    """The site as acme.atlassian.net, the user as the made-up "You", avatars local."""
+    host = urllib.parse.urlsplit(conf["url"]).hostname
+    for a, b in ((host, "acme.atlassian.net"), (me["accountId"], JC_ME["accountId"]), (conf["user"], JC_ME["emailAddress"]),
+                 (me.get("emailAddress") or "\0", JC_ME["emailAddress"]), (me.get("displayName") or "\0", JC_ME["displayName"])):
+        text = text.replace(a, b)
+    if me.get("timeZone"):  # where the user lives is theirs too
+        text = text.replace(f'"timeZone": "{me["timeZone"]}"', '"timeZone": "UTC"')
+    text = re.sub(r"https://(?:secure\.gravatar\.com|avatar-management--avatars\.[\w.-]+|api\.atlassian\.com)[^\"]*",
+                  "https://acme.atlassian.net/avatar", text)
+    return text
+
+
+def jc_keep(x):
+    """Only the project PAY of what the site holds (its other projects are the user's own)."""
+    if isinstance(x, list):
+        return [jc_keep(v) for v in x if not (isinstance(v, dict) and v.get("key") and v.get("projectTypeKey") and v["key"] != "PAY")]
+    if isinstance(x, dict):
+        return {k: jc_keep(v) for k, v in x.items()}
+    return x
+
+
+def jira_cloud(check):
+    from unittest import mock
+    from mycenter.services import connections
+    from mycenter.settings import config as cfgmod
+    from mycenter.sources import choices, lists, tasks
+    with open(os.path.join(ROOT, "demo", "scenario.json"), encoding="utf-8") as f:
+        sc = json.load(f)
+    conf = jc_conf()
+    me, board, keys = jc_world(conf, sc)
+    time.sleep(5)  # the search index catches up with what was just made
+    calls = {}
+    real_rest = connections._rest
+
+    def scoped(path):
+        """A search over all of the site's work kept to the project PAY (the site's other projects are the user's own)."""
+        u = urllib.parse.urlsplit(path)
+        q = urllib.parse.parse_qsl(u.query, keep_blank_values=True)
+        out = []
+        for k, v in q:
+            if k == "jql":
+                body, _, order = v.partition(" ORDER BY ")
+                v = f"project = PAY AND ({body})" + (" ORDER BY " + order if order else "")
+            out.append((k, v))
+        return urllib.parse.urlunsplit(u._replace(query=urllib.parse.urlencode(out)))
+
+    def rest(c, path, timeout=30):
+        out = jc_keep(real_rest(c, scoped(path) if "jql=" in path else path, timeout))
+        board_path = jc_scrub(path, conf, me)
+        calls[board_path] = {"system": "jira-cloud", "request": board_path, "answer": json.loads(jc_scrub(json.dumps(out), conf, me))}
+        return out
+    with mock.patch.object(connections, "_rest", rest), \
+            mock.patch.object(cfgmod, "sources", lambda kind, cfg=None: [conf] if kind == "jira" else []):
+        connections.jira.check(conf)
+        connections.jira.get(conf, "/rest/api/2/project")
+        lists.jira(lists.jira_preset({}))
+        tasks._jira({"source": "jira", "show": "mine"}, 50)
+        tasks._jira({"source": "jira", "show": "sprint", "board": board}, 50)
+        choices._jira([], [])
+        connections.jira.get(conf, f"/rest/api/2/issue/{keys[0][0]}?fields=summary,status,issuetype,description,assignee,components")
+    os.makedirs(JC_OUT, exist_ok=True)
+    diff, names = [], set()
+    for path, rec in calls.items():
+        name = "c-" + hashlib.sha1(path.encode()).hexdigest()[:10] + ".json"
+        names.add(name)
+        f = os.path.join(JC_OUT, name)
+        if check:
+            with open(f, encoding="utf-8") as fh:
+                if demo.answer_shape(json.load(fh)["answer"]) != demo.answer_shape(rec["answer"]):
+                    diff.append(path)
+        else:
+            with open(f, "w", encoding="utf-8") as fh:
+                json.dump(rec, fh, indent=1, ensure_ascii=False)
+                fh.write("\n")
+    if not check:
+        for old in set(os.listdir(JC_OUT)) - names:
+            os.remove(os.path.join(JC_OUT, old))
+        print(f"recorded {len(names)} answers into", os.path.relpath(JC_OUT, ROOT), flush=True)
+    if diff:
+        sys.exit("the real answers changed shape for: " + ", ".join(diff))
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    p.add_argument("system", choices=["teamcity", "github", "github-objects", "gitlab", "jenkins", "bitbucket", "jira", "linear-schema"])
+    p.add_argument("system", choices=["teamcity", "github", "github-objects", "gitlab", "jenkins", "bitbucket", "jira", "linear-schema", "jira-cloud"])
     p.add_argument("--keep", action="store_true", help="leave the containers running")
     p.add_argument("--check", action="store_true", help="compare with the recordings, write nothing")
     p.add_argument("--only", choices=["approve"], help="only the builds that wait for approval (no agents)")
@@ -1625,6 +1776,8 @@ def main():
         return jira(a.keep, a.check)
     if a.system == "linear-schema":
         return linear_schema(a.check)
+    if a.system == "jira-cloud":
+        return jira_cloud(a.check)
     teamcity(a.keep, a.check, a.only == "approve")
 
 
