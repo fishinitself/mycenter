@@ -741,7 +741,7 @@ class JiraDataCenter(unittest.TestCase):
         key = sc["jira"]["issues"][0]["key"]
         paths = ["/rest/api/2/myself", "/rest/api/2/project", f"/rest/api/2/issue/{key}?fields=summary,status,issuetype,description,assignee,components",
                  "/rest/api/2/search?" + urllib.parse.urlencode({"jql": "assignee = currentUser()", "fields": "summary,status"}),
-                 f"/rest/agile/1.0/board?projectKeyOrId=PAY&maxResults=5", f"/rest/agile/1.0/board/{sp.get('board', 1)}/configuration",
+                 "/rest/agile/1.0/board?projectKeyOrId=PAY&maxResults=5", f"/rest/agile/1.0/board/{sp.get('board', 1)}/configuration",
                  f"/rest/agile/1.0/board/{sp.get('board', 1)}/sprint?state=active"]
         for path in paths:
             u = urllib.parse.urlsplit(path)
