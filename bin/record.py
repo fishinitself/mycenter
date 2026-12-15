@@ -768,13 +768,26 @@ def gl_mrs(root, tok, pid, sc):
     return iid
 
 
+def gl_issues(tok, pid, sc):
+    """The scenario's issues (#214: a list's): with their labels, and a person's note on each that has notes. -> the
+    iid of the first incident."""
+    first = None
+    for i in sc["gitlab"].get("issues", []):
+        n = gl_call(tok, f"/api/v4/projects/{pid}/issues", {"title": i["title"], "labels": ",".join(i.get("labels", []))})
+        for k in range(min(i.get("notes", 0), 2)):
+            gl_call(tok, f"/api/v4/projects/{pid}/issues/{n['iid']}/notes", {"body": f"Update {k + 1} on: {i['title']}"})
+        if first is None and "incident" in i.get("labels", []):
+            first = n["iid"]
+    return first
+
+
 def gl_scrub(x):
     """The server's own address only (as localhost); the installation's administrator as admin@acme.example; a
     commit's or a note's own time is kept."""
     return re.sub(r"gitlab_admin_\w+@example\.com", "admin@acme.example", re.sub(r"https?://[^/\"\s]+", "http://localhost", x))
 
 
-def record_gitlab(tok, pid, sc, check, iid=None):
+def record_gitlab(tok, pid, sc, check, iid=None, issue=None):
     g = sc["gitlab"]
     enc = urllib.parse.quote(g["project"], safe="")
     ps = gl_call(tok, f"/api/v4/projects/{pid}/pipelines?per_page=50")
@@ -785,8 +798,9 @@ def record_gitlab(tok, pid, sc, check, iid=None):
     version = gl_call(tok, "/api/v4/version").get("version", "")
     os.makedirs(GL_OUT, exist_ok=True)
     diff, names = [], set()
-    for use, req in sorted(demo.gl_requests(sc) + (demo.gl_mr_requests(sc) if iid else []), key=lambda x: x[0] == "approve"):
-        real = req.replace("{pid}", str(pid)).replace("{iid}", str(iid)).replace("{pipeline}", str(failed if use == "fix" else manual)).replace("{job}", str(mjob if use == "approve" else fjob))
+    asked = demo.gl_requests(sc) + (demo.gl_mr_requests(sc) if iid else []) + (demo.gl_list_requests(sc) if issue else [])
+    for use, req in sorted(asked, key=lambda x: x[0] == "approve"):
+        real = req.replace("{pid}", str(pid)).replace("{iid}", str(issue if use == "lists" else iid)).replace("{pipeline}", str(failed if use == "fix" else manual)).replace("{job}", str(mjob if use == "approve" else fjob))
         assert enc in real or "{pid}" in req or not req.startswith("/api/v4/projects")
         out = gl_call(tok, real, body={} if use == "approve" else None, text=True)
         text = gl_scrub(out)
@@ -839,7 +853,9 @@ def gitlab(keep, check):
         pid, tok = gl_world(root, sc)
         gl_run(root, tok, pid, sc)
         iid = gl_mrs(root, tok, pid, sc) if sc["gitlab"].get("mrs") else None
-        record_gitlab(tok, pid, sc, check, iid)
+        issue = gl_issues(tok, pid, sc) if sc["gitlab"].get("issues") else None
+        time.sleep(5)
+        record_gitlab(tok, pid, sc, check, iid, issue)
     finally:
         if not keep:
             gl_down(images=True)

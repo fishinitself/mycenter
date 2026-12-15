@@ -386,7 +386,7 @@ class GitLabCI(unittest.TestCase):
         failed = next(p["id"] for p in ps if p["status"] == "failed")
         mrs = {q for _, q in demo.gl_mr_requests(self.sc)}  # the merge requests' answers: their own test below
         for name, r in sorted(self.recs, key=lambda x: x[1]["use"] == "approve"):
-            if r["request"] in mrs:
+            if r["request"] in mrs or r["use"] == "lists":  # their own tests
                 continue
             with self.subTest(name):
                 req = r["request"]
@@ -450,6 +450,30 @@ class GitLabCI(unittest.TestCase):
                 self.assertEqual(sorted(p for p in mine if p not in rec), [], "the demo gives fields the real GitLab does not")
                 for p, types in mine.items():
                     self.assertLessEqual(types - {"null"}, rec[p] | {"null"} if "null" in rec[p] else rec[p], p)
+
+    def test_a_list_on_the_recordings_and_the_demo_in_their_shape(self):  # #214: a list's issues and an issue's notes
+        from unittest import mock
+        from mycenter.services import connections
+        from mycenter.settings import config as cfgmod
+        from mycenter.sources import lists
+        asked = demo.gl_list_requests(self.sc)
+        recs = {r["request"]: r["answer"] for _, r in self.recs if r["use"] == "lists"}
+        self.assertEqual(sorted(q for _, q in asked if q not in recs), [], "record these with bin/record.py gitlab")
+        key = lambda p: re.sub(r"/projects/\d+/issues/\d+/notes", "/projects/{pid}/issues/{iid}/notes", p)
+        lists._gl_last.clear()
+        with mock.patch.object(connections.gitlab, "get", lambda conf, path, timeout=30: recs[key(path)]), \
+                mock.patch.object(cfgmod, "sources", lambda kind, cfg=None: [{"url": "http://localhost"}] if kind == "gitlab" else []):
+            got = lists.gitlab({"title": "Incidents", "match": {"gitlab": "project=" + self.sc["gitlab"]["project"] + "&labels=incident"}})
+        incidents = [i for i in self.sc["gitlab"]["issues"] if "incident" in i["labels"]]
+        self.assertEqual(sorted(i["title"] for i in got), sorted(i["title"] for i in incidents))
+        self.assertTrue(any(i["last"] and i["last"]["text"].startswith("Update") for i in got), got)
+        w = mock_gl(self.sc)
+        for _, q in asked:
+            with self.subTest(q):
+                u = urllib.parse.urlsplit(q.replace("{pid}", "77").replace("{iid}", str(incidents[0]["iid"])))
+                mine = w.gl_get(u.path, dict(urllib.parse.parse_qsl(u.query)))
+                self.assertIsNotNone(mine)
+                subset(self, mine, recs[q], "the real GitLab")
 
     def test_playing_on_the_demo_takes_the_row_away(self):  # CI-8, CI-10
         w = mock_gl(self.sc)

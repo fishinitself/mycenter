@@ -296,3 +296,16 @@ def jk_requests(sc):
         if any(b.get("result") in ("FAILURE", "UNSTABLE") for b in builds) else []
     answer = [("approve", jk.path_proceed("{build}", "{input}"))] if any(b.get("input") for b in builds) else []
     return [("builds", p) for p in reqs] + fix + answer
+
+
+def gl_list_requests(sc):
+    """DEMO-12 (#214): what the demo's GitLab list asks: its issues by GitLab's own filters, and an issue's notes
+    ("{pid}": its project's id, "{iid}": the issue's number)."""
+    import urllib.parse
+    from mycenter.sources import lists
+    g = sc.get("gitlab") or {}
+    if not g.get("issues"):
+        return []
+    path, q = lists.gl_query("project=" + g["project"] + "&labels=incident")
+    return [("lists", path + "?" + urllib.parse.urlencode({**q, "per_page": 30})),
+            ("lists", "/api/v4/projects/{pid}/issues/{iid}/notes?sort=desc&order_by=created_at&per_page=10")]

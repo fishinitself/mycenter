@@ -1,6 +1,6 @@
 {
  "system": "gitlab",
- "version": "19.6.3",
+ "version": "19.6.4",
  "use": "fix",
  "request": "/api/v4/projects/acme%2Fplatform%2Finfra/pipelines/{pipeline}/test_report",
  "answer": {
