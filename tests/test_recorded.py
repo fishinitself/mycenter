@@ -569,6 +569,98 @@ def jk_demo(world, path):
     return world.jk_get(u.path, dict(urllib.parse.parse_qsl(u.query)))
 
 
+class GitHubObjects(unittest.TestCase):
+    """DEMO-12 (#188) for GitHub's pull requests, issues and projects: the board's own calls of gh, recorded in the
+    sandbox repository (bin/record.py github-objects, by hand: a pull request of the release branch with a comment and
+    a review thread, an issue that mentions its owner, a project with both), replayed here into the board's code; the
+    demo's gh answers the same calls in their shape."""
+
+    def setUp(self):
+        self.recs = load("github-objects")
+        self.assertTrue(self.recs, "no recordings: run bin/record.py github-objects")
+        self.by = {json.dumps(r["args"]): r["answer"] for _, r in self.recs}
+
+    def replay(self):
+        from unittest import mock
+        from mycenter.services import connections
+
+        def run(_self, args, timeout=60, conf=None):
+            key = json.dumps(list(args))
+            self.assertIn(key, self.by, "a call the board makes that has no recording: bin/record.py github-objects")
+            a = self.by[key]
+            return a if isinstance(a, str) else json.dumps(a)
+        return mock.patch.object(connections.GitHub, "run", run), mock.patch.object(connections.GitHub, "cli", lambda _self, conf=None: "gh")
+
+    def test_my_pull_request_is_read_as_the_board_means(self):  # PR-1, PR-6, CI-9
+        from mycenter.rules import turn
+        from mycenter.sources import prs
+        tr = turn.Rules.of({})
+        tr.ask = None
+        a, b = self.replay()
+        with a, b, mock_prs_rules(prs):
+            mine = prs._gh_collect("is:pr is:open author:@me archived:false", "author", "you", tr)
+        p = next(x for x in mine if x["branch"] == "release-3.2")
+        self.assertEqual((p["key"], p["checks"]), (f"gh:acme/payments-sdk#{p['id']}", "failed"))
+        self.assertTrue(any(c["state"] == "failed" and c["url"] for c in p["builds"]), p["builds"])  # CI-9: the red check, its link
+        self.assertGreaterEqual(p["comments"], 1)
+        self.assertEqual(p["threads"], [], "my own words wait for nobody (PR-1)")
+
+    def test_issues_lists_and_projects(self):
+        from mycenter.sources import ghprojects, issues, objects
+        a, b = self.replay()
+        with a, b:
+            found = objects.github.query(issues.DEFAULT_QUERY, 100, conversation=True)
+            listed = objects.github.query("repo:acme/payments-sdk is:open sort:updated-desc", 30, conversation=True)
+            mine = ghprojects.mine()
+            n = mine[0]["number"]
+            items = ghprojects.items(f"you/{n}")
+        self.assertTrue(any("retry policy" in (i.get("title") or "") for i in found), found)
+        self.assertGreaterEqual(len(listed), 2)  # the issue and the pull request
+        self.assertEqual([m["title"] for m in mine], ["payments-sdk board"])
+        self.assertEqual(sorted(i["type"] for i in items["items"]), ["ISSUE", "PULL_REQUEST"])
+        self.assertEqual({i["status"] for i in items["items"]}, {"Todo"})  # the project's Status field
+
+    def test_a_pull_request_by_its_link_and_by_a_branch(self):  # CARD-12, a session's card
+        from mycenter.sessions import links
+        from mycenter.sources import objects
+        n = next(r["args"][-1] for _, r in self.recs if "pullRequest(number" in " ".join(r["args"]))
+        a, b = self.replay()
+        with a, b:
+            one = objects.pulls.one(f"https://github.com/acme/payments-sdk/pull/{n.split('=')[1]}")
+            got = links._prs({"host": "gh", "owner": "acme", "repo": "payments-sdk"}, "release-3.2")
+        self.assertEqual((one["state"], one["branch"]), ("OPEN", "release-3.2"))
+        self.assertEqual([p["label"] for p in got], [f"payments-sdk#{n.split('=')[1]}"])
+
+    def test_the_demo_answers_in_the_recorded_shape(self):
+        gh = mock_gh(scenario())
+        asked = 0
+        for name, r in self.recs:
+            out, code = gh.run(r["args"])
+            if code or not out.strip() or isinstance(r["answer"], str):
+                continue  # a call the demo does not answer (issues, projects: none in its world)
+            got = json.loads(out)
+            if got in ({"data": {}}, {"data": {"search": {"nodes": []}}}):
+                continue
+            asked += 1
+            with self.subTest(name):
+                mine, real = shape(got), shape(r["answer"])
+                # a list the sandbox left empty (no review by another person: the owner cannot review their own pull
+                # request) says nothing of its items: the demo's there are not checked
+                empty = [p for p in real if p + "[]" not in real and "list" in real[p]]
+                mine = {p: t for p, t in mine.items() if not any(p.startswith(e + "[]") for e in empty)}
+                self.assertEqual(sorted(p for p in mine if p not in real), [], "the demo gives fields the real GitHub does not")
+                for p, types in mine.items():
+                    if real[p] == {"null"}:
+                        continue  # null in the sandbox (no review decision there): its type is not known
+                    self.assertLessEqual(types - {"null"}, real[p] | {"null"} if "null" in real[p] else real[p], p)
+        self.assertGreaterEqual(asked, 3)  # the pull requests' search, their checks, one by its link
+
+
+def mock_prs_rules(prs):
+    from unittest import mock
+    return mock.patch.object(prs, "rules", lambda: {})
+
+
 class Privacy(unittest.TestCase):
     """DEMO-12, SEC-12: a recording holds no name, mail or host of a real person or organization."""
 
@@ -579,14 +671,14 @@ class Privacy(unittest.TestCase):
                     text = f.read()
                 hosts = set(re.findall(r"https?://([^/\"\s:]+)", text))
                 # GitHub's own hosts: the platform, and its blog a runner's warning links to
-                own = {"github.com", "api.github.com", "github.blog"} if p.startswith(os.path.join(REC, "github")) else set()
+                own = {"github.com", "api.github.com", "github.blog"} if p.startswith(os.path.join(REC, "github")) else set()  # github-objects too
                 self.assertLessEqual(hosts, {"localhost", "127.0.0.1", "tc"} | own, "only the recording's own server")
                 mails = [m for m in re.findall(r"[\w.+-]+@[\w-]+\.[\w.]+", text)
                          if m not in ("1000001+you@users.noreply.github.com", "you@acme.example", "admin@acme.example")]
                 self.assertEqual(mails, [], "no mail addresses but the made-up user's (GitHub's noreply one, the GitLab's)")
                 if own:
                     # the scenario's repositories, and GitHub's own (actions/...: the runner's images) a job's log names
-                    self.assertNotRegex(text, r"github\.com/(?!acme/|actions/|\.extraheader)", "only the scenario's repositories")
+                    self.assertNotRegex(text, r"github\.com/(?!acme/|actions/|\.extraheader|users/you/projects/)", "only the scenario's repositories")
                 self.assertNotRegex(text.lower(), r"openway|ershov|fishinitself")
 
 

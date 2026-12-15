@@ -1,0 +1,32 @@
+{
+ "system": "github",
+ "args": [
+  "api",
+  "graphql",
+  "-f",
+  "query={ viewer { login projectsV2(first:20){ nodes{ number title url closed owner{ ... on User { login } ... on Organization { login } } } }\n  organizations(first:10){ nodes{ login projectsV2(first:10, orderBy:{field:UPDATED_AT, direction:DESC}){ nodes{ number title url closed } } } } } }"
+ ],
+ "answer": {
+  "data": {
+   "viewer": {
+    "login": "you",
+    "projectsV2": {
+     "nodes": [
+      {
+       "number": 7,
+       "title": "payments-sdk board",
+       "url": "https://github.com/users/you/projects/7",
+       "closed": false,
+       "owner": {
+        "login": "you"
+       }
+      }
+     ]
+    },
+    "organizations": {
+     "nodes": []
+    }
+   }
+  }
+ }
+}

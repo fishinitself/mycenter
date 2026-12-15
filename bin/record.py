@@ -3,6 +3,7 @@
 
     python3 bin/record.py teamcity [--keep] [--check] [--only approve]
     python3 bin/record.py github [--check]
+    python3 bin/record.py github-objects [--check]
     python3 bin/record.py gitlab [--keep] [--check]
     python3 bin/record.py jenkins [--keep] [--check]
 
@@ -43,6 +44,14 @@ deploy stage that waits at an input where DEPLOY is), the folder and multibranch
 lets the branch indexing build every branch, then builds as "you" (the failed branch again, and the default branch
 with DEPLOY, which waits at its input), records the answers to every request the board sends (demo.jk_requests, as
 "you") into tests/recorded/jenkins/, answers the input last, and removes the container and its image unless --keep.
+
+github-objects: pull requests, issues and projects (DEMO-12, #188) in the same sandbox, by hand: a pull request of
+the scenario's release branch with a comment and a review thread, an issue that mentions its owner, and a private
+project of the owner's with both. The board's own code runs against them (the pull requests' searches and checks, a
+pull request by its link and by a session's branch, the issues' and a list's searches, the projects, the choices)
+through a gh that records each call and its answer into tests/recorded/github-objects/: the searches GitHub runs over
+all of the owner's work are kept to the sandbox (repo:), the answers about the owner's account (repositories,
+projects) keep only the sandbox's, and every name is the scenario's.
 
 Heavy (two images of about 2.5 GB each, several GB of memory, some minutes); not part of the unit tests. It reaches no
 server but its own containers; the teamcity CLI is used only for the log, pointed at the container through its
@@ -1012,15 +1021,155 @@ def jenkins(keep, check):
             jk_down(images=True)
 
 
+# ---------------------------------------------------------------- GitHub: pull requests, issues, projects
+
+GHO_OUT = os.path.join(ROOT, "tests", "recorded", "github-objects")
+GHO_PROJECT = "mycenter-ci-sandbox board"
+GHO_PR_TITLE, GHO_ISSUE_TITLE = "Release 3.2: retries in the SDK", "SDK: document the retry policy"
+
+
+def gho_world(sc):
+    """The sandbox's pull request, issue and project, made once and found again on the next recording."""
+    br = "release-3.2"
+    pr = json.loads(gh("pr", "list", "-R", SANDBOX, "--head", br, "--state", "open", "--json", "number,url"))
+    if not pr:
+        url = gh("pr", "create", "-R", SANDBOX, "--head", br, "--base", "main", "--title", GHO_PR_TITLE,
+                 "--body", "Retries in the SDK, for the 3.2 release.").strip()
+        n = int(url.rsplit("/", 1)[-1])
+        gh("pr", "comment", str(n), "-R", SANDBOX, "--body", "The integration tests fail on 3.12: looking at it.")
+        sha = gh("api", f"repos/{SANDBOX}/pulls/{n}", "--jq", ".head.sha").strip()
+        files = json.loads(gh("api", f"repos/{SANDBOX}/pulls/{n}/files"))
+        path = next((f["filename"] for f in files if f.get("patch")), "round.txt")  # a line comment needs a file with a diff
+        gh("api", "-X", "POST", f"repos/{SANDBOX}/pulls/{n}/reviews", "-f", "event=COMMENT", "-f", f"commit_id={sha}",
+           "-f", "body=One question on the retries.", "-f", f"comments[][path]={path}", "-F", "comments[][line]=1", "-f", "comments[][side]=RIGHT",
+           "-f", "comments[][body]=Should this retry on a 429 too?")
+    else:
+        n = pr[0]["number"]
+    issues = json.loads(gh("issue", "list", "-R", SANDBOX, "--state", "open", "--search", GHO_ISSUE_TITLE, "--json", "number,url"))
+    if not issues:
+        iurl = gh("issue", "create", "-R", SANDBOX, "--title", GHO_ISSUE_TITLE, "--body", "What does the SDK retry, and how often?").strip()
+        gh("issue", "comment", iurl, "--body", f"@{NOREPLY_LOGIN} could you write it down before the release?")
+    else:
+        iurl = issues[0]["url"]
+    projects = json.loads(gh("project", "list", "--owner", NOREPLY_LOGIN, "--format", "json")).get("projects") or []
+    proj = next((p for p in projects if p["title"] == GHO_PROJECT), None)
+    if not proj:
+        proj = json.loads(gh("project", "create", "--owner", NOREPLY_LOGIN, "--title", GHO_PROJECT, "--format", "json"))
+        for u in (f"https://github.com/{SANDBOX}/pull/{n}", iurl):
+            gh("project", "item-add", str(proj["number"]), "--owner", NOREPLY_LOGIN, "--url", u)
+    return n, proj["number"]
+
+
+def gho_board(text):
+    """A call's text as the board sends it in the scenario (the sandbox as acme/payments-sdk, its owner as "you")."""
+    return gh_scrub(text).replace("{repo}", "acme/payments-sdk")
+
+
+def gho_real(text):
+    """The other way: the scenario's names as the sandbox's, for the real call."""
+    return text.replace("acme/payments-sdk", SANDBOX).replace("github.com/acme/", f"github.com/{NOREPLY_LOGIN}/") \
+        .replace("o=acme", f"o={NOREPLY_LOGIN}").replace("o=you", f"o={NOREPLY_LOGIN}") \
+        .replace("r=payments-sdk", "r=" + SANDBOX.split("/")[1])
+
+
+def gho_keep(x, project_no):
+    """Only the sandbox of what GitHub says about the owner's account: a repository node of another repository and a
+    project node of another project are left out (a comment or a pull request of the sandbox stays)."""
+    def other(v):
+        if not isinstance(v, dict):
+            return False
+        if "nameWithOwner" in v and "number" not in v and v["nameWithOwner"] != SANDBOX:
+            return True
+        u = v.get("url") or ""
+        return "/projects/" in u and not u.rstrip("/").endswith(f"/projects/{project_no}")
+    if isinstance(x, list):
+        return [gho_keep(v, project_no) for v in x if not other(v)]
+    if isinstance(x, dict):
+        return {k: gho_keep(v, project_no) for k, v in x.items()}
+    return x
+
+
+def record_github_objects(sc, check):
+    from unittest import mock
+    from mycenter.rules import turn
+    from mycenter.services import connections
+    from mycenter.sessions import links
+    from mycenter.sources import choices, ghprojects, issues, objects, prs
+    n, project_no = gho_world(sc)
+    time.sleep(10)  # the search index catches up with what was just made
+    calls = {}
+
+    def run(self, args, timeout=60, conf=None):
+        real = [gho_real(a) for a in args]
+        for i, a in enumerate(real):  # the searches over all of the owner's work: the sandbox's only
+            if a.startswith("q=") and "repo:" not in a:
+                real[i] = a + f" repo:{SANDBOX}"
+        r = subprocess.run(["gh", *real], capture_output=True, text=True, timeout=timeout)
+        if r.returncode:
+            raise RuntimeError("gh: " + (r.stderr.strip() or "failed")[:200])
+        out = r.stdout
+        try:
+            out = json.dumps(gho_keep(json.loads(out), project_no))
+        except ValueError:
+            pass
+        board_args = [gho_board(a) for a in args]
+        answer = gho_board(out)
+        calls[json.dumps(board_args)] = {"system": "github", "args": board_args, "answer": answer}
+        return out
+    me = NOREPLY_LOGIN
+    tr = turn.Rules.of({})
+    tr.ask = None
+    with mock.patch.object(connections.GitHub, "run", run), mock.patch.object(connections.GitHub, "cli", lambda self, conf=None: "gh"):
+        connections.github._me.clear()
+        connections.github.login()
+        for q, role in (("is:pr is:open author:@me archived:false", "author"), ("is:pr is:open review-requested:@me archived:false", "reviewer"),
+                        ("is:pr is:open reviewed-by:@me -author:@me archived:false", "reviewer")):
+            prs._gh_collect(q, role, me, tr)
+        objects.pulls.one(f"https://github.com/acme/payments-sdk/pull/{n}")
+        links._prs({"host": "gh", "owner": "acme", "repo": "payments-sdk"}, "release-3.2")
+        objects.github.query(issues.DEFAULT_QUERY, 100, conversation=True)
+        objects.github.query("repo:acme/payments-sdk is:open sort:updated-desc", 30, conversation=True)
+        ghprojects.items(f"you/{project_no}")
+        ghprojects.views("you", project_no)
+        choices._github([], [])
+    os.makedirs(GHO_OUT, exist_ok=True)
+    diff, names = [], set()
+    for key, rec in calls.items():
+        try:
+            rec["answer"] = json.loads(rec["answer"])
+        except ValueError:
+            pass
+        name = "c-" + hashlib.sha1(key.encode()).hexdigest()[:10] + ".json"
+        names.add(name)
+        p = os.path.join(GHO_OUT, name)
+        if check:
+            with open(p, encoding="utf-8") as f:
+                if demo.answer_shape(json.load(f)["answer"]) != demo.answer_shape(rec["answer"]):
+                    diff.append(" ".join(rec["args"])[:120])
+        else:
+            with open(p, "w", encoding="utf-8") as f:
+                json.dump(rec, f, indent=1, ensure_ascii=False)
+                f.write("\n")
+    if not check:
+        for old in set(os.listdir(GHO_OUT)) - names:
+            os.remove(os.path.join(GHO_OUT, old))
+        print(f"recorded {len(names)} answers into", os.path.relpath(GHO_OUT, ROOT))
+    if diff:
+        sys.exit("the real answers changed shape for: " + "; ".join(diff))
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    p.add_argument("system", choices=["teamcity", "github", "gitlab", "jenkins"])
+    p.add_argument("system", choices=["teamcity", "github", "github-objects", "gitlab", "jenkins"])
     p.add_argument("--keep", action="store_true", help="leave the containers running")
     p.add_argument("--check", action="store_true", help="compare with the recordings, write nothing")
     p.add_argument("--only", choices=["approve"], help="only the builds that wait for approval (no agents)")
     a = p.parse_args()
     if a.system == "github":
         return github(a.check)
+    if a.system == "github-objects":
+        with open(os.path.join(ROOT, "demo", "scenario.json"), encoding="utf-8") as f:
+            return record_github_objects(json.load(f), a.check)
     if a.system == "gitlab":
         return gitlab(a.keep, a.check)
     if a.system == "jenkins":
