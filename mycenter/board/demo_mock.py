@@ -245,6 +245,20 @@ class World:
             return {"name": br, "protected": br == self.gl.get("default", "main"), "developers_can_push": True,
                     "developers_can_merge": True, "default": br == self.gl.get("default", "main"),
                     "web_url": f"{self.base}/gl/{proj}/-/tree/{br}"} if br in self.gl.get("pipelines", {}) else None
+        m = re.fullmatch(r"/issues/(\d+)/notes", rest)
+        if m:  # the newest notes first, a person's after GitLab's own (#214: a list's comment news)
+            i = next((i for i in self.gl.get("issues", []) if str(i["iid"]) == m[1]), None)
+            if not i:
+                return None
+            at = self.gl_time(self.t(i["updated"]))
+            return [{"id": 900 + i["iid"] * 10 + k, "system": False, "body": f"Update {k + 1} on: {i['title']}", "author": self.gl_user(i["author"]),
+                     "created_at": at, "noteable_iid": i["iid"]} for k in range(i.get("notes", 0))][::-1]
+        if rest == "/issues":  # #214: a list's issues by GitLab's own filters (labels, state, search)
+            want = [x for x in (qs.get("labels") or "").split(",") if x]
+            got = [i for i in self.gl.get("issues", []) if all(w in i.get("labels", []) for w in want)
+                   and (qs.get("search") or "").lower() in i["title"].lower() and qs.get("state", "opened") in ("opened", "all")]
+            got.sort(key=lambda i: -self.t(i["updated"]))
+            return [self.gl_issue(i) for i in got[:int(qs.get("per_page", 20))]]
         m = re.fullmatch(r"/merge_requests(?:/(\d+)(/discussions)?)?", rest)
         if m and not m[1]:  # a branch's merge requests (a session's card)
             return [self.gl_mr(x) for x in self.gl.get("mrs", []) if x["branch"] == qs.get("source_branch", x["branch"])]
@@ -296,6 +310,13 @@ class World:
             mr["head_pipeline"] = {"id": ps[0]["id"] if ps else 9900 + x["iid"], "status": st,
                                    "web_url": ps[0]["web_url"] if ps else f"{self.base}/gl/{proj}/-/pipelines/{9900 + x['iid']}"} if st else None
         return mr
+
+    def gl_issue(self, i):
+        proj = self.gl.get("project", "acme/none")
+        return {"id": 5000 + i["iid"], "iid": i["iid"], "project_id": 77, "title": i["title"], "state": "opened",
+                "created_at": self.gl_time(self.t(i["created"])), "updated_at": self.gl_time(self.t(i["updated"])),
+                "labels": i.get("labels", []), "author": self.gl_user(i["author"]), "assignees": [], "user_notes_count": i.get("notes", 0),
+                "web_url": f"{self.base}/gl/{proj}/-/issues/{i['iid']}", "references": {"full": f"{proj}#{i['iid']}"}}
 
     def gl_discussions(self, x):
         out = []

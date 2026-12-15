@@ -78,6 +78,9 @@ def sources(mock, sc, root):
     return {"github": {"cli": os.path.join(root, "bin", "gh")},
             "teamcity": [{"url": mock + "/tc", "cli": os.path.join(root, "bin", "teamcity")}],
             "gitlab": [{"url": mock + "/gl", "token": "demo"}] if sc.get("gitlab") else None,
+            # #214: a list of the infra project's incidents in GitLab (the Jira list, made from "questions", comes first)
+            "lists": [{"title": "Infra incidents", "match": {"gitlab": "project=" + sc["gitlab"]["project"] + "&labels=incident"}}]
+            if (sc.get("gitlab") or {}).get("issues") else [],
             "jenkins": [{"url": mock + "/jk", "user": me, "token": "demo", "jobs": sorted(sc["jenkins"]["jobs"])}] if sc.get("jenkins") else None,
             "jira": [{"url": mock + "/jira", "user": me, "password": "demo"}],
             "bitbucket": {"url": mock + "/bb", "user": me, "password": "demo"},

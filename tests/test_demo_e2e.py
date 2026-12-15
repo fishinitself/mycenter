@@ -118,6 +118,15 @@ class Demo(unittest.TestCase):
         for x in cfg.get("gitlab") or []:
             self.assertTrue(x["url"].startswith(mock), x)
 
+    def test_gitlab_list(self):  # #214: a list read with GitLab's own filters: the infra project's incidents, not its chores
+        end, keys = time.time() + 90, []
+        while time.time() < end:
+            keys = sorted(i["key"] for i in self.get("/api/feed/lists").get("items", []) if i.get("src") == "gitlab")
+            if keys:
+                break
+            time.sleep(2)
+        self.assertEqual(keys, ["infra#12", "infra#14"])
+
     def test_jenkins_builds(self):  # CI-6, CI-7 on Jenkins: my red branch, my build at its input on main
         rows = lambda: {i["branch"]: (i["group"], i["state"]) for i in self.get("/api/feed/builds").get("items", []) if i.get("src") == "jenkins"}
         end = time.time() + 120

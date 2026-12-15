@@ -18,6 +18,9 @@ SYNTAX = {
               "repo:, is:issue, is:pr, is:open, label:, in:title,body.",
     "slack": "Slack search, as in the search box: words or \"exact phrases\", in:#channel, from:@person, during:, after:.",
     "linear": "Plain words: Linear's text search over the issues (no qualifiers).",
+    "gitlab": "GitLab's own API filters as a query string: project=group/name or group=group (none: every project), "
+              "type=merge_requests for merge requests (else issues), labels=a,b, search=words, state=opened (the default), "
+              "assignee_username=, author_username=, reviewer_username=, target_branch=, joined with &.",
 }
 _jobs: dict = {}
 _lock = threading.Lock()
@@ -43,6 +46,8 @@ def connected():
             out["linear"] = True
     except Exception:
         pass
+    if cfgmod.sources("gitlab"):
+        out["gitlab"] = [connections.gitlab.base(c) for c in cfgmod.sources("gitlab")]
     return out
 
 
