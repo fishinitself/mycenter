@@ -288,7 +288,7 @@ def jk_requests(sc):
     mine = sorted({b for x in j["jobs"].values() for b in x.get("branches", {}) if b in live})
     builds = [b for x in j["jobs"].values() for ch in (x.get("branches") or {"": x.get("builds", [])}).values() for b in ch]
     running = ["{build}"] if any(b.get("building") for b in builds) else []
-    reqs = jk.ADAPTER.requests({}, mine, sorted(j["jobs"]), me="you", shared=shared, running=running)
+    reqs = jk.Jenkins().requests({}, mine, sorted(j["jobs"]), me="you", shared=shared, running=running)
     fix = [("fix", jk.path_stages("{failed}")), ("fix", jk.path_tests("{failed}")), ("fix", jk.path_log("{failed}"))] \
         if any(b.get("result") in ("FAILURE", "UNSTABLE") for b in builds) else []
     answer = [("approve", jk.path_proceed("{build}", "{input}"))] if any(b.get("input") for b in builds) else []

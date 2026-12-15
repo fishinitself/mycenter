@@ -503,7 +503,6 @@ class JenkinsCI(unittest.TestCase):
         self.by = {r["request"]: r["answer"] for _, r in self.recs if r["use"] != "approve"}
 
     def key(self, path):
-        from mycenter.sources.ci import jenkins as jk
         m = re.match(r"(.*/\d+/)(wfapi/|testReport/|logText/)(.*)$", path)
         if not m:
             return path
