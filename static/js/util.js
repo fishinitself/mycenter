@@ -519,6 +519,29 @@ function mdInline(text) {
   if (last < text.length) out.push(text.slice(last));
   return out;
 }
+// CARD-34: a list by its indents: an item indented more than the list's own opens a list inside the item before it
+// (bullets under a numbered item stay bullets, and the numbers go on after them); a list keeps its first number; a
+// blank line between items does not end it, nor does an indented line, which goes on the item's text
+function mdList(lines, i) {
+  const LIST = /^(\s*)([-*+]|(\d+)[.)])\s+(.*)$/, ind = l => l.replace(/\t/g, "    ").match(/^ */)[0].length;
+  const first = lines[i].match(LIST), base = ind(lines[i]), ordered = !!first[3];
+  const list = el(ordered ? "ol" : "ul");
+  if (ordered && +first[3] !== 1) list.setAttribute("start", first[3]);
+  while (i < lines.length) {
+    const l = lines[i];
+    if (!l.trim()) {  // a blank line: the list goes on only if what comes next belongs to it
+      let j = i; while (j < lines.length && !lines[j].trim()) j++;
+      if (j < lines.length && (ind(lines[j]) > base || (LIST.test(lines[j]) && ind(lines[j]) === base))) { i = j; continue; }
+      break;
+    }
+    const m = l.match(LIST), at = ind(l);
+    if (m && at > base && list.lastChild) { const [sub, next] = mdList(lines, i); list.lastChild.append(sub); i = next; continue; }
+    if (m && at === base && !!m[3] === ordered) { list.append(el("li", {}, mdInline(m[4]))); i++; continue; }
+    if (!m && at > base && list.lastChild) { list.lastChild.append(" ", ...mdInline(l.trim())); i++; continue; }
+    break;  // less indented, another kind of list at this level, or a paragraph: the list ends
+  }
+  return [list, i];
+}
 function md(src) {
   const lines = src.replace(/\r/g, "").split("\n"), out = [];
   let i = 0;
@@ -543,15 +566,7 @@ function md(src) {
         body.map(r => el("tr", {}, r.map(c => el("td", {}, mdInline(c))))))));
       continue;
     }
-    if (isList(l)) {
-      const ordered = /^\s*\d/.test(l), list = el(ordered ? "ol" : "ul");
-      while (i < lines.length && (isList(lines[i]) || (/^\s{2,}\S/.test(lines[i]) && list.lastChild))) {
-        if (isList(lines[i])) list.append(el("li", {}, mdInline(lines[i].replace(/^\s*([-*+]|\d+[.)])\s+/, ""))));
-        else list.lastChild.append(" ", ...mdInline(lines[i].trim()));
-        i++;
-      }
-      out.push(list); continue;
-    }
+    if (isList(l)) { const [list, next] = mdList(lines, i); out.push(list); i = next; continue; }
     if (/^\s*>/.test(l)) {
       const buf = [];
       while (i < lines.length && /^\s*>/.test(lines[i])) buf.push(lines[i++].replace(/^\s*>\s?/, ""));

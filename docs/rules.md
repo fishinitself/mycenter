@@ -844,7 +844,10 @@ CARD-34. A folded card (every view but the list) shows the dialogue as a feed un
          with more room (one card filling the screen) shows more of the dialogue, not empty space. My words stand apart
          from Claude's: tinted, with a bar on the left; Claude's are as Claude wrote them, markdown and all (a table,
          code), each earlier one cut at three lines
-         unless the card has room for it whole (the newest first).
+         unless the card has room for it whole (the newest first). A list is read by its indents, as markdown means it:
+         an item indented under another is a list inside that item (bullets under a numbered item stay bullets, and the
+         numbers go on after them: 1, 2, 3), a numbered list keeps its first number, and a blank line between items
+         does not end it.
 
 ### The map
 
