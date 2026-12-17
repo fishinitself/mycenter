@@ -55,17 +55,16 @@ def create_issue_session(key, mode, cwd_in, extra, model, effort, lang, also=Non
     """A new session for an issue (S-4): in its place, with the repository its facts point to ("place"; "worktree" as
     before), in the project they point to as it is ("project"; "clone"), or in a folder of the user's ("other")."""
     ops.step("jira")
-    issue = actions.jira_issue(key)
+    issue, w = repos.issue_where(key)  # SPD-3: as the dialog showed it, not looked up again
     cwd, clone = None, None
     place = None
     if mode in ("place", "worktree"):
-        w = repos.where(issue)
         place = places.make(key=issue["key"])
         clone = w["project"] if w["repo"] else None
         cwd = places.add_repo(place, clone, issue["key"], w["branch"], (links.repo_of(clone) or {}).get("host")) if clone else place
         mode = "worktree"  # the prefix remembers the repository, not the place
     elif mode in ("project", "clone"):
-        cwd = repos.where(issue)["project"]
+        cwd = w["project"]
         mode = "clone"
     else:
         cwd = os.path.expanduser((cwd_in or "").strip())

@@ -1357,6 +1357,17 @@ SPD-1. The board does not ask the system about the live sessions' processes once
        gives all of them, and what it gave serves every reader for two seconds (the board, the Radar's parts, the
        colors of a new session, the background threads); a session it has not seen yet asks again. The state the page
        asks for every few seconds takes under 100 ms with 20 live sessions on the demo (#241).
+SPD-2. Where a local repository's `origin` points is asked of git once and kept on disk by the mtime of the
+       repository's git config (a changed remote asks again). After the start the board finds them for the session
+       folders, the projects and the roots' clones in the background, so a click that looks for a clone or where to
+       clone one does not wait for git (#242).
+SPD-3. A click answers at once: the new-session dialog of an issue opens before the server answers, with what the
+       list already knows (the key, the summary) and "Finding where to work on it…" in place of the folders; the rest
+       fills in when it comes, and what the user typed meanwhile stays. Create is off until then. Create takes the
+       issue and the folders as the dialog showed them (kept five minutes), not asking Jira and the repositories again
+       (#242).
+SPD-4. What a long operation is doing is said as text by the dialog's buttons, with a spinner, never on a button: a
+       button keeps its own label, and while it can't be pressed it looks so (#242).
 
 ## Demo
 

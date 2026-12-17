@@ -3,7 +3,7 @@ transcripts is built (seconds on a long history) and then the workers start. A c
 far the index has got, and the page waits for it."""
 import threading, time
 
-from mycenter.board import base, checks, recaps, watch
+from mycenter.board import base, checks, recaps, repos, watch
 from mycenter.sources import builds, feed, lists, mail, prs
 
 READY = threading.Event()
@@ -64,6 +64,7 @@ def start():
     threading.Thread(target=watch.housekeeper, daemon=True).start()
     threading.Thread(target=checks.worker, daemon=True).start()  # RAD-4: the model check of the Radar's candidates
     threading.Thread(target=recaps.worker, daemon=True).start()  # REC-1: the sessions' recaps
+    threading.Thread(target=repos.warm, daemon=True).start()  # SPD-2: the local repositories' remotes, before a click needs them
     mail.on_signal.update(pr=prs.refresh_soon, jira=lists.refresh_soon)  # a notification mail = poll that source now
     builds.BRANCHES, builds.REPOS, builds.PROJECTS = session_branches, session_repos, session_projects  # CI-5: the builds feed reads the branches of my sessions
     feed.start_all()  # PRs, Jira news, mail, the calendar

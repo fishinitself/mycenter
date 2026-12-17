@@ -725,3 +725,51 @@ class OnePs(unittest.TestCase):
                 self.assertEqual(len(calls), 3)
         finally:
             shutil.rmtree(reg)
+class KeptRemotes(unittest.TestCase):
+    """SPD-2 (#242): a repository's origin is asked of git once and kept on disk by its git config's mtime."""
+
+    def test_kept_across_restarts_until_the_config_changes(self):
+        from mycenter.sessions import links
+        repo = tempfile.mkdtemp()
+        os.makedirs(os.path.join(repo, ".git"))
+        cfg = os.path.join(repo, ".git", "config")
+        open(cfg, "w").close()
+        calls = []
+        def run(cmd, timeout=20, env=None):
+            calls.append(cmd)
+            return "git@github.com:acme/runbooks.git\n"
+        store = os.path.join(tempfile.mkdtemp(), "remotes.json")
+        fresh = {"loaded": False, "map": {}, "dirty": False}
+        try:
+            with mock.patch.object(links, "_run", run), mock.patch.object(links, "REMOTES", store), \
+                    mock.patch.dict(links._urls, fresh), mock.patch.dict(links._remote, {}, clear=True):
+                self.assertEqual(links.repo_of(repo)["repo"], "runbooks")
+                links.save_remotes()
+                self.assertEqual(len(calls), 1)
+                links._remote.clear(); links._urls.update(loaded=False, map={})  # a restart: only the file is left
+                self.assertEqual(links.repo_of(repo)["owner"], "acme")
+                self.assertEqual(len(calls), 1)  # main: git again
+                os.utime(cfg, (1, 1))  # the remote changed
+                links._remote.clear()
+                links.repo_of(repo)
+                self.assertEqual(len(calls), 2)
+        finally:
+            shutil.rmtree(repo)
+
+
+class KeptIssue(unittest.TestCase):
+    """SPD-3 (#242): Create takes the issue and its folders as the dialog showed them."""
+
+    def test_create_does_not_ask_again(self):
+        from mycenter.board import repos
+        got = []
+        issue = {"key": "PAY-1", "summary": "x"}
+        with mock.patch.dict(repos._kept, {}, clear=True), \
+                mock.patch.object(repos.actions, "jira_issue", lambda k: got.append(k) or issue), \
+                mock.patch.object(repos, "where", lambda i: got.append("where") or {"project": "/w"}):
+            repos.issue_where("PAY-1", fresh=True)  # the dialog
+            self.assertEqual(repos.issue_where("pay-1"), (issue, {"project": "/w"}))  # Create
+            self.assertEqual(got, ["PAY-1", "where"])
+            repos._kept["PAY-1"] = (time.time() - repos.KEEP_ISSUE - 1,) + repos._kept["PAY-1"][1:]
+            repos.issue_where("PAY-1")  # an old one: asked again
+            self.assertEqual(len(got), 4)

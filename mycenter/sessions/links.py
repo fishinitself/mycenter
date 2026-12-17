@@ -17,12 +17,68 @@ def _run(cmd, timeout=20, env=None):
     return r.stdout if r.returncode == 0 else None
 
 
+REMOTES = os.path.join(cfgmod.DATA, "remotes.json")
+_urls: dict = {"loaded": False, "map": {}, "dirty": False}  # SPD-2: dir -> [its git config's mtime, origin's URL]
+
+
+def _stamp(cwd):
+    """The mtime of a repository root's git config (a worktree: its .git file): a remote that changes changes it.
+    None for a folder that is not a repository's root."""
+    g = os.path.join(cwd, ".git")
+    try:
+        return os.stat(os.path.join(g, "config") if os.path.isdir(g) else g).st_mtime
+    except OSError:
+        return None
+
+
+def remote_url(cwd):
+    """SPD-2 (#242): origin's URL of a folder; a repository's root is kept on disk by its git config's mtime, so after a
+    restart the board asks git only for what changed."""
+    if not cwd or not os.path.isdir(cwd):
+        return ""
+    stamp = _stamp(cwd)
+    with _lock:
+        if not _urls["loaded"]:
+            _urls["loaded"] = True
+            try:
+                with open(REMOTES) as f:
+                    got = json.load(f)
+                _urls["map"].update({k: v for k, v in got.items() if isinstance(v, list) and len(v) == 2} if isinstance(got, dict) else {})
+            except (OSError, ValueError):
+                pass
+        kept = _urls["map"].get(cwd)
+    if stamp is not None and kept and kept[0] == stamp:
+        return kept[1]
+    url = (_run(["git", "-C", cwd, "remote", "get-url", "origin"], 5) or "").strip()
+    if stamp is not None:
+        with _lock:
+            _urls["map"][cwd] = [stamp, url]
+            _urls["dirty"] = True
+    return url
+
+
+def save_remotes():
+    """Keep the remotes found (SPD-2) when they changed."""
+    with _lock:
+        if not _urls["dirty"]:
+            return
+        _urls["dirty"] = False
+        data = {k: v for k, v in _urls["map"].items() if os.path.isdir(k)}
+    tmp = REMOTES + ".tmp"
+    try:
+        with cfgmod.private_open(tmp) as f:
+            json.dump(data, f)
+        os.replace(tmp, REMOTES)
+    except OSError:
+        pass
+
+
 def repo_of(cwd):
     """{'host': 'bb'|'gh'|'gl', 'project'/'owner', 'repo'} from `git remote get-url origin`, cached per cwd. A GitLab
     project ('gl') also has its full 'path' (nested groups: its owner is the group path) and its server's 'base'."""
     if cwd in _remote:
         return _remote[cwd]
-    url = (_run(["git", "-C", cwd, "remote", "get-url", "origin"], 5) or "").strip() if cwd and os.path.isdir(cwd) else ""
+    url = remote_url(cwd)
     info = None
     bb = connections.bitbucket.conf()
     if bb:

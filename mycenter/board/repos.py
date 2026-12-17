@@ -1,5 +1,5 @@
 """Where an object's work is: clones, worktrees, the directory a session starts in."""
-import os, re, subprocess, urllib.parse
+import os, re, subprocess, time, urllib.parse
 from ..sessions import actions, core, fit, links, places, workspace
 from ..sources import prs
 from ..settings import i18n
@@ -134,6 +134,36 @@ def work_dir(key=None, name=None, clone=None, branch=None, host=None):
         return clone
     place = places.make(key=key, name=name)
     return places.add_repo(place, clone, key, branch, host) if git else place
+
+
+def warm():
+    """SPD-2 (#242): the remotes of the local repositories found in the background after the start (the session folders,
+    the projects, the roots' clones), so a click that looks for a clone or where to clone does not wait for git."""
+    roots = [r for r in (os.path.expanduser(x) for x in actions.config()["roots"]) if os.path.isdir(r)]
+    dirs = candidate_dirs() + [os.path.join(r, d) for r in roots for d in sorted(os.listdir(r)) if os.path.isdir(os.path.join(r, d, ".git"))]
+    for d in dict.fromkeys(dirs):
+        try:
+            links.repo_of(d)
+        except Exception:
+            pass
+    links.save_remotes()
+
+
+_kept: dict = {}  # SPD-3: key -> (at, the issue, where its work goes), as the dialog showed them
+KEEP_ISSUE = 300
+
+
+def issue_where(key, fresh=False):
+    """SPD-3 (#242): an issue and where its work goes, as the new-session dialog asked for them a moment ago: Create
+    takes them as they were shown, not asking Jira and the repositories again."""
+    k = (key or "").strip().upper()
+    got = _kept.get(k)
+    if not fresh and got and time.time() - got[0] < KEEP_ISSUE:
+        return got[1], got[2]
+    issue = actions.jira_issue(key)
+    w = where(issue)
+    _kept[issue["key"]] = (time.time(), issue, w)
+    return issue, w
 
 
 def _live_cwds():

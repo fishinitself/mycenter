@@ -893,6 +893,26 @@ try {
     modelBanner({kind: "login", text: "Please run /login", until}); out.push(b.querySelector(".mw-say").textContent === t("mw_login"));
     modelBanner(null); out.push(b.hidden); return out.join(); })()`, "model bar");
   if (mw !== "true,true,true,true,true") errors.push("model bar (SEC-15, #240): " + mw);
+  // SPD-3 (#242): the issue's dialog opens before the server answers; what is typed meanwhile stays
+  const fast = await ev(`(async () => {
+    const real = api, out = []; let answer;
+    api = (u, b) => u.startsWith("/api/jira") ? new Promise(r => { answer = r; }) : real(u, b);
+    try {
+      const p = openCreate("PAY-1");
+      out.push($("dJira").open, $("jIssue").textContent.startsWith("PAY-1"), !!$("jWhere").querySelector(".j-finding"), $("jGo").disabled);
+      $("jExtra").value = "mine";
+      answer({key: "PAY-1", type: "Story", status: "To Do", summary: "Retry count", notes: [], where: {place: "/p/PAY-1"}, related: []}); await p;
+      out.push($("jExtra").value === "mine", !$("jGo").disabled, !$("jWhere").querySelector(".j-finding"));
+    } finally { api = real; $("dJira").close(); }
+    return out.join(); })()`, "dialog at once");
+  if (fast !== "true,true,true,true,true,true,true") errors.push("dialog at once (SPD-3, #242): " + fast);
+  // SPD-4 (#242): cloning is said by the buttons, as text; the button keeps its label and looks pressed-out
+  const cl = await ev(`(async () => {
+    let done; askClone({repo: "acme/runbooks", dest: "/tmp/runbooks"}, () => new Promise(r => { done = r; }));
+    const go = $("clGo"), st = $("clState"), p = cloneGo(), out = [];
+    out.push(go.textContent === t("cloneGo"), go.disabled, getComputedStyle(go).opacity < 1, !st.hidden && st.textContent.includes(t("cloning", "runbooks")));
+    done(true); await p; out.push(st.hidden, !$("dClone").open); return out.join(); })()`, "clone state");
+  if (cl !== "true,true,true,true,true,true") errors.push("clone state (SPD-4, #242): " + cl);
   // CARD-34 (#198): a list by its indents: nested lists inside their items, the numbers kept
   const lists = await ev(`(() => {
     const tree = n => n.nodeType === 3 ? n.textContent.trim() : ["OL", "UL", "LI"].includes(n.tagName)
