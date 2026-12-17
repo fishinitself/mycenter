@@ -3,7 +3,7 @@ import json, os, re, shlex, subprocess, sys, threading, time, urllib.parse, urll
 
 from ..settings import config as cfgmod
 from ..settings import i18n
-from . import appstore, ops, terminals
+from . import appstore, starting, ops, terminals
 from ..services import connections
 from ..settings.i18n import UserError
 from .core import DATA, config
@@ -569,6 +569,8 @@ def _launch(cwd, name, prompt, resume, fork, session_id, model, effort, color):
         with cfgmod.private_open(pf) as f:
             f.write(prompt)
         line += ' "$(cat ' + shlex.quote(pf) + ')"'
+    if (session_id or resume) and not fork:
+        line = starting.prefix(session_id or resume) + line  # S-21: the board can read the tab while it starts
     new_tab(line)
     if color and session_id and not resume:
         queue_commands(session_id, ["/color " + color])  # no CLI flag for it: applied once the session is idle

@@ -1,6 +1,6 @@
 """What the page shows: the state, pull requests, mail, lists, tasks, the archive, the calendar."""
 import re, time
-from ..sessions import actions, core, fit, links
+from ..sessions import actions, core, fit, links, starting
 from ..rules import attention, find, turn
 from ..sources import mail, meetings, prs, tasks, titles
 from ..settings import confgate
@@ -231,6 +231,7 @@ def state():
     from mycenter.board import update
     return {"live": live, "now": now, "front": actions.front(), "update": update.info(), "power": st.get("power_off"), "power_on": st.get("power_on"), "cfg_change": ch, "cfg_version": confgate.mtime_version(), "cfg_problems": confgate.problems(),
             "check_ask": checks.asking(), "model_wait": modelgate.status(),  # SEC-15
+            "starting": starting.waiting({x["entry"]["id"] for x in all_live}),  # S-21
             "dismissed": {k: v.get("sig", "") for k, v in (st.get("dismissed") or {}).items()},
             "radar": radar.refs(radar.now_top(st.get("dismissed") or {})), "recaps": recaps.items(all_live)}
 

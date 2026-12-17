@@ -906,6 +906,22 @@ try {
     } finally { api = real; $("dJira").close(); }
     return out.join(); })()`, "dialog at once");
   if (fast !== "true,true,true,true,true,true,true") errors.push("dialog at once (SPD-3, #242): " + fast);
+  // S-21 (#245): a session whose tab waits for the trust question: its coming card says so, with "Go to the terminal",
+  // and it is in Your turn
+  const st21 = await ev(`(async () => {
+    const op = {id: "op-s21", kind: "new", title: "PAY-9", sid: "s-trust", before: new Set(), started: Date.now(), answered: Date.now(), state: "waiting", steps: []};
+    OPS.set(op.id, op); opNode(op); document.body.append(op.node);
+    const real = api; let focused = null;
+    api = (u, b) => u === "/api/state" ? real(u, b).then(d => ({...d, starting: {"s-trust": {why: "trust", tty: "/dev/ttys042", since: Date.now() / 1000 - 9}}}))
+      : u === "/api/focus" ? (focused = b.tty, Promise.resolve({result: "ok"})) : real(u, b);
+    try {
+      await refresh(); opsPaint();
+      const out = [op.node.querySelector(".op-now").textContent === t("st_trust"), op.node.classList.contains("op-me"), !op.node.querySelector(".op-go").hidden];
+      op.node.querySelector(".op-go").click(); await new Promise(r => setTimeout(r, 50)); out.push(focused === "/dev/ttys042");
+      out.push([...document.querySelectorAll("#lTurn .tr-row")].some(r => r.textContent.includes("PAY-9") && r.textContent.includes(t("st_trust"))));
+      return out.join();
+    } finally { api = real; OPS.delete(op.id); op.node.remove(); await refresh(); } })()`, "starting");
+  if (st21 !== "true,true,true,true,true") errors.push("a session that does not start (S-21, #245): " + st21);
   // SPD-6 (#244): one state request at a time; the pace follows the board; a fold does not draw the Radar again
   const pace = await ev(`(async () => {
     const real = api, realInbox = renderInbox; let n = 0, rel = [], inbox = 0;

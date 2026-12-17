@@ -558,8 +558,10 @@ function opsPoll() {  // the server's steps, while a request runs
   }, 700);
 }
 function opsChanged() { opsPaint(); refresh.local = true; refresh().finally(() => refresh.local = false); }
+const opStart = op => op.sid && LAST && LAST.starting && LAST.starting[op.sid];  // S-21: what its tab shows
 const opStepText = op => {
   if (op.state === "failed") return t("opFailed", op.error || "?");
+  if (op.state !== "running" && opStart(op)) return t("st_" + opStart(op).why);
   if (op.state === "late") return t("opLate", Math.round((Date.now() - op.started) / 1000));
   if (op.kind === "close") return t("opStep_closing");  // a closing session: nothing else to say until it is gone
   if (op.state === "waiting") return t("opStep_claude");
@@ -573,6 +575,7 @@ function opNode(op) {  // the placeholder card of a new, opened or forked sessio
         el("button", {class: "icon op-x", text: "✕", title: t("opDismiss"), onclick: () => { OPS.delete(op.id); opsChanged(); }})),
       el("div", {class: "op-steps"}), el("div", {class: "op-now"}),
       // SPD-5 (#243): a failed one offers to do it again with what was given (a clone: its dialog again, the folder kept)
+      el("button", {class: "mini op-go", text: t("stGo"), hidden: true, onclick: () => { const w = opStart(op); if (w) goTo({tty: w.tty}); }}),
       el("button", {class: "mini op-retry", text: t("opRetry"), hidden: true, onclick: () => { OPS.delete(op.id); opsChanged(); op.retry && op.retry(); }}));
     requestAnimationFrame(() => op.node.scrollIntoView({block: "nearest", behavior: "smooth"}));
   }
@@ -592,6 +595,8 @@ function opsPaint() {  // the texts in place: the cards are not drawn again for 
       op.node.querySelector(".op-steps").replaceChildren(...op.steps.map(s => el("span", {class: "op-step", text: "✓ " + t("opStep_" + s.code)})));
       op.node.querySelector(".op-now").textContent = opStepText(op);
       op.node.querySelector(".op-retry").hidden = !(op.state === "failed" && op.retry);
+      const w = op.state !== "running" && opStart(op), go = op.node.querySelector(".op-go");  // S-21: its tab waits for me
+      op.node.classList.toggle("op-me", !!w && w.why !== "starting"); go.hidden = !w;
     }
     if (op.kind === "close") {  // the closing session's card: dimmed, with the step (set again after each drawing of the grid)
       const c = document.querySelector(`#lSess > .card[data-sid="${op.sid}"]`);

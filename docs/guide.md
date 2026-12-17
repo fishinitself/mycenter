@@ -57,6 +57,15 @@ session (in a terminal or in the Claude app), and `/mycenter:open` gives its add
 - **Did the hook run?** `~/.mycenter/hook.json` holds its last run: time, what it did, the kind of session.
 - `python3` must be on the `PATH` of Claude Code.
 
+### A session that does not start
+
+Claude Code asks "Do you trust the files in this folder?" the first time it runs in a folder. A session the board
+starts there waits for that answer: its card says what its terminal waits for (that question, a login, the usage
+limit, a settings error, no `claude` command), it is in Your turn, and "Go to the terminal" takes you there. The board
+never answers for you. To be asked less, trust once a parent folder you control (your own work folder); trust cloned
+repositories one by one, and not a folder of foreign code you have not read: trusting lets its project settings
+(hooks, MCP servers) run.
+
 ### With the Claude app
 
 The board also works with sessions in the Claude desktop app, with no terminal:
