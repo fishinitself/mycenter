@@ -368,10 +368,10 @@ $("bCheck").onclick = () => checkSources();  // RAD-19: every source is read now
 { const q0 = new URLSearchParams(location.search).get("q"); if (q0) $("q").value = q0; }  // ?q=... opens the board with a search
 refresh(); loadArchive(); loadProjects(); loadPrs(); loadCal(); loadMail(); setTimeout(loadFeeds, 1500);
 if ($("q").value.trim()) setTimeout(runSearch, 1500);
-setInterval(loadMail, 30000);
-setInterval(loadCal, 120000);
-setInterval(loadFeeds, 30000);
-setInterval(loadPrs, 15000);
+every(loadMail, 30000);
+every(loadCal, 120000);
+every(loadFeeds, 30000);
+every(loadPrs, 15000);
 // #chains: open the first chain graph (handy for screenshots)
 if (location.hash === "#chains" || location.hash === "#ungroup") setTimeout(() => document.querySelector('.chain button')?.click(), 2500);
 if (location.hash === "#props") setTimeout(() => LAST && LAST.live[0] && openProps(LAST.live[0]), 2500);
@@ -396,4 +396,4 @@ const released = async () => { while (PRESSED && Date.now() - PRESSED < 1500) aw
     } catch (_) { await new Promise(r => setTimeout(r, 3000)); }
   }
 })();
-setInterval(refresh, 3000); setInterval(loadArchive, 60000);
+paceLoop(); every(loadArchive, 60000);  // SPD-6

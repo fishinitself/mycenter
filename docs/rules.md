@@ -1383,6 +1383,13 @@ SPD-5. A long operation does not hold its dialog (#243): Create (an issue's sess
        with Retry: it does the same again (a clone: its dialog comes back with the folder given). Git: no fetch right
        after a fresh clone, none when the branch already has a worktree, one fetch at a time per repository, and one
        done in the last minute serves.
+SPD-6. The page asks the server for the board's state one request at a time: a refresh asked while one runs is
+       folded into one more after it, never a pile of them, and an older answer never lands after a newer one. The
+       pace follows the board: every second while an operation runs (SPD-5), every 3 seconds while Claude works,
+       every 6 when every session waits, every 30 in a background tab; a tab that comes back refreshes at once. The
+       other sources (PRs, mail, lists, the calendar, the archive, the version) poll five times slower in a background
+       tab. Folding or opening a card draws the sessions (or the archive card) again, not the Radar; each session's
+       PRs, mails and list items are found in one pass over the sources, not one pass per card (#244).
 
 ## Demo
 

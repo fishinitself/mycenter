@@ -605,3 +605,11 @@ function popMenu(btn, id, children) {
   setTimeout(() => document.addEventListener("click", function off(e) { if (!m.contains(e.target)) { m.remove(); document.removeEventListener("click", off); } }));
   return m;
 }
+// SPD-6: a timer for the other sources: in a background tab it runs five times slower; a tab that comes back runs
+// what fell due while it was away
+function every(fn, ms) {
+  let last = Date.now();
+  const tick = () => { const due = document.hidden ? ms * 5 : ms; if (Date.now() - last >= due) { last = Date.now(); fn(); } };
+  setInterval(tick, Math.min(ms, 5000));
+  addEventListener("visibilitychange", () => { if (!document.hidden) tick(); });
+}

@@ -572,7 +572,7 @@ async function verCheck() {
   if (!PAGE_VER) { PAGE_VER = v; return; }
   if (v !== PAGE_VER && !pageBusy()) pageReload();
 }
-verCheck(); setInterval(verCheck, 15000);
+verCheck(); every(verCheck, 15000);
 function cfgBanner(ch) {  // Claude changed the config lately: what and why, what it gave (CFG-14), undo
   const b = $("cfgBanner");
   let seen = ""; try { seen = localStorage.getItem("mc.cfgSeen") || ""; } catch (_) {}
@@ -680,9 +680,35 @@ function showCheck(src = SOURCES, now = Date.now()) {
 }
 addEventListener("blur", () => pageAway()); addEventListener("focus", () => pageBack());
 document.addEventListener("visibilitychange", () => document.hidden ? pageAway() : pageBack());
+// SPD-6 (#244): one state request at a time; a refresh asked while one runs is folded into one more after it
+function stateGet() {
+  if (stateGet.p) { stateGet.again = true; return stateGet.p; }
+  stateGet.p = api("/api/state").finally(() => {
+    stateGet.p = null;
+    if (stateGet.again) { stateGet.again = false; setTimeout(() => paceKick(), 0); }
+  });
+  return stateGet.p;
+}
+// SPD-6: the pace follows the board: 1 s while an operation runs, 3 s while Claude works, 6 s when every session
+// waits, 30 s in a background tab; a tab that comes back refreshes at once
+function statePace() {
+  if (document.hidden) return 30000;
+  if (typeof OPS !== "undefined" && OPS.size) return 1000;
+  return LAST && (LAST.live || []).some(s => s.status === "busy") ? 3000 : 6000;
+}
+let PACE_WAKE = null;
+function paceKick() { if (PACE_WAKE) PACE_WAKE(); }
+async function paceLoop() {
+  for (;;) {
+    await refresh();
+    await new Promise(r => { const tm = setTimeout(r, statePace()); PACE_WAKE = () => { clearTimeout(tm); r(); }; });
+    PACE_WAKE = null;
+  }
+}
+addEventListener("visibilitychange", () => { if (!document.hidden) paceKick(); });
 async function refresh() {
   try {
-    const d = LAST && refresh.local ? LAST : await api("/api/state");
+    const d = LAST && refresh.local ? LAST : await stateGet();
     LAST = d; FRONT = d.front || {};
     RECAPS = new Map((d.recaps || []).map(x => [x.sid, x]));  // REC-5: the cards show them
     if (!refresh.local) {
@@ -700,9 +726,9 @@ async function refresh() {
     loadSuggest();  // CFG-27: at most once a minute
     if (d.dismissed && JSON.stringify(d.dismissed) !== JSON.stringify(DISMISSED)) { DISMISSED = d.dismissed; setTimeout(renderInbox); }
     if (!refresh.local && JSON.stringify(d.radar) !== refresh.radar) { refresh.radar = JSON.stringify(d.radar); setTimeout(renderInbox); }  // RAD-14
-    const lanes = {me: [], done: [], busy: []};
+    const lanes = {me: [], done: [], busy: []}, own = ownersIndex();  // SPD-6: one pass over the sources, not one per card
     for (const s0 of d.live) {  // a copy: LAST is re-rendered on local refreshes
-      const s = {...s0, prs: PRS ? sessionPrs(s0.entry.id) : [], mails: sessionMails(s0.entry.id), waits: sessionWaits(s0.entry.id)};
+      const id = s0.entry.id, s = {...s0, prs: own.prs.get(id) || [], mails: own.mails.get(id) || [], waits: own.waits.get(id) || []};
       Object.assign(s, sessionTurn(s0, s.prs, s.mails, s.waits));
       lanes[s.lane].push(s);
     }
