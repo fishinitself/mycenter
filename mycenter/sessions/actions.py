@@ -569,7 +569,7 @@ def _launch(cwd, name, prompt, resume, fork, session_id, model, effort, color):
         with cfgmod.private_open(pf) as f:
             f.write(prompt)
         line += ' "$(cat ' + shlex.quote(pf) + ')"'
-    if (session_id or resume) and not fork:
+    if (session_id or resume) and not fork and os.name != "nt":  # a POSIX shell only
         line = starting.prefix(session_id or resume) + line  # S-21: the board can read the tab while it starts
     new_tab(line)
     if color and session_id and not resume:

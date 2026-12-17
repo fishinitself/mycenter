@@ -48,10 +48,11 @@ class Starting(unittest.TestCase):
             self.assertEqual(starting.waiting({"s-new"}), {})  # it came up: forgotten
             self.assertFalse(os.path.exists(starting.path("s-new")))
 
+    @unittest.skipIf(os.name == "nt", "a POSIX shell's launch line")
     def test_launch_writes_the_tty_first(self):
         lines = []
         with mock.patch.object(actions, "new_tab", lines.append), mock.patch.object(actions, "in_app", lambda: False):
-            actions._launch("/tmp", None, None, None, False, "abc-1", None, None, None)
+            actions._launch(TMP, None, None, None, False, "abc-1", None, None, None)
         self.assertTrue(lines[0].startswith("tty > " + starting.path("abc-1")), lines[0])
 
     def test_state_has_it(self):
