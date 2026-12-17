@@ -151,15 +151,27 @@ function renderAlso(related) {  // S-9: the issue's pull requests (on by default
     el("input", {type: "checkbox", class: "j-also", value: r.key, checked: ""}), el("span", {}, el("b", {text: r.title})))), more);
 }
 async function openCreate(key, group) {
+  // #242: the dialog opens at once with what the list already knows (key, summary); where the work goes and the rest
+  // come when the server answers; what the user types meanwhile stays
   $("jGo").dataset.model = (group && group.model) || ""; $("jGo").dataset.effort = (group && group.effort) || "";
+  const ask = openCreate.n = (openCreate.n || 0) + 1;
+  const known = TASKS && TASKS.groups.flatMap(g => g.issues).find(i => i.key === key);
+  $("jIssue").textContent = key + (known && known.summary ? "\n" + known.summary : "");
+  $("jWhere").replaceChildren(el("div", {class: "meta j-finding", text: t("jFinding")}));
+  renderAlso([]); $("jExtra").value = ""; $("jGo").dataset.key = key; $("jGo").disabled = true; jiraSum();
+  showList(false);
+  if (!$("dJira").open) { $("dJira").showModal(); loadTasks(false); }  // called from the global search
   try {
     const i = await api("/api/jira?key=" + encodeURIComponent(key));
+    if (ask !== openCreate.n || !$("dJira").open) return;  // closed, or another task opened meanwhile
     $("jIssue").textContent = `${i.key} · ${i.type} · ${i.status}${i.assignee ? " · " + i.assignee : ""}\n${i.summary}` +
       (i.notes.length ? "\n\n" + t("fromEarlier") + "\n" + i.notes.join("\n") : "");
-    renderWhere(i.where || {}); renderAlso(i.related || []); $("jExtra").value = ""; $("jGo").dataset.key = i.key; jiraSum();
-    showList(false);
-    if (!$("dJira").open) { $("dJira").showModal(); loadTasks(false); }  // called from the global search
-  } catch (x) { toast(x.message); }
+    renderWhere(i.where || {}); renderAlso(i.related || []); $("jGo").dataset.key = i.key; $("jGo").disabled = false; jiraSum();
+  } catch (x) {
+    if (ask !== openCreate.n) return;
+    $("jWhere").replaceChildren(el("div", {class: "meta j-finding", text: x.message}));
+    toast(x.message);
+  }
 }
 // what is known shows at once, and the trackers are read anew behind it: no button to refresh
 function openPicker() { $("jKey").value = ""; showList(true); $("dJira").showModal(); $("jKey").focus(); if (TASKS) { renderTasks(); loadTasks(true); } else loadTasks(false).then(() => loadTasks(true)); }

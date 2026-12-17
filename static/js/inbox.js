@@ -37,16 +37,18 @@ async function prNewSession(pr, cloneTo, extra, again) {  // extra: more for the
 // the repository is not on this computer: the dialog proposes where to clone it; the same field takes an existing clone
 let CLONING = null;
 function askClone(r, retry) {
-  CLONING = retry; $("clHint").textContent = t("cloneHint", r.repo); $("clDir").value = r.dest;
+  CLONING = retry; $("clState").hidden = true; $("clHint").textContent = t("cloneHint", r.repo); $("clDir").value = r.dest;
   $("dClone").showModal(); $("clDir").focus();
   return false;
 }
 async function cloneGo() {
   const d = $("clDir").value.trim(), go = $("clGo");
   if (!d || !CLONING || go.disabled) return;
-  go.disabled = true; go.textContent = t("cloning", d.split("/").pop());
+  // SPD-4: what goes on is said as text by the buttons; the button keeps its own label and looks pressed-out
+  const st = $("clState");
+  go.disabled = true; st.replaceChildren(el("span", {class: "spin", text: "◌"}), " " + t("cloning", d.split("/").pop())); st.hidden = false;
   try { if (await CLONING(d)) $("dClone").close(); }  // on an error the dialog stays, for another directory
-  finally { go.disabled = false; go.textContent = t("cloneGo"); }
+  finally { go.disabled = false; st.hidden = true; }
 }
 function prSeen(pr) { if (pr.events && pr.events.length) api("/api/prs/seen", {key: pr.key}).then(() => { pr.events = []; renderPrs(); }).catch(() => {}); }
 function prLink(pr) { return el("a", {class: "pk-key", href: pr.url, target: "_blank", text: prRef(pr), onclick: () => prSeen(pr)}); }

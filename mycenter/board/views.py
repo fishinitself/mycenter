@@ -294,9 +294,8 @@ def calendar_view():
 
 def issue_view(key):
     """A Jira issue for the new-session dialog, with the notes of its past sessions and where its work would go."""
-    issue = actions.jira_issue(key)
-    issue["notes"] = base.task_notes(issue["key"])
-    issue["where"] = repos.where(issue)
+    issue, w = repos.issue_where(key, fresh=True)  # SPD-3: kept for Create
+    issue = {**issue, "notes": base.task_notes(issue["key"]), "where": w}
     snap = prs.snapshot()  # S-9: the pull requests of the issue, offered to work on in the same session
     issue["related"] = [{"key": p["key"], "title": f"{p['repo']}#{p['id']} {p['title']}", "url": p["url"]}
                         for p in snap["mine"] + snap["reviews"] if issue["key"] in (p.get("keys") or [])]

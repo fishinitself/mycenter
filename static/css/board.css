@@ -1708,3 +1708,7 @@ a.rs-title:hover { text-decoration: underline; }
 .map-bar .map-follow.on { color: var(--busy); border-color: color-mix(in srgb, var(--busy) 50%, var(--line)); }
 /* #96: a meeting on the day's strip is a button: its details, not a join */
 .dbar button.dev { font: inherit; text-align: left; cursor: pointer; }
+
+/* SPD-4: a button that can't be pressed now looks so; what goes on is said by the buttons, as text */
+dialog button:disabled, dialog button:disabled:hover { opacity: .5; cursor: default; filter: saturate(.5); }
+#dClone .cl-state { margin-right: auto; align-self: center; }
