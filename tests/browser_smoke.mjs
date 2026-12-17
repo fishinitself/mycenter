@@ -884,6 +884,15 @@ try {
     b.querySelector(".cs-more").click(); out.push(!what.hidden && what.textContent === t("csWhat"));
     consentBanner(false); out.push(b.hidden); return out.join(); })()`, "consent bar");
   if (consent !== "true,true,true,true,true") errors.push("consent bar (SEC-4, #217): " + consent);
+  // SEC-15 (#240): the model can't answer: a bar says what is paused and until when, with Retry; gone when it can
+  const mw = await ev(`(() => {
+    const b = $("modelBanner"), out = [], until = Math.floor(Date.now() / 1000) + 3600;
+    modelBanner({kind: "limit", text: "usage limit reached", until});
+    const at = new Date(until * 1000).toLocaleTimeString(LANG, {hour: "2-digit", minute: "2-digit"});
+    out.push(!b.hidden, b.querySelector(".mw-say").textContent === t("mw_limit", at), !!b.querySelector("button.mini"));
+    modelBanner({kind: "login", text: "Please run /login", until}); out.push(b.querySelector(".mw-say").textContent === t("mw_login"));
+    modelBanner(null); out.push(b.hidden); return out.join(); })()`, "model bar");
+  if (mw !== "true,true,true,true,true") errors.push("model bar (SEC-15, #240): " + mw);
   // CARD-34 (#198): a list by its indents: nested lists inside their items, the numbers kept
   const lists = await ev(`(() => {
     const tree = n => n.nodeType === 3 ? n.textContent.trim() : ["OL", "UL", "LI"].includes(n.tagName)

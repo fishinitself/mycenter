@@ -9,7 +9,7 @@ SEC-4: other people's text goes to the model only after the user said yes once, 
 board's state ("check_consent": "yes" or "no"), not in the config, so no config tool or undo of Claude's sets it."""
 import functools, json, os, re, threading, time
 
-from mycenter.services import connections
+from mycenter.services import connections, modelgate
 from mycenter.settings import config, i18n
 
 PATH = os.path.join(config.DATA, "radar_checks.json")
@@ -112,6 +112,15 @@ def allows(ref, sig, about):
     return v is None or v["wants"]
 
 
+def retry():
+    """SEC-15: the bar's Retry: the board's own calls (this check, the recaps) may ask the model at once."""
+    from . import recaps
+    modelgate.retry()
+    _wake.set()
+    recaps.wake()
+    return {"ok": True}
+
+
 def page_lang(value):
     """The language the page is in (it asks for the state): the model's words are in it, unless the settings name one."""
     if value:
@@ -150,13 +159,15 @@ def run_once(ask=None):
             for k, _ in todo:
                 _pending.pop(k, None)
         return 0
+    if not modelgate.open_():  # SEC-15: the candidates stay queued; the rules decide meanwhile
+        return 0
     lang = {"ru": "Russian", "id": "Indonesian", "el": "Greek"}.get(i18n.lang_of(config.get().get("language") or _state["lang"]), "English")
     try:
-        answer, cost = (ask or functools.partial(connections.claude.ask, purpose="radar_check"))(prompt([a for _, a in todo], lang), model, TIMEOUT, own_settings=False)
+        answer, cost = modelgate.call(ask or functools.partial(connections.claude.ask, purpose="radar_check"), prompt([a for _, a in todo], lang), model, TIMEOUT, own_settings=False)
         m = re.search(r"\{.*\}", answer, re.S)
         got = {int(x["id"]): x for x in json.loads(m.group(0) if m else "{}").get("items") or []
                if isinstance(x, dict) and str(x.get("id", "")).isdigit()}
-    except Exception as e:  # the rules' verdicts stand; asked again on the next round
+    except Exception as e:  # the rules' verdicts stand; asked again when the gate opens (SEC-15)
         _state["error"] = config.err_text(e)
         return 0
     now, n = time.time(), 0

@@ -254,6 +254,10 @@ is resumed). The newest recap is also on top of the session's card. The recap sa
 it waits for someone else (tests, a reviewer, an agent), its objects do not make its card wait for you, and on the Radar
 they go to the tail **In work**. `radar.recaps: false` turns all this off.
 
+When the model can't answer (Claude's usage limit, no login, no `claude`), the recaps and the Radar's check pause
+instead of trying on every refresh: a bar above the Radar says until when (the limit's reset time, when Claude names
+it), and **Retry** tries at once. After another error (the network) they wait a little longer each time, without a bar.
+
 ## Cards
 
 - **Folded and open.** Folded cards in a row are the same height. A card with less to say shows more of its last text, and links that do not fit go behind "N more". Click a card's header to open it; an open card stays open when its status changes. A working card shows a progress bar and a live timer.

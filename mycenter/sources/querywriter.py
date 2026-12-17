@@ -6,7 +6,7 @@ page fills the empty fields with the result (nothing is saved)."""
 import json, re, subprocess, threading, time, uuid
 
 from ..settings import config as cfgmod
-from ..services import connections
+from ..services import connections, modelgate
 from . import lists
 
 TIMEOUT = 150
@@ -53,7 +53,7 @@ def connected():
 
 def _ask(text, model):
     # no settings sources: none of the user's CLAUDE.md, memory or plugins is needed to write queries (and it costs ~10x less)
-    answer, cost = connections.claude.ask(text, model, TIMEOUT, own_settings=False, purpose="lists")
+    answer, cost = modelgate.call(connections.claude.ask, text, model, TIMEOUT, own_settings=False, purpose="lists")
     m = re.search(r"\{.*\}", answer, re.S)  # the answer is JSON, maybe inside a code fence
     if not m:
         raise RuntimeError("the answer is not JSON")

@@ -1340,6 +1340,14 @@ SEC-14. What the board does not protect against: a computer used by several peop
         which can read the server's GET answers (the Host check stops web pages, not programs), and, running as the
         user, the data directory; the model provider's own handling of what it is sent; a source that is itself
         compromised.
+SEC-15. A call to the model that fails is not repeated at once (#240). The board's own calls (the recaps, the Radar's
+        check) wait while the model can't answer: after the usage limit, until the time claude names for its reset, or
+        30 minutes when it names none; after a login error, 15 minutes; with no `claude`, an hour; after another error
+        (the network, a bad answer), a pause that grows: 1, 2, 5, 10, then 30 minutes. Meanwhile the rules decide on
+        the Radar and the recaps stay as they were; nothing is queued for later in bulk. A bar above the Radar says it
+        for the limit, the login and a missing `claude` (not for a passing error): what is paused, until when, with
+        Retry, which lets the board ask at once. A call on the user's click (the closing note, a handoff, a list's
+        queries) is never held, and when it answers, the board's own calls go on at once.
 
 ## Demo
 

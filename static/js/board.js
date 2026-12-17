@@ -599,6 +599,17 @@ function consentBanner(ask) {  // SEC-4: other people's text goes to the model o
     el("button", {class: "mini", text: t("csYes"), onclick: () => say(true)}), el("button", {class: "mini", text: t("csNo"), onclick: () => say(false)}), what);
   b.hidden = false;
 }
+function modelBanner(w) {  // SEC-15: the model can't be asked now (the limit, no login, no claude): what waits, until when, Retry
+  const b = $("modelBanner");
+  if (!w) { b.hidden = true; b.dataset.sig = ""; return; }
+  const sig = w.kind + w.until + LANG;
+  if (b.dataset.sig === sig && !b.hidden) return;
+  b.dataset.sig = sig;
+  const at = new Date(w.until * 1000).toLocaleTimeString(LANG, {hour: "2-digit", minute: "2-digit"});
+  b.replaceChildren(el("span", {class: "mw-say", title: w.text, text: t("mw_" + w.kind, at)}), el("span", {class: "sp"}),
+    el("button", {class: "mini", text: t("mwRetry"), onclick: () => api("/api/model/retry", {}).then(() => { b.hidden = true; toast(t("mwRetried")); }).catch(x => toast(x.message))}));
+  b.hidden = false;
+}
 // M-8: a session waits for me when its own turn is mine, or when an object in its card waits for me (the server's
 // needs_me): a pull request, a list's item or a mail; the label names the object
 function sessionTurn(s0, prs, mails, waits) {
@@ -679,6 +690,7 @@ async function refresh() {
       SOURCES = (d.radar && d.radar.sources) || []; showCheck();
       cfgBanner(d.cfg_change);
       consentBanner(d.check_ask);
+      modelBanner(d.model_wait);
       updBanner(d.update);
       const cp = d.cfg_problems || [];  // the config file's problems (a hand edit too): shown with the sources' errors
       if (JSON.stringify(cp) !== JSON.stringify(CFGPROB)) { CFGPROB = cp; setTimeout(renderInbox); }

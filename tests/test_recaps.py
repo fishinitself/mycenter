@@ -65,6 +65,8 @@ class Feed(unittest.TestCase):
         self.saved = (dict(recaps._cache), list(recaps._feed), dict(recaps._pending))
         recaps._cache.clear(); recaps._feed.clear(); recaps._pending.clear()
         recaps._state["loaded"] = True
+        from mycenter.services import modelgate
+        modelgate.ok()  # SEC-15: no pause left by another test
 
     def tearDown(self):
         for x, v in zip((recaps._cache, recaps._feed, recaps._pending), self.saved):
@@ -172,6 +174,8 @@ class CloseNote(unittest.TestCase):
         self.saved = (dict(recaps._cache), list(recaps._feed), dict(recaps._pending))
         recaps._cache.clear(); recaps._feed.clear(); recaps._pending.clear()
         recaps._state["loaded"] = True
+        from mycenter.services import modelgate
+        modelgate.ok()  # SEC-15: no pause left by another test
 
     def tearDown(self):
         for x, v in zip((recaps._cache, recaps._feed, recaps._pending), self.saved):

@@ -7,7 +7,7 @@ feed, newest on top; the feed keeps FEED_DAYS.
 Config "radar": {"recaps": true, "model": "haiku"}; kept in <data>/recaps.json: {"last": {sid: recap}, "feed": [entry]}."""
 import functools, json, os, re, threading, time
 
-from mycenter.services import connections
+from mycenter.services import connections, modelgate
 from mycenter.sessions import core
 from mycenter.settings import config, i18n
 
@@ -84,7 +84,7 @@ def note(live, index):
             if sid and _live_sig.get(sid) != sig:
                 _live_sig[sid] = sig
                 _state["version"] += 1
-            if sid and sig != "|" and sid not in _pending and due(sid, sig, busy):
+            if sid and sig != "|" and sid not in _pending and modelgate.open_() and due(sid, sig, busy):  # SEC-15
                 path = index.find_path(sid)
                 if path:
                     name = s.get("name") or e.get("title") or e.get("ai_title") or ""
@@ -185,7 +185,7 @@ def run_once(ask=None):
     on, model = settings()
     with _lock:
         todo = list(_pending.items())[:BATCH]
-    if not on or not todo:
+    if not on or not todo or not modelgate.open_():  # SEC-15: the model waits: queued again when it may be asked
         with _lock:
             for sid, _ in todo:
                 _pending.pop(sid, None)
@@ -214,11 +214,11 @@ def _recap(todo, model, ask=None, purpose="recaps"):
     lang = {"ru": "Russian", "id": "Indonesian", "el": "Greek"}.get(i18n.lang_of(config.get().get("language")), "English")
     batch = [({**a, "text": tail(a["path"])}, _cache.get(sid)) for sid, a in todo]
     try:
-        answer, _cost = (ask or functools.partial(connections.claude.ask, purpose=purpose))(prompt(batch, lang), model, TIMEOUT, own_settings=False)
+        answer, _cost = modelgate.call(ask or functools.partial(connections.claude.ask, purpose=purpose), prompt(batch, lang), model, TIMEOUT, own_settings=False)
         m = re.search(r"\{.*\}", answer, re.S)
         got = {int(x["id"]): x for x in json.loads(m.group(0) if m else "{}").get("items") or []
                if isinstance(x, dict) and str(x.get("id", "")).isdigit()}
-    except Exception as e:  # asked again when the session next says something new
+    except Exception as e:  # SEC-15: asked again when the gate opens (the limit's reset, a pause that grows)
         _state["error"] = config.err_text(e)
         with _lock:
             for sid, _ in todo:
@@ -275,7 +275,7 @@ def for_close(s, path, ask=None):
     if not steps and not text:
         return None
     try:
-        answer, _cost = (ask or functools.partial(connections.claude.ask, purpose="close_note"))(  # CFG-16: its own row in Usage
+        answer, _cost = modelgate.call(ask or functools.partial(connections.claude.ask, purpose="close_note"),  # CFG-16: its own row in Usage
             close_prompt(e.get("first_prompt") or "", steps, text, lang), model, TIMEOUT, own_settings=False)
         m = re.search(r"\{.*\}", answer, re.S)
         got = json.loads(m.group(0) if m else "{}")
@@ -337,6 +337,10 @@ def items(live):
                 latest[sid]["earlier"][-1]["at"] = x.get("since") or x.get("at")  # the step's first time
             last[sid] = x
     return list(latest.values())
+
+
+def wake():
+    _wake.set()
 
 
 def error():
