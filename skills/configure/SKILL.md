@@ -143,8 +143,9 @@ patch `{"codex": {"on": true}}`; `codex.live_hours` (8) is how long a desktop th
 - A command line session shows while its terminal runs `codex`, with live status when Codex's own daemon runs (it
   starts with the first command line session; the board never starts it). A desktop thread's status comes from its
   history: working or done; an approval the desktop waits for shows as working (CX-5).
-- The board only reads Codex for now: going to a session works (its tab, or `codex://threads/<id>`); sending,
-  new and resumed Codex sessions come later. Codex conversations never go to the board's helper model (no recaps).
+- Going to a session (its tab, or `codex://threads/<id>`) and giving it a text (Codex's queue, CX-8) work. New work
+  goes to Codex with `{"agent": "codex"}` (CX-10); `codex.open_in` is "app" (the text waits in the app's input box)
+  or "terminal". Not yet: rename, color, model, close. Codex conversations never go to the helper model (no recaps).
 - "My Codex session is not on the board": `codex.on`, `which codex`, the thread older than `live_hours`, a command
   line session whose terminal closed, a subagent's thread (folded later), the board's own threads (never shown).
 

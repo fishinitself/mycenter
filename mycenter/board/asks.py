@@ -1,7 +1,7 @@
 """Work for a session (W-1): Ask Claude into the session picked, a new session for an issue, a PR or a task."""
 from .. import agents
 import os, re, time
-from ..sessions import actions, fit, links, ops, places, workspace
+from ..sessions import actions, core, fit, links, ops, places, workspace
 from ..services import issuekeys
 from ..sources import feed, lists, objects, prs
 from ..settings import i18n
@@ -26,7 +26,7 @@ def start_task(item, lang):
     if not cwd:
         return {"result": "choose_dir", "text": text, "name": name, "key": slug}
     sid = agents.default().launch(cwd, name=name, prompt=text)
-    return {"result": "in_app", "text": text} if agents.default().in_app() else {"result": "created", "sid": sid}
+    return in_app(text) if agents.default().in_app() else {"result": "created", "sid": sid}
 
 
 def _also(also, place, main_clone, key, lang):
@@ -93,6 +93,13 @@ def create_issue_session(key, mode, cwd_in, extra, model, effort, lang, also=Non
     return sid
 
 
+def in_app(text, agent=None):
+    """A session opened in its agent's app: the page copies the text for Claude's app (Codex's puts it in its input box
+    itself, CX-9) and says which app."""
+    a = agent or agents.default()
+    return {"result": "in_app", "text": text, **({"agent": a.name} if a is not agents.claude else {})}
+
+
 def _pick(sessions, sid):
     """The session the user picked for an item (W-1): one of its sessions, or any known one; without a pick the best of
     them; None for "new" or when the item has none."""
@@ -117,8 +124,11 @@ def ask_route(sessions, text, sid=None):
     (the caller makes one)."""
     s = _pick(sessions, sid)
     lv = s and s.get("live") and base.find_live(s["sid"])
-    if lv and not {"send", "send_later"} & agents.of(lv).capabilities(lv.get("host")):  # AG-3: CX-7 for now
+    if lv and not {"send", "send_later"} & agents.of(lv).capabilities(lv.get("host")):  # AG-3
         raise i18n.UserError("agent_cannot", agent=agents.of(lv).label)
+    if lv and agents.of(lv) is not agents.claude:  # CX-8: another agent takes the text its own way (Codex's queue)
+        agents.of(lv).send(s["sid"], [text])
+        return {"result": "queued", "sid": s["sid"]}
     if s and s["live"] and not s.get("tty"):  # in the Claude app: queued for its Stop hook, or the page copies the text
         return queue_for_app(s["sid"], text) or {"result": "in_app", "text": text, "app_id": s.get("app_id")}
     if s and s["live"]:
@@ -134,7 +144,7 @@ def ask_route(sessions, text, sid=None):
             a = base.agent_of(s["sid"])  # AG-1: a closed session: the default agent (the archive is Claude's)
             a.launch(e.cwd, resume=s["sid"], prompt=text)
             if a.in_app():  # the app opens the session; the page copies the text to paste
-                return {"result": "in_app", "text": text}
+                return in_app(text, a)
             return {"result": "resumed", "sid": s["sid"]}
     return None
 
@@ -163,6 +173,8 @@ def reply(b):
     if not text:
         return {"result": "empty"}
     live, e = base.find_live(sid), base.INDEX.entries.get(sid)
+    if live and not e and agents.of(live) is not agents.claude:  # CX-8: another agent's session is not in Claude's index
+        e = core.Entry(**live["entry"])
     if not live or not e:
         raise i18n.UserError("not_live")
     return ask_route([fit.item(e, live)], text, sid) or {"result": "none"}
@@ -190,7 +202,7 @@ def build_fix(item, lang, sid=None):
         host = (links.repo_of(clone) or {}).get("host")
         cwd = repos.work_dir(key=key, name=item.get("title"), clone=clone, branch=branch, host=host)
         new = agents.default().launch(cwd, name=key or actions.session_name(item.get("title") or ""), prompt=text)
-        return {"result": "in_app", "text": text} if agents.default().in_app() else {"result": "created", "sid": new}
+        return in_app(text) if agents.default().in_app() else {"result": "created", "sid": new}
     return {"result": "choose_dir", "text": text, "name": actions.session_name(item.get("title") or ""), "key": None}
 
 
@@ -226,7 +238,7 @@ def feed_ask(b, lang):
             cwd = repos.work_dir(key=(item.get("key") or "").replace("#", "-").replace("/", "-") or None, name=item.get("title"), clone=clone, host="gh")
             sid = agents.default().launch(cwd, name=item.get("key"), prompt=text)
             if agents.default().in_app():
-                return {"result": "in_app", "text": text}
+                return in_app(text)
             return {"result": "created", "sid": sid}
     return {"result": "choose_dir", "text": text, "name": actions.session_name(item.get("title") or ""), "key": item.get("key") if item.get("src") == "jira" else None}
 

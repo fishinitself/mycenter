@@ -1,6 +1,7 @@
 """CX-1..CX-7 (#263): Codex's sessions on the board, read only. Nothing here needs the codex command or Codex's own
 files: the app-server is a stand-in (a child on stdio, a daemon on a unix socket), the rollouts are written here."""
 import base64, copy, hashlib, json, os, socket, struct, sys, tempfile, threading, time, unittest
+from datetime import datetime
 from unittest import mock
 
 from home import TMP  # noqa: F401  first: the test home, before mycenter reads it
@@ -98,6 +99,9 @@ class History(Base):
         self.assertEqual((e.first_prompt, e.last_prompt, e.last_text, e.pending_tool), ("Look at ABC-12 please", "Look at ABC-12 please", "Running the tests now", "exec"))
         self.assertIn("ABC-12", e.keys)
         self.assertEqual([t["who"] for t in e.turns], ["you", "claude"])
+        for k in ("last_text_ts", "last_prompt_ts", "last_ts"):  # ISO, as the page reads them (a number showed "NaN d")
+            self.assertIsInstance(getattr(e, k), str)
+            datetime.fromisoformat(getattr(e, k).replace("Z", "+00:00"))
         with open(p, "a") as f:  # only the new lines are read
             for ts, typ, pl in [(NOW - 240, "response_item", {"type": "custom_tool_call_output", "call_id": "c1"}),
                                 (NOW - 230, "event_msg", {"type": "task_complete", "last_agent_message": "Done. Shall I push?"})]:
@@ -154,6 +158,7 @@ class Where(Base):
         self.assertEqual(set(by), {"t1", "t2", "t4"})
         self.assertEqual((by["t1"]["tty"], by["t2"]["tty"], by["t1"]["host"]), ("/dev/ttys008", "/dev/ttys007", "term"))
         self.assertEqual((by["t4"]["host"], by["t4"]["link"], by["t4"]["tty"]), ("app", "codex://threads/t4", None))
+        self.assertIsInstance(by["t4"]["entry"]["last_ts"], str)
         with mock.patch("mycenter.sessions.actions.open_url") as o:
             self.assertEqual(agents.codex.focus(by["t4"]), "ok")
         o.assert_called_once_with("codex://threads/t4")
@@ -177,40 +182,103 @@ class Where(Base):
 
 
 class ReadOnly(Base):
-    def test_nothing_it_cannot_do(self):
-        """CX-7: no send, rename or close offered; asking says Codex cannot yet; no helper model for its sessions."""
+    def test_what_it_can_do(self):
+        """CX-7: go to it, give it a text, start and resume; no rename, color, model, compact or close; no helper model."""
         for host in ("app", "term", "other"):
-            self.assertTrue(agents.codex.capabilities(host) <= {"focus"})
-        with self.assertRaises(i18n.UserError) as x:
-            agents.codex.send("t1", ["hi"])
-        self.assertEqual(x.exception.code, "agent_cannot")
+            self.assertFalse(agents.codex.capabilities(host) & {"rename", "color", "model", "compact", "close", "leave"})
+        self.assertTrue({"focus", "send", "new", "resume"} <= agents.codex.capabilities("app"))
+        self.assertIn("fork", agents.codex.capabilities("term"))
+        self.assertNotIn("fork", agents.codex.capabilities("app"))
         self.assertFalse(agents.codex.helper_reads)
         self.assertTrue(agents.claude.helper_reads)
 
     def test_the_board_keeps_to_it(self):
-        """CX-7, AG-2: asking a live Codex session fails with its words; its turn's end asks no recap; no close note."""
+        """CX-8, AG-2: Ask on a live Codex session goes to Codex's queue, not Claude's; its turn's end asks no recap;
+        no close note."""
         from mycenter.board import asks, base, recaps, sessionops, views
-        p = self.write("t1", [(NOW - 60, *msg("assistant", "Shall I go on?"))])
         live = [{"agent": "codex", "entry": {"id": "t1", "cwd": "/w/repo", "last_text": "Shall I go on?"}, "pid": None, "tty": None,
                  "host": "app", "status": "idle", "status_since": NOW - 60, "came": NOW - 600, "registry_cwd": "/w/repo",
                  "name": "Thread", "bg": [], "waiting_for": None, "link": "codex://threads/t1"}]
-        self.assertTrue(p)
         with mock.patch.object(agents, "live_sessions", return_value=live):
-            with self.assertRaises(i18n.UserError) as x:
-                asks.ask_route([{"sid": "t1", "live": True, "tty": None}], "go on", sid="t1")
-            self.assertEqual(x.exception.code, "agent_cannot")
+            with mock.patch.object(connections.codex, "queue") as q, mock.patch.object(asks, "queue_for_app") as app:
+                r = asks.ask_route([{"sid": "t1", "live": True, "tty": None}], "go on", sid="t1")
+            self.assertEqual(r, {"result": "queued", "sid": "t1"})
+            q.assert_called_once_with("t1", "go on")
+            app.assert_not_called()
+            with mock.patch.object(connections.codex, "queue") as q:  # CARD-6: the reply box goes the same way
+                self.assertEqual(asks.reply({"sid": "t1", "text": "yes"}), {"result": "queued", "sid": "t1"})
+            q.assert_called_once_with("t1", "yes")
             self.assertEqual(sessionops.close_note({"sid": "t1"}), {})
             with mock.patch.object(recaps, "note") as note:
                 st = views.state()
             self.assertEqual(note.call_args[0][0], [])
-            self.assertEqual([s["caps"] for s in st["live"]], [["focus"]])
+            self.assertEqual(st["live"][0]["caps"], sorted(agents.codex.capabilities("app")))
             self.assertEqual(st["live"][0]["label"].get("agent"), "codex")  # AG-1: "Codex waits for your answer"
             self.assertIs(base.agent_of("t1"), agents.codex)
+
+    def test_a_text_it_does_not_take(self):
+        """CX-8: Codex's refusal comes back in its words."""
+        with mock.patch.object(connections.codex, "queue", side_effect=connections.CodexError("no such thread")):
+            with self.assertRaises(i18n.UserError) as x:
+                agents.codex.send("t1", ["hi"])
+        self.assertEqual(x.exception.code, "codex_queue")
+
+
+class Launch(Base):
+    """CX-9: where new and resumed Codex sessions open."""
+
+    def launch(self, where, **kw):
+        c = cfg()
+        c["codex"]["open_in"] = where
+        d = tempfile.mkdtemp(dir=TMP)
+        with mock.patch.object(config, "get", return_value=c), mock.patch("mycenter.sessions.actions.open_url") as o, \
+                mock.patch("mycenter.sessions.actions.new_tab") as tab, mock.patch.object(connections.codex, "queue") as q:
+            r = agents.codex.launch(d, **kw)
+        return r, d, o, tab, q
+
+    def test_in_the_app(self):
+        r, d, o, tab, q = self.launch("app", prompt="Fix ABC-1 & more")
+        self.assertIsNone(r)
+        url = o.call_args[0][0]
+        self.assertTrue(url.startswith("codex://threads/new?"))
+        from urllib.parse import parse_qs, urlparse
+        self.assertEqual(parse_qs(urlparse(url).query), {"path": [d], "prompt": ["Fix ABC-1 & more"]})
+        tab.assert_not_called()
+        r, d, o, tab, q = self.launch("app", resume="t9", prompt="go on")
+        self.assertEqual((r, o.call_args[0][0]), ("t9", "codex://threads/t9"))
+        q.assert_called_once_with("t9", "go on")
+        with self.assertRaises(i18n.UserError):
+            self.launch("app", resume="t9", fork=True)
+
+    def test_in_a_tab(self):
+        r, d, o, tab, q = self.launch("terminal", prompt="secret plan")
+        line = tab.call_args[0][0]
+        self.assertIn("codex -C " + d, line)
+        self.assertNotIn("secret plan", line)  # SEC-5: from a private file
+        pf = line.rsplit("$(cat ", 1)[1].split(")")[0].strip("'")
+        with open(pf) as f:
+            self.assertEqual(f.read(), "secret plan")
+        self.assertEqual(oct(os.stat(pf).st_mode & 0o777), "0o600")
+        o.assert_not_called()
+        self.assertIn("codex resume t9", self.launch("terminal", resume="t9")[3].call_args[0][0])
+        self.assertIn("codex fork t9", self.launch("terminal", resume="t9", fork=True)[3].call_args[0][0])
+
+    def test_the_agent_for_new_work(self):
+        """CX-10: the agent setting; Codex only while it is on; the board's setup sessions stay Claude's."""
+        for agent, on, want in (("claude", True, agents.claude), ("codex", True, agents.codex), ("codex", False, agents.claude)):
+            c = cfg(on)
+            c["agent"] = agent
+            with mock.patch.object(config, "get", return_value=c), mock.patch.object(connections.codex, "exe", return_value="/bin/codex"):
+                self.assertIs(agents.default(), want)
+        self.assertEqual(config.DEFAULTS["agent"], "claude")
+        import inspect
+        from mycenter.board import configure
+        self.assertIn("agents.claude.launch(", inspect.getsource(configure))
 
 
 class LeftAlone(Base):
     """CX-7, AG-3: Close all, Close and the properties leave a Codex session alone; Ask picks a session that can take
-    the text (main: Close all typed Claude's /exit into Codex's tab and resumed its id with claude)."""
+    the text."""
 
     def sessions(self):
         cx = {"agent": "codex", "entry": {"id": "cx1"}, "tty": "/dev/ttys021", "pid": 21, "host": "term", "status": "idle", "bg": []}
@@ -246,7 +314,7 @@ class LeftAlone(Base):
             q.assert_not_called()
         with mock.patch.object(agents, "live_sessions", return_value=[cx, cxa, cl]):
             got = asks._pick([{"sid": "cx1", "live": True}, {"sid": "cl1", "live": True}], None)
-        self.assertEqual(got["sid"], "cl1")
+        self.assertEqual(got["sid"], "cx1")  # CX-8: a Codex session takes a text now
 
 
 @unittest.skipUnless(POSIX, "unix sockets and a POSIX shell")

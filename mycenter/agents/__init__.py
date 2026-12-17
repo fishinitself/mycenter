@@ -12,8 +12,10 @@ __all__ = ["Agent", "CAPABILITIES", "AGENTS", "claude", "codex", "default", "get
 
 
 def default():
-    """The agent new work goes to (AG-2: later chosen per repository, review, build; now the only one)."""
-    return claude
+    """CX-10: the agent new work goes to: the `agent` setting, Codex only while it is on; else Claude."""
+    from ..settings import config
+    want = AGENTS.get(config.get().get("agent") or "claude")
+    return want if want is not None and (want is claude or getattr(want, "on", lambda: True)()) else claude
 
 
 def get(name):

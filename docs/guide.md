@@ -311,8 +311,12 @@ of them (CX-1..CX-7):
 - **Codex app.** A thread shows while it works and for 8 hours after its last turn (`codex.live_hours`); clicking it
   opens the thread in the app. From outside, a thread waiting for an approval looks like it is working: the app shows
   that wait.
-- **For now the board only reads Codex.** Sending, new and resumed Codex sessions come next. Codex conversations are
-  never sent to the board's helper model: Codex cards get no recap.
+- **Talking to it.** Ask and replies go through Codex's own queue: the session runs the text when it is free.
+- **New work for Codex.** **Settings → Sessions → Agent for new work** sends new tasks, issues, PRs and sessions to
+  Codex instead of Claude. They open in the Codex app (the text waits in its input box; press Enter) or, with
+  **Open Codex sessions in → A terminal tab**, as `codex` in a new tab.
+- **Not yet:** renaming, colors, model and closing a Codex session from the board. Codex conversations are never sent
+  to the board's helper model: Codex cards get no recap.
 
 ## Calendar
 

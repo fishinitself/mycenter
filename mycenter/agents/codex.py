@@ -1,18 +1,23 @@
-"""CX-1..CX-7 (#263): Codex as the board's second agent, read only for now: its live sessions with their status, and
-going to them. Its threads come from Codex's app-server (services.connections.codex): through the daemon of its
+"""CX-1..CX-10 (#263, #267): Codex as the board's second agent: its live sessions with their status, going to them,
+giving them texts (Codex's queue), starting and resuming them. Its threads come from Codex's app-server (services.connections.codex): through the daemon of its
 command line when that runs (live statuses), else through a child of the board's own; what each says from its rollout
-file (sessions.codexlog). Sending, new and resumed sessions come next (#247, step 3b)."""
-import os, shlex, threading, time
+file (sessions.codexlog)."""
+import os, shlex, threading, time, uuid
 import urllib.parse
 
 from ..services import connections
 from ..settings import config, i18n
-from ..sessions import actions, codexlog
+from ..sessions import actions, codexlog, ops
 from .base import Agent
 
 LIST_TTL = 5          # the thread list and the terminals, asked at most this often
 DESKTOP = "Codex Desktop"
 OWN = ("mycenter",)   # CX-3: the board's own clients (connections.CodexServer.NAME, the spikes)
+
+
+def _iso(t):
+    """A time as the board's entries keep it (an ISO string, as Claude's transcripts give it)."""
+    return time.strftime("%Y-%m-%dT%H:%M:%S.000Z", time.gmtime(t)) if t else None
 
 
 def _args(cmd):
@@ -96,7 +101,7 @@ class Codex(Agent):
                 continue  # CX-6: a command line session whose terminal is gone has ended
             ent = e.to_dict() if e else {"id": sid}
             ent.update({"id": sid, "cwd": t.get("cwd") or ent.get("cwd"), "title": t.get("name") or ent.get("title"),
-                        "branch": (t.get("gitInfo") or {}).get("branch") or ent.get("branch"), "last_ts": t.get("updatedAt") or ent.get("last_ts")})
+                        "branch": (t.get("gitInfo") or {}).get("branch") or ent.get("branch"), "last_ts": _iso(t.get("updatedAt")) or ent.get("last_ts")})
             out.append({"agent": self.name, "pid": tty[0] if tty else None, "tty": tty[1] if tty else None, "bg": [],
                         "name": t.get("name") or (e and e.first_prompt) or None, "name_source": "codex", "status": status,
                         "status_since": t.get("updatedAt") or 0, "came": t.get("createdAt") or 0, "registry_cwd": t.get("cwd"),
@@ -105,13 +110,55 @@ class Codex(Agent):
         return out
 
     def capabilities(self, host):
-        return frozenset({"focus"}) if host in ("app", "term") else frozenset()  # CX-7: read only until step 3b
+        """CX-7: what the board does for a Codex session: go to it, give it a text (Codex's queue), start and resume
+        sessions; a fork in a terminal. No rename, color, model, compact or close yet."""
+        if host == "term":
+            return frozenset({"focus", "send", "new", "resume", "fork"})
+        if host == "app":
+            return frozenset({"focus", "send", "new", "resume"})
+        return frozenset({"resume"})
+
+    def in_app(self):
+        """CX-9: new and resumed Codex sessions open in its desktop app (codex.open_in "app", the default), else in a tab."""
+        return (self.settings().get("open_in") or "app") == "app"
 
     def launch(self, cwd, name=None, prompt=None, resume=None, fork=False, session_id=None, model=None, effort=None, color=None):
-        raise i18n.UserError("agent_cannot", agent=self.label)
+        """CX-9: in the app, a new thread in the folder with the prompt in its input box (the user sends it), or the
+        thread opened (and the prompt queued for it); in a tab, `codex` there. The new thread's id is not known: None."""
+        cwd = os.path.expanduser(cwd)
+        if not os.path.isdir(cwd):
+            raise i18n.UserError("no_dir", path=cwd)
+        ops.step("terminal")
+        if self.in_app():
+            if fork:
+                raise i18n.UserError("agent_cannot", agent=self.label)
+            if resume:
+                actions.open_url("codex://threads/" + urllib.parse.quote(resume))
+                if prompt:
+                    self.send(resume, [prompt])
+                return resume
+            q = {"path": cwd, **({"prompt": prompt} if prompt else {})}
+            actions.open_url("codex://threads/new?" + urllib.parse.urlencode(q, quote_via=urllib.parse.quote))
+            return None
+        cmd = ["codex"] + (["fork", resume] if resume and fork else ["resume", resume] if resume else ["-C", cwd])
+        line = "cd " + shlex.quote(cwd) + " && " + " ".join(shlex.quote(c) for c in cmd)
+        if prompt and not fork:  # SEC-5: the prompt from a private file, not on the command line the shell shows
+            pdir = os.path.join(config.DATA, "prompts")
+            config.private_dir(pdir)
+            pf = os.path.join(pdir, "codex-" + uuid.uuid4().hex[:12] + ".md")
+            with config.private_open(pf) as f:
+                f.write(prompt)
+            line += ' "$(cat ' + shlex.quote(pf) + ')"'
+        actions.new_tab(line)
+        return resume if resume and not fork else None
 
     def send(self, sid, texts):
-        raise i18n.UserError("agent_cannot", agent=self.label)
+        """CX-8: each text through Codex's queue; the thread's holder runs it when the thread is free."""
+        for text in texts:
+            try:
+                connections.codex.queue(sid, text)
+            except (connections.CodexError, OSError) as x:
+                raise i18n.UserError("codex_queue", why=str(x)[:200])
 
     def focus(self, session):
         if session.get("link"):
