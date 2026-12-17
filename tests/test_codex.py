@@ -1,6 +1,6 @@
 """CX-1..CX-7 (#263): Codex's sessions on the board, read only. Nothing here needs the codex command or Codex's own
 files: the app-server is a stand-in (a child on stdio, a daemon on a unix socket), the rollouts are written here."""
-import base64, copy, hashlib, json, os, socket, struct, sys, tempfile, threading, time, unittest
+import base64, copy, hashlib, json, os, shlex, socket, struct, sys, tempfile, threading, time, unittest
 from datetime import datetime
 from unittest import mock
 
@@ -253,12 +253,13 @@ class Launch(Base):
     def test_in_a_tab(self):
         r, d, o, tab, q = self.launch("terminal", prompt="secret plan")
         line = tab.call_args[0][0]
-        self.assertIn("codex -C " + d, line)
+        self.assertIn("codex -C " + shlex.quote(d), line)
         self.assertNotIn("secret plan", line)  # SEC-5: from a private file
-        pf = line.rsplit("$(cat ", 1)[1].split(")")[0].strip("'")
+        pf = shlex.split(line.rsplit("$(cat ", 1)[1].split(")")[0])[0]
         with open(pf) as f:
             self.assertEqual(f.read(), "secret plan")
-        self.assertEqual(oct(os.stat(pf).st_mode & 0o777), "0o600")
+        if os.name != "nt":  # POSIX modes
+            self.assertEqual(oct(os.stat(pf).st_mode & 0o777), "0o600")
         o.assert_not_called()
         self.assertIn("codex resume t9", self.launch("terminal", resume="t9")[3].call_args[0][0])
         self.assertIn("codex fork t9", self.launch("terminal", resume="t9", fork=True)[3].call_args[0][0])
