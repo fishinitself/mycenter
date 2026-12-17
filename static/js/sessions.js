@@ -262,7 +262,8 @@ function toggle(id) {
     try { localStorage.setItem("mc.chains", JSON.stringify([...CHAINS])); } catch (_) {}
   } else OPEN.add(id);
   saveOpen();
-  refresh.local = true; refresh().finally(() => refresh.local = false); renderArchive(); renderPrs(); renderMail();
+  // SPD-6: only what shows the fold: the sessions, or an archive card; the Radar does not read it
+  if (String(id).startsWith("a:")) renderArchive(); else { refresh.local = true; refresh().finally(() => refresh.local = false); }
 }
 let CHAINS = new Set();
 try { CHAINS = new Set(JSON.parse(localStorage.getItem("mc.chains") || "[]")); } catch (_) {}
@@ -505,7 +506,7 @@ function opApi(path, body, o) {
   if (inApp() && o.kind !== "close") return api(path, body);  // the app opens it, and the board does not learn its id
   const id = "op" + Math.random().toString(36).slice(2, 10);
   const op = {id, ...o, before: new Set(LIVE_IDS), started: Date.now(), state: "running", steps: []};
-  OPS.set(id, op); opsChanged(); opsPoll();
+  OPS.set(id, op); opsChanged(); opsPoll(); paceKick();  // SPD-6: 1 s while it runs
   return api(path, {...body, op: id}).then(r => {
     if (r && r.result === "gone") { OPS.delete(id); opsChanged(); return goneAsk(r.gone, o).then(restore => opApi(path, {...body, restore}, o)); }
     if (r && (r.result === "choose_dir" || r.result === "in_app" || (o.kind !== "close" && o.kind !== "open" && !r.sid && o.kind !== "fork"))) { OPS.delete(id); opsChanged(); return r; }

@@ -192,12 +192,21 @@ function renderStrip() {
   requestAnimationFrame(() => bar.querySelectorAll(".dfree").forEach(f => { if (f.scrollWidth > f.clientWidth + 1) f.textContent = ""; }));
 }
 async function loadCal() { try { CAL = await api("/api/calendar"); renderStrip(); renderInbox(); refresh.local = true; await refresh(); refresh.local = false; } catch (_) {} }
-setInterval(() => { renderStrip(); renderInbox(); }, 30000);
+every(() => { renderStrip(); renderInbox(); }, 30000);
 
 // ---- mail: never marked read; delete (to Deleted Items) and flag only on request ----
 let MAIL = null;
 function mailWhen(m) { return ago(Date.now() / 1000 - tsSec(m.received)); }
 const mailOwner = m => m.card_of || null;
+// SPD-6 (#244): each session's PRs, mails and list items, found in one pass over the sources (the same choice as
+// sessionPrs, sessionMails, sessionWaits make for one session)
+function ownersIndex() {
+  const add = (m, k, v) => { if (k) (m.get(k) || m.set(k, []).get(k)).push(v); }, prs = new Map(), mails = new Map(), waits = new Map();
+  if (PRS) for (const p of [...PRS.mine, ...PRS.reviews]) if (!seenNow(p, prD(p).did)) add(prs, liveOwner(p), p);
+  if (MAIL) for (const m of MAIL.items) if (!seenNow(m, mD(m).did)) add(mails, mailOwner(m), m);
+  for (const [name, f] of feedsOn()) for (const it of f.items) if (!seenNow(it, "f:" + name + ":" + it.id)) add(waits, feedOwner(it), [name, it]);
+  return {prs, mails, waits};
+}
 function sessionMails(sid) { return MAIL ? MAIL.items.filter(m => mailOwner(m) === sid && !seenNow(m, mD(m).did)) : []; }
 function whyBtn(kind, query, label) {  // "?": why is this here, or "this is not right": Claude makes a rule for items like it
   return el("button", {class: "mini-btn why-btn", text: "?", title: t("whyTip"), onclick: ev => { ev.stopPropagation(); attnMenu(ev.currentTarget, kind, query, label); }});

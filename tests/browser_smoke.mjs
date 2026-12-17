@@ -906,6 +906,33 @@ try {
     } finally { api = real; $("dJira").close(); }
     return out.join(); })()`, "dialog at once");
   if (fast !== "true,true,true,true,true,true,true") errors.push("dialog at once (SPD-3, #242): " + fast);
+  // SPD-6 (#244): one state request at a time; the pace follows the board; a fold does not draw the Radar again
+  const pace = await ev(`(async () => {
+    const real = api, realInbox = renderInbox; let n = 0, rel = [], inbox = 0;
+    api = (u, b) => u === "/api/state" ? (n++, new Promise(r => rel.push(() => real(u, b).then(r)))) : real(u, b);
+    const out = [];
+    try {
+      const a = refresh(), b = refresh(), c = refresh();
+      await new Promise(r => setTimeout(r, 50)); out.push(n === 1);  // main: 3
+      const free = () => rel.splice(0).forEach(f => f());  // every one waiting (main: three)
+      free(); await new Promise(r => setTimeout(r, 50)); free(); await Promise.all([a, b, c]); await new Promise(r => setTimeout(r, 100));
+      out.push(n <= 2);  // the asks meanwhile: one more at most
+      free();
+      Object.defineProperty(document, "hidden", {get: () => true, configurable: true});
+      out.push(statePace() === 30000);
+      delete document.hidden;
+      out.push(statePace() <= 6000);
+      const sid = (LAST.live[0] || {entry: {id: "s-fold"}}).entry.id; renderInbox = () => { inbox++; return realInbox(); };
+      toggle(sid); await new Promise(r => setTimeout(r, 100)); toggle(sid); await new Promise(r => setTimeout(r, 100));
+      out.push(inbox === 0);  // main: 4
+      const own = ownersIndex();
+      const sids = new Set([...own.prs.keys(), ...own.mails.keys(), ...own.waits.keys(), ...LAST.live.map(x => x.entry.id), "nobody"]);
+      out.push([...sids].every(id => JSON.stringify(own.mails.get(id) || []) === JSON.stringify(sessionMails(id))
+        && JSON.stringify(own.waits.get(id) || []) === JSON.stringify(sessionWaits(id))
+        && (!PRS || JSON.stringify(own.prs.get(id) || []) === JSON.stringify(sessionPrs(id)))));
+    } catch (e) { out.push("ERR " + e.message); } finally { api = real; renderInbox = realInbox; }
+    return out.join(); })()`, "refresh pace");
+  if (pace !== "true,true,true,true,true,true") errors.push("refresh pace (SPD-6, #244): " + pace);
   // SPD-5 (#243): Clone and Create close their dialog at once; a failed operation's card offers Retry
   const cl = await ev(`(async () => {
     let got = null; askClone({repo: "acme/runbooks", dest: "/tmp/runbooks"}, d => { got = d; return new Promise(() => {}); });
