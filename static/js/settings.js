@@ -104,7 +104,9 @@ const SCHEMA = [
       options: [["", "pTop"], ["off", "pOff"]]}))]},
   {tab: "sessions", grp: "base", fields: [W("", "", "sessions"),
     W("codex.on", "fCodexOn", "bool", {hint: "h_codexOn"}),  // CX-1
-    W("codex.live_hours", "fCodexHours", "number", {hint: "h_codexHours", half: true, narrow: true, ph: 8})]},
+    W("codex.live_hours", "fCodexHours", "number", {hint: "h_codexHours", half: true, narrow: true, ph: 8}),
+    W("codex.open_in", "fCodexOpen", "select", {hint: "h_codexOpen", half: true, options: [["app", "coApp"], ["terminal", "coTerm"]]}),  // CX-9
+    W("agent", "fAgent", "select", {hint: "h_agent", half: true, options: [["claude", "agName_claude"], ["codex", "agName_codex"]]})]},  // CX-10
   {tab: "usage", grp: "feat", fields: [W("", "", "usage")]},  // CFG-16
   {tab: "json", grp: "raw", fields: []},
 ];

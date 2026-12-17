@@ -50,6 +50,14 @@
    "tab": "lists",
    "text": "A condition on who it is from: an author, a sender: a pattern or a list of them (any matches). mcconfig.py explain-* shows how an item looks to the rules (seen_as)."
   },
+  "agent": {
+   "tab": "sessions",
+   "readme": true,
+   "values": [
+    "claude",
+    "codex"
+   ]
+  },
   "auto_colors_exclude": {
    "tab": "sessions",
    "readme": true
@@ -121,6 +129,15 @@
    "tab": "sessions",
    "label": "fCodexOn",
    "hint": "h_codexOn"
+  },
+  "codex.open_in": {
+   "tab": "sessions",
+   "label": "fCodexOpen",
+   "hint": "h_codexOpen",
+   "values": [
+    "app",
+    "terminal"
+   ]
   },
   "colors": {
    "tab": "sessions",

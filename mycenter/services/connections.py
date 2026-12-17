@@ -968,6 +968,17 @@ class CodexServer:
                 self.conn.close()
             self.conn = None
 
+    def queue(self, sid, text, timeout=30):
+        """CX-8: a text for a thread, through Codex's own queue (`codex queue`): whoever holds the thread (its desktop
+        app, the command line's daemon) runs it when the thread is free. CodexError when it is not taken."""
+        exe = self.exe()
+        if not exe:
+            raise CodexError("missing")
+        r = subprocess.run([exe, "queue", "--thread", sid, "--message", text], capture_output=True, text=True, timeout=timeout,
+                           cwd=tempfile.gettempdir())
+        if r.returncode:
+            raise CodexError((r.stderr or r.stdout or "").strip().splitlines()[-1:][0] if (r.stderr or r.stdout).strip() else "queue failed")
+
 
 codex = CodexServer()
 claude = ClaudeCLI()

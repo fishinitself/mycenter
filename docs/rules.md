@@ -781,7 +781,7 @@ AG-4. Nothing outside the layer and the sessions' own code calls an agent's own 
 ## Codex
 
 Codex is the board's second agent (#247): its command line and its desktop app (in ChatGPT.app). For now the board
-shows its sessions and goes to them; sending, new and resumed sessions come next.
+shows its sessions, goes to them, gives them texts, and starts and resumes them.
 
 CX-1. Codex's sessions are on the board when the user turns them on (`codex.on`, Settings, Sessions) and the `codex`
       command is there; off by default. Each card says it is Codex's.
@@ -802,10 +802,22 @@ CX-6. A command line session is on the board while its terminal runs `codex` in 
       a `codex resume <id>` its own thread; else the newest thread of the folder takes the newest terminal), and the card goes to that tab. A thread of the desktop app is on the board
       while it works and for `codex.live_hours` (8) hours after its last turn; going to it opens it in the app
       (`codex://threads/<id>`).
-CX-7. Until sending comes, the board offers nothing it cannot do for a Codex session: no reply button, and asking it
-      to send, rename or close says Codex cannot do it from the board yet. Its conversations never go to the helper
-      model: no recap, no close note, no hand-off (AG-2). The board's tools for the user's sessions (what waits, who
-      works on a key) list Codex's sessions as they list Claude's, with their last words: the user's own session asked.
+CX-7. The board offers for a Codex session what Codex can do (AG-3): go to it, give it a text, start and resume
+      sessions, and a fork in a terminal; no rename, color, model, compact or close yet, and asking for one of them
+      says Codex cannot do it from the board yet. Close all leaves Codex's sessions alone. Its conversations never go
+      to the helper model: no recap, no close note, no hand-off (AG-2). The board's tools for the user's sessions (what
+      waits, who works on a key) list Codex's sessions as they list Claude's, with their last words: the user's own
+      session asked.
+CX-8. A text for a live Codex session (Ask, a reply, a task) goes through Codex's own queue (`codex queue`): whoever
+      holds the thread (its desktop app, the command line) runs it when the thread is free. The board does not wake
+      the thread with a link: that sends the input box's text again.
+CX-9. New and resumed Codex sessions open where `codex.open_in` says. In the Codex app (the default): a new thread in
+      the folder with the text in its input box, which the user sends; a resumed one is opened and its text queued
+      (CX-8); a fork is not offered there. In a terminal tab: `codex -C <folder> <text>`, `codex resume <id> <text>`,
+      `codex fork <id>`; the text comes from a private file, not from the command line the tab shows.
+CX-10. New work from the board (a task, an issue, a PR, a new session, Ask with "new") goes to the agent the `agent`
+      setting names: Claude by default, Codex only while it is on. The board's own setup sessions stay Claude's: they
+      run its configure skill.
 
 ## Session cards
 

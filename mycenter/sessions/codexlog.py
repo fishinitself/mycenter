@@ -74,7 +74,8 @@ class Log:
             return
         if not isinstance(rec, dict):
             return
-        s, pl, ts = self.state[e.id], rec.get("payload") or {}, _ts(rec)
+        # the times as Claude's transcripts give them: ISO strings, which the page reads (a number was "NaN d")
+        s, pl, ts = self.state[e.id], rec.get("payload") or {}, rec.get("timestamp") if _ts(rec) else None
         kind, sub = rec.get("type"), pl.get("type")
         if kind == "session_meta":
             e.cwd = e.cwd or pl.get("cwd")

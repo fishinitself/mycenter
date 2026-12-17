@@ -83,7 +83,7 @@ def configure_session(text, context, lang, onboard=False):
                   f"and $ARGUMENTS is the request below.\n\nRequest: {want}{ctx}")
     model = config.get().get("configure_model")  # CFG-11: it mostly calls mcconfig.py; "" leaves the default model
     config.private_dir(config.DATA)
-    sid = agents.default().launch(config.DATA, name=actions.session_name("MY CENTER: " + want), prompt=prompt, model=model or None)
+    sid = agents.claude.launch(config.DATA, name=actions.session_name("MY CENTER: " + want), prompt=prompt, model=model or None)
     if sid:  # the card says it is the board's own setup session
         actions.update_state(lambda st: st.setdefault("config_sessions", []).append(sid) if sid not in st.get("config_sessions", []) else None)
     return sid
