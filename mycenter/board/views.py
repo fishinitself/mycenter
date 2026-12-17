@@ -1,4 +1,5 @@
 """What the page shows: the state, pull requests, mail, lists, tasks, the archive, the calendar."""
+from .. import agents
 import re, time
 from ..sessions import actions, core, fit, links, starting
 from ..rules import attention, find, turn
@@ -204,7 +205,7 @@ def state():
     links_by_sid, snooze, pend = base.linked_keys(st), st.get("snooze", {}), st.get("pending", {})
     hidden = st.get("hidden_refs", {})
     live, now, ended = [], time.time(), []
-    all_live = core.live_sessions(base.INDEX)
+    all_live = agents.live_sessions(base.INDEX)
     by_url = _prs_by_url()
     for s in all_live:
         lane, label = core.classify(s)
@@ -282,7 +283,7 @@ def archive(q, live_ids, limit=100, live=None, offset=0, counted=None):
 
 def archive_view(q, offset=0, limit=100):
     """The archive: past sessions, searched by q, without the live ones: a page of them and how many there are."""
-    live = core.live_sessions(base.INDEX)
+    live = agents.live_sessions(base.INDEX)
     counted: dict = {}
     items = archive(q, {s["entry"].get("id") for s in live}, limit=limit, live=live, offset=offset, counted=counted)
     return {"items": items, "total": counted["total"], "offset": offset}

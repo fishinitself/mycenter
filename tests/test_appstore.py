@@ -94,7 +94,7 @@ class Store(unittest.TestCase):
         app = {"entry": {"id": SID}, "tty": None, "host": "app", "status": "idle", "pid": None}
         appstore.mark(SID)
         st = {}
-        with mock.patch.object(power.core, "live_sessions", return_value=[app]), \
+        with mock.patch.object(core, "live_sessions", return_value=[app]), \
                 mock.patch.multiple(power.actions, load_state=lambda: json.loads(json.dumps(st)), update_state=lambda fn: fn(st),
                                     front=lambda: {}, pending=lambda: {}):
             self.assertEqual(power.power_off(), 1)  # main: "nothing to close"

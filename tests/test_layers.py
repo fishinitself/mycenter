@@ -11,7 +11,8 @@ MAY = {
     "rules": {"settings"},                               # decisions from facts: no service, no source
     "sessions": {"settings", "services"},
     "sources": {"settings", "services", "rules"},
-    "board": {"settings", "services", "rules", "sessions", "sources"},
+    "agents": {"settings", "services", "sessions"},       # AG-1: the agents, over the sessions' own code
+    "board": {"settings", "services", "rules", "sessions", "sources", "agents"},
 }
 def imports():
     """{(module, package it imports)} for every module in mycenter/, the module as a path inside mycenter/."""

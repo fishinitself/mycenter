@@ -42,15 +42,16 @@ Nothing leaves the machine except the board's own calls to the user's sources: J
 
 ## Modules (`mycenter/`)
 
-The modules sit in five packages, by what they are for, and the `board` package above them. The rules that keep them so, each with the test that guards it, are in `CLAUDE.md`, "How the code is organized".
+The modules sit in six packages, by what they are for, and the `board` package above them. The rules that keep them so, each with the test that guards it, are in `CLAUDE.md`, "How the code is organized".
 
 - `settings/`: the config, the one way Claude changes it (`confgate.py`), the server's texts (`i18n.py`).
 - `services/`: one connection per service kind (`connections.py`); the only code that calls a service.
 - `sources/`: what comes in (issues, PRs, mail, the calendar, Slack, Linear, lists, the task picker), each a feed.
 - `rules/`: decisions made once for every source: whose turn it is (`turn.py`), where attention goes, patterns.
 - `sessions/`: Claude Code sessions: the transcript index, terminals, launching and acting, worktrees, handoffs.
+- `agents/`: the agents the board works with (AG-1..AG-4): a registry and one provider per agent (`claude.py`, over `sessions/`), each with the same operations and its capabilities per host. The board reaches sessions only through it; the helper model is `services.connections.helper`, apart from the agents.
 
-The packages are layers: `settings` at the bottom; `services`, `rules` and `sessions` above it; `sources` above those; the `board` package on top, and only `server.py` imports it. A module imports from its own package and the layers below; `tests/test_layers.py` fails on any other import. A part of the config that another module owns (the attention rules, the task picker's groups, the mail section and its old rules, the old lists' forms) registers its check (`@confgate.check`) or conversion (`@confgate.conversion`) with `settings/confgate.py`, the way feeds register with `feed.register`, so the config gate knows none of them.
+The packages are layers: `settings` at the bottom; `services`, `rules` and `sessions` above it; `sources` and `agents` above those; the `board` package on top, and only `server.py` imports it. A module imports from its own package and the layers below; `tests/test_layers.py` fails on any other import. A part of the config that another module owns (the attention rules, the task picker's groups, the mail section and its old rules, the old lists' forms) registers its check (`@confgate.check`) or conversion (`@confgate.conversion`) with `settings/confgate.py`, the way feeds register with `feed.register`, so the config gate knows none of them.
 
 | Module | Job |
 |---|---|

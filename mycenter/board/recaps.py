@@ -214,7 +214,7 @@ def _recap(todo, model, ask=None, purpose="recaps"):
     lang = {"ru": "Russian", "id": "Indonesian", "el": "Greek"}.get(i18n.lang_of(config.get().get("language")), "English")
     batch = [({**a, "text": tail(a["path"])}, _cache.get(sid)) for sid, a in todo]
     try:
-        answer, _cost = modelgate.call(ask or functools.partial(connections.claude.ask, purpose=purpose), prompt(batch, lang), model, TIMEOUT, own_settings=False)
+        answer, _cost = modelgate.call(ask or functools.partial(connections.helper.ask, purpose=purpose), prompt(batch, lang), model, TIMEOUT, own_settings=False)
         m = re.search(r"\{.*\}", answer, re.S)
         got = {int(x["id"]): x for x in json.loads(m.group(0) if m else "{}").get("items") or []
                if isinstance(x, dict) and str(x.get("id", "")).isdigit()}
@@ -275,7 +275,7 @@ def for_close(s, path, ask=None):
     if not steps and not text:
         return None
     try:
-        answer, _cost = modelgate.call(ask or functools.partial(connections.claude.ask, purpose="close_note"),  # CFG-16: its own row in Usage
+        answer, _cost = modelgate.call(ask or functools.partial(connections.helper.ask, purpose="close_note"),  # CFG-16: its own row in Usage
             close_prompt(e.get("first_prompt") or "", steps, text, lang), model, TIMEOUT, own_settings=False)
         m = re.search(r"\{.*\}", answer, re.S)
         got = json.loads(m.group(0) if m else "{}")

@@ -1,4 +1,5 @@
 """What the page does to a session: resume, close, its name and model, a handoff, snooze, links, hiding."""
+from .. import agents
 import datetime, os, queue, re, threading, time
 from ..sessions import actions, handoff, places, workspace
 from ..settings import config, i18n
@@ -20,9 +21,9 @@ def resume_session(sid, fork=False, keep_model=False, restore=None):
     name = (title + " (fork)") if (fork and title) else (title if title != e.title else None)
     model = e.model if keep_model and (e.model or "").startswith("claude-") else None  # not "<synthetic>" and the like
     shown = title or e.ai_title
-    if actions.in_app() and not fork and shown and shown != e.title and not base.find_live(sid):
+    if agents.default().in_app() and not fork and shown and shown != e.title and not base.find_live(sid):
         actions.set_transcript_title(e.path, sid, shown)  # the app names an imported session by its custom title only
-    actions.launch(e.cwd, name=name, resume=sid, fork=fork, model=model, effort=e.effort if keep_model else None)
+    agents.default().launch(e.cwd, name=name, resume=sid, fork=fork, model=model, effort=e.effort if keep_model else None)
 
 
 _notes, _notes_lock = {}, threading.Lock()  # S-17: sid -> the note being written for its close dialog
@@ -77,8 +78,7 @@ def _note_later(sid, s):
 
 def close_in_app(sid):
     """S-20: a session in the Claude app leaves the board; the app keeps it (the board can't close it there)."""
-    from ..sessions import appstore
-    appstore.forget(sid)
+    agents.default().leave(sid)
     return "ok: app"
 
 
@@ -206,7 +206,7 @@ def new_session(b):
     """A new session with an optional name and first message: in a folder of the user's, or in a new place named after
     the session and the date (S-4, S-11)."""
     cwd = places.make(key=b.get("key") or None, name=(b.get("name") or "").strip() or "session") if b.get("place") else b["cwd"]
-    sid = actions.launch(cwd, name=(b.get("name") or "").strip() or None,
+    sid = agents.default().launch(cwd, name=(b.get("name") or "").strip() or None,
                          prompt=(b.get("prompt") or "").strip() or None,
                          color=actions.pick_color(base.used_colors()))
     return {"sid": sid}
@@ -236,7 +236,7 @@ def props(b):
             return {"queued": [], "result": "ok"}
         raise i18n.UserError("not_live")
     if cmds:
-        actions.queue_commands(b["sid"], cmds)
+        agents.default().send(b["sid"], cmds)
     return {"queued": cmds}
 
 

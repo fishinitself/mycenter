@@ -1,7 +1,8 @@
 """The background threads: the indexer, the front tab, queued commands, early polls after a session's work, the
 housekeeping of places."""
+from .. import agents
 import datetime, sys, time, traceback
-from ..sessions import actions, core, places, workspace
+from ..sessions import actions, places, workspace
 from ..settings import config
 from ..sources import lists, prs
 from . import base, power, sessionops
@@ -25,7 +26,7 @@ def _epoch(ts):
 
 def activity():
     """(the live sessions' directories, {a session's directory: when it was last active}) for the housekeeping."""
-    live = [(s.get("entry") or {}).get("cwd") for s in core.live_sessions(base.INDEX)]
+    live = [(s.get("entry") or {}).get("cwd") for s in agents.live_sessions(base.INDEX)]
     with base.INDEX.lock:
         last = {e.cwd: _epoch(e.last_ts) for e in base.INDEX.entries.values() if e.cwd and e.last_ts}
     return live, last
@@ -66,7 +67,7 @@ def applier():
     """Types queued slash commands (rename, color, model, effort, compact) into sessions once they are idle."""
     while True:
         try:
-            live = {s["entry"].get("id"): s for s in core.live_sessions(base.INDEX)}
+            live = {s["entry"].get("id"): s for s in agents.live_sessions(base.INDEX)}
             actions.strand_gone(live)  # S-15: tasks queued for a session that went away are not typed into it later
             sessionops.watch_gone(live)  # S-18: a session closed outside the board gets its note
             if actions.pending():

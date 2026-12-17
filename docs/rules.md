@@ -758,6 +758,26 @@ MAIL-5. A mail is an object like the others on the strip: its menu opens it in t
 MAIL-6. There are no mail lists, mail rules, folders, labels or mail searches on the board, and no count of unread
         mail: what is not a candidate is not on the board.
 
+## Agents
+
+The board is for coding agents, not one: Claude Code first, Codex next (#247).
+
+AG-1. The board works with its agents' sessions through one layer (`mycenter/agents`): a registry of agents, each a
+      provider that gives the same things (its live sessions, start, resume and fork, give a live session a text, take
+      a desktop app's session off the board, wait for a desktop app to show one). Every session the board shows says
+      whose it is (`agent`). Claude Code is the first provider: its sessions come from Claude Code's session registry
+      and transcripts, and the board does for them what it did before the layer (#261).
+AG-2. Three things are kept apart: the agent that does the work (Claude, Codex), its host (a terminal tab, its desktop
+      app, the board's own server) and the helper model that writes the recaps, the Radar's checks, the hand-offs and
+      the lists' queries. Working in one agent does not mean the helper is the same provider; text goes from one
+      provider to another only when the user chose so (SEC-4, SEC-16, TEAMS-7).
+AG-3. What the board offers for a session depends on its agent and its host: focus, new, resume, fork, send a text,
+      send it for the end of the turn, close, take off the board, rename, color, compact, model. A provider says which
+      of these a host allows; one it does not allow is not offered, and an agent that can do more keeps it.
+AG-4. Nothing outside the layer and the sessions' own code calls an agent's own mechanics (its session registry, its
+      launch and resume, its queue, its desktop app's store, its command line for the helper): a new agent is one more
+      provider, not changes all over the board.
+
 ## Session cards
 
 A card shows one session on the board: a live one in the grid, a closed one in the archive. This section says what a

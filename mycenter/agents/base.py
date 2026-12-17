@@ -1,0 +1,53 @@
+"""AG-2, AG-3 (#261): what every agent gives the board. Three things are kept apart: the agent (Claude, Codex) that does
+the work, its host (a terminal tab, its desktop app, the board's own server) and the helper model that writes recaps,
+checks and hand-offs (services/connections.helper). What an agent can do depends on its host: the board offers an
+action only where the session's agent and host can do it (CAPABILITIES)."""
+import abc
+
+# AG-3: the actions the board may offer for a session
+CAPABILITIES = frozenset({
+    "focus",       # bring the session forward (its tab, its app)
+    "new",         # start a new session
+    "resume",      # open a closed session again
+    "fork",        # a new session from a session's conversation
+    "send",        # give a live session a text (typed when it is idle, or queued by the agent itself)
+    "send_later",  # the text waits for the end of the session's turn (a desktop app's hook)
+    "close",       # end the session (close its tab)
+    "leave",       # take it off the board, the agent keeps it (a desktop app's session)
+    "rename",      # name the session
+    "color",       # color the session
+    "compact",     # compact its conversation
+    "model",       # change its model and effort
+})
+
+
+class Agent(abc.ABC):
+    name = ""   # the id the board stores ("claude")
+    label = ""  # its name on the page ("Claude")
+
+    @abc.abstractmethod
+    def live_sessions(self, index):
+        """The agent's live sessions, as the board shows them: {entry, pid, tty, host, status, ...}."""
+
+    @abc.abstractmethod
+    def capabilities(self, host):
+        """AG-3: the actions (CAPABILITIES) a session of this agent on that host allows."""
+
+    @abc.abstractmethod
+    def launch(self, cwd, name=None, prompt=None, resume=None, fork=False, session_id=None, model=None, effort=None, color=None):
+        """Start a session (or resume / fork one); its id, or None when the host does not tell it (a desktop app)."""
+
+    @abc.abstractmethod
+    def send(self, sid, texts):
+        """Give a live session texts, one after the other, when it can take them."""
+
+    def in_app(self):
+        """New and resumed sessions open in the agent's desktop app, not a terminal tab."""
+        return False
+
+    def wait_open(self, sid, since, timeout=20):
+        """The desktop app shows the session (opened by a link at `since`): True, or False after timeout."""
+        return True
+
+    def leave(self, sid):
+        """Take a desktop app's session off the board; the app keeps it."""

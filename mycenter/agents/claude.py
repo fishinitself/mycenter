@@ -1,0 +1,36 @@
+"""AG-1 (#261): Claude Code as the board's agent. Its sessions come from Claude Code's session registry and transcripts
+(sessions/core), start and resume through `claude` in a terminal tab or the Claude app (sessions/actions), and the
+Claude app's own store (sessions/appstore). Everything here calls those modules at call time, so the board behaves
+exactly as before the layer."""
+from ..sessions import actions, appstore, core
+from .base import Agent
+
+_TERM = frozenset({"focus", "new", "resume", "fork", "send", "close", "rename", "color", "compact", "model"})
+_APP = frozenset({"focus", "new", "resume", "send_later", "leave"})  # S-20: nothing can be typed into an app session
+_OTHER = frozenset({"resume", "fork"})  # an IDE's session: no tab the board can reach
+
+
+class Claude(Agent):
+    name, label = "claude", "Claude"
+
+    def live_sessions(self, index):
+        return core.live_sessions(index)
+
+    def capabilities(self, host):
+        return _TERM if host == "term" else _APP if host == "app" else _OTHER
+
+    def launch(self, cwd, name=None, prompt=None, resume=None, fork=False, session_id=None, model=None, effort=None, color=None):
+        return actions.launch(cwd, name=name, prompt=prompt, resume=resume, fork=fork, session_id=session_id, model=model,
+                              effort=effort, color=color)
+
+    def send(self, sid, texts):
+        actions.queue_commands(sid, texts)
+
+    def in_app(self):
+        return actions.in_app()
+
+    def wait_open(self, sid, since, timeout=20):
+        return appstore.wait_open(sid, since, timeout=timeout)
+
+    def leave(self, sid):
+        appstore.forget(sid)

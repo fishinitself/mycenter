@@ -60,7 +60,7 @@ that check them ("PR-5: …"); a rule without a test is listed in `tests/test_sp
 a rule with neither. To break a rule, change the rule and its test in the same PR, after the user agrees; never work
 around a test.
 
-- **Layers.** `mycenter/` is five packages and the `board` package above them. A module imports from its own package
+- **Layers.** `mycenter/` is six packages and the `board` package above them. A module imports from its own package
   and from what its line allows; nothing imports the board or `server.py` (`tests/test_layers.py`, `MAY`):
 
   ```
@@ -68,7 +68,9 @@ around a test.
   board/      what the page does      → every package
   sources/    feeds: issues, PRs, mail, calendar, Slack, Linear, lists, tasks
                                       → rules, services, settings
-  sessions/   Claude sessions, terminals, worktrees
+  agents/     the agents (Claude, then Codex), one provider each
+                                      → sessions, services, settings
+  sessions/   Claude Code sessions, terminals, worktrees
                                       → services, settings
   rules/      decisions               → settings
   services/   connections to services → settings
@@ -86,6 +88,10 @@ around a test.
   `repos` (clones, worktrees, directories), `power`, `watch` (the background threads), `configure` (the settings).
   A function has one name: modules call each other as `views.pr_view()`, the package re-exports nothing, and a test
   patches the module that owns the name (`test_layers.Layers`).
+- **The board reaches sessions through `mycenter/agents`** (AG-1..AG-4): `agents.live_sessions`, `agents.default()`
+  / `agents.of(session)` and their `launch`, `send`, `in_app`, `wait_open`, `leave`, `capabilities`. Only the agents'
+  providers and `sessions/` call Claude Code's own mechanics (`tests/test_agents.py`); the helper model is
+  `connections.helper`.
 - **Only `services/` calls a service:** HTTP, IMAP, the `gh` and `teamcity` CLIs, `claude -p` (`tests/test_sources.py`,
   `OneClient`). No function only passes a call on to a connection: call the connection.
 - **Objects are found through `sources/objects.py`:** issues of Jira, GitHub and Linear in one form, the PR searches
