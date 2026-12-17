@@ -119,6 +119,7 @@ DEFAULTS = {
     "quiet_days": 3,               # M-11: a live session silent this long no longer carries its objects; 0 = never
     "autostart": True,             # the Claude Code plugin starts the board with a session when it is not running
     "update_check": True,          # CFG-18: once a day, read the plugin's version on GitHub and offer the update
+    "codex": {"on": False, "live_hours": 8},  # CX-1: Codex's sessions on the board; a desktop thread is live this long after its last turn
     "open_in": "iterm",            # where new and reopened sessions open (the places: reference.json)
     "tab_color": True,             # color the iTerm2 tab like the session (false to switch off)
     "tab_colors": {},              # optional RGB overrides: {"red": [214, 69, 47], ...}

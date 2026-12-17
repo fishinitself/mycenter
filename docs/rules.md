@@ -778,6 +778,35 @@ AG-4. Nothing outside the layer and the sessions' own code calls an agent's own 
       launch and resume, its queue, its desktop app's store, its command line for the helper): a new agent is one more
       provider, not changes all over the board.
 
+## Codex
+
+Codex is the board's second agent (#247): its command line and its desktop app (in ChatGPT.app). For now the board
+shows its sessions and goes to them; sending, new and resumed sessions come next.
+
+CX-1. Codex's sessions are on the board when the user turns them on (`codex.on`, Settings, Sessions) and the `codex`
+      command is there; off by default. Each card says it is Codex's.
+CX-2. The board learns Codex's threads from Codex's app-server, the protocol its own apps use, read only (`thread/list`).
+      When the daemon of Codex's command line runs, the board asks it: it holds the command line's threads, so it says
+      which one works, waits for an approval or waits for an answer. The board never starts that daemon; without it,
+      a `codex app-server` of the board's own answers from the same store, with no live status.
+CX-3. The board's own Codex threads (its client name starts with "mycenter") and the threads of Codex's subagents are
+      not sessions of the user's: they are not on the board.
+CX-4. What a card shows of a Codex session comes from the thread's history (its rollout file), read like a Claude
+      transcript: the dialogue, the last answer, the issue keys, the tool call that waits for its result; the text
+      Codex adds for itself (its context and instructions) is not the user's words. A long history is read from its
+      tail, then only what is new.
+CX-5. A thread that is not the daemon's (the desktop app holds its own) works while its history has a started turn
+      with no end and was written in the last 30 minutes; else it is done. From outside, an approval the desktop app
+      waits for looks like a running command: such a session shows as working, and the user sees the wait in Codex.
+CX-6. A command line session is on the board while its terminal runs `codex` in its folder (`-C`, else the process's;
+      a `codex resume <id>` its own thread; else the newest thread of the folder takes the newest terminal), and the card goes to that tab. A thread of the desktop app is on the board
+      while it works and for `codex.live_hours` (8) hours after its last turn; going to it opens it in the app
+      (`codex://threads/<id>`).
+CX-7. Until sending comes, the board offers nothing it cannot do for a Codex session: no reply button, and asking it
+      to send, rename or close says Codex cannot do it from the board yet. Its conversations never go to the helper
+      model: no recap, no close note, no hand-off (AG-2). The board's tools for the user's sessions (what waits, who
+      works on a key) list Codex's sessions as they list Claude's, with their last words: the user's own session asked.
+
 ## Session cards
 
 A card shows one session on the board: a live one in the grid, a closed one in the archive. This section says what a
@@ -1496,6 +1525,8 @@ DEMO-12. The demo answers as the real systems do, and that is checked, not belie
         before a release, apart from the checks of a pull request, and a difference fails that run, not a merge.
         GitHub Actions are recorded in a sandbox repository of the author's (its owner recorded as "you") and only by
         hand: the workflow's token cannot push, dispatch or approve there.
+DEMO-13. The demo's world has Codex in it (CX-1): threads of Codex's desktop app from the scenario ("codex"), their
+        rollouts in the world's Codex home, and a stand-in `codex app-server` that lists them; Codex is on in its config.
 
 ## Gaps
 

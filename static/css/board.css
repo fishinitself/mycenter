@@ -574,6 +574,7 @@ dialog.props-dlg { width: min(760px, calc(100vw - 32px)); }
 .props-dlg.noterm .termonly, .props-dlg:not(.noterm) .apponly { display: none; }
 .props-dlg .s-app { display: flex; gap: 10px; align-items: flex-start; margin: 4px 0 0; color: var(--muted); line-height: 1.45; }
 .apptag { color: var(--muted); display: inline-flex; align-items: center; }
+.agenttag { font-size: 10px; color: var(--muted); border: 1px solid var(--line); border-radius: 3px; padding: 0 3px; }
 .appneeds { color: inherit; text-decoration: none; } .appneeds:hover { color: var(--fg); text-decoration: underline; }
 .appneeds .ic { vertical-align: -2px; }
 .props-dlg h3 { margin: 0 0 4px; }

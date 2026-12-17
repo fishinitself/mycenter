@@ -3,11 +3,12 @@ board reaches an agent's sessions only through this layer (AG-4), so a second ag
 not changes all over the board. Claude is the only provider for now."""
 from .base import Agent, CAPABILITIES
 from .claude import Claude
+from .codex import Codex
 
-claude = Claude()
-AGENTS: dict[str, Agent] = {a.name: a for a in (claude,)}
+claude, codex = Claude(), Codex()
+AGENTS: dict[str, Agent] = {a.name: a for a in (claude, codex)}
 
-__all__ = ["Agent", "CAPABILITIES", "AGENTS", "claude", "default", "get", "of", "live_sessions"]
+__all__ = ["Agent", "CAPABILITIES", "AGENTS", "claude", "codex", "default", "get", "of", "live_sessions"]
 
 
 def default():

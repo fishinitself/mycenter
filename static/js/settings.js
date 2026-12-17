@@ -102,7 +102,9 @@ const SCHEMA = [
     W("", "fRadarPlace", "note"),
     ...["answer", "review", "mypr", "message", "meeting", "build"].map(a => W("radar.place." + a, "rsAct_" + a, "select", {half: true,
       options: [["", "pTop"], ["off", "pOff"]]}))]},
-  {tab: "sessions", grp: "base", fields: [W("", "", "sessions")]},
+  {tab: "sessions", grp: "base", fields: [W("", "", "sessions"),
+    W("codex.on", "fCodexOn", "bool", {hint: "h_codexOn"}),  // CX-1
+    W("codex.live_hours", "fCodexHours", "number", {hint: "h_codexHours", half: true, narrow: true, ph: 8})]},
   {tab: "usage", grp: "feat", fields: [W("", "", "usage")]},  // CFG-16
   {tab: "json", grp: "raw", fields: []},
 ];

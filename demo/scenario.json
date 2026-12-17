@@ -4154,5 +4154,9 @@
         {"id": 404, "number": 84, "workflow": "build.yml", "branch": "main", "conclusion": "success", "actor": "leo", "at": "-5h", "title": "Merge PAY-401"}
       ]
     }
-  }
+  },
+ "codex": [
+  {"id": "01a2c0de-0000-7000-8000-000000000101", "name": "Flaky checkout test", "repo": "payments-api", "branch": "main", "state": "idle", "started": "-1h40m", "turns": [{"at": "-1h40m", "you": "The checkout e2e test fails one run in five on CI. Find out why."}, {"at": "-1h05m", "agent": "It is a race: the test reads the order before the webhook has stored it. Waiting for the webhook's event instead of sleeping fixes it; 50 runs in a row pass. Shall I open a PR?"}]},
+  {"id": "01a2c0de-0000-7000-8000-000000000102", "name": "Upgrade the HTTP client", "repo": "payments-api", "branch": "http-client-6", "state": "busy", "started": "-25m", "turns": [{"at": "-25m", "you": "Move us to the new major version of the HTTP client and fix what breaks."}, {"at": "-3m", "agent": "Two call sites used the removed retry option; I am rewriting them and running the tests."}]}
+ ]
 }

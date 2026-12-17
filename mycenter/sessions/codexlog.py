@@ -1,0 +1,170 @@
+"""CX-4 (#263): what the board reads from a Codex thread's history (its rollout file): the dialogue, the last answer,
+whether a turn runs, the tool call that waits for its result. Read incrementally, like Claude's transcripts (core.Index):
+the head once (where it started, the first words), then only the new bytes; a long history from its tail."""
+import json, os, subprocess, sys, threading, time
+from datetime import datetime
+
+from . import core
+
+HEAD = 64 * 1024        # the start: the thread's meta and its first words
+TAIL = 1024 * 1024      # a long history is read from here on the first look
+TURN_STALE = 30 * 60    # CX-5: a turn with no write for this long ended without saying so (a crash)
+
+
+def _ts(rec):
+    try:
+        return datetime.fromisoformat(rec["timestamp"].replace("Z", "+00:00")).timestamp()
+    except (KeyError, ValueError, AttributeError):
+        return None
+
+
+def _text(content, kind):
+    return "\n".join(c.get("text") or "" for c in content or [] if isinstance(c, dict) and c.get("type") == kind).strip()
+
+
+class Log:
+    """The entries of the Codex threads the board looked at, by thread id; nothing is kept on disk."""
+
+    def __init__(self):
+        self.entries: dict = {}
+        self.state: dict = {}  # id -> {"in_turn", "calls": {call_id: name}, "originator", "parent"}
+        self.lock = threading.Lock()
+
+    def update(self, sid, path, rx=None):
+        """The entry of one thread, brought up to date with its rollout file; None when there is none."""
+        try:
+            st = os.stat(path)
+        except (OSError, TypeError):
+            return None
+        e = self.entries.get(sid)
+        if e and e.size == st.st_size and e.mtime == st.st_mtime and e.path == path:
+            return e
+        rx = rx or core.key_re()
+        if not e or e.path != path or st.st_size < (e.offset or 0):
+            e = core.Entry(id=sid, path=path)
+            self.state[sid] = {"in_turn": False, "calls": {}, "originator": None, "parent": None}
+            with open(path, "rb") as f:
+                head = f.read(HEAD)
+            first = head[: head.rfind(b"\n") + 1] if st.st_size > HEAD else head
+            for line in first.splitlines():
+                self._feed(e, line, rx, head_only=True)
+            e.offset = max(0, st.st_size - TAIL) if st.st_size > TAIL else 0
+            if e.offset:  # start the tail at a line
+                with open(path, "rb") as f:
+                    f.seek(e.offset)
+                    skip = f.readline()
+                e.offset += len(skip)
+        with open(path, "rb") as f:
+            f.seek(e.offset)
+            data = f.read()
+        end = data.rfind(b"\n")
+        if end >= 0:
+            for line in data[: end + 1].splitlines():
+                self._feed(e, line, rx)
+            e.offset += end + 1
+        e.size, e.mtime = st.st_size, st.st_mtime
+        with self.lock:
+            self.entries[sid] = e
+        return e
+
+    def _feed(self, e, line, rx, head_only=False):
+        try:
+            rec = json.loads(line)
+        except ValueError:
+            return
+        if not isinstance(rec, dict):
+            return
+        s, pl, ts = self.state[e.id], rec.get("payload") or {}, _ts(rec)
+        kind, sub = rec.get("type"), pl.get("type")
+        if kind == "session_meta":
+            e.cwd = e.cwd or pl.get("cwd")
+            e.started_ts = e.started_ts or ts
+            s["originator"], s["parent"] = pl.get("originator"), pl.get("parent_thread_id")
+            e.branch = e.branch or (pl.get("git") or {}).get("branch")
+            return
+        if kind == "turn_context":
+            e.model, e.effort = pl.get("model") or e.model, pl.get("effort") or e.effort
+            return
+        if kind == "response_item" and sub == "message":
+            role = pl.get("role")
+            if role == "user":
+                text = _text(pl.get("content"), "input_text")
+                if not text or text.startswith("<"):  # the context Codex adds (<environment_context>, instructions)
+                    return
+                e.first_prompt = e.first_prompt or text[:300]
+                if head_only:
+                    return
+                e.last_prompt, e.last_prompt_ts, e.n_prompts = text, ts, (e.n_prompts or 0) + 1
+                e._add_keys(text, rx)
+                e._turn("you", text, ts)
+            elif role == "assistant" and not head_only:
+                text = _text(pl.get("content"), "output_text")
+                if text:
+                    e.last_text, e.last_text_ts = text, ts
+                    e._add_keys(text, rx)
+                    e._turn("claude", text, ts)  # the agent's words; the card calls them the agent's
+        elif head_only:
+            return
+        elif kind == "response_item" and sub in ("custom_tool_call", "function_call"):
+            s["calls"][pl.get("call_id")] = pl.get("name")
+            e.pending_tool = pl.get("name")
+        elif kind == "response_item" and sub in ("custom_tool_call_output", "function_call_output"):
+            s["calls"].pop(pl.get("call_id"), None)
+            e.pending_tool = next(reversed(s["calls"].values()), None) if s["calls"] else None
+        elif kind == "event_msg" and sub == "task_started":
+            s["in_turn"] = True
+        elif kind == "event_msg" and sub in ("task_complete", "turn_aborted"):
+            s["in_turn"], s["calls"], e.pending_tool = False, {}, None
+            if pl.get("last_agent_message"):
+                e.last_text, e.last_text_ts = pl["last_agent_message"], ts
+        if ts:
+            e.last_ts = ts
+
+    def in_turn(self, sid, now=None):
+        """CX-5: a turn runs: it started and did not end, and the file was written lately."""
+        e, s = self.entries.get(sid), self.state.get(sid) or {}
+        return bool(e and s.get("in_turn") and (now or time.time()) - (e.mtime or 0) < TURN_STALE)
+
+    def meta(self, sid):
+        return self.state.get(sid) or {}
+
+
+LOG = Log()
+
+
+def cli_ttys():
+    """CX-6: the terminals of Codex's command line sessions: [(pid, tty, cwd, started)], the desktop app's own
+    processes and app-servers left out. macOS and Linux; nothing on Windows."""
+    if os.name == "nt":
+        return []
+    try:
+        out = subprocess.run(["ps", "-axo", "pid=,tty=,etime=,command="], capture_output=True, text=True, timeout=5).stdout
+    except (OSError, subprocess.SubprocessError):
+        return []
+    found = []
+    for line in out.splitlines():
+        parts = line.split(None, 3)
+        if len(parts) < 4 or parts[1] in ("??", "?", "-"):
+            continue
+        cmd = parts[3]
+        exe = cmd.split()[0]
+        if os.path.basename(exe) != "codex" or " app-server" in cmd or " exec" in cmd:
+            continue
+        found.append((int(parts[0]), "/dev/" + parts[1] if not parts[1].startswith("/") else parts[1], cmd, core._etime(parts[2])))
+    out_ = []
+    for pid, tty, cmd, age in found:
+        out_.append((pid, tty, _cwd(pid), time.time() - age if age is not None else None, cmd))
+    return out_
+
+
+def _cwd(pid):
+    if sys.platform.startswith("linux"):
+        try:
+            return os.readlink(f"/proc/{pid}/cwd")
+        except OSError:
+            return None
+    try:
+        out = subprocess.run(["lsof", "-a", "-p", str(pid), "-d", "cwd", "-Fn"], capture_output=True, text=True, timeout=5).stdout
+    except (OSError, subprocess.SubprocessError):
+        return None
+    return next((x[1:] for x in out.splitlines() if x.startswith("n")), None)

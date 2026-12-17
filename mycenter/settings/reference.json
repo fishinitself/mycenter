@@ -108,6 +108,20 @@
    "hint": "h_time",
    "text": "The workday as [start, end], e.g. [\"09:00\", \"18:00\"]: the day strip and the free windows."
   },
+  "codex": {
+   "tab": "sessions",
+   "readme": true
+  },
+  "codex.live_hours": {
+   "tab": "sessions",
+   "label": "fCodexHours",
+   "hint": "h_codexHours"
+  },
+  "codex.on": {
+   "tab": "sessions",
+   "label": "fCodexOn",
+   "hint": "h_codexOn"
+  },
   "colors": {
    "tab": "sessions",
    "readme": true

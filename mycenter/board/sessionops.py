@@ -67,6 +67,8 @@ def close_note(b):
     s = base.find_live(b["sid"])
     if not s:
         raise i18n.UserError("not_running")
+    if not agents.of(s).helper_reads:  # AG-2: another agent's conversation does not go to the helper model
+        return {}
     return _note_job(b["sid"], s)["note"] or {}
 
 
@@ -88,6 +90,7 @@ def close_session(b):
     s = base.find_live(b["sid"])
     if not s:
         raise i18n.UserError("not_running")
+    base.require(s, "close", "leave")  # AG-3, CX-7
     app = not s.get("tty") and s.get("host") == "app"  # S-20: the app keeps it; the board forgets it
     if not s.get("tty") and not app:
         raise i18n.UserError("no_terminal")
@@ -226,6 +229,10 @@ def props(b):
             vals[k] = v
     want = bool(name or vals or b.get("compact"))
     lv = base.find_live(b["sid"])
+    asked = ({"rename"} if name else set()) | {"model" if k in ("model", "effort") else k for k in vals} | ({"compact"} if b.get("compact") else set())
+    if lv and asked:
+        for cap in sorted(asked):
+            base.require(lv, cap)  # AG-3, CX-7
     if lv and want and not lv.get("tty"):  # commands are typed into a terminal tab
         raise i18n.UserError("no_terminal")
     if not lv:

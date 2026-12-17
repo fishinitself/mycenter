@@ -104,7 +104,7 @@ def tools(root, scenario, now, mock):
     with open(world, "w", encoding="utf-8") as f:
         json.dump({"scenario": os.path.abspath(scenario), "now": now, "mock": mock}, f)
     cli = os.path.join(os.path.dirname(os.path.abspath(__file__)), "demo_cli.py")
-    for name in ("gh", "teamcity", "claude"):  # claude: DEMO-4, the note on closing a session, from the scenario
+    for name in ("gh", "teamcity", "claude", "codex"):  # claude: DEMO-4, the note on closing a session; codex: DEMO-13
         path = os.path.join(root, "bin", name)
         with open(path, "w", encoding="utf-8") as f:
             f.write(f'#!/bin/sh\nMYCENTER_DEMO_WORLD="{world}" exec "{sys.executable}" "{cli}" {name} "$@"\n')
@@ -158,15 +158,47 @@ def build(root, pids, scenario=SCENARIO, now=None, home=None, mock=""):
             for e in reversed(s.get("earlier", [])):
                 feed.append({"sid": s["id"], "name": s["name"], "at": when(e["at"], now), "task": rc["task"], "done": e["done"], "next": ""})
             feed.append({"sid": s["id"], "name": s["name"], "at": at, **{k: rc[k] for k in ("task", "done", "next")}})
+    if sc.get("codex") and mock:
+        codex_world(root, sc, home, now)
     with open(os.path.join(data, "recaps.json"), "w", encoding="utf-8") as f:
         json.dump({"last": last, "feed": sorted(feed, key=lambda x: x["at"])}, f, ensure_ascii=False)
     cfg = {"language": "en", "theme": "aurora", "autostart": False, "radar": {"check": False, "recaps": True, "model": "haiku"},
-           "github": None, **(sources(mock, sc, root) if mock else {})}  # DEMO-7: without its own gh, none (gh reads the user's GitHub)
+           "github": None, **(sources(mock, sc, root) if mock else {}), **({"codex": {"on": True}} if sc.get("codex") and mock else {})}  # DEMO-7: without its own gh, none (gh reads the user's GitHub)
     with open(os.path.join(data, "config.json"), "w", encoding="utf-8") as f:
         json.dump(cfg, f, indent=1)
     with open(os.path.join(root, ".mycenter-demo"), "w") as f:  # bin/demo removes only a directory with this mark
         f.write("the MY CENTER demo's world\n")
     return {"claude": claude, "data": data, "live": live}
+
+
+def codex_world(root, sc, home, now):
+    """DEMO-13: Codex's side of the world: root/codex (its home) with a rollout per thread of the scenario, and the
+    threads its stand-in app-server lists (root/codex/threads.json); all of them threads of its desktop app."""
+    base = os.path.join(root, "codex", "sessions", "demo")
+    os.makedirs(base, exist_ok=True)
+    threads = []
+    for t in sc["codex"]:
+        cwd = os.path.join(home, sc.get("home", "work"), t.get("repo") or "project")
+        start, path = when(t["started"], now), os.path.join(base, f"rollout-demo-{t['id']}.jsonl")
+        iso = lambda x: time.strftime("%Y-%m-%dT%H:%M:%S.000Z", time.gmtime(x))  # noqa: E731
+        recs = [{"timestamp": iso(start), "type": "session_meta", "payload": {"id": t["id"], "cwd": cwd, "originator": "Codex Desktop"}}]
+        for turn in t["turns"]:
+            at = when(turn["at"], now)
+            if "you" in turn:
+                recs += [{"timestamp": iso(at), "type": "event_msg", "payload": {"type": "task_started"}},
+                         {"timestamp": iso(at), "type": "response_item", "payload": {"type": "message", "role": "user", "content": [{"type": "input_text", "text": turn["you"]}]}}]
+            else:
+                recs.append({"timestamp": iso(at), "type": "response_item", "payload": {"type": "message", "role": "assistant", "content": [{"type": "output_text", "text": turn["agent"]}]}})
+        if t.get("state") != "busy":
+            recs.append({"timestamp": iso(when(t["turns"][-1]["at"], now)), "type": "event_msg", "payload": {"type": "task_complete"}})
+        with open(path, "w", encoding="utf-8") as f:
+            f.write("\n".join(json.dumps(r, ensure_ascii=False) for r in recs) + "\n")
+        last = when(t["turns"][-1]["at"], now)
+        os.utime(path, (time.time(), time.time()))
+        threads.append({"id": t["id"], "name": t["name"], "cwd": cwd, "path": path, "originator": "Codex Desktop", "source": "vscode",
+                        "status": {"type": "notLoaded"}, "createdAt": int(start), "updatedAt": int(last), "gitInfo": {"branch": t.get("branch")}})
+    with open(os.path.join(root, "codex", "threads.json"), "w", encoding="utf-8") as f:
+        json.dump(sorted(threads, key=lambda x: -x["updatedAt"]), f)
 
 
 def stand_in():

@@ -71,7 +71,11 @@ class Demo(unittest.TestCase):
         self.assertEqual(lanes["PAY-412 Retry card payments on gateway timeouts"], "busy")
         self.assertEqual(lanes["PAY-405 Idempotency keys for refunds"], "me")
         self.assertEqual(lanes["OPS-77 Nightly reconciliation runs 40 min late"], "done")
-        self.assertEqual(len(self.state["recaps"]), len(self.state["live"]))
+        claude = [s for s in self.state["live"] if s.get("agent") == "claude"]
+        self.assertEqual(len(self.state["recaps"]), len(claude))
+        codex = {s["name"]: s for s in self.state["live"] if s.get("agent") == "codex"}  # DEMO-13, CX-7: no recap for them
+        self.assertEqual({k: s["lane"] for k, s in codex.items()}, {"Flaky checkout test": "me", "Upgrade the HTTP client": "busy"})
+        self.assertFalse({s["entry"]["id"] for s in codex.values()} & {r.get("sid") for r in self.state["recaps"]})
         self.assertTrue(all(s.get("tty") is None for s in self.state["live"]))  # DEMO-3: no terminal of the user's
 
     def test_radar(self):  # DEMO-6..DEMO-10, REC-7: every source but PRs on the top; a PR a session works on (mine, or one it reviews) in "In work"

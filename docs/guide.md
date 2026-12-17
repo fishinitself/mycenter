@@ -298,6 +298,22 @@ it), and **Retry** tries at once. After another error (the network) they wait a 
 - **Background tasks.** Background shells a session left running are listed on its card. Forgotten ones (older than 3 h) are highlighted.
 - **Markdown.** Texts are rendered as markdown by a small DOM-only renderer that never uses innerHTML.
 
+## Codex
+
+The board shows Codex's sessions too, next to Claude's, when **Settings → Sessions → Codex on the board** is on and
+the `codex` command is installed (the ChatGPT app has it inside: link it into your PATH). A card marked "Codex" is one
+of them (CX-1..CX-7):
+
+<img src="images/codex.png" width="420" alt="Two Codex cards from the demo, marked Codex, around a Claude card: one waits for an answer, one is working">
+
+- **Command line.** A session shows while its terminal runs `codex`; clicking it brings that tab forward. Its status
+  is live when Codex's own background service runs: working, waits for your approval, waits for your answer.
+- **Codex app.** A thread shows while it works and for 8 hours after its last turn (`codex.live_hours`); clicking it
+  opens the thread in the app. From outside, a thread waiting for an approval looks like it is working: the app shows
+  that wait.
+- **For now the board only reads Codex.** Sending, new and resumed Codex sessions come next. Codex conversations are
+  never sent to the board's helper model: Codex cards get no recap.
+
 ## Calendar
 
 - **Day strip.** Under the header: the workday, today's meetings (past ones faded, the current one highlighted, tentative or unanswered ones hatched), the "now" line, and free windows of 30 minutes or more.

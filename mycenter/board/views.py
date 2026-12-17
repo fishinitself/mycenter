@@ -209,7 +209,10 @@ def state():
     by_url = _prs_by_url()
     for s in all_live:
         lane, label = core.classify(s)
-        ended.append((s, lane == "busy"))  # REC-2: a session is recapped when its turn has ended
+        if s.get("agent", "claude") != "claude":  # AG-1: the page words the status with the agent's name
+            label = {**label, "agent": s["agent"]}
+        if agents.of(s).helper_reads:  # AG-2: another agent's conversation does not go to the helper model
+            ended.append((s, lane == "busy"))  # REC-2: a session is recapped when its turn has ended
         e = s["entry"]
         sid = e.get("id")
         sz = live_snooze(snooze.get(sid), e, now)

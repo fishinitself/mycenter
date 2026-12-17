@@ -24,6 +24,7 @@ CAPABILITIES = frozenset({
 class Agent(abc.ABC):
     name = ""   # the id the board stores ("claude")
     label = ""  # its name on the page ("Claude")
+    helper_reads = False  # AG-2: its conversations may go to the helper model (recaps, close notes, hand-offs)
 
     @abc.abstractmethod
     def live_sessions(self, index):
@@ -45,6 +46,11 @@ class Agent(abc.ABC):
         """AG-3, AG-4: rename, color, set the model or effort, compact a live session, in the agent's own way; the
         list of what was asked of it."""
         return []
+
+    def focus(self, session):
+        """Bring a live session forward: its terminal tab; "ok", or "notfound"."""
+        from ..sessions import actions
+        return actions.focus(session["tty"]) if session.get("tty") else "notfound"
 
     def in_app(self):
         """New and resumed sessions open in the agent's desktop app, not a terminal tab."""
