@@ -394,7 +394,7 @@ class Places(_PlacesBase):
         proj = self.repo("svc2")
         live = [{"entry": {"cwd": proj}}]
         with mock.patch.object(repos, "suggest_workspace", return_value={"clone": proj, "source": "pr", "pr": "u", "branch": "ABC-5"}), \
-             mock.patch.object(repos.core, "live_sessions", return_value=live):
+             mock.patch.object(core, "live_sessions", return_value=live):
             w = repos.where({"key": "ABC-5"})
             self.assertEqual((w["project"], w["source"], w["busy"], w["repo"], w["mode"]), (proj, "pr", 1, "svc2", "place"))
             self.assertEqual((w["place"], w["place_exists"]), (os.path.join(self.root, "ABC-5"), False))

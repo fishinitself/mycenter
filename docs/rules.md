@@ -758,6 +758,26 @@ MAIL-5. A mail is an object like the others on the strip: its menu opens it in t
 MAIL-6. There are no mail lists, mail rules, folders, labels or mail searches on the board, and no count of unread
         mail: what is not a candidate is not on the board.
 
+## Agents
+
+The board is for coding agents, not one: Claude Code first, Codex next (#247).
+
+AG-1. The board works with its agents' sessions through one layer (`mycenter/agents`): a registry of agents, each a
+      provider that gives the same things (its live sessions, start, resume and fork, give a live session a text, take
+      a desktop app's session off the board, wait for a desktop app to show one). Every session the board shows says
+      whose it is (`agent`). Claude Code is the first provider: its sessions come from Claude Code's session registry
+      and transcripts, and the board does for them what it did before the layer (#261).
+AG-2. Three things are kept apart: the agent that does the work (Claude, Codex), its host (a terminal tab, its desktop
+      app, the board's own server) and the helper model that writes the recaps, the Radar's checks, the hand-offs and
+      the lists' queries. Working in one agent does not mean the helper is the same provider; text goes from one
+      provider to another only when the user chose so (SEC-4, SEC-16, TEAMS-7).
+AG-3. What the board offers for a session depends on its agent and its host: focus, new, resume, fork, send a text,
+      send it for the end of the turn, close, take off the board, rename, color, compact, model. A provider says which
+      of these a host allows; one it does not allow is not offered, and an agent that can do more keeps it.
+AG-4. Nothing outside the layer and the sessions' own code calls an agent's own mechanics (its session registry, its
+      launch and resume, its queue, its desktop app's store, its command line for the helper): a new agent is one more
+      provider, not changes all over the board.
+
 ## Session cards
 
 A card shows one session on the board: a live one in the grid, a closed one in the archive. This section says what a
@@ -1487,3 +1507,4 @@ G1–G40 and G42 (the security rules, epic #207) are closed: the code does what 
 |---|------|-----|
 | G41 | CI-14 | TeamCity builds, GitHub Actions runs, GitLab CI pipelines, Jenkins builds and pull requests' checks (GitLab merge requests' too) are objects (CI-1..CI-13: `sources/ci`, `rules/builds.py`, the feed `builds`, approving from the row, playing a GitLab manual job, Fix it); GitHub reads only the default branch as shared (no `shared_branches` yet); Bitbucket's requests are recorded on the 8.19 LTS (#188; Bitbucket 10+ refuses Basic authentication: #226); still to do: the cards' chains as builds (CI-14) |
 | G43 | TEAMS-6, TEAMS-7 | Teams: the sign-in, its tokens and Check are done (TEAMS-1..5, #253); the chats and channels on the Radar, the Claude account check before any Teams text reaches the model (TEAMS-7) and sending (TEAMS-6) come next |
+| G44 | AG-1, AG-3 | The agent layer (#261): the page still decides its menus by `tty` and `host`; it moves onto the sessions' `caps` when a second agent comes (#247). The archive and the transcript index are Claude's: a closed session goes to the default agent; each provider gets its own index then. |

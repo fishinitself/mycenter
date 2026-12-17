@@ -1,4 +1,5 @@
 """Work for a session (W-1): Ask Claude into the session picked, a new session for an issue, a PR or a task."""
+from .. import agents
 import os, re, time
 from ..sessions import actions, fit, links, ops, places, workspace
 from ..services import issuekeys
@@ -24,8 +25,8 @@ def start_task(item, lang):
             cwd = repos.work_dir(key=slug, clone=d)
     if not cwd:
         return {"result": "choose_dir", "text": text, "name": name, "key": slug}
-    sid = actions.launch(cwd, name=name, prompt=text)
-    return {"result": "in_app", "text": text} if actions.in_app() else {"result": "created", "sid": sid}
+    sid = agents.default().launch(cwd, name=name, prompt=text)
+    return {"result": "in_app", "text": text} if agents.default().in_app() else {"result": "created", "sid": sid}
 
 
 def _also(also, place, main_clone, key, lang):
@@ -76,7 +77,7 @@ def create_issue_session(key, mode, cwd_in, extra, model, effort, lang, also=Non
         prompt += "\n\n" + more
     if (extra or "").strip():
         prompt += "\n\n" + extra.strip()
-    sid = actions.launch(cwd, name=actions.session_name(f"{issue['key']} {issue['summary']}"), prompt=prompt, model=model, effort=effort,
+    sid = agents.default().launch(cwd, name=actions.session_name(f"{issue['key']} {issue['summary']}"), prompt=prompt, model=model, effort=effort,
                          color=actions.pick_color(base.used_colors(), prefer=base.task_color(issue["key"])))
 
     def remember(st):
@@ -117,7 +118,7 @@ def ask_route(sessions, text, sid=None):
     if s and s["live"] and not s.get("tty"):  # in the Claude app: queued for its Stop hook, or the page copies the text
         return queue_for_app(s["sid"], text) or {"result": "in_app", "text": text, "app_id": s.get("app_id")}
     if s and s["live"]:
-        actions.queue_commands(s["sid"], [text])  # typed now if idle, else when it is
+        base.agent_of(s["sid"]).send(s["sid"], [text])  # typed now if idle, else when it is
         try:
             actions.focus(s["tty"])
         except Exception:
@@ -126,8 +127,9 @@ def ask_route(sessions, text, sid=None):
     if s:
         e = base.INDEX.entries.get(s["sid"])
         if e and e.cwd and os.path.isdir(e.cwd):
-            actions.launch(e.cwd, resume=s["sid"], prompt=text)
-            if actions.in_app():  # the app opens the session; the page copies the text to paste
+            a = base.agent_of(s["sid"])  # AG-1: a closed session: the default agent (the archive is Claude's)
+            a.launch(e.cwd, resume=s["sid"], prompt=text)
+            if a.in_app():  # the app opens the session; the page copies the text to paste
                 return {"result": "in_app", "text": text}
             return {"result": "resumed", "sid": s["sid"]}
     return None
@@ -183,8 +185,8 @@ def build_fix(item, lang, sid=None):
     if clone:
         host = (links.repo_of(clone) or {}).get("host")
         cwd = repos.work_dir(key=key, name=item.get("title"), clone=clone, branch=branch, host=host)
-        new = actions.launch(cwd, name=key or actions.session_name(item.get("title") or ""), prompt=text)
-        return {"result": "in_app", "text": text} if actions.in_app() else {"result": "created", "sid": new}
+        new = agents.default().launch(cwd, name=key or actions.session_name(item.get("title") or ""), prompt=text)
+        return {"result": "in_app", "text": text} if agents.default().in_app() else {"result": "created", "sid": new}
     return {"result": "choose_dir", "text": text, "name": actions.session_name(item.get("title") or ""), "key": None}
 
 
@@ -218,8 +220,8 @@ def feed_ask(b, lang):
         clone = repos.clone_of(item["repo"])
         if clone:
             cwd = repos.work_dir(key=(item.get("key") or "").replace("#", "-").replace("/", "-") or None, name=item.get("title"), clone=clone, host="gh")
-            sid = actions.launch(cwd, name=item.get("key"), prompt=text)
-            if actions.in_app():
+            sid = agents.default().launch(cwd, name=item.get("key"), prompt=text)
+            if agents.default().in_app():
                 return {"result": "in_app", "text": text}
             return {"result": "created", "sid": sid}
     return {"result": "choose_dir", "text": text, "name": actions.session_name(item.get("title") or ""), "key": item.get("key") if item.get("src") == "jira" else None}
@@ -316,7 +318,7 @@ def pr_session(b, lang):
     prefer = None
     for k in pr["keys"]:
         prefer = prefer or base.task_color(k)
-    sid = actions.launch(cwd, name=actions.session_name(f"{pr['repo']}#{pr['id']} {pr['title']}"), prompt=prompt,
+    sid = agents.default().launch(cwd, name=actions.session_name(f"{pr['repo']}#{pr['id']} {pr['title']}"), prompt=prompt,
                          color=actions.pick_color(base.used_colors(), prefer=prefer))
 
     def remember(st):
@@ -341,7 +343,7 @@ def queue_for_app(sid, text):
     next message)."""
     lv = base.find_live(sid)
     if lv and not lv.get("tty") and lv.get("status") in ("busy", "waiting") and sid in _stop_hook:
-        actions.queue_commands(sid, [text])
+        base.agent_of(sid).send(sid, [text])
         return {"result": "queued_app", "sid": sid}
     return None
 

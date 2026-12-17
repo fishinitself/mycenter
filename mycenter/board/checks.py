@@ -163,7 +163,7 @@ def run_once(ask=None):
         return 0
     lang = {"ru": "Russian", "id": "Indonesian", "el": "Greek"}.get(i18n.lang_of(config.get().get("language") or _state["lang"]), "English")
     try:
-        answer, cost = modelgate.call(ask or functools.partial(connections.claude.ask, purpose="radar_check"), prompt([a for _, a in todo], lang), model, TIMEOUT, own_settings=False)
+        answer, cost = modelgate.call(ask or functools.partial(connections.helper.ask, purpose="radar_check"), prompt([a for _, a in todo], lang), model, TIMEOUT, own_settings=False)
         m = re.search(r"\{.*\}", answer, re.S)
         got = {int(x["id"]): x for x in json.loads(m.group(0) if m else "{}").get("items") or []
                if isinstance(x, dict) and str(x.get("id", "")).isdigit()}

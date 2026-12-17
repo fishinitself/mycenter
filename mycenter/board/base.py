@@ -1,4 +1,5 @@
 """What every part of the board shares: the port, the sessions' index, a live session, colors, notes."""
+from .. import agents
 import os, re, time
 from ..sessions import actions, core, fit
 
@@ -26,7 +27,7 @@ def linked_keys(st):
 
 
 def used_colors():
-    return [s["entry"].get("color") for s in core.live_sessions(INDEX) if s["entry"].get("color")]
+    return [s["entry"].get("color") for s in agents.live_sessions(INDEX) if s["entry"].get("color")]
 
 
 def task_color(key):
@@ -55,10 +56,16 @@ def task_notes(key, but=None):
 
 
 def find_live(sid):
-    for s in core.live_sessions(INDEX):
+    for s in agents.live_sessions(INDEX):
         if s["entry"].get("id") == sid:
             return s
     return None
+
+
+def agent_of(sid):
+    """AG-1: the agent of a session by its id: a live one's own; a closed one (the archive is Claude's transcript index
+    for now) the default."""
+    return agents.of(find_live(sid) or {})
 
 
 def add_note(sid, text):

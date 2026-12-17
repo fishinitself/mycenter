@@ -1,6 +1,7 @@
 """Where an object's work is: clones, worktrees, the directory a session starts in."""
+from .. import agents
 import os, re, subprocess, time, urllib.parse
-from ..sessions import actions, core, fit, links, ops, places, workspace
+from ..sessions import actions, fit, links, ops, places, workspace
 from ..sources import prs
 from ..settings import i18n
 from ..services import connections
@@ -169,7 +170,7 @@ def issue_where(key, fresh=False):
 
 
 def _live_cwds():
-    return [(s.get("entry") or {}).get("cwd") for s in core.live_sessions(base.INDEX)]
+    return [(s.get("entry") or {}).get("cwd") for s in agents.live_sessions(base.INDEX)]
 
 
 def places_view():
@@ -213,7 +214,7 @@ def where(issue):
     clone = sg.get("clone")
     git = bool(clone and os.path.isdir(os.path.join(clone, ".git")))
     place = places.for_key(issue["key"])
-    live = [(s.get("entry") or {}).get("cwd") for s in core.live_sessions(base.INDEX)]
+    live = [(s.get("entry") or {}).get("cwd") for s in agents.live_sessions(base.INDEX)]
     legacy = bool(place and places.is_legacy(place))
     return {"project": clone, "source": sg.get("source"), "pr": sg.get("pr"), "busy": len(places.live_in(clone, live)) if clone else 0,
             "place": place or os.path.join(places.root(), places.name_for(issue["key"])), "place_exists": bool(place),

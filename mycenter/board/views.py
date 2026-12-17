@@ -1,4 +1,5 @@
 """What the page shows: the state, pull requests, mail, lists, tasks, the archive, the calendar."""
+from .. import agents
 import re, time
 from ..sessions import actions, core, fit, links, starting
 from ..rules import attention, find, turn
@@ -204,7 +205,7 @@ def state():
     links_by_sid, snooze, pend = base.linked_keys(st), st.get("snooze", {}), st.get("pending", {})
     hidden = st.get("hidden_refs", {})
     live, now, ended = [], time.time(), []
-    all_live = core.live_sessions(base.INDEX)
+    all_live = agents.live_sessions(base.INDEX)
     by_url = _prs_by_url()
     for s in all_live:
         lane, label = core.classify(s)
@@ -217,7 +218,8 @@ def state():
         cwd = e.get("cwd") or s["registry_cwd"]
         lk, mine = links.get(cwd, e.get("branch")), links_by_sid.get(sid, [])
         own = fit.own_sessions(sid, list(dict.fromkeys(mine + (e.get("keys") or []))), st, all_live, base.INDEX)
-        live.append({**s, "lane": lane, "label": label, "short": base._short(cwd), "links": lk, "quiet": fit.quiet(e.get("last_ts")),
+        live.append({**s, "caps": sorted(agents.of(s).capabilities(s.get("host"))),  # AG-3: what the page may offer
+                     "lane": lane, "label": label, "short": base._short(cwd), "links": lk, "quiet": fit.quiet(e.get("last_ts")),
                      "linked": mine, "snooze": sz, "pending": pend.get(sid, []), "stranded": st.get("stranded", {}).get(sid, []),
                      "config": configure.is_config_session(e, st),
                      "tree": _titled(fit.tree(fit.roles(sid, list(dict.fromkeys((e.get("wrote") or []) + (e.get("keys") or []))), mine, hidden.get(sid, []), own,
@@ -282,7 +284,7 @@ def archive(q, live_ids, limit=100, live=None, offset=0, counted=None):
 
 def archive_view(q, offset=0, limit=100):
     """The archive: past sessions, searched by q, without the live ones: a page of them and how many there are."""
-    live = core.live_sessions(base.INDEX)
+    live = agents.live_sessions(base.INDEX)
     counted: dict = {}
     items = archive(q, {s["entry"].get("id") for s in live}, limit=limit, live=live, offset=offset, counted=counted)
     return {"items": items, "total": counted["total"], "offset": offset}

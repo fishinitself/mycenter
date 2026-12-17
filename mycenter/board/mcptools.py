@@ -1,6 +1,7 @@
 """MCP-1..MCP-5: what the sessions ask the board through the plugin's tool server (mcp/board.py), and what they tell
 it. The tool server is a thin client: it sends its parent processes and the call here, and the answer is decided here,
 from the same state the cards show, so a fix reaches the sessions already running."""
+from .. import agents
 import json
 import re, time
 
@@ -144,9 +145,9 @@ def call(tool, b):
         return {"text": f"{key!r} is not an issue key (like ABC-123)."}
     if tool == "who_works_on":  # MCP-2
         from mycenter.board import base
-        from mycenter.sessions import core, fit
+        from mycenter.sessions import fit
         sid = (me or {}).get("entry", {}).get("id")
-        own = fit.own_sessions(sid, [key], actions.load_state(), core.live_sessions(base.INDEX), base.INDEX).get(key)
+        own = fit.own_sessions(sid, [key], actions.load_state(), agents.live_sessions(base.INDEX), base.INDEX).get(key)
         return {"text": who_works_on(key, me, live, own if own and not own["live"] else None, now, base.task_notes(key, but=sid))}
     if tool == "take_key":  # MCP-5
         if not me:

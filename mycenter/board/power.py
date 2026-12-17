@@ -1,6 +1,7 @@
 """The power switch: close every idle session, and open them again."""
+from .. import agents
 import threading, time, traceback
-from ..sessions import actions, appstore, core
+from ..sessions import actions
 from ..settings import i18n
 from . import base, sessionops
 
@@ -18,7 +19,7 @@ def _close(s):
 
 
 def power_off():
-    live = [s for s in core.live_sessions(base.INDEX) if s.get("tty") or s.get("host") == "app"]  # S-20: app ones leave the board
+    live = [s for s in agents.live_sessions(base.INDEX) if s.get("tty") or s.get("host") == "app"]  # S-20: app ones leave the board
     if not live:
         raise i18n.UserError("power_nothing")
     order = {tty: i for i, tty in enumerate(actions.front().get("order") or [])}
@@ -56,7 +57,7 @@ def power_on():
     po = actions.load_state().get("power_off")
     if not po:
         raise i18n.UserError("power_nothing_off")
-    live = {s["entry"].get("id") for s in core.live_sessions(base.INDEX)}
+    live = {s["entry"].get("id") for s in agents.live_sessions(base.INDEX)}
     todo = [sid for sid in po["sessions"] if sid not in live and base.INDEX.entries.get(sid)]
     # #97: what became of each, for the page: waiting, opened, or failed with why (its folder is gone, an error)
     titles = actions.load_state().get("titles", {})
@@ -88,8 +89,9 @@ def _open_all(todo, pause=1.5):
                 continue
             sent = time.time()
             sessionops.resume_session(sid, keep_model=True)
-            if actions.in_app() and not appstore.wait_open(sid, sent):  # S-20: the app's store says whether it came
-                appstore.forget(sid)
+            a = base.agent_of(sid)  # AG-1: closed sessions: the default agent (the archive is Claude's)
+            if a.in_app() and not a.wait_open(sid, sent):  # S-20: the app's store says whether it came
+                a.leave(sid)
                 _outcome(sid, "failed", "app")  # the app dropped the link (it asks one question at a time)
                 continue
             _outcome(sid, "opened")

@@ -772,6 +772,7 @@ class ClaudeCLI:
 
 
 claude = ClaudeCLI()
+helper = claude  # AG-2: the helper model (recaps, checks, hand-offs, queries), kept apart from the agent that works
 
 github, jira, bitbucket, teamcity, gitlab, gitea, jenkins = GitHub(), Jira(), Bitbucket(), TeamCity(), GitLab(), Gitea(), Jenkins()
 exchange, gmail, ical, slack, linear, teams = Exchange(), Gmail(), ICal(), Slack(), Linear(), Teams()
