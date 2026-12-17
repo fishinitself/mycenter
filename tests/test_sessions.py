@@ -687,3 +687,41 @@ class Handover(unittest.TestCase):
         self.assertFalse(handover(e(1, 400000), now, cfg))
         self.assertTrue(handover(e(1, 100000, "claude-small-1"), now, cfg))  # the model's own window
         self.assertFalse(handover(e(30), now, {**cfg, "handover_days": 0}))  # 0: age does not count
+
+
+class OnePs(unittest.TestCase):
+    """SPD-1 (#241): one ps for all the live sessions, shared by every reader for a short time."""
+
+    def setUp(self):
+        core._procs_kept.update(at=0.0, rows={})
+
+    def test_twenty_sessions_one_ps(self):
+        reg = tempfile.mkdtemp()
+        os.makedirs(os.path.join(reg, "sessions"))
+        pids = list(range(5001, 5021))
+        for pid in pids:
+            with open(os.path.join(reg, "sessions", f"{pid}.json"), "w") as f:
+                json.dump({"pid": pid, "sessionId": f"s{pid}", "kind": "interactive", "cwd": "/w"}, f)
+        calls = []
+        def run(cmd, **kw):
+            calls.append(cmd)
+            asked = [int(p) for p in cmd[cmd.index("-p") + 1].split(",")]
+            return mock.Mock(stdout="".join(f"{p} ttys{p % 100:03d} 1\n" for p in asked))
+        idx = mock.Mock(find_path=lambda sid: None)
+        try:
+            with mock.patch.object(core, "CLAUDE", reg), mock.patch.object(core, "alive", lambda pid: True), \
+                    mock.patch.object(core.subprocess, "run", run):
+                for _ in range(3):  # the board, then the Radar's parts, in one refresh
+                    live = core.live_sessions(idx)
+                self.assertEqual(len(live), 20)
+                self.assertEqual(len(calls), 1)  # main: 60 (one per session, per reader)
+                self.assertEqual(sorted(s["tty"] for s in live)[0], "/dev/ttys001")
+                with open(os.path.join(reg, "sessions", "5099.json"), "w") as f:  # a new session: asked again
+                    json.dump({"pid": 5099, "sessionId": "new", "kind": "interactive", "cwd": "/w"}, f)
+                self.assertEqual(len(core.live_sessions(idx)), 21)
+                self.assertEqual(len(calls), 2)
+                core._procs_kept["at"] -= core.PROC_TTL  # two seconds later: asked again
+                core.live_sessions(idx)
+                self.assertEqual(len(calls), 3)
+        finally:
+            shutil.rmtree(reg)

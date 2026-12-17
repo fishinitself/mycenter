@@ -1349,6 +1349,15 @@ SEC-15. A call to the model that fails is not repeated at once (#240). The board
         Retry, which lets the board ask at once. A call on the user's click (the closing note, a handoff, a list's
         queries) is never held, and when it answers, the board's own calls go on at once.
 
+## Speed
+
+The board is for many sessions at once: twenty live sessions are a normal load, not a big one (#248).
+
+SPD-1. The board does not ask the system about the live sessions' processes once per session and per reader: one `ps`
+       gives all of them, and what it gave serves every reader for two seconds (the board, the Radar's parts, the
+       colors of a new session, the background threads); a session it has not seen yet asks again. The state the page
+       asks for every few seconds takes under 100 ms with 20 live sessions on the demo (#241).
+
 ## Demo
 
 DEMO-1. `bin/demo.py` runs the board on a made-up world, beside the user's board and apart from it: its own data
