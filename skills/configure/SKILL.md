@@ -87,7 +87,7 @@ The user wants the board to work, not to learn its config.
 
 ## Recipes
 
-- **Connect a source** (Jira, Bitbucket, GitHub, Gmail, Exchange, iCal, Slack, Linear, TeamCity, GitLab, Jenkins): `schema <kind>` for what it needs; ask for the login (offer the ones `discover` saw); patch it in with the secret as a reference and `--test <kind>` ("Connecting a source" below). Then switch on what it feeds: PRs (`schema prs`), mail (`schema mail`), the calendar (`schema calendar`), a Tasks group (`schema picker`), a list (`schema lists`).
+- **Connect a source** (Jira, Bitbucket, GitHub, Gmail, Exchange, iCal, Slack, Linear, Teams, TeamCity, GitLab, Jenkins): `schema <kind>` for what it needs; ask for the login (offer the ones `discover` saw); patch it in with the secret as a reference and `--test <kind>` ("Connecting a source" below). Then switch on what it feeds: PRs (`schema prs`), mail (`schema mail`), the calendar (`schema calendar`), a Tasks group (`schema picker`), a list (`schema lists`).
 - **Builds on the Radar** (TeamCity: `schema teamcity`; GitHub Actions: `schema github`, on with gh, `"actions": false` switches it off; GitLab CI: `schema gitlab`, the token a reference, the pipelines of the sessions' GitLab projects, a manual job I may play waits for me; Gitea Actions: `schema gitea`, on with the Gitea source, `"actions": false` switches it off, the runs of the sessions' Gitea repositories; Jenkins: `schema jenkins`, a user and an API token as a reference and the `jobs` to watch (Jenkins has no "my builds": ask which jobs, offer the folders it shows), a build at an input waits for my answer): a failed build is mine by my login (`me`, else the CLI's), my commits (`me_emails`: offer `discover`'s `git_emails`) or a branch of my session; on a shared branch (the default one and `shared_branches`, patterns) only when my merge broke it. The action is "build" in `radar.place`.
 - **GitHub pull requests** (on, off, which PRs come): use the board's tools, not the commands. `github_prs_read` first (what is on, the searches in use, its `version`); `github_prs_preview` with the change, and tell the user what it shows: the Radar rows that leave and come, and what each search finds; then `github_prs_apply` with the same fields, `base_version` and `why`. Its `saved_at` goes to `github_prs_read` as `since`: its `fresh` true means the PRs were read with the change. `config_undo` with the change's id takes it back. The tools' schemas tell what their fields and null mean; `github_prs_test` checks gh and the searches.
 - **Bitbucket pull requests** (connect, on, off): the same way, with `bitbucket_prs_read`, `bitbucket_prs_preview`, `bitbucket_prs_apply`, `bitbucket_prs_test`. The HTTP access token goes in only as `token_ref` (`keychain:NAME` or `$VARIABLE`; signed in as Bearer, which Bitbucket 10+ requires, and no user needed; `user` and `password_ref` only for an older server), stored by the user as "Connecting a source" below says; the preview checks a new address, login or token and counts the PRs it finds before anything is written.
@@ -112,6 +112,28 @@ The user wants the board to work, not to learn its config.
    - Windows: an environment variable of the board's server, see "Credentials" in docs/configuration.md.
 4. Any other failure: the "Common errors" table below; fix and test again.
 
+## Teams (TEAMS-1..7)
+
+Teams is read as the user, through an app registered in the organization's Entra ID. The user can't register it in
+most organizations: their IT does. If they have no app yet, offer this request, for them to send:
+- single tenant; platform "Mobile and desktop applications", redirect URI `http://localhost`;
+- delegated Microsoft Graph permissions with admin consent: `User.Read`, `offline_access`, `Chat.Read`,
+  `Team.ReadBasic.All`, `Channel.ReadBasic.All`, `ChannelMessage.Read.All` (no application permissions: those
+  read every chat of the organization); sending (`ChatMessage.Send`, `ChannelMessage.Send`) is asked for later;
+- the authorization code flow with PKCE (the device code flow is often blocked);
+- back: the Application (client) ID and the Directory (tenant) ID.
+
+Connect it: patch `{"teams": [{"tenant": ..., "client_id": ..., "name": ...}]}`; add `"secret": "keychain:<name>"`
+only when the admin gave a client secret (the user stores it first, "Connecting a source" step 3). The ids are not
+secrets, but say where they came from and confirm them with the user. Then the user presses **Sign in** in
+Settings → Sources → Teams: their own sign-in in the browser; never do it for them, never ask for their password.
+`test teams` then says who is signed in. The sign-in is kept only in the Keychain (TEAMS-3): it is not in the config,
+and nothing reads it but the board.
+
+What the organization was promised usually comes with the app (and the board keeps it): nothing is sent to Teams
+without the user confirming that message (TEAMS-6); Teams text goes to Claude only under the organization's Claude
+account (TEAMS-7).
+
 ## Map of the code (under ${CLAUDE_PLUGIN_ROOT}), only when the reference does not answer
 
 | Area | Where |
@@ -125,6 +147,7 @@ The user wants the board to work, not to learn its config.
 | Prepared criteria (`choices`) | `mycenter/sources/choices.py`: one function per source |
 | Attention rules (all lists) | `mycenter/rules/attention.py` |
 | Slack, Linear | `mycenter/sources/slack.py`, `mycenter/sources/linear.py` |
+| Teams sign-in | `mycenter/services/connections.py` (`Teams`, `AADSTS`), `mycenter/board/teamsauth.py` (the loopback listener) |
 | "Claude writes the queries" | `mycenter/sources/querywriter.py` |
 | Calendar | `mycenter/sources/meetings.py`, `mycenter/services/ical.py` |
 | Task picker, where sessions run | `mycenter/sources/tasks.py`, `mycenter/sessions/workspace.py` |
@@ -147,6 +170,14 @@ The user wants the board to work, not to learn its config.
 | GitHub projects: `reading projects needs the read:project scope` | The user runs `! gh auth refresh -s read:project` once (a code to confirm on github.com/login/device); repositories and searches work without it. |
 | GitHub: `no such project, or no access to it` / `has no view N` | The `github_project` is `owner/number` (or the project's URL), and the view's number is the one in its URL (`…/views/3`). `choices github` lists the projects and views the user can read. |
 | `choices`: Slack `missing_scope` | Listing channels needs the `channels:read` and `groups:read` user scopes (then a reinstall and a new token); a channel can still be typed as `in:#name`. |
+| Teams: `not signed in yet` / `not signed in` | The user presses Sign in in Settings → Sources → Teams (and again when a sign-in expired). |
+| Teams: `the app is registered as a confidential (web) client` | It needs its client secret: the user stores it in the Keychain and the `secret` reference is added. |
+| Teams: `the client secret is wrong or expired` | The admin gives a new secret; the user stores it again under the same name. |
+| Teams: `the redirect URI does not match` | The app needs the platform "Mobile and desktop applications" with `http://localhost` (ask the admin). |
+| Teams: `Conditional Access wants a compliant device` | Sign in from Safari or Edge, or Chrome with Microsoft's Single Sign-On extension, on a managed computer. |
+| Teams: `the permissions are not consented yet` / `the app is assigned to other users only` | The admin grants consent / assigns the app to the user. |
+| Teams: `no such tenant` / `no such app in this tenant` | A wrong id: compare both with what the admin sent. |
+| Teams: `Microsoft Graph refused it (HTTP 403)` | A permission is missing from the app or its consent. |
 | No PRs from GitHub | `gh` is not logged in (`gh auth status`), or `prs.github.author_query` / `review_query` find nothing. |
 | Slack: `invalid_auth`, `not_authed` | The token reference points at nothing or at an old token. The user copies the User OAuth Token (`xoxp-…`) from their app's OAuth & Permissions page and stores it again. |
 | Slack: `missing_scope` | The app lacks a user token scope. It needs `search:read`, `im:read`, `im:history`, `mpim:read`, `mpim:history`, `channels:history`, `groups:history` and `users:read`, then a reinstall, which gives a new token. |
