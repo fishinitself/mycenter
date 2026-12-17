@@ -321,7 +321,7 @@ class Plugin(Base):
         cl.assert_not_called()
         cwd, kw = cx.call_args[0][0], cx.call_args[1]
         self.assertEqual(cwd, config.DATA)
-        self.assertIn("Read /p/mycenter/0.5.50/skills/configure/SKILL.md", kw["prompt"])
+        self.assertIn("Read " + os.path.join("/p/mycenter/0.5.50", "skills", "configure", "SKILL.md"), kw["prompt"])
         self.assertIn("connect Jira", kw["prompt"])
         self.assertIsNone(kw["model"])  # Claude's model names mean nothing to Codex
 
