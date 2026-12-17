@@ -777,6 +777,10 @@ AG-3. What the board offers for a session depends on its agent and its host: foc
 AG-4. Nothing outside the layer and the sessions' own code calls an agent's own mechanics (its session registry, its
       launch and resume, its queue, its desktop app's store, its command line for the helper): a new agent is one more
       provider, not changes all over the board.
+AG-5. The page's texts name no agent of their own: a text about a session says its agent's name; one about new work
+      the agent for new work (`agent`, CX-10); one about the board's setup sessions or its helper model the agent
+      that does them; a list of sessions is "Sessions". Only a text about Claude itself (its app, Claude Code, its
+      sign-in, closing its sessions) says "Claude" (#269).
 
 ## Codex
 

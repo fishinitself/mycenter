@@ -367,7 +367,7 @@ function recapBlock(s, rc, taskOnly) {
 }
 function liveCard(s) {
   const e = s.entry || {}, open = VIEW !== "fit" && (OPEN.has(e.id) || chainOpen(e.id));  // CARD-2: a filled screen has folded cards only
-  const color = COLORS[e.color] || "var(--line)";
+  const color = COLORS[e.color] || "var(--line)", agent = AGENT_NAMES[s.agent] || "Claude";  // AG-5: whose words
   const t0 = s.lane === "busy" ? s.status_since : Math.max(s.status_since, tsSec(e.last_text_ts));
   const away = e.away && tsSec(e.away_ts) >= tsSec(e.last_text_ts) - 600 ? e.away : null;
   const name = s.name || e.title || e.ai_title || t("noName");
@@ -402,11 +402,11 @@ function liveCard(s) {
   if (s.lane === "busy") {
     kids.push(nowBlock(s, 2));  // the step that runs and what it runs on (CARD-4)
     kids.push(textBlock(t("task"), e.last_prompt));
-    kids.push(textBlock("Claude", e.last_text, "claude"));
+    kids.push(textBlock(agent, e.last_text, "claude"));  // AG-5: the session's agent
   } else {
     kids.push(away ? textBlock(t("whereStopped"), away) : null);
     if ((open || view === "huge") && e.last_text) kids.push(textBlock(t("lastPrompt"), e.last_prompt));  // an open card has room for what the answer is to
-    kids.push(textBlock("Claude", e.last_text, "claude"));
+    kids.push(textBlock(agent, e.last_text, "claude"));  // AG-5: the session's agent
     if (!away && !e.last_text) kids.push(textBlock(t("lastPrompt"), e.last_prompt));
   }
   if (s.bg && s.bg.length) kids.push(bgBlock(s.bg));
@@ -497,7 +497,7 @@ function archCard(e) {
          noteBtn(e.id, loadArchive))),
     textBlock(t("note"), notes),
     textBlock(t("whereStopped"), e.away),
-    textBlock("Claude", e.last_text, "claude"),
+    textBlock(AGENT_NAMES[e.agent] || "Claude", e.last_text, "claude"),  // AG-5; the archive is Claude's for now (G44)
     objTree({entry: e, tree: e.tree}, new Set(), "a:" + e.id),  // CARD-10
     el("div", {class: "meta", text: e.short + " · " + e.n_prompts + " " + t("prompts")}));
 }
