@@ -117,9 +117,9 @@ The user wants the board to work, not to learn its config.
 Teams is read as the user, through an app registered in the organization's Entra ID. The user can't register it in
 most organizations: their IT does. If they have no app yet, offer this request, for them to send:
 - single tenant; platform "Mobile and desktop applications", redirect URI `http://localhost`;
-- delegated Microsoft Graph permissions with admin consent: `User.Read`, `offline_access`, `Chat.Read`,
-  `Team.ReadBasic.All`, `Channel.ReadBasic.All`, `ChannelMessage.Read.All` (no application permissions: those
-  read every chat of the organization); sending (`ChatMessage.Send`, `ChannelMessage.Send`) is asked for later;
+- delegated Microsoft Graph permissions with admin consent: User.Read, `offline_access`, Chat.Read,
+  Team.ReadBasic.All, Channel.ReadBasic.All, ChannelMessage.Read.All (no application permissions: those
+  read every chat of the organization); sending (ChatMessage.Send, ChannelMessage.Send) is asked for later;
 - the authorization code flow with PKCE (the device code flow is often blocked);
 - back: the Application (client) ID and the Directory (tenant) ID.
 
