@@ -877,6 +877,13 @@ try {
     probe.remove(); pickView("fit"); out.push(document.querySelector(".vzoom").classList.contains("off"));
     setView(v0); return out.join(); })()`, "view size");
   if (zoom !== "huge,huge,true,small,true,true,false,small,l,l,true,s,true,true") errors.push("view size (PANE-8): " + zoom);
+  // SEC-4 (#217): the consent bar asks one short question; what is sent shows on its link's click
+  const consent = await ev(`(() => {
+    consentBanner(true); const b = $("consentBanner"), what = b.querySelector(".cs-what"), out = [];
+    out.push(!b.hidden, what.hidden, b.querySelector(".cs-ask").textContent === t("csAsk"));
+    b.querySelector(".cs-more").click(); out.push(!what.hidden && what.textContent === t("csWhat"));
+    consentBanner(false); out.push(b.hidden); return out.join(); })()`, "consent bar");
+  if (consent !== "true,true,true,true,true") errors.push("consent bar (SEC-4, #217): " + consent);
   // CARD-34 (#198): a list by its indents: nested lists inside their items, the numbers kept
   const lists = await ev(`(() => {
     const tree = n => n.nodeType === 3 ? n.textContent.trim() : ["OL", "UL", "LI"].includes(n.tagName)

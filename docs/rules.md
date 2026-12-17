@@ -1302,7 +1302,9 @@ SEC-3. What each call sends:
        directory. A handoff sends the conversation as it is, with whatever the session itself saw.
 SEC-4. Text new to the model goes to it by itself (not on a click) only after the user agreed once: the first time the
        Radar's check would send such text, the board asks in a bar above the Radar, and until the user says yes it
-       decides by the coarse filter alone. The answer is kept in the board's state, not in the config: no tool of the
+       decides by the coarse filter alone. The bar asks one short question in plain words (who sends what is not in
+       it) with its two buttons; what is sent, what is never sent and where to change the answer are one click away,
+       behind "What is sent?" (#217). The answer is kept in the board's state, not in the config: no tool of the
        board's (the config tools, the MCP tools, an undo) sets it, only the bar's click; until it is yes, a verdict the
        model gave before is not used either. No switches the check off in Settings → Radar too, and the
        user can switch it off there at any time; switching it on again asks again unless the user had said yes.
