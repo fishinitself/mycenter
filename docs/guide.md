@@ -233,7 +233,7 @@ None of them moves when the system asks for reduced motion.
 ## Layout
 
 At first the page has three columns, so it rarely needs vertical scrolling: **Your turn** and the **Radar** on the
-left (what waits for you), **Claude sessions** in the middle (the work), **Recaps** on the right (what was done). The
+left (what waits for you), **Sessions** in the middle (the work), **Recaps** on the right (what was done). The
 panes can be moved, sized and hidden ([Panes](#panes)).
 - **Middle: Claude sessions.** All live sessions in one grid of same-size cards; a 1920 px screen fits four in a row. Cards follow the order of the tabs in iTerm2; the others (Terminal, tmux, the Claude app) come after, in the order they started. A card does not move when its session's state changes: a session that waits for you is marked by a red frame and dot. The card of the active terminal tab has a frame. A click on a card goes to its session; a right click, or the ⋯ that shows on hover, opens its menu (open in Claude, reply, show on the map, note, rename, color, link a task, properties, snooze, close); the fold mark ▸ opens a card. The views are on the buttons at the right of the sessions' title and on the keys 1–4 (a narrow sessions column shows only the view in use; its menu has the rest): cards, list, fill the screen and the map. − and + beside them (or the keys − and +) change the cards' size (small, big, huge) and the list's density. The archive is below, collapsed.
 - **The map (key 5).** One session (or task, or PR) in focus and its links, drawn as a flower: the focus in the middle, its tasks and PRs branching out to both sides, the other sessions that share them beyond. At the top the navigator: a tile for each live session in the cards' order; the focus is outlined, the sessions linked to it are lit, a waiting one pulses; a click on a tile puts that session in focus. Under it the trail of earlier focuses; a click on one goes back. The focus also follows the session of iTerm2's current tab by itself, even when iTerm2 is behind, so a map on a second screen follows your work; ◎ on a node or "focus" in its menu puts it in focus by hand. The legend in the corner names the two kinds of line (works on it: solid blue; mentions it: grey dots; that another session works on a mentioned task shows by that session's solid line to it); a click on one hides or shows those links. The pointer over a node or a line lights it and what it links. A click on a session node goes to the session; a task or PR has its usual menu. The map is as tall as the focus, the wheel scrolls the page; zoom with a pinch, Ctrl/⌘ and the wheel, + and − or the buttons in the corner, move by dragging the free space; "fit" shows the whole focus.
@@ -311,6 +311,8 @@ of them (CX-1..CX-7):
 - **Codex app.** A thread shows while it works and for 8 hours after its last turn (`codex.live_hours`); clicking it
   opens the thread in the app. From outside, a thread waiting for an approval looks like it is working: the app shows
   that wait.
+- **Names on the page.** Buttons and hints name the agent that will do the work: with Codex as the agent for new
+  work, "New Codex session for it"; a card says its own agent's name ("Codex is done").
 - **Talking to it.** Ask and replies go through Codex's own queue: the session runs the text when it is free.
 - **New work for Codex.** **Settings → Sessions → Agent for new work** sends new tasks, issues, PRs and sessions to
   Codex instead of Claude. They open in the Codex app (the text waits in its input box; press Enter) or, with

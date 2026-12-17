@@ -430,6 +430,7 @@ def public():
     return {"issue_bases": [{"prefixes": j.get("prefixes") or [], "url": j["url"].rstrip("/")} for j in sources("jira", c)],
             "jira_ids": [inst_id(j) for j in sources("jira", c)],
             "picker": bool(c["picker"]), "config_path": PATH, "models": c["models"], "efforts": c["efforts"], "permission_modes": c["permission_modes"], "open_in": c.get("open_in") or "iterm",
+            "agent": c.get("agent") or "claude",
             "colors": c["colors"], "context_window": c["context_window"], "language": c.get("language"), "theme": c.get("theme"),
             # nothing connected yet but GitHub through gh: the page offers a first setup with Claude
             "unconfigured": not any(sources(k, c) for k in SOURCE_KINDS if k != "github")}

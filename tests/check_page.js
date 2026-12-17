@@ -479,6 +479,20 @@ for (const lang of langs) {
   const cb = fnSrc("board.js", "consentBanner");
   if (!/cs-what[^\n]*hidden: true/.test(cb) || /el\("span", \{[^}]*text: t\("csWhat"\)/.test(cb)) fail("the consent strip shows its details at once: they go behind the csMore link (#217)");
 }
+// AG-5 (#269): a text names its agent through {A} (new work), {C} (setup sessions), {H} (the helper model) or {S} (a
+// session's own); a bare "Claude" only in a text about Claude itself
+{
+  const ABOUT_CLAUDE = new Set(["pw_wait", "pw_app", "powerOnApp", "agName_claude", "inAppTip", "askInApp", "askInAppNoCopy",
+    "propsInApp", "openingApp", "openApp", "o_app", "appNeedsTip", "setAutostart", "h_autostart", "askQueuedApp", "updNewer",
+    "sxAsClaude", "st_login", "opStep_closing", "versionTip", "loadingHistory"]);
+  const bad = [];
+  for (const [l, d] of Object.entries(I18N))
+    for (const [k, v] of Object.entries(d))
+      if (typeof v === "string" && /Claude/.test(v) && !ABOUT_CLAUDE.has(k)) bad.push(`${l}.${k}`);
+  const cards = fs.readFileSync(path.join(STATIC, "js", "sessions.js"), "utf8");
+  if (/textBlock\("Claude"/.test(cards)) bad.push("sessions.js: a card's \"Claude\" block");
+  if (bad.length) fail("a text names Claude where it means an agent: use {A}, {C}, {H} or {S} (AG-5): " + bad.slice(0, 8).join(", "));
+}
 // #264: replaceChildren, unlike el(), puts a null or false child on the page as the text "null" / "false": an
 // optional child goes in by spreading an array (...(x ? [el(...)] : []))
 {
