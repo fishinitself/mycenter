@@ -258,6 +258,13 @@ class Guard(unittest.TestCase):
         self.assertIsNone(self.run_guard("Bash", command=f"install -m 600 {cfg} /tmp/copy.json"))
         self.assertIsNone(self.run_guard("Bash", command="python3 bin/mcconfig.py config"))
         self.assertIsNone(self.run_guard("Read", file_path=os.path.join(config.DATA, "server.log")))
+        # CX-11: Codex edits through apply_patch, its files named in the patch
+        patch = "*** Begin Patch\n*** Update File: {}\n@@\n-a\n+b\n*** End Patch"
+        self.assertEqual(self.run_guard("apply_patch", command=patch.format(cfg)), "deny")
+        self.assertEqual(self.run_guard("apply_patch", command=patch.replace("Update", "Delete").format(cfg + ".bak")), "deny")
+        self.assertIsNone(self.run_guard("apply_patch", command=patch.format(os.path.join(config.DATA, "notes.md"))))
+        with open(os.path.join(ROOT, "hooks", "hooks.json")) as f:
+            self.assertIn("apply_patch", json.load(f)["hooks"]["PreToolUse"][0]["matcher"].split("|"))
 
 
 class McConfig(unittest.TestCase):

@@ -67,7 +67,7 @@ def _plugin_installed():
 
 
 def configure_session(text, context, lang, onboard=False):
-    """Start a Claude session that configures the board: the configure skill, the user's request and where on the page
+    """Start a session that configures the board (CX-12: with the agent agents.setup() names): the configure skill, the user's request and where on the page
     it was asked from. It works in the board's data folder (CFG-13): the plugin's folder is a new one with every
     version, and Claude would ask to trust each."""
     want = " ".join(text.split()) or {"ru": "помоги настроить доску", "en": "help me set up the board"}.get(lang, "help me set up the board")
@@ -75,15 +75,17 @@ def configure_session(text, context, lang, onboard=False):
     default_home = os.path.join(os.path.expanduser("~"), ".mycenter")
     if base.PORT != 7777 or os.path.realpath(config.DATA) != os.path.realpath(default_home):  # not the default board: say which
         ctx += f"\n\nThis board is not the default one: start every mcconfig.py command with --port {base.PORT} --home {config.DATA}"
-    if _plugin_installed():
+    agent = agents.setup()  # CX-12: Codex when it is the agent for new work and its plugin with the config guard is in
+    if agent is agents.claude and _plugin_installed():
         prompt = f"/mycenter:{'onboard' if onboard else 'configure'} {want}{ctx}"
-    else:  # a board run from a clone: the same instructions, read from the file
-        skill = os.path.join(base.ROOT, "skills", "onboard" if onboard else "configure", "SKILL.md")
-        prompt = (f"Read {skill} and follow it to configure the MY CENTER board; in it, ${{CLAUDE_PLUGIN_ROOT}} is {base.ROOT} "
+    else:  # a board run from a clone, or another agent: the same instructions, read from the file
+        root = agent.plugin_root() or base.ROOT
+        skill = os.path.join(root, "skills", "onboard" if onboard else "configure", "SKILL.md")
+        prompt = (f"Read {skill} and follow it to configure the MY CENTER board; in it, ${{CLAUDE_PLUGIN_ROOT}} is {root} "
                   f"and $ARGUMENTS is the request below.\n\nRequest: {want}{ctx}")
-    model = config.get().get("configure_model")  # CFG-11: it mostly calls mcconfig.py; "" leaves the default model
+    model = config.get().get("configure_model") if agent is agents.claude else None  # CFG-11: Claude's model names
     config.private_dir(config.DATA)
-    sid = agents.claude.launch(config.DATA, name=actions.session_name("MY CENTER: " + want), prompt=prompt, model=model or None)
+    sid = agent.launch(config.DATA, name=actions.session_name("MY CENTER: " + want), prompt=prompt, model=model or None)
     if sid:  # the card says it is the board's own setup session
         actions.update_state(lambda st: st.setdefault("config_sessions", []).append(sid) if sid not in st.get("config_sessions", []) else None)
     return sid

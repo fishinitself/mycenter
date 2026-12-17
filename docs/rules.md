@@ -820,8 +820,13 @@ CX-9. New and resumed Codex sessions open where `codex.open_in` says. In the Cod
       (CX-8); a fork is not offered there. In a terminal tab: `codex -C <folder> <text>`, `codex resume <id> <text>`,
       `codex fork <id>`; the text comes from a private file, not from the command line the tab shows.
 CX-10. New work from the board (a task, an issue, a PR, a new session, Ask with "new") goes to the agent the `agent`
-      setting names: Claude by default, Codex only while it is on. The board's own setup sessions stay Claude's: they
-      run its configure skill.
+      setting names: Claude by default, Codex only while it is on. The board's own setup sessions follow CX-12.
+CX-11. The board's plugin installs in Codex from the same repository (`codex plugin marketplace add`, `codex plugin
+      add mycenter@mycenter`): its skills (configure, onboard), its tools (MCP-1..8) and its hooks (start the board,
+      the config guard, which also stops Codex's `apply_patch` on the config). Codex runs a plugin's hooks only after
+      the user trusts them (/hooks). Both plugins carry one version.
+CX-12. The board's setup sessions ("Set up with…", ?, a fix) go to the agent for new work when it is ready for them:
+      its plugin is installed and its config guard trusted; else to Claude. The page names that agent ({C}, AG-5).
 
 ## Session cards
 

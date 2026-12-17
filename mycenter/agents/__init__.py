@@ -8,7 +8,7 @@ from .codex import Codex
 claude, codex = Claude(), Codex()
 AGENTS: dict[str, Agent] = {a.name: a for a in (claude, codex)}
 
-__all__ = ["Agent", "CAPABILITIES", "AGENTS", "claude", "codex", "default", "get", "of", "live_sessions"]
+__all__ = ["Agent", "CAPABILITIES", "AGENTS", "claude", "codex", "default", "setup", "get", "of", "live_sessions"]
 
 
 def default():
@@ -16,6 +16,12 @@ def default():
     from ..settings import config
     want = AGENTS.get(config.get().get("agent") or "claude")
     return want if want is not None and (want is claude or getattr(want, "on", lambda: True)()) else claude
+
+
+def setup():
+    """CX-12: the agent of the board's setup sessions: the agent for new work when it is set up for them; else Claude."""
+    a = default()
+    return a if a is claude or a.setup_ready() else claude
 
 
 def get(name):

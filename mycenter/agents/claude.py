@@ -16,6 +16,9 @@ class Claude(Agent):
     name, label = "claude", "Claude"
     helper_reads = True
 
+    def setup_ready(self):
+        return True  # the board's own setup agent: its plugin or the clone's skills, its guard hook
+
     def live_sessions(self, index):
         out = core.live_sessions(index)
         for s in out:  # AG-1: how the page opens it in its app

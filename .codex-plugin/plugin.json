@@ -1,0 +1,19 @@
+{
+  "name": "mycenter",
+  "version": "0.5.50",
+  "description": "MY CENTER: a local board of your coding agents' sessions (Claude Code, Codex) and of the PRs, questions and mail that wait for you",
+  "repository": "https://github.com/fishinitself/mycenter",
+  "license": "Apache-2.0",
+  "keywords": [
+    "sessions",
+    "board",
+    "dashboard"
+  ],
+  "skills": "./skills/",
+  "mcpServers": "./.codex-plugin/mcp.json",
+  "interface": {
+    "displayName": "MY CENTER",
+    "shortDescription": "The board of your agents' sessions and what waits for you",
+    "category": "Developer Tools"
+  }
+}

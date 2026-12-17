@@ -134,7 +134,7 @@ What the organization was promised usually comes with the app (and the board kee
 without the user confirming that message (TEAMS-6); Teams text goes to Claude only under the organization's Claude
 account (TEAMS-7).
 
-## Codex (CX-1..7)
+## Codex (CX-1..12)
 
 Codex's sessions (its command line and its desktop app) show on the board when `codex.on` is true and the `codex`
 command is there (`which codex`; in the ChatGPT app it is inside the app: the user links it, e.g.
@@ -148,6 +148,11 @@ patch `{"codex": {"on": true}}`; `codex.live_hours` (8) is how long a desktop th
   or "terminal". Not yet: rename, color, model, close. Codex conversations never go to the helper model (no recaps).
 - "My Codex session is not on the board": `codex.on`, `which codex`, the thread older than `live_hours`, a command
   line session whose terminal closed, a subagent's thread (folded later), the board's own threads (never shown).
+- The plugin in Codex (CX-11): `codex plugin marketplace add fishinitself/mycenter --ref release` (the user's
+  channel: no `--ref` for main), then `codex plugin add mycenter@mycenter`; the user trusts its hooks once (`/hooks`).
+  Run these only when the user asks. Then the board's setup sessions go to Codex too, when it is the agent for new
+  work (CX-12); until the hooks are trusted they stay Claude's: the config guard would not run in Codex.
+- In a Codex session, this skill's `${CLAUDE_PLUGIN_ROOT}` is the folder the session's first message names.
 
 ## Map of the code (under ${CLAUDE_PLUGIN_ROOT}), only when the reference does not answer
 

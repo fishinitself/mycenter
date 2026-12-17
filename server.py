@@ -5,6 +5,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 # importing a source registers its feed (feed.register), and the order they register in is their order on the page
 from mycenter.sources import builds, linear, lists, slack  # noqa: F401
+from mycenter import agents
 from mycenter.sessions import actions, handoff, ops
 from mycenter.board import asks, base, boot, update, checks, configure, mcptools, power, repos, sessionops, views, watch
 from mycenter.sources import choices, feed, prs, querywriter, tasks
@@ -129,7 +130,8 @@ class H(BaseHTTPRequestHandler):
             if u.path == "/api/ops":  # the steps of the page's slow session operations
                 return self._send(200, ops.snapshot())
             if u.path == "/api/config":
-                return self._send(200, {**config.public(), "key_routes": issuekeys.key_routes(), "feeds": feed.generic()})
+                return self._send(200, {**config.public(), "key_routes": issuekeys.key_routes(), "feeds": feed.generic(),
+                                        "setup_agent": agents.setup().name})  # CX-12: the page's {C}
             if u.path.startswith("/api/feed/"):  # a feed in the common item format
                 fd = feed.get(u.path[len("/api/feed/"):])
                 if fd and fd.generic:

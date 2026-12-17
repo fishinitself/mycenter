@@ -582,7 +582,7 @@ try { LANG = localStorage.getItem("mc.lang") || ""; } catch (_) {}
 if (!I18N[LANG]) LANG = ["ru", "id", "el"].find(l => (navigator.language || "").toLowerCase().startsWith(l)) || "en";
 // AG-5: the names in the texts: {A} the agent for new work, {C} the agent of the board's setup sessions, {H} the
 // helper model, {S} a session's agent (labelText words it for the session)
-const AGENT_OF = {A: () => AGENT_NAMES[CFG.agent] || "Claude", C: () => "Claude", H: () => "Claude", S: () => "Claude"};
+const AGENT_OF = {A: () => AGENT_NAMES[CFG.agent] || "Claude", C: () => AGENT_NAMES[CFG.setup_agent] || "Claude", H: () => "Claude", S: () => "Claude"};
 function t(key, ...args) {
   const s = (I18N[LANG] && I18N[LANG][key]) ?? I18N.en[key] ?? key;
   return s.replace(/\{(\d+)\}/g, (_, i) => args[+i] ?? "").replace(/\{([ACHS])\}/g, (_, r) => AGENT_OF[r]());

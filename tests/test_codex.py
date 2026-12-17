@@ -272,9 +272,58 @@ class Launch(Base):
             with mock.patch.object(config, "get", return_value=c), mock.patch.object(connections.codex, "exe", return_value="/bin/codex"):
                 self.assertIs(agents.default(), want)
         self.assertEqual(config.DEFAULTS["agent"], "claude")
-        import inspect
+
+
+class Plugin(Base):
+    """CX-11, CX-12: the plugin in Codex, and the setup sessions that go there."""
+
+    def test_one_plugin_for_both(self):
+        root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        with open(os.path.join(root, ".claude-plugin", "plugin.json")) as f:
+            cl = json.load(f)
+        with open(os.path.join(root, ".codex-plugin", "plugin.json")) as f:
+            cx = json.load(f)
+        self.assertEqual((cx["name"], cx["version"]), (cl["name"], cl["version"]))
+        self.assertTrue(os.path.isfile(os.path.join(root, cx["skills"], "configure", "SKILL.md")))
+        with open(os.path.join(root, cx["mcpServers"])) as f:
+            srv = json.load(f)["mcpServers"]["board"]
+        # Codex does not put the plugin's folder into an MCP server's arguments: a path from its cwd
+        self.assertEqual(srv["cwd"], ".")
+        self.assertTrue(os.path.isfile(os.path.join(root, *srv["args"][0].split("/"))))
+        self.assertNotIn("${", json.dumps(srv))
+
+    def hooks(self, trust):
+        return {"data": [{"cwd": config.DATA, "hooks": [
+            {"command": 'python3 "/x/hooks/start.py"', "trustStatus": "trusted"},
+            {"command": 'python3 "/x/hooks/guard.py"', "trustStatus": trust, "enabled": True}]}]}
+
+    def ready(self, plugin=True, trust="trusted", agent="codex"):
+        c = cfg(True)
+        c["agent"] = agent
+        agents.codex._ready = (0.0, False)
+        with mock.patch.object(config, "get", return_value=c), mock.patch.object(connections.codex, "exe", return_value="/bin/codex"), \
+                mock.patch.object(agents.codex, "plugin_root", return_value="/p/mycenter/0.5.50" if plugin else None), \
+                mock.patch.object(connections.codex, "call", return_value=self.hooks(trust)):
+            return agents.setup()
+
+    def test_who_sets_the_board_up(self):
+        self.assertIs(self.ready(), agents.codex)
+        self.assertIs(self.ready(trust="untrusted"), agents.claude)  # the config guard would not run
+        self.assertIs(self.ready(plugin=False), agents.claude)
+        self.assertIs(self.ready(agent="claude"), agents.claude)
+
+    def test_a_codex_setup_session(self):
         from mycenter.board import configure
-        self.assertIn("agents.claude.launch(", inspect.getsource(configure))
+        with mock.patch.object(agents, "setup", return_value=agents.codex), \
+                mock.patch.object(agents.codex, "plugin_root", return_value="/p/mycenter/0.5.50"), \
+                mock.patch.object(agents.codex, "launch", return_value=None) as cx, mock.patch.object(agents.claude, "launch") as cl:
+            configure.configure_session("connect Jira", "", "en")
+        cl.assert_not_called()
+        cwd, kw = cx.call_args[0][0], cx.call_args[1]
+        self.assertEqual(cwd, config.DATA)
+        self.assertIn("Read " + os.path.join("/p/mycenter/0.5.50", "skills", "configure", "SKILL.md"), kw["prompt"])
+        self.assertIn("connect Jira", kw["prompt"])
+        self.assertIsNone(kw["model"])  # Claude's model names mean nothing to Codex
 
 
 class LeftAlone(Base):

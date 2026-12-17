@@ -1,0 +1,11 @@
+{
+  "mcpServers": {
+    "board": {
+      "command": "python3",
+      "args": [
+        "mcp/board.py"
+      ],
+      "cwd": "."
+    }
+  }
+}
