@@ -390,10 +390,37 @@ As of 0.5.1.
 | iCal | meetings | radar |
 | Slack | messages | radar, session context, lists |
 | Linear | issues | radar, Tasks window, session context, lists |
+| Microsoft Teams (TEAMS-1..7) | chats, channel messages (next steps; now the sign-in) | radar, session context |
 
 The checks of a pull request come from its platform (Bitbucket's build statuses, GitHub's checks), whatever CI
 reports them. The builds of every CI are objects of their own (CI-1..CI-14): TeamCity, GitHub Actions, GitLab CI,
 Gitea Actions and Jenkins.
+
+### Microsoft Teams
+
+TEAMS-1. Teams is read through Microsoft Graph as the user, by an app the organization's admin registered in its
+         Entra ID: delegated permissions only, never application ones (those read every chat of the organization).
+         Its settings: the tenant id, the application (client) id, a name, and a client secret only when the admin
+         registered a web app and gave one (a keychain: or $ reference, CFG-4).
+TEAMS-2. The sign-in is Microsoft's own page in the user's browser, by the authorization code flow with PKCE (S256),
+         never the device code flow (organizations block it). The board waits for the answer on a loopback listener of
+         its own, http://localhost on a free port, for 5 minutes, and takes only the answer that carries the state it
+         sent. With a secret set it is sent with the code; an app that refuses a secret (a public one) gets the code
+         again without it, so the board does not have to know how the app was registered.
+TEAMS-3. The refresh token is kept only in the OS keychain (macOS Keychain, Linux Secret Service), written through
+         stdin, never in a command's arguments; the access token only in the board's memory. Neither is in the config,
+         the state, a log, the page or a model call; the sign-in's code is not logged. Sign out deletes it.
+TEAMS-4. A sign-in error is said in plain words with what to do: a public app (no secret needed), a confidential one
+         (it needs its secret), a wrong secret, a redirect URI that does not match, Conditional Access that wants a
+         compliant device (Safari or Edge, or Chrome with Microsoft's Single Sign-On extension), permissions not
+         consented, an app not assigned to the user, a wrong tenant or app id, a sign-in that expired (sign in again).
+TEAMS-5. Check says who is signed in (Graph's /me); not signed in, it says to press Sign in.
+TEAMS-6. Nothing is sent to Teams without the user confirming that very message; sending needs its own permissions
+         (ChatMessage.Send, ChannelMessage.Send), asked for separately. (Next steps.)
+TEAMS-7. Teams text goes into a call to the model (the Radar's check, a recap, Ask Claude) only while the Claude Code
+         account signed in belongs to the organization set for it (`teams[].claude_org`, the organization's id);
+         another account, or none that can be read (an API key, another config folder), keeps Teams text out of every
+         model call, and the board says so. (Next steps, before any Teams text is read.)
 
 ## Conversations: what waits for me
 
@@ -1459,3 +1486,4 @@ G1–G40 and G42 (the security rules, epic #207) are closed: the code does what 
 | # | Rule | Gap |
 |---|------|-----|
 | G41 | CI-14 | TeamCity builds, GitHub Actions runs, GitLab CI pipelines, Jenkins builds and pull requests' checks (GitLab merge requests' too) are objects (CI-1..CI-13: `sources/ci`, `rules/builds.py`, the feed `builds`, approving from the row, playing a GitLab manual job, Fix it); GitHub reads only the default branch as shared (no `shared_branches` yet); Bitbucket's requests are recorded on the 8.19 LTS (#188; Bitbucket 10+ refuses Basic authentication: #226); still to do: the cards' chains as builds (CI-14) |
+| G43 | TEAMS-6, TEAMS-7 | Teams: the sign-in, its tokens and Check are done (TEAMS-1..5, #253); the chats and channels on the Radar, the Claude account check before any Teams text reaches the model (TEAMS-7) and sending (TEAMS-6) come next |

@@ -66,6 +66,21 @@ never answers for you. To be asked less, trust once a parent folder you control 
 repositories one by one, and not a folder of foreign code you have not read: trusting lets its project settings
 (hooks, MCP servers) run.
 
+### Microsoft Teams
+
+Teams needs an app in your organization's Entra ID, registered by its admin (you can't do it yourself in most
+organizations). Ask for:
+- single tenant; the platform "Mobile and desktop applications" with the redirect URI `http://localhost`;
+- delegated Microsoft Graph permissions, with the admin's consent: `User.Read`, `offline_access`, `Chat.Read`,
+  `Team.ReadBasic.All`, `Channel.ReadBasic.All`, `ChannelMessage.Read.All` (no application permissions);
+- the Application (client) ID and the Directory (tenant) ID.
+
+In Settings → Sources → Teams put the two ids; a client secret only if the admin gave one, stored in the Keychain
+first (`security add-generic-password -a mycenter -s mycenter.teams.secret -w`) and written as
+`keychain:mycenter.teams.secret`. **Sign in** opens Microsoft's sign-in in the browser; when it says you are signed
+in, close the tab. The board keeps the sign-in only in the Keychain. If your organization wants a compliant device,
+sign in from Safari or Edge (or Chrome with Microsoft's Single Sign-On extension).
+
 ### With the Claude app
 
 The board also works with sessions in the Claude desktop app, with no terminal:
