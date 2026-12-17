@@ -46,6 +46,16 @@ session (in a terminal or in the Claude app), and `/mycenter:open` gives its add
 /plugin install mycenter@mycenter
 ```
 
+The same plugin installs in Codex (CX-11); the Codex app uses the command line's plugins:
+
+```
+codex plugin marketplace add fishinitself/mycenter --ref release
+codex plugin add mycenter@mycenter
+```
+
+Then trust the plugin's hooks once (`/hooks` in Codex, or Settings → Hooks in the app): they start the board and keep
+the board's config, which may hold passwords, out of the session.
+
 - **Start.** When a session starts and nothing listens on the board's port, the plugin starts the server in the
   background. Its output goes to `~/.mycenter/server.log`. A board you started yourself (from a clone, a LaunchAgent)
   is left alone.

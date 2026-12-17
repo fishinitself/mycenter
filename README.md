@@ -57,6 +57,16 @@ In any Claude Code session:
 /plugin install mycenter@mycenter
 ```
 
+In Codex (its command line; the Codex app uses the same plugins):
+
+```
+codex plugin marketplace add fishinitself/mycenter --ref release
+codex plugin add mycenter@mycenter
+```
+
+Then trust the plugin's hooks once (`/hooks` in Codex, or Settings → Hooks in the app): they start the board and keep
+the board's config, which may hold passwords, out of the session.
+
 Start a new session: the board starts by itself. Open **http://127.0.0.1:7777** (`/mycenter:open` gives the address).
 The first time the board switches a terminal tab, macOS asks whether it may control iTerm2 or Terminal: allow it.
 

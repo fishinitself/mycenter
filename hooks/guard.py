@@ -42,6 +42,12 @@ def main():
         cmd = inp.get("command") or ""
         ours = re.match(r"\s*python3?\s+\S*mcconfig\.py\s", cmd + " ") and not re.search(r"[;&|`$<>]", cmd.split("\n")[0])
         hit = mentions(cmd) and bool(READERS.search(cmd)) and not ours
+    elif tool == "apply_patch":  # CX-11: Codex's edits, a patch naming its files
+        patch = inp.get("command") or inp.get("patch") or inp.get("input") or ""
+        if isinstance(patch, list):
+            patch = "\n".join(map(str, patch))
+        files = [f for pair in re.findall(r"^\*\*\* (?:Add|Update|Delete) File: (.+)$|^\*\*\* Move to: (.+)$", patch, re.M) for f in pair if f]
+        hit = any(guarded(f.strip()) for f in files)
     else:
         hit = any(guarded(inp.get(k)) for k in ("file_path", "path", "notebook_path"))
         if tool == "Grep" and inp.get("path") and os.path.realpath(os.path.expanduser(inp["path"])) == os.path.realpath(DATA):

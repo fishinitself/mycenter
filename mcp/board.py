@@ -15,17 +15,17 @@ LATE = "The board did not answer in time. A change may be saved all the same: re
 DOWN = "The MY CENTER board does not answer (it may be stopped); go on without it."
 
 # MCP-3: when Claude asks, said in the server's instructions and in the tools' descriptions
-INSTRUCTIONS = ("MY CENTER is the user's board of all their Claude Code sessions and what each works on. When the user "
+INSTRUCTIONS = ("MY CENTER is the user's board of all their coding agents' sessions (Claude Code, Codex) and what each works on. When the user "
                 "gives you an issue to work on (a key like ABC-123), call who_works_on once for that key before you start, "
                 "not for every key you merely see. If another live session works on it, tell the user and offer to go "
                 "there (go_to_session) before doing any of the work. When you go on with the key here, call take_key.")
 KEY = {"type": "object", "properties": {"key": {"type": "string", "description": "The issue key, like ABC-123"}}, "required": ["key"]}
 TOOLS = [
     {"name": "who_works_on", "inputSchema": KEY,
-     "description": "Which other Claude sessions work on an issue key, with their state, branch and pull requests; else the "
+     "description": "Which other sessions (Claude Code, Codex) work on an issue key, with their state, branch and pull requests; else the "
                     "last closed session that did. Call it once when the user gives you the key to work on, before you start."},
     {"name": "go_to_session", "inputSchema": {"type": "object", "properties": {"session": {"type": "string", "description": "The session id who_works_on gave"}}, "required": ["session"]},
-     "description": "Bring another live session's terminal tab (or its Claude app window) forward. Only when the user agrees to go there."},
+     "description": "Bring another live session's terminal tab (or its app's window) forward. Only when the user agrees to go there."},
     {"name": "what_waits_for_me", "inputSchema": {"type": "object", "properties": {}},
      "description": "What waits for the user now, as the board shows it: the sessions that wait for them, their pull "
                     "requests and reviews, mail, Jira questions and lists. Call it when the user asks what waits for them."},

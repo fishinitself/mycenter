@@ -62,3 +62,13 @@ class Agent(abc.ABC):
 
     def leave(self, sid):
         """Take a desktop app's session off the board; the app keeps it."""
+
+    def plugin_root(self):
+        """CX-12: the folder of the board's plugin as this agent installed it (its skills, its tools, its config
+        guard); None when it is not installed."""
+        return None
+
+    def setup_ready(self):
+        """CX-12: the board's setup sessions may go to this agent: its plugin is installed and the guard that keeps the
+        config's passwords from the session runs there."""
+        return False

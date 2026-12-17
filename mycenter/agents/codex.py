@@ -47,6 +47,7 @@ class Codex(Agent):
     def __init__(self):
         self._cache: tuple = (0.0, [], [], False)  # (when, threads, terminals, live statuses)
         self._lock = threading.Lock()
+        self._ready: tuple = (0.0, False)  # (when asked, setup_ready)
 
     def settings(self):
         return config.get().get("codex") or {}
@@ -54,6 +55,29 @@ class Codex(Agent):
     def on(self):
         """CX-1: off until the user turns it on; nothing to show without the codex command."""
         return bool(self.settings().get("on")) and bool(connections.codex.exe())
+
+    def plugin_root(self):
+        """CX-11: `codex plugin add mycenter@mycenter` puts the plugin in Codex's cache, one folder per version."""
+        import glob
+        roots = glob.glob(os.path.join(connections.codex.home(), "plugins", "cache", "*", "mycenter", "*", ".codex-plugin"))
+        return os.path.dirname(max(roots, key=os.path.getmtime)) if roots else None
+
+    def setup_ready(self):
+        """CX-12: the plugin is installed and the user trusted its config guard (Codex runs a plugin's hooks only
+        after the user reviews them: /hooks). Asked of Codex once a minute."""
+        now = time.time()
+        if now - self._ready[0] < 60:
+            return self._ready[1]
+        ok = False
+        if self.on() and self.plugin_root():
+            try:
+                got = connections.codex.call("hooks/list", {"cwds": [config.DATA]})
+                ok = any("hooks/guard.py" in (h.get("command") or "") and h.get("trustStatus") == "trusted" and h.get("enabled", True)
+                         for d in got.get("data") or [] for h in d.get("hooks") or [])
+            except Exception:
+                ok = False
+        self._ready = (now, ok)
+        return ok
 
     def _look(self, now):
         with self._lock:

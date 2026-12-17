@@ -111,6 +111,7 @@ A script may use a function of a later one only inside functions, never at load 
 | Part | What it does |
 |---|---|
 | `.claude-plugin/plugin.json` | The name and version; every change bumps it, and a newer plugin replaces an older running server. |
+| `.codex-plugin/plugin.json`, `.codex-plugin/mcp.json` | The same plugin for Codex (CX-11): one version; the tool server by a path from the plugin's folder, since Codex does not fill `${CLAUDE_PLUGIN_ROOT}` into its arguments. Skills and `hooks/hooks.json` are shared. |
 | `hooks/start.py` (SessionStart) | Starts the board if it is not running; replaces one from an older plugin version, with the same data directory. |
 | `hooks/stop.py` (Stop) | Hands text queued for a Claude app session to it. |
 | `hooks/guard.py` (PreToolUse) | Keeps every tool off `config.json`, its `.bak` and its history. |

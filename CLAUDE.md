@@ -51,7 +51,7 @@ A local board of Claude Code sessions, and of everything else that waits for the
 
   2. Point `bin/mcconfig.py --port 7798 --home <scratch>/home ...` at it.
   3. Do not act on the user's live sessions while testing: do not type into them, close them or focus them.
-- **Every PR bumps the plugin's version** in `.claude-plugin/plugin.json` by one patch step (0.1.8 → 0.1.9), against the current `main`; on a conflict take `main`'s version plus one. Installed copies of the plugin update only when the version changes, and its start hook replaces a running server of an older version.
+- **Every PR bumps the plugin's version** in `.claude-plugin/plugin.json` and `.codex-plugin/plugin.json` (one version, CX-11; a test checks) by one patch step (0.1.8 → 0.1.9), against the current `main`; on a conflict take `main`'s version plus one. Installed copies of the plugin update only when the version changes, and its start hook replaces a running server of an older version.
 
 ## How the code is organized
 
