@@ -545,7 +545,7 @@ function updBanner(u) {
       el("button", {class: "mini primary", text: t("updRestart"), onclick: () => updRestart()}), hide("mc.updSeen", u.newer));
   } else if (u && !u.newer && u.out && u.out !== seen("mc.updOutSeen")) {
     b.replaceChildren(el("span", {text: t("updOut", u.out, u.version)}),
-      u.notes ? el("a", {class: "upd-notes", href: u.notes, target: "_blank", rel: "noopener", text: t("updNotes")}) : null, el("span", {class: "sp"}),
+      ...(u.notes ? [el("a", {class: "upd-notes", href: u.notes, target: "_blank", rel: "noopener", text: t("updNotes")})] : []), el("span", {class: "sp"}),
       el("button", {class: "mini primary", text: t("updGet"), onclick: ev => updGet(u.out, ev.currentTarget)}), hide("mc.updOutSeen", u.out));
   } else { b.hidden = true; return; }
   b.hidden = false;
@@ -590,7 +590,7 @@ function cfgBanner(ch) {  // Claude changed the config lately: what and why, wha
   const ok = () => { try { localStorage.setItem("mc.cfgSeen", ch.id); } catch (_) {} b.hidden = true; };
   const got = ccResult(ch);
   b.replaceChildren(el("span", {text: t("ccChanged")}), el("span", {class: "why", text: ch.why}), el("span", {class: "meta", title: list, text: t("ccChanges", n)}),
-    got ? el("span", {class: "cc-got", text: got}) : null, el("span", {class: "sp"}),
+    ...(got ? [el("span", {class: "cc-got", text: got})] : []), el("span", {class: "sp"}),  // #264: a null child is the text "null"
     el("button", {class: "mini", text: t("ccUndo"), onclick: () => api("/api/cc/undo", {id: ch.id}).then(() => { ok(); toast(t("ccUndone")); refresh(); }).catch(x => toast(x.message))}),
     el("button", {class: "mini", text: t("ccOk"), onclick: ok}));
   b.hidden = false;

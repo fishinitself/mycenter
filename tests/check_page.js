@@ -479,4 +479,26 @@ for (const lang of langs) {
   const cb = fnSrc("board.js", "consentBanner");
   if (!/cs-what[^\n]*hidden: true/.test(cb) || /el\("span", \{[^}]*text: t\("csWhat"\)/.test(cb)) fail("the consent strip shows its details at once: they go behind the csMore link (#217)");
 }
+// #264: replaceChildren, unlike el(), puts a null or false child on the page as the text "null" / "false": an
+// optional child goes in by spreading an array (...(x ? [el(...)] : []))
+{
+  const bad = [];
+  for (const f of fs.readdirSync(path.join(STATIC, "js")).filter(f => f.endsWith(".js"))) {
+    const src = fs.readFileSync(path.join(STATIC, "js", f), "utf8");
+    for (let i = src.indexOf(".replaceChildren("); i >= 0; i = src.indexOf(".replaceChildren(", i + 1)) {
+      let d = 0, j = i + 16, depth = 0, cur = "";
+      const args = [];
+      for (; j < src.length; j++) { if (src[j] === "(") d++; else if (src[j] === ")" && --d === 0) break; }
+      for (const ch of src.slice(i + 17, j)) {
+        if ("([{".includes(ch)) depth++;
+        if (")]}".includes(ch)) depth--;
+        if (ch === "," && depth === 0) { args.push(cur); cur = ""; } else cur += ch;
+      }
+      args.push(cur);
+      if (args.some(x => !x.trim().startsWith("...") && /:\s*(null|false|undefined)\s*$/.test(x.trim())))
+        bad.push(`${f}:${src.slice(0, i).split("\n").length}`);
+    }
+  }
+  if (bad.length) fail("replaceChildren gets a child that may be null (it shows as \"null\"): spread an array instead (#264):\n  " + bad.join("\n  "));
+}
 console.log(`ok: ${files.length} scripts; ${langs.join(", ")}, ${all.size} keys each; ${new Set(fields).size} Settings fields in the reference`);
