@@ -591,8 +591,12 @@ function consentBanner(ask) {  // SEC-4: other people's text goes to the model o
   const b = $("consentBanner");
   if (!ask) { b.hidden = true; return; }
   const say = yes => api("/api/radar/consent", {yes}).then(() => { b.hidden = true; if (!yes) toast(t("csNoDone")); refresh(); }).catch(x => toast(x.message));
-  b.replaceChildren(el("span", {text: t("csAsk"), title: t("csWhat")}), el("span", {class: "meta", text: t("csWhat")}), el("span", {class: "sp"}),
-    el("button", {class: "mini", text: t("csYes"), onclick: () => say(true)}), el("button", {class: "mini", text: t("csNo"), onclick: () => say(false)}));
+  // #217: one short question and the buttons; what is sent is one click away (and in the link's tip)
+  const what = el("div", {class: "cs-what meta", text: t("csWhat"), hidden: true});
+  const more = el("a", {href: "#", class: "cs-more", text: t("csMore"), title: t("csWhat"),
+    onclick: ev => { ev.preventDefault(); what.hidden = !what.hidden; }});
+  b.replaceChildren(el("span", {class: "cs-ask", text: t("csAsk")}), more, el("span", {class: "sp"}),
+    el("button", {class: "mini", text: t("csYes"), onclick: () => say(true)}), el("button", {class: "mini", text: t("csNo"), onclick: () => say(false)}), what);
   b.hidden = false;
 }
 // M-8: a session waits for me when its own turn is mine, or when an object in its card waits for me (the server's

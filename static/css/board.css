@@ -659,6 +659,7 @@ button.cc-mini:hover { border-color: color-mix(in srgb, var(--primary) 45%, var(
 .cfgbanner .why { font-weight: 600; } .cfgbanner .meta { cursor: help; } .cfgbanner .sp { flex: 1; }
 .cfgbanner .cc-got { color: var(--fg); font-weight: 600; }  /* what the change gave: the Radar's state or its counts */
 .cfgbanner[hidden] { display: none; }
+.cfgbanner .cs-more { font-size: 12px; white-space: nowrap; } .cfgbanner .cs-what { flex-basis: 100%; cursor: auto; } .cfgbanner .cs-what[hidden] { display: none; }  /* #217 */
 #dGone { width: min(560px, calc(100vw - 32px)); } #dGone #gnText { white-space: normal; overflow: visible; text-overflow: clip; line-height: 1.45; }
 #dGone .gone-path { display: block; margin: 4px 0 14px; padding: 6px 10px; border-radius: 6px; background: var(--chip); word-break: break-all; font-size: 12.5px; }
 .onb { display: flex; flex-direction: column; gap: 6px; padding: 14px; border-radius: 10px; border: 1px solid color-mix(in srgb, var(--primary) 40%, var(--line));

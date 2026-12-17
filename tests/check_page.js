@@ -469,4 +469,14 @@ if (unknown.length) { console.error("Settings fields with no entry in mycenter/s
   }
   if (bad.length) fail("UI texts start lower case (capitalize, or list a glued fragment in FRAGMENTS):\n  " + bad.join("\n  "));
 }
+// SEC-4, #217: the model check's consent asks one short question; what is sent is behind its link
+for (const lang of langs) {
+  const words = (I18N[lang].csAsk || "").split(/\s+/).filter(Boolean).length;
+  if (words > 25) fail(`the consent question (csAsk) in ${lang} has ${words} words: at most 25, the details go in csWhat`);
+  if (!I18N[lang].csMore || !/800/.test(I18N[lang].csWhat || "")) fail(`the consent's details (csMore, csWhat with what is sent) missing in ${lang}`);
+}
+{
+  const cb = fnSrc("board.js", "consentBanner");
+  if (!/cs-what[^\n]*hidden: true/.test(cb) || /el\("span", \{[^}]*text: t\("csWhat"\)/.test(cb)) fail("the consent strip shows its details at once: they go behind the csMore link (#217)");
+}
 console.log(`ok: ${files.length} scripts; ${langs.join(", ")}, ${all.size} keys each; ${new Set(fields).size} Settings fields in the reference`);
