@@ -29,7 +29,10 @@ function prSessionBtn(pr, primary) {
     onclick: ev => { ev.stopPropagation(); prNewSession(pr); }});
 }
 async function prNewSession(pr, cloneTo, extra, again) {  // extra: more for the first message (a handoff from another session); again: RAD-2 review_again (W-3)
-  const r = await api("/api/prs/session", {key: pr.key, url: pr.url, reasons: (pr.reasons || []).map(prReason).join("; "), clone_to: cloneTo, extra, again: !!again}).catch(x => { toast(x.message); return null; });
+  const body = {key: pr.key, url: pr.url, reasons: (pr.reasons || []).map(prReason).join("; "), clone_to: cloneTo, extra, again: !!again};
+  // SPD-5 (#243): a clone runs on the coming session's card; Retry opens the clone dialog again with the folder given
+  const r = await (cloneTo ? opApi("/api/prs/session", body, {kind: "new", title: prRef(pr), retry: () => askClone({repo: pr.project + "/" + pr.repo, dest: cloneTo}, d => prNewSession(pr, d, extra, again))})
+    : api("/api/prs/session", body)).catch(x => { if (!cloneTo || inApp()) toast(x.message); return null; });
   if (!r) return false;
   if (r.no_clone) return askClone(r, d => prNewSession(pr, d, extra, again));
   toast(openingMsg()); setTimeout(loadPrs, 1500); return true;
@@ -44,11 +47,10 @@ function askClone(r, retry) {
 async function cloneGo() {
   const d = $("clDir").value.trim(), go = $("clGo");
   if (!d || !CLONING || go.disabled) return;
-  // SPD-4: what goes on is said as text by the buttons; the button keeps its own label and looks pressed-out
-  const st = $("clState");
-  go.disabled = true; st.replaceChildren(el("span", {class: "spin", text: "◌"}), " " + t("cloning", d.split("/").pop())); st.hidden = false;
-  try { if (await CLONING(d)) $("dClone").close(); }  // on an error the dialog stays, for another directory
-  finally { go.disabled = false; st.hidden = true; }
+  // SPD-5 (#243): the dialog goes at once; the clone runs on the coming session's card (its steps; Retry brings this
+  // dialog back with the folder given)
+  const run = CLONING; CLONING = null; $("dClone").close();
+  run(d);
 }
 function prSeen(pr) { if (pr.events && pr.events.length) api("/api/prs/seen", {key: pr.key}).then(() => { pr.events = []; renderPrs(); }).catch(() => {}); }
 function prLink(pr) { return el("a", {class: "pk-key", href: pr.url, target: "_blank", text: prRef(pr), onclick: () => prSeen(pr)}); }
@@ -83,7 +85,9 @@ function askWatched(live) {
   }
 }
 async function prAsk(pr, cloneTo, sid, again) {  // sid: the session picked (W-1), "new", or none for the best one; again: RAD-2 review_again (W-3)
-  const r = await api("/api/prs/ask", {key: pr.key, reasons: pr.reasons.map(prReason).join("; "), clone_to: cloneTo, sid, again: !!again}).catch(x => { toast(x.message); return null; });
+  const body = {key: pr.key, reasons: pr.reasons.map(prReason).join("; "), clone_to: cloneTo, sid, again: !!again};
+  const r = await (cloneTo ? opApi("/api/prs/ask", body, {kind: "new", title: prRef(pr), retry: () => askClone({repo: pr.project + "/" + pr.repo, dest: cloneTo}, d => prAsk(pr, d, sid, again))})
+    : api("/api/prs/ask", body)).catch(x => { if (!cloneTo || inApp()) toast(x.message); return null; });  // SPD-5
   if (!r) return false;
   if (r.no_clone) return askClone(r, d => prAsk(pr, d, sid, again));
   askDone(r, pr.sessions, sid);

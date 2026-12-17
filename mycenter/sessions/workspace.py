@@ -9,7 +9,7 @@ git worktree. Everything specific (roots, worktree location, branch naming, hint
     "fetch": true                               # git fetch before creating a worktree
   }
 """
-import json, os, re, subprocess, urllib.parse
+import json, os, re, subprocess, threading, time, urllib.parse
 
 from ..settings import config as cfgmod
 from ..services import connections
@@ -228,6 +228,31 @@ def clone_for(path, candidates):
     return None
 
 
+FETCH_FRESH = 60  # SPD-5: a fetch this many seconds old still serves
+_fetched: dict = {}  # the clone's real path -> when it was fetched (or cloned)
+_fetch_locks: dict = {}
+_fetch_guard = threading.Lock()
+
+
+def fetched(clone):
+    """SPD-5: the clone is as fresh as a fetch now (it was just cloned)."""
+    _fetched[os.path.realpath(clone)] = time.time()
+
+
+def fetch_origin(clone):
+    """SPD-5 (#243): git fetch origin, one at a time per repository; one done in the last FETCH_FRESH seconds (or a
+    clone made then) serves, and a second asker waits for the running one instead of starting its own."""
+    key = os.path.realpath(clone)
+    with _fetch_guard:
+        lock = _fetch_locks.setdefault(key, threading.Lock())
+    with lock:
+        if time.time() - _fetched.get(key, 0) < FETCH_FRESH:
+            return
+        ops.step("fetch")
+        _git(clone, "fetch", "--quiet", "origin", timeout=120)
+        _fetched[key] = time.time()
+
+
 def restore_worktree(clone, path, branch=None):
     """Make a vanished worktree again at the same path (a session resumes only in its own directory): on its branch
     when that still exists and is free, else detached at the default branch. Returns what it was made on."""
@@ -235,8 +260,7 @@ def restore_worktree(clone, path, branch=None):
     if os.path.isdir(path):
         return {"on": "existing"}
     if settings().get("fetch", True):
-        ops.step("fetch")
-        _git(clone, "fetch", "--quiet", "origin", timeout=120)
+        fetch_origin(clone)
     os.makedirs(os.path.dirname(path), exist_ok=True)
     _git(clone, "worktree", "prune")  # the vanished one's record, so the path is free again
     ops.step("worktree")
@@ -259,13 +283,13 @@ def ensure_worktree(clone, path, key, branch=None, host=None):
     path = os.path.expanduser(path)
     if os.path.isdir(path):
         return path  # already there: reuse
-    if ws.get("fetch", True):
-        ops.step("fetch")
-        _git(clone, "fetch", "--quiet", "origin", timeout=120)
     if branch:
         taken = _worktrees(clone).get(branch)
         if taken:
-            return taken  # the branch is already checked out somewhere: work there
+            return taken  # the branch is already checked out somewhere: work there (SPD-5: no fetch for it)
+    if ws.get("fetch", True):
+        fetch_origin(clone)
+    if branch:
         args = ["worktree", "add", path, branch]  # git creates a tracking branch from origin/<branch> if needed
     else:
         tmpl = (ws.get("branch") or {}).get("github" if host == "gh" else "bitbucket")

@@ -1,6 +1,6 @@
 """Where an object's work is: clones, worktrees, the directory a session starts in."""
 import os, re, subprocess, time, urllib.parse
-from ..sessions import actions, core, fit, links, places, workspace
+from ..sessions import actions, core, fit, links, ops, places, workspace
 from ..sources import prs
 from ..settings import i18n
 from ..services import connections
@@ -78,6 +78,7 @@ def clone_repo(pr, dest):
         if os.path.exists(dest) and (not os.path.isdir(dest) or os.listdir(dest)):
             raise i18n.UserError("clone_busy", path=dest)
         os.makedirs(os.path.dirname(dest), exist_ok=True)
+        ops.step("clone")  # SPD-5: on the coming session's card
         if pr["src"] == "BB":
             cmd = ["git", "clone", _bb_clone_url(pr), dest]
         elif pr["src"] == "GT":
@@ -95,6 +96,7 @@ def clone_repo(pr, dest):
         if r.returncode:
             err = [x for x in (r.stderr or r.stdout).strip().splitlines() if x.strip()]
             raise i18n.UserError("clone_failed", repo=pr["repo"], error=err[-1] if err else f"exit {r.returncode}")
+        workspace.fetched(dest)  # SPD-5: just cloned: no fetch right after it
     _clones[pr["key"]] = dest
     return dest
 
