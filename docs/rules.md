@@ -1355,6 +1355,10 @@ SEC-14. What the board does not protect against: a computer used by several peop
         which can read the server's GET answers (the Host check stops web pages, not programs), and, running as the
         user, the data directory; the model provider's own handling of what it is sent; a source that is itself
         compromised.
+SEC-16. Every call the board makes to the model in the background (the recaps, the close note, the Radar's check,
+       the lists' queries, the hand-off's fork) runs with --setting-sources "": none of the user's or the project's
+       settings, so a project's hooks, its CLAUDE.md and the plugins do not run or read in it. The hand-off forks the
+       session's conversation, which holds what it needs; the folder it runs in only finds that conversation (#246).
 SEC-15. A call to the model that fails is not repeated at once (#240). The board's own calls (the recaps, the Radar's
         check) wait while the model can't answer: after the usage limit, until the time claude names for its reset, or
         30 minutes when it names none; after a login error, 15 minutes; with no `claude`, an hour; after another error

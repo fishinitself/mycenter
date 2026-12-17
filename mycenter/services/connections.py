@@ -592,16 +592,16 @@ class ClaudeCLI:
         """The board may run under a Claude Code session (the plugin starts it): a nested claude must not think it is one."""
         return {k: v for k, v in os.environ.items() if k != "CLAUDECODE" and not k.startswith("CLAUDE_CODE_")}  # CLAUDE_CONFIG_DIR stays
 
-    def args(self, model, fork_of=None, own_settings=True):
+    def args(self, model, fork_of=None, own_settings=False):
         """The command (SEC-2): no tools, neither the built-in ones nor the user's MCP servers (it only writes), nothing
-        kept; fork_of: a session whose conversation it starts from; own_settings=False: none of the user's CLAUDE.md,
-        memory or plugins (cheaper when they are not needed). The prompt is not in it: it goes on stdin (SEC-5)."""
+        kept; fork_of: a session whose conversation it starts from. SEC-16: none of the user's or the project's settings,
+        CLAUDE.md, memory, hooks or plugins (own_settings loads them; no caller asks for it). The prompt is not in it: it goes on stdin (SEC-5)."""
         exe = os.environ.get("MYCENTER_CLAUDE_CLI") or "claude"  # DEMO-4: the demo's stand-in, which asks no model
         return ([exe, "-p", "--model", model] + (["--resume", fork_of, "--fork-session"] if fork_of else [])
                 + ([] if own_settings else ["--setting-sources", ""])
                 + ["--strict-mcp-config", "--no-session-persistence", "--tools", "", "--output-format", "json"])
 
-    def ask(self, text, model, timeout, fork_of=None, own_settings=True, cwd=None, purpose=None):
+    def ask(self, text, model, timeout, fork_of=None, own_settings=False, cwd=None, purpose=None):
         """-> (the answer, its cost in USD). RuntimeError with claude's own last line when it fails or says nothing;
         OSError when there is no claude, subprocess.TimeoutExpired after timeout seconds. purpose: what the call is for,
         so its tokens and cost are counted under it (CFG-16)."""
