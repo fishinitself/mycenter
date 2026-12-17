@@ -352,6 +352,7 @@ function syncKids(box, want) {
 // a click goes to the session; the order is the cards'
 let WAITING = [];
 function waitAsk(s) {
+  if (s.starting) return t("st_" + s.starting);  // S-21: what the tab of a session that has not come up waits for
   const rc = typeof RECAPS === "undefined" ? null : RECAPS.get(s.entry.id);
   if (rc && rc.waits === "user" && rc.next) return rc.next;
   const p = (nowText(s.entry, "me") || "").split(/\n\s*\n/).filter(x => x.trim()).pop() || "";
@@ -367,6 +368,13 @@ function waitingMenu(anchor) {
 // PANE-3: Your turn: every session that waits for me, as the count over the cards says (M-8): first those that ask me
 // something themselves (a question, a permission), then those that wait for an object of their card (its pull request,
 // question or mail: the reason in place of the question); in each part the longest waiting first; a click goes there
+// S-21 (#245): a session started here whose tab waits for the user (the trust question, a login, the limit, a settings
+// error, no claude) is in Your turn; a click goes to its tab. "Still starting" is not a wait.
+function startingTurn(d) {
+  const st = d.starting || {}, title = sid => { const o = [...OPS.values()].find(x => x.sid === sid); return (o && o.title) || sid.slice(0, 8); };
+  return Object.entries(st).filter(([, x]) => x.why !== "starting")
+    .map(([sid, x]) => ({entry: {id: sid}, name: title(sid), tty: x.tty, status_since: x.since, starting: x.why, label: null}));
+}
 function renderTurn(ss) {
   const now = Date.now() / 1000, byObj = s => /_waits$/.test((s.label || {}).code || ""), since = (a, b) => (a.status_since || 0) - (b.status_since || 0);
   const row = (s, q, obj) => [s, waitName(s), ago(Math.max(0, now - (s.status_since || now))), cutTo(q, 240), obj, obj && s.via ? (RS_SENT.get("t:" + s.via.sig) === s.entry.id ? 2 : 1) : 0];
@@ -765,7 +773,7 @@ async function refresh() {
     opsPaint();  // the steps on the placeholders, and a closing session's card dimmed again after drawing
     $("nSess").textContent = shown.length === all.length ? all.length : shown.length + " / " + all.length;
     WAITING = lanes.me;  // CARD-33: what the count of waiting sessions opens
-    renderTurn(lanes.me);
+    renderTurn([...lanes.me, ...startingTurn(d)]);  // S-21
     const cnt = [lanes.busy.length && t("cntBusy", lanes.busy.length), lanes.done.length && t("cntDone", lanes.done.length)].filter(Boolean).join(" · ");
     const appMe = lanes.me.filter(x => x.host === "app").length;  // the Claude app has its own list of sessions waiting for you
     const sig = LANG + "|" + lanes.me.length + "|" + cnt + "|" + appMe;

@@ -1712,3 +1712,7 @@ a.rs-title:hover { text-decoration: underline; }
 /* SPD-4: a button that can't be pressed now looks so; what goes on is said by the buttons, as text */
 dialog button:disabled, dialog button:disabled:hover { opacity: .5; cursor: default; filter: saturate(.5); }
 #dClone .cl-state { margin-right: auto; align-self: center; }
+/* S-21: a session whose tab waits for the user before it comes up: framed like one that waits for me */
+.op-card.op-me { border-color: var(--me); box-shadow: 0 0 0 1px var(--me) inset; }
+.op-card.op-me .op-now { color: var(--me); } .op-card.op-me .op-spin { animation: none; border-color: var(--me); }
+.op-card .op-go, .op-card .op-retry { align-self: flex-start; margin-top: 6px; }

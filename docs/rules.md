@@ -184,6 +184,12 @@ S-19. What a bulk or new start will do is said before it does it, and what it di
       (S-20), and those that stay open (the board can't close them: no tab, not the app). "Switch on" says how many
       opened of how many, how many still wait their turn, and each that failed and why (its folder gone, the app did
       not open it, an error), with "Open it" again (a gone folder: the window that makes it again).
+S-21. A session the board starts in a terminal that has not come up after 5 seconds is looked at: the launch line
+      writes its tab's tty first, and the board reads that tab's screen (at most every 4 seconds, only until Claude
+      Code registers the session) and names what it waits for: the question to trust the folder, a login, the usage
+      limit, a settings error, no claude command; else "still starting". Its coming card says so, framed as waiting
+      for me, with "Go to the terminal"; one that waits for the user (all but "still starting") is in Your turn, and a
+      click there goes to its tab. The board never answers the question itself (#245).
 S-20. A session in the Claude app (app 19 and later) has a Claude Code process, and a file in Claude Code's sessions
       folder, only while a turn runs; the app keeps its sessions in its own store. The board reads that store, never
       writes it. The board's sessions in the app are the ones it opened there and the ones that ran a turn there while
