@@ -1375,8 +1375,14 @@ SPD-3. A click answers at once: the new-session dialog of an issue opens before 
        fills in when it comes, and what the user typed meanwhile stays. Create is off until then. Create takes the
        issue and the folders as the dialog showed them (kept five minutes), not asking Jira and the repositories again
        (#242).
-SPD-4. What a long operation is doing is said as text by the dialog's buttons, with a spinner, never on a button: a
-       button keeps its own label, and while it can't be pressed it looks so (#242).
+SPD-4. What a long operation is doing is said as text, with a spinner, never on a button: a button keeps its own
+       label, and while it can't be pressed it looks so (#242).
+SPD-5. A long operation does not hold its dialog (#243): Create (an issue's session) and Clone close their dialog as
+       soon as they are pressed, and the coming session's card shows the steps (reading the issue, cloning, fetching,
+       the worktree, the terminal) and the seconds; the user works on meanwhile. One that fails says why on its card,
+       with Retry: it does the same again (a clone: its dialog comes back with the folder given). Git: no fetch right
+       after a fresh clone, none when the branch already has a worktree, one fetch at a time per repository, and one
+       done in the last minute serves.
 
 ## Demo
 

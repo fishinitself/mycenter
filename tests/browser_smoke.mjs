@@ -906,13 +906,23 @@ try {
     } finally { api = real; $("dJira").close(); }
     return out.join(); })()`, "dialog at once");
   if (fast !== "true,true,true,true,true,true,true") errors.push("dialog at once (SPD-3, #242): " + fast);
-  // SPD-4 (#242): cloning is said by the buttons, as text; the button keeps its label and looks pressed-out
+  // SPD-5 (#243): Clone and Create close their dialog at once; a failed operation's card offers Retry
   const cl = await ev(`(async () => {
-    let done; askClone({repo: "acme/runbooks", dest: "/tmp/runbooks"}, () => new Promise(r => { done = r; }));
-    const go = $("clGo"), st = $("clState"), p = cloneGo(), out = [];
-    out.push(go.textContent === t("cloneGo"), go.disabled, getComputedStyle(go).opacity < 1, !st.hidden && st.textContent.includes(t("cloning", "runbooks")));
-    done(true); await p; out.push(st.hidden, !$("dClone").open); return out.join(); })()`, "clone state");
-  if (cl !== "true,true,true,true,true,true") errors.push("clone state (SPD-4, #242): " + cl);
+    let got = null; askClone({repo: "acme/runbooks", dest: "/tmp/runbooks"}, d => { got = d; return new Promise(() => {}); });
+    const out = [$("dClone").open]; cloneGo(); out.push(!$("dClone").open, got === "/tmp/runbooks");
+    let again = 0; const real = api;
+    api = (u, b) => u === "/api/ops" ? Promise.resolve({}) : u === "/api/from_jira" ? Promise.reject(new Error("no such folder")) : real(u, b);
+    try {
+      openPicker(); $("jInfo").style.display = ""; $("jGo").dataset.key = "PAY-1"; $("jWhere").replaceChildren(el("input", {type: "radio", name: "jWhere", value: "other", checked: ""}), el("input", {id: "jCwd", value: "/tmp/x"}));
+      $("jGo").disabled = false; $("jGo").click(); out.push(!$("dJira").open);
+      await new Promise(r => setTimeout(r, 300));
+      const op = [...OPS.values()].find(o => o.title === "PAY-1");
+      out.push(!!op && op.state === "failed", !!op && !!op.node && !op.node.querySelector(".op-retry").hidden);
+      if (op) { op.retry = () => { again++; }; op.node.querySelector(".op-retry").click(); }
+      out.push(again === 1, ![...OPS.values()].some(o => o.title === "PAY-1"));
+    } finally { api = real; }
+    return out.join(); })()`, "operation on the card");
+  if (cl !== "true,true,true,true,true,true,true,true") errors.push("operation on the card (SPD-5, #243): " + cl);
   // S-19, S-20 (#252): Close all: a session in the Claude app leaves the board (not "stays open"); no tab, not the app: stays
   const pw = await ev(`(() => {
     const mk = (id, tty, host, lane) => ({entry: {id}, name: id, tty, host, lane: lane || "done"});

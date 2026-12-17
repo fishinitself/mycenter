@@ -191,11 +191,12 @@ $("jKey").onkeydown = ev => {
 $("jGo").onclick = () => {
   const mode = (document.querySelector('input[name="jWhere"]:checked') || {}).value || "other";
   if (mode === "other" && !$("jCwd").value.trim()) { $("jCwd").focus(); toast(t("needDir")); return; }
-  $("jGo").disabled = true; toast(mode === "worktree" ? t("creatingWorktree") : openingMsg());
   const also = [...document.querySelectorAll(".j-also:checked")].map(x => x.value).concat((($("jAlsoMore") || {}).value || "").split(/[\s,]+/).filter(Boolean));
-  opApi("/api/from_jira", {key: $("jGo").dataset.key, mode, cwd: $("jCwd").value, extra: $("jExtra").value, also,
-    model: $("jGo").dataset.model || null, effort: $("jGo").dataset.effort || null}, {kind: "new", title: $("jGo").dataset.key})
-  .then(() => { $("dJira").close(); toast(openingMsg()); }).catch(x => toast(x.message)).finally(() => { $("jGo").disabled = false; });
+  const key = $("jGo").dataset.key, body = {key, mode, cwd: $("jCwd").value, extra: $("jExtra").value, also,
+    model: $("jGo").dataset.model || null, effort: $("jGo").dataset.effort || null};
+  // SPD-5 (#243): the dialog goes at once; the coming session's card shows the steps, and Retry if it fails
+  const go = () => opApi("/api/from_jira", body, {kind: "new", title: key, retry: go}).then(() => toast(openingMsg())).catch(x => { if (inApp()) toast(x.message); });
+  $("dJira").close(); go();
 };
 
 

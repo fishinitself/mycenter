@@ -570,7 +570,9 @@ function opNode(op) {  // the placeholder card of a new, opened or forked sessio
     op.node = el("div", {class: "card op-card", "data-op": op.id},
       el("div", {class: "op-head"}, el("span", {class: "op-spin"}), el("b", {class: "op-title"}), el("span", {class: "op-sec"}),
         el("button", {class: "icon op-x", text: "✕", title: t("opDismiss"), onclick: () => { OPS.delete(op.id); opsChanged(); }})),
-      el("div", {class: "op-steps"}), el("div", {class: "op-now"}));
+      el("div", {class: "op-steps"}), el("div", {class: "op-now"}),
+      // SPD-5 (#243): a failed one offers to do it again with what was given (a clone: its dialog again, the folder kept)
+      el("button", {class: "mini op-retry", text: t("opRetry"), hidden: true, onclick: () => { OPS.delete(op.id); opsChanged(); op.retry && op.retry(); }}));
     requestAnimationFrame(() => op.node.scrollIntoView({block: "nearest", behavior: "smooth"}));
   }
   return op.node;
@@ -588,6 +590,7 @@ function opsPaint() {  // the texts in place: the cards are not drawn again for 
       op.node.querySelector(".op-sec").textContent = sec;
       op.node.querySelector(".op-steps").replaceChildren(...op.steps.map(s => el("span", {class: "op-step", text: "✓ " + t("opStep_" + s.code)})));
       op.node.querySelector(".op-now").textContent = opStepText(op);
+      op.node.querySelector(".op-retry").hidden = !(op.state === "failed" && op.retry);
     }
     if (op.kind === "close") {  // the closing session's card: dimmed, with the step (set again after each drawing of the grid)
       const c = document.querySelector(`#lSess > .card[data-sid="${op.sid}"]`);

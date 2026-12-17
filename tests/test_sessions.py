@@ -773,3 +773,53 @@ class KeptIssue(unittest.TestCase):
             repos._kept["PAY-1"] = (time.time() - repos.KEEP_ISSUE - 1,) + repos._kept["PAY-1"][1:]
             repos.issue_where("PAY-1")  # an old one: asked again
             self.assertEqual(len(got), 4)
+
+
+class Fetches(unittest.TestCase):
+    """SPD-5 (#243): fewer git fetches: none after a fresh clone, none for a branch with a worktree, one at a time per
+    repository, one in the last minute serves."""
+
+    def setUp(self):
+        from mycenter.sessions import workspace
+        self.ws = workspace
+        workspace._fetched.clear()
+        self.calls = []
+        def git(clone, *args, timeout=30):
+            self.calls.append(args[0])
+            if args[0] == "fetch":
+                time.sleep(0.2)
+            return 0, "", ""
+        self.p = [mock.patch.object(workspace, "_git", git), mock.patch.object(workspace, "settings", lambda: {"fetch": True}),
+                  mock.patch.object(workspace, "_worktrees", lambda c: {"feature/x": "/w/elsewhere"}),
+                  mock.patch.object(workspace, "_default_ref", lambda c: "origin/main")]
+        for x in self.p:
+            x.start()
+
+    def tearDown(self):
+        for x in self.p:
+            x.stop()
+        self.ws._fetched.clear()
+
+    def test_fetches(self):
+        import threading
+        root = tempfile.mkdtemp()
+        try:
+            self.assertEqual(self.ws.ensure_worktree(root, os.path.join(root, "a"), "PAY-1", branch="feature/x"), "/w/elsewhere")
+            self.assertEqual(self.calls.count("fetch"), 0)  # the branch has a worktree: no fetch (main: one)
+            ts = [threading.Thread(target=self.ws.fetch_origin, args=(root,)) for _ in range(3)]
+            for t in ts:
+                t.start()
+            for t in ts:
+                t.join()
+            self.assertEqual(self.calls.count("fetch"), 1)  # three askers at once: one fetch
+            self.ws.ensure_worktree(root, os.path.join(root, "b"), "PAY-2")
+            self.assertEqual(self.calls.count("fetch"), 1)  # a minute has not passed
+            other = tempfile.mkdtemp()
+            self.ws.fetched(other)  # just cloned
+            self.ws.ensure_worktree(other, os.path.join(other, "c"), "PAY-3")
+            self.assertEqual(self.calls.count("fetch"), 1)
+            self.ws._fetched[os.path.realpath(root)] -= self.ws.FETCH_FRESH
+            self.ws.fetch_origin(root)
+            self.assertEqual(self.calls.count("fetch"), 2)
+        finally:
+            shutil.rmtree(root)
