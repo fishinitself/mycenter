@@ -92,6 +92,7 @@ DEFAULTS = {
     "gitlab": None,                # [{url, token: "$NAME" | "keychain:NAME"}]
     "gitea": None,                 # [{url, token: "$NAME" | "keychain:NAME"}]: Gitea, Forgejo, Codeberg
     "jenkins": None,               # [{url, user, token: "$NAME" | "keychain:NAME", jobs: [...]}]
+    "teams": None,                 # [{tenant, client_id, secret: "keychain:NAME" (only a confidential app), name}]: TEAMS-1
     # new sessions: model/effort/permission_mode passed to claude (null = Claude Code settings / the model's default);
     # picker groups may override the model and the effort with their own "model"/"effort"
     "new_session": {"model": None, "effort": None, "permission_mode": None},
@@ -186,7 +187,7 @@ def read_error():
     return _cache["error"]
 
 
-SOURCE_KINDS = ("jira", "bitbucket", "github", "teamcity", "gitlab", "gitea", "jenkins", "gmail", "exchange", "ical", "slack", "linear")
+SOURCE_KINDS = ("jira", "bitbucket", "github", "teamcity", "gitlab", "gitea", "jenkins", "gmail", "exchange", "ical", "slack", "linear", "teams")
 
 
 def sources(kind, cfg=None):
@@ -338,6 +339,34 @@ def keychain(service):
     if value:
         _keychain[service] = (time.time(), value)
     return value
+
+
+def keychain_set(service, value):
+    """TEAMS-3: store a value the board itself got (a sign-in's refresh token) under the service name; "" value
+    deletes it. The value goes on stdin, never in a command's arguments (another program could read those). True when
+    stored. Only macOS (security) and Linux (secret-tool); elsewhere nothing is kept, and the user signs in again."""
+    _keychain.pop(service, None)
+    try:
+        if sys.platform == "darwin":
+            if not value:
+                subprocess.run(["security", "delete-generic-password", "-s", service], capture_output=True, timeout=10)
+                return True
+            q = lambda x: '"' + x.replace("\\", "\\\\").replace('"', '\\"') + '"'
+            line = f"add-generic-password -U -a mycenter -s {q(service)} -w {q(value)}\n"
+            r = subprocess.run(["security", "-i"], input=line, capture_output=True, text=True, timeout=10)
+        elif shutil.which("secret-tool"):
+            if not value:
+                subprocess.run(["secret-tool", "clear", "service", service], capture_output=True, timeout=10)
+                return True
+            r = subprocess.run(["secret-tool", "store", "--label", service, "service", service], input=value,
+                               capture_output=True, text=True, timeout=10)
+        else:
+            return False
+    except Exception:
+        return False
+    if r.returncode == 0 and value:
+        _keychain[service] = (time.time(), value)
+    return r.returncode == 0
 
 
 def is_ref(ref):

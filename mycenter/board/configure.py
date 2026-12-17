@@ -21,6 +21,23 @@ def settings_test(kind, conf):
     return r
 
 
+def teams_auth(what, conf):
+    """TEAMS-2: sign in to Teams with the values of Settings (not necessarily saved), its state, or sign out."""
+    from . import teamsauth
+    try:
+        conf = confgate.unmask_item("teams", conf) if isinstance(conf, dict) else {}
+    except confgate.Refused as e:
+        return {"ok": False, "error": str(e)}
+    try:
+        if what == "signin":
+            return teamsauth.start(conf)
+        if what == "signout":
+            return teamsauth.sign_out(conf)
+        return teamsauth.status(conf)
+    except ValueError as e:
+        return {"ok": False, "error": str(e)}
+
+
 def _settings_test(kind, conf):
     """Check an integration with the values from the settings window (not necessarily saved)."""
     c = connections.get(kind)

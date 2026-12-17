@@ -965,6 +965,30 @@
   "workspace.worktree_path": {
    "tab": "workspace",
    "legacy": "no longer used: a task's place is <worktree_root>/<KEY>, its repositories <worktree_root>/<KEY>/<repo> (docs/rules.md S-6)"
+  },
+  "teams": {
+   "tab": "sources",
+   "readme": true
+  },
+  "teams[].tenant": {
+   "tab": "sources",
+   "label": "fTeamsTenant",
+   "hint": "h_teamsTenant"
+  },
+  "teams[].client_id": {
+   "tab": "sources",
+   "label": "fTeamsClient",
+   "hint": "h_teamsClient"
+  },
+  "teams[].secret": {
+   "tab": "sources",
+   "label": "fTeamsSecret",
+   "hint": "h_teamsSecret"
+  },
+  "teams[].name": {
+   "tab": "sources",
+   "label": "fSlackName",
+   "hint": "h_slackName"
   }
  }
 }

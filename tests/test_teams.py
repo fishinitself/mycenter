@@ -1,0 +1,159 @@
+"""TEAMS-1..5 (#253): signing in to Microsoft Teams: the authorization code flow with PKCE on a loopback listener, the
+refresh token only in the keychain, errors in plain words. Microsoft's answers are written by hand in the shape of its
+documented responses; no real tenant."""
+import io, json, time, unittest, urllib.error, urllib.parse, urllib.request
+from unittest import mock
+
+from home import TMP  # noqa: F401  first: the test home, before mycenter reads it
+from mycenter.board import configure
+from mycenter.services import connections
+from mycenter.settings import config
+
+CONF = {"tenant": "11111111-aaaa-bbbb-cccc-000000000001", "client_id": "22222222-aaaa-bbbb-cccc-000000000002", "name": "Work"}
+TOKEN = {"token_type": "Bearer", "scope": "User.Read Chat.Read", "expires_in": 3599, "access_token": "at-1", "refresh_token": "rt-1"}
+
+
+def answer(body):
+    r = mock.MagicMock()
+    r.__enter__.return_value = io.BytesIO(json.dumps(body).encode())
+    return r
+
+
+def refusal(code, desc="x"):
+    return urllib.error.HTTPError("https://login", 400, "Bad Request", {}, io.BytesIO(json.dumps(
+        {"error": "invalid_client", "error_description": f"AADSTS{code}: {desc}", "error_codes": [int(code)]}).encode()))
+
+
+class Flow(unittest.TestCase):
+    def setUp(self):
+        self.kept = {}
+        self.posts = []
+        self.t = connections.teams
+        self.t._access.clear()
+        self.p = [mock.patch.object(config, "keychain_set", lambda s, v: (self.kept.__setitem__(s, v) if v else self.kept.pop(s, None)) or True),
+                  mock.patch.object(config, "keychain", lambda s: self.kept.get(s, "") or ("s3cret" if s == "mycenter.teams.secret" else ""))]
+        for x in self.p:
+            x.start()
+
+    def tearDown(self):
+        for x in self.p:
+            x.stop()
+        self.t._access.clear()
+
+    def token_endpoint(self, *answers):
+        it = iter(answers)
+        def urlopen(req, timeout=30):
+            self.posts.append((req.full_url, dict(urllib.parse.parse_qsl(req.data.decode()))))
+            a = next(it)
+            if isinstance(a, Exception):
+                raise a
+            return answer(a)
+        return mock.patch.object(connections.urllib.request, "urlopen", urlopen)
+
+    def test_the_sign_in_page(self):
+        v, c = self.t.pkce()
+        q = dict(urllib.parse.parse_qsl(urllib.parse.urlsplit(self.t.authorize_url(CONF, "http://localhost:5001", "st", c)).query))
+        self.assertEqual((q["response_type"], q["code_challenge_method"], q["redirect_uri"], q["state"]), ("code", "S256", "http://localhost:5001", "st"))
+        self.assertIn("offline_access", q["scope"])
+        self.assertNotIn("Send", q["scope"])  # TEAMS-6: read only for now
+        self.assertNotIn("devicecode", self.t.authorize_url(CONF, "http://localhost:1", "s", c))
+        self.assertGreaterEqual(len(v), 43)
+
+    def test_the_refresh_token_goes_only_to_the_keychain(self):
+        with self.token_endpoint(TOKEN):
+            self.t.redeem(CONF, "code-1", "http://localhost:5001", "ver")
+        self.assertEqual(self.kept, {self.t.store(CONF): "rt-1"})
+        self.assertEqual(self.posts[0][1]["code_verifier"], "ver")
+        self.assertNotIn("client_secret", self.posts[0][1])  # no secret set: none sent
+        self.assertNotIn("rt-1", json.dumps(config.user_config()))  # TEAMS-3: never in the config
+        self.assertEqual(self.t.access(CONF), "at-1")  # in memory
+
+    def test_a_public_app_gets_the_code_again_without_the_secret(self):
+        conf = {**CONF, "secret": "keychain:mycenter.teams.secret"}
+        with self.token_endpoint(refusal("700025"), TOKEN):
+            self.t.redeem(conf, "code-1", "http://localhost:5001", "ver")
+        self.assertEqual([p[1].get("client_secret") for p in self.posts], ["s3cret", None])
+        self.assertIn(self.t.store(conf), self.kept)
+
+    def test_errors_in_plain_words(self):
+        with self.token_endpoint(refusal("53000", "Device is not in required device state: compliant.")):
+            with self.assertRaises(connections.TeamsError) as e:
+                self.t.redeem(CONF, "c", "http://localhost:1", "v")
+        self.assertIn("compliant device", str(e.exception))
+        with self.token_endpoint(refusal("7000218")):
+            with self.assertRaises(connections.TeamsError) as e:
+                self.t.redeem(CONF, "c", "http://localhost:1", "v")
+        self.assertIn("client secret", str(e.exception))
+
+    def test_refresh_and_an_expired_sign_in(self):
+        self.kept[self.t.store(CONF)] = "rt-old"
+        with self.token_endpoint({**TOKEN, "access_token": "at-2", "refresh_token": "rt-2"}):
+            self.assertEqual(self.t.access(CONF), "at-2")
+        self.assertEqual(self.posts[0][1]["refresh_token"], "rt-old")
+        self.assertEqual(self.kept[self.t.store(CONF)], "rt-2")  # rotated
+        self.t._access.clear()
+        with self.token_endpoint(refusal("700082", "The refresh token has expired")):
+            with self.assertRaises(connections.TeamsError):
+                self.t.access(CONF)
+        self.assertNotIn(self.t.store(CONF), self.kept)  # signed out: the user signs in again
+        self.assertFalse(self.t.check(CONF)["ok"])
+
+    def test_check_says_who(self):
+        self.t._access[self.t.store(CONF)] = ("at-1", time.time() + 600)
+        self.kept[self.t.store(CONF)] = "rt-1"
+        seen = []
+        def urlopen(req, timeout=30):
+            seen.append((req.full_url, req.headers.get("Authorization")))
+            return answer({"displayName": "Pat Doe"})
+        with mock.patch.object(connections.urllib.request, "urlopen", urlopen):
+            self.assertEqual(self.t.check(CONF), {"ok": True, "detail": "Teams: Pat Doe"})
+        self.assertEqual(seen[0], ("https://graph.microsoft.com/v1.0/me?$select=displayName", "Bearer at-1"))
+
+    def test_the_loopback_listener(self):
+        """TEAMS-2: the browser comes back to the board's own listener; only the answer with our state counts."""
+        got = []
+        with mock.patch.object(self.t, "redeem", lambda conf, code, redirect, verifier: got.append((code, redirect))):
+            r = configure.teams_auth("signin", dict(CONF))
+            q = dict(urllib.parse.parse_qsl(urllib.parse.urlsplit(r["url"]).query))
+            back = q["redirect_uri"]
+            self.assertTrue(back.startswith("http://localhost:"))
+            local = back.replace("localhost", "127.0.0.1")
+            with self.assertRaises(urllib.error.HTTPError):
+                urllib.request.urlopen(local + "/?code=evil&state=wrong", timeout=5)
+            self.assertEqual(configure.teams_auth("status", dict(CONF))["state"], "waiting")
+            with urllib.request.urlopen(local + "/?code=good&state=" + q["state"], timeout=5) as page:
+                self.assertIn(b"Signed in", page.read())
+        self.assertEqual(got, [("good", back)])
+        self.assertEqual(configure.teams_auth("status", dict(CONF))["state"], "done")
+
+    def test_a_refusal_in_the_browser(self):
+        r = configure.teams_auth("signin", dict(CONF))
+        q = dict(urllib.parse.parse_qsl(urllib.parse.urlsplit(r["url"]).query))
+        local = q["redirect_uri"].replace("localhost", "127.0.0.1")
+        err = urllib.parse.urlencode({"error": "access_denied", "state": q["state"],
+                                      "error_description": "AADSTS53003: Access has been blocked by Conditional Access policies."})
+        with urllib.request.urlopen(local + "/?" + err, timeout=5) as page:
+            self.assertIn(b"failed", page.read())
+        st = configure.teams_auth("status", dict(CONF))
+        self.assertEqual(st["state"], "failed")
+        self.assertIn("Conditional Access blocked", st["error"])
+
+
+class Keychain(unittest.TestCase):
+    def test_the_value_goes_on_stdin(self):
+        """TEAMS-3: never in a command's arguments, where another program could read it."""
+        calls = []
+        def run(cmd, **kw):
+            calls.append((cmd, kw.get("input")))
+            return mock.Mock(returncode=0)
+        with mock.patch.object(config.sys, "platform", "darwin"), mock.patch.object(config.subprocess, "run", run):
+            self.assertTrue(config.keychain_set("mycenter.teams.refresh.x", 'tok"en'))
+        cmd, stdin = calls[0]
+        self.assertEqual(cmd, ["security", "-i"])
+        self.assertNotIn("tok", " ".join(cmd))
+        self.assertIn('-w "tok\\"en"', stdin)
+        config._keychain.clear()
+
+
+if __name__ == "__main__":
+    unittest.main()

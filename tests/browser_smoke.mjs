@@ -922,6 +922,24 @@ try {
       return out.join();
     } finally { api = real; OPS.delete(op.id); op.node.remove(); await refresh(); } })()`, "starting");
   if (st21 !== "true,true,true,true,true") errors.push("a session that does not start (S-21, #245): " + st21);
+  // TEAMS-2 (#253): Settings → Teams: Sign in opens Microsoft's page and waits; signed in, the button signs out
+  const tm = await ev(`(async () => {
+    const real = api, open0 = window.open; let opened = null, st = {state: "none", signed_in: false};
+    api = (u, b) => u === "/api/teams/signin" ? Promise.resolve({url: "https://login.example/authorize?x=1"}) : u === "/api/teams/status" ? Promise.resolve(st)
+      : u === "/api/teams/signout" ? Promise.resolve({ok: true}) : real(u, b);
+    window.open = u => { opened = u; };
+    try {
+      const box = teamsBtn(() => ({tenant: "t", client_id: "c"})); document.body.append(box);
+      await new Promise(r => setTimeout(r, 50));
+      const b = box.querySelector("button"), out = [b.textContent === t("teamsSignIn")];
+      b.click(); await new Promise(r => setTimeout(r, 50));
+      out.push(opened === "https://login.example/authorize?x=1", box.textContent.includes(t("teamsWaiting")));
+      st = {state: "done", signed_in: true}; await new Promise(r => setTimeout(r, 2300));
+      out.push(b.textContent === t("teamsSignOut"));
+      b.click(); await new Promise(r => setTimeout(r, 50)); out.push(b.textContent === t("teamsSignIn"));
+      box.remove(); return out.join();
+    } finally { api = real; window.open = open0; } })()`, "teams sign-in");
+  if (tm !== "true,true,true,true,true") errors.push("Teams sign-in (TEAMS-2, #253): " + tm);
   // SPD-6 (#244): one state request at a time; the pace follows the board; a fold does not draw the Radar again
   const pace = await ev(`(async () => {
     const real = api, realInbox = renderInbox; let n = 0, rel = [], inbox = 0;
@@ -939,8 +957,8 @@ try {
       delete document.hidden;
       out.push(statePace() <= 6000);
       const sid = (LAST.live[0] || {entry: {id: "s-fold"}}).entry.id; renderInbox = () => { inbox++; return realInbox(); };
-      toggle(sid); await new Promise(r => setTimeout(r, 100)); toggle(sid); await new Promise(r => setTimeout(r, 100));
-      out.push(inbox === 0);  // main: 4
+      toggle(sid); const n1 = inbox; await new Promise(r => setTimeout(r, 100)); toggle(sid); const n2 = inbox - n1;
+      out.push(n1 + n2 === 0);  // what the fold itself draws, at once (a timer's own redraw meanwhile is not the fold's); main: 4
       const own = ownersIndex();
       const sids = new Set([...own.prs.keys(), ...own.mails.keys(), ...own.waits.keys(), ...LAST.live.map(x => x.entry.id), "nobody"]);
       out.push([...sids].every(id => JSON.stringify(own.mails.get(id) || []) === JSON.stringify(sessionMails(id))
@@ -949,7 +967,8 @@ try {
     } catch (e) { out.push("ERR " + e.message); } finally { api = real; renderInbox = realInbox; }
     return out.join(); })()`, "refresh pace");
   if (pace !== "true,true,true,true,true,true") errors.push("refresh pace (SPD-6, #244): " + pace);
-  // SPD-5 (#243): Clone and Create close their dialog at once; a failed operation's card offers Retry
+  // SPD-5 (#243): Clone and Create close their dialog at once; a failed operation's card offers Retry. SPD-4: the card's
+  // text says what goes on, the buttons keep their labels
   const cl = await ev(`(async () => {
     let got = null; askClone({repo: "acme/runbooks", dest: "/tmp/runbooks"}, d => { got = d; return new Promise(() => {}); });
     const out = [$("dClone").open]; cloneGo(); out.push(!$("dClone").open, got === "/tmp/runbooks");

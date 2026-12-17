@@ -281,6 +281,8 @@ class H(BaseHTTPRequestHandler):
             if p == "/api/settings/preview":  # CFG-25: what Save would do on the board, nothing saved
                 from mycenter.board import preview
                 return self._send(200, preview.board_diff(whole=b.get("config")))
+            if p in ("/api/teams/signin", "/api/teams/status", "/api/teams/signout"):  # TEAMS-2: the values of Settings
+                return self._send(200, configure.teams_auth(p.rsplit("/", 1)[1], b.get("conf") or {}))
             if p == "/api/settings/test":
                 return self._send(200, configure.settings_test(b.get("kind"), b.get("conf") or {}))
             if p == "/api/sessions/prompt":  # the starter prompt for an example issue, for Settings → Sessions

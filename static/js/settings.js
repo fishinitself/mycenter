@@ -40,6 +40,10 @@ const SOURCE_KINDS = [
   {key: "linear", label: "Linear", many: true, test: "linear", sub: g => g.name || "", blank: {api_key: "", name: ""}, item: [
     W("api_key", "fLinearKey", "secret", {hint: "h_linearKey"}), W("name", "fSlackName", "text", {hint: "h_slackName", half: true}),
     W("days", "fSlackDays", "number", {half: true}), W("ask_patterns", "fAsk", "list", {hint: "h_ask", adv: true})]},
+  // TEAMS-1: an app registered in the organization's Entra ID; the sign-in itself is the button by Check (TEAMS-2)
+  {key: "teams", label: "Teams", many: true, test: "teams", signin: true, sub: g => g.name || "", blank: {tenant: "", client_id: "", secret: "", name: ""}, item: [
+    W("tenant", "fTeamsTenant", "text", {hint: "h_teamsTenant", half: true}), W("client_id", "fTeamsClient", "text", {hint: "h_teamsClient", half: true}),
+    W("secret", "fTeamsSecret", "secret", {hint: "h_teamsSecret"}), W("name", "fSlackName", "text", {hint: "h_slackName", half: true})]},
   {key: "ical", label: "iCal", many: true, test: "ical", sub: g => g.name || (/^(keychain:|\$)/.test(g.url || "") ? g.url : hostOf(g.url)), blank: {url: "", name: ""}, item: [
     W("url", "fIcalUrl", "secret", {hint: "h_icalUrl"}), W("name", "fIcalName", "text", {hint: "h_icalName", half: true}), W("email", "fIcalEmail", "text", {hint: "h_icalEmail", half: true})]},
   {key: "exchange", label: "Exchange", test: "exchange", sub: g => hostOf(g.ews_url), blank: {ews_url: "", user: "", password: "", auth: "ntlm"}, item: [
@@ -806,7 +810,7 @@ function fieldEl(f, obj) {
       const d = el("details", {class: "sitem" + (on ? "" : " off"), ...(OPEN_ITEMS.has(it) ? {open: ""} : {})},
         el("summary", {}, el("span", {class: "s-title", text: k.label}), sub,
           el("span", {class: "s-acts", onclick: ev => { if (ev.target !== chk) ev.preventDefault(); }},  // the buttons do not fold the row
-            testBtn(k.test, () => it), ccHere(() => d.querySelector("summary"), () => t("ccCtxItem", enText("tab_" + STAB), k.label, k.sub(it) || "new", spath)), chk,
+            k.signin ? teamsBtn(() => it) : null, testBtn(k.test, () => it), ccHere(() => d.querySelector("summary"), () => t("ccCtxItem", enText("tab_" + STAB), k.label, k.sub(it) || "new", spath)), chk,
             el("button", {class: "s-x", text: "✕", title: t("setRemove"), onclick: () => remove(k, it)}))),
         ...fieldsEl(k.item, it));
       chk.onchange = () => {
@@ -876,6 +880,28 @@ function fieldEl(f, obj) {
   if (f.hint) wrap.append(el("div", {class: "shint", text: lbl(f.hint)}));
   if (f.test) wrap.append(testBtn(f.test, () => ({path: getP(obj, f.key)})));
   return wrap;
+}
+// TEAMS-2: Sign in opens Microsoft's page in the browser and waits for its answer; signed in, the button signs out
+function teamsBtn(conf) {
+  const out = el("span", {class: "meta"}), b = el("button", {text: t("teamsSignIn")});
+  const show = r => { b.textContent = t(r.signed_in ? "teamsSignOut" : "teamsSignIn"); b.dataset.on = r.signed_in ? "1" : "";
+    out.textContent = r.state === "waiting" ? t("teamsWaiting") : r.state === "failed" ? t("setFail", r.error || "") : r.error ? t("setFail", r.error) : "";
+    out.style.color = r.state === "failed" || r.error ? "var(--me)" : ""; out.title = out.textContent; };
+  const poll = async () => {
+    for (let i = 0; i < 160; i++) {
+      await new Promise(r => setTimeout(r, 2000));
+      const r = await api("/api/teams/status", {conf: conf()}).catch(() => null);
+      if (!r || r.state !== "waiting") { if (r) show(r); return; }
+    }
+  };
+  b.onclick = async () => {
+    if (b.dataset.on) { show(await api("/api/teams/signout", {conf: conf()}).then(() => ({signed_in: false})).catch(x => ({error: x.message}))); return; }
+    const r = await api("/api/teams/signin", {conf: conf()}).catch(x => ({error: x.message}));
+    if (!r.url) { show(r); return; }
+    window.open(r.url, "_blank", "noopener"); show({state: "waiting"}); poll();
+  };
+  api("/api/teams/status", {conf: conf()}).then(show).catch(() => {});
+  return el("span", {class: "stest"}, b, out);
 }
 function testBtn(kind, conf, out) {  // out: where the result goes (a line of its own under a list's header); by the button without one
   out = out || el("span", {class: "meta"});
