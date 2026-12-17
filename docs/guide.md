@@ -390,6 +390,8 @@ What the board promises, and what it does not, are rules in [the spec](rules.md#
   - **A list's queries**, when you ask Claude to write them: your words, the names of the connected instances, your
     issue key prefixes and repositories; then each query's count, first titles and error.
 
+  Every one of these runs without tools and without your or the project's Claude Code settings (`--setting-sources ""`):
+  a project's hooks, CLAUDE.md and plugins do not run in it.
   No call sends a password the board holds, the configuration or a file of `~/.mycenter`. Nothing else leaves the computer, apart from
   the board's own calls to the sources you set up and the daily look at the plugin's version on GitHub.
 - **Passwords.** The configuration keeps references (`keychain:NAME` or `$VARIABLE`), not secrets, unless you type one

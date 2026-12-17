@@ -121,3 +121,31 @@ class Callers(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class NoProjectSettings(unittest.TestCase):
+    """SEC-16 (#246): every background call to the model runs without the user's or the project's settings."""
+
+    def test_the_handoff_fork_has_no_settings(self):
+        from mycenter.services import connections
+        from mycenter.sessions import handoff
+        seen = []
+        def run(cmd, **kw):
+            seen.append(cmd)
+            return mock.Mock(returncode=0, stdout='{"result": "handoff"}', stderr="")
+        handoff._jobs[("s1", "PAY-1")] = {}
+        with mock.patch.object(connections.subprocess, "run", run):
+            handoff._run("s1", "PAY-1", TMP, "en")
+        cmd = seen[0]
+        self.assertIn("--fork-session", cmd)
+        i = cmd.index("--setting-sources")  # main: ValueError
+        self.assertEqual(cmd[i + 1], "")
+
+    def test_no_call_loads_them(self):
+        import os, re
+        root = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "mycenter")
+        for d, _, fs in os.walk(root):
+            for f in fs:
+                if f.endswith(".py"):
+                    with open(os.path.join(d, f), encoding="utf-8") as fh:
+                        self.assertNotRegex(fh.read(), re.compile(r"own_settings\s*=\s*True"), f)
