@@ -75,12 +75,20 @@ def _note_later(sid, s):
         base.add_note(sid, text)
 
 
+def close_in_app(sid):
+    """S-20: a session in the Claude app leaves the board; the app keeps it (the board can't close it there)."""
+    from ..sessions import appstore
+    appstore.forget(sid)
+    return "ok: app"
+
+
 def close_session(b):
     """Type /exit into an idle live session; its note, if any, stays on the board (S-17); close its tab after it when asked."""
     s = base.find_live(b["sid"])
     if not s:
         raise i18n.UserError("not_running")
-    if not s.get("tty"):
+    app = not s.get("tty") and s.get("host") == "app"  # S-20: the app keeps it; the board forgets it
+    if not s.get("tty") and not app:
         raise i18n.UserError("no_terminal")
     if s["status"] not in ("idle", "shell"):
         raise i18n.UserError("busy_close", status=s["status"])
@@ -88,10 +96,10 @@ def close_session(b):
         base.add_note(b["sid"], b["note"])
     elif b.get("note_later"):  # S-17: closed without waiting for the note: the board finishes it and keeps it
         threading.Thread(target=_note_later, args=(b["sid"], s), daemon=True).start()
-    r = actions.send_exit(s["tty"], stop_background=bool(s.get("bg")))
+    r = close_in_app(b["sid"]) if app else actions.send_exit(s["tty"], stop_background=bool(s.get("bg")))
     if r.startswith("ok"):
         closed_here(b["sid"])  # S-18: the dialog has decided on its note: the watch of closed sessions writes none
-    if r.startswith("ok") and b.get("close_tab"):
+    if r.startswith("ok") and b.get("close_tab") and not app:
         threading.Thread(target=actions.close_tab_after_exit, args=(s["tty"], s["pid"]), daemon=True).start()
     return {"result": r}
 

@@ -180,9 +180,18 @@ S-18. A terminal session closed outside the board (its tab or window closed, `/e
 S-19. What a bulk or new start will do is said before it does it, and what it did after (#97). The new session's
       window sums up where it opens (its own new place, a folder, or none chosen yet), its name, its task and the
       keys that come with it, and what it starts with. "Close all" lists the sessions that close now, those that close
-      when Claude finishes (busy, or with something queued), and those that stay open (in the Claude app: the board
-      cannot close them). "Switch on" says how many opened of how many, how many still wait their turn, and each that
-      failed and why (its folder gone, an error), with "Open it" again (a gone folder: the window that makes it again).
+      when Claude finishes (busy, or with something queued), those that leave the board and stay in the Claude app
+      (S-20), and those that stay open (the board can't close them: no tab, not the app). "Switch on" says how many
+      opened of how many, how many still wait their turn, and each that failed and why (its folder gone, the app did
+      not open it, an error), with "Open it" again (a gone folder: the window that makes it again).
+S-20. A session in the Claude app (app 19 and later) has a Claude Code process, and a file in Claude Code's sessions
+      folder, only while a turn runs; the app keeps its sessions in its own store. The board reads that store, never
+      writes it. The board's sessions in the app are the ones it opened there and the ones that ran a turn there while
+      it looked; each is live on the board, idle, while the app has it and has not archived it. Closing one on the
+      board (its Close, or Close all) takes it off the board and leaves it in the app: the board can't close it there.
+      "Switch on" in the app opens one session at a time and waits for the app's store to show it (the app asks one
+      question at a time and drops the links that come meanwhile): one that does not come in 20 seconds failed, said
+      so, with "Open it" again (#252).
 S-14. The board's own headless Claude runs (a recap, the Radar's check, a handoff) are not the user's sessions: Claude
       Code registers them as sessions while they run, and the board leaves out every one whose parent is the board.
 
