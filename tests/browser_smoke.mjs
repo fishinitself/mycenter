@@ -957,7 +957,8 @@ try {
       delete document.hidden;
       out.push(statePace() <= 6000);
       const sid = (LAST.live[0] || {entry: {id: "s-fold"}}).entry.id; renderInbox = () => { inbox++; return realInbox(); };
-      toggle(sid); const n1 = inbox; await new Promise(r => setTimeout(r, 100)); toggle(sid); const n2 = inbox - n1;
+      let n0 = inbox; toggle(sid); const n1 = inbox - n0; await new Promise(r => setTimeout(r, 100));
+      n0 = inbox; toggle(sid); const n2 = inbox - n0;
       out.push(n1 + n2 === 0);  // what the fold itself draws, at once (a timer's own redraw meanwhile is not the fold's); main: 4
       const own = ownersIndex();
       const sids = new Set([...own.prs.keys(), ...own.mails.keys(), ...own.waits.keys(), ...LAST.live.map(x => x.entry.id), "nobody"]);
