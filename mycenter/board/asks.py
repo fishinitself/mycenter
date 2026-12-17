@@ -118,7 +118,7 @@ def ask_route(sessions, text, sid=None):
     if s and s["live"] and not s.get("tty"):  # in the Claude app: queued for its Stop hook, or the page copies the text
         return queue_for_app(s["sid"], text) or {"result": "in_app", "text": text, "app_id": s.get("app_id")}
     if s and s["live"]:
-        agents.default().send(s["sid"], [text])  # typed now if idle, else when it is
+        base.agent_of(s["sid"]).send(s["sid"], [text])  # typed now if idle, else when it is
         try:
             actions.focus(s["tty"])
         except Exception:
@@ -127,8 +127,9 @@ def ask_route(sessions, text, sid=None):
     if s:
         e = base.INDEX.entries.get(s["sid"])
         if e and e.cwd and os.path.isdir(e.cwd):
-            agents.default().launch(e.cwd, resume=s["sid"], prompt=text)
-            if agents.default().in_app():  # the app opens the session; the page copies the text to paste
+            a = base.agent_of(s["sid"])  # AG-1: a closed session: the default agent (the archive is Claude's)
+            a.launch(e.cwd, resume=s["sid"], prompt=text)
+            if a.in_app():  # the app opens the session; the page copies the text to paste
                 return {"result": "in_app", "text": text}
             return {"result": "resumed", "sid": s["sid"]}
     return None
@@ -342,7 +343,7 @@ def queue_for_app(sid, text):
     next message)."""
     lv = base.find_live(sid)
     if lv and not lv.get("tty") and lv.get("status") in ("busy", "waiting") and sid in _stop_hook:
-        agents.default().send(sid, [text])
+        base.agent_of(sid).send(sid, [text])
         return {"result": "queued_app", "sid": sid}
     return None
 

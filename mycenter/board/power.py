@@ -89,8 +89,9 @@ def _open_all(todo, pause=1.5):
                 continue
             sent = time.time()
             sessionops.resume_session(sid, keep_model=True)
-            if agents.default().in_app() and not agents.default().wait_open(sid, sent):  # S-20: the app's store says whether it came
-                agents.default().leave(sid)
+            a = base.agent_of(sid)  # AG-1: closed sessions: the default agent (the archive is Claude's)
+            if a.in_app() and not a.wait_open(sid, sent):  # S-20: the app's store says whether it came
+                a.leave(sid)
                 _outcome(sid, "failed", "app")  # the app dropped the link (it asks one question at a time)
                 continue
             _outcome(sid, "opened")

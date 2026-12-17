@@ -11,7 +11,8 @@ from mycenter.sessions import actions, appstore, core
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 # AG-4: what only an agent's provider (mycenter/agents) or the sessions' own code (mycenter/sessions) may call
 CLAUDE_ONLY = re.compile(r"\bcore\.live_sessions\(|\bactions\.(launch|queue_commands|in_app|app_resume|app_new|_launch)\("
-                         r"|\bappstore\.|\bconnections\.claude\.|import[^\n]*\bappstore\b")
+                         r"|\bappstore\.|\bconnections\.claude\.|import[^\n]*\bappstore\b"
+                         r"|[\"']/(rename|color|compact|model|effort|exit)\b")  # Claude Code's own commands
 
 
 class Layer(unittest.TestCase):
@@ -69,6 +70,68 @@ class Layer(unittest.TestCase):
         with open(os.path.join(ROOT, "server.py"), encoding="utf-8") as fh:
             bad += [f"server.py: {m.group(0)}" for m in CLAUDE_ONLY.finditer(fh.read())]
         self.assertEqual(bad, [], "reach the agent through mycenter.agents (AG-4)")
+
+
+class Fake(base.Agent):
+    """A second agent, as Codex will be: the board must send its sessions' work to it, not to Claude."""
+    name, label = "fake", "Fake"
+
+    def __init__(self):
+        self.calls = []
+
+    def live_sessions(self, index):
+        return [{"entry": {"id": "f1", "cwd": TMP}, "pid": None, "tty": "/dev/ttys099", "host": "term", "status": "idle",
+                 "registry_cwd": TMP, "name": "fake one"}]
+
+    def capabilities(self, host):
+        return frozenset({"send", "rename"})
+
+    def launch(self, cwd, **kw):
+        self.calls.append(("launch", kw.get("resume")))
+
+    def send(self, sid, texts):
+        self.calls.append(("send", sid, tuple(texts)))
+
+    def change(self, sid, **kw):
+        self.calls.append(("change", sid, kw.get("name")))
+        return ["renamed"]
+
+    def leave(self, sid):
+        self.calls.append(("leave", sid))
+
+
+class SecondAgent(unittest.TestCase):
+    """AG-1: an operation on a session goes to that session's agent (main: every one went to Claude)."""
+
+    def test_its_sessions_work_goes_to_it(self):
+        from mycenter.board import base as bbase, sessionops
+        fake = Fake()
+        with mock.patch.dict(agents.AGENTS, {"fake": fake}), mock.patch.object(core, "live_sessions", return_value=[]), \
+                mock.patch.object(actions, "queue_commands") as claude_q, mock.patch.object(appstore, "forget") as claude_forget:
+            live = agents.live_sessions(bbase.INDEX)
+            self.assertEqual([(s["entry"]["id"], s["agent"]) for s in live], [("f1", "fake")])
+            self.assertIs(bbase.agent_of("f1"), fake)
+            self.assertEqual(sessionops.props({"sid": "f1", "name": "new name"}), {"queued": ["renamed"]})
+            sessionops.close_in_app("f1")
+            bbase.agent_of("f1").send("f1", ["hello"])
+        self.assertEqual(fake.calls, [("change", "f1", "new name"), ("leave", "f1"), ("send", "f1", ("hello",))])
+        claude_q.assert_not_called()
+        claude_forget.assert_not_called()
+
+    def test_the_page_gets_what_each_session_allows(self):
+        """AG-3: the state carries each session's capabilities; Claude's agree with what the page does today: Close for a
+        tab (close) or an app session (leave), text typed into a tab (send) but not into the app."""
+        from mycenter.board import views
+        fake = Fake()
+        claude_live = [{"entry": {"id": "c1"}, "pid": 1, "tty": "/dev/ttys001", "host": "term", "status": "idle", "registry_cwd": TMP},
+                       {"entry": {"id": "c2"}, "pid": None, "tty": None, "host": "app", "status": "idle", "registry_cwd": TMP}]
+        with mock.patch.dict(agents.AGENTS, {"fake": fake}), mock.patch.object(core, "live_sessions", return_value=claude_live):
+            st = views.state()
+        caps = {s["entry"]["id"]: set(s["caps"]) for s in st["live"]}
+        self.assertEqual(caps["f1"], {"send", "rename"})
+        self.assertTrue({"close", "send"} <= caps["c1"])
+        self.assertIn("leave", caps["c2"])
+        self.assertNotIn("send", caps["c2"])
 
 
 if __name__ == "__main__":

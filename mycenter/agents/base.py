@@ -41,6 +41,11 @@ class Agent(abc.ABC):
     def send(self, sid, texts):
         """Give a live session texts, one after the other, when it can take them."""
 
+    def change(self, sid, name=None, color=None, model=None, effort=None, compact=False):
+        """AG-3, AG-4: rename, color, set the model or effort, compact a live session, in the agent's own way; the
+        list of what was asked of it."""
+        return []
+
     def in_app(self):
         """New and resumed sessions open in the agent's desktop app, not a terminal tab."""
         return False

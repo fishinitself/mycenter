@@ -21,9 +21,10 @@ def resume_session(sid, fork=False, keep_model=False, restore=None):
     name = (title + " (fork)") if (fork and title) else (title if title != e.title else None)
     model = e.model if keep_model and (e.model or "").startswith("claude-") else None  # not "<synthetic>" and the like
     shown = title or e.ai_title
-    if agents.default().in_app() and not fork and shown and shown != e.title and not base.find_live(sid):
+    a = base.agent_of(sid)  # AG-1: a live session's own agent; a closed one: the default (the archive is Claude's)
+    if a.in_app() and not fork and shown and shown != e.title and not base.find_live(sid):
         actions.set_transcript_title(e.path, sid, shown)  # the app names an imported session by its custom title only
-    agents.default().launch(e.cwd, name=name, resume=sid, fork=fork, model=model, effort=e.effort if keep_model else None)
+    a.launch(e.cwd, name=name, resume=sid, fork=fork, model=model, effort=e.effort if keep_model else None)
 
 
 _notes, _notes_lock = {}, threading.Lock()  # S-17: sid -> the note being written for its close dialog
@@ -78,7 +79,7 @@ def _note_later(sid, s):
 
 def close_in_app(sid):
     """S-20: a session in the Claude app leaves the board; the app keeps it (the board can't close it there)."""
-    agents.default().leave(sid)
+    base.agent_of(sid).leave(sid)
     return "ok: app"
 
 
@@ -213,31 +214,26 @@ def new_session(b):
 
 
 def props(b):
-    """A session's name, color, model, effort or /compact: typed into it as commands; an archived one keeps the name."""
+    """A session's name, color, model, effort or compact: asked of its agent (AG-3); an archived one keeps the name."""
     cfg = config.get()
-    cmds = []
     name = actions.session_name(b.get("name") or "")  # as a new session's name: up to 80, cut at a word
-    if name:
-        cmds.append("/rename " + name)
+    vals = {}
     for k, allowed in (("color", cfg["colors"]), ("model", None), ("effort", cfg["efforts"])):
         v = (b.get(k) or "").strip()
         if v:
             if (allowed and v not in allowed) or not re.fullmatch(r"[\w.\[\]-]+", v):
                 raise i18n.UserError("bad_value", field=k, value=v)
-            cmds.append(f"/{k} {v}")
-    if b.get("compact"):
-        cmds.append("/compact")
+            vals[k] = v
+    want = bool(name or vals or b.get("compact"))
     lv = base.find_live(b["sid"])
-    if lv and cmds and not lv.get("tty"):  # commands are typed into a terminal tab
+    if lv and want and not lv.get("tty"):  # commands are typed into a terminal tab
         raise i18n.UserError("no_terminal")
     if not lv:
         if name:  # archived session: keep the name locally, used on resume
             actions.update_state(lambda st: st.setdefault("titles", {}).__setitem__(b["sid"], name))
             return {"queued": [], "result": "ok"}
         raise i18n.UserError("not_live")
-    if cmds:
-        agents.default().send(b["sid"], cmds)
-    return {"queued": cmds}
+    return {"queued": agents.of(lv).change(b["sid"], name=name or None, compact=bool(b.get("compact")), **vals)}
 
 
 def forget_prefix(b):

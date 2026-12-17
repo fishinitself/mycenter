@@ -26,6 +26,14 @@ class Claude(Agent):
     def send(self, sid, texts):
         actions.queue_commands(sid, texts)
 
+    def change(self, sid, name=None, color=None, model=None, effort=None, compact=False):
+        """Claude Code's own commands, typed into the session when it is idle."""
+        cmds = (["/rename " + name] if name else []) + [f"/{k} {v}" for k, v in (("color", color), ("model", model), ("effort", effort)) if v] \
+            + (["/compact"] if compact else [])
+        if cmds:
+            self.send(sid, cmds)
+        return cmds
+
     def in_app(self):
         return actions.in_app()
 

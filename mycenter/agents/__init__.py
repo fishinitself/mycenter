@@ -20,7 +20,8 @@ def get(name):
 
 
 def of(session):
-    """The agent of a live session (a dict the board shows), or of a session id: its own, else the default."""
+    """The agent of a session the board shows (a dict with "agent"); without one (a closed session from Claude's
+    transcript index, for now the only archive), the default."""
     name = session.get("agent") if isinstance(session, dict) else None
     return AGENTS.get(name or "") or default()
 

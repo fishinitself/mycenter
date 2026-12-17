@@ -62,5 +62,11 @@ def find_live(sid):
     return None
 
 
+def agent_of(sid):
+    """AG-1: the agent of a session by its id: a live one's own; a closed one (the archive is Claude's transcript index
+    for now) the default."""
+    return agents.of(find_live(sid) or {})
+
+
 def add_note(sid, text):
     actions.update_state(lambda st: st.setdefault("notes", {}).setdefault(sid, []).append({"ts": time.time(), "text": text.strip()}))
