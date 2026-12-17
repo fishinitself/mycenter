@@ -8,8 +8,8 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 
 # a call that goes to a service: HTTP, the gh or teamcity CLIs (or reading which command they are), IMAP, curl for EWS,
-# Claude Code run headless (claude -p)
-NETWORK = re.compile(r'urlopen\(|"api",|IMAP4|tc_cmd\(|\["curl"|\.get\("cli"\)|\["claude", "-p"')
+# Claude Code run headless (claude -p), Codex's app-server (CX-2)
+NETWORK = re.compile(r'urlopen\(|"api",|IMAP4|tc_cmd\(|\["curl"|\.get\("cli"\)|\["claude", "-p"|"app-server"')
 # modules that still call a service themselves; empty since gap G10 was closed, and it stays so
 NOT_YET = set()
 KINDS = {"jira", "bitbucket", "github", "teamcity", "gitlab", "gitea", "jenkins", "exchange", "gmail", "ical", "slack", "linear", "teams"}

@@ -2,7 +2,7 @@
 
 A connection knows how to check its settings (test). Object sources (pull requests, issues, mail...)
 work on top of a connection; the calls to the services move here one service at a time (gap G10 in rules.md)."""
-import abc, base64, html, imaplib, json, os, re, subprocess, tempfile, time, urllib.error, urllib.parse, urllib.request
+import abc, base64, html, imaplib, json, os, queue, re, shutil, socket, struct, subprocess, tempfile, threading, time, urllib.error, urllib.parse, urllib.request
 
 from mycenter.settings import config, i18n
 
@@ -771,6 +771,205 @@ class ClaudeCLI:
         return answer, float(d.get("total_cost_usd") or 0)
 
 
+class CodexError(Exception):
+    pass
+
+
+class _CodexWs:
+    """JSON-RPC over the WebSocket of Codex's app-server daemon, on its unix socket (CX-2)."""
+
+    def __init__(self, path, timeout):
+        self.s = socket.socket(getattr(socket, "AF_UNIX"))
+        self.s.settimeout(timeout)
+        self.s.connect(path)
+        nonce = base64.b64encode(os.urandom(16))  # RFC 6455: a fresh key per connection
+        self.s.sendall(b"GET / HTTP/1.1\r\nHost: localhost\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n"
+                       b"Sec-WebSocket-Key: " + nonce + b"\r\nSec-WebSocket-Version: 13\r\n\r\n")
+        self.buf = b""
+        while b"\r\n\r\n" not in self.buf:
+            got = self.s.recv(4096)
+            if not got:
+                raise CodexError("closed")
+            self.buf += got
+        head, self.buf = self.buf.split(b"\r\n\r\n", 1)
+        if b" 101 " not in head.split(b"\r\n")[0]:
+            raise CodexError("no websocket")
+
+    def send(self, obj):
+        data, mask = json.dumps(obj).encode(), os.urandom(4)
+        n = len(data)
+        size = bytes([0x80 | n]) if n < 126 else bytes([0x80 | 126]) + struct.pack(">H", n) if n < 65536 else bytes([0x80 | 127]) + struct.pack(">Q", n)
+        self.s.sendall(bytes([0x81]) + size + mask + bytes(b ^ mask[i % 4] for i, b in enumerate(data)))
+
+    def _need(self, k):
+        while len(self.buf) < k:
+            got = self.s.recv(65536)
+            if not got:
+                raise CodexError("closed")
+            self.buf += got
+
+    def recv(self):
+        """The next text message as an object; control frames are skipped (a ping gets its pong)."""
+        while True:
+            self._need(2)
+            op, n, i = self.buf[0] & 15, self.buf[1] & 127, 2
+            if n == 126:
+                self._need(4)
+                n, i = struct.unpack(">H", self.buf[2:4])[0], 4
+            elif n == 127:
+                self._need(10)
+                n, i = struct.unpack(">Q", self.buf[2:10])[0], 10
+            self._need(i + n)
+            data, self.buf = self.buf[i:i + n], self.buf[i + n:]
+            if op == 8:
+                raise CodexError("closed")
+            if op == 9:
+                self.s.sendall(bytes([0x8A, 0x80 | len(data)]) + b"\0\0\0\0" + data)
+            elif op == 1:
+                return json.loads(data)
+
+    def close(self):
+        try:
+            self.s.close()
+        except OSError:
+            pass
+
+
+class _CodexChild:
+    """A `codex app-server` the board runs itself, on stdio: the threads, without live statuses (CX-2)."""
+
+    def __init__(self, exe, timeout):
+        self.timeout, self.q = timeout, queue.Queue()
+        self.p = subprocess.Popen([exe, "app-server"], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                                  text=True, cwd=tempfile.gettempdir())
+        threading.Thread(target=self._read, daemon=True).start()
+
+    def _read(self):
+        for line in self.p.stdout or []:
+            try:
+                self.q.put(json.loads(line))
+            except ValueError:
+                continue
+        self.q.put(None)
+
+    def send(self, obj):
+        if self.p.poll() is not None or not self.p.stdin:
+            raise CodexError("gone")
+        self.p.stdin.write(json.dumps(obj) + "\n")
+        self.p.stdin.flush()
+
+    def recv(self):
+        try:
+            m = self.q.get(timeout=self.timeout)
+        except queue.Empty:
+            raise CodexError("timeout")
+        if m is None:
+            raise CodexError("gone")
+        return m
+
+    def close(self):
+        try:
+            self.p.terminate()
+        except OSError:
+            pass
+
+
+class CodexServer:
+    """Codex's app-server (#247, CX-2): the threads of its desktop app and command line. The daemon the command line
+    starts gives live statuses (working, waits for approval or an answer); the board only connects to it, never starts
+    it. Without it, one `codex app-server` child of the board's own answers from the same store, with no live status.
+    Read only: thread/list; the board's client name marks it (CX-3)."""
+    NAME = "mycenter-board"
+
+    def __init__(self):
+        self.lock, self.conn, self.live, self.n = threading.Lock(), None, False, 0
+        self.bad = None  # a socket that did not answer (a crashed daemon's): tried again only once it changes
+
+    def _sock(self):
+        """The daemon's socket when there is one worth trying: (path, its identity)."""
+        try:
+            st = os.stat(self.socket_path())
+        except OSError:
+            return None
+        ident = (st.st_ino, st.st_mtime)
+        return None if ident == self.bad or not hasattr(socket, "AF_UNIX") else ident
+
+    def home(self):
+        return os.environ.get("CODEX_HOME") or os.path.expanduser("~/.codex")
+
+    def exe(self):
+        return os.environ.get("MYCENTER_CODEX_CLI") or shutil.which("codex")
+
+    def socket_path(self):
+        return os.path.join(self.home(), "app-server-control", "app-server-control.sock")
+
+    def _open(self, timeout):
+        """The daemon when it runs, else the board's own child; initialized."""
+        conn, live = None, False
+        ident = self._sock()
+        if ident:
+            try:
+                conn, live = _CodexWs(self.socket_path(), timeout), True
+            except (OSError, CodexError):
+                conn, self.bad = None, ident
+        if conn is None:
+            exe = self.exe()
+            if not exe:
+                raise CodexError("missing")
+            conn = _CodexChild(exe, timeout)
+        self.conn, self.live = conn, live
+        self._rpc("initialize", {"clientInfo": {"name": self.NAME, "version": "1"}})
+        conn.send({"jsonrpc": "2.0", "method": "initialized", "params": {}})
+
+    def _rpc(self, method, params):
+        assert self.conn is not None
+        self.n += 1
+        self.conn.send({"jsonrpc": "2.0", "id": self.n, "method": method, "params": params})
+        while True:
+            m = self.conn.recv()
+            if m.get("id") == self.n and "method" not in m:
+                if "error" in m:
+                    raise CodexError(str((m["error"] or {}).get("message") or m["error"]))
+                return m.get("result") or {}
+
+    def call(self, method, params=None, timeout=10):
+        """One request; a broken connection is opened again once (the daemon may have come or gone)."""
+        with self.lock:
+            for attempt in (0, 1):
+                try:
+                    if self.conn is None or (not self.live and self._sock()):
+                        if self.conn:
+                            self.conn.close()
+                        self._open(timeout)
+                    return self._rpc(method, params or {})
+                except (OSError, CodexError, ValueError) as x:
+                    if self.conn:
+                        self.conn.close()
+                    self.conn = None
+                    if attempt or str(x) == "missing":
+                        raise CodexError(str(x)) from x
+            return {}
+
+    def threads(self, since, page=50, most=200):
+        """Threads updated since `since` (epoch seconds), the newest first; with live statuses when from the daemon."""
+        out, cursor = [], None
+        while len(out) < most:
+            r = self.call("thread/list", {"limit": page, "sortKey": "updated_at", **({"cursor": cursor} if cursor else {})})
+            data = r.get("data") or []
+            out += [t for t in data if (t.get("updatedAt") or 0) >= since]
+            cursor = r.get("nextCursor")
+            if not cursor or not data or (data[-1].get("updatedAt") or 0) < since:
+                break
+        return out
+
+    def close(self):
+        with self.lock:
+            if self.conn:
+                self.conn.close()
+            self.conn = None
+
+
+codex = CodexServer()
 claude = ClaudeCLI()
 helper = claude  # AG-2: the helper model (recaps, checks, hand-offs, queries), kept apart from the agent that works
 

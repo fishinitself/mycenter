@@ -19,7 +19,8 @@ def _close(s):
 
 
 def power_off():
-    live = [s for s in agents.live_sessions(base.INDEX) if s.get("tty") or s.get("host") == "app"]  # S-20: app ones leave the board
+    live = [s for s in agents.live_sessions(base.INDEX) if (s.get("tty") or s.get("host") == "app")
+            and base.can(s, "close", "leave")]  # S-20: app ones leave the board; AG-3: an agent's that cannot, stay
     if not live:
         raise i18n.UserError("power_nothing")
     order = {tty: i for i, tty in enumerate(actions.front().get("order") or [])}

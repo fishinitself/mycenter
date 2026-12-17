@@ -77,7 +77,7 @@ function nowBlock(s, lines, lastPara) {  // lastPara: only Claude's last paragra
     const before = fresh ? (e.last_text || "").replace(/<\/?[a-z][\w-]*(\s[^<>]*)?>/gi, "").trim() : "";
     // the words above the step as far as the card has room (the step stays at the bottom, the words are cut above it)
     return el("div", {class: "now md busy", style}, el("div", {class: "now-body"}, before ? md(before.length > 3000 ? "…" + before.slice(-3000) : before) : null,
-      el("div", {class: "now-step"}, sp, " ", ...what(e.pending_tool || t("lbl_working"), e.pending_input))));
+      el("div", {class: "now-step"}, sp, " ", ...what(e.pending_tool || agentWords(t("lbl_working"), s.agent), e.pending_input))));
   }
   if (l.code === "permission") return el("div", {class: "now me", style}, el("span", {class: "now-k", text: t("nowPermission") + " "}), ...what(e.pending_tool || l.arg, e.pending_input));
   let txt = (nowText(e, s.lane) || e.last_prompt || "").replace(/<\/?[a-z][\w-]*(\s[^<>]*)?>/gi, "").trim();
@@ -157,29 +157,31 @@ function openProps(s) {
 }
 // CARD-15: a card's menu: what the user does often with a session; the properties window keeps the rest
 function cardMenu(s, anchor) {
-  const e = s.entry || {}, sid = e.id, term = !s.host || !!s.tty;  // a name and a color are typed into a terminal tab
+  const e = s.entry || {}, sid = e.id;
+  const can = c => !s.caps || s.caps.includes(c);  // AG-3: what the session's agent allows on its host (CX-7)
+  const term = (!s.host || !!s.tty) && can("rename");  // a name and a color are typed into a terminal tab
   const done = msg => () => { toast(t(msg)); refresh(); };
   const snooze = k => () => api("/api/snooze", {sid, until: k === "off" ? null : snoozeUntil(k)}).then(done("saved")).catch(x => toast(x.message));
   const colors = el("div", {class: "cm-colors"}, ...(CFG.colors || []).map(c => el("button", {class: "sw" + (c === e.color ? " on" : ""), title: c,
     style: "background:" + (COLORS[c] || c), onclick: ev => { ev.stopPropagation(); closeChipMenu(); api("/api/props", {sid, color: c}).then(done("saved")).catch(x => toast(x.message)); }})));
-  const open = OPEN.has(sid), agent = "Claude";  // the agent's name: Claude for now (other agents later)
+  const open = OPEN.has(sid), agent = AGENT_NAMES[s.agent] || "Claude";  // AG-1: the session's agent
   const hm = new Date((s.snooze || {}).until * 1000).toLocaleString(LANG, {hour: "2-digit", minute: "2-digit"});
   chipMenu(anchor, [  // no head: the menu is opened from the card that names the session
     // the agent: open (what a click does, CARD-14), reply, its links on the map, fold
     [t("cmOpen", agent), () => goTo(s)],
-    [t("cmReply", agent), () => replyTo(s)],
+    can("send") || can("send_later") ? [t("cmReply", agent), () => replyTo(s)] : null,
     [t("cmOnMap"), () => { if (VIEW !== "map") pickView("map"); mapSetFocus("s:" + sid); }],
     VIEW !== "map" && VIEW !== "fit" ? [t(open ? "cmFold" : "cmUnfold"), () => toggle(sid)] : null,
     "-",  // the card (#145: its small edits in one line)
     menuRow(t("cmEdit"), [[t("cmNotePick"), () => askText(t("noteFor"), "", txt => api("/api/note", {sid, text: txt}).then(done("saved")))],
       term ? [t("cmRenamePick"), () => askText(t("newName"), s.name || "", n => api("/api/props", {sid, name: n}).then(done("renamed")))] : null,
       [t("cmLinkPick"), () => askText(t("linkPh"), "", k => api("/api/link", {sid, key: k}).then(done("saved")))]]),
-    term ? colors : null,
-    [t("cmProps"), () => openProps(s)],
+    term && can("color") ? colors : null,
+    can("rename") || can("model") || can("compact") ? [t("cmProps"), () => openProps(s)] : null,
     "-",  // out of sight: snooze in one line (M-9), close
     s.snooze ? menuRow(t("snoozedUntil", hm), [[t("cmWake"), snooze("off")]])
       : menuRow(t("cmSnooze"), [[t("cmSnooze1h"), snooze("1h")], [t("cmSnooze3h"), snooze("3h")], [t("cmSnoozeTomorrow"), snooze("tomorrow")]]),
-    s.status !== "busy" && (s.tty || s.host === "app") ? [t("cmClose"), () => openClose(s)] : null]);
+    s.status !== "busy" && (s.tty || s.host === "app") && (can("close") || can("leave")) ? [t("cmClose"), () => openClose(s)] : null]);
 }
 function snoozeUntil(kind) {
   const d = new Date();
@@ -317,7 +319,8 @@ async function fillHandoff(sid, key, box, note, still, onCwd) {
   note.hidden = true;
 }
 function goTo(s) {  // s: a live session, or a session item of a PR, issue or mail
-  if (s.app_id) { location.href = "claude://code/continue?session=" + encodeURIComponent(s.app_id); return Promise.resolve(); }  // the Claude app opens it
+  const link = s.link || (s.app_id && "claude://code/continue?session=" + encodeURIComponent(s.app_id));  // AG-1: the agent's app opens it
+  if (link) { location.href = link; return Promise.resolve(); }
   if (!s.tty) { toast(t("noTab")); return Promise.resolve(); }
   return api("/api/focus", {tty: s.tty}).then(r => r.result !== "ok" && toast(t("tabNotFound"))).catch(x => toast(x.message));
 }
@@ -372,9 +375,10 @@ function liveCard(s) {
     s.lane === "me" ? el("span", {class: "dot"}) : el("span", {class: "dot-sp"}),  // a list's names line up with or without the dot
     nameEl(name.replace(/^MY CENTER:\s*/, ""), e.ai_title && e.ai_title !== name ? e.ai_title : name),
     s.lane === "busy" ? since(t0, "", "", true) : since(t0, labelText(s.label) + " · "),
-    s.host === "app" ? el("span", {class: "apptag", title: t("inAppTip")}, icon("app")) : null,
+    s.agent && s.agent !== "claude" ? el("span", {class: "agenttag", text: AGENT_NAMES[s.agent] || s.agent, title: t("agentTip_" + s.agent)}) : null,  // AG-1
+    s.host === "app" ? el("span", {class: "apptag", title: t(s.agent === "codex" ? "inCodexAppTip" : "inAppTip")}, icon("app")) : null,
     alertMarks(s),
-    el("span", {class: "cact"}, s.lane === "me" ? el("button", {class: "icon reply-btn", text: "↵", title: t("replyTip"), onclick: ev => { ev.stopPropagation(); replyTo(s); }}) : null));
+    el("span", {class: "cact"}, s.lane === "me" && (!s.caps || s.caps.some(c => c === "send" || c === "send_later")) ? el("button", {class: "icon reply-btn", text: "↵", title: t("replyTip"), onclick: ev => { ev.stopPropagation(); replyTo(s); }}) : null));
   const view = open ? "big" : VIEW;
   if (view === "list") return listCard(s, top, color, isFront, away);
   const ct = {...s, tree: carriedTree(s)};  // CARD-11: its PRs, questions and mails are nodes of its tree

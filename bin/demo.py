@@ -59,7 +59,8 @@ def main():
     w = demo.build(a.dir, pids, scenario=scenario, now=now, mock=mock)
     env = {**os.environ, "MYCENTER_HOME": w["data"], "MYCENTER_CLAUDE_HOME": w["claude"], "MYCENTER_PORT": str(a.port),
            "MYCENTER_SLACK_API": mock + "/slack/api/", "MYCENTER_LINEAR_API": mock + "/linear/graphql",  # DEMO-10
-           "MYCENTER_CLAUDE_CLI": os.path.join(a.dir, "bin", "claude")}  # DEMO-4: no model is asked
+           "MYCENTER_CLAUDE_CLI": os.path.join(a.dir, "bin", "claude"),  # DEMO-4: no model is asked
+           "CODEX_HOME": os.path.join(a.dir, "codex"), "MYCENTER_CODEX_CLI": os.path.join(a.dir, "bin", "codex")}  # DEMO-13
     procs.append(subprocess.Popen([sys.executable, os.path.join(ROOT, "server.py")], env=env, start_new_session=True))
     for _ in range(120):
         if not free(a.port):

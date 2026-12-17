@@ -403,7 +403,27 @@ class Claude:
         return json.dumps({"result": json.dumps(note), "total_cost_usd": 0}), 0
 
 
+def codex(world):
+    """DEMO-13: Codex's app-server on stdio, read only: the scenario's threads (root/codex/threads.json)."""
+    with open(os.path.join(os.path.dirname(world), "codex", "threads.json"), encoding="utf-8") as f:
+        threads = json.load(f)
+    for line in sys.stdin:
+        try:
+            m = json.loads(line)
+        except ValueError:
+            continue
+        if "id" not in m:
+            continue
+        res = {"data": threads, "nextCursor": None} if m.get("method") == "thread/list" else {"userAgent": "demo"} if m.get("method") == "initialize" else None
+        out = {"jsonrpc": "2.0", "id": m["id"], **({"result": res} if res is not None else {"error": {"message": "the demo's Codex only lists"}})}
+        sys.stdout.write(json.dumps(out) + "\n")
+        sys.stdout.flush()
+    return 0
+
+
 def main(argv):
+    if argv[:2] == ["codex", "app-server"]:
+        return codex(os.environ["MYCENTER_DEMO_WORLD"])
     with open(os.environ["MYCENTER_DEMO_WORLD"], encoding="utf-8") as f:
         w = json.load(f)
     with open(w["scenario"], encoding="utf-8") as f:

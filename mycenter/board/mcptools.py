@@ -131,12 +131,13 @@ def call(tool, b):
         s = next((x for x in live if x.get("entry", {}).get("id") == want), None)
         if not s:
             return {"text": f"No live session with id {want!r} on the board."}
-        if s.get("app_id"):
-            actions.open_url("claude://code/continue?session=" + s["app_id"])
-            return {"text": "The Claude app opens that session."}
+        link = s.get("link") or (s.get("app_id") and "claude://code/continue?session=" + s["app_id"])
+        if link:  # AG-1: its app opens it (the Claude app, Codex's desktop)
+            actions.open_url(link)
+            return {"text": "Its app opens that session."}
         if not s.get("tty"):
             return {"text": "That session has no terminal tab the board can bring forward."}
-        r = actions.focus(s["tty"])
+        r = agents.of(s).focus(s)
         return {"text": "Its tab is in front now." if r == "ok" else "The board could not find its tab."}
     if tool == "what_waits_for_me":  # MCP-7
         return {"text": waits_for_me(live, radar.now_top()["top"], now)}

@@ -67,6 +67,8 @@ MSG = {
     "bad_value": {"ru": "недопустимое значение {field}: {value}", "en": "invalid {field}: {value}",
                  "id": "{field} tidak valid: {value}",
                  "el": "μη έγκυρο {field}: {value}"},
+    "agent_cannot": {"ru": "{agent}: этого с доски пока не сделать", "en": "{agent}: this cannot be done from the board yet",
+                     "id": "{agent}: ini belum bisa dilakukan dari papan", "el": "{agent}: αυτό δεν γίνεται ακόμη από τον πίνακα"},
     "no_terminal": {"ru": "сессия открыта в приложении Claude: отсюда этого не сделать", "en": "the session is in the Claude app: this cannot be done from here",
                     "id": "sesi ada di aplikasi Claude: ini tidak bisa dilakukan dari sini",
                     "el": "η συνεδρία είναι στην εφαρμογή Claude: αυτό δεν γίνεται από εδώ"},

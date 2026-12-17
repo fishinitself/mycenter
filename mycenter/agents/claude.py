@@ -2,6 +2,8 @@
 (sessions/core), start and resume through `claude` in a terminal tab or the Claude app (sessions/actions), and the
 Claude app's own store (sessions/appstore). Everything here calls those modules at call time, so the board behaves
 exactly as before the layer."""
+import urllib.parse
+
 from ..sessions import actions, appstore, core
 from .base import Agent
 
@@ -12,9 +14,14 @@ _OTHER = frozenset({"resume", "fork"})  # an IDE's session: no tab the board can
 
 class Claude(Agent):
     name, label = "claude", "Claude"
+    helper_reads = True
 
     def live_sessions(self, index):
-        return core.live_sessions(index)
+        out = core.live_sessions(index)
+        for s in out:  # AG-1: how the page opens it in its app
+            if s.get("app_id"):
+                s["link"] = "claude://code/continue?session=" + urllib.parse.quote(s["app_id"])
+        return out
 
     def capabilities(self, host):
         return _TERM if host == "term" else _APP if host == "app" else _OTHER

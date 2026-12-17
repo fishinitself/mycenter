@@ -270,3 +270,36 @@ class Tools(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+@unittest.skipIf(os.name == "nt", "the stand-in codex is a POSIX shell script")
+class CodexWorld(unittest.TestCase):
+    def test_codex_threads(self):
+        """DEMO-13: the world's Codex threads reach the board through the provider and its stand-in app-server."""
+        import copy
+        from mycenter import agents
+        from mycenter.services import connections
+        from mycenter.sessions import core
+        from mycenter.settings import config
+        root = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, root, ignore_errors=True)
+        with open(demo.SCENARIO, encoding="utf-8") as f:
+            pids = {s["id"]: 999999 for s in json.load(f)["sessions"] if s.get("live")}
+        w = demo.build(root, pids, now=time.time(), mock="http://127.0.0.1:1")
+        with open(os.path.join(w["data"], "config.json")) as f:
+            self.assertEqual(json.load(f)["codex"], {"on": True})
+        srv = connections.CodexServer()
+        c = copy.deepcopy(config.DEFAULTS)
+        c["codex"] = {"on": True, "live_hours": 8}
+        with mock.patch.dict(os.environ, {"CODEX_HOME": os.path.join(root, "codex"), "MYCENTER_CODEX_CLI": os.path.join(root, "bin", "codex")}), \
+                mock.patch.object(connections, "codex", srv), mock.patch.object(config, "get", return_value=c), \
+                mock.patch("mycenter.sessions.codexlog.cli_ttys", return_value=[]):
+            agents.codex._cache = (0.0, [], [], False)
+            try:
+                got = {s["name"]: s for s in agents.codex.live_sessions(None)}
+            finally:
+                srv.close()
+        self.assertEqual(set(got), {"Flaky checkout test", "Upgrade the HTTP client"})
+        self.assertEqual(core.classify(got["Flaky checkout test"])[0], "me")  # its last answer asks
+        self.assertEqual(core.classify(got["Upgrade the HTTP client"])[0], "busy")
+        self.assertTrue(all(s["host"] == "app" and s["link"].startswith("codex://threads/") for s in got.values()))

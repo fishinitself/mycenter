@@ -98,8 +98,9 @@ def _pick(sessions, sid):
     them; None for "new" or when the item has none."""
     if sid == "new":
         return None
-    if not sid:
-        return sessions[0] if sessions else None
+    if not sid:  # AG-3: the best that can take a text (a Codex session cannot yet, CX-7)
+        live = {x["entry"].get("id"): x for x in agents.live_sessions(base.INDEX)} if sessions else {}
+        return next((x for x in sessions if not x.get("live") or x["sid"] not in live or base.can(live[x["sid"]], "send", "send_later")), None)
     s = next((x for x in sessions if x["sid"] == sid), None)
     if s:
         return s
@@ -115,12 +116,15 @@ def ask_route(sessions, text, sid=None):
     Claude app), or a finished one resumed with it. None when there is no session to send it to, or "new" was picked
     (the caller makes one)."""
     s = _pick(sessions, sid)
+    lv = s and s.get("live") and base.find_live(s["sid"])
+    if lv and not {"send", "send_later"} & agents.of(lv).capabilities(lv.get("host")):  # AG-3: CX-7 for now
+        raise i18n.UserError("agent_cannot", agent=agents.of(lv).label)
     if s and s["live"] and not s.get("tty"):  # in the Claude app: queued for its Stop hook, or the page copies the text
         return queue_for_app(s["sid"], text) or {"result": "in_app", "text": text, "app_id": s.get("app_id")}
     if s and s["live"]:
         base.agent_of(s["sid"]).send(s["sid"], [text])  # typed now if idle, else when it is
         try:
-            actions.focus(s["tty"])
+            base.agent_of(s["sid"]).focus(s)
         except Exception:
             pass
         return {"result": "queued", "sid": s["sid"]}

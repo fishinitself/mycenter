@@ -134,6 +134,20 @@ What the organization was promised usually comes with the app (and the board kee
 without the user confirming that message (TEAMS-6); Teams text goes to Claude only under the organization's Claude
 account (TEAMS-7).
 
+## Codex (CX-1..7)
+
+Codex's sessions (its command line and its desktop app) show on the board when `codex.on` is true and the `codex`
+command is there (`which codex`; in the ChatGPT app it is inside the app: the user links it, e.g.
+`ln -s /Applications/ChatGPT.app/Contents/Resources/codex-cli/bin/codex /opt/homebrew/bin/codex`). Turn it on with a
+patch `{"codex": {"on": true}}`; `codex.live_hours` (8) is how long a desktop thread stays after its last turn.
+- A command line session shows while its terminal runs `codex`, with live status when Codex's own daemon runs (it
+  starts with the first command line session; the board never starts it). A desktop thread's status comes from its
+  history: working or done; an approval the desktop waits for shows as working (CX-5).
+- The board only reads Codex for now: going to a session works (its tab, or `codex://threads/<id>`); sending,
+  new and resumed Codex sessions come later. Codex conversations never go to the board's helper model (no recaps).
+- "My Codex session is not on the board": `codex.on`, `which codex`, the thread older than `live_hours`, a command
+  line session whose terminal closed, a subagent's thread (folded later), the board's own threads (never shown).
+
 ## Map of the code (under ${CLAUDE_PLUGIN_ROOT}), only when the reference does not answer
 
 | Area | Where |
@@ -147,6 +161,7 @@ account (TEAMS-7).
 | Prepared criteria (`choices`) | `mycenter/sources/choices.py`: one function per source |
 | Attention rules (all lists) | `mycenter/rules/attention.py` |
 | Slack, Linear | `mycenter/sources/slack.py`, `mycenter/sources/linear.py` |
+| Agents (Claude, Codex) | `mycenter/agents/` (`base.py` the interface, `claude.py`, `codex.py`), Codex's app-server `mycenter/services/connections.py` (`CodexServer`), its rollouts `mycenter/sessions/codexlog.py` |
 | Teams sign-in | `mycenter/services/connections.py` (`Teams`, `AADSTS`), `mycenter/board/teamsauth.py` (the loopback listener) |
 | "Claude writes the queries" | `mycenter/sources/querywriter.py` |
 | Calendar | `mycenter/sources/meetings.py`, `mycenter/services/ical.py` |
