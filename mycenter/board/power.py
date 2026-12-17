@@ -1,11 +1,15 @@
 """The power switch: close every idle session, and open them again."""
 import threading, time, traceback
-from ..sessions import actions, core
+from ..sessions import actions, appstore, core
 from ..settings import i18n
 from . import base, sessionops
 
 
 def _close(s):
+    if not s.get("tty"):  # S-20: a session in the Claude app leaves the board; the app keeps it
+        r = sessionops.close_in_app(s["entry"].get("id"))
+        sessionops.closed_here(s["entry"].get("id"))
+        return r
     r = actions.send_exit(s["tty"], stop_background=bool(s.get("bg")))
     if r.startswith("ok"):
         sessionops.closed_here(s["entry"].get("id"))  # S-18: the power switch closes to open them again: no notes
@@ -14,7 +18,7 @@ def _close(s):
 
 
 def power_off():
-    live = [s for s in core.live_sessions(base.INDEX) if s.get("tty")]  # sessions in the Claude app cannot be closed from here
+    live = [s for s in core.live_sessions(base.INDEX) if s.get("tty") or s.get("host") == "app"]  # S-20: app ones leave the board
     if not live:
         raise i18n.UserError("power_nothing")
     order = {tty: i for i, tty in enumerate(actions.front().get("order") or [])}
@@ -82,7 +86,12 @@ def _open_all(todo, pause=1.5):
             if repos.gone_dir(sid):
                 _outcome(sid, "failed", "gone")  # its folder is gone: opened alone, the page asks how to make it again
                 continue
+            sent = time.time()
             sessionops.resume_session(sid, keep_model=True)
+            if actions.in_app() and not appstore.wait_open(sid, sent):  # S-20: the app's store says whether it came
+                appstore.forget(sid)
+                _outcome(sid, "failed", "app")  # the app dropped the link (it asks one question at a time)
+                continue
             _outcome(sid, "opened")
         except Exception as x:
             traceback.print_exc()

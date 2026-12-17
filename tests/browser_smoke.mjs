@@ -279,7 +279,7 @@ try {
     bar.querySelector(".pb-fail button").click(); openSession = os;
     return [a === t("sumPlace") + t("sumName", "Fix") + t("sumStart", "Look at the login"), b === t("sumDir", "~/work/app") + t("sumName", "Fix") + t("sumEmpty"),
       JSON.stringify(g), dl, go === t("powerOffGo", 1), bar.textContent.includes(t("powerOnBar", 1, 3)) && bar.textContent.includes(t("powerOnGone")) && !bar.textContent.includes(t("powerOnOk")), calls.join()].join("|"); })()`, "S-19");
-  if (s19 !== 'true|true|{"now":["A"],"wait":["B","D"],"stay":["C"]}|2|true|true|b') errors.push("before and after (S-19): " + s19);
+  if (s19 !== 'true|true|{"now":["A"],"wait":["B","D"],"app":[],"stay":["C"]}|2|true|true|b') errors.push("before and after (S-19): " + s19);
   // PANE-3: an empty Your turn keeps the height it was given, and its handle
   const tEmpty = await ev(`(() => { const p = document.querySelector(".p-turn"), f0 = p.style.flex; p.style.flex = "0 1 300px";
     $("lTurn").dataset.sig = ""; renderTurn([]); const h0 = p.getBoundingClientRect().height, sp = p.nextElementSibling;
@@ -606,7 +606,7 @@ try {
     const app = items({entry: {id: "s2"}, host: "app", status: "done"});
     const want = [t("cmOpen", "Claude"), t("cmReply", "Claude"), ...["cmOnMap", "cmUnfold", "cmProps", "cmClose"].map(name), "colors", "row3", "row3", ...["cmNotePick", "cmRenamePick", "cmLinkPick", "cmSnooze1h", "cmSnooze3h", "cmSnoozeTomorrow"].map(name)];
     return [JSON.stringify(term) === JSON.stringify(want) || JSON.stringify(term), asleep.includes(t("cmWake")) && !asleep.includes(t("cmClose")),
-      !app.includes(t("cmRenamePick")) && app.includes(t("cmNotePick")) && !app.includes("colors") && !app.includes(t("cmClose")) && app.includes(t("cmProps"))].join() + (setView(v0), ""); })()`, "card menu");
+      !app.includes(t("cmRenamePick")) && app.includes(t("cmNotePick")) && !app.includes("colors") && app.includes(t("cmClose")) /* S-20: off the board, the app keeps it */ && app.includes(t("cmProps"))].join() + (setView(v0), ""); })()`, "card menu");
   if (cmenu !== "true,true,true") errors.push("card menu (CARD-15): " + cmenu);
   // CARD-28: on the flower's left side a long title is cut, never its key
   const lkey = await ev(`(() => {
@@ -913,6 +913,12 @@ try {
     out.push(go.textContent === t("cloneGo"), go.disabled, getComputedStyle(go).opacity < 1, !st.hidden && st.textContent.includes(t("cloning", "runbooks")));
     done(true); await p; out.push(st.hidden, !$("dClone").open); return out.join(); })()`, "clone state");
   if (cl !== "true,true,true,true,true,true") errors.push("clone state (SPD-4, #242): " + cl);
+  // S-19, S-20 (#252): Close all: a session in the Claude app leaves the board (not "stays open"); no tab, not the app: stays
+  const pw = await ev(`(() => {
+    const mk = (id, tty, host, lane) => ({entry: {id}, name: id, tty, host, lane: lane || "done"});
+    const g = powerGroups([mk("term", "/dev/ttys1", "term"), mk("app", null, "app"), mk("appbusy", null, "app", "busy"), mk("ide", null, "other")]);
+    return JSON.stringify(g); })()`, "close all groups");
+  if (pw !== '{"now":["term"],"wait":["appbusy"],"app":["app"],"stay":["ide"]}') errors.push("close all groups (S-20, #252): " + pw);
   // CARD-34 (#198): a list by its indents: nested lists inside their items, the numbers kept
   const lists = await ev(`(() => {
     const tree = n => n.nodeType === 3 ? n.textContent.trim() : ["OL", "UL", "LI"].includes(n.tagName)

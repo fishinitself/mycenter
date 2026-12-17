@@ -179,7 +179,7 @@ function cardMenu(s, anchor) {
     "-",  // out of sight: snooze in one line (M-9), close
     s.snooze ? menuRow(t("snoozedUntil", hm), [[t("cmWake"), snooze("off")]])
       : menuRow(t("cmSnooze"), [[t("cmSnooze1h"), snooze("1h")], [t("cmSnooze3h"), snooze("3h")], [t("cmSnoozeTomorrow"), snooze("tomorrow")]]),
-    s.status !== "busy" && s.tty ? [t("cmClose"), () => openClose(s)] : null]);
+    s.status !== "busy" && (s.tty || s.host === "app") ? [t("cmClose"), () => openClose(s)] : null]);
 }
 function snoozeUntil(kind) {
   const d = new Date();

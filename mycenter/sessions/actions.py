@@ -3,7 +3,7 @@ import json, os, re, shlex, subprocess, sys, threading, time, urllib.parse, urll
 
 from ..settings import config as cfgmod
 from ..settings import i18n
-from . import ops, terminals
+from . import appstore, ops, terminals
 from ..services import connections
 from ..settings.i18n import UserError
 from .core import DATA, config
@@ -536,12 +536,15 @@ def _launch(cwd, name, prompt, resume, fork, session_id, model, effort, color):
     if in_app():
         if fork:
             raise UserError("fork_in_app")
+        sent = time.time()
         if resume:
+            appstore.mark(resume, sent)  # S-20: the board's session in the app from now (forgotten if the app never has it)
             app_resume(resume)
         else:
             # without any text the app stops after its workspace-trust question; /rename also names the session
             name = " ".join((name or "").split()) or os.path.basename(cwd.rstrip(os.sep)) or cwd
             app_new(cwd, prompt or "/rename " + name)
+            threading.Thread(target=lambda: appstore.mark(appstore.wait_new(cwd, sent)), daemon=True).start()  # S-20
         return None
     cmd = ["claude"]
     if resume:

@@ -5,6 +5,7 @@ from typing import Any
 from ..settings import config as cfgmod
 from ..settings.config import CLAUDE_HOME, DATA, HOME  # noqa: F401  HOME: others read it as core.HOME
 from ..services import issuekeys
+from . import appstore
 
 CLAUDE = CLAUDE_HOME
 
@@ -482,6 +483,17 @@ def live_sessions(index):
                     "came": int(d.get("startedAt") or 0) / 1000,  # when the session came on the board (CARD-18)
                     "registry_cwd": d.get("cwd"), "entry": e.to_dict() if e else {"id": d.get("sessionId")},
                     "host": host, "app_id": d.get("hostSessionId") if host == "app" else None, "waiting_for": d.get("waitingFor")})
+        if host == "app":
+            appstore.mark(d.get("sessionId"))  # S-20: it ran a turn in the app: the board keeps it after the turn too
+    seen = {s["entry"].get("id") for s in out}
+    for sid, r, since in appstore.live():  # S-20: open in the app with no turn running: no process, no registry file
+        if sid in seen:
+            continue
+        path = index.find_path(sid)
+        e = index.update_file(path) if path else None
+        out.append({"pid": None, "tty": None, "bg": [], "name": r["title"] or (e and (e.ai_title or e.first_cmd)) or None, "name_source": "app",
+                    "status": "idle", "status_since": max(r["activity"], r["focused"]), "came": since, "registry_cwd": r["cwd"],
+                    "entry": e.to_dict() if e else {"id": sid}, "host": "app", "app_id": r["app_id"], "waiting_for": None})
     return out
 
 

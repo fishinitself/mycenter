@@ -63,6 +63,10 @@ The board also works with sessions in the Claude desktop app, with no terminal:
 - Settings → Sessions → "Open sessions in: Claude app". New, reopened and issue sessions then open in the app
   (a prompt waits in its input box; press Enter), and "go to" switches to the app's session.
 - With the plugin installed, the board starts with the first app session.
+- An app session has no Claude Code process while it waits for you (app 19 and later). The board reads the app's
+  own list of sessions to keep the ones it opened there, or that ran a turn there, on the board. Close and Close all
+  take an app session off the board and leave it in the app. Switch on opens them one at a time and says which the
+  app did not open, with "Open it" again.
 - Asking a session about a PR, a mail or a Jira question: nothing can be typed into an app session from outside.
   While it is busy, the plugin's Stop hook gives Claude the text as its turn ends, and Claude goes on with it.
   When it is idle (or ran no turn since the board started), the text is copied for you to paste.
@@ -316,7 +320,7 @@ A question someone asked me in Jira is treated like a PR that waits for me:
 | Snooze | Takes a session that waits for you out of "Radar" until a time, or until Claude says something new. |
 | Close… | Only for idle sessions. Offers a note on what the whole session did (written by the recaps' model; you can edit it or write your own), types `/exit` into the session and, unless you untick it, closes the tab. Close does not wait for the note: one still being written is finished and kept by the board. Background tasks of the session are stopped. |
 | Resume / Fork | Opens a new terminal tab ("Open sessions in" in settings) with `claude --resume <id>` (`--fork-session` for a fork). |
-| Close all / Switch on | "⏻ Close all" by the sessions' title closes every live session and its tab; busy ones close once Claude finishes. The board remembers them in tab order (`power_off` in `~/.mycenter/state.json`). **Switch on** opens them all again with `claude --resume`, in that order, with each session's name, model and effort. **Forget** drops the list. |
+| Close all / Switch on | "⏻ Close all" by the sessions' title closes every live session and its tab; busy ones close once Claude finishes; sessions in the Claude app leave the board and stay in the app. The board remembers them in tab order (`power_off` in `~/.mycenter/state.json`). **Switch on** opens them all again with `claude --resume`, in that order, with each session's name, model and effort. **Forget** drops the list. |
 | ＋ session | Opens a new tab in a new place (a folder of its own under `workspace.worktree_root`, named after the date and the session) or in a folder of yours: `claude --session-id <uuid> -n <name> [--model …] [--effort …] [--permission-mode …] [prompt]`, with the model, effort and permissions of Settings → Sessions → New sessions (a Tasks group may set its own model and effort). |
 | Tasks | A picker of your issues, grouped as `picker` in the config says. Each row offers to go to the issue's live session, resume its archived one, or create a new one: in the issue's own place (`<worktree_root>/<KEY>`, with a worktree of the repository its facts point to; every session of the issue works there) or in your project as it is (the board changes nothing in it, and warns when a live session already works there). A new session's prompt holds the ticket plus the notes and away-summaries of earlier sessions about it. You can also type any key and press Enter. |
 | ✦ Ask Claude | On a PR, question, list item or mail: sends it to the session it belongs to, or starts one, with a prompt built from it (the PR's reasons, the question, the mail). |

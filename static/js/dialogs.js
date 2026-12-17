@@ -309,7 +309,7 @@ function powerOutcome(pon) {
   const failed = by("failed"), waiting = by("waiting").length;
   return [el("span", {class: "pb-what", text: t("powerOnBar", by("opened").length, its.length)}),
     waiting ? el("span", {class: "pb-closing", text: t("powerOnWaiting", waiting)}) : null,
-    ...failed.map(x => el("span", {class: "pb-fail"}, el("b", {text: x.name}), " " + (x.why === "gone" ? t("powerOnGone") : x.why ? t("powerOnErr", x.why) : t("powerOnFailed")) + " ",
+    ...failed.map(x => el("span", {class: "pb-fail"}, el("b", {text: x.name}), " " + (x.why === "gone" ? t("powerOnGone") : x.why === "app" ? t("powerOnApp") : x.why ? t("powerOnErr", x.why) : t("powerOnFailed")) + " ",
       el("button", {class: "mini-btn", text: t("powerOnRetry"), onclick: () => openSession({sid: x.sid, live: false, name: x.name})}))),
     el("span", {class: "pb-btns"}, waiting ? null : el("button", {text: t("powerOnOk"), onclick: () => api("/api/power_on_seen", {}).then(() => refresh()).catch(x => toast(x.message))}))].filter(Boolean);
 }
@@ -317,15 +317,15 @@ function powerOn() { api("/api/power_on", {}).then(r => { toast(t("powerOnDone",
 // S-19: before closing them all, what becomes of each: closes now, closes when Claude finishes, stays open (in the app)
 function powerGroups(live) {
   const name = s => s.name || s.entry.title || s.entry.ai_title || s.entry.id.slice(0, 8);
-  const g = {now: [], wait: [], stay: []};
-  for (const s of live) (!s.tty ? g.stay : s.lane === "busy" || queued(s).length ? g.wait : g.now).push(name(s));
+  const g = {now: [], wait: [], app: [], stay: []};  // S-20: one in the Claude app leaves the board, the app keeps it
+  for (const s of live) (!s.tty && s.host !== "app" ? g.stay : s.lane === "busy" || queued(s).length ? g.wait : !s.tty ? g.app : g.now).push(name(s));
   return g;
 }
 function powerAsk(live) {
-  const g = powerGroups(live), n = g.now.length + g.wait.length;
+  const g = powerGroups(live), n = g.now.length + g.wait.length + g.app.length;
   const part = (k, list) => list.length ? el("div", {class: "pw-g pw-" + k}, el("div", {class: "pw-h", text: t("pw_" + k, list.length)}),
     el("ul", {}, ...list.map(x => el("li", {text: x})))) : null;
-  const d = el("dialog", {class: "pw-dlg"}, el("h3", {text: t("powerOffLbl")}), part("now", g.now), part("wait", g.wait), part("stay", g.stay),
+  const d = el("dialog", {class: "pw-dlg"}, el("h3", {text: t("powerOffLbl")}), part("now", g.now), part("wait", g.wait), part("app", g.app), part("stay", g.stay),
     el("p", {class: "meta", text: t("powerOffLater")}),
     el("div", {class: "row"}, el("button", {text: t("cancel"), onclick: () => d.close()}),
       el("button", {class: "primary", text: t("powerOffGo", n), disabled: n ? null : "", onclick: () => { d.close();

@@ -448,7 +448,7 @@ if (unknown.length) { console.error("Settings fields with no entry in mycenter/s
   const FRAGMENTS = new Set([
     "checkNow", "checkNever", "checkFailed",
     // S-19: after a session's name in the switch-on bar
-    "powerOnWaiting", "powerOnGone", "powerOnErr", "powerOnFailed",
+    "powerOnWaiting", "powerOnGone", "powerOnApp", "powerOnErr", "powerOnFailed",
     // RAD-19: after a source's name in the ↻'s tip
   "plFiles", "wsExNoBranch",
   "ago", "appNeeds", "builds", "byDefault", "calAnswer", "calNow", "calOrg", "ccCtxCheck", "ccCtxErr", "ccCtxField",
