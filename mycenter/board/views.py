@@ -4,6 +4,7 @@ from ..sessions import actions, core, fit, links
 from ..rules import attention, find, turn
 from ..sources import mail, meetings, prs, tasks, titles
 from ..settings import confgate
+from ..services import modelgate
 from . import base, checks, configure, radar, recaps, repos
 
 
@@ -229,7 +230,7 @@ def state():
     ch = confgate.scrub(ch) if ch and ch["who"] == "claude" and now - ch["ts"] < 86400 else None
     from mycenter.board import update
     return {"live": live, "now": now, "front": actions.front(), "update": update.info(), "power": st.get("power_off"), "power_on": st.get("power_on"), "cfg_change": ch, "cfg_version": confgate.mtime_version(), "cfg_problems": confgate.problems(),
-            "check_ask": checks.asking(),
+            "check_ask": checks.asking(), "model_wait": modelgate.status(),  # SEC-15
             "dismissed": {k: v.get("sig", "") for k, v in (st.get("dismissed") or {}).items()},
             "radar": radar.refs(radar.now_top(st.get("dismissed") or {})), "recaps": recaps.items(all_live)}
 

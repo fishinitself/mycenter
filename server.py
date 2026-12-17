@@ -266,6 +266,8 @@ class H(BaseHTTPRequestHandler):
                 return self._send(200, asks.pr_session(b, lang))
             if p == "/api/settings":
                 return self._send(200, configure.save_settings(b))
+            if p == "/api/model/retry":  # SEC-15: the bar's Retry: the recaps and the Radar's check may ask the model again
+                return self._send(200, checks.retry())
             if p == "/api/radar/consent":  # SEC-4: only the user's click on the board's question; no session tool reaches it
                 return self._send(200, checks.answer(b.get("yes") is True))
             if p == "/api/builds/approve":  # CI-10: only from the row's confirmed click; no session tool reaches it

@@ -395,6 +395,7 @@ class ModelCheck(unittest.TestCase):
         from unittest import mock
         from mycenter.board import checks
         self.c = checks
+        checks.modelgate.ok()  # SEC-15: no pause left by another test
         self.p = [mock.patch.object(checks, "PATH", os.path.join(tempfile.mkdtemp(), "c.json")),
                   mock.patch.dict(checks._cache, {}, clear=True), mock.patch.dict(checks._pending, {}, clear=True),
                   mock.patch.dict(checks._state, {"loaded": True, "version": 0, "error": "", "cost": 0.0, "consent": "yes", "held": False})]
