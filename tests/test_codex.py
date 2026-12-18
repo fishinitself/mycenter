@@ -144,6 +144,28 @@ class Status(Base):
                          {"t1": "working", "t2": "ready", "t3": "permission", "t4": "question", "t5": "working"})
 
 
+    def test_a_long_turn_from_its_tail(self):
+        """CX-5, #290: a turn longer than the tail, read on a fresh start, still works (it was "waits for your
+        permission (exec)" while a command ran); a call open after the turn's end is no question; char refs decode."""
+        from mycenter.sessions import core
+        pad = "x" * 2000
+        call = lambda i: (NOW - 500 + i * 0.1, "response_item", {"type": "function_call", "name": "exec", "call_id": f"c{i}"})
+        out = lambda i: (NOW - 500 + i * 0.1 + 0.05, "response_item", {"type": "function_call_output", "call_id": f"c{i}", "output": pad})
+        recs = [(NOW - 900, "session_meta", {"id": "t1", "cwd": "/w/repo"}), (NOW - 600, "event_msg", {"type": "task_started"})]
+        for i in range(700):
+            recs += [call(i), out(i)]
+        recs += [call(700), (NOW - 5, *msg("user", "**two words&#x20;**&#x20;and &#233;"))]
+        p1 = self.write("t1", recs)
+        self.assertGreater(os.path.getsize(p1), codexlog.TAIL + codexlog.HEAD)
+        ended = [r for r in recs[:-2]] + [(NOW - 20, "event_msg", {"type": "task_complete"}), call(800)]
+        p2 = self.write("t2", ended)
+        got, _ = self.live([thread("t1", p1), thread("t2", p2)])
+        by = {s["entry"]["id"]: s for s in got}
+        self.assertEqual({k: core.classify(s)[1]["code"] for k, s in by.items()}, {"t1": "working", "t2": "ready"})
+        self.assertEqual(codexlog.LOG.entries["t1"].last_prompt, "**two words ** and é")
+        self.assertEqual(codexlog._text([{"type": "t", "text": "&#x110000; &amp; &#65;"}], "t"), "&#x110000; &amp; A")
+
+
 class Where(Base):
     def test_terminals_and_the_app(self):
         """CX-6: a command line session is on the board while its terminal runs (the newest thread of the folder takes

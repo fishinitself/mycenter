@@ -823,6 +823,10 @@ CX-4. What a card shows of a Codex session comes from the thread's history (its 
 CX-5. A thread that is not the daemon's (the desktop app holds its own) works while its history has a started turn
       with no end and was written in the last 30 minutes; else it is done. From outside, an approval the desktop app
       waits for looks like a running command: such a session shows as working, and the user sees the wait in Codex.
+      A turn can be longer than the part of the history the board reads (a megabyte from the end): whether one runs
+      is read back from there, so a board started in a long turn does not take it for ended, and a call left open
+      outside a turn is not a wait for the user's permission (#290). The desktop app's numeric character references
+      in the texts (`&#x20;`) show as the characters.
 CX-6. A command line session is on the board while its terminal runs `codex` in its folder (`-C`, else the process's;
       a `codex resume <id>` its own thread; else the newest thread of the folder takes the newest terminal), and the card goes to that tab. A thread of the desktop app is on the board
       while it works and for `codex.live_hours` (8) hours after its last turn; going to it opens it in the app
