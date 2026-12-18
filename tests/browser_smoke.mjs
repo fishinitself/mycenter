@@ -1279,6 +1279,12 @@ try {
     // AG-6 (#299): one table, a column per agent (Codex's while it is on); no empty label line (#297)
     await ev(`getP(SWORK, "codex.on") ? t("agName_claude") + "+" + t("agName_codex") : t("agName_claude")`, "where columns") + " ; 0";
   if (layout !== wantLayout) errors.push("settings layout (CFG-29): " + layout);
+  // CX-12 (#303): the setup going to Claude says why, under the agent for new work and in the button's tooltip
+  const why = await ev(`(() => { const was = CFG.setup_why; CFG.setup_why = {agent: "codex", code: "no_plugin"}; STAB = "sessions"; drawSettings();
+      const w = (document.querySelector("#sBody .shint.warn") || {}).textContent || "", tip = setupWhy(); CFG.setup_why = null; drawSettings();
+      const none = (document.querySelector("#sBody .shint.warn") || {}).textContent || ""; CFG.setup_why = was;
+      return [w === tip, w.includes(t("suWhy_no_plugin", "Codex")), none === ""].join(","); })()`, "setup why");
+  if (why !== "true,true,true") errors.push("setup why (CX-12): " + why);
   // SRC-12 (#280): Sources has a row per source; unticking Codex makes a rule, ticking it back lifts it
   const tt = await ev(`(async () => { STAB = "sources"; drawSettings(); for (let i = 0; i < 40 && !document.querySelector("#sBody .tt-table, #sBody .tt .meta:not(:empty)"); i++) await new Promise(r => setTimeout(r, 50));
       await new Promise(r => setTimeout(r, 300));

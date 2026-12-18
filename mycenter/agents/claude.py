@@ -25,8 +25,8 @@ class Claude(Agent):
     def transcript(self, session, index):
         return index.find_path((session.get("entry") or {}).get("id"))
 
-    def setup_ready(self):
-        return True  # the board's own setup agent: its plugin or the clone's skills, its guard hook
+    def setup_missing(self):
+        return None  # the board's own setup agent: its plugin or the clone's skills, its guard hook
 
     def live_sessions(self, index):
         out = core.live_sessions(index)

@@ -103,4 +103,9 @@ class Agent(abc.ABC):
     def setup_ready(self):
         """CX-12: the board's setup sessions may go to this agent: its plugin is installed and the guard that keeps the
         config's passwords from the session runs there."""
-        return False
+        return self.setup_missing() is None
+
+    def setup_missing(self):
+        """CX-12 (#303): what keeps the board's setup sessions from this agent: "off", "no_plugin" (the board's plugin
+        is not installed in it), "no_guard" (its config guard does not run there yet); None when nothing does."""
+        return "no_plugin"

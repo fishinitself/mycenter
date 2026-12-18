@@ -106,7 +106,8 @@ const SCHEMA = [
   {tab: "sessions", grp: "base", fields: [  // #297: each agent a block of the same shape, then the agent for new work
     W("", "sxWhere", "h"), W("", "", "sessions", {part: "where"}),  // AG-6 (#299): one table, a column per agent
     W("", "", "sessions", {part: "claude"}), W("", "", "sessions", {part: "codex"}),  // CX-1
-    W("agent", "fAgent", "select", {head: true, hint: "h_agent", half: true, options: [["claude", "agName_claude"], ["codex", "agName_codex"]]})]},  // CX-10
+    W("agent", "fAgent", "select", {head: true, hint: "h_agent", half: true, options: [["claude", "agName_claude"], ["codex", "agName_codex"]]}),  // CX-10
+    W("", "", "setupwhy")]},
   {tab: "helper", grp: "feat", fields: [  // #286: the helper model, what it does, and what it costs (CFG-16)
     W("helper", "fHelper", "select", {hint: "h_helper", half: true, options: [["claude", "agName_claude"], ["codex", "agName_codex"]]}),  // CX-13
     W("radar.check", "fRadarCheck", "bool", {dflt: true, hint: "h_radarCheck"}),
@@ -130,6 +131,8 @@ function setP(o, path, v) {
   if (v === undefined) delete cur[last]; else cur[last] = v;
 }
 const shown = v => v == null ? "" : Array.isArray(v) ? v.join(", ") : typeof v === "object" ? JSON.stringify(v) : String(v);
+// CX-12 (#303): why the board's setup sessions are not the agent for new work's ("" when they are)
+function setupWhy() { const w = CFG && CFG.setup_why; return w ? t("suWhy_" + w.code, AGENT_NAMES[w.agent] || w.agent) + " " + t("suFallback", AGENT_NAMES[CFG.setup_agent] || "Claude") : ""; }
 function lbl(k) { return I18N.en[k] || I18N.ru[k] ? t(k) : k; }
 // where an object of the form sits in the config ("lists[2]", "jira[0]", "calendar"): set where an item or a group
 // is drawn, read by the ✦ of its fields, so Claude gets the exact setting (docs/rules.md CFG-3)
@@ -291,6 +294,8 @@ function fieldEl(f, obj) {
       for (const line of input.value.split("\n")) { const i = line.indexOf("="); if (i > 0) { const k = line.slice(0, i).trim(), v = line.slice(i + 1).trim(); if (k) m[k] = f.num ? Number(v) : v; } }
       setP(obj, f.key, Object.keys(m).length ? m : undefined);
     };
+  } else if (f.type === "setupwhy") {  // CX-12 (#303): why the board's setup goes to another agent than the one for new work
+    return el("div", {class: "shint warn", text: setupWhy() || ""});
   } else if (f.type === "h") {  // #286: a heading inside a tab (an agent's own settings)
     return el("h4", {class: "s-h", text: lbl(f.label)});
   } else if (f.type === "note") {  // a line of text: where something lives now
@@ -1041,7 +1046,7 @@ function drawSettings() {
   if (STAB !== "lists" && PREVIEW) pvOff();  // the board shows a list's draft only beside its rules
   drawNav(); $("sPath").classList.toggle("on", STAB === "json");
   const title = el("div", {class: "s-title"}, el("h4", {text: t("tab_" + STAB)}),
-    el("button", {class: "cc-btn", text: t("ccBtn"), title: t("ccTip"), onclick: ev => toggleCcBox(ev.currentTarget.parentElement)}));
+    el("button", {class: "cc-btn", text: t("ccBtn"), title: t("ccTip") + (setupWhy() ? "\n" + setupWhy() : ""), onclick: ev => toggleCcBox(ev.currentTarget.parentElement)}));
   if (STAB === "json") {
     const ta = el("textarea", {id: "sJson", class: "sjson", spellcheck: "false"}); ta.value = JSON.stringify(SWORK, null, 2);
     $("sBody").replaceChildren(title, el("div", {class: "s-intro", text: t("jsonHint")}), ta);
