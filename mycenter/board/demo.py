@@ -201,11 +201,30 @@ def codex_world(root, sc, home, now):
         json.dump(sorted(threads, key=lambda x: -x["updatedAt"]), f)
 
 
-def stand_in():
-    """DEMO-3: a live session's stand-in: a process with no terminal (a session of its own), so the board sees it live
-    and nothing the board does to it reaches a tab of the user's."""
-    return subprocess.Popen([sys.executable, "-c", "import time\nwhile True: time.sleep(3600)"], start_new_session=True,
-                            stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+_PTY_CHILD = """import fcntl, os, sys, termios, time
+os.setsid()
+fd = os.open(sys.argv[1], os.O_RDWR)
+fcntl.ioctl(fd, termios.TIOCSCTTY, 0)
+while True:
+    time.sleep(3600)
+"""
+
+
+def stand_in(pty=False):
+    """DEMO-3: a live session's stand-in: a process in a session of its own, so the board sees it live and nothing the
+    board does to it reaches a tab of the user's. With pty (POSIX) its terminal is a pseudo-terminal of the demo's own
+    (p.tty; the demo keeps p.master open): the board takes it for a terminal session, and the demo's terminal driver
+    (terminals.Demo) gives what the board types to the session's history. Else it has no terminal."""
+    if not pty or os.name == "nt":
+        return subprocess.Popen([sys.executable, "-c", "import time\nwhile True: time.sleep(3600)"], start_new_session=True,
+                                stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    master, slave = os.openpty()
+    name = os.ttyname(slave)
+    os.close(slave)
+    p = subprocess.Popen([sys.executable, "-c", _PTY_CHILD, name], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                         stderr=subprocess.DEVNULL)
+    p.tty, p.master = name, master  # type: ignore[attr-defined]
+    return p
 
 
 def answer_shape(x, path="", out: "dict | None" = None) -> dict:

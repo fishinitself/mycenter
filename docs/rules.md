@@ -1619,8 +1619,10 @@ DEMO-2. The world comes from one scenario file, `demo/scenario.json` (`--live N`
         open, the rest closed: the board with few sessions): the sessions, live and closed, with their
         conversations, branches, pull requests and recaps; times are relative to now, so the world always looks fresh.
         Its people, companies, issues and repositories are made up.
-DEMO-3. A live session of the demo is a stand-in process with no terminal: the board sees it live, and nothing the
-        board does to it (go to it, type into it) reaches a tab of the user's.
+DEMO-3. A live session of the demo is a stand-in process whose terminal is a pseudo-terminal of the demo's own: the
+        board sees it live as a terminal session, and nothing the board does to it (go to it, type into it) reaches a
+        tab of the user's. The demo's terminal driver takes what the board types: a prompt goes to the session's
+        history and the session works on it (so a task handed over from the Radar is taken), /rename names it.
 DEMO-4. The demo asks no model: the recaps come from the scenario, made fresh, and the Radar's check is off. Its
         stand-in for `claude -p` makes the note on closing a session (S-17) from the recaps the board sends, and gives
         no answer to any other call.

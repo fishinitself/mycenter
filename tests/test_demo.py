@@ -91,6 +91,49 @@ class StandIn(unittest.TestCase):
             p.terminate()
             p.wait()
 
+    @unittest.skipIf(os.name == "nt", "pseudo-terminals are POSIX")
+    def test_a_terminal_of_the_demos_own(self):
+        """DEMO-3: with a pseudo-terminal of the demo's own the board takes the stand-in for a terminal session, and
+        what it types goes through the demo's driver to the session's history: a prompt makes it work, /rename names
+        it; no terminal of the user's is asked (the driver is the demo's for these ttys only)."""
+        from mycenter.sessions import terminals
+        p = demo.stand_in(pty=True)
+        home = tempfile.mkdtemp()
+        try:
+            for _ in range(50):
+                tty, _ = core._proc(p.pid)
+                if tty:
+                    break
+                time.sleep(0.1)
+            self.assertEqual(tty, p.tty)
+            sid = "d0000002-0000-4000-8000-000000000405"
+            os.makedirs(os.path.join(home, "sessions"))
+            os.makedirs(os.path.join(home, "projects", "-w-repo"))
+            reg, tr = os.path.join(home, "sessions", f"{p.pid}.json"), os.path.join(home, "projects", "-w-repo", sid + ".jsonl")
+            with open(reg, "w") as f:
+                json.dump({"pid": p.pid, "sessionId": sid, "cwd": "/w/repo", "status": "idle", "name": "PAY-405"}, f)
+            open(tr, "w").close()
+            ttys = os.path.join(home, "ttys.json")
+            with open(ttys, "w") as f:
+                json.dump({p.tty: sid}, f)
+            with mock.patch.dict(os.environ, {"MYCENTER_DEMO_TTYS": ttys}), mock.patch("mycenter.settings.config.CLAUDE_HOME", home):
+                drv = terminals.of_tty(p.tty)
+                self.assertIs(drv, terminals.DEMO)
+                self.assertEqual(drv.type_line(p.tty, "Leo asks: does the fix make Friday?"), "ok")
+                self.assertEqual(drv.type_line(p.tty, "/rename Refunds, once"), "ok")
+                self.assertEqual(drv.type_line("/dev/ttys999", "x"), "notfound")
+            self.assertIsNot(terminals.of_tty(p.tty), terminals.DEMO)  # outside the demo it is no demo terminal
+            with open(reg) as f:
+                d = json.load(f)
+            self.assertEqual((d["status"], d["name"]), ("busy", "Refunds, once"))
+            with open(tr) as f:
+                recs = [json.loads(x) for x in f]
+            self.assertEqual([(r["type"], r["message"]["content"]) for r in recs], [("user", "Leo asks: does the fix make Friday?")])
+        finally:
+            p.terminate()
+            p.wait()
+            os.close(p.master)
+
 
 
 class Sources(unittest.TestCase):

@@ -1,5 +1,6 @@
-// CX-22 (#301): Codex on the demo board in a real browser: its cards, its menu by what it can do, a name and a text
-// that go through Codex (its stand-in answers as the real one), and Codex turned off.
+// The demo board in a real browser. DEMO-3: a Radar row handed over goes to its session, which takes it and works.
+// CX-22 (#301): Codex there: its cards, its menu by what it can do, a name and a text that go through Codex (its
+// stand-in answers as the real one), and Codex turned off.
 // The page in a real browser: the server in an empty home, the board loaded in headless Chrome, then every view,
 // every Settings tab, every theme and the task picker. Any uncaught JS error or console error fails the run.
 // Run: node tests/browser_smoke.mjs   (Node 22+; Chrome from $CHROME, else the usual install paths; no Chrome: skipped)
@@ -89,6 +90,14 @@ try {
   if (!busy.includes(`${FLAKY}|app|busy`)) errors.push("ask into codex (CX-8): " + asked + " ; " + busy);
   const said = await ev(`(LAST.live.find(x => x.entry.id === "${FLAKY}") || {entry: {}}).entry.last_prompt`, "asked text");
   if (said !== "Open the PR") errors.push("ask into codex (CX-8), the card's last prompt: " + said);
+  // DEMO-3, W-1: "Hand over" on a Radar row gives its session the task; the session takes it and works
+  const handed = await ev(`(() => { const row = [...document.querySelectorAll("#lNeeds .rs-row")].find(r => (r.querySelector(".pk-key") || {}).textContent === "PAY-405" && /Idempotency/.test(r.textContent));
+      if (!row) return "no row"; row.dispatchEvent(new MouseEvent("mouseenter"));
+      const b = [...row.querySelectorAll(".rs-hover button")].find(x => x.textContent === t("rsHand")); if (!b) return "no button"; b.click(); return "ok"; })()`, "hand over");
+  const pay = () => ev(`(() => { const s = LAST.live.find(x => /^PAY-405/.test(x.name || "")); return s ? s.status + "|" + (s.entry.last_prompt || "").slice(0, 40) : "none"; })()`, "PAY-405");
+  let took = "";
+  for (let i = 0; i < 40 && !took.startsWith("busy|"); i++) { await sleep(500); await ev("refresh()", "refresh"); took = await pay(); }
+  if (handed !== "ok" || !took.startsWith("busy|") || /double click on Refund/.test(took)) errors.push("hand over (DEMO-3): " + handed + " ; " + took);
   // CX-1: Codex turned off in Settings: its cards go
   await ev(`(async () => { await openSettings("sessions"); setP(SWORK, "codex.on", false); await saveSettings(); if ($("dSettings").open) await saveSettings(); })()`, "codex off");
   let off = "x";
@@ -103,5 +112,5 @@ try {
   await sleep(500);
   rmSync(home, {recursive: true, force: true});
 }
-console.log(errors.length ? "codex on the demo board: " + errors.length + " error(s)\n" + errors.join("\n") + (errors.length ? "\n--- demo log ---\n" + serverLog.slice(-3000) : "") : "codex on the demo board (cards, menu, rename, ask, off): no errors");
+console.log(errors.length ? "the demo board: " + errors.length + " error(s)\n" + errors.join("\n") + (errors.length ? "\n--- demo log ---\n" + serverLog.slice(-3000) : "") : "the demo board (hand over; Codex: cards, menu, rename, ask, off): no errors");
 process.exit(errors.length ? 1 : code);
