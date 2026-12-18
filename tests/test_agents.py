@@ -136,3 +136,27 @@ class SecondAgent(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class Exceptions(unittest.TestCase):
+    """AG-0: what one agent cannot do and another can is named in AG-0's exceptions, with its reason; a capability
+    gained or lost changes the spec too."""
+
+    def test_every_gap_is_named(self):
+        from mycenter import agents
+        root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        with open(os.path.join(root, "docs", "rules.md"), encoding="utf-8") as f:
+            rules = f.read()
+        m = re.search(r"\nAG-0\. (.*?)\nAG-1\.", rules, re.S)
+        self.assertTrue(m, "AG-0 is in the spec")
+        ag0 = " ".join(m.group(1).split())
+        words = {"color": "color", "model": "model", "compact": "compact", "send_later": None, "fork": None,
+                 "close": "Close all", "leave": None}  # None: a host's way, not the agent's (an app has no tab)
+        for host in ("term", "app"):
+            gap = agents.claude.capabilities(host) - agents.codex.capabilities(host)
+            for cap in sorted(gap):
+                self.assertIn(cap, words, f"{host}: Codex cannot {cap}; name it in AG-0's exceptions")
+                if words[cap]:
+                    self.assertIn(words[cap], ag0, f"{host}: Codex cannot {cap}: AG-0 does not say so")
+        for n in ("CX-13", "CX-15", "CX-21"):
+            self.assertIn(n, ag0)

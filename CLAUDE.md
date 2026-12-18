@@ -1,6 +1,6 @@
 # MY CENTER: notes for working on the code
 
-A local board of Claude Code sessions, and of everything else that waits for the user: PRs, issues and their news (Jira, GitHub, Linear), Slack, mail, the calendar and the user's own lists. It is one Python server and one HTML page, and it ships as a Claude Code plugin.
+A local board of coding agents' sessions (Claude Code and Codex, AG-0), and of everything else that waits for the user: PRs, issues and their news (Jira, GitHub, Linear), Slack, mail, the calendar and the user's own lists. It is one Python server and one HTML page, and it ships as a plugin for Claude Code and for Codex.
 - Read `docs/architecture.md` before larger changes.
 - `README.md` is the short front page; `docs/guide.md` is the user's guide; `docs/configuration.md` is the reference for config keys (its table).
 
@@ -88,6 +88,9 @@ around a test.
   `repos` (clones, worktrees, directories), `power`, `watch` (the background threads), `configure` (the settings).
   A function has one name: modules call each other as `views.pr_view()`, the package re-exports nothing, and a test
   patches the module that owns the name (`test_layers.Layers`).
+- **Every feature is for each agent (AG-0).** Before building one, answer: which agent does the work, which helper
+  reads the text, what the page names (AG-5: `{A}`, `{C}`, `{H}`), what the docs say for each agent. A thing one agent
+  cannot do is not offered for it (a capability, AG-3) and goes into AG-0's exceptions with its reason.
 - **The board reaches sessions through `mycenter/agents`** (AG-1..AG-4): `agents.live_sessions`, `agents.default()`
   / `agents.of(session)` and their `launch`, `send`, `in_app`, `wait_open`, `leave`, `capabilities`. Only the agents'
   providers and `sessions/` call Claude Code's own mechanics (`tests/test_agents.py`); the helper model is
