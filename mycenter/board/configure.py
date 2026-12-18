@@ -105,7 +105,7 @@ GITLAB_PATH = re.compile(r"/-/(?:merge_requests|pipelines|jobs|tree|blob|commit|
 
 
 def discover():
-    """What this machine and the past Claude sessions say about the user's work, for a first setup: repositories and
+    """What this machine and the past sessions (Claude's; Codex's folders, CX-20) say about the user's work, for a first setup: repositories and
     where they live, issue key prefixes, the hosts of Jira, Bitbucket, TeamCity, GitLab, Jenkins and GitHub seen in links and
     remotes, the tools
     installed, and what the config has already. Addresses and counts only, no secrets."""
@@ -149,6 +149,12 @@ def discover():
                 hosts["gitea"][f"{p.scheme}://{host}"] += 1
             elif GITLAB_PATH.search(path) or host == "gitlab.com" or host.startswith("gitlab."):
                 hosts["gitlab"][f"{p.scheme}://{host}"] += 1
+    from ..sessions import codexlog
+    for cwd, n in codexlog.past_folders(connections.codex.home()).items():  # CX-20: Codex's past threads too
+        if os.path.isdir(cwd):
+            r = roots_seen.get(cwd) or roots_seen.setdefault(cwd, git_root(cwd))
+            if r:
+                repos[r] += n
     for other in ("bitbucket", "teamcity"):  # a host is one kind: the one it is seen as most
         for u, n in list(hosts["jira"].items()):
             if hosts[other][u] >= n:
@@ -197,6 +203,7 @@ def discover():
         "git_emails": [m for m, _ in emails.most_common(5)],
         "tools": {"gh": bool(gh), "gh_logged_in_as": gh_user, "teamcity_cli": bool(shutil.which("teamcity")), "glab": bool(shutil.which("glab")), "tea": bool(shutil.which("tea")), "tmux": bool(shutil.which("tmux")),
                   "iterm": os.path.isdir("/Applications/iTerm.app"), "claude_app": os.path.isdir("/Applications/Claude.app"),
+                  "codex": bool(connections.codex.exe()), "codex_app": os.path.isdir("/Applications/ChatGPT.app") or os.path.isdir("/Applications/Codex.app"),
                   "platform": sys.platform},
         "configured": {k: bool(config.sources(k)) for k in config.SOURCE_KINDS} | {"roots": cfg.get("roots"), "key_prefixes": cfg.get("key_prefixes")},
     }

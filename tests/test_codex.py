@@ -916,3 +916,38 @@ class LoginStart(unittest.TestCase):
                     mock.patch.object(m, "spawn") as sp, mock.patch.object(m.sys, "argv", argv):
                 m.main()
             self.assertEqual(sp.called, started)
+
+
+class ForAgents(unittest.TestCase):
+    """CX-20: the docs and the first setup are for both agents."""
+
+    def test_a_first_setup_counts_codex_folders(self):
+        from mycenter.board import configure
+        from mycenter.sessions import codexlog
+        home = tempfile.mkdtemp(dir=TMP)
+        repo = os.path.join(home, "work", "app")
+        os.makedirs(os.path.join(repo, ".git"))
+        day = os.path.join(home, "cx", "sessions", "2026", "12", "18")
+        os.makedirs(day)
+        metas = [{"cwd": repo, "originator": "codex_cli_rs"}, {"cwd": repo, "originator": "Codex Desktop"},
+                 {"cwd": repo, "originator": "mycenter-board"}, {"cwd": repo, "parent_thread_id": "p"}, {"cwd": "/nowhere"}]
+        for n, m in enumerate(metas):
+            with open(os.path.join(day, f"rollout-2026-12-18T10-00-0{n}-x{n}.jsonl"), "w") as f:
+                f.write(json.dumps({"type": "session_meta", "payload": m}) + "\n" + json.dumps({"type": "event_msg"}) + "\n")
+        with open(os.path.join(day, "rollout-broken.jsonl"), "w") as f:
+            f.write("{not json")
+        self.assertEqual(dict(codexlog.past_folders(os.path.join(home, "cx"))), {repo: 2, "/nowhere": 1})
+        with mock.patch.object(connections.codex, "home", return_value=os.path.join(home, "cx")), \
+                mock.patch.object(configure.base.INDEX, "entries", {}), mock.patch.object(configure.subprocess, "run", side_effect=OSError):
+            got = configure.discover()
+        self.assertEqual([r["sessions"] for r in got["repositories"] if r["path"].endswith(os.path.join("work", "app"))], [2])
+        self.assertIn("codex", got["tools"])
+
+    def test_the_readme_installs_both(self):
+        root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        with open(os.path.join(root, "README.md"), encoding="utf-8") as f:
+            readme = f.read()
+        for words in ("/plugin install mycenter@mycenter", "codex plugin add mycenter@mycenter", "$mycenter:onboard",
+                      "codex plugin marketplace upgrade mycenter"):
+            self.assertIn(words, readme)
+        self.assertNotIn("Run many Claude Code sessions", readme)

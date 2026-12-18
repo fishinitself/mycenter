@@ -862,6 +862,11 @@ CX-19. The board can start with no agent: the `login_start` setting (macOS) make
       version installed in either agent's copy (CX-18), or the folder the board runs from, whatever `autostart` says.
       Off, the board removes both. It calls no launchctl, and never touches a LaunchAgent made for another data
       directory.
+CX-20. The README, the guide and the setup skills speak of coding agents: install, update, setup and privacy are told
+      for Claude Code and for Codex, each with its own commands (`/mycenter:onboard` in Claude Code,
+      `$mycenter:onboard` in Codex). A first setup suggests from both agents' past sessions: the folders Codex's past
+      threads worked in count like Claude's (the first record of each history only; the board's own threads and
+      subagents' left out).
 
 ## Session cards
 

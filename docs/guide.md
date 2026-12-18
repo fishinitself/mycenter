@@ -7,9 +7,9 @@ Everything about installing, setting up and using the board. [Back to the README
 | What | Why |
 |---|---|
 | **macOS** | The board drives iTerm2 and Terminal through AppleScript (`osascript`). |
-| **[iTerm2](https://iterm2.com), Terminal or the Claude app** | Where the sessions run. In iTerm2 and Terminal the board focuses a session's tab, opens new ones and types `/rename`, `/color`, `/exit` into them; iTerm2 tabs also take the session's color. Terminal opens new sessions in new windows (in tabs with System Settings → Desktop & Dock → "Prefer tabs when opening documents: Always"). Other terminals are not supported yet. |
+| **[iTerm2](https://iterm2.com), Terminal, the Claude app or the Codex app** | Where the sessions run. In iTerm2 and Terminal the board focuses a session's tab, opens new ones and types `/rename`, `/color`, `/exit` into them; iTerm2 tabs also take the session's color. Terminal opens new sessions in new windows (in tabs with System Settings → Desktop & Dock → "Prefer tabs when opening documents: Always"). Other terminals are not supported yet. |
 | Optional: [tmux](https://github.com/tmux/tmux) | Sessions inside tmux (in any terminal, on macOS or Linux) are driven through tmux itself: go to selects the session's window and pane and brings forward the terminal tab that shows it, text is typed with `send-keys`, the window's name in the status line takes the session's color. With "Open sessions in: tmux", new sessions open as new tmux windows; when no tmux runs, the board starts a `mycenter` tmux session and attaches to it in an iTerm2 tab (or Terminal). |
-| **Claude Code CLI** | `claude` on the `PATH` of the shell your terminal starts. The board reads its session registry (`~/.claude/sessions/`) and transcripts (`~/.claude/projects/`). Tested with Claude Code 2.1. |
+| **Claude Code, Codex, or both** | Claude Code: `claude` on the `PATH` of the shell your terminal starts; the board reads its session registry (`~/.claude/sessions/`) and transcripts (`~/.claude/projects/`). Tested with Claude Code 2.1. Codex: `codex` on the `PATH` (the ChatGPT app has it inside); the board asks Codex's app-server for its threads and reads their histories (`~/.codex/sessions/`), see [Codex](#codex). Tested with Codex 0.178. |
 | **Python 3.9 or newer** | Only the standard library, nothing to install. The `python3` that comes with macOS (3.9) works. |
 | **A browser** | Any current one; used daily in Firefox and Chrome. |
 | Optional: [`gh`](https://cli.github.com) | GitHub PRs (logged in with `gh auth login`). |
@@ -36,10 +36,11 @@ Then open **http://127.0.0.1:7777**.
 - **Another port or data directory:** `MYCENTER_PORT=7778 MYCENTER_HOME=~/mc-test python3 server.py`.
 - **Keep transcripts longer.** Claude Code deletes transcripts after 30 days by default, and the archive and notes go with them. To keep a year, set `"cleanupPeriodDays": 365` in `~/.claude/settings.json`.
 
-### As a Claude Code plugin
+### As a plugin (Claude Code, Codex)
 
-The repository is also a Claude Code plugin. Installed this way, the board starts by itself with the first Claude Code
-session (in a terminal or in the Claude app), and `/mycenter:open` gives its address:
+The repository is also a plugin for Claude Code and for Codex. Installed this way, the board starts by itself with
+the first session of either agent (in a terminal or in its app), and `/mycenter:open` gives its address. In Claude
+Code:
 
 ```
 /plugin marketplace add fishinitself/mycenter#release
@@ -71,7 +72,7 @@ the board's config, which may hold passwords, out of the session.
   (`~/Library/LaunchAgents/mycenter.board.plist`) that starts the newest installed version when you log in;
   switching it off removes it.
 - **Did the hook run?** `~/.mycenter/hook.json` holds its last run: time, what it did, the kind of session.
-- `python3` must be on the `PATH` of Claude Code.
+- `python3` must be on the agent's `PATH`.
 
 ### A session that does not start
 
@@ -115,50 +116,34 @@ The board also works with sessions in the Claude desktop app, with no terminal:
 
 ### Start at login (optional)
 
-A LaunchAgent keeps the board running. Save this as `~/Library/LaunchAgents/local.mycenter.plist`, with your paths:
-
-```xml
-<?xml version="1.0" encoding="UTF-8"?>
-<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<plist version="1.0"><dict>
-  <key>Label</key><string>local.mycenter</string>
-  <key>ProgramArguments</key><array>
-    <string>/usr/bin/python3</string><string>/Users/YOU/mycenter/server.py</string>
-  </array>
-  <key>EnvironmentVariables</key><dict>
-    <key>PATH</key><string>/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin</string>
-  </dict>
-  <key>RunAtLoad</key><true/>
-  <key>KeepAlive</key><true/>
-  <key>StandardOutPath</key><string>/Users/YOU/.mycenter/server.log</string>
-  <key>StandardErrorPath</key><string>/Users/YOU/.mycenter/server.log</string>
-</dict></plist>
-```
-
-Load it with `launchctl load ~/Library/LaunchAgents/local.mycenter.plist` (and `unload` to stop it).
+⚙ Settings → General → **Start the board at login** (macOS, CX-19) writes a LaunchAgent,
+`~/Library/LaunchAgents/mycenter.board.plist`, that starts the board when you log in, with no agent session: the
+newest version installed in Claude Code's or Codex's copy of the plugin, or the folder the board runs from for a
+clone. Switching it off removes it. It takes effect at the next login; the board never calls `launchctl`.
 
 A LaunchAgent does not see the variables of your shell profile:
-- **`PATH`** must reach `gh`, `teamcity` and `curl`.
-- **Credentials** given as `$NAME` in the config must go into `EnvironmentVariables` too; `keychain:NAME` needs nothing there.
+- **`PATH`**: the board saves its own (without one session's folders) with Homebrew's, so `gh`, `claude`, `codex` and
+  `teamcity` are found.
+- **Credentials** given as `$NAME` in the config are not there at login: prefer `keychain:NAME`.
 
 ## First setup
 
 **Without any config,** the board already shows:
-- the live Claude sessions and which one waits for you;
+- the live sessions (Claude Code's; Codex's once it is on) and which one waits for you;
 - the archive of past sessions, with search;
 - the active terminal tab.
 
 It can also start, resume, rename, color and close sessions.
 
-On a fresh board, Radar offers **Set up with Claude** and **Set up manually** until it has an active feed.
+On a fresh board, Radar offers **Set up with Claude** (or Codex, see below) and **Set up manually** until it has an active feed.
 Radar shows when the first check is in progress, reports source errors, and shows the check time once all active feeds
 have checked successfully.
 For GitHub, use its **Check** button, then choose **Show GitHub PRs** and save.
 Settings → Radar has the controls for model checks and session recaps.
 
-**To set up with Claude**, use Radar's setup action or run `/mycenter:onboard` in a Claude session with the plugin.
-Choose a language first. Then, in that language, Claude asks what you want to see in Radar and uses what it finds
-on your computer and in past sessions to suggest sources. Once the first feed is working, you can finish or set up
+**To set up with an agent**, use Radar's setup action, or run `/mycenter:onboard` in a Claude Code session with the
+plugin (`$mycenter:onboard` in Codex). Choose a language first. Then, in that language, the agent asks what you want to
+see in Radar and uses what it finds on your computer and in past sessions (Claude's and Codex's) to suggest sources. Once the first feed is working, you can finish or set up
 more sources and preferences. You answer mostly by picking options. Passwords stay out of the chat.
 
 **Or switch things on yourself in ⚙ Settings,** in the header (or copy `config.example.json` to the board's
@@ -172,9 +157,12 @@ more sources and preferences. You answer mostly by picking options. Passwords st
    lists (**＋ from what you already have** offers the filters, folders, labels and views of the connected sources).
 6. **Pull Requests**, **Calendar**, **Sessions:** switch them on and tune them.
 
-### Set it up with Claude
+### Set it up with an agent
 
-With the plugin, ask Claude in any session, or run `/mycenter:configure <what you want>`. In ⚙ Settings, **✦ Set up with Claude** by a tab's title, or the small **✦** by any field, source or list, opens a Claude session that already knows where you were: the tab, the field and its setting, and its value (a password never: only its `keychain:`/`$` reference). Where a setting is easier to describe than to fill in (sources, Tasks groups, where sessions work, lists and their rules), Settings say so with **Describe it to Claude**. Examples:
+With the plugin, ask your agent in any session, or run `/mycenter:configure <what you want>` (`$mycenter:configure` in
+Codex). The board's own setup sessions are Codex's when Codex is the agent for new work, its plugin is installed and
+you trusted its hooks (CX-12); otherwise Claude's. The texts below say Claude; read the agent the button names. In ⚙
+Settings, **✦ Set up with Claude** by a tab's title, or the small **✦** by any field, source or list, opens a Claude session that already knows where you were: the tab, the field and its setting, and its value (a password never: only its `keychain:`/`$` reference). Where a setting is easier to describe than to fill in (sources, Tasks groups, where sessions work, lists and their rules), Settings say so with **Describe it to Claude**. Examples:
 - "connect my Gmail";
 - "show only GitHub mail from Gmail";
 - "why is this mail in noise?";

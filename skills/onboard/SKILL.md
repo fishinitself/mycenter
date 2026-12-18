@@ -1,6 +1,6 @@
 ---
 name: onboard
-description: First setup of the MY CENTER board. Start with the user's language, then ask what they want to see in Radar first. Suggest sources based on this computer and past Claude sessions, connect and check the sources the user chooses, then offer more setup. Use when the board has no sources yet or the user asks to set the board up from scratch.
+description: First setup of the MY CENTER board. Start with the user's language, then ask what they want to see in Radar first. Suggest sources based on this computer and past sessions (Claude Code's and Codex's), connect and check the sources the user chooses, then offer more setup. Use when the board has no sources yet or the user asks to set the board up from scratch.
 argument-hint: "[anything to start with]"
 allowed-tools: Bash(python3 ${CLAUDE_PLUGIN_ROOT}/bin/mcconfig.py *), Bash(gh auth status*), Read(/${CLAUDE_PLUGIN_ROOT}/**), mcp__plugin_mycenter_board__what_waits_for_me, mcp__plugin_mycenter_board__github_prs_read, mcp__plugin_mycenter_board__github_prs_preview, mcp__plugin_mycenter_board__github_prs_apply, mcp__plugin_mycenter_board__github_prs_test, mcp__plugin_mycenter_board__bitbucket_prs_read, mcp__plugin_mycenter_board__bitbucket_prs_preview, mcp__plugin_mycenter_board__bitbucket_prs_apply, mcp__plugin_mycenter_board__bitbucket_prs_test, mcp__plugin_mycenter_board__lists_read, mcp__plugin_mycenter_board__list_choices, mcp__plugin_mycenter_board__list_preview, mcp__plugin_mycenter_board__list_apply, mcp__plugin_mycenter_board__tasks_read, mcp__plugin_mycenter_board__task_group_preview, mcp__plugin_mycenter_board__task_group_apply, mcp__plugin_mycenter_board__mail_read, mcp__plugin_mycenter_board__mail_preview, mcp__plugin_mycenter_board__mail_apply, mcp__plugin_mycenter_board__calendar_read, mcp__plugin_mycenter_board__calendar_preview, mcp__plugin_mycenter_board__calendar_apply, mcp__plugin_mycenter_board__radar_read, mcp__plugin_mycenter_board__radar_preview, mcp__plugin_mycenter_board__radar_apply, mcp__plugin_mycenter_board__sessions_read, mcp__plugin_mycenter_board__sessions_preview, mcp__plugin_mycenter_board__sessions_apply, mcp__plugin_mycenter_board__workspace_read, mcp__plugin_mycenter_board__workspace_preview, mcp__plugin_mycenter_board__workspace_apply, mcp__plugin_mycenter_board__source_test, mcp__plugin_mycenter_board__board_explain, mcp__plugin_mycenter_board__config_undo
 ---
@@ -28,10 +28,10 @@ The user may know nothing about the board yet.
 Run `mcconfig.py overview` for the board's status, config and discovery in one call. If there are already active feeds, tell the user what is working after they choose a language and offer the missing parts. GitHub through `gh` can appear in discovery on an empty board. Check whether it already feeds PRs or issues before treating it as set up.
 
 `discover` gives:
-- **repositories**, where they live and how many sessions ran in each, and their parent directories;
+- **repositories**, where they live and how many sessions ran in each (Claude Code's and Codex's), and their parent directories;
 - **issue key prefixes** seen in sessions;
 - **hosts seen in links**: Jira (a Service Desk is a Jira too), Bitbucket, TeamCity, GitLab (in links and in the repositories' remotes), Jenkins, and GitHub organizations;
-- **tools**: `gh` and the account it is logged in as, the `teamcity` CLI, `glab`, tmux, iTerm, the Claude app.
+- **tools**: `gh` and the account it is logged in as, the `teamcity` CLI, `glab`, tmux, iTerm, the Claude app, `codex` and the Codex app.
 
 ## 1. Language
 
@@ -110,6 +110,7 @@ Other people's words (mail, Slack, Jira questions) go to the Radar's model check
 The tools are `sessions_read`/`sessions_preview`/`sessions_apply` (where sessions open) and `workspace_read`/`workspace_preview`/`workspace_apply` (the folders, the prefix folders, worktrees).
 
 - **Where sessions open**: iTerm if it is installed, else Terminal; tmux or the Claude app only if the user works there. Ask only when more than one fits.
+- **Codex** (`schema codex`), only when discovery finds `codex`: whether Codex's sessions show on the board (`codex.on`), and which agent takes new work (`agent`: Claude or Codex; Claude proposed unless the user works mostly in Codex, as past sessions show). With Codex for new work, where its sessions open (`codex.open_in`: the Codex app, or a terminal tab).
 - **Directories for new sessions**: the parent directories of the found repositories, the busiest first. Drop a directory that lies inside another one already proposed. No repositories found: ask, default `~`.
 - **A task's own worktree**: by default a session for an issue gets its own git worktree under `~/worktrees`. Propose it, and the other choice: work in the main clone. Ask where worktrees should live only if the user wants them.
 
@@ -157,5 +158,5 @@ What you tell the user about a feed rests on what the board confirmed, never on 
 - Run `status` after a minute: every part that is on should show a recent poll and no errors ("Where a feed stands").
 - Tell the user in two or three lines what is connected and what was left out. Mention:
   - ⚙ Settings shows all of it;
-  - "✦ Set up with Claude" there changes anything later;
+  - "✦ Set up with …" there (it names the agent) changes anything later;
   - every change is in the history and can be undone.
