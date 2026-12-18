@@ -23,6 +23,7 @@ How MY CENTER is released. [Back to the guide](guide.md#releases-and-updates)
    Run the workflow **Recorded answers** on it (Actions → Recorded answers → Run workflow): the real systems'
    answers, recorded again in containers, still have the shape of `tests/recorded/` (DEMO-12). GitHub Actions
    only by hand: `python3 bin/record.py github --check` (it pushes to the sandbox repository and approves its deploy).
+   Record the README's GIF again: `node bin/tour.mjs` (DEMO-14; it needs Chrome and ffmpeg), and look at it.
    Codex by hand on a computer with Codex: `python3 bin/record_codex.py --check` (its records' shape, CX-22) and
    `python3 -m unittest tests/test_codex_contract.py` (the board against the installed `codex`).
 3. **Move `release`** to the picked commit, through a pull request like any change:

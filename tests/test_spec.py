@@ -12,6 +12,7 @@ ID = r"(?:M|S|W|SRC|CONV|PR|CFG|CARD|MCP|RAD|MAIL|REC|DEMO|PANE|REL|CI|SEC|SPD|T
 # Rules no test checks yet, and why. This list only shrinks: a rule gets a test, or the rule changes.
 NOT_COVERED = {
     "W-5a": "a rule of what the board does not do (no code marks a task done): nothing to run",
+    "DEMO-14": "the README's GIF, recorded by bin/tour.mjs before a release; its story (a task handed over) is checked by tests/browser_demo.mjs (DEMO-3)",
     "SRC-4": "a principle: a query stays in its source's language (each source's own query tests show it)",
     "SRC-8": "a principle of the architecture: one pipeline for every source",
     "CFG-8": "the configure skill's behaviour (find, propose, ask): read in skills/configure/SKILL.md, no test runs Claude",
