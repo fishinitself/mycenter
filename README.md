@@ -55,8 +55,9 @@ In Codex, trust the plugin's hooks once (`/hooks`): they start the board and kee
 
 Start a new session and open **http://127.0.0.1:7777**. Right away it shows your live sessions, the archive of past
 ones and search over both; the Radar fills once you connect sources. For Codex's sessions, turn on ⚙ Settings →
-Agents and sessions → *Codex on the board*. The board tells you when a new release is out and updates with one click.
-More: [install options, Codex, updates](docs/guide.md#install-and-run).
+Agents and sessions → *Codex on the board*. The board tells you when a new release is out and updates with one click;
+by hand, `/plugin update mycenter@mycenter` in Claude Code, and in Codex `codex plugin marketplace upgrade mycenter`,
+then `codex plugin add mycenter@mycenter`. More: [install options, Codex, updates](docs/guide.md#install-and-run).
 
 ## Connect your sources
 
@@ -71,10 +72,12 @@ calendar, Slack, Linear. Passwords stay in the keychain, never in the chat. Late
 - It reads the sources you connect. Once a day it reads its own version number on GitHub; nothing about you is sent.
 - Some text goes to a small model, through your own agent: Claude's sessions through Claude, Codex's through Codex.
   The end of a session's conversation, for its recap (on by default). The start of people's messages to you, for the
-  Radar's check (only after you allow it). On your click only: a note when you close a session, a handoff, a list's
+  Radar's check (only after you allow it). On your click only: the note on closing a session, a handoff, a list's
   queries.
 - Settings → Helper turns the recaps and the check off and shows what they cost.
 - The config keeps references to passwords (`keychain:NAME`, `$VARIABLE`), not the passwords.
+- Other sites in your browser can neither act on the board nor read it; another program on this computer can read
+  what the page reads (sessions, mail, settings).
 
 What is sent where, exactly: [security in the guide](docs/guide.md#security) and
 [the security rules](docs/rules.md#security-and-privacy).
