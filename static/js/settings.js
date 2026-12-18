@@ -98,6 +98,8 @@ const SCHEMA = [
     W("radar.suggest", "fRadarSuggest", "bool", {hint: "h_radarSuggest"}),
     W("radar.check", "fRadarCheck", "bool", {dflt: true, hint: "h_radarCheck"}),
     W("radar.model", "fRadarModel", "text", {hint: "h_radarModel", half: true, narrow: true, ph: "haiku"}),
+    W("helper", "fHelper", "select", {hint: "h_helper", half: true, options: [["claude", "agName_claude"], ["codex", "agName_codex"]]}),  // CX-13
+    W("codex.helper_model", "fCodexModel", "text", {hint: "h_codexModel", half: true, narrow: true}),
     W("radar.recaps", "fRadarRecaps", "bool", {dflt: true, hint: "h_radarRecaps"}),
     W("", "fRadarPlace", "note"),
     ...["answer", "review", "mypr", "message", "meeting", "build"].map(a => W("radar.place." + a, "rsAct_" + a, "select", {half: true,

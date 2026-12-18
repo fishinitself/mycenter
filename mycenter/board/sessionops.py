@@ -42,7 +42,7 @@ def _note_job(sid, s):
             _notes[sid] = j
     if mine:
         try:
-            j["note"] = recaps.for_close(s, base.INDEX.find_path(sid)) or {}
+            j["note"] = recaps.for_close(s, agents.of(s).transcript(s, base.INDEX)) or {}
         finally:
             j["at"] = time.time()
             j["done"].set()

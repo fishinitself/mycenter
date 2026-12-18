@@ -7,7 +7,7 @@ import urllib.parse
 
 from ..services import connections
 from ..settings import config, i18n
-from ..sessions import actions, codexlog, ops
+from ..sessions import actions, codexlog, ops, tails
 from .base import Agent
 
 LIST_TTL = 5          # the thread list and the terminals, asked at most this often
@@ -42,7 +42,13 @@ def _same(a, b):
 
 class Codex(Agent):
     name, label = "codex", "Codex"
-    helper_reads = False  # AG-2: its conversations never go to the helper model (recaps, close notes, hand-offs)
+    def helper(self):
+        """AG-2, CX-13: its conversations go to Codex's own helper (recaps, close notes) while Codex is on; never to
+        Claude's, and no hand-offs (a fork would write to the user's thread)."""
+        return connections.codex_cli if self.on() else None
+
+    def tail(self, path, chars):
+        return tails.codex(path, chars)
 
     def __init__(self):
         self._cache: tuple = (0.0, [], [], False)  # (when, threads, terminals, live statuses)

@@ -51,7 +51,7 @@ class Gate(unittest.TestCase):
         pauses = []
         for _ in range(7):  # another error: a pause that grows, up to 30 minutes
             modelgate.failed(RuntimeError("unreachable (network or VPN?)"), now)
-            pauses.append(modelgate._state["until"] - now)
+            pauses.append(modelgate._st("claude")["until"] - now)
         self.assertEqual(pauses, [60, 120, 300, 600, 1800, 1800, 1800])
         self.assertIsNone(modelgate.status(now))  # a passing error: no bar
         self.assertFalse(modelgate.open_(now))

@@ -100,7 +100,8 @@ def verdict(ref, sig, about=None):
                 _state["held"] = True  # the board asks
             return None
         v = _cache.get(k)
-        if v is None and about is not None and settings()[0] and k not in _pending and not config.drafting():  # CFG-25
+        if v is None and about is not None and settings()[0] and k not in _pending and not config.drafting() \
+                and connections.may_read(connections.shared_helper(), about):  # CFG-25; CX-15: no Teams text to Codex
             _pending[k] = about
             _wake.set()
     return {"wants": bool(v["wants"]), "why": v.get("why") or "", "new_task": bool(v.get("new_task"))} if v else None
@@ -159,11 +160,21 @@ def run_once(ask=None):
             for k, _ in todo:
                 _pending.pop(k, None)
         return 0
-    if not modelgate.open_():  # SEC-15: the candidates stay queued; the rules decide meanwhile
+    helper = connections.shared_helper()  # CX-13: the helper setting's
+    if not modelgate.open_(gate=helper.name):  # SEC-15: the candidates stay queued; the rules decide meanwhile
         return 0
+    held = [(k, a) for k, a in todo if not connections.may_read(helper, a)]  # CX-15: queued before the helper changed
+    if held:
+        with _lock:
+            for k, _ in held:
+                _pending.pop(k, None)
+        todo = [x for x in todo if x not in held]
+        if not todo:
+            return 0
     lang = {"ru": "Russian", "id": "Indonesian", "el": "Greek"}.get(i18n.lang_of(config.get().get("language") or _state["lang"]), "English")
     try:
-        answer, cost = modelgate.call(ask or functools.partial(connections.helper.ask, purpose="radar_check"), prompt([a for _, a in todo], lang), model, TIMEOUT, own_settings=False)
+        answer, cost = modelgate.call(ask or functools.partial(helper.ask, purpose="radar_check"), prompt([a for _, a in todo], lang), model,
+                                      TIMEOUT, own_settings=False, gate=helper.name)
         m = re.search(r"\{.*\}", answer, re.S)
         got = {int(x["id"]): x for x in json.loads(m.group(0) if m else "{}").get("items") or []
                if isinstance(x, dict) and str(x.get("id", "")).isdigit()}

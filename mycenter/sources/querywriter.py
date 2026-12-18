@@ -53,7 +53,8 @@ def connected():
 
 def _ask(text, model):
     # no settings sources: none of the user's CLAUDE.md, memory or plugins is needed to write queries (and it costs ~10x less)
-    answer, cost = modelgate.call(connections.helper.ask, text, model, TIMEOUT, own_settings=False, purpose="lists")
+    helper = connections.shared_helper()  # CX-13: the helper setting's; a list's description holds no Teams text
+    answer, cost = modelgate.call(helper.ask, text, model, TIMEOUT, own_settings=False, purpose="lists", gate=helper.name)
     m = re.search(r"\{.*\}", answer, re.S)  # the answer is JSON, maybe inside a code fence
     if not m:
         raise RuntimeError("the answer is not JSON")

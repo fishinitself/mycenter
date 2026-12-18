@@ -737,6 +737,7 @@ def _rest(conf, path, timeout=30):
 
 class ClaudeCLI:
     """Claude Code run headless (claude -p) for a short job: a handoff, a list's queries. Not a source: no settings."""
+    name = "claude"
 
     def env(self):
         """The board may run under a Claude Code session (the plugin starts it): a nested claude must not think it is one."""
@@ -980,9 +981,88 @@ class CodexServer:
             raise CodexError((r.stderr or r.stdout or "").strip().splitlines()[-1:][0] if (r.stderr or r.stdout).strip() else "queue failed")
 
 
+class CodexCLI:
+    """CX-13: Codex run once for a short job (codex exec): a recap of a Codex session, the Radar's check, a list's
+    queries when the helper setting names Codex. Like ClaudeCLI (SEC-2, SEC-16): nothing kept (--ephemeral: no thread
+    in the user's list), none of the user's config, rules, MCP servers, plugins or skills, no web search, in an empty
+    folder. Its tools are switched off; the one Codex keeps (code mode's exec) fails closed without its host, so a
+    prompt that tries a command gets an error and no file. The prompt goes on stdin (SEC-5)."""
+    name = "codex"
+    OFF = ("shell_tool", "unified_exec", "code_mode_host", "view_image", "image_generation", "multi_agent", "browser_use",
+           "computer_use", "plugins", "apps", "goals", "sleep_tool")
+
+    def env(self):
+        """The board may run under a Codex session: the run must not take its thread for its own."""
+        return {k: v for k, v in os.environ.items() if not k.startswith("CODEX_") or k == "CODEX_HOME"}
+
+    def args(self, model, cwd):
+        exe = codex.exe()
+        if not exe:
+            raise FileNotFoundError("codex")
+        out = [exe, "exec", "--ephemeral", "--ignore-user-config", "--ignore-rules", "--skip-git-repo-check", "-s", "read-only",
+               "-c", 'approval_policy="never"', "-c", 'web_search="disabled"', "-c", 'model_reasoning_effort="low"']
+        for f in self.OFF:
+            out += ["--disable", f]
+        return out + (["-m", model] if model else []) + ["--json", "-C", cwd, "-"]
+
+    def ask(self, text, model, timeout, fork_of=None, own_settings=False, cwd=None, purpose=None):
+        """-> (the answer, 0.0: Codex's plan has no price per call). The model is codex.helper_model ("" = Codex's
+        default), not the Claude name the caller passes. fork_of is not offered: a fork would write to the user's thread."""
+        if fork_of:
+            raise RuntimeError("Codex cannot write a hand-off: it would write to the session's own thread")
+        want = (config.get().get("codex") or {}).get("helper_model") or ""
+        with tempfile.TemporaryDirectory(prefix="mycenter-codex-") as d:
+            r = subprocess.run(self.args(want, d), input=text, cwd=d, env=self.env(), capture_output=True, text=True, timeout=timeout)
+        answer, used, why = "", None, ""
+        for line in (r.stdout or "").splitlines():
+            try:
+                ev = json.loads(line)
+            except ValueError:
+                continue
+            it = ev.get("item") or {}
+            if ev.get("type") == "item.completed" and it.get("type") == "agent_message":
+                answer = (it.get("text") or "").strip() or answer
+            elif ev.get("type") == "turn.completed":
+                used = ev.get("usage") or {}
+            elif ev.get("type") in ("turn.failed", "error"):
+                why = str((ev.get("error") or {}).get("message") or ev.get("message") or why)
+        if used is not None:  # CFG-16: tokens, no cost
+            try:
+                from . import usage
+                usage.record(purpose, {"modelUsage": {want or "codex": {}}, "usage": {
+                    "input_tokens": int(used.get("input_tokens") or 0) - int(used.get("cached_input_tokens") or 0),
+                    "output_tokens": int(used.get("output_tokens") or 0), "cache_read_input_tokens": int(used.get("cached_input_tokens") or 0)}})
+            except OSError:
+                pass
+        if r.returncode or not answer:
+            msg = why or (r.stderr or "").strip()
+            raise RuntimeError(msg.splitlines()[-1][:300] if msg else "no answer")
+        return answer, 0.0
+
+
 codex = CodexServer()
 claude = ClaudeCLI()
-helper = claude  # AG-2: the helper model (recaps, checks, hand-offs, queries), kept apart from the agent that works
+codex_cli = CodexCLI()
+helper = claude  # AG-2: the helper model of Claude's sessions and of the hand-offs; agents.helper() picks the others'
+
+
+def shared_helper():
+    """CX-13: the helper of the jobs that read no session (the Radar's check, a list's queries): the `helper` setting,
+    Codex only while it is on; else Claude."""
+    c = config.get()
+    on = bool((c.get("codex") or {}).get("on")) and bool(codex.exe())
+    return codex_cli if c.get("helper") == "codex" and on else claude
+
+
+def is_teams(about):
+    """TEAMS-7: an item of Teams (its text came from Teams): it carries src "teams"."""
+    return isinstance(about, dict) and (about.get("src") == "teams" or str(about.get("kind") or "").lower().startswith("teams"))
+
+
+def may_read(helper_, about):
+    """TEAMS-7, CX-15: Teams text never goes to a helper but Claude's (never to Codex, OpenAI)."""
+    return helper_ is claude or not is_teams(about)
+
 
 github, jira, bitbucket, teamcity, gitlab, gitea, jenkins = GitHub(), Jira(), Bitbucket(), TeamCity(), GitLab(), Gitea(), Jenkins()
 exchange, gmail, ical, slack, linear, teams = Exchange(), Gmail(), ICal(), Slack(), Linear(), Teams()

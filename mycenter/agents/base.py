@@ -24,7 +24,6 @@ CAPABILITIES = frozenset({
 class Agent(abc.ABC):
     name = ""   # the id the board stores ("claude")
     label = ""  # its name on the page ("Claude")
-    helper_reads = False  # AG-2: its conversations may go to the helper model (recaps, close notes, hand-offs)
 
     @abc.abstractmethod
     def live_sessions(self, index):
@@ -62,6 +61,24 @@ class Agent(abc.ABC):
 
     def leave(self, sid):
         """Take a desktop app's session off the board; the app keeps it."""
+
+    def helper(self):
+        """CX-13: the helper model that may read this agent's conversations (recaps, close notes): its own vendor's;
+        None when there is none."""
+        return None
+
+    @property
+    def helper_reads(self):
+        """AG-2: its conversations may go to a helper model: its own (CX-13)."""
+        return self.helper() is not None
+
+    def tail(self, path, chars):
+        """The end of a session's conversation as text for the helper (recaps); "" when unreadable."""
+        return ""
+
+    def transcript(self, session, index):
+        """The file of a live session's conversation; None when unknown."""
+        return (session.get("entry") or {}).get("path")
 
     def plugin_root(self):
         """CX-12: the folder of the board's plugin as this agent installed it (its skills, its tools, its config

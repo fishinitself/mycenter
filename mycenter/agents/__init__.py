@@ -8,7 +8,7 @@ from .codex import Codex
 claude, codex = Claude(), Codex()
 AGENTS: dict[str, Agent] = {a.name: a for a in (claude, codex)}
 
-__all__ = ["Agent", "CAPABILITIES", "AGENTS", "claude", "codex", "default", "setup", "get", "of", "live_sessions"]
+__all__ = ["Agent", "CAPABILITIES", "AGENTS", "claude", "codex", "default", "setup", "shared_helper", "get", "of", "live_sessions"]
 
 
 def default():
@@ -22,6 +22,13 @@ def setup():
     """CX-12: the agent of the board's setup sessions: the agent for new work when it is set up for them; else Claude."""
     a = default()
     return a if a is claude or a.setup_ready() else claude
+
+
+def shared_helper():
+    """CX-13: the helper of the jobs that read no session (the Radar's check, a list's queries): the `helper` setting,
+    Codex only while it is on; else Claude. Never given Teams text when it is not Claude (TEAMS-7)."""
+    from ..services import connections
+    return connections.shared_helper()
 
 
 def get(name):
