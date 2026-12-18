@@ -91,7 +91,8 @@ def key(ref, sig):
 
 def verdict(ref, sig, about=None):
     """The model's verdict on a candidate, {"wants", "why"}, or None while there is none. about: what the model reads
-    about it ({kind, from, title, text}): given, a candidate without a verdict is queued for the check."""
+    about it ({kind, from, title, text, src}): given, a candidate without a verdict is queued for the check; src says
+    where its text came from (CX-15: "teams" never goes to Codex)."""
     k = key(ref, sig)
     with _lock:
         _load()

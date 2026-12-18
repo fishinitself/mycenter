@@ -181,6 +181,9 @@ def watch_gone(live, now=None, start=True):
 
 def handoff_start(b, lang):
     """A new session for a key of this one: the excerpts now, the fork's handoff in the background."""
+    live = base.find_live(b["sid"])
+    if live and agents.of(live) is not agents.claude:  # CX-13: a fork of a Codex thread would write to the user's thread
+        raise i18n.UserError("agent_cannot", agent=agents.of(live).label)
     e = base.INDEX.entries.get(b["sid"])
     path = base.INDEX.find_path(b["sid"])
     if not e or not path:

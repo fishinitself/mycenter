@@ -834,12 +834,15 @@ CX-13. Each agent's conversations go only to its own vendor's helper (#271): Cla
       (claude by default; codex only while Codex is on). A hand-off forks Claude's session: Codex sessions have none,
       since a fork would write to the user's thread. Codex's model is `codex.helper_model` ("" = its default).
 CX-14. Codex's helper keeps SEC-2 as far as Codex allows: `--ephemeral` (no thread in the user's list, none on the board),
-      none of the user's config, rules, MCP servers, plugins or skills, no web search, an empty folder, its tools
-      switched off; the one Codex keeps (code mode's exec) fails closed without its host. The prompt goes on stdin
+      none of the user's config, rules, MCP servers, plugins or skills (`skills.include_instructions=false`), no web
+      search, an empty folder, its tools switched off; those Codex keeps (code mode's exec, spawning an agent) fail
+      closed: a mail that asked for `ls ~` got an error and no file. The prompt goes on stdin
       (SEC-5); its tokens are counted with no cost (CFG-16). Each helper has its own gate (SEC-15): Claude's limit does
       not stop Codex's calls, and the strip says whose.
-CX-15. Teams text never goes to Codex (TEAMS-7): an item of Teams (src "teams") is not queued for the Radar's check while
-      the helper is Codex, and one queued before the helper changed is dropped; the rules alone decide it.
+CX-15. Teams text never goes to Codex (TEAMS-7): an item of Teams (src "teams"; both callers of the check say the
+      source) is not queued for the Radar's check while the helper is Codex, and one queued before the helper changed
+      is dropped; the rules alone decide it. Ask on a Teams item refuses a Codex session, and a new session for it is
+      Claude's. A hand-off is Claude's only (CX-13).
 
 ## Session cards
 
@@ -1573,3 +1576,4 @@ G1–G40 and G42 (the security rules, epic #207) are closed: the code does what 
 | G41 | CI-14 | TeamCity builds, GitHub Actions runs, GitLab CI pipelines, Jenkins builds and pull requests' checks (GitLab merge requests' too) are objects (CI-1..CI-13: `sources/ci`, `rules/builds.py`, the feed `builds`, approving from the row, playing a GitLab manual job, Fix it); GitHub reads only the default branch as shared (no `shared_branches` yet); Bitbucket's requests are recorded on the 8.19 LTS (#188; Bitbucket 10+ refuses Basic authentication: #226); still to do: the cards' chains as builds (CI-14) |
 | G43 | TEAMS-6, TEAMS-7 | Teams: the sign-in, its tokens and Check are done (TEAMS-1..5, #253); the chats and channels on the Radar, the Claude account check before any Teams text reaches the model (TEAMS-7) and sending (TEAMS-6) come next |
 | G44 | AG-1, AG-3 | The agent layer (#261): the page still decides its menus by `tty` and `host`; it moves onto the sessions' `caps` when a second agent comes (#247). The archive and the transcript index are Claude's: a closed session goes to the default agent; each provider gets its own index then. |
+| G45 | CX-15 | Ask on a Teams item with no session and no repository opens the new-session dialog, which starts with the agent for new work: the dialog does not know the text came from Teams. Close it before Teams items are read (TEAMS-7). |

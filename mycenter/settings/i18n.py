@@ -67,6 +67,8 @@ MSG = {
     "bad_value": {"ru": "недопустимое значение {field}: {value}", "en": "invalid {field}: {value}",
                  "id": "{field} tidak valid: {value}",
                  "el": "μη έγκυρο {field}: {value}"},
+    "teams_codex": {"ru": "Текст из Teams не отправляется в Codex: выберите сессию Claude", "en": "Teams text is not sent to Codex: pick a Claude session",
+                    "id": "Teks Teams tidak dikirim ke Codex: pilih sesi Claude", "el": "Κείμενο Teams δεν στέλνεται στο Codex: επιλέξτε συνεδρία Claude"},
     "codex_queue": {"ru": "Codex не принял текст: {why}", "en": "Codex did not take the text: {why}",
                     "id": "Codex tidak menerima teks: {why}", "el": "Το Codex δεν δέχτηκε το κείμενο: {why}"},
     "agent_cannot": {"ru": "{agent}: этого с доски пока не сделать", "en": "{agent}: this cannot be done from the board yet",

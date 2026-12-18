@@ -1,6 +1,6 @@
 """CX-1..CX-7 (#263): Codex's sessions on the board, read only. Nothing here needs the codex command or Codex's own
 files: the app-server is a stand-in (a child on stdio, a daemon on a unix socket), the rollouts are written here."""
-import base64, copy, hashlib, json, os, shlex, socket, struct, sys, tempfile, threading, time, unittest
+import base64, copy, hashlib, json, os, re, shlex, socket, struct, sys, tempfile, threading, time, unittest
 from datetime import datetime
 from unittest import mock
 
@@ -519,7 +519,8 @@ class Helper(Base):
         """CX-14: nothing kept, nothing of the user's, its tools off, the prompt on stdin."""
         with mock.patch.object(connections.codex, "exe", return_value="/bin/codex"):
             args = connections.codex_cli.args("", "/tmp/x")
-        for a in ("--ephemeral", "--ignore-user-config", "--ignore-rules", "--json", 'web_search="disabled"', 'approval_policy="never"'):
+        for a in ("--ephemeral", "--ignore-user-config", "--ignore-rules", "--json", 'web_search="disabled"', 'approval_policy="never"',
+                  "skills.include_instructions=false"):
             self.assertIn(a, args)
         self.assertEqual(args[args.index("-s") + 1], "read-only")
         self.assertEqual(args[-1], "-")
@@ -641,3 +642,39 @@ class Helper(Base):
         self.assertEqual(len(sent), 1)
         self.assertNotIn("secret", sent[0])
         self.assertIn("hi", sent[0])
+
+    def test_teams_stays_with_claude_on_ask(self):
+        """CX-15: Ask with a Teams item's text refuses a Codex session; a Claude one takes it."""
+        from mycenter.board import asks
+        cx = [{"agent": "codex", "entry": {"id": "t1"}, "tty": None, "host": "app", "status": "idle", "bg": []}]
+        with mock.patch.object(agents, "live_sessions", return_value=cx), mock.patch.object(connections.codex, "queue") as q:
+            with self.assertRaises(i18n.UserError) as x:
+                asks.ask_route([{"sid": "t1", "live": True, "tty": None}], "from Teams", sid="t1", teams=True)
+            self.assertEqual(x.exception.code, "teams_codex")
+            q.assert_not_called()
+            self.assertEqual(asks.ask_route([{"sid": "t1", "live": True, "tty": None}], "mail text", sid="t1"), {"result": "queued", "sid": "t1"})
+
+    def test_the_check_is_told_the_source(self):
+        """CX-15: both callers of the Radar's check say where the item's text came from; a Teams one is not queued for Codex."""
+        import inspect
+        from mycenter.board import checks, views
+        src = inspect.getsource(views)
+        self.assertEqual(src.count("checks.verdict("), 2)
+        self.assertTrue(all('"src":' in src[m.start():m.start() + 500] for m in re.finditer(r"checks\.verdict\(", src)))
+        c = cfg(True)
+        c["helper"] = "codex"
+        with mock.patch.object(config, "get", return_value=c), mock.patch.object(connections.codex, "exe", return_value="/bin/codex"), \
+                mock.patch.dict(checks._pending, {}, clear=True), mock.patch.object(checks, "consent", return_value="yes"), \
+                mock.patch.object(checks, "settings", return_value=(True, "haiku")), mock.patch.object(checks, "_load"):
+            checks.verdict("f:teams:1", "s", {"kind": "teams comment", "src": "teams", "text": "secret"})
+            checks.verdict("m:1", "", {"kind": "mail", "src": "mail", "text": "hi"})
+            self.assertEqual(list(checks._pending), [checks.key("m:1", "")])
+
+    def test_no_hand_off_for_codex(self):
+        from mycenter.board import sessionops
+        cx = [{"agent": "codex", "entry": {"id": "t1"}, "tty": None, "host": "app", "status": "idle", "bg": []}]
+        with mock.patch.object(agents, "live_sessions", return_value=cx):
+            with self.assertRaises(i18n.UserError) as x:
+                sessionops.handoff_start({"sid": "t1", "key": "ABC-1"}, "en")
+        self.assertEqual(x.exception.code, "agent_cannot")
+

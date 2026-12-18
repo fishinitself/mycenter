@@ -34,7 +34,7 @@ def mail_view():
         board, checked = m["group"] == "me" and not m.get("read"), None
         if board:  # RAD-4, MAIL-2: a person's mail to me: the model says whether it asks something of me
             checked = checks.verdict("m:" + m["id"], "", {"kind": "mail", "from": f"{m.get('from') or ''} <{m.get('addr') or ''}>",
-                                                         "title": m.get("subject"), "text": m.get("preview")})
+                                                         "title": m.get("subject"), "text": m.get("preview"), "src": "mail"})
             board = checked is None or checked["wants"]
         out.append({**m, "card_of": turn.card_of(m, turn.carries(m)), "needs_me": turn.needs_me(m, board), "checked": checked})
     dis = _dismissed()
@@ -65,7 +65,8 @@ def feed_out(name, snap):
         board, checked = bool(it.get("urgent")) and not it.get("in_pr"), None  # CI-9: a PR's check is in the PR's row
         if board and not it.get("opens"):  # RAD-4: a conversation's last word to me: the model says whether it asks something
             checked = checks.verdict(f"f:{name}:{it['id']}", it.get("sig"), {"kind": f"{it.get('src') or name} comment",
-                                     "from": it.get("who"), "title": f"{it.get('key') or ''} {it.get('title') or ''}".strip(), "text": it.get("sub")})
+                                     "from": it.get("who"), "title": f"{it.get('key') or ''} {it.get('title') or ''}".strip(), "text": it.get("sub"),
+                                     "src": it.get("src") or name})  # CX-15: a Teams feed's items say so
             board = checked is None or checked["wants"]
         out.append({**it, "card_of": turn.card_of(it, turn.carries(it)), "needs_me": turn.needs_me(it, board), "checked": checked})
     dis = _dismissed()

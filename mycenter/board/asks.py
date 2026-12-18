@@ -2,7 +2,7 @@
 from .. import agents
 import os, re, time
 from ..sessions import actions, core, fit, links, ops, places, workspace
-from ..services import issuekeys
+from ..services import connections, issuekeys
 from ..sources import feed, lists, objects, prs
 from ..settings import i18n
 from . import base, repos, views
@@ -118,12 +118,14 @@ def _pick(sessions, sid):
     return fit.item(e, live.get(sid))
 
 
-def ask_route(sessions, text, sid=None):
+def ask_route(sessions, text, sid=None, teams=False):
     """Send text to the session picked (sid), else the best of an item's sessions: typed into a live one (queued in the
     Claude app), or a finished one resumed with it. None when there is no session to send it to, or "new" was picked
-    (the caller makes one)."""
+    (the caller makes one). teams: the text came from Teams, which never goes to another agent than Claude (CX-15)."""
     s = _pick(sessions, sid)
     lv = s and s.get("live") and base.find_live(s["sid"])
+    if teams and s and (agents.of(lv) if lv else base.agent_of(s["sid"])) is not agents.claude:
+        raise i18n.UserError("teams_codex")
     if lv and not {"send", "send_later"} & agents.of(lv).capabilities(lv.get("host")):  # AG-3
         raise i18n.UserError("agent_cannot", agent=agents.of(lv).label)
     if lv and agents.of(lv) is not agents.claude:  # CX-8: another agent takes the text its own way (Codex's queue)
@@ -218,11 +220,12 @@ def feed_ask(b, lang):
     if f.name == "builds" and item.get("state") == "failed" and not b.get("draft"):
         return build_fix(item, lang, b.get("sid"))
     text = i18n.feed_ask(lang, f.name, item)
+    teams = f.name == "teams" or connections.is_teams(item)  # CX-15: its text stays with Claude
     if b.get("draft"):  # W-3: the item's words for a new issue session the user sets up in the dialog
         return {"result": "draft", "text": text}
     if f.name == "lists":  # as a Jira question: the key's session, else a new one for the key
         lists.seen(item["id"], item.get("sig"))
-        r = ask_route(item.get("sessions") or [], text, b.get("sid"))
+        r = ask_route(item.get("sessions") or [], text, b.get("sid"), teams=teams)
         if r:
             return r
         if item.get("src") == "jira":
@@ -236,9 +239,10 @@ def feed_ask(b, lang):
         clone = repos.clone_of(item["repo"])
         if clone:
             cwd = repos.work_dir(key=(item.get("key") or "").replace("#", "-").replace("/", "-") or None, name=item.get("title"), clone=clone, host="gh")
-            sid = agents.default().launch(cwd, name=item.get("key"), prompt=text)
-            if agents.default().in_app():
-                return in_app(text)
+            a = agents.claude if teams else agents.default()
+            sid = a.launch(cwd, name=item.get("key"), prompt=text)
+            if a.in_app():
+                return in_app(text, a)
             return {"result": "created", "sid": sid}
     return {"result": "choose_dir", "text": text, "name": actions.session_name(item.get("title") or ""), "key": item.get("key") if item.get("src") == "jira" else None}
 

@@ -985,8 +985,9 @@ class CodexCLI:
     """CX-13: Codex run once for a short job (codex exec): a recap of a Codex session, the Radar's check, a list's
     queries when the helper setting names Codex. Like ClaudeCLI (SEC-2, SEC-16): nothing kept (--ephemeral: no thread
     in the user's list), none of the user's config, rules, MCP servers, plugins or skills, no web search, in an empty
-    folder. Its tools are switched off; the one Codex keeps (code mode's exec) fails closed without its host, so a
-    prompt that tries a command gets an error and no file. The prompt goes on stdin (SEC-5)."""
+    folder. Its tools are switched off; those Codex keeps (code mode's exec, spawning an agent) fail closed: a prompt
+    that tries a command gets an error and no file (checked with a mail that asked for `ls ~`). The prompt goes on
+    stdin (SEC-5)."""
     name = "codex"
     OFF = ("shell_tool", "unified_exec", "code_mode_host", "view_image", "image_generation", "multi_agent", "browser_use",
            "computer_use", "plugins", "apps", "goals", "sleep_tool")
@@ -1000,7 +1001,8 @@ class CodexCLI:
         if not exe:
             raise FileNotFoundError("codex")
         out = [exe, "exec", "--ephemeral", "--ignore-user-config", "--ignore-rules", "--skip-git-repo-check", "-s", "read-only",
-               "-c", 'approval_policy="never"', "-c", 'web_search="disabled"', "-c", 'model_reasoning_effort="low"']
+               "-c", 'approval_policy="never"', "-c", 'web_search="disabled"', "-c", 'model_reasoning_effort="low"',
+               "-c", "skills.include_instructions=false", "-c", "tools.update_plan.enabled=false"]  # not the user's skills either
         for f in self.OFF:
             out += ["--disable", f]
         return out + (["-m", model] if model else []) + ["--json", "-C", cwd, "-"]
@@ -1012,7 +1014,20 @@ class CodexCLI:
             raise RuntimeError("Codex cannot write a hand-off: it would write to the session's own thread")
         want = (config.get().get("codex") or {}).get("helper_model") or ""
         with tempfile.TemporaryDirectory(prefix="mycenter-codex-") as d:
-            r = subprocess.run(self.args(want, d), input=text, cwd=d, env=self.env(), capture_output=True, text=True, timeout=timeout)
+            p = subprocess.Popen(self.args(want, d), stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, cwd=d,
+                                 env=self.env(), text=True, start_new_session=os.name != "nt")
+            try:
+                out, err = p.communicate(text, timeout=timeout)
+            except subprocess.TimeoutExpired:  # the whole group: nothing of the run is left behind
+                if os.name != "nt":
+                    try:
+                        os.killpg(p.pid, 9)
+                    except OSError:
+                        pass
+                p.kill()
+                p.communicate()
+                raise
+            r = subprocess.CompletedProcess(p.args, p.returncode, out, err)
         answer, used, why = "", None, ""
         for line in (r.stdout or "").splitlines():
             try:
@@ -1020,7 +1035,7 @@ class CodexCLI:
             except ValueError:
                 continue
             it = ev.get("item") or {}
-            if ev.get("type") == "item.completed" and it.get("type") == "agent_message":
+            if ev.get("type") == "item.completed" and it.get("type") == "agent_message" and it.get("phase") != "commentary":
                 answer = (it.get("text") or "").strip() or answer
             elif ev.get("type") == "turn.completed":
                 used = ev.get("usage") or {}

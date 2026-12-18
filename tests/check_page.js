@@ -484,7 +484,7 @@ for (const lang of langs) {
 {
   const ABOUT_CLAUDE = new Set(["pw_wait", "pw_app", "powerOnApp", "agName_claude", "inAppTip", "askInApp", "askInAppNoCopy",
     "propsInApp", "openingApp", "openApp", "o_app", "appNeedsTip", "setAutostart", "h_autostart", "askQueuedApp", "updNewer",
-    "sxAsClaude", "st_login", "opStep_closing", "versionTip", "loadingHistory", "h_helper"]);  // h_helper: names both agents
+    "sxAsClaude", "st_login", "opStep_closing", "versionTip", "loadingHistory", "h_helper", "handoffWriting", "closeNoteMaking"]);  // h_helper names both agents; hand-offs and close notes are Claude's sessions' only (CX-13)
   const bad = [];
   for (const [l, d] of Object.entries(I18N))
     for (const [k, v] of Object.entries(d))
