@@ -173,7 +173,7 @@ class Codex(Agent):
         try:
             connections.codex.call("thread/name/set", {"threadId": sid, "name": name})
         except (connections.CodexError, OSError) as x:
-            raise i18n.UserError("codex_queue", why=str(x)[:200])
+            raise i18n.UserError("codex_name", why=str(x)[:200])
         self._stale()  # the next look reads the new name
         return []
 

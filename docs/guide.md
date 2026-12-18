@@ -497,12 +497,13 @@ What the board promises, and what it does not, are rules in [the spec](rules.md#
 
 ## Tests
 
-Before a change is merged, five checks run:
+Before a change is merged, six checks run:
 
 ```
 python3 -m unittest discover -s tests       # the server in an empty home, sessions, sources, hooks, the config gateway, rules
 node tests/check_page.js                    # the page's scripts parse; every language has every text; every Settings field is in the reference
 node tests/browser_smoke.mjs                # the page in headless Chrome: views, Settings tabs, themes, no script errors
+node tests/browser_codex.mjs                # Codex on the demo board in headless Chrome: cards, menu, a name, a text, off
 ruff check .                                # bugs only: syntax, undefined names, unused imports
 mypy                                        # calls with arguments a function does not take, missing attributes (mypy.ini)
 ```

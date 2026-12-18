@@ -7,6 +7,18 @@ from datetime import datetime
 from . import core
 
 HEAD = 64 * 1024        # the start: the thread's meta and its first words
+# CX-22 (#301): the kinds of Codex's records ("<type>/<payload's type>"), as recorded in tests/recorded/codex/: the
+# reader reads these...
+HANDLED = {"session_meta/", "turn_context/", "response_item/message", "response_item/function_call",
+           "response_item/custom_tool_call", "response_item/function_call_output", "response_item/custom_tool_call_output",
+           "event_msg/task_started", "event_msg/task_complete", "event_msg/turn_aborted"}
+# ...and passes these by: the model's reasoning, the token counts and limits, the items as the app shows them (their
+# texts are in the messages and calls above), messages between agents (a sub-agent's, not the user's or the
+# answer), the compactions, the tools and settings a turn had
+IGNORED = {"response_item/reasoning", "event_msg/token_count", "token_usage_record/", "event_msg/item_completed",
+           "event_msg/raw_response_completed", "event_msg/thread_settings_applied", "world_state/",
+           "response_item/agent_message", "inter_agent_communication_metadata/", "response_item/additional_tools",
+           "response_item/compaction", "compacted/", "response_item/configuration_update"}
 TAIL = 1024 * 1024      # a long history is read from here on the first look
 TURN_STALE = 30 * 60    # CX-5: a turn with no write for this long ended without saying so (a crash)
 

@@ -922,6 +922,19 @@ CX-21. The board renames a Codex session in Codex itself (the app-server's threa
       line session's idle tab, as for Claude (S-17, S-18 for its note); a thread in the Codex app leaves the board until
       its next turn, and the app keeps it (S-20). No color, model or compact: Codex gives no way to set them from
       outside.
+CX-22. Codex is tested against Codex itself, not only against a format the board wrote (#301). Three layers:
+      - recorded: the shape of its own session records (every kind, key and type; no text, path, id or address of the
+        user), recorded from Codex's files by `bin/record_codex.py`, read only, and run again after a Codex update.
+        Every recorded kind is one the reader reads or one it passes by on purpose (`codexlog.HANDLED`, `IGNORED`):
+        a new kind fails the tests until it is placed. A turn of records of these shapes, several MB long, reads
+        right from its tail (#290);
+      - contract: where `codex` is installed, the board talks to a real one (its app-server, a child of the test) on a
+        Codex home made for the test and thrown away: its threads as the board reads them, a card, a name. Never the
+        user's Codex home, threads or daemon. CI has no codex and skips it;
+      - the page: the demo board's Codex (a stand-in whose threads have the recorded shape of a real thread/list;
+        thread/name/set, `codex queue`) in a real browser: its cards, its menu by what it can do, a name and a text
+        that go through Codex, Codex turned off.
+      What is not tested this way yet is a row in Gaps.
 
 ## Session cards
 
@@ -1646,7 +1659,9 @@ DEMO-12. The demo answers as the real systems do, and that is checked, not belie
         GitHub Actions are recorded in a sandbox repository of the author's (its owner recorded as "you") and only by
         hand: the workflow's token cannot push, dispatch or approve there.
 DEMO-13. The demo's world has Codex in it (CX-1): threads of Codex's desktop app from the scenario ("codex"), their
-        rollouts in the world's Codex home, and a stand-in `codex app-server` that lists them; Codex is on in its config.
+        rollouts in the world's Codex home, and a stand-in `codex app-server` that lists them in the shape a real one's
+        thread/list has (recorded, CX-22) and names them (thread/name/set), and a stand-in `codex queue` that starts a
+        turn in the thread's history (CX-8); Codex is on in its config.
 
 ## Gaps
 
@@ -1658,4 +1673,7 @@ G1–G40, G42 (the security rules, epic #207) and G45 (a source's text in the ne
 |---|------|-----|
 | G41 | CI-14 | TeamCity builds, GitHub Actions runs, GitLab CI pipelines, Jenkins builds and pull requests' checks (GitLab merge requests' too) are objects (CI-1..CI-13: `sources/ci`, `rules/builds.py`, the feed `builds`, approving from the row, playing a GitLab manual job, Fix it); GitHub reads only the default branch as shared (no `shared_branches` yet); Bitbucket's requests are recorded on the 8.19 LTS (#188; Bitbucket 10+ refuses Basic authentication: #226); still to do: the cards' chains as builds (CI-14) |
 | G43 | TEAMS-6, TEAMS-7 | Teams: the sign-in, its tokens and Check are done (TEAMS-1..5, #253); the chats and channels on the Radar, and sending (TEAMS-6) come next; the Claude account check (TEAMS-7) is SRC-12's rule for Teams |
+| G46 | CX-2, CX-22 | Codex's live statuses (its daemon's `active` with waiting for an approval or an answer) are tested only against a stand-in: the contract test runs without a daemon (it never starts one), and nothing records the daemon's answers |
+| G47 | CX-12, CX-22 | The board's plugin inside a real Codex: its hooks, their trust after a plugin update, and its MCP server under Codex's shared app-server are tested against stand-ins only; open until checked in a real Codex with the plugin installed |
+| G48 | AG-6, CX-9 | Codex sessions in iTerm2, Terminal and tmux are tested up to the driver's call (the command line it gets), not in a real terminal |
 | G44 | AG-1, AG-3 | The agent layer (#261): the page still decides its menus by `tty` and `host`; it moves onto the sessions' `caps` when a second agent comes (#247). The archive and the transcript index are Claude's: a closed session goes to the default agent; each provider gets its own index then. |

@@ -250,6 +250,10 @@ class ReadOnly(Base):
             with self.assertRaises(i18n.UserError) as x:
                 agents.codex.send("t1", ["hi"])
         self.assertEqual(x.exception.code, "codex_queue")
+        with mock.patch.object(connections.codex, "call", side_effect=connections.CodexError("no such thread")):
+            with self.assertRaises(i18n.UserError) as x:
+                agents.codex.change("t1", name="New")
+        self.assertEqual(x.exception.code, "codex_name")  # a name, not a text (#301: the demo's browser check showed it)
 
 
 class Launch(Base):
