@@ -813,6 +813,10 @@ AG-3. What the board offers for a session depends on its agent and its host: foc
 AG-4. Nothing outside the layer and the sessions' own code calls an agent's own mechanics (its session registry, its
       launch and resume, its queue, its desktop app's store, its command line for the helper): a new agent is one more
       provider, not changes all over the board.
+AG-6. Each agent says where its new and resumed sessions can open (its desktop app, the board's terminals: iTerm2,
+      Terminal, tmux) and keeps its own choice (`open_in` for Claude, `codex.open_in` for Codex): a new tab opens in
+      the terminal the session's own agent names (#299). Settings show one table, a row per place and a column per
+      agent, a choice in each column; a place this machine does not have is greyed out and says so.
 AG-5. The page's texts name no agent of their own: a text about a session says its agent's name; one about new work
       the agent for new work (`agent`, CX-10); one about the board's setup sessions or its helper model the agent
       that does them; a list of sessions is "Sessions". Only a text about Claude itself (its app, Claude Code, its
@@ -856,10 +860,11 @@ CX-7. The board offers for a Codex session what Codex can do (AG-3): go to it, g
 CX-8. A text for a live Codex session (Ask, a reply, a task) goes through Codex's own queue (`codex queue`): whoever
       holds the thread (its desktop app, the command line) runs it when the thread is free. The board does not wake
       the thread with a link: that sends the input box's text again.
-CX-9. New and resumed Codex sessions open where `codex.open_in` says. In the Codex app (the default): a new thread in
-      the folder with the text in its input box, which the user sends; a resumed one is opened and its text queued
-      (CX-8); a fork is not offered there. In a terminal tab: `codex -C <folder> <text>`, `codex resume <id> <text>`,
-      `codex fork <id>`; the text comes from a private file, not from the command line the tab shows.
+CX-9. New and resumed Codex sessions open where `codex.open_in` says (AG-6): the Codex app (the default), iTerm2,
+      Terminal or tmux, its own choice and not Claude's. In the Codex app: a new thread in the folder with the text in
+      its input box, which the user sends; a resumed one is opened and its text queued (CX-8); a fork is not offered
+      there. In a terminal: `codex -C <folder> <text>`, `codex resume <id> <text>`, `codex fork <id>`; the text comes
+      from a private file, not from the command line the tab shows.
 CX-10. New work from the board (a task, an issue, a PR, a new session, Ask with "new") goes to the agent the `agent`
       setting names: Claude by default, Codex only while it is on. The board's own setup sessions follow CX-12.
 CX-11. The board's plugin installs in Codex from the same repository (`codex plugin marketplace add`, `codex plugin

@@ -292,6 +292,33 @@ class Launch(Base):
         self.assertIn("codex resume t9", self.launch("terminal", resume="t9")[3].call_args[0][0])
         self.assertIn("codex fork t9", self.launch("terminal", resume="t9", fork=True)[3].call_args[0][0])
 
+    def test_its_own_terminal(self):
+        """AG-6, CX-9 (#299): Codex opens in the terminal its own setting names (iTerm2, Terminal, tmux), not Claude's;
+        a value it does not know is its app."""
+        for where in ("iterm", "terminal", "tmux"):
+            tab = self.launch(where, prompt="p")[3]
+            self.assertEqual(tab.call_args[0][1], where)
+        self.assertIsNone(self.launch("bogus", prompt="p")[0])
+        self.assertEqual(self.launch("bogus", prompt="p")[3].call_count, 0)
+
+    def test_each_agent_says_where_it_can_open(self):
+        """AG-6: one list of places for every agent, each its own choice, and the machine says which it has."""
+        from mycenter.agents import base
+        from mycenter.board import configure
+        c = cfg()
+        c["open_in"], c["codex"]["open_in"] = "terminal", "tmux"
+        with mock.patch.object(config, "get", return_value=c), mock.patch("mycenter.sessions.actions.config", return_value=c), \
+                mock.patch.object(agents.codex, "app_installed", return_value=False), mock.patch("shutil.which", return_value="/usr/bin/tmux"):
+            info = configure.sessions_info()
+            self.assertEqual((agents.claude.open_in(), agents.codex.open_in()), ("terminal", "tmux"))
+        for a in agents.AGENTS.values():
+            self.assertEqual(a.places, base.PLACES)
+        self.assertEqual(set(info["agents"]), set(agents.AGENTS))
+        self.assertEqual(info["agents"]["codex"]["open_in"], "tmux")
+        self.assertIs(info["agents"]["codex"]["places"]["app"], False)
+        self.assertIs(info["agents"]["codex"]["places"]["tmux"], True)
+        self.assertEqual(info["open_in"], info["agents"]["claude"]["places"])
+
     def test_the_agent_for_new_work(self):
         """CX-10: the agent setting; Codex only while it is on; the board's setup sessions stay Claude's."""
         for agent, on, want in (("claude", True, agents.claude), ("codex", True, agents.codex), ("codex", False, agents.claude)):

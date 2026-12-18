@@ -141,7 +141,9 @@
    "hint": "h_codexOpen",
    "values": [
     "app",
-    "terminal"
+    "iterm",
+    "terminal",
+    "tmux"
    ]
   },
   "colors": {

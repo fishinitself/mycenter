@@ -414,9 +414,10 @@ def send_exit(tty, stop_background=False):
     return r
 
 
-def new_tab(command):
-    """A new terminal tab running the command line, in the terminal open_in names (iTerm2 when it names none)."""
-    return terminals.DRIVERS.get(config().get("open_in"), terminals.DEFAULT).new_tab(command)
+def new_tab(command, where=None):
+    """A new terminal tab running the command line, in the terminal `where` names (an agent's own choice, AG-6), else
+    the one open_in names; iTerm2 when it names none."""
+    return terminals.DRIVERS.get(where or config().get("open_in"), terminals.DEFAULT).new_tab(command)
 
 
 def projects():

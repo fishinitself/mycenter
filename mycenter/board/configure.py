@@ -212,10 +212,13 @@ def discover():
 def sessions_info():
     """For Settings → Agents and sessions: where sessions can open on this machine, and the built-in starter prompt."""
     import shutil
+    from .. import agents
     mac = sys.platform == "darwin"
-    app = os.path.isdir("/Applications/Claude.app") or bool(os.environ.get("LOCALAPPDATA") and os.path.isdir(os.path.join(os.environ["LOCALAPPDATA"], "AnthropicClaude")))
-    return {"open_in": {"iterm": mac and os.path.isdir("/Applications/iTerm.app"), "terminal": mac, "tmux": bool(shutil.which("tmux")), "app": app},
-            "builtin_prompt": i18n.TASK_PROMPT}
+    terms = {"iterm": mac and os.path.isdir("/Applications/iTerm.app"), "terminal": mac, "tmux": bool(shutil.which("tmux"))}
+    # AG-6 (#299): per agent, the places its sessions can open on this machine (its own app, the board's terminals)
+    per = {a.name: {"open_in": a.open_in(), "places": {p: (a.app_installed() if p == "app" else terms.get(p, False)) for p in a.places}}
+           for a in agents.AGENTS.values()}
+    return {"open_in": per["claude"]["places"], "agents": per, "builtin_prompt": i18n.TASK_PROMPT}
 
 
 EXAMPLE_ISSUE = {"key": "ABC-123", "summary": "Retry the payment call on a timeout", "url": "https://jira.example.com/browse/ABC-123",

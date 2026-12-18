@@ -56,6 +56,16 @@ class Claude(Agent):
     def in_app(self):
         return actions.in_app()
 
+    def open_in(self):
+        """AG-6: `open_in`, iTerm2 when it names none."""
+        v = actions.config().get("open_in") or "iterm"
+        return v if v in self.places else "iterm"
+
+    def app_installed(self):
+        import os
+        return os.path.isdir("/Applications/Claude.app") or bool(
+            os.environ.get("LOCALAPPDATA") and os.path.isdir(os.path.join(os.environ["LOCALAPPDATA"], "AnthropicClaude")))
+
     def wait_open(self, sid, since, timeout=20):
         return appstore.wait_open(sid, since, timeout=timeout)
 

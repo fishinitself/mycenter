@@ -21,9 +21,21 @@ CAPABILITIES = frozenset({
 })
 
 
+PLACES = ("app", "iterm", "terminal", "tmux")  # AG-6 (#299): where an agent's new sessions can open: its app or a terminal
+
+
 class Agent(abc.ABC):
     name = ""   # the id the board stores ("claude")
     label = ""  # its name on the page ("Claude")
+    places = PLACES  # AG-6: where its sessions can open; the terminals are the board's drivers, alike for every agent
+
+    def open_in(self):
+        """AG-6: where its new and resumed sessions open (one of `places`): its own setting."""
+        return "iterm"
+
+    def app_installed(self):
+        """AG-6: its desktop app is on this machine."""
+        return False
 
     @abc.abstractmethod
     def live_sessions(self, index):
@@ -56,7 +68,7 @@ class Agent(abc.ABC):
 
     def in_app(self):
         """New and resumed sessions open in the agent's desktop app, not a terminal tab."""
-        return False
+        return self.open_in() == "app"
 
     def wait_open(self, sid, since, timeout=20):
         """The desktop app shows the session (opened by a link at `since`): True, or False after timeout."""
