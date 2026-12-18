@@ -1244,6 +1244,8 @@ RAD-11h. A refresh does not take the page from under the user's hands. A row's o
         menu along with its row. The focus goes into a menu when it opens (arrows move in it, Tab leaves it) and back
         to what opened it on Escape or a pick; a focused button of the Radar keeps the focus over a refresh. Nothing in
         a row moves under the pointer: where its click goes shows over the title's end.
+        A click outside an open menu only closes it: it does not also act on what lies under it (a card's session
+        does not open).
 RAD-11a. The same words for every source: the action and its reasons come from one dictionary ("Answer", "Review",
         "red checks"); the source is only a small mark (its icon and name), never a layout of its own. A reason is said
         once: the platform's merge check is not listed when "Waiting for" already names who must act.

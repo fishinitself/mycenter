@@ -608,6 +608,24 @@ try {
     return [JSON.stringify(term) === JSON.stringify(want) || JSON.stringify(term), asleep.includes(t("cmWake")) && !asleep.includes(t("cmClose")),
       !app.includes(t("cmRenamePick")) && app.includes(t("cmNotePick")) && !app.includes("colors") && app.includes(t("cmClose")) /* S-20: off the board, the app keeps it */ && app.includes(t("cmProps"))].join() + (setView(v0), ""); })()`, "card menu");
   if (cmenu !== "true,true,true") errors.push("card menu (CARD-15): " + cmenu);
+  // #276 (RAD-11h): a click outside an open menu only closes it; the next click acts. Real mouse events.
+  const press = async xy => { for (const type of ["mousePressed", "mouseReleased"]) await cmd("Input.dispatchMouseEvent", {type, x: xy[0], y: xy[1], button: "left", clickCount: 1}); await sleep(150); };
+  const outside = [];
+  for (const kind of ["chip", "pop"]) {
+    const at = await ev(`(() => { window.HITS = 0;
+      const t = el("div", {id: "hitme", style: "position:fixed;left:40px;top:300px;width:200px;height:80px;z-index:5", onclick: () => HITS++});
+      const b = el("button", {id: "opener", style: "position:fixed;left:600px;top:60px;z-index:5", text: "m"});
+      document.body.append(t, b);
+      if ("${kind}" === "chip") chipMenu(b, [["One", () => {}]]); else popMenu(b, "testpop", [el("button", {text: "One"})]);
+      const r = t.getBoundingClientRect(); return [r.left + 20, r.top + 20]; })()`, "menu over a target");
+    await sleep(50);
+    await press(at);
+    const first = await ev(`[HITS, !!document.querySelector(".cm-menu, #testpop")].join()`, "after the first click");
+    await press(at);
+    const second = await ev(`(() => { const r = [HITS].join(); document.getElementById("hitme").remove(); document.getElementById("opener").remove(); return r; })()`, "after the second");
+    if (first !== "0,false" || second !== "1") outside.push(kind + ": " + first + " / " + second);
+  }
+  if (outside.length) errors.push("click outside a menu (#276): " + outside.join("; "));
   // CARD-28: on the flower's left side a long title is cut, never its key
   const lkey = await ev(`(() => {
     const n = el("div", {class: "mn mo lft", style: "position:absolute;left:0;top:0;width:220px;height:42px"},

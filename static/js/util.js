@@ -183,7 +183,20 @@ function closeChipMenu(back) {  // back: the focus goes back to what opened it (
   const n = back && from && (from.node.isConnected ? from.node : twinOf(from.mark));
   if (n) n.focus({preventScroll: true});
 }
-addEventListener("mousedown", ev => { if (CHIP_MENU && !CHIP_MENU.menu.contains(ev.target) && !CHIP_MENU.anchor.contains(ev.target)) closeChipMenu(); });
+// #276, RAD-11h: the click that closes a menu only closes it: it does not reach what lies under it (a card would open
+// its session, and a Codex card asks the browser to open another app)
+function swallowClick() {
+  const f = ev => { ev.stopPropagation(); ev.preventDefault(); off(); };
+  const off = () => removeEventListener("click", f, true);
+  addEventListener("click", f, true);
+  setTimeout(off, 800);  // a press that ends in no click (a drag) leaves nothing behind
+}
+addEventListener("mousedown", ev => {
+  if (CHIP_MENU && !CHIP_MENU.menu.contains(ev.target) && !CHIP_MENU.anchor.contains(ev.target)) {
+    closeChipMenu();
+    if (ev.button === 0) swallowClick();
+  }
+});
 addEventListener("keydown", ev => {
   if (!CHIP_MENU) return;
   if (ev.key === "Escape") { ev.preventDefault(); ev.stopPropagation(); return closeChipMenu(true); }
@@ -602,7 +615,12 @@ function popMenu(btn, id, children) {
     if (n) n.focus({preventScroll: true}); });
   const first = m.querySelector("button");
   if (first) first.focus({preventScroll: true});
-  setTimeout(() => document.addEventListener("click", function off(e) { if (!m.contains(e.target)) { m.remove(); document.removeEventListener("click", off); } }));
+  setTimeout(() => document.addEventListener("click", function off(e) {
+    if (m.contains(e.target)) return;
+    document.removeEventListener("click", off, true);
+    if (!m.isConnected) return;
+    m.remove(); e.stopPropagation(); e.preventDefault();  // #276: the click outside only closes it
+  }, true));
   return m;
 }
 // SPD-6: a timer for the other sources: in a background tab it runs five times slower; a tab that comes back runs
