@@ -58,7 +58,7 @@ def describe(s, now):
         bits.append(f"branch {e['branch']}")
     if prs:
         bits.append("pull requests " + ", ".join(prs))
-    app = {"codex": "the Codex app"}.get(s.get("agent") or "", "the Claude app")  # AG-1: whose app holds it
+    app = {"codex": "the ChatGPT app"}.get(s.get("agent") or "", "the Claude app")  # AG-1: whose app holds it
     bits.append("in a terminal tab" if s.get("tty") else f"in {app}" if s.get("app_id") or s.get("link") else "with no tab the board can bring forward")
     return "; ".join(bits)
 

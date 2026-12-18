@@ -862,8 +862,8 @@ CX-7. The board offers for a Codex session what Codex can do (AG-3): go to it, g
 CX-8. A text for a live Codex session (Ask, a reply, a task) goes through Codex's own queue (`codex queue`): whoever
       holds the thread (its desktop app, the command line) runs it when the thread is free. The board does not wake
       the thread with a link: that sends the input box's text again.
-CX-9. New and resumed Codex sessions open where `codex.open_in` says (AG-6): the Codex app (the default), iTerm2,
-      Terminal or tmux, its own choice and not Claude's. In the Codex app: a new thread in the folder with the text in
+CX-9. New and resumed Codex sessions open where `codex.open_in` says (AG-6): the ChatGPT app (the default), iTerm2,
+      Terminal or tmux, its own choice and not Claude's. In the ChatGPT app: a new thread in the folder with the text in
       its input box, which the user sends; a resumed one is opened and its text queued (CX-8); a fork is not offered
       there. In a terminal: `codex -C <folder> <text>`, `codex resume <id> <text>`, `codex fork <id>`; the text comes
       from a private file, not from the command line the tab shows.
@@ -919,7 +919,7 @@ CX-20. The README, the guide and the setup skills speak of coding agents: instal
       subagents' left out).
 CX-21. The board renames a Codex session in Codex itself (the app-server's thread/name/set, on the user's click): the
       card, the app and `codex resume` show the name, in a terminal or in the app. Close types /exit into a command
-      line session's idle tab, as for Claude (S-17, S-18 for its note); a thread in the Codex app leaves the board until
+      line session's idle tab, as for Claude (S-17, S-18 for its note); a thread in the ChatGPT app leaves the board until
       its next turn, and the app keeps it (S-20). No color, model or compact: Codex gives no way to set them from
       outside.
 CX-22. Codex is tested against Codex itself, not only against a format the board wrote (#301). Three layers:

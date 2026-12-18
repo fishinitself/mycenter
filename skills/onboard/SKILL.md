@@ -31,7 +31,7 @@ Run `mcconfig.py overview` for the board's status, config and discovery in one c
 - **repositories**, where they live and how many sessions ran in each (Claude Code's and Codex's), and their parent directories;
 - **issue key prefixes** seen in sessions;
 - **hosts seen in links**: Jira (a Service Desk is a Jira too), Bitbucket, TeamCity, GitLab (in links and in the repositories' remotes), Jenkins, and GitHub organizations;
-- **tools**: `gh` and the account it is logged in as, the `teamcity` CLI, `glab`, tmux, iTerm, the Claude app, `codex` and the Codex app.
+- **tools**: `gh` and the account it is logged in as, the `teamcity` CLI, `glab`, tmux, iTerm, the Claude app, `codex` and the ChatGPT app.
 
 ## 1. Language
 
@@ -110,7 +110,7 @@ Other people's words (mail, Slack, Jira questions) go to the Radar's model check
 The tools are `sessions_read`/`sessions_preview`/`sessions_apply` (where sessions open) and `workspace_read`/`workspace_preview`/`workspace_apply` (the folders, the prefix folders, worktrees).
 
 - **Where sessions open**: iTerm if it is installed, else Terminal; tmux or the Claude app only if the user works there. Ask only when more than one fits.
-- **Codex** (`schema codex`), only when discovery finds `codex`: whether Codex's sessions show on the board (`codex.on`), and which agent takes new work (`agent`: Claude or Codex; Claude proposed unless the user works mostly in Codex, as past sessions show). With Codex for new work, where its sessions open (`codex.open_in`: the Codex app, or a terminal tab).
+- **Codex** (`schema codex`), only when discovery finds `codex`: whether Codex's sessions show on the board (`codex.on`), and which agent takes new work (`agent`: Claude or Codex; Claude proposed unless the user works mostly in Codex, as past sessions show). With Codex for new work, where its sessions open (`codex.open_in`: the ChatGPT app, or a terminal tab).
 - **Directories for new sessions**: the parent directories of the found repositories, the busiest first. Drop a directory that lies inside another one already proposed. No repositories found: ask, default `~`.
 - **A task's own worktree**: by default a session for an issue gets its own git worktree under `~/worktrees`. Propose it, and the other choice: work in the main clone. Ask where worktrees should live only if the user wants them.
 

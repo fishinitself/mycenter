@@ -817,7 +817,7 @@ class Tools(Base):
             r = mcptools.call("take_key", {"pids": [5], "args": {"key": "ABC-1"}, "session": "t1"})
         link.assert_called_once_with({"sid": "t1", "key": "ABC-1"})
         self.assertIn("ABC-1 is now this session's task", r["text"])
-        self.assertIn("in the Codex app", mcptools.describe(cx, NOW))
+        self.assertIn("in the ChatGPT app", mcptools.describe(cx, NOW))
 
 
 class BothCopies(unittest.TestCase):
@@ -1034,7 +1034,7 @@ class ForAgents(unittest.TestCase):
             self.assertIn(words, readme)
         self.assertNotIn("Run many Claude Code sessions", readme)
 class LeftThreads(Base):
-    """CX-21: a Codex app thread taken off the board stays off until its next turn."""
+    """CX-21: a Codex thread in the ChatGPT app taken off the board stays off until its next turn."""
 
     def test_left_until_the_next_turn(self):
         t = {"id": "t9", "cwd": "/w", "updatedAt": NOW - 60, "createdAt": NOW - 600, "status": {"type": "notLoaded"},
