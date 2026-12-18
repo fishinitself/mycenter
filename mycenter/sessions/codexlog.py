@@ -169,3 +169,22 @@ def _cwd(pid):
     except (OSError, subprocess.SubprocessError):
         return None
     return next((x[1:] for x in out.splitlines() if x.startswith("n")), None)
+
+
+def past_folders(home, limit=2000):
+    """CX-20: the folders Codex's past threads worked in, with how many each, for a first setup's suggestions (as
+    Claude's past sessions give theirs): only the first record of each history (its meta), the newest `limit` ones;
+    the board's own threads and subagents' left out. home: Codex's (CODEX_HOME)."""
+    import collections, glob
+    out: collections.Counter = collections.Counter()
+    files = sorted(glob.glob(os.path.join(home, "sessions", "*", "*", "*", "rollout-*.jsonl")), reverse=True)[:limit]
+    for p in files:
+        try:
+            with open(p, encoding="utf-8") as f:
+                rec = json.loads(f.readline())
+        except (OSError, ValueError):
+            continue
+        m = (rec.get("payload") or {}) if rec.get("type") == "session_meta" else {}
+        if m.get("cwd") and not str(m.get("originator") or "").startswith("mycenter") and not m.get("parent_thread_id"):
+            out[m["cwd"]] += 1
+    return out
