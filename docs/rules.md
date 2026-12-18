@@ -704,10 +704,13 @@ CFG-28. A check names what it checked. Each switched-on connection of a source h
         for a kind with several, it checks them all, passes only when all pass, and gives each one's answer. With
         several mailboxes, a mail error says whose it is. A change saved before its check failed says it is saved.
 CFG-29. Settings group its tabs by what the user comes for (#286). The board: General (language, how the board starts,
-        updates), Appearance (the theme, the sessions' colors), Sources, Agents and sessions (the agent for new work,
-        then each agent's own settings as equals, and a task's starter prompt), Where to work (folders, worktrees, the
+        updates), Appearance (the theme, the sessions' colors), Sources, Agents and sessions (each agent a block of the same
+        shape, #297: its name with its switch, where its sessions open as cards, the new sessions' settings it supports,
+        Advanced folded; then the agent for new work), Where to work (folders, worktrees, the
         task keys). The features: Radar (its strip only), Helper (which model helps, the Radar's check and the recaps
-        it does, and what it costs), Mail, Tasks, Calendar, Lists, Pull requests. General opens at once: the themes'
+        it does, and what it costs), Mail, Tasks (with a task session's first
+        message, its example shown on a click), Calendar, Lists, Pull requests. One style heads a part of a tab (an
+        agent's name), another the parts inside it. General opens at once: the themes'
         previews are drawn only when Appearance opens. A setting keeps its key wherever it is shown.
 CFG-23. Claude checks a draft as Settings does, before it is written: what a Tasks group would show (`preview-group`:
         the count, the first tasks, its link) and what a list's queries find (`preview-query`: per source the count and

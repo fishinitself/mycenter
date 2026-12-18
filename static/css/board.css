@@ -1718,5 +1718,9 @@ dialog button:disabled, dialog button:disabled:hover { opacity: .5; cursor: defa
 .op-card.op-me .op-now { color: var(--me); } .op-card.op-me .op-spin { animation: none; border-color: var(--me); }
 .op-card .op-go, .op-card .op-retry { align-self: flex-start; margin-top: 6px; }
 /* #286: an agent's own settings in a tab: a heading over a line, above the sections it holds */
-#sBody h4.s-h { margin: 18px 0 0; padding-top: 14px; border-top: 1px solid var(--line); font-size: 12px;
-  letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+/* #297: one style for a section's heading (an agent, a part of a tab), another (plain h4) for the parts inside it */
+#sBody h4.s-h { margin: 22px 0 4px; padding-top: 16px; border-top: 1px solid var(--line); font-size: 16px; font-weight: 700;
+  display: flex; align-items: baseline; gap: 14px; }
+#sBody .wsx:first-child > h4.s-h, #sBody .sfield:first-child h4.s-h { margin-top: 0; padding-top: 0; border-top: 0; }
+#sBody h4.s-h .meta, #sBody h4.s-h .s-switch { font-size: 13px; font-weight: 400; }
+#sBody h4.s-h .s-switch { display: inline-flex; gap: 6px; align-items: center; }
