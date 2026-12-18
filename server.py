@@ -340,7 +340,7 @@ def main():
     signal.signal(signal.SIGTERM, lambda *_: (base.INDEX.save(), os._exit(0)))
     boot.READY.clear()
     threading.Thread(target=boot.start, daemon=True).start()  # the first index and the workers, while the page already loads
-    update.watch()  # CFG-18: the version on GitHub, once a day
+    update.watch(base.INDEX.save)  # CFG-18: the version on GitHub, once a day; CX-18: a folder Codex deleted
     print(f"MY CENTER: http://127.0.0.1:{PORT}", flush=True)
     try:
         srv.serve_forever()

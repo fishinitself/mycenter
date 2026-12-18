@@ -62,7 +62,10 @@ the board's config, which may hold passwords, out of the session.
 - **Update.** After `/plugin update` (or Claude Code's auto-update), the next session start replaces a server running
   from the older plugin version; "Restart now" in the board's strip does it at once. See
   [Releases and updates](#releases-and-updates).
-- **Switch off the start** with ⚙ Settings → General → "start the board with a Claude Code session"
+- **Claude Code and Codex both.** When the plugin is in both, each keeps its own copy; one board runs. A session start
+  in either runs the newest version installed in either copy and replaces an older board, whichever copy it came
+  from. **Update** updates both copies.
+- **Switch off the start** with ⚙ Settings → General → "start the board with an agent's session"
   (`"autostart": false` in the config), for example when a LaunchAgent runs the board.
 - **Did the hook run?** `~/.mycenter/hook.json` holds its last run: time, what it did, the kind of session.
 - `python3` must be on the `PATH` of Claude Code.
@@ -480,7 +483,8 @@ What the board promises, and what it does not, are rules in [the spec](rules.md#
   fetches it and the board starts again on it. ⚙ Settings has "Check for updates" next to the version, and General →
   "Check GitHub for a new version once a day" turns the reading off. Claude Code can also update a third-party plugin
   by itself once you turn it on: `/plugin` → Marketplaces → mycenter → Enable auto-update. By hand:
-  `/plugin marketplace update mycenter`, then `/plugin update mycenter@mycenter`. A running board moves to the new version with the next Claude Code session's
+  `/plugin marketplace update mycenter`, then `/plugin update mycenter@mycenter`; in Codex,
+  `codex plugin marketplace upgrade mycenter`, then `codex plugin add mycenter@mycenter`. A running board moves to the new version with the next session's
   start, or at once with **Restart now** in the strip it shows while a newer version is installed. ⚙ Settings shows
   the version that runs, how it was installed, and whether auto-update is off. An open page loads anew by itself
   when the board starts on a new version (not while a window is open or a search is typed).

@@ -850,6 +850,13 @@ CX-17. The board's tools work in Codex's sessions too (the plugin, CX-11). Codex
       threads, so no parent process tells the session: each call names its thread (`_meta`
       `x-codex-turn-metadata.thread_id`), and the board takes it when it is a live Codex session on the board. So
       `take_key` links the key to that thread's card and `who_works_on` leaves that thread out.
+CX-18. The plugin may be installed in Claude Code, in Codex or in both; each keeps its own copy, one folder per
+      version, and updates it on its own; one board runs. Both agents run the same start hook: it starts the newest
+      version installed in either copy, and replaces a running board from either copy that is older (on a tie the
+      running one stays). Restart and the strip of CFG-15 look at both copies. Update (CFG-18) updates each agent's
+      copy that has the plugin (Codex: its marketplace, then the plugin again), and the channel is Claude Code's
+      marketplace or else Codex's. Codex deletes the folder of the version it replaced: a board whose folder is gone
+      starts again on the newest.
 
 ## Session cards
 
