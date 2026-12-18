@@ -183,9 +183,12 @@ class Where(Base):
 
 class ReadOnly(Base):
     def test_what_it_can_do(self):
-        """CX-7: go to it, give it a text, start and resume; no rename, color, model, compact or close; no helper model."""
+        """CX-7, CX-21: go to it, give it a text, start and resume, rename, close; no color, model or compact."""
         for host in ("app", "term", "other"):
-            self.assertFalse(agents.codex.capabilities(host) & {"rename", "color", "model", "compact", "close", "leave"})
+            self.assertFalse(agents.codex.capabilities(host) & {"color", "model", "compact"})
+            self.assertIn("rename", agents.codex.capabilities(host))
+        self.assertIn("close", agents.codex.capabilities("term"))
+        self.assertIn("leave", agents.codex.capabilities("app"))
         self.assertTrue({"focus", "send", "new", "resume"} <= agents.codex.capabilities("app"))
         self.assertIn("fork", agents.codex.capabilities("term"))
         self.assertNotIn("fork", agents.codex.capabilities("app"))
@@ -344,24 +347,31 @@ class LeftAlone(Base):
                 mock.patch.multiple(power.actions, load_state=lambda: json.loads(json.dumps(st)), update_state=lambda fn: fn(st),
                                     front=lambda: {}, pending=lambda: {}), \
                 mock.patch.object(power, "_close", return_value="ok") as close:
-            self.assertEqual(power.power_off(), 1)
+            self.assertEqual(power.power_off(), 1)  # power-on cannot open Codex's again yet
         self.assertEqual(st["power_off"]["sessions"], ["cl1"])
         self.assertEqual([c.args[0]["entry"]["id"] for c in close.call_args_list], ["cl1"])
 
     def test_close_and_properties(self):
+        """CX-21: rename in Codex itself, /exit in a terminal, an app's thread off the board; no compact."""
         from mycenter.board import asks, sessionops
         cx, cxa, cl = self.sessions()
-        for s in (cx, cxa):
-            with mock.patch.object(agents, "live_sessions", return_value=[cx, cxa, cl]), \
-                    mock.patch("mycenter.sessions.actions.send_exit") as ex, mock.patch("mycenter.sessions.actions.queue_commands") as q:
-                for call in (lambda: sessionops.close_session({"sid": s["entry"]["id"]}),
-                             lambda: sessionops.props({"sid": s["entry"]["id"], "name": "x"}),
-                             lambda: sessionops.props({"sid": s["entry"]["id"], "compact": True})):
-                    with self.assertRaises(i18n.UserError) as x:
-                        call()
-                    self.assertEqual(x.exception.code, "agent_cannot")
-            ex.assert_not_called()
-            q.assert_not_called()
+        st: dict = {}
+        with mock.patch.object(agents, "live_sessions", return_value=[cx, cxa, cl]), \
+                mock.patch("mycenter.sessions.actions.send_exit", return_value="ok") as ex, \
+                mock.patch("mycenter.sessions.actions.queue_commands") as q, \
+                mock.patch.object(connections.codex, "call", return_value={}) as rpc, \
+                mock.patch("mycenter.sessions.actions.update_state", lambda fn: fn(st)):
+            for s in (cx, cxa):
+                with self.assertRaises(i18n.UserError) as x:
+                    sessionops.props({"sid": s["entry"]["id"], "compact": True})
+                self.assertEqual(x.exception.code, "agent_cannot")
+                sessionops.props({"sid": s["entry"]["id"], "name": "Fix the login"})
+                rpc.assert_called_with("thread/name/set", {"threadId": s["entry"]["id"], "name": "Fix the login"})
+            sessionops.close_session({"sid": "cx1"})
+            ex.assert_called_once_with("/dev/ttys021", stop_background=False)
+            sessionops.close_session({"sid": "cx2"})
+            self.assertIn("cx2", st["codex_left"])
+        q.assert_not_called()  # nothing typed or queued as a text
         with mock.patch.object(agents, "live_sessions", return_value=[cx, cxa, cl]):
             got = asks._pick([{"sid": "cx1", "live": True}, {"sid": "cl1", "live": True}], None)
         self.assertEqual(got["sid"], "cx1")  # CX-8: a Codex session takes a text now
@@ -951,3 +961,17 @@ class ForAgents(unittest.TestCase):
                       "codex plugin marketplace upgrade mycenter"):
             self.assertIn(words, readme)
         self.assertNotIn("Run many Claude Code sessions", readme)
+class LeftThreads(Base):
+    """CX-21: a Codex app thread taken off the board stays off until its next turn."""
+
+    def test_left_until_the_next_turn(self):
+        t = {"id": "t9", "cwd": "/w", "updatedAt": NOW - 60, "createdAt": NOW - 600, "status": {"type": "notLoaded"},
+             "originator": "Codex Desktop", "name": "Draft"}
+        st = {"codex_left": {"t9": NOW - 30}}
+        with mock.patch.object(agents.codex, "on", return_value=True), \
+                mock.patch.object(agents.codex, "_look", return_value=([t], [], False)), \
+                mock.patch.object(codexlog.LOG, "update", return_value=None), \
+                mock.patch("mycenter.sessions.actions.load_state", lambda: st):
+            self.assertEqual(agents.codex.live_sessions(None), [])
+            t["updatedAt"] = NOW  # a new turn
+            self.assertEqual([s["entry"]["id"] for s in agents.codex.live_sessions(None)], ["t9"])

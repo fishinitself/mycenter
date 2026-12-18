@@ -41,6 +41,9 @@ class Agent(abc.ABC):
     def send(self, sid, texts):
         """Give a live session texts, one after the other, when it can take them."""
 
+    change_needs_tab = True  # its changes are typed into the session's terminal tab
+    reopens = True  # the power switch can open its sessions again (they are in the board's archive)
+
     def change(self, sid, name=None, color=None, model=None, effort=None, compact=False):
         """AG-3, AG-4: rename, color, set the model or effort, compact a live session, in the agent's own way; the
         list of what was asked of it."""

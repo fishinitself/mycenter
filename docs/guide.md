@@ -326,7 +326,10 @@ of them (CX-1..CX-7):
   vendor. **Settings → Radar → Radar's and lists' helper** moves the Radar's check and the lists' queries to Codex;
   Teams messages never go to Codex. Switching it to Codex asks your consent again: a yes for Claude is not one for
   Codex.
-- **Not yet:** renaming, colors, model, closing and hand-offs of a Codex session from the board.
+- **Rename and close.** Rename names the thread in Codex itself, so its app and `codex resume` show the name too.
+  Close types `/exit` into a command line session's tab; for a thread in the Codex app it takes the card off the board
+  until its next turn (the app keeps the thread). Close all leaves Codex's sessions alone.
+- **Not available for Codex:** colors, model, compact and hand-offs. Codex has no way to set these from outside.
 
 ## Calendar
 
