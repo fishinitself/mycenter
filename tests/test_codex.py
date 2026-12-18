@@ -705,3 +705,34 @@ class Helper(Base):
         finally:
             checks._state["consent"] = saved
 
+
+
+class Tools(Base):
+    """CX-17: the board's tools in a Codex thread know which session calls them: Codex names its thread in each call."""
+
+    def test_the_tool_server_passes_the_thread(self):
+        import importlib.util
+        root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        spec = importlib.util.spec_from_file_location("mcp_board_cx", os.path.join(root, "mcp", "board.py"))
+        client = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(client)
+        got = []
+        ask = lambda name, args, **kw: got.append((name, args, kw)) or "ok"
+        meta = {"callId": "c", "x-codex-turn-metadata": {"thread_id": "t1", "session_id": "t1", "turn_id": "u"}}
+        client.handle({"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": "take_key", "arguments": {"key": "ABC-1"}, "_meta": meta}}, ask)
+        client.handle({"jsonrpc": "2.0", "id": 2, "method": "tools/call", "params": {"name": "take_key", "arguments": {"key": "ABC-1"}}}, ask)
+        self.assertEqual(got, [("take_key", {"key": "ABC-1"}, {"session": "t1"}), ("take_key", {"key": "ABC-1"}, {})])
+
+    def test_take_key_in_a_codex_thread(self):
+        from mycenter.board import mcptools, sessionops
+        cx = {"agent": "codex", "entry": {"id": "t1", "cwd": "/w"}, "pid": None, "tty": None, "host": "app", "status": "busy",
+              "status_since": NOW, "bg": [], "link": "codex://threads/t1", "name": "Fix it"}
+        cl = {"agent": "claude", "entry": {"id": "c1"}, "pid": 77, "tty": "/dev/ttys1", "status": "idle", "bg": []}
+        self.assertIs(mcptools.caller([1, 2], [cl, cx], "t1"), cx)
+        self.assertIs(mcptools.caller([77], [cl, cx], None), cl)
+        self.assertIs(mcptools.caller([1], [cl, cx], "c1"), None)  # a name is taken only from another agent's thread
+        with mock.patch("mycenter.board.views.state", return_value={"live": [cl, cx]}), mock.patch.object(sessionops, "link") as link:
+            r = mcptools.call("take_key", {"pids": [5], "args": {"key": "ABC-1"}, "session": "t1"})
+        link.assert_called_once_with({"sid": "t1", "key": "ABC-1"})
+        self.assertIn("ABC-1 is now this session's task", r["text"])
+        self.assertIn("in the Codex app", mcptools.describe(cx, NOW))

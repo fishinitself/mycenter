@@ -394,11 +394,14 @@ know about each other:
 - **who_works_on**: Claude asks it once when you give it an issue to work on. If another live session already works on
   the key, Claude tells you, with that session's state, branch and pull requests, and offers to go there before it
   does any of the work. With none live, it names the last closed session that did.
-- **go_to_session**: brings that session's tab (or its Claude app window) forward, when you agree.
+- **go_to_session**: brings that session's tab (or its app's window: Claude's, Codex's) forward, when you agree.
 - **what_waits_for_me**: when you ask a session what waits for you, it gets the sessions that wait for you and what
   what waits on the Radar's strip (meetings, PRs, mail, Jira questions, lists), without what you marked seen.
 - **take_key**: the session tells the board it works on the key; its card shows the key as its own, and you unlink
   it on the card like any link by hand.
+
+The same tools work in Codex once the plugin is installed there (see "Codex"): each call names its thread, so the
+board knows which Codex session asks.
 
 The plugin's own hook allows these tools, so they ask no permission. When the board is not running, they say so and the
 session goes on.

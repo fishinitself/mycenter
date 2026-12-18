@@ -13,9 +13,14 @@ STATES = {"working": "working", "permission": "waits for the user's permission",
           "status": "waits for the user", "ready": "done, waits for the next task"}
 
 
-def caller(pids, live):
+def caller(pids, live, session=None):
     """MCP-1: the live session the tool server runs under: the first of its parent processes (nearest first) that is a
-    session in Claude Code's registry. Looked up at each call: /clear and resume change the session in one process."""
+    session in Claude Code's registry. Looked up at each call: /clear and resume change the session in one process.
+    CX-17: a Codex thread names itself (session): Codex's tool server serves all its threads, so no parent is one."""
+    if session:
+        own = next((s for s in live if s.get("agent") not in (None, "claude") and (s.get("entry") or {}).get("id") == session), None)
+        if own:
+            return own
     by_pid = {s.get("pid"): s for s in live}
     return next((by_pid[p] for p in pids or [] if p in by_pid), None)
 
@@ -53,7 +58,8 @@ def describe(s, now):
         bits.append(f"branch {e['branch']}")
     if prs:
         bits.append("pull requests " + ", ".join(prs))
-    bits.append("in a terminal tab" if s.get("tty") else "in the Claude app" if s.get("app_id") else "with no tab the board can bring forward")
+    app = {"codex": "the Codex app"}.get(s.get("agent") or "", "the Claude app")  # AG-1: whose app holds it
+    bits.append("in a terminal tab" if s.get("tty") else f"in {app}" if s.get("app_id") or s.get("link") else "with no tab the board can bring forward")
     return "; ".join(bits)
 
 
@@ -125,7 +131,7 @@ def call(tool, b):
         return {"text": cfgtools.text(tool, args)}
     st = views.state()
     live, now = st["live"], time.time()
-    me = caller(b.get("pids"), live)
+    me = caller(b.get("pids"), live, b.get("session"))
     if tool == "go_to_session":  # MCP-4
         want = str(args.get("session") or "").strip()
         s = next((x for x in live if x.get("entry", {}).get("id") == want), None)
