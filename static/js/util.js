@@ -18,10 +18,13 @@ ICONS.fit = `<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColo
 ICONS.collapse = `<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="7 11 12 6 17 11"/><polyline points="7 18 12 13 17 18"/></svg>`;
 const icon = n => { const t = document.createElement("template"); t.innerHTML = ICONS[n]; return t.content.firstChild; };
 
+const TIP_MAX = 200;  // #281: a tooltip is a hint, not a reader: a longer text is cut (the card or row shows it all)
+const tipOf = v => { v = String(v); return v.length > TIP_MAX ? v.slice(0, TIP_MAX).replace(/\s+\S*$/, "") + "…" : v; };
 function el(tag, props = {}, ...kids) {
   const e = document.createElement(tag);
   for (const [k, v] of Object.entries(props)) {
-    if (k === "text") e.textContent = v;
+    if (k === "title" && v != null) e.setAttribute("title", v === "" ? "" : tipOf(v));  // "": no tooltip, not the parent's
+    else if (k === "text") e.textContent = v;
     else if (k === "class") e.className = v;
     else if (k.startsWith("on")) e.addEventListener(k.slice(2), v);
     else if (v != null) e.setAttribute(k, v);
