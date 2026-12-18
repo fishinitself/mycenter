@@ -17,7 +17,7 @@ TIMEOUT, BATCH, KEEP = 180, 15, 30 * 86400
 _lock = threading.Lock()
 _cache: dict = {}        # key -> {"wants": bool, "why": str, "new_task": bool, "at": epoch}
 _pending: dict = {}      # key -> what the model reads about the candidate
-_state = {"loaded": False, "version": 0, "error": "", "cost": 0.0, "lang": None, "consent": None, "held": False}
+_state: dict = {"loaded": False, "version": 0, "error": "", "cost": 0.0, "lang": None, "consent": None, "held": False}
 _wake = threading.Event()
 
 
@@ -29,11 +29,16 @@ def switched_on(cfg=None):
 
 
 def consent():
-    """SEC-4: the user's answer, "yes", "no" or "" (not asked yet), from the board's state; read once, then kept."""
+    """SEC-4, CX-16: the user's answer for the helper that would check now (the `helper` setting's: Claude's, Codex's),
+    "yes", "no" or "" (not asked yet), from the board's state; read once, then kept. A yes given to one helper is not
+    one for another: their text goes to another vendor."""
     if _state["consent"] is None:
         from mycenter.sessions import actions
-        _state["consent"] = actions.load_state().get("check_consent") or ""
-    return _state["consent"]
+        st = actions.load_state()
+        _state["consent"] = {"claude": st.get("check_consent") or "", **(st.get("check_consent_by") or {})}  # the old key is Claude's
+    elif isinstance(_state["consent"], str):  # one answer, as before helpers had their own: Claude's
+        _state["consent"] = {"claude": _state["consent"]}
+    return _state["consent"].get(connections.shared_helper().name) or ""
 
 
 def settings(cfg=None):
@@ -51,9 +56,12 @@ def answer(yes):
     """SEC-4: the user's answer on the board. Yes: the held candidates go to the check. No: the check is switched off
     in the settings too, so Settings shows what is true; switching it on there asks again."""
     from mycenter.sessions import actions
-    word = "yes" if yes else "no"
-    actions.update_state(lambda st: st.__setitem__("check_consent", word))
-    _state.update(consent=word, held=False)
+    word, who = "yes" if yes else "no", connections.shared_helper().name  # CX-16: the answer is this helper's
+    consent()  # loaded, so the other helpers' answers stay
+    actions.update_state(lambda st: st.setdefault("check_consent_by", {}).__setitem__(who, word) or
+                         (st.__setitem__("check_consent", word) if who == "claude" else None))
+    _state["consent"][who] = word
+    _state["held"] = False
     if not yes and switched_on()[0]:
         from mycenter.settings import confgate
         confgate.patch({"radar": {"check": False}}, "the user said no to the Radar's model check (SEC-4)", who="settings")

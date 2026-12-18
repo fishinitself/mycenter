@@ -435,7 +435,7 @@ class ModelCheck(unittest.TestCase):
             self.assertFalse(self.c.asking())  # switched off in Settings: nothing to ask
             self.cfg = {"radar": {}}
             self.assertEqual(self.c.answer(True), {"consent": "yes"})
-            self.assertEqual(st, {"check_consent": "yes"})
+            self.assertEqual(st, {"check_consent": "yes", "check_consent_by": {"claude": "yes"}})
             self.assertFalse(self.c.asking())
             self.c.verdict("m:1", "", about)
             self.assertIn("m:1|", self.c._pending)  # now it goes
@@ -443,7 +443,7 @@ class ModelCheck(unittest.TestCase):
             cfg_patch.assert_not_called()
             self.c._pending.clear()
             self.assertEqual(self.c.answer(False), {"consent": "no"})
-            self.assertEqual(st, {"check_consent": "no"})
+            self.assertEqual(st, {"check_consent": "no", "check_consent_by": {"claude": "no"}})
             cfg_patch.assert_called_once()  # no switches the check off in the settings too
             self.assertEqual(cfg_patch.call_args.args[0], {"radar": {"check": False}})
             self.c._state["consent"] = None  # a new board reads the answer from its state

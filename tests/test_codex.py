@@ -678,3 +678,30 @@ class Helper(Base):
                 sessionops.handoff_start({"sid": "t1", "key": "ABC-1"}, "en")
         self.assertEqual(x.exception.code, "agent_cannot")
 
+    def test_a_yes_for_each_helper(self):
+        """CX-16: Claude's yes does not let the check send anything to Codex; Codex's own answer is kept beside it."""
+        from mycenter.board import checks
+        st = {"check_consent": "yes"}  # a board from before: one answer, Claude's
+        c = cfg(True)
+        saved = checks._state["consent"]
+        try:
+            with mock.patch.object(connections.codex, "exe", return_value="/bin/codex"), \
+                    mock.patch("mycenter.sessions.actions.load_state", lambda: st), \
+                    mock.patch("mycenter.sessions.actions.update_state", lambda f: f(st)), mock.patch.object(checks, "_wake"):
+                checks._state["consent"] = None
+                for helper, want in (("claude", "yes"), ("codex", "")):
+                    c["helper"] = helper
+                    with mock.patch.object(config, "get", return_value=c):
+                        self.assertEqual(checks.consent(), want)
+                c["helper"] = "codex"
+                with mock.patch.object(config, "get", return_value=c):
+                    checks.answer(True)
+                    self.assertEqual(checks.consent(), "yes")
+                self.assertEqual(st, {"check_consent": "yes", "check_consent_by": {"codex": "yes"}})
+                checks._state["consent"] = None  # a new board reads both
+                c["helper"] = "claude"
+                with mock.patch.object(config, "get", return_value=c):
+                    self.assertEqual(checks.consent(), "yes")
+        finally:
+            checks._state["consent"] = saved
+

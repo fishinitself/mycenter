@@ -843,6 +843,9 @@ CX-15. Teams text never goes to Codex (TEAMS-7): an item of Teams (src "teams"; 
       source) is not queued for the Radar's check while the helper is Codex, and one queued before the helper changed
       is dropped; the rules alone decide it. Ask on a Teams item refuses a Codex session, and a new session for it is
       Claude's. A hand-off is Claude's only (CX-13).
+CX-16. The consent to the Radar's model check (SEC-4) is given to one helper: a yes for Claude is not one for Codex,
+      whose text goes to another vendor. When the `helper` setting names a helper not asked yet, the board asks again
+      before the check sends it anything; the strip names that helper ({H}).
 
 ## Session cards
 
