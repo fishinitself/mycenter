@@ -1664,6 +1664,10 @@ DEMO-13. The demo's world has Codex in it (CX-1): threads of Codex's desktop app
         rollouts in the world's Codex home, and a stand-in `codex app-server` that lists them in the shape a real one's
         thread/list has (recorded, CX-22) and names them (thread/name/set), and a stand-in `codex queue` that starts a
         turn in the thread's history (CX-8); Codex is on in its config.
+DEMO-14. The README's GIF tells one story on the demo board and is recorded by a script, never by hand
+        (`node bin/tour.mjs`: the demo, headless Chrome, a drawn cursor, captions, ffmpeg): sessions of both agents at
+        work, one waiting for the user, a question coming in on the Radar, handed over to the session that works on
+        its issue, which takes it. It is recorded again before each release, so it shows the board as it is.
 
 ## Gaps
 
