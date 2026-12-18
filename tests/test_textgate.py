@@ -89,7 +89,8 @@ class WaysOut(unittest.TestCase):
 
     def setUp(self):
         self.p = [mock.patch.object(config, "get", return_value=conf({"slack": {"agents": ["claude"]}}, codex={"on": True}, agent="codex")),
-                  mock.patch.object(textgate, "claude_account", return_value=None)]
+                  mock.patch.object(textgate, "claude_account", return_value=None),
+                  mock.patch.object(agents.codex, "on", return_value=True)]  # CI has no codex on its PATH
         for p in self.p:
             p.start()
         actions.update_state(lambda st: st.pop("text_from", None))
