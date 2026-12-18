@@ -120,6 +120,11 @@
    "tab": "sessions",
    "readme": true
   },
+  "codex.helper_model": {
+   "tab": "radar",
+   "label": "fCodexModel",
+   "hint": "h_codexModel"
+  },
   "codex.live_hours": {
    "tab": "sessions",
    "label": "fCodexHours",
@@ -258,6 +263,16 @@
    "tab": "sources",
    "label": "fGtActions",
    "hint": "h_gtActions"
+  },
+  "helper": {
+   "tab": "radar",
+   "readme": true,
+   "label": "fHelper",
+   "hint": "h_helper",
+   "values": [
+    "claude",
+    "codex"
+   ]
   },
   "jenkins": {
    "tab": "sources",

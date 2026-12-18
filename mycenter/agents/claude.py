@@ -4,7 +4,8 @@ Claude app's own store (sessions/appstore). Everything here calls those modules 
 exactly as before the layer."""
 import urllib.parse
 
-from ..sessions import actions, appstore, core
+from ..services import connections
+from ..sessions import actions, appstore, core, tails
 from .base import Agent
 
 _TERM = frozenset({"focus", "new", "resume", "fork", "send", "close", "rename", "color", "compact", "model"})
@@ -14,7 +15,15 @@ _OTHER = frozenset({"resume", "fork"})  # an IDE's session: no tab the board can
 
 class Claude(Agent):
     name, label = "claude", "Claude"
-    helper_reads = True
+
+    def helper(self):
+        return connections.claude  # CX-13: Claude's conversations to Claude's helper only
+
+    def tail(self, path, chars):
+        return tails.claude(path, chars)
+
+    def transcript(self, session, index):
+        return index.find_path((session.get("entry") or {}).get("id"))
 
     def setup_ready(self):
         return True  # the board's own setup agent: its plugin or the clone's skills, its guard hook

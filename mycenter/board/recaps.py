@@ -7,8 +7,9 @@ feed, newest on top; the feed keeps FEED_DAYS.
 Config "radar": {"recaps": true, "model": "haiku"}; kept in <data>/recaps.json: {"last": {sid: recap}, "feed": [entry]}."""
 import functools, json, os, re, threading, time
 
-from mycenter.services import connections, modelgate
-from mycenter.sessions import core
+from mycenter import agents
+from mycenter.services import modelgate
+from mycenter.sessions import tails
 from mycenter.settings import config, i18n
 
 PATH = os.path.join(config.DATA, "recaps.json")
@@ -84,84 +85,18 @@ def note(live, index):
             if sid and _live_sig.get(sid) != sig:
                 _live_sig[sid] = sig
                 _state["version"] += 1
-            if sid and sig != "|" and sid not in _pending and modelgate.open_() and due(sid, sig, busy):  # SEC-15
-                path = index.find_path(sid)
+            ag = agents.of(s)  # CX-13: each agent's conversations go to its own helper, on its own gate (CX-14)
+            if sid and sig != "|" and sid not in _pending and ag.helper() and modelgate.open_(gate=ag.name) and due(sid, sig, busy):  # SEC-15
+                path = ag.transcript(s, index)
                 if path:
                     name = s.get("name") or e.get("title") or e.get("ai_title") or ""
-                    _pending[sid] = {"sig": sig, "path": path, "first": e.get("first_prompt") or "", "name": name}
+                    _pending[sid] = {"sig": sig, "path": path, "first": e.get("first_prompt") or "", "name": name, "agent": ag.name}
                     woke = True
     if woke:
         _wake.set()
 
 
-def _did(content):
-    """What Claude's tool calls of a message did, in the words it gave them (a call's description; the file's name for an
-    edit); never their commands nor results: [(the call's id, words)]."""
-    out = []
-    for b in content if isinstance(content, list) else []:
-        inp = b.get("input") if isinstance(b, dict) and b.get("type") == "tool_use" else None
-        if not isinstance(inp, dict):
-            continue
-        if isinstance(inp.get("description"), str) and inp["description"].strip():
-            out.append((b.get("id"), re.sub(r"\s+", " ", inp["description"]).strip()[:100]))
-        elif b.get("name") in ("Edit", "Write", "NotebookEdit"):
-            path = inp.get("file_path") or inp.get("notebook_path")
-            if isinstance(path, str) and path:
-                out.append((b.get("id"), b["name"] + " " + os.path.basename(path)[:80]))
-    return out
-
-
-def _did_line(calls, chars=800, head="Claude did: "):
-    """One line of what was done between two texts, oldest first; of a long work, its latest."""
-    steps = [x for i, (_, x) in enumerate(calls) if not i or x != calls[i - 1][1]]
-    text = "; ".join(steps)
-    return head + (text if len(text) <= chars else "…" + text[-chars:])
-
-
-def tail(path, chars=TAIL):
-    """The end of a session's conversation as text: the user's prompts, Claude's texts and, between them, what its tool
-    calls did in its own words, newest last, about chars long (commands, results and side chains left out)."""
-    try:
-        with open(path, "rb") as f:
-            f.seek(0, 2)
-            f.seek(max(0, f.tell() - 1_500_000))
-            raw = f.read().decode("utf-8", "replace").splitlines()
-    except OSError:
-        return ""
-    out: list = []
-    did: list = []
-    ended = set()  # the calls that gave their result: the others still run
-    for line in raw:
-        try:
-            rec = json.loads(line)
-        except ValueError:
-            continue
-        if rec.get("isSidechain"):
-            continue
-        if rec.get("type") == "user":
-            got = rec.get("message", {}).get("content")
-            ended.update(b.get("tool_use_id") for b in (got if isinstance(got, list) else []) if isinstance(b, dict))
-        if rec.get("type") == "user" and core._is_human(rec):
-            if did:
-                out.append(_did_line(did))
-                did = []
-            out.append("User: " + core._text_of(rec.get("message", {}).get("content")).strip())
-        elif rec.get("type") == "assistant":
-            content = rec.get("message", {}).get("content")
-            t = core._text_of(content).strip()
-            if t:
-                if did:
-                    out.append(_did_line(did))
-                    did = []
-                out.append("Claude: " + t)
-            did += _did(content)
-    over = [x for x in did if x[0] in ended]
-    if over:
-        out.append(_did_line(over))
-    if len(over) < len(did):
-        out.append(_did_line([x for x in did if x[0] not in ended], head="Claude is doing now, not finished: "))
-    text = "\n\n".join(re.sub(r"\n{3,}", "\n\n", x) for x in out)
-    return text[-chars:]
+_did, _did_line, tail = tails._did, tails._did_line, tails.claude  # moved to sessions/tails (CX-13); the tests' names stay
 
 
 def prompt(batch, lang):
@@ -183,9 +118,10 @@ def prompt(batch, lang):
 def run_once(ask=None):
     """Recap one batch of the queued sessions; -> how many recaps came."""
     on, model = settings()
-    with _lock:
-        todo = list(_pending.items())[:BATCH]
-    if not on or not todo or not modelgate.open_():  # SEC-15: the model waits: queued again when it may be asked
+    with _lock:  # CX-13: one call reads one agent's sessions
+        first = next(iter(_pending.values()), {}).get("agent") or "claude"
+        todo = [(k, v) for k, v in _pending.items() if (v.get("agent") or "claude") == first][:BATCH]
+    if not on or not todo or not modelgate.open_(gate=first):  # SEC-15: the model waits: queued again when it may be asked
         with _lock:
             for sid, _ in todo:
                 _pending.pop(sid, None)
@@ -212,9 +148,14 @@ def _add(entry):
 def _recap(todo, model, ask=None, purpose="recaps"):
     """Ask the model for the recaps of todo [(sid, {sig, path, first, name})] in one call and keep them; -> how many came."""
     lang = {"ru": "Russian", "id": "Indonesian", "el": "Greek"}.get(i18n.lang_of(config.get().get("language")), "English")
-    batch = [({**a, "text": tail(a["path"])}, _cache.get(sid)) for sid, a in todo]
+    ag = agents.get(todo[0][1].get("agent")) or agents.claude
+    batch = [({**a, "text": ag.tail(a["path"], TAIL)}, _cache.get(sid)) for sid, a in todo]
     try:
-        answer, _cost = modelgate.call(ask or functools.partial(connections.helper.ask, purpose=purpose), prompt(batch, lang), model, TIMEOUT, own_settings=False)
+        helper = ag.helper()
+        if not helper:
+            raise RuntimeError(f"{ag.label} is off")
+        answer, _cost = modelgate.call(ask or functools.partial(helper.ask, purpose=purpose), prompt(batch, lang), model, TIMEOUT,
+                                       own_settings=False, gate=ag.name)
         m = re.search(r"\{.*\}", answer, re.S)
         got = {int(x["id"]): x for x in json.loads(m.group(0) if m else "{}").get("items") or []
                if isinstance(x, dict) and str(x.get("id", "")).isdigit()}
@@ -271,12 +212,14 @@ def for_close(s, path, ask=None):
         _load()
         steps = sorted((x for x in _feed if x.get("sid") == sid), key=lambda x: x.get("at") or 0)
     lang = {"ru": "Russian", "id": "Indonesian", "el": "Greek"}.get(i18n.lang_of(config.get().get("language")), "English")
-    text = tail(path, TAIL * 2) if path else ""
-    if not steps and not text:
+    ag = agents.of(s)  # CX-13: the session's own agent's helper
+    helper = ag.helper()
+    text = ag.tail(path, TAIL * 2) if path else ""
+    if not helper or (not steps and not text):
         return None
     try:
-        answer, _cost = modelgate.call(ask or functools.partial(connections.helper.ask, purpose="close_note"),  # CFG-16: its own row in Usage
-            close_prompt(e.get("first_prompt") or "", steps, text, lang), model, TIMEOUT, own_settings=False)
+        answer, _cost = modelgate.call(ask or functools.partial(helper.ask, purpose="close_note"),  # CFG-16: its own row in Usage
+            close_prompt(e.get("first_prompt") or "", steps, text, lang), model, TIMEOUT, own_settings=False, gate=ag.name)
         m = re.search(r"\{.*\}", answer, re.S)
         got = json.loads(m.group(0) if m else "{}")
     except Exception as x:

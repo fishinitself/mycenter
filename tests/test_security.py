@@ -56,7 +56,9 @@ class ModelCalls(unittest.TestCase):
         for rel, text in sources("mycenter", files=("server.py",)):
             tree = ast.parse(text)
             for n in ast.walk(tree):
-                use = isinstance(n, ast.Attribute) and n.attr == "ask" and isinstance(n.value, ast.Attribute) and n.value.attr in ("claude", "helper")  # AG-2: the helper model
+                use = isinstance(n, ast.Attribute) and n.attr == "ask" and (  # AG-2, CX-13: a helper model, Claude's or Codex's
+                    isinstance(n.value, ast.Attribute) and n.value.attr in ("claude", "helper", "codex_cli")
+                    or isinstance(n.value, ast.Name) and n.value.id == "helper")
                 if not use:
                     continue
                 call = next((c for c in ast.walk(tree) if isinstance(c, ast.Call) and n in ast.walk(c)

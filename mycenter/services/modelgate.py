@@ -8,7 +8,11 @@ import datetime, re, subprocess, threading, time
 BACKOFF = (60, 120, 300, 600, 1800)
 LIMIT_WAIT, LOGIN_WAIT, MISSING_WAIT = 1800, 900, 3600
 _lock = threading.Lock()
-_state = {"kind": "", "text": "", "until": 0.0, "fails": 0}
+_states: dict = {}  # CX-14: one gate per helper ("claude", "codex"): one's limit does not stop the other
+
+
+def _st(gate):
+    return _states.setdefault(gate or "claude", {"kind": "", "text": "", "until": 0.0, "fails": 0})
 
 _LIMIT = re.compile(r"usage limit|limit reached|hit your (usage )?limit|rate.?limit|quota|credit balance|out of (extra )?usage", re.I)
 _LOGIN = re.compile(r"/login|not logged in|log ?in again|invalid api key|authenticat|oauth token|unauthori[sz]ed|\b401\b", re.I)
@@ -44,11 +48,12 @@ def reset_at(text, now=None):
     return t.timestamp()
 
 
-def failed(e, now=None):
+def failed(e, now=None, gate="claude"):
     """A call failed: the gate closes for as long as its kind says."""
     now = now or time.time()
     kind, text = kind_of(e), str(e).strip()[:300]
     with _lock:
+        _state = _st(gate)
         fails = _state["fails"] + 1
         if kind == "limit":
             at = reset_at(text, now)
@@ -62,31 +67,33 @@ def failed(e, now=None):
         _state.update(kind=kind, text=text, until=until, fails=fails)
 
 
-def ok():
+def ok(gate="claude"):
     """A call answered: the gate opens."""
     with _lock:
-        _state.update(kind="", text="", until=0.0, fails=0)
+        _st(gate).update(kind="", text="", until=0.0, fails=0)
 
 
 def retry():
-    """The user's Retry: the calls the board makes by itself may go at once (a failure closes the gate again)."""
+    """The user's Retry: the calls the board makes by itself may go at once, every helper's (a failure closes the gate
+    again)."""
     with _lock:
-        _state["until"] = 0.0
+        for st in _states.values():
+            st["until"] = 0.0
 
 
-def open_(now=None):
-    """The board may call the model by itself now."""
-    return (now or time.time()) >= _state["until"]
+def open_(now=None, gate="claude"):
+    """The board may call this helper's model by itself now."""
+    return (now or time.time()) >= _st(gate)["until"]
 
 
-def call(fn, *a, **kw):
-    """fn(*a, **kw), the gate told how it went."""
+def call(fn, *a, gate="claude", **kw):
+    """fn(*a, **kw), the helper's gate told how it went."""
     try:
         got = fn(*a, **kw)
     except Exception as e:
-        failed(e)
+        failed(e, gate=gate)
         raise
-    ok()
+    ok(gate)
     return got
 
 
@@ -95,6 +102,7 @@ def status(now=None):
     login, no claude); None otherwise, a passing error included (it only slows the calls)."""
     now = now or time.time()
     with _lock:
-        if not _state["kind"] or _state["kind"] == "error" or now >= _state["until"]:
-            return None
-        return {"kind": _state["kind"], "text": _state["text"], "until": int(_state["until"])}
+        for gate, st in sorted(_states.items()):
+            if st["kind"] and st["kind"] != "error" and now < st["until"]:
+                return {"kind": st["kind"], "text": st["text"], "until": int(st["until"]), "agent": gate}  # CX-14: whose
+        return None

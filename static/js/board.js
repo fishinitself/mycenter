@@ -614,7 +614,7 @@ function modelBanner(w) {  // SEC-15: the model can't be asked now (the limit, n
   if (b.dataset.sig === sig && !b.hidden) return;
   b.dataset.sig = sig;
   const at = new Date(w.until * 1000).toLocaleTimeString(LANG, {hour: "2-digit", minute: "2-digit"});
-  b.replaceChildren(el("span", {class: "mw-say", title: w.text, text: t("mw_" + w.kind, at)}), el("span", {class: "sp"}),
+  b.replaceChildren(el("span", {class: "mw-say", title: w.text, text: agentWords(t("mw_" + w.kind, at).replace(AGENT_NAMES[CFG.helper] || "Claude", "Claude"), w.agent)}), el("span", {class: "sp"}),
     el("button", {class: "mini", text: t("mwRetry"), onclick: () => api("/api/model/retry", {}).then(() => { b.hidden = true; toast(t("mwRetried")); }).catch(x => toast(x.message))}));
   b.hidden = false;
 }

@@ -119,8 +119,9 @@ DEFAULTS = {
     "quiet_days": 3,               # M-11: a live session silent this long no longer carries its objects; 0 = never
     "autostart": True,             # the Claude Code plugin starts the board with a session when it is not running
     "update_check": True,          # CFG-18: once a day, read the plugin's version on GitHub and offer the update
-    "codex": {"on": False, "live_hours": 8, "open_in": "app"},  # CX-1: Codex's sessions on the board; a desktop thread is live this long after its last turn; CX-9: where its new sessions open
+    "codex": {"on": False, "live_hours": 8, "open_in": "app", "helper_model": ""},  # CX-1: Codex's sessions on the board; a desktop thread is live this long after its last turn; CX-9: where its new sessions open
     "agent": "claude",             # CX-10: the agent new work goes to (claude, codex)
+    "helper": "claude",            # CX-13: the helper of the Radar's check and the lists' queries (claude, codex)
     "open_in": "iterm",            # where new and reopened sessions open (the places: reference.json)
     "tab_color": True,             # color the iTerm2 tab like the session (false to switch off)
     "tab_colors": {},              # optional RGB overrides: {"red": [214, 69, 47], ...}
@@ -430,7 +431,7 @@ def public():
     return {"issue_bases": [{"prefixes": j.get("prefixes") or [], "url": j["url"].rstrip("/")} for j in sources("jira", c)],
             "jira_ids": [inst_id(j) for j in sources("jira", c)],
             "picker": bool(c["picker"]), "config_path": PATH, "models": c["models"], "efforts": c["efforts"], "permission_modes": c["permission_modes"], "open_in": c.get("open_in") or "iterm",
-            "agent": c.get("agent") or "claude",
+            "agent": c.get("agent") or "claude", "helper": c.get("helper") or "claude",
             "colors": c["colors"], "context_window": c["context_window"], "language": c.get("language"), "theme": c.get("theme"),
             # nothing connected yet but GitHub through gh: the page offers a first setup with Claude
             "unconfigured": not any(sources(k, c) for k in SOURCE_KINDS if k != "github")}

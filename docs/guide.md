@@ -327,8 +327,11 @@ of them (CX-1..CX-7):
 - **New work for Codex.** **Settings → Sessions → Agent for new work** sends new tasks, issues, PRs and sessions to
   Codex instead of Claude. They open in the Codex app (the text waits in its input box; press Enter) or, with
   **Open Codex sessions in → A terminal tab**, as `codex` in a new tab.
-- **Not yet:** renaming, colors, model and closing a Codex session from the board. Codex conversations are never sent
-  to the board's helper model: Codex cards get no recap.
+- **Recaps.** Codex cards get recaps too, written by Codex itself (`codex exec`, run once, with none of your Codex
+  settings, plugins or tools); Claude's sessions are recapped by Claude. A conversation never goes to the other
+  vendor. **Settings → Radar → Radar's and lists' helper** moves the Radar's check and the lists' queries to Codex;
+  Teams messages never go to Codex.
+- **Not yet:** renaming, colors, model, closing and hand-offs of a Codex session from the board.
 
 ## Calendar
 

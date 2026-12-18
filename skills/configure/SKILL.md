@@ -145,7 +145,10 @@ patch `{"codex": {"on": true}}`; `codex.live_hours` (8) is how long a desktop th
   history: working or done; an approval the desktop waits for shows as working (CX-5).
 - Going to a session (its tab, or `codex://threads/<id>`) and giving it a text (Codex's queue, CX-8) work. New work
   goes to Codex with `{"agent": "codex"}` (CX-10); `codex.open_in` is "app" (the text waits in the app's input box)
-  or "terminal". Not yet: rename, color, model, close. Codex conversations never go to the helper model (no recaps).
+  or "terminal". Not yet: rename, color, model, close. Recaps (CX-13): each agent's sessions by its own helper (Codex's through `codex exec`, with nothing of
+  the user's and its tools off); `{"helper": "codex"}` moves the Radar's check and the lists' queries to Codex too
+  (`codex.helper_model`, "" = its default). Teams text never goes to Codex (CX-15): say so when the user asks. Codex
+  sessions have no hand-off.
 - "My Codex session is not on the board": `codex.on`, `which codex`, the thread older than `live_hours`, a command
   line session whose terminal closed, a subagent's thread (folded later), the board's own threads (never shown).
 - The plugin in Codex (CX-11): `codex plugin marketplace add fishinitself/mycenter --ref release` (the user's

@@ -421,9 +421,27 @@ def codex(world):
     return 0
 
 
+def codex_exec(text):
+    """DEMO-13, CX-13: Codex's helper (codex exec --json): a recap of each session in the prompt, from its first prompt
+    and the last thing Codex said, as its events on stdout. Asks no model."""
+    items = []
+    for i, part in enumerate(re.split(r"^=== Session \d+$", text, flags=re.M)[1:], 1):
+        first = re.search(r"Its first prompt: (.*)", part)
+        said = re.findall(r"^Codex: (.*)$", part, re.M)
+        task = re.split(r"(?<=[.!?])\s", first[1] if first else "")[0][:120]
+        items.append({"id": i, "task": task, "done": (said[-1] if said else task)[:120], "next": "", "waits": "none"})
+    for ev in ({"type": "thread.started"}, {"type": "turn.started"},
+               {"type": "item.completed", "item": {"type": "agent_message", "text": json.dumps({"items": items})}},
+               {"type": "turn.completed", "usage": {"input_tokens": 0, "cached_input_tokens": 0, "output_tokens": 0}}):
+        sys.stdout.write(json.dumps(ev) + "\n")
+    return 0 if items else 1
+
+
 def main(argv):
     if argv[:2] == ["codex", "app-server"]:
         return codex(os.environ["MYCENTER_DEMO_WORLD"])
+    if argv[:2] == ["codex", "exec"]:
+        return codex_exec(sys.stdin.read())
     with open(os.environ["MYCENTER_DEMO_WORLD"], encoding="utf-8") as f:
         w = json.load(f)
     with open(w["scenario"], encoding="utf-8") as f:
