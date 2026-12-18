@@ -626,6 +626,13 @@ try {
     if (first !== "0,false" || second !== "1") outside.push(kind + ": " + first + " / " + second);
   }
   if (outside.length) errors.push("click outside a menu (#276): " + outside.join("; "));
+  // CARD-36 (#281): no tooltip on the page is a page of text; a card's own text has none
+  const tips = await ev(`(() => { const long = "word ".repeat(600);
+    const b = el("div", {title: long}), e = el("div", {title: ""}), short = el("div", {title: "Go"});
+    const bad = [...document.querySelectorAll("[title]")].filter(x => x.getAttribute("title").length > 201).map(x => x.className || x.tagName);
+    return [b.title.length <= 201 && b.title.endsWith("…"), e.getAttribute("title") === "", short.title === "Go",
+      ![...document.querySelectorAll(".card .now")].some(x => x.hasAttribute("title")), bad.join("+") || "none"].join(); })()`, "tooltips");
+  if (tips !== "true,true,true,true,none") errors.push("tooltips (CARD-36): " + tips);
   // CARD-28: on the flower's left side a long title is cut, never its key
   const lkey = await ev(`(() => {
     const n = el("div", {class: "mn mo lft", style: "position:absolute;left:0;top:0;width:220px;height:42px"},

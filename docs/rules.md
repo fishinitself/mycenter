@@ -991,6 +991,8 @@ CARD-33. The count of the sessions that wait for me opens a short list of them, 
          waits for (its recap's next step, else its question): a decision can be taken from there without finding the
          card on the page (it may be out of sight); a click goes to the session.
 CARD-35. A narrow card (360px or less) puts its state under its name, so neither cuts the other (#95).
+CARD-36. A tooltip is a hint, not a place to read: no text of the board's is longer than 200 characters as a tooltip
+         (cut at a word, with "…"); a card's text, which the card itself shows, has none.
 CARD-34. A folded card (every view but the list) shows the dialogue as a feed under its recap, the newest at the
          bottom: my last words ("You", two lines, one when tight) and Claude's last (as "Now" says them, CARD-4,
          CARD-5: the step that runs, the question, the result) are always there; Claude's words before mine (a turn just

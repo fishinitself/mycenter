@@ -84,7 +84,7 @@ function nowBlock(s, lines, lastPara) {  // lastPara: only Claude's last paragra
   if (lastPara) txt = txt.split(/\n\s*\n/).filter(p => p.trim()).pop() || txt;
   // a result from its start, as far as the card has room; a question at the bottom, what came before above it
   const head = nowFromStart(e, s.lane);
-  return el("div", {class: "now md" + (s.lane === "me" ? " me" : "") + (head ? " head" : ""), style, title: head ? txt.slice(0, 1500) : txt.slice(-1500)},
+  return el("div", {class: "now md" + (s.lane === "me" ? " me" : "") + (head ? " head" : ""), style},  // #281: the card shows it; no tooltip
     el("div", {class: "now-body"}, md(txt.length > 3000 ? (head ? txt.slice(0, 3000) + "…" : "…" + txt.slice(-3000)) : txt)));
 }
 // CARD-6: a reply to a session, on demand: a one-line box from the card's menu, or from the ↵ in the head of a card
