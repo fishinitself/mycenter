@@ -221,6 +221,20 @@ def sessions_info():
     return {"open_in": per["claude"]["places"], "agents": per, "builtin_prompt": i18n.TASK_PROMPT}
 
 
+# SRC-12: the kinds of source as their items name them (a mail source's items say "mail")
+TEXT_SRC = {"exchange": "mail", "gmail": "mail", "jira": "jira", "github": "github", "gitlab": "gitlab", "gitea": "gitea",
+            "bitbucket": "bitbucket", "slack": "slack", "linear": "linear", "teams": "teams"}
+
+
+def text_to_info():
+    """SRC-12 (#280), for Settings → Sources (behind the token, POST): the sources set up, by the name their rule takes,
+    and the organization of the Claude Code account signed in now (None when none can be read)."""
+    from ..agents import textgate
+    c = config.get()
+    srcs = sorted({TEXT_SRC[k] for k in config.SOURCE_KINDS if k in TEXT_SRC and config.sources(k, c)} | set(c.get("text_to") or {}))
+    return {"sources": [{"src": s, "name": textgate.NAMES.get(s, s)} for s in srcs], "account": textgate.claude_account()}
+
+
 EXAMPLE_ISSUE = {"key": "ABC-123", "summary": "Retry the payment call on a timeout", "url": "https://jira.example.com/browse/ABC-123",
                  "type": "Bug", "status": "In Progress", "components": ["payments"],
                  "description": "Payments fail when the bank answers slowly. Retry once after a timeout."}

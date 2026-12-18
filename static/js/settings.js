@@ -58,7 +58,8 @@ const SCHEMA = [
     W("update_check", "setUpdateCheck", "bool", {dflt: true, hint: "h_updateCheck"}),
   ]},
   {tab: "appearance", grp: "base", fields: [W("theme", "setTheme", "themes"), W("", "", "sessions", {part: "colors"})]},  // #286
-  {tab: "sources", grp: "base", fields: [W("sources", "tab_sources", "catalog", {kinds: SOURCE_KINDS, cc: "ccEasySources"})]},
+  {tab: "sources", grp: "base", fields: [W("sources", "tab_sources", "catalog", {kinds: SOURCE_KINDS, cc: "ccEasySources"}),
+    W("text_to", "fTextTo", "textto", {head: true, hint: "h_textTo"})]},  // SRC-12 (#280): where each source's text may go
   {tab: "picker", grp: "feat", fields: [W("picker", "fTaskGroups", "taskgroups", {hint: "h_taskGroups", cc: "ccEasyTasks"}),
     W("", "sxPrompt", "h"), W("", "", "sessions", {part: "prompt"})]},  // #297: a task session's first message, with the tasks
   {tab: "workspace", grp: "base", fields: [W("workspace", "", "workspace", {cc: "ccEasyWorkspace"}),
@@ -443,6 +444,39 @@ function fieldEl(f, obj) {
             const m = cm.value.trim(), n = parseInt(cn.value, 10); if (!m || !(n > 0)) return; SWORK.context_window = {...(SWORK.context_window || {}), [m]: n}; draw(); }}))));
     };
     draw();
+    wrap.append(box);
+    return wrap;
+  } else if (f.type === "textto") {  // SRC-12 (#280): a row per source; the agents its text may go to, Claude's organization
+    const box = el("div", {class: "wsx tt"});
+    const AG = ["claude", "codex"];
+    const rules = () => (SWORK.text_to && typeof SWORK.text_to === "object") ? SWORK.text_to : {};
+    const put = (src, r) => { const all = {...rules()}; if (r) all[src] = r; else delete all[src];
+      if (Object.keys(all).length) SWORK.text_to = all; else delete SWORK.text_to; };
+    const draw = info => {
+      const acc = info.account, rows = info.sources || [];
+      const row = s => {
+        const r = rules()[s.src] || {}, ags = (r.agents || []).length ? r.agents : AG, org = r.claude_org;
+        const save = (agents, o) => { const nr = {}; if (agents.length < AG.length) nr.agents = agents; if (o != null && agents.includes("claude")) nr.claude_org = o;
+          put(s.src, Object.keys(nr).length ? nr : null); draw(info); };
+        const box2 = n => { const c = el("input", {type: "checkbox"}); c.checked = ags.includes(n);
+          c.onchange = () => save(AG.filter(x => x === n ? c.checked : ags.includes(x)), org); return el("td", {class: "sx-c"}, c); };
+        // the organization: any, the one signed in now, or one set before (by its id) that is not signed in now
+        const opts = [["", t("ttAnyOrg")], ...(acc ? [[acc.org, t("ttMine", acc.org_name || acc.org.slice(0, 8))]] : []),
+          ...(org && (!acc || org !== acc.org) ? [[org, t("ttOnly", org.slice(0, 8) + "…")]] : [])];
+        const oi = el("select", {class: "tt-org", disabled: !ags.includes("claude")}, ...opts.map(([v, x]) => el("option", {value: v, text: x})));
+        oi.value = org || "";
+        oi.onchange = () => save(ags, oi.value || null);
+        const state = org == null ? "" : !acc ? t("ttNoAccount") : acc.org === org ? "" : t("ttOther");
+        return el("tr", {}, el("td", {class: "sx-p"}, el("b", {text: s.name})), ...AG.map(box2),
+          el("td", {}, oi, ...(state ? [el("div", {class: "meta", text: state})] : [])));
+      };
+      box.replaceChildren(...(rows.length ? [el("table", {class: "sx-where tt-table"},
+        el("thead", {}, el("tr", {}, el("th", {}), ...AG.map(n => el("th", {text: t("agName_" + n)})), el("th", {text: t("ttOrg")}))),
+        el("tbody", {}, ...rows.map(row)))] : [el("div", {class: "meta", text: t("ttNoSources")})]),
+        el("div", {class: "shint", text: acc ? t("ttSignedIn", acc.org_name || acc.org) : t("ttNoAccount")}));
+    };
+    box.append(el("div", {class: "meta", text: t("tgLoading")}));
+    api("/api/text_to", {}).then(draw).catch(x => box.replaceChildren(el("div", {class: "meta err", text: x.message})));
     wrap.append(box);
     return wrap;
   } else if (f.type === "workspace") {  // where a session for a task runs: the repositories, the task's own copy, its branch
