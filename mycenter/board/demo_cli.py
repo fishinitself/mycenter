@@ -403,10 +403,21 @@ class Claude:
         return json.dumps({"result": json.dumps(note), "total_cost_usd": 0}), 0
 
 
-def codex(world):
-    """DEMO-13: Codex's app-server on stdio, read only: the scenario's threads (root/codex/threads.json)."""
-    with open(os.path.join(os.path.dirname(world), "codex", "threads.json"), encoding="utf-8") as f:
+def codex_threads(world, change=None):
+    """The scenario's threads (root/codex/threads.json); `change(threads)` edits them in place first."""
+    p = os.path.join(os.path.dirname(world), "codex", "threads.json")
+    with open(p, encoding="utf-8") as f:
         threads = json.load(f)
+    if change:
+        change(threads)
+        with open(p, "w", encoding="utf-8") as f:
+            json.dump(sorted(threads, key=lambda x: -x["updatedAt"]), f)
+    return threads
+
+
+def codex(world):
+    """DEMO-13: Codex's app-server on stdio: the scenario's threads (thread/list) and their names (thread/name/set,
+    CX-21), in the shape a real one gives (tests/recorded/codex/thread_list.json, CX-22)."""
     for line in sys.stdin:
         try:
             m = json.loads(line)
@@ -414,10 +425,35 @@ def codex(world):
             continue
         if "id" not in m:
             continue
-        res = {"data": threads, "nextCursor": None} if m.get("method") == "thread/list" else {"userAgent": "demo"} if m.get("method") == "initialize" else None
+        p, res = m.get("params") or {}, None
+        if m.get("method") == "thread/list":
+            res = {"data": codex_threads(world), "nextCursor": None}
+        elif m.get("method") == "thread/name/set":
+            codex_threads(world, lambda ts: [t.update(name=p.get("name")) for t in ts if t["id"] == p.get("threadId")])
+            res = {}
+        elif m.get("method") == "initialize":
+            res = {"userAgent": "demo"}
         out = {"jsonrpc": "2.0", "id": m["id"], **({"result": res} if res is not None else {"error": {"message": "the demo's Codex only lists"}})}
         sys.stdout.write(json.dumps(out) + "\n")
         sys.stdout.flush()
+    return 0
+
+
+def codex_queue(world, argv):
+    """DEMO-13, CX-8: `codex queue --thread <id> --message <text>`: the thread's holder (its desktop app) runs the text:
+    a turn starts in its history, as Codex writes one."""
+    a = dict(zip(argv[::2], argv[1::2]))
+    sid, text, now = a.get("--thread"), a.get("--message") or "", time.time()
+    hit = [t for t in codex_threads(world) if t["id"] == sid]
+    if not hit:
+        sys.stderr.write("no such thread\n")
+        return 1
+    iso = time.strftime("%Y-%m-%dT%H:%M:%S.000Z", time.gmtime(now))
+    with open(hit[0]["path"], "a", encoding="utf-8") as f:
+        for r in ({"timestamp": iso, "type": "event_msg", "payload": {"type": "task_started"}},
+                  {"timestamp": iso, "type": "response_item", "payload": {"type": "message", "role": "user", "content": [{"type": "input_text", "text": text}]}}):
+            f.write(json.dumps(r, ensure_ascii=False) + "\n")
+    codex_threads(world, lambda ts: [t.update(updatedAt=int(now)) for t in ts if t["id"] == sid])
     return 0
 
 
@@ -440,6 +476,8 @@ def codex_exec(text):
 def main(argv):
     if argv[:2] == ["codex", "app-server"]:
         return codex(os.environ["MYCENTER_DEMO_WORLD"])
+    if argv[:2] == ["codex", "queue"]:
+        return codex_queue(os.environ["MYCENTER_DEMO_WORLD"], argv[2:])
     if argv[:2] == ["codex", "exec"]:
         return codex_exec(sys.stdin.read())
     with open(os.environ["MYCENTER_DEMO_WORLD"], encoding="utf-8") as f:

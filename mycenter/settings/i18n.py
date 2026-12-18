@@ -84,6 +84,8 @@ MSG = {
                    "el": "Το κείμενο από {src} δεν πηγαίνει στο Claude: ο λογαριασμός δεν διαβάζεται (κλειδί API ή άλλος φάκελος ρυθμίσεων)"},
     "codex_queue": {"ru": "Codex не принял текст: {why}", "en": "Codex did not take the text: {why}",
                     "id": "Codex tidak menerima teks: {why}", "el": "Το Codex δεν δέχτηκε το κείμενο: {why}"},
+    "codex_name": {"ru": "Codex не принял имя: {why}", "en": "Codex did not take the name: {why}",
+                   "id": "Codex tidak menerima nama: {why}", "el": "Το Codex δεν δέχτηκε το όνομα: {why}"},
     "agent_cannot": {"ru": "{agent}: этого с доски пока не сделать", "en": "{agent}: this cannot be done from the board yet",
                      "id": "{agent}: ini belum bisa dilakukan dari papan", "el": "{agent}: αυτό δεν γίνεται ακόμη από τον πίνακα"},
     "no_terminal": {"ru": "сессия открыта в приложении Claude: отсюда этого не сделать", "en": "the session is in the Claude app: this cannot be done from here",

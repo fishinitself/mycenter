@@ -1,0 +1,40 @@
+{
+ "thread": {
+  "id": "00000000-0000-4000-8000-000000000000",
+  "environments": null,
+  "extra": null,
+  "sessionId": "00000000-0000-4000-8000-000000000000",
+  "forkedFromId": null,
+  "attachedToThreadId": null,
+  "parentThreadId": null,
+  "preview": "<str>",
+  "ephemeral": false,
+  "section": null,
+  "sectionEnteredAt": null,
+  "projectId": null,
+  "historyMode": "<str>",
+  "modelProvider": "<str>",
+  "model": null,
+  "reasoningEffort": null,
+  "createdAt": 0,
+  "updatedAt": 0,
+  "recencyAt": 0,
+  "status": {
+   "type": "notLoaded"
+  },
+  "path": "<str>",
+  "cwd": "<str>",
+  "cliVersion": "<str>",
+  "originator": "Codex Desktop",
+  "source": "<str>",
+  "canAcceptDirectInput": null,
+  "threadSource": null,
+  "agentNickname": null,
+  "agentRole": null,
+  "gitInfo": null,
+  "name": null,
+  "daybreakEnabled": null,
+  "daybreakProgramPropagationEnrolled": null,
+  "turns": []
+ }
+}

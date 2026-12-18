@@ -871,7 +871,8 @@ class _CodexChild:
     def close(self):
         try:
             self.p.terminate()
-        except OSError:
+            self.p.wait(timeout=5)  # reaped: no process left behind
+        except (OSError, subprocess.TimeoutExpired):
             pass
 
 
