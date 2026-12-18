@@ -808,8 +808,9 @@ CX-6. A command line session is on the board while its terminal runs `codex` in 
       while it works and for `codex.live_hours` (8) hours after its last turn; going to it opens it in the app
       (`codex://threads/<id>`).
 CX-7. The board offers for a Codex session what Codex can do (AG-3): go to it, give it a text, start and resume
-      sessions, and a fork in a terminal; no rename, color, model, compact or close yet, and asking for one of them
-      says Codex cannot do it from the board yet. Close all leaves Codex's sessions alone. Its conversations never go
+      sessions, a fork in a terminal, rename and close (CX-21); no color, model or compact, and asking for one of them
+      says Codex cannot do it from the board. Close all leaves Codex's sessions alone (it opens again only what it
+      closed, and it cannot open a Codex session again yet). Its conversations never go
       to the helper model: no recap, no close note, no hand-off (AG-2). The board's tools for the user's sessions (what
       waits, who works on a key) list Codex's sessions as they list Claude's, with their last words: the user's own
       session asked.
@@ -867,6 +868,11 @@ CX-20. The README, the guide and the setup skills speak of coding agents: instal
       `$mycenter:onboard` in Codex). A first setup suggests from both agents' past sessions: the folders Codex's past
       threads worked in count like Claude's (the first record of each history only; the board's own threads and
       subagents' left out).
+CX-21. The board renames a Codex session in Codex itself (the app-server's thread/name/set, on the user's click): the
+      card, the app and `codex resume` show the name, in a terminal or in the app. Close types /exit into a command
+      line session's idle tab, as for Claude (S-17, S-18 for its note); a thread in the Codex app leaves the board until
+      its next turn, and the app keeps it (S-20). No color, model or compact: Codex gives no way to set them from
+      outside.
 
 ## Session cards
 

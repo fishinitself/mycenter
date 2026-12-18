@@ -879,7 +879,8 @@ class CodexServer:
     """Codex's app-server (#247, CX-2): the threads of its desktop app and command line. The daemon the command line
     starts gives live statuses (working, waits for approval or an answer); the board only connects to it, never starts
     it. Without it, one `codex app-server` child of the board's own answers from the same store, with no live status.
-    Read only: thread/list; the board's client name marks it (CX-3)."""
+    It reads (thread/list) and, on the user's click, names a thread (thread/name/set, CX-21); the board's client name
+    marks it (CX-3)."""
     NAME = "mycenter-board"
 
     def __init__(self):

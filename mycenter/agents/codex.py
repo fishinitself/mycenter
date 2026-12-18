@@ -114,9 +114,12 @@ class Codex(Agent):
         threads, ttys, _live = self._look(now)
         free = sorted(ttys, key=lambda t: -(t[3] or 0))  # the newest process first
         out = []
+        left = actions.load_state().get("codex_left") or {}
         for t in threads:  # the newest thread first: it takes the newest terminal in its folder
             if (t.get("originator") or "").startswith(OWN) or t.get("agentRole") or t.get("parentThreadId"):
                 continue  # CX-3: the board's own threads; a subagent's thread (its parent's card holds it later)
+            if t.get("id") in left and (t.get("updatedAt") or 0) <= left[t["id"]]:
+                continue  # CX-21: taken off the board; a new turn brings it back
             sid = t.get("id")
             e = codexlog.LOG.update(sid, t.get("path"))
             st, flags = (t.get("status") or {}).get("type"), (t.get("status") or {}).get("activeFlags") or []
@@ -147,13 +150,39 @@ class Codex(Agent):
         return out
 
     def capabilities(self, host):
-        """CX-7: what the board does for a Codex session: go to it, give it a text (Codex's queue), start and resume
-        sessions; a fork in a terminal. No rename, color, model, compact or close yet."""
+        """CX-7, CX-21: what the board does for a Codex session: go to it, give it a text (Codex's queue), start and
+        resume sessions, a fork in a terminal; rename it (Codex's own thread name, wherever it runs); close a command
+        line session (/exit typed into its tab); take an app's thread off the board (the app keeps it). No color, model
+        or compact: Codex has no way to set them from outside."""
         if host == "term":
-            return frozenset({"focus", "send", "new", "resume", "fork"})
+            return frozenset({"focus", "send", "new", "resume", "fork", "close", "rename"})
         if host == "app":
-            return frozenset({"focus", "send", "new", "resume"})
-        return frozenset({"resume"})
+            return frozenset({"focus", "send", "new", "resume", "leave", "rename"})
+        return frozenset({"resume", "rename"})
+
+    change_needs_tab = False  # CX-21: the name goes through Codex's app-server, not typed into a tab
+    reopens = False  # CX-21: the power switch cannot open a Codex session again yet: Close all leaves them alone
+
+    def change(self, sid, name=None, color=None, model=None, effort=None, compact=False):
+        """CX-21: the thread's name in Codex's own store (thread/name/set): its app and `codex resume` show it too."""
+        if not name:
+            return []
+        try:
+            connections.codex.call("thread/name/set", {"threadId": sid, "name": name})
+        except (connections.CodexError, OSError) as x:
+            raise i18n.UserError("codex_queue", why=str(x)[:200])
+        self._stale()  # the next look reads the new name
+        return []
+
+    def leave(self, sid):
+        """CX-21: an app's thread leaves the board until its next turn; Codex keeps it."""
+        now = time.time()
+        actions.update_state(lambda st: st.setdefault("codex_left", {}).__setitem__(sid, now))
+        self._stale()
+
+    def _stale(self):
+        with self._lock:
+            self._cache = (0.0,) + tuple(self._cache[1:])
 
     def in_app(self):
         """CX-9: new and resumed Codex sessions open in its desktop app (codex.open_in "app", the default), else in a tab."""

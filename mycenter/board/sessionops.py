@@ -236,7 +236,7 @@ def props(b):
     if lv and asked:
         for cap in sorted(asked):
             base.require(lv, cap)  # AG-3, CX-7
-    if lv and want and not lv.get("tty"):  # commands are typed into a terminal tab
+    if lv and want and not lv.get("tty") and agents.of(lv).change_needs_tab:  # commands are typed into a terminal tab
         raise i18n.UserError("no_terminal")
     if not lv:
         if name:  # archived session: keep the name locally, used on resume
