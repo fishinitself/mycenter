@@ -270,7 +270,7 @@ sessions tools (MCP) to ask it and to tell it, so two sessions do not do the sam
 
 MCP-1. The plugin brings the tools to every session; a session names no address and no token. The board knows which
        session asks: the Claude Code process the tool server runs under, looked up at each call (a `/clear` or a
-       resume changes the session in the same process). When the board does not answer, a tool says so in plain
+       resume changes the session in the same process); in Codex, the thread each call names (CX-17). When the board does not answer, a tool says so in plain
        words and the session goes on. The tools ask the user no permission (the plugin's own hook allows them): they
        read, or do what the user undoes on the board. The config tools that write (MCP-8) are the exception.
 MCP-2. **Who works on a key:** the live sessions other than the asking one that work on it (M-1, exactly as their
@@ -846,6 +846,10 @@ CX-15. Teams text never goes to Codex (TEAMS-7): an item of Teams (src "teams"; 
 CX-16. The consent to the Radar's model check (SEC-4) is given to one helper: a yes for Claude is not one for Codex,
       whose text goes to another vendor. When the `helper` setting names a helper not asked yet, the board asks again
       before the check sends it anything; the strip names that helper ({H}).
+CX-17. The board's tools work in Codex's sessions too (the plugin, CX-11). Codex runs one tool server for all its
+      threads, so no parent process tells the session: each call names its thread (`_meta`
+      `x-codex-turn-metadata.thread_id`), and the board takes it when it is a live Codex session on the board. So
+      `take_key` links the key to that thread's card and `who_works_on` leaves that thread out.
 
 ## Session cards
 
