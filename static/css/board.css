@@ -1717,3 +1717,6 @@ dialog button:disabled, dialog button:disabled:hover { opacity: .5; cursor: defa
 .op-card.op-me { border-color: var(--me); box-shadow: 0 0 0 1px var(--me) inset; }
 .op-card.op-me .op-now { color: var(--me); } .op-card.op-me .op-spin { animation: none; border-color: var(--me); }
 .op-card .op-go, .op-card .op-retry { align-self: flex-start; margin-top: 6px; }
+/* #286: an agent's own settings in a tab: a heading over a line, above the sections it holds */
+#sBody h4.s-h { margin: 18px 0 0; padding-top: 14px; border-top: 1px solid var(--line); font-size: 12px;
+  letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }

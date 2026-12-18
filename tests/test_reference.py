@@ -10,7 +10,7 @@ import home  # noqa: F401  (first: the test home, before mycenter reads it)
 from home import ROOT
 from mycenter.settings import config, confgate, reference
 
-TABS = {"general", "sources", "picker", "workspace", "calendar", "mail", "lists", "radar", "prs", "sessions", "json"}
+TABS = {"general", "appearance", "sources", "picker", "workspace", "calendar", "mail", "lists", "radar", "helper", "prs", "sessions", "json"}
 
 
 def code_text():

@@ -59,7 +59,7 @@
    ]
   },
   "auto_colors_exclude": {
-   "tab": "sessions",
+   "tab": "appearance",
    "readme": true
   },
   "autostart": {
@@ -121,7 +121,7 @@
    "readme": true
   },
   "codex.helper_model": {
-   "tab": "radar",
+   "tab": "helper",
    "label": "fCodexModel",
    "hint": "h_codexModel"
   },
@@ -145,7 +145,7 @@
    ]
   },
   "colors": {
-   "tab": "sessions",
+   "tab": "appearance",
    "readme": true
   },
   "configure_model": {
@@ -265,7 +265,7 @@
    "hint": "h_gtActions"
   },
   "helper": {
-   "tab": "radar",
+   "tab": "helper",
    "readme": true,
    "label": "fHelper",
    "hint": "h_helper",
@@ -415,13 +415,13 @@
    "hint": "h_user"
   },
   "key_prefixes": {
-   "tab": "general",
+   "tab": "workspace",
    "readme": true,
    "hint": "h_keyPrefixes",
    "label": "setKeyPrefixes"
   },
   "key_ignore": {
-   "tab": "general",
+   "tab": "workspace",
    "readme": true,
    "hint": "h_keyIgnore",
    "label": "setKeyIgnore"
@@ -819,12 +819,12 @@
    "label": "tab_radar"
   },
   "radar.check": {
-   "tab": "radar",
+   "tab": "helper",
    "label": "fRadarCheck",
    "hint": "h_radarCheck"
   },
   "radar.recaps": {
-   "tab": "radar",
+   "tab": "helper",
    "label": "fRadarRecaps",
    "hint": "h_radarRecaps"
   },
@@ -844,7 +844,7 @@
    "hint": "h_radarSuggest"
   },
   "radar.model": {
-   "tab": "radar",
+   "tab": "helper",
    "label": "fRadarModel",
    "hint": "h_radarModel"
   },
@@ -929,7 +929,7 @@
    "hint": "h_slackToken"
   },
   "tab_color": {
-   "tab": "sessions",
+   "tab": "appearance",
    "label": "sxTabColor",
    "part_of": "colors"
   },
@@ -978,7 +978,7 @@
    "hint": "h_tcUrl"
   },
   "theme": {
-   "tab": "general",
+   "tab": "appearance",
    "readme": true,
    "label": "setTheme",
    "values": [

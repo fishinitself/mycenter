@@ -1264,6 +1264,16 @@ try {
   const tabs = await ev("openSettings().then(() => SCHEMA.map(x => x.tab))", "open settings") || [];
   if (tabs.length < 5) errors.push("settings tabs: " + JSON.stringify(tabs));
   for (const tab of tabs) { await ev(`STAB = ${JSON.stringify(tab)}; drawSettings()`, "settings tab " + tab); await sleep(150); }
+  // CFG-29 (#286): the tabs in their order; General has no theme previews, Appearance has them and the colors; Helper
+  // has the helper, its checks and the usage; the agents' tab names each agent
+  const layout = await ev(`(() => { const of = tb => { STAB = tb; drawSettings(); const b = document.getElementById("sBody");
+      return {tp: b.querySelectorAll(".tp").length, dots: b.querySelectorAll(".sx-dot").length, usage: !!b.querySelector(".usage"),
+        h: [...b.querySelectorAll("h4.s-h")].map(x => x.textContent), prompt: !!b.querySelector(".sx-prompt"), where: !!b.querySelector(".sx-cards")}; };
+    const g = of("general"), a = of("appearance"), s = of("sessions"), h = of("helper"), r = of("radar");
+    return [SGROUPS.map(x => x[1].join(",")).join(" | "), g.tp === 0, a.tp > 0 && a.dots > 0 && !a.where, h.usage && !r.usage,
+      s.h.join(",") + (s.prompt && s.where && !s.dots ? "" : " parts?")].join(" ; "); })()`, "settings layout");
+  const wantLayout = "general,appearance,sources,sessions,workspace | radar,helper,mail,picker,calendar,lists,prs ; true ; true ; true ; Claude,Codex," + await ev(`t("sxPrompt")`, "prompt label");
+  if (layout !== wantLayout) errors.push("settings layout (CFG-29): " + layout);
   await ev("document.getElementById('dSettings').close()", "close settings");
   for (const th of await ev("THEMES", "themes") || []) { await ev(`applyTheme(${JSON.stringify(th)})`, "theme " + th); await sleep(100); }
   await ev('applyTheme("aurora")', "Aurora");
