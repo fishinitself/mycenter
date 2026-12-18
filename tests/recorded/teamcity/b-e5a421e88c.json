@@ -1,0 +1,75 @@
+{
+ "system": "teamcity",
+ "version": "2026.3 (build 268273)",
+ "use": "builds",
+ "request": "/app/rest/builds?locator=branch:(name:PAY-412-gateway-retries),defaultFilter:false,count:50&fields=build(id,number,status,state,buildTypeId,webUrl,branchName,defaultBranch,startDate,finishDate,statusText,buildType(name,projectName),triggered(type,user(username)),lastChanges(change(username,user(username))))",
+ "answer": {
+  "build": [
+   {
+    "id": 13,
+    "buildTypeId": "Acme_Payments_20Integrationtests",
+    "number": "1",
+    "status": "SUCCESS",
+    "state": "running",
+    "branchName": "PAY-412-gateway-retries",
+    "defaultBranch": false,
+    "webUrl": "http://localhost:8111/buildConfiguration/Acme_Payments_20Integrationtests/13",
+    "statusText": "Step 1/1",
+    "buildType": {
+     "name": "[2.0] Integration tests",
+     "projectName": "Acme / Payments"
+    },
+    "startDate": "20261214T114110+0000",
+    "triggered": {
+     "type": "user",
+     "user": {
+      "username": ""
+     }
+    },
+    "lastChanges": {
+     "change": [
+      {
+       "username": "you",
+       "user": {
+        "username": "you"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "id": 12,
+    "buildTypeId": "Acme_Payments_10CompileUT",
+    "number": "4",
+    "status": "SUCCESS",
+    "state": "finished",
+    "branchName": "PAY-412-gateway-retries",
+    "defaultBranch": false,
+    "webUrl": "http://localhost:8111/buildConfiguration/Acme_Payments_10CompileUT/12",
+    "statusText": "Success",
+    "buildType": {
+     "name": "[1.0] Compile & UT",
+     "projectName": "Acme / Payments"
+    },
+    "startDate": "20261214T114059+0000",
+    "finishDate": "20261214T114110+0000",
+    "triggered": {
+     "type": "snapshotDependency",
+     "user": {
+      "username": ""
+     }
+    },
+    "lastChanges": {
+     "change": [
+      {
+       "username": "you",
+       "user": {
+        "username": "you"
+       }
+      }
+     ]
+    }
+   }
+  ]
+ }
+}

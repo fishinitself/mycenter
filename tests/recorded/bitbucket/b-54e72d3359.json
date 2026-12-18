@@ -1,0 +1,11 @@
+{
+ "system": "bitbucket",
+ "request": "/rest/api/1.0/application-properties",
+ "answer": {
+  "version": "8.19.28",
+  "buildNumber": "8019028",
+  "buildDate": "1770474012811",
+  "displayName": "Bitbucket"
+ },
+ "version": "8.19.28"
+}

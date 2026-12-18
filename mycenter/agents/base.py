@@ -1,0 +1,111 @@
+"""AG-2, AG-3 (#261): what every agent gives the board. Three things are kept apart: the agent (Claude, Codex) that does
+the work, its host (a terminal tab, its desktop app, the board's own server) and the helper model that writes recaps,
+checks and hand-offs (services/connections.helper). What an agent can do depends on its host: the board offers an
+action only where the session's agent and host can do it (CAPABILITIES)."""
+import abc
+
+# AG-3: the actions the board may offer for a session
+CAPABILITIES = frozenset({
+    "focus",       # bring the session forward (its tab, its app)
+    "new",         # start a new session
+    "resume",      # open a closed session again
+    "fork",        # a new session from a session's conversation
+    "send",        # give a live session a text (typed when it is idle, or queued by the agent itself)
+    "send_later",  # the text waits for the end of the session's turn (a desktop app's hook)
+    "close",       # end the session (close its tab)
+    "leave",       # take it off the board, the agent keeps it (a desktop app's session)
+    "rename",      # name the session
+    "color",       # color the session
+    "compact",     # compact its conversation
+    "model",       # change its model and effort
+})
+
+
+PLACES = ("app", "iterm", "terminal", "tmux")  # AG-6 (#299): where an agent's new sessions can open: its app or a terminal
+
+
+class Agent(abc.ABC):
+    name = ""   # the id the board stores ("claude")
+    label = ""  # its name on the page ("Claude")
+    places = PLACES  # AG-6: where its sessions can open; the terminals are the board's drivers, alike for every agent
+
+    def open_in(self):
+        """AG-6: where its new and resumed sessions open (one of `places`): its own setting."""
+        return "iterm"
+
+    def app_installed(self):
+        """AG-6: its desktop app is on this machine."""
+        return False
+
+    @abc.abstractmethod
+    def live_sessions(self, index):
+        """The agent's live sessions, as the board shows them: {entry, pid, tty, host, status, ...}."""
+
+    @abc.abstractmethod
+    def capabilities(self, host):
+        """AG-3: the actions (CAPABILITIES) a session of this agent on that host allows."""
+
+    @abc.abstractmethod
+    def launch(self, cwd, name=None, prompt=None, resume=None, fork=False, session_id=None, model=None, effort=None, color=None):
+        """Start a session (or resume / fork one); its id, or None when the host does not tell it (a desktop app)."""
+
+    @abc.abstractmethod
+    def send(self, sid, texts):
+        """Give a live session texts, one after the other, when it can take them."""
+
+    change_needs_tab = True  # its changes are typed into the session's terminal tab
+    reopens = True  # the power switch can open its sessions again (they are in the board's archive)
+
+    def change(self, sid, name=None, color=None, model=None, effort=None, compact=False):
+        """AG-3, AG-4: rename, color, set the model or effort, compact a live session, in the agent's own way; the
+        list of what was asked of it."""
+        return []
+
+    def focus(self, session):
+        """Bring a live session forward: its terminal tab; "ok", or "notfound"."""
+        from ..sessions import actions
+        return actions.focus(session["tty"]) if session.get("tty") else "notfound"
+
+    def in_app(self):
+        """New and resumed sessions open in the agent's desktop app, not a terminal tab."""
+        return self.open_in() == "app"
+
+    def wait_open(self, sid, since, timeout=20):
+        """The desktop app shows the session (opened by a link at `since`): True, or False after timeout."""
+        return True
+
+    def leave(self, sid):
+        """Take a desktop app's session off the board; the app keeps it."""
+
+    def helper(self):
+        """CX-13: the helper model that may read this agent's conversations (recaps, close notes): its own vendor's;
+        None when there is none."""
+        return None
+
+    @property
+    def helper_reads(self):
+        """AG-2: its conversations may go to a helper model: its own (CX-13)."""
+        return self.helper() is not None
+
+    def tail(self, path, chars):
+        """The end of a session's conversation as text for the helper (recaps); "" when unreadable."""
+        return ""
+
+    def transcript(self, session, index):
+        """The file of a live session's conversation; None when unknown."""
+        return (session.get("entry") or {}).get("path")
+
+    def plugin_root(self):
+        """CX-12: the folder of the board's plugin as this agent installed it (its skills, its tools, its config
+        guard); None when it is not installed."""
+        return None
+
+    def setup_ready(self):
+        """CX-12: the board's setup sessions may go to this agent: its plugin is installed and the guard that keeps the
+        config's passwords from the session runs there."""
+        return self.setup_missing() is None
+
+    def setup_missing(self):
+        """CX-12 (#303): what keeps the board's setup sessions from this agent: "off", "no_plugin" (the board's plugin
+        is not installed in it), "no_guard" (its config guard does not run there yet); None when nothing does."""
+        return "no_plugin"

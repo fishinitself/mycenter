@@ -1,0 +1,116 @@
+// The demo board in a real browser. DEMO-3: a Radar row handed over goes to its session, which takes it and works.
+// CX-22 (#301): Codex there: its cards, its menu by what it can do, a name and a text that go through Codex (its
+// stand-in answers as the real one), and Codex turned off.
+// The page in a real browser: the server in an empty home, the board loaded in headless Chrome, then every view,
+// every Settings tab, every theme and the task picker. Any uncaught JS error or console error fails the run.
+// Run: node tests/browser_smoke.mjs   (Node 22+; Chrome from $CHROME, else the usual install paths; no Chrome: skipped)
+import { spawn } from "node:child_process";
+import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { createServer } from "node:net";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
+const CHROMES = [process.env.CHROME, "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome", "/usr/bin/google-chrome",
+  "/usr/bin/google-chrome-stable", "/usr/bin/chromium", "/usr/bin/chromium-browser",
+  "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe", "C:\\Program Files (x86)\\Google\\Chrome\\Application\\chrome.exe"];
+const chrome = CHROMES.find(p => p && existsSync(p));
+if (!chrome) { console.log("skipped: no Chrome found (set $CHROME)"); process.exit(0); }
+
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const freePort = () => new Promise(r => { const s = createServer().listen(0, "127.0.0.1", () => { const p = s.address().port; s.close(() => r(p)); }); });
+const home = mkdtempSync(join(tmpdir(), "mycenter-codex-"));
+const port = await freePort();
+let cdp = await freePort();
+while (cdp === port + 1) cdp = await freePort();  // the demo takes the next port for its sources (DEMO-6)
+const env = {...process.env, HOME: home, USERPROFILE: home};
+for (const k of Object.keys(env)) if (k.startsWith("CLAUDE") || k.startsWith("CODEX")) delete env[k];
+const py = process.platform === "win32" ? "python" : "python3";
+// the demo board (DEMO-13): its Codex is a stand-in that answers as the real one (#301), its threads in its own world
+const server = spawn(py, [join(ROOT, "bin", "demo.py"), "--port", String(port), "--dir", join(home, "world")], {cwd: ROOT, env, stdio: ["ignore", "pipe", "pipe"], detached: true});
+let serverLog = ""; server.stdout.on("data", d => serverLog += d); server.stderr.on("data", d => serverLog += d);
+const browser = spawn(chrome, ["--headless=new", "--no-sandbox", "--disable-gpu", `--remote-debugging-port=${cdp}`,
+  `--user-data-dir=${mkdtempSync(join(tmpdir(), "mycenter-chrome-"))}`, "about:blank"], {stdio: "ignore"});
+
+const errors = [];
+let code = 1;
+try {
+  for (let i = 0; i < 600; i++) {  // the demo answers once its world is built and indexed (503 until then)
+    try { if ((await fetch(`http://127.0.0.1:${port}/api/config`)).ok) break; } catch (_) {}
+    await sleep(100);
+  }
+  let ws;
+  for (let i = 0; i < 600 && !ws; i++) {  // Chrome may take a while to start on a busy CI machine
+    await sleep(100);
+    try { ws = (await (await fetch(`http://127.0.0.1:${cdp}/json`)).json()).find(x => x.type === "page")?.webSocketDebuggerUrl; } catch (_) {}
+  }
+  if (!ws) throw new Error("Chrome did not start");
+  const sock = new WebSocket(ws); await new Promise((r, j) => { sock.onopen = r; sock.onerror = j; });
+  let id = 0; const pend = new Map();
+  sock.onmessage = m => {
+    const d = JSON.parse(m.data);
+    if (pend.has(d.id)) { pend.get(d.id)(d); pend.delete(d.id); return; }
+    if (d.method === "Runtime.exceptionThrown") errors.push("exception: " + (d.params.exceptionDetails.exception?.description || d.params.exceptionDetails.text));
+    if (d.method === "Runtime.consoleAPICalled" && d.params.type === "error") errors.push("console.error: " + d.params.args.map(a => a.value ?? a.description).join(" "));
+    if (d.method === "Log.entryAdded" && d.params.entry.level === "error" && !/favicon/.test(d.params.entry.url || "")) errors.push("log: " + d.params.entry.text + " " + (d.params.entry.url || ""));
+  };
+  const cmd = (method, params = {}) => new Promise(r => { const i = ++id; pend.set(i, r); sock.send(JSON.stringify({id: i, method, params})); });
+  const ev = async (expr, what) => {
+    const r = await cmd("Runtime.evaluate", {expression: expr, awaitPromise: true, returnByValue: true});
+    if (r.result?.exceptionDetails) errors.push(what + ": " + (r.result.exceptionDetails.exception?.description || r.result.exceptionDetails.text));
+    return r.result?.result?.value;
+  };
+  await cmd("Runtime.enable"); await cmd("Log.enable");
+  await cmd("Emulation.setDeviceMetricsOverride", {width: 1400, height: 900, deviceScaleFactor: 1, mobile: false});
+  await cmd("Page.navigate", {url: `http://127.0.0.1:${port}/`});
+  const codex = () => ev(`(LAST && LAST.live || []).filter(s => s.agent === "codex").map(s => s.entry.id + "|" + s.host + "|" + s.status + "|" + (s.name || "")).sort().join(" ; ")`, "codex cards");
+  let cards = "";
+  for (let i = 0; i < 60 && !cards; i++) { await sleep(500); cards = await codex(); }
+  const FLAKY = "01a2c0de-0000-7000-8000-000000000101", HTTP = "01a2c0de-0000-7000-8000-000000000102";
+  // CX-2, CX-5, DEMO-13: the scenario's two Codex threads are cards: the app's, one done, one working
+  const want = `${FLAKY}|app|idle|Flaky checkout test ; ${HTTP}|app|busy|Upgrade the HTTP client`;
+  if (cards !== want) errors.push("codex cards (CX-2): " + cards);
+  // AG-3, CX-7: the card's menu is what Codex can do in its app: open, reply, rename, take off the board; no color,
+  // no model or compact (the properties)
+  const menu = await ev(`(() => { const s = LAST.live.find(x => x.entry.id === "${FLAKY}"), b = document.createElement("button"); document.body.append(b);
+      cardMenu(s, b); const m = document.querySelector(".cm-menu"), items = [...m.querySelectorAll(".cm-item, .cm-pick")].map(x => x.firstChild.textContent);
+      const r = [items.includes(t("cmOpen", "Codex")), items.includes(t("cmReply", "Codex")), items.includes(t("cmRenamePick")), items.includes(t("cmClose")),
+        !m.querySelector(".cm-colors"), !items.includes(t("cmProps"))].join(); closeChipMenu(); b.remove(); return r; })()`, "codex menu");
+  if (menu !== "true,true,true,true,true,true") errors.push("codex card menu (CX-7): " + menu);
+  // CX-21: a name given on the board goes to Codex's own store and comes back from it
+  await ev(`api("/api/props", {sid: "${FLAKY}", name: "Checkout race"})`, "rename");
+  let named = "";
+  for (let i = 0; i < 40 && !named.includes("Checkout race"); i++) { await sleep(500); await ev("refresh()", "refresh"); named = await codex(); }
+  if (!named.includes(`${FLAKY}|app|idle|Checkout race`)) errors.push("codex rename (CX-21): " + named);
+  // CX-8: Ask into a Codex session goes through Codex's queue: the app runs it, a turn starts, the card works
+  const asked = await ev(`api("/api/reply", {sid: "${FLAKY}", text: "Open the PR"}).then(r => r.result || "ok", x => "error: " + x.message)`, "ask");
+  let busy = "";
+  for (let i = 0; i < 40 && !busy.includes(`${FLAKY}|app|busy`); i++) { await sleep(500); await ev("refresh()", "refresh"); busy = await codex(); }
+  if (!busy.includes(`${FLAKY}|app|busy`)) errors.push("ask into codex (CX-8): " + asked + " ; " + busy);
+  const said = await ev(`(LAST.live.find(x => x.entry.id === "${FLAKY}") || {entry: {}}).entry.last_prompt`, "asked text");
+  if (said !== "Open the PR") errors.push("ask into codex (CX-8), the card's last prompt: " + said);
+  // DEMO-3, W-1: "Hand over" on a Radar row gives its session the task; the session takes it and works
+  const handed = await ev(`(() => { const row = [...document.querySelectorAll("#lNeeds .rs-row")].find(r => (r.querySelector(".pk-key") || {}).textContent === "PAY-405" && /Idempotency/.test(r.textContent));
+      if (!row) return "no row"; row.dispatchEvent(new MouseEvent("mouseenter"));
+      const b = [...row.querySelectorAll(".rs-hover button")].find(x => x.textContent === t("rsHand")); if (!b) return "no button"; b.click(); return "ok"; })()`, "hand over");
+  const pay = () => ev(`(() => { const s = LAST.live.find(x => /^PAY-405/.test(x.name || "")); return s ? s.status + "|" + (s.entry.last_prompt || "").slice(0, 40) : "none"; })()`, "PAY-405");
+  let took = "";
+  for (let i = 0; i < 40 && !took.startsWith("busy|"); i++) { await sleep(500); await ev("refresh()", "refresh"); took = await pay(); }
+  if (handed !== "ok" || !took.startsWith("busy|") || /double click on Refund/.test(took)) errors.push("hand over (DEMO-3): " + handed + " ; " + took);
+  // CX-1: Codex turned off in Settings: its cards go
+  await ev(`(async () => { await openSettings("sessions"); setP(SWORK, "codex.on", false); await saveSettings(); if ($("dSettings").open) await saveSettings(); })()`, "codex off");
+  let off = "x";
+  for (let i = 0; i < 40 && off; i++) { await sleep(500); await ev("refresh()", "refresh"); off = await codex(); }
+  if (off) errors.push("codex off (CX-1): its cards stay: " + off);
+  code = errors.length ? 1 : 0;
+} catch (x) {
+  errors.push("crashed: " + (x.stack || x));
+} finally {
+  browser.kill();
+  try { process.kill(-server.pid, "SIGTERM"); } catch (_) { server.kill(); }
+  await sleep(500);
+  rmSync(home, {recursive: true, force: true});
+}
+console.log(errors.length ? "the demo board: " + errors.length + " error(s)\n" + errors.join("\n") + (errors.length ? "\n--- demo log ---\n" + serverLog.slice(-3000) : "") : "the demo board (hand over; Codex: cards, menu, rename, ask, off): no errors");
+process.exit(errors.length ? 1 : code);

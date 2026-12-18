@@ -1,0 +1,91 @@
+{
+ "system": "github",
+ "args": [
+  "api",
+  "graphql",
+  "-f",
+  "query=query($q:String!, $n:Int!){ search(query:$q, type:ISSUE, first:$n){ nodes{ ... on Issue { __typename number title url updatedAt createdAt state author{login} repository{nameWithOwner name} labels(first:3){ nodes{ name } } assignees(first:10){ nodes{ login } } comments(last:5){ totalCount nodes{ author{login} body createdAt url } } } ... on PullRequest { __typename number title url updatedAt createdAt state author{login} repository{nameWithOwner name} labels(first:3){ nodes{ name } } assignees(first:10){ nodes{ login } } comments(last:5){ totalCount nodes{ author{login} body createdAt url } } } } } }",
+  "-f",
+  "q=repo:acme/payments-sdk is:open sort:updated-desc",
+  "-F",
+  "n=30"
+ ],
+ "answer": {
+  "data": {
+   "search": {
+    "nodes": [
+     {
+      "__typename": "Issue",
+      "number": 2,
+      "title": "SDK: document the retry policy",
+      "url": "https://github.com/acme/payments-sdk/issues/2",
+      "updatedAt": "2026-12-15T06:27:03Z",
+      "createdAt": "2026-12-15T06:27:01Z",
+      "state": "OPEN",
+      "author": {
+       "login": "you"
+      },
+      "repository": {
+       "nameWithOwner": "acme/payments-sdk",
+       "name": "payments-sdk"
+      },
+      "labels": {
+       "nodes": []
+      },
+      "assignees": {
+       "nodes": []
+      },
+      "comments": {
+       "totalCount": 1,
+       "nodes": [
+        {
+         "author": {
+          "login": "you"
+         },
+         "body": "@you could you write it down before the release?",
+         "createdAt": "2026-12-15T06:27:03Z",
+         "url": "https://github.com/acme/payments-sdk/issues/2#issuecomment-7725908835"
+        }
+       ]
+      }
+     },
+     {
+      "__typename": "PullRequest",
+      "number": 1,
+      "title": "Release 3.2: retries in the SDK",
+      "url": "https://github.com/acme/payments-sdk/pull/1",
+      "updatedAt": "2026-12-15T06:26:53Z",
+      "createdAt": "2026-12-15T06:26:35Z",
+      "state": "OPEN",
+      "author": {
+       "login": "you"
+      },
+      "repository": {
+       "nameWithOwner": "acme/payments-sdk",
+       "name": "payments-sdk"
+      },
+      "labels": {
+       "nodes": []
+      },
+      "assignees": {
+       "nodes": []
+      },
+      "comments": {
+       "totalCount": 1,
+       "nodes": [
+        {
+         "author": {
+          "login": "you"
+         },
+         "body": "The integration tests fail on 3.12: looking at it.",
+         "createdAt": "2026-12-15T06:26:37Z",
+         "url": "https://github.com/acme/payments-sdk/pull/1#issuecomment-7725900160"
+        }
+       ]
+      }
+     }
+    ]
+   }
+  }
+ }
+}

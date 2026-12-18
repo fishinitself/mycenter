@@ -3,7 +3,7 @@ import json, os, re, shlex, subprocess, sys, threading, time, urllib.parse, urll
 
 from ..settings import config as cfgmod
 from ..settings import i18n
-from . import ops, terminals
+from . import appstore, starting, ops, terminals
 from ..services import connections
 from ..settings.i18n import UserError
 from .core import DATA, config
@@ -22,7 +22,7 @@ def load_state():
 
 def save_state(st):
     tmp = STATE_PATH + ".tmp"
-    with open(tmp, "w") as f:
+    with cfgmod.private_open(tmp) as f:
         json.dump(st, f, ensure_ascii=False, indent=1)
     os.replace(tmp, STATE_PATH)
 
@@ -414,9 +414,10 @@ def send_exit(tty, stop_background=False):
     return r
 
 
-def new_tab(command):
-    """A new terminal tab running the command line, in the terminal open_in names (iTerm2 when it names none)."""
-    return terminals.DRIVERS.get(config().get("open_in"), terminals.DEFAULT).new_tab(command)
+def new_tab(command, where=None):
+    """A new terminal tab running the command line, in the terminal `where` names (an agent's own choice, AG-6), else
+    the one open_in names; iTerm2 when it names none."""
+    return terminals.DRIVERS.get(where or config().get("open_in"), terminals.DEFAULT).new_tab(command)
 
 
 def projects():
@@ -456,9 +457,9 @@ def app_new(cwd, prompt=None):
     if prompt:
         if len(prompt) > APP_PROMPT_MAX:
             pdir = os.path.join(DATA, "prompts")
-            os.makedirs(pdir, exist_ok=True)
+            cfgmod.private_dir(pdir)
             pf = os.path.join(pdir, "app-" + uuid.uuid4().hex[:12] + ".md")
-            with open(pf, "w") as f:
+            with cfgmod.private_open(pf) as f:
                 f.write(prompt)
             prompt = i18n.text("app_prompt_file", config().get("language") or "en", path=pf)
         q["q"] = prompt
@@ -536,12 +537,15 @@ def _launch(cwd, name, prompt, resume, fork, session_id, model, effort, color):
     if in_app():
         if fork:
             raise UserError("fork_in_app")
+        sent = time.time()
         if resume:
+            appstore.mark(resume, sent)  # S-20: the board's session in the app from now (forgotten if the app never has it)
             app_resume(resume)
         else:
             # without any text the app stops after its workspace-trust question; /rename also names the session
             name = " ".join((name or "").split()) or os.path.basename(cwd.rstrip(os.sep)) or cwd
             app_new(cwd, prompt or "/rename " + name)
+            threading.Thread(target=lambda: appstore.mark(appstore.wait_new(cwd, sent)), daemon=True).start()  # S-20
         return None
     cmd = ["claude"]
     if resume:
@@ -561,11 +565,13 @@ def _launch(cwd, name, prompt, resume, fork, session_id, model, effort, color):
     line = "cd " + shlex.quote(cwd) + " && " + " ".join(shlex.quote(c) for c in cmd)
     if prompt:
         pdir = os.path.join(DATA, "prompts")
-        os.makedirs(pdir, exist_ok=True)
+        cfgmod.private_dir(pdir)
         pf = os.path.join(pdir, (session_id or resume) + ".md")
-        with open(pf, "w") as f:
+        with cfgmod.private_open(pf) as f:
             f.write(prompt)
         line += ' "$(cat ' + shlex.quote(pf) + ')"'
+    if (session_id or resume) and not fork and os.name != "nt":  # a POSIX shell only
+        line = starting.prefix(session_id or resume) + line  # S-21: the board can read the tab while it starts
     new_tab(line)
     if color and session_id and not resume:
         queue_commands(session_id, ["/color " + color])  # no CLI flag for it: applied once the session is idle

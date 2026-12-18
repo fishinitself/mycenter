@@ -1,9 +1,11 @@
 """What the page shows: the state, pull requests, mail, lists, tasks, the archive, the calendar."""
+from .. import agents
 import re, time
-from ..sessions import actions, core, fit, links
+from ..sessions import actions, core, fit, links, starting
 from ..rules import attention, find, turn
 from ..sources import mail, meetings, prs, tasks, titles
 from ..settings import confgate
+from ..services import modelgate
 from . import base, checks, configure, radar, recaps, repos
 
 
@@ -32,7 +34,7 @@ def mail_view():
         board, checked = m["group"] == "me" and not m.get("read"), None
         if board:  # RAD-4, MAIL-2: a person's mail to me: the model says whether it asks something of me
             checked = checks.verdict("m:" + m["id"], "", {"kind": "mail", "from": f"{m.get('from') or ''} <{m.get('addr') or ''}>",
-                                                         "title": m.get("subject"), "text": m.get("preview")})
+                                                         "title": m.get("subject"), "text": m.get("preview"), "src": "mail"})
             board = checked is None or checked["wants"]
         out.append({**m, "card_of": turn.card_of(m, turn.carries(m)), "needs_me": turn.needs_me(m, board), "checked": checked})
     dis = _dismissed()
@@ -56,18 +58,51 @@ def work_context(n=15):
 def feed_out(name, snap):
     """A feed as the page gets it: the lists' items with the sessions of their key, every item with what a rule for all
     lists does with it, the live session whose card shows it and whether it waits for me (the rules editor's draft goes the same way)."""
-    snap = lists_view(snap) if name == "lists" else snap
+    snap = lists_view(snap) if name == "lists" else builds_view(snap) if name == "builds" else snap
     items = attention.annotate(name, snap["items"])
     out = []
     for it in items:
-        board, checked = bool(it.get("urgent")), None
+        board, checked = bool(it.get("urgent")) and not it.get("in_pr"), None  # CI-9: a PR's check is in the PR's row
         if board and not it.get("opens"):  # RAD-4: a conversation's last word to me: the model says whether it asks something
             checked = checks.verdict(f"f:{name}:{it['id']}", it.get("sig"), {"kind": f"{it.get('src') or name} comment",
-                                     "from": it.get("who"), "title": f"{it.get('key') or ''} {it.get('title') or ''}".strip(), "text": it.get("sub")})
+                                     "from": it.get("who"), "title": f"{it.get('key') or ''} {it.get('title') or ''}".strip(), "text": it.get("sub"),
+                                     "src": it.get("src") or name})  # CX-15: a Teams feed's items say so
             board = checked is None or checked["wants"]
         out.append({**it, "card_of": turn.card_of(it, turn.carries(it)), "needs_me": turn.needs_me(it, board), "checked": checked})
     dis = _dismissed()
     return {**snap, "items": [{**it, "seen": _seen(f"f:{name}:{it['id']}", it.get("sig"), it.get("alt"), dis)} for it in out]}
+
+
+def builds_view(snap):
+    """CI-8, RAD-7: a build's sessions are those on its branch (and those of the issue key in the branch's name), so a
+    live one that works on it carries it in its card ("In work")."""
+    if not snap["items"]:
+        return snap
+    entries, live = fit.known(base.INDEX)
+    linked = base.linked_keys(actions.load_state())
+    open_prs = prs.snapshot()["mine"]  # CI-9: my pull requests on the board, whose checks these builds may be
+    out = []
+    for it in snap["items"]:
+        # a shared branch (main) is everybody's: a session on it does not work on its build
+        br, key = (None if (it.get("why") or {}).get("shared") else it.get("branch")), it.get("key")
+        strong, _ = fit.split(entries, live, lambda e, lv: bool(br and e.branch == br) or bool(key and key in linked.get(e.id, [])),
+                              lambda e, lv: False)
+        out.append({**it, "sessions": strong[:3], "in_pr": pr_of(it, open_prs)})
+    return {**snap, "items": out}
+
+
+def pr_of(it, open_prs):
+    """CI-9: the key of my pull request whose check the build is: the same branch, and the same repository when the CI
+    has one (GitHub Actions: its project). A build that waits for my decision keeps its own row (the PR's has no Approve)."""
+    if it.get("state") == "decide" or not it.get("branch"):
+        return None
+    for pr in open_prs:
+        if pr.get("branch") != it["branch"]:
+            continue
+        if it.get("src") in ("github", "gitlab") and it.get("where") and it["where"] != f"{pr.get('project')}/{pr.get('repo')}":
+            continue
+        return pr["key"]
+    return None
 
 
 def lists_view(snap, every=True):
@@ -171,11 +206,14 @@ def state():
     links_by_sid, snooze, pend = base.linked_keys(st), st.get("snooze", {}), st.get("pending", {})
     hidden = st.get("hidden_refs", {})
     live, now, ended = [], time.time(), []
-    all_live = core.live_sessions(base.INDEX)
+    all_live = agents.live_sessions(base.INDEX)
     by_url = _prs_by_url()
     for s in all_live:
         lane, label = core.classify(s)
-        ended.append((s, lane == "busy"))  # REC-2: a session is recapped when its turn has ended
+        if s.get("agent", "claude") != "claude":  # AG-1: the page words the status with the agent's name
+            label = {**label, "agent": s["agent"]}
+        if agents.of(s).helper_reads:  # AG-2: another agent's conversation does not go to the helper model
+            ended.append((s, lane == "busy"))  # REC-2: a session is recapped when its turn has ended
         e = s["entry"]
         sid = e.get("id")
         sz = live_snooze(snooze.get(sid), e, now)
@@ -184,7 +222,8 @@ def state():
         cwd = e.get("cwd") or s["registry_cwd"]
         lk, mine = links.get(cwd, e.get("branch")), links_by_sid.get(sid, [])
         own = fit.own_sessions(sid, list(dict.fromkeys(mine + (e.get("keys") or []))), st, all_live, base.INDEX)
-        live.append({**s, "lane": lane, "label": label, "short": base._short(cwd), "links": lk, "quiet": fit.quiet(e.get("last_ts")),
+        live.append({**s, "caps": sorted(agents.of(s).capabilities(s.get("host"))),  # AG-3: what the page may offer
+                     "lane": lane, "label": label, "short": base._short(cwd), "links": lk, "quiet": fit.quiet(e.get("last_ts")),
                      "linked": mine, "snooze": sz, "pending": pend.get(sid, []), "stranded": st.get("stranded", {}).get(sid, []),
                      "config": configure.is_config_session(e, st),
                      "tree": _titled(fit.tree(fit.roles(sid, list(dict.fromkeys((e.get("wrote") or []) + (e.get("keys") or []))), mine, hidden.get(sid, []), own,
@@ -197,6 +236,8 @@ def state():
     ch = confgate.scrub(ch) if ch and ch["who"] == "claude" and now - ch["ts"] < 86400 else None
     from mycenter.board import update
     return {"live": live, "now": now, "front": actions.front(), "update": update.info(), "power": st.get("power_off"), "power_on": st.get("power_on"), "cfg_change": ch, "cfg_version": confgate.mtime_version(), "cfg_problems": confgate.problems(),
+            "check_ask": checks.asking(), "model_wait": modelgate.status(),  # SEC-15
+            "starting": starting.waiting({x["entry"]["id"] for x in all_live}),  # S-21
             "dismissed": {k: v.get("sig", "") for k, v in (st.get("dismissed") or {}).items()},
             "radar": radar.refs(radar.now_top(st.get("dismissed") or {})), "recaps": recaps.items(all_live)}
 
@@ -247,7 +288,7 @@ def archive(q, live_ids, limit=100, live=None, offset=0, counted=None):
 
 def archive_view(q, offset=0, limit=100):
     """The archive: past sessions, searched by q, without the live ones: a page of them and how many there are."""
-    live = core.live_sessions(base.INDEX)
+    live = agents.live_sessions(base.INDEX)
     counted: dict = {}
     items = archive(q, {s["entry"].get("id") for s in live}, limit=limit, live=live, offset=offset, counted=counted)
     return {"items": items, "total": counted["total"], "offset": offset}
@@ -260,9 +301,8 @@ def calendar_view():
 
 def issue_view(key):
     """A Jira issue for the new-session dialog, with the notes of its past sessions and where its work would go."""
-    issue = actions.jira_issue(key)
-    issue["notes"] = base.task_notes(issue["key"])
-    issue["where"] = repos.where(issue)
+    issue, w = repos.issue_where(key, fresh=True)  # SPD-3: kept for Create
+    issue = {**issue, "notes": base.task_notes(issue["key"]), "where": w}
     snap = prs.snapshot()  # S-9: the pull requests of the issue, offered to work on in the same session
     issue["related"] = [{"key": p["key"], "title": f"{p['repo']}#{p['id']} {p['title']}", "url": p["url"]}
                         for p in snap["mine"] + snap["reviews"] if issue["key"] in (p.get("keys") or [])]

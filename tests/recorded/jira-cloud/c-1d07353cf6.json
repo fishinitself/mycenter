@@ -1,0 +1,29 @@
+{
+ "system": "jira-cloud",
+ "request": "/rest/api/2/myself",
+ "answer": {
+  "self": "https://acme.atlassian.net/rest/api/2/user?accountId=557058:00000000-0000-4000-8000-000000000001",
+  "accountId": "557058:00000000-0000-4000-8000-000000000001",
+  "accountType": "atlassian",
+  "emailAddress": "you@acme.example",
+  "avatarUrls": {
+   "48x48": "https://acme.atlassian.net/avatar",
+   "24x24": "https://acme.atlassian.net/avatar",
+   "16x16": "https://acme.atlassian.net/avatar",
+   "32x32": "https://acme.atlassian.net/avatar"
+  },
+  "displayName": "You",
+  "active": true,
+  "timeZone": "UTC",
+  "locale": "en_US",
+  "groups": {
+   "size": 6,
+   "items": []
+  },
+  "applicationRoles": {
+   "size": 1,
+   "items": []
+  },
+  "expand": "groups,applicationRoles"
+ }
+}

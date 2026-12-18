@@ -1,0 +1,14 @@
+{
+ "system": "slack",
+ "source": "https://docs.slack.dev/reference/methods/auth.test",
+ "note": "The keys and types of the method's success answer as its reference page shows them (the messages' keys of history and replies together); the values are made up.",
+ "request": "auth.test",
+ "answer": {
+  "ok": true,
+  "url": "http://localhost/slack/",
+  "team": "Acme",
+  "user": "you",
+  "team_id": "T0ACME",
+  "user_id": "U0YOU"
+ }
+}

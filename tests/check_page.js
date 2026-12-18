@@ -392,7 +392,7 @@ const fail = msg => { console.error(msg); process.exit(1); };
   const u = fs.readFileSync(path.join(STATIC, "js", "util.js"), "utf8");
   const fn = name => { const i = u.indexOf("function " + name + "("); let d = 0, j = u.indexOf("{", i);
     for (; j < u.length; j++) { if (u[j] === "{") d++; else if (u[j] === "}" && --d === 0) break; } return u.slice(i, j + 1); };
-  const {carriedTree} = new Function(fn("carriedTree") + "; return {carriedTree};")();
+  const {carriedTree} = new Function(fn("prRef") + fn("carriedTree") + "; return {carriedTree};")();
   const s = {tree: {roots: [{kind: "task", ref: "ABC-1", role: "own", children: [{kind: "pr", ref: "https://github.com/o/r/pull/1", role: "own", children: []}]}],
                     groups: {owned: [], mention: [{kind: "task", ref: "ABC-2", role: "mention", children: []}], hidden: []}},
     prs: [{url: "https://github.com/o/r/pull/1", repo: "r", id: 1, needs_me: true, reasons: []}, {url: "https://github.com/o/r/pull/2", repo: "r", id: 2, title: "Two", reasons: []}],
@@ -448,7 +448,7 @@ if (unknown.length) { console.error("Settings fields with no entry in mycenter/s
   const FRAGMENTS = new Set([
     "checkNow", "checkNever", "checkFailed",
     // S-19: after a session's name in the switch-on bar
-    "powerOnWaiting", "powerOnGone", "powerOnErr", "powerOnFailed",
+    "powerOnWaiting", "powerOnGone", "powerOnApp", "powerOnErr", "powerOnFailed",
     // RAD-19: after a source's name in the ↻'s tip
   "plFiles", "wsExNoBranch",
   "ago", "appNeeds", "builds", "byDefault", "calAnswer", "calNow", "calOrg", "ccCtxCheck", "ccCtxErr", "ccCtxField",
@@ -468,5 +468,59 @@ if (unknown.length) { console.error("Settings fields with no entry in mycenter/s
     bad.push(`${l}.${k} = ${v.slice(0, 40)}`);
   }
   if (bad.length) fail("UI texts start lower case (capitalize, or list a glued fragment in FRAGMENTS):\n  " + bad.join("\n  "));
+}
+// SEC-4, #217: the model check's consent asks one short question; what is sent is behind its link
+for (const lang of langs) {
+  const words = (I18N[lang].csAsk || "").split(/\s+/).filter(Boolean).length;
+  if (words > 25) fail(`the consent question (csAsk) in ${lang} has ${words} words: at most 25, the details go in csWhat`);
+  if (!I18N[lang].csMore || !/800/.test(I18N[lang].csWhat || "")) fail(`the consent's details (csMore, csWhat with what is sent) missing in ${lang}`);
+}
+{
+  const cb = fnSrc("board.js", "consentBanner");
+  if (!/cs-what[^\n]*hidden: true/.test(cb) || /el\("span", \{[^}]*text: t\("csWhat"\)/.test(cb)) fail("the consent strip shows its details at once: they go behind the csMore link (#217)");
+}
+// AG-5 (#269): a text names its agent through {A} (new work), {C} (setup sessions), {H} (the helper model) or {S} (a
+// session's own); a bare "Claude" only in a text about Claude itself
+{
+  const ABOUT_CLAUDE = new Set(["h_textTo", "ttOrg", "ttOther", "ttNoAccount", "ttSignedIn",  // SRC-12: the Claude account's organization
+    "pw_wait", "pw_app", "powerOnApp", "agName_claude", "inAppTip", "askInApp", "askInAppNoCopy",
+    "propsInApp", "openingApp", "openApp", "o_app", "appNeedsTip", "h_autostart", "askQueuedApp", "updNewer",
+    "sxAsClaude", "st_login", "opStep_closing", "versionTip", "loadingHistory", "h_helper", "handoffWriting", "closeNoteMaking"]);  // h_helper names both agents; hand-offs and close notes are Claude's sessions' only (CX-13)
+  const bad = [];
+  for (const [l, d] of Object.entries(I18N))
+    for (const [k, v] of Object.entries(d))
+      if (typeof v === "string" && /Claude/.test(v) && !ABOUT_CLAUDE.has(k)) bad.push(`${l}.${k}`);
+  const cards = fs.readFileSync(path.join(STATIC, "js", "sessions.js"), "utf8");
+  if (/textBlock\("Claude"/.test(cards)) bad.push("sessions.js: a card's \"Claude\" block");
+  if (bad.length) fail("a text names Claude where it means an agent: use {A}, {C}, {H} or {S} (AG-5): " + bad.slice(0, 8).join(", "));
+}
+{  // CX-9 (#306): Codex's app is the ChatGPT app (Codex lives inside it); "the Codex app" is gone
+  const OLD = /Codex app|приложени[а-я]* Codex|aplikasi Codex|εφαρμογ[ήής]+ Codex/i, bad = [];
+  for (const [l, d] of Object.entries(I18N))
+    for (const [k, v] of Object.entries(d))
+      if (typeof v === "string" && OLD.test(v)) bad.push(`${l}.${k}`);
+  if (bad.length) fail("a text calls Codex's app the Codex app; it is the ChatGPT app (#306): " + bad.slice(0, 8).join(", "));
+}
+// #264: replaceChildren, unlike el(), puts a null or false child on the page as the text "null" / "false": an
+// optional child goes in by spreading an array (...(x ? [el(...)] : []))
+{
+  const bad = [];
+  for (const f of fs.readdirSync(path.join(STATIC, "js")).filter(f => f.endsWith(".js"))) {
+    const src = fs.readFileSync(path.join(STATIC, "js", f), "utf8");
+    for (let i = src.indexOf(".replaceChildren("); i >= 0; i = src.indexOf(".replaceChildren(", i + 1)) {
+      let d = 0, j = i + 16, depth = 0, cur = "";
+      const args = [];
+      for (; j < src.length; j++) { if (src[j] === "(") d++; else if (src[j] === ")" && --d === 0) break; }
+      for (const ch of src.slice(i + 17, j)) {
+        if ("([{".includes(ch)) depth++;
+        if (")]}".includes(ch)) depth--;
+        if (ch === "," && depth === 0) { args.push(cur); cur = ""; } else cur += ch;
+      }
+      args.push(cur);
+      if (args.some(x => !x.trim().startsWith("...") && /:\s*(null|false|undefined)\s*$/.test(x.trim())))
+        bad.push(`${f}:${src.slice(0, i).split("\n").length}`);
+    }
+  }
+  if (bad.length) fail("replaceChildren gets a child that may be null (it shows as \"null\"): spread an array instead (#264):\n  " + bad.join("\n  "));
 }
 console.log(`ok: ${files.length} scripts; ${langs.join(", ")}, ${all.size} keys each; ${new Set(fields).size} Settings fields in the reference`);

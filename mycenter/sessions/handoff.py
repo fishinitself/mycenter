@@ -7,7 +7,7 @@ import json, os, subprocess, threading, time
 from . import core
 from ..settings import i18n
 from ..settings import config as cfgmod
-from ..services import connections
+from ..services import connections, modelgate
 
 TIMEOUT = 120  # seconds for the fork; then the excerpts stay
 LANG_NAME = {"ru": "Russian", "en": "English", "id": "Indonesian", "el": "Greek"}
@@ -79,8 +79,8 @@ def model():
 
 def _run(sid, key, cwd, lang):
     job = _jobs[(sid, key)]
-    try:  # a fork of the session writes it, from the session's conversation
-        text, _ = connections.claude.ask(prompt(key, lang), model(), TIMEOUT, fork_of=sid, cwd=cwd, purpose="handoff")
+    try:  # a fork of the session writes it, from the session's conversation; SEC-16: without the project's settings
+        text, _ = modelgate.call(connections.helper.ask, prompt(key, lang), model(), TIMEOUT, fork_of=sid, cwd=cwd, purpose="handoff")
         job.update(state="done", text=text)
     except (OSError, ValueError, RuntimeError, subprocess.TimeoutExpired) as ex:  # no claude, a timeout, a bad answer: the excerpts stay
         job.update(state="failed", error=str(ex)[:300])

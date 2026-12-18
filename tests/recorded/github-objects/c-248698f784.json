@@ -1,0 +1,105 @@
+{
+ "system": "github",
+ "args": [
+  "api",
+  "graphql",
+  "-f",
+  "query=query($q:String!){ search(query:$q, type:ISSUE, first:30){ nodes{ ... on PullRequest {\n  id number title url isDraft headRefName createdAt updatedAt mergeable mergeStateStatus reviewDecision\n  author{login} repository{nameWithOwner name owner{login}}\n  commits(last:1){nodes{commit{oid committedDate statusCheckRollup{state}}}}\n  comments(last:20){totalCount nodes{author{login __typename} body createdAt}}\n  reviews(last:20){nodes{author{login __typename} body submittedAt}}\n  reviewThreads(first:50){nodes{isResolved comments(last:10){nodes{author{login __typename} body createdAt}}}}\n  latestOpinionatedReviews(first:10){nodes{author{login} state submittedAt}}\n  reviewRequests(first:10){nodes{requestedReviewer{... on User{login} ... on Team{name}}}}\n}}}}",
+  "-f",
+  "q=is:pr is:open author:@me archived:false"
+ ],
+ "answer": {
+  "data": {
+   "search": {
+    "nodes": [
+     {
+      "id": "PR_kwDOWR2afs8AAAABW_Pmng",
+      "number": 1,
+      "title": "Release 3.2: retries in the SDK",
+      "url": "https://github.com/acme/payments-sdk/pull/1",
+      "isDraft": false,
+      "headRefName": "release-3.2",
+      "createdAt": "2026-12-15T06:26:35Z",
+      "updatedAt": "2026-12-15T06:26:53Z",
+      "mergeable": "MERGEABLE",
+      "mergeStateStatus": "UNSTABLE",
+      "reviewDecision": null,
+      "author": {
+       "login": "you"
+      },
+      "repository": {
+       "nameWithOwner": "acme/payments-sdk",
+       "name": "payments-sdk",
+       "owner": {
+        "login": "you"
+       }
+      },
+      "commits": {
+       "nodes": [
+        {
+         "commit": {
+          "oid": "0a7ec8f7c957169f96e3dcc7988d5d9fe4479c54",
+          "committedDate": "2026-12-14T11:05:06Z",
+          "statusCheckRollup": {
+           "state": "FAILURE"
+          }
+         }
+        }
+       ]
+      },
+      "comments": {
+       "totalCount": 1,
+       "nodes": [
+        {
+         "author": {
+          "login": "you",
+          "__typename": "User"
+         },
+         "body": "The integration tests fail on 3.12: looking at it.",
+         "createdAt": "2026-12-15T06:26:37Z"
+        }
+       ]
+      },
+      "reviews": {
+       "nodes": [
+        {
+         "author": {
+          "login": "you",
+          "__typename": "User"
+         },
+         "body": "One question on the retries.",
+         "submittedAt": "2026-12-15T06:26:53Z"
+        }
+       ]
+      },
+      "reviewThreads": {
+       "nodes": [
+        {
+         "isResolved": false,
+         "comments": {
+          "nodes": [
+           {
+            "author": {
+             "login": "you",
+             "__typename": "User"
+            },
+            "body": "Should this retry on a 429 too?",
+            "createdAt": "2026-12-15T06:26:53Z"
+           }
+          ]
+         }
+        }
+       ]
+      },
+      "latestOpinionatedReviews": {
+       "nodes": []
+      },
+      "reviewRequests": {
+       "nodes": []
+      }
+     }
+    ]
+   }
+  }
+ }
+}

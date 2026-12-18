@@ -1,0 +1,65 @@
+{
+ "system": "gitlab",
+ "version": "19.6.4",
+ "use": "lists",
+ "request": "/api/v4/projects/{pid}/issues/{iid}/notes?sort=desc&order_by=created_at&per_page=10",
+ "answer": [
+  {
+   "id": 7,
+   "type": null,
+   "body": "Update 2 on: Gateway timeout alert fired twice overnight",
+   "author": {
+    "id": 2,
+    "username": "you",
+    "public_email": null,
+    "name": "You",
+    "state": "active",
+    "locked": false,
+    "avatar_url": "http://localhost/avatar/be7ea4bba84aedacacf79b288825eca262f580948615c97fb59a92442e4a7a3b?s=80&d=identicon",
+    "web_url": "http://localhost/you"
+   },
+   "created_at": "2026-12-15T13:38:25.563Z",
+   "updated_at": "2026-12-15T13:38:25.563Z",
+   "system": false,
+   "noteable_id": 1,
+   "noteable_type": "Issue",
+   "project_id": 1,
+   "resolvable": false,
+   "confidential": false,
+   "internal": false,
+   "imported": false,
+   "imported_from": "none",
+   "noteable_iid": 1,
+   "commands_changes": {}
+  },
+  {
+   "id": 6,
+   "type": null,
+   "body": "Update 1 on: Gateway timeout alert fired twice overnight",
+   "author": {
+    "id": 2,
+    "username": "you",
+    "public_email": null,
+    "name": "You",
+    "state": "active",
+    "locked": false,
+    "avatar_url": "http://localhost/avatar/be7ea4bba84aedacacf79b288825eca262f580948615c97fb59a92442e4a7a3b?s=80&d=identicon",
+    "web_url": "http://localhost/you"
+   },
+   "created_at": "2026-12-15T13:38:25.307Z",
+   "updated_at": "2026-12-15T13:38:25.307Z",
+   "system": false,
+   "noteable_id": 1,
+   "noteable_type": "Issue",
+   "project_id": 1,
+   "resolvable": false,
+   "confidential": false,
+   "internal": false,
+   "imported": false,
+   "imported_from": "none",
+   "noteable_iid": 1,
+   "commands_changes": {}
+  }
+ ],
+ "note": "{pid}: the project's id; {iid}: my merge request's number"
+}

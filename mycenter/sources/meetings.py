@@ -34,7 +34,7 @@ def _keep(by_src, ok):
     try:
         st = {**_saved(), **{k: v for k, v in by_src.items() if k in ok}}
         tmp = STATE_PATH + ".tmp"
-        with open(tmp, "w") as f:
+        with cfgmod.private_open(tmp) as f:
             json.dump({"by_src": st, "ts": time.time()}, f)
         os.replace(tmp, STATE_PATH)
     except OSError:

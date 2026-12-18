@@ -183,6 +183,23 @@ try {
     return new Promise(res => setTimeout(() => { openSession = os; undoToast = ut; window.open = wo; RS_SENT.delete("kk:5"); res(calls.join(", ") + " | " + menu + " | " + menuKey); }, 50)); })()`, "radar clicks");
   const wantClicks = "go a, hand, ask a true, go a, handed, go a, go e, go c, ask c false | true | " + await ev(`"→ F=" + t("cmdClick", CMD)`, "menu key");
   if (rsClicks !== wantClicks) errors.push("radar clicks (RAD-11g): " + rsClicks + ", expected " + wantClicks);
+  // #189: where no session is sure, "New session" stands where "Hand over" would, and an ⌥-click does it; a plain click
+  // still only opens the menu; a row with a sure session, a faded one, a failed build's have none
+  const rsNews = await ev(`(() => {
+    const calls = [], os = openSession; openSession = s => { calls.push("go " + s.sid); return Promise.resolve(true); };
+    const m = ses => ({open: "rsOpenPr", sessions: ses, ask: sid => (calls.push("ask " + sid), true), fresh: c => calls.push("new " + !!(c && c.again))});
+    const row = o => { const r = rsRow({kind: "review", action: "review", key: "r#2", title: "T", url: "u", at: 5, rk: "n" + Math.random(), ...o}); document.body.append(r); return r; };
+    const has = r => r.querySelector(".rs-new") ? "new" : r.querySelector(".rs-hand") ? "hand" : "none";
+    const none = row({again: true, m: m([])}), sure = row({m: m([{sid: "a", live: true}])}), faded = row({faded: "done", m: m([])}),
+      fix = row({fix: () => calls.push("fix"), m: m([])});
+    const out = [has(none), has(sure), has(faded), has(fix)];
+    none.querySelector(".rs-new").click();
+    none.querySelector(".rs-title").dispatchEvent(new MouseEvent("click", {bubbles: true, altKey: true}));
+    none.querySelector(".rs-title").dispatchEvent(new MouseEvent("click", {bubbles: true})); const menu = !!document.querySelector(".cm-menu"); closeChipMenu();
+    sure.querySelector(".rs-title").dispatchEvent(new MouseEvent("click", {bubbles: true, altKey: true}));
+    document.querySelectorAll(".rs-row").forEach(r => r.parentNode === document.body && r.remove()); openSession = os;
+    return out.join(",") + " | " + calls.join(",") + " | " + menu; })()`, "radar new session");
+  if (rsNews !== "new,hand,none,none | new true,new true,go a | true") errors.push("radar New session (#189, RAD-11g): " + rsNews);
   // RAD-11g, #147: a row has no tip of its own (but its age's short one, #87) and one link (its key); its menu heads with the whole title, who and why
   const quiet = await ev(`(() => {
     const r = rsRow({kind: "mail", action: "message", key: null, url: "https://mail/x", title: "A long subject", sub: "Ann: hello", at: 5, rk: "qr", m: {open: "rsOpenMail", sessions: []}});
@@ -262,7 +279,7 @@ try {
     bar.querySelector(".pb-fail button").click(); openSession = os;
     return [a === t("sumPlace") + t("sumName", "Fix") + t("sumStart", "Look at the login"), b === t("sumDir", "~/work/app") + t("sumName", "Fix") + t("sumEmpty"),
       JSON.stringify(g), dl, go === t("powerOffGo", 1), bar.textContent.includes(t("powerOnBar", 1, 3)) && bar.textContent.includes(t("powerOnGone")) && !bar.textContent.includes(t("powerOnOk")), calls.join()].join("|"); })()`, "S-19");
-  if (s19 !== 'true|true|{"now":["A"],"wait":["B","D"],"stay":["C"]}|2|true|true|b') errors.push("before and after (S-19): " + s19);
+  if (s19 !== 'true|true|{"now":["A"],"wait":["B","D"],"app":[],"stay":["C"]}|2|true|true|b') errors.push("before and after (S-19): " + s19);
   // PANE-3: an empty Your turn keeps the height it was given, and its handle
   const tEmpty = await ev(`(() => { const p = document.querySelector(".p-turn"), f0 = p.style.flex; p.style.flex = "0 1 300px";
     $("lTurn").dataset.sig = ""; renderTurn([]); const h0 = p.getBoundingClientRect().height, sp = p.nextElementSibling;
@@ -589,8 +606,33 @@ try {
     const app = items({entry: {id: "s2"}, host: "app", status: "done"});
     const want = [t("cmOpen", "Claude"), t("cmReply", "Claude"), ...["cmOnMap", "cmUnfold", "cmProps", "cmClose"].map(name), "colors", "row3", "row3", ...["cmNotePick", "cmRenamePick", "cmLinkPick", "cmSnooze1h", "cmSnooze3h", "cmSnoozeTomorrow"].map(name)];
     return [JSON.stringify(term) === JSON.stringify(want) || JSON.stringify(term), asleep.includes(t("cmWake")) && !asleep.includes(t("cmClose")),
-      !app.includes(t("cmRenamePick")) && app.includes(t("cmNotePick")) && !app.includes("colors") && !app.includes(t("cmClose")) && app.includes(t("cmProps"))].join() + (setView(v0), ""); })()`, "card menu");
+      !app.includes(t("cmRenamePick")) && app.includes(t("cmNotePick")) && !app.includes("colors") && app.includes(t("cmClose")) /* S-20: off the board, the app keeps it */ && app.includes(t("cmProps"))].join() + (setView(v0), ""); })()`, "card menu");
   if (cmenu !== "true,true,true") errors.push("card menu (CARD-15): " + cmenu);
+  // #276 (RAD-11h): a click outside an open menu only closes it; the next click acts. Real mouse events.
+  const press = async xy => { for (const type of ["mousePressed", "mouseReleased"]) await cmd("Input.dispatchMouseEvent", {type, x: xy[0], y: xy[1], button: "left", clickCount: 1}); await sleep(150); };
+  const outside = [];
+  for (const kind of ["chip", "pop"]) {
+    const at = await ev(`(() => { window.HITS = 0;
+      const t = el("div", {id: "hitme", style: "position:fixed;left:40px;top:300px;width:200px;height:80px;z-index:5", onclick: () => HITS++});
+      const b = el("button", {id: "opener", style: "position:fixed;left:600px;top:60px;z-index:5", text: "m"});
+      document.body.append(t, b);
+      if ("${kind}" === "chip") chipMenu(b, [["One", () => {}]]); else popMenu(b, "testpop", [el("button", {text: "One"})]);
+      const r = t.getBoundingClientRect(); return [r.left + 20, r.top + 20]; })()`, "menu over a target");
+    await sleep(50);
+    await press(at);
+    const first = await ev(`[HITS, !!document.querySelector(".cm-menu, #testpop")].join()`, "after the first click");
+    await press(at);
+    const second = await ev(`(() => { const r = [HITS].join(); document.getElementById("hitme").remove(); document.getElementById("opener").remove(); return r; })()`, "after the second");
+    if (first !== "0,false" || second !== "1") outside.push(kind + ": " + first + " / " + second);
+  }
+  if (outside.length) errors.push("click outside a menu (#276): " + outside.join("; "));
+  // CARD-36 (#281): no tooltip on the page is a page of text; a card's own text has none
+  const tips = await ev(`(() => { const long = "word ".repeat(600);
+    const b = el("div", {title: long}), e = el("div", {title: ""}), short = el("div", {title: "Go"});
+    const bad = [...document.querySelectorAll("[title]")].filter(x => x.getAttribute("title").length > 201).map(x => x.className || x.tagName);
+    return [b.title.length <= 201 && b.title.endsWith("…"), e.getAttribute("title") === "", short.title === "Go",
+      ![...document.querySelectorAll(".card .now")].some(x => x.hasAttribute("title")), bad.join("+") || "none"].join(); })()`, "tooltips");
+  if (tips !== "true,true,true,true,none") errors.push("tooltips (CARD-36): " + tips);
   // CARD-28: on the flower's left side a long title is cut, never its key
   const lkey = await ev(`(() => {
     const n = el("div", {class: "mn mo lft", style: "position:absolute;left:0;top:0;width:220px;height:42px"},
@@ -712,6 +754,27 @@ try {
   if (fwhole !== "false,true") errors.push("feed whole (CARD-34, #165): " + fwhole);
   if (apart !== "true,2px,true,true,true") errors.push("my words apart (CARD-34): " + apart);
   if (cfeed !== "small:true,true,true,true,true big:true,true,true,true,true huge:true,true,true,true,true fit:true,true,true,true,true") errors.push("feed (CARD-34): " + cfeed);
+  // #208: a long turn is a live feed: Claude's updates of the running turn stand between "You" and "Now", the newest
+  // nearest it; a card that fills the screen shows them (not an empty half), a small one keeps "You" and "Now"
+  const live = await ev(`(() => {
+    const box = $("lSess"), keep = [...box.childNodes], v0 = VIEW, r0 = RECAPS;
+    const turns = [{who: "you", text: "Earlier ask", ts: "2026-12-03T09:00:00Z"}, {who: "claude", text: "Earlier answer", ts: "2026-12-03T09:01:00Z"},
+      {who: "you", text: "Work on the security epic", ts: "2026-12-03T10:00:00Z"}]
+      .concat([1, 2, 3, 4, 5, 6].map(i => ({who: "claude", text: "Update " + i + ": done the part " + i + ".", ts: "2026-12-03T10:0" + i + ":00Z"})));
+    const s = {entry: {id: "lv1", title: "L", turns, last_text: "Update 6: done the part 6.", last_text_ts: turns[8].ts, last_prompt: "Work on the security epic",
+      last_prompt_ts: turns[2].ts, pending_tool: "Bash"}, lane: "busy", label: {code: "working"}, status_since: Date.now() / 1000,
+      tree: {roots: [], groups: {owned: [], mention: [], hidden: []}}};
+    const inside = (c, x) => { const a = c.getBoundingClientRect(), b = x && x.getBoundingClientRect(); return !!b && b.height > 0 && b.top >= a.top - 1 && b.bottom <= a.bottom + 1; };
+    const out = [];
+    for (const v of ["small", "fit"]) {
+      setView(v); RECAPS = new Map(); const c = liveCard(s); box.replaceChildren(c); FIT.sig = "x"; fitCards(); markClipped(box);
+      const f = c.querySelector(".feed"), order = [...f.children].filter(x => x.offsetHeight).map(x => x.classList.contains("fd-turn") ? "turn" : x.classList.contains("fd-you") ? "you" : x.classList.contains("now") ? "now" : "old").join(">");
+      const ups = [...c.querySelectorAll(".fd-turn > .fd-i")].filter(x => inside(c, x) && inside(c.querySelector(".fd-turn"), x)).map(x => x.textContent.match(/Update (\\d)/)[1]).join("");
+      out.push(v + ":" + [inside(c, c.querySelector(".fd-you")), inside(c, f.querySelector(":scope > .now")), order.replace(/^old>/, ""), v === "fit" ? ups : ""].join());
+    }
+    box.replaceChildren(...keep); RECAPS = r0; setView(v0); FIT.sig = ""; fitCards();
+    return out.join(" "); })()`, "live feed");
+  if (!/^small:true,true,you>(turn>)?now, fit:true,true,you>turn>now,12345$/.test(live)) errors.push("live feed of a long turn (#208, CARD-34): " + live);
   // CARD-2, CARD-5: a list row with nothing of its own shows Claude's words in the objects' place: a result's first paragraph
   const bare = await ev(`(() => {
     const v0 = VIEW; VIEW = "list";
@@ -839,6 +902,152 @@ try {
     probe.remove(); pickView("fit"); out.push(document.querySelector(".vzoom").classList.contains("off"));
     setView(v0); return out.join(); })()`, "view size");
   if (zoom !== "huge,huge,true,small,true,true,false,small,l,l,true,s,true,true") errors.push("view size (PANE-8): " + zoom);
+  // SEC-4 (#217): the consent bar asks one short question; what is sent shows on its link's click
+  const consent = await ev(`(() => {
+    consentBanner(true); const b = $("consentBanner"), what = b.querySelector(".cs-what"), out = [];
+    out.push(!b.hidden, what.hidden, b.querySelector(".cs-ask").textContent === t("csAsk"));
+    b.querySelector(".cs-more").click(); out.push(!what.hidden && what.textContent === t("csWhat"));
+    consentBanner(false); out.push(b.hidden); return out.join(); })()`, "consent bar");
+  if (consent !== "true,true,true,true,true") errors.push("consent bar (SEC-4, #217): " + consent);
+  // SEC-15 (#240): the model can't answer: a bar says what is paused and until when, with Retry; gone when it can
+  const mw = await ev(`(() => {
+    const b = $("modelBanner"), out = [], until = Math.floor(Date.now() / 1000) + 3600;
+    modelBanner({kind: "limit", text: "usage limit reached", until});
+    const at = new Date(until * 1000).toLocaleTimeString(LANG, {hour: "2-digit", minute: "2-digit"});
+    out.push(!b.hidden, b.querySelector(".mw-say").textContent === t("mw_limit", at), !!b.querySelector("button.mini"));
+    modelBanner({kind: "login", text: "Please run /login", until}); out.push(b.querySelector(".mw-say").textContent === t("mw_login"));
+    modelBanner(null); out.push(b.hidden); return out.join(); })()`, "model bar");
+  if (mw !== "true,true,true,true,true") errors.push("model bar (SEC-15, #240): " + mw);
+  // SPD-3 (#242): the issue's dialog opens before the server answers; what is typed meanwhile stays
+  const fast = await ev(`(async () => {
+    const real = api, out = []; let answer;
+    api = (u, b) => u.startsWith("/api/jira") ? new Promise(r => { answer = r; }) : real(u, b);
+    try {
+      const p = openCreate("PAY-1");
+      out.push($("dJira").open, $("jIssue").textContent.startsWith("PAY-1"), !!$("jWhere").querySelector(".j-finding"), $("jGo").disabled);
+      $("jExtra").value = "mine";
+      answer({key: "PAY-1", type: "Story", status: "To Do", summary: "Retry count", notes: [], where: {place: "/p/PAY-1"}, related: []}); await p;
+      out.push($("jExtra").value === "mine", !$("jGo").disabled, !$("jWhere").querySelector(".j-finding"));
+    } finally { api = real; $("dJira").close(); }
+    return out.join(); })()`, "dialog at once");
+  if (fast !== "true,true,true,true,true,true,true") errors.push("dialog at once (SPD-3, #242): " + fast);
+  // S-21 (#245): a session whose tab waits for the trust question: its coming card says so, with "Go to the terminal",
+  // and it is in Your turn
+  const st21 = await ev(`(async () => {
+    const op = {id: "op-s21", kind: "new", title: "PAY-9", sid: "s-trust", before: new Set(), started: Date.now(), answered: Date.now(), state: "waiting", steps: []};
+    OPS.set(op.id, op); opNode(op); document.body.append(op.node);
+    const real = api; let focused = null;
+    api = (u, b) => u === "/api/state" ? real(u, b).then(d => ({...d, starting: {"s-trust": {why: "trust", tty: "/dev/ttys042", since: Date.now() / 1000 - 9}}}))
+      : u === "/api/focus" ? (focused = b.tty, Promise.resolve({result: "ok"})) : real(u, b);
+    try {
+      await refresh(); opsPaint();
+      const out = [op.node.querySelector(".op-now").textContent === t("st_trust"), op.node.classList.contains("op-me"), !op.node.querySelector(".op-go").hidden];
+      op.node.querySelector(".op-go").click(); await new Promise(r => setTimeout(r, 50)); out.push(focused === "/dev/ttys042");
+      out.push([...document.querySelectorAll("#lTurn .tr-row")].some(r => r.textContent.includes("PAY-9") && r.textContent.includes(t("st_trust"))));
+      return out.join();
+    } finally { api = real; OPS.delete(op.id); op.node.remove(); await refresh(); } })()`, "starting");
+  if (st21 !== "true,true,true,true,true") errors.push("a session that does not start (S-21, #245): " + st21);
+  // TEAMS-2 (#253): Settings → Teams: Sign in opens Microsoft's page and waits; signed in, the button signs out
+  const tm = await ev(`(async () => {
+    const real = api, open0 = window.open; let opened = null, st = {state: "none", signed_in: false};
+    api = (u, b) => u === "/api/teams/signin" ? Promise.resolve({url: "https://login.example/authorize?x=1"}) : u === "/api/teams/status" ? Promise.resolve(st)
+      : u === "/api/teams/signout" ? Promise.resolve({ok: true}) : real(u, b);
+    window.open = u => { opened = u; };
+    try {
+      const box = teamsBtn(() => ({tenant: "t", client_id: "c"})); document.body.append(box);
+      await new Promise(r => setTimeout(r, 50));
+      const b = box.querySelector("button"), out = [b.textContent === t("teamsSignIn")];
+      b.click(); await new Promise(r => setTimeout(r, 50));
+      out.push(opened === "https://login.example/authorize?x=1", box.textContent.includes(t("teamsWaiting")));
+      st = {state: "done", signed_in: true}; await new Promise(r => setTimeout(r, 2300));
+      out.push(b.textContent === t("teamsSignOut"));
+      b.click(); await new Promise(r => setTimeout(r, 50)); out.push(b.textContent === t("teamsSignIn"));
+      box.remove(); return out.join();
+    } finally { api = real; window.open = open0; } })()`, "teams sign-in");
+  if (tm !== "true,true,true,true,true") errors.push("Teams sign-in (TEAMS-2, #253): " + tm);
+  // SPD-6 (#244): one state request at a time; the pace follows the board; a fold does not draw the Radar again
+  const pace = await ev(`(async () => {
+    const real = api, realInbox = renderInbox; let n = 0, rel = [], inbox = 0;
+    api = (u, b) => u === "/api/state" ? (n++, new Promise(r => rel.push(() => real(u, b).then(r)))) : real(u, b);
+    const out = [];
+    try {
+      const a = refresh(), b = refresh(), c = refresh();
+      await new Promise(r => setTimeout(r, 50)); out.push(n === 1);  // main: 3
+      const free = () => rel.splice(0).forEach(f => f());  // every one waiting (main: three)
+      free(); await new Promise(r => setTimeout(r, 50)); free(); await Promise.all([a, b, c]); await new Promise(r => setTimeout(r, 100));
+      out.push(n <= 2);  // the asks meanwhile: one more at most
+      free();
+      Object.defineProperty(document, "hidden", {get: () => true, configurable: true});
+      out.push(statePace() === 30000);
+      delete document.hidden;
+      out.push(statePace() <= 6000);
+      const sid = (LAST.live[0] || {entry: {id: "s-fold"}}).entry.id; renderInbox = () => { inbox++; return realInbox(); };
+      let n0 = inbox; toggle(sid); const n1 = inbox - n0; await new Promise(r => setTimeout(r, 100));
+      n0 = inbox; toggle(sid); const n2 = inbox - n0;
+      out.push(n1 + n2 === 0);  // what the fold itself draws, at once (a timer's own redraw meanwhile is not the fold's); main: 4
+      const own = ownersIndex();
+      const sids = new Set([...own.prs.keys(), ...own.mails.keys(), ...own.waits.keys(), ...LAST.live.map(x => x.entry.id), "nobody"]);
+      out.push([...sids].every(id => JSON.stringify(own.mails.get(id) || []) === JSON.stringify(sessionMails(id))
+        && JSON.stringify(own.waits.get(id) || []) === JSON.stringify(sessionWaits(id))
+        && (!PRS || JSON.stringify(own.prs.get(id) || []) === JSON.stringify(sessionPrs(id)))));
+    } catch (e) { out.push("ERR " + e.message); } finally { api = real; renderInbox = realInbox; }
+    return out.join(); })()`, "refresh pace");
+  if (pace !== "true,true,true,true,true,true") errors.push("refresh pace (SPD-6, #244): " + pace);
+  // SPD-5 (#243): Clone and Create close their dialog at once; a failed operation's card offers Retry. SPD-4: the card's
+  // text says what goes on, the buttons keep their labels
+  const cl = await ev(`(async () => {
+    let got = null; askClone({repo: "acme/runbooks", dest: "/tmp/runbooks"}, d => { got = d; return new Promise(() => {}); });
+    const out = [$("dClone").open]; cloneGo(); out.push(!$("dClone").open, got === "/tmp/runbooks");
+    let again = 0; const real = api;
+    api = (u, b) => u === "/api/ops" ? Promise.resolve({}) : u === "/api/from_jira" ? Promise.reject(new Error("no such folder")) : real(u, b);
+    try {
+      openPicker(); $("jInfo").style.display = ""; $("jGo").dataset.key = "PAY-1"; $("jWhere").replaceChildren(el("input", {type: "radio", name: "jWhere", value: "other", checked: ""}), el("input", {id: "jCwd", value: "/tmp/x"}));
+      $("jGo").disabled = false; $("jGo").click(); out.push(!$("dJira").open);
+      await new Promise(r => setTimeout(r, 300));
+      const op = [...OPS.values()].find(o => o.title === "PAY-1");
+      out.push(!!op && op.state === "failed", !!op && !!op.node && !op.node.querySelector(".op-retry").hidden);
+      if (op) { op.retry = () => { again++; }; op.node.querySelector(".op-retry").click(); }
+      out.push(again === 1, ![...OPS.values()].some(o => o.title === "PAY-1"));
+    } finally { api = real; }
+    return out.join(); })()`, "operation on the card");
+  if (cl !== "true,true,true,true,true,true,true,true") errors.push("operation on the card (SPD-5, #243): " + cl);
+  // S-19, S-20 (#252): Close all: a session in the Claude app leaves the board (not "stays open"); no tab, not the app: stays
+  const pw = await ev(`(() => {
+    const mk = (id, tty, host, lane) => ({entry: {id}, name: id, tty, host, lane: lane || "done"});
+    const g = powerGroups([mk("term", "/dev/ttys1", "term"), mk("app", null, "app"), mk("appbusy", null, "app", "busy"), mk("ide", null, "other")]);
+    return JSON.stringify(g); })()`, "close all groups");
+  if (pw !== '{"now":["term"],"wait":["appbusy"],"app":["app"],"stay":["ide"]}') errors.push("close all groups (S-20, #252): " + pw);
+  // CARD-34 (#198): a list by its indents: nested lists inside their items, the numbers kept
+  const lists = await ev(`(() => {
+    const tree = n => n.nodeType === 3 ? n.textContent.trim() : ["OL", "UL", "LI"].includes(n.tagName)
+      ? n.tagName.toLowerCase() + (n.getAttribute("start") ? "@" + n.getAttribute("start") : "") + "(" + [...n.childNodes].map(tree).filter(Boolean).join(",") + ")"
+      : [...n.childNodes].map(tree).filter(Boolean).join(",");
+    const show = src => md(src).map(tree).join(" ");
+    return [show("1. First.\\n   - sub a;\\n   - sub b\\n2. Second.\\n3. Third."),
+            show("- one\\n  1. a\\n  2. b\\n- two"),
+            show("1. top\\n   - mid\\n     - deep\\n2. next"),
+            show("3. three\\n\\n4. four\\n\\nAfter."),
+            show("1. item\\n   more of it\\n- other kind")].join(" | "); })()`, "nested lists");
+  const want = "ol(li(First.,ul(li(sub a;),li(sub b))),li(Second.),li(Third.)) | ul(li(one,ol(li(a),li(b))),li(two)) | "
+    + "ol(li(top,ul(li(mid,ul(li(deep))))),li(next)) | ol@3(li(three),li(four)) After. | ol(li(item,more of it)) ul(li(other kind))";
+  if (lists !== want) errors.push("nested lists (CARD-34, #198): " + lists);
+  // PANE-8 (#196): a size is the cards' least width: one card takes the row, two share it, in every size of the cards
+  const share = await ev(`(async () => {
+    const v0 = VIEW, box = $("lSess"), out = [], pad = () => parseFloat(getComputedStyle(box).paddingLeft) + parseFloat(getComputedStyle(box).paddingRight);
+    for (const v of ["small", "big", "huge"]) {
+      setView(v); await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));  // the view draws the cards anew
+      const others = [...box.children]; others.forEach(c => c.style.display = "none");
+      const probes = [0, 1].map(i => el("div", {class: "card v-" + v, text: "probe " + i})); box.append(...probes);
+      const wide = box.clientWidth - pad(), gap = parseFloat(getComputedStyle(box).columnGap) || 0;
+      probes[1].style.display = "none"; const one = probes[0].getBoundingClientRect().width;
+      probes[1].style.display = ""; const two = probes[0].getBoundingClientRect().width + probes[1].getBoundingClientRect().width + gap;
+      const row = probes[0].getBoundingClientRect().top === probes[1].getBoundingClientRect().top;
+      if (Math.abs(one - wide) > 2) out.push(v + ": one card " + Math.round(one) + " of " + Math.round(wide));
+      if (row && Math.abs(two - wide) > 2) out.push(v + ": two cards " + Math.round(two) + " of " + Math.round(wide));
+      probes.forEach(p => p.remove()); others.forEach(c => c.style.display = "");
+    }
+    setView(v0); return out.join("; ") || "ok"; })()`, "cards share the row");
+  if (share !== "ok") errors.push("cards share the row (PANE-8, #196): " + share);
   // S-16: a Radar row that resumes a session takes one click: more clicks while it is on its way resume nothing more
   const once = await ev(`(async () => {
     let n = 0; const o = {key: "ABC-7", title: "T", at: 1, rk: "f:x:7", m: {ask: () => { n++; return new Promise(r => setTimeout(r, 300)); }}};
@@ -905,7 +1114,7 @@ try {
       rsTo(slackRow).textContent.startsWith("? "), rsTo(other).textContent === t("rsToChoose"), rsTo(mailRow).textContent.startsWith("→ ")];
     const b = document.createElement("div"); document.body.append(b); rsMenu(slackRow, b);
     const items = [...document.querySelectorAll(".cm-menu .cm-item")].map(x => x.firstChild.textContent);
-    out.push(items.indexOf("→ PAY-405 keys") >= 0 && items.indexOf("→ PAY-405 keys") < items.indexOf(t("rsNewSession")) && !!document.querySelector(".cm-menu .cm-ses .cm-pick"));
+    out.push(items.indexOf("→ PAY-405 keys") >= 0 && items.indexOf("→ PAY-405 keys") < items.findIndex(x => x.startsWith(t("rsNewSession")))  /* #189: its ⌥-click after it */ && !!document.querySelector(".cm-menu .cm-ses .cm-pick"));
     closeChipMenu(); b.remove(); radarRows = rr; LAST = L0;
     return out.join(); })()`, "radar click");
   if (guess !== "guess:s405,menu,send,true,true,true,true") errors.push("radar click (RAD-11g, W-1b): " + guess);
@@ -1055,6 +1264,36 @@ try {
   const tabs = await ev("openSettings().then(() => SCHEMA.map(x => x.tab))", "open settings") || [];
   if (tabs.length < 5) errors.push("settings tabs: " + JSON.stringify(tabs));
   for (const tab of tabs) { await ev(`STAB = ${JSON.stringify(tab)}; drawSettings()`, "settings tab " + tab); await sleep(150); }
+  // CFG-29 (#286): the tabs in their order; General has no theme previews, Appearance has them and the colors; Helper
+  // has the helper, its checks and the usage; the agents' tab names each agent
+  const layout = await ev(`(() => { const of = tb => { STAB = tb; drawSettings(); const b = document.getElementById("sBody");
+      return {tp: b.querySelectorAll(".tp").length, dots: b.querySelectorAll(".sx-dot").length, usage: !!b.querySelector(".usage"),
+        h: [...b.querySelectorAll("h4.s-h")].map(x => x.textContent), prompt: !!b.querySelector(".sx-prompt"), where: !!b.querySelector(".sx-where"), cols: [...b.querySelectorAll(".sx-where th")].map(x => x.textContent).filter(Boolean).join("+"),
+        heads: [...b.querySelectorAll("h4.s-h")].length, empty: [...b.querySelectorAll(".sfield > label")].filter(x => !x.textContent.trim()).length}; };
+    const g = of("general"), a = of("appearance"), s = of("sessions"), h = of("helper"), r = of("radar"), k = of("picker");
+    return [SGROUPS.map(x => x[1].join(",")).join(" | "), g.tp === 0, a.tp > 0 && a.dots > 0 && !a.where, h.usage && !r.usage,
+      s.h.join(",") + (!s.prompt && s.where && !s.dots ? "" : " parts?"), k.prompt && !document.querySelector("#sBody .sx-ex"), s.cols, s.empty].join(" ; "); })()`, "settings layout");
+  // #297: each agent a block (its name, then the agent for new work); the task's first message in Tasks, its example on a click
+  const wantLayout = "general,appearance,sources,sessions,workspace | radar,helper,mail,picker,calendar,lists,prs ; true ; true ; true ; " +
+    await ev(`[t("sxWhere"), t("agName_claude") + t("sxAlwaysOn"), t("agName_codex") + t("fCodexOn"), t("fAgent") + " ✦"].join(",")`, "agent heads") + " ; true ; " +
+    // AG-6 (#299): one table, a column per agent (Codex's while it is on); no empty label line (#297)
+    await ev(`getP(SWORK, "codex.on") ? t("agName_claude") + "+" + t("agName_codex") : t("agName_claude")`, "where columns") + " ; 0";
+  if (layout !== wantLayout) errors.push("settings layout (CFG-29): " + layout);
+  // CX-12 (#303): the setup going to Claude says why, under the agent for new work and in the button's tooltip
+  const why = await ev(`(() => { const was = CFG.setup_why; CFG.setup_why = {agent: "codex", code: "no_plugin"}; STAB = "sessions"; drawSettings();
+      const w = (document.querySelector("#sBody .shint.warn") || {}).textContent || "", tip = setupWhy(); CFG.setup_why = null; drawSettings();
+      const none = (document.querySelector("#sBody .shint.warn") || {}).textContent || ""; CFG.setup_why = was;
+      return [w === tip, w.includes(t("suWhy_no_plugin", "Codex")), none === ""].join(","); })()`, "setup why");
+  if (why !== "true,true,true") errors.push("setup why (CX-12): " + why);
+  // SRC-12 (#280): Sources has a row per source; unticking Codex makes a rule, ticking it back lifts it
+  const tt = await ev(`(async () => { STAB = "sources"; drawSettings(); for (let i = 0; i < 40 && !document.querySelector("#sBody .tt-table, #sBody .tt .meta:not(:empty)"); i++) await new Promise(r => setTimeout(r, 50));
+      await new Promise(r => setTimeout(r, 300));
+      const row = document.querySelector("#sBody .tt-table tbody tr"); if (!row) return "no rows: " + (document.querySelector("#sBody .tt") || {}).textContent;
+      const src = row.querySelector("b").textContent, codex = () => document.querySelector("#sBody .tt-table tbody tr").querySelectorAll("input[type=checkbox]")[1];
+      codex().click(); const made = JSON.stringify(Object.values(SWORK.text_to || {}));
+      codex().click(); const back = JSON.stringify(SWORK.text_to || null);
+      return made + " ; " + back; })()`, "text_to table");
+  if (tt !== '[{"agents":["claude"]}] ; null') errors.push("text_to table (SRC-12): " + tt);
   await ev("document.getElementById('dSettings').close()", "close settings");
   for (const th of await ev("THEMES", "themes") || []) { await ev(`applyTheme(${JSON.stringify(th)})`, "theme " + th); await sleep(100); }
   await ev('applyTheme("aurora")', "Aurora");

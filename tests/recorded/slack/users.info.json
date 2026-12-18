@@ -1,0 +1,47 @@
+{
+ "system": "slack",
+ "source": "https://docs.slack.dev/reference/methods/users.info",
+ "note": "The keys and types of the method's success answer as its reference page shows them (the messages' keys of history and replies together); the values are made up.",
+ "request": "users.info",
+ "answer": {
+  "ok": true,
+  "user": {
+   "id": "U0ANN",
+   "team_id": "T0ACME",
+   "name": "ann",
+   "deleted": false,
+   "color": "9f69e7",
+   "real_name": "Ann Lee",
+   "tz": "Europe/Lisbon",
+   "tz_label": "Western European Time",
+   "tz_offset": 0,
+   "profile": {
+    "avatar_hash": "ge3b51ca72de",
+    "status_text": "",
+    "status_emoji": "",
+    "real_name": "Ann Lee",
+    "display_name": "ann",
+    "real_name_normalized": "Ann Lee",
+    "display_name_normalized": "ann",
+    "email": "ann@acme.example",
+    "image_original": "http://localhost/img/a.png",
+    "image_24": "http://localhost/img/a24.png",
+    "image_32": "http://localhost/img/a32.png",
+    "image_48": "http://localhost/img/a48.png",
+    "image_72": "http://localhost/img/a72.png",
+    "image_192": "http://localhost/img/a192.png",
+    "image_512": "http://localhost/img/a512.png",
+    "team": "T0ACME"
+   },
+   "is_admin": false,
+   "is_owner": false,
+   "is_primary_owner": false,
+   "is_restricted": false,
+   "is_ultra_restricted": false,
+   "is_bot": false,
+   "updated": 1800000000,
+   "is_app_user": false,
+   "has_2fa": false
+  }
+ }
+}

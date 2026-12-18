@@ -1,6 +1,8 @@
 """What every part of the board shares: the port, the sessions' index, a live session, colors, notes."""
+from .. import agents
 import os, re, time
 from ..sessions import actions, core, fit
+from ..settings import i18n
 
 
 PORT = int(os.environ.get("MYCENTER_PORT", "7777"))
@@ -26,7 +28,7 @@ def linked_keys(st):
 
 
 def used_colors():
-    return [s["entry"].get("color") for s in core.live_sessions(INDEX) if s["entry"].get("color")]
+    return [s["entry"].get("color") for s in agents.live_sessions(INDEX) if s["entry"].get("color")]
 
 
 def task_color(key):
@@ -55,10 +57,30 @@ def task_notes(key, but=None):
 
 
 def find_live(sid):
-    for s in core.live_sessions(INDEX):
+    for s in agents.live_sessions(INDEX):
         if s["entry"].get("id") == sid:
             return s
     return None
+
+
+def can(s, *caps):
+    """AG-3: a live session's agent allows one of these actions on its host."""
+    host = s.get("host") or ("term" if s.get("tty") else "other")
+    return bool(set(caps) & agents.of(s).capabilities(host))
+
+
+def require(s, *caps):
+    """AG-3, CX-7: an action the session's agent cannot do on its host says so: Claude's, that it has no tab the board
+    can reach (as before the layer); another agent's, that it cannot from the board yet, in its name."""
+    if not can(s, *caps):
+        a = agents.of(s)
+        raise i18n.UserError("no_terminal") if a is agents.claude else i18n.UserError("agent_cannot", agent=a.label)
+
+
+def agent_of(sid):
+    """AG-1: the agent of a session by its id: a live one's own; a closed one (the archive is Claude's transcript index
+    for now) the default."""
+    return agents.of(find_live(sid) or {})
 
 
 def add_note(sid, text):

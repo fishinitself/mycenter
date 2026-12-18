@@ -1,0 +1,10 @@
+{
+ "system": "github",
+ "use": "approve",
+ "request": "repos/acme/payments-sdk/actions/runs/{id}/pending_deployments",
+ "answer": [
+  {
+   "id": 8533014438
+  }
+ ]
+}

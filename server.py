@@ -4,9 +4,10 @@ import json, os, re, secrets, signal, sys, threading, time, traceback, urllib.pa
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 # importing a source registers its feed (feed.register), and the order they register in is their order on the page
-from mycenter.sources import linear, lists, slack  # noqa: F401
+from mycenter.sources import builds, linear, lists, slack  # noqa: F401
+from mycenter import agents
 from mycenter.sessions import actions, handoff, ops
-from mycenter.board import asks, base, boot, update, checks, configure, mcptools, power, repos, sessionops, views, watch
+from mycenter.board import asks, base, boot, login, update, checks, configure, mcptools, power, repos, sessionops, views, watch
 from mycenter.sources import choices, feed, prs, querywriter, tasks
 from mycenter.settings import confgate, config, i18n
 from mycenter.services import issuekeys, usage
@@ -33,8 +34,7 @@ def _token():
     except FileNotFoundError:
         pass
     t = secrets.token_hex(16)
-    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-    with os.fdopen(fd, "w") as f:
+    with config.private_open(path) as f:
         f.write(t)
     return t
 
@@ -130,7 +130,8 @@ class H(BaseHTTPRequestHandler):
             if u.path == "/api/ops":  # the steps of the page's slow session operations
                 return self._send(200, ops.snapshot())
             if u.path == "/api/config":
-                return self._send(200, {**config.public(), "key_routes": issuekeys.key_routes(), "feeds": feed.generic()})
+                return self._send(200, {**config.public(), "key_routes": issuekeys.key_routes(), "feeds": feed.generic(),
+                                        "setup_agent": agents.setup().name, "setup_why": agents.setup_why()})  # CX-12: the page's {C}; #303 why not
             if u.path.startswith("/api/feed/"):  # a feed in the common item format
                 fd = feed.get(u.path[len("/api/feed/"):])
                 if fd and fd.generic:
@@ -211,7 +212,8 @@ class H(BaseHTTPRequestHandler):
                 return self._send(200, sessionops.new_session(b))
             if p == "/api/from_jira":
                 sid = asks.create_issue_session(b["key"], b.get("mode") or "other", b.get("cwd"), b.get("extra"),
-                                           b.get("model"), b.get("effort"), self.headers.get("X-Lang"), b.get("also"))
+                                           b.get("model"), b.get("effort"), self.headers.get("X-Lang"), b.get("also"),
+                                           about=b.get("src") or None)  # SRC-12, G45: the draft's source
                 return self._send(200, {"sid": sid})
             if p in ("/api/tasks/preview", "/api/tasks/boards", "/api/tasks/teams", "/api/tasks/projects", "/api/tasks/views"):  # Settings → Tasks
                 try:
@@ -267,6 +269,13 @@ class H(BaseHTTPRequestHandler):
                 return self._send(200, asks.pr_session(b, lang))
             if p == "/api/settings":
                 return self._send(200, configure.save_settings(b))
+            if p == "/api/model/retry":  # SEC-15: the bar's Retry: the recaps and the Radar's check may ask the model again
+                return self._send(200, checks.retry())
+            if p == "/api/radar/consent":  # SEC-4: only the user's click on the board's question; no session tool reaches it
+                return self._send(200, checks.answer(b.get("yes") is True))
+            if p == "/api/builds/approve":  # CI-10: only from the row's confirmed click; no session tool reaches it
+                from mycenter.sources import builds
+                return self._send(200, builds.approve(str(b.get("id") or ""), str(b.get("sig") or "")))
             if p in ("/api/fix/candidates", "/api/fix/apply"):  # CFG-26: a setting fixed from a row of the Radar
                 from mycenter.board import fixrow
                 if p == "/api/fix/apply":
@@ -275,8 +284,12 @@ class H(BaseHTTPRequestHandler):
             if p == "/api/settings/preview":  # CFG-25: what Save would do on the board, nothing saved
                 from mycenter.board import preview
                 return self._send(200, preview.board_diff(whole=b.get("config")))
+            if p in ("/api/teams/signin", "/api/teams/status", "/api/teams/signout"):  # TEAMS-2: the values of Settings
+                return self._send(200, configure.teams_auth(p.rsplit("/", 1)[1], b.get("conf") or {}))
             if p == "/api/settings/test":
                 return self._send(200, configure.settings_test(b.get("kind"), b.get("conf") or {}))
+            if p == "/api/text_to":  # SRC-12 (#280): Settings → Sources: the sources, the Claude account's organization
+                return self._send(200, configure.text_to_info())
             if p == "/api/sessions/prompt":  # the starter prompt for an example issue, for Settings → Sessions
                 return self._send(200, configure.example_prompt(b, i18n.lang_of(self.headers.get("X-Lang"))))
             if p == "/api/places/add_repo":  # S-6: one more repository in a place
@@ -321,6 +334,7 @@ class H(BaseHTTPRequestHandler):
 
 
 def main():
+    config.narrow()  # SEC-7: files an older version left readable by others
     try:  # the port first: it is the single-instance lock; the page loads at once, its data waits for the first index
         srv = ThreadingHTTPServer(("127.0.0.1", PORT), H)
     except OSError as ex:
@@ -329,7 +343,8 @@ def main():
     signal.signal(signal.SIGTERM, lambda *_: (base.INDEX.save(), os._exit(0)))
     boot.READY.clear()
     threading.Thread(target=boot.start, daemon=True).start()  # the first index and the workers, while the page already loads
-    update.watch()  # CFG-18: the version on GitHub, once a day
+    login.watch()  # CX-19: the LaunchAgent follows the "login_start" setting
+    update.watch(base.INDEX.save)  # CFG-18: the version on GitHub, once a day; CX-18: a folder Codex deleted
     print(f"MY CENTER: http://127.0.0.1:{PORT}", flush=True)
     try:
         srv.serve_forever()

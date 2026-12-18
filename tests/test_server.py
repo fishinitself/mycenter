@@ -77,6 +77,7 @@ class Server(unittest.TestCase):
     def test_state(self):
         st = self.get("/api/state")
         self.assertEqual(st["live"], [])
+        self.assertIs(st["check_ask"], False)  # SEC-4: nothing held back, nothing asked
 
     def test_cc_tools(self):  # Claude's config tools on an empty board
         d = self.post("/api/cc/discover", {}, timeout=30)  # it asks gh whether it is logged in
@@ -88,17 +89,42 @@ class Server(unittest.TestCase):
         self.assertIn("not_found", self.post("/api/cc/explain", {"jira": "ABC-1"})["jira"][0])
         self.assertEqual(self.post("/api/cc/explain", {"mail": "x"}), {"mail": []})
         self.assertTrue(self.get("/api/config")["unconfigured"])
-        self.assertEqual(sorted(self.get("/api/config")["feeds"]), ["linear", "lists", "slack"])  # Jira news and GitHub issues are lists
+        self.assertEqual(sorted(self.get("/api/config")["feeds"]), ["builds", "linear", "lists", "slack"])  # Jira news and GitHub issues are lists
         self.assertEqual(self.get("/api/feed/lists")["groups"], [])
         with self.assertRaises(urllib.error.HTTPError):
             self.get("/api/feed/prs")  # not in the common item format
         self.assertIn("cfg_version", self.get("/api/state"))
 
-    def test_post_needs_token(self):
+    def test_post_needs_token(self):  # SEC-9: no cross-site requests
         with self.assertRaises(urllib.error.HTTPError) as cm:
             self.post("/api/hook/stop", {"sid": "x"}, token=False)
         self.assertEqual(cm.exception.code, 403)
         cm.exception.close()
+
+    def test_host_check_and_headers(self):
+        """SEC-9: only 127.0.0.1, only a request whose Host is the board's (no DNS rebinding), no CORS, no-store."""
+        def get(host):
+            req = urllib.request.Request(f"http://127.0.0.1:{self.port}/api/version", headers={"Host": host})
+            try:
+                with urllib.request.urlopen(req, timeout=10) as r:
+                    return r.status, r.headers
+            except urllib.error.HTTPError as e:
+                e.close()
+                return e.code, e.headers
+        code, h = get(f"127.0.0.1:{self.port}")
+        self.assertEqual(code, 200)
+        self.assertEqual(h.get("Cache-Control"), "no-store")
+        self.assertIsNone(h.get("Access-Control-Allow-Origin"))
+        self.assertEqual(get(f"localhost:{self.port}")[0], 200)
+        for bad in (f"evil.example:{self.port}", "127.0.0.1", f"127.0.0.1:{self.port + 1}"):
+            self.assertEqual(get(bad)[0], 403, bad)
+        with self.assertRaises(urllib.error.HTTPError) as cm:  # a POST with the token but another Host
+            urllib.request.urlopen(urllib.request.Request(f"http://127.0.0.1:{self.port}/api/refresh", data=b"{}",
+                                   headers={"Host": "evil.example", "X-Token": self.token}), timeout=10)
+        self.assertEqual(cm.exception.code, 403)
+        cm.exception.close()
+        with open(os.path.join(ROOT, "server.py"), encoding="utf-8") as f:
+            self.assertIn('ThreadingHTTPServer(("127.0.0.1", PORT)', f.read())  # never 0.0.0.0
 
     def test_hook_stop_unknown_session(self):
         self.assertEqual(self.post("/api/hook/stop", {"sid": "no-such-session"}), {"texts": []})
@@ -232,6 +258,13 @@ class Guard(unittest.TestCase):
         self.assertIsNone(self.run_guard("Bash", command=f"install -m 600 {cfg} /tmp/copy.json"))
         self.assertIsNone(self.run_guard("Bash", command="python3 bin/mcconfig.py config"))
         self.assertIsNone(self.run_guard("Read", file_path=os.path.join(config.DATA, "server.log")))
+        # CX-11: Codex edits through apply_patch, its files named in the patch
+        patch = "*** Begin Patch\n*** Update File: {}\n@@\n-a\n+b\n*** End Patch"
+        self.assertEqual(self.run_guard("apply_patch", command=patch.format(cfg)), "deny")
+        self.assertEqual(self.run_guard("apply_patch", command=patch.replace("Update", "Delete").format(cfg + ".bak")), "deny")
+        self.assertIsNone(self.run_guard("apply_patch", command=patch.format(os.path.join(config.DATA, "notes.md"))))
+        with open(os.path.join(ROOT, "hooks", "hooks.json")) as f:
+            self.assertIn("apply_patch", json.load(f)["hooks"]["PreToolUse"][0]["matcher"].split("|"))
 
 
 class McConfig(unittest.TestCase):

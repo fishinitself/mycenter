@@ -1,6 +1,6 @@
 # MY CENTER: notes for working on the code
 
-A local board of Claude Code sessions, and of everything else that waits for the user: PRs, issues and their news (Jira, GitHub, Linear), Slack, mail, the calendar and the user's own lists. It is one Python server and one HTML page, and it ships as a Claude Code plugin.
+A local board of coding agents' sessions (Claude Code and Codex, AG-0), and of everything else that waits for the user: PRs, issues and their news (Jira, GitHub, Linear), Slack, mail, the calendar and the user's own lists. It is one Python server and one HTML page, and it ships as a plugin for Claude Code and for Codex.
 - Read `docs/architecture.md` before larger changes.
 - `README.md` is the short front page; `docs/guide.md` is the user's guide; `docs/configuration.md` is the reference for config keys (its table).
 
@@ -51,7 +51,7 @@ A local board of Claude Code sessions, and of everything else that waits for the
 
   2. Point `bin/mcconfig.py --port 7798 --home <scratch>/home ...` at it.
   3. Do not act on the user's live sessions while testing: do not type into them, close them or focus them.
-- **Every PR bumps the plugin's version** in `.claude-plugin/plugin.json` by one patch step (0.1.8 → 0.1.9), against the current `main`; on a conflict take `main`'s version plus one. Installed copies of the plugin update only when the version changes, and its start hook replaces a running server of an older version.
+- **Every PR bumps the plugin's version** in `.claude-plugin/plugin.json` and `.codex-plugin/plugin.json` (one version, CX-11; a test checks) by one patch step (0.1.8 → 0.1.9), against the current `main`; on a conflict take `main`'s version plus one. Installed copies of the plugin update only when the version changes, and its start hook replaces a running server of an older version.
 
 ## How the code is organized
 
@@ -60,7 +60,7 @@ that check them ("PR-5: …"); a rule without a test is listed in `tests/test_sp
 a rule with neither. To break a rule, change the rule and its test in the same PR, after the user agrees; never work
 around a test.
 
-- **Layers.** `mycenter/` is five packages and the `board` package above them. A module imports from its own package
+- **Layers.** `mycenter/` is six packages and the `board` package above them. A module imports from its own package
   and from what its line allows; nothing imports the board or `server.py` (`tests/test_layers.py`, `MAY`):
 
   ```
@@ -68,7 +68,9 @@ around a test.
   board/      what the page does      → every package
   sources/    feeds: issues, PRs, mail, calendar, Slack, Linear, lists, tasks
                                       → rules, services, settings
-  sessions/   Claude sessions, terminals, worktrees
+  agents/     the agents (Claude, then Codex), one provider each
+                                      → sessions, services, settings
+  sessions/   Claude Code sessions, terminals, worktrees
                                       → services, settings
   rules/      decisions               → settings
   services/   connections to services → settings
@@ -86,6 +88,13 @@ around a test.
   `repos` (clones, worktrees, directories), `power`, `watch` (the background threads), `configure` (the settings).
   A function has one name: modules call each other as `views.pr_view()`, the package re-exports nothing, and a test
   patches the module that owns the name (`test_layers.Layers`).
+- **Every feature is for each agent (AG-0).** Before building one, answer: which agent does the work, which helper
+  reads the text, what the page names (AG-5: `{A}`, `{C}`, `{H}`), what the docs say for each agent. A thing one agent
+  cannot do is not offered for it (a capability, AG-3) and goes into AG-0's exceptions with its reason.
+- **The board reaches sessions through `mycenter/agents`** (AG-1..AG-4): `agents.live_sessions`, `agents.default()`
+  / `agents.of(session)` and their `launch`, `send`, `in_app`, `wait_open`, `leave`, `capabilities`. Only the agents'
+  providers and `sessions/` call Claude Code's own mechanics (`tests/test_agents.py`); the helper model is
+  `connections.helper`.
 - **Only `services/` calls a service:** HTTP, IMAP, the `gh` and `teamcity` CLIs, `claude -p` (`tests/test_sources.py`,
   `OneClient`). No function only passes a call on to a connection: call the connection.
 - **Objects are found through `sources/objects.py`:** issues of Jira, GitHub and Linear in one form, the PR searches

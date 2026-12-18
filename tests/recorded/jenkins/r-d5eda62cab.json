@@ -1,0 +1,18 @@
+{
+ "system": "jenkins",
+ "version": "2.580.3",
+ "use": "builds",
+ "request": "{build}wfapi/pendingInputActions",
+ "answer": [
+  {
+   "id": "Deploy",
+   "proceedText": "Proceed",
+   "message": "Deploy the ledger to production?",
+   "inputs": [],
+   "proceedUrl": "/job/payments/job/ledger-service/job/main/2/wfapi/inputSubmit?inputId=Deploy",
+   "abortUrl": "/job/payments/job/ledger-service/job/main/2/input/Deploy/abort",
+   "redirectApprovalUrl": "/job/payments/job/ledger-service/job/main/2/input/"
+  }
+ ],
+ "note": "{build}: the default branch's build at its input; {failed}: the failed branch's build"
+}

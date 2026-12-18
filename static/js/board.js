@@ -352,6 +352,7 @@ function syncKids(box, want) {
 // a click goes to the session; the order is the cards'
 let WAITING = [];
 function waitAsk(s) {
+  if (s.starting) return t("st_" + s.starting);  // S-21: what the tab of a session that has not come up waits for
   const rc = typeof RECAPS === "undefined" ? null : RECAPS.get(s.entry.id);
   if (rc && rc.waits === "user" && rc.next) return rc.next;
   const p = (nowText(s.entry, "me") || "").split(/\n\s*\n/).filter(x => x.trim()).pop() || "";
@@ -367,6 +368,13 @@ function waitingMenu(anchor) {
 // PANE-3: Your turn: every session that waits for me, as the count over the cards says (M-8): first those that ask me
 // something themselves (a question, a permission), then those that wait for an object of their card (its pull request,
 // question or mail: the reason in place of the question); in each part the longest waiting first; a click goes there
+// S-21 (#245): a session started here whose tab waits for the user (the trust question, a login, the limit, a settings
+// error, no claude) is in Your turn; a click goes to its tab. "Still starting" is not a wait.
+function startingTurn(d) {
+  const st = d.starting || {}, title = sid => { const o = [...OPS.values()].find(x => x.sid === sid); return (o && o.title) || sid.slice(0, 8); };
+  return Object.entries(st).filter(([, x]) => x.why !== "starting")
+    .map(([sid, x]) => ({entry: {id: sid}, name: title(sid), tty: x.tty, status_since: x.since, starting: x.why, label: null}));
+}
 function renderTurn(ss) {
   const now = Date.now() / 1000, byObj = s => /_waits$/.test((s.label || {}).code || ""), since = (a, b) => (a.status_since || 0) - (b.status_since || 0);
   const row = (s, q, obj) => [s, waitName(s), ago(Math.max(0, now - (s.status_since || now))), cutTo(q, 240), obj, obj && s.via ? (RS_SENT.get("t:" + s.via.sig) === s.entry.id ? 2 : 1) : 0];
@@ -515,7 +523,7 @@ new MutationObserver(muts => {
 let LAST = null, FRONT = {};
 // CFG-14: what a change of the sources gave the user, from the board's own data: the Radar still checking, a source's
 // error, or what the Radar holds now by action ("Radar: Review 3 · My PRs 1"); nothing for a change of anything else
-const CC_SOURCES = /^(jira|bitbucket|github|gmail|exchange|ical|slack|linear|teamcity|prs|mail|calendar|lists|questions|issues)\b/;
+const CC_SOURCES = /^(jira|bitbucket|github|gmail|exchange|ical|slack|linear|teamcity|gitlab|gitea|jenkins|prs|mail|calendar|lists|questions|issues)\b/;
 function ccResult(ch) {
   if (!(ch.changes || []).some(c => CC_SOURCES.test(c.path || ""))) return "";
   const src = (LAST && LAST.radar && LAST.radar.sources) || [];
@@ -537,7 +545,7 @@ function updBanner(u) {
       el("button", {class: "mini primary", text: t("updRestart"), onclick: () => updRestart()}), hide("mc.updSeen", u.newer));
   } else if (u && !u.newer && u.out && u.out !== seen("mc.updOutSeen")) {
     b.replaceChildren(el("span", {text: t("updOut", u.out, u.version)}),
-      u.notes ? el("a", {class: "upd-notes", href: u.notes, target: "_blank", rel: "noopener", text: t("updNotes")}) : null, el("span", {class: "sp"}),
+      ...(u.notes ? [el("a", {class: "upd-notes", href: u.notes, target: "_blank", rel: "noopener", text: t("updNotes")})] : []), el("span", {class: "sp"}),
       el("button", {class: "mini primary", text: t("updGet"), onclick: ev => updGet(u.out, ev.currentTarget)}), hide("mc.updOutSeen", u.out));
   } else { b.hidden = true; return; }
   b.hidden = false;
@@ -572,7 +580,7 @@ async function verCheck() {
   if (!PAGE_VER) { PAGE_VER = v; return; }
   if (v !== PAGE_VER && !pageBusy()) pageReload();
 }
-verCheck(); setInterval(verCheck, 15000);
+verCheck(); every(verCheck, 15000);
 function cfgBanner(ch) {  // Claude changed the config lately: what and why, what it gave (CFG-14), undo
   const b = $("cfgBanner");
   let seen = ""; try { seen = localStorage.getItem("mc.cfgSeen") || ""; } catch (_) {}
@@ -582,9 +590,32 @@ function cfgBanner(ch) {  // Claude changed the config lately: what and why, wha
   const ok = () => { try { localStorage.setItem("mc.cfgSeen", ch.id); } catch (_) {} b.hidden = true; };
   const got = ccResult(ch);
   b.replaceChildren(el("span", {text: t("ccChanged")}), el("span", {class: "why", text: ch.why}), el("span", {class: "meta", title: list, text: t("ccChanges", n)}),
-    got ? el("span", {class: "cc-got", text: got}) : null, el("span", {class: "sp"}),
+    ...(got ? [el("span", {class: "cc-got", text: got})] : []), el("span", {class: "sp"}),  // #264: a null child is the text "null"
     el("button", {class: "mini", text: t("ccUndo"), onclick: () => api("/api/cc/undo", {id: ch.id}).then(() => { ok(); toast(t("ccUndone")); refresh(); }).catch(x => toast(x.message))}),
     el("button", {class: "mini", text: t("ccOk"), onclick: ok}));
+  b.hidden = false;
+}
+function consentBanner(ask) {  // SEC-4: other people's text goes to the model only after the user's yes, asked once here
+  const b = $("consentBanner");
+  if (!ask) { b.hidden = true; return; }
+  const say = yes => api("/api/radar/consent", {yes}).then(() => { b.hidden = true; if (!yes) toast(t("csNoDone")); refresh(); }).catch(x => toast(x.message));
+  // #217: one short question and the buttons; what is sent is one click away (and in the link's tip)
+  const what = el("div", {class: "cs-what meta", text: t("csWhat"), hidden: true});
+  const more = el("a", {href: "#", class: "cs-more", text: t("csMore"), title: t("csWhat"),
+    onclick: ev => { ev.preventDefault(); what.hidden = !what.hidden; }});
+  b.replaceChildren(el("span", {class: "cs-ask", text: t("csAsk")}), more, el("span", {class: "sp"}),
+    el("button", {class: "mini", text: t("csYes"), onclick: () => say(true)}), el("button", {class: "mini", text: t("csNo"), onclick: () => say(false)}), what);
+  b.hidden = false;
+}
+function modelBanner(w) {  // SEC-15: the model can't be asked now (the limit, no login, no claude): what waits, until when, Retry
+  const b = $("modelBanner");
+  if (!w) { b.hidden = true; b.dataset.sig = ""; return; }
+  const sig = w.kind + w.until + LANG;
+  if (b.dataset.sig === sig && !b.hidden) return;
+  b.dataset.sig = sig;
+  const at = new Date(w.until * 1000).toLocaleTimeString(LANG, {hour: "2-digit", minute: "2-digit"});
+  b.replaceChildren(el("span", {class: "mw-say", title: w.text, text: agentWords(t("mw_" + w.kind, at).replace(AGENT_NAMES[CFG.helper] || "Claude", "Claude"), w.agent)}), el("span", {class: "sp"}),
+    el("button", {class: "mini", text: t("mwRetry"), onclick: () => api("/api/model/retry", {}).then(() => { b.hidden = true; toast(t("mwRetried")); }).catch(x => toast(x.message))}));
   b.hidden = false;
 }
 // M-8: a session waits for me when its own turn is mine, or when an object in its card waits for me (the server's
@@ -657,15 +688,43 @@ function showCheck(src = SOURCES, now = Date.now()) {
 }
 addEventListener("blur", () => pageAway()); addEventListener("focus", () => pageBack());
 document.addEventListener("visibilitychange", () => document.hidden ? pageAway() : pageBack());
+// SPD-6 (#244): one state request at a time; a refresh asked while one runs is folded into one more after it
+function stateGet() {
+  if (stateGet.p) { stateGet.again = true; return stateGet.p; }
+  stateGet.p = api("/api/state").finally(() => {
+    stateGet.p = null;
+    if (stateGet.again) { stateGet.again = false; setTimeout(() => paceKick(), 0); }
+  });
+  return stateGet.p;
+}
+// SPD-6: the pace follows the board: 1 s while an operation runs, 3 s while Claude works, 6 s when every session
+// waits, 30 s in a background tab; a tab that comes back refreshes at once
+function statePace() {
+  if (document.hidden) return 30000;
+  if (typeof OPS !== "undefined" && OPS.size) return 1000;
+  return LAST && (LAST.live || []).some(s => s.status === "busy") ? 3000 : 6000;
+}
+let PACE_WAKE = null;
+function paceKick() { if (PACE_WAKE) PACE_WAKE(); }
+async function paceLoop() {
+  for (;;) {
+    await refresh();
+    await new Promise(r => { const tm = setTimeout(r, statePace()); PACE_WAKE = () => { clearTimeout(tm); r(); }; });
+    PACE_WAKE = null;
+  }
+}
+addEventListener("visibilitychange", () => { if (!document.hidden) paceKick(); });
 async function refresh() {
   try {
-    const d = LAST && refresh.local ? LAST : await api("/api/state");
+    const d = LAST && refresh.local ? LAST : await stateGet();
     LAST = d; FRONT = d.front || {};
     RECAPS = new Map((d.recaps || []).map(x => [x.sid, x]));  // REC-5: the cards show them
     if (!refresh.local) {
       followSources(d.radar && d.radar.sources);
       SOURCES = (d.radar && d.radar.sources) || []; showCheck();
       cfgBanner(d.cfg_change);
+      consentBanner(d.check_ask);
+      modelBanner(d.model_wait);
       updBanner(d.update);
       const cp = d.cfg_problems || [];  // the config file's problems (a hand edit too): shown with the sources' errors
       if (JSON.stringify(cp) !== JSON.stringify(CFGPROB)) { CFGPROB = cp; setTimeout(renderInbox); }
@@ -675,9 +734,9 @@ async function refresh() {
     loadSuggest();  // CFG-27: at most once a minute
     if (d.dismissed && JSON.stringify(d.dismissed) !== JSON.stringify(DISMISSED)) { DISMISSED = d.dismissed; setTimeout(renderInbox); }
     if (!refresh.local && JSON.stringify(d.radar) !== refresh.radar) { refresh.radar = JSON.stringify(d.radar); setTimeout(renderInbox); }  // RAD-14
-    const lanes = {me: [], done: [], busy: []};
+    const lanes = {me: [], done: [], busy: []}, own = ownersIndex();  // SPD-6: one pass over the sources, not one per card
     for (const s0 of d.live) {  // a copy: LAST is re-rendered on local refreshes
-      const s = {...s0, prs: PRS ? sessionPrs(s0.entry.id) : [], mails: sessionMails(s0.entry.id), waits: sessionWaits(s0.entry.id)};
+      const id = s0.entry.id, s = {...s0, prs: own.prs.get(id) || [], mails: own.mails.get(id) || [], waits: own.waits.get(id) || []};
       Object.assign(s, sessionTurn(s0, s.prs, s.mails, s.waits));
       lanes[s.lane].push(s);
     }
@@ -714,7 +773,7 @@ async function refresh() {
     opsPaint();  // the steps on the placeholders, and a closing session's card dimmed again after drawing
     $("nSess").textContent = shown.length === all.length ? all.length : shown.length + " / " + all.length;
     WAITING = lanes.me;  // CARD-33: what the count of waiting sessions opens
-    renderTurn(lanes.me);
+    renderTurn([...lanes.me, ...startingTurn(d)]);  // S-21
     const cnt = [lanes.busy.length && t("cntBusy", lanes.busy.length), lanes.done.length && t("cntDone", lanes.done.length)].filter(Boolean).join(" · ");
     const appMe = lanes.me.filter(x => x.host === "app").length;  // the Claude app has its own list of sessions waiting for you
     const sig = LANG + "|" + lanes.me.length + "|" + cnt + "|" + appMe;
@@ -771,8 +830,8 @@ function qExact(q) {
   q = q.trim().toLowerCase();
   if (/^[a-z][a-z0-9]+-\d+$/.test(q)) return new RegExp("(?<![a-z0-9])" + q + "(?!\\d)");
   if (q.includes(" ")) return null;
-  const m = q.match(/github\.com\/[^/\s]+\/([^/\s]+)\/pull\/(\d+)/) || q.match(/\/repos\/([^/\s]+)\/pull-requests\/(\d+)/) || q.match(/^(?:[\w.-]+\/)?([\w.-]+)#(\d+)$/);
-  return m ? new RegExp("(?<![\\w.-])" + m[1].replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "(?:#|/pull/|/pull-requests/)" + m[2] + "(?!\\d)") : null;
+  const m = q.match(/github\.com\/[^/\s]+\/([^/\s]+)\/pull\/(\d+)/) || q.match(/\/repos\/([^/\s]+)\/pull-requests\/(\d+)/) || q.match(/\/([^/\s]+)\/-\/merge_requests\/(\d+)/) || q.match(/\/([^/\s]+)\/pulls\/(\d+)/) || q.match(/^(?:[\w.-]+\/)?([\w.-]+)[#!](\d+)$/);
+  return m ? new RegExp("(?<![\\w.-])" + m[1].replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "(?:#|!|/pull/|/pulls/|/pull-requests/|/-/merge_requests/)" + m[2] + "(?!\\d)") : null;
 }
 function qHit(names, rest, q = $("q").value) {
   q = q.trim().toLowerCase();
@@ -787,7 +846,7 @@ function qHit(names, rest, q = $("q").value) {
 const qFirst = (xs, hit) => xs.map(x => [hit(x), x]).filter(([h]) => h).sort((a, b) => b[0] - a[0]).map(([, x]) => x);
 const qWords = () => $("q").value.trim().toLowerCase().split(/\s+/).filter(Boolean);
 function sessHit(s) {
-  const e = s.entry, prs = [...(s.prs || []).map(p => p.repo + "#" + p.id + " " + p.url), ...(e.prs || []), ...(e.pr_links || []), ...((s.links || {}).prs || []).map(p => p.url || "")];
+  const e = s.entry, prs = [...(s.prs || []).map(p => prRef(p) + " " + p.url), ...(e.prs || []), ...(e.pr_links || []), ...((s.links || {}).prs || []).map(p => p.url || "")];
   return qHit([s.name, e.title, e.ai_title, e.branch, ...(e.keys || []), ...(s.linked || []), ...prs, ...(s.waits || []).map(w => w[1].key)].filter(Boolean).join(" "),
     [s.short, e.cwd, e.last_prompt, e.last_text, e.away, e.search, ...(s.prs || []).map(p => p.title), ...(s.waits || []).map(w => w[1].title)].filter(Boolean).join(" "));
 }

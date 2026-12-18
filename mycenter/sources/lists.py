@@ -8,7 +8,9 @@ Config "lists": [{"title": "OOM on Java 17",
                             "github_project_query": "<a project filter: assignee:@me status:Todo ...>",
                             "slack": "<Slack search, in every connected workspace>",
                             "linear": "<Linear text search>", "linear_view": "<a saved view's id>",
-                            "linear_filter": {<Linear's IssueFilter>}, "linear_workspace": "<a workspace's name>"},
+                            "linear_filter": {<Linear's IssueFilter>}, "linear_workspace": "<a workspace's name>",
+                            "gitlab": "<GitLab's API filters: project=group/name or group=..., type=merge_requests, labels=..., state=opened, search=...>",
+                            "gitlab_instance": "<a GitLab's host, when there are several>"},
                   "news": {"new": true, "comments": true, "status": true},   # each on unless false
                   "waits": false,   # also: what waits for me, by each source's own rule (Jira as Jira news, GitHub as GitHub issues)
                   "rules": [{"verdict": "waits", "to": "waits"}, {"verdict": "fyi", "to": "for information"}, ...]}]
@@ -255,7 +257,80 @@ def linear(lst):
     return out
 
 
-SOURCES = {"jira": jira, "github": github, "slack": slack, "linear": linear}
+GL_PARAMS = ("labels", "not[labels]", "state", "search", "in", "assignee_username", "author_username", "reviewer_username",
+             "milestone", "scope", "confidential", "iteration_title", "my_reaction_emoji", "draft", "target_branch", "source_branch")
+
+
+def gl_query(text):
+    """A GitLab list's query, written in GitLab's own API filters ("project=acme/infra&type=merge_requests&labels=bug"):
+    -> (the request's path, the query it sends). project= or group= says where (none: everything the token sees),
+    type= issues (the default) or merge_requests."""
+    import urllib.parse
+    q = dict(urllib.parse.parse_qsl((text or "").strip().lstrip("?"), keep_blank_values=False))
+    kind = "merge_requests" if (q.pop("type", "issues") or "").startswith("merge") else "issues"
+    where = f"/projects/{urllib.parse.quote(q.pop('project'), safe='')}" if q.get("project") else \
+        f"/groups/{urllib.parse.quote(q.pop('group'), safe='')}" if q.get("group") else ""
+    bad = sorted(k for k in q if k not in GL_PARAMS and not k.startswith("labels"))
+    if bad:
+        raise ValueError("GitLab filters it does not know: " + ", ".join(bad))
+    if not where:
+        q.setdefault("scope", "all")
+    q.setdefault("state", "opened")
+    q.update({"order_by": "updated_at", "sort": "desc"})
+    return f"/api/v4{where}/{kind}", q
+
+
+_gl_last: dict = {}  # an item's id -> (its update time, its latest note): read again only when the item changed
+
+
+def _gl_note(conn, kind, x):
+    """The newest note a person wrote on an issue or a merge request (GitLab's own system notes left out), as a list's
+    "last": who, the start of the text, when, its link."""
+    key, stamp = f"{connections.gitlab.base(conn)}:{kind}:{x.get('project_id')}:{x.get('iid')}", x.get("updated_at")
+    hit = _gl_last.get(key)
+    if hit and hit[0] == stamp:
+        return hit[1]
+    notes = connections.gitlab.get(conn, f"/api/v4/projects/{x.get('project_id')}/{kind}/{x.get('iid')}/notes?sort=desc&order_by=created_at&per_page=10") or []
+    n = next((n for n in notes if not n.get("system")), None)
+    last = {"who": (n.get("author") or {}).get("username") or "", "text": _plain(n.get("body"))[:300], "when": n.get("created_at"),
+            "url": f"{x.get('web_url')}#note_{n.get('id')}"} if n else None
+    _gl_last[key] = (stamp, last)
+    return last
+
+
+def gitlab(lst):
+    """Issues or merge requests a GitLab's own filters find ("gitlab": its API's query, see gl_query), on every
+    connected GitLab or on "gitlab_instance" (its host). An item's status is its state and its scoped labels (a board's
+    column is a label in GitLab, so moving it there is news); its comments, GitLab's count of people's notes."""
+    import urllib.parse
+    m = lst.get("match") or {}
+    text = (m.get("gitlab") or "").strip()
+    if not text:
+        return []
+    path, q = gl_query(text)
+    host = lambda c: urllib.parse.urlsplit(connections.gitlab.base(c)).netloc
+    conns = [c for c in cfgmod.sources("gitlab") if not m.get("gitlab_instance")
+             or m["gitlab_instance"] in (host(c), connections.gitlab.base(c))]
+    if not conns:
+        raise RuntimeError(f"GitLab {m['gitlab_instance']} is not connected" if m.get("gitlab_instance") else "GitLab is not connected")
+    out = []
+    for c in conns:
+        got = connections.gitlab.get(c, path + "?" + urllib.parse.urlencode({**q, "per_page": min(int(lst.get("limit") or 30), 100)})) or []
+        for x in got:
+            ref = (x.get("references") or {}).get("full") or ""
+            proj, sep = re.split(r"[#!]", ref)[0] if ref else str(x.get("project_id")), "!" if path.endswith("merge_requests") else "#"
+            scoped = [lb for lb in x.get("labels") or [] if "::" in lb]
+            kind = "merge_requests" if path.endswith("merge_requests") else "issues"
+            last = _gl_note(c, kind, x) if x.get("user_notes_count") else None
+            out.append({"id": f"gl:{connections.gitlab.base(c)}:{proj}{sep}{x['iid']}", "src": "gitlab", "key": f"{proj.rsplit('/', 1)[-1]}{sep}{x['iid']}",
+                        "title": x.get("title") or "", "url": x.get("web_url") or "", "where": proj,
+                        "status": " · ".join([(x.get("state") or "").title()] + scoped), "comments": x.get("user_notes_count") or 0,
+                        "updated": x.get("updated_at"), "created": x.get("created_at"), "last": last,
+                        "author": (x.get("author") or {}).get("username") or ""})
+    return out
+
+
+SOURCES = {"jira": jira, "github": github, "slack": slack, "linear": linear, "gitlab": gitlab}
 SOURCE_KEYS = {"linear": ("linear", "linear_view", "linear_filter"), "github": ("github", "github_project")}  # asked by other keys too
 
 
@@ -409,7 +484,7 @@ def _load():
 
 def _save(st):
     tmp = STATE_PATH + ".tmp"
-    with open(tmp, "w") as f:
+    with cfgmod.private_open(tmp) as f:
         json.dump(st, f)
     os.replace(tmp, STATE_PATH)
 

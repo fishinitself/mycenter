@@ -1,10 +1,11 @@
 """Claude Code sessions: the live registry (~/.claude/sessions) and an incremental transcript index."""
-import glob, json, os, re, subprocess, threading
+import glob, json, os, re, subprocess, threading, time
 from typing import Any
 
 from ..settings import config as cfgmod
 from ..settings.config import CLAUDE_HOME, DATA, HOME  # noqa: F401  HOME: others read it as core.HOME
 from ..services import issuekeys
+from . import appstore
 
 CLAUDE = CLAUDE_HOME
 
@@ -26,10 +27,10 @@ def key_re():
 def index_version():
     """The index is rebuilt when the extraction rules change (version bump or the config they depend on)."""
     c = config()
-    return json.dumps([12, issuekeys.effective_prefixes(), sorted(issuekeys.ignored()), (cfgmod.source("bitbucket", c) or {}).get("url"), [tc.get("url") for tc in cfgmod.sources("teamcity", c)]])
+    return json.dumps([13, issuekeys.effective_prefixes(), sorted(issuekeys.ignored()), (cfgmod.source("bitbucket", c) or {}).get("url"), [tc.get("url") for tc in cfgmod.sources("teamcity", c)]])
 
 
-TURNS, TURN_HEAD, TURN_TAIL = 10, 300, 300  # CARD-34: the dialogue's tail on a card: its last lines, each cut short
+TURNS, TURN_HEAD, TURN_TAIL = 16, 300, 300  # CARD-34: the dialogue's tail on a card: its last lines, each cut short
 SEARCH_CAP = 40_000  # chars of user prompts kept per session for search
 
 # M-1: a write to an issue in a tracker's REST API (Jira, Service Desk): the issue itself, or its comments, transitions, ...
@@ -127,12 +128,17 @@ class Entry:
         self.turns = self.turns or []  # CARD-34: the dialogue's tail, [{who: you|claude, text, ts}], oldest first
 
     def _turn(self, who, text, ts):
-        """CARD-34: one line of the dialogue; Claude's words of one turn are one item (its newest words)."""
+        """CARD-34: one line of the dialogue; each of Claude's words in a turn is a line of its own (a live feed of the
+        turn). The tail keeps TURNS lines and my last words among them, however long Claude's turn after them is."""
         item = {"who": who, "text": clip_text(text, TURN_HEAD, TURN_TAIL), "ts": ts}
-        if who == "claude" and self.turns and self.turns[-1]["who"] == "claude":
-            self.turns[-1] = item
-        else:
-            self.turns = (self.turns + [item])[-TURNS:]
+        turns = self.turns + [item]
+        if len(turns) > TURNS:
+            mine = max((i for i, t in enumerate(turns) if t["who"] == "you"), default=-1)
+            tail = turns[-TURNS:]
+            if 0 <= mine < len(turns) - TURNS:  # my last words would go: they stay, the oldest of Claude's after them go
+                tail = [turns[mine]] + turns[-(TURNS - 1):]
+            turns = tail
+        self.turns = turns
 
     def to_dict(self):
         return {f: getattr(self, f) for f in self.FIELDS}
@@ -279,7 +285,7 @@ class Index:
         with self.lock:
             data = {"version": index_version(), "entries": [e.to_dict() for e in self.entries.values()]}
         tmp = self.path + ".tmp"
-        with open(tmp, "w") as f:
+        with cfgmod.private_open(tmp) as f:
             json.dump(data, f)
         os.replace(tmp, self.path)
 
@@ -373,15 +379,43 @@ def alive(pid):
     return True
 
 
+PROC_TTL = 2.0
+_procs_kept: dict = {"at": 0.0, "rows": {}}
+_procs_lock = threading.Lock()
+
+
+def _procs(pids):
+    """#241: {pid: (its terminal tab's tty or None, its parent's pid or None)} for all of them in one ps. Kept PROC_TTL
+    seconds: the walks of one refresh (the board, the Radar's parts, the colors) share it; a pid it lacks asks again."""
+    want = sorted({int(p) for p in pids if str(p).isdigit()})
+    now = time.monotonic()
+    with _procs_lock:
+        kept = _procs_kept["rows"]
+        if now - _procs_kept["at"] < PROC_TTL and all(p in kept for p in want):
+            return {p: kept[p] for p in want}
+    rows = {p: (None, None) for p in want}  # a pid ps does not list (gone) is kept as such too
+    if want:
+        try:
+            out = subprocess.run(["ps", "-o", "pid=,tty=,ppid=", "-p", ",".join(map(str, want))],
+                                 capture_output=True, text=True, timeout=3).stdout
+        except Exception:
+            out = ""
+        for line in out.splitlines():
+            f = line.split()
+            if len(f) >= 3 and f[0].isdigit():
+                tty = f[1]  # no terminal: "??" on macOS, "?" on Linux
+                rows[int(f[0])] = (None if tty.strip("?") == "" else "/dev/" + tty), (int(f[2]) if f[2].isdigit() else None)
+    with _procs_lock:
+        _procs_kept.update(at=now, rows=rows)
+    return rows
+
+
 def _proc(pid):
-    """(its terminal tab's tty or None, its parent's pid or None), in one ps."""
+    """(its terminal tab's tty or None, its parent's pid or None): from the kept ps of all the sessions (#241)."""
     try:
-        out = subprocess.run(["ps", "-p", str(pid), "-o", "tty=,ppid="], capture_output=True, text=True, timeout=3).stdout.split()
-    except Exception:
+        return _procs([pid]).get(int(pid), (None, None))
+    except (TypeError, ValueError):
         return None, None
-    tty = out[0] if out else ""
-    ppid = int(out[1]) if len(out) > 1 and out[1].isdigit() else None
-    return (None if not tty or tty.strip("?") == "" else "/dev/" + tty), ppid  # no terminal: "??" on macOS, "?" on Linux
 
 
 def _tty(pid):
@@ -421,7 +455,7 @@ def background(pid):
 
 def live_sessions(index):
     """Registry files of running interactive sessions, merged with the transcript index."""
-    out = []
+    out, regs = [], []
     for f in glob.glob(os.path.join(CLAUDE, "sessions", "*.json")):
         try:
             with open(f) as fh:
@@ -432,6 +466,9 @@ def live_sessions(index):
             continue
         if not alive(d.get("pid")):  # process gone, stale registry file
             continue
+        regs.append(d)
+    _procs([d.get("pid") for d in regs])  # #241: one ps for all of them, not one each
+    for d in regs:
         tty, ppid = _proc(d.get("pid"))  # tty: None for a session in the Claude app or an IDE: no terminal tab
         if ppid == os.getpid():  # S-14: the board's own headless claude (a recap, a check), not a session of the user's
             continue
@@ -446,6 +483,17 @@ def live_sessions(index):
                     "came": int(d.get("startedAt") or 0) / 1000,  # when the session came on the board (CARD-18)
                     "registry_cwd": d.get("cwd"), "entry": e.to_dict() if e else {"id": d.get("sessionId")},
                     "host": host, "app_id": d.get("hostSessionId") if host == "app" else None, "waiting_for": d.get("waitingFor")})
+        if host == "app":
+            appstore.mark(d.get("sessionId"))  # S-20: it ran a turn in the app: the board keeps it after the turn too
+    seen = {s["entry"].get("id") for s in out}
+    for sid, r, since in appstore.live():  # S-20: open in the app with no turn running: no process, no registry file
+        if sid in seen:
+            continue
+        path = index.find_path(sid)
+        e = index.update_file(path) if path else None
+        out.append({"pid": None, "tty": None, "bg": [], "name": r["title"] or (e and (e.ai_title or e.first_cmd)) or None, "name_source": "app",
+                    "status": "idle", "status_since": max(r["activity"], r["focused"]), "came": since, "registry_cwd": r["cwd"],
+                    "entry": e.to_dict() if e else {"id": sid}, "host": "app", "app_id": r["app_id"], "waiting_for": None})
     return out
 
 

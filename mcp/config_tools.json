@@ -158,7 +158,12 @@
     "password_ref": {
      "type": "string",
      "pattern": "^(keychain:[^\\s]+|\\$[A-Za-z_][A-Za-z0-9_]*)$",
-     "description": "Where the personal access token is: keychain:NAME (the user stores it with one command outside the chat) or $VARIABLE. Never the token itself."
+     "description": "Where the password (or a token used as one) is: keychain:NAME (the user stores it with one command outside the chat) or $VARIABLE. Never the value itself. Older servers only."
+    },
+    "token_ref": {
+     "type": "string",
+     "pattern": "^(keychain:[^\\s]+|\\$[A-Za-z_][A-Za-z0-9_]*)$",
+     "description": "Where the HTTP access token is (keychain:NAME or $VARIABLE, never the token): the board signs in with it as Bearer, which Bitbucket 10+ requires (Basic authentication is off there); with it the user is not needed. Prefer it."
     }
    },
    "required": [],
@@ -186,7 +191,12 @@
     "password_ref": {
      "type": "string",
      "pattern": "^(keychain:[^\\s]+|\\$[A-Za-z_][A-Za-z0-9_]*)$",
-     "description": "Where the personal access token is: keychain:NAME (the user stores it with one command outside the chat) or $VARIABLE. Never the token itself."
+     "description": "Where the password (or a token used as one) is: keychain:NAME (the user stores it with one command outside the chat) or $VARIABLE. Never the value itself. Older servers only."
+    },
+    "token_ref": {
+     "type": "string",
+     "pattern": "^(keychain:[^\\s]+|\\$[A-Za-z_][A-Za-z0-9_]*)$",
+     "description": "Where the HTTP access token is (keychain:NAME or $VARIABLE, never the token): the board signs in with it as Bearer, which Bitbucket 10+ requires (Basic authentication is off there); with it the user is not needed. Prefer it."
     },
     "base_version": {
      "type": "string",
@@ -239,6 +249,7 @@
      "type": "string",
      "enum": [
       "github",
+      "gitlab",
       "jira",
       "linear",
       "slack"
@@ -365,6 +376,20 @@
           "null"
          ],
          "description": "Which Linear workspace the view or filter belongs to"
+        },
+        "gitlab": {
+         "type": [
+          "string",
+          "null"
+         ],
+         "description": "GitLab's own API filters: project=group/name or group=..., type=merge_requests (else issues), labels=..., search=..., state=opened, assignee_username=..., joined with &"
+        },
+        "gitlab_instance": {
+         "type": [
+          "string",
+          "null"
+         ],
+         "description": "Which GitLab (its host), when there are several"
         }
        },
        "additionalProperties": false
@@ -624,6 +649,20 @@
           "null"
          ],
          "description": "Which Linear workspace the view or filter belongs to"
+        },
+        "gitlab": {
+         "type": [
+          "string",
+          "null"
+         ],
+         "description": "GitLab's own API filters: project=group/name or group=..., type=merge_requests (else issues), labels=..., search=..., state=opened, assignee_username=..., joined with &"
+        },
+        "gitlab_instance": {
+         "type": [
+          "string",
+          "null"
+         ],
+         "description": "Which GitLab (its host), when there are several"
         }
        },
        "additionalProperties": false
@@ -1559,6 +1598,13 @@
         "top",
         "off"
        ]
+      },
+      "build": {
+       "type": "string",
+       "enum": [
+        "top",
+        "off"
+       ]
       }
      }
     },
@@ -1600,7 +1646,7 @@
        "items": {
         "type": "string"
        },
-       "description": "Which rows: calendar, linear, lists, prs, slack, or a list's title; none: all"
+       "description": "Which rows: builds, calendar, linear, lists, prs, slack, or a list's title; none: all"
       },
       "where": {
        "type": [
@@ -1701,7 +1747,7 @@
          "items": {
           "type": "string"
          },
-         "description": "Which rows: calendar, linear, lists, prs, slack, or a list's title; none: all"
+         "description": "Which rows: builds, calendar, linear, lists, prs, slack, or a list's title; none: all"
         },
         "where": {
          "type": [
@@ -1838,6 +1884,13 @@
         "top",
         "off"
        ]
+      },
+      "build": {
+       "type": "string",
+       "enum": [
+        "top",
+        "off"
+       ]
       }
      }
     },
@@ -1879,7 +1932,7 @@
        "items": {
         "type": "string"
        },
-       "description": "Which rows: calendar, linear, lists, prs, slack, or a list's title; none: all"
+       "description": "Which rows: builds, calendar, linear, lists, prs, slack, or a list's title; none: all"
       },
       "where": {
        "type": [
@@ -1980,7 +2033,7 @@
          "items": {
           "type": "string"
          },
-         "description": "Which rows: calendar, linear, lists, prs, slack, or a list's title; none: all"
+         "description": "Which rows: builds, calendar, linear, lists, prs, slack, or a list's title; none: all"
         },
         "where": {
          "type": [
@@ -2509,13 +2562,17 @@
      "enum": [
       "bitbucket",
       "exchange",
+      "gitea",
       "github",
+      "gitlab",
       "gmail",
       "ical",
+      "jenkins",
       "jira",
       "linear",
       "slack",
       "teamcity",
+      "teams",
       "list",
       "dir"
      ]

@@ -1,0 +1,1049 @@
+"""CX-1..CX-7 (#263): Codex's sessions on the board, read only. Nothing here needs the codex command or Codex's own
+files: the app-server is a stand-in (a child on stdio, a daemon on a unix socket), the rollouts are written here."""
+import base64, copy, hashlib, json, os, re, shlex, socket, struct, sys, tempfile, threading, time, unittest
+from datetime import datetime
+from unittest import mock
+
+from home import TMP  # noqa: F401  first: the test home, before mycenter reads it
+from mycenter import agents
+from mycenter.services import connections
+from mycenter.sessions import codexlog
+from mycenter.settings import config, i18n
+
+NOW = time.time()
+POSIX = os.name != "nt" and hasattr(socket, "AF_UNIX")
+
+
+def iso(t):
+    return time.strftime("%Y-%m-%dT%H:%M:%S", time.gmtime(t)) + ".000Z"
+
+
+def rollout(path, recs):
+    with open(path, "w") as f:
+        for ts, typ, payload in recs:
+            f.write(json.dumps({"timestamp": iso(ts), "type": typ, "payload": payload}) + "\n")
+
+
+def msg(role, text):
+    return ("response_item", {"type": "message", "role": role,
+                              "content": [{"type": "input_text" if role == "user" else "output_text", "text": text}]})
+
+
+def thread(tid, path, cwd="/w/repo", origin="Codex Desktop", status=None, updated=NOW - 60, **kw):
+    return {"id": tid, "path": path, "cwd": cwd, "originator": origin, "status": status or {"type": "notLoaded"},
+            "updatedAt": updated, "createdAt": updated - 600, "name": "Thread " + tid, "gitInfo": {"branch": "main"}, **kw}
+
+
+TEAMS_RULE = {"teams": {"agents": ["claude"], "claude_org": ""}}  # TEAMS-7 as an organization sets it (SRC-12)
+
+
+def cfg(on=True, hours=8):
+    c = copy.deepcopy(config.DEFAULTS)
+    c["codex"] = {"on": on, "live_hours": hours}
+    return c
+
+
+class Base(unittest.TestCase):
+    def setUp(self):
+        self.d = tempfile.mkdtemp(dir=TMP)
+        agents.codex._cache = (0.0, [], [], False)
+        codexlog.LOG.entries.clear()
+        codexlog.LOG.state.clear()
+
+    def write(self, tid, recs):
+        p = os.path.join(self.d, f"rollout-x-{tid}.jsonl")
+        rollout(p, recs)
+        return p
+
+    def live(self, threads, ttys=(), on=True, exe="/bin/codex", hours=8):
+        agents.codex._cache = (0.0, [], [], False)
+        with mock.patch.object(config, "get", return_value=cfg(on, hours)), \
+                mock.patch.object(connections.codex, "exe", return_value=exe), \
+                mock.patch.object(connections.codex, "threads", return_value=threads) as th, \
+                mock.patch.object(codexlog, "cli_ttys", return_value=list(ttys)):
+            got = agents.codex.live_sessions(None)
+        return got, th
+
+
+class Setting(Base):
+    def test_off_until_turned_on(self):
+        """CX-1: off by default, and nothing without the codex command; on, its sessions say they are Codex's."""
+        self.assertFalse(config.DEFAULTS["codex"]["on"])
+        p = self.write("t1", [(NOW - 70, *msg("user", "fix ABC-12"))])
+        got, th = self.live([thread("t1", p)], on=False)
+        self.assertEqual(got, [])
+        th.assert_not_called()
+        self.assertEqual(self.live([thread("t1", p)], exe=None)[0], [])
+        got, _ = self.live([thread("t1", p)])
+        self.assertEqual([(s["entry"]["id"], s["agent"]) for s in got], [("t1", "codex")])
+        self.assertIn("codex", agents.AGENTS)
+
+
+class Hidden(Base):
+    def test_own_and_subagent_threads(self):
+        """CX-3: the board's own threads and subagents' threads are not on the board."""
+        p = self.write("t1", [])
+        got, _ = self.live([thread("t1", p), thread("t2", p, origin="mycenter-board"),
+                            thread("t3", p, agentRole="worker", parentThreadId="t1")])
+        self.assertEqual([s["entry"]["id"] for s in got], ["t1"])
+
+
+class History(Base):
+    def test_what_the_card_shows(self):
+        """CX-4: the dialogue and the last answer, not Codex's own context; keys; the tool call that waits."""
+        p = self.write("t1", [
+            (NOW - 300, "session_meta", {"id": "t1", "cwd": "/w/repo", "originator": "Codex Desktop"}),
+            (NOW - 290, *msg("user", "<environment_context><cwd>/w/repo</cwd></environment_context>")),
+            (NOW - 280, *msg("user", "Look at ABC-12 please")),
+            (NOW - 270, "event_msg", {"type": "task_started"}),
+            (NOW - 260, *msg("assistant", "Running the tests now")),
+            (NOW - 250, "response_item", {"type": "custom_tool_call", "call_id": "c1", "name": "exec"})])
+        e = codexlog.LOG.update("t1", p)
+        self.assertEqual((e.first_prompt, e.last_prompt, e.last_text, e.pending_tool), ("Look at ABC-12 please", "Look at ABC-12 please", "Running the tests now", "exec"))
+        self.assertIn("ABC-12", e.keys)
+        self.assertEqual([t["who"] for t in e.turns], ["you", "claude"])
+        for k in ("last_text_ts", "last_prompt_ts", "last_ts"):  # ISO, as the page reads them (a number showed "NaN d")
+            self.assertIsInstance(getattr(e, k), str)
+            datetime.fromisoformat(getattr(e, k).replace("Z", "+00:00"))
+        with open(p, "a") as f:  # only the new lines are read
+            for ts, typ, pl in [(NOW - 240, "response_item", {"type": "custom_tool_call_output", "call_id": "c1"}),
+                                (NOW - 230, "event_msg", {"type": "task_complete", "last_agent_message": "Done. Shall I push?"})]:
+                f.write(json.dumps({"timestamp": iso(ts), "type": typ, "payload": pl}) + "\n")
+        e = codexlog.LOG.update("t1", p)
+        self.assertEqual((e.pending_tool, e.last_text), (None, "Done. Shall I push?"))
+        self.assertFalse(codexlog.LOG.in_turn("t1"))
+
+    def test_a_long_history_from_its_tail(self):
+        """CX-4: the start once (where, the first words), then the tail; the middle is not read."""
+        pad = "x" * 2000
+        recs = [(NOW - 900, "session_meta", {"id": "t1", "cwd": "/w/repo"}), (NOW - 890, *msg("user", "first words"))]
+        recs += [(NOW - 800 + i * 0.1, *msg("assistant", f"middle {i} {pad}")) for i in range(700)]
+        recs += [(NOW - 10, *msg("assistant", "the last answer"))]
+        p = self.write("t1", recs)
+        self.assertGreater(os.path.getsize(p), codexlog.TAIL + codexlog.HEAD)
+        e = codexlog.LOG.update("t1", p)
+        self.assertEqual((e.first_prompt, e.last_text, e.cwd), ("first words", "the last answer", "/w/repo"))
+        self.assertLess(len(e.turns), 700)
+
+
+class Status(Base):
+    def test_from_the_history_and_from_the_daemon(self):
+        """CX-5: a started turn with no end works while the file is fresh; CX-2: the daemon's statuses win; the
+        classifier words them as for Claude."""
+        from mycenter.sessions import core
+        started = [(NOW - 100, "event_msg", {"type": "task_started"})]
+        p1, p2 = self.write("t1", started), self.write("t2", started)
+        old = NOW - codexlog.TURN_STALE - 60
+        os.utime(p2, (old, old))
+        p3, p4, p5 = (self.write(t, []) for t in ("t3", "t4", "t5"))
+        got, _ = self.live([thread("t1", p1), thread("t2", p2),
+                            thread("t3", p3, origin="codex-tui", status={"type": "active", "activeFlags": ["waitingOnApproval"]}),
+                            thread("t4", p4, origin="codex-tui", cwd="/w/b", status={"type": "active", "activeFlags": ["waitingOnUserInput"]}),
+                            thread("t5", p5, origin="codex-tui", cwd="/w/c", status={"type": "active", "activeFlags": []})],
+                           ttys=[(11, "/dev/ttys011", "/w/repo", NOW - 50, "codex"), (12, "/dev/ttys012", "/w/b", NOW - 40, "codex"),
+                                 (13, "/dev/ttys013", "/w/c", NOW - 30, "codex")])
+        by = {s["entry"]["id"]: s for s in got}
+        self.assertEqual({k: core.classify(s)[1]["code"] for k, s in by.items()},
+                         {"t1": "working", "t2": "ready", "t3": "permission", "t4": "question", "t5": "working"})
+
+
+    def test_a_long_turn_from_its_tail(self):
+        """CX-5, #290: a turn longer than the tail, read on a fresh start, still works (it was "waits for your
+        permission (exec)" while a command ran); a call open after the turn's end is no question; char refs decode."""
+        from mycenter.sessions import core
+        pad = "x" * 2000
+        call = lambda i: (NOW - 500 + i * 0.1, "response_item", {"type": "function_call", "name": "exec", "call_id": f"c{i}"})
+        out = lambda i: (NOW - 500 + i * 0.1 + 0.05, "response_item", {"type": "function_call_output", "call_id": f"c{i}", "output": pad})
+        recs = [(NOW - 900, "session_meta", {"id": "t1", "cwd": "/w/repo"}), (NOW - 600, "event_msg", {"type": "task_started"})]
+        for i in range(700):
+            recs += [call(i), out(i)]
+        recs += [call(700), (NOW - 5, *msg("user", "**two words&#x20;**&#x20;and &#233;"))]
+        p1 = self.write("t1", recs)
+        self.assertGreater(os.path.getsize(p1), codexlog.TAIL + codexlog.HEAD)
+        ended = [r for r in recs[:-2]] + [(NOW - 20, "event_msg", {"type": "task_complete"}), call(800)]
+        p2 = self.write("t2", ended)
+        got, _ = self.live([thread("t1", p1), thread("t2", p2)])
+        by = {s["entry"]["id"]: s for s in got}
+        self.assertEqual({k: core.classify(s)[1]["code"] for k, s in by.items()}, {"t1": "working", "t2": "ready"})
+        self.assertEqual(codexlog.LOG.entries["t1"].last_prompt, "**two words ** and é")
+        self.assertEqual(codexlog._text([{"type": "t", "text": "&#x110000; &amp; &#65;"}], "t"), "&#x110000; &amp; A")
+
+
+class Where(Base):
+    def test_terminals_and_the_app(self):
+        """CX-6: a command line session is on the board while its terminal runs (the newest thread of the folder takes
+        the newest terminal), and goes to that tab; an app thread opens in the app; an ended command line one goes."""
+        ps = [self.write(t, []) for t in ("t1", "t2", "t3", "t4")]
+        got, _ = self.live([thread("t1", ps[0], origin="codex-tui", updated=NOW - 10),
+                            thread("t2", ps[1], origin="codex-tui", updated=NOW - 20),
+                            thread("t3", ps[2], origin="codex-tui", cwd="/w/gone"),
+                            thread("t4", ps[3])],
+                           ttys=[(7, "/dev/ttys007", "/w/repo", NOW - 900, "codex"), (8, "/dev/ttys008", "/w/repo", NOW - 60, "codex")])
+        by = {s["entry"]["id"]: s for s in got}
+        self.assertEqual(set(by), {"t1", "t2", "t4"})
+        self.assertEqual((by["t1"]["tty"], by["t2"]["tty"], by["t1"]["host"]), ("/dev/ttys008", "/dev/ttys007", "term"))
+        self.assertEqual((by["t4"]["host"], by["t4"]["link"], by["t4"]["tty"]), ("app", "codex://threads/t4", None))
+        self.assertIsInstance(by["t4"]["entry"]["last_ts"], str)
+        with mock.patch("mycenter.sessions.actions.open_url") as o:
+            self.assertEqual(agents.codex.focus(by["t4"]), "ok")
+        o.assert_called_once_with("codex://threads/t4")
+        with mock.patch("mycenter.sessions.actions.focus", return_value="ok") as f:
+            agents.codex.focus(by["t1"])
+        f.assert_called_once_with("/dev/ttys008")
+
+    def test_cd_and_resume(self):
+        """CX-6: `codex -C <dir>` started elsewhere works in <dir>; `codex resume <id>` is that thread's terminal."""
+        ps = [self.write(t, []) for t in ("t1", "t2")]
+        got, _ = self.live([thread("t1", ps[0], origin="codex-tui", cwd="/w/x", updated=NOW - 10),
+                            thread("t2", ps[1], origin="codex-tui", cwd="/w/x", updated=NOW - 20)],
+                           ttys=[(7, "/dev/ttys007", "/home", NOW - 30, "codex -C /w/x"), (8, "/dev/ttys008", "/home", NOW - 900, "codex resume t2")])
+        self.assertEqual({s["entry"]["id"]: s["tty"] for s in got}, {"t1": "/dev/ttys007", "t2": "/dev/ttys008"})
+
+    def test_the_window_for_app_threads(self):
+        """CX-6: the app's threads are asked for since live_hours ago."""
+        _, th = self.live([], hours=3)
+        since = th.call_args[0][0]
+        self.assertAlmostEqual(since, time.time() - 3 * 3600, delta=30)
+
+
+class ReadOnly(Base):
+    def test_what_it_can_do(self):
+        """CX-7, CX-21: go to it, give it a text, start and resume, rename, close; no color, model or compact."""
+        for host in ("app", "term", "other"):
+            self.assertFalse(agents.codex.capabilities(host) & {"color", "model", "compact"})
+            self.assertIn("rename", agents.codex.capabilities(host))
+        self.assertIn("close", agents.codex.capabilities("term"))
+        self.assertIn("leave", agents.codex.capabilities("app"))
+        self.assertTrue({"focus", "send", "new", "resume"} <= agents.codex.capabilities("app"))
+        self.assertIn("fork", agents.codex.capabilities("term"))
+        self.assertNotIn("fork", agents.codex.capabilities("app"))
+        self.assertFalse(agents.codex.helper_reads)
+        self.assertTrue(agents.claude.helper_reads)
+
+    def test_the_board_keeps_to_it(self):
+        """CX-8, AG-2: Ask on a live Codex session goes to Codex's queue, not Claude's; its turn's end asks no recap;
+        no close note."""
+        from mycenter.board import asks, base, recaps, sessionops, views
+        live = [{"agent": "codex", "entry": {"id": "t1", "cwd": "/w/repo", "last_text": "Shall I go on?"}, "pid": None, "tty": None,
+                 "host": "app", "status": "idle", "status_since": NOW - 60, "came": NOW - 600, "registry_cwd": "/w/repo",
+                 "name": "Thread", "bg": [], "waiting_for": None, "link": "codex://threads/t1"}]
+        with mock.patch.object(agents, "live_sessions", return_value=live):
+            with mock.patch.object(connections.codex, "queue") as q, mock.patch.object(asks, "queue_for_app") as app:
+                r = asks.ask_route([{"sid": "t1", "live": True, "tty": None}], "go on", sid="t1")
+            self.assertEqual(r, {"result": "queued", "sid": "t1"})
+            q.assert_called_once_with("t1", "go on")
+            app.assert_not_called()
+            with mock.patch.object(connections.codex, "queue") as q:  # CARD-6: the reply box goes the same way
+                self.assertEqual(asks.reply({"sid": "t1", "text": "yes"}), {"result": "queued", "sid": "t1"})
+            q.assert_called_once_with("t1", "yes")
+            self.assertEqual(sessionops.close_note({"sid": "t1"}), {})
+            with mock.patch.object(recaps, "note") as note:
+                st = views.state()
+            self.assertEqual(note.call_args[0][0], [])
+            self.assertEqual(st["live"][0]["caps"], sorted(agents.codex.capabilities("app")))
+            self.assertEqual(st["live"][0]["label"].get("agent"), "codex")  # AG-1: "Codex waits for your answer"
+            self.assertIs(base.agent_of("t1"), agents.codex)
+
+    def test_a_text_it_does_not_take(self):
+        """CX-8: Codex's refusal comes back in its words."""
+        with mock.patch.object(connections.codex, "queue", side_effect=connections.CodexError("no such thread")):
+            with self.assertRaises(i18n.UserError) as x:
+                agents.codex.send("t1", ["hi"])
+        self.assertEqual(x.exception.code, "codex_queue")
+        with mock.patch.object(connections.codex, "call", side_effect=connections.CodexError("no such thread")):
+            with self.assertRaises(i18n.UserError) as x:
+                agents.codex.change("t1", name="New")
+        self.assertEqual(x.exception.code, "codex_name")  # a name, not a text (#301: the demo's browser check showed it)
+
+
+class Launch(Base):
+    """CX-9: where new and resumed Codex sessions open."""
+
+    def launch(self, where, **kw):
+        c = cfg()
+        c["codex"]["open_in"] = where
+        d = tempfile.mkdtemp(dir=TMP)
+        with mock.patch.object(config, "get", return_value=c), mock.patch("mycenter.sessions.actions.open_url") as o, \
+                mock.patch("mycenter.sessions.actions.new_tab") as tab, mock.patch.object(connections.codex, "queue") as q:
+            r = agents.codex.launch(d, **kw)
+        return r, d, o, tab, q
+
+    def test_in_the_app(self):
+        r, d, o, tab, q = self.launch("app", prompt="Fix ABC-1 & more")
+        self.assertIsNone(r)
+        url = o.call_args[0][0]
+        self.assertTrue(url.startswith("codex://threads/new?"))
+        from urllib.parse import parse_qs, urlparse
+        self.assertEqual(parse_qs(urlparse(url).query), {"path": [d], "prompt": ["Fix ABC-1 & more"]})
+        tab.assert_not_called()
+        r, d, o, tab, q = self.launch("app", resume="t9", prompt="go on")
+        self.assertEqual((r, o.call_args[0][0]), ("t9", "codex://threads/t9"))
+        q.assert_called_once_with("t9", "go on")
+        with self.assertRaises(i18n.UserError):
+            self.launch("app", resume="t9", fork=True)
+
+    def test_in_a_tab(self):
+        r, d, o, tab, q = self.launch("terminal", prompt="secret plan")
+        line = tab.call_args[0][0]
+        self.assertIn("codex -C " + shlex.quote(d), line)
+        self.assertNotIn("secret plan", line)  # SEC-5: from a private file
+        pf = shlex.split(line.rsplit("$(cat ", 1)[1].split(")")[0])[0]
+        with open(pf) as f:
+            self.assertEqual(f.read(), "secret plan")
+        if os.name != "nt":  # POSIX modes
+            self.assertEqual(oct(os.stat(pf).st_mode & 0o777), "0o600")
+        o.assert_not_called()
+        self.assertIn("codex resume t9", self.launch("terminal", resume="t9")[3].call_args[0][0])
+        self.assertIn("codex fork t9", self.launch("terminal", resume="t9", fork=True)[3].call_args[0][0])
+
+    def test_its_own_terminal(self):
+        """AG-6, CX-9 (#299): Codex opens in the terminal its own setting names (iTerm2, Terminal, tmux), not Claude's;
+        a value it does not know is its app."""
+        for where in ("iterm", "terminal", "tmux"):
+            tab = self.launch(where, prompt="p")[3]
+            self.assertEqual(tab.call_args[0][1], where)
+        self.assertIsNone(self.launch("bogus", prompt="p")[0])
+        self.assertEqual(self.launch("bogus", prompt="p")[3].call_count, 0)
+
+    def test_each_agent_says_where_it_can_open(self):
+        """AG-6: one list of places for every agent, each its own choice, and the machine says which it has."""
+        from mycenter.agents import base
+        from mycenter.board import configure
+        c = cfg()
+        c["open_in"], c["codex"]["open_in"] = "terminal", "tmux"
+        with mock.patch.object(config, "get", return_value=c), mock.patch("mycenter.sessions.actions.config", return_value=c), \
+                mock.patch.object(agents.codex, "app_installed", return_value=False), mock.patch("shutil.which", return_value="/usr/bin/tmux"):
+            info = configure.sessions_info()
+            self.assertEqual((agents.claude.open_in(), agents.codex.open_in()), ("terminal", "tmux"))
+        for a in agents.AGENTS.values():
+            self.assertEqual(a.places, base.PLACES)
+        self.assertEqual(set(info["agents"]), set(agents.AGENTS))
+        self.assertEqual(info["agents"]["codex"]["open_in"], "tmux")
+        self.assertIs(info["agents"]["codex"]["places"]["app"], False)
+        self.assertIs(info["agents"]["codex"]["places"]["tmux"], True)
+        self.assertEqual(info["open_in"], info["agents"]["claude"]["places"])
+
+    def test_the_agent_for_new_work(self):
+        """CX-10: the agent setting; Codex only while it is on; the board's setup sessions stay Claude's."""
+        for agent, on, want in (("claude", True, agents.claude), ("codex", True, agents.codex), ("codex", False, agents.claude)):
+            c = cfg(on)
+            c["agent"] = agent
+            with mock.patch.object(config, "get", return_value=c), mock.patch.object(connections.codex, "exe", return_value="/bin/codex"):
+                self.assertIs(agents.default(), want)
+        self.assertEqual(config.DEFAULTS["agent"], "claude")
+
+
+class Plugin(Base):
+    """CX-11, CX-12: the plugin in Codex, and the setup sessions that go there."""
+
+    def test_one_plugin_for_both(self):
+        root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        with open(os.path.join(root, ".claude-plugin", "plugin.json")) as f:
+            cl = json.load(f)
+        with open(os.path.join(root, ".codex-plugin", "plugin.json")) as f:
+            cx = json.load(f)
+        self.assertEqual((cx["name"], cx["version"]), (cl["name"], cl["version"]))
+        self.assertTrue(os.path.isfile(os.path.join(root, cx["skills"], "configure", "SKILL.md")))
+        with open(os.path.join(root, cx["mcpServers"])) as f:
+            srv = json.load(f)["mcpServers"]["board"]
+        # Codex does not put the plugin's folder into an MCP server's arguments: a path from its cwd
+        self.assertEqual(srv["cwd"], ".")
+        self.assertTrue(os.path.isfile(os.path.join(root, *srv["args"][0].split("/"))))
+        self.assertNotIn("${", json.dumps(srv))
+
+    def hooks(self, trust):
+        return {"data": [{"cwd": config.DATA, "hooks": [
+            {"command": 'python3 "/x/hooks/start.py"', "trustStatus": "trusted"},
+            {"command": 'python3 "/x/hooks/guard.py"', "trustStatus": trust, "enabled": True}]}]}
+
+    def ready(self, plugin=True, trust="trusted", agent="codex", on=True, why=False):
+        c = cfg(on)
+        c["agent"] = agent
+        agents.codex._ready = (0.0, None)
+        with mock.patch.object(config, "get", return_value=c), mock.patch.object(connections.codex, "exe", return_value="/bin/codex"), \
+                mock.patch.object(agents.codex, "plugin_root", return_value="/p/mycenter/0.5.50" if plugin else None), \
+                mock.patch.object(connections.codex, "call", return_value=self.hooks(trust)):
+            return agents.setup_why() if why else agents.setup()
+
+    def test_the_page_is_told_why(self):
+        """CX-12 (#303): when the setup sessions are not the agent for new work's, the page is told what is missing."""
+        self.assertIsNone(self.ready(why=True))
+        self.assertIsNone(self.ready(agent="claude", plugin=False, why=True))
+        self.assertEqual(self.ready(plugin=False, why=True), {"agent": "codex", "code": "no_plugin"})
+        self.assertEqual(self.ready(trust="untrusted", why=True), {"agent": "codex", "code": "no_guard"})
+        self.assertEqual(self.ready(on=False, why=True), {"agent": "codex", "code": "off"})
+        root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        with open(os.path.join(root, "server.py"), encoding="utf-8") as f:
+            self.assertIn('"setup_why": agents.setup_why()', f.read())
+
+    def test_who_sets_the_board_up(self):
+        self.assertIs(self.ready(), agents.codex)
+        self.assertIs(self.ready(trust="untrusted"), agents.claude)  # the config guard would not run
+        self.assertIs(self.ready(plugin=False), agents.claude)
+        self.assertIs(self.ready(agent="claude"), agents.claude)
+
+    def test_a_codex_setup_session(self):
+        from mycenter.board import configure
+        with mock.patch.object(agents, "setup", return_value=agents.codex), \
+                mock.patch.object(agents.codex, "plugin_root", return_value="/p/mycenter/0.5.50"), \
+                mock.patch.object(agents.codex, "launch", return_value=None) as cx, mock.patch.object(agents.claude, "launch") as cl:
+            configure.configure_session("connect Jira", "", "en")
+        cl.assert_not_called()
+        cwd, kw = cx.call_args[0][0], cx.call_args[1]
+        self.assertEqual(cwd, config.DATA)
+        self.assertIn("Read " + os.path.join("/p/mycenter/0.5.50", "skills", "configure", "SKILL.md"), kw["prompt"])
+        self.assertIn("connect Jira", kw["prompt"])
+        self.assertIsNone(kw["model"])  # Claude's model names mean nothing to Codex
+
+
+class LeftAlone(Base):
+    """CX-7, AG-3: Close all, Close and the properties leave a Codex session alone; Ask picks a session that can take
+    the text."""
+
+    def sessions(self):
+        cx = {"agent": "codex", "entry": {"id": "cx1"}, "tty": "/dev/ttys021", "pid": 21, "host": "term", "status": "idle", "bg": []}
+        cxa = {"agent": "codex", "entry": {"id": "cx2"}, "tty": None, "pid": None, "host": "app", "status": "idle", "bg": []}
+        cl = {"agent": "claude", "entry": {"id": "cl1"}, "tty": "/dev/ttys022", "pid": 22, "host": "term", "status": "idle", "bg": []}
+        return cx, cxa, cl
+
+    def test_close_all(self):
+        from mycenter.board import power
+        cx, cxa, cl = self.sessions()
+        st: dict = {}
+        with mock.patch.object(agents, "live_sessions", return_value=[cx, cxa, cl]), \
+                mock.patch.multiple(power.actions, load_state=lambda: json.loads(json.dumps(st)), update_state=lambda fn: fn(st),
+                                    front=lambda: {}, pending=lambda: {}), \
+                mock.patch.object(power, "_close", return_value="ok") as close:
+            self.assertEqual(power.power_off(), 1)  # power-on cannot open Codex's again yet
+        self.assertEqual(st["power_off"]["sessions"], ["cl1"])
+        self.assertEqual([c.args[0]["entry"]["id"] for c in close.call_args_list], ["cl1"])
+
+    def test_close_and_properties(self):
+        """CX-21: rename in Codex itself, /exit in a terminal, an app's thread off the board; no compact."""
+        from mycenter.board import asks, sessionops
+        cx, cxa, cl = self.sessions()
+        st: dict = {}
+        with mock.patch.object(agents, "live_sessions", return_value=[cx, cxa, cl]), \
+                mock.patch("mycenter.sessions.actions.send_exit", return_value="ok") as ex, \
+                mock.patch("mycenter.sessions.actions.queue_commands") as q, \
+                mock.patch.object(connections.codex, "call", return_value={}) as rpc, \
+                mock.patch("mycenter.sessions.actions.update_state", lambda fn: fn(st)):
+            for s in (cx, cxa):
+                with self.assertRaises(i18n.UserError) as x:
+                    sessionops.props({"sid": s["entry"]["id"], "compact": True})
+                self.assertEqual(x.exception.code, "agent_cannot")
+                sessionops.props({"sid": s["entry"]["id"], "name": "Fix the login"})
+                rpc.assert_called_with("thread/name/set", {"threadId": s["entry"]["id"], "name": "Fix the login"})
+            sessionops.close_session({"sid": "cx1"})
+            ex.assert_called_once_with("/dev/ttys021", stop_background=False)
+            sessionops.close_session({"sid": "cx2"})
+            self.assertIn("cx2", st["codex_left"])
+        q.assert_not_called()  # nothing typed or queued as a text
+        with mock.patch.object(agents, "live_sessions", return_value=[cx, cxa, cl]):
+            got = asks._pick([{"sid": "cx1", "live": True}, {"sid": "cl1", "live": True}], None)
+        self.assertEqual(got["sid"], "cx1")  # CX-8: a Codex session takes a text now
+
+
+@unittest.skipUnless(POSIX, "unix sockets and a POSIX shell")
+class Server(unittest.TestCase):
+    """CX-2: the app-server: the daemon when it runs (live statuses), else a child of the board's own."""
+
+    def setUp(self):
+        self.home = tempfile.mkdtemp(dir="/tmp")  # a unix socket's path must be short
+        self.addCleanup(lambda: __import__("shutil").rmtree(self.home, ignore_errors=True))
+        self.threads = [{"id": "a", "updatedAt": NOW - 10, "status": {"type": "notLoaded"}},
+                        {"id": "b", "updatedAt": NOW - 99999, "status": {"type": "notLoaded"}}]
+        fake = os.path.join(self.home, "codex")
+        with open(fake, "w") as f:
+            f.write(f"#!/bin/sh\nexec {sys.executable} {os.path.abspath(__file__)} child \"$@\"\n")
+        os.chmod(fake, 0o755)
+        os.environ["FAKE_CODEX_THREADS"] = json.dumps(self.threads)
+        self.srv = connections.CodexServer()
+        self.env = mock.patch.dict(os.environ, {"CODEX_HOME": self.home, "MYCENTER_CODEX_CLI": fake})
+        self.env.start()
+        self.addCleanup(self.env.stop)
+        self.addCleanup(self.srv.close)
+
+    def test_a_child_of_its_own_without_the_daemon(self):
+        got = self.srv.threads(NOW - 3600)
+        self.assertEqual([t["id"] for t in got], ["a"])
+        self.assertFalse(self.srv.live)
+
+    def test_the_daemon_when_it_runs(self):
+        sock = self.srv.socket_path()
+        os.makedirs(os.path.dirname(sock))
+        stop = daemon(sock, [{"id": "a", "updatedAt": NOW - 10, "status": {"type": "active", "activeFlags": ["waitingOnApproval"]}}])
+        self.addCleanup(stop)
+        got = self.srv.threads(NOW - 3600)
+        self.assertEqual((got[0]["status"]["activeFlags"], self.srv.live), (["waitingOnApproval"], True))
+        stop()  # the daemon went: the board's own child answers
+        os.remove(sock)
+        got = self.srv.threads(NOW - 3600)
+        self.assertEqual(([t["id"] for t in got], self.srv.live), (["a"], False))
+
+    def test_a_dead_daemons_socket(self):
+        """A socket left by a crashed daemon is tried once, then not again until it changes: no new child each time."""
+        sock = self.srv.socket_path()
+        os.makedirs(os.path.dirname(sock))
+        dead = socket.socket(getattr(socket, "AF_UNIX"))
+        dead.bind(sock)  # bound, never listening: connecting fails
+        self.addCleanup(dead.close)
+        self.assertEqual([t["id"] for t in self.srv.threads(NOW - 3600)], ["a"])
+        child = self.srv.conn
+        self.srv.threads(NOW - 3600)
+        self.assertIs(self.srv.conn, child)
+
+    def test_no_codex(self):
+        with mock.patch.dict(os.environ, {"MYCENTER_CODEX_CLI": ""}), mock.patch("shutil.which", return_value=None):
+            with self.assertRaises(connections.CodexError):
+                self.srv.threads(0)
+
+
+def answer(m, threads):
+    if m.get("method") == "initialize":
+        return {"jsonrpc": "2.0", "id": m["id"], "result": {"userAgent": "fake"}}
+    if m.get("method") == "thread/list":
+        return {"jsonrpc": "2.0", "id": m["id"], "result": {"data": threads, "nextCursor": None}}
+    if "id" in m:
+        return {"jsonrpc": "2.0", "id": m["id"], "error": {"message": "unknown"}}
+    return None
+
+
+def daemon(path, threads):
+    """A stand-in for Codex's daemon: WebSocket on a unix socket, the same JSON-RPC."""
+    srv = socket.socket(getattr(socket, "AF_UNIX"))
+    srv.bind(path)
+    srv.listen(4)
+    done, conns = threading.Event(), []
+
+    def serve(c):
+        try:
+            buf = b""
+            while b"\r\n\r\n" not in buf:
+                buf += c.recv(4096)
+            key = next(x.split(b":", 1)[1].strip() for x in buf.split(b"\r\n") if x.lower().startswith(b"sec-websocket-key"))
+            acc = base64.b64encode(hashlib.sha1(key + b"258EAFA5-E914-47DA-95CA-C5AB0DC85B11").digest())
+            c.sendall(b"HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: " + acc + b"\r\n\r\n")
+            buf = b""
+            while not done.is_set():
+                while len(buf) < 2:
+                    got = c.recv(65536)
+                    if not got:
+                        return
+                    buf += got
+                n, i = buf[1] & 127, 2
+                if n == 126:
+                    n, i = struct.unpack(">H", buf[2:4])[0], 4
+                while len(buf) < i + 4 + n:
+                    buf += c.recv(65536)
+                mask, data = buf[i:i + 4], buf[i + 4:i + 4 + n]
+                buf = buf[i + 4 + n:]
+                m = json.loads(bytes(b ^ mask[k % 4] for k, b in enumerate(data)))
+                r = answer(m, threads)
+                if r:
+                    out = json.dumps(r).encode()
+                    c.sendall(bytes([0x81]) + (bytes([len(out)]) if len(out) < 126 else bytes([126]) + struct.pack(">H", len(out))) + out)
+        except OSError:
+            pass
+        finally:
+            c.close()
+
+    def loop():
+        srv.settimeout(0.2)
+        while not done.is_set():
+            try:
+                c, _ = srv.accept()
+            except OSError:
+                continue
+            conns.append(c)
+            threading.Thread(target=serve, args=(c,), daemon=True).start()
+        srv.close()
+
+    def stop():  # the daemon goes: its connections close
+        done.set()
+        for c in conns:
+            try:
+                c.shutdown(socket.SHUT_RDWR)
+            except OSError:
+                pass
+
+    threading.Thread(target=loop, daemon=True).start()
+    return stop
+
+
+def child():
+    """A stand-in for `codex app-server` on stdio."""
+    threads = json.loads(os.environ.get("FAKE_CODEX_THREADS") or "[]")
+    for line in sys.stdin:
+        r = answer(json.loads(line), threads)
+        if r:
+            sys.stdout.write(json.dumps(r) + "\n")
+            sys.stdout.flush()
+
+
+if __name__ == "__main__":
+    if sys.argv[1:2] == ["child"]:
+        child()
+    else:
+        unittest.main()
+
+
+class Helper(Base):
+    """CX-13..CX-15: each agent's conversations to its own helper; Codex's helper with nothing of the user's; one gate
+    per helper; no Teams text to Codex."""
+
+    def test_the_command(self):
+        """CX-14: nothing kept, nothing of the user's, its tools off, the prompt on stdin."""
+        with mock.patch.object(connections.codex, "exe", return_value="/bin/codex"):
+            args = connections.codex_cli.args("", "/tmp/x")
+        for a in ("--ephemeral", "--ignore-user-config", "--ignore-rules", "--json", 'web_search="disabled"', 'approval_policy="never"',
+                  "skills.include_instructions=false"):
+            self.assertIn(a, args)
+        self.assertEqual(args[args.index("-s") + 1], "read-only")
+        self.assertEqual(args[-1], "-")
+        for f in ("shell_tool", "unified_exec", "code_mode_host", "plugins", "apps", "browser_use", "computer_use", "multi_agent"):
+            self.assertIn(f, [args[i + 1] for i, a in enumerate(args) if a == "--disable"])
+        with mock.patch.dict(os.environ, {"CODEX_THREAD_ID": "t", "CODEX_HOME": "/h"}):
+            env = connections.codex_cli.env()
+        self.assertNotIn("CODEX_THREAD_ID", env)
+        self.assertEqual(env["CODEX_HOME"], "/h")
+
+    def fake(self, events, rc=0):
+        p = os.path.join(self.d, "codex")
+        with open(p, "w") as f:
+            f.write("#!/bin/sh\ncat > " + shlex.quote(os.path.join(self.d, "stdin")) + "\n" +
+                    "".join("echo " + shlex.quote(json.dumps(e)) + "\n" for e in events) + f"exit {rc}\n")
+        os.chmod(p, 0o755)
+        return p
+
+    @unittest.skipIf(os.name == "nt", "a shell stand-in")
+    def test_an_answer(self):
+        ev = [{"type": "thread.started"}, {"type": "item.completed", "item": {"type": "error", "message": "Code Mode is unavailable"}},
+              {"type": "item.completed", "item": {"type": "agent_message", "text": '{"items": []}'}},
+              {"type": "turn.completed", "usage": {"input_tokens": 8000, "cached_input_tokens": 6000, "output_tokens": 20}}]
+        rec = []
+        with mock.patch.object(connections.codex, "exe", return_value=self.fake(ev)), \
+                mock.patch("mycenter.services.usage.record", lambda p, d: rec.append((p, d))):
+            got = connections.codex_cli.ask("secret prompt", "haiku", 30, purpose="recaps")
+        self.assertEqual(got, ('{"items": []}', 0.0))
+        with open(os.path.join(self.d, "stdin")) as f:
+            self.assertEqual(f.read(), "secret prompt")  # SEC-5
+        self.assertEqual(rec[0][0], "recaps")
+        self.assertEqual(rec[0][1]["usage"], {"input_tokens": 2000, "output_tokens": 20, "cache_read_input_tokens": 6000})
+        with self.assertRaises(RuntimeError):
+            connections.codex_cli.ask("x", "", 30, fork_of="t1")  # no hand-off: it would write to the user's thread
+
+    @unittest.skipIf(os.name == "nt", "a shell stand-in")
+    def test_a_failure_says_why(self):
+        ev = [{"type": "turn.failed", "error": {"message": "You've hit your usage limit"}}]
+        with mock.patch.object(connections.codex, "exe", return_value=self.fake(ev, rc=1)):
+            with self.assertRaises(RuntimeError) as x:
+                connections.codex_cli.ask("x", "", 30)
+        from mycenter.services import modelgate
+        self.assertEqual(modelgate.kind_of(x.exception), "limit")
+
+    def test_whose_helper(self):
+        """CX-13: each agent's own; the shared jobs' by the setting, Codex only while on."""
+        self.assertIs(agents.claude.helper(), connections.claude)
+        for on, helper, want in ((True, "codex", connections.codex_cli), (False, "codex", connections.claude), (True, "claude", connections.claude)):
+            c = cfg(on)
+            c["helper"] = helper
+            with mock.patch.object(config, "get", return_value=c), mock.patch.object(connections.codex, "exe", return_value="/bin/codex"):
+                self.assertIs(agents.codex.helper(), connections.codex_cli if on else None)
+                self.assertEqual(agents.codex.helper_reads, on)
+                self.assertIs(agents.shared_helper(), want)
+
+    def test_one_gate_each(self):
+        """CX-14: Codex's limit does not stop Claude's calls; the strip says whose."""
+        from mycenter.services import modelgate
+        try:
+            modelgate.failed(RuntimeError("usage limit reached"), gate="codex")
+            self.assertFalse(modelgate.open_(gate="codex"))
+            self.assertTrue(modelgate.open_(gate="claude"))
+            self.assertEqual(modelgate.status()["agent"], "codex")
+        finally:
+            modelgate.ok("codex")
+
+    def test_its_tail(self):
+        p = self.write("t1", [(NOW - 90, *msg("user", "<environment_context>x</environment_context>")),
+                              (NOW - 80, *msg("user", "Fix the README")),
+                              (NOW - 70, "response_item", {"type": "function_call", "name": "exec_command", "call_id": "c1"}),
+                              (NOW - 60, *msg("assistant", "Fixed it."))])
+        from mycenter.sessions import tails
+        self.assertEqual(tails.codex(p), "User: Fix the README\n\nCodex did: exec_command\n\nCodex: Fixed it.")
+
+    def test_recaps_never_mix(self):
+        """CX-13: a Codex session's recap goes to Codex's helper with its rollout; a Claude one to Claude's, never in one call."""
+        from mycenter.board import recaps
+        p = self.write("t1", [(NOW - 80, *msg("user", "Fix the README")), (NOW - 60, *msg("assistant", "Fixed it."))])
+        saved = dict(recaps._pending)
+        recaps._pending.clear()
+        recaps._pending.update({"c1": {"sig": "s", "path": "/nope", "first": "a", "name": "A", "agent": "claude"},
+                                "t1": {"sig": "s", "path": p, "first": "Fix", "name": "B", "agent": "codex"}})
+        asked = {}
+        def ask(who):
+            def f(text, model, timeout, **kw):
+                asked.setdefault(who, []).append(text)
+                return json.dumps({"items": [{"id": 1, "task": "T", "done": "D", "next": "N", "waits": "none"}]}), 0.0
+            return f
+        try:
+            with mock.patch.object(config, "get", return_value=cfg(True)), mock.patch.object(connections.codex, "exe", return_value="/bin/codex"), \
+                    mock.patch.object(connections.claude, "ask", ask("claude")), mock.patch.object(connections.codex_cli, "ask", ask("codex")), \
+                    mock.patch.object(recaps, "_save"):
+                recaps.run_once()
+                recaps.run_once()
+        finally:
+            recaps._pending.clear()
+            recaps._pending.update(saved)
+        self.assertEqual((len(asked["claude"]), len(asked["codex"])), (1, 1))
+        self.assertIn("Fixed it.", asked["codex"][0])
+        self.assertNotIn("Fixed it.", asked["claude"][0])
+
+    def test_no_teams_to_codex(self):
+        """CX-15 (the Codex part of the Teams rule): a Teams item is not queued for a Codex check; one queued before is dropped unasked."""
+        from mycenter.board import checks
+        teams = {"src": "teams", "kind": "Teams chat", "from": "A", "title": "t", "text": "secret"}
+        mail = {"kind": "mail", "from": "B", "title": "m", "text": "hi"}
+        from mycenter.agents import textgate
+        c = cfg(True)
+        c["helper"], c["text_to"] = "codex", TEAMS_RULE
+        with mock.patch.object(config, "get", return_value=c):
+            self.assertEqual(textgate.why_not("codex", teams), ("tg_agent", {"src": "Teams", "agents": "Claude"}))
+            self.assertEqual(textgate.why_not("claude", teams)[0], "tg_noorg")  # SRC-12: Claude, once an organization is set
+            self.assertIsNone(textgate.why_not("codex", mail))
+        sent = []
+        with mock.patch.object(config, "get", return_value=c), mock.patch.object(connections.codex, "exe", return_value="/bin/codex"), \
+                mock.patch.dict(checks._pending, {"k1": teams, "k2": mail}, clear=True), mock.patch.dict(checks._cache, {}, clear=True), \
+                mock.patch.object(checks, "settings", return_value=(True, "haiku")), mock.patch.object(checks, "_save", lambda: None), \
+                mock.patch.object(connections.codex_cli, "ask", lambda text, *a, **k: (sent.append(text), ('{"items": []}', 0.0))[1]):
+            checks.run_once()
+            self.assertNotIn("k1", checks._pending)
+        self.assertEqual(len(sent), 1)
+        self.assertNotIn("secret", sent[0])
+        self.assertIn("hi", sent[0])
+
+    def test_teams_stays_with_claude_on_ask(self):
+        """CX-15: Ask with a Teams item's text refuses a Codex session; a Claude one takes it."""
+        from mycenter.board import asks
+        cx = [{"agent": "codex", "entry": {"id": "t1"}, "tty": None, "host": "app", "status": "idle", "bg": []}]
+        c = cfg(True)
+        c["text_to"] = TEAMS_RULE
+        with mock.patch.object(agents, "live_sessions", return_value=cx), mock.patch.object(connections.codex, "queue") as q, \
+                mock.patch.object(config, "get", return_value=c):
+            with self.assertRaises(i18n.UserError) as x:
+                asks.ask_route([{"sid": "t1", "live": True, "tty": None}], "from Teams", sid="t1", about={"src": "teams"})
+            self.assertEqual(x.exception.code, "tg_agent")
+            q.assert_not_called()
+            self.assertEqual(asks.ask_route([{"sid": "t1", "live": True, "tty": None}], "mail text", sid="t1"), {"result": "queued", "sid": "t1"})
+
+    def test_the_check_is_told_the_source(self):
+        """CX-15: both callers of the Radar's check say where the item's text came from; a Teams one is not queued for Codex."""
+        import inspect
+        from mycenter.board import checks, views
+        src = inspect.getsource(views)
+        self.assertEqual(src.count("checks.verdict("), 2)
+        self.assertTrue(all('"src":' in src[m.start():m.start() + 500] for m in re.finditer(r"checks\.verdict\(", src)))
+        c = cfg(True)
+        c["helper"], c["text_to"] = "codex", TEAMS_RULE
+        with mock.patch.object(config, "get", return_value=c), mock.patch.object(connections.codex, "exe", return_value="/bin/codex"), \
+                mock.patch.dict(checks._pending, {}, clear=True), mock.patch.object(checks, "consent", return_value="yes"), \
+                mock.patch.object(checks, "settings", return_value=(True, "haiku")), mock.patch.object(checks, "_load"):
+            checks.verdict("f:teams:1", "s", {"kind": "teams comment", "src": "teams", "text": "secret"})
+            checks.verdict("m:1", "", {"kind": "mail", "src": "mail", "text": "hi"})
+            self.assertEqual(list(checks._pending), [checks.key("m:1", "")])
+
+    def test_no_hand_off_for_codex(self):
+        from mycenter.board import sessionops
+        cx = [{"agent": "codex", "entry": {"id": "t1"}, "tty": None, "host": "app", "status": "idle", "bg": []}]
+        with mock.patch.object(agents, "live_sessions", return_value=cx):
+            with self.assertRaises(i18n.UserError) as x:
+                sessionops.handoff_start({"sid": "t1", "key": "ABC-1"}, "en")
+        self.assertEqual(x.exception.code, "agent_cannot")
+
+    def test_a_yes_for_each_helper(self):
+        """CX-16: Claude's yes does not let the check send anything to Codex; Codex's own answer is kept beside it."""
+        from mycenter.board import checks
+        st = {"check_consent": "yes"}  # a board from before: one answer, Claude's
+        c = cfg(True)
+        saved = checks._state["consent"]
+        try:
+            with mock.patch.object(connections.codex, "exe", return_value="/bin/codex"), \
+                    mock.patch("mycenter.sessions.actions.load_state", lambda: st), \
+                    mock.patch("mycenter.sessions.actions.update_state", lambda f: f(st)), mock.patch.object(checks, "_wake"):
+                checks._state["consent"] = None
+                for helper, want in (("claude", "yes"), ("codex", "")):
+                    c["helper"] = helper
+                    with mock.patch.object(config, "get", return_value=c):
+                        self.assertEqual(checks.consent(), want)
+                c["helper"] = "codex"
+                with mock.patch.object(config, "get", return_value=c):
+                    checks.answer(True)
+                    self.assertEqual(checks.consent(), "yes")
+                self.assertEqual(st, {"check_consent": "yes", "check_consent_by": {"codex": "yes"}})
+                checks._state["consent"] = None  # a new board reads both
+                c["helper"] = "claude"
+                with mock.patch.object(config, "get", return_value=c):
+                    self.assertEqual(checks.consent(), "yes")
+        finally:
+            checks._state["consent"] = saved
+
+
+
+class Tools(Base):
+    """CX-17: the board's tools in a Codex thread know which session calls them: Codex names its thread in each call."""
+
+    def test_the_tool_server_passes_the_thread(self):
+        import importlib.util
+        root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        spec = importlib.util.spec_from_file_location("mcp_board_cx", os.path.join(root, "mcp", "board.py"))
+        client = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(client)
+        got = []
+        ask = lambda name, args, **kw: got.append((name, args, kw)) or "ok"
+        meta = {"callId": "c", "x-codex-turn-metadata": {"thread_id": "t1", "session_id": "t1", "turn_id": "u"}}
+        client.handle({"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": "take_key", "arguments": {"key": "ABC-1"}, "_meta": meta}}, ask)
+        client.handle({"jsonrpc": "2.0", "id": 2, "method": "tools/call", "params": {"name": "take_key", "arguments": {"key": "ABC-1"}}}, ask)
+        self.assertEqual(got, [("take_key", {"key": "ABC-1"}, {"session": "t1"}), ("take_key", {"key": "ABC-1"}, {})])
+
+    def test_take_key_in_a_codex_thread(self):
+        from mycenter.board import mcptools, sessionops
+        cx = {"agent": "codex", "entry": {"id": "t1", "cwd": "/w"}, "pid": None, "tty": None, "host": "app", "status": "busy",
+              "status_since": NOW, "bg": [], "link": "codex://threads/t1", "name": "Fix it"}
+        cl = {"agent": "claude", "entry": {"id": "c1"}, "pid": 77, "tty": "/dev/ttys1", "status": "idle", "bg": []}
+        self.assertIs(mcptools.caller([1, 2], [cl, cx], "t1"), cx)
+        self.assertIs(mcptools.caller([77], [cl, cx], None), cl)
+        self.assertIs(mcptools.caller([1], [cl, cx], "c1"), None)  # a name is taken only from another agent's thread
+        with mock.patch("mycenter.board.views.state", return_value={"live": [cl, cx]}), mock.patch.object(sessionops, "link") as link:
+            r = mcptools.call("take_key", {"pids": [5], "args": {"key": "ABC-1"}, "session": "t1"})
+        link.assert_called_once_with({"sid": "t1", "key": "ABC-1"})
+        self.assertIn("ABC-1 is now this session's task", r["text"])
+        self.assertIn("in the ChatGPT app", mcptools.describe(cx, NOW))
+
+
+class BothCopies(unittest.TestCase):
+    """CX-18: the plugin in Claude Code and in Codex: one board, the newest of both copies, Update for both."""
+
+    def setUp(self):
+        self.d = tempfile.mkdtemp(dir=TMP)
+        self.claude = os.path.join(self.d, "claude")  # a Claude home
+        self.codex = os.path.join(self.d, "codex")  # a CODEX_HOME
+
+    def put(self, home, v):
+        root = os.path.join(home, "plugins", "cache", "mycenter", "mycenter", v)
+        os.makedirs(os.path.join(root, ".claude-plugin"))
+        with open(os.path.join(root, ".claude-plugin", "plugin.json"), "w") as f:
+            json.dump({"version": v}, f)
+        open(os.path.join(root, "server.py"), "w").close()
+        return root
+
+    def hook(self, root):
+        import importlib.util
+        here = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        spec = importlib.util.spec_from_file_location("start_cx", os.path.join(here, "hooks", "start.py"))
+        m = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(m)
+        m.ROOT, m.CACHE, m.CODEX_CACHE = root, os.path.join(self.claude, "plugins", "cache"), os.path.join(self.codex, "plugins", "cache")
+        m.CACHES = (m.CACHE, m.CODEX_CACHE)
+        m.PORT, m.DATA = 1, os.path.join(self.d, "data")  # never the user's board
+        return m
+
+    def test_the_hook_starts_the_newest_of_both(self):
+        mine = self.put(self.claude, "0.5.1")
+        theirs = self.put(self.codex, "0.5.2")
+        m = self.hook(mine)
+        self.assertEqual(m.newest(), theirs)  # a Claude session starts Codex's newer copy
+        self.assertEqual(self.hook(theirs).newest(), theirs)
+        same = self.put(self.claude, "0.5.2")
+        self.assertEqual(self.hook(same).newest(), same)  # a tie: the hook's own
+        self.assertEqual(self.hook(theirs).newest(), theirs)
+        self.assertEqual(self.hook(self.d).newest(), self.d)  # a checkout runs itself
+        self.assertEqual((m.copy_of(mine), m.copy_of(theirs), m.copy_of(self.d)), ("claude", "codex", None))
+
+    def test_an_older_board_from_either_copy_is_replaced(self):
+        old = self.put(self.codex, "0.5.1")
+        new = self.put(self.claude, "0.5.2")
+        m = self.hook(old)  # a Codex session with its old copy: the board from Codex's copy goes, Claude's newer comes
+        up = iter([True, False])
+        with mock.patch.object(m, "running", lambda: {"root": old, "pid": 4242, "home": "/x/.mc"}), \
+                mock.patch.object(m.os, "kill") as kill, mock.patch.object(m, "listening", lambda: next(up, False)):
+            self.assertEqual(m.replace_older(m.newest()), "/x/.mc")
+        kill.assert_called_once()
+        with mock.patch.object(m, "running", lambda: {"root": new, "pid": 4242, "home": "/x/.mc"}), mock.patch.object(m.os, "kill") as kill:
+            self.assertIsNone(m.replace_older(m.newest()))  # the newest runs: stays
+        kill.assert_not_called()
+        gone = os.path.join(self.codex, "plugins", "cache", "mycenter", "mycenter", "0.5.0")  # a folder Codex deleted
+        up = iter([True, False])
+        with mock.patch.object(m, "running", lambda: {"root": gone, "pid": 4242, "home": "/x/.mc"}), \
+                mock.patch.object(m.os, "kill") as kill, mock.patch.object(m, "listening", lambda: next(up, False)):
+            self.assertEqual(m.replace_older(m.newest()), "/x/.mc")
+
+    def test_spawn_leaves_the_sessions_variables(self):
+        m = self.hook(self.put(self.codex, "0.5.1"))
+        env = {"CODEX_THREAD_ID": "t", "CODEX_HOME": self.codex, "CLAUDE_CODE_ENTRYPOINT": "cli", "PATH": "/bin"}
+        with mock.patch.dict(os.environ, env), mock.patch.object(m.subprocess, "Popen") as po:
+            m.spawn(os.path.join(self.d, "h"), m.ROOT)
+        got = po.call_args.kwargs["env"]
+        self.assertEqual((got.get("CODEX_HOME"), "CODEX_THREAD_ID" in got, "CLAUDE_CODE_ENTRYPOINT" in got), (self.codex, False, False))
+        self.assertEqual(po.call_args.kwargs["cwd"], m.ROOT)
+
+    def test_the_board_sees_both_copies(self):
+        from mycenter.board import update
+        mine = self.put(self.claude, "0.5.1")
+        theirs = self.put(self.codex, "0.5.3")
+        self.assertEqual(update.newest_installed(self.claude, self.codex), ("0.5.3", theirs))
+        self.assertEqual(update.info_kind(theirs, self.claude, self.codex), "plugin")
+        self.assertEqual(update.info_kind(mine, self.claude, self.codex), "plugin")
+        self.assertEqual(update.newest_installed(self.claude), ("0.5.1", mine))  # a Claude home alone: that copy
+
+    def toml(self, text):
+        os.makedirs(self.codex, exist_ok=True)
+        with open(os.path.join(self.codex, "config.toml"), "w") as f:
+            f.write(text)
+
+    def test_codex_marketplace(self):
+        from mycenter.board import update
+        self.assertEqual(update.codex_market(self.codex), {"installed": False, "git": False})
+        self.toml('model = "x"\n[marketplaces.mycenter]\nsource_type = "git"\nsource = "https://github.com/fishinitself/mycenter.git"\n'
+                  'ref = "release"\n\n[plugins."mycenter@mycenter"]\nenabled = true\n')
+        self.assertEqual(update.codex_market(self.codex), {"installed": True, "git": True, "repo": "fishinitself/mycenter", "ref": "release"})
+        self.assertEqual(update.channel(self.claude, self.codex), "fishinitself/mycenter@release")  # Claude has none
+
+    def test_update_updates_each_copy(self):
+        from mycenter.board import update
+        calls = []
+        ok = lambda args, **kw: calls.append(args[1:]) or mock.Mock(returncode=0, stdout="", stderr="")
+        self.toml('[marketplaces.mycenter]\nsource_type = "git"\nsource = "https://github.com/fishinitself/mycenter.git"\n[plugins."mycenter@mycenter"]\n')
+        with mock.patch.object(update, "restart", return_value={"result": "restarting"}), \
+                mock.patch.object(connections.codex, "exe", return_value="/bin/codex"):
+            update.download(None, ok, self.claude, self.codex)  # Codex only
+            self.assertEqual(calls, [["plugin", "marketplace", "upgrade", "mycenter"], ["plugin", "add", "mycenter@mycenter"]])
+            os.makedirs(os.path.join(self.claude, "plugins"))
+            with open(os.path.join(self.claude, "plugins", "known_marketplaces.json"), "w") as f:
+                json.dump({"mycenter": {}}, f)
+            self.toml('[marketplaces.mycenter]\nsource_type = "local"\nsource = "/src"\n[plugins."mycenter@mycenter"]\n')
+            calls.clear()
+            update.download(None, ok, self.claude, self.codex)  # both; a local marketplace has nothing to fetch
+            self.assertEqual(calls, [["plugin", "marketplace", "update", "mycenter"], ["plugin", "update", "mycenter@mycenter"],
+                                     ["plugin", "add", "mycenter@mycenter"]])
+class LoginStart(unittest.TestCase):
+    """CX-19: the board starts at login with no agent: a LaunchAgent the setting writes and removes (macOS)."""
+
+    def setUp(self):
+        from mycenter.board import login
+        self.l = login
+        self.home = tempfile.mkdtemp(dir=TMP)
+        self.path = login.plist_path(self.home)
+
+    def tearDown(self):
+        if os.path.exists(self.l.launcher_path()):
+            os.remove(self.l.launcher_path())
+
+    def test_on_and_off(self):
+        import plistlib
+        self.assertEqual(self.l.sync({"login_start": True}, "linux", self.home), "off")  # macOS only
+        self.assertFalse(os.path.exists(self.path))
+        self.assertEqual(self.l.sync({}, "darwin", self.home), "off")  # off by default
+        self.assertEqual(self.l.sync({"login_start": True}, "darwin", self.home), "on")
+        with open(self.path, "rb") as f:
+            p = plistlib.load(f)
+        self.assertEqual((p["Label"], p["RunAtLoad"], "KeepAlive" in p), ("mycenter.board", True, False))
+        self.assertEqual(p["ProgramArguments"], [sys.executable, self.l.launcher_path()])
+        self.assertEqual(p["EnvironmentVariables"]["MYCENTER_HOME"], config.DATA)
+        self.assertIn("PATH", p["EnvironmentVariables"])
+        with mock.patch.object(self.l.os.path, "isdir", lambda d: d != "/nowhere"):
+            got = self.l._path(os.pathsep.join(["/my/bin", "/Users/x/.claude/rm-guard/1", "/nowhere", "/my/bin", "/private/tmp/t"])).split(os.pathsep)
+        self.assertEqual(got[:2], ["/my/bin", "/opt/homebrew/bin"])  # once; a session's, a temporary and a missing one left out
+        self.assertEqual(len(got), 7)
+        with open(self.l.launcher_path()) as f:
+            compile(f.read(), "launcher", "exec")
+        self.assertEqual(self.l.sync({"login_start": False}, "darwin", self.home), "off")
+        self.assertFalse(os.path.exists(self.path) or os.path.exists(self.l.launcher_path()))
+
+    def test_another_boards_agent_stays(self):
+        import plistlib
+        os.makedirs(os.path.dirname(self.path))
+        theirs = plistlib.dumps({"Label": "mycenter.board", "EnvironmentVariables": {"MYCENTER_HOME": "/Users/x/.mycenter"}})
+        with open(self.path, "wb") as f:
+            f.write(theirs)
+        self.assertEqual(self.l.sync({}, "darwin", self.home), "other")
+        self.assertEqual(self.l.sync({"login_start": True}, "darwin", self.home), "other")
+        with open(self.path, "rb") as f:
+            self.assertEqual(f.read(), theirs)
+
+    def test_the_launcher_runs_the_newest(self):
+        d = tempfile.mkdtemp(dir=TMP)
+        claude, codex = os.path.join(d, "cc"), os.path.join(d, "cx")
+        for cache, v in ((claude, "0.5.7"), (os.path.join(codex, "plugins", "cache"), "0.5.10"), (claude, "0.5.9")):
+            root = os.path.join(cache, "mycenter", "mycenter", v)
+            os.makedirs(os.path.join(root, "hooks"))
+            os.makedirs(os.path.join(root, ".claude-plugin"))
+            open(os.path.join(root, "hooks", "start.py"), "w").close()
+            with open(os.path.join(root, ".claude-plugin", "plugin.json"), "w") as f:
+                json.dump({"version": v}, f)
+        ran = []
+        with mock.patch.dict(os.environ, {"CLAUDE_CODE_PLUGIN_CACHE_DIR": claude, "CODEX_HOME": codex}), \
+                mock.patch.object(os, "execv", lambda exe, args: ran.append(args)):
+            exec(compile(self.l.LAUNCHER % None, "launcher", "exec"), {"__name__": "__main__"})
+        self.assertEqual(ran[0][1:], [os.path.join(codex, "plugins", "cache", "mycenter", "mycenter", "0.5.10", "hooks", "start.py"), "--login"])
+
+    def test_login_starts_whatever_autostart_says(self):
+        import importlib.util
+        here = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        spec = importlib.util.spec_from_file_location("start_login", os.path.join(here, "hooks", "start.py"))
+        m = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(m)
+        m.PORT, m.DATA = 1, os.path.join(self.home, "data")
+        for argv, started in ((["start.py"], False), (["start.py", "--login"], True)):
+            with mock.patch.object(m, "listening", lambda: False), mock.patch.object(m, "autostart", lambda: False), \
+                    mock.patch.object(m, "spawn") as sp, mock.patch.object(m.sys, "argv", argv):
+                m.main()
+            self.assertEqual(sp.called, started)
+
+
+class ForAgents(unittest.TestCase):
+    """CX-20: the docs and the first setup are for both agents."""
+
+    def test_a_first_setup_counts_codex_folders(self):
+        from mycenter.board import configure
+        from mycenter.sessions import codexlog
+        home = tempfile.mkdtemp(dir=TMP)
+        repo = os.path.join(home, "work", "app")
+        os.makedirs(os.path.join(repo, ".git"))
+        day = os.path.join(home, "cx", "sessions", "2026", "12", "18")
+        os.makedirs(day)
+        metas = [{"cwd": repo, "originator": "codex_cli_rs"}, {"cwd": repo, "originator": "Codex Desktop"},
+                 {"cwd": repo, "originator": "mycenter-board"}, {"cwd": repo, "parent_thread_id": "p"}, {"cwd": "/nowhere"}]
+        for n, m in enumerate(metas):
+            with open(os.path.join(day, f"rollout-2026-12-18T10-00-0{n}-x{n}.jsonl"), "w") as f:
+                f.write(json.dumps({"type": "session_meta", "payload": m}) + "\n" + json.dumps({"type": "event_msg"}) + "\n")
+        with open(os.path.join(day, "rollout-broken.jsonl"), "w") as f:
+            f.write("{not json")
+        self.assertEqual(dict(codexlog.past_folders(os.path.join(home, "cx"))), {repo: 2, "/nowhere": 1})
+        with mock.patch.object(connections.codex, "home", return_value=os.path.join(home, "cx")), \
+                mock.patch.object(configure.base.INDEX, "entries", {}), mock.patch.object(configure.subprocess, "run", side_effect=OSError):
+            got = configure.discover()
+        self.assertEqual([r["sessions"] for r in got["repositories"] if r["path"].endswith(os.path.join("work", "app"))], [2])
+        self.assertIn("codex", got["tools"])
+
+    def test_the_readme_installs_both(self):
+        root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        with open(os.path.join(root, "README.md"), encoding="utf-8") as f:
+            readme = f.read()
+        for words in ("/plugin install mycenter@mycenter", "codex plugin add mycenter@mycenter", "$mycenter:onboard",
+                      "codex plugin marketplace upgrade mycenter"):
+            self.assertIn(words, readme)
+        self.assertNotIn("Run many Claude Code sessions", readme)
+class LeftThreads(Base):
+    """CX-21: a Codex thread in the ChatGPT app taken off the board stays off until its next turn."""
+
+    def test_left_until_the_next_turn(self):
+        t = {"id": "t9", "cwd": "/w", "updatedAt": NOW - 60, "createdAt": NOW - 600, "status": {"type": "notLoaded"},
+             "originator": "Codex Desktop", "name": "Draft"}
+        st = {"codex_left": {"t9": NOW - 30}}
+        with mock.patch.object(agents.codex, "on", return_value=True), \
+                mock.patch.object(agents.codex, "_look", return_value=([t], [], False)), \
+                mock.patch.object(codexlog.LOG, "update", return_value=None), \
+                mock.patch("mycenter.sessions.actions.load_state", lambda: st):
+            self.assertEqual(agents.codex.live_sessions(None), [])
+            t["updatedAt"] = NOW  # a new turn
+            self.assertEqual([s["entry"]["id"] for s in agents.codex.live_sessions(None)], ["t9"])

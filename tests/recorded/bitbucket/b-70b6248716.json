@@ -1,0 +1,11 @@
+{
+ "system": "bitbucket",
+ "request": "/rest/api/1.0/projects/PAY/repos/payments-api/pull-requests/2/merge",
+ "answer": {
+  "canMerge": true,
+  "conflicted": false,
+  "outcome": "CLEAN",
+  "vetoes": []
+ },
+ "version": "8.19.28"
+}

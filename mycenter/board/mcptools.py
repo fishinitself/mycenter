@@ -1,6 +1,7 @@
 """MCP-1..MCP-5: what the sessions ask the board through the plugin's tool server (mcp/board.py), and what they tell
 it. The tool server is a thin client: it sends its parent processes and the call here, and the answer is decided here,
 from the same state the cards show, so a fix reaches the sessions already running."""
+from .. import agents
 import json
 import re, time
 
@@ -12,9 +13,14 @@ STATES = {"working": "working", "permission": "waits for the user's permission",
           "status": "waits for the user", "ready": "done, waits for the next task"}
 
 
-def caller(pids, live):
+def caller(pids, live, session=None):
     """MCP-1: the live session the tool server runs under: the first of its parent processes (nearest first) that is a
-    session in Claude Code's registry. Looked up at each call: /clear and resume change the session in one process."""
+    session in Claude Code's registry. Looked up at each call: /clear and resume change the session in one process.
+    CX-17: a Codex thread names itself (session): Codex's tool server serves all its threads, so no parent is one."""
+    if session:
+        own = next((s for s in live if s.get("agent") not in (None, "claude") and (s.get("entry") or {}).get("id") == session), None)
+        if own:
+            return own
     by_pid = {s.get("pid"): s for s in live}
     return next((by_pid[p] for p in pids or [] if p in by_pid), None)
 
@@ -52,7 +58,8 @@ def describe(s, now):
         bits.append(f"branch {e['branch']}")
     if prs:
         bits.append("pull requests " + ", ".join(prs))
-    bits.append("in a terminal tab" if s.get("tty") else "in the Claude app" if s.get("app_id") else "with no tab the board can bring forward")
+    app = {"codex": "the ChatGPT app"}.get(s.get("agent") or "", "the Claude app")  # AG-1: whose app holds it
+    bits.append("in a terminal tab" if s.get("tty") else f"in {app}" if s.get("app_id") or s.get("link") else "with no tab the board can bring forward")
     return "; ".join(bits)
 
 
@@ -81,8 +88,13 @@ def who_works_on(key, me, live, last_closed, now, notes=()):
     return "\n".join(out)
 
 
-def waits_for_me(live, top, now):
-    """MCP-7: a plain answer: the live sessions that wait for the user, then the Radar's top (RAD-14)."""
+def waits_for_me(live, top, now, agent=None):
+    """MCP-7: a plain answer: the live sessions that wait for the user, then the Radar's top (RAD-14). SRC-12: only what
+    the caller's agent may get (agent: its name; None when the board cannot tell which session calls)."""
+    from mycenter.agents import textgate
+    about = lambda e: {**e["obj"], "src": textgate.src_of(e["obj"]) or ("mail" if e["kind"] == "mail" else None)}
+    kept = [e for e in top if textgate.allows(agent, about(e))]
+    held, top = len(top) - len(kept), kept
     out = []
     ss = [s for s in live if s.get("lane") == "me"]
     out.append(f"Sessions that wait for the user ({len(ss)}):" if ss else "No session waits for the user.")
@@ -110,7 +122,8 @@ def waits_for_me(live, top, now):
                 for it in items]
     if not top:
         out.append("Nothing else waits for the user on the board's Radar.")
-    out.append("Left out: what the user marked seen.")
+    out.append("Left out: what the user marked seen." + (f" Also {held} item(s) whose source's text may not go to this session's agent"
+               " (the source's rule in the board's settings)." if held else ""))
     return "\n".join(out)
 
 
@@ -124,29 +137,31 @@ def call(tool, b):
         return {"text": cfgtools.text(tool, args)}
     st = views.state()
     live, now = st["live"], time.time()
-    me = caller(b.get("pids"), live)
+    me = caller(b.get("pids"), live, b.get("session"))
     if tool == "go_to_session":  # MCP-4
         want = str(args.get("session") or "").strip()
         s = next((x for x in live if x.get("entry", {}).get("id") == want), None)
         if not s:
             return {"text": f"No live session with id {want!r} on the board."}
-        if s.get("app_id"):
-            actions.open_url("claude://code/continue?session=" + s["app_id"])
-            return {"text": "The Claude app opens that session."}
+        link = s.get("link") or (s.get("app_id") and "claude://code/continue?session=" + s["app_id"])
+        if link:  # AG-1: its app opens it (the Claude app, Codex's desktop)
+            actions.open_url(link)
+            return {"text": "Its app opens that session."}
         if not s.get("tty"):
             return {"text": "That session has no terminal tab the board can bring forward."}
-        r = actions.focus(s["tty"])
+        r = agents.of(s).focus(s)
         return {"text": "Its tab is in front now." if r == "ok" else "The board could not find its tab."}
     if tool == "what_waits_for_me":  # MCP-7
-        return {"text": waits_for_me(live, radar.now_top()["top"], now)}
+        agent = agents.of(me).name if me else ("codex" if b.get("session") else None)  # CX-17: Codex names its thread
+        return {"text": waits_for_me(live, radar.now_top()["top"], now, agent)}
     key = str(args.get("key") or "").strip().upper()
     if not KEY.fullmatch(key):
         return {"text": f"{key!r} is not an issue key (like ABC-123)."}
     if tool == "who_works_on":  # MCP-2
         from mycenter.board import base
-        from mycenter.sessions import core, fit
+        from mycenter.sessions import fit
         sid = (me or {}).get("entry", {}).get("id")
-        own = fit.own_sessions(sid, [key], actions.load_state(), core.live_sessions(base.INDEX), base.INDEX).get(key)
+        own = fit.own_sessions(sid, [key], actions.load_state(), agents.live_sessions(base.INDEX), base.INDEX).get(key)
         return {"text": who_works_on(key, me, live, own if own and not own["live"] else None, now, base.task_notes(key, but=sid))}
     if tool == "take_key":  # MCP-5
         if not me:

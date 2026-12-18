@@ -3,7 +3,9 @@ open a new one), found by the session's tty. iTerm2 and Terminal.app on macOS, t
 
 A session's terminal is found from its processes: the parent chain of the tty's processes leads to the terminal app.
 No call starts a terminal app that is not running, except new_tab."""
-import os, select, shutil, subprocess, threading, time
+import glob, json, os, select, shutil, subprocess, threading, time
+
+from ..settings.config import private_open
 
 
 def _as(s):
@@ -363,7 +365,78 @@ class Tmux(Driver):
                 self.run("set-window-option", "-u", "-t", p, opt)
 
 
+class Demo(Driver):
+    """DEMO-3: the demo's stand-in sessions' terminals (pseudo-terminals the demo holds, listed in $MYCENTER_DEMO_TTYS):
+    a line the board types goes to the session's history as Claude Code writes it, and the session works on it; a
+    /rename renames it. Nothing reaches a terminal: there is none to go to."""
+    key = "demo"
+
+    def ttys(self):
+        p = os.environ.get("MYCENTER_DEMO_TTYS")
+        try:
+            with open(p, encoding="utf-8") as f:  # type: ignore[arg-type]
+                return json.load(f)
+        except (OSError, TypeError, ValueError):
+            return {}
+
+    def _session(self, sid):
+        """The stand-in's registry file and its transcript, in the demo's Claude home."""
+        from ..settings.config import CLAUDE_HOME
+        reg = None  # the demo's own Claude home: its files are written private (SEC-7) like the board's
+        for p in glob.glob(os.path.join(CLAUDE_HOME, "sessions", "*.json")):
+            try:
+                with open(p, encoding="utf-8") as f:
+                    if json.load(f).get("sessionId") == sid:
+                        reg = p
+            except (OSError, ValueError):
+                continue
+        tr = next(iter(glob.glob(os.path.join(CLAUDE_HOME, "projects", "*", sid + ".jsonl"))), None)
+        return reg, tr
+
+    def focus(self, tty):
+        return "ok"
+
+    def type_line(self, tty, text):
+        sid = self.ttys().get(tty)
+        if not sid:
+            return "notfound"
+        reg, tr = self._session(sid)
+        if not reg or not tr:
+            return "notfound"
+        now = time.time()
+        with open(reg, encoding="utf-8") as f:
+            d = json.load(f)
+        if text.startswith("/rename "):
+            d.update(name=text[8:].strip(), nameSource="user")
+        elif not text.startswith("/"):  # a prompt: the session takes it and works (other commands change nothing here)
+            stamp = time.strftime("%Y-%m-%dT%H:%M:%S", time.gmtime(now)) + ".000Z"
+            with private_open(tr, "a", encoding="utf-8") as f:
+                f.write(json.dumps({"type": "user", "sessionId": sid, "cwd": d.get("cwd"), "timestamp": stamp,
+                                    "message": {"role": "user", "content": text}}, ensure_ascii=False) + "\n")
+            d.update(status="busy", statusUpdatedAt=int(now * 1000))
+        d["updatedAt"] = int(now * 1000)
+        with private_open(reg, "w", encoding="utf-8") as f:
+            json.dump(d, f)
+        return "ok"
+
+    def enter(self, tty):
+        return "ok"
+
+    def erase(self, tty, n):
+        return None
+
+    def screen(self, tty):
+        return ""
+
+    def close(self, tty):
+        return None
+
+    def new_tab(self, command):
+        return False
+
+
 DRIVERS = {d.key: d for d in (ITerm(), Terminal(), Tmux())}
+DEMO = Demo()
 DEFAULT = DRIVERS["iterm"]
 
 _of: dict = {}  # (tty, its first process) -> driver: a tty is reused by another terminal once its tab is closed
@@ -371,6 +444,8 @@ _of: dict = {}  # (tty, its first process) -> driver: a tty is reused by another
 
 def of_tty(tty):
     """The driver of the terminal the tty belongs to: the parent chain of a process on the tty leads to the app."""
+    if os.environ.get("MYCENTER_DEMO_TTYS") and tty in DEMO.ttys():
+        return DEMO  # DEMO-3
     try:
         pids = subprocess.run(["ps", "-o", "pid=", "-t", tty.replace("/dev/", "")], capture_output=True, text=True,
                               timeout=5).stdout.split()

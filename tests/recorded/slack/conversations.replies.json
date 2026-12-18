@@ -1,0 +1,27 @@
+{
+ "system": "slack",
+ "source": "https://docs.slack.dev/reference/methods/conversations.replies",
+ "note": "The keys and types of the method's success answer as its reference page shows them (the messages' keys of history and replies together); the values are made up.",
+ "request": "conversations.replies",
+ "answer": {
+  "ok": true,
+  "messages": [
+   {
+    "type": "message",
+    "user": "U0ANN",
+    "text": "Can you check the refunds?",
+    "ts": "1800000000.000100",
+    "thread_ts": "1800000000.000100",
+    "reply_count": 1,
+    "subscribed": true,
+    "last_read": "1800000000.000200",
+    "unread_count": 0,
+    "parent_user_id": "U0ANN"
+   }
+  ],
+  "has_more": false,
+  "response_metadata": {
+   "next_cursor": ""
+  }
+ }
+}

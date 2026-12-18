@@ -67,6 +67,27 @@ MSG = {
     "bad_value": {"ru": "недопустимое значение {field}: {value}", "en": "invalid {field}: {value}",
                  "id": "{field} tidak valid: {value}",
                  "el": "μη έγκυρο {field}: {value}"},
+    # SRC-12 (#280): a source's rule keeps its text from a session or a model
+    "tg_agent": {"ru": "Текст из {src} уходит только в {agents}: выберите их сессию", "en": "{src} text goes only to {agents}: pick such a session",
+                 "id": "Teks {src} hanya dikirim ke {agents}: pilih sesi itu", "el": "Το κείμενο από {src} πηγαίνει μόνο σε {agents}: επιλέξτε τέτοια συνεδρία"},
+    "tg_noorg": {"ru": "Текст из {src} уходит в Claude только под аккаунтом заданной организации, а она не задана (Настройки → Источники)",
+                 "en": "{src} text goes to Claude only under the account of an organization set for it, and none is set (Settings → Sources)",
+                 "id": "Teks {src} dikirim ke Claude hanya dengan akun organisasi yang ditetapkan, dan belum ada (Pengaturan → Sumber)",
+                 "el": "Το κείμενο από {src} πηγαίνει στο Claude μόνο με λογαριασμό του οργανισμού που ορίστηκε, και δεν έχει οριστεί (Ρυθμίσεις → Πηγές)"},
+    "tg_org": {"ru": "Текст из {src} не уходит в Claude: вы вошли не под аккаунтом заданной для него организации",
+               "en": "{src} text does not go to Claude: the account signed in is not of the organization set for it",
+               "id": "Teks {src} tidak dikirim ke Claude: akun yang masuk bukan milik organisasi yang ditetapkan",
+               "el": "Το κείμενο από {src} δεν πηγαίνει στο Claude: ο λογαριασμός που συνδέθηκε δεν ανήκει στον οργανισμό που ορίστηκε"},
+    "tg_account": {"ru": "Текст из {src} не уходит в Claude: не удалось прочитать аккаунт (ключ API или другая папка настроек)",
+                   "en": "{src} text does not go to Claude: the account cannot be read (an API key, or another config folder)",
+                   "id": "Teks {src} tidak dikirim ke Claude: akun tidak terbaca (kunci API atau folder konfigurasi lain)",
+                   "el": "Το κείμενο από {src} δεν πηγαίνει στο Claude: ο λογαριασμός δεν διαβάζεται (κλειδί API ή άλλος φάκελος ρυθμίσεων)"},
+    "codex_queue": {"ru": "Codex не принял текст: {why}", "en": "Codex did not take the text: {why}",
+                    "id": "Codex tidak menerima teks: {why}", "el": "Το Codex δεν δέχτηκε το κείμενο: {why}"},
+    "codex_name": {"ru": "Codex не принял имя: {why}", "en": "Codex did not take the name: {why}",
+                   "id": "Codex tidak menerima nama: {why}", "el": "Το Codex δεν δέχτηκε το όνομα: {why}"},
+    "agent_cannot": {"ru": "{agent}: этого с доски пока не сделать", "en": "{agent}: this cannot be done from the board yet",
+                     "id": "{agent}: ini belum bisa dilakukan dari papan", "el": "{agent}: αυτό δεν γίνεται ακόμη από τον πίνακα"},
     "no_terminal": {"ru": "сессия открыта в приложении Claude: отсюда этого не сделать", "en": "the session is in the Claude app: this cannot be done from here",
                     "id": "sesi ada di aplikasi Claude: ini tidak bisa dilakukan dari sini",
                     "el": "η συνεδρία είναι στην εφαρμογή Claude: αυτό δεν γίνεται από εδώ"},
@@ -256,6 +277,39 @@ def feed_ask(lang, name, item):
     src = item.get("src") if name == "lists" else name  # a list's item says where it comes from (jira, github, ...)
     return " ".join(t.format(source=FEED_SOURCE.get(src, src or name), key=item.get("key") or "", title=clean(item.get("title"))[:200],
                              url=item.get("url") or "", sub=_sentence(clean(item.get("sub"))[:600])).split())
+
+
+BUILD_FIX = {  # CI-11: Fix it's first message; the parts below are left out when the CI did not tell them
+    "ru": {"head": "Упала сборка {name} на ветке {branch} ({ci}): {url}. Разберись, почему она упала, и почини в этой ветке. "
+                   "Сборки не запускай и ничего не пушь без моего ок.",
+           "jobs": "Упали jobs:", "problems": "Проблемы:", "tests": "Упавшие тесты:", "log": "Конец лога:"},
+    "en": {"head": "The build {name} failed on the branch {branch} ({ci}): {url}. Find out why it failed and fix it on this "
+                   "branch. Do not start builds or push anything without my OK.",
+           "jobs": "Failed jobs:", "problems": "Problems:", "tests": "Failed tests:", "log": "End of the log:"},
+    "id": {"head": "Build {name} gagal di branch {branch} ({ci}): {url}. Cari tahu mengapa gagal dan perbaiki di branch ini. "
+                   "Jangan jalankan build atau push apa pun tanpa OK saya.",
+           "jobs": "Job yang gagal:", "problems": "Masalah:", "tests": "Tes yang gagal:", "log": "Akhir log:"},
+    "el": {"head": "Το build {name} απέτυχε στο branch {branch} ({ci}): {url}. Βρες γιατί απέτυχε και διόρθωσέ το σε αυτό "
+                   "το branch. Μην ξεκινάς builds και μην κάνεις push χωρίς το ΟΚ μου.",
+           "jobs": "Jobs που απέτυχαν:", "problems": "Προβλήματα:", "tests": "Τεστ που απέτυχαν:", "log": "Το τέλος του log:"},
+}
+CI_NAME = {"teamcity": "TeamCity", "github": "GitHub Actions", "gitlab": "GitLab CI", "jenkins": "Jenkins", "gitea": "Gitea Actions"}
+
+
+def build_fix(lang, item, d):
+    """CI-11: Fix it's first message: the build's link and the session's task, then what failed and the end of the log."""
+    t = BUILD_FIX.get(lang) or BUILD_FIX["en"]
+    out = [t["head"].format(name=item.get("conf") or item.get("title") or "", branch=item.get("branch") or "-",
+                            ci=CI_NAME.get(item.get("src") or "", item.get("src") or "CI"), url=item.get("url") or "")]
+    if d.get("jobs"):
+        out.append(t["jobs"] + "\n" + "\n".join(f"- {j['name']}" + (f" ({j['url']})" if j.get("url") else "") for j in d["jobs"]))
+    if d.get("problems"):
+        out.append(t["problems"] + "\n" + "\n".join(f"- {p}" for p in d["problems"]))
+    if d.get("tests"):
+        out.append(t["tests"] + "\n" + "\n".join(f"- {x['name']}" + (f": {x['details']}" if x.get("details") else "") for x in d["tests"]))
+    if d.get("log"):
+        out.append(t["log"] + "\n```\n" + d["log"] + "\n```")
+    return "\n\n".join(out)
 
 
 def _sentence(s):

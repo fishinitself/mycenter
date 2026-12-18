@@ -91,6 +91,49 @@ class StandIn(unittest.TestCase):
             p.terminate()
             p.wait()
 
+    @unittest.skipIf(os.name == "nt", "pseudo-terminals are POSIX")
+    def test_a_terminal_of_the_demos_own(self):
+        """DEMO-3: with a pseudo-terminal of the demo's own the board takes the stand-in for a terminal session, and
+        what it types goes through the demo's driver to the session's history: a prompt makes it work, /rename names
+        it; no terminal of the user's is asked (the driver is the demo's for these ttys only)."""
+        from mycenter.sessions import terminals
+        p = demo.stand_in(pty=True)
+        home = tempfile.mkdtemp()
+        try:
+            for _ in range(50):
+                tty, _ = core._proc(p.pid)
+                if tty:
+                    break
+                time.sleep(0.1)
+            self.assertEqual(tty, p.tty)
+            sid = "d0000002-0000-4000-8000-000000000405"
+            os.makedirs(os.path.join(home, "sessions"))
+            os.makedirs(os.path.join(home, "projects", "-w-repo"))
+            reg, tr = os.path.join(home, "sessions", f"{p.pid}.json"), os.path.join(home, "projects", "-w-repo", sid + ".jsonl")
+            with open(reg, "w") as f:
+                json.dump({"pid": p.pid, "sessionId": sid, "cwd": "/w/repo", "status": "idle", "name": "PAY-405"}, f)
+            open(tr, "w").close()
+            ttys = os.path.join(home, "ttys.json")
+            with open(ttys, "w") as f:
+                json.dump({p.tty: sid}, f)
+            with mock.patch.dict(os.environ, {"MYCENTER_DEMO_TTYS": ttys}), mock.patch("mycenter.settings.config.CLAUDE_HOME", home):
+                drv = terminals.of_tty(p.tty)
+                self.assertIs(drv, terminals.DEMO)
+                self.assertEqual(drv.type_line(p.tty, "Leo asks: does the fix make Friday?"), "ok")
+                self.assertEqual(drv.type_line(p.tty, "/rename Refunds, once"), "ok")
+                self.assertEqual(drv.type_line("/dev/ttys999", "x"), "notfound")
+            self.assertIsNot(terminals.of_tty(p.tty), terminals.DEMO)  # outside the demo it is no demo terminal
+            with open(reg) as f:
+                d = json.load(f)
+            self.assertEqual((d["status"], d["name"]), ("busy", "Refunds, once"))
+            with open(tr) as f:
+                recs = [json.loads(x) for x in f]
+            self.assertEqual([(r["type"], r["message"]["content"]) for r in recs], [("user", "Leo asks: does the fix make Friday?")])
+        finally:
+            p.terminate()
+            p.wait()
+            os.close(p.master)
+
 
 
 class Sources(unittest.TestCase):
@@ -213,10 +256,10 @@ class Tools(unittest.TestCase):
         """DEMO-4: the demo's claude makes the closing note from the recaps it is sent, and answers nothing else."""
         from mycenter.board import demo_cli, recaps
         text = recaps.close_prompt("Review PR 221", [{"done": "Read the diff", "next": "comment"}, {"done": "Posted three findings", "next": "your OK"}], "", "English")
-        out, code = demo_cli.Claude().run(["-p", "--model", "haiku", text])
+        out, code = demo_cli.Claude().run(["-p", "--model", "haiku"], text)  # SEC-5: the prompt comes on stdin
         note = json.loads(json.loads(out)["result"])
         self.assertEqual((code, note["done"], note["left"]), (0, ["Read the diff", "Posted three findings"], "your OK"))
-        self.assertEqual(demo_cli.Claude().run(["-p", "--model", "haiku", "Recap these sessions"])[1], 1)
+        self.assertEqual(demo_cli.Claude().run(["-p", "--model", "haiku"], "Recap these sessions")[1], 1)
 
     def gql(self, query, **v):
         args = ["api", "graphql", "-f", "query=" + query] + [x for k, val in v.items() for x in ("-f", f"{k}={val}")]
@@ -236,15 +279,15 @@ class Tools(unittest.TestCase):
         from mycenter.sources import prs
         node = self.gql(prs.GQL_REQUIRED, id="PR_demo_47")["node"]
         ctx = node["commits"]["nodes"][0]["commit"]["statusCheckRollup"]["contexts"]["nodes"]
-        self.assertEqual([c["conclusion"] for c in ctx], ["FAILURE"])
+        self.assertEqual([c["conclusion"] for c in ctx if c["isRequired"]], ["FAILURE"])
+        self.assertEqual([(c["name"], c["conclusion"]) for c in ctx if not c["isRequired"]], [("Build", "FAILURE")])  # CI-9: the Actions run
         out, _ = self.gh.run(["pr", "list", "-R", "acme/mobile-app", "--head", "biometric-login", "--state", "all", "--json", "number"])
         self.assertEqual([p["number"] for p in json.loads(out)], [221])
         self.assertEqual(self.gh.run(["repo", "clone", "x"])[1], 1)  # an unknown call fails, as with the real gh
 
     def test_teamcity_chain(self):
-        import urllib.parse
-        loc = urllib.parse.quote("branch:(name:OPS-77-reconcile-index),defaultFilter:false,count:300", safe=":(),")
-        d = json.loads(self.tc.run(["api", "/app/rest/builds?locator=" + loc + "&fields=build(id)"])[0])
+        from mycenter.sessions import links
+        d = json.loads(self.tc.run(["api", links.tc_builds_path("OPS-77-reconcile-index")])[0])
         names = {b["buildType"]["name"]: b for b in d["build"]}
         self.assertEqual(len(names), 3)
         deploy = names["[3.0] Deploy to prod"]
@@ -270,3 +313,36 @@ class Tools(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+@unittest.skipIf(os.name == "nt", "the stand-in codex is a POSIX shell script")
+class CodexWorld(unittest.TestCase):
+    def test_codex_threads(self):
+        """DEMO-13: the world's Codex threads reach the board through the provider and its stand-in app-server."""
+        import copy
+        from mycenter import agents
+        from mycenter.services import connections
+        from mycenter.sessions import core
+        from mycenter.settings import config
+        root = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, root, ignore_errors=True)
+        with open(demo.SCENARIO, encoding="utf-8") as f:
+            pids = {s["id"]: 999999 for s in json.load(f)["sessions"] if s.get("live")}
+        w = demo.build(root, pids, now=time.time(), mock="http://127.0.0.1:1")
+        with open(os.path.join(w["data"], "config.json")) as f:
+            self.assertEqual(json.load(f)["codex"], {"on": True})
+        srv = connections.CodexServer()
+        c = copy.deepcopy(config.DEFAULTS)
+        c["codex"] = {"on": True, "live_hours": 8}
+        with mock.patch.dict(os.environ, {"CODEX_HOME": os.path.join(root, "codex"), "MYCENTER_CODEX_CLI": os.path.join(root, "bin", "codex")}), \
+                mock.patch.object(connections, "codex", srv), mock.patch.object(config, "get", return_value=c), \
+                mock.patch("mycenter.sessions.codexlog.cli_ttys", return_value=[]):
+            agents.codex._cache = (0.0, [], [], False)
+            try:
+                got = {s["name"]: s for s in agents.codex.live_sessions(None)}
+            finally:
+                srv.close()
+        self.assertEqual(set(got), {"Flaky checkout test", "Upgrade the HTTP client"})
+        self.assertEqual(core.classify(got["Flaky checkout test"])[0], "me")  # its last answer asks
+        self.assertEqual(core.classify(got["Upgrade the HTTP client"])[0], "busy")
+        self.assertTrue(all(s["host"] == "app" and s["link"].startswith("codex://threads/") for s in got.values()))

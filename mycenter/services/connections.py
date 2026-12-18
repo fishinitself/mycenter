@@ -2,7 +2,7 @@
 
 A connection knows how to check its settings (test). Object sources (pull requests, issues, mail...)
 work on top of a connection; the calls to the services move here one service at a time (gap G10 in rules.md)."""
-import abc, html, imaplib, json, os, re, subprocess, tempfile, urllib.error, urllib.parse, urllib.request
+import abc, base64, html, imaplib, json, os, queue, re, shutil, socket, struct, subprocess, tempfile, threading, time, urllib.error, urllib.parse, urllib.request
 
 from mycenter.settings import config, i18n
 
@@ -96,9 +96,40 @@ class Bitbucket(Connection):
             start = d.get("nextPageStart", start + 100)
         return out
 
+    def whoami(self, conf=None, timeout=20):
+        """The login the server signed in (Bitbucket names it in the X-AUSERNAME header of every answer): who I am
+        when the connection signs in with a token and names no user (#226). A refusal raises with Bitbucket's words."""
+        conf = conf or self.conf()
+        req = urllib.request.Request(conf["url"].rstrip("/") + "/rest/api/1.0/dashboard/pull-requests?limit=1",
+                                     headers={**config.auth_header(conf), "Accept": "application/json"})
+        try:
+            with urllib.request.urlopen(req, timeout=timeout) as r:
+                return r.headers.get("X-AUSERNAME") or ""
+        except urllib.error.HTTPError as e:
+            raise self.refusal(e, conf) from None
+
+    @staticmethod
+    def refusal(e, conf):
+        """Bitbucket's refusal in its own words; a server with Basic authentication off (10+) is told to take a token."""
+        body = e.read().decode("utf-8", "replace")
+        try:
+            d = json.loads(body)
+            words = "; ".join(x.get("message") or "" for x in d.get("errors") or []) or d.get("message") or body
+        except ValueError:
+            words = body
+        if e.code in (401, 403) and re.search(r"basic auth", words, re.I) and not conf.get("token"):
+            words += " (this server takes an HTTP access token: set the connection's token)"
+        return RuntimeError(f"Bitbucket {e.code}: {words[:240]}")
+
     def check(self, conf):
-        d = self.get("/rest/api/1.0/application-properties", timeout=20, conf=conf)
-        return {"ok": True, "detail": "Bitbucket " + d.get("version", "")}
+        try:
+            d = self.get("/rest/api/1.0/application-properties", timeout=20, conf=conf)
+        except urllib.error.HTTPError as e:  # Bitbucket 11 refuses Basic before anything else
+            raise self.refusal(e, conf) from None
+        who = self.whoami(conf)  # the server's version needs no login: this one does
+        if not who:
+            return {"ok": False, "detail": "Bitbucket " + d.get("version", "") + ": not signed in (a token, or user and password)"}
+        return {"ok": True, "detail": "Bitbucket " + d.get("version", "") + " · " + who}
 
     def open_prs(self, conf, role):
         """How many open PRs the login has in a role (AUTHOR, REVIEWER), up to 100 ("100+"): a check of the login itself,
@@ -130,6 +161,16 @@ class GitHub(Connection):
 
     def rest(self, path, jq=None, timeout=60, conf=None):
         return self.run(["api", path] + (["--jq", jq] if jq else []), timeout, conf)
+
+    def post(self, path, fields=(), typed=(), timeout=30, conf=None):
+        """A POST (CI-10: approving a deployment, on the user's confirmed click only): fields as text (-f), typed as
+        JSON values (-F, e.g. "ids[]=1"). Its answer; an error raises."""
+        args = ["api", "-X", "POST", path]
+        for f in fields:
+            args += ["-f", f]
+        for f in typed:
+            args += ["-F", f]
+        return self.run(args, timeout, conf)
 
     def graphql(self, query, timeout=60, **v):
         """The data of a GraphQL query; variables that are None are left out, ints are sent as numbers."""
@@ -170,6 +211,22 @@ class TeamCity(Connection):
         r = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout, env=env)
         return r.stdout if r.returncode == 0 else None
 
+    def log(self, tc, build_id, lines, timeout=30):
+        """CI-11: the end of a build's log (the CLI's run log --tail), or None when it failed."""
+        cmd, env = self.cmd(tc, "run", "log", str(build_id), "--tail", str(lines), "--raw", "--no-input")
+        r = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout, env=env)
+        return r.stdout if r.returncode == 0 else None
+
+    def post(self, tc, path, timeout=30):
+        """A POST with no body (CI-10: approving a queued build, on the user's confirmed click only): the answer, or
+        RuntimeError with the CLI's words."""
+        cmd, env = self.cmd(tc, "api", path, "-X", "POST")
+        r = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout, env=env)
+        if r.returncode:
+            words = [x for x in (r.stderr or r.stdout).splitlines() if x.strip() and not x.startswith("!")]
+            raise RuntimeError((words[0] if words else "TeamCity refused").removeprefix("Error: ")[:200])
+        return r.stdout
+
     def check(self, conf):
         cmd, env = self.cmd(conf, "api", "/app/rest/server", "--raw")
         r = subprocess.run(cmd, capture_output=True, text=True, timeout=30, env=env)
@@ -186,6 +243,186 @@ class TeamCity(Connection):
         if not who:
             return {"ok": False, "detail": version + ": not logged in (teamcity auth login -s URL)"}
         return {"ok": True, "detail": version + " · " + who}
+
+
+class GitLab(Connection):
+    """GitLab, gitlab.com or a server of one's own, over its REST API with a personal access token given as a reference
+    ($NAME, keychain:NAME: the config holds no secret). read_api reads; playing a manual job (CI-10) needs api."""
+    kind = "gitlab"
+
+    @staticmethod
+    def base(conf):
+        return (conf.get("url") or "https://gitlab.com").rstrip("/")
+
+    def call(self, conf, path, method="GET", timeout=30):
+        """The answer's text for a path under the server (/api/v4/...); RuntimeError with GitLab's words when it refuses."""
+        headers = {"Accept": "application/json"}
+        token = config.secret(conf.get("token") or "")
+        if token:
+            headers["PRIVATE-TOKEN"] = token
+        req = urllib.request.Request(self.base(conf) + path, headers=headers, method=method,
+                                     data=b"" if method == "POST" else None)
+        try:
+            with urllib.request.urlopen(req, timeout=timeout) as r:
+                return r.read().decode("utf-8", "replace")
+        except urllib.error.HTTPError as e:
+            body = e.read().decode("utf-8", "replace")
+            try:
+                d = json.loads(body)
+                words = d.get("message") or d.get("error_description") or d.get("error") or body
+            except ValueError:
+                words = body
+            raise RuntimeError(f"GitLab {e.code}: {str(words)[:160]}") from None
+
+    def get(self, conf, path, timeout=30):
+        out = self.call(conf, path, timeout=timeout)
+        return json.loads(out) if out.strip() else {}
+
+    def text(self, conf, path, timeout=30):
+        """A text answer (a job's log)."""
+        return self.call(conf, path, timeout=timeout)
+
+    def post(self, conf, path, timeout=30):
+        """A POST with no body (CI-10: playing a manual job, on the user's confirmed click only)."""
+        out = self.call(conf, path, "POST", timeout)
+        return json.loads(out) if out.strip() else {}
+
+    # the merge requests' requests (#184; DEMO-12: one place for the code and its recordings)
+    @staticmethod
+    def mrs(role, me):
+        """The open merge requests where I have the role ("author": mine; "reviewer": I am a reviewer)."""
+        q = "scope=created_by_me" if role == "author" else "scope=all&reviewer_username=" + urllib.parse.quote(me, safe="")
+        return f"/api/v4/merge_requests?state=opened&{q}&per_page=50"
+
+    @staticmethod
+    def mr(pid, iid):
+        return f"/api/v4/projects/{pid}/merge_requests/{iid}"
+
+    @staticmethod
+    def discussions(pid, iid):
+        return f"/api/v4/projects/{pid}/merge_requests/{iid}/discussions?per_page=100"
+
+    @staticmethod
+    def branch_mrs(path, branch):
+        """The merge requests of a branch, open or not (a session's card)."""
+        return (f"/api/v4/projects/{urllib.parse.quote(path, safe='')}/merge_requests?source_branch={urllib.parse.quote(branch, safe='')}"
+                f"&state=all&per_page=10")
+
+    def check(self, conf):
+        v = self.get(conf, "/api/v4/version", timeout=20)  # it needs a valid token
+        u = self.get(conf, "/api/v4/user", timeout=20)
+        return {"ok": True, "detail": f"GitLab {v.get('version') or ''} · {u.get('username') or ''}".strip(" ·")}
+
+
+class Gitea(Connection):
+    """Gitea, Forgejo and Codeberg over their REST API (/api/v1), with an access token given as a reference ($NAME,
+    keychain:NAME; read:repository, read:issue and read:user read; the config holds no secret)."""
+    kind = "gitea"
+
+    @staticmethod
+    def base(conf):
+        return (conf.get("url") or "").rstrip("/")
+
+    def call(self, conf, path, method="GET", timeout=30):
+        headers = {"Accept": "application/json"}
+        token = config.secret(conf.get("token") or "")
+        if token:
+            headers["Authorization"] = "token " + token
+        req = urllib.request.Request(self.base(conf) + path, headers=headers, method=method, data=b"" if method == "POST" else None)
+        try:
+            with urllib.request.urlopen(req, timeout=timeout) as r:
+                return r.read().decode("utf-8", "replace")
+        except urllib.error.HTTPError as e:
+            body = e.read().decode("utf-8", "replace")
+            try:
+                words = json.loads(body).get("message") or body
+            except ValueError:
+                words = body
+            raise RuntimeError(f"Gitea {e.code}: {str(words)[:160]}") from None
+
+    def get(self, conf, path, timeout=30):
+        out = self.call(conf, path, timeout=timeout)
+        return json.loads(out) if out.strip() else {}
+
+    def check(self, conf):
+        v = self.get(conf, "/api/v1/version", timeout=20)
+        u = self.get(conf, "/api/v1/user", timeout=20)
+        if not u.get("login"):
+            return {"ok": False, "detail": f"Gitea {v.get('version') or ''}: not signed in (a token)"}
+        return {"ok": True, "detail": f"Gitea {v.get('version') or ''} · {u['login']}"}
+
+    # the pull requests' requests (#223; DEMO-12: one place for the code and its recordings)
+    @staticmethod
+    def search(role, limit=50):
+        """Open pull requests where I have the role: "author" (mine), "reviewer" (my review is asked), "reviewed"."""
+        q = {"author": "created=true", "reviewer": "review_requested=true", "reviewed": "reviewed=true"}[role]
+        return f"/api/v1/repos/issues/search?type=pulls&state=open&{q}&limit={limit}"
+
+    @staticmethod
+    def pull(owner, repo, n):
+        return f"/api/v1/repos/{owner}/{repo}/pulls/{n}"
+
+    @staticmethod
+    def reviews(owner, repo, n):
+        return f"/api/v1/repos/{owner}/{repo}/pulls/{n}/reviews?limit=50"
+
+    @staticmethod
+    def review_comments(owner, repo, n, rid):
+        return f"/api/v1/repos/{owner}/{repo}/pulls/{n}/reviews/{rid}/comments"
+
+    @staticmethod
+    def comments(owner, repo, n):
+        return f"/api/v1/repos/{owner}/{repo}/issues/{n}/comments?limit=50"
+
+    @staticmethod
+    def status(owner, repo, sha):
+        return f"/api/v1/repos/{owner}/{repo}/commits/{sha}/status"
+
+    @staticmethod
+    def branch_pulls(owner, repo):
+        return f"/api/v1/repos/{owner}/{repo}/pulls?state=all&sort=recentupdate&limit=50"
+
+
+class Jenkins(Connection):
+    """Jenkins over its REST API (/api/json), signed in as a user with an API token given as a reference ($NAME,
+    keychain:NAME): the config holds no secret. A request with an API token needs no crumb."""
+    kind = "jenkins"
+
+    def call(self, conf, path, method="GET", timeout=30, headers=False):
+        """The answer's text for a path under the server; with headers=True (text, headers). RuntimeError with Jenkins's
+        words when it refuses."""
+        req = urllib.request.Request(conf["url"].rstrip("/") + path, method=method, data=b"" if method == "POST" else None,
+                                     headers={"Accept": "application/json", **(self.auth(conf))})
+        try:
+            with urllib.request.urlopen(req, timeout=timeout) as r:
+                text = r.read().decode("utf-8", "replace")
+                return (text, dict(r.headers)) if headers else text
+        except urllib.error.HTTPError as e:
+            words = re.sub(r"<[^>]+>", " ", e.read().decode("utf-8", "replace"))
+            words = " ".join(words.split())[:160]
+            raise RuntimeError(f"Jenkins {e.code}: {words or e.reason}") from None
+
+    @staticmethod
+    def auth(conf):
+        token = config.secret(conf.get("token") or "")
+        if not (conf.get("user") and token):
+            return {}
+        return {"Authorization": "Basic " + base64.b64encode(f"{conf['user']}:{token}".encode()).decode()}
+
+    def get(self, conf, path, timeout=30):
+        out = self.call(conf, path, timeout=timeout)
+        return json.loads(out) if out.strip() else {}
+
+    def post(self, conf, path, timeout=30):
+        """A POST with no body (CI-10: answering an input step, on the user's confirmed click only)."""
+        return self.call(conf, path, "POST", timeout)
+
+    def check(self, conf):
+        text, h = self.call(conf, "/api/json?tree=mode", timeout=20, headers=True)
+        me = self.get(conf, "/me/api/json?tree=id", timeout=20).get("id") or ""
+        if me in ("", "anonymous"):
+            return {"ok": False, "detail": f"Jenkins {h.get('X-Jenkins', '')}: not signed in (user and token)"}
+        return {"ok": True, "detail": f"Jenkins {h.get('X-Jenkins', '')} · {me}"}
 
 
 class Exchange(Connection):
@@ -336,6 +573,156 @@ class Linear(Connection):
         return {"ok": True, "detail": f"Linear: {d['viewer']['name']} in {d['organization']['name']}"}
 
 
+class TeamsError(RuntimeError):
+    """A sign-in or Graph error, in plain words (TEAMS-4); code: Microsoft's AADSTS number, if any."""
+    def __init__(self, text, code=None):
+        super().__init__(text)
+        self.code = code
+
+
+# TEAMS-4: Microsoft's sign-in errors the user can act on, in plain words
+AADSTS = {
+    "700025": "the app is registered as a public client: no secret is needed (the board retries without it)",
+    "7000218": "the app is registered as a confidential (web) client: it needs its client secret (a keychain: reference)",
+    "7000215": "the client secret is wrong or expired: ask for a new one and store it in the Keychain again",
+    "50011": "the redirect URI does not match: the app needs the platform 'Mobile and desktop applications' with http://localhost",
+    "53000": "Conditional Access wants a compliant device: sign in from Safari or Edge, or Chrome with Microsoft's Single Sign-On extension",
+    "53003": "Conditional Access blocked the sign-in: ask the admin which condition it needs",
+    "65001": "the permissions are not consented yet: the admin grants consent for them",
+    "50105": "the app is assigned to other users only: the admin assigns it to you",
+    "90002": "no such tenant: check the tenant id",
+    "700016": "no such app in this tenant: check the application (client) id and the tenant id",
+    "70008": "the sign-in expired: sign in again",
+    "700082": "the sign-in expired: sign in again",
+    "50173": "the sign-in expired after a password change: sign in again",
+}
+
+
+class Teams(Connection):
+    """Microsoft Teams through Microsoft Graph, as the signed-in user (delegated permissions only), by the authorization
+    code flow with PKCE (TEAMS-2). The refresh token is kept only in the OS keychain (TEAMS-3); the access token only in
+    memory."""
+    kind = "teams"
+    SCOPES = ["openid", "offline_access", "User.Read", "Chat.Read", "Team.ReadBasic.All", "Channel.ReadBasic.All",
+              "ChannelMessage.Read.All"]  # read only; sending comes with its own permissions later (TEAMS-6)
+
+    def __init__(self):
+        self._access: dict = {}  # store name -> (access token, expires at)
+
+    @staticmethod
+    def login():
+        return (os.environ.get("MYCENTER_TEAMS_LOGIN") or "https://login.microsoftonline.com").rstrip("/")
+
+    @staticmethod
+    def graph():
+        return (os.environ.get("MYCENTER_TEAMS_API") or "https://graph.microsoft.com/v1.0").rstrip("/")  # DEMO-10, tests
+
+    @staticmethod
+    def store(conf):
+        """The keychain entry of this sign-in: one per tenant and app."""
+        ids = re.sub(r"[^\w.-]", "", f"{conf.get('tenant', '')}.{conf.get('client_id', '')}")
+        return "mycenter.teams.refresh." + ids
+
+    @staticmethod
+    def pkce():
+        """(verifier, challenge): S256."""
+        import hashlib, secrets
+        verifier = secrets.token_urlsafe(64)[:96]
+        challenge = base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest()).rstrip(b"=").decode()
+        return verifier, challenge
+
+    def authorize_url(self, conf, redirect, state, challenge):
+        q = {"client_id": conf["client_id"], "response_type": "code", "redirect_uri": redirect, "response_mode": "query",
+             "scope": " ".join(self.SCOPES), "state": state, "code_challenge": challenge, "code_challenge_method": "S256",
+             "prompt": "select_account"}
+        return f"{self.login()}/{urllib.parse.quote(conf['tenant'])}/oauth2/v2.0/authorize?" + urllib.parse.urlencode(q)
+
+    def _token(self, conf, form):
+        """POST to the token endpoint; a confidential app's secret goes with it, and a public app's refusal of a secret
+        retries without it (TEAMS-2: the board does not have to know which way the app was registered)."""
+        secret = config.secret(conf.get("secret")) if conf.get("secret") else ""
+        try:
+            return self._post_token(conf, {**form, **({"client_secret": secret} if secret else {})})
+        except TeamsError as e:
+            if secret and e.code == "700025":
+                return self._post_token(conf, form)
+            raise
+
+    def _post_token(self, conf, form):
+        url = f"{self.login()}/{urllib.parse.quote(conf['tenant'])}/oauth2/v2.0/token"
+        req = urllib.request.Request(url, data=urllib.parse.urlencode({"client_id": conf["client_id"], **form}).encode(),
+                                     headers={"Content-Type": "application/x-www-form-urlencoded"})
+        try:
+            with urllib.request.urlopen(req, timeout=30) as r:
+                return json.load(r)
+        except urllib.error.HTTPError as e:
+            try:
+                err = json.loads(e.read().decode("utf-8", "replace") or "{}")
+            except ValueError:
+                err = {}
+            codes = [str(c) for c in err.get("error_codes") or []]
+            code = codes[0] if codes else None
+            raise TeamsError(AADSTS.get(code or "") or (err.get("error_description") or err.get("error") or f"HTTP {e.code}").splitlines()[0][:200],
+                             code) from None
+
+    def _keep(self, conf, tok):
+        if not tok.get("access_token"):
+            raise TeamsError("the sign-in gave no access token")
+        self._access[self.store(conf)] = (tok["access_token"], time.time() + int(tok.get("expires_in") or 3600) - 120)
+        if tok.get("refresh_token") and not config.keychain_set(self.store(conf), tok["refresh_token"]):
+            raise TeamsError("the keychain did not take the sign-in (TEAMS-3: it is kept nowhere else)")
+
+    def redeem(self, conf, code, redirect, verifier):
+        """The sign-in's code for tokens: kept (TEAMS-3)."""
+        self._keep(conf, self._token(conf, {"grant_type": "authorization_code", "code": code, "redirect_uri": redirect,
+                                            "code_verifier": verifier, "scope": " ".join(self.SCOPES)}))
+
+    def signed_in(self, conf):
+        return bool(config.keychain(self.store(conf)))
+
+    def sign_out(self, conf):
+        self._access.pop(self.store(conf), None)
+        config.keychain_set(self.store(conf), "")
+
+    def access(self, conf):
+        """A valid access token: the one in memory, or a new one from the kept refresh token."""
+        kept = self._access.get(self.store(conf))
+        if kept and time.time() < kept[1]:
+            return kept[0]
+        refresh = config.keychain(self.store(conf))
+        if not refresh:
+            raise TeamsError("not signed in: Settings → Sources → Teams → Sign in")
+        try:
+            self._keep(conf, self._token(conf, {"grant_type": "refresh_token", "refresh_token": refresh, "scope": " ".join(self.SCOPES)}))
+        except TeamsError as e:
+            if e.code in ("70008", "700082", "50173", "invalid_grant"):
+                self.sign_out(conf)  # it can't come back: the user signs in again
+            raise
+        return self._access[self.store(conf)][0]
+
+    def get(self, conf, path, timeout=30):
+        req = urllib.request.Request(self.graph() + path, headers={"Authorization": "Bearer " + self.access(conf), "Accept": "application/json"})
+        try:
+            with urllib.request.urlopen(req, timeout=timeout) as r:
+                return json.load(r)
+        except urllib.error.HTTPError as e:
+            if e.code == 429:
+                raise TeamsError(f"rate limited, retry after {e.headers.get('Retry-After', '?')} s") from None
+            if e.code in (401, 403):
+                raise TeamsError(f"Microsoft Graph refused it (HTTP {e.code}): the permission may not be granted") from None
+            raise
+
+    def check(self, conf):
+        """Who is signed in (TEAMS-5)."""
+        for k in ("tenant", "client_id"):
+            if not conf.get(k):
+                return {"ok": False, "detail": f"no {k}"}
+        if not self.signed_in(conf):
+            return {"ok": False, "detail": "not signed in yet: press Sign in"}
+        me = self.get(conf, "/me?$select=displayName")
+        return {"ok": True, "detail": f"Teams: {me.get('displayName') or '?'}"}
+
+
 EWS_ENV = ('<?xml version="1.0" encoding="utf-8"?><soap:Envelope xmlns:soap="http://schemas.xmlsoap.org/soap/envelope/" '
        'xmlns:t="http://schemas.microsoft.com/exchange/services/2006/types" '
        'xmlns:m="http://schemas.microsoft.com/exchange/services/2006/messages">'
@@ -350,25 +737,27 @@ def _rest(conf, path, timeout=30):
 
 class ClaudeCLI:
     """Claude Code run headless (claude -p) for a short job: a handoff, a list's queries. Not a source: no settings."""
+    name = "claude"
 
     def env(self):
         """The board may run under a Claude Code session (the plugin starts it): a nested claude must not think it is one."""
         return {k: v for k, v in os.environ.items() if k != "CLAUDECODE" and not k.startswith("CLAUDE_CODE_")}  # CLAUDE_CONFIG_DIR stays
 
-    def args(self, text, model, fork_of=None, own_settings=True):
-        """The command: no tools (it only writes), nothing kept; fork_of: a session whose conversation it starts from;
-        own_settings=False: none of the user's CLAUDE.md, memory or plugins (cheaper when they are not needed)."""
+    def args(self, model, fork_of=None, own_settings=False):
+        """The command (SEC-2): no tools, neither the built-in ones nor the user's MCP servers (it only writes), nothing
+        kept; fork_of: a session whose conversation it starts from. SEC-16: none of the user's or the project's settings,
+        CLAUDE.md, memory, hooks or plugins (own_settings loads them; no caller asks for it). The prompt is not in it: it goes on stdin (SEC-5)."""
         exe = os.environ.get("MYCENTER_CLAUDE_CLI") or "claude"  # DEMO-4: the demo's stand-in, which asks no model
         return ([exe, "-p", "--model", model] + (["--resume", fork_of, "--fork-session"] if fork_of else [])
                 + ([] if own_settings else ["--setting-sources", ""])
-                + ["--no-session-persistence", "--tools", "", "--output-format", "json", text])
+                + ["--strict-mcp-config", "--no-session-persistence", "--tools", "", "--output-format", "json"])
 
-    def ask(self, text, model, timeout, fork_of=None, own_settings=True, cwd=None, purpose=None):
+    def ask(self, text, model, timeout, fork_of=None, own_settings=False, cwd=None, purpose=None):
         """-> (the answer, its cost in USD). RuntimeError with claude's own last line when it fails or says nothing;
         OSError when there is no claude, subprocess.TimeoutExpired after timeout seconds. purpose: what the call is for,
         so its tokens and cost are counted under it (CFG-16)."""
-        r = subprocess.run(self.args(text, model, fork_of, own_settings), cwd=cwd, env=self.env(), capture_output=True, text=True,
-                           timeout=timeout, stdin=subprocess.DEVNULL)
+        r = subprocess.run(self.args(model, fork_of, own_settings), input=text, cwd=cwd, env=self.env(), capture_output=True,
+                           text=True, timeout=timeout)  # SEC-5: the prompt on stdin, never in the arguments
         d = json.loads(r.stdout or "{}") if r.returncode == 0 else {}
         if d.get("usage") or d.get("total_cost_usd"):  # CFG-16: a failed call that ran costs too
             try:
@@ -383,11 +772,308 @@ class ClaudeCLI:
         return answer, float(d.get("total_cost_usd") or 0)
 
 
-claude = ClaudeCLI()
+class CodexError(Exception):
+    pass
 
-github, jira, bitbucket, teamcity = GitHub(), Jira(), Bitbucket(), TeamCity()
-exchange, gmail, ical, slack, linear = Exchange(), Gmail(), ICal(), Slack(), Linear()
-KINDS: dict[str, Connection] = {c.kind: c for c in (jira, bitbucket, github, teamcity, exchange, gmail, ical, slack, linear)}
+
+class _CodexWs:
+    """JSON-RPC over the WebSocket of Codex's app-server daemon, on its unix socket (CX-2)."""
+
+    def __init__(self, path, timeout):
+        self.s = socket.socket(getattr(socket, "AF_UNIX"))
+        self.s.settimeout(timeout)
+        self.s.connect(path)
+        nonce = base64.b64encode(os.urandom(16))  # RFC 6455: a fresh key per connection
+        self.s.sendall(b"GET / HTTP/1.1\r\nHost: localhost\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n"
+                       b"Sec-WebSocket-Key: " + nonce + b"\r\nSec-WebSocket-Version: 13\r\n\r\n")
+        self.buf = b""
+        while b"\r\n\r\n" not in self.buf:
+            got = self.s.recv(4096)
+            if not got:
+                raise CodexError("closed")
+            self.buf += got
+        head, self.buf = self.buf.split(b"\r\n\r\n", 1)
+        if b" 101 " not in head.split(b"\r\n")[0]:
+            raise CodexError("no websocket")
+
+    def send(self, obj):
+        data, mask = json.dumps(obj).encode(), os.urandom(4)
+        n = len(data)
+        size = bytes([0x80 | n]) if n < 126 else bytes([0x80 | 126]) + struct.pack(">H", n) if n < 65536 else bytes([0x80 | 127]) + struct.pack(">Q", n)
+        self.s.sendall(bytes([0x81]) + size + mask + bytes(b ^ mask[i % 4] for i, b in enumerate(data)))
+
+    def _need(self, k):
+        while len(self.buf) < k:
+            got = self.s.recv(65536)
+            if not got:
+                raise CodexError("closed")
+            self.buf += got
+
+    def recv(self):
+        """The next text message as an object; control frames are skipped (a ping gets its pong)."""
+        while True:
+            self._need(2)
+            op, n, i = self.buf[0] & 15, self.buf[1] & 127, 2
+            if n == 126:
+                self._need(4)
+                n, i = struct.unpack(">H", self.buf[2:4])[0], 4
+            elif n == 127:
+                self._need(10)
+                n, i = struct.unpack(">Q", self.buf[2:10])[0], 10
+            self._need(i + n)
+            data, self.buf = self.buf[i:i + n], self.buf[i + n:]
+            if op == 8:
+                raise CodexError("closed")
+            if op == 9:
+                self.s.sendall(bytes([0x8A, 0x80 | len(data)]) + b"\0\0\0\0" + data)
+            elif op == 1:
+                return json.loads(data)
+
+    def close(self):
+        try:
+            self.s.close()
+        except OSError:
+            pass
+
+
+class _CodexChild:
+    """A `codex app-server` the board runs itself, on stdio: the threads, without live statuses (CX-2)."""
+
+    def __init__(self, exe, timeout):
+        self.timeout, self.q = timeout, queue.Queue()
+        self.p = subprocess.Popen([exe, "app-server"], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                                  text=True, cwd=tempfile.gettempdir())
+        threading.Thread(target=self._read, daemon=True).start()
+
+    def _read(self):
+        for line in self.p.stdout or []:
+            try:
+                self.q.put(json.loads(line))
+            except ValueError:
+                continue
+        self.q.put(None)
+
+    def send(self, obj):
+        if self.p.poll() is not None or not self.p.stdin:
+            raise CodexError("gone")
+        self.p.stdin.write(json.dumps(obj) + "\n")
+        self.p.stdin.flush()
+
+    def recv(self):
+        try:
+            m = self.q.get(timeout=self.timeout)
+        except queue.Empty:
+            raise CodexError("timeout")
+        if m is None:
+            raise CodexError("gone")
+        return m
+
+    def close(self):
+        try:
+            self.p.terminate()
+            self.p.wait(timeout=5)  # reaped: no process left behind
+        except (OSError, subprocess.TimeoutExpired):
+            pass
+
+
+class CodexServer:
+    """Codex's app-server (#247, CX-2): the threads of its desktop app and command line. The daemon the command line
+    starts gives live statuses (working, waits for approval or an answer); the board only connects to it, never starts
+    it. Without it, one `codex app-server` child of the board's own answers from the same store, with no live status.
+    It reads (thread/list) and, on the user's click, names a thread (thread/name/set, CX-21); the board's client name
+    marks it (CX-3)."""
+    NAME = "mycenter-board"
+
+    def __init__(self):
+        self.lock, self.conn, self.live, self.n = threading.Lock(), None, False, 0
+        self.bad = None  # a socket that did not answer (a crashed daemon's): tried again only once it changes
+
+    def _sock(self):
+        """The daemon's socket when there is one worth trying: (path, its identity)."""
+        try:
+            st = os.stat(self.socket_path())
+        except OSError:
+            return None
+        ident = (st.st_ino, st.st_mtime)
+        return None if ident == self.bad or not hasattr(socket, "AF_UNIX") else ident
+
+    def home(self):
+        return os.environ.get("CODEX_HOME") or os.path.expanduser("~/.codex")
+
+    def exe(self):
+        return os.environ.get("MYCENTER_CODEX_CLI") or shutil.which("codex")
+
+    def socket_path(self):
+        return os.path.join(self.home(), "app-server-control", "app-server-control.sock")
+
+    def _open(self, timeout):
+        """The daemon when it runs, else the board's own child; initialized."""
+        conn, live = None, False
+        ident = self._sock()
+        if ident:
+            try:
+                conn, live = _CodexWs(self.socket_path(), timeout), True
+            except (OSError, CodexError):
+                conn, self.bad = None, ident
+        if conn is None:
+            exe = self.exe()
+            if not exe:
+                raise CodexError("missing")
+            conn = _CodexChild(exe, timeout)
+        self.conn, self.live = conn, live
+        self._rpc("initialize", {"clientInfo": {"name": self.NAME, "version": "1"}})
+        conn.send({"jsonrpc": "2.0", "method": "initialized", "params": {}})
+
+    def _rpc(self, method, params):
+        assert self.conn is not None
+        self.n += 1
+        self.conn.send({"jsonrpc": "2.0", "id": self.n, "method": method, "params": params})
+        while True:
+            m = self.conn.recv()
+            if m.get("id") == self.n and "method" not in m:
+                if "error" in m:
+                    raise CodexError(str((m["error"] or {}).get("message") or m["error"]))
+                return m.get("result") or {}
+
+    def call(self, method, params=None, timeout=10):
+        """One request; a broken connection is opened again once (the daemon may have come or gone)."""
+        with self.lock:
+            for attempt in (0, 1):
+                try:
+                    if self.conn is None or (not self.live and self._sock()):
+                        if self.conn:
+                            self.conn.close()
+                        self._open(timeout)
+                    return self._rpc(method, params or {})
+                except (OSError, CodexError, ValueError) as x:
+                    if self.conn:
+                        self.conn.close()
+                    self.conn = None
+                    if attempt or str(x) == "missing":
+                        raise CodexError(str(x)) from x
+            return {}
+
+    def threads(self, since, page=50, most=200):
+        """Threads updated since `since` (epoch seconds), the newest first; with live statuses when from the daemon."""
+        out, cursor = [], None
+        while len(out) < most:
+            r = self.call("thread/list", {"limit": page, "sortKey": "updated_at", **({"cursor": cursor} if cursor else {})})
+            data = r.get("data") or []
+            out += [t for t in data if (t.get("updatedAt") or 0) >= since]
+            cursor = r.get("nextCursor")
+            if not cursor or not data or (data[-1].get("updatedAt") or 0) < since:
+                break
+        return out
+
+    def close(self):
+        with self.lock:
+            if self.conn:
+                self.conn.close()
+            self.conn = None
+
+    def queue(self, sid, text, timeout=30):
+        """CX-8: a text for a thread, through Codex's own queue (`codex queue`): whoever holds the thread (its desktop
+        app, the command line's daemon) runs it when the thread is free. CodexError when it is not taken."""
+        exe = self.exe()
+        if not exe:
+            raise CodexError("missing")
+        r = subprocess.run([exe, "queue", "--thread", sid, "--message", text], capture_output=True, text=True, timeout=timeout,
+                           cwd=tempfile.gettempdir())
+        if r.returncode:
+            raise CodexError((r.stderr or r.stdout or "").strip().splitlines()[-1:][0] if (r.stderr or r.stdout).strip() else "queue failed")
+
+
+class CodexCLI:
+    """CX-13: Codex run once for a short job (codex exec): a recap of a Codex session, the Radar's check, a list's
+    queries when the helper setting names Codex. Like ClaudeCLI (SEC-2, SEC-16): nothing kept (--ephemeral: no thread
+    in the user's list), none of the user's config, rules, MCP servers, plugins or skills, no web search, in an empty
+    folder. Its tools are switched off; those Codex keeps (code mode's exec, spawning an agent) fail closed: a prompt
+    that tries a command gets an error and no file (checked with a mail that asked for `ls ~`). The prompt goes on
+    stdin (SEC-5)."""
+    name = "codex"
+    OFF = ("shell_tool", "unified_exec", "code_mode_host", "view_image", "image_generation", "multi_agent", "browser_use",
+           "computer_use", "plugins", "apps", "goals", "sleep_tool")
+
+    def env(self):
+        """The board may run under a Codex session: the run must not take its thread for its own."""
+        return {k: v for k, v in os.environ.items() if not k.startswith("CODEX_") or k == "CODEX_HOME"}
+
+    def args(self, model, cwd):
+        exe = codex.exe()
+        if not exe:
+            raise FileNotFoundError("codex")
+        out = [exe, "exec", "--ephemeral", "--ignore-user-config", "--ignore-rules", "--skip-git-repo-check", "-s", "read-only",
+               "-c", 'approval_policy="never"', "-c", 'web_search="disabled"', "-c", 'model_reasoning_effort="low"',
+               "-c", "skills.include_instructions=false", "-c", "tools.update_plan.enabled=false"]  # not the user's skills either
+        for f in self.OFF:
+            out += ["--disable", f]
+        return out + (["-m", model] if model else []) + ["--json", "-C", cwd, "-"]
+
+    def ask(self, text, model, timeout, fork_of=None, own_settings=False, cwd=None, purpose=None):
+        """-> (the answer, 0.0: Codex's plan has no price per call). The model is codex.helper_model ("" = Codex's
+        default), not the Claude name the caller passes. fork_of is not offered: a fork would write to the user's thread."""
+        if fork_of:
+            raise RuntimeError("Codex cannot write a hand-off: it would write to the session's own thread")
+        want = (config.get().get("codex") or {}).get("helper_model") or ""
+        with tempfile.TemporaryDirectory(prefix="mycenter-codex-") as d:
+            p = subprocess.Popen(self.args(want, d), stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, cwd=d,
+                                 env=self.env(), text=True, start_new_session=os.name != "nt")
+            try:
+                out, err = p.communicate(text, timeout=timeout)
+            except subprocess.TimeoutExpired:  # the whole group: nothing of the run is left behind
+                if os.name != "nt":
+                    try:
+                        os.killpg(p.pid, 9)
+                    except OSError:
+                        pass
+                p.kill()
+                p.communicate()
+                raise
+            r = subprocess.CompletedProcess(p.args, p.returncode, out, err)
+        answer, used, why = "", None, ""
+        for line in (r.stdout or "").splitlines():
+            try:
+                ev = json.loads(line)
+            except ValueError:
+                continue
+            it = ev.get("item") or {}
+            if ev.get("type") == "item.completed" and it.get("type") == "agent_message" and it.get("phase") != "commentary":
+                answer = (it.get("text") or "").strip() or answer
+            elif ev.get("type") == "turn.completed":
+                used = ev.get("usage") or {}
+            elif ev.get("type") in ("turn.failed", "error"):
+                why = str((ev.get("error") or {}).get("message") or ev.get("message") or why)
+        if used is not None:  # CFG-16: tokens, no cost
+            try:
+                from . import usage
+                usage.record(purpose, {"modelUsage": {want or "codex": {}}, "usage": {
+                    "input_tokens": int(used.get("input_tokens") or 0) - int(used.get("cached_input_tokens") or 0),
+                    "output_tokens": int(used.get("output_tokens") or 0), "cache_read_input_tokens": int(used.get("cached_input_tokens") or 0)}})
+            except OSError:
+                pass
+        if r.returncode or not answer:
+            msg = why or (r.stderr or "").strip()
+            raise RuntimeError(msg.splitlines()[-1][:300] if msg else "no answer")
+        return answer, 0.0
+
+
+codex = CodexServer()
+claude = ClaudeCLI()
+codex_cli = CodexCLI()
+helper = claude  # AG-2: the helper model of Claude's sessions and of the hand-offs; agents.helper() picks the others'
+
+
+def shared_helper():
+    """CX-13: the helper of the jobs that read no session (the Radar's check, a list's queries): the `helper` setting,
+    Codex only while it is on; else Claude."""
+    c = config.get()
+    on = bool((c.get("codex") or {}).get("on")) and bool(codex.exe())
+    return codex_cli if c.get("helper") == "codex" and on else claude
+
+
+github, jira, bitbucket, teamcity, gitlab, gitea, jenkins = GitHub(), Jira(), Bitbucket(), TeamCity(), GitLab(), Gitea(), Jenkins()
+exchange, gmail, ical, slack, linear, teams = Exchange(), Gmail(), ICal(), Slack(), Linear(), Teams()
+KINDS: dict[str, Connection] = {c.kind: c for c in (jira, bitbucket, github, teamcity, gitlab, gitea, jenkins, exchange, gmail, ical, slack, linear, teams)}
 
 
 def get(kind):

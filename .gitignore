@@ -1,3 +1,41 @@
+# SEC-12: local files that must never be committed. gitleaks in CI stays the guard.
+
+# Python and the checks' caches
 __pycache__/
 *.pyc
+.mypy_cache/
+.ruff_cache/
+.pytest_cache/
+.coverage
+htmlcov/
+.venv/
+venv/
+node_modules/
+
+# Secrets and local settings
+.env
+.env.*
+!.env.example
+*.local.json
+.claude/settings.local.json
+*.pem
+*.key
+*.p12
+*.pfx
+id_rsa*
+id_ed25519*
+.netrc
+# a board config copied into the clone (config.example.json is the one to commit)
+/config.json
+/config.json.*
+
+# Editors and the system
+.idea/
+.vscode/
+*.swp
 .DS_Store
+Thumbs.db
+
+# Logs and leftovers
+*.log
+*.tmp

@@ -50,8 +50,16 @@
    "tab": "lists",
    "text": "A condition on who it is from: an author, a sender: a pattern or a list of them (any matches). mcconfig.py explain-* shows how an item looks to the rules (seen_as)."
   },
-  "auto_colors_exclude": {
+  "agent": {
    "tab": "sessions",
+   "readme": true,
+   "values": [
+    "claude",
+    "codex"
+   ]
+  },
+  "auto_colors_exclude": {
+   "tab": "appearance",
    "readme": true
   },
   "autostart": {
@@ -68,6 +76,11 @@
    "tab": "sources",
    "label": "fPassword",
    "hint": "h_password"
+  },
+  "bitbucket.token": {
+   "tab": "sources",
+   "label": "fToken",
+   "hint": "h_bbToken"
   },
   "bitbucket.url": {
    "tab": "sources",
@@ -103,8 +116,38 @@
    "hint": "h_time",
    "text": "The workday as [start, end], e.g. [\"09:00\", \"18:00\"]: the day strip and the free windows."
   },
-  "colors": {
+  "codex": {
    "tab": "sessions",
+   "readme": true
+  },
+  "codex.helper_model": {
+   "tab": "helper",
+   "label": "fCodexModel",
+   "hint": "h_codexModel"
+  },
+  "codex.live_hours": {
+   "tab": "sessions",
+   "label": "fCodexHours",
+   "hint": "h_codexHours"
+  },
+  "codex.on": {
+   "tab": "sessions",
+   "label": "fCodexOn",
+   "hint": "h_codexOn"
+  },
+  "codex.open_in": {
+   "tab": "sessions",
+   "label": "fCodexOpen",
+   "hint": "h_codexOpen",
+   "values": [
+    "app",
+    "iterm",
+    "terminal",
+    "tmux"
+   ]
+  },
+  "colors": {
+   "tab": "appearance",
    "readme": true
   },
   "configure_model": {
@@ -172,6 +215,129 @@
    "tab": "sources",
    "label": "fCli",
    "hint": "h_ghCli"
+  },
+  "github.actions": {
+   "tab": "sources",
+   "label": "fGhActions",
+   "hint": "h_ghActions"
+  },
+  "github.me": {
+   "tab": "sources",
+   "label": "fCiMe",
+   "hint": "h_ghMe"
+  },
+  "github.me_emails": {
+   "tab": "sources",
+   "label": "fCiEmails",
+   "hint": "h_ciEmails"
+  },
+  "gitlab": {
+   "tab": "sources",
+   "readme": true
+  },
+  "gitlab[].url": {
+   "tab": "sources",
+   "label": "fUrl",
+   "hint": "h_glUrl"
+  },
+  "gitea": {
+   "tab": "sources",
+   "readme": true
+  },
+  "gitea[].url": {
+   "tab": "sources",
+   "label": "fUrl",
+   "hint": "h_gtUrl",
+   "required": true
+  },
+  "gitea[].token": {
+   "tab": "sources",
+   "label": "fToken",
+   "hint": "h_gtToken",
+   "required": true
+  },
+  "gitea[].me": {
+   "tab": "sources",
+   "label": "fCiMe",
+   "hint": "h_gtMe"
+  },
+  "gitea[].actions": {
+   "tab": "sources",
+   "label": "fGtActions",
+   "hint": "h_gtActions"
+  },
+  "helper": {
+   "tab": "helper",
+   "readme": true,
+   "label": "fHelper",
+   "hint": "h_helper",
+   "values": [
+    "claude",
+    "codex"
+   ]
+  },
+  "jenkins": {
+   "tab": "sources",
+   "readme": true
+  },
+  "jenkins[].url": {
+   "tab": "sources",
+   "label": "fUrl",
+   "hint": "h_jkUrl",
+   "required": true
+  },
+  "jenkins[].user": {
+   "tab": "sources",
+   "label": "fUser",
+   "hint": "h_jkUser",
+   "required": true
+  },
+  "jenkins[].token": {
+   "tab": "sources",
+   "label": "fToken",
+   "hint": "h_jkToken",
+   "required": true
+  },
+  "jenkins[].jobs": {
+   "tab": "sources",
+   "label": "fJkJobs",
+   "hint": "h_jkJobs"
+  },
+  "jenkins[].me": {
+   "tab": "sources",
+   "label": "fCiMe",
+   "hint": "h_ciMe"
+  },
+  "jenkins[].me_emails": {
+   "tab": "sources",
+   "label": "fCiEmails",
+   "hint": "h_ciEmails"
+  },
+  "jenkins[].shared_branches": {
+   "tab": "sources",
+   "label": "fCiShared",
+   "hint": "h_ciShared"
+  },
+  "gitlab[].token": {
+   "tab": "sources",
+   "label": "fToken",
+   "hint": "h_glToken",
+   "required": true
+  },
+  "gitlab[].me": {
+   "tab": "sources",
+   "label": "fCiMe",
+   "hint": "h_glMe"
+  },
+  "gitlab[].me_emails": {
+   "tab": "sources",
+   "label": "fCiEmails",
+   "hint": "h_ciEmails"
+  },
+  "gitlab[].shared_branches": {
+   "tab": "sources",
+   "label": "fCiShared",
+   "hint": "h_ciShared"
   },
   "gmail": {
    "tab": "sources",
@@ -251,13 +417,13 @@
    "hint": "h_user"
   },
   "key_prefixes": {
-   "tab": "general",
+   "tab": "workspace",
    "readme": true,
    "hint": "h_keyPrefixes",
    "label": "setKeyPrefixes"
   },
   "key_ignore": {
-   "tab": "general",
+   "tab": "workspace",
    "readme": true,
    "hint": "h_keyIgnore",
    "label": "setKeyIgnore"
@@ -347,6 +513,15 @@
    "tab": "lists",
    "label": "fListGhView",
    "hint": "h_listGhView"
+  },
+  "lists[].match.gitlab": {
+   "tab": "lists",
+   "label": "fListGitlab",
+   "hint": "h_listGitlab"
+  },
+  "lists[].match.gitlab_instance": {
+   "tab": "lists",
+   "text": "Which GitLab (its host in Sources) the list reads, when there are several; none: every connected one."
   },
   "lists[].match.jira": {
    "tab": "lists",
@@ -601,6 +776,14 @@
    "label": "fGhReview",
    "hint": "h_ghQuery"
   },
+  "prs.gitlab": {
+   "tab": "prs",
+   "text": "false: no merge requests from GitLab (on when a gitlab source is configured): mine, and those I am a reviewer of."
+  },
+  "prs.gitea": {
+   "tab": "prs",
+   "text": "false: no pull requests from Gitea or Forgejo (on when a gitea source is configured): mine, those my review is asked in and those I reviewed."
+  },
   "prs.interval": {
    "tab": "prs",
    "label": "fInterval"
@@ -638,12 +821,12 @@
    "label": "tab_radar"
   },
   "radar.check": {
-   "tab": "radar",
+   "tab": "helper",
    "label": "fRadarCheck",
    "hint": "h_radarCheck"
   },
   "radar.recaps": {
-   "tab": "radar",
+   "tab": "helper",
    "label": "fRadarRecaps",
    "hint": "h_radarRecaps"
   },
@@ -663,7 +846,7 @@
    "hint": "h_radarSuggest"
   },
   "radar.model": {
-   "tab": "radar",
+   "tab": "helper",
    "label": "fRadarModel",
    "hint": "h_radarModel"
   },
@@ -675,6 +858,14 @@
   "radar.place.answer": {
    "tab": "radar",
    "label": "rsAct_answer",
+   "part_of": "radar.place",
+   "values": [
+    "off"
+   ]
+  },
+  "radar.place.build": {
+   "tab": "radar",
+   "label": "rsAct_build",
    "part_of": "radar.place",
    "values": [
     "off"
@@ -740,7 +931,7 @@
    "hint": "h_slackToken"
   },
   "tab_color": {
-   "tab": "sessions",
+   "tab": "appearance",
    "label": "sxTabColor",
    "part_of": "colors"
   },
@@ -751,7 +942,7 @@
    "map": true
   },
   "task_prompt": {
-   "tab": "sessions",
+   "tab": "picker",
    "readme": true
   },
   "teamcity": {
@@ -768,13 +959,28 @@
    "label": "fToken",
    "hint": "h_tcToken"
   },
+  "teamcity[].me": {
+   "tab": "sources",
+   "label": "fCiMe",
+   "hint": "h_ciMe"
+  },
+  "teamcity[].me_emails": {
+   "tab": "sources",
+   "label": "fCiEmails",
+   "hint": "h_ciEmails"
+  },
+  "teamcity[].shared_branches": {
+   "tab": "sources",
+   "label": "fCiShared",
+   "hint": "h_ciShared"
+  },
   "teamcity[].url": {
    "tab": "sources",
    "label": "fUrl",
    "hint": "h_tcUrl"
   },
   "theme": {
-   "tab": "general",
+   "tab": "appearance",
    "readme": true,
    "label": "setTheme",
    "values": [
@@ -788,6 +994,12 @@
     "dark",
     "system"
    ]
+  },
+  "login_start": {
+   "tab": "general",
+   "readme": true,
+   "label": "setLoginStart",
+   "hint": "h_loginStart"
   },
   "update_check": {
    "tab": "general",
@@ -807,6 +1019,36 @@
   "workspace.worktree_path": {
    "tab": "workspace",
    "legacy": "no longer used: a task's place is <worktree_root>/<KEY>, its repositories <worktree_root>/<KEY>/<repo> (docs/rules.md S-6)"
+  },
+  "teams": {
+   "tab": "sources",
+   "readme": true
+  },
+  "text_to": {
+   "tab": "sources",
+   "readme": true,
+   "label": "fTextTo",
+   "hint": "h_textTo"
+  },
+  "teams[].tenant": {
+   "tab": "sources",
+   "label": "fTeamsTenant",
+   "hint": "h_teamsTenant"
+  },
+  "teams[].client_id": {
+   "tab": "sources",
+   "label": "fTeamsClient",
+   "hint": "h_teamsClient"
+  },
+  "teams[].secret": {
+   "tab": "sources",
+   "label": "fTeamsSecret",
+   "hint": "h_teamsSecret"
+  },
+  "teams[].name": {
+   "tab": "sources",
+   "label": "fSlackName",
+   "hint": "h_slackName"
   }
  }
 }

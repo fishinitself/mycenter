@@ -73,10 +73,16 @@ def project_dir(claude, cwd):
 
 def sources(mock, sc, root):
     """DEMO-6, DEMO-8: the demo's sources, in the board's config: its own server (mock: its base URL) and its own gh and
-    teamcity (root/bin), never the user's (DEMO-7)."""
+    teamcity (root/bin), never the user's (DEMO-7). Its GitLab is its own server's too (under /gl)."""
     me = sc.get("jira", {}).get("me", "you")
     return {"github": {"cli": os.path.join(root, "bin", "gh")},
             "teamcity": [{"url": mock + "/tc", "cli": os.path.join(root, "bin", "teamcity")}],
+            "gitlab": [{"url": mock + "/gl", "token": "demo"}] if sc.get("gitlab") else None,
+            "gitea": [{"url": mock + "/gt", "token": "demo"}] if sc.get("gitea") else None,
+            # #214: a list of the infra project's incidents in GitLab (the Jira list, made from "questions", comes first)
+            "lists": [{"title": "Infra incidents", "match": {"gitlab": "project=" + sc["gitlab"]["project"] + "&labels=incident"}}]
+            if (sc.get("gitlab") or {}).get("issues") else [],
+            "jenkins": [{"url": mock + "/jk", "user": me, "token": "demo", "jobs": sorted(sc["jenkins"]["jobs"])}] if sc.get("jenkins") else None,
             "jira": [{"url": mock + "/jira", "user": me, "password": "demo"}],
             "bitbucket": {"url": mock + "/bb", "user": me, "password": "demo"},
             "ical": [{"url": mock + "/calendar.ics", "name": "Personal", "email": f"{me}@acme.example"}],
@@ -98,7 +104,7 @@ def tools(root, scenario, now, mock):
     with open(world, "w", encoding="utf-8") as f:
         json.dump({"scenario": os.path.abspath(scenario), "now": now, "mock": mock}, f)
     cli = os.path.join(os.path.dirname(os.path.abspath(__file__)), "demo_cli.py")
-    for name in ("gh", "teamcity", "claude"):  # claude: DEMO-4, the note on closing a session, from the scenario
+    for name in ("gh", "teamcity", "claude", "codex"):  # claude: DEMO-4, the note on closing a session; codex: DEMO-13
         path = os.path.join(root, "bin", name)
         with open(path, "w", encoding="utf-8") as f:
             f.write(f'#!/bin/sh\nMYCENTER_DEMO_WORLD="{world}" exec "{sys.executable}" "{cli}" {name} "$@"\n')
@@ -129,7 +135,7 @@ def build(root, pids, scenario=SCENARIO, now=None, home=None, mock=""):
     for s in sc["sessions"]:
         cwd = os.path.join(home, sc.get("home", "work"), s.get("repo") or "project")
         if s.get("live") and s.get("repo") in repos and not os.path.isdir(os.path.join(cwd, ".git")):
-            clone(cwd, repos[s["repo"]].replace("{bitbucket}", mock + "/bb"))
+            clone(cwd, repos[s["repo"]].replace("{bitbucket}", mock + "/bb").replace("{gitlab}", mock + "/gl").replace("{gitea}", mock + "/gt"))
         recs, text_ts, prompt = transcript(s, cwd, now, mock)
         d = project_dir(claude, cwd)
         os.makedirs(d, exist_ok=True)
@@ -152,10 +158,12 @@ def build(root, pids, scenario=SCENARIO, now=None, home=None, mock=""):
             for e in reversed(s.get("earlier", [])):
                 feed.append({"sid": s["id"], "name": s["name"], "at": when(e["at"], now), "task": rc["task"], "done": e["done"], "next": ""})
             feed.append({"sid": s["id"], "name": s["name"], "at": at, **{k: rc[k] for k in ("task", "done", "next")}})
+    if sc.get("codex") and mock:
+        codex_world(root, sc, home, now)
     with open(os.path.join(data, "recaps.json"), "w", encoding="utf-8") as f:
         json.dump({"last": last, "feed": sorted(feed, key=lambda x: x["at"])}, f, ensure_ascii=False)
     cfg = {"language": "en", "theme": "aurora", "autostart": False, "radar": {"check": False, "recaps": True, "model": "haiku"},
-           "github": None, **(sources(mock, sc, root) if mock else {})}  # DEMO-7: without its own gh, none (gh reads the user's GitHub)
+           "github": None, **(sources(mock, sc, root) if mock else {}), **({"codex": {"on": True}} if sc.get("codex") and mock else {})}  # DEMO-7: without its own gh, none (gh reads the user's GitHub)
     with open(os.path.join(data, "config.json"), "w", encoding="utf-8") as f:
         json.dump(cfg, f, indent=1)
     with open(os.path.join(root, ".mycenter-demo"), "w") as f:  # bin/demo removes only a directory with this mark
@@ -163,8 +171,215 @@ def build(root, pids, scenario=SCENARIO, now=None, home=None, mock=""):
     return {"claude": claude, "data": data, "live": live}
 
 
-def stand_in():
-    """DEMO-3: a live session's stand-in: a process with no terminal (a session of its own), so the board sees it live
-    and nothing the board does to it reaches a tab of the user's."""
-    return subprocess.Popen([sys.executable, "-c", "import time\nwhile True: time.sleep(3600)"], start_new_session=True,
-                            stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+def codex_world(root, sc, home, now):
+    """DEMO-13: Codex's side of the world: root/codex (its home) with a rollout per thread of the scenario, and the
+    threads its stand-in app-server lists (root/codex/threads.json); all of them threads of its desktop app."""
+    base = os.path.join(root, "codex", "sessions", "demo")
+    os.makedirs(base, exist_ok=True)
+    threads = []
+    for t in sc["codex"]:
+        cwd = os.path.join(home, sc.get("home", "work"), t.get("repo") or "project")
+        start, path = when(t["started"], now), os.path.join(base, f"rollout-demo-{t['id']}.jsonl")
+        iso = lambda x: time.strftime("%Y-%m-%dT%H:%M:%S.000Z", time.gmtime(x))  # noqa: E731
+        recs = [{"timestamp": iso(start), "type": "session_meta", "payload": {"id": t["id"], "cwd": cwd, "originator": "Codex Desktop"}}]
+        for turn in t["turns"]:
+            at = when(turn["at"], now)
+            if "you" in turn:
+                recs += [{"timestamp": iso(at), "type": "event_msg", "payload": {"type": "task_started"}},
+                         {"timestamp": iso(at), "type": "response_item", "payload": {"type": "message", "role": "user", "content": [{"type": "input_text", "text": turn["you"]}]}}]
+            else:
+                recs.append({"timestamp": iso(at), "type": "response_item", "payload": {"type": "message", "role": "assistant", "content": [{"type": "output_text", "text": turn["agent"]}]}})
+        if t.get("state") != "busy":
+            recs.append({"timestamp": iso(when(t["turns"][-1]["at"], now)), "type": "event_msg", "payload": {"type": "task_complete"}})
+        with open(path, "w", encoding="utf-8") as f:
+            f.write("\n".join(json.dumps(r, ensure_ascii=False) for r in recs) + "\n")
+        last = when(t["turns"][-1]["at"], now)
+        os.utime(path, (time.time(), time.time()))
+        threads.append({"id": t["id"], "name": t["name"], "cwd": cwd, "path": path, "originator": "Codex Desktop", "source": "vscode",
+                        "status": {"type": "notLoaded"}, "createdAt": int(start), "updatedAt": int(last), "gitInfo": {"branch": t.get("branch")}})
+    with open(os.path.join(root, "codex", "threads.json"), "w", encoding="utf-8") as f:
+        json.dump(sorted(threads, key=lambda x: -x["updatedAt"]), f)
+
+
+_PTY_CHILD = """import fcntl, os, sys, termios, time
+os.setsid()
+fd = os.open(sys.argv[1], os.O_RDWR)
+fcntl.ioctl(fd, termios.TIOCSCTTY, 0)
+while True:
+    time.sleep(3600)
+"""
+
+
+def stand_in(pty=False):
+    """DEMO-3: a live session's stand-in: a process in a session of its own, so the board sees it live and nothing the
+    board does to it reaches a tab of the user's. With pty (POSIX) its terminal is a pseudo-terminal of the demo's own
+    (p.tty; the demo keeps p.master open): the board takes it for a terminal session, and the demo's terminal driver
+    (terminals.Demo) gives what the board types to the session's history. Else it has no terminal."""
+    if not pty or os.name == "nt":
+        return subprocess.Popen([sys.executable, "-c", "import time\nwhile True: time.sleep(3600)"], start_new_session=True,
+                                stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    master, slave = os.openpty()
+    name = os.ttyname(slave)
+    os.close(slave)
+    p = subprocess.Popen([sys.executable, "-c", _PTY_CHILD, name], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                         stderr=subprocess.DEVNULL)
+    p.tty, p.master = name, master  # type: ignore[attr-defined]
+    return p
+
+
+def answer_shape(x, path="", out: "dict | None" = None) -> dict:
+    """DEMO-12: every key path of a JSON value with its type; a list's items share the path "[]"."""
+    if out is None:
+        out = {}
+    out.setdefault(path, set()).add(type(x).__name__ if x is not None else "null")
+    if isinstance(x, dict):
+        for k, v in x.items():
+            answer_shape(v, f"{path}.{k}", out)
+    elif isinstance(x, list):
+        for v in x:
+            answer_shape(v, path + "[]", out)
+    return out
+
+
+def tc_live_branches(sc):
+    """CI-5: the branches of the demo's live sessions, as the board gives them to the builds feed."""
+    return list(dict.fromkeys(s["branch"] for s in sc["sessions"] if s.get("live") and s.get("branch")))
+
+
+def tc_requests(sc):
+    """DEMO-12: every request the board sends to the demo's TeamCity: the cards' chains of each branch, the builds
+    feed's (as the user "you"), and the approval ("{id}": the build's, CI-10)."""
+    from mycenter.board.demo_cli import conf_id
+    from mycenter.sessions import links
+    from mycenter.sources.ci import teamcity
+    t = sc["teamcity"]
+    confs = sorted({conf_id(t["project"], b["name"]) for ch in t["builds"].values() for b in ch})
+    approve = [("approve", teamcity.path_approve("{id}"))] if any(b.get("approve") for ch in t["builds"].values() for b in ch) else []
+    if any(b.get("status") == "FAILURE" for ch in t["builds"].values() for b in ch):  # CI-11: a failed build's ({failed})
+        approve = [("fix", teamcity.path_problems("{failed}")), ("fix", teamcity.path_tests("{failed}")),
+                   ("fix", teamcity.LOG_REQUEST)] + approve
+    return ([("chains", links.tc_builds_path(b)) for b in t["builds"]] +
+            [("builds", p) for p in teamcity.ADAPTER.requests({}, tc_live_branches(sc), confs, me="you")] + approve)
+
+
+def gh_live_repos(sc):
+    """CI-5: (GitHub "owner/name", branch) of the demo's live sessions in the repository of its Actions, as the board
+    gives them to the builds feed (the other repositories have no runs in the demo)."""
+    a = sc.get("actions") or {}
+    url = sc.get("repos", {})
+    return list(dict.fromkeys((a["repo"], s["branch"]) for s in sc["sessions"] if s.get("live") and s.get("branch")
+                              and a.get("repo") and url.get(s.get("repo"), "").rstrip("/").removesuffix(".git").endswith("/" + a["repo"])))
+
+
+def gh_requests(sc):
+    """DEMO-12: every request the board sends to the demo's GitHub Actions (as the user "you"), Fix it's ("{run}": a failed
+    run's, "{job}": its failed job's, CI-11) and the approval ("{id}": a waiting run's, CI-10)."""
+    from mycenter.sources.ci import github  # its own requests(): it also takes repositories, a default branch, waiting runs
+    a = sc.get("actions") or {}
+    if not a:
+        return []
+    confs = sorted({f"{a['repo']}/{r['workflow']}" for ch in a["runs"].values() for r in ch})
+    waits = any(r.get("status") == "waiting" for ch in a["runs"].values() for r in ch)
+    reqs = github.GitHubActions().requests({}, [], confs, me="you", repos=gh_live_repos(sc), default=a.get("default", "main"),
+                                   waiting=[f"{a['repo']}/{{id}}"] if waits else [])
+    failed = any(r.get("conclusion") == "failure" for ch in a["runs"].values() for r in ch)
+    fix = [("fix", github.path_jobs(a["repo"], "{run}")), ("fix", github.path_annotations(a["repo"], "{job}")),
+           ("fix", github.path_job_log(a["repo"], "{job}"))] if failed else []  # CI-11: a failed run ({run}), its failed job
+    return [("builds", p) for p in reqs] + fix + ([("approve", github.path_pending(a["repo"], "{id}"))] if waits else [])
+
+
+def gl_live_projects(sc):
+    """CI-5: (GitLab project path, branch) of the demo's live sessions in the project of its pipelines, as the board gives
+    them to the builds feed."""
+    g = sc.get("gitlab") or {}
+    url = sc.get("repos", {})
+    return list(dict.fromkeys((g["project"], s["branch"]) for s in sc["sessions"] if s.get("live") and s.get("branch")
+                              and g.get("project") and url.get(s.get("repo"), "").removesuffix(".git").endswith("/" + g["project"])))
+
+
+def gl_requests(sc):
+    """DEMO-12: every request the board sends to the demo's GitLab (as the user "you"), Fix it's ("{pipeline}": a failed
+    pipeline's, "{job}": its failed job's, CI-11) and the play of a manual job ("{job}", CI-10)."""
+    from mycenter.sources.ci import gitlab
+    g = sc.get("gitlab") or {}
+    if not g:
+        return []
+    pipes = [p for ch in g["pipelines"].values() for p in ch]
+    manual = [f"{g['project']}/{{pipeline}}"] if any(p.get("status") == "manual" for p in pipes) else []
+    reqs = gitlab.GitLabCI().requests({}, [], me="you", repos=gl_live_projects(sc), default=g.get("default", "main"), manual=manual)
+    fix = [("fix", gitlab.path_jobs(g["project"], "{pipeline}", "failed")), ("fix", gitlab.path_test_report(g["project"], "{pipeline}")),
+           ("fix", gitlab.path_trace(g["project"], "{job}"))] if any(p.get("status") == "failed" for p in pipes) else []
+    return [("builds", p) for p in reqs] + fix + ([("approve", gitlab.path_play(g["project"], "{job}"))] if manual else [])
+
+
+def gl_mr_requests(sc):
+    """DEMO-12: every request the board sends for the demo's GitLab merge requests (as "you"): the two searches, a merge
+    request of mine ("{pid}": its project's id, "{iid}": its number) and its discussions, and a session's branch."""
+    from mycenter.sources import objects
+    g = sc.get("gitlab") or {}
+    mine = [m for m in g.get("mrs") or [] if m["author"] == "you"]
+    if not mine:
+        return []
+    return [("prs", objects.gl_mrs("author", "you")), ("prs", objects.gl_mrs("reviewer", "you")),
+            ("prs", objects.gl_mr("{pid}", "{iid}")), ("prs", objects.gl_discussions("{pid}", "{iid}")),
+            ("links", objects.gl_branch_mrs(g["project"], mine[0]["branch"]))]
+
+
+def jk_live_branches(sc):
+    """CI-5: the branches of the demo's live sessions (Jenkins knows no repository: a job's branches by name)."""
+    return tc_live_branches(sc)
+
+
+def jk_requests(sc):
+    """DEMO-12: every request the board sends to the demo's Jenkins (as "you"): its jobs, the branches of my sessions
+    it has and its shared ones, the inputs of a running build ("{build}": its URL path), Fix it's ("{failed}": a failed
+    build's URL path, CI-11) and the answer to an input (CI-10)."""
+    from mycenter.sources.ci import jenkins as jk
+    j = sc.get("jenkins") or {}
+    if not j:
+        return []
+    live = jk_live_branches(sc)
+    shared = {name: sorted(b for b in x.get("branches", {}) if b in jk.SHARED) for name, x in j["jobs"].items() if x.get("multibranch")}
+    mine = sorted({b for x in j["jobs"].values() for b in x.get("branches", {}) if b in live})
+    builds = [b for x in j["jobs"].values() for ch in (x.get("branches") or {"": x.get("builds", [])}).values() for b in ch]
+    running = ["{build}"] if any(b.get("building") for b in builds) else []
+    reqs = jk.Jenkins().requests({}, mine, sorted(j["jobs"]), me="you", shared=shared, running=running)
+    fix = [("fix", jk.path_stages("{failed}")), ("fix", jk.path_tests("{failed}")), ("fix", jk.path_log("{failed}"))] \
+        if any(b.get("result") in ("FAILURE", "UNSTABLE") for b in builds) else []
+    answer = [("approve", jk.path_proceed("{build}", "{input}"))] if any(b.get("input") for b in builds) else []
+    return [("builds", p) for p in reqs] + fix + answer
+
+
+def gl_list_requests(sc):
+    """DEMO-12 (#214): what the demo's GitLab list asks: its issues by GitLab's own filters, and an issue's notes
+    ("{pid}": its project's id, "{iid}": the issue's number)."""
+    import urllib.parse
+    from mycenter.sources import lists
+    g = sc.get("gitlab") or {}
+    if not g.get("issues"):
+        return []
+    path, q = lists.gl_query("project=" + g["project"] + "&labels=incident")
+    return [("lists", path + "?" + urllib.parse.urlencode({**q, "per_page": 30})),
+            ("lists", "/api/v4/projects/{pid}/issues/{iid}/notes?sort=desc&order_by=created_at&per_page=10")]
+
+
+def gt_live_repos(sc):
+    """CI-5: (Gitea repository, branch) of the demo's live sessions in the repository of its Actions runs (#223)."""
+    a = (sc.get("gitea") or {}).get("actions") or {}
+    url = sc.get("repos", {})
+    return list(dict.fromkeys((a["repo"], s["branch"]) for s in sc["sessions"] if s.get("live") and s.get("branch")
+                              and a.get("repo") and url.get(s.get("repo"), "").removesuffix(".git").endswith("/" + a["repo"])))
+
+
+def gt_ci_requests(sc):
+    """DEMO-12: every request the board sends to the demo's Gitea for its Actions (as "you"), and Fix it's ("{run}": a
+    failed run's id, "{job}": its failed job's, CI-11)."""
+    from mycenter.sources.ci import gitea
+    a = (sc.get("gitea") or {}).get("actions") or {}
+    if not a:
+        return []
+    confs = sorted({f"{a['repo']}/{r['workflow']}" for r in a["runs"] if r["actor"] == "you" or any(r["branch"] == b for _, b in gt_live_repos(sc))})
+    reqs = gitea.GiteaActions().requests({}, [], confs=confs, me="you", repos=gt_live_repos(sc), default=a.get("default", "main"))
+    fix = [("fix", gitea.path_jobs(a["repo"], "{run}")), ("fix", gitea.path_job_log(a["repo"], "{job}"))] \
+        if any(r.get("conclusion") == "failure" for r in a["runs"]) else []
+    return [("builds", p) for p in reqs] + fix

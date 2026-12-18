@@ -71,8 +71,16 @@ class Demo(unittest.TestCase):
         self.assertEqual(lanes["PAY-412 Retry card payments on gateway timeouts"], "busy")
         self.assertEqual(lanes["PAY-405 Idempotency keys for refunds"], "me")
         self.assertEqual(lanes["OPS-77 Nightly reconciliation runs 40 min late"], "done")
-        self.assertEqual(len(self.state["recaps"]), len(self.state["live"]))
-        self.assertTrue(all(s.get("tty") is None for s in self.state["live"]))  # DEMO-3: no terminal of the user's
+        codex = {s["name"]: s for s in self.state["live"] if s.get("agent") == "codex"}
+        self.assertEqual({k: s["lane"] for k, s in codex.items()}, {"Flaky checkout test": "me", "Upgrade the HTTP client": "busy"})
+        # CX-13: a Codex session whose turn ended gets its recap from Codex's helper (the demo's codex exec; REC-2)
+        ended = {s["entry"]["id"] for s in codex.values() if s["lane"] != "busy"}
+        st = self.wait(lambda s: ended <= {r.get("sid") for r in s["recaps"]}, 60)
+        self.assertTrue(all(r.get("done") for r in st["recaps"] if r.get("sid") in ended))
+        with open(os.path.join(self.dir, "world", "ttys.json"), encoding="utf-8") as f:
+            own = json.load(f)  # DEMO-3: no terminal of the user's: a Claude session's is one of the demo's own
+        self.assertTrue(all(s.get("tty") in own for s in self.state["live"] if s.get("agent", "claude") == "claude"))
+        self.assertEqual(len(own), len([s for s in self.state["live"] if s.get("agent", "claude") == "claude"]))
 
     def test_radar(self):  # DEMO-6..DEMO-10, REC-7: every source but PRs on the top; a PR a session works on (mine, or one it reviews) in "In work"
         refs = lambda s, part: [x["ref"] for x in s["radar"].get(part) or []]
@@ -80,9 +88,10 @@ class Demo(unittest.TestCase):
         # the review of mobile-app#221 and the SDK's #47 wait for my OK in their sessions: in work too, those sessions in
         # Your turn say so (#133)
         state = self.wait(lambda s: {"pr:bb:PAY/payments-api#318", "pr:bb:LED/ledger-service#95", "pr:gh:acme/mobile-app#221",
-                                     "pr:gh:acme/payments-sdk#47"} <= set(refs(s, "work")), 90)
+                                     "pr:gh:acme/payments-sdk#47", "pr:gl:acme/platform/infra#3"} <= set(refs(s, "work")), 90)
         top, work = refs(state, "top"), refs(state, "work")
-        self.assertFalse(any(r.startswith("pr:") for r in top))  # every PR here is taken by a live session
+        # every PR but Gitea's is taken by a live session; Gitea's two no session works on are on the top (#223, DEMO-6)
+        self.assertEqual(sorted(r for r in top if r.startswith("pr:")), ["pr:gt:acme/runbooks#7", "pr:gt:acme/runbooks#8"])
         for want in (
                      "f:lists:l0:jira:PAY-405", "f:lists:l0:jira:PAY-420"):
             self.assertIn(want, top)
@@ -92,13 +101,19 @@ class Demo(unittest.TestCase):
     def test_pull_requests_and_chains(self):  # DEMO-8: found by the branch, with their build chains
         prs = self.get("/api/prs")
         self.assertEqual(prs["errors"], [])
-        self.assertEqual({p["key"] for p in prs["mine"]}, {"bb:PAY/payments-api#318", "bb:PAY/payments-api#320", "gh:acme/payments-sdk#47"})
+        self.assertEqual({p["key"] for p in prs["mine"]}, {"bb:PAY/payments-api#318", "bb:PAY/payments-api#320", "gh:acme/payments-sdk#47",
+                                                       "gl:acme/platform/infra#3", "gt:acme/runbooks#7"})
+        gt = next(p for p in prs["mine"] if p["src"] == "GT")  # #223: Gitea's, a change asked on a line waits for me
+        self.assertEqual((gt["category"], [r["code"] for r in gt["reasons"]][:2]), ("me", ["changes", "threads"]))
         pay412 = lambda s: next(x for x in s["live"] if x["name"].startswith("PAY-412"))
         # a session's links (its branch's PRs and build chains) are read in the background: wait for them
         state = self.wait(lambda s: (pay412(s).get("links") or {}).get("prs") and (pay412(s).get("links") or {}).get("tc"), 90)
         links = pay412(state).get("links") or {}
         self.assertIn("payments-api#318", [p["label"] for p in links.get("prs", [])])
         self.assertTrue(links.get("tc"))
+        ops81 = lambda s: next(x for x in s["live"] if x["name"].startswith("OPS-81"))  # a GitLab merge request by the branch
+        state = self.wait(lambda s: (ops81(s).get("links") or {}).get("prs"), 90)
+        self.assertIn("infra!3", [p["label"] for p in (ops81(state).get("links") or {}).get("prs", [])])
 
     def test_nothing_real(self):  # DEMO-7: every source answered by the demo itself, with no error
         with open(os.path.join(self.dir, "world", "data", "config.json"), encoding="utf-8") as f:
@@ -111,7 +126,60 @@ class Demo(unittest.TestCase):
                 self.assertTrue(x["url"].startswith(mock), x)
         self.assertTrue(cfg["bitbucket"]["url"].startswith(mock))
         self.assertTrue(cfg["github"]["cli"].startswith(self.dir))
+        for x in cfg.get("gitlab") or []:
+            self.assertTrue(x["url"].startswith(mock), x)
 
+    def test_gitlab_list(self):  # #214: a list read with GitLab's own filters: the infra project's incidents, not its chores
+        end, keys = time.time() + 90, []
+        while time.time() < end:
+            keys = sorted(i["key"] for i in self.get("/api/feed/lists").get("items", []) if i.get("src") == "gitlab")
+            if keys:
+                break
+            time.sleep(2)
+        self.assertEqual(keys, ["infra#12", "infra#14"])
+
+    def test_jenkins_builds(self):  # CI-6, CI-7 on Jenkins: my red branch, my build at its input on main
+        rows = lambda: {i["branch"]: (i["group"], i["state"]) for i in self.get("/api/feed/builds").get("items", []) if i.get("src") == "jenkins"}
+        end = time.time() + 120
+        while time.time() < end and len(rows()) < 2:
+            time.sleep(2)
+        self.assertEqual(rows(), {"LED-31-partition": ("me", "failed"), "main": ("me", "decide")})
+
+    def test_gitlab_pipelines(self):  # CI-6, CI-7 on GitLab: a failed pipeline of my branch, one at a manual job I may play
+        def gl(s=None):
+            d = self.get("/api/feed/builds")
+            return {i["branch"]: (i["group"], i["state"]) for i in d.get("items", []) if i.get("src") == "gitlab"}
+        with open(os.path.join(self.dir, "world", "data", "token"), encoding="utf-8") as f:
+            token = f.read().strip()
+        end, asked = time.time() + 120, 0.0
+        while time.time() < end and len(gl()) < 2:
+            if time.time() - asked > 20:  # the first read may come before the board knows the sessions' branches: ↻ (RAD-19)
+                req = urllib.request.Request(f"http://127.0.0.1:{self.port}/api/refresh", data=b"{}", method="POST",
+                                             headers={"X-Token": token, "Content-Type": "application/json"})
+                urllib.request.urlopen(req, timeout=10).close()
+                asked = time.time()
+            time.sleep(2)
+        d = self.get("/api/feed/builds")
+        self.assertEqual(gl(), {"OPS-81-timeout-alert": ("me", "failed"), "main": ("me", "decide")},
+                         f"errors: {d.get('errors')}; enabled: {d.get('enabled')}; rows: {[(i.get('src'), i.get('branch')) for i in d.get('items', [])]}")
+
+
+    def test_gitea_actions(self):  # CI-6 on Gitea Actions (#223): my branch's failed tests wait for me, its build passed
+        def gt():
+            d = self.get("/api/feed/builds")
+            return sorted((i["title"], i["group"], i["state"]) for i in d.get("items", []) if i.get("src") == "gitea")
+        with open(os.path.join(self.dir, "world", "data", "token"), encoding="utf-8") as f:
+            token = f.read().strip()
+        end, asked = time.time() + 120, 0.0
+        while time.time() < end and len(gt()) < 2:
+            if time.time() - asked > 20:  # the first read may come before the board knows the sessions' branches: ↻ (RAD-19)
+                req = urllib.request.Request(f"http://127.0.0.1:{self.port}/api/refresh", data=b"{}", method="POST",
+                                             headers={"X-Token": token, "Content-Type": "application/json"})
+                urllib.request.urlopen(req, timeout=10).close()
+                asked = time.time()
+            time.sleep(2)
+        d = self.get("/api/feed/builds")
+        self.assertEqual(gt(), [("Build", "done", "passed"), ("Tests", "me", "failed")], f"errors: {d.get('errors')}")
 
 if __name__ == "__main__":
     unittest.main()

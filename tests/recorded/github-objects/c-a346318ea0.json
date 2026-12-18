@@ -1,0 +1,18 @@
+{
+ "system": "github",
+ "args": [
+  "api",
+  "graphql",
+  "-f",
+  "query={ viewer { repositories(first: 15, orderBy: {field: PUSHED_AT, direction: DESC},\n  ownerAffiliations: [OWNER, COLLABORATOR, ORGANIZATION_MEMBER]) { nodes { nameWithOwner description isArchived } } } }"
+ ],
+ "answer": {
+  "data": {
+   "viewer": {
+    "repositories": {
+     "nodes": []
+    }
+   }
+  }
+ }
+}

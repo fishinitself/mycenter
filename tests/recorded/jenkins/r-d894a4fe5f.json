@@ -1,0 +1,21 @@
+{
+ "system": "jenkins",
+ "version": "2.580.3",
+ "use": "builds",
+ "request": "/job/payments/job/ledger-service/api/json?tree=_class,name,jobs[name,_class]{0,200}",
+ "answer": {
+  "_class": "org.jenkinsci.plugins.workflow.multibranch.WorkflowMultiBranchProject",
+  "name": "ledger-service",
+  "jobs": [
+   {
+    "_class": "org.jenkinsci.plugins.workflow.job.WorkflowJob",
+    "name": "LED-31-partition"
+   },
+   {
+    "_class": "org.jenkinsci.plugins.workflow.job.WorkflowJob",
+    "name": "main"
+   }
+  ]
+ },
+ "note": "{build}: the default branch's build at its input; {failed}: the failed branch's build"
+}

@@ -17,11 +17,68 @@ def _run(cmd, timeout=20, env=None):
     return r.stdout if r.returncode == 0 else None
 
 
+REMOTES = os.path.join(cfgmod.DATA, "remotes.json")
+_urls: dict = {"loaded": False, "map": {}, "dirty": False}  # SPD-2: dir -> [its git config's mtime, origin's URL]
+
+
+def _stamp(cwd):
+    """The mtime of a repository root's git config (a worktree: its .git file): a remote that changes changes it.
+    None for a folder that is not a repository's root."""
+    g = os.path.join(cwd, ".git")
+    try:
+        return os.stat(os.path.join(g, "config") if os.path.isdir(g) else g).st_mtime
+    except OSError:
+        return None
+
+
+def remote_url(cwd):
+    """SPD-2 (#242): origin's URL of a folder; a repository's root is kept on disk by its git config's mtime, so after a
+    restart the board asks git only for what changed."""
+    if not cwd or not os.path.isdir(cwd):
+        return ""
+    stamp = _stamp(cwd)
+    with _lock:
+        if not _urls["loaded"]:
+            _urls["loaded"] = True
+            try:
+                with open(REMOTES) as f:
+                    got = json.load(f)
+                _urls["map"].update({k: v for k, v in got.items() if isinstance(v, list) and len(v) == 2} if isinstance(got, dict) else {})
+            except (OSError, ValueError):
+                pass
+        kept = _urls["map"].get(cwd)
+    if stamp is not None and kept and kept[0] == stamp:
+        return kept[1]
+    url = (_run(["git", "-C", cwd, "remote", "get-url", "origin"], 5) or "").strip()
+    if stamp is not None:
+        with _lock:
+            _urls["map"][cwd] = [stamp, url]
+            _urls["dirty"] = True
+    return url
+
+
+def save_remotes():
+    """Keep the remotes found (SPD-2) when they changed."""
+    with _lock:
+        if not _urls["dirty"]:
+            return
+        _urls["dirty"] = False
+        data = {k: v for k, v in _urls["map"].items() if os.path.isdir(k)}
+    tmp = REMOTES + ".tmp"
+    try:
+        with cfgmod.private_open(tmp) as f:
+            json.dump(data, f)
+        os.replace(tmp, REMOTES)
+    except OSError:
+        pass
+
+
 def repo_of(cwd):
-    """{'host': 'bb'|'gh', 'project'/'owner', 'repo'} from `git remote get-url origin`, cached per cwd."""
+    """{'host': 'bb'|'gh'|'gl', 'project'/'owner', 'repo'} from `git remote get-url origin`, cached per cwd. A GitLab
+    project ('gl') also has its full 'path' (nested groups: its owner is the group path) and its server's 'base'."""
     if cwd in _remote:
         return _remote[cwd]
-    url = (_run(["git", "-C", cwd, "remote", "get-url", "origin"], 5) or "").strip() if cwd and os.path.isdir(cwd) else ""
+    url = remote_url(cwd)
     info = None
     bb = connections.bitbucket.conf()
     if bb:
@@ -32,11 +89,55 @@ def repo_of(cwd):
     m = re.search(r"github\.com[:/]([^/]+)/([^/]+?)(?:\.git)?$", url)
     if m:
         info = {"host": "gh", "owner": m[1], "repo": m[2]}
+    info = gitea_of(url) or gitlab_of(url) or info
     _remote[cwd] = info
     return info
 
 
+def gitlab_of(url):
+    """CI-5: a remote on a configured GitLab (its https or ssh address, under the server's own path when it has one)
+    as {'host': 'gl', 'owner': the group path, 'repo', 'path', 'base': the server's URL}, else None."""
+    for gl in cfgmod.sources("gitlab"):
+        base = (gl.get("url") or "https://gitlab.com").rstrip("/")
+        p = urllib.parse.urlsplit(base)
+        host, root = re.escape(p.hostname or ""), re.escape(p.path.rstrip("/"))
+        m = (re.fullmatch(rf"(?:https?|ssh)://(?:[^@/]+@)?{host}(?::\d+)?{root}/(.+?)(?:\.git)?/?", url or "")
+             or re.fullmatch(rf"[^@/:]+@{host}:(.+?)(?:\.git)?/?", url or ""))
+        if m and "/" in m[1]:
+            owner, repo = m[1].rsplit("/", 1)
+            return {"host": "gl", "owner": owner, "repo": repo, "path": m[1], "base": base}
+    return None
+
+
+def gitea_of(url):
+    """A remote on a configured Gitea or Forgejo (https or ssh) as {'host': 'gt', 'owner', 'repo', 'path', 'base'},
+    else None (#223)."""
+    for gt in cfgmod.sources("gitea"):
+        base = (gt.get("url") or "").rstrip("/")
+        p = urllib.parse.urlsplit(base)
+        if not p.hostname:
+            continue
+        host, root = re.escape(p.hostname), re.escape(p.path.rstrip("/"))
+        m = (re.fullmatch(rf"(?:https?|ssh)://(?:[^@/]+@)?{host}(?::\d+)?{root}/([^/]+)/([^/]+?)(?:\.git)?/?", url or "")
+             or re.fullmatch(rf"[^@/:]+@{host}:([^/]+)/([^/]+?)(?:\.git)?/?", url or ""))
+        if m:
+            return {"host": "gt", "owner": m[1], "repo": m[2], "path": f"{m[1]}/{m[2]}", "base": base}
+    return None
+
+
 def _prs(repo, branch):
+    if repo["host"] == "gt":  # the pull requests of the branch (#223)
+        gt = next((c for c in cfgmod.sources("gitea") if connections.gitea.base(c) == repo["base"]), None)
+        d = connections.gitea.get(gt, connections.Gitea.branch_pulls(repo["owner"], repo["repo"]), timeout=20) if gt else []
+        state = lambda p: "MERGED" if p.get("merged") else "OPEN" if p.get("state") == "open" else "DECLINED"
+        return [{"url": p["html_url"], "label": f"{repo['repo']}#{p['number']}", "state": state(p), "title": p.get("title")}
+                for p in d or [] if (p.get("head") or {}).get("ref") == branch][:10]
+    if repo["host"] == "gl":  # the merge requests of the branch (#184)
+        gl = next((c for c in cfgmod.sources("gitlab") if connections.gitlab.base(c) == repo["base"]), None)
+        d = connections.gitlab.get(gl, connections.GitLab.branch_mrs(repo["path"], branch), timeout=20) if gl else []
+        st = {"opened": "OPEN", "merged": "MERGED", "closed": "DECLINED"}
+        return [{"url": m["web_url"], "label": f"{repo['repo']}!{m['iid']}", "state": st.get(m.get("state"), "OPEN"), "title": m.get("title")}
+                for m in d or []]
     if repo["host"] == "bb":
         ref = urllib.parse.quote("refs/heads/" + branch, safe="")
         d = connections.bitbucket.get(f"/rest/api/1.0/projects/{repo['project']}/repos/{repo['repo']}/pull-requests"
@@ -72,14 +173,24 @@ def _tc(branch):
     return groups
 
 
+def tc_builds_path(branch):
+    """DEMO-12: the one request for a branch's builds; the board, the demo's stand-in test and bin/record.py use it."""
+    loc = f"branch:(name:{branch}),defaultFilter:false,count:300"
+    return ("/app/rest/builds?locator=" + urllib.parse.quote(loc, safe=":(),") +
+            "&fields=build(id,number,status,state,buildTypeId,webUrl,composite,buildType(name,projectName),snapshot-dependencies(build(id)))")
+
+
 def _tc_one(tc, branch):
     """The build chains of one TeamCity server; each group names the server's host."""
-    loc = f"branch:(name:{branch}),defaultFilter:false,count:300"
-    out = connections.teamcity.api(tc, "/app/rest/builds?locator=" + urllib.parse.quote(loc, safe=":(),") +
-                                   "&fields=build(id,number,status,state,buildTypeId,webUrl,composite,buildType(name,projectName),snapshot-dependencies(build(id)))")
+    out = connections.teamcity.api(tc, tc_builds_path(branch))
     server = re.sub(r"^https?://", "", (tc.get("url") or "").rstrip("/"))
+    return tc_chains(json.loads(out) if out else {}, server)
+
+
+def tc_chains(answer, server):
+    """DEMO-12: the build chains in TeamCity's answer to tc_builds_path (tested on recorded real answers)."""
     latest = {}
-    for b in (json.loads(out) if out else {}).get("build", []):
+    for b in answer.get("build", []):
         latest.setdefault(b["buildTypeId"], b)  # newest first
     by_id = {b["id"]: b for b in latest.values()}
     deps = {b["id"]: [x["id"] for x in (b.get("snapshot-dependencies") or {}).get("build", []) if x["id"] in by_id]
@@ -114,6 +225,10 @@ def _tc_one(tc, branch):
 
 
 def browse_url(repo, branch):
+    if repo["host"] == "gt":
+        return f"{repo['base']}/{repo['path']}/src/branch/{urllib.parse.quote(branch, safe='/')}"
+    if repo["host"] == "gl":
+        return f"{repo['base']}/{repo['path']}/-/tree/{urllib.parse.quote(branch, safe='/')}"
     if repo["host"] == "bb":
         return f"{connections.bitbucket.conf()['url'].rstrip('/')}/projects/{repo['project']}/repos/{repo['repo']}/browse?at=" + urllib.parse.quote("refs/heads/" + branch, safe="")
     return f"https://github.com/{repo['owner']}/{repo['repo']}/tree/{urllib.parse.quote(branch, safe='/')}"

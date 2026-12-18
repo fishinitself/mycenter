@@ -93,7 +93,7 @@ class ConfigTools(unittest.TestCase):
     def test_a_call_is_checked_against_its_schema(self):
         from mycenter.board import cfgtools
         bad = lambda n, a: cfgtools.call(n, a).get("error") or ""
-        self.assertIn("must be one of", bad("source_test", {"kind": "gitlab"}))
+        self.assertIn("must be one of", bad("source_test", {"kind": "gerrit"}))
         self.assertIn("is required", bad("github_prs_apply", {"on": True}))
         self.assertIn("at least 60", bad("github_prs_preview", {"interval": 5}))
         self.assertIn("not an argument", bad("github_prs_read", {"token": "x"}))

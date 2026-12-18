@@ -1,0 +1,43 @@
+{
+ "system": "teamcity",
+ "version": "2026.3 (build 268273)",
+ "use": "builds",
+ "request": "/app/rest/builds?locator=branch:(name:PAY-405-refund-idempotency),defaultFilter:false,count:50&fields=build(id,number,status,state,buildTypeId,webUrl,branchName,defaultBranch,startDate,finishDate,statusText,buildType(name,projectName),triggered(type,user(username)),lastChanges(change(username,user(username))))",
+ "answer": {
+  "build": [
+   {
+    "id": 10,
+    "buildTypeId": "Acme_Payments_10CompileUT",
+    "number": "3",
+    "status": "FAILURE",
+    "state": "finished",
+    "branchName": "PAY-405-refund-idempotency",
+    "defaultBranch": false,
+    "webUrl": "http://localhost:8111/buildConfiguration/Acme_Payments_10CompileUT/10",
+    "statusText": "Tests failed: 1, passed: 0",
+    "buildType": {
+     "name": "[1.0] Compile & UT",
+     "projectName": "Acme / Payments"
+    },
+    "startDate": "20261214T114045+0000",
+    "finishDate": "20261214T114056+0000",
+    "triggered": {
+     "type": "user",
+     "user": {
+      "username": "you"
+     }
+    },
+    "lastChanges": {
+     "change": [
+      {
+       "username": "you",
+       "user": {
+        "username": "you"
+       }
+      }
+     ]
+    }
+   }
+  ]
+ }
+}

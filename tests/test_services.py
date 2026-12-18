@@ -147,3 +147,44 @@ class GenericKeys(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class BitbucketToken(unittest.TestCase):
+    """#226: Bitbucket 10+ ships with Basic authentication off; a connection with a token signs in as Bearer, needs no
+    user (the server names it in X-AUSERNAME), and a check against a server that refuses Basic says a token is needed."""
+
+    def test_a_token_signs_in_as_bearer(self):
+        from unittest import mock
+        from mycenter.settings import config
+        with mock.patch.dict(os.environ, {"BB_TOK": "BBDC-abc"}):
+            self.assertEqual(config.auth_header({"url": "u", "token": "$BB_TOK", "user": "ann", "password": "x"}),
+                             {"Authorization": "Bearer BBDC-abc"})
+            self.assertTrue(config.auth_header({"url": "u", "user": "ann", "password": "x"})["Authorization"].startswith("Basic "))
+
+    def answer(self, code=200, body=b"{}", headers=None):
+        from unittest import mock
+        import email.message, io, urllib.error
+        h = email.message.Message()
+        for k, v in (headers or {}).items():
+            h[k] = v
+        if code != 200:
+            return mock.patch("urllib.request.urlopen", side_effect=urllib.error.HTTPError("u", code, "x", h, io.BytesIO(body)))
+        r = mock.MagicMock()
+        r.__enter__.return_value = r
+        r.headers = h
+        r.read.return_value = body
+        return mock.patch("urllib.request.urlopen", return_value=r)
+
+    def test_who_a_token_is(self):
+        from unittest import mock
+        with mock.patch.dict(os.environ, {"BB_TOK": "BBDC-abc"}), self.answer(headers={"X-AUSERNAME": "you"}):
+            self.assertEqual(connections.bitbucket.whoami({"url": "https://bb.example.com", "token": "$BB_TOK"}), "you")
+
+    def test_a_server_without_basic_asks_for_a_token(self):
+        from unittest import mock
+        body = b'{"errors":[{"message":"Basic Authentication has been disabled on this instance."}]}'
+        with mock.patch.object(connections.bitbucket, "get", lambda path, timeout=30, conf=None: {"version": "11.0.0"}), \
+                self.answer(403, body):
+            r = connections.bitbucket.test({"url": "https://bb.example.com", "user": "you", "password": "pw"})
+        self.assertFalse(r["ok"])
+        self.assertIn("HTTP access token", r["detail"])

@@ -1,0 +1,12 @@
+{
+ "system": "bitbucket",
+ "request": "/rest/build-status/1.0/commits/stats/3a3f37fc594b5accf674fc1fe0b7f5c7e1b915ed",
+ "answer": {
+  "cancelled": 0,
+  "successful": 1,
+  "inProgress": 0,
+  "failed": 0,
+  "unknown": 0
+ },
+ "version": "8.19.28"
+}

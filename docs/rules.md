@@ -5,7 +5,7 @@ What the board decides, written once for every source. Each rule has an ID that 
 reference to a rule that does not exist. Scenarios (Given / When / Then) are given where the behaviour needs examples. A source may not do what a rule does not allow, and a rule a source cannot follow is
 listed under **Gaps** until it is fixed or the rule changes.
 
-This file grows piece by piece. Written so far: the model, sessions, taking into work, sources, conversations, pull requests, configuration, versions and releases, mail, session cards, the Radar, recaps, the panes, the demo board. Session cards say what a card holds and does; how the page draws it is not part of it.
+This file grows piece by piece. Written so far: the model, sessions, taking into work, sources, conversations, pull requests, builds, configuration, versions and releases, mail, session cards, the Radar, recaps, the panes, security and privacy, the demo board. Session cards say what a card holds and does; how the page draws it is not part of it.
 
 ## Model
 
@@ -180,9 +180,24 @@ S-18. A terminal session closed outside the board (its tab or window closed, `/e
 S-19. What a bulk or new start will do is said before it does it, and what it did after (#97). The new session's
       window sums up where it opens (its own new place, a folder, or none chosen yet), its name, its task and the
       keys that come with it, and what it starts with. "Close all" lists the sessions that close now, those that close
-      when Claude finishes (busy, or with something queued), and those that stay open (in the Claude app: the board
-      cannot close them). "Switch on" says how many opened of how many, how many still wait their turn, and each that
-      failed and why (its folder gone, an error), with "Open it" again (a gone folder: the window that makes it again).
+      when Claude finishes (busy, or with something queued), those that leave the board and stay in the Claude app
+      (S-20), and those that stay open (the board can't close them: no tab, not the app). "Switch on" says how many
+      opened of how many, how many still wait their turn, and each that failed and why (its folder gone, the app did
+      not open it, an error), with "Open it" again (a gone folder: the window that makes it again).
+S-21. A session the board starts in a terminal that has not come up after 5 seconds is looked at: the launch line
+      writes its tab's tty first, and the board reads that tab's screen (at most every 4 seconds, only until Claude
+      Code registers the session) and names what it waits for: the question to trust the folder, a login, the usage
+      limit, a settings error, no claude command; else "still starting". Its coming card says so, framed as waiting
+      for me, with "Go to the terminal"; one that waits for the user (all but "still starting") is in Your turn, and a
+      click there goes to its tab. The board never answers the question itself (#245).
+S-20. A session in the Claude app (app 19 and later) has a Claude Code process, and a file in Claude Code's sessions
+      folder, only while a turn runs; the app keeps its sessions in its own store. The board reads that store, never
+      writes it. The board's sessions in the app are the ones it opened there and the ones that ran a turn there while
+      it looked; each is live on the board, idle, while the app has it and has not archived it. Closing one on the
+      board (its Close, or Close all) takes it off the board and leaves it in the app: the board can't close it there.
+      "Switch on" in the app opens one session at a time and waits for the app's store to show it (the app asks one
+      question at a time and drops the links that come meanwhile): one that does not come in 20 seconds failed, said
+      so, with "Open it" again (#252).
 S-14. The board's own headless Claude runs (a recap, the Radar's check, a handoff) are not the user's sessions: Claude
       Code registers them as sessions while they run, and the board leaves out every one whose parent is the board.
 
@@ -255,7 +270,7 @@ sessions tools (MCP) to ask it and to tell it, so two sessions do not do the sam
 
 MCP-1. The plugin brings the tools to every session; a session names no address and no token. The board knows which
        session asks: the Claude Code process the tool server runs under, looked up at each call (a `/clear` or a
-       resume changes the session in the same process). When the board does not answer, a tool says so in plain
+       resume changes the session in the same process); in Codex, the thread each call names (CX-17). When the board does not answer, a tool says so in plain
        words and the session goes on. The tools ask the user no permission (the plugin's own hook allows them): they
        read, or do what the user undoes on the board. The config tools that write (MCP-8) are the exception.
 MCP-2. **Who works on a key:** the live sessions other than the asking one that work on it (M-1, exactly as their
@@ -356,22 +371,70 @@ SRC-10. A source's error stays its own: it is shown on the source, the other sou
 SRC-11. A notification about a known object (a robot's mail about a pull request or an issue) is not an object of its
         own: the board shows the object, whose source already says what changed, and not the notification (MAIL-4).
         A person's message about the object (a mail to me, a link in Slack) is a conversation of its own and stays.
+SRC-12. A source's text goes only where the user allows it (#280, `text_to`): per kind of source, the agents whose
+        sessions and helper may get it, and for Claude the organization the signed-in Claude Code account must belong
+        to (read fresh from Claude Code's own config at each step; an API key, or an account that cannot be read,
+        fits no organization; `claude_org` "" needs one set, and until then the text goes to no Claude). No rule: no
+        limit, for every source alike (no source has a rule of its own in the code). One check (`agents/textgate`) is asked on
+        every way out: the Radar's check (a candidate is not queued, and one queued before is dropped), Ask into a
+        session, a new session made for an item (the agent for new work, else one the rule allows; the new-session
+        dialog filled from an item keeps its source), the tools a session calls (what waits for me leaves such items
+        out and says how many), and the model's calls about a session that took such text (its recaps, its close
+        note, a hand-off: the board remembers which sources it took). Refused, the board says why: the agents
+        allowed, no organization set, another organization, or an account it cannot read. The lists' queries send
+        only the user's own words and none of a source's text. Settings → Sources show the rules as a table: a row
+        per source set up, a tick per agent, Claude's organization with a click for the one signed in now, and
+        whether the account signed in fits it; the account comes only on a call behind the token.
 
 ### Sources today
 
-As of 0.1.43.
+As of 0.5.1.
 
 | Connection | Object sources | Consumers |
 |---|---|---|
 | Jira: Cloud or Server/Data Center (also Service Desk) | issues and their comments | Tasks window, session context, radar, lists |
 | Bitbucket: Server/Data Center (not Cloud) | pull requests | radar, sessions |
-| GitHub: github.com, through `gh` | pull requests, issues, projects | radar, sessions, Tasks window, session context, lists |
-| TeamCity | builds | the checks of pull requests |
+| GitHub: github.com, through `gh` | pull requests (with their checks), issues, projects | radar, sessions, Tasks window, session context, lists |
+| TeamCity: through the `teamcity` CLI, one or several servers | builds of a session's branch, grouped in chains | session cards, build links in transcripts |
+| Jenkins: REST with a user's API token, the jobs it names | builds | radar |
+| GitLab: gitlab.com or self-managed, REST with a token | merge requests (with their pipelines), CI pipelines of the sessions' projects | radar, sessions |
+| Gitea, Forgejo, Codeberg: REST with a token | pull requests (with their commit statuses), Actions runs of the sessions' repositories | radar, sessions |
 | Exchange | mail, meetings | radar, session context |
 | Gmail | mail | radar, session context |
 | iCal | meetings | radar |
 | Slack | messages | radar, session context, lists |
 | Linear | issues | radar, Tasks window, session context, lists |
+| Microsoft Teams (TEAMS-1..7) | chats, channel messages (next steps; now the sign-in) | radar, session context |
+
+The checks of a pull request come from its platform (Bitbucket's build statuses, GitHub's checks), whatever CI
+reports them. The builds of every CI are objects of their own (CI-1..CI-14): TeamCity, GitHub Actions, GitLab CI,
+Gitea Actions and Jenkins.
+
+### Microsoft Teams
+
+TEAMS-1. Teams is read through Microsoft Graph as the user, by an app the organization's admin registered in its
+         Entra ID: delegated permissions only, never application ones (those read every chat of the organization).
+         Its settings: the tenant id, the application (client) id, a name, and a client secret only when the admin
+         registered a web app and gave one (a keychain: or $ reference, CFG-4).
+TEAMS-2. The sign-in is Microsoft's own page in the user's browser, by the authorization code flow with PKCE (S256),
+         never the device code flow (organizations block it). The board waits for the answer on a loopback listener of
+         its own, http://localhost on a free port, for 5 minutes, and takes only the answer that carries the state it
+         sent. With a secret set it is sent with the code; an app that refuses a secret (a public one) gets the code
+         again without it, so the board does not have to know how the app was registered.
+TEAMS-3. The refresh token is kept only in the OS keychain (macOS Keychain, Linux Secret Service), written through
+         stdin, never in a command's arguments; the access token only in the board's memory. Neither is in the config,
+         the state, a log, the page or a model call; the sign-in's code is not logged. Sign out deletes it.
+TEAMS-4. A sign-in error is said in plain words with what to do: a public app (no secret needed), a confidential one
+         (it needs its secret), a wrong secret, a redirect URI that does not match, Conditional Access that wants a
+         compliant device (Safari or Edge, or Chrome with Microsoft's Single Sign-On extension), permissions not
+         consented, an app not assigned to the user, a wrong tenant or app id, a sign-in that expired (sign in again).
+TEAMS-5. Check says who is signed in (Graph's /me); not signed in, it says to press Sign in.
+TEAMS-6. Nothing is sent to Teams without the user confirming that very message; sending needs its own permissions
+         (ChatMessage.Send, ChannelMessage.Send), asked for separately. (Next steps.)
+TEAMS-7. Teams text goes only where Teams' rule says (SRC-12, `text_to.teams`), as any source's. An organization
+         that allows Teams only with its own Claude account sets `{"agents": ["claude"], "claude_org": "<its id>"}`:
+         then another account, or none that can be read (an API key, another config folder), keeps Teams text out of
+         every model call, the board says so, and it never goes to Codex (CX-15). Setting up Teams offers this rule.
 
 ## Conversations: what waits for me
 
@@ -406,7 +469,8 @@ CONV-8. `ask_patterns` are a setting of a source or a list: on by default for is
 
 ## Pull requests: what waits for me
 
-Applies to Bitbucket and GitHub. PR-1..PR-3 are CONV-1..CONV-3 for pull requests. The platform decides what blocks the merge (approvals, required checks, conflicts);
+Applies to Bitbucket, GitHub, GitLab (its merge requests are pull requests here) and Gitea (Forgejo, Codeberg). PR-1..PR-3 are CONV-1..CONV-3
+for pull requests. The platform decides what blocks the merge (approvals, required checks, conflicts);
 these rules decide which conversations wait for my answer.
 
 ### PR-1. A conversation waits for me when the last word is someone else's
@@ -415,7 +479,10 @@ these rules decide which conversations wait for my answer.
   then it waits for me: "unanswered threads: 1 (reviewer)", and the PR is in "waits for me".
 - Given the same conversation, when I answer, then it no longer waits.
 - Given a reviewer's general comment (not on a line of code), the same holds: it is a conversation like a thread.
-  On GitHub, every comment by others after my last general comment counts.
+  On GitHub, every comment by others after my last general comment counts. On GitLab a thread is a discussion (on a
+  line of code or not), resolved when GitLab says so, and the comments that start no thread count as GitHub's do.
+  On Gitea a thread is the review comments on one line of one file, resolved when Gitea says so, and the comments of
+  the conversation count as GitHub's do.
 
 ### PR-2. Resolved and acknowledged conversations do not wait
 
@@ -435,12 +502,16 @@ these rules decide which conversations wait for my answer.
 - Given a summary written by a bot (an AI reviewer), it counts like a person's: it is a verdict, not a word of a
   conversation (CONV-3 does not apply to it).
 - Given GitHub, a summary is found in a review's text or in a comment of the conversation; there "replied" means I
-  wrote in the conversation or sent a review after it.
+  wrote in the conversation or sent a review after it. On GitLab it is found in the comments that start no thread.
 
 ### PR-5. Changes requested at the head wait for me
 
 - Given a reviewer who requested changes on the current head commit, the PR waits for me ("changes requested: name").
 - Given commits pushed after that, it waits for the reviewer instead ("re-review: name").
+- Given GitLab, a reviewer's verdict (approved, changes requested, approval taken back) and a push are its notes of
+  the merge request, with their times.
+- Given Gitea, a reviewer's verdict is their newest review that approves or asks changes; one Gitea marks stale (given
+  before a push) or dismissed does not stand.
 
 ### PR-6. Red checks wait for me
 
@@ -462,14 +533,86 @@ status checks.
 - Given a conversation between the author and other reviewers that I am not in and that does not mention me, it does
   not wait for me.
 - Given GitHub, the pull requests I review are those my review is requested in and those I already reviewed.
+- Given GitLab, they are the merge requests I am a reviewer of. What blocks the merge is GitLab's own word for it
+  (its detailed merge status: approvals, a failed or running pipeline, unresolved threads, a conflict, a rebase).
+- Given Gitea, as GitHub: those my review is requested in and those I already reviewed. What blocks the merge is a
+  conflict and a failed commit status.
 
 ### PR-8. A pull request's news is what others did in it
 
 - Given a pull request, its time of news (what "seen" and "in work" (REC-7) are measured against) is the newest of its
   own update time and what someone else did in it: a comment or a reply, a review or an approval, a push.
+- Given GitLab or Gitea, its update time moves with every comment, review and push.
 - Given Bitbucket, whose update time moves only with pushes, that is read from the pull request's activity; the
   activity is read again when the pull request changes and at least every five minutes, since a comment or a second
   review with the same verdict does not change it.
+
+## Builds: what waits for me
+
+Applies to every CI the board reads: TeamCity, GitHub Actions, GitLab CI, Gitea Actions (Forgejo's too), Jenkins (Azure Pipelines when someone needs
+it). The rules are written once; each CI has an adapter that brings its builds to one form and says what it can do.
+Tested on the demo board first: its scenario has a build for each rule, and the demo plays each CI.
+
+### Words
+
+- **Build:** one run of a CI on one commit: a TeamCity build or build chain, a GitHub Actions workflow run, a GitLab
+  pipeline, a Jenkins build. Its parts (jobs, stages, the builds of a chain) are parts, not builds of their own.
+- **Configuration:** what is run again and again: a TeamCity build configuration, a workflow, a pipeline of a project,
+  a Jenkins job. "The previous build" is the previous one of the same configuration on the same branch.
+- **Decision:** what a build waits for from a person to go on: an approval (a deployment's reviewers, a TeamCity build
+  approval, a GitLab manual job) or an input (a Jenkins `input` step).
+- **Shared branch:** a branch many people push or merge into: the repository's default branch, and those named in the
+  connection's `shared_branches` (release branches). Any other branch is a person's.
+
+### Rules
+
+CI-1. A build is one object, the same from every CI (SRC-7): identity (the connection and the CI's id), configuration,
+      repository, branch, head commit, the pull request when there is one, who started it, the head commit's author,
+      state, link, times; when it failed, what failed (jobs, tests, build problems); when it waits for a decision, which
+      one and whom; the previous build's state.
+CI-2. An adapter declares what its CI can do (SRC-3). Finding my builds and the link are required; the log's tail, the
+      failed tests, approving and answering an input are optional. The board offers only what the adapter declares, and
+      a CI that cannot do something does not change how the others look.
+CI-3. A build's state is one of: queued, running, passed, failed, canceled, waits for a decision. The adapter maps the
+      CI's own states to these; a finished build the CI does not call failed (skipped, neutral) is passed.
+CI-4. Who I am in a CI is the connection's login (its `me`, else the login its CLI or token gives); a commit is mine
+      by the git emails of my repositories and the emails listed in the connection's `me_emails`.
+CI-5. A build is mine when I started it, its head commit is mine, it runs on a branch of one of my sessions, I am an
+      approver of the decision it waits for, or it is the first build on a shared branch with my merge in it. Other
+      builds are not on the board, except as the checks of a pull request (CI-9).
+CI-6. A failed build of mine waits for me ("build failed: name"):
+      - on a person's branch, always;
+      - on a shared branch, only when the previous build passed, or there was none: a branch that was red before my
+        commit or my merge is not mine to fix, and its build is not on the Radar.
+CI-7. A build that waits for a decision I can make waits for me ("waits for your approval: environment", "waits for
+      your input: question").
+CI-8. A queued or running build waits for the machine (the turn's **machine**), never for me; a session waiting on it
+      is "In work" (RAD-7). A passed build takes away the row of the failure it fixes, with the news "build passed"; a
+      deleted branch takes away its rows; a decision that is no longer asked (made by another approver, the build
+      canceled) takes away its row with no news.
+CI-9. The checks of a pull request are the builds on its head commit, whatever CI runs them, and the platform's other
+      status checks (quality gates); PR-6 decides on them. A build that is a check of a pull request on the board is
+      shown in that pull request's row, not in a row of its own (SRC-8): the row names the checks that failed, each
+      with its link. A build is taken for a check by its branch (and its repository, when the CI has one); one that
+      waits for my decision (CI-7) keeps its own row, as the pull request's row has no Approve.
+CI-10. Approving a build and answering its input happen only on the user's click on the board, which first names what
+       it lets go on (the environment, the answer) and asks once more. No tool of a session, the board's MCP tools and
+       Fix it included, starts, approves, answers or cancels a build. For now the board offers no re-run.
+CI-11. A failed build of mine offers **Fix it**: a new session for the build, by the rules of any object (W-1..W-5), in
+       the build's repository and on its branch; its first message holds the build's link, what failed (jobs, tests,
+       build problems) and the end of the log, cut to a size.
+CI-12. Builds are read by polling (SRC-6), with requests bounded by count: my latest builds, each session branch's
+       latest, the last two of each configuration I build on a shared branch; a build that runs is read again until it
+       ends, and there are no webhooks: the board is local. A CI that cannot find my builds by itself (Jenkins) reads
+       the jobs its connection names (else its top-level ones, a bounded number), and in a multibranch job only the
+       branches of my sessions and the shared ones.
+CI-13. Each CI is a source kind in the one model of sources (CFG-1): `teamcity`, `github` (Actions are part of the
+       GitHub source), `gitlab`, `gitea` (Actions are part of the Gitea source), `jenkins`; there is no separate section for CI. Each kind has its entry in the
+       reference (its fields, their values, what is required: CFG-7), a Check (CFG-28), a form in Settings, the config
+       tools for Claude (CFG-4, CFG-21), and `discover` finds it: hosts seen in the sessions, a CLI on this computer
+       (CFG-8). Secrets are references only (CFG-4).
+CI-14. On a session's card the builds of its branch are the same objects (CI-1), grouped as the CI groups them (a
+       TeamCity chain, a workflow's jobs).
 
 ## Configuration
 
@@ -562,6 +705,15 @@ CFG-28. A check names what it checked. Each switched-on connection of a source h
         address, a calendar's name, else the host), listed in `status`. Asked for one, a check is of that one; asked
         for a kind with several, it checks them all, passes only when all pass, and gives each one's answer. With
         several mailboxes, a mail error says whose it is. A change saved before its check failed says it is saved.
+CFG-29. Settings group its tabs by what the user comes for (#286). The board: General (language, how the board starts,
+        updates), Appearance (the theme, the sessions' colors), Sources, Agents and sessions (each agent a block of the same
+        shape, #297: its name with its switch, where its sessions open as cards, the new sessions' settings it supports,
+        Advanced folded; then the agent for new work), Where to work (folders, worktrees, the
+        task keys). The features: Radar (its strip only), Helper (which model helps, the Radar's check and the recaps
+        it does, and what it costs), Mail, Tasks (with a task session's first
+        message, its example shown on a click), Calendar, Lists, Pull requests. One style heads a part of a tab (an
+        agent's name), another the parts inside it. General opens at once: the themes'
+        previews are drawn only when Appearance opens. A setting keeps its key wherever it is shown.
 CFG-23. Claude checks a draft as Settings does, before it is written: what a Tasks group would show (`preview-group`:
         the count, the first tasks, its link) and what a list's queries find (`preview-query`: per source the count and
         first titles), or the error; nothing is saved. A draft that finds nothing or fails is fixed before the patch.
@@ -594,7 +746,7 @@ CFG-17. An open page follows the board: when the board starts again on another v
         seconds, so it never shows the new board with the old page's look; not while a window is open, a search is
         typed or a pane is being moved (then a little later).
 CFG-16. The board counts what its own model calls cost (the recaps, the note written when a session is closed (S-17),
-        the Radar's check, the queries for lists, a handoff), as Claude Code reports each call: tokens and the cost at API prices. Settings → Usage shows them by
+        the Radar's check, the queries for lists, a handoff), as Claude Code reports each call: tokens and the cost at API prices. Settings → Helper shows them by
         feature for today and the last 7 days, with where each one is turned off, and says that with a subscription
         nothing is charged separately but the same limit is used. Its sum is called the board's, and the tab says that
         the working sessions are not in it.
@@ -628,6 +780,161 @@ MAIL-5. A mail is an object like the others on the strip: its menu opens it in t
         that session (RAD-7 "In work").
 MAIL-6. There are no mail lists, mail rules, folders, labels or mail searches on the board, and no count of unread
         mail: what is not a candidate is not on the board.
+
+## Agents
+
+The board is for coding agents, not one: Claude Code first, Codex next (#247).
+
+AG-0. The board is for coding agents, not for one of them (#288). Every feature works with each agent the way that
+      agent can do it: its sessions, starting and resuming them, giving them texts, the helper model that reads them,
+      the board's own setup sessions, the tools in its sessions, the plugin and its start, the texts on the page and
+      the docs. Claude is assumed nowhere: not in a code path, a text, the install, the setup or the start; a rule or a
+      text says "Claude" only about Claude itself (its app, its account, Claude Code). Where an agent cannot do
+      something, the board does not offer it and says why (AG-3). The exceptions, each with its reason:
+      - a hand-off of an issue to a new session is Claude's (CX-13): it forks Claude's conversation;
+      - a source's text goes only to the agents its rule allows (SRC-12), a rule the user sets: for example Teams
+        only to Claude, under the organization's account (CX-15, TEAMS-7);
+      - a Codex session has no color, model or compact from the board (CX-21): Codex gives no way to set them from
+        outside;
+      - Close all and the power switch leave Codex's sessions alone (CX-21): the board cannot open them again yet.
+      A new feature answers, before it is built: which agent does the work, which helper reads the text, what the page
+      names, what the docs say for each agent, and which of these exceptions it adds to, with its reason here.
+
+AG-1. The board works with its agents' sessions through one layer (`mycenter/agents`): a registry of agents, each a
+      provider that gives the same things (its live sessions, start, resume and fork, give a live session a text, take
+      a desktop app's session off the board, wait for a desktop app to show one). Every session the board shows says
+      whose it is (`agent`). Claude Code is the first provider: its sessions come from Claude Code's session registry
+      and transcripts, and the board does for them what it did before the layer (#261).
+AG-2. Three things are kept apart: the agent that does the work (Claude, Codex), its host (a terminal tab, its desktop
+      app, the board's own server) and the helper model that writes the recaps, the Radar's checks, the hand-offs and
+      the lists' queries. Working in one agent does not mean the helper is the same provider; text goes from one
+      provider to another only when the user chose so (SEC-4, SEC-16, TEAMS-7).
+AG-3. What the board offers for a session depends on its agent and its host: focus, new, resume, fork, send a text,
+      send it for the end of the turn, close, take off the board, rename, color, compact, model. A provider says which
+      of these a host allows; one it does not allow is not offered, and an agent that can do more keeps it.
+AG-4. Nothing outside the layer and the sessions' own code calls an agent's own mechanics (its session registry, its
+      launch and resume, its queue, its desktop app's store, its command line for the helper): a new agent is one more
+      provider, not changes all over the board.
+AG-6. Each agent says where its new and resumed sessions can open (its desktop app, the board's terminals: iTerm2,
+      Terminal, tmux) and keeps its own choice (`open_in` for Claude, `codex.open_in` for Codex): a new tab opens in
+      the terminal the session's own agent names (#299). Settings show one table, a row per place and a column per
+      agent, a choice in each column; a place this machine does not have is greyed out and says so.
+AG-5. The page's texts name no agent of their own: a text about a session says its agent's name; one about new work
+      the agent for new work (`agent`, CX-10); one about the board's setup sessions or its helper model the agent
+      that does them; a list of sessions is "Sessions". Only a text about Claude itself (its app, Claude Code, its
+      sign-in, closing its sessions) says "Claude" (#269).
+
+## Codex
+
+Codex is the board's second agent (#247): its command line and its desktop app (in ChatGPT.app). For now the board
+shows its sessions, goes to them, gives them texts, and starts and resumes them.
+
+CX-1. Codex's sessions are on the board when the user turns them on (`codex.on`, Settings, Sessions) and the `codex`
+      command is there; off by default. Each card says it is Codex's.
+CX-2. The board learns Codex's threads from Codex's app-server, the protocol its own apps use, read only (`thread/list`).
+      When the daemon of Codex's command line runs, the board asks it: it holds the command line's threads, so it says
+      which one works, waits for an approval or waits for an answer. The board never starts that daemon; without it,
+      a `codex app-server` of the board's own answers from the same store, with no live status.
+CX-3. The board's own Codex threads (its client name starts with "mycenter") and the threads of Codex's subagents are
+      not sessions of the user's: they are not on the board.
+CX-4. What a card shows of a Codex session comes from the thread's history (its rollout file), read like a Claude
+      transcript: the dialogue, the last answer, the issue keys, the tool call that waits for its result; the text
+      Codex adds for itself (its context and instructions) is not the user's words. A long history is read from its
+      tail, then only what is new.
+CX-5. A thread that is not the daemon's (the desktop app holds its own) works while its history has a started turn
+      with no end and was written in the last 30 minutes; else it is done. From outside, an approval the desktop app
+      waits for looks like a running command: such a session shows as working, and the user sees the wait in Codex.
+      A turn can be longer than the part of the history the board reads (a megabyte from the end): whether one runs
+      is read back from there, so a board started in a long turn does not take it for ended, and a call left open
+      outside a turn is not a wait for the user's permission (#290). The desktop app's numeric character references
+      in the texts (`&#x20;`) show as the characters.
+CX-6. A command line session is on the board while its terminal runs `codex` in its folder (`-C`, else the process's;
+      a `codex resume <id>` its own thread; else the newest thread of the folder takes the newest terminal), and the card goes to that tab. A thread of the desktop app is on the board
+      while it works and for `codex.live_hours` (8) hours after its last turn; going to it opens it in the app
+      (`codex://threads/<id>`).
+CX-7. The board offers for a Codex session what Codex can do (AG-3): go to it, give it a text, start and resume
+      sessions, a fork in a terminal, rename and close (CX-21); no color, model or compact, and asking for one of them
+      says Codex cannot do it from the board. Close all leaves Codex's sessions alone (it opens again only what it
+      closed, and it cannot open a Codex session again yet). Its conversations never go
+      to the helper model: no recap, no close note, no hand-off (AG-2). The board's tools for the user's sessions (what
+      waits, who works on a key) list Codex's sessions as they list Claude's, with their last words: the user's own
+      session asked.
+CX-8. A text for a live Codex session (Ask, a reply, a task) goes through Codex's own queue (`codex queue`): whoever
+      holds the thread (its desktop app, the command line) runs it when the thread is free. The board does not wake
+      the thread with a link: that sends the input box's text again.
+CX-9. New and resumed Codex sessions open where `codex.open_in` says (AG-6): the ChatGPT app (the default), iTerm2,
+      Terminal or tmux, its own choice and not Claude's. In the ChatGPT app: a new thread in the folder with the text in
+      its input box, which the user sends; a resumed one is opened and its text queued (CX-8); a fork is not offered
+      there. In a terminal: `codex -C <folder> <text>`, `codex resume <id> <text>`, `codex fork <id>`; the text comes
+      from a private file, not from the command line the tab shows.
+CX-10. New work from the board (a task, an issue, a PR, a new session, Ask with "new") goes to the agent the `agent`
+      setting names: Claude by default, Codex only while it is on. The board's own setup sessions follow CX-12.
+CX-11. The board's plugin installs in Codex from the same repository (`codex plugin marketplace add`, `codex plugin
+      add mycenter@mycenter`): its skills (configure, onboard), its tools (MCP-1..8) and its hooks (start the board,
+      the config guard, which also stops Codex's `apply_patch` on the config). Codex runs a plugin's hooks only after
+      the user trusts them (/hooks). Both plugins carry one version.
+CX-12. The board's setup sessions ("Set up with…", ?, a fix) go to the agent for new work when it is ready for them:
+      its plugin is installed and its config guard trusted; else to Claude. The page names that agent ({C}, AG-5),
+      and when it is not the agent for new work it says why (#303): that agent is off, the board's plugin is not
+      installed in it, or it does not trust the plugin's hooks yet; in the button's tooltip and under the agent for
+      new work in Settings.
+CX-13. Each agent's conversations go only to its own vendor's helper (#271): Claude's sessions' recaps and close notes
+      to Claude (`claude -p`), Codex's to Codex (`codex exec`), so Codex cards get recaps too; one call never mixes
+      agents. The jobs that read no session, the Radar's check and the lists' queries, go to the `helper` setting's
+      (claude by default; codex only while Codex is on). A hand-off forks Claude's session: Codex sessions have none,
+      since a fork would write to the user's thread. Codex's model is `codex.helper_model` ("" = its default).
+CX-14. Codex's helper keeps SEC-2 as far as Codex allows: `--ephemeral` (no thread in the user's list, none on the board),
+      none of the user's config, rules, MCP servers, plugins or skills (`skills.include_instructions=false`), no web
+      search, an empty folder, its tools switched off; those Codex keeps (code mode's exec, spawning an agent) fail
+      closed: a mail that asked for `ls ~` got an error and no file. The prompt goes on stdin
+      (SEC-5); its tokens are counted with no cost (CFG-16). Each helper has its own gate (SEC-15): Claude's limit does
+      not stop Codex's calls, and the strip says whose.
+CX-15. Teams text never goes to Codex while Teams' rule names only Claude (TEAMS-7, SRC-12): an item of
+      Teams (src "teams"; both callers of the check say the source) is not queued for the Radar's check while the
+      helper is Codex, and one queued before the helper changed is dropped; the rules alone decide it. Ask on a Teams
+      item refuses a Codex session, and a new session for it is Claude's. A hand-off is Claude's only (CX-13).
+CX-16. The consent to the Radar's model check (SEC-4) is given to one helper: a yes for Claude is not one for Codex,
+      whose text goes to another vendor. When the `helper` setting names a helper not asked yet, the board asks again
+      before the check sends it anything; the strip names that helper ({H}).
+CX-17. The board's tools work in Codex's sessions too (the plugin, CX-11). Codex runs one tool server for all its
+      threads, so no parent process tells the session: each call names its thread (`_meta`
+      `x-codex-turn-metadata.thread_id`), and the board takes it when it is a live Codex session on the board. So
+      `take_key` links the key to that thread's card and `who_works_on` leaves that thread out.
+CX-18. The plugin may be installed in Claude Code, in Codex or in both; each keeps its own copy, one folder per
+      version, and updates it on its own; one board runs. Both agents run the same start hook: it starts the newest
+      version installed in either copy, and replaces a running board from either copy that is older (on a tie the
+      running one stays). Restart and the strip of CFG-15 look at both copies. Update (CFG-18) updates each agent's
+      copy that has the plugin (Codex: its marketplace, then the plugin again), and the channel is Claude Code's
+      marketplace or else Codex's. Codex deletes the folder of the version it replaced: a board whose folder is gone
+      starts again on the newest.
+CX-19. The board can start with no agent: the `login_start` setting (macOS) makes the board write a LaunchAgent that
+      runs at login (RunAtLoad, never kept alive) a launcher in the data directory; the launcher starts the newest
+      version installed in either agent's copy (CX-18), or the folder the board runs from, whatever `autostart` says.
+      Off, the board removes both. It calls no launchctl, and never touches a LaunchAgent made for another data
+      directory.
+CX-20. The README, the guide and the setup skills speak of coding agents: install, update, setup and privacy are told
+      for Claude Code and for Codex, each with its own commands (`/mycenter:onboard` in Claude Code,
+      `$mycenter:onboard` in Codex). A first setup suggests from both agents' past sessions: the folders Codex's past
+      threads worked in count like Claude's (the first record of each history only; the board's own threads and
+      subagents' left out).
+CX-21. The board renames a Codex session in Codex itself (the app-server's thread/name/set, on the user's click): the
+      card, the app and `codex resume` show the name, in a terminal or in the app. Close types /exit into a command
+      line session's idle tab, as for Claude (S-17, S-18 for its note); a thread in the ChatGPT app leaves the board until
+      its next turn, and the app keeps it (S-20). No color, model or compact: Codex gives no way to set them from
+      outside.
+CX-22. Codex is tested against Codex itself, not only against a format the board wrote (#301). Three layers:
+      - recorded: the shape of its own session records (every kind, key and type; no text, path, id or address of the
+        user), recorded from Codex's files by `bin/record_codex.py`, read only, and run again after a Codex update.
+        Every recorded kind is one the reader reads or one it passes by on purpose (`codexlog.HANDLED`, `IGNORED`):
+        a new kind fails the tests until it is placed. A turn of records of these shapes, several MB long, reads
+        right from its tail (#290);
+      - contract: where `codex` is installed, the board talks to a real one (its app-server, a child of the test) on a
+        Codex home made for the test and thrown away: its threads as the board reads them, a card, a name. Never the
+        user's Codex home, threads or daemon. CI has no codex and skips it;
+      - the page: the demo board's Codex (a stand-in whose threads have the recorded shape of a real thread/list;
+        thread/name/set, `codex queue`) in a real browser: its cards, its menu by what it can do, a name and a text
+        that go through Codex, Codex turned off.
+      What is not tested this way yet is a row in Gaps.
 
 ## Session cards
 
@@ -746,16 +1053,23 @@ CARD-33. The count of the sessions that wait for me opens a short list of them, 
          waits for (its recap's next step, else its question): a decision can be taken from there without finding the
          card on the page (it may be out of sight); a click goes to the session.
 CARD-35. A narrow card (360px or less) puts its state under its name, so neither cuts the other (#95).
+CARD-36. A tooltip is a hint, not a place to read: no text of the board's is longer than 200 characters as a tooltip
+         (cut at a word, with "…"); a card's text, which the card itself shows, has none.
 CARD-34. A folded card (every view but the list) shows the dialogue as a feed under its recap, the newest at the
          bottom: my last words ("You", two lines, one when tight) and Claude's last (as "Now" says them, CARD-4,
          CARD-5: the step that runs, the question, the result) are always there; Claude's words before mine (a turn just
-         begun) above "You"; the turns before them (the index keeps the dialogue's last ten lines, each cut short) in
-         the room left, cut at the top; when all of it fits, it reads from the top and the room left is below. When the two do not fit, Claude's words before mine go first, then the recap
+         begun) above "You"; in a turn that runs or has run, Claude's earlier words of that turn (each text, each update)
+         between "You" and its last words, the newest nearest them, as a live feed of the turn, cut at the top before
+         anything else goes; the turns before them (the index keeps the dialogue's last sixteen lines, my last words
+         among them always, each cut short) in the room left, cut at the top; when all of it fits, it reads from the top and the room left is below. When the two do not fit, Claude's words before mine go first, then the recap
          keeps only its task line. The feed fills the card's own height and never sets it (CARD-1, CARD-17): a card
          with more room (one card filling the screen) shows more of the dialogue, not empty space. My words stand apart
          from Claude's: tinted, with a bar on the left; Claude's are as Claude wrote them, markdown and all (a table,
          code), each earlier one cut at three lines
-         unless the card has room for it whole (the newest first).
+         unless the card has room for it whole (the newest first). A list is read by its indents, as markdown means it:
+         an item indented under another is a list inside that item (bullets under a numbered item stay bullets, and the
+         numbers go on after them: 1, 2, 3), a numbered list keeps its first number, and a blank line between items
+         does not end it.
 
 ### The map
 
@@ -891,11 +1205,14 @@ RAD-2. The kinds of events:
 | `task_mail` | Take, answer | a person asks me by mail or message to do something new | I take it, answer, or mark it seen |
 | `meeting_soon` | Join | a meeting I accepted starts within `remind_minutes`, or runs | it ends |
 | `meeting_invite` | Answer the invitation | an invitation I have not answered | I answer; the meeting passes |
+| `build_failed` | Fix the build | a build of mine failed and it is mine to fix (CI-5, CI-6) | a later build of the same configuration on the branch passes; the branch is deleted |
+| `build_decide` | Decide | a build waits for a decision I can make (CI-7) | the decision is made, by me or another approver; the build ends |
 
 RAD-3. Never on the Radar: pull requests of bots and those with enough approvals without me or approved by me, my own
        pull requests that wait for others, news and words for information, my own actions, mailing lists and vendors'
-       mail, robots' notifications, a notification about an object the board shows (RAD-6), a failed build (a red
-       check of my pull request is `my_pr`; a build is seen on its session's card and the map).
+       mail, robots' notifications, a notification about an object the board shows (RAD-6), a build that is not mine
+       to act on (CI-5..CI-8) or that is a check of a pull request on the board (a red check of my pull request is
+       `my_pr`: CI-9).
 
 ### How an event is found
 
@@ -966,6 +1283,9 @@ RAD-11g. A row is one line: the action's icon, the key, the title and the age, a
         Handed over, the row says "✓ Handed over" until it has news, and then offers it again. Where the session is a
         guess (W-1b), several are alike, or none works on the object, the click opens the menu, the guess first, and a
         new session is one of its choices, never started by the click alone (one work is not split into two sessions).
+        There, under the pointer, "New session" stands where "Hand over" would, and an ⌥-click (Alt elsewhere, Alt+Enter
+        from the keyboard) on the row does the same: what the menu's "New session" does (#189); not on a faded row, a
+        row that cannot start one, or a failed build, whose "Fix it" starts one.
         Under the pointer the row shows where its click goes (→ a live session, ↻ a closed one, or that the user picks) (a review
         that waits again has no mark of its own: its menu says so). The keyboard does what the mouse does: Tab reaches each row (and each row of Your
         turn), which then shows what the pointer would; Enter goes, ⌘/Ctrl+Enter hands over, the menu key or Shift+F10
@@ -988,6 +1308,8 @@ RAD-11h. A refresh does not take the page from under the user's hands. A row's o
         menu along with its row. The focus goes into a menu when it opens (arrows move in it, Tab leaves it) and back
         to what opened it on Escape or a pick; a focused button of the Radar keeps the focus over a refresh. Nothing in
         a row moves under the pointer: where its click goes shows over the title's end.
+        A click outside an open menu only closes it: it does not also act on what lies under it (a card's session
+        does not open).
 RAD-11a. The same words for every source: the action and its reasons come from one dictionary ("Answer", "Review",
         "red checks"); the source is only a small mark (its icon and name), never a layout of its own. A reason is said
         once: the platform's merge check is not listed when "Waiting for" already names who must act.
@@ -999,7 +1321,7 @@ RAD-11c. The same items in the same order, in words that say what each does: ope
         wait for me, are for information, are hidden" (Claude makes the rule); seen. An item that does not apply is left out; another one
         does not take its place.
 RAD-11d. One meaning per icon and color on the Radar: the icon says what to do (answer ↩, review 👁, fix my pull
-        request 🔧, read a message ✉, a meeting 📅), not what the object is; a color is the action's group. A session's
+        request 🔧, read a message ✉, a meeting 📅, builds: fix 🔨, decide ✋), not what the object is; a color is the action's group. A session's
         card and the map show the object's state instead (a pull request's dot: waits for me, in review, checks, ready):
         there the state is what is worth seeing. News is one mark (a dot) everywhere; seen and later are one mark each.
 RAD-11e. A tail is one folded line, its name and its count; open, it holds rows of RAD-11, faded.
@@ -1016,7 +1338,7 @@ RAD-12. Under the strip, its tails, each shown when it holds something: "Others 
 
 ### Settings
 
-RAD-13. The Radar is set in Settings: each action (answer, review, my pull requests, messages, meetings) on the strip
+RAD-13. The Radar is set in Settings: each action (answer, review, my pull requests, messages, meetings, builds) on the strip
         or off; the model check on or off, and its model; `radar.days`, the strip's length; whether done and seen stay
         faded or hide. Defaults: every action on, the model check on, `radar.days` 7, done and seen stay faded. The kinds
         of event inside an action (RAD-2) are not set one by one.
@@ -1151,6 +1473,8 @@ PANE-8. The cards come in three sizes (small, big, huge) and the list in three d
         − and + beside the switch (and the keys − and +) step through them, and are off at the ends and in the views
         that have no size (fill the screen, the map). The cards' button (one icon for every size) comes back to the
         size last used; the browser keeps both. In a row too narrow for the switch (PANE-7), − and + are in its menu.
+        A size is the cards' least width, not a column's: when fewer cards are open than the row has room for, they
+        share the row's width (one session's card takes all of it), and the board leaves no empty columns beside them.
 PANE-9. The search box narrows Sessions, Tasks, the Radar, Recaps and the archive by one rule: a thing is found when its
         text holds all the words; the headings of these panes carry the search's mark meanwhile ("Your turn" is not
         narrowed). An issue's key, a pull request's link or repo#12 names one thing: what is exactly it comes first in
@@ -1163,16 +1487,142 @@ PANE-10. The archive costs nothing while it is folded: the board reads only how 
 PANE-4. Hiding a pane only hides it: the board keeps its work. Recaps are still written (the cards show them), the Radar
         still checks its sources and counts. The choice stays in the browser; the server never hears of it.
 
+## Security and privacy
+
+The board reads the user's work: mail, chats, issues, pull requests, builds, the sessions' conversations. It keeps
+parts of it on disk, and some of it goes to the model. These rules say what the board promises about that, and what it
+does not. A rule the code does not keep yet is listed under **Gaps** with its issue.
+
+### Words
+
+- **The model:** Claude, asked by the board through `claude -p` under the user's own Claude Code login.
+- **New to the model:** text of other people's that the model has not seen in a session of the user's: mail, Slack
+  messages, Jira and Linear comments, pull request conversations. A session's own conversation is not new to it.
+- **The data directory:** `~/.mycenter` (`MYCENTER_HOME`): the config, its backups and history, the state, the caches,
+  the token, the usage counts.
+
+### Rules
+
+SEC-1. Only three kinds of calls leave the computer: the board's own requests to the sources the user connected, with
+       the user's credentials; the plugin's daily version check (CFG-18), a public file
+       read with no login and nothing about the user; and calls to the model (SEC-2). Nothing else: no telemetry, no
+       crash reports, no fonts or scripts from the internet.
+SEC-2. Every call to the model is one of these, each counted under its own name (CFG-16). By themselves: the recaps
+       (REC-1) and the Radar's check (RAD-4), both with a switch in Settings → Helper. Only on the user's click: the note
+       on closing a session (S-17), a handoff, a list's queries. A new kind of call is a change of this rule. Each runs
+       with no tools, neither the built-in ones (`--tools ""`) nor the user's MCP servers, and keeps no session
+       (`--no-session-persistence`): the model only writes text. Through Codex, CX-14.
+SEC-3. What each call sends:
+       - a recap: the session's first prompt, its last recap and the end of its conversation: the user's prompts,
+         Claude's texts and what its tool calls did in its own words; commands and tool results are left out;
+       - the note on closing: the session's task, its recaps and the end of its conversation, as a recap;
+       - a handoff: the parent session's whole conversation, as a fork of it (`--resume --fork-session`): what the
+         model already holds;
+       - the Radar's check: of each candidate, its kind, who it is from, its title and the start of its text (800
+         characters);
+       - a list's queries: the user's words, the names of the connected instances and workspaces, the user's issue
+         key prefixes and repositories; in its second round, each query's count, first titles and error.
+       No call sends a secret the board holds (a keychain or environment value), the config or a file of the data
+       directory. A handoff sends the conversation as it is, with whatever the session itself saw.
+SEC-4. Text new to the model goes to it by itself (not on a click) only after the user agreed once: the first time the
+       Radar's check would send such text, the board asks in a bar above the Radar, and until the user says yes it
+       decides by the coarse filter alone. The bar asks one short question in plain words (who sends what is not in
+       it) with its two buttons; what is sent, what is never sent and where to change the answer are one click away,
+       behind "What is sent?" (#217). The answer is kept in the board's state, not in the config: no tool of the
+       board's (the config tools, the MCP tools, an undo) sets it, only the bar's click; until it is yes, a verdict the
+       model gave before is not used either. No switches the check off in Settings → Helper too, and the
+       user can switch it off there at any time; switching it on again asks again unless the user had said yes.
+SEC-5. The prompt reaches `claude -p` through its standard input, never its arguments: a process's arguments show in
+       `ps`, in crash reports and in tools that log commands, and they have a length limit.
+SEC-6. Secrets are references only (`keychain:NAME`, `$NAME`) and Claude never sees a value (CFG-4); a calendar's
+       secret address is a secret too. The settings page gets the config with secrets hidden, as Claude does, and
+       what it sends back hidden keeps its saved value. The board reads the value when it makes a request, and no secret appears in a URL, a log, an error, the page or a process's
+       arguments (Exchange's curl gets its password through its config on standard input).
+SEC-7. The data directory can be read only by the user (0700), and so can every file in it (0600): the config, its
+       backups (`config.json.bak`) and history, the token, the state, the caches. A file the board copies or rewrites
+       keeps these rights. A board started on a directory with wider rights narrows them.
+SEC-8. What would pile up is cleaned: a prompt handed to a new session is removed 3 days after it was written (the
+       session reads it when it starts, or when the user sends it in the Claude app), a request file of a call that was
+       cut off after an hour, a temporary file of a write that was cut off after a day. The board removes them when it
+       starts and every six hours; only its own files, never a link.
+SEC-9. The board's server listens on 127.0.0.1 only. It answers only a request whose Host is `127.0.0.1:PORT` or
+       `localhost:PORT` (no DNS rebinding); a POST also needs the token the page holds (no cross-site requests), kept
+       in the data directory (SEC-7). It sends no CORS header, so no other site's page can read its answers, and every
+       answer is `no-store`.
+SEC-10. The board runs no shell: every command is a list of arguments. A string from a session or a source that goes
+        into a terminal is quoted for its language (AppleScript) or sent as plain keys (tmux `send-keys -l`).
+SEC-11. The board itself writes to a source only to approve a build or answer its input, and only on the user's click,
+        which names what it lets go on first (CI-10). It starts, re-runs and cancels no build, and sends, moves or
+        deletes no mail or message: what a session does is the session's, under the user's eyes.
+SEC-12. The repository holds no secrets, in its history either: gitleaks checks every pull request and, weekly, the
+        whole history. The recordings hold only made-up people and local hosts (DEMO-12). Local files (`.env` files,
+        keys, a board config copied into the clone, editors' files, virtual environments, logs) are in `.gitignore`,
+        and no committed file is.
+SEC-13. The privacy text (README, the guide) names every call to the model, when it runs and what it sends (SEC-2,
+        SEC-3), and what the local server gives and to whom (SEC-9, SEC-14).
+SEC-14. What the board does not protect against: a computer used by several people; another program on the computer,
+        which can read the server's GET answers (the Host check stops web pages, not programs), and, running as the
+        user, the data directory; the model provider's own handling of what it is sent; a source that is itself
+        compromised.
+SEC-16. Every call the board makes to the model in the background (the recaps, the close note, the Radar's check,
+       the lists' queries, the hand-off's fork) runs with --setting-sources "": none of the user's or the project's
+       settings, so a project's hooks, its CLAUDE.md and the plugins do not run or read in it. The hand-off forks the
+       session's conversation, which holds what it needs; the folder it runs in only finds that conversation (#246).
+SEC-15. A call to the model that fails is not repeated at once (#240). The board's own calls (the recaps, the Radar's
+        check) wait while the model can't answer: after the usage limit, until the time claude names for its reset, or
+        30 minutes when it names none; after a login error, 15 minutes; with no `claude`, an hour; after another error
+        (the network, a bad answer), a pause that grows: 1, 2, 5, 10, then 30 minutes. Meanwhile the rules decide on
+        the Radar and the recaps stay as they were; nothing is queued for later in bulk. A bar above the Radar says it
+        for the limit, the login and a missing `claude` (not for a passing error): what is paused, until when, with
+        Retry, which lets the board ask at once. A call on the user's click (the closing note, a handoff, a list's
+        queries) is never held, and when it answers, the board's own calls go on at once.
+
+## Speed
+
+The board is for many sessions at once: twenty live sessions are a normal load, not a big one (#248).
+
+SPD-1. The board does not ask the system about the live sessions' processes once per session and per reader: one `ps`
+       gives all of them, and what it gave serves every reader for two seconds (the board, the Radar's parts, the
+       colors of a new session, the background threads); a session it has not seen yet asks again. The state the page
+       asks for every few seconds takes under 100 ms with 20 live sessions on the demo (#241).
+SPD-2. Where a local repository's `origin` points is asked of git once and kept on disk by the mtime of the
+       repository's git config (a changed remote asks again). After the start the board finds them for the session
+       folders, the projects and the roots' clones in the background, so a click that looks for a clone or where to
+       clone one does not wait for git (#242).
+SPD-3. A click answers at once: the new-session dialog of an issue opens before the server answers, with what the
+       list already knows (the key, the summary) and "Finding where to work on it…" in place of the folders; the rest
+       fills in when it comes, and what the user typed meanwhile stays. Create is off until then. Create takes the
+       issue and the folders as the dialog showed them (kept five minutes), not asking Jira and the repositories again
+       (#242).
+SPD-4. What a long operation is doing is said as text, with a spinner, never on a button: a button keeps its own
+       label, and while it can't be pressed it looks so (#242).
+SPD-5. A long operation does not hold its dialog (#243): Create (an issue's session) and Clone close their dialog as
+       soon as they are pressed, and the coming session's card shows the steps (reading the issue, cloning, fetching,
+       the worktree, the terminal) and the seconds; the user works on meanwhile. One that fails says why on its card,
+       with Retry: it does the same again (a clone: its dialog comes back with the folder given). Git: no fetch right
+       after a fresh clone, none when the branch already has a worktree, one fetch at a time per repository, and one
+       done in the last minute serves.
+SPD-6. The page asks the server for the board's state one request at a time: a refresh asked while one runs is
+       folded into one more after it, never a pile of them, and an older answer never lands after a newer one. The
+       pace follows the board: every second while an operation runs (SPD-5), every 3 seconds while Claude works,
+       every 6 when every session waits, every 30 in a background tab; a tab that comes back refreshes at once. The
+       other sources (PRs, mail, lists, the calendar, the archive, the version) poll five times slower in a background
+       tab. Folding or opening a card draws the sessions (or the archive card) again, not the Radar; each session's
+       PRs, mails and list items are found in one pass over the sources, not one pass per card (#244).
+
 ## Demo
 
 DEMO-1. `bin/demo.py` runs the board on a made-up world, beside the user's board and apart from it: its own data
         directory, its own Claude home (`MYCENTER_CLAUDE_HOME`), its own port (7790 by default). The user's board,
         sessions and sources are not touched.
-DEMO-2. The world comes from one scenario file, `demo/scenario.json`: the sessions, live and closed, with their
+DEMO-2. The world comes from one scenario file, `demo/scenario.json` (`--live N` keeps only its first N live sessions
+        open, the rest closed: the board with few sessions): the sessions, live and closed, with their
         conversations, branches, pull requests and recaps; times are relative to now, so the world always looks fresh.
         Its people, companies, issues and repositories are made up.
-DEMO-3. A live session of the demo is a stand-in process with no terminal: the board sees it live, and nothing the
-        board does to it (go to it, type into it) reaches a tab of the user's.
+DEMO-3. A live session of the demo is a stand-in process whose terminal is a pseudo-terminal of the demo's own: the
+        board sees it live as a terminal session, and nothing the board does to it (go to it, type into it) reaches a
+        tab of the user's. The demo's terminal driver takes what the board types: a prompt goes to the session's
+        history and the session works on it (so a task handed over from the Radar is taken), /rename names it.
 DEMO-4. The demo asks no model: the recaps come from the scenario, made fresh, and the Radar's check is off. Its
         stand-in for `claude -p` makes the note on closing a session (S-17) from the recaps the board sends, and gives
         no answer to any other call.
@@ -1182,6 +1632,9 @@ DEMO-6. The demo's sources are one stdlib server of its own, on the port after t
         Server and an iCal calendar from the scenario's "jira", "bitbucket" and "calendar", in the shapes the board
         reads from the real systems, with the world's times fixed when it starts. The sessions' pull request links
         point at it. So the Radar has its events (a question, a new task, a review, a meeting) and the "In work" tail.
+        It also plays Gitea from the scenario's "gitea": two pull requests no session works on (mine with changes asked
+        on a line, and one my review is asked in), so they are on the Radar's top; and Gitea Actions in the back
+        office's repository, where my session's branch has failed tests.
 DEMO-7. The demo reaches no real system: every source in its config is its own server's or its own tool's, never the
         user's `gh` (it reads the user's own GitHub) nor `teamcity`; the Radar's model check is off.
 DEMO-9. The demo's server also plays Exchange Web Services: the inbox (people's mail to me and to the team, a robot's
@@ -1198,12 +1651,35 @@ DEMO-8. The demo plays GitHub and TeamCity with stand-ins for their command line
         scenario's "github" and "teamcity". The live sessions work in folders of the demo's world (`~/.mycenter-demo`
         by default) that are git folders with an origin only, so the board finds their pull requests and build chains
         by the branch.
+DEMO-12. The demo answers as the real systems do, and that is checked, not believed. For each request the board
+        makes to a CI there is a real answer recorded in `tests/recorded/<system>/` (by `bin/record.py`, from the
+        system run in a container or a sandbox, never from a work server: the repository is public); the board's parser
+        is tested on the recordings, and the demo's stand-in's answer to the same request has only fields the recording
+        has, of the same types, with states the recording has. A recording holds no name, mail or host of a real
+        person or organization. The unit tests read the recordings only; recording again runs by hand, weekly and
+        before a release, apart from the checks of a pull request, and a difference fails that run, not a merge.
+        GitHub Actions are recorded in a sandbox repository of the author's (its owner recorded as "you") and only by
+        hand: the workflow's token cannot push, dispatch or approve there.
+DEMO-13. The demo's world has Codex in it (CX-1): threads of Codex's desktop app from the scenario ("codex"), their
+        rollouts in the world's Codex home, and a stand-in `codex app-server` that lists them in the shape a real one's
+        thread/list has (recorded, CX-22) and names them (thread/name/set), and a stand-in `codex queue` that starts a
+        turn in the thread's history (CX-8); Codex is on in its config.
+DEMO-14. The README's GIF tells one story on the demo board and is recorded by a script, never by hand
+        (`node bin/tour.mjs`: the demo, headless Chrome, a drawn cursor, captions, ffmpeg): sessions of both agents at
+        work, one waiting for the user, a question coming in on the Radar, handed over to the session that works on
+        its issue, which takes it. It is recorded again before each release, so it shows the board as it is.
 
 ## Gaps
 
 Where sources differ today; each is a candidate for the next piece of work.
 
-G1–G40 are closed: the code does what the rules say. A new gap gets a row here:
+G1–G40, G42 (the security rules, epic #207) and G45 (a source's text in the new-session dialog, SRC-12) are closed: the code does what the rules say. A new gap gets a row here:
 
 | # | Rule | Gap |
 |---|------|-----|
+| G41 | CI-14 | TeamCity builds, GitHub Actions runs, GitLab CI pipelines, Jenkins builds and pull requests' checks (GitLab merge requests' too) are objects (CI-1..CI-13: `sources/ci`, `rules/builds.py`, the feed `builds`, approving from the row, playing a GitLab manual job, Fix it); GitHub reads only the default branch as shared (no `shared_branches` yet); Bitbucket's requests are recorded on the 8.19 LTS (#188; Bitbucket 10+ refuses Basic authentication: #226); still to do: the cards' chains as builds (CI-14) |
+| G43 | TEAMS-6, TEAMS-7 | Teams: the sign-in, its tokens and Check are done (TEAMS-1..5, #253); the chats and channels on the Radar, and sending (TEAMS-6) come next; the Claude account check (TEAMS-7) is SRC-12's rule for Teams |
+| G46 | CX-2, CX-22 | Codex's live statuses (its daemon's `active` with waiting for an approval or an answer) are tested only against a stand-in: the contract test runs without a daemon (it never starts one), and nothing records the daemon's answers |
+| G47 | CX-12, CX-22 | The board's plugin inside a real Codex: its hooks, their trust after a plugin update, and its MCP server under Codex's shared app-server are tested against stand-ins only; open until checked in a real Codex with the plugin installed |
+| G48 | AG-6, CX-9 | Codex sessions in iTerm2, Terminal and tmux are tested up to the driver's call (the command line it gets), not in a real terminal |
+| G44 | AG-1, AG-3 | The agent layer (#261): the page still decides its menus by `tty` and `host`; it moves onto the sessions' `caps` when a second agent comes (#247). The archive and the transcript index are Claude's: a closed session goes to the default agent; each provider gets its own index then. |

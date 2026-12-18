@@ -120,6 +120,14 @@ class PrThread(Adapter):
     def waits(self, words, ctx):
         tr = turn.Rules(bots=[r"\bbot\b"])
         who = lambda w: "ci-bot" if w == "bot" else w
+        if self.src == "GL":  # a discussion on a line, and the comments that start none: the same answer
+            notes = [{"author": {"username": who(w)}, "body": t, "created_at": f"2026-12-03T08:00:{i:02d}Z", "system": False,
+                      "resolvable": True, "resolved": False} for i, (w, t) in enumerate(words)]
+            with mock.patch.object(prs, "rules", lambda: {}):
+                thread = bool(prs._gl_threads([{"individual_note": False, "notes": notes}], "me", tr))
+                talk = bool(prs._gl_threads([{"individual_note": True, "notes": [n]} for n in notes], "me", tr))
+            assert thread == talk, (words, thread, talk)
+            return thread
         if self.src == "GH":
             nodes = [{"author": {"login": who(w)}, "body": t} for w, t in words]
             with mock.patch.object(prs, "_summary_rx", lambda: None):
@@ -133,7 +141,8 @@ class PrThread(Adapter):
 
 
 ADAPTERS = {"GitHub issue": GitHubIssue(), "Jira comment": JiraComment(), "Slack": SlackThread(), "Linear": LinearComment(),
-            "Bitbucket PR": PrThread("BB"), "GitHub PR": PrThread("GH")}
+            "Bitbucket PR": PrThread("BB"), "GitHub PR": PrThread("GH"),
+            "GitLab MR": PrThread("GL")}
 
 
 class Conformance(unittest.TestCase):
@@ -185,6 +194,25 @@ class AnsweredByMyReview(unittest.TestCase):
     def test_bitbucket(self):
         self.assertEqual(self.bb(reply_at=2, review_at=3), [])
         self.assertEqual(len(self.bb(reply_at=4, review_at=3)), 1)
+
+
+class AnsweredByMyReviewGitLab(unittest.TestCase):
+    """PR-7 on GitLab: my verdict is a note of the merge request ("approved this merge request")."""
+
+    def gl(self, reply_at, review_at):
+        iso = lambda h: f"2026-12-03T{h:02d}:00:00Z"
+        d = [{"individual_note": False, "notes": [
+            {"author": {"username": "me"}, "body": "Why not UTF-8?", "created_at": iso(8), "system": False, "resolvable": True},
+            {"author": {"username": "ann"}, "body": "Declined by design.", "created_at": iso(reply_at), "system": False, "resolvable": True}]},
+             {"individual_note": True, "notes": [{"author": {"username": "me"}, "body": "approved this merge request",
+                                                  "created_at": iso(review_at), "system": True}]}]
+        verdicts, head_at = prs._gl_verdicts(d)
+        with mock.patch.object(prs, "rules", lambda: {}):
+            return prs._gl_threads(d, "me", AnsweredByMyReview.TR, reviewer=True, reviewed_at=verdicts["me"][1], head_at=head_at)
+
+    def test_gitlab(self):
+        self.assertEqual(self.gl(reply_at=9, review_at=10), [])
+        self.assertEqual(len(self.gl(reply_at=11, review_at=10)), 1)
 
 
 class CameToMe(unittest.TestCase):
@@ -273,3 +301,19 @@ class BitbucketNews(unittest.TestCase):
         self.assertEqual((calls, got[0]["updated"]), ([], 2_000))
         got, calls = self.collect(later, 10_000 + prs.BB_REREAD + 1)
         self.assertEqual((len(calls), got[0]["updated"]), (1, 9_000))
+
+
+class BitbucketConflict(unittest.TestCase):
+    """PR-1, the platform decides: Bitbucket 8.19's dashboard says nothing of a conflict (no mergeResult); its /merge
+    does ("conflicted"), and the pull request then waits for me (recorded: tests/recorded/bitbucket)."""
+
+    def test_a_conflict_comes_from_the_merge_read(self):
+        pr = {"key": "bb:P/r#1", "project": "P", "repo": "r", "id": 1, "updated": 1, "head": "a", "checks": "none", "reviewers": []}
+        m = {"canMerge": False, "conflicted": True, "outcome": "CONFLICTED", "vetoes": []}
+        prs._merge_cache.clear()
+        with mock.patch.object(connections.bitbucket, "get", lambda path, timeout=30, conf=None: m):
+            can, blockers = prs._bb_merge(pr)
+        self.assertEqual((can, blockers), (False, [{"kind": "conflict"}]))
+        full = dict(pr, src="BB", draft=False, conflict=False, tasks=0, threads=[], title="", branch="b", author="me",
+                    can_merge=can, blockers=blockers, decision=None)
+        self.assertIn("conflict", [r["code"] for r in turn.my_pr(full, "me")[1]])

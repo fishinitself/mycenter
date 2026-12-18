@@ -26,7 +26,7 @@ class Due(unittest.TestCase):
 
 
 class Tail(unittest.TestCase):
-    """REC-2: the model reads my prompts, the session's texts and what its tools did in its own words: no commands, no
+    """REC-2, SEC-3: the model reads my prompts, the session's texts and what its tools did in its own words: no commands, no
     results, no side chains."""
     def read(self, recs):
         with tempfile.NamedTemporaryFile("w", suffix=".jsonl", delete=False) as f:
@@ -65,6 +65,8 @@ class Feed(unittest.TestCase):
         self.saved = (dict(recaps._cache), list(recaps._feed), dict(recaps._pending))
         recaps._cache.clear(); recaps._feed.clear(); recaps._pending.clear()
         recaps._state["loaded"] = True
+        from mycenter.services import modelgate
+        modelgate.ok()  # SEC-15: no pause left by another test
 
     def tearDown(self):
         for x, v in zip((recaps._cache, recaps._feed, recaps._pending), self.saved):
@@ -172,6 +174,8 @@ class CloseNote(unittest.TestCase):
         self.saved = (dict(recaps._cache), list(recaps._feed), dict(recaps._pending))
         recaps._cache.clear(); recaps._feed.clear(); recaps._pending.clear()
         recaps._state["loaded"] = True
+        from mycenter.services import modelgate
+        modelgate.ok()  # SEC-15: no pause left by another test
 
     def tearDown(self):
         for x, v in zip((recaps._cache, recaps._feed, recaps._pending), self.saved):
@@ -184,7 +188,7 @@ class CloseNote(unittest.TestCase):
             return answer or json.dumps({"task": "Review PR 224", "done": ["Reviewed and approved", "Re-reviewed 6428f44, approved again"], "left": "Nothing"}), 0.001
         s = {"entry": {"id": "a", "last_text_ts": "t2", "last_prompt": "go", "first_prompt": "review PR 224"}, "name": "Board"}
         cfg = cfg or {"language": "ru", "radar": {"recaps": True, "model": "haiku"}}
-        with mock.patch.object(recaps, "tail", lambda p, chars=0: "User: go"), mock.patch.object(recaps.config, "get", return_value=cfg):
+        with mock.patch.object(recaps.tails, "claude", lambda p, chars=0: "User: go"), mock.patch.object(recaps.config, "get", return_value=cfg):
             return recaps.for_close(s, "path", ask if ask_too else None), calls
 
     def test_the_whole_session(self):
@@ -216,7 +220,8 @@ class CloseNote(unittest.TestCase):
         def claude_ask(text, model, timeout, own_settings=True, purpose=None):
             seen["purpose"] = purpose
             return json.dumps({"task": "T", "done": ["D"], "left": "L"}), 0.0
-        with mock.patch.object(recaps.connections.claude, "ask", claude_ask):
+        from mycenter.services import connections
+        with mock.patch.object(connections.claude, "ask", claude_ask):
             self.note(ask_too=False)
         self.assertEqual(seen.get("purpose"), "close_note")
 

@@ -1,0 +1,8 @@
+{
+ "system": "jenkins",
+ "version": "2.580.3",
+ "use": "approve",
+ "request": "{build}input/%7Binput%7D/proceedEmpty",
+ "answer": "",
+ "note": "{build}: the default branch's build at its input; {failed}: the failed branch's build"
+}

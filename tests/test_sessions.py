@@ -258,13 +258,13 @@ class Handoff(unittest.TestCase):
         from unittest import mock
         from mycenter.services import connections
         from mycenter.sessions import handoff
-        cmd = connections.claude.args(handoff.prompt("ABC-1", "ru"), handoff.model(), fork_of="abc")
-        for flag in ("--resume", "--fork-session", "--no-session-persistence", "--tools"):
+        cmd = connections.claude.args(handoff.model(), fork_of="abc")
+        for flag in ("--resume", "--fork-session", "--no-session-persistence", "--tools", "--strict-mcp-config"):
             self.assertIn(flag, cmd)
         self.assertEqual(cmd[cmd.index("--resume") + 1], "abc")
         self.assertEqual(cmd[cmd.index("--tools") + 1], "")  # no tools: it only writes
         self.assertEqual(cmd[cmd.index("--model") + 1], "haiku")
-        self.assertIn("Russian", cmd[-1])
+        self.assertIn("Russian", handoff.prompt("ABC-1", "ru"))
         # what the handoff really asks for: a fork of this session, run in its directory
         handoff._jobs[("abc", "ABC-1")] = {"state": "running"}
         with mock.patch.object(connections.claude, "ask", return_value=("the handoff", 0.0)) as ask:
@@ -394,7 +394,7 @@ class Places(_PlacesBase):
         proj = self.repo("svc2")
         live = [{"entry": {"cwd": proj}}]
         with mock.patch.object(repos, "suggest_workspace", return_value={"clone": proj, "source": "pr", "pr": "u", "branch": "ABC-5"}), \
-             mock.patch.object(repos.core, "live_sessions", return_value=live):
+             mock.patch.object(core, "live_sessions", return_value=live):
             w = repos.where({"key": "ABC-5"})
             self.assertEqual((w["project"], w["source"], w["busy"], w["repo"], w["mode"]), (proj, "pr", 1, "svc2", "place"))
             self.assertEqual((w["place"], w["place_exists"]), (os.path.join(self.root, "ABC-5"), False))
@@ -687,3 +687,139 @@ class Handover(unittest.TestCase):
         self.assertFalse(handover(e(1, 400000), now, cfg))
         self.assertTrue(handover(e(1, 100000, "claude-small-1"), now, cfg))  # the model's own window
         self.assertFalse(handover(e(30), now, {**cfg, "handover_days": 0}))  # 0: age does not count
+
+
+class OnePs(unittest.TestCase):
+    """SPD-1 (#241): one ps for all the live sessions, shared by every reader for a short time."""
+
+    def setUp(self):
+        core._procs_kept.update(at=0.0, rows={})
+
+    def test_twenty_sessions_one_ps(self):
+        reg = tempfile.mkdtemp()
+        os.makedirs(os.path.join(reg, "sessions"))
+        pids = list(range(5001, 5021))
+        for pid in pids:
+            with open(os.path.join(reg, "sessions", f"{pid}.json"), "w") as f:
+                json.dump({"pid": pid, "sessionId": f"s{pid}", "kind": "interactive", "cwd": "/w"}, f)
+        calls = []
+        def run(cmd, **kw):
+            calls.append(cmd)
+            asked = [int(p) for p in cmd[cmd.index("-p") + 1].split(",")]
+            return mock.Mock(stdout="".join(f"{p} ttys{p % 100:03d} 1\n" for p in asked))
+        idx = mock.Mock(find_path=lambda sid: None)
+        try:
+            with mock.patch.object(core, "CLAUDE", reg), mock.patch.object(core, "alive", lambda pid: True), \
+                    mock.patch.object(core.subprocess, "run", run):
+                for _ in range(3):  # the board, then the Radar's parts, in one refresh
+                    live = core.live_sessions(idx)
+                self.assertEqual(len(live), 20)
+                self.assertEqual(len(calls), 1)  # main: 60 (one per session, per reader)
+                self.assertEqual(sorted(s["tty"] for s in live)[0], "/dev/ttys001")
+                with open(os.path.join(reg, "sessions", "5099.json"), "w") as f:  # a new session: asked again
+                    json.dump({"pid": 5099, "sessionId": "new", "kind": "interactive", "cwd": "/w"}, f)
+                self.assertEqual(len(core.live_sessions(idx)), 21)
+                self.assertEqual(len(calls), 2)
+                core._procs_kept["at"] -= core.PROC_TTL  # two seconds later: asked again
+                core.live_sessions(idx)
+                self.assertEqual(len(calls), 3)
+        finally:
+            shutil.rmtree(reg)
+class KeptRemotes(unittest.TestCase):
+    """SPD-2 (#242): a repository's origin is asked of git once and kept on disk by its git config's mtime."""
+
+    def test_kept_across_restarts_until_the_config_changes(self):
+        from mycenter.sessions import links
+        repo = tempfile.mkdtemp()
+        os.makedirs(os.path.join(repo, ".git"))
+        cfg = os.path.join(repo, ".git", "config")
+        open(cfg, "w").close()
+        calls = []
+        def run(cmd, timeout=20, env=None):
+            calls.append(cmd)
+            return "git@github.com:acme/runbooks.git\n"
+        store = os.path.join(tempfile.mkdtemp(), "remotes.json")
+        fresh = {"loaded": False, "map": {}, "dirty": False}
+        try:
+            with mock.patch.object(links, "_run", run), mock.patch.object(links, "REMOTES", store), \
+                    mock.patch.dict(links._urls, fresh), mock.patch.dict(links._remote, {}, clear=True):
+                self.assertEqual(links.repo_of(repo)["repo"], "runbooks")
+                links.save_remotes()
+                self.assertEqual(len(calls), 1)
+                links._remote.clear(); links._urls.update(loaded=False, map={})  # a restart: only the file is left
+                self.assertEqual(links.repo_of(repo)["owner"], "acme")
+                self.assertEqual(len(calls), 1)  # main: git again
+                os.utime(cfg, (1, 1))  # the remote changed
+                links._remote.clear()
+                links.repo_of(repo)
+                self.assertEqual(len(calls), 2)
+        finally:
+            shutil.rmtree(repo)
+
+
+class KeptIssue(unittest.TestCase):
+    """SPD-3 (#242): Create takes the issue and its folders as the dialog showed them."""
+
+    def test_create_does_not_ask_again(self):
+        from mycenter.board import repos
+        got = []
+        issue = {"key": "PAY-1", "summary": "x"}
+        with mock.patch.dict(repos._kept, {}, clear=True), \
+                mock.patch.object(repos.actions, "jira_issue", lambda k: got.append(k) or issue), \
+                mock.patch.object(repos, "where", lambda i: got.append("where") or {"project": "/w"}):
+            repos.issue_where("PAY-1", fresh=True)  # the dialog
+            self.assertEqual(repos.issue_where("pay-1"), (issue, {"project": "/w"}))  # Create
+            self.assertEqual(got, ["PAY-1", "where"])
+            repos._kept["PAY-1"] = (time.time() - repos.KEEP_ISSUE - 1,) + repos._kept["PAY-1"][1:]
+            repos.issue_where("PAY-1")  # an old one: asked again
+            self.assertEqual(len(got), 4)
+
+
+class Fetches(unittest.TestCase):
+    """SPD-5 (#243): fewer git fetches: none after a fresh clone, none for a branch with a worktree, one at a time per
+    repository, one in the last minute serves."""
+
+    def setUp(self):
+        from mycenter.sessions import workspace
+        self.ws = workspace
+        workspace._fetched.clear()
+        self.calls = []
+        def git(clone, *args, timeout=30):
+            self.calls.append(args[0])
+            if args[0] == "fetch":
+                time.sleep(0.2)
+            return 0, "", ""
+        self.p = [mock.patch.object(workspace, "_git", git), mock.patch.object(workspace, "settings", lambda: {"fetch": True}),
+                  mock.patch.object(workspace, "_worktrees", lambda c: {"feature/x": "/w/elsewhere"}),
+                  mock.patch.object(workspace, "_default_ref", lambda c: "origin/main")]
+        for x in self.p:
+            x.start()
+
+    def tearDown(self):
+        for x in self.p:
+            x.stop()
+        self.ws._fetched.clear()
+
+    def test_fetches(self):
+        import threading
+        root = tempfile.mkdtemp()
+        try:
+            self.assertEqual(self.ws.ensure_worktree(root, os.path.join(root, "a"), "PAY-1", branch="feature/x"), "/w/elsewhere")
+            self.assertEqual(self.calls.count("fetch"), 0)  # the branch has a worktree: no fetch (main: one)
+            ts = [threading.Thread(target=self.ws.fetch_origin, args=(root,)) for _ in range(3)]
+            for t in ts:
+                t.start()
+            for t in ts:
+                t.join()
+            self.assertEqual(self.calls.count("fetch"), 1)  # three askers at once: one fetch
+            self.ws.ensure_worktree(root, os.path.join(root, "b"), "PAY-2")
+            self.assertEqual(self.calls.count("fetch"), 1)  # a minute has not passed
+            other = tempfile.mkdtemp()
+            self.ws.fetched(other)  # just cloned
+            self.ws.ensure_worktree(other, os.path.join(other, "c"), "PAY-3")
+            self.assertEqual(self.calls.count("fetch"), 1)
+            self.ws._fetched[os.path.realpath(root)] -= self.ws.FETCH_FRESH
+            self.ws.fetch_origin(root)
+            self.assertEqual(self.calls.count("fetch"), 2)
+        finally:
+            shutil.rmtree(root)

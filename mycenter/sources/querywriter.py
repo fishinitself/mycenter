@@ -6,7 +6,7 @@ page fills the empty fields with the result (nothing is saved)."""
 import json, re, subprocess, threading, time, uuid
 
 from ..settings import config as cfgmod
-from ..services import connections
+from ..services import connections, modelgate
 from . import lists
 
 TIMEOUT = 150
@@ -18,6 +18,9 @@ SYNTAX = {
               "repo:, is:issue, is:pr, is:open, label:, in:title,body.",
     "slack": "Slack search, as in the search box: words or \"exact phrases\", in:#channel, from:@person, during:, after:.",
     "linear": "Plain words: Linear's text search over the issues (no qualifiers).",
+    "gitlab": "GitLab's own API filters as a query string: project=group/name or group=group (none: every project), "
+              "type=merge_requests for merge requests (else issues), labels=a,b, search=words, state=opened (the default), "
+              "assignee_username=, author_username=, reviewer_username=, target_branch=, joined with &.",
 }
 _jobs: dict = {}
 _lock = threading.Lock()
@@ -43,12 +46,15 @@ def connected():
             out["linear"] = True
     except Exception:
         pass
+    if cfgmod.sources("gitlab"):
+        out["gitlab"] = [connections.gitlab.base(c) for c in cfgmod.sources("gitlab")]
     return out
 
 
 def _ask(text, model):
     # no settings sources: none of the user's CLAUDE.md, memory or plugins is needed to write queries (and it costs ~10x less)
-    answer, cost = connections.claude.ask(text, model, TIMEOUT, own_settings=False, purpose="lists")
+    helper = connections.shared_helper()  # CX-13: the helper setting's; a list's description holds no Teams text
+    answer, cost = modelgate.call(helper.ask, text, model, TIMEOUT, own_settings=False, purpose="lists", gate=helper.name)
     m = re.search(r"\{.*\}", answer, re.S)  # the answer is JSON, maybe inside a code fence
     if not m:
         raise RuntimeError("the answer is not JSON")

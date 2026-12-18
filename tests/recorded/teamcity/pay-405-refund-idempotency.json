@@ -1,0 +1,27 @@
+{
+ "system": "teamcity",
+ "version": "2026.3 (build 268273)",
+ "use": "chains",
+ "request": "/app/rest/builds?locator=branch:(name:PAY-405-refund-idempotency),defaultFilter:false,count:300&fields=build(id,number,status,state,buildTypeId,webUrl,composite,buildType(name,projectName),snapshot-dependencies(build(id)))",
+ "answer": {
+  "build": [
+   {
+    "id": 10,
+    "buildTypeId": "Acme_Payments_10CompileUT",
+    "number": "3",
+    "status": "FAILURE",
+    "state": "finished",
+    "composite": false,
+    "webUrl": "http://localhost:8111/buildConfiguration/Acme_Payments_10CompileUT/10",
+    "buildType": {
+     "name": "[1.0] Compile & UT",
+     "projectName": "Acme / Payments"
+    },
+    "snapshot-dependencies": {
+     "build": []
+    }
+   }
+  ]
+ },
+ "branch": "PAY-405-refund-idempotency"
+}

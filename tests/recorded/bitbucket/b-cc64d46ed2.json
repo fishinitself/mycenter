@@ -1,0 +1,21 @@
+{
+ "system": "bitbucket",
+ "request": "/rest/build-status/1.0/commits/6e2f24884eb3e0a5caaf984d5943fbe8db6ea087?limit=50",
+ "answer": {
+  "size": 1,
+  "limit": 50,
+  "isLastPage": true,
+  "values": [
+   {
+    "state": "INPROGRESS",
+    "key": "build",
+    "name": "Acme / Payments / Build",
+    "url": "http://localhost:7990/build/1",
+    "description": null,
+    "dateAdded": 1797327434041
+   }
+  ],
+  "start": 0
+ },
+ "version": "8.19.28"
+}

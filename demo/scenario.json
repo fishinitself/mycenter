@@ -329,7 +329,7 @@
     },
     {
      "at": "-2d1h",
-     "claude": "Short version: event sourcing gives us an audit trail for free and makes OPS-77-style reconciliation a replay, but every report becomes a projection to keep up to date. A middle way: keep the tables, add an append-only journal of ledger events. I wrote the trade-offs in docs/spikes/event-ledger.md."
+     "claude": "Short version: event sourcing gives us an audit trail for free and makes OPS-77-style reconciliation a replay, but every report becomes a projection to keep up to date. A middle way: keep the tables, add an append-only journal of ledger events. I wrote the trade-offs in docs/spikes/event-ledger.md.\n\nWhat it would take, in order:\n\n1. An append-only journal next to the tables.\n   - every posting writes one event;\n   - the tables stay the truth for now.\n2. Rebuild one report from the journal, settlements first.\n3. Only then decide whether the tables go."
     }
    ],
    "recap": {
@@ -507,6 +507,36 @@
     {
      "at": "-1h10m",
      "you": "OPS-81: page us when gateway timeouts pass 2% for 5 minutes. Use the new payment_gateway_timeouts_total metric. Same style as the alerts from OPS-70."
+    },
+    {
+     "at": "-1h04m",
+     "claude": "Reading the OPS-70 alerts to follow their style: rate over a window, a warning tier below the page.",
+     "tools": [
+      [
+       "Read",
+       "alerts/payments.yml"
+      ]
+     ]
+    },
+    {
+     "at": "-55m",
+     "claude": "The metric `payment_gateway_timeouts_total` is a counter per gateway: the rule divides it by all gateway calls.",
+     "tools": [
+      [
+       "Grep",
+       "payment_gateway_timeouts_total"
+      ]
+     ]
+    },
+    {
+     "at": "-42m",
+     "claude": "Drafted the rule; the test for the 1% warning fails on a rounding of the rate, fixing it.",
+     "tools": [
+      [
+       "Bash",
+       "make test-alerts"
+      ]
+     ]
     },
     {
      "at": "-30m",
@@ -3774,7 +3804,13 @@
       "at": "-2h"
      }
     ],
-    "comments": []
+    "comments": [],
+    "other_checks": [
+     {
+      "name": "Build",
+      "conclusion": "FAILURE"
+     }
+    ]
    }
   ]
  },
@@ -3784,7 +3820,8 @@
    "PAY-412-gateway-retries": [
     {
      "name": "[1.0] Compile & UT",
-     "status": "SUCCESS"
+     "status": "SUCCESS",
+     "author": "you"
     },
     {
      "name": "[2.0] Integration tests",
@@ -3830,10 +3867,46 @@
    "PAY-405-refund-idempotency": [
     {
      "name": "[1.0] Compile & UT",
-     "status": "FAILURE"
+     "status": "FAILURE",
+     "by": "you",
+     "author": "you"
+    }
+   ],
+   "main": [
+    {
+     "name": "[1.0] Compile & UT",
+     "status": "FAILURE",
+     "author": "you",
+     "prev": "SUCCESS"
+    },
+    {
+     "name": "[1.0] Build",
+     "status": "SUCCESS",
+     "author": "you",
+     "prev": "SUCCESS"
+    },
+    {
+     "name": "[2.0] Migration check",
+     "status": "FAILURE",
+     "author": "you",
+     "prev": "FAILURE",
+     "deps": [
+      1
+     ]
+    }
+   ],
+   "release-3.2": [
+    {
+     "name": "[3.0] Deploy to staging",
+     "state": "queued",
+     "by": "maya",
+     "approve": [
+      "you"
+     ]
     }
    ]
-  }
+  },
+  "default": "main"
  },
  "repos": {
   "payments-api": "{bitbucket}/scm/pay/payments-api.git",
@@ -3841,8 +3914,8 @@
   "handbook": "{bitbucket}/scm/doc/handbook.git",
   "mobile-app": "https://github.com/acme/mobile-app.git",
   "payments-sdk": "https://github.com/acme/payments-sdk.git",
-  "back-office": "{bitbucket}/scm/pay/back-office.git",
-  "infra": "{bitbucket}/scm/ops/infra.git"
+  "back-office": "{gitea}/acme/back-office.git",
+  "infra": "{gitlab}/acme/platform/infra.git"
  },
  "mail": [
   {
@@ -3975,5 +4048,115 @@
     "updated": "-2d"
    }
   ]
- }
+ },
+ "actions": {
+  "repo": "acme/payments-sdk",
+  "default": "main",
+  "runs": {
+   "main": [
+    {
+     "workflow": "build.yml",
+     "name": "Build",
+     "conclusion": "success",
+     "by": "you",
+     "author": "you",
+     "prev": "success"
+    },
+    {
+     "workflow": "deploy.yml",
+     "name": "Deploy to staging",
+     "status": "waiting",
+     "by": "you",
+     "author": "you",
+     "environment": "staging",
+     "approve": [
+      "you"
+     ]
+    }
+   ],
+   "release-3.2": [
+    {
+     "workflow": "build.yml",
+     "name": "Build",
+     "conclusion": "failure",
+     "by": "you",
+     "author": "you"
+    }
+   ]
+  }
+ },
+  "gitlab": {
+    "project": "acme/platform/infra",
+    "default": "main",
+    "access": 30,
+    "issues": [
+      {"iid": 12, "title": "Gateway timeout alert fired twice overnight", "labels": ["incident", "severity::2"], "author": "maya",
+       "created": "-20h", "updated": "-2h", "notes": 3},
+      {"iid": 14, "title": "Ledger reconciliation job ran out of memory", "labels": ["incident", "severity::3"], "author": "tomas",
+       "created": "-3d", "updated": "-1d", "notes": 1},
+      {"iid": 15, "title": "Rotate the gateway API keys", "labels": ["chore"], "author": "leo", "created": "-5d", "updated": "-4d", "notes": 0}
+    ],
+    "mrs": [
+      {"iid": 3, "title": "OPS-81 Page us when gateway timeouts pass 5 minutes", "branch": "OPS-81-timeout-alert", "author": "you",
+       "reviewers": ["maya"], "created": "-5h", "updated": "-40m", "status": "ci_must_pass",
+       "threads": [{"who": "maya", "at": "-40m", "line": true, "text": "Should the timeout be 5 minutes in every region, or only in eu-west?"}]}
+    ],
+    "pipelines": {
+      "main": [
+        {"status": "manual", "by": "you", "prev": "success", "manual": [{"name": "deploy-production", "stage": "deploy"}]}
+      ],
+      "OPS-81-timeout-alert": [
+        {"status": "failed", "by": "you", "failed": [{"name": "terraform-plan", "stage": "test",
+          "tests": [{"name": "alert_timeout_is_5m", "class": "alerts.test_rules", "output": "expected 300, got 30"}],
+          "log": ["$ make test", "alerts/test_rules.py::alert_timeout_is_5m FAILED", "1 failed, 12 passed in 2.31s"]}]}
+      ]
+    }
+  },
+  "jenkins": {
+    "jobs": {
+      "payments/ledger-service": {
+        "multibranch": true,
+        "branches": {
+          "LED-31-partition": [
+            {"result": "UNSTABLE", "by": "you", "author": "you@acme.example",
+             "stages": [["Build", "SUCCESS"], ["Test", "UNSTABLE"]],
+             "tests": [{"class": "ledger.PartitionTest", "name": "settlementsSplitByMonth", "error": "expected 12 partitions, got 11"}],
+             "log": ["[Pipeline] sh", "+ ./gradlew test", "PartitionTest > settlementsSplitByMonth FAILED", "1 test completed, 1 failed"]}
+          ],
+          "main": [
+            {"building": true, "by": "you", "author": "you@acme.example", "prev": "SUCCESS", "input": "Deploy the ledger to production?"}
+          ]
+        }
+      }
+    }
+  },
+  "gitea": {
+    "prs": [
+      {"repo": "acme/runbooks", "number": 7, "title": "DOCS-19 Payments runbook", "branch": "DOCS-19-payments-runbook", "author": "you",
+       "created": "-6h", "updated": "-50m", "requested": [], "status": "success",
+       "reviews": [{"who": "aiko", "state": "REQUEST_CHANGES", "at": "-50m", "body": "Two things before it goes in.",
+                    "comments": [{"path": "runbooks/payments.md", "line": 12, "at": "-50m", "text": "Can the 504 alert link to its dashboard?"}]}]},
+      {"repo": "acme/runbooks", "number": 8, "title": "DOCS-21 On-call rota for the holidays", "branch": "DOCS-21-holiday-rota", "author": "aiko",
+       "created": "-3h", "updated": "-2h", "requested": ["you"], "status": "pending", "reviews": []}
+    ],
+    "actions": {
+      "repo": "acme/back-office", "default": "main", "workflows": {"build.yml": "Build", "tests.yml": "Tests"},
+      "runs": [
+        {"id": 412, "number": 88, "workflow": "tests.yml", "branch": "PAY-420-retry-count", "conclusion": "failure", "actor": "you", "at": "-15m",
+         "title": "PAY-420 Retries row on the payment's page", "job": "unit", "step": "Run the tests",
+         "log": ["Run npm test", "> back-office@4.2.0 test", "> vitest run", " FAIL  src/pages/payment/RetriesRow.test.tsx > shows the retry count",
+                 "  ❌  Failure - Main Run the tests", "AssertionError: expected 'Retries: 0' to be 'Retries: 2'", " Test Files  1 failed | 41 passed (42)",
+                 "exit status 1", "Cleaning up container for job unit", "🏁  Job failed", "Job 'unit' failed"]},
+        {"id": 411, "number": 87, "workflow": "build.yml", "branch": "PAY-420-retry-count", "conclusion": "success", "actor": "you", "at": "-15m",
+         "title": "PAY-420 Retries row on the payment's page"},
+        {"id": 405, "number": 86, "workflow": "tests.yml", "branch": "main", "conclusion": "success", "actor": "leo", "at": "-5h", "title": "Merge PAY-401"},
+        {"id": 401, "number": 85, "workflow": "tests.yml", "branch": "main", "conclusion": "success", "actor": "leo", "at": "-1d", "title": "Merge PAY-399"},
+        {"id": 404, "number": 84, "workflow": "build.yml", "branch": "main", "conclusion": "success", "actor": "leo", "at": "-5h", "title": "Merge PAY-401"}
+      ]
+    }
+  },
+ "codex": [
+  {"id": "01a2c0de-0000-7000-8000-000000000101", "name": "Flaky checkout test", "repo": "payments-api", "branch": "main", "state": "idle", "started": "-1h40m", "turns": [{"at": "-1h40m", "you": "The checkout e2e test fails one run in five on CI. Find out why."}, {"at": "-1h05m", "agent": "It is a race: the test reads the order before the webhook has stored it. Waiting for the webhook's event instead of sleeping fixes it; 50 runs in a row pass. Shall I open a PR?"}]},
+  {"id": "01a2c0de-0000-7000-8000-000000000102", "name": "Upgrade the HTTP client", "repo": "payments-api", "branch": "http-client-6", "state": "busy", "started": "-25m", "turns": [{"at": "-25m", "you": "Move us to the new major version of the HTTP client and fix what breaks."}, {"at": "-3m", "agent": "Two call sites used the removed retry option; I am rewriting them and running the tests."}]}
+ ]
 }

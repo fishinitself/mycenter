@@ -1,0 +1,10 @@
+{
+ "system": "bitbucket",
+ "request": "/rest/api/1.0/application-properties",
+ "auth": "Basic",
+ "status": 403,
+ "user": "",
+ "answer": {
+  "message": "Basic Authentication has been disabled on this instance."
+ }
+}

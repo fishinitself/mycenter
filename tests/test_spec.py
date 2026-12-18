@@ -7,11 +7,12 @@ import glob, os, re, unittest
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 RULES = os.path.join(ROOT, "docs", "rules.md")
-ID = r"(?:M|S|W|SRC|CONV|PR|CFG|CARD|MCP|RAD|MAIL|REC|DEMO|PANE|REL)-\d+[a-z]?"
+ID = r"(?:M|S|W|SRC|CONV|PR|CFG|CARD|MCP|RAD|MAIL|REC|DEMO|PANE|REL|CI|SEC|SPD|TEAMS|AG|CX)-\d+[a-z]?"
 
 # Rules no test checks yet, and why. This list only shrinks: a rule gets a test, or the rule changes.
 NOT_COVERED = {
     "W-5a": "a rule of what the board does not do (no code marks a task done): nothing to run",
+    "DEMO-14": "the README's GIF, recorded by bin/tour.mjs before a release; its story (a task handed over) is checked by tests/browser_demo.mjs (DEMO-3)",
     "SRC-4": "a principle: a query stays in its source's language (each source's own query tests show it)",
     "SRC-8": "a principle of the architecture: one pipeline for every source",
     "CFG-8": "the configure skill's behaviour (find, propose, ask): read in skills/configure/SKILL.md, no test runs Claude",
@@ -21,6 +22,8 @@ NOT_COVERED = {
     "RAD-10c": "how the page draws the strip: checked by screenshots",
     "MAIL-3": "a mail as a row of the strip is any row (RAD-7, RAD-8); task_mail is the model check's new_task (RAD-4)",
     "MAIL-5": "a mail's menu and its session mark are any row's (RAD-7 \"In work\", RAD-11c)",
+    "CI-14": "written with #178: the cards' chains as builds come later (gap G41)",
+    "SEC-14": "a statement of what the board does not protect against: nothing to run",
     "CFG-9": "the configure skill's behaviour (plain words, before and after): read in its SKILL.md, no test runs Claude",
 }
 

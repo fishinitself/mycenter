@@ -82,6 +82,40 @@ class Lists(unittest.TestCase):
                 out = lists.news(lst, lists.linear(lst), known, first=False)
         self.assertEqual([(i["key"], e["kind"], e["who"]) for i, e in out], [("FIS-5", "comments", "ann")])
 
+    def test_gitlab_source(self):  # #214: GitLab's own filters; a comment and a moved board column (a scoped label) are news
+        from unittest import mock
+        from mycenter.services import connections
+        from mycenter.settings import config as cfgmod
+        from mycenter.sources import lists
+        asked = []
+
+        def issue(notes, labels):
+            def get(conf, path, timeout=30):
+                asked.append(path)
+                if "/notes?" in path:  # the newest person's note (a system note is GitLab's, not news)
+                    return [{"id": 9, "system": True, "body": "added ~incident", "author": {"username": "maya"}, "created_at": "x"},
+                            {"id": 8 + notes, "system": False, "body": f"note {notes}", "author": {"username": "leo"}, "created_at": "2026-11-20T10:00:00Z"}]
+                return [{"iid": 12, "project_id": 77, "title": "Gateway timeouts", "state": "opened", "labels": labels, "user_notes_count": notes,
+                         "created_at": "2026-11-01T10:00:00Z", "updated_at": f"2026-11-20T10:0{notes}:{len(labels[-1])}Z", "author": {"username": "maya"},
+                         "web_url": "https://gitlab.example.com/acme/infra/-/issues/12", "references": {"full": "acme/infra#12"}}]
+            return get
+        lst, known = {"title": "Incidents", "match": {"gitlab": "project=acme/infra&labels=incident"}}, {}
+        with mock.patch.object(cfgmod, "sources", lambda kind, cfg=None: [{"url": "https://gitlab.example.com"}] if kind == "gitlab" else []):
+            with mock.patch.object(connections.gitlab, "get", issue(1, ["incident", "workflow::todo"])):
+                first = lists.gitlab(lst)
+                lists.news(lst, first, known, first=False)
+            with mock.patch.object(connections.gitlab, "get", issue(2, ["incident", "workflow::todo"])):
+                commented = lists.news(lst, lists.gitlab(lst), known, first=False)
+            with mock.patch.object(connections.gitlab, "get", issue(2, ["incident", "workflow::doing"])):
+                moved = lists.news(lst, lists.gitlab(lst), known, first=False)
+        self.assertEqual((first[0]["key"], first[0]["where"], first[0]["status"]), ("infra#12", "acme/infra", "Opened · workflow::todo"))
+        self.assertEqual([(e["kind"], e["who"], e["text"]) for _, e in commented], [("comments", "leo", "note 2")])
+        self.assertEqual([e["kind"] for _, e in moved], ["status"])
+        self.assertTrue(asked[0].startswith("/api/v4/projects/acme%2Finfra/issues?labels=incident&state=opened"), asked[0])
+        self.assertEqual(lists.gl_query("type=merge_requests&group=acme")[0], "/api/v4/groups/acme/merge_requests")
+        with self.assertRaises(ValueError):
+            lists.gl_query("projectt=acme/infra")  # a filter GitLab does not know is said, not dropped
+
     def test_waits(self):  # each source's own rule decides; what waits goes into the tiles even without news
         from unittest import mock
         from mycenter.sources import lists

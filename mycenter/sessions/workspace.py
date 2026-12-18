@@ -9,7 +9,7 @@ git worktree. Everything specific (roots, worktree location, branch naming, hint
     "fetch": true                               # git fetch before creating a worktree
   }
 """
-import json, os, re, subprocess
+import json, os, re, subprocess, threading, time, urllib.parse
 
 from ..settings import config as cfgmod
 from ..services import connections
@@ -35,10 +35,18 @@ def _git(cwd, *args, timeout=60):
 # ---- repository identity ------------------------------------------------------
 
 def repo_of_url(url):
-    """PR URL -> {host, project|owner, repo, number}."""
+    """PR URL -> {host, project|owner, repo, number} (a GitLab merge request: also its path and server)."""
     m = re.search(r"github\.com/([^/]+)/([^/]+)/pull/(\d+)", url or "")
     if m:
         return {"host": "gh", "owner": m[1], "repo": m[2], "number": int(m[3])}
+    m = re.match(r"(.+?/[^/]+/[^/]+)/pulls/(\d+)$", url or "")
+    g = links.gitea_of(m[1] + ".git") if m else None
+    if g:
+        return {**g, "number": int(m[2])}
+    m = re.match(r"(.+?)/-/merge_requests/(\d+)", url or "")
+    g = links.gitlab_of(m[1] + ".git") if m else None
+    if g:
+        return {**g, "number": int(m[2])}
     bb = cfgmod.source("bitbucket") or {}
     if bb.get("url"):
         host = re.escape(re.sub(r"^https?://", "", bb["url"].rstrip("/")))
@@ -109,6 +117,13 @@ def pr_branch(info, known):
     if known:
         return known
     try:
+        if info["host"] == "gt":
+            gt = next(c for c in cfgmod.sources("gitea") if connections.gitea.base(c) == info["base"])
+            return (connections.gitea.get(gt, connections.Gitea.pull(info["owner"], info["repo"], info["number"])).get("head") or {}).get("ref") or None
+        if info["host"] == "gl":
+            gl = next(c for c in cfgmod.sources("gitlab") if connections.gitlab.base(c) == info["base"])
+            p = urllib.parse.quote(info["path"], safe="")
+            return connections.gitlab.get(gl, f"/api/v4/projects/{p}/merge_requests/{info['number']}").get("source_branch") or None
         if info["host"] == "gh":
             return connections.github.rest(f"repos/{info['owner']}/{info['repo']}/pulls/{info['number']}", jq=".head.ref",
                                            timeout=30).strip() or None
@@ -213,6 +228,31 @@ def clone_for(path, candidates):
     return None
 
 
+FETCH_FRESH = 60  # SPD-5: a fetch this many seconds old still serves
+_fetched: dict = {}  # the clone's real path -> when it was fetched (or cloned)
+_fetch_locks: dict = {}
+_fetch_guard = threading.Lock()
+
+
+def fetched(clone):
+    """SPD-5: the clone is as fresh as a fetch now (it was just cloned)."""
+    _fetched[os.path.realpath(clone)] = time.time()
+
+
+def fetch_origin(clone):
+    """SPD-5 (#243): git fetch origin, one at a time per repository; one done in the last FETCH_FRESH seconds (or a
+    clone made then) serves, and a second asker waits for the running one instead of starting its own."""
+    key = os.path.realpath(clone)
+    with _fetch_guard:
+        lock = _fetch_locks.setdefault(key, threading.Lock())
+    with lock:
+        if time.time() - _fetched.get(key, 0) < FETCH_FRESH:
+            return
+        ops.step("fetch")
+        _git(clone, "fetch", "--quiet", "origin", timeout=120)
+        _fetched[key] = time.time()
+
+
 def restore_worktree(clone, path, branch=None):
     """Make a vanished worktree again at the same path (a session resumes only in its own directory): on its branch
     when that still exists and is free, else detached at the default branch. Returns what it was made on."""
@@ -220,8 +260,7 @@ def restore_worktree(clone, path, branch=None):
     if os.path.isdir(path):
         return {"on": "existing"}
     if settings().get("fetch", True):
-        ops.step("fetch")
-        _git(clone, "fetch", "--quiet", "origin", timeout=120)
+        fetch_origin(clone)
     os.makedirs(os.path.dirname(path), exist_ok=True)
     _git(clone, "worktree", "prune")  # the vanished one's record, so the path is free again
     ops.step("worktree")
@@ -244,13 +283,13 @@ def ensure_worktree(clone, path, key, branch=None, host=None):
     path = os.path.expanduser(path)
     if os.path.isdir(path):
         return path  # already there: reuse
-    if ws.get("fetch", True):
-        ops.step("fetch")
-        _git(clone, "fetch", "--quiet", "origin", timeout=120)
     if branch:
         taken = _worktrees(clone).get(branch)
         if taken:
-            return taken  # the branch is already checked out somewhere: work there
+            return taken  # the branch is already checked out somewhere: work there (SPD-5: no fetch for it)
+    if ws.get("fetch", True):
+        fetch_origin(clone)
+    if branch:
         args = ["worktree", "add", path, branch]  # git creates a tracking branch from origin/<branch> if needed
     else:
         tmpl = (ws.get("branch") or {}).get("github" if host == "gh" else "bitbucket")
@@ -262,3 +301,22 @@ def ensure_worktree(clone, path, key, branch=None, host=None):
     if rc:
         raise UserError("worktree_failed", error=(err or out)[:300])
     return path
+
+
+def git_root(d):
+    """The main clone of the git repository a folder is in (a worktree's main clone), or None."""
+    d = os.path.realpath(d)
+    while d and d != os.path.dirname(d):
+        if os.path.exists(os.path.join(d, ".git")):
+            gf = os.path.join(d, ".git")
+            if os.path.isfile(gf):  # a worktree: its main clone
+                try:
+                    with open(gf) as f:
+                        m = re.search(r"gitdir:\s*(.+?)/\.git/worktrees/", f.read())
+                    if m:
+                        return m[1]
+                except OSError:
+                    pass
+            return d
+        d = os.path.dirname(d)
+    return None

@@ -1,0 +1,28 @@
+name: Recorded answers
+
+# DEMO-12: the real systems' answers are recorded again in containers and compared with tests/recorded/ by shape.
+# Weekly and by hand (before a release); never on a pull request, so it never gates a merge. It writes nothing back:
+# a red run means record again (python3 bin/record.py <system>), then fix the demo's stand-in and the parser.
+on:
+  schedule:
+    - cron: "17 5 * * 1"
+  workflow_dispatch:
+
+jobs:
+  teamcity:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.x"
+      - name: The teamcity CLI (the board reads a failed build's log through it, CI-11), pinned and checked
+        run: |
+          curl -fsSL -o /tmp/tc.tgz https://github.com/JetBrains/teamcity-cli/releases/download/v1.9.1/teamcity_1.9.1_linux_x86_64.tar.gz
+          echo "a144474ce12f2f0c4b06d79862b556c66c5691dbc30e5c8bd7ec2b517612bf82  /tmp/tc.tgz" | sha256sum -c -
+          mkdir -p "$HOME/.local/bin" && tar -xzf /tmp/tc.tgz -C "$HOME/.local/bin" teamcity
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+          "$HOME/.local/bin/teamcity" --version
+      - name: TeamCity in containers, compared with the recordings
+        run: python3 bin/record.py teamcity --check

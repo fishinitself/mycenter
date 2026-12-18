@@ -1,114 +1,93 @@
 # MY CENTER
 
-**Run many Claude Code sessions at once without keeping them all in your head.**
+**One board for your Claude Code and Codex sessions and everything that comes in while they work.**
 
-![The board: your turn and the Radar on the left, the Claude sessions in the middle, the recaps on the right](docs/images/hero.png)
+I run several coding agents in parallel, and the rest of the day keeps interrupting: a question in Jira, a pull
+request to review, a message in Slack, an agent waiting for my answer. I kept losing track of things. MY CENTER keeps
+track for me: who is waiting for me, what each session has done, and what came in while I was busy.
 
-## Why
+![Sessions of Claude Code and Codex at work; one waits for an answer; Leo's question in Jira comes in on the Radar, and one click hands it to the session that works on that issue](docs/images/tour.gif)
 
-Starting Claude Code sessions in parallel is easy; keeping them in your head is not. Each has its own task, its own state
-and maybe a question waiting for you, and around them runs the rest of the day: reviews, questions in Jira and Slack,
-mail, meetings. A few sessions at once were my limit, and they wore me out: most of the effort went into remembering
-where each one was and what was waiting, not into the work.
+**Which session needs me?** Every live session is a card: working, done, or waiting for you, with a three-line recap:
+the task, what it has done, what comes next. *Your turn* lists the sessions waiting for you, with their questions and
+how long they have waited.
 
-MY CENTER keeps all of that on one page instead of in my head: which session waits for me, what it has done and what is
-next, and what else needs me, in order of time. Now I keep many more contexts going at once and end the day still
-standing.
+**What came in while I was working?** The *Radar*: reviews, your pull requests, questions in Jira, GitHub, Slack and
+Linear, mail addressed to you, failed builds and today's meetings, in one timeline, the newest on top.
 
-## What it does
+**Which session is on it?** Each session is linked to its issues, branches and pull requests. A click on a Radar row
+goes to the session that owns it; *Hand over* gives that session the task with the original message, or starts a new
+one.
 
-A local board in your browser for the Claude Code sessions you run in iTerm2, Terminal, tmux or the Claude app. It
-answers three questions at a glance:
-
-- **Which session needs me?** Every live session is a card: waiting for you, working, or done, with a three-line recap
-  of where it is (the task, what was done, what is next). **Your turn** lists the sessions that wait for you, with
-  their questions and how long they wait.
-- **What else needs me?** The Radar: PRs to review, your PRs that wait for you, questions in Jira, GitHub, Slack and
-  Linear, mail to you and today's meetings, in one timeline, newest on top.
-- **Who works on what?** Sessions are tied to their issues, branches and PRs, so the Radar knows which session a row
-  belongs to.
-
-**Looking and handing over work are different clicks.** A click on a card only takes you to the session's tab. A click
-on a Radar row gives Claude work: it hands the task, with its context, to the session that owns it, or starts a new one
-for it. The row's tip says beforehand which.
-
-It runs on your computer: it listens on `127.0.0.1`, keeps its data in `~/.mycenter`, and needs only Python. Two
-features, on by default, send short fragments to a cheap Claude model through your own Claude Code: the Radar's check
-of people's messages and the sessions' recaps ([Privacy](#privacy)).
+It runs on your computer, in your browser, for sessions in iTerm2, Terminal, tmux, the Claude app or the ChatGPT app.
 
 ## Try the demo
 
-Nothing to connect, nothing of yours touched: in a clone, `python3 bin/demo.py` runs the board on a made-up team's day
-at **http://127.0.0.1:7790**, beside your own board.
+Explore a fictional team's workday without connecting any accounts. In a clone:
 
-Something to try there: Leo asks in PAY-405 whether the refund fix makes Friday's release. The Radar shows his question
-on top; its tip says where a click sends it; the click hands the task, with his words, to the session that works on
-PAY-405, and goes there.
+```
+python3 bin/demo.py
+```
+
+Open **http://127.0.0.1:7790**. On the Radar, point at Leo's question in PAY-405 and press *Hand over*.
 
 ## Install
 
-You need macOS, [Claude Code](https://claude.com/claude-code), and iTerm2, Terminal, tmux or the Claude app (going to a
-session's tab works there). Python 3.9 or newer: the `python3` that comes with macOS is enough.
+macOS, Python 3.9 or newer (the `python3` that comes with macOS is enough), and
+[Claude Code](https://claude.com/claude-code), [Codex](https://developers.openai.com/codex) or both. Install the plugin
+in each agent you use.
 
-In any Claude Code session:
+Claude Code, in any session:
 
 ```
 /plugin marketplace add fishinitself/mycenter#release
 /plugin install mycenter@mycenter
 ```
 
-Start a new session: the board starts by itself. Open **http://127.0.0.1:7777** (`/mycenter:open` gives the address).
-The first time the board switches a terminal tab, macOS asks whether it may control iTerm2 or Terminal: allow it.
+Codex, in a terminal (the ChatGPT app uses the same plugins):
 
-**Right away** you see your live sessions, the archive of past ones, and search over both. The Radar fills once you
-connect sources (below).
+```
+codex plugin marketplace add fishinitself/mycenter --ref release
+codex plugin add mycenter@mycenter
+```
 
-Without the plugin: `git clone https://github.com/fishinitself/mycenter.git && cd mycenter && python3 server.py`.
+In Codex, trust the plugin's hooks once (`/hooks`): they start the board and keep its config out of the session.
 
-**Updating.** `#release` follows the releases (0.2, 0.3, …), each with its
-[release notes](CHANGELOG.md). The board tells you when a new release is out and
-updates itself on your click (it reads the version on GitHub once a day; nothing about you is sent). Or turn on
-auto-update once: `/plugin` → Marketplaces → mycenter → Enable auto-update (a third-party marketplace is off by
-default). By hand: `/plugin marketplace update mycenter`, then `/plugin update mycenter@mycenter`. The board moves to
-the new version with the next Claude Code session, or at once with "Restart now" in the strip it shows.
-[More on releases](docs/guide.md#releases-and-updates).
+Start a new session and open **http://127.0.0.1:7777**. Right away it shows your live sessions, the archive of past
+ones and search over both; the Radar fills once you connect sources. For Codex's sessions, turn on ⚙ Settings →
+Agents and sessions → *Codex on the board*. The board tells you when a new release is out and updates with one click;
+by hand, `/plugin update mycenter@mycenter` in Claude Code, and in Codex `codex plugin marketplace upgrade mycenter`,
+then `codex plugin add mycenter@mycenter`. More: [install options, Codex, updates](docs/guide.md#install-and-run).
 
 ## Connect your sources
 
-Run **`/mycenter:onboard`** in a session. Claude asks your language and what you want to see in the Radar first, looks at
-what is on this computer and in your past sessions, and connects the sources (Jira, GitHub, Bitbucket, mail, calendar,
-Slack, Linear, TeamCity); you answer mostly by picking options. Passwords never go through the chat: they stay in the
-keychain. You can also do it all in **⚙ Settings**, or ask Claude for any change later
-(`/mycenter:configure connect my Gmail`).
-
-## Use it
-
-![A tour: the views (big, small, huge, list, fill the screen, the map) and the task picker](docs/images/tour.gif)
-
-- **Cards**: a click goes to the session; a right click or ⋯ opens its menu (reply, note, rename, color, snooze, close).
-- **Radar**: a click hands the row's task to its session, or starts one.
-- **Tasks**: pick an issue, and its session opens in the issue's own worktree, with the ticket and what earlier
-  sessions left behind.
-- **Panes**: Your turn, Radar, Sessions and Recaps can be moved by their titles, sized by the handles between them and
-  hidden from the Panes menu.
-- **Closing a session**: the board offers a note on what the session did, for the next one on the same task.
-
-Every view, key and menu is in [the guide](docs/guide.md). The pictures are the demo: a made-up team, nobody's real work.
+Run **`/mycenter:onboard`** in Claude Code (**`$mycenter:onboard`** in Codex). Your agent finds what you use, from this
+computer and your past sessions, and connects it: Jira, GitHub, Bitbucket, GitLab, Gitea, Jenkins, TeamCity, mail,
+calendar, Slack, Linear. Passwords stay in the keychain, never in the chat. Later, ask it for any change
+(`/mycenter:configure show only GitHub mail from Gmail`), or use ⚙ Settings.
 
 ## Privacy
 
-- Everything stays on your computer, apart from the board's own calls to the sources you connect.
-- Two features ask a cheap Claude model through your own Claude Code, both on by default: the Radar's check (the start
-  of people's mail and questions to you) and the sessions' recaps (the end of a session's conversation). Both go off in
-  Settings → Radar; Settings → Usage shows what they cost.
-- The configuration keeps references to passwords (`keychain:NAME`, `$VARIABLE`), not the passwords.
+- The board listens on `127.0.0.1` and keeps its data in `~/.mycenter`.
+- It reads the sources you connect. Once a day it reads its own version number on GitHub; nothing about you is sent.
+- Some text goes to a small model, through your own agent: Claude's sessions through Claude, Codex's through Codex.
+  The end of a session's conversation, for its recap (on by default). The start of people's messages to you, for the
+  Radar's check (only after you allow it). On your click only: the note on closing a session, a handoff, a list's
+  queries.
+- Settings → Helper turns the recaps and the check off and shows what they cost.
+- The config keeps references to passwords (`keychain:NAME`, `$VARIABLE`), not the passwords.
+- Other sites in your browser can neither act on the board nor read it; another program on this computer can read
+  what the page reads (sessions, mail, settings).
+
+What is sent where, exactly: [security in the guide](docs/guide.md#security) and
+[the security rules](docs/rules.md#security-and-privacy).
 
 ## More
 
-- [The guide](docs/guide.md): install options, every part of the page, files, troubleshooting, tests.
+- [The guide](docs/guide.md): every part of the page, keys, files, troubleshooting, tests.
 - [Every setting](docs/configuration.md).
-- [The rules the board follows](docs/rules.md), the spec its tests check.
-- [What changed in each release](CHANGELOG.md) (also on [GitHub Releases](https://github.com/fishinitself/mycenter/releases)), and [how a release is made](docs/releasing.md).
+- [The rules the board follows](docs/rules.md): the spec its tests check.
+- [What changed in each release](CHANGELOG.md), and [how a release is made](docs/releasing.md).
 
 ## License
 

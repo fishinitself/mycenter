@@ -1,6 +1,7 @@
 """Where an object's work is: clones, worktrees, the directory a session starts in."""
-import os, re, subprocess, urllib.parse
-from ..sessions import actions, core, fit, links, places, workspace
+from .. import agents
+import os, re, subprocess, time, urllib.parse
+from ..sessions import actions, fit, links, ops, places, workspace
 from ..sources import prs
 from ..settings import i18n
 from ..services import connections
@@ -10,6 +11,10 @@ from . import base
 def _same_repo(info, pr):
     if not info:
         return False
+    if pr["src"] == "GT":
+        return info.get("host") == "gt" and info.get("path", "").lower() == f"{pr['project']}/{pr['repo']}".lower()
+    if pr["src"] == "GL":
+        return info.get("host") == "gl" and info.get("path", "").lower() == (pr.get("path") or f"{pr['project']}/{pr['repo']}").lower()
     if pr["src"] == "BB":
         return info.get("host") == "bb" and info.get("project", "").upper() == pr["project"].upper() and info.get("repo") == pr["repo"]
     return info.get("host") == "gh" and info.get("owner", "").lower() == pr["project"].lower() and info.get("repo") == pr["repo"]
@@ -35,7 +40,7 @@ def find_clone(pr):
 def clone_target(pr):
     """Where to clone a PR's repository: the project root that already holds the most clones from the same place
     (the same host, then the same owner or project), as <root>/<repo>."""
-    host = "bb" if pr["src"] == "BB" else "gh"
+    host = {"BB": "bb", "GL": "gl", "GT": "gt"}.get(pr["src"], "gh")
     roots = [r for r in (os.path.expanduser(x) for x in actions.config()["roots"]) if os.path.isdir(r)] or [os.path.expanduser("~")]
 
     def score(root):
@@ -74,8 +79,13 @@ def clone_repo(pr, dest):
         if os.path.exists(dest) and (not os.path.isdir(dest) or os.listdir(dest)):
             raise i18n.UserError("clone_busy", path=dest)
         os.makedirs(os.path.dirname(dest), exist_ok=True)
+        ops.step("clone")  # SPD-5: on the coming session's card
         if pr["src"] == "BB":
             cmd = ["git", "clone", _bb_clone_url(pr), dest]
+        elif pr["src"] == "GT":
+            cmd = ["git", "clone", pr["url"].split("/pulls/")[0] + ".git", dest]
+        elif pr["src"] == "GL":  # git, the way the user's git is set up for that server (its credential helper)
+            cmd = ["git", "clone", pr["url"].split("/-/merge_requests/")[0] + ".git", dest]
         else:  # gh clones the way gh is set up (https or ssh)
             cmd = ["gh", "repo", "clone", pr["url"].split("/pull/")[0], dest]
         env = {**os.environ, "GIT_TERMINAL_PROMPT": "0"}  # no password prompt: nobody would see it
@@ -87,16 +97,18 @@ def clone_repo(pr, dest):
         if r.returncode:
             err = [x for x in (r.stderr or r.stdout).strip().splitlines() if x.strip()]
             raise i18n.UserError("clone_failed", repo=pr["repo"], error=err[-1] if err else f"exit {r.returncode}")
+        workspace.fetched(dest)  # SPD-5: just cloned: no fetch right after it
     _clones[pr["key"]] = dest
     return dest
 
 
-def clone_of(repo):
-    """A local clone of a GitHub repository ("owner/name") among the session folders and project roots, or None."""
-    owner, _, name = (repo or "").partition("/")
-    if not name:
+def clone_of(repo, host="gh"):
+    """A local clone of a GitHub repository ("owner/name"), or of a GitLab project (host "gl": "group/sub/name"), among
+    the session folders and project roots, or None."""
+    owner, _, name = (repo or "").rpartition("/")
+    if not owner or not name:
         return None
-    want = {"host": "gh", "owner": owner, "repo": name}
+    want = {"host": host, "owner": owner, "repo": name}
     return next((d for d in candidate_dirs() if os.path.isdir(os.path.join(d, ".git")) and workspace.same_repo(links.repo_of(d), want)), None)
 
 
@@ -127,8 +139,38 @@ def work_dir(key=None, name=None, clone=None, branch=None, host=None):
     return places.add_repo(place, clone, key, branch, host) if git else place
 
 
+def warm():
+    """SPD-2 (#242): the remotes of the local repositories found in the background after the start (the session folders,
+    the projects, the roots' clones), so a click that looks for a clone or where to clone does not wait for git."""
+    roots = [r for r in (os.path.expanduser(x) for x in actions.config()["roots"]) if os.path.isdir(r)]
+    dirs = candidate_dirs() + [os.path.join(r, d) for r in roots for d in sorted(os.listdir(r)) if os.path.isdir(os.path.join(r, d, ".git"))]
+    for d in dict.fromkeys(dirs):
+        try:
+            links.repo_of(d)
+        except Exception:
+            pass
+    links.save_remotes()
+
+
+_kept: dict = {}  # SPD-3: key -> (at, the issue, where its work goes), as the dialog showed them
+KEEP_ISSUE = 300
+
+
+def issue_where(key, fresh=False):
+    """SPD-3 (#242): an issue and where its work goes, as the new-session dialog asked for them a moment ago: Create
+    takes them as they were shown, not asking Jira and the repositories again."""
+    k = (key or "").strip().upper()
+    got = _kept.get(k)
+    if not fresh and got and time.time() - got[0] < KEEP_ISSUE:
+        return got[1], got[2]
+    issue = actions.jira_issue(key)
+    w = where(issue)
+    _kept[issue["key"]] = (time.time(), issue, w)
+    return issue, w
+
+
 def _live_cwds():
-    return [(s.get("entry") or {}).get("cwd") for s in core.live_sessions(base.INDEX)]
+    return [(s.get("entry") or {}).get("cwd") for s in agents.live_sessions(base.INDEX)]
 
 
 def places_view():
@@ -172,7 +214,7 @@ def where(issue):
     clone = sg.get("clone")
     git = bool(clone and os.path.isdir(os.path.join(clone, ".git")))
     place = places.for_key(issue["key"])
-    live = [(s.get("entry") or {}).get("cwd") for s in core.live_sessions(base.INDEX)]
+    live = [(s.get("entry") or {}).get("cwd") for s in agents.live_sessions(base.INDEX)]
     legacy = bool(place and places.is_legacy(place))
     return {"project": clone, "source": sg.get("source"), "pr": sg.get("pr"), "busy": len(places.live_in(clone, live)) if clone else 0,
             "place": place or os.path.join(places.root(), places.name_for(issue["key"])), "place_exists": bool(place),

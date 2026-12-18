@@ -1,0 +1,241 @@
+"""CX-1..CX-10 (#263, #267): Codex as the board's second agent: its live sessions with their status, going to them,
+giving them texts (Codex's queue), starting and resuming them. Its threads come from Codex's app-server (services.connections.codex): through the daemon of its
+command line when that runs (live statuses), else through a child of the board's own; what each says from its rollout
+file (sessions.codexlog)."""
+import json
+import os, shlex, threading, time, uuid
+import urllib.parse
+
+from ..services import connections
+from ..settings import config, i18n
+from ..sessions import actions, codexlog, ops, tails
+from .base import Agent
+
+LIST_TTL = 5          # the thread list and the terminals, asked at most this often
+DESKTOP = "Codex Desktop"
+OWN = ("mycenter",)   # CX-3: the board's own clients (connections.CodexServer.NAME, the spikes)
+
+
+def _iso(t):
+    """A time as the board's entries keep it (an ISO string, as Claude's transcripts give it)."""
+    return time.strftime("%Y-%m-%dT%H:%M:%S.000Z", time.gmtime(t)) if t else None
+
+
+def _args(cmd):
+    try:
+        return shlex.split(cmd or "")
+    except ValueError:
+        return (cmd or "").split()
+
+
+def _folder(proc):
+    """CX-6: where a command line session works: its -C/--cd, else the process's folder."""
+    a = _args(proc[4])
+    for i, x in enumerate(a[:-1]):
+        if x in ("-C", "--cd"):
+            return os.path.join(proc[2] or "", a[i + 1])
+    return proc[2]
+
+
+def _same(a, b):
+    return bool(a and b) and os.path.realpath(a) == os.path.realpath(b)
+
+
+class Codex(Agent):
+    name, label = "codex", "Codex"
+    def helper(self):
+        """AG-2, CX-13: its conversations go to Codex's own helper (recaps, close notes) while Codex is on; never to
+        Claude's, and no hand-offs (a fork would write to the user's thread)."""
+        return connections.codex_cli if self.on() else None
+
+    def tail(self, path, chars):
+        return tails.codex(path, chars)
+
+    def __init__(self):
+        self._cache: tuple = (0.0, [], [], False)  # (when, threads, terminals, live statuses)
+        self._lock = threading.Lock()
+        self._ready: tuple = (0.0, False)  # (when asked, setup_ready)
+
+    def settings(self):
+        return config.get().get("codex") or {}
+
+    def on(self):
+        """CX-1: off until the user turns it on; nothing to show without the codex command."""
+        return bool(self.settings().get("on")) and bool(connections.codex.exe())
+
+    def plugin_root(self):
+        """CX-11: `codex plugin add mycenter@mycenter` puts the plugin in Codex's cache, one folder per version."""
+        import glob
+        roots = glob.glob(os.path.join(connections.codex.home(), "plugins", "cache", "*", "mycenter", "*", ".codex-plugin"))
+        def ver(r):  # CX-18: the newest by its version, as the board's start picks it
+            try:
+                with open(os.path.join(r, "plugin.json")) as f:
+                    return tuple(int(x) for x in json.load(f)["version"].split("."))
+            except Exception:
+                return ()
+        return os.path.dirname(max(roots, key=ver)) if roots else None
+
+    def setup_missing(self):
+        """CX-12: the plugin is installed and the user trusted its config guard (Codex runs a plugin's hooks only
+        after the user reviews them: /hooks); else what is missing (#303). Asked of Codex once a minute."""
+        now = time.time()
+        if now - self._ready[0] < 60:
+            return self._ready[1]
+        why = "off" if not self.on() else "no_plugin" if not self.plugin_root() else "no_guard"
+        if why == "no_guard":
+            try:
+                got = connections.codex.call("hooks/list", {"cwds": [config.DATA]})
+                if any("hooks/guard.py" in (h.get("command") or "") and h.get("trustStatus") == "trusted" and h.get("enabled", True)
+                       for d in got.get("data") or [] for h in d.get("hooks") or []):
+                    why = None
+            except Exception:
+                pass
+        self._ready = (now, why)
+        return why
+
+    def _look(self, now):
+        with self._lock:
+            when, threads, ttys, live = self._cache
+            if now - when < LIST_TTL:
+                return threads, ttys, live
+            hours = float(self.settings().get("live_hours") or 8)
+            try:
+                threads = connections.codex.threads(now - hours * 3600)
+                live = connections.codex.live
+            except connections.CodexError:
+                threads, live = [], False
+            ttys = codexlog.cli_ttys() if threads else []
+            self._cache = (now, threads, ttys, live)
+            return threads, ttys, live
+
+    def live_sessions(self, index):
+        if not self.on():
+            return []
+        now = time.time()
+        threads, ttys, _live = self._look(now)
+        free = sorted(ttys, key=lambda t: -(t[3] or 0))  # the newest process first
+        out = []
+        left = actions.load_state().get("codex_left") or {}
+        for t in threads:  # the newest thread first: it takes the newest terminal in its folder
+            if (t.get("originator") or "").startswith(OWN) or t.get("agentRole") or t.get("parentThreadId"):
+                continue  # CX-3: the board's own threads; a subagent's thread (its parent's card holds it later)
+            if t.get("id") in left and (t.get("updatedAt") or 0) <= left[t["id"]]:
+                continue  # CX-21: taken off the board; a new turn brings it back
+            sid = t.get("id")
+            e = codexlog.LOG.update(sid, t.get("path"))
+            st, flags = (t.get("status") or {}).get("type"), (t.get("status") or {}).get("activeFlags") or []
+            if st == "active":
+                status, waiting = ("waiting", "permission") if "waitingOnApproval" in flags else \
+                    ("waiting", "input needed") if "waitingOnUserInput" in flags else ("busy", None)
+            elif st == "systemError":
+                status, waiting = "error", None
+            else:  # CX-5: not held by the daemon (the desktop's own, or nobody's): its history says
+                status, waiting = ("busy" if codexlog.LOG.in_turn(sid, now) else "idle"), None
+            desktop = t.get("originator") == DESKTOP
+            tty = None
+            if not desktop:  # its own id on the command line (codex resume <id>), else the newest one in its folder
+                tty = next((x for x in free if sid in _args(x[4])), None) or \
+                    next((x for x in free if _same(_folder(x), t.get("cwd"))), None)
+                if tty:
+                    free.remove(tty)
+            if not desktop and not tty and status == "idle":
+                continue  # CX-6: a command line session whose terminal is gone has ended
+            ent = e.to_dict() if e else {"id": sid}
+            if status == "idle":
+                ent["pending_tool"] = None  # #290, CX-5: Codex's history keeps no approvals: a call left open is no question
+            ent.update({"id": sid, "cwd": t.get("cwd") or ent.get("cwd"), "title": t.get("name") or ent.get("title"),
+                        "branch": (t.get("gitInfo") or {}).get("branch") or ent.get("branch"), "last_ts": _iso(t.get("updatedAt")) or ent.get("last_ts")})
+            out.append({"agent": self.name, "pid": tty[0] if tty else None, "tty": tty[1] if tty else None, "bg": [],
+                        "name": t.get("name") or (e and e.first_prompt) or None, "name_source": "codex", "status": status,
+                        "status_since": t.get("updatedAt") or 0, "came": t.get("createdAt") or 0, "registry_cwd": t.get("cwd"),
+                        "entry": ent, "host": "app" if desktop else "term" if tty else "other", "app_id": None,
+                        "waiting_for": waiting, "link": "codex://threads/" + urllib.parse.quote(sid) if desktop else None})
+        return out
+
+    def capabilities(self, host):
+        """CX-7, CX-21: what the board does for a Codex session: go to it, give it a text (Codex's queue), start and
+        resume sessions, a fork in a terminal; rename it (Codex's own thread name, wherever it runs); close a command
+        line session (/exit typed into its tab); take an app's thread off the board (the app keeps it). No color, model
+        or compact: Codex has no way to set them from outside."""
+        if host == "term":
+            return frozenset({"focus", "send", "new", "resume", "fork", "close", "rename"})
+        if host == "app":
+            return frozenset({"focus", "send", "new", "resume", "leave", "rename"})
+        return frozenset({"resume", "rename"})
+
+    change_needs_tab = False  # CX-21: the name goes through Codex's app-server, not typed into a tab
+    reopens = False  # CX-21: the power switch cannot open a Codex session again yet: Close all leaves them alone
+
+    def change(self, sid, name=None, color=None, model=None, effort=None, compact=False):
+        """CX-21: the thread's name in Codex's own store (thread/name/set): its app and `codex resume` show it too."""
+        if not name:
+            return []
+        try:
+            connections.codex.call("thread/name/set", {"threadId": sid, "name": name})
+        except (connections.CodexError, OSError) as x:
+            raise i18n.UserError("codex_name", why=str(x)[:200])
+        self._stale()  # the next look reads the new name
+        return []
+
+    def leave(self, sid):
+        """CX-21: an app's thread leaves the board until its next turn; Codex keeps it."""
+        now = time.time()
+        actions.update_state(lambda st: st.setdefault("codex_left", {}).__setitem__(sid, now))
+        self._stale()
+
+    def _stale(self):
+        with self._lock:
+            self._cache = (0.0,) + tuple(self._cache[1:])
+
+    def open_in(self):
+        """CX-9, AG-6: where new and resumed Codex sessions open: `codex.open_in`, its desktop app by default, or a
+        terminal of the board's (iterm, terminal, tmux), its own choice and not Claude's."""
+        v = self.settings().get("open_in") or "app"
+        return v if v in self.places else "app"
+
+    def app_installed(self):
+        return os.path.isdir("/Applications/ChatGPT.app") or os.path.isdir("/Applications/Codex.app")
+
+    def launch(self, cwd, name=None, prompt=None, resume=None, fork=False, session_id=None, model=None, effort=None, color=None):
+        """CX-9: in the app, a new thread in the folder with the prompt in its input box (the user sends it), or the
+        thread opened (and the prompt queued for it); in a tab, `codex` there. The new thread's id is not known: None."""
+        cwd = os.path.expanduser(cwd)
+        if not os.path.isdir(cwd):
+            raise i18n.UserError("no_dir", path=cwd)
+        ops.step("terminal")
+        if self.in_app():
+            if fork:
+                raise i18n.UserError("agent_cannot", agent=self.label)
+            if resume:
+                actions.open_url("codex://threads/" + urllib.parse.quote(resume))
+                if prompt:
+                    self.send(resume, [prompt])
+                return resume
+            q = {"path": cwd, **({"prompt": prompt} if prompt else {})}
+            actions.open_url("codex://threads/new?" + urllib.parse.urlencode(q, quote_via=urllib.parse.quote))
+            return None
+        cmd = ["codex"] + (["fork", resume] if resume and fork else ["resume", resume] if resume else ["-C", cwd])
+        line = "cd " + shlex.quote(cwd) + " && " + " ".join(shlex.quote(c) for c in cmd)
+        if prompt and not fork:  # SEC-5: the prompt from a private file, not on the command line the shell shows
+            pdir = os.path.join(config.DATA, "prompts")
+            config.private_dir(pdir)
+            pf = os.path.join(pdir, "codex-" + uuid.uuid4().hex[:12] + ".md")
+            with config.private_open(pf) as f:
+                f.write(prompt)
+            line += ' "$(cat ' + shlex.quote(pf) + ')"'
+        actions.new_tab(line, self.open_in())  # AG-6: the terminal Codex's own setting names
+        return resume if resume and not fork else None
+
+    def send(self, sid, texts):
+        """CX-8: each text through Codex's queue; the thread's holder runs it when the thread is free."""
+        for text in texts:
+            try:
+                connections.codex.queue(sid, text)
+            except (connections.CodexError, OSError) as x:
+                raise i18n.UserError("codex_queue", why=str(x)[:200])
+
+    def focus(self, session):
+        if session.get("link"):
+            actions.open_url(session["link"])
+            return "ok"
+        return super().focus(session)

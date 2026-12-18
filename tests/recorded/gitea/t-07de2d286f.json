@@ -1,0 +1,31 @@
+{
+ "system": "gitea",
+ "request": "/api/v1/user",
+ "answer": {
+  "id": 3,
+  "login": "you",
+  "type": "User",
+  "login_name": "",
+  "source_id": 0,
+  "full_name": "You",
+  "email": "you@acme.example",
+  "avatar_url": "http://localhost:3000/avatars/a7a990ac7e68e0c776e533500e9fa62c457f7254f135c5b6be35eca524377bf3",
+  "html_url": "http://localhost:3000/you",
+  "language": "",
+  "is_admin": false,
+  "last_login": "1970-01-01T00:00:00Z",
+  "created": "2026-12-15T16:54:58Z",
+  "restricted": false,
+  "active": true,
+  "prohibit_login": false,
+  "location": "",
+  "website": "",
+  "description": "",
+  "visibility": "public",
+  "followers_count": 0,
+  "following_count": 0,
+  "starred_repos_count": 0,
+  "username": "you"
+ },
+ "version": "28.4.0"
+}

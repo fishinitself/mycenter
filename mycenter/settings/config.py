@@ -1,10 +1,80 @@
 """User configuration: ~/.mycenter/config.json (see config.example.json). Nothing org-specific lives in code."""
-import base64, contextlib, hashlib, json, os, re, shutil, subprocess, sys, threading, time
+import base64, contextlib, hashlib, json, os, re, shutil, stat, subprocess, sys, threading, time
 
 HOME = os.path.expanduser("~")
 DATA = os.environ.get("MYCENTER_HOME") or os.path.join(HOME, ".mycenter")
 CLAUDE_HOME = os.environ.get("MYCENTER_CLAUDE_HOME") or os.path.join(HOME, ".claude")  # DEMO-1: the demo's own Claude home
-os.makedirs(DATA, exist_ok=True)
+
+
+def private_open(path, mode="w", **kw):
+    """SEC-7: open a file of the data directory for writing, readable by the user only: created 0600, and narrowed
+    when it was there with wider rights. mode: "w", "a" or their "b" forms."""
+    flags = os.O_WRONLY | os.O_CREAT | (os.O_APPEND if "a" in mode else os.O_TRUNC) | getattr(os, "O_BINARY", 0) * ("b" in mode)
+    fd = os.open(path, flags, 0o600)
+    if os.name != "nt":
+        m = stat.S_IMODE(os.fstat(fd).st_mode)
+        if m & 0o077:
+            os.fchmod(fd, m & ~0o077)
+    return os.fdopen(fd, mode, **kw)
+
+
+def private_dir(path):
+    """SEC-7: a directory of the board's data, the data directory itself included: only for the user (0700)."""
+    os.makedirs(path, mode=0o700, exist_ok=True)
+    if os.name != "nt":
+        m = stat.S_IMODE(os.stat(path).st_mode)
+        if m & 0o077:
+            os.chmod(path, m & ~0o077)
+
+
+def narrow(root=None):
+    """SEC-7: take the group's and others' rights off everything in the data directory (a board started on files an
+    older version wrote with wider rights). Links are not followed; the owner's own rights stay as they are."""
+    if os.name == "nt":
+        return
+    for base, dirs, files in os.walk(root or DATA):
+        for name in [""] + dirs + files:
+            p = os.path.join(base, name) if name else base
+            try:
+                st = os.lstat(p)
+                if not stat.S_ISLNK(st.st_mode) and st.st_mode & 0o077 and st.st_uid == os.getuid():
+                    os.chmod(p, stat.S_IMODE(st.st_mode) & ~0o077)
+            except OSError:
+                pass
+
+
+# SEC-8: how long what the board leaves in its data directory is kept: a prompt handed to a new session (it is read
+# when the session starts, or when the user sends it in the Claude app), Exchange's request file of a call that was
+# cut off (it is removed after the call), a temporary file of a write that was cut off (it is renamed at once)
+LEFTOVERS = (("prompts", ".md", 3 * 86400), ("", "ews-*.xml", 3600), ("", "*.tmp", 86400))
+
+
+def clean_leftovers(now=None, root=None):
+    """SEC-8: remove what the board left behind and no longer needs; -> the names removed. Only regular files of its
+    own patterns, never a link."""
+    import fnmatch
+    now, root, gone = now or time.time(), root or DATA, []
+    for sub, pattern, keep in LEFTOVERS:
+        d = os.path.join(root, sub) if sub else root
+        try:
+            names = os.listdir(d)
+        except OSError:
+            continue
+        for name in names:
+            if not fnmatch.fnmatch(name, pattern if "*" in pattern else "*" + pattern):
+                continue
+            p = os.path.join(d, name)
+            try:
+                st = os.lstat(p)
+                if stat.S_ISREG(st.st_mode) and now - st.st_mtime > keep:
+                    os.remove(p)
+                    gone.append(os.path.join(sub, name) if sub else name)
+            except OSError:
+                pass
+    return gone
+
+
+private_dir(DATA)
 PATH = os.path.join(DATA, "config.json")
 
 # Generic defaults: the board works with no config at all (sessions, archive, iTerm2 or Terminal);
@@ -19,6 +89,10 @@ DEFAULTS = {
     "bitbucket": None,             # {url, user, password}
     "github": {"cli": "gh"},       # PRs by branch via the gh CLI; null to switch off
     "teamcity": None,              # {url, cli: "teamcity"}
+    "gitlab": None,                # [{url, token: "$NAME" | "keychain:NAME"}]
+    "gitea": None,                 # [{url, token: "$NAME" | "keychain:NAME"}]: Gitea, Forgejo, Codeberg
+    "jenkins": None,               # [{url, user, token: "$NAME" | "keychain:NAME", jobs: [...]}]
+    "teams": None,                 # [{tenant, client_id, secret: "keychain:NAME" (only a confidential app), name}]: TEAMS-1
     # new sessions: model/effort/permission_mode passed to claude (null = Claude Code settings / the model's default);
     # picker groups may override the model and the effort with their own "model"/"effort"
     "new_session": {"model": None, "effort": None, "permission_mode": None},
@@ -44,7 +118,12 @@ DEFAULTS = {
     "handover_days": 7,            # W-10: a closed session this old (or half full) is better handed over than resumed
     "quiet_days": 3,               # M-11: a live session silent this long no longer carries its objects; 0 = never
     "autostart": True,             # the Claude Code plugin starts the board with a session when it is not running
+    "login_start": False,          # CX-19: macOS: a LaunchAgent starts the board at login, with no agent
     "update_check": True,          # CFG-18: once a day, read the plugin's version on GitHub and offer the update
+    "codex": {"on": False, "live_hours": 8, "open_in": "app", "helper_model": ""},  # CX-1: Codex's sessions on the board; a desktop thread is live this long after its last turn; CX-9: where its new sessions open
+    "agent": "claude",             # CX-10: the agent new work goes to (claude, codex)
+    "helper": "claude",            # CX-13: the helper of the Radar's check and the lists' queries (claude, codex)
+    "text_to": {},                 # SRC-12: per source, which agents (and Claude's organization) may get its text
     "open_in": "iterm",            # where new and reopened sessions open (the places: reference.json)
     "tab_color": True,             # color the iTerm2 tab like the session (false to switch off)
     "tab_colors": {},              # optional RGB overrides: {"red": [214, 69, 47], ...}
@@ -113,7 +192,7 @@ def read_error():
     return _cache["error"]
 
 
-SOURCE_KINDS = ("jira", "bitbucket", "github", "teamcity", "gmail", "exchange", "ical", "slack", "linear")
+SOURCE_KINDS = ("jira", "bitbucket", "github", "teamcity", "gitlab", "gitea", "jenkins", "gmail", "exchange", "ical", "slack", "linear", "teams")
 
 
 def sources(kind, cfg=None):
@@ -188,10 +267,11 @@ def save_user_config(cfg):
     data = json.dumps(cfg, ensure_ascii=False, indent=2) + "\n"
     if os.path.exists(PATH):
         old = read_text(PATH)
-        with open(PATH + ".bak", "w", encoding="utf-8") as b:
+        with private_open(PATH + ".bak.tmp", encoding="utf-8") as b:  # SEC-7: a copy of what may hold passwords
             b.write(old)
+        os.replace(PATH + ".bak.tmp", PATH + ".bak")
     tmp = PATH + ".tmp"
-    with open(os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w", encoding="utf-8") as f:  # it may hold passwords
+    with private_open(tmp, encoding="utf-8") as f:  # it may hold passwords
         f.write(data)
     os.replace(tmp, PATH)
     _cache.update(mtime=None, cfg=None)
@@ -203,6 +283,11 @@ def _host_re(url):
 
 def pr_re():
     parts = [r"https://github\.com/[^/\s]+/[^/\s]+/pull/\d+"]
+    for gl in sources("gitlab"):  # a merge request: <server>/<group/project>/-/merge_requests/<iid>
+        parts.append(rf"https?://{_host_re(gl.get('url') or 'https://gitlab.com')}/(?:[^\s/]+/)+-/merge_requests/\d+")
+    for gt in sources("gitea"):  # a pull request: <server>/<owner>/<repo>/pulls/<index>
+        if gt.get("url"):
+            parts.append(rf"https?://{_host_re(gt['url'])}/[^\s/]+/[^\s/]+/pulls/\d+")
     bb = source("bitbucket")
     if bb and bb.get("url"):
         parts.insert(0, rf"https?://{_host_re(bb['url'])}/projects/[^/\s]+/repos/[^/\s]+/pull-requests/\d+")
@@ -261,6 +346,34 @@ def keychain(service):
     return value
 
 
+def keychain_set(service, value):
+    """TEAMS-3: store a value the board itself got (a sign-in's refresh token) under the service name; "" value
+    deletes it. The value goes on stdin, never in a command's arguments (another program could read those). True when
+    stored. Only macOS (security) and Linux (secret-tool); elsewhere nothing is kept, and the user signs in again."""
+    _keychain.pop(service, None)
+    try:
+        if sys.platform == "darwin":
+            if not value:
+                subprocess.run(["security", "delete-generic-password", "-s", service], capture_output=True, timeout=10)
+                return True
+            q = lambda x: '"' + x.replace("\\", "\\\\").replace('"', '\\"') + '"'
+            line = f"add-generic-password -U -a mycenter -s {q(service)} -w {q(value)}\n"
+            r = subprocess.run(["security", "-i"], input=line, capture_output=True, text=True, timeout=10)
+        elif shutil.which("secret-tool"):
+            if not value:
+                subprocess.run(["secret-tool", "clear", "service", service], capture_output=True, timeout=10)
+                return True
+            r = subprocess.run(["secret-tool", "store", "--label", service, "service", service], input=value,
+                               capture_output=True, text=True, timeout=10)
+        else:
+            return False
+    except Exception:
+        return False
+    if r.returncode == 0 and value:
+        _keychain[service] = (time.time(), value)
+    return r.returncode == 0
+
+
 def is_ref(ref):
     """The value points elsewhere ($NAME, keychain:NAME) rather than being the secret itself."""
     ref = ref or ""
@@ -301,6 +414,15 @@ def creds(block, required=True):
 
 
 def auth_header(inst):
+    """How a Jira or Bitbucket block signs in: with its "token" (a personal or HTTP access token, as a reference) as
+    Bearer, which Bitbucket 10+ requires (it ships with Basic authentication off, #226) and Jira Data Center takes;
+    else with its user and password (Basic)."""
+    if inst.get("token"):
+        token = secret(inst["token"])
+        if not token:
+            from .i18n import UserError
+            raise UserError("no_creds", user="—", password=inst["token"] if is_ref(inst["token"]) else "***")
+        return {"Authorization": "Bearer " + token}
     u, p = creds(inst)
     return {"Authorization": "Basic " + base64.b64encode(f"{u}:{p}".encode()).decode()}
 
@@ -311,6 +433,7 @@ def public():
     return {"issue_bases": [{"prefixes": j.get("prefixes") or [], "url": j["url"].rstrip("/")} for j in sources("jira", c)],
             "jira_ids": [inst_id(j) for j in sources("jira", c)],
             "picker": bool(c["picker"]), "config_path": PATH, "models": c["models"], "efforts": c["efforts"], "permission_modes": c["permission_modes"], "open_in": c.get("open_in") or "iterm",
+            "agent": c.get("agent") or "claude", "helper": c.get("helper") or "claude",
             "colors": c["colors"], "context_window": c["context_window"], "language": c.get("language"), "theme": c.get("theme"),
             # nothing connected yet but GitHub through gh: the page offers a first setup with Claude
             "unconfigured": not any(sources(k, c) for k in SOURCE_KINDS if k != "github")}

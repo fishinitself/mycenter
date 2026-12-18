@@ -1,0 +1,66 @@
+{
+ "system": "teamcity",
+ "version": "2026.3 (build 268273)",
+ "use": "builds",
+ "request": "/app/rest/builds?locator=buildType:(id:Acme_Payments_10CompileUT),branch:(default:true),defaultFilter:false,count:2&fields=build(id,number,status,state,buildTypeId,webUrl,branchName,defaultBranch,startDate,finishDate,statusText,buildType(name,projectName),triggered(type,user(username)),lastChanges(change(username,user(username))))",
+ "answer": {
+  "build": [
+   {
+    "id": 4,
+    "buildTypeId": "Acme_Payments_10CompileUT",
+    "number": "2",
+    "status": "FAILURE",
+    "state": "finished",
+    "branchName": "main",
+    "defaultBranch": true,
+    "webUrl": "http://localhost:8111/buildConfiguration/Acme_Payments_10CompileUT/4",
+    "statusText": "Tests failed: 1 (1 new), passed: 0",
+    "buildType": {
+     "name": "[1.0] Compile & UT",
+     "projectName": "Acme / Payments"
+    },
+    "startDate": "20261214T113944+0000",
+    "finishDate": "20261214T113955+0000",
+    "triggered": {
+     "type": "user",
+     "user": {
+      "username": ""
+     }
+    },
+    "lastChanges": {
+     "change": [
+      {
+       "username": "you",
+       "user": {
+        "username": "you"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "id": 1,
+    "buildTypeId": "Acme_Payments_10CompileUT",
+    "number": "1",
+    "status": "SUCCESS",
+    "state": "finished",
+    "branchName": "main",
+    "defaultBranch": true,
+    "webUrl": "http://localhost:8111/buildConfiguration/Acme_Payments_10CompileUT/1",
+    "statusText": "Success",
+    "buildType": {
+     "name": "[1.0] Compile & UT",
+     "projectName": "Acme / Payments"
+    },
+    "startDate": "20261214T113915+0000",
+    "finishDate": "20261214T113926+0000",
+    "triggered": {
+     "type": "user",
+     "user": {
+      "username": ""
+     }
+    }
+   }
+  ]
+ }
+}

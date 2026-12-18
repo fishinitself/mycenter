@@ -1,0 +1,25 @@
+{
+ "system": "github",
+ "args": [
+  "pr",
+  "list",
+  "-R",
+  "acme/payments-sdk",
+  "--head",
+  "release-3.2",
+  "--state",
+  "all",
+  "--json",
+  "number,url,state,title",
+  "--limit",
+  "10"
+ ],
+ "answer": [
+  {
+   "number": 1,
+   "state": "OPEN",
+   "title": "Release 3.2: retries in the SDK",
+   "url": "https://github.com/acme/payments-sdk/pull/1"
+  }
+ ]
+}

@@ -1,4 +1,5 @@
 """The settings: the page's settings, their checks, Claude's config tools, the first setup."""
+from .. import agents
 import os, re, subprocess, sys, time
 from ..sessions import actions, workspace
 from ..rules import attention
@@ -11,10 +12,31 @@ from . import base, views
 def settings_test(kind, conf):
     """A source's check (Settings' "Check", mcconfig.py test). One that passes asks the feeds to poll now: an error a
     feed met before the source was fixed (a secret stored meanwhile) does not stay until its next poll."""
+    try:
+        conf = confgate.unmask_item(kind, conf) if isinstance(conf, dict) else conf  # SEC-6: the page holds *** for a secret
+    except confgate.Refused as e:
+        return {"ok": False, "detail": str(e)}
     r = _settings_test(kind, conf)
     if r.get("ok") and kind not in ("list", "dir"):
         feed.refresh_all()
     return r
+
+
+def teams_auth(what, conf):
+    """TEAMS-2: sign in to Teams with the values of Settings (not necessarily saved), its state, or sign out."""
+    from . import teamsauth
+    try:
+        conf = confgate.unmask_item("teams", conf) if isinstance(conf, dict) else {}
+    except confgate.Refused as e:
+        return {"ok": False, "error": str(e)}
+    try:
+        if what == "signin":
+            return teamsauth.start(conf)
+        if what == "signout":
+            return teamsauth.sign_out(conf)
+        return teamsauth.status(conf)
+    except ValueError as e:
+        return {"ok": False, "error": str(e)}
 
 
 def _settings_test(kind, conf):
@@ -45,7 +67,7 @@ def _plugin_installed():
 
 
 def configure_session(text, context, lang, onboard=False):
-    """Start a Claude session that configures the board: the configure skill, the user's request and where on the page
+    """Start a session that configures the board (CX-12: with the agent agents.setup() names): the configure skill, the user's request and where on the page
     it was asked from. It works in the board's data folder (CFG-13): the plugin's folder is a new one with every
     version, and Claude would ask to trust each."""
     want = " ".join(text.split()) or {"ru": "помоги настроить доску", "en": "help me set up the board"}.get(lang, "help me set up the board")
@@ -53,15 +75,17 @@ def configure_session(text, context, lang, onboard=False):
     default_home = os.path.join(os.path.expanduser("~"), ".mycenter")
     if base.PORT != 7777 or os.path.realpath(config.DATA) != os.path.realpath(default_home):  # not the default board: say which
         ctx += f"\n\nThis board is not the default one: start every mcconfig.py command with --port {base.PORT} --home {config.DATA}"
-    if _plugin_installed():
+    agent = agents.setup()  # CX-12: Codex when it is the agent for new work and its plugin with the config guard is in
+    if agent is agents.claude and _plugin_installed():
         prompt = f"/mycenter:{'onboard' if onboard else 'configure'} {want}{ctx}"
-    else:  # a board run from a clone: the same instructions, read from the file
-        skill = os.path.join(base.ROOT, "skills", "onboard" if onboard else "configure", "SKILL.md")
-        prompt = (f"Read {skill} and follow it to configure the MY CENTER board; in it, ${{CLAUDE_PLUGIN_ROOT}} is {base.ROOT} "
+    else:  # a board run from a clone, or another agent: the same instructions, read from the file
+        root = agent.plugin_root() or base.ROOT
+        skill = os.path.join(root, "skills", "onboard" if onboard else "configure", "SKILL.md")
+        prompt = (f"Read {skill} and follow it to configure the MY CENTER board; in it, ${{CLAUDE_PLUGIN_ROOT}} is {root} "
                   f"and $ARGUMENTS is the request below.\n\nRequest: {want}{ctx}")
-    model = config.get().get("configure_model")  # CFG-11: it mostly calls mcconfig.py; "" leaves the default model
-    os.makedirs(config.DATA, exist_ok=True)
-    sid = actions.launch(config.DATA, name=actions.session_name("MY CENTER: " + want), prompt=prompt, model=model or None)
+    model = config.get().get("configure_model") if agent is agents.claude else None  # CFG-11: Claude's model names
+    config.private_dir(config.DATA)
+    sid = agent.launch(config.DATA, name=actions.session_name("MY CENTER: " + want), prompt=prompt, model=model or None)
     if sid:  # the card says it is the board's own setup session
         actions.update_state(lambda st: st.setdefault("config_sessions", []).append(sid) if sid not in st.get("config_sessions", []) else None)
     return sid
@@ -77,33 +101,24 @@ def is_config_session(e, st):
             or "/skills/configure/SKILL.md" in (e.get("first_prompt") or "")[:300] or "/skills/onboard/SKILL.md" in (e.get("first_prompt") or "")[:300])
 
 
+GITLAB_PATH = re.compile(r"/-/(?:merge_requests|pipelines|jobs|tree|blob|commit|issues)\b")
+
+
 def discover():
-    """What this machine and the past Claude sessions say about the user's work, for a first setup: repositories and
-    where they live, issue key prefixes, the hosts of Jira, Bitbucket, TeamCity and GitHub seen in links, the tools
+    """What this machine and the past sessions (Claude's; Codex's folders, CX-20) say about the user's work, for a first setup: repositories and
+    where they live, issue key prefixes, the hosts of Jira, Bitbucket, TeamCity, GitLab, Jenkins and GitHub seen in links and
+    remotes, the tools
     installed, and what the config has already. Addresses and counts only, no secrets."""
     import collections, shutil
     from urllib.parse import urlsplit
     home = os.path.expanduser("~")
 
-    def git_root(d):
-        d = os.path.realpath(d)
-        while d and d != os.path.dirname(d):
-            if os.path.exists(os.path.join(d, ".git")):
-                gf = os.path.join(d, ".git")
-                if os.path.isfile(gf):  # a worktree: its main clone
-                    try:
-                        with open(gf) as f:
-                            m = re.search(r"gitdir:\s*(.+?)/\.git/worktrees/", f.read())
-                        if m:
-                            return m[1]
-                    except OSError:
-                        pass
-                return d
-            d = os.path.dirname(d)
-        return None
+    git_root = workspace.git_root
 
     repos, prefixes, hosts = collections.Counter(), collections.Counter(), {"jira": collections.Counter(), "bitbucket": collections.Counter(),
-                                                                             "teamcity": collections.Counter(), "github": collections.Counter()}
+                                                                             "teamcity": collections.Counter(), "github": collections.Counter(),
+                                                                             "gitlab": collections.Counter(), "jenkins": collections.Counter(),
+                                                                             "gitea": collections.Counter()}
     url_rx = re.compile(r"https?://[^\s)\]>\"'`]+")
     roots_seen = {}
     for e in list(base.INDEX.entries.values()):
@@ -128,6 +143,18 @@ def discover():
                 hosts["bitbucket"][f"{p.scheme}://{host}"] += 1
             elif "/buildConfiguration/" in path or "/viewLog.html" in path or "/viewType.html" in path:
                 hosts["teamcity"][f"{p.scheme}://{host}"] += 1
+            elif re.search(r"/job/[^/]+/(?:\d+/|lastBuild|job/)", path) or host.startswith("jenkins.") or host.startswith("ci."):
+                hosts["jenkins"][f"{p.scheme}://{host}"] += 1
+            elif host in ("codeberg.org", "gitea.com") or host.startswith(("gitea.", "forgejo.")) or re.search(r"/src/branch/", path):
+                hosts["gitea"][f"{p.scheme}://{host}"] += 1
+            elif GITLAB_PATH.search(path) or host == "gitlab.com" or host.startswith("gitlab."):
+                hosts["gitlab"][f"{p.scheme}://{host}"] += 1
+    from ..sessions import codexlog
+    for cwd, n in codexlog.past_folders(connections.codex.home()).items():  # CX-20: Codex's past threads too
+        if os.path.isdir(cwd):
+            r = roots_seen.get(cwd) or roots_seen.setdefault(cwd, git_root(cwd))
+            if r:
+                repos[r] += n
     for other in ("bitbucket", "teamcity"):  # a host is one kind: the one it is seen as most
         for u, n in list(hosts["jira"].items()):
             if hosts[other][u] >= n:
@@ -150,6 +177,21 @@ def discover():
         code, out = run([gh, "auth", "status"])
         m = re.search(r"account (\S+)|as (\S+)", out)
         gh_user = (m[1] or m[2]) if code == 0 and m else None
+    # CI-13: the git emails of my repositories (the global one first), for a CI connection's me_emails
+    emails = collections.Counter()
+    git = shutil.which("git")
+    if git:
+        code, out = run([git, "config", "--global", "user.email"])
+        if code == 0 and out:
+            emails[out.strip().lower()] += 1000
+        for r, _ in repos.most_common(10):
+            code, out = run([git, "-C", r, "config", "user.email"])
+            if code == 0 and out:
+                emails[out.strip().lower()] += 1
+            code, out = run([git, "-C", r, "remote", "get-url", "origin"])  # CI-13: a GitLab the repositories live on
+            m = re.match(r"(?:https?://|ssh://)?(?:[^@/]+@)?(gitlab[^:/]*)[:/]", out or "") if code == 0 else None
+            if m:
+                hosts["gitlab"]["https://" + m[1].lower()] += 1
     cfg = config.user_config()
     return {
         "sessions": len(base.INDEX.entries),
@@ -158,20 +200,39 @@ def discover():
         "issue_key_prefixes": [{"prefix": k, "sessions": n} for k, n in prefixes.most_common(12)],
         "seen_hosts": {k: [{"url": u, "mentions": n} for u, n in c.most_common(5)] for k, c in hosts.items() if c and k != "github"},
         "github_orgs": [{"org": o, "mentions": n} for o, n in hosts["github"].most_common(5)],
-        "tools": {"gh": bool(gh), "gh_logged_in_as": gh_user, "teamcity_cli": bool(shutil.which("teamcity")), "tmux": bool(shutil.which("tmux")),
+        "git_emails": [m for m, _ in emails.most_common(5)],
+        "tools": {"gh": bool(gh), "gh_logged_in_as": gh_user, "teamcity_cli": bool(shutil.which("teamcity")), "glab": bool(shutil.which("glab")), "tea": bool(shutil.which("tea")), "tmux": bool(shutil.which("tmux")),
                   "iterm": os.path.isdir("/Applications/iTerm.app"), "claude_app": os.path.isdir("/Applications/Claude.app"),
+                  "codex": bool(connections.codex.exe()), "codex_app": os.path.isdir("/Applications/ChatGPT.app") or os.path.isdir("/Applications/Codex.app"),
                   "platform": sys.platform},
         "configured": {k: bool(config.sources(k)) for k in config.SOURCE_KINDS} | {"roots": cfg.get("roots"), "key_prefixes": cfg.get("key_prefixes")},
     }
 
 
 def sessions_info():
-    """For Settings → Sessions: where sessions can open on this machine, and the built-in starter prompt."""
+    """For Settings → Agents and sessions: where sessions can open on this machine, and the built-in starter prompt."""
     import shutil
+    from .. import agents
     mac = sys.platform == "darwin"
-    app = os.path.isdir("/Applications/Claude.app") or bool(os.environ.get("LOCALAPPDATA") and os.path.isdir(os.path.join(os.environ["LOCALAPPDATA"], "AnthropicClaude")))
-    return {"open_in": {"iterm": mac and os.path.isdir("/Applications/iTerm.app"), "terminal": mac, "tmux": bool(shutil.which("tmux")), "app": app},
-            "builtin_prompt": i18n.TASK_PROMPT}
+    terms = {"iterm": mac and os.path.isdir("/Applications/iTerm.app"), "terminal": mac, "tmux": bool(shutil.which("tmux"))}
+    # AG-6 (#299): per agent, the places its sessions can open on this machine (its own app, the board's terminals)
+    per = {a.name: {"open_in": a.open_in(), "places": {p: (a.app_installed() if p == "app" else terms.get(p, False)) for p in a.places}}
+           for a in agents.AGENTS.values()}
+    return {"open_in": per["claude"]["places"], "agents": per, "builtin_prompt": i18n.TASK_PROMPT}
+
+
+# SRC-12: the kinds of source as their items name them (a mail source's items say "mail")
+TEXT_SRC = {"exchange": "mail", "gmail": "mail", "jira": "jira", "github": "github", "gitlab": "gitlab", "gitea": "gitea",
+            "bitbucket": "bitbucket", "slack": "slack", "linear": "linear", "teams": "teams"}
+
+
+def text_to_info():
+    """SRC-12 (#280), for Settings → Sources (behind the token, POST): the sources set up, by the name their rule takes,
+    and the organization of the Claude Code account signed in now (None when none can be read)."""
+    from ..agents import textgate
+    c = config.get()
+    srcs = sorted({TEXT_SRC[k] for k in config.SOURCE_KINDS if k in TEXT_SRC and config.sources(k, c)} | set(c.get("text_to") or {}))
+    return {"sources": [{"src": s, "name": textgate.NAMES.get(s, s)} for s in srcs], "account": textgate.claude_account()}
 
 
 EXAMPLE_ISSUE = {"key": "ABC-123", "summary": "Retry the payment call on a timeout", "url": "https://jira.example.com/browse/ABC-123",
@@ -307,7 +368,8 @@ def settings_view():
     """Everything the settings page shows: the config, its defaults and what the board found."""
     user = config.user_config()
     from mycenter.board import update
-    return {"config": confgate.convert(user), "version": confgate.version(), "path": config.PATH, "board": update.info(),
+    # SEC-6: the page reads this with no token, so secrets come hidden, as Claude gets them
+    return {"config": confgate.redact(confgate.convert(user)), "version": confgate.version(), "path": config.PATH, "board": update.info(),
             "defaults": {**config.DEFAULTS, "workspace": workspace.DEFAULTS},
             "workspace_info": workspace_info(), "sessions_info": sessions_info(), "task_sources": tasks.available(),
             "task_shows": tasks.SHOWS,
@@ -338,15 +400,18 @@ def save_settings(b):
     if not isinstance(cfg, dict):
         raise i18n.UserError("bad_config", error="not a JSON object")
     try:
+        cfg = confgate.restore(cfg, config.user_config())  # SEC-6: what the page got as *** keeps its saved value
         r = confgate.save(cfg, "settings", b.get("why") or "", base=b.get("base"))
     except confgate.Conflict:
         raise i18n.UserError("config_changed")
+    except confgate.Refused as e:
+        raise i18n.UserError("bad_config", error=str(e))
     feed.refresh_all()  # every source polls with the new settings now, not at its next interval
     return {"ok": True, "version": r["version"]}
 
 
 def example_prompt(b, lang):
-    """The starter prompt for an example issue, for Settings → Sessions."""
+    """The starter prompt for an example issue, for Settings → Agents and sessions."""
     lines = b.get("lines") if isinstance(b.get("lines"), list) else None
     try:
         text = actions.task_prompt(EXAMPLE_ISSUE, ["the retry must not charge twice"], lang, lines=lines or i18n.TASK_PROMPT[lang])

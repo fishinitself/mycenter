@@ -151,15 +151,27 @@ function renderAlso(related) {  // S-9: the issue's pull requests (on by default
     el("input", {type: "checkbox", class: "j-also", value: r.key, checked: ""}), el("span", {}, el("b", {text: r.title})))), more);
 }
 async function openCreate(key, group) {
+  // #242: the dialog opens at once with what the list already knows (key, summary); where the work goes and the rest
+  // come when the server answers; what the user types meanwhile stays
   $("jGo").dataset.model = (group && group.model) || ""; $("jGo").dataset.effort = (group && group.effort) || "";
+  const ask = openCreate.n = (openCreate.n || 0) + 1;
+  const known = TASKS && TASKS.groups.flatMap(g => g.issues).find(i => i.key === key);
+  $("jIssue").textContent = key + (known && known.summary ? "\n" + known.summary : "");
+  $("jWhere").replaceChildren(el("div", {class: "meta j-finding", text: t("jFinding")}));
+  renderAlso([]); $("jExtra").value = ""; $("jGo").dataset.src = ""; $("jGo").dataset.key = key; $("jGo").disabled = true; jiraSum();
+  showList(false);
+  if (!$("dJira").open) { $("dJira").showModal(); loadTasks(false); }  // called from the global search
   try {
     const i = await api("/api/jira?key=" + encodeURIComponent(key));
+    if (ask !== openCreate.n || !$("dJira").open) return;  // closed, or another task opened meanwhile
     $("jIssue").textContent = `${i.key} · ${i.type} · ${i.status}${i.assignee ? " · " + i.assignee : ""}\n${i.summary}` +
       (i.notes.length ? "\n\n" + t("fromEarlier") + "\n" + i.notes.join("\n") : "");
-    renderWhere(i.where || {}); renderAlso(i.related || []); $("jExtra").value = ""; $("jGo").dataset.key = i.key; jiraSum();
-    showList(false);
-    if (!$("dJira").open) { $("dJira").showModal(); loadTasks(false); }  // called from the global search
-  } catch (x) { toast(x.message); }
+    renderWhere(i.where || {}); renderAlso(i.related || []); $("jGo").dataset.key = i.key; $("jGo").disabled = false; jiraSum();
+  } catch (x) {
+    if (ask !== openCreate.n) return;
+    $("jWhere").replaceChildren(el("div", {class: "meta j-finding", text: x.message}));
+    toast(x.message);
+  }
 }
 // what is known shows at once, and the trackers are read anew behind it: no button to refresh
 function openPicker() { $("jKey").value = ""; showList(true); $("dJira").showModal(); $("jKey").focus(); if (TASKS) { renderTasks(); loadTasks(true); } else loadTasks(false).then(() => loadTasks(true)); }
@@ -179,11 +191,12 @@ $("jKey").onkeydown = ev => {
 $("jGo").onclick = () => {
   const mode = (document.querySelector('input[name="jWhere"]:checked') || {}).value || "other";
   if (mode === "other" && !$("jCwd").value.trim()) { $("jCwd").focus(); toast(t("needDir")); return; }
-  $("jGo").disabled = true; toast(mode === "worktree" ? t("creatingWorktree") : openingMsg());
   const also = [...document.querySelectorAll(".j-also:checked")].map(x => x.value).concat((($("jAlsoMore") || {}).value || "").split(/[\s,]+/).filter(Boolean));
-  opApi("/api/from_jira", {key: $("jGo").dataset.key, mode, cwd: $("jCwd").value, extra: $("jExtra").value, also,
-    model: $("jGo").dataset.model || null, effort: $("jGo").dataset.effort || null}, {kind: "new", title: $("jGo").dataset.key})
-  .then(() => { $("dJira").close(); toast(openingMsg()); }).catch(x => toast(x.message)).finally(() => { $("jGo").disabled = false; });
+  const key = $("jGo").dataset.key, body = {key, mode, cwd: $("jCwd").value, extra: $("jExtra").value, also,
+    model: $("jGo").dataset.model || null, effort: $("jGo").dataset.effort || null, src: $("jGo").dataset.src || null};  // SRC-12: the draft's source
+  // SPD-5 (#243): the dialog goes at once; the coming session's card shows the steps, and Retry if it fails
+  const go = () => opApi("/api/from_jira", body, {kind: "new", title: key, retry: go}).then(() => toast(openingMsg())).catch(x => { if (inApp()) toast(x.message); });
+  $("dJira").close(); go();
 };
 
 
@@ -297,7 +310,7 @@ function powerOutcome(pon) {
   const failed = by("failed"), waiting = by("waiting").length;
   return [el("span", {class: "pb-what", text: t("powerOnBar", by("opened").length, its.length)}),
     waiting ? el("span", {class: "pb-closing", text: t("powerOnWaiting", waiting)}) : null,
-    ...failed.map(x => el("span", {class: "pb-fail"}, el("b", {text: x.name}), " " + (x.why === "gone" ? t("powerOnGone") : x.why ? t("powerOnErr", x.why) : t("powerOnFailed")) + " ",
+    ...failed.map(x => el("span", {class: "pb-fail"}, el("b", {text: x.name}), " " + (x.why === "gone" ? t("powerOnGone") : x.why === "app" ? t("powerOnApp") : x.why ? t("powerOnErr", x.why) : t("powerOnFailed")) + " ",
       el("button", {class: "mini-btn", text: t("powerOnRetry"), onclick: () => openSession({sid: x.sid, live: false, name: x.name})}))),
     el("span", {class: "pb-btns"}, waiting ? null : el("button", {text: t("powerOnOk"), onclick: () => api("/api/power_on_seen", {}).then(() => refresh()).catch(x => toast(x.message))}))].filter(Boolean);
 }
@@ -305,15 +318,15 @@ function powerOn() { api("/api/power_on", {}).then(r => { toast(t("powerOnDone",
 // S-19: before closing them all, what becomes of each: closes now, closes when Claude finishes, stays open (in the app)
 function powerGroups(live) {
   const name = s => s.name || s.entry.title || s.entry.ai_title || s.entry.id.slice(0, 8);
-  const g = {now: [], wait: [], stay: []};
-  for (const s of live) (!s.tty ? g.stay : s.lane === "busy" || queued(s).length ? g.wait : g.now).push(name(s));
+  const g = {now: [], wait: [], app: [], stay: []};  // S-20: one in the Claude app leaves the board, the app keeps it
+  for (const s of live) (!s.tty && s.host !== "app" ? g.stay : s.lane === "busy" || queued(s).length ? g.wait : !s.tty ? g.app : g.now).push(name(s));
   return g;
 }
 function powerAsk(live) {
-  const g = powerGroups(live), n = g.now.length + g.wait.length;
+  const g = powerGroups(live), n = g.now.length + g.wait.length + g.app.length;
   const part = (k, list) => list.length ? el("div", {class: "pw-g pw-" + k}, el("div", {class: "pw-h", text: t("pw_" + k, list.length)}),
     el("ul", {}, ...list.map(x => el("li", {text: x})))) : null;
-  const d = el("dialog", {class: "pw-dlg"}, el("h3", {text: t("powerOffLbl")}), part("now", g.now), part("wait", g.wait), part("stay", g.stay),
+  const d = el("dialog", {class: "pw-dlg"}, el("h3", {text: t("powerOffLbl")}), part("now", g.now), part("wait", g.wait), part("app", g.app), part("stay", g.stay),
     el("p", {class: "meta", text: t("powerOffLater")}),
     el("div", {class: "row"}, el("button", {text: t("cancel"), onclick: () => d.close()}),
       el("button", {class: "primary", text: t("powerOffGo", n), disabled: n ? null : "", onclick: () => { d.close();
@@ -355,10 +368,10 @@ $("bCheck").onclick = () => checkSources();  // RAD-19: every source is read now
 { const q0 = new URLSearchParams(location.search).get("q"); if (q0) $("q").value = q0; }  // ?q=... opens the board with a search
 refresh(); loadArchive(); loadProjects(); loadPrs(); loadCal(); loadMail(); setTimeout(loadFeeds, 1500);
 if ($("q").value.trim()) setTimeout(runSearch, 1500);
-setInterval(loadMail, 30000);
-setInterval(loadCal, 120000);
-setInterval(loadFeeds, 30000);
-setInterval(loadPrs, 15000);
+every(loadMail, 30000);
+every(loadCal, 120000);
+every(loadFeeds, 30000);
+every(loadPrs, 15000);
 // #chains: open the first chain graph (handy for screenshots)
 if (location.hash === "#chains" || location.hash === "#ungroup") setTimeout(() => document.querySelector('.chain button')?.click(), 2500);
 if (location.hash === "#props") setTimeout(() => LAST && LAST.live[0] && openProps(LAST.live[0]), 2500);
@@ -383,4 +396,4 @@ const released = async () => { while (PRESSED && Date.now() - PRESSED < 1500) aw
     } catch (_) { await new Promise(r => setTimeout(r, 3000)); }
   }
 })();
-setInterval(refresh, 3000); setInterval(loadArchive, 60000);
+paceLoop(); every(loadArchive, 60000);  // SPD-6

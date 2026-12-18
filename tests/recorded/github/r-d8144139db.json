@@ -1,0 +1,59 @@
+{
+ "system": "github",
+ "use": "builds",
+ "request": "repos/acme/payments-sdk/actions/workflows/deploy.yml/runs?branch=main&per_page=2",
+ "answer": {
+  "workflow_runs": [
+   {
+    "actor": {
+     "login": "you"
+    },
+    "conclusion": null,
+    "created_at": "2026-12-14T11:05:21Z",
+    "event": "workflow_dispatch",
+    "head_branch": "main",
+    "head_commit": {
+     "author": {
+      "email": "1000001+you@users.noreply.github.com",
+      "name": "you"
+     }
+    },
+    "html_url": "https://github.com/acme/payments-sdk/actions/runs/49271734045",
+    "id": 49271734045,
+    "name": "Deploy to staging",
+    "path": ".github/workflows/deploy.yml",
+    "run_started_at": "2026-12-14T11:05:21Z",
+    "status": "waiting",
+    "triggering_actor": {
+     "login": "you"
+    },
+    "updated_at": "2026-12-14T11:05:24Z"
+   },
+   {
+    "actor": {
+     "login": "you"
+    },
+    "conclusion": "success",
+    "created_at": "2026-12-13T14:28:28Z",
+    "event": "workflow_dispatch",
+    "head_branch": "main",
+    "head_commit": {
+     "author": {
+      "email": "1000001+you@users.noreply.github.com",
+      "name": "you"
+     }
+    },
+    "html_url": "https://github.com/acme/payments-sdk/actions/runs/49121616685",
+    "id": 49121616685,
+    "name": "Deploy to staging",
+    "path": ".github/workflows/deploy.yml",
+    "run_started_at": "2026-12-13T14:28:28Z",
+    "status": "completed",
+    "triggering_actor": {
+     "login": "you"
+    },
+    "updated_at": "2026-12-13T14:28:47Z"
+   }
+  ]
+ }
+}

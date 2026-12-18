@@ -31,6 +31,8 @@ try { let th = localStorage.getItem("mc.theme"); if (!THEMES.includes(th)) th = 
   <div id="dayStrip" class="daystrip" style="display:none"></div>
   <!-- in the header: its height is counted where the inbox column fits itself to the window (--hdr) -->
   <div id="cfgBanner" class="cfgbanner" hidden></div>
+  <div id="consentBanner" class="cfgbanner" hidden></div>
+  <div id="modelBanner" class="cfgbanner" hidden></div>
   <div id="updBanner" class="cfgbanner" hidden></div>
 </header>
 <main class="cols">
@@ -138,7 +140,7 @@ try { let th = localStorage.getItem("mc.theme"); if (!THEMES.includes(th)) th = 
   <h3 data-i18n="cloneTitle"></h3>
   <p class="meta" id="clHint" style="white-space:normal"></p>
   <label data-i18n="cloneDir"></label><input id="clDir" spellcheck="false" autocomplete="off">
-  <div class="row"><button data-close data-i18n="cancel"></button><button class="primary" id="clGo" data-i18n="cloneGo"></button></div>
+  <div class="row"><span class="meta cl-state" id="clState" hidden></span><button data-close data-i18n="cancel"></button><button class="primary" id="clGo" data-i18n="cloneGo"></button></div>
 </dialog>
 
 <button id="frontPtr" class="front-ptr" type="button" hidden></button>

@@ -7,6 +7,8 @@ const ICONS = {aim: `<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="cur
 ICONS.eye = `<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>`;
 ICONS.reply = `<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="9 14 4 9 9 4"/><path d="M20 20v-7a4 4 0 0 0-4-4H4"/></svg>`;
 ICONS.wrench = `<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg>`;
+ICONS.hand = `<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 11V6a2 2 0 0 0-4 0"/><path d="M14 10V4a2 2 0 0 0-4 0v2"/><path d="M10 10.5V6a2 2 0 0 0-4 0v8"/><path d="M18 8a2 2 0 1 1 4 0v6a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.86-6-2.34l-3.6-3.6a2 2 0 0 1 2.83-2.82L7 15"/></svg>`;
+ICONS.hammer = `<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 12-8.4 8.4a2.1 2.1 0 0 1-3-3L12 9"/><path d="m18 15 4-4"/><path d="m21.5 11.5-1.9-1.9A2 2 0 0 1 19 8.2V7l-2.3-2.3a6 6 0 0 0-4.2-1.7L9 3l.9.8A6.2 6.2 0 0 1 12 8.4V10l2 2h1.2a2 2 0 0 1 1.4.6l1.9 1.9"/></svg>`;  // CI-6: fix a build
 ICONS.app = `<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg>`;
 ICONS.pin = `<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="12" y1="17" x2="12" y2="22"/><path d="M5 17h14v-1.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V6h1a2 2 0 0 0 0-4H8a2 2 0 0 0 0 4h1v4.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24Z"/></svg>`;
 ICONS.term = `<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="4 17 10 11 4 5"/><line x1="12" y1="19" x2="20" y2="19"/></svg>`;
@@ -16,10 +18,13 @@ ICONS.fit = `<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColo
 ICONS.collapse = `<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="7 11 12 6 17 11"/><polyline points="7 18 12 13 17 18"/></svg>`;
 const icon = n => { const t = document.createElement("template"); t.innerHTML = ICONS[n]; return t.content.firstChild; };
 
+const TIP_MAX = 200;  // #281: a tooltip is a hint, not a reader: a longer text is cut (the card or row shows it all)
+const tipOf = v => { v = String(v); return v.length > TIP_MAX ? v.slice(0, TIP_MAX).replace(/\s+\S*$/, "") + "…" : v; };
 function el(tag, props = {}, ...kids) {
   const e = document.createElement(tag);
   for (const [k, v] of Object.entries(props)) {
-    if (k === "text") e.textContent = v;
+    if (k === "title" && v != null) e.setAttribute("title", v === "" ? "" : tipOf(v));  // "": no tooltip, not the parent's
+    else if (k === "text") e.textContent = v;
     else if (k === "class") e.className = v;
     else if (k.startsWith("on")) e.addEventListener(k.slice(2), v);
     else if (v != null) e.setAttribute(k, v);
@@ -58,7 +63,14 @@ function keyUrl(k) {
   const inst = b.find(j => j.prefixes.includes(p)) || b.find(j => j.prefixes.includes("*"));
   return inst ? inst.url + "/browse/" + k : null;
 }
-function prLabel(u) { const m = u.match(/repos\/([^/]+)\/pull-requests\/(\d+)/) || u.match(/github\.com\/[^/]+\/([^/]+)\/pull\/(\d+)/); return m ? m[1] + "#" + m[2] : u; }
+function prRef(pr) { return pr.repo + (pr.src === "GL" ? "!" : "#") + pr.id; }  // GitLab names a merge request repo!iid
+function prLabel(u) {
+  const g = u.match(/\/([^/]+)\/-\/merge_requests\/(\d+)/);  // GitLab: repo!iid
+  if (g) return g[1] + "!" + g[2];
+  const m = u.match(/repos\/([^/]+)\/pull-requests\/(\d+)/) || u.match(/github\.com\/[^/]+\/([^/]+)\/pull\/(\d+)/)
+    || u.match(/\/[^/]+\/([^/]+)\/pulls\/(\d+)$/);  // Gitea, Forgejo: <owner>/<repo>/pulls/<index>
+  return m ? m[1] + "#" + m[2] : u;
+}
 
 // a PR no longer on the board's list: an open one in the chip's own colour (green read as "done"), merged purple, closed grey
 const PR_ST = {OPEN: "var(--fg)", MERGED: "#8a4fd0", DECLINED: "var(--muted)", CLOSED: "var(--muted)"};
@@ -174,7 +186,20 @@ function closeChipMenu(back) {  // back: the focus goes back to what opened it (
   const n = back && from && (from.node.isConnected ? from.node : twinOf(from.mark));
   if (n) n.focus({preventScroll: true});
 }
-addEventListener("mousedown", ev => { if (CHIP_MENU && !CHIP_MENU.menu.contains(ev.target) && !CHIP_MENU.anchor.contains(ev.target)) closeChipMenu(); });
+// #276, RAD-11h: the click that closes a menu only closes it: it does not reach what lies under it (a card would open
+// its session, and a Codex card asks the browser to open another app)
+function swallowClick() {
+  const f = ev => { ev.stopPropagation(); ev.preventDefault(); off(); };
+  const off = () => removeEventListener("click", f, true);
+  addEventListener("click", f, true);
+  setTimeout(off, 800);  // a press that ends in no click (a drag) leaves nothing behind
+}
+addEventListener("mousedown", ev => {
+  if (CHIP_MENU && !CHIP_MENU.menu.contains(ev.target) && !CHIP_MENU.anchor.contains(ev.target)) {
+    closeChipMenu();
+    if (ev.button === 0) swallowClick();
+  }
+});
 addEventListener("keydown", ev => {
   if (!CHIP_MENU) return;
   if (ev.key === "Escape") { ev.preventDefault(); ev.stopPropagation(); return closeChipMenu(true); }
@@ -205,7 +230,7 @@ function makeOwn(sid, key) { return api("/api/link", {sid, key}).then(() => { to
 const chipExtra = x => Array.isArray(x) ? {act: x, end: []} : x || {act: [], end: []};
 const chipEnd = (end, remove) => { const r = [...end, remove].filter(Boolean); return r.length ? ["-", ...r] : []; };
 function taskChip(o, sid, extra) {  // extra: more menu items (the map's "focus")
-  const k = o.ref, url = keyUrl(k), mine = o.role === "own", own = o.owner;
+  const k = o.ref, url = o.keyless ? o.url : keyUrl(k), mine = o.role === "own", own = o.owner;
   const c = url ? link(url, "◆ " + k, mine ? t("cmOwnTask") : t("issueTip")) : el("span", {class: "chip", text: "◆ " + k});
   if (own) c.append(el("span", {class: "cm-own", text: "↗", title: t("ownSessTip", own.name)}));
   if (!sid) return c;
@@ -289,11 +314,11 @@ function carriedTree(s) {
   for (const pr of s.prs || []) {
     const n = find("pr", pr.url);
     if (n) { n.carried = pr; n.me = n.me || !!pr.needs_me; lift(n); }
-    else tree.roots.push({kind: "pr", ref: pr.url, role: "own", label: pr.repo + "#" + pr.id, title: pr.title, me: !!pr.needs_me, carried: pr, children: []});
+    else tree.roots.push({kind: "pr", ref: pr.url, role: "own", label: prRef(pr), title: pr.title, me: !!pr.needs_me, carried: pr, children: []});
   }
   for (const [name, it] of s.waits || []) {
-    const n = find("task", it.key), q = {name, it};
-    if (n) { n.question = q; n.me = true; lift(n); } else tree.roots.push({kind: "task", ref: it.key, role: "own", title: it.title, me: true, question: q, children: []});
+    const n = it.key && find("task", it.key), q = {name, it};  // a build has no key when its branch names none
+    if (n) { n.question = q; n.me = true; lift(n); } else tree.roots.push({kind: "task", ref: it.key || it.title, keyless: !it.key, url: it.url, role: "own", title: it.key ? it.title : "", me: true, question: q, children: []});
   }
   for (const m of s.mails || []) tree.roots.push({kind: "mail", ref: "mail:" + m.id, role: "own", title: m.subject, me: !!m.needs_me, mail: m, children: []});
   return tree;
@@ -324,7 +349,7 @@ function sumLine(s, embedded, tid = s.entry.id) {
   const dot = u => { const p = PR_BY_URL.get(u); return p ? catDot(p) : null; };
   const rootEl = r => {
     const head = r.kind === "task" ? "◆ " + r.ref : r.kind === "branch" ? "⎇ " + r.ref : r.kind === "mail" ? "✉ " + r.label : "⇄ #" + ((r.ref.match(/(\d+)\/?$/) || [])[1] || r.label);
-    const url = r.kind === "task" ? keyUrl(r.ref) : r.kind === "pr" ? r.ref : r.kind === "mail" ? r.web : null;
+    const url = r.kind === "task" ? (r.keyless ? r.url : keyUrl(r.ref)) : r.kind === "pr" ? r.ref : r.kind === "mail" ? r.web : null;
     return el("span", {class: "sl-root"},
       url ? el("a", {href: url, target: "_blank", text: head, title: [r.label, r.title].filter(Boolean).join(" · "), class: r.me ? "me" : ""}) : el("span", {text: head}), r.kind === "pr" ? dot(r.ref) : null,
       r.title ? el("span", {class: "sl-t", text: r.title, title: r.title}) : null,  // shown where a row has room (the list)
@@ -510,6 +535,29 @@ function mdInline(text) {
   if (last < text.length) out.push(text.slice(last));
   return out;
 }
+// CARD-34: a list by its indents: an item indented more than the list's own opens a list inside the item before it
+// (bullets under a numbered item stay bullets, and the numbers go on after them); a list keeps its first number; a
+// blank line between items does not end it, nor does an indented line, which goes on the item's text
+function mdList(lines, i) {
+  const LIST = /^(\s*)([-*+]|(\d+)[.)])\s+(.*)$/, ind = l => l.replace(/\t/g, "    ").match(/^ */)[0].length;
+  const first = lines[i].match(LIST), base = ind(lines[i]), ordered = !!first[3];
+  const list = el(ordered ? "ol" : "ul");
+  if (ordered && +first[3] !== 1) list.setAttribute("start", first[3]);
+  while (i < lines.length) {
+    const l = lines[i];
+    if (!l.trim()) {  // a blank line: the list goes on only if what comes next belongs to it
+      let j = i; while (j < lines.length && !lines[j].trim()) j++;
+      if (j < lines.length && (ind(lines[j]) > base || (LIST.test(lines[j]) && ind(lines[j]) === base))) { i = j; continue; }
+      break;
+    }
+    const m = l.match(LIST), at = ind(l);
+    if (m && at > base && list.lastChild) { const [sub, next] = mdList(lines, i); list.lastChild.append(sub); i = next; continue; }
+    if (m && at === base && !!m[3] === ordered) { list.append(el("li", {}, mdInline(m[4]))); i++; continue; }
+    if (!m && at > base && list.lastChild) { list.lastChild.append(" ", ...mdInline(l.trim())); i++; continue; }
+    break;  // less indented, another kind of list at this level, or a paragraph: the list ends
+  }
+  return [list, i];
+}
 function md(src) {
   const lines = src.replace(/\r/g, "").split("\n"), out = [];
   let i = 0;
@@ -534,15 +582,7 @@ function md(src) {
         body.map(r => el("tr", {}, r.map(c => el("td", {}, mdInline(c))))))));
       continue;
     }
-    if (isList(l)) {
-      const ordered = /^\s*\d/.test(l), list = el(ordered ? "ol" : "ul");
-      while (i < lines.length && (isList(lines[i]) || (/^\s{2,}\S/.test(lines[i]) && list.lastChild))) {
-        if (isList(lines[i])) list.append(el("li", {}, mdInline(lines[i].replace(/^\s*([-*+]|\d+[.)])\s+/, ""))));
-        else list.lastChild.append(" ", ...mdInline(lines[i].trim()));
-        i++;
-      }
-      out.push(list); continue;
-    }
+    if (isList(l)) { const [list, next] = mdList(lines, i); out.push(list); i = next; continue; }
     if (/^\s*>/.test(l)) {
       const buf = [];
       while (i < lines.length && /^\s*>/.test(lines[i])) buf.push(lines[i++].replace(/^\s*>\s?/, ""));
@@ -578,6 +618,19 @@ function popMenu(btn, id, children) {
     if (n) n.focus({preventScroll: true}); });
   const first = m.querySelector("button");
   if (first) first.focus({preventScroll: true});
-  setTimeout(() => document.addEventListener("click", function off(e) { if (!m.contains(e.target)) { m.remove(); document.removeEventListener("click", off); } }));
+  setTimeout(() => document.addEventListener("click", function off(e) {
+    if (m.contains(e.target)) return;
+    document.removeEventListener("click", off, true);
+    if (!m.isConnected) return;
+    m.remove(); e.stopPropagation(); e.preventDefault();  // #276: the click outside only closes it
+  }, true));
   return m;
+}
+// SPD-6: a timer for the other sources: in a background tab it runs five times slower; a tab that comes back runs
+// what fell due while it was away
+function every(fn, ms) {
+  let last = Date.now();
+  const tick = () => { const due = document.hidden ? ms * 5 : ms; if (Date.now() - last >= due) { last = Date.now(); fn(); } };
+  setInterval(tick, Math.min(ms, 5000));
+  addEventListener("visibilitychange", () => { if (!document.hidden) tick(); });
 }

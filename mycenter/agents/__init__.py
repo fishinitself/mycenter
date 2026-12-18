@@ -1,0 +1,65 @@
+"""AG-1 (#261): the agents the board works with. Each agent is a provider with the same operations (base.Agent); the
+board reaches an agent's sessions only through this layer (AG-4), so a second agent (Codex, #247) is one more provider,
+not changes all over the board. Claude is the only provider for now."""
+from .base import Agent, CAPABILITIES
+from .claude import Claude
+from .codex import Codex
+
+claude, codex = Claude(), Codex()
+AGENTS: dict[str, Agent] = {a.name: a for a in (claude, codex)}
+
+__all__ = ["Agent", "CAPABILITIES", "AGENTS", "claude", "codex", "default", "setup", "setup_why", "shared_helper", "get", "of", "live_sessions"]
+
+
+def default():
+    """CX-10: the agent new work goes to: the `agent` setting, Codex only while it is on; else Claude."""
+    from ..settings import config
+    want = AGENTS.get(config.get().get("agent") or "claude")
+    return want if want is not None and (want is claude or getattr(want, "on", lambda: True)()) else claude
+
+
+def setup():
+    """CX-12: the agent of the board's setup sessions: the agent for new work when it is set up for them; else Claude."""
+    a = default()
+    return a if a is claude or a.setup_ready() else claude
+
+
+def shared_helper():
+    """CX-13: the helper of the jobs that read no session (the Radar's check, a list's queries): the `helper` setting,
+    Codex only while it is on; else Claude. A source's text goes to it only as the source's rule allows (SRC-12)."""
+    from ..services import connections
+    return connections.shared_helper()
+
+
+def setup_why():
+    """CX-12 (#303): why the board's setup sessions are not the agent for new work's: {"agent", "code"}; None when
+    they are."""
+    want = AGENTS.get(_wanted()) or claude
+    s = setup()
+    return None if s is want else {"agent": want.name, "code": want.setup_missing() or "off"}
+
+
+def _wanted():
+    from ..settings import config
+    return config.get().get("agent") or "claude"
+
+
+def get(name):
+    return AGENTS.get(name or "")
+
+
+def of(session):
+    """The agent of a session the board shows (a dict with "agent"); without one (a closed session from Claude's
+    transcript index, for now the only archive), the default."""
+    name = session.get("agent") if isinstance(session, dict) else None
+    return AGENTS.get(name or "") or default()
+
+
+def live_sessions(index):
+    """AG-1: every agent's live sessions, each saying whose it is ("agent")."""
+    out = []
+    for a in AGENTS.values():
+        for s in a.live_sessions(index):
+            s.setdefault("agent", a.name)
+            out.append(s)
+    return out

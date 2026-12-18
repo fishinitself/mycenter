@@ -1,0 +1,63 @@
+{
+ "system": "jira-cloud",
+ "request": "/rest/agile/1.0/board/3/configuration",
+ "answer": {
+  "id": 3,
+  "name": "PAY board",
+  "type": "scrum",
+  "self": "https://acme.atlassian.net/rest/agile/1.0/board/3/configuration",
+  "location": {
+   "type": "project",
+   "key": "PAY",
+   "id": "10002",
+   "self": "https://acme.atlassian.net/rest/api/2/project/10002",
+   "name": "Payments"
+  },
+  "filter": {
+   "id": "10002",
+   "self": "https://acme.atlassian.net/rest/api/2/filter/10002"
+  },
+  "columnConfig": {
+   "columns": [
+    {
+     "name": "To Do",
+     "statuses": [
+      {
+       "id": "10006",
+       "self": "https://acme.atlassian.net/rest/api/2/status/10006"
+      }
+     ]
+    },
+    {
+     "name": "In Progress",
+     "statuses": [
+      {
+       "id": "3",
+       "self": "https://acme.atlassian.net/rest/api/2/status/3"
+      }
+     ]
+    },
+    {
+     "name": "Done",
+     "statuses": [
+      {
+       "id": "10007",
+       "self": "https://acme.atlassian.net/rest/api/2/status/10007"
+      }
+     ]
+    }
+   ],
+   "constraintType": "none"
+  },
+  "estimation": {
+   "type": "field",
+   "field": {
+    "fieldId": "customfield_10036",
+    "displayName": "Story Points"
+   }
+  },
+  "ranking": {
+   "rankCustomFieldId": 10019
+  }
+ }
+}

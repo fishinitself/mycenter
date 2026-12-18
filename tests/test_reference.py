@@ -10,7 +10,7 @@ import home  # noqa: F401  (first: the test home, before mycenter reads it)
 from home import ROOT
 from mycenter.settings import config, confgate, reference
 
-TABS = {"general", "sources", "picker", "workspace", "calendar", "mail", "lists", "radar", "prs", "sessions", "json"}
+TABS = {"general", "appearance", "sources", "picker", "workspace", "calendar", "mail", "lists", "radar", "helper", "prs", "sessions", "json"}
 
 
 def code_text():
@@ -309,7 +309,8 @@ class Reference(unittest.TestCase):
         page = {
             "theme": q(re.search(r"const THEMES = \[([^\]]*)\]", html).group(1)),
             "language": [v for v in q(re.search(r'W\("language".*?options: \[(.*?)\]\]', js).group(1))[::2] if v],
-            "open_in": q(re.search(r"\.\.\.\[([^\]]*)\]\.map\(k => el\(\"button\", \{\s*class: \"sx-card", js).group(1)),
+            "open_in": q(re.search(r"const places = \[([^\]]*)\]", js).group(1)),  # AG-6: one table for every agent
+            "codex.open_in": q(re.search(r"const places = \[([^\]]*)\]", js).group(1)),
             "exchange.auth": q(re.search(r'W\("auth".*?options: \[(.*?)\]\]', js).group(1))[::2],
             "radar.place.answer": [v for v in q(re.search(r'W\("radar\.place\." \+ a.*?options: \[(.*?)\]\]', js, re.S).group(1))[::2] if v],
         }

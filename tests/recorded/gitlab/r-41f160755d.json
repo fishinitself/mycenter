@@ -1,0 +1,118 @@
+{
+ "system": "gitlab",
+ "version": "19.6.4",
+ "use": "prs",
+ "request": "/api/v4/projects/{pid}/merge_requests/{iid}/discussions?per_page=100",
+ "answer": [
+  {
+   "id": "8539502988acaf8c8b4d6a5e3e8963a28b366380",
+   "individual_note": true,
+   "resolvable": false,
+   "notes": [
+    {
+     "id": 1,
+     "type": null,
+     "body": "requested review from @maya",
+     "author": {
+      "id": 2,
+      "username": "you",
+      "public_email": null,
+      "name": "You",
+      "state": "active",
+      "locked": false,
+      "avatar_url": "http://localhost/avatar/be7ea4bba84aedacacf79b288825eca262f580948615c97fb59a92442e4a7a3b?s=80&d=identicon",
+      "web_url": "http://localhost/you"
+     },
+     "created_at": "2026-12-15T13:38:06.984Z",
+     "updated_at": "2026-12-15T13:38:07.024Z",
+     "system": true,
+     "noteable_id": 1,
+     "noteable_type": "MergeRequest",
+     "project_id": 1,
+     "resolvable": false,
+     "confidential": false,
+     "internal": false,
+     "imported": false,
+     "imported_from": "none",
+     "noteable_iid": 1,
+     "commands_changes": {}
+    }
+   ]
+  },
+  {
+   "id": "d73243a15ac50b4ceda4f1e55dac9cf6dd4104ba",
+   "individual_note": false,
+   "resolvable": true,
+   "resolved": false,
+   "notes": [
+    {
+     "id": 2,
+     "type": "DiscussionNote",
+     "body": "Should the timeout be 5 minutes in every region, or only in eu-west?",
+     "author": {
+      "id": 3,
+      "username": "maya",
+      "public_email": null,
+      "name": "Maya",
+      "state": "active",
+      "locked": false,
+      "avatar_url": "http://localhost/avatar/26dba0e66d817308cfd1502ad7fc8e3cf7fe8c39caf2d9e743f331e463df65f9?s=80&d=identicon",
+      "web_url": "http://localhost/maya"
+     },
+     "created_at": "2026-12-15T13:38:07.775Z",
+     "updated_at": "2026-12-15T13:38:07.775Z",
+     "system": false,
+     "noteable_id": 1,
+     "noteable_type": "MergeRequest",
+     "project_id": 1,
+     "resolvable": true,
+     "resolved": false,
+     "resolved_by": null,
+     "resolved_at": null,
+     "confidential": false,
+     "internal": false,
+     "imported": false,
+     "imported_from": "none",
+     "noteable_iid": 1,
+     "commands_changes": {}
+    }
+   ]
+  },
+  {
+   "id": "cfde68c28f2c015496224ec6acbe53bbde3872c8",
+   "individual_note": true,
+   "resolvable": false,
+   "notes": [
+    {
+     "id": 3,
+     "type": null,
+     "body": "approved this merge request",
+     "author": {
+      "id": 3,
+      "username": "maya",
+      "public_email": null,
+      "name": "Maya",
+      "state": "active",
+      "locked": false,
+      "avatar_url": "http://localhost/avatar/26dba0e66d817308cfd1502ad7fc8e3cf7fe8c39caf2d9e743f331e463df65f9?s=80&d=identicon",
+      "web_url": "http://localhost/maya"
+     },
+     "created_at": "2026-12-15T13:38:08.752Z",
+     "updated_at": "2026-12-15T13:38:08.783Z",
+     "system": true,
+     "noteable_id": 1,
+     "noteable_type": "MergeRequest",
+     "project_id": 1,
+     "resolvable": false,
+     "confidential": false,
+     "internal": false,
+     "imported": false,
+     "imported_from": "none",
+     "noteable_iid": 1,
+     "commands_changes": {}
+    }
+   ]
+  }
+ ],
+ "note": "{pid}: the project's id; {iid}: my merge request's number"
+}

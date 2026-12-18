@@ -125,7 +125,7 @@ def my_pr(pr, me):
         for b in blockers:
             if b["kind"] in ("changes", "tasks", "conflict"):
                 continue  # worded below from the PR itself
-            code = {"checks": "ci_failed" if pr["src"] == "GH" else "merge_check", "checks_running": "ci_running",
+            code = {"checks": "ci_failed" if pr["src"] in ("GH", "GL", "GT") else "merge_check", "checks_running": "ci_running",
                     "approvals": "merge_check" if pr["src"] == "BB" else "need_approvals",
                     "behind": "behind", "other": "merge_check" if pr["src"] == "BB" else "blocked"}[b["kind"]]
             if pr["src"] == "BB" and b["kind"] == "checks" and pr["checks"] == "pending":

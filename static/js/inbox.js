@@ -29,7 +29,10 @@ function prSessionBtn(pr, primary) {
     onclick: ev => { ev.stopPropagation(); prNewSession(pr); }});
 }
 async function prNewSession(pr, cloneTo, extra, again) {  // extra: more for the first message (a handoff from another session); again: RAD-2 review_again (W-3)
-  const r = await api("/api/prs/session", {key: pr.key, url: pr.url, reasons: (pr.reasons || []).map(prReason).join("; "), clone_to: cloneTo, extra, again: !!again}).catch(x => { toast(x.message); return null; });
+  const body = {key: pr.key, url: pr.url, reasons: (pr.reasons || []).map(prReason).join("; "), clone_to: cloneTo, extra, again: !!again};
+  // SPD-5 (#243): a clone runs on the coming session's card; Retry opens the clone dialog again with the folder given
+  const r = await (cloneTo ? opApi("/api/prs/session", body, {kind: "new", title: prRef(pr), retry: () => askClone({repo: pr.project + "/" + pr.repo, dest: cloneTo}, d => prNewSession(pr, d, extra, again))})
+    : api("/api/prs/session", body)).catch(x => { if (!cloneTo || inApp()) toast(x.message); return null; });
   if (!r) return false;
   if (r.no_clone) return askClone(r, d => prNewSession(pr, d, extra, again));
   toast(openingMsg()); setTimeout(loadPrs, 1500); return true;
@@ -37,19 +40,20 @@ async function prNewSession(pr, cloneTo, extra, again) {  // extra: more for the
 // the repository is not on this computer: the dialog proposes where to clone it; the same field takes an existing clone
 let CLONING = null;
 function askClone(r, retry) {
-  CLONING = retry; $("clHint").textContent = t("cloneHint", r.repo); $("clDir").value = r.dest;
+  CLONING = retry; $("clState").hidden = true; $("clHint").textContent = t("cloneHint", r.repo); $("clDir").value = r.dest;
   $("dClone").showModal(); $("clDir").focus();
   return false;
 }
 async function cloneGo() {
   const d = $("clDir").value.trim(), go = $("clGo");
   if (!d || !CLONING || go.disabled) return;
-  go.disabled = true; go.textContent = t("cloning", d.split("/").pop());
-  try { if (await CLONING(d)) $("dClone").close(); }  // on an error the dialog stays, for another directory
-  finally { go.disabled = false; go.textContent = t("cloneGo"); }
+  // SPD-5 (#243): the dialog goes at once; the clone runs on the coming session's card (its steps; Retry brings this
+  // dialog back with the folder given)
+  const run = CLONING; CLONING = null; $("dClone").close();
+  run(d);
 }
 function prSeen(pr) { if (pr.events && pr.events.length) api("/api/prs/seen", {key: pr.key}).then(() => { pr.events = []; renderPrs(); }).catch(() => {}); }
-function prLink(pr) { return el("a", {class: "pk-key", href: pr.url, target: "_blank", text: `${pr.repo}#${pr.id}`, onclick: () => prSeen(pr)}); }
+function prLink(pr) { return el("a", {class: "pk-key", href: pr.url, target: "_blank", text: prRef(pr), onclick: () => prSeen(pr)}); }
 function prEvents(pr) {
   return pr.events && pr.events.length ? el("span", {class: "pr-new", title: pr.events.map(e => prEvent(e, pr.role)).join("\n")}, "● " + t("prNew") + ": " + prEvent(pr.events[pr.events.length - 1], pr.role)) : null;
 }
@@ -81,7 +85,9 @@ function askWatched(live) {
   }
 }
 async function prAsk(pr, cloneTo, sid, again) {  // sid: the session picked (W-1), "new", or none for the best one; again: RAD-2 review_again (W-3)
-  const r = await api("/api/prs/ask", {key: pr.key, reasons: pr.reasons.map(prReason).join("; "), clone_to: cloneTo, sid, again: !!again}).catch(x => { toast(x.message); return null; });
+  const body = {key: pr.key, reasons: pr.reasons.map(prReason).join("; "), clone_to: cloneTo, sid, again: !!again};
+  const r = await (cloneTo ? opApi("/api/prs/ask", body, {kind: "new", title: prRef(pr), retry: () => askClone({repo: pr.project + "/" + pr.repo, dest: cloneTo}, d => prAsk(pr, d, sid, again))})
+    : api("/api/prs/ask", body)).catch(x => { if (!cloneTo || inApp()) toast(x.message); return null; });  // SPD-5
   if (!r) return false;
   if (r.no_clone) return askClone(r, d => prAsk(pr, d, sid, again));
   askDone(r, pr.sessions, sid);
@@ -91,7 +97,7 @@ async function prAsk(pr, cloneTo, sid, again) {  // sid: the session picked (W-1
 function prShort(pr) {  // "#298: Needs Work, 1 thread"
   const bits = pr.reasons.filter(r => ["ci_failed", "conflict", "changes", "summary", "threads", "tasks"].includes(r.code))
     .map(r => t("s_" + r.code, r.n || ""));
-  return `#${pr.id}: ` + [...new Set(bits)].join(", ");
+  return (pr.src === "GL" ? "!" : "#") + `${pr.id}: ` + [...new Set(bits)].join(", ");
 }
 const liveOwner = pr => pr.card_of || null;  // the live session whose card shows it: the server decides (turn.card_of)
 // RAD-14: what is seen is the server's word (seen); a mark just made shows at once (PENDING)
@@ -186,12 +192,21 @@ function renderStrip() {
   requestAnimationFrame(() => bar.querySelectorAll(".dfree").forEach(f => { if (f.scrollWidth > f.clientWidth + 1) f.textContent = ""; }));
 }
 async function loadCal() { try { CAL = await api("/api/calendar"); renderStrip(); renderInbox(); refresh.local = true; await refresh(); refresh.local = false; } catch (_) {} }
-setInterval(() => { renderStrip(); renderInbox(); }, 30000);
+every(() => { renderStrip(); renderInbox(); }, 30000);
 
 // ---- mail: never marked read; delete (to Deleted Items) and flag only on request ----
 let MAIL = null;
 function mailWhen(m) { return ago(Date.now() / 1000 - tsSec(m.received)); }
 const mailOwner = m => m.card_of || null;
+// SPD-6 (#244): each session's PRs, mails and list items, found in one pass over the sources (the same choice as
+// sessionPrs, sessionMails, sessionWaits make for one session)
+function ownersIndex() {
+  const add = (m, k, v) => { if (k) (m.get(k) || m.set(k, []).get(k)).push(v); }, prs = new Map(), mails = new Map(), waits = new Map();
+  if (PRS) for (const p of [...PRS.mine, ...PRS.reviews]) if (!seenNow(p, prD(p).did)) add(prs, liveOwner(p), p);
+  if (MAIL) for (const m of MAIL.items) if (!seenNow(m, mD(m).did)) add(mails, mailOwner(m), m);
+  for (const [name, f] of feedsOn()) for (const it of f.items) if (!seenNow(it, "f:" + name + ":" + it.id)) add(waits, feedOwner(it), [name, it]);
+  return {prs, mails, waits};
+}
 function sessionMails(sid) { return MAIL ? MAIL.items.filter(m => mailOwner(m) === sid && !seenNow(m, mD(m).did)) : []; }
 function whyBtn(kind, query, label) {  // "?": why is this here, or "this is not right": Claude makes a rule for items like it
   return el("button", {class: "mini-btn why-btn", text: "?", title: t("whyTip"), onclick: ev => { ev.stopPropagation(); attnMenu(ev.currentTarget, kind, query, label); }});
@@ -247,15 +262,22 @@ async function loadMail() { try { MAIL = await api("/api/mail"); renderMail(); r
 // ---- inbox: everything that is not a session, as two-line rows, with tabs ----
 // a row's reasons: the platform's merge check is left out when "Waiting for" names the same people already
 const rowReasons = pr => pr.reasons.some(r => r.code === "waiting") ? pr.reasons.filter(r => r.code !== "merge_check") : pr.reasons;
+// CI-9: a PR's checks are builds: the row names those that failed (its menu links each)
+const prRed = pr => { const said = new Set((pr.reasons || []).flatMap(r => r.who || []));  // a required one is named already
+  return (pr.builds || []).filter(b => b.state === "failed" && !said.has(b.conf_name)); };
+// CI-11: the PR's failed builds that the builds feed folded into its row (CI-9) offer Fix it from the row's menu
+const prFixes = pr => ((FEEDS.builds && FEEDS.builds.items) || []).filter(it => it.in_pr === pr.key && it.state === "failed")
+  .map(it => [t("fixItOf", it.conf || it.title), () => feedAsk("builds", it)]);
 function ibPr(pr) {
   return {kind: pr.role === "reviewer" ? "review" : "pr", ...prD(pr), icon: pr.role === "reviewer" ? "search" : "pr",
     color: pr.role !== "reviewer" ? CAT_COLOR[pr.category] || null : null,  // my PR's state as the row's stripe, as its dot elsewhere: ready to merge is green
-    key: `${pr.repo}#${pr.id}`, url: pr.url, title: pr.title, age: ago(Date.now() / 1000 - pr.updated),
+    key: prRef(pr), url: pr.url, title: pr.title, age: ago(Date.now() / 1000 - pr.updated),
     again: pr.role === "reviewer" && pr.reasons.some(r => r.code === "you_changes_pushed"),
     aside: pr.reasons.filter(r => r.code === "others_review" || r.code === "team_request").map(prReason).join(", ") || null,  // RAD-12 "Others review" ready: pr.role !== "reviewer" && pr.category === "ready", urgent: pr.category === "me" && pr.role === "author", fresh: pr.events && pr.events.length, seen: () => prSeen(pr),
-    sub: (pr.role === "reviewer" ? "@" + pr.author : prCatLabel(pr)) + " · " + rowReasons(pr).map(prReason).join(" · ") + (pr.events && pr.events.length ? " · ● " + prEvent(pr.events[pr.events.length - 1], pr.role) : ""),
+    sub: (pr.role === "reviewer" ? "@" + pr.author : prCatLabel(pr)) + " · " + rowReasons(pr).map(prReason).join(" · ")
+      + (prRed(pr).length ? " · " + t("prRedChecks", prRed(pr).map(b => b.conf_name).join(", ")) : "") + (pr.events && pr.events.length ? " · ● " + prEvent(pr.events[pr.events.length - 1], pr.role) : ""),
     actions: [prAskBtn(pr, pr.category === "me"), prSessionBtn(pr, false)],
-    m: {open: "rsOpenPr", sessions: pr.sessions, ask: (sid, ctx) => prAsk(pr, undefined, sid, ctx && ctx.again), fresh: ctx => prNewSession(pr, undefined, undefined, ctx && ctx.again)}, why: () => whyBtn("pr", pr.key, `${pr.repo}#${pr.id} ${pr.title}`), attn: ["pr", pr.key, `${pr.repo}#${pr.id} ${pr.title}`, "prs"]};
+    m: {open: "rsOpenPr", fixes: prFixes(pr), links: (pr.builds || []).filter(b => b.state === "failed" && b.url).slice(0, 5).map(b => [t("prOpenCheck", b.conf_name), b.url]), sessions: pr.sessions, ask: (sid, ctx) => prAsk(pr, undefined, sid, ctx && ctx.again), fresh: ctx => prNewSession(pr, undefined, undefined, ctx && ctx.again)}, why: () => whyBtn("pr", pr.key, `${prRef(pr)} ${pr.title}`), attn: ["pr", pr.key, `${prRef(pr)} ${pr.title}`, "prs"]};
 }
 // with mail from several boxes, a message names its box (Gmail: the address)
 const mailBox = m => MAIL && new Set(MAIL.items.map(x => x.box || "exchange")).size > 1 ? ((m.box || "exchange").startsWith("gmail:") ? m.box.slice(6) : "Exchange") + " · " : "";
@@ -342,7 +364,9 @@ function pvHighlight(h, scroll) {
 }
 const FEED_ICONS = {issue: "msg", slack: "msg", linear: "msg", list: "msg", jira: "msg"};
 function feedAskBtn(name, it, primary) {  // Claude about the item: in its repository when the board finds one, else pick a folder
-  return el("button", {class: (primary ? "primary " : "") + "mini-btn", text: t("prAsk"), onclick: ev => { ev.stopPropagation(); feedAsk(name, it); }});
+  const fix = name === "builds" && it.state === "failed";  // CI-11: Fix it: the session gets what failed and the end of the log
+  return el("button", {class: (primary ? "primary " : "") + "mini-btn", text: t(fix ? "fixIt" : "prAsk"), title: fix ? t("fixItTip") : null,
+    onclick: ev => { ev.stopPropagation(); feedAsk(name, it); }});
 }
 function feedAsk(name, it, sid) {  // sid: the session picked (W-1), "new", or none for the best one; true when the task went
     return api("/api/feed/ask", {feed: name, id: it.id, sid}).then(r => {
@@ -364,13 +388,14 @@ function listSessionBtn(it) {  // as a question: its session, or a new one for i
 async function issueFor(name, it) {  // W-3: a new session for the item's issue, set up in the dialog, with the item's words in it
   openPicker(); await openCreate(it.key);
   const r = await api("/api/feed/ask", {feed: name, id: it.id, draft: true}).catch(() => null);
-  if (r && r.text && !$("jExtra").value) $("jExtra").value = r.text;
+  if (r && r.text && !$("jExtra").value) { $("jExtra").value = r.text; $("jGo").dataset.src = r.src || ""; }  // SRC-12, G45
 }
 function ibFeed(name, it) {
   const list = name === "lists";
   return {kind: it.kind, did: "f:" + name + ":" + it.id, dsig: it.sig || "", rk: list ? it.rid : null, icon: FEED_ICONS[it.kind] || "msg", key: it.key, url: it.url,
     title: it.title, age: it.when ? ago((Date.now() - Date.parse(it.when)) / 1000) : "", urgent: !!it.urgent, sub: it.sub || "", who: it.who || null,
-    fresh: list && !!it.fresh, seen: list ? () => listSeen(it) : null, alt: it.alt || null, opens: !!it.opens, checked: it.checked || null,
+    fresh: list && !!it.fresh, seen: list ? () => listSeen(it) : null, decide: it.state === "decide" && it.decision ? {feed: name, it} : null,
+    fix: name === "builds" && it.state === "failed" ? () => feedAsk(name, it) : null,  // CI-11 alt: it.alt || null, opens: !!it.opens, checked: it.checked || null,
     actions: [feedAskBtn(name, it, !!it.urgent), list ? listSessionBtn(it) : null],
     m: {open: it.key ? "rsOpenIssue" : "rsOpenItem", sessions: it.sessions || [], ask: sid => feedAsk(name, it, sid),
       fresh: list && it.src === "jira" && it.key ? () => issueFor(name, it) : () => feedAsk(name, it, "new")},
@@ -411,13 +436,26 @@ function pvTop(top) {
 }
 // ---- the Radar's strip (RAD-10): what waits, by the time of its last event; meetings above "now"; done and seen faded ----
 // what a row wants is the server's word (radar.action_of); a draft's item in Settings' preview has none: as the server would
-const ACTION = {cal: "meeting", pr: "mypr", review: "review", mail: "message"};
+const ACTION = {cal: "meeting", pr: "mypr", review: "review", mail: "message", build: "build"};
 const actionOf = o => o.action || ACTION[o.kind] || "answer";
-const RS_ACTIONS = ["answer", "review", "mypr", "message", "meeting"];
-const ACT_ICON = {answer: "reply", review: "eye", mypr: "wrench", message: "mail", meeting: "cal"};  // what to do, not what it is
+const RS_ACTIONS = ["answer", "review", "mypr", "message", "meeting", "build"];
+const ACT_ICON = {answer: "reply", review: "eye", mypr: "wrench", message: "mail", meeting: "cal", build: "hammer"};  // what to do, not what it is
+const rowIcon = o => o.decide ? "hand" : ACT_ICON[actionOf(o)];  // RAD-11d: builds: fix 🔨, decide ✋
+// CI-10: approving is the user's click and a second one: the first names what goes on, the second lets it
+function approveMenu(o, row) {
+  const {it} = o.decide, what = it.decision.what || "", input = it.decision.kind === "input";  // CI-7: a Jenkins input step
+  chipMenu(row, [{head: t(input ? "rsProceedQ" : "rsApproveQ", it.conf || it.title, what || it.branch || "")}, [t(input ? "rsProceedYes" : "rsApproveYes"), async () => {
+    const r = await api("/api/builds/approve", {id: it.id, sig: it.sig}).catch(x => ({error: x.message}));
+    if (r.error) return toast(r.error);
+    toast(t(input ? "rsProceeded" : "rsApproved", it.conf || it.title));
+    try { FEEDS[o.decide.feed] = await api("/api/feed/" + o.decide.feed); } catch (_) {}  // the row goes at once
+    renderInbox(); refresh();
+  }], [t("rsApproveNo"), () => {}]]);
+  if (CHIP_MENU) CHIP_MENU.menu.classList.add("rs-menu");
+}
 function rsWhyLine(o) {  // RAD-11g: what the row wants and why, in words, on top of its menu
   const a = actionOf(o);
-  const why = a === "meeting" ? (o.invite ? "rsWhy_invite" : "rsWhy_meeting") : a === "answer" && o.opens ? "rsWhy_assigned"
+  const why = o.decide ? "rsWhy_build_decide" : a === "meeting" ? (o.invite ? "rsWhy_invite" : "rsWhy_meeting") : a === "answer" && o.opens ? "rsWhy_assigned"
     : a === "mypr" && o.ready ? "rsWhy_ready" : a === "review" && o.again ? "rsWhy_review_again" : "rsWhy_" + a;
   const said = !o.faded && o.checked && o.checked.why && ((o.checked.new_task ? t("rsWhy_task_mail") + ": " : "") + o.checked.why);  // RAD-5: the model's own words; RAD-2 task_mail
   // a faded row (RAD-7) says what became of it, not what it wanted
@@ -426,7 +464,7 @@ function rsWhyLine(o) {  // RAD-11g: what the row wants and why, in words, on to
   // #87: one its session works on, here all the same, says why: news the session has not taken in, or it is snoozed
   const bs = !o.inWork && !o.faded && o.back && rsSession(o), back = bs && t("rsBack_" + o.back, rsSesName(bs));
   const text = o.inWork ? (by ? t("rsWhy_workBy", rsSesName(by)) : t("rsWhy_work")) : o.inOthers && o.aside ? o.aside : o.faded === "later" ? t("rsWhy_later", new Date(o.until * 1000).toLocaleString(LANG, {weekday: "short", hour: "2-digit", minute: "2-digit"})) : o.faded === "dropped" ? "✦ " + t("rsWhy_dropped", (o.checked && o.checked.why) || "") : o.faded ? t(o.faded === "seen" ? "rsWhy_seen" : "rsWhy_done") : said ? "✦ " + said : t(why);
-  return el("div", {class: "cm-head rs-why a-" + a}, el("div", {class: "rs-why-act"}, icon(ACT_ICON[a]), " " + t("rsAct_" + a) + (o.inWork ? " · " + t("rsWorkTail") : "")),
+  return el("div", {class: "cm-head rs-why a-" + a}, el("div", {class: "rs-why-act"}, icon(rowIcon(o)), " " + t(o.decide ? "rsAct_build_decide" : "rsAct_" + a) + (o.inWork ? " · " + t("rsWorkTail") : "")),
     el("div", {text, title: said ? t("rsChecked") : null}), next ? el("div", {class: "rs-why-next"}, recapMark("rcNext"), next) : null,
     back ? el("div", {class: "rs-why-next rs-back", text: back}) : null);
 }
@@ -494,10 +532,12 @@ function rsMenu(o, row) {
       ...facts.filter(x => x !== o.key && !/^●/.test(x)).map(x => { const m = x.match(/^([^:]{2,32}):\s+(.+)$/);
         return el("div", {class: "rs-what-m"}, ...(m ? [el("span", {class: "lbl", text: m[1] + ": "}), m[2]] : [x])); })),
     g.act === "guess" ? t("rsGuessWhy", g.via.title || "", name(g.s)) : null,
+    o.decide ? [t(o.decide.it.decision.kind === "input" ? "rsProceed" : "rsApprove"), () => approveMenu(o, row)] : null, o.fix ? [t("fixIt"), o.fix] : null,
     c.join ? [t("calJoin"), () => window.open(c.join, "_blank")] : null, c.web ? [t("calOutlook"), () => window.open(c.web, "_blank")] : null,
-    o.url && c.open ? [t(c.open), open] : null, "-",
+    o.url && c.open ? [t(c.open), open] : null, ...(c.fixes || []), ...(c.links || []).map(([label, url]) => [label, () => window.open(url, "_blank")]), "-",
     ...ses.map(sesRow),
-    !o.faded && c.fresh ? [t("rsNewSession"), () => c.fresh(ctx)] : null, "-",
+    !o.faded && c.fresh ? [rsNewOk(o) ? el("span", {class: "cm-k"}, t("rsNewSession"), el("span", {class: "cm-key", text: t("cmdClick", ALT)})) : t("rsNewSession"),
+      () => c.fresh(ctx)] : null, "-",
     o.faded ? null : menuRow(t("cmSnooze"), [[t("cmSnooze1h"), () => putOff(o, "1h")], [t("cmSnooze3h"), () => putOff(o, "3h")], [t("cmSnoozeTomorrow"), () => putOff(o, "tomorrow")]]),
     o.faded === "later" ? [t("undismiss"), () => putOff(o, null)] : null,
     o.faded === "seen" ? [t("undismiss"), () => dismiss(o, true)] : o.faded ? null : [t("rsSeen"), () => dismiss(o)],
@@ -628,6 +668,7 @@ function rsTo(o) {
 // RAD-11g: a click only goes (to a live session, a closed one resumed, the menu when unsure); the task goes only on
 // "Hand over", a ⌘-click (Ctrl on other systems) or the menu
 const CMD = /Mac|iPhone|iPad/.test(navigator.platform || "") ? "⌘" : "Ctrl";
+const ALT = /Mac|iPhone|iPad/.test(navigator.platform || "") ? "⌥" : "Alt";  // #189: ⌥-click: a new session
 const isCmd = ev => ev.metaKey || ev.ctrlKey;
 const handTo = (g, s) => (g.act === "send" || g.act === "resume") && g.s.sid === s.sid;  // the session a ⌘-click hands the task to
 const withKey = (label, on) => on ? el("span", {class: "cm-k"}, label, el("span", {class: "cm-key", text: t("cmdClick", CMD)})) : label;
@@ -640,6 +681,23 @@ function rsHandBtn(o) {
   if (g.act !== "send" && g.act !== "resume") return null;
   return el("button", {class: "rs-hand", text: t("rsHand"), title: t("rsTipHand", name, CMD),
     onclick: ev => { ev.stopPropagation(); closeChipMenu(); rsGo(o, ev.currentTarget.closest(".rs-row"), true); }});
+}
+// #189: where no session is sure (none works on it, a guess, several alike), "New session" stands where "Hand over"
+// would: what the menu's "New session" does, from the row (an ⌥-click, Alt elsewhere, does it too); a faded row, one
+// that cannot start a session, or a failed build (its "Fix it" starts one) has none
+function rsNewOk(o) {
+  const c = o.m || {}, g = rsTarget(o);
+  return !o.faded && !o.fix && typeof c.fresh === "function" && ["menu", "pick", "guess"].includes(g.act) && !c.join;
+}
+function rsNew(o) {
+  const c = o.m || {};
+  closeChipMenu();
+  return c.fresh({again: actionOf(o) === "review" && !!o.again});
+}
+function rsNewBtn(o) {
+  if (!rsNewOk(o)) return null;
+  return el("button", {class: "rs-hand rs-new", text: t("rsNew"), title: t("rsNewTip", rsKey(o) || o.title || "", ALT),
+    onclick: ev => { ev.stopPropagation(); rsNew(o); }});
 }
 // the task to a session the user picked (the menu): sent once at a time, remembered with the session
 function rsHand(o, s, ctx) {
@@ -663,20 +721,23 @@ function rsFade(ev) {
 }
 function rsRow(o) {
   const menu = ev => { if (ev.target.closest("a,button")) return; ev.preventDefault(); rsMenu(o, ev.currentTarget); };
-  const go = ev => { if (ev.target.closest("a,button") || String(getSelection())) return; closeChipMenu(); rsGo(o, ev.currentTarget, isCmd(ev)); };
+  const go = ev => { if (ev.target.closest("a,button") || String(getSelection())) return; closeChipMenu();
+    if (ev.altKey && rsNewOk(o)) return rsNew(o);  // #189: ⌥-click starts a new session where none is sure
+    rsGo(o, ev.currentTarget, isCmd(ev)); };
   return el("div", {class: "rs-row a-" + actionOf(o) + (o.fresh ? " fresh" : "") + (o.faded ? " faded" : "") + (pvMoved(o) ? " pv-moved" : ""),
     "data-rk": o.rk || null, "data-mk": o.did || o.rk || null, onclick: go, oncontextmenu: menu, onmouseenter: rsFade, onfocus: rsFade,
     // #88: the keyboard as the mouse: Tab to a row, Enter goes (⌘/Ctrl+Enter hands over), the menu key or Shift+F10 its menu
     tabindex: 0, onkeydown: ev => {
       if (ev.target !== ev.currentTarget) return;
-      if (ev.key === "Enter") { ev.preventDefault(); closeChipMenu(); rsGo(o, ev.currentTarget, isCmd(ev)); }
+      if (ev.key === "Enter") { ev.preventDefault(); closeChipMenu(); if (ev.altKey && rsNewOk(o)) rsNew(o); else rsGo(o, ev.currentTarget, isCmd(ev)); }
       else if (ev.key === "ContextMenu" || (ev.key === "F10" && ev.shiftKey)) { ev.preventDefault(); rsMenu(o, ev.currentTarget); }
     }},
-    el("div", {class: "rs-l1"}, el("span", {class: "rs-dot"}), el("span", {class: "ib-ic"}, icon(ACT_ICON[actionOf(o)])),
+    el("div", {class: "rs-l1"}, el("span", {class: "rs-dot"}), el("span", {class: "ib-ic"}, icon(rowIcon(o))),
       o.key ? el("a", {class: "pk-key", href: o.url, target: "_blank", text: rsKey(o), onclick: () => o.seen && o.seen()}) : null,
       el("span", {class: "rs-title", text: o.title}),
       rsSessionMark(o), el("span", {class: "ib-age", text: rsAge(o, Date.now() / 1000), title: rsAgeTip(o)}),
-      el("span", {class: "rs-hover"}, rsTo(o), rsHandBtn(o)),
+      el("span", {class: "rs-hover"}, o.fix ? el("button", {class: "rs-approve", text: t("fixIt"), title: t("fixItTip"), onclick: ev => { ev.stopPropagation(); o.fix(); }}) : null,
+        o.decide ? el("button", {class: "rs-approve", text: t(o.decide.it.decision.kind === "input" ? "rsProceed" : "rsApprove"), onclick: ev => { ev.stopPropagation(); approveMenu(o, ev.currentTarget.closest(".rs-row")); }}) : null, rsTo(o), rsHandBtn(o) || rsNewBtn(o)),
       el("button", {class: "icon rs-dots", text: "⋯", title: t("cardMenuTip"), onclick: ev => { ev.stopPropagation(); rsMenu(o, ev.currentTarget.closest(".rs-row")); }})));
 }
 function rsStrip(items, now) {  // the rows in time, newest on top: the future, the "now" line, then the past by the scale

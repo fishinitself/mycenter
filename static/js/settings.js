@@ -6,13 +6,31 @@ const SOURCE_KINDS = [
   {key: "jira", label: "Jira", many: true, test: "jira", sub: it => hostOf(it.url), blank: {url: "", user: "", password: ""}, item: [
     W("url", "fUrl", "text", {hint: "h_jiraUrl"}), W("user", "fUser", "text", {hint: "h_user", half: true}), W("password", "fPassword", "secret", {hint: "h_password", half: true}),
     W("prefixes", "fPrefixes", "csv", {hint: "h_prefixes", adv: true})]},
-  {key: "bitbucket", label: "Bitbucket", test: "bitbucket", sub: g => hostOf(g.url), blank: {url: "", user: "", password: ""}, item: [
-    W("url", "fUrl", "text", {hint: "h_bbUrl"}), W("user", "fUser", "text", {hint: "h_user", half: true}), W("password", "fPassword", "secret", {hint: "h_password", half: true})]},
+  {key: "bitbucket", label: "Bitbucket", test: "bitbucket", sub: g => hostOf(g.url), blank: {url: "", token: ""}, item: [
+    W("url", "fUrl", "text", {hint: "h_bbUrl"}), W("token", "fToken", "secret", {hint: "h_bbToken"}),
+    W("user", "fUser", "text", {hint: "h_user", half: true, adv: true}), W("password", "fPassword", "secret", {hint: "h_password", half: true, adv: true})]},
   // the row says both: how the board reaches GitHub, and whether its PRs come to the Radar (on only with a "prs" section)
-  {key: "github", label: "GitHub", test: "github", sub: g => g.cli + (getP(SWORK, "prs") ? "" : " · " + t("ghPrsOff")), blank: {cli: "gh"}, item: [W("cli", "fCli", "text", {hint: "h_ghCli", half: true})]},
+  {key: "github", label: "GitHub", test: "github", sub: g => g.cli + (getP(SWORK, "prs") ? "" : " · " + t("ghPrsOff")), blank: {cli: "gh"}, item: [W("cli", "fCli", "text", {hint: "h_ghCli", half: true}),
+    W("actions", "fGhActions", "bool", {dflt: true, hint: "h_ghActions"}),
+    W("me", "fCiMe", "text", {hint: "h_ghMe", adv: true, half: true}), W("me_emails", "fCiEmails", "list", {hint: "h_ciEmails", adv: true})]},
   {key: "teamcity", label: "TeamCity", many: true, test: "teamcity", sub: g => hostOf(g.url), blank: {url: "", cli: "teamcity"}, item: [
     W("url", "fUrl", "text", {hint: "h_tcUrl", half: true}), W("cli", "fCli", "text", {hint: "h_tcCli", half: true}),
-    W("token", "fToken", "secret", {hint: "h_tcToken", adv: true})]},
+    W("token", "fToken", "secret", {hint: "h_tcToken", adv: true}),
+    W("me", "fCiMe", "text", {hint: "h_ciMe", adv: true, half: true}), W("me_emails", "fCiEmails", "list", {hint: "h_ciEmails", adv: true}),
+    W("shared_branches", "fCiShared", "list", {hint: "h_ciShared", adv: true})]},
+  {key: "gitlab", label: "GitLab", many: true, test: "gitlab", sub: g => hostOf(g.url) || "gitlab.com", blank: {url: "", token: ""}, item: [
+    W("url", "fUrl", "text", {hint: "h_glUrl", half: true}), W("token", "fToken", "secret", {hint: "h_glToken", half: true}),
+    W("me", "fCiMe", "text", {hint: "h_glMe", adv: true, half: true}), W("me_emails", "fCiEmails", "list", {hint: "h_ciEmails", adv: true}),
+    W("shared_branches", "fCiShared", "list", {hint: "h_ciShared", adv: true})]},
+  {key: "gitea", label: "Gitea", many: true, test: "gitea", sub: g => hostOf(g.url), blank: {url: "", token: ""}, item: [
+    W("url", "fUrl", "text", {hint: "h_gtUrl", half: true}), W("token", "fToken", "secret", {hint: "h_gtToken", half: true}),
+    W("me", "fCiMe", "text", {hint: "h_gtMe", adv: true, half: true}),
+    W("actions", "fGtActions", "bool", {dflt: true, hint: "h_gtActions"})]},
+  {key: "jenkins", label: "Jenkins", many: true, test: "jenkins", sub: g => hostOf(g.url), blank: {url: "", user: "", token: ""}, item: [
+    W("url", "fUrl", "text", {hint: "h_jkUrl"}), W("user", "fUser", "text", {hint: "h_jkUser", half: true}), W("token", "fToken", "secret", {hint: "h_jkToken", half: true}),
+    W("jobs", "fJkJobs", "list", {hint: "h_jkJobs"}),
+    W("me", "fCiMe", "text", {hint: "h_ciMe", adv: true, half: true}), W("me_emails", "fCiEmails", "list", {hint: "h_ciEmails", adv: true}),
+    W("shared_branches", "fCiShared", "list", {hint: "h_ciShared", adv: true})]},
   {key: "gmail", label: "Gmail", many: true, test: "gmail", sub: g => g.user, blank: {user: "", password: ""}, item: [
     W("user", "fGmailUser", "text", {hint: "h_gmailUser", half: true}), W("password", "fGmailPass", "secret", {hint: "h_gmailPass", half: true}),
     W("read_mail", "fReadMail", "bool", {dflt: true, hint: "h_readMail"})]},
@@ -22,6 +40,10 @@ const SOURCE_KINDS = [
   {key: "linear", label: "Linear", many: true, test: "linear", sub: g => g.name || "", blank: {api_key: "", name: ""}, item: [
     W("api_key", "fLinearKey", "secret", {hint: "h_linearKey"}), W("name", "fSlackName", "text", {hint: "h_slackName", half: true}),
     W("days", "fSlackDays", "number", {half: true}), W("ask_patterns", "fAsk", "list", {hint: "h_ask", adv: true})]},
+  // TEAMS-1: an app registered in the organization's Entra ID; the sign-in itself is the button by Check (TEAMS-2)
+  {key: "teams", label: "Teams", many: true, test: "teams", signin: true, sub: g => g.name || "", blank: {tenant: "", client_id: "", secret: "", name: ""}, item: [
+    W("tenant", "fTeamsTenant", "text", {hint: "h_teamsTenant", half: true}), W("client_id", "fTeamsClient", "text", {hint: "h_teamsClient", half: true}),
+    W("secret", "fTeamsSecret", "secret", {hint: "h_teamsSecret"}), W("name", "fSlackName", "text", {hint: "h_slackName", half: true})]},
   {key: "ical", label: "iCal", many: true, test: "ical", sub: g => g.name || (/^(keychain:|\$)/.test(g.url || "") ? g.url : hostOf(g.url)), blank: {url: "", name: ""}, item: [
     W("url", "fIcalUrl", "secret", {hint: "h_icalUrl"}), W("name", "fIcalName", "text", {hint: "h_icalName", half: true}), W("email", "fIcalEmail", "text", {hint: "h_icalEmail", half: true})]},
   {key: "exchange", label: "Exchange", test: "exchange", sub: g => hostOf(g.ews_url), blank: {ews_url: "", user: "", password: "", auth: "ntlm"}, item: [
@@ -31,14 +53,18 @@ const SOURCE_KINDS = [
 const SCHEMA = [
   {tab: "general", grp: "base", fields: [
     W("language", "setLanguage", "select", {options: [["", "langAuto"], ["en", "English"], ["ru", "Русский"], ["id", "Bahasa Indonesia"], ["el", "Ελληνικά"]], half: true}),
-    W("theme", "setTheme", "themes"),
     W("autostart", "setAutostart", "bool", {dflt: true, hint: "h_autostart"}),
+    W("login_start", "setLoginStart", "bool", {dflt: false, hint: "h_loginStart"}),
     W("update_check", "setUpdateCheck", "bool", {dflt: true, hint: "h_updateCheck"}),
-    W("key_prefixes", "setKeyPrefixes", "list", {hint: "h_keyPrefixes", adv: true}),
+  ]},
+  {tab: "appearance", grp: "base", fields: [W("theme", "setTheme", "themes"), W("", "", "sessions", {part: "colors"})]},  // #286
+  {tab: "sources", grp: "base", fields: [W("sources", "tab_sources", "catalog", {kinds: SOURCE_KINDS, cc: "ccEasySources"}),
+    W("text_to", "fTextTo", "textto", {head: true, hint: "h_textTo"})]},  // SRC-12 (#280): where each source's text may go
+  {tab: "picker", grp: "feat", fields: [W("picker", "fTaskGroups", "taskgroups", {hint: "h_taskGroups", cc: "ccEasyTasks"}),
+    W("", "sxPrompt", "h"), W("", "", "sessions", {part: "prompt"})]},  // #297: a task session's first message, with the tasks
+  {tab: "workspace", grp: "base", fields: [W("workspace", "", "workspace", {cc: "ccEasyWorkspace"}),
+    W("key_prefixes", "setKeyPrefixes", "list", {hint: "h_keyPrefixes", adv: true}),  // #286: which task a session's words name
     W("key_ignore", "setKeyIgnore", "list", {hint: "h_keyIgnore", adv: true})]},
-  {tab: "sources", grp: "base", fields: [W("sources", "tab_sources", "catalog", {kinds: SOURCE_KINDS, cc: "ccEasySources"})]},
-  {tab: "picker", grp: "feat", fields: [W("picker", "fTaskGroups", "taskgroups", {hint: "h_taskGroups", cc: "ccEasyTasks"})]},
-  {tab: "workspace", grp: "base", fields: [W("workspace", "", "workspace", {cc: "ccEasyWorkspace"})]},
   {tab: "calendar", grp: "feat", fields: [W("calendar", "fCalEnabled", "group", {item: [
     W("workday.0", "fWorkStart", "text", {hint: "h_time", half: true, narrow: true, ph: "09:00"}), W("workday.1", "fWorkEnd", "text", {hint: "h_time", half: true, narrow: true, ph: "18:00"}),
     W("remind_minutes", "fRemind", "number", {half: true, narrow: true, ph: 10}),
@@ -50,8 +76,8 @@ const SCHEMA = [
     W("unread_limit", "fUnreadLimit", "number", {adv: true, half: true}), W("interval", "fInterval", "number", {adv: true, half: true})]})]},
   // Jira news is the "Jira" list now: the server reads an old "questions" section as it (lists.converted)
   {tab: "lists", grp: "feat", fields: [W("attention.rules", "fAttnRules", "attnrules", {hint: "h_attnRules", cc: "ccEasyRules"}), W("lists", "fLists", "objlist", {hint: "h_lists", cc: "ccEasyLists", addLabel: "listAdd", test: "list", ready: true,
-    title: it => it.title, sub: it => [["jira", "Jira"], ["github", "GitHub"], ["slack", "Slack"], ["linear", "Linear"]].filter(([k]) => it.match && (it.match[k] || k === "linear" && (it.match.linear_view || it.match.linear_filter) || k === "mail" && it.match.mail_folder || k === "github" && it.match.github_project)).map(([, l]) => l).join(" · "),
-    blank: {title: "", match: {jira: "", github: "", slack: "", linear: ""}, news: {new: true, comments: true, status: true}},
+    title: it => it.title, sub: it => [["jira", "Jira"], ["github", "GitHub"], ["slack", "Slack"], ["linear", "Linear"], ["gitlab", "GitLab"]].filter(([k]) => it.match && (it.match[k] || k === "linear" && (it.match.linear_view || it.match.linear_filter) || k === "mail" && it.match.mail_folder || k === "github" && it.match.github_project)).map(([, l]) => l).join(" · "),
+    blank: {title: "", match: {jira: "", github: "", slack: "", linear: "", gitlab: ""}, news: {new: true, comments: true, status: true}},
     item: [W("title", "fListTitle", "text", {hint: "h_listTitle"}), W("about", "fListAbout", "querywriter", {hint: "h_listAbout"}),
       W("match.jira", "fListJira", "textarea", {hint: "h_listJira"}), W("match.jira_instance", "fListJiraInst", "jirasel", {adv: true}),
       W("match.github", "fListGithub", "text", {hint: "h_listGithub"}),
@@ -60,6 +86,7 @@ const SCHEMA = [
       W("match.github_project_query", "fListGhQuery", "text", {hint: "h_listGhQuery"}),
       W("match.slack", "fListSlack", "text", {hint: "h_listSlack"}),
       W("match.linear", "fListLinear", "text", {hint: "h_listLinear"}), W("match", "", "linearsrc"),
+      W("match.gitlab", "fListGitlab", "text", {hint: "h_listGitlab"}),
       W("waits", "fListWaits", "bool", {hint: "h_listWaits"}),
       W("ask_patterns", "fAsk", "list", {hint: "h_ask", adv: true}),
       W("rules", "fListRules", "listrules", {hint: "h_listRules", cc: "ccEasyRules"}),
@@ -73,19 +100,26 @@ const SCHEMA = [
     W("radar.days", "fRadarDays", "number", {hint: "h_radarDays", half: true, narrow: true, ph: 7}),
     W("radar.hide_done", "fRadarHideDone", "bool", {hint: "h_radarHideDone"}),
     W("radar.suggest", "fRadarSuggest", "bool", {hint: "h_radarSuggest"}),
-    W("radar.check", "fRadarCheck", "bool", {dflt: true, hint: "h_radarCheck"}),
-    W("radar.model", "fRadarModel", "text", {hint: "h_radarModel", half: true, narrow: true, ph: "haiku"}),
-    W("radar.recaps", "fRadarRecaps", "bool", {dflt: true, hint: "h_radarRecaps"}),
     W("", "fRadarPlace", "note"),
-    ...["answer", "review", "mypr", "message", "meeting"].map(a => W("radar.place." + a, "rsAct_" + a, "select", {half: true,
+    ...["answer", "review", "mypr", "message", "meeting", "build"].map(a => W("radar.place." + a, "rsAct_" + a, "select", {half: true,
       options: [["", "pTop"], ["off", "pOff"]]}))]},
-  {tab: "sessions", grp: "base", fields: [W("", "", "sessions")]},
-  {tab: "usage", grp: "feat", fields: [W("", "", "usage")]},  // CFG-16
+  {tab: "sessions", grp: "base", fields: [  // #297: each agent a block of the same shape, then the agent for new work
+    W("", "sxWhere", "h"), W("", "", "sessions", {part: "where"}),  // AG-6 (#299): one table, a column per agent
+    W("", "", "sessions", {part: "claude"}), W("", "", "sessions", {part: "codex"}),  // CX-1
+    W("agent", "fAgent", "select", {head: true, hint: "h_agent", half: true, options: [["claude", "agName_claude"], ["codex", "agName_codex"]]}),  // CX-10
+    W("", "", "setupwhy")]},
+  {tab: "helper", grp: "feat", fields: [  // #286: the helper model, what it does, and what it costs (CFG-16)
+    W("helper", "fHelper", "select", {hint: "h_helper", half: true, options: [["claude", "agName_claude"], ["codex", "agName_codex"]]}),  // CX-13
+    W("radar.check", "fRadarCheck", "bool", {dflt: true, hint: "h_radarCheck"}),
+    W("radar.recaps", "fRadarRecaps", "bool", {dflt: true, hint: "h_radarRecaps"}),
+    W("radar.model", "fRadarModel", "text", {hint: "h_radarModel", half: true, narrow: true, ph: "haiku"}),
+    W("codex.helper_model", "fCodexModel", "text", {hint: "h_codexModel", half: true, narrow: true}),
+    W("", "", "usage")]},
   {tab: "json", grp: "raw", fields: []},
 ];
 // the order of the sections in the left column
-const SGROUPS = [["base", ["general", "sessions", "workspace", "sources"]],
-  ["feat", ["radar", "mail", "picker", "calendar", "lists", "prs", "usage"]]];
+const SGROUPS = [["base", ["general", "appearance", "sources", "sessions", "workspace"]],
+  ["feat", ["radar", "helper", "mail", "picker", "calendar", "lists", "prs"]]];
 const hostOf = u => (u || "").replace(/^https?:\/\//, "").replace(/\/.*$/, "");
 let SINFO = {}, TSOURCES = [], TSHOWS = {}, WSINFO = {}, ARULES = [], ASTATES = {}, SVER = null, SORIG = "", CFGCH = null, CFGVER = null, CFGPROB = [], SWORK = {}, SDEF = {}, STAB = "general", MROBOTS = [];
 const clone = o => JSON.parse(JSON.stringify(o ?? null));
@@ -97,6 +131,8 @@ function setP(o, path, v) {
   if (v === undefined) delete cur[last]; else cur[last] = v;
 }
 const shown = v => v == null ? "" : Array.isArray(v) ? v.join(", ") : typeof v === "object" ? JSON.stringify(v) : String(v);
+// CX-12 (#303): why the board's setup sessions are not the agent for new work's ("" when they are)
+function setupWhy() { const w = CFG && CFG.setup_why; return w ? t("suWhy_" + w.code, AGENT_NAMES[w.agent] || w.agent) + " " + t("suFallback", AGENT_NAMES[CFG.setup_agent] || "Claude") : ""; }
 function lbl(k) { return I18N.en[k] || I18N.ru[k] ? t(k) : k; }
 // where an object of the form sits in the config ("lists[2]", "jira[0]", "calendar"): set where an item or a group
 // is drawn, read by the ✦ of its fields, so Claude gets the exact setting (docs/rules.md CFG-3)
@@ -207,7 +243,8 @@ function ruleListEditor(o) {
 function fieldEl(f, obj) {
   const cur = getP(obj, f.key), def = getP(SDEF, f.key);
   const path = pathJoin(pathOf(obj), f.key), ask = f.label && f.type !== "note" ? ccHere(() => wrap, () => fieldCtx(f, path, obj)) : null;
-  const wrap = el("div", {class: "sfield" + (f.half ? " half" : "") + (["list", "map", "textarea"].includes(f.type) ? " grow" : "")}, el("label", {}, lbl(f.label), ask ? " " : "", ask));
+  const wrap = el("div", {class: "sfield" + (f.half ? " half" : "") + (["list", "map", "textarea"].includes(f.type) ? " grow" : "")},
+    ...(f.label ? [el(f.head ? "h4" : "label", f.head ? {class: "s-h"} : {}, lbl(f.label), ask ? " " : "", ask)] : []));  // #297: head: the field heads its part of the tab; no label, no empty line
   // a setting that is easier to describe than to fill in (rules, lists, sources): Settings say so and offer Claude here (CFG-2)
   if (f.cc) wrap.append(el("div", {class: "cc-easy"}, el("span", {text: "✦ " + t(f.cc)}),
     el("button", {class: "cc-btn", type: "button", text: t("ccEasyBtn"), onclick: ev => { ev.preventDefault(); toggleCcBox(ev.currentTarget.parentElement, f.type === "catalog" ? sourcesCtx(obj) : fieldCtx(f, path, obj)); }})));
@@ -257,6 +294,10 @@ function fieldEl(f, obj) {
       for (const line of input.value.split("\n")) { const i = line.indexOf("="); if (i > 0) { const k = line.slice(0, i).trim(), v = line.slice(i + 1).trim(); if (k) m[k] = f.num ? Number(v) : v; } }
       setP(obj, f.key, Object.keys(m).length ? m : undefined);
     };
+  } else if (f.type === "setupwhy") {  // CX-12 (#303): why the board's setup goes to another agent than the one for new work
+    return el("div", {class: "shint warn", text: setupWhy() || ""});
+  } else if (f.type === "h") {  // #286: a heading inside a tab (an agent's own settings)
+    return el("h4", {class: "s-h", text: lbl(f.label)});
   } else if (f.type === "note") {  // a line of text: where something lives now
     return el("div", {class: "sfield"}, el("div", {class: "shint", text: lbl(f.label)}));
   } else if (f.type === "linearsrc") {  // what a list reads in Linear besides its words: a saved view or a filter (from Claude's choices)
@@ -303,7 +344,7 @@ function fieldEl(f, obj) {
     if (f.hint) wrap.insertBefore(el("div", {class: "shint", text: lbl(f.hint)}), box);
     return wrap;
   } else if (f.type === "usage") {  // CFG-16: what the board's own model calls cost, by feature, today and 7 days
-    const box = el("div", {class: "usage"}), where = {recaps: "radar", close_note: "radar", radar_check: "radar", lists: "lists", handoff: "sessions"};
+    const box = el("div", {class: "usage"}), where = {recaps: "helper", close_note: "helper", radar_check: "helper", lists: "lists", handoff: "sessions"};
     const num = n => new Intl.NumberFormat(LANG, {notation: "compact", maximumFractionDigits: 1}).format(n);
     const money = c => c >= 0.01 ? "≈$" + c.toFixed(2) : c > 0 ? "<$0.01" : "$0";  // a few cents' worth is not shown as nothing
     const cell = a => el("td", {title: t("useCacheTip", num(a.cache_read)), text: a.calls ? t("useCell", a.calls, num(a.tokens), money(a.cost)) : "—"});
@@ -320,16 +361,14 @@ function fieldEl(f, obj) {
     }).catch(x => box.replaceChildren(el("div", {class: "meta", text: x.message})));
     return box;
   } else if (f.type === "sessions") {  // where sessions open, their model and effort, colors, and the starter prompt of a task
+    // #286: one part per place: "claude" (Agents and sessions), "colors" (Appearance), "prompt" (Agents and sessions)
+    const part = f.part || "claude";
     const box = el("div", {class: "wsx sx"}), D = SDEF;
     const val = k => getP(SWORK, k) ?? getP(D, k);
     const opt = (list, cur, none) => { const s2 = el("select", {}, el("option", {value: "", text: none}), ...[...new Set([...(list || []), ...(cur ? [cur] : [])])].map(x => el("option", {value: x, text: x}))); s2.value = cur || ""; return s2; };
     let promptTimer = null;
     const draw = () => {
       const avail = SINFO.open_in || {}, cur = val("open_in") || "iterm";
-      const cards = el("div", {class: "sx-cards"}, ...["app", "iterm", "terminal", "tmux"].map(k => el("button", {
-        class: "sx-card" + (k === cur ? " on" : "") + (avail[k] === false ? " off" : ""), title: avail[k] === false ? t("sxNotHere") : "",
-        onclick: () => { if (avail[k] === false && k !== cur) return; SWORK.open_in = k; draw(); }},
-        el("b", {text: t("o_" + k)}), el("span", {class: "meta", text: avail[k] === false ? t("sxNotHere") : t("sxOpen_" + k)}))));
       const model = opt(val("models"), getP(SWORK, "new_session.model"), t("sxAsClaude")), effort = opt(val("efforts"), getP(SWORK, "new_session.effort"), t("sxAsClaude"));
       model.onchange = () => setP(SWORK, "new_session.model", model.value || undefined);
       effort.onchange = () => setP(SWORK, "new_session.effort", effort.value || undefined);
@@ -354,19 +393,51 @@ function fieldEl(f, obj) {
       const ctxRows = el("div", {class: "ws-list"}, ...ctx.map(([m, n]) => el("div", {class: "ws-row"}, el("span", {class: "ws-path", text: m}), el("span", {class: "meta", text: Number(n).toLocaleString()}),
         el("button", {class: "icon s-x", text: "✕", title: t("setRemove"), onclick: () => { const c = {...SWORK.context_window}; delete c[m]; SWORK.context_window = Object.keys(c).length ? c : undefined; if (!SWORK.context_window) delete SWORK.context_window; draw(); }}))));
       const cm = el("input", {type: "text", placeholder: t("sxCtxModel")}), cn = el("input", {type: "number", placeholder: "200000"});
-      box.replaceChildren(
-        el("h4", {text: t("sxWhere")}), cards,
+      if (part === "colors") return box.replaceChildren(el("h4", {text: t("sxColors")}), el("label", {class: "ws-q"}, tabc, t("sxTabColor")),
+        el("div", {class: "ws-q"}, el("span", {class: "ws-l", text: t("sxAutoColors")}), dots));
+      // #297: an agent's block: its name with its switch, where its sessions open (cards), its new sessions, Advanced
+      const head = (name, on) => el("h4", {class: "s-h s-agent"}, el("span", {text: t("agName_" + name)}), on ||
+        el("span", {class: "meta", text: t("sxAlwaysOn")}));
+      if (part === "prompt") {
+        const shown = !!draw.exOpen;
+        const tog = el("button", {class: "mini-btn", text: t(shown ? "sxHideEx" : "sxShowEx"), onclick: () => { draw.exOpen = !shown; draw(); }});
+        box.replaceChildren(el("div", {class: "shint", text: t(own ? "sxPromptOwn" : "sxPromptBuilt")}),
+          ta, el("div", {class: "ws-q"}, ...[pbtn, own ? chips : null, tog].filter(Boolean)), ...(shown ? [el("div", {class: "meta", text: t("sxPromptEx")}), ex] : []));
+        if (!shown) ta.oninput = () => { SWORK.task_prompt = ta.value.split("\n"); };
+        return shown ? showEx(own ? SWORK.task_prompt : null) : null;
+      }
+      if (part === "where") {  // AG-6: a row per place, a column per agent (Codex's only while it is on), a choice in each
+        const ags = SINFO.agents || {claude: {places: avail}}, names = Object.keys(ags).filter(n => n === "claude" || getP(SWORK, "codex.on"));
+        const curOf = n => n === "claude" ? cur : (getP(SWORK, "codex.open_in") || "app");
+        const setOf = (n, p) => { if (n === "claude") SWORK.open_in = p; else setP(SWORK, "codex.open_in", p); draw(); };
+        const places = ["app", "iterm", "terminal", "tmux"];
+        const cell = (n, p) => { const has = (ags[n].places || {})[p], can = p in (ags[n].places || {});
+          const r = el("input", {type: "radio", name: "sx-open-" + n, value: p}); r.checked = curOf(n) === p; r.disabled = !has && curOf(n) !== p;
+          r.onchange = () => setOf(n, p);
+          return el("td", {class: "sx-c" + (has ? "" : " off"), title: !can ? t("sxNoAgentPlace", t("agName_" + n)) : has ? "" : t("sxNotHere")}, r); };
+        const rowName = p => p === "app" ? [el("b", {text: t("sxItsApp")}), el("span", {class: "meta", text: t("sxOpen_app")})]
+          : [el("b", {text: t("o_" + p)}), el("span", {class: "meta", text: t("sxOpen_" + p)})];
+        return box.replaceChildren(el("table", {class: "sx-where"},
+          el("thead", {}, el("tr", {}, el("th", {}), ...names.map(n => el("th", {text: t("agName_" + n)})))),
+          el("tbody", {}, ...places.map(p => el("tr", {}, el("td", {class: "sx-p"}, ...rowName(p)), ...names.map(n => cell(n, p)))))));
+      }
+      if (part === "codex") {
+        const on = !!getP(SWORK, "codex.on");
+        const sw = el("label", {class: "s-switch"}, (() => { const c = el("input", {type: "checkbox"}); c.checked = on;
+          c.onchange = () => { setP(SWORK, "codex.on", c.checked); const y = $("sBody").scrollTop; drawSettings(); $("sBody").scrollTop = y; };  // the table gets its column
+          return c; })(), t("fCodexOn"));
+        const hours = el("input", {type: "number", min: 1, value: getP(SWORK, "codex.live_hours") ?? "", placeholder: "8"});
+        hours.onchange = () => setP(SWORK, "codex.live_hours", hours.value ? Number(hours.value) : undefined);
+        return box.replaceChildren(head("codex", sw), el("div", {class: "shint", text: t("h_codexOn")}),
+          ...(on ? [el("details", {class: "s-adv"}, el("summary", {text: t("advanced")}),
+              el("div", {class: "ws-q"}, el("span", {class: "ws-l", text: t("fCodexHours")}), hours), el("div", {class: "shint", text: t("h_codexHours")}))] : []));
+      }
+      box.replaceChildren(head("claude"),
         el("h4", {text: t("sxNew")}),
         el("div", {class: "ws-q"}, el("span", {class: "ws-l", text: t("sxModel")}), model),  // a row each, as the other settings
         el("div", {class: "ws-q"}, el("span", {class: "ws-l", text: t("sxEffort")}), effort),
         el("div", {class: "ws-q"}, el("span", {class: "ws-l", text: t("sxPerm")}), perm),
         el("div", {class: "shint", text: t("sxNewHint")}),
-        el("h4", {text: t("sxColors")}),
-        el("label", {class: "ws-q"}, tabc, t("sxTabColor")),
-        el("div", {class: "ws-q"}, el("span", {class: "ws-l", text: t("sxAutoColors")}), dots),
-        el("h4", {text: t("sxPrompt")}), el("div", {class: "shint", text: t(own ? "sxPromptOwn" : "sxPromptBuilt")}),
-        ta, el("div", {class: "ws-q"}, pbtn, own ? chips : null),
-        el("div", {class: "meta", text: t("sxPromptEx")}), ex,
         el("details", {class: "s-adv"}, el("summary", {text: t("advanced")}),
           el("div", {class: "ws-q"}, el("span", {class: "ws-l", text: t("sxModels")}), (() => { const x = el("input", {type: "text", value: (getP(SWORK, "models") || []).join(", "), placeholder: (D.models || []).join(", ")});
             x.onchange = () => { const l = x.value.split(",").map(y => y.trim()).filter(Boolean); if (l.length) SWORK.models = l; else delete SWORK.models; draw(); }; return x; })()),
@@ -376,9 +447,41 @@ function fieldEl(f, obj) {
           el("div", {class: "ws-l", text: t("sxCtx")}), el("div", {class: "shint", text: t("sxCtxHint")}), ctxRows,
           el("div", {class: "ws-row ws-add"}, cm, cn, el("button", {class: "mini-btn", text: t("wsAdd"), onclick: () => {
             const m = cm.value.trim(), n = parseInt(cn.value, 10); if (!m || !(n > 0)) return; SWORK.context_window = {...(SWORK.context_window || {}), [m]: n}; draw(); }}))));
-      showEx(own ? SWORK.task_prompt : null);
     };
     draw();
+    wrap.append(box);
+    return wrap;
+  } else if (f.type === "textto") {  // SRC-12 (#280): a row per source; the agents its text may go to, Claude's organization
+    const box = el("div", {class: "wsx tt"});
+    const AG = ["claude", "codex"];
+    const rules = () => (SWORK.text_to && typeof SWORK.text_to === "object") ? SWORK.text_to : {};
+    const put = (src, r) => { const all = {...rules()}; if (r) all[src] = r; else delete all[src];
+      if (Object.keys(all).length) SWORK.text_to = all; else delete SWORK.text_to; };
+    const draw = info => {
+      const acc = info.account, rows = info.sources || [];
+      const row = s => {
+        const r = rules()[s.src] || {}, ags = (r.agents || []).length ? r.agents : AG, org = r.claude_org;
+        const save = (agents, o) => { const nr = {}; if (agents.length < AG.length) nr.agents = agents; if (o != null && agents.includes("claude")) nr.claude_org = o;
+          put(s.src, Object.keys(nr).length ? nr : null); draw(info); };
+        const box2 = n => { const c = el("input", {type: "checkbox"}); c.checked = ags.includes(n);
+          c.onchange = () => save(AG.filter(x => x === n ? c.checked : ags.includes(x)), org); return el("td", {class: "sx-c"}, c); };
+        // the organization: any, the one signed in now, or one set before (by its id) that is not signed in now
+        const opts = [["", t("ttAnyOrg")], ...(acc ? [[acc.org, t("ttMine", acc.org_name || acc.org.slice(0, 8))]] : []),
+          ...(org && (!acc || org !== acc.org) ? [[org, t("ttOnly", org.slice(0, 8) + "…")]] : [])];
+        const oi = el("select", {class: "tt-org", disabled: !ags.includes("claude")}, ...opts.map(([v, x]) => el("option", {value: v, text: x})));
+        oi.value = org || "";
+        oi.onchange = () => save(ags, oi.value || null);
+        const state = org == null ? "" : !acc ? t("ttNoAccount") : acc.org === org ? "" : t("ttOther");
+        return el("tr", {}, el("td", {class: "sx-p"}, el("b", {text: s.name})), ...AG.map(box2),
+          el("td", {}, oi, ...(state ? [el("div", {class: "meta", text: state})] : [])));
+      };
+      box.replaceChildren(...(rows.length ? [el("table", {class: "sx-where tt-table"},
+        el("thead", {}, el("tr", {}, el("th", {}), ...AG.map(n => el("th", {text: t("agName_" + n)})), el("th", {text: t("ttOrg")}))),
+        el("tbody", {}, ...rows.map(row)))] : [el("div", {class: "meta", text: t("ttNoSources")})]),
+        el("div", {class: "shint", text: acc ? t("ttSignedIn", acc.org_name || acc.org) : t("ttNoAccount")}));
+    };
+    box.append(el("div", {class: "meta", text: t("tgLoading")}));
+    api("/api/text_to", {}).then(draw).catch(x => box.replaceChildren(el("div", {class: "meta err", text: x.message})));
     wrap.append(box);
     return wrap;
   } else if (f.type === "workspace") {  // where a session for a task runs: the repositories, the task's own copy, its branch
@@ -603,7 +706,7 @@ function fieldEl(f, obj) {
     return wrap;
   } else if (f.type === "querywriter") {  // what to watch, in the user's words: Claude writes the queries below from it
     if (obj.preset) { wrap.style.display = "none"; return wrap; }  // a built-in list's queries are its own
-    const SRC = [["jira", "Jira"], ["github", "GitHub"], ["slack", "Slack"], ["linear", "Linear"]];
+    const SRC = [["jira", "Jira"], ["github", "GitHub"], ["slack", "Slack"], ["linear", "Linear"], ["gitlab", "GitLab"]];
     const ta = el("textarea", {rows: 2, placeholder: t("qwPh")}); ta.value = cur || "";
     ta.oninput = () => setP(obj, f.key, ta.value.trim() || undefined);
     const out = el("div", {class: "qw-out"});
@@ -787,7 +890,7 @@ function fieldEl(f, obj) {
       const d = el("details", {class: "sitem" + (on ? "" : " off"), ...(OPEN_ITEMS.has(it) ? {open: ""} : {})},
         el("summary", {}, el("span", {class: "s-title", text: k.label}), sub,
           el("span", {class: "s-acts", onclick: ev => { if (ev.target !== chk) ev.preventDefault(); }},  // the buttons do not fold the row
-            testBtn(k.test, () => it), ccHere(() => d.querySelector("summary"), () => t("ccCtxItem", enText("tab_" + STAB), k.label, k.sub(it) || "new", spath)), chk,
+            k.signin ? teamsBtn(() => it) : null, testBtn(k.test, () => it), ccHere(() => d.querySelector("summary"), () => t("ccCtxItem", enText("tab_" + STAB), k.label, k.sub(it) || "new", spath)), chk,
             el("button", {class: "s-x", text: "✕", title: t("setRemove"), onclick: () => remove(k, it)}))),
         ...fieldsEl(k.item, it));
       chk.onchange = () => {
@@ -858,6 +961,28 @@ function fieldEl(f, obj) {
   if (f.test) wrap.append(testBtn(f.test, () => ({path: getP(obj, f.key)})));
   return wrap;
 }
+// TEAMS-2: Sign in opens Microsoft's page in the browser and waits for its answer; signed in, the button signs out
+function teamsBtn(conf) {
+  const out = el("span", {class: "meta"}), b = el("button", {text: t("teamsSignIn")});
+  const show = r => { b.textContent = t(r.signed_in ? "teamsSignOut" : "teamsSignIn"); b.dataset.on = r.signed_in ? "1" : "";
+    out.textContent = r.state === "waiting" ? t("teamsWaiting") : r.state === "failed" ? t("setFail", r.error || "") : r.error ? t("setFail", r.error) : "";
+    out.style.color = r.state === "failed" || r.error ? "var(--me)" : ""; out.title = out.textContent; };
+  const poll = async () => {
+    for (let i = 0; i < 160; i++) {
+      await new Promise(r => setTimeout(r, 2000));
+      const r = await api("/api/teams/status", {conf: conf()}).catch(() => null);
+      if (!r || r.state !== "waiting") { if (r) show(r); return; }
+    }
+  };
+  b.onclick = async () => {
+    if (b.dataset.on) { show(await api("/api/teams/signout", {conf: conf()}).then(() => ({signed_in: false})).catch(x => ({error: x.message}))); return; }
+    const r = await api("/api/teams/signin", {conf: conf()}).catch(x => ({error: x.message}));
+    if (!r.url) { show(r); return; }
+    window.open(r.url, "_blank", "noopener"); show({state: "waiting"}); poll();
+  };
+  api("/api/teams/status", {conf: conf()}).then(show).catch(() => {});
+  return el("span", {class: "stest"}, b, out);
+}
 function testBtn(kind, conf, out) {  // out: where the result goes (a line of its own under a list's header); by the button without one
   out = out || el("span", {class: "meta"});
   return el("span", {class: "stest"}, el("button", {text: t("setCheck"), onclick: () => {
@@ -881,7 +1006,7 @@ function drawNav() {
 // boards, GitHub repositories and projects, Slack channels, Linear views, projects and
 // teams), picked with check boxes and added as lists; what a list already reads is marked as added
 const READY = new WeakMap();  // the open panel of a list array, so a redraw keeps it
-const READY_SRC = {jira: "Jira", github: "GitHub", slack: "Slack", linear: "Linear"};
+const READY_SRC = {jira: "Jira", github: "GitHub", slack: "Slack", linear: "Linear", gitlab: "GitLab"};
 async function readyPanel(list, draw) {
   if (READY.get(list)) { READY.delete(list); draw(); return; }  // the button again: close
   const panel = el("div", {class: "ready"}, el("div", {class: "shint", text: t("rdLoading")}));
@@ -921,7 +1046,7 @@ function drawSettings() {
   if (STAB !== "lists" && PREVIEW) pvOff();  // the board shows a list's draft only beside its rules
   drawNav(); $("sPath").classList.toggle("on", STAB === "json");
   const title = el("div", {class: "s-title"}, el("h4", {text: t("tab_" + STAB)}),
-    el("button", {class: "cc-btn", text: t("ccBtn"), title: t("ccTip"), onclick: ev => toggleCcBox(ev.currentTarget.parentElement)}));
+    el("button", {class: "cc-btn", text: t("ccBtn"), title: t("ccTip") + (setupWhy() ? "\n" + setupWhy() : ""), onclick: ev => toggleCcBox(ev.currentTarget.parentElement)}));
   if (STAB === "json") {
     const ta = el("textarea", {id: "sJson", class: "sjson", spellcheck: "false"}); ta.value = JSON.stringify(SWORK, null, 2);
     $("sBody").replaceChildren(title, el("div", {class: "s-intro", text: t("jsonHint")}), ta);

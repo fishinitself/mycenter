@@ -1,0 +1,73 @@
+"""AG-1 (#261): Claude Code as the board's agent. Its sessions come from Claude Code's session registry and transcripts
+(sessions/core), start and resume through `claude` in a terminal tab or the Claude app (sessions/actions), and the
+Claude app's own store (sessions/appstore). Everything here calls those modules at call time, so the board behaves
+exactly as before the layer."""
+import urllib.parse
+
+from ..services import connections
+from ..sessions import actions, appstore, core, tails
+from .base import Agent
+
+_TERM = frozenset({"focus", "new", "resume", "fork", "send", "close", "rename", "color", "compact", "model"})
+_APP = frozenset({"focus", "new", "resume", "send_later", "leave"})  # S-20: nothing can be typed into an app session
+_OTHER = frozenset({"resume", "fork"})  # an IDE's session: no tab the board can reach
+
+
+class Claude(Agent):
+    name, label = "claude", "Claude"
+
+    def helper(self):
+        return connections.claude  # CX-13: Claude's conversations to Claude's helper only
+
+    def tail(self, path, chars):
+        return tails.claude(path, chars)
+
+    def transcript(self, session, index):
+        return index.find_path((session.get("entry") or {}).get("id"))
+
+    def setup_missing(self):
+        return None  # the board's own setup agent: its plugin or the clone's skills, its guard hook
+
+    def live_sessions(self, index):
+        out = core.live_sessions(index)
+        for s in out:  # AG-1: how the page opens it in its app
+            if s.get("app_id"):
+                s["link"] = "claude://code/continue?session=" + urllib.parse.quote(s["app_id"])
+        return out
+
+    def capabilities(self, host):
+        return _TERM if host == "term" else _APP if host == "app" else _OTHER
+
+    def launch(self, cwd, name=None, prompt=None, resume=None, fork=False, session_id=None, model=None, effort=None, color=None):
+        return actions.launch(cwd, name=name, prompt=prompt, resume=resume, fork=fork, session_id=session_id, model=model,
+                              effort=effort, color=color)
+
+    def send(self, sid, texts):
+        actions.queue_commands(sid, texts)
+
+    def change(self, sid, name=None, color=None, model=None, effort=None, compact=False):
+        """Claude Code's own commands, typed into the session when it is idle."""
+        cmds = (["/rename " + name] if name else []) + [f"/{k} {v}" for k, v in (("color", color), ("model", model), ("effort", effort)) if v] \
+            + (["/compact"] if compact else [])
+        if cmds:
+            self.send(sid, cmds)
+        return cmds
+
+    def in_app(self):
+        return actions.in_app()
+
+    def open_in(self):
+        """AG-6: `open_in`, iTerm2 when it names none."""
+        v = actions.config().get("open_in") or "iterm"
+        return v if v in self.places else "iterm"
+
+    def app_installed(self):
+        import os
+        return os.path.isdir("/Applications/Claude.app") or bool(
+            os.environ.get("LOCALAPPDATA") and os.path.isdir(os.path.join(os.environ["LOCALAPPDATA"], "AnthropicClaude")))
+
+    def wait_open(self, sid, since, timeout=20):
+        return appstore.wait_open(sid, since, timeout=timeout)
+
+    def leave(self, sid):
+        appstore.forget(sid)

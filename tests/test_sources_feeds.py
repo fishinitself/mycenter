@@ -55,10 +55,10 @@ class Feeds(unittest.TestCase):
             self.assertEqual((feed.status(99)["t"]["fresh"], feed.status(101)["t"]["fresh"]), (True, False))
 
     def test_registry(self):
-        from mycenter.sources import feed, issues, linear, lists, mail, meetings, prs, questions, slack  # noqa: F401 (registering)
+        from mycenter.sources import builds, feed, issues, linear, lists, mail, meetings, prs, questions, slack  # noqa: F401 (registering)
         # every feed module imported, so the set does not depend on what other tests imported before;
         # Jira news asks lists whether it has become the "Jira" list
-        want = {"prs", "mail", "calendar", "lists", "slack", "linear"}
+        want = {"prs", "mail", "calendar", "lists", "slack", "linear", "builds"}
         self.assertEqual({f.name for f in feed.feeds()}, want)
         self.assertEqual(set(feed.status()), want)
 

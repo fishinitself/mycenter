@@ -574,6 +574,7 @@ dialog.props-dlg { width: min(760px, calc(100vw - 32px)); }
 .props-dlg.noterm .termonly, .props-dlg:not(.noterm) .apponly { display: none; }
 .props-dlg .s-app { display: flex; gap: 10px; align-items: flex-start; margin: 4px 0 0; color: var(--muted); line-height: 1.45; }
 .apptag { color: var(--muted); display: inline-flex; align-items: center; }
+.agenttag { font-size: 10px; color: var(--muted); border: 1px solid var(--line); border-radius: 3px; padding: 0 3px; }
 .appneeds { color: inherit; text-decoration: none; } .appneeds:hover { color: var(--fg); text-decoration: underline; }
 .appneeds .ic { vertical-align: -2px; }
 .props-dlg h3 { margin: 0 0 4px; }
@@ -659,6 +660,7 @@ button.cc-mini:hover { border-color: color-mix(in srgb, var(--primary) 45%, var(
 .cfgbanner .why { font-weight: 600; } .cfgbanner .meta { cursor: help; } .cfgbanner .sp { flex: 1; }
 .cfgbanner .cc-got { color: var(--fg); font-weight: 600; }  /* what the change gave: the Radar's state or its counts */
 .cfgbanner[hidden] { display: none; }
+.cfgbanner .cs-more { font-size: 12px; white-space: nowrap; } .cfgbanner .cs-what { flex-basis: 100%; cursor: auto; } .cfgbanner .cs-what[hidden] { display: none; }  /* #217 */
 #dGone { width: min(560px, calc(100vw - 32px)); } #dGone #gnText { white-space: normal; overflow: visible; text-overflow: clip; line-height: 1.45; }
 #dGone .gone-path { display: block; margin: 4px 0 14px; padding: 6px 10px; border-radius: 6px; background: var(--chip); word-break: break-all; font-size: 12.5px; }
 .onb { display: flex; flex-direction: column; gap: 6px; padding: 14px; border-radius: 10px; border: 1px solid color-mix(in srgb, var(--primary) 40%, var(--line));
@@ -903,10 +905,10 @@ header > #bCheck { margin-left: auto; }  /* the views went to the sessions' titl
 header > button#bPanes { position: relative; }
 #bPanes .sidebadge { position: absolute; top: -3px; right: -5px; min-width: 15px; height: 15px; padding: 0 3px; border-radius: 8px; background: var(--me); color: #fff; font-size: 10px; line-height: 15px; text-align: center; font-weight: 600; }
 :root[data-side="off"] main.cols { grid-template-columns: minmax(0, 1fr); } :root[data-side="off"] .colinbox { display: none; }
-:root[data-view="huge"] #lSess { grid-template-columns: repeat(auto-fill, minmax(560px, 1fr)); gap: 14px; }
+:root[data-view="huge"] #lSess { grid-template-columns: repeat(auto-fit, minmax(560px, 1fr)); gap: 14px; }
 .card.v-huge { padding: 14px 18px; gap: 8px; } .card.v-huge .name { font-size: 18px; }
 .card.v-huge .text { --lines: 5; font-size: 14px; } .card.v-huge .text.claude { --lines: 16; font-size: 14.5px; }
-:root[data-view="small"] #lSess { grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 8px; }
+:root[data-view="small"] #lSess { grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 8px; }
 :root[data-view="small"] #lArch { grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); }
 .card.v-small { padding: 6px 9px; gap: 4px; } .card.v-small .name { font-size: 13px; }
 .card.v-small .text, .card.v-small .text.claude { --lines: 2; font-size: 12px; }
@@ -953,7 +955,7 @@ main.cols { padding-bottom: 8px; }
 .ibscroll { margin-top: 11px; overflow-y: auto; min-height: 0; overscroll-behavior: contain;  /* level with the first cards (#lSess pads 8px for the current tab's frame; its title row is 3px taller) */
   background: var(--card); box-shadow: var(--shadow); border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; }
 .ibscroll:has(.onb) { background: transparent; box-shadow: none; border: 0; padding: 0; }
-#lSess { grid-template-columns: repeat(auto-fill, minmax(min(310px, 100%), 1fr)); align-items: stretch; }
+#lSess { grid-template-columns: repeat(auto-fit, minmax(min(310px, 100%), 1fr)); align-items: stretch; }  /* PANE-8: auto-fit: fewer cards than columns share the row (#196) */
 /* folded cards keep one height per view, whatever their text: the board does not jump while sessions work */
 #lSess { --card-h: 172px; } :root[data-view="small"] #lSess { --card-h: 148px; } :root[data-view="huge"] #lSess { --card-h: 238px; }  /* CARD-1, CARD-2: head, You, Now in 2/3/6 lines, summary */
 #lSess > .card:not(.open):not(.size-XS):not(.op-card) { height: var(--card-h); }
@@ -1020,7 +1022,7 @@ main.cols { padding-bottom: 8px; }
   max-width: calc(100% - 24px); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; line-height: 18px;
   padding: 3px 12px; border-radius: 12px; background: var(--bg); color: var(--busy); border: 1px solid var(--busy); box-shadow: var(--shadow); }
 /* the Radar's strip (RAD-10): a time line at the left, a dot per row in its action's color (RAD-11d), one line a row (RAD-11g) */
-.a-answer { --k: #4c8df6; } .a-review { --k: #a371f7; } .a-mypr { --k: var(--me); } .a-message { --k: #d4a514; } .a-meeting { --k: var(--busy); }
+.a-answer { --k: #4c8df6; } .a-review { --k: #a371f7; } .a-mypr { --k: var(--me); } .a-message { --k: #d4a514; } .a-meeting { --k: var(--busy); } .a-build { --k: #e5534b; }
 #lNeeds:has(.rs-row) { position: relative; padding-left: 16px; }
 #lNeeds:has(.rs-row)::before { content: ""; position: absolute; left: 6px; top: 6px; bottom: 6px; width: 1px; background: var(--line); }
 .rs-sep { position: relative; margin: 8px 0 2px; font-size: 10.5px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); }
@@ -1673,6 +1675,9 @@ a.rs-title:hover { text-decoration: underline; }
 .card > .feed > .fd-old { flex: 1 1 0; min-height: 0; overflow: hidden; display: flex; flex-direction: column; justify-content: flex-end; gap: 4px;
   -webkit-mask-image: linear-gradient(transparent, #000 18px); mask-image: linear-gradient(transparent, #000 18px); }
 .card > .feed > .fd-old:empty { display: none; }
+/* #208: the running turn's earlier words, between "You" and Claude's last: their own height while it fits, cut at the
+   top before the turns before them lose their room (those only take what is left) */
+.card > .feed > .fd-old.fd-turn { flex: 0 1 auto; }
 .card > .feed.fits > .fd-old { flex: none; -webkit-mask-image: none; mask-image: none; }
 .fd-old > .fd-i { flex: none; font-size: 12px; line-height: 17px; color: var(--muted); display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; word-break: break-word; }
 .fd-old > .fd-u { color: color-mix(in srgb, var(--fg) 62%, transparent); }
@@ -1704,3 +1709,26 @@ a.rs-title:hover { text-decoration: underline; }
 .map-bar .map-follow.on { color: var(--busy); border-color: color-mix(in srgb, var(--busy) 50%, var(--line)); }
 /* #96: a meeting on the day's strip is a button: its details, not a join */
 .dbar button.dev { font: inherit; text-align: left; cursor: pointer; }
+
+/* SPD-4: a button that can't be pressed now looks so; what goes on is said by the buttons, as text */
+dialog button:disabled, dialog button:disabled:hover { opacity: .5; cursor: default; filter: saturate(.5); }
+#dClone .cl-state { margin-right: auto; align-self: center; }
+/* S-21: a session whose tab waits for the user before it comes up: framed like one that waits for me */
+.op-card.op-me { border-color: var(--me); box-shadow: 0 0 0 1px var(--me) inset; }
+.op-card.op-me .op-now { color: var(--me); } .op-card.op-me .op-spin { animation: none; border-color: var(--me); }
+.op-card .op-go, .op-card .op-retry { align-self: flex-start; margin-top: 6px; }
+/* #286: an agent's own settings in a tab: a heading over a line, above the sections it holds */
+/* #297: one style for a section's heading (an agent, a part of a tab), another (plain h4) for the parts inside it */
+#sBody h4.s-h { margin: 22px 0 4px; padding-top: 16px; border-top: 1px solid var(--line); font-size: 16px; font-weight: 700;
+  display: flex; align-items: baseline; gap: 14px; }
+#sBody .sform > h4.s-h:first-child, #sBody .sform > .sfield:first-child h4.s-h:first-child { margin-top: 0; padding-top: 0; border-top: 0; }
+#sBody h4.s-h .meta, #sBody h4.s-h .s-switch { font-size: 13px; font-weight: 400; }
+#sBody h4.s-h .s-switch { display: inline-flex; gap: 6px; align-items: center; }
+/* AG-6 (#299): where sessions open: a row per place, a column per agent */
+.sx-where { border-collapse: collapse; width: 100%; max-width: 640px; }
+.sx-where th { text-align: center; font-weight: 600; padding: 4px 12px 8px; min-width: 80px; }
+.sx-where td { padding: 8px 12px; border-top: 1px solid var(--line); }
+.sx-where td.sx-p { display: flex; flex-direction: column; gap: 2px; }
+.sx-where td.sx-c { text-align: center; }
+.sx-where td.sx-c input { width: 16px; height: 16px; cursor: pointer; }
+.sx-where td.off { opacity: .4; }

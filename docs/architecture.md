@@ -2,10 +2,10 @@
 
 One process, `server.py`, serves one page, `static/` (`index.html` with its styles and scripts), on `127.0.0.1`. Background threads poll the sources. The page polls the server and draws the board.
 
-Nothing leaves the machine except the board's own calls to the user's sources: Jira, Bitbucket, GitHub through `gh`, Exchange, Gmail, iCal, Slack, Linear and TeamCity (through its CLI). Claude is called only when the user asks for it ("Claude writes the queries", a handoff).
+Nothing leaves the machine except the board's own calls to the user's sources: Jira, Bitbucket, GitHub through `gh`, Exchange, Gmail, iCal, Slack, Linear, TeamCity (through its CLI), GitLab and Jenkins. Claude is called only when the user asks for it ("Claude writes the queries", a handoff).
 
 ```
- Claude Code files            sources (Jira, Bitbucket, GitHub, Exchange, Gmail, iCal, Slack, Linear, TeamCity)
+ Claude Code files            sources (Jira, Bitbucket, GitHub, Exchange, Gmail, iCal, Slack, Linear, TeamCity, GitLab, Gitea, Jenkins)
  ~/.claude/sessions, transcripts          │ polled by threads (feed.py)
         │ read                            ▼
    core.py (index) ──┐   prs  lists (Jira, GitHub, Mail, own)  mail  meetings  slack  linear   (each: poll → snapshot)
@@ -42,15 +42,16 @@ Nothing leaves the machine except the board's own calls to the user's sources: J
 
 ## Modules (`mycenter/`)
 
-The modules sit in five packages, by what they are for, and the `board` package above them. The rules that keep them so, each with the test that guards it, are in `CLAUDE.md`, "How the code is organized".
+The modules sit in six packages, by what they are for, and the `board` package above them. The rules that keep them so, each with the test that guards it, are in `CLAUDE.md`, "How the code is organized".
 
 - `settings/`: the config, the one way Claude changes it (`confgate.py`), the server's texts (`i18n.py`).
 - `services/`: one connection per service kind (`connections.py`); the only code that calls a service.
 - `sources/`: what comes in (issues, PRs, mail, the calendar, Slack, Linear, lists, the task picker), each a feed.
 - `rules/`: decisions made once for every source: whose turn it is (`turn.py`), where attention goes, patterns.
 - `sessions/`: Claude Code sessions: the transcript index, terminals, launching and acting, worktrees, handoffs.
+- `agents/`: the agents the board works with (AG-1..AG-4): a registry and one provider per agent (`claude.py` over `sessions/`; `codex.py` over Codex's app-server, `services.connections.codex`, and its rollouts, `sessions/codexlog.py`: CX-1..CX-7), each with the same operations and its capabilities per host. The board reaches sessions only through it; the helper model is `services.connections.helper`, apart from the agents.
 
-The packages are layers: `settings` at the bottom; `services`, `rules` and `sessions` above it; `sources` above those; the `board` package on top, and only `server.py` imports it. A module imports from its own package and the layers below; `tests/test_layers.py` fails on any other import. A part of the config that another module owns (the attention rules, the task picker's groups, the mail section and its old rules, the old lists' forms) registers its check (`@confgate.check`) or conversion (`@confgate.conversion`) with `settings/confgate.py`, the way feeds register with `feed.register`, so the config gate knows none of them.
+The packages are layers: `settings` at the bottom; `services`, `rules` and `sessions` above it; `sources` and `agents` above those; the `board` package on top, and only `server.py` imports it. A module imports from its own package and the layers below; `tests/test_layers.py` fails on any other import. A part of the config that another module owns (the attention rules, the task picker's groups, the mail section and its old rules, the old lists' forms) registers its check (`@confgate.check`) or conversion (`@confgate.conversion`) with `settings/confgate.py`, the way feeds register with `feed.register`, so the config gate knows none of them.
 
 | Module | Job |
 |---|---|
@@ -79,6 +80,9 @@ The packages are layers: `settings` at the bottom; `services`, `rules` and `sess
 | `sources/meetings.py`, `services/ical.py` | The calendar from Exchange and iCal addresses, with RRULE expansion. |
 | `sources/tasks.py` | The task picker: groups of issues from Jira (mine, a sprint, a filter or JQL), GitHub (a search, a project's current iteration or view) and Linear (a team's cycle). |
 | `sessions/links.py` | Links of a branch: PRs and TeamCity builds. |
+| `sources/ci/`, `sources/ci/teamcity.py`, `sources/ci/github.py`, `sources/ci/gitlab.py`, `sources/ci/jenkins.py` | The CI layer: a build in one form, an adapter per CI that maps its answers onto it and declares what it can (rules.md CI-1..CI-3): TeamCity, GitHub Actions in the repositories of my sessions (through `gh`), GitLab CI in their GitLab projects (REST with a token), and Jenkins in the jobs a connection names (REST with an API token); read-only and bounded, approving only on the user's confirmed click; what failed in a build (`details`, for Fix it) is read only on its click. |
+| `rules/builds.py` | Whose build it is and whether it waits for me (CI-4, CI-5, CI-6, CI-8), the same for every CI. |
+| `sources/builds.py` | The feed `builds` in the common format: one row per configuration and branch, on the Radar as the action Builds. |
 | `settings/i18n.py` | Server messages in the page's language. |
 
 ## The page (`static/`)
@@ -107,22 +111,34 @@ A script may use a function of a later one only inside functions, never at load 
 | Part | What it does |
 |---|---|
 | `.claude-plugin/plugin.json` | The name and version; every change bumps it, and a newer plugin replaces an older running server. |
+| `.codex-plugin/plugin.json`, `.codex-plugin/mcp.json` | The same plugin for Codex (CX-11): one version; the tool server by a path from the plugin's folder, since Codex does not fill `${CLAUDE_PLUGIN_ROOT}` into its arguments. Skills and `hooks/hooks.json` are shared. |
 | `hooks/start.py` (SessionStart) | Starts the board if it is not running; replaces one from an older plugin version, with the same data directory. |
 | `hooks/stop.py` (Stop) | Hands text queued for a Claude app session to it. |
 | `hooks/guard.py` (PreToolUse) | Keeps every tool off `config.json`, its `.bak` and its history. |
 | `commands/open.md` | `/mycenter:open`, the board's address. |
 | `skills/configure`, `skills/onboard` | `/mycenter:configure` and `/mycenter:onboard`: Claude sets the board up through `bin/mcconfig.py`. |
+| `bin/record.py` | Records real answers of a system run in containers (TeamCity for now) into `tests/recorded/<system>/`; `github` records GitHub Actions in the sandbox repository, by hand; `gitea` runs Gitea with an act_runner and records its pull requests, reviews, comments on lines, commit statuses and Actions runs (#223); `github-objects` records the board's own gh calls for pull requests, issues and projects there (#188); `bitbucket` runs Bitbucket Data Center 8.19 with Atlassian's published 3-hour license and records the board's own requests; `jira` runs Jira Software Data Center 9.12 the same way, its setup wizard passed by the script; `jira-cloud` records the board's Cloud path on the user's own free Jira Cloud site (its address, mail and token as a reference in the environment), the site and its person made up; `linear-schema` cuts Linear's published GraphQL schema to the types the board's queries reach; Slack's answers and EWS's structure come from their reference pages (`tests/recorded/slack`, `tests/recorded/exchange`), and the demo's calendar is checked against RFC 5545; `gitlab` runs GitLab CE and a runner in containers; `jenkins` builds and runs Jenkins LTS with the Pipeline plugins; `--only approve` records just the builds that wait for approval (no agents); `--check` compares their shape with the recordings, weekly in the workflow *Recorded answers* (DEMO-12). `tests/test_recorded.py` runs the parsers and the demo's stand-ins against them. |
+| `bin/tour.mjs` | Records the README's GIF (`docs/images/tour.gif`) on the demo board: headless Chrome through one story, a drawn cursor and captions, ffmpeg (DEMO-14). |
+| `bin/record_codex.py` | Records the shape of Codex's own session records (every kind, its keys and types; no text) from the user's Codex files, read only, into `tests/recorded/codex/`; run after a Codex update, `--check` only compares (CX-22). `tests/test_codex_recorded.py` runs the reader against them; `tests/test_codex_contract.py` runs the board against a real `codex` on a throwaway Codex home, where one is installed. |
 | `bin/mcconfig.py` | The CLI over `/api/cc/*`: `overview`, `config`, `patch` (with `--test`), `validate`, `preview-attention`, `preview-list`, `discover`, `choices`, `test`, `explain-mail`, `-pr`, `-jira`, `-issue`, `-slack`, `-linear`, `-list`, `status`, `history`, `undo`. A patch is stored as the board reads it (`lists.converted`). |
 
 ## Security model
+
+The promises are the SEC-* rules in [rules.md](rules.md#security-and-privacy); this is how the code keeps them.
 
 - **The server listens on `127.0.0.1` only.**
   - Every action needs the page's token, so another site in the browser cannot act.
   - Host headers are checked.
 - **Credentials are references** to the OS keychain or the server's environment.
   - A literal password in the config is allowed for the user, but never shown to Claude and never accepted from Claude.
-  - `config.json`, its history and the token are readable by the user only.
-- **Claude never sees the raw config.**
+  - The data directory and every file in it are readable by the user only (0700/0600, SEC-7): the board writes its
+    files through `config.private_open`, and the server narrows what an older version left wider when it starts.
+- **The board's own model calls** (`connections.ClaudeCLI`, SEC-2, SEC-5): `claude -p` with no built-in tools
+  (`--tools ""`), none of the user's MCP servers (`--strict-mcp-config`), nothing kept; the prompt goes on stdin, so it
+  is not in the process list nor in an error that names the command.
+- **Claude never sees the raw config, and neither does the page.** `GET /api/settings` (no token) returns
+  `confgate.redact`'s view; Save, a source's Check and the preview take `***` back from the saved config
+  (`confgate.restore`, `unmask_item`).
   - `/api/cc/*` replies are scrubbed of every literal secret.
   - The guard hook blocks direct reads.
 
@@ -130,7 +146,7 @@ A script may use a function of a later one only inside functions, never at load 
 
 Two layers, kept apart (`docs/rules.md`, Sources):
 - **Connections** are the way to one account of one service: Jira (Cloud or Server/Data Center), Bitbucket, GitHub,
-  TeamCity, Exchange, Gmail, iCal, Slack, Linear. They are the "Sources" in Settings (`config.SOURCE_KINDS`).
+  TeamCity, GitLab, Gitea, Jenkins, Exchange, Gmail, iCal, Slack, Linear. They are the "Sources" in Settings (`config.SOURCE_KINDS`).
   `mycenter/services/connections.py` holds them: a `Connection` per kind with `configs()` (the switched-on accounts),
   `test()` (the settings' check; a failure is an answer, never an exception) and the calls of that service
   (`github.graphql`, `jira.search`, `bitbucket.paged`, `teamcity.api`, `exchange.call`...). The differences between

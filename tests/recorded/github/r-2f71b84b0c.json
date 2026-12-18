@@ -1,0 +1,14 @@
+{
+ "system": "github",
+ "use": "builds",
+ "request": "repos/acme/payments-sdk/actions/runs/{id}/pending_deployments",
+ "answer": [
+  {
+   "current_user_can_approve": true,
+   "environment": {
+    "id": 30604970418,
+    "name": "staging"
+   }
+  }
+ ]
+}

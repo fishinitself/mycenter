@@ -1,4 +1,5 @@
 """What the page does to a session: resume, close, its name and model, a handoff, snooze, links, hiding."""
+from .. import agents
 import datetime, os, queue, re, threading, time
 from ..sessions import actions, handoff, places, workspace
 from ..settings import config, i18n
@@ -20,9 +21,10 @@ def resume_session(sid, fork=False, keep_model=False, restore=None):
     name = (title + " (fork)") if (fork and title) else (title if title != e.title else None)
     model = e.model if keep_model and (e.model or "").startswith("claude-") else None  # not "<synthetic>" and the like
     shown = title or e.ai_title
-    if actions.in_app() and not fork and shown and shown != e.title and not base.find_live(sid):
+    a = base.agent_of(sid)  # AG-1: a live session's own agent; a closed one: the default (the archive is Claude's)
+    if a.in_app() and not fork and shown and shown != e.title and not base.find_live(sid):
         actions.set_transcript_title(e.path, sid, shown)  # the app names an imported session by its custom title only
-    actions.launch(e.cwd, name=name, resume=sid, fork=fork, model=model, effort=e.effort if keep_model else None)
+    a.launch(e.cwd, name=name, resume=sid, fork=fork, model=model, effort=e.effort if keep_model else None)
 
 
 _notes, _notes_lock = {}, threading.Lock()  # S-17: sid -> the note being written for its close dialog
@@ -40,7 +42,7 @@ def _note_job(sid, s):
             _notes[sid] = j
     if mine:
         try:
-            j["note"] = recaps.for_close(s, base.INDEX.find_path(sid)) or {}
+            j["note"] = recaps.for_close(s, agents.of(s).transcript(s, base.INDEX)) or {}
         finally:
             j["at"] = time.time()
             j["done"].set()
@@ -65,6 +67,8 @@ def close_note(b):
     s = base.find_live(b["sid"])
     if not s:
         raise i18n.UserError("not_running")
+    if not agents.of(s).helper_reads:  # AG-2: another agent's conversation does not go to the helper model
+        return {}
     return _note_job(b["sid"], s)["note"] or {}
 
 
@@ -75,12 +79,20 @@ def _note_later(sid, s):
         base.add_note(sid, text)
 
 
+def close_in_app(sid):
+    """S-20: a session in the Claude app leaves the board; the app keeps it (the board can't close it there)."""
+    base.agent_of(sid).leave(sid)
+    return "ok: app"
+
+
 def close_session(b):
     """Type /exit into an idle live session; its note, if any, stays on the board (S-17); close its tab after it when asked."""
     s = base.find_live(b["sid"])
     if not s:
         raise i18n.UserError("not_running")
-    if not s.get("tty"):
+    base.require(s, "close", "leave")  # AG-3, CX-7
+    app = not s.get("tty") and s.get("host") == "app"  # S-20: the app keeps it; the board forgets it
+    if not s.get("tty") and not app:
         raise i18n.UserError("no_terminal")
     if s["status"] not in ("idle", "shell"):
         raise i18n.UserError("busy_close", status=s["status"])
@@ -88,10 +100,10 @@ def close_session(b):
         base.add_note(b["sid"], b["note"])
     elif b.get("note_later"):  # S-17: closed without waiting for the note: the board finishes it and keeps it
         threading.Thread(target=_note_later, args=(b["sid"], s), daemon=True).start()
-    r = actions.send_exit(s["tty"], stop_background=bool(s.get("bg")))
+    r = close_in_app(b["sid"]) if app else actions.send_exit(s["tty"], stop_background=bool(s.get("bg")))
     if r.startswith("ok"):
         closed_here(b["sid"])  # S-18: the dialog has decided on its note: the watch of closed sessions writes none
-    if r.startswith("ok") and b.get("close_tab"):
+    if r.startswith("ok") and b.get("close_tab") and not app:
         threading.Thread(target=actions.close_tab_after_exit, args=(s["tty"], s["pid"]), daemon=True).start()
     return {"result": r}
 
@@ -169,10 +181,18 @@ def watch_gone(live, now=None, start=True):
 
 def handoff_start(b, lang):
     """A new session for a key of this one: the excerpts now, the fork's handoff in the background."""
+    live = base.find_live(b["sid"])
+    if live and agents.of(live) is not agents.claude:  # CX-13: a fork of a Codex thread would write to the user's thread
+        raise i18n.UserError("agent_cannot", agent=agents.of(live).label)
     e = base.INDEX.entries.get(b["sid"])
     path = base.INDEX.find_path(b["sid"])
     if not e or not path:
         raise i18n.UserError("no_session")
+    from ..agents import textgate
+    for src in (actions.load_state().get("text_from") or {}).get(b["sid"]) or []:  # SRC-12: the fork reads all of it
+        no = textgate.why_not(agents.claude.name, src)
+        if no:
+            raise i18n.UserError(no[0], **no[1])
     s = base.find_live(b["sid"])
     name = (s and s.get("name")) or e.title or e.ai_title or b["sid"][:8]
     draft = handoff.excerpts(path, b["key"], name, e.away, lang)
@@ -198,38 +218,37 @@ def new_session(b):
     """A new session with an optional name and first message: in a folder of the user's, or in a new place named after
     the session and the date (S-4, S-11)."""
     cwd = places.make(key=b.get("key") or None, name=(b.get("name") or "").strip() or "session") if b.get("place") else b["cwd"]
-    sid = actions.launch(cwd, name=(b.get("name") or "").strip() or None,
+    sid = agents.default().launch(cwd, name=(b.get("name") or "").strip() or None,
                          prompt=(b.get("prompt") or "").strip() or None,
                          color=actions.pick_color(base.used_colors()))
     return {"sid": sid}
 
 
 def props(b):
-    """A session's name, color, model, effort or /compact: typed into it as commands; an archived one keeps the name."""
+    """A session's name, color, model, effort or compact: asked of its agent (AG-3); an archived one keeps the name."""
     cfg = config.get()
-    cmds = []
     name = actions.session_name(b.get("name") or "")  # as a new session's name: up to 80, cut at a word
-    if name:
-        cmds.append("/rename " + name)
+    vals = {}
     for k, allowed in (("color", cfg["colors"]), ("model", None), ("effort", cfg["efforts"])):
         v = (b.get(k) or "").strip()
         if v:
             if (allowed and v not in allowed) or not re.fullmatch(r"[\w.\[\]-]+", v):
                 raise i18n.UserError("bad_value", field=k, value=v)
-            cmds.append(f"/{k} {v}")
-    if b.get("compact"):
-        cmds.append("/compact")
+            vals[k] = v
+    want = bool(name or vals or b.get("compact"))
     lv = base.find_live(b["sid"])
-    if lv and cmds and not lv.get("tty"):  # commands are typed into a terminal tab
+    asked = ({"rename"} if name else set()) | {"model" if k in ("model", "effort") else k for k in vals} | ({"compact"} if b.get("compact") else set())
+    if lv and asked:
+        for cap in sorted(asked):
+            base.require(lv, cap)  # AG-3, CX-7
+    if lv and want and not lv.get("tty") and agents.of(lv).change_needs_tab:  # commands are typed into a terminal tab
         raise i18n.UserError("no_terminal")
     if not lv:
         if name:  # archived session: keep the name locally, used on resume
             actions.update_state(lambda st: st.setdefault("titles", {}).__setitem__(b["sid"], name))
             return {"queued": [], "result": "ok"}
         raise i18n.UserError("not_live")
-    if cmds:
-        actions.queue_commands(b["sid"], cmds)
-    return {"queued": cmds}
+    return {"queued": agents.of(lv).change(b["sid"], name=name or None, compact=bool(b.get("compact")), **vals)}
 
 
 def forget_prefix(b):
