@@ -158,7 +158,7 @@ async function openCreate(key, group) {
   const known = TASKS && TASKS.groups.flatMap(g => g.issues).find(i => i.key === key);
   $("jIssue").textContent = key + (known && known.summary ? "\n" + known.summary : "");
   $("jWhere").replaceChildren(el("div", {class: "meta j-finding", text: t("jFinding")}));
-  renderAlso([]); $("jExtra").value = ""; $("jGo").dataset.key = key; $("jGo").disabled = true; jiraSum();
+  renderAlso([]); $("jExtra").value = ""; $("jGo").dataset.src = ""; $("jGo").dataset.key = key; $("jGo").disabled = true; jiraSum();
   showList(false);
   if (!$("dJira").open) { $("dJira").showModal(); loadTasks(false); }  // called from the global search
   try {
@@ -193,7 +193,7 @@ $("jGo").onclick = () => {
   if (mode === "other" && !$("jCwd").value.trim()) { $("jCwd").focus(); toast(t("needDir")); return; }
   const also = [...document.querySelectorAll(".j-also:checked")].map(x => x.value).concat((($("jAlsoMore") || {}).value || "").split(/[\s,]+/).filter(Boolean));
   const key = $("jGo").dataset.key, body = {key, mode, cwd: $("jCwd").value, extra: $("jExtra").value, also,
-    model: $("jGo").dataset.model || null, effort: $("jGo").dataset.effort || null};
+    model: $("jGo").dataset.model || null, effort: $("jGo").dataset.effort || null, src: $("jGo").dataset.src || null};  // SRC-12: the draft's source
   // SPD-5 (#243): the dialog goes at once; the coming session's card shows the steps, and Retry if it fails
   const go = () => opApi("/api/from_jira", body, {kind: "new", title: key, retry: go}).then(() => toast(openingMsg())).catch(x => { if (inApp()) toast(x.message); });
   $("dJira").close(); go();

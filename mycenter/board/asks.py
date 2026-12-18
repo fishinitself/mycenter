@@ -1,8 +1,9 @@
 """Work for a session (W-1): Ask Claude into the session picked, a new session for an issue, a PR or a task."""
 from .. import agents
+from ..agents import textgate
 import os, re, time
 from ..sessions import actions, core, fit, links, ops, places, workspace
-from ..services import connections, issuekeys
+from ..services import issuekeys
 from ..sources import feed, lists, objects, prs
 from ..settings import i18n
 from . import base, repos, views
@@ -25,8 +26,10 @@ def start_task(item, lang):
             cwd = repos.work_dir(key=slug, clone=d)
     if not cwd:
         return {"result": "choose_dir", "text": text, "name": name, "key": slug}
-    sid = agents.default().launch(cwd, name=name, prompt=text)
-    return in_app(text) if agents.default().in_app() else {"result": "created", "sid": sid}
+    ag = new_agent(item)
+    sid = ag.launch(cwd, name=name, prompt=text)
+    textgate.mark(sid, item)
+    return in_app(text, ag) if ag.in_app() else {"result": "created", "sid": sid}
 
 
 def _also(also, place, main_clone, key, lang):
@@ -52,7 +55,16 @@ def _also(also, place, main_clone, key, lang):
     return (i18n.ALSO.get(i18n.lang_of(lang)) or i18n.ALSO["en"]) + "\n" + "\n".join(lines) if lines else "", pr_keys, keys
 
 
-def create_issue_session(key, mode, cwd_in, extra, model, effort, lang, also=None):
+def new_agent(about):
+    """SRC-12: the agent of a new session with an item's text: the agent for new work, else one its source allows."""
+    a = textgate.pick(agents.default(), about, agents.AGENTS.values())
+    if a is None:
+        no = textgate.why_not(agents.default().name, about) or ("agent_cannot", {"agent": agents.default().label})
+        raise i18n.UserError(no[0], **no[1])
+    return a
+
+
+def create_issue_session(key, mode, cwd_in, extra, model, effort, lang, also=None, about=None):
     """A new session for an issue (S-4): in its place, with the repository its facts point to ("place"; "worktree" as
     before), in the project they point to as it is ("project"; "clone"), or in a folder of the user's ("other")."""
     ops.step("jira")
@@ -77,8 +89,10 @@ def create_issue_session(key, mode, cwd_in, extra, model, effort, lang, also=Non
         prompt += "\n\n" + more
     if (extra or "").strip():
         prompt += "\n\n" + extra.strip()
-    sid = agents.default().launch(cwd, name=actions.session_name(f"{issue['key']} {issue['summary']}"), prompt=prompt, model=model, effort=effort,
-                         color=actions.pick_color(base.used_colors(), prefer=base.task_color(issue["key"])))
+    ag = new_agent(about) if about else agents.default()
+    sid = ag.launch(cwd, name=actions.session_name(f"{issue['key']} {issue['summary']}"), prompt=prompt, model=model, effort=effort,
+                    color=actions.pick_color(base.used_colors(), prefer=base.task_color(issue["key"])))
+    textgate.mark(sid, about)
 
     def remember(st):
         d = clone if mode == "worktree" else cwd
@@ -118,14 +132,18 @@ def _pick(sessions, sid):
     return fit.item(e, live.get(sid))
 
 
-def ask_route(sessions, text, sid=None, teams=False):
+def ask_route(sessions, text, sid=None, about=None):
     """Send text to the session picked (sid), else the best of an item's sessions: typed into a live one (queued in the
     Claude app), or a finished one resumed with it. None when there is no session to send it to, or "new" was picked
-    (the caller makes one). teams: the text came from Teams, which never goes to another agent than Claude (CX-15)."""
+    (the caller makes one). about: where the text came from (an item, a source): its rule may refuse the session's
+    agent (SRC-12), and a session that takes it is marked."""
     s = _pick(sessions, sid)
     lv = s and s.get("live") and base.find_live(s["sid"])
-    if teams and s and (agents.of(lv) if lv else base.agent_of(s["sid"])) is not agents.claude:
-        raise i18n.UserError("teams_codex")
+    if s:
+        no = textgate.why_not((agents.of(lv) if lv else base.agent_of(s["sid"])).name, about)
+        if no:
+            raise i18n.UserError(no[0], **no[1])
+        textgate.mark(s["sid"], about)
     if lv and not {"send", "send_later"} & agents.of(lv).capabilities(lv.get("host")):  # AG-3
         raise i18n.UserError("agent_cannot", agent=agents.of(lv).label)
     if lv and agents.of(lv) is not agents.claude:  # CX-8: another agent takes the text its own way (Codex's queue)
@@ -190,7 +208,7 @@ def build_fix(item, lang, sid=None):
     from mycenter.sessions import fit
     from mycenter.sources import builds
     text = i18n.build_fix(lang, item, builds.details(item["id"]))
-    r = ask_route(item.get("sessions") or [], text, sid)
+    r = ask_route(item.get("sessions") or [], text, sid, about=item)
     if r:
         return r
     key, branch = item.get("key"), item.get("branch") or None
@@ -203,8 +221,10 @@ def build_fix(item, lang, sid=None):
     if clone:
         host = (links.repo_of(clone) or {}).get("host")
         cwd = repos.work_dir(key=key, name=item.get("title"), clone=clone, branch=branch, host=host)
-        new = agents.default().launch(cwd, name=key or actions.session_name(item.get("title") or ""), prompt=text)
-        return in_app(text) if agents.default().in_app() else {"result": "created", "sid": new}
+        ag = new_agent(item)
+        new = ag.launch(cwd, name=key or actions.session_name(item.get("title") or ""), prompt=text)
+        textgate.mark(new, item)
+        return in_app(text, ag) if ag.in_app() else {"result": "created", "sid": new}
     return {"result": "choose_dir", "text": text, "name": actions.session_name(item.get("title") or ""), "key": None}
 
 
@@ -220,18 +240,19 @@ def feed_ask(b, lang):
     if f.name == "builds" and item.get("state") == "failed" and not b.get("draft"):
         return build_fix(item, lang, b.get("sid"))
     text = i18n.feed_ask(lang, f.name, item)
-    teams = f.name == "teams" or connections.is_teams(item)  # CX-15: its text stays with Claude
+    about = {**item, "src": textgate.src_of(item) or (f.name if f.name == "teams" else item.get("src"))}  # SRC-12
     if b.get("draft"):  # W-3: the item's words for a new issue session the user sets up in the dialog
-        return {"result": "draft", "text": text}
+        limited = textgate.rule(about["src"]) if about["src"] else None  # G45: the dialog's session asks the rule too
+        return {"result": "draft", "text": text, **({"src": about["src"]} if limited else {})}
     if f.name == "lists":  # as a Jira question: the key's session, else a new one for the key
         lists.seen(item["id"], item.get("sig"))
-        r = ask_route(item.get("sessions") or [], text, b.get("sid"), teams=teams)
+        r = ask_route(item.get("sessions") or [], text, b.get("sid"), about=about)
         if r:
             return r
         if item.get("src") == "jira":
             try:
                 return {"result": "created", "sid": create_issue_session(
-                    item["key"], workspace.settings().get("mode") or "worktree", None, text, None, None, lang)}
+                    item["key"], workspace.settings().get("mode") or "worktree", None, text, None, None, lang, about=about)}
             except i18n.UserError as ex:
                 if ex.code != "need_dir":
                     raise
@@ -239,8 +260,9 @@ def feed_ask(b, lang):
         clone = repos.clone_of(item["repo"])
         if clone:
             cwd = repos.work_dir(key=(item.get("key") or "").replace("#", "-").replace("/", "-") or None, name=item.get("title"), clone=clone, host="gh")
-            a = agents.claude if teams else agents.default()
+            a = new_agent(about)
             sid = a.launch(cwd, name=item.get("key"), prompt=text)
+            textgate.mark(sid, about)
             if a.in_app():
                 return in_app(text, a)
             return {"result": "created", "sid": sid}
@@ -253,12 +275,12 @@ def mail_ask(b, lang):
     if not m:
         raise i18n.UserError("mail_gone")
     text = i18n.mail_ask(lang, m)
-    r = ask_route(m.get("sessions") or [], text, b.get("sid"))
+    r = ask_route(m.get("sessions") or [], text, b.get("sid"), about="mail")
     if r:
         return r
     if m["keys"]:
         try:
-            sid = create_issue_session(m["keys"][0], workspace.settings().get("mode") or "worktree", None, text, None, None, lang)
+            sid = create_issue_session(m["keys"][0], workspace.settings().get("mode") or "worktree", None, text, None, None, lang, about="mail")
             return {"result": "created", "sid": sid}
         except i18n.UserError as ex:
             if ex.code != "need_dir":
@@ -286,7 +308,7 @@ def pr_ask(b, lang):
         raise i18n.UserError("pr_gone")
     text = i18n.pr_ask(lang, pr, b.get("reasons") or "", pr_kind(pr, b))
     prs.seen(pr["key"])
-    return ask_route(pr["sessions"], text, b.get("sid")) or pr_session(b, lang)
+    return ask_route(pr["sessions"], text, b.get("sid"), about=pr) or pr_session(b, lang)
 
 
 HOSTS = {"GH": "gh", "BB": "bb", "GL": "gl", "GT": "gt"}  # a pull request's platform as the repository's host (links.repo_of)
@@ -338,8 +360,10 @@ def pr_session(b, lang):
     prefer = None
     for k in pr["keys"]:
         prefer = prefer or base.task_color(k)
-    sid = agents.default().launch(cwd, name=actions.session_name(f"{pr['repo']}#{pr['id']} {pr['title']}"), prompt=prompt,
-                         color=actions.pick_color(base.used_colors(), prefer=prefer))
+    ag = new_agent(pr)
+    sid = ag.launch(cwd, name=actions.session_name(f"{pr['repo']}#{pr['id']} {pr['title']}"), prompt=prompt,
+                    color=actions.pick_color(base.used_colors(), prefer=prefer))
+    textgate.mark(sid, pr)
 
     def remember(st):
         if not sid:  # None in the Claude app: the session is found by its branch and PR links

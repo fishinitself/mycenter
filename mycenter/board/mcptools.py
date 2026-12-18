@@ -88,8 +88,13 @@ def who_works_on(key, me, live, last_closed, now, notes=()):
     return "\n".join(out)
 
 
-def waits_for_me(live, top, now):
-    """MCP-7: a plain answer: the live sessions that wait for the user, then the Radar's top (RAD-14)."""
+def waits_for_me(live, top, now, agent=None):
+    """MCP-7: a plain answer: the live sessions that wait for the user, then the Radar's top (RAD-14). SRC-12: only what
+    the caller's agent may get (agent: its name; None when the board cannot tell which session calls)."""
+    from mycenter.agents import textgate
+    about = lambda e: {**e["obj"], "src": textgate.src_of(e["obj"]) or ("mail" if e["kind"] == "mail" else None)}
+    kept = [e for e in top if textgate.allows(agent, about(e))]
+    held, top = len(top) - len(kept), kept
     out = []
     ss = [s for s in live if s.get("lane") == "me"]
     out.append(f"Sessions that wait for the user ({len(ss)}):" if ss else "No session waits for the user.")
@@ -117,7 +122,8 @@ def waits_for_me(live, top, now):
                 for it in items]
     if not top:
         out.append("Nothing else waits for the user on the board's Radar.")
-    out.append("Left out: what the user marked seen.")
+    out.append("Left out: what the user marked seen." + (f" Also {held} item(s) whose source's text may not go to this session's agent"
+               " (the source's rule in the board's settings)." if held else ""))
     return "\n".join(out)
 
 
@@ -146,7 +152,8 @@ def call(tool, b):
         r = agents.of(s).focus(s)
         return {"text": "Its tab is in front now." if r == "ok" else "The board could not find its tab."}
     if tool == "what_waits_for_me":  # MCP-7
-        return {"text": waits_for_me(live, radar.now_top()["top"], now)}
+        agent = agents.of(me).name if me else ("codex" if b.get("session") else None)  # CX-17: Codex names its thread
+        return {"text": waits_for_me(live, radar.now_top()["top"], now, agent)}
     key = str(args.get("key") or "").strip().upper()
     if not KEY.fullmatch(key):
         return {"text": f"{key!r} is not an issue key (like ABC-123)."}

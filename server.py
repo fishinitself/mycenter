@@ -212,7 +212,8 @@ class H(BaseHTTPRequestHandler):
                 return self._send(200, sessionops.new_session(b))
             if p == "/api/from_jira":
                 sid = asks.create_issue_session(b["key"], b.get("mode") or "other", b.get("cwd"), b.get("extra"),
-                                           b.get("model"), b.get("effort"), self.headers.get("X-Lang"), b.get("also"))
+                                           b.get("model"), b.get("effort"), self.headers.get("X-Lang"), b.get("also"),
+                                           about=b.get("src") or None)  # SRC-12, G45: the draft's source
                 return self._send(200, {"sid": sid})
             if p in ("/api/tasks/preview", "/api/tasks/boards", "/api/tasks/teams", "/api/tasks/projects", "/api/tasks/views"):  # Settings → Tasks
                 try:

@@ -371,6 +371,18 @@ SRC-10. A source's error stays its own: it is shown on the source, the other sou
 SRC-11. A notification about a known object (a robot's mail about a pull request or an issue) is not an object of its
         own: the board shows the object, whose source already says what changed, and not the notification (MAIL-4).
         A person's message about the object (a mail to me, a link in Slack) is a conversation of its own and stays.
+SRC-12. A source's text goes only where the user allows it (#280, `text_to`): per kind of source, the agents whose
+        sessions and helper may get it, and for Claude the organization the signed-in Claude Code account must belong
+        to (read fresh from Claude Code's own config at each step; an API key, or an account that cannot be read,
+        fits no organization; `claude_org` "" needs one set, and until then the text goes to no Claude). No rule: no
+        limit, for every source alike (no source has a rule of its own in the code). One check (`agents/textgate`) is asked on
+        every way out: the Radar's check (a candidate is not queued, and one queued before is dropped), Ask into a
+        session, a new session made for an item (the agent for new work, else one the rule allows; the new-session
+        dialog filled from an item keeps its source), the tools a session calls (what waits for me leaves such items
+        out and says how many), and the model's calls about a session that took such text (its recaps, its close
+        note, a hand-off: the board remembers which sources it took). Refused, the board says why: the agents
+        allowed, no organization set, another organization, or an account it cannot read. The lists' queries send
+        only the user's own words and none of a source's text.
 
 ### Sources today
 
@@ -417,11 +429,10 @@ TEAMS-4. A sign-in error is said in plain words with what to do: a public app (n
 TEAMS-5. Check says who is signed in (Graph's /me); not signed in, it says to press Sign in.
 TEAMS-6. Nothing is sent to Teams without the user confirming that very message; sending needs its own permissions
          (ChatMessage.Send, ChannelMessage.Send), asked for separately. (Next steps.)
-TEAMS-7. Teams text goes into a call to the model (the Radar's check, a recap, Ask Claude) only while the Claude Code
-         account signed in belongs to the organization set for it (`teams[].claude_org`, the organization's id);
-         another account, or none that can be read (an API key, another config folder), keeps Teams text out of every
-         model call, and the board says so. Never to Codex or any other vendor's model (CX-15). (Next steps, before
-         any Teams text is read.)
+TEAMS-7. Teams text goes only where Teams' rule says (SRC-12, `text_to.teams`), as any source's. An organization
+         that allows Teams only with its own Claude account sets `{"agents": ["claude"], "claude_org": "<its id>"}`:
+         then another account, or none that can be read (an API key, another config folder), keeps Teams text out of
+         every model call, the board says so, and it never goes to Codex (CX-15). Setting up Teams offers this rule.
 
 ## Conversations: what waits for me
 
@@ -776,7 +787,8 @@ AG-0. The board is for coding agents, not for one of them (#288). Every feature 
       text says "Claude" only about Claude itself (its app, its account, Claude Code). Where an agent cannot do
       something, the board does not offer it and says why (AG-3). The exceptions, each with its reason:
       - a hand-off of an issue to a new session is Claude's (CX-13): it forks Claude's conversation;
-      - Teams' text goes only to Claude, under the organization's account (CX-15, TEAMS-7, #280);
+      - a source's text goes only to the agents its rule allows (SRC-12), a rule the user sets: for example Teams
+        only to Claude, under the organization's account (CX-15, TEAMS-7);
       - a Codex session has no color, model or compact from the board (CX-21): Codex gives no way to set them from
         outside;
       - Close all and the power switch leave Codex's sessions alone (CX-21): the board cannot open them again yet.
@@ -864,10 +876,10 @@ CX-14. Codex's helper keeps SEC-2 as far as Codex allows: `--ephemeral` (no thre
       closed: a mail that asked for `ls ~` got an error and no file. The prompt goes on stdin
       (SEC-5); its tokens are counted with no cost (CFG-16). Each helper has its own gate (SEC-15): Claude's limit does
       not stop Codex's calls, and the strip says whose.
-CX-15. Teams text never goes to Codex (TEAMS-7): an item of Teams (src "teams"; both callers of the check say the
-      source) is not queued for the Radar's check while the helper is Codex, and one queued before the helper changed
-      is dropped; the rules alone decide it. Ask on a Teams item refuses a Codex session, and a new session for it is
-      Claude's. A hand-off is Claude's only (CX-13).
+CX-15. Teams text never goes to Codex while Teams' rule names only Claude (TEAMS-7, SRC-12): an item of
+      Teams (src "teams"; both callers of the check say the source) is not queued for the Radar's check while the
+      helper is Codex, and one queued before the helper changed is dropped; the rules alone decide it. Ask on a Teams
+      item refuses a Codex session, and a new session for it is Claude's. A hand-off is Claude's only (CX-13).
 CX-16. The consent to the Radar's model check (SEC-4) is given to one helper: a yes for Claude is not one for Codex,
       whose text goes to another vendor. When the `helper` setting names a helper not asked yet, the board asks again
       before the check sends it anything; the strip names that helper ({H}).
@@ -1627,11 +1639,10 @@ DEMO-13. The demo's world has Codex in it (CX-1): threads of Codex's desktop app
 
 Where sources differ today; each is a candidate for the next piece of work.
 
-G1–G40 and G42 (the security rules, epic #207) are closed: the code does what the rules say. A new gap gets a row here:
+G1–G40, G42 (the security rules, epic #207) and G45 (a source's text in the new-session dialog, SRC-12) are closed: the code does what the rules say. A new gap gets a row here:
 
 | # | Rule | Gap |
 |---|------|-----|
 | G41 | CI-14 | TeamCity builds, GitHub Actions runs, GitLab CI pipelines, Jenkins builds and pull requests' checks (GitLab merge requests' too) are objects (CI-1..CI-13: `sources/ci`, `rules/builds.py`, the feed `builds`, approving from the row, playing a GitLab manual job, Fix it); GitHub reads only the default branch as shared (no `shared_branches` yet); Bitbucket's requests are recorded on the 8.19 LTS (#188; Bitbucket 10+ refuses Basic authentication: #226); still to do: the cards' chains as builds (CI-14) |
-| G43 | TEAMS-6, TEAMS-7 | Teams: the sign-in, its tokens and Check are done (TEAMS-1..5, #253); the chats and channels on the Radar, the Claude account check before any Teams text reaches the model (TEAMS-7) and sending (TEAMS-6) come next |
+| G43 | TEAMS-6, TEAMS-7 | Teams: the sign-in, its tokens and Check are done (TEAMS-1..5, #253); the chats and channels on the Radar, and sending (TEAMS-6) come next; the Claude account check (TEAMS-7) is SRC-12's rule for Teams |
 | G44 | AG-1, AG-3 | The agent layer (#261): the page still decides its menus by `tty` and `host`; it moves onto the sessions' `caps` when a second agent comes (#247). The archive and the transcript index are Claude's: a closed session goes to the default agent; each provider gets its own index then. |
-| G45 | CX-15 | Ask on a Teams item with no session and no repository opens the new-session dialog, which starts with the agent for new work: the dialog does not know the text came from Teams. Close it before Teams items are read (TEAMS-7). |

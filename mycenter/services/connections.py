@@ -1070,16 +1070,6 @@ def shared_helper():
     return codex_cli if c.get("helper") == "codex" and on else claude
 
 
-def is_teams(about):
-    """TEAMS-7: an item of Teams (its text came from Teams): it carries src "teams"."""
-    return isinstance(about, dict) and (about.get("src") == "teams" or str(about.get("kind") or "").lower().startswith("teams"))
-
-
-def may_read(helper_, about):
-    """TEAMS-7, CX-15: Teams text never goes to a helper but Claude's (never to Codex, OpenAI)."""
-    return helper_ is claude or not is_teams(about)
-
-
 github, jira, bitbucket, teamcity, gitlab, gitea, jenkins = GitHub(), Jira(), Bitbucket(), TeamCity(), GitLab(), Gitea(), Jenkins()
 exchange, gmail, ical, slack, linear, teams = Exchange(), Gmail(), ICal(), Slack(), Linear(), Teams()
 KINDS: dict[str, Connection] = {c.kind: c for c in (jira, bitbucket, github, teamcity, gitlab, gitea, jenkins, exchange, gmail, ical, slack, linear, teams)}

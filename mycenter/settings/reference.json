@@ -1022,6 +1022,10 @@
    "tab": "sources",
    "readme": true
   },
+  "text_to": {
+   "tab": "sources",
+   "readme": true
+  },
   "teams[].tenant": {
    "tab": "sources",
    "label": "fTeamsTenant",
