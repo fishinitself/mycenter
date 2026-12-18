@@ -330,7 +330,8 @@ of them (CX-1..CX-7):
 - **Recaps.** Codex cards get recaps too, written by Codex itself (`codex exec`, run once, with none of your Codex
   settings, plugins or tools); Claude's sessions are recapped by Claude. A conversation never goes to the other
   vendor. **Settings → Radar → Radar's and lists' helper** moves the Radar's check and the lists' queries to Codex;
-  Teams messages never go to Codex.
+  Teams messages never go to Codex. Switching it to Codex asks your consent again: a yes for Claude is not one for
+  Codex.
 - **Not yet:** renaming, colors, model, closing and hand-offs of a Codex session from the board.
 
 ## Calendar
