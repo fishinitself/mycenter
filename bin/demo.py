@@ -47,11 +47,13 @@ def main():
     with open(scenario, "w", encoding="utf-8") as f:
         json.dump(sc, f)
     live = [s["id"] for s in sc["sessions"] if s.get("live")]
-    pids = {}
+    pids, ttys = {}, {}
     for sid in live:
-        p = demo.stand_in()
+        p = demo.stand_in(pty=True)  # DEMO-3: a terminal of the demo's own, typed into by its driver (terminals.Demo)
         procs.append(p)
         pids[sid] = p.pid
+        if getattr(p, "tty", None):
+            ttys[p.tty] = sid
     now = time.time()
     if not free(a.port + 1):
         sys.exit(f"port {a.port + 1} (the demo's sources) is taken: --port another")
@@ -60,7 +62,10 @@ def main():
     env = {**os.environ, "MYCENTER_HOME": w["data"], "MYCENTER_CLAUDE_HOME": w["claude"], "MYCENTER_PORT": str(a.port),
            "MYCENTER_SLACK_API": mock + "/slack/api/", "MYCENTER_LINEAR_API": mock + "/linear/graphql",  # DEMO-10
            "MYCENTER_CLAUDE_CLI": os.path.join(a.dir, "bin", "claude"),  # DEMO-4: no model is asked
-           "CODEX_HOME": os.path.join(a.dir, "codex"), "MYCENTER_CODEX_CLI": os.path.join(a.dir, "bin", "codex")}  # DEMO-13
+           "CODEX_HOME": os.path.join(a.dir, "codex"), "MYCENTER_CODEX_CLI": os.path.join(a.dir, "bin", "codex"),  # DEMO-13
+           "MYCENTER_DEMO_TTYS": os.path.join(a.dir, "ttys.json")}  # DEMO-3: the stand-ins' terminals, the demo's driver's
+    with open(env["MYCENTER_DEMO_TTYS"], "w", encoding="utf-8") as f:
+        json.dump(ttys, f)
     procs.append(subprocess.Popen([sys.executable, os.path.join(ROOT, "server.py")], env=env, start_new_session=True))
     for _ in range(120):
         if not free(a.port):

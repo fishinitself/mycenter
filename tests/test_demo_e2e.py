@@ -77,7 +77,10 @@ class Demo(unittest.TestCase):
         ended = {s["entry"]["id"] for s in codex.values() if s["lane"] != "busy"}
         st = self.wait(lambda s: ended <= {r.get("sid") for r in s["recaps"]}, 60)
         self.assertTrue(all(r.get("done") for r in st["recaps"] if r.get("sid") in ended))
-        self.assertTrue(all(s.get("tty") is None for s in self.state["live"]))  # DEMO-3: no terminal of the user's
+        with open(os.path.join(self.dir, "world", "ttys.json"), encoding="utf-8") as f:
+            own = json.load(f)  # DEMO-3: no terminal of the user's: a Claude session's is one of the demo's own
+        self.assertTrue(all(s.get("tty") in own for s in self.state["live"] if s.get("agent", "claude") == "claude"))
+        self.assertEqual(len(own), len([s for s in self.state["live"] if s.get("agent", "claude") == "claude"]))
 
     def test_radar(self):  # DEMO-6..DEMO-10, REC-7: every source but PRs on the top; a PR a session works on (mine, or one it reviews) in "In work"
         refs = lambda s, part: [x["ref"] for x in s["radar"].get(part) or []]
