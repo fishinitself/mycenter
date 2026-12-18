@@ -494,6 +494,13 @@ for (const lang of langs) {
   if (/textBlock\("Claude"/.test(cards)) bad.push("sessions.js: a card's \"Claude\" block");
   if (bad.length) fail("a text names Claude where it means an agent: use {A}, {C}, {H} or {S} (AG-5): " + bad.slice(0, 8).join(", "));
 }
+{  // CX-9 (#306): Codex's app is the ChatGPT app (Codex lives inside it); "the Codex app" is gone
+  const OLD = /Codex app|приложени[а-я]* Codex|aplikasi Codex|εφαρμογ[ήής]+ Codex/i, bad = [];
+  for (const [l, d] of Object.entries(I18N))
+    for (const [k, v] of Object.entries(d))
+      if (typeof v === "string" && OLD.test(v)) bad.push(`${l}.${k}`);
+  if (bad.length) fail("a text calls Codex's app the Codex app; it is the ChatGPT app (#306): " + bad.slice(0, 8).join(", "));
+}
 // #264: replaceChildren, unlike el(), puts a null or false child on the page as the text "null" / "false": an
 // optional child goes in by spreading an array (...(x ? [el(...)] : []))
 {

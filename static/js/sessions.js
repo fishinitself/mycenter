@@ -337,7 +337,7 @@ async function askInApp(r) {  // the session is in the Claude app: the text goes
   let copied = false;
   try { await navigator.clipboard.writeText(r.text); copied = true; } catch (_) {}
   if (r.app_id) goTo({app_id: r.app_id});  // a reopened session: the server already asked the app to open it
-  if (r.agent === "codex") return toast(t("askInCodex"));  // CX-9: the text waits in the Codex app's input box
+  if (r.agent === "codex") return toast(t("askInCodex"));  // CX-9: the text waits in the ChatGPT app's input box
   toast(copied ? t("askInApp") : t("askInAppNoCopy"));
 }
 function noteBtn(id, after) {

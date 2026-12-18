@@ -18,7 +18,7 @@ standing.
 ## What it does
 
 A local board in your browser for the sessions of your coding agents: Claude Code and Codex, in iTerm2, Terminal,
-tmux, the Claude app or the Codex app. It answers three questions at a glance:
+tmux, the Claude app or the ChatGPT app. It answers three questions at a glance:
 
 - **Which session needs me?** Every live session is a card: waiting for you, working, or done, with a three-line recap
   of where it is (the task, what was done, what is next). **Your turn** lists the sessions that wait for you, with
@@ -49,7 +49,7 @@ PAY-405, and goes there.
 ## Install
 
 You need macOS, [Claude Code](https://claude.com/claude-code) or [Codex](https://developers.openai.com/codex) (or
-both), and iTerm2, Terminal, tmux, the Claude app or the Codex app (going to a session works there). Python 3.9 or
+both), and iTerm2, Terminal, tmux, the Claude app or the ChatGPT app (going to a session works there). Python 3.9 or
 newer: the `python3` that comes with macOS is enough. Install the plugin in each agent you use.
 
 In Claude Code, in any session:
@@ -59,7 +59,7 @@ In Claude Code, in any session:
 /plugin install mycenter@mycenter
 ```
 
-In Codex (its command line; the Codex app uses the same plugins):
+In Codex (its command line; the ChatGPT app uses the same plugins):
 
 ```
 codex plugin marketplace add fishinitself/mycenter --ref release

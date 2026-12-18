@@ -7,7 +7,7 @@ Everything about installing, setting up and using the board. [Back to the README
 | What | Why |
 |---|---|
 | **macOS** | The board drives iTerm2 and Terminal through AppleScript (`osascript`). |
-| **[iTerm2](https://iterm2.com), Terminal, the Claude app or the Codex app** | Where the sessions run. In iTerm2 and Terminal the board focuses a session's tab, opens new ones and types `/rename`, `/color`, `/exit` into them; iTerm2 tabs also take the session's color. Terminal opens new sessions in new windows (in tabs with System Settings → Desktop & Dock → "Prefer tabs when opening documents: Always"). Other terminals are not supported yet. |
+| **[iTerm2](https://iterm2.com), Terminal, the Claude app or the ChatGPT app** | Where the sessions run. In iTerm2 and Terminal the board focuses a session's tab, opens new ones and types `/rename`, `/color`, `/exit` into them; iTerm2 tabs also take the session's color. Terminal opens new sessions in new windows (in tabs with System Settings → Desktop & Dock → "Prefer tabs when opening documents: Always"). Other terminals are not supported yet. |
 | Optional: [tmux](https://github.com/tmux/tmux) | Sessions inside tmux (in any terminal, on macOS or Linux) are driven through tmux itself: go to selects the session's window and pane and brings forward the terminal tab that shows it, text is typed with `send-keys`, the window's name in the status line takes the session's color. With "Open sessions in: tmux", new sessions open as new tmux windows; when no tmux runs, the board starts a `mycenter` tmux session and attaches to it in an iTerm2 tab (or Terminal). |
 | **Claude Code, Codex, or both** | Claude Code: `claude` on the `PATH` of the shell your terminal starts; the board reads its session registry (`~/.claude/sessions/`) and transcripts (`~/.claude/projects/`). Tested with Claude Code 2.1. Codex: `codex` on the `PATH` (the ChatGPT app has it inside); the board asks Codex's app-server for its threads and reads their histories (`~/.codex/sessions/`), see [Codex](#codex). Tested with Codex 0.178. |
 | **Python 3.9 or newer** | Only the standard library, nothing to install. The `python3` that comes with macOS (3.9) works. |
@@ -47,7 +47,7 @@ Code:
 /plugin install mycenter@mycenter
 ```
 
-The same plugin installs in Codex (CX-11); the Codex app uses the command line's plugins:
+The same plugin installs in Codex (CX-11); the ChatGPT app uses the command line's plugins:
 
 ```
 codex plugin marketplace add fishinitself/mycenter --ref release
@@ -312,14 +312,14 @@ of them (CX-1..CX-7):
 
 - **Command line.** A session shows while its terminal runs `codex`; clicking it brings that tab forward. Its status
   is live when Codex's own background service runs: working, waits for your approval, waits for your answer.
-- **Codex app.** A thread shows while it works and for 8 hours after its last turn (`codex.live_hours`); clicking it
+- **ChatGPT app.** A thread shows while it works and for 8 hours after its last turn (`codex.live_hours`); clicking it
   opens the thread in the app. From outside, a thread waiting for an approval looks like it is working: the app shows
   that wait.
 - **Names on the page.** Buttons and hints name the agent that will do the work: with Codex as the agent for new
   work, "New Codex session for it"; a card says its own agent's name ("Codex is done").
 - **Talking to it.** Ask and replies go through Codex's own queue: the session runs the text when it is free.
 - **New work for Codex.** **Settings → Agents and sessions → Agent for new work** sends new tasks, issues, PRs and sessions to
-  Codex instead of Claude. They open in the Codex app (the text waits in its input box; press Enter) or as `codex` in
+  Codex instead of Claude. They open in the ChatGPT app (the text waits in its input box; press Enter) or as `codex` in
   a new tab of iTerm2, Terminal or tmux: **Settings → Agents and sessions → Where sessions open** has a column per
   agent, and each picks its own (AG-6).
 - **Recaps.** Codex cards get recaps too, written by Codex itself (`codex exec`, run once, with none of your Codex
@@ -328,7 +328,7 @@ of them (CX-1..CX-7):
   Teams messages never go to Codex. Switching it to Codex asks your consent again: a yes for Claude is not one for
   Codex.
 - **Rename and close.** Rename names the thread in Codex itself, so its app and `codex resume` show the name too.
-  Close types `/exit` into a command line session's tab; for a thread in the Codex app it takes the card off the board
+  Close types `/exit` into a command line session's tab; for a thread in the ChatGPT app it takes the card off the board
   until its next turn (the app keeps the thread). Close all leaves Codex's sessions alone.
 - **Not available for Codex:** colors, model, compact and hand-offs. Codex has no way to set these from outside.
 
