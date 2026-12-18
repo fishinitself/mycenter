@@ -25,7 +25,7 @@ How MY CENTER is released. [Back to the guide](guide.md#releases-and-updates)
    only by hand: `python3 bin/record.py github --check` (it pushes to the sandbox repository and approves its deploy).
    Record the README's GIF again: `node bin/tour.mjs` (DEMO-14; it needs Chrome and ffmpeg), and look at it.
    Codex by hand on a computer with Codex: `python3 bin/record_codex.py --check` (its records' shape, CX-22) and
-   `python3 -m unittest tests/test_codex_contract.py` (the board against the installed `codex`).
+   `cd tests && python3 -m unittest test_codex_contract` (the board against the installed `codex`).
 3. **Move `release`** to the picked commit, through a pull request like any change:
    - a branch from that commit, `release-0.N`, with one commit: the version `0.N` in `.claude-plugin/plugin.json`;
    - `git merge -s ours origin/release` in that branch: `release` becomes exactly that commit and the version, and the
