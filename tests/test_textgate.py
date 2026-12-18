@@ -57,12 +57,13 @@ class Rule(unittest.TestCase):
         for agent in ("claude", "codex"):
             self.assertIsNone(self.check(None, agent, {"src": "mail"}))
             self.assertIsNone(self.check(None, agent, "jira"))
-        self.assertIsNone(self.check({"teams": {}}, "codex", {"src": "teams"}), "{} lifts Teams' default")
+        self.assertIsNone(self.check(None, "codex", {"src": "teams"}), "#280: Teams has no rule of its own either")
 
-    def test_teams_by_default(self):
-        """TEAMS-7 is SRC-12's default: only Claude, only an organization set; none set: no model."""
-        self.assertEqual(self.check(None, "codex", {"kind": "Teams chat"})[0], "tg_agent")
-        self.assertEqual(self.check(None, "claude", {"src": "teams"})[0], "tg_noorg")
+    def test_teams_as_its_organization_wants(self):
+        """TEAMS-7 as a rule the user sets: only Claude, only an organization set; none set yet: no model."""
+        unset = {"teams": {"agents": ["claude"], "claude_org": ""}}
+        self.assertEqual(self.check(unset, "codex", {"kind": "Teams chat"})[0], "tg_agent")
+        self.assertEqual(self.check(unset, "claude", {"src": "teams"})[0], "tg_noorg")
         rule = {"teams": {"agents": ["claude"], "claude_org": ORG}}
         self.assertIsNone(self.check(rule, "claude", {"src": "teams"}))
         self.assertEqual(self.check(rule, "claude", {"src": "teams"}, {"org": OTHER, "org_name": ""})[0], "tg_org")

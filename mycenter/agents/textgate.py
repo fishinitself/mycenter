@@ -2,12 +2,12 @@
 text, and for Claude the organization its signed-in account must belong to. Every way a source's text leaves the
 board for a model or a session asks here: the Radar's check, Ask and the sessions made for an item, the tools a
 session calls, and the model's calls about a session that took such text (its recaps, its close note, a hand-off).
-No rule: no limit. Teams has one unless the user changes it (TEAMS-7): only Claude, only the organization's account."""
+No rule: no limit, for every source alike, Teams too (TEAMS-7: the user sets Teams' rule when the chats come)."""
 import json, os
 
 from ..settings import config
 
-DEFAULTS = {"teams": {"agents": ["claude"], "claude_org": ""}}  # "": an organization is needed, none is set yet
+DEFAULTS: dict = {}  # #280: no source has a rule of its own; the user sets them
 NAMES = {"teams": "Teams", "mail": "Mail", "jira": "Jira", "github": "GitHub", "gitlab": "GitLab", "gitea": "Gitea",
          "bitbucket": "Bitbucket", "slack": "Slack", "linear": "Linear"}
 _acct = {"key": None, "val": None}

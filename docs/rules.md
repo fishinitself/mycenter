@@ -374,8 +374,8 @@ SRC-11. A notification about a known object (a robot's mail about a pull request
 SRC-12. A source's text goes only where the user allows it (#280, `text_to`): per kind of source, the agents whose
         sessions and helper may get it, and for Claude the organization the signed-in Claude Code account must belong
         to (read fresh from Claude Code's own config at each step; an API key, or an account that cannot be read,
-        fits no organization). No rule: no limit; Teams has one until the user changes it: only Claude, under an
-        organization the user sets (none set: its text goes to no model). One check (`agents/textgate`) is asked on
+        fits no organization; `claude_org` "" needs one set, and until then the text goes to no Claude). No rule: no
+        limit, for every source alike (no source has a rule of its own in the code). One check (`agents/textgate`) is asked on
         every way out: the Radar's check (a candidate is not queued, and one queued before is dropped), Ask into a
         session, a new session made for an item (the agent for new work, else one the rule allows; the new-session
         dialog filled from an item keeps its source), the tools a session calls (what waits for me leaves such items
@@ -429,11 +429,10 @@ TEAMS-4. A sign-in error is said in plain words with what to do: a public app (n
 TEAMS-5. Check says who is signed in (Graph's /me); not signed in, it says to press Sign in.
 TEAMS-6. Nothing is sent to Teams without the user confirming that very message; sending needs its own permissions
          (ChatMessage.Send, ChannelMessage.Send), asked for separately. (Next steps.)
-TEAMS-7. Teams text goes into a call to the model (the Radar's check, a recap, Ask Claude) only while the Claude Code
-         account signed in belongs to the organization set for it; another account, or none that can be read (an API
-         key, another config folder), keeps Teams text out of every model call, and the board says so. Never to
-         Codex or any other vendor's model (CX-15). This is the default of Teams' rule (SRC-12, `text_to.teams`):
-         `{"agents": ["claude"], "claude_org": ""}` until the user sets the organization or changes the rule.
+TEAMS-7. Teams text goes only where Teams' rule says (SRC-12, `text_to.teams`), as any source's. An organization
+         that allows Teams only with its own Claude account sets `{"agents": ["claude"], "claude_org": "<its id>"}`:
+         then another account, or none that can be read (an API key, another config folder), keeps Teams text out of
+         every model call, the board says so, and it never goes to Codex (CX-15). Setting up Teams offers this rule.
 
 ## Conversations: what waits for me
 
@@ -788,8 +787,8 @@ AG-0. The board is for coding agents, not for one of them (#288). Every feature 
       text says "Claude" only about Claude itself (its app, its account, Claude Code). Where an agent cannot do
       something, the board does not offer it and says why (AG-3). The exceptions, each with its reason:
       - a hand-off of an issue to a new session is Claude's (CX-13): it forks Claude's conversation;
-      - a source's text goes only to the agents its rule allows (SRC-12); Teams' rule, until the user changes it, is
-        only Claude, under the organization's account (CX-15, TEAMS-7);
+      - a source's text goes only to the agents its rule allows (SRC-12), a rule the user sets: for example Teams
+        only to Claude, under the organization's account (CX-15, TEAMS-7);
       - a Codex session has no color, model or compact from the board (CX-21): Codex gives no way to set them from
         outside;
       - Close all and the power switch leave Codex's sessions alone (CX-21): the board cannot open them again yet.
@@ -877,7 +876,7 @@ CX-14. Codex's helper keeps SEC-2 as far as Codex allows: `--ephemeral` (no thre
       closed: a mail that asked for `ls ~` got an error and no file. The prompt goes on stdin
       (SEC-5); its tokens are counted with no cost (CFG-16). Each helper has its own gate (SEC-15): Claude's limit does
       not stop Codex's calls, and the strip says whose.
-CX-15. Teams text never goes to Codex (TEAMS-7) while Teams' rule names only Claude (its default, SRC-12): an item of
+CX-15. Teams text never goes to Codex while Teams' rule names only Claude (TEAMS-7, SRC-12): an item of
       Teams (src "teams"; both callers of the check say the source) is not queued for the Radar's check while the
       helper is Codex, and one queued before the helper changed is dropped; the rules alone decide it. Ask on a Teams
       item refuses a Codex session, and a new session for it is Claude's. A hand-off is Claude's only (CX-13).

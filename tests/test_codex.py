@@ -34,6 +34,9 @@ def thread(tid, path, cwd="/w/repo", origin="Codex Desktop", status=None, update
             "updatedAt": updated, "createdAt": updated - 600, "name": "Thread " + tid, "gitInfo": {"branch": "main"}, **kw}
 
 
+TEAMS_RULE = {"teams": {"agents": ["claude"], "claude_org": ""}}  # TEAMS-7 as an organization sets it (SRC-12)
+
+
 def cfg(on=True, hours=8):
     c = copy.deepcopy(config.DEFAULTS)
     c["codex"] = {"on": on, "live_hours": hours}
@@ -660,11 +663,12 @@ class Helper(Base):
         teams = {"src": "teams", "kind": "Teams chat", "from": "A", "title": "t", "text": "secret"}
         mail = {"kind": "mail", "from": "B", "title": "m", "text": "hi"}
         from mycenter.agents import textgate
-        self.assertEqual(textgate.why_not("codex", teams), ("tg_agent", {"src": "Teams", "agents": "Claude"}))
-        self.assertEqual(textgate.why_not("claude", teams)[0], "tg_noorg")  # SRC-12: Claude, once an organization is set
-        self.assertIsNone(textgate.why_not("codex", mail))
         c = cfg(True)
-        c["helper"] = "codex"
+        c["helper"], c["text_to"] = "codex", TEAMS_RULE
+        with mock.patch.object(config, "get", return_value=c):
+            self.assertEqual(textgate.why_not("codex", teams), ("tg_agent", {"src": "Teams", "agents": "Claude"}))
+            self.assertEqual(textgate.why_not("claude", teams)[0], "tg_noorg")  # SRC-12: Claude, once an organization is set
+            self.assertIsNone(textgate.why_not("codex", mail))
         sent = []
         with mock.patch.object(config, "get", return_value=c), mock.patch.object(connections.codex, "exe", return_value="/bin/codex"), \
                 mock.patch.dict(checks._pending, {"k1": teams, "k2": mail}, clear=True), mock.patch.dict(checks._cache, {}, clear=True), \
@@ -680,7 +684,10 @@ class Helper(Base):
         """CX-15: Ask with a Teams item's text refuses a Codex session; a Claude one takes it."""
         from mycenter.board import asks
         cx = [{"agent": "codex", "entry": {"id": "t1"}, "tty": None, "host": "app", "status": "idle", "bg": []}]
-        with mock.patch.object(agents, "live_sessions", return_value=cx), mock.patch.object(connections.codex, "queue") as q:
+        c = cfg(True)
+        c["text_to"] = TEAMS_RULE
+        with mock.patch.object(agents, "live_sessions", return_value=cx), mock.patch.object(connections.codex, "queue") as q, \
+                mock.patch.object(config, "get", return_value=c):
             with self.assertRaises(i18n.UserError) as x:
                 asks.ask_route([{"sid": "t1", "live": True, "tty": None}], "from Teams", sid="t1", about={"src": "teams"})
             self.assertEqual(x.exception.code, "tg_agent")
@@ -695,7 +702,7 @@ class Helper(Base):
         self.assertEqual(src.count("checks.verdict("), 2)
         self.assertTrue(all('"src":' in src[m.start():m.start() + 500] for m in re.finditer(r"checks\.verdict\(", src)))
         c = cfg(True)
-        c["helper"] = "codex"
+        c["helper"], c["text_to"] = "codex", TEAMS_RULE
         with mock.patch.object(config, "get", return_value=c), mock.patch.object(connections.codex, "exe", return_value="/bin/codex"), \
                 mock.patch.dict(checks._pending, {}, clear=True), mock.patch.object(checks, "consent", return_value="yes"), \
                 mock.patch.object(checks, "settings", return_value=(True, "haiku")), mock.patch.object(checks, "_load"):
