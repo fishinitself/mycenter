@@ -210,7 +210,7 @@ def discover():
 
 
 def sessions_info():
-    """For Settings → Sessions: where sessions can open on this machine, and the built-in starter prompt."""
+    """For Settings → Agents and sessions: where sessions can open on this machine, and the built-in starter prompt."""
     import shutil
     mac = sys.platform == "darwin"
     app = os.path.isdir("/Applications/Claude.app") or bool(os.environ.get("LOCALAPPDATA") and os.path.isdir(os.path.join(os.environ["LOCALAPPDATA"], "AnthropicClaude")))
@@ -394,7 +394,7 @@ def save_settings(b):
 
 
 def example_prompt(b, lang):
-    """The starter prompt for an example issue, for Settings → Sessions."""
+    """The starter prompt for an example issue, for Settings → Agents and sessions."""
     lines = b.get("lines") if isinstance(b.get("lines"), list) else None
     try:
         text = actions.task_prompt(EXAMPLE_ISSUE, ["the retry must not charge twice"], lang, lines=lines or i18n.TASK_PROMPT[lang])

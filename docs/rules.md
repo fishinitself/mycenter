@@ -692,6 +692,12 @@ CFG-28. A check names what it checked. Each switched-on connection of a source h
         address, a calendar's name, else the host), listed in `status`. Asked for one, a check is of that one; asked
         for a kind with several, it checks them all, passes only when all pass, and gives each one's answer. With
         several mailboxes, a mail error says whose it is. A change saved before its check failed says it is saved.
+CFG-29. Settings group its tabs by what the user comes for (#286). The board: General (language, how the board starts,
+        updates), Appearance (the theme, the sessions' colors), Sources, Agents and sessions (the agent for new work,
+        then each agent's own settings as equals, and a task's starter prompt), Where to work (folders, worktrees, the
+        task keys). The features: Radar (its strip only), Helper (which model helps, the Radar's check and the recaps
+        it does, and what it costs), Mail, Tasks, Calendar, Lists, Pull requests. General opens at once: the themes'
+        previews are drawn only when Appearance opens. A setting keeps its key wherever it is shown.
 CFG-23. Claude checks a draft as Settings does, before it is written: what a Tasks group would show (`preview-group`:
         the count, the first tasks, its link) and what a list's queries find (`preview-query`: per source the count and
         first titles), or the error; nothing is saved. A draft that finds nothing or fails is fixed before the patch.
@@ -724,7 +730,7 @@ CFG-17. An open page follows the board: when the board starts again on another v
         seconds, so it never shows the new board with the old page's look; not while a window is open, a search is
         typed or a pane is being moved (then a little later).
 CFG-16. The board counts what its own model calls cost (the recaps, the note written when a session is closed (S-17),
-        the Radar's check, the queries for lists, a handoff), as Claude Code reports each call: tokens and the cost at API prices. Settings → Usage shows them by
+        the Radar's check, the queries for lists, a handoff), as Claude Code reports each call: tokens and the cost at API prices. Settings → Helper shows them by
         feature for today and the last 7 days, with where each one is turned off, and says that with a subscription
         nothing is charged separately but the same limit is used. Its sum is called the board's, and the tab says that
         the working sessions are not in it.
@@ -1446,7 +1452,7 @@ SEC-1. Only three kinds of calls leave the computer: the board's own requests to
        read with no login and nothing about the user; and calls to the model (SEC-2). Nothing else: no telemetry, no
        crash reports, no fonts or scripts from the internet.
 SEC-2. Every call to the model is one of these, each counted under its own name (CFG-16). By themselves: the recaps
-       (REC-1) and the Radar's check (RAD-4), both with a switch in Settings → Radar. Only on the user's click: the note
+       (REC-1) and the Radar's check (RAD-4), both with a switch in Settings → Helper. Only on the user's click: the note
        on closing a session (S-17), a handoff, a list's queries. A new kind of call is a change of this rule. Each runs
        with no tools, neither the built-in ones (`--tools ""`) nor the user's MCP servers, and keeps no session
        (`--no-session-persistence`): the model only writes text. Through Codex, CX-14.
@@ -1468,7 +1474,7 @@ SEC-4. Text new to the model goes to it by itself (not on a click) only after th
        it) with its two buttons; what is sent, what is never sent and where to change the answer are one click away,
        behind "What is sent?" (#217). The answer is kept in the board's state, not in the config: no tool of the
        board's (the config tools, the MCP tools, an undo) sets it, only the bar's click; until it is yes, a verdict the
-       model gave before is not used either. No switches the check off in Settings → Radar too, and the
+       model gave before is not used either. No switches the check off in Settings → Helper too, and the
        user can switch it off there at any time; switching it on again asks again unless the user had said yes.
 SEC-5. The prompt reaches `claude -p` through its standard input, never its arguments: a process's arguments show in
        `ps`, in crash reports and in tools that log commands, and they have a length limit.

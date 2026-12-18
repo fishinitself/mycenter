@@ -71,7 +71,7 @@ the board's config, which may hold passwords, out of the session.
 
 Start a new session: the board starts by itself. With the plugin in both agents, one board runs: the newest version
 either of them has. To have it at login with no agent, turn on ⚙ Settings → General → "Start the board at login".
-For Codex's sessions on the board, turn on ⚙ Settings → Sessions → "Codex on the board". Open **http://127.0.0.1:7777** (`/mycenter:open` gives the address).
+For Codex's sessions on the board, turn on ⚙ Settings → Agents and sessions → "Codex on the board". Open **http://127.0.0.1:7777** (`/mycenter:open` gives the address).
 The first time the board switches a terminal tab, macOS asks whether it may control iTerm2 or Terminal: allow it.
 
 **Right away** you see your live sessions, the archive of past ones, and search over both. The Radar fills once you
@@ -117,12 +117,12 @@ Every view, key and menu is in [the guide](docs/guide.md). The pictures are the 
   plugin's version on GitHub (no login, nothing about you), and the calls to a Claude model below.
 - The board asks a cheap model through your own agent, for five things and nothing else: Claude (haiku by default)
   through Claude Code, or Codex through its own command line. A session's conversation goes only to its own agent's
-  vendor; the Radar's check and the lists' queries go to the helper you choose (Settings → Radar), and you allow the
+  vendor; the Radar's check and the lists' queries go to the helper you choose (Settings → Helper), and you allow the
   check once for each. By itself: the sessions' **recaps** (the end of a session's conversation), on by default, and the **Radar's
   check** (the start of people's mail and questions to you), only after you allow it once. On your click only: the
   **note on closing** a session, a **handoff** of an issue to a new session, a **list's queries**. Each runs with no
-  tools and keeps nothing; [the guide](docs/guide.md#security) says what each sends. Settings → Radar turns the first two
-  off; Settings → Usage shows what they cost.
+  tools and keeps nothing; [the guide](docs/guide.md#security) says what each sends. Settings → Helper turns the first two
+  off and shows what they cost.
 - The configuration keeps references to passwords (`keychain:NAME`, `$VARIABLE`), not the passwords.
 - The board listens on `127.0.0.1` only. Other sites open in your browser can neither act on it nor read it; another
   program on this computer can read what the page reads (sessions, mail, settings).

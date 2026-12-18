@@ -53,15 +53,16 @@ const SOURCE_KINDS = [
 const SCHEMA = [
   {tab: "general", grp: "base", fields: [
     W("language", "setLanguage", "select", {options: [["", "langAuto"], ["en", "English"], ["ru", "Русский"], ["id", "Bahasa Indonesia"], ["el", "Ελληνικά"]], half: true}),
-    W("theme", "setTheme", "themes"),
     W("autostart", "setAutostart", "bool", {dflt: true, hint: "h_autostart"}),
     W("login_start", "setLoginStart", "bool", {dflt: false, hint: "h_loginStart"}),
     W("update_check", "setUpdateCheck", "bool", {dflt: true, hint: "h_updateCheck"}),
-    W("key_prefixes", "setKeyPrefixes", "list", {hint: "h_keyPrefixes", adv: true}),
-    W("key_ignore", "setKeyIgnore", "list", {hint: "h_keyIgnore", adv: true})]},
+  ]},
+  {tab: "appearance", grp: "base", fields: [W("theme", "setTheme", "themes"), W("", "", "sessions", {part: "colors"})]},  // #286
   {tab: "sources", grp: "base", fields: [W("sources", "tab_sources", "catalog", {kinds: SOURCE_KINDS, cc: "ccEasySources"})]},
   {tab: "picker", grp: "feat", fields: [W("picker", "fTaskGroups", "taskgroups", {hint: "h_taskGroups", cc: "ccEasyTasks"})]},
-  {tab: "workspace", grp: "base", fields: [W("workspace", "", "workspace", {cc: "ccEasyWorkspace"})]},
+  {tab: "workspace", grp: "base", fields: [W("workspace", "", "workspace", {cc: "ccEasyWorkspace"}),
+    W("key_prefixes", "setKeyPrefixes", "list", {hint: "h_keyPrefixes", adv: true}),  // #286: which task a session's words name
+    W("key_ignore", "setKeyIgnore", "list", {hint: "h_keyIgnore", adv: true})]},
   {tab: "calendar", grp: "feat", fields: [W("calendar", "fCalEnabled", "group", {item: [
     W("workday.0", "fWorkStart", "text", {hint: "h_time", half: true, narrow: true, ph: "09:00"}), W("workday.1", "fWorkEnd", "text", {hint: "h_time", half: true, narrow: true, ph: "18:00"}),
     W("remind_minutes", "fRemind", "number", {half: true, narrow: true, ph: 10}),
@@ -97,25 +98,29 @@ const SCHEMA = [
     W("radar.days", "fRadarDays", "number", {hint: "h_radarDays", half: true, narrow: true, ph: 7}),
     W("radar.hide_done", "fRadarHideDone", "bool", {hint: "h_radarHideDone"}),
     W("radar.suggest", "fRadarSuggest", "bool", {hint: "h_radarSuggest"}),
-    W("radar.check", "fRadarCheck", "bool", {dflt: true, hint: "h_radarCheck"}),
-    W("radar.model", "fRadarModel", "text", {hint: "h_radarModel", half: true, narrow: true, ph: "haiku"}),
-    W("helper", "fHelper", "select", {hint: "h_helper", half: true, options: [["claude", "agName_claude"], ["codex", "agName_codex"]]}),  // CX-13
-    W("codex.helper_model", "fCodexModel", "text", {hint: "h_codexModel", half: true, narrow: true}),
-    W("radar.recaps", "fRadarRecaps", "bool", {dflt: true, hint: "h_radarRecaps"}),
     W("", "fRadarPlace", "note"),
     ...["answer", "review", "mypr", "message", "meeting", "build"].map(a => W("radar.place." + a, "rsAct_" + a, "select", {half: true,
       options: [["", "pTop"], ["off", "pOff"]]}))]},
-  {tab: "sessions", grp: "base", fields: [W("", "", "sessions"),
+  {tab: "sessions", grp: "base", fields: [  // #286: the agent for new work first, then each agent's own, as equals
+    W("agent", "fAgent", "select", {hint: "h_agent", half: true, options: [["claude", "agName_claude"], ["codex", "agName_codex"]]}),  // CX-10
+    W("", "agName_claude", "h"), W("", "", "sessions", {part: "claude"}),
+    W("", "agName_codex", "h"),
     W("codex.on", "fCodexOn", "bool", {hint: "h_codexOn"}),  // CX-1
     W("codex.live_hours", "fCodexHours", "number", {hint: "h_codexHours", half: true, narrow: true, ph: 8}),
     W("codex.open_in", "fCodexOpen", "select", {hint: "h_codexOpen", half: true, options: [["app", "coApp"], ["terminal", "coTerm"]]}),  // CX-9
-    W("agent", "fAgent", "select", {hint: "h_agent", half: true, options: [["claude", "agName_claude"], ["codex", "agName_codex"]]})]},  // CX-10
-  {tab: "usage", grp: "feat", fields: [W("", "", "usage")]},  // CFG-16
+    W("", "sxPrompt", "h"), W("", "", "sessions", {part: "prompt"})]},
+  {tab: "helper", grp: "feat", fields: [  // #286: the helper model, what it does, and what it costs (CFG-16)
+    W("helper", "fHelper", "select", {hint: "h_helper", half: true, options: [["claude", "agName_claude"], ["codex", "agName_codex"]]}),  // CX-13
+    W("radar.check", "fRadarCheck", "bool", {dflt: true, hint: "h_radarCheck"}),
+    W("radar.recaps", "fRadarRecaps", "bool", {dflt: true, hint: "h_radarRecaps"}),
+    W("radar.model", "fRadarModel", "text", {hint: "h_radarModel", half: true, narrow: true, ph: "haiku"}),
+    W("codex.helper_model", "fCodexModel", "text", {hint: "h_codexModel", half: true, narrow: true}),
+    W("", "", "usage")]},
   {tab: "json", grp: "raw", fields: []},
 ];
 // the order of the sections in the left column
-const SGROUPS = [["base", ["general", "sessions", "workspace", "sources"]],
-  ["feat", ["radar", "mail", "picker", "calendar", "lists", "prs", "usage"]]];
+const SGROUPS = [["base", ["general", "appearance", "sources", "sessions", "workspace"]],
+  ["feat", ["radar", "helper", "mail", "picker", "calendar", "lists", "prs"]]];
 const hostOf = u => (u || "").replace(/^https?:\/\//, "").replace(/\/.*$/, "");
 let SINFO = {}, TSOURCES = [], TSHOWS = {}, WSINFO = {}, ARULES = [], ASTATES = {}, SVER = null, SORIG = "", CFGCH = null, CFGVER = null, CFGPROB = [], SWORK = {}, SDEF = {}, STAB = "general", MROBOTS = [];
 const clone = o => JSON.parse(JSON.stringify(o ?? null));
@@ -287,6 +292,8 @@ function fieldEl(f, obj) {
       for (const line of input.value.split("\n")) { const i = line.indexOf("="); if (i > 0) { const k = line.slice(0, i).trim(), v = line.slice(i + 1).trim(); if (k) m[k] = f.num ? Number(v) : v; } }
       setP(obj, f.key, Object.keys(m).length ? m : undefined);
     };
+  } else if (f.type === "h") {  // #286: a heading inside a tab (an agent's own settings)
+    return el("h4", {class: "s-h", text: lbl(f.label)});
   } else if (f.type === "note") {  // a line of text: where something lives now
     return el("div", {class: "sfield"}, el("div", {class: "shint", text: lbl(f.label)}));
   } else if (f.type === "linearsrc") {  // what a list reads in Linear besides its words: a saved view or a filter (from Claude's choices)
@@ -333,7 +340,7 @@ function fieldEl(f, obj) {
     if (f.hint) wrap.insertBefore(el("div", {class: "shint", text: lbl(f.hint)}), box);
     return wrap;
   } else if (f.type === "usage") {  // CFG-16: what the board's own model calls cost, by feature, today and 7 days
-    const box = el("div", {class: "usage"}), where = {recaps: "radar", close_note: "radar", radar_check: "radar", lists: "lists", handoff: "sessions"};
+    const box = el("div", {class: "usage"}), where = {recaps: "helper", close_note: "helper", radar_check: "helper", lists: "lists", handoff: "sessions"};
     const num = n => new Intl.NumberFormat(LANG, {notation: "compact", maximumFractionDigits: 1}).format(n);
     const money = c => c >= 0.01 ? "≈$" + c.toFixed(2) : c > 0 ? "<$0.01" : "$0";  // a few cents' worth is not shown as nothing
     const cell = a => el("td", {title: t("useCacheTip", num(a.cache_read)), text: a.calls ? t("useCell", a.calls, num(a.tokens), money(a.cost)) : "—"});
@@ -350,6 +357,8 @@ function fieldEl(f, obj) {
     }).catch(x => box.replaceChildren(el("div", {class: "meta", text: x.message})));
     return box;
   } else if (f.type === "sessions") {  // where sessions open, their model and effort, colors, and the starter prompt of a task
+    // #286: one part per place: "claude" (Agents and sessions), "colors" (Appearance), "prompt" (Agents and sessions)
+    const part = f.part || "claude";
     const box = el("div", {class: "wsx sx"}), D = SDEF;
     const val = k => getP(SWORK, k) ?? getP(D, k);
     const opt = (list, cur, none) => { const s2 = el("select", {}, el("option", {value: "", text: none}), ...[...new Set([...(list || []), ...(cur ? [cur] : [])])].map(x => el("option", {value: x, text: x}))); s2.value = cur || ""; return s2; };
@@ -384,6 +393,13 @@ function fieldEl(f, obj) {
       const ctxRows = el("div", {class: "ws-list"}, ...ctx.map(([m, n]) => el("div", {class: "ws-row"}, el("span", {class: "ws-path", text: m}), el("span", {class: "meta", text: Number(n).toLocaleString()}),
         el("button", {class: "icon s-x", text: "✕", title: t("setRemove"), onclick: () => { const c = {...SWORK.context_window}; delete c[m]; SWORK.context_window = Object.keys(c).length ? c : undefined; if (!SWORK.context_window) delete SWORK.context_window; draw(); }}))));
       const cm = el("input", {type: "text", placeholder: t("sxCtxModel")}), cn = el("input", {type: "number", placeholder: "200000"});
+      if (part === "colors") return box.replaceChildren(el("h4", {text: t("sxColors")}), el("label", {class: "ws-q"}, tabc, t("sxTabColor")),
+        el("div", {class: "ws-q"}, el("span", {class: "ws-l", text: t("sxAutoColors")}), dots));
+      if (part === "prompt") {
+        box.replaceChildren(el("div", {class: "shint", text: t(own ? "sxPromptOwn" : "sxPromptBuilt")}),
+          ta, el("div", {class: "ws-q"}, pbtn, own ? chips : null), el("div", {class: "meta", text: t("sxPromptEx")}), ex);
+        return showEx(own ? SWORK.task_prompt : null);
+      }
       box.replaceChildren(
         el("h4", {text: t("sxWhere")}), cards,
         el("h4", {text: t("sxNew")}),
@@ -391,12 +407,6 @@ function fieldEl(f, obj) {
         el("div", {class: "ws-q"}, el("span", {class: "ws-l", text: t("sxEffort")}), effort),
         el("div", {class: "ws-q"}, el("span", {class: "ws-l", text: t("sxPerm")}), perm),
         el("div", {class: "shint", text: t("sxNewHint")}),
-        el("h4", {text: t("sxColors")}),
-        el("label", {class: "ws-q"}, tabc, t("sxTabColor")),
-        el("div", {class: "ws-q"}, el("span", {class: "ws-l", text: t("sxAutoColors")}), dots),
-        el("h4", {text: t("sxPrompt")}), el("div", {class: "shint", text: t(own ? "sxPromptOwn" : "sxPromptBuilt")}),
-        ta, el("div", {class: "ws-q"}, pbtn, own ? chips : null),
-        el("div", {class: "meta", text: t("sxPromptEx")}), ex,
         el("details", {class: "s-adv"}, el("summary", {text: t("advanced")}),
           el("div", {class: "ws-q"}, el("span", {class: "ws-l", text: t("sxModels")}), (() => { const x = el("input", {type: "text", value: (getP(SWORK, "models") || []).join(", "), placeholder: (D.models || []).join(", ")});
             x.onchange = () => { const l = x.value.split(",").map(y => y.trim()).filter(Boolean); if (l.length) SWORK.models = l; else delete SWORK.models; draw(); }; return x; })()),
@@ -406,7 +416,6 @@ function fieldEl(f, obj) {
           el("div", {class: "ws-l", text: t("sxCtx")}), el("div", {class: "shint", text: t("sxCtxHint")}), ctxRows,
           el("div", {class: "ws-row ws-add"}, cm, cn, el("button", {class: "mini-btn", text: t("wsAdd"), onclick: () => {
             const m = cm.value.trim(), n = parseInt(cn.value, 10); if (!m || !(n > 0)) return; SWORK.context_window = {...(SWORK.context_window || {}), [m]: n}; draw(); }}))));
-      showEx(own ? SWORK.task_prompt : null);
     };
     draw();
     wrap.append(box);

@@ -101,7 +101,7 @@ sign in from Safari or Edge (or Chrome with Microsoft's Single Sign-On extension
 ### With the Claude app
 
 The board also works with sessions in the Claude desktop app, with no terminal:
-- Settings → Sessions → "Open sessions in: Claude app". New, reopened and issue sessions then open in the app
+- Settings → Agents and sessions → "Open sessions in: Claude app". New, reopened and issue sessions then open in the app
   (a prompt waits in its input box; press Enter), and "go to" switches to the app's session.
 - With the plugin installed, the board starts with the first app session.
 - An app session has no Claude Code process while it waits for you (app 19 and later). The board reads the app's
@@ -139,7 +139,7 @@ On a fresh board, Radar offers **Set up with Claude** (or Codex, see below) and 
 Radar shows when the first check is in progress, reports source errors, and shows the check time once all active feeds
 have checked successfully.
 For GitHub, use its **Check** button, then choose **Show GitHub PRs** and save.
-Settings → Radar has the controls for model checks and session recaps.
+Settings → Helper has the controls for model checks and session recaps.
 
 **To set up with an agent**, use Radar's setup action, or run `/mycenter:onboard` in a Claude Code session with the
 plugin (`$mycenter:onboard` in Codex). Choose a language first. Then, in that language, the agent asks what you want to
@@ -225,7 +225,7 @@ The pictures are the [demo](#demo): a made-up team, nobody's real work.
 
 ## Language and themes
 
-**Language.** The interface language is chosen in ⚙ Settings → General: English, Russian, Indonesian or Greek. By default it follows the browser. Server messages and the prompts the board types into sessions follow the same language. Text written by Claude is shown as it is.
+**Language.** The interface language is chosen in ⚙ Settings → General (the theme in ⚙ Settings → Appearance): English, Russian, Indonesian or Greek. By default it follows the browser. Server messages and the prompts the board types into sessions follow the same language. Text written by Claude is shown as it is.
 
 **Themes.** Themes are chosen in the same place, from small previews; a click shows the theme on the whole page, and Cancel brings the previous one back. Aurora is the default. The animated touches:
 - aurora: Earth's night side from orbit, with two slowly drifting layers of stars, falling stars and a satellite;
@@ -304,7 +304,7 @@ it), and **Retry** tries at once. After another error (the network) they wait a 
 
 ## Codex
 
-The board shows Codex's sessions too, next to Claude's, when **Settings → Sessions → Codex on the board** is on and
+The board shows Codex's sessions too, next to Claude's, when **Settings → Agents and sessions → Codex on the board** is on and
 the `codex` command is installed (the ChatGPT app has it inside: link it into your PATH). A card marked "Codex" is one
 of them (CX-1..CX-7):
 
@@ -318,12 +318,12 @@ of them (CX-1..CX-7):
 - **Names on the page.** Buttons and hints name the agent that will do the work: with Codex as the agent for new
   work, "New Codex session for it"; a card says its own agent's name ("Codex is done").
 - **Talking to it.** Ask and replies go through Codex's own queue: the session runs the text when it is free.
-- **New work for Codex.** **Settings → Sessions → Agent for new work** sends new tasks, issues, PRs and sessions to
+- **New work for Codex.** **Settings → Agents and sessions → Agent for new work** sends new tasks, issues, PRs and sessions to
   Codex instead of Claude. They open in the Codex app (the text waits in its input box; press Enter) or, with
   **Open Codex sessions in → A terminal tab**, as `codex` in a new tab.
 - **Recaps.** Codex cards get recaps too, written by Codex itself (`codex exec`, run once, with none of your Codex
   settings, plugins or tools); Claude's sessions are recapped by Claude. A conversation never goes to the other
-  vendor. **Settings → Radar → Radar's and lists' helper** moves the Radar's check and the lists' queries to Codex;
+  vendor. **Settings → Helper → Radar's and lists' helper** moves the Radar's check and the lists' queries to Codex;
   Teams messages never go to Codex. Switching it to Codex asks your consent again: a yes for Claude is not one for
   Codex.
 - **Rename and close.** Rename names the thread in Codex itself, so its app and `codex resume` show the name too.
@@ -428,12 +428,12 @@ What the board promises, and what it does not, are rules in [the spec](rules.md#
   Usage counts each one.
   - **The recaps**, by themselves, when a session's turn ends: its first prompt, its last recap and the end of its
     conversation (your prompts, Claude's texts, and what its tools did in Claude's own words, file names included). No
-    commands and no tool output. On by default; off in Settings → Radar (`radar.recaps`).
+    commands and no tool output. On by default; off in Settings → Helper (`radar.recaps`).
   - **The Radar's check**, by itself, for a candidate the rules found (a person's mail to you, a question in an issue,
     a Slack message): who it is from, its title and the start of its text (800 characters). It sends other people's
     words, so the board asks once, in a bar above the Radar, before the first of them goes; until you allow it, a
     simple filter alone decides. Your answer is kept in the board's state, where no tool of the board's reaches. Off in
-    Settings → Radar (`radar.check`); switching it on there again asks again.
+    Settings → Helper (`radar.check`); switching it on there again asks again.
   - **The note on closing a session**, when you close one: its task, its recaps and the end of its conversation, as a
     recap reads it.
   - **A handoff**, when you split an issue off a session: the session's whole conversation, as a fork of it, tool
