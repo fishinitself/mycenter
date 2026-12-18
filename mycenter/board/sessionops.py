@@ -188,6 +188,11 @@ def handoff_start(b, lang):
     path = base.INDEX.find_path(b["sid"])
     if not e or not path:
         raise i18n.UserError("no_session")
+    from ..agents import textgate
+    for src in (actions.load_state().get("text_from") or {}).get(b["sid"]) or []:  # SRC-12: the fork reads all of it
+        no = textgate.why_not(agents.claude.name, src)
+        if no:
+            raise i18n.UserError(no[0], **no[1])
     s = base.find_live(b["sid"])
     name = (s and s.get("name")) or e.title or e.ai_title or b["sid"][:8]
     draft = handoff.excerpts(path, b["key"], name, e.away, lang)

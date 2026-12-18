@@ -388,7 +388,7 @@ function listSessionBtn(it) {  // as a question: its session, or a new one for i
 async function issueFor(name, it) {  // W-3: a new session for the item's issue, set up in the dialog, with the item's words in it
   openPicker(); await openCreate(it.key);
   const r = await api("/api/feed/ask", {feed: name, id: it.id, draft: true}).catch(() => null);
-  if (r && r.text && !$("jExtra").value) $("jExtra").value = r.text;
+  if (r && r.text && !$("jExtra").value) { $("jExtra").value = r.text; $("jGo").dataset.src = r.src || ""; }  // SRC-12, G45
 }
 function ibFeed(name, it) {
   const list = name === "lists";

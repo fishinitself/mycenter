@@ -659,9 +659,10 @@ class Helper(Base):
         from mycenter.board import checks
         teams = {"src": "teams", "kind": "Teams chat", "from": "A", "title": "t", "text": "secret"}
         mail = {"kind": "mail", "from": "B", "title": "m", "text": "hi"}
-        self.assertTrue(connections.may_read(connections.claude, teams))
-        self.assertFalse(connections.may_read(connections.codex_cli, teams))
-        self.assertTrue(connections.may_read(connections.codex_cli, mail))
+        from mycenter.agents import textgate
+        self.assertEqual(textgate.why_not("codex", teams), ("tg_agent", {"src": "Teams", "agents": "Claude"}))
+        self.assertEqual(textgate.why_not("claude", teams)[0], "tg_noorg")  # SRC-12: Claude, once an organization is set
+        self.assertIsNone(textgate.why_not("codex", mail))
         c = cfg(True)
         c["helper"] = "codex"
         sent = []
@@ -681,8 +682,8 @@ class Helper(Base):
         cx = [{"agent": "codex", "entry": {"id": "t1"}, "tty": None, "host": "app", "status": "idle", "bg": []}]
         with mock.patch.object(agents, "live_sessions", return_value=cx), mock.patch.object(connections.codex, "queue") as q:
             with self.assertRaises(i18n.UserError) as x:
-                asks.ask_route([{"sid": "t1", "live": True, "tty": None}], "from Teams", sid="t1", teams=True)
-            self.assertEqual(x.exception.code, "teams_codex")
+                asks.ask_route([{"sid": "t1", "live": True, "tty": None}], "from Teams", sid="t1", about={"src": "teams"})
+            self.assertEqual(x.exception.code, "tg_agent")
             q.assert_not_called()
             self.assertEqual(asks.ask_route([{"sid": "t1", "live": True, "tty": None}], "mail text", sid="t1"), {"result": "queued", "sid": "t1"})
 

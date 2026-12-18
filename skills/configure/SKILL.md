@@ -147,7 +147,10 @@ patch `{"codex": {"on": true}}`; `codex.live_hours` (8) is how long a desktop th
   goes to Codex with `{"agent": "codex"}` (CX-10); `codex.open_in` is "app" (the text waits in the app's input box)
   or "terminal". Not yet: rename, color, model, close. Recaps (CX-13): each agent's sessions by its own helper (Codex's through `codex exec`, with nothing of
   the user's and its tools off); `{"helper": "codex"}` moves the Radar's check and the lists' queries to Codex too
-  (`codex.helper_model`, "" = its default). Teams text never goes to Codex (CX-15): say so when the user asks. Codex
+  (`codex.helper_model`, "" = its default). Teams text never goes to Codex (CX-15): say so when the user asks.
+  Where a source's text may go is `text_to` (SRC-12, `schema text_to`): per source, the agents allowed and Claude's
+  organization; Teams' default is only Claude under an organization the user sets. The organization's id is in the
+  user's own Claude Code account: ask the user for it, or to set it in Settings; never read it from their files. Codex
   sessions have no hand-off.
 - "My Codex session is not on the board": `codex.on`, `which codex`, the thread older than `live_hours`, a command
   line session whose terminal closed, a subagent's thread (folded later), the board's own threads (never shown).

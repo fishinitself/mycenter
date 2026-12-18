@@ -9,6 +9,7 @@ SEC-4: other people's text goes to the model only after the user said yes once, 
 board's state ("check_consent": "yes" or "no"), not in the config, so no config tool or undo of Claude's sets it."""
 import functools, json, os, re, threading, time
 
+from mycenter.agents import textgate
 from mycenter.services import connections, modelgate
 from mycenter.settings import config, i18n
 
@@ -100,7 +101,7 @@ def key(ref, sig):
 def verdict(ref, sig, about=None):
     """The model's verdict on a candidate, {"wants", "why"}, or None while there is none. about: what the model reads
     about it ({kind, from, title, text, src}): given, a candidate without a verdict is queued for the check; src says
-    where its text came from (CX-15: "teams" never goes to Codex)."""
+    where its text came from (SRC-12: a source's rule says which helpers may read it)."""
     k = key(ref, sig)
     with _lock:
         _load()
@@ -110,7 +111,7 @@ def verdict(ref, sig, about=None):
             return None
         v = _cache.get(k)
         if v is None and about is not None and settings()[0] and k not in _pending and not config.drafting() \
-                and connections.may_read(connections.shared_helper(), about):  # CFG-25; CX-15: no Teams text to Codex
+                and textgate.allows(connections.shared_helper().name, about):  # CFG-25; SRC-12: the source's rule
             _pending[k] = about
             _wake.set()
     return {"wants": bool(v["wants"]), "why": v.get("why") or "", "new_task": bool(v.get("new_task"))} if v else None
@@ -172,7 +173,7 @@ def run_once(ask=None):
     helper = connections.shared_helper()  # CX-13: the helper setting's
     if not modelgate.open_(gate=helper.name):  # SEC-15: the candidates stay queued; the rules decide meanwhile
         return 0
-    held = [(k, a) for k, a in todo if not connections.may_read(helper, a)]  # CX-15: queued before the helper changed
+    held = [(k, a) for k, a in todo if not textgate.allows(helper.name, a)]  # SRC-12: queued before the helper or account changed
     if held:
         with _lock:
             for k, _ in held:

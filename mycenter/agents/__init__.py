@@ -26,7 +26,7 @@ def setup():
 
 def shared_helper():
     """CX-13: the helper of the jobs that read no session (the Radar's check, a list's queries): the `helper` setting,
-    Codex only while it is on; else Claude. Never given Teams text when it is not Claude (TEAMS-7)."""
+    Codex only while it is on; else Claude. A source's text goes to it only as the source's rule allows (SRC-12)."""
     from ..services import connections
     return connections.shared_helper()
 

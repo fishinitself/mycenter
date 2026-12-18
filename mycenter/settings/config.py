@@ -123,6 +123,7 @@ DEFAULTS = {
     "codex": {"on": False, "live_hours": 8, "open_in": "app", "helper_model": ""},  # CX-1: Codex's sessions on the board; a desktop thread is live this long after its last turn; CX-9: where its new sessions open
     "agent": "claude",             # CX-10: the agent new work goes to (claude, codex)
     "helper": "claude",            # CX-13: the helper of the Radar's check and the lists' queries (claude, codex)
+    "text_to": {},                 # SRC-12: per source, which agents (and Claude's organization) may get its text
     "open_in": "iterm",            # where new and reopened sessions open (the places: reference.json)
     "tab_color": True,             # color the iTerm2 tab like the session (false to switch off)
     "tab_colors": {},              # optional RGB overrides: {"red": [214, 69, 47], ...}

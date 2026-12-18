@@ -8,6 +8,7 @@ Config "radar": {"recaps": true, "model": "haiku"}; kept in <data>/recaps.json: 
 import functools, json, os, re, threading, time
 
 from mycenter import agents
+from mycenter.agents import textgate
 from mycenter.services import modelgate
 from mycenter.sessions import tails
 from mycenter.settings import config, i18n
@@ -149,6 +150,9 @@ def _recap(todo, model, ask=None, purpose="recaps"):
     """Ask the model for the recaps of todo [(sid, {sig, path, first, name})] in one call and keep them; -> how many came."""
     lang = {"ru": "Russian", "id": "Indonesian", "el": "Greek"}.get(i18n.lang_of(config.get().get("language")), "English")
     ag = agents.get(todo[0][1].get("agent")) or agents.claude
+    todo = [(sid, a) for sid, a in todo if textgate.session_ok(ag.name, sid)]  # SRC-12: what it took may not go there now
+    if not todo:
+        return 0
     batch = [({**a, "text": ag.tail(a["path"], TAIL)}, _cache.get(sid)) for sid, a in todo]
     try:
         helper = ag.helper()
@@ -213,7 +217,7 @@ def for_close(s, path, ask=None):
         steps = sorted((x for x in _feed if x.get("sid") == sid), key=lambda x: x.get("at") or 0)
     lang = {"ru": "Russian", "id": "Indonesian", "el": "Greek"}.get(i18n.lang_of(config.get().get("language")), "English")
     ag = agents.of(s)  # CX-13: the session's own agent's helper
-    helper = ag.helper()
+    helper = ag.helper() if textgate.session_ok(ag.name, sid) else None  # SRC-12
     text = ag.tail(path, TAIL * 2) if path else ""
     if not helper or (not steps and not text):
         return None
