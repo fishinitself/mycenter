@@ -55,6 +55,7 @@ const SCHEMA = [
     W("language", "setLanguage", "select", {options: [["", "langAuto"], ["en", "English"], ["ru", "Русский"], ["id", "Bahasa Indonesia"], ["el", "Ελληνικά"]], half: true}),
     W("theme", "setTheme", "themes"),
     W("autostart", "setAutostart", "bool", {dflt: true, hint: "h_autostart"}),
+    W("login_start", "setLoginStart", "bool", {dflt: false, hint: "h_loginStart"}),
     W("update_check", "setUpdateCheck", "bool", {dflt: true, hint: "h_updateCheck"}),
     W("key_prefixes", "setKeyPrefixes", "list", {hint: "h_keyPrefixes", adv: true}),
     W("key_ignore", "setKeyIgnore", "list", {hint: "h_keyIgnore", adv: true})]},

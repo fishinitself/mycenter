@@ -843,3 +843,76 @@ class BothCopies(unittest.TestCase):
             update.download(None, ok, self.claude, self.codex)  # both; a local marketplace has nothing to fetch
             self.assertEqual(calls, [["plugin", "marketplace", "update", "mycenter"], ["plugin", "update", "mycenter@mycenter"],
                                      ["plugin", "add", "mycenter@mycenter"]])
+class LoginStart(unittest.TestCase):
+    """CX-19: the board starts at login with no agent: a LaunchAgent the setting writes and removes (macOS)."""
+
+    def setUp(self):
+        from mycenter.board import login
+        self.l = login
+        self.home = tempfile.mkdtemp(dir=TMP)
+        self.path = login.plist_path(self.home)
+
+    def tearDown(self):
+        if os.path.exists(self.l.launcher_path()):
+            os.remove(self.l.launcher_path())
+
+    def test_on_and_off(self):
+        import plistlib
+        self.assertEqual(self.l.sync({"login_start": True}, "linux", self.home), "off")  # macOS only
+        self.assertFalse(os.path.exists(self.path))
+        self.assertEqual(self.l.sync({}, "darwin", self.home), "off")  # off by default
+        self.assertEqual(self.l.sync({"login_start": True}, "darwin", self.home), "on")
+        with open(self.path, "rb") as f:
+            p = plistlib.load(f)
+        self.assertEqual((p["Label"], p["RunAtLoad"], "KeepAlive" in p), ("mycenter.board", True, False))
+        self.assertEqual(p["ProgramArguments"], [sys.executable, self.l.launcher_path()])
+        self.assertEqual(p["EnvironmentVariables"]["MYCENTER_HOME"], config.DATA)
+        self.assertIn("PATH", p["EnvironmentVariables"])
+        with mock.patch.object(self.l.os.path, "isdir", lambda d: d != "/nowhere"):
+            got = self.l._path(os.pathsep.join(["/my/bin", "/Users/x/.claude/rm-guard/1", "/nowhere", "/my/bin", "/private/tmp/t"])).split(os.pathsep)
+        self.assertEqual(got[:2], ["/my/bin", "/opt/homebrew/bin"])  # once; a session's, a temporary and a missing one left out
+        self.assertEqual(len(got), 7)
+        with open(self.l.launcher_path()) as f:
+            compile(f.read(), "launcher", "exec")
+        self.assertEqual(self.l.sync({"login_start": False}, "darwin", self.home), "off")
+        self.assertFalse(os.path.exists(self.path) or os.path.exists(self.l.launcher_path()))
+
+    def test_another_boards_agent_stays(self):
+        import plistlib
+        os.makedirs(os.path.dirname(self.path))
+        theirs = plistlib.dumps({"Label": "mycenter.board", "EnvironmentVariables": {"MYCENTER_HOME": "/Users/x/.mycenter"}})
+        with open(self.path, "wb") as f:
+            f.write(theirs)
+        self.assertEqual(self.l.sync({}, "darwin", self.home), "other")
+        self.assertEqual(self.l.sync({"login_start": True}, "darwin", self.home), "other")
+        with open(self.path, "rb") as f:
+            self.assertEqual(f.read(), theirs)
+
+    def test_the_launcher_runs_the_newest(self):
+        d = tempfile.mkdtemp(dir=TMP)
+        claude, codex = os.path.join(d, "cc"), os.path.join(d, "cx")
+        for cache, v in ((claude, "0.5.7"), (os.path.join(codex, "plugins", "cache"), "0.5.10"), (claude, "0.5.9")):
+            root = os.path.join(cache, "mycenter", "mycenter", v)
+            os.makedirs(os.path.join(root, "hooks"))
+            os.makedirs(os.path.join(root, ".claude-plugin"))
+            open(os.path.join(root, "hooks", "start.py"), "w").close()
+            with open(os.path.join(root, ".claude-plugin", "plugin.json"), "w") as f:
+                json.dump({"version": v}, f)
+        ran = []
+        with mock.patch.dict(os.environ, {"CLAUDE_CODE_PLUGIN_CACHE_DIR": claude, "CODEX_HOME": codex}), \
+                mock.patch.object(os, "execv", lambda exe, args: ran.append(args)):
+            exec(compile(self.l.LAUNCHER % None, "launcher", "exec"), {"__name__": "__main__"})
+        self.assertEqual(ran[0][1:], [os.path.join(codex, "plugins", "cache", "mycenter", "mycenter", "0.5.10", "hooks", "start.py"), "--login"])
+
+    def test_login_starts_whatever_autostart_says(self):
+        import importlib.util
+        here = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        spec = importlib.util.spec_from_file_location("start_login", os.path.join(here, "hooks", "start.py"))
+        m = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(m)
+        m.PORT, m.DATA = 1, os.path.join(self.home, "data")
+        for argv, started in ((["start.py"], False), (["start.py", "--login"], True)):
+            with mock.patch.object(m, "listening", lambda: False), mock.patch.object(m, "autostart", lambda: False), \
+                    mock.patch.object(m, "spawn") as sp, mock.patch.object(m.sys, "argv", argv):
+                m.main()
+            self.assertEqual(sp.called, started)

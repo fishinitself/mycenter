@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Start the MY CENTER server in the background if nothing listens on its port; called by the plugin's SessionStart
 hook (not by a command: commands run in the session's sandbox, which may block the port and ~/.mycenter).
---open also opens the board in the browser and prints its address (for a manual start).
+--open also opens the board in the browser and prints its address (for a manual start); --login starts it as the
+LaunchAgent does at login (CX-19), whatever "autostart" says.
 
 Prints nothing without --open (a SessionStart hook's output goes into Claude's context) and returns at once: the server
 runs detached from the session, with its output in the data directory's server.log. Claude Code and Codex run this
@@ -149,6 +150,7 @@ def note(action):
 
 def main():
     show = "--open" in sys.argv
+    login = "--login" in sys.argv
     action = "running"
     root = newest()
     if listening():
@@ -156,7 +158,7 @@ def main():
         if home:
             spawn(home, root)
             action = "replaced"
-    elif show or autostart():
+    elif show or login or autostart():
         spawn(root=root)
         action = "started"
     else:

@@ -7,7 +7,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from mycenter.sources import builds, linear, lists, slack  # noqa: F401
 from mycenter import agents
 from mycenter.sessions import actions, handoff, ops
-from mycenter.board import asks, base, boot, update, checks, configure, mcptools, power, repos, sessionops, views, watch
+from mycenter.board import asks, base, boot, login, update, checks, configure, mcptools, power, repos, sessionops, views, watch
 from mycenter.sources import choices, feed, prs, querywriter, tasks
 from mycenter.settings import confgate, config, i18n
 from mycenter.services import issuekeys, usage
@@ -340,6 +340,7 @@ def main():
     signal.signal(signal.SIGTERM, lambda *_: (base.INDEX.save(), os._exit(0)))
     boot.READY.clear()
     threading.Thread(target=boot.start, daemon=True).start()  # the first index and the workers, while the page already loads
+    login.watch()  # CX-19: the LaunchAgent follows the "login_start" setting
     update.watch(base.INDEX.save)  # CFG-18: the version on GitHub, once a day; CX-18: a folder Codex deleted
     print(f"MY CENTER: http://127.0.0.1:{PORT}", flush=True)
     try:

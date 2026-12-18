@@ -993,6 +993,12 @@
     "system"
    ]
   },
+  "login_start": {
+   "tab": "general",
+   "readme": true,
+   "label": "setLoginStart",
+   "hint": "h_loginStart"
+  },
   "update_check": {
    "tab": "general",
    "readme": true,
