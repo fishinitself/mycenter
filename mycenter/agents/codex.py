@@ -2,6 +2,7 @@
 giving them texts (Codex's queue), starting and resuming them. Its threads come from Codex's app-server (services.connections.codex): through the daemon of its
 command line when that runs (live statuses), else through a child of the board's own; what each says from its rollout
 file (sessions.codexlog)."""
+import json
 import os, shlex, threading, time, uuid
 import urllib.parse
 
@@ -66,7 +67,13 @@ class Codex(Agent):
         """CX-11: `codex plugin add mycenter@mycenter` puts the plugin in Codex's cache, one folder per version."""
         import glob
         roots = glob.glob(os.path.join(connections.codex.home(), "plugins", "cache", "*", "mycenter", "*", ".codex-plugin"))
-        return os.path.dirname(max(roots, key=os.path.getmtime)) if roots else None
+        def ver(r):  # CX-18: the newest by its version, as the board's start picks it
+            try:
+                with open(os.path.join(r, "plugin.json")) as f:
+                    return tuple(int(x) for x in json.load(f)["version"].split("."))
+            except Exception:
+                return ()
+        return os.path.dirname(max(roots, key=ver)) if roots else None
 
     def setup_ready(self):
         """CX-12: the plugin is installed and the user trusted its config guard (Codex runs a plugin's hooks only

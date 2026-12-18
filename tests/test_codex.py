@@ -736,3 +736,110 @@ class Tools(Base):
         link.assert_called_once_with({"sid": "t1", "key": "ABC-1"})
         self.assertIn("ABC-1 is now this session's task", r["text"])
         self.assertIn("in the Codex app", mcptools.describe(cx, NOW))
+
+
+class BothCopies(unittest.TestCase):
+    """CX-18: the plugin in Claude Code and in Codex: one board, the newest of both copies, Update for both."""
+
+    def setUp(self):
+        self.d = tempfile.mkdtemp(dir=TMP)
+        self.claude = os.path.join(self.d, "claude")  # a Claude home
+        self.codex = os.path.join(self.d, "codex")  # a CODEX_HOME
+
+    def put(self, home, v):
+        root = os.path.join(home, "plugins", "cache", "mycenter", "mycenter", v)
+        os.makedirs(os.path.join(root, ".claude-plugin"))
+        with open(os.path.join(root, ".claude-plugin", "plugin.json"), "w") as f:
+            json.dump({"version": v}, f)
+        open(os.path.join(root, "server.py"), "w").close()
+        return root
+
+    def hook(self, root):
+        import importlib.util
+        here = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        spec = importlib.util.spec_from_file_location("start_cx", os.path.join(here, "hooks", "start.py"))
+        m = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(m)
+        m.ROOT, m.CACHE, m.CODEX_CACHE = root, os.path.join(self.claude, "plugins", "cache"), os.path.join(self.codex, "plugins", "cache")
+        m.CACHES = (m.CACHE, m.CODEX_CACHE)
+        m.PORT, m.DATA = 1, os.path.join(self.d, "data")  # never the user's board
+        return m
+
+    def test_the_hook_starts_the_newest_of_both(self):
+        mine = self.put(self.claude, "0.5.1")
+        theirs = self.put(self.codex, "0.5.2")
+        m = self.hook(mine)
+        self.assertEqual(m.newest(), theirs)  # a Claude session starts Codex's newer copy
+        self.assertEqual(self.hook(theirs).newest(), theirs)
+        same = self.put(self.claude, "0.5.2")
+        self.assertEqual(self.hook(same).newest(), same)  # a tie: the hook's own
+        self.assertEqual(self.hook(theirs).newest(), theirs)
+        self.assertEqual(self.hook(self.d).newest(), self.d)  # a checkout runs itself
+        self.assertEqual((m.copy_of(mine), m.copy_of(theirs), m.copy_of(self.d)), ("claude", "codex", None))
+
+    def test_an_older_board_from_either_copy_is_replaced(self):
+        old = self.put(self.codex, "0.5.1")
+        new = self.put(self.claude, "0.5.2")
+        m = self.hook(old)  # a Codex session with its old copy: the board from Codex's copy goes, Claude's newer comes
+        up = iter([True, False])
+        with mock.patch.object(m, "running", lambda: {"root": old, "pid": 4242, "home": "/x/.mc"}), \
+                mock.patch.object(m.os, "kill") as kill, mock.patch.object(m, "listening", lambda: next(up, False)):
+            self.assertEqual(m.replace_older(m.newest()), "/x/.mc")
+        kill.assert_called_once()
+        with mock.patch.object(m, "running", lambda: {"root": new, "pid": 4242, "home": "/x/.mc"}), mock.patch.object(m.os, "kill") as kill:
+            self.assertIsNone(m.replace_older(m.newest()))  # the newest runs: stays
+        kill.assert_not_called()
+        gone = os.path.join(self.codex, "plugins", "cache", "mycenter", "mycenter", "0.5.0")  # a folder Codex deleted
+        up = iter([True, False])
+        with mock.patch.object(m, "running", lambda: {"root": gone, "pid": 4242, "home": "/x/.mc"}), \
+                mock.patch.object(m.os, "kill") as kill, mock.patch.object(m, "listening", lambda: next(up, False)):
+            self.assertEqual(m.replace_older(m.newest()), "/x/.mc")
+
+    def test_spawn_leaves_the_sessions_variables(self):
+        m = self.hook(self.put(self.codex, "0.5.1"))
+        env = {"CODEX_THREAD_ID": "t", "CODEX_HOME": self.codex, "CLAUDE_CODE_ENTRYPOINT": "cli", "PATH": "/bin"}
+        with mock.patch.dict(os.environ, env), mock.patch.object(m.subprocess, "Popen") as po:
+            m.spawn(os.path.join(self.d, "h"), m.ROOT)
+        got = po.call_args.kwargs["env"]
+        self.assertEqual((got.get("CODEX_HOME"), "CODEX_THREAD_ID" in got, "CLAUDE_CODE_ENTRYPOINT" in got), (self.codex, False, False))
+        self.assertEqual(po.call_args.kwargs["cwd"], m.ROOT)
+
+    def test_the_board_sees_both_copies(self):
+        from mycenter.board import update
+        mine = self.put(self.claude, "0.5.1")
+        theirs = self.put(self.codex, "0.5.3")
+        self.assertEqual(update.newest_installed(self.claude, self.codex), ("0.5.3", theirs))
+        self.assertEqual(update.info_kind(theirs, self.claude, self.codex), "plugin")
+        self.assertEqual(update.info_kind(mine, self.claude, self.codex), "plugin")
+        self.assertEqual(update.newest_installed(self.claude), ("0.5.1", mine))  # a Claude home alone: that copy
+
+    def toml(self, text):
+        os.makedirs(self.codex, exist_ok=True)
+        with open(os.path.join(self.codex, "config.toml"), "w") as f:
+            f.write(text)
+
+    def test_codex_marketplace(self):
+        from mycenter.board import update
+        self.assertEqual(update.codex_market(self.codex), {"installed": False, "git": False})
+        self.toml('model = "x"\n[marketplaces.mycenter]\nsource_type = "git"\nsource = "https://github.com/fishinitself/mycenter.git"\n'
+                  'ref = "release"\n\n[plugins."mycenter@mycenter"]\nenabled = true\n')
+        self.assertEqual(update.codex_market(self.codex), {"installed": True, "git": True, "repo": "fishinitself/mycenter", "ref": "release"})
+        self.assertEqual(update.channel(self.claude, self.codex), "fishinitself/mycenter@release")  # Claude has none
+
+    def test_update_updates_each_copy(self):
+        from mycenter.board import update
+        calls = []
+        ok = lambda args, **kw: calls.append(args[1:]) or mock.Mock(returncode=0, stdout="", stderr="")
+        self.toml('[marketplaces.mycenter]\nsource_type = "git"\nsource = "https://github.com/fishinitself/mycenter.git"\n[plugins."mycenter@mycenter"]\n')
+        with mock.patch.object(update, "restart", return_value={"result": "restarting"}), \
+                mock.patch.object(connections.codex, "exe", return_value="/bin/codex"):
+            update.download(None, ok, self.claude, self.codex)  # Codex only
+            self.assertEqual(calls, [["plugin", "marketplace", "upgrade", "mycenter"], ["plugin", "add", "mycenter@mycenter"]])
+            os.makedirs(os.path.join(self.claude, "plugins"))
+            with open(os.path.join(self.claude, "plugins", "known_marketplaces.json"), "w") as f:
+                json.dump({"mycenter": {}}, f)
+            self.toml('[marketplaces.mycenter]\nsource_type = "local"\nsource = "/src"\n[plugins."mycenter@mycenter"]\n')
+            calls.clear()
+            update.download(None, ok, self.claude, self.codex)  # both; a local marketplace has nothing to fetch
+            self.assertEqual(calls, [["plugin", "marketplace", "update", "mycenter"], ["plugin", "update", "mycenter@mycenter"],
+                                     ["plugin", "add", "mycenter@mycenter"]])
