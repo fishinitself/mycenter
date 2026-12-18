@@ -57,7 +57,7 @@ Then trust the plugin's hooks once (`/hooks` in Codex, or Settings → Hooks in 
 the board's config, which may hold passwords, out of the session.
 
 - **Start.** When a session starts and nothing listens on the board's port, the plugin starts the server in the
-  background. Its output goes to `~/.mycenter/server.log`. A board you started yourself (from a clone, a LaunchAgent)
+  background. Its output goes to `~/.mycenter/server.log`. A board you started yourself (from a clone, a LaunchAgent of your own)
   is left alone.
 - **Update.** After `/plugin update` (or Claude Code's auto-update), the next session start replaces a server running
   from the older plugin version; "Restart now" in the board's strip does it at once. See
@@ -67,6 +67,9 @@ the board's config, which may hold passwords, out of the session.
   from. **Update** updates both copies.
 - **Switch off the start** with ⚙ Settings → General → "start the board with an agent's session"
   (`"autostart": false` in the config), for example when a LaunchAgent runs the board.
+- **At login, with no agent (macOS).** ⚙ Settings → General → "Start the board at login" writes a LaunchAgent
+  (`~/Library/LaunchAgents/mycenter.board.plist`) that starts the newest installed version when you log in;
+  switching it off removes it.
 - **Did the hook run?** `~/.mycenter/hook.json` holds its last run: time, what it did, the kind of session.
 - `python3` must be on the `PATH` of Claude Code.
 

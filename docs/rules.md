@@ -857,6 +857,11 @@ CX-18. The plugin may be installed in Claude Code, in Codex or in both; each kee
       copy that has the plugin (Codex: its marketplace, then the plugin again), and the channel is Claude Code's
       marketplace or else Codex's. Codex deletes the folder of the version it replaced: a board whose folder is gone
       starts again on the newest.
+CX-19. The board can start with no agent: the `login_start` setting (macOS) makes the board write a LaunchAgent that
+      runs at login (RunAtLoad, never kept alive) a launcher in the data directory; the launcher starts the newest
+      version installed in either agent's copy (CX-18), or the folder the board runs from, whatever `autostart` says.
+      Off, the board removes both. It calls no launchctl, and never touches a LaunchAgent made for another data
+      directory.
 
 ## Session cards
 
