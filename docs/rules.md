@@ -769,6 +769,20 @@ MAIL-6. There are no mail lists, mail rules, folders, labels or mail searches on
 
 The board is for coding agents, not one: Claude Code first, Codex next (#247).
 
+AG-0. The board is for coding agents, not for one of them (#288). Every feature works with each agent the way that
+      agent can do it: its sessions, starting and resuming them, giving them texts, the helper model that reads them,
+      the board's own setup sessions, the tools in its sessions, the plugin and its start, the texts on the page and
+      the docs. Claude is assumed nowhere: not in a code path, a text, the install, the setup or the start; a rule or a
+      text says "Claude" only about Claude itself (its app, its account, Claude Code). Where an agent cannot do
+      something, the board does not offer it and says why (AG-3). The exceptions, each with its reason:
+      - a hand-off of an issue to a new session is Claude's (CX-13): it forks Claude's conversation;
+      - Teams' text goes only to Claude, under the organization's account (CX-15, TEAMS-7, #280);
+      - a Codex session has no color, model or compact from the board (CX-21): Codex gives no way to set them from
+        outside;
+      - Close all and the power switch leave Codex's sessions alone (CX-21): the board cannot open them again yet.
+      A new feature answers, before it is built: which agent does the work, which helper reads the text, what the page
+      names, what the docs say for each agent, and which of these exceptions it adds to, with its reason here.
+
 AG-1. The board works with its agents' sessions through one layer (`mycenter/agents`): a registry of agents, each a
       provider that gives the same things (its live sessions, start, resume and fork, give a live session a text, take
       a desktop app's session off the board, wait for a desktop app to show one). Every session the board shows says
