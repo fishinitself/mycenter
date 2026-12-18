@@ -874,7 +874,10 @@ CX-11. The board's plugin installs in Codex from the same repository (`codex plu
       the config guard, which also stops Codex's `apply_patch` on the config). Codex runs a plugin's hooks only after
       the user trusts them (/hooks). Both plugins carry one version.
 CX-12. The board's setup sessions ("Set up with…", ?, a fix) go to the agent for new work when it is ready for them:
-      its plugin is installed and its config guard trusted; else to Claude. The page names that agent ({C}, AG-5).
+      its plugin is installed and its config guard trusted; else to Claude. The page names that agent ({C}, AG-5),
+      and when it is not the agent for new work it says why (#303): that agent is off, the board's plugin is not
+      installed in it, or it does not trust the plugin's hooks yet; in the button's tooltip and under the agent for
+      new work in Settings.
 CX-13. Each agent's conversations go only to its own vendor's helper (#271): Claude's sessions' recaps and close notes
       to Claude (`claude -p`), Codex's to Codex (`codex exec`), so Codex cards get recaps too; one call never mixes
       agents. The jobs that read no session, the Radar's check and the lists' queries, go to the `helper` setting's

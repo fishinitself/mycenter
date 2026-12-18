@@ -75,22 +75,23 @@ class Codex(Agent):
                 return ()
         return os.path.dirname(max(roots, key=ver)) if roots else None
 
-    def setup_ready(self):
+    def setup_missing(self):
         """CX-12: the plugin is installed and the user trusted its config guard (Codex runs a plugin's hooks only
-        after the user reviews them: /hooks). Asked of Codex once a minute."""
+        after the user reviews them: /hooks); else what is missing (#303). Asked of Codex once a minute."""
         now = time.time()
         if now - self._ready[0] < 60:
             return self._ready[1]
-        ok = False
-        if self.on() and self.plugin_root():
+        why = "off" if not self.on() else "no_plugin" if not self.plugin_root() else "no_guard"
+        if why == "no_guard":
             try:
                 got = connections.codex.call("hooks/list", {"cwds": [config.DATA]})
-                ok = any("hooks/guard.py" in (h.get("command") or "") and h.get("trustStatus") == "trusted" and h.get("enabled", True)
-                         for d in got.get("data") or [] for h in d.get("hooks") or [])
+                if any("hooks/guard.py" in (h.get("command") or "") and h.get("trustStatus") == "trusted" and h.get("enabled", True)
+                       for d in got.get("data") or [] for h in d.get("hooks") or []):
+                    why = None
             except Exception:
-                ok = False
-        self._ready = (now, ok)
-        return ok
+                pass
+        self._ready = (now, why)
+        return why
 
     def _look(self, now):
         with self._lock:

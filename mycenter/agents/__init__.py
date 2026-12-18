@@ -8,7 +8,7 @@ from .codex import Codex
 claude, codex = Claude(), Codex()
 AGENTS: dict[str, Agent] = {a.name: a for a in (claude, codex)}
 
-__all__ = ["Agent", "CAPABILITIES", "AGENTS", "claude", "codex", "default", "setup", "shared_helper", "get", "of", "live_sessions"]
+__all__ = ["Agent", "CAPABILITIES", "AGENTS", "claude", "codex", "default", "setup", "setup_why", "shared_helper", "get", "of", "live_sessions"]
 
 
 def default():
@@ -29,6 +29,19 @@ def shared_helper():
     Codex only while it is on; else Claude. A source's text goes to it only as the source's rule allows (SRC-12)."""
     from ..services import connections
     return connections.shared_helper()
+
+
+def setup_why():
+    """CX-12 (#303): why the board's setup sessions are not the agent for new work's: {"agent", "code"}; None when
+    they are."""
+    want = AGENTS.get(_wanted()) or claude
+    s = setup()
+    return None if s is want else {"agent": want.name, "code": want.setup_missing() or "off"}
+
+
+def _wanted():
+    from ..settings import config
+    return config.get().get("agent") or "claude"
 
 
 def get(name):

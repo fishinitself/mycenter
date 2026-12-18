@@ -352,14 +352,25 @@ class Plugin(Base):
             {"command": 'python3 "/x/hooks/start.py"', "trustStatus": "trusted"},
             {"command": 'python3 "/x/hooks/guard.py"', "trustStatus": trust, "enabled": True}]}]}
 
-    def ready(self, plugin=True, trust="trusted", agent="codex"):
-        c = cfg(True)
+    def ready(self, plugin=True, trust="trusted", agent="codex", on=True, why=False):
+        c = cfg(on)
         c["agent"] = agent
-        agents.codex._ready = (0.0, False)
+        agents.codex._ready = (0.0, None)
         with mock.patch.object(config, "get", return_value=c), mock.patch.object(connections.codex, "exe", return_value="/bin/codex"), \
                 mock.patch.object(agents.codex, "plugin_root", return_value="/p/mycenter/0.5.50" if plugin else None), \
                 mock.patch.object(connections.codex, "call", return_value=self.hooks(trust)):
-            return agents.setup()
+            return agents.setup_why() if why else agents.setup()
+
+    def test_the_page_is_told_why(self):
+        """CX-12 (#303): when the setup sessions are not the agent for new work's, the page is told what is missing."""
+        self.assertIsNone(self.ready(why=True))
+        self.assertIsNone(self.ready(agent="claude", plugin=False, why=True))
+        self.assertEqual(self.ready(plugin=False, why=True), {"agent": "codex", "code": "no_plugin"})
+        self.assertEqual(self.ready(trust="untrusted", why=True), {"agent": "codex", "code": "no_guard"})
+        self.assertEqual(self.ready(on=False, why=True), {"agent": "codex", "code": "off"})
+        root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        with open(os.path.join(root, "server.py"), encoding="utf-8") as f:
+            self.assertIn('"setup_why": agents.setup_why()', f.read())
 
     def test_who_sets_the_board_up(self):
         self.assertIs(self.ready(), agents.codex)
