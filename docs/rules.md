@@ -382,7 +382,9 @@ SRC-12. A source's text goes only where the user allows it (#280, `text_to`): pe
         out and says how many), and the model's calls about a session that took such text (its recaps, its close
         note, a hand-off: the board remembers which sources it took). Refused, the board says why: the agents
         allowed, no organization set, another organization, or an account it cannot read. The lists' queries send
-        only the user's own words and none of a source's text.
+        only the user's own words and none of a source's text. Settings → Sources show the rules as a table: a row
+        per source set up, a tick per agent, Claude's organization with a click for the one signed in now, and
+        whether the account signed in fits it; the account comes only on a call behind the token.
 
 ### Sources today
 

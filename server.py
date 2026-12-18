@@ -288,6 +288,8 @@ class H(BaseHTTPRequestHandler):
                 return self._send(200, configure.teams_auth(p.rsplit("/", 1)[1], b.get("conf") or {}))
             if p == "/api/settings/test":
                 return self._send(200, configure.settings_test(b.get("kind"), b.get("conf") or {}))
+            if p == "/api/text_to":  # SRC-12 (#280): Settings → Sources: the sources, the Claude account's organization
+                return self._send(200, configure.text_to_info())
             if p == "/api/sessions/prompt":  # the starter prompt for an example issue, for Settings → Sessions
                 return self._send(200, configure.example_prompt(b, i18n.lang_of(self.headers.get("X-Lang"))))
             if p == "/api/places/add_repo":  # S-6: one more repository in a place

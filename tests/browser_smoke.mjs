@@ -1279,6 +1279,15 @@ try {
     // AG-6 (#299): one table, a column per agent (Codex's while it is on); no empty label line (#297)
     await ev(`getP(SWORK, "codex.on") ? t("agName_claude") + "+" + t("agName_codex") : t("agName_claude")`, "where columns") + " ; 0";
   if (layout !== wantLayout) errors.push("settings layout (CFG-29): " + layout);
+  // SRC-12 (#280): Sources has a row per source; unticking Codex makes a rule, ticking it back lifts it
+  const tt = await ev(`(async () => { STAB = "sources"; drawSettings(); for (let i = 0; i < 40 && !document.querySelector("#sBody .tt-table, #sBody .tt .meta:not(:empty)"); i++) await new Promise(r => setTimeout(r, 50));
+      await new Promise(r => setTimeout(r, 300));
+      const row = document.querySelector("#sBody .tt-table tbody tr"); if (!row) return "no rows: " + (document.querySelector("#sBody .tt") || {}).textContent;
+      const src = row.querySelector("b").textContent, codex = () => document.querySelector("#sBody .tt-table tbody tr").querySelectorAll("input[type=checkbox]")[1];
+      codex().click(); const made = JSON.stringify(Object.values(SWORK.text_to || {}));
+      codex().click(); const back = JSON.stringify(SWORK.text_to || null);
+      return made + " ; " + back; })()`, "text_to table");
+  if (tt !== '[{"agents":["claude"]}] ; null') errors.push("text_to table (SRC-12): " + tt);
   await ev("document.getElementById('dSettings').close()", "close settings");
   for (const th of await ev("THEMES", "themes") || []) { await ev(`applyTheme(${JSON.stringify(th)})`, "theme " + th); await sleep(100); }
   await ev('applyTheme("aurora")', "Aurora");

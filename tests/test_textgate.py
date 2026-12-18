@@ -84,6 +84,24 @@ class Rule(unittest.TestCase):
                 self.assertNotIn("{", got)
 
 
+class Settings(unittest.TestCase):
+    def test_the_sources_and_the_account(self):
+        """SRC-12: Settings → Sources gets the sources set up, by the name their rule takes (both mail sources are
+        "mail"), with any rule's source, and the Claude account's organization; behind the token (a POST)."""
+        from mycenter.board import configure
+        c = conf({"linear": {"agents": ["claude"]}}, gmail=[{"user": "a"}], exchange={"user": "b", "ews_url": "https://x"}, teams=[{"tenant": "t"}])
+        with mock.patch.object(config, "get", return_value=c), mock.patch.object(textgate, "claude_account", return_value={"org": ORG, "org_name": "X"}):
+            got = configure.text_to_info()
+        srcs = [s["src"] for s in got["sources"]]
+        self.assertEqual([x for x in srcs if x in ("mail", "teams", "linear")], ["linear", "mail", "teams"])
+        self.assertEqual(srcs.count("mail"), 1)
+        self.assertEqual(got["account"]["org"], ORG)
+        root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        with open(os.path.join(root, "server.py"), encoding="utf-8") as f:
+            srv = f.read()
+        self.assertNotIn("text_to_info", srv[:srv.index("def do_POST")], "only on a POST, behind the token")
+
+
 class WaysOut(unittest.TestCase):
     """SRC-12: every way a source's text leaves the board asks the rule."""
 
