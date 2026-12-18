@@ -1721,6 +1721,14 @@ dialog button:disabled, dialog button:disabled:hover { opacity: .5; cursor: defa
 /* #297: one style for a section's heading (an agent, a part of a tab), another (plain h4) for the parts inside it */
 #sBody h4.s-h { margin: 22px 0 4px; padding-top: 16px; border-top: 1px solid var(--line); font-size: 16px; font-weight: 700;
   display: flex; align-items: baseline; gap: 14px; }
-#sBody .wsx:first-child > h4.s-h, #sBody .sfield:first-child h4.s-h { margin-top: 0; padding-top: 0; border-top: 0; }
+#sBody .sform > h4.s-h:first-child, #sBody .sform > .sfield:first-child h4.s-h:first-child { margin-top: 0; padding-top: 0; border-top: 0; }
 #sBody h4.s-h .meta, #sBody h4.s-h .s-switch { font-size: 13px; font-weight: 400; }
 #sBody h4.s-h .s-switch { display: inline-flex; gap: 6px; align-items: center; }
+/* AG-6 (#299): where sessions open: a row per place, a column per agent */
+.sx-where { border-collapse: collapse; width: 100%; max-width: 640px; }
+.sx-where th { text-align: center; font-weight: 600; padding: 4px 12px 8px; min-width: 80px; }
+.sx-where td { padding: 8px 12px; border-top: 1px solid var(--line); }
+.sx-where td.sx-p { display: flex; flex-direction: column; gap: 2px; }
+.sx-where td.sx-c { text-align: center; }
+.sx-where td.sx-c input { width: 16px; height: 16px; cursor: pointer; }
+.sx-where td.off { opacity: .4; }

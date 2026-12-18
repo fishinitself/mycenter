@@ -186,9 +186,14 @@ class Codex(Agent):
         with self._lock:
             self._cache = (0.0,) + tuple(self._cache[1:])
 
-    def in_app(self):
-        """CX-9: new and resumed Codex sessions open in its desktop app (codex.open_in "app", the default), else in a tab."""
-        return (self.settings().get("open_in") or "app") == "app"
+    def open_in(self):
+        """CX-9, AG-6: where new and resumed Codex sessions open: `codex.open_in`, its desktop app by default, or a
+        terminal of the board's (iterm, terminal, tmux), its own choice and not Claude's."""
+        v = self.settings().get("open_in") or "app"
+        return v if v in self.places else "app"
+
+    def app_installed(self):
+        return os.path.isdir("/Applications/ChatGPT.app") or os.path.isdir("/Applications/Codex.app")
 
     def launch(self, cwd, name=None, prompt=None, resume=None, fork=False, session_id=None, model=None, effort=None, color=None):
         """CX-9: in the app, a new thread in the folder with the prompt in its input box (the user sends it), or the
@@ -217,7 +222,7 @@ class Codex(Agent):
             with config.private_open(pf) as f:
                 f.write(prompt)
             line += ' "$(cat ' + shlex.quote(pf) + ')"'
-        actions.new_tab(line)
+        actions.new_tab(line, self.open_in())  # AG-6: the terminal Codex's own setting names
         return resume if resume and not fork else None
 
     def send(self, sid, texts):

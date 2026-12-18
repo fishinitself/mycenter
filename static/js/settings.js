@@ -103,9 +103,9 @@ const SCHEMA = [
     ...["answer", "review", "mypr", "message", "meeting", "build"].map(a => W("radar.place." + a, "rsAct_" + a, "select", {half: true,
       options: [["", "pTop"], ["off", "pOff"]]}))]},
   {tab: "sessions", grp: "base", fields: [  // #297: each agent a block of the same shape, then the agent for new work
-    W("", "", "sessions", {part: "claude"}), W("", "", "sessions", {part: "codex"}),  // CX-1, CX-9
-    W("", "fAgent", "h"),
-    W("agent", "", "select", {hint: "h_agent", half: true, options: [["claude", "agName_claude"], ["codex", "agName_codex"]]})]},  // CX-10
+    W("", "sxWhere", "h"), W("", "", "sessions", {part: "where"}),  // AG-6 (#299): one table, a column per agent
+    W("", "", "sessions", {part: "claude"}), W("", "", "sessions", {part: "codex"}),  // CX-1
+    W("agent", "fAgent", "select", {head: true, hint: "h_agent", half: true, options: [["claude", "agName_claude"], ["codex", "agName_codex"]]})]},  // CX-10
   {tab: "helper", grp: "feat", fields: [  // #286: the helper model, what it does, and what it costs (CFG-16)
     W("helper", "fHelper", "select", {hint: "h_helper", half: true, options: [["claude", "agName_claude"], ["codex", "agName_codex"]]}),  // CX-13
     W("radar.check", "fRadarCheck", "bool", {dflt: true, hint: "h_radarCheck"}),
@@ -239,7 +239,8 @@ function ruleListEditor(o) {
 function fieldEl(f, obj) {
   const cur = getP(obj, f.key), def = getP(SDEF, f.key);
   const path = pathJoin(pathOf(obj), f.key), ask = f.label && f.type !== "note" ? ccHere(() => wrap, () => fieldCtx(f, path, obj)) : null;
-  const wrap = el("div", {class: "sfield" + (f.half ? " half" : "") + (["list", "map", "textarea"].includes(f.type) ? " grow" : "")}, el("label", {}, lbl(f.label), ask ? " " : "", ask));
+  const wrap = el("div", {class: "sfield" + (f.half ? " half" : "") + (["list", "map", "textarea"].includes(f.type) ? " grow" : "")},
+    ...(f.label ? [el(f.head ? "h4" : "label", f.head ? {class: "s-h"} : {}, lbl(f.label), ask ? " " : "", ask)] : []));  // #297: head: the field heads its part of the tab; no label, no empty line
   // a setting that is easier to describe than to fill in (rules, lists, sources): Settings say so and offer Claude here (CFG-2)
   if (f.cc) wrap.append(el("div", {class: "cc-easy"}, el("span", {text: "✦ " + t(f.cc)}),
     el("button", {class: "cc-btn", type: "button", text: t("ccEasyBtn"), onclick: ev => { ev.preventDefault(); toggleCcBox(ev.currentTarget.parentElement, f.type === "catalog" ? sourcesCtx(obj) : fieldCtx(f, path, obj)); }})));
@@ -362,10 +363,6 @@ function fieldEl(f, obj) {
     let promptTimer = null;
     const draw = () => {
       const avail = SINFO.open_in || {}, cur = val("open_in") || "iterm";
-      const cards = el("div", {class: "sx-cards"}, ...["app", "iterm", "terminal", "tmux"].map(k => el("button", {
-        class: "sx-card" + (k === cur ? " on" : "") + (avail[k] === false ? " off" : ""), title: avail[k] === false ? t("sxNotHere") : "",
-        onclick: () => { if (avail[k] === false && k !== cur) return; SWORK.open_in = k; draw(); }},
-        el("b", {text: t("o_" + k)}), el("span", {class: "meta", text: avail[k] === false ? t("sxNotHere") : t("sxOpen_" + k)}))));
       const model = opt(val("models"), getP(SWORK, "new_session.model"), t("sxAsClaude")), effort = opt(val("efforts"), getP(SWORK, "new_session.effort"), t("sxAsClaude"));
       model.onchange = () => setP(SWORK, "new_session.model", model.value || undefined);
       effort.onchange = () => setP(SWORK, "new_session.effort", effort.value || undefined);
@@ -403,22 +400,33 @@ function fieldEl(f, obj) {
         if (!shown) ta.oninput = () => { SWORK.task_prompt = ta.value.split("\n"); };
         return shown ? showEx(own ? SWORK.task_prompt : null) : null;
       }
+      if (part === "where") {  // AG-6: a row per place, a column per agent (Codex's only while it is on), a choice in each
+        const ags = SINFO.agents || {claude: {places: avail}}, names = Object.keys(ags).filter(n => n === "claude" || getP(SWORK, "codex.on"));
+        const curOf = n => n === "claude" ? cur : (getP(SWORK, "codex.open_in") || "app");
+        const setOf = (n, p) => { if (n === "claude") SWORK.open_in = p; else setP(SWORK, "codex.open_in", p); draw(); };
+        const places = ["app", "iterm", "terminal", "tmux"];
+        const cell = (n, p) => { const has = (ags[n].places || {})[p], can = p in (ags[n].places || {});
+          const r = el("input", {type: "radio", name: "sx-open-" + n, value: p}); r.checked = curOf(n) === p; r.disabled = !has && curOf(n) !== p;
+          r.onchange = () => setOf(n, p);
+          return el("td", {class: "sx-c" + (has ? "" : " off"), title: !can ? t("sxNoAgentPlace", t("agName_" + n)) : has ? "" : t("sxNotHere")}, r); };
+        const rowName = p => p === "app" ? [el("b", {text: t("sxItsApp")}), el("span", {class: "meta", text: t("sxOpen_app")})]
+          : [el("b", {text: t("o_" + p)}), el("span", {class: "meta", text: t("sxOpen_" + p)})];
+        return box.replaceChildren(el("table", {class: "sx-where"},
+          el("thead", {}, el("tr", {}, el("th", {}), ...names.map(n => el("th", {text: t("agName_" + n)})))),
+          el("tbody", {}, ...places.map(p => el("tr", {}, el("td", {class: "sx-p"}, ...rowName(p)), ...names.map(n => cell(n, p)))))));
+      }
       if (part === "codex") {
-        const on = !!getP(SWORK, "codex.on"), co = getP(SWORK, "codex.open_in") || "app";
+        const on = !!getP(SWORK, "codex.on");
         const sw = el("label", {class: "s-switch"}, (() => { const c = el("input", {type: "checkbox"}); c.checked = on;
-          c.onchange = () => { setP(SWORK, "codex.on", c.checked); draw(); }; return c; })(), t("fCodexOn"));
+          c.onchange = () => { setP(SWORK, "codex.on", c.checked); const y = $("sBody").scrollTop; drawSettings(); $("sBody").scrollTop = y; };  // the table gets its column
+          return c; })(), t("fCodexOn"));
         const hours = el("input", {type: "number", min: 1, value: getP(SWORK, "codex.live_hours") ?? "", placeholder: "8"});
         hours.onchange = () => setP(SWORK, "codex.live_hours", hours.value ? Number(hours.value) : undefined);
-        const ccards = el("div", {class: "sx-cards"}, ...[["app", "coApp"], ["terminal", "coTerm"]].map(([k, lab]) => el("button", {
-          class: "sx-card" + (k === co ? " on" : ""), onclick: () => { setP(SWORK, "codex.open_in", k); draw(); }},
-          el("b", {text: t(lab)}), el("span", {class: "meta", text: t("sxCodexOpen_" + k)}))));
         return box.replaceChildren(head("codex", sw), el("div", {class: "shint", text: t("h_codexOn")}),
-          ...(on ? [el("h4", {text: t("sxWhere")}), ccards,
-            el("details", {class: "s-adv"}, el("summary", {text: t("advanced")}),
+          ...(on ? [el("details", {class: "s-adv"}, el("summary", {text: t("advanced")}),
               el("div", {class: "ws-q"}, el("span", {class: "ws-l", text: t("fCodexHours")}), hours), el("div", {class: "shint", text: t("h_codexHours")}))] : []));
       }
       box.replaceChildren(head("claude"),
-        el("h4", {text: t("sxWhere")}), cards,
         el("h4", {text: t("sxNew")}),
         el("div", {class: "ws-q"}, el("span", {class: "ws-l", text: t("sxModel")}), model),  // a row each, as the other settings
         el("div", {class: "ws-q"}, el("span", {class: "ws-l", text: t("sxEffort")}), effort),

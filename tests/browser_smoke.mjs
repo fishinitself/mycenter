@@ -1268,13 +1268,16 @@ try {
   // has the helper, its checks and the usage; the agents' tab names each agent
   const layout = await ev(`(() => { const of = tb => { STAB = tb; drawSettings(); const b = document.getElementById("sBody");
       return {tp: b.querySelectorAll(".tp").length, dots: b.querySelectorAll(".sx-dot").length, usage: !!b.querySelector(".usage"),
-        h: [...b.querySelectorAll("h4.s-h")].map(x => x.textContent), prompt: !!b.querySelector(".sx-prompt"), where: !!b.querySelector(".sx-cards")}; };
+        h: [...b.querySelectorAll("h4.s-h")].map(x => x.textContent), prompt: !!b.querySelector(".sx-prompt"), where: !!b.querySelector(".sx-where"), cols: [...b.querySelectorAll(".sx-where th")].map(x => x.textContent).filter(Boolean).join("+"),
+        heads: [...b.querySelectorAll("h4.s-h")].length, empty: [...b.querySelectorAll(".sfield > label")].filter(x => !x.textContent.trim()).length}; };
     const g = of("general"), a = of("appearance"), s = of("sessions"), h = of("helper"), r = of("radar"), k = of("picker");
     return [SGROUPS.map(x => x[1].join(",")).join(" | "), g.tp === 0, a.tp > 0 && a.dots > 0 && !a.where, h.usage && !r.usage,
-      s.h.join(",") + (!s.prompt && s.where && !s.dots ? "" : " parts?"), k.prompt && !document.querySelector("#sBody .sx-ex")].join(" ; "); })()`, "settings layout");
+      s.h.join(",") + (!s.prompt && s.where && !s.dots ? "" : " parts?"), k.prompt && !document.querySelector("#sBody .sx-ex"), s.cols, s.empty].join(" ; "); })()`, "settings layout");
   // #297: each agent a block (its name, then the agent for new work); the task's first message in Tasks, its example on a click
   const wantLayout = "general,appearance,sources,sessions,workspace | radar,helper,mail,picker,calendar,lists,prs ; true ; true ; true ; " +
-    await ev(`[t("agName_claude") + t("sxAlwaysOn"), t("agName_codex") + t("fCodexOn"), t("fAgent")].join(",")`, "agent heads") + " ; true";
+    await ev(`[t("sxWhere"), t("agName_claude") + t("sxAlwaysOn"), t("agName_codex") + t("fCodexOn"), t("fAgent") + " ✦"].join(",")`, "agent heads") + " ; true ; " +
+    // AG-6 (#299): one table, a column per agent (Codex's while it is on); no empty label line (#297)
+    await ev(`getP(SWORK, "codex.on") ? t("agName_claude") + "+" + t("agName_codex") : t("agName_claude")`, "where columns") + " ; 0";
   if (layout !== wantLayout) errors.push("settings layout (CFG-29): " + layout);
   await ev("document.getElementById('dSettings').close()", "close settings");
   for (const th of await ev("THEMES", "themes") || []) { await ev(`applyTheme(${JSON.stringify(th)})`, "theme " + th); await sleep(100); }

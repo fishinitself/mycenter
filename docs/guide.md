@@ -319,8 +319,9 @@ of them (CX-1..CX-7):
   work, "New Codex session for it"; a card says its own agent's name ("Codex is done").
 - **Talking to it.** Ask and replies go through Codex's own queue: the session runs the text when it is free.
 - **New work for Codex.** **Settings → Agents and sessions → Agent for new work** sends new tasks, issues, PRs and sessions to
-  Codex instead of Claude. They open in the Codex app (the text waits in its input box; press Enter) or, with
-  **Open Codex sessions in → A terminal tab**, as `codex` in a new tab.
+  Codex instead of Claude. They open in the Codex app (the text waits in its input box; press Enter) or as `codex` in
+  a new tab of iTerm2, Terminal or tmux: **Settings → Agents and sessions → Where sessions open** has a column per
+  agent, and each picks its own (AG-6).
 - **Recaps.** Codex cards get recaps too, written by Codex itself (`codex exec`, run once, with none of your Codex
   settings, plugins or tools); Claude's sessions are recapped by Claude. A conversation never goes to the other
   vendor. **Settings → Helper → Radar's and lists' helper** moves the Radar's check and the lists' queries to Codex;
