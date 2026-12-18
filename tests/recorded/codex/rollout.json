@@ -470,7 +470,8 @@
       "title": "<str>",
       "summary": "<str>",
       "url": "<str>",
-      "path": "<str>"
+      "path": "<str>",
+      "key": "<str>"
      },
      "pluginId": "<str>",
      "result": {

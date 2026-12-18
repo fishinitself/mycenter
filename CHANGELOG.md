@@ -3,6 +3,52 @@
 What changed for the people who use MY CENTER, release by release. Builds on `main` between releases are not listed; see
 [releasing](docs/releasing.md) for how a release is made.
 
+## 0.6 — 2026-12-18
+
+Codex is the second agent on the board, as Claude is; builds from every CI come to the Radar; and the board says exactly what of yours goes where.
+
+**Codex**
+- Codex's sessions are on the board as cards, beside Claude's: their state, recaps, focus, rename, close, send them words, start new ones and resume closed ones (⚙ Settings → Agents and sessions → "Codex on the board").
+- The plugin installs in Codex too (`codex plugin add mycenter@mycenter`). With it in both agents, one board runs: the newest version either has.
+- Each agent has its own settings of the same shape: its app or iTerm2, Terminal or tmux for new sessions, and its own helper. Codex recaps Codex's sessions, Claude recaps Claude's.
+- New work from the Radar goes to the agent you choose for it. The board's tools know which Codex thread calls them.
+- The board's texts name the agent that does the work. Codex's desktop app is called the ChatGPT app, as it is.
+
+**Builds**
+- Builds come to the Radar from TeamCity, GitHub Actions, GitLab CI, Jenkins and Gitea Actions: a failed build of your session's branch, a build waiting for your approval (TeamCity: approve it from the row).
+- A pull request's checks are builds too; **Fix it** on a failed build hands the failure to the session working on that branch.
+- GitLab merge requests and issues, and Gitea, Forgejo and Codeberg pull requests, are on the board like GitHub's. Bitbucket 10+ signs in with an HTTP access token.
+
+**Radar**
+- A row with no sure session has **New session**.
+- The model check of people's messages asks once, in one short question, before anything of theirs goes to a model; switching the helper to Codex asks again.
+- Settings → Sources has a table of where each source's text may go: to which agent, or nowhere.
+
+**Sessions**
+- A card's feed shows a long turn live, update by update, and lists by their indents.
+- Fewer cards than columns share the row.
+- Idle sessions of the Claude app are on the board; Close all and Switch on work with them.
+- A started session that has not come up says what its terminal waits for. Clone and Create run on the coming session's card, with Retry.
+
+**Settings**
+- Tabs by what you come for: Appearance, Agents and sessions, Helper, Sources.
+- Microsoft Teams as a source: so far only the sign-in (as you, with your organization's app) and Check; its chats on the Radar come in a later release.
+- Start the board at login with no agent: General → "Start the board at login".
+- Passwords on the settings page are hidden; the setup sessions say why they go to Claude.
+
+**Security and privacy**
+- The data directory and its files are only for you; the board cleans what it leaves there.
+- The prompt to a background model call goes on stdin, without MCP servers or the project's settings.
+- The privacy text names every call to a model and what each sends.
+
+**Speed**
+- One `ps` for all the live sessions, one state request at a time, and the refresh pace follows the board. A click answers at once.
+- A failed model call is not repeated at once; on the usage limit the calls pause.
+
+**Fixes**
+- A click outside a menu only closes it. Tooltips are short, and none cover a card's text.
+- No "null" in the settings-change and update strips.
+
 ## 0.5 — 2026-12-12
 
 Session cards now show the dialogue as a feed, the Radar says why each row is there and whose it is, and Claude sets the board up through tools it cannot get wrong.
