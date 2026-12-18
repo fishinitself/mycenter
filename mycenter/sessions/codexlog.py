@@ -1,7 +1,7 @@
 """CX-4 (#263): what the board reads from a Codex thread's history (its rollout file): the dialogue, the last answer,
 whether a turn runs, the tool call that waits for its result. Read incrementally, like Claude's transcripts (core.Index):
 the head once (where it started, the first words), then only the new bytes; a long history from its tail."""
-import json, os, subprocess, sys, threading, time
+import json, os, re, subprocess, sys, threading, time
 from datetime import datetime
 
 from . import core
@@ -19,7 +19,39 @@ def _ts(rec):
 
 
 def _text(content, kind):
-    return "\n".join(c.get("text") or "" for c in content or [] if isinstance(c, dict) and c.get("type") == kind).strip()
+    text = "\n".join(c.get("text") or "" for c in content or [] if isinstance(c, dict) and c.get("type") == kind).strip()
+    return _CHARREF.sub(_char, text)
+
+
+# #290: the desktop app's composer writes some characters as numeric references (a space before a bold's end as
+# &#x20;); the board shows the characters
+_CHARREF = re.compile(r"&#(?:x([0-9a-fA-F]{1,6})|([0-9]{1,7}));")
+
+
+def _char(m):
+    try:
+        return chr(int(m.group(1), 16) if m.group(1) else int(m.group(2)))
+    except (ValueError, OverflowError):
+        return m.group(0)
+
+
+_TURN = re.compile(rb'"type":\s*"(task_started|task_complete|turn_aborted)"')
+
+
+def turn_before(path, offset, chunk=1 << 20):
+    """#290, CX-5: whether a turn was running where the tail starts: the last turn's start or end before `offset`,
+    read back from there (a turn can be longer than the tail)."""
+    with open(path, "rb") as f:
+        end = offset
+        while end > 0:
+            start = max(0, end - chunk)
+            f.seek(start)
+            data = f.read(end - start + 64)  # a little past `end`: a mark cut by the chunk's edge
+            found = [m for m in _TURN.finditer(data) if start + m.start() < end]
+            if found:
+                return found[-1].group(1) == b"task_started"
+            end = start
+    return False
 
 
 class Log:
@@ -54,6 +86,7 @@ class Log:
                     f.seek(e.offset)
                     skip = f.readline()
                 e.offset += len(skip)
+                self.state[sid]["in_turn"] = turn_before(path, e.offset)  # #290: else a long turn looked ended
         with open(path, "rb") as f:
             f.seek(e.offset)
             data = f.read()
