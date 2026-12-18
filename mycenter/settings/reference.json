@@ -940,7 +940,7 @@
    "map": true
   },
   "task_prompt": {
-   "tab": "sessions",
+   "tab": "picker",
    "readme": true
   },
   "teamcity": {

@@ -59,7 +59,8 @@ const SCHEMA = [
   ]},
   {tab: "appearance", grp: "base", fields: [W("theme", "setTheme", "themes"), W("", "", "sessions", {part: "colors"})]},  // #286
   {tab: "sources", grp: "base", fields: [W("sources", "tab_sources", "catalog", {kinds: SOURCE_KINDS, cc: "ccEasySources"})]},
-  {tab: "picker", grp: "feat", fields: [W("picker", "fTaskGroups", "taskgroups", {hint: "h_taskGroups", cc: "ccEasyTasks"})]},
+  {tab: "picker", grp: "feat", fields: [W("picker", "fTaskGroups", "taskgroups", {hint: "h_taskGroups", cc: "ccEasyTasks"}),
+    W("", "sxPrompt", "h"), W("", "", "sessions", {part: "prompt"})]},  // #297: a task session's first message, with the tasks
   {tab: "workspace", grp: "base", fields: [W("workspace", "", "workspace", {cc: "ccEasyWorkspace"}),
     W("key_prefixes", "setKeyPrefixes", "list", {hint: "h_keyPrefixes", adv: true}),  // #286: which task a session's words name
     W("key_ignore", "setKeyIgnore", "list", {hint: "h_keyIgnore", adv: true})]},
@@ -101,14 +102,10 @@ const SCHEMA = [
     W("", "fRadarPlace", "note"),
     ...["answer", "review", "mypr", "message", "meeting", "build"].map(a => W("radar.place." + a, "rsAct_" + a, "select", {half: true,
       options: [["", "pTop"], ["off", "pOff"]]}))]},
-  {tab: "sessions", grp: "base", fields: [  // #286: the agent for new work first, then each agent's own, as equals
-    W("agent", "fAgent", "select", {hint: "h_agent", half: true, options: [["claude", "agName_claude"], ["codex", "agName_codex"]]}),  // CX-10
-    W("", "agName_claude", "h"), W("", "", "sessions", {part: "claude"}),
-    W("", "agName_codex", "h"),
-    W("codex.on", "fCodexOn", "bool", {hint: "h_codexOn"}),  // CX-1
-    W("codex.live_hours", "fCodexHours", "number", {hint: "h_codexHours", half: true, narrow: true, ph: 8}),
-    W("codex.open_in", "fCodexOpen", "select", {hint: "h_codexOpen", half: true, options: [["app", "coApp"], ["terminal", "coTerm"]]}),  // CX-9
-    W("", "sxPrompt", "h"), W("", "", "sessions", {part: "prompt"})]},
+  {tab: "sessions", grp: "base", fields: [  // #297: each agent a block of the same shape, then the agent for new work
+    W("", "", "sessions", {part: "claude"}), W("", "", "sessions", {part: "codex"}),  // CX-1, CX-9
+    W("", "fAgent", "h"),
+    W("agent", "", "select", {hint: "h_agent", half: true, options: [["claude", "agName_claude"], ["codex", "agName_codex"]]})]},  // CX-10
   {tab: "helper", grp: "feat", fields: [  // #286: the helper model, what it does, and what it costs (CFG-16)
     W("helper", "fHelper", "select", {hint: "h_helper", half: true, options: [["claude", "agName_claude"], ["codex", "agName_codex"]]}),  // CX-13
     W("radar.check", "fRadarCheck", "bool", {dflt: true, hint: "h_radarCheck"}),
@@ -395,12 +392,32 @@ function fieldEl(f, obj) {
       const cm = el("input", {type: "text", placeholder: t("sxCtxModel")}), cn = el("input", {type: "number", placeholder: "200000"});
       if (part === "colors") return box.replaceChildren(el("h4", {text: t("sxColors")}), el("label", {class: "ws-q"}, tabc, t("sxTabColor")),
         el("div", {class: "ws-q"}, el("span", {class: "ws-l", text: t("sxAutoColors")}), dots));
+      // #297: an agent's block: its name with its switch, where its sessions open (cards), its new sessions, Advanced
+      const head = (name, on) => el("h4", {class: "s-h s-agent"}, el("span", {text: t("agName_" + name)}), on ||
+        el("span", {class: "meta", text: t("sxAlwaysOn")}));
       if (part === "prompt") {
+        const shown = !!draw.exOpen;
+        const tog = el("button", {class: "mini-btn", text: t(shown ? "sxHideEx" : "sxShowEx"), onclick: () => { draw.exOpen = !shown; draw(); }});
         box.replaceChildren(el("div", {class: "shint", text: t(own ? "sxPromptOwn" : "sxPromptBuilt")}),
-          ta, el("div", {class: "ws-q"}, pbtn, own ? chips : null), el("div", {class: "meta", text: t("sxPromptEx")}), ex);
-        return showEx(own ? SWORK.task_prompt : null);
+          ta, el("div", {class: "ws-q"}, ...[pbtn, own ? chips : null, tog].filter(Boolean)), ...(shown ? [el("div", {class: "meta", text: t("sxPromptEx")}), ex] : []));
+        if (!shown) ta.oninput = () => { SWORK.task_prompt = ta.value.split("\n"); };
+        return shown ? showEx(own ? SWORK.task_prompt : null) : null;
       }
-      box.replaceChildren(
+      if (part === "codex") {
+        const on = !!getP(SWORK, "codex.on"), co = getP(SWORK, "codex.open_in") || "app";
+        const sw = el("label", {class: "s-switch"}, (() => { const c = el("input", {type: "checkbox"}); c.checked = on;
+          c.onchange = () => { setP(SWORK, "codex.on", c.checked); draw(); }; return c; })(), t("fCodexOn"));
+        const hours = el("input", {type: "number", min: 1, value: getP(SWORK, "codex.live_hours") ?? "", placeholder: "8"});
+        hours.onchange = () => setP(SWORK, "codex.live_hours", hours.value ? Number(hours.value) : undefined);
+        const ccards = el("div", {class: "sx-cards"}, ...[["app", "coApp"], ["terminal", "coTerm"]].map(([k, lab]) => el("button", {
+          class: "sx-card" + (k === co ? " on" : ""), onclick: () => { setP(SWORK, "codex.open_in", k); draw(); }},
+          el("b", {text: t(lab)}), el("span", {class: "meta", text: t("sxCodexOpen_" + k)}))));
+        return box.replaceChildren(head("codex", sw), el("div", {class: "shint", text: t("h_codexOn")}),
+          ...(on ? [el("h4", {text: t("sxWhere")}), ccards,
+            el("details", {class: "s-adv"}, el("summary", {text: t("advanced")}),
+              el("div", {class: "ws-q"}, el("span", {class: "ws-l", text: t("fCodexHours")}), hours), el("div", {class: "shint", text: t("h_codexHours")}))] : []));
+      }
+      box.replaceChildren(head("claude"),
         el("h4", {text: t("sxWhere")}), cards,
         el("h4", {text: t("sxNew")}),
         el("div", {class: "ws-q"}, el("span", {class: "ws-l", text: t("sxModel")}), model),  // a row each, as the other settings
