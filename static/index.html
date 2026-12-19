@@ -65,12 +65,17 @@ try { let th = localStorage.getItem("mc.theme"); if (!THEMES.includes(th)) th = 
 
 <dialog id="dFind" aria-labelledby="findTitle">
   <div class="find-head"><h2 id="findTitle" data-i18n="findTitle"></h2><button id="findClose" data-i18n-title="close">Esc</button></div>
-  <input id="findText" autocomplete="off" spellcheck="false" maxlength="300" data-i18n-ph="findHint" aria-labelledby="findTitle">
+  <div class="find-input">
+    <input id="findText" autocomplete="off" spellcheck="false" maxlength="260" data-i18n-ph="findHint" aria-labelledby="findTitle">
+    <button id="findToggle" aria-controls="findMenu" aria-expanded="false" data-i18n-title="findFilters"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M3 7h3m5 0h10M3 17h10m5 0h3"/><circle cx="8.5" cy="7" r="2.5"/><circle cx="15.5" cy="17" r="2.5"/></svg></button>
+    <div id="findMenu" hidden></div>
+  </div>
+  <div id="findTags"></div>
   <div id="findScopes"></div>
   <div id="findStatus" role="status"></div>
   <div id="findRows"></div>
   <div id="findDetail" hidden></div>
-  <div class="find-foot"><span data-i18n="findKeys"></span><span class="find-hints">from:me · agent:codex · is:archived</span><button id="findFilter" class="link" data-i18n="findFilter"></button></div>
+  <div class="find-foot"><span data-i18n="findKeys"></span><span>Esc <span data-i18n="close"></span></span></div>
 </dialog>
 <dialog id="dNew">
   <h3 data-i18n="dNewTitle"></h3>

@@ -82,7 +82,7 @@ try {
       $("historyBtn").click(); await wait(60);
       checks.push($("dFind").open, calls[0].scope === "archived");
       const input = $("findText");
-      const bounds = () => [$("dFind"), input, $("findFilter")].map(node => {
+      const bounds = () => [$("dFind"), input, $("findToggle")].map(node => {
         const {x,y,width,height} = node.getBoundingClientRect();
         return [x,y,width,height].join();
       }).join("|");
@@ -114,6 +114,18 @@ try {
       renderFind({items:[{...answer, score:100}, {...answer, scope:"live", score:1}]},
         {groups:[{issues:[{key:"TEST-1",summary:"Example", status:"Open"}]}]}, "Example", "all", 0);
       checks.push(labels("#findRows .find-group h2") === "Sessions|Tasks|Archive");
+      checks.push(!$("findFilter"), !$("findTags").childElementCount, $("findMenu").hidden);
+      $("findToggle").click();
+      checks.push(!$("findMenu").hidden, $("findMenu").querySelectorAll("button").length === 6);
+      $("findMenu").querySelectorAll("button")[1].click();
+      await wait(60);
+      checks.push(calls.at(-1).q === "agent:codex", $("findMenu").hidden, $("findTags").textContent.includes("Codex"));
+      input.value = "from:me is:archived Find"; input.dispatchEvent(new Event("input")); await wait(60);
+      checks.push(input.value === "Find", $("findTags").childElementCount === 3, calls.at(-1).q === "Find agent:codex from:me is:archived");
+      $("findTags").firstChild.click(); await wait(60);
+      checks.push(calls.at(-1).q === "Find from:me is:archived", input.value === "Find", !$("q").value);
+      findScope("tasks"); await wait(60);
+      checks.push(!$("findTags").childElementCount, input.value === "Find");
       return checks.map((ok,i) => ok ? "" : i + ",").join("");
     } finally { $("dFind").close(); api = original; setView("big"); }
   })()`, "history window");

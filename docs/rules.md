@@ -1535,7 +1535,9 @@ PANE-11. **Search** (#325, #328). The header, / and Cmd/Ctrl+K open one window o
          Empty search offers current sessions and recent history. Groups follow tab order: Sessions, Tasks,
          Radar, Recaps, Archive. Relevance orders results within each group. A scope shows more. Up/down select, Enter opens the selection, Escape returns.
          The window and input stay fixed through typing, loading and empty or long results. Pending rows are inert.
-         Late answers must never overwrite a newer query. Filtering the board remains an explicit choice (PANE-9).
+         Late answers must never overwrite a newer query. The window never changes the board filter (`?q=`, PANE-9).
+         Menu choices and typed conversation filters become removable tags. Removing one keeps the query.
+         Tasks, Radar and Recaps clear conversation filters. The footer only lists keyboard shortcuts.
          Session board comes first and is the initial view when no view was saved. Keys 1–5 keep their meanings.
 PANE-12. **Local history** (#326). On demand, index complete visible user and assistant messages in local Claude
          project transcripts and, only with Codex enabled, its sessions and archived rollouts. Skip reasoning,

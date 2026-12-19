@@ -1763,7 +1763,16 @@ dialog button:disabled, dialog button:disabled:hover { opacity: .5; cursor: defa
 .find-head, .find-foot, .find-group { justify-content: space-between; }
 .find-head { padding: 13px 18px 8px; }
 #dFind h2 { margin: 0; font-size: 11px; }
-#findText { width: auto; margin: 0 16px; padding: 11px 12px; font-size: 16px; }
+.find-input { position: relative; margin: 0 16px; display: flex; align-items: center; gap: 8px; }
+#findToggle { display: grid; place-items: center; width: 40px; height: 40px; flex: none; }
+#findMenu { position: absolute; z-index: 3; right: 0; top: calc(100% + 5px); max-width: 100%; max-height: 48vh; overflow: auto; padding: 8px 12px; background: var(--card); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 8px 24px #0004; }
+#findMenu > div, #findTags:not(:empty) { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+#findMenu > div { padding: 5px 0; }
+#findMenu span { flex: 1; min-width: 70px; color: var(--muted); font-size: 13px; }
+#findTags:not(:empty) { padding: 8px 16px 0; }
+#findTags button, #findMenu button { font-size: 12px; padding: 4px 8px; }
+#findTags button, #findMenu button[aria-pressed=true], #findToggle[aria-expanded=true] { border-color: var(--busy); background: color-mix(in srgb,var(--busy) 15%,transparent); }
+#findText { flex: 1; min-width: 0; margin: 0; padding: 11px 12px; font-size: 16px; }
 #findScopes { padding: 10px 16px; overflow-x: auto; flex: none; border-bottom: 1px solid var(--line); }
 #findScopes button, #findClose { font-size: 12px; white-space: nowrap; padding: 4px 8px; }
 #findScopes button[aria-pressed=false] { background: transparent; border-color: transparent; color: var(--muted); }
@@ -1780,7 +1789,7 @@ dialog button:disabled, dialog button:disabled:hover { opacity: .5; cursor: defa
 .find-row > div { grid-column: 1 / -1; color: var(--muted); font-weight: normal; font-size: 13px; }
 #dFind small, .find-foot { color: var(--muted); font-size: 12px; font-weight: normal; }
 #dFind mark { background: color-mix(in srgb, #f8b840 32%, transparent); color: var(--fg); border-radius: 2px; }
-.find-foot { padding: 10px 18px; border-top: 1px solid var(--line); }
+.find-foot { white-space: pre-wrap; padding: 10px 18px; border-top: 1px solid var(--line); }
 #findDetail:not([hidden]) { display: flex; flex-direction: column; min-height: 0; }
 #findDetail > strong { padding: 0 20px 10px; overflow-wrap: anywhere; }
 .find-nav { padding: 10px 16px; flex-wrap: wrap; }
@@ -1794,4 +1803,3 @@ dialog button:disabled, dialog button:disabled:hover { opacity: .5; cursor: defa
   #findScopes { gap: 2px; }
   .find-line > button + button { font-size: 11px; padding: 4px; }
 }
-@media (max-width: 650px) { .find-hints { display: none; } }

@@ -1,23 +1,81 @@
-// PANE-11: the search window owns its query. Only "Filter board" writes to the board filter.
-const FIND = {scope: "all", rev: 0, selected: 0, timer: null, tasks: null, offset: 0};
+// PANE-11: search and its filters never write to the board filter.
+const FIND = {filters: {}, scope: "all", rev: 0, selected: 0, timer: null, tasks: null, offset: 0};
 const FIND_GROUPS = {all: "findAll", live: "sessions", tasks: "tasks", radar: "pane_radar", recaps: "pane_recaps", archived: "laneArch"};
-const findQuery = () => $("findText").value.trim();
-const findOperators = q => /(?:^|\s)(?:agent:(?:claude|codex)|from:(?:me|agent)|is:(?:archived|live))(?=\s|$)/i.test(q);
+const FIND_FILTERS = {
+  agent: ["findProvider", {claude: "Claude", codex: "Codex"}],
+  from: ["findAuthor", {me: "findMe", agent: "findAgent"}],
+  is: ["findState", {live: "findLive", archived: "laneArch"}]
+};
+const findQuery = () => [$("findText").value.trim(), ...Object.entries(FIND.filters).map(([k,v]) => k + ":" + v)].join(" ").trim();
+const findOperators = () => Object.keys(FIND.filters).length > 0;
+function findFilteredScope() {
+  const {scope, filters} = FIND;
+  return ["live", "archived"].includes(scope) && (!filters.is || scope === filters.is) ? scope : "all";
+}
+
+function findMenu(open) {
+  $("findMenu").hidden = !open;
+  $("findToggle").setAttribute("aria-expanded", open);
+  if (open) $("findMenu").querySelector("button").focus();
+}
+
+function findSet(key, value) {
+  if (FIND.filters[key] === value) delete FIND.filters[key];
+  else FIND.filters[key] = value;
+  findMenu(false);
+  findScope(findFilteredScope());
+  $("findText").focus();
+}
+
+function findControls() {
+  const menu = $("findMenu"), tags = $("findTags");
+  menu.replaceChildren(); tags.replaceChildren();
+  $("findToggle").setAttribute("aria-label", t("findFilters"));
+  for (const [key, [title, options]] of Object.entries(FIND_FILTERS)) {
+    const group = el("div", {role: "group", "aria-label": t(title)}, el("span", {text: t(title)}));
+    for (const [value, label] of Object.entries(options)) {
+      const active = FIND.filters[key] === value, text = t(label), onclick = () => findSet(key, value);
+      group.append(el("button", {text, "aria-pressed": active, onclick}));
+      if (active) tags.append(el("button", {text: text + " ×", "aria-label": t("findRemove", text), onclick}));
+    }
+    menu.append(group);
+  }
+}
+
+// Typed shortcuts and menu choices share the same removable filters.
+function findRead() {
+  const input = $("findText"), before = input.value;
+  const words = before.split(/\s+/);
+  const rest = words.filter(word => {
+    const [key, value, extra] = word.toLowerCase().split(":");
+    if (extra !== undefined || !Object.hasOwn(FIND_FILTERS, key) || !Object.hasOwn(FIND_FILTERS[key][1], value)) return true;
+    FIND.filters[key] = value;
+    return false;
+  });
+  if (rest.length === words.length) return false;
+  input.value = rest.join(" ").trim();
+  return true;
+}
 const findCurrent = rev => $("dFind").open && rev === FIND.rev;
 
 function openFind(scope = "all") {
+  FIND.filters = {}; findMenu(false);
   $("findText").value = scope === "all" ? $("q").value : "";
   $("dFind").showModal();
   $("findText").focus(); $("findText").select();
   findScope(scope);
 }
 function findScope(scope) {
+  if (!["all", "live", "archived"].includes(scope)) FIND.filters = {};
+  if (scope !== "all" && FIND.filters.is && FIND.filters.is !== scope) delete FIND.filters.is;
   FIND.scope = scope;
+  findControls();
   $("findScopes").replaceChildren(...Object.entries(FIND_GROUPS).map(([k, label]) =>
     el("button", {text: t(label), "aria-pressed": k === scope, onclick: () => { findScope(k); $("findText").focus(); }})));
   findStart();
 }
 function findStart(delay = 0) {
+  if (findRead()) return findScope(findFilteredScope());
   const rev = ++FIND.rev;
   clearTimeout(FIND.timer);
   FIND.selected = FIND.offset = 0;
@@ -26,16 +84,9 @@ function findStart(delay = 0) {
   if (!delay || rows.hidden) rows.replaceChildren();
   rows.inert = true;
   rows.hidden = false; $("findDetail").hidden = true;
-  $("findFilter").disabled = !findQuery() || findOperators(findQuery());
   $("findStatus").textContent = rows.childElementCount ? "" : t("loading");
   FIND.timer = setTimeout(() => findLoad(rev), delay);
 }
-function findBoardFilter() {
-  const q = findQuery();
-  $("dFind").close();
-  $("q").value = q; $("q").oninput(); $("q").focus();
-}
-
 // PANE-13: user content is always a text node, even when it contains markup.
 function markedText(value, q) {
   const node = el("span"), text = String(value || "");
@@ -132,7 +183,7 @@ function findExtra(q, tasks) {
 async function findLoad(rev) {
   const q = findQuery(), scope = FIND.scope, offset = FIND.offset;
   const history = ["all", "live", "archived"].includes(scope) ? api("/api/history", {q, scope, limit: 40, offset}).catch(() => ({failed: true})) : Promise.resolve({});
-  const needTasks = scope === "tasks" || (q && scope === "all" && !findOperators(q));
+  const needTasks = scope === "tasks" || (q && scope === "all" && !findOperators());
   if (needTasks && !FIND.tasks) {
     FIND.tasks = api("/api/tasks").catch(() => null);
   }
@@ -155,7 +206,7 @@ function renderFind(data, tasks, q, scope, offset) {
   $("findStatus").textContent = data.building ? t("findIndex") : failed ? t("findFailed") : "";
   const terms = data.query ?? q;
   const items = (data.items || []).map(x => findSession(x, terms));
-  if (!findOperators(q)) items.push(...findExtra(q, tasks));
+  if (!findOperators()) items.push(...findExtra(q, tasks));
   const groups = new Map();
   items.sort((a, b) => b.score - a.score);
   for (const item of items) {
@@ -202,8 +253,11 @@ function findSelect(index) {
 $("openFind").onclick = () => openFind();
 $("historyBtn").onclick = () => openFind("archived");
 $("findClose").onclick = () => $("dFind").close();
-$("findFilter").onclick = findBoardFilter;
-$("findText").oninput = () => findStart(160);
+$("findToggle").onclick = () => findMenu($("findMenu").hidden);
+$("dFind").addEventListener("click", ev => {
+  if (!ev.target.closest("#findToggle, #findMenu")) findMenu(false);
+});
+$("findText").oninput = ev => { if (!ev.isComposing) findStart(160); };
 $("findText").onkeydown = ev => {
   if (ev.isComposing || $("findRows").inert || !$("findDetail").hidden) return;
   if (["ArrowDown", "ArrowUp"].includes(ev.key)) {
@@ -211,7 +265,10 @@ $("findText").onkeydown = ev => {
   }
   if (ev.key === "Enter") { ev.preventDefault(); $("findRows").querySelector(".chosen")?.click(); }
 };
-$("dFind").oncancel = ev => { if (!$("findDetail").hidden) { ev.preventDefault(); findBack(); } };
+$("dFind").oncancel = ev => {
+  if (!$("findMenu").hidden) { ev.preventDefault(); findMenu(false); $("findToggle").focus(); }
+  else if (!$("findDetail").hidden) { ev.preventDefault(); findBack(); }
+};
 $("dFind").onclose = () => {
   FIND.rev++; clearTimeout(FIND.timer); FIND.tasks = null; FIND.loaded = undefined;
   $("findRows").replaceChildren(); $("findDetail").replaceChildren();
