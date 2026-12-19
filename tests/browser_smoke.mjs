@@ -82,6 +82,12 @@ try {
       $("historyBtn").click(); await wait(60);
       checks.push($("dFind").open, calls[0].scope === "archived");
       const input = $("findText");
+      const font = node => { const s = getComputedStyle(node); return [s.fontFamily, s.fontSize, s.fontWeight].join(); };
+      const picker = el("div", {class:"pk-row"}, el("span", {class:"pk-key"}));
+      document.body.append(picker);
+      checks.push(font(input) === font($("jKey")), font($("findTitle")) === font($("nSess").closest("h2")),
+        font(document.querySelector(".find-row strong")) === font(picker.firstChild));
+      picker.remove();
       const bounds = () => [$("dFind"), input, $("findToggle")].map(node => {
         const {x,y,width,height} = node.getBoundingClientRect();
         return [x,y,width,height].join();
