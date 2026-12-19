@@ -30,6 +30,16 @@ class MergeChecks(unittest.TestCase):
         cat, _ = turn.my_pr(self.pr(blockers=[{"kind": "checks", "text": "builds"}], reviewers=[("ann", "approved")], checks="pending"), "me")
         self.assertEqual(cat, "checks")
 
+    def test_my_part_then(self):
+        """PR-10: my pull request that waits for me marks what comes after my part (the reviewers' approval, checks)."""
+        from mycenter.rules import turn
+        pr = self.pr(reviewers=[("ann", "none"), ("bob", "none")]) | {"threads": [{"who": "ann", "mine": False, "bot": False}] * 7}
+        cat, rs = turn.my_pr(pr, "me")
+        self.assertEqual((cat, [(r["code"], bool(r.get("then"))) for r in rs]), ("me", [("threads", False), ("waiting", True)]))
+        cat, rs = turn.my_pr(self.pr(reviewers=[("ann", "none")]), "me")  # nothing of mine: it waits for them, no "then"
+        self.assertNotEqual(cat, "me")
+        self.assertFalse(any(r.get("then") for r in rs))
+
     def test_changes_at_head(self):  # PR-5: changes requested at the head wait for me; on an older commit they do not
         from mycenter.rules import turn
         cat, rs = turn.my_pr(self.pr(reviewers=[("ann", "changes")]), "me")

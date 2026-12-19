@@ -553,6 +553,14 @@ status checks.
   comment, a review "Comment", a comment on a line), its reason says "Commented, no review yet", not "Not looked yet".
   It still waits for my review (#315).
 
+### PR-10. My part first, what comes after it apart
+
+- Given my pull request that waits for me, its reasons that come after my part (checks that run, a merge check, the
+  reviewers' approval) are marked as coming then. Its row says them apart: "Your part: Unanswered threads: 7
+  (pgorbachev)" and "Then: a review from Philip, Muhammad, Adelline", so a list of reviewers is not read as whom it
+  waits for (#318).
+- Given only my part, or only what comes after it, the reasons are said as they are, with no "Your part" or "Then".
+
 ## Builds: what waits for me
 
 Applies to every CI the board reads: TeamCity, GitHub Actions, GitLab CI, Gitea Actions (Forgejo's too), Jenkins (Azure Pipelines when someone needs

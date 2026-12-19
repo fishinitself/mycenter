@@ -124,6 +124,13 @@ try {
       const after = txt(); closeChipMenu(); b.remove();
       return [before.some(x => /Old review/.test(x)), !!more && more.textContent === t("rsEarlier", o.m.sessions.filter(s => !s.live).length), after.some(x => x === "↻ Old review")].join(); })()`, "earlier sessions");
   if (fold !== "false,true,true") errors.push("earlier sessions fold (RAD-11g): " + fold);
+  // PR-10: my pull request that waits for me says my part apart from what comes after it
+  const part = await ev(`(() => { const pr = {role: "author", category: "me", reasons: [{code: "threads", n: 7, who: ["pgorbachev"]},
+      {code: "merge_check", text: "x must approve", then: true}, {code: "waiting", who: ["Philip", "Adelline"], then: true}]};
+      const one = {...pr, reasons: [pr.reasons[0]]};
+      return [prRowReasons(pr).join(" | "), prRowReasons(one).join(" | ")].join(" ;; "); })()`, "your part");
+  if (part !== "Your part: Unanswered threads: 7 (pgorbachev) | Then: a review from Philip, Adelline ;; Unanswered threads: 7 (pgorbachev)")
+    errors.push("my part, then (PR-10): " + part);
   // CX-1: Codex turned off in Settings: its cards go
   await ev(`(async () => { await openSettings("sessions"); setP(SWORK, "codex.on", false); await saveSettings(); if ($("dSettings").open) await saveSettings(); })()`, "codex off");
   let off = "x";
@@ -138,5 +145,5 @@ try {
   await sleep(500);
   rmSync(home, {recursive: true, force: true});
 }
-console.log(errors.length ? "the demo board: " + errors.length + " error(s)\n" + errors.join("\n") + (errors.length ? "\n--- demo log ---\n" + serverLog.slice(-3000) : "") : "the demo board (hand over; waiting tails; earlier sessions; Codex: cards, menu, rename, ask, off): no errors");
+console.log(errors.length ? "the demo board: " + errors.length + " error(s)\n" + errors.join("\n") + (errors.length ? "\n--- demo log ---\n" + serverLog.slice(-3000) : "") : "the demo board (hand over; waiting tails; your part; earlier sessions; Codex: cards, menu, rename, ask, off): no errors");
 process.exit(errors.length ? 1 : code);

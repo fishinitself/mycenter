@@ -175,6 +175,10 @@ def my_pr(pr, me):
         if approved:
             reasons["review"].append({"code": "approved", "who": approved})
     cat = next((k for k in PR_ORDER if reasons[k]), "review")
+    if cat == "me":  # PR-10: what comes after my part (checks, the reviewers' approval) is marked "then"
+        for k in PR_ORDER[1:]:
+            for r in reasons[k]:
+                r["then"] = True
     return cat, [r for k in PR_ORDER for r in reasons[k]]
 
 
