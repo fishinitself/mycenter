@@ -1006,6 +1006,15 @@ CARD-38. **Session context** (#335, #336, #337). Claude and Codex use the same e
          after a new request. For work, approval, snooze, unknown status, missing or duplicate detail, show
          stable identity and agent. Never use tool calls, output records or thinking as detail. Keep time tied
          to the busy interval during work and to the later of status change and last reply otherwise.
+CARD-39. **Board layout** (#338, #340). Folded sessions share a surface with thin separators. In standard
+         density rows are 50 CSS pixels tall across themes. At least 14 fit at 1920 × 1080 with the default panels.
+         Align status and elapsed time in separate columns, stacked on narrow rows. Long titles and missing times
+         do not change row height. Preserve optional project colors, the front-session mark, menus and expansion.
+         Suppress duplicate name and goal lines differing only by case or trailing punctuation.
+CARD-40. **Attention filters** (#339). On the session board the waiting, working, idle and snoozed counts
+         narrow only this view. Exclude snoozed from idle. Counts reflect the board query before the state filter.
+         Keep the active filter available at zero. Pressing it again or leaving the board restores the full selection.
+         Switching states preserves session order. Your Turn, the waiting menu, Radar and search stay independent.
 CARD-1. A folded card answers two questions: does the session need me, and what is it about. It holds the head (one
         line), "You" (one line), "Now" (the room left) and the summary line (one line), each cut to its lines;
         everything else is in the open card. All folded cards of a view are one height, whatever they hold.
@@ -1099,7 +1108,7 @@ CARD-15. A card's menu holds what the user does often, in three groups. The agen
          close. The properties window keeps the rest: the model, the effort, compact, the queue, the details. It has no
          head: it is opened from the card that names the session.
 CARD-16. One button folds every open card.
-CARD-33. The count of the sessions that wait for me opens a short list of them, in the cards' order, each with what it
+CARD-33. The waiting count (its arrow in the session board) opens a list in the cards' order, each with what it
          waits for (its recap's next step, else its question): a decision can be taken from there without finding the
          card on the page (it may be out of sight); a click goes to the session.
 CARD-35. A narrow card (360px or less) puts its state under its name, so neither cuts the other (#95).

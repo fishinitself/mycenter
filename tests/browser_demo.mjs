@@ -71,6 +71,19 @@ try {
   // CX-2, CX-5, DEMO-13: the scenario's two Codex threads are cards: the app's, one done, one working
   const want = `${FLAKY}|app|idle|Flaky checkout test ; ${HTTP}|app|busy|Upgrade the HTTP client`;
   if (cards !== want) errors.push("codex cards (CX-2): " + cards);
+  // CARD-40: a real Enter toggles the filter. Space on the same focused control restores every row.
+  await ev('document.querySelector("#sessCounts [data-lane=busy]").focus()', "focus working count");
+  for (const [key, code, num, active] of [["Enter", "Enter", 13, true], [" ", "Space", 32, false]]) {
+    for (const type of ["keyDown", "keyUp"])
+      await cmd("Input.dispatchKeyEvent", {type, key, code, windowsVirtualKeyCode: num,
+        ...(type === "keyDown" ? {text: key === "Enter" ? "\r" : " "} : {})});
+    const result = await ev(`(() => {
+      const current = document.activeElement, cards = [...document.querySelectorAll("#lSess .v-board")];
+      return current.dataset.lane === "busy" && current.getAttribute("aria-pressed") === "${active}" &&
+        cards.length > 0 && (${active} ? cards.every(c => c.classList.contains("lane-busy")) : cards.length === LAST.live.length);
+    })()`, "keyboard filter " + code);
+    if (!result) errors.push("board filter by " + code);
+  }
   // PANE-12, PANE-13: real files, endpoint, rendered excerpts and passage for both providers.
   const historyView = await ev(`(async () => {
     const wait = () => new Promise(r => setTimeout(r, 100)), names = [];

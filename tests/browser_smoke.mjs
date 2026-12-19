@@ -759,6 +759,67 @@ try {
     } finally { OPEN.delete("board-test"); box.replaceChildren(...keep); if (size !== LIST_SIZE) zoomView(-1); setView(prev); }
   })()`, "session board");
   if (boardRows !== "") errors.push("session board (CARD-37): " + boardRows);
+  // CARD-39, CARD-40: real rendering with simulated mixed workloads, no issue links or generated summaries.
+  await cmd("Emulation.setDeviceMetricsOverride", {width: 1920, height: 960, deviceScaleFactor: 1, mobile: false});
+  const boardChecks = await ev(`(() => {
+    const saved = LAST, prev = VIEW, theme = document.documentElement.dataset.theme || "system";
+    const box = $("lSess"), bad = [], rows = () => [...box.querySelectorAll(".v-board")];
+    const ids = () => rows().map(r => r.dataset.sid).join();
+    const button = k => $("sessCounts").querySelector('[data-lane="' + k + '"]');
+    const check = (v, msg) => { if (!v) bad.push(msg); };
+    const sessions = Array.from({length: 40}, (_, i) => ({
+      entry: {id:"load-" + i}, came: i + 1, agent: i % 2 ? "codex" : "claude",
+      name: i % 2 ? "Session " + i : "", focus: i === 1 ? "Session: 1" : "Длинное название Long goal ".repeat(5),
+      status_since: i % 4 ? Date.now()/1000 - 200 : 0,
+      lane: ["me","busy","done","done"][i % 4],
+      label: {code: ["permission","working","ready","question"][i % 4], snoozed: i % 4 === 3}
+    }));
+    const draw = n => { LAST = {...saved, recaps: [], live: sessions.slice(0,n)}; refresh.local = true; refresh(); };
+    try {
+      setView("board");
+      for (const n of [1,4,10,14,20,40]) {
+        draw(n);
+        const cards = rows(), a = cards[0].getBoundingClientRect();
+        check(cards.length === n, "count " + n);
+        check(cards.every(r => r.offsetHeight === 50 && r.scrollWidth <= r.clientWidth + 1), "size " + n);
+        check(cards.every((r,i) => Math.abs(r.getBoundingClientRect().top - a.top - i*50) < 1), "alignment " + n);
+        if (n === 14) check(cards.at(-1).getBoundingClientRect().bottom <= innerHeight, "14 rows");
+      }
+      check(rows()[1].querySelector(".board-identity").textContent === "Codex", "duplicate name");
+      const original = ids();
+      for (const th of THEMES) {
+        applyTheme(th);
+        check(rows().every(r => r.offsetHeight === 50), th + " height");
+      }
+      applyTheme(theme);
+      const first = rows()[0], status = first.querySelector(".board-status");
+      first.style.width = "280px";
+      check(first.querySelector(".board-goal").getBoundingClientRect().right <= status.getBoundingClientRect().left, "narrow");
+      first.style.width = "";
+      button("busy").focus(); button("busy").click();
+      check(rows().length === 10 && rows().every(r => r.classList.contains("lane-busy")), "working only");
+      check(document.activeElement === button("busy") && button("busy").getAttribute("aria-pressed") === "true", "focus");
+      check(WAITING.length === 10 && !$("q").value, "independent panels");
+      button("busy").click();
+      check(ids() === original, "original order");
+      button("done").click(); check(rows().length === 10, "idle excludes snoozed");
+      button("snoozed").click(); check(rows().length === 10 && rows()[0].dataset.sid === "load-3", "snoozed");
+      button("me").click(); check(rows().length === 10, "needs me");
+      $("sessCounts").querySelector(".wait-list").click();
+      check(!!document.querySelector(".wm-menu"), "waiting menu"); closeChipMenu();
+      sessions[0].lane = "busy"; sessions[0].label = {code:"working"};
+      draw(1);
+      check(!rows().length && !button("me").disabled, "empty filter");
+      button("me").click(); check(ids() === "load-0", "clear empty");
+      draw(40); check(ids() === original, "state change kept order");
+      button("busy").click(); setView("big"); check(!BOARD_FILTER, "clear on view change");
+    } finally {
+      LAST = saved; applyTheme(theme); setView(prev);
+    }
+    return bad.join(", ");
+  })()`, "board workloads");
+  if (boardChecks !== "") errors.push("board workloads: " + boardChecks);
+  await cmd("Emulation.setDeviceMetricsOverride", {width: 1400, height: 900, deviceScaleFactor: 1, mobile: false});
   // CARD-1..CARD-4: a folded card holds the head (with the alerts as marks), "You" in one line, "Now" in the view's
   // lines (busy: the tool and what it runs on) and the summary line when it has roots (none here: CARD-9), nothing else;
   // the list row has no text (CARD-2)

@@ -369,16 +369,19 @@ function recapBlock(s, rc, taskOnly) {
 // CARD-37: a stable identity underneath the current goal. The session's turn wins over a tool.
 function boardRow(s, name, agent, color, isFront, t0) {
   const label = s.label || {}, goal = s.focus || name;
-  const state = label.snoozed ? t("snoozed") : s.lane === "busy" ? t("act_" + (s.activity || "busy")) :
+  const state = s.via ? t("act_question") : label.snoozed ? t("snoozed") : s.lane === "busy" ? t("act_" + (s.activity || "busy")) :
     s.lane === "done" ? t("act_done") : ["question", "permission"].includes(label.code) ? t("act_" + label.code) : labelText(label);
-  const detail = s.focus_detail;
-  const identity = detail && detail !== name && detail !== goal ? detail : goal === name ? agent : name + " · " + agent;
+  // A linked object may have changed an idle session into a wait on the page.
+  const detail = s.via ? label.arg : s.focus_detail;
+  const key = text => text.toLowerCase().replace(/[:.]+(?=\s|$)/g, "").trim();
+  const identity = detail && key(detail) !== key(goal) && key(detail) !== key(name) ? detail :
+    key(goal) === key(name) ? agent : name + " · " + agent;
   const row = el("div", {class: "board-row"}, togMark(s.entry.id, false),
     el("strong", {class: "board-goal", text: goal, title: goal}),
     el("span", {class: "board-status", text: (s.lane === "me" ? "● " : "") + state, title: state}),
     el("span", {class: "board-identity", text: identity, title: identity}),
     t0 > 0 ? since(t0) : null);
-  return sessCard(s, [row], color, isFront, "v-board");
+  return sessCard(s, [row], color === "var(--line)" ? "transparent" : color, isFront, "v-board");
 }
 
 function liveCard(s) {
