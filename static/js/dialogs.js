@@ -321,7 +321,8 @@ function powerOn() { api("/api/power_on", {}).then(r => { toast(t("powerOnDone",
 function powerGroups(live) {
   const name = s => s.name || s.entry.title || s.entry.ai_title || s.entry.id.slice(0, 8);
   const g = {now: [], wait: [], app: [], stay: []};  // S-20: one in the Claude app leaves the board, the app keeps it
-  for (const s of live) (!s.tty && s.host !== "app" ? g.stay : s.lane === "busy" || queued(s).length ? g.wait : !s.tty ? g.app : g.now).push(name(s));
+  // AG-3: the server's answer (power), the one the power switch closes by: a Codex session stays (CX-21)
+  for (const s of live) (!s.power ? g.stay : s.lane === "busy" || queued(s).length ? g.wait : s.power === "leave" ? g.app : g.now).push(name(s));
   return g;
 }
 function powerAsk(live) {

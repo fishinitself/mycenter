@@ -836,6 +836,12 @@ AG-2. Three things are kept apart: the agent that does the work (Claude, Codex),
 AG-3. What the board offers for a session depends on its agent and its host: focus, new, resume, fork, send a text,
       send it for the end of the turn, close, take off the board, rename, color, compact, model. A provider says which
       of these a host allows; one it does not allow is not offered, and an agent that can do more keeps it.
+AG-3a. **The page asks the server, not the tab** (#329). What the page offers for a live session (the card's menu, the
+       properties window, Close all's dialog) comes from the server's answers: the session's `caps`, and what the
+       power switch does with it (`power`: close its tab, take it off the board, or leave it). The page never decides
+       it from the session's tab or host itself, so Close all's dialog says what the power switch then does: a Codex
+       session in a terminal stays (CX-7). Its tab and host still say how to reach it (a tab, its app's link) and
+       where it runs (the app's mark).
 AG-4. Nothing outside the layer and the sessions' own code calls an agent's own mechanics (its session registry, its
       launch and resume, its queue, its desktop app's store, its command line for the helper): a new agent is one more
       provider, not changes all over the board.
@@ -1748,4 +1754,4 @@ G1–G40, G42 (the security rules, epic #207) and G45 (a source's text in the ne
 | G46 | CX-2, CX-22 | Codex's live statuses (its daemon's `active` with waiting for an approval or an answer) are tested only against a stand-in: the contract test runs without a daemon (it never starts one), and nothing records the daemon's answers |
 | G47 | CX-12, CX-22 | The board's plugin inside a real Codex: its hooks, their trust after a plugin update, and its MCP server under Codex's shared app-server are tested against stand-ins only; open until checked in a real Codex with the plugin installed |
 | G48 | AG-6, CX-9 | Codex sessions in iTerm2, Terminal and tmux are tested up to the driver's call (the command line it gets), not in a real terminal |
-| G44 | AG-1, AG-3 | The agent layer (#261): the page still decides its menus by `tty` and `host`; it moves onto the sessions' `caps` when a second agent comes (#247). Outside the history viewer (PANE-12), the resumable archive and the transcript index are Claude's: a closed session goes to the default agent; each provider gets its own index then. |
+| G44 | AG-1, AG-3 | The page offers actions based on the server's answers (AG-3a, #329). Search indexes both agents' conversations (PANE-12). Only the Claude archive supports resuming sessions. Closed Codex sessions remain read-only (CX-7). |
