@@ -9,6 +9,7 @@ import functools, json, os, re, threading, time
 
 from mycenter import agents
 from mycenter.agents import textgate
+from mycenter.rules.attention import epoch
 from mycenter.services import modelgate
 from mycenter.sessions import tails
 from mycenter.settings import config, i18n
@@ -91,7 +92,9 @@ def note(live, index):
                 path = ag.transcript(s, index)
                 if path:
                     name = s.get("name") or e.get("title") or e.get("ai_title") or ""
-                    _pending[sid] = {"sig": sig, "path": path, "first": e.get("first_prompt") or "", "name": name, "agent": ag.name}
+                    _pending[sid] = {"sig": sig, "path": path, "first": e.get("first_prompt") or "",
+                                     "name": name, "agent": ag.name, "subject_ts": e.get("subject_ts"),
+                                     "prompt_ts": e.get("last_prompt_ts")}
                     woke = True
     if woke:
         _wake.set()
@@ -107,7 +110,9 @@ def prompt(batch, lang):
         first = re.sub(r"\s+", " ", a["first"])[:600]
         parts.append(f"=== Session {i}\nIts first prompt: {first}\n{was}The end of its conversation:\n{a['text']}")
     return ("Below are coding sessions of a person, the user, with an AI assistant. For each, write a recap in three short "
-            f"lines, in {lang}: \"task\" — what the session works on (a few words, name the issue or PR if there is one); "
+            f"lines, in {lang}: \"task\" — the current subject (include an issue or PR only when relevant). "
+            "Keep the subject across choices and confirmations. Replace it when the user changes topics. "
+            "Never use attachment headers or a short answer as the subject. "
             "\"done\" — what the session did since its last recap (lately, when it has none), work it is still at too, "
             "as begun, not as done; when nothing at all was done since, the last recap's done, word for word; \"next\" — what is left, or what the session waits for from the user. Each line "
             "at most 15 words, plain words, no lists. And \"waits\": whom the session waits for now — \"user\" when it asks the "
@@ -185,7 +190,8 @@ def _recap(todo, model, ask=None, purpose="recaps"):
             if r["waits"] == "other":  # REC-6a: a person or something that runs, and which
                 r["on"] = x.get("on") if x.get("on") in ("person", "build") else ""
                 r["who"] = re.sub(r"\s+", " ", x["who"]).strip()[:40] if isinstance(x.get("who"), str) else ""
-            _cache[sid] = {"sig": a["sig"], "at": now, **r}
+            _cache[sid] = {"sig": a["sig"], "at": now, "subject_ts": a.get("subject_ts"),
+                           "prompt_ts": a.get("prompt_ts"), **r}
             _add({"sid": sid, "name": a.get("name") or "", "at": now, **r})
             n += 1
         _state["error"] = ""
@@ -259,13 +265,39 @@ def waiting(sid):
         return {"on": c.get("on") or "", "who": c.get("who") or ""} if c and c.get("waits") == "other" and sid in _live_sig else None
 
 
+def _same_subject(e, c):
+    if not e.get("subject_ts"):
+        return False
+    if "subject_ts" in c:
+        return c["subject_ts"] == e["subject_ts"]
+    # Older caches only date the assistant reply. It must fall within the current topic.
+    start = epoch(e["subject_ts"])
+    reply = epoch((c.get("sig") or "").partition("|")[0])
+    end = epoch(e.get("last_text_ts"))
+    return bool(start and reply and end and start <= reply <= end)
+
+
 def current_recaps(live):
-    """CARD-37: a late answer for a previous request must not become the new headline."""
+    """CARD-38: a topic can span turns. A result belongs to one turn only."""
     if not settings()[0]:
         return {}
+    out = {}
     with _lock:
-        return {s["entry"]["id"]: {"task": c.get("task", ""), "done": c.get("done", "")} for s in live
-                if (c := _cache.get(s["entry"]["id"])) and c.get("sig") == sig_of(s["entry"])}
+        for s in live:
+            e = s["entry"]
+            c = _cache.get(e["id"])
+            if not c:
+                continue
+            current = c.get("sig") == sig_of(e)
+            if c.get("prompt_ts"):
+                current = current and c["prompt_ts"] == e.get("last_prompt_ts")
+            elif current:
+                prompt, reply = epoch(e.get("last_prompt_ts")), epoch(e.get("last_text_ts"))
+                if prompt and reply and prompt > reply:
+                    current = False
+            if current or _same_subject(e, c):
+                out[e["id"]] = {"task": c.get("task", ""), "done": c.get("done", "") if current else ""}
+    return out
 
 
 def recap_at(sid):

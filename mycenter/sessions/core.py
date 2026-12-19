@@ -27,7 +27,7 @@ def key_re():
 def index_version():
     """The index is rebuilt when the extraction rules change (version bump or the config they depend on)."""
     c = config()
-    return json.dumps([14, issuekeys.effective_prefixes(), sorted(issuekeys.ignored()), (cfgmod.source("bitbucket", c) or {}).get("url"), [tc.get("url") for tc in cfgmod.sources("teamcity", c)]])
+    return json.dumps([15, issuekeys.effective_prefixes(), sorted(issuekeys.ignored()), (cfgmod.source("bitbucket", c) or {}).get("url"), [tc.get("url") for tc in cfgmod.sources("teamcity", c)]])
 
 
 TURNS, TURN_HEAD, TURN_TAIL = 16, 300, 300  # CARD-34: the dialogue's tail on a card: its last lines, each cut short
@@ -105,13 +105,13 @@ class Entry:
               "first_prompt", "last_prompt", "last_text", "last_text_ts", "away", "away_ts",
               "pending_tool", "last_ts", "started_ts", "keys", "prs", "tc", "search", "n_prompts",
               "model", "effort", "perm_mode", "ctx", "version", "pr_links", "first_cmd", "wrote", "pending_input",
-              "last_prompt_ts", "turns", "agent", "subject", "subject_at", "visible_reply")
+              "last_prompt_ts", "turns", "agent", "subject", "subject_at", "subject_ts", "visible_reply")
     # the fields, for the type checker (__init__ sets them in a loop)
     id: Any; path: Any; offset: Any; size: Any; mtime: Any; cwd: Any; branch: Any; title: Any; ai_title: Any; color: Any
     first_prompt: Any; last_prompt: Any; last_text: Any; last_text_ts: Any; away: Any; away_ts: Any; pending_tool: Any
     last_ts: Any; started_ts: Any; keys: Any; prs: Any; tc: Any; search: Any; n_prompts: Any; model: Any; effort: Any
     perm_mode: Any; ctx: Any; version: Any; pr_links: Any; first_cmd: Any; wrote: Any; pending_input: Any; last_prompt_ts: Any
-    turns: Any; subject: Any; subject_at: Any; visible_reply: Any
+    turns: Any; subject: Any; subject_at: Any; subject_ts: Any; visible_reply: Any
     agent: Any  # None for the default agent's transcripts, else its name (AG-1)
 
     def __init__(self, **kw):
@@ -128,12 +128,13 @@ class Entry:
         self.n_prompts = self.n_prompts or 0
         self.turns = self.turns or []  # CARD-34: the dialogue's tail, [{who: you|claude, text, ts}], oldest first
 
-    def record_prompt(self, text, ts):
+    def record_prompt(self, text, ts, limit=None):
         self.n_prompts += 1
-        self.last_prompt, self.last_prompt_ts = text, ts
+        self.last_prompt, self.last_prompt_ts = text[:limit], ts
         self.visible_reply = False
         if not focus.follows(text):
-            self.subject, self.subject_at = focus.plain(text), self.n_prompts
+            self.subject = focus.plain(focus.request_text(text))
+            self.subject_at, self.subject_ts = self.n_prompts, ts
 
     def _turn(self, who, text, ts):
         """CARD-34: one line of the dialogue; each of Claude's words in a turn is a line of its own (a live feed of the
@@ -231,7 +232,7 @@ class Entry:
             elif _is_human(rec):
                 txt = _text_of(c).strip()
                 self.first_prompt = self.first_prompt or txt[:500]
-                self.record_prompt(txt[:500], rec.get("timestamp"))
+                self.record_prompt(txt, rec.get("timestamp"), limit=500)
                 self._turn("you", txt, rec.get("timestamp"))
                 self.pending_tool = self.pending_input = None
                 self._add_keys(txt, rx)

@@ -29,6 +29,84 @@ class BoardContext(unittest.TestCase):
         focus.headlines([row], {})
         return row
 
+    def test_choice_is_not_a_title(self):
+        for agent in ("claude", "codex"):
+            e = core.Entry(id=agent)
+            self.feed(e, agent, "Почему в TEST кончается диск?")
+            focus.set_goal(e.to_dict(), "Диагностика диска в TEST")
+            self.feed(e, agent, "1. Add space. 2. Add logging. Which one?", "assistant")
+            for answer in ("1 не вариант", "да", "2", "да давай", "второй вариант", "option 1", "нет, второй"):
+                self.feed(e, agent, answer)
+                self.assertEqual(self.row(e)["focus"], "Диагностика диска в TEST", answer)
+            focus.headlines([], {})
+            self.assertEqual(self.row(e)["focus"], "Почему в TEST кончается диск?")
+            for topic in ("1 не вариант, проверь сборку клиента", "2 ошибки при входе", "Что такое 1 не вариант?",
+                          "нет, займись документацией", "PR #304", "#12", "2026"):
+                self.feed(e, agent, topic)
+                self.assertEqual(self.row(e)["focus"], topic)
+
+    def test_attachment_envelope(self):
+        prefix = "# Files mentioned by the user:\n" + "## screenshot: /tmp/file.png\n" * 30 + "## My request:\n"
+        image = '\n<image name="screen" path="/tmp/file.png"></image>'
+        for agent in ("claude", "codex"):
+            e = core.Entry(id=agent)
+            self.feed(e, agent, prefix + "Поправь шрифт" + image)
+            self.assertEqual(self.row(e)["focus"], "Поправь шрифт")
+            self.assertTrue(e.last_prompt.startswith("# Files"))
+            focus.set_goal(e.to_dict(), "Шрифт")
+            for follow in ("", "1 не вариант", "да"):
+                self.feed(e, agent, prefix + follow + image)
+                self.assertEqual(self.row(e)["focus"], "Шрифт")
+            self.feed(e, agent, prefix + "Проверь поиск" + image)
+            self.assertEqual(self.row(e)["focus"], "Проверь поиск")
+            self.feed(e, agent, "Документ с заголовком ## My request: внутри")
+            self.assertEqual(self.row(e)["focus"], "Документ с заголовком ## My request: внутри")
+
+    def test_unusable_titles(self):
+        e = core.Entry(id="blank")
+        e.record_prompt("Review search", None)
+        for text in ("1 не вариант", "Files mentioned by the user: /tmp/file.png", "# Files mentioned by the user:"):
+            self.assertFalse(focus.set_goal(e.to_dict(), text))
+            row = {"entry": e.to_dict(), "name": text}
+            focus.headlines([row], {"blank": {"task": text}})
+            self.assertEqual((row["focus"], row["board_name"]), ("Review search", ""))
+
+    def test_repeated_confirmation_with_identical_signature(self):
+        from mycenter.board import recaps
+        e = core.Entry(id="repeat")
+        e.record_prompt("Investigate disk", "2026-01-01T10:00:00Z")
+        e.record_prompt("да", "2026-01-01T10:01:00Z")
+        e.last_text_ts = "2026-01-01T10:02:00Z"
+        cache = {"repeat": {"task": "Disk", "done": "Checked", "sig": recaps.sig_of(e.to_dict()),
+                            "subject_ts": e.subject_ts, "prompt_ts": e.last_prompt_ts}}
+        with mock.patch.dict(recaps._cache, cache), mock.patch.object(recaps, "settings", return_value=(True, "")):
+            e.record_prompt("да", "2026-01-01T10:03:00Z")
+            self.assertEqual(recaps.current_recaps([self.row(e)]), {"repeat": {"task": "Disk", "done": ""}})
+            e.record_prompt("Check tests", "2026-01-01T10:04:00Z")
+            e.record_prompt("да", "2026-01-01T10:05:00Z")
+            self.assertEqual(recaps.current_recaps([self.row(e)]), {})
+
+    def test_topic_and_result_expire_separately(self):
+        from mycenter.board import recaps
+        e = core.Entry(id="test")
+        e.record_prompt("Investigate disk space", "2026-01-01T10:00:00Z")
+        e.last_text_ts = "2026-01-01T10:01:00Z"
+        cache = {"test": {"task": "Disk exhaustion in TEST", "done": "Old result", "sig": recaps.sig_of(e.to_dict())}}
+        def draw():
+            row = {"entry": e.to_dict(), "lane": "done", "label": {"code": "ready"}}
+            focus.headlines([row], recaps.current_recaps([row]))
+            return row["focus"], row["focus_detail"]
+        with mock.patch.dict(recaps._cache, cache), mock.patch.object(recaps, "settings", return_value=(True, "")):
+            e.record_prompt("1 не вариант", "2026-01-01T10:02:00Z")
+            e.record_prompt("да", "2026-01-01T10:03:00Z")
+            e.visible_reply, e.last_text = True, "New reply"
+            self.assertEqual(draw(), ("Disk exhaustion in TEST", "New reply"))
+            with mock.patch.object(recaps, "settings", return_value=(False, "")):
+                self.assertEqual(draw()[0], "Investigate disk space")
+            e.record_prompt("Review auth", "2026-01-01T10:04:00Z")
+            e.record_prompt("да", "2026-01-01T10:05:00Z")
+            self.assertEqual(draw(), ("Review auth", ""))
+
     def test_followups_across_refreshes_and_restart(self):
         for agent in ("claude", "codex"):
             with self.subTest(agent=agent):

@@ -391,7 +391,7 @@ function liveCard(s) {
   const away = e.away && tsSec(e.away_ts) >= tsSec(e.last_text_ts) - 600 ? e.away : null;
   const name = s.name || e.title || e.ai_title || t("noName");
   const isFront = s.tty && s.tty === FRONT.tty;  // the tab that is current in iTerm2
-  if (!open && VIEW === "board") return boardRow(s, name, agent, color, isFront, t0);
+  if (!open && VIEW === "board") return boardRow(s, (s.board_name ?? name) || t("noName"), agent, color, isFront, t0);
   const top = el("div", {class: "top"}, togMark(e.id, open),
     s.lane === "me" ? el("span", {class: "dot"}) : el("span", {class: "dot-sp"}),  // a list's names line up with or without the dot
     nameEl(name.replace(/^MY CENTER:\s*/, ""), e.ai_title && e.ai_title !== name ? e.ai_title : name),

@@ -7,13 +7,39 @@ _lock = threading.Lock()
 _goals: dict = {}
 # Match only a whole, object-free instruction. "Run the release build" is a new subject.
 _FOLLOW = re.compile(
-    r"(?:(?:давай|да,?) )?(?:да|давай|ок|дальше|продолжай|сделай|делай|запусти|интегрируй|обнови|мерж|мержи|вливай|"
-    r"yes|ok(?:ay)?|continue|go on|keep going|go ahead|do it|run it|integrate it|merge(?: it)?|"
+    r"(?:(?:давай|да,?) )?(?:да|давай|нет|ок|дальше|оба|оба варианта|не вариант|не подходит|почему[?]?|продолжай|сделай|делай|запусти|интегрируй|обнови|мерж|мержи|вливай|"
+    r"yes|no|both|neither|ok(?:ay)?|continue|go on|keep going|go ahead|do it|run it|integrate it|merge(?: it)?|"
     r"ya|lanjut|jalankan|gabungkan|ναι|συνέχισε|τρέξε το)[.! ]*", re.I)
 
 
+# A choice can stand alone. Any extra subject ("2 failing tests") starts a fresh request.
+_CHOICE = re.compile(
+    r"(?:(?:нет|да|давай|выбираю|берём|берем|выбери|тогда)[, ]+)?"
+    r"(?:(?:(?:вариант|пункт|option|choice|pilihan|επιλογή) )?(?:№ ?)?[1-9]\d?|"
+    r"(?:первый|второй|третий|четв[её]ртый|последний)(?: вариант)?|"
+    r"(?:the )?(?:first|second|third)(?: one| option)?|это)"
+    r"(?: (?:не вариант|не подходит|отпадает|подходит|не годится|не надо|ок|is not an option))?[.! ]*", re.I)
+_FILES = re.compile(r"^(?:# )?Files mentioned by the user:")
+_REQUEST = re.compile(r"^## My request(?: for Codex)?:[ \t]*", re.M)
+
+
+def request_text(text):
+    """Extract the author's words for display. Keep the transcript and its search text intact."""
+    text = (text or "").strip()
+    if _FILES.match(text):
+        marker = _REQUEST.search(text)
+        if not marker:  # an attachment with no request, or a clipped legacy header
+            return ""
+        text = text[marker.end():].strip()
+        text = re.split(r"(?:^|\n)\s*<image(?:\s|>)", text, maxsplit=1)[0].strip()
+    return text
+
+
 def follows(text):
-    return bool(_FOLLOW.fullmatch(" ".join((text or "").split())))
+    words = " ".join(request_text(text).split())
+    if not words:
+        return bool(text)
+    return bool(_FOLLOW.fullmatch(words) or _CHOICE.fullmatch(words))
 
 
 def plain(text, limit=100):
@@ -25,12 +51,12 @@ def plain(text, limit=100):
 
 def subject(entry):
     prompt = entry.get("last_prompt") or ""
+    if entry.get("subject") and not follows(entry["subject"]):
+        return request_text(entry["subject"])
     if prompt and not follows(prompt):
-        return plain(prompt)
-    if entry.get("subject"):
-        return entry["subject"]
+        return plain(request_text(prompt))
     # Older cached entries have only the short dialogue tail.
-    return next((plain(t["text"]) for t in reversed(entry.get("turns") or [])
+    return next((plain(request_text(t["text"])) for t in reversed(entry.get("turns") or [])
                  if t.get("who") == "you" and t.get("text") and not follows(t["text"])), "")
 
 
@@ -59,8 +85,8 @@ def _request(entry):
 
 
 def set_goal(entry, value):
-    goal = " ".join(value.split()) if isinstance(value, str) else ""
-    if not 1 <= len(goal) <= 60:
+    goal = " ".join(request_text(value).split()) if isinstance(value, str) else ""
+    if not 1 <= len(goal) <= 60 or follows(goal):
         return False
     with _lock:
         _goals[entry["id"]] = (_request(entry), goal)
@@ -87,14 +113,21 @@ def headlines(live, recaps):
                 previous, now = old[2] or 0, request[2] or 0
                 # A skipped refresh can span several follow-ups or a whole change of subject.
                 anchor = e.get("subject_at")
-                if follows(e.get("last_prompt")) and now > previous and (
-                        now == previous + 1 or (anchor is not None and anchor <= previous)):
+                continued = (anchor <= previous if anchor is not None else
+                             now == previous + 1 and follows(e.get("last_prompt")))
+                if now > previous and continued:
                     _goals[sid] = (request, goal)
                 else:
                     del _goals[sid]
                     goal = ""
             recap = recaps.get(sid) or {}
-            s["focus"] = plain(goal or recap.get("task") or subject(e))
+            task = recap.get("task") or ""
+            if follows(task) or _FILES.match(task):
+                task = ""
+            s["focus"] = plain(goal or task or subject(e))
+            name = s.get("name") or e.get("title") or e.get("ai_title")
+            if name and (_FILES.match(name) or follows(name)):
+                s["board_name"] = "" if follows(name) else plain(request_text(name))
             s["focus_detail"] = detail(s, s["focus"], recap)
 
 

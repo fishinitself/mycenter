@@ -92,13 +92,13 @@ def earlier_subject(path, offset):
                             and payload.get("role") == "user"):
                         text = user_text(payload)
                         if text and not focus.follows(text):
-                            return focus.plain(text)
+                            return focus.plain(focus.request_text(text)), record.get("timestamp")
                 except (ValueError, TypeError, AttributeError):
                     continue
             if not start:
                 break
             end = start
-    return ""
+    return "", None
 
 
 class Log:
@@ -145,7 +145,7 @@ class Log:
                 self._feed(e, line, rx)
             e.offset += end + 1
         if tail_start and not e.subject:
-            e.subject = earlier_subject(path, tail_start)
+            e.subject, e.subject_ts = earlier_subject(path, tail_start)
             e.subject_at = 0 if e.subject else None
         e.size, e.mtime = st.st_size, st.st_mtime
         with self.lock:
