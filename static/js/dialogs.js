@@ -262,9 +262,9 @@ $("q").onkeydown = ev => {
     if (one) { goTo(one); setTimeout(searchDone); } else if (task) task.click();  // a card's click opens its menu: Enter goes there
   }
 };
-document.addEventListener("keydown", ev => {  // "/" jumps to the search, as on GitHub; 1 2 3 4 switch the view, − + its size (PANE-8), \\ the right column
+document.addEventListener("keydown", ev => {  // "/" jumps to the search, as on GitHub; 1 2 3 4 5 switch the view, − + its size (PANE-8), \\ the right column
   const free = !ev.target.closest("input,textarea,select,[contenteditable]") && !document.querySelector("dialog[open]") && !ev.metaKey && !ev.ctrlKey && !ev.altKey;
-  if (free && ["1", "2", "3", "4"].includes(ev.key)) { ev.preventDefault(); pickView(["mosaic", "list", "fit", "map"][+ev.key - 1]); return; }
+  if (free && ["1", "2", "3", "4", "5"].includes(ev.key)) { ev.preventDefault(); pickView(["mosaic", "list", "fit", "map", "board"][+ev.key - 1]); return; }
   if (free && ["-", "=", "+"].includes(ev.key)) { ev.preventDefault(); zoomView(ev.key === "-" ? -1 : 1); return; }
   if (free && ev.key === "\\") { ev.preventDefault(); setSide(document.documentElement.dataset.side === "off"); return; }
   if (ev.key === "/" && !ev.target.closest("input,textarea,select,[contenteditable]") && !document.querySelector("dialog[open]")) { ev.preventDefault(); $("q").focus(); $("q").select(); }

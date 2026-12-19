@@ -58,7 +58,7 @@ try {
   await cmd("Runtime.enable"); await cmd("Log.enable");
   await cmd("Emulation.setDeviceMetricsOverride", {width: 1400, height: 900, deviceScaleFactor: 1, mobile: false});
   await cmd("Page.navigate", {url: `http://127.0.0.1:${port}/`});
-  await sleep(4000);
+  for (let i = 0; i < 300 && !(await ev("typeof LAST !== 'undefined' && !!LAST && document.readyState === 'complete'", "page ready")); i++) await sleep(100);
   const title = await ev("document.querySelector('h1') && document.querySelector('h1').textContent", "title");
   if (title !== "MY CENTER") errors.push("the page did not render its header: " + title);
   // CARD-33: the waiting count opens what each session waits for (the recap's next, else its question); a click goes there
@@ -146,7 +146,7 @@ try {
     if (!fits?.boardFits || !fits.sourcesFit) errors.push("First-run layout at " + width + " px: " + JSON.stringify(fits));
   }
   await cmd("Emulation.setDeviceMetricsOverride", {width: 1400, height: 900, deviceScaleFactor: 1, mobile: false});
-  for (const v of ["huge", "big", "small", "list", "map", "fit"]) { await ev(`setView(${JSON.stringify(v)})`, "view " + v); await sleep(150); }
+  for (const v of ["huge", "big", "small", "list", "board", "map", "fit"]) { await ev(`setView(${JSON.stringify(v)})`, "view " + v); await sleep(150); }
   // W-1a, W-3: the Radar's menu resumes a closed session with the task, and a review that waits again says so to it
   const task = await ev(`(() => {
     const calls = [], row = document.createElement("div"); document.body.append(row);
@@ -652,6 +652,34 @@ try {
     const items = [...document.querySelectorAll(".cm-menu .cm-item")].map(b => b.firstChild.textContent); closeChipMenu(); tr.remove();
     return [!!reasons, q, items.includes(t("prAsk")), items.includes(t("rsSeen")) && items.indexOf(t("cmOpenPr")) === 0 && items.indexOf(t("rsSeen")) > items.indexOf(t("prAsk"))].join("|"); })()`, "carried nodes");
   if (carried !== "true|Is it done?|true|true") errors.push("carried nodes (CARD-11): " + carried);
+  // CARD-37: a keyless session, a narrow row, both agents and a change of turn.
+  const boardRows = await ev(`(() => {
+    const box = $("lSess"), keep = [...box.childNodes], prev = VIEW, size = LIST_SIZE;
+    // CARD-2: a fitted grid writes inline sizes. Switching to the board must release them.
+    setView("fit");
+    box.replaceChildren(...Array.from({length: 14}, () => el("div", {class: "card"})));
+    fitCards();
+    const fitted = !!box.style.getPropertyValue("--card-h");
+    document.body.dispatchEvent(new KeyboardEvent("keydown", {key: "5", bubbles: true}));
+    try {
+      const session = {entry: {id: "board-test", last_text: "Private details"}, name: "Session A", agent: "codex",
+        focus: "<b>Repair imports</b>", lane: "busy", activity: "test", status_since: Date.now() / 1000 - 20,
+        label: {code: "working"}, tree: {roots: [], groups: {owned: [], mention: [], hidden: []}}};
+      const c = liveCard(session), wait = liveCard({...session, agent: "claude", lane: "me", label: {code: "question"}});
+      box.replaceChildren(c, wait); c.style.width = "280px";
+      const goal = c.querySelector(".board-goal"), status = c.querySelector(".board-status");
+      const ok = [fitted, !box.style.getPropertyValue("--card-h"), !box.style.getPropertyValue("--fit-cols"),
+        !box.dataset.fit, VIEW === "board", localStorage.getItem("mc.view") === VIEW, goal.textContent === session.focus,
+        !c.querySelector("b, .now, .sumline, .progress"), c.offsetHeight > 30 && c.offsetHeight < 80,
+        !c.textContent.includes("Private details"), c.textContent.includes("Codex"), wait.textContent.includes("Claude"),
+        status.textContent === t("act_test"), goal.getBoundingClientRect().right <= status.getBoundingClientRect().left,
+        wait.textContent.includes(t("act_question")), !!c.querySelector("[data-since]")];
+      zoomView(1); ok.push(LIST_SIZE === "l");
+      OPEN.add("board-test"); ok.push(!!liveCard(session).querySelector(".top"));
+      return ok.map((v, i) => v ? "" : i + ",").join("");
+    } finally { OPEN.delete("board-test"); box.replaceChildren(...keep); if (size !== LIST_SIZE) zoomView(-1); setView(prev); }
+  })()`, "session board");
+  if (boardRows !== "") errors.push("session board (CARD-37): " + boardRows);
   // CARD-1..CARD-4: a folded card holds the head (with the alerts as marks), "You" in one line, "Now" in the view's
   // lines (busy: the tool and what it runs on) and the summary line when it has roots (none here: CARD-9), nothing else;
   // the list row has no text (CARD-2)
@@ -862,7 +890,7 @@ try {
     shown[0].click(); const items = document.querySelectorAll(".cm-menu .cm-item").length; closeChipMenu(); out.push(items);
     head.style.width = ""; fitViewSw(); out.push(sw.classList.contains("compact"));
     return out.join(); })()`, "view switch");
-  if (vsw !== "true,true,false,true,6,false") errors.push("view switch (PANE-7): " + vsw);
+  if (vsw !== "true,true,false,true,7,false") errors.push("view switch (PANE-7): " + vsw);
   // a search cleared while the tasks were still loading leaves no Tasks block behind (it drew the old search's tasks)
   const stale = await ev(`(async () => {
     const a0 = api; TASKS_Q = null;

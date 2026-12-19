@@ -12,7 +12,7 @@ function zoomView(d) {
   if (MOSAIC.includes(VIEW)) {
     const v = MOSAIC[Math.max(0, Math.min(MOSAIC.length - 1, MOSAIC.indexOf(VIEW) + d))];
     if (v !== VIEW) setView(v);
-  } else if (VIEW === "list") {
+  } else if (["list", "board"].includes(VIEW)) {
     const s = LIST_SIZES[Math.max(0, Math.min(LIST_SIZES.length - 1, LIST_SIZES.indexOf(LIST_SIZE) + d))];
     if (s === LIST_SIZE) return;
     LIST_SIZE = s;
@@ -28,7 +28,14 @@ function pickView(v) {
   setView(v);
 }
 function setView(v) {
-  VIEW = v; cardResize(); FIT.sig = "";
+  if (VIEW === "fit" && v !== "fit") {  // release inline dimensions before the next view lays out its rows
+    const box = $("lSess");
+    box.style.removeProperty("--card-h");
+    box.style.removeProperty("--fit-cols");
+    delete box.dataset.fit;
+    FIT.sig = "";
+  }
+  VIEW = v; cardResize();
   if (v === "big") delete document.documentElement.dataset.view; else document.documentElement.dataset.view = v;
   try { localStorage.setItem("mc.view", v); if (MOSAIC.includes(v)) localStorage.setItem("mc.mosaic", v); } catch (_) {}
   // drawn again from the state already here, in the same frame: no request to the server
@@ -39,7 +46,7 @@ function setView(v) {
 const FIT = {sig: "", minW: 250, gap: 10, ratio: 1.8, head: 58, sum: 74, you: 94, now: 114};
 function fitCards() {
   const box = $("lSess");
-  if (VIEW !== "fit") { if (FIT.sig) { FIT.sig = ""; box.style.removeProperty("--card-h"); box.style.removeProperty("--fit-cols"); delete box.dataset.fit; } return; }
+  if (VIEW !== "fit") return;
   const n = box.querySelectorAll(":scope > .card").length, W = box.clientWidth;
   const H = innerHeight - box.getBoundingClientRect().top - scrollY - 16 - 8;  // the grid's own padding, a little air at the bottom
   const sig = [n, W, H].join("|");
@@ -321,7 +328,7 @@ function paintViewBtns() {  // the view switch and the right column button; a hi
     const ic = b.dataset.view === "mosaic" ? "vbig" : "v" + b.dataset.view;  // the cards' icon is one grid, whatever their size
     if (b.dataset.ic !== ic) { b.dataset.ic = ic; b.replaceChildren(icon(ic)); }
   }
-  const at = MOSAIC.includes(VIEW) ? [MOSAIC.indexOf(VIEW), MOSAIC.length] : VIEW === "list" ? [LIST_SIZES.indexOf(LIST_SIZE), LIST_SIZES.length] : null;
+  const at = MOSAIC.includes(VIEW) ? [MOSAIC.indexOf(VIEW), MOSAIC.length] : ["list", "board"].includes(VIEW) ? [LIST_SIZES.indexOf(LIST_SIZE), LIST_SIZES.length] : null;
   $("vLess").disabled = !at || at[0] <= 0; $("vMore").disabled = !at || at[0] >= at[1] - 1;
   document.querySelector(".vzoom").classList.toggle("off", !at);
   fitViewSw();  // PANE-7: the switch changed (− / + came or went): whether it still fits is asked again, not only on a resize
@@ -847,7 +854,7 @@ const qFirst = (xs, hit) => xs.map(x => [hit(x), x]).filter(([h]) => h).sort((a,
 const qWords = () => $("q").value.trim().toLowerCase().split(/\s+/).filter(Boolean);
 function sessHit(s) {
   const e = s.entry, prs = [...(s.prs || []).map(p => prRef(p) + " " + p.url), ...(e.prs || []), ...(e.pr_links || []), ...((s.links || {}).prs || []).map(p => p.url || "")];
-  return qHit([s.name, e.title, e.ai_title, e.branch, ...(e.keys || []), ...(s.linked || []), ...prs, ...(s.waits || []).map(w => w[1].key)].filter(Boolean).join(" "),
+  return qHit([s.name, s.focus, e.title, e.ai_title, e.branch, ...(e.keys || []), ...(s.linked || []), ...prs, ...(s.waits || []).map(w => w[1].key)].filter(Boolean).join(" "),
     [s.short, e.cwd, e.last_prompt, e.last_text, e.away, e.search, ...(s.prs || []).map(p => p.title), ...(s.waits || []).map(w => w[1].title)].filter(Boolean).join(" "));
 }
 let TASKS_Q = null;  // loaded on the first search

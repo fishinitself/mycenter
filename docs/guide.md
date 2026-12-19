@@ -209,8 +209,7 @@ sessions, as on a quiet day.
 
 The pictures are the [demo](#demo): a made-up team, nobody's real work.
 
-- **Using it.** Keys 1–4 switch the view: cards, list, fill the screen, the map of links; − and + make the cards or the
-  list's rows smaller or bigger. A click on a card
+- **Using it.** Keys 1–5 switch the view: cards, list, fill the screen, the map of links and the session board. Use − and + to change card size or row density. A click on a card
   goes to the session's tab; a right click or ⋯ opens its menu: reply, show on the map, note, rename, color, snooze,
   close. A click on a Radar row goes to the session sure to be on it (**Hand over** or a ⌘-click gives it the task); otherwise its menu offers where to go, and **New session** under the pointer (or an ⌥-click) starts one for the row;
   below the timeline, folded tails: In work, Waiting for people, Waiting for builds and tests, Others review, Later, Waiting long, Not an action, Seen. On the right,
@@ -239,8 +238,9 @@ None of them moves when the system asks for reduced motion.
 At first the page has three columns, so it rarely needs vertical scrolling: **Your turn** and the **Radar** on the
 left (what waits for you), **Sessions** in the middle (the work), **Recaps** on the right (what was done). The
 panes can be moved, sized and hidden ([Panes](#panes)).
-- **Middle: Claude sessions.** All live sessions in one grid of same-size cards; a 1920 px screen fits four in a row. Cards follow the order of the tabs in iTerm2; the others (Terminal, tmux, the Claude app) come after, in the order they started. A card does not move when its session's state changes: a session that waits for you is marked by a red frame and dot. The card of the active terminal tab has a frame. A click on a card goes to its session; a right click, or the ⋯ that shows on hover, opens its menu (open in Claude, reply, show on the map, note, rename, color, link a task, properties, snooze, close); the fold mark ▸ opens a card. The views are on the buttons at the right of the sessions' title and on the keys 1–4 (a narrow sessions column shows only the view in use; its menu has the rest): cards, list, fill the screen and the map. − and + beside them (or the keys − and +) change the cards' size (small, big, huge) and the list's density. The archive is below, collapsed.
-- **The map (key 5).** One session (or task, or PR) in focus and its links, drawn as a flower: the focus in the middle, its tasks and PRs branching out to both sides, the other sessions that share them beyond. At the top the navigator: a tile for each live session in the cards' order; the focus is outlined, the sessions linked to it are lit, a waiting one pulses; a click on a tile puts that session in focus. Under it the trail of earlier focuses; a click on one goes back. The focus also follows the session of iTerm2's current tab by itself, even when iTerm2 is behind, so a map on a second screen follows your work; ◎ on a node or "focus" in its menu puts it in focus by hand. The legend in the corner names the two kinds of line (works on it: solid blue; mentions it: grey dots; that another session works on a mentioned task shows by that session's solid line to it); a click on one hides or shows those links. The pointer over a node or a line lights it and what it links. A click on a session node goes to the session; a task or PR has its usual menu. The map is as tall as the focus, the wheel scrolls the page; zoom with a pinch, Ctrl/⌘ and the wheel, + and − or the buttons in the corner, move by dragging the free space; "fit" shows the whole focus.
+- **Middle: Claude sessions.** All live sessions in one grid of same-size cards; a 1920 px screen fits four in a row. Cards follow the order of the tabs in iTerm2; the others (Terminal, tmux, the Claude app) come after, in the order they started. A card does not move when its session's state changes: a session that waits for you is marked by a red frame and dot. The card of the active terminal tab has a frame. A click on a card goes to its session; a right click, or the ⋯ that shows on hover, opens its menu (open in Claude, reply, show on the map, note, rename, color, link a task, properties, snooze, close); the fold mark ▸ opens a card. The views are on the buttons at the right of the sessions' title and on the keys 1–5 (a narrow sessions column shows only the view in use; its menu has the rest): cards, list, fill the screen, the map and the session board. − and + beside them (or the keys − and +) change the cards' size (small, big, huge) and row density. The archive is below, collapsed.
+- **Session board (key 5).** See what each session is working on, even without an issue. The first line shows its current goal and state. The second keeps the session name and agent in sight. Open ▸ for the conversation and links. Clicking the row goes to the session. Claude and Codex can report the goal using `set_focus`. If they haven’t, the board uses a current recap, the latest request or the name. A short action such as “Testing” comes from the running tool. “Idle” means the turn ended and says nothing about whether tests passed.
+- **The map (key 4).** One session (or task, or PR) in focus and its links, drawn as a flower: the focus in the middle, its tasks and PRs branching out to both sides, the other sessions that share them beyond. At the top the navigator: a tile for each live session in the cards' order; the focus is outlined, the sessions linked to it are lit, a waiting one pulses; a click on a tile puts that session in focus. Under it the trail of earlier focuses; a click on one goes back. The focus also follows the session of iTerm2's current tab by itself, even when iTerm2 is behind, so a map on a second screen follows your work; ◎ on a node or "focus" in its menu puts it in focus by hand. The legend in the corner names the two kinds of line (works on it: solid blue; mentions it: grey dots; that another session works on a mentioned task shows by that session's solid line to it); a click on one hides or shows those links. The pointer over a node or a line lights it and what it links. A click on a session node goes to the session; a task or PR has its usual menu. The map is as tall as the focus, the wheel scrolls the page; zoom with a pinch, Ctrl/⌘ and the wheel, + and − or the buttons in the corner, move by dragging the free space; "fit" shows the whole focus.
 - **Left: Radar**, under Your turn. A strip in time of what needs you now, newest on top, like a feed:
   - meetings of today above the "now" line, a running one at it;
   - what a list finds urgent: a question in Jira, a GitHub issue, Slack or Linear that waits for me;
@@ -387,7 +387,7 @@ A question someone asked me in Jira is treated like a PR that waits for me:
 
 ## Tools for the sessions
 
-The plugin gives every Claude Code session four tools of the board (an MCP server, `mcp/board.py`), so the sessions
+The plugin gives every Claude Code session five session tools (an MCP server, `mcp/board.py`), so the sessions
 know about each other:
 
 - **who_works_on**: Claude asks it once when you give it an issue to work on. If another live session already works on
@@ -398,6 +398,8 @@ know about each other:
   what waits on the Radar's strip (meetings, PRs, mail, Jira questions, lists), without what you marked seen.
 - **take_key**: the session tells the board it works on the key; its card shows the key as its own, and you unlink
   it on the card like any link by hand.
+- **set_focus** lets an agent describe its current goal in up to 60 characters without renaming the session.
+  The board keeps it in memory for the current request. A new request replaces it, except for brief replies such as “yes”.
 
 The same tools work in Codex once the plugin is installed there (see "Codex"): each call names its thread, so the
 board knows which Codex session asks.

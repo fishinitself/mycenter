@@ -300,6 +300,12 @@ MCP-8. **The settings as typed tools** (#112), one capability at a time: GitHub 
        same functions; every write goes through the history (CFG-20). The writing ones (apply, undo) are allowed in
        the configure and onboard skills; elsewhere the user is asked, as for mcconfig.py.
 
+MCP-9. **Set focus** (#320). Claude or Codex can call `set_focus` when work starts or the goal changes.
+       Only the calling live session (MCP-1) gets the goal. The board refuses an unknown caller and empty or
+       oversized goals. It keeps 1–60 characters of plain text in memory until a new request, closure or restart.
+       A short acknowledgement such as “yes” or “да” carries the goal or last substantive request forward. Focus changes
+       neither the session name nor its task links.
+
 ### How today's verdicts map to the turn
 
 | Where | Verdict today | Turn |
@@ -884,7 +890,7 @@ CX-9. New and resumed Codex sessions open where `codex.open_in` says (AG-6): the
 CX-10. New work from the board (a task, an issue, a PR, a new session, Ask with "new") goes to the agent the `agent`
       setting names: Claude by default, Codex only while it is on. The board's own setup sessions follow CX-12.
 CX-11. The board's plugin installs in Codex from the same repository (`codex plugin marketplace add`, `codex plugin
-      add mycenter@mycenter`): its skills (configure, onboard), its tools (MCP-1..8) and its hooks (start the board,
+      add mycenter@mycenter`): its skills (configure, onboard), its tools (MCP-1..9) and its hooks (start the board,
       the config guard, which also stops Codex's `apply_patch` on the config). Codex runs a plugin's hooks only after
       the user trusts them (/hooks). Both plugins carry one version.
 CX-12. The board's setup sessions ("Set up with…", ?, a fix) go to the agent for new work when it is ready for them:
@@ -960,7 +966,7 @@ every part of the card before these rules went, so that nothing is lost.
 
 - **Folded / open:** a card shows a fixed set of parts until the user opens it; an open card shows everything.
 - **View:** cards (huge, big or small, by − / +) or list: how much of the same parts a folded card shows (keys 1, 2);
-  or the map (key 4),
+  the session board (key 5, CARD-37), or the map (key 4),
   which shows one session or object in focus and its links, under a navigator of the sessions.
 - **Head:** the session's name, its turn with the time in it, its alerts and its menu.
 - **"You":** the user's last request to the session, in one line.
@@ -970,10 +976,19 @@ every part of the card before these rules went, so that nothing is lost.
 
 ### What a card holds
 
+CARD-37. **Session board** (#320, key 5). In this view a folded live card has two lines in place of the usual
+         parts (CARD-1..CARD-4, CARD-34). The goal and state come first, then the stable name, agent and elapsed
+         time when known. Rows keep their two-line height even after leaving Fill the screen (CARD-2).
+         Rows keep session order. Opening, going to the session and its menu work as on a card.
+         No issue is required. Search includes the goal. Use the agent’s goal (MCP-9), then the task from a
+         matching enabled recap (REC-2), then the latest request shortened to 100 characters, finally the name.
+         No extra model call. Only a busy session shows a recognized running action (read, edit, web search,
+         test, build, push or create a PR), otherwise “Working”. A question, approval, snooze or other turn
+         takes precedence immediately. Idle says only that the turn ended. Tool arguments stay out of the row.
 CARD-1. A folded card answers two questions: does the session need me, and what is it about. It holds the head (one
         line), "You" (one line), "Now" (the room left) and the summary line (one line), each cut to its lines;
         everything else is in the open card. All folded cards of a view are one height, whatever they hold.
-CARD-2. The views differ only in the cards' height, so in how much "Now" gets: it takes the room the card has left
+CARD-2. The card sizes differ only in the cards' height, so in how much "Now" gets: it takes the room the card has left
         (list none: the head and the summary line in one row; a row with no objects of its own shows Claude's words
         there instead, as "Now" would begin or end). The archive's card is held to the same rules, with a closed session's parts.
         "Fill the screen" (key 3) has no height of its own: the sessions' cards share the room under their title, in as
@@ -1069,7 +1084,7 @@ CARD-33. The count of the sessions that wait for me opens a short list of them, 
 CARD-35. A narrow card (360px or less) puts its state under its name, so neither cuts the other (#95).
 CARD-36. A tooltip is a hint, not a place to read: no text of the board's is longer than 200 characters as a tooltip
          (cut at a word, with "…"); a card's text, which the card itself shows, has none.
-CARD-34. A folded card (every view but the list) shows the dialogue as a feed under its recap, the newest at the
+CARD-34. A folded card (except the list and session board) shows the dialogue as a feed under its recap, the newest at the
          bottom: my last words ("You", two lines, one when tight) and Claude's last (as "Now" says them, CARD-4,
          CARD-5: the step that runs, the question, the result) are always there; Claude's words before mine (a turn just
          begun) above "You"; in a turn that runs or has run, Claude's earlier words of that turn (each text, each update)
@@ -1490,11 +1505,11 @@ PANE-6. Handles stand between every two shown columns and between every two show
         height, and once a column has a height set, its last shown pane takes the rest. The browser keeps the sizes; a
         double click on a handle gives the two beside it their own sizes back. Sessions moves like any pane: over the
         body of another column, it goes to that column's nearer side.
-PANE-7. The views (cards, list, fill the screen, the map) are Sessions' own: their switch is in the sessions' title
+PANE-7. The views (cards, list, fill the screen, the map, session board) are Sessions' own: their switch is in the sessions' title
         row, not in the page's header, and goes with the pane. When the row is too narrow for it and the counts, it is
         one button, the view in use, whose menu holds the others; whether it fits is asked again whenever the row's
-        width or the switch itself changes (− / + come and go with the view). The keys 1-4 switch them.
-PANE-8. The cards come in three sizes (small, big, huge) and the list in three densities, behind one button each:
+        width or the switch itself changes (− / + come and go with the view). The keys 1-5 switch them.
+PANE-8. The cards come in three sizes (small, big, huge) and the list and session board share three densities, behind one button each:
         − and + beside the switch (and the keys − and +) step through them, and are off at the ends and in the views
         that have no size (fill the screen, the map). The cards' button (one icon for every size) comes back to the
         size last used; the browser keeps both. In a row too narrow for the switch (PANE-7), − and + are in its menu.

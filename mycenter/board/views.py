@@ -1,7 +1,7 @@
 """What the page shows: the state, pull requests, mail, lists, tasks, the archive, the calendar."""
 from .. import agents
 import re, time
-from ..sessions import actions, core, fit, links, starting
+from ..sessions import actions, core, fit, focus, links, starting
 from ..rules import attention, find, turn
 from ..sources import mail, meetings, prs, tasks, titles
 from ..settings import confgate
@@ -232,6 +232,11 @@ def state():
                                                         fit.named(s.get("name"), e.get("title"), e.get("branch"), e.get("first_prompt"), e.get("wrote"))),
                                               e.get("branch"), lk, e.get("tc") or []), by_url, (lk or {}).get("prs"))})
     recaps.note(ended, base.INDEX)
+    focus.headlines(live, recaps.current_tasks(live))
+    for row in live:
+        if row["lane"] == "busy" and "activity" not in row:
+            entry = row["entry"]
+            row["activity"] = focus.activity(entry.get("pending_tool"), entry.get("pending_input"))
     ch = confgate.latest()  # a change Claude made to the config lately: the page offers to undo it
     ch = confgate.scrub(ch) if ch and ch["who"] == "claude" and now - ch["ts"] < 86400 else None
     from mycenter.board import update

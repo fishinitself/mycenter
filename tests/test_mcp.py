@@ -24,8 +24,8 @@ class ToolServer(unittest.TestCase):
         self.assertIn("tools", r["capabilities"])
         self.assertTrue(re.search(r"\bonce\b", r["instructions"]) and "before" in r["instructions"] and "not for every key" in r["instructions"])
         names = [x["name"] for x in client.handle({"jsonrpc": "2.0", "id": 2, "method": "tools/list"})["result"]["tools"]]
-        self.assertEqual(names[:4], ["who_works_on", "go_to_session", "what_waits_for_me", "take_key"])
-        self.assertEqual(names[4:], [t["name"] for t in client.config_tools(lambda n, a: "")])  # MCP-8: the copy, the board away
+        self.assertEqual(names[:5], ["who_works_on", "go_to_session", "what_waits_for_me", "take_key", "set_focus"])
+        self.assertEqual(names[5:], [t["name"] for t in client.config_tools(lambda n, a: "")])  # MCP-8: the copy, the board away
         self.assertIsNone(client.handle({"jsonrpc": "2.0", "method": "notifications/initialized"}))
         self.assertIn("error", client.handle({"jsonrpc": "2.0", "id": 3, "method": "nope"}))
 
@@ -579,6 +579,23 @@ class Answers(unittest.TestCase):
             self.call("go_to_session", {"session": "s4"})
         o.assert_called_once_with("claude://code/continue?session=app-4")
         self.assertIn("No live session", self.call("go_to_session", {"session": "zzz"}))
+
+    def test_focus_only_changes_the_caller(self):  # MCP-9
+        from mycenter.sessions import focus
+        with mock.patch.dict(focus._goals, clear=True):
+            self.assertIn("updated", self.call("set_focus", {"focus": "Repair  imports", "sid": "s2"}))
+            for invalid in (" ", None, 123, "x" * 61):
+                self.assertIn("unchanged", self.call("set_focus", {"focus": invalid}))
+            self.assertIn("unchanged", self.call("set_focus", {"focus": "Unknown"}, pids=(5,)))
+            focus.headlines(self.live, {})
+            self.assertEqual([s["focus"] for s in self.live], ["Repair imports", "", ""])
+            self.me["entry"].update(last_prompt="да", n_prompts=1)
+            focus.headlines(self.live, {})
+            self.assertEqual(self.me["focus"], "Repair imports")
+            self.me["entry"].update(last_prompt="Check the report", n_prompts=2)
+            focus.headlines(self.live, {})
+            self.assertEqual(self.me["focus"], "Check the report")
+            self.assertFalse(focus._goals)
 
     def test_take_a_key(self):  # MCP-5: a link by hand; another session on it is named
         t = self.call("take_key", {"key": "abc-1"})
