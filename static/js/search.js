@@ -1,0 +1,210 @@
+// PANE-11: the search window owns its query. Only "Filter board" writes to the board filter.
+const FIND = {scope: "all", rev: 0, selected: 0, timer: null, tasks: null, offset: 0};
+const FIND_GROUPS = {all: "findAll", live: "sessions", tasks: "tasks", radar: "radar", recaps: "recaps", archived: "laneArch"};
+const findQuery = () => $("findText").value.trim();
+const findOperators = q => /(?:^|\s)(?:agent:(?:claude|codex)|from:(?:me|agent)|is:(?:archived|live))(?=\s|$)/i.test(q);
+const findCurrent = rev => $("dFind").open && rev === FIND.rev;
+
+function openFind(scope = "all") {
+  $("findText").value = scope === "all" ? $("q").value : "";
+  $("dFind").showModal();
+  $("findText").focus(); $("findText").select();
+  findScope(scope);
+}
+function findScope(scope) {
+  FIND.scope = scope;
+  $("findScopes").replaceChildren(...Object.entries(FIND_GROUPS).map(([k, label]) =>
+    el("button", {text: t(label), "aria-pressed": k === scope, onclick: () => { findScope(k); $("findText").focus(); }})));
+  findStart();
+}
+function findStart(delay = 0) {
+  const rev = ++FIND.rev;
+  clearTimeout(FIND.timer);
+  FIND.selected = FIND.offset = 0;
+  $("findRows").replaceChildren(); $("findRows").hidden = false; $("findDetail").hidden = true;
+  $("findFilter").disabled = !findQuery() || findOperators(findQuery());
+  $("findStatus").textContent = t("loading");
+  FIND.timer = setTimeout(() => findLoad(rev), delay);
+}
+function findBoardFilter() {
+  const q = findQuery();
+  $("dFind").close();
+  $("q").value = q; $("q").oninput(); $("q").focus();
+}
+
+// PANE-13: user content is always a text node, even when it contains markup.
+function markedText(value, q) {
+  const node = el("span"), text = String(value || "");
+  const terms = q.toLowerCase().split(/\s+/).filter(Boolean).sort((a, b) => b.length - a.length);
+  if (!terms.length) { node.textContent = text; return node; }
+  const re = new RegExp(terms.map(x => x.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|"), "giu");
+  let pos = 0;
+  for (const m of text.matchAll(re)) {
+    node.append(text.slice(pos, m.index), el("mark", {text: m[0]}));
+    pos = m.index + m[0].length;
+  }
+  node.append(text.slice(pos));
+  return node;
+}
+function findDate(stamp) {
+  const d = new Date(stamp);
+  return stamp && Number.isFinite(+d) ? d.toLocaleString(LANG, {dateStyle: "medium", timeStyle: "short"}) : "";
+}
+function findByline(row) {
+  return [row.role === "me" ? t("findMe") : AGENT_NAMES[row.agent], findDate(row.stamp)].filter(Boolean).join(" · ");
+}
+function findSession(row, q) {
+  const s = (LAST?.live || []).find(x => x.entry.id === row.sid && (x.agent || "claude") === row.agent);
+  const go = s ? () => goTo(s) : row.agent === "claude" && row.scope === "archived" ? () => openSession(row) : null;
+  const action = () => go && el("button", {text: t(s ? "goTo" : "resume"), onclick: () => { $("dFind").close(); go(); }});
+  const meta = [AGENT_NAMES[row.agent], row.count > 1 ? t("findHits", row.count) : "", findDate(row.stamp)].filter(Boolean).join(" · ");
+  const excerpt = row.snippet && (row.role === "me" ? t("findMe") + " · " : "") + row.snippet;
+  return {...row, meta, excerpt, action: action(), open: () => findPassage(row, q, action(), 1)};
+}
+function findBack() {
+  FIND.rev++;
+  $("findDetail").hidden = true; $("findRows").hidden = false;
+  $("findText").focus(); findSelect(FIND.selected);
+  if (FIND.pending) findLoad(FIND.rev);
+}
+async function findPassage(row, q, action, hit) {
+  const box = $("findDetail"), rev = ++FIND.rev;
+  $("findRows").hidden = true; box.hidden = false;
+  const back = el("button", {text: "‹ " + t("findBack"), onclick: findBack});
+  const nav = el("div", {class: "find-nav"}, back);
+  if (row.count > 1) {
+    for (const [step, symbol, hint] of [[-1, "↑", "findOlder"], [1, "↓", "findNewer"]]) {
+      const b = el("button", {text: symbol, title: t(hint), onclick: () => findPassage(row, q, action, hit + step)});
+      b.disabled = hit + step < 1 || hit + step > row.count;
+      if (step === 1) nav.append(el("span", {text: hit + " / " + row.count}));
+      nav.append(b);
+    }
+  }
+  if (action) nav.append(action);
+  const messages = el("div", {class: "find-messages", text: t("loading")});
+  box.replaceChildren(nav, el("strong", {text: row.title}), messages);
+  back.focus();
+  if (row.scope === "recaps") { messages.replaceChildren(markedText(row.excerpt, q)); return; }
+  try {
+    const args = {agent: row.agent, sid: row.sid, mid: row.mid, q: findQuery(), hit: hit === 1 ? 0 : hit};
+    const data = await api("/api/history", args);
+    if (!findCurrent(rev)) return;
+    if (data.building) { FIND.timer = setTimeout(() => findCurrent(rev) && findPassage(row, q, action, hit), 400); return; }
+    if (!data.messages?.length) { messages.textContent = t(data.failed ? "findFailed" : "findNoText"); return; }
+    messages.replaceChildren(...data.messages.map(m => el("article", {class: m.mid === data.mid ? "matched" : ""},
+      el("small", {text: findByline({...m, agent: row.agent})}), markedText(m.body, q))));
+    const target = messages.querySelector(".matched mark") || messages.querySelector(".matched");
+    if (target) target.scrollIntoView({block: "center"});
+  } catch (_) { if (findCurrent(rev)) messages.textContent = t("findFailed"); }
+}
+
+function findExtra(q, tasks) {
+  const list = [];
+  if (!q && FIND.scope === "all") return list;
+  const add = (scope, names, title, excerpt, open, meta = "") => {
+    const how = qHit(names, [title, excerpt, meta].join(" "), q);
+    if (how) list.push({scope, title, excerpt, meta, score: how === 2 ? 100 : title.toLowerCase().includes(q.toLowerCase()) ? 85 : 50, open});
+  };
+  const seen = new Set();
+  for (const g of tasks?.groups || []) for (const i of g.issues) {
+    if (seen.has(taskId(i))) continue;
+    seen.add(taskId(i));
+    add("tasks", i.key + " " + i.url, i.key + " · " + i.summary, i.status,
+      () => { $("dFind").close(); taskRow({...i, _g: g}).click(); });
+  }
+  for (const o of [...radarRows(), ...["later", "others", "dropped", "done"].flatMap(radarList)]) {
+    if (seen.has(o.did)) continue;
+    seen.add(o.did);
+    add("radar", [o.key, o.url].join(" "), [o.key, o.title].filter(Boolean).join(" · "), o.sub,
+      () => { $("dFind").close(); rsGo(o, $("openFind"), false); });
+  }
+  for (const rc of LAST?.recaps || []) {
+    const title = rc.name || rc.task || t("session"), excerpt = [rc.task, rc.done, rc.next].filter(Boolean).join("\n");
+    add("recaps", title, title, excerpt, () => findPassage({scope: "recaps", title, excerpt}, q, null, 1), findDate(rc.at * 1000));
+  }
+  return list;
+}
+
+async function findLoad(rev) {
+  const q = findQuery(), scope = FIND.scope, offset = FIND.offset;
+  const history = ["all", "live", "archived"].includes(scope) ? api("/api/history", {q, scope, limit: 40, offset}).catch(() => ({failed: true})) : Promise.resolve({});
+  const needTasks = scope === "tasks" || (q && scope === "all" && !findOperators(q));
+  if (needTasks && !FIND.tasks) {
+    FIND.tasks = api("/api/tasks").catch(() => null);
+  }
+  const data = await history;
+  if (!findCurrent(rev)) return;
+  if (data.building) FIND.timer = setTimeout(() => findCurrent(rev) && findLoad(rev), 600);
+  if (needTasks && FIND.loaded === undefined) {
+    renderFind(data, undefined, q, scope, offset);
+    const tasks = await FIND.tasks;
+    if (!findCurrent(rev)) return;
+    FIND.loaded = tasks;
+    if (data.building) return;
+  }
+  renderFind(data, needTasks ? FIND.loaded : [], q, scope, offset);
+}
+
+function renderFind(data, tasks, q, scope, offset) {
+  const failed = data.failed || tasks === null;
+  FIND.pending = data.building || tasks === undefined;
+  $("findStatus").textContent = data.building ? t("findIndex") : failed ? t("findFailed") : "";
+  const terms = data.query ?? q;
+  const items = (data.items || []).map(x => findSession(x, terms));
+  if (!findOperators(q)) items.push(...findExtra(q, tasks));
+  const groups = new Map();
+  items.sort((a, b) => b.score - a.score);
+  for (const item of items) {
+    if (scope !== "all" && scope !== item.scope) continue;
+    if (!groups.has(item.scope)) groups.set(item.scope, []);
+    groups.get(item.scope).push(item);
+  }
+  const box = $("findRows");
+  box.replaceChildren();
+  for (const [k, rows] of groups) {
+    const header = el("div", {class: "find-group"}, el("h2", {text: t(FIND_GROUPS[k])}));
+    if (scope === "all" && rows.length > 5)
+      header.append(el("button", {class: "link", text: t("findMore"), onclick: () => findScope(k)}));
+    box.append(header);
+    for (const row of rows.slice(0, scope === "all" ? 5 : rows.length)) {
+      const button = el("button", {class: "find-row", onclick: row.open, title: row.sid ? t("findPreview") : row.title},
+        el("strong", {}, markedText(row.title, terms)), el("small", {text: row.meta || ""}),
+        row.excerpt ? el("div", {}, markedText(row.excerpt, terms)) : null);
+      box.append(el("div", {class: "find-line"}, button, row.action));
+    }
+  }
+  if (["live", "archived"].includes(scope) && (offset || offset + 40 < data.total)) {
+    const nav = el("div", {class: "find-nav"});
+    for (const [d, label] of [[-40, "findOlder"], [40, "findNewer"]]) {
+      if (offset + d >= 0 && offset + d < data.total)
+        nav.append(el("button", {text: t(label), onclick: () => { FIND.offset += d; FIND.selected = 0; findLoad(++FIND.rev); }}));
+    }
+    box.append(nav);
+  }
+  if (!box.childNodes.length && !data.building && !failed) $("findStatus").textContent = t(FIND.pending ? "loading" : "nothingFound");
+  findSelect(FIND.selected);
+}
+function findSelect(index) {
+  const buttons = [...$("findRows").querySelectorAll(".find-row")];
+  if (!buttons.length) return;
+  FIND.selected = Math.max(0, Math.min(index, buttons.length - 1));
+  buttons.forEach((b, i) => b.classList.toggle("chosen", i === FIND.selected));
+  buttons[FIND.selected].scrollIntoView({block: "nearest"});
+}
+$("openFind").onclick = () => openFind();
+$("historyBtn").onclick = () => openFind("archived");
+$("findClose").onclick = () => $("dFind").close();
+$("findFilter").onclick = findBoardFilter;
+$("findText").oninput = () => findStart(160);
+$("findText").onkeydown = ev => {
+  if (ev.isComposing || !$("findDetail").hidden) return;
+  if (["ArrowDown", "ArrowUp"].includes(ev.key)) {
+    ev.preventDefault(); findSelect(FIND.selected + (ev.key === "ArrowDown" ? 1 : -1));
+  }
+  if (ev.key === "Enter") { ev.preventDefault(); $("findRows").querySelector(".chosen")?.click(); }
+};
+$("dFind").oncancel = ev => { if (!$("findDetail").hidden) { ev.preventDefault(); findBack(); } };
+$("dFind").onclose = () => {
+  FIND.rev++; clearTimeout(FIND.timer); FIND.tasks = null; FIND.loaded = undefined;
+  $("findRows").replaceChildren(); $("findDetail").replaceChildren();
+};

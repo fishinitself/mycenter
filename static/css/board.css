@@ -1748,3 +1748,49 @@ dialog button:disabled, dialog button:disabled:hover { opacity: .5; cursor: defa
 .lane-me .board-status { color: var(--me); }
 .lane-busy .board-status { color: var(--busy); }
 .lane-done .board-status, .lane-done .board-goal { color: var(--muted); }
+
+/* PANE-11: search lives above the board. The old in-place filter is opt-in. */
+.qwrap:not(.on) #q, .qwrap.on #openFind, body:not(.q-on) :is([data-sec="arch"], #lArch) { display: none !important; }
+#openFind { flex: 1; min-width: 0; text-align: left; background: var(--card); color: var(--muted); border: 1px solid var(--line); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+#openFind:hover { color: var(--fg); border-color: var(--busy); }
+#historyBtn { padding: 4px; display: inline-flex; }
+#historyBtn .ic { width: 16px; height: 16px; }
+#dFind { width: min(760px, calc(100vw - 24px)); padding: 0; max-height: 88vh; border-radius: 15px; }
+#dFind[open] { display: flex; flex-direction: column; overflow: hidden; }
+#dFind::backdrop { background: rgba(5, 6, 18, .52); backdrop-filter: blur(3px); }
+#dFind :is(button,input):focus-visible { outline: 2px solid var(--busy); outline-offset: -2px; }
+.find-head, .find-foot, .find-group, .find-nav, #findScopes, .find-line { display: flex; align-items: center; gap: 7px; }
+.find-head, .find-foot, .find-group { justify-content: space-between; }
+.find-head { padding: 13px 18px 8px; }
+#dFind h2 { margin: 0; font-size: 11px; }
+#findText { width: auto; margin: 0 16px; padding: 11px 12px; font-size: 16px; }
+#findScopes { padding: 10px 16px; overflow-x: auto; flex: none; border-bottom: 1px solid var(--line); }
+#findScopes button, #findClose { font-size: 12px; white-space: nowrap; padding: 4px 8px; }
+#findScopes button[aria-pressed=false] { background: transparent; border-color: transparent; color: var(--muted); }
+#findScopes button[aria-pressed=true] { border-color: var(--busy); background: color-mix(in srgb,var(--busy) 15%,transparent); }
+#findStatus:not(:empty) { padding: 20px; color: var(--muted); text-align: center; }
+#findRows, .find-messages { overflow: auto; padding: 0 10px 10px; overscroll-behavior: contain; }
+.find-group { padding: 16px 10px 6px; }
+.find-line { padding-right: 6px; border-radius: 8px; }
+.find-line:hover { background: var(--chip); }
+.find-line:has(.chosen) { background: color-mix(in srgb,var(--busy) 14%,transparent); box-shadow: inset 3px 0 var(--busy); }
+#dFind .find-row { display: grid; grid-template-columns: minmax(0,1fr) auto; gap: 4px 10px; padding: 10px; flex: 1; min-width: 0; text-align: left; background: transparent; border: 0; box-shadow: none; color: var(--fg); }
+.find-row > * { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.find-row > div { grid-column: 1 / -1; color: var(--muted); font-weight: normal; font-size: 13px; }
+#dFind small, .find-foot { color: var(--muted); font-size: 12px; font-weight: normal; }
+#dFind mark { background: color-mix(in srgb, #f8b840 32%, transparent); color: var(--fg); border-radius: 2px; }
+.find-foot { padding: 10px 18px; border-top: 1px solid var(--line); }
+#findDetail:not([hidden]) { display: flex; flex-direction: column; min-height: 0; }
+#findDetail > strong { padding: 0 20px 10px; overflow-wrap: anywhere; }
+.find-nav { padding: 10px 16px; flex-wrap: wrap; }
+.find-nav button:first-child { margin-right: auto; }
+.find-messages { white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.55; padding: 0 16px 16px; }
+.find-messages article { padding: 12px; border-radius: 8px; }
+.find-messages article.matched { background: var(--chip); box-shadow: inset 3px 0 var(--busy); }
+.find-messages small { display: block; margin-bottom: 5px; }
+@media (max-width: 620px) {
+  #dFind .find-row { grid-template-columns: minmax(0,1fr); }
+  #findScopes { gap: 2px; }
+  .find-line > button + button { font-size: 11px; padding: 4px; }
+}
+@media (max-width: 650px) { .find-hints { display: none; } }

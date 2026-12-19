@@ -1,0 +1,129 @@
+"""PANE-12, PANE-13: search real transcript shapes, never the user's files."""
+import json, os, tempfile, unittest
+from pathlib import Path
+
+from home import TMP
+from mycenter.sessions import history
+
+
+def claude(text, role="user"):
+    return {"type": role, "message": {"content": [{"type": "text", "text": text}]}}
+
+
+def codex(text, role="assistant"):
+    return {"type": "response_item", "payload": {"type": "message", "role": role,
+            "content": [{"type": "output_text" if role == "assistant" else "input_text", "text": text}]}}
+
+
+class History(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory(dir=TMP)
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name)
+        self.a = self.root / "projects" / "repo" / "old.jsonl"
+        self.b = self.root / "archived_sessions" / "rollout-old.jsonl"
+        for path in (self.a, self.b):
+            path.parent.mkdir(parents=True)
+        self.db = history.Store(self.root / "dialogue.db")
+        self.addCleanup(self.db.close)
+
+    def write(self, file, *rows, mode="a"):
+        with file.open(mode, encoding="utf-8") as f:
+            for row in rows:
+                f.write(json.dumps(row) + "\n")
+
+    def sync(self, enabled=True):
+        self.db.sync(self.root, self.root if enabled else None)
+
+    def test_append_replace_remove(self):
+        self.write(self.a, claude("x" * 41000 + " импорт"), claude("Ошибка Gradle исправлена", "assistant"))
+        self.sync()
+        self.assertEqual(self.db.matches("ИМПОРТ")[0]["role"], "me")
+        with self.a.open("ab") as f:
+            f.write(json.dumps(claude("Gradle again")).encode()[:10])
+        self.sync()
+        self.assertEqual(self.db.matches("gradle")[0]["count"], 1)
+        with self.a.open("ab") as f:
+            f.write(json.dumps(claude("Gradle again")).encode()[10:] + b"\n")
+        self.sync()
+        self.sync()
+        hit = self.db.matches("gradle")[0]
+        self.assertEqual(hit["count"], 2)
+        self.assertEqual([x["role"] for x in self.db.context("claude", "old", hit["mid"])], ["me", "agent", "me"])
+        self.assertEqual(self.db.context("codex", "old", hit["mid"]), [])
+        self.write(self.a, claude("new request"), mode="w")
+        self.sync()
+        self.assertFalse(self.db.matches("gradle"))
+        self.assertTrue(self.db.matches("new"))
+        self.a.unlink()
+        self.sync()
+        self.assertFalse(self.db.matches("new"))
+        if os.name != "nt":
+            self.assertEqual((self.root / "dialogue.db").stat().st_mode & 0o077, 0)
+
+    def test_roles_and_exclusions(self):
+        self.write(self.a, claude("hello"), dict(claude("hidden"), isSidechain=True),
+                   {"type": "assistant", "message": {"content": [{"type": "thinking", "text": "hidden"}]}},
+                   {"type": "user", "message": {"content": [{"type": "tool_result", "content": "hidden"}]}})
+        self.write(self.b, {"type": "session_meta", "payload": {"id": "cx"}}, codex("Есть ответ"),
+                   codex("<environment_context>hidden", "user"), codex("hello", "user"),
+                   {"type": "response_item", "payload": {"type": "function_call_output", "output": "hidden"}},
+                   {"type": "event_msg", "payload": {"type": "token_count", "pad": "x"*1100000}})
+        self.sync()
+        self.assertFalse(self.db.matches("hidden"))
+        self.assertNotIn(b"hidden", (self.root / "dialogue.db").read_bytes())
+        self.assertEqual(len(self.db.matches("hello", role="me")), 2)
+        self.assertFalse(self.db.matches("hello", role="agent"))
+        self.assertEqual(self.db.matches("ОТВЕТ")[0]["agent"], "codex")
+        self.sync(False)
+        self.assertFalse(self.db.matches("ответ"))
+        self.write(self.b, {"type": "session_meta", "payload": {"id": "cx", "originator": "mycenter-recap"}},
+                   codex("hidden"), mode="w")
+        self.sync()
+        self.assertFalse(self.db.matches("hidden"))
+
+    def test_literals_and_fallback(self):
+        self.write(self.a, claude('a.b foo-bar "quoted"'), claude("foo"), claude("separate"))
+        self.sync()
+        for fts in (self.db.fts, False):
+            self.db.fts = fts
+            self.assertEqual(self.db.matches('"quoted" foo-bar')[0]["count"], 1)
+            self.assertFalse(self.db.matches("foo separate"))
+            self.assertFalse(self.db.matches("* OR %"))
+            self.assertTrue(self.db.matches("a.b"))
+
+    def test_groups_and_navigation(self):
+        from unittest import mock
+        from mycenter.board import history as board
+        for n in range(45):
+            self.write(self.a.with_name(str(n) + ".jsonl"), claude("find this"), claude("find also this"))
+        self.sync()
+        live = [{"agent": "claude", "entry": {"id": "test"}, "name": "find this"}]
+        with mock.patch.object(board.agents, "live_sessions", return_value=live):
+            def ask(**args):
+                return board.results(self.db, {"q": "find this", **args}, False)
+            rows = ask(scope="all")["items"]
+            self.assertEqual([r["scope"] for r in rows], ["live"] + ["archived"] * 6)
+            self.assertEqual(len(ask(scope="archived", offset=40)["items"]), 5)
+            self.assertEqual(rows[1]["snippet"], "find this")
+            result = ask(sid=rows[1]["sid"], agent="claude", hit=2)
+            self.assertEqual(result["mid"], result["messages"][1]["mid"])
+            self.assertFalse(ask(sid=rows[1]["sid"], agent="claude", hit=3)["messages"])
+
+    def test_scopes_and_rank(self):
+        from unittest import mock
+        from mycenter.board import history as board
+        self.write(self.a, claude("request"), claude("Answer about ABC-1", "assistant"))
+        self.write(self.b, {"type": "session_meta", "payload": {"id": "cx"}}, codex("ABC-1 happened here"))
+        self.sync()
+        live = [{"agent": "claude", "entry": {"id": "old"}, "name": "ABC-1"}]
+        with mock.patch.object(board.agents, "live_sessions", return_value=live):
+            def ask(q, enabled=True):
+                return board.results(self.db, {"q": q}, enabled)["items"]
+            self.assertEqual([x["sid"] for x in ask("ABC-1")], ["old", "cx"])
+            self.assertEqual(ask("agent:codex is:archived ABC-1")[0]["sid"], "cx")
+            self.assertFalse(ask("from:me ABC-1"))
+            self.assertFalse(ask("agent:codex", False))
+            self.assertEqual(ask("is:live")[0]["title"], "ABC-1")
+            self.assertEqual(ask("ABC-1", False)[0]["role"], "agent")
+            self.assertEqual(len(ask("")), 2)

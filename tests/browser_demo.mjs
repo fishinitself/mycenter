@@ -71,6 +71,28 @@ try {
   // CX-2, CX-5, DEMO-13: the scenario's two Codex threads are cards: the app's, one done, one working
   const want = `${FLAKY}|app|idle|Flaky checkout test ; ${HTTP}|app|busy|Upgrade the HTTP client`;
   if (cards !== want) errors.push("codex cards (CX-2): " + cards);
+  // PANE-12, PANE-13: real files, endpoint, rendered excerpts and passage for both providers.
+  const historyView = await ev(`(async () => {
+    const wait = () => new Promise(r => setTimeout(r, 100)), names = [];
+    openFind();
+    try {
+      for (const [agent, word] of [["codex", "webhook"], ["claude", "ledger"]]) {
+        $("findText").value = "agent:" + agent + " from:agent " + word;
+        findStart();
+        for (let i = 0; i < 120 && !$("findRows").querySelector(".find-row"); i++) await wait();
+        const match = $("findRows").querySelector(".find-row");
+        if (!match) return $("findStatus").textContent;
+        match.click();
+        for (let i = 0; i < 120 && !$("findDetail").querySelector(".matched mark"); i++) await wait();
+        const text = $("findDetail").querySelector(".matched");
+        if (!text || !text.textContent.toLowerCase().includes(word)) return "missing passage " + agent;
+        names.push(text.querySelector("small").textContent.split(" · ")[0]);
+        findBack();
+      }
+      return names.join();
+    } finally { $("dFind").close(); }
+  })()`, "history");
+  if (historyView !== "Codex,Claude") errors.push("history (PANE-12, PANE-13): " + historyView);
   // AG-3, CX-7: the card's menu is what Codex can do in its app: open, reply, rename, take off the board; no color,
   // no model or compact (the properties)
   const menu = await ev(`(() => { const s = LAST.live.find(x => x.entry.id === "${FLAKY}"), b = document.createElement("button"); document.body.append(b);
@@ -102,6 +124,11 @@ try {
   // under "Waiting for people", and its menu says so; waiting for CI, under "Waiting for builds and tests". All in one
   // evaluation: the page's own refresh would bring the real status back between two
   const PAY412 = "d0000001-0000-4000-8000-000000000412";
+  // Radar can arrive before its separate PR feed. Wait for the fixture before changing its state.
+  for (let i = 0; i < 50; i++) {
+    if (await ev(`radarList("work").some(o => o.sid === "${PAY412}")`, "PR feed ready")) break;
+    await sleep(200);
+  }
   const tails = await ev(`(() => { ["work", "people", "build"].forEach(k => RS_TAILS.add(k));
       const s = LAST.live.find(x => x.entry.id === "${PAY412}"), w = LAST.radar.work.find(x => x.sid === "${PAY412}");
       const where = () => { renderInbox(); const t = [...document.querySelectorAll("#rsTails .rs-tail")].find(x => [...x.querySelectorAll(".rs-row")].some(r => /#318/.test(r.textContent)));
