@@ -84,6 +84,25 @@ class ConfigTools(unittest.TestCase):
         self.assertEqual(enum("source_test", "kind"), configure.test_kinds())
         self.assertEqual(enum("board_explain", "source"), sorted(configure.EXPLAINERS))
 
+    def test_the_list_does_not_hang_on_imports(self):  # MCP-8a: a process that imported nothing before gets the same list
+        import subprocess, sys
+        code = "import json; from mycenter.board import cfgtools; print(json.dumps(cfgtools.tools()))"
+        out = subprocess.run([sys.executable, "-c", code], cwd=ROOT, capture_output=True, text=True, check=True).stdout
+        with open(os.path.join(ROOT, "mcp", "config_tools.json"), encoding="utf-8") as f:
+            self.assertEqual(json.loads(out), json.load(f))
+
+    def test_every_source_that_registers_is_loaded(self):  # MCP-8a: a new source module cannot be left out of the list
+        import re
+        from mycenter import sources
+        d = os.path.join(ROOT, "mycenter", "sources")
+        found = set()
+        for f in os.listdir(d):
+            if f.endswith(".py") and f not in ("feed.py", "__init__.py"):
+                with open(os.path.join(d, f), encoding="utf-8") as fh:
+                    if re.search(r"^\S.*\b(feed|attention)\.register\(", fh.read(), re.M):
+                        found.add(f[:-3])
+        self.assertEqual(found, set(sources.FEEDS))
+
     def test_the_board_lists_them_live(self):
         from mycenter.board import cfgtools, mcptools
         got = json.loads(mcptools.call("_tools", {"args": {}})["text"])

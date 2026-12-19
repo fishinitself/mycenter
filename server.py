@@ -11,6 +11,9 @@ from mycenter.board import asks, base, boot, login, update, checks, configure, m
 from mycenter.sources import choices, feed, prs, querywriter, tasks
 from mycenter.settings import confgate, config, i18n
 from mycenter.services import issuekeys, usage
+import mycenter.sources
+
+mycenter.sources.load()  # every feed registers before the server lists or starts them (MCP-8a)
 
 # When the server is started from a Claude Code session (a Bash tool call, a hook), it inherits the variables
 # Claude Code gives its child processes. A terminal the board starts would pass them on, and Claude started there would
