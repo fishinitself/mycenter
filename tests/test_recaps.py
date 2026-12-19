@@ -84,6 +84,15 @@ class Feed(unittest.TestCase):
         for x, v in zip((recaps._cache, recaps._feed, recaps._pending), self.saved):
             x.clear(); x.update(v) if isinstance(x, dict) else x.extend(v)
 
+    def test_a_busy_week_is_kept(self):  # REC-3a: 1000 entries in the seven days stay, the oldest goes past them
+        now = time.time()
+        recaps._feed.extend({"sid": f"s{i}", "name": "", "task": "", "done": "x", "next": "", "at": now - 6 * 86400 + i * 500}
+                            for i in range(1001))
+        with tempfile.TemporaryDirectory() as d, mock.patch.object(recaps, "PATH", os.path.join(d, "recaps.json")):
+            recaps._save()
+        self.assertEqual(len(recaps._feed), 1000)
+        self.assertEqual(recaps._feed[0]["sid"], "s1")
+
     def run_with(self, answer):
         seen = []
         def ask(text, model, timeout, own_settings=True):

@@ -1422,6 +1422,8 @@ REC-3. The recaps are their own pane (PANE-1), with its title; the handles set i
        fill, frame, shadow and corners, the session's color on its left; under the mouse its frame takes the cards'
        hover color), with no box around them. A click on an entry, anywhere on it (its opened
        earlier steps too), goes to the session (CARD-14); one of a closed session resumes it.
+REC-3a. **Enough entries for the seven days** (#323). The feed keeps at most 1000 entries, older ones first out: 300 covered
+       about two days of a busy board, 1000 about a week. The days (REC-3) are the limit, the count only a guard.
 REC-5. A live session's card shows its newest recap on top, when it has one (each line with a flat mark of one color: a
        crosshair the task, a check done, a question mark next; the word in its tip); with none (the feed off, no turn ended
        yet) the card is as before. A big or huge card: the task in a line, done and next in two lines each, Claude's

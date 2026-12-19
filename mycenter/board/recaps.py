@@ -2,7 +2,7 @@
 lines: the task, what was done, what is next. A session is recapped when its turn has ended and it has said something
 new since its last recap, at most once in GAP seconds; the model reads its task (the first prompt), the tail of its
 conversation and its last recap. Several sessions go in one call, in the background. Each recap is an entry of the
-feed, newest on top; the feed keeps FEED_DAYS.
+feed, newest on top; the feed keeps FEED_DAYS, at most FEED_MAX entries (REC-3a).
 
 Config "radar": {"recaps": true, "model": "haiku"}; kept in <data>/recaps.json: {"last": {sid: recap}, "feed": [entry]}."""
 import functools, json, os, re, threading, time
@@ -14,7 +14,7 @@ from mycenter.sessions import tails
 from mycenter.settings import config, i18n
 
 PATH = os.path.join(config.DATA, "recaps.json")
-TIMEOUT, BATCH, GAP, TAIL, KEEP, FEED_DAYS, FEED_MAX = 180, 4, 300, 6000, 14 * 86400, 7, 300
+TIMEOUT, BATCH, GAP, TAIL, KEEP, FEED_DAYS, FEED_MAX = 180, 4, 300, 6000, 14 * 86400, 7, 1000
 _lock = threading.Lock()
 _cache: dict = {}    # sid -> its last recap {"sig", "task", "done", "next", "at"}
 _feed: list = []     # the feed, oldest first: {"sid", "name", "task", "done", "next", "at"[, "since"]}
