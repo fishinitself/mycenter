@@ -10,6 +10,8 @@ from mycenter.services import connections
 from mycenter.sessions import codexlog
 from mycenter.settings import config, i18n
 
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
 NOW = time.time()
 POSIX = os.name != "nt" and hasattr(socket, "AF_UNIX")
 
@@ -417,6 +419,20 @@ class LeftAlone(Base):
             self.assertEqual(power.power_off(), 1)  # power-on cannot open Codex's again yet
         self.assertEqual(st["power_off"]["sessions"], ["cl1"])
         self.assertEqual([c.args[0]["entry"]["id"] for c in close.call_args_list], ["cl1"])
+
+    def test_close_all_says_what_it_does(self):
+        """AG-3a (#329): the server says per session what Close all does with it, the page's dialog groups by that one
+        answer (it does not look at the tab): a Codex session in a terminal stays, as the power switch leaves it."""
+        from mycenter.board import power
+        cx, cxa, cl = self.sessions()
+        app = {**cl, "entry": {"id": "cl2"}, "tty": None, "pid": None, "host": "app"}
+        ide = {**cl, "entry": {"id": "cl3"}, "tty": None, "pid": None, "host": "other"}
+        self.assertEqual([power.how(s) for s in (cx, cxa, cl, app, ide)], [None, None, "close", "leave", None])
+        with open(os.path.join(ROOT, "static", "js", "dialogs.js"), encoding="utf-8") as f:
+            groups = re.search(r"function powerGroups[\s\S]*?\n}", f.read()).group(0)
+        self.assertIn("s.power", groups)
+        self.assertNotIn(".tty", groups)
+        self.assertNotIn(".host", groups)
 
     def test_close_and_properties(self):
         """CX-21: rename in Codex itself, /exit in a terminal, an app's thread off the board; no compact."""

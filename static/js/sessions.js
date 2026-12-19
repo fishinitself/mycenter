@@ -138,10 +138,12 @@ function propsLine(s, name) {
   if (queued(s).length) bits.push(el("span", {class: "warn", title: t("queuedTip")}, icon("clock"), " " + queued(s).join(", ")));
   return el("div", {class: "props"}, bits.filter(Boolean).flatMap((b, i) => i ? [el("span", {class: "sep", text: "·"}), b] : [b]));
 }
+// AG-3: what the session's agent allows on its host (CX-7), as the server says (caps); the page never decides it by the tab
+const canDo = (s, c) => !s.caps || s.caps.includes(c);
 let PROPS = null;
 function openProps(s) {
   PROPS = s; const e = s.entry || {};
-  $("dProps").classList.toggle("noterm", !!s.host && !s.tty);  // name, color, model, effort are typed into a terminal tab
+  $("dProps").classList.toggle("noterm", !canDo(s, "model"));  // model, effort, compact: the agent's, on its host
   $("dProps").querySelector(".s-app .apptag").replaceChildren(icon("app"));
   $("pTitle").textContent = s.name || e.title || "";
   $("pModel").replaceChildren(el("option", {value: "", text: t("keepNow", modelShort(e.model) || "?")}), ...(CFG.models || []).map(m => el("option", {value: m, text: m})));
@@ -158,8 +160,7 @@ function openProps(s) {
 // CARD-15: a card's menu: what the user does often with a session; the properties window keeps the rest
 function cardMenu(s, anchor) {
   const e = s.entry || {}, sid = e.id;
-  const can = c => !s.caps || s.caps.includes(c);  // AG-3: what the session's agent allows on its host (CX-7)
-  const term = (!s.host || !!s.tty) && can("rename");  // a name and a color are typed into a terminal tab (Codex names its own: CX-21)
+  const can = c => canDo(s, c);
   const done = msg => () => { toast(t(msg)); refresh(); };
   const snooze = k => () => api("/api/snooze", {sid, until: k === "off" ? null : snoozeUntil(k)}).then(done("saved")).catch(x => toast(x.message));
   const colors = el("div", {class: "cm-colors"}, ...(CFG.colors || []).map(c => el("button", {class: "sw" + (c === e.color ? " on" : ""), title: c,
@@ -174,14 +175,14 @@ function cardMenu(s, anchor) {
     VIEW !== "map" && VIEW !== "fit" ? [t(open ? "cmFold" : "cmUnfold"), () => toggle(sid)] : null,
     "-",  // the card (#145: its small edits in one line)
     menuRow(t("cmEdit"), [[t("cmNotePick"), () => askText(t("noteFor"), "", txt => api("/api/note", {sid, text: txt}).then(done("saved")))],
-      term || (s.caps || []).includes("rename") ? [t("cmRenamePick"), () => askText(t("newName"), s.name || "", n => api("/api/props", {sid, name: n}).then(done("renamed")))] : null,
+      can("rename") ? [t("cmRenamePick"), () => askText(t("newName"), s.name || "", n => api("/api/props", {sid, name: n}).then(done("renamed")))] : null,
       [t("cmLinkPick"), () => askText(t("linkPh"), "", k => api("/api/link", {sid, key: k}).then(done("saved")))]]),
-    term && can("color") ? colors : null,
+    can("color") ? colors : null,
     can("model") || can("compact") ? [t("cmProps"), () => openProps(s)] : null,
     "-",  // out of sight: snooze in one line (M-9), close
     s.snooze ? menuRow(t("snoozedUntil", hm), [[t("cmWake"), snooze("off")]])
       : menuRow(t("cmSnooze"), [[t("cmSnooze1h"), snooze("1h")], [t("cmSnooze3h"), snooze("3h")], [t("cmSnoozeTomorrow"), snooze("tomorrow")]]),
-    s.status !== "busy" && (s.tty || s.host === "app") && (can("close") || can("leave")) ? [t("cmClose"), () => openClose(s)] : null]);
+    s.status !== "busy" && (can("close") || can("leave")) ? [t("cmClose"), () => openClose(s)] : null]);
 }
 function snoozeUntil(kind) {
   const d = new Date();

@@ -272,8 +272,8 @@ try {
   const s19 = await ev(`(() => {
     $("nPlace").checked = true; $("nName").value = "Fix"; $("nPrompt").value = "Look at the login\\nand more"; newSum(); const a = $("nSum").textContent;
     $("nDir").checked = true; $("nCwd").value = "/Users/x/work/app"; $("nPrompt").value = ""; newSum(); const b = $("nSum").textContent;
-    const g = powerGroups([{entry: {id: "1"}, name: "A", tty: "t1", lane: "done"}, {entry: {id: "2"}, name: "B", tty: "t2", lane: "busy"}, {entry: {id: "3"}, name: "C", lane: "done"}, {entry: {id: "4"}, name: "D", tty: "t4", lane: "me", pending: ["/compact"]}]);
-    const d = powerAsk([{entry: {id: "1"}, name: "A", tty: "t1", lane: "done"}, {entry: {id: "3"}, name: "C", lane: "done"}]), dl = d.querySelectorAll(".pw-g").length, go = d.querySelector(".primary").textContent; d.close();
+    const g = powerGroups([{entry: {id: "1"}, name: "A", tty: "t1", lane: "done", power: "close"}, {entry: {id: "2"}, name: "B", tty: "t2", lane: "busy", power: "close"}, {entry: {id: "3"}, name: "C", lane: "done", power: null}, {entry: {id: "4"}, name: "D", tty: "t4", lane: "me", pending: ["/compact"], power: "close"}]);
+    const d = powerAsk([{entry: {id: "1"}, name: "A", tty: "t1", lane: "done", power: "close"}, {entry: {id: "3"}, name: "C", lane: "done", power: null}]), dl = d.querySelectorAll(".pw-g").length, go = d.querySelector(".primary").textContent; d.close();
     const calls = [], os = openSession; openSession = s => calls.push(s.sid);
     const bar = el("div", {}, ...powerOutcome({items: [{sid: "a", name: "A", state: "opened"}, {sid: "b", name: "B", state: "failed", why: "gone"}, {sid: "c", name: "C", state: "waiting"}]}));
     bar.querySelector(".pb-fail button").click(); openSession = os;
@@ -603,10 +603,10 @@ try {
     const v0 = VIEW; setView("big");  // not the map: there the menu has no fold
     const name = k => t(k), term = items({entry: {id: "s1", color: "blue"}, tty: "t1", status: "done", name: "X"});
     const asleep = items({entry: {id: "s1"}, tty: "t1", status: "busy", snooze: {until: Date.now() / 1000 + 3600}});
-    const app = items({entry: {id: "s2"}, host: "app", status: "done"});
+    const app = items({entry: {id: "s2"}, host: "app", status: "done", caps: ["focus", "leave", "new", "resume", "send_later"]});  // as the server says (AG-3)
     const want = [t("cmOpen", "Claude"), t("cmReply", "Claude"), ...["cmOnMap", "cmUnfold", "cmProps", "cmClose"].map(name), "colors", "row3", "row3", ...["cmNotePick", "cmRenamePick", "cmLinkPick", "cmSnooze1h", "cmSnooze3h", "cmSnoozeTomorrow"].map(name)];
     return [JSON.stringify(term) === JSON.stringify(want) || JSON.stringify(term), asleep.includes(t("cmWake")) && !asleep.includes(t("cmClose")),
-      !app.includes(t("cmRenamePick")) && app.includes(t("cmNotePick")) && !app.includes("colors") && app.includes(t("cmClose")) /* S-20: off the board, the app keeps it */ && app.includes(t("cmProps"))].join() + (setView(v0), ""); })()`, "card menu");
+      !app.includes(t("cmRenamePick")) && app.includes(t("cmNotePick")) && !app.includes("colors") && app.includes(t("cmClose")) /* S-20: off the board, the app keeps it */ && !app.includes(t("cmProps"))].join() + (setView(v0), ""); })()`, "card menu");
   if (cmenu !== "true,true,true") errors.push("card menu (CARD-15): " + cmenu);
   // #276 (RAD-11h): a click outside an open menu only closes it; the next click acts. Real mouse events.
   const press = async xy => { for (const type of ["mousePressed", "mouseReleased"]) await cmd("Input.dispatchMouseEvent", {type, x: xy[0], y: xy[1], button: "left", clickCount: 1}); await sleep(150); };
@@ -1039,12 +1039,14 @@ try {
     } finally { api = real; }
     return out.join(); })()`, "operation on the card");
   if (cl !== "true,true,true,true,true,true,true,true") errors.push("operation on the card (SPD-5, #243): " + cl);
-  // S-19, S-20 (#252): Close all: a session in the Claude app leaves the board (not "stays open"); no tab, not the app: stays
+  // S-19, S-20 (#252): Close all: a session in the Claude app leaves the board (not "stays open"); no tab, not the app: stays.
+  // AG-3a (#329): the groups are the server's answer (power), never the tab: a Codex session in a terminal stays (CX-21)
   const pw = await ev(`(() => {
-    const mk = (id, tty, host, lane) => ({entry: {id}, name: id, tty, host, lane: lane || "done"});
-    const g = powerGroups([mk("term", "/dev/ttys1", "term"), mk("app", null, "app"), mk("appbusy", null, "app", "busy"), mk("ide", null, "other")]);
+    const mk = (id, tty, host, power, lane) => ({entry: {id}, name: id, tty, host, power, lane: lane || "done"});
+    const g = powerGroups([mk("term", "/dev/ttys1", "term", "close"), mk("app", null, "app", "leave"), mk("appbusy", null, "app", "leave", "busy"), mk("ide", null, "other", null),
+                           mk("codex", "/dev/ttys2", "term", null)]);
     return JSON.stringify(g); })()`, "close all groups");
-  if (pw !== '{"now":["term"],"wait":["appbusy"],"app":["app"],"stay":["ide"]}') errors.push("close all groups (S-20, #252): " + pw);
+  if (pw !== '{"now":["term"],"wait":["appbusy"],"app":["app"],"stay":["ide","codex"]}') errors.push("close all groups (S-20, #252, AG-3a): " + pw);
   // CARD-34 (#198): a list by its indents: nested lists inside their items, the numbers kept
   const lists = await ev(`(() => {
     const tree = n => n.nodeType === 3 ? n.textContent.trim() : ["OL", "UL", "LI"].includes(n.tagName)
