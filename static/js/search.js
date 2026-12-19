@@ -21,9 +21,13 @@ function findStart(delay = 0) {
   const rev = ++FIND.rev;
   clearTimeout(FIND.timer);
   FIND.selected = FIND.offset = 0;
-  $("findRows").replaceChildren(); $("findRows").hidden = false; $("findDetail").hidden = true;
+  const rows = $("findRows");
+  // Keep the last list in place while typing, but never activate a stale result.
+  if (!delay || rows.hidden) rows.replaceChildren();
+  rows.inert = true;
+  rows.hidden = false; $("findDetail").hidden = true;
   $("findFilter").disabled = !findQuery() || findOperators(findQuery());
-  $("findStatus").textContent = t("loading");
+  $("findStatus").textContent = rows.childElementCount ? "" : t("loading");
   FIND.timer = setTimeout(() => findLoad(rev), delay);
 }
 function findBoardFilter() {
@@ -160,6 +164,7 @@ function renderFind(data, tasks, q, scope, offset) {
     groups.get(item.scope).push(item);
   }
   const box = $("findRows");
+  box.inert = false;
   box.replaceChildren();
   for (const [k, rows] of groups) {
     const header = el("div", {class: "find-group"}, el("h2", {text: t(FIND_GROUPS[k])}));
@@ -197,7 +202,7 @@ $("findClose").onclick = () => $("dFind").close();
 $("findFilter").onclick = findBoardFilter;
 $("findText").oninput = () => findStart(160);
 $("findText").onkeydown = ev => {
-  if (ev.isComposing || !$("findDetail").hidden) return;
+  if (ev.isComposing || $("findRows").inert || !$("findDetail").hidden) return;
   if (["ArrowDown", "ArrowUp"].includes(ev.key)) {
     ev.preventDefault(); findSelect(FIND.selected + (ev.key === "ArrowDown" ? 1 : -1));
   }

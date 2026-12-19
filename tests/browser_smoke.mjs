@@ -75,12 +75,27 @@ try {
         calls.push(body);
         if (body.sid) return {mid:4, messages:[{role:"me", mid:3, body:"previous"}, {role:"agent",mid:4,body:"Find <img> here"}]};
         if (body.q === "slow") await wait(350);
+        if (body.q === "empty") return {items:[], total:0};
+        if (body.q === "many") return {items:Array(35).fill(answer), total:35};
         return {items:[answer, {...answer, title:body.q || "Other",sid:"next"}], total:2};
       };
       $("historyBtn").click(); await wait(60);
       checks.push($("dFind").open, calls[0].scope === "archived");
       const input = $("findText");
+      const bounds = () => [$("dFind"), input, $("findFilter")].map(node => {
+        const {x,y,width,height} = node.getBoundingClientRect();
+        return [x,y,width,height].join();
+      }).join("|");
+      const initial = bounds();
+      input.value = "many"; input.dispatchEvent(new Event("input"));
+      key(input, "Enter");
+      checks.push(bounds() === initial, $("findRows").inert, $("findDetail").hidden, !!$("findRows").querySelector(".find-row"));
+      await wait(260);
+      checks.push(bounds() === initial, $("findRows").querySelectorAll(".find-row").length === 35);
+      input.value = "empty"; input.dispatchEvent(new Event("input")); await wait(260);
+      checks.push(bounds() === initial, !$("findRows").childElementCount);
       input.value = "slow"; findStart(); await wait(40);
+      checks.push(bounds() === initial);
       input.value = "Find"; findStart(); await wait(450);
       checks.push(!$("q").value && !document.body.classList.contains("q-on"),
         $("findRows").textContent.includes("Find") && !$("findRows").textContent.includes("slow"),

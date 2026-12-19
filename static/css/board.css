@@ -1755,7 +1755,7 @@ dialog button:disabled, dialog button:disabled:hover { opacity: .5; cursor: defa
 #openFind:hover { color: var(--fg); border-color: var(--busy); }
 #historyBtn { padding: 4px; display: inline-flex; }
 #historyBtn .ic { width: 16px; height: 16px; }
-#dFind { width: min(760px, calc(100vw - 24px)); padding: 0; max-height: 88vh; border-radius: 15px; }
+#dFind { width: min(760px, calc(100vw - 24px)); padding: 0; height: min(820px, 88vh); height: min(820px, 88dvh); max-height: none; border-radius: 15px; }
 #dFind[open] { display: flex; flex-direction: column; overflow: hidden; }
 #dFind::backdrop { background: rgba(5, 6, 18, .52); backdrop-filter: blur(3px); }
 #dFind :is(button,input):focus-visible { outline: 2px solid var(--busy); outline-offset: -2px; }
@@ -1769,7 +1769,8 @@ dialog button:disabled, dialog button:disabled:hover { opacity: .5; cursor: defa
 #findScopes button[aria-pressed=false] { background: transparent; border-color: transparent; color: var(--muted); }
 #findScopes button[aria-pressed=true] { border-color: var(--busy); background: color-mix(in srgb,var(--busy) 15%,transparent); }
 #findStatus:not(:empty) { padding: 20px; color: var(--muted); text-align: center; }
-#findRows, .find-messages { overflow: auto; padding: 0 10px 10px; overscroll-behavior: contain; }
+#findRows, #findDetail { flex: 1; min-height: 0; }
+#findRows, .find-messages { scrollbar-gutter: stable; overflow: auto; padding: 0 10px 10px; overscroll-behavior: contain; }
 .find-group { padding: 16px 10px 6px; }
 .find-line { padding-right: 6px; border-radius: 8px; }
 .find-line:hover { background: var(--chip); }
