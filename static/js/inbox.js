@@ -262,6 +262,11 @@ async function loadMail() { try { MAIL = await api("/api/mail"); renderMail(); r
 // ---- inbox: everything that is not a session, as two-line rows, with tabs ----
 // a row's reasons: the platform's merge check is left out when "Waiting for" names the same people already
 const rowReasons = pr => pr.reasons.some(r => r.code === "waiting") ? pr.reasons.filter(r => r.code !== "merge_check") : pr.reasons;
+// PR-10: my pull request that waits for me says my part apart from what comes after it ("Then: a review from …")
+const prRowReason = (pr, r, split) => !split ? prReason(r)
+  : r.then ? t("rsThen") + ": " + (r.code === "waiting" ? t("r_waiting_then", whoList(r.who)) : prReason(r)) : t("rsYourPart") + ": " + prReason(r);
+const prRowReasons = pr => { const rs = rowReasons(pr), split = pr.role !== "reviewer" && pr.category === "me" && rs.some(r => r.then) && rs.some(r => !r.then);
+  return rs.map(r => prRowReason(pr, r, split)); };
 // CI-9: a PR's checks are builds: the row names those that failed (its menu links each)
 const prRed = pr => { const said = new Set((pr.reasons || []).flatMap(r => r.who || []));  // a required one is named already
   return (pr.builds || []).filter(b => b.state === "failed" && !said.has(b.conf_name)); };
@@ -274,7 +279,7 @@ function ibPr(pr) {
     key: prRef(pr), url: pr.url, title: pr.title, age: ago(Date.now() / 1000 - pr.updated),
     again: pr.role === "reviewer" && pr.reasons.some(r => r.code === "you_changes_pushed"),
     aside: pr.reasons.filter(r => r.code === "others_review" || r.code === "team_request").map(prReason).join(", ") || null,  // RAD-12 "Others review" ready: pr.role !== "reviewer" && pr.category === "ready", urgent: pr.category === "me" && pr.role === "author", fresh: pr.events && pr.events.length, seen: () => prSeen(pr),
-    sub: (pr.role === "reviewer" ? "@" + pr.author : prCatLabel(pr)) + " · " + rowReasons(pr).map(prReason).join(" · ")
+    sub: (pr.role === "reviewer" ? "@" + pr.author : prCatLabel(pr)) + " · " + prRowReasons(pr).join(" · ")
       + (prRed(pr).length ? " · " + t("prRedChecks", prRed(pr).map(b => b.conf_name).join(", ")) : "") + (pr.events && pr.events.length ? " · ● " + prEvent(pr.events[pr.events.length - 1], pr.role) : ""),
     actions: [prAskBtn(pr, pr.category === "me"), prSessionBtn(pr, false)],
     m: {open: "rsOpenPr", fixes: prFixes(pr), links: (pr.builds || []).filter(b => b.state === "failed" && b.url).slice(0, 5).map(b => [t("prOpenCheck", b.conf_name), b.url]), sessions: pr.sessions, ask: (sid, ctx) => prAsk(pr, undefined, sid, ctx && ctx.again), fresh: ctx => prNewSession(pr, undefined, undefined, ctx && ctx.again)}, why: () => whyBtn("pr", pr.key, `${prRef(pr)} ${pr.title}`), attn: ["pr", pr.key, `${prRef(pr)} ${pr.title}`, "prs"]};
