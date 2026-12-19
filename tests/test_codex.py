@@ -115,6 +115,26 @@ class History(Base):
         self.assertEqual((e.pending_tool, e.last_text), (None, "Done. Shall I push?"))
         self.assertFalse(codexlog.LOG.in_turn("t1"))
 
+    def test_subject_before_followup_only_tail(self):
+        # CARD-38, CX-4: a restart in a long conversation, then another incremental update.
+        from mycenter.sessions import focus
+        p = self.write("long", [
+            (NOW - 90, *msg("user", "First topic")),
+            (NOW - 80, *msg("user", "Check session headings")),
+            (NOW - 70, *msg("user", "давай дальше")),
+            (NOW - 60, *msg("user", "# AGENTS.md instructions for the workspace")),
+            (NOW - 50, "response_item", {"type": "function_call_output", "output": "x" * (codexlog.TAIL + 100)}),
+            (NOW - 30, *msg("user", "go on"))])
+        log = codexlog.Log()
+        e = log.update("long", p)
+        self.assertEqual(focus.subject(e.to_dict()), "Check session headings")
+        self.assertEqual([x["text"] for x in e.turns], ["go on"])
+        with open(p, "a") as f:
+            kind, payload = msg("user", "Review dependencies")
+            f.write(json.dumps({"type": kind, "payload": payload}) + "\n")
+        with mock.patch.object(codexlog, "earlier_subject", side_effect=AssertionError):
+            self.assertEqual(focus.subject(log.update("long", p).to_dict()), "Review dependencies")
+
     def test_a_long_history_from_its_tail(self):
         """CX-4: the start once (where, the first words), then the tail; the middle is not read."""
         pad = "x" * 2000

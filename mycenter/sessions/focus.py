@@ -7,8 +7,8 @@ _lock = threading.Lock()
 _goals: dict = {}
 # Match only a whole, object-free instruction. "Run the release build" is a new subject.
 _FOLLOW = re.compile(
-    r"(?:(?:давай|да,?) )?(?:да|давай|ок|продолжай|сделай|делай|запусти|интегрируй|обнови|мерж|мержи|вливай|"
-    r"yes|ok(?:ay)?|continue|go ahead|do it|run it|integrate it|merge(?: it)?|"
+    r"(?:(?:давай|да,?) )?(?:да|давай|ок|дальше|продолжай|сделай|делай|запусти|интегрируй|обнови|мерж|мержи|вливай|"
+    r"yes|ok(?:ay)?|continue|go on|keep going|go ahead|do it|run it|integrate it|merge(?: it)?|"
     r"ya|lanjut|jalankan|gabungkan|ναι|συνέχισε|τρέξε το)[.! ]*", re.I)
 
 
@@ -25,7 +25,7 @@ def plain(text, limit=100):
 
 def subject(entry):
     prompt = entry.get("last_prompt") or ""
-    if not follows(prompt):
+    if prompt and not follows(prompt):
         return plain(prompt)
     if entry.get("subject"):
         return entry["subject"]

@@ -811,6 +811,7 @@ try {
       draw(1);
       check(!rows().length && !button("me").disabled, "empty filter");
       button("me").click(); check(ids() === "load-0", "clear empty");
+      check(button("me").disabled && getComputedStyle(button("me")).color === getComputedStyle($("sessCounts")).color, "quiet zero");
       draw(40); check(ids() === original, "state change kept order");
       button("busy").click(); setView("big"); check(!BOARD_FILTER, "clear on view change");
     } finally {

@@ -870,7 +870,8 @@ CX-3. The board's own Codex threads (its client name starts with "mycenter") and
 CX-4. What a card shows of a Codex session comes from the thread's history (its rollout file), read like a Claude
       transcript: the dialogue, the last answer, the issue keys, the tool call that waits for its result; the text
       Codex adds for itself (its context and instructions) is not the user's words. A long history is read from its
-      tail, then only what is new.
+      tail. If that tail lacks a subject, look back up to 8 MiB once for the latest substantive request
+      (CARD-38). Later updates read only what is new.
 CX-5. A thread that is not the daemon's (the desktop app holds its own) works while its history has a started turn
       with no end and was written in the last 30 minutes; else it is done. From outside, an approval the desktop app
       waits for looks like a running command: such a session shows as working, and the user sees the wait in Codex.

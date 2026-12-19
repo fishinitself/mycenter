@@ -1783,9 +1783,10 @@ dialog button:disabled, dialog button:disabled:hover { opacity: .5; cursor: defa
 #sessCounts.board-counts { display: flex; align-items: center; gap: 3px; overflow-x: auto; scrollbar-width: thin; }
 #sessCounts.board-counts.separate { order: 10; flex-basis: 100%; }
 #sessCounts .board-count { font: inherit; background: none; color: inherit; border: 1px solid transparent; padding: 3px 6px; flex: none; }
-#sessCounts .board-count[data-lane="me"], #sessCounts .wait-list { color: var(--me); }
+#sessCounts .board-count[data-lane="me"]:not(:disabled), #sessCounts .wait-list { color: var(--me); }
 #sessCounts .wait-list { padding-inline: 3px; margin-left: -6px; }
-#sessCounts .board-count:hover { background: var(--chip); }
+#sessCounts .board-count:disabled { opacity: .68; cursor: default; }
+#sessCounts .board-count:hover:not(:disabled) { background: var(--chip); }
 #sessCounts .board-count[aria-pressed=true] { border-color: currentColor; background: var(--chip); color: var(--fg); }
 #sessCounts .board-count:focus-visible { outline: 2px solid var(--busy); outline-offset: -2px; }
 #sessCounts .appneeds { flex: none; }
