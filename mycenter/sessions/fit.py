@@ -47,10 +47,13 @@ def handover(e, now=None, cfg=None):
 def item(e, live, rank=1):
     """A session as the page shows it next to an object; a live one says how many days it is quiet (M-11). rank: how
     strongly it works on the object (W-1): 3 started for it or linked by hand, 2 named after it, 1 only wrote to it."""
-    return {"sid": e.id, "live": bool(live), "rank": rank, "name": (live and live.get("name")) or e.title or e.ai_title,
+    other = (live and live.get("agent")) or getattr(e, "agent", None)  # AG-1 (#333): another agent's session says so
+    return {"sid": e.id, "live": bool(live), "rank": rank,
+            "name": (live and live.get("name")) or e.title or e.ai_title or (other and (e.first_prompt or "")[:60]) or None,
             "tty": live and live.get("tty"), "app_id": live and live.get("app_id"), "status": live and live.get("status"),
             "last_ts": e.last_ts, "color": e.color, "quiet": quiet(e.last_ts) if live else 0,
-            "handover": False if live else handover(e)}
+            **({"agent": other} if other else {}),
+            "handover": False if live or other else handover(e)}  # CX-13: a hand-off forks Claude's conversation only
 
 
 def best_first(items):

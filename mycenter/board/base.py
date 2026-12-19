@@ -78,9 +78,12 @@ def require(s, *caps):
 
 
 def agent_of(sid):
-    """AG-1: the agent of a session by its id: a live one's own; a closed one (the archive is Claude's transcript index
-    for now) the default."""
-    return agents.of(find_live(sid) or {})
+    """AG-1: the agent of a session by its id: a live one's own; a closed one's from its entry in the index (#333)."""
+    live = find_live(sid)
+    if live:
+        return agents.of(live)
+    e = INDEX.entries.get(sid)
+    return agents.of({"agent": getattr(e, "agent", None)})
 
 
 def add_note(sid, text):

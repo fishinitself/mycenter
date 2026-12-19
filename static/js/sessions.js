@@ -512,12 +512,12 @@ function archCard(e) {
        nameEl(name, e.title && e.ai_title ? e.ai_title : name),
        el("span", {class: "state", style: "color:var(--muted)", text: ago(Date.now() / 1000 - tsSec(e.last_ts)) + " " + t("ago")}),
        el("span", {class: "cact"}, renameBtn(e.id, e.title, loadArchive),
-         el("button", {class: "icon", text: "⧉", title: t("fork") + ": " + t("forkTip"), onclick: ev => { ev.stopPropagation();
+         e.caps && !e.caps.includes("fork") ? null : el("button", {class: "icon", text: "⧉", title: t("fork") + ": " + t("forkTip"), onclick: ev => { ev.stopPropagation();
            opApi("/api/resume", {sid: e.id, fork: true}, {kind: "fork", title: e.title || e.ai_title}).then(() => toast(t("openingFork"))).catch(x => toast(x.message)); }}),
          noteBtn(e.id, loadArchive))),
     textBlock(t("note"), notes),
     textBlock(t("whereStopped"), e.away),
-    textBlock(AGENT_NAMES[e.agent] || "Claude", e.last_text, "claude"),  // AG-5; the archive is Claude's for now (G44)
+    textBlock(AGENT_NAMES[e.agent] || "Claude", e.last_text, "claude"),  // AG-5: each closed session says its agent (#333)
     objTree({entry: e, tree: e.tree}, new Set(), "a:" + e.id),  // CARD-10
     el("div", {class: "meta", text: e.short + " · " + e.n_prompts + " " + t("prompts")}));
 }

@@ -272,6 +272,7 @@ def archive(q, live_ids, limit=100, live=None, offset=0, counted=None):
         d = e.to_dict()
         d.pop("search", None)
         d["short"] = base._short(e.cwd)
+        d["caps"] = sorted(agents.of({"agent": e.agent}).closed_capabilities())  # AG-3 (#333): its agent's
         d["notes"] = notes.get(e.id, [])
         d["stranded"] = st.get("stranded", {}).get(e.id, [])  # S-15
         if titles.get(e.id):

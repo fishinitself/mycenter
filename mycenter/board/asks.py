@@ -161,7 +161,7 @@ def ask_route(sessions, text, sid=None, about=None):
     if s:
         e = base.INDEX.entries.get(s["sid"])
         if e and e.cwd and os.path.isdir(e.cwd):
-            a = base.agent_of(s["sid"])  # AG-1: a closed session: the default agent (the archive is Claude's)
+            a = base.agent_of(s["sid"])  # AG-1: a closed session's own agent (#333)
             a.launch(e.cwd, resume=s["sid"], prompt=text)
             if a.in_app():  # the app opens the session; the page copies the text to paste
                 return in_app(text, a)

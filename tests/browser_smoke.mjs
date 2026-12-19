@@ -1181,13 +1181,13 @@ try {
     return out.join(); })()`, "operation on the card");
   if (cl !== "true,true,true,true,true,true,true,true") errors.push("operation on the card (SPD-5, #243): " + cl);
   // S-19, S-20 (#252): Close all: a session in the Claude app leaves the board (not "stays open"); no tab, not the app: stays.
-  // AG-3a (#329): the groups are the server's answer (power), never the tab: a Codex session in a terminal stays (CX-21)
+  // AG-3a (#329): the groups are the server's answer (power), never the tab: a session with a tab the server keeps, stays
   const pw = await ev(`(() => {
     const mk = (id, tty, host, power, lane) => ({entry: {id}, name: id, tty, host, power, lane: lane || "done"});
     const g = powerGroups([mk("term", "/dev/ttys1", "term", "close"), mk("app", null, "app", "leave"), mk("appbusy", null, "app", "leave", "busy"), mk("ide", null, "other", null),
-                           mk("codex", "/dev/ttys2", "term", null)]);
+                           mk("kept", "/dev/ttys2", "term", null)]);
     return JSON.stringify(g); })()`, "close all groups");
-  if (pw !== '{"now":["term"],"wait":["appbusy"],"app":["app"],"stay":["ide","codex"]}') errors.push("close all groups (S-20, #252, AG-3a): " + pw);
+  if (pw !== '{"now":["term"],"wait":["appbusy"],"app":["app"],"stay":["ide","kept"]}') errors.push("close all groups (S-20, #252, AG-3a): " + pw);
   // CARD-34 (#198): a list by its indents: nested lists inside their items, the numbers kept
   const lists = await ev(`(() => {
     const tree = n => n.nodeType === 3 ? n.textContent.trim() : ["OL", "UL", "LI"].includes(n.tagName)

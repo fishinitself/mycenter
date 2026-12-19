@@ -21,8 +21,8 @@ def resume_session(sid, fork=False, keep_model=False, restore=None):
     name = (title + " (fork)") if (fork and title) else (title if title != e.title else None)
     model = e.model if keep_model and (e.model or "").startswith("claude-") else None  # not "<synthetic>" and the like
     shown = title or e.ai_title
-    a = base.agent_of(sid)  # AG-1: a live session's own agent; a closed one: the default (the archive is Claude's)
-    if a.in_app() and not fork and shown and shown != e.title and not base.find_live(sid):
+    a = base.agent_of(sid)  # AG-1: a live session's own agent, a closed one's from its entry (#333)
+    if a is agents.claude and a.in_app() and not fork and shown and shown != e.title and not base.find_live(sid):
         actions.set_transcript_title(e.path, sid, shown)  # the app names an imported session by its custom title only
     a.launch(e.cwd, name=name, resume=sid, fork=fork, model=model, effort=e.effort if keep_model else None)
 
@@ -181,9 +181,9 @@ def watch_gone(live, now=None, start=True):
 
 def handoff_start(b, lang):
     """A new session for a key of this one: the excerpts now, the fork's handoff in the background."""
-    live = base.find_live(b["sid"])
-    if live and agents.of(live) is not agents.claude:  # CX-13: a fork of a Codex thread would write to the user's thread
-        raise i18n.UserError("agent_cannot", agent=agents.of(live).label)
+    a = base.agent_of(b["sid"])  # a closed one's too (#333): its conversation is not Claude's to fork
+    if a is not agents.claude:  # CX-13: a fork of a Codex thread would write to the user's thread
+        raise i18n.UserError("agent_cannot", agent=a.label)
     e = base.INDEX.entries.get(b["sid"])
     path = base.INDEX.find_path(b["sid"])
     if not e or not path:

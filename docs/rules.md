@@ -894,8 +894,8 @@ CX-6. A command line session is on the board while its terminal runs `codex` in 
       (`codex://threads/<id>`).
 CX-7. The board offers for a Codex session what Codex can do (AG-3): go to it, give it a text, start and resume
       sessions, a fork in a terminal, rename and close (CX-21); no color, model or compact, and asking for one of them
-      says Codex cannot do it from the board. Close all leaves Codex's sessions alone (it opens again only what it
-      closed, and it cannot open a Codex session again yet). Its conversations never go
+      says Codex cannot do it from the board. Close all closes Codex's sessions too, and the power switch opens them
+      again (CX-23). Its conversations never go
       to the helper model: no recap, no close note, no hand-off (AG-2). The board's tools for the user's sessions (what
       waits, who works on a key) list Codex's sessions as they list Claude's, with their last words: the user's own
       session asked.
@@ -975,6 +975,13 @@ CX-22. Codex is tested against Codex itself, not only against a format the board
         thread/name/set, `codex queue`) in a real browser: its cards, its menu by what it can do, a name and a text
         that go through Codex, Codex turned off.
       What is not tested this way yet is a row in Gaps.
+CX-23. **A closed Codex session** (#333). Codex's provider reads its closed threads from Codex's own files
+      (`sessions` and `archived_sessions` under `CODEX_HOME`), read only, while Codex is on (CX-1); the board's own
+      threads and subagents' are left out, as search leaves them (PANE-12). Such a thread is in the archive and in a
+      task's or pull request's earlier sessions, named by its agent, and opens again where `codex.open_in` says (CX-9;
+      a fork only in a terminal); one opened again in the app is back on the board (CX-21's leaving ends). It is never
+      forked into a hand-off or read by the helper model (CX-13, AG-2), and the board writes nothing into its files.
+      The power switch closes Codex's sessions and opens them again as Claude's (S-19).
 
 ## Session cards
 
@@ -1585,7 +1592,7 @@ PANE-13. **Evidence** (#327). Match words in one message, ignoring case. Support
          from:me, from:agent, is:live and is:archived. Exact identifiers and names outrank incidental mentions.
          Group by session, with author, time, a highlighted excerpt and the number of matches. A preview shows
          the actual passage and adjacent messages as plain text, with navigation between hits. Preview sends
-         no work. Resuming a closed Claude session takes an explicit action. Closed Codex history is read-only.
+         no work. Resuming a closed session, Claude's or Codex's (CX-23), takes an explicit action.
 PANE-4. Hiding a pane only hides it: the board keeps its work. Recaps are still written (the cards show them), the Radar
         still checks its sources and counts. The choice stays in the browser; the server never hears of it.
 
@@ -1775,7 +1782,7 @@ DEMO-14. The README's GIF tells one story on the demo board and is recorded by a
 
 Where sources differ today; each is a candidate for the next piece of work.
 
-G1–G40, G42 (the security rules, epic #207) and G45 (a source's text in the new-session dialog, SRC-12) are closed: the code does what the rules say. A new gap gets a row here:
+G1–G40, G42 (the security rules, epic #207), G44 (the agent layer: the page by the server's answers, #329; every agent's closed sessions, #333) and G45 (a source's text in the new-session dialog, SRC-12) are closed: the code does what the rules say. A new gap gets a row here:
 
 | # | Rule | Gap |
 |---|------|-----|
@@ -1784,4 +1791,3 @@ G1–G40, G42 (the security rules, epic #207) and G45 (a source's text in the ne
 | G46 | CX-2, CX-22 | Codex's live statuses (its daemon's `active` with waiting for an approval or an answer) are tested only against a stand-in: the contract test runs without a daemon (it never starts one), and nothing records the daemon's answers |
 | G47 | CX-12, CX-22 | The board's plugin inside a real Codex: its hooks, their trust after a plugin update, and its MCP server under Codex's shared app-server are tested against stand-ins only; open until checked in a real Codex with the plugin installed |
 | G48 | AG-6, CX-9 | Codex sessions in iTerm2, Terminal and tmux are tested up to the driver's call (the command line it gets), not in a real terminal |
-| G44 | AG-1, AG-3, AG-7 | The page offers actions based on the server's answers (AG-3a, #329). Search indexes both agents' conversations (PANE-12). A closed Codex session is not in the archive or a task's earlier sessions and is not opened again from the board, so Close all and the power switch leave Codex's sessions alone (CX-7, CX-21): #333. |
