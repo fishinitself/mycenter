@@ -1527,15 +1527,35 @@ PANE-8. The cards come in three sizes (small, big, huge) and the list and sessio
         size last used; the browser keeps both. In a row too narrow for the switch (PANE-7), − and + are in its menu.
         A size is the cards' least width, not a column's: when fewer cards are open than the row has room for, they
         share the row's width (one session's card takes all of it), and the board leaves no empty columns beside them.
-PANE-9. The search box narrows Sessions, Tasks, the Radar, Recaps and the archive by one rule: a thing is found when its
+PANE-9. The explicit board filter narrows Sessions, Tasks, the Radar, Recaps and the archive by one rule: a thing is found when its
         text holds all the words; the headings of these panes carry the search's mark meanwhile ("Your turn" is not
         narrowed). An issue's key, a pull request's link or repo#12 names one thing: what is exactly it comes first in
         each pane (ABC-1 before ABC-12; on the Radar above the strip, out of a folded tail too), and a pull request is
         found by its link and by its name alike. A found thing acted on ends the search, and "↩" by the box brings it
         back.
 PANE-10. The archive costs nothing while it is folded: the board reads only how many past sessions there are. Opened, or
-        while a search is on, it reads their cards a hundred at a time; an answer that comes after a later search's
+        while a board filter is on, it reads their cards a hundred at a time; an answer that comes after a later search's
         question is dropped.
+PANE-11. **Search** (#325, #328). The header, / and Cmd/Ctrl+K open one window over the unchanged
+         board. The history button opens its Archive scope. There is no permanent archive below sessions.
+         Empty search offers current sessions and recent history. Groups follow tab order: Sessions, Tasks,
+         Radar, Recaps, Archive. Relevance orders results within each group. A scope shows more. Up/down select, Enter opens the selection, Escape returns.
+         The window and input stay fixed through typing, loading and empty or long results. Pending rows are inert.
+         Late answers must never overwrite a newer query. The window never changes the board filter (`?q=`, PANE-9).
+         Menu choices and typed conversation filters become removable tags. Removing one keeps the query.
+         Tasks, Radar and Recaps clear conversation filters. The footer only lists keyboard shortcuts.
+         Session board comes first and is the initial view when no view was saved. Keys 1–5 keep their meanings.
+PANE-12. **Local history** (#326). On demand, index complete visible user and assistant messages in local Claude
+         project transcripts and, only with Codex enabled, its sessions and archived rollouts. Skip reasoning,
+         machine context, tools, results, sidechains and known helper threads. No model or network call for indexing.
+         A private SQLite cache in the data directory (SEC-7) reads appended lines incrementally, rebuilds changed
+         files and drops removed files on refresh. Use FTS5 when available and equivalent literal matching otherwise.
+         Searches and context requests require the board token. Clients supply no paths.
+PANE-13. **Evidence** (#327). Match words in one message, ignoring case. Support agent:claude, agent:codex,
+         from:me, from:agent, is:live and is:archived. Exact identifiers and names outrank incidental mentions.
+         Group by session, with author, time, a highlighted excerpt and the number of matches. A preview shows
+         the actual passage and adjacent messages as plain text, with navigation between hits. Preview sends
+         no work. Resuming a closed Claude session takes an explicit action. Closed Codex history is read-only.
 PANE-4. Hiding a pane only hides it: the board keeps its work. Recaps are still written (the cards show them), the Radar
         still checks its sources and counts. The choice stays in the browser; the server never hears of it.
 
@@ -1734,4 +1754,4 @@ G1–G40, G42 (the security rules, epic #207) and G45 (a source's text in the ne
 | G46 | CX-2, CX-22 | Codex's live statuses (its daemon's `active` with waiting for an approval or an answer) are tested only against a stand-in: the contract test runs without a daemon (it never starts one), and nothing records the daemon's answers |
 | G47 | CX-12, CX-22 | The board's plugin inside a real Codex: its hooks, their trust after a plugin update, and its MCP server under Codex's shared app-server are tested against stand-ins only; open until checked in a real Codex with the plugin installed |
 | G48 | AG-6, CX-9 | Codex sessions in iTerm2, Terminal and tmux are tested up to the driver's call (the command line it gets), not in a real terminal |
-| G44 | AG-1, AG-3 | The agent layer (#261): the page offers by the server's answers (AG-3a, #329). The archive and the transcript index are Claude's: a closed session goes to the default agent, so a closed Codex session cannot be opened again from the board (CX-7); each provider gets its own index then. |
+| G44 | AG-1, AG-3 | The page offers actions based on the server's answers (AG-3a, #329). Search indexes both agents' conversations (PANE-12). Only the Claude archive supports resuming sessions. Closed Codex sessions remain read-only (CX-7). |

@@ -267,7 +267,9 @@ document.addEventListener("keydown", ev => {  // "/" jumps to the search, as on 
   if (free && ["1", "2", "3", "4", "5"].includes(ev.key)) { ev.preventDefault(); pickView(["mosaic", "list", "fit", "map", "board"][+ev.key - 1]); return; }
   if (free && ["-", "=", "+"].includes(ev.key)) { ev.preventDefault(); zoomView(ev.key === "-" ? -1 : 1); return; }
   if (free && ev.key === "\\") { ev.preventDefault(); setSide(document.documentElement.dataset.side === "off"); return; }
-  if (ev.key === "/" && !ev.target.closest("input,textarea,select,[contenteditable]") && !document.querySelector("dialog[open]")) { ev.preventDefault(); $("q").focus(); $("q").select(); }
+  if (((free && ev.key === "/") || (isCmd(ev) && ev.key.toLowerCase() === "k")) && !document.querySelector("dialog[open]")) {
+    ev.preventDefault(); openFind();
+  }
 });
 api("/api/config").then(c => { CFG = c; applyTheme(c.theme); openLabels();
   if (c.language && I18N[c.language] && c.language !== LANG) { LANG = c.language; applyStatic(); renderPrs(); } if (LAST) { NODES.clear(); refresh(); } renderArchive(); }).catch(() => {});

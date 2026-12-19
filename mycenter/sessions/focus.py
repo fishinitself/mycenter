@@ -21,6 +21,12 @@ def set_goal(entry, value):
     return True
 
 
+def current_goal(entry):
+    with _lock:
+        request, goal = _goals.get(entry["id"], (None, ""))
+        return goal if request == _request(entry) else ""
+
+
 def headlines(live, tasks):
     """Keep only live goals in memory. An explicit short acknowledgement continues the previous goal."""
     with _lock:

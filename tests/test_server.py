@@ -95,6 +95,18 @@ class Server(unittest.TestCase):
             self.get("/api/feed/prs")  # not in the common item format
         self.assertIn("cfg_version", self.get("/api/state"))
 
+    def test_history_is_private(self):  # PANE-12
+        with self.assertRaises(urllib.error.HTTPError) as cm:
+            self.post("/api/history", {"q": "hello"}, token=False)
+        self.assertEqual(cm.exception.code, 403)
+        cm.exception.close()
+        for _ in range(50):
+            data = self.post("/api/history", {"q": "hello"})
+            if not data.get("building"):
+                break
+            time.sleep(.1)
+        self.assertEqual(data["items"], [])
+
     def test_post_needs_token(self):  # SEC-9: no cross-site requests
         with self.assertRaises(urllib.error.HTTPError) as cm:
             self.post("/api/hook/stop", {"sid": "x"}, token=False)

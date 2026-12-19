@@ -61,6 +61,75 @@ try {
   for (let i = 0; i < 300 && !(await ev("typeof LAST !== 'undefined' && !!LAST && document.readyState === 'complete'", "page ready")); i++) await sleep(100);
   const title = await ev("document.querySelector('h1') && document.querySelector('h1').textContent", "title");
   if (title !== "MY CENTER") errors.push("the page did not render its header: " + title);
+  // PANE-11, PANE-13: new profiles start on Board. The search overlay leaves the board in place.
+  const finder = await ev(`(async () => {
+    const original = api, wait = ms => new Promise(r => setTimeout(r, ms)), checks = [], calls = [];
+    const key = (node, k) => node.dispatchEvent(new KeyboardEvent("keydown", {key: k, bubbles: true}));
+    const answer = {scope:"archived", sid:"test", agent:"claude", mid:4, title:"Closed", role:"agent", count:2, snippet:"Find <img> here"};
+    try {
+      checks.push(VIEW === "board" && document.querySelector(".viewsw button").id === "vBoard",
+        !document.querySelector('[data-sec="arch"]').getClientRects().length);
+      api = async (path, body) => {
+        if (path === "/api/tasks") return {groups:[{issues:[{key:"TEST-1",summary:"Example", status:"Open"}]}]};
+        if (path !== "/api/history") return original(path, body);
+        calls.push(body);
+        if (body.sid) return {mid:4, messages:[{role:"me", mid:3, body:"previous"}, {role:"agent",mid:4,body:"Find <img> here"}]};
+        if (body.q === "slow") await wait(350);
+        if (body.q === "empty") return {items:[], total:0};
+        if (body.q === "many") return {items:Array(35).fill(answer), total:35};
+        return {items:[answer, {...answer, title:body.q || "Other",sid:"next"}], total:2};
+      };
+      $("historyBtn").click(); await wait(60);
+      checks.push($("dFind").open, calls[0].scope === "archived");
+      const input = $("findText");
+      const bounds = () => [$("dFind"), input, $("findToggle")].map(node => {
+        const {x,y,width,height} = node.getBoundingClientRect();
+        return [x,y,width,height].join();
+      }).join("|");
+      const initial = bounds();
+      input.value = "many"; input.dispatchEvent(new Event("input"));
+      key(input, "Enter");
+      checks.push(bounds() === initial, $("findRows").inert, $("findDetail").hidden, !!$("findRows").querySelector(".find-row"));
+      await wait(260);
+      checks.push(bounds() === initial, $("findRows").querySelectorAll(".find-row").length === 35);
+      input.value = "empty"; input.dispatchEvent(new Event("input")); await wait(260);
+      checks.push(bounds() === initial, !$("findRows").childElementCount);
+      input.value = "slow"; findStart(); await wait(40);
+      checks.push(bounds() === initial);
+      input.value = "Find"; findStart(); await wait(450);
+      checks.push(!$("q").value && !document.body.classList.contains("q-on"),
+        $("findRows").textContent.includes("Find") && !$("findRows").textContent.includes("slow"),
+        !!$("findRows").querySelector("mark"), !$("findRows").querySelector("img"));
+      key(input, "ArrowDown"); key(input, "Enter"); await wait(50);
+      checks.push(calls.at(-1).sid === "next", $("findDetail").textContent.includes("previous"),
+        !!$("findDetail").querySelector(".matched mark"), !$("findDetail").querySelector("img"));
+      $("findDetail").querySelector(".find-nav button").click();
+      checks.push(!$("findRows").hidden && input.value === "Find", $("findRows").querySelectorAll(".find-line > button:not(.find-row)").length === 2);
+      input.value = ""; findScope("tasks"); await wait(60);
+      checks.push($("findRows").textContent.includes("Example"));
+      $("findClose").click(); await wait(50); key(document.body, "/"); await wait(60);
+      checks.push($("dFind").open && calls.at(-1).scope === "all");
+      const labels = ids => [...document.querySelectorAll(ids)].map(n => n.textContent).join("|");
+      checks.push(labels("#findScopes button") === "All|Sessions|Tasks|Radar|Recaps|Archive");
+      renderFind({items:[{...answer, score:100}, {...answer, scope:"live", score:1}]},
+        {groups:[{issues:[{key:"TEST-1",summary:"Example", status:"Open"}]}]}, "Example", "all", 0);
+      checks.push(labels("#findRows .find-group h2") === "Sessions|Tasks|Archive");
+      checks.push(!$("findFilter"), !$("findTags").childElementCount, $("findMenu").hidden);
+      $("findToggle").click();
+      checks.push(!$("findMenu").hidden, $("findMenu").querySelectorAll("button").length === 6);
+      $("findMenu").querySelectorAll("button")[1].click();
+      await wait(60);
+      checks.push(calls.at(-1).q === "agent:codex", $("findMenu").hidden, $("findTags").textContent.includes("Codex"));
+      input.value = "from:me is:archived Find"; input.dispatchEvent(new Event("input")); await wait(60);
+      checks.push(input.value === "Find", $("findTags").childElementCount === 3, calls.at(-1).q === "Find agent:codex from:me is:archived");
+      $("findTags").firstChild.click(); await wait(60);
+      checks.push(calls.at(-1).q === "Find from:me is:archived", input.value === "Find", !$("q").value);
+      findScope("tasks"); await wait(60);
+      checks.push(!$("findTags").childElementCount, input.value === "Find");
+      return checks.map((ok,i) => ok ? "" : i + ",").join("");
+    } finally { $("dFind").close(); api = original; setView("big"); }
+  })()`, "history window");
+  if (finder !== "") errors.push("history (PANE-11, PANE-13): " + finder);
   // CARD-33: the waiting count opens what each session waits for (the recap's next, else its question); a click goes there
   const waitList = await ev(`(() => {
     const w0 = WAITING, g0 = goTo, r0 = RECAPS, went = [], a = document.createElement("button"); document.body.append(a);

@@ -53,8 +53,8 @@ codex plugin add mycenter@mycenter
 
 In Codex, trust the plugin's hooks once (`/hooks`): they start the board and keep its config out of the session.
 
-Start a new session and open **http://127.0.0.1:7777**. Right away it shows your live sessions, the archive of past
-ones and search over both; the Radar fills once you connect sources. For Codex's sessions, turn on ⚙ Settings →
+Start a new session and open **http://127.0.0.1:7777**. It opens on your session board. Press `/` or Cmd/Ctrl+K
+to search live and archived conversations by name or message text. A local index builds on first use. The Radar fills once you connect sources. For Codex's sessions, turn on ⚙ Settings →
 Agents and sessions → *Codex on the board*. The board tells you when a new release is out and updates with one click;
 by hand, `/plugin update mycenter@mycenter` in Claude Code, and in Codex `codex plugin marketplace upgrade mycenter`,
 then `codex plugin add mycenter@mycenter`. More: [install options, Codex, updates](docs/guide.md#install-and-run).
