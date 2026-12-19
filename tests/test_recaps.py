@@ -103,13 +103,17 @@ class Feed(unittest.TestCase):
         return n, seen
 
     def test_entries(self):
-        recaps._pending.update({"a": {"sig": "1", "path": "p", "first": "radar task", "name": "Board"},
+        recaps._pending.update({"a": {"sig": "1", "path": "p", "first": "radar task", "name": "Board",
+                                       "subject_ts": "2026-01-01T10:00:00Z", "prompt_ts": "2026-01-01T10:05:00Z"},
                                 "b": {"sig": "2", "path": "q", "first": "docker", "name": "Docker"}})
         ans = json.dumps({"items": [{"id": 1, "task": "Radar", "done": "PR 407", "next": "check it"},
                                     {"id": 2, "task": "Docker", "done": "built", "next": "push"}]})
         n, seen = self.run_with(ans)
         self.assertEqual((n, len(seen)), (2, 1))  # one call for both
         self.assertIn("radar task", seen[0])
+        self.assertEqual(recaps._cache["a"]["subject_ts"], "2026-01-01T10:00:00Z")
+        self.assertEqual(recaps._cache["a"]["prompt_ts"], "2026-01-01T10:05:00Z")
+        self.assertNotIn("2026-01-01", seen[0])
         live = [{"entry": {"id": "a"}}]
         got = recaps.items(live)
         self.assertEqual({(x["sid"], x["name"], x["live"]) for x in got}, {("a", "Board", True), ("b", "Docker", False)})

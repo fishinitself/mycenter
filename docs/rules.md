@@ -1015,6 +1015,11 @@ CARD-37. **Session board** (#320, key 5). In this view a folded live card has tw
 CARD-38. **Session context** (#335, #336, #337). Claude and Codex use the same evidence. Keep the last
          substantive request separately from the visible dialogue tail. A whole instruction such as “run it”,
          “давай интегрируй”, “lanjut” or “συνέχισε” continues it. A request with an object starts a new subject.
+         A standalone choice or rejection (“option 2”, “1 не вариант”) also continues the topic. Use only
+         the request inside an attachment prompt. An attachment alone supplies no title. Ignore choices
+         and attachment headers in fallback names and recap titles. A recap may supply its topic across
+         turns with the same substantive request timestamp. For older caches the recorded reply must
+         fall within the current topic. Only a matching turn may supply a result.
          Keep an explicit goal over skipped refreshes only if every intervening prompt continued it. A restart
          recovers the subject from the available transcript or index, never an old in-memory goal. Without a
          subject use the session name. Preserve the actual prompt and original dialogue for other views.
