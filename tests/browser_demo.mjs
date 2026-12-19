@@ -98,6 +98,32 @@ try {
   let took = "";
   for (let i = 0; i < 40 && !took.startsWith("busy|"); i++) { await sleep(500); await ev("refresh()", "refresh"); took = await pay(); }
   if (handed !== "ok" || !took.startsWith("busy|") || /double click on Refund/.test(took)) errors.push("hand over (DEMO-3): " + handed + " ; " + took);
+  // REC-7a: PAY-412's pull request #318 is in work while its session works; idle, its recap waiting for Maya, it is
+  // under "Waiting for people", and its menu says so; waiting for CI, under "Waiting for builds and tests". All in one
+  // evaluation: the page's own refresh would bring the real status back between two
+  const PAY412 = "d0000001-0000-4000-8000-000000000412";
+  const tails = await ev(`(() => { ["work", "people", "build"].forEach(k => RS_TAILS.add(k));
+      const s = LAST.live.find(x => x.entry.id === "${PAY412}"), w = LAST.radar.work.find(x => x.sid === "${PAY412}");
+      const where = () => { renderInbox(); const t = [...document.querySelectorAll("#rsTails .rs-tail")].find(x => [...x.querySelectorAll(".rs-row")].some(r => /#318/.test(r.textContent)));
+        const o = radarList("work").map(o => ({...o, inWork: true, waitOn: rsWaitOn(o)})).find(o => o.sid === "${PAY412}");
+        return (t ? t.dataset.mk : "none") + "|" + (o ? rsWhyLine(o).textContent : "no row"); };
+      const was = [s.status, w && JSON.stringify(w.wait)], out = [where()];
+      s.status = "idle"; out.push(where());
+      w.wait = {on: "build", who: "CI"}; out.push(where());
+      s.status = was[0]; w.wait = JSON.parse(was[1] || "null"); renderInbox(); return out.join(" ; "); })()`, "waiting tails");
+  const tw = (tails || "").split(" ; ");
+  if (!(tw.length === 3 && tw[0].startsWith("tail:work|") && /works on it/.test(tw[0]) && tw[1].startsWith("tail:people|") && /waits for Maya/.test(tw[1])
+        && /Waiting for people/.test(tw[1]) && tw[2].startsWith("tail:build|") && /waits for CI/.test(tw[2])))
+    errors.push("waiting for people or builds (REC-7a): " + tails);
+  // RAD-11g (#315): with a live session on a row, the closed ones fold under "Earlier sessions (N)"; a click unfolds them
+  const fold = await ev(`(() => { const o0 = radarRows().find(o => ((o.m || {}).sessions || []).some(s => s.live)); if (!o0) return "no row";
+      const o = {...o0, m: {...o0.m, sessions: [...o0.m.sessions, {sid: "closed-1", name: "Old review", live: false}]}};
+      const b = document.createElement("button"); document.body.append(b); rsMenu(o, b);
+      const m = document.querySelector(".cm-menu"), txt = () => [...m.querySelectorAll(".cm-item")].map(x => x.textContent);
+      const before = txt(), more = m.querySelector(".cm-earlier"); if (more) more.click();
+      const after = txt(); closeChipMenu(); b.remove();
+      return [before.some(x => /Old review/.test(x)), !!more && more.textContent === t("rsEarlier", o.m.sessions.filter(s => !s.live).length), after.some(x => x === "↻ Old review")].join(); })()`, "earlier sessions");
+  if (fold !== "false,true,true") errors.push("earlier sessions fold (RAD-11g): " + fold);
   // CX-1: Codex turned off in Settings: its cards go
   await ev(`(async () => { await openSettings("sessions"); setP(SWORK, "codex.on", false); await saveSettings(); if ($("dSettings").open) await saveSettings(); })()`, "codex off");
   let off = "x";
@@ -112,5 +138,5 @@ try {
   await sleep(500);
   rmSync(home, {recursive: true, force: true});
 }
-console.log(errors.length ? "the demo board: " + errors.length + " error(s)\n" + errors.join("\n") + (errors.length ? "\n--- demo log ---\n" + serverLog.slice(-3000) : "") : "the demo board (hand over; Codex: cards, menu, rename, ask, off): no errors");
+console.log(errors.length ? "the demo board: " + errors.length + " error(s)\n" + errors.join("\n") + (errors.length ? "\n--- demo log ---\n" + serverLog.slice(-3000) : "") : "the demo board (hand over; waiting tails; earlier sessions; Codex: cards, menu, rename, ask, off): no errors");
 process.exit(errors.length ? 1 : code);

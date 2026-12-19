@@ -68,7 +68,7 @@ def due(sid, sig, busy, now=None, cache=None):
     c = (cache if cache is not None else _cache).get(sid)
     if busy:
         return False
-    if c is None or "waits" not in c:  # a recap from before REC-6: once more
+    if c is None or "waits" not in c or (c.get("waits") == "other" and "on" not in c):  # from before REC-6 or REC-6a: once more
         return True
     return c.get("sig") != sig and (c.get("waits") == "user" or now - (c.get("at") or 0) >= GAP)
 
@@ -112,8 +112,12 @@ def prompt(batch, lang):
             "as begun, not as done; when nothing at all was done since, the last recap's done, word for word; \"next\" — what is left, or what the session waits for from the user. Each line "
             "at most 15 words, plain words, no lists. And \"waits\": whom the session waits for now — \"user\" when it asks the "
             "user something or waits for their decision, answer or OK; \"other\" when it waits for something else (tests, a "
-            "build, a reviewer or another person, an agent, a release); \"none\" when its work is done and nothing is pending.\n"
-            'Answer with JSON only: {"items": [{"id": 1, "task": "...", "done": "...", "next": "...", "waits": "user"}]}\n\n' + "\n\n".join(parts))
+            "build, a reviewer or another person, an agent, a release); \"none\" when its work is done and nothing is pending. "
+            "With \"other\", also \"on\": \"person\" when it waits for people (an author, a reviewer, a colleague), \"build\" "
+            "when for something that runs (a build, tests, CI, a deploy, a release, an agent); and \"who\": whom or what, at "
+            "most 4 words, as the conversation names them (\"pgorbachev\", \"CI's integration suite\").\n"
+            'Answer with JSON only: {"items": [{"id": 1, "task": "...", "done": "...", "next": "...", "waits": "other", '
+            '"on": "person", "who": "..."}]}\n\n' + "\n\n".join(parts))
 
 
 def run_once(ask=None):
@@ -178,6 +182,9 @@ def _recap(todo, model, ask=None, purpose="recaps"):
                 continue
             r = {k: x[k].strip()[:200] for k in ("task", "done", "next")}
             r["waits"] = x.get("waits") if x.get("waits") in ("user", "other", "none") else ""  # REC-6
+            if r["waits"] == "other":  # REC-6a: a person or something that runs, and which
+                r["on"] = x.get("on") if x.get("on") in ("person", "build") else ""
+                r["who"] = re.sub(r"\s+", " ", x["who"]).strip()[:40] if isinstance(x.get("who"), str) else ""
             _cache[sid] = {"sig": a["sig"], "at": now, **r}
             _add({"sid": sid, "name": a.get("name") or "", "at": now, **r})
             n += 1
@@ -243,6 +250,13 @@ def in_work(sid, since=None):
         c = _cache.get(sid)
         return (bool(c) and c.get("waits") in ("user", "other", "none") and sid in _live_sig
                 and (since is None or (c.get("at") or 0) >= since))
+
+
+def waiting(sid):
+    """REC-6a: whom the live session waits for when it waits for someone else: {"on": "person" | "build" | "", "who"}."""
+    with _lock:
+        c = _cache.get(sid)
+        return {"on": c.get("on") or "", "who": c.get("who") or ""} if c and c.get("waits") == "other" and sid in _live_sig else None
 
 
 def recap_at(sid):

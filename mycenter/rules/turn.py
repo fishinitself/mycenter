@@ -191,6 +191,8 @@ def review(pr, me, bots=()):
         reasons.append({"code": "approval_stale"})
     elif mine and mine["state"] == "changes":
         reasons.append({"code": "you_changes_pushed" if not mine["at_head"] else "you_changes"})
+    elif me in (pr.get("commented") or []) or pr.get("i_said"):  # PR-9: I wrote in it, with no review: not "not looked"
+        reasons.append({"code": "you_commented"})
     else:
         reasons.append({"code": "not_looked"})
     others_ok = [r["name"] for r in pr["reviewers"] if r["login"] != me and r["state"] == "approved"]

@@ -419,7 +419,7 @@ function radarObj(e) {
   return null;
 }
 // each with its place on the strip (at: the time of its last event; old: past the strip's end, RAD-10)
-const radarList = name => ((LAST && LAST.radar && LAST.radar[name]) || []).map(e => { const o = radarObj(e); return o && {...o, at: e.at, old: !!e.old, again: o.again || !!e.again, back: e.back || null, action: e.action, sid: e.sid || null, until: e.until || null}; }).filter(Boolean);
+const radarList = name => ((LAST && LAST.radar && LAST.radar[name]) || []).map(e => { const o = radarObj(e); return o && {...o, at: e.at, old: !!e.old, again: o.again || !!e.again, back: e.back || null, action: e.action, sid: e.sid || null, until: e.until || null, wait: e.wait || null}; }).filter(Boolean);
 const radarTop = () => radarList("top"), radarSeen = () => radarList("seen");
 // the one place the page places items on the top itself: Settings shows a list's draft, which the server does not know;
 // the draft's items take the place of the list's (and the mail it lists)
@@ -463,8 +463,9 @@ function rsWhyLine(o) {  // RAD-11g: what the row wants and why, in words, on to
   const by = o.inWork && rsSession(o), next = by && typeof RECAPS !== "undefined" && (RECAPS.get(by.entry.id) || {}).next;
   // #87: one its session works on, here all the same, says why: news the session has not taken in, or it is snoozed
   const bs = !o.inWork && !o.faded && o.back && rsSession(o), back = bs && t("rsBack_" + o.back, rsSesName(bs));
-  const text = o.inWork ? (by ? t("rsWhy_workBy", rsSesName(by)) : t("rsWhy_work")) : o.inOthers && o.aside ? o.aside : o.faded === "later" ? t("rsWhy_later", new Date(o.until * 1000).toLocaleString(LANG, {weekday: "short", hour: "2-digit", minute: "2-digit"})) : o.faded === "dropped" ? "✦ " + t("rsWhy_dropped", (o.checked && o.checked.why) || "") : o.faded ? t(o.faded === "seen" ? "rsWhy_seen" : "rsWhy_done") : said ? "✦ " + said : t(why);
-  return el("div", {class: "cm-head rs-why a-" + a}, el("div", {class: "rs-why-act"}, icon(rowIcon(o)), " " + t(o.decide ? "rsAct_build_decide" : "rsAct_" + a) + (o.inWork ? " · " + t("rsWorkTail") : "")),
+  const wfor = o.inWork && o.waitOn && by && (o.wait.who ? t("rsWhy_waitFor", o.wait.who, rsSesName(by)) : t(o.waitOn === "person" ? "rsWhy_waitPerson" : "rsWhy_waitBuild", rsSesName(by)));
+  const text = o.inWork ? wfor || (by ? t("rsWhy_workBy", rsSesName(by)) : t("rsWhy_work")) : o.inOthers && o.aside ? o.aside : o.faded === "later" ? t("rsWhy_later", new Date(o.until * 1000).toLocaleString(LANG, {weekday: "short", hour: "2-digit", minute: "2-digit"})) : o.faded === "dropped" ? "✦ " + t("rsWhy_dropped", (o.checked && o.checked.why) || "") : o.faded ? t(o.faded === "seen" ? "rsWhy_seen" : "rsWhy_done") : said ? "✦ " + said : t(why);
+  return el("div", {class: "cm-head rs-why a-" + a}, el("div", {class: "rs-why-act"}, icon(rowIcon(o)), " " + t(o.decide ? "rsAct_build_decide" : "rsAct_" + a) + (o.inWork ? " · " + t(rsTailOf(o)) : "")),
     el("div", {text, title: said ? t("rsChecked") : null}), next ? el("div", {class: "rs-why-next"}, recapMark("rcNext"), next) : null,
     back ? el("div", {class: "rs-why-next rs-back", text: back}) : null);
 }
@@ -507,6 +508,9 @@ const rsAgeTip = o => o.kind === "cal" || !o.at ? null
 const rsKey = o => o.kind === "pr" || o.kind === "review" ? "#" + o.key.split("#").pop() : o.key;  // a pull request by its number: its repository is in the line below
 // RAD-7 "In work": the live session that works on the row's object
 const rsSession = o => o.sid && LAST ? (LAST.live || []).find(s => s.entry.id === o.sid) || null : null;
+// REC-7a: whom its idle session waits for, by its recap: "person", "build", or "" (it works, or it is not said)
+const rsWaitOn = o => { const s = rsSession(o); return o.wait && !(s && s.status === "busy") && ["person", "build"].includes(o.wait.on) ? o.wait.on : ""; };
+const rsTailOf = o => o.waitOn === "person" ? "rsPeopleTail" : o.waitOn === "build" ? "rsBuildTail" : "rsWorkTail";
 const rsSesName = s => s.name || s.entry.title || s.entry.id.slice(0, 8);
 // RAD-11g: what can be done with a row, in words: open it; Claude (its sessions, a new one); why it is here, seen
 function rsMenu(o, row) {
@@ -517,7 +521,9 @@ function rsMenu(o, row) {
   const open = () => { window.open(o.url, "_blank"); o.seen && o.seen(); };
   const g = rsTarget(o), guess = g.act === "guess" ? [g.s] : [];
   const mine = s => s.sid === o.sid ? 0 : 1;  // the session the row is in work with comes first
-  const ses = o.faded ? [] : [...guess, ...(c.sessions || []).filter(s => !guess.some(x => x.sid === s.sid)).sort((a, b) => mine(a) - mine(b))].slice(0, 3);
+  const all = o.faded ? [] : [...guess, ...(c.sessions || []).filter(s => !guess.some(x => x.sid === s.sid)).sort((a, b) => mine(a) - mine(b))];
+  // RAD-11g: with a live session on it, the closed ones that worked on it before fold under "Earlier sessions (N)"
+  const lives = all.some(s => s.live), ses = (lives ? all.filter(s => s.live) : all).slice(0, 3), earlier = lives ? all.filter(s => !s.live).slice(0, 5) : [];
   // the row's who and why, one fact a line (its parts were joined with ·); news marked; "waits for me" is said above
   const facts = [...new Set([o.key !== rsKey(o) ? o.key : "", ...String(o.sub || "").split(" · ")].map(x => x.trim()).filter(Boolean))]
     .filter(x => x !== t("cat_me"));
@@ -536,6 +542,8 @@ function rsMenu(o, row) {
     c.join ? [t("calJoin"), () => window.open(c.join, "_blank")] : null, c.web ? [t("calOutlook"), () => window.open(c.web, "_blank")] : null,
     o.url && c.open ? [t(c.open), open] : null, ...(c.fixes || []), ...(c.links || []).map(([label, url]) => [label, () => window.open(url, "_blank")]), "-",
     ...ses.map(sesRow),
+    earlier.length ? el("button", {class: "cm-item cm-earlier", onclick: ev => { ev.stopPropagation(); ev.currentTarget.replaceWith(...earlier.map(sesRow)); }},
+      t("rsEarlier", earlier.length)) : null,
     !o.faded && c.fresh ? [rsNewOk(o) ? el("span", {class: "cm-k"}, t("rsNewSession"), el("span", {class: "cm-key", text: t("cmdClick", ALT)})) : t("rsNewSession"),
       () => c.fresh(ctx)] : null, "-",
     o.faded ? null : menuRow(t("cmSnooze"), [[t("cmSnooze1h"), () => putOff(o, "1h")], [t("cmSnooze3h"), () => putOff(o, "3h")], [t("cmSnoozeTomorrow"), () => putOff(o, "tomorrow")]]),
@@ -837,8 +845,11 @@ function renderInbox() {
   const seen = allDismissed().filter(o => hit(o) && !fadedIds.has(o.did)).map(o => ({...o, faded: "seen"}));
   const later = radarList("later").map(o => ({...o, faded: "later"})).filter(hit);
   const others = radarList("others").map(o => ({...o, inOthers: true})).filter(hit);  // RAD-12: reviews someone else is on
-  const work = radarList("work").map(o => ({...o, inWork: true})).filter(hit);  // REC-7: a live session works on it, waits for others
-  const tails = [["work", t("rsWorkTail"), work], ["others", t("rsOthersTail"), others], ["later", t("rsLaterTail"), later], ["long", t("rsLong"), olds], ["dropped", t("rsDropped"), dropped], ["seen", t("rsSeenTail"), seen]].filter(([, , xs]) => xs.length);
+  // REC-7a: a live session has it: working (or nothing pending) is "In work"; idle and waiting for a person, or for a
+  // build, tests, a deploy, it waits apart, so "in work" never stands for "waits for someone"
+  const inWork = radarList("work").map(o => ({...o, inWork: true, waitOn: rsWaitOn(o)})).filter(hit);
+  const work = inWork.filter(o => !o.waitOn), people = inWork.filter(o => o.waitOn === "person"), builds = inWork.filter(o => o.waitOn === "build");
+  const tails = [["work", t("rsWorkTail"), work], ["people", t("rsPeopleTail"), people], ["build", t("rsBuildTail"), builds], ["others", t("rsOthersTail"), others], ["later", t("rsLaterTail"), later], ["long", t("rsLong"), olds], ["dropped", t("rsDropped"), dropped], ["seen", t("rsSeenTail"), seen]].filter(([, , xs]) => xs.length);
   SEARCH.inbox = needs.length + (q ? tails.reduce((n, [, , xs]) => n + xs.length, 0) : 0);
   $("rsTails").replaceChildren(...tails.map(([k, l, xs]) => rsTail(k, l, xs, q && xs.some(o => how(o) > 1))));
   const errs = [CFGPROB.length && t("cfgProblems", CFGPROB.map(p => (p.path ? p.path + ": " : "") + p.problem).join("; ")),

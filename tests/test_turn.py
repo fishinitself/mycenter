@@ -175,6 +175,28 @@ class PullRequestTurn(unittest.TestCase):
         self.assertEqual(turn.review(pr | {"reviewers": []}, "me", [re.compile("bot")])[0], "me")
         self.assertEqual(turn.review(pr | {"reviewers": [], "author": "ci-bot"}, "me", [re.compile("bot")])[0], "bot")
 
+    def test_commented_is_not_unlooked(self):
+        """PR-9: a review I only wrote in (a comment, a review "Comment", a line comment) says so, not "not looked"."""
+        from mycenter.rules import turn
+        pr = {"src": "GH", "reviewers": [{"login": "me", "name": "me", "state": "none", "at_head": False}], "can_merge": False,
+              "blockers": [], "checks": "ok", "conflict": True, "threads": [], "tasks": 0, "draft": False, "decision": None, "author": "ann"}
+        codes = lambda p: [r["code"] for r in turn.review(p, "me")[1]]
+        self.assertEqual(codes(pr)[0], "not_looked")
+        self.assertEqual(codes(pr | {"commented": ["me"]})[0], "you_commented")  # a review "Comment" or a line comment
+        self.assertEqual(codes(pr | {"i_said": True})[0], "you_commented")       # a plain comment in the conversation
+        self.assertEqual(codes(pr | {"commented": ["bob"]})[0], "not_looked")    # someone else's words are not mine
+        self.assertEqual(turn.review(pr | {"i_said": True}, "me")[0], turn.review(pr, "me")[0])  # it still waits for my review
+        # GitHub: a plain comment of mine in the conversation is "i_said"; another's is not
+        from unittest import mock
+        from mycenter.sources import prs
+        def gh(who):
+            n = {"comments": {"nodes": [{"author": {"login": who}, "body": "Merge main first, please", "createdAt": "2026-12-17T16:40:00Z"}]},
+                 "commits": {"nodes": [{"commit": {"committedDate": "2026-12-17T10:00:00Z"}}]}, "repository": {"nameWithOwner": "o/r", "name": "r", "owner": {"login": "o"}},
+                 "number": 541, "title": "t", "url": "u", "author": {"login": "ann"}}
+            with mock.patch.object(prs.objects.pulls, "github", lambda q: [n]), mock.patch.object(prs, "_summary_rx", lambda: None):
+                return prs._gh_collect("q", "reviewer", "me", turn.Rules(bots=[]))[0]["i_said"]
+        self.assertEqual((gh("me"), gh("ann")), (True, False))
+
 
 class RulesFromSettings(unittest.TestCase):
     def test_compiled_from_a_section(self):

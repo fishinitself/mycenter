@@ -70,7 +70,9 @@
     "task": "PAY-412: retry card payments on gateway timeouts, never charge twice",
     "done": "Retries with backoff and one idempotency key per attempt; PR #318 open",
     "next": "Run the payments suite with Maya's 504 test, then ask her to re-review",
-    "waits": "other"
+    "waits": "other",
+    "on": "person",
+    "who": "Maya"
    },
    "earlier": [
     {
@@ -220,7 +222,9 @@
     "task": "OPS-77: nightly reconciliation runs 40 min late",
     "done": "Composite index added (PR #92); last night finished at 01:58",
     "next": "Watch tonight's run, then close OPS-77",
-    "waits": "other"
+    "waits": "other",
+    "on": "build",
+    "who": "tonight's run"
    },
    "earlier": [
     {
@@ -269,7 +273,9 @@
     "task": "PAY-398: upgrade the Postgres driver for a CVE",
     "done": "Driver 42.7.4, statement caching kept; unit tests green",
     "next": "CI's integration suite, then merge PR #320",
-    "waits": "other"
+    "waits": "other",
+    "on": "build",
+    "who": "CI's integration suite"
    },
    "earlier": []
   },
