@@ -749,6 +749,10 @@ try {
         !c.textContent.includes("Private details"), c.textContent.includes("Codex"), wait.textContent.includes("Claude"),
         status.textContent === t("act_test"), goal.getBoundingClientRect().right <= status.getBoundingClientRect().left,
         wait.textContent.includes(t("act_question")), !!c.querySelector("[data-since]")];
+      // CARD-38: evidence replaces the identity only when present and distinct.
+      const detail = focus_detail => liveCard({...session, lane:"done", label:{code:"ready"}, focus_detail}).querySelector(".board-identity");
+      const reply = detail("Tests failed <b>again</b>");
+      ok.push(reply.textContent === "Tests failed <b>again</b>", !reply.querySelector("b"), detail(session.focus).textContent.includes("Session A"));
       zoomView(1); ok.push(LIST_SIZE === "l");
       OPEN.add("board-test"); ok.push(!!liveCard(session).querySelector(".top"));
       return ok.map((v, i) => v ? "" : i + ",").join("");
@@ -1391,8 +1395,7 @@ try {
       return [w === tip, w.includes(t("suWhy_no_plugin", "Codex")), none === ""].join(","); })()`, "setup why");
   if (why !== "true,true,true") errors.push("setup why (CX-12): " + why);
   // SRC-12 (#280): Sources has a row per source; unticking Codex makes a rule, ticking it back lifts it
-  const tt = await ev(`(async () => { STAB = "sources"; drawSettings(); for (let i = 0; i < 40 && !document.querySelector("#sBody .tt-table, #sBody .tt .meta:not(:empty)"); i++) await new Promise(r => setTimeout(r, 50));
-      await new Promise(r => setTimeout(r, 300));
+  const tt = await ev(`(async () => { STAB = "sources"; drawSettings(); for (let i = 0; i < 100 && !document.querySelector("#sBody .tt-table tbody tr"); i++) await new Promise(r => setTimeout(r, 50));
       const row = document.querySelector("#sBody .tt-table tbody tr"); if (!row) return "no rows: " + (document.querySelector("#sBody .tt") || {}).textContent;
       const src = row.querySelector("b").textContent, codex = () => document.querySelector("#sBody .tt-table tbody tr").querySelectorAll("input[type=checkbox]")[1];
       codex().click(); const made = JSON.stringify(Object.values(SWORK.text_to || {}));

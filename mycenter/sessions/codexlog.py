@@ -140,28 +140,34 @@ class Log:
                 e.first_prompt = e.first_prompt or text[:300]
                 if head_only:
                     return
-                e.last_prompt, e.last_prompt_ts, e.n_prompts = text, ts, (e.n_prompts or 0) + 1
+                e.record_prompt(text, ts)
                 e._add_keys(text, rx)
                 e._turn("you", text, ts)
             elif role == "assistant" and not head_only:
                 text = _text(pl.get("content"), "output_text")
                 if text:
+                    e.visible_reply = True
                     e.last_text, e.last_text_ts = text, ts
                     e._add_keys(text, rx)
                     e._turn("claude", text, ts)  # the agent's words; the card calls them the agent's
         elif head_only:
             return
         elif kind == "response_item" and sub in ("custom_tool_call", "function_call"):
+            e.visible_reply = False
             s["calls"][pl.get("call_id")] = (pl.get("name"), focus.codex_activity(pl))
             e.pending_tool = pl.get("name")
         elif kind == "response_item" and sub in ("custom_tool_call_output", "function_call_output"):
             s["calls"].pop(pl.get("call_id"), None)
             e.pending_tool = next(reversed(s["calls"].values()), (None, None))[0]
         elif kind == "event_msg" and sub == "task_started":
+            e.visible_reply = False
             s["in_turn"] = True
         elif kind == "event_msg" and sub in ("task_complete", "turn_aborted"):
             s["in_turn"], s["calls"], e.pending_tool = False, {}, None
-            if pl.get("last_agent_message"):
+            if sub == "turn_aborted":
+                e.visible_reply = False
+            elif pl.get("last_agent_message"):
+                e.visible_reply = True
                 e.last_text, e.last_text_ts = pl["last_agent_message"], ts
         if ts:
             e.last_ts = ts

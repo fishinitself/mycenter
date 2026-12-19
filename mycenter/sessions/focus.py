@@ -5,7 +5,53 @@ import threading
 
 _lock = threading.Lock()
 _goals: dict = {}
-_ACK = re.compile(r"(?:yes|ok(?:ay)?|continue|да|ок|продолжай|ya|lanjut|ναι|συνέχισε)[.! ]*", re.I)
+# Match only a whole, object-free instruction. "Run the release build" is a new subject.
+_FOLLOW = re.compile(
+    r"(?:(?:давай|да,?) )?(?:да|давай|ок|продолжай|сделай|делай|запусти|интегрируй|обнови|мерж|мержи|вливай|"
+    r"yes|ok(?:ay)?|continue|go ahead|do it|run it|integrate it|merge(?: it)?|"
+    r"ya|lanjut|jalankan|gabungkan|ναι|συνέχισε|τρέξε το)[.! ]*", re.I)
+
+
+def follows(text):
+    return bool(_FOLLOW.fullmatch(" ".join((text or "").split())))
+
+
+def plain(text, limit=100):
+    text = re.sub(r"\[([^\]\n]+)\]\(https?://[^)\n]+\)", r"\1", text[:2000])
+    text = re.sub(r"^\s*(?:#{1,6}|[-*])\s+", "", text)
+    text = " ".join(text.replace("**", "").replace("`", "").split())
+    return text if len(text) <= limit else text[:limit - 1].rstrip() + "…"
+
+
+def subject(entry):
+    prompt = entry.get("last_prompt") or ""
+    if not follows(prompt):
+        return plain(prompt)
+    if entry.get("subject"):
+        return entry["subject"]
+    # Older cached entries have only the short dialogue tail.
+    return next((plain(t["text"]) for t in reversed(entry.get("turns") or [])
+                 if t.get("who") == "you" and t.get("text") and not follows(t["text"])), "")
+
+
+def detail(row, goal, recap):
+    label, e = row.get("label") or {}, row["entry"]
+    if label.get("snoozed") or not e.get("visible_reply"):
+        return ""
+    text = (e.get("last_text") or "").strip()
+    if row.get("lane") == "me" and label.get("code") == "question":
+        # Put the question first when a long explanation precedes it on the same line.
+        line = text.splitlines()[-1] if text.endswith(("?", "？")) else ""
+        if len(line) > 100:
+            line = re.split(r"(?<=[.!?])\s+", line)[-1]
+    elif row.get("lane") == "done" and label.get("code") == "ready":
+        line = recap.get("done") or (text.splitlines()[0] if text else "")
+    else:
+        return ""
+    if line.lstrip().startswith(("```", "|", "<")):
+        return ""
+    value = plain(line, 140)
+    return "" if value.casefold() == goal.casefold() else value
 
 
 def _request(entry):
@@ -27,7 +73,7 @@ def current_goal(entry):
         return goal if request == _request(entry) else ""
 
 
-def headlines(live, tasks):
+def headlines(live, recaps):
     """Keep only live goals in memory. An explicit short acknowledgement continues the previous goal."""
     with _lock:
         ids = {s["entry"]["id"] for s in live}
@@ -37,18 +83,19 @@ def headlines(live, tasks):
             e = s["entry"]
             sid, request = e["id"], _request(e)
             old, goal = _goals.get(sid, (None, ""))
-            prompt = " ".join((e.get("last_prompt") or "").split())
-            ack = _ACK.fullmatch(prompt)
             if old and old != request:
-                if ack and (request[2] or 0) == (old[2] or 0) + 1:
+                previous, now = old[2] or 0, request[2] or 0
+                # A skipped refresh can span several follow-ups or a whole change of subject.
+                anchor = e.get("subject_at")
+                if follows(e.get("last_prompt")) and now > previous and (
+                        now == previous + 1 or (anchor is not None and anchor <= previous)):
                     _goals[sid] = (request, goal)
                 else:
                     del _goals[sid]
                     goal = ""
-            if ack and not goal:
-                prompt = next((t["text"] for t in reversed(e.get("turns") or [])
-                               if t.get("who") == "you" and t.get("text") and not _ACK.fullmatch(t["text"].strip())), "")
-            s["focus"] = " ".join((goal or tasks.get(sid) or prompt).split())[:100]
+            recap = recaps.get(sid) or {}
+            s["focus"] = plain(goal or recap.get("task") or subject(e))
+            s["focus_detail"] = detail(s, s["focus"], recap)
 
 
 def activity(tool, command=None):

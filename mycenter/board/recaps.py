@@ -259,12 +259,12 @@ def waiting(sid):
         return {"on": c.get("on") or "", "who": c.get("who") or ""} if c and c.get("waits") == "other" and sid in _live_sig else None
 
 
-def current_tasks(live):
+def current_recaps(live):
     """CARD-37: a late answer for a previous request must not become the new headline."""
     if not settings()[0]:
         return {}
     with _lock:
-        return {s["entry"]["id"]: c.get("task", "") for s in live
+        return {s["entry"]["id"]: {"task": c.get("task", ""), "done": c.get("done", "")} for s in live
                 if (c := _cache.get(s["entry"]["id"])) and c.get("sig") == sig_of(s["entry"])}
 
 

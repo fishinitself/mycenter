@@ -64,7 +64,7 @@ try {
   await cmd("Runtime.enable"); await cmd("Log.enable");
   await cmd("Emulation.setDeviceMetricsOverride", {width: 1400, height: 900, deviceScaleFactor: 1, mobile: false});
   await cmd("Page.navigate", {url: `http://127.0.0.1:${port}/`});
-  const codex = () => ev(`(LAST && LAST.live || []).filter(s => s.agent === "codex").map(s => s.entry.id + "|" + s.host + "|" + s.status + "|" + (s.name || "")).sort().join(" ; ")`, "codex cards");
+  const codex = () => ev(`(typeof LAST !== "undefined" && LAST && LAST.live || []).filter(s => s.agent === "codex").map(s => s.entry.id + "|" + s.host + "|" + s.status + "|" + (s.name || "")).sort().join(" ; ")`, "codex cards");
   let cards = "";
   for (let i = 0; i < 60 && !cards; i++) { await sleep(500); cards = await codex(); }
   const FLAKY = "01a2c0de-0000-7000-8000-000000000101", HTTP = "01a2c0de-0000-7000-8000-000000000102";

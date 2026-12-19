@@ -14,11 +14,11 @@ class Due(unittest.TestCase):
         cache = {"test": {"task": "First", "sig": recaps.sig_of(e)}}
         with mock.patch.dict(recaps._cache, cache), mock.patch.object(recaps, "settings") as settings:
             settings.return_value = (False, "")
-            self.assertEqual(recaps.current_tasks(live), {})
+            self.assertEqual(recaps.current_recaps(live), {})
             settings.return_value = (True, "helper")
-            self.assertEqual(recaps.current_tasks(live), {"test": "First"})
+            self.assertEqual(recaps.current_recaps(live), {"test": {"task": "First", "done": ""}})
             e["last_prompt"] = "new request"
-            self.assertEqual(recaps.current_tasks(live), {})
+            self.assertEqual(recaps.current_recaps(live), {})
 
     def test_rules(self):
         now = 10_000

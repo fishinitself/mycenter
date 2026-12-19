@@ -371,7 +371,8 @@ function boardRow(s, name, agent, color, isFront, t0) {
   const label = s.label || {}, goal = s.focus || name;
   const state = label.snoozed ? t("snoozed") : s.lane === "busy" ? t("act_" + (s.activity || "busy")) :
     s.lane === "done" ? t("act_done") : ["question", "permission"].includes(label.code) ? t("act_" + label.code) : labelText(label);
-  const identity = goal === name ? agent : name + " · " + agent;
+  const detail = s.focus_detail;
+  const identity = detail && detail !== name && detail !== goal ? detail : goal === name ? agent : name + " · " + agent;
   const row = el("div", {class: "board-row"}, togMark(s.entry.id, false),
     el("strong", {class: "board-goal", text: goal, title: goal}),
     el("span", {class: "board-status", text: (s.lane === "me" ? "● " : "") + state, title: state}),
