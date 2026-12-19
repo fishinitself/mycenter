@@ -64,13 +64,26 @@ try {
   await cmd("Runtime.enable"); await cmd("Log.enable");
   await cmd("Emulation.setDeviceMetricsOverride", {width: 1400, height: 900, deviceScaleFactor: 1, mobile: false});
   await cmd("Page.navigate", {url: `http://127.0.0.1:${port}/`});
-  const codex = () => ev(`(LAST && LAST.live || []).filter(s => s.agent === "codex").map(s => s.entry.id + "|" + s.host + "|" + s.status + "|" + (s.name || "")).sort().join(" ; ")`, "codex cards");
+  const codex = () => ev(`(typeof LAST !== "undefined" && LAST && LAST.live || []).filter(s => s.agent === "codex").map(s => s.entry.id + "|" + s.host + "|" + s.status + "|" + (s.name || "")).sort().join(" ; ")`, "codex cards");
   let cards = "";
   for (let i = 0; i < 60 && !cards; i++) { await sleep(500); cards = await codex(); }
   const FLAKY = "01a2c0de-0000-7000-8000-000000000101", HTTP = "01a2c0de-0000-7000-8000-000000000102";
   // CX-2, CX-5, DEMO-13: the scenario's two Codex threads are cards: the app's, one done, one working
   const want = `${FLAKY}|app|idle|Flaky checkout test ; ${HTTP}|app|busy|Upgrade the HTTP client`;
   if (cards !== want) errors.push("codex cards (CX-2): " + cards);
+  // CARD-40: a real Enter toggles the filter. Space on the same focused control restores every row.
+  await ev('document.querySelector("#sessCounts [data-lane=busy]").focus()', "focus working count");
+  for (const [key, code, num, active] of [["Enter", "Enter", 13, true], [" ", "Space", 32, false]]) {
+    for (const type of ["keyDown", "keyUp"])
+      await cmd("Input.dispatchKeyEvent", {type, key, code, windowsVirtualKeyCode: num,
+        ...(type === "keyDown" ? {text: key === "Enter" ? "\r" : " "} : {})});
+    const result = await ev(`(() => {
+      const current = document.activeElement, cards = [...document.querySelectorAll("#lSess .v-board")];
+      return current.dataset.lane === "busy" && current.getAttribute("aria-pressed") === "${active}" &&
+        cards.length > 0 && (${active} ? cards.every(c => c.classList.contains("lane-busy")) : cards.length === LAST.live.length);
+    })()`, "keyboard filter " + code);
+    if (!result) errors.push("board filter by " + code);
+  }
   // PANE-12, PANE-13: real files, endpoint, rendered excerpts and passage for both providers.
   const historyView = await ev(`(async () => {
     const wait = () => new Promise(r => setTimeout(r, 100)), names = [];
@@ -124,9 +137,11 @@ try {
   // under "Waiting for people", and its menu says so; waiting for CI, under "Waiting for builds and tests". All in one
   // evaluation: the page's own refresh would bring the real status back between two
   const PAY412 = "d0000001-0000-4000-8000-000000000412";
-  // Radar can arrive before its separate PR feed. Wait for the fixture before changing its state.
-  for (let i = 0; i < 50; i++) {
-    if (await ev(`radarList("work").some(o => o.sid === "${PAY412}")`, "PR feed ready")) break;
+  // The initial PR read may precede the demo source. Allow a full 15 s polling cycle plus
+  // scheduling slack. Wait for the real row without forcing a refresh or seeding the feed.
+  const readyBy = Date.now() + 25000;
+  while (!await ev(`radarList("work").some(o => o.sid === "${PAY412}")`, "PR feed ready")) {
+    if (Date.now() >= readyBy) throw new Error("Radar did not receive the working PR within 25 seconds");
     await sleep(200);
   }
   const tails = await ev(`(() => { ["work", "people", "build"].forEach(k => RS_TAILS.add(k));

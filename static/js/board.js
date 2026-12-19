@@ -28,6 +28,7 @@ function pickView(v) {
   setView(v);
 }
 function setView(v) {
+  if (v !== "board") BOARD_FILTER = "";
   if (VIEW === "fit" && v !== "fit") {  // release inline dimensions before the next view lays out its rows
     const box = $("lSess");
     box.style.removeProperty("--card-h");
@@ -311,6 +312,12 @@ function panesMenu(anchor) {  // opens again after a tick, so several panes can 
 function fitViewSw() {
   const head = document.querySelector(".colmain > .ibhead"), sw = head && head.querySelector(".viewsw"), meta = $("sessCounts");
   if (!sw) return;
+  if (VIEW === "board") {
+    sw.classList.toggle("compact", head.clientWidth < 610);
+    meta.classList.toggle("separate", head.clientWidth < 920);
+    return;
+  }
+  meta.classList.remove("separate");
   sw.classList.remove("compact");
   if (head.getClientRects().length && innerWidth > 640 && (head.scrollWidth > head.clientWidth + 1 || meta.clientWidth < 90)) sw.classList.add("compact");
 }
@@ -355,6 +362,50 @@ function syncKids(box, want) {
   for (const n of [...box.children]) if (!keep.has(n)) n.remove();
   want.forEach((n, i) => { if (box.children[i] !== n) box.insertBefore(n, box.children[i] || null); });
 }
+// CARD-40: filter the rendered rows only. Other panels and the waiting menu keep the full set.
+let BOARD_FILTER = "";
+const boardLane = s => s.label?.snoozed ? "snoozed" : s.lane;
+
+function toggleBoardFilter(key) {
+  BOARD_FILTER = BOARD_FILTER === key ? "" : key;
+  refresh.local = true;
+  refresh().finally(() => refresh.local = false);
+}
+
+function sessionCounts(lanes, matches) {
+  const box = $("sessCounts"), board = VIEW === "board";
+  const appMe = lanes.me.filter(s => s.host === "app").length;
+  const counts = {me: 0, busy: 0, done: 0, snoozed: 0};
+  if (board) for (const s of matches) counts[boardLane(s)]++;
+  const sig = JSON.stringify([LANG, board, BOARD_FILTER, counts, lanes.me.length, lanes.busy.length, lanes.done.length, appMe]);
+  if (box.dataset.sig === sig) return;
+  const focused = box.contains(document.activeElement) ? document.activeElement.dataset.lane : null;
+  box.dataset.sig = sig;
+  box.classList.toggle("board-counts", board);
+  const openWaits = ev => { ev.stopPropagation(); waitingMenu(ev.currentTarget); };
+  const kids = [];
+  if (board) {
+    for (const [key, label] of Object.entries({me: "cntMe", busy: "cntBusy", done: "cntIdle", snoozed: "cntSnoozed"})) {
+      if (key === "snoozed" && !counts[key] && BOARD_FILTER !== key) continue;
+      const button = el("button", {class: "board-count", "data-lane": key, "aria-controls": "lSess",
+        "aria-pressed": key === BOARD_FILTER, text: t(label, counts[key]), onclick: () => toggleBoardFilter(key)});
+      button.disabled = !counts[key] && key !== BOARD_FILTER;
+      kids.push(button);
+      if (key === "me" && lanes.me.length) kids.push(el("button", {class: "board-count wait-list",
+        text: "▾", "aria-label": t("cntMeHead"), title: t("cntMeTip"), onclick: openWaits}));
+    }
+  } else {
+    const cnt = [lanes.busy.length && t("cntBusy", lanes.busy.length), lanes.done.length && t("cntDone", lanes.done.length)].filter(Boolean).join(" · ");
+    if (lanes.me.length) kids.push(el("button", {class: "cnt-me", text: t("cntMe", lanes.me.length), title: t("cntMeTip"), onclick: openWaits}));
+    if (cnt) kids.push((kids.length ? " · " : "") + cnt);
+  }
+  if (appMe) kids.push(el("a", {class: "appneeds", href: "claude://code/needs-input", title: t("appNeedsTip")},
+    " · ", icon("app"), " " + t("appNeeds", appMe)));
+  box.replaceChildren(...kids);
+  if (focused) box.querySelector('[data-lane="' + focused + '"]')?.focus({preventScroll: true});
+  fitViewSw();
+}
+
 // CARD-33: the sessions that wait for me as a short list of what each waits for (its recap's next step, else its question);
 // a click goes to the session; the order is the cards'
 let WAITING = [];
@@ -760,8 +811,9 @@ async function refresh() {
     const keptChains = new Set([...CHAINS].filter(k => k.startsWith("a:") || liveIds.has(k.split("|")[0])));
     if (keptChains.size !== CHAINS.size) { CHAINS = keptChains; try { localStorage.setItem("mc.chains", JSON.stringify([...CHAINS])); } catch (_) {} }
     const all = cardOrder([...lanes.me, ...lanes.busy, ...lanes.done], (d.front && d.front.order) || []);
-    const shown = qFirst(all, sessHit);
-    SEARCH.sess = shown.length;
+    const matches = qFirst(all, sessHit);
+    SEARCH.sess = matches.length;
+    const shown = VIEW === "board" && BOARD_FILTER ? matches.filter(s => boardLane(s) === BOARD_FILTER) : matches;
     const nodes = [...shown.map(s => keyed("L" + s.entry.id, sigOf(s), () => liveCard(s))),
       ...[...OPS.values()].filter(o => o.kind !== "close").map(opNode)];  // where the new card will come: the end of the grid
     const box = $("lSess");
@@ -781,15 +833,7 @@ async function refresh() {
     $("nSess").textContent = shown.length === all.length ? all.length : shown.length + " / " + all.length;
     WAITING = lanes.me;  // CARD-33: what the count of waiting sessions opens
     renderTurn([...lanes.me, ...startingTurn(d)]);  // S-21
-    const cnt = [lanes.busy.length && t("cntBusy", lanes.busy.length), lanes.done.length && t("cntDone", lanes.done.length)].filter(Boolean).join(" · ");
-    const appMe = lanes.me.filter(x => x.host === "app").length;  // the Claude app has its own list of sessions waiting for you
-    const sig = LANG + "|" + lanes.me.length + "|" + cnt + "|" + appMe;
-    if ($("sessCounts").dataset.sig !== sig) {
-      $("sessCounts").dataset.sig = sig;
-      const me = lanes.me.length ? el("button", {class: "cnt-me", text: t("cntMe", lanes.me.length), title: t("cntMeTip"),
-        onclick: ev => { ev.stopPropagation(); waitingMenu(ev.currentTarget); }}) : null;
-      $("sessCounts").replaceChildren(...[me, me && cnt ? " · " : "", cnt].filter(Boolean), appMe ? el("a", {class: "appneeds", href: "claude://code/needs-input", title: t("appNeedsTip")}, " · ", icon("app"), " " + t("appNeeds", appMe)) : "");
-    }
+    sessionCounts(lanes, matches);
     // CARD-16: one button folds every open card; it is there while a card is open
     const anyOpen = [...OPEN].some(k => !k.startsWith("grp:")) || CHAINS.size > 0;
     if ($("bCollapse").hidden === anyOpen) $("bCollapse").hidden = !anyOpen;

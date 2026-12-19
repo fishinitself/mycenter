@@ -307,7 +307,7 @@ MCP-8a. **The same list whatever was loaded** (#317). The values a tool takes fr
 MCP-9. **Set focus** (#320). Claude or Codex can call `set_focus` when work starts or the goal changes.
        Only the calling live session (MCP-1) gets the goal. The board refuses an unknown caller and empty or
        oversized goals. It keeps 1–60 characters of plain text in memory until a new request, closure or restart.
-       A short acknowledgement such as “yes” or “да” carries the goal or last substantive request forward. Focus changes
+       An object-free continuation carries the goal or last substantive request forward (CARD-38). Focus changes
        neither the session name nor its task links.
 
 ### How today's verdicts map to the turn
@@ -879,7 +879,8 @@ CX-3. The board's own Codex threads (its client name starts with "mycenter") and
 CX-4. What a card shows of a Codex session comes from the thread's history (its rollout file), read like a Claude
       transcript: the dialogue, the last answer, the issue keys, the tool call that waits for its result; the text
       Codex adds for itself (its context and instructions) is not the user's words. A long history is read from its
-      tail, then only what is new.
+      tail. If that tail lacks a subject, look back up to 8 MiB once for the latest substantive request
+      (CARD-38). Later updates read only what is new.
 CX-5. A thread that is not the daemon's (the desktop app holds its own) works while its history has a started turn
       with no end and was written in the last 30 minutes; else it is done. From outside, an approval the desktop app
       waits for looks like a running command: such a session shows as working, and the user sees the wait in Codex.
@@ -1003,14 +1004,34 @@ every part of the card before these rules went, so that nothing is lost.
 ### What a card holds
 
 CARD-37. **Session board** (#320, key 5). In this view a folded live card has two lines in place of the usual
-         parts (CARD-1..CARD-4, CARD-34). The goal and state come first, then the stable name, agent and elapsed
+         parts (CARD-1..CARD-4, CARD-34). The goal and state come first, then context (CARD-38) and elapsed
          time when known. Rows keep their two-line height even after leaving Fill the screen (CARD-2).
          Rows keep session order. Opening, going to the session and its menu work as on a card.
          No issue is required. Search includes the goal. Use the agent’s goal (MCP-9), then the task from a
-         matching enabled recap (REC-2), then the latest request shortened to 100 characters, finally the name.
+         matching enabled recap (REC-2), then the latest substantive request shortened to 100 characters, finally the name.
          No extra model call. Only a busy session shows a recognized running action (read, edit, web search,
          test, build, push or create a PR), otherwise “Working”. A question, approval, snooze or other turn
          takes precedence immediately. Idle says only that the turn ended. Tool arguments stay out of the row.
+CARD-38. **Session context** (#335, #336, #337). Claude and Codex use the same evidence. Keep the last
+         substantive request separately from the visible dialogue tail. A whole instruction such as “run it”,
+         “давай интегрируй”, “lanjut” or “συνέχισε” continues it. A request with an object starts a new subject.
+         Keep an explicit goal over skipped refreshes only if every intervening prompt continued it. A restart
+         recovers the subject from the available transcript or index, never an old in-memory goal. Without a
+         subject use the session name. Preserve the actual prompt and original dialogue for other views.
+         For a question show the current visible question. For idle, prefer a matching enabled recap's result,
+         then the first line of the current visible reply. Do not infer success. Never reuse an earlier reply
+         after a new request. For work, approval, snooze, unknown status, missing or duplicate detail, show
+         stable identity and agent. Never use tool calls, output records or thinking as detail. Keep time tied
+         to the busy interval during work and to the later of status change and last reply otherwise.
+CARD-39. **Board layout** (#338, #340). Folded sessions share a surface with thin separators. In standard
+         density rows are 50 CSS pixels tall across themes. At least 14 fit at 1920 × 1080 with the default panels.
+         Align status and elapsed time in separate columns, stacked on narrow rows. Long titles and missing times
+         do not change row height. Preserve optional project colors, the front-session mark, menus and expansion.
+         Suppress duplicate name and goal lines differing only by case or trailing punctuation.
+CARD-40. **Attention filters** (#339). On the session board the waiting, working, idle and snoozed counts
+         narrow only this view. Exclude snoozed from idle. Counts reflect the board query before the state filter.
+         Keep the active filter available at zero. Pressing it again or leaving the board restores the full selection.
+         Switching states preserves session order. Your Turn, the waiting menu, Radar and search stay independent.
 CARD-1. A folded card answers two questions: does the session need me, and what is it about. It holds the head (one
         line), "You" (one line), "Now" (the room left) and the summary line (one line), each cut to its lines;
         everything else is in the open card. All folded cards of a view are one height, whatever they hold.
@@ -1104,7 +1125,7 @@ CARD-15. A card's menu holds what the user does often, in three groups. The agen
          close. The properties window keeps the rest: the model, the effort, compact, the queue, the details. It has no
          head: it is opened from the card that names the session.
 CARD-16. One button folds every open card.
-CARD-33. The count of the sessions that wait for me opens a short list of them, in the cards' order, each with what it
+CARD-33. The waiting count (its arrow in the session board) opens a list in the cards' order, each with what it
          waits for (its recap's next step, else its question): a decision can be taken from there without finding the
          card on the page (it may be out of sight); a click goes to the session.
 CARD-35. A narrow card (360px or less) puts its state under its name, so neither cuts the other (#95).

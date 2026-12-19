@@ -1736,12 +1736,38 @@ dialog button:disabled, dialog button:disabled:hover { opacity: .5; cursor: defa
 .sx-where td.off { opacity: .4; }
 
 /* CARD-37: one quiet pair of lines per session, in tab order. */
-:root[data-view="board"] #lSess { --card-h: auto; grid-template-columns: minmax(0, 1fr); gap: 4px; }
+:root[data-view="board"] #lSess { --card-h: auto; grid-template-columns: minmax(0, 1fr); gap: 0; }
 :root[data-list="s"] .card.v-board { zoom: .88; }
 :root[data-list="l"] .card.v-board { zoom: 1.15; }
-.card.v-board { padding: 8px 26px 8px 9px; border-left-width: 3px; border-radius: 6px; }
-.board-row { display: grid; align-items: center; grid-template-columns: 14px minmax(0, 1fr) fit-content(44%); gap: 3px 9px; }
+/* CARD-39: the folded rows share one surface. Keep controls and the front marker inside each row. */
+#lSess > .card.v-board {
+  padding: 6px 30px 6px 10px; border: 0 solid var(--line); border-left-width: 3px; border-bottom-width: 1px;
+  border-radius: 0; box-shadow: none; clip-path: none; background: var(--card); animation: none;
+}
+#lSess > .card.v-board:first-child { border-top-left-radius: 8px; border-top-right-radius: 8px; }
+#lSess > .card.v-board:last-child { border-bottom-left-radius: 8px; border-bottom-right-radius: 8px; }
+#lSess > .card.v-board.lane-me { background: color-mix(in srgb, var(--me) 6%, var(--card)); }
+#lSess > .card.v-board:hover { background: color-mix(in srgb, var(--busy) 10%, var(--card)); }
+#lSess > .card.v-board.front { outline: 2px solid var(--busy); outline-offset: -2px; }
+#lSess > .card.v-board.front.bg { outline-color: color-mix(in srgb, var(--busy) 50%, transparent); }
+#lSess > .card.v-board.front::after { display: none; }
+#lSess > .card.v-board .card-dots { top: 50%; transform: translateY(-50%); right: 3px; padding: 0 4px 3px; height: 24px; }
+.board-row {
+  display: grid; align-items: center; grid-template-columns: 14px minmax(0, 1fr) 148px 86px;
+  grid-template-rows: 18px 17px; gap: 2px 9px;
+}
 .board-row .tog { grid-row: 1 / 3; }
+.board-goal, .board-identity { grid-column: 2; }
+.board-status { grid-column: 3; grid-row: 1 / 3; }
+#lSess .v-board .board-row .state {
+  grid-column: 4; grid-row: 1 / 3; background: transparent; padding: 0; border: 0; transform: none;
+  text-shadow: none; color: var(--muted); font-weight: 400;
+}
+@container (max-width: 540px) {
+  .board-row { grid-template-columns: 14px minmax(0, 1fr) min(46%, 148px); }
+  .board-status { grid-row: 1; }
+  #lSess .v-board .board-row .state { grid-column: 3; grid-row: 2; }
+}
 .board-row > :not(.tog) { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; min-width: 0; }
 .board-goal { font-size: 14px; font-weight: 600; }
 .board-identity, .board-row .state, .find-row > div, #dFind small, .find-foot { font-size: 12px; color: var(--muted); font-weight: 400; }
@@ -1750,6 +1776,20 @@ dialog button:disabled, dialog button:disabled:hover { opacity: .5; cursor: defa
 .lane-me .board-status { color: var(--me); }
 .lane-busy .board-status { color: var(--busy); }
 .lane-done .board-status, .lane-done .board-goal { color: var(--muted); }
+
+/* CARD-40: local lane filters. Narrow columns give the counters their own line. */
+:root[data-view="board"] .colmain > .ibhead { flex-wrap: wrap; row-gap: 3px; }
+:root[data-view="board"] .colmain > .ibhead .viewsw { margin-left: auto; }
+#sessCounts.board-counts { display: flex; align-items: center; gap: 3px; overflow-x: auto; scrollbar-width: thin; }
+#sessCounts.board-counts.separate { order: 10; flex-basis: 100%; }
+#sessCounts .board-count { font: inherit; background: none; color: inherit; border: 1px solid transparent; padding: 3px 6px; flex: none; }
+#sessCounts .board-count[data-lane="me"]:not(:disabled), #sessCounts .wait-list { color: var(--me); }
+#sessCounts .wait-list { padding-inline: 3px; margin-left: -6px; }
+#sessCounts .board-count:disabled { opacity: .68; cursor: default; }
+#sessCounts .board-count:hover:not(:disabled) { background: var(--chip); }
+#sessCounts .board-count[aria-pressed=true] { border-color: currentColor; background: var(--chip); color: var(--fg); }
+#sessCounts .board-count:focus-visible { outline: 2px solid var(--busy); outline-offset: -2px; }
+#sessCounts .appneeds { flex: none; }
 
 /* PANE-11: search lives above the board. The old in-place filter is opt-in. */
 .qwrap:not(.on) #q, .qwrap.on #openFind, body:not(.q-on) :is([data-sec="arch"], #lArch) { display: none !important; }

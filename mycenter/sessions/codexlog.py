@@ -66,6 +66,41 @@ def turn_before(path, offset, chunk=1 << 20):
     return False
 
 
+def user_text(payload):
+    text = _text(payload.get("content"), "input_text")
+    return "" if text.startswith(("<", "# AGENTS.md instructions")) else text
+
+
+def earlier_subject(path, offset):
+    """CARD-38: once on opening a long thread, look back at most eight more tail blocks.
+    Read only complete records. Do not copy earlier turns into the live feed or revive their tools."""
+    with open(path, "rb") as f:
+        end = offset
+        carry = b""
+        for _ in range(8):
+            start = max(0, end - TAIL)
+            f.seek(start)
+            lines = (f.read(end - start) + carry).split(b"\n")
+            carry = lines.pop(0) if start else b""
+            for line in reversed(lines):
+                if b'"user"' not in line or b'"input_text"' not in line:
+                    continue
+                try:
+                    record = json.loads(line)
+                    payload = record.get("payload") or {}
+                    if (record.get("type") == "response_item" and payload.get("type") == "message"
+                            and payload.get("role") == "user"):
+                        text = user_text(payload)
+                        if text and not focus.follows(text):
+                            return focus.plain(text)
+                except (ValueError, TypeError, AttributeError):
+                    continue
+            if not start:
+                break
+            end = start
+    return ""
+
+
 class Log:
     """The entries of the Codex threads the board looked at, by thread id; nothing is kept on disk."""
 
@@ -84,6 +119,7 @@ class Log:
         if e and e.size == st.st_size and e.mtime == st.st_mtime and e.path == path:
             return e
         rx = rx or core.key_re()
+        tail_start = 0
         if not e or e.path != path or st.st_size < (e.offset or 0):
             e = core.Entry(id=sid, path=path)
             self.state[sid] = {"in_turn": False, "calls": {}, "originator": None, "parent": None}
@@ -98,6 +134,7 @@ class Log:
                     f.seek(e.offset)
                     skip = f.readline()
                 e.offset += len(skip)
+                tail_start = e.offset
                 self.state[sid]["in_turn"] = turn_before(path, e.offset)  # #290: else a long turn looked ended
         with open(path, "rb") as f:
             f.seek(e.offset)
@@ -107,6 +144,9 @@ class Log:
             for line in data[: end + 1].splitlines():
                 self._feed(e, line, rx)
             e.offset += end + 1
+        if tail_start and not e.subject:
+            e.subject = earlier_subject(path, tail_start)
+            e.subject_at = 0 if e.subject else None
         e.size, e.mtime = st.st_size, st.st_mtime
         with self.lock:
             self.entries[sid] = e
@@ -134,34 +174,40 @@ class Log:
         if kind == "response_item" and sub == "message":
             role = pl.get("role")
             if role == "user":
-                text = _text(pl.get("content"), "input_text")
-                if not text or text.startswith("<"):  # the context Codex adds (<environment_context>, instructions)
+                text = user_text(pl)
+                if not text:  # the context Codex adds (<environment_context>, instructions)
                     return
                 e.first_prompt = e.first_prompt or text[:300]
                 if head_only:
                     return
-                e.last_prompt, e.last_prompt_ts, e.n_prompts = text, ts, (e.n_prompts or 0) + 1
+                e.record_prompt(text, ts)
                 e._add_keys(text, rx)
                 e._turn("you", text, ts)
             elif role == "assistant" and not head_only:
                 text = _text(pl.get("content"), "output_text")
                 if text:
+                    e.visible_reply = True
                     e.last_text, e.last_text_ts = text, ts
                     e._add_keys(text, rx)
                     e._turn("claude", text, ts)  # the agent's words; the card calls them the agent's
         elif head_only:
             return
         elif kind == "response_item" and sub in ("custom_tool_call", "function_call"):
+            e.visible_reply = False
             s["calls"][pl.get("call_id")] = (pl.get("name"), focus.codex_activity(pl))
             e.pending_tool = pl.get("name")
         elif kind == "response_item" and sub in ("custom_tool_call_output", "function_call_output"):
             s["calls"].pop(pl.get("call_id"), None)
             e.pending_tool = next(reversed(s["calls"].values()), (None, None))[0]
         elif kind == "event_msg" and sub == "task_started":
+            e.visible_reply = False
             s["in_turn"] = True
         elif kind == "event_msg" and sub in ("task_complete", "turn_aborted"):
             s["in_turn"], s["calls"], e.pending_tool = False, {}, None
-            if pl.get("last_agent_message"):
+            if sub == "turn_aborted":
+                e.visible_reply = False
+            elif pl.get("last_agent_message"):
+                e.visible_reply = True
                 e.last_text, e.last_text_ts = pl["last_agent_message"], ts
         if ts:
             e.last_ts = ts

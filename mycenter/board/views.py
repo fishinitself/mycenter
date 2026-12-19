@@ -233,7 +233,7 @@ def state():
                                                         fit.named(s.get("name"), e.get("title"), e.get("branch"), e.get("first_prompt"), e.get("wrote"))),
                                               e.get("branch"), lk, e.get("tc") or []), by_url, (lk or {}).get("prs"))})
     recaps.note(ended, base.INDEX)
-    focus.headlines(live, recaps.current_tasks(live))
+    focus.headlines(live, recaps.current_recaps(live))
     for row in live:
         if row["lane"] == "busy" and "activity" not in row:
             entry = row["entry"]

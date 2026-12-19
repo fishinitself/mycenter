@@ -5,7 +5,7 @@ from typing import Any
 from ..settings import config as cfgmod
 from ..settings.config import CLAUDE_HOME, DATA, HOME  # noqa: F401  HOME: others read it as core.HOME
 from ..services import issuekeys
-from . import appstore
+from . import appstore, focus
 
 CLAUDE = CLAUDE_HOME
 
@@ -27,7 +27,7 @@ def key_re():
 def index_version():
     """The index is rebuilt when the extraction rules change (version bump or the config they depend on)."""
     c = config()
-    return json.dumps([13, issuekeys.effective_prefixes(), sorted(issuekeys.ignored()), (cfgmod.source("bitbucket", c) or {}).get("url"), [tc.get("url") for tc in cfgmod.sources("teamcity", c)]])
+    return json.dumps([14, issuekeys.effective_prefixes(), sorted(issuekeys.ignored()), (cfgmod.source("bitbucket", c) or {}).get("url"), [tc.get("url") for tc in cfgmod.sources("teamcity", c)]])
 
 
 TURNS, TURN_HEAD, TURN_TAIL = 16, 300, 300  # CARD-34: the dialogue's tail on a card: its last lines, each cut short
@@ -105,13 +105,14 @@ class Entry:
               "first_prompt", "last_prompt", "last_text", "last_text_ts", "away", "away_ts",
               "pending_tool", "last_ts", "started_ts", "keys", "prs", "tc", "search", "n_prompts",
               "model", "effort", "perm_mode", "ctx", "version", "pr_links", "first_cmd", "wrote", "pending_input",
-              "last_prompt_ts", "turns", "agent")
+              "last_prompt_ts", "turns", "agent", "subject", "subject_at", "visible_reply")
     # the fields, for the type checker (__init__ sets them in a loop)
     id: Any; path: Any; offset: Any; size: Any; mtime: Any; cwd: Any; branch: Any; title: Any; ai_title: Any; color: Any
     first_prompt: Any; last_prompt: Any; last_text: Any; last_text_ts: Any; away: Any; away_ts: Any; pending_tool: Any
     last_ts: Any; started_ts: Any; keys: Any; prs: Any; tc: Any; search: Any; n_prompts: Any; model: Any; effort: Any
     perm_mode: Any; ctx: Any; version: Any; pr_links: Any; first_cmd: Any; wrote: Any; pending_input: Any; last_prompt_ts: Any
-    turns: Any; agent: Any  # agent: None for the default agent's (Claude's transcripts), else its name (AG-1)
+    turns: Any; subject: Any; subject_at: Any; visible_reply: Any
+    agent: Any  # None for the default agent's transcripts, else its name (AG-1)
 
     def __init__(self, **kw):
         for f in self.FIELDS:
@@ -126,6 +127,13 @@ class Entry:
         self.search = self.search or ""
         self.n_prompts = self.n_prompts or 0
         self.turns = self.turns or []  # CARD-34: the dialogue's tail, [{who: you|claude, text, ts}], oldest first
+
+    def record_prompt(self, text, ts):
+        self.n_prompts += 1
+        self.last_prompt, self.last_prompt_ts = text, ts
+        self.visible_reply = False
+        if not focus.follows(text):
+            self.subject, self.subject_at = focus.plain(text), self.n_prompts
 
     def _turn(self, who, text, ts):
         """CARD-34: one line of the dialogue; each of Claude's words in a turn is a line of its own (a live feed of the
@@ -223,10 +231,9 @@ class Entry:
             elif _is_human(rec):
                 txt = _text_of(c).strip()
                 self.first_prompt = self.first_prompt or txt[:500]
-                self.last_prompt, self.last_prompt_ts = txt[:500], rec.get("timestamp")
+                self.record_prompt(txt[:500], rec.get("timestamp"))
                 self._turn("you", txt, rec.get("timestamp"))
                 self.pending_tool = self.pending_input = None
-                self.n_prompts += 1
                 self._add_keys(txt, rx)
                 if len(self.search) < SEARCH_CAP:
                     self.search += "\n" + txt[:4000]
@@ -245,6 +252,7 @@ class Entry:
                     if not isinstance(b, dict):
                         continue
                     if b.get("type") == "tool_use":
+                        self.visible_reply = False
                         self.pending_tool, self.pending_input = b.get("name"), tool_brief(b.get("input"))
                         ks, creates = issue_writes(b.get("name"), b.get("input"))
                         for k in ks:
@@ -252,6 +260,7 @@ class Entry:
                         if creates and b.get("id"):
                             self._creating.add(b["id"])
                     elif b.get("type") == "text" and b.get("text", "").strip():
+                        self.visible_reply = True
                         self.last_text, self.last_text_ts = clip_text(b["text"]), ts
                         self._turn("claude", b["text"], ts)
                         self.pending_tool = self.pending_input = None
@@ -259,6 +268,7 @@ class Entry:
                     elif b.get("type") == "thinking" and rec.get("thinkingDisplay") == "updates" and (b.get("thinking") or "").strip():
                         # CARD-4: an update Claude Code shows the user in the terminal (a line with "· summary") is
                         # Claude's words of the turn as much as a text is; a hidden thought is written empty
+                        self.visible_reply = False
                         self.last_text, self.last_text_ts = clip_text(b["thinking"]), ts
                         self._turn("claude", b["thinking"], ts)
                         self.pending_tool = self.pending_input = None

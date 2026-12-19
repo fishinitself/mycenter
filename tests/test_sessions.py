@@ -832,7 +832,7 @@ class BoardActivity(unittest.TestCase):
             {"who": "you", "text": "Check imports"}, {"who": "claude", "text": "Now?"}, {"who": "you", "text": "да"}]}}
         focus.headlines([row], {})
         self.assertEqual(row["focus"], "Check imports")
-        focus.headlines([row], {"no-key": "Import check"})
+        focus.headlines([row], {"no-key": {"task": "Import check"}})
         self.assertEqual(row["focus"], "Import check")
 
     def test_only_recognized_actions(self):
