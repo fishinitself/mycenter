@@ -12,12 +12,12 @@ class Due(unittest.TestCase):
         now = 10_000
         self.assertTrue(recaps.due("a", "s1", False, now, {}))                                  # never recapped
         self.assertFalse(recaps.due("a", "s1", True, now, {}))                                  # still working
-        c = {"a": {"sig": "s1", "at": now - 10, "waits": "other"}}
+        c = {"a": {"sig": "s1", "at": now - 10, "waits": "other", "on": "person"}}
         self.assertFalse(recaps.due("a", "s1", False, now, c))                                  # nothing new
         self.assertFalse(recaps.due("a", "s2", False, now, c))                                  # new, but too soon
         self.assertTrue(recaps.due("a", "s2", False, now + recaps.GAP, c))                       # new, and time
         self.assertTrue(recaps.due("a", "s1", False, now, {"a": {"sig": "s1", "at": now}}))     # a recap with no "waits": again
-        asked = {"a": {"sig": "s1", "at": now - 10, "waits": "other"}}
+        asked = {"a": {"sig": "s1", "at": now - 10, "waits": "other", "on": ""}}
         self.assertFalse(recaps.due("a", "s2", False, now, asked))                                # waits for someone else: the gap holds
         asked["a"]["waits"] = "user"
         self.assertTrue(recaps.due("a", "s2", False, now, asked))                                 # it waited for me, I answered: at once
@@ -128,6 +128,33 @@ class Feed(unittest.TestCase):
                                                       {"id": 2, "task": "t", "done": "d", "next": "n", "waits": "maybe"}]}))
         self.assertIn('"waits"', seen[0])
         self.assertEqual((recaps._cache["a"]["waits"], recaps._cache["b"]["waits"]), ("other", ""))
+
+    def test_whom_it_waits_for(self):
+        """REC-6a: waiting for someone else, the recap says for whom: a person or something that runs, and who; anything
+        else is no word; a recap from before that is written again once; waiting() gives it for a live session."""
+        recaps._pending.update({k: {"sig": "1", "path": k, "first": "", "name": ""} for k in "abcd"})
+        n, seen = self.run_with(json.dumps({"items": [
+            {"id": 1, "task": "t", "done": "d", "next": "n", "waits": "other", "on": "person", "who": "  pgorbachev  "},
+            {"id": 2, "task": "t", "done": "d", "next": "n", "waits": "other", "on": "build", "who": "CI's   integration suite" + "x" * 50},
+            {"id": 3, "task": "t", "done": "d", "next": "n", "waits": "other", "on": "weather", "who": 7},
+            {"id": 4, "task": "t", "done": "d", "next": "n", "waits": "user", "on": "person", "who": "me"}]}))
+        self.assertIn('"on"', seen[0])
+        self.assertIn('"who"', seen[0])
+        c = recaps._cache
+        self.assertEqual((c["a"]["on"], c["a"]["who"]), ("person", "pgorbachev"))
+        self.assertEqual((c["b"]["on"], c["b"]["who"][:25], len(c["b"]["who"])), ("build", "CI's integration suitexxx", 40))  # one space, cut
+        self.assertEqual((c["c"]["on"], c["c"]["who"]), ("", ""))  # not a kind, not a text: no word
+        self.assertNotIn("on", c["d"])  # waits for me: whom is not asked
+        recaps._live_sig.update({k: "1" for k in "abd"})
+        try:
+            self.assertEqual([recaps.waiting(k) for k in "abcd"],
+                             [{"on": "person", "who": "pgorbachev"}, {"on": "build", "who": c["b"]["who"]}, None, None])  # c: not live
+        finally:
+            for k in "abd":
+                recaps._live_sig.pop(k, None)
+        now = time.time()  # a recap from before REC-6a ("other" with no "on"): due once, then the gap holds
+        self.assertTrue(recaps.due("x", "s1", False, now, {"x": {"sig": "s1", "at": now, "waits": "other"}}))
+        self.assertFalse(recaps.due("x", "s1", False, now, {"x": {"sig": "s1", "at": now, "waits": "other", "on": ""}}))
 
     def test_in_work(self):
         """REC-7: in work while the session lives and its recap said whom it waits for, whoever (me too: the session in

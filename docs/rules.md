@@ -547,6 +547,12 @@ status checks.
   activity is read again when the pull request changes and at least every five minutes, since a comment or a second
   review with the same verdict does not change it.
 
+### PR-9. A review I only commented on is not "not looked at"
+
+- Given a pull request I review with no review of mine (no approval, no changes asked), when I wrote in it (a plain
+  comment, a review "Comment", a comment on a line), its reason says "Commented, no review yet", not "Not looked yet".
+  It still waits for my review (#315).
+
 ## Builds: what waits for me
 
 Applies to every CI the board reads: TeamCity, GitHub Actions, GitLab CI, Gitea Actions (Forgejo's too), Jenkins (Azure Pipelines when someone needs
@@ -1300,7 +1306,8 @@ RAD-11g. A row is one line: the action's icon, the key, the title and the age, a
         and what that session waits for, from its recap), then its whole title, its key with its news, and who said
         what, one fact a line (each cut at two lines),
         then its items (RAD-11c): open it; each of its sessions in one line (→ go there, ↻ resume it; "Hand over" at the
-        line's end); a new session; snooze in one line as on a card (CARD-15) and seen; and "Not right…", which holds
+        line's end), and when a live one works on it, only the live ones, the closed ones that worked on it before
+        folded under "Earlier sessions (N)", which a click unfolds in place (#315); a new session; snooze in one line as on a card (CARD-15) and seen; and "Not right…", which holds
         the rules for items like it and "Why is it here?". The key opens the object; the title is no link. A faded row (done, seen) is the same,
         dimmed.
 RAD-11h. A refresh does not take the page from under the user's hands. A row's open menu outlives it: it stays where it
@@ -1409,6 +1416,10 @@ REC-6. The recap also says whom the session waits for now: me (a question, a dec
        the object keeps its own mark, and the Radar its row. An object with news after the recap (a comment, a failed
        build, a mail) does make it wait for me: the recap was written before the session could know of it. With no recap, or an old one, M-8 stands. A recap written before
        it said whom the session waits for is written again once.
+REC-6a. A recap that says the session waits for someone else also says for whom: a person (an author, a reviewer, a
+        colleague) or something that runs (a build, tests, CI, a deploy, a release, an agent), and who or what, in at
+        most four words, as the conversation names them. Anything else is no word; a recap from before this is written
+        again once.
 REC-7. On the Radar, a pull request (mine or one I review) that a live session works on (its card's object) while its
        fresh recap, written after the pull request's last news, says whom it waits for (someone or something else,
        nothing, or me), goes to the tail "In work", out of the top: the top keeps what waits for my action and nobody has
@@ -1422,6 +1433,12 @@ REC-7. On the Radar, a pull request (mine or one I review) that a live session w
        the recap (a new comment, a failed build, changes asked, a conflict): the session has not taken that in. Its own
        work (its commits, the builds they pass) and its own words since are no news: a working session's row stays in
        "In work" and does not jump up and back while it works.
+REC-7a. "In work" means the session works: it is busy, or its part is done and nothing is pending. A row whose session
+       is idle and waits for a person (REC-6a) is in the tail "Waiting for people"; for something that runs, in
+       "Waiting for builds and tests". The row's menu says whom: "Nothing for you: “<session>” waits for <who>". The
+       same row moves between the three as its session goes to work and back to waiting; to the top only as REC-7 says.
+       In work was all three before (#315): a pull request whose author had to merge main stood "in work" while nobody
+       worked on it.
 REC-4. A new recap of a session replaces its entry and takes it to the top: one session does not fill the feed. The
        entry keeps its earlier steps (when, what was done): "+N" opens them, so how the work went is still there. Open,
        they are a time line: the times in a column of their own, each step one line cut with … (the whole in

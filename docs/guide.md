@@ -213,7 +213,7 @@ The pictures are the [demo](#demo): a made-up team, nobody's real work.
   list's rows smaller or bigger. A click on a card
   goes to the session's tab; a right click or ⋯ opens its menu: reply, show on the map, note, rename, color, snooze,
   close. A click on a Radar row goes to the session sure to be on it (**Hand over** or a ⌘-click gives it the task); otherwise its menu offers where to go, and **New session** under the pointer (or an ⌥-click) starts one for the row;
-  below the timeline, folded tails: In work, Others review, Later, Waiting long, Not an action, Seen. On the right,
+  below the timeline, folded tails: In work, Waiting for people, Waiting for builds and tests, Others review, Later, Waiting long, Not an action, Seen. On the right,
   the recaps: each session's latest recap, newest on top, "+N" for its earlier steps. Each session can ask the
   board who already works on an issue, go to that session, or see what waits for you ([Tools for the
   sessions](#tools-for-the-sessions)).
@@ -254,7 +254,7 @@ panes can be moved, sized and hidden ([Panes](#panes)).
 
   Each object is one line at the time of its last event, with a dot in its action's color (answer, review, my PR, message, meeting, build); the pointer on a line shows who and why. A click takes the line to its session when the board is sure which: the live one that works on it, handed the task; else a closed one, resumed with the task. When it is not sure (several fit, or none works on it yet) the click opens the menu to choose, a new session among the choices; a message from someone whose other message a session already works on offers that session first. Under the pointer the line shows where its click goes. A meeting is joined instead. A right click, or the ⋯ on hover, opens the line's menu: why it is here, open it, the sessions, snooze in one line, seen. A scale marks the last hour, today, yesterday and the days of the week; the strip goes back a week. What is done or marked seen stays in its place, faded, until it passes the strip's end; what still waits after a week goes to the tail "Waiting long".
 
-  Under the strip, folded tails of what left it: In work (a live session works on it and waits for someone else, by its recap written after the object's last news), Others review (a review someone else already took on, or asked of a team), Later (snoozed until a time), Waiting long (still waits, older than the strip), Not an action (the model check found nothing asked of you; correct it there with "Always wait for me"), Seen. Nothing else: what wants nothing from you is not on the Radar.
+  Under the strip, folded tails of what left it: In work (a live session works on it now, or has done its part, by its recap written after the object's last news), Waiting for people and Waiting for builds and tests (a live session has it, is idle, and its recap says it waits for a person, such as the author, or for a build, tests, a deploy; the menu says whom), Others review (a review someone else already took on, or asked of a team), Later (snoozed until a time), Waiting long (still waits, older than the strip), Not an action (the model check found nothing asked of you; correct it there with "Always wait for me"), Seen. Nothing else: what wants nothing from you is not on the Radar.
 
   **An object a live session works on** (a question, PR, mail or list item with its issue key) is shown inside that session's card, and stays on the Radar's strip with a mark in the session's color; its menu has the session's button. A session works on a task when it is named after it (its name, branch or first word), created or changed it in Jira (a create, edit, comment or transition the session made), or you linked them; "Make it this session's task" in a task's ⋯ menu links it by hand. Objects that are only information stay in the lists: "for information", notifications from robots and noise. A rule for all lists decides over both: "me" puts an object into the card or the strip, "fyi" and "hide" keep it out.
 
@@ -284,7 +284,8 @@ mark for what is next. A session is recapped when its turn ends with something n
 feed keeps one entry per session, newest on top; "+N" opens its earlier steps. A click goes to the session (a closed one
 is resumed). The newest recap is also on top of the session's card. The recap says whom the session waits for, too: while
 it waits for someone else (tests, a reviewer, an agent), its objects do not make its card wait for you, and on the Radar
-they go to the tail **In work**. `radar.recaps: false` turns all this off.
+they go to a tail: **In work** while the session works, **Waiting for people** or **Waiting for builds and tests** while
+it is idle and waits (the recap names whom). `radar.recaps: false` turns all this off.
 
 When the model can't answer (Claude's usage limit, no login, no `claude`), the recaps and the Radar's check pause
 instead of trying on every refresh: a bar above the Radar says until when (the limit's reset time, when Claude names

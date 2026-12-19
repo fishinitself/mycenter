@@ -226,6 +226,11 @@ def top(prs, mail, cal, feeds, dismissed, now=None, journal=None, days=DAYS, pla
     # mail and questions to me stay on the strip, as a session cannot answer them for me
     work = [e for e in waiting if action_of(e["kind"]) in ("mypr", "review") and e["obj"].get("card_of") and in_work and in_work(e["obj"]["card_of"], news_at(e))]
     waiting = [e for e in waiting if e not in work]
+    whom = getattr(in_work, "waiting", None)
+    for e in work:  # REC-7a: whom its session waits for, so the page puts it with people or with builds
+        w = whom and whom(e["obj"]["card_of"])
+        if w:
+            e["wait"] = w
     why = getattr(in_work, "why", None)
     for e in waiting:  # #87: one its session works on says why it is here all the same
         if why and action_of(e["kind"]) in ("mypr", "review") and e["obj"].get("card_of"):
@@ -248,7 +253,7 @@ def refs(r):
     """The top and the seen as the page gets them with the state: refs to the objects it has loaded (a meeting with
     whether it is soon)."""
     ref = lambda e: {"ref": e["ref"], "kind": e["kind"], "action": e.get("action") or action_of(e["kind"]), "at": e.get("at"),
-                     **({"old": True} if e.get("old") else {}), **({"again": True} if e.get("again") else {}), **({"back": e["back"]} if e.get("back") else {}),
+                     **({"old": True} if e.get("old") else {}), **({"again": True} if e.get("again") else {}), **({"back": e["back"]} if e.get("back") else {}), **({"wait": e["wait"]} if e.get("wait") else {}),
                      **({"sid": e["obj"]["card_of"]} if e["obj"].get("card_of") else {}),  # the live session that works on it
                      **({"soon": e["obj"].get("soon")} if e["kind"] == "cal" else {})}
     return {"top": [ref(e) for e in r["top"]], "seen": [ref(e) for e in r["seen"]], "done": [ref(e) for e in r.get("done", [])],
@@ -300,6 +305,7 @@ def work_of(recaps, snooze, now):
         at = recaps.recap_at(sid)
         return "news" if at is not None and since and at < since else None
     setattr(work, "why", why)
+    setattr(work, "waiting", recaps.waiting)  # REC-7a
     return work
 
 

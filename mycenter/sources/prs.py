@@ -390,6 +390,8 @@ def _gh_collect(query, role, me, tr):
             "author": (n.get("author") or {}).get("login"), "draft": bool(n.get("isDraft")),
             "created": _ts(n.get("createdAt")), "updated": _ts(n.get("updatedAt")),
             "reviewers": reviewers, "requested": [x for x in requested if x], "commented": wrote,
+            # PR-9: a word of mine in its conversation (a plain comment, not a review) counts as having looked
+            "i_said": any((x.get("author") or {}).get("login") == me for x in (n.get("comments") or {}).get("nodes") or []),
             "checks": "failed" if rollup in GH_BAD else "pending" if rollup in GH_PENDING else "success" if rollup == "SUCCESS" else "none",
             "conflict": n.get("mergeable") == "CONFLICTING", "tasks": 0,
             "comments": (n.get("comments") or {}).get("totalCount", 0) + unresolved,

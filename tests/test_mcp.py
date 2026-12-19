@@ -700,6 +700,20 @@ class Radar(unittest.TestCase):  # RAD-14, MCP-7: the top is decided once; the t
         r = self.top(f(pr("b", "not_looked", "others_review")), {}, {}, {}, {}, now, j)
         self.assertEqual(([e["ref"] for e in r["top"]], r["others"]), (["pr:b"], []))
 
+    def test_waiting_for_whom(self):  # REC-7a: a row in work carries whom its session waits for, so the page sorts it
+        now = 1_800_000_000.0
+        pr = lambda k, sid: {"key": k, "repo": "r", "id": 1, "title": k, "updated": now - 3600, "needs_me": True, "role": "author",
+                             "reasons": [{"code": "threads", "n": 1}], "card_of": sid}
+        f = lambda *ps: {"enabled": True, "mine": list(ps), "reviews": []}
+        from mycenter.board import recaps
+        cache = {"s-p": {"sig": "1", "waits": "other", "on": "person", "who": "Maya", "at": now - 60},
+                 "s-b": {"sig": "1", "waits": "other", "on": "build", "who": "CI", "at": now - 60},
+                 "s-n": {"sig": "1", "waits": "none", "at": now - 60}}
+        with mock.patch.dict(recaps._cache, cache), mock.patch.dict(recaps._live_sig, {k: "1" for k in cache}):
+            r = self.r.refs(self.r.top(f(pr("p", "s-p"), pr("b", "s-b"), pr("n", "s-n")), {}, {}, {}, {}, now, {}, in_work=self.r.work_of(recaps, {}, now)))
+        self.assertEqual({x["ref"]: x.get("wait") for x in r["work"]},
+                         {"pr:p": {"on": "person", "who": "Maya"}, "pr:b": {"on": "build", "who": "CI"}, "pr:n": None})
+
     def test_in_work(self):  # REC-7: what a live session works on, with a fresh recap, is in the tail "In work"
         now = 1_800_000_000.0
         pr = lambda k, sid=None: {"key": k, "repo": "r", "id": 1, "title": k, "updated": now - 3600, "needs_me": True, "role": "author",
