@@ -163,7 +163,7 @@ const fail = msg => { console.error(msg); process.exit(1); };
   const fn = name => { const i = mapJs.indexOf("function " + name + "("); let d = 0, j = mapJs.indexOf("{", i);
     for (; j < mapJs.length; j++) { if (mapJs[j] === "{") d++; else if (mapJs[j] === "}" && --d === 0) break; } return mapJs.slice(i, j + 1); };
   const {mapModel, mapFocusModel, mapRadial, mapPlaceFree, mapNav} = new Function("function mapBox(k) { return k.startsWith('s:') ? {w: 290, h: 44} : {w: 300, h: 26}; }" +
-    ["mapModel", "mapFocusModel", "mapRadial", "mapPlaceFree", "mapNav"].map(fn).join("\n") + "; return {mapModel, mapFocusModel, mapRadial, mapPlaceFree, mapNav};")();
+    ["mapModel", "mapFocusModel", "mapInner", "mapRadial", "mapPlaceFree", "mapNav"].map(fn).join("\n") + "; return {mapModel, mapFocusModel, mapRadial, mapPlaceFree, mapNav};")();
   const node = (kind, ref, role, owner) => ({kind, ref, role, owner, children: []});
   const sess = (id, roots, groups, more) => ({entry: {id}, tree: {roots, groups: {owned: [], mention: [], hidden: [], ...groups}}, ...more});
   const ss = [sess("a", [node("task", "ABC-1", "own")], {mention: [node("task", "ABC-9", "mention")]}),
@@ -264,7 +264,8 @@ const fail = msg => { console.error(msg); process.exit(1); };
   const mapJs = fs.readFileSync(path.join(STATIC, "js", "map.js"), "utf8");
   const fn = name => { const i = mapJs.indexOf("function " + name + "("); let d = 0, j = mapJs.indexOf("{", i);
     for (; j < mapJs.length; j++) { if (mapJs[j] === "{") d++; else if (mapJs[j] === "}" && --d === 0) break; } return mapJs.slice(i, j + 1); };
-  const {mapFocusModel, mapRadial} = new Function(fn("mapModel") + fn("mapFocusModel") + fn("mapRadial") + "; return {mapFocusModel, mapRadial};")();
+  const {mapFocusModel, mapRadial, mapStack, mapPick} = new Function("function mapBox(k) { return k.startsWith('s:') ? {w: 290, h: 44} : {w: 300, h: 26}; }" +
+    ["mapModel", "mapFocusModel", "mapInner", "mapRadial", "mapStack", "mapPick", "mapBounds", "mapFitAll"].map(fn).join("\n") + "; return {mapFocusModel, mapRadial, mapStack, mapPick};")();
   const node = (ref, role) => ({kind: "task", ref, role, children: []});
   const sess = (id, roots, mention) => ({entry: {id}, tree: {roots, groups: {owned: [], mention, hidden: []}}});
   // b's group is big enough to straddle the middle; d wants the same place as b
@@ -289,6 +290,22 @@ const fail = msg => { console.error(msg); process.exit(1); };
   }
   const t = mapRadial(mapFocusModel(ss, "o:ABC-3"), "o:ABC-3");
   if (Object.keys(t).sort().join() !== "o:ABC-3,s:a,s:b,s:d") fail("mapRadial (CARD-28): a task's flower " + Object.keys(t));
+  // CARD-28a (#343): the list: the focus at the top, its objects in a column under it, each other session to their
+  // right and level with them; no overlaps; the same list twice; the pane's shape picks the layout that reads bigger
+  const q = mapStack(m, "s:a"), qx = k => q[k].x, qy = k => q[k].y + box(k).h / 2, qk = Object.keys(q);
+  const qover = qk.flatMap((x, i) => qk.slice(i + 1).filter(y => q[x].x < q[y].x + box(y).w && q[y].x < q[x].x + box(x).w && q[x].y < q[y].y + box(y).h && q[y].y < q[x].y + box(x).h).map(y => x + "/" + y));
+  if (qover.length) fail("mapStack (CARD-28a): boxes overlap " + qover);
+  if (JSON.stringify(q) !== JSON.stringify(mapStack(mapFocusModel(ss, "s:a"), "s:a"))) fail("mapStack (CARD-28a): not the same list twice");
+  const qo = qk.filter(k => k.startsWith("o:"));
+  if (qk.length !== ks.length || qo.some(k => qx(k) !== qx(qo[0]) || q[k].y <= q["s:a"].y)) fail("mapStack (CARD-28a): objects not in one column under the focus");
+  for (const [s, os] of [["s:c", ["o:ABC-2", "o:ABC-4"]]]) {
+    if (qx(s) <= Math.max(...qo.map(k => qx(k) + box(k).w))) fail(`mapStack (CARD-28a): ${s} not right of the objects`);
+    const mid = os.reduce((tt, o) => tt + qy(o), 0) / os.length;
+    if (Math.abs(qy(s) - mid) > 80) fail(`mapStack (CARD-28a): ${s} not level with its objects (${qy(s)} vs ${mid})`);
+  }
+  const few = mapFocusModel([sess("x", [node("ABC-9", "own")], []), sess("y", [], [node("ABC-9", "mention")])], "s:x");
+  const pick = [mapPick(p, q, 434, 344), mapPick(mapRadial(few, "s:x"), mapStack(few, "s:x"), 1600, 520)].join();
+  if (pick !== "stack,radial") fail("mapPick (CARD-28a): a narrow pane takes the list, a flower that fits at life size stays: " + pick);
 }
 // CARD-32: the legend hides a kind of line, and what is left with no line to the focus. CARD-21: lines that meet a box
 // on one side are spread along it, in the order of their other ends. CARD-28: the trail of earlier focuses.
@@ -342,7 +359,7 @@ const fail = msg => { console.error(msg); process.exit(1); };
   const mapJs = fs.readFileSync(path.join(STATIC, "js", "map.js"), "utf8");
   const fn = name => { const i = mapJs.indexOf("function " + name + "("); let d = 0, j = mapJs.indexOf("{", i);
     for (; j < mapJs.length; j++) { if (mapJs[j] === "{") d++; else if (mapJs[j] === "}" && --d === 0) break; } return mapJs.slice(i, j + 1); };
-  const {mapNodeSize, mapModel, mapFocusModel, mapRadial} = new Function(["mapNodeSize", "mapModel", "mapFocusModel", "mapRadial"].map(fn).join("\n") +
+  const {mapNodeSize, mapModel, mapFocusModel, mapRadial} = new Function(["mapNodeSize", "mapModel", "mapFocusModel", "mapInner", "mapRadial"].map(fn).join("\n") +
     "; return {mapNodeSize, mapModel, mapFocusModel, mapRadial};")();
   const measure = t => (t || "").length * 7;
   // "[KEY] its title" in one line while it fits; else the widest node and two lines

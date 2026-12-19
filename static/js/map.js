@@ -5,7 +5,7 @@
 // it the navigator (CARD-31): a tile for each live session; a click puts it in focus. The map is drawn once and then
 // changed in place (each node keyed by its session or object), so the zoom, the lit node and an open menu survive the
 // board's refresh. Places are in px on a stage that is zoomed and moved as a whole (CARD-26).
-const MAP = {key: null, pos: null};  // the places, kept until the focus changes or a session in it comes or goes (CARD-22)
+const MAP = {key: null, pos: null, kind: "radial"};  // the places, kept until the focus changes or a session in it comes or goes (CARD-22)
 const MAPV = {root: null, nodes: new Map(), paths: [], adj: new Map(), lit: null, bar: null, nav: null, shown: {}, raf: 0, b: null, center: null};
 // the focus: its node, the earlier ones (for ←), the terminal's tab seen last, the view (null: the focus fits itself)
 const MAPF = {key: null, hist: [], tty: undefined, view: null, name: "", names: {}};
@@ -134,19 +134,60 @@ function mapNextFocus(st, inp) {
 // its sessions) branch out to the right and to the left on two arcs, labels pointing outwards; objects that lead to the
 // same other session stand together, on one side, its own ones first; each other session stands in an outer column on
 // that side, level with its objects. No overlaps, no chance: the same focus gives the same flower.
+// the nodes next to the focus, in order: a session's objects grouped by the other session they lead to (so their lines
+// do not cross), its own first; an object's sessions as the cards are ordered
+function mapInner(m, center, sess) {
+  const order = new Map(sess.map((k, i) => [k, i]));
+  if (!center.startsWith("s:")) return sess.filter(k => k !== center).map(k => ({k, g: k, others: []}));
+  return m.objs.map(o => {
+    const others = o.links.map(l => "s:" + l.sid).filter(k => k !== center).sort((a, b) => order.get(a) - order.get(b));
+    return {k: "o:" + o.ref, g: others.length ? others[0] : "", others, own: o.links.some(l => "s:" + l.sid === center && l.role === "own")};
+  }).sort((a, b) => (a.g ? order.get(a.g) : 1e9) - (b.g ? order.get(b.g) : 1e9) || a.others.join().localeCompare(b.others.join())
+    || (b.own - a.own) || a.k.localeCompare(b.k));
+}
+
+// CARD-28a (#343): the focus as a list, for a pane too narrow for the flower: the node in focus at the top, its
+// objects (an object's: its sessions) in a column under it on one line down its left edge, each other session in a
+// column to their right, level with its objects; no two boxes overlap, the same focus gives the same list
+function mapStack(m, center, box) {
+  box = box || (k => k.startsWith("s:") ? {w: 290, h: 44} : {w: 300, h: 26});
+  const sess = [...m.sessions.map(s => "s:" + s.entry.id), ...m.closed.map(c => "s:" + c.sid)];
+  const inner = mapInner(m, center, sess), cb = box(center), out = {[center]: {x: 0, y: 0}}, IN = 28;
+  let y = cb.h + 16, wide = 0;
+  for (const it of inner) {
+    const b = box(it.k);
+    out[it.k] = {x: IN, y};
+    y += b.h + (it.k.startsWith("s:") ? 12 : 8);
+    wide = Math.max(wide, IN + b.w);
+  }
+  const col = Math.max(cb.w, wide) + 64, list = [];
+  for (const k of sess) {
+    if (k === center || out[k]) continue;
+    const ys = inner.filter(it => it.others.includes(k)).map(it => out[it.k].y + box(it.k).h / 2);
+    list.push({k, y: ys.length ? ys.reduce((a, b) => a + b, 0) / ys.length : cb.h / 2});
+  }
+  list.sort((a, b) => a.y - b.y || a.k.localeCompare(b.k));
+  let last = -Infinity;
+  for (const o of list) {
+    const b = box(o.k), top = Math.max(Math.round(o.y - b.h / 2), last);
+    out[o.k] = {x: col, y: top};
+    last = top + b.h + 12;
+  }
+  return out;
+}
+
+// CARD-28a: the layout that shows the focus bigger in a pane of vw × vh: the list only when it is clearly bigger
+function mapPick(radial, stack, vw, vh) {
+  const k = pos => Math.min(1, mapFitAll(mapBounds(pos), vw, vh).k);  // never bigger than life (CARD-26): a tie keeps the flower
+  return k(stack) > k(radial) * 1.15 ? "stack" : "radial";
+}
+
 function mapRadial(m, center, box) {
   box = box || (k => k.startsWith("s:") ? {w: 290, h: 44} : {w: 300, h: 26});
   const row = k => box(k).h + (k.startsWith("s:") ? 12 : 8);
   const C = {x: 600, y: 300}, cb = box(center), out = {[center]: {x: C.x - cb.w / 2, y: C.y - cb.h / 2}};
-  const sess = [...m.sessions.map(s => "s:" + s.entry.id), ...m.closed.map(c => "s:" + c.sid)], order = new Map(sess.map((k, i) => [k, i]));
-  let inner;
-  if (center.startsWith("s:")) {
-    inner = m.objs.map(o => {
-      const others = o.links.map(l => "s:" + l.sid).filter(k => k !== center).sort((a, b) => order.get(a) - order.get(b));
-      return {k: "o:" + o.ref, g: others.length ? others[0] : "", others, own: o.links.some(l => "s:" + l.sid === center && l.role === "own")};
-    }).sort((a, b) => (a.g ? order.get(a.g) : 1e9) - (b.g ? order.get(b.g) : 1e9) || a.others.join().localeCompare(b.others.join())
-      || (b.own - a.own) || a.k.localeCompare(b.k));
-  } else inner = sess.filter(k => k !== center).map(k => ({k, g: k, others: []}));
+  const sess = [...m.sessions.map(s => "s:" + s.entry.id), ...m.closed.map(c => "s:" + c.sid)];
+  const inner = mapInner(m, center, sess);
   // two sides about as tall as each other, a group that leads to a session kept whole
   const total = inner.reduce((t, it) => t + row(it.k), 0);
   let cut = inner.length, acc = 0, best = Infinity;
@@ -253,6 +294,12 @@ function mapEdge(a, ab, b, bb, da, db) {
   return `M${acx},${y1} C${acx},${my} ${bcx},${my} ${bcx},${y2}`;
 }
 
+// CARD-28a: a line from the focus at the list's top down its left edge, then right into a node at height dy of it
+function mapSpine(c, cb, n, dy) {
+  const x = c.x + 12, y = n.y + dy;
+  return `M${x},${c.y + cb.h} L${x},${y - 8} Q${x},${y} ${x + 8},${y} L${n.x},${y}`;
+}
+
 // CARD-27: a node and the nodes its lines lead to ("s:" a session, "o:" an object)
 function mapNeighbours(m) {
   const adj = new Map(), add = (a, b) => { if (!adj.has(a)) adj.set(a, new Set([a])); adj.get(a).add(b); };
@@ -326,7 +373,9 @@ function mapDraw(P) {
   MAPV.paths.forEach((p, i) => {
     const a = P[p.a], b = P[p.b];
     if (!a || !b) return;
-    const d = mapEdge(a, mapBox(p.a), b, mapBox(p.b), ports[i].da + keyDy(p.a, p.b), ports[i].db + keyDy(p.b, p.a));
+    const spine = MAP.kind === "stack" && (p.a === MAPV.center || p.b === MAPV.center);  // CARD-28a: down the list's left edge
+    const d = spine ? mapSpine(P[MAPV.center], mapBox(MAPV.center), p.a === MAPV.center ? b : a, keyDy(p.a === MAPV.center ? p.b : p.a, MAPV.center)
+      + mapBox(p.a === MAPV.center ? p.b : p.a).h / 2) : mapEdge(a, mapBox(p.a), b, mapBox(p.b), ports[i].da + keyDy(p.a, p.b), ports[i].db + keyDy(p.b, p.a));
     p.el.setAttribute("d", d); p.hit.setAttribute("d", d);
   });
 }
@@ -492,7 +541,12 @@ function mapView(sessions) {
   // CARD-22: laid out again only when the focus changes, a session in it comes or goes, or a node's text needs more
   // room (a title came); an object that comes later takes a free place near its sessions, and nothing else moves
   let relaid = false;
-  if (MAP.key !== key + wkey || !MAP.pos) { MAP.pos = center ? mapRadial(m, center, mapBox) : {}; MAP.key = key + wkey; relaid = true; }
+  if (MAP.key !== key + wkey || !MAP.pos) {
+    const vp = mapVp(), radial = center ? mapRadial(m, center, mapBox) : {};
+    const stack = center && vp && vp.clientWidth ? mapStack(m, center, mapBox) : null;  // CARD-28a: the pane's shape decides
+    MAP.kind = stack && mapPick(radial, stack, vp.clientWidth, mapFillHeight(vp.getBoundingClientRect().top + scrollY, innerHeight) - 46) === "stack" ? "stack" : "radial";
+    MAP.pos = MAP.kind === "stack" ? stack : radial; MAP.key = key + wkey; relaid = true;
+  }
   const pos = MAP.pos;
   for (const k of Object.keys(pos)) if (!keys.includes(k)) delete pos[k];
   for (const o of m.objs) if (!pos["o:" + o.ref]) pos["o:" + o.ref] = mapPlaceFree(pos, "o:" + o.ref, o.links.map(l => "s:" + l.sid));

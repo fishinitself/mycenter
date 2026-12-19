@@ -1181,6 +1181,13 @@ CARD-28. The map shows a focus: one node and its links, and nothing else. A sess
          (CARD-31); above the map the trail of the earlier focuses leads back to any of them. A click on a node still
          goes to the session (CARD-14). With nothing in focus it is the session of the terminal's current tab, else the
          last focus, else the first session that waits for the user.
+CARD-28a. **The list, when the flower does not fit** (#343). A flower is wide and low; in a pane of another shape it was
+         drawn small enough to be unreadable. So the focus is also laid out as a list: the node in focus at the top,
+         its objects (a task's: its sessions) in a column under it, each on a line down the list's left edge, and each
+         other session in a column to their right, level with its objects; no two boxes overlap, and the same focus
+         gives the same list. Of the two, the map takes the one that shows the nodes bigger in its pane (never above
+         life size), the flower when they are close; it chooses when it lays the focus out (CARD-22), not as the pane
+         is resized.
 CARD-29. A node shows its state without moving: a done task is dimmed; a session that waits for the
          user is marked, on the map and in the navigator, by a soft pulse (none with "reduce motion").
 CARD-30. The focus follows the session of the terminal's current tab, at once, also when the terminal is not the front
