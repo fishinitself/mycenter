@@ -63,13 +63,15 @@ MATRIX = {
     "cap:model": {"claude": "test:test_agents.ClaudeActions.test_color_model_fork_focus_send_later", "codex": "except:settings"},
     "stage:live": {"claude": "test:test_agents.Layer.test_every_session_says_its_agent",
                    "codex": "test:test_codex.History.test_what_the_card_shows"},
-    "stage:earlier": {"claude": "test:browser_demo.mjs:earlier sessions fold", "codex": "gap:G44#333"},
-    "stage:archive": {"claude": "test:test_board.ArchiveTree.test_a_closed_sessions_tree", "codex": "gap:G44#333"},
+    "stage:earlier": {"claude": "test:browser_demo.mjs:earlier sessions fold",
+                      "codex": "test:test_codex.ClosedThreads.test_in_the_archive_and_opened_again"},
+    "stage:archive": {"claude": "test:test_board.ArchiveTree.test_a_closed_sessions_tree",
+                      "codex": "test:test_codex.ClosedThreads.test_in_the_archive_and_opened_again"},
     "stage:search": {"claude": "test:test_history.History.test_roles_and_exclusions",
                      "codex": "test:test_history.History.test_roles_and_exclusions"},
     "handoff": {"claude": "test:test_modelgate.NoProjectSettings.test_the_handoff_fork_has_no_settings", "codex": "except:handoff"},
     "helper": {"claude": "test:test_recaps.CloseWithoutWaiting.test_closed_before_the_note", "codex": "except:helper"},
-    "power": {"claude": "test:test_appstore.Store.test_close_all_and_switch_on", "codex": "gap:G44#333"},
+    "power": {"claude": "test:test_appstore.Store.test_close_all_and_switch_on", "codex": "test:test_codex.LeftAlone.test_close_all"},
     "tools": {"claude": "test:test_mcp.Answers.test_go_there", "codex": "test:test_codex.Tools.test_the_tool_server_passes_the_thread"},
 }
 
@@ -191,6 +193,9 @@ class Matrix(unittest.TestCase):
         self.assertTrue(any("/api/x" in p for p in problems(via={**VIA, "/api/x": "cap:send"})), "a route the server has not")
         cut = {k: dict(v) for k, v in MATRIX.items()}
         cut["stage:archive"].pop("codex")
+        gaps = {"G99": "| G99 | X | a gap for the test: #1 |"}
+        gapped = {**MATRIX, "power": {**MATRIX["power"], "codex": "gap:G99#2"}}
+        self.assertIn("power / codex: G99 does not name the issue #2", problems(matrix=gapped, gaps=gaps))
         self.assertIn("stage:archive / codex: empty", problems(matrix=cut))
         moved = {**MATRIX, "power": {**MATRIX["power"], "codex": "except:power"}}
         self.assertIn("power / codex: except:power is not one of AG-0's exceptions", problems(matrix=moved))

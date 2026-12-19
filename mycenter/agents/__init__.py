@@ -4,9 +4,12 @@ not changes all over the board. Claude is the only provider for now."""
 from .base import Agent, CAPABILITIES
 from .claude import Claude
 from .codex import Codex
+from ..sessions import core
 
 claude, codex = Claude(), Codex()
 AGENTS: dict[str, Agent] = {a.name: a for a in (claude, codex)}
+# AG-1 (#333): the index holds every agent's closed sessions, each read by its own provider
+core.CLOSED_SOURCES.append(lambda rx: {k: v for a in list(AGENTS.values()) for k, v in a.closed_entries(rx).items()})
 
 __all__ = ["Agent", "CAPABILITIES", "AGENTS", "claude", "codex", "default", "setup", "setup_why", "shared_helper", "get", "of", "live_sessions"]
 

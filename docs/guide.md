@@ -220,7 +220,7 @@ The pictures are the [demo](#demo): a made-up team, nobody's real work.
   - the tail of the session transcript: Claude's last reply, its `away_summary` ("where we stopped"), PR links, branch, and the task keys it mentions;
   - a lane: **waits for me** (Claude asks a question or waits for a tool permission), **done**, or **working**.
 - **Search and history.** Press `/` or Cmd/Ctrl+K, or click the search field. The window opens over the board. The history button beside Sessions goes straight to Archive. Choose a section to see more results. Use ↑ and ↓ to select, Enter to open and Esc to go back. Use the sliders beside the search field to filter conversations by agent, author or session status. Click × on a filter to remove it. Only a URL with `?q=...` starts the board with filtered panels.
-- **Find a conversation.** Search by name, issue key, PR or words from a message. All words must occur in the same message, in any order and case. Try `agent:codex from:agent webhook` or `is:archived from:me gradle`. Filters accept `agent:claude|codex`, `from:me|agent` and `is:live|archived`. Each conversation appears once. Open it to read the match and nearby messages or step through other matches. Resuming a closed Claude session takes a separate click. Closed Codex conversations are read-only.
+- **Find a conversation.** Search by name, issue key, PR or words from a message. All words must occur in the same message, in any order and case. Try `agent:codex from:agent webhook` or `is:archived from:me gradle`. Filters accept `agent:claude|codex`, `from:me|agent` and `is:live|archived`. Each conversation appears once. Open it to read the match and nearby messages or step through other matches. Resuming a closed session, Claude's or Codex's, takes a separate click.
 - **Local index.** The first search builds a private, unencrypted SQLite cache of user and assistant text on this computer. This can take time. Later searches pick up changes incrementally. Codex history is included only when Codex is enabled. Indexing skips tool records and reasoning and sends nothing to a model or remote service. Text pasted into messages is searchable. Without SQLite FTS5 trigram support, the same search can take longer.
 
 ## Language and themes
@@ -331,7 +331,10 @@ of them (CX-1..CX-7):
   Codex.
 - **Rename and close.** Rename names the thread in Codex itself, so its app and `codex resume` show the name too.
   Close types `/exit` into a command line session's tab; for a thread in the ChatGPT app it takes the card off the board
-  until its next turn (the app keeps the thread). Close all leaves Codex's sessions alone.
+  until its next turn (the app keeps the thread). Close all closes Codex's sessions too, and Switch on opens them again.
+- **Closed threads.** A closed Codex thread is in the archive and in a task's or PR's earlier sessions, read from
+  Codex's own files (nothing is written to them). Opening it resumes it where new Codex sessions open; a fork is offered
+  only in a terminal.
 - **Not available for Codex:** colors, model, compact and hand-offs. Codex has no way to set these from outside.
 
 ## Calendar
