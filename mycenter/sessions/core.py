@@ -1,5 +1,5 @@
 """Claude Code sessions: the live registry (~/.claude/sessions) and an incremental transcript index."""
-import glob, json, os, re, subprocess, threading, time
+import glob, json, os, re, subprocess, threading, time, traceback
 from typing import Any
 
 from ..settings import config as cfgmod
@@ -105,13 +105,13 @@ class Entry:
               "first_prompt", "last_prompt", "last_text", "last_text_ts", "away", "away_ts",
               "pending_tool", "last_ts", "started_ts", "keys", "prs", "tc", "search", "n_prompts",
               "model", "effort", "perm_mode", "ctx", "version", "pr_links", "first_cmd", "wrote", "pending_input",
-              "last_prompt_ts", "turns")
+              "last_prompt_ts", "turns", "agent")
     # the fields, for the type checker (__init__ sets them in a loop)
     id: Any; path: Any; offset: Any; size: Any; mtime: Any; cwd: Any; branch: Any; title: Any; ai_title: Any; color: Any
     first_prompt: Any; last_prompt: Any; last_text: Any; last_text_ts: Any; away: Any; away_ts: Any; pending_tool: Any
     last_ts: Any; started_ts: Any; keys: Any; prs: Any; tc: Any; search: Any; n_prompts: Any; model: Any; effort: Any
     perm_mode: Any; ctx: Any; version: Any; pr_links: Any; first_cmd: Any; wrote: Any; pending_input: Any; last_prompt_ts: Any
-    turns: Any
+    turns: Any; agent: Any  # agent: None for the default agent's (Claude's transcripts), else its name (AG-1)
 
     def __init__(self, **kw):
         for f in self.FIELDS:
@@ -264,6 +264,12 @@ class Entry:
                         self.pending_tool = self.pending_input = None
 
 
+# AG-1 (#333): the other agents' closed sessions: each a function (key regex) -> {id: Entry with its agent}, which
+# an agent's provider registers; the index holds them beside Claude's transcripts, so the archive, a task's earlier
+# sessions and opening one again see every agent's.
+CLOSED_SOURCES: list = []
+
+
 class Index:
     """Incremental index of every transcript in ~/.claude/projects, cached in ~/.mycenter/index.json."""
 
@@ -343,8 +349,15 @@ class Index:
             self.progress[0] += 1
         # a transcript that is gone (deleted in the Claude app, claude purge, cleanupPeriodDays) leaves the archive
         ids = {os.path.basename(p)[:-6] for p in found}
+        others: dict = {}
+        for source in CLOSED_SOURCES:  # AG-1 (#333): another agent's closed sessions, which its provider reads
+            try:
+                others.update(source(rx))
+            except Exception:
+                traceback.print_exc()
         with self.lock:
-            for sid in [k for k in self.entries if k not in ids]:
+            self.entries.update(others)
+            for sid in [k for k in self.entries if k not in ids and k not in others]:
                 del self.entries[sid]
         self.save()
 
