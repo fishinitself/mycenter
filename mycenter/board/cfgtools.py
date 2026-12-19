@@ -146,7 +146,9 @@ def _cal_fields():
 
 
 def _rule_schema():
+    from mycenter import sources
     from mycenter.rules import attention
+    sources.load()  # MCP-8a: every source's rows, whatever was imported before
     pat = {"type": ["string", "array"], "items": {"type": "string"}}
     return {"type": "object", "additionalProperties": False, "required": ["action"], "properties": {
         "source": {"type": ["string", "array"], "items": {"type": "string"}, "description": "Which rows: " + ", ".join(sorted(attention._views))

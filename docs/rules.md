@@ -299,6 +299,10 @@ MCP-8. **The settings as typed tools** (#112), one capability at a time: GitHub 
        (`keychain:NAME`, `$NAME`), which the schema demands (CFG-4). The tools and mcconfig.py run the
        same functions; every write goes through the history (CFG-20). The writing ones (apply, undo) are allowed in
        the configure and onboard skills; elsewhere the user is asked, as for mcconfig.py.
+MCP-8a. **The same list whatever was loaded** (#317). The values a tool takes from a registry (the rows an attention
+       rule names: builds, calendar, prs, ...) do not depend on which source modules a process imported before: the
+       list loads every source that registers a feed or its rows first, and a test holds that list to the modules
+       that register. The tool server's copy is the same in any process.
 
 MCP-9. **Set focus** (#320). Claude or Codex can call `set_focus` when work starts or the goal changes.
        Only the calling live session (MCP-1) gets the goal. The board refuses an unknown caller and empty or
