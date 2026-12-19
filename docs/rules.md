@@ -1440,7 +1440,8 @@ RAD-19. The ↻ that reads every source again (PRs, Jira, mail, the calendar, li
         header, not in one pane: it is about the whole board. It spins until each source that is on has finished a
         read that began after the check was asked (a read already going then does not count), not for a set time;
         the check on coming back (RAD-18) spins it too. A source still not read after two minutes is named, when I
-        asked. Its tip lists each source: when it was read last, and whether that read failed.
+        asked. Its tip lists each source: when it was read last, and whether that read failed. It is an icon like the
+        header's others, the same in every theme (not a font's glyph), and only the icon turns, about its center (#348).
 
 ### First opening
 

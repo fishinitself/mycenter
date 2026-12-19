@@ -522,13 +522,14 @@ try {
     const inHeader = !!b && b.parentElement.tagName === "HEADER" && !document.querySelector(".ibhead #bCheck, #ibRefresh");
     SOURCES = src(85); await checkSources();
     const s1 = [b.classList.contains("spinning"), b.title.split("\\n").length].join();
+    const ic = b.querySelector("svg.ic"), turns = [!b.firstChild.nodeValue, getComputedStyle(b).animationName, ic && getComputedStyle(ic).animationName].join("/");  // #348
     const s2 = showCheck([{...src(85)[0], began: 101}, src(99)[1]]);
     const s3 = showCheck([{...src(85)[0], began: 101}, src(102)[1]]);
     SOURCES = src(85); await checkSources(); CHECK.t0 = Date.now() - 200000; const s4 = showCheck(src(85));
     const tip = b.title;
     ({api, toast} = keep); Object.assign(CHECK, keep.CHECK); SOURCES = keep.SOURCES; showCheck();
-    return [inHeader, s1, s2, s3, s4, toasts.length, /Mail|Почта/.test(toasts[0] || ""), tip.split("\\n").length].join("|"); })()`, "check sources");
-  if (chk !== "true|true,3|true|false|false|1|true|3") errors.push("check sources (RAD-19): " + chk);
+    return [inHeader, s1, s2, s3, s4, toasts.length, /Mail|Почта/.test(toasts[0] || ""), tip.split("\\n").length, turns].join("|"); })()`, "check sources");
+  if (chk !== "true|true,3|true|false|false|1|true|3|true/none/spin") errors.push("check sources (RAD-19, #348: an icon, only it turns): " + chk);
   // CFG-25: Settings' Save first shows what it would do on the board; a second Save of the same settings writes them;
   // nothing to show: it writes at once
   const sdiff = await ev(`(async () => {
