@@ -446,7 +446,7 @@ a.chip:hover { text-decoration: underline; }
 .size-XS .state { font-weight: 400; color: var(--muted); }
 .card.open .text { max-height: none; }
 .card.open .text.clipped { -webkit-mask-image: none; mask-image: none; }
-@media (prefers-reduced-motion: reduce) { .progress::before, .spin, .dot, #bCheck.spinning svg.ic { animation: none; } .progress::before { left: 0; width: 100%; opacity: .5; } }
+@media (prefers-reduced-motion: reduce) { .progress::before, .spin, #bCheck.spinning svg.ic, .dot { animation: none; } .progress::before { left: 0; width: 100%; opacity: .5; } }
 @media (max-width: 560px) { #lSess, #lArch { grid-template-columns: 1fr; } }
 button, input, select, textarea { font: inherit; color: inherit; }
 button { background: var(--btn); border: 1px solid var(--line); border-radius: 6px; padding: 4px 10px; cursor: pointer; }
