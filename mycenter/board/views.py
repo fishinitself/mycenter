@@ -6,7 +6,7 @@ from ..rules import attention, find, turn
 from ..sources import mail, meetings, prs, tasks, titles
 from ..settings import confgate
 from ..services import modelgate
-from . import base, checks, configure, radar, recaps, repos
+from . import base, checks, configure, power, radar, recaps, repos
 
 
 def _dismissed():
@@ -223,6 +223,7 @@ def state():
         lk, mine = links.get(cwd, e.get("branch")), links_by_sid.get(sid, [])
         own = fit.own_sessions(sid, list(dict.fromkeys(mine + (e.get("keys") or []))), st, all_live, base.INDEX)
         live.append({**s, "caps": sorted(agents.of(s).capabilities(s.get("host"))),  # AG-3: what the page may offer
+                     "power": power.how(s),  # S-19: what Close all does with it, as the power switch decides
                      "lane": lane, "label": label, "short": base._short(cwd), "links": lk, "quiet": fit.quiet(e.get("last_ts")),
                      "linked": mine, "snooze": sz, "pending": pend.get(sid, []), "stranded": st.get("stranded", {}).get(sid, []),
                      "config": configure.is_config_session(e, st),

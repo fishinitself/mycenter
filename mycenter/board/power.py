@@ -18,10 +18,18 @@ def _close(s):
     return r
 
 
+def how(s):
+    """AG-3, S-19: what the power switch does with a live session: "close" (its tab), "leave" (an app's session leaves
+    the board, the app keeps it) or None (it stays). The page groups Close all's dialog by this same answer."""
+    if not agents.of(s).reopens:  # CX-21: only what power-on can open again (Codex's: not yet)
+        return None
+    if s.get("tty"):
+        return "close" if base.can(s, "close") else None
+    return "leave" if s.get("host") == "app" and base.can(s, "leave") else None  # S-20
+
+
 def power_off():
-    live = [s for s in agents.live_sessions(base.INDEX) if (s.get("tty") or s.get("host") == "app")
-            and base.can(s, "close", "leave")  # S-20: app ones leave the board; AG-3: an agent's that cannot, stay
-            and agents.of(s).reopens]  # CX-21: only what power-on can open again (Codex's: not yet)
+    live = [s for s in agents.live_sessions(base.INDEX) if how(s)]
     if not live:
         raise i18n.UserError("power_nothing")
     order = {tty: i for i, tty in enumerate(actions.front().get("order") or [])}
