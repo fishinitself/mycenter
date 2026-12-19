@@ -145,7 +145,7 @@ class Codex(Agent):
                 ent["pending_tool"] = None  # #290, CX-5: Codex's history keeps no approvals: a call left open is no question
             ent.update({"id": sid, "cwd": t.get("cwd") or ent.get("cwd"), "title": t.get("name") or ent.get("title"),
                         "branch": (t.get("gitInfo") or {}).get("branch") or ent.get("branch"), "last_ts": _iso(t.get("updatedAt")) or ent.get("last_ts")})
-            out.append({"agent": self.name, "pid": tty[0] if tty else None, "tty": tty[1] if tty else None, "bg": [],
+            out.append({"agent": self.name, "activity": codexlog.LOG.activity(sid) if status == "busy" else None, "pid": tty[0] if tty else None, "tty": tty[1] if tty else None, "bg": [],
                         "name": t.get("name") or (e and e.first_prompt) or None, "name_source": "codex", "status": status,
                         "status_since": t.get("updatedAt") or 0, "came": t.get("createdAt") or 0, "registry_cwd": t.get("cwd"),
                         "entry": ent, "host": "app" if desktop else "term" if tty else "other", "app_id": None,

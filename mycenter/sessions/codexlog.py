@@ -4,7 +4,7 @@ the head once (where it started, the first words), then only the new bytes; a lo
 import json, os, re, subprocess, sys, threading, time
 from datetime import datetime
 
-from . import core
+from . import core, focus
 
 HEAD = 64 * 1024        # the start: the thread's meta and its first words
 # CX-22 (#301): the kinds of Codex's records ("<type>/<payload's type>"), as recorded in tests/recorded/codex/: the
@@ -71,7 +71,7 @@ class Log:
 
     def __init__(self):
         self.entries: dict = {}
-        self.state: dict = {}  # id -> {"in_turn", "calls": {call_id: name}, "originator", "parent"}
+        self.state: dict = {}  # id -> {"in_turn", "calls": {call_id: (name, activity)}, "originator", "parent"}
         self.lock = threading.Lock()
 
     def update(self, sid, path, rx=None):
@@ -152,11 +152,11 @@ class Log:
         elif head_only:
             return
         elif kind == "response_item" and sub in ("custom_tool_call", "function_call"):
-            s["calls"][pl.get("call_id")] = pl.get("name")
+            s["calls"][pl.get("call_id")] = (pl.get("name"), focus.codex_activity(pl))
             e.pending_tool = pl.get("name")
         elif kind == "response_item" and sub in ("custom_tool_call_output", "function_call_output"):
             s["calls"].pop(pl.get("call_id"), None)
-            e.pending_tool = next(reversed(s["calls"].values()), None) if s["calls"] else None
+            e.pending_tool = next(reversed(s["calls"].values()), (None, None))[0]
         elif kind == "event_msg" and sub == "task_started":
             s["in_turn"] = True
         elif kind == "event_msg" and sub in ("task_complete", "turn_aborted"):
@@ -165,6 +165,10 @@ class Log:
                 e.last_text, e.last_text_ts = pl["last_agent_message"], ts
         if ts:
             e.last_ts = ts
+
+    def activity(self, sid):
+        calls = self.meta(sid).get("calls") or {}
+        return next(reversed(calls.values()), (None, None))[1]
 
     def in_turn(self, sid, now=None):
         """CX-5: a turn runs: it started and did not end, and the file was written lately."""

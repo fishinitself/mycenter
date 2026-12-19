@@ -8,6 +8,18 @@ from mycenter.board import recaps
 
 class Due(unittest.TestCase):
     """REC-2: a recap when the turn has ended and something is new, at most once in five minutes."""
+    def test_only_a_current_enabled_recap_supplies_the_goal(self):
+        e = {"id": "test", "last_prompt": "first request"}
+        live = [{"entry": e}]
+        cache = {"test": {"task": "First", "sig": recaps.sig_of(e)}}
+        with mock.patch.dict(recaps._cache, cache), mock.patch.object(recaps, "settings") as settings:
+            settings.return_value = (False, "")
+            self.assertEqual(recaps.current_tasks(live), {})
+            settings.return_value = (True, "helper")
+            self.assertEqual(recaps.current_tasks(live), {"test": "First"})
+            e["last_prompt"] = "new request"
+            self.assertEqual(recaps.current_tasks(live), {})
+
     def test_rules(self):
         now = 10_000
         self.assertTrue(recaps.due("a", "s1", False, now, {}))                                  # never recapped

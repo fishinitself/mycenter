@@ -365,6 +365,20 @@ function recapBlock(s, rc, taskOnly) {
   return el("div", {class: "recap" + (stale ? " stale" : ""), title: stale ? t("rcpStale", age) : ""},
     line("rcTask", rc.task, age), taskOnly ? null : line("rcDone", rc.done), taskOnly ? null : line("rcNext", rc.next));
 }
+// CARD-37: a stable identity underneath the current goal. The session's turn wins over a tool.
+function boardRow(s, name, agent, color, isFront, t0) {
+  const label = s.label || {}, goal = s.focus || name;
+  const state = label.snoozed ? t("snoozed") : s.lane === "busy" ? t("act_" + (s.activity || "busy")) :
+    s.lane === "done" ? t("act_done") : ["question", "permission"].includes(label.code) ? t("act_" + label.code) : labelText(label);
+  const identity = goal === name ? agent : name + " · " + agent;
+  const row = el("div", {class: "board-row"}, togMark(s.entry.id, false),
+    el("strong", {class: "board-goal", text: goal, title: goal}),
+    el("span", {class: "board-status", text: (s.lane === "me" ? "● " : "") + state, title: state}),
+    el("span", {class: "board-identity", text: identity, title: identity}),
+    t0 > 0 ? since(t0) : null);
+  return sessCard(s, [row], color, isFront, "v-board");
+}
+
 function liveCard(s) {
   const e = s.entry || {}, open = VIEW !== "fit" && (OPEN.has(e.id) || chainOpen(e.id));  // CARD-2: a filled screen has folded cards only
   const color = COLORS[e.color] || "var(--line)", agent = AGENT_NAMES[s.agent] || "Claude";  // AG-5: whose words
@@ -372,6 +386,7 @@ function liveCard(s) {
   const away = e.away && tsSec(e.away_ts) >= tsSec(e.last_text_ts) - 600 ? e.away : null;
   const name = s.name || e.title || e.ai_title || t("noName");
   const isFront = s.tty && s.tty === FRONT.tty;  // the tab that is current in iTerm2
+  if (!open && VIEW === "board") return boardRow(s, name, agent, color, isFront, t0);
   const top = el("div", {class: "top"}, togMark(e.id, open),
     s.lane === "me" ? el("span", {class: "dot"}) : el("span", {class: "dot-sp"}),  // a list's names line up with or without the dot
     nameEl(name.replace(/^MY CENTER:\s*/, ""), e.ai_title && e.ai_title !== name ? e.ai_title : name),
@@ -432,7 +447,7 @@ function sessCard(s, kids, color, isFront, cls, open) {
     onclick: cardClick(() => { closeChipMenu(); goTo(s); }),  // CARD-14: a click goes to the session
     oncontextmenu: cardClick(ev => { ev.preventDefault(); cardMenu(s, atPointer(ev)); })}, kids,
     el("button", {class: "icon card-dots", text: "⋯", title: t("cardMenuTip"), onclick: ev => { ev.stopPropagation(); cardMenu(s, ev.currentTarget); }}));
-  if (s.lane === "busy") { const pr = el("div", {class: "progress"}); pr.style.setProperty("--phase", phase(1800)); card.prepend(pr); }
+  if (s.lane === "busy" && cls !== "v-board") { const pr = el("div", {class: "progress"}); pr.style.setProperty("--phase", phase(1800)); card.prepend(pr); }
   if (s.config) { card.title = t("cfgTagTip"); card.append(el("span", {class: "cfg-mark", "aria-hidden": "true"}, icon("gear"))); }  // a setup session: a big faint gear behind it
   return card;
 }

@@ -455,7 +455,7 @@ class Server(unittest.TestCase):
                         {"id": "b", "updatedAt": NOW - 99999, "status": {"type": "notLoaded"}}]
         fake = os.path.join(self.home, "codex")
         with open(fake, "w") as f:
-            f.write(f"#!/bin/sh\nexec {sys.executable} {os.path.abspath(__file__)} child \"$@\"\n")
+            f.write(f"#!/bin/sh\nexec {shlex.quote(sys.executable)} {shlex.quote(os.path.abspath(__file__))} child \"$@\"\n")
         os.chmod(fake, 0o755)
         os.environ["FAKE_CODEX_THREADS"] = json.dumps(self.threads)
         self.srv = connections.CodexServer()
@@ -804,6 +804,18 @@ class Tools(Base):
         client.handle({"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": "take_key", "arguments": {"key": "ABC-1"}, "_meta": meta}}, ask)
         client.handle({"jsonrpc": "2.0", "id": 2, "method": "tools/call", "params": {"name": "take_key", "arguments": {"key": "ABC-1"}}}, ask)
         self.assertEqual(got, [("take_key", {"key": "ABC-1"}, {"session": "t1"}), ("take_key", {"key": "ABC-1"}, {})])
+
+    def test_focus_in_a_codex_thread(self):  # MCP-9, CX-17
+        from mycenter.board import mcptools
+        from mycenter.sessions import focus
+        live = [{"agent": "codex", "entry": {"id": "t1"}}, {"agent": "claude", "pid": 77, "entry": {"id": "c1"}}]
+        with mock.patch.object(mcptools.views, "state", return_value={"live": live}), mock.patch.dict(focus._goals, clear=True):
+            for sid in ("t1", "unknown"):
+                mcptools.call("set_focus", {"session": sid, "pids": [77], "args": {"focus": "Read notes"}})
+            focus.headlines(live, {})
+            self.assertEqual([s["focus"] for s in live], ["Read notes", ""])
+            focus.headlines([], {})
+            self.assertFalse(focus._goals)
 
     def test_take_key_in_a_codex_thread(self):
         from mycenter.board import mcptools, sessionops
