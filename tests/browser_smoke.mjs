@@ -109,6 +109,11 @@ try {
       checks.push($("findRows").textContent.includes("Example"));
       $("findClose").click(); await wait(50); key(document.body, "/"); await wait(60);
       checks.push($("dFind").open && calls.at(-1).scope === "all");
+      const labels = ids => [...document.querySelectorAll(ids)].map(n => n.textContent).join("|");
+      checks.push(labels("#findScopes button") === "All|Sessions|Tasks|Radar|Recaps|Archive");
+      renderFind({items:[{...answer, score:100}, {...answer, scope:"live", score:1}]},
+        {groups:[{issues:[{key:"TEST-1",summary:"Example", status:"Open"}]}]}, "Example", "all", 0);
+      checks.push(labels("#findRows .find-group h2") === "Sessions|Tasks|Archive");
       return checks.map((ok,i) => ok ? "" : i + ",").join("");
     } finally { $("dFind").close(); api = original; setView("big"); }
   })()`, "history window");

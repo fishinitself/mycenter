@@ -1,6 +1,6 @@
 // PANE-11: the search window owns its query. Only "Filter board" writes to the board filter.
 const FIND = {scope: "all", rev: 0, selected: 0, timer: null, tasks: null, offset: 0};
-const FIND_GROUPS = {all: "findAll", live: "sessions", tasks: "tasks", radar: "radar", recaps: "recaps", archived: "laneArch"};
+const FIND_GROUPS = {all: "findAll", live: "sessions", tasks: "tasks", radar: "pane_radar", recaps: "pane_recaps", archived: "laneArch"};
 const findQuery = () => $("findText").value.trim();
 const findOperators = q => /(?:^|\s)(?:agent:(?:claude|codex)|from:(?:me|agent)|is:(?:archived|live))(?=\s|$)/i.test(q);
 const findCurrent = rev => $("dFind").open && rev === FIND.rev;
@@ -166,7 +166,10 @@ function renderFind(data, tasks, q, scope, offset) {
   const box = $("findRows");
   box.inert = false;
   box.replaceChildren();
-  for (const [k, rows] of groups) {
+  // Rank within each section. Section order always follows the tabs.
+  for (const k of Object.keys(FIND_GROUPS)) {
+    const rows = groups.get(k);
+    if (!rows) continue;
     const header = el("div", {class: "find-group"}, el("h2", {text: t(FIND_GROUPS[k])}));
     if (scope === "all" && rows.length > 5)
       header.append(el("button", {class: "link", text: t("findMore"), onclick: () => findScope(k)}));
