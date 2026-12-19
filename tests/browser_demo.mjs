@@ -137,9 +137,11 @@ try {
   // under "Waiting for people", and its menu says so; waiting for CI, under "Waiting for builds and tests". All in one
   // evaluation: the page's own refresh would bring the real status back between two
   const PAY412 = "d0000001-0000-4000-8000-000000000412";
-  // Radar can arrive before its separate PR feed. Wait for the fixture before changing its state.
-  for (let i = 0; i < 50; i++) {
-    if (await ev(`radarList("work").some(o => o.sid === "${PAY412}")`, "PR feed ready")) break;
+  // The initial PR read may precede the demo source. Allow a full 15 s polling cycle plus
+  // scheduling slack. Wait for the real row without forcing a refresh or seeding the feed.
+  const readyBy = Date.now() + 25000;
+  while (!await ev(`radarList("work").some(o => o.sid === "${PAY412}")`, "PR feed ready")) {
+    if (Date.now() >= readyBy) throw new Error("Radar did not receive the working PR within 25 seconds");
     await sleep(200);
   }
   const tails = await ev(`(() => { ["work", "people", "build"].forEach(k => RS_TAILS.add(k));
