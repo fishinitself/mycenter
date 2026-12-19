@@ -72,6 +72,28 @@ class Layer(unittest.TestCase):
         self.assertEqual(bad, [], "reach the agent through mycenter.agents (AG-4)")
 
 
+class ClaudeActions(unittest.TestCase):
+    """AG-7 (#332): what Claude does on its hosts, each through its provider: a name, a color and a model typed into its tab,
+    a fork, the tab brought forward, a text for an app session at the end of its turn (the matrix found them untested)."""
+
+    def test_color_model_fork_focus_send_later(self):
+        from mycenter.board import asks, sessionops
+        term = {"agent": "claude", "entry": {"id": "c1", "cwd": TMP}, "pid": 1, "tty": "/dev/ttys001", "host": "term", "status": "idle", "bg": []}
+        app = {"agent": "claude", "entry": {"id": "c2", "cwd": TMP}, "pid": None, "tty": None, "host": "app", "status": "busy", "bg": []}
+        with mock.patch.object(agents, "live_sessions", return_value=[term, app]), \
+                mock.patch.object(actions, "queue_commands") as q, mock.patch.object(actions, "focus", return_value="ok") as foc, \
+                mock.patch.dict(asks._stop_hook, {"c2": 1}):
+            sessionops.props({"sid": "c1", "name": "Fix", "color": "red", "model": "opus"})
+            self.assertEqual(agents.claude.focus(term), "ok")
+            self.assertEqual(asks.queue_for_app("c2", "go on"), {"result": "queued_app", "sid": "c2"})
+        self.assertEqual(q.call_args_list[0].args, ("c1", ["/rename Fix", "/color red", "/model opus"]))
+        self.assertEqual(q.call_args_list[1].args, ("c2", ["go on"]))
+        foc.assert_called_once_with("/dev/ttys001")
+        with mock.patch.object(actions, "launch", return_value="sid-2") as la:
+            agents.claude.launch(TMP, resume="c1", fork=True)
+        self.assertTrue(la.call_args.kwargs["fork"])
+
+
 class Fake(base.Agent):
     """A second agent, as Codex will be: the board must send its sessions' work to it, not to Claude."""
     name, label = "fake", "Fake"
@@ -132,6 +154,10 @@ class SecondAgent(unittest.TestCase):
         self.assertTrue({"close", "send"} <= caps["c1"])
         self.assertIn("leave", caps["c2"])
         self.assertNotIn("send", caps["c2"])
+
+
+if __name__ == "__main__":
+    unittest.main()
 
 
 if __name__ == "__main__":

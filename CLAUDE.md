@@ -57,7 +57,8 @@ A local board of coding agents' sessions (Claude Code and Codex, AG-0), and of e
 
 Each rule here has a test that fails when the code breaks it. The rules of `docs/rules.md` are cited by the tests
 that check them ("PR-5: …"); a rule without a test is listed in `tests/test_spec.py` with why, and `test_spec` fails on
-a rule with neither. To break a rule, change the rule and its test in the same PR, after the user agrees; never work
+a rule with neither. A feature is checked for every agent too: `tests/test_matrix.py` (AG-7) has a cell for each
+session route, action and stage per agent, a test, an AG-0 exception or a gap; a new one without its cells fails. To break a rule, change the rule and its test in the same PR, after the user agrees; never work
 around a test.
 
 - **Layers.** `mycenter/` is six packages and the `board` package above them. A module imports from its own package

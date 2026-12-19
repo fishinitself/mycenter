@@ -2,7 +2,7 @@
 
 What the board decides, written once for every source. Each rule has an ID that a test cites, or it is listed in
 `tests/test_spec.py` (`NOT_COVERED`) with why it has no test yet; `test_spec` fails on a rule with neither and on a
-reference to a rule that does not exist. Scenarios (Given / When / Then) are given where the behaviour needs examples. A source may not do what a rule does not allow, and a rule a source cannot follow is
+reference to a rule that does not exist. What works for one agent is checked for each (AG-7, `tests/test_matrix.py`). Scenarios (Given / When / Then) are given where the behaviour needs examples. A source may not do what a rule does not allow, and a rule a source cannot follow is
 listed under **Gaps** until it is fixed or the rule changes.
 
 This file grows piece by piece. Written so far: the model, sessions, taking into work, sources, conversations, pull requests, builds, configuration, versions and releases, mail, session cards, the Radar, recaps, the panes, security and privacy, the demo board. Session cards say what a card holds and does; how the page draws it is not part of it.
@@ -814,13 +814,15 @@ AG-0. The board is for coding agents, not for one of them (#288). Every feature 
       the board's own setup sessions, the tools in its sessions, the plugin and its start, the texts on the page and
       the docs. Claude is assumed nowhere: not in a code path, a text, the install, the setup or the start; a rule or a
       text says "Claude" only about Claude itself (its app, its account, Claude Code). Where an agent cannot do
-      something, the board does not offer it and says why (AG-3). The exceptions, each with its reason:
-      - a hand-off of an issue to a new session is Claude's (CX-13): it forks Claude's conversation;
-      - a source's text goes only to the agents its rule allows (SRC-12), a rule the user sets: for example Teams
-        only to Claude, under the organization's account (CX-15, TEAMS-7);
-      - a Codex session has no color, model or compact from the board (CX-21): Codex gives no way to set them from
-        outside;
-      - Close all and the power switch leave Codex's sessions alone (CX-21): the board cannot open them again yet.
+      something, the board does not offer it and says why (AG-3). The exceptions, each with its reason (the tag is
+      what the agents' matrix names, AG-7); only what an agent cannot do is one, never what the board does not do
+      yet (that is a gap):
+      - `handoff`: a hand-off of an issue to a new session is Claude's (CX-13): it forks Claude's conversation;
+      - `helper`: Codex's conversations go to no helper model (CX-7, AG-2): no recap, no close note;
+      - `settings`: a Codex session has no color, model or compact from the board (CX-21): Codex gives no way to set
+        them from outside.
+      A source's text goes only to the agents its rule allows (SRC-12): a rule the user sets, the same for every
+      agent, not an exception: for example Teams only to Claude, under the organization's account (CX-15, TEAMS-7).
       A new feature answers, before it is built: which agent does the work, which helper reads the text, what the page
       names, what the docs say for each agent, and which of these exceptions it adds to, with its reason here.
 
@@ -849,6 +851,13 @@ AG-6. Each agent says where its new and resumed sessions can open (its desktop a
       Terminal, tmux) and keeps its own choice (`open_in` for Claude, `codex.open_in` for Codex): a new tab opens in
       the terminal the session's own agent names (#299). Settings show one table, a row per place and a column per
       agent, a choice in each column; a place this machine does not have is greyed out and says so.
+AG-7. **Every feature for every agent** (#332). A test holds a matrix: its rows are what the code has (every route
+      of the server that acts on a session, every action of AG-3, every stage of a session's life: live, a task's
+      earlier sessions, the archive, search), its columns every agent of the registry. Each cell is one of: a test
+      that checks it (for an agent other than the default, one that names it), an exception of AG-0 (its tag), or a
+      gap of the Gaps below with its issue. A new route, action, stage or agent without its cells fails the test, as
+      does a route said to keep to the board's state whose handler reaches an agent. Not yet is a gap, never an
+      exception.
 AG-5. The page's texts name no agent of their own: a text about a session says its agent's name; one about new work
       the agent for new work (`agent`, CX-10); one about the board's setup sessions or its helper model the agent
       that does them; a list of sessions is "Sessions". Only a text about Claude itself (its app, Claude Code, its
@@ -1775,4 +1784,4 @@ G1–G40, G42 (the security rules, epic #207) and G45 (a source's text in the ne
 | G46 | CX-2, CX-22 | Codex's live statuses (its daemon's `active` with waiting for an approval or an answer) are tested only against a stand-in: the contract test runs without a daemon (it never starts one), and nothing records the daemon's answers |
 | G47 | CX-12, CX-22 | The board's plugin inside a real Codex: its hooks, their trust after a plugin update, and its MCP server under Codex's shared app-server are tested against stand-ins only; open until checked in a real Codex with the plugin installed |
 | G48 | AG-6, CX-9 | Codex sessions in iTerm2, Terminal and tmux are tested up to the driver's call (the command line it gets), not in a real terminal |
-| G44 | AG-1, AG-3 | The page offers actions based on the server's answers (AG-3a, #329). Search indexes both agents' conversations (PANE-12). Only the Claude archive supports resuming sessions. Closed Codex sessions remain read-only (CX-7). |
+| G44 | AG-1, AG-3, AG-7 | The page offers actions based on the server's answers (AG-3a, #329). Search indexes both agents' conversations (PANE-12). A closed Codex session is not in the archive or a task's earlier sessions and is not opened again from the board, so Close all and the power switch leave Codex's sessions alone (CX-7, CX-21): #333. |
