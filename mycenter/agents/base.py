@@ -21,6 +21,14 @@ CAPABILITIES = frozenset({
 })
 
 
+# AG-7 (#332): the stages of a session's life the board shows it in; each agent's sessions are checked in every one
+STAGES = (
+    "live",     # on the board: its card, its status, its last words
+    "earlier",  # closed: in a task's or a pull request's earlier sessions, opened again from there
+    "archive",  # closed: in the archive's list
+    "search",   # its conversation found by search (PANE-12)
+)
+
 PLACES = ("app", "iterm", "terminal", "tmux")  # AG-6 (#299): where an agent's new sessions can open: its app or a terminal
 
 
