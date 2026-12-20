@@ -292,7 +292,7 @@ function renderPower(po, nLive, pon) {
   const b = $("bPower");
   // by the sessions' title, in words: it closes the sessions (and can open them again), it does not switch the board off;
   // while they are switched off, the bar under the title has "Switch on"
-  b.replaceChildren(icon("power"), el("span", {text: t("powerOffLbl")})); b.title = t("powerOffTip");
+  b.replaceChildren(icon("power"), el("span", {text: t("powerOffLbl")})); b.title = t("powerOffTip"); b.setAttribute("aria-label", t("powerOffLbl"));
   b.hidden = !!po || !nLive;
   const bar = $("powerBar");
   bar.hidden = !po && !pon;

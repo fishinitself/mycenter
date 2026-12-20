@@ -1592,6 +1592,9 @@ PANE-7. The views (cards, list, fill the screen, the map, session board) are Ses
         row, not in the page's header, and goes with the pane. When the row is too narrow for it and the counts, it is
         one button, the view in use, whose menu holds the others; whether it fits is asked again whenever the row's
         width or the switch itself changes (− / + come and go with the view). The keys 1-5 switch them.
+        On the board, keep the first session level with adjacent panel content. Measure the actual labels
+        and counts. Collapse the view switch first, then move filters into a single menu when needed.
+        Keep the selected filter visible and preserve access to the waiting list and app link.
 PANE-8. The cards come in three sizes (small, big, huge) and the list and session board share three densities, behind one button each:
         − and + beside the switch (and the keys − and +) step through them, and are off at the ends and in the views
         that have no size (fill the screen, the map). The cards' button (one icon for every size) comes back to the

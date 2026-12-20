@@ -894,6 +894,28 @@ try {
         check(rows().every(r => r.offsetHeight === 50), th + " height");
       }
       applyTheme(theme);
+      // PANE-2, PANE-7: the status filters never push the board below its neighbours.
+      const head = document.querySelector(".colmain > .ibhead"), lang = LANG;
+      const top = node => node.getBoundingClientRect().top;
+      setPanes([]);
+      for (const th of THEMES) for (const language of ["en", "ru", "id", "el"]) {
+        applyTheme(th); LANG = language; applyStatic(); setHdr(); draw(40);
+        for (const width of [360, 540, 780, 895, 1100]) {
+          head.style.width = width + "px"; fitViewSw();
+          const y = top(rows()[0]);
+          check([document.querySelector(".turnscroll"), document.querySelector(".rcscroll")].every(n => Math.abs(top(n)-y) < 1)
+            && head.scrollWidth <= head.clientWidth + 1, [th, language, width, y, top(document.querySelector(".turnscroll")), head.scrollWidth].join("/"));
+        }
+      }
+      LANG = lang; applyStatic(); applyTheme(theme); setHdr(); draw(40);
+      head.style.width = "430px"; fitViewSw();
+      check(!$("boardFilters").hidden && $("boardFilters").textContent.startsWith(t("rk_filter")), "narrow filters");
+      $("boardFilters").click();
+      document.querySelectorAll(".cm-menu .cm-item")[1].click();
+      check(BOARD_FILTER === "busy" && rows().length === 10, "filter via menu");
+      $("boardFilters").click(); document.querySelectorAll(".cm-menu .cm-item")[1].click();
+      check(!BOARD_FILTER && rows().length === 40, "clear via menu");
+      head.style.width = ""; setPanes(defaultsOff); fitViewSw();
       const first = rows()[0], status = first.querySelector(".board-status");
       first.style.width = "280px";
       check(first.querySelector(".board-goal").getBoundingClientRect().right <= status.getBoundingClientRect().left, "narrow");

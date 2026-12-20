@@ -408,14 +408,24 @@ function setSide(on) {
 function fitViewSw() {
   const head = document.querySelector(".colmain > .ibhead"), sw = head && head.querySelector(".viewsw"), meta = $("sessCounts");
   if (!sw) return;
-  if (VIEW === "board") {
-    sw.classList.toggle("compact", head.clientWidth < 610);
-    meta.classList.toggle("separate", head.clientWidth < 920);
+  const filters = $("boardFilters");
+  head.classList.remove("short-actions");
+  meta.classList.remove("folded");
+  filters.hidden = true;
+  sw.classList.remove("compact");
+  if (!head.clientWidth) return;
+  if (VIEW !== "board") {
+    if (innerWidth > 640 && (head.scrollWidth > head.clientWidth + 1 || meta.clientWidth < 90)) sw.classList.add("compact");
     return;
   }
-  meta.classList.remove("separate");
-  sw.classList.remove("compact");
-  if (head.getClientRects().length && innerWidth > 640 && (head.scrollWidth > head.clientWidth + 1 || meta.clientWidth < 90)) sw.classList.add("compact");
+  // PANE-2, PANE-7: measure translated labels and live counts before sacrificing any controls.
+  const crowded = () => head.scrollWidth > head.clientWidth + 1 || meta.scrollWidth > meta.clientWidth + 1;
+  if (crowded()) sw.classList.add("compact");
+  if (crowded()) {
+    meta.classList.add("folded");
+    filters.hidden = false;
+    if (head.scrollWidth > head.clientWidth + 1) head.classList.add("short-actions");
+  }
 }
 function viewMenu(anchor) {
   // PANE-8: in a narrow row − / + are in the same menu
@@ -471,7 +481,7 @@ function sessionCounts(lanes, matches) {
   const appMe = lanes.me.filter(s => s.host === "app").length;
   const counts = {me: 0, busy: 0, done: 0, snoozed: 0};
   if (board) for (const s of matches) counts[boardLane(s)]++;
-  const sig = JSON.stringify([LANG, board, BOARD_FILTER, counts, lanes.me.length, lanes.busy.length, lanes.done.length, appMe]);
+  const sig = JSON.stringify([LANG, board, BOARD_FILTER, $("bCollapse").hidden, $("bPower").hidden, counts, lanes.me.length, lanes.busy.length, lanes.done.length, appMe]);
   if (box.dataset.sig === sig) return;
   const focused = box.contains(document.activeElement) ? document.activeElement.dataset.lane : null;
   box.dataset.sig = sig;
@@ -479,15 +489,25 @@ function sessionCounts(lanes, matches) {
   const openWaits = ev => { ev.stopPropagation(); waitingMenu(ev.currentTarget); };
   const kids = [];
   if (board) {
+    const menu = [], filters = $("boardFilters");
+    filters.textContent = t("rk_filter") + " ▾";
+    filters.classList.toggle("active", !!BOARD_FILTER);
+    filters.onclick = () => chipMenu(filters, menu);
     for (const [key, label] of Object.entries({me: "cntMe", busy: "cntBusy", done: "cntIdle", snoozed: "cntSnoozed"})) {
       if (key === "snoozed" && !counts[key] && BOARD_FILTER !== key) continue;
       const button = el("button", {class: "board-count", "data-lane": key, "aria-controls": "lSess",
         "aria-pressed": key === BOARD_FILTER, text: t(label, counts[key]), onclick: () => toggleBoardFilter(key)});
       button.disabled = !counts[key] && key !== BOARD_FILTER;
       kids.push(button);
+      if (key === BOARD_FILTER) filters.textContent = button.textContent + " ▾";
+      menu.push(button.disabled ? button.textContent : [button.textContent, () => toggleBoardFilter(key), key === BOARD_FILTER ? "✓" : ""]);
       if (key === "me" && lanes.me.length) kids.push(el("button", {class: "board-count wait-list",
         text: "▾", "aria-label": t("cntMeHead"), title: t("cntMeTip"), onclick: openWaits}));
     }
+    filters.title = filters.textContent;
+    if (lanes.me.length || appMe) menu.push("-");
+    if (lanes.me.length) menu.push([t("cntMeHead") + "…", () => waitingMenu(filters)]);
+    if (appMe) menu.push([t("appNeeds", appMe), () => box.querySelector(".appneeds").click()]);
   } else {
     const cnt = [lanes.busy.length && t("cntBusy", lanes.busy.length), lanes.done.length && t("cntDone", lanes.done.length)].filter(Boolean).join(" · ");
     if (lanes.me.length) kids.push(el("button", {class: "cnt-me", text: t("cntMe", lanes.me.length), title: t("cntMeTip"), onclick: openWaits}));
@@ -930,13 +950,13 @@ async function refresh() {
     $("nSess").textContent = shown.length === all.length ? all.length : shown.length + " / " + all.length;
     WAITING = lanes.me;  // CARD-33: what the count of waiting sessions opens
     renderTurn([...lanes.me, ...startingTurn(d)]);  // S-21
-    sessionCounts(lanes, matches);
     // CARD-16: one button folds every open card; it is there while a card is open
     const anyOpen = [...OPEN].some(k => !k.startsWith("grp:")) || CHAINS.size > 0;
     if ($("bCollapse").hidden === anyOpen) $("bCollapse").hidden = !anyOpen;
     const nMe = lanes.me.length + inboxNeeds().filter(o => !o.old).length;
     document.title = (nMe ? `(${nMe}) ` : "") + "MY CENTER";
     renderPower(d.power, d.live.length, d.power_on);
+    sessionCounts(lanes, matches);
     renderRecaps(d.recaps || [], d.live);
     if (!refresh.local) askWatched(d.live);  // a queued text that has gone into its session's tab
     requestAnimationFrame(followFront);

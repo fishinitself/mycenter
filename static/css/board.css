@@ -1832,10 +1832,19 @@ dialog button:disabled, dialog button:disabled:hover { opacity: .5; cursor: defa
 .lane-done .board-status, .lane-done .board-goal { color: var(--muted); }
 
 /* CARD-40: local lane filters. Narrow columns give the counters their own line. */
-:root[data-view="board"] .colmain > .ibhead { flex-wrap: wrap; row-gap: 3px; }
+/* PANE-2: a theme's button borders must not enlarge the shared 32px title row. */
+:root[data-view="board"] .colmain > .ibhead { flex-wrap: nowrap; white-space: nowrap; height: 32px; }
+:root[data-view="board"] .colmain > .ibhead button { max-height: 32px; }
 :root[data-view="board"] .colmain > .ibhead .viewsw { margin-left: auto; }
 #sessCounts.board-counts { display: flex; align-items: center; gap: 3px; overflow-x: auto; scrollbar-width: thin; }
-#sessCounts.board-counts.separate { order: 10; flex-basis: 100%; }
+#sessCounts.board-counts.folded { display: none; }
+#boardFilters { min-width: 32px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 12px; }
+#boardFilters.active { color: var(--fg); background: var(--chip); }
+.colmain > .ibhead.short-actions { gap: 3px; }
+.short-actions #bPower span { display: none; }
+.short-actions #bNew { flex: none; padding-inline: 6px; font-size: 0; }
+.short-actions #bNew::before { content: "＋"; font-size: 13px; }
+.short-actions #bCollapse { margin: 0; }
 #sessCounts .board-count { font: inherit; background: none; color: inherit; border: 1px solid transparent; padding: 3px 6px; flex: none; }
 #sessCounts .board-count[data-lane="me"]:not(:disabled), #sessCounts .wait-list { color: var(--me); }
 #sessCounts .wait-list { padding-inline: 3px; margin-left: -6px; }
