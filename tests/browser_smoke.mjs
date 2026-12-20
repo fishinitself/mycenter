@@ -121,6 +121,13 @@ try {
         {groups:[{issues:[{key:"TEST-1",summary:"Example", status:"Open"}]}]}, "Example", "all", 0);
       checks.push(labels("#findRows .find-group h2") === "Sessions|Tasks|Archive");
       checks.push(!$("findFilter"), !$("findTags").childElementCount, $("findMenu").hidden);
+      // #353: a long list pages in the footer, not under the rows; the footer is whole; close and the filters line up
+      renderFind({items:Array(40).fill(answer), total:120}, undefined, "", "archived", 40);
+      const pg = $("findPager"), r = n => n.getBoundingClientRect(), foot = r(document.querySelector(".find-foot")), dlg = r($("dFind"));
+      checks.push(!$("findRows").querySelector(".find-nav"), pg.querySelectorAll("button").length === 2 && /41.80/.test(pg.textContent),
+        foot.bottom <= dlg.bottom + 0.5 && document.querySelector(".find-foot").scrollHeight <= foot.height + 0.5,
+        Math.abs(r($("findClose")).right - r($("findToggle")).right) < 2 && r($("findToggle")).right <= r(input).right,
+        !/Esc/.test($("findClose").textContent));
       $("findToggle").click();
       checks.push(!$("findMenu").hidden, $("findMenu").querySelectorAll("button").length === 6);
       $("findMenu").querySelectorAll("button")[1].click();

@@ -64,7 +64,7 @@ try { let th = localStorage.getItem("mc.theme"); if (!THEMES.includes(th)) th = 
 </main>
 
 <dialog id="dFind" aria-labelledby="findTitle">
-  <div class="find-head"><h2 id="findTitle" data-i18n="findTitle"></h2><button id="findClose" data-i18n-title="close">Esc</button></div>
+  <div class="find-head"><h2 id="findTitle" data-i18n="findTitle"></h2><button id="findClose" class="icon" data-i18n-title="close"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button></div>
   <div class="find-input">
     <input id="findText" autocomplete="off" spellcheck="false" maxlength="260" data-i18n-ph="findHint" aria-labelledby="findTitle">
     <button id="findToggle" aria-controls="findMenu" aria-expanded="false" data-i18n-title="findFilters"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M3 7h3m5 0h10M3 17h10m5 0h3"/><circle cx="8.5" cy="7" r="2.5"/><circle cx="15.5" cy="17" r="2.5"/></svg></button>
@@ -75,7 +75,7 @@ try { let th = localStorage.getItem("mc.theme"); if (!THEMES.includes(th)) th = 
   <div id="findStatus" role="status"></div>
   <div id="findRows"></div>
   <div id="findDetail" hidden></div>
-  <div class="find-foot"><span data-i18n="findKeys"></span><span>Esc <span data-i18n="close"></span></span></div>
+  <div class="find-foot"><span data-i18n="findKeys"></span><span id="findPager"></span><span>Esc <span data-i18n="close"></span></span></div>
 </dialog>
 <dialog id="dNew">
   <h3 data-i18n="dNewTitle"></h3>

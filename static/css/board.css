@@ -1806,7 +1806,17 @@ dialog button:disabled, dialog button:disabled:hover { opacity: .5; cursor: defa
 .find-head { padding: 13px 18px 8px; }
 #dFind h2 { margin: 0; }
 .find-input { position: relative; margin: 0 16px; display: flex; align-items: center; gap: 8px; }
-#findToggle { display: grid; place-items: center; width: 34px; height: 34px; flex: none; padding: 0; }
+/* #353: the filter sits inside the input, at its end; close is an icon on the title's row, on the same right edge */
+#findToggle { position: absolute; right: 4px; top: 50%; transform: translateY(-50%); display: grid; place-items: center; width: 30px; height: 30px; flex: none; padding: 0; background: none; border-color: transparent; box-shadow: none; color: var(--muted); }
+#findToggle:hover { color: var(--fg); background: var(--chip); }
+#dFind #findText { padding-right: 40px; }
+.find-head { padding-right: 16px; }
+#dFind #findClose { display: grid; place-items: center; width: 30px; height: 30px; padding: 0; margin-right: 4px; }
+/* only the rows scroll: the head, the input, the tags, the scopes and the footer keep their height */
+.find-head, .find-input, #findTags, #findStatus, .find-foot { flex: none; }
+#findPager { display: flex; align-items: center; gap: 6px; }
+#findPager button { padding: 0 7px; line-height: 20px; }
+#dFind:has(#findDetail:not([hidden])) #findPager { visibility: hidden; }
 #findMenu { position: absolute; z-index: 3; right: 0; top: calc(100% + 5px); max-width: 100%; max-height: 48vh; overflow: auto; padding: 8px 12px; background: var(--card); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 8px 24px #0004; }
 #findMenu > div, #findTags:not(:empty) { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 #findMenu > div { padding: 5px 0; }
@@ -1816,7 +1826,7 @@ dialog button:disabled, dialog button:disabled:hover { opacity: .5; cursor: defa
 #findTags button, #findMenu button[aria-pressed=true], #findToggle[aria-expanded=true] { border-color: var(--busy); background: color-mix(in srgb,var(--busy) 15%,transparent); }
 #findText { flex: 1; min-width: 0; margin: 0; }
 #findScopes { padding: 10px 16px; overflow-x: auto; flex: none; border-bottom: 1px solid var(--line); }
-#findScopes button, #findClose { white-space: nowrap; padding: 4px 8px; }
+#findScopes button { white-space: nowrap; padding: 4px 8px; }
 #findScopes button[aria-pressed=false] { background: transparent; border-color: transparent; color: var(--muted); }
 #findScopes button[aria-pressed=true] { border-color: var(--busy); background: color-mix(in srgb,var(--busy) 15%,transparent); }
 #findStatus:not(:empty) { padding: 20px; color: var(--muted); text-align: center; }
