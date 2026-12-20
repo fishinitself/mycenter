@@ -1202,8 +1202,10 @@ CARD-28a. **The list, when the flower does not fit** (#343). A flower is wide an
          drawn small enough to be unreadable. So the focus is also laid out as a list: the node in focus at the top,
          its objects (a task's: its sessions) in a column under it, each on a line down the list's left edge, and each
          other session in a column to their right, level with its objects; no two boxes overlap, and the same focus
-         gives the same list. In the list an object stays on one line as wide as the pane allows (the room left of the
-         other sessions' column, taken when the focus is laid out), two lines only when it does not fit (#383). Of the
+         gives the same list. In the list an object stays on one line up to a limit, two balanced lines past it; the
+         limit is the one (400px up to more than the pane) that draws the list biggest in the pane, the wider on a tie,
+         taken when the focus is laid out (#383, #387): a tall list is bound by the pane's height, and one-line objects
+         make it lower. Of the
          two, the map takes the one that shows the nodes bigger in its pane (never above
          life size), the flower when they are close; it chooses when it lays the focus out (CARD-22), not as the pane
          is resized.
