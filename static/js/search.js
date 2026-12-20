@@ -81,7 +81,7 @@ function findStart(delay = 0) {
   FIND.selected = FIND.offset = 0;
   const rows = $("findRows");
   // Keep the last list in place while typing, but never activate a stale result.
-  if (!delay || rows.hidden) rows.replaceChildren();
+  if (!delay || rows.hidden) { rows.replaceChildren(); $("findPager").replaceChildren(); }
   rows.inert = true;
   rows.hidden = false; $("findDetail").hidden = true;
   $("findStatus").textContent = rows.childElementCount ? "" : t("loading");
@@ -232,13 +232,12 @@ function renderFind(data, tasks, q, scope, offset) {
       box.append(el("div", {class: "find-line"}, button, row.action));
     }
   }
+  // #353: a long Sessions or Archive list pages in the footer: ‹ 41–80 of 332 ›, not a band below the rows
+  const pager = $("findPager"); pager.replaceChildren();
   if (["live", "archived"].includes(scope) && (offset || offset + 40 < data.total)) {
-    const nav = el("div", {class: "find-nav"});
-    for (const [d, label] of [[-40, "findOlder"], [40, "findNewer"]]) {
-      if (offset + d >= 0 && offset + d < data.total)
-        nav.append(el("button", {text: t(label), onclick: () => { FIND.offset += d; FIND.selected = 0; findLoad(++FIND.rev); }}));
-    }
-    box.append(nav);
+    const step = (d, text, label) => el("button", {text, title: t(label), "aria-label": t(label), disabled: offset + d < 0 || offset + d >= data.total,
+      onclick: () => { FIND.offset += d; FIND.selected = 0; findLoad(++FIND.rev); }});
+    pager.append(step(-40, "‹", "findOlder"), el("span", {text: t("findPage", offset + 1, Math.min(offset + 40, data.total), data.total)}), step(40, "›", "findNewer"));
   }
   if (!box.childNodes.length && !data.building && !failed) $("findStatus").textContent = t(FIND.pending ? "loading" : "nothingFound");
   findSelect(FIND.selected);
@@ -271,5 +270,5 @@ $("dFind").oncancel = ev => {
 };
 $("dFind").onclose = () => {
   FIND.rev++; clearTimeout(FIND.timer); FIND.tasks = null; FIND.loaded = undefined;
-  $("findRows").replaceChildren(); $("findDetail").replaceChildren();
+  $("findRows").replaceChildren(); $("findDetail").replaceChildren(); $("findPager").replaceChildren();
 };
