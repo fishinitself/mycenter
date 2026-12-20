@@ -310,6 +310,16 @@ try {
     prShort({id: 862, reasons: [{code: "merge_check", text: "You cannot merge this pull request while it has failed builds."}, {code: "waiting", who: ["Phil"], then: true}]})].join("|")`, "pr short");
   const wantReady = ["#304: " + await ev(`t("rsWhy_ready") + " (" + t("r_approved", "Phil") + ")"`, "ready text"), "#5: " + await ev(`t("r_can_merge")`, "can merge"), "#6", "#7: " + await ev(`t("s_conflict")`, "conflict"), "#862: " + await ev(`t("s_ci_failed")`, "failed")].join("|");
   if (ready !== wantReady) errors.push("an approved PR's reason, a failed merge check (M-8, #363, #366): " + ready);
+  // RAD-11c (#374): 25 failed builds: three Fix items and a fold; the menu stays inside the window
+  const manyFix = await ev(`(() => {
+    const fixes = Array.from({length: 25}, (_, i) => ["Fix [2." + i + "] Acceptance Tests", () => {}]);
+    const o = {kind: "pr", action: "mypr", key: "repo#862", title: "T", url: "u", at: 9, rk: "mf", m: {open: "rsOpenPr", fixes, sessions: []}};
+    const b = document.createElement("button"); b.style.cssText = "position:fixed;left:20px;bottom:20px"; document.body.append(b); rsMenu(o, b);
+    const m = document.querySelector(".cm-menu"), n = () => [...m.querySelectorAll(".cm-item")].filter(x => /Acceptance/.test(x.textContent)).length;
+    const before = n(), fold = m.querySelector(".cm-earlier"); fold.click();
+    const r = m.getBoundingClientRect(), after = n(); closeChipMenu(); b.remove();
+    return [before, !!fold, after, r.top >= 0 && r.bottom <= innerHeight].join(); })()`, "many fixes");
+  if (manyFix !== "3,true,25,true") errors.push("many failed builds in a menu (RAD-11c, #374): " + manyFix);
   // #88: the keyboard: a row takes the focus and shows where it goes; Enter goes, ⌘+Enter hands over, Shift+F10 its menu
   const keys = await ev(`(async () => {
     const calls = [], os = openSession; openSession = s => { calls.push("go " + s.sid); return Promise.resolve(true); };

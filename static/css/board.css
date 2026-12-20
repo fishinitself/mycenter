@@ -992,7 +992,7 @@ main.cols { padding-bottom: 8px; }
 .cm-dots:hover { color: var(--busy); background: color-mix(in srgb, var(--bg) 80%, var(--fg)); }  /* not button:hover's translucent colour */
 .mchip:hover .cm-dots, .mchip.on .cm-dots { display: block; }
 @media (hover: none) { .cm-dots { display: block; } }
-.cm-menu { position: fixed; z-index: 1000; min-width: 230px; max-width: 420px; padding: 4px; border-radius: 8px; font-size: 13px;
+.cm-menu { position: fixed; z-index: 1000; min-width: 230px; max-width: 420px; padding: 4px; overflow-y: auto; overscroll-behavior: contain; border-radius: 8px; font-size: 13px;
   background: color-mix(in srgb, var(--bg) 92%, var(--fg)); color: var(--fg); border: 1px solid var(--line); box-shadow: 0 6px 24px rgba(0, 0, 0, .35); }
 .cm-menu .cm-item { display: block; width: 100%; text-align: left; padding: 5px 10px; border: 0; border-radius: 5px; background: none; color: inherit;
   font: inherit; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
