@@ -659,7 +659,8 @@ CFG-1. One config, three ways to it: the file, Settings, the configure skill. Se
        A change of the file by hand is read at once, and its problems are shown on the page. A file that cannot be read
        leaves the last good config working, and the board refuses changes through it until the file is fixed.
 CFG-2. Settings cover the common settings. Where a setting is easier with Claude (rules, lists, several sources at
-       once), Settings say so and offer Claude there.
+       once), Settings say so and offer Claude there: by the tab's one "Set up with Claude" in its title, which then
+       gives Claude that setting as its context (#350); the line that says so is a hint, with no second button.
 CFG-3. Claude can be asked from any place in Settings: a tab, a section, a field, a failed check, a source's error,
        "why is this here". The session gets that place as context: the tab and the field, its current value, the error
        or the item. Unsaved changes are saved first, so Claude sees what the user sees.

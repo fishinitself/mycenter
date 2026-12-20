@@ -1433,6 +1433,17 @@ try {
     const d2 = rsDay(2, now); return sh.map(x => x.replaceAll(rsDay(1, now), "Y").replaceAll(d2, "D")).join(" / ") + " / " + n; })()`, "recap steps");
   const wantSteps = "........▸+3▸Y3▸D2 / ...........▾−3▸Y3▸D2 / ...........▾−3▾Y3...▸D2 / ........▸+3▾Y3...▸D2 / ▾Y2..▾D2.. / ▸Y2▾D2.. / −4";
   if (steps !== wantSteps) errors.push("recap steps (REC-4): " + steps + ", expected " + wantSteps);
+  // CFG-2 (#350): one "Set up with Claude" per tab; on Where to work it gives Claude the workspace setting as context
+  const oneCc = await ev(`(async () => {
+    const keep = ccLaunch, got = []; ccLaunch = (text, ctx) => { got.push(ctx); return Promise.resolve(); };
+    try {
+      await openSettings("workspace");
+      const n = $("sBody").querySelectorAll(".cc-btn").length, easy = $("sBody").querySelectorAll(".cc-easy").length;
+      $("sBody").querySelector(".s-title .cc-btn").click();
+      $("sBody").querySelector(".cc-box textarea").value = "x"; $("sBody").querySelector(".cc-box .primary").click();
+      return [n, easy, /setting workspace; now:/.test(got[0] || "")].join();  // the field, its value: not just the tab
+    } finally { ccLaunch = keep; $("dSettings").open && $("dSettings").close(); } })()`, "one cc button");
+  if (oneCc !== "1,1,true") errors.push("one Set up with Claude per tab, with the field's context (CFG-2, #350): " + oneCc);
   const tabs = await ev("openSettings().then(() => SCHEMA.map(x => x.tab))", "open settings") || [];
   if (tabs.length < 5) errors.push("settings tabs: " + JSON.stringify(tabs));
   for (const tab of tabs) { await ev(`STAB = ${JSON.stringify(tab)}; drawSettings()`, "settings tab " + tab); await sleep(150); }
