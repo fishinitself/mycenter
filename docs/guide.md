@@ -212,8 +212,8 @@ The pictures are the [demo](#demo): a made-up team, nobody's real work.
 - **Using it.** Keys 1–5 switch the view: cards, list, fill the screen, the map of links and the session board. Use − and + to change card size or row density. A click on a card
   goes to the session's tab; a right click or ⋯ opens its menu: reply, show on the map, note, rename, color, snooze,
   close. A click on a Radar row goes to the session sure to be on it (**Hand over** or a ⌘-click gives it the task); otherwise its menu offers where to go, and **New session** under the pointer (or an ⌥-click) starts one for the row;
-  below the timeline, folded tails: In work, Waiting for people, Waiting for builds and tests, Others review, Later, Waiting long, Not an action, Seen. On the right,
-  the recaps: each session's latest recap, newest on top, "+N" for its earlier steps. Each session can ask the
+  below the timeline, folded tails: In work, Waiting for people, Waiting for builds and tests, Others review, Later, Waiting long, Not an action, Seen.
+  Open **Recaps** from the header to see the latest changes. Expand any row for its earlier steps. Each session can ask the
   board who already works on an issue, go to that session, or see what waits for you ([Tools for the
   sessions](#tools-for-the-sessions)).
 - **Live sessions.** Read from `~/.claude/sessions/<pid>.json`, the Claude Code registry with name, status and cwd. Each card also shows:
@@ -236,9 +236,10 @@ None of them moves when the system asks for reduced motion.
 
 ## Layout
 
-At first the page has three columns, so it rarely needs vertical scrolling: **Your turn** and the **Radar** on the
-left (what waits for you), **Sessions** in the middle (the work), **Recaps** on the right (what was done). The
-panes can be moved, sized and hidden ([Panes](#panes)).
+The board starts with **Your turn** and **Radar** on the left and **Sessions** filling the
+remaining space. Open **Recaps** from the header to catch up. You can move, resize and hide
+[panes](#panes).
+
 - **Session board.** Short follow-ups like “run it” or “option 2” keep the current subject. A screenshot with a request uses the text you wrote. The board prefers a goal set by the agent, then the latest Recap for that session. When you change topics, the heading may lag until the next regular Recap. The status, questions and results follow the current turn. With Recaps off or missing, the board uses the latest substantive request or the session name. The second line shows a question, a recent result or the session name and agent. Idle means that the turn ended. Expand a row to check the conversation. Click a status count to show just those sessions. Click it again to clear the filter. The arrow beside the waiting count opens the list of questions. Snoozed sessions have a separate count. On narrow boards the elapsed time sits below the status.
 - **Middle: Sessions.** The session board comes first and opens by default until you choose another view. In Cards, live sessions share a grid of same-size cards. A 1920 px screen fits four in a row. Cards follow the order of the tabs in iTerm2; the others (Terminal, tmux, the Claude app) come after, in the order they started. A card does not move when its session's state changes: a session that waits for you is marked by a red frame and dot. The card of the active terminal tab has a frame. A click on a card goes to its session; a right click, or the ⋯ that shows on hover, opens its menu (open in Claude, reply, show on the map, note, rename, color, link a task, properties, snooze, close); the fold mark ▸ opens a card. The views are on the buttons at the right of the sessions' title and on the keys 1–5 (a narrow sessions column shows only the view in use; its menu has the rest): cards, list, fill the screen, the map and the session board. − and + beside them (or the keys − and +) change the cards' size (small, big, huge) and row density.
 - **Session board (key 5).** See what each session is working on, even without an issue. The first line shows its current goal and state. The second keeps the session name and agent in sight. Open ▸ for the conversation and links. Clicking the row goes to the session. Claude and Codex can report the goal using `set_focus`. If they haven’t, the board uses a current recap, the latest request or the name. A short action such as “Testing” comes from the running tool. “Idle” means the turn ended and says nothing about whether tests passed.
@@ -280,11 +281,18 @@ does not stop its work: recaps are still written and the Radar still checks its 
 
 ## Recaps
 
-In its own pane, **Recaps**: a cheap model (haiku by default, `radar.model`) writes a recap of
-each live session in three lines, each with a flat mark: a crosshair for the task, a check for what was done, a question
-mark for what is next. A session is recapped when its turn ends with something new, at most once in five minutes. The
-feed keeps one entry per session, newest on top; "+N" opens its earlier steps. A click goes to the session (a closed one
-is resumed). The newest recap is also on top of the session's card. The recap says whom the session waits for, too: while
+Click **Recaps** to open the change feed over the right side of the board. Press Esc or click
+outside to dismiss it. Pin it to keep it beside Sessions. Unpin to return to the drawer. The browser
+remembers your choice. Hiding Recaps keeps summaries on expanded session cards.
+
+The badge counts sessions with new changes since your first visit or the last time you read them.
+Choose **Unread** to see just those updates. Open a row to read it and see the session's history.
+It stays visible until you fold it. **Go to** opens a live session. **Resume** restarts a closed one.
+**Mark all as read** clears the count across the feed.
+
+The existing helper (haiku by default, `radar.model`) summarizes the task, recent result and any
+pending step after a turn. A new question can appear even when the result stayed the same.
+The recap says whom the session waits for, too: while
 it waits for someone else (tests, a reviewer, an agent), its objects do not make its card wait for you, and on the Radar
 they go to a tail: **In work** while the session works, **Waiting for people** or **Waiting for builds and tests** while
 it is idle and waits (the recap names whom). `radar.recaps: false` turns all this off.

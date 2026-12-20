@@ -88,6 +88,7 @@ function setPanes(off) {
   off = PANES.filter(p => off.includes(p));
   if (off.length === PANES.length) return false;
   const root = document.documentElement;
+  if (RC_DRAWER && (!off.includes("recaps") || RIGHT.every(p => off.includes(p)))) rememberDrawer(false);
   if (off.length) root.dataset.off = off.join(" "); else delete root.dataset.off;
   if (RIGHT.every(p => off.includes(p))) root.dataset.side = "off"; else delete root.dataset.side;  // no right column
   try { localStorage.setItem("mc.panes", JSON.stringify(off)); localStorage.removeItem("mc.side"); } catch (_) {}
@@ -144,6 +145,10 @@ function shownPanes(col) {
 function applyLayout() {
   const l = getLayout(), main = document.querySelector("main.cols"), off = panesOff();
   if (!main || !PANES.every(paneNode)) return;
+  const drawer = off.includes("recaps") && RC_DRAWER;
+  $("rcDrawer").hidden = !drawer;
+  if (drawer && !$("rcDrawer").contains(paneNode("recaps"))) $("rcDrawer").append(paneNode("recaps"));
+  syncRecapControls();
   const spare = [...main.querySelectorAll(":scope > aside.colinbox")], heights = sizes("mc.paneh");
   const kids = [], sIdx = l.findIndex(c => c[0] === "sessions"), sOn = !off.includes("sessions");
   const shown = l.filter(c => shownPanes(c).length);
@@ -153,7 +158,7 @@ function applyLayout() {
     const nodes = [];
     col.forEach(p => {  // a handle above each shown pane but the first
       if (vp.indexOf(p) > 0) { const hk = "row:" + vp[vp.indexOf(p) - 1] + "|" + p; nodes.push(handle(hk, "psplit", "rowSplitTip")); HANDLES[hk].dataset.a = vp[vp.indexOf(p) - 1]; HANDLES[hk].dataset.b = p; }
-      nodes.push(paneNode(p));
+      if (p !== "recaps" || !drawer) nodes.push(paneNode(p));
     });
     a.hidden = !vp.length;
     a.classList.toggle("wide", wide);  // PANE-2: the only column: its panes side by side
@@ -293,7 +298,7 @@ function paneDrag(ev, p) {
     const h = p === "sessions" ? document.querySelector(".colmain > .ibhead h2") : document.querySelector(".p-" + p + " > .ibhead h2");
     if (!h) continue;
     h.classList.add("pane-grip"); h.dataset.i18nTitle = "paneMoveTip"; h.title = t("paneMoveTip");
-    h.addEventListener("pointerdown", ev => paneDrag(ev, p));
+    h.addEventListener("pointerdown", ev => { if (!h.closest("#rcDrawer")) paneDrag(ev, p); });
   }
   applyLayout();
 })();

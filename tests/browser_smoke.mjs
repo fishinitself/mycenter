@@ -329,11 +329,11 @@ try {
   if (back !== "true,true") errors.push("why back (#87, REC-7): " + back);
   // #95 (REC-1, CARD-35): a recap opens on the board, its lines whole; a narrow card puts its state under its name
   const r95 = await ev(`(() => { const now = Date.now() / 1000, long = "A long next step that says what is left to do in more words than one line can hold here";
-    const items = [{sid: "z9", name: "Z", task: long, done: "d", next: long, at: now, live: false, earlier: []}];
-    renderRecaps(items, []); const it = () => document.querySelector("#lRecaps .rc-item"), nx = () => it().querySelector(".rc-l.rcNext"), task = () => it().querySelector(".rc-l.rcTask");
+    const items = [{sid: "z9", name: "Z", task: long, done: "d", next: long + "?", at: now, live: false, earlier: []}];
+    recapMode("drawer"); renderRecaps(items, [{entry:{id:"z9"}}]); const it = () => document.querySelector("#lRecaps .rc-item"), nx = () => it().querySelector(".rc-l.rcNext"), task = () => it().querySelector(".rc-name");
     const two = Math.round(nx().getBoundingClientRect().height / parseFloat(getComputedStyle(nx()).lineHeight)), t1 = task().getBoundingClientRect().height;
     it().querySelector(".rc-more").click(); const t2 = task().getBoundingClientRect().height, open = it().classList.contains("open");
-    RC_OPEN.delete("z9"); renderRecaps([], []);
+    RC_OPEN.delete("z9"); recapMode("hide"); renderRecaps([], []);
     const box = $("lSess"), keep = [...box.childNodes], c = liveCard({entry: {id: "n1", title: "A session name that is long"}, lane: "me", label: {code: "question"}, status_since: now, tree: {roots: [], groups: {owned: [], mention: [], hidden: []}}});
     box.replaceChildren(c); c.style.width = "300px"; const nm = c.querySelector(".name").getBoundingClientRect(), st = c.querySelector(".top > .state").getBoundingClientRect();
     box.replaceChildren(...keep);
@@ -479,8 +479,8 @@ try {
     OPEN.delete("a:e1"); openSession = os; toggle = tg;
     return log.join(", "); })()`, "card clicks");
   if (clicks !== "go e1, fold a:e1, go e1, fold a:e1") errors.push("card clicks (CARD-14): " + clicks);
-  // REC-3, REC-4: the sessions feed in its own pane: one entry per session, three lines, "+N" opens its earlier steps;
-  // a click goes to a live session or resumes a closed one; no entries, no pane
+  // REC-3, REC-4: one row per session, history opens inline;
+  // expand first, then use an explicit Go to or Resume action
   const feed = await ev(`(() => {
     const calls = [], g0 = goTo, o0 = openSession;
     goTo = s => { calls.push("go " + s.entry.id); return Promise.resolve(); }; openSession = s => { calls.push("resume " + s.sid); return Promise.resolve(true); };
@@ -494,25 +494,53 @@ try {
     rows[0].querySelector(".rc-more").click();
     const earlier = [...document.querySelectorAll("#lRecaps .rc-d")].map(x => x.textContent).join()
       + [...document.querySelectorAll("#lRecaps .rc-d")].map(x => { const c = getComputedStyle(x); return c.whiteSpace === "nowrap" && c.textOverflow === "ellipsis" && x.parentElement.title.endsWith(x.textContent) ? "" : " (not one line with its tip)"; }).join("");
-    rows = [...document.querySelectorAll("#lRecaps .rc-item")]; rows.forEach(x => x.querySelector(".rc-name").click());
-    document.querySelector("#lRecaps .rc-d").click();  // an opened earlier step goes to the session too
+    document.querySelector("#lRecaps .rc-d").click();
+    document.querySelectorAll("#lRecaps .rc-more")[1].click();
+    document.querySelectorAll("#lRecaps .rc-actions button").forEach(b => b.click());
     renderRecaps([], live); const gone = document.documentElement.classList.contains("rc-empty");
     goTo = g0; openSession = o0; RC_OPEN.clear();
     return [calls.join(), lines, pane, n, earlier, gone].join("|"); })()`, "sessions feed");
-  if (feed !== "go a1,resume b2,go a1|3/2|true|2|Tests|true") errors.push("sessions feed (REC-3, REC-4): " + feed);
-  // REC-3: a recap looks as a session card does: the same fill, frame, shadow and corners; no box around the recaps;
-  // under the mouse no other fill (a hover rule of the recaps sets only the frame's color)
+  if (feed !== "go a1,resume b2|2/1|true|2|Tests|true") errors.push("sessions feed (REC-3, REC-4): " + feed);
+  // REC-3, REC-9, REC-10: drawer and pinned feed, explicit read state and compact rows.
   const rcLook = await ev(`(() => {
-    const now = Date.now() / 1000; renderRecaps([{sid: "a1", name: "A", task: "x", at: now, live: true}], [{entry: {id: "a1"}, name: "A"}]);
-    const card = el("div", {class: "card"}); document.body.append(card);
-    const keys = ["backgroundColor", "borderTopWidth", "borderTopColor", "borderLeftWidth", "borderRadius", "boxShadow"], c = getComputedStyle(card), r = getComputedStyle(document.querySelector("#lRecaps .rc-item"));
-    const diff = keys.filter(k => c[k] !== r[k]).map(k => k + " " + r[k] + " vs " + c[k]);
+    const saved = LAST, now = Date.now()/1000, ok = [], live = [{entry:{id:"read"}, lane:"me"}];
+    const items = [{sid:"read", task:"Review changes", done:"Tests passed", waits:"user", next:"Ship it?", at:now, live:true},
+      {sid:"closed", task:"Audit", done:"Complete", next:"None", waits:"none", at:now-50}];
+    LAST = {...saved, recaps:items, live:[]};
+    RC_READ = null; renderRecaps(items, live);
+    ok.push($("rcBadge").hidden);
+    RC_READ = new Map(); renderRecaps(items, live);
+    const before = $("lSess").clientWidth, rows = () => [...$("lRecaps").querySelectorAll(".rc-item")];
+    $("bRecaps").click();
+    ok.push(!$("rcDrawer").hidden, $("lSess").clientWidth === before, localStorage.getItem("mc.rcDrawer")==="1",
+      $("rcBadge").textContent === "2", rows()[0].querySelector(".rc-name").textContent === items[0].task,
+      !!rows()[0].querySelector(".rc-ask"), !rows()[1].querySelector(".rcNext"),
+      getComputedStyle(rows()[1]).borderTopWidth === "1px", getComputedStyle(rows()[0]).boxShadow === "none");
+    const card = el("div", {class:"card", "data-sid":"read"}); $("lSess").append(card);
+    for (const [source, target] of [[card,rows()[0]], [rows()[0],card]]) {
+      source.dispatchEvent(new MouseEvent("mouseover", {bubbles:true})); ok.push(target.classList.contains("rc-peer"));
+      source.dispatchEvent(new MouseEvent("mouseout", {bubbles:true})); ok.push(!target.classList.contains("rc-peer"));
+    }
     card.remove();
-    const box = getComputedStyle($("lRecaps").parentElement), boxed = box.backgroundColor !== "rgba(0, 0, 0, 0)" || box.borderTopWidth !== "0px" || box.boxShadow !== "none";
-    const hover = [...document.styleSheets].flatMap(s => [...s.cssRules]).filter(x => x.selectorText && /\\.rc-item:hover/.test(x.selectorText) && /background/.test(x.style.cssText)).length;
-    renderRecaps([], []);
-    return [diff.join("; ") || "same", boxed ? "boxed" : "no box", hover ? "hover fill" : "no hover fill"].join("|"); })()`, "recaps look as cards");
-  if (rcLook !== "same|no box|no hover fill") errors.push("recaps look as cards (REC-3): " + rcLook);
+    $("rcUnread").click(); rows()[0].querySelector(".rc-more").click();
+    ok.push(rows().length === 2, $("rcBadge").textContent === "1", new Map(JSON.parse(localStorage.getItem("mc.rcRead"))).get("read") === now);
+    rows()[0].querySelector(".rc-more").click(); ok.push(rows().length === 1);
+    $("rcRead").click(); ok.push(!rows().length, $("rcBadge").hidden);
+    $("rcAll").click();
+    renderRecaps([{...items[0], at:now+5, changed:now},items[1]], live);
+    ok.push($("rcBadge").hidden);
+    renderRecaps([{...items[0], at:now+10},items[1]], [{entry:{id:"read"}, lane:"busy"}]);
+    ok.push($("rcBadge").textContent === "1", !rows()[0].querySelector(".rc-ask"));
+    $("rcPin").click(); ok.push($("rcDrawer").hidden, !panesOff().includes("recaps"), !!$("rcPane").closest(".colinbox"));
+    $("rcPin").click(); ok.push(!$("rcDrawer").hidden);
+    dispatchEvent(new KeyboardEvent("keydown",{key:"Escape",cancelable:true}));
+    ok.push($("rcDrawer").hidden, document.activeElement === $("bRecaps"));
+    $("bRecaps").click(); document.body.dispatchEvent(new PointerEvent("pointerdown", {bubbles:true}));
+    ok.push($("rcDrawer").hidden);
+    LAST = saved; renderRecaps([], []); return ok.map((x,i) => x ? "" : i+"!").join("");
+  })()`, "recaps controls");
+  if (rcLook !== "") errors.push("Recaps controls (REC-9, REC-10): " + rcLook);
+
   // RAD-18: the page reads a source again as soon as the board has read it (not at the first look); back on the board
   // after five seconds away every source is read now, at most once in 30 seconds
   const fresh = await ev(`(() => {
@@ -613,12 +641,9 @@ try {
     const out = [];
     for (const f of [{tty: "/dev/ttys002", front: true}, {tty: "/dev/ttys002", front: false}, {tty: "/dev/ttys009", front: true}]) {
       FRONT = f; renderRecaps(items, live); out.push(state()); }
-    FRONT = {tty: "/dev/ttys002", front: true}; renderRecaps(items, live);  // the page shows through: the box has no fill, each recap has
-    const fill = x => getComputedStyle(x).backgroundColor, see = fill($("lRecaps").parentElement) + ";" + (fill(document.querySelector("#lRecaps .rc-item")) !== "rgba(0, 0, 0, 0)");
-    out.push(see);
     FRONT = f0; renderRecaps([], []);
     return out.join("|"); })()`, "recaps follow the front tab");
-  if (!/^:0\.5,front:1\|:1,front bg:1\|:1,:1\|rgba\(0, 0, 0, 0\);true$/.test(rcFront)) errors.push("recaps follow the front tab (REC-8): " + rcFront);
+  if (rcFront !== ":0.75,front:1|:1,front bg:1|:1,:1") errors.push("recaps follow the front tab (REC-8): " + rcFront);
   // REC-5: a card shows its session's recap on top, Claude's words under it (CARD-34); waiting for my answer: the whole recap above the question; no recap: as before
   const rcard = await ev(`(() => {
     const v0 = VIEW, r0 = RECAPS, base = {tty: "/dev/ttys9", tree: {roots: [], groups: {owned: [], mention: [], hidden: []}}, status_since: Date.now() / 1000};
@@ -1449,10 +1474,10 @@ try {
     const btn = i => { box.querySelectorAll(".rc-fold")[i].click(); show(); };
     btn(0); btn(1); btn(0);
     RC_DAYS.clear(); draw([...mk(2, 1), ...mk(2, 2)]); btn(0);
-    const n = box.querySelector(".rc-more").textContent;
+    const n = box.querySelector(".rc-history").textContent === t("rcHistory", 4) ? "4" : "missing";
     RC_OPEN.delete("rx"); RC_DAYS.clear(); renderRecaps([], []);
     const d2 = rsDay(2, now); return sh.map(x => x.replaceAll(rsDay(1, now), "Y").replaceAll(d2, "D")).join(" / ") + " / " + n; })()`, "recap steps");
-  const wantSteps = "........▸+3▸Y3▸D2 / ...........▾−3▸Y3▸D2 / ...........▾−3▾Y3...▸D2 / ........▸+3▾Y3...▸D2 / ▾Y2..▾D2.. / ▸Y2▾D2.. / −4";
+  const wantSteps = "........▸+3▸Y3▸D2 / ...........▾−3▸Y3▸D2 / ...........▾−3▾Y3...▸D2 / ........▸+3▾Y3...▸D2 / ▾Y2..▾D2.. / ▸Y2▾D2.. / 4";
   if (steps !== wantSteps) errors.push("recap steps (REC-4): " + steps + ", expected " + wantSteps);
   // CFG-2 (#350): one "Set up with Claude" per tab; on Where to work it gives Claude the workspace setting as context
   const oneCc = await ev(`(async () => {
@@ -1498,6 +1523,28 @@ try {
       return made + " ; " + back; })()`, "text_to table");
   if (tt !== '[{"agents":["claude"]}] ; null') errors.push("text_to table (SRC-12): " + tt);
   await ev("document.getElementById('dSettings').close()", "close settings");
+  // REC-9: check the real drawer and typography in every theme at both widths.
+  for (const width of [390, 1400]) {
+    await cmd("Emulation.setDeviceMetricsOverride", {width, height: 900, deviceScaleFactor: 1, mobile: false});
+    const failed = await ev(`(() => {
+      const now = Date.now()/1000, errors = [], prior = document.documentElement.dataset.theme;
+      recapMode("drawer");
+      renderRecaps([{sid:"ux",task:"Review the deployment workflow",done:"Integration tests passed on Linux and Windows. ".repeat(5),
+        next:"Approve the release?",waits:"user",live:true,at:now-60}], [{entry:{id:"ux"},lane:"me"}]);
+      const lang = LANG;
+      for (const th of THEMES) for (const language of ["en", "ru", "id", "el"]) {
+        LANG = language; applyStatic(); applyTheme(th);
+        const box = $("rcPane"), r = box.getBoundingClientRect(), d = box.querySelector(".rcDone"), css = getComputedStyle(d);
+        if (!r.width || r.right > innerWidth || r.bottom > innerHeight || r.left < 0 ||
+            box.scrollWidth > box.clientWidth + 1 || $("lRecaps").scrollWidth > $("lRecaps").clientWidth + 1 ||
+            Math.round(d.offsetHeight / parseFloat(css.lineHeight)) !== 2 || !box.querySelector(".rc-ask") ||
+            $("rcRead").getBoundingClientRect().right > r.right+1 || $("bRecaps").getBoundingClientRect().right > innerWidth)
+          errors.push([th, language, r.width, box.scrollWidth, d.offsetHeight, css.lineHeight]);
+      }
+      LANG = lang; applyStatic(); applyTheme(prior || "system"); recapMode("hide"); renderRecaps([],[]); return errors;
+    })()`, "Recaps theme geometry");
+    if (failed?.length) errors.push("Recaps themes at " + width + ": " + JSON.stringify(failed));
+  }
   for (const th of await ev("THEMES", "themes") || []) { await ev(`applyTheme(${JSON.stringify(th)})`, "theme " + th); await sleep(100); }
   await ev('applyTheme("aurora")', "Aurora");
   const earth = await ev(`new Promise(resolve => {
