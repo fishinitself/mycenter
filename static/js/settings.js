@@ -246,8 +246,8 @@ function fieldEl(f, obj) {
   const wrap = el("div", {class: "sfield" + (f.half ? " half" : "") + (["list", "map", "textarea"].includes(f.type) ? " grow" : "")},
     ...(f.label ? [el(f.head ? "h4" : "label", f.head ? {class: "s-h"} : {}, lbl(f.label), ask ? " " : "", ask)] : []));  // #297: head: the field heads its part of the tab; no label, no empty line
   // a setting that is easier to describe than to fill in (rules, lists, sources): Settings say so and offer Claude here (CFG-2)
-  if (f.cc) wrap.append(el("div", {class: "cc-easy"}, el("span", {text: "✦ " + t(f.cc)}),
-    el("button", {class: "cc-btn", type: "button", text: t("ccEasyBtn"), onclick: ev => { ev.preventDefault(); toggleCcBox(ev.currentTarget.parentElement, f.type === "catalog" ? sourcesCtx(obj) : fieldCtx(f, path, obj)); }})));
+  // #350: the tab's one "Set up with Claude" in its title asks about this field; the line is a hint, with no button of its own
+  if (f.cc) { TAB_CC.push(() => f.type === "catalog" ? sourcesCtx(obj) : fieldCtx(f, path, obj)); wrap.append(el("div", {class: "cc-easy"}, el("span", {text: "✦ " + t(f.cc)}))); }
   let input;
   // the default as the placeholder: from the defaults, or from the field when its section has none (the calendar is off by default)
   const ph = def != null && def !== "" ? t("setDefault", shown(def)) : f.ph != null ? t("setDefault", shown(f.ph)) : "";
@@ -1042,11 +1042,14 @@ async function readyPanel(list, draw) {
     el("div", {class: "qw-btns"}, addBtn, el("button", {class: "mini", text: t("rdClose"), onclick: () => { READY.delete(list); draw(); }})));
 }
 
+let TAB_CC = [];  // CFG-2 (#350): the context of the tab's settings that are easier with Claude, for its title's button
 function drawSettings() {
   if (STAB !== "lists" && PREVIEW) pvOff();  // the board shows a list's draft only beside its rules
   drawNav(); $("sPath").classList.toggle("on", STAB === "json");
+  TAB_CC = [];
   const title = el("div", {class: "s-title"}, el("h4", {text: t("tab_" + STAB)}),
-    el("button", {class: "cc-btn", text: t("ccBtn"), title: t("ccTip") + (setupWhy() ? "\n" + setupWhy() : ""), onclick: ev => toggleCcBox(ev.currentTarget.parentElement)}));
+    el("button", {class: "cc-btn", text: t("ccBtn"), title: t("ccTip") + (setupWhy() ? "\n" + setupWhy() : ""),
+      onclick: ev => toggleCcBox(ev.currentTarget.parentElement, TAB_CC.length ? TAB_CC.map(f => f()).join("; ") : undefined)}));
   if (STAB === "json") {
     const ta = el("textarea", {id: "sJson", class: "sjson", spellcheck: "false"}); ta.value = JSON.stringify(SWORK, null, 2);
     $("sBody").replaceChildren(title, el("div", {class: "s-intro", text: t("jsonHint")}), ta);
