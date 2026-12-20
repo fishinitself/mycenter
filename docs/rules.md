@@ -1207,8 +1207,8 @@ CARD-28a. **The list, when the flower does not fit** (#343). A flower is wide an
          taken when the focus is laid out (#383, #387): a tall list is bound by the pane's height, and one-line objects
          make it lower. Of the
          two, the map takes the one that shows the nodes bigger in its pane (never above
-         life size), the flower when they are close; it chooses when it lays the focus out (CARD-22), not as the pane
-         is resized.
+         life size), the flower when they are close; it chooses when it lays the focus out (CARD-22), and again when the
+         pane is resized by a tenth or more, once the resize rests (#389).
 CARD-29. A node shows its state without moving: a done task is dimmed; a session that waits for the
          user is marked, on the map and in the navigator, by a soft pulse (none with "reduce motion").
 CARD-30. The focus follows the session of the terminal's current tab, at once, also when the terminal is not the front
