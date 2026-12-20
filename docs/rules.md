@@ -86,7 +86,8 @@ M-8. A session's turn is mine when its own turn is mine or the turn of an object
      question ("Asks you: <question>"), not with an object of its card (REC-7, #366), when the end of its last message
      asks something (a question mark at a sentence's end, not in a URL; the Greek one too): a recap alone does not
      put a finished session in my turn (#394, #397). An object's turn does not
-     make the session's mine while its fresh recap says it waits for someone else or nothing (REC-6).
+     make the session's mine while its fresh recap says it waits for someone else or nothing (REC-6). This is today's
+     behavior; the target is TURN-1..TURN-10 (#395).
 
 ### Seen, later, and links by hand
 
@@ -98,6 +99,48 @@ M-9. **Seen** hides an item from the Radar and the session cards until it change
 M-10. The user links a session to an issue key by hand (works on, M-1) and unlinks it; a key the session only mentions
       is hidden from its card instead, until the user shows all of them again. A link by hand is kept by the board, not
       computed, so it holds when the key is nowhere in the session.
+
+### Your turn: one decision (the target, #395)
+
+M-8, M-9, REC-6 and REC-7 say what the board does today. This is what it is to do (#395): one decision per live
+session, made from facts; a model's recap only words it. Until phase 4 of #395 it is checked against a corpus of
+cases (`tests/turn_cases.json`), and what today's code does otherwise is listed as gap G49.
+
+TURN-1. Each live session has one decision: its lane (mine, machine's, nobody's), its reasons (all of them), the
+        primary one, since when it waits (the primary reason's time), whether it is snoozed, and the action it
+        names (an object's kind, reference and revision). The same decision is the card, the counts, Your turn, the
+        Radar, `what_waits_for_me` and `board_explain` (#395 phase 4).
+TURN-2. The session's own reasons, strongest first: the runtime says it waits (a permission, an answer; an unknown
+        status shows as one); it works (busy wins over a tool call left open; Codex's idle thread has none, #290); a
+        tool call left open while idle is a permission; the session declared that it waits for my answer (#395
+        phase 3; an offer, done or waiting for others declares that it does not); with no declaration, the end of its
+        last message asks something (TURN-6).
+TURN-3. An object's reasons: a pull request, a list's item or a mail of its card that waits for me (M-8), each with
+        its own time and revision. Seen (M-9) handles it until its revision changes. No recap holds it back, and no
+        recap's time says the session saw it: only a take-over the session declares, naming the object and its
+        revision, hands it to the session.
+TURN-4. The primary reason is the session's own, then a pull request, a list's item, a mail. The session counts once;
+        when its question is answered, the next reason (an object still waiting) comes up.
+TURN-5. Later (M-9) applies after all the reasons are found: the decision is snoozed and keeps them (the card says
+        snoozed; Your turn does not show it), until its time or the session's new words. An object of a snoozed
+        session that waits for me stays on the Radar's top (#87).
+TURN-6. The end of a message asks something when a question mark ends a sentence in its last paragraph (followed by a
+        space or the end, not inside a URL or a word): the plain, the full-width and the Arabic one, and the Greek one
+        (U+037E, or ";" at the end after Greek text). One rule for the server and the page. A request with no question
+        mark and no declaration ("Please select a region.") is a miss the corpus counts; an offer phrased as a
+        question counts as a question until the session declares it an offer.
+TURN-7. The card's words come from the primary reason: the permission's tool, the declared question, the object's
+        reason; a recap's words only when the recap read this very turn (it came after the session's last words) and
+        the primary reason is the session's question.
+TURN-8. **Recap independence.** With the session's facts, the objects, my actions and the time fixed, adding,
+        removing, delaying or changing a recap changes neither the lane, nor the primary reason, nor the action, nor
+        since when it waits.
+TURN-9. **Reachability.** Every object that waits for my action, that I have not handled (Seen, done) or handed to a
+        session, is in Your turn (as a session's action) or on the Radar's top. A snooze takes a session out of Your
+        turn, not its objects off the Radar.
+TURN-10. The corpus: each case is a session's raw events (through the agent's own reader: Claude's transcript, Codex's
+        rollout and its daemon's status), the runtime state, the objects, my actions, a recap, and what each stage
+        gives today and is to give. A new miss of Your turn is a new case before its fix.
 
 ### A session and its attributes
 
@@ -1855,4 +1898,5 @@ G1–G40, G42 (the security rules, epic #207), G44 (the agent layer: the page by
 | G41 | CI-14 | TeamCity builds, GitHub Actions runs, GitLab CI pipelines, Jenkins builds and pull requests' checks (GitLab merge requests' too) are objects (CI-1..CI-13: `sources/ci`, `rules/builds.py`, the feed `builds`, approving from the row, playing a GitLab manual job, Fix it); GitHub reads only the default branch as shared (no `shared_branches` yet); Bitbucket's requests are recorded on the 8.19 LTS (#188; Bitbucket 10+ refuses Basic authentication: #226); still to do: the cards' chains as builds (CI-14) |
 | G43 | TEAMS-6, TEAMS-7 | Teams: the sign-in, its tokens and Check are done (TEAMS-1..5, #253); the chats and channels on the Radar, and sending (TEAMS-6) come next; the Claude account check (TEAMS-7) is SRC-12's rule for Teams |
 | G46 | CX-2, CX-22 | Codex's live statuses (its daemon's `active` with waiting for an approval or an answer) are tested only against a stand-in: the contract test runs without a daemon (it never starts one), and nothing records the daemon's answers |
+| G49 | TURN-1, TURN-2, TURN-3, TURN-4, TURN-5, TURN-6, TURN-7, TURN-8, TURN-9 | Your turn is still decided in two places, the page raising the server's lane by objects and recaps; the cases today's code fails are the corpus's `KNOWN_GAPS` (#399): a recap holds an object back (REC-6) or takes a pull request off the Radar's top (REC-7); the server's and the page's question rules differ; the age is the session's, not the reason's; a snooze is lost when an object comes up; the card shows a recap's question over a permission; no declaration yet (#395 phases 2–5) |
 | G48 | AG-6, CX-9 | Codex sessions in Terminal and tmux are tested up to the driver's call (the command line it gets), not in a real terminal; iTerm2 was checked by hand (#379) |
