@@ -84,7 +84,8 @@ M-8. A session's turn is mine when its own turn is mine or the turn of an object
      merged says so: "#304: Ready to merge (Approved: Philip)", never an empty reason, #363; a merge check on failed
      builds is a failed build, #366). A session whose fresh recap says it waits for my answer waits with its
      question ("Asks you: <question>"), not with an object of its card (REC-7, #366), when the end of its last message
-     asks something (a question mark): a recap alone does not put a finished session in my turn (#394). An object's turn does not
+     asks something (a question mark at a sentence's end, not in a URL; the Greek one too): a recap alone does not
+     put a finished session in my turn (#394, #397). An object's turn does not
      make the session's mine while its fresh recap says it waits for someone else or nothing (REC-6).
 
 ### Seen, later, and links by hand

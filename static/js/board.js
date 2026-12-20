@@ -793,8 +793,13 @@ function modelBanner(w) {  // SEC-15: the model can't be asked now (the limit, n
 }
 // M-8: a session waits for me when its own turn is mine, or when an object in its card waits for me (the server's
 // needs_me): a pull request, a list's item or a mail; the label names the object
-// #394: the end of a session's message asks something: a question mark (also the Greek one, a full-width one, the Arabic one)
-function endsAsking(text) { return /[?？؟;]|\p{L};(\s|$)/u.test(String(text || "").slice(-400)); }
+// #394, #397: the end of a session's message asks something: a question mark at a sentence's end (followed by a space
+// or the end; not inside a URL or a word), also the full-width and the Arabic one; the Greek one as U+037E, or as ";"
+// at the very end after Greek text. Trailing markdown is trimmed first
+function endsAsking(text) {
+  const t = String(text || "").replace(/[\s*_`)\]"'»]+$/, "").slice(-400);
+  return /[?\uff1f\u061f\u037e](?=\s|$)/u.test(t + " ") || (/;$/.test(t) && /\p{Script=Greek}/u.test(t.slice(-80)));
+}
 function sessionTurn(s0, prs, mails, waits) {
   if (s0.lane !== "done") return {lane: s0.lane, label: s0.label};
   // REC-6: its recap, fresh (no newer words of the session), says it waits for someone else or nothing: an object of
