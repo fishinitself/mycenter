@@ -204,3 +204,19 @@ FEED = feed.register(feed.Feed("calendar", poll=lambda: poll(), enabled=lambda: 
 - `sig` changes when the item has news, which brings a dismissed item back.
 
 `lists`, `slack` and `linear` are such feeds.
+
+### Registering a side panel
+
+The sections under `main` in `static/index.html` are the registry, in toolbar order.
+Give a section class `pane`, a stable unique `data-panel` slug, a `data-icon` from ICONS and
+a localized `data-label` key. Include an `.ibhead` with an h2 and an `.ibscroll` content area.
+The default is hidden with a right-hand dock position. Use `data-home="left"` or `data-pinned` for other defaults.
+Add `data-fill` for a scrollable panel that should occupy the available column height.
+Sessions owns its own column. A panel must keep the same DOM node when moving.
+
+For example, a future time tracker could use `data-panel="time"` and supply its own content and data.
+The shared shell creates the controls, handles focus, drawer size and position, and remembers preferences.
+Read `node.dataset.mode` at startup and listen for `panelchange` on the node (hide, drawer, pin).
+Limit display-only work to visible panels. Keep background work such as recording elapsed time
+independent of panel visibility. Call `setPanelCount(id, count)` only for actionable counts.
+The shell stores panel IDs and layout preferences locally. Each feature owns its data and lifecycle.

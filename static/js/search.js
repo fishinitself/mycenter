@@ -58,9 +58,9 @@ function findRead() {
 }
 const findCurrent = rev => $("dFind").open && rev === FIND.rev;
 
-function openFind(scope = "all") {
+function openFind(scope = "all", initial = "") {
   FIND.filters = {}; findMenu(false);
-  $("findText").value = scope === "all" ? $("q").value : "";
+  $("findText").value = scope === "all" ? $("q").value : initial;
   $("dFind").showModal();
   $("findText").focus(); $("findText").select();
   findScope(scope);
@@ -233,12 +233,8 @@ function renderFind(data, tasks, q, scope, offset) {
     }
   }
   // #353: a long Sessions or Archive list pages in the footer: ‹ 41–80 of 332 ›, not a band below the rows
-  const pager = $("findPager"); pager.replaceChildren();
-  if (["live", "archived"].includes(scope) && (offset || offset + 40 < data.total)) {
-    const step = (d, text, label) => el("button", {text, title: t(label), "aria-label": t(label), disabled: offset + d < 0 || offset + d >= data.total || null,  // #357: el() sets any value but null: false would disable it
-      onclick: () => { FIND.offset += d; FIND.selected = 0; findLoad(++FIND.rev); }});
-    pager.append(step(-40, "‹", "findOlder"), el("span", {text: t("findPage", offset + 1, Math.min(offset + 40, data.total), data.total)}), step(40, "›", "findNewer"));
-  }
+  historyPager($("findPager"), ["live", "archived"].includes(scope) ? data : {}, offset,
+    next => { FIND.offset = next; FIND.selected = 0; findLoad(++FIND.rev); });
   if (!box.childNodes.length && !data.building && !failed) $("findStatus").textContent = t(FIND.pending ? "loading" : "nothingFound");
   findSelect(FIND.selected);
 }
@@ -250,7 +246,7 @@ function findSelect(index) {
   buttons[FIND.selected].scrollIntoView({block: "nearest"});
 }
 $("openFind").onclick = () => openFind();
-$("historyBtn").onclick = () => openFind("archived");
+
 $("findClose").onclick = () => $("dFind").close();
 $("findToggle").onclick = () => findMenu($("findMenu").hidden);
 $("dFind").addEventListener("click", ev => {
@@ -272,3 +268,64 @@ $("dFind").onclose = () => {
   FIND.rev++; clearTimeout(FIND.timer); FIND.tasks = null; FIND.loaded = undefined;
   $("findRows").replaceChildren(); $("findDetail").replaceChildren(); $("findPager").replaceChildren();
 };
+
+function historyPager(pager, data, offset, change) {
+  pager.replaceChildren();
+  if (offset || offset + 40 < data.total) {
+    const step = (d, text, label) => el("button", {text, title: t(label), "aria-label": t(label), disabled: offset + d < 0 || offset + d >= data.total || null,  // #357: el() sets any value but null: false would disable it
+      onclick: () => change(offset + d)});
+    pager.append(step(-40, "‹", "findOlder"), el("span", {text: t("findPage", offset + 1, Math.min(offset + 40, data.total), data.total)}), step(40, "›", "findNewer"));
+  }
+}
+
+// PANE-15: browse only while visible. The drawer and the dock share the same query and scroll position.
+(function archivePanel() {
+  const input = $("archiveQuery"), node = input.closest("[data-panel]"), rows = $("archiveRows");
+  const status = $("archiveStatus"), pager = $("archivePager");
+  let rev = 0, timer, offset = 0, visible = false;
+  function schedule(start = 0, delay = 0) {
+    const mine = ++rev;
+    clearTimeout(timer);
+    if (!visible) return;
+    offset = start;
+    const q = input.value.trim();
+    rows.inert = pager.inert = true;
+    status.textContent = rows.childElementCount ? "" : t("loading");
+    async function load() {
+      const data = await api("/api/history", {scope: "archived", q, limit: 40, offset}).catch(() => null);
+      if (mine !== rev) return;
+      if (data?.building) { status.textContent = t("findIndex"); timer = setTimeout(load, 400); return; }
+      if (offset && data && !data.items?.length) return schedule();
+      const items = data?.items || [], terms = data?.query ?? q;
+      status.textContent = !data ? t("findFailed") : items.length ? "" : t("nothingFound");
+      rows.replaceChildren(...items.map(row => {
+        const item = findSession(row, terms);
+        return el("button", {class: "archive-result", title: item.title, onclick: () => {
+          openFind("archived", q);
+          clearTimeout(FIND.timer);
+          FIND.pending = true; FIND.offset = offset;
+          item.open();
+        }}, el("strong", {}, markedText(item.title, terms)), el("span", {text: item.meta}),
+        item.excerpt && el("span", {}, markedText(item.excerpt, terms)));
+      }));
+      rows.scrollTop = 0;
+      historyPager(pager, data || {}, offset, schedule);
+      rows.inert = pager.inert = false;
+    }
+    timer = setTimeout(load, delay);
+  }
+  function toggle() {
+    if (visible === !node.hidden) return;
+    visible = !node.hidden;
+    schedule(offset);
+  }
+  function language() {
+    input.setAttribute("aria-label", t("archiveHint"));
+    if (visible) schedule(offset);
+  }
+  node.addEventListener("panelchange", toggle);
+  input.oninput = e => { if (!e.isComposing) schedule(0, 180); };
+  addEventListener("sessionschanged", () => schedule(offset));
+  addEventListener("boardlanguagechange", language);
+  language(); toggle();
+})();

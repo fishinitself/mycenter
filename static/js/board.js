@@ -80,36 +80,110 @@ function ibwClamp(px) {  // between a usable minimum and half of the columns' wi
 (function ibwLoad() {  // an older board's one width of the right column: the default width of a stack beside the sessions
   try { const w = +localStorage.getItem("mc.ibw"); if (w) document.documentElement.style.setProperty("--ibw", ibwClamp(w) + "px"); } catch (_) {}
 })();
-// PANE-1: four panes, each shown or hidden from the Panes menu, one at least shown; the browser keeps the choice (the
-// hidden ones in mc.panes); the backslash key hides all but Sessions or brings them back
-const PANES = ["sessions", "turn", "radar", "recaps"], RIGHT = ["turn", "radar", "recaps"];
+// PANE-14: the markup registers side panels. Sessions owns the workspace.
+const panels = new Map([...document.querySelectorAll("main [data-panel]")].map(node => [node.dataset.panel, node]));
+const sides = [...panels.keys()], PANES = ["sessions", ...sides];
+const defaultsOff = sides.filter(p => !panels.get(p).hasAttribute("data-pinned"));
+const panelLabel = p => t(panels.get(p)?.dataset.label || "pane_sessions");
+let drawer = "";
 function panesOff() { return (document.documentElement.dataset.off || "").split(" ").filter(Boolean); }
-function setPanes(off) {
+function restorePanels() {
+  let off = defaultsOff;
+  try {
+    const saved = JSON.parse(localStorage.getItem("mc.panes"));
+    const known = JSON.parse(localStorage.getItem("mc.panelIds")) || ["turn", "radar", "recaps"];
+    if (Array.isArray(saved) && Array.isArray(known)) off = PANES.filter(p =>
+      saved.includes(p) || (!known.includes(p) && defaultsOff.includes(p)));
+    else if (localStorage.getItem("mc.side") === "off") off = sides;
+    else if (localStorage.getItem("mc.layout")) off = defaultsOff.filter(p => !known.includes(p));
+    if (off.length === PANES.length) off = defaultsOff;
+    const id = localStorage.getItem("mc.drawer") ?? (localStorage.getItem("mc.rcDrawer") === "1" ? "recaps" : "");
+    drawer = panels.has(id) && off.includes(id) ? id : "";
+  } catch (_) {}
+  reflectPanes(off);
+}
+function reflectPanes(off) {
+  const root = document.documentElement;
+  if (off.length) root.dataset.off = off.join(" "); else delete root.dataset.off;
+  if (sides.every(p => off.includes(p))) root.dataset.side = "off"; else delete root.dataset.side;
+}
+function setPanes(off, open = drawer) {
   off = PANES.filter(p => off.includes(p));
   if (off.length === PANES.length) return false;
-  const root = document.documentElement;
-  if (RC_DRAWER && (!off.includes("recaps") || RIGHT.every(p => off.includes(p)))) rememberDrawer(false);
-  if (off.length) root.dataset.off = off.join(" "); else delete root.dataset.off;
-  if (RIGHT.every(p => off.includes(p))) root.dataset.side = "off"; else delete root.dataset.side;  // no right column
-  try { localStorage.setItem("mc.panes", JSON.stringify(off)); localStorage.removeItem("mc.side"); } catch (_) {}
+  const changed = panesOff().join() !== off.join();
+  drawer = panels.has(open) && off.includes(open) ? open : "";
+  reflectPanes(off);
+  try {
+    localStorage.setItem("mc.panes", JSON.stringify(off));
+    localStorage.setItem("mc.panelIds", JSON.stringify(sides));
+    localStorage.setItem("mc.drawer", drawer);
+    localStorage.removeItem("mc.side");
+  } catch (_) {}
   applyLayout();
-  paintViewBtns();
-  if (LAST) { refresh.local = true; refresh().finally(() => refresh.local = false); }  // the cards and the feed fit their new room
-  dispatchEvent(new Event("resize"));
+  if (changed) {
+    paintViewBtns();
+    if (LAST) { refresh.local = true; refresh().finally(() => refresh.local = false); }
+    dispatchEvent(new Event("resize"));
+  }
   return true;
+}
+function panelMode(p, mode, focus = true) {
+  const off = panesOff().filter(id => id !== p);
+  if (mode !== "pin") off.push(p);
+  if (!setPanes(off, mode === "drawer" ? p : drawer === p ? "" : drawer)) return toast(t("panesLast"));
+  if (focus) (mode === "hide" ? $("panel-" + p) : panels.get(p).querySelector(".panel-pin")).focus({preventScroll: true});
+}
+function setPanelCount(p, count) {
+  const b = $("panel-" + p), badge = b.querySelector(".sidebadge");
+  badge.dataset.count = count;
+  badge.hidden = !count;
+  badge.textContent = count > 99 ? "99+" : count;
+  b.title = panelLabel(p) + (count ? " · " + count : "");
+  b.setAttribute("aria-label", b.title);
+}
+function syncPanel(p, node, mode) {
+  const button = $("panel-" + p), pin = node.querySelector(".panel-pin"), close = node.querySelector(".panel-close");
+  button.dataset.mode = mode;
+  button.setAttribute("aria-expanded", String(mode !== "hide"));
+  const grip = node.querySelector(".pane-grip");
+  grip.title = mode === "pin" ? t("paneMoveTip") : "";
+  pin.setAttribute("aria-pressed", String(mode === "pin"));
+  pin.title = t(mode === "pin" ? "rcUnpin" : "rcPin");
+  close.title = t("close");
+  for (const b of [pin, close]) b.setAttribute("aria-label", b.title + " · " + panelLabel(p));
+  node.hidden = mode === "hide";
+  if (node.dataset.mode !== mode) {
+    node.dataset.mode = mode;
+    node.dispatchEvent(new Event("panelchange"));
+  }
 }
 // PANE-5: where the panes stand: columns, each a list of panes, the order of the page. Sessions stands alone in its
 // column (it scrolls with the page); the others stack in theirs and stay in view. A pane moves by its title: onto
 // another pane's upper or lower half (above or below it), or onto a column's edge (a new column there). The browser
 // keeps it (mc.layout); "Reset layout" in the Panes menu brings back the first one.
-const LAYOUT0 = [["turn", "radar"], ["sessions"], ["recaps"]], COLS_MAX = 4;  // PANE-2: what waits for me, the work, what was done
+const leftHome = sides.filter(p => panels.get(p).dataset.home === "left");
+const LAYOUT0 = [leftHome, ["sessions"], sides.filter(p => !leftHome.includes(p))].filter(c => c.length);
+const COLS_MAX = 4;
 function layoutOk(l) {
   if (!Array.isArray(l) || !l.length || l.length > COLS_MAX || !l.every(c => Array.isArray(c) && c.length)) return false;
   const all = l.flat();
   return all.length === PANES.length && PANES.every(p => all.includes(p)) && l.every(c => !c.includes("sessions") || c.length === 1);
 }
 function getLayout() {
-  try { const l = JSON.parse(localStorage.getItem("mc.layout")); if (layoutOk(l)) return l; } catch (_) {}
+  try {
+    const saved = JSON.parse(localStorage.getItem("mc.layout"));
+    if (Array.isArray(saved) && saved.every(Array.isArray)) {
+      const l = saved.map(c => c.filter(p => PANES.includes(p))).filter(c => c.length);
+      for (const home of LAYOUT0) for (const p of home) {
+        if (p === "sessions" || l.some(c => c.includes(p))) continue;
+        const col = l.find(c => c.some(q => home.includes(q)));
+        if (col) col.push(p);
+        else if (l.length < COLS_MAX) leftHome.includes(p) ? l.unshift([p]) : l.push([p]);
+        else l.find(c => !c.includes("sessions"))?.push(p);
+      }
+      if (layoutOk(l)) return l;
+    }
+  } catch (_) {}
   return LAYOUT0.map(c => [...c]);
 }
 // p moved to {col, at}: into column col before its pane at; or to {newCol}: a new column at that place; the places are
@@ -126,8 +200,8 @@ function setLayout(l) {
   if (LAST) { refresh.local = true; refresh().finally(() => refresh.local = false); }
   dispatchEvent(new Event("resize"));
 }
-const PANE_NODES = {}, HANDLES = {};  // found once: a pane moving between columns is out of the page for a moment
-const paneNode = p => PANE_NODES[p] || (PANE_NODES[p] = p === "sessions" ? document.querySelector(".colmain") : document.querySelector(".p-" + p));
+const HANDLES = {}, sessionsNode = document.querySelector(".colmain");
+const paneNode = p => p === "sessions" ? sessionsNode : panels.get(p);
 // PANE-6: the sizes the handles set, kept by the browser: a column's width (mc.colw, by the panes it holds) and a
 // stacked pane's height (mc.paneh); a double click on a handle forgets the two it sets
 const SPLIT_MIN = 80, COL_MIN = IBW_MIN, SESS_MIN = 360;
@@ -139,16 +213,15 @@ function handle(key, cls, tip) {  // one element per place, kept: a handle is ou
   return HANDLES[key];
 }
 function shownPanes(col) {
-  const off = panesOff(), rcEmpty = document.documentElement.classList.contains("rc-empty");
-  return col.filter(p => !off.includes(p) && !(p === "recaps" && rcEmpty));
+  const off = panesOff();
+  return col.filter(p => !off.includes(p));
 }
 function applyLayout() {
   const l = getLayout(), main = document.querySelector("main.cols"), off = panesOff();
-  if (!main || !PANES.every(paneNode)) return;
-  const drawer = off.includes("recaps") && RC_DRAWER;
-  $("rcDrawer").hidden = !drawer;
-  if (drawer && !$("rcDrawer").contains(paneNode("recaps"))) $("rcDrawer").append(paneNode("recaps"));
-  syncRecapControls();
+  const host = $("paneDrawer");
+  host.hidden = !drawer;
+  if (drawer && !host.contains(paneNode(drawer))) host.append(paneNode(drawer));
+  for (const [p, node] of panels) syncPanel(p, node, drawer === p ? "drawer" : off.includes(p) ? "hide" : "pin");
   const spare = [...main.querySelectorAll(":scope > aside.colinbox")], heights = sizes("mc.paneh");
   const kids = [], sIdx = l.findIndex(c => c[0] === "sessions"), sOn = !off.includes("sessions");
   const shown = l.filter(c => shownPanes(c).length);
@@ -158,7 +231,7 @@ function applyLayout() {
     const nodes = [];
     col.forEach(p => {  // a handle above each shown pane but the first
       if (vp.indexOf(p) > 0) { const hk = "row:" + vp[vp.indexOf(p) - 1] + "|" + p; nodes.push(handle(hk, "psplit", "rowSplitTip")); HANDLES[hk].dataset.a = vp[vp.indexOf(p) - 1]; HANDLES[hk].dataset.b = p; }
-      if (p !== "recaps" || !drawer) nodes.push(paneNode(p));
+      if (p !== drawer) nodes.push(paneNode(p));
     });
     a.hidden = !vp.length;
     a.classList.toggle("wide", wide);  // PANE-2: the only column: its panes side by side
@@ -190,6 +263,10 @@ function applyLayout() {
 function colTemplate() {  // PANE-6: the grid's columns from the widths set; Sessions takes the rest
   const l = getLayout(), off = panesOff(), main = document.querySelector("main.cols"), w = sizes("mc.colw"), sOn = !off.includes("sessions");
   const shown = l.filter(c => c[0] === "sessions" ? sOn : shownPanes(c).length);
+  // A newly registered sibling must not discard a column's saved width.
+  for (const col of shown) {
+    for (let i = col.length - 1; i && !w[colKey(col)]; i--) w[colKey(col)] = w[colKey(col.slice(0, i))];
+  }
   const tmpl = shown.map(c => c[0] === "sessions" ? "minmax(0, 1fr)"
     : sOn && shown.length > 1 ? (w[colKey(c)] ? w[colKey(c)] + "px" : "var(--ibw, minmax(300px, 20%))") : `minmax(0, ${w[colKey(c)] || 300}fr)`);
   main.style.setProperty("--cols", tmpl.join(" ") || "minmax(0, 1fr)");
@@ -236,7 +313,10 @@ function splitReset(h) {  // a double click: the two beside the handle go back t
   if (h.classList.contains("psplit")) { const hs = sizes("mc.paneh"); delete hs[h.dataset.a]; delete hs[h.dataset.b]; setSizes("mc.paneh", hs); applyLayout(); }
   else {
     const R = h.parentElement, w = sizes("mc.colw");
-    for (const n of R.parentElement.children) if (n === R || n.nextElementSibling === R) delete w[n.dataset.col];
+    for (const n of R.parentElement.children) if (n === R || n.nextElementSibling === R) {
+      const col = n.dataset.col?.split("+") || [];
+      while (col.length) { delete w[colKey(col)]; col.pop(); }
+    }
     setSizes("mc.colw", w); setIbw(null); colTemplate();
   }
   dispatchEvent(new Event("resize"));
@@ -252,6 +332,7 @@ function paneDrag(ev, p) {
     const l = getLayout(), off = panesOff();
     zones = [];
     l.forEach((col, i) => {
+      if (!shownPanes(col).length) return;
       const node = col[0] === "sessions" ? paneNode("sessions") : paneNode(col.find(q => !off.includes(q)) || col[0]).parentElement;
       if (!node || !node.getClientRects().length) return;
       const r = node.getBoundingClientRect();
@@ -293,20 +374,85 @@ function paneDrag(ev, p) {
   const up = () => end(true), esc = e => { if (e.key === "Escape") { e.stopPropagation(); end(false); } };
   addEventListener("pointermove", move); addEventListener("pointerup", up); addEventListener("keydown", esc, true);
 }
-(function paneGrips() {
-  for (const p of PANES) {
-    const h = p === "sessions" ? document.querySelector(".colmain > .ibhead h2") : document.querySelector(".p-" + p + " > .ibhead h2");
-    if (!h) continue;
-    h.classList.add("pane-grip"); h.dataset.i18nTitle = "paneMoveTip"; h.title = t("paneMoveTip");
-    h.addEventListener("pointerdown", ev => { if (!h.closest("#rcDrawer")) paneDrag(ev, p); });
+restorePanels();
+$("bPanes").replaceChildren(icon("side"));
+$("panelTools").setAttribute("aria-label", t("panesHead"));
+for (const [p, node] of panels) {
+  if (!node.id) node.id = "pane-" + p;
+  const head = node.querySelector(".ibhead");
+  head.querySelector("h2").id ||= "title-" + p;
+  node.setAttribute("aria-labelledby", head.querySelector("h2").id);
+  head.append(el("button", {class: "panel-pin", onclick: () => panelMode(p, drawer === p ? "pin" : "drawer")}, icon("pin")),
+    el("button", {class: "panel-close", onclick: () => panelMode(p, "hide")}, icon("dismiss")));
+  $("panelTools").append(el("button", {id: "panel-" + p, "aria-controls": node.id,
+    onclick: () => panelMode(p, node.hidden ? "drawer" : "hide")}, icon(node.dataset.icon), el("span", {class: "sidebadge", id: "badge-" + p})));
+  setPanelCount(p, 0);
+}
+for (const p of PANES) {
+  const h = paneNode(p).querySelector(".ibhead h2");
+  h.classList.add("pane-grip");
+  if (p === "sessions") { h.dataset.i18nTitle = "paneMoveTip"; h.title = t("paneMoveTip"); }
+  h.addEventListener("pointerdown", ev => { if (p !== drawer) paneDrag(ev, p); });
+}
+applyLayout();
+addEventListener("keydown", e => {
+  if (drawer && e.key === "Escape" && !e.defaultPrevented && !document.querySelector("dialog[open], .cm-menu, .chip-menu")) {
+    e.preventDefault(); e.stopImmediatePropagation(); panelMode(drawer, "hide");
   }
-  applyLayout();
-})();
-function setSide(on) { setPanes(on ? panesOff().filter(p => !RIGHT.includes(p)) : [...panesOff().filter(p => p !== "sessions"), ...RIGHT]); }
+}, true);
+addEventListener("pointerdown", e => {
+  if (drawer && !e.target.closest("#paneDrawer, #panelTools, dialog, .chip-menu, .cm-menu")) panelMode(drawer, "hide", false);
+});
+const edge = $("drawerEdge");
+function drawerWidth(px) {
+  const width = Math.min(720, Math.max(280, Number(px) || 410));
+  $("paneDrawer").style.setProperty("--drawer-width", width + "px");
+  edge.setAttribute("aria-valuenow", width);
+  return width;
+}
+function saveWidth(px) { setSizes("mc.drawerSize", {width: drawerWidth(px)}); }
+drawerWidth(sizes("mc.drawerSize").width);
+edge.setAttribute("aria-valuemin", 280);
+edge.setAttribute("aria-valuemax", 720);
+edge.setAttribute("aria-label", t("colSplitTip"));
+addEventListener("boardlanguagechange", () => {
+  $("panelTools").setAttribute("aria-label", t("panesHead"));
+  edge.setAttribute("aria-label", t("colSplitTip"));
+  for (const [p, node] of panels) {
+    setPanelCount(p, +$("badge-" + p).dataset.count);
+    syncPanel(p, node, node.dataset.mode);
+  }
+});
+edge.ondblclick = () => saveWidth(410);
+edge.onkeydown = e => {
+  if (["ArrowLeft", "ArrowRight"].includes(e.key)) {
+    e.preventDefault(); saveWidth($("paneDrawer").offsetWidth + (e.key === "ArrowLeft" ? 16 : -16));
+  }
+};
+edge.onpointerdown = e => {
+  if (e.button !== 0) return;
+  e.preventDefault();
+  const start = $("paneDrawer").offsetWidth;
+  edge.setPointerCapture(e.pointerId);
+  edge.onpointermove = ev => drawerWidth(start + e.clientX - ev.clientX);
+  edge.onlostpointercapture = () => { edge.onpointermove = null; saveWidth($("paneDrawer").offsetWidth); };
+};
+function setSide(on) {
+  if (!on) {
+    setSizes("mc.sideRestore", {off: panesOff(), drawer, ids: sides});
+    return setPanes(sides, "");
+  }
+  const saved = sizes("mc.sideRestore");
+  if (Array.isArray(saved.off) && Array.isArray(saved.ids)) {
+    const off = [...saved.off, ...defaultsOff.filter(p => !saved.ids.includes(p))];
+    if (!sides.every(p => off.includes(p)) && setPanes(off, saved.drawer)) return;
+  }
+  setPanes(defaultsOff, "");
+}
 function panesMenu(anchor) {  // opens again after a tick, so several panes can be switched at once
   const off = panesOff();
   const moved = (() => { try { return !!localStorage.getItem("mc.layout"); } catch (_) { return false; } })();
-  chipMenu(anchor, [{head: t("panesHead")}, ...PANES.map(p => [el("span", {class: "pm-i"}, el("span", {class: "pm-c", text: off.includes(p) ? "" : "✓"}), t("pane_" + p)), () => {
+  chipMenu(anchor, [{head: t("panesHead")}, ...PANES.map(p => [el("span", {class: "pm-i"}, el("span", {class: "pm-c", text: off.includes(p) ? "" : "✓"}), panelLabel(p)), () => {
     const now = panesOff();
     if (!setPanes(now.includes(p) ? now.filter(x => x !== p) : [...now, p])) toast(t("panesLast"));
     panesMenu(anchor);
@@ -333,7 +479,7 @@ function viewMenu(anchor) {
     ...(z.length ? ["-", ...z] : [])]);
 }
 if (window.ResizeObserver) new ResizeObserver(() => fitViewSw()).observe(document.querySelector(".colmain > .ibhead"));
-function paintViewBtns() {  // the view switch and the right column button; a hidden column shows its count on the button
+function paintViewBtns() {
   for (const b of document.querySelectorAll(".viewsw button")) {
     const on = b.dataset.view === VIEW || (b.dataset.view === "mosaic" && MOSAIC.includes(VIEW));
     b.classList.toggle("on", on);
@@ -344,8 +490,6 @@ function paintViewBtns() {  // the view switch and the right column button; a hi
   $("vLess").disabled = !at || at[0] <= 0; $("vMore").disabled = !at || at[0] >= at[1] - 1;
   document.querySelector(".vzoom").classList.toggle("off", !at);
   fitViewSw();  // PANE-7: the switch changed (− / + came or went): whether it still fits is asked again, not only on a resize
-  const off = panesOff().includes("radar"), n = +$("nNeeds").textContent || 0, b = $("bPanes"), sig = off + "|" + n;  // a hidden Radar: its count on the button
-  if (b.dataset.sig !== sig) { b.dataset.sig = sig; b.replaceChildren(icon("side"), off && n ? el("span", {class: "sidebadge", text: n > 99 ? "99+" : String(n)}) : ""); }
 }
 // CARD-18: cards keep their order, whatever the sessions do: the terminal's tab order where the board knows it, then the
 // rest (the Claude app, Terminal, tmux) in the order they came on the board; a new session comes at the end
@@ -445,6 +589,7 @@ function renderTurn(ss) {
                 ...ss.filter(byObj).sort(since).map(s => row(s, labelText(s.label), true))];
   const sig = LANG + "|" + JSON.stringify(rows.map(r => [r[0].entry.id, ...r.slice(1)]));  // the hand-over state (r[5]) too
   const box = $("lTurn");
+  setPanelCount("turn", rows.length);
   $("nTurn").textContent = rows.length || "";
   if (box.dataset.sig === sig) return;
   box.dataset.sig = sig;
@@ -808,7 +953,7 @@ async function refresh() {
     const liveIds = new Set(d.live.map(x => x.entry.id));
     // a session resumed or closed moves between the live cards and the archive at once, not on the next archive poll
     const liveKey = [...liveIds].sort().join(",");
-    if (refresh.liveKey !== undefined && refresh.liveKey !== liveKey) loadArchive();
+    if (refresh.liveKey !== undefined && refresh.liveKey !== liveKey) { loadArchive(); dispatchEvent(new Event("sessionschanged")); }
     refresh.liveKey = liveKey; LIVE_IDS = liveIds;
     opsCheck(liveIds);  // a session being opened or closed: there now, or gone
     const kept = keepOpen(OPEN, liveIds);  // a closed session's card is gone, and so is its open state

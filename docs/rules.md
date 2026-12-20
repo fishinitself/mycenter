@@ -1548,7 +1548,7 @@ REC-8. Mark the terminal's current session with an inset accent, lighter in the 
 REC-9. **On-demand Recaps** (#361). New profiles start with the feed hidden. Keep saved pane choices.
        The header icon uses the same badge geometry as Panes and a localized accessible name.
        It opens a right-hand drawer without resizing Sessions. Escape, outside click or Close
-       dismisses it. Pin restores the resizable pane at its saved position. Unpin returns to the drawer. Only the drawer has a Close button.
+       dismisses it. Pin restores the resizable pane at its saved position. Unpin returns to the drawer. Close is available in both modes.
        Remember the mode across reloads. Keep summaries on expanded sessions and keep the existing
        background schedule, including while hidden. No extra model requests. Support all themes and
        the four interface languages on narrow and wide screens.
@@ -1561,12 +1561,11 @@ REC-10. **Unread changes** (#361). Start from the first snapshot as read. Show a
 
 ## Panes
 
-PANE-1. The page has four panes: Sessions, Your turn, Radar and Recaps. The Panes menu in the header shows or hides
-        each; one at least stays shown. The browser keeps the choice. Recaps starts hidden (REC-9); a board whose right
-        column was hidden before keeps Your turn, Radar and Recaps hidden. The backslash key hides all but Sessions or
-        brings them back. With the Radar hidden, the menu's button carries the Radar's count.
+PANE-1. Sessions is the main workspace. Your turn and Radar start pinned, Recaps and Archive hidden.
+        The Panes menu manages the docked layout, including Sessions. At least one pane stays docked.
+        Backslash isolates Sessions and restores the previous docked layout. Keep legacy hidden preferences.
 PANE-2. At first Your turn and the Radar stand one under the other on the left (what waits for me), Sessions in the
-        remaining space and, when pinned, Recaps on the right. With Sessions hidden the
+        remaining space and, when pinned, Recaps and Archive on the right. With Sessions hidden the
         others stand side by side over the width (a narrow window keeps them one under another); with the right panes
         all hidden the sessions take the width. Every pane's title looks the same: the top ones on one line, each as far from its own box,
         and nearer its own box than the pane above it.
@@ -1607,11 +1606,11 @@ PANE-9. The explicit board filter narrows Sessions, Tasks, the Radar, Recaps and
         each pane (ABC-1 before ABC-12; on the Radar above the strip, out of a folded tail too), and a pull request is
         found by its link and by its name alike. A found thing acted on ends the search, and "↩" by the box brings it
         back.
-PANE-10. The archive costs nothing while it is folded: the board reads only how many past sessions there are. Opened, or
+PANE-10. The legacy board-filter archive below Sessions costs nothing while folded: the board reads only how many past sessions there are. Opened, or
         while a board filter is on, it reads their cards a hundred at a time; an answer that comes after a later search's
         question is dropped.
 PANE-11. **Search** (#325, #328). The header, / and Cmd/Ctrl+K open one window over the unchanged
-         board. The history button opens its Archive scope. There is no permanent archive below sessions.
+         board. Archive is also available as a side panel. There is no permanent archive below sessions.
          Empty search offers current sessions and recent history. Groups follow tab order: Sessions, Tasks,
          Radar, Recaps, Archive. Relevance orders results within each group. A scope shows more. Up/down select, Enter opens the selection, Escape returns.
          The window and input stay fixed through typing, loading and empty or long results. Pending rows are inert.
@@ -1632,6 +1631,20 @@ PANE-13. **Evidence** (#327). Match words in one message, ignoring case. Support
          Group by session, with author, time, a highlighted excerpt and the number of matches. A preview shows
          the actual passage and adjacent messages as plain text, with navigation between hits. Preview sends
          no work. Resuming a closed session, Claude's or Codex's (CX-23), takes an explicit action.
+PANE-14. **Side panels** (#368, #369, #371). Each registered panel has a localized toolbar icon and
+         one content instance. Its icon opens a hidden panel in the shared drawer, or hides a visible one.
+         Opening a second drawer replaces the first and preserves docked panels and workspace width.
+         A pin moves the panel into its saved column. Unpin returns it to the drawer. Close hides either.
+         Escape or outside click dismisses the drawer, respecting dialogs. Restore keyboard focus on dismissal.
+         Remember the layout, drawer and resized width locally. Bound the drawer by the viewport.
+         Badge counts represent waiting sessions, Radar attention items and unread Recaps. Hide zeros.
+         New panels declare their own initial placement and visibility. Adding one must preserve existing
+         order, visibility and dimensions. Use shared header, controls and theme tokens in all languages.
+PANE-15. **Archive panel** (#370). No badge. Query local archived history only while visible, 40 results
+         per page. Support message text and titles, loading, empty and failure states. Ignore superseded
+         responses and cancel retries when hidden. Preserve the query across docking. Opening a result
+         shows evidence in Search. Only an explicit supported action may resume a conversation.
+
 PANE-4. Hiding a pane only hides it: the board keeps its work. Recaps are still written (the cards show them), the Radar
         still checks its sources and counts. The choice stays in the browser; the server never hears of it.
 

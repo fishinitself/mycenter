@@ -79,7 +79,7 @@ try {
         if (body.q === "many") return {items:Array(35).fill(answer), total:35};
         return {items:[answer, {...answer, title:body.q || "Other",sid:"next"}], total:2};
       };
-      $("historyBtn").click(); await wait(60);
+      openFind("archived"); await wait(60);
       checks.push($("dFind").open, calls[0].scope === "archived");
       const input = $("findText");
       const font = node => { const s = getComputedStyle(node); return [s.fontFamily, s.fontSize, s.fontWeight].join(); };
@@ -147,6 +147,57 @@ try {
     } finally { $("dFind").close(); api = original; setView("big"); }
   })()`, "history window");
   if (finder !== "") errors.push("history (PANE-11, PANE-13): " + finder);
+  // PANE-14, PANE-15: one drawer, the same instance after docking, no hidden polling or implicit resume.
+  const sideChecks = await ev(`(async () => {
+    const original = api, resume = openSession, calls = [], ok = [], wait = ms => new Promise(r => setTimeout(r, ms));
+    const input = $("archiveQuery"), rows = $("archiveRows"), host = $("paneDrawer");
+    const query = s => { input.value = s; input.dispatchEvent(new Event("input")); };
+    let resumed = "";
+    try {
+      openSession = row => { resumed = row.sid; };
+      api = async (path, body) => {
+        if (path !== "/api/history") return original(path, body);
+        calls.push(body);
+        if (body.sid) return {mid:1, messages:[{role:"me", mid:1, body:"example"}]};
+        if (body.q === "slow") await wait(350);
+        if (body.q === "retry") return {building:true};
+        if (body.q === "fail") throw new Error("offline");
+        const row = {scope:"archived", sid:"past", agent:"claude", mid:1, title:body.q || "Recent", snippet:"<img>"};
+        return {items:[row,{...row, agent:"codex", sid:"cx"}], total:42};
+      };
+      ok.push(panesOff().join() === "recaps,archive", $("badge-archive").hidden);
+      $("panel-recaps").click(); $("panel-archive").click(); await wait(60);
+      ok.push($("rcPane").hidden, host.contains(input), host.querySelectorAll(".pane").length === 1,
+        calls.length === 1 && calls[0].scope === "archived", !rows.querySelector("img"), rows.querySelectorAll("button").length === 2);
+      $("archivePager").lastChild.click(); await wait(60); ok.push(calls.at(-1).offset === 40);
+      query("slow"); await wait(220); query("example"); await wait(380);
+      ok.push(rows.querySelector("strong").textContent === "example", !rows.inert, calls.at(-1).offset === 0);
+      rows.querySelector("button").click(); await wait(60);
+      ok.push(!resumed && $("dFind").open && !$("findDetail").hidden, calls.at(-1).sid === "past");
+      $("dFind").close(); await wait(50);
+      rows.children[1].click(); await wait(60);
+      ok.push($("findDetail").querySelectorAll(".find-nav button").length === 1);
+      $("dFind").close(); await wait(50);
+      rows.firstChild.click(); await wait(60);
+      $("findDetail").querySelector(".find-nav button:last-child").click(); ok.push(resumed === "past");
+      const edge = $("drawerEdge"), w = host.offsetWidth;
+      edge.dispatchEvent(new KeyboardEvent("keydown",{key:"ArrowLeft"}));
+      ok.push(host.offsetWidth === w + 16, sizes("mc.drawerSize").width === w + 16); edge.ondblclick();
+      host.querySelector(".panel-pin").click();
+      ok.push(host.hidden, !!input.closest(".colinbox"), input.value === "example", paneNode("archive").offsetHeight > innerHeight / 2);
+      for (const id of ["turn","radar","archive"]) {
+        const node = paneNode(id), pin = node.querySelector(".panel-pin");
+        pin.click(); ok.push(host.contains(node), !node.hidden);
+        pin.click(); ok.push(host.hidden, !!node.closest(".colinbox"), !node.hidden);
+      }
+      query("fail"); await wait(250); ok.push($("archiveStatus").textContent === t("findFailed"));
+      query("retry"); await wait(250); const n = calls.length;
+      paneNode("archive").querySelector(".panel-close").click(); await wait(490);
+      ok.push(calls.length === n, paneNode("archive").hidden);
+      return ok.map((v,i) => v ? "" : i + ",").join("");
+    } finally { api = original; openSession = resume; input.value = ""; setPanes(defaultsOff, ""); }
+  })()`, "side panel interactions");
+  if (sideChecks !== "") errors.push("side panels (PANE-14, PANE-15): " + sideChecks);
   // CARD-33: the waiting count opens what each session waits for (the recap's next, else its question); a click goes there
   const waitList = await ev(`(() => {
     const w0 = WAITING, g0 = goTo, r0 = RECAPS, went = [], a = document.createElement("button"); document.body.append(a);
@@ -336,10 +387,10 @@ try {
   // #95 (REC-1, CARD-35): a recap opens on the board, its lines whole; a narrow card puts its state under its name
   const r95 = await ev(`(() => { const now = Date.now() / 1000, long = "A long next step that says what is left to do in more words than one line can hold here";
     const items = [{sid: "z9", name: "Z", task: long, done: "d", next: long + "?", at: now, live: false, earlier: []}];
-    recapMode("drawer"); renderRecaps(items, [{entry:{id:"z9"}}]); const it = () => document.querySelector("#lRecaps .rc-item"), nx = () => it().querySelector(".rc-l.rcNext"), task = () => it().querySelector(".rc-name");
+    panelMode("recaps","drawer"); renderRecaps(items, [{entry:{id:"z9"}}]); const it = () => document.querySelector("#lRecaps .rc-item"), nx = () => it().querySelector(".rc-l.rcNext"), task = () => it().querySelector(".rc-name");
     const two = Math.round(nx().getBoundingClientRect().height / parseFloat(getComputedStyle(nx()).lineHeight)), t1 = task().getBoundingClientRect().height;
     it().querySelector(".rc-more").click(); const t2 = task().getBoundingClientRect().height, open = it().classList.contains("open");
-    RC_OPEN.delete("z9"); recapMode("hide"); renderRecaps([], []);
+    RC_OPEN.delete("z9"); panelMode("recaps","hide"); renderRecaps([], []);
     const box = $("lSess"), keep = [...box.childNodes], c = liveCard({entry: {id: "n1", title: "A session name that is long"}, lane: "me", label: {code: "question"}, status_since: now, tree: {roots: [], groups: {owned: [], mention: [], hidden: []}}});
     box.replaceChildren(c); c.style.width = "300px"; const nm = c.querySelector(".name").getBoundingClientRect(), st = c.querySelector(".top > .state").getBoundingClientRect();
     box.replaceChildren(...keep);
@@ -494,7 +545,7 @@ try {
     const items = [{sid: "a1", name: "Board", task: "Radar", done: "PR 407", next: "Check it", at: now - 60, live: true, earlier: [{at: now - 900, done: "Tests"}]},
                    {sid: "b2", name: "Docker", task: "Images", done: "Built", next: "", at: now - 3600, live: false, earlier: []}];
     renderRecaps(items, live);
-    const pane = !document.documentElement.classList.contains("rc-empty"), n = $("nRecaps").textContent;
+    const pane = !!$("lRecaps").querySelector(".rc-item"), n = $("nRecaps").textContent;
     let rows = [...document.querySelectorAll("#lRecaps .rc-item")];
     const lines = rows[0].querySelectorAll(".rc-l").length + "/" + rows[1].querySelectorAll(".rc-l").length;
     rows[0].querySelector(".rc-more").click();
@@ -503,7 +554,7 @@ try {
     document.querySelector("#lRecaps .rc-d").click();
     document.querySelectorAll("#lRecaps .rc-more")[1].click();
     document.querySelectorAll("#lRecaps .rc-actions button").forEach(b => b.click());
-    renderRecaps([], live); const gone = document.documentElement.classList.contains("rc-empty");
+    renderRecaps([], live); const gone = !!$("lRecaps").querySelector(".empty");
     goTo = g0; openSession = o0; RC_OPEN.clear();
     return [calls.join(), lines, pane, n, earlier, gone].join("|"); })()`, "sessions feed");
   if (feed !== "go a1,resume b2|2/1|true|2|Tests|true") errors.push("sessions feed (REC-3, REC-4): " + feed);
@@ -514,12 +565,12 @@ try {
       {sid:"closed", task:"Audit", done:"Complete", next:"None", waits:"none", at:now-50}];
     LAST = {...saved, recaps:items, live:[]};
     RC_READ = null; renderRecaps(items, live);
-    ok.push($("rcBadge").hidden);
+    ok.push($("badge-recaps").hidden);
     RC_READ = new Map(); renderRecaps(items, live);
     const before = $("lSess").clientWidth, rows = () => [...$("lRecaps").querySelectorAll(".rc-item")];
-    $("bRecaps").click();
-    ok.push(!$("rcDrawer").hidden, $("lSess").clientWidth === before, localStorage.getItem("mc.rcDrawer")==="1",
-      $("rcBadge").textContent === "2", rows()[0].querySelector(".rc-name").textContent === items[0].task,
+    $("panel-recaps").click();
+    ok.push(!$("paneDrawer").hidden, $("lSess").clientWidth === before, localStorage.getItem("mc.drawer")==="recaps",
+      $("badge-recaps").textContent === "2", rows()[0].querySelector(".rc-name").textContent === items[0].task,
       !!rows()[0].querySelector(".rc-ask"), !rows()[1].querySelector(".rcNext"),
       getComputedStyle(rows()[1]).borderTopWidth === "1px", getComputedStyle(rows()[0]).boxShadow === "none");
     const card = el("div", {class:"card", "data-sid":"read"}); $("lSess").append(card);
@@ -529,23 +580,23 @@ try {
     }
     card.remove();
     $("rcUnread").click(); rows()[0].querySelector(".rc-more").click();
-    ok.push(rows().length === 2, $("rcBadge").textContent === "1", new Map(JSON.parse(localStorage.getItem("mc.rcRead"))).get("read") === now);
+    ok.push(rows().length === 2, $("badge-recaps").textContent === "1", new Map(JSON.parse(localStorage.getItem("mc.rcRead"))).get("read") === now);
     rows()[0].querySelector(".rc-more").click(); ok.push(rows().length === 1);
-    $("rcRead").click(); ok.push(!rows().length, $("rcBadge").hidden);
+    $("rcRead").click(); ok.push(!rows().length, $("badge-recaps").hidden);
     $("rcAll").click();
     renderRecaps([{...items[0], at:now+5, changed:now},items[1]], live);
-    ok.push($("rcBadge").hidden);
+    ok.push($("badge-recaps").hidden);
     renderRecaps([{...items[0], at:now+10},items[1]], [{entry:{id:"read"}, lane:"busy"}]);
-    ok.push($("rcBadge").textContent === "1", !rows()[0].querySelector(".rc-ask"));
-    ok.push(!$("rcClose").hidden, $("rcPin").getAttribute("aria-pressed") === "false");
-    $("rcPin").click(); ok.push($("rcDrawer").hidden, !panesOff().includes("recaps"), !!$("rcPane").closest(".colinbox"),
-      $("rcClose").hidden, $("rcPin").getAttribute("aria-pressed") === "true",
+    ok.push($("badge-recaps").textContent === "1", !rows()[0].querySelector(".rc-ask"));
+    ok.push(!$("rcPane").querySelector(".panel-close").hidden, $("rcPane").querySelector(".panel-pin").getAttribute("aria-pressed") === "false");
+    $("rcPane").querySelector(".panel-pin").click(); ok.push($("paneDrawer").hidden, !panesOff().includes("recaps"), !!$("rcPane").closest(".colinbox"),
+      !$("rcPane").querySelector(".panel-close").hidden, $("rcPane").querySelector(".panel-pin").getAttribute("aria-pressed") === "true",
       getComputedStyle($("lRecaps").parentNode).borderTopWidth !== "0px");
-    $("rcPin").click(); ok.push(!$("rcDrawer").hidden);
+    $("rcPane").querySelector(".panel-pin").click(); ok.push(!$("paneDrawer").hidden);
     dispatchEvent(new KeyboardEvent("keydown",{key:"Escape",cancelable:true}));
-    ok.push($("rcDrawer").hidden, document.activeElement === $("bRecaps"));
-    $("bRecaps").click(); document.body.dispatchEvent(new PointerEvent("pointerdown", {bubbles:true}));
-    ok.push($("rcDrawer").hidden);
+    ok.push($("paneDrawer").hidden, document.activeElement === $("panel-recaps"));
+    $("panel-recaps").click(); document.body.dispatchEvent(new PointerEvent("pointerdown", {bubbles:true}));
+    ok.push($("paneDrawer").hidden);
     LAST = saved; renderRecaps([], []); return ok.map((x,i) => x ? "" : i+"!").join("");
   })()`, "recaps controls");
   if (rcLook !== "") errors.push("Recaps controls (REC-9, REC-10): " + rcLook);
@@ -1012,14 +1063,14 @@ try {
   // others stand side by side; with the right ones hidden there is no right column
   const panes = await ev(`(() => {
     const vis = sel => document.querySelector(sel).getClientRects().length > 0, out = [];
-    setPanes(["radar"]); out.push([vis(".p-radar"), vis(".p-turn"), vis(".colmain"), JSON.parse(localStorage.getItem("mc.panes")).join()].join());
-    setPanes(["sessions"]); const a = document.querySelector(".p-turn").getBoundingClientRect(), b = document.querySelector(".p-radar").getBoundingClientRect();
+    setPanes(["radar","recaps","archive"]); out.push([vis(".p-radar"), vis(".p-turn"), vis(".colmain"), JSON.parse(localStorage.getItem("mc.panes")).join()].join());
+    setPanes(["sessions","recaps","archive"]); const a = document.querySelector(".p-turn").getBoundingClientRect(), b = document.querySelector(".p-radar").getBoundingClientRect();
     out.push([vis(".colmain"), Math.abs(a.top - b.top) < 2 && b.left > a.right].join());
-    out.push(setPanes(["sessions", "turn", "radar", "recaps"]));
-    setPanes(["turn", "radar", "recaps"]); out.push([document.documentElement.dataset.side, vis(".colinbox")].join());
+    out.push(setPanes(PANES));
+    setPanes(sides); out.push([document.documentElement.dataset.side, vis(".colinbox")].join());
     setSide(true); out.push(panesOff().length);
     return out.join("|"); })()`, "panes");
-  if (panes !== "false,true,true,radar|false,true|false|off,false|0") errors.push("panes (PANE-1, PANE-2): " + panes);
+  if (panes !== "false,true,true,radar,recaps,archive|false,true|false|off,false|2") errors.push("panes (PANE-1, PANE-2): " + panes);
   // REC-1: a recap line stays one line, cut with …, the whole in its tip (the pane's lines and the cards')
   const oneLine = await ev(`(() => {
     const long = "Review fixes pushed in 5a8df44; CI green; replies posted; re-review requested from the second reviewer";
@@ -1348,7 +1399,7 @@ try {
   // PANE-5: the layout's rules: Sessions alone in its column, at most four columns, every pane once; a move that breaks
   // them leaves the layout; moved panes stand where the layout says, and the reset brings back the first one
   const dock = await ev(`(() => {
-    const L = [["sessions"], ["turn", "radar", "recaps"]], out = [];
+    const L = [["sessions"], ["turn", "radar", "recaps", "archive"]], out = [];
     out.push(JSON.stringify(layoutMove(L, "radar", {newCol: 2})));
     out.push(JSON.stringify(layoutMove(L, "recaps", {col: 1, at: 0})));
     out.push(JSON.stringify(layoutMove(L, "turn", {col: 0, at: 0})) === JSON.stringify(L));
@@ -1364,12 +1415,12 @@ try {
     out.push(!!cs && cs.getClientRects().length > 0 && !!ps && ps.classList.contains("psplit"));
     out.push([...document.querySelector("main.cols").children].filter(n => n.tagName === "ASIDE" && !n.hidden).length);
     return out.join("|"); })()`, "dock");
-  if (dock !== '[["sessions"],["turn","recaps"],["radar"]]|[["sessions"],["recaps","turn","radar"]]|true|[["turn","radar","recaps"],["sessions"]]|[["turn"],["sessions"],["radar"],["recaps"]]|p-radar,S,p-turn+p-recaps|true||true|1')
+  if (dock !== '[["sessions"],["turn","recaps","archive"],["radar"]]|[["sessions"],["recaps","turn","radar","archive"]]|true|[["turn","radar","recaps","archive"],["sessions"]]|[["sessions"],["turn","archive"],["radar"],["recaps"]]|p-radar,S,p-turn+p-recaps+p-archive|true||true|1')
     errors.push("dock (PANE-5): " + dock);
   // PANE-2: Sessions hidden, then shown again, in every view: the cards (or the map) come back with their size
   for (const v of ["huge", "big", "small", "list", "fit", "map"]) {
-    await ev(`setView("${v}"); setPanes(["sessions"])`, "hide sessions " + v); await sleep(300);
-    await ev(`setPanes([])`, "show sessions " + v); await sleep(400);
+    await ev(`setView("${v}"); setPanes(["sessions","recaps","archive"])`, "hide sessions " + v); await sleep(300);
+    await ev(`setPanes(defaultsOff)`, "show sessions " + v); await sleep(400);
     const back = await ev(`(() => { const n = document.querySelector("#lSess > *"); if (!n) return "none"; const r = n.getBoundingClientRect(); return r.width > 0 && r.height > 0 || JSON.stringify(r); })()`, "sessions back " + v);
     if (back !== true && back !== "none") errors.push(`sessions back in ${v} (PANE-2): ${back}`);
   }
@@ -1537,7 +1588,7 @@ try {
     await cmd("Emulation.setDeviceMetricsOverride", {width, height: 900, deviceScaleFactor: 1, mobile: false});
     const failed = await ev(`(() => {
       const now = Date.now()/1000, errors = [], prior = document.documentElement.dataset.theme;
-      recapMode("drawer");
+      panelMode("recaps","drawer");
       renderRecaps([{sid:"ux",task:"Review the deployment workflow",done:"Integration tests passed on Linux and Windows. ".repeat(5),
         next:"Approve the release?",waits:"user",live:true,at:now-60}], [{entry:{id:"ux"},lane:"me"}]);
       // REC-3, REC-9: keep shared title, detail, time and toolbar styles across themes.
@@ -1547,21 +1598,41 @@ try {
       const sameText = (a,b,props) => props.every(k => getComputedStyle(a)[k] === getComputedStyle(b)[k]);
       for (const th of THEMES) for (const language of ["en", "ru", "id", "el"]) {
         LANG = language; applyStatic(); applyTheme(th);
+        for (const [id,node] of panels) {
+          const btn = $("panel-" + id);
+          if (!btn.title.startsWith(panelLabel(id)) || !btn.offsetWidth || btn.getBoundingClientRect().right > innerWidth ||
+              !node.querySelector(".panel-pin").title || !node.querySelector(".panel-close").title) errors.push([th, language, id]);
+        }
         const box = $("rcPane"), r = box.getBoundingClientRect(), d = box.querySelector(".rcDone"), css = getComputedStyle(d);
         if (!sameText(refs.children[0], box.querySelector(".rc-name"), ["fontSize","fontWeight","fontFamily"]) ||
             !sameText(refs.children[1], d, ["fontSize","color","fontWeight"]) ||
             !sameText(refs.children[2], box.querySelector(".rc-age"), ["fontSize","color"]) ||
             box.querySelector(".chev").getBoundingClientRect().right > box.querySelector(".rc-name").getBoundingClientRect().left ||
             getComputedStyle(box.querySelector(".rcscroll")).borderTopWidth !== "0px" ||
-            !$("bRecaps").getAttribute("aria-label") || !$("bRecaps").querySelector("svg").getClientRects().length ||
-            Math.abs($("bRecaps").offsetWidth - $("bCheck").offsetWidth) > 1 ||
+            !$("panel-recaps").getAttribute("aria-label") || !$("panel-recaps").querySelector("svg").getClientRects().length ||
+            Math.abs($("panel-recaps").offsetWidth - $("bCheck").offsetWidth) > 1 ||
             !r.width || r.right > innerWidth || r.bottom > innerHeight || r.left < 0 ||
             box.scrollWidth > box.clientWidth + 1 || $("lRecaps").scrollWidth > $("lRecaps").clientWidth + 1 ||
             Math.round(d.offsetHeight / parseFloat(css.lineHeight)) !== 2 || !box.querySelector(".rc-ask") ||
-            $("rcRead").getBoundingClientRect().right > r.right+1 || $("bRecaps").getBoundingClientRect().right > innerWidth)
+            $("rcRead").getBoundingClientRect().right > r.right+1 || $("panel-recaps").getBoundingClientRect().right > innerWidth)
           errors.push([th, language, r.width, box.scrollWidth, d.offsetHeight, css.lineHeight]);
       }
-      refs.remove(); LANG = lang; applyStatic(); applyTheme(prior || "system"); recapMode("hide"); renderRecaps([],[]); return errors;
+      // PANE-14: every side panel fits the same drawer in each theme. Docking restores the same node.
+      for (const id of sides) {
+        const node = paneNode(id);
+        panelMode(id,"drawer");
+        for (const th of THEMES) {
+          applyTheme(th);
+          const r = node.getBoundingClientRect(), head = node.querySelector(".ibhead");
+          if (!r.width || r.left < 0 || r.right > innerWidth || head.scrollWidth > head.clientWidth + 1 ||
+              !node.querySelector(".panel-close").offsetWidth || !node.querySelector(".panel-pin").offsetWidth)
+            errors.push([th, id, "drawer", r.width, head.scrollWidth, head.clientWidth]);
+        }
+        panelMode(id,"pin");
+        if (!node.closest(".colinbox") || !node.offsetWidth) errors.push([id, "dock"]);
+      }
+      setPanes(defaultsOff, "");
+      refs.remove(); LANG = lang; applyStatic(); applyTheme(prior || "system"); panelMode("recaps","hide"); renderRecaps([],[]); return errors;
     })()`, "Recaps theme geometry");
     if (failed?.length) errors.push("Recaps themes at " + width + ": " + JSON.stringify(failed));
   }
@@ -1610,6 +1681,33 @@ try {
       ![...document.querySelectorAll("#dJira .row button")].some(b => b.textContent === t("cancel"))].join();
     if ($("dJira").open) $("dJira").close(); TASKS = t0; return out; })()`, "task picker look");
   if (pick !== "true,Mine,1,true,true,true") errors.push("task picker (no refresh, no Cancel, blank row first): " + pick);
+  // PANE-14: boot the real shell with an extra panel and a layout saved before panel registration.
+  const extension = await ev(`(async () => {
+    const fixture = '<section class="pane" data-panel="time" data-icon="clock" data-label="sessions">' +
+      '<div class="ibhead"><h2>Time</h2></div><div class="ibscroll">Timer</div></section>';
+    const html = (await (await fetch("/")).text()).replace("</aside>", fixture + "</aside>");
+    const boot = async () => {
+      const frame = el("iframe", {style:"width:1400px;height:850px;position:fixed;left:-2000px"});
+      const ready = new Promise(resolve => frame.onload = resolve);
+      frame.srcdoc = html; document.body.append(frame); await ready;
+      return frame;
+    };
+    localStorage.removeItem("mc.panelIds"); localStorage.removeItem("mc.drawer");
+    localStorage.setItem("mc.panes", JSON.stringify(["recaps"])); localStorage.setItem("mc.rcDrawer", "1");
+    localStorage.setItem("mc.layout", JSON.stringify([["radar","turn"],["sessions"],["recaps"]]));
+    localStorage.setItem("mc.colw", JSON.stringify({recaps:345}));
+    let f = await boot(), doc = f.contentDocument;
+    const time = () => doc.getElementById("pane-time"), pin = () => time().querySelector(".panel-pin").click();
+    const ok = [time().hidden, doc.getElementById("pane-archive").hidden, !!doc.querySelector("#paneDrawer #rcPane"),
+      doc.querySelector("aside .pane").dataset.panel === "radar"];
+    doc.getElementById("panel-time").click(); ok.push(!!time().closest("#paneDrawer"));
+    pin(); ok.push(!!time().closest("aside"), time().closest("aside").offsetWidth === 345);
+    f.remove(); f = await boot(); doc = f.contentDocument;
+    ok.push(time().dataset.mode === "pin", doc.getElementById("pane-archive").hidden);
+    pin(); time().querySelector(".panel-close").click(); ok.push(time().hidden);
+    f.remove(); return ok.join();
+  })()`, "register fifth side panel");
+  if (extension !== Array(10).fill(true).join()) errors.push("panel registration (PANE-14): " + extension);
   await sleep(500);
   sock.close();
   console.log(`views, ${tabs.length} settings tabs, themes, the task picker: ${errors.length ? errors.length + " errors" : "no errors"}`);

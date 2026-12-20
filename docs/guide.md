@@ -219,7 +219,7 @@ The pictures are the [demo](#demo): a made-up team, nobody's real work.
 - **Live sessions.** Read from `~/.claude/sessions/<pid>.json`, the Claude Code registry with name, status and cwd. Each card also shows:
   - the tail of the session transcript: Claude's last reply, its `away_summary` ("where we stopped"), PR links, branch, and the task keys it mentions;
   - a lane: **waits for me** (Claude asks a question or waits for a tool permission), **done**, or **working**.
-- **Search and history.** Press `/` or Cmd/Ctrl+K, or click the search field. The window opens over the board. The history button beside Sessions goes straight to Archive. Choose a section to see more results. Use ↑ and ↓ to select, Enter to open and Esc to go back. Use the sliders beside the search field to filter conversations by agent, author or session status. Click × on a filter to remove it. Only a URL with `?q=...` starts the board with filtered panels.
+- **Search and history.** Press `/` or Cmd/Ctrl+K, or click the search field. The window opens over the board. The clock in the header opens Archive. Choose a section to see more results. Use ↑ and ↓ to select, Enter to open and Esc to go back. Use the sliders beside the search field to filter conversations by agent, author or session status. Click × on a filter to remove it. Only a URL with `?q=...` starts the board with filtered panels.
 - **Find a conversation.** Search by name, issue key, PR or words from a message. All words must occur in the same message, in any order and case. Try `agent:codex from:agent webhook` or `is:archived from:me gradle`. Filters accept `agent:claude|codex`, `from:me|agent` and `is:live|archived`. Each conversation appears once. Open it to read the match and nearby messages or step through other matches. Resuming a closed session, Claude's or Codex's, takes a separate click.
 - **Local index.** The first search builds a private, unencrypted SQLite cache of user and assistant text on this computer. This can take time. Later searches pick up changes incrementally. Codex history is included only when Codex is enabled. Indexing skips tool records and reasoning and sends nothing to a model or remote service. Text pasted into messages is searchable. Without SQLite FTS5 trigram support, the same search can take longer.
 
@@ -267,8 +267,18 @@ On a narrow screen the columns stack, the panes first.
 
 ## Panes
 
-The page has four panes: **Sessions**, **Your turn**, **Radar** and **Recaps**. The Panes button in the header shows or
-hides each, and the browser remembers it; `\` hides all but Sessions or brings them back. **Your turn** lists the sessions
+**Sessions** is the workspace. The header icons control **Your turn**, **Radar**, **Recaps** and **Archive**.
+The first two start pinned. Counts show waiting sessions, items needing attention and unread changes.
+Click an icon to open its panel over the board. Opening another replaces the overlay.
+Pin the panel to keep it beside Sessions. Unpin to float it again. Click × or the active icon to hide it.
+Esc or a click outside dismisses the floating panel. Drag its left edge to resize it, or focus the edge
+and press the left or right arrow. The browser remembers the layout and width.
+
+Open **Archive** to browse earlier sessions or search their titles and messages. Click a result to read it.
+Use **Resume** where available to continue the session. The Panes menu controls the docked layout,
+including Sessions. Press `\` to focus on Sessions and again to restore the previous layout.
+
+**Your turn** lists the sessions
 that wait for you: first those that asked you something (a question or a permission), with what they ask, then those
 that wait because of their pull request, question or mail, with the reason; the longest waiting first in each, with how
 long each waits; a click goes there. It holds the same sessions as "N waiting for you". Drag a pane by its title to move it: onto another pane to go above or below it, or to a column's edge to make a new
@@ -281,7 +291,7 @@ does not stop its work: recaps are still written and the Radar still checks its 
 
 ## Recaps
 
-Click the **Recaps** speech bubble beside Refresh to open the change feed on the right. Press Esc or click
+Click the **Recaps** icon in the header to open the change feed on the right. Press Esc or click
 outside to dismiss it. Pin it to keep it beside Sessions. Unpin to return to the drawer. Use the header icon or Panes menu to hide a pinned feed. The browser
 remembers your choice. Hiding Recaps keeps summaries on expanded session cards.
 
