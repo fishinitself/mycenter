@@ -1388,7 +1388,8 @@ RAD-11g. A row is one line: the action's icon, the key, the title and the age, a
         what the row wants and why in words on top (a row in work: which session has it, that there is nothing for me,
         and what that session waits for, from its recap), then its whole title, its key with its news, and who said
         what, one fact a line (each cut at two lines),
-        then its items (RAD-11c): open it; each of its sessions in one line (→ go there, ↻ resume it; "Hand over" at the
+        then its items (RAD-11c): open it; each of its sessions in one line (→ go there, ↻ resume it, a closed one
+        ending with when it last worked, outside its cut name, so sessions of one name differ (#355); "Hand over" at the
         line's end), and when a live one works on it, only the live ones, the closed ones that worked on it before
         folded under "Earlier sessions (N)", which a click unfolds in place (#315); a new session; snooze in one line as on a card (CARD-15) and seen; and "Not right…", which holds
         the rules for items like it and "Why is it here?". The key opens the object; the title is no link. A faded row (done, seen) is the same,
