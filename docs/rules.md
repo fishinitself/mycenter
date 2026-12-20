@@ -1193,20 +1193,22 @@ CARD-28. The map shows a focus: one node and its links, and nothing else. A sess
          together on one side; each other session beyond them, level with its objects; no two boxes overlap, and the
          same focus gives the same flower. When the focus changes, the nodes in both glide to their new places and the
          view fits the new focus. The user puts a node in focus by its ◎, the "focus" item of its menu or the navigator
-         (CARD-31); above the map the trail of the earlier focuses leads back to any of them. A click on a node still
+         (CARD-31), which also leads back to an earlier one (no trail above the map, #383). A click on a node still
          goes to the session (CARD-14). With nothing in focus it is the session of the terminal's current tab, else the
          last focus, else the first session that waits for the user.
 CARD-28a. **The list, when the flower does not fit** (#343). A flower is wide and low; in a pane of another shape it was
          drawn small enough to be unreadable. So the focus is also laid out as a list: the node in focus at the top,
          its objects (a task's: its sessions) in a column under it, each on a line down the list's left edge, and each
          other session in a column to their right, level with its objects; no two boxes overlap, and the same focus
-         gives the same list. Of the two, the map takes the one that shows the nodes bigger in its pane (never above
+         gives the same list. In the list an object stays on one line as wide as the pane allows (the room left of the
+         other sessions' column, taken when the focus is laid out), two lines only when it does not fit (#383). Of the
+         two, the map takes the one that shows the nodes bigger in its pane (never above
          life size), the flower when they are close; it chooses when it lays the focus out (CARD-22), not as the pane
          is resized.
 CARD-29. A node shows its state without moving: a done task is dimmed; a session that waits for the
          user is marked, on the map and in the navigator, by a soft pulse (none with "reduce motion").
 CARD-30. The focus follows the session of the terminal's current tab, at once, also when the terminal is not the front
-         window: the map on a second screen follows the work. It is a mode: "Follows the terminal" in the map's bar
+         window: the map on a second screen follows the work. It is a mode: an icon among the map's controls (zoom, fit; #383)
          turns it off, and the focus is pinned (it changes only by the user's hand) until it is turned on again (#96). It follows only where the board knows the tab (iTerm2); a current tab with no
          Claude session keeps the focus; a change waits while a menu is open. A node the user puts in focus holds
          until the terminal's tab changes. When the session in focus is gone, the focus is chosen again as CARD-28
@@ -1216,7 +1218,6 @@ CARD-31. The navigator is a strip at the top of the map with a small tile for ea
          sessions that share objects with the focus are lit, so what the current work touches is seen at once. A click
          on a tile puts its session in focus; it does not go to the session. The strip's height depends only on the
          number of sessions, and is three rows at most: more scroll inside it, the tile in focus kept in view (#372).
-         The trail of earlier focuses above the map is one line: its earlier steps are cut before the current one.
 CARD-32. The legend in the map's corner names the kinds of line. As in Grafana: a click on a kind shows only its lines
          (and the objects and sessions left with no line to the focus are hidden), a click on the only kind shown shows
          all again; with ⌘ or Ctrl a click adds the kind to those shown or takes it away. The choice is remembered in

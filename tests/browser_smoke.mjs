@@ -541,13 +541,31 @@ try {
       mapSetFocus("s:n13"); draw("nt0");
       await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
       const nav = box.querySelector(".map-nav"), n = nav.getBoundingClientRect(), f = nav.querySelector(".nv.focus").getBoundingClientRect();
-      const tops = new Set([...box.querySelectorAll(".map-trail .map-crumb")].map(c => Math.round(c.getBoundingClientRect().top)));
-      return [n.height <= 104, nav.scrollHeight > nav.clientHeight, f.top >= n.top - 1 && f.bottom <= n.bottom + 1, box.querySelectorAll(".map-trail .map-crumb").length > 1, tops.size].join();
+      // #383: no trail above the map; the pin is an icon among the map's controls
+      const pin = box.querySelector(".map-zoom .map-follow");
+      return [n.height <= 104, nav.scrollHeight > nav.clientHeight, f.top >= n.top - 1 && f.bottom <= n.bottom + 1, !box.querySelector(".map-bar, .map-trail"), !!pin && !!pin.querySelector("svg") && !pin.textContent.trim()].join();
     } finally {
       refresh = r0; FRONT = front; box.remove(); MAPV.root = null; MAPV.nodes.clear(); MAPV.shown = {}; MAP.key = null; MAP.pos = null;
       Object.assign(MAPF, {key: null, hist: [], tty: undefined, view: null});
     } })()`, "the map's navigator, narrow");
-  if (narrow !== "true,true,true,true,1") errors.push("the map's navigator and trail in a narrow pane (CARD-31, #372): " + narrow);
+  if (narrow !== "true,true,true,true,true") errors.push("the map's navigator in a narrow pane, no trail, the pin among the controls (CARD-30, CARD-31, #372, #383): " + narrow);
+  // CARD-28a (#383): in a wide pane the list keeps each object on one line, as wide as the pane allows
+  const wide = await ev(`(async () => {
+    const long = i => "A rather long title of task number " + i + " that does not fit in four hundred pixels at all";
+    const ss = [{entry: {id: "w0", title: "Wide", color: "blue"}, tty: "wt0", lane: "done", label: {text: "x"},
+      tree: {roots: Array.from({length: 8}, (_, i) => ({kind: "task", ref: "WID-" + i, role: "own", key: "WID-" + i, title: long(i), children: []})), groups: {owned: [], mention: [], hidden: []}}}];
+    const front = FRONT, r0 = refresh, box = document.createElement("div"); box.style.cssText = "position: fixed; top: 0; left: 0; width: 800px"; document.body.append(box);  // a tall pane, as in #383
+    try {
+      refresh = () => Promise.resolve(); FRONT = {tty: "wt0"};
+      const r = mapView(ss); box.append(r); mapApply(); mapView(ss); mapApply();  // the second, as the page does: the pane now has its width
+      await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+      const hs = [...MAPV.nodes].filter(([k]) => k.startsWith("o:")).map(([, n]) => n.el.style.height);
+      return [MAP.kind, hs.length, [...new Set(hs)].join("/")].join();
+    } finally {
+      refresh = r0; FRONT = front; box.remove(); MAPV.root = null; MAPV.nodes.clear(); MAPV.shown = {}; MAP.key = null; MAP.pos = null; MAP.smax = 0;
+      Object.assign(MAPF, {key: null, hist: [], tty: undefined, view: null});
+    } })()`, "the map's list in a wide pane");
+  if (wide !== "stack,8,26px") errors.push("the map's list in a wide pane: objects on one line (CARD-28a, #383): " + wide);
   // CARD-16: one button folds every open card (a fold inside a card stays as it was); it shows while a card is open
   const folded = await ev(`(() => {
     const was = new Set(OPEN), r0 = refresh; refresh = () => Promise.resolve(); refresh.local = false;

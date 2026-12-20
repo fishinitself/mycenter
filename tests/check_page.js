@@ -320,9 +320,9 @@ const fail = msg => { console.error(msg); process.exit(1); };
   const mapJs = fs.readFileSync(path.join(STATIC, "js", "map.js"), "utf8");
   const fn = name => { const i = mapJs.indexOf("function " + name + "("); let d = 0, j = mapJs.indexOf("{", i);
     for (; j < mapJs.length; j++) { if (mapJs[j] === "{") d++; else if (mapJs[j] === "}" && --d === 0) break; } return mapJs.slice(i, j + 1); };
-  const {mapModel, mapFocusModel, mapFilter, mapPorts, mapTrail} = new Function("function mapBox(k) { return k.startsWith('s:') ? {w: 290, h: 44} : {w: 300, h: 26}; }" +
+  const {mapModel, mapFocusModel, mapFilter, mapPorts} = new Function("function mapBox(k) { return k.startsWith('s:') ? {w: 290, h: 44} : {w: 300, h: 26}; }" +
     mapJs.slice(mapJs.indexOf("const MAP_KINDS"), mapJs.indexOf("MAP_HIDE = new Set([...MAP_HIDE]")) +
-    ["mapModel", "mapFocusModel", "mapFilter", "mapPorts", "mapTrail"].map(fn).join("\n") + "; return {mapModel, mapFocusModel, mapFilter, mapPorts, mapTrail};")();
+    ["mapModel", "mapFocusModel", "mapFilter", "mapPorts"].map(fn).join("\n") + "; return {mapModel, mapFocusModel, mapFilter, mapPorts};")();
   const node = (ref, role) => ({kind: "task", ref, role, children: []});
   const sess = (id, roots, mention, owned) => ({entry: {id}, tree: {roots, groups: {owned: owned || [], mention, hidden: []}}});
   const ss = [sess("a", [node("ABC-1", "own")], [node("ABC-2", "mention")], [node("ABC-3", "owned")]),
@@ -341,13 +341,12 @@ const fail = msg => { console.error(msg); process.exit(1); };
   const pt = mapPorts(ends, P), at = pt.slice(0, 3).map(x => x.da);
   if (!(at[1] < at[2] && at[2] < at[0]) || Math.max(...at.map(Math.abs)) > 22) fail("mapPorts (CARD-21): " + JSON.stringify(pt));
   if (pt[3].da !== 0) fail("mapPorts (CARD-21): a lone line is moved " + JSON.stringify(pt[3]));
-  // the trail names each focus by its name, never by its id, also a focus from before the page was loaded
+  // a focus is named by its name, never by its id
   const {mapName} = new Function(fn("mapName") + "; return {mapName};")();
   const every = mapModel(ss), named = ["s:a", "o:ABC-1", "s:zz"].map(k => mapName(k, [{...ss[0], name: "Alpha"}, ...ss.slice(1)], every));
   if (JSON.stringify(named) !== JSON.stringify(["Alpha", "ABC-1", ""])) fail("mapName (CARD-28): " + JSON.stringify(named));
-  if (!mapJs.includes("for (const k of MAPF.hist) MAPF.names[k] = mapName(") || mapJs.includes("x.k.slice(2)")) fail("CARD-28: the trail can show a bare id");
-  const tr = mapTrail(["s:a", "s:b", "s:c", "s:d", "s:e", "s:f"], "s:g", 4);
-  if (JSON.stringify(tr) !== JSON.stringify([{k: "s:c", i: 2}, {k: "s:d", i: 3}, {k: "s:e", i: 4}, {k: "s:f", i: 5}, {k: "s:g", cur: true}])) fail("mapTrail (CARD-28): " + JSON.stringify(tr));
+  // CARD-31 (#383): no trail of earlier focuses above the map: the navigator leads to any session; the pin is among the controls
+  if (/map-trail|map-crumb|mapBackTo|"map-bar"/.test(mapJs) || !/class: "map-ov map-zoom"\}, el\("span", \{class: "map-fol"\}\)/.test(mapJs)) fail("CARD-30, CARD-31 (#383): a trail above the map, or the pin not among its controls");
   const wheel = mapJs.slice(mapJs.indexOf('vp.addEventListener("wheel"'), mapJs.indexOf('vp.addEventListener("dragstart"'));
   if (!/if \(!ev\.ctrlKey && !ev\.metaKey\) return;\s*ev\.preventDefault\(\)/.test(wheel)) fail("CARD-26: the wheel does not scroll the page");
   // the map takes the screen below its top, at least 360 px
@@ -375,6 +374,9 @@ const fail = msg => { console.error(msg); process.exit(1); };
   // two balanced lines: about half the text each, never narrower than the key, never wider than the limit
   if (mapNodeSize("o", ["◆ ABC-1", "y".repeat(200)], measure).w !== 400 || mapNodeSize("o", ["k".repeat(40), "y".repeat(10)], measure).w !== 7 * 40 + 30 + 16)
     fail("mapNodeSize (CARD-28): two lines " + JSON.stringify([mapNodeSize("o", ["◆ ABC-1", "y".repeat(200)], measure), mapNodeSize("o", ["k".repeat(60), "y".repeat(10)], measure)]));
+  // CARD-28a (#383): in the list an object stays on one line as wide as the pane allows
+  if (JSON.stringify(mapNodeSize("o", ["◆ ABC-1", "y".repeat(60)], measure, 800)) !== JSON.stringify({w: 7 * 7 + 30 + 6 + 7 * 60 + 16, h: 26})
+      || mapNodeSize("o", ["◆ ABC-1", "y".repeat(60)], measure).h !== 44) fail("mapNodeSize (CARD-28a, #383): the pane's width " + JSON.stringify(mapNodeSize("o", ["◆ ABC-1", "y".repeat(60)], measure, 800)));
   if (mapNodeSize("o", ["◆ ABC-1", ""], measure).w !== 110 || mapNodeSize("s", ["a", "b"], measure).w !== 200 || mapNodeSize("s", ["n".repeat(30), "s"], measure).w !== 246)
     fail("mapNodeSize (CARD-28): the least and a session's");
   const node = (ref, role) => ({kind: "task", ref, role, children: []});
@@ -386,8 +388,8 @@ const fail = msg => { console.error(msg); process.exit(1); };
   if (over.length) fail("mapRadial (CARD-28): wide boxes overlap " + over);
   const cx = p["s:a"].x + box("s:a").w / 2;
   if (ks.some(k => k !== "s:a" && p[k].x < cx && p[k].x + box(k).w > cx)) fail("mapRadial (CARD-28): a wide box crosses the middle");
-  if (!mapJs.includes("mapRadial(m, center, mapBox)") || !mapJs.includes('n.el.style.width = mapBox(k).w + "px"') || !mapJs.includes("MAP_SIZE.set(")) fail("CARD-28: the map does not use the sizes");
-  if (!/MAP_SIZE\.set\("o:" \+ o\.ref, \{w: mapTrueWidth\(/.test(mapJs)) fail("CARD-28: a node is not as wide as its text really is");
+  if (!mapJs.includes("mapRadial(m, center, boxIn(R))") || !mapJs.includes('n.el.style.width = mapBox(k).w + "px"') || !mapJs.includes("MAP_SIZE.set(")) fail("CARD-28: the map does not use the sizes");
+  if (!/return \["o:" \+ o\.ref, \{w: mapTrueWidth\(/.test(mapJs)) fail("CARD-28: a node is not as wide as its text really is");
   if (!/\.mo-t \{[^}]*text-wrap: balance/.test(fs.readFileSync(path.join(STATIC, "css", "board.css"), "utf8"))) fail("CARD-28: two lines are not balanced");
 }
 // CARD-14, RAD-11g: a click goes to the session (a card's, a radar row's), the menu is a right click or ⋯; no double
