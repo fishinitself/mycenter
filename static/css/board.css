@@ -888,7 +888,6 @@ textarea.sjson { min-height: 50vh; font: 12px/1.4 ui-monospace, Menlo, monospace
 
 /* views of the sessions (header switch): big cards, small cards, a list; the "Radar" column can be hidden */
 .viewsw { display: inline-flex; gap: 1px; flex: none; }
-header > #bCheck { margin-left: auto; }  /* the views went to the sessions' title row (PANE-7): the header's buttons keep to the right */
 .viewsw.compact button:not(.on) { display: none; }  /* PANE-7: a narrow sessions column: the view in use, its menu the rest */ .viewsw button { background: none; border-color: transparent; color: var(--muted); padding: 5px 7px; }
 .viewsw button:hover { background: var(--chip); color: var(--fg); }
 /* PANE-8: − / + of the mosaic's size and the list's density, beside the kinds; off where they mean nothing */
@@ -1163,30 +1162,67 @@ a.rs-title:hover { text-decoration: underline; }
 .colinbox.sized { height: calc(100vh - var(--hdr, 90px) - 16px); }
 .pane.sized > .ibscroll, .pane.fill > .ibscroll { flex: 1 1 auto; max-height: none; min-height: 0; }
 :root.row-drag, :root.row-drag * { cursor: row-resize !important; user-select: none !important; }
-/* REC-3: the recaps look as the session cards do: no box around them, each a card of its own (its fill, frame, shadow,
-   corners, the session's color on its left; blurred behind in Aurora and Dawn); under the mouse its frame takes the
-   cards' hover color. The pane's scroll keeps room for the current tab's frame, drawn outside the recap as on a card */
-:root .p-recaps > .rcscroll.ibscroll { background: transparent; backdrop-filter: none; box-shadow: none; border: 0; border-radius: 0; padding: 8px 8px; }
-.rc { padding: 0; }
-.rc-item { position: relative; background: var(--card); box-shadow: var(--shadow); border: 1px solid var(--line); border-left: 5px solid var(--line); border-radius: 8px;
-  padding: 8px 10px; margin: 0 0 10px; cursor: pointer; font-size: 12.5px; line-height: 1.35; }
-.rc-item:hover { border-color: color-mix(in srgb, var(--busy) 55%, var(--line)); }
-:root[data-theme="aurora"] .rc-item, :root[data-theme="dawn"] .rc-item { backdrop-filter: blur(12px); }
-.rc-item.gone { opacity: .6; }
-/* REC-8: the recap of the terminal's current tab, framed as its card; while the terminal is in front the other recaps
-   fade and the page shows through them, as the other cards do (back to normal under the mouse) */
-.rc-item.front { outline: 4px solid var(--busy); outline-offset: 2px; box-shadow: 0 0 18px color-mix(in srgb, var(--busy) 45%, transparent); }
-.rc-item.front.bg { outline: 3px solid color-mix(in srgb, var(--busy) 70%, transparent); box-shadow: var(--shadow); }
-#lRecaps > .rc-item { transition: opacity .2s, filter .2s; }
-#lRecaps:has(> .rc-item.front:not(.bg)) > .rc-item:not(.front):not(:hover) { opacity: .5; filter: saturate(.6); }
-.rc-top { display: flex; gap: 8px; align-items: baseline; }
+/* REC-3, REC-8..10: a single surface for the feed, also used in the drawer. */
+#bRecaps { margin-left: auto; display: inline-flex; gap: 6px; align-items: center; font-size: 13px; font-weight: 600; }
+#bRecaps[aria-expanded=true] { background: var(--chip); color: var(--fg); }
+#rcBadge { color: var(--busy); background: color-mix(in srgb, var(--busy) 13%, transparent); border-radius: 12px; padding: 1px 6px; }
+#rcBadge[hidden] { display: none; }
+:root[data-theme="poster"] #rcBadge { background: var(--fg); color: var(--ink); }
+@media (max-width: 480px) {
+  header > button, header #bRecaps { padding-inline: 5px; }
+  #bRecaps svg { display: none; }
+  header h1 { font-size: 14px; }
+}
+#rcDrawer { position: fixed; top: min(calc(var(--hdr, 90px) + 8px), 30vh); right: 12px; bottom: 12px;
+  width: min(410px, calc(100vw - 24px)); background: var(--bg); color: var(--fg); border: 1px solid var(--line);
+  padding: 10px 12px 12px; border-radius: 14px; box-shadow: 0 12px 48px #0004, var(--shadow); z-index: 8; }
+#rcDrawer > #rcPane { display: flex; flex-direction: column; height: 100%; }
+#rcDrawer .pane-grip { cursor: default; }
+#rcDrawer .rcscroll { flex: 1; margin-top: 6px; }
+#rcPane .ibhead { align-items: center; gap: 4px; min-height: 32px; }
+#rcPane h2 { margin: 0 auto 0 2px; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+#rcClose, #rcPin { display: inline-grid; place-items: center; padding: 3px; width: 28px; height: 28px; flex: none; }
+#rcClose { font-size: 20px; line-height: 1; }
+#rcPin[aria-pressed=true] { color: var(--busy); background: var(--chip); }
+#rcPin[aria-pressed=true] svg { fill: currentColor; }
+.rc-tools { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; margin-top: 6px; }
+#rcPane .rc-tools button, #rcPane .rc-actions button, #rcPane .rc-more {
+  background: transparent; color: var(--muted); box-shadow: none; border: 0; text-transform: none;
+  letter-spacing: normal; font: inherit; transform: none; }
+#rcPane .rc-tools button, #rcPane .rc-actions button { padding: 4px 7px; font-size: 12px; border-radius: 6px; }
+#rcPane .rc-tools button[aria-pressed=true], #rcPane .rc-tools button:hover, #rcPane .rc-actions button:hover {
+  background: var(--chip); color: var(--fg); }
+#rcPane .rc-tools button[aria-pressed=true] { font-weight: 600; }
+#rcRead { margin-left: auto; }
+#rcRead:disabled { opacity: .58; }
+#rcPane .rcscroll { padding: 0; }
+.rc-item { position: relative; font-size: 13px; line-height: 1.4; overflow-wrap: anywhere; }
+.rc-item + .rc-item { border-top: 1px solid var(--line); }
+#rcPane .rc-more { display: block; position: relative; width: 100%; text-align: left; padding: 11px 10px 11px 21px;
+  white-space: normal; border-radius: 0; color: var(--fg); }
+#rcPane .rc-more:focus-visible { outline: 2px solid var(--busy); outline-offset: -2px; }
+.rc-item:is(:hover, .open, .rc-peer), #lSess .card.rc-peer { background: color-mix(in srgb, var(--busy) 10%, var(--card)); }
+#lSess .card.rc-peer { outline: 2px solid var(--busy); }
+.rc-item[data-unread=true] .rc-more::before { content: ""; position: absolute; width: 7px; height: 7px;
+  top: 17px; left: 8px; border-radius: 50%; background: var(--busy); }
+.rc-item.front { box-shadow: inset 3px 0 var(--busy); }
+.rc-item.front.bg { box-shadow: inset 2px 0 color-mix(in srgb, var(--busy) 70%, transparent); }
+#lRecaps:has(> .rc-item.front:not(.bg)) > .rc-item:not(.front, .rc-peer, :hover, :focus-within) { opacity: .75; }
+.rc-top { display: flex; gap: 6px; align-items: baseline; }
 .rc-name { font-weight: 600; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; }
-.rc-age { color: var(--muted); font-size: 11.5px; flex: none; }
-.rc-more { flex: none; font-size: 11px; padding: 0 5px; line-height: 16px; border-radius: 8px; }
-.rc-l { color: var(--fg); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }  /* REC-1: one line each, cut with …; the whole in its tip */
-/* #95: what is next in two lines; an open entry has its lines whole */
-.rc-l.rcNext, .recap .rcp-l.rcNext { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
-.rc-item.open .rc-l { white-space: normal; display: block; -webkit-line-clamp: unset; }
+.rc-age, .rc-top .chev { color: var(--muted); font-size: 12px; flex: none; }
+.rc-top .chev { align-self: center; }
+.rc-l { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.rc-more .rc-l { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; white-space: normal; margin-top: 3px; }
+.rc-more .rcNext { color: var(--muted); }
+.rc-more .rc-ask { color: var(--me); font-weight: 600; border-left: 2px solid currentColor; padding-left: 6px; }
+.rc-item.open :is(.rc-l, .rc-name) { white-space: normal; display: block; -webkit-line-clamp: unset; }
+.rc-actions, .rc-history, .rc-earlier { margin: 0 10px 0 21px; font-size: 12px; color: var(--muted); }
+.rc-actions { display: flex; align-items: center; gap: 6px; padding-bottom: 8px; }
+.rc-actions span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; margin-right: auto; }
+#rcPane .rc-actions button { color: var(--busy); flex: none; }
+.rc-earlier { padding-bottom: 10px; }
+.recap .rcp-l.rcNext { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
 /* #95: a narrow card: the state under the name, so neither cuts the other */
 #lSess > .card:not(.v-list) { container-type: inline-size; }
 @container (max-width: 360px) {

@@ -114,7 +114,7 @@ def prompt(batch, lang):
             "Keep the subject across choices and confirmations. Replace it when the user changes topics. "
             "Never use attachment headers or a short answer as the subject. "
             "\"done\" — what the session did since its last recap (lately, when it has none), work it is still at too, "
-            "as begun, not as done; when nothing at all was done since, the last recap's done, word for word; \"next\" — what is left, or what the session waits for from the user. Each line "
+            "as begun, not as done; when nothing at all was done since, the last recap's done, word for word; \"next\" — a concrete pending step or question, empty when nothing is pending. Each line "
             "at most 15 words, plain words, no lists. And \"waits\": whom the session waits for now — \"user\" when it asks the "
             "user something or waits for their decision, answer or OK; \"other\" when it waits for something else (tests, a "
             "build, a reviewer or another person, an agent, a release); \"none\" when its work is done and nothing is pending. "
@@ -152,6 +152,10 @@ def _add(entry):
     if i is not None and _same(_feed[i], entry):
         was = _feed.pop(i)
         entry["since"] = was.get("since") or was.get("at")
+        # A refreshed timestamp alone must not light the unread badge again.
+        if (entry.get("waits"), entry.get("task")) == (was.get("waits"), was.get("task")) and (
+                entry.get("waits") == "none" or entry.get("next") == was.get("next")):
+            entry["changed"] = was.get("changed") or was.get("at")
     _feed.append(entry)
 
 

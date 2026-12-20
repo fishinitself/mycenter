@@ -125,6 +125,20 @@ class Feed(unittest.TestCase):
         self.assertEqual((got[0]["done"], [y["done"] for y in got[0]["earlier"]]), ("feed", ["PR 407"]))  # its earlier step kept
         self.assertIn("Its last recap", recaps.prompt([({"first": "x", "text": "y"}, recaps._cache["a"])], "English"))
 
+    def test_change_stamp(self):
+        """REC-10: refreshes keep the read stamp, a new decision or result changes it."""
+        def step(at, done="Tests passed", waits="none", next_=""):
+            recaps._add({"sid": "x", "at": at, "done": done, "waits": waits, "next": next_})
+            entry = recaps._feed[-1]
+            return entry.get("changed", entry["at"])
+        self.assertEqual(step(1), 1)
+        self.assertEqual(step(2, "tests passed."), 1)
+        self.assertEqual(step(3, waits="user", next_="Publish?"), 3)
+        self.assertEqual(step(4, waits="user", next_="Publish?"), 3)
+        self.assertEqual(step(5, waits="user", next_="Merge?"), 5)
+        self.assertEqual(len(recaps._feed), 1)
+        self.assertEqual(step(6, "Merged"), 6)
+
     def test_one_step_once(self):
         """REC-4: a recap that says the same was done is not a new step; all the steps kept are shown."""
         def say(done, next_="n"):

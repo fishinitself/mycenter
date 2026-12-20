@@ -877,9 +877,7 @@ function renderInbox() {
   refocus(); keepMenu();
 }
 
-// REC-3, REC-4: the sessions feed, its own pane under the Radar: one entry per session, its newest recap (when, which
-// session, its task, what was done, what is next), newest on top; "+N" opens its earlier steps. A click goes to the
-// session (a closed one is resumed), as a click on its card does (CARD-14)
+// REC-3, REC-4: open history in place. Navigation and resume are separate actions.
 const RC_OPEN = new Set();
 const RC_DAYS = new Set();  // what was opened or folded by hand in an entry's steps: "<sid>|<the day's start>" and "…|more"
 const RC_FEW = 8;
@@ -904,37 +902,141 @@ function recapSteps(x, hm, now, redraw) {
       open && !few && !i && rest > 0 ? fold(key + "|more", all, (all ? "−" : "+") + rest) : null].filter(Boolean);
   }));
 }
+// REC-9: the same pane moves between a drawer and its saved position in the layout.
+let RC_DRAWER = false, RC_UNREAD = false;
+let RC_READ = null;
+try {
+  RC_DRAWER = localStorage.getItem("mc.rcDrawer") === "1" &&
+    document.documentElement.dataset.off?.split(" ").includes("recaps");
+  const saved = localStorage.getItem("mc.rcRead");
+  if (saved) RC_READ = new Map(JSON.parse(saved));
+} catch (_) {}
+function rememberDrawer(open) {
+  RC_DRAWER = open;
+  try { localStorage.setItem("mc.rcDrawer", open ? "1" : "0"); } catch (_) {}
+}
+function syncRecapControls() {
+  const pinned = !panesOff().includes("recaps");
+  const visible = RC_DRAWER || (pinned && !document.documentElement.classList.contains("rc-empty"));
+  $("bRecaps").setAttribute("aria-expanded", String(visible));
+  $("rcPin").setAttribute("aria-pressed", String(pinned));
+  $("rcPin").title = t(pinned ? "rcUnpin" : "rcPin");
+  $("rcPin").setAttribute("aria-label", $("rcPin").title);
+  $("rcClose").setAttribute("aria-label", t("close"));
+}
+function recapMode(mode, focus = true) {
+  const off = panesOff(), pinned = !off.includes("recaps");
+  if (mode === "pin" && !pinned) setPanes(off.filter(p => p !== "recaps"));
+  if (mode !== "pin" && pinned && !setPanes([...off, "recaps"])) return toast(t("panesLast"));
+  rememberDrawer(mode === "drawer");
+  applyLayout();
+  if (focus) $(mode === "hide" ? "bRecaps" : "rcPin").focus({preventScroll: true});
+}
+$("bRecaps").onclick = () => recapMode($("bRecaps").getAttribute("aria-expanded") === "true" ? "hide" : "drawer");
+$("rcPin").onclick = () => recapMode(panesOff().includes("recaps") ? "pin" : "drawer");
+$("rcClose").onclick = () => recapMode("hide");
+addEventListener("keydown", e => {
+  if (RC_DRAWER && e.key === "Escape" && !e.defaultPrevented && !document.querySelector("dialog[open]")) {
+    e.preventDefault(); e.stopImmediatePropagation(); recapMode("hide");
+  }
+}, true);
+addEventListener("pointerdown", e => {
+  if (RC_DRAWER && !e.target.closest("#rcDrawer, #bRecaps, dialog, .chip-menu")) recapMode("hide", false);
+});
+
+// REC-10: keep only session identifiers and change timestamps in this browser.
+const recapStamp = x => x.changed || x.at;
+function readRecaps(items, all) {
+  const ids = new Set(all.map(x => x.sid));
+  if (!RC_READ) RC_READ = new Map();
+  for (const sid of RC_READ.keys()) if (!ids.has(sid)) RC_READ.delete(sid);
+  for (const x of items) RC_READ.set(x.sid, recapStamp(x));
+  try { localStorage.setItem("mc.rcRead", JSON.stringify([...RC_READ])); } catch (_) {}
+}
+addEventListener("storage", e => {
+  if (e.key !== "mc.rcRead" || !e.newValue) return;
+  try { RC_READ = new Map(JSON.parse(e.newValue)); } catch (_) { return; }
+  $("lRecaps").dataset.sig = "";
+});
 function renderRecaps(all, live) {
-  const box = $("lRecaps"), w = qWords();
-  const byId = new Map(live.map(s => [s.entry.id, s])), now = Date.now() / 1000;
-  // REC-1: a search narrows the feed as it narrows the cards: a live session's recap when its card is found, a closed
-  // one's when its words are
+  const box = $("lRecaps"), w = qWords(), now = Date.now() / 1000;
+  const byId = new Map(live.map(s => [s.entry.id, s]));
+  if (!RC_READ) readRecaps(all, all);
+  const unread = x => (RC_READ.get(x.sid) || 0) < recapStamp(x);
+  const count = all.filter(unread).length;
   const said = x => qHit([x.name, x.task, x.done, x.next, ...(x.earlier || []).map(y => y.done)].join(" "));
-  const items = w.length ? all.filter(x => { const s = byId.get(x.sid); return (s && sessHit(s)) || said(x); }) : all;
-  // REC-8: the recap of the terminal's current tab's session is marked as its card is (CARD-30's tab)
-  const front = (live.find(s => s.tty && s.tty === FRONT.tty) || {entry: {}}).entry.id, mark = FRONT.front ? " front" : " front bg";
-  const sig = LANG + w.join(" ") + JSON.stringify(items.map(x => [x.sid, x.at, x.live, RC_OPEN.has(x.sid)])) + Math.floor(Date.now() / 60000) + "|" + front + mark;
-  const redraw = () => { box.dataset.sig = ""; renderRecaps(all, live); };
-  if (box.dataset.sig === sig) return;  // drawn again only when it changed: a node taken out under a press loses the click
+  const matches = w.length ? all.filter(x => (byId.has(x.sid) && sessHit(byId.get(x.sid))) || said(x)) : all;
+  // Keep the row being read in place until the reader folds it.
+  const items = matches.filter(x => !RC_UNREAD || unread(x) || RC_OPEN.has(x.sid))
+    .sort((a, b) => recapStamp(b) - recapStamp(a));
+  const front = live.find(s => s.tty && s.tty === FRONT.tty)?.entry.id, mark = FRONT.front ? " front" : " front bg";
+  const active = x => {
+    const s = byId.get(x.sid);
+    return !!s && s.lane !== "busy" && !s.label?.snoozed &&
+      Math.max(tsSec(s.entry.last_text_ts) || 0, tsSec(s.entry.last_prompt_ts) || 0) <= x.at + 1;
+  };
+  const sig = JSON.stringify([LANG, w, count, RC_UNREAD, all.length, front, mark, Math.floor(now / 60),
+    items.map(x => [x.sid, x.at, x.live, byId.get(x.sid)?.name, unread(x), active(x), RC_OPEN.has(x.sid)])]);
+  if (box.dataset.sig === sig) return;
   box.dataset.sig = sig;
-  const empty = !all.length;  // no recaps at all: their pane takes no room (PANE-6: the handles around it go too)
-  if (document.documentElement.classList.contains("rc-empty") !== empty) { document.documentElement.classList.toggle("rc-empty", empty); applyLayout(); }
+  const redraw = () => { box.dataset.sig = ""; renderRecaps(all, live); };
+  const empty = !all.length;
+  if (document.documentElement.classList.contains("rc-empty") !== empty) {
+    document.documentElement.classList.toggle("rc-empty", empty); applyLayout();
+  }
+  syncRecapControls();
+  $("rcBadge").textContent = count;
+  $("rcBadge").hidden = !count;
+  $("bRecaps").title = t("rcCount", count);
   $("nRecaps").textContent = items.length;
-  if (!items.length) return box.replaceChildren(...(all.length ? [el("div", {class: "empty", text: t("nothingFound")})] : []));
+  $("rcRead").disabled = !count;
+  $("rcRead").onclick = () => { readRecaps(all, all); RC_OPEN.clear(); redraw(); };
+  for (const id of ["rcAll", "rcUnread"]) {
+    const only = id === "rcUnread";
+    $(id).setAttribute("aria-pressed", String(only === RC_UNREAD));
+    $(id).onclick = () => { RC_UNREAD = only; RC_OPEN.clear(); redraw(); };
+  }
+  if (!items.length) return box.replaceChildren(el("div", {class: "empty", text: t(empty ? "rcEmpty" : matches.length ? "rcCaught" : "nothingFound")}));
   const hm = at => new Date(at * 1000).toLocaleTimeString(LANG, {hour: "2-digit", minute: "2-digit"});
-  const line = (k, v) => v ? el("div", {class: "rc-l " + k, title: t(k) + " " + v}, recapMark(k), v) : null;
-  const refocus = holdFocus();  // RAD-11h
+  const refocus = holdFocus();
   box.replaceChildren(...items.map(x => {
-    const s = byId.get(x.sid), color = s && s.entry.color ? COLORS[s.entry.color] || "var(--line)" : "var(--line)", open = RC_OPEN.has(x.sid);
-    const go = ev => { if (ev.target.closest("a, button") || String(getSelection())) return; s ? goTo(s) : openSession({sid: x.sid, live: false, name: x.name}); };
-    // #95: it opens here (its lines whole, its earlier steps); a click elsewhere on it still goes to the session
-    const n = (x.earlier || []).length;
-    const more = el("button", {class: "icon rc-more", text: (open ? "−" : "+") + (n || ""), title: t(n ? "rcMoreTip" : "rcOpenTip"),
-      onclick: ev => { ev.stopPropagation(); if (open) RC_OPEN.delete(x.sid); else RC_OPEN.add(x.sid); renderRecaps(all, live); }});
-    return el("div", {class: "rc-item" + (open ? " open" : "") + (x.live ? "" : " gone") + (x.sid === front ? mark : ""), "data-sid": x.sid, "data-mk": "rc:" + x.sid, style: "border-left-color:" + color, onclick: go},
-      el("div", {class: "rc-top"}, el("span", {class: "rc-name", text: (s && s.name) || x.name || x.sid.slice(0, 8)}), more, el("span", {class: "rc-age", text: ago(now - x.at)})),
-      line("rcTask", x.task), line("rcDone", x.done), line("rcNext", x.next),
+    const s = byId.get(x.sid), open = RC_OPEN.has(x.sid), n = x.earlier?.length || 0;
+    const name = s?.name || x.name || x.sid.slice(0, 8), title = x.task?.trim() || name;
+    const next = x.waits !== "none" && x.next && x.next !== x.done && x.next !== title && active(x) ? x.next : "";
+    const ask = next && x.waits === "user";
+    const toggle = () => {
+      if (open) RC_OPEN.delete(x.sid);
+      else { RC_OPEN.add(x.sid); readRecaps([x], all); }
+      redraw();
+      if (open && RC_UNREAD && !unread(x)) $("rcUnread").focus({preventScroll: true});
+    };
+    const go = () => {
+      if (RC_DRAWER) recapMode("hide");
+      if (s) goTo(s);
+      else openSession({sid: x.sid, live: false, name: x.name});
+    };
+    const more = el("button", {class: "rc-more", "aria-expanded": String(open), onclick: toggle, title: title},
+      el("span", {class: "rc-top"}, el("span", {class: "rc-name rcTask", text: title}),
+        el("span", {class: "rc-age", text: ago(now - recapStamp(x))}), el("span", {class: "chev" + (open ? " down" : "")})),
+      x.done && x.done !== title ? el("span", {class: "rc-l rcDone", text: x.done}) : null,
+      next ? el("span", {class: "rc-l rcNext" + (ask ? " rc-ask" : ""), text: (ask ? "" : "→ ") + next}) : null);
+    return el("div", {class: "rc-item" + (open ? " open" : "") + (x.live ? "" : " gone") + (x.sid === front ? mark : ""),
+      "data-sid": x.sid, "data-mk": "rc:" + x.sid, "data-unread": String(unread(x))},
+      more, open ? el("div", {class: "rc-actions"}, el("span", {text: name, title: name}),
+        el("button", {text: t(s ? "goTo" : "resume"), onclick: go})) : null,
+      open && n ? el("div", {class: "rc-history", text: t("rcHistory", n)}) : null,
       open && n ? recapSteps(x, hm, now, redraw) : null);
   }));
   refocus();
+}
+
+// Mirror the hovered or focused session across the two lists without moving either scroll position.
+for (const [from, to] of [["lSess", "lRecaps"], ["lRecaps", "lSess"]]) {
+  const highlight = e => {
+    const row = e.target.closest("[data-sid]");
+    if (!row || row.contains(e.relatedTarget)) return;
+    const other = $(to).querySelector('[data-sid="' + CSS.escape(row.dataset.sid) + '"]');
+    other?.classList.toggle("rc-peer", e.type === "mouseover" || e.type === "focusin");
+  };
+  for (const event of ["mouseover", "mouseout", "focusin", "focusout"]) $(from).addEventListener(event, highlight);
 }

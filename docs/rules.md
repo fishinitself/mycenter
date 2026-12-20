@@ -1468,24 +1468,22 @@ RAD-17. What Claude tells the user about a source, in guided setup and after any
 
 ### Recaps
 
-REC-1. The Recaps pane (PANE-1; called the sessions feed before): what the sessions did: a recap of a session in three lines, written by
-       a cheap model (`radar.model`, haiku by default): the task (what the session works on), done (what it did
-       lately), next (what is left, or what it waits for from me), each after its mark and in one line, cut with … when
-       longer (the whole line in its tip), next in two (#95), in the pane and on the cards alike; "+" on an entry of the
-       pane opens it there, its lines whole (#95). On by default; `radar.recaps` false turns it off. The
-       search box narrows it as it narrows the cards: a live session's recap stays when its card is found, a closed
-       session's when its words match.
+REC-1. A recap records the session's current task, what changed and a concrete pending step or question
+       if any. The existing helper (haiku by default, radar.model) writes these together. The feature is on
+       by default. Setting radar.recaps to false disables generation. The board filter matches a live
+       session's card or the recap text, including earlier results. Card presentation follows REC-5.
 REC-2. A live session is recapped when its turn has ended and it has said something new (a new text or a new prompt)
        since its last recap, at most once in five minutes; but at once when its last recap said it waits for me (REC-6):
        I answered, and a recap asking for what is done must not stay on top. The model reads its first prompt, the end of its
        conversation (my prompts, its texts and, between them, what its tool calls did, in the words it gave them: no
        commands, no results) and its last recap: a session often works for long without a word. Several sessions go in one call, in the
        background; a failed call is tried again when the session next says something new.
-REC-3. The recaps are their own pane (PANE-1), with its title; the handles set its size (PANE-6). It is in time, newest on top, and keeps seven days: one entry per session, its newest
-       recap, with when, the session's name and color, and the three lines; each entry looks as a session card does (its
-       fill, frame, shadow and corners, the session's color on its left; under the mouse its frame takes the cards'
-       hover color), with no box around them. A click on an entry, anywhere on it (its opened
-       earlier steps too), goes to the session (CARD-14); one of a closed session resumes it.
+REC-3. **Change feed** (#360, #362). Show the last seven days, one row per session, newest change first.
+       Use the task as the heading and fall back to the session name. Show elapsed time on the right, the
+       result in at most two lines and a distinct pending step only while relevant. Reserve the attention
+       accent for a current user decision. Suppress stale requests after a new turn, snooze or closure.
+       Use the theme's text, surfaces and thin separators. Opening a row shows full text, session identity
+       and any history inline. Only the explicit Go to or Resume action navigates or resumes a session.
 REC-3a. **Enough entries for the seven days** (#323). The feed keeps at most 1000 entries, older ones first out: 300 covered
        about two days of a busy board, 1000 about a week. The days (REC-3) are the limit, the count only a guard.
 REC-5. A live session's card shows its newest recap on top, when it has one (each line with a flat mark of one color: a
@@ -1532,25 +1530,37 @@ REC-7a. "In work" means the session works: it is busy, or its part is done and n
        same row moves between the three as its session goes to work and back to waiting; to the top only as REC-7 says.
        In work was all three before (#315): a pull request whose author had to merge main stood "in work" while nobody
        worked on it.
-REC-4. A new recap of a session replaces its entry and takes it to the top: one session does not fill the feed. The
-       entry keeps its earlier steps (when, what was done): "+N" opens them, so how the work went is still there. Open,
+REC-4. A new recap replaces the session’s entry. Only a change (REC-10) moves it to the top. The
+       entry keeps earlier steps (time and result) under a labelled history count. Open,
        they are a time line: the times in a column of their own, each step one line cut with … (the whole in
        its tip). All the steps the feed keeps are there, a long history folded: up to eight steps are all shown, under
        their days; of more, the latest day's eight (its "+N" shows the rest of it), and each earlier day is one line with
        its count, which opens it. A recap that says the same was done as the session's last one
        is not a new step: it takes that one's place.
-REC-8. The Recaps pane follows the sessions: the entry of the session of the terminal's current tab is framed as its
-       card is (a lighter frame while the terminal is not in front), and while the terminal is in front the other
-       entries fade, as the other cards do: the page shows through them (back to normal under the mouse). No such session, nothing is marked.
+REC-8. Mark the terminal's current session with an inset accent, lighter in the background. Soften
+       other rows when the terminal is in front. Hover or keyboard focus highlights the matching row
+       in Sessions and Recaps in both directions. Keep scroll positions and the terminal selection.
+REC-9. **On-demand Recaps** (#361). New profiles start with the feed hidden. Keep saved pane choices.
+       The header opens a right-hand drawer without resizing Sessions. Escape, outside click or Close
+       dismisses it. Pin restores the resizable pane at its saved position. Unpin returns to the drawer.
+       Remember the mode across reloads. Keep summaries on expanded sessions and keep the existing
+       background schedule, including while hidden. No extra model requests. Support all themes and
+       the four interface languages on narrow and wide screens.
+REC-10. **Unread changes** (#361). Start from the first snapshot as read. Show a dot and count each
+        session with a newer change once. A repeated result with the same task and pending state keeps
+        its change time. A new decision counts even for the same result. Viewing the feed alone reads
+        nothing. Opening a row marks its change read. In Unread it stays until folded. All and Unread
+        filter the feed. Mark all as read covers the entire feed. Store only session IDs and timestamps
+        for read state in the browser. Closed sessions require an explicit Resume.
 
 ## Panes
 
 PANE-1. The page has four panes: Sessions, Your turn, Radar and Recaps. The Panes menu in the header shows or hides
-        each; one at least stays shown. The browser keeps the choice. At first all four are shown; a board whose right
+        each; one at least stays shown. The browser keeps the choice. Recaps starts hidden (REC-9); a board whose right
         column was hidden before keeps Your turn, Radar and Recaps hidden. The backslash key hides all but Sessions or
         brings them back. With the Radar hidden, the menu's button carries the Radar's count.
 PANE-2. At first Your turn and the Radar stand one under the other on the left (what waits for me), Sessions in the
-        middle (the work) and Recaps on the right (what was done). With Sessions hidden the
+        remaining space and, when pinned, Recaps on the right. With Sessions hidden the
         others stand side by side over the width (a narrow window keeps them one under another); with the right panes
         all hidden the sessions take the width. Every pane's title looks the same: the top ones on one line, each as far from its own box,
         and nearer its own box than the pane above it.
