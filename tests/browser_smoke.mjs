@@ -122,6 +122,10 @@ try {
       checks.push(labels("#findRows .find-group h2") === "Sessions|Tasks|Archive");
       checks.push(!$("findFilter"), !$("findTags").childElementCount, $("findMenu").hidden);
       // #353: a long list pages in the footer, not under the rows; the footer is whole; close and the filters line up
+      renderFind({items:Array(40).fill(answer), total:120}, undefined, "", "archived", 0);
+      const arrows = [...$("findPager").querySelectorAll("button")].map(b => b.disabled).join("/");  // #357: at the start only ‹ is off
+      FIND.scope = "archived"; $("findPager").querySelectorAll("button")[1].click(); await wait(60);
+      checks.push(arrows === "true/false", calls.at(-1).offset === 40);
       renderFind({items:Array(40).fill(answer), total:120}, undefined, "", "archived", 40);
       const pg = $("findPager"), r = n => n.getBoundingClientRect(), foot = r(document.querySelector(".find-foot")), dlg = r($("dFind"));
       checks.push(!$("findRows").querySelector(".find-nav"), pg.querySelectorAll("button").length === 2 && /41.80/.test(pg.textContent),
