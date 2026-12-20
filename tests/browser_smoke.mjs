@@ -320,6 +320,11 @@ try {
     const r = m.getBoundingClientRect(), after = n(); closeChipMenu(); b.remove();
     return [before, !!fold, after, r.top >= 0 && r.bottom <= innerHeight].join(); })()`, "many fixes");
   if (manyFix !== "3,true,25,true") errors.push("many failed builds in a menu (RAD-11c, #374): " + manyFix);
+  // PANE-11, AG-3 (#376): a closed Codex thread found by search can be resumed, as its agent says; without resume, not
+  const cxResume = await ev(`[findSession({scope: "archived", agent: "codex", sid: "cx1", caps: ["rename", "resume"]}, "").action,
+    findSession({scope: "archived", agent: "codex", sid: "cx2", caps: ["rename"]}, "").action, findSession({scope: "archived", agent: "claude", sid: "c1"}, "").action]
+    .map(b => b ? b.textContent : "-").join("|")`, "codex resume in search");
+  if (cxResume !== [await ev(`t("resume")`, "resume"), "-", await ev(`t("resume")`, "resume")].join("|")) errors.push("a closed Codex thread in search (PANE-11, AG-3, #376): " + cxResume);
   // #88: the keyboard: a row takes the focus and shows where it goes; Enter goes, ⌘+Enter hands over, Shift+F10 its menu
   const keys = await ev(`(async () => {
     const calls = [], os = openSession; openSession = s => { calls.push("go " + s.sid); return Promise.resolve(true); };

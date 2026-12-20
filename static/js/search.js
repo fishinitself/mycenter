@@ -110,7 +110,8 @@ function findByline(row) {
 }
 function findSession(row, q) {
   const s = (LAST?.live || []).find(x => x.entry.id === row.sid && (x.agent || "claude") === row.agent);
-  const go = s ? () => goTo(s) : row.agent === "claude" && row.scope === "archived" ? () => openSession(row) : null;
+  // AG-3 (#376): a closed session is resumed where its agent can (the row's caps); Codex's too, not Claude's only
+  const go = s ? () => goTo(s) : row.scope === "archived" && (row.caps ? row.caps.includes("resume") : row.agent === "claude") ? () => openSession(row) : null;
   const action = () => go && el("button", {text: t(s ? "goTo" : "resume"), onclick: () => { $("dFind").close(); go(); }});
   const meta = [AGENT_NAMES[row.agent], row.count > 1 ? t("findHits", row.count) : "", findDate(row.stamp)].filter(Boolean).join(" · ");
   const excerpt = row.snippet && (row.role === "me" ? t("findMe") + " · " : "") + row.snippet;

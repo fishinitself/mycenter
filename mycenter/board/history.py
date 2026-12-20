@@ -93,7 +93,8 @@ def results(db, body, codex):
         if opts.get("is", scope) != scope or body.get("scope") not in (None, "all", scope):
             continue
         e = s.get("entry") or {}
-        past = entries.get(ident) if name == "claude" else None
+        p = entries.get(ident)  # #376: the index holds either agent's closed sessions (CX-23)
+        past = p if p and (getattr(p, "agent", None) or "claude") == name else None
         if past and not e:
             e = past.to_dict()
         title = (s.get("name") or state.get("titles", {}).get(ident) or e.get("title") or e.get("ai_title")
@@ -114,7 +115,9 @@ def results(db, body, codex):
         excerpt = item.get("snippet", "") if match or not goal else goal
         out.append({"agent": name, "sid": ident, "scope": scope, "title": title[:160], "score": score,
                     "stamp": item.get("stamp") or e.get("last_ts") or "", "mid": item.get("mid"),
-                    "role": item.get("role") if match or not goal else "agent", "count": item.get("count", 0), "snippet": excerpt})
+                    "role": item.get("role") if match or not goal else "agent", "count": item.get("count", 0), "snippet": excerpt,
+                    # AG-3 (#376): what its agent can do with a closed session, as the archive's cards say
+                    **({"caps": sorted(agents.of({"agent": name}).closed_capabilities())} if scope == "archived" else {})})
     out.sort(key=lambda r: (r["score"], r["stamp"]), reverse=True)
     limit = min(200, max(1, int(body.get("limit") or 30)))
     offset = max(0, int(body.get("offset") or 0))
