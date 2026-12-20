@@ -1420,7 +1420,8 @@ RAD-11c. The same items in the same order, in words that say what each does: ope
         a meeting: join, its calendar); go to the live session that works on it, hand it to that session, resume a
         closed one, a new session for it; why it is here (Claude explains), and "not right, items like this: always
         wait for me, are for information, are hidden" (Claude makes the rule); seen. An item that does not apply is left out; another one
-        does not take its place.
+        does not take its place. A pull request's "Fix" items, one per failed build, are three at most; the rest fold
+        under "More failed builds (N)". A menu never leaves the window: one taller than it scrolls (#374).
 RAD-11d. One meaning per icon and color on the Radar: the icon says what to do (answer ↩, review 👁, fix my pull
         request 🔧, read a message ✉, a meeting 📅, builds: fix 🔨, decide ✋), not what the object is; a color is the action's group. A session's
         card and the map show the object's state instead (a pull request's dot: waits for me, in review, checks, ready):

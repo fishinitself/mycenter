@@ -128,7 +128,10 @@ function keepMenu() {
 function placeChipMenu() {
   const {menu: m, anchor: w} = CHIP_MENU, r = w.getBoundingClientRect(), mw = m.offsetWidth, mh = m.offsetHeight;
   m.style.left = Math.max(8, Math.min(r.left, innerWidth - mw - 8)) + "px";
-  m.style.top = (r.bottom + 4 + mh > innerHeight - 8 ? r.top - 4 - mh : r.bottom + 4) + "px";
+  // #374: never out of the window: a menu taller than it scrolls, and its top stays inside
+  m.style.maxHeight = (innerHeight - 16) + "px";
+  const h = Math.min(mh, innerHeight - 16);
+  m.style.top = Math.max(8, r.bottom + 4 + h > innerHeight - 8 ? r.top - 4 - h : r.bottom + 4) + "px";
 }
 function chipMenu(w, items) {
   if (!w.isConnected) w = twinOf(markOf(w)) || w;  // drawn again since
