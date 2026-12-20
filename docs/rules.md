@@ -1215,7 +1215,8 @@ CARD-31. The navigator is a strip at the top of the map with a small tile for ea
          (CARD-18): its color, its name, a mark when it waits for the user. The session in focus is outlined; the
          sessions that share objects with the focus are lit, so what the current work touches is seen at once. A click
          on a tile puts its session in focus; it does not go to the session. The strip's height depends only on the
-         number of sessions.
+         number of sessions, and is three rows at most: more scroll inside it, the tile in focus kept in view (#372).
+         The trail of earlier focuses above the map is one line: its earlier steps are cut before the current one.
 CARD-32. The legend in the map's corner names the kinds of line. As in Grafana: a click on a kind shows only its lines
          (and the objects and sessions left with no line to the focus are hidden), a click on the only kind shown shows
          all again; with ⌘ or Ctrl a click adds the kind to those shown or takes it away. The choice is remembered in

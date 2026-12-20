@@ -490,6 +490,10 @@ function mapPaintNav(tiles) {
   MAPV.root.querySelector(".map-nav").replaceChildren(...tiles.map(x => el("button", {class: "nv" + (x.focus ? " focus" : "") + (x.lit ? " lit" : "") + (x.me ? " me" : ""),
     style: `border-left-color:${COLORS[x.color] || "var(--line)"}`, title: x.name + (x.me ? "\n" + t("cntMe", 1) : ""),
     onclick: () => mapSetFocus(x.k)}, x.me ? el("span", {class: "dot"}) : null, el("span", {class: "nv-name", text: x.name || t("noName")}))));
+  // #372: the strip is three rows at most: the tile in focus is kept in view (its own scroll only, never the page's)
+  const nav = MAPV.root.querySelector(".map-nav"), f = nav.querySelector(".nv.focus");
+  if (f) requestAnimationFrame(() => { const r = f.getBoundingClientRect(), n = nav.getBoundingClientRect();
+    if (r.top < n.top || r.bottom > n.bottom) nav.scrollTop += r.top - n.top - (n.height - r.height) / 2; });
 }
 
 // CARD-28: ◎ puts a node in focus; it does not go to the session
