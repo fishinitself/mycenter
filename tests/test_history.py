@@ -127,3 +127,8 @@ class History(unittest.TestCase):
             self.assertEqual(ask("is:live")[0]["title"], "ABC-1")
             self.assertEqual(ask("ABC-1", False)[0]["role"], "agent")
             self.assertEqual(len(ask("")), 2)
+            # AG-3, PANE-11 (#376): a closed row says what its agent can do with it: Codex's resume too
+            cx = ask("agent:codex ABC-1")[0]
+            self.assertEqual(cx["scope"], "archived")
+            self.assertIn("resume", cx["caps"])
+            self.assertNotIn("caps", ask("is:live")[0])
