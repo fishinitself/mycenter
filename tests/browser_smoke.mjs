@@ -903,11 +903,23 @@ try {
         for (const width of [360, 540, 780, 895, 1100]) {
           head.style.width = width + "px"; fitViewSw();
           const y = top(rows()[0]);
+          const views = [...head.querySelectorAll(".viewsw button")].filter(b => b.offsetWidth);
+          if (width >= 780) check(views.length === 5, [th, language, width, "missing view icons"].join("/"));
+          if (views.length === 1) check(head.classList.contains("short-new") && !document.querySelector("#bPower span").offsetWidth,
+            "views collapsed before actions");
           check([document.querySelector(".turnscroll"), document.querySelector(".rcscroll")].every(n => Math.abs(top(n)-y) < 1)
             && head.scrollWidth <= head.clientWidth + 1, [th, language, width, y, top(document.querySelector(".turnscroll")), head.scrollWidth].join("/"));
         }
       }
       LANG = lang; applyStatic(); applyTheme(theme); setHdr(); draw(40);
+      // A shrinking row must pass through each stage, in order, and expand on the way back.
+      const stages = new Set();
+      for (let w = 1200; w >= 360; w -= 10) {
+        head.style.width = w + "px"; fitViewSw();
+        stages.add([!$("boardFilters").hidden, head.classList.contains("short-power"),
+          head.classList.contains("short-new"), head.querySelector(".viewsw").classList.contains("compact")].map(Number).join(""));
+      }
+      check([...stages].join() === "0000,1000,1100,1110,1111", "toolbar order " + [...stages]);
       head.style.width = "430px"; fitViewSw();
       check(!$("boardFilters").hidden && $("boardFilters").textContent.startsWith(t("rk_filter")), "narrow filters");
       $("boardFilters").click();

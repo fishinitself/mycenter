@@ -409,7 +409,7 @@ function fitViewSw() {
   const head = document.querySelector(".colmain > .ibhead"), sw = head && head.querySelector(".viewsw"), meta = $("sessCounts");
   if (!sw) return;
   const filters = $("boardFilters");
-  head.classList.remove("short-actions");
+  head.classList.remove("short-power", "short-new");
   meta.classList.remove("folded");
   filters.hidden = true;
   sw.classList.remove("compact");
@@ -418,14 +418,14 @@ function fitViewSw() {
     if (innerWidth > 640 && (head.scrollWidth > head.clientWidth + 1 || meta.clientWidth < 90)) sw.classList.add("compact");
     return;
   }
-  // PANE-2, PANE-7: measure translated labels and live counts before sacrificing any controls.
-  const crowded = () => head.scrollWidth > head.clientWidth + 1 || meta.scrollWidth > meta.clientWidth + 1;
-  if (crowded()) sw.classList.add("compact");
-  if (crowded()) {
-    meta.classList.add("folded");
-    filters.hidden = false;
-    if (head.scrollWidth > head.clientWidth + 1) head.classList.add("short-actions");
-  }
+  // PANE-7: keep the views directly accessible until even the short actions no longer fit.
+  const crowded = control => head.scrollWidth > head.clientWidth + 1 || control.scrollWidth > control.clientWidth + 1;
+  if (!crowded(meta)) return;
+  meta.classList.add("folded");
+  filters.hidden = false;
+  if (crowded(filters)) head.classList.add("short-power");
+  if (crowded(filters)) head.classList.add("short-new");
+  if (crowded(filters)) sw.classList.add("compact");
 }
 function viewMenu(anchor) {
   // PANE-8: in a narrow row − / + are in the same menu

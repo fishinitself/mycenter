@@ -1589,11 +1589,12 @@ PANE-6. Handles stand between every two shown columns and between every two show
         double click on a handle gives the two beside it their own sizes back. Sessions moves like any pane: over the
         body of another column, it goes to that column's nearer side.
 PANE-7. The views (cards, list, fill the screen, the map, session board) are Sessions' own: their switch is in the sessions' title
-        row, not in the page's header, and goes with the pane. When the row is too narrow for it and the counts, it is
+        row, not in the page's header, and goes with the pane. When the full switch no longer fits, it becomes
         one button, the view in use, whose menu holds the others; whether it fits is asked again whenever the row's
         width or the switch itself changes (− / + come and go with the view). The keys 1-5 switch them.
         On the board, keep the first session level with adjacent panel content. Measure the actual labels
-        and counts. Collapse the view switch first, then move filters into a single menu when needed.
+        and counts. First group counts in a filter menu, then shorten Close all to its power icon,
+        then New session to a plus. Only then collapse the five views into the current view's menu.
         Keep the selected filter visible and preserve access to the waiting list and app link.
 PANE-8. The cards come in three sizes (small, big, huge) and the list and session board share three densities, behind one button each:
         − and + beside the switch (and the keys − and +) step through them, and are off at the ends and in the views
