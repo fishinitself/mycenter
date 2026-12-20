@@ -566,6 +566,26 @@ try {
       Object.assign(MAPF, {key: null, hist: [], tty: undefined, view: null});
     } })()`, "the map's list in a wide pane");
   if (wide !== "stack,8,26px") errors.push("the map's list in a wide pane: objects on one line (CARD-28a, #383): " + wide);
+  // CARD-28a (#387): a tall list (20 objects) with another session beside it: bound by the height, so its objects take
+  // one line, which draws it bigger than two
+  const tall = await ev(`(async () => {
+    const long = i => "A rather long title of task number " + i + " that does not fit in four hundred pixels";
+    const task = i => ({kind: "task", ref: "TAL-" + i, role: "own", key: "TAL-" + i, title: long(i), children: []});
+    const ss = [{entry: {id: "t0", title: "Tall", color: "blue"}, tty: "tt0", lane: "done", label: {text: "x"},
+      tree: {roots: Array.from({length: 20}, (_, i) => task(i)), groups: {owned: [], mention: [], hidden: []}}},
+      {entry: {id: "t1", title: "Beside", color: "green"}, tty: "tt1", lane: "done", label: {text: "x"},
+      tree: {roots: [task(3), task(4)], groups: {owned: [], mention: [], hidden: []}}}];
+    const front = FRONT, r0 = refresh, box = document.createElement("div"); box.style.cssText = "position: fixed; top: 0; left: 0; width: 790px"; document.body.append(box);
+    try {
+      refresh = () => Promise.resolve(); FRONT = {tty: "tt0"};
+      const r = mapView(ss); box.append(r); mapApply(); mapView(ss); mapApply();
+      const hs = [...MAPV.nodes].filter(([k]) => k.startsWith("o:")).map(([, n]) => n.el.style.height);
+      return [MAP.kind, hs.length, [...new Set(hs)].join("/"), MAP.smax > 400].join();
+    } finally {
+      refresh = r0; FRONT = front; box.remove(); MAPV.root = null; MAPV.nodes.clear(); MAPV.shown = {}; MAP.key = null; MAP.pos = null; MAP.smax = 0;
+      Object.assign(MAPF, {key: null, hist: [], tty: undefined, view: null});
+    } })()`, "the map's tall list");
+  if (tall !== "stack,20,26px,true") errors.push("the map's tall list beside another session: objects on one line (CARD-28a, #387): " + tall);
   // CARD-16: one button folds every open card (a fold inside a card stays as it was); it shows while a card is open
   const folded = await ev(`(() => {
     const was = new Set(OPEN), r0 = refresh; refresh = () => Promise.resolve(); refresh.local = false;

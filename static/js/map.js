@@ -519,13 +519,6 @@ function mapView(sessions) {
   const keys = [...m.sessions.map(s => "s:" + s.entry.id), ...m.closed.map(c => "s:" + c.sid), ...m.objs.map(o => "o:" + o.ref)];
   // CARD-28: the widths the nodes' texts need (a title that comes later widens its node once)
   for (const s of m.sessions) MAP_SIZE.set("s:" + s.entry.id, mapNodeSize("s", [mapName("s:" + s.entry.id, sessions, every), labelText(s.label)], mapMeasure));
-  // an object breaks into two lines past 400px in the flower; in the list it stays on one line as wide as the pane
-  // allows (the room left of the other sessions' column, #383), taken when the focus is laid out, not as it is resized
-  const vp0 = mapVp();
-  if (MAP.fkey !== key || !MAP.smax) {
-    const w = vp0 && vp0.clientWidth, right = center && center.startsWith("s:") && m.sessions.length + m.closed.length > 1;
-    MAP.smax = w ? Math.max(400, Math.floor((w * 0.97 - 40 - 28 - (right ? 64 + 290 : 0)) / 20) * 20) : 0; MAP.fkey = key;
-  }
   const objBoxes = max => new Map(m.objs.map(o => {
     const n = o.node, live = typeof PR_BY_URL !== "undefined" && PR_BY_URL.get(o.ref);
     const chip = o.kind === "task" ? "◆ " + o.ref + (n.owner ? " ↗" : "") : o.kind === "branch" ? "⎇ " + n.ref + " TC ⟳"
@@ -535,7 +528,24 @@ function mapView(sessions) {
     return ["o:" + o.ref, {w: mapTrueWidth(JSON.stringify([LANG, chip, n.title, n.missing, est]), est,
       () => el("div", {class: "mn mo"}, el("div", {class: "mo-t"}, mapObjChip(n, home), mapObjTitle(n)))), h: est.h}];
   }));
-  const R = objBoxes(400), S = MAP.smax > 400 ? objBoxes(MAP.smax) : R, boxIn = sz => k => sz.get(k) || mapBox(k);
+  // an object breaks into two lines past 400px in the flower. In the list its limit is the one of several (400px up to
+  // more than the pane) that draws the list biggest in the pane (#387): a tall list is bound by the pane's height, and
+  // one-line objects make it lower; never above life size, the wider on a tie. Taken when the focus is laid out (#383)
+  const boxIn = sz => k => sz.get(k) || mapBox(k), vp0 = mapVp();
+  if (MAP.fkey !== key || !MAP.smax) {
+    const vw = vp0 && vp0.clientWidth;
+    if (vw && center) {
+      const vh = mapFillHeight(vp0.getBoundingClientRect().top + scrollY, innerHeight) - 46;
+      let best = null;
+      for (const max of [400, 560, 720, 900, 1200, 1600]) {
+        const k = Math.min(1, mapFitAll(mapBounds(mapStack(m, center, boxIn(objBoxes(max)))), vw, vh).k);
+        if (!best || k >= best.k - 0.01) best = {max, k: Math.max(k, best ? best.k : 0)};
+      }
+      MAP.smax = best.max;
+    } else MAP.smax = 0;
+    MAP.fkey = key;
+  }
+  const R = objBoxes(400), S = MAP.smax > 400 ? objBoxes(MAP.smax) : R;
   const wkey = JSON.stringify(keys.map(k => [boxIn(R)(k), boxIn(S)(k)].flatMap(b => [Math.round(b.w / 20), b.h])));
   // CARD-22: laid out again only when the focus changes, a session in it comes or goes, or a node's text needs more
   // room (a title came); an object that comes later takes a free place near its sessions, and nothing else moves
