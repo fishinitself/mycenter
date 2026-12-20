@@ -306,9 +306,10 @@ try {
   if (sameName !== "3,3,true") errors.push("closed sessions of one name differ (RAD-11g, #355): " + sameName);
   // M-8 (#363): an approved PR that waits only to be merged names that; a reason is never empty
   const ready = await ev(`[prShort({id: 304, reasons: [{code: "approved", who: ["Phil"]}]}), prShort({id: 5, reasons: [{code: "can_merge"}]}),
-    prShort({id: 6, reasons: []}), prShort({id: 7, reasons: [{code: "conflict"}, {code: "approved", who: ["Ann"]}]})].join("|")`, "pr short");
-  const wantReady = ["#304: " + await ev(`t("rsWhy_ready") + " (" + t("r_approved", "Phil") + ")"`, "ready text"), "#5: " + await ev(`t("r_can_merge")`, "can merge"), "#6", "#7: " + await ev(`t("s_conflict")`, "conflict")].join("|");
-  if (ready !== wantReady) errors.push("an approved PR's reason (M-8, #363): " + ready);
+    prShort({id: 6, reasons: []}), prShort({id: 7, reasons: [{code: "conflict"}, {code: "approved", who: ["Ann"]}]}),
+    prShort({id: 862, reasons: [{code: "merge_check", text: "You cannot merge this pull request while it has failed builds."}, {code: "waiting", who: ["Phil"], then: true}]})].join("|")`, "pr short");
+  const wantReady = ["#304: " + await ev(`t("rsWhy_ready") + " (" + t("r_approved", "Phil") + ")"`, "ready text"), "#5: " + await ev(`t("r_can_merge")`, "can merge"), "#6", "#7: " + await ev(`t("s_conflict")`, "conflict"), "#862: " + await ev(`t("s_ci_failed")`, "failed")].join("|");
+  if (ready !== wantReady) errors.push("an approved PR's reason, a failed merge check (M-8, #363, #366): " + ready);
   // #88: the keyboard: a row takes the focus and shows where it goes; Enter goes, ⌘+Enter hands over, Shift+F10 its menu
   const keys = await ev(`(async () => {
     const calls = [], os = openSession; openSession = s => { calls.push("go " + s.sid); return Promise.resolve(true); };
