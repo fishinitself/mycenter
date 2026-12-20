@@ -80,7 +80,8 @@ A session's own turn comes from Claude Code: **mine** when it asks a question or
 while it works, **nobody** when it is done.
 
 M-8. A session's turn is mine when its own turn is mine or the turn of an object it works on is mine; its reasons are
-     both, the object's named with the object ("PR #560: unanswered threads: 1 (alice)"). An object's turn does not
+     both, the object's named with the object ("PR #560: unanswered threads: 1 (alice)"; one that waits only to be
+     merged says so: "#304: Ready to merge (Approved: Philip)", never an empty reason, #363). An object's turn does not
      make the session's mine while its fresh recap says it waits for someone else or nothing (REC-6).
 
 ### Seen, later, and links by hand
