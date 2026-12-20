@@ -62,6 +62,24 @@ class BoardContext(unittest.TestCase):
             self.feed(e, agent, "Документ с заголовком ## My request: внутри")
             self.assertEqual(self.row(e)["focus"], "Документ с заголовком ## My request: внутри")
 
+    def test_inline_image_placeholders(self):
+        for agent in ("claude", "codex"):
+            e = core.Entry(id=agent)
+            text = "[Image #18] мы кажется мы что-то делали тут? [Image #19]"
+            self.feed(e, agent, text)
+            row = self.row(e)
+            self.assertEqual(row["focus"], "мы кажется мы что-то делали тут?")
+            self.assertEqual((e.last_prompt, e.turns[-1]["text"]), (text, text))
+            row["name"] = "[Image #18] Settings"
+            focus.headlines([row], {agent: {"task": "Review [Image #19] setup buttons"}})
+            self.assertEqual((row["focus"], row["board_name"]), ("Review setup buttons", "Settings"))
+            self.assertTrue(focus.set_goal(e.to_dict(), "Settings"))
+            for follow in ("[Image #20][Image #21]", "[Image #22] да"):
+                self.feed(e, agent, follow)
+                self.assertEqual(self.row(e)["focus"], "Settings")
+            self.feed(e, agent, "Review [PR #18] and [Image #19](https://example.org)")
+            self.assertEqual(self.row(e)["focus"], "Review [PR #18] and Image #19")
+
     def test_unusable_titles(self):
         e = core.Entry(id="blank")
         e.record_prompt("Review search", None)

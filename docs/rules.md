@@ -1019,7 +1019,9 @@ CARD-38. **Session context** (#335, #336, #337). Claude and Codex use the same e
          substantive request separately from the visible dialogue tail. A whole instruction such as “run it”,
          “давай интегрируй”, “lanjut” or “συνέχισε” continues it. A request with an object starts a new subject.
          A standalone choice or rejection (“option 2”, “1 не вариант”) also continues the topic. Use only
-         the request inside an attachment prompt. An attachment alone supplies no title. Ignore choices
+         the request inside an attachment prompt. Strip inline image placeholders such as [Image #18]
+         before deciding whether the request continues the topic. Preserve Markdown link labels.
+         An attachment alone supplies no title. Ignore choices
          and attachment headers in fallback names and recap titles. Keep the latest recap topic (#352) even if
          a new request has its own subject. The topic may lag until the next regular recap. A new
          explicit goal takes priority immediately. If recaps are off or absent use the local fallback.

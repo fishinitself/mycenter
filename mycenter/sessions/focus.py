@@ -20,6 +20,7 @@ _CHOICE = re.compile(
     r"(?:the )?(?:first|second|third)(?: one| option)?|это)"
     r"(?: (?:не вариант|не подходит|отпадает|подходит|не годится|не надо|ок|is not an option))?[.! ]*", re.I)
 _FILES = re.compile(r"^(?:# )?Files mentioned by the user:")
+_IMAGE = re.compile(r"\[Image #\d+\](?!\()")
 _REQUEST = re.compile(r"^## My request(?: for Codex)?:[ \t]*", re.M)
 
 
@@ -32,7 +33,7 @@ def request_text(text):
             return ""
         text = text[marker.end():].strip()
         text = re.split(r"(?:^|\n)\s*<image(?:\s|>)", text, maxsplit=1)[0].strip()
-    return text
+    return _IMAGE.sub(" ", text).strip()
 
 
 def follows(text):
@@ -131,12 +132,12 @@ def headlines(live, recaps):
                     del _goals[sid]
                     goal = ""
             recap = recaps.get(sid) or {}
-            task = recap.get("task") or ""
-            if follows(task) or _FILES.match(task):
+            task = request_text(recap.get("task"))
+            if follows(task):
                 task = ""
             s["focus"] = plain(goal or task or subject(e))
             name = s.get("name") or e.get("title") or e.get("ai_title")
-            if name and (_FILES.match(name) or follows(name)):
+            if name and (_FILES.match(name) or _IMAGE.search(name) or follows(name)):
                 s["board_name"] = "" if follows(name) else plain(request_text(name))
             s["focus_detail"] = detail(s, s["focus"], recap)
 
