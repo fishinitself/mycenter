@@ -23,12 +23,17 @@ class Panes(unittest.TestCase):
         self.assertNotIn("mc.panes", read("mycenter/**/*.py") + read("server.py"))
         self.assertIn("localStorage.setItem(\"mc.panes\"", js)
 
-    def test_the_four_panes_are_on_the_page(self):
-        """PANE-1, PANE-2: the right column holds Your turn, Radar and Recaps, each a pane of its own; the header's Panes
-        button replaces the old right-column button."""
+    def test_panel_registry(self):
+        """PANE-1, PANE-2, PANE-14: registered panels use a shared toolbar."""
         html = read("static/index.html")
-        self.assertEqual(re.findall(r'class="pane (p-[a-z]+)"', html), ["p-turn", "p-radar", "p-recaps"])
-        self.assertIn('id="bPanes"', html)
+        ids = re.findall(r'data-panel="([^"]+)"', html)
+        self.assertEqual(len(ids), len(set(ids)))
+        self.assertTrue({"turn", "radar", "recaps", "archive"}.issubset(ids))
+        self.assertIn('id="panelTools"', html)
+        self.assertNotIn('id="historyBtn"', html)
+        self.assertIn("sessions", ids)
+        self.assertNotIn('id="bPanes"', html)
+        self.assertNotIn('id="paneDrawer"', html)
         self.assertNotIn('id="bSide"', html)
 
 

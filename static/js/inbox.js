@@ -828,6 +828,7 @@ function renderInbox() {
   const unread = !sources || sources.some(s => !s.ts);
   const loadingRows = !q && radar && (radar.top || []).some(r => !r.old && !radarObj(r));
   const inactive = sources && !sources.length && !CFGPROB.length;
+  setPanelCount("radar", needs.length);
   $("nNeeds").textContent = !needs.length && (inactive || unread || failed || loadingRows) ? "" : needs.length;
   // #87: what waits long is not in the count, but beside it: "+N", a click opens that tail
   if (olds.length && !inactive) $("nNeeds").append(el("button", {class: "n-long", text: "+" + olds.length, title: t("rsLongN", olds.length), onclick: ev => { ev.stopPropagation(); openLong(); }}));
@@ -911,48 +912,11 @@ function recapSteps(x, hm, now, redraw) {
       open && !few && !i && rest > 0 ? fold(key + "|more", all, (all ? "−" : "+") + rest) : null].filter(Boolean);
   }));
 }
-// REC-9: the same pane moves between a drawer and its saved position in the layout.
-let RC_DRAWER = false, RC_UNREAD = false;
-let RC_READ = null;
+let RC_UNREAD = false, RC_READ = null;
 try {
-  RC_DRAWER = localStorage.getItem("mc.rcDrawer") === "1" &&
-    document.documentElement.dataset.off?.split(" ").includes("recaps");
   const saved = localStorage.getItem("mc.rcRead");
   if (saved) RC_READ = new Map(JSON.parse(saved));
 } catch (_) {}
-function rememberDrawer(open) {
-  RC_DRAWER = open;
-  try { localStorage.setItem("mc.rcDrawer", open ? "1" : "0"); } catch (_) {}
-}
-function syncRecapControls() {
-  const pinned = !panesOff().includes("recaps");
-  const visible = RC_DRAWER || (pinned && !document.documentElement.classList.contains("rc-empty"));
-  $("bRecaps").setAttribute("aria-expanded", String(visible));
-  $("rcPin").setAttribute("aria-pressed", String(pinned));
-  $("rcPin").title = t(pinned ? "rcUnpin" : "rcPin");
-  $("rcPin").setAttribute("aria-label", $("rcPin").title);
-  $("rcClose").setAttribute("aria-label", t("close"));
-}
-function recapMode(mode, focus = true) {
-  const off = panesOff(), pinned = !off.includes("recaps");
-  if (mode === "pin" && !pinned) setPanes(off.filter(p => p !== "recaps"));
-  if (mode !== "pin" && pinned && !setPanes([...off, "recaps"])) return toast(t("panesLast"));
-  rememberDrawer(mode === "drawer");
-  applyLayout();
-  if (focus) $(mode === "hide" ? "bRecaps" : "rcPin").focus({preventScroll: true});
-}
-$("bRecaps").onclick = () => recapMode($("bRecaps").getAttribute("aria-expanded") === "true" ? "hide" : "drawer");
-$("rcPin").onclick = () => recapMode(panesOff().includes("recaps") ? "pin" : "drawer");
-$("rcClose").onclick = () => recapMode("hide");
-addEventListener("keydown", e => {
-  if (RC_DRAWER && e.key === "Escape" && !e.defaultPrevented && !document.querySelector("dialog[open]")) {
-    e.preventDefault(); e.stopImmediatePropagation(); recapMode("hide");
-  }
-}, true);
-addEventListener("pointerdown", e => {
-  if (RC_DRAWER && !e.target.closest("#rcDrawer, #bRecaps, dialog, .chip-menu")) recapMode("hide", false);
-});
-
 // REC-10: keep only session identifiers and change timestamps in this browser.
 const recapStamp = x => x.changed || x.at;
 function readRecaps(items, all) {
@@ -990,13 +954,7 @@ function renderRecaps(all, live) {
   box.dataset.sig = sig;
   const redraw = () => { box.dataset.sig = ""; renderRecaps(all, live); };
   const empty = !all.length;
-  if (document.documentElement.classList.contains("rc-empty") !== empty) {
-    document.documentElement.classList.toggle("rc-empty", empty); applyLayout();
-  }
-  syncRecapControls();
-  $("rcBadge").textContent = count;
-  $("rcBadge").hidden = !count;
-  $("bRecaps").title = t("rcCount", count);
+  setPanelCount("recaps", count);
   $("nRecaps").textContent = items.length;
   $("rcRead").disabled = !count;
   $("rcRead").onclick = () => { readRecaps(all, all); RC_OPEN.clear(); redraw(); };
@@ -1020,13 +978,12 @@ function renderRecaps(all, live) {
       if (open && RC_UNREAD && !unread(x)) $("rcUnread").focus({preventScroll: true});
     };
     const go = () => {
-      if (RC_DRAWER) recapMode("hide");
       if (s) goTo(s);
       else openSession({sid: x.sid, live: false, name: x.name});
     };
     const more = el("button", {class: "rc-more", "aria-expanded": String(open), onclick: toggle, title: title},
-      el("span", {class: "rc-top"}, el("span", {class: "rc-name rcTask", text: title}),
-        el("span", {class: "rc-age", text: ago(now - recapStamp(x))}), el("span", {class: "chev" + (open ? " down" : "")})),
+      el("span", {class: "rc-top"}, el("span", {class: "chev" + (open ? " down" : "")}),
+        el("span", {class: "rc-name rcTask", text: title}), el("span", {class: "rc-age", text: ago(now - recapStamp(x))})),
       x.done && x.done !== title ? el("span", {class: "rc-l rcDone", text: x.done}) : null,
       next ? el("span", {class: "rc-l rcNext" + (ask ? " rc-ask" : ""), text: (ask ? "" : "→ ") + next}) : null);
     return el("div", {class: "rc-item" + (open ? " open" : "") + (x.live ? "" : " gone") + (x.sid === front ? mark : ""),

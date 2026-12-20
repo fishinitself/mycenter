@@ -861,7 +861,8 @@ function fieldEl(f, obj) {
       el("span", {class: "tp-name", text: t("theme_" + th)})));
     const mark = sel => cards.forEach(c => c.classList.toggle("on", c.dataset.th === sel));
     grid.append(...cards); mark(sel0);
-    wrap.append(grid);
+    wrap.append(grid, el("div", {class: "panel-reset"}, el("button", {id: "resetPanels", type: "button",
+      text: t("panesReset"), onclick: () => { resetPanels(); drawSettings(); }}), el("span", {class: "shint", text: t("paneMoveHint")})));
     return wrap;
   } else if (f.type === "catalog") {  // every configured source as one row: kind, host, check, switch, remove
     const box = el("div", {class: "objlist catalog"});
