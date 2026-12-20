@@ -62,6 +62,24 @@ class BoardContext(unittest.TestCase):
             self.feed(e, agent, "Документ с заголовком ## My request: внутри")
             self.assertEqual(self.row(e)["focus"], "Документ с заголовком ## My request: внутри")
 
+    def test_inline_image_placeholders(self):
+        for agent in ("claude", "codex"):
+            e = core.Entry(id=agent)
+            text = "[Image #18] мы кажется мы что-то делали тут? [Image #19]"
+            self.feed(e, agent, text)
+            row = self.row(e)
+            self.assertEqual(row["focus"], "мы кажется мы что-то делали тут?")
+            self.assertEqual((e.last_prompt, e.turns[-1]["text"]), (text, text))
+            row["name"] = "[Image #18] Settings"
+            focus.headlines([row], {agent: {"task": "Review [Image #19] setup buttons"}})
+            self.assertEqual((row["focus"], row["board_name"]), ("Review setup buttons", "Settings"))
+            self.assertTrue(focus.set_goal(e.to_dict(), "Settings"))
+            for follow in ("[Image #20][Image #21]", "[Image #22] да"):
+                self.feed(e, agent, follow)
+                self.assertEqual(self.row(e)["focus"], "Settings")
+            self.feed(e, agent, "Review [PR #18] and [Image #19](https://example.org)")
+            self.assertEqual(self.row(e)["focus"], "Review [PR #18] and Image #19")
+
     def test_unusable_titles(self):
         e = core.Entry(id="blank")
         e.record_prompt("Review search", None)
@@ -78,13 +96,13 @@ class BoardContext(unittest.TestCase):
         e.record_prompt("да", "2026-01-01T10:01:00Z")
         e.last_text_ts = "2026-01-01T10:02:00Z"
         cache = {"repeat": {"task": "Disk", "done": "Checked", "sig": recaps.sig_of(e.to_dict()),
-                            "subject_ts": e.subject_ts, "prompt_ts": e.last_prompt_ts}}
+                            "prompt_ts": e.last_prompt_ts}}
         with mock.patch.dict(recaps._cache, cache), mock.patch.object(recaps, "settings", return_value=(True, "")):
             e.record_prompt("да", "2026-01-01T10:03:00Z")
             self.assertEqual(recaps.current_recaps([self.row(e)]), {"repeat": {"task": "Disk", "done": ""}})
             e.record_prompt("Check tests", "2026-01-01T10:04:00Z")
             e.record_prompt("да", "2026-01-01T10:05:00Z")
-            self.assertEqual(recaps.current_recaps([self.row(e)]), {})
+            self.assertEqual(recaps.current_recaps([self.row(e)]), {"repeat": {"task": "Disk", "done": ""}})
 
     def test_topic_and_result_expire_separately(self):
         from mycenter.board import recaps
@@ -105,7 +123,45 @@ class BoardContext(unittest.TestCase):
                 self.assertEqual(draw()[0], "Investigate disk space")
             e.record_prompt("Review auth", "2026-01-01T10:04:00Z")
             e.record_prompt("да", "2026-01-01T10:05:00Z")
-            self.assertEqual(draw(), ("Review auth", ""))
+            self.assertEqual(draw(), ("Disk exhaustion in TEST", ""))
+
+    def test_live_topic_until_next_regular_recap(self):
+        from mycenter.board import recaps
+        for agent in ("claude", "codex"):
+            e = core.Entry(id=agent)
+            self.feed(e, agent, "Check duplicate setup buttons")
+            old = {"sig": recaps.sig_of(e.to_dict()), "task": "Duplicate setup buttons", "done": "Old result"}
+            def draw(lane="busy", code="working"):
+                row = {"entry": e.to_dict(), "lane": lane, "label": {"code": code}}
+                focus.headlines([row], recaps.current_recaps([row]))
+                return row["focus"], row["focus_detail"]
+            with mock.patch.dict(recaps._cache, {agent: old}, clear=True), mock.patch.object(
+                    recaps, "settings", return_value=(True, "helper")), mock.patch.object(
+                    recaps.modelgate, "call") as call, mock.patch.dict(recaps._pending, clear=True):
+                for text in ("и задачу сделай", "Look at PR https://github.com/example/client/pull/42"):
+                    self.feed(e, agent, text)
+                    self.assertEqual(draw(), ("Duplicate setup buttons", ""))
+                self.feed(e, agent, "Run tests?", "assistant")
+                self.assertEqual(draw("me", "question"), ("Duplicate setup buttons", "Run tests?"))
+                self.assertEqual(draw("done", "ready"), ("Duplicate setup buttons", "Run tests?"))
+                recaps._cache[agent] = {"sig": recaps.sig_of(e.to_dict()), "task": "Review client#42",
+                                        "done": "Checked diff"}
+                self.assertEqual(draw("done", "ready"), ("Review client#42", "Checked diff"))
+                focus.set_goal(e.to_dict(), "Check coverage")
+                self.assertEqual(draw(), ("Check coverage", ""))
+                call.assert_not_called()
+                self.assertFalse(recaps._pending)
+
+    def test_local_pr_before_clipping(self):
+        for agent in ("claude", "codex"):
+            e = core.Entry(id=agent)
+            for url in ("https://github.com/example/client/pull/42/files",
+                        "https://example.org/" + "a" * 100 + "/projects/ABC/repos/client/pull-requests/42/overview"):
+                text = "Look at PR " + url + " today"
+                self.feed(e, agent, text)
+                self.feed(e, agent, "да")
+                self.assertEqual(self.row(e)["focus"], "Look at PR client#42 today")
+                self.assertEqual(e.turns[-2]["text"], text)
 
     def test_followups_across_refreshes_and_restart(self):
         for agent in ("claude", "codex"):

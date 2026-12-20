@@ -93,7 +93,7 @@ def note(live, index):
                 if path:
                     name = s.get("name") or e.get("title") or e.get("ai_title") or ""
                     _pending[sid] = {"sig": sig, "path": path, "first": e.get("first_prompt") or "",
-                                     "name": name, "agent": ag.name, "subject_ts": e.get("subject_ts"),
+                                     "name": name, "agent": ag.name,
                                      "prompt_ts": e.get("last_prompt_ts")}
                     woke = True
     if woke:
@@ -190,8 +190,7 @@ def _recap(todo, model, ask=None, purpose="recaps"):
             if r["waits"] == "other":  # REC-6a: a person or something that runs, and which
                 r["on"] = x.get("on") if x.get("on") in ("person", "build") else ""
                 r["who"] = re.sub(r"\s+", " ", x["who"]).strip()[:40] if isinstance(x.get("who"), str) else ""
-            _cache[sid] = {"sig": a["sig"], "at": now, "subject_ts": a.get("subject_ts"),
-                           "prompt_ts": a.get("prompt_ts"), **r}
+            _cache[sid] = {"sig": a["sig"], "at": now, "prompt_ts": a.get("prompt_ts"), **r}
             _add({"sid": sid, "name": a.get("name") or "", "at": now, **r})
             n += 1
         _state["error"] = ""
@@ -265,20 +264,8 @@ def waiting(sid):
         return {"on": c.get("on") or "", "who": c.get("who") or ""} if c and c.get("waits") == "other" and sid in _live_sig else None
 
 
-def _same_subject(e, c):
-    if not e.get("subject_ts"):
-        return False
-    if "subject_ts" in c:
-        return c["subject_ts"] == e["subject_ts"]
-    # Older caches only date the assistant reply. It must fall within the current topic.
-    start = epoch(e["subject_ts"])
-    reply = epoch((c.get("sig") or "").partition("|")[0])
-    end = epoch(e.get("last_text_ts"))
-    return bool(start and reply and end and start <= reply <= end)
-
-
 def current_recaps(live):
-    """CARD-38: a topic can span turns. A result belongs to one turn only."""
+    """CARD-38: keep the last topic until the next regular recap. Only the result expires each turn."""
     if not settings()[0]:
         return {}
     out = {}
@@ -295,8 +282,7 @@ def current_recaps(live):
                 prompt, reply = epoch(e.get("last_prompt_ts")), epoch(e.get("last_text_ts"))
                 if prompt and reply and prompt > reply:
                     current = False
-            if current or _same_subject(e, c):
-                out[e["id"]] = {"task": c.get("task", ""), "done": c.get("done", "") if current else ""}
+            out[e["id"]] = {"task": c.get("task", ""), "done": c.get("done", "") if current else ""}
     return out
 
 
