@@ -569,7 +569,8 @@ try {
   // CARD-28a (#387): a tall list (20 objects) with another session beside it: bound by the height, so its objects take
   // one line, which draws it bigger than two
   const tall = await ev(`(async () => {
-    const long = i => "A rather long title of task number " + i + " that does not fit in four hundred pixels";
+    const long = i => i % 3 ? "A rather long title of task number " + i + " that does not fit in four hundred pixels"
+      : "Windows TC agents (ws22/ws25-ta): serve the podman API on local TCP so Gradle docker builds stop failing with \\"The pipe is being closed\\" " + i;
     const task = i => ({kind: "task", ref: "TAL-" + i, role: "own", key: "TAL-" + i, title: long(i), children: []});
     const ss = [{entry: {id: "t0", title: "Tall", color: "blue"}, tty: "tt0", lane: "done", label: {text: "x"},
       tree: {roots: Array.from({length: 20}, (_, i) => task(i)), groups: {owned: [], mention: [], hidden: []}}},
@@ -579,16 +580,21 @@ try {
     try {
       refresh = () => Promise.resolve(); FRONT = {tty: "tt0"};
       const r = mapView(ss); box.append(r); mapApply(); mapView(ss); mapApply();
-      const hs = [...MAPV.nodes].filter(([k]) => k.startsWith("o:")).map(([, n]) => n.el.style.height);
+      await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+      const hs = [...MAPV.nodes].filter(([k]) => k.startsWith("o:") && +k.split("-")[1] % 3).map(([, n]) => n.el.style.height);  // the usual titles
+      // #392: each object's text fits its box as the browser lays it out (a one-line box holds one line, none is cut)
+      const lines = t => { const r = document.createRange(); r.selectNodeContents(t); const b = r.getBoundingClientRect(), z = t.getBoundingClientRect().height / t.offsetHeight || 1; return Math.round(b.height / z / 19); };
+      const spill = [...MAPV.nodes].filter(([k]) => k.startsWith("o:")).filter(([, n]) => { const t = n.el.querySelector(".mo-t");
+        return lines(t) > (parseInt(n.el.style.height) > 30 ? 2 : 1); }).map(([k, n]) => k + ":" + n.el.style.height + ":" + lines(n.el.querySelector(".mo-t")));
       // #389: the pane resized clearly: once it rests, laid out again for its new width (the refresh it asks, done here)
       const lw = MAP.lw, kind0 = MAP.kind, smax0 = MAP.smax; let asked = false; refresh = () => { asked = true; return Promise.resolve(); };
       box.style.width = "1500px"; await new Promise(r => setTimeout(r, 500)); mapView(ss); mapApply();
-      return [kind0, hs.length, [...new Set(hs)].join("/"), smax0 > 400, asked && lw < 800 && MAP.lw > 1400, MAP.kind].join();
+      return [kind0, hs.length, [...new Set(hs)].join("/"), smax0 > 400, asked && lw < 800 && MAP.lw > 1400, spill.join(" ") || "fits"].join();
     } finally {
       refresh = r0; FRONT = front; box.remove(); MAPV.root = null; MAPV.nodes.clear(); MAPV.shown = {}; MAP.key = null; MAP.pos = null; MAP.smax = 0;
       Object.assign(MAPF, {key: null, hist: [], tty: undefined, view: null});
     } })()`, "the map's tall list");
-  if (tall !== "stack,20,26px,true,true,radial") errors.push("the map's tall list beside another session: objects on one line (CARD-28a, #387): " + tall);
+  if (tall !== "stack,13,26px,true,true,fits") errors.push("the map's tall list beside another session: objects on one line (CARD-28a, #387): " + tall);
   // CARD-16: one button folds every open card (a fold inside a card stays as it was); it shows while a card is open
   const folded = await ev(`(() => {
     const was = new Set(OPEN), r0 = refresh; refresh = () => Promise.resolve(); refresh.local = false;

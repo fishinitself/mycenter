@@ -1191,7 +1191,8 @@ CARD-28. The map shows a focus: one node and its links, and nothing else. A sess
          and the chip's menu goes there. It is drawn as a flower: the node in focus in the middle, its objects (a
          task's: its sessions) branching out to both sides, each as wide as its text needs ("[KEY] its title" in one
          line, the title going on to a second line when it does not fit, the two lines balanced so the box is a
-         rectangle, the line meeting the key), labels pointing outwards, those that lead to the same other session
+         rectangle, the line meeting the key; measured as the browser lays the text out, in both of its forms, so no
+         text is cut or spills over the next box, #392), labels pointing outwards, those that lead to the same other session
          together on one side; each other session beyond them, level with its objects; no two boxes overlap, and the
          same focus gives the same flower. When the focus changes, the nodes in both glide to their new places and the
          view fits the new focus. The user puts a node in focus by its ◎, the "focus" item of its menu or the navigator

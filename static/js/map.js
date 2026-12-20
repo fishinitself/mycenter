@@ -41,23 +41,43 @@ function mapNodeSize(kind, texts, measure, max) {
   const MAX = max || 400, chip = measure(texts[0], false) + 12 + 18, one = chip + (texts[1] ? 6 + measure(texts[1], false) : 0) + 16;  // chip, ⋯, gap, title, sides
   return one <= MAX ? {w: Math.round(Math.max(110, one)), h: 26} : {w: Math.round(Math.min(MAX, Math.max(one / 2 + 36, chip + 16))), h: 44};
 }
-// the width a node really takes: drawn out of sight at its estimated size, its text measured as the browser broke it
-// (the balanced lines are often shorter than the estimate), so the node's edge is where its text ends and a line
-// starts right there; kept by the node's text
+// the box an object really takes (#392), drawn out of sight and measured as the browser lays its text out (an estimate
+// from the font is often off: wide letters, quotes, the chip's padding): one line as long as its text, when that is
+// within max; else two balanced lines, made wider until the text fits in them, the edge where the text ends; kept
+// by the node's text
 const MAP_TRUE = new Map();
-function mapTrueWidth(sig, est, make) {
+function mapTrueBox(sig, make, max) {
   if (MAP_TRUE.has(sig)) return MAP_TRUE.get(sig);
   let box = document.getElementById("mapMeasure");
   if (!box) { box = el("div", {id: "mapMeasure", class: "map-measure", "aria-hidden": "true"}); document.body.append(box); }
-  const node = make();
-  node.style.width = est.w + "px"; node.style.height = est.h + "px";
-  box.replaceChildren(node);
-  const t = node.querySelector(".mo-t"), r = document.createRange();
-  r.selectNodeContents(t);
-  const rects = [...r.getClientRects()].filter(x => x.width > 0);
-  const w = rects.length ? Math.ceil(Math.max(...rects.map(x => x.right)) - Math.min(...rects.map(x => x.left))) + 10 : est.w;  // 10: its sides
+  const lay = (w, one, lft) => {
+    const node = make();
+    node.style.width = w + "px"; node.style.height = (one ? 26 : 44) + "px";
+    box.replaceChildren(node);
+    const t = node.querySelector(".mo-t"), tt = t.querySelector(":scope > .tn-t");
+    if (lft && tt) { node.classList.add("lft"); t.insertBefore(tt, t.firstElementChild); }  // the flower's left side: "its title [KEY]"
+    if (one) for (const x of [t, ...t.querySelectorAll("*")]) x.style.whiteSpace = "nowrap";
+    else t.style.webkitLineClamp = "none";  // all its lines, to count them
+    const r = document.createRange();
+    r.selectNodeContents(t);
+    const rects = [...r.getClientRects()].filter(x => x.width > 0), b = r.getBoundingClientRect();
+    const width = rects.length ? Math.ceil(Math.max(...rects.map(x => x.right)) - Math.min(...rects.map(x => x.left))) + 10 : 60;  // 10: its sides
+    const chip = t.firstElementChild ? Math.ceil(t.firstElementChild.getBoundingClientRect().width) : 0;
+    if (lft) { if (!tt) return {lines: 1}; tt.style.webkitLineClamp = "none"; return {lines: Math.round(tt.getBoundingClientRect().height / 19)}; }
+    return {width, chip, lines: Math.round(b.height / 19)};
+  };
+  const one = lay(4000, true);
+  let out = {w: Math.max(60, one.width), h: 26};
+  if (one.width > max) {
+    // two lines in both of its forms: the title under its key, and on the flower's left side beside it
+    const fits = w => lay(w, false).lines <= 2 && lay(w, false, true).lines <= 2;
+    let w = Math.round(Math.min(max, Math.max(one.width / 2 + 36, one.chip + 26)));
+    while (w < max && !fits(w)) w = Math.min(max, w + 24);
+    // the edge where its text ends, if the text still takes two lines there (balanced lines break again when narrower)
+    const edge = Math.max(60, Math.min(w, lay(w, false).width));
+    out = {w: edge < w && !fits(edge) ? w : edge, h: 44};
+  }
   box.replaceChildren();
-  const out = Math.min(est.w, Math.max(60, w));
   if (MAP_TRUE.size > 2000) MAP_TRUE.clear();
   MAP_TRUE.set(sig, out);
   return out;
@@ -533,10 +553,9 @@ function mapView(sessions) {
     const n = o.node, live = typeof PR_BY_URL !== "undefined" && PR_BY_URL.get(o.ref);
     const chip = o.kind === "task" ? "◆ " + o.ref + (n.owner ? " ↗" : "") : o.kind === "branch" ? "⎇ " + n.ref + " TC ⟳"
       : "⇄ " + (n.label || prLabel(o.ref)) + (!live && n.state ? " · " + n.state.toLowerCase() : "");
-    const est = mapNodeSize("o", [chip, n.title || n.repo || (n.missing ? t("noSuchIssue") : "")], mapMeasure, max);
     const home = (o.links.find(l => l.role === "own" && !l.closed) || o.links[0]).sid;
-    return ["o:" + o.ref, {w: mapTrueWidth(JSON.stringify([LANG, chip, n.title, n.missing, est]), est,
-      () => el("div", {class: "mn mo"}, el("div", {class: "mo-t"}, mapObjChip(n, home), mapObjTitle(n)))), h: est.h}];
+    return ["o:" + o.ref, mapTrueBox(JSON.stringify([LANG, chip, n.title, n.repo, n.missing, max]),
+      () => el("div", {class: "mn mo"}, el("div", {class: "mo-t"}, mapObjChip(n, home), mapObjTitle(n))), max)];
   }));
   // an object breaks into two lines past 400px in the flower. In the list its limit is the one of several (400px up to
   // more than the pane) that draws the list biggest in the pane (#387): a tall list is bound by the pane's height, and
