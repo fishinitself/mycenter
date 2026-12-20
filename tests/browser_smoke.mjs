@@ -580,12 +580,15 @@ try {
       refresh = () => Promise.resolve(); FRONT = {tty: "tt0"};
       const r = mapView(ss); box.append(r); mapApply(); mapView(ss); mapApply();
       const hs = [...MAPV.nodes].filter(([k]) => k.startsWith("o:")).map(([, n]) => n.el.style.height);
-      return [MAP.kind, hs.length, [...new Set(hs)].join("/"), MAP.smax > 400].join();
+      // #389: the pane resized clearly: once it rests, laid out again for its new width (the refresh it asks, done here)
+      const lw = MAP.lw, kind0 = MAP.kind, smax0 = MAP.smax; let asked = false; refresh = () => { asked = true; return Promise.resolve(); };
+      box.style.width = "1500px"; await new Promise(r => setTimeout(r, 500)); mapView(ss); mapApply();
+      return [kind0, hs.length, [...new Set(hs)].join("/"), smax0 > 400, asked && lw < 800 && MAP.lw > 1400, MAP.kind].join();
     } finally {
       refresh = r0; FRONT = front; box.remove(); MAPV.root = null; MAPV.nodes.clear(); MAPV.shown = {}; MAP.key = null; MAP.pos = null; MAP.smax = 0;
       Object.assign(MAPF, {key: null, hist: [], tty: undefined, view: null});
     } })()`, "the map's tall list");
-  if (tall !== "stack,20,26px,true") errors.push("the map's tall list beside another session: objects on one line (CARD-28a, #387): " + tall);
+  if (tall !== "stack,20,26px,true,true,radial") errors.push("the map's tall list beside another session: objects on one line (CARD-28a, #387): " + tall);
   // CARD-16: one button folds every open card (a fold inside a card stays as it was); it shows while a card is open
   const folded = await ev(`(() => {
     const was = new Set(OPEN), r0 = refresh; refresh = () => Promise.resolve(); refresh.local = false;

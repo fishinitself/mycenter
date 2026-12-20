@@ -396,6 +396,16 @@ function mapGlide(to) {
 
 function mapRoot() {
   const stage = el("div", {class: "map-stage"}), vp = el("div", {class: "map"}, stage);
+  // CARD-28a (#389): the pane resized clearly (a tenth or more): once it rests, the focus is laid out again for its
+  // new shape (the flower or the list, the objects' width) and fits the pane
+  if (window.ResizeObserver) {
+    let tm = 0;
+    new ResizeObserver(() => { clearTimeout(tm); tm = setTimeout(() => {
+      const w = vp.clientWidth, h = mapFillHeight(vp.getBoundingClientRect().top + scrollY, innerHeight);
+      if (!w || !MAP.lw || (Math.abs(w - MAP.lw) < MAP.lw * 0.1 && Math.abs(h - MAP.lh) < MAP.lh * 0.1)) return;
+      MAP.key = null; MAP.smax = 0; MAPF.view = null; mapRefresh();
+    }, 250); }).observe(vp);
+  }
   // CARD-26: a pinch, or Ctrl/⌘ with the wheel, zooms where the pointer is; the wheel alone scrolls the page
   vp.addEventListener("wheel", ev => {
     if (!ev.ctrlKey && !ev.metaKey) return;
@@ -553,6 +563,7 @@ function mapView(sessions) {
   if (MAP.key !== key + wkey || !MAP.pos) {
     const vp = mapVp(), radial = center ? mapRadial(m, center, boxIn(R)) : {};
     const stack = center && vp && vp.clientWidth ? mapStack(m, center, boxIn(S)) : null;  // CARD-28a: the pane's shape decides
+    if (vp && vp.clientWidth) { MAP.lw = vp.clientWidth; MAP.lh = mapFillHeight(vp.getBoundingClientRect().top + scrollY, innerHeight); }  // #389: the shape it is laid out for
     MAP.kind = stack && mapPick(radial, stack, vp.clientWidth, mapFillHeight(vp.getBoundingClientRect().top + scrollY, innerHeight) - 46) === "stack" ? "stack" : "radial";
     MAP.pos = MAP.kind === "stack" ? stack : radial; MAP.key = key + wkey; relaid = true;
   }
