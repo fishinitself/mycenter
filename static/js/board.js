@@ -65,7 +65,7 @@ function fitCards() {
   box.dataset.fit = h < FIT.sum ? "head" : h < FIT.you ? "sum" : h < FIT.now ? "you" : "all";
 }
 addEventListener("resize", () => fitCards());
-if (window.ResizeObserver) new ResizeObserver(() => fitCards()).observe(document.querySelector(".colmain"));
+if (window.ResizeObserver) new ResizeObserver(() => { fitCards(); slFit($("lSess")); }).observe(document.querySelector(".colmain"));
 // the width of the Radar column, set by dragging the handle between the columns; kept in this browser, double-click resets
 const IBW_MIN = 260;
 function setIbw(px) {
@@ -946,6 +946,7 @@ async function refresh() {
     keepMenu();  // its chip was drawn again: the menu is the new one's, or none left hanging
     if (VIEW !== "map") cardHeights(box);
     fitCards();  // CARD-17: an open card's height holds while its session writes on
+    slFit(box);  // CARD-9 (#385): the rows' summary lines: the roots that fit, then +N
     opsPaint();  // the steps on the placeholders, and a closing session's card dimmed again after drawing
     $("nSess").textContent = shown.length === all.length ? all.length : shown.length + " / " + all.length;
     WAITING = lanes.me;  // CARD-33: what the count of waiting sessions opens

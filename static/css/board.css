@@ -924,7 +924,9 @@ header .sidebadge { position: absolute; top: -3px; right: -5px; min-width: 15px;
 .card.v-list .top > .apptag, .card.v-list .top > .alerts, .card.v-list .top > .cact { order: 2; }
 .card.v-list .sumline > .sl-roots { display: flex; gap: 12px; flex: 1 1 auto; min-width: 0; overflow: hidden; }  /* the roots share the room */
 .sl-t { display: none; }
-.card.v-list .sl-root { display: inline-flex; align-items: center; gap: 5px; min-width: 0; flex: 0 1 auto; }
+.card.v-list .sl-root { display: inline-flex; align-items: center; gap: 5px; min-width: 0; flex: 0 1 auto; overflow: hidden; }  /* #385: never over the next */
+.card.v-list .sl-root[hidden] { display: none; }
+.card.v-list .sl-more { flex: none; color: var(--muted); font-size: 12px; cursor: default; }
 .card.v-list .sl-root > a, .card.v-list .sl-root > .sl-b { flex: none; }
 .card.v-list .sl-t { display: inline; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 30px; max-width: 320px; }
 .dot-sp { width: 9px; flex: none; } .card:not(.v-list) .dot-sp { display: none; }
