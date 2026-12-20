@@ -102,6 +102,12 @@ const fail = msg => { console.error(msg); process.exit(1); };
     if (got !== want) fail(`sessionTurn (M-8): ${JSON.stringify([prs, mails, waits])} gave ${got}, not ${want}`);
   }
   if (sessionTurn({lane: "busy", label: {code: "working"}}, [{id: 1, needs_me: true}], [], []).lane !== "busy") fail("sessionTurn (M-8): a busy session stays busy");
+  // #366: a fresh recap that waits for my answer: the question, not the PR; an old one (the session spoke since): the PR
+  const withRecap = rc => new Function("prShort", "RECAPS", "tsSec", fnSrc("board.js", "sessionTurn") + "; return sessionTurn;")(p => "#" + p.id, new Map([["s", rc]]), iso => Date.parse(iso) / 1000);
+  const s0 = {lane: "done", label: {code: "ready"}, entry: {id: "s", last_text_ts: "2026-12-20T08:00:00Z"}}, at = Date.parse("2026-12-20T08:00:00Z") / 1000;
+  const asks = [withRecap({waits: "user", next: "Whom?", at})(s0, [{id: 862, needs_me: true}], [], []), withRecap({waits: "user", next: "Whom?", at: at - 60})(s0, [{id: 862, needs_me: true}], [], []),
+    withRecap({waits: "user", next: "Whom?", at})(s0, [], [], [])].map(r => r.lane + " " + r.label.code + (r.label.arg ? " " + r.label.arg : "")).join(" | ");
+  if (asks !== "me asks Whom? | me pr_waits #862 | me asks Whom?") fail("sessionTurn (M-8, REC-7, #366): " + asks);
 }
 // M-9: "seen" hides an item until its signature changes; a PR seen in its other form (alt) counts too
 {

@@ -81,7 +81,9 @@ while it works, **nobody** when it is done.
 
 M-8. A session's turn is mine when its own turn is mine or the turn of an object it works on is mine; its reasons are
      both, the object's named with the object ("PR #560: unanswered threads: 1 (alice)"; one that waits only to be
-     merged says so: "#304: Ready to merge (Approved: Philip)", never an empty reason, #363). An object's turn does not
+     merged says so: "#304: Ready to merge (Approved: Philip)", never an empty reason, #363; a merge check on failed
+     builds is a failed build, #366). A session whose fresh recap says it waits for my answer waits with its
+     question ("Asks you: <question>"), not with an object of its card (REC-7, #366). An object's turn does not
      make the session's mine while its fresh recap says it waits for someone else or nothing (REC-6).
 
 ### Seen, later, and links by hand

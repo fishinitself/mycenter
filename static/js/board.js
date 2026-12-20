@@ -691,6 +691,8 @@ function sessionTurn(s0, prs, mails, waits) {
   const rc = typeof RECAPS === "undefined" ? null : RECAPS.get((s0.entry || {}).id);
   const held = rc && rc.waits && rc.waits !== "user" && rc.at >= tsSec((s0.entry || {}).last_text_ts) - 1;
   const news = at => !held || at() > rc.at;  // at: the object's news time, asked only when a recap holds
+  // REC-7, #366: its fresh recap says it waits for my answer: the card waits with its question, not with an object
+  if (rc && rc.waits === "user" && rc.next && rc.at >= tsSec((s0.entry || {}).last_text_ts) - 1) return {lane: "me", label: {code: "asks", arg: rc.next}};
   const pr = prs.find(p => p.needs_me && news(() => p.updated || 0)), it = waits.map(w => w[1]).find(x => x.needs_me && news(() => tsSec(x.when))),
     m = mails.find(x => x.needs_me && news(() => tsSec(x.received)));
   // via: what it waits for, so Your turn can hand it over (PANE-3); the sig says which state of it
