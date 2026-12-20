@@ -103,11 +103,17 @@ const fail = msg => { console.error(msg); process.exit(1); };
   }
   if (sessionTurn({lane: "busy", label: {code: "working"}}, [{id: 1, needs_me: true}], [], []).lane !== "busy") fail("sessionTurn (M-8): a busy session stays busy");
   // #366: a fresh recap that waits for my answer: the question, not the PR; an old one (the session spoke since): the PR
-  const withRecap = rc => new Function("prShort", "RECAPS", "tsSec", fnSrc("board.js", "sessionTurn") + "; return sessionTurn;")(p => "#" + p.id, new Map([["s", rc]]), iso => Date.parse(iso) / 1000);
-  const s0 = {lane: "done", label: {code: "ready"}, entry: {id: "s", last_text_ts: "2026-12-20T08:00:00Z"}}, at = Date.parse("2026-12-20T08:00:00Z") / 1000;
+  const withRecap = rc => new Function("prShort", "RECAPS", "tsSec", fnSrc("board.js", "endsAsking") + fnSrc("board.js", "sessionTurn") + "; return sessionTurn;")(p => "#" + p.id, new Map([["s", rc]]), iso => Date.parse(iso) / 1000);
+  const s0 = {lane: "done", label: {code: "ready"}, entry: {id: "s", last_text_ts: "2026-12-20T08:00:00Z", last_text: "Done. Whom should I ask?"}}, at = Date.parse("2026-12-20T08:00:00Z") / 1000;
   const asks = [withRecap({waits: "user", next: "Whom?", at})(s0, [{id: 862, needs_me: true}], [], []), withRecap({waits: "user", next: "Whom?", at: at - 60})(s0, [{id: 862, needs_me: true}], [], []),
     withRecap({waits: "user", next: "Whom?", at})(s0, [], [], [])].map(r => r.lane + " " + r.label.code + (r.label.arg ? " " + r.label.arg : "")).join(" | ");
   if (asks !== "me asks Whom? | me pr_waits #862 | me asks Whom?") fail("sessionTurn (M-8, REC-7, #366): " + asks);
+  // #394: its last message asks nothing (it finished): a recap's "next" does not put it in my turn; the Greek mark counts
+  const told = {...s0, entry: {...s0.entry, last_text: "I added the label to CD-1 and CD-2 and checked it in Jira."}};
+  const greek = {...s0, entry: {...s0.entry, last_text: "Να το δημοσιεύσω;"}}, code = {...s0, entry: {...s0.entry, last_text: "Done:\n    x = f(1);\n    y = g(x);"}};
+  const fin = [withRecap({waits: "user", next: "Choose the thresholds", at})(told, [], [], []), withRecap({waits: "user", next: "Publish?", at})(greek, [], [], []),
+    withRecap({waits: "user", next: "Next?", at})(code, [], [], [])].map(r => r.lane + " " + r.label.code).join(" | ");
+  if (fin !== "done ready | me asks | done ready") fail("sessionTurn (M-8, #394): a finished session with a recap's next: " + fin);
 }
 // M-9: "seen" hides an item until its signature changes; a PR seen in its other form (alt) counts too
 {

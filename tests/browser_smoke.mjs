@@ -570,7 +570,7 @@ try {
   // one line, which draws it bigger than two
   const tall = await ev(`(async () => {
     const long = i => i % 3 ? "A rather long title of task number " + i + " that does not fit in four hundred pixels"
-      : "Windows TC agents (ws22/ws25-ta): serve the podman API on local TCP so Gradle docker builds stop failing with \\"The pipe is being closed\\" " + i;
+      : "Wide WWW letters (mm/ww-qq): MMMM quote the \\"Wombat Mammoth Warehouse\\" of WWW Wimbledon; widths matter " + i;
     const task = i => ({kind: "task", ref: "TAL-" + i, role: "own", key: "TAL-" + i, title: long(i), children: []});
     const ss = [{entry: {id: "t0", title: "Tall", color: "blue"}, tty: "tt0", lane: "done", label: {text: "x"},
       tree: {roots: Array.from({length: 20}, (_, i) => task(i)), groups: {owned: [], mention: [], hidden: []}}},

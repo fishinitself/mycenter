@@ -793,6 +793,8 @@ function modelBanner(w) {  // SEC-15: the model can't be asked now (the limit, n
 }
 // M-8: a session waits for me when its own turn is mine, or when an object in its card waits for me (the server's
 // needs_me): a pull request, a list's item or a mail; the label names the object
+// #394: the end of a session's message asks something: a question mark (also the Greek one, a full-width one, the Arabic one)
+function endsAsking(text) { return /[?？؟;]|\p{L};(\s|$)/u.test(String(text || "").slice(-400)); }
 function sessionTurn(s0, prs, mails, waits) {
   if (s0.lane !== "done") return {lane: s0.lane, label: s0.label};
   // REC-6: its recap, fresh (no newer words of the session), says it waits for someone else or nothing: an object of
@@ -801,8 +803,10 @@ function sessionTurn(s0, prs, mails, waits) {
   const rc = typeof RECAPS === "undefined" ? null : RECAPS.get((s0.entry || {}).id);
   const held = rc && rc.waits && rc.waits !== "user" && rc.at >= tsSec((s0.entry || {}).last_text_ts) - 1;
   const news = at => !held || at() > rc.at;  // at: the object's news time, asked only when a recap holds
-  // REC-7, #366: its fresh recap says it waits for my answer: the card waits with its question, not with an object
-  if (rc && rc.waits === "user" && rc.next && rc.at >= tsSec((s0.entry || {}).last_text_ts) - 1) return {lane: "me", label: {code: "asks", arg: rc.next}};
+  // REC-7, #366: its fresh recap says it waits for my answer: the card waits with its question, not with an object;
+  // only when the end of its last message asks something (#394: a recap may take the work in the tasks it made for one)
+  if (rc && rc.waits === "user" && rc.next && rc.at >= tsSec((s0.entry || {}).last_text_ts) - 1 && endsAsking((s0.entry || {}).last_text))
+    return {lane: "me", label: {code: "asks", arg: rc.next}};
   const pr = prs.find(p => p.needs_me && news(() => p.updated || 0)), it = waits.map(w => w[1]).find(x => x.needs_me && news(() => tsSec(x.when))),
     m = mails.find(x => x.needs_me && news(() => tsSec(x.received)));
   // via: what it waits for, so Your turn can hand it over (PANE-3); the sig says which state of it

@@ -83,7 +83,8 @@ M-8. A session's turn is mine when its own turn is mine or the turn of an object
      both, the object's named with the object ("PR #560: unanswered threads: 1 (alice)"; one that waits only to be
      merged says so: "#304: Ready to merge (Approved: Philip)", never an empty reason, #363; a merge check on failed
      builds is a failed build, #366). A session whose fresh recap says it waits for my answer waits with its
-     question ("Asks you: <question>"), not with an object of its card (REC-7, #366). An object's turn does not
+     question ("Asks you: <question>"), not with an object of its card (REC-7, #366), when the end of its last message
+     asks something (a question mark): a recap alone does not put a finished session in my turn (#394). An object's turn does not
      make the session's mine while its fresh recap says it waits for someone else or nothing (REC-6).
 
 ### Seen, later, and links by hand
@@ -1516,7 +1517,8 @@ REC-5. A live session's card shows its newest recap on top, when it has one (eac
 REC-6. The recap also says whom the session waits for now: me (a question, a decision, my answer or OK), someone or
        something else (tests, a build, a reviewer, another person, an agent, a release), or nothing (its work is
        done). An offer I may take or leave ("if you want to approve now, say so") is not waiting for me: the session
-       waits for whom its work waits for, or nothing (#381). While the recap is fresh (the session has said nothing since) and says it does not wait for me, an object
+       waits for whom its work waits for, or nothing (#381). The work in issues the session created, or left for later,
+       is not pending (#394). While the recap is fresh (the session has said nothing since) and says it does not wait for me, an object
        of its card that waits for me (M-8: a pull request, a list's item, a mail) does not make the card wait for me:
        the object keeps its own mark, and the Radar its row. An object with news after the recap (a comment, a failed
        build, a mail) does make it wait for me: the recap was written before the session could know of it. With no recap, or an old one, M-8 stands. A recap written before

@@ -126,6 +126,8 @@ class Feed(unittest.TestCase):
         self.assertIn("Its last recap", recaps.prompt([({"first": "x", "text": "y"}, recaps._cache["a"])], "English"))
         # REC-6 (#381): an offer the user may take or leave is not waiting for them
         self.assertIn("An offer the user may take or leave", recaps.prompt([({"first": "x", "text": "y"}, None)], "English"))
+        # REC-6 (#394): the work in issues it created is not pending
+        self.assertIn("The work described in issues the session created", recaps.prompt([({"first": "x", "text": "y"}, None)], "English"))
 
     def test_change_stamp(self):
         """REC-10: refreshes keep the read stamp, a new decision or result changes it."""
