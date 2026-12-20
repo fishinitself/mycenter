@@ -118,6 +118,8 @@ def prompt(batch, lang):
             "at most 15 words, plain words, no lists. And \"waits\": whom the session waits for now — \"user\" when it asks the "
             "user something or waits for their decision, answer or OK; \"other\" when it waits for something else (tests, a "
             "build, a reviewer or another person, an agent, a release); \"none\" when its work is done and nothing is pending. "
+            "An offer the user may take or leave (\"if you want X now, say so\") is not waiting for the user: then it waits "
+            "for whom its work waits for (\"other\"), or for nothing (\"none\"). "
             "With \"other\", also \"on\": \"person\" when it waits for people (an author, a reviewer, a colleague), \"build\" "
             "when for something that runs (a build, tests, CI, a deploy, a release, an agent); and \"who\": whom or what, at "
             "most 4 words, as the conversation names them (\"pgorbachev\", \"CI's integration suite\").\n"

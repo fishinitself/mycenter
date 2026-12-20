@@ -124,6 +124,8 @@ class Feed(unittest.TestCase):
         self.assertEqual([x["sid"] for x in got], ["a", "b"])  # REC-4: one entry per session, the new one on top
         self.assertEqual((got[0]["done"], [y["done"] for y in got[0]["earlier"]]), ("feed", ["PR 407"]))  # its earlier step kept
         self.assertIn("Its last recap", recaps.prompt([({"first": "x", "text": "y"}, recaps._cache["a"])], "English"))
+        # REC-6 (#381): an offer the user may take or leave is not waiting for them
+        self.assertIn("An offer the user may take or leave", recaps.prompt([({"first": "x", "text": "y"}, None)], "English"))
 
     def test_change_stamp(self):
         """REC-10: refreshes keep the read stamp, a new decision or result changes it."""
