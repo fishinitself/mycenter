@@ -1008,8 +1008,10 @@ CARD-37. **Session board** (#320, key 5). In this view a folded live card has tw
          parts (CARD-1..CARD-4, CARD-34). The goal and state come first, then context (CARD-38) and elapsed
          time when known. Rows keep their two-line height even after leaving Fill the screen (CARD-2).
          Rows keep session order. Opening, going to the session and its menu work as on a card.
-         No issue is required. Search includes the goal. Use the agent’s goal (MCP-9), then the task from a
-         matching enabled recap (REC-2), then the latest substantive request shortened to 100 characters, finally the name.
+         No issue is required. Search includes the goal. Use the agent’s goal (MCP-9), then the task from the
+         latest enabled recap for this session (REC-2), then the latest substantive request shortened to 100
+         characters, finally the name. Shorten bare GitHub and Bitbucket pull request links to repo#number
+         in the local request before clipping it. Leave the transcript and search text intact.
          No extra model call. Only a busy session shows a recognized running action (read, edit, web search,
          test, build, push or create a PR), otherwise “Working”. A question, approval, snooze or other turn
          takes precedence immediately. Idle says only that the turn ended. Tool arguments stay out of the row.
@@ -1018,9 +1020,11 @@ CARD-38. **Session context** (#335, #336, #337). Claude and Codex use the same e
          “давай интегрируй”, “lanjut” or “συνέχισε” continues it. A request with an object starts a new subject.
          A standalone choice or rejection (“option 2”, “1 не вариант”) also continues the topic. Use only
          the request inside an attachment prompt. An attachment alone supplies no title. Ignore choices
-         and attachment headers in fallback names and recap titles. A recap may supply its topic across
-         turns with the same substantive request timestamp. For older caches the recorded reply must
-         fall within the current topic. Only a matching turn may supply a result.
+         and attachment headers in fallback names and recap titles. Keep the latest recap topic (#352) even if
+         a new request has its own subject. The topic may lag until the next regular recap. A new
+         explicit goal takes priority immediately. If recaps are off or absent use the local fallback.
+         Reading the topic must never queue work, change the recap prompt or call a model. Only the
+         matching turn may supply a result. Activity and questions always reflect the live turn.
          Keep an explicit goal over skipped refreshes only if every intervening prompt continued it. A restart
          recovers the subject from the available transcript or index, never an old in-memory goal. Without a
          subject use the session name. Preserve the actual prompt and original dialogue for other views.

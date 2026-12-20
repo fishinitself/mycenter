@@ -49,14 +49,24 @@ def plain(text, limit=100):
     return text if len(text) <= limit else text[:limit - 1].rstrip() + "…"
 
 
+# Compact bare PR links before clipping. Markdown links keep their authored labels.
+_PR_URL = re.compile(
+    r"(?<!\]\()https?://(?:github\.com/[^/\s]+/|[^/\s]+/(?:[^/\s]+/)*projects/[^/\s]+/repos/)"
+    r"([\w.-]+)/(?:pull|pull-requests)/(\d+)\b(?:[/?#][^\s<>)]*)?", re.I)
+
+
+def local_subject(text):
+    return plain(_PR_URL.sub(r"\1#\2", request_text(text)[:2000]))
+
+
 def subject(entry):
     prompt = entry.get("last_prompt") or ""
     if entry.get("subject") and not follows(entry["subject"]):
         return request_text(entry["subject"])
     if prompt and not follows(prompt):
-        return plain(request_text(prompt))
+        return local_subject(prompt)
     # Older cached entries have only the short dialogue tail.
-    return next((plain(request_text(t["text"])) for t in reversed(entry.get("turns") or [])
+    return next((local_subject(t["text"]) for t in reversed(entry.get("turns") or [])
                  if t.get("who") == "you" and t.get("text") and not follows(t["text"])), "")
 
 

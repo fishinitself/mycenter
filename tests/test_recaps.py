@@ -8,7 +8,7 @@ from mycenter.board import recaps
 
 class Due(unittest.TestCase):
     """REC-2: a recap when the turn has ended and something is new, at most once in five minutes."""
-    def test_only_a_current_enabled_recap_supplies_the_goal(self):
+    def test_only_enabled_recaps_supply_their_own_session_topic(self):
         e = {"id": "test", "last_prompt": "first request"}
         live = [{"entry": e}]
         cache = {"test": {"task": "First", "sig": recaps.sig_of(e)}}
@@ -18,6 +18,8 @@ class Due(unittest.TestCase):
             settings.return_value = (True, "helper")
             self.assertEqual(recaps.current_recaps(live), {"test": {"task": "First", "done": ""}})
             e["last_prompt"] = "new request"
+            self.assertEqual(recaps.current_recaps(live), {"test": {"task": "First", "done": ""}})
+            e["id"] = "another session"
             self.assertEqual(recaps.current_recaps(live), {})
 
     def test_rules(self):
@@ -104,14 +106,13 @@ class Feed(unittest.TestCase):
 
     def test_entries(self):
         recaps._pending.update({"a": {"sig": "1", "path": "p", "first": "radar task", "name": "Board",
-                                       "subject_ts": "2026-01-01T10:00:00Z", "prompt_ts": "2026-01-01T10:05:00Z"},
+                                       "prompt_ts": "2026-01-01T10:05:00Z"},
                                 "b": {"sig": "2", "path": "q", "first": "docker", "name": "Docker"}})
         ans = json.dumps({"items": [{"id": 1, "task": "Radar", "done": "PR 407", "next": "check it"},
                                     {"id": 2, "task": "Docker", "done": "built", "next": "push"}]})
         n, seen = self.run_with(ans)
         self.assertEqual((n, len(seen)), (2, 1))  # one call for both
         self.assertIn("radar task", seen[0])
-        self.assertEqual(recaps._cache["a"]["subject_ts"], "2026-01-01T10:00:00Z")
         self.assertEqual(recaps._cache["a"]["prompt_ts"], "2026-01-01T10:05:00Z")
         self.assertNotIn("2026-01-01", seen[0])
         live = [{"entry": {"id": "a"}}]
