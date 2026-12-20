@@ -1324,8 +1324,6 @@ main [data-panel][hidden] { display: none !important; }
 /* CARD-21: the map: sessions at the sides, objects in between, lines from each session to its objects */
 :root[data-view="map"] #lSess { display: block; }
 .map-wrap { display: flex; flex-direction: column; gap: 8px; }
-.map-bar { display: flex; gap: 18px; align-items: center; flex-wrap: wrap; font-size: 12.5px; color: var(--muted); }
-.map-bar .check { display: inline-flex; gap: 6px; align-items: center; color: var(--fg); }
 .map { position: relative; overflow: hidden; background: var(--card); border: 1px solid var(--line); border-radius: 10px; min-height: 360px;
   cursor: grab; touch-action: none; user-select: none; }
 .map.drag { cursor: grabbing; }
@@ -1367,16 +1365,12 @@ main [data-panel][hidden] { display: none !important; }
 .map-wrap.lit .mn:not(.on) { opacity: .25; }
 .map-wrap.lit .map-lines .ml:not(.on) { opacity: .12; }
 .map-wrap.lit .map-lines .ml.on { opacity: 1; stroke-width: 3.2; }
-.map-bar .map-trail { display: inline-flex; align-items: center; gap: 4px; min-width: 0; flex: 1; flex-wrap: nowrap; overflow: hidden; }  /* #372: one line */
-.map-crumb { border: 0; background: none; color: var(--muted); font-size: 13px; padding: 2px 4px; border-radius: 5px; cursor: pointer;
-  max-width: 260px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex: 0 1 auto; min-width: 2.5em; }
-.map-crumb:hover { color: var(--fg); background: var(--btnh); }
-.map-crumb.cur { color: var(--fg); font-weight: 600; font-size: 14px; cursor: default; max-width: min(420px, 70%); flex-shrink: 0; }  /* the earlier steps give way first */
-.map-sep { color: var(--muted); opacity: .6; }
 /* the legend and the zoom float in the map's bottom corners */
 .map-ov { position: absolute; bottom: 8px; z-index: 2; display: flex; gap: 2px; align-items: center; cursor: default; }  /* no frame: plain text on the map */
 .map-legend { left: 10px; }
 .map-zoom { right: 10px; }
+.map-fol { display: contents; }
+.map-zb.map-follow.pinned { color: var(--busy); }  /* CARD-30 (#383): the focus pinned shows */
 .map-lg { display: inline-flex; align-items: center; gap: 7px; border: 0; background: none; color: var(--muted); font-size: 12px; padding: 3px 8px; border-radius: 6px; cursor: pointer; box-shadow: none; }
 .map-lg:hover { background: var(--btnh); }
 .map-lg.off { opacity: .4; }
@@ -1574,11 +1568,10 @@ main [data-panel][hidden] { display: none !important; }
 :root[data-theme="comic"] .cm-menu, :root[data-theme="comic"] .pk-menu { background: var(--card); border: 2px solid var(--ink); border-radius: 4px;
   box-shadow: var(--pencil), 3px 3px 0 rgba(71, 67, 61, .12); }
 :root[data-theme="comic"] .cm-menu .cm-item, :root[data-theme="comic"] .pk-menu button, :root[data-theme="comic"] .stab, :root[data-theme="comic"] .tn-f,
-:root[data-theme="comic"] .pb-x, :root[data-theme="comic"] .map-crumb,
+:root[data-theme="comic"] .pb-x,
 :root[data-theme="comic"] .map-lg, :root[data-theme="comic"] button.icon, :root[data-theme="comic"] .cm-dots, :root[data-theme="comic"] .sx-dot,
 :root[data-theme="comic"] .s-x { border: 0; box-shadow: none; background: none; font-weight: inherit; transform: none; }
-:root[data-theme="comic"] .cm-menu .cm-item:hover, :root[data-theme="comic"] .pk-menu button:hover, :root[data-theme="comic"] .stab:hover,
-:root[data-theme="comic"] .map-crumb:hover { background: var(--btnh); }
+:root[data-theme="comic"] .cm-menu .cm-item:hover, :root[data-theme="comic"] .pk-menu button:hover, :root[data-theme="comic"] .stab:hover { background: var(--btnh); }
 :root[data-theme="comic"] .stab.on { background: var(--caption); box-shadow: inset 0 0 0 1.5px var(--ink); font-weight: 700; }
 :root[data-theme="comic"] .cm-menu hr { border-top: 1.5px solid var(--ink); opacity: .35; }
 :root[data-theme="comic"] .cm-menu .sw { border: 1.5px solid var(--ink); box-shadow: none; }
@@ -1762,8 +1755,6 @@ main [data-panel][hidden] { display: none !important; }
 .powerbar .pb-fail { color: var(--me); } .powerbar .pb-fail .mini-btn { margin-left: 4px; }
 
 /* CARD-30 (#96): following the terminal is a mode; off, the focus is pinned */
-.map-bar .map-follow { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; padding: 2px 9px; border-radius: 12px; }
-.map-bar .map-follow.on { color: var(--busy); border-color: color-mix(in srgb, var(--busy) 50%, var(--line)); }
 /* #96: a meeting on the day's strip is a button: its details, not a join */
 .dbar button.dev { font: inherit; text-align: left; cursor: pointer; }
 
