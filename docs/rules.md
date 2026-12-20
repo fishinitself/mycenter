@@ -1509,7 +1509,8 @@ REC-5. A live session's card shows its newest recap on top, when it has one (eac
        shade quieter), as in the feed; an open card too.
 REC-6. The recap also says whom the session waits for now: me (a question, a decision, my answer or OK), someone or
        something else (tests, a build, a reviewer, another person, an agent, a release), or nothing (its work is
-       done). While the recap is fresh (the session has said nothing since) and says it does not wait for me, an object
+       done). An offer I may take or leave ("if you want to approve now, say so") is not waiting for me: the session
+       waits for whom its work waits for, or nothing (#381). While the recap is fresh (the session has said nothing since) and says it does not wait for me, an object
        of its card that waits for me (M-8: a pull request, a list's item, a mail) does not make the card wait for me:
        the object keeps its own mark, and the Radar its row. An object with news after the recap (a comment, a failed
        build, a mail) does make it wait for me: the recap was written before the session could know of it. With no recap, or an old one, M-8 stands. A recap written before
