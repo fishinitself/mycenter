@@ -1215,7 +1215,8 @@ CARD-31. The navigator is a strip at the top of the map with a small tile for ea
          (CARD-18): its color, its name, a mark when it waits for the user. The session in focus is outlined; the
          sessions that share objects with the focus are lit, so what the current work touches is seen at once. A click
          on a tile puts its session in focus; it does not go to the session. The strip's height depends only on the
-         number of sessions.
+         number of sessions, and is three rows at most: more scroll inside it, the tile in focus kept in view (#372).
+         The trail of earlier focuses above the map is one line: its earlier steps are cut before the current one.
 CARD-32. The legend in the map's corner names the kinds of line. As in Grafana: a click on a kind shows only its lines
          (and the objects and sessions left with no line to the focus are hidden), a click on the only kind shown shows
          all again; with ⌘ or Ctrl a click adds the kind to those shown or takes it away. The choice is remembered in
@@ -1419,7 +1420,8 @@ RAD-11c. The same items in the same order, in words that say what each does: ope
         a meeting: join, its calendar); go to the live session that works on it, hand it to that session, resume a
         closed one, a new session for it; why it is here (Claude explains), and "not right, items like this: always
         wait for me, are for information, are hidden" (Claude makes the rule); seen. An item that does not apply is left out; another one
-        does not take its place.
+        does not take its place. A pull request's "Fix" items, one per failed build, are three at most; the rest fold
+        under "More failed builds (N)". A menu never leaves the window: one taller than it scrolls (#374).
 RAD-11d. One meaning per icon and color on the Radar: the icon says what to do (answer ↩, review 👁, fix my pull
         request 🔧, read a message ✉, a meeting 📅, builds: fix 🔨, decide ✋), not what the object is; a color is the action's group. A session's
         card and the map show the object's state instead (a pull request's dot: waits for me, in review, checks, ready):

@@ -539,6 +539,8 @@ function rsMenu(o, row) {
     .filter(x => x !== t("cat_me"));
   // #355: a closed session's line ends with when it last worked, outside its cut name: sessions named after one PR differ
   const last = s => !s.live && tsSec(s.last_ts) ? tsSec(s.last_ts) : 0;
+  // #374: a PR with many failed builds: three "Fix" items, the rest folded
+  const fixes = c.fixes || [], fixRow = ([label, go]) => el("button", {class: "cm-item", onclick: ev => { ev.stopPropagation(); closeChipMenu(true); go(); }}, label);
   const sesRow = s => el("div", {class: "cm-ses"},
     el("button", {class: "cm-item", title: last(s) ? name(s) + "\n" + new Date(last(s) * 1000).toLocaleString(LANG, {dateStyle: "medium", timeStyle: "short"}) : null,
       onclick: ev => { ev.stopPropagation(); closeChipMenu(true); openSession(s); }},
@@ -554,7 +556,9 @@ function rsMenu(o, row) {
     g.act === "guess" ? t("rsGuessWhy", g.via.title || "", name(g.s)) : null,
     o.decide ? [t(o.decide.it.decision.kind === "input" ? "rsProceed" : "rsApprove"), () => approveMenu(o, row)] : null, o.fix ? [t("fixIt"), o.fix] : null,
     c.join ? [t("calJoin"), () => window.open(c.join, "_blank")] : null, c.web ? [t("calOutlook"), () => window.open(c.web, "_blank")] : null,
-    o.url && c.open ? [t(c.open), open] : null, ...(c.fixes || []), ...(c.links || []).map(([label, url]) => [label, () => window.open(url, "_blank")]), "-",
+    o.url && c.open ? [t(c.open), open] : null, ...fixes.slice(0, 3),
+    fixes.length > 3 ? el("button", {class: "cm-item cm-earlier", onclick: ev => { ev.stopPropagation(); ev.currentTarget.replaceWith(...fixes.slice(3).map(fixRow)); placeChipMenu(); }},
+      t("rsMoreFixes", fixes.length - 3)) : null, ...(c.links || []).map(([label, url]) => [label, () => window.open(url, "_blank")]), "-",
     ...ses.map(sesRow),
     earlier.length ? el("button", {class: "cm-item cm-earlier", onclick: ev => { ev.stopPropagation(); ev.currentTarget.replaceWith(...earlier.map(sesRow)); }},
       t("rsEarlier", earlier.length)) : null,

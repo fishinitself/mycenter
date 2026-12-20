@@ -991,7 +991,7 @@ main.cols { padding-bottom: 8px; }
 .cm-dots:hover { color: var(--busy); background: color-mix(in srgb, var(--bg) 80%, var(--fg)); }  /* not button:hover's translucent colour */
 .mchip:hover .cm-dots, .mchip.on .cm-dots { display: block; }
 @media (hover: none) { .cm-dots { display: block; } }
-.cm-menu { position: fixed; z-index: 1000; min-width: 230px; max-width: 420px; padding: 4px; border-radius: 8px; font-size: 13px;
+.cm-menu { position: fixed; z-index: 1000; min-width: 230px; max-width: 420px; padding: 4px; overflow-y: auto; overscroll-behavior: contain; border-radius: 8px; font-size: 13px;
   background: color-mix(in srgb, var(--bg) 92%, var(--fg)); color: var(--fg); border: 1px solid var(--line); box-shadow: 0 6px 24px rgba(0, 0, 0, .35); }
 .cm-menu .cm-item { display: block; width: 100%; text-align: left; padding: 5px 10px; border: 0; border-radius: 5px; background: none; color: inherit;
   font: inherit; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -1367,11 +1367,11 @@ main [data-panel][hidden] { display: none !important; }
 .map-wrap.lit .mn:not(.on) { opacity: .25; }
 .map-wrap.lit .map-lines .ml:not(.on) { opacity: .12; }
 .map-wrap.lit .map-lines .ml.on { opacity: 1; stroke-width: 3.2; }
-.map-bar .map-trail { display: inline-flex; align-items: center; gap: 4px; min-width: 0; flex-wrap: wrap; }
+.map-bar .map-trail { display: inline-flex; align-items: center; gap: 4px; min-width: 0; flex: 1; flex-wrap: nowrap; overflow: hidden; }  /* #372: one line */
 .map-crumb { border: 0; background: none; color: var(--muted); font-size: 13px; padding: 2px 4px; border-radius: 5px; cursor: pointer;
-  max-width: 260px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  max-width: 260px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex: 0 1 auto; min-width: 2.5em; }
 .map-crumb:hover { color: var(--fg); background: var(--btnh); }
-.map-crumb.cur { color: var(--fg); font-weight: 600; font-size: 14px; cursor: default; max-width: 420px; }
+.map-crumb.cur { color: var(--fg); font-weight: 600; font-size: 14px; cursor: default; max-width: min(420px, 70%); flex-shrink: 0; }  /* the earlier steps give way first */
 .map-sep { color: var(--muted); opacity: .6; }
 /* the legend and the zoom float in the map's bottom corners */
 .map-ov { position: absolute; bottom: 8px; z-index: 2; display: flex; gap: 2px; align-items: center; cursor: default; }  /* no frame: plain text on the map */
@@ -1383,7 +1383,7 @@ main [data-panel][hidden] { display: none !important; }
 .map-lg .lg { display: inline-block; width: 26px; height: 0; border-top: 2.2px solid var(--busy); }
 .map-lg .lg.mention { border-top: 2px dotted var(--muted); }
 /* CARD-31: the navigator: a tile for each live session; the focus outlined, the sessions linked to it lit */
-.map-nav { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 6px; }
+.map-nav { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 6px; max-height: 102px; overflow-y: auto; overscroll-behavior: contain; }  /* #372: three rows at most, the rest scrolls */
 .nv { display: flex; align-items: center; gap: 6px; height: 30px; padding: 0 10px; min-width: 0; border: 1px solid var(--line);
   border-left: 4px solid var(--line); border-radius: 7px; background: var(--card); color: var(--muted); font-size: 12px; cursor: pointer; text-align: left; opacity: .7; }
 .nv:hover { opacity: 1; border-color: var(--busy); }

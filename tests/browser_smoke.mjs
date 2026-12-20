@@ -362,6 +362,16 @@ try {
     prShort({id: 862, reasons: [{code: "merge_check", text: "You cannot merge this pull request while it has failed builds."}, {code: "waiting", who: ["Phil"], then: true}]})].join("|")`, "pr short");
   const wantReady = ["#304: " + await ev(`t("rsWhy_ready") + " (" + t("r_approved", "Phil") + ")"`, "ready text"), "#5: " + await ev(`t("r_can_merge")`, "can merge"), "#6", "#7: " + await ev(`t("s_conflict")`, "conflict"), "#862: " + await ev(`t("s_ci_failed")`, "failed")].join("|");
   if (ready !== wantReady) errors.push("an approved PR's reason, a failed merge check (M-8, #363, #366): " + ready);
+  // RAD-11c (#374): 25 failed builds: three Fix items and a fold; the menu stays inside the window
+  const manyFix = await ev(`(() => {
+    const fixes = Array.from({length: 25}, (_, i) => ["Fix [2." + i + "] Acceptance Tests", () => {}]);
+    const o = {kind: "pr", action: "mypr", key: "repo#862", title: "T", url: "u", at: 9, rk: "mf", m: {open: "rsOpenPr", fixes, sessions: []}};
+    const b = document.createElement("button"); b.style.cssText = "position:fixed;left:20px;bottom:20px"; document.body.append(b); rsMenu(o, b);
+    const m = document.querySelector(".cm-menu"), n = () => [...m.querySelectorAll(".cm-item")].filter(x => /Acceptance/.test(x.textContent)).length;
+    const before = n(), fold = m.querySelector(".cm-earlier"); fold.click();
+    const r = m.getBoundingClientRect(), after = n(); closeChipMenu(); b.remove();
+    return [before, !!fold, after, r.top >= 0 && r.bottom <= innerHeight].join(); })()`, "many fixes");
+  if (manyFix !== "3,true,25,true") errors.push("many failed builds in a menu (RAD-11c, #374): " + manyFix);
   // #88: the keyboard: a row takes the focus and shows where it goes; Enter goes, ⌘+Enter hands over, Shift+F10 its menu
   const keys = await ev(`(async () => {
     const calls = [], os = openSession; openSession = s => { calls.push("go " + s.sid); return Promise.resolve(true); };
@@ -513,6 +523,26 @@ try {
     Object.assign(MAPF, {key: null, hist: [], tty: undefined, view: null});
     return JSON.stringify([one, two, same, tiles, three, lineLit, tight || gaps]); })()`, "the map's focus");
   if (focus !== JSON.stringify(["o:ABC-1 o:ABC-2 s:a s:b", "o:ABC-3 s:b s:c", true, "-,lit,focus", "o:ABC-1 o:ABC-2 s:a s:b", "1/2/true", true])) errors.push("the map's focus (CARD-27, CARD-28, CARD-30, CARD-31): " + focus);
+  // CARD-31 (#372): many sessions in a narrow pane: the navigator is three rows at most, the focus in view; the trail one line
+  const narrow = await ev(`(async () => {
+    const s = (i, tty) => ({entry: {id: "n" + i, title: "A session with a rather long name number " + i, color: "blue"}, tty, lane: "done", label: {text: "x"},
+      tree: {roots: [{kind: "task", ref: "NAV-" + i, role: "own", key: "NAV-" + i, children: []}], groups: {owned: [], mention: [], hidden: []}}});
+    const ss = Array.from({length: 14}, (_, i) => s(i, "nt" + i)), front = FRONT, r0 = refresh;
+    const box = document.createElement("div"); box.style.width = "434px"; document.body.append(box);
+    const draw = tty => { FRONT = {tty}; const r = mapView(ss); if (r.parentNode !== box) box.append(r); mapApply(); };
+    try {
+      refresh = () => Promise.resolve();
+      draw("nt0"); for (const i of [5, 9]) { mapSetFocus("s:n" + i); draw("nt0"); }
+      mapSetFocus("s:n13"); draw("nt0");
+      await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+      const nav = box.querySelector(".map-nav"), n = nav.getBoundingClientRect(), f = nav.querySelector(".nv.focus").getBoundingClientRect();
+      const tops = new Set([...box.querySelectorAll(".map-trail .map-crumb")].map(c => Math.round(c.getBoundingClientRect().top)));
+      return [n.height <= 104, nav.scrollHeight > nav.clientHeight, f.top >= n.top - 1 && f.bottom <= n.bottom + 1, box.querySelectorAll(".map-trail .map-crumb").length > 1, tops.size].join();
+    } finally {
+      refresh = r0; FRONT = front; box.remove(); MAPV.root = null; MAPV.nodes.clear(); MAPV.shown = {}; MAP.key = null; MAP.pos = null;
+      Object.assign(MAPF, {key: null, hist: [], tty: undefined, view: null});
+    } })()`, "the map's navigator, narrow");
+  if (narrow !== "true,true,true,true,1") errors.push("the map's navigator and trail in a narrow pane (CARD-31, #372): " + narrow);
   // CARD-16: one button folds every open card (a fold inside a card stays as it was); it shows while a card is open
   const folded = await ev(`(() => {
     const was = new Set(OPEN), r0 = refresh; refresh = () => Promise.resolve(); refresh.local = false;
