@@ -1096,7 +1096,9 @@ CARD-9. The summary line shows the roots, pull requests the newest first, and wh
         no roots shows instead what the session finished lately, muted and marked done: its merged pull requests and
         closed issues, the newest first (none: no line). It is the same in every view, the archive included, but the small
         one: there the card has no summary line, and what has a state (pull requests with theirs, a red or running
-        chain) or waits for me stands in the head's line, after the session's state.
+        chain) or waits for me stands in the head's line, after the session's state. In a row of the list the line shows
+        the roots that fit, each whole (a long title cut), then "+N" for the rest, named in its tip; none is drawn over
+        another (#385).
 CARD-10. The open card shows the tree; each node and group folds. Every group is folded at first. What is open
          is kept in the browser.
 CARD-11. The objects M-1 gives a session are nodes of its tree, not blocks of their own; their turn raises the

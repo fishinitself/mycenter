@@ -1054,6 +1054,22 @@ try {
     box.remove(); VIEW = v0;
     return JSON.stringify(at[0]) === JSON.stringify(at[1]) || JSON.stringify(at); })()`, "list columns");
   if (cols !== true) errors.push("list columns: " + cols);
+  // CARD-9 (#385): many roots in a narrow row: the ones that fit, each whole, never over each other, then +N
+  const slfit = await ev(`(() => {
+    const v0 = VIEW; VIEW = "list";
+    const roots = Array.from({length: 7}, (_, i) => ({kind: "task", ref: "ESCR-18" + i, role: "own", title: "A task with a title " + i, children: []}));
+    const c = liveCard({entry: {id: "sf1", title: "Docker images of the distribution"}, lane: "me", label: {code: "question"}, status_since: Date.now() / 1000 - 9,
+      tree: {roots, groups: {owned: [], mention: [], hidden: []}}});
+    const box = document.createElement("div"); box.style.width = "800px"; box.id = "sfBox"; document.body.append(box); box.append(c);
+    slFit(box);
+    const line = c.querySelector(".sl-roots"), lr = line.getBoundingClientRect();
+    const shown = [...line.querySelectorAll(":scope > .sl-root")].filter(r => !r.hidden).map(r => r.getBoundingClientRect());
+    const more = line.querySelector(".sl-more");
+    const ok = [shown.length >= 1 && shown.length < 7, shown.every((r, i) => i === 0 || r.left >= shown[i - 1].right - 0.5), shown.every(r => r.right <= lr.right + 0.5),
+      !!more && more.textContent === "+" + (7 - shown.length) && more.title.split("\\n").length === 7 - shown.length];
+    box.remove(); VIEW = v0;
+    return ok.join(); })()`, "summary line in a narrow row");
+  if (slfit !== "true,true,true,true") errors.push("the summary line in a narrow row (CARD-9, #385): " + slfit);
   // CARD-8, CARD-9, CARD-10: the done group: not in the summary line, folded at first in the open card; a card with no
   // roots shows what it finished lately instead (muted, marked done), and nothing when it finished nothing
   const doneGrp = await ev(`(() => {

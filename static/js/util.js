@@ -353,6 +353,24 @@ function treeSet(sid, key, open) {
 // a gone session's choices go with it
 function keepTree(tree, liveIds) { return Object.fromEntries(Object.entries(tree).filter(([k]) => k.startsWith("a:") || liveIds.has(k.split("|")[0]))); }
 const treeSig = sid => Object.entries(TREE).filter(([k]) => k.startsWith(sid + "|"));
+// CARD-9 (#385): a summary line in a row shows the roots that fit, each whole, then "+N" for the rest (its tip names
+// them); a root never spills over the next. Run after the rows are drawn and when their width changes
+function slFit(box) {
+  for (const line of box.querySelectorAll(".card.v-list .sumline > .sl-roots")) {
+    line.querySelectorAll(":scope > .sl-more").forEach(x => x.remove());
+    const roots = [...line.querySelectorAll(":scope > .sl-root")];
+    roots.forEach(r => { r.hidden = false; });
+    const W = line.clientWidth, GAP = 12, more = 34;  // the room "+N" takes
+    // a root shrinks to its row (min-width 0), so its own width is its content's: scrollWidth
+    const ends = []; let x = 0;
+    for (const r of roots) { x += (ends.length ? GAP : 0) + r.scrollWidth; ends.push(x); }
+    if (!W || !roots.length || x <= W + 1) continue;
+    const cut = Math.max(1, ends.findIndex(e => e > W - more));
+    const rest = roots.slice(cut);
+    rest.forEach(r => { r.hidden = true; });
+    line.append(el("span", {class: "sl-more", text: "+" + rest.length, title: rest.map(r => r.textContent.trim()).join("\n")}));
+  }
+}
 function sumLine(s, embedded, tid = s.entry.id) {
   const sm = summary(s.tree || {roots: [], groups: {}}, embedded);
   const dot = u => { const p = PR_BY_URL.get(u); return p ? catDot(p) : null; };
