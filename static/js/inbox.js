@@ -97,7 +97,10 @@ async function prAsk(pr, cloneTo, sid, again) {  // sid: the session picked (W-1
 function prShort(pr) {  // "#298: Needs Work, 1 thread"
   const bits = pr.reasons.filter(r => ["ci_failed", "conflict", "changes", "summary", "threads", "tasks"].includes(r.code))
     .map(r => t("s_" + r.code, r.n || ""));
-  return (pr.src === "GL" ? "!" : "#") + `${pr.id}: ` + [...new Set(bits)].join(", ");
+  // #363: a PR that waits only to be merged says so; a reason is never empty ("#304:")
+  const ok = pr.reasons.find(r => r.code === "approved" && (r.who || []).length), can = pr.reasons.some(r => r.code === "can_merge");
+  const say = bits.length ? [...new Set(bits)].join(", ") : ok ? t("rsWhy_ready") + " (" + t("r_approved", ok.who.join(", ")) + ")" : can ? t("r_can_merge") : "";
+  return (pr.src === "GL" ? "!" : "#") + pr.id + (say ? ": " + say : "");
 }
 const liveOwner = pr => pr.card_of || null;  // the live session whose card shows it: the server decides (turn.card_of)
 // RAD-14: what is seen is the server's word (seen); a mark just made shows at once (PENDING)
