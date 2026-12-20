@@ -290,6 +290,16 @@ try {
     rsMenu({kind: "mail", action: "message", key: null, url: "u", title: "A long subject", sub: "Ann: hello", m: {}}, r);
     out.push([...document.querySelectorAll(".cm-menu .cm-head")].map(x => x.textContent).pop()); closeChipMenu(); r.remove(); k.remove();
     return out.join("|"); })()`, "quiet rows");
+  // RAD-11g (#355): closed sessions of one name differ in the menu: each line ends with when it last worked
+  const sameName = await ev(`(() => {
+    const day = 86400000, iso = d => new Date(Date.now() - d * day).toISOString(), nm = "repo#541 feat(v4): distribution preview over a candidate override set";
+    const o = {kind: "review", action: "review", key: "repo#541", title: "T", url: "u", at: 9, rk: "sn",
+      m: {open: "rsOpenPr", ask: () => true, sessions: [1, 2, 5].map(d => ({sid: "s" + d, live: false, name: nm, last_ts: iso(d)}))}};
+    const b = document.createElement("button"); document.body.append(b); rsMenu(o, b);
+    const lines = [...document.querySelectorAll(".cm-menu .cm-ses .cm-item")].map(x => x.textContent), tip = document.querySelector(".cm-menu .cm-ses .cm-item").title;
+    closeChipMenu(); b.remove();
+    return [lines.length, new Set(lines).size, tip.startsWith(nm + "\\n")].join(); })()`, "same name sessions");
+  if (sameName !== "3,3,true") errors.push("closed sessions of one name differ (RAD-11g, #355): " + sameName);
   // #88: the keyboard: a row takes the focus and shows where it goes; Enter goes, ⌘+Enter hands over, Shift+F10 its menu
   const keys = await ev(`(async () => {
     const calls = [], os = openSession; openSession = s => { calls.push("go " + s.sid); return Promise.resolve(true); };

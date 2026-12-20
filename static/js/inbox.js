@@ -532,8 +532,12 @@ function rsMenu(o, row) {
   // the row's who and why, one fact a line (its parts were joined with ·); news marked; "waits for me" is said above
   const facts = [...new Set([o.key !== rsKey(o) ? o.key : "", ...String(o.sub || "").split(" · ")].map(x => x.trim()).filter(Boolean))]
     .filter(x => x !== t("cat_me"));
+  // #355: a closed session's line ends with when it last worked, outside its cut name: sessions named after one PR differ
+  const last = s => !s.live && tsSec(s.last_ts) ? tsSec(s.last_ts) : 0;
   const sesRow = s => el("div", {class: "cm-ses"},
-    el("button", {class: "cm-item", onclick: ev => { ev.stopPropagation(); closeChipMenu(true); openSession(s); }}, (s.live ? "→ " : "↻ ") + name(s)),
+    el("button", {class: "cm-item", title: last(s) ? name(s) + "\n" + new Date(last(s) * 1000).toLocaleString(LANG, {dateStyle: "medium", timeStyle: "short"}) : null,
+      onclick: ev => { ev.stopPropagation(); closeChipMenu(true); openSession(s); }},
+      el("span", {class: "cm-sn", text: (s.live ? "→ " : "↻ ") + name(s)}), last(s) ? el("span", {class: "cm-sa", text: rsAge({at: last(s)}, Date.now() / 1000)}) : null),
     c.ask ? el("button", {class: "cm-pick", onclick: ev => { ev.stopPropagation(); closeChipMenu(true); rsHand(o, s, ctx); }},
       t("rsHand"), handTo(g, s) ? el("span", {class: "cm-key", text: " " + t("cmdClick", CMD)}) : null) : null);
   chipMenu(row, [rsWhyLine(o), el("div", {class: "cm-head rs-what"}, el("div", {class: "rs-what-t", text: o.title || ""}),
