@@ -278,7 +278,7 @@ function historyPager(pager, data, offset, change) {
   }
 }
 
-// PANE-15: browse only while visible. The drawer and the dock share the same query and scroll position.
+// PANE-15: browse only while visible. Keep the query when toggling the panel.
 (function archivePanel() {
   const input = $("archiveQuery"), node = input.closest("[data-panel]"), rows = $("archiveRows");
   const status = $("archiveStatus"), pager = $("archivePager");

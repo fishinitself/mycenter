@@ -1546,10 +1546,8 @@ REC-8. Mark the terminal's current session with an inset accent, lighter in the 
        other rows when the terminal is in front. Hover or keyboard focus highlights the matching row
        in Sessions and Recaps in both directions. Keep scroll positions and the terminal selection.
 REC-9. **On-demand Recaps** (#361). New profiles start with the feed hidden. Keep saved pane choices.
-       The header icon uses the same badge geometry as Panes and a localized accessible name.
-       It opens a right-hand drawer without resizing Sessions. Escape, outside click or Close
-       dismisses it. Pin restores the resizable pane at its saved position. Unpin returns to the drawer. Close is available in both modes.
-       Remember the mode across reloads. Keep summaries on expanded sessions and keep the existing
+       Use the shared panel toggle (PANE-14). Opening the feed leaves other panels visible.
+       Keep summaries on expanded sessions and keep the existing
        background schedule, including while hidden. No extra model requests. Support all themes and
        the four interface languages on narrow and wide screens.
 REC-10. **Unread changes** (#361). Start from the first snapshot as read. Show a dot and count each
@@ -1561,11 +1559,11 @@ REC-10. **Unread changes** (#361). Start from the first snapshot as read. Show a
 
 ## Panes
 
-PANE-1. Sessions is the main workspace. Your turn and Radar start pinned, Recaps and Archive hidden.
-        The Panes menu manages the docked layout, including Sessions. At least one pane stays docked.
-        Backslash isolates Sessions and restores the previous docked layout. Keep legacy hidden preferences.
+PANE-1. Your turn, Radar and Sessions start visible, Recaps and Archive hidden.
+        Every panel uses the same toolbar. At least one stays visible. Backslash isolates
+        Sessions and restores the previous layout. Keep legacy visibility preferences.
 PANE-2. At first Your turn and the Radar stand one under the other on the left (what waits for me), Sessions in the
-        remaining space and, when pinned, Recaps and Archive on the right. With Sessions hidden the
+        remaining space and, when enabled, Recaps and Archive on the right. With Sessions hidden the
         others stand side by side over the width (a narrow window keeps them one under another); with the right panes
         all hidden the sessions take the width. Every pane's title looks the same: the top ones on one line, each as far from its own box,
         and nearer its own box than the pane above it.
@@ -1582,8 +1580,8 @@ PANE-5. The panes stand in columns, in an order the user sets: a pane is moved b
         or lower half (it goes above or below it) or onto a column's edge (it makes a new column there); marks show
         where it would go, and Esc leaves it. Sessions stands alone in its column, as it scrolls with the page; the
         others stack in theirs and stay in view. At most four columns. The browser keeps the layout; "Reset the layout"
-        in the Panes menu brings back the first one. The columns beside Sessions share one width, set by the handle on
-        the one next to it. A narrow window keeps one column, as before.
+        under Settings → Appearance restores default order, visibility and dimensions for this browser.
+        A narrow window keeps one column.
 PANE-6. Handles stand between every two shown columns and between every two shown panes of a column, unseen until the
         pointer is on them. Dragging one shares the room of the two beside it and leaves the rest: two columns of panes
         trade width, a column beside Sessions takes its width from them (they keep a minimum); two stacked panes trade
@@ -1631,18 +1629,17 @@ PANE-13. **Evidence** (#327). Match words in one message, ignoring case. Support
          Group by session, with author, time, a highlighted excerpt and the number of matches. A preview shows
          the actual passage and adjacent messages as plain text, with navigation between hits. Preview sends
          no work. Resuming a closed session, Claude's or Codex's (CX-23), takes an explicit action.
-PANE-14. **Side panels** (#368, #369, #371). Each registered panel has a localized toolbar icon and
-         one content instance. Its icon opens a hidden panel in the shared drawer, or hides a visible one.
-         Opening a second drawer replaces the first and preserves docked panels and workspace width.
-         A pin moves the panel into its saved column. Unpin returns it to the drawer. Close hides either.
-         Escape or outside click dismisses the drawer, respecting dialogs. Restore keyboard focus on dismissal.
-         Remember the layout, drawer and resized width locally. Bound the drawer by the viewport.
+PANE-14. **Panel controls** (#368, #369, #371). Each registered panel, including Sessions, has one
+         localized toggle in the header and one content instance. Highlight visible panels and expose
+         their pressed state. Toggle each independently in the grid, preserving its position and size.
+         Keep panel headers for the title, count and content actions. Omit pins, close buttons, overlays
+         and duplicate visibility menus. A previously open drawer migrates to a visible panel.
          Badge counts represent waiting sessions, Radar attention items and unread Recaps. Hide zeros.
          New panels declare their own initial placement and visibility. Adding one must preserve existing
          order, visibility and dimensions. Use shared header, controls and theme tokens in all languages.
 PANE-15. **Archive panel** (#370). No badge. Query local archived history only while visible, 40 results
          per page. Support message text and titles, loading, empty and failure states. Ignore superseded
-         responses and cancel retries when hidden. Preserve the query across docking. Opening a result
+         responses and cancel retries when hidden. Preserve the query when hidden and shown again. Opening a result
          shows evidence in Search. Only an explicit supported action may resume a conversation.
 
 PANE-4. Hiding a pane only hides it: the board keeps its work. Recaps are still written (the cards show them), the Radar

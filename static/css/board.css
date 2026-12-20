@@ -627,11 +627,11 @@ dialog.settings-dlg.pv-live::backdrop { background: transparent; backdrop-filter
 .pv-bar { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: baseline; font-size: 12px; padding: 4px 10px;
   border: 1px dashed var(--busy); border-radius: 6px; color: var(--busy); background: color-mix(in srgb, var(--busy) 8%, transparent); }
 .colinbox .pv-moved { outline: 2px dashed color-mix(in srgb, var(--busy) 70%, transparent); outline-offset: 1px; }
-:is(.colinbox, #paneDrawer).pv-dim .rs-row, :is(.colinbox, #paneDrawer).pv-dim .rs-sep { opacity: .3; transition: opacity .15s; }
-:is(.colinbox, #paneDrawer).pv-dim .pv-hl { opacity: 1; outline: 2px solid var(--busy); outline-offset: 1px; box-shadow: 0 0 0 4px color-mix(in srgb, var(--busy) 18%, transparent); }
+.colinbox.pv-dim .rs-row, .colinbox.pv-dim .rs-sep { opacity: .3; transition: opacity .15s; }
+.colinbox.pv-dim .pv-hl { opacity: 1; outline: 2px solid var(--busy); outline-offset: 1px; box-shadow: 0 0 0 4px color-mix(in srgb, var(--busy) 18%, transparent); }
 @keyframes pv-blink { 0%, 100% { box-shadow: none; } 30% { box-shadow: 0 0 0 5px color-mix(in srgb, var(--busy) 35%, transparent); } }
-:is(.colinbox, #paneDrawer).pv-blink .pv-moved { animation: pv-blink .8s ease-in-out 2; }
-@media (prefers-reduced-motion: reduce) { :is(.colinbox, #paneDrawer).pv-blink .pv-moved { animation: none; } }
+.colinbox.pv-blink .pv-moved { animation: pv-blink .8s ease-in-out 2; }
+@media (prefers-reduced-motion: reduce) { .colinbox.pv-blink .pv-moved { animation: none; } }
 .settings-dlg *, .settings-dlg *::before { box-sizing: border-box; }
 .s-head { display: flex; align-items: baseline; gap: 10px; padding: 14px 18px 10px; border-bottom: 1px solid var(--line); }
 .s-head h3 { margin: 0; }
@@ -901,7 +901,7 @@ textarea.sjson { min-height: 50vh; font: 12px/1.4 ui-monospace, Menlo, monospace
 :root[data-view="list"][data-list="l"] .card.v-list { zoom: 1.15; }
 :root[data-view="list"][data-list="s"] #lSess, :root[data-view="list"][data-list="s"] #lArch { gap: 2px; }
 :root[data-view="list"][data-list="l"] #lSess, :root[data-view="list"][data-list="l"] #lArch { gap: 5px; }
-.viewsw button.on, header > button#bPanes.on { background: var(--chip); color: var(--fg); }
+.viewsw button.on { background: var(--chip); color: var(--fg); }
 :root[data-theme] .viewsw button { border-color: transparent; box-shadow: none; }
 header .sidebadge { position: absolute; top: -3px; right: -5px; min-width: 15px; height: 15px; padding: 0 3px; border-radius: 8px; background: var(--me); color: #fff; font-size: 10px; line-height: 15px; text-align: center; font-weight: 600; }
 :root[data-side="off"] main.cols { grid-template-columns: minmax(0, 1fr); } :root[data-side="off"] .colinbox { display: none; }
@@ -1121,7 +1121,6 @@ a.rs-title:hover { text-decoration: underline; }
 .colinbox .rcscroll { flex: 0 1 var(--rch, 34vh); min-height: 60px; }
 /* PANE-1, PANE-2: a hidden pane takes no room; with the Radar hidden the recaps take its room; with Sessions hidden the
    others stand side by side over the width (a narrow window keeps them one under another) */
-:root[data-off~="sessions"] .colmain { display: none; }
 :root[data-off~="radar"] .colinbox > .p-recaps { flex: 1 1 auto; }
 :root[data-off~="radar"] .colinbox > .p-turn { flex-shrink: 0; }  /* no Radar: Your turn shows its rows (up to its own cap), the recaps take the rest */
 :root[data-off~="radar"] .colinbox .rcscroll { flex: 1 1 auto; }
@@ -1153,7 +1152,6 @@ a.rs-title:hover { text-decoration: underline; }
 .dragging { opacity: .55; }
 .drop-mark { position: fixed; z-index: 50; border-radius: 3px; background: var(--primary); box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary) 30%, transparent); pointer-events: none; }
 .drop-mark[hidden] { display: none; }
-.pm-i { display: inline-flex; gap: 8px; } .pm-c { display: inline-block; width: 1em; color: var(--primary); }
 .psplit { flex: none; height: 14px; margin: 6px 0 0; cursor: row-resize; position: relative; touch-action: none; }
 .psplit::after { content: ""; position: absolute; left: 8px; right: 8px; top: 6px; height: 2px; border-radius: 2px; background: transparent; transition: background .15s; }
 .colinbox:not(.wide) > .psplit + .pane { margin-top: 0; }
@@ -1162,19 +1160,19 @@ a.rs-title:hover { text-decoration: underline; }
 .colinbox.sized { height: calc(100vh - var(--hdr, 90px) - 16px); }
 .pane.sized > .ibscroll, .pane.fill > .ibscroll { flex: 1 1 auto; max-height: none; min-height: 0; }
 :root.row-drag, :root.row-drag * { cursor: row-resize !important; user-select: none !important; }
-/* PANE-14: shared toolbar, dock and overlay across themes. */
+/* PANE-14: shared panel controls across themes. */
 #panelTools { margin-left: auto; display: flex; flex-wrap: wrap; gap: 5px; padding-right: 9px; border-right: 1px solid var(--line); }
 #panelTools button { position: relative; }
-#panelTools button[aria-expanded=true] { background: var(--chip); color: var(--fg); }
-#panelTools button[data-mode=pin]::after { content: ""; position: absolute; bottom: 1px; left: 30%; right: 30%; height: 2px; background: currentColor; }
-.pane[hidden] { display: none !important; }
-#drawerEdge { position: absolute; inset: 0 auto 0 0; width: 7px; cursor: ew-resize; touch-action: none; z-index: 1; }
-#drawerEdge:is(:hover, :focus-visible) { border-left: 3px solid var(--busy); }
+#panelTools button[aria-pressed=true] { color: var(--fg); background: color-mix(in srgb, var(--fg) 12%, transparent); }
+main [data-panel] { scroll-margin-top: calc(var(--hdr, 90px) + 8px); }
+main [data-panel][hidden] { display: none !important; }
+.panel-reset { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
 @media (max-width: 640px) {
   #panelTools { order: 2; width: 100%; justify-content: center; border: 0; padding: 0; }
 }
 @media (min-width: 1001px) {
   .colinbox:has(> [data-fill]:not([hidden])) { height: calc(100vh - var(--hdr, 90px) - 16px); }
+  .colinbox:not(.sized):has(> [data-fill]:not([hidden])) > :is(.p-recaps, .p-radar) { flex: 1 1 0; }
   .colinbox > .pane[data-fill]:not(.sized, .fill) { flex: 1 1 0; min-height: 160px; }
 }
 #pane-archive .archive-scroll { padding: 0; display: flex; flex-direction: column; min-height: 0; flex: 1; overflow: hidden; }
@@ -1187,29 +1185,23 @@ a.rs-title:hover { text-decoration: underline; }
 .archive-result > span, #archiveStatus, #archivePager { font-size: 12px; color: var(--muted); }
 #archiveStatus:not(:empty), #archivePager:not(:empty) { text-align: center; padding: 6px; }
 #archivePager button { margin: 0 6px; }
-@media (max-width: 1000px) { .colinbox > .pane[data-fill] { flex: none; height: 50vh; } }
-/* REC-3, REC-8..10: a single surface for the feed, also used in the drawer. */
+@media (max-width: 1000px) {
+  .colinbox > .pane[data-fill] { flex: none; height: 50vh; }
+  .colinbox.wide:not(:has(> .pane:not([hidden]) ~ .pane:not([hidden]))) > .pane[data-fill] {
+    height: calc(100dvh - var(--hdr, 90px) - 16px);
+  }
+}
+/* REC-3, REC-8..10: a single surface for the feed. */
 #badge-recaps { background: var(--busy); color: var(--bg); pointer-events: none; }
 :root[data-theme="poster"] #badge-recaps { background: var(--fg); color: var(--ink); }
 @media (max-width: 480px) {
   :is(header > button, #panelTools button) { padding-inline: 5px; }
   header h1 { font-size: 14px; }
 }
-#paneDrawer { position: fixed; top: min(calc(var(--hdr, 90px) + 8px), 30vh); right: 12px; bottom: 12px;
-  width: min(var(--drawer-width, 410px), calc(100vw - 24px)); background: linear-gradient(var(--card), var(--card)), var(--bg); color: var(--fg); border: 1px solid var(--line);
-  padding: 0; border-radius: 10px; box-shadow: 0 8px 26px #0003, var(--shadow); overflow: hidden; z-index: 8; }
-#paneDrawer > .pane { display: flex; flex-direction: column; height: 100%; }
-#paneDrawer .pane-grip { cursor: default; }
-#paneDrawer .ibhead { margin: 4px 10px 0; }
-#paneDrawer > .pane > .ibscroll { flex: 1; min-height: 0; max-height: none; margin: 0; background: none; box-shadow: none; border: 0; border-radius: 0; backdrop-filter: none; }
 #rcPane .rcscroll { padding: 0; display: flex; flex-direction: column; overflow: hidden; }
 #lRecaps { min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
-#paneDrawer #lRecaps { flex: 1; }
 .pane .ibhead { align-items: center; gap: 4px; min-height: 32px; }
 .pane .ibhead h2 { margin: 0 auto 0 2px; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-.panel-close, .panel-pin { display: inline-grid; place-items: center; padding: 3px; width: 28px; height: 28px; flex: none; }
-.panel-pin[aria-pressed=true] { color: var(--busy); background: var(--chip); }
-.panel-pin[aria-pressed=true] svg { fill: currentColor; }
 .rc-tools { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; flex: none; padding: 6px 8px; border-bottom: 1px solid var(--line); }
 #rcPane .rc-tools button, #rcPane .rc-actions button, #rcPane .rc-more {
   background: transparent; color: var(--muted); box-shadow: none; border: 0; text-transform: none;

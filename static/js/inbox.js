@@ -361,7 +361,7 @@ function boardPreview(p) {  // the column and the session cards (they hold the i
 }
 function pvHighlight(h, scroll) {
   PV_HL = h && (h.rks.size || h.gs.size) ? h : null;
-  const col = $("lNeeds").closest(".colinbox, #paneDrawer");
+  const col = $("lNeeds").closest(".colinbox");
   col.classList.toggle("pv-dim", !!PV_HL);
   col.querySelectorAll(".pv-hl").forEach(e => e.classList.remove("pv-hl"));
   if (!PV_HL) return;
@@ -877,7 +877,7 @@ function renderInbox() {
   const status = failed ? t("rsSourceError") : checked;
   $("ibTs").textContent = errs.length ? errs.join(" · ") : status;
   $("ibTs").title = errs.length ? errs.join("\n") : status;  // the line is cut to fit: the whole error on hover
-  $("lNeeds").closest(".colinbox, #paneDrawer").classList.toggle("pv-on", !!PREVIEW);
+  $("lNeeds").closest(".colinbox").classList.toggle("pv-on", !!PREVIEW);
   if (PV_HL) pvHighlight(PV_HL);
   if (errs.length) $("ibTs").append(" ", el("button", {class: "cc-btn", text: t("ccAsk"), title: t("ccErrTip"), onclick: () => ccLaunch(t("ccFixErr"), t("ccCtxErr", errs.join(" · ")))}));
   refocus(); keepMenu();
@@ -974,7 +974,6 @@ function renderRecaps(all, live) {
       if (open && RC_UNREAD && !unread(x)) $("rcUnread").focus({preventScroll: true});
     };
     const go = () => {
-      if (drawer === "recaps") panelMode("recaps", "hide");
       if (s) goTo(s);
       else openSession({sid: x.sid, live: false, name: x.name});
     };

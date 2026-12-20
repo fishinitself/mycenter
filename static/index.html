@@ -24,7 +24,6 @@ try { let th = localStorage.getItem("mc.theme"); if (!THEMES.includes(th)) th = 
   <span class="qwrap"><button id="openFind" data-i18n="searchPh"></button><input id="q" data-i18n-ph="searchPh" autocomplete="off"><button id="qClear" class="qclear" title="Esc">✕</button></span><span class="meta" id="qInfo"></span>
   <div id="panelTools" role="group"></div>
   <button id="bCheck" data-i18n-title="checkSrc"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><polyline points="21 3 21 9 15 9"/></svg></button>
-  <button id="bPanes" data-i18n-title="panesTip"></button>
   <button id="bFull" data-i18n-title="fullScreen"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"/></svg></button>
   <button id="bSettings" data-i18n-title="settings"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></button>
   <div id="dayStrip" class="daystrip" style="display:none"></div>
@@ -35,7 +34,7 @@ try { let th = localStorage.getItem("mc.theme"); if (!THEMES.includes(th)) th = 
   <div id="updBanner" class="cfgbanner" hidden></div>
 </header>
 <main class="cols">
-  <div class="colmain">
+  <div class="colmain" data-panel="sessions" data-label="pane_sessions" data-icon="terminal" data-home="center" data-visible>
     <div class="ibhead"><h2><span data-i18n="sessions"></span> <span class="n" id="nSess">0</span></h2><button id="bNew" class="primary" data-i18n="newSession" data-i18n-title="newTip">＋ сессия</button><span class="meta" id="sessCounts"></span><span class="viewsw"><button id="vBoard" data-view="board" data-i18n-title="viewBoard"></button><button id="vMosaic" data-view="mosaic" data-i18n-title="viewMosaic"></button><button id="vList" data-view="list" data-i18n-title="viewList"></button><button id="vFit" data-view="fit" data-i18n-title="viewFit"></button><button id="vMap" data-view="map" data-i18n-title="viewMap"></button></span><span class="vzoom"><button id="vLess" data-zoom="-1" data-i18n-title="viewLess">−</button><button id="vMore" data-zoom="1" data-i18n-title="viewMore">+</button></span><button id="bCollapse" class="collapse-all" hidden data-i18n-title="collapseAll"></button><button id="bPower" class="close-all" data-i18n-title="powerOffTip"></button></div>
     <div class="powerbar" id="powerBar" hidden></div>
     <div class="grid" id="lSess"></div>
@@ -43,11 +42,11 @@ try { let th = localStorage.getItem("mc.theme"); if (!THEMES.includes(th)) th = 
     <h2 class="sec" data-sec="arch" data-target="lArch" data-default="closed"><span class="sec-tog"></span><span data-i18n="laneArch">Архив</span> <span class="n" id="nArch">0</span></h2><div class="grid" id="lArch"></div>
   </div>
   <aside class="colinbox">
-    <section class="pane p-turn" data-panel="turn" data-icon="hand" data-label="pane_turn" data-home="left" data-pinned>
+    <section class="pane p-turn" data-panel="turn" data-icon="hand" data-label="pane_turn" data-home="left" data-visible>
       <div class="ibhead"><h2><span data-i18n="pane_turn"></span> <span class="n" id="nTurn"></span></h2></div>
       <div class="ibscroll turnscroll"><div class="turn" id="lTurn"></div></div>
     </section>
-    <section class="pane p-radar" data-panel="radar" data-icon="aim" data-label="pane_radar" data-home="left" data-pinned>
+    <section class="pane p-radar" data-panel="radar" data-icon="aim" data-label="pane_radar" data-home="left" data-visible>
       <div class="ibhead"><h2><span data-i18n="needsMe"></span> <span class="n" id="nNeeds"></span></h2><span class="meta" id="ibTs"></span></div>
       <div class="ibscroll">
         <div class="rs" id="lNeeds"></div>
@@ -74,7 +73,6 @@ try { let th = localStorage.getItem("mc.theme"); if (!THEMES.includes(th)) th = 
     </section>
   </aside>
 </main>
-<div id="paneDrawer" hidden><div id="drawerEdge" role="separator" aria-orientation="vertical" tabindex="0" data-i18n-title="colSplitTip"></div></div>
 
 <dialog id="dFind" aria-labelledby="findTitle">
   <div class="find-head"><h2 id="findTitle" data-i18n="findTitle"></h2><button id="findClose" class="icon" data-i18n-title="close"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button></div>

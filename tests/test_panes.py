@@ -31,7 +31,9 @@ class Panes(unittest.TestCase):
         self.assertTrue({"turn", "radar", "recaps", "archive"}.issubset(ids))
         self.assertIn('id="panelTools"', html)
         self.assertNotIn('id="historyBtn"', html)
-        self.assertIn('id="bPanes"', html)
+        self.assertIn("sessions", ids)
+        self.assertNotIn('id="bPanes"', html)
+        self.assertNotIn('id="paneDrawer"', html)
         self.assertNotIn('id="bSide"', html)
 
 

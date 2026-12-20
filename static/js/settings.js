@@ -861,7 +861,8 @@ function fieldEl(f, obj) {
       el("span", {class: "tp-name", text: t("theme_" + th)})));
     const mark = sel => cards.forEach(c => c.classList.toggle("on", c.dataset.th === sel));
     grid.append(...cards); mark(sel0);
-    wrap.append(grid);
+    wrap.append(grid, el("div", {class: "panel-reset"}, el("button", {id: "resetPanels", type: "button",
+      text: t("panesReset"), onclick: () => { resetPanels(); drawSettings(); }}), el("span", {class: "shint", text: t("paneMoveHint")})));
     return wrap;
   } else if (f.type === "catalog") {  // every configured source as one row: kind, host, check, switch, remove
     const box = el("div", {class: "objlist catalog"});
@@ -1137,7 +1138,7 @@ $("dSettings").addEventListener("close", () => {
 // a list's rules shown on the board: Settings steps aside, to the side away from "Radar"
 // Settings opens right beside "Radar" (when there is room), so a list's draft is seen there as the rules change
 function placeSettings() {
-  const d = $("dSettings"), c = $("lNeeds").closest(".colinbox, #paneDrawer"), r = c && c.getBoundingClientRect();
+  const d = $("dSettings"), c = $("lNeeds").closest(".colinbox"), r = c && c.getBoundingClientRect();
   const room = r && r.width && r.left > innerWidth / 2 ? r.left - 24 : 0, w = Math.min(980, room), on = room >= 560;
   d.classList.toggle("beside", on);
   d.style.width = on ? w + "px" : ""; d.style.left = on ? (r.left - 12 - w) + "px" : "";
@@ -1145,7 +1146,7 @@ function placeSettings() {
 addEventListener("resize", () => { if ($("dSettings").open) placeSettings(); });
 function pvOff() { $("dSettings").classList.remove("pv-live"); pvHighlight(null); boardPreview(null); }
 function pvBlink() {
-  const col = $("lNeeds").closest(".colinbox, #paneDrawer");
+  const col = $("lNeeds").closest(".colinbox");
   col.classList.remove("pv-blink"); void col.offsetWidth; col.classList.add("pv-blink");
   clearTimeout(pvBlink.t); pvBlink.t = setTimeout(() => col.classList.remove("pv-blink"), 1600);
 }
