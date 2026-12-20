@@ -389,7 +389,7 @@ const fail = msg => { console.error(msg); process.exit(1); };
   const cx = p["s:a"].x + box("s:a").w / 2;
   if (ks.some(k => k !== "s:a" && p[k].x < cx && p[k].x + box(k).w > cx)) fail("mapRadial (CARD-28): a wide box crosses the middle");
   if (!mapJs.includes("mapRadial(m, center, boxIn(R))") || !mapJs.includes('n.el.style.width = mapBox(k).w + "px"') || !mapJs.includes("MAP_SIZE.set(")) fail("CARD-28: the map does not use the sizes");
-  if (!/return \["o:" \+ o\.ref, \{w: mapTrueWidth\(/.test(mapJs)) fail("CARD-28: a node is not as wide as its text really is");
+  if (!/return \["o:" \+ o\.ref, mapTrueBox\(/.test(mapJs)) fail("CARD-28: a node is not as wide as its text really is");
   if (!/\.mo-t \{[^}]*text-wrap: balance/.test(fs.readFileSync(path.join(STATIC, "css", "board.css"), "utf8"))) fail("CARD-28: two lines are not balanced");
 }
 // CARD-14, RAD-11g: a click goes to the session (a card's, a radar row's), the menu is a right click or ⋯; no double
