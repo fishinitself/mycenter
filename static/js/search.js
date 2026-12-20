@@ -235,7 +235,7 @@ function renderFind(data, tasks, q, scope, offset) {
   // #353: a long Sessions or Archive list pages in the footer: ‹ 41–80 of 332 ›, not a band below the rows
   const pager = $("findPager"); pager.replaceChildren();
   if (["live", "archived"].includes(scope) && (offset || offset + 40 < data.total)) {
-    const step = (d, text, label) => el("button", {text, title: t(label), "aria-label": t(label), disabled: offset + d < 0 || offset + d >= data.total,
+    const step = (d, text, label) => el("button", {text, title: t(label), "aria-label": t(label), disabled: offset + d < 0 || offset + d >= data.total || null,  // #357: el() sets any value but null: false would disable it
       onclick: () => { FIND.offset += d; FIND.selected = 0; findLoad(++FIND.rev); }});
     pager.append(step(-40, "‹", "findOlder"), el("span", {text: t("findPage", offset + 1, Math.min(offset + 40, data.total), data.total)}), step(40, "›", "findNewer"));
   }
