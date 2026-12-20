@@ -1485,7 +1485,9 @@ REC-3. **Change feed** (#360, #362). Show the last seven days, one row per sessi
        Use the task as the heading and fall back to the session name. Show elapsed time on the right, the
        result in at most two lines and a distinct pending step only while relevant. Reserve the attention
        accent for a current user decision. Suppress stale requests after a new turn, snooze or closure.
-       Use the theme's text, surfaces and thin separators. Opening a row shows full text, session identity
+       Use one themed surface and thin separators. Match the title typography and left disclosure
+       arrow of Sessions, and the muted details and right-aligned times of Your turn. Distinguish unread
+       changes beside the time from the attention dot beside a question. Opening a row shows full text, session identity
        and any history inline. Only the explicit Go to or Resume action navigates or resumes a session.
 REC-3a. **Enough entries for the seven days** (#323). The feed keeps at most 1000 entries, older ones first out: 300 covered
        about two days of a busy board, 1000 about a week. The days (REC-3) are the limit, the count only a guard.
@@ -1544,8 +1546,9 @@ REC-8. Mark the terminal's current session with an inset accent, lighter in the 
        other rows when the terminal is in front. Hover or keyboard focus highlights the matching row
        in Sessions and Recaps in both directions. Keep scroll positions and the terminal selection.
 REC-9. **On-demand Recaps** (#361). New profiles start with the feed hidden. Keep saved pane choices.
-       The header opens a right-hand drawer without resizing Sessions. Escape, outside click or Close
-       dismisses it. Pin restores the resizable pane at its saved position. Unpin returns to the drawer.
+       The header icon uses the same badge geometry as Panes and a localized accessible name.
+       It opens a right-hand drawer without resizing Sessions. Escape, outside click or Close
+       dismisses it. Pin restores the resizable pane at its saved position. Unpin returns to the drawer. Only the drawer has a Close button.
        Remember the mode across reloads. Keep summaries on expanded sessions and keep the existing
        background schedule, including while hidden. No extra model requests. Support all themes and
        the four interface languages on narrow and wide screens.

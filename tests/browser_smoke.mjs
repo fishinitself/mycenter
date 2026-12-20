@@ -537,7 +537,10 @@ try {
     ok.push($("rcBadge").hidden);
     renderRecaps([{...items[0], at:now+10},items[1]], [{entry:{id:"read"}, lane:"busy"}]);
     ok.push($("rcBadge").textContent === "1", !rows()[0].querySelector(".rc-ask"));
-    $("rcPin").click(); ok.push($("rcDrawer").hidden, !panesOff().includes("recaps"), !!$("rcPane").closest(".colinbox"));
+    ok.push(!$("rcClose").hidden, $("rcPin").getAttribute("aria-pressed") === "false");
+    $("rcPin").click(); ok.push($("rcDrawer").hidden, !panesOff().includes("recaps"), !!$("rcPane").closest(".colinbox"),
+      $("rcClose").hidden, $("rcPin").getAttribute("aria-pressed") === "true",
+      getComputedStyle($("lRecaps").parentNode).borderTopWidth !== "0px");
     $("rcPin").click(); ok.push(!$("rcDrawer").hidden);
     dispatchEvent(new KeyboardEvent("keydown",{key:"Escape",cancelable:true}));
     ok.push($("rcDrawer").hidden, document.activeElement === $("bRecaps"));
@@ -1537,17 +1540,28 @@ try {
       recapMode("drawer");
       renderRecaps([{sid:"ux",task:"Review the deployment workflow",done:"Integration tests passed on Linux and Windows. ".repeat(5),
         next:"Approve the release?",waits:"user",live:true,at:now-60}], [{entry:{id:"ux"},lane:"me"}]);
-      const lang = LANG;
+      // REC-3, REC-9: keep shared title, detail, time and toolbar styles across themes.
+      const lang = LANG, refs = el("div", {style:"position:fixed;visibility:hidden"},
+        el("strong",{class:"board-goal"}),el("span",{class:"tr-q"}),el("span",{class:"tr-t"}));
+      document.body.append(refs);
+      const sameText = (a,b,props) => props.every(k => getComputedStyle(a)[k] === getComputedStyle(b)[k]);
       for (const th of THEMES) for (const language of ["en", "ru", "id", "el"]) {
         LANG = language; applyStatic(); applyTheme(th);
         const box = $("rcPane"), r = box.getBoundingClientRect(), d = box.querySelector(".rcDone"), css = getComputedStyle(d);
-        if (!r.width || r.right > innerWidth || r.bottom > innerHeight || r.left < 0 ||
+        if (!sameText(refs.children[0], box.querySelector(".rc-name"), ["fontSize","fontWeight","fontFamily"]) ||
+            !sameText(refs.children[1], d, ["fontSize","color","fontWeight"]) ||
+            !sameText(refs.children[2], box.querySelector(".rc-age"), ["fontSize","color"]) ||
+            box.querySelector(".chev").getBoundingClientRect().right > box.querySelector(".rc-name").getBoundingClientRect().left ||
+            getComputedStyle(box.querySelector(".rcscroll")).borderTopWidth !== "0px" ||
+            !$("bRecaps").getAttribute("aria-label") || !$("bRecaps").querySelector("svg").getClientRects().length ||
+            Math.abs($("bRecaps").offsetWidth - $("bCheck").offsetWidth) > 1 ||
+            !r.width || r.right > innerWidth || r.bottom > innerHeight || r.left < 0 ||
             box.scrollWidth > box.clientWidth + 1 || $("lRecaps").scrollWidth > $("lRecaps").clientWidth + 1 ||
             Math.round(d.offsetHeight / parseFloat(css.lineHeight)) !== 2 || !box.querySelector(".rc-ask") ||
             $("rcRead").getBoundingClientRect().right > r.right+1 || $("bRecaps").getBoundingClientRect().right > innerWidth)
           errors.push([th, language, r.width, box.scrollWidth, d.offsetHeight, css.lineHeight]);
       }
-      LANG = lang; applyStatic(); applyTheme(prior || "system"); recapMode("hide"); renderRecaps([],[]); return errors;
+      refs.remove(); LANG = lang; applyStatic(); applyTheme(prior || "system"); recapMode("hide"); renderRecaps([],[]); return errors;
     })()`, "Recaps theme geometry");
     if (failed?.length) errors.push("Recaps themes at " + width + ": " + JSON.stringify(failed));
   }

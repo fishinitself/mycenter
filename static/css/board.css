@@ -903,8 +903,8 @@ textarea.sjson { min-height: 50vh; font: 12px/1.4 ui-monospace, Menlo, monospace
 :root[data-view="list"][data-list="l"] #lSess, :root[data-view="list"][data-list="l"] #lArch { gap: 5px; }
 .viewsw button.on, header > button#bPanes.on { background: var(--chip); color: var(--fg); }
 :root[data-theme] .viewsw button { border-color: transparent; box-shadow: none; }
-header > button#bPanes { position: relative; }
-#bPanes .sidebadge { position: absolute; top: -3px; right: -5px; min-width: 15px; height: 15px; padding: 0 3px; border-radius: 8px; background: var(--me); color: #fff; font-size: 10px; line-height: 15px; text-align: center; font-weight: 600; }
+header > :is(#bPanes, #bRecaps) { position: relative; }
+header .sidebadge { position: absolute; top: -3px; right: -5px; min-width: 15px; height: 15px; padding: 0 3px; border-radius: 8px; background: var(--me); color: #fff; font-size: 10px; line-height: 15px; text-align: center; font-weight: 600; }
 :root[data-side="off"] main.cols { grid-template-columns: minmax(0, 1fr); } :root[data-side="off"] .colinbox { display: none; }
 :root[data-view="huge"] #lSess { grid-template-columns: repeat(auto-fit, minmax(560px, 1fr)); gap: 14px; }
 .card.v-huge { padding: 14px 18px; gap: 8px; } .card.v-huge .name { font-size: 18px; }
@@ -1142,9 +1142,12 @@ a.rs-title:hover { text-decoration: underline; }
 .tr-row + .tr-row { border-top: 1px solid var(--line); }
 .tr-row:hover { background: color-mix(in srgb, var(--me) 9%, transparent); }
 .tr-row .dot { align-self: center; }
-.tr-n { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.tr-t { color: var(--muted); font-size: 12px; white-space: nowrap; }
-.tr-q { grid-column: 2 / 4; color: var(--muted); font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }  /* one line: more sessions in view; the tip has it all */
+/* Reading order shared by the board, Your turn and Recaps. */
+.board-goal, .tr-n, .rc-name { font-size: 14px; font-weight: 600; }
+.tr-n, .rc-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tr-t, .rc-age, .tr-q, .rc-more .rc-l { color: var(--muted); font-size: 13px; font-weight: 400; }
+.tr-t, .rc-age { font-size: 12px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.tr-q { grid-column: 2 / 4; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tr-empty { color: var(--muted); font-size: 13px; }
 .tr-obj .tr-q { color: var(--me); }  /* what of the card waits: the card's own words for it */
 /* PANE-5: a pane moves by its title */
@@ -1163,29 +1166,31 @@ a.rs-title:hover { text-decoration: underline; }
 .pane.sized > .ibscroll, .pane.fill > .ibscroll { flex: 1 1 auto; max-height: none; min-height: 0; }
 :root.row-drag, :root.row-drag * { cursor: row-resize !important; user-select: none !important; }
 /* REC-3, REC-8..10: a single surface for the feed, also used in the drawer. */
-#bRecaps { margin-left: auto; display: inline-flex; gap: 6px; align-items: center; font-size: 13px; font-weight: 600; }
+#bRecaps { margin-left: auto; }
 #bRecaps[aria-expanded=true] { background: var(--chip); color: var(--fg); }
-#rcBadge { color: var(--busy); background: color-mix(in srgb, var(--busy) 13%, transparent); border-radius: 12px; padding: 1px 6px; }
-#rcBadge[hidden] { display: none; }
+#rcBadge { background: var(--busy); color: var(--bg); pointer-events: none; }
 :root[data-theme="poster"] #rcBadge { background: var(--fg); color: var(--ink); }
 @media (max-width: 480px) {
-  header > button, header #bRecaps { padding-inline: 5px; }
-  #bRecaps svg { display: none; }
+  header > button { padding-inline: 5px; }
   header h1 { font-size: 14px; }
 }
 #rcDrawer { position: fixed; top: min(calc(var(--hdr, 90px) + 8px), 30vh); right: 12px; bottom: 12px;
-  width: min(410px, calc(100vw - 24px)); background: var(--bg); color: var(--fg); border: 1px solid var(--line);
-  padding: 10px 12px 12px; border-radius: 14px; box-shadow: 0 12px 48px #0004, var(--shadow); z-index: 8; }
+  width: min(410px, calc(100vw - 24px)); background: linear-gradient(var(--card), var(--card)), var(--bg); color: var(--fg); border: 1px solid var(--line);
+  padding: 0; border-radius: 10px; box-shadow: 0 8px 26px #0003, var(--shadow); overflow: hidden; z-index: 8; }
 #rcDrawer > #rcPane { display: flex; flex-direction: column; height: 100%; }
 #rcDrawer .pane-grip { cursor: default; }
-#rcDrawer .rcscroll { flex: 1; margin-top: 6px; }
+#rcDrawer .rchead { margin: 4px 10px 0; }
+#rcDrawer #rcPane .rcscroll { flex: 1; margin: 0; background: none; box-shadow: none; border: 0; border-radius: 0; backdrop-filter: none; }
+#rcPane .rcscroll { padding: 0; display: flex; flex-direction: column; overflow: hidden; }
+#lRecaps { min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+#rcDrawer #lRecaps { flex: 1; }
 #rcPane .ibhead { align-items: center; gap: 4px; min-height: 32px; }
 #rcPane h2 { margin: 0 auto 0 2px; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 #rcClose, #rcPin { display: inline-grid; place-items: center; padding: 3px; width: 28px; height: 28px; flex: none; }
-#rcClose { font-size: 20px; line-height: 1; }
+#rcClose[hidden] { display: none; }
 #rcPin[aria-pressed=true] { color: var(--busy); background: var(--chip); }
 #rcPin[aria-pressed=true] svg { fill: currentColor; }
-.rc-tools { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; margin-top: 6px; }
+.rc-tools { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; flex: none; padding: 6px 8px; border-bottom: 1px solid var(--line); }
 #rcPane .rc-tools button, #rcPane .rc-actions button, #rcPane .rc-more {
   background: transparent; color: var(--muted); box-shadow: none; border: 0; text-transform: none;
   letter-spacing: normal; font: inherit; transform: none; }
@@ -1195,29 +1200,29 @@ a.rs-title:hover { text-decoration: underline; }
 #rcPane .rc-tools button[aria-pressed=true] { font-weight: 600; }
 #rcRead { margin-left: auto; }
 #rcRead:disabled { opacity: .58; }
-#rcPane .rcscroll { padding: 0; }
 .rc-item { position: relative; font-size: 13px; line-height: 1.4; overflow-wrap: anywhere; }
 .rc-item + .rc-item { border-top: 1px solid var(--line); }
-#rcPane .rc-more { display: block; position: relative; width: 100%; text-align: left; padding: 11px 10px 11px 21px;
+#rcPane .rc-more { display: block; position: relative; width: 100%; text-align: left; padding: 8px 11px 8px 33px;
   white-space: normal; border-radius: 0; color: var(--fg); }
 #rcPane .rc-more:focus-visible { outline: 2px solid var(--busy); outline-offset: -2px; }
 .rc-item:is(:hover, .open, .rc-peer), #lSess .card.rc-peer { background: color-mix(in srgb, var(--busy) 10%, var(--card)); }
 #lSess .card.rc-peer { outline: 2px solid var(--busy); }
-.rc-item[data-unread=true] .rc-more::before { content: ""; position: absolute; width: 7px; height: 7px;
-  top: 17px; left: 8px; border-radius: 50%; background: var(--busy); }
+.rc-item[data-unread=true] .rc-age::before, .rc-more .rc-ask::before {
+  content: ""; display: inline-block; vertical-align: 1px; width: 7px; height: 7px; margin-right: 6px;
+  border-radius: 50%; background: var(--busy);
+}
+.rc-more .rc-ask::before { background: var(--me); }
 .rc-item.front { box-shadow: inset 3px 0 var(--busy); }
 .rc-item.front.bg { box-shadow: inset 2px 0 color-mix(in srgb, var(--busy) 70%, transparent); }
 #lRecaps:has(> .rc-item.front:not(.bg)) > .rc-item:not(.front, .rc-peer, :hover, :focus-within) { opacity: .75; }
 .rc-top { display: flex; gap: 6px; align-items: baseline; }
-.rc-name { font-weight: 600; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; }
-.rc-age, .rc-top .chev { color: var(--muted); font-size: 12px; flex: none; }
-.rc-top .chev { align-self: center; }
+.rc-name { flex: 1; }
+.rc-top .chev { position: absolute; top: 11px; left: 10px; color: var(--muted); }
 .rc-l { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-.rc-more .rc-l { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; white-space: normal; margin-top: 3px; }
-.rc-more .rcNext { color: var(--muted); }
-.rc-more .rc-ask { color: var(--me); font-weight: 600; border-left: 2px solid currentColor; padding-left: 6px; }
+.rc-more .rc-l { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; white-space: normal; margin-top: 2px; }
+.rc-more .rc-ask { color: var(--fg); }
 .rc-item.open :is(.rc-l, .rc-name) { white-space: normal; display: block; -webkit-line-clamp: unset; }
-.rc-actions, .rc-history, .rc-earlier { margin: 0 10px 0 21px; font-size: 12px; color: var(--muted); }
+.rc-actions, .rc-history, .rc-earlier { margin: 0 11px 0 33px; font-size: 12px; color: var(--muted); }
 .rc-actions { display: flex; align-items: center; gap: 6px; padding-bottom: 8px; }
 .rc-actions span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; margin-right: auto; }
 #rcPane .rc-actions button { color: var(--busy); flex: none; }
@@ -1807,7 +1812,6 @@ dialog button:disabled, dialog button:disabled:hover { opacity: .5; cursor: defa
   #lSess .v-board .board-row .state { grid-column: 3; grid-row: 2; }
 }
 .board-row > :not(.tog) { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; min-width: 0; }
-.board-goal { font-size: 14px; font-weight: 600; }
 .board-identity, .board-row .state, .find-row > div, #dFind small, .find-foot { font-size: 12px; color: var(--muted); font-weight: 400; }
 .board-status, .board-row .state { text-align: right; font-variant-numeric: tabular-nums; max-width: none; margin: 0; }
 .board-status { font-size: 12px; font-weight: 600; }

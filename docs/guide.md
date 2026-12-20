@@ -281,8 +281,8 @@ does not stop its work: recaps are still written and the Radar still checks its 
 
 ## Recaps
 
-Click **Recaps** to open the change feed over the right side of the board. Press Esc or click
-outside to dismiss it. Pin it to keep it beside Sessions. Unpin to return to the drawer. The browser
+Click the **Recaps** speech bubble beside Refresh to open the change feed on the right. Press Esc or click
+outside to dismiss it. Pin it to keep it beside Sessions. Unpin to return to the drawer. Use the header icon or Panes menu to hide a pinned feed. The browser
 remembers your choice. Hiding Recaps keeps summaries on expanded session cards.
 
 The badge counts sessions with new changes since your first visit or the last time you read them.

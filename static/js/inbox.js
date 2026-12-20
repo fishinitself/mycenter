@@ -927,6 +927,7 @@ function syncRecapControls() {
   $("rcPin").setAttribute("aria-pressed", String(pinned));
   $("rcPin").title = t(pinned ? "rcUnpin" : "rcPin");
   $("rcPin").setAttribute("aria-label", $("rcPin").title);
+  $("rcClose").hidden = pinned;
   $("rcClose").setAttribute("aria-label", t("close"));
 }
 function recapMode(mode, focus = true) {
@@ -990,9 +991,10 @@ function renderRecaps(all, live) {
     document.documentElement.classList.toggle("rc-empty", empty); applyLayout();
   }
   syncRecapControls();
-  $("rcBadge").textContent = count;
+  $("rcBadge").textContent = count > 99 ? "99+" : count;
   $("rcBadge").hidden = !count;
-  $("bRecaps").title = t("rcCount", count);
+  $("bRecaps").title = count ? t("rcCount", count) : t("rcHead");
+  $("bRecaps").setAttribute("aria-label", $("bRecaps").title);
   $("nRecaps").textContent = items.length;
   $("rcRead").disabled = !count;
   $("rcRead").onclick = () => { readRecaps(all, all); RC_OPEN.clear(); redraw(); };
@@ -1021,8 +1023,8 @@ function renderRecaps(all, live) {
       else openSession({sid: x.sid, live: false, name: x.name});
     };
     const more = el("button", {class: "rc-more", "aria-expanded": String(open), onclick: toggle, title: title},
-      el("span", {class: "rc-top"}, el("span", {class: "rc-name rcTask", text: title}),
-        el("span", {class: "rc-age", text: ago(now - recapStamp(x))}), el("span", {class: "chev" + (open ? " down" : "")})),
+      el("span", {class: "rc-top"}, el("span", {class: "chev" + (open ? " down" : "")}),
+        el("span", {class: "rc-name rcTask", text: title}), el("span", {class: "rc-age", text: ago(now - recapStamp(x))})),
       x.done && x.done !== title ? el("span", {class: "rc-l rcDone", text: x.done}) : null,
       next ? el("span", {class: "rc-l rcNext" + (ask ? " rc-ask" : ""), text: (ask ? "" : "→ ") + next}) : null);
     return el("div", {class: "rc-item" + (open ? " open" : "") + (x.live ? "" : " gone") + (x.sid === front ? mark : ""),
