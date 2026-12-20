@@ -113,6 +113,12 @@ const fail = msg => { console.error(msg); process.exit(1); };
   const greek = {...s0, entry: {...s0.entry, last_text: "Να το δημοσιεύσω;"}}, code = {...s0, entry: {...s0.entry, last_text: "Done:\n    x = f(1);\n    y = g(x);"}};
   const fin = [withRecap({waits: "user", next: "Choose the thresholds", at})(told, [], [], []), withRecap({waits: "user", next: "Publish?", at})(greek, [], [], []),
     withRecap({waits: "user", next: "Next?", at})(code, [], [], [])].map(r => r.lane + " " + r.label.code).join(" | ");
+  // #397: the review's cases: a semicolon in Russian and a URL's ? are not questions; a question in the end paragraph is
+  const ea = new Function(fnSrc("board.js", "endsAsking") + "; return endsAsking;")();
+  const eaCases = [["Исправлено; тесты прошли.", false], ["Opened /items?id=2.", false], ["Продолжить? Выберите вариант.", true], ["続行しますか？", true],
+    ["Να το δημοσιεύσω;", true], ["Done:\n    y = g(x);", false], ["**Publish it?**", true], ["Done. Whom should I ask?", true], ["See https://x.org/a?b=1", false]];
+  const eaBad = eaCases.filter(([s, want]) => ea(s) !== want);
+  if (eaBad.length) fail("endsAsking (M-8, #397): " + JSON.stringify(eaBad));
   if (fin !== "done ready | me asks | done ready") fail("sessionTurn (M-8, #394): a finished session with a recap's next: " + fin);
 }
 // M-9: "seen" hides an item until its signature changes; a PR seen in its other form (alt) counts too
