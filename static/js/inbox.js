@@ -378,6 +378,30 @@ function feedAskBtn(name, it, primary) {  // Claude about the item: in its repos
   return el("button", {class: (primary ? "primary " : "") + "mini-btn", text: t(fix ? "fixIt" : "prAsk"), title: fix ? t("fixItTip") : null,
     onclick: ev => { ev.stopPropagation(); feedAsk(name, it); }});
 }
+// TEAMS-6: a reply is written here; it is sent only when the user clicks Send in the system's own dialog (the server
+// shows it), never by this page alone
+function teamsReplyBtn(name, it) {
+  if (name !== "teams" || !it.to) return null;
+  return el("button", {class: "mini-btn", text: t("teamsReply"), onclick: ev => { ev.stopPropagation(); teamsReply(it); }});
+}
+function teamsReply(it) {
+  const d = $("dTeamsReply");
+  $("trTo").textContent = t("teamsReplyTo", it.where || it.key || "");
+  $("trText").value = "";
+  $("trSend").disabled = false;
+  $("trSend").onclick = async () => {
+    const text = $("trText").value.trim();
+    if (!text) return;
+    $("trSend").disabled = true;
+    toast(t("teamsConfirmHint"));
+    try {
+      const r = await api("/api/teams/send", {id: it.id, text});
+      if (r.sent) { d.close(); toast(t("teamsSent")); refresh(); } else toast(t("teamsNotSent"));
+    } catch (x) { toast(x.message); }
+    $("trSend").disabled = false;
+  };
+  d.showModal(); $("trText").focus();
+}
 function feedAsk(name, it, sid) {  // sid: the session picked (W-1), "new", or none for the best one; true when the task went
     return api("/api/feed/ask", {feed: name, id: it.id, sid}).then(r => {
       if (r.result === "choose_dir") { $("nCwd").value = ""; $("nPlace").checked = true; $("nGo").dataset.key = r.key || ""; $("nName").value = r.name || ""; $("nPrompt").value = r.text; $("dNew").showModal(); toast(t("needDir")); return false; }
@@ -406,7 +430,7 @@ function ibFeed(name, it) {
     title: it.title, age: it.when ? ago((Date.now() - Date.parse(it.when)) / 1000) : "", urgent: !!it.urgent, sub: it.sub || "", who: it.who || null,
     fresh: list && !!it.fresh, seen: list ? () => listSeen(it) : null, decide: it.state === "decide" && it.decision ? {feed: name, it} : null,
     fix: name === "builds" && it.state === "failed" ? () => feedAsk(name, it) : null,  // CI-11 alt: it.alt || null, opens: !!it.opens, checked: it.checked || null,
-    actions: [feedAskBtn(name, it, !!it.urgent), list ? listSessionBtn(it) : null],
+    actions: [feedAskBtn(name, it, !!it.urgent), list ? listSessionBtn(it) : null, teamsReplyBtn(name, it)],
     m: {open: it.key ? "rsOpenIssue" : "rsOpenItem", sessions: it.sessions || [], ask: sid => feedAsk(name, it, sid),
       fresh: list && it.src === "jira" && it.key ? () => issueFor(name, it) : () => feedAsk(name, it, "new")},
     why: () => whyBtn(it.kind, it.id, it.key + " " + it.title), attn: [it.kind, it.id, it.key + " " + it.title, name]};

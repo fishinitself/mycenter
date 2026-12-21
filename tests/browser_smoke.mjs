@@ -113,6 +113,20 @@ try {
       checks.push(!$("findRows").hidden && input.value === "Find", $("findRows").querySelectorAll(".find-line > button:not(.find-row)").length === 2);
       input.value = ""; findScope("tasks"); await wait(60);
       checks.push($("findRows").textContent.includes("Example"));
+      // TEAMS-6: a Teams row has Reply; the page only passes the text on: the server asks the system's dialog
+      {
+        const row = ibFeed("teams", {id: "19:a", kind: "teams", key: "@Bob", where: "@Bob", title: "can you look?", to: {chat: "19:a"}});
+        const reply = row.actions.find(b => b && b.textContent === t("teamsReply"));
+        const sent = [];
+        const keep = api;
+        api = async (path, body) => path === "/api/teams/send" ? (sent.push(body), {sent: false}) : keep(path, body);
+        reply?.click(); await wait(20);
+        const open = $("dTeamsReply").open, to = $("trTo").textContent;
+        $("trText").value = "on it"; $("trSend").click(); await wait(30);
+        api = keep; $("dTeamsReply").close();
+        checks.push(!!reply, open, to.includes("@Bob"), sent.length === 1 && sent[0].id === "19:a" && sent[0].text === "on it",
+          !ibFeed("slack", {id: "s", kind: "slack", to: {chat: "x"}}).actions.some(b => b && b.textContent === t("teamsReply")));
+      }
       // PANE-11: a recap found is headed by its task and opens its session (a closed one: Resume)
       const keptRecaps = LAST.recaps;
       LAST.recaps = [{sid: "rc-gone", name: "Older name", task: "Current task", done: "did a step", next: "", at: Date.now() / 1000}];

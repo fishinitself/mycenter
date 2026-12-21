@@ -729,6 +729,22 @@ class Teams(Connection):
                 raise TeamsError(f"Microsoft Graph refused it (HTTP {e.code}): the permission may not be granted") from None
             raise
 
+    def post(self, conf, path, body, timeout=30):
+        """A POST of JSON as me (TEAMS-6: a message the user confirmed in the system's dialog); through access(), so
+        TEAMS-7 is asked first."""
+        req = urllib.request.Request(self.graph() + path, data=json.dumps(body).encode(), method="POST",
+                                     headers={"Authorization": "Bearer " + self.access(conf), "Content-Type": "application/json",
+                                              "Accept": "application/json"})
+        try:
+            with urllib.request.urlopen(req, timeout=timeout) as r:
+                return json.load(r)
+        except urllib.error.HTTPError as e:
+            if e.code == 429:
+                raise TeamsError(f"rate limited, retry after {e.headers.get('Retry-After', '?')} s") from None
+            if e.code in (401, 403):
+                raise TeamsError(f"Microsoft Graph refused it (HTTP {e.code}): sending may not be granted") from None
+            raise TeamsError(f"Microsoft Graph did not take it (HTTP {e.code})") from None
+
     def check(self, conf):
         """Who is signed in (TEAMS-5)."""
         for k in ("tenant", "client_id"):
