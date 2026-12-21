@@ -216,7 +216,8 @@ class Hooks(unittest.TestCase):
         self.hook("marks.py", {"session_id": "other"}, CLAUDE_CODE_ENTRYPOINT="cli")
         self.assertIsNotNone(self.hook("stop.py", {"session_id": "other", "transcript_path": path, "stop_hook_active": False}, CLAUDE_CODE_ENTRYPOINT="cli"))
         self.assertEqual(self.stats(), {"claude": {"cli": {"uninstructed": 1, "asked": 1}}})
-        self.assertEqual(oct(os.stat(os.path.join(self.data, "marks-sessions.json")).st_mode & 0o777), "0o600")
+        if os.name != "nt":  # POSIX rights
+            self.assertEqual(oct(os.stat(os.path.join(self.data, "marks-sessions.json")).st_mode & 0o777), "0o600")
 
     def test_claude_stop(self):
         self.hook("marks.py", {"session_id": "s"}, CLAUDE_CODE_ENTRYPOINT="cli")
