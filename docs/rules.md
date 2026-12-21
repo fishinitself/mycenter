@@ -2056,6 +2056,8 @@ DEMO-14. The README's GIF tells one story on the demo board and is recorded by a
         (`node bin/tour.mjs`: the demo, headless Chrome, a drawn cursor, captions, ffmpeg): sessions of both agents at
         work, one waiting for the user, a question coming in on the Radar, handed over to the session that works on
         its issue, which takes it. It is recorded again before each release, so it shows the board as it is.
+        The guide's pictures are taken the same way (`node bin/shots.mjs`): the map, Your turn and the Radar, the small
+        view, Codex's cards, all on the demo.
 
 ## Gaps
 

@@ -99,6 +99,17 @@ try {
     }
     cur = to;
   };
+  // to a thing on the page: the Radar may get a row while the cursor travels, so measure again and finish the way
+  const reach = async (sel, ms = 900) => {
+    let to = await at(sel);
+    if (!to) throw new Error("not on the page: " + sel.slice(0, 80));
+    await move(to, ms);
+    for (let i = 0; i < 4; i++) {
+      to = await at(sel);
+      if (!to || (Math.abs(to[0] - cur[0]) < 3 && Math.abs(to[1] - cur[1]) < 3)) break;
+      await move(to, 200);
+    }
+  };
   const click = async () => {
     await ev(`document.getElementById("tCur").style.transform = "scale(.85)"`);
     for (const type of ["mousePressed", "mouseReleased"]) await cmd("Input.dispatchMouseEvent", {type, x: cur[0], y: cur[1], button: "left", clickCount: 1});
@@ -106,7 +117,9 @@ try {
     await ev(`document.getElementById("tCur").style.transform = ""`);
   };
   const ring = (sel, on) => ev(`(() => { const e = ${sel}; if (e) e.classList.toggle("tRing", ${on}); })()`);
-  const CARD405 = `[...document.querySelectorAll(".card")].find(c => /Idempotency keys for refunds/.test(c.textContent))`;
+  // PAY-405's card in any view: the cards show its title, the session board its key and goal
+  const CARD405 = `[...document.querySelectorAll(".card")].find(c => /PAY-405(?!\\d)[\\s\\S]*idempoten/i.test(c.textContent))`;
+  if (!await ev(CARD405 + " ? 1 : 0")) throw new Error("no card of PAY-405");
   const ROW405 = `[...document.querySelectorAll("#lNeeds .rs-row")].find(r => (r.querySelector(".pk-key") || {}).textContent === "PAY-405" && /Idempotency/.test(r.textContent))`;
   const TURN = `document.querySelector("#lTurn .tr-row")`;
 
@@ -116,13 +129,13 @@ try {
   await sleep(2600);
   // 2. one waits for me: Your turn has it, with its question
   await caption("One session needs my answer.");
-  await move(await at(TURN), 1000);
+  await reach(TURN, 1000);
   await ring(TURN, true);
   await sleep(2200);
   await ring(TURN, false);
   // 3. meanwhile Leo asks in PAY-405
   await caption("Leo asks in Jira if the fix will ship Friday.");
-  await move(await at(ROW405), 1000);
+  await reach(ROW405, 1000);
   await sleep(2600);  // the longest pause: the story turns here
   // 4. the session that works on PAY-405 is there already: the row says so
   await caption("A session is already working on that issue.");
@@ -130,7 +143,8 @@ try {
   await sleep(2200);
   // 5. one click hands it Leo's question
   await caption("One click sends it Leo's question.");
-  const hand = await ev(`(() => { const r = ${ROW405}; const b = r && [...r.querySelectorAll(".rs-hover button")].find(x => x.textContent === t("rsHand")); if (!b) return null; const q = b.getBoundingClientRect(); return [Math.round(q.left + q.width / 2), Math.round(q.top + q.height / 2)]; })()`);
+  await reach(ROW405, 200);
+  const hand = await ev(`(() => { const r = ${ROW405}; const b = r && [...r.querySelectorAll(".rs-hover button")].find(x => x.textContent === t("rsHand")); if (!b) return null; const q = b.getBoundingClientRect(); return q.width ? [Math.round(q.left + q.width / 2), Math.round(q.top + q.height / 2)] : null; })()`);
   if (!hand) throw new Error("no Hand over button on PAY-405's row");
   await move(hand, 700);
   await sleep(300);
@@ -147,7 +161,9 @@ try {
   await sleep(2600);
   await caption("");
   await ring(CARD405, false);
-  await move(await at(CARD405), 900);
+  await sleep(500);  // the card is laid out anew once its session works
+  await reach(CARD405, 900);
+  await sleep(300); await reach(CARD405, 200);
   await sleep(1500);
   rec = false;
   await recorder;

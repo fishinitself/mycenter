@@ -12,8 +12,8 @@ track for me: who is waiting for me, what each session has done, and what came i
 the task, what it has done, what comes next. *Your turn* lists the sessions waiting for you, with their questions and
 how long they have waited.
 
-**What came in while I was working?** The *Radar*: reviews, your pull requests, questions in Jira, GitHub, Slack and
-Linear, mail addressed to you, failed builds and today's meetings, in one timeline, the newest on top.
+**What came in while I was working?** The *Radar*: reviews, your pull requests, questions in Jira, GitHub, Slack,
+Linear and Teams, mail addressed to you, failed builds and today's meetings, in one timeline, the newest on top.
 
 **Which session is on it?** Each session is linked to its issues, branches and pull requests. A click on a Radar row
 goes to the session that owns it; *Hand over* gives that session the task with the original message, or starts a new

@@ -89,7 +89,9 @@ Teams needs an app in your organization's Entra ID, registered by its admin (you
 organizations). Ask for:
 - single tenant; the platform "Mobile and desktop applications" with the redirect URI `http://localhost`;
 - delegated Microsoft Graph permissions, with the admin's consent: `User.Read`, `offline_access`, `Chat.Read`,
-  `Team.ReadBasic.All`, `Channel.ReadBasic.All`, `ChannelMessage.Read.All` (no application permissions);
+  `Team.ReadBasic.All`, `Channel.ReadBasic.All`, `ChannelMessage.Read.All`, and for replies `ChatMessage.Send`,
+  `ChannelMessage.Send` (no application permissions);
+- the authorization code flow with PKCE (the device code flow is often blocked);
 - the Application (client) ID and the Directory (tenant) ID.
 
 In Settings → Sources → Teams put the two ids; a client secret only if the admin gave one, stored in the Keychain
@@ -97,6 +99,11 @@ first (`security add-generic-password -a mycenter -s mycenter.teams.secret -w`) 
 `keychain:mycenter.teams.secret`. **Sign in** opens Microsoft's sign-in in the browser; when it says you are signed
 in, close the tab. The board keeps the sign-in only in the Keychain. If your organization wants a compliant device,
 sign in from Safari or Edge (or Chrome with Microsoft's Single Sign-On extension).
+
+Then the Radar has your chats where someone else spoke last, and the channel threads that mention you or that you
+wrote in (Settings → Sources → Teams: how many days back). **Reply** on such a row writes an answer; it goes only when
+you click Send in the system's own window, which shows where it goes and the exact text. Teams works only while Claude
+is signed in with your organization's account (Settings → Sources: where each source's text may go).
 
 ### With the Claude app
 
@@ -204,7 +211,7 @@ sessions, as on a quiet day.
 
 <table><tr>
 <td width="30%"><img src="images/radar.png" alt="Your turn and the Radar: the sessions that wait for you, and what else needs you, in time"></td>
-<td><img src="images/small.png" alt="Twelve sessions in the small view: four at work, three waiting for an answer, the rest done"></td>
+<td><img src="images/small.png" alt="Twelve sessions in the small view: three at work, four waiting for an answer (one of them Codex), the rest done"></td>
 </tr></table>
 
 The pictures are the [demo](#demo): a made-up team, nobody's real work.

@@ -3,6 +3,41 @@
 What changed for the people who use MY CENTER, release by release. Builds on `main` between releases are not listed; see
 [releasing](docs/releasing.md) for how a release is made.
 
+## 0.7 — 2026-12-21
+
+Microsoft Teams is on the Radar, and you can reply from it; a new session board, search through everything your agents said, and Recaps as a feed.
+
+**Teams**
+- Your chats where someone else spoke last, and the channel threads that mention you or that you wrote in, are on the Radar (Settings → Sources → Teams: how many days back).
+- **Reply** on a Teams row writes an answer to its chat or thread. It goes only when you click Send in the system's own window, which shows where it goes and the exact text; nothing else on the board can send.
+- Teams works only while Claude is signed in with your organization's account; under another account the whole source is off and says why.
+- Only you can loosen where a source's text may go (Settings → Sources); a session's Claude can add or narrow a rule, not loosen it.
+
+**Sessions**
+- The session board (key 5): two lines per session, its task on the left, its goal and progress in the middle, state and time on the right; filter it by what waits for you. A name you pin stays.
+- Search finds words in all your Claude and Codex conversations, closed ones too; a match shows first, and **Resume** opens it again. A recap found opens its session.
+- A session keeps its subject across short replies and attachments.
+
+**Your turn**
+- A session is there only when it asks you something: an offer you may take or leave, or a question mark mid-sentence, no longer counts.
+- A pull request that waits only to be merged says so.
+- Sessions now end each answer with a mark of whose turn it is (👉 you, 💡 an offer, ✅ done, ⏳ waits for others). For now the board only collects them; Your turn still decides as before.
+
+**Radar**
+- Waiting for people and waiting for builds are tails of their own, apart from In work; closed sessions fold.
+- A pull request commented on with no review yet says so; your pull request shows your part apart from what comes after.
+- The row menu has three Fix items and the rest folded, and stays inside the window; a closed session's line says when it last worked.
+
+**Recaps**
+- Recaps is a feed of what changed, with unread updates; open it from the header, pin it to the layout or hide it. It keeps a busy week.
+
+**Map**
+- The navigator is at most three rows; a list when the flower would be too small; laid out again when the pane is resized.
+
+**Look**
+- All five panels toggle from one toolbar and keep their place and size; Appearance → reset the layout.
+- One set of text sizes across the panels; clearer icons for Radar, Map, Recaps and Archive; the refresh button turns only its icon.
+
 ## 0.6 — 2026-12-18
 
 Codex is the second agent on the board, as Claude is; builds from every CI come to the Radar; and the board says exactly what of yours goes where.

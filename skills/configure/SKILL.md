@@ -112,14 +112,14 @@ The user wants the board to work, not to learn its config.
    - Windows: an environment variable of the board's server, see "Credentials" in docs/configuration.md.
 4. Any other failure: the "Common errors" table below; fix and test again.
 
-## Teams (TEAMS-1..7)
+## Teams (TEAMS-1..11)
 
 Teams is read as the user, through an app registered in the organization's Entra ID. The user can't register it in
 most organizations: their IT does. If they have no app yet, offer this request, for them to send:
 - single tenant; platform "Mobile and desktop applications", redirect URI `http://localhost`;
 - delegated Microsoft Graph permissions with admin consent: User.Read, `offline_access`, Chat.Read,
-  Team.ReadBasic.All, Channel.ReadBasic.All, ChannelMessage.Read.All (no application permissions: those
-  read every chat of the organization); sending (ChatMessage.Send, ChannelMessage.Send) is asked for later;
+  Team.ReadBasic.All, Channel.ReadBasic.All, ChannelMessage.Read.All, and for replies ChatMessage.Send,
+  ChannelMessage.Send (no application permissions: those read every chat of the organization);
 - the authorization code flow with PKCE (the device code flow is often blocked);
 - back: the Application (client) ID and the Directory (tenant) ID.
 
@@ -131,8 +131,9 @@ Settings → Sources → Teams: their own sign-in in the browser; never do it fo
 and nothing reads it but the board.
 
 What the organization was promised usually comes with the app (and the board keeps it): nothing is sent to Teams
-without the user confirming that message (TEAMS-6); Teams text goes to Claude only under the organization's Claude
-account (TEAMS-7).
+without the user confirming that message (TEAMS-6: Reply on a Radar row, then Send in the system's own window; no tool
+of yours sends, so never offer to send for them); Teams text goes to Claude only under the organization's Claude
+account (TEAMS-7: the `claude_org` of its `text_to` rule; only the user loosens it, in Settings).
 
 ## Codex (CX-1..12)
 
@@ -145,7 +146,7 @@ patch `{"codex": {"on": true}}`; `codex.live_hours` (8) is how long a desktop th
   history: working or done; an approval the desktop waits for shows as working (CX-5).
 - Going to a session (its tab, or `codex://threads/<id>`) and giving it a text (Codex's queue, CX-8) work. New work
   goes to Codex with `{"agent": "codex"}` (CX-10); `codex.open_in` is "app" (the text waits in the app's input box)
-  or "terminal". Not yet: rename, color, model, close. Recaps (CX-13): each agent's sessions by its own helper (Codex's through `codex exec`, with nothing of
+  or "terminal". Rename and close work too (CX-21), and a closed one is in the archive and opens again (CX-23); color, model and compact are not Codex's to do from the board. Recaps (CX-13): each agent's sessions by its own helper (Codex's through `codex exec`, with nothing of
   the user's and its tools off); `{"helper": "codex"}` moves the Radar's check and the lists' queries to Codex too
   (`codex.helper_model`, "" = its default). Where a source's text may go is `text_to` (SRC-12, `schema text_to`):
   per source, the agents allowed and Claude's organization; no rule means no limit. When the user connects Teams, ask
