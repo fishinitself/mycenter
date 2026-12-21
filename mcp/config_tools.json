@@ -1646,7 +1646,7 @@
        "items": {
         "type": "string"
        },
-       "description": "Which rows: builds, calendar, linear, lists, prs, slack, or a list's title; none: all"
+       "description": "Which rows: builds, calendar, linear, lists, prs, slack, teams, or a list's title; none: all"
       },
       "where": {
        "type": [
@@ -1747,7 +1747,7 @@
          "items": {
           "type": "string"
          },
-         "description": "Which rows: builds, calendar, linear, lists, prs, slack, or a list's title; none: all"
+         "description": "Which rows: builds, calendar, linear, lists, prs, slack, teams, or a list's title; none: all"
         },
         "where": {
          "type": [
@@ -1932,7 +1932,7 @@
        "items": {
         "type": "string"
        },
-       "description": "Which rows: builds, calendar, linear, lists, prs, slack, or a list's title; none: all"
+       "description": "Which rows: builds, calendar, linear, lists, prs, slack, teams, or a list's title; none: all"
       },
       "where": {
        "type": [
@@ -2033,7 +2033,7 @@
          "items": {
           "type": "string"
          },
-         "description": "Which rows: builds, calendar, linear, lists, prs, slack, or a list's title; none: all"
+         "description": "Which rows: builds, calendar, linear, lists, prs, slack, teams, or a list's title; none: all"
         },
         "where": {
          "type": [

@@ -372,7 +372,7 @@ function pvHighlight(h, scroll) {
   if (scroll && hits[0] && sc) { const r = hits[0].getBoundingClientRect(), b = sc.getBoundingClientRect();
     if (r.top < b.top) sc.scrollTop -= b.top - r.top + 8; else if (r.bottom > b.bottom) sc.scrollTop += r.bottom - b.bottom + 8; }
 }
-const FEED_ICONS = {issue: "msg", slack: "msg", linear: "msg", list: "msg", jira: "msg"};
+const FEED_ICONS = {issue: "msg", slack: "msg", teams: "msg", linear: "msg", list: "msg", jira: "msg"};
 function feedAskBtn(name, it, primary) {  // Claude about the item: in its repository when the board finds one, else pick a folder
   const fix = name === "builds" && it.state === "failed";  // CI-11: Fix it: the session gets what failed and the end of the log
   return el("button", {class: (primary ? "primary " : "") + "mini-btn", text: t(fix ? "fixIt" : "prAsk"), title: fix ? t("fixItTip") : null,

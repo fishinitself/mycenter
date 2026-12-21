@@ -1049,6 +1049,15 @@
    "tab": "sources",
    "label": "fSlackName",
    "hint": "h_slackName"
+  },
+  "teams[].days": {
+   "tab": "sources",
+   "label": "fTeamsDays"
+  },
+  "teams[].ask_patterns": {
+   "tab": "sources",
+   "label": "fAsk",
+   "hint": "h_ask"
   }
  }
 }

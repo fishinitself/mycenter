@@ -278,3 +278,127 @@ class Gate(Flow):
 def i18n_text(code):
     from mycenter.settings import i18n
     return i18n.text(code, "en", src="Teams")
+
+
+def chat_msg(i, who, text, mentions=(), kind="message", deleted=False, app=False):
+    """A chat message in Graph's shape (chatMessage), written by hand."""
+    frm = {"application": {"id": "a-1", "displayName": who, "applicationIdentityType": "bot"}, "user": None} if app \
+        else {"application": None, "user": {"id": who, "displayName": who.title(), "userIdentityType": "aadUser"}}
+    return {"id": f"m{i}", "messageType": kind, "createdDateTime": f"2026-12-21T10:{i:02d}:00.000Z",
+            "deletedDateTime": "2026-12-21T11:00:00Z" if deleted else None, "from": frm,
+            "body": {"contentType": "html", "content": text}, "webUrl": None,
+            "mentions": [{"id": k, "mentionText": n, "mentioned": {"user": {"id": u, "displayName": n}}} for k, (u, n) in enumerate(mentions)]}
+
+
+def chat(cid, last_from, minutes_ago, kind="oneOnOne", topic=None, deleted=False, now=None):
+    t = time.gmtime((now or NOW) - 60 * minutes_ago)
+    return {"id": cid, "topic": topic, "chatType": kind, "webUrl": f"https://teams.example.com/l/chat/{cid}",
+            "lastMessagePreview": {"id": "p", "createdDateTime": time.strftime("%Y-%m-%dT%H:%M:%S.000Z", t), "isDeleted": deleted,
+                                   "messageType": "message", "from": {"user": {"id": last_from}}, "body": {"content": "x"}}}
+
+
+NOW = time.time()
+
+
+class Chats(unittest.TestCase):
+    """TEAMS-8..10: the chats that wait for me, read as me through Graph; no real tenant."""
+    def setUp(self):
+        from mycenter.sources import teams
+        self.teams, self.paths = teams, []
+        teams._me.clear()
+        self.chats, self.messages = [], {}
+        self.p = [mock.patch.object(teams, "instances", lambda: [dict(CONF)]),
+                  mock.patch.object(connections.teams, "signed_in", lambda conf: True),
+                  mock.patch.object(connections.teams, "get", self.graph)]
+        for x in self.p:
+            x.start()
+
+    def tearDown(self):
+        for x in self.p:
+            x.stop()
+        with self.teams._lock:
+            self.teams._state.update(items=[], errors=[])
+
+    def graph(self, conf, path, timeout=30):
+        self.paths.append(path)
+        u = urllib.parse.urlsplit(path)
+        if u.path == "/me":
+            return {"id": "me"}
+        if u.path == "/me/chats":
+            return {"value": self.chats}
+        cid = urllib.parse.unquote(u.path.split("/")[3])
+        return {"value": self.messages[cid][::-1]}  # newest first, as asked
+
+    def items(self):
+        self.teams.poll()
+        return {i["id"]: i for i in self.teams.snapshot()["items"]}
+
+    def test_what_is_read(self):
+        """TEAMS-8: newest first with each chat's last message; mine, deleted or old ones are not read further."""
+        self.chats = [chat("19:a", "bob", 5), chat("19:mine", "me", 6), chat("19:del", "bob", 7, deleted=True),
+                      chat("19:b", "ann", 60 * 24 * 2), chat("19:old", "bob", 60 * 24 * 4), chat("19:older", "bob", 60 * 24 * 5)]
+        self.messages = {"19:a": [chat_msg(1, "bob", "can you look at the draft?")],
+                         "19:b": [chat_msg(1, "ann", "<p>the release is out</p>")]}
+        got = self.items()
+        self.assertEqual(set(got), {"19:a", "19:b"})
+        read = [urllib.parse.unquote(urllib.parse.urlsplit(p).path) for p in self.paths if "/messages" in p]
+        self.assertEqual(read, ["/me/chats/19:a/messages", "/me/chats/19:b/messages"])
+        q = dict(urllib.parse.parse_qsl(urllib.parse.urlsplit(next(p for p in self.paths if p.startswith("/me/chats?"))).query))
+        self.assertEqual(q, {"$expand": "lastMessagePreview", "$orderby": "lastMessagePreview/createdDateTime desc", "$top": "50"})
+        self.assertEqual(got["19:a"]["url"], "https://teams.example.com/l/chat/19:a", "the chat's own address")
+        self.assertEqual(got["19:a"]["group"], "me")
+        self.assertEqual(got["19:b"]["group"], "chat")
+        self.assertEqual(got["19:b"]["title"], "the release is out")
+
+    def test_at_most_so_many_chats(self):
+        self.chats = [chat(f"19:{i}", "bob", i) for i in range(self.teams.CHAT_LIMIT + 5)]
+        self.messages = {c["id"]: [chat_msg(1, "bob", "news")] for c in self.chats}
+        self.assertEqual(len(self.items()), self.teams.CHAT_LIMIT)
+
+    def test_a_chat_as_a_conversation(self):
+        """TEAMS-9: events and deleted messages are not words; an app is a bot; a mention by id, read as one word."""
+        self.chats = [chat("19:ack", "bob", 1), chat("19:event", "x", 2), chat("19:bot", "x", 3), chat("19:others", "bob", 4),
+                      chat("19:me", "bob", 5, kind="group", topic="Release room"), chat("19:gone", "bob", 6)]
+        self.messages = {
+            "19:ack": [chat_msg(1, "me", "done"), chat_msg(2, "bob", '<at id="0">Pat Doe</at> thanks!', [("me", "Pat Doe")])],
+            "19:event": [chat_msg(1, "bob", "can you check?"), chat_msg(2, "x", "<systemEventMessage/>", kind="systemEventMessage")],
+            "19:bot": [chat_msg(1, "ci", "Build failed?", app=True)],
+            "19:others": [chat_msg(1, "bob", '<at id="0">Ann</at> can you check?', [("ann", "Ann")])],
+            "19:me": [chat_msg(1, "bob", '<at id="0">Pat Doe</at> the logs are here', [("me", "Pat Doe")])],
+            "19:gone": [chat_msg(1, "bob", "can you check?"), chat_msg(2, "bob", "", deleted=True)]}
+        got = self.items()
+        self.assertEqual(set(got), {"19:event", "19:me", "19:gone"}, "an ack, a bot alone, a word to others: not shown")
+        self.assertEqual(got["19:event"]["group"], "me", "an event after a question hides nothing")
+        self.assertEqual(got["19:gone"]["group"], "me", "a deleted message is no word")
+        self.assertEqual(got["19:me"]["group"], "me", "it mentions me")
+        self.assertEqual((got["19:me"]["where"], got["19:me"]["title"]), ("Release room", "Pat Doe the logs are here"))
+        self.assertEqual(got["19:event"]["where"], "@Bob")
+
+    def test_its_text_is_teams_text(self):
+        """TEAMS-9, SRC-12: the item the feed makes is Teams' to the text gate, on every way to a model."""
+        from mycenter.agents import textgate
+        self.chats = [chat("19:a", "bob", 5)]
+        self.messages = {"19:a": [chat_msg(1, "bob", "can you look?")]}
+        item = self.items()["19:a"]
+        rule = {"teams": {"agents": ["claude"], "claude_org": "00000000-0000-4000-8000-0000000000e1"}}
+        with mock.patch.object(config, "get", lambda: {"text_to": rule}), \
+                mock.patch.object(textgate, "claude_account", lambda: {"org": "00000000-0000-4000-8000-0000000000e2", "org_name": ""}):
+            self.assertEqual(textgate.why_not("codex", item)[0], "tg_agent")
+            self.assertEqual(textgate.why_not("claude", item)[0], "tg_org")
+
+    def test_off_holds_nothing(self):
+        """TEAMS-10: off (TEAMS-7), not signed in, or failed: no item of it, none kept from before, and why."""
+        from mycenter.settings import i18n
+        self.chats = [chat("19:a", "bob", 5)]
+        self.messages = {"19:a": [chat_msg(1, "bob", "can you look?")]}
+        self.assertTrue(self.items())
+        off = i18n.UserError("so_org", src="Teams")
+        with mock.patch.object(connections.teams, "get", mock.Mock(side_effect=off)):
+            self.assertEqual(self.items(), {})
+        self.assertEqual(self.teams.snapshot()["errors"], ["Teams: " + str(off)])
+        self.assertTrue(self.items())
+        with mock.patch.object(connections.teams, "signed_in", lambda conf: False):
+            self.paths.clear()
+            self.assertEqual(self.items(), {})
+            self.assertEqual(self.paths, [], "not signed in: no call")
+            self.assertFalse(self.teams.enabled())

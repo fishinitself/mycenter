@@ -11,7 +11,7 @@ os.environ.setdefault("MYCENTER_HOME", os.path.join(TMP, "data"))
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 from mycenter.services import connections
-from mycenter.sources import issues, linear, prs, questions, slack
+from mycenter.sources import issues, linear, prs, questions, slack, teams
 from mycenter.rules import turn  # noqa: E402
 
 ASK = [re.compile(a, re.I) for a in questions.DEFAULT_ASK]
@@ -96,6 +96,25 @@ class SlackThread(Adapter):
         return slack._group(slack._conv("tok", "T1", "U1", raw), "thread", ASK) == "me"
 
 
+class TeamsChat(Adapter):
+    """TEAMS-9: a chat, its messages in Graph's shape; whom a word mentions comes from its mentions by user id."""
+    module, rules = "teams.py", SlackThread.rules
+    IDS = {"me": "u-1", "bob": "u-2", "ann": "u-3"}
+
+    def waits(self, words, ctx):
+        msgs = []
+        for i, (w, t) in enumerate(words, 1):
+            names = re.findall(r"@(\w+)", t)
+            body = re.sub(r"@(\w+)", lambda m: f'<at id="{names.index(m.group(1))}">{m.group(1)}</at>', t)
+            frm = {"application": {"id": "a-9", "displayName": "Ci", "applicationIdentityType": "bot"}, "user": None} if w == "bot" \
+                else {"application": None, "user": {"id": self.IDS[w], "displayName": w}}
+            msgs.append({"id": str(i), "messageType": "message", "deletedDateTime": None, "createdDateTime": f"2026-12-2{i}T10:00:00Z",
+                         "from": frm, "body": {"contentType": "html", "content": f"<p>{body}</p>"},
+                         "mentions": [{"id": k, "mentionText": n, "mentioned": {"user": {"id": self.IDS[n], "displayName": n}}}
+                                      for k, n in enumerate(names)]})
+        return teams.group(teams.conversation(msgs, "u-1"), ASK) == "me"
+
+
 class LinearComment(Adapter):
     module, rules = "linear.py", GitHubIssue.rules
     ME = {"id": "me", "displayName": "me"}
@@ -140,7 +159,7 @@ class PrThread(Adapter):
             return bool(prs._bb_threads(p, "me", tr))
 
 
-ADAPTERS = {"GitHub issue": GitHubIssue(), "Jira comment": JiraComment(), "Slack": SlackThread(), "Linear": LinearComment(),
+ADAPTERS = {"GitHub issue": GitHubIssue(), "Jira comment": JiraComment(), "Slack": SlackThread(), "Teams": TeamsChat(), "Linear": LinearComment(),
             "Bitbucket PR": PrThread("BB"), "GitHub PR": PrThread("GH"),
             "GitLab MR": PrThread("GL")}
 

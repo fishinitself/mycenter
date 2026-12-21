@@ -89,7 +89,7 @@ class Server(unittest.TestCase):
         self.assertIn("not_found", self.post("/api/cc/explain", {"jira": "ABC-1"})["jira"][0])
         self.assertEqual(self.post("/api/cc/explain", {"mail": "x"}), {"mail": []})
         self.assertTrue(self.get("/api/config")["unconfigured"])
-        self.assertEqual(sorted(self.get("/api/config")["feeds"]), ["builds", "linear", "lists", "slack"])  # Jira news and GitHub issues are lists
+        self.assertEqual(sorted(self.get("/api/config")["feeds"]), ["builds", "linear", "lists", "slack", "teams"])  # Jira news and GitHub issues are lists
         self.assertEqual(self.get("/api/feed/lists")["groups"], [])
         with self.assertRaises(urllib.error.HTTPError):
             self.get("/api/feed/prs")  # not in the common item format
