@@ -200,13 +200,7 @@
   "page:mark-offer:words",
   "page:mark-permission-over-offer:text",
   "page:mark-permission-over-offer:words",
-  "page:mark-repair-bare:lane",
-  "page:mark-repair-bare:primary",
   "page:mark-repair-bare:since",
-  "page:mark-repair-bare:text",
-  "page:mark-repair-bare:words",
-  "page:mark-repair:lane",
-  "page:mark-repair:primary",
   "page:mark-repair:since",
   "page:mark-repair:text",
   "page:mark-repair:words",
@@ -2917,17 +2911,17 @@
      "status_since": -298,
      "expect": {
       "server": {
-       "lane": "done",
-       "code": "ready"
+       "lane": "me",
+       "code": "question"
       },
       "today": {
-       "lane": "done",
-       "primary": null,
+       "lane": "me",
+       "primary": "question",
        "action": null,
        "snoozed": false,
-       "since": null,
-       "words": null,
-       "text": null
+       "since": -298,
+       "words": "message",
+       "text": "Which region should I deploy to?"
       },
       "target": {
        "lane": "me",
@@ -2945,7 +2939,7 @@
   {
    "id": "mark-repair-bare",
    "agent": "claude",
-   "about": "the repair is a bare mark: TURN-6 on the original answer, which asks (TURN-15)",
+   "about": "the repair is a bare mark: TURN-6 on the original answer, which asks; the repair is not the last words (TURN-15)",
    "steps": [
     {
      "events": [
@@ -2976,17 +2970,17 @@
      "status_since": -298,
      "expect": {
       "server": {
-       "lane": "done",
-       "code": "ready"
+       "lane": "me",
+       "code": "question"
       },
       "today": {
-       "lane": "done",
-       "primary": null,
+       "lane": "me",
+       "primary": "question",
        "action": null,
        "snoozed": false,
-       "since": null,
-       "words": null,
-       "text": null
+       "since": -298,
+       "words": "message",
+       "text": "Which region should I deploy to?"
       },
       "target": {
        "lane": "me",

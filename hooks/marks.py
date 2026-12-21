@@ -1,7 +1,10 @@
 #!/usr/bin/env python3
 """The plugin's SessionStart hook for the turn's mark (TURN-12, #407): gives the session the instruction, with the
-protocol's token, as its context. Claude Code and Codex both take a SessionStart hook's additionalContext. Nothing in
+protocol's token, as its context. Claude Code and Codex both take a SessionStart hook's additionalContext. Notes the
+session in marks-sessions.json in the data directory: the Stop hook asks for a mark only where the instruction went
+(an open session the update found, or one whose agent has not trusted this hook, is never asked). Nothing in
 headless runs (claude -p, the SDK, codex exec: TURN-16); any failure gives nothing."""
+KEEP = 2000  # the sessions noted, the newest
 import json, os, sys
 
 HOOKS = os.path.dirname(os.path.abspath(__file__))
@@ -15,6 +18,20 @@ def main():
     who, host = stop.agent()
     if stop.headless(who, host):
         return
+    sid = json.load(sys.stdin).get("session_id")
+    if not sid:
+        return
+    path = os.path.join(stop.DATA, "marks-sessions.json")
+    try:
+        with open(path) as f:
+            seen = [s for s in json.load(f) if s != sid]
+    except (OSError, ValueError):
+        seen = []
+    os.makedirs(stop.DATA, exist_ok=True)
+    tmp = path + ".%d.tmp" % os.getpid()
+    with open(os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w") as f:
+        json.dump((seen + [sid])[-KEEP:], f)
+    os.replace(tmp, path)
     print(json.dumps({"hookSpecificOutput": {"hookEventName": "SessionStart", "additionalContext": marks.INSTRUCTION}}, ensure_ascii=False))
 
 

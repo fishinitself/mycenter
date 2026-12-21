@@ -204,9 +204,22 @@ class Hooks(unittest.TestCase):
         self.assertIn(marks.TOKEN, out["hookSpecificOutput"]["additionalContext"])
         self.assertEqual(out["hookSpecificOutput"]["hookEventName"], "SessionStart")
         self.assertIsNotNone(self.hook("marks.py", {"session_id": "s"}), "Codex too")
-        self.assertIsNone(self.hook("marks.py", {"session_id": "s"}, CLAUDE_CODE_ENTRYPOINT="sdk-cli"), "not in claude -p")
+        self.assertIsNone(self.hook("marks.py", {"session_id": "h"}, CLAUDE_CODE_ENTRYPOINT="sdk-cli"), "not in claude -p")
+        with open(os.path.join(self.data, "marks-sessions.json")) as f:
+            self.assertEqual(json.load(f), ["s"], "the sessions told, once each; not the headless one")
+
+    def test_only_where_the_instruction_went(self):
+        """A session the SessionStart hook never told (open when the plugin was updated, or its hook not trusted) is
+        never asked for a mark; it is counted as uninstructed."""
+        path = self.transcript("Which region should I use?")
+        self.assertIsNone(self.hook("stop.py", {"session_id": "other", "transcript_path": path, "stop_hook_active": False}, CLAUDE_CODE_ENTRYPOINT="cli"))
+        self.hook("marks.py", {"session_id": "other"}, CLAUDE_CODE_ENTRYPOINT="cli")
+        self.assertIsNotNone(self.hook("stop.py", {"session_id": "other", "transcript_path": path, "stop_hook_active": False}, CLAUDE_CODE_ENTRYPOINT="cli"))
+        self.assertEqual(self.stats(), {"claude": {"cli": {"uninstructed": 1, "asked": 1}}})
+        self.assertEqual(oct(os.stat(os.path.join(self.data, "marks-sessions.json")).st_mode & 0o777), "0o600")
 
     def test_claude_stop(self):
+        self.hook("marks.py", {"session_id": "s"}, CLAUDE_CODE_ENTRYPOINT="cli")
         ask = lambda path, **kw: self.hook("stop.py", {"session_id": "s", "transcript_path": path, "stop_hook_active": False, **kw}, CLAUDE_CODE_ENTRYPOINT="cli")
         out = ask(self.transcript("Which region should I use?"))
         self.assertEqual(out, {"decision": "block", "reason": marks.REPAIR})
@@ -220,6 +233,7 @@ class Hooks(unittest.TestCase):
         self.assertNotIn("region", json.dumps(self.stats()), "totals only")
 
     def test_codex_stop(self):
+        self.hook("marks.py", {"session_id": "s"})
         ask = lambda text, active=False: self.hook("stop.py", {"session_id": "s", "turn_id": "t", "stop_hook_active": active, "last_assistant_message": text})
         self.assertEqual(ask("Which region should I use?"), {"decision": "block", "reason": marks.REPAIR})
         self.assertIsNone(ask("💡 I can add tests too."))

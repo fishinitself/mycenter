@@ -169,8 +169,10 @@ TURN-11. **The mark.** An answer ends with its mark: its last paragraph starts w
         (TURN-16).
 TURN-12. **Where a mark counts.** Only in a session the instruction reached: Claude's transcript holds the plugin's
         SessionStart hook context with the protocol's token, `mycenter-marks/1` (`hooks/marks.py`, at every start:
-        new, resume, clear, compact; #407); Codex's rollout holds the same text as a message that is not the
-        assistant's. Elsewhere (an old answer, an uninstructed session) a paragraph that
+        new, resume, clear, compact; #407), which notes the session: the Stop hook asks only sessions it told. Codex
+        takes a SessionStart hook's `additionalContext` too (its binary has the output type); the reader takes the
+        token from any message that is not the assistant's (the record is to be seen in a live Codex session before
+        #395 step 4). Elsewhere (an old answer, an uninstructed session) a paragraph that
         starts like a mark is plain text, and TURN-6 reads it. A mark is the model's word: it never allows an action,
         handles an object or takes one over (TURN-3).
 TURN-13. **The parser.** One function, for the hooks and every reader, on the answer as written: its text blocks
@@ -233,8 +235,10 @@ TURN-14. **Which turn it marks** (never a search backwards). A reader keeps two 
 TURN-15. **The repair.** When a turn of an instructed session ends without a mark and is not exempt (TURN-16), the
         Stop hook blocks the stop once (`stop_hook_active`) with a reason that starts `MY CENTER mark:` and asks for
         one marked paragraph and nothing else, no tools. Claude records it as a Stop `hook_blocking_error` with that
-        reason: that is how the reader knows the next answer is a repair; Codex writes the request as a user message
-        that starts with the prefix, which is no prompt of mine (not the dialogue, not the last prompt). A repair
+        reason: that is how the reader knows the next answer is a repair. Codex keeps the continuation as a hook prompt;
+        the reader takes a user message that holds the prefix for the request, which is no prompt of mine (not the
+        dialogue, not the last prompt; to be seen in a live Codex session before #395 step 4). A repair is never the
+        session's last words: the answer it marks keeps them, with their time. A repair
         with a mark and words gives the turn its mark and the words of 👉; the turn's answer and its time stay the
         original's (since, TURN-1). A bare or malformed repair: TURN-6 on the original answer. A queued message from
         the board (the same hook gives it first, "The user sent this from MY CENTER…"), any user input or any tool

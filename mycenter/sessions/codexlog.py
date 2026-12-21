@@ -179,7 +179,7 @@ class Log:
             if role != "assistant" and marks.TOKEN in raw:  # TURN-12: the SessionStart hook's context, as Codex adds it
                 marks.instructed(e.marks, raw)
                 return
-            if role == "user" and raw.lstrip().startswith(marks.REPAIR_PREFIX):  # TURN-15: the Stop hook's request, not my words
+            if role == "user" and marks.REPAIR_PREFIX in raw:  # however Codex wraps its hook prompt  # TURN-15: the Stop hook's request, not my words
                 marks.stop_hook(e.marks, raw.strip())
                 return
             if role == "user":
@@ -198,9 +198,10 @@ class Log:
                 raw = "\n".join(c.get("text") or "" for c in pl.get("content") or [] if isinstance(c, dict) and c.get("type") == "output_text").strip()
                 if raw and pl.get("phase") != "commentary":  # TURN-14: a final answer, as written (no entity decoded)
                     marks.answer(e.marks, raw, ts)
-                if text:
+                if text and not marks.repairing(e.marks):  # TURN-15: a repair is not the session's last words
                     e.visible_reply = True
                     e.last_text, e.last_text_ts = text, ts
+                if text:
                     e._add_keys(text, rx)
                     e._turn("claude", text, ts)  # the agent's words; the card calls them the agent's
         elif head_only:
@@ -222,7 +223,7 @@ class Log:
             marks.turn_ended(e.marks, pl.get("turn_id"), pl.get("last_agent_message"), ts, failed=sub == "turn_aborted" or bool(pl.get("error")))
             if sub == "turn_aborted":
                 e.visible_reply = False
-            elif pl.get("last_agent_message"):
+            elif pl.get("last_agent_message") and not marks.repairing(e.marks):
                 e.visible_reply = True
                 e.last_text, e.last_text_ts = pl["last_agent_message"], ts
         if ts:

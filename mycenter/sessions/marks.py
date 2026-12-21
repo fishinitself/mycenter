@@ -149,9 +149,17 @@ def stop_hook(st, reason):
 
 
 def turn_started(st, turn=None):
-    """Codex's task_started: a new turn, the reader sees it from its start."""
-    drop(st)
+    """Codex's task_started: a new turn, the reader sees it from its start; the continuation the Stop hook asked for
+    keeps the answer it is to mark."""
+    if not st["asked"]:
+        drop(st)
     st.update(turn=turn, blind=False)
+
+
+def repairing(st):
+    """The candidate is a repair (TURN-15): the answer it marks stays the session's last words and their time, so the
+    board's decisions until #395 step 4 see the original answer, not the mark."""
+    return st["orig"] is not None and st["c"] is not None
 
 
 def turn_ended(st, turn, text, at, failed=False):

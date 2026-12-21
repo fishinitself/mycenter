@@ -75,6 +75,15 @@ def count(who, host, what):
     os.replace(tmp, path)
 
 
+def instructed(sid):
+    """TURN-12: the SessionStart hook gave this session the instruction (hooks/marks.py notes it)."""
+    try:
+        with open(os.path.join(DATA, "marks-sessions.json")) as f:
+            return sid in json.load(f)
+    except (OSError, ValueError):
+        return False
+
+
 def turn_mark(who, inp):
     """The turn's answer and its mark: (result, marks). Claude: the transcript's end, read as the board reads it;
     Codex: the answer the hook is given."""
@@ -115,6 +124,9 @@ def main():
             print(json.dumps({"decision": "block", "reason": "The user sent this from MY CENTER while you were working; "
                               "treat it as their next message:\n\n" + "\n\n".join(texts)}, ensure_ascii=False))
             return
+    if not instructed(inp["session_id"]):  # never asked for a mark it was not told about
+        count(who, host, "uninstructed")
+        return
     r, marks = turn_mark(who, inp)
     if inp.get("stop_hook_active"):  # the answer to a block: a repair, or the queued message's turn
         if who == "codex" or (r and r["repaired"]):
