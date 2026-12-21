@@ -306,6 +306,7 @@ class Chats(unittest.TestCase):
         from mycenter.sources import teams
         self.teams, self.paths = teams, []
         teams._me.clear()
+        teams._channels.clear()
         self.chats, self.messages = [], {}
         self.p = [mock.patch.object(teams, "instances", lambda: [dict(CONF)]),
                   mock.patch.object(connections.teams, "signed_in", lambda conf: True),
@@ -326,6 +327,8 @@ class Chats(unittest.TestCase):
             return {"id": "me"}
         if u.path == "/me/chats":
             return {"value": self.chats}
+        if u.path == "/me/joinedTeams":
+            return {"value": []}
         cid = urllib.parse.unquote(u.path.split("/")[3])
         return {"value": self.messages[cid][::-1]}  # newest first, as asked
 
@@ -410,3 +413,119 @@ class Times(unittest.TestCase):
         self.assertEqual(teams._epoch("2026-07-01T12:00:00.123Z"), 1782907200)  # summer: no hour off
         self.assertEqual(teams._epoch("2026-12-21T12:00:00Z"), 1797854400)
         self.assertIsNone(teams._epoch("yesterday"))
+
+
+def thread(i, root, *replies, minutes_ago=5):
+    """A channel thread in Graph's shape: its post with its replies ($expand=replies)."""
+    at = lambda k: time.strftime("%Y-%m-%dT%H:%M:%S.000Z", time.gmtime(NOW - 60 * minutes_ago + k))
+    post = {**root, "id": f"t{i}", "createdDateTime": at(0), "webUrl": f"https://teams.example.com/l/message/c/t{i}"}
+    post["replies"] = [{**r, "id": f"t{i}r{k}", "createdDateTime": at(k), "replyToId": f"t{i}",
+                        "webUrl": f"https://teams.example.com/l/message/c/t{i}r{k}"} for k, r in enumerate(replies, 1)]
+    return post
+
+
+class Channels(unittest.TestCase):
+    """TEAMS-11: the threads of my teams' channels that mention me or that I wrote in; no real tenant."""
+    GRAPH = "https://graph.microsoft.com/v1.0"
+
+    def setUp(self):
+        from mycenter.sources import teams
+        self.teams, self.paths, self.pages = teams, [], {}
+        teams._me.clear()
+        teams._channels.clear()
+        self.p = [mock.patch.object(teams, "instances", lambda: [dict(CONF)]),
+                  mock.patch.object(connections.teams, "signed_in", lambda conf: True),
+                  mock.patch.object(connections.teams, "get", self.graph)]
+        for x in self.p:
+            x.start()
+
+    def tearDown(self):
+        for x in self.p:
+            x.stop()
+        with self.teams._lock:
+            self.teams._state.update(items=[], errors=[])
+
+    def graph(self, conf, path, timeout=30):
+        self.paths.append(path)
+        u = urllib.parse.urlsplit(path)
+        if u.path == "/me":
+            return {"id": "me"}
+        if u.path == "/me/chats":
+            return {"value": []}
+        if u.path == "/me/joinedTeams":
+            return {"value": [{"id": "team-1", "displayName": "Platform"}]}
+        if u.path.endswith("/channels"):
+            return {"value": [{"id": "19:general", "displayName": "General"}]}
+        return self.pages[path]
+
+    def page(self, threads, more=None):
+        first = "/teams/team-1/channels/19%3Ageneral/messages?$top=20&$expand=replies"
+        self.pages[first] = {"value": threads, **({"@odata.nextLink": more} if more else {})}
+        return first
+
+    def items(self):
+        self.teams.poll()
+        return {i["id"]: i for i in self.teams.snapshot()["items"]}
+
+    def m(self, who, text, mentions=()):
+        return chat_msg(0, who, text, mentions)
+
+    def test_threads_that_are_mine_to_follow(self):
+        self.page([
+            thread(1, self.m("bob", '<at id="0">Pat Doe</at> can you check the deploy?', [("me", "Pat Doe")])),
+            thread(2, self.m("me", "the release is out"), self.m("ann", "it broke the build, can you look?")),
+            thread(3, self.m("bob", '<at id="0">Pat Doe</at> fyi the logs', [("me", "Pat Doe")]), self.m("me", "thanks"), self.m("ann", "more logs here")),
+            thread(4, self.m("me", "a question"), self.m("ann", "deployed")),
+            thread(5, self.m("bob", "can anyone check?")),  # not mine to follow
+            thread(6, self.m("ann", '<at id="0">General</at> please read'), ),  # the channel, not me
+            thread(7, self.m("bob", '<at id="0">Pat Doe</at> can you check?', [("me", "Pat Doe")]), minutes_ago=60 * 24 * 5),
+        ])
+        got = self.items()
+        self.assertEqual({k.split(":")[-1]: v["group"] for k, v in got.items()},
+                         {"t1": "me", "t2": "me", "t3": "mention", "t4": "thread"})
+        self.assertEqual(got["19:general:t2"]["url"], "https://teams.example.com/l/message/c/t2r1", "the message's own address")
+        self.assertEqual(got["19:general:t2"]["where"], "Platform › General")
+        self.assertEqual(got["19:general:t2"]["src"], "teams")
+
+    def test_an_app_is_a_bot(self):
+        bot = {**self.m("x", "Build failed: can you check?"), "from": {"application": {"id": "a", "displayName": "CI"}, "user": None}}
+        hook = {**self.m("x", "can you check?"), "from": None}
+        self.page([thread(1, self.m("me", "deploying"), bot), thread(2, self.m("me", "deploying"), hook)])
+        self.assertEqual(self.items(), {})
+
+    def test_pages_until_the_window(self):
+        old = thread(9, self.m("bob", '<at id="0">Pat Doe</at> can you?', [("me", "Pat Doe")]), minutes_ago=60 * 24 * 4)
+        nxt = self.GRAPH + "/teams/team-1/channels/19%3Ageneral/messages?$skiptoken=2"
+        self.page([thread(1, self.m("ann", "noise"))], more=nxt)
+        self.pages["/teams/team-1/channels/19%3Ageneral/messages?$skiptoken=2"] = {"value": [old], "@odata.nextLink": nxt + "3"}
+        self.items()
+        self.assertEqual(sum("/messages" in p for p in self.paths), 2, "the second page is older than the window: no third")
+
+    def test_a_link_elsewhere_is_never_followed(self):
+        self.page([thread(1, self.m("ann", "noise"))], more="https://elsewhere.example.com/steal")
+        self.items()
+        self.assertTrue(self.paths[-1].startswith("/teams/team-1/channels/19%3Ageneral/messages?$top=20"), "no call after the first page")
+        self.assertFalse(any("elsewhere" in p for p in self.paths))
+
+    def test_the_channel_list_is_kept_an_hour(self):
+        self.page([])
+        self.items()
+        self.items()
+        self.assertEqual(sum(p.startswith("/me/joinedTeams") for p in self.paths), 1)
+
+    def test_a_channel_that_cannot_be_read_is_skipped_but_off_stops_all(self):
+        from mycenter.settings import i18n
+        first = self.page([thread(1, self.m("bob", '<at id="0">Pat Doe</at> can you?', [("me", "Pat Doe")]))])
+        self.pages[first] = connections.TeamsError("Microsoft Graph refused it (HTTP 403)")
+        graph = self.graph
+        def fails(conf, path, timeout=30):
+            r = graph(conf, path)
+            if isinstance(r, Exception):
+                raise r
+            return r
+        with mock.patch.object(connections.teams, "get", fails):
+            self.assertEqual(self.items(), {})
+            self.assertEqual(self.teams.snapshot()["errors"], [])
+            self.pages[first] = i18n.UserError("so_org", src="Teams")
+            self.items()
+            self.assertEqual(len(self.teams.snapshot()["errors"]), 1)

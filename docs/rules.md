@@ -584,7 +584,7 @@ As of 0.5.1.
 | iCal | meetings | radar |
 | Slack | messages | radar, session context, lists |
 | Linear | issues | radar, Tasks window, session context, lists |
-| Microsoft Teams (TEAMS-1..10) | chats (channel messages next) | radar, session context |
+| Microsoft Teams (TEAMS-1..11) | chats, channel threads that mention me or that I wrote in | radar, session context |
 
 The checks of a pull request come from its platform (Bitbucket's build statuses, GitHub's checks), whatever CI
 reports them. The builds of every CI are objects of their own (CI-1..CI-14): TeamCity, GitHub Actions, GitLab CI,
@@ -634,7 +634,15 @@ TEAMS-9. A chat is a conversation (CONV-1..CONV-3, CONV-5, CONV-6, CONV-8; `team
          me (`me`, urgent) by CONV-1; a chat whose last word is someone else's news is in `chat`; the rest are not shown.
          Its text is Teams' text (SRC-12, TEAMS-7) on every way to a model.
 TEAMS-10. Off (TEAMS-7), not signed in, or failed, the Teams feed holds no item of that sign-in, none kept from
-         before, and says why. Channels (a mention of me in a team's channel) come in a later step (#253, after #413).
+         before, and says why.
+TEAMS-11. Channels (#417): the channels of the teams I am in (`/me/joinedTeams`, their channels, read again each hour,
+         at most 40), each its newest threads, a post with its replies, in pages of 20 until they are older than the
+         window (at most 3 pages; a thread whose post is older than that is not seen). A thread counts when a word in it
+         mentions me (by user id; a mention of the team or the channel is not one of me) or I wrote in it, and its last
+         word is in the window. It waits for me (`me`) by CONV-1; else someone else's news in it is in `mention` (it
+         mentions me) or `thread` (I wrote in it); other threads are not shown. A message with no person as its sender
+         (an app, a connector) is a bot's (CONV-3). The item links to the message's own address; a next page is read
+         only from Graph's own address. A channel that cannot be read is skipped; Teams off (TEAMS-7) stops all of it.
 
 ## Conversations: what waits for me
 
@@ -2048,7 +2056,7 @@ G1–G40, G42 (the security rules, epic #207), G44 (the agent layer: the page by
 | # | Rule | Gap |
 |---|------|-----|
 | G41 | CI-14 | TeamCity builds, GitHub Actions runs, GitLab CI pipelines, Jenkins builds and pull requests' checks (GitLab merge requests' too) are objects (CI-1..CI-13: `sources/ci`, `rules/builds.py`, the feed `builds`, approving from the row, playing a GitLab manual job, Fix it); GitHub reads only the default branch as shared (no `shared_branches` yet); Bitbucket's requests are recorded on the 8.19 LTS (#188; Bitbucket 10+ refuses Basic authentication: #226); still to do: the cards' chains as builds (CI-14) |
-| G43 | TEAMS-6, TEAMS-7 | Teams: the sign-in, its tokens and Check are done (TEAMS-1..5, #253); the chats are on the Radar (TEAMS-8..10); the channels, and sending (TEAMS-6) come next; the Claude account check (TEAMS-7) is SRC-12's rule for Teams, and with an organization set it keeps the whole source off under another account (#409) |
+| G43 | TEAMS-6, TEAMS-7 | Teams: the sign-in, its tokens and Check are done (TEAMS-1..5, #253); the chats and the channels are on the Radar (TEAMS-8..11); sending (TEAMS-6) comes next; the Claude account check (TEAMS-7) is SRC-12's rule for Teams, and with an organization set it keeps the whole source off under another account (#409) |
 | G46 | CX-2, CX-22 | Codex's live statuses (its daemon's `active` with waiting for an approval or an answer) are tested only against a stand-in: the contract test runs without a daemon (it never starts one), and nothing records the daemon's answers |
 | G49 | TURN-1, TURN-2, TURN-3, TURN-4, TURN-5, TURN-6, TURN-7, TURN-8, TURN-9, TURN-12, TURN-13, TURN-14, TURN-15, TURN-16, TURN-17 | Your turn is still decided in two places, the page raising the server's lane by objects and recaps; each case today's code fails is in the corpus's `known_gaps` (#399, by field): a recap holds an object back on the card (REC-6) and takes a pull request off the Radar's top (REC-7), so a pull request can be lost from both; the server's and the page's question rules differ; the age is the session's, not the reason's; a snooze is lost when an object comes up; an object's own Later does not reach the card; the row shows a recap's question that is not of this turn, and over a permission; no mark decides yet (TURN-11..TURN-18, #401): the readers keep it in shadow (#403), and the corpus's marked cases are gaps until #395 step 4 |
 | G48 | AG-6, CX-9 | Codex sessions in Terminal and tmux are tested up to the driver's call (the command line it gets), not in a real terminal; iTerm2 was checked by hand (#379) |
