@@ -5,7 +5,7 @@ from typing import Any
 from ..settings import config as cfgmod
 from ..settings.config import CLAUDE_HOME, DATA, HOME  # noqa: F401  HOME: others read it as core.HOME
 from ..services import issuekeys
-from . import appstore, focus
+from . import appstore, focus, marks
 
 CLAUDE = CLAUDE_HOME
 
@@ -27,7 +27,7 @@ def key_re():
 def index_version():
     """The index is rebuilt when the extraction rules change (version bump or the config they depend on)."""
     c = config()
-    return json.dumps([16, issuekeys.effective_prefixes(), sorted(issuekeys.ignored()), (cfgmod.source("bitbucket", c) or {}).get("url"), [tc.get("url") for tc in cfgmod.sources("teamcity", c)]])
+    return json.dumps([17, issuekeys.effective_prefixes(), sorted(issuekeys.ignored()), (cfgmod.source("bitbucket", c) or {}).get("url"), [tc.get("url") for tc in cfgmod.sources("teamcity", c)]])
 
 
 TURNS, TURN_HEAD, TURN_TAIL = 16, 300, 300  # CARD-34: the dialogue's tail on a card: its last lines, each cut short
@@ -105,13 +105,14 @@ class Entry:
               "first_prompt", "last_prompt", "last_text", "last_text_ts", "away", "away_ts",
               "pending_tool", "last_ts", "started_ts", "keys", "prs", "tc", "search", "n_prompts",
               "model", "effort", "perm_mode", "ctx", "version", "pr_links", "first_cmd", "wrote", "pending_input",
-              "last_prompt_ts", "turns", "agent", "subject", "subject_at", "visible_reply")
+              "last_prompt_ts", "turns", "agent", "subject", "subject_at", "visible_reply", "marks")
     # the fields, for the type checker (__init__ sets them in a loop)
     id: Any; path: Any; offset: Any; size: Any; mtime: Any; cwd: Any; branch: Any; title: Any; ai_title: Any; color: Any
     first_prompt: Any; last_prompt: Any; last_text: Any; last_text_ts: Any; away: Any; away_ts: Any; pending_tool: Any
     last_ts: Any; started_ts: Any; keys: Any; prs: Any; tc: Any; search: Any; n_prompts: Any; model: Any; effort: Any
     perm_mode: Any; ctx: Any; version: Any; pr_links: Any; first_cmd: Any; wrote: Any; pending_input: Any; last_prompt_ts: Any
     turns: Any; subject: Any; subject_at: Any; visible_reply: Any
+    marks: Any  # TURN-12, TURN-14, TURN-15 (#403): the turn's candidate and its mark, in shadow (nothing decides by it yet)
     agent: Any  # None for the default agent's transcripts, else its name (AG-1)
 
     def __init__(self, **kw):
@@ -126,6 +127,7 @@ class Entry:
         self._creating = set()  # the calls that create an issue, until their result names it
         self.search = self.search or ""
         self.n_prompts = self.n_prompts or 0
+        self.marks = self.marks or marks.state()
         self.turns = self.turns or []  # CARD-34: the dialogue's tail, [{who: you|claude, text, ts}], oldest first
 
     def record_prompt(self, text, ts, limit=None):
@@ -150,6 +152,10 @@ class Entry:
         self.turns = turns
 
     def to_dict(self):
+        """What the board passes on: the shadow of the turn's mark stays in the index (#403)."""
+        return {f: getattr(self, f) for f in self.FIELDS if f != "marks"}
+
+    def to_index(self):
         return {f: getattr(self, f) for f in self.FIELDS}
 
     def _add_urls(self, text, rx):
@@ -209,6 +215,15 @@ class Entry:
                 self.prs.remove(rec["prUrl"])
             self.prs.insert(0, rec["prUrl"])
             del self.prs[8:]
+        elif t == "attachment" and not rec.get("isSidechain"):
+            a = rec.get("attachment") or {}
+            if a.get("hookEvent") == "SessionStart" and a.get("type") in ("hook_additional_context", "hook_success"):
+                c = a.get("content")
+                marks.instructed(self.marks, "\n".join(x for x in c if isinstance(x, str)) if isinstance(c, list) else c)
+            elif a.get("hookEvent") == "Stop" and a.get("type") == "hook_blocking_error":
+                marks.stop_hook(self.marks, (a.get("blockingError") or {}).get("blockingError"))
+            elif a.get("hookEvent") == "StopFailure":  # the turn failed: it has no answer (TURN-14)
+                marks.drop(self.marks)
         elif t == "system" and rec.get("subtype") == "away_summary":
             self.away, self.away_ts = rec.get("content"), ts
             self._add_keys(self.away, rx)
@@ -234,6 +249,7 @@ class Entry:
                 self.first_prompt = self.first_prompt or txt[:500]
                 self.record_prompt(txt, rec.get("timestamp"), limit=500)
                 self._turn("you", txt, rec.get("timestamp"))
+                marks.drop(self.marks)
                 self.pending_tool = self.pending_input = None
                 self._add_keys(txt, rx)
                 if len(self.search) < SEARCH_CAP:
@@ -254,6 +270,7 @@ class Entry:
                         continue
                     if b.get("type") == "tool_use":
                         self.visible_reply = False
+                        marks.drop(self.marks)
                         self.pending_tool, self.pending_input = b.get("name"), tool_brief(b.get("input"))
                         ks, creates = issue_writes(b.get("name"), b.get("input"))
                         for k in ks:
@@ -263,6 +280,10 @@ class Entry:
                     elif b.get("type") == "text" and b.get("text", "").strip():
                         self.visible_reply = True
                         self.last_text, self.last_text_ts = clip_text(b["text"]), ts
+                        if msg.get("model") == "<synthetic>" or rec.get("isApiErrorMessage"):
+                            marks.drop(self.marks)  # an API error, not the model's answer: the turn failed (TURN-14)
+                        else:
+                            marks.answer(self.marks, b["text"], ts, msg.get("id") or rec.get("uuid"))  # the text as written
                         self._turn("claude", b["text"], ts)
                         self.pending_tool = self.pending_input = None
                         self._add_keys(b["text"], rx)
@@ -300,7 +321,7 @@ class Index:
 
     def save(self):
         with self.lock:
-            data = {"version": index_version(), "entries": [e.to_dict() for e in self.entries.values()]}
+            data = {"version": index_version(), "entries": [e.to_index() for e in self.entries.values()]}
         tmp = self.path + ".tmp"
         with cfgmod.private_open(tmp) as f:
             json.dump(data, f)

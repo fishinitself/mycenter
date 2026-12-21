@@ -4,7 +4,7 @@ the head once (where it started, the first words), then only the new bytes; a lo
 import json, os, re, subprocess, sys, threading, time
 from datetime import datetime
 
-from . import core, focus
+from . import core, focus, marks
 
 HEAD = 64 * 1024        # the start: the thread's meta and its first words
 # CX-22 (#301): the kinds of Codex's records ("<type>/<payload's type>"), as recorded in tests/recorded/codex/: the
@@ -136,6 +136,8 @@ class Log:
                 e.offset += len(skip)
                 tail_start = e.offset
                 self.state[sid]["in_turn"] = turn_before(path, e.offset)  # #290: else a long turn looked ended
+                if self.state[sid]["in_turn"]:
+                    marks.came_in_mid_turn(e.marks)  # TURN-14: a turn it cannot rebuild has no candidate
         with open(path, "rb") as f:
             f.seek(e.offset)
             data = f.read()
@@ -181,10 +183,14 @@ class Log:
                 if head_only:
                     return
                 e.record_prompt(text, ts)
+                marks.drop(e.marks)
                 e._add_keys(text, rx)
                 e._turn("you", text, ts)
             elif role == "assistant" and not head_only:
                 text = _text(pl.get("content"), "output_text")
+                raw = "\n".join(c.get("text") or "" for c in pl.get("content") or [] if isinstance(c, dict) and c.get("type") == "output_text").strip()
+                if raw and pl.get("phase") != "commentary":  # TURN-14: a final answer, as written (no entity decoded)
+                    marks.answer(e.marks, raw, ts)
                 if text:
                     e.visible_reply = True
                     e.last_text, e.last_text_ts = text, ts
@@ -196,14 +202,17 @@ class Log:
             e.visible_reply = False
             s["calls"][pl.get("call_id")] = (pl.get("name"), focus.codex_activity(pl))
             e.pending_tool = pl.get("name")
+            marks.drop(e.marks)
         elif kind == "response_item" and sub in ("custom_tool_call_output", "function_call_output"):
             s["calls"].pop(pl.get("call_id"), None)
             e.pending_tool = next(reversed(s["calls"].values()), (None, None))[0]
         elif kind == "event_msg" and sub == "task_started":
             e.visible_reply = False
+            marks.turn_started(e.marks, pl.get("turn_id"))
             s["in_turn"] = True
         elif kind == "event_msg" and sub in ("task_complete", "turn_aborted"):
             s["in_turn"], s["calls"], e.pending_tool = False, {}, None
+            marks.turn_ended(e.marks, pl.get("turn_id"), pl.get("last_agent_message"), ts, failed=sub == "turn_aborted" or bool(pl.get("error")))
             if sub == "turn_aborted":
                 e.visible_reply = False
             elif pl.get("last_agent_message"):

@@ -20,14 +20,14 @@ event), TURN-14 (the final answer of the turn, never an earlier one), TURN-15 (t
 event; a queued message is no repair), TURN-16 (exact output asks nothing), TURN-17 (the words keep identifiers).
 Today no mark is read: its cases' misses are gaps of G49 like the others.
 """
-import copy, json, os, re, shutil, subprocess, tempfile, time, unittest
+import calendar, copy, json, os, re, shutil, subprocess, tempfile, time, unittest
 from unittest import mock
 
 from home import TMP  # noqa: F401  first: the test home, before mycenter reads it
 from mycenter import agents
 from mycenter.board import radar, recaps, views
 from mycenter.services import connections
-from mycenter.sessions import codexlog, core
+from mycenter.sessions import codexlog, core, marks
 from mycenter.settings import config
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -104,29 +104,33 @@ def eligible(st, p):
     return bool(p["needs_me"]) and f"{p['key']}@{rel(p['updated'])}" not in (u.get("seen") or []) and not put_off
 
 
-def turn_mark(events):
-    """TURN-12, TURN-14, TURN-15 as the targets read them: the 👉 paragraph of the current turn's final answer, or of the
-    repair the Stop hook asked for, in a session the instruction reached before it; None otherwise. A prompt, a tool
-    call, an interruption or a message the board queued ends the candidate; nothing earlier is looked at."""
-    instructed, cand, repair = False, None, False
+def expected_mark(events):
+    """TURN-12, TURN-14, TURN-15 read from a case's events: the current turn's final answer (or its repair) and its
+    mark, as {mark, words, since, repaired}, or None with no answer of this turn. A prompt, a tool call, an interruption
+    or a message the board queued ends the candidate; nothing earlier is looked at; a mark counts only after the
+    instruction; a repair keeps the time of the answer it marks."""
+    on, cand, asked, orig = False, None, False, None
     for ev in events:
         if "instructed" in ev:
-            instructed = True
-        elif "say" in ev:
-            cand, repair = (ev["say"] if instructed else None), False  # a repair's answer gives the words
+            on = on or marks.TOKEN in ev["instructed"]
+        elif "say" in ev or (ev.get("end") and ev.get("text")):
+            orig = orig if asked else None
+            asked, cand = False, (ev.get("say") or ev.get("text"), ev["t"])
         elif "stop_hook" in ev:
-            repair = ev["stop_hook"].startswith(REPAIR_PREFIX) and cand is not None
-            if not repair:
-                cand = None  # a queued message: a new turn
-        elif any(k in ev for k in ("user", "tool", "call", "interrupt")):
-            cand, repair = None, False
-    if not cand:
+            if ev["stop_hook"].startswith(marks.REPAIR_PREFIX) and cand and not asked and orig is None:
+                asked, orig, cand = True, cand, None
+            else:
+                asked, orig, cand = False, None, None
+        elif any(k in ev for k in ("user", "tool", "call", "interrupt", "start")) or ev.get("end") and ev.get("aborted"):
+            asked, orig, cand = False, None, None
+    if asked:
+        cand, orig = orig, None
+    if cand is None:
         return None
-    last = cand.replace("\r\n", "\n").strip().split("\n\n")[-1]
-    return last[2:] if last.startswith("👉 ") and last[2:].strip() else None
-
-
-REPAIR_PREFIX = "MY CENTER mark:"  # TURN-15
+    p = marks.parse(cand[0]) if on else None
+    if orig and not p:
+        cand = orig
+    return {"mark": p and p[0], "words": p and p[1], "since": (orig or cand)[1], "repaired": orig is not None}
 
 
 CLAUDE = {
@@ -175,6 +179,7 @@ class Turn(unittest.TestCase):
             for rec in records(CLAUDE, st["events"], self.now):
                 e.feed(rec, rx)
             reg = st["registry"] or {}
+            self.marks = e.marks  # the shadow stays in the index, not in what the board passes on (#403)
             return {"agent": "claude", "entry": e.to_dict(), "status": reg.get("status"), "waiting_for": reg.get("waiting_for")}
         path = os.path.join(self.dir, "rollout-" + re.sub(r"\W", "-", sid) + ".jsonl")
         with open(path, "w", encoding="utf-8") as f:
@@ -191,6 +196,7 @@ class Turn(unittest.TestCase):
                 mock.patch.object(connections.codex, "threads", return_value=[thread]), mock.patch.object(codexlog, "cli_ttys", return_value=[]):
             got = agents.codex.live_sessions(None)
         self.assertEqual(len(got), 1, sid)
+        self.marks = codexlog.LOG.entries[sid].marks
         return got[0]
 
     def snooze(self, st):
@@ -310,6 +316,36 @@ class Turn(unittest.TestCase):
         self.assertEqual(fresh, [], "G49: new gaps between today and the target (fix them, or list them): " + json.dumps({g: why.get(g) for g in fresh}))
         self.assertEqual(gone, [], "G49: listed gaps that pass now: take them off known_gaps")
 
+    def shadow(self, sid, st):
+        """The reader's shadow of the turn's mark, relative times."""
+        s = self.session(sid, st)
+        self.assertNotIn("marks", s["entry"], "the shadow is not passed on")
+        r = marks.result(self.marks)
+        return r and {"mark": r["mark"], "words": r["words"], "since": rel(round(calendar.timegm(time.strptime(r["since"][:19], "%Y-%m-%dT%H:%M:%S")) - self.now, 3)) if r["since"] else None, "repaired": r["repaired"]}
+
+    def test_the_shadow(self):
+        """TURN-12, TURN-14, TURN-15 (#403): on every step the reader keeps the turn's mark as the case's events say,
+        with nothing deciding by it; read in two pieces, through the index's save and load, a Claude transcript gives
+        what one pass gives (TURN-14)."""
+        _, all_steps = load()
+        for sid, st, _ in all_steps:
+            with self.subTest(step=sid):
+                self.assertEqual(self.shadow(sid, st), expected_mark(st["events"]))
+                if st["agent"] != "claude":
+                    continue
+                recs = list(records(CLAUDE, st["events"], self.now))
+                for cut in range(len(recs) + 1):
+                    one = core.Entry(id=sid, path="x.jsonl")
+                    for r in recs[:cut]:
+                        one.feed(r, core.key_re())
+                    two = core.Entry(**json.loads(json.dumps(one.to_index())))
+                    for r in recs[cut:]:
+                        two.feed(r, core.key_re())
+                    whole = core.Entry(id=sid, path="x.jsonl")
+                    for r in recs:
+                        whole.feed(r, core.key_re())
+                    self.assertEqual(two.marks, whole.marks, f"cut at {cut}")
+
     def test_server_and_radar(self):
         """The server's and the Radar's stages with no node: expect.server (asserted while the corpus runs) and each pull
         request's place on the real Radar today."""
@@ -338,9 +374,10 @@ class Turn(unittest.TestCase):
                 if t["lane"] == "me" and t["primary"] in ("question", "permission"):
                     self.assertTrue(t["words"], "the source of the row's words")
                 if t["words"] == "mark":  # TURN-11, TURN-17: the words are the 👉 paragraph of this turn's answer, instructed before it
-                    marked = turn_mark(st["events"])
-                    self.assertTrue(marked, "a mark counts only in this turn's final answer (or its repair), after the instruction")
-                    self.assertIn(t["text"], marked, "the words are the marked paragraph's")
+                    m = expected_mark(st["events"])
+                    self.assertTrue(m and m["mark"] == "👉", "a mark counts only in this turn's final answer (or its repair), after the instruction")
+                    self.assertIn(t["text"], m["words"], "the words are the marked paragraph's")
+                    self.assertEqual(t["since"], m["since"], "since the answer it marks")
                 prs = {p["key"]: p for p in prs_of(st)}
                 if t["primary"] == "pr" and t["text"] is not None:
                     self.assertIn("#" + t["action"].rsplit("#", 1)[1].split("@")[0], t["text"], "the row names the object")
