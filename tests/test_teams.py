@@ -254,6 +254,17 @@ class Gate(Flow):
                 self.assertEqual(self.t.test(CONF)["detail"], i18n.text(code, "en", src="Teams"),
                                  "not signed in, Check says why Teams is off, not 'press Sign in'")
 
+    def test_off_nothing_is_sent(self):
+        """TEAMS-6, TEAMS-7: a send asks access() first: off, nothing goes to Microsoft, a token from before is not used."""
+        from mycenter.settings import i18n
+        self.kept[self.t.store(CONF)] = "rt-1"
+        self.t._access[self.t.store(CONF)] = ("at-1", time.time() + 600)
+        self.signed(OTHER)
+        with mock.patch.object(connections.urllib.request, "urlopen", self.net):
+            with self.assertRaises(i18n.UserError):
+                self.t.post(CONF, "/chats/19%3Aa/messages", {"body": {"contentType": "text", "content": "hi"}})
+        self.assertEqual(self.calls, [])
+
     def test_a_sign_in_that_ends_under_another_account_is_not_kept(self):
         self.signed(ORG)
         self.signed(OTHER)
@@ -529,3 +540,112 @@ class Channels(unittest.TestCase):
             self.pages[first] = i18n.UserError("so_org", src="Teams")
             self.items()
             self.assertEqual(len(self.teams.snapshot()["errors"]), 1)
+
+
+class Send(unittest.TestCase):
+    """TEAMS-6 (#420): a reply goes only after my click on Send in the system's own dialog, as plain text, once."""
+    CHAT = {"id": "19:a", "kind": "teams", "src": "teams", "inst": 0, "where": "@Bob", "to": {"chat": "19:a"}}
+    THREAD = {"id": "19:general:t1", "kind": "teams", "src": "teams", "inst": 0, "where": "Platform › General",
+              "to": {"team": "team-1", "channel": "19:general", "thread": "t1"}}
+
+    def setUp(self):
+        from mycenter.board import teamssend
+        from mycenter.sources import teams
+        self.s, self.posts, self.asked, self.click = teamssend, [], [], True
+        self.p = [mock.patch.object(teams, "instances", lambda: [dict(CONF)]),
+                  mock.patch.object(teams, "snapshot", lambda: {"items": [self.CHAT, self.THREAD]}),
+                  mock.patch.object(teams, "refresh_soon", lambda: None),
+                  mock.patch.object(teamssend, "ask", lambda title, text: self.asked.append((title, text)) or self.click),
+                  mock.patch.object(connections.teams, "gate", lambda: None),
+                  mock.patch.object(connections.teams, "post", lambda conf, path, body: self.posts.append((path, body)) or {"id": "m9"})]
+        for x in self.p:
+            x.start()
+
+    def tearDown(self):
+        for x in self.p:
+            x.stop()
+
+    def test_sent_after_my_click_as_plain_text(self):
+        text = '<at id="0">All</at> <b>done</b> & "ok"'
+        self.assertEqual(self.s.send("19:a", "  " + text + "\n"), {"sent": True})
+        self.assertEqual(self.asked, [("MY CENTER → Teams: @Bob", text)], "the dialog shows where and the exact text")
+        self.assertEqual(self.posts, [("/chats/19%3Aa/messages", {"body": {"contentType": "text", "content": text}})])
+
+    def test_a_thread_gets_a_reply(self):
+        self.s.send("19:general:t1", "on it")
+        self.assertEqual(self.posts[0][0], "/teams/team-1/channels/19%3Ageneral/messages/t1/replies")
+
+    def test_cancel_or_no_dialog_sends_nothing(self):
+        self.click = False
+        self.assertEqual(self.s.send("19:a", "hello"), {"sent": False})
+        self.assertEqual(self.posts, [])
+
+    def test_refused_before_any_dialog(self):
+        from mycenter.settings import i18n
+        for item, text, code in (("19:a", "  ", "ts_empty"), ("19:a", "x" * 4001, "ts_long"), ("19:gone", "hi", "ts_gone")):
+            with self.subTest(code), self.assertRaises(i18n.UserError) as e:
+                self.s.send(item, text)
+            self.assertEqual(e.exception.code, code)
+        with mock.patch.object(connections.teams, "gate", mock.Mock(side_effect=i18n.UserError("so_org", src="Teams"))):
+            with self.assertRaises(i18n.UserError):
+                self.s.send("19:a", "hi")
+        self.assertEqual((self.asked, self.posts), ([], []), "no dialog, nothing sent")
+
+    def test_one_dialog_at_a_time(self):
+        from mycenter.settings import i18n
+        self.s._one.acquire()
+        try:
+            with self.assertRaises(i18n.UserError) as e:
+                self.s.send("19:a", "hi")
+            self.assertEqual(e.exception.code, "ts_busy")
+        finally:
+            self.s._one.release()
+        self.assertEqual(self.posts, [])
+
+    def test_the_text_never_goes_into_the_script(self):
+        """The title and the text are arguments (macOS, Linux) or variables (Windows), never part of the script."""
+        import sys
+        evil = 'x" & do shell script "touch /tmp/pwned" & "'
+        for plat, nt in (("darwin", "posix"), ("linux", "posix"), ("win32", "nt")):
+            with self.subTest(plat), mock.patch.object(sys, "platform", plat), mock.patch.object(self.s.os, "name", nt):
+                cmd, env = self.s.command("MY CENTER → Teams: @Bob", evil)
+                script = " ".join(c for c in cmd if c not in (evil,))
+                self.assertNotIn("touch", script)
+                if plat == "win32":
+                    self.assertEqual(env["MC_TEXT"], evil)
+                if plat == "darwin":
+                    self.assertIn('default button "Cancel"', script)
+                    self.assertIn("activate", script, "in front of the browser")
+
+    def test_the_mac_dialog_answers(self):
+        import subprocess, sys
+        runs = []
+        def run(cmd, **kw):
+            runs.append(cmd)
+            return subprocess.CompletedProcess(cmd, 0, stdout=answer + "\n", stderr="")
+        with mock.patch.object(sys, "platform", "darwin"), mock.patch.object(self.s.subprocess, "run", run):
+            for answer, want in (("Send", True), ("no", False), ("Cancel", False)):
+                with self.subTest(answer):
+                    self.assertIs(ORIG_ASK("T", "hi"), want)  # the real ask, not the test double
+        self.assertEqual(runs[0][0], "osascript")
+        self.assertEqual(runs[0][-3:], ["--", "T", "hi"])
+
+    def test_nothing_else_can_send(self):
+        """No tool of a session or config tool sends; only the page's route, which asks the system's dialog."""
+        import os, re
+        from mycenter.board import cfgtools
+        names = " ".join(t["name"] + " " + t.get("description", "") for t in cfgtools.tools()).lower()
+        self.assertNotRegex(names, r"teams[^.]*send|send[^.]*teams")
+        with open(os.path.join(os.path.dirname(__file__), "..", "mcp", "config_tools.json"), encoding="utf-8") as f:
+            self.assertNotIn("/api/teams/send", f.read())
+        callers = []
+        for d, _, fs in os.walk(os.path.join(os.path.dirname(__file__), "..", "mycenter")):
+            for f in fs:
+                if f.endswith(".py") and f != "connections.py":
+                    if re.search(r"teams\.post\(", open(os.path.join(d, f), encoding="utf-8").read()):
+                        callers.append(f)
+        self.assertEqual(callers, ["teamssend.py"])
+
+
+from mycenter.board import teamssend as _ts  # noqa: E402
+ORIG_ASK = _ts.ask

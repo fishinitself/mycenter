@@ -292,6 +292,9 @@ class H(BaseHTTPRequestHandler):
             if p in ("/api/teams/signin", "/api/teams/status", "/api/teams/signout"):  # TEAMS-2: the values of Settings
                 return self._send(200, configure.teams_auth(p.rsplit("/", 1)[1], b.get("conf") or {},
                                                                 i18n.lang_of(self.headers.get("X-Lang"))))
+            if p == "/api/teams/send":  # TEAMS-6: sent only after the system's dialog, never on this call alone
+                from mycenter.board import teamssend
+                return self._send(200, teamssend.send(b.get("id"), b.get("text")))
             if p == "/api/settings/test":
                 return self._send(200, configure.settings_test(b.get("kind"), b.get("conf") or {}))
             if p == "/api/text_to":  # SRC-12 (#280): Settings → Sources: the sources, the Claude account's organization

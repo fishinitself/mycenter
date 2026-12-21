@@ -569,6 +569,8 @@ button.icon.end:hover { color: var(--me); }
 .card:not(.open) .cact { display: none; }
 .card:not(.open):hover .cact, .card:not(.open):focus-within .cact { display: inline-flex; }
 dialog.props-dlg { width: min(760px, calc(100vw - 32px)); }
+dialog.teams-reply { width: min(560px, calc(100vw - 32px)); }
+.teams-reply textarea { width: 100%; box-sizing: border-box; resize: vertical; }
 .props-dlg.noterm .termonly, .props-dlg:not(.noterm) .apponly { display: none; }
 .props-dlg .s-app { display: flex; gap: 10px; align-items: flex-start; margin: 4px 0 0; color: var(--muted); line-height: 1.45; }
 .apptag { color: var(--muted); display: inline-flex; align-items: center; }

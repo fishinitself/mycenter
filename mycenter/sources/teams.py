@@ -131,7 +131,7 @@ def poll_instance(conf, ii, ask, now):
         text = word["shown"]
         hit = next((r.pattern for r in ask if r.search(text)), None)
         where = _where(c, word["raw"])
-        items.append({"id": c["id"], "kind": "teams", "src": "teams", "inst": ii, "key": where, "where": where,
+        items.append({"id": c["id"], "kind": "teams", "src": "teams", "inst": ii, "key": where, "where": where, "to": {"chat": c["id"]},
                       "title": text[:160] or "(no text)", "url": c.get("webUrl") or "", "who": word["who"],
                       "when": word["when"], "group": g, "urgent": g == "me", "sub": f"{word['who']}: {text[:300]}",
                       "sig": word["raw"].get("id") or word["when"],
@@ -188,6 +188,7 @@ def channel_items(conf, ii, me, ask, since):
                 word = next(w for w in reversed(conv["messages"]) if not w["mine"])
                 where = f"{team} › {channel}"
                 items.append({"id": f"{cid}:{root.get('id')}", "kind": "teams", "src": "teams", "inst": ii, "key": where,
+                              "to": {"team": tid, "channel": cid, "thread": root.get("id")},
                               "where": where, "title": word["shown"][:160] or "(no text)",
                               "url": word["raw"].get("webUrl") or root.get("webUrl") or "", "who": word["who"],
                               "when": word["when"], "group": g, "urgent": g == "me", "sub": f"{word['who']}: {word['shown'][:300]}",
