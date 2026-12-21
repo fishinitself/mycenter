@@ -51,7 +51,10 @@ codex plugin marketplace add fishinitself/mycenter --ref release
 codex plugin add mycenter@mycenter
 ```
 
-In Codex, trust the plugin's hooks once (`/hooks`): they start the board and keep its config out of the session.
+In Codex, trust the plugin's hooks once (`/hooks`), and again when an update changes them: they start the board,
+keep its config out of the session, and ask the agent to end each answer with a mark (👉 it waits for you, 💡 it
+offers a next step, ✅ done, ⏳ it waits for others), so the board can tell whose turn it is. Claude Code runs the
+same hooks.
 
 Start a new session and open **http://127.0.0.1:7777**. It opens on your session board. Press `/` or Cmd/Ctrl+K
 to search live and archived conversations by name or message text. A local index builds on first use. The Radar fills once you connect sources. For Codex's sessions, turn on ⚙ Settings →

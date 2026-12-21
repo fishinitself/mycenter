@@ -68,10 +68,18 @@ def steps(corpus):
 
 
 def last_words(events):
-    out = None
+    """The session's last words: its last answer, but not a repair the Stop hook asked for (TURN-15: it marks the
+    answer before it, which stays the last words, with their time)."""
+    out, repair = None, False
     for ev in events:
-        if "say" in ev or (ev.get("end") and ev.get("text")):
-            out = (ev.get("say") or ev.get("text"), ev["t"])
+        if "stop_hook" in ev:
+            repair = ev["stop_hook"].startswith(marks.REPAIR_PREFIX) and out is not None
+        elif "say" in ev or (ev.get("end") and ev.get("text")):
+            if not repair:
+                out = (ev.get("say") or ev.get("text"), ev["t"])
+            repair = False
+        elif any(k in ev for k in ("user", "tool", "call", "interrupt")):
+            repair = False
     return out
 
 

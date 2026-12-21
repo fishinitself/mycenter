@@ -10,6 +10,15 @@
             "timeout": 10
           }
         ]
+      },
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/marks.py\" 2>/dev/null || true",
+            "timeout": 5
+          }
+        ]
       }
     ],
     "Stop": [

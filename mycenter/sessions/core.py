@@ -27,7 +27,7 @@ def key_re():
 def index_version():
     """The index is rebuilt when the extraction rules change (version bump or the config they depend on)."""
     c = config()
-    return json.dumps([17, issuekeys.effective_prefixes(), sorted(issuekeys.ignored()), (cfgmod.source("bitbucket", c) or {}).get("url"), [tc.get("url") for tc in cfgmod.sources("teamcity", c)]])
+    return json.dumps([18, issuekeys.effective_prefixes(), sorted(issuekeys.ignored()), (cfgmod.source("bitbucket", c) or {}).get("url"), [tc.get("url") for tc in cfgmod.sources("teamcity", c)]])
 
 
 TURNS, TURN_HEAD, TURN_TAIL = 16, 300, 300  # CARD-34: the dialogue's tail on a card: its last lines, each cut short
@@ -278,12 +278,13 @@ class Entry:
                         if creates and b.get("id"):
                             self._creating.add(b["id"])
                     elif b.get("type") == "text" and b.get("text", "").strip():
-                        self.visible_reply = True
-                        self.last_text, self.last_text_ts = clip_text(b["text"]), ts
                         if msg.get("model") == "<synthetic>" or rec.get("isApiErrorMessage"):
                             marks.drop(self.marks)  # an API error, not the model's answer: the turn failed (TURN-14)
                         else:
                             marks.answer(self.marks, b["text"], ts, msg.get("id") or rec.get("uuid"))  # the text as written
+                        if not marks.repairing(self.marks):  # TURN-15: a repair is not the session's last words
+                            self.visible_reply = True
+                            self.last_text, self.last_text_ts = clip_text(b["text"]), ts
                         self._turn("claude", b["text"], ts)
                         self.pending_tool = self.pending_input = None
                         self._add_keys(b["text"], rx)
