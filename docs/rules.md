@@ -1175,7 +1175,7 @@ every part of the card before these rules went, so that nothing is lost.
 ### What a card holds
 
 CARD-37. **Session board** (#320, key 5). In this view a folded live card has two lines in place of the usual
-         parts (CARD-1..CARD-4, CARD-34). The goal and state come first, then context (CARD-38) and elapsed
+         parts (CARD-1..CARD-4, CARD-34). Show identity (CARD-41), goal and context (CARD-38), state and elapsed
          time when known. Rows keep their two-line height even after leaving Fill the screen (CARD-2).
          Rows keep session order. Opening, going to the session and its menu work as on a card.
          No issue is required. Search includes the goal. Use the agent’s goal (MCP-9), then the task from the
@@ -1202,8 +1202,8 @@ CARD-38. **Session context** (#335, #336, #337). Claude and Codex use the same e
          subject use the session name. Preserve the actual prompt and original dialogue for other views.
          For a question show the current visible question. For idle, prefer a matching enabled recap's result,
          then the first line of the current visible reply. Do not infer success. Never reuse an earlier reply
-         after a new request. For work, approval, snooze, unknown status, missing or duplicate detail, show
-         stable identity and agent. Never use tool calls, output records or thinking as detail. Keep time tied
+         after a new request. For work, approval, snooze, unknown status, missing or duplicate detail, center
+         the goal vertically. The identity stays visible. Never use tool calls, output records or thinking as detail. Keep time tied
          to the busy interval during work and to the later of status change and last reply otherwise.
 CARD-39. **Board layout** (#338, #340). Folded sessions share a surface with thin separators. In standard
          density rows are 50 CSS pixels tall across themes. At least 14 fit at 1920 × 1080 with the default panels.
@@ -1214,6 +1214,14 @@ CARD-40. **Attention filters** (#339). On the session board the waiting, working
          narrow only this view. Exclude snoozed from idle. Counts reflect the board query before the state filter.
          Keep the active filter available at zero. Pressing it again or leaving the board restores the full selection.
          Switching states preserves session order. Your Turn, the waiting menu, Radar and search stay independent.
+CARD-41. **Recognizing a session** (#405). Identity tells which work this is. The goal tells what the agent is
+         doing now. Progress describes the current turn. Keep them separate for both agents. Changing the goal,
+         reply, recap or terminal focus alone must never replace the identity. In the folded session board use a
+         fixed column for a name pinned in this browser, then a linked task, an own task (branch first), then the
+         project or session name. Ignore mentions. Link a key when its tracker is known. Show the agent and, when
+         available, the related PR or the key under a pin. Pinning never renames the underlying session. Search
+         includes pinned names. Keep the goal and progress in the middle and state and age at right. On the
+         narrowest rows keep identity and goal on separate lines, with progress available on expansion.
 CARD-1. A folded card answers two questions: does the session need me, and what is it about. It holds the head (one
         line), "You" (one line), "Now" (the room left) and the summary line (one line), each cut to its lines;
         everything else is in the open card. All folded cards of a view are one height, whatever they hold.
@@ -1409,7 +1417,8 @@ CARD-18. Cards keep their order: the terminal's tab order where the board knows 
 CARD-19. A card the user opened stays open until the user closes it (or collapses all); a session that moves on does
          not fold it.
 CARD-20. The page scrolls by itself only to the terminal's current tab, when the user switched tabs there and has not
-         touched the board for 20 seconds. The current tab's card is outlined; no other mark in it says so.
+         touched the board for 20 seconds. The current tab's card is outlined. Focus identifies where the user works,
+         independently of attention. It never reduces opacity or saturation of other cards or recap rows (#405).
 
 ### Today's card in the new one
 
@@ -1719,8 +1728,8 @@ REC-4. A new recap replaces the session’s entry. Only a change (REC-10) moves 
        their days; of more, the latest day's eight (its "+N" shows the rest of it), and each earlier day is one line with
        its count, which opens it. A recap that says the same was done as the session's last one
        is not a new step: it takes that one's place.
-REC-8. Mark the terminal's current session with an inset accent, lighter in the background. Soften
-       other rows when the terminal is in front. Hover or keyboard focus highlights the matching row
+REC-8. Mark the terminal's current session with an inset accent, lighter in the background. Keep
+       all other rows at normal contrast even when the terminal is in front. Hover or keyboard focus highlights the matching row
        in Sessions and Recaps in both directions. Keep scroll positions and the terminal selection.
 REC-9. **On-demand Recaps** (#361). New profiles start with the feed hidden. Keep saved pane choices.
        Use the shared panel toggle (PANE-14). Opening the feed leaves other panels visible.

@@ -177,6 +177,10 @@ function cardMenu(s, anchor) {
     menuRow(t("cmEdit"), [[t("cmNotePick"), () => askText(t("noteFor"), "", txt => api("/api/note", {sid, text: txt}).then(done("saved")))],
       can("rename") ? [t("cmRenamePick"), () => askText(t("newName"), s.name || "", n => api("/api/props", {sid, name: n}).then(done("renamed")))] : null,
       [t("cmLinkPick"), () => askText(t("linkPh"), "", k => api("/api/link", {sid, key: k}).then(done("saved")))]]),
+    VIEW === "board" ? [t(s.boardPin ? "unpinBoardName" : "pinBoardName"), () => {
+      if (s.boardPin) setBoardPin(sid, "");
+      else askText(t("pinBoardName"), s.board_name ?? s.name, value => setBoardPin(sid, value));
+    }] : null,
     can("color") ? colors : null,
     can("model") || can("compact") ? [t("cmProps"), () => openProps(s)] : null,
     "-",  // out of sight: snooze in one line (M-9), close
@@ -366,20 +370,63 @@ function recapBlock(s, rc, taskOnly) {
   return el("div", {class: "recap" + (stale ? " stale" : ""), title: stale ? t("rcpStale", age) : ""},
     line("rcTask", rc.task, age), taskOnly ? null : line("rcDone", rc.done), taskOnly ? null : line("rcNext", rc.next));
 }
-// CARD-37: a stable identity underneath the current goal. The session's turn wins over a tool.
+// CARD-41: a local label survives a new goal without renaming the agent's session.
+function boardPin(sid) {
+  try { return localStorage.getItem("mc.boardPin." + sid) || ""; } catch (_) { return ""; }
+}
+function setBoardPin(sid, value) {
+  const k = "mc.boardPin." + sid;
+  try {
+    if (value) localStorage.setItem(k, value);
+    else localStorage.removeItem(k);
+  } catch (err) { toast(err.message); return; }
+  refresh.local = true;
+  refresh().finally(() => refresh.local = false);
+}
+
+function boardIdentity(s, name, agent) {
+  // Only owned objects, including finished work. Mentions and recap text cannot choose a task.
+  const roots = [...(s.tree?.roots || []), ...(s.tree?.groups?.done || [])];
+  const tasks = roots.filter(n => n.kind === "task");
+  const task = tasks.find(n => n.children?.some(c => c.kind === "branch")) || tasks[0];
+  const key = s.linked?.[0] || task?.ref;
+  const branch = roots.find(n => n.kind === "branch") || task?.children?.find(n => n.kind === "branch");
+  const pr = branch?.children?.find(n => n.kind === "pr") || roots.find(n => n.kind === "pr");
+  const parts = pr && /^https?:\/\//i.test(pr.ref) && prLabel(pr.ref).match(/^([^/]+)([#!]\d+)$/);
+  const project = s.links?.repo || parts?.[1] || (s.short || "").split(/[\\/]/).filter(Boolean).pop();
+  const title = s.boardPin || key || project || name;
+  const link = key && keyUrl(key);
+  const issue = () => el(link ? "a" : "span", {href: link, target: link ? "_blank" : null, text: key,
+    title: tasks.find(n => n.ref === key)?.title || key});
+  const context = s.boardPin && key && title !== key ? issue() :
+    parts ? el("a", {href: pr.ref, target: "_blank", text: parts[2], title: pr.title || prLabel(pr.ref)}) : null;
+  const identity = el("div", {class: "board-identity", title: title === name ? name : title + " · " + name},
+    el("strong", {}, title === key ? issue() : title),
+    el("span", {class: "board-context"}, context, context ? " · " : "", agent));
+  return {identity, title};
+}
+
+// CARD-37: state and detail follow the current turn independently of the identity.
 function boardRow(s, name, agent, color, isFront, t0) {
-  const label = s.label || {}, goal = s.focus || name;
+  const label = s.label || {}, {identity, title} = boardIdentity(s, name, agent);
+  const raw = s.focus || name;
+  const prefix = raw.slice(0, title.length);
+  const tail = raw.slice(title.length);
+  // Keep meaningful prefixes such as "app-server" in a project named "app".
+  const separator = /^[A-Z][A-Z0-9]*-\d+$/.test(title) ? /^[\s:—–]+/ : /^\s*[:—–]\s*|^\s+-\s+/;
+  const goal = prefix.toLowerCase() === title.toLowerCase() && separator.test(tail) ? tail.replace(separator, "") || raw : raw;
   const state = s.via ? t("act_question") : label.snoozed ? t("snoozed") : s.lane === "busy" ? t("act_" + (s.activity || "busy")) :
     s.lane === "done" ? t("act_done") : ["question", "permission"].includes(label.code) ? t("act_" + label.code) : labelText(label);
   // A linked object may have changed an idle session into a wait on the page.
   const detail = s.via ? label.arg : s.focus_detail;
   const key = text => text.toLowerCase().replace(/[:.]+(?=\s|$)/g, "").trim();
-  const identity = detail && key(detail) !== key(goal) && key(detail) !== key(name) ? detail :
-    key(goal) === key(name) ? agent : name + " · " + agent;
-  const row = el("div", {class: "board-row"}, togMark(s.entry.id, false),
-    el("strong", {class: "board-goal", text: goal, title: goal}),
+  const progress = detail && key(detail) !== key(goal) && key(detail) !== key(raw) ? detail : "";
+  const same = key(title) === key(goal);
+  const heading = same ? progress || (key(name) !== key(title) ? name : "") : goal;
+  const row = el("div", {class: "board-row"}, togMark(s.entry.id, false), identity,
+    el("strong", {class: "board-goal", text: heading, title: heading || raw}),
+    progress && !same ? el("span", {class: "board-detail", text: progress, title: progress}) : null,
     el("span", {class: "board-status", text: (s.lane === "me" ? "● " : "") + state, title: state}),
-    el("span", {class: "board-identity", text: identity, title: identity}),
     t0 > 0 ? since(t0) : null);
   return sessCard(s, [row], color === "var(--line)" ? "transparent" : color, isFront, "v-board");
 }
