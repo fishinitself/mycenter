@@ -94,8 +94,9 @@ def eligible(st, p):
     """TURN-9: an object that waits for my action: it needs me, not Seen at this revision (M-9), not put off by its own
     Later (RAD-7). "Others review" (RAD-2) and a category that is off (RAD-13) are not mine either (the corpus has none)."""
     u = st["user"] or {}
-    later = (u.get("later") or {}).get(p["key"])
-    return bool(p["needs_me"]) and f"{p['key']}@{rel(p['updated'])}" not in (u.get("seen") or []) and not (later and later["until"] > 0)
+    later = (u.get("later") or {}).get(p["key"])  # put off at a revision: a new one ends it (TURN-5)
+    put_off = bool(later) and later["revision"] == p["updated"] and later["until"] > 0
+    return bool(p["needs_me"]) and f"{p['key']}@{rel(p['updated'])}" not in (u.get("seen") or []) and not put_off
 
 
 CLAUDE = {
@@ -168,7 +169,7 @@ class Turn(unittest.TestCase):
                                           for p in prs], "reviews": []}
         u = st["user"] or {}
         dismissed = {"pr:" + s.rsplit("@", 1)[0]: {"sig": radar.js_str(now + float(s.rsplit("@", 1)[1]))} for s in u.get("seen") or []}
-        later = {"pr:" + k: {"sig": radar.js_str(now + next(p["updated"] for p in prs if p["key"] == k)), "until": now + v["until"]}
+        later = {"pr:" + k: {"sig": radar.js_str(now + v["revision"]), "until": now + v["until"]}  # the revision put off, as saved
                  for k, v in (u.get("later") or {}).items()}
         sz = self.snooze(st)
         cache = {sid: {**rc, "at": now + rc["at"]}} if rc else {}
@@ -220,19 +221,22 @@ class Turn(unittest.TestCase):
             for v in ("as-is",) + VARIANTS:
                 rc = st["recap"] if v == "as-is" else variant(v, st)
                 runs.append((sid, st, exp, v, s0, rc, self.radar_of(sid, st, rc)))
-        res = subprocess.run([node, os.path.join(HERE, "turn_page.js")], input=json.dumps([self.page_input(r[4], r[1], r[5]) for r in runs]),
-                             capture_output=True, text=True, encoding="utf-8", check=True)
-        pages = json.loads(res.stdout)
+        if node is None:  # the server and the Radar alone
+            pages = [None] * len(runs)
+        else:
+            res = subprocess.run([node, os.path.join(HERE, "turn_page.js")], input=json.dumps([self.page_input(r[4], r[1], r[5]) for r in runs]),
+                                 capture_output=True, text=True, encoding="utf-8", check=True)
+            pages = json.loads(res.stdout)
         by: dict = {}
         for (sid, st, exp, v, s0, rc, rad), out in zip(runs, pages):
-            by.setdefault(sid, (st, exp, {}))[2][v] = (self.decision(out, s0, rc), rad)
+            by.setdefault(sid, (st, exp, {}))[2][v] = (out and self.decision(out, s0, rc), rad)
         return by
 
     def test_the_corpus(self):
         """TURN-1..TURN-9 checked on every step and every recap variant; TURN-10: the gaps listed, strictly both ways."""
         node = shutil.which("node")
         if not node:
-            self.skipTest("no node: the page stage needs it")
+            self.skipTest("no node: the page stage needs it (test_server_and_radar runs without)")
         corpus, all_steps = load()
         by = self.run_corpus(node, all_steps)
         found, why = set(), {}
@@ -260,8 +264,8 @@ class Turn(unittest.TestCase):
                     if len({r[p["key"]] for _, r in vs.values()}) > 1:
                         found.add(f"indep:{sid}:radar:{p['key']}")
                         why[f"indep:{sid}:radar:{p['key']}"] = {v: r[p["key"]] for v, (_, r) in vs.items()}
-                    lost = [v for v, (d, r) in vs.items()
-                            if not (d["lane"] == "me" and (d["action"] or "").startswith("pr:" + p["key"] + "@")) and r[p["key"]] != "top"]
+                    act = f"pr:{p['key']}@{rel(p['updated'])}"  # the action for this revision, not an older one
+                    lost = [v for v, (d, r) in vs.items() if not (d["lane"] == "me" and d["action"] == act) and r[p["key"]] != "top"]
                     if lost:
                         found.add(f"reach:{sid}:{p['key']}")
                         why[f"reach:{sid}:{p['key']}"] = lost
@@ -269,6 +273,13 @@ class Turn(unittest.TestCase):
         fresh, gone = sorted(found - gaps), sorted(gaps - found)
         self.assertEqual(fresh, [], "G49: new gaps between today and the target (fix them, or list them): " + json.dumps({g: why.get(g) for g in fresh}))
         self.assertEqual(gone, [], "G49: listed gaps that pass now: take them off known_gaps")
+
+    def test_server_and_radar(self):
+        """The server's and the Radar's stages with no node: expect.server (asserted while the corpus runs) and each pull
+        request's place on the real Radar today."""
+        _, all_steps = load()
+        for sid, (st, exp, vs) in self.run_corpus(None, all_steps).items():
+            self.assertEqual(vs["as-is"][1], (exp.get("radar") or {}).get("today", {}), sid)
 
     def test_the_targets(self):
         """The targets on their own: complete (TURN-1), the object's revision as it is (TURN-3), Later after all reasons
@@ -291,13 +302,15 @@ class Turn(unittest.TestCase):
                 if t["lane"] == "me" and t["primary"] in ("question", "permission"):
                     self.assertTrue(t["words"], "the source of the row's words")
                 prs = {p["key"]: p for p in prs_of(st)}
+                if t["primary"] == "pr" and t["text"] is not None:
+                    self.assertIn("#" + t["action"].rsplit("#", 1)[1].split("@")[0], t["text"], "the row names the object")
                 if t["action"]:
                     key, at = t["action"][3:].rsplit("@", 1)
                     self.assertTrue(eligible(st, prs[key]), "the action is one that waits for me")
                     self.assertEqual(float(at), prs[key]["updated"], "the action names the object's revision as it is")
                 for k, p in prs.items():
                     if eligible(st, p):
-                        self.assertTrue((t["lane"] == "me" and (t["action"] or "").startswith("pr:" + k + "@")) or trad.get(k) == "top",
+                        self.assertTrue((t["lane"] == "me" and t["action"] == f"pr:{k}@{rel(p['updated'])}") or trad.get(k) == "top",
                                         f"{k} waits for me and is nowhere")
                         if t["snoozed"] or t["primary"] != "pr":
                             self.assertEqual(trad.get(k), "top", f"{k} is not the session's action: the Radar's top has it")

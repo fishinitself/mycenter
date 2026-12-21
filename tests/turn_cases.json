@@ -6,7 +6,7 @@
   "user / say / start / call (+ id) / output (call id) / end (+ text) for Codex; raw is a record as is.",
   "registry: Claude Code's registry; daemon: Codex's thread status (a stand-in, G46). A pull request: key, needs_me, updated (its revision),",
   "events [{code, t, mine}] (default: someone's comment at updated), reasons (default: one thread). user: snooze {set, until},",
-  "seen [key@revision], later {key: {until}}. recap: {waits, next, on, who, at, cutoff: the last words it read}.",
+  "seen [key@revision], later {key: {revision, until}}: the revision I put off. recap: {waits, next, on, who, at, cutoff: the last words it read}.",
   "expect.server: classify (+ Later); expect.radar: each pull request's place on the real Radar (top, work, seen, later, others, off);",
   "expect.today / expect.target: the decision {lane, primary, action kind:ref@revision, snoozed, since, words: the source of the row's",
   "words, text: the row's words (in the target: what they must hold)}. groups: steps whose facts make the same decision.",
@@ -70,10 +70,24 @@
   "indep:pr-ci-failed:primary",
   "indep:pr-ci-failed:radar:acme/app#9",
   "indep:pr-ci-failed:since",
-  "indep:pr-later:action",
-  "indep:pr-later:lane",
-  "indep:pr-later:primary",
-  "indep:pr-later:since",
+  "indep:pr-later/1:action",
+  "indep:pr-later/1:lane",
+  "indep:pr-later/1:primary",
+  "indep:pr-later/1:since",
+  "indep:pr-later/2:action",
+  "indep:pr-later/2:lane",
+  "indep:pr-later/2:primary",
+  "indep:pr-later/2:since",
+  "indep:pr-later/3:action",
+  "indep:pr-later/3:lane",
+  "indep:pr-later/3:primary",
+  "indep:pr-later/3:radar:acme/app#10",
+  "indep:pr-later/3:since",
+  "indep:pr-later/4:action",
+  "indep:pr-later/4:lane",
+  "indep:pr-later/4:primary",
+  "indep:pr-later/4:radar:acme/app#10",
+  "indep:pr-later/4:since",
   "indep:pr-other-comment:action",
   "indep:pr-other-comment:lane",
   "indep:pr-other-comment:primary",
@@ -160,11 +174,13 @@
   "page:hold-recap-none:text",
   "page:hold-recap-user:since",
   "page:pr-ci-failed:since",
-  "page:pr-later:action",
-  "page:pr-later:lane",
-  "page:pr-later:primary",
-  "page:pr-later:since",
-  "page:pr-later:text",
+  "page:pr-later/1:action",
+  "page:pr-later/1:lane",
+  "page:pr-later/1:primary",
+  "page:pr-later/1:since",
+  "page:pr-later/1:text",
+  "page:pr-later/3:since",
+  "page:pr-later/4:since",
   "page:pr-other-comment:since",
   "page:pr-own-comment:since",
   "page:pr-ready-to-merge:since",
@@ -206,6 +222,8 @@
   "reach:hold-recap-none:acme/app#5",
   "reach:hold-recap-user:acme/app#5",
   "reach:pr-ci-failed:acme/app#9",
+  "reach:pr-later/3:acme/app#10",
+  "reach:pr-later/4:acme/app#10",
   "reach:pr-other-comment:acme/app#8",
   "reach:pr-own-comment:acme/app#8",
   "reach:pr-ready-to-merge:acme/app#4",
@@ -1379,7 +1397,7 @@
        "snoozed": false,
        "since": -100,
        "words": null,
-       "text": "build failed"
+       "text": "#9: build failed"
       }
      }
     }
@@ -1460,7 +1478,7 @@
        "snoozed": false,
        "since": -100,
        "words": null,
-       "text": "Ready to merge"
+       "text": "#4: Ready to merge"
       }
      }
     }
@@ -1469,7 +1487,7 @@
   {
    "id": "pr-later",
    "agent": "claude",
-   "about": "my own Later on the pull request stays in effect (TURN-5)",
+   "about": "my own Later on the pull request, for the revision I put off (TURN-5): a recap, a new revision before its time, its time passes",
    "steps": [
     {
      "events": [
@@ -1498,6 +1516,7 @@
      "user": {
       "later": {
        "acme/app#10": {
+        "revision": -200,
         "until": 600
        }
       }
@@ -1532,6 +1551,132 @@
        "since": null,
        "words": null,
        "text": null
+      }
+     }
+    },
+    {
+     "recap": {
+      "waits": "other",
+      "on": "person",
+      "who": "the reviewer",
+      "at": -150,
+      "cutoff": -300
+     },
+     "expect": {
+      "server": {
+       "lane": "done",
+       "code": "ready"
+      },
+      "radar": {
+       "today": {
+        "acme/app#10": "later"
+       },
+       "target": {
+        "acme/app#10": "later"
+       }
+      },
+      "today": {
+       "lane": "done",
+       "primary": null,
+       "action": null,
+       "snoozed": false,
+       "since": null,
+       "words": null,
+       "text": null
+      },
+      "target": {
+       "lane": "done",
+       "primary": null,
+       "action": null,
+       "snoozed": false,
+       "since": null,
+       "words": null,
+       "text": null
+      }
+     }
+    },
+    {
+     "objects": {
+      "prs": [
+       {
+        "key": "acme/app#10",
+        "needs_me": true,
+        "updated": -3
+       }
+      ]
+     },
+     "expect": {
+      "server": {
+       "lane": "done",
+       "code": "ready"
+      },
+      "radar": {
+       "today": {
+        "acme/app#10": "top"
+       },
+       "target": {
+        "acme/app#10": "top"
+       }
+      },
+      "today": {
+       "lane": "me",
+       "primary": "pr",
+       "action": "pr:acme/app#10@-3",
+       "snoozed": false,
+       "since": -300,
+       "words": null,
+       "text": "PR waits for you: #10: threads: 1"
+      },
+      "target": {
+       "lane": "me",
+       "primary": "pr",
+       "action": "pr:acme/app#10@-3",
+       "snoozed": false,
+       "since": -3,
+       "words": null,
+       "text": "#10"
+      }
+     }
+    },
+    {
+     "user": {
+      "later": {
+       "acme/app#10": {
+        "revision": -200,
+        "until": -1
+       }
+      }
+     },
+     "expect": {
+      "server": {
+       "lane": "done",
+       "code": "ready"
+      },
+      "radar": {
+       "today": {
+        "acme/app#10": "top"
+       },
+       "target": {
+        "acme/app#10": "top"
+       }
+      },
+      "today": {
+       "lane": "me",
+       "primary": "pr",
+       "action": "pr:acme/app#10@-3",
+       "snoozed": false,
+       "since": -300,
+       "words": null,
+       "text": "PR waits for you: #10: threads: 1"
+      },
+      "target": {
+       "lane": "me",
+       "primary": "pr",
+       "action": "pr:acme/app#10@-3",
+       "snoozed": false,
+       "since": -3,
+       "words": null,
+       "text": "#10"
       }
      }
     }
