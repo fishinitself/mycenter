@@ -152,6 +152,10 @@ class Entry:
         self.turns = turns
 
     def to_dict(self):
+        """What the board passes on: the shadow of the turn's mark stays in the index (#403)."""
+        return {f: getattr(self, f) for f in self.FIELDS if f != "marks"}
+
+    def to_index(self):
         return {f: getattr(self, f) for f in self.FIELDS}
 
     def _add_urls(self, text, rx):
@@ -218,6 +222,8 @@ class Entry:
                 marks.instructed(self.marks, "\n".join(x for x in c if isinstance(x, str)) if isinstance(c, list) else c)
             elif a.get("hookEvent") == "Stop" and a.get("type") == "hook_blocking_error":
                 marks.stop_hook(self.marks, (a.get("blockingError") or {}).get("blockingError"))
+            elif a.get("hookEvent") == "StopFailure":  # the turn failed: it has no answer (TURN-14)
+                marks.drop(self.marks)
         elif t == "system" and rec.get("subtype") == "away_summary":
             self.away, self.away_ts = rec.get("content"), ts
             self._add_keys(self.away, rx)
@@ -274,7 +280,10 @@ class Entry:
                     elif b.get("type") == "text" and b.get("text", "").strip():
                         self.visible_reply = True
                         self.last_text, self.last_text_ts = clip_text(b["text"]), ts
-                        marks.answer(self.marks, b["text"], ts, msg.get("id") or rec.get("uuid"))  # the text as written
+                        if msg.get("model") == "<synthetic>" or rec.get("isApiErrorMessage"):
+                            marks.drop(self.marks)  # an API error, not the model's answer: the turn failed (TURN-14)
+                        else:
+                            marks.answer(self.marks, b["text"], ts, msg.get("id") or rec.get("uuid"))  # the text as written
                         self._turn("claude", b["text"], ts)
                         self.pending_tool = self.pending_input = None
                         self._add_keys(b["text"], rx)
@@ -312,7 +321,7 @@ class Index:
 
     def save(self):
         with self.lock:
-            data = {"version": index_version(), "entries": [e.to_dict() for e in self.entries.values()]}
+            data = {"version": index_version(), "entries": [e.to_index() for e in self.entries.values()]}
         tmp = self.path + ".tmp"
         with cfgmod.private_open(tmp) as f:
             json.dump(data, f)

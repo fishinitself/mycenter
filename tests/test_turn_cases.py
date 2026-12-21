@@ -179,6 +179,7 @@ class Turn(unittest.TestCase):
             for rec in records(CLAUDE, st["events"], self.now):
                 e.feed(rec, rx)
             reg = st["registry"] or {}
+            self.marks = e.marks  # the shadow stays in the index, not in what the board passes on (#403)
             return {"agent": "claude", "entry": e.to_dict(), "status": reg.get("status"), "waiting_for": reg.get("waiting_for")}
         path = os.path.join(self.dir, "rollout-" + re.sub(r"\W", "-", sid) + ".jsonl")
         with open(path, "w", encoding="utf-8") as f:
@@ -195,6 +196,7 @@ class Turn(unittest.TestCase):
                 mock.patch.object(connections.codex, "threads", return_value=[thread]), mock.patch.object(codexlog, "cli_ttys", return_value=[]):
             got = agents.codex.live_sessions(None)
         self.assertEqual(len(got), 1, sid)
+        self.marks = codexlog.LOG.entries[sid].marks
         return got[0]
 
     def snooze(self, st):
@@ -316,7 +318,9 @@ class Turn(unittest.TestCase):
 
     def shadow(self, sid, st):
         """The reader's shadow of the turn's mark, relative times."""
-        r = marks.result(self.session(sid, st)["entry"]["marks"])
+        s = self.session(sid, st)
+        self.assertNotIn("marks", s["entry"], "the shadow is not passed on")
+        r = marks.result(self.marks)
         return r and {"mark": r["mark"], "words": r["words"], "since": rel(round(calendar.timegm(time.strptime(r["since"][:19], "%Y-%m-%dT%H:%M:%S")) - self.now, 3)) if r["since"] else None, "repaired": r["repaired"]}
 
     def test_the_shadow(self):
@@ -334,7 +338,7 @@ class Turn(unittest.TestCase):
                     one = core.Entry(id=sid, path="x.jsonl")
                     for r in recs[:cut]:
                         one.feed(r, core.key_re())
-                    two = core.Entry(**json.loads(json.dumps(one.to_dict())))
+                    two = core.Entry(**json.loads(json.dumps(one.to_index())))
                     for r in recs[cut:]:
                         two.feed(r, core.key_re())
                     whole = core.Entry(id=sid, path="x.jsonl")

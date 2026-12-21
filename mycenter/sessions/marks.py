@@ -66,8 +66,8 @@ def is_exact(text):
     if not t:
         return False
     try:
-        if isinstance(json.loads(t), (dict, list)):
-            return True
+        json.loads(t)  # any JSON value, a string too: its "?" asks nothing
+        return True
     except ValueError:
         pass
     b = _blocks(t)
@@ -96,60 +96,92 @@ def parse(text):
 
 
 # TURN-12, TURN-14, TURN-15: the current turn's candidate as a reader keeps it, a plain dict (it is saved in the
-# index): whether the instruction reached the session (on), the final answer (text, at, id: one message's text
-# records join), and while a repair is asked for or given, the answer it marks (orig, orig_at).
-CAP = 20_000  # an answer's text kept: its end, where the mark is
+# index, never sent to the page): whether the instruction has reached the session (on), the candidate (c) and, while a
+# repair is asked for or given, the answer it marks (orig), Codex's running turn (turn) and whether the reader came in
+# in the middle of one (blind). A candidate is parsed when it comes, on its whole text: {at, id, on (the instruction
+# had reached the session then), mark, words, exact, tail (the text's end, for a record of the same message), cut}.
+CAP = 20_000
+WORDS = 2_000
 
 
 def state():
-    return {"on": False, "text": None, "at": None, "id": None, "asked": False, "orig": None, "orig_at": None}
+    return {"on": False, "c": None, "asked": False, "orig": None, "turn": None, "blind": False}
 
 
 def instructed(st, content):
-    """A SessionStart context: the instruction reached the session when it holds the token."""
+    """A SessionStart context: the instruction reaches the session when it holds the token (answers from before it
+    stay unmarked, TURN-12)."""
     if TOKEN in (content or ""):
         st["on"] = True
 
 
 def drop(st):
-    """A genuine prompt, an interruption, a tool call, a message the board queued: no candidate."""
-    st.update(text=None, at=None, id=None, asked=False, orig=None, orig_at=None)
+    """A genuine prompt, an interruption, a tool call, a failure, a message the board queued: no candidate."""
+    st.update(c=None, asked=False, orig=None)
 
 
 def answer(st, text, at, mid=None):
     """Assistant text: one message's records join; a later answer replaces the candidate, marked or not; the answer
     after the hook's request is the repair, and the answer it marks stays (TURN-15)."""
-    if st["text"] is not None and mid and mid == st["id"]:
-        st["text"] = (st["text"] + "\n\n" + text)[-CAP:]
+    if st["blind"]:
         return
-    if st["asked"]:
-        st["asked"] = False
+    c = st["c"]
+    if c is not None and mid and mid == c["id"]:
+        full, cut, at = c["tail"] + "\n\n" + text, c["cut"], c["at"]
     else:
-        st["orig"] = st["orig_at"] = None
-    st.update(text=text[-CAP:], at=at, id=mid)
+        full, cut = text, False
+        if st["asked"]:
+            st["asked"] = False
+        else:
+            st["orig"] = None
+    p = None if cut else parse(full)
+    st["c"] = {"at": at, "id": mid, "on": st["on"], "mark": p and p[0], "words": p and p[1][:WORDS],
+               "exact": not cut and is_exact(full), "tail": full[-CAP:], "cut": cut or len(full) > CAP}
 
 
 def stop_hook(st, reason):
-    """The Stop hook blocked the stop: its request for a mark, after an answer, makes the next answer a repair;
-    anything else (a message the board queued) is a new turn."""
-    if (reason or "").startswith(REPAIR_PREFIX) and st["text"] is not None and not st["asked"] and st["orig"] is None:
-        st.update(asked=True, orig=st["text"][-4000:], orig_at=st["at"], text=None, id=None)
+    """The Stop hook blocked the stop: its request for a mark, after an answer, makes the next answer a repair (one a
+    turn); anything else (a message the board queued) is a new turn."""
+    if (reason or "").startswith(REPAIR_PREFIX) and st["c"] is not None and not st["asked"] and st["orig"] is None:
+        st.update(asked=True, orig={**st["c"], "tail": ""}, c=None)
     else:
         drop(st)
 
 
+def turn_started(st, turn=None):
+    """Codex's task_started: a new turn, the reader sees it from its start."""
+    drop(st)
+    st.update(turn=turn, blind=False)
+
+
+def turn_ended(st, turn, text, at, failed=False):
+    """Codex's task_complete: its last message is the turn's answer, if the completion is of the running turn and did
+    not fail; an aborted or failed turn has none."""
+    if failed:
+        drop(st)
+    elif not st["blind"] and text and not (turn and st["turn"] and turn != st["turn"]):
+        answer(st, text, at)
+    st["turn"] = None
+
+
+def came_in_mid_turn(st):
+    """The reader starts at a file's tail inside a turn: it cannot rebuild it, so no candidate until the next one."""
+    drop(st)
+    st["blind"] = True
+
+
 def result(st):
-    """The turn's mark in shadow: None with no candidate, else {on, mark, words, since, repaired}. A mark counts only
-    where the instruction reached; a repair's time is the answer's it marks; a bare repair leaves that answer
-    unmarked (TURN-6 reads it)."""
+    """The turn's mark in shadow: None with no candidate, else {on, mark, words, since, repaired, exact}. A mark counts
+    only if the instruction had reached the session when the answer came; a repair's time is the answer's it marks; a
+    bare repair leaves that answer unmarked (TURN-6 reads it)."""
     if st["asked"] and st["orig"] is not None:  # asked, not answered yet: the answer as it is
-        text, at, repaired = st["orig"], st["orig_at"], False
-    elif st["text"] is None:
+        c, repaired = st["orig"], False
+    elif st["c"] is None:
         return None
     else:
-        text, at, repaired = st["text"], st["at"], st["orig"] is not None
-    p = parse(text) if st["on"] else None
-    if repaired and not p:
-        text, at = st["orig"], st["orig_at"]
-    return {"on": st["on"], "mark": p and p[0], "words": p and p[1], "since": st["orig_at"] if repaired else at,
-            "repaired": repaired, "exact": is_exact(text)}
+        c, repaired = st["c"], st["orig"] is not None
+    mark = c["mark"] if c["on"] else None
+    if repaired and not mark:
+        c = st["orig"]
+    return {"on": c["on"], "mark": mark, "words": c["words"] if mark else None, "since": st["orig"]["at"] if repaired else c["at"],
+            "repaired": repaired, "exact": c["exact"]}

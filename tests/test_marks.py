@@ -1,6 +1,6 @@
 """TURN-13 (#403): the mark's parser, tested by the spec's own table, so the two cannot drift apart; TURN-16: exact
 output has neither a mark nor a question."""
-import os, re, unittest
+import json, os, re, unittest
 
 from home import TMP  # noqa: F401  first: the test home, before mycenter reads it
 from mycenter.sessions import core, marks
@@ -50,7 +50,8 @@ class Parser(unittest.TestCase):
             self.assertEqual(marks.parse("👉" + chr(tone) + " Choose"), ("👉", "Choose"))
         self.assertIsNone(marks.parse("👉 Choose:\n\n- a\n- b"))
         self.assertTrue(marks.is_exact('[1, 2]'))
-        self.assertFalse(marks.is_exact('"a string"'))
+        self.assertTrue(marks.is_exact('"Retry? Ask again."'), "any JSON value is exact output")
+        self.assertFalse(marks.is_exact("Done."))
         self.assertFalse(marks.is_exact("Intro.\n\n```\ncode\n```"))
 
 
@@ -82,11 +83,66 @@ class Tracker(unittest.TestCase):
         marks.stop_hook(st, marks.REPAIR_PREFIX + " again")
         self.assertIsNone(marks.result(st), "one retry a turn")
 
+    def test_parsed_on_the_whole_text(self):
+        """A fence opened more than the kept text before the mark still holds it; long JSON stays exact output."""
+        st = marks.state()
+        marks.instructed(st, marks.TOKEN)
+        marks.answer(st, "~~~\n" + "x\n" * marks.CAP + "\n👉 Choose", "t")
+        self.assertIsNone(marks.result(st)["mark"])
+        marks.answer(st, "[" + ", ".join(["1"] * marks.CAP) + "]", "t")
+        self.assertTrue(marks.result(st)["exact"])
+        marks.answer(st, "x" * (marks.CAP + 5), "t", "m")
+        marks.answer(st, "👉 Choose", "t", "m")
+        self.assertIsNone(marks.result(st)["mark"], "a message joined past the kept text is not read")
+
+    def test_the_instruction_counts_from_when_it_came(self):
+        """A resume's SessionStart context does not mark an answer from before it (TURN-12)."""
+        st = marks.state()
+        marks.answer(st, "👉 Choose", "t1")
+        marks.instructed(st, marks.TOKEN)
+        self.assertIsNone(marks.result(st)["mark"])
+        marks.answer(st, "👉 Choose", "t2")
+        self.assertEqual(marks.result(st)["mark"], "👉")
+
+    def test_a_failed_claude_turn(self):
+        """An API error (a synthetic reply) and a StopFailure leave the turn with no answer (TURN-14)."""
+        rx = core.key_re()
+        for failure in ({"type": "assistant", "isApiErrorMessage": True, "message": {"model": "<synthetic>", "content": [{"type": "text", "text": "API Error"}]}},
+                        {"type": "attachment", "attachment": {"type": "hook_success", "hookEvent": "StopFailure", "content": ""}}):
+            e = core.Entry(id="s", path="x.jsonl")
+            e.feed({"type": "attachment", "attachment": {"type": "hook_additional_context", "hookEvent": "SessionStart", "content": [marks.TOKEN]}}, rx)
+            e.feed({"type": "assistant", "message": {"id": "m1", "content": [{"type": "text", "text": "👉 Choose"}]}}, rx)
+            e.feed(failure, rx)
+            self.assertIsNone(marks.result(e.marks))
+            self.assertNotIn("marks", e.to_dict(), "the shadow is not passed on")
+            self.assertIn("marks", e.to_index())
+
+    def test_codex_turns(self):
+        """Codex: a completion of another turn, a failed one, and a reader that came in mid-turn give no answer."""
+        st = marks.state()
+        marks.instructed(st, marks.TOKEN)
+        marks.turn_started(st, "b")
+        marks.turn_ended(st, "a", "👉 Old?", "t")
+        self.assertIsNone(marks.result(st), "a completion of an earlier turn")
+        marks.turn_started(st, "c")
+        marks.answer(st, "👉 Choose", "t")
+        marks.turn_ended(st, "c", None, "t", failed=True)
+        self.assertIsNone(marks.result(st), "a failed turn")
+        marks.came_in_mid_turn(st)
+        marks.answer(st, "👉 Choose", "t")
+        marks.turn_ended(st, "d", "👉 Choose", "t")
+        self.assertIsNone(marks.result(st), "a turn read from its middle")
+        marks.turn_started(st, "e")
+        marks.answer(st, "Working.", "t")
+        marks.turn_ended(st, "e", "👉 Choose", "t2")
+        self.assertEqual((marks.result(st)["mark"], marks.result(st)["since"]), ("👉", "t2"))
+
     def test_the_kept_text_is_bounded(self):
         st = marks.state()
         marks.answer(st, "x" * (marks.CAP * 2) + "\n\n✅ Done.", "t", "m")
         marks.answer(st, "More.", "t", "m")
-        self.assertLessEqual(len(st["text"]), marks.CAP)
+        self.assertLessEqual(len(st["c"]["tail"]), marks.CAP)
+        self.assertLessEqual(len(json.dumps(st)), marks.CAP + 4 * marks.WORDS)
 
 
 if __name__ == "__main__":

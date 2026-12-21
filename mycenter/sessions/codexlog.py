@@ -136,6 +136,8 @@ class Log:
                 e.offset += len(skip)
                 tail_start = e.offset
                 self.state[sid]["in_turn"] = turn_before(path, e.offset)  # #290: else a long turn looked ended
+                if self.state[sid]["in_turn"]:
+                    marks.came_in_mid_turn(e.marks)  # TURN-14: a turn it cannot rebuild has no candidate
         with open(path, "rb") as f:
             f.seek(e.offset)
             data = f.read()
@@ -206,15 +208,14 @@ class Log:
             e.pending_tool = next(reversed(s["calls"].values()), (None, None))[0]
         elif kind == "event_msg" and sub == "task_started":
             e.visible_reply = False
-            marks.drop(e.marks)
+            marks.turn_started(e.marks, pl.get("turn_id"))
             s["in_turn"] = True
         elif kind == "event_msg" and sub in ("task_complete", "turn_aborted"):
             s["in_turn"], s["calls"], e.pending_tool = False, {}, None
+            marks.turn_ended(e.marks, pl.get("turn_id"), pl.get("last_agent_message"), ts, failed=sub == "turn_aborted" or bool(pl.get("error")))
             if sub == "turn_aborted":
                 e.visible_reply = False
-                marks.drop(e.marks)
             elif pl.get("last_agent_message"):
-                marks.answer(e.marks, pl["last_agent_message"], ts)  # the turn's final answer (TURN-14)
                 e.visible_reply = True
                 e.last_text, e.last_text_ts = pl["last_agent_message"], ts
         if ts:
