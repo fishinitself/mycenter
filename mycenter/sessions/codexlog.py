@@ -175,6 +175,13 @@ class Log:
             return
         if kind == "response_item" and sub == "message":
             role = pl.get("role")
+            raw = "\n".join(c.get("text") or "" for c in pl.get("content") or [] if isinstance(c, dict))
+            if role != "assistant" and marks.TOKEN in raw:  # TURN-12: the SessionStart hook's context, as Codex adds it
+                marks.instructed(e.marks, raw)
+                return
+            if role == "user" and raw.lstrip().startswith(marks.REPAIR_PREFIX):  # TURN-15: the Stop hook's request, not my words
+                marks.stop_hook(e.marks, raw.strip())
+                return
             if role == "user":
                 text = user_text(pl)
                 if not text:  # the context Codex adds (<environment_context>, instructions)

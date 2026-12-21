@@ -1,8 +1,9 @@
 """TURN-13 (#403): the mark's parser, tested by the spec's own table, so the two cannot drift apart; TURN-16: exact
 output has neither a mark nor a question."""
-import json, os, re, unittest
+import json, os, re, subprocess, sys, tempfile, unittest
 
 from home import TMP  # noqa: F401  first: the test home, before mycenter reads it
+from home import clean_env
 from mycenter.sessions import core, marks
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -137,12 +138,102 @@ class Tracker(unittest.TestCase):
         marks.turn_ended(st, "e", "👉 Choose", "t2")
         self.assertEqual((marks.result(st)["mark"], marks.result(st)["since"]), ("👉", "t2"))
 
+    def test_codex_reader_sees_the_hooks(self):
+        """Codex's rollout: the SessionStart context with the token turns marks on, and the Stop hook's request, a user
+        message that starts with the prefix, makes the next answer a repair and is not my words (TURN-12, TURN-15)."""
+        from mycenter.sessions import codexlog
+        path = os.path.join(TMP, "rollout-marks.jsonl")
+        msg = lambda role, text: {"type": "response_item", "timestamp": "2026-12-21T10:00:00.000Z", "payload": {
+            "type": "message", "role": role, "content": [{"type": "output_text" if role == "assistant" else "input_text", "text": text}]}}
+        recs = [msg("developer", marks.INSTRUCTION), msg("user", "Deploy it"),
+                {"type": "event_msg", "timestamp": "2026-12-21T10:00:00.000Z", "payload": {"type": "task_started", "turn_id": "t1"}},
+                msg("assistant", "Which region should I use?"), msg("user", marks.REPAIR), msg("assistant", "👉 Pick the region.")]
+        with open(path, "w", encoding="utf-8") as f:
+            f.write("\n".join(json.dumps(r) for r in recs) + "\n")
+        log = codexlog.Log()
+        e = log.update("cx", path)
+        r = marks.result(e.marks)
+        self.assertEqual((r["on"], r["mark"], r["words"], r["repaired"]), (True, "👉", "Pick the region.", True))
+        self.assertEqual(e.last_prompt, "Deploy it", "the hook's request is not my words")
+
     def test_the_kept_text_is_bounded(self):
         st = marks.state()
         marks.answer(st, "x" * (marks.CAP * 2) + "\n\n✅ Done.", "t", "m")
         marks.answer(st, "More.", "t", "m")
         self.assertLessEqual(len(st["c"]["tail"]), marks.CAP)
         self.assertLessEqual(len(json.dumps(st)), marks.CAP + 4 * marks.WORDS)
+
+
+class Hooks(unittest.TestCase):
+    """TURN-12, TURN-15, TURN-16, TURN-18 (#407): the plugin's hooks give the instruction and ask once for a missing
+    mark, in Claude Code and Codex, never in a headless run, and count each stop once, totals only."""
+    ROOT = os.path.dirname(HERE)
+
+    def setUp(self):
+        self.data = tempfile.mkdtemp(dir=TMP)
+
+    def hook(self, name, inp, **env):
+        env = clean_env(MYCENTER_HOME=self.data, MYCENTER_PORT="1", **env)
+        env = {k: v for k, v in env.items() if not k.startswith("CODEX_")}
+        r = subprocess.run([sys.executable, os.path.join(self.ROOT, "hooks", name)], input=json.dumps(inp), capture_output=True,
+                           text=True, timeout=30, env=env)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        return json.loads(r.stdout) if r.stdout.strip() else None
+
+    def transcript(self, *texts, repair=None):
+        path = os.path.join(self.data, "t.jsonl")
+        recs = [{"type": "user", "message": {"role": "user", "content": "Do it"}}]
+        for i, t in enumerate(texts):
+            recs.append({"type": "assistant", "message": {"id": f"m{i}", "role": "assistant", "content": [{"type": "text", "text": t}]}})
+        if repair is not None:
+            recs.append({"type": "attachment", "attachment": {"type": "hook_blocking_error", "hookEvent": "Stop", "blockingError": {"blockingError": marks.REPAIR}}})
+            recs.append({"type": "assistant", "message": {"id": "r", "role": "assistant", "content": [{"type": "text", "text": repair}]}})
+        with open(path, "w", encoding="utf-8") as f:
+            f.write("\n".join(json.dumps(r) for r in recs) + "\n")
+        return path
+
+    def stats(self):
+        try:
+            with open(os.path.join(self.data, "marks-stats.json")) as f:
+                return json.load(f)
+        except OSError:
+            return {}
+
+    def test_the_instruction(self):
+        out = self.hook("marks.py", {"session_id": "s"}, CLAUDE_CODE_ENTRYPOINT="cli")
+        self.assertIn(marks.TOKEN, out["hookSpecificOutput"]["additionalContext"])
+        self.assertEqual(out["hookSpecificOutput"]["hookEventName"], "SessionStart")
+        self.assertIsNotNone(self.hook("marks.py", {"session_id": "s"}), "Codex too")
+        self.assertIsNone(self.hook("marks.py", {"session_id": "s"}, CLAUDE_CODE_ENTRYPOINT="sdk-cli"), "not in claude -p")
+
+    def test_claude_stop(self):
+        ask = lambda path, **kw: self.hook("stop.py", {"session_id": "s", "transcript_path": path, "stop_hook_active": False, **kw}, CLAUDE_CODE_ENTRYPOINT="cli")
+        out = ask(self.transcript("Which region should I use?"))
+        self.assertEqual(out, {"decision": "block", "reason": marks.REPAIR})
+        self.assertIsNone(ask(self.transcript("Done.\n\n✅ Deployed.")))
+        self.assertIsNone(ask(self.transcript('{"a": "Retry? Ask again."}')), "exact output")
+        self.assertIsNone(ask(self.transcript("Which region?", repair="👉 Pick the region."), stop_hook_active=True), "never twice")
+        self.assertIsNone(ask(self.transcript("Which region?", repair="👉"), stop_hook_active=True))
+        self.assertIsNone(self.hook("stop.py", {"session_id": "s", "transcript_path": self.transcript("Which region?"), "stop_hook_active": False},
+                                    CLAUDE_CODE_ENTRYPOINT="sdk-cli"), "not in claude -p")
+        self.assertEqual(self.stats(), {"claude": {"cli": {"asked": 1, "marked": 1, "exact": 1, "repaired": 1, "repair_failed": 1}}})
+        self.assertNotIn("region", json.dumps(self.stats()), "totals only")
+
+    def test_codex_stop(self):
+        ask = lambda text, active=False: self.hook("stop.py", {"session_id": "s", "turn_id": "t", "stop_hook_active": active, "last_assistant_message": text})
+        self.assertEqual(ask("Which region should I use?"), {"decision": "block", "reason": marks.REPAIR})
+        self.assertIsNone(ask("💡 I can add tests too."))
+        self.assertIsNone(ask("👉 Pick the region.", active=True))
+        self.assertEqual(self.stats(), {"codex": {"codex": {"asked": 1, "marked": 1, "repaired": 1}}})
+
+    def test_the_hooks_are_wired(self):
+        """Both agents run hooks/hooks.json: the instruction at every session start, the Stop hook at every stop."""
+        with open(os.path.join(self.ROOT, "hooks", "hooks.json")) as f:
+            hooks = json.load(f)["hooks"]
+        starts = [h for e in hooks["SessionStart"] if not e.get("matcher") for h in e["hooks"]]
+        self.assertTrue(any("hooks/marks.py" in h["command"] and not re.search(r"(?<!2)>\s*/dev/null", h["command"]) for h in starts),
+                        "the instruction's output reaches the session (every start: new, resume, clear, compact)")
+        self.assertTrue(any("hooks/stop.py" in h["command"] for e in hooks["Stop"] for h in e["hooks"]))
 
 
 if __name__ == "__main__":

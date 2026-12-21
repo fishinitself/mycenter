@@ -185,3 +185,63 @@ def result(st):
         c = st["orig"]
     return {"on": c["on"], "mark": mark, "words": c["words"] if mark else None, "since": st["orig"]["at"] if repaired else c["at"],
             "repaired": repaired, "exact": c["exact"]}
+
+
+# The hooks' words (TURN-11, TURN-15): the instruction a session gets at its start, and the Stop hook's request.
+INSTRUCTION = (
+    "MY CENTER (" + TOKEN + "): end every answer to the user with one last paragraph that starts with a mark, a space "
+    "and a short sentence in the user's language:\n"
+    "👉 a decision or an action of the user is outstanding and blocks the work; say what it is (\"👉 Merge #12 now or "
+    "wait for the review?\").\n"
+    "💡 the work is done, and you offer an optional next step; silence is fine.\n"
+    "✅ the work is done.\n"
+    "⏳ the work waits for a build, a reviewer or another person (if the user owes something too, use 👉).\n"
+    "The mark is the paragraph's first character: not in a list, a heading, a quote or code. One mark per answer. "
+    "Leave it out where the user asked for exact output (JSON, a patch, a literal, no emoji, a machine format), and "
+    "in subagents.")
+REPAIR = (REPAIR_PREFIX + " your answer ended without its mark. Reply with only one short paragraph that starts with "
+          "👉, 💡, ✅ or ⏳ and says it, as the instruction asks; repeat nothing, use no tool.")
+
+
+def human(rec):
+    """A Claude record the user typed (as core's _is_human: not meta, not a tool result, not a command echo)."""
+    if rec.get("isMeta") or rec.get("isSidechain") or rec.get("isCompactSummary") or rec.get("type") != "user":
+        return False
+    c = (rec.get("message") or {}).get("content")
+    if isinstance(c, list):
+        if any(isinstance(b, dict) and b.get("type") == "tool_result" for b in c):
+            return False
+        c = "\n".join(b.get("text", "") for b in c if isinstance(b, dict) and b.get("type") == "text")
+    t = (c or "").strip() if isinstance(c, str) else ""
+    return bool(t) and not t.startswith("<")
+
+
+def claude_turn(records):
+    """The Stop hook's view of a Claude transcript's tail: the tracker fed with its records, as the reader feeds it."""
+    st = state()
+    st["on"] = True
+    for rec in records:
+        if rec.get("isSidechain"):
+            continue
+        t = rec.get("type")
+        if t == "attachment":
+            a = rec.get("attachment") or {}
+            if a.get("hookEvent") == "Stop" and a.get("type") == "hook_blocking_error":
+                stop_hook(st, (a.get("blockingError") or {}).get("blockingError"))
+            elif a.get("hookEvent") == "StopFailure":
+                drop(st)
+        elif human(rec):
+            drop(st)
+        elif t == "assistant":
+            msg = rec.get("message") or {}
+            for b in msg.get("content") or []:
+                if not isinstance(b, dict):
+                    continue
+                if b.get("type") == "tool_use":
+                    drop(st)
+                elif b.get("type") == "text" and b.get("text", "").strip():
+                    if msg.get("model") == "<synthetic>" or rec.get("isApiErrorMessage"):
+                        drop(st)
+                    else:
+                        answer(st, b["text"], rec.get("timestamp"), msg.get("id") or rec.get("uuid"))
+    return st

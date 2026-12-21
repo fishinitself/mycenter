@@ -168,9 +168,9 @@ TURN-11. **The mark.** An answer ends with its mark: its last paragraph starts w
         it: the mark is part of the answer. The instruction gives the four meanings, the place and the exemptions
         (TURN-16).
 TURN-12. **Where a mark counts.** Only in a session the instruction reached: Claude's transcript holds the plugin's
-        SessionStart hook context with the protocol's token, `mycenter-marks/1` (today `hooks.json` throws that hook's
-        output away: the hooks step of #395 changes it); Codex's rollout holds the same token from its SessionStart
-        hook (its record checked at that step). Elsewhere (an old answer, an uninstructed session) a paragraph that
+        SessionStart hook context with the protocol's token, `mycenter-marks/1` (`hooks/marks.py`, at every start:
+        new, resume, clear, compact; #407); Codex's rollout holds the same text as a message that is not the
+        assistant's. Elsewhere (an old answer, an uninstructed session) a paragraph that
         starts like a mark is plain text, and TURN-6 reads it. A mark is the model's word: it never allows an action,
         handles an object or takes one over (TURN-3).
 TURN-13. **The parser.** One function, for the hooks and every reader, on the answer as written: its text blocks
@@ -233,13 +233,15 @@ TURN-14. **Which turn it marks** (never a search backwards). A reader keeps two 
 TURN-15. **The repair.** When a turn of an instructed session ends without a mark and is not exempt (TURN-16), the
         Stop hook blocks the stop once (`stop_hook_active`) with a reason that starts `MY CENTER mark:` and asks for
         one marked paragraph and nothing else, no tools. Claude records it as a Stop `hook_blocking_error` with that
-        reason: that is how the reader knows the next answer is a repair (Codex's record: the hooks step). A repair
+        reason: that is how the reader knows the next answer is a repair; Codex writes the request as a user message
+        that starts with the prefix, which is no prompt of mine (not the dialogue, not the last prompt). A repair
         with a mark and words gives the turn its mark and the words of 👉; the turn's answer and its time stay the
         original's (since, TURN-1). A bare or malformed repair: TURN-6 on the original answer. A queued message from
         the board (the same hook gives it first, "The user sent this from MY CENTER…"), any user input or any tool
         work between them is a new turn, not a repair. One retry a turn: a queue-driven continuation uses it.
 TURN-16. **Exemptions.** No instruction and no repair in subagents and sidechains, in the board's own helper runs
-        (recaps, `claude -p`, `codex exec`), and in a turn asked for exact output (JSON, a patch, a literal, no emoji,
+        (they load no plugin, SEC-16), in other headless runs (Claude Code's `sdk-…` entry points, a hook under
+        `codex exec`), and in a turn asked for exact output (JSON, a patch, a literal, no emoji,
         a machine format) as far as the run tells; where it cannot tell, the hook does not ask. Exact output is data:
         an answer that parses as JSON or is one code block has neither a mark nor a question (a JSON string's "?"
         asks nothing).
@@ -250,10 +252,11 @@ TURN-17. **Showing it.** Marked prose is the session's words as written: the dia
         grapheme boundaries. A recap reads the prose of the turn it is made of; it neither copies a mark into its own
         answer nor takes an old mark for the current state.
 TURN-18. **The switch.** Until the server decides by marks (#395 step 4), today's rules stand and marks are read in
-        the shadow, counted locally once per turn by agent, host and whether the hooks are trusted: marked turns,
-        malformed marks, the first answer marked, repairs that worked, enforcement skipped, aborted turns (apart from
-        a model's omission), marks in uninstructed answers, a retry's latency and tokens; totals only, no text,
-        prompt, path or session id. A hand-labelled sample of marked and unmarked turns gives the false alarms and the
+        the shadow. The Stop hook counts each stop once in `marks-stats.json` in the data directory, by agent and host
+        (#407): marked, asked (no mark: the repair asked for), exact, no answer, queued, repaired, repair failed; a
+        session whose hooks are not trusted is never counted, so coverage is these against the sessions on the board.
+        To count still: aborted turns (apart from a model's omission), a retry's latency and tokens. Totals only, no
+        text, prompt, path or session id. A hand-labelled sample of marked and unmarked turns gives the false alarms and the
         misses. The switch needs no exact output damaged in the suite, miss and alert rates the user accepts, and
         TURN-8 and TURN-9 passing: the page's raising by recap and the recaps' holds (REC-6, REC-7) go in one step.
 
