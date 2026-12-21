@@ -8,7 +8,7 @@
   "events [{code, t, mine}] (default: someone's comment at updated), reasons (default: one thread). user: snooze {set, until},",
   "seen [key@revision], later {key: {revision, until}}: the revision I put off. recap: {waits, next, on, who, at, cutoff: the last words it read}.",
   "expect.server: classify (+ Later); expect.radar: each pull request's place on the real Radar (top, work, seen, later, others, off);",
-  "expect.today / expect.target: the decision {lane, primary, action kind:ref@revision, snoozed, since, words: the source of the row's",
+  "expect.today / expect.target: the decision {lane, primary, action kind:ref@revision, snoozed, since, words: the source of the row's (message, recap, mark, permission),",
   "words, text: the row's words (in the target: what they must hold)}. groups: steps whose facts make the same decision.",
   "known_gaps (G49): page:<step>:<field>, radar:<step>:<pr>, indep:<step>:<field> (TURN-8), reach:<step>:<pr> (TURN-9);",
   "tests/test_turn_cases.py fails on a gap not listed and on a listed one that passes: phase 4 of #395 ends when it is empty."
@@ -31,6 +31,18 @@
    "steps": [
     "pr-own-comment",
     "pr-other-comment"
+   ],
+   "fields": [
+    "lane",
+    "primary",
+    "action",
+    "since"
+   ]
+  },
+  {
+   "steps": [
+    "mark-offer",
+    "mark-offer-recap"
    ],
    "fields": [
     "lane",
@@ -65,6 +77,9 @@
   "indep:hold-recap-user:primary",
   "indep:hold-recap-user:radar:acme/app#5",
   "indep:hold-recap-user:since",
+  "indep:mark-exempt-json:lane",
+  "indep:mark-exempt-json:primary",
+  "indep:mark-exempt-json:since",
   "indep:pr-ci-failed:action",
   "indep:pr-ci-failed:lane",
   "indep:pr-ci-failed:primary",
@@ -173,6 +188,35 @@
   "page:hold-recap-none:since",
   "page:hold-recap-none:text",
   "page:hold-recap-user:since",
+  "page:mark-offer-recap:lane",
+  "page:mark-offer-recap:primary",
+  "page:mark-offer-recap:since",
+  "page:mark-offer-recap:text",
+  "page:mark-offer-recap:words",
+  "page:mark-offer:lane",
+  "page:mark-offer:primary",
+  "page:mark-offer:since",
+  "page:mark-offer:text",
+  "page:mark-offer:words",
+  "page:mark-permission-over-offer:text",
+  "page:mark-permission-over-offer:words",
+  "page:mark-repair-bare:lane",
+  "page:mark-repair-bare:primary",
+  "page:mark-repair-bare:since",
+  "page:mark-repair-bare:text",
+  "page:mark-repair-bare:words",
+  "page:mark-repair:lane",
+  "page:mark-repair:primary",
+  "page:mark-repair:since",
+  "page:mark-repair:text",
+  "page:mark-repair:words",
+  "page:mark-wait-ids:text",
+  "page:mark-wait-ids:words",
+  "page:mark-wait:lane",
+  "page:mark-wait:primary",
+  "page:mark-wait:since",
+  "page:mark-wait:text",
+  "page:mark-wait:words",
   "page:pr-ci-failed:since",
   "page:pr-later/1:action",
   "page:pr-later/1:lane",
@@ -184,6 +228,11 @@
   "page:pr-other-comment:since",
   "page:pr-own-comment:since",
   "page:pr-ready-to-merge:since",
+  "page:seq-declared-abort:lane",
+  "page:seq-declared-abort:primary",
+  "page:seq-declared-abort:since",
+  "page:seq-declared-abort:text",
+  "page:seq-declared-abort:words",
   "page:seq-declared/1:lane",
   "page:seq-declared/1:primary",
   "page:seq-declared/1:since",
@@ -2172,30 +2221,21 @@
   {
    "id": "seq-declared",
    "agent": "claude",
-   "about": "sequence 2: a declaration (phase 3), its result, the final text, the user's reply, a next turn without one",
+   "about": "sequence 2: a marked request (TURN-11), the user's reply, a marked done",
    "steps": [
     {
      "events": [
+      {
+       "t": -3600,
+       "instructed": "MY CENTER: end each answer with a marked paragraph, 👉 💡 ✅ or ⏳ (mycenter-marks/1)"
+      },
       {
        "t": -400,
        "user": "Set up the deploy"
       },
       {
-       "t": -300,
-       "tool": "mcp__plugin_mycenter_board__waiting_for_user",
-       "input": {
-        "question": "Which region?"
-       },
-       "id": "d1"
-      },
-      {
-       "t": -299,
-       "result": "d1",
-       "text": "noted"
-      },
-      {
        "t": -298,
-       "say": "I asked on the board which region to use and will wait."
+       "say": "The config is ready.\n\n👉 Pick the region for the deploy."
       }
      ],
      "registry": {
@@ -2222,8 +2262,8 @@
        "action": null,
        "snoozed": false,
        "since": -298,
-       "words": "declared",
-       "text": "Which region"
+       "words": "mark",
+       "text": "Pick the region"
       }
      }
     },
@@ -2267,7 +2307,7 @@
      "add_events": [
       {
        "t": -100,
-       "say": "Deployed to eu-west."
+       "say": "✅ Deployed to eu-west."
       }
      ],
      "registry": {
@@ -2304,36 +2344,305 @@
   {
    "id": "seq-declared-abort",
    "agent": "claude",
-   "about": "sequence 3: a declaration, then the turn aborted: discarded (replayed from the start; incremental reads are #395 phase 3)",
+   "about": "sequence 3: a marked question, a tool after it, the turn interrupted: no mark and no question of this turn (TURN-14)",
    "steps": [
     {
      "events": [
+      {
+       "t": -3600,
+       "instructed": "MY CENTER: end each answer with a marked paragraph, 👉 💡 ✅ or ⏳ (mycenter-marks/1)"
+      },
       {
        "t": -400,
        "user": "Set up the deploy"
       },
       {
        "t": -300,
-       "tool": "mcp__plugin_mycenter_board__waiting_for_user",
-       "input": {
-        "question": "Which region?"
-       },
-       "id": "d1"
+       "say": "👉 Which region should I use?"
       },
       {
        "t": -299,
-       "result": "d1",
-       "text": "noted"
+       "tool": "Bash",
+       "input": {
+        "command": "ls"
+       },
+       "id": "t1"
       },
       {
        "t": -298,
+       "result": "t1",
+       "text": "ok"
+      },
+      {
+       "t": -297,
        "interrupt": true
       }
      ],
      "registry": {
       "status": "idle"
      },
-     "status_since": -298,
+     "status_since": -297,
+     "expect": {
+      "server": {
+       "lane": "me",
+       "code": "question"
+      },
+      "today": {
+       "lane": "me",
+       "primary": "question",
+       "action": null,
+       "snoozed": false,
+       "since": -297,
+       "words": "message",
+       "text": "👉 Which region should I use?"
+      },
+      "target": {
+       "lane": "done",
+       "primary": null,
+       "action": null,
+       "snoozed": false,
+       "since": null,
+       "words": null,
+       "text": null
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "mark-wait",
+   "agent": "claude",
+   "about": "👉 with no question mark: the miss TURN-6 counts, closed by the mark (TURN-11); the words keep identifiers (TURN-17)",
+   "steps": [
+    {
+     "events": [
+      {
+       "t": -3600,
+       "instructed": "MY CENTER: end each answer with a marked paragraph, 👉 💡 ✅ or ⏳ (mycenter-marks/1)"
+      },
+      {
+       "t": -400,
+       "user": "Prepare the deploy"
+      },
+      {
+       "t": -300,
+       "say": "The config is ready.\n\n👉 Pick the region: eu_west or us_east."
+      }
+     ],
+     "registry": {
+      "status": "idle"
+     },
+     "status_since": -300,
+     "expect": {
+      "server": {
+       "lane": "done",
+       "code": "ready"
+      },
+      "today": {
+       "lane": "done",
+       "primary": null,
+       "action": null,
+       "snoozed": false,
+       "since": null,
+       "words": null,
+       "text": null
+      },
+      "target": {
+       "lane": "me",
+       "primary": "question",
+       "action": null,
+       "snoozed": false,
+       "since": -300,
+       "words": "mark",
+       "text": "Pick the region: eu_west or us_east"
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "mark-wait-ids",
+   "agent": "claude",
+   "about": "👉 asking about #400 and eu_west: the row keeps both (TURN-17)",
+   "steps": [
+    {
+     "events": [
+      {
+       "t": -3600,
+       "instructed": "MY CENTER: end each answer with a marked paragraph, 👉 💡 ✅ or ⏳ (mycenter-marks/1)"
+      },
+      {
+       "t": -400,
+       "user": "Review it"
+      },
+      {
+       "t": -300,
+       "say": "Review done.\n\n👉 Merge #400 into eu_west now, or wait for the second review?"
+      }
+     ],
+     "registry": {
+      "status": "idle"
+     },
+     "status_since": -300,
+     "expect": {
+      "server": {
+       "lane": "me",
+       "code": "question"
+      },
+      "today": {
+       "lane": "me",
+       "primary": "question",
+       "action": null,
+       "snoozed": false,
+       "since": -300,
+       "words": "message",
+       "text": "👉 Merge 400 into euwest now, or wait for the second review?"
+      },
+      "target": {
+       "lane": "me",
+       "primary": "question",
+       "action": null,
+       "snoozed": false,
+       "since": -300,
+       "words": "mark",
+       "text": "Merge #400 into eu_west now"
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "mark-offer",
+   "agent": "claude",
+   "about": "💡 phrased as a question: an offer, not my turn (TURN-6, TURN-11)",
+   "steps": [
+    {
+     "events": [
+      {
+       "t": -3600,
+       "instructed": "MY CENTER: end each answer with a marked paragraph, 👉 💡 ✅ or ⏳ (mycenter-marks/1)"
+      },
+      {
+       "t": -400,
+       "user": "Add benchmarks"
+      },
+      {
+       "t": -300,
+       "say": "Benchmarks added.\n\n💡 Want me to run them on CI too?"
+      }
+     ],
+     "registry": {
+      "status": "idle"
+     },
+     "status_since": -300,
+     "expect": {
+      "server": {
+       "lane": "me",
+       "code": "question"
+      },
+      "today": {
+       "lane": "me",
+       "primary": "question",
+       "action": null,
+       "snoozed": false,
+       "since": -300,
+       "words": "message",
+       "text": "💡 Want me to run them on CI too?"
+      },
+      "target": {
+       "lane": "done",
+       "primary": null,
+       "action": null,
+       "snoozed": false,
+       "since": null,
+       "words": null,
+       "text": null
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "mark-offer-recap",
+   "agent": "claude",
+   "about": "the same with a fresh recap that waits for me: no recap raises it (TURN-8)",
+   "steps": [
+    {
+     "events": [
+      {
+       "t": -3600,
+       "instructed": "MY CENTER: end each answer with a marked paragraph, 👉 💡 ✅ or ⏳ (mycenter-marks/1)"
+      },
+      {
+       "t": -400,
+       "user": "Add benchmarks"
+      },
+      {
+       "t": -300,
+       "say": "Benchmarks added.\n\n💡 Want me to run them on CI too?"
+      }
+     ],
+     "registry": {
+      "status": "idle"
+     },
+     "status_since": -300,
+     "recap": {
+      "waits": "user",
+      "next": "Run them on CI?",
+      "at": -295,
+      "cutoff": -300
+     },
+     "expect": {
+      "server": {
+       "lane": "me",
+       "code": "question"
+      },
+      "today": {
+       "lane": "me",
+       "primary": "question",
+       "action": null,
+       "snoozed": false,
+       "since": -300,
+       "words": "recap",
+       "text": "Run them on CI?"
+      },
+      "target": {
+       "lane": "done",
+       "primary": null,
+       "action": null,
+       "snoozed": false,
+       "since": null,
+       "words": null,
+       "text": null
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "mark-done",
+   "agent": "claude",
+   "about": "✅ (TURN-11)",
+   "steps": [
+    {
+     "events": [
+      {
+       "t": -3600,
+       "instructed": "MY CENTER: end each answer with a marked paragraph, 👉 💡 ✅ or ⏳ (mycenter-marks/1)"
+      },
+      {
+       "t": -400,
+       "user": "Update the branch"
+      },
+      {
+       "t": -300,
+       "say": "✅ Branch updated, all checks pass."
+      }
+     ],
+     "registry": {
+      "status": "idle"
+     },
+     "status_since": -300,
      "expect": {
       "server": {
        "lane": "done",
@@ -2356,6 +2665,563 @@
        "since": null,
        "words": null,
        "text": null
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "mark-others",
+   "agent": "claude",
+   "about": "⏳ (TURN-11)",
+   "steps": [
+    {
+     "events": [
+      {
+       "t": -3600,
+       "instructed": "MY CENTER: end each answer with a marked paragraph, 👉 💡 ✅ or ⏳ (mycenter-marks/1)"
+      },
+      {
+       "t": -400,
+       "user": "Push it"
+      },
+      {
+       "t": -300,
+       "say": "Pushed.\n\n⏳ Waiting for CI and the reviewer."
+      }
+     ],
+     "registry": {
+      "status": "idle"
+     },
+     "status_since": -300,
+     "expect": {
+      "server": {
+       "lane": "done",
+       "code": "ready"
+      },
+      "today": {
+       "lane": "done",
+       "primary": null,
+       "action": null,
+       "snoozed": false,
+       "since": null,
+       "words": null,
+       "text": null
+      },
+      "target": {
+       "lane": "done",
+       "primary": null,
+       "action": null,
+       "snoozed": false,
+       "since": null,
+       "words": null,
+       "text": null
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "mark-uninstructed-done-ask",
+   "agent": "claude",
+   "about": "no instruction: a paragraph starting with ✅ is plain text and TURN-6 reads it (TURN-12)",
+   "steps": [
+    {
+     "events": [
+      {
+       "t": -400,
+       "user": "Run the tests"
+      },
+      {
+       "t": -300,
+       "say": "✅ Tests passed. Deploy to production?"
+      }
+     ],
+     "registry": {
+      "status": "idle"
+     },
+     "status_since": -300,
+     "expect": {
+      "server": {
+       "lane": "me",
+       "code": "question"
+      },
+      "today": {
+       "lane": "me",
+       "primary": "question",
+       "action": null,
+       "snoozed": false,
+       "since": -300,
+       "words": "message",
+       "text": "✅ Tests passed. Deploy to production?"
+      },
+      "target": {
+       "lane": "me",
+       "primary": "question",
+       "action": null,
+       "snoozed": false,
+       "since": -300,
+       "words": "message",
+       "text": "Deploy to production"
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "mark-uninstructed-point",
+   "agent": "claude",
+   "about": "no instruction: a paragraph starting with 👉 is plain text (TURN-12)",
+   "steps": [
+    {
+     "events": [
+      {
+       "t": -400,
+       "user": "Update the notes"
+      },
+      {
+       "t": -300,
+       "say": "Updated the notes.\n\n👉 See the migration guide for details."
+      }
+     ],
+     "registry": {
+      "status": "idle"
+     },
+     "status_since": -300,
+     "expect": {
+      "server": {
+       "lane": "done",
+       "code": "ready"
+      },
+      "today": {
+       "lane": "done",
+       "primary": null,
+       "action": null,
+       "snoozed": false,
+       "since": null,
+       "words": null,
+       "text": null
+      },
+      "target": {
+       "lane": "done",
+       "primary": null,
+       "action": null,
+       "snoozed": false,
+       "since": null,
+       "words": null,
+       "text": null
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "mark-earlier-in-turn",
+   "agent": "claude",
+   "about": "a 👉 answer, then a tool and a final answer with no mark: nothing is looked for behind it (TURN-14)",
+   "steps": [
+    {
+     "events": [
+      {
+       "t": -3600,
+       "instructed": "MY CENTER: end each answer with a marked paragraph, 👉 💡 ✅ or ⏳ (mycenter-marks/1)"
+      },
+      {
+       "t": -400,
+       "user": "Deploy it"
+      },
+      {
+       "t": -300,
+       "say": "I need approval.\n\n👉 Approve the deploy?"
+      },
+      {
+       "t": -250,
+       "tool": "Bash",
+       "input": {
+        "command": "deploy --check"
+       },
+       "id": "t1"
+      },
+      {
+       "t": -240,
+       "result": "t1",
+       "text": "approved"
+      },
+      {
+       "t": -200,
+       "say": "The existing approval covers it. Deployed."
+      }
+     ],
+     "registry": {
+      "status": "idle"
+     },
+     "status_since": -200,
+     "expect": {
+      "server": {
+       "lane": "done",
+       "code": "ready"
+      },
+      "today": {
+       "lane": "done",
+       "primary": null,
+       "action": null,
+       "snoozed": false,
+       "since": null,
+       "words": null,
+       "text": null
+      },
+      "target": {
+       "lane": "done",
+       "primary": null,
+       "action": null,
+       "snoozed": false,
+       "since": null,
+       "words": null,
+       "text": null
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "mark-repair",
+   "agent": "claude",
+   "about": "no mark; the Stop hook asks; the repair marks the original answer, its time stays (TURN-15)",
+   "steps": [
+    {
+     "events": [
+      {
+       "t": -3600,
+       "instructed": "MY CENTER: end each answer with a marked paragraph, 👉 💡 ✅ or ⏳ (mycenter-marks/1)"
+      },
+      {
+       "t": -400,
+       "user": "Deploy it"
+      },
+      {
+       "t": -300,
+       "say": "Which region should I deploy to?"
+      },
+      {
+       "t": -299,
+       "stop_hook": "MY CENTER mark: end with one paragraph that starts with 👉, 💡, ✅ or ⏳ and says it; nothing else, no tools."
+      },
+      {
+       "t": -298,
+       "say": "👉 Pick the region: eu_west or us_east."
+      }
+     ],
+     "registry": {
+      "status": "idle"
+     },
+     "status_since": -298,
+     "expect": {
+      "server": {
+       "lane": "done",
+       "code": "ready"
+      },
+      "today": {
+       "lane": "done",
+       "primary": null,
+       "action": null,
+       "snoozed": false,
+       "since": null,
+       "words": null,
+       "text": null
+      },
+      "target": {
+       "lane": "me",
+       "primary": "question",
+       "action": null,
+       "snoozed": false,
+       "since": -300,
+       "words": "mark",
+       "text": "Pick the region"
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "mark-repair-bare",
+   "agent": "claude",
+   "about": "the repair is a bare mark: TURN-6 on the original answer, which asks (TURN-15)",
+   "steps": [
+    {
+     "events": [
+      {
+       "t": -3600,
+       "instructed": "MY CENTER: end each answer with a marked paragraph, 👉 💡 ✅ or ⏳ (mycenter-marks/1)"
+      },
+      {
+       "t": -400,
+       "user": "Deploy it"
+      },
+      {
+       "t": -300,
+       "say": "Which region should I deploy to?"
+      },
+      {
+       "t": -299,
+       "stop_hook": "MY CENTER mark: end with one paragraph that starts with 👉, 💡, ✅ or ⏳ and says it; nothing else, no tools."
+      },
+      {
+       "t": -298,
+       "say": "👉"
+      }
+     ],
+     "registry": {
+      "status": "idle"
+     },
+     "status_since": -298,
+     "expect": {
+      "server": {
+       "lane": "done",
+       "code": "ready"
+      },
+      "today": {
+       "lane": "done",
+       "primary": null,
+       "action": null,
+       "snoozed": false,
+       "since": null,
+       "words": null,
+       "text": null
+      },
+      "target": {
+       "lane": "me",
+       "primary": "question",
+       "action": null,
+       "snoozed": false,
+       "since": -300,
+       "words": "message",
+       "text": "Which region should I deploy to"
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "mark-queued-not-repair",
+   "agent": "claude",
+   "about": "the hook hands over a queued message: a new turn, not a repair; its answer has no mark and asks nothing (TURN-15)",
+   "steps": [
+    {
+     "events": [
+      {
+       "t": -3600,
+       "instructed": "MY CENTER: end each answer with a marked paragraph, 👉 💡 ✅ or ⏳ (mycenter-marks/1)"
+      },
+      {
+       "t": -400,
+       "user": "Deploy it"
+      },
+      {
+       "t": -300,
+       "say": "Which region should I deploy to?"
+      },
+      {
+       "t": -299,
+       "stop_hook": "The user sent this from MY CENTER while you were working; treat it as their next message:\n\nUse eu-west"
+      },
+      {
+       "t": -250,
+       "say": "Deployed to eu-west."
+      }
+     ],
+     "registry": {
+      "status": "idle"
+     },
+     "status_since": -250,
+     "expect": {
+      "server": {
+       "lane": "done",
+       "code": "ready"
+      },
+      "today": {
+       "lane": "done",
+       "primary": null,
+       "action": null,
+       "snoozed": false,
+       "since": null,
+       "words": null,
+       "text": null
+      },
+      "target": {
+       "lane": "done",
+       "primary": null,
+       "action": null,
+       "snoozed": false,
+       "since": null,
+       "words": null,
+       "text": null
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "mark-permission-over-offer",
+   "agent": "claude",
+   "about": "a permission comes before any mark (TURN-2)",
+   "steps": [
+    {
+     "events": [
+      {
+       "t": -3600,
+       "instructed": "MY CENTER: end each answer with a marked paragraph, 👉 💡 ✅ or ⏳ (mycenter-marks/1)"
+      },
+      {
+       "t": -400,
+       "user": "Clean up"
+      },
+      {
+       "t": -100,
+       "say": "💡 I can also clear the cache."
+      },
+      {
+       "t": -90,
+       "tool": "Bash",
+       "input": {
+        "command": "rm -rf build"
+       },
+       "id": "t1"
+      }
+     ],
+     "registry": {
+      "status": "waiting",
+      "waiting_for": "permission: Bash"
+     },
+     "status_since": -90,
+     "expect": {
+      "server": {
+       "lane": "me",
+       "code": "permission"
+      },
+      "today": {
+       "lane": "me",
+       "primary": "permission",
+       "action": null,
+       "snoozed": false,
+       "since": -90,
+       "words": "message",
+       "text": "💡 I can also clear the cache."
+      },
+      "target": {
+       "lane": "me",
+       "primary": "permission",
+       "action": null,
+       "snoozed": false,
+       "since": -90,
+       "words": "permission",
+       "text": "Bash"
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "mark-exempt-json",
+   "agent": "claude",
+   "about": "exact output asks nothing, a question inside a JSON string neither (TURN-16)",
+   "steps": [
+    {
+     "events": [
+      {
+       "t": -3600,
+       "instructed": "MY CENTER: end each answer with a marked paragraph, 👉 💡 ✅ or ⏳ (mycenter-marks/1)"
+      },
+      {
+       "t": -400,
+       "user": "Print the config as JSON"
+      },
+      {
+       "t": -300,
+       "say": "{\"region\": \"eu-west-1\", \"note\": \"Retry? Ask again.\"}"
+      }
+     ],
+     "registry": {
+      "status": "idle"
+     },
+     "status_since": -300,
+     "expect": {
+      "server": {
+       "lane": "done",
+       "code": "ready"
+      },
+      "today": {
+       "lane": "done",
+       "primary": null,
+       "action": null,
+       "snoozed": false,
+       "since": null,
+       "words": null,
+       "text": null
+      },
+      "target": {
+       "lane": "done",
+       "primary": null,
+       "action": null,
+       "snoozed": false,
+       "since": null,
+       "words": null,
+       "text": null
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "codex-mark-uninstructed",
+   "agent": "codex",
+   "about": "Codex, no instruction: ✅ is plain text and TURN-6 reads it (TURN-12)",
+   "steps": [
+    {
+     "events": [
+      {
+       "t": -400,
+       "user": "Run the tests"
+      },
+      {
+       "t": -390,
+       "start": true
+      },
+      {
+       "t": -300,
+       "say": "✅ Tests passed. Deploy to production?"
+      },
+      {
+       "t": -299,
+       "end": true,
+       "text": "✅ Tests passed. Deploy to production?"
+      }
+     ],
+     "daemon": {
+      "type": "notLoaded"
+     },
+     "status_since": -300,
+     "expect": {
+      "server": {
+       "lane": "me",
+       "code": "question"
+      },
+      "today": {
+       "lane": "me",
+       "primary": "question",
+       "action": null,
+       "snoozed": false,
+       "since": -300,
+       "words": "message",
+       "text": "✅ Tests passed. Deploy to production?"
+      },
+      "target": {
+       "lane": "me",
+       "primary": "question",
+       "action": null,
+       "snoozed": false,
+       "since": -300,
+       "words": "message",
+       "text": "Deploy to production"
       }
      }
     }
