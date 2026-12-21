@@ -97,7 +97,12 @@ async function prAsk(pr, cloneTo, sid, again) {  // sid: the session picked (W-1
 function prShort(pr) {  // "#298: Needs Work, 1 thread"
   const bits = pr.reasons.filter(r => ["ci_failed", "conflict", "changes", "summary", "threads", "tasks"].includes(r.code))
     .map(r => t("s_" + r.code, r.n || ""));
-  return (pr.src === "GL" ? "!" : "#") + `${pr.id}: ` + [...new Set(bits)].join(", ");
+  // #366: Bitbucket's merge check on failed builds is a failed build
+  if (pr.reasons.some(r => r.code === "merge_check" && /failed build/i.test(r.text || ""))) bits.push(t("s_ci_failed"));
+  // #363: a PR that waits only to be merged says so; a reason is never empty ("#304:")
+  const ok = pr.reasons.find(r => r.code === "approved" && (r.who || []).length), can = pr.reasons.some(r => r.code === "can_merge");
+  const say = bits.length ? [...new Set(bits)].join(", ") : ok ? t("rsWhy_ready") + " (" + t("r_approved", ok.who.join(", ")) + ")" : can ? t("r_can_merge") : "";
+  return (pr.src === "GL" ? "!" : "#") + pr.id + (say ? ": " + say : "");
 }
 const liveOwner = pr => pr.card_of || null;  // the live session whose card shows it: the server decides (turn.card_of)
 // RAD-14: what is seen is the server's word (seen); a mark just made shows at once (PENDING)
@@ -262,6 +267,11 @@ async function loadMail() { try { MAIL = await api("/api/mail"); renderMail(); r
 // ---- inbox: everything that is not a session, as two-line rows, with tabs ----
 // a row's reasons: the platform's merge check is left out when "Waiting for" names the same people already
 const rowReasons = pr => pr.reasons.some(r => r.code === "waiting") ? pr.reasons.filter(r => r.code !== "merge_check") : pr.reasons;
+// PR-10: my pull request that waits for me says my part apart from what comes after it ("Then: a review from …")
+const prRowReason = (pr, r, split) => !split ? prReason(r)
+  : r.then ? t("rsThen") + ": " + (r.code === "waiting" ? t("r_waiting_then", whoList(r.who)) : prReason(r)) : t("rsYourPart") + ": " + prReason(r);
+const prRowReasons = pr => { const rs = rowReasons(pr), split = pr.role !== "reviewer" && pr.category === "me" && rs.some(r => r.then) && rs.some(r => !r.then);
+  return rs.map(r => prRowReason(pr, r, split)); };
 // CI-9: a PR's checks are builds: the row names those that failed (its menu links each)
 const prRed = pr => { const said = new Set((pr.reasons || []).flatMap(r => r.who || []));  // a required one is named already
   return (pr.builds || []).filter(b => b.state === "failed" && !said.has(b.conf_name)); };
@@ -274,7 +284,7 @@ function ibPr(pr) {
     key: prRef(pr), url: pr.url, title: pr.title, age: ago(Date.now() / 1000 - pr.updated),
     again: pr.role === "reviewer" && pr.reasons.some(r => r.code === "you_changes_pushed"),
     aside: pr.reasons.filter(r => r.code === "others_review" || r.code === "team_request").map(prReason).join(", ") || null,  // RAD-12 "Others review" ready: pr.role !== "reviewer" && pr.category === "ready", urgent: pr.category === "me" && pr.role === "author", fresh: pr.events && pr.events.length, seen: () => prSeen(pr),
-    sub: (pr.role === "reviewer" ? "@" + pr.author : prCatLabel(pr)) + " · " + rowReasons(pr).map(prReason).join(" · ")
+    sub: (pr.role === "reviewer" ? "@" + pr.author : prCatLabel(pr)) + " · " + prRowReasons(pr).join(" · ")
       + (prRed(pr).length ? " · " + t("prRedChecks", prRed(pr).map(b => b.conf_name).join(", ")) : "") + (pr.events && pr.events.length ? " · ● " + prEvent(pr.events[pr.events.length - 1], pr.role) : ""),
     actions: [prAskBtn(pr, pr.category === "me"), prSessionBtn(pr, false)],
     m: {open: "rsOpenPr", fixes: prFixes(pr), links: (pr.builds || []).filter(b => b.state === "failed" && b.url).slice(0, 5).map(b => [t("prOpenCheck", b.conf_name), b.url]), sessions: pr.sessions, ask: (sid, ctx) => prAsk(pr, undefined, sid, ctx && ctx.again), fresh: ctx => prNewSession(pr, undefined, undefined, ctx && ctx.again)}, why: () => whyBtn("pr", pr.key, `${prRef(pr)} ${pr.title}`), attn: ["pr", pr.key, `${prRef(pr)} ${pr.title}`, "prs"]};
@@ -362,11 +372,35 @@ function pvHighlight(h, scroll) {
   if (scroll && hits[0] && sc) { const r = hits[0].getBoundingClientRect(), b = sc.getBoundingClientRect();
     if (r.top < b.top) sc.scrollTop -= b.top - r.top + 8; else if (r.bottom > b.bottom) sc.scrollTop += r.bottom - b.bottom + 8; }
 }
-const FEED_ICONS = {issue: "msg", slack: "msg", linear: "msg", list: "msg", jira: "msg"};
+const FEED_ICONS = {issue: "msg", slack: "msg", teams: "msg", linear: "msg", list: "msg", jira: "msg"};
 function feedAskBtn(name, it, primary) {  // Claude about the item: in its repository when the board finds one, else pick a folder
   const fix = name === "builds" && it.state === "failed";  // CI-11: Fix it: the session gets what failed and the end of the log
   return el("button", {class: (primary ? "primary " : "") + "mini-btn", text: t(fix ? "fixIt" : "prAsk"), title: fix ? t("fixItTip") : null,
     onclick: ev => { ev.stopPropagation(); feedAsk(name, it); }});
+}
+// TEAMS-6: a reply is written here; it is sent only when the user clicks Send in the system's own dialog (the server
+// shows it), never by this page alone
+function teamsReplyBtn(name, it) {
+  if (name !== "teams" || !it.to) return null;
+  return el("button", {class: "mini-btn", text: t("teamsReply"), onclick: ev => { ev.stopPropagation(); teamsReply(it); }});
+}
+function teamsReply(it) {
+  const d = $("dTeamsReply");
+  $("trTo").textContent = t("teamsReplyTo", it.where || it.key || "");
+  $("trText").value = "";
+  $("trSend").disabled = false;
+  $("trSend").onclick = async () => {
+    const text = $("trText").value.trim();
+    if (!text) return;
+    $("trSend").disabled = true;
+    toast(t("teamsConfirmHint"));
+    try {
+      const r = await api("/api/teams/send", {id: it.id, text});
+      if (r.sent) { d.close(); toast(t("teamsSent")); refresh(); } else toast(t("teamsNotSent"));
+    } catch (x) { toast(x.message); }
+    $("trSend").disabled = false;
+  };
+  d.showModal(); $("trText").focus();
 }
 function feedAsk(name, it, sid) {  // sid: the session picked (W-1), "new", or none for the best one; true when the task went
     return api("/api/feed/ask", {feed: name, id: it.id, sid}).then(r => {
@@ -396,7 +430,7 @@ function ibFeed(name, it) {
     title: it.title, age: it.when ? ago((Date.now() - Date.parse(it.when)) / 1000) : "", urgent: !!it.urgent, sub: it.sub || "", who: it.who || null,
     fresh: list && !!it.fresh, seen: list ? () => listSeen(it) : null, decide: it.state === "decide" && it.decision ? {feed: name, it} : null,
     fix: name === "builds" && it.state === "failed" ? () => feedAsk(name, it) : null,  // CI-11 alt: it.alt || null, opens: !!it.opens, checked: it.checked || null,
-    actions: [feedAskBtn(name, it, !!it.urgent), list ? listSessionBtn(it) : null],
+    actions: [feedAskBtn(name, it, !!it.urgent), list ? listSessionBtn(it) : null, teamsReplyBtn(name, it)],
     m: {open: it.key ? "rsOpenIssue" : "rsOpenItem", sessions: it.sessions || [], ask: sid => feedAsk(name, it, sid),
       fresh: list && it.src === "jira" && it.key ? () => issueFor(name, it) : () => feedAsk(name, it, "new")},
     why: () => whyBtn(it.kind, it.id, it.key + " " + it.title), attn: [it.kind, it.id, it.key + " " + it.title, name]};
@@ -419,7 +453,7 @@ function radarObj(e) {
   return null;
 }
 // each with its place on the strip (at: the time of its last event; old: past the strip's end, RAD-10)
-const radarList = name => ((LAST && LAST.radar && LAST.radar[name]) || []).map(e => { const o = radarObj(e); return o && {...o, at: e.at, old: !!e.old, again: o.again || !!e.again, back: e.back || null, action: e.action, sid: e.sid || null, until: e.until || null}; }).filter(Boolean);
+const radarList = name => ((LAST && LAST.radar && LAST.radar[name]) || []).map(e => { const o = radarObj(e); return o && {...o, at: e.at, old: !!e.old, again: o.again || !!e.again, back: e.back || null, action: e.action, sid: e.sid || null, until: e.until || null, wait: e.wait || null}; }).filter(Boolean);
 const radarTop = () => radarList("top"), radarSeen = () => radarList("seen");
 // the one place the page places items on the top itself: Settings shows a list's draft, which the server does not know;
 // the draft's items take the place of the list's (and the mail it lists)
@@ -463,8 +497,9 @@ function rsWhyLine(o) {  // RAD-11g: what the row wants and why, in words, on to
   const by = o.inWork && rsSession(o), next = by && typeof RECAPS !== "undefined" && (RECAPS.get(by.entry.id) || {}).next;
   // #87: one its session works on, here all the same, says why: news the session has not taken in, or it is snoozed
   const bs = !o.inWork && !o.faded && o.back && rsSession(o), back = bs && t("rsBack_" + o.back, rsSesName(bs));
-  const text = o.inWork ? (by ? t("rsWhy_workBy", rsSesName(by)) : t("rsWhy_work")) : o.inOthers && o.aside ? o.aside : o.faded === "later" ? t("rsWhy_later", new Date(o.until * 1000).toLocaleString(LANG, {weekday: "short", hour: "2-digit", minute: "2-digit"})) : o.faded === "dropped" ? "✦ " + t("rsWhy_dropped", (o.checked && o.checked.why) || "") : o.faded ? t(o.faded === "seen" ? "rsWhy_seen" : "rsWhy_done") : said ? "✦ " + said : t(why);
-  return el("div", {class: "cm-head rs-why a-" + a}, el("div", {class: "rs-why-act"}, icon(rowIcon(o)), " " + t(o.decide ? "rsAct_build_decide" : "rsAct_" + a) + (o.inWork ? " · " + t("rsWorkTail") : "")),
+  const wfor = o.inWork && o.waitOn && by && (o.wait.who ? t("rsWhy_waitFor", o.wait.who, rsSesName(by)) : t(o.waitOn === "person" ? "rsWhy_waitPerson" : "rsWhy_waitBuild", rsSesName(by)));
+  const text = o.inWork ? wfor || (by ? t("rsWhy_workBy", rsSesName(by)) : t("rsWhy_work")) : o.inOthers && o.aside ? o.aside : o.faded === "later" ? t("rsWhy_later", new Date(o.until * 1000).toLocaleString(LANG, {weekday: "short", hour: "2-digit", minute: "2-digit"})) : o.faded === "dropped" ? "✦ " + t("rsWhy_dropped", (o.checked && o.checked.why) || "") : o.faded ? t(o.faded === "seen" ? "rsWhy_seen" : "rsWhy_done") : said ? "✦ " + said : t(why);
+  return el("div", {class: "cm-head rs-why a-" + a}, el("div", {class: "rs-why-act"}, icon(rowIcon(o)), " " + t(o.decide ? "rsAct_build_decide" : "rsAct_" + a) + (o.inWork ? " · " + t(rsTailOf(o)) : "")),
     el("div", {text, title: said ? t("rsChecked") : null}), next ? el("div", {class: "rs-why-next"}, recapMark("rcNext"), next) : null,
     back ? el("div", {class: "rs-why-next rs-back", text: back}) : null);
 }
@@ -507,6 +542,9 @@ const rsAgeTip = o => o.kind === "cal" || !o.at ? null
 const rsKey = o => o.kind === "pr" || o.kind === "review" ? "#" + o.key.split("#").pop() : o.key;  // a pull request by its number: its repository is in the line below
 // RAD-7 "In work": the live session that works on the row's object
 const rsSession = o => o.sid && LAST ? (LAST.live || []).find(s => s.entry.id === o.sid) || null : null;
+// REC-7a: whom its idle session waits for, by its recap: "person", "build", or "" (it works, or it is not said)
+const rsWaitOn = o => { const s = rsSession(o); return o.wait && !(s && s.status === "busy") && ["person", "build"].includes(o.wait.on) ? o.wait.on : ""; };
+const rsTailOf = o => o.waitOn === "person" ? "rsPeopleTail" : o.waitOn === "build" ? "rsBuildTail" : "rsWorkTail";
 const rsSesName = s => s.name || s.entry.title || s.entry.id.slice(0, 8);
 // RAD-11g: what can be done with a row, in words: open it; Claude (its sessions, a new one); why it is here, seen
 function rsMenu(o, row) {
@@ -517,12 +555,20 @@ function rsMenu(o, row) {
   const open = () => { window.open(o.url, "_blank"); o.seen && o.seen(); };
   const g = rsTarget(o), guess = g.act === "guess" ? [g.s] : [];
   const mine = s => s.sid === o.sid ? 0 : 1;  // the session the row is in work with comes first
-  const ses = o.faded ? [] : [...guess, ...(c.sessions || []).filter(s => !guess.some(x => x.sid === s.sid)).sort((a, b) => mine(a) - mine(b))].slice(0, 3);
+  const all = o.faded ? [] : [...guess, ...(c.sessions || []).filter(s => !guess.some(x => x.sid === s.sid)).sort((a, b) => mine(a) - mine(b))];
+  // RAD-11g: with a live session on it, the closed ones that worked on it before fold under "Earlier sessions (N)"
+  const lives = all.some(s => s.live), ses = (lives ? all.filter(s => s.live) : all).slice(0, 3), earlier = lives ? all.filter(s => !s.live).slice(0, 5) : [];
   // the row's who and why, one fact a line (its parts were joined with ·); news marked; "waits for me" is said above
   const facts = [...new Set([o.key !== rsKey(o) ? o.key : "", ...String(o.sub || "").split(" · ")].map(x => x.trim()).filter(Boolean))]
     .filter(x => x !== t("cat_me"));
+  // #355: a closed session's line ends with when it last worked, outside its cut name: sessions named after one PR differ
+  const last = s => !s.live && tsSec(s.last_ts) ? tsSec(s.last_ts) : 0;
+  // #374: a PR with many failed builds: three "Fix" items, the rest folded
+  const fixes = c.fixes || [], fixRow = ([label, go]) => el("button", {class: "cm-item", onclick: ev => { ev.stopPropagation(); closeChipMenu(true); go(); }}, label);
   const sesRow = s => el("div", {class: "cm-ses"},
-    el("button", {class: "cm-item", onclick: ev => { ev.stopPropagation(); closeChipMenu(true); openSession(s); }}, (s.live ? "→ " : "↻ ") + name(s)),
+    el("button", {class: "cm-item", title: last(s) ? name(s) + "\n" + new Date(last(s) * 1000).toLocaleString(LANG, {dateStyle: "medium", timeStyle: "short"}) : null,
+      onclick: ev => { ev.stopPropagation(); closeChipMenu(true); openSession(s); }},
+      el("span", {class: "cm-sn", text: (s.live ? "→ " : "↻ ") + name(s)}), last(s) ? el("span", {class: "cm-sa", text: rsAge({at: last(s)}, Date.now() / 1000)}) : null),
     c.ask ? el("button", {class: "cm-pick", onclick: ev => { ev.stopPropagation(); closeChipMenu(true); rsHand(o, s, ctx); }},
       t("rsHand"), handTo(g, s) ? el("span", {class: "cm-key", text: " " + t("cmdClick", CMD)}) : null) : null);
   chipMenu(row, [rsWhyLine(o), el("div", {class: "cm-head rs-what"}, el("div", {class: "rs-what-t", text: o.title || ""}),
@@ -534,8 +580,12 @@ function rsMenu(o, row) {
     g.act === "guess" ? t("rsGuessWhy", g.via.title || "", name(g.s)) : null,
     o.decide ? [t(o.decide.it.decision.kind === "input" ? "rsProceed" : "rsApprove"), () => approveMenu(o, row)] : null, o.fix ? [t("fixIt"), o.fix] : null,
     c.join ? [t("calJoin"), () => window.open(c.join, "_blank")] : null, c.web ? [t("calOutlook"), () => window.open(c.web, "_blank")] : null,
-    o.url && c.open ? [t(c.open), open] : null, ...(c.fixes || []), ...(c.links || []).map(([label, url]) => [label, () => window.open(url, "_blank")]), "-",
+    o.url && c.open ? [t(c.open), open] : null, ...fixes.slice(0, 3),
+    fixes.length > 3 ? el("button", {class: "cm-item cm-earlier", onclick: ev => { ev.stopPropagation(); ev.currentTarget.replaceWith(...fixes.slice(3).map(fixRow)); placeChipMenu(); }},
+      t("rsMoreFixes", fixes.length - 3)) : null, ...(c.links || []).map(([label, url]) => [label, () => window.open(url, "_blank")]), "-",
     ...ses.map(sesRow),
+    earlier.length ? el("button", {class: "cm-item cm-earlier", onclick: ev => { ev.stopPropagation(); ev.currentTarget.replaceWith(...earlier.map(sesRow)); }},
+      t("rsEarlier", earlier.length)) : null,
     !o.faded && c.fresh ? [rsNewOk(o) ? el("span", {class: "cm-k"}, t("rsNewSession"), el("span", {class: "cm-key", text: t("cmdClick", ALT)})) : t("rsNewSession"),
       () => c.fresh(ctx)] : null, "-",
     o.faded ? null : menuRow(t("cmSnooze"), [[t("cmSnooze1h"), () => putOff(o, "1h")], [t("cmSnooze3h"), () => putOff(o, "3h")], [t("cmSnoozeTomorrow"), () => putOff(o, "tomorrow")]]),
@@ -802,6 +852,7 @@ function renderInbox() {
   const unread = !sources || sources.some(s => !s.ts);
   const loadingRows = !q && radar && (radar.top || []).some(r => !r.old && !radarObj(r));
   const inactive = sources && !sources.length && !CFGPROB.length;
+  setPanelCount("radar", needs.length);
   $("nNeeds").textContent = !needs.length && (inactive || unread || failed || loadingRows) ? "" : needs.length;
   // #87: what waits long is not in the count, but beside it: "+N", a click opens that tail
   if (olds.length && !inactive) $("nNeeds").append(el("button", {class: "n-long", text: "+" + olds.length, title: t("rsLongN", olds.length), onclick: ev => { ev.stopPropagation(); openLong(); }}));
@@ -837,8 +888,11 @@ function renderInbox() {
   const seen = allDismissed().filter(o => hit(o) && !fadedIds.has(o.did)).map(o => ({...o, faded: "seen"}));
   const later = radarList("later").map(o => ({...o, faded: "later"})).filter(hit);
   const others = radarList("others").map(o => ({...o, inOthers: true})).filter(hit);  // RAD-12: reviews someone else is on
-  const work = radarList("work").map(o => ({...o, inWork: true})).filter(hit);  // REC-7: a live session works on it, waits for others
-  const tails = [["work", t("rsWorkTail"), work], ["others", t("rsOthersTail"), others], ["later", t("rsLaterTail"), later], ["long", t("rsLong"), olds], ["dropped", t("rsDropped"), dropped], ["seen", t("rsSeenTail"), seen]].filter(([, , xs]) => xs.length);
+  // REC-7a: a live session has it: working (or nothing pending) is "In work"; idle and waiting for a person, or for a
+  // build, tests, a deploy, it waits apart, so "in work" never stands for "waits for someone"
+  const inWork = radarList("work").map(o => ({...o, inWork: true, waitOn: rsWaitOn(o)})).filter(hit);
+  const work = inWork.filter(o => !o.waitOn), people = inWork.filter(o => o.waitOn === "person"), builds = inWork.filter(o => o.waitOn === "build");
+  const tails = [["work", t("rsWorkTail"), work], ["people", t("rsPeopleTail"), people], ["build", t("rsBuildTail"), builds], ["others", t("rsOthersTail"), others], ["later", t("rsLaterTail"), later], ["long", t("rsLong"), olds], ["dropped", t("rsDropped"), dropped], ["seen", t("rsSeenTail"), seen]].filter(([, , xs]) => xs.length);
   SEARCH.inbox = needs.length + (q ? tails.reduce((n, [, , xs]) => n + xs.length, 0) : 0);
   $("rsTails").replaceChildren(...tails.map(([k, l, xs]) => rsTail(k, l, xs, q && xs.some(o => how(o) > 1))));
   const errs = [CFGPROB.length && t("cfgProblems", CFGPROB.map(p => (p.path ? p.path + ": " : "") + p.problem).join("; ")),
@@ -857,9 +911,7 @@ function renderInbox() {
   refocus(); keepMenu();
 }
 
-// REC-3, REC-4: the sessions feed, its own pane under the Radar: one entry per session, its newest recap (when, which
-// session, its task, what was done, what is next), newest on top; "+N" opens its earlier steps. A click goes to the
-// session (a closed one is resumed), as a click on its card does (CARD-14)
+// REC-3, REC-4: open history in place. Navigation and resume are separate actions.
 const RC_OPEN = new Set();
 const RC_DAYS = new Set();  // what was opened or folded by hand in an entry's steps: "<sid>|<the day's start>" and "…|more"
 const RC_FEW = 8;
@@ -884,37 +936,97 @@ function recapSteps(x, hm, now, redraw) {
       open && !few && !i && rest > 0 ? fold(key + "|more", all, (all ? "−" : "+") + rest) : null].filter(Boolean);
   }));
 }
+let RC_UNREAD = false, RC_READ = null;
+try {
+  const saved = localStorage.getItem("mc.rcRead");
+  if (saved) RC_READ = new Map(JSON.parse(saved));
+} catch (_) {}
+// REC-10: keep only session identifiers and change timestamps in this browser.
+const recapStamp = x => x.changed || x.at;
+function readRecaps(items, all) {
+  const ids = new Set(all.map(x => x.sid));
+  if (!RC_READ) RC_READ = new Map();
+  for (const sid of RC_READ.keys()) if (!ids.has(sid)) RC_READ.delete(sid);
+  for (const x of items) RC_READ.set(x.sid, recapStamp(x));
+  try { localStorage.setItem("mc.rcRead", JSON.stringify([...RC_READ])); } catch (_) {}
+}
+addEventListener("storage", e => {
+  if (e.key !== "mc.rcRead" || !e.newValue) return;
+  try { RC_READ = new Map(JSON.parse(e.newValue)); } catch (_) { return; }
+  $("lRecaps").dataset.sig = "";
+});
 function renderRecaps(all, live) {
-  const box = $("lRecaps"), w = qWords();
-  const byId = new Map(live.map(s => [s.entry.id, s])), now = Date.now() / 1000;
-  // REC-1: a search narrows the feed as it narrows the cards: a live session's recap when its card is found, a closed
-  // one's when its words are
+  const box = $("lRecaps"), w = qWords(), now = Date.now() / 1000;
+  const byId = new Map(live.map(s => [s.entry.id, s]));
+  if (!RC_READ) readRecaps(all, all);
+  const unread = x => (RC_READ.get(x.sid) || 0) < recapStamp(x);
+  const count = all.filter(unread).length;
   const said = x => qHit([x.name, x.task, x.done, x.next, ...(x.earlier || []).map(y => y.done)].join(" "));
-  const items = w.length ? all.filter(x => { const s = byId.get(x.sid); return (s && sessHit(s)) || said(x); }) : all;
-  // REC-8: the recap of the terminal's current tab's session is marked as its card is (CARD-30's tab)
-  const front = (live.find(s => s.tty && s.tty === FRONT.tty) || {entry: {}}).entry.id, mark = FRONT.front ? " front" : " front bg";
-  const sig = LANG + w.join(" ") + JSON.stringify(items.map(x => [x.sid, x.at, x.live, RC_OPEN.has(x.sid)])) + Math.floor(Date.now() / 60000) + "|" + front + mark;
-  const redraw = () => { box.dataset.sig = ""; renderRecaps(all, live); };
-  if (box.dataset.sig === sig) return;  // drawn again only when it changed: a node taken out under a press loses the click
+  const matches = w.length ? all.filter(x => (byId.has(x.sid) && sessHit(byId.get(x.sid))) || said(x)) : all;
+  // Keep the row being read in place until the reader folds it.
+  const items = matches.filter(x => !RC_UNREAD || unread(x) || RC_OPEN.has(x.sid))
+    .sort((a, b) => recapStamp(b) - recapStamp(a));
+  const front = live.find(s => s.tty && s.tty === FRONT.tty)?.entry.id, mark = FRONT.front ? " front" : " front bg";
+  const active = x => {
+    const s = byId.get(x.sid);
+    return !!s && s.lane !== "busy" && !s.label?.snoozed &&
+      Math.max(tsSec(s.entry.last_text_ts) || 0, tsSec(s.entry.last_prompt_ts) || 0) <= x.at + 1;
+  };
+  const sig = JSON.stringify([LANG, w, count, RC_UNREAD, all.length, front, mark, Math.floor(now / 60),
+    items.map(x => [x.sid, x.at, x.live, byId.get(x.sid)?.name, unread(x), active(x), RC_OPEN.has(x.sid)])]);
+  if (box.dataset.sig === sig) return;
   box.dataset.sig = sig;
-  const empty = !all.length;  // no recaps at all: their pane takes no room (PANE-6: the handles around it go too)
-  if (document.documentElement.classList.contains("rc-empty") !== empty) { document.documentElement.classList.toggle("rc-empty", empty); applyLayout(); }
+  const redraw = () => { box.dataset.sig = ""; renderRecaps(all, live); };
+  const empty = !all.length;
+  setPanelCount("recaps", count);
   $("nRecaps").textContent = items.length;
-  if (!items.length) return box.replaceChildren(...(all.length ? [el("div", {class: "empty", text: t("nothingFound")})] : []));
+  $("rcRead").disabled = !count;
+  $("rcRead").onclick = () => { readRecaps(all, all); RC_OPEN.clear(); redraw(); };
+  for (const id of ["rcAll", "rcUnread"]) {
+    const only = id === "rcUnread";
+    $(id).setAttribute("aria-pressed", String(only === RC_UNREAD));
+    $(id).onclick = () => { RC_UNREAD = only; RC_OPEN.clear(); redraw(); };
+  }
+  if (!items.length) return box.replaceChildren(el("div", {class: "empty", text: t(empty ? "rcEmpty" : matches.length ? "rcCaught" : "nothingFound")}));
   const hm = at => new Date(at * 1000).toLocaleTimeString(LANG, {hour: "2-digit", minute: "2-digit"});
-  const line = (k, v) => v ? el("div", {class: "rc-l " + k, title: t(k) + " " + v}, recapMark(k), v) : null;
-  const refocus = holdFocus();  // RAD-11h
+  const refocus = holdFocus();
   box.replaceChildren(...items.map(x => {
-    const s = byId.get(x.sid), color = s && s.entry.color ? COLORS[s.entry.color] || "var(--line)" : "var(--line)", open = RC_OPEN.has(x.sid);
-    const go = ev => { if (ev.target.closest("a, button") || String(getSelection())) return; s ? goTo(s) : openSession({sid: x.sid, live: false, name: x.name}); };
-    // #95: it opens here (its lines whole, its earlier steps); a click elsewhere on it still goes to the session
-    const n = (x.earlier || []).length;
-    const more = el("button", {class: "icon rc-more", text: (open ? "−" : "+") + (n || ""), title: t(n ? "rcMoreTip" : "rcOpenTip"),
-      onclick: ev => { ev.stopPropagation(); if (open) RC_OPEN.delete(x.sid); else RC_OPEN.add(x.sid); renderRecaps(all, live); }});
-    return el("div", {class: "rc-item" + (open ? " open" : "") + (x.live ? "" : " gone") + (x.sid === front ? mark : ""), "data-sid": x.sid, "data-mk": "rc:" + x.sid, style: "border-left-color:" + color, onclick: go},
-      el("div", {class: "rc-top"}, el("span", {class: "rc-name", text: (s && s.name) || x.name || x.sid.slice(0, 8)}), more, el("span", {class: "rc-age", text: ago(now - x.at)})),
-      line("rcTask", x.task), line("rcDone", x.done), line("rcNext", x.next),
+    const s = byId.get(x.sid), open = RC_OPEN.has(x.sid), n = x.earlier?.length || 0;
+    const name = s?.name || x.name || x.sid.slice(0, 8), title = x.task?.trim() || name;
+    const next = x.waits !== "none" && x.next && x.next !== x.done && x.next !== title && active(x) ? x.next : "";
+    const ask = next && x.waits === "user";
+    const toggle = () => {
+      if (open) RC_OPEN.delete(x.sid);
+      else { RC_OPEN.add(x.sid); readRecaps([x], all); }
+      redraw();
+      if (open && RC_UNREAD && !unread(x)) $("rcUnread").focus({preventScroll: true});
+    };
+    const go = () => {
+      if (s) goTo(s);
+      else openSession({sid: x.sid, live: false, name: x.name});
+    };
+    const more = el("button", {class: "rc-more", "aria-expanded": String(open), onclick: toggle, title: title},
+      el("span", {class: "rc-top"}, el("span", {class: "chev" + (open ? " down" : "")}),
+        el("span", {class: "rc-name rcTask", text: title}), el("span", {class: "rc-age", text: ago(now - recapStamp(x))})),
+      x.done && x.done !== title ? el("span", {class: "rc-l rcDone", text: x.done}) : null,
+      next ? el("span", {class: "rc-l rcNext" + (ask ? " rc-ask" : ""), text: (ask ? "" : "→ ") + next}) : null);
+    return el("div", {class: "rc-item" + (open ? " open" : "") + (x.live ? "" : " gone") + (x.sid === front ? mark : ""),
+      "data-sid": x.sid, "data-mk": "rc:" + x.sid, "data-unread": String(unread(x))},
+      more, open ? el("div", {class: "rc-actions"}, el("span", {text: name, title: name}),
+        el("button", {text: t(s ? "goTo" : "resume"), onclick: go})) : null,
+      open && n ? el("div", {class: "rc-history", text: t("rcHistory", n)}) : null,
       open && n ? recapSteps(x, hm, now, redraw) : null);
   }));
   refocus();
+}
+
+// Mirror the hovered or focused session across the two lists without moving either scroll position.
+for (const [from, to] of [["lSess", "lRecaps"], ["lRecaps", "lSess"]]) {
+  const highlight = e => {
+    const row = e.target.closest("[data-sid]");
+    if (!row || row.contains(e.relatedTarget)) return;
+    const other = $(to).querySelector('[data-sid="' + CSS.escape(row.dataset.sid) + '"]');
+    other?.classList.toggle("rc-peer", e.type === "mouseover" || e.type === "focusin");
+  };
+  for (const event of ["mouseover", "mouseout", "focusin", "focusout"]) $(from).addEventListener(event, highlight);
 }

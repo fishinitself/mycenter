@@ -2,19 +2,20 @@
 lines: the task, what was done, what is next. A session is recapped when its turn has ended and it has said something
 new since its last recap, at most once in GAP seconds; the model reads its task (the first prompt), the tail of its
 conversation and its last recap. Several sessions go in one call, in the background. Each recap is an entry of the
-feed, newest on top; the feed keeps FEED_DAYS.
+feed, newest on top; the feed keeps FEED_DAYS, at most FEED_MAX entries (REC-3a).
 
 Config "radar": {"recaps": true, "model": "haiku"}; kept in <data>/recaps.json: {"last": {sid: recap}, "feed": [entry]}."""
 import functools, json, os, re, threading, time
 
 from mycenter import agents
 from mycenter.agents import textgate
+from mycenter.rules.attention import epoch
 from mycenter.services import modelgate
 from mycenter.sessions import tails
 from mycenter.settings import config, i18n
 
 PATH = os.path.join(config.DATA, "recaps.json")
-TIMEOUT, BATCH, GAP, TAIL, KEEP, FEED_DAYS, FEED_MAX = 180, 4, 300, 6000, 14 * 86400, 7, 300
+TIMEOUT, BATCH, GAP, TAIL, KEEP, FEED_DAYS, FEED_MAX = 180, 4, 300, 6000, 14 * 86400, 7, 1000
 _lock = threading.Lock()
 _cache: dict = {}    # sid -> its last recap {"sig", "task", "done", "next", "at"}
 _feed: list = []     # the feed, oldest first: {"sid", "name", "task", "done", "next", "at"[, "since"]}
@@ -68,7 +69,7 @@ def due(sid, sig, busy, now=None, cache=None):
     c = (cache if cache is not None else _cache).get(sid)
     if busy:
         return False
-    if c is None or "waits" not in c:  # a recap from before REC-6: once more
+    if c is None or "waits" not in c or (c.get("waits") == "other" and "on" not in c):  # from before REC-6 or REC-6a: once more
         return True
     return c.get("sig") != sig and (c.get("waits") == "user" or now - (c.get("at") or 0) >= GAP)
 
@@ -91,7 +92,9 @@ def note(live, index):
                 path = ag.transcript(s, index)
                 if path:
                     name = s.get("name") or e.get("title") or e.get("ai_title") or ""
-                    _pending[sid] = {"sig": sig, "path": path, "first": e.get("first_prompt") or "", "name": name, "agent": ag.name}
+                    _pending[sid] = {"sig": sig, "path": path, "first": e.get("first_prompt") or "",
+                                     "name": name, "agent": ag.name,
+                                     "prompt_ts": e.get("last_prompt_ts")}
                     woke = True
     if woke:
         _wake.set()
@@ -107,13 +110,22 @@ def prompt(batch, lang):
         first = re.sub(r"\s+", " ", a["first"])[:600]
         parts.append(f"=== Session {i}\nIts first prompt: {first}\n{was}The end of its conversation:\n{a['text']}")
     return ("Below are coding sessions of a person, the user, with an AI assistant. For each, write a recap in three short "
-            f"lines, in {lang}: \"task\" — what the session works on (a few words, name the issue or PR if there is one); "
+            f"lines, in {lang}: \"task\" — the current subject (include an issue or PR only when relevant). "
+            "Keep the subject across choices and confirmations. Replace it when the user changes topics. "
+            "Never use attachment headers or a short answer as the subject. "
             "\"done\" — what the session did since its last recap (lately, when it has none), work it is still at too, "
-            "as begun, not as done; when nothing at all was done since, the last recap's done, word for word; \"next\" — what is left, or what the session waits for from the user. Each line "
+            "as begun, not as done; when nothing at all was done since, the last recap's done, word for word; \"next\" — a concrete pending step or question, empty when nothing is pending. Each line "
             "at most 15 words, plain words, no lists. And \"waits\": whom the session waits for now — \"user\" when it asks the "
             "user something or waits for their decision, answer or OK; \"other\" when it waits for something else (tests, a "
-            "build, a reviewer or another person, an agent, a release); \"none\" when its work is done and nothing is pending.\n"
-            'Answer with JSON only: {"items": [{"id": 1, "task": "...", "done": "...", "next": "...", "waits": "user"}]}\n\n' + "\n\n".join(parts))
+            "build, a reviewer or another person, an agent, a release); \"none\" when its work is done and nothing is pending. "
+            "An offer the user may take or leave (\"if you want X now, say so\") is not waiting for the user: then it waits "
+            "for whom its work waits for (\"other\"), or for nothing (\"none\"). The work described in issues the session "
+            "created, or left for later, is not pending: not \"next\", and not waiting for the user. "
+            "With \"other\", also \"on\": \"person\" when it waits for people (an author, a reviewer, a colleague), \"build\" "
+            "when for something that runs (a build, tests, CI, a deploy, a release, an agent); and \"who\": whom or what, at "
+            "most 4 words, as the conversation names them (\"pgorbachev\", \"CI's integration suite\").\n"
+            'Answer with JSON only: {"items": [{"id": 1, "task": "...", "done": "...", "next": "...", "waits": "other", '
+            '"on": "person", "who": "..."}]}\n\n' + "\n\n".join(parts))
 
 
 def run_once(ask=None):
@@ -143,6 +155,10 @@ def _add(entry):
     if i is not None and _same(_feed[i], entry):
         was = _feed.pop(i)
         entry["since"] = was.get("since") or was.get("at")
+        # A refreshed timestamp alone must not light the unread badge again.
+        if (entry.get("waits"), entry.get("task")) == (was.get("waits"), was.get("task")) and (
+                entry.get("waits") == "none" or entry.get("next") == was.get("next")):
+            entry["changed"] = was.get("changed") or was.get("at")
     _feed.append(entry)
 
 
@@ -178,7 +194,10 @@ def _recap(todo, model, ask=None, purpose="recaps"):
                 continue
             r = {k: x[k].strip()[:200] for k in ("task", "done", "next")}
             r["waits"] = x.get("waits") if x.get("waits") in ("user", "other", "none") else ""  # REC-6
-            _cache[sid] = {"sig": a["sig"], "at": now, **r}
+            if r["waits"] == "other":  # REC-6a: a person or something that runs, and which
+                r["on"] = x.get("on") if x.get("on") in ("person", "build") else ""
+                r["who"] = re.sub(r"\s+", " ", x["who"]).strip()[:40] if isinstance(x.get("who"), str) else ""
+            _cache[sid] = {"sig": a["sig"], "at": now, "prompt_ts": a.get("prompt_ts"), **r}
             _add({"sid": sid, "name": a.get("name") or "", "at": now, **r})
             n += 1
         _state["error"] = ""
@@ -243,6 +262,35 @@ def in_work(sid, since=None):
         c = _cache.get(sid)
         return (bool(c) and c.get("waits") in ("user", "other", "none") and sid in _live_sig
                 and (since is None or (c.get("at") or 0) >= since))
+
+
+def waiting(sid):
+    """REC-6a: whom the live session waits for when it waits for someone else: {"on": "person" | "build" | "", "who"}."""
+    with _lock:
+        c = _cache.get(sid)
+        return {"on": c.get("on") or "", "who": c.get("who") or ""} if c and c.get("waits") == "other" and sid in _live_sig else None
+
+
+def current_recaps(live):
+    """CARD-38: keep the last topic until the next regular recap. Only the result expires each turn."""
+    if not settings()[0]:
+        return {}
+    out = {}
+    with _lock:
+        for s in live:
+            e = s["entry"]
+            c = _cache.get(e["id"])
+            if not c:
+                continue
+            current = c.get("sig") == sig_of(e)
+            if c.get("prompt_ts"):
+                current = current and c["prompt_ts"] == e.get("last_prompt_ts")
+            elif current:
+                prompt, reply = epoch(e.get("last_prompt_ts")), epoch(e.get("last_text_ts"))
+                if prompt and reply and prompt > reply:
+                    current = False
+            out[e["id"]] = {"task": c.get("task", ""), "done": c.get("done", "") if current else ""}
+    return out
 
 
 def recap_at(sid):

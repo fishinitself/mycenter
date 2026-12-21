@@ -1,4 +1,4 @@
-"""MCP-1..MCP-5: what the sessions ask the board through the plugin's tool server (mcp/board.py), and what they tell
+"""MCP-1..MCP-9: what the sessions ask the board through the plugin's tool server (mcp/board.py), and what they tell
 it. The tool server is a thin client: it sends its parent processes and the call here, and the answer is decided here,
 from the same state the cards show, so a fix reaches the sessions already running."""
 from .. import agents
@@ -6,7 +6,7 @@ import json
 import re, time
 
 from mycenter.board import radar, sessionops, views
-from mycenter.sessions import actions
+from mycenter.sessions import actions, focus
 
 KEY = re.compile(r"[A-Z][A-Z0-9]+-\d+")
 STATES = {"working": "working", "permission": "waits for the user's permission", "question": "waits for the user's answer",
@@ -138,6 +138,12 @@ def call(tool, b):
     st = views.state()
     live, now = st["live"], time.time()
     me = caller(b.get("pids"), live, b.get("session"))
+    if tool == "set_focus":  # MCP-9
+        if not me or (b.get("session") and me["entry"]["id"] != b["session"]):
+            return {"text": "No matching live session. Focus unchanged."}
+        if not focus.set_goal(me["entry"], args.get("focus")):
+            return {"text": "Use a short goal of 1 to 60 characters. Focus unchanged."}
+        return {"text": "Focus updated for this session."}
     if tool == "go_to_session":  # MCP-4
         want = str(args.get("session") or "").strip()
         s = next((x for x in live if x.get("entry", {}).get("id") == want), None)

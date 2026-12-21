@@ -175,6 +175,10 @@ def my_pr(pr, me):
         if approved:
             reasons["review"].append({"code": "approved", "who": approved})
     cat = next((k for k in PR_ORDER if reasons[k]), "review")
+    if cat == "me":  # PR-10: what comes after my part (checks, the reviewers' approval) is marked "then"
+        for k in PR_ORDER[1:]:
+            for r in reasons[k]:
+                r["then"] = True
     return cat, [r for k in PR_ORDER for r in reasons[k]]
 
 
@@ -191,6 +195,8 @@ def review(pr, me, bots=()):
         reasons.append({"code": "approval_stale"})
     elif mine and mine["state"] == "changes":
         reasons.append({"code": "you_changes_pushed" if not mine["at_head"] else "you_changes"})
+    elif me in (pr.get("commented") or []) or pr.get("i_said"):  # PR-9: I wrote in it, with no review: not "not looked"
+        reasons.append({"code": "you_commented"})
     else:
         reasons.append({"code": "not_looked"})
     others_ok = [r["name"] for r in pr["reviewers"] if r["login"] != me and r["state"] == "approved"]

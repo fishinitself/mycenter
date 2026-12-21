@@ -12,7 +12,7 @@ function zoomView(d) {
   if (MOSAIC.includes(VIEW)) {
     const v = MOSAIC[Math.max(0, Math.min(MOSAIC.length - 1, MOSAIC.indexOf(VIEW) + d))];
     if (v !== VIEW) setView(v);
-  } else if (VIEW === "list") {
+  } else if (["list", "board"].includes(VIEW)) {
     const s = LIST_SIZES[Math.max(0, Math.min(LIST_SIZES.length - 1, LIST_SIZES.indexOf(LIST_SIZE) + d))];
     if (s === LIST_SIZE) return;
     LIST_SIZE = s;
@@ -28,7 +28,15 @@ function pickView(v) {
   setView(v);
 }
 function setView(v) {
-  VIEW = v; cardResize(); FIT.sig = "";
+  if (v !== "board") BOARD_FILTER = "";
+  if (VIEW === "fit" && v !== "fit") {  // release inline dimensions before the next view lays out its rows
+    const box = $("lSess");
+    box.style.removeProperty("--card-h");
+    box.style.removeProperty("--fit-cols");
+    delete box.dataset.fit;
+    FIT.sig = "";
+  }
+  VIEW = v; cardResize();
   if (v === "big") delete document.documentElement.dataset.view; else document.documentElement.dataset.view = v;
   try { localStorage.setItem("mc.view", v); if (MOSAIC.includes(v)) localStorage.setItem("mc.mosaic", v); } catch (_) {}
   // drawn again from the state already here, in the same frame: no request to the server
@@ -39,7 +47,7 @@ function setView(v) {
 const FIT = {sig: "", minW: 250, gap: 10, ratio: 1.8, head: 58, sum: 74, you: 94, now: 114};
 function fitCards() {
   const box = $("lSess");
-  if (VIEW !== "fit") { if (FIT.sig) { FIT.sig = ""; box.style.removeProperty("--card-h"); box.style.removeProperty("--fit-cols"); delete box.dataset.fit; } return; }
+  if (VIEW !== "fit") return;
   const n = box.querySelectorAll(":scope > .card").length, W = box.clientWidth;
   const H = innerHeight - box.getBoundingClientRect().top - scrollY - 16 - 8;  // the grid's own padding, a little air at the bottom
   const sig = [n, W, H].join("|");
@@ -57,7 +65,7 @@ function fitCards() {
   box.dataset.fit = h < FIT.sum ? "head" : h < FIT.you ? "sum" : h < FIT.now ? "you" : "all";
 }
 addEventListener("resize", () => fitCards());
-if (window.ResizeObserver) new ResizeObserver(() => fitCards()).observe(document.querySelector(".colmain"));
+if (window.ResizeObserver) new ResizeObserver(() => { fitCards(); slFit($("lSess")); }).observe(document.querySelector(".colmain"));
 // the width of the Radar column, set by dragging the handle between the columns; kept in this browser, double-click resets
 const IBW_MIN = 260;
 function setIbw(px) {
@@ -72,35 +80,110 @@ function ibwClamp(px) {  // between a usable minimum and half of the columns' wi
 (function ibwLoad() {  // an older board's one width of the right column: the default width of a stack beside the sessions
   try { const w = +localStorage.getItem("mc.ibw"); if (w) document.documentElement.style.setProperty("--ibw", ibwClamp(w) + "px"); } catch (_) {}
 })();
-// PANE-1: four panes, each shown or hidden from the Panes menu, one at least shown; the browser keeps the choice (the
-// hidden ones in mc.panes); the backslash key hides all but Sessions or brings them back
-const PANES = ["sessions", "turn", "radar", "recaps"], RIGHT = ["turn", "radar", "recaps"];
+// PANE-14: toolbar order follows the initial columns, independent of later layout changes.
+const panels = new Map([...document.querySelectorAll("main [data-panel]")].map(node => [node.dataset.panel, node]));
+const panelHome = id => panels.get(id).dataset.home || "right";
+const LAYOUT0 = ["left", "center", "right"].map(place => [...panels.keys()].filter(id => panelHome(id) === place)).filter(col => col.length);
+const PANES = LAYOUT0.flat(), sides = PANES.filter(id => id !== "sessions");
+const defaultsOff = PANES.filter(id => !panels.get(id).hasAttribute("data-visible"));
+const panelLabel = p => t(panels.get(p).dataset.label);
 function panesOff() { return (document.documentElement.dataset.off || "").split(" ").filter(Boolean); }
+function restorePanels() {
+  let off = defaultsOff;
+  try {
+    const saved = JSON.parse(localStorage.getItem("mc.panes"));
+    const known = JSON.parse(localStorage.getItem("mc.panelIds")) || ["turn", "radar", "recaps"];
+    if (Array.isArray(saved) && Array.isArray(known)) off = PANES.filter(p =>
+      saved.includes(p) || (!known.includes(p) && defaultsOff.includes(p)));
+    else if (localStorage.getItem("mc.side") === "off") off = sides;
+    else if (localStorage.getItem("mc.layout")) off = defaultsOff.filter(p => !known.includes(p));
+    // A formerly open drawer becomes visible at its saved position.
+    const open = localStorage.getItem("mc.drawer") ?? (localStorage.getItem("mc.rcDrawer") === "1" ? "recaps" : "");
+    if (sides.includes(open)) off = off.filter(p => p !== open);
+    if (off.length === PANES.length) off = defaultsOff;
+  } catch (_) {}
+  reflectPanes(off);
+}
+function reflectPanes(off) {
+  const root = document.documentElement;
+  if (off.length) root.dataset.off = off.join(" "); else delete root.dataset.off;
+  if (sides.every(p => off.includes(p))) root.dataset.side = "off"; else delete root.dataset.side;
+}
 function setPanes(off) {
   off = PANES.filter(p => off.includes(p));
   if (off.length === PANES.length) return false;
-  const root = document.documentElement;
-  if (off.length) root.dataset.off = off.join(" "); else delete root.dataset.off;
-  if (RIGHT.every(p => off.includes(p))) root.dataset.side = "off"; else delete root.dataset.side;  // no right column
-  try { localStorage.setItem("mc.panes", JSON.stringify(off)); localStorage.removeItem("mc.side"); } catch (_) {}
+  const changed = panesOff().join() !== off.join();
+  reflectPanes(off);
+  try {
+    localStorage.setItem("mc.panes", JSON.stringify(off));
+    localStorage.setItem("mc.panelIds", JSON.stringify(PANES));
+    localStorage.removeItem("mc.drawer");
+    localStorage.removeItem("mc.rcDrawer");
+    localStorage.removeItem("mc.drawerSize");
+    localStorage.removeItem("mc.side");
+  } catch (_) {}
   applyLayout();
-  paintViewBtns();
-  if (LAST) { refresh.local = true; refresh().finally(() => refresh.local = false); }  // the cards and the feed fit their new room
-  dispatchEvent(new Event("resize"));
+  if (changed) {
+    paintViewBtns();
+    if (LAST) { refresh.local = true; refresh().finally(() => refresh.local = false); }
+    dispatchEvent(new Event("resize"));
+  }
   return true;
+}
+function togglePanel(p) {
+  const off = panesOff(), show = off.includes(p);
+  if (!setPanes(show ? off.filter(id => id !== p) : [...off, p])) return toast(t("panesLast"));
+  if (show && innerWidth <= 1000) paneNode(p).scrollIntoView({block: "start"});
+}
+function resetPanels() {
+  for (const key of ["mc.layout", "mc.paneh", "mc.colw", "mc.sideRestore"]) {
+    try { localStorage.removeItem(key); } catch (_) {}
+  }
+  setIbw(null);
+  setPanes(defaultsOff);
+  dispatchEvent(new Event("resize"));
+}
+function setPanelCount(p, count) {
+  const b = $("panel-" + p), badge = b.querySelector(".sidebadge");
+  badge.dataset.count = count;
+  badge.hidden = !count;
+  badge.textContent = count > 99 ? "99+" : count;
+  b.title = panelLabel(p) + (count ? " · " + count : "");
+  b.setAttribute("aria-label", b.title);
+}
+function syncPanel(p, node, hidden) {
+  const button = $("panel-" + p);
+  button.setAttribute("aria-pressed", String(!hidden));
+  if (node.hidden !== hidden) {
+    node.hidden = hidden;
+    node.dispatchEvent(new Event("panelchange"));
+  }
 }
 // PANE-5: where the panes stand: columns, each a list of panes, the order of the page. Sessions stands alone in its
 // column (it scrolls with the page); the others stack in theirs and stay in view. A pane moves by its title: onto
 // another pane's upper or lower half (above or below it), or onto a column's edge (a new column there). The browser
-// keeps it (mc.layout); "Reset layout" in the Panes menu brings back the first one.
-const LAYOUT0 = [["turn", "radar"], ["sessions"], ["recaps"]], COLS_MAX = 4;  // PANE-2: what waits for me, the work, what was done
+// keeps it (mc.layout); "Reset layout" in Appearance brings back the first one.
+const COLS_MAX = 4;
 function layoutOk(l) {
   if (!Array.isArray(l) || !l.length || l.length > COLS_MAX || !l.every(c => Array.isArray(c) && c.length)) return false;
   const all = l.flat();
   return all.length === PANES.length && PANES.every(p => all.includes(p)) && l.every(c => !c.includes("sessions") || c.length === 1);
 }
 function getLayout() {
-  try { const l = JSON.parse(localStorage.getItem("mc.layout")); if (layoutOk(l)) return l; } catch (_) {}
+  try {
+    const saved = JSON.parse(localStorage.getItem("mc.layout"));
+    if (Array.isArray(saved) && saved.every(Array.isArray)) {
+      const l = saved.map(c => c.filter(p => PANES.includes(p))).filter(c => c.length);
+      for (const home of LAYOUT0) for (const p of home) {
+        if (p === "sessions" || l.some(c => c.includes(p))) continue;
+        const col = l.find(c => c.some(q => home.includes(q)));
+        if (col) col.push(p);
+        else if (l.length < COLS_MAX) panelHome(p) === "left" ? l.unshift([p]) : l.push([p]);
+        else l.find(c => !c.includes("sessions"))?.push(p);
+      }
+      if (layoutOk(l)) return l;
+    }
+  } catch (_) {}
   return LAYOUT0.map(c => [...c]);
 }
 // p moved to {col, at}: into column col before its pane at; or to {newCol}: a new column at that place; the places are
@@ -117,8 +200,8 @@ function setLayout(l) {
   if (LAST) { refresh.local = true; refresh().finally(() => refresh.local = false); }
   dispatchEvent(new Event("resize"));
 }
-const PANE_NODES = {}, HANDLES = {};  // found once: a pane moving between columns is out of the page for a moment
-const paneNode = p => PANE_NODES[p] || (PANE_NODES[p] = p === "sessions" ? document.querySelector(".colmain") : document.querySelector(".p-" + p));
+const HANDLES = {};
+const paneNode = p => panels.get(p);
 // PANE-6: the sizes the handles set, kept by the browser: a column's width (mc.colw, by the panes it holds) and a
 // stacked pane's height (mc.paneh); a double click on a handle forgets the two it sets
 const SPLIT_MIN = 80, COL_MIN = IBW_MIN, SESS_MIN = 360;
@@ -130,12 +213,12 @@ function handle(key, cls, tip) {  // one element per place, kept: a handle is ou
   return HANDLES[key];
 }
 function shownPanes(col) {
-  const off = panesOff(), rcEmpty = document.documentElement.classList.contains("rc-empty");
-  return col.filter(p => !off.includes(p) && !(p === "recaps" && rcEmpty));
+  const off = panesOff();
+  return col.filter(p => !off.includes(p));
 }
 function applyLayout() {
   const l = getLayout(), main = document.querySelector("main.cols"), off = panesOff();
-  if (!main || !PANES.every(paneNode)) return;
+  for (const [p, node] of panels) syncPanel(p, node, off.includes(p));
   const spare = [...main.querySelectorAll(":scope > aside.colinbox")], heights = sizes("mc.paneh");
   const kids = [], sIdx = l.findIndex(c => c[0] === "sessions"), sOn = !off.includes("sessions");
   const shown = l.filter(c => shownPanes(c).length);
@@ -177,6 +260,10 @@ function applyLayout() {
 function colTemplate() {  // PANE-6: the grid's columns from the widths set; Sessions takes the rest
   const l = getLayout(), off = panesOff(), main = document.querySelector("main.cols"), w = sizes("mc.colw"), sOn = !off.includes("sessions");
   const shown = l.filter(c => c[0] === "sessions" ? sOn : shownPanes(c).length);
+  // A newly registered sibling must not discard a column's saved width.
+  for (const col of shown) {
+    for (let i = col.length - 1; i && !w[colKey(col)]; i--) w[colKey(col)] = w[colKey(col.slice(0, i))];
+  }
   const tmpl = shown.map(c => c[0] === "sessions" ? "minmax(0, 1fr)"
     : sOn && shown.length > 1 ? (w[colKey(c)] ? w[colKey(c)] + "px" : "var(--ibw, minmax(300px, 20%))") : `minmax(0, ${w[colKey(c)] || 300}fr)`);
   main.style.setProperty("--cols", tmpl.join(" ") || "minmax(0, 1fr)");
@@ -223,7 +310,10 @@ function splitReset(h) {  // a double click: the two beside the handle go back t
   if (h.classList.contains("psplit")) { const hs = sizes("mc.paneh"); delete hs[h.dataset.a]; delete hs[h.dataset.b]; setSizes("mc.paneh", hs); applyLayout(); }
   else {
     const R = h.parentElement, w = sizes("mc.colw");
-    for (const n of R.parentElement.children) if (n === R || n.nextElementSibling === R) delete w[n.dataset.col];
+    for (const n of R.parentElement.children) if (n === R || n.nextElementSibling === R) {
+      const col = n.dataset.col?.split("+") || [];
+      while (col.length) { delete w[colKey(col)]; col.pop(); }
+    }
     setSizes("mc.colw", w); setIbw(null); colTemplate();
   }
   dispatchEvent(new Event("resize"));
@@ -239,6 +329,7 @@ function paneDrag(ev, p) {
     const l = getLayout(), off = panesOff();
     zones = [];
     l.forEach((col, i) => {
+      if (!shownPanes(col).length) return;
       const node = col[0] === "sessions" ? paneNode("sessions") : paneNode(col.find(q => !off.includes(q)) || col[0]).parentElement;
       if (!node || !node.getClientRects().length) return;
       const r = node.getBoundingClientRect();
@@ -280,32 +371,61 @@ function paneDrag(ev, p) {
   const up = () => end(true), esc = e => { if (e.key === "Escape") { e.stopPropagation(); end(false); } };
   addEventListener("pointermove", move); addEventListener("pointerup", up); addEventListener("keydown", esc, true);
 }
-(function paneGrips() {
-  for (const p of PANES) {
-    const h = p === "sessions" ? document.querySelector(".colmain > .ibhead h2") : document.querySelector(".p-" + p + " > .ibhead h2");
-    if (!h) continue;
-    h.classList.add("pane-grip"); h.dataset.i18nTitle = "paneMoveTip"; h.title = t("paneMoveTip");
-    h.addEventListener("pointerdown", ev => paneDrag(ev, p));
+restorePanels();
+$("panelTools").setAttribute("aria-label", t("panesHead"));
+for (const p of PANES) {
+  const node = paneNode(p), title = node.querySelector(".ibhead h2");
+  node.id ||= "pane-" + p;
+  title.id ||= "title-" + p;
+  node.setAttribute("aria-labelledby", title.id);
+  title.classList.add("pane-grip");
+  title.dataset.i18nTitle = "paneMoveTip";
+  title.title = t("paneMoveTip");
+  title.addEventListener("pointerdown", ev => paneDrag(ev, p));
+  $("panelTools").append(el("button", {id: "panel-" + p, "aria-controls": node.id, onclick: () => togglePanel(p)},
+    icon(node.dataset.icon), el("span", {class: "sidebadge", id: "badge-" + p})));
+  setPanelCount(p, 0);
+}
+applyLayout();
+addEventListener("boardlanguagechange", () => {
+  $("panelTools").setAttribute("aria-label", t("panesHead"));
+  for (const p of PANES) setPanelCount(p, +$("badge-" + p).dataset.count);
+});
+function setSide(on) {
+  if (!on) {
+    setSizes("mc.sideRestore", {off: panesOff(), ids: PANES});
+    return setPanes(sides);
   }
-  applyLayout();
-})();
-function setSide(on) { setPanes(on ? panesOff().filter(p => !RIGHT.includes(p)) : [...panesOff().filter(p => p !== "sessions"), ...RIGHT]); }
-function panesMenu(anchor) {  // opens again after a tick, so several panes can be switched at once
-  const off = panesOff();
-  const moved = (() => { try { return !!localStorage.getItem("mc.layout"); } catch (_) { return false; } })();
-  chipMenu(anchor, [{head: t("panesHead")}, ...PANES.map(p => [el("span", {class: "pm-i"}, el("span", {class: "pm-c", text: off.includes(p) ? "" : "✓"}), t("pane_" + p)), () => {
-    const now = panesOff();
-    if (!setPanes(now.includes(p) ? now.filter(x => x !== p) : [...now, p])) toast(t("panesLast"));
-    panesMenu(anchor);
-  }]), "-", t("paneMoveHint"), moved ? [t("panesReset"), () => setLayout(null)] : null]);
+  const saved = sizes("mc.sideRestore");
+  if (Array.isArray(saved.off) && Array.isArray(saved.ids)) {
+    const off = [...saved.off, ...defaultsOff.filter(p => !saved.ids.includes(p))];
+    if (!sides.every(p => off.includes(p)) && setPanes(off)) return;
+  }
+  setPanes(defaultsOff);
 }
 // PANE-7: the views are Sessions' own, so their switch is in its title row; when the row is too narrow for it and the
 // counts, it is one button, the view in use, and its menu holds the others
 function fitViewSw() {
   const head = document.querySelector(".colmain > .ibhead"), sw = head && head.querySelector(".viewsw"), meta = $("sessCounts");
   if (!sw) return;
+  const filters = $("boardFilters");
+  head.classList.remove("short-power", "short-new");
+  meta.classList.remove("folded");
+  filters.hidden = true;
   sw.classList.remove("compact");
-  if (head.getClientRects().length && innerWidth > 640 && (head.scrollWidth > head.clientWidth + 1 || meta.clientWidth < 90)) sw.classList.add("compact");
+  if (!head.clientWidth) return;
+  if (VIEW !== "board") {
+    if (innerWidth > 640 && (head.scrollWidth > head.clientWidth + 1 || meta.clientWidth < 90)) sw.classList.add("compact");
+    return;
+  }
+  // PANE-7: keep the views directly accessible until even the short actions no longer fit.
+  const crowded = control => head.scrollWidth > head.clientWidth + 1 || control.scrollWidth > control.clientWidth + 1;
+  if (!crowded(meta)) return;
+  meta.classList.add("folded");
+  filters.hidden = false;
+  if (crowded(filters)) head.classList.add("short-power");
+  if (crowded(filters)) head.classList.add("short-new");
+  if (crowded(filters)) sw.classList.add("compact");
 }
 function viewMenu(anchor) {
   // PANE-8: in a narrow row − / + are in the same menu
@@ -314,19 +434,17 @@ function viewMenu(anchor) {
     ...(z.length ? ["-", ...z] : [])]);
 }
 if (window.ResizeObserver) new ResizeObserver(() => fitViewSw()).observe(document.querySelector(".colmain > .ibhead"));
-function paintViewBtns() {  // the view switch and the right column button; a hidden column shows its count on the button
+function paintViewBtns() {
   for (const b of document.querySelectorAll(".viewsw button")) {
     const on = b.dataset.view === VIEW || (b.dataset.view === "mosaic" && MOSAIC.includes(VIEW));
     b.classList.toggle("on", on);
     const ic = b.dataset.view === "mosaic" ? "vbig" : "v" + b.dataset.view;  // the cards' icon is one grid, whatever their size
     if (b.dataset.ic !== ic) { b.dataset.ic = ic; b.replaceChildren(icon(ic)); }
   }
-  const at = MOSAIC.includes(VIEW) ? [MOSAIC.indexOf(VIEW), MOSAIC.length] : VIEW === "list" ? [LIST_SIZES.indexOf(LIST_SIZE), LIST_SIZES.length] : null;
+  const at = MOSAIC.includes(VIEW) ? [MOSAIC.indexOf(VIEW), MOSAIC.length] : ["list", "board"].includes(VIEW) ? [LIST_SIZES.indexOf(LIST_SIZE), LIST_SIZES.length] : null;
   $("vLess").disabled = !at || at[0] <= 0; $("vMore").disabled = !at || at[0] >= at[1] - 1;
   document.querySelector(".vzoom").classList.toggle("off", !at);
   fitViewSw();  // PANE-7: the switch changed (− / + came or went): whether it still fits is asked again, not only on a resize
-  const off = panesOff().includes("radar"), n = +$("nNeeds").textContent || 0, b = $("bPanes"), sig = off + "|" + n;  // a hidden Radar: its count on the button
-  if (b.dataset.sig !== sig) { b.dataset.sig = sig; b.replaceChildren(icon("side"), off && n ? el("span", {class: "sidebadge", text: n > 99 ? "99+" : String(n)}) : ""); }
 }
 // CARD-18: cards keep their order, whatever the sessions do: the terminal's tab order where the board knows it, then the
 // rest (the Claude app, Terminal, tmux) in the order they came on the board; a new session comes at the end
@@ -348,6 +466,60 @@ function syncKids(box, want) {
   for (const n of [...box.children]) if (!keep.has(n)) n.remove();
   want.forEach((n, i) => { if (box.children[i] !== n) box.insertBefore(n, box.children[i] || null); });
 }
+// CARD-40: filter the rendered rows only. Other panels and the waiting menu keep the full set.
+let BOARD_FILTER = "";
+const boardLane = s => s.label?.snoozed ? "snoozed" : s.lane;
+
+function toggleBoardFilter(key) {
+  BOARD_FILTER = BOARD_FILTER === key ? "" : key;
+  refresh.local = true;
+  refresh().finally(() => refresh.local = false);
+}
+
+function sessionCounts(lanes, matches) {
+  const box = $("sessCounts"), board = VIEW === "board";
+  const appMe = lanes.me.filter(s => s.host === "app").length;
+  const counts = {me: 0, busy: 0, done: 0, snoozed: 0};
+  if (board) for (const s of matches) counts[boardLane(s)]++;
+  const sig = JSON.stringify([LANG, board, BOARD_FILTER, $("bCollapse").hidden, $("bPower").hidden, counts, lanes.me.length, lanes.busy.length, lanes.done.length, appMe]);
+  if (box.dataset.sig === sig) return;
+  const focused = box.contains(document.activeElement) ? document.activeElement.dataset.lane : null;
+  box.dataset.sig = sig;
+  box.classList.toggle("board-counts", board);
+  const openWaits = ev => { ev.stopPropagation(); waitingMenu(ev.currentTarget); };
+  const kids = [];
+  if (board) {
+    const menu = [], filters = $("boardFilters");
+    filters.textContent = t("rk_filter") + " ▾";
+    filters.classList.toggle("active", !!BOARD_FILTER);
+    filters.onclick = () => chipMenu(filters, menu);
+    for (const [key, label] of Object.entries({me: "cntMe", busy: "cntBusy", done: "cntIdle", snoozed: "cntSnoozed"})) {
+      if (key === "snoozed" && !counts[key] && BOARD_FILTER !== key) continue;
+      const button = el("button", {class: "board-count", "data-lane": key, "aria-controls": "lSess",
+        "aria-pressed": key === BOARD_FILTER, text: t(label, counts[key]), onclick: () => toggleBoardFilter(key)});
+      button.disabled = !counts[key] && key !== BOARD_FILTER;
+      kids.push(button);
+      if (key === BOARD_FILTER) filters.textContent = button.textContent + " ▾";
+      menu.push(button.disabled ? button.textContent : [button.textContent, () => toggleBoardFilter(key), key === BOARD_FILTER ? "✓" : ""]);
+      if (key === "me" && lanes.me.length) kids.push(el("button", {class: "board-count wait-list",
+        text: "▾", "aria-label": t("cntMeHead"), title: t("cntMeTip"), onclick: openWaits}));
+    }
+    filters.title = filters.textContent;
+    if (lanes.me.length || appMe) menu.push("-");
+    if (lanes.me.length) menu.push([t("cntMeHead") + "…", () => waitingMenu(filters)]);
+    if (appMe) menu.push([t("appNeeds", appMe), () => box.querySelector(".appneeds").click()]);
+  } else {
+    const cnt = [lanes.busy.length && t("cntBusy", lanes.busy.length), lanes.done.length && t("cntDone", lanes.done.length)].filter(Boolean).join(" · ");
+    if (lanes.me.length) kids.push(el("button", {class: "cnt-me", text: t("cntMe", lanes.me.length), title: t("cntMeTip"), onclick: openWaits}));
+    if (cnt) kids.push((kids.length ? " · " : "") + cnt);
+  }
+  if (appMe) kids.push(el("a", {class: "appneeds", href: "claude://code/needs-input", title: t("appNeedsTip")},
+    " · ", icon("app"), " " + t("appNeeds", appMe)));
+  box.replaceChildren(...kids);
+  if (focused) box.querySelector('[data-lane="' + focused + '"]')?.focus({preventScroll: true});
+  fitViewSw();
+}
+
 // CARD-33: the sessions that wait for me as a short list of what each waits for (its recap's next step, else its question);
 // a click goes to the session; the order is the cards'
 let WAITING = [];
@@ -382,6 +554,7 @@ function renderTurn(ss) {
                 ...ss.filter(byObj).sort(since).map(s => row(s, labelText(s.label), true))];
   const sig = LANG + "|" + JSON.stringify(rows.map(r => [r[0].entry.id, ...r.slice(1)]));  // the hand-over state (r[5]) too
   const box = $("lTurn");
+  setPanelCount("turn", rows.length);
   $("nTurn").textContent = rows.length || "";
   if (box.dataset.sig === sig) return;
   box.dataset.sig = sig;
@@ -523,7 +696,7 @@ new MutationObserver(muts => {
 let LAST = null, FRONT = {};
 // CFG-14: what a change of the sources gave the user, from the board's own data: the Radar still checking, a source's
 // error, or what the Radar holds now by action ("Radar: Review 3 · My PRs 1"); nothing for a change of anything else
-const CC_SOURCES = /^(jira|bitbucket|github|gmail|exchange|ical|slack|linear|teamcity|gitlab|gitea|jenkins|prs|mail|calendar|lists|questions|issues)\b/;
+const CC_SOURCES = /^(jira|bitbucket|github|gmail|exchange|ical|slack|teams|linear|teamcity|gitlab|gitea|jenkins|prs|mail|calendar|lists|questions|issues)\b/;
 function ccResult(ch) {
   if (!(ch.changes || []).some(c => CC_SOURCES.test(c.path || ""))) return "";
   const src = (LAST && LAST.radar && LAST.radar.sources) || [];
@@ -620,6 +793,13 @@ function modelBanner(w) {  // SEC-15: the model can't be asked now (the limit, n
 }
 // M-8: a session waits for me when its own turn is mine, or when an object in its card waits for me (the server's
 // needs_me): a pull request, a list's item or a mail; the label names the object
+// #394, #397: the end of a session's message asks something: a question mark at a sentence's end (followed by a space
+// or the end; not inside a URL or a word), also the full-width and the Arabic one; the Greek one as U+037E, or as ";"
+// at the very end after Greek text. Trailing markdown is trimmed first
+function endsAsking(text) {
+  const t = String(text || "").replace(/[\s*_`)\]"'»]+$/, "").slice(-400);
+  return /[?\uff1f\u061f\u037e](?=\s|$)/u.test(t + " ") || (/;$/.test(t) && /\p{Script=Greek}/u.test(t.slice(-80)));
+}
 function sessionTurn(s0, prs, mails, waits) {
   if (s0.lane !== "done") return {lane: s0.lane, label: s0.label};
   // REC-6: its recap, fresh (no newer words of the session), says it waits for someone else or nothing: an object of
@@ -628,6 +808,10 @@ function sessionTurn(s0, prs, mails, waits) {
   const rc = typeof RECAPS === "undefined" ? null : RECAPS.get((s0.entry || {}).id);
   const held = rc && rc.waits && rc.waits !== "user" && rc.at >= tsSec((s0.entry || {}).last_text_ts) - 1;
   const news = at => !held || at() > rc.at;  // at: the object's news time, asked only when a recap holds
+  // REC-7, #366: its fresh recap says it waits for my answer: the card waits with its question, not with an object;
+  // only when the end of its last message asks something (#394: a recap may take the work in the tasks it made for one)
+  if (rc && rc.waits === "user" && rc.next && rc.at >= tsSec((s0.entry || {}).last_text_ts) - 1 && endsAsking((s0.entry || {}).last_text))
+    return {lane: "me", label: {code: "asks", arg: rc.next}};
   const pr = prs.find(p => p.needs_me && news(() => p.updated || 0)), it = waits.map(w => w[1]).find(x => x.needs_me && news(() => tsSec(x.when))),
     m = mails.find(x => x.needs_me && news(() => tsSec(x.received)));
   // via: what it waits for, so Your turn can hand it over (PANE-3); the sig says which state of it
@@ -736,14 +920,14 @@ async function refresh() {
     if (!refresh.local && JSON.stringify(d.radar) !== refresh.radar) { refresh.radar = JSON.stringify(d.radar); setTimeout(renderInbox); }  // RAD-14
     const lanes = {me: [], done: [], busy: []}, own = ownersIndex();  // SPD-6: one pass over the sources, not one per card
     for (const s0 of d.live) {  // a copy: LAST is re-rendered on local refreshes
-      const id = s0.entry.id, s = {...s0, prs: own.prs.get(id) || [], mails: own.mails.get(id) || [], waits: own.waits.get(id) || []};
+      const id = s0.entry.id, s = {...s0, boardPin: boardPin(id), prs: own.prs.get(id) || [], mails: own.mails.get(id) || [], waits: own.waits.get(id) || []};
       Object.assign(s, sessionTurn(s0, s.prs, s.mails, s.waits));
       lanes[s.lane].push(s);
     }
     const liveIds = new Set(d.live.map(x => x.entry.id));
     // a session resumed or closed moves between the live cards and the archive at once, not on the next archive poll
     const liveKey = [...liveIds].sort().join(",");
-    if (refresh.liveKey !== undefined && refresh.liveKey !== liveKey) loadArchive();
+    if (refresh.liveKey !== undefined && refresh.liveKey !== liveKey) { loadArchive(); dispatchEvent(new Event("sessionschanged")); }
     refresh.liveKey = liveKey; LIVE_IDS = liveIds;
     opsCheck(liveIds);  // a session being opened or closed: there now, or gone
     const kept = keepOpen(OPEN, liveIds);  // a closed session's card is gone, and so is its open state
@@ -753,8 +937,9 @@ async function refresh() {
     const keptChains = new Set([...CHAINS].filter(k => k.startsWith("a:") || liveIds.has(k.split("|")[0])));
     if (keptChains.size !== CHAINS.size) { CHAINS = keptChains; try { localStorage.setItem("mc.chains", JSON.stringify([...CHAINS])); } catch (_) {} }
     const all = cardOrder([...lanes.me, ...lanes.busy, ...lanes.done], (d.front && d.front.order) || []);
-    const shown = qFirst(all, sessHit);
-    SEARCH.sess = shown.length;
+    const matches = qFirst(all, sessHit);
+    SEARCH.sess = matches.length;
+    const shown = VIEW === "board" && BOARD_FILTER ? matches.filter(s => boardLane(s) === BOARD_FILTER) : matches;
     const nodes = [...shown.map(s => keyed("L" + s.entry.id, sigOf(s), () => liveCard(s))),
       ...[...OPS.values()].filter(o => o.kind !== "close").map(opNode)];  // where the new card will come: the end of the grid
     const box = $("lSess");
@@ -770,25 +955,18 @@ async function refresh() {
     keepMenu();  // its chip was drawn again: the menu is the new one's, or none left hanging
     if (VIEW !== "map") cardHeights(box);
     fitCards();  // CARD-17: an open card's height holds while its session writes on
+    slFit(box);  // CARD-9 (#385): the rows' summary lines: the roots that fit, then +N
     opsPaint();  // the steps on the placeholders, and a closing session's card dimmed again after drawing
     $("nSess").textContent = shown.length === all.length ? all.length : shown.length + " / " + all.length;
     WAITING = lanes.me;  // CARD-33: what the count of waiting sessions opens
     renderTurn([...lanes.me, ...startingTurn(d)]);  // S-21
-    const cnt = [lanes.busy.length && t("cntBusy", lanes.busy.length), lanes.done.length && t("cntDone", lanes.done.length)].filter(Boolean).join(" · ");
-    const appMe = lanes.me.filter(x => x.host === "app").length;  // the Claude app has its own list of sessions waiting for you
-    const sig = LANG + "|" + lanes.me.length + "|" + cnt + "|" + appMe;
-    if ($("sessCounts").dataset.sig !== sig) {
-      $("sessCounts").dataset.sig = sig;
-      const me = lanes.me.length ? el("button", {class: "cnt-me", text: t("cntMe", lanes.me.length), title: t("cntMeTip"),
-        onclick: ev => { ev.stopPropagation(); waitingMenu(ev.currentTarget); }}) : null;
-      $("sessCounts").replaceChildren(...[me, me && cnt ? " · " : "", cnt].filter(Boolean), appMe ? el("a", {class: "appneeds", href: "claude://code/needs-input", title: t("appNeedsTip")}, " · ", icon("app"), " " + t("appNeeds", appMe)) : "");
-    }
     // CARD-16: one button folds every open card; it is there while a card is open
     const anyOpen = [...OPEN].some(k => !k.startsWith("grp:")) || CHAINS.size > 0;
     if ($("bCollapse").hidden === anyOpen) $("bCollapse").hidden = !anyOpen;
     const nMe = lanes.me.length + inboxNeeds().filter(o => !o.old).length;
     document.title = (nMe ? `(${nMe}) ` : "") + "MY CENTER";
     renderPower(d.power, d.live.length, d.power_on);
+    sessionCounts(lanes, matches);
     renderRecaps(d.recaps || [], d.live);
     if (!refresh.local) askWatched(d.live);  // a queued text that has gone into its session's tab
     requestAnimationFrame(followFront);
@@ -847,7 +1025,7 @@ const qFirst = (xs, hit) => xs.map(x => [hit(x), x]).filter(([h]) => h).sort((a,
 const qWords = () => $("q").value.trim().toLowerCase().split(/\s+/).filter(Boolean);
 function sessHit(s) {
   const e = s.entry, prs = [...(s.prs || []).map(p => prRef(p) + " " + p.url), ...(e.prs || []), ...(e.pr_links || []), ...((s.links || {}).prs || []).map(p => p.url || "")];
-  return qHit([s.name, e.title, e.ai_title, e.branch, ...(e.keys || []), ...(s.linked || []), ...prs, ...(s.waits || []).map(w => w[1].key)].filter(Boolean).join(" "),
+  return qHit([s.boardPin, s.links?.repo, s.name, s.focus, e.title, e.ai_title, e.branch, ...(e.keys || []), ...(s.linked || []), ...prs, ...(s.waits || []).map(w => w[1].key)].filter(Boolean).join(" "),
     [s.short, e.cwd, e.last_prompt, e.last_text, e.away, e.search, ...(s.prs || []).map(p => p.title), ...(s.waits || []).map(w => w[1].title)].filter(Boolean).join(" "));
 }
 let TASKS_Q = null;  // loaded on the first search

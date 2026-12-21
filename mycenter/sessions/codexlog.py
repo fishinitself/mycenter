@@ -4,7 +4,7 @@ the head once (where it started, the first words), then only the new bytes; a lo
 import json, os, re, subprocess, sys, threading, time
 from datetime import datetime
 
-from . import core
+from . import core, focus, marks
 
 HEAD = 64 * 1024        # the start: the thread's meta and its first words
 # CX-22 (#301): the kinds of Codex's records ("<type>/<payload's type>"), as recorded in tests/recorded/codex/: the
@@ -66,12 +66,47 @@ def turn_before(path, offset, chunk=1 << 20):
     return False
 
 
+def user_text(payload):
+    text = _text(payload.get("content"), "input_text")
+    return "" if text.startswith(("<", "# AGENTS.md instructions")) else text
+
+
+def earlier_subject(path, offset):
+    """CARD-38: once on opening a long thread, look back at most eight more tail blocks.
+    Read only complete records. Do not copy earlier turns into the live feed or revive their tools."""
+    with open(path, "rb") as f:
+        end = offset
+        carry = b""
+        for _ in range(8):
+            start = max(0, end - TAIL)
+            f.seek(start)
+            lines = (f.read(end - start) + carry).split(b"\n")
+            carry = lines.pop(0) if start else b""
+            for line in reversed(lines):
+                if b'"user"' not in line or b'"input_text"' not in line:
+                    continue
+                try:
+                    record = json.loads(line)
+                    payload = record.get("payload") or {}
+                    if (record.get("type") == "response_item" and payload.get("type") == "message"
+                            and payload.get("role") == "user"):
+                        text = user_text(payload)
+                        if text and not focus.follows(text):
+                            return focus.local_subject(text)
+                except (ValueError, TypeError, AttributeError):
+                    continue
+            if not start:
+                break
+            end = start
+    return ""
+
+
 class Log:
     """The entries of the Codex threads the board looked at, by thread id; nothing is kept on disk."""
 
     def __init__(self):
         self.entries: dict = {}
-        self.state: dict = {}  # id -> {"in_turn", "calls": {call_id: name}, "originator", "parent"}
+        self.state: dict = {}  # id -> {"in_turn", "calls": {call_id: (name, activity)}, "originator", "parent"}
         self.lock = threading.Lock()
 
     def update(self, sid, path, rx=None):
@@ -84,6 +119,7 @@ class Log:
         if e and e.size == st.st_size and e.mtime == st.st_mtime and e.path == path:
             return e
         rx = rx or core.key_re()
+        tail_start = 0
         if not e or e.path != path or st.st_size < (e.offset or 0):
             e = core.Entry(id=sid, path=path)
             self.state[sid] = {"in_turn": False, "calls": {}, "originator": None, "parent": None}
@@ -98,7 +134,10 @@ class Log:
                     f.seek(e.offset)
                     skip = f.readline()
                 e.offset += len(skip)
+                tail_start = e.offset
                 self.state[sid]["in_turn"] = turn_before(path, e.offset)  # #290: else a long turn looked ended
+                if self.state[sid]["in_turn"]:
+                    marks.came_in_mid_turn(e.marks)  # TURN-14: a turn it cannot rebuild has no candidate
         with open(path, "rb") as f:
             f.seek(e.offset)
             data = f.read()
@@ -107,6 +146,9 @@ class Log:
             for line in data[: end + 1].splitlines():
                 self._feed(e, line, rx)
             e.offset += end + 1
+        if tail_start and not e.subject:
+            e.subject = earlier_subject(path, tail_start)
+            e.subject_at = 0 if e.subject else None
         e.size, e.mtime = st.st_size, st.st_mtime
         with self.lock:
             self.entries[sid] = e
@@ -133,38 +175,63 @@ class Log:
             return
         if kind == "response_item" and sub == "message":
             role = pl.get("role")
+            raw = "\n".join(c.get("text") or "" for c in pl.get("content") or [] if isinstance(c, dict))
+            if role != "assistant" and marks.TOKEN in raw:  # TURN-12: the SessionStart hook's context, as Codex adds it
+                marks.instructed(e.marks, raw)
+                return
+            if role == "user" and marks.REPAIR_PREFIX in raw:  # however Codex wraps its hook prompt  # TURN-15: the Stop hook's request, not my words
+                marks.stop_hook(e.marks, raw.strip())
+                return
             if role == "user":
-                text = _text(pl.get("content"), "input_text")
-                if not text or text.startswith("<"):  # the context Codex adds (<environment_context>, instructions)
+                text = user_text(pl)
+                if not text:  # the context Codex adds (<environment_context>, instructions)
                     return
                 e.first_prompt = e.first_prompt or text[:300]
                 if head_only:
                     return
-                e.last_prompt, e.last_prompt_ts, e.n_prompts = text, ts, (e.n_prompts or 0) + 1
+                e.record_prompt(text, ts)
+                marks.drop(e.marks)
                 e._add_keys(text, rx)
                 e._turn("you", text, ts)
             elif role == "assistant" and not head_only:
                 text = _text(pl.get("content"), "output_text")
-                if text:
+                raw = "\n".join(c.get("text") or "" for c in pl.get("content") or [] if isinstance(c, dict) and c.get("type") == "output_text").strip()
+                if raw and pl.get("phase") != "commentary":  # TURN-14: a final answer, as written (no entity decoded)
+                    marks.answer(e.marks, raw, ts)
+                if text and not marks.repairing(e.marks):  # TURN-15: a repair is not the session's last words
+                    e.visible_reply = True
                     e.last_text, e.last_text_ts = text, ts
+                if text:
                     e._add_keys(text, rx)
                     e._turn("claude", text, ts)  # the agent's words; the card calls them the agent's
         elif head_only:
             return
         elif kind == "response_item" and sub in ("custom_tool_call", "function_call"):
-            s["calls"][pl.get("call_id")] = pl.get("name")
+            e.visible_reply = False
+            s["calls"][pl.get("call_id")] = (pl.get("name"), focus.codex_activity(pl))
             e.pending_tool = pl.get("name")
+            marks.drop(e.marks)
         elif kind == "response_item" and sub in ("custom_tool_call_output", "function_call_output"):
             s["calls"].pop(pl.get("call_id"), None)
-            e.pending_tool = next(reversed(s["calls"].values()), None) if s["calls"] else None
+            e.pending_tool = next(reversed(s["calls"].values()), (None, None))[0]
         elif kind == "event_msg" and sub == "task_started":
+            e.visible_reply = False
+            marks.turn_started(e.marks, pl.get("turn_id"))
             s["in_turn"] = True
         elif kind == "event_msg" and sub in ("task_complete", "turn_aborted"):
             s["in_turn"], s["calls"], e.pending_tool = False, {}, None
-            if pl.get("last_agent_message"):
+            marks.turn_ended(e.marks, pl.get("turn_id"), pl.get("last_agent_message"), ts, failed=sub == "turn_aborted" or bool(pl.get("error")))
+            if sub == "turn_aborted":
+                e.visible_reply = False
+            elif pl.get("last_agent_message") and not marks.repairing(e.marks):
+                e.visible_reply = True
                 e.last_text, e.last_text_ts = pl["last_agent_message"], ts
         if ts:
             e.last_ts = ts
+
+    def activity(self, sid):
+        calls = self.meta(sid).get("calls") or {}
+        return next(reversed(calls.values()), (None, None))[1]
 
     def in_turn(self, sid, now=None):
         """CX-5: a turn runs: it started and did not end, and the file was written lately."""

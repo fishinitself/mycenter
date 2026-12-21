@@ -157,3 +157,495 @@ class Keychain(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+ORG, OTHER = "00000000-0000-4000-8000-0000000000c1", "00000000-0000-4000-8000-0000000000c2"
+
+
+class Gate(Flow):
+    """TEAMS-7 strictly (#409): while Teams' rule names a Claude organization, the whole source works only under it.
+    Claude Code's account is a config folder of the test's own: the real one on this computer never decides."""
+    def setUp(self):
+        super().setUp()
+        import os, tempfile
+        from mycenter.settings import textrules
+        self.d = tempfile.mkdtemp()
+        self.rule = {"teams": {"agents": ["claude"], "claude_org": ORG}}
+        textrules._acct.update(key=None, val=None)
+        env = mock.patch.dict(os.environ, {"CLAUDE_CONFIG_DIR": self.d})
+        env.start()
+        for k in ("ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN"):
+            os.environ.pop(k, None)
+        base = {k: v for k, v in config.get().items() if k != "text_to"}
+        self.p += [env, mock.patch.object(config, "get", lambda: {**base, "text_to": self.rule})]
+        self.p[-1].start()
+        self.calls, self.n = [], 0
+        self.signed(ORG)
+
+    def signed(self, org):
+        import os
+        path = os.path.join(self.d, ".claude.json")
+        with open(path, "w") as f:
+            json.dump({"oauthAccount": {"organizationUuid": org}} if org else {}, f)
+        self.n += 1  # a new sign-in: a new time, as Claude Code writes it
+        os.utime(path, (time.time() + self.n, time.time() + self.n))
+
+    def net(self, req, timeout=30):
+        self.calls.append(req.full_url)
+        return answer({"displayName": "Pat Doe", **TOKEN})
+
+    def offs(self):
+        """Every way Teams can be off, with the code said."""
+        yield "so_org", lambda: self.signed(OTHER)
+        yield "so_account", lambda: self.signed(None)
+        yield "so_noorg", lambda: self.rule["teams"].update(claude_org="")
+
+    def reset(self):
+        self.rule = {"teams": {"agents": ["claude"], "claude_org": ORG}}
+        self.signed(ORG)
+
+    def test_on_under_its_organization(self):
+        self.kept[self.t.store(CONF)] = "rt-1"
+        with mock.patch.object(connections.urllib.request, "urlopen", self.net):
+            self.assertEqual(self.t.test(CONF), {"ok": True, "detail": "Teams: Pat Doe"})
+            self.assertIn("url", configure.teams_auth("signin", dict(CONF)))
+        self.assertEqual(configure.teams_auth("status", dict(CONF))["error"], "")
+        configure.teams_auth("signout", dict(CONF))
+
+    def test_no_rule_no_limit(self):
+        self.rule = {}
+        self.signed(OTHER)
+        self.kept[self.t.store(CONF)] = "rt-1"
+        with mock.patch.object(connections.urllib.request, "urlopen", self.net):
+            self.assertTrue(self.t.test(CONF)["ok"])
+        self.rule = {"teams": {"agents": ["claude"]}}
+        self.t._access.clear()
+        with mock.patch.object(connections.urllib.request, "urlopen", self.net):
+            self.assertTrue(self.t.test(CONF)["ok"], "a rule without claude_org keeps only the text (SRC-12)")
+
+    def test_off_nothing_is_asked_of_microsoft(self):
+        from mycenter.board import teamsauth
+        from mycenter.settings import i18n
+        for code, make_off in self.offs():
+            with self.subTest(code):
+                self.reset()
+                self.kept[self.t.store(CONF)] = "rt-1"
+                self.t._access[self.t.store(CONF)] = ("at-1", time.time() + 600)  # a token from before the switch
+                make_off()
+                with mock.patch.object(connections.urllib.request, "urlopen", self.net), \
+                        mock.patch.object(teamsauth.http.server, "HTTPServer", side_effect=AssertionError("a listener")):
+                    r = self.t.test(CONF)
+                    self.assertFalse(r["ok"])
+                    self.assertEqual(r["detail"], i18n.text(code, "en", src="Teams"))
+                    with self.assertRaises(i18n.UserError) as e:
+                        self.t.access(CONF)
+                    self.assertEqual(e.exception.code, code)
+                    with self.assertRaises(i18n.UserError):
+                        configure.teams_auth("signin", dict(CONF))
+                    with self.assertRaises(i18n.UserError):
+                        self.t.redeem(CONF, "code", "http://localhost:1", "v")
+                self.assertEqual(self.calls, [], "not one call to Microsoft")
+                self.assertEqual(self.t._access, {}, "the token from before is dropped")
+                st = configure.teams_auth("status", dict(CONF), "ru")
+                self.assertEqual(st["error"], i18n.text(code, "ru", src="Teams"))
+                self.assertTrue(st["signed_in"], "Sign out is still offered")
+                self.assertEqual(configure.teams_auth("signout", dict(CONF)), {"ok": True})
+                self.assertNotIn(self.t.store(CONF), self.kept, "Sign out always works")
+                self.assertEqual(self.t.test(CONF)["detail"], i18n.text(code, "en", src="Teams"),
+                                 "not signed in, Check says why Teams is off, not 'press Sign in'")
+
+    def test_off_nothing_is_sent(self):
+        """TEAMS-6, TEAMS-7: a send asks access() first: off, nothing goes to Microsoft, a token from before is not used."""
+        from mycenter.settings import i18n
+        self.kept[self.t.store(CONF)] = "rt-1"
+        self.t._access[self.t.store(CONF)] = ("at-1", time.time() + 600)
+        self.signed(OTHER)
+        with mock.patch.object(connections.urllib.request, "urlopen", self.net):
+            with self.assertRaises(i18n.UserError):
+                self.t.post(CONF, "/chats/19%3Aa/messages", {"body": {"contentType": "text", "content": "hi"}})
+        self.assertEqual(self.calls, [])
+
+    def test_a_sign_in_that_ends_under_another_account_is_not_kept(self):
+        self.signed(ORG)
+        self.signed(OTHER)
+        with mock.patch.object(connections.urllib.request, "urlopen", self.net):
+            with self.assertRaises(Exception):
+                self.t.redeem(CONF, "code", "http://localhost:1", "v")
+        self.assertEqual(self.calls, [])
+        self.assertNotIn(self.t.store(CONF), self.kept)
+
+    def test_the_account_is_read_fresh(self):
+        self.kept[self.t.store(CONF)] = "rt-1"
+        with mock.patch.object(connections.urllib.request, "urlopen", self.net):
+            self.assertTrue(self.t.test(CONF)["ok"])
+            self.signed(OTHER)
+            self.assertFalse(self.t.test(CONF)["ok"])
+            import os
+            self.signed(ORG)
+            with mock.patch.dict(os.environ, {"ANTHROPIC_API_KEY": "x"}):
+                self.assertEqual(self.t.test(CONF)["detail"], i18n_text("so_account"))
+
+
+def i18n_text(code):
+    from mycenter.settings import i18n
+    return i18n.text(code, "en", src="Teams")
+
+
+def chat_msg(i, who, text, mentions=(), kind="message", deleted=False, app=False):
+    """A chat message in Graph's shape (chatMessage), written by hand."""
+    frm = {"application": {"id": "a-1", "displayName": who, "applicationIdentityType": "bot"}, "user": None} if app \
+        else {"application": None, "user": {"id": who, "displayName": who.title(), "userIdentityType": "aadUser"}}
+    return {"id": f"m{i}", "messageType": kind, "createdDateTime": f"2026-12-21T10:{i:02d}:00.000Z",
+            "deletedDateTime": "2026-12-21T11:00:00Z" if deleted else None, "from": frm,
+            "body": {"contentType": "html", "content": text}, "webUrl": None,
+            "mentions": [{"id": k, "mentionText": n, "mentioned": {"user": {"id": u, "displayName": n}}} for k, (u, n) in enumerate(mentions)]}
+
+
+def chat(cid, last_from, minutes_ago, kind="oneOnOne", topic=None, deleted=False, now=None):
+    t = time.gmtime((now or NOW) - 60 * minutes_ago)
+    return {"id": cid, "topic": topic, "chatType": kind, "webUrl": f"https://teams.example.com/l/chat/{cid}",
+            "lastMessagePreview": {"id": "p", "createdDateTime": time.strftime("%Y-%m-%dT%H:%M:%S.000Z", t), "isDeleted": deleted,
+                                   "messageType": "message", "from": {"user": {"id": last_from}}, "body": {"content": "x"}}}
+
+
+NOW = time.time()
+
+
+class Chats(unittest.TestCase):
+    """TEAMS-8..10: the chats that wait for me, read as me through Graph; no real tenant."""
+    def setUp(self):
+        from mycenter.sources import teams
+        self.teams, self.paths = teams, []
+        teams._me.clear()
+        teams._channels.clear()
+        self.chats, self.messages = [], {}
+        self.p = [mock.patch.object(teams, "instances", lambda: [dict(CONF)]),
+                  mock.patch.object(connections.teams, "signed_in", lambda conf: True),
+                  mock.patch.object(connections.teams, "get", self.graph)]
+        for x in self.p:
+            x.start()
+
+    def tearDown(self):
+        for x in self.p:
+            x.stop()
+        with self.teams._lock:
+            self.teams._state.update(items=[], errors=[])
+
+    def graph(self, conf, path, timeout=30):
+        self.paths.append(path)
+        u = urllib.parse.urlsplit(path)
+        if u.path == "/me":
+            return {"id": "me"}
+        if u.path == "/me/chats":
+            return {"value": self.chats}
+        if u.path == "/me/joinedTeams":
+            return {"value": []}
+        cid = urllib.parse.unquote(u.path.split("/")[3])
+        return {"value": self.messages[cid][::-1]}  # newest first, as asked
+
+    def items(self):
+        self.teams.poll()
+        return {i["id"]: i for i in self.teams.snapshot()["items"]}
+
+    def test_what_is_read(self):
+        """TEAMS-8: newest first with each chat's last message; mine, deleted or old ones are not read further."""
+        self.chats = [chat("19:a", "bob", 5), chat("19:mine", "me", 6), chat("19:del", "bob", 7, deleted=True),
+                      chat("19:b", "ann", 60 * 24 * 2), chat("19:old", "bob", 60 * 24 * 4), chat("19:older", "bob", 60 * 24 * 5)]
+        self.messages = {"19:a": [chat_msg(1, "bob", "can you look at the draft?")],
+                         "19:b": [chat_msg(1, "ann", "<p>the release is out</p>")]}
+        got = self.items()
+        self.assertEqual(set(got), {"19:a", "19:b"})
+        read = [urllib.parse.unquote(urllib.parse.urlsplit(p).path) for p in self.paths if "/messages" in p]
+        self.assertEqual(read, ["/me/chats/19:a/messages", "/me/chats/19:b/messages"])
+        q = dict(urllib.parse.parse_qsl(urllib.parse.urlsplit(next(p for p in self.paths if p.startswith("/me/chats?"))).query))
+        self.assertEqual(q, {"$expand": "lastMessagePreview", "$orderby": "lastMessagePreview/createdDateTime desc", "$top": "50"})
+        self.assertEqual(got["19:a"]["url"], "https://teams.example.com/l/chat/19:a", "the chat's own address")
+        self.assertEqual(got["19:a"]["group"], "me")
+        self.assertEqual(got["19:b"]["group"], "chat")
+        self.assertEqual(got["19:b"]["title"], "the release is out")
+
+    def test_at_most_so_many_chats(self):
+        self.chats = [chat(f"19:{i}", "bob", i) for i in range(self.teams.CHAT_LIMIT + 5)]
+        self.messages = {c["id"]: [chat_msg(1, "bob", "news")] for c in self.chats}
+        self.assertEqual(len(self.items()), self.teams.CHAT_LIMIT)
+
+    def test_a_chat_as_a_conversation(self):
+        """TEAMS-9: events and deleted messages are not words; an app is a bot; a mention by id, read as one word."""
+        self.chats = [chat("19:ack", "bob", 1), chat("19:event", "x", 2), chat("19:bot", "x", 3), chat("19:others", "bob", 4),
+                      chat("19:me", "bob", 5, kind="group", topic="Release room"), chat("19:gone", "bob", 6)]
+        self.messages = {
+            "19:ack": [chat_msg(1, "me", "done"), chat_msg(2, "bob", '<at id="0">Pat Doe</at> thanks!', [("me", "Pat Doe")])],
+            "19:event": [chat_msg(1, "bob", "can you check?"), chat_msg(2, "x", "<systemEventMessage/>", kind="systemEventMessage")],
+            "19:bot": [chat_msg(1, "ci", "Build failed?", app=True)],
+            "19:others": [chat_msg(1, "bob", '<at id="0">Ann</at> can you check?', [("ann", "Ann")])],
+            "19:me": [chat_msg(1, "bob", '<at id="0">Pat Doe</at> the logs are here', [("me", "Pat Doe")])],
+            "19:gone": [chat_msg(1, "bob", "can you check?"), chat_msg(2, "bob", "", deleted=True)]}
+        got = self.items()
+        self.assertEqual(set(got), {"19:event", "19:me", "19:gone"}, "an ack, a bot alone, a word to others: not shown")
+        self.assertEqual(got["19:event"]["group"], "me", "an event after a question hides nothing")
+        self.assertEqual(got["19:gone"]["group"], "me", "a deleted message is no word")
+        self.assertEqual(got["19:me"]["group"], "me", "it mentions me")
+        self.assertEqual((got["19:me"]["where"], got["19:me"]["title"]), ("Release room", "Pat Doe the logs are here"))
+        self.assertEqual(got["19:event"]["where"], "@Bob")
+
+    def test_its_text_is_teams_text(self):
+        """TEAMS-9, SRC-12: the item the feed makes is Teams' to the text gate, on every way to a model."""
+        from mycenter.agents import textgate
+        self.chats = [chat("19:a", "bob", 5)]
+        self.messages = {"19:a": [chat_msg(1, "bob", "can you look?")]}
+        item = self.items()["19:a"]
+        rule = {"teams": {"agents": ["claude"], "claude_org": "00000000-0000-4000-8000-0000000000e1"}}
+        with mock.patch.object(config, "get", lambda: {"text_to": rule}), \
+                mock.patch.object(textgate, "claude_account", lambda: {"org": "00000000-0000-4000-8000-0000000000e2", "org_name": ""}):
+            self.assertEqual(textgate.why_not("codex", item)[0], "tg_agent")
+            self.assertEqual(textgate.why_not("claude", item)[0], "tg_org")
+
+    def test_off_holds_nothing(self):
+        """TEAMS-10: off (TEAMS-7), not signed in, or failed: no item of it, none kept from before, and why."""
+        from mycenter.settings import i18n
+        self.chats = [chat("19:a", "bob", 5)]
+        self.messages = {"19:a": [chat_msg(1, "bob", "can you look?")]}
+        self.assertTrue(self.items())
+        off = i18n.UserError("so_org", src="Teams")
+        with mock.patch.object(connections.teams, "get", mock.Mock(side_effect=off)):
+            self.assertEqual(self.items(), {})
+        self.assertEqual(self.teams.snapshot()["errors"], ["Teams: " + str(off)])
+        self.assertTrue(self.items())
+        with mock.patch.object(connections.teams, "signed_in", lambda conf: False):
+            self.paths.clear()
+            self.assertEqual(self.items(), {})
+            self.assertEqual(self.paths, [], "not signed in: no call")
+            self.assertFalse(self.teams.enabled())
+
+
+class Times(unittest.TestCase):
+    def test_graph_times_are_utc(self):
+        from mycenter.sources import teams
+        self.assertEqual(teams._epoch("2026-07-01T12:00:00.123Z"), 1782907200)  # summer: no hour off
+        self.assertEqual(teams._epoch("2026-12-21T12:00:00Z"), 1797854400)
+        self.assertIsNone(teams._epoch("yesterday"))
+
+
+def thread(i, root, *replies, minutes_ago=5):
+    """A channel thread in Graph's shape: its post with its replies ($expand=replies)."""
+    at = lambda k: time.strftime("%Y-%m-%dT%H:%M:%S.000Z", time.gmtime(NOW - 60 * minutes_ago + k))
+    post = {**root, "id": f"t{i}", "createdDateTime": at(0), "webUrl": f"https://teams.example.com/l/message/c/t{i}"}
+    post["replies"] = [{**r, "id": f"t{i}r{k}", "createdDateTime": at(k), "replyToId": f"t{i}",
+                        "webUrl": f"https://teams.example.com/l/message/c/t{i}r{k}"} for k, r in enumerate(replies, 1)]
+    return post
+
+
+class Channels(unittest.TestCase):
+    """TEAMS-11: the threads of my teams' channels that mention me or that I wrote in; no real tenant."""
+    GRAPH = "https://graph.microsoft.com/v1.0"
+
+    def setUp(self):
+        from mycenter.sources import teams
+        self.teams, self.paths, self.pages = teams, [], {}
+        teams._me.clear()
+        teams._channels.clear()
+        self.p = [mock.patch.object(teams, "instances", lambda: [dict(CONF)]),
+                  mock.patch.object(connections.teams, "signed_in", lambda conf: True),
+                  mock.patch.object(connections.teams, "get", self.graph)]
+        for x in self.p:
+            x.start()
+
+    def tearDown(self):
+        for x in self.p:
+            x.stop()
+        with self.teams._lock:
+            self.teams._state.update(items=[], errors=[])
+
+    def graph(self, conf, path, timeout=30):
+        self.paths.append(path)
+        u = urllib.parse.urlsplit(path)
+        if u.path == "/me":
+            return {"id": "me"}
+        if u.path == "/me/chats":
+            return {"value": []}
+        if u.path == "/me/joinedTeams":
+            return {"value": [{"id": "team-1", "displayName": "Platform"}]}
+        if u.path.endswith("/channels"):
+            return {"value": [{"id": "19:general", "displayName": "General"}]}
+        return self.pages[path]
+
+    def page(self, threads, more=None):
+        first = "/teams/team-1/channels/19%3Ageneral/messages?$top=20&$expand=replies"
+        self.pages[first] = {"value": threads, **({"@odata.nextLink": more} if more else {})}
+        return first
+
+    def items(self):
+        self.teams.poll()
+        return {i["id"]: i for i in self.teams.snapshot()["items"]}
+
+    def m(self, who, text, mentions=()):
+        return chat_msg(0, who, text, mentions)
+
+    def test_threads_that_are_mine_to_follow(self):
+        self.page([
+            thread(1, self.m("bob", '<at id="0">Pat Doe</at> can you check the deploy?', [("me", "Pat Doe")])),
+            thread(2, self.m("me", "the release is out"), self.m("ann", "it broke the build, can you look?")),
+            thread(3, self.m("bob", '<at id="0">Pat Doe</at> fyi the logs', [("me", "Pat Doe")]), self.m("me", "thanks"), self.m("ann", "more logs here")),
+            thread(4, self.m("me", "a question"), self.m("ann", "deployed")),
+            thread(5, self.m("bob", "can anyone check?")),  # not mine to follow
+            thread(6, self.m("ann", '<at id="0">General</at> please read'), ),  # the channel, not me
+            thread(7, self.m("bob", '<at id="0">Pat Doe</at> can you check?', [("me", "Pat Doe")]), minutes_ago=60 * 24 * 5),
+        ])
+        got = self.items()
+        self.assertEqual({k.split(":")[-1]: v["group"] for k, v in got.items()},
+                         {"t1": "me", "t2": "me", "t3": "mention", "t4": "thread"})
+        self.assertEqual(got["19:general:t2"]["url"], "https://teams.example.com/l/message/c/t2r1", "the message's own address")
+        self.assertEqual(got["19:general:t2"]["where"], "Platform › General")
+        self.assertEqual(got["19:general:t2"]["src"], "teams")
+
+    def test_an_app_is_a_bot(self):
+        bot = {**self.m("x", "Build failed: can you check?"), "from": {"application": {"id": "a", "displayName": "CI"}, "user": None}}
+        hook = {**self.m("x", "can you check?"), "from": None}
+        self.page([thread(1, self.m("me", "deploying"), bot), thread(2, self.m("me", "deploying"), hook)])
+        self.assertEqual(self.items(), {})
+
+    def test_pages_until_the_window(self):
+        old = thread(9, self.m("bob", '<at id="0">Pat Doe</at> can you?', [("me", "Pat Doe")]), minutes_ago=60 * 24 * 4)
+        nxt = self.GRAPH + "/teams/team-1/channels/19%3Ageneral/messages?$skiptoken=2"
+        self.page([thread(1, self.m("ann", "noise"))], more=nxt)
+        self.pages["/teams/team-1/channels/19%3Ageneral/messages?$skiptoken=2"] = {"value": [old], "@odata.nextLink": nxt + "3"}
+        self.items()
+        self.assertEqual(sum("/messages" in p for p in self.paths), 2, "the second page is older than the window: no third")
+
+    def test_a_link_elsewhere_is_never_followed(self):
+        self.page([thread(1, self.m("ann", "noise"))], more="https://elsewhere.example.com/steal")
+        self.items()
+        self.assertTrue(self.paths[-1].startswith("/teams/team-1/channels/19%3Ageneral/messages?$top=20"), "no call after the first page")
+        self.assertFalse(any("elsewhere" in p for p in self.paths))
+
+    def test_the_channel_list_is_kept_an_hour(self):
+        self.page([])
+        self.items()
+        self.items()
+        self.assertEqual(sum(p.startswith("/me/joinedTeams") for p in self.paths), 1)
+
+    def test_a_channel_that_cannot_be_read_is_skipped_but_off_stops_all(self):
+        from mycenter.settings import i18n
+        first = self.page([thread(1, self.m("bob", '<at id="0">Pat Doe</at> can you?', [("me", "Pat Doe")]))])
+        self.pages[first] = connections.TeamsError("Microsoft Graph refused it (HTTP 403)")
+        graph = self.graph
+        def fails(conf, path, timeout=30):
+            r = graph(conf, path)
+            if isinstance(r, Exception):
+                raise r
+            return r
+        with mock.patch.object(connections.teams, "get", fails):
+            self.assertEqual(self.items(), {})
+            self.assertEqual(self.teams.snapshot()["errors"], [])
+            self.pages[first] = i18n.UserError("so_org", src="Teams")
+            self.items()
+            self.assertEqual(len(self.teams.snapshot()["errors"]), 1)
+
+
+class Send(unittest.TestCase):
+    """TEAMS-6 (#420): a reply goes only after my click on Send in the system's own dialog, as plain text, once."""
+    CHAT = {"id": "19:a", "kind": "teams", "src": "teams", "inst": 0, "where": "@Bob", "to": {"chat": "19:a"}}
+    THREAD = {"id": "19:general:t1", "kind": "teams", "src": "teams", "inst": 0, "where": "Platform › General",
+              "to": {"team": "team-1", "channel": "19:general", "thread": "t1"}}
+
+    def setUp(self):
+        from mycenter.board import teamssend
+        from mycenter.sources import teams
+        self.s, self.posts, self.asked, self.click = teamssend, [], [], True
+        self.p = [mock.patch.object(teams, "instances", lambda: [dict(CONF)]),
+                  mock.patch.object(teams, "snapshot", lambda: {"items": [self.CHAT, self.THREAD]}),
+                  mock.patch.object(teams, "refresh_soon", lambda: None),
+                  mock.patch.object(teamssend, "ask", lambda title, text: self.asked.append((title, text)) or self.click),
+                  mock.patch.object(connections.teams, "gate", lambda: None),
+                  mock.patch.object(connections.teams, "post", lambda conf, path, body: self.posts.append((path, body)) or {"id": "m9"})]
+        for x in self.p:
+            x.start()
+
+    def tearDown(self):
+        for x in self.p:
+            x.stop()
+
+    def test_sent_after_my_click_as_plain_text(self):
+        text = '<at id="0">All</at> <b>done</b> & "ok"'
+        self.assertEqual(self.s.send("19:a", "  " + text + "\n"), {"sent": True})
+        self.assertEqual(self.asked, [("MY CENTER → Teams: @Bob", text)], "the dialog shows where and the exact text")
+        self.assertEqual(self.posts, [("/chats/19%3Aa/messages", {"body": {"contentType": "text", "content": text}})])
+
+    def test_a_thread_gets_a_reply(self):
+        self.s.send("19:general:t1", "on it")
+        self.assertEqual(self.posts[0][0], "/teams/team-1/channels/19%3Ageneral/messages/t1/replies")
+
+    def test_cancel_or_no_dialog_sends_nothing(self):
+        self.click = False
+        self.assertEqual(self.s.send("19:a", "hello"), {"sent": False})
+        self.assertEqual(self.posts, [])
+
+    def test_refused_before_any_dialog(self):
+        from mycenter.settings import i18n
+        for item, text, code in (("19:a", "  ", "ts_empty"), ("19:a", "x" * 4001, "ts_long"), ("19:gone", "hi", "ts_gone")):
+            with self.subTest(code), self.assertRaises(i18n.UserError) as e:
+                self.s.send(item, text)
+            self.assertEqual(e.exception.code, code)
+        with mock.patch.object(connections.teams, "gate", mock.Mock(side_effect=i18n.UserError("so_org", src="Teams"))):
+            with self.assertRaises(i18n.UserError):
+                self.s.send("19:a", "hi")
+        self.assertEqual((self.asked, self.posts), ([], []), "no dialog, nothing sent")
+
+    def test_one_dialog_at_a_time(self):
+        from mycenter.settings import i18n
+        self.s._one.acquire()
+        try:
+            with self.assertRaises(i18n.UserError) as e:
+                self.s.send("19:a", "hi")
+            self.assertEqual(e.exception.code, "ts_busy")
+        finally:
+            self.s._one.release()
+        self.assertEqual(self.posts, [])
+
+    def test_the_text_never_goes_into_the_script(self):
+        """The title and the text are arguments (macOS, Linux) or variables (Windows), never part of the script."""
+        import sys
+        evil = 'x" & do shell script "touch /tmp/pwned" & "'
+        for plat, nt in (("darwin", "posix"), ("linux", "posix"), ("win32", "nt")):
+            with self.subTest(plat), mock.patch.object(sys, "platform", plat), mock.patch.object(self.s.os, "name", nt):
+                cmd, env = self.s.command("MY CENTER → Teams: @Bob", evil)
+                script = " ".join(c for c in cmd if c not in (evil,))
+                self.assertNotIn("touch", script)
+                if plat == "win32":
+                    self.assertEqual(env["MC_TEXT"], evil)
+                if plat == "darwin":
+                    self.assertIn('default button "Cancel"', script)
+                    self.assertIn("activate", script, "in front of the browser")
+
+    def test_the_mac_dialog_answers(self):
+        import subprocess, sys
+        runs = []
+        def run(cmd, **kw):
+            runs.append(cmd)
+            return subprocess.CompletedProcess(cmd, 0, stdout=answer + "\n", stderr="")
+        with mock.patch.object(sys, "platform", "darwin"), mock.patch.object(self.s.subprocess, "run", run):
+            for answer, want in (("Send", True), ("no", False), ("Cancel", False)):
+                with self.subTest(answer):
+                    self.assertIs(ORIG_ASK("T", "hi"), want)  # the real ask, not the test double
+        self.assertEqual(runs[0][0], "osascript")
+        self.assertEqual(runs[0][-3:], ["--", "T", "hi"])
+
+    def test_nothing_else_can_send(self):
+        """No tool of a session or config tool sends; only the page's route, which asks the system's dialog."""
+        import os, re
+        from mycenter.board import cfgtools
+        names = " ".join(t["name"] + " " + t.get("description", "") for t in cfgtools.tools()).lower()
+        self.assertNotRegex(names, r"teams[^.]*send|send[^.]*teams")
+        with open(os.path.join(os.path.dirname(__file__), "..", "mcp", "config_tools.json"), encoding="utf-8") as f:
+            self.assertNotIn("/api/teams/send", f.read())
+        callers = []
+        for d, _, fs in os.walk(os.path.join(os.path.dirname(__file__), "..", "mycenter")):
+            for f in fs:
+                if f.endswith(".py") and f != "connections.py":
+                    if re.search(r"teams\.post\(", open(os.path.join(d, f), encoding="utf-8").read()):
+                        callers.append(f)
+        self.assertEqual(callers, ["teamssend.py"])
+
+
+from mycenter.board import teamssend as _ts  # noqa: E402
+ORIG_ASK = _ts.ask

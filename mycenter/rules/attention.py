@@ -29,6 +29,7 @@ STATES = {  # how each source files its items, for validation and the editor
     "calendar": [],
     "issues": ["me", "assigned", "mine", "involved"],
     "slack": ["me", "dm", "mention", "thread"],
+    "teams": ["me", "chat", "mention", "thread"],
     "linear": ["me", "inbox", "assigned"],
     # an item of a list: the source's verdict ("me" when it waits for me, as Jira news and GitHub issues named it) or its news
     "lists": ["me", "fyi", "assigned", "mine", "involved", "new", "comments", "status"],

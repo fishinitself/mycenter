@@ -89,11 +89,23 @@ class Server(unittest.TestCase):
         self.assertIn("not_found", self.post("/api/cc/explain", {"jira": "ABC-1"})["jira"][0])
         self.assertEqual(self.post("/api/cc/explain", {"mail": "x"}), {"mail": []})
         self.assertTrue(self.get("/api/config")["unconfigured"])
-        self.assertEqual(sorted(self.get("/api/config")["feeds"]), ["builds", "linear", "lists", "slack"])  # Jira news and GitHub issues are lists
+        self.assertEqual(sorted(self.get("/api/config")["feeds"]), ["builds", "linear", "lists", "slack", "teams"])  # Jira news and GitHub issues are lists
         self.assertEqual(self.get("/api/feed/lists")["groups"], [])
         with self.assertRaises(urllib.error.HTTPError):
             self.get("/api/feed/prs")  # not in the common item format
         self.assertIn("cfg_version", self.get("/api/state"))
+
+    def test_history_is_private(self):  # PANE-12
+        with self.assertRaises(urllib.error.HTTPError) as cm:
+            self.post("/api/history", {"q": "hello"}, token=False)
+        self.assertEqual(cm.exception.code, 403)
+        cm.exception.close()
+        for _ in range(50):
+            data = self.post("/api/history", {"q": "hello"})
+            if not data.get("building"):
+                break
+            time.sleep(.1)
+        self.assertEqual(data["items"], [])
 
     def test_post_needs_token(self):  # SEC-9: no cross-site requests
         with self.assertRaises(urllib.error.HTTPError) as cm:

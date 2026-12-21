@@ -24,8 +24,8 @@ class ToolServer(unittest.TestCase):
         self.assertIn("tools", r["capabilities"])
         self.assertTrue(re.search(r"\bonce\b", r["instructions"]) and "before" in r["instructions"] and "not for every key" in r["instructions"])
         names = [x["name"] for x in client.handle({"jsonrpc": "2.0", "id": 2, "method": "tools/list"})["result"]["tools"]]
-        self.assertEqual(names[:4], ["who_works_on", "go_to_session", "what_waits_for_me", "take_key"])
-        self.assertEqual(names[4:], [t["name"] for t in client.config_tools(lambda n, a: "")])  # MCP-8: the copy, the board away
+        self.assertEqual(names[:5], ["who_works_on", "go_to_session", "what_waits_for_me", "take_key", "set_focus"])
+        self.assertEqual(names[5:], [t["name"] for t in client.config_tools(lambda n, a: "")])  # MCP-8: the copy, the board away
         self.assertIsNone(client.handle({"jsonrpc": "2.0", "method": "notifications/initialized"}))
         self.assertIn("error", client.handle({"jsonrpc": "2.0", "id": 3, "method": "nope"}))
 
@@ -83,6 +83,25 @@ class ConfigTools(unittest.TestCase):
         enum = lambda n, k: next(t for t in live if t["name"] == n)["inputSchema"]["properties"][k]["enum"]
         self.assertEqual(enum("source_test", "kind"), configure.test_kinds())
         self.assertEqual(enum("board_explain", "source"), sorted(configure.EXPLAINERS))
+
+    def test_the_list_does_not_hang_on_imports(self):  # MCP-8a: a process that imported nothing before gets the same list
+        import subprocess, sys
+        code = "import json; from mycenter.board import cfgtools; print(json.dumps(cfgtools.tools()))"
+        out = subprocess.run([sys.executable, "-c", code], cwd=ROOT, capture_output=True, text=True, check=True).stdout
+        with open(os.path.join(ROOT, "mcp", "config_tools.json"), encoding="utf-8") as f:
+            self.assertEqual(json.loads(out), json.load(f))
+
+    def test_every_source_that_registers_is_loaded(self):  # MCP-8a: a new source module cannot be left out of the list
+        import re
+        from mycenter import sources
+        d = os.path.join(ROOT, "mycenter", "sources")
+        found = set()
+        for f in os.listdir(d):
+            if f.endswith(".py") and f not in ("feed.py", "__init__.py"):
+                with open(os.path.join(d, f), encoding="utf-8") as fh:
+                    if re.search(r"^\S.*\b(feed|attention)\.register\(", fh.read(), re.M):
+                        found.add(f[:-3])
+        self.assertEqual(found, set(sources.FEEDS))
 
     def test_the_board_lists_them_live(self):
         from mycenter.board import cfgtools, mcptools
@@ -580,6 +599,23 @@ class Answers(unittest.TestCase):
         o.assert_called_once_with("claude://code/continue?session=app-4")
         self.assertIn("No live session", self.call("go_to_session", {"session": "zzz"}))
 
+    def test_focus_only_changes_the_caller(self):  # MCP-9
+        from mycenter.sessions import focus
+        with mock.patch.dict(focus._goals, clear=True):
+            self.assertIn("updated", self.call("set_focus", {"focus": "Repair  imports", "sid": "s2"}))
+            for invalid in (" ", None, 123, "x" * 61):
+                self.assertIn("unchanged", self.call("set_focus", {"focus": invalid}))
+            self.assertIn("unchanged", self.call("set_focus", {"focus": "Unknown"}, pids=(5,)))
+            focus.headlines(self.live, {})
+            self.assertEqual([s["focus"] for s in self.live], ["Repair imports", "", ""])
+            self.me["entry"].update(last_prompt="да", n_prompts=1)
+            focus.headlines(self.live, {})
+            self.assertEqual(self.me["focus"], "Repair imports")
+            self.me["entry"].update(last_prompt="Check the report", n_prompts=2)
+            focus.headlines(self.live, {})
+            self.assertEqual(self.me["focus"], "Check the report")
+            self.assertFalse(focus._goals)
+
     def test_take_a_key(self):  # MCP-5: a link by hand; another session on it is named
         t = self.call("take_key", {"key": "abc-1"})
         self.assertEqual(self.actions.load_state()["tasks"]["ABC-1"], ["s1"])
@@ -699,6 +735,20 @@ class Radar(unittest.TestCase):  # RAD-14, MCP-7: the top is decided once; the t
         j["pr:b"] = {"state": "left", "ts": now}  # asked again myself after I had been in it: back on the strip
         r = self.top(f(pr("b", "not_looked", "others_review")), {}, {}, {}, {}, now, j)
         self.assertEqual(([e["ref"] for e in r["top"]], r["others"]), (["pr:b"], []))
+
+    def test_waiting_for_whom(self):  # REC-7a: a row in work carries whom its session waits for, so the page sorts it
+        now = 1_800_000_000.0
+        pr = lambda k, sid: {"key": k, "repo": "r", "id": 1, "title": k, "updated": now - 3600, "needs_me": True, "role": "author",
+                             "reasons": [{"code": "threads", "n": 1}], "card_of": sid}
+        f = lambda *ps: {"enabled": True, "mine": list(ps), "reviews": []}
+        from mycenter.board import recaps
+        cache = {"s-p": {"sig": "1", "waits": "other", "on": "person", "who": "Maya", "at": now - 60},
+                 "s-b": {"sig": "1", "waits": "other", "on": "build", "who": "CI", "at": now - 60},
+                 "s-n": {"sig": "1", "waits": "none", "at": now - 60}}
+        with mock.patch.dict(recaps._cache, cache), mock.patch.dict(recaps._live_sig, {k: "1" for k in cache}):
+            r = self.r.refs(self.r.top(f(pr("p", "s-p"), pr("b", "s-b"), pr("n", "s-n")), {}, {}, {}, {}, now, {}, in_work=self.r.work_of(recaps, {}, now)))
+        self.assertEqual({x["ref"]: x.get("wait") for x in r["work"]},
+                         {"pr:p": {"on": "person", "who": "Maya"}, "pr:b": {"on": "build", "who": "CI"}, "pr:n": None})
 
     def test_in_work(self):  # REC-7: what a live session works on, with a fresh recap, is in the tail "In work"
         now = 1_800_000_000.0

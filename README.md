@@ -12,8 +12,8 @@ track for me: who is waiting for me, what each session has done, and what came i
 the task, what it has done, what comes next. *Your turn* lists the sessions waiting for you, with their questions and
 how long they have waited.
 
-**What came in while I was working?** The *Radar*: reviews, your pull requests, questions in Jira, GitHub, Slack and
-Linear, mail addressed to you, failed builds and today's meetings, in one timeline, the newest on top.
+**What came in while I was working?** The *Radar*: reviews, your pull requests, questions in Jira, GitHub, Slack,
+Linear and Teams, mail addressed to you, failed builds and today's meetings, in one timeline, the newest on top.
 
 **Which session is on it?** Each session is linked to its issues, branches and pull requests. A click on a Radar row
 goes to the session that owns it; *Hand over* gives that session the task with the original message, or starts a new
@@ -51,10 +51,13 @@ codex plugin marketplace add fishinitself/mycenter --ref release
 codex plugin add mycenter@mycenter
 ```
 
-In Codex, trust the plugin's hooks once (`/hooks`): they start the board and keep its config out of the session.
+In Codex, trust the plugin's hooks once (`/hooks`), and again when an update changes them: they start the board,
+keep its config out of the session, and ask the agent to end each answer with a mark (👉 it waits for you, 💡 it
+offers a next step, ✅ done, ⏳ it waits for others), so the board can tell whose turn it is. Claude Code runs the
+same hooks.
 
-Start a new session and open **http://127.0.0.1:7777**. Right away it shows your live sessions, the archive of past
-ones and search over both; the Radar fills once you connect sources. For Codex's sessions, turn on ⚙ Settings →
+Start a new session and open **http://127.0.0.1:7777**. It opens on your session board. Press `/` or Cmd/Ctrl+K
+to search live and archived conversations by name or message text. A local index builds on first use. The Radar fills once you connect sources. For Codex's sessions, turn on ⚙ Settings →
 Agents and sessions → *Codex on the board*. The board tells you when a new release is out and updates with one click;
 by hand, `/plugin update mycenter@mycenter` in Claude Code, and in Codex `codex plugin marketplace upgrade mycenter`,
 then `codex plugin add mycenter@mycenter`. More: [install options, Codex, updates](docs/guide.md#install-and-run).

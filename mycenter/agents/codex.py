@@ -3,12 +3,12 @@ giving them texts (Codex's queue), starting and resuming them. Its threads come 
 command line when that runs (live statuses), else through a child of the board's own; what each says from its rollout
 file (sessions.codexlog)."""
 import json
-import os, shlex, threading, time, uuid
+import os, pathlib, shlex, threading, time, uuid
 import urllib.parse
 
 from ..services import connections
 from ..settings import config, i18n
-from ..sessions import actions, codexlog, ops, tails
+from ..sessions import actions, codexlog, history, ops, tails
 from .base import Agent
 
 LIST_TTL = 5          # the thread list and the terminals, asked at most this often
@@ -55,6 +55,7 @@ class Codex(Agent):
         self._cache: tuple = (0.0, [], [], False)  # (when, threads, terminals, live statuses)
         self._lock = threading.Lock()
         self._ready: tuple = (0.0, False)  # (when asked, setup_ready)
+        self._ids: dict = {}  # a rollout file -> (its mtime, its thread's id or None): its first line read once
 
     def settings(self):
         return config.get().get("codex") or {}
@@ -145,7 +146,7 @@ class Codex(Agent):
                 ent["pending_tool"] = None  # #290, CX-5: Codex's history keeps no approvals: a call left open is no question
             ent.update({"id": sid, "cwd": t.get("cwd") or ent.get("cwd"), "title": t.get("name") or ent.get("title"),
                         "branch": (t.get("gitInfo") or {}).get("branch") or ent.get("branch"), "last_ts": _iso(t.get("updatedAt")) or ent.get("last_ts")})
-            out.append({"agent": self.name, "pid": tty[0] if tty else None, "tty": tty[1] if tty else None, "bg": [],
+            out.append({"agent": self.name, "activity": codexlog.LOG.activity(sid) if status == "busy" else None, "pid": tty[0] if tty else None, "tty": tty[1] if tty else None, "bg": [],
                         "name": t.get("name") or (e and e.first_prompt) or None, "name_source": "codex", "status": status,
                         "status_since": t.get("updatedAt") or 0, "came": t.get("createdAt") or 0, "registry_cwd": t.get("cwd"),
                         "entry": ent, "host": "app" if desktop else "term" if tty else "other", "app_id": None,
@@ -164,7 +165,6 @@ class Codex(Agent):
         return frozenset({"resume", "rename"})
 
     change_needs_tab = False  # CX-21: the name goes through Codex's app-server, not typed into a tab
-    reopens = False  # CX-21: the power switch cannot open a Codex session again yet: Close all leaves them alone
 
     def change(self, sid, name=None, color=None, model=None, effort=None, compact=False):
         """CX-21: the thread's name in Codex's own store (thread/name/set): its app and `codex resume` show it too."""
@@ -196,6 +196,43 @@ class Codex(Agent):
     def app_installed(self):
         return os.path.isdir("/Applications/ChatGPT.app") or os.path.isdir("/Applications/Codex.app")
 
+    def closed_entries(self, rx):
+        """AG-1, CX-23 (#333): its closed threads from Codex's own files (sessions and archived_sessions under
+        CODEX_HOME), read only; the board's own threads and subagents' left out, as search leaves them (PANE-12)."""
+        if not self.on():
+            return {}
+        out = {}
+        home = connections.codex.home()
+        for folder in ("sessions", "archived_sessions"):
+            for p in pathlib.Path(home, folder).rglob("rollout-*.jsonl"):
+                if p.is_symlink():
+                    continue
+                path = str(p)
+                try:
+                    mtime = p.stat().st_mtime
+                except OSError:
+                    continue
+                known = self._ids.get(path)
+                if not known or known[0] != mtime:
+                    try:
+                        with open(path, encoding="utf-8") as f:
+                            known = (mtime, history.thread_id(f))
+                    except (OSError, ValueError):
+                        known = (mtime, None)
+                    self._ids[path] = known
+                sid = known[1]
+                if not sid:
+                    continue
+                e = codexlog.LOG.update(sid, path, rx)
+                if e and e.n_prompts:
+                    e.agent = self.name
+                    out[sid] = e
+        return out
+
+    def closed_capabilities(self):
+        """What the board offers for a closed thread: open it again where Codex opens (CX-9), a fork in a terminal."""
+        return frozenset({"resume", "rename"}) | (frozenset() if self.in_app() else frozenset({"fork"}))
+
     def launch(self, cwd, name=None, prompt=None, resume=None, fork=False, session_id=None, model=None, effort=None, color=None):
         """CX-9: in the app, a new thread in the folder with the prompt in its input box (the user sends it), or the
         thread opened (and the prompt queued for it); in a tab, `codex` there. The new thread's id is not known: None."""
@@ -207,6 +244,7 @@ class Codex(Agent):
             if fork:
                 raise i18n.UserError("agent_cannot", agent=self.label)
             if resume:
+                actions.update_state(lambda st: (st.get("codex_left") or {}).pop(resume, None))  # CX-23: back on the board
                 actions.open_url("codex://threads/" + urllib.parse.quote(resume))
                 if prompt:
                     self.send(resume, [prompt])

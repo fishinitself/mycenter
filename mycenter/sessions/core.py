@@ -1,11 +1,11 @@
 """Claude Code sessions: the live registry (~/.claude/sessions) and an incremental transcript index."""
-import glob, json, os, re, subprocess, threading, time
+import glob, json, os, re, subprocess, threading, time, traceback
 from typing import Any
 
 from ..settings import config as cfgmod
 from ..settings.config import CLAUDE_HOME, DATA, HOME  # noqa: F401  HOME: others read it as core.HOME
 from ..services import issuekeys
-from . import appstore
+from . import appstore, focus, marks
 
 CLAUDE = CLAUDE_HOME
 
@@ -27,7 +27,7 @@ def key_re():
 def index_version():
     """The index is rebuilt when the extraction rules change (version bump or the config they depend on)."""
     c = config()
-    return json.dumps([13, issuekeys.effective_prefixes(), sorted(issuekeys.ignored()), (cfgmod.source("bitbucket", c) or {}).get("url"), [tc.get("url") for tc in cfgmod.sources("teamcity", c)]])
+    return json.dumps([18, issuekeys.effective_prefixes(), sorted(issuekeys.ignored()), (cfgmod.source("bitbucket", c) or {}).get("url"), [tc.get("url") for tc in cfgmod.sources("teamcity", c)]])
 
 
 TURNS, TURN_HEAD, TURN_TAIL = 16, 300, 300  # CARD-34: the dialogue's tail on a card: its last lines, each cut short
@@ -105,13 +105,15 @@ class Entry:
               "first_prompt", "last_prompt", "last_text", "last_text_ts", "away", "away_ts",
               "pending_tool", "last_ts", "started_ts", "keys", "prs", "tc", "search", "n_prompts",
               "model", "effort", "perm_mode", "ctx", "version", "pr_links", "first_cmd", "wrote", "pending_input",
-              "last_prompt_ts", "turns")
+              "last_prompt_ts", "turns", "agent", "subject", "subject_at", "visible_reply", "marks")
     # the fields, for the type checker (__init__ sets them in a loop)
     id: Any; path: Any; offset: Any; size: Any; mtime: Any; cwd: Any; branch: Any; title: Any; ai_title: Any; color: Any
     first_prompt: Any; last_prompt: Any; last_text: Any; last_text_ts: Any; away: Any; away_ts: Any; pending_tool: Any
     last_ts: Any; started_ts: Any; keys: Any; prs: Any; tc: Any; search: Any; n_prompts: Any; model: Any; effort: Any
     perm_mode: Any; ctx: Any; version: Any; pr_links: Any; first_cmd: Any; wrote: Any; pending_input: Any; last_prompt_ts: Any
-    turns: Any
+    turns: Any; subject: Any; subject_at: Any; visible_reply: Any
+    marks: Any  # TURN-12, TURN-14, TURN-15 (#403): the turn's candidate and its mark, in shadow (nothing decides by it yet)
+    agent: Any  # None for the default agent's transcripts, else its name (AG-1)
 
     def __init__(self, **kw):
         for f in self.FIELDS:
@@ -125,7 +127,16 @@ class Entry:
         self._creating = set()  # the calls that create an issue, until their result names it
         self.search = self.search or ""
         self.n_prompts = self.n_prompts or 0
+        self.marks = self.marks or marks.state()
         self.turns = self.turns or []  # CARD-34: the dialogue's tail, [{who: you|claude, text, ts}], oldest first
+
+    def record_prompt(self, text, ts, limit=None):
+        self.n_prompts += 1
+        self.last_prompt, self.last_prompt_ts = text[:limit], ts
+        self.visible_reply = False
+        if not focus.follows(text):
+            self.subject = focus.local_subject(text)
+            self.subject_at = self.n_prompts
 
     def _turn(self, who, text, ts):
         """CARD-34: one line of the dialogue; each of Claude's words in a turn is a line of its own (a live feed of the
@@ -141,6 +152,10 @@ class Entry:
         self.turns = turns
 
     def to_dict(self):
+        """What the board passes on: the shadow of the turn's mark stays in the index (#403)."""
+        return {f: getattr(self, f) for f in self.FIELDS if f != "marks"}
+
+    def to_index(self):
         return {f: getattr(self, f) for f in self.FIELDS}
 
     def _add_urls(self, text, rx):
@@ -200,6 +215,15 @@ class Entry:
                 self.prs.remove(rec["prUrl"])
             self.prs.insert(0, rec["prUrl"])
             del self.prs[8:]
+        elif t == "attachment" and not rec.get("isSidechain"):
+            a = rec.get("attachment") or {}
+            if a.get("hookEvent") == "SessionStart" and a.get("type") in ("hook_additional_context", "hook_success"):
+                c = a.get("content")
+                marks.instructed(self.marks, "\n".join(x for x in c if isinstance(x, str)) if isinstance(c, list) else c)
+            elif a.get("hookEvent") == "Stop" and a.get("type") == "hook_blocking_error":
+                marks.stop_hook(self.marks, (a.get("blockingError") or {}).get("blockingError"))
+            elif a.get("hookEvent") == "StopFailure":  # the turn failed: it has no answer (TURN-14)
+                marks.drop(self.marks)
         elif t == "system" and rec.get("subtype") == "away_summary":
             self.away, self.away_ts = rec.get("content"), ts
             self._add_keys(self.away, rx)
@@ -223,10 +247,10 @@ class Entry:
             elif _is_human(rec):
                 txt = _text_of(c).strip()
                 self.first_prompt = self.first_prompt or txt[:500]
-                self.last_prompt, self.last_prompt_ts = txt[:500], rec.get("timestamp")
+                self.record_prompt(txt, rec.get("timestamp"), limit=500)
                 self._turn("you", txt, rec.get("timestamp"))
+                marks.drop(self.marks)
                 self.pending_tool = self.pending_input = None
-                self.n_prompts += 1
                 self._add_keys(txt, rx)
                 if len(self.search) < SEARCH_CAP:
                     self.search += "\n" + txt[:4000]
@@ -245,6 +269,8 @@ class Entry:
                     if not isinstance(b, dict):
                         continue
                     if b.get("type") == "tool_use":
+                        self.visible_reply = False
+                        marks.drop(self.marks)
                         self.pending_tool, self.pending_input = b.get("name"), tool_brief(b.get("input"))
                         ks, creates = issue_writes(b.get("name"), b.get("input"))
                         for k in ks:
@@ -252,16 +278,29 @@ class Entry:
                         if creates and b.get("id"):
                             self._creating.add(b["id"])
                     elif b.get("type") == "text" and b.get("text", "").strip():
-                        self.last_text, self.last_text_ts = clip_text(b["text"]), ts
+                        if msg.get("model") == "<synthetic>" or rec.get("isApiErrorMessage"):
+                            marks.drop(self.marks)  # an API error, not the model's answer: the turn failed (TURN-14)
+                        else:
+                            marks.answer(self.marks, b["text"], ts, msg.get("id") or rec.get("uuid"))  # the text as written
+                        if not marks.repairing(self.marks):  # TURN-15: a repair is not the session's last words
+                            self.visible_reply = True
+                            self.last_text, self.last_text_ts = clip_text(b["text"]), ts
                         self._turn("claude", b["text"], ts)
                         self.pending_tool = self.pending_input = None
                         self._add_keys(b["text"], rx)
                     elif b.get("type") == "thinking" and rec.get("thinkingDisplay") == "updates" and (b.get("thinking") or "").strip():
                         # CARD-4: an update Claude Code shows the user in the terminal (a line with "· summary") is
                         # Claude's words of the turn as much as a text is; a hidden thought is written empty
+                        self.visible_reply = False
                         self.last_text, self.last_text_ts = clip_text(b["thinking"]), ts
                         self._turn("claude", b["thinking"], ts)
                         self.pending_tool = self.pending_input = None
+
+
+# AG-1 (#333): the other agents' closed sessions: each a function (key regex) -> {id: Entry with its agent}, which
+# an agent's provider registers; the index holds them beside Claude's transcripts, so the archive, a task's earlier
+# sessions and opening one again see every agent's.
+CLOSED_SOURCES: list = []
 
 
 class Index:
@@ -283,7 +322,7 @@ class Index:
 
     def save(self):
         with self.lock:
-            data = {"version": index_version(), "entries": [e.to_dict() for e in self.entries.values()]}
+            data = {"version": index_version(), "entries": [e.to_index() for e in self.entries.values()]}
         tmp = self.path + ".tmp"
         with cfgmod.private_open(tmp) as f:
             json.dump(data, f)
@@ -343,8 +382,15 @@ class Index:
             self.progress[0] += 1
         # a transcript that is gone (deleted in the Claude app, claude purge, cleanupPeriodDays) leaves the archive
         ids = {os.path.basename(p)[:-6] for p in found}
+        others: dict = {}
+        for source in CLOSED_SOURCES:  # AG-1 (#333): another agent's closed sessions, which its provider reads
+            try:
+                others.update(source(rx))
+            except Exception:
+                traceback.print_exc()
         with self.lock:
-            for sid in [k for k in self.entries if k not in ids]:
+            self.entries.update(others)
+            for sid in [k for k in self.entries if k not in ids and k not in others]:
                 del self.entries[sid]
         self.save()
 

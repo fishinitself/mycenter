@@ -44,7 +44,7 @@ Nothing leaves the machine except the board's own calls to the user's sources: J
 
 The modules sit in six packages, by what they are for, and the `board` package above them. The rules that keep them so, each with the test that guards it, are in `CLAUDE.md`, "How the code is organized".
 
-- `settings/`: the config, the one way Claude changes it (`confgate.py`), the server's texts (`i18n.py`).
+- `settings/`: the config, the one way Claude changes it (`confgate.py`), the server's texts (`i18n.py`), the rules of where a source's text goes and the Claude account they are checked against (`textrules.py`, SRC-12, TEAMS-7).
 - `services/`: one connection per service kind (`connections.py`); the only code that calls a service.
 - `sources/`: what comes in (issues, PRs, mail, the calendar, Slack, Linear, lists, the task picker), each a feed.
 - `rules/`: decisions made once for every source: whose turn it is (`turn.py`), where attention goes, patterns.
@@ -204,3 +204,20 @@ FEED = feed.register(feed.Feed("calendar", poll=lambda: poll(), enabled=lambda: 
 - `sig` changes when the item has news, which brings a dismissed item back.
 
 `lists`, `slack` and `linear` are such feeds.
+
+### Registering a panel
+
+Elements with `data-panel` under `main` in `static/index.html` form the registry.
+The toolbar follows the initial left, center and right columns, then document order within each column.
+Give a section class `pane`, a stable unique `data-panel` slug, a `data-icon` from ICONS and
+a localized `data-label` key. Include an `.ibhead` with an h2 and an `.ibscroll` content area.
+The default is hidden in the right column. Use `data-home="left"` or `data-visible` for other defaults.
+Add `data-fill` for a scrollable panel that should occupy the available column height.
+Reserve `data-home="center"` for Sessions because its views scroll with the page. A panel must keep the same DOM node when moving.
+
+For example, a future time tracker could use `data-panel="time"` and supply its own content and data.
+The shared toolbar handles visibility. Layout, resizing and persistence are shared.
+Read `node.hidden` at startup and listen for `panelchange` on the node.
+Limit display-only work to visible panels. Keep background work such as recording elapsed time
+independent of panel visibility. Call `setPanelCount(id, count)` only for actionable counts.
+The shell stores panel IDs and layout preferences locally. Each feature owns its data and lifecycle.

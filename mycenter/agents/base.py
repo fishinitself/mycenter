@@ -21,6 +21,14 @@ CAPABILITIES = frozenset({
 })
 
 
+# AG-7 (#332): the stages of a session's life the board shows it in; each agent's sessions are checked in every one
+STAGES = (
+    "live",     # on the board: its card, its status, its last words
+    "earlier",  # closed: in a task's or a pull request's earlier sessions, opened again from there
+    "archive",  # closed: in the archive's list
+    "search",   # its conversation found by search (PANE-12)
+)
+
 PLACES = ("app", "iterm", "terminal", "tmux")  # AG-6 (#299): where an agent's new sessions can open: its app or a terminal
 
 
@@ -76,6 +84,15 @@ class Agent(abc.ABC):
 
     def leave(self, sid):
         """Take a desktop app's session off the board; the app keeps it."""
+
+    def closed_entries(self, rx):
+        """AG-1 (#333): its closed sessions the board's index does not read itself, {id: Entry with its agent}; the
+        default agent's are the index's own (Claude's transcripts)."""
+        return {}
+
+    def closed_capabilities(self):
+        """AG-3 (#333): what the board offers for one of its closed sessions."""
+        return frozenset({"resume", "fork", "rename"})
 
     def helper(self):
         """CX-13: the helper model that may read this agent's conversations (recaps, close notes): its own vendor's;

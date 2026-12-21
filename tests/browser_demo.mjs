@@ -64,13 +64,48 @@ try {
   await cmd("Runtime.enable"); await cmd("Log.enable");
   await cmd("Emulation.setDeviceMetricsOverride", {width: 1400, height: 900, deviceScaleFactor: 1, mobile: false});
   await cmd("Page.navigate", {url: `http://127.0.0.1:${port}/`});
-  const codex = () => ev(`(LAST && LAST.live || []).filter(s => s.agent === "codex").map(s => s.entry.id + "|" + s.host + "|" + s.status + "|" + (s.name || "")).sort().join(" ; ")`, "codex cards");
+  const codex = () => ev(`(typeof LAST !== "undefined" && LAST && LAST.live || []).filter(s => s.agent === "codex").map(s => s.entry.id + "|" + s.host + "|" + s.status + "|" + (s.name || "")).sort().join(" ; ")`, "codex cards");
   let cards = "";
   for (let i = 0; i < 60 && !cards; i++) { await sleep(500); cards = await codex(); }
   const FLAKY = "01a2c0de-0000-7000-8000-000000000101", HTTP = "01a2c0de-0000-7000-8000-000000000102";
   // CX-2, CX-5, DEMO-13: the scenario's two Codex threads are cards: the app's, one done, one working
   const want = `${FLAKY}|app|idle|Flaky checkout test ; ${HTTP}|app|busy|Upgrade the HTTP client`;
   if (cards !== want) errors.push("codex cards (CX-2): " + cards);
+  // CARD-40: a real Enter toggles the filter. Space on the same focused control restores every row.
+  await ev('document.querySelector("#sessCounts [data-lane=busy]").focus()', "focus working count");
+  for (const [key, code, num, active] of [["Enter", "Enter", 13, true], [" ", "Space", 32, false]]) {
+    for (const type of ["keyDown", "keyUp"])
+      await cmd("Input.dispatchKeyEvent", {type, key, code, windowsVirtualKeyCode: num,
+        ...(type === "keyDown" ? {text: key === "Enter" ? "\r" : " "} : {})});
+    const result = await ev(`(() => {
+      const current = document.activeElement, cards = [...document.querySelectorAll("#lSess .v-board")];
+      return current.dataset.lane === "busy" && current.getAttribute("aria-pressed") === "${active}" &&
+        cards.length > 0 && (${active} ? cards.every(c => c.classList.contains("lane-busy")) : cards.length === LAST.live.length);
+    })()`, "keyboard filter " + code);
+    if (!result) errors.push("board filter by " + code);
+  }
+  // PANE-12, PANE-13: real files, endpoint, rendered excerpts and passage for both providers.
+  const historyView = await ev(`(async () => {
+    const wait = () => new Promise(r => setTimeout(r, 100)), names = [];
+    openFind();
+    try {
+      for (const [agent, word] of [["codex", "webhook"], ["claude", "ledger"]]) {
+        $("findText").value = "agent:" + agent + " from:agent " + word;
+        findStart();
+        for (let i = 0; i < 120 && !$("findRows").querySelector(".find-row"); i++) await wait();
+        const match = $("findRows").querySelector(".find-row");
+        if (!match) return $("findStatus").textContent;
+        match.click();
+        for (let i = 0; i < 120 && !$("findDetail").querySelector(".matched mark"); i++) await wait();
+        const text = $("findDetail").querySelector(".matched");
+        if (!text || !text.textContent.toLowerCase().includes(word)) return "missing passage " + agent;
+        names.push(text.querySelector("small").textContent.split(" · ")[0]);
+        findBack();
+      }
+      return names.join();
+    } finally { $("dFind").close(); }
+  })()`, "history");
+  if (historyView !== "Codex,Claude") errors.push("history (PANE-12, PANE-13): " + historyView);
   // AG-3, CX-7: the card's menu is what Codex can do in its app: open, reply, rename, take off the board; no color,
   // no model or compact (the properties)
   const menu = await ev(`(() => { const s = LAST.live.find(x => x.entry.id === "${FLAKY}"), b = document.createElement("button"); document.body.append(b);
@@ -98,6 +133,46 @@ try {
   let took = "";
   for (let i = 0; i < 40 && !took.startsWith("busy|"); i++) { await sleep(500); await ev("refresh()", "refresh"); took = await pay(); }
   if (handed !== "ok" || !took.startsWith("busy|") || /double click on Refund/.test(took)) errors.push("hand over (DEMO-3): " + handed + " ; " + took);
+  // REC-7a: PAY-412's pull request #318 is in work while its session works; idle, its recap waiting for Maya, it is
+  // under "Waiting for people", and its menu says so; waiting for CI, under "Waiting for builds and tests". All in one
+  // evaluation: the page's own refresh would bring the real status back between two
+  const PAY412 = "d0000001-0000-4000-8000-000000000412";
+  // The initial PR read may precede the demo source. Allow a full 15 s polling cycle plus
+  // scheduling slack. Wait for the real row without forcing a refresh or seeding the feed.
+  const readyBy = Date.now() + 25000;
+  while (!await ev(`radarList("work").some(o => o.sid === "${PAY412}")`, "PR feed ready")) {
+    if (Date.now() >= readyBy) throw new Error("Radar did not receive the working PR within 25 seconds");
+    await sleep(200);
+  }
+  const tails = await ev(`(() => { ["work", "people", "build"].forEach(k => RS_TAILS.add(k));
+      const s = LAST.live.find(x => x.entry.id === "${PAY412}"), w = LAST.radar.work.find(x => x.sid === "${PAY412}");
+      const where = () => { renderInbox(); const t = [...document.querySelectorAll("#rsTails .rs-tail")].find(x => [...x.querySelectorAll(".rs-row")].some(r => /#318/.test(r.textContent)));
+        const o = radarList("work").map(o => ({...o, inWork: true, waitOn: rsWaitOn(o)})).find(o => o.sid === "${PAY412}");
+        return (t ? t.dataset.mk : "none") + "|" + (o ? rsWhyLine(o).textContent : "no row"); };
+      const was = [s.status, w && JSON.stringify(w.wait)], out = [where()];
+      s.status = "idle"; out.push(where());
+      w.wait = {on: "build", who: "CI"}; out.push(where());
+      s.status = was[0]; w.wait = JSON.parse(was[1] || "null"); renderInbox(); return out.join(" ; "); })()`, "waiting tails");
+  const tw = (tails || "").split(" ; ");
+  if (!(tw.length === 3 && tw[0].startsWith("tail:work|") && /works on it/.test(tw[0]) && tw[1].startsWith("tail:people|") && /waits for Maya/.test(tw[1])
+        && /Waiting for people/.test(tw[1]) && tw[2].startsWith("tail:build|") && /waits for CI/.test(tw[2])))
+    errors.push("waiting for people or builds (REC-7a): " + tails);
+  // RAD-11g (#315): with a live session on a row, the closed ones fold under "Earlier sessions (N)"; a click unfolds them
+  const fold = await ev(`(() => { const o0 = radarRows().find(o => ((o.m || {}).sessions || []).some(s => s.live)); if (!o0) return "no row";
+      const o = {...o0, m: {...o0.m, sessions: [...o0.m.sessions, {sid: "closed-1", name: "Old review", live: false}]}};
+      const b = document.createElement("button"); document.body.append(b); rsMenu(o, b);
+      const m = document.querySelector(".cm-menu"), txt = () => [...m.querySelectorAll(".cm-item")].map(x => x.textContent);
+      const before = txt(), more = m.querySelector(".cm-earlier"); if (more) more.click();
+      const after = txt(); closeChipMenu(); b.remove();
+      return [before.some(x => /Old review/.test(x)), !!more && more.textContent === t("rsEarlier", o.m.sessions.filter(s => !s.live).length), after.some(x => x === "↻ Old review")].join(); })()`, "earlier sessions");
+  if (fold !== "false,true,true") errors.push("earlier sessions fold (RAD-11g): " + fold);
+  // PR-10: my pull request that waits for me says my part apart from what comes after it
+  const part = await ev(`(() => { const pr = {role: "author", category: "me", reasons: [{code: "threads", n: 7, who: ["pgorbachev"]},
+      {code: "merge_check", text: "x must approve", then: true}, {code: "waiting", who: ["Philip", "Adelline"], then: true}]};
+      const one = {...pr, reasons: [pr.reasons[0]]};
+      return [prRowReasons(pr).join(" | "), prRowReasons(one).join(" | ")].join(" ;; "); })()`, "your part");
+  if (part !== "Your part: Unanswered threads: 7 (pgorbachev) | Then: a review from Philip, Adelline ;; Unanswered threads: 7 (pgorbachev)")
+    errors.push("my part, then (PR-10): " + part);
   // CX-1: Codex turned off in Settings: its cards go
   await ev(`(async () => { await openSettings("sessions"); setP(SWORK, "codex.on", false); await saveSettings(); if ($("dSettings").open) await saveSettings(); })()`, "codex off");
   let off = "x";
@@ -112,5 +187,5 @@ try {
   await sleep(500);
   rmSync(home, {recursive: true, force: true});
 }
-console.log(errors.length ? "the demo board: " + errors.length + " error(s)\n" + errors.join("\n") + (errors.length ? "\n--- demo log ---\n" + serverLog.slice(-3000) : "") : "the demo board (hand over; Codex: cards, menu, rename, ask, off): no errors");
+console.log(errors.length ? "the demo board: " + errors.length + " error(s)\n" + errors.join("\n") + (errors.length ? "\n--- demo log ---\n" + serverLog.slice(-3000) : "") : "the demo board (hand over; waiting tails; your part; earlier sessions; Codex: cards, menu, rename, ask, off): no errors");
 process.exit(errors.length ? 1 : code);

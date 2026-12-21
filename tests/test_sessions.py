@@ -823,3 +823,46 @@ class Fetches(unittest.TestCase):
             self.assertEqual(self.calls.count("fetch"), 2)
         finally:
             shutil.rmtree(root)
+
+
+class BoardActivity(unittest.TestCase):
+    def test_request_after_a_short_confirmation(self):  # CARD-37
+        from mycenter.sessions import focus
+        row = {"entry": {"id": "no-key", "last_prompt": "да", "turns": [
+            {"who": "you", "text": "Check imports"}, {"who": "claude", "text": "Now?"}, {"who": "you", "text": "да"}]}}
+        focus.headlines([row], {})
+        self.assertEqual(row["focus"], "Check imports")
+        focus.headlines([row], {"no-key": {"task": "Import check"}})
+        self.assertEqual(row["focus"], "Import check")
+
+    def test_only_recognized_actions(self):
+        from mycenter.sessions.focus import activity
+        self.assertEqual(activity("Read"), "read")
+        self.assertEqual(activity("Write"), "edit")
+        self.assertEqual(activity("Bash", "./gradlew build"), "build")
+        self.assertEqual(activity("Bash", "gh pr create -d text"), "pr")
+        self.assertEqual(activity("Bash", "git push origin"), "push")
+        self.assertIsNone(activity("Bash", "echo pytest"))
+        self.assertIsNone(activity("Bash", "pytest-other"))
+
+    def test_codex_parallel_calls_and_abort(self):
+        from mycenter.sessions.codexlog import Log
+        log, e = Log(), core.Entry(id="thread")
+        log.state[e.id] = {"calls": {}}
+
+        def feed(kind, **fields):
+            log._feed(e, json.dumps({"type": "event_msg" if kind == "turn_aborted" else "response_item",
+                                     "payload": {"type": kind, **fields}}).encode(), None)
+
+        feed("function_call", call_id="a", name="exec_command", arguments=json.dumps({"cmd": "pytest private_path"}))
+        self.assertEqual(log.activity(e.id), "test")
+        self.assertNotIn("private_path", str(log.meta(e.id)))
+        feed("custom_tool_call", call_id="b", name="apply_patch")
+        self.assertEqual(log.activity(e.id), "edit")
+        feed("custom_tool_call_output", call_id="b")
+        self.assertEqual(log.activity(e.id), "test")
+        feed("function_call", call_id="c", name="exec_command", arguments="{")
+        self.assertIsNone(log.activity(e.id))
+        feed("turn_aborted")
+        self.assertIsNone(log.activity(e.id))
+        self.assertIsNone(e.pending_tool)

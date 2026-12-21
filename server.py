@@ -4,13 +4,16 @@ import json, os, re, secrets, signal, sys, threading, time, traceback, urllib.pa
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 # importing a source registers its feed (feed.register), and the order they register in is their order on the page
-from mycenter.sources import builds, linear, lists, slack  # noqa: F401
+from mycenter.sources import builds, linear, lists, slack, teams  # noqa: F401
 from mycenter import agents
 from mycenter.sessions import actions, handoff, ops
-from mycenter.board import asks, base, boot, login, update, checks, configure, mcptools, power, repos, sessionops, views, watch
+from mycenter.board import asks, base, boot, history, login, update, checks, configure, mcptools, power, repos, sessionops, views, watch
 from mycenter.sources import choices, feed, prs, querywriter, tasks
 from mycenter.settings import confgate, config, i18n
 from mycenter.services import issuekeys, usage
+import mycenter.sources
+
+mycenter.sources.load()  # every feed registers before the server lists or starts them (MCP-8a)
 
 # When the server is started from a Claude Code session (a Bash tool call, a hook), it inherits the variables
 # Claude Code gives its child processes. A terminal the board starts would pass them on, and Claude started there would
@@ -174,6 +177,8 @@ class H(BaseHTTPRequestHandler):
                 return self._send(200, mcptools.call(p[len("/api/mcp/"):], b))
             if p == "/api/hook/stop":  # the plugin's Stop hook in a Claude app session (hooks/stop.py)
                 return self._send(200, {"texts": asks.take_for_app(b.get("sid") or "")})
+            if p == "/api/history":
+                return self._send(200, history.request(b))
             if p == "/api/focus":
                 return self._send(200, {"result": actions.focus(b["tty"])})
             if p == "/api/note":
@@ -285,7 +290,11 @@ class H(BaseHTTPRequestHandler):
                 from mycenter.board import preview
                 return self._send(200, preview.board_diff(whole=b.get("config")))
             if p in ("/api/teams/signin", "/api/teams/status", "/api/teams/signout"):  # TEAMS-2: the values of Settings
-                return self._send(200, configure.teams_auth(p.rsplit("/", 1)[1], b.get("conf") or {}))
+                return self._send(200, configure.teams_auth(p.rsplit("/", 1)[1], b.get("conf") or {},
+                                                                i18n.lang_of(self.headers.get("X-Lang"))))
+            if p == "/api/teams/send":  # TEAMS-6: sent only after the system's dialog, never on this call alone
+                from mycenter.board import teamssend
+                return self._send(200, teamssend.send(b.get("id"), b.get("text")))
             if p == "/api/settings/test":
                 return self._send(200, configure.settings_test(b.get("kind"), b.get("conf") or {}))
             if p == "/api/text_to":  # SRC-12 (#280): Settings → Sources: the sources, the Claude account's organization

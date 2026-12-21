@@ -89,7 +89,9 @@ Teams needs an app in your organization's Entra ID, registered by its admin (you
 organizations). Ask for:
 - single tenant; the platform "Mobile and desktop applications" with the redirect URI `http://localhost`;
 - delegated Microsoft Graph permissions, with the admin's consent: `User.Read`, `offline_access`, `Chat.Read`,
-  `Team.ReadBasic.All`, `Channel.ReadBasic.All`, `ChannelMessage.Read.All` (no application permissions);
+  `Team.ReadBasic.All`, `Channel.ReadBasic.All`, `ChannelMessage.Read.All`, and for replies `ChatMessage.Send`,
+  `ChannelMessage.Send` (no application permissions);
+- the authorization code flow with PKCE (the device code flow is often blocked);
 - the Application (client) ID and the Directory (tenant) ID.
 
 In Settings → Sources → Teams put the two ids; a client secret only if the admin gave one, stored in the Keychain
@@ -97,6 +99,11 @@ first (`security add-generic-password -a mycenter -s mycenter.teams.secret -w`) 
 `keychain:mycenter.teams.secret`. **Sign in** opens Microsoft's sign-in in the browser; when it says you are signed
 in, close the tab. The board keeps the sign-in only in the Keychain. If your organization wants a compliant device,
 sign in from Safari or Edge (or Chrome with Microsoft's Single Sign-On extension).
+
+Then the Radar has your chats where someone else spoke last, and the channel threads that mention you or that you
+wrote in (Settings → Sources → Teams: how many days back). **Reply** on such a row writes an answer; it goes only when
+you click Send in the system's own window, which shows where it goes and the exact text. Teams works only while Claude
+is signed in with your organization's account (Settings → Sources: where each source's text may go).
 
 ### With the Claude app
 
@@ -204,24 +211,24 @@ sessions, as on a quiet day.
 
 <table><tr>
 <td width="30%"><img src="images/radar.png" alt="Your turn and the Radar: the sessions that wait for you, and what else needs you, in time"></td>
-<td><img src="images/small.png" alt="Twelve sessions in the small view: four at work, three waiting for an answer, the rest done"></td>
+<td><img src="images/small.png" alt="Twelve sessions in the small view: three at work, four waiting for an answer (one of them Codex), the rest done"></td>
 </tr></table>
 
 The pictures are the [demo](#demo): a made-up team, nobody's real work.
 
-- **Using it.** Keys 1–4 switch the view: cards, list, fill the screen, the map of links; − and + make the cards or the
-  list's rows smaller or bigger. A click on a card
+- **Using it.** Keys 1–5 switch the view: cards, list, fill the screen, the map of links and the session board. Use − and + to change card size or row density. A click on a card
   goes to the session's tab; a right click or ⋯ opens its menu: reply, show on the map, note, rename, color, snooze,
   close. A click on a Radar row goes to the session sure to be on it (**Hand over** or a ⌘-click gives it the task); otherwise its menu offers where to go, and **New session** under the pointer (or an ⌥-click) starts one for the row;
-  below the timeline, folded tails: In work, Others review, Later, Waiting long, Not an action, Seen. On the right,
-  the recaps: each session's latest recap, newest on top, "+N" for its earlier steps. Each session can ask the
+  below the timeline, folded tails: In work, Waiting for people, Waiting for builds and tests, Others review, Later, Waiting long, Not an action, Seen.
+  Open **Recaps** from the header to see the latest changes. Expand any row for its earlier steps. Each session can ask the
   board who already works on an issue, go to that session, or see what waits for you ([Tools for the
   sessions](#tools-for-the-sessions)).
 - **Live sessions.** Read from `~/.claude/sessions/<pid>.json`, the Claude Code registry with name, status and cwd. Each card also shows:
   - the tail of the session transcript: Claude's last reply, its `away_summary` ("where we stopped"), PR links, branch, and the task keys it mentions;
   - a lane: **waits for me** (Claude asks a question or waits for a tool permission), **done**, or **working**.
-- **Archive.** Every transcript in `~/.claude/projects`, indexed incrementally into `~/.mycenter/index.json`. Searchable by key, word or project.
-- **Search.** The box at the top searches everywhere at once: live sessions (name, directory, keys, PRs, prompts and answers), the Jira tasks of the Tasks window (with go-to / create buttons; an exact key like `ABC-123` offers a new session), the inbox and the archive. `/` jumps to it, Esc clears it, Enter opens the first hit; `?q=...` in the URL opens the board with a search.
+- **Search and history.** Press `/` or Cmd/Ctrl+K, or click the search field. The window opens over the board. The archive box in the header opens Archive. Choose a section to see more results. Use ↑ and ↓ to select, Enter to open and Esc to go back. Use the sliders beside the search field to filter conversations by agent, author or session status. Click × on a filter to remove it. Only a URL with `?q=...` starts the board with filtered panels.
+- **Find a conversation.** Search by name, issue key, PR or words from a message. All words must occur in the same message, in any order and case. Try `agent:codex from:agent webhook` or `is:archived from:me gradle`. Filters accept `agent:claude|codex`, `from:me|agent` and `is:live|archived`. Each conversation appears once. Open it to read the match and nearby messages or step through other matches. Resuming a closed session, Claude's or Codex's, takes a separate click.
+- **Local index.** The first search builds a private, unencrypted SQLite cache of user and assistant text on this computer. This can take time. Later searches pick up changes incrementally. Codex history is included only when Codex is enabled. Indexing skips tool records and reasoning and sends nothing to a model or remote service. Text pasted into messages is searchable. Without SQLite FTS5 trigram support, the same search can take longer.
 
 ## Language and themes
 
@@ -236,11 +243,14 @@ None of them moves when the system asks for reduced motion.
 
 ## Layout
 
-At first the page has three columns, so it rarely needs vertical scrolling: **Your turn** and the **Radar** on the
-left (what waits for you), **Sessions** in the middle (the work), **Recaps** on the right (what was done). The
-panes can be moved, sized and hidden ([Panes](#panes)).
-- **Middle: Claude sessions.** All live sessions in one grid of same-size cards; a 1920 px screen fits four in a row. Cards follow the order of the tabs in iTerm2; the others (Terminal, tmux, the Claude app) come after, in the order they started. A card does not move when its session's state changes: a session that waits for you is marked by a red frame and dot. The card of the active terminal tab has a frame. A click on a card goes to its session; a right click, or the ⋯ that shows on hover, opens its menu (open in Claude, reply, show on the map, note, rename, color, link a task, properties, snooze, close); the fold mark ▸ opens a card. The views are on the buttons at the right of the sessions' title and on the keys 1–4 (a narrow sessions column shows only the view in use; its menu has the rest): cards, list, fill the screen and the map. − and + beside them (or the keys − and +) change the cards' size (small, big, huge) and the list's density. The archive is below, collapsed.
-- **The map (key 5).** One session (or task, or PR) in focus and its links, drawn as a flower: the focus in the middle, its tasks and PRs branching out to both sides, the other sessions that share them beyond. At the top the navigator: a tile for each live session in the cards' order; the focus is outlined, the sessions linked to it are lit, a waiting one pulses; a click on a tile puts that session in focus. Under it the trail of earlier focuses; a click on one goes back. The focus also follows the session of iTerm2's current tab by itself, even when iTerm2 is behind, so a map on a second screen follows your work; ◎ on a node or "focus" in its menu puts it in focus by hand. The legend in the corner names the two kinds of line (works on it: solid blue; mentions it: grey dots; that another session works on a mentioned task shows by that session's solid line to it); a click on one hides or shows those links. The pointer over a node or a line lights it and what it links. A click on a session node goes to the session; a task or PR has its usual menu. The map is as tall as the focus, the wheel scrolls the page; zoom with a pinch, Ctrl/⌘ and the wheel, + and − or the buttons in the corner, move by dragging the free space; "fit" shows the whole focus.
+The board starts with **Your turn** and **Radar** on the left and **Sessions** filling the
+remaining space. Open **Recaps** from the header to catch up. You can move, resize and hide
+[panes](#panes).
+
+- **Session board.** Short follow-ups like “run it” or “option 2” keep the current subject. A screenshot with a request uses the text you wrote. The board prefers a goal set by the agent, then the latest Recap for that session. When you change topics, the heading may lag until the next regular Recap. The status, questions and results follow the current turn. With Recaps off or missing, the board uses the latest substantive request or the session name. The middle shows a question or recent result below the goal when space allows. Idle means that the turn ended. Expand a row to check the conversation. Click a status count to show just those sessions. Click it again to clear the filter. The arrow beside the waiting count opens the list of questions. Snoozed sessions have a separate count. On narrow boards the elapsed time sits below the status.
+- **Middle: Sessions.** The session board comes first and opens by default until you choose another view. In Cards, live sessions share a grid of same-size cards. A 1920 px screen fits four in a row. Cards follow the order of the tabs in iTerm2; the others (Terminal, tmux, the Claude app) come after, in the order they started. A card does not move when its session's state changes: a session that waits for you is marked by a red frame and dot. A frame marks the active terminal tab. All other cards and recaps keep their contrast. A click on a card goes to its session; a right click, or the ⋯ that shows on hover, opens its menu (open in Claude, reply, show on the map, note, rename, color, link a task, properties, snooze, close); the fold mark ▸ opens a card. The views are on the buttons at the right of the sessions' title and on the keys 1–5 (a narrow sessions column shows only the view in use; its menu has the rest): cards, list, fill the screen, the map and the session board. − and + beside them (or the keys − and +) change the cards' size (small, big, huge) and row density.
+- **Session board (key 5).** Look left for the linked task, project or session name and agent. Click a linked key or PR to open it. Choose **⋯ → Pin a board name** to give a row a searchable label in this browser. **Unpin board name** restores the automatic label. Neither changes the name in Claude or Codex. The goal and progress can change while the label stays visible. Narrow rows put the goal below the label. Expand ▸ for details or click the row to go to the session. A status such as “Testing” comes from the running tool. “Idle” says nothing about whether tests passed.
+- **The map (key 4).** One session (or task, or PR) in focus and its links, drawn as a flower: the focus in the middle, its tasks and PRs branching out to both sides, the other sessions that share them beyond. When the flower would come out too small in the pane, the map draws a list instead: the focus at the top, its tasks and PRs under it, the other sessions to their right. At the top the navigator: a tile for each live session in the cards' order; the focus is outlined, the sessions linked to it are lit, a waiting one pulses; a click on a tile puts that session in focus. The focus also follows the session of iTerm2's current tab by itself, even when iTerm2 is behind, so a map on a second screen follows your work; the terminal icon by the zoom buttons pins the focus (the icon becomes a pin) and lets it follow again; ◎ on a node or "focus" in its menu puts it in focus by hand. The legend in the corner names the two kinds of line (works on it: solid blue; mentions it: grey dots; that another session works on a mentioned task shows by that session's solid line to it); a click on one hides or shows those links. The pointer over a node or a line lights it and what it links. A click on a session node goes to the session; a task or PR has its usual menu. The map is as tall as the focus, the wheel scrolls the page; zoom with a pinch, Ctrl/⌘ and the wheel, + and − or the buttons in the corner, move by dragging the free space; "fit" shows the whole focus.
 - **Left: Radar**, under Your turn. A strip in time of what needs you now, newest on top, like a feed:
   - meetings of today above the "now" line, a running one at it;
   - what a list finds urgent: a question in Jira, a GitHub issue, Slack or Linear that waits for me;
@@ -254,7 +264,7 @@ panes can be moved, sized and hidden ([Panes](#panes)).
 
   Each object is one line at the time of its last event, with a dot in its action's color (answer, review, my PR, message, meeting, build); the pointer on a line shows who and why. A click takes the line to its session when the board is sure which: the live one that works on it, handed the task; else a closed one, resumed with the task. When it is not sure (several fit, or none works on it yet) the click opens the menu to choose, a new session among the choices; a message from someone whose other message a session already works on offers that session first. Under the pointer the line shows where its click goes. A meeting is joined instead. A right click, or the ⋯ on hover, opens the line's menu: why it is here, open it, the sessions, snooze in one line, seen. A scale marks the last hour, today, yesterday and the days of the week; the strip goes back a week. What is done or marked seen stays in its place, faded, until it passes the strip's end; what still waits after a week goes to the tail "Waiting long".
 
-  Under the strip, folded tails of what left it: In work (a live session works on it and waits for someone else, by its recap written after the object's last news), Others review (a review someone else already took on, or asked of a team), Later (snoozed until a time), Waiting long (still waits, older than the strip), Not an action (the model check found nothing asked of you; correct it there with "Always wait for me"), Seen. Nothing else: what wants nothing from you is not on the Radar.
+  Under the strip, folded tails of what left it: In work (a live session works on it now, or has done its part, by its recap written after the object's last news), Waiting for people and Waiting for builds and tests (a live session has it, is idle, and its recap says it waits for a person, such as the author, or for a build, tests, a deploy; the menu says whom), Others review (a review someone else already took on, or asked of a team), Later (snoozed until a time), Waiting long (still waits, older than the strip), Not an action (the model check found nothing asked of you; correct it there with "Always wait for me"), Seen. Nothing else: what wants nothing from you is not on the Radar.
 
   **An object a live session works on** (a question, PR, mail or list item with its issue key) is shown inside that session's card, and stays on the Radar's strip with a mark in the session's color; its menu has the session's button. A session works on a task when it is named after it (its name, branch or first word), created or changed it in Jira (a create, edit, comment or transition the session made), or you linked them; "Make it this session's task" in a task's ⋯ menu links it by hand. Objects that are only information stay in the lists: "for information", notifications from robots and noise. A rule for all lists decides over both: "me" puts an object into the card or the strip, "fyi" and "hide" keep it out.
 
@@ -264,12 +274,19 @@ On a narrow screen the columns stack, the panes first.
 
 ## Panes
 
-The page has four panes: **Sessions**, **Your turn**, **Radar** and **Recaps**. The Panes button in the header shows or
-hides each, and the browser remembers it; `\` hides all but Sessions or brings them back. **Your turn** lists the sessions
+The five header icons show or hide **Your turn**, **Radar**, **Sessions**, **Recaps** and **Archive**.
+The first three start visible. Each highlighted icon represents a visible panel. Click it again to hide
+the panel. Its position and size are saved. Counts show waiting sessions, items needing attention
+and unread changes. Keep at least one panel visible.
+
+Open **Archive** to browse earlier sessions or search their titles and messages. Click a result to read it.
+Use **Resume** where available to continue the session. Press `\` to focus on Sessions and again to restore the previous layout.
+
+**Your turn** lists the sessions
 that wait for you: first those that asked you something (a question or a permission), with what they ask, then those
 that wait because of their pull request, question or mail, with the reason; the longest waiting first in each, with how
 long each waits; a click goes there. It holds the same sessions as "N waiting for you". Drag a pane by its title to move it: onto another pane to go above or below it, or to a column's edge to make a new
-column (Sessions stays alone in its column); "Reset the layout" in the menu puts them back.
+column (Sessions stays alone in its column); **Settings → Appearance → Reset the layout** restores the original panels, positions and sizes.
 The handles between the columns and between the panes of a column (they show under the pointer) share the room of the
 two beside them; a double click gives the two their own sizes back. With Sessions hidden and
 the others in one column, they stand side by side. The choice is one for the whole browser: every tab of the
@@ -278,13 +295,20 @@ does not stop its work: recaps are still written and the Radar still checks its 
 
 ## Recaps
 
-In its own pane, **Recaps**: a cheap model (haiku by default, `radar.model`) writes a recap of
-each live session in three lines, each with a flat mark: a crosshair for the task, a check for what was done, a question
-mark for what is next. A session is recapped when its turn ends with something new, at most once in five minutes. The
-feed keeps one entry per session, newest on top; "+N" opens its earlier steps. A click goes to the session (a closed one
-is resumed). The newest recap is also on top of the session's card. The recap says whom the session waits for, too: while
+Click the **Recaps** icon in the header to show or hide the change feed.
+Hiding Recaps keeps summaries on expanded session cards.
+
+The badge counts sessions with new changes since your first visit or the last time you read them.
+Choose **Unread** to see just those updates. Open a row to read it and see the session's history.
+It stays visible until you fold it. **Go to** opens a live session. **Resume** restarts a closed one.
+**Mark all as read** clears the count across the feed.
+
+The existing helper (haiku by default, `radar.model`) summarizes the task, recent result and any
+pending step after a turn. A new question can appear even when the result stayed the same.
+The recap says whom the session waits for, too: while
 it waits for someone else (tests, a reviewer, an agent), its objects do not make its card wait for you, and on the Radar
-they go to the tail **In work**. `radar.recaps: false` turns all this off.
+they go to a tail: **In work** while the session works, **Waiting for people** or **Waiting for builds and tests** while
+it is idle and waits (the recap names whom). `radar.recaps: false` turns all this off.
 
 When the model can't answer (Claude's usage limit, no login, no `claude`), the recaps and the Radar's check pause
 instead of trying on every refresh: a bar above the Radar says until when (the limit's reset time, when Claude names
@@ -329,7 +353,10 @@ of them (CX-1..CX-7):
   Codex.
 - **Rename and close.** Rename names the thread in Codex itself, so its app and `codex resume` show the name too.
   Close types `/exit` into a command line session's tab; for a thread in the ChatGPT app it takes the card off the board
-  until its next turn (the app keeps the thread). Close all leaves Codex's sessions alone.
+  until its next turn (the app keeps the thread). Close all closes Codex's sessions too, and Switch on opens them again.
+- **Closed threads.** A closed Codex thread is in the archive and in a task's or PR's earlier sessions, read from
+  Codex's own files (nothing is written to them). Opening it resumes it where new Codex sessions open; a fork is offered
+  only in a terminal.
 - **Not available for Codex:** colors, model, compact and hand-offs. Codex has no way to set these from outside.
 
 ## Calendar
@@ -386,7 +413,7 @@ A question someone asked me in Jira is treated like a PR that waits for me:
 
 ## Tools for the sessions
 
-The plugin gives every Claude Code session four tools of the board (an MCP server, `mcp/board.py`), so the sessions
+The plugin gives every Claude Code session five session tools (an MCP server, `mcp/board.py`), so the sessions
 know about each other:
 
 - **who_works_on**: Claude asks it once when you give it an issue to work on. If another live session already works on
@@ -397,6 +424,8 @@ know about each other:
   what waits on the Radar's strip (meetings, PRs, mail, Jira questions, lists), without what you marked seen.
 - **take_key**: the session tells the board it works on the key; its card shows the key as its own, and you unlink
   it on the card like any link by hand.
+- **set_focus** lets an agent describe its current goal in up to 60 characters without renaming the session.
+  The board keeps it in memory for the current request. A new request replaces it, except for brief replies such as “yes”.
 
 The same tools work in Codex once the plugin is installed there (see "Codex"): each call names its thread, so the
 board knows which Codex session asks.
@@ -453,7 +482,8 @@ What the board promises, and what it does not, are rules in [the spec](rules.md#
 
 - `~/.mycenter/config.json`: the configuration (see [configuration.md](configuration.md)), with the previous version in `config.json.bak`.
 - `~/.mycenter/config-history/`: the latest 100 versions of the configuration, each with who changed it (the settings window, Claude, or "by hand" for an edit of the file itself) and why; readable by you only.
-- `~/.mycenter/index.json`: the transcript index for the archive and search.
+- `~/.mycenter/index.json`: Claude transcript metadata.
+- `~/.mycenter/dialogue.db` holds searchable conversation text. To clear this cache, stop the server and delete the file. The next search rebuilds it from available transcripts.
 - `~/.mycenter/state.json`: notes per session, names, colors, snoozes, the issue → sessions link, removed items, hidden links, queued commands, the switched-off sessions and the remembered directories.
 - `~/.mycenter/projects.json`: cached project keys of the Jira instances.
 - `~/.mycenter/prs.json`, `lists.json`, `calendar.json`: what each feed found last, so a restart

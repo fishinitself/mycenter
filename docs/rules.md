@@ -2,7 +2,7 @@
 
 What the board decides, written once for every source. Each rule has an ID that a test cites, or it is listed in
 `tests/test_spec.py` (`NOT_COVERED`) with why it has no test yet; `test_spec` fails on a rule with neither and on a
-reference to a rule that does not exist. Scenarios (Given / When / Then) are given where the behaviour needs examples. A source may not do what a rule does not allow, and a rule a source cannot follow is
+reference to a rule that does not exist. What works for one agent is checked for each (AG-7, `tests/test_matrix.py`). Scenarios (Given / When / Then) are given where the behaviour needs examples. A source may not do what a rule does not allow, and a rule a source cannot follow is
 listed under **Gaps** until it is fixed or the rule changes.
 
 This file grows piece by piece. Written so far: the model, sessions, taking into work, sources, conversations, pull requests, builds, configuration, versions and releases, mail, session cards, the Radar, recaps, the panes, security and privacy, the demo board. Session cards say what a card holds and does; how the page draws it is not part of it.
@@ -80,8 +80,14 @@ A session's own turn comes from Claude Code: **mine** when it asks a question or
 while it works, **nobody** when it is done.
 
 M-8. A session's turn is mine when its own turn is mine or the turn of an object it works on is mine; its reasons are
-     both, the object's named with the object ("PR #560: unanswered threads: 1 (alice)"). An object's turn does not
-     make the session's mine while its fresh recap says it waits for someone else or nothing (REC-6).
+     both, the object's named with the object ("PR #560: unanswered threads: 1 (alice)"; one that waits only to be
+     merged says so: "#304: Ready to merge (Approved: Philip)", never an empty reason, #363; a merge check on failed
+     builds is a failed build, #366). A session whose fresh recap says it waits for my answer waits with its
+     question ("Asks you: <question>"), not with an object of its card (REC-7, #366), when the end of its last message
+     asks something (a question mark at a sentence's end, not in a URL; the Greek one too): a recap alone does not
+     put a finished session in my turn (#394, #397). An object's turn does not
+     make the session's mine while its fresh recap says it waits for someone else or nothing (REC-6). This is today's
+     behavior; the target is TURN-1..TURN-10 (#395).
 
 ### Seen, later, and links by hand
 
@@ -93,6 +99,170 @@ M-9. **Seen** hides an item from the Radar and the session cards until it change
 M-10. The user links a session to an issue key by hand (works on, M-1) and unlinks it; a key the session only mentions
       is hidden from its card instead, until the user shows all of them again. A link by hand is kept by the board, not
       computed, so it holds when the key is nowhere in the session.
+
+### Your turn: one decision (the target, #395)
+
+M-8, M-9, REC-6 and REC-7 say what the board does today. This is what it is to do (#395): one decision per live
+session, made from facts; a model's recap only words it. Until phase 4 of #395 it is checked against a corpus of
+cases (`tests/turn_cases.json`), and what today's code does otherwise is listed as gap G49.
+
+TURN-1. Each live session has one decision: its lane (mine, machine's, nobody's), its reasons (all of them), the
+        primary one, since when it waits (the primary reason's time), whether it is snoozed, and the action it
+        names (an object's kind, reference and revision: a new revision is a new action, which Hand over may give the
+        session again). The same decision is the card, the counts, Your turn, the Radar, `what_waits_for_me` and
+        `board_explain` (#395 phase 4).
+TURN-2. The session's own reasons, strongest first: the runtime says it waits (a permission, an answer; an unknown
+        status shows as one); it works (busy wins over a tool call left open; Codex's idle thread has none, #290); a
+        tool call left open while idle is a permission; the mark of its completed current turn (TURN-11..TURN-15):
+        👉 says it waits for me, 💡, ✅ and ⏳ that it does not; with no mark, the end of that turn's final answer
+        asks something (TURN-6); with no final answer of this turn, nothing.
+TURN-3. An object's reasons: a pull request, a list's item or a mail of its card that waits for me (M-8), each with
+        its own time and revision. Seen (M-9) handles it until its revision changes. No recap holds it back, and no
+        recap's time says the session saw it: only a take-over the session declares, naming the object and its
+        revision, hands it to the session.
+TURN-4. The primary reason is the session's own, then a pull request, a list's item, a mail. The session counts once;
+        when its question is answered, the next reason (an object still waiting) comes up.
+TURN-5. Later (M-9) applies after all the reasons are found: the decision is snoozed and keeps them (the card says
+        snoozed; Your turn does not show it), until its time or the session's new words. An object of a snoozed
+        session that waits for me stays on the Radar's top (#87). Later on an object itself (RAD-7) puts off that
+        object alone, until its time or its next revision: meanwhile it is no reason, on the card or on the Radar.
+TURN-6. The end of a message asks something when a question mark ends a sentence in its last paragraph (followed by a
+        space or the end, not inside a URL or a word): the plain, the full-width and the Arabic one, and the Greek one
+        (U+037E, or ";" at the end after Greek text). One rule for the server and the page. A request with no question
+        mark and no mark ("Please select a region.") is a miss the corpus counts; an offer phrased as a question
+        counts as a question unless its mark says offer (💡). Exact output (TURN-16) asks nothing.
+TURN-7. The card's words come from the primary reason: the permission's tool, the text after 👉 (TURN-11), the
+        object's reason; a recap's words only when the recap was made from the session's words up to its last ones (its cutoff
+        is the time of the last words it read, or the same turn) and the primary reason is the session's question.
+        When the recap arrived does not tell: a slow recap of question A can arrive after the session asked B.
+TURN-8. **Recap independence.** With the session's facts, the objects, my actions and the time fixed, adding,
+        removing, delaying or changing a recap changes neither the lane, nor the primary reason, nor the action, nor
+        since when it waits, nor an object's place on the Radar.
+TURN-9. **Reachability.** Every object that waits for my action is in Your turn (as a session's action) or on the
+        Radar's top, its tail "Waiting long" included. An object waits for my action when it needs me and its kind is
+        on the Radar (RAD-13), it is not Seen at its revision (M-9), not put off by its own Later (RAD-7, TURN-5), not
+        a review others are on or asked of a team ("Others review", RAD-2: not mine to take), and not handed at its
+        revision to a session that declared taking it over (TURN-3). A snooze takes a session out of Your turn, not
+        its objects off the Radar's top. It holds with any recap (TURN-8): the page's decision and the Radar are
+        checked together, for each variant of a case.
+TURN-10. The corpus: each case is a session's raw events (through the agent's own reader: Claude's transcript, Codex's
+        rollout and its daemon's status), the runtime state, the objects (with their events and revisions), my
+        actions (Seen, Later, snooze), a recap, and what each stage gives today and is to give: the server, the real
+        Radar, the page's decision and the words its Your turn row shows. Today is checked exactly; each field where
+        it is not the target is a listed gap, and so is each place where a recap moves the decision (TURN-8) or an
+        object is lost (TURN-9). The targets are checked on their own: complete, reachable, naming the object's
+        revision as it is, and the same where the facts are. A new miss of Your turn is a new case before its fix. Marks
+        (TURN-11..TURN-18) are events of the agent's own records: the instruction (Claude's SessionStart context), the
+        marked answer, the Stop hook's repair request.
+
+#### The turn's mark (#401, the plan in #395)
+
+The session says itself whether its turn waits for me, in the answer, where I read it too; guessing from the text
+(TURN-6) stays the fallback. Until the switch (TURN-18) no mark is read: the corpus holds the cases, gap G49.
+
+TURN-11. **The mark.** An answer ends with its mark: its last paragraph starts with one of four, then a space and
+        the words. 👉: a decision or an action of mine is outstanding and blocks the work asked for; the words state it
+        ("👉 Merge #400 now or wait for the review?"). 💡: the work is done, a next step is offered, and silence is
+        fine. ✅: done. ⏳: it waits for a build, a reviewer or another person (with something of mine outstanding too,
+        👉). The words are in the conversation's language; the board reads the mark alone, never a word. Nothing hides
+        it: the mark is part of the answer. The instruction gives the four meanings, the place and the exemptions
+        (TURN-16).
+TURN-12. **Where a mark counts.** Only in a session the instruction reached: Claude's transcript holds the plugin's
+        SessionStart hook context with the protocol's token, `mycenter-marks/1` (`hooks/marks.py`, at every start:
+        new, resume, clear, compact; #407), which notes the session: the Stop hook asks only sessions it told. Codex
+        takes a SessionStart hook's `additionalContext` too (its binary has the output type); the reader takes the
+        token from any message that is not the assistant's (the record is to be seen in a live Codex session before
+        #395 step 4). Elsewhere (an old answer, an uninstructed session) a paragraph that
+        starts like a mark is plain text, and TURN-6 reads it. A mark is the model's word: it never allows an action,
+        handles an object or takes one over (TURN-3).
+TURN-13. **The parser.** One function, for the hooks and every reader, on the answer as written: its text blocks
+        joined, before any clipping, entity decoding or Markdown rendering. The mark is the first character of the
+        last non-empty paragraph (CRLF, trailing spaces and blank lines aside; leading bidi controls U+200E, U+200F,
+        U+061C, U+2066..U+2069 skipped; logical order, so right-to-left text too), then horizontal space and words.
+        One variation selector (U+FE0E, U+FE0F) may follow any mark, and one skin tone (U+1F3FB..U+1F3FF) 👉; any other
+        modifier or a ZWJ sequence is no mark. A paragraph with another mark at the start of one of its lines, or
+        whose words are empty, has none; nothing is looked for in an earlier paragraph.
+
+The table is the parser's test (`tests/test_marks.py`): an answer as written (`\n` a line break, `\r` a carriage
+return), its mark (none, or exact: exact output, TURN-16, which has neither a mark nor a question) and its words.
+
+| Answer | Mark | Words |
+|---|---|---|
+| `👉 Merge now?` | 👉 | `Merge now?` |
+| `👉 **Choose a region**` | 👉 | `**Choose a region**` |
+| `👉️ Merge now?` | 👉 | `Merge now?` |
+| `👉🏽 Merge now?` | 👉 | `Merge now?` |
+| `💡 Want benchmarks?` | 💡 | `Want benchmarks?` |
+| `✅ Done.` | ✅ | `Done.` |
+| `✅︎ Done.` | ✅ | `Done.` |
+| `⏳ Waiting for CI.` | ⏳ | `Waiting for CI.` |
+| `Fixed.\n\n👉 Merge now\nor wait?` | 👉 | `Merge now\nor wait?` |
+| `## Status\n\n👉 Merge now?` | 👉 | `Merge now?` |
+| `Done.\r\n\r\n👉 Merge now?  \r\n\r\n` | 👉 | `Merge now?` |
+| `‏👉 לאשר?` | 👉 | `לאשר?` |
+| `👉` | none |  |
+| `👉   ` | none |  |
+| `💡🏽 More?` | none |  |
+| `👉‍🔥 Choose` | none |  |
+| `👉🏽🏽 Choose` | none |  |
+| `👉️️ Choose` | none |  |
+| `👉Choose` | none |  |
+| `- 👉 Choose` | none |  |
+| `**👉 Choose**` | none |  |
+| `## 👉 Choose` | none |  |
+| `> 👉 Choose` | none |  |
+| `    👉 Choose` | none |  |
+| `&#128073; Choose` | none |  |
+| `👉 Merge?\n✅ Tests pass` | none |  |
+| `👉 Merge?\n\nThanks.` | none |  |
+| `Intro.\n\n~~~\n👉 Choose` | none |  |
+| `~~~\n👉 Choose\n\n👉 Again\n~~~` | exact |  |
+| `{"region": "eu-west-1", "note": "Retry? Ask again."}` | exact |  |
+
+TURN-14. **Which turn it marks** (never a search backwards). A reader keeps two things apart: the last words shown,
+        which outlive a new prompt, and the current turn's candidate, its final answer with its mark, which does not.
+        Claude: a genuine prompt of the main session opens a turn and drops the candidate; one assistant message's text
+        blocks make one answer, and thinking is none; a later assistant message replaces the candidate, marked or not;
+        a tool call after it drops it; an interruption, a failure (StopFailure) or an abandoned turn drops it;
+        sidechains, subagents, tool results, hook and synthetic records and compaction summaries are no answer; a
+        rewind or a resume follows the live branch. Codex: `task_started` opens the turn and drops the candidate; an
+        assistant final message (not commentary) is the candidate; a call drops it; `task_complete`'s non-empty
+        `last_agent_message` for the same turn is it; `turn_aborted`, a failed completion or new input drops it; bound
+        by thread and turn ids where the rollout has them; child threads and messages between agents are none. A
+        reader keeps its state between reads (reading in pieces gives what a full replay gives); a file's tail that
+        cannot rebuild the turn gives no candidate. With no candidate there is no textual reason: an answered question
+        never comes back.
+TURN-15. **The repair.** When a turn of an instructed session ends without a mark and is not exempt (TURN-16), the
+        Stop hook blocks the stop once (`stop_hook_active`) with a reason that starts `MY CENTER mark:` and asks for
+        one marked paragraph and nothing else, no tools. Claude records it as a Stop `hook_blocking_error` with that
+        reason: that is how the reader knows the next answer is a repair. Codex keeps the continuation as a hook prompt;
+        the reader takes a user message that holds the prefix for the request, which is no prompt of mine (not the
+        dialogue, not the last prompt; to be seen in a live Codex session before #395 step 4). A repair is never the
+        session's last words: the answer it marks keeps them, with their time. A repair
+        with a mark and words gives the turn its mark and the words of 👉; the turn's answer and its time stay the
+        original's (since, TURN-1). A bare or malformed repair: TURN-6 on the original answer. A queued message from
+        the board (the same hook gives it first, "The user sent this from MY CENTER…"), any user input or any tool
+        work between them is a new turn, not a repair. One retry a turn: a queue-driven continuation uses it.
+TURN-16. **Exemptions.** No instruction and no repair in subagents and sidechains, in the board's own helper runs
+        (they load no plugin, SEC-16), in other headless runs (Claude Code's `sdk-…` entry points, a hook under
+        `codex exec`), and in a turn asked for exact output (JSON, a patch, a literal, no emoji,
+        a machine format) as far as the run tells; where it cannot tell, the hook does not ask. Exact output is data:
+        an answer that parses as JSON or is one code block has neither a mark nor a question (a JSON string's "?"
+        asks nothing).
+TURN-17. **Showing it.** Marked prose is the session's words as written: the dialogue, history and search keep it
+        (the hook's request is not dialogue; a repair is no second hit). Now and Your turn show the server's primary
+        reason, passed from the server as data: for 👉 its words, for a permission the tool, for an object its reason;
+        a ✅ repair never replaces the answer it marks. The words keep identifiers (`#400`, `eu_west`) and are cut at
+        grapheme boundaries. A recap reads the prose of the turn it is made of; it neither copies a mark into its own
+        answer nor takes an old mark for the current state.
+TURN-18. **The switch.** Until the server decides by marks (#395 step 4), today's rules stand and marks are read in
+        the shadow. The Stop hook counts each stop once in `marks-stats.json` in the data directory, by agent and host
+        (#407): marked, asked (no mark: the repair asked for), exact, no answer, queued, repaired, repair failed; a
+        session whose hooks are not trusted is never counted, so coverage is these against the sessions on the board.
+        To count still: aborted turns (apart from a model's omission), a retry's latency and tokens. Totals only, no
+        text, prompt, path or session id. A hand-labelled sample of marked and unmarked turns gives the false alarms and the
+        misses. The switch needs no exact output damaged in the suite, miss and alert rates the user accepts, and
+        TURN-8 and TURN-9 passing: the page's raising by recap and the recaps' holds (REC-6, REC-7) go in one step.
 
 ### A session and its attributes
 
@@ -299,6 +469,16 @@ MCP-8. **The settings as typed tools** (#112), one capability at a time: GitHub 
        (`keychain:NAME`, `$NAME`), which the schema demands (CFG-4). The tools and mcconfig.py run the
        same functions; every write goes through the history (CFG-20). The writing ones (apply, undo) are allowed in
        the configure and onboard skills; elsewhere the user is asked, as for mcconfig.py.
+MCP-8a. **The same list whatever was loaded** (#317). The values a tool takes from a registry (the rows an attention
+       rule names: builds, calendar, prs, ...) do not depend on which source modules a process imported before: the
+       list loads every source that registers a feed or its rows first, and a test holds that list to the modules
+       that register. The tool server's copy is the same in any process.
+
+MCP-9. **Set focus** (#320). Claude or Codex can call `set_focus` when work starts or the goal changes.
+       Only the calling live session (MCP-1) gets the goal. The board refuses an unknown caller and empty or
+       oversized goals. It keeps 1–60 characters of plain text in memory until a new request, closure or restart.
+       An object-free continuation carries the goal or last substantive request forward (CARD-38). Focus changes
+       neither the session name nor its task links.
 
 ### How today's verdicts map to the turn
 
@@ -318,8 +498,8 @@ MCP-8. **The settings as typed tools** (#112), one capability at a time: GitHub 
 | | `fyi`, `assigned`, `mine`, `involved` | nobody, with news |
 | Mail | a person wrote to me (MAIL-2) | mine |
 | | anything else | not on the board (MAIL-6) |
-| Slack, Linear | `me` (`urgent`) | mine |
-| | `dm`, `mention`, `thread`, `inbox`, `assigned` | nobody, with news |
+| Slack, Linear, Teams | `me` (`urgent`) | mine |
+| | `dm`, `mention`, `thread`, `inbox`, `assigned`, `chat` | nobody, with news |
 | Meetings | starting within `remind_minutes`, or running | mine |
 | | later | nobody |
 | Sessions | asks a question, waits for a permission | mine |
@@ -404,7 +584,7 @@ As of 0.5.1.
 | iCal | meetings | radar |
 | Slack | messages | radar, session context, lists |
 | Linear | issues | radar, Tasks window, session context, lists |
-| Microsoft Teams (TEAMS-1..7) | chats, channel messages (next steps; now the sign-in) | radar, session context |
+| Microsoft Teams (TEAMS-1..11) | chats, channel threads that mention me or that I wrote in; replies confirmed in the system's dialog | radar, session context |
 
 The checks of a pull request come from its platform (Bitbucket's build statuses, GitHub's checks), whatever CI
 reports them. The builds of every CI are objects of their own (CI-1..CI-14): TeamCity, GitHub Actions, GitLab CI,
@@ -429,16 +609,50 @@ TEAMS-4. A sign-in error is said in plain words with what to do: a public app (n
          compliant device (Safari or Edge, or Chrome with Microsoft's Single Sign-On extension), permissions not
          consented, an app not assigned to the user, a wrong tenant or app id, a sign-in that expired (sign in again).
 TEAMS-5. Check says who is signed in (Graph's /me); not signed in, it says to press Sign in.
-TEAMS-6. Nothing is sent to Teams without the user confirming that very message; sending needs its own permissions
-         (ChatMessage.Send, ChannelMessage.Send), asked for separately. (Next steps.)
+TEAMS-6. Nothing is sent to Teams without the user confirming that very message (#420). A reply to a chat or a channel
+         thread on the Radar is written in the page (Reply); Send… asks in a dialog of the operating system, not of
+         the page, that shows where it goes and the exact text, Cancel the default, for two minutes; only a click on
+         Send there sends it, once, as plain text (never HTML: no mention or markup is made from it). The board's API
+         is open to any program with its token, a session's model among them, so the page's own button proves
+         nothing: no tool, config tool or API call alone sends, and no dialog that can be shown (no desktop) means no
+         sending. One dialog at a time; Teams off (TEAMS-7) shows none and sends nothing; a chat no longer on the Radar
+         is refused. The permissions (ChatMessage.Send, ChannelMessage.Send) are the admin's to grant with the rest.
 TEAMS-7. Teams text goes only where Teams' rule says (SRC-12, `text_to.teams`), as any source's. An organization
          that allows Teams only with its own Claude account sets `{"agents": ["claude"], "claude_org": "<its id>"}`:
          then another account, or none that can be read (an API key, another config folder), keeps Teams text out of
          every model call, the board says so, and it never goes to Codex (CX-15). Setting up Teams offers this rule.
+         Strictly (#409): while that rule names an organization, the whole Teams source works only under it: the
+         sign-in, Check, every Microsoft Graph call and the token's refresh. With no organization set yet, another
+         account or none that can be read, nothing is asked of Microsoft (no sign-in page, no listener, no call, a
+         token already in memory is dropped, one that comes back from a sign-in begun before is not kept), and Settings
+         and Check say why. Sign out always works. No rule, or one without `claude_org`: no limit (SRC-12).
+         Only the user loosens a rule, in Settings (#411): a change from Claude (mcconfig, the config tools), the board
+         or an undo that would drop a rule, allow an agent it did not, or drop or change its organization is refused and
+         says to do it in Settings; adding a rule or narrowing one goes through. (A hand edit of the config file is the
+         user's, kept in the history, CFG-12.)
+TEAMS-8. Chats are read through Graph with Chat.Read: one-to-one, group and meeting chats with a message in the last
+         `days` (3). The list comes newest first with each chat's last message, so a chat whose last message is mine or
+         deleted, or older than the window, is not read further; at most 30 chats a poll are read, each its last 15
+         messages. An item links to the chat's own address (`webUrl`), never one the board builds.
+TEAMS-9. A chat is a conversation (CONV-1..CONV-3, CONV-5, CONV-6, CONV-8; `teams[].ask_patterns`): system events and
+         deleted messages are not words; an app's message is a bot's; whom a word mentions comes from its mentions, by
+         user id against mine (/me), and a mention reads as one @word ("@Jane Smith thanks!" is an ack). It waits for
+         me (`me`, urgent) by CONV-1; a chat whose last word is someone else's news is in `chat`; the rest are not shown.
+         Its text is Teams' text (SRC-12, TEAMS-7) on every way to a model.
+TEAMS-10. Off (TEAMS-7), not signed in, or failed, the Teams feed holds no item of that sign-in, none kept from
+         before, and says why.
+TEAMS-11. Channels (#417): the channels of the teams I am in (`/me/joinedTeams`, their channels, read again each hour,
+         at most 40), each its newest threads, a post with its replies, in pages of 20 until they are older than the
+         window (at most 3 pages; a thread whose post is older than that is not seen). A thread counts when a word in it
+         mentions me (by user id; a mention of the team or the channel is not one of me) or I wrote in it, and its last
+         word is in the window. It waits for me (`me`) by CONV-1; else someone else's news in it is in `mention` (it
+         mentions me) or `thread` (I wrote in it); other threads are not shown. A message with no person as its sender
+         (an app, a connector) is a bot's (CONV-3). The item links to the message's own address; a next page is read
+         only from Graph's own address. A channel that cannot be read is skipped; Teams off (TEAMS-7) stops all of it.
 
 ## Conversations: what waits for me
 
-Applies to every source with conversations: pull requests, Jira comments, Slack threads, mail.
+Applies to every source with conversations: pull requests, Jira comments, Slack threads, Teams chats, mail.
 
 CONV-1. A conversation waits for me when its last word is someone else's. A source or a list may narrow this with
         `ask_patterns`: then only a last word that asks something waits.
@@ -547,6 +761,20 @@ status checks.
   activity is read again when the pull request changes and at least every five minutes, since a comment or a second
   review with the same verdict does not change it.
 
+### PR-9. A review I only commented on is not "not looked at"
+
+- Given a pull request I review with no review of mine (no approval, no changes asked), when I wrote in it (a plain
+  comment, a review "Comment", a comment on a line), its reason says "Commented, no review yet", not "Not looked yet".
+  It still waits for my review (#315).
+
+### PR-10. My part first, what comes after it apart
+
+- Given my pull request that waits for me, its reasons that come after my part (checks that run, a merge check, the
+  reviewers' approval) are marked as coming then. Its row says them apart: "Your part: Unanswered threads: 7
+  (pgorbachev)" and "Then: a review from Philip, Muhammad, Adelline", so a list of reviewers is not read as whom it
+  waits for (#318).
+- Given only my part, or only what comes after it, the reasons are said as they are, with no "Your part" or "Then".
+
 ## Builds: what waits for me
 
 Applies to every CI the board reads: TeamCity, GitHub Actions, GitLab CI, Gitea Actions (Forgejo's too), Jenkins (Azure Pipelines when someone needs
@@ -635,7 +863,8 @@ CFG-1. One config, three ways to it: the file, Settings, the configure skill. Se
        A change of the file by hand is read at once, and its problems are shown on the page. A file that cannot be read
        leaves the last good config working, and the board refuses changes through it until the file is fixed.
 CFG-2. Settings cover the common settings. Where a setting is easier with Claude (rules, lists, several sources at
-       once), Settings say so and offer Claude there.
+       once), Settings say so and offer Claude there: by the tab's one "Set up with Claude" in its title, which then
+       gives Claude that setting as its context (#350); the line that says so is a hint, with no second button.
 CFG-3. Claude can be asked from any place in Settings: a tab, a section, a field, a failed check, a source's error,
        "why is this here". The session gets that place as context: the tab and the field, its current value, the error
        or the item. Unsaved changes are saved first, so Claude sees what the user sees.
@@ -790,13 +1019,15 @@ AG-0. The board is for coding agents, not for one of them (#288). Every feature 
       the board's own setup sessions, the tools in its sessions, the plugin and its start, the texts on the page and
       the docs. Claude is assumed nowhere: not in a code path, a text, the install, the setup or the start; a rule or a
       text says "Claude" only about Claude itself (its app, its account, Claude Code). Where an agent cannot do
-      something, the board does not offer it and says why (AG-3). The exceptions, each with its reason:
-      - a hand-off of an issue to a new session is Claude's (CX-13): it forks Claude's conversation;
-      - a source's text goes only to the agents its rule allows (SRC-12), a rule the user sets: for example Teams
-        only to Claude, under the organization's account (CX-15, TEAMS-7);
-      - a Codex session has no color, model or compact from the board (CX-21): Codex gives no way to set them from
-        outside;
-      - Close all and the power switch leave Codex's sessions alone (CX-21): the board cannot open them again yet.
+      something, the board does not offer it and says why (AG-3). The exceptions, each with its reason (the tag is
+      what the agents' matrix names, AG-7); only what an agent cannot do is one, never what the board does not do
+      yet (that is a gap):
+      - `handoff`: a hand-off of an issue to a new session is Claude's (CX-13): it forks Claude's conversation;
+      - `helper`: Codex's conversations go to no helper model (CX-7, AG-2): no recap, no close note;
+      - `settings`: a Codex session has no color, model or compact from the board (CX-21): Codex gives no way to set
+        them from outside.
+      A source's text goes only to the agents its rule allows (SRC-12): a rule the user sets, the same for every
+      agent, not an exception: for example Teams only to Claude, under the organization's account (CX-15, TEAMS-7).
       A new feature answers, before it is built: which agent does the work, which helper reads the text, what the page
       names, what the docs say for each agent, and which of these exceptions it adds to, with its reason here.
 
@@ -812,6 +1043,12 @@ AG-2. Three things are kept apart: the agent that does the work (Claude, Codex),
 AG-3. What the board offers for a session depends on its agent and its host: focus, new, resume, fork, send a text,
       send it for the end of the turn, close, take off the board, rename, color, compact, model. A provider says which
       of these a host allows; one it does not allow is not offered, and an agent that can do more keeps it.
+AG-3a. **The page asks the server, not the tab** (#329). What the page offers for a live session (the card's menu, the
+       properties window, Close all's dialog) comes from the server's answers: the session's `caps`, and what the
+       power switch does with it (`power`: close its tab, take it off the board, or leave it). The page never decides
+       it from the session's tab or host itself, so Close all's dialog says what the power switch then does: a Codex
+       session in a terminal stays (CX-7). Its tab and host still say how to reach it (a tab, its app's link) and
+       where it runs (the app's mark).
 AG-4. Nothing outside the layer and the sessions' own code calls an agent's own mechanics (its session registry, its
       launch and resume, its queue, its desktop app's store, its command line for the helper): a new agent is one more
       provider, not changes all over the board.
@@ -819,6 +1056,13 @@ AG-6. Each agent says where its new and resumed sessions can open (its desktop a
       Terminal, tmux) and keeps its own choice (`open_in` for Claude, `codex.open_in` for Codex): a new tab opens in
       the terminal the session's own agent names (#299). Settings show one table, a row per place and a column per
       agent, a choice in each column; a place this machine does not have is greyed out and says so.
+AG-7. **Every feature for every agent** (#332). A test holds a matrix: its rows are what the code has (every route
+      of the server that acts on a session, every action of AG-3, every stage of a session's life: live, a task's
+      earlier sessions, the archive, search), its columns every agent of the registry. Each cell is one of: a test
+      that checks it (for an agent other than the default, one that names it), an exception of AG-0 (its tag), or a
+      gap of the Gaps below with its issue. A new route, action, stage or agent without its cells fails the test, as
+      does a route said to keep to the board's state whose handler reaches an agent. Not yet is a gap, never an
+      exception.
 AG-5. The page's texts name no agent of their own: a text about a session says its agent's name; one about new work
       the agent for new work (`agent`, CX-10); one about the board's setup sessions or its helper model the agent
       that does them; a list of sessions is "Sessions". Only a text about Claude itself (its app, Claude Code, its
@@ -840,7 +1084,8 @@ CX-3. The board's own Codex threads (its client name starts with "mycenter") and
 CX-4. What a card shows of a Codex session comes from the thread's history (its rollout file), read like a Claude
       transcript: the dialogue, the last answer, the issue keys, the tool call that waits for its result; the text
       Codex adds for itself (its context and instructions) is not the user's words. A long history is read from its
-      tail, then only what is new.
+      tail. If that tail lacks a subject, look back up to 8 MiB once for the latest substantive request
+      (CARD-38). Later updates read only what is new.
 CX-5. A thread that is not the daemon's (the desktop app holds its own) works while its history has a started turn
       with no end and was written in the last 30 minutes; else it is done. From outside, an approval the desktop app
       waits for looks like a running command: such a session shows as working, and the user sees the wait in Codex.
@@ -854,8 +1099,8 @@ CX-6. A command line session is on the board while its terminal runs `codex` in 
       (`codex://threads/<id>`).
 CX-7. The board offers for a Codex session what Codex can do (AG-3): go to it, give it a text, start and resume
       sessions, a fork in a terminal, rename and close (CX-21); no color, model or compact, and asking for one of them
-      says Codex cannot do it from the board. Close all leaves Codex's sessions alone (it opens again only what it
-      closed, and it cannot open a Codex session again yet). Its conversations never go
+      says Codex cannot do it from the board. Close all closes Codex's sessions too, and the power switch opens them
+      again (CX-23). Its conversations never go
       to the helper model: no recap, no close note, no hand-off (AG-2). The board's tools for the user's sessions (what
       waits, who works on a key) list Codex's sessions as they list Claude's, with their last words: the user's own
       session asked.
@@ -870,7 +1115,7 @@ CX-9. New and resumed Codex sessions open where `codex.open_in` says (AG-6): the
 CX-10. New work from the board (a task, an issue, a PR, a new session, Ask with "new") goes to the agent the `agent`
       setting names: Claude by default, Codex only while it is on. The board's own setup sessions follow CX-12.
 CX-11. The board's plugin installs in Codex from the same repository (`codex plugin marketplace add`, `codex plugin
-      add mycenter@mycenter`): its skills (configure, onboard), its tools (MCP-1..8) and its hooks (start the board,
+      add mycenter@mycenter`): its skills (configure, onboard), its tools (MCP-1..9) and its hooks (start the board,
       the config guard, which also stops Codex's `apply_patch` on the config). Codex runs a plugin's hooks only after
       the user trusts them (/hooks). Both plugins carry one version.
 CX-12. The board's setup sessions ("Set up with…", ?, a fix) go to the agent for new work when it is ready for them:
@@ -935,6 +1180,13 @@ CX-22. Codex is tested against Codex itself, not only against a format the board
         thread/name/set, `codex queue`) in a real browser: its cards, its menu by what it can do, a name and a text
         that go through Codex, Codex turned off.
       What is not tested this way yet is a row in Gaps.
+CX-23. **A closed Codex session** (#333). Codex's provider reads its closed threads from Codex's own files
+      (`sessions` and `archived_sessions` under `CODEX_HOME`), read only, while Codex is on (CX-1); the board's own
+      threads and subagents' are left out, as search leaves them (PANE-12). Such a thread is in the archive and in a
+      task's or pull request's earlier sessions, named by its agent, and opens again where `codex.open_in` says (CX-9;
+      a fork only in a terminal); one opened again in the app is back on the board (CX-21's leaving ends). It is never
+      forked into a hand-off or read by the helper model (CX-13, AG-2), and the board writes nothing into its files.
+      The power switch closes Codex's sessions and opens them again as Claude's (S-19).
 
 ## Session cards
 
@@ -946,7 +1198,7 @@ every part of the card before these rules went, so that nothing is lost.
 
 - **Folded / open:** a card shows a fixed set of parts until the user opens it; an open card shows everything.
 - **View:** cards (huge, big or small, by − / +) or list: how much of the same parts a folded card shows (keys 1, 2);
-  or the map (key 4),
+  the session board (key 5, CARD-37), or the map (key 4),
   which shows one session or object in focus and its links, under a navigator of the sessions.
 - **Head:** the session's name, its turn with the time in it, its alerts and its menu.
 - **"You":** the user's last request to the session, in one line.
@@ -956,10 +1208,58 @@ every part of the card before these rules went, so that nothing is lost.
 
 ### What a card holds
 
+CARD-37. **Session board** (#320, key 5). In this view a folded live card has two lines in place of the usual
+         parts (CARD-1..CARD-4, CARD-34). Show identity (CARD-41), goal and context (CARD-38), state and elapsed
+         time when known. Rows keep their two-line height even after leaving Fill the screen (CARD-2).
+         Rows keep session order. Opening, going to the session and its menu work as on a card.
+         No issue is required. Search includes the goal. Use the agent’s goal (MCP-9), then the task from the
+         latest enabled recap for this session (REC-2), then the latest substantive request shortened to 100
+         characters, finally the name. Shorten bare GitHub and Bitbucket pull request links to repo#number
+         in the local request before clipping it. Leave the transcript and search text intact.
+         No extra model call. Only a busy session shows a recognized running action (read, edit, web search,
+         test, build, push or create a PR), otherwise “Working”. A question, approval, snooze or other turn
+         takes precedence immediately. Idle says only that the turn ended. Tool arguments stay out of the row.
+CARD-38. **Session context** (#335, #336, #337). Claude and Codex use the same evidence. Keep the last
+         substantive request separately from the visible dialogue tail. A whole instruction such as “run it”,
+         “давай интегрируй”, “lanjut” or “συνέχισε” continues it. A request with an object starts a new subject.
+         A standalone choice or rejection (“option 2”, “1 не вариант”) also continues the topic. Use only
+         the request inside an attachment prompt. Strip inline image placeholders such as [Image #18]
+         before deciding whether the request continues the topic. Preserve Markdown link labels.
+         An attachment alone supplies no title. Ignore choices
+         and attachment headers in fallback names and recap titles. Keep the latest recap topic (#352) even if
+         a new request has its own subject. The topic may lag until the next regular recap. A new
+         explicit goal takes priority immediately. If recaps are off or absent use the local fallback.
+         Reading the topic must never queue work, change the recap prompt or call a model. Only the
+         matching turn may supply a result. Activity and questions always reflect the live turn.
+         Keep an explicit goal over skipped refreshes only if every intervening prompt continued it. A restart
+         recovers the subject from the available transcript or index, never an old in-memory goal. Without a
+         subject use the session name. Preserve the actual prompt and original dialogue for other views.
+         For a question show the current visible question. For idle, prefer a matching enabled recap's result,
+         then the first line of the current visible reply. Do not infer success. Never reuse an earlier reply
+         after a new request. For work, approval, snooze, unknown status, missing or duplicate detail, center
+         the goal vertically. The identity stays visible. Never use tool calls, output records or thinking as detail. Keep time tied
+         to the busy interval during work and to the later of status change and last reply otherwise.
+CARD-39. **Board layout** (#338, #340). Folded sessions share a surface with thin separators. In standard
+         density rows are 50 CSS pixels tall across themes. At least 14 fit at 1920 × 1080 with the default panels.
+         Align status and elapsed time in separate columns, stacked on narrow rows. Long titles and missing times
+         do not change row height. Preserve optional project colors, the front-session mark, menus and expansion.
+         Suppress duplicate name and goal lines differing only by case or trailing punctuation.
+CARD-40. **Attention filters** (#339). On the session board the waiting, working, idle and snoozed counts
+         narrow only this view. Exclude snoozed from idle. Counts reflect the board query before the state filter.
+         Keep the active filter available at zero. Pressing it again or leaving the board restores the full selection.
+         Switching states preserves session order. Your Turn, the waiting menu, Radar and search stay independent.
+CARD-41. **Recognizing a session** (#405). Identity tells which work this is. The goal tells what the agent is
+         doing now. Progress describes the current turn. Keep them separate for both agents. Changing the goal,
+         reply, recap or terminal focus alone must never replace the identity. In the folded session board use a
+         fixed column for a name pinned in this browser, then a linked task, an own task (branch first), then the
+         project or session name. Ignore mentions. Link a key when its tracker is known. Show the agent and, when
+         available, the related PR or the key under a pin. Pinning never renames the underlying session. Search
+         includes pinned names. Keep the goal and progress in the middle and state and age at right. On the
+         narrowest rows keep identity and goal on separate lines, with progress available on expansion.
 CARD-1. A folded card answers two questions: does the session need me, and what is it about. It holds the head (one
         line), "You" (one line), "Now" (the room left) and the summary line (one line), each cut to its lines;
         everything else is in the open card. All folded cards of a view are one height, whatever they hold.
-CARD-2. The views differ only in the cards' height, so in how much "Now" gets: it takes the room the card has left
+CARD-2. The card sizes differ only in the cards' height, so in how much "Now" gets: it takes the room the card has left
         (list none: the head and the summary line in one row; a row with no objects of its own shows Claude's words
         there instead, as "Now" would begin or end). The archive's card is held to the same rules, with a closed session's parts.
         "Fill the screen" (key 3) has no height of its own: the sessions' cards share the room under their title, in as
@@ -1005,7 +1305,9 @@ CARD-9. The summary line shows the roots, pull requests the newest first, and wh
         no roots shows instead what the session finished lately, muted and marked done: its merged pull requests and
         closed issues, the newest first (none: no line). It is the same in every view, the archive included, but the small
         one: there the card has no summary line, and what has a state (pull requests with theirs, a red or running
-        chain) or waits for me stands in the head's line, after the session's state.
+        chain) or waits for me stands in the head's line, after the session's state. In a row of the list the line shows
+        the roots that fit, each whole (a long title cut), then "+N" for the rest, named in its tip; none is drawn over
+        another (#385).
 CARD-10. The open card shows the tree; each node and group folds. Every group is folded at first. What is open
          is kept in the browser.
 CARD-11. The objects M-1 gives a session are nodes of its tree, not blocks of their own; their turn raises the
@@ -1049,13 +1351,13 @@ CARD-15. A card's menu holds what the user does often, in three groups. The agen
          close. The properties window keeps the rest: the model, the effort, compact, the queue, the details. It has no
          head: it is opened from the card that names the session.
 CARD-16. One button folds every open card.
-CARD-33. The count of the sessions that wait for me opens a short list of them, in the cards' order, each with what it
+CARD-33. The waiting count (its arrow in the session board) opens a list in the cards' order, each with what it
          waits for (its recap's next step, else its question): a decision can be taken from there without finding the
          card on the page (it may be out of sight); a click goes to the session.
 CARD-35. A narrow card (360px or less) puts its state under its name, so neither cuts the other (#95).
 CARD-36. A tooltip is a hint, not a place to read: no text of the board's is longer than 200 characters as a tooltip
          (cut at a word, with "…"); a card's text, which the card itself shows, has none.
-CARD-34. A folded card (every view but the list) shows the dialogue as a feed under its recap, the newest at the
+CARD-34. A folded card (except the list and session board) shows the dialogue as a feed under its recap, the newest at the
          bottom: my last words ("You", two lines, one when tight) and Claude's last (as "Now" says them, CARD-4,
          CARD-5: the step that runs, the question, the result) are always there; Claude's words before mine (a turn just
          begun) above "You"; in a turn that runs or has run, Claude's earlier words of that turn (each text, each update)
@@ -1098,17 +1400,29 @@ CARD-28. The map shows a focus: one node and its links, and nothing else. A sess
          and the chip's menu goes there. It is drawn as a flower: the node in focus in the middle, its objects (a
          task's: its sessions) branching out to both sides, each as wide as its text needs ("[KEY] its title" in one
          line, the title going on to a second line when it does not fit, the two lines balanced so the box is a
-         rectangle, the line meeting the key), labels pointing outwards, those that lead to the same other session
+         rectangle, the line meeting the key; measured as the browser lays the text out, in both of its forms, so no
+         text is cut or spills over the next box, #392), labels pointing outwards, those that lead to the same other session
          together on one side; each other session beyond them, level with its objects; no two boxes overlap, and the
          same focus gives the same flower. When the focus changes, the nodes in both glide to their new places and the
          view fits the new focus. The user puts a node in focus by its ◎, the "focus" item of its menu or the navigator
-         (CARD-31); above the map the trail of the earlier focuses leads back to any of them. A click on a node still
+         (CARD-31), which also leads back to an earlier one (no trail above the map, #383). A click on a node still
          goes to the session (CARD-14). With nothing in focus it is the session of the terminal's current tab, else the
          last focus, else the first session that waits for the user.
+CARD-28a. **The list, when the flower does not fit** (#343). A flower is wide and low; in a pane of another shape it was
+         drawn small enough to be unreadable. So the focus is also laid out as a list: the node in focus at the top,
+         its objects (a task's: its sessions) in a column under it, each on a line down the list's left edge, and each
+         other session in a column to their right, level with its objects; no two boxes overlap, and the same focus
+         gives the same list. In the list an object stays on one line up to a limit, two balanced lines past it; the
+         limit is the one (400px up to more than the pane) that draws the list biggest in the pane, the wider on a tie,
+         taken when the focus is laid out (#383, #387): a tall list is bound by the pane's height, and one-line objects
+         make it lower. Of the
+         two, the map takes the one that shows the nodes bigger in its pane (never above
+         life size), the flower when they are close; it chooses when it lays the focus out (CARD-22), and again when the
+         pane is resized by a tenth or more, once the resize rests (#389).
 CARD-29. A node shows its state without moving: a done task is dimmed; a session that waits for the
          user is marked, on the map and in the navigator, by a soft pulse (none with "reduce motion").
 CARD-30. The focus follows the session of the terminal's current tab, at once, also when the terminal is not the front
-         window: the map on a second screen follows the work. It is a mode: "Follows the terminal" in the map's bar
+         window: the map on a second screen follows the work. It is a mode: an icon among the map's controls (zoom, fit; #383)
          turns it off, and the focus is pinned (it changes only by the user's hand) until it is turned on again (#96). It follows only where the board knows the tab (iTerm2); a current tab with no
          Claude session keeps the focus; a change waits while a menu is open. A node the user puts in focus holds
          until the terminal's tab changes. When the session in focus is gone, the focus is chosen again as CARD-28
@@ -1117,7 +1431,7 @@ CARD-31. The navigator is a strip at the top of the map with a small tile for ea
          (CARD-18): its color, its name, a mark when it waits for the user. The session in focus is outlined; the
          sessions that share objects with the focus are lit, so what the current work touches is seen at once. A click
          on a tile puts its session in focus; it does not go to the session. The strip's height depends only on the
-         number of sessions.
+         number of sessions, and is three rows at most: more scroll inside it, the tile in focus kept in view (#372).
 CARD-32. The legend in the map's corner names the kinds of line. As in Grafana: a click on a kind shows only its lines
          (and the objects and sessions left with no line to the focus are hidden), a click on the only kind shown shows
          all again; with ⌘ or Ctrl a click adds the kind to those shown or takes it away. The choice is remembered in
@@ -1137,7 +1451,8 @@ CARD-18. Cards keep their order: the terminal's tab order where the board knows 
 CARD-19. A card the user opened stays open until the user closes it (or collapses all); a session that moves on does
          not fold it.
 CARD-20. The page scrolls by itself only to the terminal's current tab, when the user switched tabs there and has not
-         touched the board for 20 seconds. The current tab's card is outlined; no other mark in it says so.
+         touched the board for 20 seconds. The current tab's card is outlined. Focus identifies where the user works,
+         independently of attention. It never reduces opacity or saturation of other cards or recap rows (#405).
 
 ### Today's card in the new one
 
@@ -1299,8 +1614,10 @@ RAD-11g. A row is one line: the action's icon, the key, the title and the age, a
         what the row wants and why in words on top (a row in work: which session has it, that there is nothing for me,
         and what that session waits for, from its recap), then its whole title, its key with its news, and who said
         what, one fact a line (each cut at two lines),
-        then its items (RAD-11c): open it; each of its sessions in one line (→ go there, ↻ resume it; "Hand over" at the
-        line's end); a new session; snooze in one line as on a card (CARD-15) and seen; and "Not right…", which holds
+        then its items (RAD-11c): open it; each of its sessions in one line (→ go there, ↻ resume it, a closed one
+        ending with when it last worked, outside its cut name, so sessions of one name differ (#355); "Hand over" at the
+        line's end), and when a live one works on it, only the live ones, the closed ones that worked on it before
+        folded under "Earlier sessions (N)", which a click unfolds in place (#315); a new session; snooze in one line as on a card (CARD-15) and seen; and "Not right…", which holds
         the rules for items like it and "Why is it here?". The key opens the object; the title is no link. A faded row (done, seen) is the same,
         dimmed.
 RAD-11h. A refresh does not take the page from under the user's hands. A row's open menu outlives it: it stays where it
@@ -1319,7 +1636,8 @@ RAD-11c. The same items in the same order, in words that say what each does: ope
         a meeting: join, its calendar); go to the live session that works on it, hand it to that session, resume a
         closed one, a new session for it; why it is here (Claude explains), and "not right, items like this: always
         wait for me, are for information, are hidden" (Claude makes the rule); seen. An item that does not apply is left out; another one
-        does not take its place.
+        does not take its place. A pull request's "Fix" items, one per failed build, are three at most; the rest fold
+        under "More failed builds (N)". A menu never leaves the window: one taller than it scrolls (#374).
 RAD-11d. One meaning per icon and color on the Radar: the icon says what to do (answer ↩, review 👁, fix my pull
         request 🔧, read a message ✉, a meeting 📅, builds: fix 🔨, decide ✋), not what the object is; a color is the action's group. A session's
         card and the map show the object's state instead (a pull request's dot: waits for me, in review, checks, ready):
@@ -1351,7 +1669,8 @@ RAD-19. The ↻ that reads every source again (PRs, Jira, mail, the calendar, li
         header, not in one pane: it is about the whole board. It spins until each source that is on has finished a
         read that began after the check was asked (a read already going then does not count), not for a set time;
         the check on coming back (RAD-18) spins it too. A source still not read after two minutes is named, when I
-        asked. Its tip lists each source: when it was read last, and whether that read failed.
+        asked. Its tip lists each source: when it was read last, and whether that read failed. It is an icon like the
+        header's others, the same in every theme (not a font's glyph), and only the icon turns, about its center (#348).
 
 ### First opening
 
@@ -1370,24 +1689,26 @@ RAD-17. What Claude tells the user about a source, in guided setup and after any
 
 ### Recaps
 
-REC-1. The Recaps pane (PANE-1; called the sessions feed before): what the sessions did: a recap of a session in three lines, written by
-       a cheap model (`radar.model`, haiku by default): the task (what the session works on), done (what it did
-       lately), next (what is left, or what it waits for from me), each after its mark and in one line, cut with … when
-       longer (the whole line in its tip), next in two (#95), in the pane and on the cards alike; "+" on an entry of the
-       pane opens it there, its lines whole (#95). On by default; `radar.recaps` false turns it off. The
-       search box narrows it as it narrows the cards: a live session's recap stays when its card is found, a closed
-       session's when its words match.
+REC-1. A recap records the session's current task, what changed and a concrete pending step or question
+       if any. The existing helper (haiku by default, radar.model) writes these together. The feature is on
+       by default. Setting radar.recaps to false disables generation. The board filter matches a live
+       session's card or the recap text, including earlier results. Card presentation follows REC-5.
 REC-2. A live session is recapped when its turn has ended and it has said something new (a new text or a new prompt)
        since its last recap, at most once in five minutes; but at once when its last recap said it waits for me (REC-6):
        I answered, and a recap asking for what is done must not stay on top. The model reads its first prompt, the end of its
        conversation (my prompts, its texts and, between them, what its tool calls did, in the words it gave them: no
        commands, no results) and its last recap: a session often works for long without a word. Several sessions go in one call, in the
        background; a failed call is tried again when the session next says something new.
-REC-3. The recaps are their own pane (PANE-1), with its title; the handles set its size (PANE-6). It is in time, newest on top, and keeps seven days: one entry per session, its newest
-       recap, with when, the session's name and color, and the three lines; each entry looks as a session card does (its
-       fill, frame, shadow and corners, the session's color on its left; under the mouse its frame takes the cards'
-       hover color), with no box around them. A click on an entry, anywhere on it (its opened
-       earlier steps too), goes to the session (CARD-14); one of a closed session resumes it.
+REC-3. **Change feed** (#360, #362). Show the last seven days, one row per session, newest change first.
+       Use the task as the heading and fall back to the session name. Show elapsed time on the right, the
+       result in at most two lines and a distinct pending step only while relevant. Reserve the attention
+       accent for a current user decision. Suppress stale requests after a new turn, snooze or closure.
+       Use one themed surface and thin separators. Match the title typography and left disclosure
+       arrow of Sessions, and the muted details and right-aligned times of Your turn. Distinguish unread
+       changes beside the time from the attention dot beside a question. Opening a row shows full text, session identity
+       and any history inline. Only the explicit Go to or Resume action navigates or resumes a session.
+REC-3a. **Enough entries for the seven days** (#323). The feed keeps at most 1000 entries, older ones first out: 300 covered
+       about two days of a busy board, 1000 about a week. The days (REC-3) are the limit, the count only a guard.
 REC-5. A live session's card shows its newest recap on top, when it has one (each line with a flat mark of one color: a
        crosshair the task, a check done, a question mark next; the word in its tip); with none (the feed off, no turn ended
        yet) the card is as before. A big or huge card: the task in a line, done and next in two lines each, Claude's
@@ -1404,11 +1725,17 @@ REC-5. A live session's card shows its newest recap on top, when it has one (eac
        shade quieter), as in the feed; an open card too.
 REC-6. The recap also says whom the session waits for now: me (a question, a decision, my answer or OK), someone or
        something else (tests, a build, a reviewer, another person, an agent, a release), or nothing (its work is
-       done). While the recap is fresh (the session has said nothing since) and says it does not wait for me, an object
+       done). An offer I may take or leave ("if you want to approve now, say so") is not waiting for me: the session
+       waits for whom its work waits for, or nothing (#381). The work in issues the session created, or left for later,
+       is not pending (#394). While the recap is fresh (the session has said nothing since) and says it does not wait for me, an object
        of its card that waits for me (M-8: a pull request, a list's item, a mail) does not make the card wait for me:
        the object keeps its own mark, and the Radar its row. An object with news after the recap (a comment, a failed
        build, a mail) does make it wait for me: the recap was written before the session could know of it. With no recap, or an old one, M-8 stands. A recap written before
        it said whom the session waits for is written again once.
+REC-6a. A recap that says the session waits for someone else also says for whom: a person (an author, a reviewer, a
+        colleague) or something that runs (a build, tests, CI, a deploy, a release, an agent), and who or what, in at
+        most four words, as the conversation names them. Anything else is no word; a recap from before this is written
+        again once.
 REC-7. On the Radar, a pull request (mine or one I review) that a live session works on (its card's object) while its
        fresh recap, written after the pull request's last news, says whom it waits for (someone or something else,
        nothing, or me), goes to the tail "In work", out of the top: the top keeps what waits for my action and nobody has
@@ -1422,28 +1749,48 @@ REC-7. On the Radar, a pull request (mine or one I review) that a live session w
        the recap (a new comment, a failed build, changes asked, a conflict): the session has not taken that in. Its own
        work (its commits, the builds they pass) and its own words since are no news: a working session's row stays in
        "In work" and does not jump up and back while it works.
-REC-4. A new recap of a session replaces its entry and takes it to the top: one session does not fill the feed. The
-       entry keeps its earlier steps (when, what was done): "+N" opens them, so how the work went is still there. Open,
+REC-7a. "In work" means the session works: it is busy, or its part is done and nothing is pending. A row whose session
+       is idle and waits for a person (REC-6a) is in the tail "Waiting for people"; for something that runs, in
+       "Waiting for builds and tests". The row's menu says whom: "Nothing for you: “<session>” waits for <who>". The
+       same row moves between the three as its session goes to work and back to waiting; to the top only as REC-7 says.
+       In work was all three before (#315): a pull request whose author had to merge main stood "in work" while nobody
+       worked on it.
+REC-4. A new recap replaces the session’s entry. Only a change (REC-10) moves it to the top. The
+       entry keeps earlier steps (time and result) under a labelled history count. Open,
        they are a time line: the times in a column of their own, each step one line cut with … (the whole in
        its tip). All the steps the feed keeps are there, a long history folded: up to eight steps are all shown, under
        their days; of more, the latest day's eight (its "+N" shows the rest of it), and each earlier day is one line with
        its count, which opens it. A recap that says the same was done as the session's last one
        is not a new step: it takes that one's place.
-REC-8. The Recaps pane follows the sessions: the entry of the session of the terminal's current tab is framed as its
-       card is (a lighter frame while the terminal is not in front), and while the terminal is in front the other
-       entries fade, as the other cards do: the page shows through them (back to normal under the mouse). No such session, nothing is marked.
+REC-8. Mark the terminal's current session with an inset accent, lighter in the background. Keep
+       all other rows at normal contrast even when the terminal is in front. Hover or keyboard focus highlights the matching row
+       in Sessions and Recaps in both directions. Keep scroll positions and the terminal selection.
+REC-9. **On-demand Recaps** (#361). New profiles start with the feed hidden. Keep saved pane choices.
+       Use the shared panel toggle (PANE-14). Opening the feed leaves other panels visible.
+       Keep summaries on expanded sessions and keep the existing
+       background schedule, including while hidden. No extra model requests. Support all themes and
+       the four interface languages on narrow and wide screens.
+REC-10. **Unread changes** (#361). Start from the first snapshot as read. Show a dot and count each
+        session with a newer change once. A repeated result with the same task and pending state keeps
+        its change time. A new decision counts even for the same result. Viewing the feed alone reads
+        nothing. Opening a row marks its change read. In Unread it stays until folded. All and Unread
+        filter the feed. Mark all as read covers the entire feed. Store only session IDs and timestamps
+        for read state in the browser. Closed sessions require an explicit Resume.
 
 ## Panes
 
-PANE-1. The page has four panes: Sessions, Your turn, Radar and Recaps. The Panes menu in the header shows or hides
-        each; one at least stays shown. The browser keeps the choice. At first all four are shown; a board whose right
-        column was hidden before keeps Your turn, Radar and Recaps hidden. The backslash key hides all but Sessions or
-        brings them back. With the Radar hidden, the menu's button carries the Radar's count.
+PANE-1. Your turn, Radar and Sessions start visible, Recaps and Archive hidden.
+        Every panel uses the same toolbar. At least one stays visible. Backslash isolates
+        Sessions and restores the previous layout. Keep legacy visibility preferences.
 PANE-2. At first Your turn and the Radar stand one under the other on the left (what waits for me), Sessions in the
-        middle (the work) and Recaps on the right (what was done). With Sessions hidden the
+        remaining space and, when enabled, Recaps and Archive on the right. With Sessions hidden the
         others stand side by side over the width (a narrow window keeps them one under another); with the right panes
         all hidden the sessions take the width. Every pane's title looks the same: the top ones on one line, each as far from its own box,
         and nearer its own box than the pane above it.
+        All five panels use the theme body typeface in folded rows. Titles and identifiers are 14px semibold,
+        ordinary Radar titles are 14px regular with semibold for fresh entries. Supporting text is 13px regular.
+        Time and source labels are 12px regular, with tabular digits. Board density changes vertical padding
+        only (PANE-8). Use the same text roles for new panels.
 PANE-3. Your turn lists every live session that waits for me, the same ones the count "N wait for you" counts (M-8,
         CARD-33), so the two never disagree. First those that ask me something themselves (a question, a permission),
         with what they ask (as CARD-33 says it); then those that wait only for an object of their card (a pull request,
@@ -1457,33 +1804,74 @@ PANE-5. The panes stand in columns, in an order the user sets: a pane is moved b
         or lower half (it goes above or below it) or onto a column's edge (it makes a new column there); marks show
         where it would go, and Esc leaves it. Sessions stands alone in its column, as it scrolls with the page; the
         others stack in theirs and stay in view. At most four columns. The browser keeps the layout; "Reset the layout"
-        in the Panes menu brings back the first one. The columns beside Sessions share one width, set by the handle on
-        the one next to it. A narrow window keeps one column, as before.
+        under Settings → Appearance restores default order, visibility and dimensions for this browser.
+        A narrow window keeps one column.
 PANE-6. Handles stand between every two shown columns and between every two shown panes of a column, unseen until the
         pointer is on them. Dragging one shares the room of the two beside it and leaves the rest: two columns of panes
         trade width, a column beside Sessions takes its width from them (they keep a minimum); two stacked panes trade
         height, and once a column has a height set, its last shown pane takes the rest. The browser keeps the sizes; a
         double click on a handle gives the two beside it their own sizes back. Sessions moves like any pane: over the
         body of another column, it goes to that column's nearer side.
-PANE-7. The views (cards, list, fill the screen, the map) are Sessions' own: their switch is in the sessions' title
-        row, not in the page's header, and goes with the pane. When the row is too narrow for it and the counts, it is
+PANE-7. The views (cards, list, fill the screen, the map, session board) are Sessions' own: their switch is in the sessions' title
+        row, not in the page's header, and goes with the pane. When the full switch no longer fits, it becomes
         one button, the view in use, whose menu holds the others; whether it fits is asked again whenever the row's
-        width or the switch itself changes (− / + come and go with the view). The keys 1-4 switch them.
-PANE-8. The cards come in three sizes (small, big, huge) and the list in three densities, behind one button each:
+        width or the switch itself changes (− / + come and go with the view). The keys 1-5 switch them.
+        On the board, keep the first session level with adjacent panel content. Measure the actual labels
+        and counts. First group counts in a filter menu, then shorten Close all to its power icon,
+        then New session to a plus. Only then collapse the five views into the current view's menu.
+        Keep the selected filter visible and preserve access to the waiting list and app link.
+PANE-8. The cards come in three sizes (small, big, huge) and the list and session board share three densities, behind one button each:
         − and + beside the switch (and the keys − and +) step through them, and are off at the ends and in the views
         that have no size (fill the screen, the map). The cards' button (one icon for every size) comes back to the
         size last used; the browser keeps both. In a row too narrow for the switch (PANE-7), − and + are in its menu.
         A size is the cards' least width, not a column's: when fewer cards are open than the row has room for, they
         share the row's width (one session's card takes all of it), and the board leaves no empty columns beside them.
-PANE-9. The search box narrows Sessions, Tasks, the Radar, Recaps and the archive by one rule: a thing is found when its
+PANE-9. The explicit board filter narrows Sessions, Tasks, the Radar, Recaps and the archive by one rule: a thing is found when its
         text holds all the words; the headings of these panes carry the search's mark meanwhile ("Your turn" is not
         narrowed). An issue's key, a pull request's link or repo#12 names one thing: what is exactly it comes first in
         each pane (ABC-1 before ABC-12; on the Radar above the strip, out of a folded tail too), and a pull request is
         found by its link and by its name alike. A found thing acted on ends the search, and "↩" by the box brings it
         back.
-PANE-10. The archive costs nothing while it is folded: the board reads only how many past sessions there are. Opened, or
-        while a search is on, it reads their cards a hundred at a time; an answer that comes after a later search's
+PANE-10. The legacy board-filter archive below Sessions costs nothing while folded: the board reads only how many past sessions there are. Opened, or
+        while a board filter is on, it reads their cards a hundred at a time; an answer that comes after a later search's
         question is dropped.
+PANE-11. **Search** (#325, #328). The header, / and Cmd/Ctrl+K open one window over the unchanged
+         board. Archive is also available as a side panel. There is no permanent archive below sessions.
+         Empty search offers current sessions and recent history. Groups follow tab order: Sessions, Tasks,
+         Radar, Recaps, Archive. Relevance orders results within each group. A scope shows more. Up/down select, Enter opens the selection, Escape returns.
+         The window and input stay fixed through typing, loading and empty or long results. Pending rows are inert.
+         Late answers must never overwrite a newer query. The window never changes the board filter (`?q=`, PANE-9).
+         Menu choices and typed conversation filters become removable tags. Removing one keeps the query.
+         Tasks, Radar and Recaps clear conversation filters. A closed session found offers what its agent can do with
+         it (AG-3): Resume for Codex as for Claude (#376). A recap found is headed by its task, as in Recaps (REC-3),
+         with the session's name beside it, and opens with Go to for a live session, Resume for a closed one (#415). The footer lists keyboard shortcuts and, for a long
+         Sessions or Archive list, its page (‹ 41–80 of 332 ›), not a band of buttons under the rows. Only the rows
+         scroll; the footer is never cut (#353).
+         Session board comes first and is the initial view when no view was saved. Keys 1–5 keep their meanings.
+PANE-12. **Local history** (#326). On demand, index complete visible user and assistant messages in local Claude
+         project transcripts and, only with Codex enabled, its sessions and archived rollouts. Skip reasoning,
+         machine context, tools, results, sidechains and known helper threads. No model or network call for indexing.
+         A private SQLite cache in the data directory (SEC-7) reads appended lines incrementally, rebuilds changed
+         files and drops removed files on refresh. Use FTS5 when available and equivalent literal matching otherwise.
+         Searches and context requests require the board token. Clients supply no paths.
+PANE-13. **Evidence** (#327). Match words in one message, ignoring case. Support agent:claude, agent:codex,
+         from:me, from:agent, is:live and is:archived. Exact identifiers and names outrank incidental mentions.
+         Group by session, with author, time, a highlighted excerpt and the number of matches. A preview shows
+         the actual passage and adjacent messages as plain text, with navigation between hits. Preview sends
+         no work. Resuming a closed session, Claude's or Codex's (CX-23), takes an explicit action.
+PANE-14. **Panel controls** (#368, #369, #371). Each registered panel, including Sessions, has one
+         localized toggle in the header and one content instance. Highlight visible panels and expose
+         their pressed state. Toggle each independently in the grid, preserving its position and size.
+         Keep panel headers for the title, count and content actions. Omit pins, close buttons, overlays
+         and duplicate visibility menus. A previously open drawer migrates to a visible panel.
+         Badge counts represent waiting sessions, Radar attention items and unread Recaps. Hide zeros.
+         New panels declare their own initial placement and visibility. Adding one must preserve existing
+         order, visibility and dimensions. Use shared header, controls and theme tokens in all languages.
+PANE-15. **Archive panel** (#370). No badge. Query local archived history only while visible, 40 results
+         per page. Support message text and titles, loading, empty and failure states. Ignore superseded
+         responses and cancel retries when hidden. Preserve the query when hidden and shown again. Opening a result
+         shows evidence in Search. Only an explicit supported action may resume a conversation.
+
 PANE-4. Hiding a pane only hides it: the board keeps its work. Recaps are still written (the cards show them), the Radar
         still checks its sources and counts. The choice stays in the browser; the server never hears of it.
 
@@ -1668,18 +2056,19 @@ DEMO-14. The README's GIF tells one story on the demo board and is recorded by a
         (`node bin/tour.mjs`: the demo, headless Chrome, a drawn cursor, captions, ffmpeg): sessions of both agents at
         work, one waiting for the user, a question coming in on the Radar, handed over to the session that works on
         its issue, which takes it. It is recorded again before each release, so it shows the board as it is.
+        The guide's pictures are taken the same way (`node bin/shots.mjs`): the map, Your turn and the Radar, the small
+        view, Codex's cards, all on the demo.
 
 ## Gaps
 
 Where sources differ today; each is a candidate for the next piece of work.
 
-G1–G40, G42 (the security rules, epic #207) and G45 (a source's text in the new-session dialog, SRC-12) are closed: the code does what the rules say. A new gap gets a row here:
+G1–G40, G42 (the security rules, epic #207), G44 (the agent layer: the page by the server's answers, #329; every agent's closed sessions, #333), G45 (a source's text in the new-session dialog, SRC-12) and G47 (the plugin in a real Codex, checked by hand on Codex 0.178–0.179 with the plugin updated from 0.6.12 to 0.6.24: its hooks fire from Codex's copy and stay trusted after the update, its MCP tools are offered and answer, a closed thread resumes from the board, #379) are closed: the code does what the rules say. A new gap gets a row here:
 
 | # | Rule | Gap |
 |---|------|-----|
 | G41 | CI-14 | TeamCity builds, GitHub Actions runs, GitLab CI pipelines, Jenkins builds and pull requests' checks (GitLab merge requests' too) are objects (CI-1..CI-13: `sources/ci`, `rules/builds.py`, the feed `builds`, approving from the row, playing a GitLab manual job, Fix it); GitHub reads only the default branch as shared (no `shared_branches` yet); Bitbucket's requests are recorded on the 8.19 LTS (#188; Bitbucket 10+ refuses Basic authentication: #226); still to do: the cards' chains as builds (CI-14) |
-| G43 | TEAMS-6, TEAMS-7 | Teams: the sign-in, its tokens and Check are done (TEAMS-1..5, #253); the chats and channels on the Radar, and sending (TEAMS-6) come next; the Claude account check (TEAMS-7) is SRC-12's rule for Teams |
+| G43 | TEAMS-6, TEAMS-7 | Teams: the sign-in, its tokens and Check are done (TEAMS-1..5, #253); the chats and the channels are on the Radar (TEAMS-8..11), with replies confirmed in the system's dialog (TEAMS-6); the Claude account check (TEAMS-7) is SRC-12's rule for Teams, and with an organization set it keeps the whole source off under another account (#409) |
 | G46 | CX-2, CX-22 | Codex's live statuses (its daemon's `active` with waiting for an approval or an answer) are tested only against a stand-in: the contract test runs without a daemon (it never starts one), and nothing records the daemon's answers |
-| G47 | CX-12, CX-22 | The board's plugin inside a real Codex: its hooks, their trust after a plugin update, and its MCP server under Codex's shared app-server are tested against stand-ins only; open until checked in a real Codex with the plugin installed |
-| G48 | AG-6, CX-9 | Codex sessions in iTerm2, Terminal and tmux are tested up to the driver's call (the command line it gets), not in a real terminal |
-| G44 | AG-1, AG-3 | The agent layer (#261): the page still decides its menus by `tty` and `host`; it moves onto the sessions' `caps` when a second agent comes (#247). The archive and the transcript index are Claude's: a closed session goes to the default agent; each provider gets its own index then. |
+| G49 | TURN-1, TURN-2, TURN-3, TURN-4, TURN-5, TURN-6, TURN-7, TURN-8, TURN-9, TURN-12, TURN-13, TURN-14, TURN-15, TURN-16, TURN-17 | Your turn is still decided in two places, the page raising the server's lane by objects and recaps; each case today's code fails is in the corpus's `known_gaps` (#399, by field): a recap holds an object back on the card (REC-6) and takes a pull request off the Radar's top (REC-7), so a pull request can be lost from both; the server's and the page's question rules differ; the age is the session's, not the reason's; a snooze is lost when an object comes up; an object's own Later does not reach the card; the row shows a recap's question that is not of this turn, and over a permission; no mark decides yet (TURN-11..TURN-18, #401): the readers keep it in shadow (#403), and the corpus's marked cases are gaps until #395 step 4 |
+| G48 | AG-6, CX-9 | Codex sessions in Terminal and tmux are tested up to the driver's call (the command line it gets), not in a real terminal; iTerm2 was checked by hand (#379) |

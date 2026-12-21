@@ -102,6 +102,24 @@ const fail = msg => { console.error(msg); process.exit(1); };
     if (got !== want) fail(`sessionTurn (M-8): ${JSON.stringify([prs, mails, waits])} gave ${got}, not ${want}`);
   }
   if (sessionTurn({lane: "busy", label: {code: "working"}}, [{id: 1, needs_me: true}], [], []).lane !== "busy") fail("sessionTurn (M-8): a busy session stays busy");
+  // #366: a fresh recap that waits for my answer: the question, not the PR; an old one (the session spoke since): the PR
+  const withRecap = rc => new Function("prShort", "RECAPS", "tsSec", fnSrc("board.js", "endsAsking") + fnSrc("board.js", "sessionTurn") + "; return sessionTurn;")(p => "#" + p.id, new Map([["s", rc]]), iso => Date.parse(iso) / 1000);
+  const s0 = {lane: "done", label: {code: "ready"}, entry: {id: "s", last_text_ts: "2026-12-20T08:00:00Z", last_text: "Done. Whom should I ask?"}}, at = Date.parse("2026-12-20T08:00:00Z") / 1000;
+  const asks = [withRecap({waits: "user", next: "Whom?", at})(s0, [{id: 862, needs_me: true}], [], []), withRecap({waits: "user", next: "Whom?", at: at - 60})(s0, [{id: 862, needs_me: true}], [], []),
+    withRecap({waits: "user", next: "Whom?", at})(s0, [], [], [])].map(r => r.lane + " " + r.label.code + (r.label.arg ? " " + r.label.arg : "")).join(" | ");
+  if (asks !== "me asks Whom? | me pr_waits #862 | me asks Whom?") fail("sessionTurn (M-8, REC-7, #366): " + asks);
+  // #394: its last message asks nothing (it finished): a recap's "next" does not put it in my turn; the Greek mark counts
+  const told = {...s0, entry: {...s0.entry, last_text: "I added the label to CD-1 and CD-2 and checked it in Jira."}};
+  const greek = {...s0, entry: {...s0.entry, last_text: "Να το δημοσιεύσω;"}}, code = {...s0, entry: {...s0.entry, last_text: "Done:\n    x = f(1);\n    y = g(x);"}};
+  const fin = [withRecap({waits: "user", next: "Choose the thresholds", at})(told, [], [], []), withRecap({waits: "user", next: "Publish?", at})(greek, [], [], []),
+    withRecap({waits: "user", next: "Next?", at})(code, [], [], [])].map(r => r.lane + " " + r.label.code).join(" | ");
+  // #397: the review's cases: a semicolon in Russian and a URL's ? are not questions; a question in the end paragraph is
+  const ea = new Function(fnSrc("board.js", "endsAsking") + "; return endsAsking;")();
+  const eaCases = [["Исправлено; тесты прошли.", false], ["Opened /items?id=2.", false], ["Продолжить? Выберите вариант.", true], ["続行しますか？", true],
+    ["Να το δημοσιεύσω;", true], ["Done:\n    y = g(x);", false], ["**Publish it?**", true], ["Done. Whom should I ask?", true], ["See https://x.org/a?b=1", false]];
+  const eaBad = eaCases.filter(([s, want]) => ea(s) !== want);
+  if (eaBad.length) fail("endsAsking (M-8, #397): " + JSON.stringify(eaBad));
+  if (fin !== "done ready | me asks | done ready") fail("sessionTurn (M-8, #394): a finished session with a recap's next: " + fin);
 }
 // M-9: "seen" hides an item until its signature changes; a PR seen in its other form (alt) counts too
 {
@@ -163,7 +181,7 @@ const fail = msg => { console.error(msg); process.exit(1); };
   const fn = name => { const i = mapJs.indexOf("function " + name + "("); let d = 0, j = mapJs.indexOf("{", i);
     for (; j < mapJs.length; j++) { if (mapJs[j] === "{") d++; else if (mapJs[j] === "}" && --d === 0) break; } return mapJs.slice(i, j + 1); };
   const {mapModel, mapFocusModel, mapRadial, mapPlaceFree, mapNav} = new Function("function mapBox(k) { return k.startsWith('s:') ? {w: 290, h: 44} : {w: 300, h: 26}; }" +
-    ["mapModel", "mapFocusModel", "mapRadial", "mapPlaceFree", "mapNav"].map(fn).join("\n") + "; return {mapModel, mapFocusModel, mapRadial, mapPlaceFree, mapNav};")();
+    ["mapModel", "mapFocusModel", "mapInner", "mapRadial", "mapPlaceFree", "mapNav"].map(fn).join("\n") + "; return {mapModel, mapFocusModel, mapRadial, mapPlaceFree, mapNav};")();
   const node = (kind, ref, role, owner) => ({kind, ref, role, owner, children: []});
   const sess = (id, roots, groups, more) => ({entry: {id}, tree: {roots, groups: {owned: [], mention: [], hidden: [], ...groups}}, ...more});
   const ss = [sess("a", [node("task", "ABC-1", "own")], {mention: [node("task", "ABC-9", "mention")]}),
@@ -264,7 +282,8 @@ const fail = msg => { console.error(msg); process.exit(1); };
   const mapJs = fs.readFileSync(path.join(STATIC, "js", "map.js"), "utf8");
   const fn = name => { const i = mapJs.indexOf("function " + name + "("); let d = 0, j = mapJs.indexOf("{", i);
     for (; j < mapJs.length; j++) { if (mapJs[j] === "{") d++; else if (mapJs[j] === "}" && --d === 0) break; } return mapJs.slice(i, j + 1); };
-  const {mapFocusModel, mapRadial} = new Function(fn("mapModel") + fn("mapFocusModel") + fn("mapRadial") + "; return {mapFocusModel, mapRadial};")();
+  const {mapFocusModel, mapRadial, mapStack, mapPick} = new Function("function mapBox(k) { return k.startsWith('s:') ? {w: 290, h: 44} : {w: 300, h: 26}; }" +
+    ["mapModel", "mapFocusModel", "mapInner", "mapRadial", "mapStack", "mapPick", "mapBounds", "mapFitAll"].map(fn).join("\n") + "; return {mapFocusModel, mapRadial, mapStack, mapPick};")();
   const node = (ref, role) => ({kind: "task", ref, role, children: []});
   const sess = (id, roots, mention) => ({entry: {id}, tree: {roots, groups: {owned: [], mention, hidden: []}}});
   // b's group is big enough to straddle the middle; d wants the same place as b
@@ -289,6 +308,22 @@ const fail = msg => { console.error(msg); process.exit(1); };
   }
   const t = mapRadial(mapFocusModel(ss, "o:ABC-3"), "o:ABC-3");
   if (Object.keys(t).sort().join() !== "o:ABC-3,s:a,s:b,s:d") fail("mapRadial (CARD-28): a task's flower " + Object.keys(t));
+  // CARD-28a (#343): the list: the focus at the top, its objects in a column under it, each other session to their
+  // right and level with them; no overlaps; the same list twice; the pane's shape picks the layout that reads bigger
+  const q = mapStack(m, "s:a"), qx = k => q[k].x, qy = k => q[k].y + box(k).h / 2, qk = Object.keys(q);
+  const qover = qk.flatMap((x, i) => qk.slice(i + 1).filter(y => q[x].x < q[y].x + box(y).w && q[y].x < q[x].x + box(x).w && q[x].y < q[y].y + box(y).h && q[y].y < q[x].y + box(x).h).map(y => x + "/" + y));
+  if (qover.length) fail("mapStack (CARD-28a): boxes overlap " + qover);
+  if (JSON.stringify(q) !== JSON.stringify(mapStack(mapFocusModel(ss, "s:a"), "s:a"))) fail("mapStack (CARD-28a): not the same list twice");
+  const qo = qk.filter(k => k.startsWith("o:"));
+  if (qk.length !== ks.length || qo.some(k => qx(k) !== qx(qo[0]) || q[k].y <= q["s:a"].y)) fail("mapStack (CARD-28a): objects not in one column under the focus");
+  for (const [s, os] of [["s:c", ["o:ABC-2", "o:ABC-4"]]]) {
+    if (qx(s) <= Math.max(...qo.map(k => qx(k) + box(k).w))) fail(`mapStack (CARD-28a): ${s} not right of the objects`);
+    const mid = os.reduce((tt, o) => tt + qy(o), 0) / os.length;
+    if (Math.abs(qy(s) - mid) > 80) fail(`mapStack (CARD-28a): ${s} not level with its objects (${qy(s)} vs ${mid})`);
+  }
+  const few = mapFocusModel([sess("x", [node("ABC-9", "own")], []), sess("y", [], [node("ABC-9", "mention")])], "s:x");
+  const pick = [mapPick(p, q, 434, 344), mapPick(mapRadial(few, "s:x"), mapStack(few, "s:x"), 1600, 520)].join();
+  if (pick !== "stack,radial") fail("mapPick (CARD-28a): a narrow pane takes the list, a flower that fits at life size stays: " + pick);
 }
 // CARD-32: the legend hides a kind of line, and what is left with no line to the focus. CARD-21: lines that meet a box
 // on one side are spread along it, in the order of their other ends. CARD-28: the trail of earlier focuses.
@@ -297,9 +332,9 @@ const fail = msg => { console.error(msg); process.exit(1); };
   const mapJs = fs.readFileSync(path.join(STATIC, "js", "map.js"), "utf8");
   const fn = name => { const i = mapJs.indexOf("function " + name + "("); let d = 0, j = mapJs.indexOf("{", i);
     for (; j < mapJs.length; j++) { if (mapJs[j] === "{") d++; else if (mapJs[j] === "}" && --d === 0) break; } return mapJs.slice(i, j + 1); };
-  const {mapModel, mapFocusModel, mapFilter, mapPorts, mapTrail} = new Function("function mapBox(k) { return k.startsWith('s:') ? {w: 290, h: 44} : {w: 300, h: 26}; }" +
+  const {mapModel, mapFocusModel, mapFilter, mapPorts} = new Function("function mapBox(k) { return k.startsWith('s:') ? {w: 290, h: 44} : {w: 300, h: 26}; }" +
     mapJs.slice(mapJs.indexOf("const MAP_KINDS"), mapJs.indexOf("MAP_HIDE = new Set([...MAP_HIDE]")) +
-    ["mapModel", "mapFocusModel", "mapFilter", "mapPorts", "mapTrail"].map(fn).join("\n") + "; return {mapModel, mapFocusModel, mapFilter, mapPorts, mapTrail};")();
+    ["mapModel", "mapFocusModel", "mapFilter", "mapPorts"].map(fn).join("\n") + "; return {mapModel, mapFocusModel, mapFilter, mapPorts};")();
   const node = (ref, role) => ({kind: "task", ref, role, children: []});
   const sess = (id, roots, mention, owned) => ({entry: {id}, tree: {roots, groups: {owned: owned || [], mention, hidden: []}}});
   const ss = [sess("a", [node("ABC-1", "own")], [node("ABC-2", "mention")], [node("ABC-3", "owned")]),
@@ -318,13 +353,12 @@ const fail = msg => { console.error(msg); process.exit(1); };
   const pt = mapPorts(ends, P), at = pt.slice(0, 3).map(x => x.da);
   if (!(at[1] < at[2] && at[2] < at[0]) || Math.max(...at.map(Math.abs)) > 22) fail("mapPorts (CARD-21): " + JSON.stringify(pt));
   if (pt[3].da !== 0) fail("mapPorts (CARD-21): a lone line is moved " + JSON.stringify(pt[3]));
-  // the trail names each focus by its name, never by its id, also a focus from before the page was loaded
+  // a focus is named by its name, never by its id
   const {mapName} = new Function(fn("mapName") + "; return {mapName};")();
   const every = mapModel(ss), named = ["s:a", "o:ABC-1", "s:zz"].map(k => mapName(k, [{...ss[0], name: "Alpha"}, ...ss.slice(1)], every));
   if (JSON.stringify(named) !== JSON.stringify(["Alpha", "ABC-1", ""])) fail("mapName (CARD-28): " + JSON.stringify(named));
-  if (!mapJs.includes("for (const k of MAPF.hist) MAPF.names[k] = mapName(") || mapJs.includes("x.k.slice(2)")) fail("CARD-28: the trail can show a bare id");
-  const tr = mapTrail(["s:a", "s:b", "s:c", "s:d", "s:e", "s:f"], "s:g", 4);
-  if (JSON.stringify(tr) !== JSON.stringify([{k: "s:c", i: 2}, {k: "s:d", i: 3}, {k: "s:e", i: 4}, {k: "s:f", i: 5}, {k: "s:g", cur: true}])) fail("mapTrail (CARD-28): " + JSON.stringify(tr));
+  // CARD-31 (#383): no trail of earlier focuses above the map: the navigator leads to any session; the pin is among the controls
+  if (/map-trail|map-crumb|mapBackTo|"map-bar"/.test(mapJs) || !/class: "map-ov map-zoom"\}, el\("span", \{class: "map-fol"\}\)/.test(mapJs)) fail("CARD-30, CARD-31 (#383): a trail above the map, or the pin not among its controls");
   const wheel = mapJs.slice(mapJs.indexOf('vp.addEventListener("wheel"'), mapJs.indexOf('vp.addEventListener("dragstart"'));
   if (!/if \(!ev\.ctrlKey && !ev\.metaKey\) return;\s*ev\.preventDefault\(\)/.test(wheel)) fail("CARD-26: the wheel does not scroll the page");
   // the map takes the screen below its top, at least 360 px
@@ -342,7 +376,7 @@ const fail = msg => { console.error(msg); process.exit(1); };
   const mapJs = fs.readFileSync(path.join(STATIC, "js", "map.js"), "utf8");
   const fn = name => { const i = mapJs.indexOf("function " + name + "("); let d = 0, j = mapJs.indexOf("{", i);
     for (; j < mapJs.length; j++) { if (mapJs[j] === "{") d++; else if (mapJs[j] === "}" && --d === 0) break; } return mapJs.slice(i, j + 1); };
-  const {mapNodeSize, mapModel, mapFocusModel, mapRadial} = new Function(["mapNodeSize", "mapModel", "mapFocusModel", "mapRadial"].map(fn).join("\n") +
+  const {mapNodeSize, mapModel, mapFocusModel, mapRadial} = new Function(["mapNodeSize", "mapModel", "mapFocusModel", "mapInner", "mapRadial"].map(fn).join("\n") +
     "; return {mapNodeSize, mapModel, mapFocusModel, mapRadial};")();
   const measure = t => (t || "").length * 7;
   // "[KEY] its title" in one line while it fits; else the widest node and two lines
@@ -352,6 +386,9 @@ const fail = msg => { console.error(msg); process.exit(1); };
   // two balanced lines: about half the text each, never narrower than the key, never wider than the limit
   if (mapNodeSize("o", ["◆ ABC-1", "y".repeat(200)], measure).w !== 400 || mapNodeSize("o", ["k".repeat(40), "y".repeat(10)], measure).w !== 7 * 40 + 30 + 16)
     fail("mapNodeSize (CARD-28): two lines " + JSON.stringify([mapNodeSize("o", ["◆ ABC-1", "y".repeat(200)], measure), mapNodeSize("o", ["k".repeat(60), "y".repeat(10)], measure)]));
+  // CARD-28a (#383): in the list an object stays on one line as wide as the pane allows
+  if (JSON.stringify(mapNodeSize("o", ["◆ ABC-1", "y".repeat(60)], measure, 800)) !== JSON.stringify({w: 7 * 7 + 30 + 6 + 7 * 60 + 16, h: 26})
+      || mapNodeSize("o", ["◆ ABC-1", "y".repeat(60)], measure).h !== 44) fail("mapNodeSize (CARD-28a, #383): the pane's width " + JSON.stringify(mapNodeSize("o", ["◆ ABC-1", "y".repeat(60)], measure, 800)));
   if (mapNodeSize("o", ["◆ ABC-1", ""], measure).w !== 110 || mapNodeSize("s", ["a", "b"], measure).w !== 200 || mapNodeSize("s", ["n".repeat(30), "s"], measure).w !== 246)
     fail("mapNodeSize (CARD-28): the least and a session's");
   const node = (ref, role) => ({kind: "task", ref, role, children: []});
@@ -363,8 +400,8 @@ const fail = msg => { console.error(msg); process.exit(1); };
   if (over.length) fail("mapRadial (CARD-28): wide boxes overlap " + over);
   const cx = p["s:a"].x + box("s:a").w / 2;
   if (ks.some(k => k !== "s:a" && p[k].x < cx && p[k].x + box(k).w > cx)) fail("mapRadial (CARD-28): a wide box crosses the middle");
-  if (!mapJs.includes("mapRadial(m, center, mapBox)") || !mapJs.includes('n.el.style.width = mapBox(k).w + "px"') || !mapJs.includes("MAP_SIZE.set(")) fail("CARD-28: the map does not use the sizes");
-  if (!/MAP_SIZE\.set\("o:" \+ o\.ref, \{w: mapTrueWidth\(/.test(mapJs)) fail("CARD-28: a node is not as wide as its text really is");
+  if (!mapJs.includes("mapRadial(m, center, boxIn(R))") || !mapJs.includes('n.el.style.width = mapBox(k).w + "px"') || !mapJs.includes("MAP_SIZE.set(")) fail("CARD-28: the map does not use the sizes");
+  if (!/return \["o:" \+ o\.ref, mapTrueBox\(/.test(mapJs)) fail("CARD-28: a node is not as wide as its text really is");
   if (!/\.mo-t \{[^}]*text-wrap: balance/.test(fs.readFileSync(path.join(STATIC, "css", "board.css"), "utf8"))) fail("CARD-28: two lines are not balanced");
 }
 // CARD-14, RAD-11g: a click goes to the session (a card's, a radar row's), the menu is a right click or ⋯; no double
@@ -447,6 +484,8 @@ if (unknown.length) { console.error("Settings fields with no entry in mycenter/s
 {
   const FRAGMENTS = new Set([
     "checkNow", "checkNever", "checkFailed",
+    // PR-10: after "Then: " in a pull request's reasons
+    "r_waiting_then",
     // S-19: after a session's name in the switch-on bar
     "powerOnWaiting", "powerOnGone", "powerOnApp", "powerOnErr", "powerOnFailed",
     // RAD-19: after a source's name in the ↻'s tip

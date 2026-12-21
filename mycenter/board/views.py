@@ -1,12 +1,12 @@
 """What the page shows: the state, pull requests, mail, lists, tasks, the archive, the calendar."""
 from .. import agents
 import re, time
-from ..sessions import actions, core, fit, links, starting
+from ..sessions import actions, core, fit, focus, links, starting
 from ..rules import attention, find, turn
 from ..sources import mail, meetings, prs, tasks, titles
 from ..settings import confgate
 from ..services import modelgate
-from . import base, checks, configure, radar, recaps, repos
+from . import base, checks, configure, power, radar, recaps, repos
 
 
 def _dismissed():
@@ -223,6 +223,7 @@ def state():
         lk, mine = links.get(cwd, e.get("branch")), links_by_sid.get(sid, [])
         own = fit.own_sessions(sid, list(dict.fromkeys(mine + (e.get("keys") or []))), st, all_live, base.INDEX)
         live.append({**s, "caps": sorted(agents.of(s).capabilities(s.get("host"))),  # AG-3: what the page may offer
+                     "power": power.how(s),  # S-19: what Close all does with it, as the power switch decides
                      "lane": lane, "label": label, "short": base._short(cwd), "links": lk, "quiet": fit.quiet(e.get("last_ts")),
                      "linked": mine, "snooze": sz, "pending": pend.get(sid, []), "stranded": st.get("stranded", {}).get(sid, []),
                      "config": configure.is_config_session(e, st),
@@ -232,6 +233,11 @@ def state():
                                                         fit.named(s.get("name"), e.get("title"), e.get("branch"), e.get("first_prompt"), e.get("wrote"))),
                                               e.get("branch"), lk, e.get("tc") or []), by_url, (lk or {}).get("prs"))})
     recaps.note(ended, base.INDEX)
+    focus.headlines(live, recaps.current_recaps(live))
+    for row in live:
+        if row["lane"] == "busy" and "activity" not in row:
+            entry = row["entry"]
+            row["activity"] = focus.activity(entry.get("pending_tool"), entry.get("pending_input"))
     ch = confgate.latest()  # a change Claude made to the config lately: the page offers to undo it
     ch = confgate.scrub(ch) if ch and ch["who"] == "claude" and now - ch["ts"] < 86400 else None
     from mycenter.board import update
@@ -266,6 +272,7 @@ def archive(q, live_ids, limit=100, live=None, offset=0, counted=None):
         d = e.to_dict()
         d.pop("search", None)
         d["short"] = base._short(e.cwd)
+        d["caps"] = sorted(agents.of({"agent": e.agent}).closed_capabilities())  # AG-3 (#333): its agent's
         d["notes"] = notes.get(e.id, [])
         d["stranded"] = st.get("stranded", {}).get(e.id, [])  # S-15
         if titles.get(e.id):

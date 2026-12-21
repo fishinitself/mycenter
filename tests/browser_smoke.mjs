@@ -58,9 +58,171 @@ try {
   await cmd("Runtime.enable"); await cmd("Log.enable");
   await cmd("Emulation.setDeviceMetricsOverride", {width: 1400, height: 900, deviceScaleFactor: 1, mobile: false});
   await cmd("Page.navigate", {url: `http://127.0.0.1:${port}/`});
-  await sleep(4000);
+  for (let i = 0; i < 300 && !(await ev("typeof LAST !== 'undefined' && !!LAST && document.readyState === 'complete'", "page ready")); i++) await sleep(100);
   const title = await ev("document.querySelector('h1') && document.querySelector('h1').textContent", "title");
   if (title !== "MY CENTER") errors.push("the page did not render its header: " + title);
+  // PANE-11, PANE-13: new profiles start on Board. The search overlay leaves the board in place.
+  const finder = await ev(`(async () => {
+    const original = api, wait = ms => new Promise(r => setTimeout(r, ms)), checks = [], calls = [];
+    const key = (node, k) => node.dispatchEvent(new KeyboardEvent("keydown", {key: k, bubbles: true}));
+    const answer = {scope:"archived", sid:"test", agent:"claude", mid:4, title:"Closed", role:"agent", count:2, snippet:"Find <img> here"};
+    try {
+      checks.push(VIEW === "board" && document.querySelector(".viewsw button").id === "vBoard",
+        !document.querySelector('[data-sec="arch"]').getClientRects().length);
+      api = async (path, body) => {
+        if (path === "/api/tasks") return {groups:[{issues:[{key:"TEST-1",summary:"Example", status:"Open"}]}]};
+        if (path !== "/api/history") return original(path, body);
+        calls.push(body);
+        if (body.sid) return {mid:4, messages:[{role:"me", mid:3, body:"previous"}, {role:"agent",mid:4,body:"Find <img> here"}]};
+        if (body.q === "slow") await wait(350);
+        if (body.q === "empty") return {items:[], total:0};
+        if (body.q === "many") return {items:Array(35).fill(answer), total:35};
+        return {items:[answer, {...answer, title:body.q || "Other",sid:"next"}], total:2};
+      };
+      openFind("archived"); await wait(60);
+      checks.push($("dFind").open, calls[0].scope === "archived");
+      const input = $("findText");
+      const font = node => { const s = getComputedStyle(node); return [s.fontFamily, s.fontSize, s.fontWeight].join(); };
+      const picker = el("div", {class:"pk-row"}, el("span", {class:"pk-key"}));
+      document.body.append(picker);
+      checks.push(font(input) === font($("jKey")), font($("findTitle")) === font($("nSess").closest("h2")),
+        font(document.querySelector(".find-row strong")) === font(picker.firstChild));
+      picker.remove();
+      const bounds = () => [$("dFind"), input, $("findToggle")].map(node => {
+        const {x,y,width,height} = node.getBoundingClientRect();
+        return [x,y,width,height].join();
+      }).join("|");
+      const initial = bounds();
+      input.value = "many"; input.dispatchEvent(new Event("input"));
+      key(input, "Enter");
+      checks.push(bounds() === initial, $("findRows").inert, $("findDetail").hidden, !!$("findRows").querySelector(".find-row"));
+      await wait(260);
+      checks.push(bounds() === initial, $("findRows").querySelectorAll(".find-row").length === 35);
+      input.value = "empty"; input.dispatchEvent(new Event("input")); await wait(260);
+      checks.push(bounds() === initial, !$("findRows").childElementCount);
+      input.value = "slow"; findStart(); await wait(40);
+      checks.push(bounds() === initial);
+      input.value = "Find"; findStart(); await wait(450);
+      checks.push(!$("q").value && !document.body.classList.contains("q-on"),
+        $("findRows").textContent.includes("Find") && !$("findRows").textContent.includes("slow"),
+        !!$("findRows").querySelector("mark"), !$("findRows").querySelector("img"));
+      key(input, "ArrowDown"); key(input, "Enter"); await wait(50);
+      checks.push(calls.at(-1).sid === "next", $("findDetail").textContent.includes("previous"),
+        !!$("findDetail").querySelector(".matched mark"), !$("findDetail").querySelector("img"));
+      $("findDetail").querySelector(".find-nav button").click();
+      checks.push(!$("findRows").hidden && input.value === "Find", $("findRows").querySelectorAll(".find-line > button:not(.find-row)").length === 2);
+      input.value = ""; findScope("tasks"); await wait(60);
+      checks.push($("findRows").textContent.includes("Example"));
+      // TEAMS-6: a Teams row has Reply; the page only passes the text on: the server asks the system's dialog
+      {
+        const row = ibFeed("teams", {id: "19:a", kind: "teams", key: "@Bob", where: "@Bob", title: "can you look?", to: {chat: "19:a"}});
+        const reply = row.actions.find(b => b && b.textContent === t("teamsReply"));
+        const sent = [];
+        const keep = api;
+        api = async (path, body) => path === "/api/teams/send" ? (sent.push(body), {sent: false}) : keep(path, body);
+        reply?.click(); await wait(20);
+        const open = $("dTeamsReply").open, to = $("trTo").textContent;
+        $("trText").value = "on it"; $("trSend").click(); await wait(30);
+        api = keep; $("dTeamsReply").close();
+        checks.push(!!reply, open, to.includes("@Bob"), sent.length === 1 && sent[0].id === "19:a" && sent[0].text === "on it",
+          !ibFeed("slack", {id: "s", kind: "slack", to: {chat: "x"}}).actions.some(b => b && b.textContent === t("teamsReply")));
+      }
+      // PANE-11: a recap found is headed by its task and opens its session (a closed one: Resume)
+      const keptRecaps = LAST.recaps;
+      LAST.recaps = [{sid: "rc-gone", name: "Older name", task: "Current task", done: "did a step", next: "", at: Date.now() / 1000}];
+      input.value = "Current"; findScope("recaps"); await wait(80);
+      const found = [...$("findRows").querySelectorAll(".find-row")].find(b => b.textContent.includes("Current task"));
+      checks.push(!!found && found.textContent.includes("Older name"));
+      found?.click(); await wait(40);
+      const acts = [...$("findDetail").querySelectorAll(".find-nav button")].map(b => b.textContent);
+      checks.push(acts.includes(t("resume")), $("findDetail").querySelector("strong")?.textContent === "Current task");
+      LAST.recaps = keptRecaps; input.value = "";
+      $("findClose").click(); await wait(50); key(document.body, "/"); await wait(60);
+      checks.push($("dFind").open && calls.at(-1).scope === "all");
+      const labels = ids => [...document.querySelectorAll(ids)].map(n => n.textContent).join("|");
+      checks.push(labels("#findScopes button") === "All|Sessions|Tasks|Radar|Recaps|Archive");
+      renderFind({items:[{...answer, score:100}, {...answer, scope:"live", score:1}]},
+        {groups:[{issues:[{key:"TEST-1",summary:"Example", status:"Open"}]}]}, "Example", "all", 0);
+      checks.push(labels("#findRows .find-group h2") === "Sessions|Tasks|Archive");
+      checks.push(!$("findFilter"), !$("findTags").childElementCount, $("findMenu").hidden);
+      // #353: a long list pages in the footer, not under the rows; the footer is whole; close and the filters line up
+      renderFind({items:Array(40).fill(answer), total:120}, undefined, "", "archived", 0);
+      const arrows = [...$("findPager").querySelectorAll("button")].map(b => b.disabled).join("/");  // #357: at the start only ‹ is off
+      FIND.scope = "archived"; $("findPager").querySelectorAll("button")[1].click(); await wait(60);
+      checks.push(arrows === "true/false", calls.at(-1).offset === 40);
+      renderFind({items:Array(40).fill(answer), total:120}, undefined, "", "archived", 40);
+      const pg = $("findPager"), r = n => n.getBoundingClientRect(), foot = r(document.querySelector(".find-foot")), dlg = r($("dFind"));
+      checks.push(!$("findRows").querySelector(".find-nav"), pg.querySelectorAll("button").length === 2 && /41.80/.test(pg.textContent),
+        foot.bottom <= dlg.bottom + 0.5 && document.querySelector(".find-foot").scrollHeight <= foot.height + 0.5,
+        Math.abs(r($("findClose")).right - r($("findToggle")).right) < 2 && r($("findToggle")).right <= r(input).right,
+        !/Esc/.test($("findClose").textContent));
+      $("findToggle").click();
+      checks.push(!$("findMenu").hidden, $("findMenu").querySelectorAll("button").length === 6);
+      $("findMenu").querySelectorAll("button")[1].click();
+      await wait(60);
+      checks.push(calls.at(-1).q === "agent:codex", $("findMenu").hidden, $("findTags").textContent.includes("Codex"));
+      input.value = "from:me is:archived Find"; input.dispatchEvent(new Event("input")); await wait(60);
+      checks.push(input.value === "Find", $("findTags").childElementCount === 3, calls.at(-1).q === "Find agent:codex from:me is:archived");
+      $("findTags").firstChild.click(); await wait(60);
+      checks.push(calls.at(-1).q === "Find from:me is:archived", input.value === "Find", !$("q").value);
+      findScope("tasks"); await wait(60);
+      checks.push(!$("findTags").childElementCount, input.value === "Find");
+      return checks.map((ok,i) => ok ? "" : i + ",").join("");
+    } finally { $("dFind").close(); api = original; setView("big"); }
+  })()`, "history window");
+  if (finder !== "") errors.push("history (PANE-11, PANE-13): " + finder);
+  // PANE-14, PANE-15: shared visibility toggles, no hidden polling or implicit resume.
+  const sideChecks = await ev(`(async () => {
+    const original = api, resume = openSession, calls = [], ok = [], wait = ms => new Promise(r => setTimeout(r, ms));
+    const input = $("archiveQuery"), rows = $("archiveRows");
+    const query = s => { input.value = s; input.dispatchEvent(new Event("input")); };
+    let resumed = "";
+    try {
+      openSession = row => { resumed = row.sid; };
+      api = async (path, body) => {
+        if (path !== "/api/history") return original(path, body);
+        calls.push(body);
+        if (body.sid) return {mid:1, messages:[{role:"me", mid:1, body:"example"}]};
+        if (body.q === "slow") await wait(350);
+        if (body.q === "retry") return {building:true};
+        if (body.q === "fail") throw new Error("offline");
+        const row = {scope:"archived", sid:"past", agent:"claude", mid:1, title:body.q || "Recent", snippet:"<img>"};
+        return {items:[row,{...row, agent:"codex", sid:"cx"}], total:42};
+      };
+      ok.push(panesOff().join() === "recaps,archive", $("badge-archive").hidden);
+      $("panel-recaps").click(); $("panel-archive").click(); await wait(60);
+      ok.push(!$("rcPane").hidden, !!input.closest(".colinbox"), !document.querySelector("#paneDrawer, .panel-pin, .panel-close, #bPanes"),
+        [...$("panelTools").children].map(b => b.id).join() === "panel-turn,panel-radar,panel-sessions,panel-recaps,panel-archive",
+        calls.length === 1 && calls[0].scope === "archived", !rows.querySelector("img"), rows.querySelectorAll("button").length === 2);
+      $("archivePager").lastChild.click(); await wait(60); ok.push(calls.at(-1).offset === 40);
+      query("slow"); await wait(220); query("example"); await wait(380);
+      ok.push(rows.querySelector("strong").textContent === "example", !rows.inert, calls.at(-1).offset === 0);
+      rows.querySelector("button").click(); await wait(60);
+      ok.push(!resumed && $("dFind").open && !$("findDetail").hidden, calls.at(-1).sid === "past");
+      $("dFind").close(); await wait(50);
+      rows.children[1].click(); await wait(60);
+      ok.push($("findDetail").querySelectorAll(".find-nav button").length === 1);
+      $("dFind").close(); await wait(50);
+      rows.firstChild.click(); await wait(60);
+      $("findDetail").querySelector(".find-nav button:last-child").click(); ok.push(resumed === "past");
+      $("panel-recaps").click();
+      ok.push(paneNode("archive").offsetHeight > innerHeight / 2);
+      for (const id of PANES) {
+        const node = paneNode(id), btn = $("panel-" + id), parent = node.parentNode, hidden = node.hidden;
+        btn.click();
+        ok.push(node.hidden !== hidden, btn.getAttribute("aria-pressed") === String(hidden));
+        btn.click();
+        ok.push(node.hidden === hidden, node.parentNode === parent, btn.getAttribute("aria-pressed") === String(!hidden));
+      }
+      ok.push(input.value === "example");
+      query("fail"); await wait(250); ok.push($("archiveStatus").textContent === t("findFailed"));
+      query("retry"); await wait(250); const n = calls.length;
+      $("panel-archive").click(); await wait(490);
+      ok.push(calls.length === n, paneNode("archive").hidden);
+      return ok.map((v,i) => v ? "" : i + ",").join("");
+    } finally { api = original; openSession = resume; input.value = ""; setPanes(defaultsOff); }
+  })()`, "side panel interactions");
+  if (sideChecks !== "") errors.push("side panels (PANE-14, PANE-15): " + sideChecks);
   // CARD-33: the waiting count opens what each session waits for (the recap's next, else its question); a click goes there
   const waitList = await ev(`(() => {
     const w0 = WAITING, g0 = goTo, r0 = RECAPS, went = [], a = document.createElement("button"); document.body.append(a);
@@ -146,7 +308,7 @@ try {
     if (!fits?.boardFits || !fits.sourcesFit) errors.push("First-run layout at " + width + " px: " + JSON.stringify(fits));
   }
   await cmd("Emulation.setDeviceMetricsOverride", {width: 1400, height: 900, deviceScaleFactor: 1, mobile: false});
-  for (const v of ["huge", "big", "small", "list", "map", "fit"]) { await ev(`setView(${JSON.stringify(v)})`, "view " + v); await sleep(150); }
+  for (const v of ["huge", "big", "small", "list", "board", "map", "fit"]) { await ev(`setView(${JSON.stringify(v)})`, "view " + v); await sleep(150); }
   // W-1a, W-3: the Radar's menu resumes a closed session with the task, and a review that waits again says so to it
   const task = await ev(`(() => {
     const calls = [], row = document.createElement("div"); document.body.append(row);
@@ -208,6 +370,37 @@ try {
     rsMenu({kind: "mail", action: "message", key: null, url: "u", title: "A long subject", sub: "Ann: hello", m: {}}, r);
     out.push([...document.querySelectorAll(".cm-menu .cm-head")].map(x => x.textContent).pop()); closeChipMenu(); r.remove(); k.remove();
     return out.join("|"); })()`, "quiet rows");
+  // RAD-11g (#355): closed sessions of one name differ in the menu: each line ends with when it last worked
+  const sameName = await ev(`(() => {
+    const day = 86400000, iso = d => new Date(Date.now() - d * day).toISOString(), nm = "repo#541 feat(v4): distribution preview over a candidate override set";
+    const o = {kind: "review", action: "review", key: "repo#541", title: "T", url: "u", at: 9, rk: "sn",
+      m: {open: "rsOpenPr", ask: () => true, sessions: [1, 2, 5].map(d => ({sid: "s" + d, live: false, name: nm, last_ts: iso(d)}))}};
+    const b = document.createElement("button"); document.body.append(b); rsMenu(o, b);
+    const lines = [...document.querySelectorAll(".cm-menu .cm-ses .cm-item")].map(x => x.textContent), tip = document.querySelector(".cm-menu .cm-ses .cm-item").title;
+    closeChipMenu(); b.remove();
+    return [lines.length, new Set(lines).size, tip.startsWith(nm + "\\n")].join(); })()`, "same name sessions");
+  if (sameName !== "3,3,true") errors.push("closed sessions of one name differ (RAD-11g, #355): " + sameName);
+  // M-8 (#363): an approved PR that waits only to be merged names that; a reason is never empty
+  const ready = await ev(`[prShort({id: 304, reasons: [{code: "approved", who: ["Phil"]}]}), prShort({id: 5, reasons: [{code: "can_merge"}]}),
+    prShort({id: 6, reasons: []}), prShort({id: 7, reasons: [{code: "conflict"}, {code: "approved", who: ["Ann"]}]}),
+    prShort({id: 862, reasons: [{code: "merge_check", text: "You cannot merge this pull request while it has failed builds."}, {code: "waiting", who: ["Phil"], then: true}]})].join("|")`, "pr short");
+  const wantReady = ["#304: " + await ev(`t("rsWhy_ready") + " (" + t("r_approved", "Phil") + ")"`, "ready text"), "#5: " + await ev(`t("r_can_merge")`, "can merge"), "#6", "#7: " + await ev(`t("s_conflict")`, "conflict"), "#862: " + await ev(`t("s_ci_failed")`, "failed")].join("|");
+  if (ready !== wantReady) errors.push("an approved PR's reason, a failed merge check (M-8, #363, #366): " + ready);
+  // RAD-11c (#374): 25 failed builds: three Fix items and a fold; the menu stays inside the window
+  const manyFix = await ev(`(() => {
+    const fixes = Array.from({length: 25}, (_, i) => ["Fix [2." + i + "] Acceptance Tests", () => {}]);
+    const o = {kind: "pr", action: "mypr", key: "repo#862", title: "T", url: "u", at: 9, rk: "mf", m: {open: "rsOpenPr", fixes, sessions: []}};
+    const b = document.createElement("button"); b.style.cssText = "position:fixed;left:20px;bottom:20px"; document.body.append(b); rsMenu(o, b);
+    const m = document.querySelector(".cm-menu"), n = () => [...m.querySelectorAll(".cm-item")].filter(x => /Acceptance/.test(x.textContent)).length;
+    const before = n(), fold = m.querySelector(".cm-earlier"); fold.click();
+    const r = m.getBoundingClientRect(), after = n(); closeChipMenu(); b.remove();
+    return [before, !!fold, after, r.top >= 0 && r.bottom <= innerHeight].join(); })()`, "many fixes");
+  if (manyFix !== "3,true,25,true") errors.push("many failed builds in a menu (RAD-11c, #374): " + manyFix);
+  // PANE-11, AG-3 (#376): a closed Codex thread found by search can be resumed, as its agent says; without resume, not
+  const cxResume = await ev(`[findSession({scope: "archived", agent: "codex", sid: "cx1", caps: ["rename", "resume"]}, "").action,
+    findSession({scope: "archived", agent: "codex", sid: "cx2", caps: ["rename"]}, "").action, findSession({scope: "archived", agent: "claude", sid: "c1"}, "").action]
+    .map(b => b ? b.textContent : "-").join("|")`, "codex resume in search");
+  if (cxResume !== [await ev(`t("resume")`, "resume"), "-", await ev(`t("resume")`, "resume")].join("|")) errors.push("a closed Codex thread in search (PANE-11, AG-3, #376): " + cxResume);
   // #88: the keyboard: a row takes the focus and shows where it goes; Enter goes, ⌘+Enter hands over, Shift+F10 its menu
   const keys = await ev(`(async () => {
     const calls = [], os = openSession; openSession = s => { calls.push("go " + s.sid); return Promise.resolve(true); };
@@ -233,11 +426,11 @@ try {
   if (back !== "true,true") errors.push("why back (#87, REC-7): " + back);
   // #95 (REC-1, CARD-35): a recap opens on the board, its lines whole; a narrow card puts its state under its name
   const r95 = await ev(`(() => { const now = Date.now() / 1000, long = "A long next step that says what is left to do in more words than one line can hold here";
-    const items = [{sid: "z9", name: "Z", task: long, done: "d", next: long, at: now, live: false, earlier: []}];
-    renderRecaps(items, []); const it = () => document.querySelector("#lRecaps .rc-item"), nx = () => it().querySelector(".rc-l.rcNext"), task = () => it().querySelector(".rc-l.rcTask");
+    const items = [{sid: "z9", name: "Z", task: long, done: "d", next: long + "?", at: now, live: false, earlier: []}];
+    $("panel-recaps").click(); renderRecaps(items, [{entry:{id:"z9"}}]); const it = () => document.querySelector("#lRecaps .rc-item"), nx = () => it().querySelector(".rc-l.rcNext"), task = () => it().querySelector(".rc-name");
     const two = Math.round(nx().getBoundingClientRect().height / parseFloat(getComputedStyle(nx()).lineHeight)), t1 = task().getBoundingClientRect().height;
     it().querySelector(".rc-more").click(); const t2 = task().getBoundingClientRect().height, open = it().classList.contains("open");
-    RC_OPEN.delete("z9"); renderRecaps([], []);
+    RC_OPEN.delete("z9"); $("panel-recaps").click(); renderRecaps([], []);
     const box = $("lSess"), keep = [...box.childNodes], c = liveCard({entry: {id: "n1", title: "A session name that is long"}, lane: "me", label: {code: "question"}, status_since: now, tree: {roots: [], groups: {owned: [], mention: [], hidden: []}}});
     box.replaceChildren(c); c.style.width = "300px"; const nm = c.querySelector(".name").getBoundingClientRect(), st = c.querySelector(".top > .state").getBoundingClientRect();
     box.replaceChildren(...keep);
@@ -272,8 +465,8 @@ try {
   const s19 = await ev(`(() => {
     $("nPlace").checked = true; $("nName").value = "Fix"; $("nPrompt").value = "Look at the login\\nand more"; newSum(); const a = $("nSum").textContent;
     $("nDir").checked = true; $("nCwd").value = "/Users/x/work/app"; $("nPrompt").value = ""; newSum(); const b = $("nSum").textContent;
-    const g = powerGroups([{entry: {id: "1"}, name: "A", tty: "t1", lane: "done"}, {entry: {id: "2"}, name: "B", tty: "t2", lane: "busy"}, {entry: {id: "3"}, name: "C", lane: "done"}, {entry: {id: "4"}, name: "D", tty: "t4", lane: "me", pending: ["/compact"]}]);
-    const d = powerAsk([{entry: {id: "1"}, name: "A", tty: "t1", lane: "done"}, {entry: {id: "3"}, name: "C", lane: "done"}]), dl = d.querySelectorAll(".pw-g").length, go = d.querySelector(".primary").textContent; d.close();
+    const g = powerGroups([{entry: {id: "1"}, name: "A", tty: "t1", lane: "done", power: "close"}, {entry: {id: "2"}, name: "B", tty: "t2", lane: "busy", power: "close"}, {entry: {id: "3"}, name: "C", lane: "done", power: null}, {entry: {id: "4"}, name: "D", tty: "t4", lane: "me", pending: ["/compact"], power: "close"}]);
+    const d = powerAsk([{entry: {id: "1"}, name: "A", tty: "t1", lane: "done", power: "close"}, {entry: {id: "3"}, name: "C", lane: "done", power: null}]), dl = d.querySelectorAll(".pw-g").length, go = d.querySelector(".primary").textContent; d.close();
     const calls = [], os = openSession; openSession = s => calls.push(s.sid);
     const bar = el("div", {}, ...powerOutcome({items: [{sid: "a", name: "A", state: "opened"}, {sid: "b", name: "B", state: "failed", why: "gone"}, {sid: "c", name: "C", state: "waiting"}]}));
     bar.querySelector(".pb-fail button").click(); openSession = os;
@@ -359,6 +552,73 @@ try {
     Object.assign(MAPF, {key: null, hist: [], tty: undefined, view: null});
     return JSON.stringify([one, two, same, tiles, three, lineLit, tight || gaps]); })()`, "the map's focus");
   if (focus !== JSON.stringify(["o:ABC-1 o:ABC-2 s:a s:b", "o:ABC-3 s:b s:c", true, "-,lit,focus", "o:ABC-1 o:ABC-2 s:a s:b", "1/2/true", true])) errors.push("the map's focus (CARD-27, CARD-28, CARD-30, CARD-31): " + focus);
+  // CARD-31 (#372): many sessions in a narrow pane: the navigator is three rows at most, the focus in view; the trail one line
+  const narrow = await ev(`(async () => {
+    const s = (i, tty) => ({entry: {id: "n" + i, title: "A session with a rather long name number " + i, color: "blue"}, tty, lane: "done", label: {text: "x"},
+      tree: {roots: [{kind: "task", ref: "NAV-" + i, role: "own", key: "NAV-" + i, children: []}], groups: {owned: [], mention: [], hidden: []}}});
+    const ss = Array.from({length: 14}, (_, i) => s(i, "nt" + i)), front = FRONT, r0 = refresh;
+    const box = document.createElement("div"); box.style.width = "434px"; document.body.append(box);
+    const draw = tty => { FRONT = {tty}; const r = mapView(ss); if (r.parentNode !== box) box.append(r); mapApply(); };
+    try {
+      refresh = () => Promise.resolve();
+      draw("nt0"); for (const i of [5, 9]) { mapSetFocus("s:n" + i); draw("nt0"); }
+      mapSetFocus("s:n13"); draw("nt0");
+      await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+      const nav = box.querySelector(".map-nav"), n = nav.getBoundingClientRect(), f = nav.querySelector(".nv.focus").getBoundingClientRect();
+      // #383: no trail above the map; the pin is an icon among the map's controls
+      const pin = box.querySelector(".map-zoom .map-follow");
+      return [n.height <= 104, nav.scrollHeight > nav.clientHeight, f.top >= n.top - 1 && f.bottom <= n.bottom + 1, !box.querySelector(".map-bar, .map-trail"), !!pin && !!pin.querySelector("svg") && !pin.textContent.trim()].join();
+    } finally {
+      refresh = r0; FRONT = front; box.remove(); MAPV.root = null; MAPV.nodes.clear(); MAPV.shown = {}; MAP.key = null; MAP.pos = null;
+      Object.assign(MAPF, {key: null, hist: [], tty: undefined, view: null});
+    } })()`, "the map's navigator, narrow");
+  if (narrow !== "true,true,true,true,true") errors.push("the map's navigator in a narrow pane, no trail, the pin among the controls (CARD-30, CARD-31, #372, #383): " + narrow);
+  // CARD-28a (#383): in a wide pane the list keeps each object on one line, as wide as the pane allows
+  const wide = await ev(`(async () => {
+    const long = i => "A rather long title of task number " + i + " that does not fit in four hundred pixels at all";
+    const ss = [{entry: {id: "w0", title: "Wide", color: "blue"}, tty: "wt0", lane: "done", label: {text: "x"},
+      tree: {roots: Array.from({length: 8}, (_, i) => ({kind: "task", ref: "WID-" + i, role: "own", key: "WID-" + i, title: long(i), children: []})), groups: {owned: [], mention: [], hidden: []}}}];
+    const front = FRONT, r0 = refresh, box = document.createElement("div"); box.style.cssText = "position: fixed; top: 0; left: 0; width: 800px"; document.body.append(box);  // a tall pane, as in #383
+    try {
+      refresh = () => Promise.resolve(); FRONT = {tty: "wt0"};
+      const r = mapView(ss); box.append(r); mapApply(); mapView(ss); mapApply();  // the second, as the page does: the pane now has its width
+      await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+      const hs = [...MAPV.nodes].filter(([k]) => k.startsWith("o:")).map(([, n]) => n.el.style.height);
+      return [MAP.kind, hs.length, [...new Set(hs)].join("/")].join();
+    } finally {
+      refresh = r0; FRONT = front; box.remove(); MAPV.root = null; MAPV.nodes.clear(); MAPV.shown = {}; MAP.key = null; MAP.pos = null; MAP.smax = 0;
+      Object.assign(MAPF, {key: null, hist: [], tty: undefined, view: null});
+    } })()`, "the map's list in a wide pane");
+  if (wide !== "stack,8,26px") errors.push("the map's list in a wide pane: objects on one line (CARD-28a, #383): " + wide);
+  // CARD-28a (#387): a tall list (20 objects) with another session beside it: bound by the height, so its objects take
+  // one line, which draws it bigger than two
+  const tall = await ev(`(async () => {
+    const long = i => i % 3 ? "A rather long title of task number " + i + " that does not fit in four hundred pixels"
+      : "Wide WWW letters (mm/ww-qq): MMMM quote the \\"Wombat Mammoth Warehouse\\" of WWW Wimbledon; widths matter " + i;
+    const task = i => ({kind: "task", ref: "TAL-" + i, role: "own", key: "TAL-" + i, title: long(i), children: []});
+    const ss = [{entry: {id: "t0", title: "Tall", color: "blue"}, tty: "tt0", lane: "done", label: {text: "x"},
+      tree: {roots: Array.from({length: 20}, (_, i) => task(i)), groups: {owned: [], mention: [], hidden: []}}},
+      {entry: {id: "t1", title: "Beside", color: "green"}, tty: "tt1", lane: "done", label: {text: "x"},
+      tree: {roots: [task(3), task(4)], groups: {owned: [], mention: [], hidden: []}}}];
+    const front = FRONT, r0 = refresh, box = document.createElement("div"); box.style.cssText = "position: fixed; top: 0; left: 0; width: 790px"; document.body.append(box);
+    try {
+      refresh = () => Promise.resolve(); FRONT = {tty: "tt0"};
+      const r = mapView(ss); box.append(r); mapApply(); mapView(ss); mapApply();
+      await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+      const hs = [...MAPV.nodes].filter(([k]) => k.startsWith("o:") && +k.split("-")[1] % 3).map(([, n]) => n.el.style.height);  // the usual titles
+      // #392: each object's text fits its box as the browser lays it out (a one-line box holds one line, none is cut)
+      const lines = t => { const r = document.createRange(); r.selectNodeContents(t); const b = r.getBoundingClientRect(), z = t.getBoundingClientRect().height / t.offsetHeight || 1; return Math.round(b.height / z / 19); };
+      const spill = [...MAPV.nodes].filter(([k]) => k.startsWith("o:")).filter(([, n]) => { const t = n.el.querySelector(".mo-t");
+        return lines(t) > (parseInt(n.el.style.height) > 30 ? 2 : 1); }).map(([k, n]) => k + ":" + n.el.style.height + ":" + lines(n.el.querySelector(".mo-t")));
+      // #389: the pane resized clearly: once it rests, laid out again for its new width (the refresh it asks, done here)
+      const lw = MAP.lw, kind0 = MAP.kind, smax0 = MAP.smax; let asked = false; refresh = () => { asked = true; return Promise.resolve(); };
+      box.style.width = "1500px"; await new Promise(r => setTimeout(r, 500)); mapView(ss); mapApply();
+      return [kind0, hs.length, [...new Set(hs)].join("/"), smax0 > 400, asked && lw < 800 && MAP.lw > 1400, spill.join(" ") || "fits"].join();
+    } finally {
+      refresh = r0; FRONT = front; box.remove(); MAPV.root = null; MAPV.nodes.clear(); MAPV.shown = {}; MAP.key = null; MAP.pos = null; MAP.smax = 0;
+      Object.assign(MAPF, {key: null, hist: [], tty: undefined, view: null});
+    } })()`, "the map's tall list");
+  if (tall !== "stack,13,26px,true,true,fits") errors.push("the map's tall list beside another session: objects on one line (CARD-28a, #387): " + tall);
   // CARD-16: one button folds every open card (a fold inside a card stays as it was); it shows while a card is open
   const folded = await ev(`(() => {
     const was = new Set(OPEN), r0 = refresh; refresh = () => Promise.resolve(); refresh.local = false;
@@ -383,8 +643,8 @@ try {
     OPEN.delete("a:e1"); openSession = os; toggle = tg;
     return log.join(", "); })()`, "card clicks");
   if (clicks !== "go e1, fold a:e1, go e1, fold a:e1") errors.push("card clicks (CARD-14): " + clicks);
-  // REC-3, REC-4: the sessions feed in its own pane: one entry per session, three lines, "+N" opens its earlier steps;
-  // a click goes to a live session or resumes a closed one; no entries, no pane
+  // REC-3, REC-4: one row per session, history opens inline;
+  // expand first, then use an explicit Go to or Resume action
   const feed = await ev(`(() => {
     const calls = [], g0 = goTo, o0 = openSession;
     goTo = s => { calls.push("go " + s.entry.id); return Promise.resolve(); }; openSession = s => { calls.push("resume " + s.sid); return Promise.resolve(true); };
@@ -392,31 +652,56 @@ try {
     const items = [{sid: "a1", name: "Board", task: "Radar", done: "PR 407", next: "Check it", at: now - 60, live: true, earlier: [{at: now - 900, done: "Tests"}]},
                    {sid: "b2", name: "Docker", task: "Images", done: "Built", next: "", at: now - 3600, live: false, earlier: []}];
     renderRecaps(items, live);
-    const pane = !document.documentElement.classList.contains("rc-empty"), n = $("nRecaps").textContent;
+    const pane = !!$("lRecaps").querySelector(".rc-item"), n = $("nRecaps").textContent;
     let rows = [...document.querySelectorAll("#lRecaps .rc-item")];
     const lines = rows[0].querySelectorAll(".rc-l").length + "/" + rows[1].querySelectorAll(".rc-l").length;
     rows[0].querySelector(".rc-more").click();
     const earlier = [...document.querySelectorAll("#lRecaps .rc-d")].map(x => x.textContent).join()
       + [...document.querySelectorAll("#lRecaps .rc-d")].map(x => { const c = getComputedStyle(x); return c.whiteSpace === "nowrap" && c.textOverflow === "ellipsis" && x.parentElement.title.endsWith(x.textContent) ? "" : " (not one line with its tip)"; }).join("");
-    rows = [...document.querySelectorAll("#lRecaps .rc-item")]; rows.forEach(x => x.querySelector(".rc-name").click());
-    document.querySelector("#lRecaps .rc-d").click();  // an opened earlier step goes to the session too
-    renderRecaps([], live); const gone = document.documentElement.classList.contains("rc-empty");
+    document.querySelector("#lRecaps .rc-d").click();
+    document.querySelectorAll("#lRecaps .rc-more")[1].click();
+    document.querySelectorAll("#lRecaps .rc-actions button").forEach(b => b.click());
+    renderRecaps([], live); const gone = !!$("lRecaps").querySelector(".empty");
     goTo = g0; openSession = o0; RC_OPEN.clear();
     return [calls.join(), lines, pane, n, earlier, gone].join("|"); })()`, "sessions feed");
-  if (feed !== "go a1,resume b2,go a1|3/2|true|2|Tests|true") errors.push("sessions feed (REC-3, REC-4): " + feed);
-  // REC-3: a recap looks as a session card does: the same fill, frame, shadow and corners; no box around the recaps;
-  // under the mouse no other fill (a hover rule of the recaps sets only the frame's color)
+  if (feed !== "go a1,resume b2|2/1|true|2|Tests|true") errors.push("sessions feed (REC-3, REC-4): " + feed);
+  // REC-3, REC-9, REC-10: in-layout feed, explicit read state and compact rows.
   const rcLook = await ev(`(() => {
-    const now = Date.now() / 1000; renderRecaps([{sid: "a1", name: "A", task: "x", at: now, live: true}], [{entry: {id: "a1"}, name: "A"}]);
-    const card = el("div", {class: "card"}); document.body.append(card);
-    const keys = ["backgroundColor", "borderTopWidth", "borderTopColor", "borderLeftWidth", "borderRadius", "boxShadow"], c = getComputedStyle(card), r = getComputedStyle(document.querySelector("#lRecaps .rc-item"));
-    const diff = keys.filter(k => c[k] !== r[k]).map(k => k + " " + r[k] + " vs " + c[k]);
+    const now = Date.now()/1000, ok = [], live = [{entry:{id:"read"}, lane:"me"}];
+    const items = [{sid:"read", task:"Review changes", done:"Tests passed", waits:"user", next:"Ship it?", at:now, live:true},
+      {sid:"closed", task:"Audit", done:"Complete", next:"None", waits:"none", at:now-50}];
+    const before = $("lSess").clientWidth, rows = () => [...$("lRecaps").querySelectorAll(".rc-item")];
+    $("panel-recaps").click();
+    RC_READ = null; renderRecaps(items, live);
+    ok.push($("badge-recaps").hidden);
+    RC_READ = new Map(); renderRecaps(items, live);
+    ok.push(!$("rcPane").hidden, $("lSess").clientWidth < before, !JSON.parse(localStorage.getItem("mc.panes")).includes("recaps"),
+      $("badge-recaps").textContent === "2", rows()[0].querySelector(".rc-name").textContent === items[0].task,
+      !!rows()[0].querySelector(".rc-ask"), !rows()[1].querySelector(".rcNext"),
+      getComputedStyle(rows()[1]).borderTopWidth === "1px", getComputedStyle(rows()[0]).boxShadow === "none");
+    const card = el("div", {class:"card", "data-sid":"read"}); $("lSess").append(card);
+    for (const [source, target] of [[card,rows()[0]], [rows()[0],card]]) {
+      source.dispatchEvent(new MouseEvent("mouseover", {bubbles:true})); ok.push(target.classList.contains("rc-peer"));
+      source.dispatchEvent(new MouseEvent("mouseout", {bubbles:true})); ok.push(!target.classList.contains("rc-peer"));
+    }
     card.remove();
-    const box = getComputedStyle($("lRecaps").parentElement), boxed = box.backgroundColor !== "rgba(0, 0, 0, 0)" || box.borderTopWidth !== "0px" || box.boxShadow !== "none";
-    const hover = [...document.styleSheets].flatMap(s => [...s.cssRules]).filter(x => x.selectorText && /\\.rc-item:hover/.test(x.selectorText) && /background/.test(x.style.cssText)).length;
-    renderRecaps([], []);
-    return [diff.join("; ") || "same", boxed ? "boxed" : "no box", hover ? "hover fill" : "no hover fill"].join("|"); })()`, "recaps look as cards");
-  if (rcLook !== "same|no box|no hover fill") errors.push("recaps look as cards (REC-3): " + rcLook);
+    $("rcUnread").click(); rows()[0].querySelector(".rc-more").click();
+    ok.push(rows().length === 2, $("badge-recaps").textContent === "1", new Map(JSON.parse(localStorage.getItem("mc.rcRead"))).get("read") === now);
+    rows()[0].querySelector(".rc-more").click(); ok.push(rows().length === 1);
+    $("rcRead").click(); ok.push(!rows().length, $("badge-recaps").hidden);
+    $("rcAll").click();
+    renderRecaps([{...items[0], at:now+5, changed:now},items[1]], live);
+    ok.push($("badge-recaps").hidden);
+    renderRecaps([{...items[0], at:now+10},items[1]], [{entry:{id:"read"}, lane:"busy"}]);
+    ok.push($("badge-recaps").textContent === "1", !rows()[0].querySelector(".rc-ask"));
+    document.body.dispatchEvent(new PointerEvent("pointerdown", {bubbles:true}));
+    ok.push(!$("rcPane").hidden, !!$("rcPane").closest(".colinbox"));
+    $("panel-recaps").click();
+    ok.push($("rcPane").hidden, $("lSess").clientWidth === before);
+    renderRecaps([], []); return ok.map((x,i) => x ? "" : i+"!").join("");
+  })()`, "recaps controls");
+  if (rcLook !== "") errors.push("Recaps controls (REC-9, REC-10): " + rcLook);
+
   // RAD-18: the page reads a source again as soon as the board has read it (not at the first look); back on the board
   // after five seconds away every source is read now, at most once in 30 seconds
   const fresh = await ev(`(() => {
@@ -447,13 +732,14 @@ try {
     const inHeader = !!b && b.parentElement.tagName === "HEADER" && !document.querySelector(".ibhead #bCheck, #ibRefresh");
     SOURCES = src(85); await checkSources();
     const s1 = [b.classList.contains("spinning"), b.title.split("\\n").length].join();
+    const ic = b.querySelector("svg.ic"), turns = [!b.firstChild.nodeValue, getComputedStyle(b).animationName, ic && getComputedStyle(ic).animationName].join("/");  // #348
     const s2 = showCheck([{...src(85)[0], began: 101}, src(99)[1]]);
     const s3 = showCheck([{...src(85)[0], began: 101}, src(102)[1]]);
     SOURCES = src(85); await checkSources(); CHECK.t0 = Date.now() - 200000; const s4 = showCheck(src(85));
     const tip = b.title;
     ({api, toast} = keep); Object.assign(CHECK, keep.CHECK); SOURCES = keep.SOURCES; showCheck();
-    return [inHeader, s1, s2, s3, s4, toasts.length, /Mail|Почта/.test(toasts[0] || ""), tip.split("\\n").length].join("|"); })()`, "check sources");
-  if (chk !== "true|true,3|true|false|false|1|true|3") errors.push("check sources (RAD-19): " + chk);
+    return [inHeader, s1, s2, s3, s4, toasts.length, /Mail|Почта/.test(toasts[0] || ""), tip.split("\\n").length, turns].join("|"); })()`, "check sources");
+  if (chk !== "true|true,3|true|false|false|1|true|3|true/none/spin") errors.push("check sources (RAD-19, #348: an icon, only it turns): " + chk);
   // CFG-25: Settings' Save first shows what it would do on the board; a second Save of the same settings writes them;
   // nothing to show: it writes at once
   const sdiff = await ev(`(async () => {
@@ -507,7 +793,7 @@ try {
     } finally { api = keep; row.remove(); closeChipMenu(); } })()`, "fix from the row");
   if (fix !== "true|/api/fix/candidates:gh:o/r#5,/api/fix/apply,/api/cc/undo:h9|true")
     errors.push("fix from the row (CFG-26): " + fix);
-  // REC-8: the recap of the terminal's current tab is framed as its card; the terminal in front: the others fade;
+  // REC-8: the recap of the terminal's current tab is framed as its card; the other rows stay fully readable;
   // not in front: a lighter frame, nothing fades; no session in that tab: nothing marked
   const rcFront = await ev(`(() => {
     const f0 = FRONT, now = Date.now() / 1000, live = [{entry: {id: "a1"}, name: "A", tty: "/dev/ttys001"}, {entry: {id: "b2"}, name: "B", tty: "/dev/ttys002"}];
@@ -516,12 +802,9 @@ try {
     const out = [];
     for (const f of [{tty: "/dev/ttys002", front: true}, {tty: "/dev/ttys002", front: false}, {tty: "/dev/ttys009", front: true}]) {
       FRONT = f; renderRecaps(items, live); out.push(state()); }
-    FRONT = {tty: "/dev/ttys002", front: true}; renderRecaps(items, live);  // the page shows through: the box has no fill, each recap has
-    const fill = x => getComputedStyle(x).backgroundColor, see = fill($("lRecaps").parentElement) + ";" + (fill(document.querySelector("#lRecaps .rc-item")) !== "rgba(0, 0, 0, 0)");
-    out.push(see);
     FRONT = f0; renderRecaps([], []);
     return out.join("|"); })()`, "recaps follow the front tab");
-  if (!/^:0\.5,front:1\|:1,front bg:1\|:1,:1\|rgba\(0, 0, 0, 0\);true$/.test(rcFront)) errors.push("recaps follow the front tab (REC-8): " + rcFront);
+  if (rcFront !== ":1,front:1|:1,front bg:1|:1,:1") errors.push("recaps follow the front tab (REC-8): " + rcFront);
   // REC-5: a card shows its session's recap on top, Claude's words under it (CARD-34); waiting for my answer: the whole recap above the question; no recap: as before
   const rcard = await ev(`(() => {
     const v0 = VIEW, r0 = RECAPS, base = {tty: "/dev/ttys9", tree: {roots: [], groups: {owned: [], mention: [], hidden: []}}, status_since: Date.now() / 1000};
@@ -603,10 +886,10 @@ try {
     const v0 = VIEW; setView("big");  // not the map: there the menu has no fold
     const name = k => t(k), term = items({entry: {id: "s1", color: "blue"}, tty: "t1", status: "done", name: "X"});
     const asleep = items({entry: {id: "s1"}, tty: "t1", status: "busy", snooze: {until: Date.now() / 1000 + 3600}});
-    const app = items({entry: {id: "s2"}, host: "app", status: "done"});
+    const app = items({entry: {id: "s2"}, host: "app", status: "done", caps: ["focus", "leave", "new", "resume", "send_later"]});  // as the server says (AG-3)
     const want = [t("cmOpen", "Claude"), t("cmReply", "Claude"), ...["cmOnMap", "cmUnfold", "cmProps", "cmClose"].map(name), "colors", "row3", "row3", ...["cmNotePick", "cmRenamePick", "cmLinkPick", "cmSnooze1h", "cmSnooze3h", "cmSnoozeTomorrow"].map(name)];
     return [JSON.stringify(term) === JSON.stringify(want) || JSON.stringify(term), asleep.includes(t("cmWake")) && !asleep.includes(t("cmClose")),
-      !app.includes(t("cmRenamePick")) && app.includes(t("cmNotePick")) && !app.includes("colors") && app.includes(t("cmClose")) /* S-20: off the board, the app keeps it */ && app.includes(t("cmProps"))].join() + (setView(v0), ""); })()`, "card menu");
+      !app.includes(t("cmRenamePick")) && app.includes(t("cmNotePick")) && !app.includes("colors") && app.includes(t("cmClose")) /* S-20: off the board, the app keeps it */ && !app.includes(t("cmProps"))].join() + (setView(v0), ""); })()`, "card menu");
   if (cmenu !== "true,true,true") errors.push("card menu (CARD-15): " + cmenu);
   // #276 (RAD-11h): a click outside an open menu only closes it; the next click acts. Real mouse events.
   const press = async xy => { for (const type of ["mousePressed", "mouseReleased"]) await cmd("Input.dispatchMouseEvent", {type, x: xy[0], y: xy[1], button: "left", clickCount: 1}); await sleep(150); };
@@ -652,6 +935,183 @@ try {
     const items = [...document.querySelectorAll(".cm-menu .cm-item")].map(b => b.firstChild.textContent); closeChipMenu(); tr.remove();
     return [!!reasons, q, items.includes(t("prAsk")), items.includes(t("rsSeen")) && items.indexOf(t("cmOpenPr")) === 0 && items.indexOf(t("rsSeen")) > items.indexOf(t("prAsk"))].join("|"); })()`, "carried nodes");
   if (carried !== "true|Is it done?|true|true") errors.push("carried nodes (CARD-11): " + carried);
+  // CARD-37: a keyless session, a narrow row, both agents and a change of turn.
+  const boardRows = await ev(`(() => {
+    const box = $("lSess"), keep = [...box.childNodes], prev = VIEW, size = LIST_SIZE;
+    // CARD-2: a fitted grid writes inline sizes. Switching to the board must release them.
+    setView("fit");
+    box.replaceChildren(...Array.from({length: 14}, () => el("div", {class: "card"})));
+    fitCards();
+    const fitted = !!box.style.getPropertyValue("--card-h");
+    document.body.dispatchEvent(new KeyboardEvent("keydown", {key: "5", bubbles: true}));
+    try {
+      const session = {entry: {id: "board-test", last_text: "Private details"}, name: "Session A", agent: "codex",
+        focus: "<b>Repair imports</b>", lane: "busy", activity: "test", status_since: Date.now() / 1000 - 20,
+        label: {code: "working"}, tree: {roots: [], groups: {owned: [], mention: [], hidden: []}}};
+      const c = liveCard(session), wait = liveCard({...session, agent: "claude", lane: "me", label: {code: "question"}});
+      box.replaceChildren(c, wait); c.style.width = "280px";
+      const goal = c.querySelector(".board-goal"), status = c.querySelector(".board-status");
+      const ok = [fitted, !box.style.getPropertyValue("--card-h"), !box.style.getPropertyValue("--fit-cols"),
+        !box.dataset.fit, VIEW === "board", localStorage.getItem("mc.view") === VIEW, goal.textContent === session.focus,
+        !c.querySelector("b, .now, .sumline, .progress"), c.offsetHeight > 30 && c.offsetHeight < 80,
+        !c.textContent.includes("Private details"), c.textContent.includes("Codex"), wait.textContent.includes("Claude"),
+        status.textContent === t("act_test"), goal.getBoundingClientRect().right <= status.getBoundingClientRect().left,
+        wait.textContent.includes(t("act_question")), !!c.querySelector("[data-since]")];
+      // CARD-38, CARD-41: changing evidence never replaces the identity.
+      const detail = focus_detail => liveCard({...session, lane:"done", label:{code:"ready"}, focus_detail});
+      const reply = detail("Tests failed <b>again</b>");
+      ok.push(reply.querySelector(".board-detail").textContent === "Tests failed <b>again</b>", !reply.querySelector("b"),
+        !detail(session.focus).querySelector(".board-detail"), reply.querySelector(".board-identity").textContent.includes("Session A"));
+      const cfg = CFG, front = FRONT;
+      try {
+        CFG = {...cfg, key_routes:{ABC:"https://issues.example.org"}};
+        FRONT = {tty:"t", front:true};
+        const linked = {...session, linked:["ABC-1"], focus:"ABC-1: Repair imports", tty:"t", links:{repo:"sample"}};
+        const active = liveCard(linked), peer = liveCard({...linked, tty:"u", agent:"claude", lane:"me", label:{code:"question"}, focus:"Run tests"});
+        box.replaceChildren(active, peer);
+        const link = active.querySelector(".board-identity a");
+        ok.push(active.classList.contains("front"), getComputedStyle(peer).opacity === "1", getComputedStyle(peer).filter === "none",
+          link.href === "https://issues.example.org/browse/ABC-1", peer.querySelector(".board-identity a").textContent === "ABC-1",
+          active.querySelector(".board-goal").textContent === "Repair imports", peer.querySelector(".board-goal").textContent === "Run tests");
+        const project = liveCard({...session, links:{repo:"sample"}, tree:{roots:[{kind:"pr",ref:"https://github.com/acme/sample/pull/42"}]}});
+        ok.push(project.querySelector(".board-identity strong").textContent === "sample",
+          project.querySelector(".board-context a").textContent === "#42");
+        const owned = liveCard({...session, tree:{roots:[{kind:"task",ref:"ABC-2",children:[{kind:"branch"}]}],
+          groups:{mention:[{kind:"task",ref:"ABC-9"}]}}});
+        const mention = liveCard({...session, links:{repo:"app"}, focus:"app-server tests",
+          tree:{roots:[], groups:{mention:[{kind:"task",ref:"ABC-9"}]}}});
+        ok.push(owned.querySelector(".board-identity a").textContent === "ABC-2",
+          mention.querySelector(".board-identity strong").textContent === "app",
+          mention.querySelector(".board-goal").textContent === "app-server tests");
+        for (const width of [280, 420, 540, 720, 900]) {
+          active.style.width = width + "px";
+          const a = active.querySelector(".board-identity").getBoundingClientRect(), g = active.querySelector(".board-goal").getBoundingClientRect();
+          ok.push(active.offsetHeight === 50, a.right <= g.left || a.bottom <= g.top,
+            g.right <= active.querySelector(".board-status").getBoundingClientRect().left, g.width > 40);
+        }
+      } finally { CFG = cfg; FRONT = front; }
+      // PANE-8: density changes spacing without scaling the type or changing the column breakpoint.
+      const probe = liveCard(session); box.replaceChildren(probe);
+      const measure = () => {
+        const heading = probe.querySelector(".board-goal");
+        ok.push(getComputedStyle(heading).fontSize === "14px", heading.currentCSSZoom === 1);
+        return probe.getBoundingClientRect().height;
+      };
+      const medium = measure(); zoomView(-1); const compact = measure();
+      zoomView(1); zoomView(1);
+      ok.push(LIST_SIZE === "l", compact < medium, measure() > medium);
+      OPEN.add("board-test"); ok.push(!!liveCard(session).querySelector(".top"));
+      return ok.map((v, i) => v ? "" : i + ",").join("");
+    } finally { OPEN.delete("board-test"); box.replaceChildren(...keep); if (size !== LIST_SIZE) zoomView(-1); setView(prev); }
+  })()`, "session board");
+  if (boardRows !== "") errors.push("session board (CARD-37): " + boardRows);
+  // CARD-39, CARD-40: real rendering with simulated mixed workloads, no issue links or generated summaries.
+  await cmd("Emulation.setDeviceMetricsOverride", {width: 1920, height: 960, deviceScaleFactor: 1, mobile: false});
+  const boardChecks = await ev(`(() => {
+    const saved = LAST, prev = VIEW, theme = document.documentElement.dataset.theme || "system";
+    const box = $("lSess"), bad = [], rows = () => [...box.querySelectorAll(".v-board")];
+    const ids = () => rows().map(r => r.dataset.sid).join();
+    const button = k => $("sessCounts").querySelector('[data-lane="' + k + '"]');
+    const check = (v, msg) => { if (!v) bad.push(msg); };
+    const sessions = Array.from({length: 40}, (_, i) => ({
+      entry: {id:"load-" + i}, came: i + 1, agent: i % 2 ? "codex" : "claude",
+      name: i % 2 ? "Session " + i : "", focus: i === 1 ? "Session: 1" : "Длинное название Long goal ".repeat(5),
+      status_since: i % 4 ? Date.now()/1000 - 200 : 0,
+      lane: ["me","busy","done","done"][i % 4],
+      label: {code: ["permission","working","ready","question"][i % 4], snoozed: i % 4 === 3}
+    }));
+    const draw = n => { LAST = {...saved, recaps: [], live: sessions.slice(0,n)}; refresh.local = true; refresh(); };
+    try {
+      setView("board");
+      for (const n of [1,4,10,14,20,40]) {
+        draw(n);
+        const cards = rows(), a = cards[0].getBoundingClientRect();
+        check(cards.length === n, "count " + n);
+        check(cards.every(r => r.offsetHeight === 50 && r.scrollWidth <= r.clientWidth + 1), "size " + n);
+        check(cards.every((r,i) => Math.abs(r.getBoundingClientRect().top - a.top - i*50) < 1), "alignment " + n);
+        if (n === 14) check(cards.at(-1).getBoundingClientRect().bottom <= innerHeight, "14 rows");
+      }
+      check(!rows()[1].querySelector(".board-goal").textContent && rows()[1].querySelector(".board-context").textContent === "Codex", "duplicate name");
+      setBoardPin("load-1", "Pinned <b>topic</b>");
+      const pinned = () => rows()[1].querySelector(".board-identity strong").textContent;
+      check(pinned() === "Pinned <b>topic</b>" && !rows()[1].querySelector("b"), "pin as text");
+      const query = $("q").value;
+      $("q").value = "Pinned"; draw(40);
+      check(rows().length === 1 && ids() === "load-1", "find pinned name");
+      $("q").value = query;
+      sessions[1].focus = "Changed goal"; draw(40);
+      check(pinned() === "Pinned <b>topic</b>" && rows()[1].querySelector(".board-goal").textContent === "Changed goal", "stable pin");
+      setBoardPin("load-1", "");
+      check(pinned() === "Session 1", "unpin");
+      const original = ids();
+      for (const th of THEMES) {
+        applyTheme(th);
+        check(rows().every(r => r.offsetHeight === 50), th + " height");
+      }
+      applyTheme(theme);
+      // PANE-2, PANE-7: the status filters never push the board below its neighbours.
+      const head = document.querySelector(".colmain > .ibhead"), lang = LANG;
+      const top = node => node.getBoundingClientRect().top;
+      setPanes([]);
+      for (const th of THEMES) for (const language of ["en", "ru", "id", "el"]) {
+        applyTheme(th); LANG = language; applyStatic(); setHdr(); draw(40);
+        for (const width of [360, 540, 780, 895, 1100]) {
+          head.style.width = width + "px"; fitViewSw();
+          const y = top(rows()[0]);
+          const views = [...head.querySelectorAll(".viewsw button")].filter(b => b.offsetWidth);
+          if (width >= 780) check(views.length === 5, [th, language, width, "missing view icons"].join("/"));
+          if (views.length === 1) check(head.classList.contains("short-new") && !document.querySelector("#bPower span").offsetWidth,
+            "views collapsed before actions");
+          check([document.querySelector(".turnscroll"), document.querySelector(".rcscroll")].every(n => Math.abs(top(n)-y) < 1)
+            && head.scrollWidth <= head.clientWidth + 1, [th, language, width, y, top(document.querySelector(".turnscroll")), head.scrollWidth].join("/"));
+        }
+      }
+      LANG = lang; applyStatic(); applyTheme(theme); setHdr(); draw(40);
+      // A shrinking row must pass through each stage, in order, and expand on the way back.
+      const stages = new Set();
+      for (let w = 1200; w >= 360; w -= 10) {
+        head.style.width = w + "px"; fitViewSw();
+        stages.add([!$("boardFilters").hidden, head.classList.contains("short-power"),
+          head.classList.contains("short-new"), head.querySelector(".viewsw").classList.contains("compact")].map(Number).join(""));
+      }
+      check([...stages].join() === "0000,1000,1100,1110,1111", "toolbar order " + [...stages]);
+      head.style.width = "430px"; fitViewSw();
+      check(!$("boardFilters").hidden && $("boardFilters").textContent.startsWith(t("rk_filter")), "narrow filters");
+      $("boardFilters").click();
+      document.querySelectorAll(".cm-menu .cm-item")[1].click();
+      check(BOARD_FILTER === "busy" && rows().length === 10, "filter via menu");
+      $("boardFilters").click(); document.querySelectorAll(".cm-menu .cm-item")[1].click();
+      check(!BOARD_FILTER && rows().length === 40, "clear via menu");
+      head.style.width = ""; setPanes(defaultsOff); fitViewSw();
+      const first = rows()[0], status = first.querySelector(".board-status");
+      first.style.width = "280px";
+      check(first.querySelector(".board-goal").getBoundingClientRect().right <= status.getBoundingClientRect().left, "narrow");
+      first.style.width = "";
+      button("busy").focus(); button("busy").click();
+      check(rows().length === 10 && rows().every(r => r.classList.contains("lane-busy")), "working only");
+      check(document.activeElement === button("busy") && button("busy").getAttribute("aria-pressed") === "true", "focus");
+      check(WAITING.length === 10 && !$("q").value, "independent panels");
+      button("busy").click();
+      check(ids() === original, "original order");
+      button("done").click(); check(rows().length === 10, "idle excludes snoozed");
+      button("snoozed").click(); check(rows().length === 10 && rows()[0].dataset.sid === "load-3", "snoozed");
+      button("me").click(); check(rows().length === 10, "needs me");
+      $("sessCounts").querySelector(".wait-list").click();
+      check(!!document.querySelector(".wm-menu"), "waiting menu"); closeChipMenu();
+      sessions[0].lane = "busy"; sessions[0].label = {code:"working"};
+      draw(1);
+      check(!rows().length && !button("me").disabled, "empty filter");
+      button("me").click(); check(ids() === "load-0", "clear empty");
+      check(button("me").disabled && getComputedStyle(button("me")).color === getComputedStyle($("sessCounts")).color, "quiet zero");
+      draw(40); check(ids() === original, "state change kept order");
+      button("busy").click(); setView("big"); check(!BOARD_FILTER, "clear on view change");
+    } finally {
+      LAST = saved; applyTheme(theme); setView(prev);
+    }
+    return bad.join(", ");
+  })()`, "board workloads");
+  if (boardChecks !== "") errors.push("board workloads: " + boardChecks);
+  await cmd("Emulation.setDeviceMetricsOverride", {width: 1400, height: 900, deviceScaleFactor: 1, mobile: false});
   // CARD-1..CARD-4: a folded card holds the head (with the alerts as marks), "You" in one line, "Now" in the view's
   // lines (busy: the tool and what it runs on) and the summary line when it has roots (none here: CARD-9), nothing else;
   // the list row has no text (CARD-2)
@@ -696,6 +1156,22 @@ try {
     box.remove(); VIEW = v0;
     return JSON.stringify(at[0]) === JSON.stringify(at[1]) || JSON.stringify(at); })()`, "list columns");
   if (cols !== true) errors.push("list columns: " + cols);
+  // CARD-9 (#385): many roots in a narrow row: the ones that fit, each whole, never over each other, then +N
+  const slfit = await ev(`(() => {
+    const v0 = VIEW; VIEW = "list";
+    const roots = Array.from({length: 7}, (_, i) => ({kind: "task", ref: "ESCR-18" + i, role: "own", title: "A task with a title " + i, children: []}));
+    const c = liveCard({entry: {id: "sf1", title: "Docker images of the distribution"}, lane: "me", label: {code: "question"}, status_since: Date.now() / 1000 - 9,
+      tree: {roots, groups: {owned: [], mention: [], hidden: []}}});
+    const box = document.createElement("div"); box.style.width = "800px"; box.id = "sfBox"; document.body.append(box); box.append(c);
+    slFit(box);
+    const line = c.querySelector(".sl-roots"), lr = line.getBoundingClientRect();
+    const shown = [...line.querySelectorAll(":scope > .sl-root")].filter(r => !r.hidden).map(r => r.getBoundingClientRect());
+    const more = line.querySelector(".sl-more");
+    const ok = [shown.length >= 1 && shown.length < 7, shown.every((r, i) => i === 0 || r.left >= shown[i - 1].right - 0.5), shown.every(r => r.right <= lr.right + 0.5),
+      !!more && more.textContent === "+" + (7 - shown.length) && more.title.split("\\n").length === 7 - shown.length];
+    box.remove(); VIEW = v0;
+    return ok.join(); })()`, "summary line in a narrow row");
+  if (slfit !== "true,true,true,true") errors.push("the summary line in a narrow row (CARD-9, #385): " + slfit);
   // CARD-8, CARD-9, CARD-10: the done group: not in the summary line, folded at first in the open card; a card with no
   // roots shows what it finished lately instead (muted, marked done), and nothing when it finished nothing
   const doneGrp = await ev(`(() => {
@@ -787,14 +1263,14 @@ try {
   // others stand side by side; with the right ones hidden there is no right column
   const panes = await ev(`(() => {
     const vis = sel => document.querySelector(sel).getClientRects().length > 0, out = [];
-    setPanes(["radar"]); out.push([vis(".p-radar"), vis(".p-turn"), vis(".colmain"), JSON.parse(localStorage.getItem("mc.panes")).join()].join());
-    setPanes(["sessions"]); const a = document.querySelector(".p-turn").getBoundingClientRect(), b = document.querySelector(".p-radar").getBoundingClientRect();
+    setPanes(["radar","recaps","archive"]); out.push([vis(".p-radar"), vis(".p-turn"), vis(".colmain"), JSON.parse(localStorage.getItem("mc.panes")).join()].join());
+    setPanes(["sessions","recaps","archive"]); const a = document.querySelector(".p-turn").getBoundingClientRect(), b = document.querySelector(".p-radar").getBoundingClientRect();
     out.push([vis(".colmain"), Math.abs(a.top - b.top) < 2 && b.left > a.right].join());
-    out.push(setPanes(["sessions", "turn", "radar", "recaps"]));
-    setPanes(["turn", "radar", "recaps"]); out.push([document.documentElement.dataset.side, vis(".colinbox")].join());
+    out.push(setPanes(PANES));
+    setPanes(sides); $("panel-sessions").click(); out.push([document.documentElement.dataset.side, vis(".colinbox"), vis(".colmain")].join());
     setSide(true); out.push(panesOff().length);
     return out.join("|"); })()`, "panes");
-  if (panes !== "false,true,true,radar|false,true|false|off,false|0") errors.push("panes (PANE-1, PANE-2): " + panes);
+  if (panes !== "false,true,true,radar,recaps,archive|false,true|false|off,false,true|2") errors.push("panes (PANE-1, PANE-2): " + panes);
   // REC-1: a recap line stays one line, cut with …, the whole in its tip (the pane's lines and the cards')
   const oneLine = await ev(`(() => {
     const long = "Review fixes pushed in 5a8df44; CI green; replies posted; re-review requested from the second reviewer";
@@ -862,7 +1338,7 @@ try {
     shown[0].click(); const items = document.querySelectorAll(".cm-menu .cm-item").length; closeChipMenu(); out.push(items);
     head.style.width = ""; fitViewSw(); out.push(sw.classList.contains("compact"));
     return out.join(); })()`, "view switch");
-  if (vsw !== "true,true,false,true,6,false") errors.push("view switch (PANE-7): " + vsw);
+  if (vsw !== "true,true,false,true,7,false") errors.push("view switch (PANE-7): " + vsw);
   // a search cleared while the tasks were still loading leaves no Tasks block behind (it drew the old search's tasks)
   const stale = await ev(`(async () => {
     const a0 = api; TASKS_Q = null;
@@ -1011,12 +1487,14 @@ try {
     } finally { api = real; }
     return out.join(); })()`, "operation on the card");
   if (cl !== "true,true,true,true,true,true,true,true") errors.push("operation on the card (SPD-5, #243): " + cl);
-  // S-19, S-20 (#252): Close all: a session in the Claude app leaves the board (not "stays open"); no tab, not the app: stays
+  // S-19, S-20 (#252): Close all: a session in the Claude app leaves the board (not "stays open"); no tab, not the app: stays.
+  // AG-3a (#329): the groups are the server's answer (power), never the tab: a session with a tab the server keeps, stays
   const pw = await ev(`(() => {
-    const mk = (id, tty, host, lane) => ({entry: {id}, name: id, tty, host, lane: lane || "done"});
-    const g = powerGroups([mk("term", "/dev/ttys1", "term"), mk("app", null, "app"), mk("appbusy", null, "app", "busy"), mk("ide", null, "other")]);
+    const mk = (id, tty, host, power, lane) => ({entry: {id}, name: id, tty, host, power, lane: lane || "done"});
+    const g = powerGroups([mk("term", "/dev/ttys1", "term", "close"), mk("app", null, "app", "leave"), mk("appbusy", null, "app", "leave", "busy"), mk("ide", null, "other", null),
+                           mk("kept", "/dev/ttys2", "term", null)]);
     return JSON.stringify(g); })()`, "close all groups");
-  if (pw !== '{"now":["term"],"wait":["appbusy"],"app":["app"],"stay":["ide"]}') errors.push("close all groups (S-20, #252): " + pw);
+  if (pw !== '{"now":["term"],"wait":["appbusy"],"app":["app"],"stay":["ide","kept"]}') errors.push("close all groups (S-20, #252, AG-3a): " + pw);
   // CARD-34 (#198): a list by its indents: nested lists inside their items, the numbers kept
   const lists = await ev(`(() => {
     const tree = n => n.nodeType === 3 ? n.textContent.trim() : ["OL", "UL", "LI"].includes(n.tagName)
@@ -1121,7 +1599,7 @@ try {
   // PANE-5: the layout's rules: Sessions alone in its column, at most four columns, every pane once; a move that breaks
   // them leaves the layout; moved panes stand where the layout says, and the reset brings back the first one
   const dock = await ev(`(() => {
-    const L = [["sessions"], ["turn", "radar", "recaps"]], out = [];
+    const L = [["sessions"], ["turn", "radar", "recaps", "archive"]], out = [];
     out.push(JSON.stringify(layoutMove(L, "radar", {newCol: 2})));
     out.push(JSON.stringify(layoutMove(L, "recaps", {col: 1, at: 0})));
     out.push(JSON.stringify(layoutMove(L, "turn", {col: 0, at: 0})) === JSON.stringify(L));
@@ -1137,12 +1615,12 @@ try {
     out.push(!!cs && cs.getClientRects().length > 0 && !!ps && ps.classList.contains("psplit"));
     out.push([...document.querySelector("main.cols").children].filter(n => n.tagName === "ASIDE" && !n.hidden).length);
     return out.join("|"); })()`, "dock");
-  if (dock !== '[["sessions"],["turn","recaps"],["radar"]]|[["sessions"],["recaps","turn","radar"]]|true|[["turn","radar","recaps"],["sessions"]]|[["turn"],["sessions"],["radar"],["recaps"]]|p-radar,S,p-turn+p-recaps|true||true|1')
+  if (dock !== '[["sessions"],["turn","recaps","archive"],["radar"]]|[["sessions"],["recaps","turn","radar","archive"]]|true|[["turn","radar","recaps","archive"],["sessions"]]|[["sessions"],["turn","archive"],["radar"],["recaps"]]|p-radar,S,p-turn+p-recaps+p-archive|true||true|1')
     errors.push("dock (PANE-5): " + dock);
   // PANE-2: Sessions hidden, then shown again, in every view: the cards (or the map) come back with their size
   for (const v of ["huge", "big", "small", "list", "fit", "map"]) {
-    await ev(`setView("${v}"); setPanes(["sessions"])`, "hide sessions " + v); await sleep(300);
-    await ev(`setPanes([])`, "show sessions " + v); await sleep(400);
+    await ev(`setView("${v}"); setPanes(["sessions","recaps","archive"])`, "hide sessions " + v); await sleep(300);
+    await ev(`setPanes(defaultsOff)`, "show sessions " + v); await sleep(400);
     const back = await ev(`(() => { const n = document.querySelector("#lSess > *"); if (!n) return "none"; const r = n.getBoundingClientRect(); return r.width > 0 && r.height > 0 || JSON.stringify(r); })()`, "sessions back " + v);
     if (back !== true && back !== "none") errors.push(`sessions back in ${v} (PANE-2): ${back}`);
   }
@@ -1256,11 +1734,22 @@ try {
     const btn = i => { box.querySelectorAll(".rc-fold")[i].click(); show(); };
     btn(0); btn(1); btn(0);
     RC_DAYS.clear(); draw([...mk(2, 1), ...mk(2, 2)]); btn(0);
-    const n = box.querySelector(".rc-more").textContent;
+    const n = box.querySelector(".rc-history").textContent === t("rcHistory", 4) ? "4" : "missing";
     RC_OPEN.delete("rx"); RC_DAYS.clear(); renderRecaps([], []);
     const d2 = rsDay(2, now); return sh.map(x => x.replaceAll(rsDay(1, now), "Y").replaceAll(d2, "D")).join(" / ") + " / " + n; })()`, "recap steps");
-  const wantSteps = "........▸+3▸Y3▸D2 / ...........▾−3▸Y3▸D2 / ...........▾−3▾Y3...▸D2 / ........▸+3▾Y3...▸D2 / ▾Y2..▾D2.. / ▸Y2▾D2.. / −4";
+  const wantSteps = "........▸+3▸Y3▸D2 / ...........▾−3▸Y3▸D2 / ...........▾−3▾Y3...▸D2 / ........▸+3▾Y3...▸D2 / ▾Y2..▾D2.. / ▸Y2▾D2.. / 4";
   if (steps !== wantSteps) errors.push("recap steps (REC-4): " + steps + ", expected " + wantSteps);
+  // CFG-2 (#350): one "Set up with Claude" per tab; on Where to work it gives Claude the workspace setting as context
+  const oneCc = await ev(`(async () => {
+    const keep = ccLaunch, got = []; ccLaunch = (text, ctx) => { got.push(ctx); return Promise.resolve(); };
+    try {
+      await openSettings("workspace");
+      const n = $("sBody").querySelectorAll(".cc-btn").length, easy = $("sBody").querySelectorAll(".cc-easy").length;
+      $("sBody").querySelector(".s-title .cc-btn").click();
+      $("sBody").querySelector(".cc-box textarea").value = "x"; $("sBody").querySelector(".cc-box .primary").click();
+      return [n, easy, /setting workspace; now:/.test(got[0] || "")].join();  // the field, its value: not just the tab
+    } finally { ccLaunch = keep; $("dSettings").open && $("dSettings").close(); } })()`, "one cc button");
+  if (oneCc !== "1,1,true") errors.push("one Set up with Claude per tab, with the field's context (CFG-2, #350): " + oneCc);
   const tabs = await ev("openSettings().then(() => SCHEMA.map(x => x.tab))", "open settings") || [];
   if (tabs.length < 5) errors.push("settings tabs: " + JSON.stringify(tabs));
   for (const tab of tabs) { await ev(`STAB = ${JSON.stringify(tab)}; drawSettings()`, "settings tab " + tab); await sleep(150); }
@@ -1286,15 +1775,92 @@ try {
       return [w === tip, w.includes(t("suWhy_no_plugin", "Codex")), none === ""].join(","); })()`, "setup why");
   if (why !== "true,true,true") errors.push("setup why (CX-12): " + why);
   // SRC-12 (#280): Sources has a row per source; unticking Codex makes a rule, ticking it back lifts it
-  const tt = await ev(`(async () => { STAB = "sources"; drawSettings(); for (let i = 0; i < 40 && !document.querySelector("#sBody .tt-table, #sBody .tt .meta:not(:empty)"); i++) await new Promise(r => setTimeout(r, 50));
-      await new Promise(r => setTimeout(r, 300));
+  const tt = await ev(`(async () => { STAB = "sources"; drawSettings(); for (let i = 0; i < 100 && !document.querySelector("#sBody .tt-table tbody tr"); i++) await new Promise(r => setTimeout(r, 50));
       const row = document.querySelector("#sBody .tt-table tbody tr"); if (!row) return "no rows: " + (document.querySelector("#sBody .tt") || {}).textContent;
       const src = row.querySelector("b").textContent, codex = () => document.querySelector("#sBody .tt-table tbody tr").querySelectorAll("input[type=checkbox]")[1];
       codex().click(); const made = JSON.stringify(Object.values(SWORK.text_to || {}));
       codex().click(); const back = JSON.stringify(SWORK.text_to || null);
       return made + " ; " + back; })()`, "text_to table");
   if (tt !== '[{"agents":["claude"]}] ; null') errors.push("text_to table (SRC-12): " + tt);
+  // PANE-1, PANE-5, PANE-6: Appearance restores visibility, order and sizes together.
+  const reset = await ev(`(() => {
+    STAB = "appearance"; drawSettings();
+    setPanes(["sessions", "recaps", "archive"]);
+    setLayout([["sessions"], ["radar","turn"], ["recaps","archive"]]);
+    setSizes("mc.colw", {"radar+turn":410}); setSizes("mc.paneh",{radar:330});
+    $("resetPanels").click();
+    return panesOff().join() === defaultsOff.join() && JSON.stringify(getLayout()) === JSON.stringify(LAYOUT0) &&
+      ["mc.layout","mc.colw","mc.paneh","mc.sideRestore"].every(k => !localStorage.getItem(k));
+  })()`, "reset layout");
+  if (reset !== true) errors.push("layout reset failed");
   await ev("document.getElementById('dSettings').close()", "close settings");
+  // REC-9: check the visible feed and typography in every theme at both widths.
+  for (const width of [390, 1400]) {
+    await cmd("Emulation.setDeviceMetricsOverride", {width, height: 900, deviceScaleFactor: 1, mobile: false});
+    const failed = await ev(`(() => {
+      const now = Date.now()/1000, errors = [], prior = document.documentElement.dataset.theme;
+      setPanes(["archive"]);
+      renderRecaps([{sid:"ux",task:"Review the deployment workflow",done:"Integration tests passed on Linux and Windows. ".repeat(5),
+        next:"Approve the release?",waits:"user",live:true,at:now-60}], [{entry:{id:"ux"},lane:"me"}]);
+      // REC-3, REC-9: keep shared title, detail, time and toolbar styles across themes.
+      const lang = LANG, refs = el("div", {style:"position:fixed;visibility:hidden"},
+        el("strong",{class:"board-goal"}),el("span",{class:"tr-q"}),el("span",{class:"tr-t"}));
+      // PANE-2: exercise the same ancestors as the live rows, including theme-specific button styles.
+      refs.append(el("div",{class:"board-identity"},el("strong"),el("span",{class:"board-context"})),
+        el("span",{class:"board-detail"}),el("span",{class:"tr-n"}),
+        el("div",{class:"rs-l1"},el("a",{class:"pk-key"}),el("span",{class:"rs-title"}),el("span",{class:"ib-age"})),
+        el("button",{class:"archive-result"},el("strong"),el("span"),el("span",{class:"archive-excerpt"})));
+      document.body.append(refs);
+      const sameText = (a,b,props) => props.every(k => getComputedStyle(a)[k] === getComputedStyle(b)[k]);
+      for (const th of THEMES) for (const language of ["en", "ru", "id", "el"]) {
+        LANG = language; applyStatic(); applyTheme(th);
+        for (const [id,node] of panels) {
+          const btn = $("panel-" + id);
+          if (!btn.title.startsWith(panelLabel(id)) || !btn.offsetWidth || btn.getBoundingClientRect().right > innerWidth ||
+              btn.getAttribute("aria-pressed") !== String(!node.hidden) || btn.getAttribute("aria-controls") !== node.id) errors.push([th, language, id]);
+        }
+        const box = $("rcPane"), r = box.getBoundingClientRect(), d = box.querySelector(".rcDone"), css = getComputedStyle(d);
+        const role = (selector, size, weight) => {
+          for (const n of refs.querySelectorAll(selector)) {
+            const style = getComputedStyle(n);
+            if (style.fontSize !== size || style.fontWeight !== weight || style.fontFamily !== getComputedStyle(document.body).fontFamily)
+              errors.push([th, language, n.className || n.parentNode.className, style.fontSize, style.fontWeight, style.fontFamily]);
+          }
+        };
+        role("strong, .tr-n, .pk-key", "14px", "600");
+        role(".rs-title", "14px", "400");
+        role(".tr-q, .board-detail, .archive-excerpt", "13px", "400");
+        role(".tr-t, .board-context, .ib-age, .archive-result > span:first-of-type", "12px", "400");
+        if (!sameText(refs.children[0], box.querySelector(".rc-name"), ["fontSize","fontWeight","fontFamily"]) ||
+            !sameText(refs.children[1], d, ["fontSize","color","fontWeight"]) ||
+            !sameText(refs.children[2], box.querySelector(".rc-age"), ["fontSize","color"]) ||
+            box.querySelector(".chev").getBoundingClientRect().right > box.querySelector(".rc-name").getBoundingClientRect().left ||
+            getComputedStyle(box.querySelector(".rcscroll")).borderTopWidth === "0px" ||
+            !$("panel-recaps").getAttribute("aria-label") || !$("panel-recaps").querySelector("svg").getClientRects().length ||
+            Math.abs($("panel-recaps").offsetWidth - $("bCheck").offsetWidth) > 1 ||
+            !r.width || r.right > innerWidth || r.left < 0 ||
+            box.scrollWidth > box.clientWidth + 1 || $("lRecaps").scrollWidth > $("lRecaps").clientWidth + 1 ||
+            Math.round(d.offsetHeight / parseFloat(css.lineHeight)) !== 2 || !box.querySelector(".rc-ask") ||
+            $("rcRead").getBoundingClientRect().right > r.right+1 || $("panel-recaps").getBoundingClientRect().right > innerWidth)
+          errors.push([th, language, r.width, box.scrollWidth, d.offsetHeight, css.lineHeight]);
+      }
+      // PANE-14: all panels coexist in the grid, with the same controls on every theme.
+      setPanes([]);
+      if (innerWidth > 1000 && Math.abs(paneNode("archive").offsetHeight - paneNode("recaps").offsetHeight) > 2)
+        errors.push(["unequal default heights", paneNode("archive").offsetHeight, paneNode("recaps").offsetHeight]);
+      for (const th of THEMES) {
+        applyTheme(th);
+        for (const id of PANES) {
+          const node = paneNode(id), r = node.getBoundingClientRect();
+          if (!r.width || r.left < 0 || r.right > innerWidth + 1 || !node.closest("main"))
+            errors.push([th, id, r.width, r.right]);
+        }
+      }
+      setPanes(defaultsOff);
+      refs.remove(); LANG = lang; applyStatic(); applyTheme(prior || "system"); renderRecaps([],[]); return errors;
+    })()`, "Recaps theme geometry");
+    if (failed?.length) errors.push("Recaps themes at " + width + ": " + JSON.stringify(failed));
+  }
   for (const th of await ev("THEMES", "themes") || []) { await ev(`applyTheme(${JSON.stringify(th)})`, "theme " + th); await sleep(100); }
   await ev('applyTheme("aurora")', "Aurora");
   const earth = await ev(`new Promise(resolve => {
@@ -1340,6 +1906,33 @@ try {
       ![...document.querySelectorAll("#dJira .row button")].some(b => b.textContent === t("cancel"))].join();
     if ($("dJira").open) $("dJira").close(); TASKS = t0; return out; })()`, "task picker look");
   if (pick !== "true,Mine,1,true,true,true") errors.push("task picker (no refresh, no Cancel, blank row first): " + pick);
+  // PANE-14: boot the real shell with an extra panel and a layout saved before panel registration.
+  const extension = await ev(`(async () => {
+    const fixture = '<section class="pane" data-panel="time" data-icon="clock" data-label="sessions">' +
+      '<div class="ibhead"><h2>Time</h2></div><div class="ibscroll">Timer</div></section>';
+    const html = (await (await fetch("/")).text()).replace("</aside>", fixture + "</aside>");
+    const boot = async () => {
+      const frame = el("iframe", {style:"width:1400px;height:850px;position:fixed;left:-2000px"});
+      const ready = new Promise(resolve => frame.onload = resolve);
+      frame.srcdoc = html; document.body.append(frame); await ready;
+      return frame;
+    };
+    localStorage.removeItem("mc.panelIds"); localStorage.removeItem("mc.drawer");
+    localStorage.setItem("mc.panes", JSON.stringify(["recaps"])); localStorage.setItem("mc.rcDrawer", "1");
+    localStorage.setItem("mc.layout", JSON.stringify([["radar","turn"],["sessions"],["recaps"]]));
+    localStorage.setItem("mc.colw", JSON.stringify({recaps:345}));
+    let f = await boot(), doc = f.contentDocument;
+    const time = () => doc.getElementById("pane-time"), toggle = () => doc.getElementById("panel-time").click();
+    const ok = [time().hidden, doc.getElementById("pane-archive").hidden, !doc.getElementById("rcPane").hidden,
+      doc.querySelector("aside .pane").dataset.panel === "radar"];
+    toggle(); ok.push(!time().hidden);
+    ok.push(!!time().closest("aside"), time().closest("aside").offsetWidth === 345);
+    f.remove(); f = await boot(); doc = f.contentDocument;
+    ok.push(!time().hidden, doc.getElementById("pane-archive").hidden);
+    toggle(); ok.push(time().hidden);
+    f.remove(); return ok.join();
+  })()`, "register an extra panel");
+  if (extension !== Array(10).fill(true).join()) errors.push("panel registration (PANE-14): " + extension);
   await sleep(500);
   sock.close();
   console.log(`views, ${tabs.length} settings tabs, themes, the task picker: ${errors.length ? errors.length + " errors" : "no errors"}`);

@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""The plugin's MCP tool server (MCP-1..MCP-5): gives a Claude Code session the board's tools.
+"""The plugin's MCP tool server (MCP-1..MCP-9): gives a Claude Code session the board's tools.
 
 A thin client over stdio (JSON-RPC, one message a line): it answers the handshake by itself, and sends each tool call
 to the running board with the session's parent processes, so the board knows which session asks. Its list of tools is
-the four session tools, then the config tools (MCP-8) as the board gives them, with their registries' values; when the
+the five session tools, then the config tools (MCP-8) as the board gives them, with their registries' values; when the
 board does not answer in time, as config_tools.json keeps them (a test holds it equal to the board's). What a tool
 answers is decided by the board, so a session started before a board update gets the new answers.
 Standard library only; runs under the system's python3 too."""
@@ -18,7 +18,8 @@ DOWN = "The MY CENTER board does not answer (it may be stopped); go on without i
 INSTRUCTIONS = ("MY CENTER is the user's board of all their coding agents' sessions (Claude Code, Codex) and what each works on. When the user "
                 "gives you an issue to work on (a key like ABC-123), call who_works_on once for that key before you start, "
                 "not for every key you merely see. If another live session works on it, tell the user and offer to go "
-                "there (go_to_session) before doing any of the work. When you go on with the key here, call take_key.")
+                "there (go_to_session) before doing any of the work. When you go on with the key here, call take_key. "
+                "When you start work or the goal changes, call set_focus with a short goal in the user’s language. Omit secrets.")
 KEY = {"type": "object", "properties": {"key": {"type": "string", "description": "The issue key, like ABC-123"}}, "required": ["key"]}
 TOOLS = [
     {"name": "who_works_on", "inputSchema": KEY,
@@ -32,6 +33,10 @@ TOOLS = [
     {"name": "take_key", "inputSchema": KEY,
      "description": "Tell the board this session works on the issue key, so its card shows the key as its own task. "
                     "Call it when you go on with a key the user gave you; the user can unlink it on the board."},
+    {"name": "set_focus", "inputSchema": {"type": "object", "additionalProperties": False,
+        "properties": {"focus": {"type": "string", "minLength": 1, "maxLength": 60}}, "required": ["focus"]},
+     "description": "Set this session’s current goal on the board when starting work or changing goals, even without an issue. "
+                    "Use a short phrase in the user's language. Omit secrets and individual tool steps."},
 ]
 
 

@@ -262,12 +262,14 @@ $("q").onkeydown = ev => {
     if (one) { goTo(one); setTimeout(searchDone); } else if (task) task.click();  // a card's click opens its menu: Enter goes there
   }
 };
-document.addEventListener("keydown", ev => {  // "/" jumps to the search, as on GitHub; 1 2 3 4 switch the view, − + its size (PANE-8), \\ the right column
+document.addEventListener("keydown", ev => {  // "/" jumps to the search, as on GitHub; 1 2 3 4 5 switch the view, − + its size (PANE-8), \\ the right column
   const free = !ev.target.closest("input,textarea,select,[contenteditable]") && !document.querySelector("dialog[open]") && !ev.metaKey && !ev.ctrlKey && !ev.altKey;
-  if (free && ["1", "2", "3", "4"].includes(ev.key)) { ev.preventDefault(); pickView(["mosaic", "list", "fit", "map"][+ev.key - 1]); return; }
+  if (free && ["1", "2", "3", "4", "5"].includes(ev.key)) { ev.preventDefault(); pickView(["mosaic", "list", "fit", "map", "board"][+ev.key - 1]); return; }
   if (free && ["-", "=", "+"].includes(ev.key)) { ev.preventDefault(); zoomView(ev.key === "-" ? -1 : 1); return; }
   if (free && ev.key === "\\") { ev.preventDefault(); setSide(document.documentElement.dataset.side === "off"); return; }
-  if (ev.key === "/" && !ev.target.closest("input,textarea,select,[contenteditable]") && !document.querySelector("dialog[open]")) { ev.preventDefault(); $("q").focus(); $("q").select(); }
+  if (((free && ev.key === "/") || (isCmd(ev) && ev.key.toLowerCase() === "k")) && !document.querySelector("dialog[open]")) {
+    ev.preventDefault(); openFind();
+  }
 });
 api("/api/config").then(c => { CFG = c; applyTheme(c.theme); openLabels();
   if (c.language && I18N[c.language] && c.language !== LANG) { LANG = c.language; applyStatic(); renderPrs(); } if (LAST) { NODES.clear(); refresh(); } renderArchive(); }).catch(() => {});
@@ -281,7 +283,6 @@ document.addEventListener("fullscreenchange", () => { const on = !!document.full
   $("bFull").replaceChildren(icon(on ? "min" : "max")); $("bFull").title = t(on ? "exitFullScreen" : "fullScreen"); });
 for (const b of document.querySelectorAll(".viewsw button")) b.onclick = () => b.parentElement.classList.contains("compact") ? viewMenu(b) : pickView(b.dataset.view);
 for (const b of document.querySelectorAll(".vzoom button")) b.onclick = () => zoomView(+b.dataset.zoom);
-$("bPanes").onclick = () => panesMenu($("bPanes"));
 $("bCollapse").append(icon("collapse"));
 $("bCollapse").onclick = () => collapseAll();
 paintViewBtns();
@@ -291,7 +292,7 @@ function renderPower(po, nLive, pon) {
   const b = $("bPower");
   // by the sessions' title, in words: it closes the sessions (and can open them again), it does not switch the board off;
   // while they are switched off, the bar under the title has "Switch on"
-  b.replaceChildren(icon("power"), el("span", {text: t("powerOffLbl")})); b.title = t("powerOffTip");
+  b.replaceChildren(icon("power"), el("span", {text: t("powerOffLbl")})); b.title = t("powerOffTip"); b.setAttribute("aria-label", t("powerOffLbl"));
   b.hidden = !!po || !nLive;
   const bar = $("powerBar");
   bar.hidden = !po && !pon;
@@ -319,7 +320,8 @@ function powerOn() { api("/api/power_on", {}).then(r => { toast(t("powerOnDone",
 function powerGroups(live) {
   const name = s => s.name || s.entry.title || s.entry.ai_title || s.entry.id.slice(0, 8);
   const g = {now: [], wait: [], app: [], stay: []};  // S-20: one in the Claude app leaves the board, the app keeps it
-  for (const s of live) (!s.tty && s.host !== "app" ? g.stay : s.lane === "busy" || queued(s).length ? g.wait : !s.tty ? g.app : g.now).push(name(s));
+  // AG-3: the server's answer (power), the one the power switch closes by: a Codex session stays (CX-21)
+  for (const s of live) (!s.power ? g.stay : s.lane === "busy" || queued(s).length ? g.wait : s.power === "leave" ? g.app : g.now).push(name(s));
   return g;
 }
 function powerAsk(live) {
