@@ -18,7 +18,7 @@ def main():
     who, host = stop.agent()
     if stop.headless(who, host):
         return
-    sid = json.load(sys.stdin).get("session_id")
+    sid = json.loads(sys.stdin.buffer.read().decode("utf-8")).get("session_id")
     if not sid:
         return
     path = os.path.join(stop.DATA, "marks-sessions.json")
@@ -32,7 +32,7 @@ def main():
     with open(os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w") as f:
         json.dump((seen + [sid])[-KEEP:], f)
     os.replace(tmp, path)
-    print(json.dumps({"hookSpecificOutput": {"hookEventName": "SessionStart", "additionalContext": marks.INSTRUCTION}}, ensure_ascii=False))
+    print(json.dumps({"hookSpecificOutput": {"hookEventName": "SessionStart", "additionalContext": marks.INSTRUCTION}}))  # ASCII: a Windows pipe may not take UTF-8
 
 
 if __name__ == "__main__":

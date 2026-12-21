@@ -110,7 +110,7 @@ def turn_mark(who, inp):
 
 
 def main():
-    inp = json.load(sys.stdin)
+    inp = json.loads(sys.stdin.buffer.read().decode("utf-8"))
     who, host = agent()
     if not inp.get("session_id") or headless(who, host):
         return
@@ -122,7 +122,7 @@ def main():
         if texts:
             count(who, host, "queued")
             print(json.dumps({"decision": "block", "reason": "The user sent this from MY CENTER while you were working; "
-                              "treat it as their next message:\n\n" + "\n\n".join(texts)}, ensure_ascii=False))
+                              "treat it as their next message:\n\n" + "\n\n".join(texts)}))  # ASCII: a Windows pipe may not take UTF-8
             return
     if not instructed(inp["session_id"]):  # never asked for a mark it was not told about
         count(who, host, "uninstructed")
@@ -140,7 +140,7 @@ def main():
         count(who, host, "marked")
     else:
         count(who, host, "asked")
-        print(json.dumps({"decision": "block", "reason": marks.REPAIR}, ensure_ascii=False))
+        print(json.dumps({"decision": "block", "reason": marks.REPAIR}))  # ASCII: a Windows pipe may not take UTF-8
 
 
 if __name__ == "__main__":
