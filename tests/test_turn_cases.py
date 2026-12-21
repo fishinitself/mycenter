@@ -14,6 +14,11 @@ action is neither the session's action nor on the Radar's top in some variant (T
 known_gaps (G49); a listed gap that passes fails too, so phase 4 of #395 ends when the list is empty. The targets are
 checked on their own as well: complete, reachable, the revision of the object as it is, and equal where the corpus
 says the facts are the same (groups).
+
+The turn's mark (#401): TURN-11 (the four marks), TURN-12 (only where the instruction reached: the `instructed`
+event), TURN-14 (the final answer of the turn, never an earlier one), TURN-15 (the Stop hook's repair, the `stop_hook`
+event; a queued message is no repair), TURN-16 (exact output asks nothing), TURN-17 (the words keep identifiers).
+Today no mark is read: its cases' misses are gaps of G49 like the others.
 """
 import copy, json, os, re, shutil, subprocess, tempfile, time, unittest
 from unittest import mock
@@ -107,6 +112,12 @@ CLAUDE = {
         {"type": "tool_use", "id": ev["id"], "name": ev["tool"], "input": ev.get("input") or {}}]}},
     "result": lambda ev: {"type": "user", "message": {"role": "user", "content": [
         {"type": "tool_result", "tool_use_id": ev["result"], "content": ev.get("text", "")}]}},
+    # TURN-12: the instruction reached the session (the plugin's SessionStart context with the protocol's token)
+    "instructed": lambda ev: {"type": "attachment", "attachment": {"type": "hook_additional_context", "hookName": "SessionStart:startup",
+                                                                   "hookEvent": "SessionStart", "content": [ev["instructed"]]}},
+    # TURN-15: the Stop hook blocked the stop (a repair's request, or a message the board queued)
+    "stop_hook": lambda ev: {"type": "attachment", "attachment": {"type": "hook_blocking_error", "hookName": "Stop", "hookEvent": "Stop",
+                                                                  "blockingError": {"blockingError": ev["stop_hook"], "command": "python3 hooks/stop.py"}}},
 }
 CODEX = {
     "user": lambda ev: {"type": "response_item", "payload": {"type": "message", "role": "user", "content": [{"type": "input_text", "text": ev["user"]}]}},
@@ -301,6 +312,11 @@ class Turn(unittest.TestCase):
                     self.assertEqual([t[f] for f in ("primary", "action", "since", "words", "text")], [None] * 5)
                 if t["lane"] == "me" and t["primary"] in ("question", "permission"):
                     self.assertTrue(t["words"], "the source of the row's words")
+                if t["words"] == "mark":  # TURN-11, TURN-17: the words are the 👉 paragraph's, of an instructed session
+                    said = [ev["say"] for ev in st["events"] if "say" in ev]
+                    marked = [x.split("\n\n")[-1] for x in said if x.split("\n\n")[-1].startswith("👉 ")]
+                    self.assertTrue(any("instructed" in ev for ev in st["events"]), "a mark counts only where the instruction reached")
+                    self.assertTrue(any(t["text"] in m for m in marked), "the words are a marked paragraph's")
                 prs = {p["key"]: p for p in prs_of(st)}
                 if t["primary"] == "pr" and t["text"] is not None:
                     self.assertIn("#" + t["action"].rsplit("#", 1)[1].split("@")[0], t["text"], "the row names the object")

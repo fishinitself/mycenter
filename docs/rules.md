@@ -113,9 +113,9 @@ TURN-1. Each live session has one decision: its lane (mine, machine's, nobody's)
         `board_explain` (#395 phase 4).
 TURN-2. The session's own reasons, strongest first: the runtime says it waits (a permission, an answer; an unknown
         status shows as one); it works (busy wins over a tool call left open; Codex's idle thread has none, #290); a
-        tool call left open while idle is a permission; the session declared that it waits for my answer (#395
-        phase 3; an offer, done or waiting for others declares that it does not); with no declaration, the end of its
-        last message asks something (TURN-6).
+        tool call left open while idle is a permission; the mark of its completed current turn (TURN-11..TURN-15):
+        👉 says it waits for me, 💡, ✅ and ⏳ that it does not; with no mark, the end of that turn's final answer
+        asks something (TURN-6); with no final answer of this turn, nothing.
 TURN-3. An object's reasons: a pull request, a list's item or a mail of its card that waits for me (M-8), each with
         its own time and revision. Seen (M-9) handles it until its revision changes. No recap holds it back, and no
         recap's time says the session saw it: only a take-over the session declares, naming the object and its
@@ -129,10 +129,10 @@ TURN-5. Later (M-9) applies after all the reasons are found: the decision is sno
 TURN-6. The end of a message asks something when a question mark ends a sentence in its last paragraph (followed by a
         space or the end, not inside a URL or a word): the plain, the full-width and the Arabic one, and the Greek one
         (U+037E, or ";" at the end after Greek text). One rule for the server and the page. A request with no question
-        mark and no declaration ("Please select a region.") is a miss the corpus counts; an offer phrased as a
-        question counts as a question until the session declares it an offer.
-TURN-7. The card's words come from the primary reason: the permission's tool, the declared question, the object's
-        reason; a recap's words only when the recap was made from the session's words up to its last ones (its cutoff
+        mark and no mark ("Please select a region.") is a miss the corpus counts; an offer phrased as a question
+        counts as a question unless its mark says offer (💡). Exact output (TURN-16) asks nothing.
+TURN-7. The card's words come from the primary reason: the permission's tool, the text after 👉 (TURN-11), the
+        object's reason; a recap's words only when the recap was made from the session's words up to its last ones (its cutoff
         is the time of the last words it read, or the same turn) and the primary reason is the session's question.
         When the recap arrived does not tell: a slow recap of question A can arrive after the session asked B.
 TURN-8. **Recap independence.** With the session's facts, the objects, my actions and the time fixed, adding,
@@ -151,7 +151,90 @@ TURN-10. The corpus: each case is a session's raw events (through the agent's ow
         Radar, the page's decision and the words its Your turn row shows. Today is checked exactly; each field where
         it is not the target is a listed gap, and so is each place where a recap moves the decision (TURN-8) or an
         object is lost (TURN-9). The targets are checked on their own: complete, reachable, naming the object's
-        revision as it is, and the same where the facts are. A new miss of Your turn is a new case before its fix.
+        revision as it is, and the same where the facts are. A new miss of Your turn is a new case before its fix. Marks
+        (TURN-11..TURN-18) are events of the agent's own records: the instruction (Claude's SessionStart context), the
+        marked answer, the Stop hook's repair request.
+
+#### The turn's mark (#401, the plan in #395)
+
+The session says itself whether its turn waits for me, in the answer, where I read it too; guessing from the text
+(TURN-6) stays the fallback. Until the switch (TURN-18) no mark is read: the corpus holds the cases, gap G49.
+
+TURN-11. **The mark.** An answer ends with its mark: its last paragraph starts with one of four, then a space and
+        the words. 👉: a decision or an action of mine is outstanding and blocks the work asked for; the words state it
+        ("👉 Merge #400 now or wait for the review?"). 💡: the work is done, a next step is offered, and silence is
+        fine. ✅: done. ⏳: it waits for a build, a reviewer or another person (with something of mine outstanding too,
+        👉). The words are in the conversation's language; the board reads the mark alone, never a word. Nothing hides
+        it: the mark is part of the answer. The instruction gives the four meanings, the place and the exemptions
+        (TURN-16).
+TURN-12. **Where a mark counts.** Only in a session the instruction reached: Claude's transcript holds the plugin's
+        SessionStart hook context with the protocol's token, `mycenter-marks/1` (today `hooks.json` throws that hook's
+        output away: the hooks step of #395 changes it); Codex's rollout holds the same token from its SessionStart
+        hook (its record checked at that step). Elsewhere (an old answer, an uninstructed session) a paragraph that
+        starts like a mark is plain text, and TURN-6 reads it. A mark is the model's word: it never allows an action,
+        handles an object or takes one over (TURN-3).
+TURN-13. **The parser.** One function, for the hooks and every reader, on the answer as written: its text blocks
+        joined, before any clipping, entity decoding or Markdown rendering. The mark is the first character of the
+        last non-empty paragraph (CRLF, trailing spaces and blank lines aside; leading bidi controls U+200E, U+200F,
+        U+061C, U+2066..U+2069 skipped; logical order, so right-to-left text too), then horizontal space and words.
+        One variation selector (U+FE0E, U+FE0F) may follow any mark, and one skin tone (U+1F3FB..U+1F3FF) 👉; any other
+        modifier or a ZWJ sequence is no mark. A paragraph with another mark at the start of one of its lines, or
+        whose words are empty, has none; nothing is looked for in an earlier paragraph.
+
+| Last paragraph | Mark |
+|---|---|
+| `👉 Merge now?`, `👉 **Choose a region**`, `👉️ Merge now?`, `👉🏽 Merge now?` | 👉 |
+| `💡 Want benchmarks?` · `✅ Done.` · `✅︎ Done.` · `⏳ Waiting for CI.` | 💡 · ✅ · ✅ · ⏳ |
+| `👉 Merge now` + a line `or wait?` (one paragraph) | 👉, the words both lines |
+| `## Status` + a blank line + `👉 Merge now?` | 👉 (a heading before is fine) |
+| `👉` alone, `👉 ` + spaces | none: no words |
+| `- 👉 Choose`, `**👉 Choose**`, `## 👉 Choose`, `> 👉 Choose`, `    👉 Choose` | none: a list, bold, a heading, a quote, code |
+| a mark inside a fenced block, or in an unclosed fence | none |
+| `&#128073; Choose` | none: entities are not decoded |
+| `👉‍🔥 Choose`, `👉🏽🏽 Choose`, `👉️️ Choose` | none |
+| `👉 Merge?` + a line `✅ Tests pass` (one paragraph) | none: two marks |
+| `👉 Merge?` + a blank line + `Thanks.` | none: the last paragraph has no mark |
+| `‏👉 לאשר?` (an RLM first) | 👉 |
+
+TURN-14. **Which turn it marks** (never a search backwards). A reader keeps two things apart: the last words shown,
+        which outlive a new prompt, and the current turn's candidate, its final answer with its mark, which does not.
+        Claude: a genuine prompt of the main session opens a turn and drops the candidate; one assistant message's text
+        blocks make one answer, and thinking is none; a later assistant message replaces the candidate, marked or not;
+        a tool call after it drops it; an interruption, a failure (StopFailure) or an abandoned turn drops it;
+        sidechains, subagents, tool results, hook and synthetic records and compaction summaries are no answer; a
+        rewind or a resume follows the live branch. Codex: `task_started` opens the turn and drops the candidate; an
+        assistant final message (not commentary) is the candidate; a call drops it; `task_complete`'s non-empty
+        `last_agent_message` for the same turn is it; `turn_aborted`, a failed completion or new input drops it; bound
+        by thread and turn ids where the rollout has them; child threads and messages between agents are none. A
+        reader keeps its state between reads (reading in pieces gives what a full replay gives); a file's tail that
+        cannot rebuild the turn gives no candidate. With no candidate there is no textual reason: an answered question
+        never comes back.
+TURN-15. **The repair.** When a turn of an instructed session ends without a mark and is not exempt (TURN-16), the
+        Stop hook blocks the stop once (`stop_hook_active`) with a reason that starts `MY CENTER mark:` and asks for
+        one marked paragraph and nothing else, no tools. Claude records it as a Stop `hook_blocking_error` with that
+        reason: that is how the reader knows the next answer is a repair (Codex's record: the hooks step). A repair
+        with a mark and words gives the turn its mark and the words of 👉; the turn's answer and its time stay the
+        original's (since, TURN-1). A bare or malformed repair: TURN-6 on the original answer. A queued message from
+        the board (the same hook gives it first, "The user sent this from MY CENTER…"), any user input or any tool
+        work between them is a new turn, not a repair. One retry a turn: a queue-driven continuation uses it.
+TURN-16. **Exemptions.** No instruction and no repair in subagents and sidechains, in the board's own helper runs
+        (recaps, `claude -p`, `codex exec`), and in a turn asked for exact output (JSON, a patch, a literal, no emoji,
+        a machine format) as far as the run tells; where it cannot tell, the hook does not ask. Exact output is data:
+        an answer that parses as JSON or is one code block has neither a mark nor a question (a JSON string's "?"
+        asks nothing).
+TURN-17. **Showing it.** Marked prose is the session's words as written: the dialogue, history and search keep it
+        (the hook's request is not dialogue; a repair is no second hit). Now and Your turn show the server's primary
+        reason, passed from the server as data: for 👉 its words, for a permission the tool, for an object its reason;
+        a ✅ repair never replaces the answer it marks. The words keep identifiers (`#400`, `eu_west`) and are cut at
+        grapheme boundaries. A recap reads the prose of the turn it is made of; it neither copies a mark into its own
+        answer nor takes an old mark for the current state.
+TURN-18. **The switch.** Until the server decides by marks (#395 step 4), today's rules stand and marks are read in
+        the shadow, counted locally once per turn by agent, host and whether the hooks are trusted: marked turns,
+        malformed marks, the first answer marked, repairs that worked, enforcement skipped, aborted turns (apart from
+        a model's omission), marks in uninstructed answers, a retry's latency and tokens; totals only, no text,
+        prompt, path or session id. A hand-labelled sample of marked and unmarked turns gives the false alarms and the
+        misses. The switch needs no exact output damaged in the suite, miss and alert rates the user accepts, and
+        TURN-8 and TURN-9 passing: the page's raising by recap and the recaps' holds (REC-6, REC-7) go in one step.
 
 ### A session and its attributes
 
@@ -1909,5 +1992,5 @@ G1–G40, G42 (the security rules, epic #207), G44 (the agent layer: the page by
 | G41 | CI-14 | TeamCity builds, GitHub Actions runs, GitLab CI pipelines, Jenkins builds and pull requests' checks (GitLab merge requests' too) are objects (CI-1..CI-13: `sources/ci`, `rules/builds.py`, the feed `builds`, approving from the row, playing a GitLab manual job, Fix it); GitHub reads only the default branch as shared (no `shared_branches` yet); Bitbucket's requests are recorded on the 8.19 LTS (#188; Bitbucket 10+ refuses Basic authentication: #226); still to do: the cards' chains as builds (CI-14) |
 | G43 | TEAMS-6, TEAMS-7 | Teams: the sign-in, its tokens and Check are done (TEAMS-1..5, #253); the chats and channels on the Radar, and sending (TEAMS-6) come next; the Claude account check (TEAMS-7) is SRC-12's rule for Teams |
 | G46 | CX-2, CX-22 | Codex's live statuses (its daemon's `active` with waiting for an approval or an answer) are tested only against a stand-in: the contract test runs without a daemon (it never starts one), and nothing records the daemon's answers |
-| G49 | TURN-1, TURN-2, TURN-3, TURN-4, TURN-5, TURN-6, TURN-7, TURN-8, TURN-9 | Your turn is still decided in two places, the page raising the server's lane by objects and recaps; each case today's code fails is in the corpus's `known_gaps` (#399, by field): a recap holds an object back on the card (REC-6) and takes a pull request off the Radar's top (REC-7), so a pull request can be lost from both; the server's and the page's question rules differ; the age is the session's, not the reason's; a snooze is lost when an object comes up; an object's own Later does not reach the card; the row shows a recap's question that is not of this turn, and over a permission; no declaration yet (#395 phases 2–5) |
+| G49 | TURN-1, TURN-2, TURN-3, TURN-4, TURN-5, TURN-6, TURN-7, TURN-8, TURN-9, TURN-12, TURN-13, TURN-14, TURN-15, TURN-16, TURN-17 | Your turn is still decided in two places, the page raising the server's lane by objects and recaps; each case today's code fails is in the corpus's `known_gaps` (#399, by field): a recap holds an object back on the card (REC-6) and takes a pull request off the Radar's top (REC-7), so a pull request can be lost from both; the server's and the page's question rules differ; the age is the session's, not the reason's; a snooze is lost when an object comes up; an object's own Later does not reach the card; the row shows a recap's question that is not of this turn, and over a permission; no mark is read yet (TURN-11..TURN-18, #401: the corpus's marked cases are gaps until #395 step 4) |
 | G48 | AG-6, CX-9 | Codex sessions in Terminal and tmux are tested up to the driver's call (the command line it gets), not in a real terminal; iTerm2 was checked by hand (#379) |
