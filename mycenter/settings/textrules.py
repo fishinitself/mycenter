@@ -68,3 +68,23 @@ def source_off(src):
     if acc["org"] != r["claude_org"]:
         return "so_org", {"src": name}
     return None
+
+
+_GONE = object()
+
+
+def loosened(old, new):
+    """#411: the sources whose rule `new` (a whole `text_to`) makes looser than `old`: the rule gone or emptied, an agent
+    allowed that was not (an empty list allows every agent), its Claude organization dropped or changed. Adding a rule,
+    or narrowing one, is not loosening."""
+    old, new = old if isinstance(old, dict) else {}, new if isinstance(new, dict) else {}
+    out = []
+    for src, o in old.items():
+        if not o:
+            continue
+        n = new.get(src) or {}
+        oa, na = set(o.get("agents") or []), set(n.get("agents") or [])
+        if ((oa and (not na or not na <= oa))  # a rule gone allows every agent, or drops its organization
+                or ("claude_org" in o and n.get("claude_org", _GONE) != o["claude_org"])):
+            out.append(src)
+    return sorted(out)

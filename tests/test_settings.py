@@ -581,3 +581,57 @@ class Usage(unittest.TestCase):
             self.assertEqual(connections.claude.ask("hi", "haiku", 10, purpose="lists"), ("ok", 0.003))
         rows = {r["purpose"]: r for r in self.u.summary()["rows"]}
         self.assertEqual(rows["lists"]["today"]["calls"], 1)
+
+
+class OnlyTheUserLoosens(unittest.TestCase):
+    """TEAMS-7, SRC-12 (#411): a session's config tools, the board and undo may add or narrow where a source's text goes,
+    never loosen it; Settings may."""
+    ORG = "00000000-0000-4000-8000-0000000000d1"
+
+    def setUp(self):
+        from mycenter.settings import confgate
+        self.g, self.saved = confgate, config.user_config()
+        shutil.rmtree(confgate.HIST, ignore_errors=True)
+        config.save_user_config({"text_to": {"teams": {"agents": ["claude"], "claude_org": self.ORG}, "slack": {"agents": ["claude", "codex"]}}})
+
+    def tearDown(self):
+        config.save_user_config(self.saved)
+        shutil.rmtree(self.g.HIST, ignore_errors=True)
+
+    def rules(self):
+        return config.user_config().get("text_to")
+
+    def test_claude_cannot_loosen(self):
+        before = self.rules()
+        for p in ({"text_to": None}, {"text_to": {"teams": None}},
+                  {"text_to": {"teams": {"claude_org": None}}}, {"text_to": {"teams": {"claude_org": ""}}},
+                  {"text_to": {"teams": {"claude_org": "00000000-0000-4000-8000-0000000000d2"}}},
+                  {"text_to": {"teams": {"agents": ["claude", "codex"]}}}, {"text_to": {"teams": {"agents": []}}},
+                  {"text_to": {"slack": {"agents": []}}}):
+            with self.subTest(p):
+                for who in ("claude", "board"):
+                    with self.assertRaises(self.g.Refused) as e:
+                        self.g.patch(p, "loosen", who=who)
+                    self.assertIn("Settings", str(e.exception))
+                with self.assertRaises(self.g.Refused):
+                    self.g.drafted(p)
+                self.assertEqual(self.rules(), before)
+
+    def test_adding_and_narrowing_go_through(self):
+        self.g.patch({"text_to": {"mail": {"agents": ["claude"]}}}, "a new rule")
+        self.g.patch({"text_to": {"slack": {"agents": ["codex"]}}}, "narrower")
+        self.g.patch({"text_to": {"slack": {"claude_org": ""}}}, "an organization asked for")
+        self.assertEqual(self.rules()["slack"], {"agents": ["codex"], "claude_org": ""})
+        self.assertEqual(self.rules()["teams"]["claude_org"], self.ORG)
+
+    def test_undo_cannot_loosen_but_settings_can(self):
+        self.g.patch({"text_to": {"mail": {"agents": ["claude"]}}}, "a new rule")
+        with self.assertRaises(self.g.Refused):
+            self.g.undo()  # taking the rule back is loosening: the user does it in Settings
+        with self.assertRaises(self.g.Refused):
+            self.g.rollback(self.g.history(1)[0]["id"])
+        self.assertIn("mail", self.rules())
+        cfg = config.user_config()
+        cfg["text_to"] = {}
+        self.g.save(cfg, "settings", "the user lifts the rules")
+        self.assertEqual(self.rules(), {})
