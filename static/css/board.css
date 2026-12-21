@@ -1032,13 +1032,12 @@ main.cols { padding-bottom: 8px; }
 .rs-row { position: relative; padding: 1px 6px; border-radius: 5px; cursor: pointer; min-width: 0; }
 .rs-row:hover, .rs-row.on, .rs-row:focus-visible { background: var(--chip); }
 .rs-row:focus-visible, .tr-row:focus-visible { outline: 2px solid var(--primary); outline-offset: -2px; }  /* #88 */
-.rs-l1 { display: flex; gap: 6px; align-items: baseline; font-size: 12.5px; line-height: 20px; min-width: 0; }
+.rs-l1 { display: flex; gap: 6px; align-items: baseline; font-size: var(--pane-title); line-height: 20px; min-width: 0; }
 .rs-dot { position: absolute; left: -13px; top: 7px; width: 7px; height: 7px; border-radius: 50%; background: var(--k); }
 .rs-l1 .ib-ic { color: var(--k); }
 .rs-l1 .pk-key { flex: 0 1 auto; max-width: 42%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .rs-title { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: inherit; text-decoration: none; }
 a.rs-title:hover { text-decoration: underline; }
-.rs-row.fresh .rs-title { font-weight: 700; }
 .rs-ses { flex: none; align-self: center; width: 8px; height: 8px; border-radius: 2px; }  /* a live session works on it: its color */
 .rs-row.faded { opacity: .45; } .rs-row.faded .rs-dot { background: var(--bg); box-shadow: inset 0 0 0 1.5px var(--k); }
 /* a row's menu (RAD-11g): as a card's menu */
@@ -1136,13 +1135,19 @@ a.rs-title:hover { text-decoration: underline; }
 .tr-row + .tr-row { border-top: 1px solid var(--line); }
 .tr-row:hover { background: color-mix(in srgb, var(--me) 9%, transparent); }
 .tr-row .dot { align-self: center; }
-/* Reading order shared by the board, Your turn and Recaps. */
-.board-goal, .tr-n, .rc-name { font-size: 14px; font-weight: 600; }
+/* PANE-2: shared reading hierarchy for collapsed rows in every panel. */
+:root { --pane-title: 14px; --pane-detail: 13px; --pane-meta: 12px; }
+.board-identity strong, .board-goal, .tr-n, .rc-name, .archive-result > strong, .rs-l1 .pk-key, .rs-row.fresh .rs-title {
+  font-size: var(--pane-title); font-weight: 600;
+}
 .tr-n, .rc-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.tr-t, .rc-age, .tr-q, .rc-more .rc-l { color: var(--muted); font-size: 13px; font-weight: 400; }
-.tr-t, .rc-age { font-size: 12px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.board-detail, .tr-q, .tr-empty, .rc-more .rc-l, .archive-result > .archive-excerpt {
+  color: var(--muted); font-size: var(--pane-detail); font-weight: 400;
+}
+.board-context, .board-row .state, .tr-t, .rc-age, .rs-l1 .ib-age, .archive-result > span {
+  color: var(--muted); font-size: var(--pane-meta); font-weight: 400; font-variant-numeric: tabular-nums; white-space: nowrap;
+}
 .tr-q { grid-column: 2 / 4; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.tr-empty { color: var(--muted); font-size: 13px; }
 .tr-obj .tr-q { color: var(--me); }  /* what of the card waits: the card's own words for it */
 /* PANE-5: a pane moves by its title */
 @media (min-width: 1001px) { .pane-grip { cursor: grab; } }
@@ -1177,10 +1182,11 @@ main [data-panel][hidden] { display: none !important; }
 #archiveQuery { margin: 8px; min-width: 0; }
 #archiveRows { flex: 1; overflow-y: auto; overscroll-behavior: contain; }
 
+:root button.archive-result { font-family: inherit; letter-spacing: normal; text-transform: none; }
 #archiveRows .archive-result { display: block; width: 100%; min-width: 0; text-align: left; background: transparent; box-shadow: none; border: 0; border-top: 1px solid var(--line); border-radius: 0; padding: 9px 10px; }
 #archiveRows .archive-result:hover { background: var(--chip); }
 .archive-result > * { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-.archive-result > span, #archiveStatus, #archivePager { font-size: 12px; color: var(--muted); }
+#archiveStatus, #archivePager { font-size: var(--pane-meta); color: var(--muted); }
 #archiveStatus:not(:empty), #archivePager:not(:empty) { text-align: center; padding: 6px; }
 #archivePager button { margin: 0 6px; }
 @media (max-width: 1000px) {
@@ -1780,11 +1786,11 @@ dialog button:disabled, dialog button:disabled:hover { opacity: .5; cursor: defa
 
 /* CARD-37: one quiet pair of lines per session, in tab order. */
 :root[data-view="board"] #lSess { --card-h: auto; grid-template-columns: minmax(0, 1fr); gap: 0; }
-:root[data-list="s"] .card.v-board { zoom: .88; }
-:root[data-list="l"] .card.v-board { zoom: 1.15; }
+:root[data-list="s"] .card.v-board { --board-pad: 3px; }
+:root[data-list="l"] .card.v-board { --board-pad: 10px; }
 /* CARD-39: the folded rows share one surface. Keep controls and the front marker inside each row. */
 #lSess > .card.v-board {
-  padding: 6px 30px 6px 10px; border: 0 solid var(--line); border-left-width: 3px; border-bottom-width: 1px;
+  padding: var(--board-pad, 6px) 30px var(--board-pad, 6px) 10px; border: 0 solid var(--line); border-left-width: 3px; border-bottom-width: 1px;
   border-radius: 0; box-shadow: none; clip-path: none; background: var(--card); animation: none;
 }
 #lSess > .card.v-board:first-child { border-top-left-radius: 8px; border-top-right-radius: 8px; }
@@ -1813,7 +1819,7 @@ dialog button:disabled, dialog button:disabled:hover { opacity: .5; cursor: defa
 .board-status { grid-column: 4; grid-row: 1 / 3; }
 #lSess .v-board .board-row .state {
   grid-column: 5; grid-row: 1 / 3; background: transparent; padding: 0; border: 0; transform: none;
-  text-shadow: none; color: var(--muted); font-weight: 400;
+  text-shadow: none; color: var(--muted); font-weight: 400; font-family: inherit; letter-spacing: normal;
 }
 @container (max-width: 720px) {
   .board-row { grid-template-columns: 14px clamp(94px, 22%, 130px) minmax(0, 1fr) min(25%, 132px); }
@@ -1829,9 +1835,9 @@ dialog button:disabled, dialog button:disabled:hover { opacity: .5; cursor: defa
   .board-status, #lSess .v-board .board-row .state { grid-column: 3; }
 }
 .board-row > :not(.tog), .board-identity > * { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; min-width: 0; }
-.board-context, .board-detail, .board-row .state, .find-row > div, #dFind small, .find-foot { font-size: 12px; color: var(--muted); font-weight: 400; }
+.find-row > div, #dFind small, .find-foot { font-size: 12px; color: var(--muted); font-weight: 400; }
 .board-status, .board-row .state { text-align: right; font-variant-numeric: tabular-nums; max-width: none; margin: 0; }
-.board-status { font-size: 12px; font-weight: 600; }
+.board-status { font-size: var(--pane-meta); font-weight: 600; }
 .lane-me .board-status { color: var(--me); }
 .lane-busy .board-status { color: var(--busy); }
 .lane-done .board-status { color: var(--muted); }
