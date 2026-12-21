@@ -8,7 +8,7 @@ settings window or from Claude, is kept in the history with who made it and why,
 import copy, hashlib, json, os, re, threading, time
 from urllib.parse import urlsplit
 
-from . import config as cfgmod
+from . import config as cfgmod, textrules
 
 MASK = "***"
 SECRET_KEY = re.compile(r"(^|_)(password|pass|token|secret|api_?key)$", re.I)
@@ -422,6 +422,10 @@ def _save(cfg, who, why, base):
     old = cfgmod.user_config()
     if base and base != version(old):
         raise Conflict("the config changed since it was read; read it again")
+    loose = textrules.loosened(old.get("text_to"), cfg.get("text_to")) if who != "settings" else []
+    if loose:  # SRC-12, #411: only the user, in Settings, makes a source's text go further than its rule says
+        raise Refused("only the user may loosen where a source's text goes (text_to: " + ", ".join(loose)
+                      + "): they do it in Settings → Sources; adding or narrowing a rule is fine")
     if cfg == old:
         return {"version": version(old), "changes": [], "id": None}
     if not _hist_files() and old:  # the first change: keep what was there before
@@ -453,6 +457,9 @@ def drafted(p, who="claude"):
         if k in p and p[k] is None:
             new[k] = None
     new = convert(new)
+    loose = textrules.loosened(old.get("text_to"), new.get("text_to")) if who != "settings" else []
+    if loose:  # #411: refused as the patch would be
+        raise Refused("only the user may loosen where a source's text goes (text_to: " + ", ".join(loose) + "): in Settings")
     before = {(x["path"], x["problem"]) for x in validate(old)}
     return {**copy.deepcopy(cfgmod.DEFAULTS), **new}, [x for x in validate(new) if (x["path"], x["problem"]) not in before]
 

@@ -620,6 +620,10 @@ TEAMS-7. Teams text goes only where Teams' rule says (SRC-12, `text_to.teams`), 
          account or none that can be read, nothing is asked of Microsoft (no sign-in page, no listener, no call, a
          token already in memory is dropped, one that comes back from a sign-in begun before is not kept), and Settings
          and Check say why. Sign out always works. No rule, or one without `claude_org`: no limit (SRC-12).
+         Only the user loosens a rule, in Settings (#411): a change from Claude (mcconfig, the config tools), the board
+         or an undo that would drop a rule, allow an agent it did not, or drop or change its organization is refused and
+         says to do it in Settings; adding a rule or narrowing one goes through. (A hand edit of the config file is the
+         user's, kept in the history, CFG-12.)
 
 ## Conversations: what waits for me
 
