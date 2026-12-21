@@ -769,7 +769,7 @@ try {
     } finally { api = keep; row.remove(); closeChipMenu(); } })()`, "fix from the row");
   if (fix !== "true|/api/fix/candidates:gh:o/r#5,/api/fix/apply,/api/cc/undo:h9|true")
     errors.push("fix from the row (CFG-26): " + fix);
-  // REC-8: the recap of the terminal's current tab is framed as its card; the terminal in front: the others fade;
+  // REC-8: the recap of the terminal's current tab is framed as its card; the other rows stay fully readable;
   // not in front: a lighter frame, nothing fades; no session in that tab: nothing marked
   const rcFront = await ev(`(() => {
     const f0 = FRONT, now = Date.now() / 1000, live = [{entry: {id: "a1"}, name: "A", tty: "/dev/ttys001"}, {entry: {id: "b2"}, name: "B", tty: "/dev/ttys002"}];
@@ -780,7 +780,7 @@ try {
       FRONT = f; renderRecaps(items, live); out.push(state()); }
     FRONT = f0; renderRecaps([], []);
     return out.join("|"); })()`, "recaps follow the front tab");
-  if (rcFront !== ":0.75,front:1|:1,front bg:1|:1,:1") errors.push("recaps follow the front tab (REC-8): " + rcFront);
+  if (rcFront !== ":1,front:1|:1,front bg:1|:1,:1") errors.push("recaps follow the front tab (REC-8): " + rcFront);
   // REC-5: a card shows its session's recap on top, Claude's words under it (CARD-34); waiting for my answer: the whole recap above the question; no recap: as before
   const rcard = await ev(`(() => {
     const v0 = VIEW, r0 = RECAPS, base = {tty: "/dev/ttys9", tree: {roots: [], groups: {owned: [], mention: [], hidden: []}}, status_since: Date.now() / 1000};
@@ -933,10 +933,39 @@ try {
         !c.textContent.includes("Private details"), c.textContent.includes("Codex"), wait.textContent.includes("Claude"),
         status.textContent === t("act_test"), goal.getBoundingClientRect().right <= status.getBoundingClientRect().left,
         wait.textContent.includes(t("act_question")), !!c.querySelector("[data-since]")];
-      // CARD-38: evidence replaces the identity only when present and distinct.
-      const detail = focus_detail => liveCard({...session, lane:"done", label:{code:"ready"}, focus_detail}).querySelector(".board-identity");
+      // CARD-38, CARD-41: changing evidence never replaces the identity.
+      const detail = focus_detail => liveCard({...session, lane:"done", label:{code:"ready"}, focus_detail});
       const reply = detail("Tests failed <b>again</b>");
-      ok.push(reply.textContent === "Tests failed <b>again</b>", !reply.querySelector("b"), detail(session.focus).textContent.includes("Session A"));
+      ok.push(reply.querySelector(".board-detail").textContent === "Tests failed <b>again</b>", !reply.querySelector("b"),
+        !detail(session.focus).querySelector(".board-detail"), reply.querySelector(".board-identity").textContent.includes("Session A"));
+      const cfg = CFG, front = FRONT;
+      try {
+        CFG = {...cfg, key_routes:{ABC:"https://issues.example.org"}};
+        FRONT = {tty:"t", front:true};
+        const linked = {...session, linked:["ABC-1"], focus:"ABC-1: Repair imports", tty:"t", links:{repo:"sample"}};
+        const active = liveCard(linked), peer = liveCard({...linked, tty:"u", agent:"claude", lane:"me", label:{code:"question"}, focus:"Run tests"});
+        box.replaceChildren(active, peer);
+        const link = active.querySelector(".board-identity a");
+        ok.push(active.classList.contains("front"), getComputedStyle(peer).opacity === "1", getComputedStyle(peer).filter === "none",
+          link.href === "https://issues.example.org/browse/ABC-1", peer.querySelector(".board-identity a").textContent === "ABC-1",
+          active.querySelector(".board-goal").textContent === "Repair imports", peer.querySelector(".board-goal").textContent === "Run tests");
+        const project = liveCard({...session, links:{repo:"sample"}, tree:{roots:[{kind:"pr",ref:"https://github.com/acme/sample/pull/42"}]}});
+        ok.push(project.querySelector(".board-identity strong").textContent === "sample",
+          project.querySelector(".board-context a").textContent === "#42");
+        const owned = liveCard({...session, tree:{roots:[{kind:"task",ref:"ABC-2",children:[{kind:"branch"}]}],
+          groups:{mention:[{kind:"task",ref:"ABC-9"}]}}});
+        const mention = liveCard({...session, links:{repo:"app"}, focus:"app-server tests",
+          tree:{roots:[], groups:{mention:[{kind:"task",ref:"ABC-9"}]}}});
+        ok.push(owned.querySelector(".board-identity a").textContent === "ABC-2",
+          mention.querySelector(".board-identity strong").textContent === "app",
+          mention.querySelector(".board-goal").textContent === "app-server tests");
+        for (const width of [280, 420, 540, 720, 900]) {
+          active.style.width = width + "px";
+          const a = active.querySelector(".board-identity").getBoundingClientRect(), g = active.querySelector(".board-goal").getBoundingClientRect();
+          ok.push(active.offsetHeight === 50, a.right <= g.left || a.bottom <= g.top,
+            g.right <= active.querySelector(".board-status").getBoundingClientRect().left, g.width > 40);
+        }
+      } finally { CFG = cfg; FRONT = front; }
       zoomView(1); ok.push(LIST_SIZE === "l");
       OPEN.add("board-test"); ok.push(!!liveCard(session).querySelector(".top"));
       return ok.map((v, i) => v ? "" : i + ",").join("");
@@ -969,7 +998,18 @@ try {
         check(cards.every((r,i) => Math.abs(r.getBoundingClientRect().top - a.top - i*50) < 1), "alignment " + n);
         if (n === 14) check(cards.at(-1).getBoundingClientRect().bottom <= innerHeight, "14 rows");
       }
-      check(rows()[1].querySelector(".board-identity").textContent === "Codex", "duplicate name");
+      check(!rows()[1].querySelector(".board-goal").textContent && rows()[1].querySelector(".board-context").textContent === "Codex", "duplicate name");
+      setBoardPin("load-1", "Pinned <b>topic</b>");
+      const pinned = () => rows()[1].querySelector(".board-identity strong").textContent;
+      check(pinned() === "Pinned <b>topic</b>" && !rows()[1].querySelector("b"), "pin as text");
+      const query = $("q").value;
+      $("q").value = "Pinned"; draw(40);
+      check(rows().length === 1 && ids() === "load-1", "find pinned name");
+      $("q").value = query;
+      sessions[1].focus = "Changed goal"; draw(40);
+      check(pinned() === "Pinned <b>topic</b>" && rows()[1].querySelector(".board-goal").textContent === "Changed goal", "stable pin");
+      setBoardPin("load-1", "");
+      check(pinned() === "Session 1", "unpin");
       const original = ids();
       for (const th of THEMES) {
         applyTheme(th);

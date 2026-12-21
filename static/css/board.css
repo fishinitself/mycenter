@@ -310,9 +310,7 @@ h2.sec:hover { color: var(--fg); }
 .card { position: relative; background: var(--card); box-shadow: var(--shadow); border: 1px solid var(--line); border-left: 5px solid var(--line); border-radius: 8px; padding: 10px 12px; display: flex; flex-direction: column; gap: 6px; min-width: 0; overflow: hidden; }
 .card.open { grid-column: 1 / -1; }
 .card.front::after { content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; }  /* the stylized themes draw on it */
-/* the tab that is current in the terminal, in every theme: a thick frame around the card (a bit thinner and lighter while
-   the terminal is not in front: it is still the tab you go back to; dashed is for setup sessions), and while the terminal
-   is in front the other cards fade (back to normal under the mouse) */
+/* CARD-20: mark the current tab with a lighter frame in the background. Other rows keep their contrast. */
 .card.front { outline: 4px solid var(--busy); outline-offset: 2px; }
 /* the current tab's card is off screen: a pointer at that edge, over the sessions */
 .front-ptr { position: fixed; left: 50%; transform: translateX(-50%); z-index: 20; max-width: min(520px, calc(100vw - 32px)); overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
@@ -324,8 +322,6 @@ h2.sec:hover { color: var(--fg); }
 
 :root:not([data-theme="poster"]):not([data-theme="cyber"]):not([data-theme="arena"]):not([data-theme="comic"]) .card.front:not(.bg) {
   box-shadow: 0 0 18px color-mix(in srgb, var(--busy) 45%, transparent); }
-#lSess > .card { transition: opacity .2s, filter .2s; }
-#lSess:has(> .card.front:not(.bg)) > .card:not(.front):not(:hover) { opacity: .5; filter: saturate(.6); }
 
 :root[data-theme="cyber"] .card.front { border-top-color: var(--busy); border-right-color: var(--busy); border-bottom-color: var(--busy); box-shadow: 0 0 18px rgba(0, 229, 255, .45), inset 0 0 12px rgba(0, 229, 255, .12); }
 
@@ -1228,7 +1224,6 @@ main [data-panel][hidden] { display: none !important; }
 .rc-more .rc-ask::before { background: var(--me); }
 .rc-item.front { box-shadow: inset 3px 0 var(--busy); }
 .rc-item.front.bg { box-shadow: inset 2px 0 color-mix(in srgb, var(--busy) 70%, transparent); }
-#lRecaps:has(> .rc-item.front:not(.bg)) > .rc-item:not(.front, .rc-peer, :hover, :focus-within) { opacity: .75; }
 .rc-top { display: flex; gap: 6px; align-items: baseline; }
 .rc-name { flex: 1; }
 .rc-top .chev { position: absolute; top: 11px; left: 10px; color: var(--muted); }
@@ -1801,28 +1796,45 @@ dialog button:disabled, dialog button:disabled:hover { opacity: .5; cursor: defa
 #lSess > .card.v-board.front::after { display: none; }
 #lSess > .card.v-board .card-dots { top: 50%; transform: translateY(-50%); right: 3px; padding: 0 4px 3px; height: 24px; }
 .board-row {
-  display: grid; align-items: center; grid-template-columns: 14px minmax(0, 1fr) 148px 86px;
+  display: grid; align-items: center; grid-template-columns: 14px clamp(112px, 18%, 158px) minmax(0, 1fr) 148px 86px;
   grid-template-rows: 18px 17px; gap: 2px 9px;
 }
 .board-row .tog { grid-row: 1 / 3; }
-.board-goal, .board-identity { grid-column: 2; }
-.board-status { grid-column: 3; grid-row: 1 / 3; }
+.board-identity {
+  grid-column: 2; grid-row: 1 / 3; display: grid; grid-template-rows: 18px 17px; gap: 2px;
+  align-items: center; padding-right: 9px; border-right: 1px solid var(--line);
+}
+.board-identity a { color: inherit; text-decoration: none; }
+.board-identity a:hover, .board-identity a:focus-visible { text-decoration: underline; }
+.board-goal, .board-detail { grid-column: 3; padding-left: 5px; }
+.board-goal { grid-row: 1 / 3; }
+.board-row:has(.board-detail) .board-goal { grid-row: 1; }
+.board-detail { grid-row: 2; }
+.board-status { grid-column: 4; grid-row: 1 / 3; }
 #lSess .v-board .board-row .state {
-  grid-column: 4; grid-row: 1 / 3; background: transparent; padding: 0; border: 0; transform: none;
+  grid-column: 5; grid-row: 1 / 3; background: transparent; padding: 0; border: 0; transform: none;
   text-shadow: none; color: var(--muted); font-weight: 400;
 }
-@container (max-width: 540px) {
-  .board-row { grid-template-columns: 14px minmax(0, 1fr) min(46%, 148px); }
+@container (max-width: 720px) {
+  .board-row { grid-template-columns: 14px clamp(94px, 22%, 130px) minmax(0, 1fr) min(25%, 132px); }
   .board-status { grid-row: 1; }
-  #lSess .v-board .board-row .state { grid-column: 3; grid-row: 2; }
+  #lSess .v-board .board-row .state { grid-column: 4; grid-row: 2; }
 }
-.board-row > :not(.tog) { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; min-width: 0; }
-.board-identity, .board-row .state, .find-row > div, #dFind small, .find-foot { font-size: 12px; color: var(--muted); font-weight: 400; }
+@container (max-width: 430px) {
+  .board-row { grid-template-columns: 14px minmax(0, 1fr) min(34%, 120px); gap: 2px 5px; }
+  .board-identity { grid-row: 1; grid-template: 18px / minmax(0, 1fr) auto; border: 0; padding: 0; gap: 5px; }
+  .board-context { max-width: 70px; }
+  .board-row .board-goal, .board-row:has(.board-detail) .board-goal { grid-area: 2 / 2; padding: 0; }
+  .board-detail { display: none; }
+  .board-status, #lSess .v-board .board-row .state { grid-column: 3; }
+}
+.board-row > :not(.tog), .board-identity > * { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; min-width: 0; }
+.board-context, .board-detail, .board-row .state, .find-row > div, #dFind small, .find-foot { font-size: 12px; color: var(--muted); font-weight: 400; }
 .board-status, .board-row .state { text-align: right; font-variant-numeric: tabular-nums; max-width: none; margin: 0; }
 .board-status { font-size: 12px; font-weight: 600; }
 .lane-me .board-status { color: var(--me); }
 .lane-busy .board-status { color: var(--busy); }
-.lane-done .board-status, .lane-done .board-goal { color: var(--muted); }
+.lane-done .board-status { color: var(--muted); }
 
 /* CARD-40: local lane filters. Narrow columns group the counters in a menu. */
 /* PANE-2: a theme's button borders must not enlarge the shared 32px title row. */
