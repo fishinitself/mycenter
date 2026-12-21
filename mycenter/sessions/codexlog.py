@@ -4,7 +4,7 @@ the head once (where it started, the first words), then only the new bytes; a lo
 import json, os, re, subprocess, sys, threading, time
 from datetime import datetime
 
-from . import core, focus
+from . import core, focus, marks
 
 HEAD = 64 * 1024        # the start: the thread's meta and its first words
 # CX-22 (#301): the kinds of Codex's records ("<type>/<payload's type>"), as recorded in tests/recorded/codex/: the
@@ -181,10 +181,14 @@ class Log:
                 if head_only:
                     return
                 e.record_prompt(text, ts)
+                marks.drop(e.marks)
                 e._add_keys(text, rx)
                 e._turn("you", text, ts)
             elif role == "assistant" and not head_only:
                 text = _text(pl.get("content"), "output_text")
+                raw = "\n".join(c.get("text") or "" for c in pl.get("content") or [] if isinstance(c, dict) and c.get("type") == "output_text").strip()
+                if raw and pl.get("phase") != "commentary":  # TURN-14: a final answer, as written (no entity decoded)
+                    marks.answer(e.marks, raw, ts)
                 if text:
                     e.visible_reply = True
                     e.last_text, e.last_text_ts = text, ts
@@ -196,17 +200,21 @@ class Log:
             e.visible_reply = False
             s["calls"][pl.get("call_id")] = (pl.get("name"), focus.codex_activity(pl))
             e.pending_tool = pl.get("name")
+            marks.drop(e.marks)
         elif kind == "response_item" and sub in ("custom_tool_call_output", "function_call_output"):
             s["calls"].pop(pl.get("call_id"), None)
             e.pending_tool = next(reversed(s["calls"].values()), (None, None))[0]
         elif kind == "event_msg" and sub == "task_started":
             e.visible_reply = False
+            marks.drop(e.marks)
             s["in_turn"] = True
         elif kind == "event_msg" and sub in ("task_complete", "turn_aborted"):
             s["in_turn"], s["calls"], e.pending_tool = False, {}, None
             if sub == "turn_aborted":
                 e.visible_reply = False
+                marks.drop(e.marks)
             elif pl.get("last_agent_message"):
+                marks.answer(e.marks, pl["last_agent_message"], ts)  # the turn's final answer (TURN-14)
                 e.visible_reply = True
                 e.last_text, e.last_text_ts = pl["last_agent_message"], ts
         if ts:
