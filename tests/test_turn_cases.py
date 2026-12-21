@@ -104,6 +104,31 @@ def eligible(st, p):
     return bool(p["needs_me"]) and f"{p['key']}@{rel(p['updated'])}" not in (u.get("seen") or []) and not put_off
 
 
+def turn_mark(events):
+    """TURN-12, TURN-14, TURN-15 as the targets read them: the 👉 paragraph of the current turn's final answer, or of the
+    repair the Stop hook asked for, in a session the instruction reached before it; None otherwise. A prompt, a tool
+    call, an interruption or a message the board queued ends the candidate; nothing earlier is looked at."""
+    instructed, cand, repair = False, None, False
+    for ev in events:
+        if "instructed" in ev:
+            instructed = True
+        elif "say" in ev:
+            cand, repair = (ev["say"] if instructed else None), False  # a repair's answer gives the words
+        elif "stop_hook" in ev:
+            repair = ev["stop_hook"].startswith(REPAIR_PREFIX) and cand is not None
+            if not repair:
+                cand = None  # a queued message: a new turn
+        elif any(k in ev for k in ("user", "tool", "call", "interrupt")):
+            cand, repair = None, False
+    if not cand:
+        return None
+    last = cand.replace("\r\n", "\n").strip().split("\n\n")[-1]
+    return last[2:] if last.startswith("👉 ") and last[2:].strip() else None
+
+
+REPAIR_PREFIX = "MY CENTER mark:"  # TURN-15
+
+
 CLAUDE = {
     "user": lambda ev: {"type": "user", "message": {"role": "user", "content": ev["user"]}},
     "interrupt": lambda ev: {"type": "user", "message": {"role": "user", "content": [{"type": "text", "text": "[Request interrupted by user]"}]}},
@@ -312,11 +337,10 @@ class Turn(unittest.TestCase):
                     self.assertEqual([t[f] for f in ("primary", "action", "since", "words", "text")], [None] * 5)
                 if t["lane"] == "me" and t["primary"] in ("question", "permission"):
                     self.assertTrue(t["words"], "the source of the row's words")
-                if t["words"] == "mark":  # TURN-11, TURN-17: the words are the 👉 paragraph's, of an instructed session
-                    said = [ev["say"] for ev in st["events"] if "say" in ev]
-                    marked = [x.split("\n\n")[-1] for x in said if x.split("\n\n")[-1].startswith("👉 ")]
-                    self.assertTrue(any("instructed" in ev for ev in st["events"]), "a mark counts only where the instruction reached")
-                    self.assertTrue(any(t["text"] in m for m in marked), "the words are a marked paragraph's")
+                if t["words"] == "mark":  # TURN-11, TURN-17: the words are the 👉 paragraph of this turn's answer, instructed before it
+                    marked = turn_mark(st["events"])
+                    self.assertTrue(marked, "a mark counts only in this turn's final answer (or its repair), after the instruction")
+                    self.assertIn(t["text"], marked, "the words are the marked paragraph's")
                 prs = {p["key"]: p for p in prs_of(st)}
                 if t["primary"] == "pr" and t["text"] is not None:
                     self.assertIn("#" + t["action"].rsplit("#", 1)[1].split("@")[0], t["text"], "the row names the object")

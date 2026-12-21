@@ -77,6 +77,9 @@
   "indep:hold-recap-user:primary",
   "indep:hold-recap-user:radar:acme/app#5",
   "indep:hold-recap-user:since",
+  "indep:mark-exempt-json:lane",
+  "indep:mark-exempt-json:primary",
+  "indep:mark-exempt-json:since",
   "indep:pr-ci-failed:action",
   "indep:pr-ci-failed:lane",
   "indep:pr-ci-failed:primary",
@@ -3134,7 +3137,7 @@
       },
       {
        "t": -300,
-       "say": "{\"region\": \"eu-west-1\", \"note\": \"Retry?\"}"
+       "say": "{\"region\": \"eu-west-1\", \"note\": \"Retry? Ask again.\"}"
       }
      ],
      "registry": {
