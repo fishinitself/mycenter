@@ -44,7 +44,7 @@ Nothing leaves the machine except the board's own calls to the user's sources: J
 
 The modules sit in six packages, by what they are for, and the `board` package above them. The rules that keep them so, each with the test that guards it, are in `CLAUDE.md`, "How the code is organized".
 
-- `settings/`: the config, the one way Claude changes it (`confgate.py`), the server's texts (`i18n.py`).
+- `settings/`: the config, the one way Claude changes it (`confgate.py`), the server's texts (`i18n.py`), the rules of where a source's text goes and the Claude account they are checked against (`textrules.py`, SRC-12, TEAMS-7).
 - `services/`: one connection per service kind (`connections.py`); the only code that calls a service.
 - `sources/`: what comes in (issues, PRs, mail, the calendar, Slack, Linear, lists, the task picker), each a feed.
 - `rules/`: decisions made once for every source: whose turn it is (`turn.py`), where attention goes, patterns.

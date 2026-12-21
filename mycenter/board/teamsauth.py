@@ -20,6 +20,7 @@ def start(conf):
         if not (conf.get(k) or "").strip():
             raise ValueError(f"no {k}")
     t = connections.teams
+    t.gate()  # TEAMS-7: off, no listener and no sign-in page
     name, state = t.store(conf), secrets.token_urlsafe(24)
     verifier, challenge = t.pkce()
     done = threading.Event()
@@ -86,11 +87,14 @@ def _set(name, state, error=""):
         f.update(state=state, error=error, at=time.time())
 
 
-def status(conf):
-    """{"state": "none" | "waiting" | "done" | "failed", "error", "signed_in"}."""
+def status(conf, lang="en"):
+    """{"state": "none" | "waiting" | "done" | "failed", "error", "signed_in"}; off (TEAMS-7), the error says why, and
+    Sign out still works."""
     t = connections.teams
     f = _flows.get(t.store(conf)) or {}
-    return {"state": f.get("state") or "none", "error": f.get("error") or "", "signed_in": t.signed_in(conf)}
+    off = t.off()
+    err = off.render(lang) if off else f.get("error") or ""  # off is the truth of now, over an older failure
+    return {"state": f.get("state") or "none", "error": err, "signed_in": t.signed_in(conf)}
 
 
 def sign_out(conf):

@@ -157,3 +157,124 @@ class Keychain(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+ORG, OTHER = "00000000-0000-4000-8000-0000000000c1", "00000000-0000-4000-8000-0000000000c2"
+
+
+class Gate(Flow):
+    """TEAMS-7 strictly (#409): while Teams' rule names a Claude organization, the whole source works only under it.
+    Claude Code's account is a config folder of the test's own: the real one on this computer never decides."""
+    def setUp(self):
+        super().setUp()
+        import os, tempfile
+        from mycenter.settings import textrules
+        self.d = tempfile.mkdtemp()
+        self.rule = {"teams": {"agents": ["claude"], "claude_org": ORG}}
+        textrules._acct.update(key=None, val=None)
+        env = mock.patch.dict(os.environ, {"CLAUDE_CONFIG_DIR": self.d})
+        env.start()
+        for k in ("ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN"):
+            os.environ.pop(k, None)
+        base = {k: v for k, v in config.get().items() if k != "text_to"}
+        self.p += [env, mock.patch.object(config, "get", lambda: {**base, "text_to": self.rule})]
+        self.p[-1].start()
+        self.calls, self.n = [], 0
+        self.signed(ORG)
+
+    def signed(self, org):
+        import os
+        path = os.path.join(self.d, ".claude.json")
+        with open(path, "w") as f:
+            json.dump({"oauthAccount": {"organizationUuid": org}} if org else {}, f)
+        self.n += 1  # a new sign-in: a new time, as Claude Code writes it
+        os.utime(path, (time.time() + self.n, time.time() + self.n))
+
+    def net(self, req, timeout=30):
+        self.calls.append(req.full_url)
+        return answer({"displayName": "Pat Doe", **TOKEN})
+
+    def offs(self):
+        """Every way Teams can be off, with the code said."""
+        yield "so_org", lambda: self.signed(OTHER)
+        yield "so_account", lambda: self.signed(None)
+        yield "so_noorg", lambda: self.rule["teams"].update(claude_org="")
+
+    def reset(self):
+        self.rule = {"teams": {"agents": ["claude"], "claude_org": ORG}}
+        self.signed(ORG)
+
+    def test_on_under_its_organization(self):
+        self.kept[self.t.store(CONF)] = "rt-1"
+        with mock.patch.object(connections.urllib.request, "urlopen", self.net):
+            self.assertEqual(self.t.test(CONF), {"ok": True, "detail": "Teams: Pat Doe"})
+            self.assertIn("url", configure.teams_auth("signin", dict(CONF)))
+        self.assertEqual(configure.teams_auth("status", dict(CONF))["error"], "")
+        configure.teams_auth("signout", dict(CONF))
+
+    def test_no_rule_no_limit(self):
+        self.rule = {}
+        self.signed(OTHER)
+        self.kept[self.t.store(CONF)] = "rt-1"
+        with mock.patch.object(connections.urllib.request, "urlopen", self.net):
+            self.assertTrue(self.t.test(CONF)["ok"])
+        self.rule = {"teams": {"agents": ["claude"]}}
+        self.t._access.clear()
+        with mock.patch.object(connections.urllib.request, "urlopen", self.net):
+            self.assertTrue(self.t.test(CONF)["ok"], "a rule without claude_org keeps only the text (SRC-12)")
+
+    def test_off_nothing_is_asked_of_microsoft(self):
+        from mycenter.board import teamsauth
+        from mycenter.settings import i18n
+        for code, make_off in self.offs():
+            with self.subTest(code):
+                self.reset()
+                self.kept[self.t.store(CONF)] = "rt-1"
+                self.t._access[self.t.store(CONF)] = ("at-1", time.time() + 600)  # a token from before the switch
+                make_off()
+                with mock.patch.object(connections.urllib.request, "urlopen", self.net), \
+                        mock.patch.object(teamsauth.http.server, "HTTPServer", side_effect=AssertionError("a listener")):
+                    r = self.t.test(CONF)
+                    self.assertFalse(r["ok"])
+                    self.assertEqual(r["detail"], i18n.text(code, "en", src="Teams"))
+                    with self.assertRaises(i18n.UserError) as e:
+                        self.t.access(CONF)
+                    self.assertEqual(e.exception.code, code)
+                    with self.assertRaises(i18n.UserError):
+                        configure.teams_auth("signin", dict(CONF))
+                    with self.assertRaises(i18n.UserError):
+                        self.t.redeem(CONF, "code", "http://localhost:1", "v")
+                self.assertEqual(self.calls, [], "not one call to Microsoft")
+                self.assertEqual(self.t._access, {}, "the token from before is dropped")
+                st = configure.teams_auth("status", dict(CONF), "ru")
+                self.assertEqual(st["error"], i18n.text(code, "ru", src="Teams"))
+                self.assertTrue(st["signed_in"], "Sign out is still offered")
+                self.assertEqual(configure.teams_auth("signout", dict(CONF)), {"ok": True})
+                self.assertNotIn(self.t.store(CONF), self.kept, "Sign out always works")
+                self.assertEqual(self.t.test(CONF)["detail"], i18n.text(code, "en", src="Teams"),
+                                 "not signed in, Check says why Teams is off, not 'press Sign in'")
+
+    def test_a_sign_in_that_ends_under_another_account_is_not_kept(self):
+        self.signed(ORG)
+        self.signed(OTHER)
+        with mock.patch.object(connections.urllib.request, "urlopen", self.net):
+            with self.assertRaises(Exception):
+                self.t.redeem(CONF, "code", "http://localhost:1", "v")
+        self.assertEqual(self.calls, [])
+        self.assertNotIn(self.t.store(CONF), self.kept)
+
+    def test_the_account_is_read_fresh(self):
+        self.kept[self.t.store(CONF)] = "rt-1"
+        with mock.patch.object(connections.urllib.request, "urlopen", self.net):
+            self.assertTrue(self.t.test(CONF)["ok"])
+            self.signed(OTHER)
+            self.assertFalse(self.t.test(CONF)["ok"])
+            import os
+            self.signed(ORG)
+            with mock.patch.dict(os.environ, {"ANTHROPIC_API_KEY": "x"}):
+                self.assertEqual(self.t.test(CONF)["detail"], i18n_text("so_account"))
+
+
+def i18n_text(code):
+    from mycenter.settings import i18n
+    return i18n.text(code, "en", src="Teams")

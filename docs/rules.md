@@ -615,6 +615,11 @@ TEAMS-7. Teams text goes only where Teams' rule says (SRC-12, `text_to.teams`), 
          that allows Teams only with its own Claude account sets `{"agents": ["claude"], "claude_org": "<its id>"}`:
          then another account, or none that can be read (an API key, another config folder), keeps Teams text out of
          every model call, the board says so, and it never goes to Codex (CX-15). Setting up Teams offers this rule.
+         Strictly (#409): while that rule names an organization, the whole Teams source works only under it: the
+         sign-in, Check, every Microsoft Graph call and the token's refresh. With no organization set yet, another
+         account or none that can be read, nothing is asked of Microsoft (no sign-in page, no listener, no call, a
+         token already in memory is dropped, one that comes back from a sign-in begun before is not kept), and Settings
+         and Check say why. Sign out always works. No rule, or one without `claude_org`: no limit (SRC-12).
 
 ## Conversations: what waits for me
 
