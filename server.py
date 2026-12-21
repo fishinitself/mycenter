@@ -4,7 +4,7 @@ import json, os, re, secrets, signal, sys, threading, time, traceback, urllib.pa
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 # importing a source registers its feed (feed.register), and the order they register in is their order on the page
-from mycenter.sources import builds, linear, lists, slack  # noqa: F401
+from mycenter.sources import builds, linear, lists, slack, teams  # noqa: F401
 from mycenter import agents
 from mycenter.sessions import actions, handoff, ops
 from mycenter.board import asks, base, boot, history, login, update, checks, configure, mcptools, power, repos, sessionops, views, watch
