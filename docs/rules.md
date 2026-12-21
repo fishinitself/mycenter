@@ -1825,7 +1825,8 @@ PANE-11. **Search** (#325, #328). The header, / and Cmd/Ctrl+K open one window o
          Late answers must never overwrite a newer query. The window never changes the board filter (`?q=`, PANE-9).
          Menu choices and typed conversation filters become removable tags. Removing one keeps the query.
          Tasks, Radar and Recaps clear conversation filters. A closed session found offers what its agent can do with
-         it (AG-3): Resume for Codex as for Claude (#376). The footer lists keyboard shortcuts and, for a long
+         it (AG-3): Resume for Codex as for Claude (#376). A recap found is headed by its task, as in Recaps (REC-3),
+         with the session's name beside it, and opens with Go to for a live session, Resume for a closed one (#415). The footer lists keyboard shortcuts and, for a long
          Sessions or Archive list, its page (‹ 41–80 of 332 ›), not a band of buttons under the rows. Only the rows
          scroll; the footer is never cut (#353).
          Session board comes first and is the initial view when no view was saved. Keys 1–5 keep their meanings.

@@ -174,9 +174,13 @@ function findExtra(q, tasks) {
     add("radar", [o.key, o.url].join(" "), [o.key, o.title].filter(Boolean).join(" · "), o.sub,
       () => { $("dFind").close(); rsGo(o, $("openFind"), false); });
   }
-  for (const rc of LAST?.recaps || []) {
-    const title = rc.name || rc.task || t("session"), excerpt = [rc.task, rc.done, rc.next].filter(Boolean).join("\n");
-    add("recaps", title, title, excerpt, () => findPassage({scope: "recaps", title, excerpt}, q, null, 1), findDate(rc.at * 1000));
+  for (const rc of LAST?.recaps || []) {  // PANE-11, REC-3: headed by its task, as in Recaps; it opens its session
+    const s = (LAST?.live || []).find(x => x.entry.id === rc.sid), name = s?.name || rc.name || "";
+    const title = rc.task?.trim() || name || t("session"), excerpt = [rc.done, rc.next].filter(Boolean).join("\n");
+    const go = () => el("button", {text: t(s ? "goTo" : "resume"), title: name,
+      onclick: () => { $("dFind").close(); if (s) goTo(s); else openSession({sid: rc.sid, live: false, name: rc.name}); }});
+    add("recaps", [title, name].join(" "), title, excerpt, () => findPassage({scope: "recaps", title, excerpt}, q, go(), 1),
+      [name !== title ? name : "", findDate(rc.at * 1000)].filter(Boolean).join(" · "));
   }
   return list;
 }

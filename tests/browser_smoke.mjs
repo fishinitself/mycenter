@@ -113,6 +113,16 @@ try {
       checks.push(!$("findRows").hidden && input.value === "Find", $("findRows").querySelectorAll(".find-line > button:not(.find-row)").length === 2);
       input.value = ""; findScope("tasks"); await wait(60);
       checks.push($("findRows").textContent.includes("Example"));
+      // PANE-11: a recap found is headed by its task and opens its session (a closed one: Resume)
+      const keptRecaps = LAST.recaps;
+      LAST.recaps = [{sid: "rc-gone", name: "Older name", task: "Current task", done: "did a step", next: "", at: Date.now() / 1000}];
+      input.value = "Current"; findScope("recaps"); await wait(80);
+      const found = [...$("findRows").querySelectorAll(".find-row")].find(b => b.textContent.includes("Current task"));
+      checks.push(!!found && found.textContent.includes("Older name"));
+      found?.click(); await wait(40);
+      const acts = [...$("findDetail").querySelectorAll(".find-nav button")].map(b => b.textContent);
+      checks.push(acts.includes(t("resume")), $("findDetail").querySelector("strong")?.textContent === "Current task");
+      LAST.recaps = keptRecaps; input.value = "";
       $("findClose").click(); await wait(50); key(document.body, "/"); await wait(60);
       checks.push($("dFind").open && calls.at(-1).scope === "all");
       const labels = ids => [...document.querySelectorAll(ids)].map(n => n.textContent).join("|");
