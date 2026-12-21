@@ -311,7 +311,7 @@ function historyPager(pager, data, offset, change) {
           FIND.pending = true; FIND.offset = offset;
           item.open();
         }}, el("strong", {}, markedText(item.title, terms)), el("span", {text: item.meta}),
-        item.excerpt && el("span", {}, markedText(item.excerpt, terms)));
+        item.excerpt && el("span", {class: "archive-excerpt"}, markedText(item.excerpt, terms)));
       }));
       rows.scrollTop = 0;
       historyPager(pager, data || {}, offset, schedule);

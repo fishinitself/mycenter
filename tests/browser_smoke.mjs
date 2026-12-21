@@ -976,7 +976,16 @@ try {
             g.right <= active.querySelector(".board-status").getBoundingClientRect().left, g.width > 40);
         }
       } finally { CFG = cfg; FRONT = front; }
-      zoomView(1); ok.push(LIST_SIZE === "l");
+      // PANE-8: density changes spacing without scaling the type or changing the column breakpoint.
+      const probe = liveCard(session); box.replaceChildren(probe);
+      const measure = () => {
+        const heading = probe.querySelector(".board-goal");
+        ok.push(getComputedStyle(heading).fontSize === "14px", heading.currentCSSZoom === 1);
+        return probe.getBoundingClientRect().height;
+      };
+      const medium = measure(); zoomView(-1); const compact = measure();
+      zoomView(1); zoomView(1);
+      ok.push(LIST_SIZE === "l", compact < medium, measure() > medium);
       OPEN.add("board-test"); ok.push(!!liveCard(session).querySelector(".top"));
       return ok.map((v, i) => v ? "" : i + ",").join("");
     } finally { OPEN.delete("board-test"); box.replaceChildren(...keep); if (size !== LIST_SIZE) zoomView(-1); setView(prev); }
@@ -1782,6 +1791,11 @@ try {
       // REC-3, REC-9: keep shared title, detail, time and toolbar styles across themes.
       const lang = LANG, refs = el("div", {style:"position:fixed;visibility:hidden"},
         el("strong",{class:"board-goal"}),el("span",{class:"tr-q"}),el("span",{class:"tr-t"}));
+      // PANE-2: exercise the same ancestors as the live rows, including theme-specific button styles.
+      refs.append(el("div",{class:"board-identity"},el("strong"),el("span",{class:"board-context"})),
+        el("span",{class:"board-detail"}),el("span",{class:"tr-n"}),
+        el("div",{class:"rs-l1"},el("a",{class:"pk-key"}),el("span",{class:"rs-title"}),el("span",{class:"ib-age"})),
+        el("button",{class:"archive-result"},el("strong"),el("span"),el("span",{class:"archive-excerpt"})));
       document.body.append(refs);
       const sameText = (a,b,props) => props.every(k => getComputedStyle(a)[k] === getComputedStyle(b)[k]);
       for (const th of THEMES) for (const language of ["en", "ru", "id", "el"]) {
@@ -1792,6 +1806,17 @@ try {
               btn.getAttribute("aria-pressed") !== String(!node.hidden) || btn.getAttribute("aria-controls") !== node.id) errors.push([th, language, id]);
         }
         const box = $("rcPane"), r = box.getBoundingClientRect(), d = box.querySelector(".rcDone"), css = getComputedStyle(d);
+        const role = (selector, size, weight) => {
+          for (const n of refs.querySelectorAll(selector)) {
+            const style = getComputedStyle(n);
+            if (style.fontSize !== size || style.fontWeight !== weight || style.fontFamily !== getComputedStyle(document.body).fontFamily)
+              errors.push([th, language, n.className || n.parentNode.className, style.fontSize, style.fontWeight, style.fontFamily]);
+          }
+        };
+        role("strong, .tr-n, .pk-key", "14px", "600");
+        role(".rs-title", "14px", "400");
+        role(".tr-q, .board-detail, .archive-excerpt", "13px", "400");
+        role(".tr-t, .board-context, .ib-age, .archive-result > span:first-of-type", "12px", "400");
         if (!sameText(refs.children[0], box.querySelector(".rc-name"), ["fontSize","fontWeight","fontFamily"]) ||
             !sameText(refs.children[1], d, ["fontSize","color","fontWeight"]) ||
             !sameText(refs.children[2], box.querySelector(".rc-age"), ["fontSize","color"]) ||

@@ -1781,6 +1781,10 @@ PANE-2. At first Your turn and the Radar stand one under the other on the left (
         others stand side by side over the width (a narrow window keeps them one under another); with the right panes
         all hidden the sessions take the width. Every pane's title looks the same: the top ones on one line, each as far from its own box,
         and nearer its own box than the pane above it.
+        All five panels use the theme body typeface in folded rows. Titles and identifiers are 14px semibold,
+        ordinary Radar titles are 14px regular with semibold for fresh entries. Supporting text is 13px regular.
+        Time and source labels are 12px regular, with tabular digits. Board density changes vertical padding
+        only (PANE-8). Use the same text roles for new panels.
 PANE-3. Your turn lists every live session that waits for me, the same ones the count "N wait for you" counts (M-8,
         CARD-33), so the two never disagree. First those that ask me something themselves (a question, a permission),
         with what they ask (as CARD-33 says it); then those that wait only for an object of their card (a pull request,
