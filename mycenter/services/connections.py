@@ -637,6 +637,20 @@ class Teams(Connection):
              "prompt": "select_account"}
         return f"{self.login()}/{urllib.parse.quote(conf['tenant'])}/oauth2/v2.0/authorize?" + urllib.parse.urlencode(q)
 
+    @staticmethod
+    def off():
+        """TEAMS-7: why the whole source is off now (a UserError to raise or say), or None."""
+        from ..settings import textrules
+        why = textrules.source_off("teams")
+        return i18n.UserError(why[0], **why[1]) if why else None
+
+    def gate(self):
+        """TEAMS-7: off, nothing is asked of Microsoft and a token from before is not used."""
+        e = self.off()
+        if e:
+            self._access.clear()
+            raise e
+
     def _token(self, conf, form):
         """POST to the token endpoint; a confidential app's secret goes with it, and a public app's refusal of a secret
         retries without it (TEAMS-2: the board does not have to know which way the app was registered)."""
@@ -673,7 +687,8 @@ class Teams(Connection):
             raise TeamsError("the keychain did not take the sign-in (TEAMS-3: it is kept nowhere else)")
 
     def redeem(self, conf, code, redirect, verifier):
-        """The sign-in's code for tokens: kept (TEAMS-3)."""
+        """The sign-in's code for tokens: kept (TEAMS-3). The account may have changed since the sign-in began."""
+        self.gate()
         self._keep(conf, self._token(conf, {"grant_type": "authorization_code", "code": code, "redirect_uri": redirect,
                                             "code_verifier": verifier, "scope": " ".join(self.SCOPES)}))
 
@@ -685,7 +700,9 @@ class Teams(Connection):
         config.keychain_set(self.store(conf), "")
 
     def access(self, conf):
-        """A valid access token: the one in memory, or a new one from the kept refresh token."""
+        """A valid access token: the one in memory, or a new one from the kept refresh token; every Graph call asks here,
+        so TEAMS-7 is checked first."""
+        self.gate()
         kept = self._access.get(self.store(conf))
         if kept and time.time() < kept[1]:
             return kept[0]
@@ -717,6 +734,7 @@ class Teams(Connection):
         for k in ("tenant", "client_id"):
             if not conf.get(k):
                 return {"ok": False, "detail": f"no {k}"}
+        self.gate()
         if not self.signed_in(conf):
             return {"ok": False, "detail": "not signed in yet: press Sign in"}
         me = self.get(conf, "/me?$select=displayName")

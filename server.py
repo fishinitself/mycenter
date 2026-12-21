@@ -290,7 +290,8 @@ class H(BaseHTTPRequestHandler):
                 from mycenter.board import preview
                 return self._send(200, preview.board_diff(whole=b.get("config")))
             if p in ("/api/teams/signin", "/api/teams/status", "/api/teams/signout"):  # TEAMS-2: the values of Settings
-                return self._send(200, configure.teams_auth(p.rsplit("/", 1)[1], b.get("conf") or {}))
+                return self._send(200, configure.teams_auth(p.rsplit("/", 1)[1], b.get("conf") or {},
+                                                                i18n.lang_of(self.headers.get("X-Lang"))))
             if p == "/api/settings/test":
                 return self._send(200, configure.settings_test(b.get("kind"), b.get("conf") or {}))
             if p == "/api/text_to":  # SRC-12 (#280): Settings → Sources: the sources, the Claude account's organization

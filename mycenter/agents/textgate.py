@@ -2,56 +2,9 @@
 text, and for Claude the organization its signed-in account must belong to. Every way a source's text leaves the
 board for a model or a session asks here: the Radar's check, Ask and the sessions made for an item, the tools a
 session calls, and the model's calls about a session that took such text (its recaps, its close note, a hand-off).
-No rule: no limit, for every source alike, Teams too (TEAMS-7: the user sets Teams' rule when the chats come)."""
-import json, os
-
-from ..settings import config
-
-DEFAULTS: dict = {}  # #280: no source has a rule of its own; the user sets them
-NAMES = {"teams": "Teams", "mail": "Mail", "jira": "Jira", "github": "GitHub", "gitlab": "GitLab", "gitea": "Gitea",
-         "bitbucket": "Bitbucket", "slack": "Slack", "linear": "Linear"}
-_acct = {"key": None, "val": None}
-
-
-def src_of(about):
-    """The source an item's text came from: its "src" (a Teams item's kind says so too); a string is a source."""
-    if isinstance(about, str):
-        return about or None
-    if not isinstance(about, dict):
-        return None
-    if str(about.get("kind") or "").lower().startswith("teams"):
-        return "teams"
-    return about.get("src") or None
-
-
-def rule(src):
-    """The rule of a source: the user's (`text_to.<src>`, {} = no limit), else the default; None: no limit."""
-    rules = config.get().get("text_to") or {}
-    r = rules[src] if isinstance(rules, dict) and src in rules else DEFAULTS.get(src)
-    return r or None
-
-
-def claude_account():
-    """The organization of the Claude Code account signed in, {"org", "org_name"}, read fresh (by the file's change)
-    from Claude Code's own config; None when there is none that can be read: an API key, no sign-in, no file."""
-    if os.environ.get("ANTHROPIC_API_KEY") or os.environ.get("ANTHROPIC_AUTH_TOKEN"):
-        return None
-    d = os.environ.get("CLAUDE_CONFIG_DIR")
-    path = os.path.join(d, ".claude.json") if d else os.path.expanduser("~/.claude.json")
-    try:
-        st = os.stat(path)
-    except OSError:
-        return None
-    key = (path, st.st_mtime, st.st_size)
-    if _acct["key"] != key:
-        try:
-            with open(path, encoding="utf-8") as f:
-                acc = json.load(f).get("oauthAccount") or {}
-        except (OSError, ValueError, AttributeError):
-            acc = {}
-        org = acc.get("organizationUuid") if isinstance(acc, dict) else None
-        _acct.update(key=key, val={"org": org, "org_name": acc.get("organizationName") or ""} if org else None)
-    return _acct["val"]
+No rule: no limit, for every source alike, Teams too. A rule that names a Claude organization keeps a source that
+asks for it (Teams, TEAMS-7) off as a whole while another account is signed in: `source_off`."""
+from ..settings.textrules import DEFAULTS, NAMES, _acct, claude_account, rule, source_off, src_of  # noqa: F401  here too, as before
 
 
 def why_not(agent, about):
