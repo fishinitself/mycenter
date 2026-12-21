@@ -12,7 +12,7 @@ a later step (#253).
 
 A feed in the common item format (see feed.py).
 """
-import html, re, threading, time, urllib.parse
+import calendar, html, re, threading, time, urllib.parse
 
 from ..settings import config as cfgmod
 from ..services import connections
@@ -136,7 +136,7 @@ def _epoch(s):
     if not s:
         return None
     try:
-        return time.mktime(time.strptime(s[:19], "%Y-%m-%dT%H:%M:%S")) - time.timezone
+        return calendar.timegm(time.strptime(s[:19], "%Y-%m-%dT%H:%M:%S"))  # UTC, whatever the local summer time
     except ValueError:
         return None
 

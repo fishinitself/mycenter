@@ -402,3 +402,11 @@ class Chats(unittest.TestCase):
             self.assertEqual(self.items(), {})
             self.assertEqual(self.paths, [], "not signed in: no call")
             self.assertFalse(self.teams.enabled())
+
+
+class Times(unittest.TestCase):
+    def test_graph_times_are_utc(self):
+        from mycenter.sources import teams
+        self.assertEqual(teams._epoch("2026-07-01T12:00:00.123Z"), 1782907200)  # summer: no hour off
+        self.assertEqual(teams._epoch("2026-12-21T12:00:00Z"), 1797854400)
+        self.assertIsNone(teams._epoch("yesterday"))
