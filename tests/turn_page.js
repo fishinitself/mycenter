@@ -1,5 +1,5 @@
 // TURN-10 (#395, #399): the page's own Your turn decision, for tests/test_turn_cases.py. Reads [{s0, prs, recap}] as
-// JSON on stdin (times in seconds, ISO for the entry's), writes [{lane, code, snoozed, sig, text}]: the page's real
+// JSON on stdin (times in seconds, ISO for the entry's), writes [{lane, code, snoozed, sig, since, text}]: the page's real
 // sessionTurn, and the words its Your turn row shows (waitAsk for the session's own question or permission, labelText
 // for an object's reason, with prShort and the English texts), cut out of static/js as the browser runs them.
 const fs = require("fs"), path = require("path");
@@ -30,6 +30,7 @@ const out = input.map(({s0, prs, recap}) => {
   const {sessionTurn, waitAsk, labelText} = make(new Map(recap ? [[s0.entry.id, recap]] : []));
   const r = sessionTurn(s0, prs, [], []), s = {...s0, ...r}, obj = /_waits$/.test((r.label || {}).code || "");
   return {lane: r.lane, code: (r.label || {}).code || null, snoozed: !!(r.label || {}).snoozed, sig: r.via ? r.via.sig : null,
+    since: s.status_since,  // the age Your turn shows: the session the page made, not the input's
     text: r.lane !== "me" ? null : obj ? labelText(r.label) : waitAsk(s)};
 });
 process.stdout.write(JSON.stringify(out));

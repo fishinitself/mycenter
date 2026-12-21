@@ -187,7 +187,7 @@ class Turn(unittest.TestCase):
         prs = [{**p, "updated": self.now + p["updated"]} for p in prs_of(st) if f"{p['key']}@{rel(p['updated'])}" not in seen]
         return {"s0": s0, "prs": prs, "recap": {**rc, "at": self.now + rc["at"]} if rc else None}
 
-    def decision(self, out, s0, rc):
+    def decision(self, out, rc):
         """The page's answer as the corpus writes it: primary reason, action as kind:ref@revision, since, words' source."""
         mine = out["lane"] == "me"
         primary = PRIMARY.get(out["code"]) if mine or out["snoozed"] else None
@@ -200,7 +200,7 @@ class Turn(unittest.TestCase):
         if mine and primary in ("question", "permission"):
             words = "recap" if rc and rc.get("next") and out["text"] == rc["next"] else "message"
         return {"lane": out["lane"], "primary": primary, "action": action, "snoozed": out["snoozed"],
-                "since": rel(s0["status_since"] - self.now) if mine else None, "words": words, "text": out["text"]}
+                "since": rel(out["since"] - self.now) if mine else None, "words": words, "text": out["text"]}
 
     def run_corpus(self, node, all_steps):
         """Every step through the reader, the server, the Radar and the page, with its own recap and the variants:
@@ -229,7 +229,7 @@ class Turn(unittest.TestCase):
             pages = json.loads(res.stdout)
         by: dict = {}
         for (sid, st, exp, v, s0, rc, rad), out in zip(runs, pages):
-            by.setdefault(sid, (st, exp, {}))[2][v] = (out and self.decision(out, s0, rc), rad)
+            by.setdefault(sid, (st, exp, {}))[2][v] = (out and self.decision(out, rc), rad)
         return by
 
     def test_the_corpus(self):
@@ -258,12 +258,12 @@ class Turn(unittest.TestCase):
                     if len({json.dumps(d[f]) for d, _ in vs.values()}) > 1:
                         found.add(f"indep:{sid}:{f}")
                         why[f"indep:{sid}:{f}"] = {v: d[f] for v, (d, _) in vs.items()}
-                for p in prs_of(st):  # TURN-9, in every variant, both surfaces of the same facts
-                    if not eligible(st, p):
-                        continue
-                    if len({r[p["key"]] for _, r in vs.values()}) > 1:
+                for p in prs_of(st):
+                    if len({r[p["key"]] for _, r in vs.values()}) > 1:  # TURN-8: an object's place, waiting for me or not
                         found.add(f"indep:{sid}:radar:{p['key']}")
                         why[f"indep:{sid}:radar:{p['key']}"] = {v: r[p["key"]] for v, (_, r) in vs.items()}
+                    if not eligible(st, p):  # TURN-9, in every variant, both surfaces of the same facts
+                        continue
                     act = f"pr:{p['key']}@{rel(p['updated'])}"  # the action for this revision, not an older one
                     lost = [v for v, (d, r) in vs.items() if not (d["lane"] == "me" and d["action"] == act) and r[p["key"]] != "top"]
                     if lost:
