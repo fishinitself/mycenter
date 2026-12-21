@@ -1,276 +1,2682 @@
 {
-  "about": [
-    "TURN-10 (#395, #399): the corpus of Your turn. Every case is made up; none is a real session's.",
-    "A case is a sequence of steps; a step takes the one before it and changes what it names (add_events appends).",
-    "Times are seconds relative to the test's now. Events: user / say / tool (+ input, id) / result (tool id) /",
-    "interrupt for Claude; user / say / start / call (+ id) / output (call id) / end (+ text) for Codex; raw is a record as is.",
-    "registry: Claude Code's registry ({status, waiting_for}, null when it has none); daemon: Codex's thread status (a stand-in, G46).",
-    "expect.server: what classify gives (tests/test_turn_cases.py); expect.radar: whether each pull request that waits for",
-    "me is on the Radar's top today and in the target (REC-7, TURN-9); expect.today / expect.target: the page's decision",
-    "(tests/check_page.js) as {lane, primary, action, snoozed, since, words}.",
-    "known_gaps: where today is not the target (G49); a gap that starts passing fails, so phase 4 ends when it is empty."
-  ],
-  "known_gaps": [
-    "page:claude-question-then-instruction", "indep:claude-question-then-instruction",
-    "page:claude-greek", "indep:claude-greek",
-    "page:claude-fullwidth", "indep:claude-fullwidth",
-    "page:claude-idle-open-tool", "page:claude-permission-stale-recap",
-    "page:hold-no-recap", "indep:hold-no-recap",
-    "page:hold-recap-none", "indep:hold-recap-none", "radar:hold-recap-none:acme/app#5", "reach:hold-recap-none:acme/app#5",
-    "page:hold-recap-user", "indep:hold-recap-user", "radar:hold-recap-user:acme/app#5",
-    "page:snoozed-question-and-pr", "indep:snoozed-question-and-pr",
-    "page:codex-approval",
-    "page:seq-declared/1",
-    "page:seq-pr-snooze/1", "indep:seq-pr-snooze/1",
-    "page:seq-pr-snooze/2", "indep:seq-pr-snooze/2",
-    "page:seq-pr-snooze/3", "indep:seq-pr-snooze/3", "radar:seq-pr-snooze/3:acme/app#7", "reach:seq-pr-snooze/3:acme/app#7",
-    "page:seq-pr-snooze/4", "indep:seq-pr-snooze/4",
-    "page:seq-pr-snooze/5", "indep:seq-pr-snooze/5",
-    "page:seq-question-and-pr/3", "indep:seq-question-and-pr/3",
-    "page:seq-question-and-pr/5", "indep:seq-question-and-pr/5"
-  ],
-  "cases": [
-    {"id": "claude-asks-plain", "agent": "claude",
-     "steps": [{"events": [{"t": -400, "user": "Set up the config"}, {"t": -300, "say": "Done with the config. Which region should I use?"}],
-       "registry": {"status": "idle"}, "status_since": -300,
-       "expect": {"server": {"lane": "me", "code": "question"},
-         "today": {"lane": "me", "primary": "question", "action": null, "snoozed": false, "since": -300, "words": "message"},
-         "target": {"lane": "me", "primary": "question", "action": null, "snoozed": false, "since": -300, "words": "message"}}}]},
-
-    {"id": "claude-finished-recap-user", "agent": "claude", "about": "#394: a recap took the work in the issues it made for a question",
-     "steps": [{"events": [{"t": -400, "user": "Make the two issues"}, {"t": -300, "say": "I added the label to the two issues and checked it in Jira."}],
-       "registry": {"status": "idle"}, "status_since": -300, "recap": {"waits": "user", "next": "Choose the thresholds", "at": -295},
-       "expect": {"server": {"lane": "done", "code": "ready"},
-         "today": {"lane": "done", "primary": null, "action": null, "snoozed": false, "since": null, "words": null},
-         "target": {"lane": "done", "primary": null, "action": null, "snoozed": false, "since": null, "words": null}}}]},
-
-    {"id": "claude-offer-say-so", "agent": "claude", "about": "#381: an offer with no question mark",
-     "steps": [{"events": [{"t": -400, "user": "Review the pull request"}, {"t": -300, "say": "Review posted. If you want to approve now, say so and I will."}],
-       "registry": {"status": "idle"}, "status_since": -300, "recap": {"waits": "user", "next": "Approve now?", "at": -295},
-       "expect": {"server": {"lane": "done", "code": "ready"},
-         "today": {"lane": "done", "primary": null, "action": null, "snoozed": false, "since": null, "words": null},
-         "target": {"lane": "done", "primary": null, "action": null, "snoozed": false, "since": null, "words": null}}}]},
-
-    {"id": "claude-offer-question", "agent": "claude", "about": "an offer phrased as a question counts until the session declares it an offer (TURN-6, phase 3)",
-     "steps": [{"events": [{"t": -400, "user": "Label the issue"}, {"t": -300, "say": "Done. Shall I add the other label too?"}],
-       "registry": {"status": "idle"}, "status_since": -300,
-       "expect": {"server": {"lane": "me", "code": "question"},
-         "today": {"lane": "me", "primary": "question", "action": null, "snoozed": false, "since": -300, "words": "message"},
-         "target": {"lane": "me", "primary": "question", "action": null, "snoozed": false, "since": -300, "words": "message"}}}]},
-
-    {"id": "claude-request-no-mark", "agent": "claude", "about": "a request with no question mark: a counted miss until declarations (TURN-6)",
-     "steps": [{"events": [{"t": -400, "user": "Deploy it"}, {"t": -300, "say": "Please select a region."}],
-       "registry": {"status": "idle"}, "status_since": -300,
-       "expect": {"server": {"lane": "done", "code": "ready"},
-         "today": {"lane": "done", "primary": null, "action": null, "snoozed": false, "since": null, "words": null},
-         "target": {"lane": "done", "primary": null, "action": null, "snoozed": false, "since": null, "words": null}}}]},
-
-    {"id": "claude-question-then-instruction", "agent": "claude", "about": "a question in the last paragraph, then an instruction (TURN-6; the server sees only a final mark)",
-     "steps": [{"events": [{"t": -400, "user": "Go on"}, {"t": -300, "say": "Continue? Pick an option."}],
-       "registry": {"status": "idle"}, "status_since": -300,
-       "expect": {"server": {"lane": "done", "code": "ready"},
-         "today": {"lane": "done", "primary": null, "action": null, "snoozed": false, "since": null, "words": null},
-         "target": {"lane": "me", "primary": "question", "action": null, "snoozed": false, "since": -300, "words": "message"}}}]},
-
-    {"id": "claude-url", "agent": "claude", "about": "#397: a URL's question mark is no question",
-     "steps": [{"events": [{"t": -400, "user": "Open it"}, {"t": -300, "say": "Opened /items?id=2."}],
-       "registry": {"status": "idle"}, "status_since": -300,
-       "expect": {"server": {"lane": "done", "code": "ready"},
-         "today": {"lane": "done", "primary": null, "action": null, "snoozed": false, "since": null, "words": null},
-         "target": {"lane": "done", "primary": null, "action": null, "snoozed": false, "since": null, "words": null}}}]},
-
-    {"id": "claude-semicolon", "agent": "claude", "about": "#397: a semicolon in Russian is no Greek question mark",
-     "steps": [{"events": [{"t": -400, "user": "Почини"}, {"t": -300, "say": "Исправлено; тесты прошли."}],
-       "registry": {"status": "idle"}, "status_since": -300, "recap": {"waits": "user", "next": "Проверить?", "at": -295},
-       "expect": {"server": {"lane": "done", "code": "ready"},
-         "today": {"lane": "done", "primary": null, "action": null, "snoozed": false, "since": null, "words": null},
-         "target": {"lane": "done", "primary": null, "action": null, "snoozed": false, "since": null, "words": null}}}]},
-
-    {"id": "claude-greek", "agent": "claude", "about": "the Greek question mark (TURN-6)",
-     "steps": [{"events": [{"t": -400, "user": "Γράψε το"}, {"t": -300, "say": "Να το δημοσιεύσω;"}],
-       "registry": {"status": "idle"}, "status_since": -300,
-       "expect": {"server": {"lane": "done", "code": "ready"},
-         "today": {"lane": "done", "primary": null, "action": null, "snoozed": false, "since": null, "words": null},
-         "target": {"lane": "me", "primary": "question", "action": null, "snoozed": false, "since": -300, "words": "message"}}}]},
-
-    {"id": "claude-fullwidth", "agent": "claude", "about": "the full-width question mark (TURN-6)",
-     "steps": [{"events": [{"t": -400, "user": "進めて"}, {"t": -300, "say": "続行しますか？"}],
-       "registry": {"status": "idle"}, "status_since": -300,
-       "expect": {"server": {"lane": "done", "code": "ready"},
-         "today": {"lane": "done", "primary": null, "action": null, "snoozed": false, "since": null, "words": null},
-         "target": {"lane": "me", "primary": "question", "action": null, "snoozed": false, "since": -300, "words": "message"}}}]},
-
-    {"id": "claude-busy-open-tool", "agent": "claude", "about": "busy wins over a tool call left open (TURN-2)",
-     "steps": [{"events": [{"t": -400, "user": "Run the tests"}, {"t": -100, "say": "Running the tests"}, {"t": -90, "tool": "Bash", "input": {"command": "make test"}, "id": "tu1"}],
-       "registry": {"status": "busy"}, "status_since": -90,
-       "expect": {"server": {"lane": "busy", "code": "working"},
-         "today": {"lane": "busy", "primary": null, "action": null, "snoozed": false, "since": null, "words": null},
-         "target": {"lane": "busy", "primary": null, "action": null, "snoozed": false, "since": null, "words": null}}}]},
-
-    {"id": "claude-idle-open-tool", "agent": "claude", "about": "an open tool call while idle is a permission; the card names it (TURN-7)",
-     "steps": [{"events": [{"t": -400, "user": "Clean the folder"}, {"t": -100, "say": "Removing the build folder"}, {"t": -90, "tool": "Bash", "input": {"command": "rm -rf build"}, "id": "tu1"}],
-       "registry": {"status": "idle"}, "status_since": -90,
-       "expect": {"server": {"lane": "me", "code": "permission"},
-         "today": {"lane": "me", "primary": "permission", "action": null, "snoozed": false, "since": -90, "words": "message"},
-         "target": {"lane": "me", "primary": "permission", "action": null, "snoozed": false, "since": -90, "words": "permission"}}}]},
-
-    {"id": "claude-permission-stale-recap", "agent": "claude", "about": "a permission now, a recap's question from before (TURN-7)",
-     "steps": [{"events": [{"t": -400, "user": "Clean the folder"}, {"t": -100, "say": "Removing the build folder"}, {"t": -90, "tool": "Bash", "input": {"command": "rm -rf build"}, "id": "tu1"}],
-       "registry": {"status": "waiting", "waiting_for": "permission: Bash"}, "status_since": -90, "recap": {"waits": "user", "next": "Which folder?", "at": -200},
-       "expect": {"server": {"lane": "me", "code": "permission"},
-         "today": {"lane": "me", "primary": "permission", "action": null, "snoozed": false, "since": -90, "words": "recap"},
-         "target": {"lane": "me", "primary": "permission", "action": null, "snoozed": false, "since": -90, "words": "permission"}}}]},
-
-    {"id": "hold-no-recap", "agent": "claude", "about": "the review's REC-6 table, row 1: no recap; the age is the pull request's (TURN-1)",
-     "steps": [{"events": [{"t": -400, "user": "Open the pull request"}, {"t": -300, "say": "Done."}],
-       "registry": {"status": "idle"}, "status_since": -300, "objects": {"prs": [{"key": "acme/app#5", "needs_me": true, "updated": -500}]},
-       "expect": {"server": {"lane": "done", "code": "ready"}, "radar": {"today": {"acme/app#5": "top"}, "target": {"acme/app#5": "top"}},
-         "today": {"lane": "me", "primary": "pr", "action": "pr:acme/app#5", "snoozed": false, "since": -300, "words": null},
-         "target": {"lane": "me", "primary": "pr", "action": "pr:acme/app#5", "snoozed": false, "since": -500, "words": null}}}]},
-
-    {"id": "hold-recap-none", "agent": "claude", "about": "row 2: a fresh recap that waits for nothing holds the pull request back (REC-6) and takes it off the top (REC-7)",
-     "steps": [{"events": [{"t": -400, "user": "Open the pull request"}, {"t": -300, "say": "Done."}],
-       "registry": {"status": "idle"}, "status_since": -300, "objects": {"prs": [{"key": "acme/app#5", "needs_me": true, "updated": -500}]},
-       "recap": {"waits": "none", "at": -290},
-       "expect": {"server": {"lane": "done", "code": "ready"}, "radar": {"today": {"acme/app#5": "off"}, "target": {"acme/app#5": "top"}},
-         "today": {"lane": "done", "primary": null, "action": null, "snoozed": false, "since": null, "words": null},
-         "target": {"lane": "me", "primary": "pr", "action": "pr:acme/app#5", "snoozed": false, "since": -500, "words": null}}}]},
-
-    {"id": "hold-recap-user", "agent": "claude", "about": "row 3: the same with a recap that waits for me",
-     "steps": [{"events": [{"t": -400, "user": "Open the pull request"}, {"t": -300, "say": "Done."}],
-       "registry": {"status": "idle"}, "status_since": -300, "objects": {"prs": [{"key": "acme/app#5", "needs_me": true, "updated": -500}]},
-       "recap": {"waits": "user", "next": "Whom should I ask?", "at": -290},
-       "expect": {"server": {"lane": "done", "code": "ready"}, "radar": {"today": {"acme/app#5": "off"}, "target": {"acme/app#5": "top"}},
-         "today": {"lane": "me", "primary": "pr", "action": "pr:acme/app#5", "snoozed": false, "since": -300, "words": null},
-         "target": {"lane": "me", "primary": "pr", "action": "pr:acme/app#5", "snoozed": false, "since": -500, "words": null}}}]},
-
-    {"id": "snoozed-question-and-pr", "agent": "claude", "about": "a snoozed question meets a pull request: Later after all reasons (TURN-5)",
-     "steps": [{"events": [{"t": -400, "user": "Prepare the branch"}, {"t": -300, "say": "Which branch should I use?"}],
-       "registry": {"status": "idle"}, "status_since": -300, "user": {"snooze": {"set": -200, "until": 3600}},
-       "objects": {"prs": [{"key": "acme/app#6", "needs_me": true, "updated": -100}]},
-       "expect": {"server": {"lane": "done", "code": "question", "snoozed": true}, "radar": {"today": {"acme/app#6": "top"}, "target": {"acme/app#6": "top"}},
-         "today": {"lane": "me", "primary": "pr", "action": "pr:acme/app#6", "snoozed": false, "since": -300, "words": null},
-         "target": {"lane": "done", "primary": "question", "action": null, "snoozed": true, "since": null, "words": null}}}]},
-
-    {"id": "codex-asks", "agent": "codex",
-     "steps": [{"events": [{"t": -400, "user": "Set up the config"}, {"t": -390, "start": true}, {"t": -300, "say": "Which region should I use?"}, {"t": -299, "end": true, "text": "Which region should I use?"}],
-       "daemon": {"type": "notLoaded"}, "status_since": -300,
-       "expect": {"server": {"lane": "me", "code": "question"},
-         "today": {"lane": "me", "primary": "question", "action": null, "snoozed": false, "since": -300, "words": "message"},
-         "target": {"lane": "me", "primary": "question", "action": null, "snoozed": false, "since": -300, "words": "message"}}}]},
-
-    {"id": "codex-call-left-open", "agent": "codex", "about": "#290: a call open after the turn's end is no question",
-     "steps": [{"events": [{"t": -400, "user": "Run the tests"}, {"t": -390, "start": true}, {"t": -380, "call": "shell", "id": "c1"}, {"t": -370, "end": true}],
-       "daemon": {"type": "notLoaded"}, "status_since": -370,
-       "expect": {"server": {"lane": "done", "code": "ready"},
-         "today": {"lane": "done", "primary": null, "action": null, "snoozed": false, "since": null, "words": null},
-         "target": {"lane": "done", "primary": null, "action": null, "snoozed": false, "since": null, "words": null}}}]},
-
-    {"id": "codex-approval", "agent": "codex", "about": "the daemon waits for an approval; the card names it (TURN-7)",
-     "steps": [{"events": [{"t": -400, "user": "Clean the folder"}, {"t": -390, "start": true}, {"t": -90, "call": "shell", "id": "c1"}],
-       "daemon": {"type": "active", "activeFlags": ["waitingOnApproval"]}, "status_since": -90,
-       "expect": {"server": {"lane": "me", "code": "permission"},
-         "today": {"lane": "me", "primary": "permission", "action": null, "snoozed": false, "since": -90, "words": "message"},
-         "target": {"lane": "me", "primary": "permission", "action": null, "snoozed": false, "since": -90, "words": "permission"}}}]},
-
-    {"id": "codex-finished-recap-user", "agent": "codex", "about": "#394 for Codex",
-     "steps": [{"events": [{"t": -400, "user": "Make the two issues"}, {"t": -390, "start": true}, {"t": -300, "say": "I added the label to the two issues."}, {"t": -299, "end": true, "text": "I added the label to the two issues."}],
-       "daemon": {"type": "notLoaded"}, "status_since": -299, "recap": {"waits": "user", "next": "Choose the thresholds", "at": -290},
-       "expect": {"server": {"lane": "done", "code": "ready"},
-         "today": {"lane": "done", "primary": null, "action": null, "snoozed": false, "since": null, "words": null},
-         "target": {"lane": "done", "primary": null, "action": null, "snoozed": false, "since": null, "words": null}}}]},
-
-    {"id": "seq-late-recap", "agent": "claude", "about": "the review's sequence 1: recap asked, the user replies, the agent works, the old recap arrives",
-     "steps": [
-       {"events": [{"t": -400, "user": "Change the file"}, {"t": -300, "say": "Which file should I change?"}], "registry": {"status": "idle"}, "status_since": -300,
-        "expect": {"server": {"lane": "me", "code": "question"},
-          "today": {"lane": "me", "primary": "question", "action": null, "snoozed": false, "since": -300, "words": "message"},
-          "target": {"lane": "me", "primary": "question", "action": null, "snoozed": false, "since": -300, "words": "message"}}},
-       {"add_events": [{"t": -200, "user": "a.py"}], "registry": {"status": "busy"}, "status_since": -200,
-        "expect": {"server": {"lane": "busy", "code": "working"},
-          "today": {"lane": "busy", "primary": null, "action": null, "snoozed": false, "since": null, "words": null},
-          "target": {"lane": "busy", "primary": null, "action": null, "snoozed": false, "since": null, "words": null}}},
-       {"recap": {"waits": "user", "next": "Which file should I change?", "at": -190},
-        "expect": {"server": {"lane": "busy", "code": "working"},
-          "today": {"lane": "busy", "primary": null, "action": null, "snoozed": false, "since": null, "words": null},
-          "target": {"lane": "busy", "primary": null, "action": null, "snoozed": false, "since": null, "words": null}}},
-       {"add_events": [{"t": -100, "say": "Changed a.py; the tests pass."}], "registry": {"status": "idle"}, "status_since": -100,
-        "expect": {"server": {"lane": "done", "code": "ready"},
-          "today": {"lane": "done", "primary": null, "action": null, "snoozed": false, "since": null, "words": null},
-          "target": {"lane": "done", "primary": null, "action": null, "snoozed": false, "since": null, "words": null}}}]},
-
-    {"id": "seq-declared", "agent": "claude", "about": "sequence 2: a declaration (phase 3), its result, the final text, the user's reply, a next turn without one",
-     "steps": [
-       {"events": [{"t": -400, "user": "Set up the deploy"}, {"t": -300, "tool": "mcp__plugin_mycenter_board__waiting_for_user", "input": {"question": "Which region?"}, "id": "d1"},
-                   {"t": -299, "result": "d1", "text": "noted"}, {"t": -298, "say": "I asked on the board which region to use and will wait."}],
-        "registry": {"status": "idle"}, "status_since": -298,
-        "expect": {"server": {"lane": "done", "code": "ready"},
-          "today": {"lane": "done", "primary": null, "action": null, "snoozed": false, "since": null, "words": null},
-          "target": {"lane": "me", "primary": "question", "action": null, "snoozed": false, "since": -298, "words": "declared"}}},
-       {"add_events": [{"t": -200, "user": "eu-west"}], "registry": {"status": "busy"}, "status_since": -200,
-        "expect": {"server": {"lane": "busy", "code": "working"},
-          "today": {"lane": "busy", "primary": null, "action": null, "snoozed": false, "since": null, "words": null},
-          "target": {"lane": "busy", "primary": null, "action": null, "snoozed": false, "since": null, "words": null}}},
-       {"add_events": [{"t": -100, "say": "Deployed to eu-west."}], "registry": {"status": "idle"}, "status_since": -100,
-        "expect": {"server": {"lane": "done", "code": "ready"},
-          "today": {"lane": "done", "primary": null, "action": null, "snoozed": false, "since": null, "words": null},
-          "target": {"lane": "done", "primary": null, "action": null, "snoozed": false, "since": null, "words": null}}}]},
-
-    {"id": "seq-declared-abort", "agent": "claude", "about": "sequence 3: a declaration, then the turn aborted: discarded; every step is read again from the start, as after a restart",
-     "steps": [
-       {"events": [{"t": -400, "user": "Set up the deploy"}, {"t": -300, "tool": "mcp__plugin_mycenter_board__waiting_for_user", "input": {"question": "Which region?"}, "id": "d1"},
-                   {"t": -299, "result": "d1", "text": "noted"}, {"t": -298, "interrupt": true}],
-        "registry": {"status": "idle"}, "status_since": -298,
-        "expect": {"server": {"lane": "done", "code": "ready"},
-          "today": {"lane": "done", "primary": null, "action": null, "snoozed": false, "since": null, "words": null},
-          "target": {"lane": "done", "primary": null, "action": null, "snoozed": false, "since": null, "words": null}}}]},
-
-    {"id": "seq-pr-snooze", "agent": "claude", "about": "sequence 4: a pull request waits for me, I snooze the session, a late recap, a new comment, the snooze ends",
-     "steps": [
-       {"events": [{"t": -600, "user": "Open the pull request"}, {"t": -500, "say": "Opened the pull request; it waits for review."}],
-        "registry": {"status": "idle"}, "status_since": -500, "objects": {"prs": [{"key": "acme/app#7", "needs_me": true, "updated": -400}]},
-        "expect": {"server": {"lane": "done", "code": "ready"}, "radar": {"today": {"acme/app#7": "top"}, "target": {"acme/app#7": "top"}},
-          "today": {"lane": "me", "primary": "pr", "action": "pr:acme/app#7", "snoozed": false, "since": -500, "words": null},
-          "target": {"lane": "me", "primary": "pr", "action": "pr:acme/app#7", "snoozed": false, "since": -400, "words": null}}},
-       {"user": {"snooze": {"set": -300, "until": 600}},
-        "expect": {"server": {"lane": "done", "code": "ready"}, "radar": {"today": {"acme/app#7": "top"}, "target": {"acme/app#7": "top"}},
-          "today": {"lane": "me", "primary": "pr", "action": "pr:acme/app#7", "snoozed": false, "since": -500, "words": null},
-          "target": {"lane": "done", "primary": "pr", "action": "pr:acme/app#7", "snoozed": true, "since": null, "words": null}}},
-       {"recap": {"waits": "other", "on": "person", "who": "the reviewer", "at": -200},
-        "expect": {"server": {"lane": "done", "code": "ready"}, "radar": {"today": {"acme/app#7": "off"}, "target": {"acme/app#7": "top"}},
-          "today": {"lane": "done", "primary": null, "action": null, "snoozed": false, "since": null, "words": null},
-          "target": {"lane": "done", "primary": "pr", "action": "pr:acme/app#7", "snoozed": true, "since": null, "words": null}}},
-       {"objects": {"prs": [{"key": "acme/app#7", "needs_me": true, "updated": -50}]},
-        "expect": {"server": {"lane": "done", "code": "ready"}, "radar": {"today": {"acme/app#7": "top"}, "target": {"acme/app#7": "top"}},
-          "today": {"lane": "me", "primary": "pr", "action": "pr:acme/app#7", "snoozed": false, "since": -500, "words": null},
-          "target": {"lane": "done", "primary": "pr", "action": "pr:acme/app#7", "snoozed": true, "since": null, "words": null}}},
-       {"user": {"snooze": {"set": -300, "until": -10}},
-        "expect": {"server": {"lane": "done", "code": "ready"}, "radar": {"today": {"acme/app#7": "top"}, "target": {"acme/app#7": "top"}},
-          "today": {"lane": "me", "primary": "pr", "action": "pr:acme/app#7", "snoozed": false, "since": -500, "words": null},
-          "target": {"lane": "me", "primary": "pr", "action": "pr:acme/app#7", "snoozed": false, "since": -50, "words": null}}}]},
-
-    {"id": "seq-question-and-pr", "agent": "claude", "about": "sequence 5: a question and a pull request together, the answer, the pull request still waits, Seen, a new revision",
-     "steps": [
-       {"events": [{"t": -400, "user": "Add a reviewer"}, {"t": -300, "say": "Which reviewer should I add?"}],
-        "registry": {"status": "idle"}, "status_since": -300, "objects": {"prs": [{"key": "acme/app#9", "needs_me": true, "updated": -100}]},
-        "expect": {"server": {"lane": "me", "code": "question"}, "radar": {"today": {"acme/app#9": "top"}, "target": {"acme/app#9": "top"}},
-          "today": {"lane": "me", "primary": "question", "action": null, "snoozed": false, "since": -300, "words": "message"},
-          "target": {"lane": "me", "primary": "question", "action": null, "snoozed": false, "since": -300, "words": "message"}}},
-       {"add_events": [{"t": -50, "user": "Add Dana"}], "registry": {"status": "busy"}, "status_since": -50,
-        "expect": {"server": {"lane": "busy", "code": "working"}, "radar": {"today": {"acme/app#9": "top"}, "target": {"acme/app#9": "top"}},
-          "today": {"lane": "busy", "primary": null, "action": null, "snoozed": false, "since": null, "words": null},
-          "target": {"lane": "busy", "primary": null, "action": null, "snoozed": false, "since": null, "words": null}}},
-       {"add_events": [{"t": -20, "say": "Added Dana as a reviewer."}], "registry": {"status": "idle"}, "status_since": -20,
-        "expect": {"server": {"lane": "done", "code": "ready"}, "radar": {"today": {"acme/app#9": "top"}, "target": {"acme/app#9": "top"}},
-          "today": {"lane": "me", "primary": "pr", "action": "pr:acme/app#9", "snoozed": false, "since": -20, "words": null},
-          "target": {"lane": "me", "primary": "pr", "action": "pr:acme/app#9", "snoozed": false, "since": -100, "words": null}}},
-       {"user": {"seen": ["pr:acme/app#9@-100"]},
-        "expect": {"server": {"lane": "done", "code": "ready"}, "radar": {"today": {}, "target": {}},
-          "today": {"lane": "done", "primary": null, "action": null, "snoozed": false, "since": null, "words": null},
-          "target": {"lane": "done", "primary": null, "action": null, "snoozed": false, "since": null, "words": null}}},
-       {"objects": {"prs": [{"key": "acme/app#9", "needs_me": true, "updated": -5}]},
-        "expect": {"server": {"lane": "done", "code": "ready"}, "radar": {"today": {"acme/app#9": "top"}, "target": {"acme/app#9": "top"}},
-          "today": {"lane": "me", "primary": "pr", "action": "pr:acme/app#9", "snoozed": false, "since": -20, "words": null},
-          "target": {"lane": "me", "primary": "pr", "action": "pr:acme/app#9", "snoozed": false, "since": -5, "words": null}}}]}
-  ]
+ "about": [
+  "TURN-10 (#395, #399): the corpus of Your turn. Every case is made up; none is a real session's.",
+  "A case is a sequence of steps; a step takes the one before it and changes what it names (add_events appends).",
+  "Times are seconds relative to the test's now. Events: user / say / tool (+ input, id) / result (tool id) / interrupt for Claude;",
+  "user / say / start / call (+ id) / output (call id) / end (+ text) for Codex; raw is a record as is.",
+  "registry: Claude Code's registry; daemon: Codex's thread status (a stand-in, G46). A pull request: key, needs_me, updated (its revision),",
+  "events [{code, t, mine}] (default: someone's comment at updated), reasons (default: one thread). user: snooze {set, until},",
+  "seen [key@revision], later {key: {until}}. recap: {waits, next, on, who, at, cutoff: the last words it read}.",
+  "expect.server: classify (+ Later); expect.radar: each pull request's place on the real Radar (top, work, seen, later, others, off);",
+  "expect.today / expect.target: the decision {lane, primary, action kind:ref@revision, snoozed, since, words: the source of the row's",
+  "words, text: the row's words (in the target: what they must hold)}. groups: steps whose facts make the same decision.",
+  "known_gaps (G49): page:<step>:<field>, radar:<step>:<pr>, indep:<step>:<field> (TURN-8), reach:<step>:<pr> (TURN-9);",
+  "tests/test_turn_cases.py fails on a gap not listed and on a listed one that passes: phase 4 of #395 ends when it is empty."
+ ],
+ "groups": [
+  {
+   "steps": [
+    "hold-no-recap",
+    "hold-recap-none",
+    "hold-recap-user"
+   ],
+   "fields": [
+    "lane",
+    "primary",
+    "action",
+    "since"
+   ]
+  },
+  {
+   "steps": [
+    "pr-own-comment",
+    "pr-other-comment"
+   ],
+   "fields": [
+    "lane",
+    "primary",
+    "action",
+    "since"
+   ]
+  }
+ ],
+ "known_gaps": [
+  "indep:claude-fullwidth:lane",
+  "indep:claude-fullwidth:primary",
+  "indep:claude-fullwidth:since",
+  "indep:claude-greek:lane",
+  "indep:claude-greek:primary",
+  "indep:claude-greek:since",
+  "indep:claude-question-then-instruction:lane",
+  "indep:claude-question-then-instruction:primary",
+  "indep:claude-question-then-instruction:since",
+  "indep:hold-no-recap:action",
+  "indep:hold-no-recap:lane",
+  "indep:hold-no-recap:primary",
+  "indep:hold-no-recap:radar:acme/app#5",
+  "indep:hold-no-recap:since",
+  "indep:hold-recap-none:action",
+  "indep:hold-recap-none:lane",
+  "indep:hold-recap-none:primary",
+  "indep:hold-recap-none:radar:acme/app#5",
+  "indep:hold-recap-none:since",
+  "indep:hold-recap-user:action",
+  "indep:hold-recap-user:lane",
+  "indep:hold-recap-user:primary",
+  "indep:hold-recap-user:radar:acme/app#5",
+  "indep:hold-recap-user:since",
+  "indep:pr-ci-failed:action",
+  "indep:pr-ci-failed:lane",
+  "indep:pr-ci-failed:primary",
+  "indep:pr-ci-failed:radar:acme/app#9",
+  "indep:pr-ci-failed:since",
+  "indep:pr-later:action",
+  "indep:pr-later:lane",
+  "indep:pr-later:primary",
+  "indep:pr-later:since",
+  "indep:pr-other-comment:action",
+  "indep:pr-other-comment:lane",
+  "indep:pr-other-comment:primary",
+  "indep:pr-other-comment:radar:acme/app#8",
+  "indep:pr-other-comment:since",
+  "indep:pr-own-comment:action",
+  "indep:pr-own-comment:lane",
+  "indep:pr-own-comment:primary",
+  "indep:pr-own-comment:radar:acme/app#8",
+  "indep:pr-own-comment:since",
+  "indep:pr-ready-to-merge:action",
+  "indep:pr-ready-to-merge:lane",
+  "indep:pr-ready-to-merge:primary",
+  "indep:pr-ready-to-merge:radar:acme/app#4",
+  "indep:pr-ready-to-merge:since",
+  "indep:seq-pr-snooze/1:action",
+  "indep:seq-pr-snooze/1:lane",
+  "indep:seq-pr-snooze/1:primary",
+  "indep:seq-pr-snooze/1:radar:acme/app#7",
+  "indep:seq-pr-snooze/1:since",
+  "indep:seq-pr-snooze/2:action",
+  "indep:seq-pr-snooze/2:lane",
+  "indep:seq-pr-snooze/2:primary",
+  "indep:seq-pr-snooze/2:radar:acme/app#7",
+  "indep:seq-pr-snooze/2:since",
+  "indep:seq-pr-snooze/3:action",
+  "indep:seq-pr-snooze/3:lane",
+  "indep:seq-pr-snooze/3:primary",
+  "indep:seq-pr-snooze/3:radar:acme/app#7",
+  "indep:seq-pr-snooze/3:since",
+  "indep:seq-pr-snooze/4:action",
+  "indep:seq-pr-snooze/4:lane",
+  "indep:seq-pr-snooze/4:primary",
+  "indep:seq-pr-snooze/4:radar:acme/app#7",
+  "indep:seq-pr-snooze/4:since",
+  "indep:seq-pr-snooze/5:action",
+  "indep:seq-pr-snooze/5:lane",
+  "indep:seq-pr-snooze/5:primary",
+  "indep:seq-pr-snooze/5:radar:acme/app#7",
+  "indep:seq-pr-snooze/5:since",
+  "indep:seq-question-and-pr/1:radar:acme/app#9",
+  "indep:seq-question-and-pr/2:radar:acme/app#9",
+  "indep:seq-question-and-pr/3:action",
+  "indep:seq-question-and-pr/3:lane",
+  "indep:seq-question-and-pr/3:primary",
+  "indep:seq-question-and-pr/3:radar:acme/app#9",
+  "indep:seq-question-and-pr/3:since",
+  "indep:seq-question-and-pr/5:action",
+  "indep:seq-question-and-pr/5:lane",
+  "indep:seq-question-and-pr/5:primary",
+  "indep:seq-question-and-pr/5:radar:acme/app#9",
+  "indep:seq-question-and-pr/5:since",
+  "indep:snoozed-question-and-pr:action",
+  "indep:snoozed-question-and-pr:lane",
+  "indep:snoozed-question-and-pr:primary",
+  "indep:snoozed-question-and-pr:radar:acme/app#6",
+  "indep:snoozed-question-and-pr:since",
+  "page:claude-fullwidth:lane",
+  "page:claude-fullwidth:primary",
+  "page:claude-fullwidth:since",
+  "page:claude-fullwidth:text",
+  "page:claude-fullwidth:words",
+  "page:claude-greek:lane",
+  "page:claude-greek:primary",
+  "page:claude-greek:since",
+  "page:claude-greek:text",
+  "page:claude-greek:words",
+  "page:claude-idle-open-tool:text",
+  "page:claude-idle-open-tool:words",
+  "page:claude-permission-stale-recap:text",
+  "page:claude-permission-stale-recap:words",
+  "page:claude-question-then-instruction:lane",
+  "page:claude-question-then-instruction:primary",
+  "page:claude-question-then-instruction:since",
+  "page:claude-question-then-instruction:text",
+  "page:claude-question-then-instruction:words",
+  "page:codex-approval:text",
+  "page:codex-approval:words",
+  "page:hold-no-recap:since",
+  "page:hold-recap-none:action",
+  "page:hold-recap-none:lane",
+  "page:hold-recap-none:primary",
+  "page:hold-recap-none:since",
+  "page:hold-recap-none:text",
+  "page:hold-recap-user:since",
+  "page:pr-ci-failed:since",
+  "page:pr-later:action",
+  "page:pr-later:lane",
+  "page:pr-later:primary",
+  "page:pr-later:since",
+  "page:pr-later:text",
+  "page:pr-other-comment:since",
+  "page:pr-own-comment:since",
+  "page:pr-ready-to-merge:since",
+  "page:seq-declared/1:lane",
+  "page:seq-declared/1:primary",
+  "page:seq-declared/1:since",
+  "page:seq-declared/1:text",
+  "page:seq-declared/1:words",
+  "page:seq-late-recap/4:text",
+  "page:seq-late-recap/4:words",
+  "page:seq-late-recap/5:text",
+  "page:seq-late-recap/5:words",
+  "page:seq-pr-snooze/1:since",
+  "page:seq-pr-snooze/2:lane",
+  "page:seq-pr-snooze/2:since",
+  "page:seq-pr-snooze/2:snoozed",
+  "page:seq-pr-snooze/2:text",
+  "page:seq-pr-snooze/3:action",
+  "page:seq-pr-snooze/3:primary",
+  "page:seq-pr-snooze/3:snoozed",
+  "page:seq-pr-snooze/4:lane",
+  "page:seq-pr-snooze/4:since",
+  "page:seq-pr-snooze/4:snoozed",
+  "page:seq-pr-snooze/4:text",
+  "page:seq-pr-snooze/5:since",
+  "page:seq-question-and-pr/3:since",
+  "page:seq-question-and-pr/5:since",
+  "page:snoozed-question-and-pr:action",
+  "page:snoozed-question-and-pr:lane",
+  "page:snoozed-question-and-pr:primary",
+  "page:snoozed-question-and-pr:since",
+  "page:snoozed-question-and-pr:snoozed",
+  "page:snoozed-question-and-pr:text",
+  "radar:hold-recap-none:acme/app#5",
+  "radar:hold-recap-user:acme/app#5",
+  "radar:pr-own-comment:acme/app#8",
+  "radar:seq-pr-snooze/3:acme/app#7",
+  "reach:hold-no-recap:acme/app#5",
+  "reach:hold-recap-none:acme/app#5",
+  "reach:hold-recap-user:acme/app#5",
+  "reach:pr-ci-failed:acme/app#9",
+  "reach:pr-other-comment:acme/app#8",
+  "reach:pr-own-comment:acme/app#8",
+  "reach:pr-ready-to-merge:acme/app#4",
+  "reach:seq-pr-snooze/1:acme/app#7",
+  "reach:seq-pr-snooze/2:acme/app#7",
+  "reach:seq-pr-snooze/3:acme/app#7",
+  "reach:seq-pr-snooze/4:acme/app#7",
+  "reach:seq-pr-snooze/5:acme/app#7",
+  "reach:seq-question-and-pr/1:acme/app#9",
+  "reach:seq-question-and-pr/2:acme/app#9",
+  "reach:seq-question-and-pr/3:acme/app#9",
+  "reach:seq-question-and-pr/5:acme/app#9",
+  "reach:snoozed-question-and-pr:acme/app#6"
+ ],
+ "cases": [
+  {
+   "id": "claude-asks-plain",
+   "agent": "claude",
+   "steps": [
+    {
+     "events": [
+      {
+       "t": -400,
+       "user": "Go on"
+      },
+      {
+       "t": -300,
+       "say": "Done with the config. Which region should I use?"
+      }
+     ],
+     "registry": {
+      "status": "idle"
+     },
+     "status_since": -300,
+     "expect": {
+      "server": {
+       "lane": "me",
+       "code": "question"
+      },
+      "today": {
+       "lane": "me",
+       "primary": "question",
+       "action": null,
+       "snoozed": false,
+       "since": -300,
+       "words": "message",
+       "text": "Done with the config. Which region should I use?"
+      },
+      "target": {
+       "lane": "me",
+       "primary": "question",
+       "action": null,
+       "snoozed": false,
+       "since": -300,
+       "words": "message",
+       "text": "Which region should I use?"
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "claude-finished-recap-user",
+   "agent": "claude",
+   "about": "#394: a recap took the work in the issues it made for a question",
+   "steps": [
+    {
+     "events": [
+      {
+       "t": -400,
+       "user": "Go on"
+      },
+      {
+       "t": -300,
+       "say": "I added the label to the two issues."
+      }
+     ],
+     "registry": {
+      "status": "idle"
+     },
+     "status_since": -300,
+     "recap": {
+      "waits": "user",
+      "next": "Choose the thresholds",
+      "at": -295,
+      "cutoff": -300
+     },
+     "expect": {
+      "server": {
+       "lane": "done",
+       "code": "ready"
+      },
+      "today": {
+       "lane": "done",
+       "primary": null,
+       "action": null,
+       "snoozed": false,
+       "since": null,
+       "words": null,
+       "text": null
+      },
+      "target": {
+       "lane": "done",
+       "primary": null,
+       "action": null,
+       "snoozed": false,
+       "since": null,
+       "words": null,
+       "text": null
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "claude-offer-say-so",
+   "agent": "claude",
+   "about": "#381: an offer with no question mark",
+   "steps": [
+    {
+     "events": [
+      {
+       "t": -400,
+       "user": "Go on"
+      },
+      {
+       "t": -300,
+       "say": "Review posted. If you want to approve now, say so and I will."
+      }
+     ],
+     "registry": {
+      "status": "idle"
+     },
+     "status_since": -300,
+     "recap": {
+      "waits": "user",
+      "next": "Approve now?",
+      "at": -295,
+      "cutoff": -300
+     },
+     "expect": {
+      "server": {
+       "lane": "done",
+       "code": "ready"
+      },
+      "today": {
+       "lane": "done",
+       "primary": null,
+       "action": null,
+       "snoozed": false,
+       "since": null,
+       "words": null,
+       "text": null
+      },
+      "target": {
+       "lane": "done",
+       "primary": null,
+       "action": null,
+       "snoozed": false,
+       "since": null,
+       "words": null,
+       "text": null
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "claude-offer-question",
+   "agent": "claude",
+   "about": "an offer phrased as a question counts until the session declares it an offer (TURN-6, phase 3)",
+   "steps": [
+    {
+     "events": [
+      {
+       "t": -400,
+       "user": "Go on"
+      },
+      {
+       "t": -300,
+       "say": "Done. Shall I add the other label too?"
+      }
+     ],
+     "registry": {
+      "status": "idle"
+     },
+     "status_since": -300,
+     "expect": {
+      "server": {
+       "lane": "me",
+       "code": "question"
+      },
+      "today": {
+       "lane": "me",
+       "primary": "question",
+       "action": null,
+       "snoozed": false,
+       "since": -300,
+       "words": "message",
+       "text": "Done. Shall I add the other label too?"
+      },
+      "target": {
+       "lane": "me",
+       "primary": "question",
+       "action": null,
+       "snoozed": false,
+       "since": -300,
+       "words": "message",
+       "text": "Shall I add the other label too?"
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "claude-request-no-mark",
+   "agent": "claude",
+   "about": "a request with no question mark: a counted miss until declarations (TURN-6)",
+   "steps": [
+    {
+     "events": [
+      {
+       "t": -400,
+       "user": "Go on"
+      },
+      {
+       "t": -300,
+       "say": "Please select a region."
+      }
+     ],
+     "registry": {
+      "status": "idle"
+     },
+     "status_since": -300,
+     "expect": {
+      "server": {
+       "lane": "done",
+       "code": "ready"
+      },
+      "today": {
+       "lane": "done",
+       "primary": null,
+       "action": null,
+       "snoozed": false,
+       "since": null,
+       "words": null,
+       "text": null
+      },
+      "target": {
+       "lane": "done",
+       "primary": null,
+       "action": null,
+       "snoozed": false,
+       "since": null,
+       "words": null,
+       "text": null
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "claude-question-then-instruction",
+   "agent": "claude",
+   "about": "a question in the last paragraph, then an instruction (TURN-6; the server sees only a final mark)",
+   "steps": [
+    {
+     "events": [
+      {
+       "t": -400,
+       "user": "Go on"
+      },
+      {
+       "t": -300,
+       "say": "Continue? Pick an option."
+      }
+     ],
+     "registry": {
+      "status": "idle"
+     },
+     "status_since": -300,
+     "expect": {
+      "server": {
+       "lane": "done",
+       "code": "ready"
+      },
+      "today": {
+       "lane": "done",
+       "primary": null,
+       "action": null,
+       "snoozed": false,
+       "since": null,
+       "words": null,
+       "text": null
+      },
+      "target": {
+       "lane": "me",
+       "primary": "question",
+       "action": null,
+       "snoozed": false,
+       "since": -300,
+       "words": "message",
+       "text": "Continue?"
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "claude-url",
+   "agent": "claude",
+   "about": "#397: a URL's question mark is no question",
+   "steps": [
+    {
+     "events": [
+      {
+       "t": -400,
+       "user": "Go on"
+      },
+      {
+       "t": -300,
+       "say": "Opened /items?id=2."
+      }
+     ],
+     "registry": {
+      "status": "idle"
+     },
+     "status_since": -300,
+     "expect": {
+      "server": {
+       "lane": "done",
+       "code": "ready"
+      },
+      "today": {
+       "lane": "done",
+       "primary": null,
+       "action": null,
+       "snoozed": false,
+       "since": null,
+       "words": null,
+       "text": null
+      },
+      "target": {
+       "lane": "done",
+       "primary": null,
+       "action": null,
+       "snoozed": false,
+       "since": null,
+       "words": null,
+       "text": null
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "claude-semicolon",
+   "agent": "claude",
+   "about": "#397: a semicolon in Russian is no Greek question mark",
+   "steps": [
+    {
+     "events": [
+      {
+       "t": -400,
+       "user": "Почини"
+      },
+      {
+       "t": -300,
+       "say": "Исправлено; тесты прошли."
+      }
+     ],
+     "registry": {
+      "status": "idle"
+     },
+     "status_since": -300,
+     "recap": {
+      "waits": "user",
+      "next": "Проверить?",
+      "at": -295,
+      "cutoff": -300
+     },
+     "expect": {
+      "server": {
+       "lane": "done",
+       "code": "ready"
+      },
+      "today": {
+       "lane": "done",
+       "primary": null,
+       "action": null,
+       "snoozed": false,
+       "since": null,
+       "words": null,
+       "text": null
+      },
+      "target": {
+       "lane": "done",
+       "primary": null,
+       "action": null,
+       "snoozed": false,
+       "since": null,
+       "words": null,
+       "text": null
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "claude-greek",
+   "agent": "claude",
+   "about": "the Greek question mark (TURN-6)",
+   "steps": [
+    {
+     "events": [
+      {
+       "t": -400,
+       "user": "Γράψε το"
+      },
+      {
+       "t": -300,
+       "say": "Να το δημοσιεύσω;"
+      }
+     ],
+     "registry": {
+      "status": "idle"
+     },
+     "status_since": -300,
+     "expect": {
+      "server": {
+       "lane": "done",
+       "code": "ready"
+      },
+      "today": {
+       "lane": "done",
+       "primary": null,
+       "action": null,
+       "snoozed": false,
+       "since": null,
+       "words": null,
+       "text": null
+      },
+      "target": {
+       "lane": "me",
+       "primary": "question",
+       "action": null,
+       "snoozed": false,
+       "since": -300,
+       "words": "message",
+       "text": "δημοσιεύσω"
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "claude-fullwidth",
+   "agent": "claude",
+   "about": "the full-width question mark (TURN-6)",
+   "steps": [
+    {
+     "events": [
+      {
+       "t": -400,
+       "user": "進めて"
+      },
+      {
+       "t": -300,
+       "say": "続行しますか？"
+      }
+     ],
+     "registry": {
+      "status": "idle"
+     },
+     "status_since": -300,
+     "expect": {
+      "server": {
+       "lane": "done",
+       "code": "ready"
+      },
+      "today": {
+       "lane": "done",
+       "primary": null,
+       "action": null,
+       "snoozed": false,
+       "since": null,
+       "words": null,
+       "text": null
+      },
+      "target": {
+       "lane": "me",
+       "primary": "question",
+       "action": null,
+       "snoozed": false,
+       "since": -300,
+       "words": "message",
+       "text": "続行しますか"
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "claude-busy-open-tool",
+   "agent": "claude",
+   "about": "busy wins over a tool call left open (TURN-2)",
+   "steps": [
+    {
+     "events": [
+      {
+       "t": -400,
+       "user": "Run the tests"
+      },
+      {
+       "t": -100,
+       "say": "Running the tests"
+      },
+      {
+       "t": -90,
+       "tool": "Bash",
+       "input": {
+        "command": "make test"
+       },
+       "id": "tu1"
+      }
+     ],
+     "registry": {
+      "status": "busy"
+     },
+     "status_since": -90,
+     "expect": {
+      "server": {
+       "lane": "busy",
+       "code": "working"
+      },
+      "today": {
+       "lane": "busy",
+       "primary": null,
+       "action": null,
+       "snoozed": false,
+       "since": null,
+       "words": null,
+       "text": null
+      },
+      "target": {
+       "lane": "busy",
+       "primary": null,
+       "action": null,
+       "snoozed": false,
+       "since": null,
+       "words": null,
+       "text": null
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "claude-idle-open-tool",
+   "agent": "claude",
+   "about": "an open tool call while idle is a permission; the row names it (TURN-7)",
+   "steps": [
+    {
+     "events": [
+      {
+       "t": -400,
+       "user": "Clean the folder"
+      },
+      {
+       "t": -100,
+       "say": "Removing the build folder"
+      },
+      {
+       "t": -90,
+       "tool": "Bash",
+       "input": {
+        "command": "rm -rf build"
+       },
+       "id": "tu1"
+      }
+     ],
+     "registry": {
+      "status": "idle"
+     },
+     "status_since": -90,
+     "expect": {
+      "server": {
+       "lane": "me",
+       "code": "permission"
+      },
+      "today": {
+       "lane": "me",
+       "primary": "permission",
+       "action": null,
+       "snoozed": false,
+       "since": -90,
+       "words": "message",
+       "text": "Removing the build folder"
+      },
+      "target": {
+       "lane": "me",
+       "primary": "permission",
+       "action": null,
+       "snoozed": false,
+       "since": -90,
+       "words": "permission",
+       "text": "Bash"
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "claude-permission-stale-recap",
+   "agent": "claude",
+   "about": "a permission now, a recap's question from before (TURN-7)",
+   "steps": [
+    {
+     "events": [
+      {
+       "t": -400,
+       "user": "Clean the folder"
+      },
+      {
+       "t": -100,
+       "say": "Removing the build folder"
+      },
+      {
+       "t": -90,
+       "tool": "Bash",
+       "input": {
+        "command": "rm -rf build"
+       },
+       "id": "tu1"
+      }
+     ],
+     "registry": {
+      "status": "waiting",
+      "waiting_for": "permission: Bash"
+     },
+     "status_since": -90,
+     "recap": {
+      "waits": "user",
+      "next": "Which folder?",
+      "at": -200,
+      "cutoff": -250
+     },
+     "expect": {
+      "server": {
+       "lane": "me",
+       "code": "permission"
+      },
+      "today": {
+       "lane": "me",
+       "primary": "permission",
+       "action": null,
+       "snoozed": false,
+       "since": -90,
+       "words": "recap",
+       "text": "Which folder?"
+      },
+      "target": {
+       "lane": "me",
+       "primary": "permission",
+       "action": null,
+       "snoozed": false,
+       "since": -90,
+       "words": "permission",
+       "text": "Bash"
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "hold-no-recap",
+   "agent": "claude",
+   "about": "the review's REC-6 table, row 1: no recap; the age is the pull request's (TURN-1)",
+   "steps": [
+    {
+     "events": [
+      {
+       "t": -400,
+       "user": "Open the pull request"
+      },
+      {
+       "t": -300,
+       "say": "Done."
+      }
+     ],
+     "registry": {
+      "status": "idle"
+     },
+     "status_since": -300,
+     "objects": {
+      "prs": [
+       {
+        "key": "acme/app#5",
+        "needs_me": true,
+        "updated": -500
+       }
+      ]
+     },
+     "expect": {
+      "server": {
+       "lane": "done",
+       "code": "ready"
+      },
+      "radar": {
+       "today": {
+        "acme/app#5": "top"
+       },
+       "target": {
+        "acme/app#5": "top"
+       }
+      },
+      "today": {
+       "lane": "me",
+       "primary": "pr",
+       "action": "pr:acme/app#5@-500",
+       "snoozed": false,
+       "since": -300,
+       "words": null,
+       "text": "PR waits for you: #5: threads: 1"
+      },
+      "target": {
+       "lane": "me",
+       "primary": "pr",
+       "action": "pr:acme/app#5@-500",
+       "snoozed": false,
+       "since": -500,
+       "words": null,
+       "text": "#5"
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "hold-recap-none",
+   "agent": "claude",
+   "about": "row 2: a fresh recap that waits for nothing holds the pull request back (REC-6) and takes it off the top (REC-7)",
+   "steps": [
+    {
+     "events": [
+      {
+       "t": -400,
+       "user": "Open the pull request"
+      },
+      {
+       "t": -300,
+       "say": "Done."
+      }
+     ],
+     "registry": {
+      "status": "idle"
+     },
+     "status_since": -300,
+     "objects": {
+      "prs": [
+       {
+        "key": "acme/app#5",
+        "needs_me": true,
+        "updated": -500
+       }
+      ]
+     },
+     "recap": {
+      "waits": "none",
+      "at": -290,
+      "cutoff": -300
+     },
+     "expect": {
+      "server": {
+       "lane": "done",
+       "code": "ready"
+      },
+      "radar": {
+       "today": {
+        "acme/app#5": "work"
+       },
+       "target": {
+        "acme/app#5": "top"
+       }
+      },
+      "today": {
+       "lane": "done",
+       "primary": null,
+       "action": null,
+       "snoozed": false,
+       "since": null,
+       "words": null,
+       "text": null
+      },
+      "target": {
+       "lane": "me",
+       "primary": "pr",
+       "action": "pr:acme/app#5@-500",
+       "snoozed": false,
+       "since": -500,
+       "words": null,
+       "text": "#5"
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "hold-recap-user",
+   "agent": "claude",
+   "about": "row 3: the same with a recap that waits for me",
+   "steps": [
+    {
+     "events": [
+      {
+       "t": -400,
+       "user": "Open the pull request"
+      },
+      {
+       "t": -300,
+       "say": "Done."
+      }
+     ],
+     "registry": {
+      "status": "idle"
+     },
+     "status_since": -300,
+     "objects": {
+      "prs": [
+       {
+        "key": "acme/app#5",
+        "needs_me": true,
+        "updated": -500
+       }
+      ]
+     },
+     "recap": {
+      "waits": "user",
+      "next": "Whom should I ask?",
+      "at": -290,
+      "cutoff": -300
+     },
+     "expect": {
+      "server": {
+       "lane": "done",
+       "code": "ready"
+      },
+      "radar": {
+       "today": {
+        "acme/app#5": "work"
+       },
+       "target": {
+        "acme/app#5": "top"
+       }
+      },
+      "today": {
+       "lane": "me",
+       "primary": "pr",
+       "action": "pr:acme/app#5@-500",
+       "snoozed": false,
+       "since": -300,
+       "words": null,
+       "text": "PR waits for you: #5: threads: 1"
+      },
+      "target": {
+       "lane": "me",
+       "primary": "pr",
+       "action": "pr:acme/app#5@-500",
+       "snoozed": false,
+       "since": -500,
+       "words": null,
+       "text": "#5"
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "snoozed-question-and-pr",
+   "agent": "claude",
+   "about": "a snoozed question meets a pull request: Later after all reasons (TURN-5)",
+   "steps": [
+    {
+     "events": [
+      {
+       "t": -400,
+       "user": "Prepare the branch"
+      },
+      {
+       "t": -300,
+       "say": "Which branch should I use?"
+      }
+     ],
+     "registry": {
+      "status": "idle"
+     },
+     "status_since": -300,
+     "user": {
+      "snooze": {
+       "set": -200,
+       "until": 3600
+      }
+     },
+     "objects": {
+      "prs": [
+       {
+        "key": "acme/app#6",
+        "needs_me": true,
+        "updated": -100
+       }
+      ]
+     },
+     "expect": {
+      "server": {
+       "lane": "done",
+       "code": "question",
+       "snoozed": true
+      },
+      "radar": {
+       "today": {
+        "acme/app#6": "top"
+       },
+       "target": {
+        "acme/app#6": "top"
+       }
+      },
+      "today": {
+       "lane": "me",
+       "primary": "pr",
+       "action": "pr:acme/app#6@-100",
+       "snoozed": false,
+       "since": -300,
+       "words": null,
+       "text": "PR waits for you: #6: threads: 1"
+      },
+      "target": {
+       "lane": "done",
+       "primary": "question",
+       "action": null,
+       "snoozed": true,
+       "since": null,
+       "words": null,
+       "text": null
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "pr-own-comment",
+   "agent": "claude",
+   "about": "the review's Radar case: the pull request's only change is my own comment, after the recap's",
+   "steps": [
+    {
+     "events": [
+      {
+       "t": -400,
+       "user": "Fix it"
+      },
+      {
+       "t": -300,
+       "say": "Pushed the fix."
+      }
+     ],
+     "registry": {
+      "status": "idle"
+     },
+     "status_since": -300,
+     "objects": {
+      "prs": [
+       {
+        "key": "acme/app#8",
+        "needs_me": true,
+        "updated": -100,
+        "events": [
+         {
+          "code": "ev_comments",
+          "t": -100,
+          "mine": true
+         }
+        ]
+       }
+      ]
+     },
+     "recap": {
+      "waits": "other",
+      "on": "person",
+      "who": "the reviewer",
+      "at": -200,
+      "cutoff": -300
+     },
+     "expect": {
+      "server": {
+       "lane": "done",
+       "code": "ready"
+      },
+      "radar": {
+       "today": {
+        "acme/app#8": "work"
+       },
+       "target": {
+        "acme/app#8": "top"
+       }
+      },
+      "today": {
+       "lane": "me",
+       "primary": "pr",
+       "action": "pr:acme/app#8@-100",
+       "snoozed": false,
+       "since": -300,
+       "words": null,
+       "text": "PR waits for you: #8: threads: 1"
+      },
+      "target": {
+       "lane": "me",
+       "primary": "pr",
+       "action": "pr:acme/app#8@-100",
+       "snoozed": false,
+       "since": -100,
+       "words": null,
+       "text": "#8"
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "pr-other-comment",
+   "agent": "claude",
+   "about": "someone else's comment after the recap",
+   "steps": [
+    {
+     "events": [
+      {
+       "t": -400,
+       "user": "Fix it"
+      },
+      {
+       "t": -300,
+       "say": "Pushed the fix."
+      }
+     ],
+     "registry": {
+      "status": "idle"
+     },
+     "status_since": -300,
+     "objects": {
+      "prs": [
+       {
+        "key": "acme/app#8",
+        "needs_me": true,
+        "updated": -100
+       }
+      ]
+     },
+     "recap": {
+      "waits": "other",
+      "on": "person",
+      "who": "the reviewer",
+      "at": -200,
+      "cutoff": -300
+     },
+     "expect": {
+      "server": {
+       "lane": "done",
+       "code": "ready"
+      },
+      "radar": {
+       "today": {
+        "acme/app#8": "top"
+       },
+       "target": {
+        "acme/app#8": "top"
+       }
+      },
+      "today": {
+       "lane": "me",
+       "primary": "pr",
+       "action": "pr:acme/app#8@-100",
+       "snoozed": false,
+       "since": -300,
+       "words": null,
+       "text": "PR waits for you: #8: threads: 1"
+      },
+      "target": {
+       "lane": "me",
+       "primary": "pr",
+       "action": "pr:acme/app#8@-100",
+       "snoozed": false,
+       "since": -100,
+       "words": null,
+       "text": "#8"
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "pr-ci-failed",
+   "agent": "claude",
+   "about": "a build failed after the recap",
+   "steps": [
+    {
+     "events": [
+      {
+       "t": -400,
+       "user": "Fix it"
+      },
+      {
+       "t": -300,
+       "say": "Pushed the fix."
+      }
+     ],
+     "registry": {
+      "status": "idle"
+     },
+     "status_since": -300,
+     "objects": {
+      "prs": [
+       {
+        "key": "acme/app#9",
+        "needs_me": true,
+        "updated": -100,
+        "events": [
+         {
+          "code": "ev_ci_failed",
+          "t": -100
+         }
+        ],
+        "reasons": [
+         {
+          "code": "ci_failed"
+         }
+        ]
+       }
+      ]
+     },
+     "recap": {
+      "waits": "other",
+      "on": "build",
+      "who": "the build",
+      "at": -200,
+      "cutoff": -300
+     },
+     "expect": {
+      "server": {
+       "lane": "done",
+       "code": "ready"
+      },
+      "radar": {
+       "today": {
+        "acme/app#9": "top"
+       },
+       "target": {
+        "acme/app#9": "top"
+       }
+      },
+      "today": {
+       "lane": "me",
+       "primary": "pr",
+       "action": "pr:acme/app#9@-100",
+       "snoozed": false,
+       "since": -300,
+       "words": null,
+       "text": "PR waits for you: #9: build failed"
+      },
+      "target": {
+       "lane": "me",
+       "primary": "pr",
+       "action": "pr:acme/app#9@-100",
+       "snoozed": false,
+       "since": -100,
+       "words": null,
+       "text": "build failed"
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "pr-ready-to-merge",
+   "agent": "claude",
+   "about": "#363: a pull request that waits only to be merged says so",
+   "steps": [
+    {
+     "events": [
+      {
+       "t": -400,
+       "user": "Check it"
+      },
+      {
+       "t": -300,
+       "say": "Approved; it can be merged."
+      }
+     ],
+     "registry": {
+      "status": "idle"
+     },
+     "status_since": -300,
+     "objects": {
+      "prs": [
+       {
+        "key": "acme/app#4",
+        "needs_me": true,
+        "updated": -100,
+        "events": [
+         {
+          "code": "ev_approved",
+          "t": -100
+         }
+        ],
+        "reasons": [
+         {
+          "code": "approved",
+          "who": [
+           "Dana"
+          ]
+         },
+         {
+          "code": "can_merge"
+         }
+        ]
+       }
+      ]
+     },
+     "expect": {
+      "server": {
+       "lane": "done",
+       "code": "ready"
+      },
+      "radar": {
+       "today": {
+        "acme/app#4": "top"
+       },
+       "target": {
+        "acme/app#4": "top"
+       }
+      },
+      "today": {
+       "lane": "me",
+       "primary": "pr",
+       "action": "pr:acme/app#4@-100",
+       "snoozed": false,
+       "since": -300,
+       "words": null,
+       "text": "PR waits for you: #4: Ready to merge (Approved: Dana)"
+      },
+      "target": {
+       "lane": "me",
+       "primary": "pr",
+       "action": "pr:acme/app#4@-100",
+       "snoozed": false,
+       "since": -100,
+       "words": null,
+       "text": "Ready to merge"
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "pr-later",
+   "agent": "claude",
+   "about": "my own Later on the pull request stays in effect (TURN-5)",
+   "steps": [
+    {
+     "events": [
+      {
+       "t": -400,
+       "user": "Open it"
+      },
+      {
+       "t": -300,
+       "say": "Opened the pull request."
+      }
+     ],
+     "registry": {
+      "status": "idle"
+     },
+     "status_since": -300,
+     "objects": {
+      "prs": [
+       {
+        "key": "acme/app#10",
+        "needs_me": true,
+        "updated": -200
+       }
+      ]
+     },
+     "user": {
+      "later": {
+       "acme/app#10": {
+        "until": 600
+       }
+      }
+     },
+     "expect": {
+      "server": {
+       "lane": "done",
+       "code": "ready"
+      },
+      "radar": {
+       "today": {
+        "acme/app#10": "later"
+       },
+       "target": {
+        "acme/app#10": "later"
+       }
+      },
+      "today": {
+       "lane": "me",
+       "primary": "pr",
+       "action": "pr:acme/app#10@-200",
+       "snoozed": false,
+       "since": -300,
+       "words": null,
+       "text": "PR waits for you: #10: threads: 1"
+      },
+      "target": {
+       "lane": "done",
+       "primary": null,
+       "action": null,
+       "snoozed": false,
+       "since": null,
+       "words": null,
+       "text": null
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "codex-asks",
+   "agent": "codex",
+   "steps": [
+    {
+     "events": [
+      {
+       "t": -400,
+       "user": "Set up the config"
+      },
+      {
+       "t": -390,
+       "start": true
+      },
+      {
+       "t": -300,
+       "say": "Which region should I use?"
+      },
+      {
+       "t": -299,
+       "end": true,
+       "text": "Which region should I use?"
+      }
+     ],
+     "daemon": {
+      "type": "notLoaded"
+     },
+     "status_since": -300,
+     "expect": {
+      "server": {
+       "lane": "me",
+       "code": "question"
+      },
+      "today": {
+       "lane": "me",
+       "primary": "question",
+       "action": null,
+       "snoozed": false,
+       "since": -300,
+       "words": "message",
+       "text": "Which region should I use?"
+      },
+      "target": {
+       "lane": "me",
+       "primary": "question",
+       "action": null,
+       "snoozed": false,
+       "since": -300,
+       "words": "message",
+       "text": "Which region should I use?"
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "codex-call-left-open",
+   "agent": "codex",
+   "about": "#290: a call open after the turn's end is no question",
+   "steps": [
+    {
+     "events": [
+      {
+       "t": -400,
+       "user": "Run the tests"
+      },
+      {
+       "t": -390,
+       "start": true
+      },
+      {
+       "t": -380,
+       "call": "shell",
+       "id": "c1"
+      },
+      {
+       "t": -370,
+       "end": true
+      }
+     ],
+     "daemon": {
+      "type": "notLoaded"
+     },
+     "status_since": -370,
+     "expect": {
+      "server": {
+       "lane": "done",
+       "code": "ready"
+      },
+      "today": {
+       "lane": "done",
+       "primary": null,
+       "action": null,
+       "snoozed": false,
+       "since": null,
+       "words": null,
+       "text": null
+      },
+      "target": {
+       "lane": "done",
+       "primary": null,
+       "action": null,
+       "snoozed": false,
+       "since": null,
+       "words": null,
+       "text": null
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "codex-approval",
+   "agent": "codex",
+   "about": "the daemon waits for an approval; the row names it (TURN-7)",
+   "steps": [
+    {
+     "events": [
+      {
+       "t": -400,
+       "user": "Clean the folder"
+      },
+      {
+       "t": -390,
+       "start": true
+      },
+      {
+       "t": -100,
+       "say": "Removing the build folder"
+      },
+      {
+       "t": -90,
+       "call": "shell",
+       "id": "c1"
+      }
+     ],
+     "daemon": {
+      "type": "active",
+      "activeFlags": [
+       "waitingOnApproval"
+      ]
+     },
+     "status_since": -90,
+     "expect": {
+      "server": {
+       "lane": "me",
+       "code": "permission"
+      },
+      "today": {
+       "lane": "me",
+       "primary": "permission",
+       "action": null,
+       "snoozed": false,
+       "since": -90,
+       "words": "message",
+       "text": "Removing the build folder"
+      },
+      "target": {
+       "lane": "me",
+       "primary": "permission",
+       "action": null,
+       "snoozed": false,
+       "since": -90,
+       "words": "permission",
+       "text": "shell"
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "codex-finished-recap-user",
+   "agent": "codex",
+   "about": "#394 for Codex",
+   "steps": [
+    {
+     "events": [
+      {
+       "t": -400,
+       "user": "Make the two issues"
+      },
+      {
+       "t": -390,
+       "start": true
+      },
+      {
+       "t": -300,
+       "say": "I added the label to the two issues."
+      },
+      {
+       "t": -299,
+       "end": true,
+       "text": "I added the label to the two issues."
+      }
+     ],
+     "daemon": {
+      "type": "notLoaded"
+     },
+     "status_since": -299,
+     "recap": {
+      "waits": "user",
+      "next": "Choose the thresholds",
+      "at": -290,
+      "cutoff": -299
+     },
+     "expect": {
+      "server": {
+       "lane": "done",
+       "code": "ready"
+      },
+      "today": {
+       "lane": "done",
+       "primary": null,
+       "action": null,
+       "snoozed": false,
+       "since": null,
+       "words": null,
+       "text": null
+      },
+      "target": {
+       "lane": "done",
+       "primary": null,
+       "action": null,
+       "snoozed": false,
+       "since": null,
+       "words": null,
+       "text": null
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "seq-late-recap",
+   "agent": "claude",
+   "about": "the review's sequence 1, and TURN-7's order: a recap of question A arrives after B ended with another question",
+   "steps": [
+    {
+     "events": [
+      {
+       "t": -400,
+       "user": "Change the file"
+      },
+      {
+       "t": -300,
+       "say": "Which file should I change?"
+      }
+     ],
+     "registry": {
+      "status": "idle"
+     },
+     "status_since": -300,
+     "expect": {
+      "server": {
+       "lane": "me",
+       "code": "question"
+      },
+      "today": {
+       "lane": "me",
+       "primary": "question",
+       "action": null,
+       "snoozed": false,
+       "since": -300,
+       "words": "message",
+       "text": "Which file should I change?"
+      },
+      "target": {
+       "lane": "me",
+       "primary": "question",
+       "action": null,
+       "snoozed": false,
+       "since": -300,
+       "words": "message",
+       "text": "Which file should I change?"
+      }
+     }
+    },
+    {
+     "add_events": [
+      {
+       "t": -200,
+       "user": "a.py"
+      }
+     ],
+     "registry": {
+      "status": "busy"
+     },
+     "status_since": -200,
+     "expect": {
+      "server": {
+       "lane": "busy",
+       "code": "working"
+      },
+      "today": {
+       "lane": "busy",
+       "primary": null,
+       "action": null,
+       "snoozed": false,
+       "since": null,
+       "words": null,
+       "text": null
+      },
+      "target": {
+       "lane": "busy",
+       "primary": null,
+       "action": null,
+       "snoozed": false,
+       "since": null,
+       "words": null,
+       "text": null
+      }
+     }
+    },
+    {
+     "recap": {
+      "waits": "user",
+      "next": "Which file should I change?",
+      "at": -190,
+      "cutoff": -300
+     },
+     "expect": {
+      "server": {
+       "lane": "busy",
+       "code": "working"
+      },
+      "today": {
+       "lane": "busy",
+       "primary": null,
+       "action": null,
+       "snoozed": false,
+       "since": null,
+       "words": null,
+       "text": null
+      },
+      "target": {
+       "lane": "busy",
+       "primary": null,
+       "action": null,
+       "snoozed": false,
+       "since": null,
+       "words": null,
+       "text": null
+      }
+     }
+    },
+    {
+     "add_events": [
+      {
+       "t": -100,
+       "say": "Changed a.py. Should I also update b.py?"
+      }
+     ],
+     "registry": {
+      "status": "idle"
+     },
+     "status_since": -100,
+     "expect": {
+      "server": {
+       "lane": "me",
+       "code": "question"
+      },
+      "today": {
+       "lane": "me",
+       "primary": "question",
+       "action": null,
+       "snoozed": false,
+       "since": -100,
+       "words": "recap",
+       "text": "Which file should I change?"
+      },
+      "target": {
+       "lane": "me",
+       "primary": "question",
+       "action": null,
+       "snoozed": false,
+       "since": -100,
+       "words": "message",
+       "text": "update b.py"
+      }
+     }
+    },
+    {
+     "recap": {
+      "waits": "user",
+      "next": "Which file should I change?",
+      "at": -90,
+      "cutoff": -300
+     },
+     "expect": {
+      "server": {
+       "lane": "me",
+       "code": "question"
+      },
+      "today": {
+       "lane": "me",
+       "primary": "question",
+       "action": null,
+       "snoozed": false,
+       "since": -100,
+       "words": "recap",
+       "text": "Which file should I change?"
+      },
+      "target": {
+       "lane": "me",
+       "primary": "question",
+       "action": null,
+       "snoozed": false,
+       "since": -100,
+       "words": "message",
+       "text": "update b.py"
+      }
+     }
+    },
+    {
+     "add_events": [
+      {
+       "t": -60,
+       "user": "No"
+      }
+     ],
+     "registry": {
+      "status": "busy"
+     },
+     "status_since": -60,
+     "expect": {
+      "server": {
+       "lane": "busy",
+       "code": "working"
+      },
+      "today": {
+       "lane": "busy",
+       "primary": null,
+       "action": null,
+       "snoozed": false,
+       "since": null,
+       "words": null,
+       "text": null
+      },
+      "target": {
+       "lane": "busy",
+       "primary": null,
+       "action": null,
+       "snoozed": false,
+       "since": null,
+       "words": null,
+       "text": null
+      }
+     }
+    },
+    {
+     "add_events": [
+      {
+       "t": -20,
+       "say": "Done; only a.py changed."
+      }
+     ],
+     "registry": {
+      "status": "idle"
+     },
+     "status_since": -20,
+     "expect": {
+      "server": {
+       "lane": "done",
+       "code": "ready"
+      },
+      "today": {
+       "lane": "done",
+       "primary": null,
+       "action": null,
+       "snoozed": false,
+       "since": null,
+       "words": null,
+       "text": null
+      },
+      "target": {
+       "lane": "done",
+       "primary": null,
+       "action": null,
+       "snoozed": false,
+       "since": null,
+       "words": null,
+       "text": null
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "seq-declared",
+   "agent": "claude",
+   "about": "sequence 2: a declaration (phase 3), its result, the final text, the user's reply, a next turn without one",
+   "steps": [
+    {
+     "events": [
+      {
+       "t": -400,
+       "user": "Set up the deploy"
+      },
+      {
+       "t": -300,
+       "tool": "mcp__plugin_mycenter_board__waiting_for_user",
+       "input": {
+        "question": "Which region?"
+       },
+       "id": "d1"
+      },
+      {
+       "t": -299,
+       "result": "d1",
+       "text": "noted"
+      },
+      {
+       "t": -298,
+       "say": "I asked on the board which region to use and will wait."
+      }
+     ],
+     "registry": {
+      "status": "idle"
+     },
+     "status_since": -298,
+     "expect": {
+      "server": {
+       "lane": "done",
+       "code": "ready"
+      },
+      "today": {
+       "lane": "done",
+       "primary": null,
+       "action": null,
+       "snoozed": false,
+       "since": null,
+       "words": null,
+       "text": null
+      },
+      "target": {
+       "lane": "me",
+       "primary": "question",
+       "action": null,
+       "snoozed": false,
+       "since": -298,
+       "words": "declared",
+       "text": "Which region"
+      }
+     }
+    },
+    {
+     "add_events": [
+      {
+       "t": -200,
+       "user": "eu-west"
+      }
+     ],
+     "registry": {
+      "status": "busy"
+     },
+     "status_since": -200,
+     "expect": {
+      "server": {
+       "lane": "busy",
+       "code": "working"
+      },
+      "today": {
+       "lane": "busy",
+       "primary": null,
+       "action": null,
+       "snoozed": false,
+       "since": null,
+       "words": null,
+       "text": null
+      },
+      "target": {
+       "lane": "busy",
+       "primary": null,
+       "action": null,
+       "snoozed": false,
+       "since": null,
+       "words": null,
+       "text": null
+      }
+     }
+    },
+    {
+     "add_events": [
+      {
+       "t": -100,
+       "say": "Deployed to eu-west."
+      }
+     ],
+     "registry": {
+      "status": "idle"
+     },
+     "status_since": -100,
+     "expect": {
+      "server": {
+       "lane": "done",
+       "code": "ready"
+      },
+      "today": {
+       "lane": "done",
+       "primary": null,
+       "action": null,
+       "snoozed": false,
+       "since": null,
+       "words": null,
+       "text": null
+      },
+      "target": {
+       "lane": "done",
+       "primary": null,
+       "action": null,
+       "snoozed": false,
+       "since": null,
+       "words": null,
+       "text": null
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "seq-declared-abort",
+   "agent": "claude",
+   "about": "sequence 3: a declaration, then the turn aborted: discarded (replayed from the start; incremental reads are #395 phase 3)",
+   "steps": [
+    {
+     "events": [
+      {
+       "t": -400,
+       "user": "Set up the deploy"
+      },
+      {
+       "t": -300,
+       "tool": "mcp__plugin_mycenter_board__waiting_for_user",
+       "input": {
+        "question": "Which region?"
+       },
+       "id": "d1"
+      },
+      {
+       "t": -299,
+       "result": "d1",
+       "text": "noted"
+      },
+      {
+       "t": -298,
+       "interrupt": true
+      }
+     ],
+     "registry": {
+      "status": "idle"
+     },
+     "status_since": -298,
+     "expect": {
+      "server": {
+       "lane": "done",
+       "code": "ready"
+      },
+      "today": {
+       "lane": "done",
+       "primary": null,
+       "action": null,
+       "snoozed": false,
+       "since": null,
+       "words": null,
+       "text": null
+      },
+      "target": {
+       "lane": "done",
+       "primary": null,
+       "action": null,
+       "snoozed": false,
+       "since": null,
+       "words": null,
+       "text": null
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "seq-pr-snooze",
+   "agent": "claude",
+   "about": "sequence 4: a pull request waits for me, I snooze the session, a late recap, a new comment, the snooze ends",
+   "steps": [
+    {
+     "events": [
+      {
+       "t": -600,
+       "user": "Open the pull request"
+      },
+      {
+       "t": -500,
+       "say": "Opened the pull request; it waits for review."
+      }
+     ],
+     "registry": {
+      "status": "idle"
+     },
+     "status_since": -500,
+     "objects": {
+      "prs": [
+       {
+        "key": "acme/app#7",
+        "needs_me": true,
+        "updated": -400
+       }
+      ]
+     },
+     "expect": {
+      "server": {
+       "lane": "done",
+       "code": "ready"
+      },
+      "radar": {
+       "today": {
+        "acme/app#7": "top"
+       },
+       "target": {
+        "acme/app#7": "top"
+       }
+      },
+      "today": {
+       "lane": "me",
+       "primary": "pr",
+       "action": "pr:acme/app#7@-400",
+       "snoozed": false,
+       "since": -500,
+       "words": null,
+       "text": "PR waits for you: #7: threads: 1"
+      },
+      "target": {
+       "lane": "me",
+       "primary": "pr",
+       "action": "pr:acme/app#7@-400",
+       "snoozed": false,
+       "since": -400,
+       "words": null,
+       "text": "#7"
+      }
+     }
+    },
+    {
+     "user": {
+      "snooze": {
+       "set": -300,
+       "until": 600
+      }
+     },
+     "expect": {
+      "server": {
+       "lane": "done",
+       "code": "ready"
+      },
+      "radar": {
+       "today": {
+        "acme/app#7": "top"
+       },
+       "target": {
+        "acme/app#7": "top"
+       }
+      },
+      "today": {
+       "lane": "me",
+       "primary": "pr",
+       "action": "pr:acme/app#7@-400",
+       "snoozed": false,
+       "since": -500,
+       "words": null,
+       "text": "PR waits for you: #7: threads: 1"
+      },
+      "target": {
+       "lane": "done",
+       "primary": "pr",
+       "action": "pr:acme/app#7@-400",
+       "snoozed": true,
+       "since": null,
+       "words": null,
+       "text": null
+      }
+     }
+    },
+    {
+     "recap": {
+      "waits": "other",
+      "on": "person",
+      "who": "the reviewer",
+      "at": -200,
+      "cutoff": -500
+     },
+     "expect": {
+      "server": {
+       "lane": "done",
+       "code": "ready"
+      },
+      "radar": {
+       "today": {
+        "acme/app#7": "work"
+       },
+       "target": {
+        "acme/app#7": "top"
+       }
+      },
+      "today": {
+       "lane": "done",
+       "primary": null,
+       "action": null,
+       "snoozed": false,
+       "since": null,
+       "words": null,
+       "text": null
+      },
+      "target": {
+       "lane": "done",
+       "primary": "pr",
+       "action": "pr:acme/app#7@-400",
+       "snoozed": true,
+       "since": null,
+       "words": null,
+       "text": null
+      }
+     }
+    },
+    {
+     "objects": {
+      "prs": [
+       {
+        "key": "acme/app#7",
+        "needs_me": true,
+        "updated": -50
+       }
+      ]
+     },
+     "expect": {
+      "server": {
+       "lane": "done",
+       "code": "ready"
+      },
+      "radar": {
+       "today": {
+        "acme/app#7": "top"
+       },
+       "target": {
+        "acme/app#7": "top"
+       }
+      },
+      "today": {
+       "lane": "me",
+       "primary": "pr",
+       "action": "pr:acme/app#7@-50",
+       "snoozed": false,
+       "since": -500,
+       "words": null,
+       "text": "PR waits for you: #7: threads: 1"
+      },
+      "target": {
+       "lane": "done",
+       "primary": "pr",
+       "action": "pr:acme/app#7@-50",
+       "snoozed": true,
+       "since": null,
+       "words": null,
+       "text": null
+      }
+     }
+    },
+    {
+     "user": {
+      "snooze": {
+       "set": -300,
+       "until": -10
+      }
+     },
+     "expect": {
+      "server": {
+       "lane": "done",
+       "code": "ready"
+      },
+      "radar": {
+       "today": {
+        "acme/app#7": "top"
+       },
+       "target": {
+        "acme/app#7": "top"
+       }
+      },
+      "today": {
+       "lane": "me",
+       "primary": "pr",
+       "action": "pr:acme/app#7@-50",
+       "snoozed": false,
+       "since": -500,
+       "words": null,
+       "text": "PR waits for you: #7: threads: 1"
+      },
+      "target": {
+       "lane": "me",
+       "primary": "pr",
+       "action": "pr:acme/app#7@-50",
+       "snoozed": false,
+       "since": -50,
+       "words": null,
+       "text": "#7"
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "seq-question-and-pr",
+   "agent": "claude",
+   "about": "sequence 5: a question and a pull request together, the answer, the pull request still waits, Seen, a new revision",
+   "steps": [
+    {
+     "events": [
+      {
+       "t": -400,
+       "user": "Add a reviewer"
+      },
+      {
+       "t": -300,
+       "say": "Which reviewer should I add?"
+      }
+     ],
+     "registry": {
+      "status": "idle"
+     },
+     "status_since": -300,
+     "objects": {
+      "prs": [
+       {
+        "key": "acme/app#9",
+        "needs_me": true,
+        "updated": -100
+       }
+      ]
+     },
+     "expect": {
+      "server": {
+       "lane": "me",
+       "code": "question"
+      },
+      "radar": {
+       "today": {
+        "acme/app#9": "top"
+       },
+       "target": {
+        "acme/app#9": "top"
+       }
+      },
+      "today": {
+       "lane": "me",
+       "primary": "question",
+       "action": null,
+       "snoozed": false,
+       "since": -300,
+       "words": "message",
+       "text": "Which reviewer should I add?"
+      },
+      "target": {
+       "lane": "me",
+       "primary": "question",
+       "action": null,
+       "snoozed": false,
+       "since": -300,
+       "words": "message",
+       "text": "Which reviewer should I add?"
+      }
+     }
+    },
+    {
+     "add_events": [
+      {
+       "t": -50,
+       "user": "Add Dana"
+      }
+     ],
+     "registry": {
+      "status": "busy"
+     },
+     "status_since": -50,
+     "expect": {
+      "server": {
+       "lane": "busy",
+       "code": "working"
+      },
+      "radar": {
+       "today": {
+        "acme/app#9": "top"
+       },
+       "target": {
+        "acme/app#9": "top"
+       }
+      },
+      "today": {
+       "lane": "busy",
+       "primary": null,
+       "action": null,
+       "snoozed": false,
+       "since": null,
+       "words": null,
+       "text": null
+      },
+      "target": {
+       "lane": "busy",
+       "primary": null,
+       "action": null,
+       "snoozed": false,
+       "since": null,
+       "words": null,
+       "text": null
+      }
+     }
+    },
+    {
+     "add_events": [
+      {
+       "t": -20,
+       "say": "Added Dana as a reviewer."
+      }
+     ],
+     "registry": {
+      "status": "idle"
+     },
+     "status_since": -20,
+     "expect": {
+      "server": {
+       "lane": "done",
+       "code": "ready"
+      },
+      "radar": {
+       "today": {
+        "acme/app#9": "top"
+       },
+       "target": {
+        "acme/app#9": "top"
+       }
+      },
+      "today": {
+       "lane": "me",
+       "primary": "pr",
+       "action": "pr:acme/app#9@-100",
+       "snoozed": false,
+       "since": -20,
+       "words": null,
+       "text": "PR waits for you: #9: threads: 1"
+      },
+      "target": {
+       "lane": "me",
+       "primary": "pr",
+       "action": "pr:acme/app#9@-100",
+       "snoozed": false,
+       "since": -100,
+       "words": null,
+       "text": "#9"
+      }
+     }
+    },
+    {
+     "user": {
+      "seen": [
+       "acme/app#9@-100"
+      ]
+     },
+     "expect": {
+      "server": {
+       "lane": "done",
+       "code": "ready"
+      },
+      "radar": {
+       "today": {
+        "acme/app#9": "seen"
+       },
+       "target": {
+        "acme/app#9": "seen"
+       }
+      },
+      "today": {
+       "lane": "done",
+       "primary": null,
+       "action": null,
+       "snoozed": false,
+       "since": null,
+       "words": null,
+       "text": null
+      },
+      "target": {
+       "lane": "done",
+       "primary": null,
+       "action": null,
+       "snoozed": false,
+       "since": null,
+       "words": null,
+       "text": null
+      }
+     }
+    },
+    {
+     "objects": {
+      "prs": [
+       {
+        "key": "acme/app#9",
+        "needs_me": true,
+        "updated": -5
+       }
+      ]
+     },
+     "expect": {
+      "server": {
+       "lane": "done",
+       "code": "ready"
+      },
+      "radar": {
+       "today": {
+        "acme/app#9": "top"
+       },
+       "target": {
+        "acme/app#9": "top"
+       }
+      },
+      "today": {
+       "lane": "me",
+       "primary": "pr",
+       "action": "pr:acme/app#9@-5",
+       "snoozed": false,
+       "since": -20,
+       "words": null,
+       "text": "PR waits for you: #9: threads: 1"
+      },
+      "target": {
+       "lane": "me",
+       "primary": "pr",
+       "action": "pr:acme/app#9@-5",
+       "snoozed": false,
+       "since": -5,
+       "words": null,
+       "text": "#9"
+      }
+     }
+    }
+   ]
+  }
+ ]
 }

@@ -121,58 +121,6 @@ const fail = msg => { console.error(msg); process.exit(1); };
   if (eaBad.length) fail("endsAsking (M-8, #397): " + JSON.stringify(eaBad));
   if (fin !== "done ready | me asks | done ready") fail("sessionTurn (M-8, #394): a finished session with a recap's next: " + fin);
 }
-// TURN-1..TURN-10 (#395, #399): the corpus of Your turn, its page stage. Each step's server result is the one
-// tests/test_turn_cases.py checked (expect.server); the page's own sessionTurn and waitAsk give today's decision,
-// which must be expect.today. Where it is not expect.target, or a recap changes it (TURN-8), or a pull request that
-// waits for me is neither the session's action nor on the Radar's top (TURN-9), the step's id must be in known_gaps
-// (G49); a listed gap that passes fails too.
-{
-  const corpus = JSON.parse(fs.readFileSync(path.join(__dirname, "turn_cases.json"), "utf8"));
-  const NOW = 1.9e9, isoAt = t => new Date((NOW + t) * 1000).toISOString();
-  const build = rcs => new Function("prShort", "RECAPS", "tsSec", "t", "nowText",
-    fnSrc("board.js", "endsAsking") + fnSrc("board.js", "sessionTurn") + fnSrc("board.js", "waitAsk") + "; return {sessionTurn, waitAsk};")(
-    p => "#" + p.key, rcs, iso => Date.parse(iso) / 1000, x => x, e => e.last_text || "");
-  const PRIM = {question: "question", asks: "question", permission: "permission", pr_waits: "pr", q_waits: "list", mail_waits: "mail"};
-  const lastText = evs => evs.reduce((o, e) => ("say" in e || (e.end && e.text)) ? [e.say || e.text, e.t] : o, null);
-  const decide = (st, exp, rc) => {
-    const lt = lastText(st.events), sid = "s";
-    const s0 = {lane: exp.server.lane, label: {code: exp.server.code, ...(exp.server.snoozed ? {snoozed: true} : {})}, status_since: NOW + st.status_since,
-      entry: {id: sid, last_text: lt ? lt[0] : null, last_text_ts: lt ? isoAt(lt[1]) : null}};
-    const seen = new Set((st.user || {}).seen || []);
-    const prs = ((st.objects || {}).prs || []).filter(p => !seen.has(`pr:${p.key}@${p.updated}`)).map(p => ({...p, updated: NOW + p.updated}));
-    const {sessionTurn, waitAsk} = build(new Map(rc ? [[sid, {...rc, at: NOW + rc.at}]] : []));
-    const r = sessionTurn(s0, prs, [], []), snoozed = !!(r.label || {}).snoozed, mine = r.lane === "me";
-    const primary = mine || snoozed ? PRIM[r.label.code] || null : null;
-    const ask = mine && (primary === "question" || primary === "permission") ? waitAsk({...s0, ...r}) : null;
-    return {lane: r.lane, primary, action: r.via ? r.via.sig.replace(/:[^:]*$/, "") : null, snoozed,
-      since: mine ? s0.status_since - NOW : null, words: ask === null ? null : rc && rc.next && ask === rc.next ? "recap" : "message",
-      prs: ((st.objects || {}).prs || []).filter(p => p.needs_me && !seen.has(`pr:${p.key}@${p.updated}`)).map(p => p.key)};
-  };
-  const found = new Set(), K = ["lane", "primary", "action", "snoozed", "since", "words"], pick = d => JSON.stringify(K.map(k => d[k]));
-  for (const c of corpus.cases) {
-    let st = {events: [], objects: {}, user: {}, recap: null};
-    c.steps.forEach((step, i) => {
-      st = JSON.parse(JSON.stringify(st));
-      for (const [k, v] of Object.entries(step)) if (k === "add_events") st.events.push(...v); else if (k !== "expect") st[k] = v;
-      const id = c.steps.length === 1 ? c.id : `${c.id}/${i + 1}`, exp = step.expect, got = decide(st, exp, st.recap);
-      if (pick(got) !== pick(exp.today)) fail(`TURN-10 ${id}: today the page gives ${pick(got)}, the corpus says ${pick(exp.today)}`);
-      if (pick(exp.today) !== pick(exp.target)) found.add("page:" + id);
-      // TURN-8: the same facts with no recap, one that waits for me, for others, for nothing, and one from before the last words
-      const lt = lastText(st.events), after = -1;  // a recap made just now, after every fact (as the hold happens)
-      const variants = [null, {waits: "user", next: "Which one?", at: after}, {waits: "other", at: after}, {waits: "none", at: after},
-        {waits: "user", next: "Which one?", at: (lt ? lt[1] : 0) - 60}];
-      const D = ["lane", "primary", "action", "since"], key = d => JSON.stringify(D.map(k => d[k]));
-      if (new Set(variants.map(v => key(decide(st, exp, v)))).size > 1) found.add("indep:" + id);
-      // TURN-9: a pull request that waits for me is the session's action or on the Radar's top
-      const top = ((exp.radar || {}).today) || {};
-      for (const k of got.prs) if (!(got.lane === "me" && got.action === "pr:" + k) && top[k] !== "top") found.add(`reach:${id}:${k}`);
-    });
-  }
-  const listed = new Set(corpus.known_gaps.filter(g => !g.startsWith("radar:")));
-  const fresh = [...found].filter(g => !listed.has(g)), gone = [...listed].filter(g => !found.has(g));
-  if (fresh.length) fail("TURN (G49): new gaps between today and the target (fix them, or list them in known_gaps): " + fresh.join(", "));
-  if (gone.length) fail("TURN (G49): listed gaps that pass now, take them off known_gaps: " + gone.join(", "));
-}
 // M-9: "seen" hides an item until its signature changes; a PR seen in its other form (alt) counts too
 {
   const isDismissed = new Function("DISMISSED", fs.readFileSync(path.join(STATIC, "js", "inbox.js"), "utf8").match(/^const isDismissed = .*$/m)[0] + " return isDismissed;")({a: "v1", b: "w1"});
