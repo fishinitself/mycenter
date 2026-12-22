@@ -103,10 +103,10 @@ const SCHEMA = [
     W("", "fRadarPlace", "note"),
     ...["answer", "review", "mypr", "message", "meeting", "build"].map(a => W("radar.place." + a, "rsAct_" + a, "select", {half: true,
       options: [["", "pTop"], ["off", "pOff"]]}))]},
-  {tab: "sessions", grp: "base", fields: [  // #297: each agent a block of the same shape, then the agent for new work
-    W("", "sxWhere", "h"), W("", "", "sessions", {part: "where"}),  // AG-6 (#299): one table, a column per agent
-    W("", "", "sessions", {part: "claude"}), W("", "", "sessions", {part: "codex"}),  // CX-1
-    W("agent", "fAgent", "select", {head: true, hint: "h_agent", half: true, options: [["claude", "agName_claude"], ["codex", "agName_codex"]]}),  // CX-10
+  {tab: "sessions", grp: "base", fields: [  // #438: the agent for new work first, then one table, a column per agent
+    W("agent", "fAgent", "select", {head: true, hint: "h_agent", half: true, options: [["claude", "agName_claude"], ["codex", "agName_codex"]]}),  // CX-10, AG-8
+    W("", "sxAgents", "h"), W("", "", "sessions", {part: "where"}),  // AG-1, AG-6 (#299, #438): on the board, where, new sessions
+    W("", "", "sessions", {part: "claude"}), W("", "", "sessions", {part: "codex"}),  // each agent's Advanced
     W("", "", "setupwhy")]},
   {tab: "helper", grp: "feat", fields: [  // #286: the helper model, what it does, and what it costs (CFG-16)
     W("helper", "fHelper", "select", {hint: "h_helper", half: true, options: [["claude", "agName_claude"], ["codex", "agName_codex"]]}),  // CX-13
@@ -395,9 +395,7 @@ function fieldEl(f, obj) {
       const cm = el("input", {type: "text", placeholder: t("sxCtxModel")}), cn = el("input", {type: "number", placeholder: "200000"});
       if (part === "colors") return box.replaceChildren(el("h4", {text: t("sxColors")}), el("label", {class: "ws-q"}, tabc, t("sxTabColor")),
         el("div", {class: "ws-q"}, el("span", {class: "ws-l", text: t("sxAutoColors")}), dots));
-      // #297: an agent's block: its name with its switch, where its sessions open (cards), its new sessions, Advanced
-      const head = (name, on) => el("h4", {class: "s-h s-agent"}, el("span", {text: t("agName_" + name)}), on ||
-        el("span", {class: "meta", text: t("sxAlwaysOn")}));
+      // #438: an agent's block is its column in the table and its Advanced below
       if (part === "prompt") {
         const shown = !!draw.exOpen;
         const tog = el("button", {class: "mini-btn", text: t(shown ? "sxHideEx" : "sxShowEx"), onclick: () => { draw.exOpen = !shown; draw(); }});
@@ -406,39 +404,53 @@ function fieldEl(f, obj) {
         if (!shown) ta.oninput = () => { SWORK.task_prompt = ta.value.split("\n"); };
         return shown ? showEx(own ? SWORK.task_prompt : null) : null;
       }
-      if (part === "where") {  // AG-6: a row per place, a column per agent (Codex's only while it is on), a choice in each
-        const ags = SINFO.agents || {claude: {places: avail}}, names = Object.keys(ags).filter(n => n === "claude" || getP(SWORK, "codex.on"));
+      if (part === "where") {  // AG-1, AG-6 (#438): a column per agent, the same rows for each: on the board, where, new sessions
+        const ags = SINFO.agents || {claude: {places: avail}}, names = Object.keys(ags);
+        const live = n => n === "claude" || !!getP(SWORK, "codex.on");
         const curOf = n => n === "claude" ? cur : (getP(SWORK, "codex.open_in") || "app");
         const setOf = (n, p) => { if (n === "claude") SWORK.open_in = p; else setP(SWORK, "codex.open_in", p); draw(); };
         const places = ["app", "iterm", "terminal", "tmux"];
         const cell = (n, p) => { const has = (ags[n].places || {})[p], can = p in (ags[n].places || {});
-          const r = el("input", {type: "radio", name: "sx-open-" + n, value: p}); r.checked = curOf(n) === p; r.disabled = !has && curOf(n) !== p;
+          const r = el("input", {type: "radio", name: "sx-open-" + n, value: p}); r.checked = curOf(n) === p; r.disabled = !live(n) || (!has && curOf(n) !== p);
           r.onchange = () => setOf(n, p);
-          return el("td", {class: "sx-c" + (has ? "" : " off"), title: !can ? t("sxNoAgentPlace", t("agName_" + n)) : has ? "" : t("sxNotHere")}, r); };
+          return el("td", {class: "sx-c" + (has && live(n) ? "" : " off"), title: !can ? t("sxNoAgentPlace", t("agName_" + n)) : has ? "" : t("sxNotHere")}, r); };
         const rowName = p => p === "app" ? [el("b", {text: t("sxItsApp")}), el("span", {class: "meta", text: t("sxOpen_app")})]
           : [el("b", {text: t("o_" + p)}), el("span", {class: "meta", text: t("sxOpen_" + p)})];
+        const onCell = n => {
+          if (n === "claude") return el("td", {class: "sx-c"}, el("span", {class: "meta", text: t("sxAlwaysOn")}));
+          const c = el("input", {type: "checkbox", id: "sxCodexOn"}); c.checked = live(n);
+          c.onchange = () => { setP(SWORK, "codex.on", c.checked); const y = $("sBody").scrollTop; drawSettings(); $("sBody").scrollTop = y; };
+          return el("td", {class: "sx-c"}, c);
+        };
+        // new sessions: Claude's from new_session, Codex's from codex.new_session (in a terminal; the app keeps its own)
+        const cxSel = (k, list, label) => { const s2 = el("select", {}, el("option", {value: "", text: t("sxAsCodex")}),
+            ...list.map(x => el("option", {value: x, text: label ? t(label + x) : x}))); s2.value = getP(SWORK, "codex.new_session." + k) || "";
+          s2.onchange = () => setP(SWORK, "codex.new_session." + k, s2.value || undefined); return s2; };
+        const cxModel = el("input", {type: "text", placeholder: t("sxAsCodex"), value: getP(SWORK, "codex.new_session.model") || ""});
+        cxModel.onchange = () => setP(SWORK, "codex.new_session.model", cxModel.value.trim() || undefined);
+        const NEW = {model: {claude: model, codex: cxModel}, effort: {claude: effort, codex: cxSel("effort", ["minimal", "low", "medium", "high", "xhigh"])},
+          perm: {claude: perm, codex: cxSel("permissions", ["read-only", "workspace-write", "auto"], "cxPerm_")}};
+        const newCell = (k, n) => { const x = NEW[k][n]; if (x) x.disabled = !live(n); return el("td", {class: "sx-c sx-in" + (live(n) ? "" : " off")}, x || null); };
+        const newRow = (k, label) => el("tr", {class: "sx-new"}, el("td", {class: "sx-p"}, el("b", {text: t(label)})), ...names.map(n => newCell(k, n)));
+        const sep = key => el("tr", {class: "sx-sep"}, el("td", {colspan: String(names.length + 1)}, el("span", {class: "ws-l", text: t(key)})));
+        const appNote = live("codex") && curOf("codex") === "app" && names.includes("codex");
         return box.replaceChildren(el("table", {class: "sx-where"},
           el("thead", {}, el("tr", {}, el("th", {}), ...names.map(n => el("th", {text: t("agName_" + n)})))),
-          el("tbody", {}, ...places.map(p => el("tr", {}, el("td", {class: "sx-p"}, ...rowName(p)), ...names.map(n => cell(n, p)))))));
+          el("tbody", {}, el("tr", {}, el("td", {class: "sx-p"}, el("b", {text: t("sxOnBoard")})), ...names.map(onCell)),
+            sep("sxWhere"), ...places.map(p => el("tr", {}, el("td", {class: "sx-p"}, ...rowName(p)), ...names.map(n => cell(n, p)))),
+            sep("sxNew"), newRow("model", "sxModel"), newRow("effort", "sxEffort"), newRow("perm", "sxPerm"))),
+          el("div", {class: "shint", text: t("sxNewHint") + (appNote ? " " + t("sxCodexAppOwn") : "")}));
       }
       if (part === "codex") {
         const on = !!getP(SWORK, "codex.on");
-        const sw = el("label", {class: "s-switch"}, (() => { const c = el("input", {type: "checkbox"}); c.checked = on;
-          c.onchange = () => { setP(SWORK, "codex.on", c.checked); const y = $("sBody").scrollTop; drawSettings(); $("sBody").scrollTop = y; };  // the table gets its column
-          return c; })(), t("fCodexOn"));
         const hours = el("input", {type: "number", min: 1, value: getP(SWORK, "codex.live_hours") ?? "", placeholder: "8"});
         hours.onchange = () => setP(SWORK, "codex.live_hours", hours.value ? Number(hours.value) : undefined);
-        return box.replaceChildren(head("codex", sw), el("div", {class: "shint", text: t("h_codexOn")}),
-          ...(on ? [el("details", {class: "s-adv"}, el("summary", {text: t("advanced")}),
-              el("div", {class: "ws-q"}, el("span", {class: "ws-l", text: t("fCodexHours")}), hours), el("div", {class: "shint", text: t("h_codexHours")}))] : []));
+        return box.replaceChildren(el("details", {class: "s-adv"}, el("summary", {text: t("advancedOf", t("agName_codex"))}),
+          el("div", {class: "shint", text: t("h_codexOn")}),
+          ...(on ? [el("div", {class: "ws-q"}, el("span", {class: "ws-l", text: t("fCodexHours")}), hours), el("div", {class: "shint", text: t("h_codexHours")})] : [])));
       }
-      box.replaceChildren(head("claude"),
-        el("h4", {text: t("sxNew")}),
-        el("div", {class: "ws-q"}, el("span", {class: "ws-l", text: t("sxModel")}), model),  // a row each, as the other settings
-        el("div", {class: "ws-q"}, el("span", {class: "ws-l", text: t("sxEffort")}), effort),
-        el("div", {class: "ws-q"}, el("span", {class: "ws-l", text: t("sxPerm")}), perm),
-        el("div", {class: "shint", text: t("sxNewHint")}),
-        el("details", {class: "s-adv"}, el("summary", {text: t("advanced")}),
+      box.replaceChildren(  // #438: its new sessions are in the table; here its Advanced
+        el("details", {class: "s-adv"}, el("summary", {text: t("advancedOf", t("agName_claude"))}),
           el("div", {class: "ws-q"}, el("span", {class: "ws-l", text: t("sxModels")}), (() => { const x = el("input", {type: "text", value: (getP(SWORK, "models") || []).join(", "), placeholder: (D.models || []).join(", ")});
             x.onchange = () => { const l = x.value.split(",").map(y => y.trim()).filter(Boolean); if (l.length) SWORK.models = l; else delete SWORK.models; draw(); }; return x; })()),
           el("div", {class: "ws-q"}, el("span", {class: "ws-l", text: t("sxEfforts")}), (() => { const x = el("input", {type: "text", value: (getP(SWORK, "efforts") || []).join(", "), placeholder: (D.efforts || []).join(", ")});
