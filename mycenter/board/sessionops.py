@@ -91,7 +91,7 @@ def close_session(b):
     if not s:
         raise i18n.UserError("not_running")
     base.require(s, "close", "leave")  # AG-3, CX-7
-    app = not s.get("tty") and s.get("host") == "app"  # S-20: the app keeps it; the board forgets it
+    app = not s.get("tty") and (s.get("host") == "app" or bool(s.get("orphan")))  # S-20, CX-24: the agent keeps it; the board forgets it
     if not s.get("tty") and not app:
         raise i18n.UserError("no_terminal")
     if s["status"] not in ("idle", "shell"):
@@ -204,7 +204,8 @@ def handoff_start(b, lang):
 
 def resume(b):
     """Resume (or fork) a closed session; when its directory is gone the page is asked what to do."""
-    if base.find_live(b["sid"]) and not b.get("fork"):
+    live = base.find_live(b["sid"])
+    if live and not b.get("fork") and not live.get("orphan"):  # CX-24: a terminal that closed on a question resumes
         raise i18n.UserError("already_live")
     gone = repos.gone_dir(b["sid"])
     if gone and b.get("restore") not in ("worktree", "empty"):  # its directory is gone: the page asks what to do

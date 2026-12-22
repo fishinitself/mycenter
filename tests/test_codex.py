@@ -1154,3 +1154,44 @@ class LeftThreads(Base):
             self.assertEqual(agents.codex.live_sessions(None), [])
             t["updatedAt"] = NOW  # a new turn
             self.assertEqual([s["entry"]["id"] for s in agents.codex.live_sessions(None)], ["t9"])
+
+
+class ClosedOnAQuestion(Base):
+    """CX-24 (#425): a command line thread waiting on a question with no terminal: resume it or take it off."""
+
+    def orphan(self):
+        p = self.write("t9", [])
+        got, _ = self.live([thread("t9", p, origin="codex-tui", status={"type": "active", "activeFlags": ["waitingOnApproval"]})], ttys=[])
+        self.assertEqual(len(got), 1)
+        return got[0]
+
+    def test_marked_and_in_your_turn(self):
+        from mycenter.sessions import core
+        s = self.orphan()
+        self.assertTrue(s["orphan"])
+        self.assertEqual((s["host"], s["tty"], s["waiting_for"]), ("other", None, None))
+        self.assertEqual(core.classify(s), ("me", {"code": "noterm"}))
+        self.assertEqual(agents.codex.capabilities("other"), frozenset({"resume", "rename", "leave"}))
+
+    def test_a_terminal_that_answers_is_no_orphan(self):
+        p = self.write("t8", [])
+        got, _ = self.live([thread("t8", p, origin="codex-tui", status={"type": "active", "activeFlags": ["waitingOnApproval"]})],
+                           ttys=[(8, "/dev/ttys008", "/w/repo", NOW - 60, "codex")])
+        self.assertNotIn("orphan", got[0])
+        self.assertEqual(got[0]["waiting_for"], "permission")
+
+    def test_resume_allowed_and_close_leaves(self):
+        from mycenter.board import base as bbase, sessionops
+        from mycenter.settings import i18n
+        s = self.orphan()
+        with mock.patch.object(sessionops, "resume_session") as r, mock.patch.object(sessionops.repos, "gone_dir", return_value=None):
+            with mock.patch.object(bbase, "find_live", return_value=s):
+                self.assertEqual(sessionops.resume({"sid": "t9"}), {"ok": True})
+            r.assert_called_once()
+            plain = {k: v for k, v in s.items() if k != "orphan"}
+            with mock.patch.object(bbase, "find_live", return_value=plain), self.assertRaises(i18n.UserError):
+                sessionops.resume({"sid": "t9"})  # a live session with a terminal is gone to, not resumed
+        with mock.patch.object(bbase, "find_live", return_value=s), mock.patch.object(agents.codex, "leave") as lv, \
+                mock.patch.object(sessionops, "closed_here"):
+            self.assertEqual(sessionops.close_session({"sid": "t9"}), {"result": "ok: app"})
+        lv.assert_called_once_with("t9")
