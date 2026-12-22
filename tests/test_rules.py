@@ -220,3 +220,31 @@ class Attention(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class AnsweredAndApproved(unittest.TestCase):
+    """PR-11 (#433): a thread whose last word is a reviewer's who approved at the head says so; can be merged."""
+
+    def pr(self, reviewers, threads, can=True):
+        return {"src": "BB", "author": "me", "checks": "passed", "conflict": False, "threads": threads, "tasks": 0, "draft": False,
+                "decision": None, "role": "author", "can_merge": can, "blockers": [],
+                "reviewers": [{"login": l, "name": n, "state": st, "at_head": h} for l, n, st, h in reviewers]}
+
+    def test_answered_and_approved(self):
+        from mycenter.rules import turn
+        cat, rs = turn.my_pr(self.pr([("leo", "Leo", "approved", True), ("bot", "ai-reviewer", "approved", True)],
+                                     [{"who": "leo", "mine": False, "bot": False}]), "me")
+        self.assertEqual(cat, "me")
+        self.assertEqual(rs[0], {"code": "replied_ok", "n": 1, "who": ["Leo"]})
+        self.assertNotIn("threads", [r["code"] for r in rs])
+        self.assertIn({"code": "approved", "who": ["Leo", "ai-reviewer"], "then": True}, rs)
+
+    def test_not_approved_at_head_or_someone_else_is_a_thread(self):
+        from mycenter.rules import turn
+        for reviewers, threads in (([("leo", "Leo", "approved", False)], [{"who": "leo", "mine": False, "bot": False}]),
+                                   ([("leo", "Leo", "none", True)], [{"who": "leo", "mine": False, "bot": False}]),
+                                   ([("leo", "Leo", "approved", True)], [{"who": "leo", "mine": False, "bot": False},
+                                                                               {"who": "phil", "mine": False, "bot": False}])):
+            with self.subTest(reviewers=reviewers, n=len(threads)):
+                _, rs = turn.my_pr(self.pr(reviewers, threads), "me")
+                self.assertEqual(rs[0]["code"], "threads")
