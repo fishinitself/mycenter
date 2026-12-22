@@ -219,6 +219,7 @@ def sessions_info():
     # AG-6 (#299): per agent, the places its sessions can open on this machine (its own app, the board's terminals)
     per = {a.name: {"open_in": a.open_in(), "places": {p: (a.app_installed() if p == "app" else terms.get(p, False)) for p in a.places}}
            for a in agents.AGENTS.values()}
+    per["codex"]["own_model"] = agents.codex.own_model()  # #445: offered in Codex's model list, as Claude's list offers its own
     return {"open_in": per["claude"]["places"], "agents": per, "builtin_prompt": i18n.TASK_PROMPT}
 
 

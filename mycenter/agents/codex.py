@@ -206,6 +206,20 @@ class Codex(Agent):
         self._stale()  # the next look reads the new name
         return []
 
+    def own_model(self):
+        """#445: the model Codex itself starts with (`model` in its config.toml), read only; None when none is set."""
+        try:
+            with open(os.path.join(connections.codex.home(), "config.toml"), encoding="utf-8") as f:
+                for line in f:
+                    if line.lstrip().startswith("["):
+                        return None  # only the top level: a profile's model is not Codex's own
+                    m = re.match(r'\s*model\s*=\s*"([\w.:\[\]-]+)"\s*(#.*)?$', line)
+                    if m:
+                        return m.group(1)
+        except OSError:
+            pass
+        return None
+
     PERMS = {"read-only": ["-s", "read-only"], "workspace-write": ["-s", "workspace-write"], "auto": ["--approve-for-me"]}
     EFFORTS = ("minimal", "low", "medium", "high", "xhigh")
 

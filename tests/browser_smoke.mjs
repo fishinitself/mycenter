@@ -1831,8 +1831,13 @@ try {
       const first = b.querySelector(".sfield label, h4.s-h").textContent.startsWith(t("fAgent"));
       document.getElementById("sxCodexOn").click(); const on = getP(SWORK, "codex.on") === true;
       const lit = !document.querySelector("#sBody .sx-where tr.sx-new td.sx-in:last-child").classList.contains("off");
-      SWORK.codex = was; drawSettings(); return [cols, rows.length, rows.every(Boolean), off, first, on, lit].join(); })()`, "agent rows");
-  if (agRows !== "2,3,true,true,true,true,true") errors.push("agents table (AG-1, #438): " + agRows);
+      // #445: Codex's model field is as wide as the list beside it, not a 16px box
+      const ins = [...document.querySelectorAll("#sBody .sx-where tr.sx-new td.sx-in")].map(td => td.querySelector("select,input").getBoundingClientRect().width);
+      const wide = ins.length === 6 && ins[1] >= ins[0] - 2 && ins[1] > 60;
+      const cxm = document.querySelector("#sBody .sx-where tr.sx-new td.sx-in:last-child select");  // #445: a list, as Claude's
+      const list = !!cxm && cxm.options[0].textContent === t("sxAsCodex");
+      SWORK.codex = was; drawSettings(); return [cols, rows.length, rows.every(Boolean), off, first, on, lit, wide && list].join(); })()`, "agent rows");
+  if (agRows !== "2,3,true,true,true,true,true,true") errors.push("agents table (AG-1, #438, #445): " + agRows);
   // CX-12 (#303): the setup going to Claude says why, under the agent for new work and in the button's tooltip
   const why = await ev(`(() => { const was = CFG.setup_why; CFG.setup_why = {agent: "codex", code: "no_plugin"}; STAB = "sessions"; drawSettings();
       const w = (document.querySelector("#sBody .shint.warn") || {}).textContent || "", tip = setupWhy(); CFG.setup_why = null; drawSettings();

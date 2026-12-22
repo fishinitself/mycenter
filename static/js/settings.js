@@ -426,8 +426,9 @@ function fieldEl(f, obj) {
         const cxSel = (k, list, label) => { const s2 = el("select", {}, el("option", {value: "", text: t("sxAsCodex")}),
             ...list.map(x => el("option", {value: x, text: label ? t(label + x) : x}))); s2.value = getP(SWORK, "codex.new_session." + k) || "";
           s2.onchange = () => setP(SWORK, "codex.new_session." + k, s2.value || undefined); return s2; };
-        const cxModel = el("input", {type: "text", placeholder: t("sxAsCodex"), value: getP(SWORK, "codex.new_session.model") || ""});
-        cxModel.onchange = () => setP(SWORK, "codex.new_session.model", cxModel.value.trim() || undefined);
+        // #445: a list as Claude's: Codex's own model (its config.toml) and the user's codex.models, "As in Codex" first
+        const cxModel = cxSel("model", [...new Set([(ags.codex || {}).own_model, ...(getP(SWORK, "codex.models") || []),
+          getP(SWORK, "codex.new_session.model")].filter(Boolean))]);
         const NEW = {model: {claude: model, codex: cxModel}, effort: {claude: effort, codex: cxSel("effort", ["minimal", "low", "medium", "high", "xhigh"])},
           perm: {claude: perm, codex: cxSel("permissions", ["read-only", "workspace-write", "auto"], "cxPerm_")}};
         const newCell = (k, n) => { const x = NEW[k][n]; if (x) x.disabled = !live(n); return el("td", {class: "sx-c sx-in" + (live(n) ? "" : " off")}, x || null); };
@@ -445,8 +446,12 @@ function fieldEl(f, obj) {
         const on = !!getP(SWORK, "codex.on");
         const hours = el("input", {type: "number", min: 1, value: getP(SWORK, "codex.live_hours") ?? "", placeholder: "8"});
         hours.onchange = () => setP(SWORK, "codex.live_hours", hours.value ? Number(hours.value) : undefined);
+        const cxModels = el("input", {type: "text", value: (getP(SWORK, "codex.models") || []).join(", "), placeholder: (SINFO.agents?.codex?.own_model) || ""});
+        cxModels.onchange = () => { const l = cxModels.value.split(",").map(y => y.trim()).filter(Boolean); setP(SWORK, "codex.models", l.length ? l : undefined); draw(); };
         return box.replaceChildren(el("details", {class: "s-adv"}, el("summary", {text: t("advancedOf", t("agName_codex"))}),
           el("div", {class: "shint", text: t("h_codexOn")}),
+          el("div", {class: "ws-q"}, el("span", {class: "ws-l", text: t("sxModels")}), cxModels),  // #445: as Claude's
+          el("div", {class: "shint", text: t("sxListsHint")}),
           ...(on ? [el("div", {class: "ws-q"}, el("span", {class: "ws-l", text: t("fCodexHours")}), hours), el("div", {class: "shint", text: t("h_codexHours")})] : [])));
       }
       box.replaceChildren(  // #438: its new sessions are in the table; here its Advanced

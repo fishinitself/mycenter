@@ -121,7 +121,7 @@ DEFAULTS = {
     "login_start": False,          # CX-19: macOS: a LaunchAgent starts the board at login, with no agent
     "update_check": True,          # CFG-18: once a day, read the plugin's version on GitHub and offer the update
     "codex": {"on": False, "live_hours": 8, "open_in": "app", "helper_model": "",
-              "new_session": {"model": None, "effort": None, "permissions": None}},  # AG-1 (#438): a new Codex session in a terminal: -m, model_reasoning_effort, the sandbox  # CX-1: Codex's sessions on the board; a desktop thread is live this long after its last turn; CX-9: where its new sessions open
+              "new_session": {"model": None, "effort": None, "permissions": None}, "models": []},  # AG-1 (#438): a new Codex session in a terminal: -m, model_reasoning_effort, the sandbox  # CX-1: Codex's sessions on the board; a desktop thread is live this long after its last turn; CX-9: where its new sessions open
     "agent": "claude",             # CX-10: the agent new work goes to (claude, codex)
     "helper": "claude",            # CX-13: the helper of the Radar's check and the lists' queries (claude, codex)
     "text_to": {},                 # SRC-12: per source, which agents (and Claude's organization) may get its text

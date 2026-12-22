@@ -353,6 +353,20 @@ class Launch(Base):
                 self.assertNotIn("gpt-x.1", run(ns, **kw))
         self.assertNotIn("gpt-x.1", run(ns, where="app", prompt="p"))
 
+    def test_codex_own_model_is_offered(self):
+        """#445: the model Codex starts with, from the top of its config.toml (read only); a profile's is not it."""
+        home = tempfile.mkdtemp(dir=TMP)
+        with mock.patch.object(connections.codex, "home", return_value=home):
+            self.assertIsNone(agents.codex.own_model())
+            for text, want in (('model = "gpt-x.2"\nmodel_reasoning_effort = "medium"\n', "gpt-x.2"),
+                               ('# model = "old"\n[profiles.fast]\nmodel = "gpt-fast"\n', None),
+                               ('approval_policy = "never"\nmodel = "gpt-y"  # mine\n', "gpt-y")):
+                with open(os.path.join(home, "config.toml"), "w") as f:
+                    f.write(text)
+                self.assertEqual(agents.codex.own_model(), want, text)
+            from mycenter.board import configure
+            self.assertEqual(configure.sessions_info()["agents"]["codex"]["own_model"], "gpt-y")
+
     def test_dangerous_sandbox_is_refused_by_the_config(self):
         from mycenter.settings import confgate
         for k, v in (("permissions", "danger-full-access"), ("permissions", "bypass"), ("effort", "max")):
