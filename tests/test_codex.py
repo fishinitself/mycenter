@@ -326,6 +326,49 @@ class Launch(Base):
         self.assertIn("codex resume t9", self.launch("terminal", resume="t9")[3].call_args[0][0])
         self.assertIn("codex fork t9", self.launch("terminal", resume="t9", fork=True)[3].call_args[0][0])
 
+    def test_new_sessions_settings(self):
+        """AG-9 (#438): a new Codex session in a terminal gets codex.new_session (model, effort, sandbox), as Claude's
+        get new_session; never on resume or fork, never in the app; nothing dangerous, nothing unknown."""
+        def run(ns, where="terminal", **kw):
+            c = cfg()
+            c["codex"]["open_in"], c["codex"]["new_session"] = where, ns
+            d = tempfile.mkdtemp(dir=TMP)
+            with mock.patch.object(config, "get", return_value=c), mock.patch("mycenter.sessions.actions.open_url") as o, \
+                    mock.patch("mycenter.sessions.actions.new_tab") as tab, mock.patch.object(connections.codex, "queue"):
+                agents.codex.launch(d, **kw)
+            return tab.call_args[0][0] if tab.call_args else o.call_args[0][0]
+        line = run({"model": "gpt-x.1", "effort": "high", "permissions": "workspace-write"}, prompt="p")
+        self.assertIn("codex -C", line)
+        self.assertEqual(shlex.split(line.split("&& ", 1)[1].split(" \"$(cat")[0])[3:],
+                         ["-m", "gpt-x.1", "-c", 'model_reasoning_effort="high"', "-s", "workspace-write"])
+        self.assertIn("--approve-for-me", run({"permissions": "auto"}))
+        for ns in ({}, {"model": "x; rm -rf ~", "effort": "max", "permissions": "danger-full-access"}):
+            with self.subTest(ns=ns):
+                line = run(ns)
+                for bad in ("-m", "model_reasoning_effort", "-s ", "danger", "--dangerously", "--approve-for-me"):
+                    self.assertNotIn(bad, line)
+        ns = {"model": "gpt-x.1", "effort": "high", "permissions": "read-only"}
+        for kw in ({"resume": "t9"}, {"resume": "t9", "fork": True}):
+            with self.subTest(kw=kw):
+                self.assertNotIn("gpt-x.1", run(ns, **kw))
+        self.assertNotIn("gpt-x.1", run(ns, where="app", prompt="p"))
+
+    def test_dangerous_sandbox_is_refused_by_the_config(self):
+        from mycenter.settings import confgate
+        for k, v in (("permissions", "danger-full-access"), ("permissions", "bypass"), ("effort", "max")):
+            with self.subTest(v):
+                probs = confgate.validate({"codex": {"new_session": {k: v}}})
+                self.assertTrue(any(p["path"] == "codex.new_session." + k for p in probs), probs)
+        self.assertEqual([p for p in confgate.validate({"codex": {"new_session": {"permissions": "auto", "effort": "xhigh"}}})
+                          if p["path"].startswith("codex")], [])
+
+    def test_the_config_tools_set_it(self):
+        from mycenter.board import cfgtools
+        self.assertEqual(cfgtools._sessions_patch({"codex_model": "m1", "codex_permissions": "read-only"}),
+                         {"codex": {"new_session": {"model": "m1", "permissions": "read-only"}}})
+        props = next(t for t in cfgtools.tools() if t["name"] == "sessions_apply")["inputSchema"]["properties"]
+        self.assertNotIn("danger-full-access", props["codex_permissions"]["enum"])
+
     def test_its_own_terminal(self):
         """AG-6, CX-9 (#299): Codex opens in the terminal its own setting names (iTerm2, Terminal, tmux), not Claude's;
         a value it does not know is its app."""

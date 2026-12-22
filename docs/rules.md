@@ -1090,6 +1090,15 @@ AG-8. The agent for new work (`agent`, CX-10) is switched beside "+ session" in 
       new session of that agent in the same folder, through the usual new-session window: its first message is a
       draft the user edits (what it was about, its branch, where it stopped, its history's file to read), and nothing
       goes before Start. No history is converted and nothing is synced. A closed card says its agent as a live one does.
+AG-9. Settings' agents tab asks the same of each agent, side by side (#438): the agent for new work comes first (the
+      same setting as the header's switch), then one table with a column per agent and the same rows: on the board
+      (Claude always; Codex's switch, its column greyed while off), where its sessions open (AG-6), and its new sessions'
+      model, effort and permissions. Claude's go as `--model`, `--effort`, `--permission-mode`; Codex's as `-m`,
+      `model_reasoning_effort` and its sandbox (read-only, workspace-write, or auto: `--approve-for-me`), never
+      danger-full-access or the bypass, as Claude's never bypassPermissions: tasks carry text from mail and chats.
+      Empty is the agent's own setting. Only a new session started in a terminal gets them: a resumed or forked one
+      keeps its own, and the desktop apps' new sessions take the app's own (the table says so for Codex). The config
+      tools set Codex's too (`codex_model`, `codex_effort`, `codex_permissions`). Each agent's Advanced is below.
 
 ## Codex
 

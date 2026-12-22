@@ -1817,10 +1817,21 @@ try {
       s.h.join(",") + (!s.prompt && s.where && !s.dots ? "" : " parts?"), k.prompt && !document.querySelector("#sBody .sx-ex"), s.cols, s.empty].join(" ; "); })()`, "settings layout");
   // #297: each agent a block (its name, then the agent for new work); the task's first message in Tasks, its example on a click
   const wantLayout = "general,appearance,sources,sessions,workspace | radar,helper,mail,picker,calendar,lists,prs ; true ; true ; true ; " +
-    await ev(`[t("sxWhere"), t("agName_claude") + t("sxAlwaysOn"), t("agName_codex") + t("fCodexOn"), t("fAgent") + " ✦"].join(",")`, "agent heads") + " ; true ; " +
-    // AG-6 (#299): one table, a column per agent (Codex's while it is on); no empty label line (#297)
-    await ev(`getP(SWORK, "codex.on") ? t("agName_claude") + "+" + t("agName_codex") : t("agName_claude")`, "where columns") + " ; 0";
+    // #438: the agent for new work first, then the agents' table
+    await ev(`[t("fAgent") + " ✦", t("sxAgents")].join(",")`, "agent heads") + " ; true ; " +
+    // AG-1, AG-6 (#299, #438): one table, a column per agent, Codex's too while it is off; no empty label line (#297)
+    await ev(`Object.keys(SINFO.agents || {claude: 1}).map(n => t("agName_" + n)).join("+")`, "where columns") + " ; 0";
   if (layout !== wantLayout) errors.push("settings layout (CFG-29): " + layout);
+  // AG-9 (#438): the same rows for each agent: on the board, where, model, effort, permissions; Codex off greys its column
+  const agRows = await ev(`(() => { const was = clone(SWORK.codex); setP(SWORK, "codex.on", false); STAB = "sessions"; drawSettings();
+      const b = document.getElementById("sBody"), cols = b.querySelectorAll(".sx-where thead th").length - 1;
+      const rows = [...b.querySelectorAll(".sx-where tr.sx-new")].map(r => r.querySelectorAll("td.sx-in").length === cols);
+      const off = [...b.querySelectorAll(".sx-where tr.sx-new td.sx-in")].slice(-1)[0].querySelector("select,input").disabled;
+      const first = b.querySelector(".sfield label, h4.s-h").textContent.startsWith(t("fAgent"));
+      document.getElementById("sxCodexOn").click(); const on = getP(SWORK, "codex.on") === true;
+      const lit = !document.querySelector("#sBody .sx-where tr.sx-new td.sx-in:last-child").classList.contains("off");
+      SWORK.codex = was; drawSettings(); return [cols, rows.length, rows.every(Boolean), off, first, on, lit].join(); })()`, "agent rows");
+  if (agRows !== "2,3,true,true,true,true,true") errors.push("agents table (AG-1, #438): " + agRows);
   // CX-12 (#303): the setup going to Claude says why, under the agent for new work and in the button's tooltip
   const why = await ev(`(() => { const was = CFG.setup_why; CFG.setup_why = {agent: "codex", code: "no_plugin"}; STAB = "sessions"; drawSettings();
       const w = (document.querySelector("#sBody .shint.warn") || {}).textContent || "", tip = setupWhy(); CFG.setup_why = null; drawSettings();

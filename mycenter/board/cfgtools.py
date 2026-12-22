@@ -179,6 +179,10 @@ def _radar_fields():
 NEVER_MODES = ("bypassPermissions",)  # S-1: tasks carry text from mail and chats; no tool offers it, whatever the config lists
 
 
+CODEX_EFFORTS = ("minimal", "low", "medium", "high", "xhigh")  # AG-1 (#438): codex.new_session, as the reference's values
+CODEX_PERMS = ("read-only", "workspace-write", "auto")
+
+
 def _session_fields():
     from mycenter.sessions import terminals
     d = config.get()
@@ -188,6 +192,10 @@ def _session_fields():
         "effort": one(d["efforts"], "The effort of new sessions (claude --effort); null: the model's default"),
         "permission_mode": one([m for m in d["permission_modes"] if m not in NEVER_MODES],
                                "The permission mode of new sessions (claude --permission-mode); null: Claude Code's own. A resumed session keeps its own"),
+        "codex_model": {"type": ["string", "null"], "description": "The model of new Codex sessions in a terminal (codex -m); null: Codex's own"},
+        "codex_effort": one(CODEX_EFFORTS, "The reasoning effort of new Codex sessions in a terminal; null: Codex's own"),
+        "codex_permissions": one(CODEX_PERMS, "What new Codex sessions in a terminal may do: read-only, workspace-write, or auto "
+                                              "(codex --approve-for-me); null: Codex's own. Never danger-full-access"),
         "open_in": {"type": "string", "enum": sorted(terminals.DRIVERS) + ["app"], "description": "Where new and reopened sessions open: a terminal, or the Claude app"},
         "tab_color": {"type": "boolean", "description": "Color the iTerm2 tab like the session"},
         "auto_colors_exclude": {"type": ["array", "null"], "items": {"type": "string", "enum": list(d["colors"])},
@@ -935,6 +943,9 @@ def _sessions_patch(a):
     ns = {k: a[k] for k in ("model", "effort", "permission_mode") if k in a}
     if ns:
         p["new_session"] = ns
+    cx = {k: a["codex_" + k] for k in ("model", "effort", "permissions") if "codex_" + k in a}  # AG-1 (#438)
+    if cx:
+        p["codex"] = {"new_session": cx}
     return p
 
 
@@ -947,6 +958,7 @@ def sessions_read(a):
     cfg = config.get()
     ns = cfg.get("new_session") or {}
     return {"version": confgate.version(), "new_session": {k: ns.get(k) for k in ("model", "effort", "permission_mode")}, "flags": _flags(ns),
+            "codex_new_session": {k: ((cfg.get("codex") or {}).get("new_session") or {}).get(k) for k in ("model", "effort", "permissions")},
             "open_in": cfg.get("open_in") or "iterm", "this_machine_has": configure.sessions_info()["open_in"],
             "tab_color": cfg.get("tab_color", True) is not False, "auto_colors_exclude": cfg.get("auto_colors_exclude") or [],
             "offered": {"models": cfg["models"], "efforts": cfg["efforts"], "permission_modes": [m for m in cfg["permission_modes"] if m not in NEVER_MODES]}}

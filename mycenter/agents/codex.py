@@ -3,7 +3,7 @@ giving them texts (Codex's queue), starting and resuming them. Its threads come 
 command line when that runs (live statuses), else through a child of the board's own; what each says from its rollout
 file (sessions.codexlog)."""
 import json
-import os, pathlib, shlex, threading, time, uuid
+import os, pathlib, re, shlex, threading, time, uuid
 import urllib.parse
 
 from ..services import connections
@@ -182,6 +182,22 @@ class Codex(Agent):
         self._stale()  # the next look reads the new name
         return []
 
+    PERMS = {"read-only": ["-s", "read-only"], "workspace-write": ["-s", "workspace-write"], "auto": ["--approve-for-me"]}
+    EFFORTS = ("minimal", "low", "medium", "high", "xhigh")
+
+    def new_flags(self, model=None, effort=None):
+        """AG-1 (#438): a new Codex session's model, effort and sandbox from `codex.new_session`, as Claude's from
+        `new_session`; empty: Codex's own. Never danger-full-access or the bypass: tasks carry text from mail and chats.
+        Only a new session in a terminal: a resumed or forked one keeps its own, the app's threads the app's."""
+        ns = self.settings().get("new_session") or {}
+        model, effort, perm = model or ns.get("model"), effort or ns.get("effort"), ns.get("permissions")
+        out = []
+        if model and re.fullmatch(r"[\w.:\[\]-]+", str(model)):
+            out += ["-m", str(model)]
+        if effort in self.EFFORTS:
+            out += ["-c", f'model_reasoning_effort="{effort}"']
+        return out + self.PERMS.get(perm, [])
+
     def leave(self, sid):
         """CX-21: an app's thread leaves the board until its next turn; Codex keeps it."""
         now = time.time()
@@ -257,7 +273,7 @@ class Codex(Agent):
             q = {"path": cwd, **({"prompt": prompt} if prompt else {})}
             actions.open_url("codex://threads/new?" + urllib.parse.urlencode(q, quote_via=urllib.parse.quote))
             return None
-        cmd = ["codex"] + (["fork", resume] if resume and fork else ["resume", resume] if resume else ["-C", cwd])
+        cmd = ["codex"] + (["fork", resume] if resume and fork else ["resume", resume] if resume else ["-C", cwd] + self.new_flags(model, effort))
         line = "cd " + shlex.quote(cwd) + " && " + " ".join(shlex.quote(c) for c in cmd)
         if prompt and not fork:  # SEC-5: the prompt from a private file, not on the command line the shell shows
             pdir = os.path.join(config.DATA, "prompts")
