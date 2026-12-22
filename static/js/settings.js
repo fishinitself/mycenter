@@ -1181,7 +1181,7 @@ async function saveSettings() {
   } catch (x) { toast(x.message); }
 }
 async function applyConfig() {  // the config changed (here, by Claude or in the file): language, theme, labels, data
-  CFG = await api("/api/config"); openLabels();
+  CFG = await api("/api/config"); openLabels(); paintAgentSw();
   applyTheme(CFG.theme);
   if (CFG.language && CFG.language !== LANG) { LANG = CFG.language; try { localStorage.setItem("mc.lang", LANG); } catch (_) {} }
   applyStatic(); NODES.clear(); refresh(); renderArchive(); renderPrs(); loadProjects(); setTimeout(loadPrs, 4000); setTimeout(loadCal, 4000); setTimeout(loadCal, 15000); setTimeout(loadMail, 4000); setTimeout(loadFeeds, 4000);

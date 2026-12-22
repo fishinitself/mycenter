@@ -1035,7 +1035,8 @@ AG-1. The board works with its agents' sessions through one layer (`mycenter/age
       provider that gives the same things (its live sessions, start, resume and fork, give a live session a text, take
       a desktop app's session off the board, wait for a desktop app to show one). Every session the board shows says
       whose it is (`agent`). Claude Code is the first provider: its sessions come from Claude Code's session registry
-      and transcripts, and the board does for them what it did before the layer (#261).
+      and transcripts, and the board does for them what it did before the layer (#261). A session keeps its own agent:
+      resume and fork go to it whatever the agent for new work is now; a closed session with no name is Claude's (#427).
 AG-2. Three things are kept apart: the agent that does the work (Claude, Codex), its host (a terminal tab, its desktop
       app, the board's own server) and the helper model that writes the recaps, the Radar's checks, the hand-offs and
       the lists' queries. Working in one agent does not mean the helper is the same provider; text goes from one
@@ -1067,6 +1068,9 @@ AG-5. The page's texts name no agent of their own: a text about a session says i
       the agent for new work (`agent`, CX-10); one about the board's setup sessions or its helper model the agent
       that does them; a list of sessions is "Sessions". Only a text about Claude itself (its app, Claude Code, its
       sign-in, closing its sessions) says "Claude" (#269).
+AG-8. The agent for new work (`agent`, CX-10) is switched beside "+ session" in the sessions' header, Claude | Codex,
+      shown while more than one agent is on; it is the same setting as Settings' and says so in its toast (#427).
+      Handing a session to the other agent is a new session of that agent with a text the user edits (not yet).
 
 ## Codex
 

@@ -25,6 +25,19 @@ function jiraSum() {
 }
 $("dJira").addEventListener("input", jiraSum); $("dJira").addEventListener("change", jiraSum);
 $("bNew").onclick = () => CFG && CFG.picker === false ? openBlank() : openPicker();
+// AG-8: who takes new work, at hand beside "+ session" (the same setting as Settings → Agents and sessions); a
+// session already there keeps its own agent whatever this says
+function paintAgentSw() {
+  const box = $("agentSw"), on = (CFG && CFG.agents_on) || ["claude"];
+  box.hidden = on.length < 2;
+  box.replaceChildren(...on.map(a => el("button", {class: a === CFG.agent ? "on" : "", text: t("agName_" + a), title: t("h_agent"),
+    "aria-pressed": String(a === CFG.agent), onclick: async () => {
+      if (a === CFG.agent) return;
+      try { await api("/api/agent", {agent: a}); CFG = await api("/api/config"); paintAgentSw(); toast(t("agentNow", t("agName_" + CFG.agent))); }
+      catch (x) { toast(x.message); }
+    }})));
+  if (typeof fitViewSw === "function") fitViewSw();
+}
 $("nGo").onclick = () => opApi("/api/new", {place: $("nPlace").checked, key: $("nGo").dataset.key || "", cwd: $("nCwd").value, name: $("nName").value, prompt: $("nPrompt").value}, {kind: "new", title: $("nName").value || $("nCwd").value.split("/").filter(Boolean).pop()})
   .then(() => { $("dNew").close(); toast(openingMsg()); }).catch(x => toast(x.message));
 
@@ -271,7 +284,7 @@ document.addEventListener("keydown", ev => {  // "/" jumps to the search, as on 
     ev.preventDefault(); openFind();
   }
 });
-api("/api/config").then(c => { CFG = c; applyTheme(c.theme); openLabels();
+api("/api/config").then(c => { CFG = c; applyTheme(c.theme); openLabels(); paintAgentSw();
   if (c.language && I18N[c.language] && c.language !== LANG) { LANG = c.language; applyStatic(); renderPrs(); } if (LAST) { NODES.clear(); refresh(); } renderArchive(); }).catch(() => {});
 
 applyStatic(); applySections();

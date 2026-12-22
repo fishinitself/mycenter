@@ -411,6 +411,18 @@ def save_settings(b):
     return {"ok": True, "version": r["version"]}
 
 
+def set_agent(name):
+    """AG-8 (#427): the agent for new work, from the switch in the sessions' header; the user's click on the page."""
+    from .. import agents
+    if name not in agents.AGENTS:
+        raise i18n.UserError("bad_config", error=f"no agent {name!r}")
+    try:
+        confgate.patch({"agent": name}, "the agent for new work, from the sessions' header", who="settings")
+    except confgate.Refused as e:
+        raise i18n.UserError("bad_config", error=str(e))
+    return {"ok": True, "agent": agents.default().name}
+
+
 def example_prompt(b, lang):
     """The starter prompt for an example issue, for Settings → Agents and sessions."""
     lines = b.get("lines") if isinstance(b.get("lines"), list) else None

@@ -24,7 +24,7 @@ class Layer(unittest.TestCase):
         ls.assert_called_once_with("idx")
         self.assertEqual([(s["entry"]["id"], s["agent"]) for s in got], [("s1", "claude")])
         self.assertIs(agents.of(got[0]), agents.claude)
-        self.assertIs(agents.of({"agent": "nobody"}), agents.default())
+        self.assertIs(agents.of({"agent": "nobody"}), agents.claude)
 
     def test_claude_does_what_it_did(self):
         """AG-1: the provider calls the sessions' code it replaced, with the same arguments."""
@@ -186,3 +186,36 @@ class Exceptions(unittest.TestCase):
                     self.assertIn(words[cap], ag0, f"{host}: Codex cannot {cap}: AG-0 does not say so")
         for n in ("CX-13", "CX-15", "CX-21"):
             self.assertIn(n, ag0)
+
+
+class OwnAgent(unittest.TestCase):
+    """AG-1, AG-8 (#427): a session keeps its own agent; the agent for new work is only for new work."""
+
+    def test_a_closed_claude_session_resumes_with_claude_while_codex_takes_new_work(self):
+        from mycenter.board import base, sessionops
+        e = mock.Mock(cwd="/w/repo", title="t", ai_title=None, model=None, effort=None, path="/p", agent=None)
+        with mock.patch.object(agents, "default", return_value=agents.codex), \
+                mock.patch.object(base, "find_live", return_value=None), \
+                mock.patch.dict(base.INDEX.entries, {"c1": e}), \
+                mock.patch.object(sessionops.repos, "gone_dir", return_value=None), \
+                mock.patch.object(sessionops.actions, "load_state", return_value={}), \
+                mock.patch.object(agents.claude, "in_app", return_value=False), \
+                mock.patch.object(agents.claude, "launch") as cl, mock.patch.object(agents.codex, "launch") as cx:
+            self.assertIs(agents.of({"agent": None}), agents.claude)
+            self.assertIs(base.agent_of("c1"), agents.claude)
+            sessionops.resume_session("c1")
+            sessionops.resume_session("c1", fork=True)
+        self.assertEqual(cl.call_count, 2)
+        cx.assert_not_called()
+
+    def test_the_header_switch_sets_the_same_setting(self):
+        from mycenter.board import configure
+        from mycenter.settings import confgate, i18n
+        with mock.patch.object(confgate, "patch") as p:
+            configure.set_agent("codex")
+        p.assert_called_once()
+        self.assertEqual(p.call_args[0][0], {"agent": "codex"})
+        self.assertEqual(p.call_args[1].get("who"), "settings")
+        with mock.patch.object(confgate, "patch") as p, self.assertRaises(i18n.UserError):
+            configure.set_agent("nobody")
+        p.assert_not_called()

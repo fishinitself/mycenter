@@ -127,6 +127,20 @@ try {
         checks.push(!!reply, open, to.includes("@Bob"), sent.length === 1 && sent[0].id === "19:a" && sent[0].text === "on it",
           !ibFeed("slack", {id: "s", kind: "slack", to: {chat: "x"}}).actions.some(b => b && b.textContent === t("teamsReply")));
       }
+      // AG-8: the Claude | Codex switch beside "+ session": hidden with one agent; a click sets the agent for new work
+      {
+        const keepCfg = CFG, keep = api, sent = [];
+        CFG = {...keepCfg, agents_on: ["claude"], agent: "claude"}; paintAgentSw();
+        const hiddenOne = $("agentSw").hidden;
+        CFG = {...keepCfg, agents_on: ["claude", "codex"], agent: "claude"}; paintAgentSw();
+        const btns = [...$("agentSw").querySelectorAll("button")];
+        api = async (path, body) => { sent.push([path, body]); return path === "/api/config" ? {...CFG, agent: "codex"} : {ok: true}; };
+        btns[1].click(); await wait(150);
+        const now = [...$("agentSw").querySelectorAll("button.on")].map(b => b.textContent);
+        api = keep; CFG = keepCfg; paintAgentSw();
+        checks.push(hiddenOne, btns.length === 2 && btns[0].classList.contains("on"), sent.some(([p, b]) => p === "/api/agent" && b.agent === "codex"),
+          now.length === 1 && now[0] === t("agName_codex"));
+      }
       // CX-24: a Codex session whose terminal closed on a question: a click resumes it, no "no terminal tab"
       {
         const calls = [], keep = api;

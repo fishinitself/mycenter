@@ -134,7 +134,8 @@ class H(BaseHTTPRequestHandler):
                 return self._send(200, ops.snapshot())
             if u.path == "/api/config":
                 return self._send(200, {**config.public(), "key_routes": issuekeys.key_routes(), "feeds": feed.generic(),
-                                        "setup_agent": agents.setup().name, "setup_why": agents.setup_why()})  # CX-12: the page's {C}; #303 why not
+                                        "setup_agent": agents.setup().name, "setup_why": agents.setup_why(),
+                                        "agents_on": [a.name for a in agents.AGENTS.values() if a is agents.claude or getattr(a, "on", lambda: True)()]})  # CX-12: the page's {C}; #303 why not
             if u.path.startswith("/api/feed/"):  # a feed in the common item format
                 fd = feed.get(u.path[len("/api/feed/"):])
                 if fd and fd.generic:
@@ -274,6 +275,8 @@ class H(BaseHTTPRequestHandler):
                 return self._send(200, asks.pr_session(b, lang))
             if p == "/api/settings":
                 return self._send(200, configure.save_settings(b))
+            if p == "/api/agent":  # AG-8: the agent for new work, from the sessions' header (the same setting as Settings')
+                return self._send(200, configure.set_agent(b.get("agent")))
             if p == "/api/model/retry":  # SEC-15: the bar's Retry: the recaps and the Radar's check may ask the model again
                 return self._send(200, checks.retry())
             if p == "/api/radar/consent":  # SEC-4: only the user's click on the board's question; no session tool reaches it
