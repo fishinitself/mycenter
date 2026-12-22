@@ -296,8 +296,19 @@ def feed_ask(lang, name, item):
     t = FEED_ASK.get(lang) or FEED_ASK["en"]
     clean = lambda v: (v or "").replace("«", "\"").replace("»", "\"")
     src = item.get("src") if name == "lists" else name  # a list's item says where it comes from (jira, github, ...)
-    return " ".join(t.format(source=FEED_SOURCE.get(src, src or name), key=item.get("key") or "", title=clean(item.get("title"))[:200],
-                             url=item.get("url") or "", sub=_sentence(clean(item.get("sub"))[:600])).split())
+    out = " ".join(t.format(source=FEED_SOURCE.get(src, src or name), key=item.get("key") or "", title=clean(item.get("title"))[:200],
+                            url=item.get("url") or "", sub=_sentence(clean(item.get("sub"))[:600])).split())
+    if name == "teams" and item.get("to") and item.get("id"):  # TEAMS-12: how the session replies, and that I confirm it
+        out += " " + (TEAMS_ASK.get(lang) or TEAMS_ASK["en"]).format(id=item["id"])
+    return out
+
+
+TEAMS_ASK = {  # TEAMS-12 (#435)
+    "ru": "Ответ в Teams отправляй инструментом доски teams_reply (item: {id}), когда я попрошу; я подтвержу текст в окне системы.",
+    "en": "Send a reply in Teams with the board's tool teams_reply (item: {id}) when I ask; I confirm the text in the system's dialog.",
+    "id": "Kirim balasan di Teams dengan alat papan teams_reply (item: {id}) saat saya minta; saya konfirmasi teksnya di dialog sistem.",
+    "el": "Στείλε απάντηση στο Teams με το εργαλείο του πίνακα teams_reply (item: {id}) όταν σου ζητήσω· επιβεβαιώνω το κείμενο στο παράθυρο του συστήματος.",
+}
 
 
 BUILD_FIX = {  # CI-11: Fix it's first message; the parts below are left out when the CI did not tell them

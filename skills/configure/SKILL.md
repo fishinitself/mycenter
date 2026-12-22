@@ -112,7 +112,7 @@ The user wants the board to work, not to learn its config.
    - Windows: an environment variable of the board's server, see "Credentials" in docs/configuration.md.
 4. Any other failure: the "Common errors" table below; fix and test again.
 
-## Teams (TEAMS-1..11)
+## Teams (TEAMS-1..12)
 
 Teams is read as the user, through an app registered in the organization's Entra ID. The user can't register it in
 most organizations: their IT does. If they have no app yet, offer this request, for them to send:
@@ -131,8 +131,8 @@ Settings → Sources → Teams: their own sign-in in the browser; never do it fo
 and nothing reads it but the board.
 
 What the organization was promised usually comes with the app (and the board keeps it): nothing is sent to Teams
-without the user confirming that message (TEAMS-6: Reply on a Radar row, then Send in the system's own window; no tool
-of yours sends, so never offer to send for them); Teams text goes to Claude only under the organization's Claude
+without the user confirming that message (TEAMS-6: Reply on a Radar row, then Send in the system's own window; a session's
+`teams_reply` goes through the same window, TEAMS-12; this skill sends nothing); Teams text goes to Claude only under the organization's Claude
 account (TEAMS-7: the `claude_org` of its `text_to` rule; only the user loosens it, in Settings).
 
 ## Codex (CX-1..12)

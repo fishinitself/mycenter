@@ -585,7 +585,7 @@ As of 0.5.1.
 | iCal | meetings | radar |
 | Slack | messages | radar, session context, lists |
 | Linear | issues | radar, Tasks window, session context, lists |
-| Microsoft Teams (TEAMS-1..11) | chats, channel threads that mention me or that I wrote in; replies confirmed in the system's dialog | radar, session context |
+| Microsoft Teams (TEAMS-1..12) | chats, channel threads that mention me or that I wrote in; replies, from the page or a session, confirmed in the system's dialog | radar, session context |
 
 The checks of a pull request come from its platform (Bitbucket's build statuses, GitHub's checks), whatever CI
 reports them. The builds of every CI are objects of their own (CI-1..CI-14): TeamCity, GitHub Actions, GitLab CI,
@@ -618,6 +618,14 @@ TEAMS-6. Nothing is sent to Teams without the user confirming that very message 
          nothing: no tool, config tool or API call alone sends, and no dialog that can be shown (no desktop) means no
          sending. One dialog at a time; Teams off (TEAMS-7) shows none and sends nothing; a chat no longer on the Radar
          is refused. The permissions (ChatMessage.Send, ChannelMessage.Send) are the admin's to grant with the rest.
+TEAMS-12. A session replies in Teams through the board (#435), as it answers a Jira question or a mail: the board's
+         tool `teams_reply {item, text}` sends to a chat or a channel thread on the Radar now, by TEAMS-6's way: the
+         system's dialog with where it goes and the exact text, sent only on the user's click on Send. Only a session
+         the board knows, whose agent Teams' rule lets have Teams text (TEAMS-7: with the organization rule, a Claude
+         session under that account, never Codex); an unknown caller, another agent, an item not on the Radar or two
+         that match get a refusal and no dialog. The tool is not one the plugin allows by itself: Claude Code asks
+         first. A cancelled or timed-out dialog tells the session not to try again unless the user asks. The session
+         learns the item's id from Ask's task and from "what waits for me" (MCP-7). No new chats (no Chat.Create).
 TEAMS-7. Teams text goes only where Teams' rule says (SRC-12, `text_to.teams`), as any source's. An organization
          that allows Teams only with its own Claude account sets `{"agents": ["claude"], "claude_org": "<its id>"}`:
          then another account, or none that can be read (an API key, another config folder), keeps Teams text out of

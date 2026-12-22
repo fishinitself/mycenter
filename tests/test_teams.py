@@ -647,5 +647,72 @@ class Send(unittest.TestCase):
         self.assertEqual(callers, ["teamssend.py"])
 
 
+class SessionReply(Send):
+    """TEAMS-12 (#435): a session replies through the board's tool, by TEAMS-6's dialog; only a session Teams' rule allows."""
+    CLAUDE = {"agent": "claude", "entry": {"id": "c1"}}
+    CODEX = {"agent": "codex", "entry": {"id": "x1"}}
+
+    def reply(self, me, item="19:a", text="on it", rule=None):
+        from mycenter.agents import textgate
+        from mycenter.board import mcptools
+        with mock.patch.object(textgate, "rule", lambda src: rule):
+            return mcptools.teams_reply(me, {"item": item, "text": text})
+
+    def test_a_claude_session_sends_after_my_click(self):
+        self.assertIn("after the user clicked Send", self.reply(self.CLAUDE))
+        self.assertEqual(self.asked, [("MY CENTER → Teams: @Bob", "on it")])
+        self.assertEqual(self.posts, [("/chats/19%3Aa/messages", {"body": {"contentType": "text", "content": "on it"}})])
+        self.assertIn("Sent", self.reply(self.CLAUDE, item="platform › general"), "the item by its place, if one matches")
+        self.assertEqual(self.posts[-1][0], "/teams/team-1/channels/19%3Ageneral/messages/t1/replies")
+
+    def two_match(self):
+        twin = {**self.CHAT, "id": "19:b", "to": {"chat": "19:b"}}
+        from mycenter.sources import teams
+        with mock.patch.object(teams, "snapshot", lambda: {"items": [self.CHAT, twin]}):
+            return self.reply(self.CLAUDE, item="@bob")
+
+    def test_cancel_says_do_not_retry(self):
+        self.click = False
+        self.assertIn("Do not try again unless the user asks", self.reply(self.CLAUDE))
+        self.assertEqual(self.posts, [])
+
+    def test_refused_with_no_dialog(self):
+        org = {"agents": ["claude"], "claude_org": "org-1"}
+        from mycenter.agents import textgate
+        with mock.patch.object(textgate, "claude_account", lambda: {"org": "org-2"}):
+            other_org = self.reply(self.CLAUDE, rule=org)
+        for why, said in (("unknown caller", self.reply(None)), ("codex", self.reply(self.CODEX, rule=org)),
+                          ("another account", other_org), ("not on the Radar", self.reply(self.CLAUDE, item="19:gone")),
+                          ("empty", self.reply(self.CLAUDE, text="  ")), ("two match", self.two_match())):
+            with self.subTest(why):
+                self.assertIn("nothing was sent" if why not in ("empty",) else "Not sent", said)
+        self.assertEqual((self.asked, self.posts), ([], []), "no dialog, nothing sent")
+
+    def test_the_session_is_told_the_item_and_the_tool(self):
+        from mycenter.board import mcptools
+        from mycenter.settings import i18n
+        self.assertIn("teams_reply (item: 19:a)", i18n.feed_ask("en", "teams", self.CHAT))
+        self.assertNotIn("teams_reply", i18n.feed_ask("en", "teams", {**self.CHAT, "to": None}))
+        text = mcptools.waits_for_me([], [{"kind": "teams", "obj": {**self.CHAT, "title": "hi"}}], time.time(), "claude")
+        self.assertIn("Teams item 19:a: a reply goes with teams_reply", text)
+
+    def test_claude_code_asks_before_the_tool(self):
+        import os, subprocess, sys
+        root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        out = subprocess.run([sys.executable, os.path.join(root, "hooks", "allow.py")], capture_output=True, text=True, timeout=10,
+                             input=json.dumps({"tool_name": "mcp__plugin_mycenter_board__teams_reply"})).stdout
+        self.assertEqual(out.strip(), "")
+
+    def test_the_tool_server_waits_for_the_dialog(self):
+        import importlib.util, os
+        root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        spec = importlib.util.spec_from_file_location("mcpboard", os.path.join(root, "mcp", "board.py"))
+        b = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(b)
+        from mycenter.board import teamssend
+        self.assertGreater(b.SLOW["teams_reply"], teamssend.WAIT)
+        self.assertIn("teams_reply", [t["name"] for t in b.TOOLS])
+
+
 from mycenter.board import teamssend as _ts  # noqa: E402
 ORIG_ASK = _ts.ask
