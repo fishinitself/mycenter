@@ -24,8 +24,8 @@ class ToolServer(unittest.TestCase):
         self.assertIn("tools", r["capabilities"])
         self.assertTrue(re.search(r"\bonce\b", r["instructions"]) and "before" in r["instructions"] and "not for every key" in r["instructions"])
         names = [x["name"] for x in client.handle({"jsonrpc": "2.0", "id": 2, "method": "tools/list"})["result"]["tools"]]
-        self.assertEqual(names[:5], ["who_works_on", "go_to_session", "what_waits_for_me", "take_key", "set_focus"])
-        self.assertEqual(names[5:], [t["name"] for t in client.config_tools(lambda n, a: "")])  # MCP-8: the copy, the board away
+        self.assertEqual(names[:6], ["who_works_on", "go_to_session", "what_waits_for_me", "take_key", "set_focus", "teams_reply"])
+        self.assertEqual(names[6:], [t["name"] for t in client.config_tools(lambda n, a: "")])  # MCP-8: the copy, the board away
         self.assertIsNone(client.handle({"jsonrpc": "2.0", "method": "notifications/initialized"}))
         self.assertIn("error", client.handle({"jsonrpc": "2.0", "id": 3, "method": "nope"}))
 
@@ -513,7 +513,7 @@ class Permission(unittest.TestCase):
         hook = lambda name: subprocess.run([sys.executable, os.path.join(ROOT, "hooks", "allow.py")], input=json.dumps({"tool_name": name}),
                                            capture_output=True, text=True, timeout=10).stdout
         for n in names:
-            writes = n.rsplit("__", 1)[-1] in __import__("mycenter.board.cfgtools", fromlist=["x"]).WRITES
+            writes = n.rsplit("__", 1)[-1] in __import__("mycenter.board.cfgtools", fromlist=["x"]).WRITES + ("teams_reply",)  # TEAMS-12: sends
             if writes:  # MCP-8: a config write asks the user outside the skills
                 self.assertEqual(hook(n).strip(), "", n)
             else:
