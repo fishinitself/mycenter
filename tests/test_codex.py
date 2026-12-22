@@ -89,6 +89,14 @@ class Hidden(Base):
                             thread("t3", p, agentRole="worker", parentThreadId="t1")])
         self.assertEqual([s["entry"]["id"] for s in got], ["t1"])
 
+    def test_threads_run_for_a_claude_session(self):
+        """CX-3 (#429): Codex run from Claude Code (its Codex plugin) is part of that Claude session, not a card."""
+        p = self.write("t1", [])
+        got, _ = self.live([thread("t1", p, origin="codex-tui"), thread("t2", p, origin="Claude Code",
+                                                                         status={"type": "active", "activeFlags": []})],
+                           ttys=[(7, "/dev/ttys007", "/w/repo", NOW - 60, "codex")])
+        self.assertEqual([s["entry"]["id"] for s in got], ["t1"])
+
 
 class History(Base):
     def test_what_the_card_shows(self):
