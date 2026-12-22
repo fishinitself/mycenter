@@ -167,6 +167,11 @@ try {
         checks.push(prShort(ok) === "#285: " + t("s_replied_ok", "Leo") + ", " + t("s_then_merge"),
           !prShort(more).includes(t("s_then_merge")), prReason(ok.reasons[0]) === t("r_replied_ok", "Leo"));
       }
+      // S-3 (#437): a session with no color of its own still has a colored edge, the same each time
+      {
+        const vals = Object.values(COLORS), a = colorOf({id: "01a299fe-d811"}), b = colorOf({id: "01a299fe-d812"});
+        checks.push(vals.includes(a), a === colorOf({id: "01a299fe-d811"}), colorOf({id: "x", color: "red"}) === COLORS.red, vals.includes(b));
+      }
       // CX-24: a Codex session whose terminal closed on a question: a click resumes it, no "no terminal tab"
       {
         const calls = [], keep = api;

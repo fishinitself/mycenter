@@ -1,4 +1,11 @@
 const COLORS = {red:"#d6452f",blue:"#3a6fc4",green:"#2f9d57",yellow:"#d4a514",purple:"#8a4fd0",orange:"#e07b22",pink:"#e0529c",cyan:"#1fa6b8"};
+// S-3 (#437): a session with no color of its own (Codex has no /color) gets one from its id, so its card's edge is never empty
+function colorOf(e) {
+  if (COLORS[e.color]) return COLORS[e.color];
+  const k = Object.keys(COLORS); let h = 0;
+  for (const c of String(e.id || "")) h = (h * 31 + c.charCodeAt(0)) >>> 0;
+  return COLORS[k[h % k.length]];
+}
 const $ = id => document.getElementById(id);
 
 // line icons drawn alike (the ⚙ and ⏻ glyphs come out at different sizes in different fonts)

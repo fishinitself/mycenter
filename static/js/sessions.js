@@ -430,12 +430,12 @@ function boardRow(s, name, agent, color, isFront, t0) {
     progress && !same ? el("span", {class: "board-detail", text: progress, title: progress}) : null,
     el("span", {class: "board-status", text: (s.lane === "me" ? "● " : "") + state, title: state}),
     t0 > 0 ? since(t0) : null);
-  return sessCard(s, [row], color === "var(--line)" ? "transparent" : color, isFront, "v-board");
+  return sessCard(s, [row], color, isFront, "v-board");
 }
 
 function liveCard(s) {
   const e = s.entry || {}, open = VIEW !== "fit" && (OPEN.has(e.id) || chainOpen(e.id));  // CARD-2: a filled screen has folded cards only
-  const color = COLORS[e.color] || "var(--line)", agent = AGENT_NAMES[s.agent] || "Claude";  // AG-5: whose words
+  const color = colorOf(e), agent = AGENT_NAMES[s.agent] || "Claude";  // AG-5: whose words
   const t0 = s.lane === "busy" ? s.status_since : Math.max(s.status_since, tsSec(e.last_text_ts));
   const away = e.away && tsSec(e.away_ts) >= tsSec(e.last_text_ts) - 600 ? e.away : null;
   const name = s.name || e.title || e.ai_title || t("noName");
@@ -546,7 +546,7 @@ function cardClick(go) {  // selecting text is not a click; a link, a button and
 // AG-1 (#431): a closed session says its agent as a live one does (Claude's say nothing)
 const archAgentTag = e => e.agent && e.agent !== "claude" ? el("span", {class: "agenttag", text: AGENT_NAMES[e.agent] || e.agent}) : null;
 function archCard(e) {
-  const color = COLORS[e.color] || "var(--line)", open = OPEN.has("a:" + e.id);
+  const color = colorOf(e), open = OPEN.has("a:" + e.id);
   const name = e.title || e.ai_title || (e.first_prompt || "").slice(0, 60) || e.id.slice(0, 8);
   const resume = () => openSession({sid: e.id, title: e.title || e.ai_title, live: false});
   if (!open) {
