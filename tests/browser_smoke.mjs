@@ -208,7 +208,7 @@ try {
       checks.push(!$("findRows").querySelector(".find-nav"), pg.querySelectorAll("button").length === 2 && /41.80/.test(pg.textContent),
         foot.bottom <= dlg.bottom + 0.5 && document.querySelector(".find-foot").scrollHeight <= foot.height + 0.5,
         Math.abs(r($("findClose")).right - r($("findToggle")).right) < 2 && r($("findToggle")).right <= r(input).right,
-        !/Esc/.test($("findClose").textContent));
+        !/Esc/.test($("findClose").textContent), !/Esc/.test(document.querySelector(".find-foot").textContent));  // #440
       $("findToggle").click();
       checks.push(!$("findMenu").hidden, $("findMenu").querySelectorAll("button").length === 6);
       $("findMenu").querySelectorAll("button")[1].click();
