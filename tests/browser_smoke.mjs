@@ -171,6 +171,7 @@ try {
       {
         const vals = Object.values(COLORS), a = colorOf({id: "01a299fe-d811"}), b = colorOf({id: "01a299fe-d812"});
         checks.push(vals.includes(a), a === colorOf({id: "01a299fe-d811"}), colorOf({id: "x", color: "red"}) === COLORS.red, vals.includes(b));
+        checks.push(a === COLORS.red && b === COLORS.blue);  // #438: the server's fallback_color gives the same (test_codex.Colors)
       }
       // CX-24: a Codex session whose terminal closed on a question: a click resumes it, no "no terminal tab"
       {

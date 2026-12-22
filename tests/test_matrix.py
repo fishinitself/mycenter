@@ -58,7 +58,8 @@ MATRIX = {
                   "codex": "test:test_codex.LeftAlone.test_close_and_properties"},
     "cap:rename": {"claude": "test:test_agents.ClaudeActions.test_color_model_fork_focus_send_later",
                    "codex": "test:test_codex.LeftAlone.test_close_and_properties"},
-    "cap:color": {"claude": "test:test_agents.ClaudeActions.test_color_model_fork_focus_send_later", "codex": "except:settings"},
+    "cap:color": {"claude": "test:test_agents.ClaudeActions.test_color_model_fork_focus_send_later",
+                  "codex": "test:test_codex.Colors.test_chosen_on_the_board_and_painted"},  # #438: the board keeps it
     "cap:compact": {"claude": "test:test_agents.Layer.test_claude_does_what_it_did", "codex": "except:settings"},
     "cap:model": {"claude": "test:test_agents.ClaudeActions.test_color_model_fork_focus_send_later", "codex": "except:settings"},
     "stage:live": {"claude": "test:test_agents.Layer.test_every_session_says_its_agent",
