@@ -1131,8 +1131,10 @@ CX-6. A command line session is on the board while its terminal runs `codex` in 
       while it works and for `codex.live_hours` (8) hours after its last turn; going to it opens it in the app
       (`codex://threads/<id>`).
 CX-7. The board offers for a Codex session what Codex can do (AG-3): go to it, give it a text, start and resume
-      sessions, a fork in a terminal, rename and close (CX-21); no color, model or compact, and asking for one of them
-      says Codex cannot do it from the board. Close all closes Codex's sessions too, and the power switch opens them
+      sessions, a fork in a terminal, rename and close (CX-21), and its color: Codex has none, so the board keeps it
+      (#438): the card's menu sets it, its card, its closed card and its terminal tab show it, and until one is chosen
+      it is the one from its id (S-3), the same on the page and the server. No model or compact (its new sessions' are
+      in Settings, AG-9), and asking for one of them says Codex cannot do it from the board. Close all closes Codex's sessions too, and the power switch opens them
       again (CX-23). Its conversations never go
       to the helper model: no recap, no close note, no hand-off (AG-2). The board's tools for the user's sessions (what
       waits, who works on a key) list Codex's sessions as they list Claude's, with their last words: the user's own

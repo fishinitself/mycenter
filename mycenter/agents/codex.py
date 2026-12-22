@@ -42,6 +42,23 @@ def _same(a, b):
     return bool(a and b) and os.path.realpath(a) == os.path.realpath(b)
 
 
+# #437, #438: the order of the page's COLORS (static/js/util.js): a session with no color of its own gets the same one
+# here as on the page, from its id, so its card and its terminal tab agree
+FALLBACK = ("red", "blue", "green", "yellow", "purple", "orange", "pink", "cyan")
+
+
+def fallback_color(sid):
+    h, raw = 0, str(sid or "").encode("utf-16-le")  # JS's charCodeAt: UTF-16 code units
+    for k in range(0, len(raw), 2):
+        h = (h * 31 + int.from_bytes(raw[k:k + 2], "little")) & 0xFFFFFFFF
+    return FALLBACK[h % len(FALLBACK)]
+
+
+def color_of(sid, colors):
+    """A Codex session's color: the one the user gave it on the board, else the one from its id."""
+    return colors.get(sid) or fallback_color(sid)
+
+
 class Codex(Agent):
     name, label = "codex", "Codex"
     def helper(self):
@@ -117,7 +134,8 @@ class Codex(Agent):
         threads, ttys, _live = self._look(now)
         free = sorted(ttys, key=lambda t: -(t[3] or 0))  # the newest process first
         out = []
-        left = actions.load_state().get("codex_left") or {}
+        st = actions.load_state()
+        left, colors = st.get("codex_left") or {}, st.get("codex_colors") or {}
         for t in threads:  # the newest thread first: it takes the newest terminal in its folder
             if (t.get("originator") or "").startswith(OWN + FOR_AGENT) or t.get("agentRole") or t.get("parentThreadId"):
                 continue  # CX-3: the board's own threads; a subagent's thread (its parent's card holds it later)
@@ -146,6 +164,7 @@ class Codex(Agent):
             if orphan:
                 status, waiting = "idle", None  # nobody can answer it there: no question of the board's, Resume answers it
             ent = e.to_dict() if e else {"id": sid}
+            ent["color"] = color_of(sid, colors)  # #438: the board keeps a Codex session's color; Codex has none
             if status == "idle":
                 ent["pending_tool"] = None  # #290, CX-5: Codex's history keeps no approvals: a call left open is no question
             ent.update({"id": sid, "cwd": t.get("cwd") or ent.get("cwd"), "title": t.get("name") or ent.get("title"),
@@ -161,18 +180,23 @@ class Codex(Agent):
     def capabilities(self, host):
         """CX-7, CX-21: what the board does for a Codex session: go to it, give it a text (Codex's queue), start and
         resume sessions, a fork in a terminal; rename it (Codex's own thread name, wherever it runs); close a command
-        line session (/exit typed into its tab); take an app's thread off the board (the app keeps it). No color, model
-        or compact: Codex has no way to set them from outside."""
+        line session (/exit typed into its tab); take an app's thread off the board (the app keeps it); its color, kept
+        by the board (#438: the card, and the board's terminal tab). No model or compact: Codex has no way to set them
+        from outside."""
         if host == "term":
-            return frozenset({"focus", "send", "new", "resume", "fork", "close", "rename"})
+            return frozenset({"focus", "send", "new", "resume", "fork", "close", "rename", "color"})
         if host == "app":
-            return frozenset({"focus", "send", "new", "resume", "leave", "rename"})
-        return frozenset({"resume", "rename", "leave"})  # CX-24: no terminal: resume it, or take it off the board
+            return frozenset({"focus", "send", "new", "resume", "leave", "rename", "color"})
+        return frozenset({"resume", "rename", "leave", "color"})  # CX-24: no terminal: resume it, or take it off the board
 
     change_needs_tab = False  # CX-21: the name goes through Codex's app-server, not typed into a tab
 
     def change(self, sid, name=None, color=None, model=None, effort=None, compact=False):
-        """CX-21: the thread's name in Codex's own store (thread/name/set): its app and `codex resume` show it too."""
+        """CX-21: the thread's name in Codex's own store (thread/name/set): its app and `codex resume` show it too.
+        #438: its color in the board's own state (Codex has none); the board paints its terminal tab with it."""
+        if color:
+            actions.update_state(lambda st: st.setdefault("codex_colors", {}).__setitem__(sid, color))
+            self._stale()
         if not name:
             return []
         try:
@@ -224,6 +248,7 @@ class Codex(Agent):
             return {}
         out = {}
         home = connections.codex.home()
+        colors = actions.load_state().get("codex_colors") or {}
         for folder in ("sessions", "archived_sessions"):
             for p in pathlib.Path(home, folder).rglob("rollout-*.jsonl"):
                 if p.is_symlink():
@@ -247,6 +272,7 @@ class Codex(Agent):
                 e = codexlog.LOG.update(sid, path, rx)
                 if e and e.n_prompts:
                     e.agent = self.name
+                    e.color = color_of(sid, colors)  # #438: as on its live card
                     out[sid] = e
         return out
 

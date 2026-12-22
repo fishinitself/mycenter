@@ -238,9 +238,10 @@ class Where(Base):
 
 class ReadOnly(Base):
     def test_what_it_can_do(self):
-        """CX-7, CX-21: go to it, give it a text, start and resume, rename, close; no color, model or compact."""
+        """CX-7, CX-21: go to it, give it a text, start and resume, rename, close, its color (the board's, #438); no
+        model or compact."""
         for host in ("app", "term", "other"):
-            self.assertFalse(agents.codex.capabilities(host) & {"color", "model", "compact"})
+            self.assertFalse(agents.codex.capabilities(host) & {"model", "compact"})
             self.assertIn("rename", agents.codex.capabilities(host))
         self.assertIn("close", agents.codex.capabilities("term"))
         self.assertIn("leave", agents.codex.capabilities("app"))
@@ -344,9 +345,8 @@ class Launch(Base):
         self.assertIn("--approve-for-me", run({"permissions": "auto"}))
         for ns in ({}, {"model": "x; rm -rf ~", "effort": "max", "permissions": "danger-full-access"}):
             with self.subTest(ns=ns):
-                line = run(ns)
-                for bad in ("-m", "model_reasoning_effort", "-s ", "danger", "--dangerously", "--approve-for-me"):
-                    self.assertNotIn(bad, line)
+                args = shlex.split(run(ns).split("&& ", 1)[1])[3:]  # after "codex -C <dir>": the temp dir may hold "-m"
+                self.assertEqual(args, [])
         ns = {"model": "gpt-x.1", "effort": "high", "permissions": "read-only"}
         for kw in ({"resume": "t9"}, {"resume": "t9", "fork": True}):
             with self.subTest(kw=kw):
@@ -1207,6 +1207,42 @@ class LeftThreads(Base):
             self.assertEqual([s["entry"]["id"] for s in agents.codex.live_sessions(None)], ["t9"])
 
 
+class Colors(Base):
+    """#438: the board keeps a Codex session's color (Codex has none): on its card, its terminal tab and its archive card."""
+
+    def test_the_same_color_as_the_page(self):
+        codex = sys.modules["mycenter.agents.codex"]  # the module: agents.codex is its agent
+        # the page's colorOf gives these too (browser_smoke.mjs, S-3): the card, the tab and the archive agree
+        self.assertEqual([codex.fallback_color(x) for x in ("01a299fe-d811", "01a299fe-d812", "")], ["red", "blue", "red"])
+        self.assertEqual(list(codex.FALLBACK), list(config.DEFAULTS["colors"]))
+
+    def test_chosen_on_the_board_and_painted(self):
+        from mycenter.board import sessionops
+        t = {"id": "t9", "cwd": "/w", "updatedAt": NOW - 60, "createdAt": NOW - 600, "status": {"type": "notLoaded"},
+             "originator": "Codex Desktop", "name": "Draft"}
+        st: dict = {}
+        look = lambda: agents.codex.live_sessions(None)[0]["entry"]["color"]
+        with mock.patch.object(agents.codex, "on", return_value=True), \
+                mock.patch.object(agents.codex, "_look", return_value=([t], [], False)), \
+                mock.patch.object(codexlog.LOG, "update", return_value=None), \
+                mock.patch("mycenter.sessions.actions.load_state", lambda: st), \
+                mock.patch("mycenter.sessions.actions.update_state", lambda fn: fn(st)):
+            self.assertEqual(look(), sys.modules["mycenter.agents.codex"].fallback_color("t9"))
+            live = agents.codex.live_sessions(None)
+            with mock.patch.object(agents, "live_sessions", return_value=live), \
+                    mock.patch("mycenter.sessions.actions.queue_commands") as q:
+                sessionops.props({"sid": "t9", "color": "green"})
+            q.assert_not_called()  # nothing typed into Codex
+            self.assertEqual((st["codex_colors"], look()), ({"t9": "green"}, "green"))
+        for host in ("term", "app", "other"):
+            self.assertIn("color", agents.codex.capabilities(host))
+        from mycenter.sessions import actions
+        with mock.patch.object(actions, "set_tab_color") as paint, mock.patch.object(actions, "config", return_value={}):
+            actions._tab_colors.clear()
+            actions.sync_tab_colors({"t9": {"agent": "codex", "tty": "/dev/ttys031", "entry": {"id": "t9", "color": "green"}}})
+        paint.assert_called_once_with("/dev/ttys031", "green")
+
+
 class ClosedOnAQuestion(Base):
     """CX-24 (#425): a command line thread waiting on a question with no terminal: resume it or take it off."""
 
@@ -1222,7 +1258,7 @@ class ClosedOnAQuestion(Base):
         self.assertTrue(s["orphan"])
         self.assertEqual((s["host"], s["tty"], s["waiting_for"]), ("other", None, None))
         self.assertEqual(core.classify(s), ("me", {"code": "noterm"}))
-        self.assertEqual(agents.codex.capabilities("other"), frozenset({"resume", "rename", "leave"}))
+        self.assertEqual(agents.codex.capabilities("other"), frozenset({"resume", "rename", "leave", "color"}))
 
     def test_a_terminal_that_answers_is_no_orphan(self):
         p = self.write("t8", [])
