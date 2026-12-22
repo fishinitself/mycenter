@@ -1084,7 +1084,8 @@ CX-2. The board learns Codex's threads from Codex's app-server, the protocol its
       which one works, waits for an approval or waits for an answer. The board never starts that daemon; without it,
       a `codex app-server` of the board's own answers from the same store, with no live status.
 CX-3. The board's own Codex threads (its client name starts with "mycenter") and the threads of Codex's subagents are
-      not sessions of the user's: they are not on the board.
+      not sessions of the user's: they are not on the board. Nor are the threads another agent's session runs through
+      Codex (the Codex plugin of Claude Code, client "Claude Code", #429): they are part of that session.
 CX-4. What a card shows of a Codex session comes from the thread's history (its rollout file), read like a Claude
       transcript: the dialogue, the last answer, the issue keys, the tool call that waits for its result; the text
       Codex adds for itself (its context and instructions) is not the user's words. A long history is read from its

@@ -14,6 +14,7 @@ from .base import Agent
 LIST_TTL = 5          # the thread list and the terminals, asked at most this often
 DESKTOP = "Codex Desktop"
 OWN = ("mycenter",)   # CX-3: the board's own clients (connections.CodexServer.NAME, the spikes)
+FOR_AGENT = ("Claude Code",)  # CX-3 (#429): Codex run for another agent's session (the Codex plugin of Claude Code)
 
 
 def _iso(t):
@@ -118,7 +119,7 @@ class Codex(Agent):
         out = []
         left = actions.load_state().get("codex_left") or {}
         for t in threads:  # the newest thread first: it takes the newest terminal in its folder
-            if (t.get("originator") or "").startswith(OWN) or t.get("agentRole") or t.get("parentThreadId"):
+            if (t.get("originator") or "").startswith(OWN + FOR_AGENT) or t.get("agentRole") or t.get("parentThreadId"):
                 continue  # CX-3: the board's own threads; a subagent's thread (its parent's card holds it later)
             if t.get("id") in left and (t.get("updatedAt") or 0) <= left[t["id"]]:
                 continue  # CX-21: taken off the board; a new turn brings it back
