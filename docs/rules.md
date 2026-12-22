@@ -276,7 +276,8 @@ S-1. The board sets Claude's attributes when it creates or resumes a session; af
 S-2. Where the session opens decides what can be set: in a terminal (iTerm2, Terminal, tmux) all of them; in the
      Claude app not the name, the model, the effort, the permission mode or the color. The attributes are what the board asks for.
 S-3. The color is the board's choice, sent as `/color`; the terminal tab gets the same color. A session for an object
-     prefers the color its task already has, else a color no live session uses.
+     prefers the color its task already has, else a color no live session uses. A session with no color of its own
+     (Codex has no `/color`) shows one picked from its id, the same each time, so its card's edge is never empty (#437).
 S-10. Before typing into a session the board empties its input box, so a command, a task or `/exit` is not glued to
      what is there. Mostly that is Claude's grey suggestion, which the screen's plain text cannot tell from typed text;
      text the user typed and did not send is erased too. It types into one tab one line at a time, and `/exit` into a

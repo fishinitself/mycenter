@@ -617,7 +617,7 @@ function mapView(sessions) {
     const e = s.entry, name = s.name || e.title || e.ai_title || t("noName");
     want.set("s:" + e.id, {sig: JSON.stringify([LANG, name, s.label, s.lane, e.color, "s:" + e.id === center]), make: () =>
       el("div", {class: `mn ms lane-${s.lane}` + ("s:" + e.id === center ? " center" : ""), role: "button", tabindex: "0",
-        style: `border-left-color:${COLORS[e.color] || "var(--line)"}`, title: name + "\n" + labelText(s.label),
+        style: `border-left-color:${colorOf(e)}`, title: name + "\n" + labelText(s.label),
         onclick: ev => { ev.stopPropagation(); goTo(s); }, onkeydown: ev => { if (ev.key === "Enter") goTo(s); }},
         s.lane === "me" ? el("span", {class: "dot"}) : null, el("span", {class: "mn-name", text: name.replace(/^MY CENTER:\s*/, "")}),
         el("span", {class: "mn-st", text: labelText(s.label)}), mapFocusBtn("s:" + e.id))});
