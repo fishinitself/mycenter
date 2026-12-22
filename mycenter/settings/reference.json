@@ -1085,6 +1085,11 @@
     "auto"
    ],
    "text": "What new Codex sessions in a terminal may do: read-only or workspace-write (codex -s), or auto (codex --approve-for-me: approvals reviewed for you, in the workspace-write sandbox); empty = Codex's own. danger-full-access and the bypass are left out on purpose: tasks carry text from mail and chats. A resumed session keeps its own."
+  },
+  "codex.models": {
+   "tab": "sessions",
+   "part_of": "codex",
+   "text": "The models the agents' table offers for new Codex sessions, beside the one Codex's own config.toml names (read only)."
   }
  }
 }

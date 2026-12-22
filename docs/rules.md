@@ -1093,7 +1093,8 @@ AG-8. The agent for new work (`agent`, CX-10) is switched beside "+ session" in 
 AG-9. Settings' agents tab asks the same of each agent, side by side (#438): the agent for new work comes first (the
       same setting as the header's switch), then one table with a column per agent and the same rows: on the board
       (Claude always; Codex's switch, its column greyed while off), where its sessions open (AG-6), and its new sessions'
-      model, effort and permissions. Claude's go as `--model`, `--effort`, `--permission-mode`; Codex's as `-m`,
+      model, effort and permissions, each a list with the agent's own first (Codex's models: the one its config.toml
+      names, read only, and the user's `codex.models`, #445). Claude's go as `--model`, `--effort`, `--permission-mode`; Codex's as `-m`,
       `model_reasoning_effort` and its sandbox (read-only, workspace-write, or auto: `--approve-for-me`), never
       danger-full-access or the bypass, as Claude's never bypassPermissions: tasks carry text from mail and chats.
       Empty is the agent's own setting. Only a new session started in a terminal gets them: a resumed or forked one

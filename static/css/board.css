@@ -1786,7 +1786,8 @@ dialog button:disabled, dialog button:disabled:hover { opacity: .5; cursor: defa
 .sx-where td { padding: 8px 12px; border-top: 1px solid var(--line); }
 .sx-where td.sx-p { display: flex; flex-direction: column; gap: 2px; }
 .sx-where td.sx-c { text-align: center; }
-.sx-where td.sx-c input { width: 16px; height: 16px; cursor: pointer; }
+.sx-where td.sx-c input:is([type=radio], [type=checkbox]) { width: 16px; height: 16px; cursor: pointer; }
+.sx-where td.sx-in :is(select, input) { width: 100%; min-width: 120px; box-sizing: border-box; }  /* #445: a model field as wide as the lists */
 .sx-where td.off { opacity: .4; }
 
 /* CARD-37: one quiet pair of lines per session, in tab order. */
