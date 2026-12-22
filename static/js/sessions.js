@@ -171,6 +171,7 @@ function cardMenu(s, anchor) {
     // the agent: open (what a click does, CARD-14), reply, its links on the map, fold
     [s.orphan ? t("resumeToAnswer") : t("cmOpen", agent), () => goTo(s)],
     can("send") || can("send_later") ? [t("cmReply", agent), () => replyTo(s)] : null,
+    otherAgent(s.agent) ? [t("handTo", AGENT_NAMES[otherAgent(s.agent)]), () => handOver(s, otherAgent(s.agent))] : null,  // AG-8
     [t("cmOnMap"), () => { if (VIEW !== "map") pickView("map"); mapSetFocus("s:" + sid); }],
     VIEW !== "map" && VIEW !== "fit" ? [t(open ? "cmFold" : "cmUnfold"), () => toggle(sid)] : null,
     "-",  // the card (#145: its small edits in one line)
@@ -542,6 +543,8 @@ function cardClick(go) {  // selecting text is not a click; a link, a button and
     if ($("q").value.trim()) setTimeout(searchDone);
   };
 }
+// AG-1 (#431): a closed session says its agent as a live one does (Claude's say nothing)
+const archAgentTag = e => e.agent && e.agent !== "claude" ? el("span", {class: "agenttag", text: AGENT_NAMES[e.agent] || e.agent}) : null;
 function archCard(e) {
   const color = COLORS[e.color] || "var(--line)", open = OPEN.has("a:" + e.id);
   const name = e.title || e.ai_title || (e.first_prompt || "").slice(0, 60) || e.id.slice(0, 8);
@@ -549,7 +552,7 @@ function archCard(e) {
   if (!open) {
     return el("div", {class: "card size-XS", style: "border-left-color:" + color, title: e.away || e.last_text || "", "data-go": 1, onclick: cardClick(resume)},
       el("div", {class: "top", style: "flex:1;min-width:0"},
-        togMark("a:" + e.id, false), nameEl(name, ""), (e.stranded || []).length ? strandMark(e.id, e.stranded) : null,
+        togMark("a:" + e.id, false), nameEl(name, ""), archAgentTag(e), (e.stranded || []).length ? strandMark(e.id, e.stranded) : null,
         el("span", {class: "meta", text: e.short}),
         sumLine({entry: e, tree: e.tree}, new Set(), "a:" + e.id),  // CARD-9: as on a live card
         el("span", {class: "state", text: ago(Date.now() / 1000 - tsSec(e.last_ts))})));
@@ -557,11 +560,13 @@ function archCard(e) {
   const notes = (e.notes || []).map(n => n.text).join("\n");
   return el("div", {class: "card size-S open", style: "border-left-color:" + color, "data-go": 1, onclick: cardClick(resume)},
     el("div", {class: "top"}, togMark("a:" + e.id, true),
-       nameEl(name, e.title && e.ai_title ? e.ai_title : name),
+       nameEl(name, e.title && e.ai_title ? e.ai_title : name), archAgentTag(e),
        el("span", {class: "state", style: "color:var(--muted)", text: ago(Date.now() / 1000 - tsSec(e.last_ts)) + " " + t("ago")}),
        el("span", {class: "cact"}, renameBtn(e.id, e.title, loadArchive),
          e.caps && !e.caps.includes("fork") ? null : el("button", {class: "icon", text: "⧉", title: t("fork") + ": " + t("forkTip"), onclick: ev => { ev.stopPropagation();
            opApi("/api/resume", {sid: e.id, fork: true}, {kind: "fork", title: e.title || e.ai_title}).then(() => toast(t("openingFork"))).catch(x => toast(x.message)); }}),
+         otherAgent(e.agent) ? el("button", {class: "icon", text: "⇄", title: t("handTo", AGENT_NAMES[otherAgent(e.agent)]),
+           onclick: ev => { ev.stopPropagation(); handOver({entry: e, agent: e.agent, name}, otherAgent(e.agent)); }}) : null,  // AG-8
          noteBtn(e.id, loadArchive))),
     textBlock(t("note"), notes),
     textBlock(t("whereStopped"), e.away),

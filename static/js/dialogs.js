@@ -5,13 +5,27 @@ async function loadProjects() {
   $("projList").replaceChildren(...ps.map(p => el("option", {value: p})));
 }
 // one "new session" button: the task picker (with "blank, no task" in it), or the blank form when no picker is configured
-const openBlank = () => { $("nCwd").value = ""; $("nName").value = ""; $("nPrompt").value = ""; $("nPlace").checked = true; $("nGo").dataset.key = ""; newSum(); $("dNew").showModal(); };
+const openBlank = () => { $("nCwd").value = ""; $("nName").value = ""; $("nPrompt").value = ""; $("nPlace").checked = true; $("nGo").dataset.key = ""; $("nGo").dataset.agent = ""; newSum(); $("dNew").showModal(); };
+// AG-8 (#431): hand a session to another agent: a new session of that agent in the same folder, with a text the user
+// edits first (what it was about, where it stopped, its history's file); nothing goes until "Start"
+const otherAgent = a => ((CFG && CFG.agents_on) || ["claude"]).find(x => x !== (a || "claude")) || null;
+function handOver(s, to) {
+  const e = s.entry || s, from = AGENT_NAMES[s.agent || e.agent] || "Claude", name = s.name || e.title || e.ai_title || "";
+  const lines = [t("hoIntro", from, name), "",
+    (s.focus || e.first_prompt) ? t("hoTask") + " " + (s.focus || e.first_prompt).trim().slice(0, 600) : null,
+    e.branch ? t("hoBranch") + " " + e.branch : null,
+    (e.away || e.last_text) ? t("hoLast") + " " + (e.away || e.last_text).trim().slice(0, 1200) : null,
+    e.path ? t("hoLog") + " " + e.path : null];
+  $("nCwd").value = s.registry_cwd || e.cwd || ""; $("nPlace").checked = !$("nCwd").value; $("nName").value = name;
+  $("nPrompt").value = lines.filter(x => x !== null).join("\n"); $("nGo").dataset.key = ""; $("nGo").dataset.agent = to;
+  newSum(); $("dNew").showModal();
+}
 $("nCwd").onfocus = () => { $("nDir").checked = true; };
 // S-19: before a session opens, what it will be: where (its own new place, or a folder), its name, what it starts with
 function firstLine(x, n = 90) { const l = (x || "").trim().split("\n")[0]; return l.length > n ? l.slice(0, n - 1) + "…" : l; }
 function newSum() {
   const where = $("nPlace").checked ? t("sumPlace") : $("nCwd").value.trim() ? t("sumDir", homeShort($("nCwd").value.trim())) : t("sumNoDir");
-  const bits = [where, $("nName").value.trim() ? t("sumName", $("nName").value.trim()) : null, $("nPrompt").value.trim() ? t("sumStart", firstLine($("nPrompt").value)) : t("sumEmpty")];
+  const bits = [$("nGo").dataset.agent ? t("sumAgent", AGENT_NAMES[$("nGo").dataset.agent] || $("nGo").dataset.agent) : null, where, $("nName").value.trim() ? t("sumName", $("nName").value.trim()) : null, $("nPrompt").value.trim() ? t("sumStart", firstLine($("nPrompt").value)) : t("sumEmpty")];
   $("nSum").replaceChildren(...bits.filter(Boolean).map(b => el("div", {text: b})));
 }
 $("dNew").addEventListener("input", newSum); $("dNew").addEventListener("change", newSum);
@@ -38,7 +52,7 @@ function paintAgentSw() {
     }})));
   if (typeof fitViewSw === "function") fitViewSw();
 }
-$("nGo").onclick = () => opApi("/api/new", {place: $("nPlace").checked, key: $("nGo").dataset.key || "", cwd: $("nCwd").value, name: $("nName").value, prompt: $("nPrompt").value}, {kind: "new", title: $("nName").value || $("nCwd").value.split("/").filter(Boolean).pop()})
+$("nGo").onclick = () => opApi("/api/new", {place: $("nPlace").checked, key: $("nGo").dataset.key || "", cwd: $("nCwd").value, name: $("nName").value, prompt: $("nPrompt").value, ...($("nGo").dataset.agent ? {agent: $("nGo").dataset.agent} : {})}, {kind: "new", title: $("nName").value || $("nCwd").value.split("/").filter(Boolean).pop()})
   .then(() => { $("dNew").close(); toast(openingMsg()); }).catch(x => toast(x.message));
 
 // ---- task picker: groups from the config ("picker") -> go to the task's session or create one

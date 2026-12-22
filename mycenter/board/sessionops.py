@@ -219,7 +219,12 @@ def new_session(b):
     """A new session with an optional name and first message: in a folder of the user's, or in a new place named after
     the session and the date (S-4, S-11)."""
     cwd = places.make(key=b.get("key") or None, name=(b.get("name") or "").strip() or "session") if b.get("place") else b["cwd"]
-    sid = agents.default().launch(cwd, name=(b.get("name") or "").strip() or None,
+    a = agents.default()
+    if b.get("agent"):  # AG-8 (#431): handed over to that agent; only one that is on
+        a = agents.AGENTS.get(b["agent"])
+        if a is None or not (a is agents.claude or getattr(a, "on", lambda: True)()):
+            raise i18n.UserError("agent_cannot", agent=str(b["agent"]))
+    sid = a.launch(cwd, name=(b.get("name") or "").strip() or None,
                          prompt=(b.get("prompt") or "").strip() or None,
                          color=actions.pick_color(base.used_colors()))
     return {"sid": sid}

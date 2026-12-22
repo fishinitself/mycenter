@@ -1070,7 +1070,10 @@ AG-5. The page's texts name no agent of their own: a text about a session says i
       sign-in, closing its sessions) says "Claude" (#269).
 AG-8. The agent for new work (`agent`, CX-10) is switched beside "+ session" in the sessions' header, Claude | Codex,
       shown while more than one agent is on; it is the same setting as Settings' and says so in its toast (#427).
-      Handing a session to the other agent is a new session of that agent with a text the user edits (not yet).
+      Handing a session to the other agent (#431; a live card's menu, ⇄ on an open closed card, while both are on) is a
+      new session of that agent in the same folder, through the usual new-session window: its first message is a
+      draft the user edits (what it was about, its branch, where it stopped, its history's file to read), and nothing
+      goes before Start. No history is converted and nothing is synced. A closed card says its agent as a live one does.
 
 ## Codex
 
