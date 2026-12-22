@@ -345,9 +345,8 @@ class Launch(Base):
         self.assertIn("--approve-for-me", run({"permissions": "auto"}))
         for ns in ({}, {"model": "x; rm -rf ~", "effort": "max", "permissions": "danger-full-access"}):
             with self.subTest(ns=ns):
-                line = run(ns)
-                for bad in ("-m", "model_reasoning_effort", "-s ", "danger", "--dangerously", "--approve-for-me"):
-                    self.assertNotIn(bad, line)
+                args = shlex.split(run(ns).split("&& ", 1)[1])[3:]  # after "codex -C <dir>": the temp dir may hold "-m"
+                self.assertEqual(args, [])
         ns = {"model": "gpt-x.1", "effort": "high", "permissions": "read-only"}
         for kw in ({"resume": "t9"}, {"resume": "t9", "fork": True}):
             with self.subTest(kw=kw):
