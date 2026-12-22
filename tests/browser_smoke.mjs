@@ -141,6 +141,25 @@ try {
         checks.push(hiddenOne, btns.length === 2 && btns[0].classList.contains("on"), sent.some(([p, b]) => p === "/api/agent" && b.agent === "codex"),
           now.length === 1 && now[0] === t("agName_codex"));
       }
+      // AG-8 (#431): hand over to the other agent: the new-session window for it, in the folder, with a draft to edit
+      {
+        const keepCfg = CFG, keep = api, sent = [];
+        CFG = {...keepCfg, agents_on: ["claude", "codex"]};
+        handOver({agent: "claude", name: "Retry payments", focus: "retry card payments", registry_cwd: "/w/pay",
+          entry: {id: "c1", branch: "retry", last_text: "Tests green, PR next.", path: "/h/.claude/projects/x/c1.jsonl"}}, "codex");
+        const open = $("dNew").open, draft = $("nPrompt").value, cwd = $("nCwd").value, sum = $("nSum").textContent;
+        api = async (path, body) => { sent.push([path, body]); return {sid: "x1"}; };
+        $("nGo").click(); await wait(60);
+        api = keep; $("dNew").open && $("dNew").close();
+        const tag = archCard({id: "a1", agent: "codex", title: "Old", last_ts: new Date().toISOString(), short: "w", notes: [], caps: []}).querySelector(".agenttag");
+        const noTag = archCard({id: "a2", agent: null, title: "Old", last_ts: new Date().toISOString(), short: "w", notes: [], caps: []}).querySelector(".agenttag");
+        CFG = keepCfg;
+        checks.push(open, cwd === "/w/pay", draft.includes("retry card payments") && draft.includes("retry") && draft.includes("Tests green") && draft.includes("c1.jsonl"),
+          sum.includes("Codex"), sent.some(([p, b]) => p === "/api/new" && b.agent === "codex" && b.cwd === "/w/pay" && b.prompt === draft),
+          !!tag && tag.textContent === "Codex", !noTag);
+        openBlank(); $("dNew").close();
+        checks.push($("nGo").dataset.agent === "");
+      }
       // CX-24: a Codex session whose terminal closed on a question: a click resumes it, no "no terminal tab"
       {
         const calls = [], keep = api;

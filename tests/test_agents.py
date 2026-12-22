@@ -219,3 +219,36 @@ class OwnAgent(unittest.TestCase):
         with mock.patch.object(confgate, "patch") as p, self.assertRaises(i18n.UserError):
             configure.set_agent("nobody")
         p.assert_not_called()
+
+
+class HandOver(unittest.TestCase):
+    """AG-8 (#431): a new session of the agent asked for; only one that is on; else the agent for new work."""
+
+    def call(self, **b):
+        from mycenter.board import sessionops
+        with mock.patch.object(agents.claude, "launch", return_value="c") as cl, mock.patch.object(agents.codex, "launch", return_value="x") as cx, \
+                mock.patch.object(sessionops.actions, "pick_color", return_value="blue"), mock.patch.object(sessionops.base, "used_colors", return_value=[]):
+            r = sessionops.new_session({"cwd": "/w/repo", "prompt": "go on", **b})
+        return r, cl, cx
+
+    def test_to_the_agent_asked_for(self):
+        with mock.patch.object(agents.codex, "on", return_value=True), mock.patch.object(agents, "default", return_value=agents.claude):
+            r, cl, cx = self.call(agent="codex")
+        self.assertEqual(r, {"sid": "x"})
+        cl.assert_not_called()
+        self.assertEqual(cx.call_args[0][0], "/w/repo")
+        with mock.patch.object(agents, "default", return_value=agents.codex):
+            r, cl, cx = self.call(agent="claude")
+        self.assertEqual(r, {"sid": "c"})
+
+    def test_not_to_an_agent_that_is_off_or_unknown(self):
+        from mycenter.settings import i18n
+        for name in ("codex", "nobody"):
+            with self.subTest(name), mock.patch.object(agents.codex, "on", return_value=False), self.assertRaises(i18n.UserError):
+                self.call(agent=name)
+
+    def test_without_an_agent_the_one_for_new_work(self):
+        with mock.patch.object(agents, "default", return_value=agents.claude):
+            r, cl, cx = self.call()
+        self.assertEqual(r, {"sid": "c"})
+        cx.assert_not_called()
