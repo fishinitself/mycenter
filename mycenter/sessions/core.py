@@ -546,6 +546,8 @@ def live_sessions(index):
 def classify(s):
     """State for the board: (lane, label), label = {code, arg?}; the page words it."""
     e, st = s["entry"], s.get("status")
+    if s.get("orphan"):  # CX-24: its terminal closed while it asked; only Resume can answer it
+        return "me", {"code": "noterm"}
     if st == "busy":
         return "busy", {"code": "working", "arg": e.get("pending_tool")}
     if st == "waiting":  # the registry knows what the session waits for, in a terminal and in the Claude app alike

@@ -127,6 +127,14 @@ try {
         checks.push(!!reply, open, to.includes("@Bob"), sent.length === 1 && sent[0].id === "19:a" && sent[0].text === "on it",
           !ibFeed("slack", {id: "s", kind: "slack", to: {chat: "x"}}).actions.some(b => b && b.textContent === t("teamsReply")));
       }
+      // CX-24: a Codex session whose terminal closed on a question: a click resumes it, no "no terminal tab"
+      {
+        const calls = [], keep = api;
+        api = async (path, body) => { calls.push([path, body]); return {ok: true}; };
+        await goTo({orphan: true, tty: null, host: "other", name: "Review PR", entry: {id: "t9"}}); await wait(30);
+        api = keep;
+        checks.push(calls.some(([p, b]) => p === "/api/resume" && b.sid === "t9"), labelText({code: "noterm"}) === t("lbl_noterm"));
+      }
       // PANE-11: a recap found is headed by its task and opens its session (a closed one: Resume)
       const keptRecaps = LAST.recaps;
       LAST.recaps = [{sid: "rc-gone", name: "Older name", task: "Current task", done: "did a step", next: "", at: Date.now() / 1000}];

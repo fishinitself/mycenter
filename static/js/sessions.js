@@ -169,7 +169,7 @@ function cardMenu(s, anchor) {
   const hm = new Date((s.snooze || {}).until * 1000).toLocaleString(LANG, {hour: "2-digit", minute: "2-digit"});
   chipMenu(anchor, [  // no head: the menu is opened from the card that names the session
     // the agent: open (what a click does, CARD-14), reply, its links on the map, fold
-    [t("cmOpen", agent), () => goTo(s)],
+    [s.orphan ? t("resumeToAnswer") : t("cmOpen", agent), () => goTo(s)],
     can("send") || can("send_later") ? [t("cmReply", agent), () => replyTo(s)] : null,
     [t("cmOnMap"), () => { if (VIEW !== "map") pickView("map"); mapSetFocus("s:" + sid); }],
     VIEW !== "map" && VIEW !== "fit" ? [t(open ? "cmFold" : "cmUnfold"), () => toggle(sid)] : null,
@@ -326,6 +326,7 @@ async function fillHandoff(sid, key, box, note, still, onCwd) {
 function goTo(s) {  // s: a live session, or a session item of a PR, issue or mail
   const link = s.link || (s.app_id && "claude://code/continue?session=" + encodeURIComponent(s.app_id));  // AG-1: the agent's app opens it
   if (link) { location.href = link; return Promise.resolve(); }
+  if (!s.tty && s.orphan) return openSession({sid: s.entry.id, live: false, name: s.name});  // CX-24: its terminal closed on a question: Resume
   if (!s.tty) { toast(t("noTab")); return Promise.resolve(); }
   return api("/api/focus", {tty: s.tty}).then(r => r.result !== "ok" && toast(t("tabNotFound"))).catch(x => toast(x.message));
 }

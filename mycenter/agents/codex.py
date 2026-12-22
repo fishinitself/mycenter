@@ -141,6 +141,9 @@ class Codex(Agent):
                     free.remove(tty)
             if not desktop and not tty and status == "idle":
                 continue  # CX-6: a command line session whose terminal is gone has ended
+            orphan = not desktop and not tty and status == "waiting"  # CX-24: its terminal closed on a question
+            if orphan:
+                status, waiting = "idle", None  # nobody can answer it there: no question of the board's, Resume answers it
             ent = e.to_dict() if e else {"id": sid}
             if status == "idle":
                 ent["pending_tool"] = None  # #290, CX-5: Codex's history keeps no approvals: a call left open is no question
@@ -150,7 +153,8 @@ class Codex(Agent):
                         "name": t.get("name") or (e and e.first_prompt) or None, "name_source": "codex", "status": status,
                         "status_since": t.get("updatedAt") or 0, "came": t.get("createdAt") or 0, "registry_cwd": t.get("cwd"),
                         "entry": ent, "host": "app" if desktop else "term" if tty else "other", "app_id": None,
-                        "waiting_for": waiting, "link": "codex://threads/" + urllib.parse.quote(sid) if desktop else None})
+                        "waiting_for": waiting, "link": "codex://threads/" + urllib.parse.quote(sid) if desktop else None,
+                        **({"orphan": True} if orphan else {})})
         return out
 
     def capabilities(self, host):
@@ -162,7 +166,7 @@ class Codex(Agent):
             return frozenset({"focus", "send", "new", "resume", "fork", "close", "rename"})
         if host == "app":
             return frozenset({"focus", "send", "new", "resume", "leave", "rename"})
-        return frozenset({"resume", "rename"})
+        return frozenset({"resume", "rename", "leave"})  # CX-24: no terminal: resume it, or take it off the board
 
     change_needs_tab = False  # CX-21: the name goes through Codex's app-server, not typed into a tab
 

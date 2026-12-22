@@ -1188,6 +1188,11 @@ CX-23. **A closed Codex session** (#333). Codex's provider reads its closed thre
       forked into a hand-off or read by the helper model (CX-13, AG-2), and the board writes nothing into its files.
       The power switch closes Codex's sessions and opens them again as Claude's (S-19).
 
+CX-24. **A command line session whose terminal closed on a question** (#425): Codex's service still holds its thread as
+       waiting on an approval or an answer, but no terminal shows it. Its card is in Your turn and says its terminal
+       closed on a question (not an ordinary question); a click, or the menu's first item **Resume to answer**, opens it
+       again (`codex resume`, where `codex.open_in` says), although the thread is still listed; **Close** takes it off
+       the board until its next turn, and Codex keeps it, as an app thread. Nothing is answered for the user.
 ## Session cards
 
 A card shows one session on the board: a live one in the grid, a closed one in the archive. This section says what a
