@@ -775,6 +775,13 @@ status checks.
   waits for (#318).
 - Given only my part, or only what comes after it, the reasons are said as they are, with no "Your part" or "Then".
 
+### PR-11. An answer with an approval says so
+
+- Given my pull request whose only unanswered threads were last written by reviewers who approved it at its head, it
+  still waits for me (to read the answer), but the reason says "answered and approved: Leo", not "threads: 1",
+  and when nothing else stands in the way the row adds "can be merged" (#433).
+- Given a thread by someone who has not approved at the head, it is "Unanswered threads", as before.
+
 ## Builds: what waits for me
 
 Applies to every CI the board reads: TeamCity, GitHub Actions, GitLab CI, Gitea Actions (Forgejo's too), Jenkins (Azure Pipelines when someone needs

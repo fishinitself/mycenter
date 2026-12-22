@@ -5,6 +5,7 @@ function whoList(w) { return (w || []).join(", "); }
 function prReason(r) {
   const k = "r_" + r.code;
   if (r.code === "threads") return t(k, r.n, whoList(r.who));
+  if (r.code === "replied_ok") return t(k, whoList(r.who));  // PR-11
   if (r.code === "tasks") return t(k, r.n);
   if (r.code === "summary") return t(k, whoList(r.who), r.verdict);
   if (r.code === "merge_check") return r.text;  // the platform's own words
@@ -95,8 +96,10 @@ async function prAsk(pr, cloneTo, sid, again) {  // sid: the session picked (W-1
   return true;
 }
 function prShort(pr) {  // "#298: Needs Work, 1 thread"
-  const bits = pr.reasons.filter(r => ["ci_failed", "conflict", "changes", "summary", "threads", "tasks"].includes(r.code))
-    .map(r => t("s_" + r.code, r.n || ""));
+  const bits = pr.reasons.filter(r => ["ci_failed", "conflict", "changes", "summary", "threads", "tasks", "replied_ok"].includes(r.code))
+    .map(r => r.code === "replied_ok" ? t("s_replied_ok", whoList(r.who)) : t("s_" + r.code, r.n || ""));
+  // PR-11: they answered and approved, and nothing else stands in the way: it can be merged once the answer is read
+  if (bits.length === 1 && pr.reasons.some(r => r.code === "replied_ok") && pr.reasons.some(r => (r.code === "approved" && r.then) || r.code === "can_merge")) bits.push(t("s_then_merge"));
   // #366: Bitbucket's merge check on failed builds is a failed build
   if (pr.reasons.some(r => r.code === "merge_check" && /failed build/i.test(r.text || ""))) bits.push(t("s_ci_failed"));
   // #363: a PR that waits only to be merged says so; a reason is never empty ("#304:")

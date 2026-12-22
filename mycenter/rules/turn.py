@@ -147,7 +147,10 @@ def my_pr(pr, me):
     if summaries:
         reasons["me"].append({"code": "summary", "who": sorted({t["who"] for t in summaries}), "verdict": summaries[0]["summary"]})
     waiting_threads = [t for t in pr["threads"] if not t["mine"] and not t.get("summary")]
-    if waiting_threads:
+    ok_now = {r["login"]: r["name"] for r in rs if r["state"] == "approved" and r["at_head"]}
+    if waiting_threads and all(t["who"] in ok_now for t in waiting_threads):  # PR-11 (#433): they answered and approved
+        reasons["me"].append({"code": "replied_ok", "n": len(waiting_threads), "who": sorted({ok_now[t["who"]] for t in waiting_threads})})
+    elif waiting_threads:
         reasons["me"].append({"code": "threads", "n": len(waiting_threads), "who": sorted({t["who"] for t in waiting_threads})})
     if pr["tasks"]:
         reasons["me"].append({"code": "tasks", "n": pr["tasks"]})

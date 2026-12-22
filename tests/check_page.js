@@ -495,7 +495,7 @@ if (unknown.length) { console.error("Settings fields with no entry in mycenter/s
   "ev_approved", "ev_approved_me", "ev_category", "ev_changes", "ev_changes_me", "ev_ci_failed", "ev_ci_success", "ev_comments", "ev_commits",
   "ev_conflict", "fWorkEnd", "failed", "forkTip", "goneDefault", "goneOnBranch", "h", "justNow", "min", "mrMore",
   "nameTip", "onbAsk", "plIdle", "plLive", "prompts", "ruleAsk_fyi", "ruleAsk_hide", "ruleAsk_me", "ruleCtx",
-  "running", "s", "s_changes", "s_ci_failed", "s_conflict", "s_summary", "s_tasks", "s_threads", "shownAbove",
+  "running", "s", "s_changes", "s_ci_failed", "s_conflict", "s_summary", "s_tasks", "s_threads", "s_replied_ok", "s_then_merge", "shownAbove",
   "smHandover", "smQuiet", "src_component", "src_pr", "src_prefix", "src_session", "sxColorOff", "sxColorOn",
   "tshowBoard", "whereAdds", "whereBusy", "whereDetached", "wherePlaceHas", "whyAsk", "whyCtx", "wsExBranch",
   "wsExIn", "wsExRepo"

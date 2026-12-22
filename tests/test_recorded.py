@@ -434,7 +434,7 @@ class GitLabCI(unittest.TestCase):
         self.assertEqual(errors, [])
         m = next(p for p in mine if p["branch"] == "OPS-81-timeout-alert")
         self.assertEqual((m["category"], m["checks"]), ("me", "failed"))
-        self.assertIn("threads", [r["code"] for r in m["reasons"]])
+        self.assertIn("replied_ok", [r["code"] for r in m["reasons"]])  # PR-11: Maya wrote in it and approved at the head
         self.assertTrue(m["builds"] and all(b["url"] for b in m["builds"]), m["builds"])
         self.assertEqual([r["state"] for r in m["reviewers"] if r["login"] == "maya"], ["approved"])  # her verdict, a system note
         self.assertEqual([p["category"] for p in reviews], ["me"], "Maya's merge request waits for my review")

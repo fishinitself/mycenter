@@ -160,6 +160,13 @@ try {
         openBlank(); $("dNew").close();
         checks.push($("nGo").dataset.agent === "");
       }
+      // PR-11 (#433): an answer with an approval says so, and "can be merged" when nothing else stands in the way
+      {
+        const ok = {src: "BB", id: 285, reasons: [{code: "replied_ok", n: 1, who: ["Leo"]}, {code: "approved", who: ["Leo"], then: true}]};
+        const more = {src: "BB", id: 286, reasons: [{code: "replied_ok", n: 1, who: ["Leo"]}, {code: "ci_failed"}]};
+        checks.push(prShort(ok) === "#285: " + t("s_replied_ok", "Leo") + ", " + t("s_then_merge"),
+          !prShort(more).includes(t("s_then_merge")), prReason(ok.reasons[0]) === t("r_replied_ok", "Leo"));
+      }
       // CX-24: a Codex session whose terminal closed on a question: a click resumes it, no "no terminal tab"
       {
         const calls = [], keep = api;
