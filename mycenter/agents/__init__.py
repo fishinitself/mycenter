@@ -52,10 +52,11 @@ def get(name):
 
 
 def of(session):
-    """The agent of a session the board shows (a dict with "agent"); without one (a closed session from Claude's
-    transcript index, for now the only archive), the default."""
+    """The agent of a session the board shows (a dict with "agent"); without one, Claude: the closed sessions of
+    Claude's transcript index carry no name (AG-1, #427). Never the agent for new work: a session keeps its own agent,
+    whatever that setting says now."""
     name = session.get("agent") if isinstance(session, dict) else None
-    return AGENTS.get(name or "") or default()
+    return AGENTS.get(name or "") or claude
 
 
 def live_sessions(index):
