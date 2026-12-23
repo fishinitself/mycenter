@@ -31,6 +31,24 @@ class Claude(Agent):
     def tail(self, path, chars):
         return tails.claude(path, chars)
 
+    def read_models(self):
+        """AG-9 (#462): Claude Code's /model list: its main models first (not "overflow"), each with the efforts it
+        supports; "default" (Claude Code's own choice) gives the efforts of a new session that names no model."""
+        raw = connections.claude.models() if self.on() else None
+        if not raw:
+            return None
+        out, dflt = [], {}
+        for m in raw:
+            if not isinstance(m, dict) or not m.get("value"):
+                continue
+            efforts = [str(e) for e in (m.get("supportedEffortLevels") or [])] if m.get("supportsEffort") else []
+            if m["value"] == "default":
+                dflt = {"efforts": efforts, "effort": None}
+                continue
+            out.append({"value": str(m["value"]), "name": str(m.get("displayName") or m["value"]), "main": not m.get("overflow"),
+                        "efforts": efforts, "effort": None})
+        return {"models": out, **(dflt or {"efforts": [], "effort": None})} if out else None
+
     def transcript(self, session, index):
         return index.find_path((session.get("entry") or {}).get("id"))
 

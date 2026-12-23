@@ -2,7 +2,7 @@
 the work, its host (a terminal tab, its desktop app, the board's own server) and the helper model that writes recaps,
 checks and hand-offs (services/connections.helper). What an agent can do depends on its host: the board offers an
 action only where the session's agent and host can do it (CAPABILITIES)."""
-import abc
+import abc, threading, time
 
 # AG-3: the actions the board may offer for a session
 CAPABILITIES = frozenset({
@@ -30,6 +30,7 @@ STAGES = (
     "off",      # #444: its agent turned off: not on the board, not read, nothing offered for it
 )
 
+CATALOG_TTL = 86400  # AG-9 (#462): an agent's model list is asked again after a day (a failed ask, in ten minutes)
 PLACES = ("app", "iterm", "terminal", "tmux")  # AG-6 (#299): where an agent's new sessions can open: its app or a terminal
 
 
@@ -122,6 +123,35 @@ class Agent(abc.ABC):
         """CX-12: the folder of the board's plugin as this agent installed it (its skills, its tools, its config
         guard); None when it is not installed."""
         return None
+
+    def read_models(self):
+        """AG-9 (#462): the agent's own models, asked of it: {"models": [{value, name, main, efforts, effort}],
+        "efforts": the efforts of its default model, "effort": that model's default}; None when it cannot tell."""
+        return None
+
+    def catalog(self, wait=False):
+        """AG-9 (#462): read_models, kept a day; a stale or missing one is read again in the background (wait: here).
+        None until it is read, or when the agent cannot tell: the page then offers the built-in lists."""
+        c = self.__dict__.setdefault("_catalog", {"at": 0.0, "value": None, "reading": False})
+        lock = self.__dict__.setdefault("_catalog_lock", threading.Lock())
+        with lock:
+            fresh = time.time() - c["at"] < CATALOG_TTL
+            start = not fresh and not c["reading"]
+            if start:
+                c["reading"] = True
+        if start:
+            def read():
+                try:
+                    v = self.read_models()
+                except Exception:
+                    v = None
+                with lock:
+                    c.update(at=time.time() if v else time.time() - CATALOG_TTL + 600, value=v or c["value"], reading=False)
+            if wait:
+                read()
+            else:
+                threading.Thread(target=read, daemon=True).start()
+        return c["value"]
 
     def setup_ready(self):
         """CX-12: the board's setup sessions may go to this agent: its plugin is installed and the guard that keeps the

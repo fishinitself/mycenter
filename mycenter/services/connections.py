@@ -806,6 +806,44 @@ class ClaudeCLI:
         return answer, float(d.get("total_cost_usd") or 0)
 
 
+    def models(self, timeout=20):
+        """AG-9 (#462): Claude Code's own model list, as its /model picker has it: the answer to an initialize request
+        in stream-json, with no prompt, so no model is asked and nothing is spent; none of the user's settings, hooks or
+        plugins (SEC-16). The raw entries ({value, displayName, supportedEffortLevels, overflow, ...}); None when
+        claude does not answer."""
+        exe = os.environ.get("MYCENTER_CLAUDE_CLI") or "claude"
+        args = [exe, "-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose", "--setting-sources", "",
+                "--strict-mcp-config", "--no-session-persistence", "--tools", ""]
+        try:
+            p = subprocess.Popen(args, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True,
+                                 env=self.env(), cwd=config.DATA)
+        except OSError:
+            return None
+        got = None
+        try:
+            killer = threading.Timer(timeout, p.kill)
+            killer.start()
+            assert p.stdin is not None and p.stdout is not None
+            p.stdin.write(json.dumps({"type": "control_request", "request_id": "mycenter-models", "request": {"subtype": "initialize"}}) + "\n")
+            p.stdin.flush()
+            for line in p.stdout:
+                try:
+                    m = json.loads(line)
+                except ValueError:
+                    continue
+                if m.get("type") == "control_response":
+                    r = (m.get("response") or {}).get("response") or {}
+                    got = r.get("models") if isinstance(r.get("models"), list) else None
+                    break
+            killer.cancel()
+        except (OSError, ValueError):
+            pass
+        finally:
+            p.kill()
+            p.wait()
+        return got
+
+
 class CodexError(Exception):
     pass
 

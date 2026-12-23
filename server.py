@@ -133,7 +133,7 @@ class H(BaseHTTPRequestHandler):
             if u.path == "/api/ops":  # the steps of the page's slow session operations
                 return self._send(200, ops.snapshot())
             if u.path == "/api/config":
-                return self._send(200, {**config.public(), "key_routes": issuekeys.key_routes(), "feeds": feed.generic(),
+                return self._send(200, {**config.public(), **configure.offered(), "key_routes": issuekeys.key_routes(), "feeds": feed.generic(),
                                         "setup_agent": agents.setup().name, "setup_why": agents.setup_why(),
                                         "agents_on": [a.name for a in agents.on_agents()]})  # CX-12: the page's {C}; #303 why not
             if u.path.startswith("/api/feed/"):  # a feed in the common item format
