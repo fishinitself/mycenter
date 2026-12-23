@@ -332,6 +332,7 @@ class Off(unittest.TestCase):
 class Models(unittest.TestCase):
     """AG-9 (#462): each agent tells its own models and the efforts each supports; the board keeps them a day."""
 
+    @unittest.skipIf(os.name == "nt", "a shell stand-in")
     def test_claude_tells_its_models(self):
         """Claude Code's initialize answer: main models first, the overflow ones apart, the default's efforts; asked of a
         real process with no prompt and none of the user's settings (SEC-16)."""
@@ -356,8 +357,17 @@ class Models(unittest.TestCase):
         self.assertEqual([(m["value"], m["main"]) for m in cat["models"]],
                          [("opus", True), ("sonnet", True), ("fable", True), ("haiku", True), ("claude-haiku-4-5", False)])
         self.assertEqual((cat["efforts"], cat["models"][-1]["efforts"]), (["low", "medium", "high", "xhigh", "max"], []))
+
+    def test_claude_models_shaped(self):
+        """Every platform: no claude gives none; the entries become the board's shape, effort only where supported."""
+        from mycenter.services import connections
+        from mycenter.board import demo_cli
         with mock.patch.dict(os.environ, {"MYCENTER_CLAUDE_CLI": os.path.join(TMP, "none")}):
             self.assertIsNone(agents.claude.read_models())  # no claude: the built-in lists
+        with mock.patch.object(connections.claude, "models", return_value=demo_cli.CLAUDE_MODELS):
+            cat = agents.claude.read_models()
+        self.assertEqual([(m["value"], m["main"]) for m in cat["models"]],
+                         [("opus", True), ("sonnet", True), ("fable", True), ("haiku", True), ("claude-haiku-4-5", False)])
         raw = [{"value": "x", "displayName": "X", "supportsEffort": False, "supportedEffortLevels": ["low"]}]
         with mock.patch.object(connections.claude, "models", return_value=raw):  # levels without effort support: none
             self.assertEqual(agents.claude.read_models()["models"][0]["efforts"], [])
