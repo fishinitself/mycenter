@@ -1781,10 +1781,12 @@ dialog button:disabled, dialog button:disabled:hover { opacity: .5; cursor: defa
 #sBody h4.s-h .meta, #sBody h4.s-h .s-switch { font-size: 13px; font-weight: 400; }
 #sBody h4.s-h .s-switch { display: inline-flex; gap: 6px; align-items: center; }
 /* AG-6 (#299): where sessions open: a row per place, a column per agent */
-.sx-where { border-collapse: collapse; width: 100%; max-width: 640px; }
+.sx-where { border-collapse: collapse; width: 100%; }  /* #464: the whole width: the agents' model names fit */
 .sx-where th { text-align: center; font-weight: 600; padding: 4px 12px 8px; min-width: 80px; }
+.sx-where th:not(:first-child) { width: 30%; }  /* #464: each agent's column, the labels take the rest */
 .sx-where td { padding: 8px 12px; border-top: 1px solid var(--line); }
-.sx-where td.sx-p { display: flex; flex-direction: column; gap: 2px; }
+.sx-where td.sx-p > * { display: block; }  /* #464: a table cell, not a flex box: the row lines meet */
+.sx-where td.sx-p > * + * { margin-top: 2px; }
 .sx-where td.sx-c { text-align: center; }
 .sx-where td.sx-c input:is([type=radio], [type=checkbox]) { width: 16px; height: 16px; cursor: pointer; }
 .sx-where td.sx-in :is(select, input) { width: 100%; min-width: 120px; box-sizing: border-box; }  /* #445: a model field as wide as the lists */

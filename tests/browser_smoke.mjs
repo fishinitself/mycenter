@@ -1842,10 +1842,11 @@ try {
       const lit = !document.querySelector("#sBody .sx-where tr.sx-new td.sx-in:last-child").classList.contains("off");
       // #445: Codex's model field is as wide as the list beside it, not a 16px box
       const ins = [...document.querySelectorAll("#sBody .sx-where tr.sx-new td.sx-in")].map(td => td.querySelector("select,input").getBoundingClientRect().width);
-      const wide = ins.length === 6 && ins[1] >= ins[0] - 2 && ins[1] > 60;
+      const wide = ins.length === 6 && ins[1] >= ins[0] - 2 && ins[1] > 60 && Math.min(...ins) >= 180;  // #464: names fit
+      const rowsMeet = [...document.querySelectorAll("#sBody .sx-where tbody tr")].every(r => { const c = [...r.children].map(x => Math.round(x.getBoundingClientRect().top)); return c.every(y => y === c[0]); });
       const cxm = document.querySelector("#sBody .sx-where tr.sx-new td.sx-in:last-child select");  // #445: a list, as Claude's
       const list = !!cxm && cxm.options[0].textContent === t("sxAsCodex");
-      SWORK.codex = was; drawSettings(); return [cols, rows.length, rows.every(Boolean), off, first, on, lit, wide && list].join(); })()`, "agent rows");
+      SWORK.codex = was; drawSettings(); return [cols, rows.length, rows.every(Boolean), off, first, on, lit, wide && list && rowsMeet].join(); })()`, "agent rows");
   if (agRows !== "2,3,true,true,true,true,true,true") errors.push("agents table (AG-1, #438, #445): " + agRows);
   // AG-9 (#444): Claude has its switch too; the last agent on cannot be turned off and says why; Claude off greys its
   // column and hides its Advanced; on again, all back
