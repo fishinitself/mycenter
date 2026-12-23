@@ -135,7 +135,7 @@ class H(BaseHTTPRequestHandler):
             if u.path == "/api/config":
                 return self._send(200, {**config.public(), "key_routes": issuekeys.key_routes(), "feeds": feed.generic(),
                                         "setup_agent": agents.setup().name, "setup_why": agents.setup_why(),
-                                        "agents_on": [a.name for a in agents.AGENTS.values() if a is agents.claude or getattr(a, "on", lambda: True)()]})  # CX-12: the page's {C}; #303 why not
+                                        "agents_on": [a.name for a in agents.on_agents()]})  # CX-12: the page's {C}; #303 why not
             if u.path.startswith("/api/feed/"):  # a feed in the common item format
                 fd = feed.get(u.path[len("/api/feed/"):])
                 if fd and fd.generic:

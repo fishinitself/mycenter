@@ -222,7 +222,7 @@ def new_session(b):
     a = agents.default()
     if b.get("agent"):  # AG-8 (#431): handed over to that agent; only one that is on
         a = agents.AGENTS.get(b["agent"])
-        if a is None or not (a is agents.claude or getattr(a, "on", lambda: True)()):
+        if a is None or not a.on():
             raise i18n.UserError("agent_cannot", agent=str(b["agent"]))
     sid = a.launch(cwd, name=(b.get("name") or "").strip() or None,
                          prompt=(b.get("prompt") or "").strip() or None,

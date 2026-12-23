@@ -1099,10 +1099,11 @@ helper = claude  # AG-2: the helper model of Claude's sessions and of the hand-o
 
 def shared_helper():
     """CX-13: the helper of the jobs that read no session (the Radar's check, a list's queries): the `helper` setting,
-    Codex only while it is on; else Claude."""
+    Codex only while it is on; else Claude, and Codex when Claude is off (#444)."""
     c = config.get()
     on = bool((c.get("codex") or {}).get("on")) and bool(codex.exe())
-    return codex_cli if c.get("helper") == "codex" and on else claude
+    claude_off = (c.get("claude") or {}).get("on") is False  # #444: with Codex on, Claude off is off (AG-1)
+    return codex_cli if on and (c.get("helper") == "codex" or claude_off) else claude
 
 
 github, jira, bitbucket, teamcity, gitlab, gitea, jenkins = GitHub(), Jira(), Bitbucket(), TeamCity(), GitLab(), Gitea(), Jenkins()

@@ -27,6 +27,7 @@ STAGES = (
     "earlier",  # closed: in a task's or a pull request's earlier sessions, opened again from there
     "archive",  # closed: in the archive's list
     "search",   # its conversation found by search (PANE-12)
+    "off",      # #444: its agent turned off: not on the board, not read, nothing offered for it
 )
 
 PLACES = ("app", "iterm", "terminal", "tmux")  # AG-6 (#299): where an agent's new sessions can open: its app or a terminal
@@ -36,6 +37,11 @@ class Agent(abc.ABC):
     name = ""   # the id the board stores ("claude")
     label = ""  # its name on the page ("Claude")
     places = PLACES  # AG-6: where its sessions can open; the terminals are the board's drivers, alike for every agent
+
+    def on(self):
+        """AG-1, CX-1 (#444): the agent is on the board: its sessions shown and read, new work and the helper may go to
+        it."""
+        return True
 
     def open_in(self):
         """AG-6: where its new and resumed sessions open (one of `places`): its own setting."""

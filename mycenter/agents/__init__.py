@@ -10,20 +10,26 @@ claude, codex = Claude(), Codex()
 AGENTS: dict[str, Agent] = {a.name: a for a in (claude, codex)}
 # AG-1 (#333): the index holds every agent's closed sessions, each read by its own provider
 core.CLOSED_SOURCES.append(lambda rx: {k: v for a in list(AGENTS.values()) for k, v in a.closed_entries(rx).items()})
+core.CLAUDE_ON[0] = lambda: claude.on()  # #444: Claude's transcripts are read only while Claude is on
 
-__all__ = ["Agent", "CAPABILITIES", "AGENTS", "claude", "codex", "default", "setup", "setup_why", "shared_helper", "get", "of", "live_sessions"]
+__all__ = ["Agent", "CAPABILITIES", "AGENTS", "claude", "codex", "default", "on_agents", "setup", "setup_why", "shared_helper", "get", "of", "live_sessions"]
 
 
 def default():
-    """CX-10: the agent new work goes to: the `agent` setting, Codex only while it is on; else Claude."""
+    """CX-10, #444: the agent new work goes to: the `agent` setting while that agent is on; else the first one on."""
     from ..settings import config
     want = AGENTS.get(config.get().get("agent") or "claude")
-    return want if want is not None and (want is claude or getattr(want, "on", lambda: True)()) else claude
+    return want if want is not None and want.on() else on_agents()[0]
+
+
+def on_agents():
+    """#444: the agents on, Claude first; never none (the last one on stays on)."""
+    return [a for a in AGENTS.values() if a.on()] or [claude]
 
 
 def setup():
     """CX-12: the agent of the board's setup sessions: the agent for new work when it is set up for them; else Claude."""
-    a = default()
+    a = default()  # #444: even with Claude off: the guard that keeps the config's passwords from the session comes first
     return a if a is claude or a.setup_ready() else claude
 
 

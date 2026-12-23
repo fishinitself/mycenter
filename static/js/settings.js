@@ -153,6 +153,8 @@ function sourcesCtx(obj) {  // the Sources tab is no setting of its own: say whi
   const got = SOURCE_KINDS.map(k => [k.key, getP(obj, k.key)]).filter(([, v]) => v).map(([k, v]) => Array.isArray(v) ? k + " ×" + v.length : k);
   return t("ccCtxTab", enText("tab_" + STAB), STAB) + "; configured sources: " + (got.join(", ") || "none");
 }
+// AG-9 (#444): an agent is on in the settings being edited: Claude unless turned off, Codex once turned on
+const agentOn = n => n === "claude" ? getP(SWORK, "claude.on") !== false : !!getP(SWORK, n + ".on");
 function fieldsEl(fields, obj) {  // a two-column form: basic fields, then the advanced ones folded under "Advanced"
   const basic = fields.filter(f => !f.adv).map(f => fieldEl(f, obj)), adv = fields.filter(f => f.adv);
   if (adv.length) basic.push(el("details", {class: "adv"}, el("summary", {text: t("advanced")}), el("div", {class: "sform"}, adv.map(f => fieldEl(f, obj)))));
@@ -406,7 +408,7 @@ function fieldEl(f, obj) {
       }
       if (part === "where") {  // AG-1, AG-6 (#438): a column per agent, the same rows for each: on the board, where, new sessions
         const ags = SINFO.agents || {claude: {places: avail}}, names = Object.keys(ags);
-        const live = n => n === "claude" || !!getP(SWORK, "codex.on");
+        const live = agentOn;
         const curOf = n => n === "claude" ? cur : (getP(SWORK, "codex.open_in") || "app");
         const setOf = (n, p) => { if (n === "claude") SWORK.open_in = p; else setP(SWORK, "codex.open_in", p); draw(); };
         const places = ["app", "iterm", "terminal", "tmux"];
@@ -416,11 +418,12 @@ function fieldEl(f, obj) {
           return el("td", {class: "sx-c" + (has && live(n) ? "" : " off"), title: !can ? t("sxNoAgentPlace", t("agName_" + n)) : has ? "" : t("sxNotHere")}, r); };
         const rowName = p => p === "app" ? [el("b", {text: t("sxItsApp")}), el("span", {class: "meta", text: t("sxOpen_app")})]
           : [el("b", {text: t("o_" + p)}), el("span", {class: "meta", text: t("sxOpen_" + p)})];
+        // AG-9 (#444): each agent has its switch; the last one on cannot be turned off, and says why
         const onCell = n => {
-          if (n === "claude") return el("td", {class: "sx-c"}, el("span", {class: "meta", text: t("sxAlwaysOn")}));
-          const c = el("input", {type: "checkbox", id: "sxCodexOn"}); c.checked = live(n);
-          c.onchange = () => { setP(SWORK, "codex.on", c.checked); const y = $("sBody").scrollTop; drawSettings(); $("sBody").scrollTop = y; };
-          return el("td", {class: "sx-c"}, c);
+          const c = el("input", {type: "checkbox", id: n === "codex" ? "sxCodexOn" : "sxOn_" + n}), last = live(n) && !names.some(o => o !== n && live(o));
+          c.checked = live(n); c.disabled = last;
+          c.onchange = () => { setP(SWORK, n + ".on", c.checked); const y = $("sBody").scrollTop; drawSettings(); $("sBody").scrollTop = y; };
+          return el("td", {class: "sx-c", title: last ? t("sxLastOn") : ""}, c);
         };
         // new sessions: Claude's from new_session, Codex's from codex.new_session (in a terminal; the app keeps its own)
         const cxSel = (k, list, label) => { const s2 = el("select", {}, el("option", {value: "", text: t("sxAsCodex")}),
@@ -454,6 +457,7 @@ function fieldEl(f, obj) {
           el("div", {class: "shint", text: t("sxListsHint")}),
           ...(on ? [el("div", {class: "ws-q"}, el("span", {class: "ws-l", text: t("fCodexHours")}), hours), el("div", {class: "shint", text: t("h_codexHours")})] : [])));
       }
+      if (!agentOn("claude")) return box.replaceChildren();  // #444: off, nothing of Claude's is offered
       box.replaceChildren(  // #438: its new sessions are in the table; here its Advanced
         el("details", {class: "s-adv"}, el("summary", {text: t("advancedOf", t("agName_claude"))}),
           el("div", {class: "ws-q"}, el("span", {class: "ws-l", text: t("sxModels")}), (() => { const x = el("input", {type: "text", value: (getP(SWORK, "models") || []).join(", "), placeholder: (D.models || []).join(", ")});

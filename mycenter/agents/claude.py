@@ -6,6 +6,7 @@ import urllib.parse
 
 from ..services import connections
 from ..sessions import actions, appstore, core, tails
+from ..settings import config
 from .base import Agent
 
 _TERM = frozenset({"focus", "new", "resume", "fork", "send", "close", "rename", "color", "compact", "model"})
@@ -16,8 +17,16 @@ _OTHER = frozenset({"resume", "fork"})  # an IDE's session: no tab the board can
 class Claude(Agent):
     name, label = "claude", "Claude"
 
+    def on(self):
+        """AG-1 (#444): on unless the user turned it off (`claude.on`), and always while no other agent is on: the last
+        agent on cannot be turned off."""
+        from . import AGENTS
+        if (config.get().get("claude") or {}).get("on") is not False:
+            return True
+        return not any(a.on() for a in AGENTS.values() if a is not self)
+
     def helper(self):
-        return connections.claude  # CX-13: Claude's conversations to Claude's helper only
+        return connections.claude if self.on() else None  # CX-13: Claude's conversations to Claude's helper only
 
     def tail(self, path, chars):
         return tails.claude(path, chars)
@@ -29,6 +38,8 @@ class Claude(Agent):
         return None  # the board's own setup agent: its plugin or the clone's skills, its guard hook
 
     def live_sessions(self, index):
+        if not self.on():  # #444: off, its sessions are not on the board
+            return []
         out = core.live_sessions(index)
         for s in out:  # AG-1: how the page opens it in its app
             if s.get("app_id"):

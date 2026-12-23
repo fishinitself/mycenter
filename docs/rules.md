@@ -1059,6 +1059,13 @@ AG-1. The board works with its agents' sessions through one layer (`mycenter/age
       whose it is (`agent`). Claude Code is the first provider: its sessions come from Claude Code's session registry
       and transcripts, and the board does for them what it did before the layer (#261). A session keeps its own agent:
       resume and fork go to it whatever the agent for new work is now; a closed session with no name is Claude's (#427).
+      Each agent can be turned off, Claude too (`claude.on`, `codex.on`, #444); the last agent on cannot be. An agent
+      that is off is not on the board: its live and closed sessions are not shown, its transcripts are not read (nor
+      searched), and nothing of its own is offered (the header's agent switch, handing a session to it, its Advanced).
+      New work (CX-10) and the helper's jobs (CX-13) go to an agent that is on, whatever their setting names. A session
+      whose agent is off says so when the board is asked to act on it ("Claude is turned off on the board"), and is
+      never given to the other agent silently. The board's own setup sessions still go to Claude while the agent
+      for new work is not set up for them (CX-12): the config guard comes first.
 AG-2. Three things are kept apart: the agent that does the work (Claude, Codex), its host (a terminal tab, its desktop
       app, the board's own server) and the helper model that writes the recaps, the Radar's checks, the hand-offs and
       the lists' queries. Working in one agent does not mean the helper is the same provider; text goes from one
@@ -1081,7 +1088,7 @@ AG-6. Each agent says where its new and resumed sessions can open (its desktop a
       agent, a choice in each column; a place this machine does not have is greyed out and says so.
 AG-7. **Every feature for every agent** (#332). A test holds a matrix: its rows are what the code has (every route
       of the server that acts on a session, every action of AG-3, every stage of a session's life: live, a task's
-      earlier sessions, the archive, search), its columns every agent of the registry. Each cell is one of: a test
+      earlier sessions, the archive, search, its agent turned off), its columns every agent of the registry. Each cell is one of: a test
       that checks it (for an agent other than the default, one that names it), an exception of AG-0 (its tag), or a
       gap of the Gaps below with its issue. A new route, action, stage or agent without its cells fails the test, as
       does a route said to keep to the board's state whose handler reaches an agent. Not yet is a gap, never an
@@ -1098,9 +1105,10 @@ AG-8. The agent for new work (`agent`, CX-10) is switched beside "+ session" in 
       goes before Start. No history is converted and nothing is synced. A closed card says its agent as a live one does.
 AG-9. Settings' agents tab asks the same of each agent, side by side (#438): the agent for new work comes first (the
       same setting as the header's switch), then one table with a column per agent and the same rows: on the board
-      (Claude always; Codex's switch, its column greyed while off), where its sessions open (AG-6), and its new sessions'
+      (each agent's switch, its column greyed while off), where its sessions open (AG-6), and its new sessions'
       model, effort and permissions, each a list with the agent's own first (Codex's models: the one its config.toml
-      names, read only, and the user's `codex.models`, #445). Claude's go as `--model`, `--effort`, `--permission-mode`; Codex's as `-m`,
+      names, read only, and the user's `codex.models`, #445). On the board is a switch for each agent (#444): an agent
+      off greys its column and hides its Advanced; the switch of the last agent on is disabled and says why. Claude's go as `--model`, `--effort`, `--permission-mode`; Codex's as `-m`,
       `model_reasoning_effort` and its sandbox (read-only, workspace-write, or auto: `--approve-for-me`), never
       danger-full-access or the bypass, as Claude's never bypassPermissions: tasks carry text from mail and chats.
       Empty is the agent's own setting. Only a new session started in a terminal gets them: a resumed or forked one
@@ -1113,7 +1121,9 @@ Codex is the board's second agent (#247): its command line and its desktop app (
 shows its sessions, goes to them, gives them texts, and starts and resumes them.
 
 CX-1. Codex's sessions are on the board when the user turns them on (`codex.on`, Settings, Sessions) and the `codex`
-      command is there; off by default. Each card says it is Codex's.
+      command is there; off by default. Each card says it is Codex's. With Codex on, Claude can be turned off: someone
+      who works only in Codex then sees only Codex's sessions, and the board's new work and helper go to Codex (AG-1,
+      #444).
 CX-2. The board learns Codex's threads from Codex's app-server, the protocol its own apps use, read only (`thread/list`).
       When the daemon of Codex's command line runs, the board asks it: it holds the command line's threads, so it says
       which one works, waits for an approval or waits for an answer. The board never starts that daemon; without it,
@@ -1155,7 +1165,8 @@ CX-9. New and resumed Codex sessions open where `codex.open_in` says (AG-6): the
       there. In a terminal: `codex -C <folder> <text>`, `codex resume <id> <text>`, `codex fork <id>`; the text comes
       from a private file, not from the command line the tab shows.
 CX-10. New work from the board (a task, an issue, a PR, a new session, Ask with "new") goes to the agent the `agent`
-      setting names: Claude by default, Codex only while it is on. The board's own setup sessions follow CX-12.
+      setting names while that agent is on, else the one that is on: Claude by default, Codex only while it is on, and Codex
+      when Claude is off (#444). The board's own setup sessions follow CX-12.
 CX-11. The board's plugin installs in Codex from the same repository (`codex plugin marketplace add`, `codex plugin
       add mycenter@mycenter`): its skills (configure, onboard), its tools (MCP-1..9) and its hooks (start the board,
       the config guard, which also stops Codex's `apply_patch` on the config). Codex runs a plugin's hooks only after
@@ -1168,7 +1179,7 @@ CX-12. The board's setup sessions ("Set up with…", ?, a fix) go to the agent f
 CX-13. Each agent's conversations go only to its own vendor's helper (#271): Claude's sessions' recaps and close notes
       to Claude (`claude -p`), Codex's to Codex (`codex exec`), so Codex cards get recaps too; one call never mixes
       agents. The jobs that read no session, the Radar's check and the lists' queries, go to the `helper` setting's
-      (claude by default; codex only while Codex is on). A hand-off forks Claude's session: Codex sessions have none,
+      (claude by default; codex only while Codex is on; codex when Claude is off, #444). A hand-off forks Claude's session: Codex sessions have none,
       since a fork would write to the user's thread. Codex's model is `codex.helper_model` ("" = its default).
 CX-14. Codex's helper keeps SEC-2 as far as Codex allows: `--ephemeral` (no thread in the user's list, none on the board),
       none of the user's config, rules, MCP servers, plugins or skills (`skills.include_instructions=false`), no web
