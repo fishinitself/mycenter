@@ -1097,8 +1097,11 @@ AG-5. The page's texts name no agent of their own: a text about a session says i
       the agent for new work (`agent`, CX-10); one about the board's setup sessions or its helper model the agent
       that does them; a list of sessions is "Sessions". Only a text about Claude itself (its app, Claude Code, its
       sign-in, closing its sessions) says "Claude" (#269).
-AG-8. The agent for new work (`agent`, CX-10) is switched beside "+ session" in the sessions' header, Claude | Codex,
-      shown while more than one agent is on; it is the same setting as Settings' and says so in its toast (#427).
+AG-8. The agent for new work (`agent`, CX-10) is part of the sessions' header's new-session button (#427, #466): while
+      more than one agent is on it is a split button, "+ Claude session" and its ▾, whose menu ("Agent for new work")
+      switches the agent, the one in use checked; with one agent on it is "+ session" alone. Nothing beside it reads as
+      a filter of the list of sessions; in a narrow header it is "+" alone and the agent stays in Settings. It is the
+      same setting as Settings' and says so in its toast.
       Handing a session to the other agent (#431; a live card's menu, ⇄ on an open closed card, while both are on) is a
       new session of that agent in the same folder, through the usual new-session window: its first message is a
       draft the user edits (what it was about, its branch, where it stopped, its history's file to read), and nothing

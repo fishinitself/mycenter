@@ -128,19 +128,24 @@ try {
         checks.push(!!reply, open, to.includes("@Bob"), sent.length === 1 && sent[0].id === "19:a" && sent[0].text === "on it",
           !ibFeed("slack", {id: "s", kind: "slack", to: {chat: "x"}}).actions.some(b => b && b.textContent === t("teamsReply")));
       }
-      // AG-8: the Claude | Codex switch beside "+ session": hidden with one agent; a click sets the agent for new work
+      // AG-8 (#466): one split button: "+ session" with one agent on; with two, "+ Claude session" and its ▾, whose menu
+      // switches the agent for new work; no switch apart from it that reads as a filter of the list
       {
         const keepCfg = CFG, keep = api, sent = [];
         CFG = {...keepCfg, agents_on: ["claude"], agent: "claude"}; paintAgentSw();
-        const hiddenOne = $("agentSw").hidden;
+        const one = $("bNewAgent").hidden && $("bNew").textContent === t("newSession");
         CFG = {...keepCfg, agents_on: ["claude", "codex"], agent: "claude"}; paintAgentSw();
-        const btns = [...$("agentSw").querySelectorAll("button")];
+        const named = $("bNew").textContent === t("newSessionOf") && $("bNew").textContent.includes("Claude") && !$("bNewAgent").hidden
+          && $("bNewAgent").parentElement === $("bNew").parentElement && !document.getElementById("agentSw");
+        const r1 = $("bNew").getBoundingClientRect(), r2 = $("bNewAgent").getBoundingClientRect(), joined = Math.abs(r2.left - r1.right) < 1.5;
         api = async (path, body) => { sent.push([path, body]); return path === "/api/config" ? {...CFG, agent: "codex"} : {ok: true}; };
-        btns[1].click(); await wait(150);
-        const now = [...$("agentSw").querySelectorAll("button.on")].map(b => b.textContent);
+        $("bNewAgent").click();
+        const items = [...document.querySelectorAll(".cm-menu .cm-item")], marked = items.map(b => b.textContent);
+        items[1].click(); await wait(150);
+        const now = $("bNew").textContent.includes("Codex");
         api = keep; CFG = keepCfg; paintAgentSw();
-        checks.push(hiddenOne, btns.length === 2 && btns[0].classList.contains("on"), sent.some(([p, b]) => p === "/api/agent" && b.agent === "codex"),
-          now.length === 1 && now[0] === t("agName_codex"));
+        checks.push(one, named, joined, marked.join("|") === "✓" + t("agName_claude") + "|" + t("agName_codex"),
+          sent.some(([p, b]) => p === "/api/agent" && b.agent === "codex"), now);
       }
       // AG-8 (#431): hand over to the other agent: the new-session window for it, in the folder, with a draft to edit
       {
