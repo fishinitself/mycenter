@@ -528,6 +528,11 @@
    "label": "fListGitlab",
    "hint": "h_listGitlab"
   },
+  "lists[].match.bitbucket": {
+   "tab": "lists",
+   "label": "fListBitbucket",
+   "hint": "h_listBitbucket"
+  },
   "lists[].match.gitlab_instance": {
    "tab": "lists",
    "text": "Which GitLab (its host in Sources) the list reads, when there are several; none: every connected one."

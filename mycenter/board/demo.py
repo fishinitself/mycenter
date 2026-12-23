@@ -83,8 +83,10 @@ def sources(mock, sc, root):
             "gitlab": [{"url": mock + "/gl", "token": "demo"}] if sc.get("gitlab") else None,
             "gitea": [{"url": mock + "/gt", "token": "demo"}] if sc.get("gitea") else None,
             # #214: a list of the infra project's incidents in GitLab (the Jira list, made from "questions", comes first)
-            "lists": [{"title": "Infra incidents", "match": {"gitlab": "project=" + sc["gitlab"]["project"] + "&labels=incident"}}]
-            if (sc.get("gitlab") or {}).get("issues") else [],
+            "lists": ([{"title": "Infra incidents", "match": {"gitlab": "project=" + sc["gitlab"]["project"] + "&labels=incident"}}]
+                      if (sc.get("gitlab") or {}).get("issues") else [])
+            # SRC-13 (#469): a list of my Bitbucket pull requests, by Bitbucket's own filters
+            + ([{"title": "My Bitbucket PRs", "match": {"bitbucket": "role=AUTHOR"}}] if (sc.get("bitbucket") or {}).get("prs") else []),
             "jenkins": [{"url": mock + "/jk", "user": me, "token": "demo", "jobs": sorted(sc["jenkins"]["jobs"])}] if sc.get("jenkins") else None,
             "jira": [{"url": mock + "/jira", "user": me, "password": "demo"}],
             "bitbucket": {"url": mock + "/bb", "user": me, "password": "demo"},

@@ -10,7 +10,8 @@ Config "lists": [{"title": "OOM on Java 17",
                             "linear": "<Linear text search>", "linear_view": "<a saved view's id>",
                             "linear_filter": {<Linear's IssueFilter>}, "linear_workspace": "<a workspace's name>",
                             "gitlab": "<GitLab's API filters: project=group/name or group=..., type=merge_requests, labels=..., state=opened, search=...>",
-                            "gitlab_instance": "<a GitLab's host, when there are several>"},
+                            "gitlab_instance": "<a GitLab's host, when there are several>",
+                            "bitbucket": "<Bitbucket's REST filters: role=AUTHOR, or project=KEY&repo=slug; state=...>"},
                   "news": {"new": true, "comments": true, "status": true},   # each on unless false
                   "waits": false,   # also: what waits for me, by each source's own rule (Jira as Jira news, GitHub as GitHub issues)
                   "rules": [{"verdict": "waits", "to": "waits"}, {"verdict": "fyi", "to": "for information"}, ...]}]
@@ -24,6 +25,8 @@ to the Radar.
 
 A feed in the common item format (see issues.py); groups are "l0", "l1", ... with the lists' titles as labels.
 What the lists found last time is kept in <data>/lists.json, so a restart brings no false news.
+The sources a list can read are one registry (REGISTRY, SRC-13): the tools' schema, the query writer and Settings → Lists
+take them from it; tests/test_source_matrix.py holds every source kind of the config to it.
 """
 import json, os, re, threading, time
 
@@ -330,8 +333,64 @@ def gitlab(lst):
     return out
 
 
-SOURCES = {"jira": jira, "github": github, "slack": slack, "linear": linear, "gitlab": gitlab}
-SOURCE_KEYS = {"linear": ("linear", "linear_view", "linear_filter"), "github": ("github", "github_project")}  # asked by other keys too
+BB_DASHBOARD = ("role", "state", "participantStatus", "order")  # Bitbucket's dashboard of my pull requests
+BB_REPO = ("state", "at", "direction", "filterText", "order")  # a Bitbucket repository's pull requests
+
+
+def bb_query(text):
+    """A Bitbucket list's query, written in Bitbucket's own REST filters (SRC-4, SRC-13): role=AUTHOR (REVIEWER,
+    PARTICIPANT) reads the dashboard of my pull requests in that role; project=P&repo=r reads that repository's. state=
+    is OPEN unless given (MERGED, DECLINED; ALL too). -> (where: None for the dashboard or (project, repo), the query it
+    sends). An unknown filter is an error, not ignored."""
+    import urllib.parse
+    q = dict(urllib.parse.parse_qsl((text or "").strip().lstrip("?"), keep_blank_values=False))
+    proj, repo = q.pop("project", None), q.pop("repo", None)
+    if proj or repo:
+        if not (proj and repo):
+            raise ValueError("a Bitbucket list needs both project= and repo=")
+        where, known = (proj, repo), BB_REPO
+    elif q.get("role"):
+        q["role"] = q["role"].upper()
+        if q["role"] not in ("AUTHOR", "REVIEWER", "PARTICIPANT"):
+            raise ValueError("Bitbucket's role is AUTHOR, REVIEWER or PARTICIPANT")
+        where, known = None, BB_DASHBOARD
+    else:
+        raise ValueError("a Bitbucket list needs role= or project= and repo=")
+    bad = sorted(k for k in q if k not in known)
+    if bad:
+        raise ValueError("Bitbucket filters it does not know here: " + ", ".join(bad))
+    q["state"] = (q.get("state") or "OPEN").upper()
+    if q["state"] == "ALL" and known is BB_DASHBOARD:
+        q.pop("state")  # the dashboard gives every state when none is asked
+    return where, q
+
+
+def _bb_time(ms):
+    return time.strftime("%Y-%m-%dT%H:%M:%S", time.localtime(ms / 1000)) if ms else None
+
+
+def bitbucket(lst):
+    """Pull requests Bitbucket's own filters find ("bitbucket": see bb_query): mine by role from the dashboard, or one
+    repository's. Its news: a new one, comments by Bitbucket's count, the state; the last comment is not read (no call
+    per item)."""
+    text = ((lst.get("match") or {}).get("bitbucket") or "").strip()
+    if not text:
+        return []
+    where, q = bb_query(text)
+    if not connections.bitbucket.conf():
+        raise RuntimeError("Bitbucket is not connected")
+    out = []
+    for p in objects.pulls.bitbucket_find(where, q, min(int(lst.get("limit") or 30), 300)):
+        repo = (p.get("toRef") or {}).get("repository") or {}
+        proj = (repo.get("project") or {}).get("key") or ""
+        url = ((p.get("links") or {}).get("self") or [{}])[0].get("href") or ""
+        state = (p.get("state") or "").title() + (" · Draft" if p.get("draft") else "")
+        out.append({"id": "bb:" + url, "src": "bitbucket", "key": f"{repo.get('slug') or repo.get('name') or ''}#{p.get('id')}",
+                    "title": p.get("title") or "", "url": url, "where": f"{proj}/{repo.get('slug') or ''}", "status": state,
+                    "comments": (p.get("properties") or {}).get("commentCount") or 0,
+                    "updated": _bb_time(p.get("updatedDate")), "created": _bb_time(p.get("createdDate")), "last": None,
+                    "author": (((p.get("author") or {}).get("user") or {}).get("displayName")) or ""})
+    return out
 
 
 def _uses(lst, name):
@@ -397,7 +456,84 @@ def _waits_github(it, lst=None):
                     "dsig": (comments[-1].get("createdAt") if comments else None) or n.get("updatedAt") or ""} if n.get("number") else None}
 
 
-WAITS = {"jira": _waits_jira, "github": _waits_github}  # Slack and Linear: not yet
+# ---------------------------------------------------------------- the registry of list sources (SRC-13)
+
+class ListSource:
+    """One source a list can read, registered once (SRC-13): its name and label; its query's keys, the first its own
+    query language (SRC-4) and the others where it runs, with their schema for the tools; the keys that make a list ask
+    it; how it reads; what the query writer is told of its syntax and whether it is connected; and, when it has one,
+    its own judgment of what waits for me."""
+
+    def __init__(self, name, label, read, match, syntax, connected, asks=None, waits=None):
+        self.name, self.label, self.read, self.match, self.syntax = name, label, read, match, syntax
+        self.connected, self.asks, self.waits = connected, tuple(asks or (name,)), waits
+
+
+REGISTRY: dict = {}
+
+
+def register(src):
+    REGISTRY[src.name] = src
+    return src
+
+
+S, N = {"type": ["string", "null"]}, {"type": "null"}
+
+
+def _slack_on():
+    from . import slack as sl
+    return [w.get("name") or "Slack" for w in sl.workspaces()] or None
+
+
+def _linear_on():
+    from . import linear as ln
+    return bool(ln.workspaces()) or None
+
+
+register(ListSource("jira", "Jira", jira, {
+    "jira": {**S, "description": "A JQL"}, "jira_instance": {**S, "description": "Which Jira (its name in Sources), when there are several"},
+    "jira_instances": {"type": ["array", "null"], "items": {"type": "string"}, "description": "Several Jira instances; [] all"}},
+    "JQL. Words go in text ~ \"...\" (or summary ~ for titles); combine with AND/OR; restrict to a project (project in (...)) "
+    "only when the request names one or its key prefix is obvious; add ORDER BY updated DESC; no date limit unless asked.",
+    lambda: [j.get("url") for j in cfgmod.sources("jira") if j.get("url")] or None, waits=_waits_jira))
+register(ListSource("github", "GitHub", github, {
+    "github": {**S, "description": "A GitHub search, e.g. OutOfMemoryError org:my-org in:title,body"},
+    "github_project": {**S, "description": "A GitHub project: owner/number or its URL"},
+    "github_project_view": {"type": ["integer", "string", "null"], "description": "The number of the project's view (…/views/3)"},
+    "github_project_query": {**S, "description": "The project's filter, as in its filter bar"}},
+    "GitHub issue and pull request search, as in the search box: words or \"exact phrases\", qualifiers such as org:, "
+    "repo:, is:issue, is:pr, is:open, label:, in:title,body.",
+    lambda: bool(connections.github.cli()) or None, asks=("github", "github_project"), waits=_waits_github))
+register(ListSource("slack", "Slack", slack, {"slack": {**S, "description": "A Slack search, e.g. OutOfMemoryError in:#incidents"}},
+    "Slack search, as in the search box: words or \"exact phrases\", in:#channel, from:@person, during:, after:.", _slack_on))
+register(ListSource("linear", "Linear", linear, {
+    "linear": {**S, "description": "Words to search Linear issues for"}, "linear_view": {**S, "description": "A Linear saved view's id (list_choices linear)"},
+    "linear_filter": {"type": ["object", "null"], "description": "A Linear IssueFilter as JSON"},
+    "linear_workspace": {**S, "description": "Which Linear workspace the view or filter belongs to"}},
+    "Plain words: Linear's text search over the issues (no qualifiers).", _linear_on, asks=("linear", "linear_view", "linear_filter")))
+register(ListSource("gitlab", "GitLab", gitlab, {
+    "gitlab": {**S, "description": "GitLab's own API filters: project=group/name or group=..., type=merge_requests (else issues), "
+                                   "labels=..., search=..., state=opened, assignee_username=..., joined with &"},
+    "gitlab_instance": {**S, "description": "Which GitLab (its host), when there are several"}},
+    "GitLab's own API filters as a query string: project=group/name or group=group (none: every project), "
+    "type=merge_requests for merge requests (else issues), labels=a,b, search=words, state=opened (the default), "
+    "assignee_username=, author_username=, reviewer_username=, target_branch=, joined with &.",
+    lambda: [connections.gitlab.base(c) for c in cfgmod.sources("gitlab")] or None))
+register(ListSource("bitbucket", "Bitbucket", bitbucket, {
+    "bitbucket": {**S, "description": "Bitbucket's own REST filters: role=AUTHOR (REVIEWER, PARTICIPANT) for my pull requests in that "
+                                      "role, or project=KEY&repo=slug for a repository's; state=OPEN (MERGED, DECLINED, ALL), "
+                                      "participantStatus=, filterText=, at=, joined with &"}},
+    "Bitbucket's own REST filters as a query string, for pull requests only: role=AUTHOR, REVIEWER or PARTICIPANT for the "
+    "user's own pull requests in that role (with participantStatus=UNAPPROVED, NEEDS_WORK or APPROVED to narrow it), or "
+    "project=KEY&repo=slug for one repository's (with filterText=words, at=refs/heads/branch, direction=INCOMING); "
+    "state=OPEN (the default), MERGED, DECLINED or ALL; joined with &.",
+    lambda: [connections.bitbucket.conf()["url"]] if connections.bitbucket.conf() else None))
+
+# derived from the registry, never written by hand (SRC-13): what each source reads, which keys ask it, its judgment
+SOURCES = {n: s.read for n, s in REGISTRY.items()}
+SOURCE_KEYS = {n: s.asks for n, s in REGISTRY.items()}
+WAITS = {n: s.waits for n, s in REGISTRY.items() if s.waits}  # the others: gap G51
+MATCH = {k: v for s in REGISTRY.values() for k, v in s.match.items()}
 
 
 def waits(lst, found):

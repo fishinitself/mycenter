@@ -7,6 +7,7 @@ run the same functions (configure.do_*); every write goes through confgate and i
 import json, os, re
 
 from mycenter.settings import config, confgate
+from mycenter.sources import lists
 
 GH_DEFAULTS = {"author_query": "is:pr is:open author:@me archived:false",
                "review_query": "is:pr is:open review-requested:@me archived:false",
@@ -51,20 +52,7 @@ BB_FIELDS = {
 
 
 S, N = {"type": ["string", "null"]}, {"type": "null"}
-MATCH = {  # a list's queries per source (lists.SOURCES: a test holds each source here)
-    "jira": {**S, "description": "A JQL"}, "jira_instance": {**S, "description": "Which Jira (its name in Sources), when there are several"},
-    "jira_instances": {"type": ["array", "null"], "items": {"type": "string"}, "description": "Several Jira instances; [] all"},
-    "github": {**S, "description": "A GitHub search, e.g. OutOfMemoryError org:my-org in:title,body"},
-    "github_project": {**S, "description": "A GitHub project: owner/number or its URL"},
-    "github_project_view": {"type": ["integer", "string", "null"], "description": "The number of the project's view (…/views/3)"},
-    "github_project_query": {**S, "description": "The project's filter, as in its filter bar"},
-    "slack": {**S, "description": "A Slack search, e.g. OutOfMemoryError in:#incidents"},
-    "linear": {**S, "description": "Words to search Linear issues for"}, "linear_view": {**S, "description": "A Linear saved view's id (list_choices linear)"},
-    "linear_filter": {"type": ["object", "null"], "description": "A Linear IssueFilter as JSON"},
-    "linear_workspace": {**S, "description": "Which Linear workspace the view or filter belongs to"},
-    "gitlab": {**S, "description": "GitLab's own API filters: project=group/name or group=..., type=merge_requests (else issues), "
-                                   "labels=..., search=..., state=opened, assignee_username=..., joined with &"},
-    "gitlab_instance": {**S, "description": "Which GitLab (its host), when there are several"}}
+MATCH = lists.MATCH  # a list's queries per source: from the registry of list sources (SRC-13)
 NEWS = ("new", "comments", "status")
 
 

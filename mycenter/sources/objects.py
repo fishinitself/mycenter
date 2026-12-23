@@ -159,6 +159,13 @@ class PullRequests:
         """The open pull requests where I have the role (AUTHOR, REVIEWER, PARTICIPANT), from Bitbucket's dashboard."""
         return connections.bitbucket.paged(f"/rest/api/1.0/dashboard/pull-requests?role={role}&state=OPEN", cap=300)
 
+    def bitbucket_find(self, where, params, cap):
+        """The pull requests a Bitbucket list's own filters find (lists.bb_query): where is None for the dashboard of
+        mine, or (project, repo) for one repository's."""
+        q = lambda x: urllib.parse.quote(x, safe="")
+        path = f"/rest/api/1.0/projects/{q(where[0])}/repos/{q(where[1])}/pull-requests" if where else "/rest/api/1.0/dashboard/pull-requests"
+        return connections.bitbucket.paged(path + "?" + urllib.parse.urlencode(params), cap=cap)
+
     def github(self, q):
         """The pull requests a GitHub search finds (q as GitHub's search writes it)."""
         return [n for n in connections.github.graphql(self.GITHUB, q=q)["search"]["nodes"] if n]

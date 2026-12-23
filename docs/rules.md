@@ -572,6 +572,19 @@ SRC-12. A source's text goes only where the user allows it (#280, `text_to`): pe
         only the user's own words and none of a source's text. Settings → Sources show the rules as a table: a row
         per source set up, a tick per agent, Claude's organization with a click for the one signed in now, and
         whether the account signed in fits it; the account comes only on a call behind the token.
+SRC-13. A list (a saved query, SRC-4) can read every source kind whose objects a person searches: issues, pull
+        requests, messages (#468, #469). Each such source registers once as a list source: its name and label, its
+        query's keys (the first in its own query language, the others where it runs, as which instance), the keys that
+        make a list ask it, how it reads, the syntax the query writer is told and whether it is connected, and, when it
+        has one, its own judgment of what waits for me. The lists, the tools' schema, the query writer and
+        Settings → Lists take the sources from that registry; no other table names them. Not list sources: mail
+        (MAIL-6), calendars (a meeting is not a searched object: the calendar's own feed shows it) and build servers
+        (TeamCity, Jenkins: a build is an object of CI-1..CI-13). A test holds every source kind of the config to one
+        of three: a list source with every part, a kind this rule leaves out, or a gap. Bitbucket's query is its own REST
+        filters, joined with &: role=AUTHOR, REVIEWER or PARTICIPANT reads the dashboard of my pull requests in that role
+        (participantStatus= narrows it); project= and repo= read that repository's (filterText=, at=, direction=);
+        state= is OPEN unless given (MERGED, DECLINED, ALL); an unknown filter is an error, not ignored. A Bitbucket
+        item's news is new, comments by Bitbucket's count and its state; its last comment is not read (no call per item).
 
 ### Sources today
 
@@ -580,7 +593,7 @@ As of 0.5.1.
 | Connection | Object sources | Consumers |
 |---|---|---|
 | Jira: Cloud or Server/Data Center (also Service Desk) | issues and their comments | Tasks window, session context, radar, lists |
-| Bitbucket: Server/Data Center (not Cloud) | pull requests | radar, sessions |
+| Bitbucket: Server/Data Center (not Cloud) | pull requests | radar, sessions, lists (SRC-13) |
 | GitHub: github.com, through `gh` | pull requests (with their checks), issues, projects | radar, sessions, Tasks window, session context, lists |
 | TeamCity: through the `teamcity` CLI, one or several servers | builds of a session's branch, grouped in chains | session cards, build links in transcripts |
 | Jenkins: REST with a user's API token, the jobs it names | builds | radar |
@@ -2145,3 +2158,5 @@ G1–G40, G42 (the security rules, epic #207), G44 (the agent layer: the page by
 | G43 | TEAMS-6, TEAMS-7 | Teams: the sign-in, its tokens and Check are done (TEAMS-1..5, #253); the chats and the channels are on the Radar (TEAMS-8..11), with replies confirmed in the system's dialog (TEAMS-6); the Claude account check (TEAMS-7) is SRC-12's rule for Teams, and with an organization set it keeps the whole source off under another account (#409) |
 | G46 | CX-2, CX-22 | Codex's live statuses (its daemon's `active` with waiting for an approval or an answer) are tested only against a stand-in: the contract test runs without a daemon (it never starts one), and nothing records the daemon's answers |
 | G48 | AG-6, CX-9 | Codex sessions in Terminal and tmux are tested up to the driver's call (the command line it gets), not in a real terminal; iTerm2 was checked by hand (#379) |
+| G50 | SRC-13 | Gitea and Teams are not list sources yet: Gitea's issues and pull requests, Teams' message search (#468) |
+| G51 | SRC-13 | A list judges what waits for me only in Jira's and GitHub's items (Slack, Linear, GitLab and Bitbucket not yet; pull requests: #470); only Jira, GitHub, Slack, Linear and GitLab offer ready-made choices (Bitbucket's projects and repositories not yet) |

@@ -1818,6 +1818,26 @@ try {
       return [n, easy, /setting workspace; now:/.test(got[0] || "")].join();  // the field, its value: not just the tab
     } finally { ccLaunch = keep; $("dSettings").open && $("dSettings").close(); } })()`, "one cc button");
   if (oneCc !== "1,1,true") errors.push("one Set up with Claude per tab, with the field's context (CFG-2, #350): " + oneCc);
+  // SRC-13 (#469): Settings → Lists names the sources from the server's registry: a list's subtitle, what the query
+  // writer fills (not a source the list reads otherwise, a Linear view), and the labels of what it wrote
+  const lsrc = await ev(`(async () => {
+    const keep = api, sent = [];
+    try {
+      await openSettings("lists");
+      const names = LSOURCES.map(s => s.name).join();
+      const obj = {title: "x", match: {linear_view: "v1", bitbucket: "role=AUTHOR", jira: " "}};
+      const sub = listSourcesOf(obj).map(s => s.label).join(" · ");
+      api = async (p, b) => { sent.push(b); return p === "/api/lists/write" ? {id: "j", state: "done", cost: 0,
+        result: {queries: {bitbucket: "role=REVIEWER"}, why: {}, found: {bitbucket: {count: 2}}}} : {}; };
+      const w = fieldEl({type: "querywriter", key: "about"}, obj);
+      w.querySelector("textarea").value = "my pull requests";
+      [...w.querySelectorAll("button")].find(b => b.textContent === t("qwWrite")).click();
+      await new Promise(r => setTimeout(r, 100));
+      const again = fieldEl({type: "querywriter", key: "about"}, obj).querySelector(".qw-line b");
+      return [names, sub, (sent[0] || {}).fill.join(), again && again.textContent].join(" | ");
+    } finally { api = keep; $("dSettings").open && $("dSettings").close(); } })()`, "list sources");
+  if (lsrc !== "jira,github,slack,linear,gitlab,bitbucket | Linear · Bitbucket | jira,github,slack,gitlab | Bitbucket")
+    errors.push("the list sources from the registry (SRC-13): " + lsrc);
   const tabs = await ev("openSettings().then(() => SCHEMA.map(x => x.tab))", "open settings") || [];
   if (tabs.length < 5) errors.push("settings tabs: " + JSON.stringify(tabs));
   for (const tab of tabs) { await ev(`STAB = ${JSON.stringify(tab)}; drawSettings()`, "settings tab " + tab); await sleep(150); }
