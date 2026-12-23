@@ -866,3 +866,40 @@ class BoardActivity(unittest.TestCase):
         feed("turn_aborted")
         self.assertIsNone(log.activity(e.id))
         self.assertIsNone(e.pending_tool)
+
+
+class ReadersAtOnce(unittest.TestCase):
+    """SPD-7 (#451): two readers of one transcript at once read each record once; the next answer is not skipped."""
+
+    def test_the_answer_after_two_readers_is_read(self):
+        import threading
+        d = tempfile.mkdtemp(dir=TMP)
+        path = os.path.join(d, "11111111-2222-3333-4444-555555555555.jsonl")
+        rec = lambda **r: json.dumps({"timestamp": "2026-12-23T08:3%d:00Z" % len(r), **r}) + "\n"
+        tool = rec(type="assistant", message={"content": [{"type": "tool_use", "name": "Bash", "input": {"command": "ls"}}]})
+        with open(path, "w") as f:
+            f.write(rec(type="user", message={"content": "Post the worklogs"}) + tool * 20)
+        index = core.Index()
+        index.update_file(path)  # the reader knows the transcript so far
+        with open(path, "a") as f:
+            f.write(tool * 20)
+        slow, feed = threading.Barrier(2, timeout=0.5), core.Entry.feed
+
+        def feeding(e, r, rx):  # both readers are inside the same new records at once
+            try:
+                slow.wait()
+            except threading.BrokenBarrierError:
+                pass
+            feed(e, r, rx)
+        with mock.patch.object(core.Entry, "feed", feeding):
+            ts = [threading.Thread(target=index.update_file, args=(path,)) for _ in range(2)]
+            for t in ts:
+                t.start()
+            for t in ts:
+                t.join()
+        with open(path, "a") as f:
+            # the answer, then the records after it (the turn's end, the user's next message): past where a doubled offset points
+            f.write(rec(type="assistant", message={"content": [{"type": "text", "text": "Post these 27 entries?"}]}) + tool * 30)
+        e = index.update_file(path)
+        self.assertEqual(e.offset, os.path.getsize(path))
+        self.assertEqual(e.last_text, "Post these 27 entries?")

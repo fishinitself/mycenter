@@ -309,6 +309,10 @@ class Index:
     def __init__(self):
         self.path = os.path.join(DATA, "index.json")
         self.lock = threading.Lock()
+        # SPD-7 (#451): one reader of the transcripts at a time. The watcher, the page's requests and the board's other
+        # threads read the live sessions; two readers of one transcript fed its entry twice and each moved its offset,
+        # so the records after them (a session's answer) were never read
+        self.reading = threading.RLock()
         self.entries = {}
         try:
             with open(self.path) as f:
@@ -329,6 +333,10 @@ class Index:
         os.replace(tmp, self.path)
 
     def update_file(self, path, rx=None):
+        with self.reading:
+            return self._update_file(path, rx)
+
+    def _update_file(self, path, rx=None):
         try:
             st = os.stat(path)
         except FileNotFoundError:
