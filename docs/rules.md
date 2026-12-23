@@ -1898,7 +1898,8 @@ PANE-12. **Local history** (#326). On demand, index complete visible user and as
 PANE-13. **Evidence** (#327). Match words in one message, ignoring case. Support agent:claude, agent:codex,
          from:me, from:agent, is:live and is:archived. Exact identifiers and names outrank incidental mentions.
          Group by session, with author, time, a highlighted excerpt and the number of matches. A preview shows
-         the actual passage and adjacent messages as plain text, with navigation between hits. Preview sends
+         the actual passage and adjacent messages as the feed shows them (safe markdown: bold, lists, tables, code,
+         never HTML; #449), with the words marked, and navigation between hits. Preview sends
          no work. Resuming a closed session, Claude's or Codex's (CX-23), takes an explicit action.
 PANE-14. **Panel controls** (#368, #369, #371). Each registered panel, including Sessions, has one
          localized toggle in the header and one content instance. Highlight visible panels and expose

@@ -88,18 +88,27 @@ function findStart(delay = 0) {
   FIND.timer = setTimeout(() => findLoad(rev), delay);
 }
 // PANE-13: user content is always a text node, even when it contains markup.
+const findTerms = q => { const terms = q.toLowerCase().split(/\s+/).filter(Boolean).sort((a, b) => b.length - a.length);
+  return terms.length ? new RegExp(terms.map(x => x.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|"), "giu") : null; };
+function markText(text, re) {  // text -> [text, <mark>, text, ...]; text nodes only
+  const out = []; let pos = 0;
+  for (const m of text.matchAll(re)) { out.push(text.slice(pos, m.index), el("mark", {text: m[0]})); pos = m.index + m[0].length; }
+  return out.length ? [...out, text.slice(pos)] : null;
+}
 function markedText(value, q) {
-  const node = el("span"), text = String(value || "");
-  const terms = q.toLowerCase().split(/\s+/).filter(Boolean).sort((a, b) => b.length - a.length);
-  if (!terms.length) { node.textContent = text; return node; }
-  const re = new RegExp(terms.map(x => x.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|"), "giu");
-  let pos = 0;
-  for (const m of text.matchAll(re)) {
-    node.append(text.slice(pos, m.index), el("mark", {text: m[0]}));
-    pos = m.index + m[0].length;
-  }
-  node.append(text.slice(pos));
+  const node = el("span"), text = String(value || ""), re = findTerms(q);
+  const parts = re && markText(text, re);
+  if (parts) node.append(...parts); else node.textContent = text;
   return node;
+}
+// PANE-13 (#449): a message as the feed shows it, safe markdown (md: never HTML), with the words marked in its text
+function markedMd(value, q) {
+  const box = el("div", {class: "md"}, ...md(String(value || ""))), re = findTerms(q);
+  if (!re) return box;
+  const walk = document.createTreeWalker(box, NodeFilter.SHOW_TEXT), nodes = [];
+  while (walk.nextNode()) nodes.push(walk.currentNode);
+  for (const n of nodes) { const parts = markText(n.nodeValue, re); if (parts) n.replaceWith(...parts); }
+  return box;
 }
 function findDate(stamp) {
   const d = new Date(stamp);
@@ -148,7 +157,7 @@ async function findPassage(row, q, action, hit) {
     if (data.building) { FIND.timer = setTimeout(() => findCurrent(rev) && findPassage(row, q, action, hit), 400); return; }
     if (!data.messages?.length) { messages.textContent = t(data.failed ? "findFailed" : "findNoText"); return; }
     messages.replaceChildren(...data.messages.map(m => el("article", {class: m.mid === data.mid ? "matched" : ""},
-      el("small", {text: findByline({...m, agent: row.agent})}), markedText(m.body, q))));
+      el("small", {text: findByline({...m, agent: row.agent})}), markedMd(m.body, q))));
     const target = messages.querySelector(".matched mark") || messages.querySelector(".matched");
     if (target) target.scrollIntoView({block: "center"});
   } catch (_) { if (findCurrent(rev)) messages.textContent = t("findFailed"); }
