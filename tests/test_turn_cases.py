@@ -75,8 +75,9 @@ def last_words(events):
         if "stop_hook" in ev:
             repair = ev["stop_hook"].startswith(marks.REPAIR_PREFIX) and out is not None
         elif "say" in ev or (ev.get("end") and ev.get("text")):
-            if not repair:
-                out = (ev.get("say") or ev.get("text"), ev["t"])
+            said = ev.get("say") or ev.get("text")
+            if not repair and not (out and "end" in ev and said == out[0]):  # a completion repeating it keeps its time (#459)
+                out = (said, ev["t"])
             repair = False
         elif any(k in ev for k in ("user", "tool", "call", "interrupt")):
             repair = False
@@ -240,7 +241,7 @@ class Turn(unittest.TestCase):
         later = (st["user"] or {}).get("later") or {}  # #457: and one put off by its own Later, as the Radar lists it
         off = lambda p: p["key"] in later and later[p["key"]]["revision"] == p["updated"] and later[p["key"]]["until"] > 0
         prs = [{**p, "updated": self.now + p["updated"]} for p in prs_of(st) if f"{p['key']}@{rel(p['updated'])}" not in seen and not off(p)]
-        return {"s0": s0, "prs": prs, "recap": {**rc, "at": self.now + rc["at"]} if rc else None}
+        return {"s0": s0, "prs": prs, "recap": {**rc, "at": self.now + rc["at"], **({"cutoff": iso(self.now + rc["cutoff"])} if rc.get("cutoff") is not None else {})} if rc else None}
 
     def decision(self, out, rc):
         """The page's answer as the corpus writes it: primary reason, action as kind:ref@revision, since, words' source."""
@@ -253,7 +254,7 @@ class Turn(unittest.TestCase):
             action = f"{kind}:{ref}@{rel(round(float(at) - self.now, 3))}"
         words = None
         if mine and primary in ("question", "permission"):
-            words = "mark" if out.get("mark") else "recap" if rc and rc.get("next") and out["text"] == rc["next"] else "message"
+            words = "mark" if out.get("mark") else "permission" if out.get("perm") else "recap" if rc and rc.get("next") and out["text"] == rc["next"] else "message"
         return {"lane": out["lane"], "primary": primary, "action": action, "snoozed": out["snoozed"],
                 "since": rel(out["since"] - self.now) if mine else None, "words": words, "text": out["text"]}
 

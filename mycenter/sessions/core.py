@@ -153,7 +153,8 @@ class Entry:
 
     def to_dict(self):
         """What the board passes on: the tracker stays in the index (#403); the turn's mark goes on as turn_mark."""
-        return {**{f: getattr(self, f) for f in self.FIELDS if f != "marks"}, "turn_mark": turn_mark(self.marks)}
+        return {**{f: getattr(self, f) for f in self.FIELDS if f != "marks"}, "turn_mark": turn_mark(self.marks),
+                "unanswered": unanswered(self.marks)}
 
     def to_index(self):
         return {f: getattr(self, f) for f in self.FIELDS}
@@ -571,6 +572,12 @@ def turn_mark(st):
     return {"mark": r["mark"], "words": r["words"], "since": r["since"]} if r and r["mark"] else None
 
 
+def unanswered(st):
+    """TURN-14 (#459): the instruction reached the session and its current turn has no answer of its own (a tool call
+    or an interruption came after it): no question of this turn, the text before is not read."""
+    return bool(st and st.get("on") and not st.get("blind") and marks.result(st) is None)
+
+
 def classify(s):
     """State for the board: (lane, label), label = {code, arg?}; the page words it."""
     e, st = s["entry"], s.get("status")
@@ -591,6 +598,8 @@ def classify(s):
     tm = e.get("turn_mark")  # TURN-18: the session's own mark decides; 👉 is my turn, 💡 ✅ ⏳ are not
     if tm and tm.get("mark"):
         return ("me", {"code": "question", "arg": tm.get("words")}) if tm["mark"] == "👉" else ("done", {"code": "ready"})
+    if e.get("unanswered"):  # TURN-14 (#459): an instructed turn with no answer asks nothing
+        return "done", {"code": "ready"}
     if asks(e.get("last_text")):  # TURN-6: no mark, the end of the answer
         return "me", {"code": "question"}
     return "done", {"code": "ready"}

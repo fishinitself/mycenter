@@ -100,11 +100,12 @@ M-10. The user links a session to an issue key by hand (works on, M-1) and unlin
       is hidden from its card instead, until the user shows all of them again. A link by hand is kept by the board, not
       computed, so it holds when the key is nowhere in the session.
 
-### Your turn: one decision (the target, #395)
+### Your turn: one decision (#395)
 
-M-8, M-9, REC-6 and REC-7 say what the board does today. This is what it is to do (#395): one decision per live
-session, made from facts; a model's recap only words it. Until phase 4 of #395 it is checked against a corpus of
-cases (`tests/turn_cases.json`), and what today's code does otherwise is listed as gap G49.
+M-8, M-9, REC-6 and REC-7 say it for each kind of reason; these rules say it as one decision per live session, made
+from facts; a model's recap only words it (#395). A corpus of cases (`tests/turn_cases.json`) checks it through the
+agents' own readers, the server, the Radar and the page; since #459 the code meets every case (no known gaps, G49
+closed), and a case it fails is a new gap.
 
 TURN-1. Each live session has one decision: its lane (mine, machine's, nobody's), its reasons (all of them), the
         primary one, since when it waits (the primary reason's time), whether it is snoozed, and the action it
@@ -2115,12 +2116,11 @@ DEMO-14. The README's GIF tells one story on the demo board and is recorded by a
 
 Where sources differ today; each is a candidate for the next piece of work.
 
-G1–G40, G42 (the security rules, epic #207), G44 (the agent layer: the page by the server's answers, #329; every agent's closed sessions, #333), G45 (a source's text in the new-session dialog, SRC-12) and G47 (the plugin in a real Codex, checked by hand on Codex 0.178–0.179 with the plugin updated from 0.6.12 to 0.6.24: its hooks fire from Codex's copy and stay trusted after the update, its MCP tools are offered and answer, a closed thread resumes from the board, #379) are closed: the code does what the rules say. A new gap gets a row here:
+G1–G40, G42 (the security rules, epic #207), G44 (the agent layer: the page by the server's answers, #329; every agent's closed sessions, #333), G45 (a source's text in the new-session dialog, SRC-12), G47 (the plugin in a real Codex, checked by hand on Codex 0.178–0.179 with the plugin updated from 0.6.12 to 0.6.24: its hooks fire from Codex's copy and stay trusted after the update, its MCP tools are offered and answer, a closed thread resumes from the board, #379) and G49 (Your turn as one decision: the mark decides, #453, #455; a recap decides nothing, #457; the permission's tool, a recap's cutoff, a turn with no answer, a question's age, #459) are closed: the code does what the rules say. A new gap gets a row here:
 
 | # | Rule | Gap |
 |---|------|-----|
 | G41 | CI-14 | TeamCity builds, GitHub Actions runs, GitLab CI pipelines, Jenkins builds and pull requests' checks (GitLab merge requests' too) are objects (CI-1..CI-13: `sources/ci`, `rules/builds.py`, the feed `builds`, approving from the row, playing a GitLab manual job, Fix it); GitHub reads only the default branch as shared (no `shared_branches` yet); Bitbucket's requests are recorded on the 8.19 LTS (#188; Bitbucket 10+ refuses Basic authentication: #226); still to do: the cards' chains as builds (CI-14) |
 | G43 | TEAMS-6, TEAMS-7 | Teams: the sign-in, its tokens and Check are done (TEAMS-1..5, #253); the chats and the channels are on the Radar (TEAMS-8..11), with replies confirmed in the system's dialog (TEAMS-6); the Claude account check (TEAMS-7) is SRC-12's rule for Teams, and with an organization set it keeps the whole source off under another account (#409) |
 | G46 | CX-2, CX-22 | Codex's live statuses (its daemon's `active` with waiting for an approval or an answer) are tested only against a stand-in: the contract test runs without a daemon (it never starts one), and nothing records the daemon's answers |
-| G49 | TURN-1, TURN-2, TURN-3, TURN-4, TURN-5, TURN-6, TURN-7, TURN-8, TURN-9, TURN-12, TURN-13, TURN-14, TURN-15, TURN-16, TURN-17 | The page still raises the server's lane by objects; each case today's code fails is in the corpus's `known_gaps` (#399, by field; 21 after #457): the row shows a recap's words that are not of this turn, and over a permission (TURN-7); an aborted turn's question is still asked; a repair's age is its own, not the answer's. Closed: the mark decides (#453, #455); a recap decides nothing, one question rule, the reason's age, a snooze and an object's own Later reach the card (#457) |
 | G48 | AG-6, CX-9 | Codex sessions in Terminal and tmux are tested up to the driver's call (the command line it gets), not in a real terminal; iTerm2 was checked by hand (#379) |

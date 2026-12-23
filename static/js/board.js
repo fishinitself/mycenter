@@ -527,8 +527,11 @@ function waitAsk(s) {
   if (s.starting) return t("st_" + s.starting);  // S-21: what the tab of a session that has not come up waits for
   // TURN-17, TURN-18 (#395 step 4): a 👉 mark's words are the question, as written: identifiers kept (eu_west, #400)
   if (s.label && s.label.code === "question" && s.label.arg) return String(s.label.arg).replace(/[*`]/g, "").replace(/\s+/g, " ").trim();
+  // TURN-7 (#459): a permission names its tool; a recap words a question only when it read the session's last words
+  // (its cutoff): a slow recap of question A that arrives after the session asked B does not word B
+  if (s.label && s.label.code === "permission" && s.label.arg) return t("nowPermission") + " " + s.label.arg;
   const rc = typeof RECAPS === "undefined" ? null : RECAPS.get(s.entry.id);
-  if (rc && rc.waits === "user" && rc.next) return rc.next;
+  if (rc && rc.waits === "user" && rc.next && (!s.label || s.label.code === "question") && rc.cutoff && tsSec(rc.cutoff) >= tsSec(s.entry.last_text_ts)) return rc.next;
   const p = (nowText(s.entry, "me") || "").split(/\n\s*\n/).filter(x => x.trim()).pop() || "";
   return p.replace(/[*_`#>]/g, "").replace(/\s+/g, " ").trim();
 }
@@ -796,19 +799,24 @@ function modelBanner(w) {  // SEC-15: the model can't be asked now (the limit, n
 // M-8: a session waits for me when its own turn is mine, or when an object in its card waits for me (the server's
 // needs_me): a pull request, a list's item or a mail; the label names the object
 function sessionTurn(s0, prs, mails, waits) {
+  const tm = (s0.entry || {}).turn_mark;
+  // TURN-1, TURN-15 (#459): a question waits since the answer that asks: the one a 👉 marks (a repair's original
+  // too), or the last words TURN-6 read; not since the session went quiet
+  if (s0.lane === "me" && (s0.label || {}).code === "question")
+    return {lane: s0.lane, label: s0.label, status_since: (tm && tm.mark === "👉" ? tsSec(tm.since) : tsSec((s0.entry || {}).last_text_ts)) || s0.status_since};
   if (s0.lane !== "done") return {lane: s0.lane, label: s0.label};
   // TURN-8, TURN-18 (#457): a recap decides nothing, it only words (REC-6a, waitAsk): the session's own mark holds its
   // card's objects (⏳ ✅ 💡, #455) until they have news after it; with no mark, an object that waits for me makes the
   // session wait
-  const tm = (s0.entry || {}).turn_mark, held = !!(tm && tm.mark && tm.mark !== "👉"), heldAt = held ? tsSec(tm.since) : 0;
+  const held = !!(tm && tm.mark && tm.mark !== "👉"), heldAt = held ? tsSec(tm.since) : 0;
   const news = at => !held || at() > heldAt;  // at: the object's news time, asked only when a mark holds
   const pr = prs.find(p => p.needs_me && news(() => p.updated || 0)), it = waits.map(w => w[1]).find(x => x.needs_me && news(() => tsSec(x.when))),
     m = mails.find(x => x.needs_me && news(() => tsSec(x.received)));
   // via: what it waits for, so Your turn can hand it over (PANE-3); the sig says which state of it
   // TURN-1 (#457): since when it waits is the reason's time, the object's news, not the session's quiet
   // M-9 (#457): a snoozed session is out of my turn with its objects too; they keep their place on the Radar
-  if ((pr || it || m) && s0.snooze) {
-    const o = pr ? {code: "pr_waits", arg: prShort(pr), sig: "pr:" + pr.key + ":" + pr.updated} : null;
+  if ((pr || it || m) && s0.snooze) {  // TURN-5 (#459): its own question stays the primary reason, the objects after it
+    const o = pr && !(s0.label || {}).snoozed ? {code: "pr_waits", arg: prShort(pr), sig: "pr:" + pr.key + ":" + pr.updated} : null;
     return {lane: "done", label: {...(o ? {code: o.code, arg: o.arg} : s0.label), snoozed: true}, via: o ? {sig: o.sig, ask: sid => prAsk(pr, undefined, sid)} : undefined};
   }
   if (pr) return {lane: "me", label: {code: "pr_waits", arg: prShort(pr)}, status_since: pr.updated || s0.status_since, via: {sig: "pr:" + pr.key + ":" + pr.updated, ask: sid => prAsk(pr, undefined, sid)}};

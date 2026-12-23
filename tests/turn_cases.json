@@ -52,29 +52,7 @@
    ]
   }
  ],
- "known_gaps": [
-  "page:claude-idle-open-tool:text",
-  "page:claude-idle-open-tool:words",
-  "page:claude-permission-stale-recap:text",
-  "page:claude-permission-stale-recap:words",
-  "page:codex-approval:text",
-  "page:codex-approval:words",
-  "page:mark-permission-over-offer:text",
-  "page:mark-permission-over-offer:words",
-  "page:mark-repair-bare:since",
-  "page:mark-repair:since",
-  "page:seq-declared-abort:lane",
-  "page:seq-declared-abort:primary",
-  "page:seq-declared-abort:since",
-  "page:seq-declared-abort:text",
-  "page:seq-declared-abort:words",
-  "page:seq-late-recap/4:text",
-  "page:seq-late-recap/4:words",
-  "page:seq-late-recap/5:text",
-  "page:seq-late-recap/5:words",
-  "page:snoozed-question-and-pr:action",
-  "page:snoozed-question-and-pr:primary"
- ],
+ "known_gaps": [],
  "cases": [
   {
    "id": "claude-asks-plain",
@@ -657,8 +635,8 @@
        "action": null,
        "snoozed": false,
        "since": -90,
-       "words": "message",
-       "text": "Removing the build folder"
+       "words": "permission",
+       "text": "Waits for permission: Bash"
       },
       "target": {
        "lane": "me",
@@ -719,8 +697,8 @@
        "action": null,
        "snoozed": false,
        "since": -90,
-       "words": "recap",
-       "text": "Which folder?"
+       "words": "permission",
+       "text": "Waits for permission: Bash"
       },
       "target": {
        "lane": "me",
@@ -989,8 +967,8 @@
       },
       "today": {
        "lane": "done",
-       "primary": "pr",
-       "action": "pr:acme/app#6@-100",
+       "primary": "question",
+       "action": null,
        "snoozed": true,
        "since": null,
        "words": null,
@@ -1673,8 +1651,8 @@
        "action": null,
        "snoozed": false,
        "since": -90,
-       "words": "message",
-       "text": "Removing the build folder"
+       "words": "permission",
+       "text": "Waits for permission: shell"
       },
       "target": {
        "lane": "me",
@@ -1886,8 +1864,8 @@
        "action": null,
        "snoozed": false,
        "since": -100,
-       "words": "recap",
-       "text": "Which file should I change?"
+       "words": "message",
+       "text": "Changed a.py. Should I also update b.py?"
       },
       "target": {
        "lane": "me",
@@ -1918,8 +1896,8 @@
        "action": null,
        "snoozed": false,
        "since": -100,
-       "words": "recap",
-       "text": "Which file should I change?"
+       "words": "message",
+       "text": "Changed a.py. Should I also update b.py?"
       },
       "target": {
        "lane": "me",
@@ -2172,17 +2150,17 @@
      "status_since": -297,
      "expect": {
       "server": {
-       "lane": "me",
-       "code": "question"
+       "lane": "done",
+       "code": "ready"
       },
       "today": {
-       "lane": "me",
-       "primary": "question",
+       "lane": "done",
+       "primary": null,
        "action": null,
        "snoozed": false,
-       "since": -297,
-       "words": "message",
-       "text": "👉 Which region should I use?"
+       "since": null,
+       "words": null,
+       "text": null
       },
       "target": {
        "lane": "done",
@@ -2713,7 +2691,7 @@
        "primary": "question",
        "action": null,
        "snoozed": false,
-       "since": -298,
+       "since": -300,
        "words": "mark",
        "text": "Pick the region: eu_west or us_east."
       },
@@ -2772,7 +2750,7 @@
        "primary": "question",
        "action": null,
        "snoozed": false,
-       "since": -298,
+       "since": -300,
        "words": "message",
        "text": "Which region should I deploy to?"
       },
@@ -2892,8 +2870,8 @@
        "action": null,
        "snoozed": false,
        "since": -90,
-       "words": "message",
-       "text": "💡 I can also clear the cache."
+       "words": "permission",
+       "text": "Waits for permission: Bash"
       },
       "target": {
        "lane": "me",
