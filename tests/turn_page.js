@@ -22,7 +22,7 @@ const src = [
   "const I18N = " + i18n[1] + ";", "const LANG = 'en', CFG = {};", line("i18n.js", "AGENT_NAMES"), line("i18n.js", "AGENT_OF"),
   line("i18n.js", "agentWords"), fnSrc("i18n.js", "t"), fnSrc("i18n.js", "labelText"), fnSrc("util.js", "tsSec"),
   fnSrc("sessions.js", "nowText"), fnSrc("inbox.js", "prShort"),
-  fnSrc("board.js", "endsAsking"), fnSrc("board.js", "sessionTurn"), fnSrc("board.js", "waitAsk"),
+  fnSrc("board.js", "sessionTurn"), fnSrc("board.js", "waitAsk"),
   "return {sessionTurn, waitAsk, labelText};"].join("\n");
 const make = new Function("RECAPS", src);
 const input = JSON.parse(fs.readFileSync(0, "utf8"));

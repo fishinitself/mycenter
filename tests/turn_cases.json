@@ -53,157 +53,16 @@
   }
  ],
  "known_gaps": [
-  "indep:claude-fullwidth:lane",
-  "indep:claude-fullwidth:primary",
-  "indep:claude-fullwidth:since",
-  "indep:claude-greek:lane",
-  "indep:claude-greek:primary",
-  "indep:claude-greek:since",
-  "indep:claude-question-then-instruction:lane",
-  "indep:claude-question-then-instruction:primary",
-  "indep:claude-question-then-instruction:since",
-  "indep:hold-no-recap:action",
-  "indep:hold-no-recap:lane",
-  "indep:hold-no-recap:primary",
-  "indep:hold-no-recap:radar:acme/app#5",
-  "indep:hold-no-recap:since",
-  "indep:hold-recap-none:action",
-  "indep:hold-recap-none:lane",
-  "indep:hold-recap-none:primary",
-  "indep:hold-recap-none:radar:acme/app#5",
-  "indep:hold-recap-none:since",
-  "indep:hold-recap-user:action",
-  "indep:hold-recap-user:lane",
-  "indep:hold-recap-user:primary",
-  "indep:hold-recap-user:radar:acme/app#5",
-  "indep:hold-recap-user:since",
-  "indep:mark-exempt-json:lane",
-  "indep:mark-exempt-json:primary",
-  "indep:mark-exempt-json:since",
-  "indep:pr-ci-failed:action",
-  "indep:pr-ci-failed:lane",
-  "indep:pr-ci-failed:primary",
-  "indep:pr-ci-failed:radar:acme/app#9",
-  "indep:pr-ci-failed:since",
-  "indep:pr-later/1:action",
-  "indep:pr-later/1:lane",
-  "indep:pr-later/1:primary",
-  "indep:pr-later/1:since",
-  "indep:pr-later/2:action",
-  "indep:pr-later/2:lane",
-  "indep:pr-later/2:primary",
-  "indep:pr-later/2:since",
-  "indep:pr-later/3:action",
-  "indep:pr-later/3:lane",
-  "indep:pr-later/3:primary",
-  "indep:pr-later/3:radar:acme/app#10",
-  "indep:pr-later/3:since",
-  "indep:pr-later/4:action",
-  "indep:pr-later/4:lane",
-  "indep:pr-later/4:primary",
-  "indep:pr-later/4:radar:acme/app#10",
-  "indep:pr-later/4:since",
-  "indep:pr-other-comment:action",
-  "indep:pr-other-comment:lane",
-  "indep:pr-other-comment:primary",
-  "indep:pr-other-comment:radar:acme/app#8",
-  "indep:pr-other-comment:since",
-  "indep:pr-own-comment:action",
-  "indep:pr-own-comment:lane",
-  "indep:pr-own-comment:primary",
-  "indep:pr-own-comment:radar:acme/app#8",
-  "indep:pr-own-comment:since",
-  "indep:pr-ready-to-merge:action",
-  "indep:pr-ready-to-merge:lane",
-  "indep:pr-ready-to-merge:primary",
-  "indep:pr-ready-to-merge:radar:acme/app#4",
-  "indep:pr-ready-to-merge:since",
-  "indep:seq-pr-snooze/1:action",
-  "indep:seq-pr-snooze/1:lane",
-  "indep:seq-pr-snooze/1:primary",
-  "indep:seq-pr-snooze/1:radar:acme/app#7",
-  "indep:seq-pr-snooze/1:since",
-  "indep:seq-pr-snooze/2:action",
-  "indep:seq-pr-snooze/2:lane",
-  "indep:seq-pr-snooze/2:primary",
-  "indep:seq-pr-snooze/2:radar:acme/app#7",
-  "indep:seq-pr-snooze/2:since",
-  "indep:seq-pr-snooze/3:action",
-  "indep:seq-pr-snooze/3:lane",
-  "indep:seq-pr-snooze/3:primary",
-  "indep:seq-pr-snooze/3:radar:acme/app#7",
-  "indep:seq-pr-snooze/3:since",
-  "indep:seq-pr-snooze/4:action",
-  "indep:seq-pr-snooze/4:lane",
-  "indep:seq-pr-snooze/4:primary",
-  "indep:seq-pr-snooze/4:radar:acme/app#7",
-  "indep:seq-pr-snooze/4:since",
-  "indep:seq-pr-snooze/5:action",
-  "indep:seq-pr-snooze/5:lane",
-  "indep:seq-pr-snooze/5:primary",
-  "indep:seq-pr-snooze/5:radar:acme/app#7",
-  "indep:seq-pr-snooze/5:since",
-  "indep:seq-question-and-pr/1:radar:acme/app#9",
-  "indep:seq-question-and-pr/2:radar:acme/app#9",
-  "indep:seq-question-and-pr/3:action",
-  "indep:seq-question-and-pr/3:lane",
-  "indep:seq-question-and-pr/3:primary",
-  "indep:seq-question-and-pr/3:radar:acme/app#9",
-  "indep:seq-question-and-pr/3:since",
-  "indep:seq-question-and-pr/5:action",
-  "indep:seq-question-and-pr/5:lane",
-  "indep:seq-question-and-pr/5:primary",
-  "indep:seq-question-and-pr/5:radar:acme/app#9",
-  "indep:seq-question-and-pr/5:since",
-  "indep:snoozed-question-and-pr:action",
-  "indep:snoozed-question-and-pr:lane",
-  "indep:snoozed-question-and-pr:primary",
-  "indep:snoozed-question-and-pr:radar:acme/app#6",
-  "indep:snoozed-question-and-pr:since",
-  "page:claude-fullwidth:lane",
-  "page:claude-fullwidth:primary",
-  "page:claude-fullwidth:since",
-  "page:claude-fullwidth:text",
-  "page:claude-fullwidth:words",
-  "page:claude-greek:lane",
-  "page:claude-greek:primary",
-  "page:claude-greek:since",
-  "page:claude-greek:text",
-  "page:claude-greek:words",
   "page:claude-idle-open-tool:text",
   "page:claude-idle-open-tool:words",
   "page:claude-permission-stale-recap:text",
   "page:claude-permission-stale-recap:words",
-  "page:claude-question-then-instruction:lane",
-  "page:claude-question-then-instruction:primary",
-  "page:claude-question-then-instruction:since",
-  "page:claude-question-then-instruction:text",
-  "page:claude-question-then-instruction:words",
   "page:codex-approval:text",
   "page:codex-approval:words",
-  "page:hold-no-recap:since",
-  "page:hold-recap-none:action",
-  "page:hold-recap-none:lane",
-  "page:hold-recap-none:primary",
-  "page:hold-recap-none:since",
-  "page:hold-recap-none:text",
-  "page:hold-recap-user:since",
-  "page:mark-hold-news:since",
   "page:mark-permission-over-offer:text",
   "page:mark-permission-over-offer:words",
   "page:mark-repair-bare:since",
   "page:mark-repair:since",
-  "page:pr-ci-failed:since",
-  "page:pr-later/1:action",
-  "page:pr-later/1:lane",
-  "page:pr-later/1:primary",
-  "page:pr-later/1:since",
-  "page:pr-later/1:text",
-  "page:pr-later/3:since",
-  "page:pr-later/4:since",
-  "page:pr-other-comment:since",
-  "page:pr-own-comment:since",
-  "page:pr-ready-to-merge:since",
   "page:seq-declared-abort:lane",
   "page:seq-declared-abort:primary",
   "page:seq-declared-abort:since",
@@ -213,50 +72,8 @@
   "page:seq-late-recap/4:words",
   "page:seq-late-recap/5:text",
   "page:seq-late-recap/5:words",
-  "page:seq-pr-snooze/1:since",
-  "page:seq-pr-snooze/2:lane",
-  "page:seq-pr-snooze/2:since",
-  "page:seq-pr-snooze/2:snoozed",
-  "page:seq-pr-snooze/2:text",
-  "page:seq-pr-snooze/3:action",
-  "page:seq-pr-snooze/3:primary",
-  "page:seq-pr-snooze/3:snoozed",
-  "page:seq-pr-snooze/4:lane",
-  "page:seq-pr-snooze/4:since",
-  "page:seq-pr-snooze/4:snoozed",
-  "page:seq-pr-snooze/4:text",
-  "page:seq-pr-snooze/5:since",
-  "page:seq-question-and-pr/3:since",
-  "page:seq-question-and-pr/5:since",
   "page:snoozed-question-and-pr:action",
-  "page:snoozed-question-and-pr:lane",
-  "page:snoozed-question-and-pr:primary",
-  "page:snoozed-question-and-pr:since",
-  "page:snoozed-question-and-pr:snoozed",
-  "page:snoozed-question-and-pr:text",
-  "radar:hold-recap-none:acme/app#5",
-  "radar:hold-recap-user:acme/app#5",
-  "radar:pr-own-comment:acme/app#8",
-  "radar:seq-pr-snooze/3:acme/app#7",
-  "reach:hold-no-recap:acme/app#5",
-  "reach:hold-recap-none:acme/app#5",
-  "reach:hold-recap-user:acme/app#5",
-  "reach:pr-ci-failed:acme/app#9",
-  "reach:pr-later/3:acme/app#10",
-  "reach:pr-later/4:acme/app#10",
-  "reach:pr-other-comment:acme/app#8",
-  "reach:pr-own-comment:acme/app#8",
-  "reach:pr-ready-to-merge:acme/app#4",
-  "reach:seq-pr-snooze/1:acme/app#7",
-  "reach:seq-pr-snooze/2:acme/app#7",
-  "reach:seq-pr-snooze/3:acme/app#7",
-  "reach:seq-pr-snooze/4:acme/app#7",
-  "reach:seq-pr-snooze/5:acme/app#7",
-  "reach:seq-question-and-pr/1:acme/app#9",
-  "reach:seq-question-and-pr/2:acme/app#9",
-  "reach:seq-question-and-pr/3:acme/app#9",
-  "reach:seq-question-and-pr/5:acme/app#9",
-  "reach:snoozed-question-and-pr:acme/app#6"
+  "page:snoozed-question-and-pr:primary"
  ],
  "cases": [
   {
@@ -527,17 +344,17 @@
      "status_since": -300,
      "expect": {
       "server": {
-       "lane": "done",
-       "code": "ready"
+       "lane": "me",
+       "code": "question"
       },
       "today": {
-       "lane": "done",
-       "primary": null,
+       "lane": "me",
+       "primary": "question",
        "action": null,
        "snoozed": false,
-       "since": null,
-       "words": null,
-       "text": null
+       "since": -300,
+       "words": "message",
+       "text": "Continue? Pick an option."
       },
       "target": {
        "lane": "me",
@@ -674,17 +491,17 @@
      "status_since": -300,
      "expect": {
       "server": {
-       "lane": "done",
-       "code": "ready"
+       "lane": "me",
+       "code": "question"
       },
       "today": {
-       "lane": "done",
-       "primary": null,
+       "lane": "me",
+       "primary": "question",
        "action": null,
        "snoozed": false,
-       "since": null,
-       "words": null,
-       "text": null
+       "since": -300,
+       "words": "message",
+       "text": "Να το δημοσιεύσω;"
       },
       "target": {
        "lane": "me",
@@ -721,17 +538,17 @@
      "status_since": -300,
      "expect": {
       "server": {
-       "lane": "done",
-       "code": "ready"
+       "lane": "me",
+       "code": "question"
       },
       "today": {
-       "lane": "done",
-       "primary": null,
+       "lane": "me",
+       "primary": "question",
        "action": null,
        "snoozed": false,
-       "since": null,
-       "words": null,
-       "text": null
+       "since": -300,
+       "words": "message",
+       "text": "続行しますか？"
       },
       "target": {
        "lane": "me",
@@ -965,7 +782,7 @@
        "primary": "pr",
        "action": "pr:acme/app#5@-500",
        "snoozed": false,
-       "since": -300,
+       "since": -500,
        "words": null,
        "text": "PR waits for you: #5: threads: 1"
       },
@@ -1023,20 +840,20 @@
       },
       "radar": {
        "today": {
-        "acme/app#5": "work"
+        "acme/app#5": "top"
        },
        "target": {
         "acme/app#5": "top"
        }
       },
       "today": {
-       "lane": "done",
-       "primary": null,
-       "action": null,
+       "lane": "me",
+       "primary": "pr",
+       "action": "pr:acme/app#5@-500",
        "snoozed": false,
-       "since": null,
+       "since": -500,
        "words": null,
-       "text": null
+       "text": "PR waits for you: #5: threads: 1"
       },
       "target": {
        "lane": "me",
@@ -1093,7 +910,7 @@
       },
       "radar": {
        "today": {
-        "acme/app#5": "work"
+        "acme/app#5": "top"
        },
        "target": {
         "acme/app#5": "top"
@@ -1104,7 +921,7 @@
        "primary": "pr",
        "action": "pr:acme/app#5@-500",
        "snoozed": false,
-       "since": -300,
+       "since": -500,
        "words": null,
        "text": "PR waits for you: #5: threads: 1"
       },
@@ -1171,13 +988,13 @@
        }
       },
       "today": {
-       "lane": "me",
+       "lane": "done",
        "primary": "pr",
        "action": "pr:acme/app#6@-100",
-       "snoozed": false,
-       "since": -300,
+       "snoozed": true,
+       "since": null,
        "words": null,
-       "text": "PR waits for you: #6: threads: 1"
+       "text": null
       },
       "target": {
        "lane": "done",
@@ -1242,7 +1059,7 @@
       },
       "radar": {
        "today": {
-        "acme/app#8": "work"
+        "acme/app#8": "top"
        },
        "target": {
         "acme/app#8": "top"
@@ -1253,7 +1070,7 @@
        "primary": "pr",
        "action": "pr:acme/app#8@-100",
        "snoozed": false,
-       "since": -300,
+       "since": -100,
        "words": null,
        "text": "PR waits for you: #8: threads: 1"
       },
@@ -1324,7 +1141,7 @@
        "primary": "pr",
        "action": "pr:acme/app#8@-100",
        "snoozed": false,
-       "since": -300,
+       "since": -100,
        "words": null,
        "text": "PR waits for you: #8: threads: 1"
       },
@@ -1406,7 +1223,7 @@
        "primary": "pr",
        "action": "pr:acme/app#9@-100",
        "snoozed": false,
-       "since": -300,
+       "since": -100,
        "words": null,
        "text": "PR waits for you: #9: build failed"
       },
@@ -1487,7 +1304,7 @@
        "primary": "pr",
        "action": "pr:acme/app#4@-100",
        "snoozed": false,
-       "since": -300,
+       "since": -100,
        "words": null,
        "text": "PR waits for you: #4: Ready to merge (Approved: Dana)"
       },
@@ -1555,13 +1372,13 @@
        }
       },
       "today": {
-       "lane": "me",
-       "primary": "pr",
-       "action": "pr:acme/app#10@-200",
+       "lane": "done",
+       "primary": null,
+       "action": null,
        "snoozed": false,
-       "since": -300,
+       "since": null,
        "words": null,
-       "text": "PR waits for you: #10: threads: 1"
+       "text": null
       },
       "target": {
        "lane": "done",
@@ -1643,7 +1460,7 @@
        "primary": "pr",
        "action": "pr:acme/app#10@-3",
        "snoozed": false,
-       "since": -300,
+       "since": -3,
        "words": null,
        "text": "PR waits for you: #10: threads: 1"
       },
@@ -1685,7 +1502,7 @@
        "primary": "pr",
        "action": "pr:acme/app#10@-3",
        "snoozed": false,
-       "since": -300,
+       "since": -3,
        "words": null,
        "text": "PR waits for you: #10: threads: 1"
       },
@@ -3245,7 +3062,7 @@
        "primary": "pr",
        "action": "pr:acme/app#7@-400",
        "snoozed": false,
-       "since": -500,
+       "since": -400,
        "words": null,
        "text": "PR waits for you: #7: threads: 1"
       },
@@ -3281,13 +3098,13 @@
        }
       },
       "today": {
-       "lane": "me",
+       "lane": "done",
        "primary": "pr",
        "action": "pr:acme/app#7@-400",
-       "snoozed": false,
-       "since": -500,
+       "snoozed": true,
+       "since": null,
        "words": null,
-       "text": "PR waits for you: #7: threads: 1"
+       "text": null
       },
       "target": {
        "lane": "done",
@@ -3315,7 +3132,7 @@
       },
       "radar": {
        "today": {
-        "acme/app#7": "work"
+        "acme/app#7": "top"
        },
        "target": {
         "acme/app#7": "top"
@@ -3323,9 +3140,9 @@
       },
       "today": {
        "lane": "done",
-       "primary": null,
-       "action": null,
-       "snoozed": false,
+       "primary": "pr",
+       "action": "pr:acme/app#7@-400",
+       "snoozed": true,
        "since": null,
        "words": null,
        "text": null
@@ -3365,13 +3182,13 @@
        }
       },
       "today": {
-       "lane": "me",
+       "lane": "done",
        "primary": "pr",
        "action": "pr:acme/app#7@-50",
-       "snoozed": false,
-       "since": -500,
+       "snoozed": true,
+       "since": null,
        "words": null,
-       "text": "PR waits for you: #7: threads: 1"
+       "text": null
       },
       "target": {
        "lane": "done",
@@ -3409,7 +3226,7 @@
        "primary": "pr",
        "action": "pr:acme/app#7@-50",
        "snoozed": false,
-       "since": -500,
+       "since": -50,
        "words": null,
        "text": "PR waits for you: #7: threads: 1"
       },
@@ -3561,7 +3378,7 @@
        "primary": "pr",
        "action": "pr:acme/app#9@-100",
        "snoozed": false,
-       "since": -20,
+       "since": -100,
        "words": null,
        "text": "PR waits for you: #9: threads: 1"
       },
@@ -3643,7 +3460,7 @@
        "primary": "pr",
        "action": "pr:acme/app#9@-5",
        "snoozed": false,
-       "since": -20,
+       "since": -5,
        "words": null,
        "text": "PR waits for you: #9: threads: 1"
       },
@@ -3779,7 +3596,7 @@
        "primary": "pr",
        "action": "pr:acme/app#5@-100",
        "snoozed": false,
-       "since": -300,
+       "since": -100,
        "words": null,
        "text": "PR waits for you: #5: threads: 1"
       },

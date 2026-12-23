@@ -28,6 +28,13 @@ class Classify(unittest.TestCase):
     def test_done(self):
         self.assertEqual(self.lane("idle", last_text="Done."), ("done", {"code": "ready"}))
 
+    def test_one_question_rule(self):  # TURN-6 (#457): the review's cases of #397, now the server's one rule
+        cases = [("Исправлено; тесты прошли.", False), ("Opened /items?id=2.", False), ("Продолжить? Выберите вариант.", True),
+                 ("続行しますか？", True), ("Να το δημοσιεύσω;", True), ("Done:\n    y = g(x);", False), ("**Publish it?**", True),
+                 ("Done. Whom should I ask?", True), ("See https://x.org/a?b=1", False), ("هل أتابع؟", True),
+                 ("Shall I?\n\nDone.", False), ('{"note": "Retry? Ask again."}', False), ("", False), (None, False)]
+        self.assertEqual([c for c in cases if core.asks(c[0]) != c[1]], [])
+
     def test_the_mark_decides(self):  # TURN-18 (#395 step 4): the session's own mark, not the text's end
         ask = {"mark": "👉", "words": "Run the login and say done", "since": "2026-12-23T12:29:06Z"}
         self.assertEqual(self.lane("idle", last_text="Run gh auth login.\n\n👉 Run the login and say done", turn_mark=ask),

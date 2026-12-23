@@ -111,7 +111,7 @@
     },
     {
      "at": "-22m",
-     "claude": "Two ways to go:\n\n1. Reuse the payment's idempotency key with a suffix (`pay_123:refund:1`). Simple, nothing new to store, but a second partial refund needs a counter we keep in step by hand.\n2. Mint a new key per refund request and store it on the refund row. One more column, but partial refunds and retries just work.\n\nI lean to 2, since PAY-412 already stores one key per attempt. Which one do you want?"
+     "claude": "Two ways to go:\n\n1. Reuse the payment's idempotency key with a suffix (`pay_123:refund:1`). Simple, nothing new to store, but a second partial refund needs a counter we keep in step by hand.\n2. Mint a new key per refund request and store it on the refund row. One more column, but partial refunds and retries just work.\n\n👉 I lean to 2, since PAY-412 already stores one key per attempt. Which one do you want?"
     }
    ],
    "recap": {
@@ -144,7 +144,7 @@
     },
     {
      "at": "-40m",
-     "claude": "The flow works on both platforms. Three things I'd raise:\n\n- The refresh token is stored in shared preferences on Android, not in the Keystore.\n- When Face ID fails three times there is no fallback to the PIN screen.\n- No test for a revoked biometric enrollment.\n\nShall I post these as a review with 'Request changes'?",
+     "claude": "The flow works on both platforms. Three things I'd raise:\n\n- The refresh token is stored in shared preferences on Android, not in the Keystore.\n- When Face ID fails three times there is no fallback to the PIN screen.\n- No test for a revoked biometric enrollment.\n\n👉 Shall I post these as a review with 'Request changes'?",
      "tools": [
       [
        "Bash",
@@ -212,7 +212,7 @@
     },
     {
      "at": "-1h50m",
-     "claude": "Finished at 01:58, seven minutes early. I'll keep the issue open one more night to be sure, then close OPS-77."
+     "claude": "Finished at 01:58, seven minutes early. I'll keep the issue open one more night to be sure, then close OPS-77.\n\n⏳ Waiting for tonight's run."
     }
    ],
    "prs": [
@@ -253,7 +253,7 @@
     },
     {
      "at": "-3h30m",
-     "claude": "Bumped to 42.7.4 and fixed the one breaking change (prepared statement caching is now off by default; turned it back on explicitly). Unit tests pass locally. CI runs the integration suite against a real Postgres, about 25 minutes.",
+     "claude": "Bumped to 42.7.4 and fixed the one breaking change (prepared statement caching is now off by default; turned it back on explicitly). Unit tests pass locally. CI runs the integration suite against a real Postgres, about 25 minutes.\n\n⏳ Waiting for CI's integration suite.",
      "tools": [
       [
        "Edit",
@@ -295,7 +295,7 @@
     },
     {
      "at": "-4h40m",
-     "claude": "Done: runbooks/payments.md covers the seven payment alerts, each with what it means, a dashboard link and the first three checks, plus how to pause the retry queue (from PAY-412) during a gateway outage. PR #58 merged.",
+     "claude": "Done: runbooks/payments.md covers the seven payment alerts, each with what it means, a dashboard link and the first three checks, plus how to pause the retry queue (from PAY-412) during a gateway outage. PR #58 merged.\n\n✅ Done.",
      "tools": [
       [
        "Write",
@@ -335,7 +335,7 @@
     },
     {
      "at": "-2d1h",
-     "claude": "Short version: event sourcing gives us an audit trail for free and makes OPS-77-style reconciliation a replay, but every report becomes a projection to keep up to date. A middle way: keep the tables, add an append-only journal of ledger events. I wrote the trade-offs in docs/spikes/event-ledger.md.\n\nWhat it would take, in order:\n\n1. An append-only journal next to the tables.\n   - every posting writes one event;\n   - the tables stay the truth for now.\n2. Rebuild one report from the journal, settlements first.\n3. Only then decide whether the tables go."
+     "claude": "Short version: event sourcing gives us an audit trail for free and makes OPS-77-style reconciliation a replay, but every report becomes a projection to keep up to date. A middle way: keep the tables, add an append-only journal of ledger events. I wrote the trade-offs in docs/spikes/event-ledger.md.\n\nWhat it would take, in order:\n\n1. An append-only journal next to the tables.\n   - every posting writes one event;\n   - the tables stay the truth for now.\n2. Rebuild one report from the journal, settlements first.\n3. Only then decide whether the tables go.\n\n✅ Done."
     }
    ],
    "recap": {
@@ -389,7 +389,7 @@
     },
     {
      "at": "-15m",
-     "claude": "PAY-420 is small (a row and a tooltip on the payment's page), and a session works on it now; I put it in the release. Friday holds if PAY-405 gets a decision today and the SDK's test is fixed.\n\nShall I write the release notes now, or wait for PAY-405?",
+     "claude": "PAY-420 is small (a row and a tooltip on the payment's page), and a session works on it now; I put it in the release. Friday holds if PAY-405 gets a decision today and the SDK's test is fixed.\n\n👉 Shall I write the release notes now, or wait for PAY-405?",
      "tools": [
       [
        "mcp__atlassian__editJiraIssue",
@@ -589,7 +589,7 @@
     },
     {
      "at": "-1d2h",
-     "claude": "Done: a 'refund.settled' webhook, signed like the others, sent once per refund by the refund's id. When PAY-405 lands it will use the refund's idempotency key instead. Merged.",
+     "claude": "Done: a 'refund.settled' webhook, signed like the others, sent once per refund by the refund's id. When PAY-405 lands it will use the refund's idempotency key instead. Merged.\n\n✅ Done.",
      "tools": [
       [
        "Edit",
