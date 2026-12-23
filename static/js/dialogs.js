@@ -39,17 +39,21 @@ function jiraSum() {
 }
 $("dJira").addEventListener("input", jiraSum); $("dJira").addEventListener("change", jiraSum);
 $("bNew").onclick = () => CFG && CFG.picker === false ? openBlank() : openPicker();
-// AG-8: who takes new work, at hand beside "+ session" (the same setting as Settings → Agents and sessions); a
-// session already there keeps its own agent whatever this says
+// AG-8 (#466): one control for a new session and its agent: "+ Claude session" with ▾, whose menu switches who takes
+// new work (the same setting as Settings → Agents and sessions); nothing beside it looks like a filter of the list. A
+// session already there keeps its own agent whatever this says. With one agent on: "+ session", no ▾
+async function setAgent(a) {
+  if (a === CFG.agent) return;
+  try { await api("/api/agent", {agent: a}); CFG = await api("/api/config"); paintAgentSw(); toast(t("agentNow", t("agName_" + CFG.agent))); }
+  catch (x) { toast(x.message); }
+}
 function paintAgentSw() {
-  const box = $("agentSw"), on = (CFG && CFG.agents_on) || ["claude"];
-  box.hidden = on.length < 2;
-  box.replaceChildren(...on.map(a => el("button", {class: a === CFG.agent ? "on" : "", text: t("agName_" + a), title: t("h_agent"),
-    "aria-pressed": String(a === CFG.agent), onclick: async () => {
-      if (a === CFG.agent) return;
-      try { await api("/api/agent", {agent: a}); CFG = await api("/api/config"); paintAgentSw(); toast(t("agentNow", t("agName_" + CFG.agent))); }
-      catch (x) { toast(x.message); }
-    }})));
+  const on = (CFG && CFG.agents_on) || ["claude"], two = on.length > 1, b = $("bNew"), more = $("bNewAgent");
+  b.dataset.i18n = two ? "newSessionOf" : "newSession"; b.textContent = t(b.dataset.i18n);
+  more.hidden = !two; $("newSplit").classList.toggle("split", two);
+  more.title = t("h_agent"); more.setAttribute("aria-label", t("fAgent"));
+  more.onclick = ev => { ev.stopPropagation(); chipMenu(more, [{head: t("fAgent")},
+    ...on.map(a => [el("span", {class: "pm-i"}, el("span", {class: "pm-check", text: a === CFG.agent ? "✓" : ""}), t("agName_" + a)), () => setAgent(a)])]); };
   if (typeof fitViewSw === "function") fitViewSw();
 }
 $("nGo").onclick = () => opApi("/api/new", {place: $("nPlace").checked, key: $("nGo").dataset.key || "", cwd: $("nCwd").value, name: $("nName").value, prompt: $("nPrompt").value, ...($("nGo").dataset.agent ? {agent: $("nGo").dataset.agent} : {})}, {kind: "new", title: $("nName").value || $("nCwd").value.split("/").filter(Boolean).pop()})
