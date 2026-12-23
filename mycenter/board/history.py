@@ -23,7 +23,7 @@ def scan(path, home):
     failed = True
     try:
         with closing(history.Store(path)) as db:
-            db.sync(config.CLAUDE_HOME, home)
+            db.sync(*home)
         failed = False
     finally:
         with _lock:
@@ -32,7 +32,8 @@ def scan(path, home):
 
 def request(body):
     global _scanning
-    home = connections.codex.home() if agents.codex.on() else None
+    # #444: each agent's history only while it is on
+    home = (config.CLAUDE_HOME if agents.claude.on() else None, connections.codex.home() if agents.codex.on() else None)
     path = os.path.join(config.DATA, "dialogue.db")
     with _lock:
         if _scanning:

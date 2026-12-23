@@ -302,6 +302,7 @@ class Entry:
 # an agent's provider registers; the index holds them beside Claude's transcripts, so the archive, a task's earlier
 # sessions and opening one again see every agent's.
 CLOSED_SOURCES: list = []
+CLAUDE_ON: list = [lambda: True]  # #444: whether Claude is on; the agents' layer sets it (core does not import it)
 
 
 class Index:
@@ -384,7 +385,7 @@ class Index:
                     self.entries = {}
                 self.version = v
         rx = key_re()
-        found = glob.glob(os.path.join(CLAUDE, "projects", "*", "*.jsonl"))
+        found = glob.glob(os.path.join(CLAUDE, "projects", "*", "*.jsonl")) if CLAUDE_ON[0]() else []  # #444: off, not read
         self.progress = [0, len(found)]  # read so far, of all: the page shows it while the board starts
         for p in found:
             self.update_file(p, rx)

@@ -1846,6 +1846,18 @@ try {
       const list = !!cxm && cxm.options[0].textContent === t("sxAsCodex");
       SWORK.codex = was; drawSettings(); return [cols, rows.length, rows.every(Boolean), off, first, on, lit, wide && list].join(); })()`, "agent rows");
   if (agRows !== "2,3,true,true,true,true,true,true") errors.push("agents table (AG-1, #438, #445): " + agRows);
+  // AG-9 (#444): Claude has its switch too; the last agent on cannot be turned off and says why; Claude off greys its
+  // column and hides its Advanced; on again, all back
+  const clOff = await ev(`(() => { const was = [clone(SWORK.codex), clone(SWORK.claude)]; setP(SWORK, "codex.on", false); delete SWORK.claude; STAB = "sessions"; drawSettings();
+      const cb = () => document.getElementById("sxOn_claude"), adv = () => [...document.querySelectorAll("#sBody details.s-adv summary")].some(x => x.textContent === t("advancedOf", t("agName_claude")));
+      const last = cb().disabled && cb().closest("td").title === t("sxLastOn") && cb().checked;
+      document.getElementById("sxCodexOn").click(); const free = !cb().disabled;
+      cb().click(); const off = getP(SWORK, "claude.on") === false && !cb().checked, grey = document.querySelector("#sBody .sx-where tr.sx-new td.sx-in").classList.contains("off"), noAdv = !adv();
+      const codexLast = document.getElementById("sxCodexOn").disabled;
+      cb().click(); const back = getP(SWORK, "claude.on") === true && adv() && !document.querySelector("#sBody .sx-where tr.sx-new td.sx-in").classList.contains("off");
+      SWORK.codex = was[0]; if (was[1] === undefined) delete SWORK.claude; else SWORK.claude = was[1]; drawSettings();
+      return [last, free, off, grey, noAdv, codexLast, back].join(); })()`, "claude off");
+  if (clOff !== "true,true,true,true,true,true,true") errors.push("Claude off and on (AG-9, #444): " + clOff);
   // CX-12 (#303): the setup going to Claude says why, under the agent for new work and in the button's tooltip
   const why = await ev(`(() => { const was = CFG.setup_why; CFG.setup_why = {agent: "codex", code: "no_plugin"}; STAB = "sessions"; drawSettings();
       const w = (document.querySelector("#sBody .shint.warn") || {}).textContent || "", tip = setupWhy(); CFG.setup_why = null; drawSettings();

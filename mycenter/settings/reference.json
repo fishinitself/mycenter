@@ -116,6 +116,15 @@
    "hint": "h_time",
    "text": "The workday as [start, end], e.g. [\"09:00\", \"18:00\"]: the day strip and the free windows."
   },
+  "claude": {
+   "tab": "sessions",
+   "readme": true
+  },
+  "claude.on": {
+   "tab": "sessions",
+   "label": "fClaudeOn",
+   "hint": "h_claudeOn"
+  },
   "codex": {
    "tab": "sessions",
    "readme": true

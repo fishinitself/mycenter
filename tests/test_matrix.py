@@ -68,6 +68,7 @@ MATRIX = {
                       "codex": "test:test_codex.ClosedThreads.test_in_the_archive_and_opened_again"},
     "stage:archive": {"claude": "test:test_board.ArchiveTree.test_a_closed_sessions_tree",
                       "codex": "test:test_codex.ClosedThreads.test_in_the_archive_and_opened_again"},
+    "stage:off": {"claude": "test:test_agents.Off.test_claude_off", "codex": "test:test_agents.Off.test_codex_off"},  # #444
     "stage:search": {"claude": "test:test_history.History.test_roles_and_exclusions",
                      "codex": "test:test_history.History.test_roles_and_exclusions"},
     "handoff": {"claude": "test:test_modelgate.NoProjectSettings.test_the_handoff_fork_has_no_settings", "codex": "except:handoff"},
