@@ -28,6 +28,19 @@ class Classify(unittest.TestCase):
     def test_done(self):
         self.assertEqual(self.lane("idle", last_text="Done."), ("done", {"code": "ready"}))
 
+    def test_unanswered_turn(self):
+        """TURN-14 (#459): an instructed turn whose answer a tool call or an interruption followed asks nothing, its text
+        before is not read; a reader that came in mid-turn does not know the turn, so TURN-6 reads the text."""
+        from mycenter.sessions import marks
+        st = marks.state(); marks.instructed(st, marks.TOKEN); marks.answer(st, "👉 Which region?", 100.0); marks.drop(st)
+        self.assertTrue(core.unanswered(st))
+        self.assertEqual(core.classify({"entry": {"last_text": "👉 Which region?", "unanswered": core.unanswered(st)}, "status": "idle"}), ("done", {"code": "ready"}))
+        marks.came_in_mid_turn(st)
+        self.assertFalse(core.unanswered(st))
+        self.assertFalse(core.unanswered(marks.state()))  # never instructed: TURN-6
+        st = marks.state(); marks.instructed(st, marks.TOKEN); marks.answer(st, "Which region?", 100.0)
+        self.assertFalse(core.unanswered(st))  # an unmarked answer: TURN-6 reads it
+
     def test_one_question_rule(self):  # TURN-6 (#457): the review's cases of #397, now the server's one rule
         cases = [("Исправлено; тесты прошли.", False), ("Opened /items?id=2.", False), ("Продолжить? Выберите вариант.", True),
                  ("続行しますか？", True), ("Να το δημοσιεύσω;", True), ("Done:\n    y = g(x);", False), ("**Publish it?**", True),

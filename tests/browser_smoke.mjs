@@ -282,13 +282,13 @@ try {
     } finally { api = original; openSession = resume; input.value = ""; setPanes(defaultsOff); }
   })()`, "side panel interactions");
   if (sideChecks !== "") errors.push("side panels (PANE-14, PANE-15): " + sideChecks);
-  // CARD-33: the waiting count opens what each session waits for (the recap's next, else its question); a click goes there
+  // CARD-33: the waiting count opens what each session waits for (the recap's next of its last words, else its question); a click goes there
   const waitList = await ev(`(() => {
     const w0 = WAITING, g0 = goTo, r0 = RECAPS, went = [], a = document.createElement("button"); document.body.append(a);
     try {
       goTo = s => went.push(s.entry.id);
-      RECAPS = new Map([["w1", {waits: "user", next: "Pick the key scheme"}]]);
-      WAITING = [{entry: {id: "w1"}, name: "Refunds"}, {entry: {id: "w2", last_text: "Done.\\n\\nShall I post the review?"}, name: "Review"}];
+      RECAPS = new Map([["w1", {waits: "user", next: "Pick the key scheme", cutoff: "2026-12-23T10:00:00Z"}]]);  // TURN-7: it read the last words
+      WAITING = [{entry: {id: "w1", last_text_ts: "2026-12-23T10:00:00Z"}, name: "Refunds"}, {entry: {id: "w2", last_text: "Done.\\n\\nShall I post the review?"}, name: "Review"}];
       waitingMenu(a);
       const items = [...document.querySelectorAll(".wm-menu .cm-item")].map(b => b.textContent);
       document.querySelector(".wm-menu .cm-item").click();

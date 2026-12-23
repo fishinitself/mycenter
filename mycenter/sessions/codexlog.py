@@ -249,7 +249,8 @@ class Log:
                 e.visible_reply = False
             elif pl.get("last_agent_message") and not marks.repairing(e.marks):
                 e.visible_reply = True
-                e.last_text, e.last_text_ts = pl["last_agent_message"], ts
+                if pl["last_agent_message"] != e.last_text:  # TURN-1 (#459): the completion repeating the message keeps its time
+                    e.last_text, e.last_text_ts = pl["last_agent_message"], ts
         if ts:
             e.last_ts = ts
 

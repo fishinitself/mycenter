@@ -99,7 +99,7 @@ def note(live, index):
                     name = s.get("name") or e.get("title") or e.get("ai_title") or ""
                     _pending[sid] = {"sig": sig, "path": path, "first": e.get("first_prompt") or "",
                                      "name": name, "agent": ag.name,
-                                     "prompt_ts": e.get("last_prompt_ts")}
+                                     "prompt_ts": e.get("last_prompt_ts"), "cutoff": e.get("last_text_ts")}
                     woke = True
     if woke:
         _wake.set()
@@ -202,8 +202,9 @@ def _recap(todo, model, ask=None, purpose="recaps"):
             if r["waits"] == "other":  # REC-6a: a person or something that runs, and which
                 r["on"] = x.get("on") if x.get("on") in ("person", "build") else ""
                 r["who"] = re.sub(r"\s+", " ", x["who"]).strip()[:40] if isinstance(x.get("who"), str) else ""
-            _cache[sid] = {"sig": a["sig"], "at": now, "prompt_ts": a.get("prompt_ts"), **r}
-            _add({"sid": sid, "name": a.get("name") or "", "at": now, **r})
+            # TURN-7 (#459): the cutoff is the time of the session's last words the recap read
+            _cache[sid] = {"sig": a["sig"], "at": now, "prompt_ts": a.get("prompt_ts"), "cutoff": a.get("cutoff"), **r}
+            _add({"sid": sid, "name": a.get("name") or "", "at": now, "cutoff": a.get("cutoff"), **r})
             n += 1
         _state["error"] = ""
         if n:

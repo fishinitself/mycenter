@@ -220,6 +220,22 @@ class Feed(unittest.TestCase):
                 recaps._live_sig.pop(x, None)
                 recaps._marks.pop(x, None)
 
+    def test_cutoff(self):
+        """TURN-7 (#459): a recap keeps the time of the session's last words it read, so the page words with it only the
+        question it read; note() takes it when it queues the session."""
+        e = {"id": "a", "last_text": "Which one?", "last_text_ts": "2026-12-23T10:00:00Z", "last_ts": "2026-12-23T10:00:00Z", "first_prompt": "go"}
+        ag = mock.Mock(name="claude", helper=lambda: True, transcript=lambda s, i: "p")
+        ag.name = "claude"
+        with mock.patch.object(recaps, "settings", lambda: (True,)), mock.patch.object(recaps.agents, "of", lambda s: ag), \
+                mock.patch.object(recaps.modelgate, "open_", lambda gate=None: True), mock.patch.object(recaps, "due", lambda *a: True), \
+                mock.patch.object(recaps, "_load", lambda: None):
+            recaps.note([({"entry": e}, False)], None)
+        self.assertEqual(recaps._pending["a"]["cutoff"], "2026-12-23T10:00:00Z")
+        self.run_with(json.dumps({"items": [{"id": 1, "task": "t", "done": "d", "next": "Which one?", "waits": "user"}]}))
+        self.assertEqual((recaps._cache["a"]["cutoff"], recaps._feed[-1]["cutoff"]), ("2026-12-23T10:00:00Z",) * 2)
+        for d in (recaps._live_sig, recaps._marks, recaps._busy):
+            d.pop("a", None)
+
     def test_bad_answer(self):
         recaps._pending["a"] = {"sig": "1", "path": "p", "first": "", "name": ""}
         self.assertEqual(self.run_with("no json")[0], 0)
