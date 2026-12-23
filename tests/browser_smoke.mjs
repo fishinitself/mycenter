@@ -1931,7 +1931,16 @@ try {
     })()`, "Recaps theme geometry");
     if (failed?.length) errors.push("Recaps themes at " + width + ": " + JSON.stringify(failed));
   }
-  for (const th of await ev("THEMES", "themes") || []) { await ev(`applyTheme(${JSON.stringify(th)})`, "theme " + th); await sleep(100); }
+  // #447: a meeting's title on the day's strip has the strip's size and fits its block, in every theme
+  const spill = [];
+  for (const th of await ev("THEMES", "themes") || []) {
+    await ev(`applyTheme(${JSON.stringify(th)})`, "theme " + th); await sleep(100);
+    const r = await ev(`(() => { const bar = document.createElement("div"); bar.className = "dbar"; document.body.append(bar);
+        const b = document.createElement("button"); b.className = "dev"; b.style.left = "0"; b.style.width = "120px"; b.textContent = "Гречес Absence: Mikhail"; bar.append(b);
+        const fs = parseFloat(getComputedStyle(b).fontSize), fits = b.scrollHeight <= b.clientHeight + 1; bar.remove(); return fs + "," + fits; })()`, "strip " + th);
+    if (r !== "11,true") spill.push(th + ":" + r);
+  }
+  if (spill.length) errors.push("day strip text (#447): " + spill.join(" "));
   await ev('applyTheme("aurora")', "Aurora");
   const earth = await ev(`new Promise(resolve => {
     const horizon = getComputedStyle(document.body, "::after").backgroundImage;

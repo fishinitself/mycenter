@@ -1764,7 +1764,7 @@ main [data-panel][hidden] { display: none !important; }
 
 /* CARD-30 (#96): following the terminal is a mode; off, the focus is pinned */
 /* #96: a meeting on the day's strip is a button: its details, not a join */
-.dbar button.dev { font: inherit; text-align: left; cursor: pointer; }
+.dbar button.dev { font-family: inherit; font-weight: inherit; font-size: 11px; line-height: 12px; border-width: 1px; text-transform: none; letter-spacing: 0; text-align: left; cursor: pointer; }  /* the strip's size, not the page's */
 
 /* SPD-4: a button that can't be pressed now looks so; what goes on is said by the buttons, as text */
 dialog button:disabled, dialog button:disabled:hover { opacity: .5; cursor: default; filter: saturate(.5); }
