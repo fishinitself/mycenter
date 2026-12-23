@@ -432,3 +432,27 @@ class ClosedOutsideTheBoard(unittest.TestCase):
         self.watch({}, 1003)
         self.assertEqual(sorted(self.watch({}, 1100)), ["a", "b", "c"])
         self.assertEqual(self.ops._jobs.qsize(), 3)                      # one queue, one worker
+
+
+class MarkFirst(unittest.TestCase):
+    """REC-6, REC-7, TURN-18 (#455): the session's own mark says whom it waits for; its recap only where it has none,
+    and the recap still words whom."""
+
+    def says(self, recap, mark):
+        cache = {"s": {**recap, "at": 1000}} if recap else {}
+        with mock.patch.dict(recaps._cache, cache, clear=True), mock.patch.dict(recaps._live_sig, {"s": "sig"}, clear=True), \
+                mock.patch.dict(recaps._marks, {"s": mark}, clear=True):
+            return (recaps.in_work("s", 1500), recaps.in_work("s", 2500), recaps.asks_me_since("s"), recaps.waiting("s"), recaps.recap_at("s"))
+
+    def test_the_mark_first(self):
+        at = "1970-01-01T00:33:20.000Z"  # 2000
+        # the recap said it waits for me; the session's ✅ after it says nothing: it works, from the mark's time
+        self.assertEqual(self.says({"waits": "user"}, {"mark": "✅", "words": "Done.", "since": at}), (True, False, None, None, 2000))
+        # ⏳: whom comes from the recap's words when the recap says so too
+        self.assertEqual(self.says({"waits": "other", "on": "build", "who": "CI"}, {"mark": "⏳", "words": "CI.", "since": at})[3],
+                         {"on": "build", "who": "CI"})
+        self.assertEqual(self.says(None, {"mark": "⏳", "words": "CI.", "since": at})[3], {"on": "", "who": ""})
+        self.assertEqual(self.says({"waits": "none"}, {"mark": "👉", "words": "Merge?", "since": at})[2], 2000)
+        # no mark: the recap, as before
+        self.assertEqual(self.says({"waits": "user"}, None), (False, False, 1000, None, 1000))
+        self.assertEqual(self.says(None, None), (False, False, None, None, None))

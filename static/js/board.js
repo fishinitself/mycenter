@@ -808,8 +808,11 @@ function sessionTurn(s0, prs, mails, waits) {
   // its card that waits for me does not make the card wait (the object keeps its own mark, and the Radar its row)
   // ... but only for what had no news after the recap: news it came after, the session has not taken in
   const rc = typeof RECAPS === "undefined" ? null : RECAPS.get((s0.entry || {}).id);
-  const held = rc && rc.waits && rc.waits !== "user" && rc.at >= tsSec((s0.entry || {}).last_text_ts) - 1;
-  const news = at => !held || at() > rc.at;  // at: the object's news time, asked only when a recap holds
+  // TURN-18 (#455): the session's own mark says it first: ⏳ ✅ 💡 hold its objects from its time, as a recap did
+  const tm = (s0.entry || {}).turn_mark, mark = tm && tm.mark && tm.mark !== "👉";
+  const held = mark || (!tm && rc && rc.waits && rc.waits !== "user" && rc.at >= tsSec((s0.entry || {}).last_text_ts) - 1);
+  const heldAt = mark ? tsSec(tm.since) : rc && rc.at;
+  const news = at => !held || at() > heldAt;  // at: the object's news time, asked only when a recap holds
   // REC-7, #366: its fresh recap says it waits for my answer: the card waits with its question, not with an object;
   // only when the end of its last message asks something (#394: a recap may take the work in the tasks it made for one)
   // TURN-18 (#395 step 4): the session's own mark decides its turn; a recap does not overrule it

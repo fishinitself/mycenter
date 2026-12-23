@@ -1844,6 +1844,7 @@ dialog button:disabled, dialog button:disabled:hover { opacity: .5; cursor: defa
 .find-row > div, #dFind small, .find-foot { font-size: 12px; color: var(--muted); font-weight: 400; }
 .board-status, .board-row .state { text-align: right; font-variant-numeric: tabular-nums; max-width: none; margin: 0; }
 .board-status { font-size: var(--pane-meta); font-weight: 600; }
+.board-status.offer { color: var(--done); cursor: help; }  /* #455: a 💡 offer: shown, not waiting for me */
 .lane-me .board-status { color: var(--me); }
 .lane-busy .board-status { color: var(--busy); }
 .lane-done .board-status { color: var(--muted); }

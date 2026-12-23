@@ -188,6 +188,7 @@
   "page:hold-recap-none:since",
   "page:hold-recap-none:text",
   "page:hold-recap-user:since",
+  "page:mark-hold-news:since",
   "page:mark-permission-over-offer:text",
   "page:mark-permission-over-offer:words",
   "page:mark-repair-bare:since",
@@ -3654,6 +3655,142 @@
        "since": -5,
        "words": null,
        "text": "#9"
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "mark-hold",
+   "agent": "claude",
+   "about": "#455: the session's ⏳, after the pull request's last news, holds it back (REC-6) and puts it in work (REC-7), as a recap did",
+   "steps": [
+    {
+     "events": [
+      {
+       "t": -3600,
+       "instructed": "MY CENTER: end each answer with a marked paragraph, 👉 💡 ✅ or ⏳ (mycenter-marks/1)"
+      },
+      {
+       "t": -400,
+       "user": "Open the pull request"
+      },
+      {
+       "t": -300,
+       "say": "Opened #5.\n\n⏳ Waiting for CI on #5."
+      }
+     ],
+     "registry": {
+      "status": "idle"
+     },
+     "status_since": -300,
+     "objects": {
+      "prs": [
+       {
+        "key": "acme/app#5",
+        "needs_me": true,
+        "updated": -500
+       }
+      ]
+     },
+     "expect": {
+      "server": {
+       "lane": "done",
+       "code": "ready"
+      },
+      "radar": {
+       "today": {
+        "acme/app#5": "work"
+       },
+       "target": {
+        "acme/app#5": "work"
+       }
+      },
+      "today": {
+       "lane": "done",
+       "primary": null,
+       "action": null,
+       "snoozed": false,
+       "since": null,
+       "words": null,
+       "text": null
+      },
+      "target": {
+       "lane": "done",
+       "primary": null,
+       "action": null,
+       "snoozed": false,
+       "since": null,
+       "words": null,
+       "text": null
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "mark-hold-news",
+   "agent": "claude",
+   "about": "#455: news on the pull request after the session's ⏳ is something it has not taken in: the pull request waits for me",
+   "steps": [
+    {
+     "events": [
+      {
+       "t": -3600,
+       "instructed": "MY CENTER: end each answer with a marked paragraph, 👉 💡 ✅ or ⏳ (mycenter-marks/1)"
+      },
+      {
+       "t": -400,
+       "user": "Open the pull request"
+      },
+      {
+       "t": -300,
+       "say": "Opened #5.\n\n⏳ Waiting for CI on #5."
+      }
+     ],
+     "registry": {
+      "status": "idle"
+     },
+     "status_since": -300,
+     "objects": {
+      "prs": [
+       {
+        "key": "acme/app#5",
+        "needs_me": true,
+        "updated": -100
+       }
+      ]
+     },
+     "expect": {
+      "server": {
+       "lane": "done",
+       "code": "ready"
+      },
+      "radar": {
+       "today": {
+        "acme/app#5": "top"
+       },
+       "target": {
+        "acme/app#5": "top"
+       }
+      },
+      "today": {
+       "lane": "me",
+       "primary": "pr",
+       "action": "pr:acme/app#5@-100",
+       "snoozed": false,
+       "since": -300,
+       "words": null,
+       "text": "PR waits for you: #5: threads: 1"
+      },
+      "target": {
+       "lane": "me",
+       "primary": "pr",
+       "action": "pr:acme/app#5@-100",
+       "snoozed": false,
+       "since": -100,
+       "words": null,
+       "text": "#5"
       }
      }
     }
