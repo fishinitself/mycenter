@@ -248,7 +248,7 @@ class Turn(unittest.TestCase):
             action = f"{kind}:{ref}@{rel(round(float(at) - self.now, 3))}"
         words = None
         if mine and primary in ("question", "permission"):
-            words = "recap" if rc and rc.get("next") and out["text"] == rc["next"] else "message"
+            words = "mark" if out.get("mark") else "recap" if rc and rc.get("next") and out["text"] == rc["next"] else "message"
         return {"lane": out["lane"], "primary": primary, "action": action, "snoozed": out["snoozed"],
                 "since": rel(out["since"] - self.now) if mine else None, "words": words, "text": out["text"]}
 
@@ -267,7 +267,7 @@ class Turn(unittest.TestCase):
                 lane, label = "done", {**label, "snoozed": True}
             self.assertEqual({"lane": lane, "code": label["code"], **({"snoozed": True} if label.get("snoozed") else {})}, exp["server"], sid)
             s0 = {"lane": lane, "label": label, "status_since": self.now + st["status_since"],
-                  "entry": {"id": sid, "last_text": e.get("last_text"), "last_text_ts": e.get("last_text_ts")}}
+                  "entry": {"id": sid, "last_text": e.get("last_text"), "last_text_ts": e.get("last_text_ts"), "turn_mark": e.get("turn_mark")}}
             for v in ("as-is",) + VARIANTS:
                 rc = st["recap"] if v == "as-is" else variant(v, st)
                 runs.append((sid, st, exp, v, s0, rc, self.radar_of(sid, st, rc)))

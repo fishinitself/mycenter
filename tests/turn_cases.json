@@ -188,29 +188,10 @@
   "page:hold-recap-none:since",
   "page:hold-recap-none:text",
   "page:hold-recap-user:since",
-  "page:mark-offer-recap:lane",
-  "page:mark-offer-recap:primary",
-  "page:mark-offer-recap:since",
-  "page:mark-offer-recap:text",
-  "page:mark-offer-recap:words",
-  "page:mark-offer:lane",
-  "page:mark-offer:primary",
-  "page:mark-offer:since",
-  "page:mark-offer:text",
-  "page:mark-offer:words",
   "page:mark-permission-over-offer:text",
   "page:mark-permission-over-offer:words",
   "page:mark-repair-bare:since",
   "page:mark-repair:since",
-  "page:mark-repair:text",
-  "page:mark-repair:words",
-  "page:mark-wait-ids:text",
-  "page:mark-wait-ids:words",
-  "page:mark-wait:lane",
-  "page:mark-wait:primary",
-  "page:mark-wait:since",
-  "page:mark-wait:text",
-  "page:mark-wait:words",
   "page:pr-ci-failed:since",
   "page:pr-later/1:action",
   "page:pr-later/1:lane",
@@ -227,11 +208,6 @@
   "page:seq-declared-abort:since",
   "page:seq-declared-abort:text",
   "page:seq-declared-abort:words",
-  "page:seq-declared/1:lane",
-  "page:seq-declared/1:primary",
-  "page:seq-declared/1:since",
-  "page:seq-declared/1:text",
-  "page:seq-declared/1:words",
   "page:seq-late-recap/4:text",
   "page:seq-late-recap/4:words",
   "page:seq-late-recap/5:text",
@@ -2238,17 +2214,17 @@
      "status_since": -298,
      "expect": {
       "server": {
-       "lane": "done",
-       "code": "ready"
+       "lane": "me",
+       "code": "question"
       },
       "today": {
-       "lane": "done",
-       "primary": null,
+       "lane": "me",
+       "primary": "question",
        "action": null,
        "snoozed": false,
-       "since": null,
-       "words": null,
-       "text": null
+       "since": -298,
+       "words": "mark",
+       "text": "Pick the region for the deploy."
       },
       "target": {
        "lane": "me",
@@ -2429,17 +2405,17 @@
      "status_since": -300,
      "expect": {
       "server": {
-       "lane": "done",
-       "code": "ready"
+       "lane": "me",
+       "code": "question"
       },
       "today": {
-       "lane": "done",
-       "primary": null,
+       "lane": "me",
+       "primary": "question",
        "action": null,
        "snoozed": false,
-       "since": null,
-       "words": null,
-       "text": null
+       "since": -300,
+       "words": "mark",
+       "text": "Pick the region: eu_west or us_east."
       },
       "target": {
        "lane": "me",
@@ -2489,8 +2465,8 @@
        "action": null,
        "snoozed": false,
        "since": -300,
-       "words": "message",
-       "text": "👉 Merge 400 into euwest now, or wait for the second review?"
+       "words": "mark",
+       "text": "Merge #400 into eu_west now, or wait for the second review?"
       },
       "target": {
        "lane": "me",
@@ -2531,17 +2507,17 @@
      "status_since": -300,
      "expect": {
       "server": {
-       "lane": "me",
-       "code": "question"
+       "lane": "done",
+       "code": "ready"
       },
       "today": {
-       "lane": "me",
-       "primary": "question",
+       "lane": "done",
+       "primary": null,
        "action": null,
        "snoozed": false,
-       "since": -300,
-       "words": "message",
-       "text": "💡 Want me to run them on CI too?"
+       "since": null,
+       "words": null,
+       "text": null
       },
       "target": {
        "lane": "done",
@@ -2588,17 +2564,17 @@
      },
      "expect": {
       "server": {
-       "lane": "me",
-       "code": "question"
+       "lane": "done",
+       "code": "ready"
       },
       "today": {
-       "lane": "me",
-       "primary": "question",
+       "lane": "done",
+       "primary": null,
        "action": null,
        "snoozed": false,
-       "since": -300,
-       "words": "recap",
-       "text": "Run them on CI?"
+       "since": null,
+       "words": null,
+       "text": null
       },
       "target": {
        "lane": "done",
@@ -2920,8 +2896,8 @@
        "action": null,
        "snoozed": false,
        "since": -298,
-       "words": "message",
-       "text": "Which region should I deploy to?"
+       "words": "mark",
+       "text": "Pick the region: eu_west or us_east."
       },
       "target": {
        "lane": "me",

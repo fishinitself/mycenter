@@ -155,6 +155,27 @@ class History(Base):
         self.assertEqual((e.first_prompt, e.last_text, e.cwd), ("first words", "the last answer", "/w/repo"))
         self.assertLess(len(e.turns), 700)
 
+    def test_the_instruction_between_head_and_tail(self):
+        """TURN-12, TURN-18 (#453): the marks instruction of a long thread lies between the head and the tail the first
+        look reads (a resume adds it later): it still counts, and the last answer's 👉 puts the session in Your turn."""
+        from mycenter.sessions import core, marks
+        pad = "x" * 2000
+        recs = [(NOW - 900, "session_meta", {"id": "t2", "cwd": "/w/repo"}), (NOW - 890, *msg("user", "first words"))]
+        recs += [(NOW - 880 + i * 0.1, *msg("assistant", f"early {i} {pad}")) for i in range(40)]  # past the head
+        recs += [(NOW - 800, *msg("assistant", "a quote of mycenter-marks/1 by the agent itself"))]  # the agent's is none
+        recs += [(NOW - 700, "response_item", {"type": "message", "role": "developer", "content": [{"type": "input_text", "text": marks.INSTRUCTION}]})]
+        recs += [(NOW - 600 + i * 0.1, *msg("assistant", f"middle {i} {pad}")) for i in range(700)]  # the tail starts here
+        recs += [(NOW - 20, *msg("user", "publish them")),
+                 (NOW - 10, *msg("assistant", "Log in again.\n\n👉 When gh auth status shows a login, say done."))]
+        p = self.write("t2", recs)
+        with open(p, "rb") as f:
+            at = f.read().find(marks.TOKEN.encode() + b"): end")
+        self.assertTrue(codexlog.HEAD < at < os.path.getsize(p) - codexlog.TAIL, "the instruction is in the middle")
+        e = codexlog.Log().update("t2", p)
+        self.assertEqual(core.classify({"status": "idle", "entry": e.to_dict()}),
+                         ("me", {"code": "question", "arg": "When gh auth status shows a login, say done."}))
+        self.assertFalse(codexlog.instructed_before(p, at - 200), "the agent's own words are no instruction")
+
 
 class Status(Base):
     def test_from_the_history_and_from_the_daemon(self):

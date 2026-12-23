@@ -152,8 +152,8 @@ class Entry:
         self.turns = turns
 
     def to_dict(self):
-        """What the board passes on: the shadow of the turn's mark stays in the index (#403)."""
-        return {f: getattr(self, f) for f in self.FIELDS if f != "marks"}
+        """What the board passes on: the tracker stays in the index (#403); the turn's mark goes on as turn_mark."""
+        return {**{f: getattr(self, f) for f in self.FIELDS if f != "marks"}, "turn_mark": turn_mark(self.marks)}
 
     def to_index(self):
         return {f: getattr(self, f) for f in self.FIELDS}
@@ -551,6 +551,13 @@ def live_sessions(index):
     return out
 
 
+def turn_mark(st):
+    """TURN-18 (#395 step 4): the current turn's mark as the board decides by it, {mark, words, since}; None with no
+    candidate or no mark (an uninstructed session, an unmarked answer: TURN-6 reads the text)."""
+    r = marks.result(st) if st else None
+    return {"mark": r["mark"], "words": r["words"], "since": r["since"]} if r and r["mark"] else None
+
+
 def classify(s):
     """State for the board: (lane, label), label = {code, arg?}; the page words it."""
     e, st = s["entry"], s.get("status")
@@ -568,6 +575,9 @@ def classify(s):
         return "me", {"code": "status", "arg": st}  # unknown registry status (e.g. a prompt on screen): surface it
     if e.get("pending_tool"):
         return "me", {"code": "permission", "arg": e["pending_tool"]}
+    tm = e.get("turn_mark")  # TURN-18: the session's own mark decides; 👉 is my turn, 💡 ✅ ⏳ are not
+    if tm and tm.get("mark"):
+        return ("me", {"code": "question", "arg": tm.get("words")}) if tm["mark"] == "👉" else ("done", {"code": "ready"})
     txt = re.sub(r"[\s*_`)\]]+$", "", e.get("last_text") or "")
     if txt.endswith("?"):
         return "me", {"code": "question"}

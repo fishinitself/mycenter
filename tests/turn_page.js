@@ -29,7 +29,7 @@ const input = JSON.parse(fs.readFileSync(0, "utf8"));
 const out = input.map(({s0, prs, recap}) => {
   const {sessionTurn, waitAsk, labelText} = make(new Map(recap ? [[s0.entry.id, recap]] : []));
   const r = sessionTurn(s0, prs, [], []), s = {...s0, ...r}, obj = /_waits$/.test((r.label || {}).code || "");
-  return {lane: r.lane, code: (r.label || {}).code || null, snoozed: !!(r.label || {}).snoozed, sig: r.via ? r.via.sig : null,
+  return {lane: r.lane, code: (r.label || {}).code || null, mark: !!(r.label || {}).arg && (r.label || {}).code === "question", snoozed: !!(r.label || {}).snoozed, sig: r.via ? r.via.sig : null,
     since: s.status_since,  // the age Your turn shows: the session the page made, not the input's
     text: r.lane !== "me" ? null : obj ? labelText(r.label) : waitAsk(s)};
 });

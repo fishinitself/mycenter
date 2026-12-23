@@ -28,6 +28,15 @@ class Classify(unittest.TestCase):
     def test_done(self):
         self.assertEqual(self.lane("idle", last_text="Done."), ("done", {"code": "ready"}))
 
+    def test_the_mark_decides(self):  # TURN-18 (#395 step 4): the session's own mark, not the text's end
+        ask = {"mark": "👉", "words": "Run the login and say done", "since": "2026-12-23T12:29:06Z"}
+        self.assertEqual(self.lane("idle", last_text="Run gh auth login.\n\n👉 Run the login and say done", turn_mark=ask),
+                         ("me", {"code": "question", "arg": "Run the login and say done"}))
+        for m in ("✅", "💡", "⏳"):
+            self.assertEqual(self.lane("idle", last_text=m + " Want CI too?", turn_mark={"mark": m, "words": "Want CI too?"}), ("done", {"code": "ready"}))
+        self.assertEqual(self.lane("idle", last_text="Shall I push it?", turn_mark=None), ("me", {"code": "question"}))  # no mark: TURN-6
+        self.assertEqual(self.lane("waiting", "permission prompt", turn_mark={"mark": "✅", "words": "Done"})[1]["code"], "permission")  # runtime first
+
 
 class Queue(unittest.TestCase):
     def setUp(self):
