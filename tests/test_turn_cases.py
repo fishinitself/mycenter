@@ -237,7 +237,9 @@ class Turn(unittest.TestCase):
 
     def page_input(self, s0, st, rc):
         seen = set((st["user"] or {}).get("seen") or [])  # the page's own filter (ownersIndex): what is seen is not passed
-        prs = [{**p, "updated": self.now + p["updated"]} for p in prs_of(st) if f"{p['key']}@{rel(p['updated'])}" not in seen]
+        later = (st["user"] or {}).get("later") or {}  # #457: and one put off by its own Later, as the Radar lists it
+        off = lambda p: p["key"] in later and later[p["key"]]["revision"] == p["updated"] and later[p["key"]]["until"] > 0
+        prs = [{**p, "updated": self.now + p["updated"]} for p in prs_of(st) if f"{p['key']}@{rel(p['updated'])}" not in seen and not off(p)]
         return {"s0": s0, "prs": prs, "recap": {**rc, "at": self.now + rc["at"]} if rc else None}
 
     def decision(self, out, rc):
@@ -270,7 +272,8 @@ class Turn(unittest.TestCase):
                 lane, label = "done", {**label, "snoozed": True}
             self.assertEqual({"lane": lane, "code": label["code"], **({"snoozed": True} if label.get("snoozed") else {})}, exp["server"], sid)
             s0 = {"lane": lane, "label": label, "status_since": self.now + st["status_since"],
-                  "entry": {"id": sid, "last_text": e.get("last_text"), "last_text_ts": e.get("last_text_ts"), "turn_mark": e.get("turn_mark")}}
+                  "entry": {"id": sid, "last_text": e.get("last_text"), "last_text_ts": e.get("last_text_ts"), "turn_mark": e.get("turn_mark")},
+                  "snooze": views.live_snooze(sz, e, self.now)}  # M-9: the page gets the session's snooze, as views.state gives it
             for v in ("as-is",) + VARIANTS:
                 rc = st["recap"] if v == "as-is" else variant(v, st)
                 runs.append((sid, st, exp, v, s0, rc, self.radar_of(sid, st, rc, e.get("turn_mark"))))

@@ -23,6 +23,7 @@ _pending: dict = {}  # sid -> {"sig", "path", "first"}
 _state = {"loaded": False, "error": "", "version": 0}
 _live_sig: dict = {}  # sid -> what its recap would be of now (REC-7: is its recap fresh)
 _marks: dict = {}  # TURN-18 (#455): each live session's current turn mark, as the reader gives it
+_busy: dict = {}  # REC-7a (#457): whether the live session works now
 _wake = threading.Event()
 
 
@@ -86,7 +87,8 @@ def note(live, index):
             e = s["entry"]
             sid, sig = e.get("id"), sig_of(e)
             if sid:  # TURN-18 (#455): the session's own mark is what it says it waits for; the recap only words it
-                _marks[sid] = e.get("turn_mark")
+                _marks[sid] = None if busy else e.get("turn_mark")
+                _busy[sid] = busy
             if sid and _live_sig.get(sid) != sig:
                 _live_sig[sid] = sig
                 _state["version"] += 1
@@ -266,10 +268,10 @@ def _says(sid):
     if sid not in _live_sig:
         return None
     c, tm = _cache.get(sid), _marks.get(sid)
+    if _busy.get(sid):  # REC-7a: it works: whatever comes, it takes in
+        return "work", float("inf"), c
     if tm and tm.get("mark") in MARK_WAITS:
         return MARK_WAITS[tm["mark"]], epoch(tm.get("since")) or 0, c
-    if c and c.get("waits") in ("user", "other", "none"):
-        return c["waits"], c.get("at") or 0, c
     return None
 
 
@@ -287,7 +289,9 @@ def waiting(sid):
     """REC-6a: whom the live session waits for when it waits for someone else: {"on": "person" | "build" | "", "who"}."""
     with _lock:
         w = _says(sid)
-        if not w or w[0] != "other":
+        if not w or w[0] not in ("other", "work"):  # working, its recap's whom is ready for when it stops (REC-7a)
+            return None
+        if w[0] == "work" and not (w[2] and w[2].get("waits") == "other"):
             return None
         c = w[2] if w[2] and w[2].get("waits") == "other" else {}  # whom: the recap's words, when it says so too
         return {"on": c.get("on") or "", "who": c.get("who") or ""}

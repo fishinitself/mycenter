@@ -5,6 +5,7 @@ config, the sessions' recaps) under one root; bin/demo starts the stand-in proce
 on them. Times in the scenario are relative to now ("-2h30m"), so the world always looks fresh."""
 import json, os, re, subprocess, sys, time
 
+from mycenter.sessions import marks
 from mycenter.settings import config
 
 UNITS = {"d": 86400, "h": 3600, "m": 60, "s": 1}
@@ -34,7 +35,9 @@ def _tool_input(name, arg):
 def transcript(s, cwd, now, mock=""):
     """The records of a session's transcript, as Claude Code writes them, and (its last text's time, its last prompt)."""
     sid, base = s["id"], {"sessionId": s["id"], "cwd": cwd, "gitBranch": s.get("branch") or "main", "version": "2.1.334"}
-    recs = [{"type": "custom-title", "customTitle": s["name"], "sessionId": sid}]
+    recs = [{"type": "custom-title", "customTitle": s["name"], "sessionId": sid},  # TURN-12 (#457): told to mark its answers
+            {"type": "attachment", "sessionId": sid, "attachment": {"hookEvent": "SessionStart", "type": "hook_additional_context",
+                                                                     "content": [marks.INSTRUCTION]}}]
     if s.get("color"):
         recs.append({"type": "agent-color", "agentColor": s["color"], "sessionId": sid})
     n, last_text_ts, last_prompt = 0, None, None

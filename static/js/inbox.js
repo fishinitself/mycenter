@@ -210,9 +210,12 @@ const mailOwner = m => m.card_of || null;
 // sessionPrs, sessionMails, sessionWaits make for one session)
 function ownersIndex() {
   const add = (m, k, v) => { if (k) (m.get(k) || m.set(k, []).get(k)).push(v); }, prs = new Map(), mails = new Map(), waits = new Map();
-  if (PRS) for (const p of [...PRS.mine, ...PRS.reviews]) if (!seenNow(p, prD(p).did)) add(prs, liveOwner(p), p);
-  if (MAIL) for (const m of MAIL.items) if (!seenNow(m, mD(m).did)) add(mails, mailOwner(m), m);
-  for (const [name, f] of feedsOn()) for (const it of f.items) if (!seenNow(it, "f:" + name + ":" + it.id)) add(waits, feedOwner(it), [name, it]);
+  // TURN-5, TURN-9 (#457): an object put off with its own Later (the Radar's list: until its time or a new revision)
+  // does not make its session wait, as one Seen does not
+  const later = new Set(((LAST && LAST.radar && LAST.radar.later) || []).map(e => e.ref)), off = (o, did) => seenNow(o, did) || later.has(did);
+  if (PRS) for (const p of [...PRS.mine, ...PRS.reviews]) if (!off(p, prD(p).did)) add(prs, liveOwner(p), p);
+  if (MAIL) for (const m of MAIL.items) if (!off(m, mD(m).did)) add(mails, mailOwner(m), m);
+  for (const [name, f] of feedsOn()) for (const it of f.items) if (!off(it, "f:" + name + ":" + it.id)) add(waits, feedOwner(it), [name, it]);
   return {prs, mails, waits};
 }
 function sessionMails(sid) { return MAIL ? MAIL.items.filter(m => mailOwner(m) === sid && !seenNow(m, mD(m).did)) : []; }

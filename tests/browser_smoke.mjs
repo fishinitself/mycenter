@@ -874,15 +874,16 @@ try {
     const out = [card("done", "big"), card("done", "small"), card("me", "big"), card("me", "small"), card("done", "big", "r2")].join();
     RECAPS = r0; return out; })()`, "recap on cards");
   if (rcard !== "3w,3w,3w,3w,0w") errors.push("recap on cards (REC-5, CARD-34): " + rcard);  // small too: the feed keeps Claude's last words
-  // REC-6: a fresh recap that says the session waits for someone else keeps a PR that waits for me from making the card
-  // wait; one that waits for me, an old one, or none: the PR does (M-8)
+  // REC-6, TURN-18 (#457): the session's mark after the PR's news (⏳ ✅ 💡) keeps a PR that waits for me from making
+  // the card wait; one before the news, no mark, or a recap alone: the PR does (M-8)
   const rwait = await ev(`(() => {
-    const r0 = RECAPS, now = Date.now() / 1000, pr = [{needs_me: true, reasons: [{code: "threads", n: 2}], repo: "r", id: 1}];
-    const s0 = {lane: "done", label: {code: "ready"}, entry: {id: "w1", last_text_ts: new Date((now - 120) * 1000).toISOString()}};
-    const lane = rc => { RECAPS = new Map(rc ? [["w1", {sid: "w1", at: now - 60, ...rc}]] : []); return sessionTurn(s0, pr, [], []).lane; };
-    const out = [lane({waits: "other"}), lane({waits: "none"}), lane({waits: "user"}), lane({waits: "other", at: now - 600}), lane(null)].join();
-    RECAPS = r0; return out; })()`, "recap waits");
-  if (rwait !== "done,done,me,me,me") errors.push("recap waits (REC-6): " + rwait);
+    const r0 = RECAPS, now = Date.now() / 1000, pr = [{needs_me: true, reasons: [{code: "threads", n: 2}], repo: "r", id: 1, updated: now - 120}];
+    const lane = (mark, at, rc) => { RECAPS = new Map(rc ? [["w1", {sid: "w1", at: now - 60, ...rc}]] : []);
+      const s0 = {lane: "done", label: {code: "ready"}, entry: {id: "w1", turn_mark: mark ? {mark, words: "x", since: new Date(at * 1000).toISOString()} : null}};
+      return sessionTurn(s0, pr, [], []).lane; };
+    const out = [lane("⏳", now - 60), lane("✅", now - 60), lane("💡", now - 60), lane("⏳", now - 600), lane(null, 0, {waits: "other"}), lane(null, 0)].join();
+    RECAPS = r0; return out; })()`, "mark waits");
+  if (rwait !== "done,done,done,me,me,me") errors.push("mark waits (REC-6, #457): " + rwait);
   // CARD-14: drawing the cards again takes out only the cards that changed (one taken out under a press loses the click)
   const kept = await ev(`(() => {
     const box = document.createElement("div"), mk = n => el("div", {class: "card", text: n}); document.body.append(box);
@@ -1635,14 +1636,12 @@ try {
     ["mc.updSeen", "mc.updOutSeen"].forEach((k, i) => ls[i] === null ? localStorage.removeItem(k) : localStorage.setItem(k, ls[i]));
     updBanner(null); return out.join(); })()`, "updates");
   if (upd !== "true,true,true,true,true,true,true") errors.push("updates (CFG-15, CFG-18): " + upd);
-  // REC-6: a fresh recap that waits for someone else holds the card off "waits for me" only for what had no news after it
+  // REC-6 (#457): the session's ⏳ holds the card off "waits for me" only for what had no news after it
   const rc6 = await ev(`(() => {
-    const s0 = {entry: {id: "r6", last_text_ts: "2026-12-07T10:00:00Z"}, lane: "done", label: {code: "ready"}};
-    RECAPS.set("r6", {sid: "r6", waits: "other", at: Date.parse("2026-12-07T10:05:00Z") / 1000});
+    const s0 = {entry: {id: "r6", turn_mark: {mark: "⏳", words: "CI", since: "2026-12-07T10:05:00Z"}}, lane: "done", label: {code: "ready"}};
     const pr = at => [{needs_me: true, updated: Date.parse(at) / 1000, repo: "r", id: 8, key: "k", reasons: []}];
-    const out = [sessionTurn(s0, pr("2026-12-07T10:01:00Z"), [], []).lane, sessionTurn(s0, pr("2026-12-07T10:20:00Z"), [], []).lane];
-    RECAPS.delete("r6"); return out.join(); })()`, "news after the recap");
-  if (rc6 !== "done,me") errors.push("news after the recap (REC-6): " + rc6);
+    return [sessionTurn(s0, pr("2026-12-07T10:01:00Z"), [], []).lane, sessionTurn(s0, pr("2026-12-07T10:20:00Z"), [], []).lane].join(); })()`, "news after the mark");
+  if (rc6 !== "done,me") errors.push("news after the mark (REC-6, #457): " + rc6);
   // RAD-11g, W-1b: a row no session works on opens the menu (no new session on a click); a row of the same person as a
   // row a live session works on offers that session first, as a guess; under the pointer the row says where it goes
   const guess = await ev(`(() => {

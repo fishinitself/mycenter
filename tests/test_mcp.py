@@ -745,7 +745,9 @@ class Radar(unittest.TestCase):  # RAD-14, MCP-7: the top is decided once; the t
         cache = {"s-p": {"sig": "1", "waits": "other", "on": "person", "who": "Maya", "at": now - 60},
                  "s-b": {"sig": "1", "waits": "other", "on": "build", "who": "CI", "at": now - 60},
                  "s-n": {"sig": "1", "waits": "none", "at": now - 60}}
-        with mock.patch.dict(recaps._cache, cache), mock.patch.dict(recaps._live_sig, {k: "1" for k in cache}):
+        at = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(now - 60))  # #457: the marks say whom; the recaps word it
+        marks = {"s-p": {"mark": "⏳", "since": at}, "s-b": {"mark": "⏳", "since": at}, "s-n": {"mark": "✅", "since": at}}
+        with mock.patch.dict(recaps._cache, cache), mock.patch.dict(recaps._live_sig, {k: "1" for k in cache}), mock.patch.dict(recaps._marks, marks):
             r = self.r.refs(self.r.top(f(pr("p", "s-p"), pr("b", "s-b"), pr("n", "s-n")), {}, {}, {}, {}, now, {}, in_work=self.r.work_of(recaps, {}, now)))
         self.assertEqual({x["ref"]: x.get("wait") for x in r["work"]},
                          {"pr:p": {"on": "person", "who": "Maya"}, "pr:b": {"on": "build", "who": "CI"}, "pr:n": None})
@@ -762,15 +764,18 @@ class Radar(unittest.TestCase):  # RAD-14, MCP-7: the top is decided once; the t
                                              "needs_me": True, "card_of": "s-other", "sig": "x"}]}
         r = self.r.top({}, mail, {}, {}, {}, now, {}, in_work=lambda sid, at=None: True)
         self.assertEqual(([e["ref"] for e in r["top"]], r["work"]), (["m:m1"], []))  # a mail to me stays on the top
-        # news after the recap (the recap at now - 7200, the pull request's news at now - 3600): back on the top
+        # news after the mark (the mark at now - 7200, the pull request's news at now - 3600): back on the top (#457)
         from mycenter.board import recaps
-        with mock.patch.dict(recaps._cache, {"s-other": {"sig": "1", "waits": "other", "at": now - 7200}}), mock.patch.dict(recaps._live_sig, {"s-other": "1"}):
+        iso = lambda t: time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(t))
+        mk = {"s-other": {"mark": "⏳", "since": iso(now - 7200)}}
+        with mock.patch.dict(recaps._cache, {"s-other": {"sig": "1", "waits": "other", "at": now - 60}}), mock.patch.dict(recaps._live_sig, {"s-other": "1"}), \
+                mock.patch.dict(recaps._marks, mk):
             r = self.r.top(f(pr("b", "s-other")), {}, {}, {}, {}, now, {}, in_work=recaps.in_work)
-            self.assertEqual(([e["ref"] for e in r["top"]], r["work"]), (["pr:b"], []))
-            recaps._cache["s-other"]["at"] = now - 60  # a recap after the news: in work
+            self.assertEqual(([e["ref"] for e in r["top"]], r["work"]), (["pr:b"], []))  # a recap after the news decides nothing
+            recaps._marks["s-other"] = {"mark": "⏳", "since": iso(now - 60)}  # a mark after the news: in work
             r = self.r.top(f(pr("b", "s-other")), {}, {}, {}, {}, now, {}, in_work=recaps.in_work)
             self.assertEqual([e["ref"] for e in r["work"]], ["pr:b"])
-            recaps._cache["s-other"]["waits"] = "user"  # #133: the session asks me: in work too, the session in Your turn says so
+            recaps._marks["s-other"] = {"mark": "👉", "since": iso(now - 60)}  # #133: the session asks me: in work too, the session in Your turn says so
             r = self.r.top(f(pr("b", "s-other")), {}, {}, {}, {}, now, {}, in_work=recaps.in_work)
             self.assertEqual(([e["ref"] for e in r["top"]], [e["ref"] for e in r["work"]]), ([], ["pr:b"]))
             # #87 (REC-7, M-9): that session snoozed is out of Your turn: its pull request stays on the top, apart from it
@@ -782,15 +787,15 @@ class Radar(unittest.TestCase):  # RAD-14, MCP-7: the top is decided once; the t
                 self.assertEqual([k for k in ("top", "work") if r[k]], [where], sz)
             w = self.r.work_of(recaps, {"s-other": {"until": now + 3600, "set_iso": iso(now - 30)}}, now)  # #87: says why it is on the top
             self.assertEqual(self.r.refs(self.r.top(f(pr("b", "s-other")), {}, {}, {}, {}, now, {}, in_work=w))["top"][0]["back"], "snooze")
-            recaps._cache["s-other"]["at"] = now - 7200  # news after the recap
+            recaps._marks["s-other"] = {"mark": "⏳", "since": iso(now - 7200)}  # news after the mark (#457)
             self.assertEqual(self.r.refs(self.r.top(f(pr("b", "s-other")), {}, {}, {}, {}, now, {}, in_work=self.r.work_of(recaps, {}, now)))["top"][0]["back"], "news")
-            recaps._cache["s-other"]["at"] = now - 60
-            recaps._cache["s-other"]["waits"] = "other"  # it waits for someone else: snoozed or not, in work
+            recaps._marks["s-other"] = {"mark": "⏳", "since": iso(now - 60)}  # it waits for someone else: snoozed or not, in work
             r = self.r.top(f(pr("b", "s-other")), {}, {}, {}, {}, now, {}, in_work=self.r.work_of(recaps, {"s-other": {"until": now + 3600, "set_iso": iso(now - 30)}}, now))
             self.assertEqual([e["ref"] for e in r["work"]], ["pr:b"])
         # #146: what the session did itself (its commits, a build they passed, my own approval) is no news for it
         ev = lambda code, ago, **k: {"code": code, "ts": now - ago, **k}
-        with mock.patch.dict(recaps._cache, {"s-other": {"sig": "1", "waits": "other", "at": now - 600}}), mock.patch.dict(recaps._live_sig, {"s-other": "2"}):
+        with mock.patch.dict(recaps._cache, {"s-other": {"sig": "1", "waits": "other", "at": now - 600}}), mock.patch.dict(recaps._live_sig, {"s-other": "2"}), \
+                mock.patch.dict(recaps._marks, {"s-other": {"mark": "⏳", "since": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(now - 600))}}):
             for evs, where in (([ev("ev_commits", 60), ev("ev_ci_success", 30), ev("ev_category", 20), ev("ev_approved", 10, mine=True)], "work"),
                                ([ev("ev_comments", 1200), ev("ev_commits", 60)], "work"), ([ev("ev_ci_failed", 30)], "top"),
                                ([ev("ev_comments", 30)], "top"), ([ev("ev_changes", 30)], "top"), ([], "work")):

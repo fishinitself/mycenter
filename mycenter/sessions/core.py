@@ -551,6 +551,19 @@ def live_sessions(index):
     return out
 
 
+def asks(text):
+    """TURN-6 (#457): the end of a message asks something: a question mark ends a sentence in its last paragraph
+    (followed by a space or the end, not in a URL or a word): the plain, the full-width, the Arabic and the Greek one
+    (U+037E, or ";" at the end after Greek text). Exact output (TURN-16) asks nothing. One rule for every reader."""
+    if not text or not text.strip() or marks.is_exact(text):
+        return False
+    paras = [p for p in re.split(r"\n\s*\n", text.replace("\r", "")) if p.strip()]
+    last = re.sub(r"[\s*_`)\]\"'»]+$", "", paras[-1])
+    if re.search(r"[?\uff1f\u061f\u037e](?=\s|$)", re.sub(r"https?://\S+", " ", last)):
+        return True
+    return last.endswith(";") and bool(re.search(r"[\u0370-\u03ff\u1f00-\u1fff]", last[-80:]))
+
+
 def turn_mark(st):
     """TURN-18 (#395 step 4): the current turn's mark as the board decides by it, {mark, words, since}; None with no
     candidate or no mark (an uninstructed session, an unmarked answer: TURN-6 reads the text)."""
@@ -578,7 +591,6 @@ def classify(s):
     tm = e.get("turn_mark")  # TURN-18: the session's own mark decides; 👉 is my turn, 💡 ✅ ⏳ are not
     if tm and tm.get("mark"):
         return ("me", {"code": "question", "arg": tm.get("words")}) if tm["mark"] == "👉" else ("done", {"code": "ready"})
-    txt = re.sub(r"[\s*_`)\]]+$", "", e.get("last_text") or "")
-    if txt.endswith("?"):
+    if asks(e.get("last_text")):  # TURN-6: no mark, the end of the answer
         return "me", {"code": "question"}
     return "done", {"code": "ready"}

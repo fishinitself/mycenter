@@ -795,36 +795,26 @@ function modelBanner(w) {  // SEC-15: the model can't be asked now (the limit, n
 }
 // M-8: a session waits for me when its own turn is mine, or when an object in its card waits for me (the server's
 // needs_me): a pull request, a list's item or a mail; the label names the object
-// #394, #397: the end of a session's message asks something: a question mark at a sentence's end (followed by a space
-// or the end; not inside a URL or a word), also the full-width and the Arabic one; the Greek one as U+037E, or as ";"
-// at the very end after Greek text. Trailing markdown is trimmed first
-function endsAsking(text) {
-  const t = String(text || "").replace(/[\s*_`)\]"'»]+$/, "").slice(-400);
-  return /[?\uff1f\u061f\u037e](?=\s|$)/u.test(t + " ") || (/;$/.test(t) && /\p{Script=Greek}/u.test(t.slice(-80)));
-}
 function sessionTurn(s0, prs, mails, waits) {
   if (s0.lane !== "done") return {lane: s0.lane, label: s0.label};
-  // REC-6: its recap, fresh (no newer words of the session), says it waits for someone else or nothing: an object of
-  // its card that waits for me does not make the card wait (the object keeps its own mark, and the Radar its row)
-  // ... but only for what had no news after the recap: news it came after, the session has not taken in
-  const rc = typeof RECAPS === "undefined" ? null : RECAPS.get((s0.entry || {}).id);
-  // TURN-18 (#455): the session's own mark says it first: ⏳ ✅ 💡 hold its objects from its time, as a recap did
-  const tm = (s0.entry || {}).turn_mark, mark = tm && tm.mark && tm.mark !== "👉";
-  const held = mark || (!tm && rc && rc.waits && rc.waits !== "user" && rc.at >= tsSec((s0.entry || {}).last_text_ts) - 1);
-  const heldAt = mark ? tsSec(tm.since) : rc && rc.at;
-  const news = at => !held || at() > heldAt;  // at: the object's news time, asked only when a recap holds
-  // REC-7, #366: its fresh recap says it waits for my answer: the card waits with its question, not with an object;
-  // only when the end of its last message asks something (#394: a recap may take the work in the tasks it made for one)
-  // TURN-18 (#395 step 4): the session's own mark decides its turn; a recap does not overrule it
-  if (rc && !(s0.entry || {}).turn_mark && rc.waits === "user" && rc.next && rc.at >= tsSec((s0.entry || {}).last_text_ts) - 1 && endsAsking((s0.entry || {}).last_text))
-    return {lane: "me", label: {code: "asks", arg: rc.next}};
+  // TURN-8, TURN-18 (#457): a recap decides nothing, it only words (REC-6a, waitAsk): the session's own mark holds its
+  // card's objects (⏳ ✅ 💡, #455) until they have news after it; with no mark, an object that waits for me makes the
+  // session wait
+  const tm = (s0.entry || {}).turn_mark, held = !!(tm && tm.mark && tm.mark !== "👉"), heldAt = held ? tsSec(tm.since) : 0;
+  const news = at => !held || at() > heldAt;  // at: the object's news time, asked only when a mark holds
   const pr = prs.find(p => p.needs_me && news(() => p.updated || 0)), it = waits.map(w => w[1]).find(x => x.needs_me && news(() => tsSec(x.when))),
     m = mails.find(x => x.needs_me && news(() => tsSec(x.received)));
   // via: what it waits for, so Your turn can hand it over (PANE-3); the sig says which state of it
-  if (pr) return {lane: "me", label: {code: "pr_waits", arg: prShort(pr)}, via: {sig: "pr:" + pr.key + ":" + pr.updated, ask: sid => prAsk(pr, undefined, sid)}};
+  // TURN-1 (#457): since when it waits is the reason's time, the object's news, not the session's quiet
+  // M-9 (#457): a snoozed session is out of my turn with its objects too; they keep their place on the Radar
+  if ((pr || it || m) && s0.snooze) {
+    const o = pr ? {code: "pr_waits", arg: prShort(pr), sig: "pr:" + pr.key + ":" + pr.updated} : null;
+    return {lane: "done", label: {...(o ? {code: o.code, arg: o.arg} : s0.label), snoozed: true}, via: o ? {sig: o.sig, ask: sid => prAsk(pr, undefined, sid)} : undefined};
+  }
+  if (pr) return {lane: "me", label: {code: "pr_waits", arg: prShort(pr)}, status_since: pr.updated || s0.status_since, via: {sig: "pr:" + pr.key + ":" + pr.updated, ask: sid => prAsk(pr, undefined, sid)}};
   if (it) { const name = waits.find(w => w[1] === it)[0];
-    return {lane: "me", label: {code: "q_waits", arg: (it.key ? it.key + " · " : "") + (it.who || it.title || "")}, via: {sig: "f:" + name + ":" + it.id + ":" + (it.sig || ""), ask: sid => feedAsk(name, it, sid)}}; }
-  if (m) return {lane: "me", label: {code: "mail_waits", arg: m.subject || ""}, via: {sig: "m:" + m.id, ask: sid => mailAsk(m, sid)}};
+    return {lane: "me", label: {code: "q_waits", arg: (it.key ? it.key + " · " : "") + (it.who || it.title || "")}, status_since: tsSec(it.when) || s0.status_since, via: {sig: "f:" + name + ":" + it.id + ":" + (it.sig || ""), ask: sid => feedAsk(name, it, sid)}}; }
+  if (m) return {lane: "me", label: {code: "mail_waits", arg: m.subject || ""}, status_since: tsSec(m.received) || s0.status_since, via: {sig: "m:" + m.id, ask: sid => mailAsk(m, sid)}};
   return {lane: s0.lane, label: s0.label};
 }
 // RAD-18: what I have done leaves the Radar and Your turn soon. The page reads a source again as soon as the board has

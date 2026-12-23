@@ -82,13 +82,12 @@ while it works, **nobody** when it is done.
 M-8. A session's turn is mine when its own turn is mine or the turn of an object it works on is mine; its reasons are
      both, the object's named with the object ("PR #560: unanswered threads: 1 (alice)"; one that waits only to be
      merged says so: "#304: Ready to merge (Approved: Philip)", never an empty reason, #363; a merge check on failed
-     builds is a failed build, #366). A session whose fresh recap says it waits for my answer waits with its
-     question ("Asks you: <question>"), not with an object of its card (REC-7, #366), when the end of its last message
-     asks something (a question mark at a sentence's end, not in a URL; the Greek one too): a recap alone does not
-     put a finished session in my turn (#394, #397). An object's turn does not
-     make the session's mine while its fresh recap says it waits for someone else or nothing (REC-6); the session's
-     own mark says it first where it has one (TURN-18, #455). This is today's
-     behavior; the target is TURN-1..TURN-10 (#395).
+     builds is a failed build, #366). A recap decides nothing (TURN-8, #457): it neither puts a session in my turn nor
+     keeps an object's turn from making it mine. The session's own mark does (TURN-18, #455): ⏳, ✅ or 💡 after an
+     object's last news keeps that object from making it mine (REC-6). Since when it waits is the primary reason's
+     time: an object's news, not the session's quiet (TURN-1). An object Seen, or put off with its own Later, does not
+     make it wait (TURN-5); a snoozed session is out of my turn with its objects too, which keep their Radar place
+     (M-9).
 
 ### Seen, later, and links by hand
 
@@ -1774,21 +1773,20 @@ REC-6. The recap also says whom the session waits for now: me (a question, a dec
        something else (tests, a build, a reviewer, another person, an agent, a release), or nothing (its work is
        done). An offer I may take or leave ("if you want to approve now, say so") is not waiting for me: the session
        waits for whom its work waits for, or nothing (#381). The work in issues the session created, or left for later,
-       is not pending (#394). While the recap is fresh (the session has said nothing since) and says it does not wait for me, an object
-       of its card that waits for me (M-8: a pull request, a list's item, a mail) does not make the card wait for me:
-       the object keeps its own mark, and the Radar its row. An object with news after the recap (a comment, a failed
-       build, a mail) does make it wait for me: the recap was written before the session could know of it. With no recap, or an old one, M-8 stands.
-       The session's own mark says it first (TURN-18, #455): in its current turn ⏳ waits for someone or something
-       else, ✅ and 💡 for nothing, 👉 for me, each from its answer's time, as a recap would from its own; the recap
-       decides only for a session with no mark, and still words whom (REC-6a). A recap written before
+       is not pending (#394). What the recap says words the card and the Radar's tails; it decides nothing (#457). The
+       session's own mark decides (TURN-18, #455): in its current turn ⏳ waits for someone or something else, ✅ and
+       💡 for nothing, 👉 for me, each from its answer's time. While it does not wait for me, an object of its card that
+       waits for me (M-8: a pull request, a list's item, a mail) and had no news after the mark does not make the card
+       wait for me: the object keeps its own mark, and the Radar its row "In work" (REC-7). An object with news after
+       the mark (a comment, a failed build, a mail) does make it wait for me. With no mark, M-8 stands. A recap written before
        it said whom the session waits for is written again once.
 REC-6a. A recap that says the session waits for someone else also says for whom: a person (an author, a reviewer, a
         colleague) or something that runs (a build, tests, CI, a deploy, a release, an agent), and who or what, in at
         most four words, as the conversation names them. Anything else is no word; a recap from before this is written
         again once.
 REC-7. On the Radar, a pull request (mine or one I review) that a live session works on (its card's object) while its
-       mark (TURN-18, #455; with no mark, its fresh recap), written after the pull request's last news, says whom it waits for (someone or something else,
-       nothing, or me), goes to the tail "In work", out of the top: the top keeps what waits for my action and nobody has
+       mark (TURN-18, #455), written after the pull request's last news, says whom it waits for (someone or something
+       else, nothing, or me; a working session is in work, REC-7a; a recap alone decides nothing, #457), goes to the tail "In work", out of the top: the top keeps what waits for my action and nobody has
        taken. When the session waits for me, it is in "Your turn" with the right action (answer it), not the pull
        request again with an action the session took over; but a session I snoozed (M-9) is out of Your turn, so
        its pull request stays on the top: the two are apart (#87). One its session works on that is on the top all
@@ -2124,5 +2122,5 @@ G1–G40, G42 (the security rules, epic #207), G44 (the agent layer: the page by
 | G41 | CI-14 | TeamCity builds, GitHub Actions runs, GitLab CI pipelines, Jenkins builds and pull requests' checks (GitLab merge requests' too) are objects (CI-1..CI-13: `sources/ci`, `rules/builds.py`, the feed `builds`, approving from the row, playing a GitLab manual job, Fix it); GitHub reads only the default branch as shared (no `shared_branches` yet); Bitbucket's requests are recorded on the 8.19 LTS (#188; Bitbucket 10+ refuses Basic authentication: #226); still to do: the cards' chains as builds (CI-14) |
 | G43 | TEAMS-6, TEAMS-7 | Teams: the sign-in, its tokens and Check are done (TEAMS-1..5, #253); the chats and the channels are on the Radar (TEAMS-8..11), with replies confirmed in the system's dialog (TEAMS-6); the Claude account check (TEAMS-7) is SRC-12's rule for Teams, and with an organization set it keeps the whole source off under another account (#409) |
 | G46 | CX-2, CX-22 | Codex's live statuses (its daemon's `active` with waiting for an approval or an answer) are tested only against a stand-in: the contract test runs without a daemon (it never starts one), and nothing records the daemon's answers |
-| G49 | TURN-1, TURN-2, TURN-3, TURN-4, TURN-5, TURN-6, TURN-7, TURN-8, TURN-9, TURN-12, TURN-13, TURN-14, TURN-15, TURN-16, TURN-17 | Your turn is still decided in two places, the page raising the server's lane by objects and recaps; each case today's code fails is in the corpus's `known_gaps` (#399, by field): a recap holds an object back on the card (REC-6) and takes a pull request off the Radar's top (REC-7), so a pull request can be lost from both; the server's and the page's question rules differ; the age is the session's, not the reason's; a snooze is lost when an object comes up; an object's own Later does not reach the card; the row shows a recap's question that is not of this turn, and over a permission; the mark decides since #453 (TURN-18), and the corpus's marked cases pass |
+| G49 | TURN-1, TURN-2, TURN-3, TURN-4, TURN-5, TURN-6, TURN-7, TURN-8, TURN-9, TURN-12, TURN-13, TURN-14, TURN-15, TURN-16, TURN-17 | The page still raises the server's lane by objects; each case today's code fails is in the corpus's `known_gaps` (#399, by field; 21 after #457): the row shows a recap's words that are not of this turn, and over a permission (TURN-7); an aborted turn's question is still asked; a repair's age is its own, not the answer's. Closed: the mark decides (#453, #455); a recap decides nothing, one question rule, the reason's age, a snooze and an object's own Later reach the card (#457) |
 | G48 | AG-6, CX-9 | Codex sessions in Terminal and tmux are tested up to the driver's call (the command line it gets), not in a real terminal; iTerm2 was checked by hand (#379) |
