@@ -109,7 +109,9 @@ def eligible(st, p):
     u = st["user"] or {}
     later = (u.get("later") or {}).get(p["key"])  # put off at a revision: a new one ends it (TURN-5)
     put_off = bool(later) and later["revision"] == p["updated"] and later["until"] > 0
-    return bool(p["needs_me"]) and f"{p['key']}@{rel(p['updated'])}" not in (u.get("seen") or []) and not put_off
+    m = expected_mark(st["events"])  # TURN-18 (#455): held by its session's ⏳ ✅ 💡 after its last news: in "In work"
+    held = bool(m) and m["mark"] in ("⏳", "✅", "💡") and m["since"] >= p["updated"]
+    return bool(p["needs_me"]) and f"{p['key']}@{rel(p['updated'])}" not in (u.get("seen") or []) and not put_off and not held
 
 
 def expected_mark(events):
@@ -211,7 +213,7 @@ class Turn(unittest.TestCase):
         sz = (st["user"] or {}).get("snooze")
         return sz and {"until": self.now + sz["until"], "set_iso": iso(self.now + sz["set"])}
 
-    def radar_of(self, sid, st, rc):
+    def radar_of(self, sid, st, rc, tm=None):
         """Each pull request's place on the real Radar (RAD-7, REC-7) with this recap: top, work, seen, later, others, off."""
         now, prs = self.now, prs_of(st)
         view = {"enabled": True, "mine": [{**p, "card_of": sid, "updated": now + p["updated"],
@@ -223,7 +225,8 @@ class Turn(unittest.TestCase):
                  for k, v in (u.get("later") or {}).items()}
         sz = self.snooze(st)
         cache = {sid: {**rc, "at": now + rc["at"]}} if rc else {}
-        with mock.patch.dict(recaps._cache, cache, clear=True), mock.patch.dict(recaps._live_sig, {sid: "sig"}, clear=True):
+        with mock.patch.dict(recaps._cache, cache, clear=True), mock.patch.dict(recaps._live_sig, {sid: "sig"}, clear=True), \
+                mock.patch.dict(recaps._marks, {sid: tm}, clear=True):  # TURN-18 (#455): its mark, as note() keeps it
             r = radar.top(view, {}, {}, {}, dismissed, now, {}, radar.DAYS, {}, later, radar.work_of(recaps, {sid: sz} if sz else {}, now))
         out = {p["key"]: "off" for p in prs}
         for place in ("top", "work", "seen", "later", "others"):
@@ -270,7 +273,7 @@ class Turn(unittest.TestCase):
                   "entry": {"id": sid, "last_text": e.get("last_text"), "last_text_ts": e.get("last_text_ts"), "turn_mark": e.get("turn_mark")}}
             for v in ("as-is",) + VARIANTS:
                 rc = st["recap"] if v == "as-is" else variant(v, st)
-                runs.append((sid, st, exp, v, s0, rc, self.radar_of(sid, st, rc)))
+                runs.append((sid, st, exp, v, s0, rc, self.radar_of(sid, st, rc, e.get("turn_mark"))))
         if node is None:  # the server and the Radar alone
             pages = [None] * len(runs)
         else:

@@ -408,6 +408,8 @@ function boardIdentity(s, name, agent) {
   return {identity, title};
 }
 
+// TURN-17 (#455): a 💡 is shown, not counted: an idle session that offers a next step says so, with the offer's words
+const offerOf = s => { const tm = (s.entry || {}).turn_mark; return tm && tm.mark === "💡" ? String(tm.words || "").replace(/[*`]/g, "").trim() : ""; };
 // CARD-37: state and detail follow the current turn independently of the identity.
 function boardRow(s, name, agent, color, isFront, t0) {
   const label = s.label || {}, {identity, title} = boardIdentity(s, name, agent);
@@ -418,7 +420,7 @@ function boardRow(s, name, agent, color, isFront, t0) {
   const separator = /^[A-Z][A-Z0-9]*-\d+$/.test(title) ? /^[\s:—–]+/ : /^\s*[:—–]\s*|^\s+-\s+/;
   const goal = prefix.toLowerCase() === title.toLowerCase() && separator.test(tail) ? tail.replace(separator, "") || raw : raw;
   const state = s.via ? t("act_question") : label.snoozed ? t("snoozed") : s.lane === "busy" ? t("act_" + (s.activity || "busy")) :
-    s.lane === "done" ? t("act_done") : ["question", "permission"].includes(label.code) ? t("act_" + label.code) : labelText(label);
+    s.lane === "done" ? t(offerOf(s) ? "act_offer" : "act_done") : ["question", "permission"].includes(label.code) ? t("act_" + label.code) : labelText(label);
   // A linked object may have changed an idle session into a wait on the page.
   const detail = s.via ? label.arg : s.focus_detail;
   const key = text => text.toLowerCase().replace(/[:.]+(?=\s|$)/g, "").trim();
@@ -428,7 +430,8 @@ function boardRow(s, name, agent, color, isFront, t0) {
   const row = el("div", {class: "board-row"}, togMark(s.entry.id, false), identity,
     el("strong", {class: "board-goal", text: heading, title: heading || raw}),
     progress && !same ? el("span", {class: "board-detail", text: progress, title: progress}) : null,
-    el("span", {class: "board-status", text: (s.lane === "me" ? "● " : "") + state, title: state}),
+    el("span", {class: "board-status" + (s.lane === "done" && offerOf(s) ? " offer" : ""), text: (s.lane === "me" ? "● " : "") + state,
+      title: s.lane === "done" && offerOf(s) ? "💡 " + offerOf(s) : state}),
     t0 > 0 ? since(t0) : null);
   return sessCard(s, [row], color, isFront, "v-board");
 }

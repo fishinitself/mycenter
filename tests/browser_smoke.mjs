@@ -1021,6 +1021,10 @@ try {
       const reply = detail("Tests failed <b>again</b>");
       ok.push(reply.querySelector(".board-detail").textContent === "Tests failed <b>again</b>", !reply.querySelector("b"),
         !detail(session.focus).querySelector(".board-detail"), reply.querySelector(".board-identity").textContent.includes("Session A"));
+      // TURN-17 (#455): a 💡 is shown, not counted: an idle row says Offers, the offer's words on hover
+      const offer = liveCard({...session, lane: "done", label: {code: "ready"}, entry: {...session.entry, turn_mark: {mark: "💡", words: "Want **CI** too?", since: ""}}});
+      const os = offer.querySelector(".board-status"), idle = detail("").querySelector(".board-status");
+      ok.push(os.textContent === t("act_offer"), os.title === "💡 Want CI too?", os.classList.contains("offer"), idle.textContent === t("act_done"));
       const cfg = CFG, front = FRONT;
       try {
         CFG = {...cfg, key_routes:{ABC:"https://issues.example.org"}};

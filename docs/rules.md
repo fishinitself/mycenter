@@ -86,7 +86,8 @@ M-8. A session's turn is mine when its own turn is mine or the turn of an object
      question ("Asks you: <question>"), not with an object of its card (REC-7, #366), when the end of its last message
      asks something (a question mark at a sentence's end, not in a URL; the Greek one too): a recap alone does not
      put a finished session in my turn (#394, #397). An object's turn does not
-     make the session's mine while its fresh recap says it waits for someone else or nothing (REC-6). This is today's
+     make the session's mine while its fresh recap says it waits for someone else or nothing (REC-6); the session's
+     own mark says it first where it has one (TURN-18, #455). This is today's
      behavior; the target is TURN-1..TURN-10 (#395).
 
 ### Seen, later, and links by hand
@@ -141,8 +142,9 @@ TURN-8. **Recap independence.** With the session's facts, the objects, my action
 TURN-9. **Reachability.** Every object that waits for my action is in Your turn (as a session's action) or on the
         Radar's top, its tail "Waiting long" included. An object waits for my action when it needs me and its kind is
         on the Radar (RAD-13), it is not Seen at its revision (M-9), not put off by its own Later (RAD-7, TURN-5), not
-        a review others are on or asked of a team ("Others review", RAD-2: not mine to take), and not handed at its
-        revision to a session that declared taking it over (TURN-3). A snooze takes a session out of Your turn, not
+        a review others are on or asked of a team ("Others review", RAD-2: not mine to take), not handed at its
+        revision to a session that declared taking it over (TURN-3), and not held by the mark of the session it is the
+        object of: ⏳, ✅ or 💡 written after its last news (TURN-18, #455; it is in "In work", REC-7). A snooze takes a session out of Your turn, not
         its objects off the Radar's top. It holds with any recap (TURN-8): the page's decision and the Radar are
         checked together, for each variant of a case.
 TURN-10. The corpus: each case is a session's raw events (through the agent's own reader: Claude's transcript, Codex's
@@ -253,7 +255,8 @@ TURN-17. **Showing it.** Marked prose is the session's words as written: the dia
         (the hook's request is not dialogue; a repair is no second hit). Now and Your turn show the server's primary
         reason, passed from the server as data: for 👉 its words, for a permission the tool, for an object its reason;
         a ✅ repair never replaces the answer it marks. The words keep identifiers (`#400`, `eu_west`) and are cut at
-        grapheme boundaries. A recap reads the prose of the turn it is made of; it neither copies a mark into its own
+        grapheme boundaries. A 💡 is shown and not counted (#455): the idle session's state says "Offers", with the
+        offer's words on hover; it is not in Your turn. A recap reads the prose of the turn it is made of; it neither copies a mark into its own
         answer nor takes an old mark for the current state.
 TURN-18. **The switch.** The server decides by the current turn's mark (#395 step 4, #453): after the runtime's facts
         (busy, a permission, a question on screen), 👉 puts the session in Your turn with its words as the question
@@ -1774,14 +1777,17 @@ REC-6. The recap also says whom the session waits for now: me (a question, a dec
        is not pending (#394). While the recap is fresh (the session has said nothing since) and says it does not wait for me, an object
        of its card that waits for me (M-8: a pull request, a list's item, a mail) does not make the card wait for me:
        the object keeps its own mark, and the Radar its row. An object with news after the recap (a comment, a failed
-       build, a mail) does make it wait for me: the recap was written before the session could know of it. With no recap, or an old one, M-8 stands. A recap written before
+       build, a mail) does make it wait for me: the recap was written before the session could know of it. With no recap, or an old one, M-8 stands.
+       The session's own mark says it first (TURN-18, #455): in its current turn ⏳ waits for someone or something
+       else, ✅ and 💡 for nothing, 👉 for me, each from its answer's time, as a recap would from its own; the recap
+       decides only for a session with no mark, and still words whom (REC-6a). A recap written before
        it said whom the session waits for is written again once.
 REC-6a. A recap that says the session waits for someone else also says for whom: a person (an author, a reviewer, a
         colleague) or something that runs (a build, tests, CI, a deploy, a release, an agent), and who or what, in at
         most four words, as the conversation names them. Anything else is no word; a recap from before this is written
         again once.
 REC-7. On the Radar, a pull request (mine or one I review) that a live session works on (its card's object) while its
-       fresh recap, written after the pull request's last news, says whom it waits for (someone or something else,
+       mark (TURN-18, #455; with no mark, its fresh recap), written after the pull request's last news, says whom it waits for (someone or something else,
        nothing, or me), goes to the tail "In work", out of the top: the top keeps what waits for my action and nobody has
        taken. When the session waits for me, it is in "Your turn" with the right action (answer it), not the pull
        request again with an action the session took over; but a session I snoozed (M-9) is out of Your turn, so
