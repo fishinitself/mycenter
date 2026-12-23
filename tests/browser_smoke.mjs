@@ -225,6 +225,11 @@ try {
     } finally { $("dFind").close(); api = original; setView("big"); }
   })()`, "history window");
   if (finder !== "") errors.push("history (PANE-11, PANE-13): " + finder);
+  // PANE-13 (#449): a passage is safe markdown, as the feed shows it, with the words marked; HTML stays text
+  const mdFind = await ev(`(() => { const b = markedMd("Данные за **пт 04.12** собраны.\\n\\n| Задача | Время |\\n|---|---|\\n| TIME2-125 | 0:30 posting |\\n\\n<img src=x onerror=alert(1)>", "posting пт");
+      return [!!b.querySelector("strong mark"), !!b.querySelector("table td mark"), !b.querySelector("img"), b.textContent.includes("<img"),
+        !b.textContent.includes("**"), !b.textContent.includes("|---")].join(); })()`, "find markdown");
+  if (mdFind !== "true,true,true,true,true,true") errors.push("search passage markdown (PANE-13, #449): " + mdFind);
   // PANE-14, PANE-15: shared visibility toggles, no hidden polling or implicit resume.
   const sideChecks = await ev(`(async () => {
     const original = api, resume = openSession, calls = [], ok = [], wait = ms => new Promise(r => setTimeout(r, ms));

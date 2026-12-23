@@ -1925,6 +1925,7 @@ dialog button:disabled, dialog button:disabled:hover { opacity: .5; cursor: defa
 .find-nav button:first-child { margin-right: auto; }
 .find-messages { white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.55; padding: 0 16px 16px; }
 .find-messages article { padding: 12px; border-radius: 8px; }
+.find-messages .md { white-space: normal; }  /* #449: markdown lays out its own lines; code keeps its own */
 .find-messages article.matched { background: var(--chip); box-shadow: inset 3px 0 var(--busy); }
 .find-messages small { display: block; margin-bottom: 5px; }
 @media (max-width: 620px) {
