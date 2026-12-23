@@ -390,6 +390,13 @@
           "null"
          ],
          "description": "Which GitLab (its host), when there are several"
+        },
+        "bitbucket": {
+         "type": [
+          "string",
+          "null"
+         ],
+         "description": "Bitbucket's own REST filters: role=AUTHOR (REVIEWER, PARTICIPANT) for my pull requests in that role, or project=KEY&repo=slug for a repository's; state=OPEN (MERGED, DECLINED, ALL), participantStatus=, filterText=, at=, joined with &"
         }
        },
        "additionalProperties": false
@@ -663,6 +670,13 @@
           "null"
          ],
          "description": "Which GitLab (its host), when there are several"
+        },
+        "bitbucket": {
+         "type": [
+          "string",
+          "null"
+         ],
+         "description": "Bitbucket's own REST filters: role=AUTHOR (REVIEWER, PARTICIPANT) for my pull requests in that role, or project=KEY&repo=slug for a repository's; state=OPEN (MERGED, DECLINED, ALL), participantStatus=, filterText=, at=, joined with &"
         }
        },
        "additionalProperties": false

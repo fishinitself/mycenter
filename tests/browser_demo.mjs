@@ -173,6 +173,15 @@ try {
       return [prRowReasons(pr).join(" | "), prRowReasons(one).join(" | ")].join(" ;; "); })()`, "your part");
   if (part !== "Your part: Unanswered threads: 7 (pgorbachev) | Then: a review from Philip, Adelline ;; Unanswered threads: 7 (pgorbachev)")
     errors.push("my part, then (PR-10): " + part);
+  // SRC-13 (#469): the demo's Bitbucket list is read by Bitbucket's own filters, with no error of its own
+  let bbList = "";
+  for (let i = 0; i < 40; i++) {
+    bbList = await ev(`api("/api/feed/lists").then(d => [d.ts > 0, Object.values(d.labels || {}).includes("My Bitbucket PRs"),
+      (d.errors || []).filter(e => /Bitbucket/.test(e)).join(" ") || "-"].join("|"))`, "bitbucket list");
+    if (bbList === "true|true|-") break;
+    await sleep(500);
+  }
+  if (bbList !== "true|true|-") errors.push("the Bitbucket list (SRC-13): " + bbList);
   // CX-1: Codex turned off in Settings: its cards go
   await ev(`(async () => { await openSettings("sessions"); setP(SWORK, "codex.on", false); await saveSettings(); if ($("dSettings").open) await saveSettings(); })()`, "codex off");
   let off = "x";

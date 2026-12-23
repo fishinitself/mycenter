@@ -76,8 +76,8 @@ const SCHEMA = [
     W("unread_limit", "fUnreadLimit", "number", {adv: true, half: true}), W("interval", "fInterval", "number", {adv: true, half: true})]})]},
   // Jira news is the "Jira" list now: the server reads an old "questions" section as it (lists.converted)
   {tab: "lists", grp: "feat", fields: [W("attention.rules", "fAttnRules", "attnrules", {hint: "h_attnRules", cc: "ccEasyRules"}), W("lists", "fLists", "objlist", {hint: "h_lists", cc: "ccEasyLists", addLabel: "listAdd", test: "list", ready: true,
-    title: it => it.title, sub: it => [["jira", "Jira"], ["github", "GitHub"], ["slack", "Slack"], ["linear", "Linear"], ["gitlab", "GitLab"]].filter(([k]) => it.match && (it.match[k] || k === "linear" && (it.match.linear_view || it.match.linear_filter) || k === "mail" && it.match.mail_folder || k === "github" && it.match.github_project)).map(([, l]) => l).join(" · "),
-    blank: {title: "", match: {jira: "", github: "", slack: "", linear: "", gitlab: ""}, news: {new: true, comments: true, status: true}},
+    title: it => it.title, sub: it => listSourcesOf(it).map(s => s.label).join(" · "),  // SRC-13: the sources it asks
+    blank: {title: "", match: {}, news: {new: true, comments: true, status: true}},
     item: [W("title", "fListTitle", "text", {hint: "h_listTitle"}), W("about", "fListAbout", "querywriter", {hint: "h_listAbout"}),
       W("match.jira", "fListJira", "textarea", {hint: "h_listJira"}), W("match.jira_instance", "fListJiraInst", "jirasel", {adv: true}),
       W("match.github", "fListGithub", "text", {hint: "h_listGithub"}),
@@ -87,6 +87,7 @@ const SCHEMA = [
       W("match.slack", "fListSlack", "text", {hint: "h_listSlack"}),
       W("match.linear", "fListLinear", "text", {hint: "h_listLinear"}), W("match", "", "linearsrc"),
       W("match.gitlab", "fListGitlab", "text", {hint: "h_listGitlab"}),
+      W("match.bitbucket", "fListBitbucket", "text", {hint: "h_listBitbucket"}),
       W("waits", "fListWaits", "bool", {hint: "h_listWaits"}),
       W("ask_patterns", "fAsk", "list", {hint: "h_ask", adv: true}),
       W("rules", "fListRules", "listrules", {hint: "h_listRules", cc: "ccEasyRules"}),
@@ -121,6 +122,9 @@ const SCHEMA = [
 const SGROUPS = [["base", ["general", "appearance", "sources", "sessions", "workspace"]],
   ["feat", ["radar", "helper", "mail", "picker", "calendar", "lists", "prs"]]];
 const hostOf = u => (u || "").replace(/^https?:\/\//, "").replace(/\/.*$/, "");
+// SRC-13: the sources a list can read, as the server's registry gives them ({name, label, asks: the keys that ask it})
+let LSOURCES = [];
+const listSourcesOf = it => LSOURCES.filter(s => it.match && s.asks.some(k => { const v = it.match[k]; return typeof v === "string" ? v.trim() : v; }));
 let SINFO = {}, TSOURCES = [], TSHOWS = {}, WSINFO = {}, ARULES = [], ASTATES = {}, SVER = null, SORIG = "", CFGCH = null, CFGVER = null, CFGPROB = [], SWORK = {}, SDEF = {}, STAB = "general", MROBOTS = [];
 const clone = o => JSON.parse(JSON.stringify(o ?? null));
 function getP(o, path) { return path.split(".").reduce((a, k) => a == null ? undefined : a[k], o); }
@@ -753,7 +757,6 @@ function fieldEl(f, obj) {
     return wrap;
   } else if (f.type === "querywriter") {  // what to watch, in the user's words: Claude writes the queries below from it
     if (obj.preset) { wrap.style.display = "none"; return wrap; }  // a built-in list's queries are its own
-    const SRC = [["jira", "Jira"], ["github", "GitHub"], ["slack", "Slack"], ["linear", "Linear"], ["gitlab", "GitLab"]];
     const ta = el("textarea", {rows: 2, placeholder: t("qwPh")}); ta.value = cur || "";
     ta.oninput = () => setP(obj, f.key, ta.value.trim() || undefined);
     const out = el("div", {class: "qw-out"});
@@ -764,8 +767,8 @@ function fieldEl(f, obj) {
     const go = async all => {
       const want = ta.value.trim();
       if (!want) { ta.focus(); return; }
-      // a source a list already reads otherwise (a Linear view or filter) is not given words on top of it
-      const m = obj.match || {}, fill = SRC.map(([k]) => k).filter(k => !(k === "linear" && (m.linear_view || m.linear_filter)) && !(k === "github" && m.github_project) && (all || !(m[k] || "").trim()));
+      // a source a list already reads otherwise (a Linear view or filter, a GitHub project) is not given words on top of it
+      const m = obj.match || {}, fill = LSOURCES.filter(s => !s.asks.slice(1).some(k => m[k]) && (all || !(m[s.name] || "").trim())).map(s => s.name);
       if (!fill.length) { out.replaceChildren(el("div", {class: "shint", text: t("qwAllSet")})); return; }
       write.disabled = again.disabled = true;
       try {
@@ -782,7 +785,7 @@ function fieldEl(f, obj) {
         for (const [k, q] of Object.entries(r.queries)) obj.match[k] = q;
         if (!(obj.title || "").trim() && r.title) obj.title = r.title;
         QW_NOTES.set(obj, {cost: (j.cost || 0).toFixed(2), lines: Object.keys(r.queries).map(k => {
-          const fd = (r.found || {})[k] || {}, lab = (SRC.find(([x]) => x === k) || [k, k])[1];
+          const fd = (r.found || {})[k] || {}, lab = (LSOURCES.find(s => s.name === k) || {label: k}).label;
           return [lab, fd.count >= 50 ? "50+" : fd.count || 0, r.why[k] || "", fd.error || ""]; })});
         drawSettings();
       } catch (x) { out.replaceChildren(el("div", {class: "qw-line err", text: t("qwFailed", x.message)})); }
@@ -1145,7 +1148,7 @@ function prune(o, top = true) {  // drop empty objects left behind by cleared fi
 }
 async function openSettings(tab = "general") {
   const d = await api("/api/settings");
-  SWORK = clone(d.config) || {}; SVER = d.version; SDEF = d.defaults || {}; SINFO = d.sessions_info || {}; TSOURCES = d.task_sources || []; TSHOWS = d.task_shows || {}; WSINFO = d.workspace_info || {}; ARULES = (d.attention || {}).rules || []; ASTATES = (d.attention || {}).states || {}; MROBOTS = d.mail_robots || []; STAB = tab;
+  SWORK = clone(d.config) || {}; SVER = d.version; SDEF = d.defaults || {}; SINFO = d.sessions_info || {}; TSOURCES = d.task_sources || []; LSOURCES = d.list_sources || []; TSHOWS = d.task_shows || {}; WSINFO = d.workspace_info || {}; ARULES = (d.attention || {}).rules || []; ASTATES = (d.attention || {}).states || {}; MROBOTS = d.mail_robots || []; STAB = tab;
   const host = j => (j.url || "").replace(/^https?:\/\//, "").replace(/\/.*$/, "");
   const byName = Object.fromEntries((SWORK.jira || []).filter(j => j.name).map(j => [j.name, host(j)]));
   for (const g of SWORK.picker || []) if (byName[g.jira]) g.jira = byName[g.jira];

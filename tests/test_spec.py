@@ -13,7 +13,6 @@ ID = r"(?:M|S|W|SRC|CONV|PR|CFG|CARD|MCP|RAD|MAIL|REC|DEMO|PANE|REL|CI|SEC|SPD|T
 NOT_COVERED = {
     "W-5a": "a rule of what the board does not do (no code marks a task done): nothing to run",
     "DEMO-14": "the README's GIF, recorded by bin/tour.mjs before a release; its story (a task handed over) is checked by tests/browser_demo.mjs (DEMO-3)",
-    "SRC-4": "a principle: a query stays in its source's language (each source's own query tests show it)",
     "SRC-8": "a principle of the architecture: one pipeline for every source",
     "CFG-8": "the configure skill's behaviour (find, propose, ask): read in skills/configure/SKILL.md, no test runs Claude",
     **{f"RAD-{i}": "the Radar section is new (2026-12-01): its tests come with its code (gaps G29-G38)" for i in range(1, 14) if i not in (2, 4, 5, 7, 8, 10, 12, 13)},
