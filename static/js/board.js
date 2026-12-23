@@ -525,6 +525,8 @@ function sessionCounts(lanes, matches) {
 let WAITING = [];
 function waitAsk(s) {
   if (s.starting) return t("st_" + s.starting);  // S-21: what the tab of a session that has not come up waits for
+  // TURN-17, TURN-18 (#395 step 4): a 👉 mark's words are the question, as written: identifiers kept (eu_west, #400)
+  if (s.label && s.label.code === "question" && s.label.arg) return String(s.label.arg).replace(/[*`]/g, "").replace(/\s+/g, " ").trim();
   const rc = typeof RECAPS === "undefined" ? null : RECAPS.get(s.entry.id);
   if (rc && rc.waits === "user" && rc.next) return rc.next;
   const p = (nowText(s.entry, "me") || "").split(/\n\s*\n/).filter(x => x.trim()).pop() || "";
@@ -810,7 +812,8 @@ function sessionTurn(s0, prs, mails, waits) {
   const news = at => !held || at() > rc.at;  // at: the object's news time, asked only when a recap holds
   // REC-7, #366: its fresh recap says it waits for my answer: the card waits with its question, not with an object;
   // only when the end of its last message asks something (#394: a recap may take the work in the tasks it made for one)
-  if (rc && rc.waits === "user" && rc.next && rc.at >= tsSec((s0.entry || {}).last_text_ts) - 1 && endsAsking((s0.entry || {}).last_text))
+  // TURN-18 (#395 step 4): the session's own mark decides its turn; a recap does not overrule it
+  if (rc && !(s0.entry || {}).turn_mark && rc.waits === "user" && rc.next && rc.at >= tsSec((s0.entry || {}).last_text_ts) - 1 && endsAsking((s0.entry || {}).last_text))
     return {lane: "me", label: {code: "asks", arg: rc.next}};
   const pr = prs.find(p => p.needs_me && news(() => p.updated || 0)), it = waits.map(w => w[1]).find(x => x.needs_me && news(() => tsSec(x.when))),
     m = mails.find(x => x.needs_me && news(() => tsSec(x.received)));

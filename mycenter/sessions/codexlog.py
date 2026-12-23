@@ -1,7 +1,7 @@
 """CX-4 (#263): what the board reads from a Codex thread's history (its rollout file): the dialogue, the last answer,
 whether a turn runs, the tool call that waits for its result. Read incrementally, like Claude's transcripts (core.Index):
 the head once (where it started, the first words), then only the new bytes; a long history from its tail."""
-import json, os, re, subprocess, sys, threading, time
+import json, mmap, os, re, subprocess, sys, threading, time
 from datetime import datetime
 
 from . import core, focus, marks
@@ -63,6 +63,28 @@ def turn_before(path, offset, chunk=1 << 20):
             if found:
                 return found[-1].group(1) == b"task_started"
             end = start
+    return False
+
+
+def instructed_before(path, offset):
+    """TURN-12 (#453): whether the marks instruction reached the thread before the offset, in a message that is not the
+    assistant's. The first look reads the head and the tail; the SessionStart context of a long thread, or of one
+    resumed later, lies between them. The token is found as bytes; only the lines that hold it are parsed."""
+    token = marks.TOKEN.encode()
+    try:
+        with open(path, "rb") as f, mmap.mmap(f.fileno(), 0, access=mmap.ACCESS_READ) as m:
+            i = m.find(token, 0, offset)
+            while i >= 0:
+                start, end = m.rfind(b"\n", 0, i) + 1, m.find(b"\n", i)
+                try:
+                    pl = (json.loads(m[start:end if end >= 0 else len(m)]) or {}).get("payload") or {}
+                except ValueError:
+                    pl = {}
+                if pl.get("type") == "message" and pl.get("role") not in (None, "assistant"):
+                    return True
+                i = m.find(token, (end if end >= 0 else len(m)), offset)
+    except (OSError, ValueError):
+        pass
     return False
 
 
@@ -135,6 +157,8 @@ class Log:
                     skip = f.readline()
                 e.offset += len(skip)
                 tail_start = e.offset
+                if not e.marks["on"] and instructed_before(path, e.offset):
+                    e.marks["on"] = True
                 self.state[sid]["in_turn"] = turn_before(path, e.offset)  # #290: else a long turn looked ended
                 if self.state[sid]["in_turn"]:
                     marks.came_in_mid_turn(e.marks)  # TURN-14: a turn it cannot rebuild has no candidate

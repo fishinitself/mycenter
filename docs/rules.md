@@ -158,7 +158,7 @@ TURN-10. The corpus: each case is a session's raw events (through the agent's ow
 #### The turn's mark (#401, the plan in #395)
 
 The session says itself whether its turn waits for me, in the answer, where I read it too; guessing from the text
-(TURN-6) stays the fallback. Until the switch (TURN-18) no mark is read: the corpus holds the cases, gap G49.
+(TURN-6) stays the fallback. Since the switch (TURN-18, #453) the board decides by the mark.
 
 TURN-11. **The mark.** An answer ends with its mark: its last paragraph starts with one of four, then a space and
         the words. 👉: a decision or an action of mine is outstanding and blocks the work asked for; the words state it
@@ -255,8 +255,11 @@ TURN-17. **Showing it.** Marked prose is the session's words as written: the dia
         a ✅ repair never replaces the answer it marks. The words keep identifiers (`#400`, `eu_west`) and are cut at
         grapheme boundaries. A recap reads the prose of the turn it is made of; it neither copies a mark into its own
         answer nor takes an old mark for the current state.
-TURN-18. **The switch.** Until the server decides by marks (#395 step 4), today's rules stand and marks are read in
-        the shadow. The Stop hook counts each stop once in `marks-stats.json` in the data directory, by agent and host
+TURN-18. **The switch.** The server decides by the current turn's mark (#395 step 4, #453): after the runtime's facts
+        (busy, a permission, a question on screen), 👉 puts the session in Your turn with its words as the question
+        (TURN-17), and 💡, ✅ and ⏳ keep it out, whatever the text ends with; a recap does not overrule a mark. With no
+        mark (no candidate, an uninstructed session, an unmarked answer, a bare repair) TURN-6 reads the text. The
+        server passes the mark to the page as the entry's `turn_mark` {mark, words, since}. The Stop hook counts each stop once in `marks-stats.json` in the data directory, by agent and host
         (#407): marked, asked (no mark: the repair asked for), exact, no answer, queued, repaired, repair failed; a
         session whose hooks are not trusted is never counted, so coverage is these against the sessions on the board.
         To count still: aborted turns (apart from a model's omission), a retry's latency and tokens. Totals only, no
@@ -2115,5 +2118,5 @@ G1–G40, G42 (the security rules, epic #207), G44 (the agent layer: the page by
 | G41 | CI-14 | TeamCity builds, GitHub Actions runs, GitLab CI pipelines, Jenkins builds and pull requests' checks (GitLab merge requests' too) are objects (CI-1..CI-13: `sources/ci`, `rules/builds.py`, the feed `builds`, approving from the row, playing a GitLab manual job, Fix it); GitHub reads only the default branch as shared (no `shared_branches` yet); Bitbucket's requests are recorded on the 8.19 LTS (#188; Bitbucket 10+ refuses Basic authentication: #226); still to do: the cards' chains as builds (CI-14) |
 | G43 | TEAMS-6, TEAMS-7 | Teams: the sign-in, its tokens and Check are done (TEAMS-1..5, #253); the chats and the channels are on the Radar (TEAMS-8..11), with replies confirmed in the system's dialog (TEAMS-6); the Claude account check (TEAMS-7) is SRC-12's rule for Teams, and with an organization set it keeps the whole source off under another account (#409) |
 | G46 | CX-2, CX-22 | Codex's live statuses (its daemon's `active` with waiting for an approval or an answer) are tested only against a stand-in: the contract test runs without a daemon (it never starts one), and nothing records the daemon's answers |
-| G49 | TURN-1, TURN-2, TURN-3, TURN-4, TURN-5, TURN-6, TURN-7, TURN-8, TURN-9, TURN-12, TURN-13, TURN-14, TURN-15, TURN-16, TURN-17 | Your turn is still decided in two places, the page raising the server's lane by objects and recaps; each case today's code fails is in the corpus's `known_gaps` (#399, by field): a recap holds an object back on the card (REC-6) and takes a pull request off the Radar's top (REC-7), so a pull request can be lost from both; the server's and the page's question rules differ; the age is the session's, not the reason's; a snooze is lost when an object comes up; an object's own Later does not reach the card; the row shows a recap's question that is not of this turn, and over a permission; no mark decides yet (TURN-11..TURN-18, #401): the readers keep it in shadow (#403), and the corpus's marked cases are gaps until #395 step 4 |
+| G49 | TURN-1, TURN-2, TURN-3, TURN-4, TURN-5, TURN-6, TURN-7, TURN-8, TURN-9, TURN-12, TURN-13, TURN-14, TURN-15, TURN-16, TURN-17 | Your turn is still decided in two places, the page raising the server's lane by objects and recaps; each case today's code fails is in the corpus's `known_gaps` (#399, by field): a recap holds an object back on the card (REC-6) and takes a pull request off the Radar's top (REC-7), so a pull request can be lost from both; the server's and the page's question rules differ; the age is the session's, not the reason's; a snooze is lost when an object comes up; an object's own Later does not reach the card; the row shows a recap's question that is not of this turn, and over a permission; the mark decides since #453 (TURN-18), and the corpus's marked cases pass |
 | G48 | AG-6, CX-9 | Codex sessions in Terminal and tmux are tested up to the driver's call (the command line it gets), not in a real terminal; iTerm2 was checked by hand (#379) |
