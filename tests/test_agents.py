@@ -1,6 +1,6 @@
 """AG-1..AG-4 (#261): the agent layer. The board reaches an agent's sessions only through mycenter/agents; Claude is the
 first provider and the board behaves as before."""
-import os, re, unittest
+import os, re, time, unittest
 from unittest import mock
 
 from home import TMP  # noqa: F401  first: the test home, before mycenter reads it
@@ -327,3 +327,91 @@ class Off(unittest.TestCase):
                     bbase.agent_of("t9")
             self.assertEqual(x.exception.code, "agent_off")
         self.run_with(self.cfg(agent="codex", helper="codex", codex={"on": False}), check)
+
+
+class Models(unittest.TestCase):
+    """AG-9 (#462): each agent tells its own models and the efforts each supports; the board keeps them a day."""
+
+    @unittest.skipIf(os.name == "nt", "a shell stand-in")
+    def test_claude_tells_its_models(self):
+        """Claude Code's initialize answer: main models first, the overflow ones apart, the default's efforts; asked of a
+        real process with no prompt and none of the user's settings (SEC-16)."""
+        import stat, sys
+        from mycenter.services import connections
+        argv = os.path.join(TMP, "claude-argv.json")
+        fake = os.path.join(TMP, "fake-claude")
+        cli = os.path.join(ROOT, "mycenter", "board", "demo_cli.py")
+        with open(fake, "w") as f:
+            f.write(f"#!/bin/sh\n\"{sys.executable}\" -c 'import json,sys; json.dump(sys.argv[1:], open(\"{argv}\", \"w\"))' \"$@\"\n"
+                    f"exec \"{sys.executable}\" \"{cli}\" claude \"$@\"\n")
+        os.chmod(fake, os.stat(fake).st_mode | stat.S_IEXEC)
+        with mock.patch.dict(os.environ, {"MYCENTER_CLAUDE_CLI": fake}):
+            raw = connections.claude.models(timeout=20)
+            cat = agents.claude.read_models()
+        import json
+        with open(argv) as f:
+            args = json.load(f)
+        self.assertEqual(args[args.index("--setting-sources") + 1], "")
+        self.assertIn("stream-json", args)
+        self.assertEqual(raw[0]["value"], "default")
+        self.assertEqual([(m["value"], m["main"]) for m in cat["models"]],
+                         [("opus", True), ("sonnet", True), ("fable", True), ("haiku", True), ("claude-haiku-4-5", False)])
+        self.assertEqual((cat["efforts"], cat["models"][-1]["efforts"]), (["low", "medium", "high", "xhigh", "max"], []))
+
+    def test_claude_models_shaped(self):
+        """Every platform: no claude gives none; the entries become the board's shape, effort only where supported."""
+        from mycenter.services import connections
+        from mycenter.board import demo_cli
+        with mock.patch.dict(os.environ, {"MYCENTER_CLAUDE_CLI": os.path.join(TMP, "none")}):
+            self.assertIsNone(agents.claude.read_models())  # no claude: the built-in lists
+        with mock.patch.object(connections.claude, "models", return_value=demo_cli.CLAUDE_MODELS):
+            cat = agents.claude.read_models()
+        self.assertEqual([(m["value"], m["main"]) for m in cat["models"]],
+                         [("opus", True), ("sonnet", True), ("fable", True), ("haiku", True), ("claude-haiku-4-5", False)])
+        raw = [{"value": "x", "displayName": "X", "supportsEffort": False, "supportedEffortLevels": ["low"]}]
+        with mock.patch.object(connections.claude, "models", return_value=raw):  # levels without effort support: none
+            self.assertEqual(agents.claude.read_models()["models"][0]["efforts"], [])
+
+    def test_codex_tells_its_models(self):
+        """Codex's model/list, page by page: each model's reasoning efforts and default; the default model's for "As in
+        Codex"; off, it is not asked."""
+        from mycenter.services import connections
+        pages = {None: {"data": [{"model": "m1", "displayName": "M one", "isDefault": True, "defaultReasoningEffort": "low",
+                                  "supportedReasoningEfforts": [{"reasoningEffort": "low"}, {"reasoningEffort": "ultra"}]}], "nextCursor": "c2"},
+                 "c2": {"data": [{"model": "m2", "hidden": True, "supportedReasoningEfforts": []}], "nextCursor": None}}
+        call = mock.Mock(side_effect=lambda m, p=None: pages[(p or {}).get("cursor")])
+        with mock.patch.object(agents.codex, "on", return_value=True), mock.patch.object(connections.codex, "call", call):
+            cat = agents.codex.read_models()
+        self.assertEqual([c.args[0] for c in call.call_args_list], ["model/list", "model/list"])
+        self.assertEqual(cat, {"models": [{"value": "m1", "name": "M one", "main": True, "efforts": ["low", "ultra"], "effort": "low"},
+                                          {"value": "m2", "name": "m2", "main": False, "efforts": [], "effort": None}],
+                               "efforts": ["low", "ultra"], "effort": "low"})
+        with mock.patch.object(agents.codex, "on", return_value=False), mock.patch.object(connections.codex, "call", call):
+            self.assertIsNone(agents.codex.read_models())
+
+    def test_kept_a_day(self):
+        from mycenter.agents import base as abase
+        a = Fake()
+        got = [{"models": [{"value": "x"}], "efforts": [], "effort": None}, None]
+        with mock.patch.object(a, "read_models", side_effect=lambda: got[0]) as read:
+            self.assertEqual(a.catalog(wait=True), got[0])
+            self.assertEqual(a.catalog(wait=True), got[0])
+            self.assertEqual(read.call_count, 1)  # fresh: not asked again
+            a._catalog["at"] -= abase.CATALOG_TTL + 1
+            got[0] = None
+            self.assertEqual(a.catalog(wait=True)["models"][0]["value"], "x")  # a failed ask keeps the last list
+            self.assertEqual(read.call_count, 2)
+            self.assertLess(time.time() - a._catalog["at"], abase.CATALOG_TTL)  # and asks again soon, not at once
+
+    def test_a_cards_menu_offers_claudes_own(self):
+        """The models and efforts of a card's menu: the user's lists when set, else Claude's main models and efforts."""
+        from mycenter.board import configure
+        from mycenter.settings import config
+        cat = {"models": [{"value": "opus", "main": True}, {"value": "old", "main": False}], "efforts": ["low", "max"], "effort": None}
+        with mock.patch.object(agents.claude, "catalog", return_value=cat):
+            with mock.patch.object(config, "user_config", return_value={}):
+                self.assertEqual(configure.offered(), {"models": ["opus"], "efforts": ["low", "max"]})
+            with mock.patch.object(config, "user_config", return_value={"models": ["sonnet"], "efforts": ["low"]}):
+                self.assertEqual(configure.offered(), {})
+        with mock.patch.object(agents.claude, "catalog", return_value=None):
+            self.assertEqual(configure.offered(), {})

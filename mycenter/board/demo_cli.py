@@ -403,6 +403,33 @@ class Claude:
         return json.dumps({"result": json.dumps(note), "total_cost_usd": 0}), 0
 
 
+# AG-9 (#462): the models the demo's agents tell, in the shapes the real ones give (Claude Code's initialize answer,
+# Codex's model/list)
+EFF = ["low", "medium", "high", "xhigh", "max"]
+CLAUDE_MODELS = [{"value": "default", "displayName": "Default (recommended)", "supportsEffort": True, "supportedEffortLevels": EFF},
+                 *({"value": v, "displayName": n, "supportsEffort": True, "supportedEffortLevels": EFF}
+                   for v, n in (("opus", "Opus"), ("sonnet", "Sonnet"), ("fable", "Fable"), ("haiku", "Haiku"))),
+                 {"value": "claude-haiku-4-5", "displayName": "Haiku 4.5", "overflow": True}]
+CODEX_MODELS = [{"model": "gpt-demo-pro", "displayName": "gpt-demo-pro", "isDefault": True, "defaultReasoningEffort": "medium",
+                 "supportedReasoningEfforts": [{"reasoningEffort": e} for e in ("low", "medium", "high", "xhigh")]},
+                {"model": "gpt-demo-mini", "displayName": "gpt-demo-mini", "defaultReasoningEffort": "low",
+                 "supportedReasoningEfforts": [{"reasoningEffort": e} for e in ("low", "medium")]}]
+
+
+def claude_stream():
+    """AG-9 (#462): claude -p in stream-json: the initialize request gets the models; nothing else is answered."""
+    for line in sys.stdin:
+        try:
+            m = json.loads(line)
+        except ValueError:
+            continue
+        if m.get("type") == "control_request" and (m.get("request") or {}).get("subtype") == "initialize":
+            sys.stdout.write(json.dumps({"type": "control_response", "response": {"subtype": "success", "request_id": m.get("request_id"),
+                                                                                  "response": {"models": CLAUDE_MODELS}}}) + "\n")
+            sys.stdout.flush()
+    return 0
+
+
 def codex_threads(world, change=None):
     """The scenario's threads (root/codex/threads.json); `change(threads)` edits them in place first."""
     p = os.path.join(os.path.dirname(world), "codex", "threads.json")
@@ -433,6 +460,8 @@ def codex(world):
             res = {}
         elif m.get("method") == "initialize":
             res = {"userAgent": "demo"}
+        elif m.get("method") == "model/list":  # AG-9 (#462)
+            res = {"data": CODEX_MODELS, "nextCursor": None}
         out = {"jsonrpc": "2.0", "id": m["id"], **({"result": res} if res is not None else {"error": {"message": "the demo's Codex only lists"}})}
         sys.stdout.write(json.dumps(out) + "\n")
         sys.stdout.flush()
@@ -474,6 +503,8 @@ def codex_exec(text):
 
 
 def main(argv):
+    if argv[:1] == ["claude"] and "stream-json" in argv:
+        return claude_stream()
     if argv[:2] == ["codex", "app-server"]:
         return codex(os.environ["MYCENTER_DEMO_WORLD"])
     if argv[:2] == ["codex", "queue"]:

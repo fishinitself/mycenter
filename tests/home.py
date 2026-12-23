@@ -5,6 +5,7 @@ import atexit, os, shutil, socket, sys, tempfile
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 TMP = tempfile.mkdtemp(prefix="mycenter-test-")
 os.environ.update(HOME=TMP, USERPROFILE=TMP, MYCENTER_HOME=os.path.join(TMP, "data"))
+os.environ.setdefault("MYCENTER_CLAUDE_CLI", os.path.join(TMP, "no-claude"))  # #462: no test starts the real claude
 sys.path.insert(0, ROOT)
 atexit.register(shutil.rmtree, TMP, ignore_errors=True)
 

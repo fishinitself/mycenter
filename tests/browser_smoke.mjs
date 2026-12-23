@@ -19,7 +19,8 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
 const freePort = () => new Promise(r => { const s = createServer().listen(0, "127.0.0.1", () => { const p = s.address().port; s.close(() => r(p)); }); });
 const home = mkdtempSync(join(tmpdir(), "mycenter-smoke-"));
 const port = await freePort(), cdp = await freePort();
-const env = {...process.env, HOME: home, USERPROFILE: home, MYCENTER_HOME: join(home, "data"), MYCENTER_PORT: String(port)};
+const env = {...process.env, HOME: home, USERPROFILE: home, MYCENTER_HOME: join(home, "data"), MYCENTER_PORT: String(port),
+  MYCENTER_CLAUDE_CLI: join(home, "no-claude")};  // #462: the real claude is not asked for its models
 for (const k of Object.keys(env)) if (k.startsWith("CLAUDE")) delete env[k];
 const py = process.platform === "win32" ? "python" : "python3";
 const server = spawn(py, [join(ROOT, "server.py")], {cwd: ROOT, env, stdio: ["ignore", "pipe", "pipe"]});
@@ -1858,6 +1859,20 @@ try {
       SWORK.codex = was[0]; if (was[1] === undefined) delete SWORK.claude; else SWORK.claude = was[1]; drawSettings();
       return [last, free, off, grey, noAdv, codexLast, back].join(); })()`, "claude off");
   if (clOff !== "true,true,true,true,true,true,true") errors.push("Claude off and on (AG-9, #444): " + clOff);
+  // AG-9 (#462): the model lists are the agents' own: names, "More models" apart; the efforts follow the model chosen
+  const cat = await ev(`(() => { const was = [clone(SINFO.agents), clone(SWORK.new_session), clone(SWORK.codex)]; setP(SWORK, "codex.on", true); STAB = "sessions";
+      SINFO.agents.claude.catalog = {models: [{value: "opus", name: "Opus 9", main: true, efforts: ["low", "max"], effort: null},
+        {value: "old-1", name: "Old 1", main: false, efforts: [], effort: null}], efforts: ["low", "high"], effort: null};
+      SINFO.agents.codex = {...(SINFO.agents.codex || {}), catalog: {models: [{value: "cx-a", name: "cx-a", main: true, efforts: ["low", "ultra"], effort: "low"}], efforts: ["low", "ultra"], effort: "low"}};
+      const cells = () => [...document.querySelectorAll("#sBody .sx-where tr.sx-new")].map(r => [...r.querySelectorAll("td.sx-in select")]);
+      const opts = s => [...s.options].map(o => o.textContent).join("/");
+      drawSettings(); let [m, e] = cells();
+      const out = [opts(m[0]), m[0].querySelector("optgroup") && m[0].querySelector("optgroup").label === t("sxMoreModels"), opts(e[0]), opts(e[1])];
+      m[0].value = "opus"; m[0].onchange(); [m, e] = cells(); out.push(opts(e[0]));
+      m[0].value = "old-1"; m[0].onchange(); [m, e] = cells(); out.push(e[0].disabled);
+      SINFO.agents = was[0]; SWORK.new_session = was[1]; SWORK.codex = was[2]; drawSettings(); return out.join(" | "); })()`, "agent models");
+  const wantCat = await ev(`[t("sxAsClaude") + "/Opus 9/Old 1", "true", t("sxAsClaude") + "/low/high", t("sxAsCodex") + " (low)/low/ultra", t("sxAsClaude") + "/low/max", "true"].join(" | ")`, "want models");
+  if (cat !== wantCat) errors.push("agents' own models (AG-9, #462): " + cat);
   // CX-12 (#303): the setup going to Claude says why, under the agent for new work and in the button's tooltip
   const why = await ev(`(() => { const was = CFG.setup_why; CFG.setup_why = {agent: "codex", code: "no_plugin"}; STAB = "sessions"; drawSettings();
       const w = (document.querySelector("#sBody .shint.warn") || {}).textContent || "", tip = setupWhy(); CFG.setup_why = null; drawSettings();

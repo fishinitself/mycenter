@@ -1107,7 +1107,14 @@ AG-9. Settings' agents tab asks the same of each agent, side by side (#438): the
       same setting as the header's switch), then one table with a column per agent and the same rows: on the board
       (each agent's switch, its column greyed while off), where its sessions open (AG-6), and its new sessions'
       model, effort and permissions, each a list with the agent's own first (Codex's models: the one its config.toml
-      names, read only, and the user's `codex.models`, #445). On the board is a switch for each agent (#444): an agent
+      names, read only, and the user's `codex.models`, #445). The lists are the agents' own (#462): Claude Code tells its
+      /model list in its answer to an initialize request (`claude -p` in stream-json, no prompt, none of the user's
+      settings: no model is asked), Codex in `model/list` of its app-server; each model with the efforts it supports.
+      A model's list shows its main models by name, the user's own names, and the rest under "More models"; the effort
+      list is the chosen model's (none chosen: the agent's default model's, its default effort named), and a model with
+      no effort greys it. The board asks each agent when it starts and again after a day (a failed ask in ten minutes,
+      keeping the last list); with no answer the built-in lists stand. A card's menu offers Claude's main models and
+      efforts unless the user set `models` or `efforts`. On the board is a switch for each agent (#444): an agent
       off greys its column and hides its Advanced; the switch of the last agent on is disabled and says why. Claude's go as `--model`, `--effort`, `--permission-mode`; Codex's as `-m`,
       `model_reasoning_effort` and its sandbox (read-only, workspace-write, or auto: `--approve-for-me`), never
       danger-full-access or the bypass, as Claude's never bypassPermissions: tasks carry text from mail and chats.

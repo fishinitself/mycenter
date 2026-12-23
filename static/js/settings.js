@@ -153,6 +153,30 @@ function sourcesCtx(obj) {  // the Sources tab is no setting of its own: say whi
   const got = SOURCE_KINDS.map(k => [k.key, getP(obj, k.key)]).filter(([, v]) => v).map(([k, v]) => Array.isArray(v) ? k + " ×" + v.length : k);
   return t("ccCtxTab", enText("tab_" + STAB), STAB) + "; configured sources: " + (got.join(", ") || "none");
 }
+// AG-9 (#462): an agent's models as it tells them (Settings' info: catalog): its main ones, the user's own names, then
+// "More" with the rest; with no catalog, the given list as before. The value is what starts the session (--model, -m)
+const catalogOf = n => (((typeof SINFO !== "undefined" && SINFO.agents) || {})[n] || {}).catalog || null;
+function modelSel(n, list, cur, none, onch) {
+  const cat = catalogOf(n), s2 = el("select", {}, el("option", {value: "", text: none})), opt1 = x => el("option", {value: x.value || x, text: x.name || x});
+  if (cat && cat.models.length) {
+    const known = new Set(cat.models.map(m => m.value)), more = cat.models.filter(m => !m.main);
+    s2.append(...cat.models.filter(m => m.main).map(opt1), ...[...new Set([...(list || []), cur].filter(x => x && !known.has(x)))].map(opt1));
+    if (more.length) s2.append(el("optgroup", {label: t("sxMoreModels")}, ...more.map(opt1)));
+  } else s2.append(...[...new Set([...(list || []), cur].filter(Boolean))].map(opt1));
+  s2.value = cur || ""; s2.onchange = () => onch(s2.value || undefined);
+  return s2;
+}
+// AG-9 (#462): the efforts the chosen model supports (no model chosen: the agent's default model's), its default named
+// in the first option; a model with no effort greys it
+function effortSel(n, model, fallback, cur, none, onch) {
+  const cat = catalogOf(n), m = cat && model ? cat.models.find(x => x.value === model) : null;
+  const list = !cat ? fallback : m ? m.efforts : model ? fallback : (cat.efforts.length ? cat.efforts : fallback);
+  const dflt = m ? m.effort : cat && !model ? cat.effort : null;
+  const s2 = el("select", {}, el("option", {value: "", text: none + (dflt ? " (" + dflt + ")" : "")}),
+    ...[...new Set([...(list || []), cur].filter(Boolean))].map(x => el("option", {value: x, text: x})));
+  s2.value = cur || ""; s2.disabled = !!(m && !m.efforts.length && !cur); s2.onchange = () => onch(s2.value || undefined);
+  return s2;
+}
 // AG-9 (#444): an agent is on in the settings being edited: Claude unless turned off, Codex once turned on
 const agentOn = n => n === "claude" ? getP(SWORK, "claude.on") !== false : !!getP(SWORK, n + ".on");
 function fieldsEl(fields, obj) {  // a two-column form: basic fields, then the advanced ones folded under "Advanced"
@@ -371,9 +395,8 @@ function fieldEl(f, obj) {
     let promptTimer = null;
     const draw = () => {
       const avail = SINFO.open_in || {}, cur = val("open_in") || "iterm";
-      const model = opt(val("models"), getP(SWORK, "new_session.model"), t("sxAsClaude")), effort = opt(val("efforts"), getP(SWORK, "new_session.effort"), t("sxAsClaude"));
-      model.onchange = () => setP(SWORK, "new_session.model", model.value || undefined);
-      effort.onchange = () => setP(SWORK, "new_session.effort", effort.value || undefined);
+      const model = modelSel("claude", catalogOf("claude") ? getP(SWORK, "models") : val("models"), getP(SWORK, "new_session.model"), t("sxAsClaude"), v => { setP(SWORK, "new_session.model", v); draw(); });
+      const effort = effortSel("claude", getP(SWORK, "new_session.model"), getP(SWORK, "efforts") || val("efforts"), getP(SWORK, "new_session.effort"), t("sxAsClaude"), v => setP(SWORK, "new_session.effort", v));
       const perm = opt(val("permission_modes"), getP(SWORK, "new_session.permission_mode"), t("sxAsClaude"));
       perm.onchange = () => setP(SWORK, "new_session.permission_mode", perm.value || undefined);
       const tabc = el("input", {type: "checkbox"}); tabc.checked = val("tab_color") !== false; tabc.onchange = () => { SWORK.tab_color = tabc.checked; };
@@ -429,12 +452,15 @@ function fieldEl(f, obj) {
         const cxSel = (k, list, label) => { const s2 = el("select", {}, el("option", {value: "", text: t("sxAsCodex")}),
             ...list.map(x => el("option", {value: x, text: label ? t(label + x) : x}))); s2.value = getP(SWORK, "codex.new_session." + k) || "";
           s2.onchange = () => setP(SWORK, "codex.new_session." + k, s2.value || undefined); return s2; };
-        // #445: a list as Claude's: Codex's own model (its config.toml) and the user's codex.models, "As in Codex" first
-        const cxModel = cxSel("model", [...new Set([(ags.codex || {}).own_model, ...(getP(SWORK, "codex.models") || []),
-          getP(SWORK, "codex.new_session.model")].filter(Boolean))]);
-        const NEW = {model: {claude: model, codex: cxModel}, effort: {claude: effort, codex: cxSel("effort", ["minimal", "low", "medium", "high", "xhigh"])},
+        // #445, #462: a list as Claude's: Codex's own models as it tells them, its config.toml's and the user's codex.models
+        const cxCur = getP(SWORK, "codex.new_session.model");
+        const cxModel = modelSel("codex", [(ags.codex || {}).own_model, ...(getP(SWORK, "codex.models") || [])].filter(Boolean), cxCur, t("sxAsCodex"),
+          v => { setP(SWORK, "codex.new_session.model", v); draw(); });
+        const cxEffort = effortSel("codex", cxCur, ["low", "medium", "high", "xhigh"], getP(SWORK, "codex.new_session.effort"), t("sxAsCodex"),
+          v => setP(SWORK, "codex.new_session.effort", v));
+        const NEW = {model: {claude: model, codex: cxModel}, effort: {claude: effort, codex: cxEffort},
           perm: {claude: perm, codex: cxSel("permissions", ["read-only", "workspace-write", "auto"], "cxPerm_")}};
-        const newCell = (k, n) => { const x = NEW[k][n]; if (x) x.disabled = !live(n); return el("td", {class: "sx-c sx-in" + (live(n) ? "" : " off")}, x || null); };
+        const newCell = (k, n) => { const x = NEW[k][n]; if (x) x.disabled = x.disabled || !live(n); return el("td", {class: "sx-c sx-in" + (live(n) ? "" : " off")}, x || null); };
         const newRow = (k, label) => el("tr", {class: "sx-new"}, el("td", {class: "sx-p"}, el("b", {text: t(label)})), ...names.map(n => newCell(k, n)));
         const sep = key => el("tr", {class: "sx-sep"}, el("td", {colspan: String(names.length + 1)}, el("span", {class: "ws-l", text: t(key)})));
         const appNote = live("codex") && curOf("codex") === "app" && names.includes("codex");
@@ -449,7 +475,7 @@ function fieldEl(f, obj) {
         const on = !!getP(SWORK, "codex.on");
         const hours = el("input", {type: "number", min: 1, value: getP(SWORK, "codex.live_hours") ?? "", placeholder: "8"});
         hours.onchange = () => setP(SWORK, "codex.live_hours", hours.value ? Number(hours.value) : undefined);
-        const cxModels = el("input", {type: "text", value: (getP(SWORK, "codex.models") || []).join(", "), placeholder: (SINFO.agents?.codex?.own_model) || ""});
+        const cxModels = el("input", {type: "text", value: (getP(SWORK, "codex.models") || []).join(", "), placeholder: catalogOf("codex") ? catalogOf("codex").models.filter(m => m.main).map(m => m.value).join(", ") : (SINFO.agents?.codex?.own_model) || ""});  // #462
         cxModels.onchange = () => { const l = cxModels.value.split(",").map(y => y.trim()).filter(Boolean); setP(SWORK, "codex.models", l.length ? l : undefined); draw(); };
         return box.replaceChildren(el("details", {class: "s-adv"}, el("summary", {text: t("advancedOf", t("agName_codex"))}),
           el("div", {class: "shint", text: t("h_codexOn")}),
@@ -460,9 +486,9 @@ function fieldEl(f, obj) {
       if (!agentOn("claude")) return box.replaceChildren();  // #444: off, nothing of Claude's is offered
       box.replaceChildren(  // #438: its new sessions are in the table; here its Advanced
         el("details", {class: "s-adv"}, el("summary", {text: t("advancedOf", t("agName_claude"))}),
-          el("div", {class: "ws-q"}, el("span", {class: "ws-l", text: t("sxModels")}), (() => { const x = el("input", {type: "text", value: (getP(SWORK, "models") || []).join(", "), placeholder: (D.models || []).join(", ")});
+          el("div", {class: "ws-q"}, el("span", {class: "ws-l", text: t("sxModels")}), (() => { const x = el("input", {type: "text", value: (getP(SWORK, "models") || []).join(", "), placeholder: (catalogOf("claude") ? catalogOf("claude").models.filter(m => m.main).map(m => m.value) : D.models || []).join(", ")});  // #462
             x.onchange = () => { const l = x.value.split(",").map(y => y.trim()).filter(Boolean); if (l.length) SWORK.models = l; else delete SWORK.models; draw(); }; return x; })()),
-          el("div", {class: "ws-q"}, el("span", {class: "ws-l", text: t("sxEfforts")}), (() => { const x = el("input", {type: "text", value: (getP(SWORK, "efforts") || []).join(", "), placeholder: (D.efforts || []).join(", ")});
+          el("div", {class: "ws-q"}, el("span", {class: "ws-l", text: t("sxEfforts")}), (() => { const x = el("input", {type: "text", value: (getP(SWORK, "efforts") || []).join(", "), placeholder: ((catalogOf("claude") || {}).efforts || D.efforts || []).join(", ")});  // #462
             x.onchange = () => { const l = x.value.split(",").map(y => y.trim()).filter(Boolean); if (l.length) SWORK.efforts = l; else delete SWORK.efforts; draw(); }; return x; })()),
           el("div", {class: "shint", text: t("sxListsHint")}),
           el("div", {class: "ws-l", text: t("sxCtx")}), el("div", {class: "shint", text: t("sxCtxHint")}), ctxRows,

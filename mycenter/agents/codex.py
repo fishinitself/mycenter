@@ -206,6 +206,29 @@ class Codex(Agent):
         self._stale()  # the next look reads the new name
         return []
 
+    def read_models(self):
+        """AG-9 (#462): Codex's models from its app-server (model/list, read only), each with the reasoning efforts it
+        supports and its default; the default model gives the efforts of a new session that names no model."""
+        if not self.on():
+            return None
+        out, dflt, cursor = [], {"efforts": [], "effort": None}, None
+        for _ in range(10):
+            r = connections.codex.call("model/list", {"cursor": cursor} if cursor else {})
+            for m in r.get("data") or []:
+                value = m.get("model") or m.get("id")
+                if not value:
+                    continue
+                efforts = [str(e.get("reasoningEffort") if isinstance(e, dict) else e) for e in m.get("supportedReasoningEfforts") or []]
+                x = {"value": str(value), "name": str(m.get("displayName") or value), "main": not m.get("hidden"),
+                     "efforts": efforts, "effort": m.get("defaultReasoningEffort")}
+                out.append(x)
+                if m.get("isDefault"):
+                    dflt = {"efforts": efforts, "effort": x["effort"]}
+            cursor = r.get("nextCursor")
+            if not cursor:
+                break
+        return {"models": out, **dflt} if out else None
+
     def own_model(self):
         """#445: the model Codex itself starts with (`model` in its config.toml), read only; None when none is set."""
         try:
