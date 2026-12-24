@@ -54,10 +54,6 @@ async function cloneGo() {
   run(d);
 }
 function prSeen(pr) { if (pr.events && pr.events.length) api("/api/prs/seen", {key: pr.key}).then(() => { pr.events = []; renderPrs(); }).catch(() => {}); }
-function prLink(pr) { return el("a", {class: "pk-key", href: pr.url, target: "_blank", text: prRef(pr), onclick: () => prSeen(pr)}); }
-function prEvents(pr) {
-  return pr.events && pr.events.length ? el("span", {class: "pr-new", title: pr.events.map(e => prEvent(e, pr.role)).join("\n")}, "● " + t("prNew") + ": " + prEvent(pr.events[pr.events.length - 1], pr.role)) : null;
-}
 function prAskBtn(pr, primary) {
   return el("button", {class: primary ? "primary mini-btn" : "mini-btn", text: t("prAsk"), title: t("prAskTip"), onclick: ev => {
     ev.stopPropagation();
@@ -320,9 +316,6 @@ function hideRef(sid, ref, off) {
 }
 function showRef(sid, ref) {  // CARD-12: one hidden object shown again
   api("/api/hide_ref", {sid, ref, show: true}).then(() => refresh()).catch(x => toast(x.message));
-}
-function xBtn(d) {  // ✕ on a block inside a session card
-  return el("button", {class: "pb-x", text: "✕", title: t("dismissTip"), onclick: ev => { ev.stopPropagation(); dismiss(d); }});
 }
 function allDismissed() {  // every item marked seen, wherever it was shown, for the "removed" pill: the server's list
   const top = radarTop(), out = radarSeen().filter(o => PENDING.get(o.did) !== false);
@@ -729,7 +722,6 @@ const CMD = /Mac|iPhone|iPad/.test(navigator.platform || "") ? "⌘" : "Ctrl";
 const ALT = /Mac|iPhone|iPad/.test(navigator.platform || "") ? "⌥" : "Alt";  // #189: ⌥-click: a new session
 const isCmd = ev => ev.metaKey || ev.ctrlKey;
 const handTo = (g, s) => (g.act === "send" || g.act === "resume") && g.s.sid === s.sid;  // the session a ⌘-click hands the task to
-const withKey = (label, on) => on ? el("span", {class: "cm-k"}, label, el("span", {class: "cm-key", text: t("cmdClick", CMD)})) : label;
 // what the row's "Hand over" is: null with nothing to hand (no session sure, no task, faded), else the button or its ✓
 function rsHandBtn(o) {
   const g = rsTarget(o), c = o.m || {};

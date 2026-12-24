@@ -181,7 +181,3 @@ class TeamCity(Adapter):
 
 ADAPTER = register(TeamCity())
 
-
-def conf_of(path: str) -> Optional[str]:
-    m = re.search(r"buildType:\(id:([^)]*)\)", urllib.parse.unquote(path))
-    return m[1] if m else None
