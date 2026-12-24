@@ -228,7 +228,7 @@ try {
       findScope("tasks"); await wait(60);
       checks.push(!$("findTags").childElementCount, input.value === "Find");
       return checks.map((ok,i) => ok ? "" : i + ",").join("");
-    } finally { $("dFind").close(); api = original; setView("big"); }
+    } finally { $("dFind").close(); api = original; setView("board"); }
   })()`, "history window");
   if (finder !== "") errors.push("history (PANE-11, PANE-13): " + finder);
   // PANE-13 (#449): a passage is safe markdown, as the feed shows it, with the words marked; HTML stays text
@@ -354,6 +354,7 @@ try {
   for (const width of [960, 360]) {
     await cmd("Emulation.setDeviceMetricsOverride", {width, height: 900, deviceScaleFactor: 1, mobile: false});
     const fits = await ev("(" + (async () => {
+      await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));  // the row is fitted to the new width (PANE-7)
       const root = document.documentElement, radar = document.querySelector(".colinbox"), sessions = document.querySelector(".colmain");
       const card = $("lNeeds").querySelector(".onb"), firstAction = card.querySelector("button");
       const inView = e => {
@@ -368,12 +369,13 @@ try {
       await openSettings("sources");
       const form = $("sBody"), sourcesFit = inView($("dSettings")) && form.scrollWidth <= form.clientWidth;
       $("dSettings").close();
-      return {boardFits, sourcesFit};
+      const over = [...document.querySelectorAll("body *")].filter(e => e.getClientRects().length && e.getBoundingClientRect().right > root.clientWidth + 1).slice(0, 4).map(e => e.id || e.className);
+      return {boardFits, sourcesFit, ...(boardFits ? {} : {over})};
     }).toString() + ")()", "narrow first-run layout");
     if (!fits?.boardFits || !fits.sourcesFit) errors.push("First-run layout at " + width + " px: " + JSON.stringify(fits));
   }
   await cmd("Emulation.setDeviceMetricsOverride", {width: 1400, height: 900, deviceScaleFactor: 1, mobile: false});
-  for (const v of ["huge", "big", "small", "list", "board", "map", "fit"]) { await ev(`setView(${JSON.stringify(v)})`, "view " + v); await sleep(150); }
+  for (const v of ["board", "map"]) { await ev(`setView(${JSON.stringify(v)})`, "view " + v); await sleep(150); }
   // W-1a, W-3: the Radar's menu resumes a closed session with the task, and a review that waits again says so to it
   const task = await ev(`(() => {
     const calls = [], row = document.createElement("div"); document.body.append(row);
@@ -496,7 +498,7 @@ try {
     const two = Math.round(nx().getBoundingClientRect().height / parseFloat(getComputedStyle(nx()).lineHeight)), t1 = task().getBoundingClientRect().height;
     it().querySelector(".rc-more").click(); const t2 = task().getBoundingClientRect().height, open = it().classList.contains("open");
     RC_OPEN.delete("z9"); $("panel-recaps").click(); renderRecaps([], []);
-    const box = $("lSess"), keep = [...box.childNodes], c = liveCard({entry: {id: "n1", title: "A session name that is long"}, lane: "me", label: {code: "question"}, status_since: now, tree: {roots: [], groups: {owned: [], mention: [], hidden: []}}});
+    OPEN.add("n1"); const box = $("lSess"), keep = [...box.childNodes], c = liveCard({entry: {id: "n1", title: "A session name that is long"}, lane: "me", label: {code: "question"}, status_since: now, tree: {roots: [], groups: {owned: [], mention: [], hidden: []}}}); OPEN.delete("n1");
     box.replaceChildren(c); c.style.width = "300px"; const nm = c.querySelector(".name").getBoundingClientRect(), st = c.querySelector(".top > .state").getBoundingClientRect();
     box.replaceChildren(...keep);
     return [two, open, t2 > t1, st.top >= nm.bottom - 1].join(); })()`, "recap open");
@@ -561,20 +563,7 @@ try {
     await rsGo(o([{sid: "z", live: true, rank: 3}]), null, true); await tick();
     openSession = os; RS_SENT.delete("to-test:7"); return calls.join(", "); })()`, "radar recipient");
   if (rsTo !== "ask a, go a, go a, ask z, go z") errors.push("radar recipient (RAD-11g): " + rsTo);
-  // CARD-2: "Fill the screen": the cards share the room under the title and end above the window's edge; with more
-  // cards they drop "Now", "You" and the summary line, down to the head, and the page scrolls past the minimum
-  const fit = await ev(`(() => {
-    const box = document.getElementById("lSess"), keep = [...box.childNodes];
-    const card = () => el("div", {class: "card v-fit"}, el("div", {class: "top"}, el("span", {class: "name", text: "n"}), el("span", {class: "state", text: "s"})),
-      el("div", {class: "you", text: "y"}), el("div", {class: "now", text: "w"}), el("div", {class: "sumline", text: "o"}));
-    const run = n => { box.replaceChildren(...Array.from({length: n}, card)); FIT.sig = ""; fitCards();
-      const last = box.lastElementChild.getBoundingClientRect(), h = box.firstElementChild.getBoundingClientRect().height;
-      return [box.dataset.fit, Math.round(last.bottom) <= innerHeight ? "in" : "out", Math.round(h) === parseInt(box.style.getPropertyValue("--card-h")) ? "h" : "h?" + h,
-        getComputedStyle(box.firstElementChild.querySelector(".now")).display === "none" ? "-now" : "+now"].join(" "); };
-    const r = [run(4), run(60)]; box.replaceChildren(...keep); FIT.sig = ""; return r.join(" | ");
-  })()`, "fit");
-  if (fit !== "all in h +now | head out h -now") errors.push("fill the screen (CARD-2): " + fit);
-  await ev(`setView("big")`, "view big"); await sleep(150);
+  await ev(`setView("board")`, "view board"); await sleep(150);
   // CARD-22, CARD-26, CARD-27: the map in the page, changed in place: a session's new state moves no node, the zoom
   // and the lit node stay, an open menu keeps its chip (the empty home has no sessions: two are made up here)
   const still = await ev(`(() => {
@@ -874,12 +863,12 @@ try {
   const rcard = await ev(`(() => {
     const v0 = VIEW, r0 = RECAPS, base = {tty: "/dev/ttys9", tree: {roots: [], groups: {owned: [], mention: [], hidden: []}}, status_since: Date.now() / 1000};
     RECAPS = new Map([["r1", {sid: "r1", task: "Radar", done: "Feed", next: "Release", at: Date.now() / 1000}]]);
-    const card = (lane, view, id = "r1") => { VIEW = view; const c = liveCard({...base, lane, label: {code: lane === "me" ? "question" : "ready"},
-      entry: {id, title: "R", last_text: "Claude words", last_text_ts: new Date(Date.now() - 60000).toISOString(), last_prompt: "go"}}); VIEW = v0;
-      return c.querySelectorAll(".rcp-l").length + (c.querySelector(".now") ? "w" : "") + (c.querySelector(".recap.stale") ? "s" : ""); };
-    const out = [card("done", "big"), card("done", "small"), card("me", "big"), card("me", "small"), card("done", "big", "r2")].join();
+    const card = (lane, open, id = "r1") => { if (open) OPEN.add(id); const c = liveCard({...base, lane, label: {code: lane === "me" ? "question" : "ready"},
+      entry: {id, title: "R", last_text: "Claude words", last_text_ts: new Date(Date.now() - 60000).toISOString(), last_prompt: "go"}}); OPEN.delete(id);
+      return c.querySelectorAll(".rcp-l").length + (c.querySelector(".text.claude") ? "w" : "") + (c.querySelector(".board-row") ? "r" : ""); };
+    const out = [card("done", true), card("me", true), card("done", true, "r2"), card("done", false)].join();
     RECAPS = r0; return out; })()`, "recap on cards");
-  if (rcard !== "3w,3w,3w,3w,0w") errors.push("recap on cards (REC-5, CARD-34): " + rcard);  // small too: the feed keeps Claude's last words
+  if (rcard !== "3w,3w,0w,0r") errors.push("recap on cards (REC-5): " + rcard);  // a folded session is a Board row: its goal, not the recap
   // REC-6, TURN-18 (#457): the session's mark after the PR's news (⏳ ✅ 💡) keeps a PR that waits for me from making
   // the card wait; one before the news, no mark, or a recap alone: the PR does (M-8)
   const rwait = await ev(`(() => {
@@ -903,7 +892,7 @@ try {
   const menu = await ev(`(() => {
     const s = {entry: {id: "m1", title: "Menu"}, lane: "done", label: {code: "ready"}, tty: "/dev/ttys9", tree: {roots: [], groups: {owned: [], mention: [], hidden: []}}};
     const c = sessCard(s, [el("div", {class: "top"}, el("span", {class: "name", text: "Menu"}))], "red", false, "");
-    const v0 = VIEW; setView("big");
+    const v0 = VIEW; setView("board");
     const gone = [], g0 = goTo; goTo = x => { gone.push(x.entry.id); return Promise.resolve(); };
     document.body.append(c); getSelection().removeAllRanges();
     c.querySelector(".name").dispatchEvent(new MouseEvent("click", {bubbles: true, clientX: 50, clientY: 60, detail: 1}));
@@ -912,10 +901,10 @@ try {
     const items = [...document.querySelectorAll(".cm-menu .cm-item")].slice(0, 4).map(b => b.textContent); closeChipMenu();
     c.querySelector(".card-dots").click(); const dots = !!document.querySelector(".cm-menu"); closeChipMenu();
     c.remove(); goTo = g0;
-    const was = v0; setView("small"); pickView("map"); const onMap = VIEW; pickView("map"); const back = VIEW; setView(was);
+    const was = v0; setView("board"); pickView("map"); const onMap = VIEW; pickView("map"); const back = VIEW; setView(was);
     const want = [t("cmOpen", "Claude"), t("cmReply", "Claude"), t("cmOnMap"), t("cmUnfold")];
     return JSON.stringify([JSON.stringify(items) === JSON.stringify(want) || items, onMap, back, gone.join(), noMenu, dots]); })()`, "card menu");
-  if (menu !== JSON.stringify([true, "map", "small", "m1", true, true])) errors.push("card menu (CARD-14, CARD-21): " + menu);
+  if (menu !== JSON.stringify([true, "map", "board", "m1", true, true])) errors.push("card menu (CARD-14, CARD-21): " + menu);
   // CARD-17: an open card keeps its height while its session writes on; the user's action (a node opened in it, the
   // card folded and opened) takes it again
   const held = await ev(`(() => {
@@ -949,11 +938,11 @@ try {
       const m = document.querySelector(".cm-menu"), r = [...m.querySelectorAll(".cm-item")].map(x => x.firstChild.textContent).concat(m.querySelector(".cm-colors") ? ["colors"] : [], m.querySelector(".cm-head") ? ["head"] : [],
         [...m.querySelectorAll(".cm-row")].map(x => "row" + x.querySelectorAll(".cm-pick").length), [...m.querySelectorAll(".cm-pick")].map(x => x.textContent));
       closeChipMenu(); b.remove(); return r; };
-    const v0 = VIEW; setView("big");  // not the map: there the menu has no fold
+    const v0 = VIEW; setView("board");  // not the map: there the menu has no fold
     const name = k => t(k), term = items({entry: {id: "s1", color: "blue"}, tty: "t1", status: "done", name: "X"});
     const asleep = items({entry: {id: "s1"}, tty: "t1", status: "busy", snooze: {until: Date.now() / 1000 + 3600}});
     const app = items({entry: {id: "s2"}, host: "app", status: "done", caps: ["focus", "leave", "new", "resume", "send_later"]});  // as the server says (AG-3)
-    const want = [t("cmOpen", "Claude"), t("cmReply", "Claude"), ...["cmOnMap", "cmUnfold", "cmProps", "cmClose"].map(name), "colors", "row3", "row3", ...["cmNotePick", "cmRenamePick", "cmLinkPick", "cmSnooze1h", "cmSnooze3h", "cmSnoozeTomorrow"].map(name)];
+    const want = [t("cmOpen", "Claude"), t("cmReply", "Claude"), ...["cmOnMap", "cmUnfold", "pinBoardName", "cmProps", "cmClose"].map(name), "colors", "row3", "row3", ...["cmNotePick", "cmRenamePick", "cmLinkPick", "cmSnooze1h", "cmSnooze3h", "cmSnoozeTomorrow"].map(name)];
     return [JSON.stringify(term) === JSON.stringify(want) || JSON.stringify(term), asleep.includes(t("cmWake")) && !asleep.includes(t("cmClose")),
       !app.includes(t("cmRenamePick")) && app.includes(t("cmNotePick")) && !app.includes("colors") && app.includes(t("cmClose")) /* S-20: off the board, the app keeps it */ && !app.includes(t("cmProps"))].join() + (setView(v0), ""); })()`, "card menu");
   if (cmenu !== "true,true,true") errors.push("card menu (CARD-15): " + cmenu);
@@ -1004,12 +993,8 @@ try {
   // CARD-37: a keyless session, a narrow row, both agents and a change of turn.
   const boardRows = await ev(`(() => {
     const box = $("lSess"), keep = [...box.childNodes], prev = VIEW, size = LIST_SIZE;
-    // CARD-2: a fitted grid writes inline sizes. Switching to the board must release them.
-    setView("fit");
-    box.replaceChildren(...Array.from({length: 14}, () => el("div", {class: "card"})));
-    fitCards();
-    const fitted = !!box.style.getPropertyValue("--card-h");
-    document.body.dispatchEvent(new KeyboardEvent("keydown", {key: "5", bubbles: true}));
+    setView("map");
+    document.body.dispatchEvent(new KeyboardEvent("keydown", {key: "1", bubbles: true}));  // PANE-7: key 1 is the Board
     try {
       const session = {entry: {id: "board-test", last_text: "Private details"}, name: "Session A", agent: "codex",
         focus: "<b>Repair imports</b>", lane: "busy", activity: "test", status_since: Date.now() / 1000 - 20,
@@ -1017,8 +1002,7 @@ try {
       const c = liveCard(session), wait = liveCard({...session, agent: "claude", lane: "me", label: {code: "question"}});
       box.replaceChildren(c, wait); c.style.width = "280px";
       const goal = c.querySelector(".board-goal"), status = c.querySelector(".board-status");
-      const ok = [fitted, !box.style.getPropertyValue("--card-h"), !box.style.getPropertyValue("--fit-cols"),
-        !box.dataset.fit, VIEW === "board", localStorage.getItem("mc.view") === VIEW, goal.textContent === session.focus,
+      const ok = [VIEW === "board", localStorage.getItem("mc.view") === VIEW, goal.textContent === session.focus,
         !c.querySelector("b, .now, .sumline, .progress"), c.offsetHeight > 30 && c.offsetHeight < 80,
         !c.textContent.includes("Private details"), c.textContent.includes("Codex"), wait.textContent.includes("Claude"),
         status.textContent === t("act_test"), goal.getBoundingClientRect().right <= status.getBoundingClientRect().left,
@@ -1129,7 +1113,7 @@ try {
           head.style.width = width + "px"; fitViewSw();
           const y = top(rows()[0]);
           const views = [...head.querySelectorAll(".viewsw button")].filter(b => b.offsetWidth);
-          if (width >= 780) check(views.length === 5, [th, language, width, "missing view icons"].join("/"));
+          if (width >= 780) check(views.length === 2, [th, language, width, "missing view icons"].join("/"));
           if (views.length === 1) check(head.classList.contains("short-new") && !document.querySelector("#bPower span").offsetWidth,
             "views collapsed before actions");
           check([document.querySelector(".turnscroll"), document.querySelector(".rcscroll")].every(n => Math.abs(top(n)-y) < 1)
@@ -1174,7 +1158,7 @@ try {
       button("me").click(); check(ids() === "load-0", "clear empty");
       check(button("me").disabled && getComputedStyle(button("me")).color === getComputedStyle($("sessCounts")).color, "quiet zero");
       draw(40); check(ids() === original, "state change kept order");
-      button("busy").click(); setView("big"); check(!BOARD_FILTER, "clear on view change");
+      button("busy").click(); setView("map"); check(!BOARD_FILTER, "clear on view change");
     } finally {
       LAST = saved; applyTheme(theme); setView(prev);
     }
@@ -1182,152 +1166,43 @@ try {
   })()`, "board workloads");
   if (boardChecks !== "") errors.push("board workloads: " + boardChecks);
   await cmd("Emulation.setDeviceMetricsOverride", {width: 1400, height: 900, deviceScaleFactor: 1, mobile: false});
-  // CARD-1..CARD-4: a folded card holds the head (with the alerts as marks), "You" in one line, "Now" in the view's
-  // lines (busy: the tool and what it runs on) and the summary line when it has roots (none here: CARD-9), nothing else;
-  // the list row has no text (CARD-2)
+  // CARD-1..CARD-4: a folded session is a Board row, no card parts in it; the open card holds the head with the alerts
+  // as marks, "Now" (busy: the tool and what it runs on) and the texts
   const folded2 = await ev(`(() => {
     const s0 = {entry: {id: "f1", title: "Fold", last_prompt: "fix the login\\nplease", last_text: "Done.\\n\\nMerge it?", ctx: 5000000, model: "claude-opus-5-5", pending_tool: "Bash", pending_input: "git push"},
       lane: "busy", label: {code: "working", arg: "Bash"}, status_since: Date.now() / 1000 - 30, tree: {roots: [], groups: {owned: [], mention: [], hidden: []}},
       snooze: {until: Date.now() / 1000 + 3600}, pending: ["/compact"], bg: [{age: 4 * 3600, cmd: "npm run dev"}], quiet: 0};
-    const v0 = VIEW, out = [];
-    for (const v of ["small", "big", "huge"]) {
-      VIEW = v; const c = liveCard(s0);
-      out.push([v, c.querySelector(".now").style.getPropertyValue("--lines"), !!c.querySelector(".you"), !!c.querySelector(".sumline"), !c.querySelector(".text"),
-        c.querySelector(".now b") && c.querySelector(".now b").textContent + " " + (c.querySelector(".now .now-in") || {}).textContent].join(":"));
-    }
-    const card = liveCard({...s0, lane: "me", label: {code: "question"}}), marks = card.querySelectorAll(".top .alerts .al").length;
-    VIEW = "list"; const row = liveCard(s0); VIEW = v0;
-    return out.join(" ") + " | " + card.querySelector(".now").textContent + " | " + marks + " | " + !row.querySelector(".lsnip, .text, .now"); })()`, "folded card");
-  if (folded2 !== "small:2:true:false:true:Bash git push big:3:true:false:true:Bash git push huge:6:true:false:true:Bash git push | Done.Merge it? | 4 | true")
-    errors.push("folded card (CARD-1..CARD-4): " + folded2);
+    const row = liveCard(s0);
+    OPEN.add("f1"); const c = liveCard(s0), marks = c.querySelectorAll(".top .alerts .al").length; OPEN.delete("f1");
+    return [!!row.querySelector(".board-row") && !row.querySelector(".now, .you, .text, .sumline, .feed"),
+      c.querySelector(".now b").textContent + " " + c.querySelector(".now .now-in").textContent, marks, !!c.querySelector(".text.claude")].join(" | "); })()`, "folded card");
+  if (folded2 !== "true | Bash git push | 4 | true") errors.push("folded card (CARD-1..CARD-4): " + folded2);
   // CARD-6: a reply is on demand: no box in the card (Now keeps its lines); a ↵ in a waiting card's head and "Reply…" in
   // the card's menu open a one-line box
   const reply = await ev(`(() => {
     const s0 = {entry: {id: "r1", title: "R", last_text: "Merge it?"}, lane: "me", label: {code: "question"}, status_since: Date.now() / 1000,
       tree: {roots: [], groups: {owned: [], mention: [], hidden: []}}};
-    const v0 = VIEW; VIEW = "big";
-    const c = liveCard(s0), box = !!c.querySelector(".reply, .reply-in"), lines = c.querySelector(".now").style.getPropertyValue("--lines");
+    OPEN.add("r1");
+    const c = liveCard(s0), box = !!c.querySelector(".reply, .reply-in");
     const btn = c.querySelector(".top .reply-btn"), busy = !!liveCard({...s0, lane: "busy", label: {code: "working"}}).querySelector(".reply-btn");
+    OPEN.delete("r1");
     btn.click(); const opened = $("dAsk") && $("dAsk").open; $("dAsk").close();
     const b = document.createElement("button"); document.body.append(b); cardMenu(s0, b);
     const inMenu = [...document.querySelectorAll(".cm-menu .cm-item")].some(x => x.firstChild.textContent === t("cmReply", "Claude")); closeChipMenu(); b.remove();
-    VIEW = v0;
-    return [box, lines, !!btn, busy, opened, inMenu].join(); })()`, "reply on demand");
-  if (reply !== "false,3,true,false,true,true") errors.push("reply on demand (CARD-6): " + reply);
-  // the list view is columns: every row's name, its summary line and its state's right edge line up,
-  // with the waiting dot or without it
-  const cols = await ev(`(() => {
-    const v0 = VIEW; VIEW = "list";
-    const mk = (id, lane, name, label) => liveCard({entry: {id, title: name}, lane, label, status_since: Date.now() / 1000 - 99,
-      tree: {roots: [{kind: "task", ref: "ABC-1", role: "own", children: []}], groups: {owned: [], mention: [], hidden: []}}});
-    const box = document.createElement("div"); box.style.width = "1300px"; document.body.append(box);
-    box.append(mk("l1", "me", "A long name of a session that waits", {code: "question"}), mk("l2", "done", "Short", {code: "ready"}));
-    const at = [...box.children].map(c => [c.querySelector(".name").getBoundingClientRect().x, c.querySelector(".top > .state").getBoundingClientRect().right, c.querySelector(".sumline").getBoundingClientRect().x].map(Math.round));
-    box.remove(); VIEW = v0;
-    return JSON.stringify(at[0]) === JSON.stringify(at[1]) || JSON.stringify(at); })()`, "list columns");
-  if (cols !== true) errors.push("list columns: " + cols);
-  // CARD-9 (#385): many roots in a narrow row: the ones that fit, each whole, never over each other, then +N
-  const slfit = await ev(`(() => {
-    const v0 = VIEW; VIEW = "list";
-    const roots = Array.from({length: 7}, (_, i) => ({kind: "task", ref: "ESCR-18" + i, role: "own", title: "A task with a title " + i, children: []}));
-    const c = liveCard({entry: {id: "sf1", title: "Docker images of the distribution"}, lane: "me", label: {code: "question"}, status_since: Date.now() / 1000 - 9,
-      tree: {roots, groups: {owned: [], mention: [], hidden: []}}});
-    const box = document.createElement("div"); box.style.width = "800px"; box.id = "sfBox"; document.body.append(box); box.append(c);
-    slFit(box);
-    const line = c.querySelector(".sl-roots"), lr = line.getBoundingClientRect();
-    const shown = [...line.querySelectorAll(":scope > .sl-root")].filter(r => !r.hidden).map(r => r.getBoundingClientRect());
-    const more = line.querySelector(".sl-more");
-    const ok = [shown.length >= 1 && shown.length < 7, shown.every((r, i) => i === 0 || r.left >= shown[i - 1].right - 0.5), shown.every(r => r.right <= lr.right + 0.5),
-      !!more && more.textContent === "+" + (7 - shown.length) && more.title.split("\\n").length === 7 - shown.length];
-    box.remove(); VIEW = v0;
-    return ok.join(); })()`, "summary line in a narrow row");
-  if (slfit !== "true,true,true,true") errors.push("the summary line in a narrow row (CARD-9, #385): " + slfit);
-  // CARD-8, CARD-9, CARD-10: the done group: not in the summary line, folded at first in the open card; a card with no
-  // roots shows what it finished lately instead (muted, marked done), and nothing when it finished nothing
+    return [box, !!btn, busy, opened, inMenu].join(); })()`, "reply on demand");
+  if (reply !== "false,true,false,true,true") errors.push("reply on demand (CARD-6): " + reply);
+  // CARD-8, CARD-9, CARD-10: the done group: not in the summary line, folded at first in the open card
   const doneGrp = await ev(`(() => {
     const s = {entry: {id: "d1"}, tree: {roots: [{kind: "task", ref: "ABC-1", role: "own", children: []}],
       groups: {done: [{kind: "pr", ref: "https://github.com/o/r/pull/1", role: "own", state: "MERGED", children: []}, {kind: "task", ref: "ABC-2", role: "own", done: true, children: []}], owned: [], mention: [], hidden: []}}};
     const sl = sumLine(s, new Set()), tr = objTree(s, new Set());
-    return [sl.textContent.includes("✓"), tr.querySelectorAll(".tn-grp").length, tr.querySelectorAll(".tn:not(.tn-grp)").length,
-      ownLine({...s, tree: {...s.tree, roots: []}}).textContent.replace(/\s+/g, ""),
-      ownLine({...s, tree: {roots: [], groups: {done: []}}}) === null].join("|"); })()`, "done group");
-  if (doneGrp !== "false|1|1|✓#1ABC-2|true") errors.push("done group (CARD-8, CARD-9): " + doneGrp);
+    return [sl.textContent.includes("✓"), tr.querySelectorAll(".tn-grp").length, tr.querySelectorAll(".tn:not(.tn-grp)").length].join("|"); })()`, "done group");
+  if (doneGrp !== "false|1|1") errors.push("done group (CARD-8, CARD-9): " + doneGrp);
   // CARD-4: a busy card shows no words of Claude from before the last prompt (they are an earlier turn's), this turn's yes
   const turnNow = await ev(`(() => {
     const at = (x, p) => nowBlock({entry: {last_text: "Shall I do it?", last_text_ts: x, last_prompt_ts: p, pending_tool: "Bash"}, lane: "busy", label: {}}, 3).textContent;
     return [at("2026-12-03T09:00:00Z", "2026-12-03T09:01:00Z").includes("Shall I"), at("2026-12-03T09:02:00Z", "2026-12-03T09:01:00Z").includes("Shall I")].join(); })()`, "busy now");
   if (turnNow !== "false,true") errors.push("busy now (CARD-4): " + turnNow);
-  // CARD-4, CARD-34: a turn just begun has above "You" what Claude said before it; once Claude speaks, its words are below
-  const prev = await ev(`(() => {
-    const at = tt => { const f = feedBlock({entry: {last_prompt: "yes", last_prompt_ts: "2026-12-03T10:13:00Z", last_text: "Long story.\\n\\nShall I do it?", last_text_ts: tt}, lane: "busy", label: {}}, 3);
-      return [...f.children].filter(x => x.className !== "fd-old").map(x => x.className.split(" ").pop()).join(">"); };
-    return [at("2026-12-03T10:12:00Z"), at("2026-12-03T10:14:00Z")].join("|"); })()`, "previous turn");
-  if (prev !== "fd-prev>fd-you>busy|fd-you>busy") errors.push("previous turn (CARD-4, CARD-34): " + prev);
-  // CARD-34: in every view my last words and Claude's last are in the card, the card keeps its height; one card filling
-  // the screen shows the turns before them too
-  const cfeed = await ev(`(() => {
-    const box = $("lSess"), keep = [...box.childNodes], v0 = VIEW, r0 = RECAPS;
-    const turns = [["you", "Make the board"], ["claude", "Made it."], ["you", "Now the feed please"], ["claude", "Working on the feed: three parts."], ["you", "And tests"], ["claude", "Tests added, all green."]]
-      .map(([who, text], i) => ({who, text, ts: "2026-12-03T10:0" + i + ":00Z"}));
-    const rc = new Map([["fd1", {sid: "fd1", task: "Feed", done: "Wrote the parser and the card part", next: "Run the checks and open the pull request", at: Date.now() / 1000}]]);
-    const s = {entry: {id: "fd1", title: "F", turns, last_text: "Tests added, all green.", last_text_ts: turns[5].ts, last_prompt: "And tests", last_prompt_ts: turns[4].ts},
-      lane: "done", label: {code: "ready"}, status_since: Date.now() / 1000, tree: {roots: [], groups: {owned: [], mention: [], hidden: []}}};
-    const inside = (c, x) => { const a = c.getBoundingClientRect(), b = x && x.getBoundingClientRect(); return !!b && b.height > 0 && b.top >= a.top - 1 && b.bottom <= a.bottom + 1; };
-    const out = [];
-    for (const v of ["small", "big", "huge", "fit"]) {
-      setView(v); RECAPS = rc; const c = liveCard(s); box.replaceChildren(c); FIT.sig = "x"; fitCards(); markClipped(box);
-      const h = Math.round(c.getBoundingClientRect().height), want = parseInt(getComputedStyle(box).getPropertyValue("--card-h"));
-      const olds = [...c.querySelectorAll(".fd-old > .fd-i")].filter(x => inside(c, x) && inside(c.querySelector(".fd-old"), x)).length;
-      out.push(v + ":" + [!!c.querySelector(".recap .rcTask") && inside(c, c.querySelector(".recap .rcTask")), inside(c, c.querySelector(".fd-you")), inside(c, c.querySelector(".feed > .now")), Math.abs(h - want) <= 1, v === "fit" ? olds >= 2 : true].join());
-    }
-    box.replaceChildren(...keep); RECAPS = r0; setView(v0); FIT.sig = ""; fitCards();
-    return out.join(" "); })()`, "feed");
-  // ... my words apart from Claude's: tinted with a bar, Claude's plain
-  const apart = await ev(`(() => { const f = feedBlock({entry: {turns: [{who: "you", text: "a", ts: "1"}, {who: "claude", text: "b", ts: "2"}, {who: "you", text: "c", ts: "3"}, {who: "claude", text: "d", ts: "4"}]}, lane: "done", label: {}}, 3);
-    const c = el("div", {class: "card"}, f); document.body.append(c); const bg = x => getComputedStyle(x).backgroundColor, clear = "rgba(0, 0, 0, 0)";
-    const r = [bg(f.querySelector(".fd-u")) !== clear, getComputedStyle(f.querySelector(".fd-u")).borderLeftWidth, bg(f.querySelector(".fd-you")) !== clear, bg(f.querySelector(".fd-c")) === clear, bg(f.querySelector(".now")) === clear].join(); c.remove(); return r; })()`, "apart");
-  // #165: Claude's earlier words keep their markdown: a table is a table, not "| a | b |"
-  const fmd = await ev(`(() => { const f = feedBlock({entry: {turns: [{who: "claude", text: "Done:\\n\\n| A | B |\\n|---|---|\\n| 1 | 2 |\\n\\n**ok** \x60x\x60", ts: "1"}, {who: "you", text: "c", ts: "2"}, {who: "claude", text: "d", ts: "3"}, {who: "you", text: "e", ts: "4"}]}, lane: "busy", label: {}}, 3);
-    const o = f.querySelector(".fd-old .fd-c"); return [!!o.querySelector("table"), !!o.querySelector("b, strong"), !!o.querySelector("code"), !o.textContent.includes("|")].join(); })()`, "feed markdown");
-  if (fmd !== "true,true,true,true") errors.push("feed markdown (CARD-34, #165): " + fmd);
-  // ... cut at three lines, whole when the card has room (one card filling the screen)
-  const fwhole = await ev(`(() => { const box = $("lSess"), keep = [...box.childNodes], v0 = VIEW;
-    const long = Array.from({length: 8}, (_, i) => "Line " + i + " of the result").join("\\n\\n");
-    const T = [{who: "claude", text: long, ts: "1"}, {who: "you", text: "ok", ts: "2"}, {who: "claude", text: "done", ts: "3"}];
-    const s = {entry: {id: "w9", turns: T, last_text: "done", last_text_ts: "3", last_prompt: "ok", last_prompt_ts: "2"}, lane: "done", label: {code: "ready"}, status_since: Date.now() / 1000, tree: {roots: [], groups: {owned: [], mention: [], hidden: []}}};
-    const at = v => { setView(v); const c = liveCard(s); box.replaceChildren(c); FIT.sig = "x"; fitCards(); markClipped(box); return c.querySelector(".fd-old .fd-c").classList.contains("whole"); };
-    const r = [at("small"), at("fit")].join(); box.replaceChildren(...keep); setView(v0); FIT.sig = "x"; fitCards(); return r; })()`, "feed whole");
-  if (fwhole !== "false,true") errors.push("feed whole (CARD-34, #165): " + fwhole);
-  if (apart !== "true,2px,true,true,true") errors.push("my words apart (CARD-34): " + apart);
-  if (cfeed !== "small:true,true,true,true,true big:true,true,true,true,true huge:true,true,true,true,true fit:true,true,true,true,true") errors.push("feed (CARD-34): " + cfeed);
-  // #208: a long turn is a live feed: Claude's updates of the running turn stand between "You" and "Now", the newest
-  // nearest it; a card that fills the screen shows them (not an empty half), a small one keeps "You" and "Now"
-  const live = await ev(`(() => {
-    const box = $("lSess"), keep = [...box.childNodes], v0 = VIEW, r0 = RECAPS;
-    const turns = [{who: "you", text: "Earlier ask", ts: "2026-12-03T09:00:00Z"}, {who: "claude", text: "Earlier answer", ts: "2026-12-03T09:01:00Z"},
-      {who: "you", text: "Work on the security epic", ts: "2026-12-03T10:00:00Z"}]
-      .concat([1, 2, 3, 4, 5, 6].map(i => ({who: "claude", text: "Update " + i + ": done the part " + i + ".", ts: "2026-12-03T10:0" + i + ":00Z"})));
-    const s = {entry: {id: "lv1", title: "L", turns, last_text: "Update 6: done the part 6.", last_text_ts: turns[8].ts, last_prompt: "Work on the security epic",
-      last_prompt_ts: turns[2].ts, pending_tool: "Bash"}, lane: "busy", label: {code: "working"}, status_since: Date.now() / 1000,
-      tree: {roots: [], groups: {owned: [], mention: [], hidden: []}}};
-    const inside = (c, x) => { const a = c.getBoundingClientRect(), b = x && x.getBoundingClientRect(); return !!b && b.height > 0 && b.top >= a.top - 1 && b.bottom <= a.bottom + 1; };
-    const out = [];
-    for (const v of ["small", "fit"]) {
-      setView(v); RECAPS = new Map(); const c = liveCard(s); box.replaceChildren(c); FIT.sig = "x"; fitCards(); markClipped(box);
-      const f = c.querySelector(".feed"), order = [...f.children].filter(x => x.offsetHeight).map(x => x.classList.contains("fd-turn") ? "turn" : x.classList.contains("fd-you") ? "you" : x.classList.contains("now") ? "now" : "old").join(">");
-      const ups = [...c.querySelectorAll(".fd-turn > .fd-i")].filter(x => inside(c, x) && inside(c.querySelector(".fd-turn"), x)).map(x => x.textContent.match(/Update (\\d)/)[1]).join("");
-      out.push(v + ":" + [inside(c, c.querySelector(".fd-you")), inside(c, f.querySelector(":scope > .now")), order.replace(/^old>/, ""), v === "fit" ? ups : ""].join());
-    }
-    box.replaceChildren(...keep); RECAPS = r0; setView(v0); FIT.sig = ""; fitCards();
-    return out.join(" "); })()`, "live feed");
-  if (!/^small:true,true,you>(turn>)?now, fit:true,true,you>turn>now,12345$/.test(live)) errors.push("live feed of a long turn (#208, CARD-34): " + live);
-  // CARD-2, CARD-5: a list row with nothing of its own shows Claude's words in the objects' place: a result's first paragraph
-  const bare = await ev(`(() => {
-    const v0 = VIEW; VIEW = "list";
-    const c = liveCard({entry: {id: "l3", title: "Bare", last_text: "First part.\\n\\nAll worklogs are posted."}, lane: "done", label: {code: "ready"},
-      status_since: Date.now() / 1000 - 99, tree: {roots: [], groups: {owned: [], mention: [], hidden: []}}});
-    VIEW = v0; const x = c.querySelector(".sumline .sl-last"); return x ? x.textContent : "none"; })()`, "bare list row");
-  if (bare !== "First part.") errors.push("bare list row (CARD-2): " + bare);
   await ev("setSide(false); setSide(true)", "side column");
   // PANE-1, PANE-2: each pane hides on its own and takes no room; one stays; the choice is kept; with Sessions hidden the
   // others stand side by side; with the right ones hidden there is no right column
@@ -1402,13 +1277,13 @@ try {
   const vsw = await ev(`(() => {
     const sw = document.querySelector(".viewsw"), head = document.querySelector(".colmain > .ibhead"), out = [!!sw.closest(".colmain > .ibhead"), !document.querySelector("header .viewsw")];
     fitViewSw(); out.push(sw.classList.contains("compact"));
-    head.style.width = "430px"; fitViewSw();
+    head.style.width = "300px"; fitViewSw();
     const shown = [...sw.querySelectorAll("button")].filter(b => b.getClientRects().length);
     out.push(sw.classList.contains("compact") && shown.length === 1 && shown[0].classList.contains("on") && head.scrollWidth <= head.clientWidth + 1);
     shown[0].click(); const items = document.querySelectorAll(".cm-menu .cm-item").length; closeChipMenu(); out.push(items);
     head.style.width = ""; fitViewSw(); out.push(sw.classList.contains("compact"));
     return out.join(); })()`, "view switch");
-  if (vsw !== "true,true,false,true,7,false") errors.push("view switch (PANE-7): " + vsw);
+  if (vsw !== "true,true,false,true,4,false") errors.push("view switch (PANE-7): " + vsw);
   // a search cleared while the tasks were still loading leaves no Tasks block behind (it drew the old search's tasks)
   const stale = await ev(`(async () => {
     const a0 = api; TASKS_Q = null;
@@ -1422,7 +1297,7 @@ try {
     const v0 = VIEW, head = document.querySelector(".colmain > .ibhead"), sw = document.querySelector(".viewsw"), bad = [];
     for (let w = 380; w <= 1000; w += 20) {
       head.style.width = w + "px"; fitViewSw();
-      for (const v of ["fit", "big", "list", "fit", "small"]) {
+      for (const v of ["board", "map", "board"]) {
         setView(v);
         if (head.scrollWidth > head.clientWidth + 1) bad.push(w + ":" + v + ":over");
         const was = sw.classList.contains("compact"); fitViewSw();
@@ -1431,23 +1306,19 @@ try {
     }
     head.style.width = ""; setView(v0); fitViewSw(); return bad.join() || "ok"; })()`, "switch refit");
   if (refit !== "ok") errors.push("view switch refit (PANE-7): " + refit);
-  // PANE-8: − / + step through the cards' sizes and the list's densities, off at the ends and where there is no size;
-  // the cards' button comes back to the size last used
+  // PANE-8: − / + step through the Board's densities, off at the ends and on the Map
   const zoom = await ev(`(async () => {
     const v0 = VIEW, l0 = LIST_SIZE, out = [];
-    setView("big"); zoomView(1); out.push(VIEW); zoomView(1); out.push(VIEW, $("vMore").disabled);
-    zoomView(-1); zoomView(-1); zoomView(-1); out.push(VIEW, $("vLess").disabled);
-    out.push(document.querySelector("#vMosaic").classList.contains("on"));
-    pickView("list"); out.push(document.querySelector("#vMosaic").classList.contains("on"));
-    pickView("mosaic"); out.push(VIEW);
-    pickView("list"); await new Promise(r => setTimeout(r, 400)); const probe = el("div", {class: "card v-list", text: "probe"}); $("lSess").append(probe); const h = () => probe.getBoundingClientRect().height;
+    pickView("board"); await new Promise(r => setTimeout(r, 400)); const probe = el("div", {class: "card v-board", text: "probe"}); $("lSess").append(probe); const h = () => probe.getBoundingClientRect().height;
     for (let i = 0; i < 3 && LIST_SIZE !== "m"; i++) zoomView(LIST_SIZE === "s" ? 1 : -1);
-    const m = h(); zoomView(1); const l = h(); out.push(LIST_SIZE, document.documentElement.dataset.list, l > m);
-    zoomView(-1); zoomView(-1); out.push(LIST_SIZE, h() < m);
+    const m = h(); zoomView(1); const l = h(); out.push(LIST_SIZE, document.documentElement.dataset.list, l > m, $("vMore").disabled, localStorage.getItem("mc.listSize"));
+    zoomView(-1); zoomView(-1); out.push(LIST_SIZE, h() < m, $("vLess").disabled);
     for (let i = 0; i < 3 && LIST_SIZE !== l0; i++) zoomView(LIST_SIZES.indexOf(l0) > LIST_SIZES.indexOf(LIST_SIZE) ? 1 : -1);
-    probe.remove(); pickView("fit"); out.push(document.querySelector(".vzoom").classList.contains("off"));
+    probe.remove(); pickView("map"); out.push(document.querySelector(".vzoom").classList.contains("off"), document.querySelector("#vMap").classList.contains("on"));
+    zoomView(1); out.push(LIST_SIZE === l0, VIEW);
+    setView("huge"); out.push(VIEW, document.documentElement.dataset.view, localStorage.getItem("mc.view"));  // PANE-7: no other views
     setView(v0); return out.join(); })()`, "view size");
-  if (zoom !== "huge,huge,true,small,true,true,false,small,l,l,true,s,true,true") errors.push("view size (PANE-8): " + zoom);
+  if (zoom !== "l,l,true,true,l,s,true,true,true,true,true,map,board,board,board") errors.push("view size (PANE-8): " + zoom);
   // SEC-4 (#217): the consent bar asks one short question; what is sent shows on its link's click
   const consent = await ev(`(() => {
     consentBanner(true); const b = $("consentBanner"), what = b.querySelector(".cs-what"), out = [];
@@ -1579,23 +1450,6 @@ try {
   const want = "ol(li(First.,ul(li(sub a;),li(sub b))),li(Second.),li(Third.)) | ul(li(one,ol(li(a),li(b))),li(two)) | "
     + "ol(li(top,ul(li(mid,ul(li(deep))))),li(next)) | ol@3(li(three),li(four)) After. | ol(li(item,more of it)) ul(li(other kind))";
   if (lists !== want) errors.push("nested lists (CARD-34, #198): " + lists);
-  // PANE-8 (#196): a size is the cards' least width: one card takes the row, two share it, in every size of the cards
-  const share = await ev(`(async () => {
-    const v0 = VIEW, box = $("lSess"), out = [], pad = () => parseFloat(getComputedStyle(box).paddingLeft) + parseFloat(getComputedStyle(box).paddingRight);
-    for (const v of ["small", "big", "huge"]) {
-      setView(v); await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));  // the view draws the cards anew
-      const others = [...box.children]; others.forEach(c => c.style.display = "none");
-      const probes = [0, 1].map(i => el("div", {class: "card v-" + v, text: "probe " + i})); box.append(...probes);
-      const wide = box.clientWidth - pad(), gap = parseFloat(getComputedStyle(box).columnGap) || 0;
-      probes[1].style.display = "none"; const one = probes[0].getBoundingClientRect().width;
-      probes[1].style.display = ""; const two = probes[0].getBoundingClientRect().width + probes[1].getBoundingClientRect().width + gap;
-      const row = probes[0].getBoundingClientRect().top === probes[1].getBoundingClientRect().top;
-      if (Math.abs(one - wide) > 2) out.push(v + ": one card " + Math.round(one) + " of " + Math.round(wide));
-      if (row && Math.abs(two - wide) > 2) out.push(v + ": two cards " + Math.round(two) + " of " + Math.round(wide));
-      probes.forEach(p => p.remove()); others.forEach(c => c.style.display = "");
-    }
-    setView(v0); return out.join("; ") || "ok"; })()`, "cards share the row");
-  if (share !== "ok") errors.push("cards share the row (PANE-8, #196): " + share);
   // S-16: a Radar row that resumes a session takes one click: more clicks while it is on its way resume nothing more
   const once = await ev(`(async () => {
     let n = 0; const o = {key: "ABC-7", title: "T", at: 1, rk: "f:x:7", m: {ask: () => { n++; return new Promise(r => setTimeout(r, 300)); }}};
@@ -1685,14 +1539,14 @@ try {
     return out.join("|"); })()`, "dock");
   if (dock !== '[["sessions"],["turn","recaps","archive"],["radar"]]|[["sessions"],["recaps","turn","radar","archive"]]|true|[["turn","radar","recaps","archive"],["sessions"]]|[["sessions"],["turn","archive"],["radar"],["recaps"]]|p-radar,S,p-turn+p-recaps+p-archive|true||true|1')
     errors.push("dock (PANE-5): " + dock);
-  // PANE-2: Sessions hidden, then shown again, in every view: the cards (or the map) come back with their size
-  for (const v of ["huge", "big", "small", "list", "fit", "map"]) {
+  // PANE-2: Sessions hidden, then shown again, in both views: the rows (or the map) come back with their size
+  for (const v of ["board", "map"]) {
     await ev(`setView("${v}"); setPanes(["sessions","recaps","archive"])`, "hide sessions " + v); await sleep(300);
     await ev(`setPanes(defaultsOff)`, "show sessions " + v); await sleep(400);
     const back = await ev(`(() => { const n = document.querySelector("#lSess > *"); if (!n) return "none"; const r = n.getBoundingClientRect(); return r.width > 0 && r.height > 0 || JSON.stringify(r); })()`, "sessions back " + v);
     if (back !== true && back !== "none") errors.push(`sessions back in ${v} (PANE-2): ${back}`);
   }
-  await ev(`setView("big")`, "view back");
+  await ev(`setView("board")`, "view back");
   // PANE-3: Your turn: every waiting session, the count's too: first their own questions and permissions, then those
   // waiting for an object of their card with its reason; the longest waiting first in each; none: one line
   const turn = await ev(`(async () => {
