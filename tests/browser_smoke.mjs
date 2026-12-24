@@ -604,11 +604,11 @@ try {
     const p2 = at(); draw("two");
     const out = [p1 !== "", p2 === at(), box.querySelector('[data-k="o:ABC-1"]') === kept, box.querySelector(".map-stage").style.transform.includes("1.3"),
       box.querySelector(".map-wrap").classList.contains("lit"), box.querySelectorAll(".mn.on").length];
-    mapSetView(null); mapLight(null); box.remove(); MAPV.root = null; MAPV.nodes.clear(); MAPV.shown = {}; MAP.key = null; MAP.pos = null;
+    mapSetView(null); mapLight(null); box.remove(); MAPV.root = null; MAPV.nodes.clear(); MAPV.shown = {}; MAP.pos = null;
     return JSON.stringify(out); })()`, "the map in place");
   if (still !== JSON.stringify([true, true, true, true, true, 2])) errors.push("the map in place (CARD-22, CARD-26, CARD-27): " + still);
-  // CARD-28, CARD-30: in focus the map shows the focus and its links only; it follows the terminal's tab; a node in
-  // both focuses is the same element (it glides, it is not drawn again)
+  // CARD-28, CARD-30 (#500): every session a leaf of the tree, the focus open with its objects; it follows the
+  // terminal's tab; a node in both focuses is the same element (it glides, it is not drawn again)
   const focus = await ev(`(() => {
     const n = (ref, role) => ({kind: "task", ref, role, key: ref, children: []});
     const s = (id, tty, roots, mention) => ({entry: {id, title: id, color: "blue"}, tty, lane: "done", label: {text: "x"}, tree: {roots, groups: {owned: [], mention, hidden: []}}});
@@ -617,8 +617,9 @@ try {
     const front = FRONT;
     const draw = tty => { FRONT = {tty}; const r = mapView(ss); if (r.parentNode !== box) box.append(r); mapApply(); return [...MAPV.nodes.keys()].sort().join(" "); };
     const one = draw("t1"), keep = MAPV.nodes.get("s:b").el, two = draw("t3"), same = MAPV.nodes.get("s:b").el === keep;
-    // CARD-31: the navigator has a tile for each session; a click on one puts it in focus
-    const tiles = [...box.querySelectorAll(".map-nav .nv")].map(b => b.className.replace("nv", "").trim() || "-").join(",");
+    // the focus's leaf is marked, the leaves linked to it lit; a click on a leaf puts it in focus, its ↗ goes to it
+    const tiles = ["s:a", "s:b", "s:c"].map(k => { const c = MAPV.nodes.get(k).el.classList; return c.contains("center") ? "focus" : c.contains("lit") ? "lit" : "-"; }).join(",");
+    const g0 = goTo; let went = ""; goTo = x => { went = x.entry.id; }; box.querySelector('[data-k="s:b"] .mn-go').click(); goTo = g0; const go = went + "/" + MAPF.key;
     // CARD-27: the pointer over a line lights the line and its two ends; the line tells what it links
     const hit = box.querySelector(".ml-hit"); hit.dispatchEvent(new PointerEvent("pointerover", {bubbles: true}));
     const lineLit = [box.querySelectorAll(".ml.on").length, box.querySelectorAll(".mn.on").length, !!hit.querySelector("title").textContent].join("/");
@@ -628,78 +629,34 @@ try {
       const rs = [...r.getClientRects()].filter(x => x.width > 0), k = n.getBoundingClientRect().width / n.offsetWidth;
       return Math.round(n.getBoundingClientRect().width / k - (Math.max(...rs.map(x => x.right)) - Math.min(...rs.map(x => x.left))) / k); });
     const tight = gaps.every(g => g <= 12);
-    const r0 = refresh; refresh = () => Promise.resolve(); box.querySelectorAll(".map-nav .nv")[0].click(); refresh = r0; const three = draw("t3");
-    FRONT = front; box.remove(); MAPV.root = null; MAPV.nodes.clear(); MAPV.shown = {}; MAP.key = null; MAP.pos = null;
+    const r0 = refresh; refresh = () => Promise.resolve(); box.querySelector('[data-k="s:a"]').click(); refresh = r0; const three = draw("t3");
+    FRONT = front; box.remove(); MAPV.root = null; MAPV.nodes.clear(); MAPV.shown = {}; MAP.pos = null;
     Object.assign(MAPF, {key: null, hist: [], tty: undefined, view: null});
-    return JSON.stringify([one, two, same, tiles, three, lineLit, tight || gaps]); })()`, "the map's focus");
-  if (focus !== JSON.stringify(["o:ABC-1 o:ABC-2 s:a s:b", "o:ABC-3 s:b s:c", true, "-,lit,focus", "o:ABC-1 o:ABC-2 s:a s:b", "1/2/true", true])) errors.push("the map's focus (CARD-27, CARD-28, CARD-30, CARD-31): " + focus);
-  // CARD-31 (#372): many sessions in a narrow pane: the navigator is three rows at most, the focus in view; the trail one line
-  const narrow = await ev(`(async () => {
-    const s = (i, tty) => ({entry: {id: "n" + i, title: "A session with a rather long name number " + i, color: "blue"}, tty, lane: "done", label: {text: "x"},
+    return JSON.stringify([one, two, same, tiles, go, three, lineLit, tight || gaps]); })()`, "the map's focus");
+  if (focus !== JSON.stringify(["g:done o:ABC-1 o:ABC-2 r: s:a s:b s:c", "g:done o:ABC-3 r: s:a s:b s:c", true, "-,lit,focus", "b/s:c",
+    "g:done o:ABC-1 o:ABC-2 r: s:a s:b s:c", "1/2/true", true])) errors.push("the map's focus (CARD-27, CARD-28, CARD-30): " + focus);
+  // CARD-28 (#500): many sessions: each a leaf of its branch, the branches say how many; the whole tree fits the pane;
+  // CARD-29: a leaf that waits for the user pulses; CARD-31: no strip and no trail above the map; CARD-30: the pin is an
+  // icon among its controls
+  const tree = await ev(`(async () => {
+    const s = (i, tty, lane) => ({entry: {id: "n" + i, title: "A session with a rather long name number " + i, color: "blue"}, tty, lane, label: {text: "x"},
       tree: {roots: [{kind: "task", ref: "NAV-" + i, role: "own", key: "NAV-" + i, children: []}], groups: {owned: [], mention: [], hidden: []}}});
-    const ss = Array.from({length: 14}, (_, i) => s(i, "nt" + i)), front = FRONT, r0 = refresh;
-    const box = document.createElement("div"); box.style.width = "434px"; document.body.append(box);
-    const draw = tty => { FRONT = {tty}; const r = mapView(ss); if (r.parentNode !== box) box.append(r); mapApply(); };
+    const ss = Array.from({length: 14}, (_, i) => s(i, "nt" + i, ["me", "busy", "done", "done"][i % 4])), front = FRONT, r0 = refresh;
+    const box = document.createElement("div"); box.style.width = "900px"; document.body.append(box);
     try {
-      refresh = () => Promise.resolve();
-      draw("nt0"); for (const i of [5, 9]) { mapSetFocus("s:n" + i); draw("nt0"); }
-      mapSetFocus("s:n13"); draw("nt0");
+      refresh = () => Promise.resolve(); FRONT = {tty: "nt0"};
+      const r = mapView(ss); box.append(r); mapApply();
       await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
-      const nav = box.querySelector(".map-nav"), n = nav.getBoundingClientRect(), f = nav.querySelector(".nv.focus").getBoundingClientRect();
-      // #383: no trail above the map; the pin is an icon among the map's controls
-      const pin = box.querySelector(".map-zoom .map-follow");
-      return [n.height <= 104, nav.scrollHeight > nav.clientHeight, f.top >= n.top - 1 && f.bottom <= n.bottom + 1, !box.querySelector(".map-bar, .map-trail"), !!pin && !!pin.querySelector("svg") && !pin.textContent.trim()].join();
+      const vp = box.querySelector(".map").getBoundingClientRect(), ns = [...box.querySelectorAll(".mn")].map(n => n.getBoundingClientRect());
+      const inside = ns.every(n => n.left >= vp.left - 1 && n.right <= vp.right + 1 && n.top >= vp.top - 1 && n.bottom <= vp.bottom + 1);
+      const groups = [...box.querySelectorAll(".mg")].map(g => g.textContent).join("|"), pin = box.querySelector(".map-zoom .map-follow");
+      return [box.querySelectorAll(".ms").length + "/" + box.querySelectorAll(".ms.lane-me > .dot").length, groups === [t("mapGrp_me") + " · 4", t("mapGrp_busy") + " · 4", t("mapGrp_done") + " · 6"].join("|") || groups,
+        inside, !box.querySelector(".map-nav, .map-bar, .map-trail"), !!pin && !!pin.querySelector("svg") && !pin.textContent.trim()].join();
     } finally {
-      refresh = r0; FRONT = front; box.remove(); MAPV.root = null; MAPV.nodes.clear(); MAPV.shown = {}; MAP.key = null; MAP.pos = null;
+      refresh = r0; FRONT = front; box.remove(); MAPV.root = null; MAPV.nodes.clear(); MAPV.shown = {}; MAP.pos = null;
       Object.assign(MAPF, {key: null, hist: [], tty: undefined, view: null});
-    } })()`, "the map's navigator, narrow");
-  if (narrow !== "true,true,true,true,true") errors.push("the map's navigator in a narrow pane, no trail, the pin among the controls (CARD-30, CARD-31, #372, #383): " + narrow);
-  // CARD-28a (#383): in a wide pane the list keeps each object on one line, as wide as the pane allows
-  const wide = await ev(`(async () => {
-    const long = i => "A rather long title of task number " + i + " that does not fit in four hundred pixels at all";
-    const ss = [{entry: {id: "w0", title: "Wide", color: "blue"}, tty: "wt0", lane: "done", label: {text: "x"},
-      tree: {roots: Array.from({length: 8}, (_, i) => ({kind: "task", ref: "WID-" + i, role: "own", key: "WID-" + i, title: long(i), children: []})), groups: {owned: [], mention: [], hidden: []}}}];
-    const front = FRONT, r0 = refresh, box = document.createElement("div"); box.style.cssText = "position: fixed; top: 0; left: 0; width: 800px"; document.body.append(box);  // a tall pane, as in #383
-    try {
-      refresh = () => Promise.resolve(); FRONT = {tty: "wt0"};
-      const r = mapView(ss); box.append(r); mapApply(); mapView(ss); mapApply();  // the second, as the page does: the pane now has its width
-      await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
-      const hs = [...MAPV.nodes].filter(([k]) => k.startsWith("o:")).map(([, n]) => n.el.style.height);
-      return [MAP.kind, hs.length, [...new Set(hs)].join("/")].join();
-    } finally {
-      refresh = r0; FRONT = front; box.remove(); MAPV.root = null; MAPV.nodes.clear(); MAPV.shown = {}; MAP.key = null; MAP.pos = null; MAP.smax = 0;
-      Object.assign(MAPF, {key: null, hist: [], tty: undefined, view: null});
-    } })()`, "the map's list in a wide pane");
-  if (wide !== "stack,8,26px") errors.push("the map's list in a wide pane: objects on one line (CARD-28a, #383): " + wide);
-  // CARD-28a (#387): a tall list (20 objects) with another session beside it: bound by the height, so its objects take
-  // one line, which draws it bigger than two
-  const tall = await ev(`(async () => {
-    const long = i => i % 3 ? "A rather long title of task number " + i + " that does not fit in four hundred pixels"
-      : "Wide WWW letters (mm/ww-qq): MMMM quote the \\"Wombat Mammoth Warehouse\\" of WWW Wimbledon; widths matter " + i;
-    const task = i => ({kind: "task", ref: "TAL-" + i, role: "own", key: "TAL-" + i, title: long(i), children: []});
-    const ss = [{entry: {id: "t0", title: "Tall", color: "blue"}, tty: "tt0", lane: "done", label: {text: "x"},
-      tree: {roots: Array.from({length: 20}, (_, i) => task(i)), groups: {owned: [], mention: [], hidden: []}}},
-      {entry: {id: "t1", title: "Beside", color: "green"}, tty: "tt1", lane: "done", label: {text: "x"},
-      tree: {roots: [task(3), task(4)], groups: {owned: [], mention: [], hidden: []}}}];
-    const front = FRONT, r0 = refresh, box = document.createElement("div"); box.style.cssText = "position: fixed; top: 0; left: 0; width: 790px"; document.body.append(box);
-    try {
-      refresh = () => Promise.resolve(); FRONT = {tty: "tt0"};
-      const r = mapView(ss); box.append(r); mapApply(); mapView(ss); mapApply();
-      await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
-      const hs = [...MAPV.nodes].filter(([k]) => k.startsWith("o:") && +k.split("-")[1] % 3).map(([, n]) => n.el.style.height);  // the usual titles
-      // #392: each object's text fits its box as the browser lays it out (a one-line box holds one line, none is cut)
-      const lines = t => { const r = document.createRange(); r.selectNodeContents(t); const b = r.getBoundingClientRect(), z = t.getBoundingClientRect().height / t.offsetHeight || 1; return Math.round(b.height / z / 19); };
-      const spill = [...MAPV.nodes].filter(([k]) => k.startsWith("o:")).filter(([, n]) => { const t = n.el.querySelector(".mo-t");
-        return lines(t) > (parseInt(n.el.style.height) > 30 ? 2 : 1); }).map(([k, n]) => k + ":" + n.el.style.height + ":" + lines(n.el.querySelector(".mo-t")));
-      // #389: the pane resized clearly: once it rests, laid out again for its new width (the refresh it asks, done here)
-      const lw = MAP.lw, kind0 = MAP.kind, smax0 = MAP.smax; let asked = false; refresh = () => { asked = true; return Promise.resolve(); };
-      box.style.width = "1500px"; await new Promise(r => setTimeout(r, 500)); mapView(ss); mapApply();
-      return [kind0, hs.length, [...new Set(hs)].join("/"), smax0 > 400, asked && lw < 800 && MAP.lw > 1400, spill.join(" ") || "fits"].join();
-    } finally {
-      refresh = r0; FRONT = front; box.remove(); MAPV.root = null; MAPV.nodes.clear(); MAPV.shown = {}; MAP.key = null; MAP.pos = null; MAP.smax = 0;
-      Object.assign(MAPF, {key: null, hist: [], tty: undefined, view: null});
-    } })()`, "the map's tall list");
-  if (tall !== "stack,13,26px,true,true,fits") errors.push("the map's tall list beside another session: objects on one line (CARD-28a, #387): " + tall);
+    } })()`, "the map's tree");
+  if (tree !== "14/4,true,true,true,true") errors.push("the map's tree: leaves, branches, fits, no strip, the pin (CARD-28, CARD-29, CARD-30, CARD-31, #500): " + tree);
   // CARD-16: one button folds every open card (a fold inside a card stays as it was); it shows while a card is open
   const folded = await ev(`(() => {
     const was = new Set(OPEN), r0 = refresh; refresh = () => Promise.resolve(); refresh.local = false;
@@ -998,14 +955,6 @@ try {
     return [b.title.length <= 201 && b.title.endsWith("…"), e.getAttribute("title") === "", short.title === "Go",
       ![...document.querySelectorAll(".card .now")].some(x => x.hasAttribute("title")), bad.join("+") || "none"].join(); })()`, "tooltips");
   if (tips !== "true,true,true,true,none") errors.push("tooltips (CARD-36): " + tips);
-  // CARD-28: on the flower's left side a long title is cut, never its key
-  const lkey = await ev(`(() => {
-    const n = el("div", {class: "mn mo lft", style: "position:absolute;left:0;top:0;width:220px;height:42px"},
-      el("div", {class: "mo-t"}, el("span", {class: "tn-t", text: "A very long title of an issue that does not fit in two lines of this node at all, not even close"}),
-        taskChip({ref: "ABC-1", role: "own"}, "s1")));
-    document.body.append(n); const r = n.getBoundingClientRect(), c = n.querySelector(".chip, .mchip").getBoundingClientRect(); n.remove();
-    return c.width > 0 && c.right <= r.right + 1 && c.bottom <= r.bottom + 1 && c.top >= r.top - 1 || JSON.stringify([r, c]); })()`, "left key");
-  if (lkey !== true) errors.push("left key (CARD-28): " + lkey);
   // CARD-11: a carried PR's node has its reasons beside it and its actions in its menu; a question's node its words
   const carried = await ev(`(() => {
     const s = {entry: {id: "c1"}, tree: {roots: [], groups: {owned: [], mention: [], hidden: []}},

@@ -92,7 +92,7 @@ try {
     return [l, t, Math.max(...rs.map(r => r.right)) - l, Math.max(...rs.map(r => r.bottom)) - t]; })()`));
   await ev(`location.reload()`); await sleep(6000);
 
-  // 4. the map, the release session in focus: the nodes and their links, without the navigator
+  // 4. the map, the release session in focus: the tree of sessions, its objects and their lines
   await view("map");
   const focus = await ev(`(() => { MAPF.follow = false; const s = LAST.live.find(x => /Release 3\\.2/.test(x.name || (x.entry && x.entry.name) || ""));
     if (!s) return null; mapSetFocus("s:" + (s.entry ? s.entry.id : s.id)); return MAPF.key; })()`);
