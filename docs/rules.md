@@ -1304,10 +1304,9 @@ every part of the card before these rules went, so that nothing is lost.
 
 ### Words
 
-- **Folded / open:** a card shows a fixed set of parts until the user opens it; an open card shows everything.
-- **View:** cards (huge, big or small, by − / +) or list: how much of the same parts a folded card shows (keys 1, 2);
-  the session board (key 5, CARD-37), or the map (key 4),
-  which shows one session or object in focus and its links, under a navigator of the sessions.
+- **Folded / open:** a folded session is a row of the Board; opened, the row becomes its card, which shows everything.
+- **View:** the Board (key 1, CARD-37), one row per session, or the map (key 2), which shows one session or object in
+  focus and its links, under a navigator of the sessions (PANE-7, #483).
 - **Head:** the session's name, its turn with the time in it, its alerts and its menu.
 - **"You":** the user's last request to the session, in one line.
 - **"Now":** what the session does now, or what it wants, by its turn.
@@ -1316,9 +1315,8 @@ every part of the card before these rules went, so that nothing is lost.
 
 ### What a card holds
 
-CARD-37. **Session board** (#320, key 5). In this view a folded live card has two lines in place of the usual
-         parts (CARD-1..CARD-4, CARD-34). Show identity (CARD-41), goal and context (CARD-38), state and elapsed
-         time when known. Rows keep their two-line height even after leaving Fill the screen (CARD-2).
+CARD-37. **Session board** (#320, key 1). A folded live session is a row of two lines: identity (CARD-41), goal and
+         context (CARD-38), state and elapsed time when known.
          Rows keep session order. Opening, going to the session and its menu work as on a card.
          No issue is required. Search includes the goal. Use the agent’s goal (MCP-9), then the task from the
          latest enabled recap for this session (REC-2), then the latest substantive request shortened to 100
@@ -1364,38 +1362,25 @@ CARD-41. **Recognizing a session** (#405). Identity tells which work this is. Th
          available, the related PR or the key under a pin. Pinning never renames the underlying session. Search
          includes pinned names. Keep the goal and progress in the middle and state and age at right. On the
          narrowest rows keep identity and goal on separate lines, with progress available on expansion.
-CARD-1. A folded card answers two questions: does the session need me, and what is it about. It holds the head (one
-        line), "You" (one line), "Now" (the room left) and the summary line (one line), each cut to its lines;
-        everything else is in the open card. All folded cards of a view are one height, whatever they hold.
-CARD-2. The card sizes differ only in the cards' height, so in how much "Now" gets: it takes the room the card has left
-        (list none: the head and the summary line in one row; a row with no objects of its own shows Claude's words
-        there instead, as "Now" would begin or end). The archive's card is held to the same rules, with a closed session's parts.
-        "Fill the screen" (key 3) has no height of its own: the sessions' cards share the room under their title, in as
-        many columns and rows as keep them near the usual shape, all folded; the archive is below the screen's edge and
-        "Radar" scrolls in its column. A card too low drops "Now" first, then "You", then the summary line, down to its
-        head (the name and the state); with more cards than that fits, the page scrolls. The grid is counted again only
-        when the number of cards or the room changes.
+CARD-1. A folded session answers two questions: does the session need me, and what is it about. It is a row of the
+        Board (CARD-37, CARD-39); everything else is in the open card (#483: the folded cards, their three sizes, the
+        list and "Fill the screen" are gone, the Board does what they did).
+CARD-2. The open card holds the head (CARD-3), the recap (REC-5), "Now" while the session works (CARD-4), my last
+        request and Claude's last words whole (CARD-5), background tasks, the tree (CARD-10) and the properties. A
+        folded archive card is one line: the head and the summary line (CARD-9).
 CARD-3. Alerts are the facts that need the user, as marks in the head's line, each named in its tooltip: a context half full or more, quiet (M-11), better
         handed over (W-10, a closed session), snoozed until (M-9), commands queued for the session, background
         tasks (marked forgotten after 3 hours). The other attributes (directory, model, effort, age, version) are in
         the open card only.
-CARD-4. "Now" follows the session's own turn (M-8): busy, the step that runs (the tool and what it runs on: the command,
-        the file) and for how long, at the bottom of "Now" with Claude's words of this turn above it (none from before
-        the last prompt: "You" stands above them); mine, Claude's question or the permission it waits for (the tool
-        and its input); done, the result. A short "You" (a reply such as "yes", "go on") has above it, faded, the end
-        of what Claude said before it, in the terminal's order, while Claude has said nothing since. A working card
-        with no words of this turn yet (Claude thinks, or a long tool call is still being written) shows "You" above
-        its step even under a recap, in the room there is: it gives way first, the step stays whole.
-CARD-5. The question and the result are taken from Claude's words, without a model: the recap Claude Code wrote when it
-        is newer than the last text; else, for a question, the last paragraph of the last text that ends with "?"; else
-        the last paragraph. A question is read from its end: "Now" shows the end of the text that ends with it (the recap
-        after the last text), what led to it above, as far as the card has room. A result is read from its start: the
-        recap first, then the last text from its beginning, where Claude puts the result, cut at the bottom. The whole
-        text is in the open card.
-CARD-6. A reply to a session is on demand: "Reply…" in a card's menu, and a ↵ in the head of a card whose session waits
-        for me, open a one-line box; Enter sends the reply the way an "Ask Claude" goes: typed into the session's tab
-        once its input box is emptied (S-10), queued while it is busy, and for a session in the Claude app put on the
-        clipboard with the app opening the session. The card itself keeps all its lines for "Now".
+CARD-4. "Now" follows the session's own turn (M-8): while it works, the step that runs (the tool and what it runs on:
+        the command, the file) and for how long, with Claude's words of this turn above it (none from before the last
+        prompt).
+CARD-5. The open card shows Claude's last text whole, as Claude wrote it (markdown), with the request it answers above
+        it; a session that stopped says where, from the recap Claude Code wrote when it is newer than the last text.
+CARD-6. A reply to a session is on demand: "Reply…" in a card's menu, and a ↵ in the head of an open card whose
+        session waits for me, open a one-line box; Enter sends the reply the way an "Ask Claude" goes: typed into the
+        session's tab once its input box is emptied (S-10), queued while it is busy, and for a session in the Claude app
+        put on the clipboard with the app opening the session.
 
 ### The objects of a card
 
@@ -1407,15 +1392,10 @@ CARD-8. The objects form a tree. An own task is a root; under it its branch (its
         chain its builds. An own object with no task (a pull request, a mail, a Jira question carried by M-1) is a root
         of its own. Then the groups: done (the finished roots, a closed issue or a merged or closed pull request, when
         there are two or more of them), with sessions of their own, mentions, hidden.
-CARD-9. The summary line shows the roots, pull requests the newest first, and what under them needs a look: a pull request or a question whose turn is
-        mine, a branch with no pull request yet (not one named after its task's key: the key says it), a red or running
-        chain. The groups (done, in other sessions, mentions, hidden) are in the open card's tree only; a folded card with
-        no roots shows instead what the session finished lately, muted and marked done: its merged pull requests and
-        closed issues, the newest first (none: no line). It is the same in every view, the archive included, but the small
-        one: there the card has no summary line, and what has a state (pull requests with theirs, a red or running
-        chain) or waits for me stands in the head's line, after the session's state. In a row of the list the line shows
-        the roots that fit, each whole (a long title cut), then "+N" for the rest, named in its tip; none is drawn over
-        another (#385).
+CARD-9. The summary line of a folded archive card shows the roots, pull requests the newest first, and what under
+        them needs a look: a pull request or a question whose turn is mine, a branch with no pull request yet (not one
+        named after its task's key: the key says it), a red or running chain. The groups (done, in other sessions,
+        mentions, hidden) are in the open card's tree only.
 CARD-10. The open card shows the tree; each node and group folds. Every group is folded at first. What is open
          is kept in the browser.
 CARD-11. The objects M-1 gives a session are nodes of its tree, not blocks of their own; their turn raises the
@@ -1465,26 +1445,14 @@ CARD-33. The waiting count (its arrow in the session board) opens a list in the 
 CARD-35. A narrow card (360px or less) puts its state under its name, so neither cuts the other (#95).
 CARD-36. A tooltip is a hint, not a place to read: no text of the board's is longer than 200 characters as a tooltip
          (cut at a word, with "…"); a card's text, which the card itself shows, has none.
-CARD-34. A folded card (except the list and session board) shows the dialogue as a feed under its recap, the newest at the
-         bottom: my last words ("You", two lines, one when tight) and Claude's last (as "Now" says them, CARD-4,
-         CARD-5: the step that runs, the question, the result) are always there; Claude's words before mine (a turn just
-         begun) above "You"; in a turn that runs or has run, Claude's earlier words of that turn (each text, each update)
-         between "You" and its last words, the newest nearest them, as a live feed of the turn, cut at the top before
-         anything else goes; the turns before them (the index keeps the dialogue's last sixteen lines, my last words
-         among them always, each cut short) in the room left, cut at the top; when all of it fits, it reads from the top and the room left is below. When the two do not fit, Claude's words before mine go first, then the recap
-         keeps only its task line. The feed fills the card's own height and never sets it (CARD-1, CARD-17): a card
-         with more room (one card filling the screen) shows more of the dialogue, not empty space. My words stand apart
-         from Claude's: tinted, with a bar on the left; Claude's are as Claude wrote them, markdown and all (a table,
-         code), each earlier one cut at three lines
-         unless the card has room for it whole (the newest first). A list is read by its indents, as markdown means it:
-         an item indented under another is a list inside that item (bullets under a numbered item stay bullets, and the
-         numbers go on after them: 1, 2, 3), a numbered list keeps its first number, and a blank line between items
-         does not end it.
+CARD-34. Claude's words are drawn as markdown, as Claude wrote them (a table, code). A list is read by its indents, as
+         markdown means it: an item indented under another is a list inside that item (bullets under a numbered item
+         stay bullets, and the numbers go on after them: 1, 2, 3), a numbered list keeps its first number, and a blank
+         line between items does not end it. (The folded card's feed of the dialogue went with the folded cards, #483.)
 
 ### The map
 
-CARD-21. The map is a view of the sessions like the others (key 4; its button or 4 again goes back to the view
-         before): a focus (CARD-28) under a navigator of the
+CARD-21. The map is the other view of the sessions (key 2; its button again goes back to the Board): a focus (CARD-28) under a navigator of the
          sessions (CARD-31), drawn from the same roles and trees (CARD-7, CARD-8). Sessions and objects are nodes,
          each once, with a line to every session it is linked to, of two kinds told apart by colour and dashes: the
          session works on it, or only mentions it (that another session works on it shows by that session's line). Lines that meet a box on one side are spread along it, so they do not
@@ -1572,9 +1540,9 @@ CARD-20. The page scrolls by itself only to the terminal's current tab, when the
 | background tasks | an alert; the list in the open card |
 | ⚙ properties | the card's menu and the properties window (CARD-15) |
 | ⏻ close | the card's menu (CARD-15) |
-| the busy activity and its task | "Now" (CARD-4) and "You" |
-| Claude's last text, the recap ("where it stopped") | "Now" (CARD-5); the whole text in the open card |
-| the last request in an open or huge card | "You" |
+| the busy activity and its task | "Now" (CARD-4) in the open card; the activity in the Board's row |
+| Claude's last text, the recap ("where it stopped") | the open card (CARD-5) |
+| the last request in an open card | the open card (CARD-2) |
 | pull request blocks with their reasons, ask, open, ✕, ✉ N | nodes (CARD-11); reasons in the node, the rest in its menu |
 | Jira question blocks, mail lines | nodes (CARD-11) |
 | chips of tasks, pull requests, the branch, builds | the tree and the summary line (CARD-8, CARD-9) |
@@ -1837,20 +1805,12 @@ REC-3. **Change feed** (#360, #362). Show the last seven days, one row per sessi
        and any history inline. Only the explicit Go to or Resume action navigates or resumes a session.
 REC-3a. **Enough entries for the seven days** (#323). The feed keeps at most 1000 entries, older ones first out: 300 covered
        about two days of a busy board, 1000 about a week. The days (REC-3) are the limit, the count only a guard.
-REC-5. A live session's card shows its newest recap on top, when it has one (each line with a flat mark of one color: a
-       crosshair the task, a check done, a question mark next; the word in its tip); with none (the feed off, no turn ended
-       yet) the card is as before. A big or huge card: the task in a line, done and next in two lines each, Claude's
-       words under them in the room left. A small card: the three, no words of Claude (a working session keeps its
-       running step). A row of the list: what is next, in place of Claude's last
-       words. A recap the session has gone on from (it works, or it wrote again) shows its age.
-       Done and next take two lines each. With no room, a card gives up Claude's words first (a working one keeps its
-       step), then the recap takes a line each; a waiting card keeps two lines of its question and its recap takes a
-       line each (room for one line of the question: its start; for none: its head alone says it waits). A card that waits for my answer shows the whole recap with the question under it: Claude's
-       words ending with the question, the question at the bottom and the paragraphs before it (the options to choose
-       from) above it as far as the room goes (with room for one line only, the question's start), as any words under
-       a recap: a size smaller, a shade quieter, fading in from above. The card's head
-       stands apart from what is in it, and the recap from the session's words under it (a dashed line; the words a
-       shade quieter), as in the feed; an open card too.
+REC-5. A live session's open card shows its newest recap on top, when it has one (each line with a flat mark of one
+       color: a crosshair the task, a check done, a question mark next; the word in its tip); with none (the feed off,
+       no turn ended yet) the card is as before. Done and next take two lines each. A recap the session has gone on
+       from (it works, or it wrote again) shows its age. The card's head stands apart from what is in it, and the
+       recap from the session's words under it (a dashed line; the words a size smaller, a shade quieter). A folded
+       session's row shows its goal (CARD-37), which takes the recap's task when the agent set none.
 REC-6. The recap also says whom the session waits for now: me (a question, a decision, my answer or OK), someone or
        something else (tests, a build, a reviewer, another person, an agent, a release), or nothing (its work is
        done). An offer I may take or leave ("if you want to approve now, say so") is not waiting for me: the session
@@ -1942,20 +1902,19 @@ PANE-6. Handles stand between every two shown columns and between every two show
         height, and once a column has a height set, its last shown pane takes the rest. The browser keeps the sizes; a
         double click on a handle gives the two beside it their own sizes back. Sessions moves like any pane: over the
         body of another column, it goes to that column's nearer side.
-PANE-7. The views (cards, list, fill the screen, the map, session board) are Sessions' own: their switch is in the sessions' title
-        row, not in the page's header, and goes with the pane. When the full switch no longer fits, it becomes
-        one button, the view in use, whose menu holds the others; whether it fits is asked again whenever the row's
-        width or the switch itself changes (− / + come and go with the view). The keys 1-5 switch them.
+PANE-7. The views (the Board and the map, #483) are Sessions' own: their switch is in the sessions' title row, not in
+        the page's header, and goes with the pane. When the full switch no longer fits, it becomes one button, the view
+        in use, whose menu holds the other; whether it fits is asked again whenever the row's width or the switch itself
+        changes (− / + come and go with the view). The keys 1 and 2 switch them. The Board is the view when none was
+        kept; a view an older board kept in this browser (the list, the cards of any size, "Fill the screen") opens as
+        the Board.
         On the board, keep the first session level with adjacent panel content. Measure the actual labels
         and counts. First group counts in a filter menu, then shorten Close all to its power icon,
-        then New session to a plus. Only then collapse the five views into the current view's menu.
+        then New session to a plus. Only then collapse the views into the current view's menu.
         Keep the selected filter visible and preserve access to the waiting list and app link.
-PANE-8. The cards come in three sizes (small, big, huge) and the list and session board share three densities, behind one button each:
-        − and + beside the switch (and the keys − and +) step through them, and are off at the ends and in the views
-        that have no size (fill the screen, the map). The cards' button (one icon for every size) comes back to the
-        size last used; the browser keeps both. In a row too narrow for the switch (PANE-7), − and + are in its menu.
-        A size is the cards' least width, not a column's: when fewer cards are open than the row has room for, they
-        share the row's width (one session's card takes all of it), and the board leaves no empty columns beside them.
+PANE-8. The Board comes in three densities: − and + beside the switch (and the keys − and +) step through them, and
+        are off at the ends and on the map (it has its own zoom, CARD-26). The browser keeps the density. In a row too
+        narrow for the switch (PANE-7), − and + are in its menu.
 PANE-9. The explicit board filter narrows Sessions, Tasks, the Radar, Recaps and the archive by one rule: a thing is found when its
         text holds all the words; the headings of these panes carry the search's mark meanwhile ("Your turn" is not
         narrowed). An issue's key, a pull request's link or repo#12 names one thing: what is exactly it comes first in
@@ -1977,7 +1936,7 @@ PANE-11. **Search** (#325, #328). The header, / and Cmd/Ctrl+K open one window o
          with the session's name beside it, and opens with Go to for a live session, Resume for a closed one (#415). The footer lists keyboard shortcuts and, for a long
          Sessions or Archive list, its page (‹ 41–80 of 332 ›), not a band of buttons under the rows. Only the rows
          scroll; the footer is never cut (#353).
-         Session board comes first and is the initial view when no view was saved. Keys 1–5 keep their meanings.
+         The Board is the initial view when no view was saved (PANE-7).
 PANE-12. **Local history** (#326). On demand, index complete visible user and assistant messages in local Claude
          project transcripts and, only with Codex enabled, its sessions and archived rollouts. Skip reasoning,
          machine context, tools, results, sidechains and known helper threads. No model or network call for indexing.

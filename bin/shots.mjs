@@ -4,7 +4,7 @@
 //
 //     node bin/shots.mjs [docs/images]
 //
-// Needs Chrome. It starts bin/demo.py on free ports and headless Chrome, and writes map.png, radar.png, small.png and
+// Needs Chrome. It starts bin/demo.py on free ports and headless Chrome, and writes map.png, radar.png, board.png and
 // codex.png at twice the CSS size. Nothing of yours is touched (the demo has its own data and Claude home).
 import { spawn } from "node:child_process";
 import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
@@ -72,23 +72,21 @@ try {
   const CARD = re => `[...document.querySelectorAll("#lSess > .card")].find(c => ${re}.test(c.querySelector(".nm, .name, h3, .title")?.textContent || c.textContent))`;
 
   // 1. Your turn and the Radar, the left column
-  await view("big");
+  await view("board");
   await shoot("radar.png", await union(".p-turn, .p-radar"));
 
-  // 2. the small view: the first nine cards, three rows of three
-  await view("small");
-  await shoot("small.png", await ev(`(() => { const cs = [...document.querySelectorAll("#lSess > .card")].slice(0, 9).map(c => c.getBoundingClientRect());
+  // 2. the session board: the first twelve rows
+  await shoot("board.png", await ev(`(() => { const cs = [...document.querySelectorAll("#lSess > .card")].slice(0, 12).map(c => c.getBoundingClientRect());
     if (!cs.length) return null; const l = Math.min(...cs.map(r => r.left)), t = Math.min(...cs.map(r => r.top));
     return [l, t, Math.max(...cs.map(r => r.right)) - l, Math.max(...cs.map(r => r.bottom)) - t]; })()`), 2);
 
-  // 3. two Codex cards around a Claude card, one column (the others hidden for the picture)
-  await view("big");
-  await shoot("codex.png", await ev(`(() => { const want = [/^Flaky checkout/, /^Review: mobile-app/, /^Upgrade the HTTP client/];
-    const cs = [...document.querySelectorAll("#lSess > .card")], name = c => (c.querySelector(".nm, .name") || c).textContent.trim();
-    const pick = want.map(re => cs.find(c => re.test(name(c)) || re.test(c.textContent.replace(/^\\W+/, ""))));
+  // 3. two Codex rows around a Claude row (the others hidden for the picture)
+  await shoot("codex.png", await ev(`(() => {
+    const cs = [...document.querySelectorAll("#lSess > .card")], codex = c => /Codex/.test((c.querySelector(".board-identity") || c).textContent);
+    const two = cs.filter(codex).slice(0, 2), pick = [two[0], cs.find(c => !codex(c) && c.classList.contains("lane-me")), two[1]];
     if (pick.some(c => !c)) return null;
     cs.forEach(c => { if (!pick.includes(c)) c.style.display = "none"; });
-    const box = document.getElementById("lSess"); box.style.width = "430px";
+    const box = document.getElementById("lSess"); box.style.width = "820px";
     pick.forEach(c => box.append(c));
     const rs = pick.map(c => c.getBoundingClientRect()); const l = Math.min(...rs.map(r => r.left)), t = Math.min(...rs.map(r => r.top));
     return [l, t, Math.max(...rs.map(r => r.right)) - l, Math.max(...rs.map(r => r.bottom)) - t]; })()`));

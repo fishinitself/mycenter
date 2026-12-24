@@ -351,15 +351,6 @@ h2.sec:hover { color: var(--fg); }
 
 :root[data-theme="arena"] .tog, :root[data-theme="cyber"] .tog { color: var(--busy); }
 .name { font-weight: 600; font-size: 15px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-/* small cards: the title has the whole first line, the state goes on the line under it */
-.card.v-small .top { flex-wrap: wrap; row-gap: 1px; }
-.card.v-small .top .name { flex: 1 1 0; min-width: 0; }
-.card.v-small .top .state { order: 10; flex: 0 0 100%; max-width: none; margin-left: 0; padding-left: 22px; font-size: 11.5px; }
-/* CARD-9: the small view's signals, after the state, in its line */
-.card.v-small .top .stline { order: 10; flex: 0 0 100%; display: flex; align-items: baseline; min-width: 0; padding-left: 22px; font-size: 11.5px; }
-.card.v-small .top .stline > .state { order: 0; flex: none; max-width: 100%; padding-left: 0; }
-.card.v-small .top .stline > .sigs { flex: 0 1 auto; min-width: 0; margin-left: 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.card.v-small .top .stline .sl-b { margin-left: 8px; }
 .state { margin-left: auto; font-size: 12px; white-space: nowrap; font-weight: 600; flex: none; max-width: 50%; overflow: hidden; text-overflow: ellipsis; }  /* a long state stops at half the row, the title keeps the rest */
 .lane-me .state { color: var(--me); } .lane-done .state { color: var(--done); } .lane-busy .state { color: var(--busy); }
 .meta { color: var(--muted); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -773,7 +764,6 @@ button.tp:hover { border-color: var(--line); } button.tp.on { border-color: var(
 .card.cfg { isolation: isolate; }  /* the gear sits over the card's background, under its content */
 .cfg-mark { position: absolute; right: 4px; bottom: 4px; width: 96px; height: 96px; color: var(--primary); opacity: .16; pointer-events: none; z-index: -1; }
 .cfg-mark svg.ic { width: 100%; height: 100%; stroke-width: 1.4; }
-.card.v-list.cfg .cfg-mark { width: 26px; height: 26px; right: 4px; bottom: 2px; }
 .card.cfg { border-style: dashed; border-left-style: solid; border-color: color-mix(in srgb, var(--primary) 45%, var(--line)); background-image: linear-gradient(color-mix(in srgb, var(--primary) 5%, transparent), transparent); }
 .mrules > .s-add { align-self: flex-start; }
 @media (max-width: 760px) { .mr-edit { grid-template-columns: 1fr; } .mr-sum { flex-wrap: wrap; white-space: normal; } }
@@ -901,40 +891,14 @@ textarea.sjson { min-height: 50vh; font: 12px/1.4 ui-monospace, Menlo, monospace
 .vzoom button:disabled { opacity: .35; cursor: default; }
 .vzoom.off, .viewsw.compact + .vzoom { display: none; }  /* a narrow row: the keys − and + still work */
 :root[data-theme] .vzoom button { border-color: transparent; box-shadow: none; }
-:root[data-view="list"][data-list="s"] .card.v-list { zoom: .88; }  /* the list's density: every part of a row scales */
-:root[data-view="list"][data-list="l"] .card.v-list { zoom: 1.15; }
-:root[data-view="list"][data-list="s"] #lSess, :root[data-view="list"][data-list="s"] #lArch { gap: 2px; }
-:root[data-view="list"][data-list="l"] #lSess, :root[data-view="list"][data-list="l"] #lArch { gap: 5px; }
 .viewsw button.on { background: var(--chip); color: var(--fg); }
 :root[data-theme] .viewsw button { border-color: transparent; box-shadow: none; }
 header .sidebadge { position: absolute; top: -3px; right: -5px; min-width: 15px; height: 15px; padding: 0 3px; border-radius: 8px; background: var(--me); color: #fff; font-size: 10px; line-height: 15px; text-align: center; font-weight: 600; }
 :root[data-side="off"] main.cols { grid-template-columns: minmax(0, 1fr); } :root[data-side="off"] .colinbox { display: none; }
-:root[data-view="huge"] #lSess { grid-template-columns: repeat(auto-fit, minmax(560px, 1fr)); gap: 14px; }
-.card.v-huge { padding: 14px 18px; gap: 8px; } .card.v-huge .name { font-size: 18px; }
-.card.v-huge .text { --lines: 5; font-size: 14px; } .card.v-huge .text.claude { --lines: 16; font-size: 14.5px; }
-:root[data-view="small"] #lSess { grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 8px; }
-:root[data-view="small"] #lArch { grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); }
-.card.v-small { padding: 6px 9px; gap: 4px; } .card.v-small .name { font-size: 13px; }
-.card.v-small .text, .card.v-small .text.claude { --lines: 2; font-size: 12px; }
 .pr-mini { display: flex; gap: 6px; align-items: baseline; font-size: 12px; min-width: 0; white-space: nowrap; overflow: hidden; }
 .pr-mini > a { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; } .pr-mini .cdot, .pr-mini .ib-ic { flex: none; }
 .pr-mini .pr-title { flex: 1 1 auto; overflow: hidden; text-overflow: ellipsis; color: var(--muted); min-width: 0; } .pr-mini .pm-cat { flex: none; color: var(--muted); }
-:root[data-view="list"] #lSess, :root[data-view="list"] #lArch { grid-template-columns: minmax(0, 1fr); gap: 3px; }
-.card.v-list { padding: 4px 10px; } .card.v-list .top { flex: 1; min-width: 0; align-items: center; }
-.card.v-list .name { flex: 0 0 28%; max-width: 28%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* the list as columns: the name, the summary line with the objects' titles, the state with its time, the marks */
-.card.v-list .top > .state { flex: 0 0 230px; text-align: right; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; order: 3; }
-.card.v-list .top > .sumline { order: 1; }
-.card.v-list .top > .apptag, .card.v-list .top > .alerts, .card.v-list .top > .cact { order: 2; }
-.card.v-list .sumline > .sl-roots { display: flex; gap: 12px; flex: 1 1 auto; min-width: 0; overflow: hidden; }  /* the roots share the room */
-.sl-t { display: none; }
-.card.v-list .sl-root { display: inline-flex; align-items: center; gap: 5px; min-width: 0; flex: 0 1 auto; overflow: hidden; }  /* #385: never over the next */
-.card.v-list .sl-root[hidden] { display: none; }
-.card.v-list .sl-more { flex: none; color: var(--muted); font-size: 12px; cursor: default; }
-.card.v-list .sl-root > a, .card.v-list .sl-root > .sl-b { flex: none; }
-.card.v-list .sl-t { display: inline; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 30px; max-width: 320px; }
-.dot-sp { width: 9px; flex: none; } .card:not(.v-list) .dot-sp { display: none; }
-.card.v-list .lsnip { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font-size: 12.5px; }
 /* a small card's PR and question lines: Ask Claude and Open take the place of the status on hover (always on touch screens) */
 .pr-mini .pm-acts { display: none; flex: none; gap: 4px; margin-left: auto; align-self: center; }
 /* the hover buttons of a row, here and in "Radar": small, on one line, a long name cut (the tooltip has it) */
@@ -943,8 +907,6 @@ header .sidebadge { position: absolute; top: -3px; right: -5px; min-width: 15px;
 .pr-mini .pm-acts > :first-child { flex: none; }  /* "Ask Claude" whole; a long session name gives way */
 .pr-mini:hover .pm-acts { display: inline-flex; } .pr-mini:hover .pm-cat, .pr-mini:hover .pr-title { display: none; }
 @media (hover: none) { .pr-mini .pm-acts { display: inline-flex; } .pr-mini .pm-cat, .pr-mini .pr-title { display: none; } }
-.card.v-list .lprs { display: inline-flex; gap: 8px; flex: none; } .card.v-list .lprs .pr-mini { display: inline-flex; gap: 4px; }
-.card.v-list .progress { display: none; }
 main.cols { max-width: none; display: grid; grid-template-columns: var(--cols, minmax(0, 1fr) var(--ibw, minmax(300px, 20%))); gap: 18px; align-items: start; padding-top: 8px; }  /* = the inbox's sticky offset, so it never shifts */
 .colmain { min-width: 0; padding-bottom: 52px; }  /* the page's end room is inside the row, so the inbox column, sticky in it, keeps its place at the very end */
 main.cols { padding-bottom: 8px; }
@@ -961,22 +923,8 @@ main.cols { padding-bottom: 8px; }
 .ibscroll { margin-top: 11px; overflow-y: auto; min-height: 0; overscroll-behavior: contain;  /* level with the first cards (#lSess pads 8px for the current tab's frame; its title row is 3px taller) */
   background: var(--card); box-shadow: var(--shadow); border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; }
 .ibscroll:has(.onb) { background: transparent; box-shadow: none; border: 0; padding: 0; }
-#lSess { grid-template-columns: repeat(auto-fit, minmax(min(310px, 100%), 1fr)); align-items: stretch; }  /* PANE-8: auto-fit: fewer cards than columns share the row (#196) */
-/* folded cards keep one height per view, whatever their text: the board does not jump while sessions work */
-#lSess { --card-h: 172px; } :root[data-view="small"] #lSess { --card-h: 148px; } :root[data-view="huge"] #lSess { --card-h: 238px; }  /* CARD-1, CARD-2: head, You, Now in 2/3/6 lines, summary */
-#lSess > .card:not(.open):not(.size-XS):not(.op-card) { height: var(--card-h); }
-#lSess > .card:not(.open):not(.size-XS) > :not(.text):not(.feed) { flex: none; }  /* only the texts and the feed give way */
-/* CARD-2: "Now" takes the folded card's free room, not a fixed count of lines */
-#lSess > .card:not(.open):not(.size-XS) > .now { flex: 1 1 0; min-height: 19px; max-height: none; }
+#lSess { grid-template-columns: minmax(0, 1fr); gap: 0; align-items: stretch; }  /* CARD-39: one row per session, an open one its card */
 #lSess { padding-block: 8px; }  /* room for the current tab's frame, which is drawn outside the card (clear of "+ session" above) */
-/* CARD-2: "Fill the screen": the columns and the height are the board's count (fitCards); a low card keeps its head first */
-:root[data-view="fit"] #lSess { grid-template-columns: repeat(var(--fit-cols, 3), minmax(0, 1fr)); gap: 10px; }
-.card.v-fit .tog { display: none; }
-#lSess[data-fit="sum"] > .card.v-fit > :not(.top):not(.sumline):not(.progress):not(.cfg-mark) { display: none; }
-#lSess[data-fit="head"] > .card.v-fit > :not(.top):not(.progress):not(.cfg-mark) { display: none; }
-#lSess[data-fit="head"] > .card.v-fit { justify-content: center; } #lSess[data-fit="head"] > .card.v-fit > .top { flex-wrap: wrap; row-gap: 2px; }  /* the head alone: the name, the state under it */
-#lSess[data-fit="head"] > .card.v-fit > .top > .name { flex: 1 1 calc(100% - 40px); }
-#lSess[data-fit="head"] > .card.v-fit > .top > .state { order: 9; flex: 1 0 100%; text-align: left; margin-left: 0; }
 /* what waits for me: small tiles of one size */
 .ibhead { display: flex; align-items: baseline; gap: 8px; } .ibhead h2 { margin: 2px 0 8px; }
 #bNew { align-self: center; padding: 3px 12px; font-size: 12.5px; font-weight: 600; border-radius: 14px; }  /* #466: its margin is the split's */
@@ -1085,21 +1033,13 @@ a.rs-title:hover { text-decoration: underline; }
 /* REC-5: a session's recap on its card */
 .recap { font-size: 12.5px; line-height: 1.4; flex: none; }
 .rcp-l { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }  /* REC-1: one line each, cut with …; the whole in its tip */
-.card:not(.open) > .recap ~ .now.md::before { height: 22px; }  /* Claude's words under a recap fade in from above */
-#lSess > .card > .now.rc-hide { display: none; }  /* no room for both: the recap stays (fitRecaps) */
-#lSess > .card > .now.one { justify-content: flex-start; }  /* room for a line of the question: its start (fitRecaps) */
-#lSess > .card > .now.one::before, #lSess > .card > .now.fits::before { display: none; }
-#lSess > .card > .now.fits { justify-content: flex-start; }
-#lSess > .card > .now.one .now-body { display: -webkit-box; -webkit-line-clamp: 1; -webkit-box-orient: vertical; overflow: hidden; }
-#lSess > .card > .now.one .now-body > * { display: inline; margin: 0; }
-#lSess > .card > .now.one .now-body > :not(:last-child) { display: none; }  /* one line: the question's start, not the words before it */
 /* the recap apart from the session's words under it, as in the feed: a dashed line, the words a shade quieter */
-.card > .recap:has(~ .you, ~ .you-wrap, ~ .now:not(.rc-hide), ~ .text) { padding-bottom: 6px; border-bottom: 1px dashed var(--line); }
-.card > .recap ~ .you, .card > .recap ~ .you-wrap, .card > .recap ~ .now, .card > .recap ~ .now.me, .card > .recap ~ .text { color: color-mix(in srgb, var(--fg) 72%, transparent); }
+.card > .recap:has(~ .now, ~ .text) { padding-bottom: 6px; border-bottom: 1px dashed var(--line); }
+.card > .recap ~ .now, .card > .recap ~ .now.me, .card > .recap ~ .text { color: color-mix(in srgb, var(--fg) 72%, transparent); }
 .card.open > .recap ~ .text { font-size: 12.5px; }  /* an open card's words under the recap: as on a folded one */
 .card > .recap ~ .now { font-size: 12.5px; line-height: 18px; }  /* the words under a recap a size smaller */
 /* the head of a card stands apart from what is in it */
-.card > .top:not(.lrow) { padding-bottom: 6px; border-bottom: 1px solid color-mix(in srgb, var(--line) 80%, transparent); }
+.card > .top { padding-bottom: 6px; border-bottom: 1px solid color-mix(in srgb, var(--line) 80%, transparent); }
 .card .recap ~ .now { flex: 0 1 auto; min-height: 0; overflow: hidden; }  /* Claude's words under the recap: what room is left */
 .card .recap ~ .now.busy { min-height: 19px; }  /* a working card's step stays whole: its words above it give way first */
 .rcp-m { display: inline-block; width: 1.35em; color: var(--muted); text-align: left; text-indent: 0; }  /* its line's hanging indent is not its own */  /* one flat mark, one color */
@@ -1251,7 +1191,7 @@ main [data-panel][hidden] { display: none !important; }
 .rc-earlier { padding-bottom: 10px; }
 .recap .rcp-l.rcNext { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
 /* #95: a narrow card: the state under the name, so neither cuts the other */
-#lSess > .card:not(.v-list) { container-type: inline-size; }
+#lSess > .card { container-type: inline-size; }
 @container (max-width: 360px) {
   .top { flex-wrap: wrap; row-gap: 1px; } .top .name { flex: 1 1 calc(100% - 60px); min-width: 0; }
   .top > .state { order: 10; flex: 0 0 100%; max-width: none; margin-left: 0; padding-left: 22px; font-size: 11.5px; text-align: left; }
@@ -1297,12 +1237,9 @@ main [data-panel][hidden] { display: none !important; }
 .issue { background: var(--chip); border-radius: 6px; padding: 8px; font-size: 13px; white-space: pre-wrap; max-height: 200px; overflow: auto; }
 /* CARD-9: a folded card's objects in one line: the roots and their badges give way, the groups' counts never do */
 .sumline { display: flex; gap: 8px; align-items: baseline; min-width: 0; flex-wrap: nowrap; font-size: 12px; }
-.card:not(.open) .sumline > .sl-roots { flex: 1 1 auto; max-width: none; min-width: 0; }
 .sl-roots { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .sl-root { margin-right: 12px; }
 .sl-root > a, .sl-b { color: var(--fg); text-decoration: none; }
-.sumline.sl-done, .sumline.sl-done .sl-b { color: var(--muted); }  /* CARD-9: nothing going on: what it finished lately, muted */
-.sumline.sl-done .sl-b { margin-left: 8px; } .sumline.sl-done .sl-ok { color: var(--done); }
 .sl-root > a:hover, a.sl-b:hover { text-decoration: underline; }
 .sl-b { margin-left: 6px; color: var(--muted); }
 .sl-b.me, .sl-root > a.me { color: var(--me); font-weight: 600; }
@@ -1316,15 +1253,8 @@ main [data-panel][hidden] { display: none !important; }
 .tn-above { color: var(--muted); font-size: 12px; }
 .tn-g { color: var(--muted); font-size: 12px; }
 .tn-graph { padding-left: calc(var(--d, 0) * 18px); min-width: 0; }
-/* the summary line at the bottom of a folded card, in a list row and in a folded archive row (CARD-9) */
-#lSess > .card:not(.open):not(.size-XS) > .sumline { margin-top: auto; flex-shrink: 0; }  /* the card's status bar: never squeezed away (CARD-2) */
-/* a working card's words under its recap: as tall as they are, not stretched (stretched, the room above them showed
-   as an empty band); short of room, they give way first, its step stays whole (CARD-4) */
-#lSess > .card:not(.open):not(.size-XS) > .recap ~ .now.busy { flex: 0 1 auto; }
-.card.v-list .sumline { flex: 1 1 0; max-width: none; min-width: 0; }
 .card.size-XS > .top > .sumline { flex: 1 1 auto; min-width: 0; }
-.card.v-list .sumline > .sl-roots, .card.size-XS .sumline > .sl-roots { flex: 0 1 auto; min-width: 0; }
-.sl-last { color: var(--muted); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }  /* a row says nothing when there is nothing of its own */
+.card.size-XS .sumline > .sl-roots { flex: 0 1 auto; min-width: 0; }
 /* CARD-23: an object's title to the right of its key; a done issue dimmed */
 .tn > .chip, .tn > .mchip, .tn > .chain { flex: none; max-width: 60%; }
 .tn-t { color: var(--muted); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; flex: 1 1 auto; }
@@ -1456,17 +1386,6 @@ main [data-panel][hidden] { display: none !important; }
 .tn.me > .chip, .tn.me > .mchip > .chip, .tn.me > .mchip > a { box-shadow: inset 0 0 0 1px var(--me); }
 .tn-q { padding-left: calc(var(--d) * 18px + 22px); color: var(--fg); font-size: 12px; font-style: italic; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; opacity: .85; }
 .chip.mail { display: inline-flex; align-items: center; gap: 4px; }
-/* CARD-1..CARD-4: a folded card: "You" in one line, "Now" in the view's lines, the alerts as marks in the head */
-.card .you { display: flex; gap: 6px; min-width: 0; font-size: 12.5px; line-height: 18px; }
-.card .you .lbl { color: var(--muted); font-size: 11px; flex: none; }
-.card .you .you-t { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
-/* CARD-4: a working card with no words of this turn yet: the prompt it works on, in the room there is; it gives way
-   first, the step stays whole */
-.card .you.multi { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; overflow: hidden; }  /* "You" leads its first line */
-.card .you.multi .lbl, .card .you.multi .you-t { display: inline; white-space: normal; }
-.card .you.multi .lbl { margin-right: 6px; }
-/* CARD-4: what a short reply answered, as in the terminal: Claude's last words of the turn before, faded, above "You" */
-.card .prev-turn { font-size: 12px; line-height: 17px; color: var(--muted); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .card .now { font-size: 13px; line-height: 19px; max-height: calc(var(--lines, 3) * 19px); overflow: hidden; word-break: break-word; }
 .card .now.md { display: flex; flex-direction: column; justify-content: flex-end; position: relative; }
 .card .now.md .now-body > :first-child { margin-top: 0; } .card .now.md .now-body > :last-child { margin-bottom: 0; }
@@ -1733,34 +1652,6 @@ main [data-panel][hidden] { display: none !important; }
 #nNeeds .n-long { margin-left: 4px; padding: 0 5px; border: 1px solid var(--line); border-radius: 8px; background: none; color: var(--muted); font: inherit; font-size: 11px; cursor: pointer; }
 #nNeeds .n-long:hover { color: var(--fg); }
 
-/* CARD-34: the dialogue as a feed in a folded card: the newest at the bottom, my last words and Claude's always there,
-   the turns before them in the room left, cut at the top */
-.card > .feed { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; gap: 4px; overflow: hidden; }
-.card > .feed > * { flex: none; min-width: 0; }
-.card > .feed > .fd-old { flex: 1 1 0; min-height: 0; overflow: hidden; display: flex; flex-direction: column; justify-content: flex-end; gap: 4px;
-  -webkit-mask-image: linear-gradient(transparent, #000 18px); mask-image: linear-gradient(transparent, #000 18px); }
-.card > .feed > .fd-old:empty { display: none; }
-/* #208: the running turn's earlier words, between "You" and Claude's last: their own height while it fits, cut at the
-   top before the turns before them lose their room (those only take what is left) */
-.card > .feed > .fd-old.fd-turn { flex: 0 1 auto; }
-.card > .feed.fits > .fd-old { flex: none; -webkit-mask-image: none; mask-image: none; }
-.fd-old > .fd-i { flex: none; font-size: 12px; line-height: 17px; color: var(--muted); display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; word-break: break-word; }
-.fd-old > .fd-u { color: color-mix(in srgb, var(--fg) 62%, transparent); }
-/* #165: Claude's earlier words keep their markdown (a table, code, bold): cut by height, faded at the cut */
-.card > .feed .fd-c.md { display: block; max-height: calc(3 * 17px); overflow: hidden; -webkit-line-clamp: unset;
-  -webkit-mask-image: linear-gradient(#000 calc(100% - 10px), transparent); mask-image: linear-gradient(#000 calc(100% - 10px), transparent); }
-.card > .feed .fd-old > .fd-c.md.whole { max-height: none; -webkit-mask-image: none; mask-image: none; }
-.card > .feed .fd-c.md > * { margin: 0 0 2px; } .card > .feed .fd-c.md p { margin: 0; }
-.card > .feed .fd-c.md .tbl table { font-size: 11px; } .card > .feed .fd-c.md td, .card > .feed .fd-c.md th { padding: 0 6px; }
-.card > .feed .fd-c.md code { font-size: 11px; } .card > .feed .fd-c.md h1, .card > .feed .fd-c.md h2, .card > .feed .fd-c.md h3 { font-size: 12px; margin: 0; }
-.fd-i .lbl { color: var(--muted); font-size: 11px; margin-right: 6px; }
-.card > .feed > .fd-you { -webkit-line-clamp: 2; }
-/* my words apart from Claude's: a tinted line with a bar on the left, as a quote; Claude's are plain text */
-.card > .feed .fd-u, .card > .feed > .fd-you { background: color-mix(in srgb, var(--primary) 13%, transparent); border-left: 2px solid var(--primary);
-  border-radius: 0 4px 4px 0; padding: 1px 6px; }
-.card > .feed .fd-u .lbl, .card > .feed > .fd-you .lbl { display: none; }
-.card > .recap:has(~ .feed) { padding-bottom: 6px; border-bottom: 1px dashed var(--line); }
-.card > .recap.rc-min > :not(.rcTask) { display: none; }
 
 /* S-19: what a new session will be, before it opens; what "Close all" does to each; what "Switch on" did */
 .n-sum { margin-top: 10px; padding: 7px 10px; border-left: 3px solid var(--primary); background: color-mix(in srgb, var(--primary) 9%, transparent); border-radius: 0 6px 6px 0; font-size: 12.5px; line-height: 18px; }
@@ -1800,7 +1691,6 @@ dialog button:disabled, dialog button:disabled:hover { opacity: .5; cursor: defa
 .sx-where td.off { opacity: .4; }
 
 /* CARD-37: one quiet pair of lines per session, in tab order. */
-:root[data-view="board"] #lSess { --card-h: auto; grid-template-columns: minmax(0, 1fr); gap: 0; }
 :root[data-list="s"] .card.v-board { --board-pad: 3px; }
 :root[data-list="l"] .card.v-board { --board-pad: 10px; }
 /* CARD-39: the folded rows share one surface. Keep controls and the front marker inside each row. */

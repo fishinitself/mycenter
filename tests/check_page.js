@@ -429,7 +429,7 @@ const fail = msg => { console.error(msg); process.exit(1); };
     fail("carriedTree (CARD-11): " + roots);
   if (s.tree.groups.mention.length !== 1) fail("carriedTree (CARD-11): the session's own tree was changed");
   const ses = fs.readFileSync(path.join(STATIC, "js", "sessions.js"), "utf8");
-  if (/prBlock\(|waitBlock\(|mailLine\(|prMini\(|waitLine\(/.test(ses) || (ses.match(/carriedTree\(s\)/g) || []).length < 2) fail("CARD-11: a card still draws blocks of its own");
+  if (/prBlock\(|waitBlock\(|mailLine\(|prMini\(|waitLine\(/.test(ses) || (ses.match(/carriedTree\(s\)/g) || []).length < 1) fail("CARD-11: a card still draws blocks of its own");
 }
 // CARD-5: "Now" takes Claude's own words: a question is read from its end (the recap after the text, else the last
 // paragraph ending with "?", what came before above it); a result from its start (the recap first, then the text)
@@ -551,4 +551,19 @@ for (const lang of langs) {
   }
   if (bad.length) fail("replaceChildren gets a child that may be null (it shows as \"null\"): spread an array instead (#264):\n  " + bad.join("\n  "));
 }
+// PANE-7 (#483): two views, the Board and the Map; a view an older board kept in this browser (the list, the cards in
+// any size, fill the screen) opens as the Board
+{
+  const head = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(m => m[1]).find(x => x.includes("mc.view"));
+  if (!head) fail("PANE-7: the stored view is not read before the page draws");
+  const viewOf = stored => { const de = {dataset: {}}, ls = {getItem: k => k === "mc.view" ? stored : null};
+    new Function("localStorage", "document", head)(ls, {documentElement: de}); return de.dataset.view; };
+  const got = [null, "board", "map", "list", "big", "small", "huge", "fit", "mosaic", "junk"].map(viewOf).join();
+  if (got !== "board,board,map,board,board,board,board,board,board,board") fail("PANE-7: the stored view: " + got);
+  const keys = (fs.readFileSync(path.join(STATIC, "js", "dialogs.js"), "utf8").match(/pickView\((\[[^\]]*\])\[\+ev\.key - 1\]\)/) || [])[1];
+  if (keys !== '["board", "map"]') fail("PANE-7: the keys 1, 2 are the Board and the Map: " + keys);
+  const sw = [...html.matchAll(/<button id="v\w+" data-view="(\w+)"/g)].map(m => m[1]).join();
+  if (sw !== "board,map") fail("PANE-7: the switch holds the Board and the Map: " + sw);
+}
+
 console.log(`ok: ${files.length} scripts; ${langs.join(", ")}, ${all.size} keys each; ${new Set(fields).size} Settings fields in the reference`);

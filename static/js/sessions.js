@@ -97,34 +97,6 @@ function replyTo(s) {
     toast(r.result === "queued" ? t(s.lane === "busy" ? "askBusyFor" : "askQueuedFor", s.name || e.title || t("session")) : t("saved"));
   }));
 }
-// CARD-34: the dialogue as a feed: the newest at the bottom; my last words and Claude's last always there (Claude's as
-// "Now" says them, CARD-4, CARD-5), the turns before them above, as far as the card has room (fitFeed)
-function feedTurns(e) {
-  if (e.turns && e.turns.length) return e.turns;
-  const t2 = [e.last_prompt && {who: "you", text: e.last_prompt, ts: e.last_prompt_ts}, e.last_text && {who: "claude", text: e.last_text, ts: e.last_text_ts}].filter(Boolean);
-  return t2.sort((a, b) => tsSec(a.ts) - tsSec(b.ts));
-}
-const clean = x => (x || "").replace(/<\/?[a-z][\w-]*(\s[^<>]*)?>/gi, "").trim();
-const plain = x => (x || "").replace(/<\/?[a-z][\w-]*(\s[^<>]*)?>/gi, "").replace(/[*_\x60#>]/g, "").replace(/\s+/g, " ").trim();
-function fdItem(x, cls = "") {
-  return x.who === "you" ? el("div", {class: "fd-i fd-u " + cls}, el("span", {class: "lbl", text: t("youLbl")}), plain(x.text))
-    : el("div", {class: "fd-i fd-c md " + cls}, md(clean(x.text)));  // #165: Claude's words as markdown, as "Now" has them
-}
-function feedBlock(s, lines) {
-  const e = s.entry || {}, turns = feedTurns(e), last = w => turns.map(x => x.who).lastIndexOf(w);
-  const iy = last("you"), ic = last("claude"), said = ic > iy;  // Claude has spoken since my last words
-  const perm = (s.label || {}).code === "permission";
-  // before my last words: the turns before (and Claude's words just before mine: "prev"); after them, while Claude
-  // works or when it is done, its earlier words of this turn, the newest last: the turn's live feed (#208)
-  const olds = turns.filter((_, i) => i !== ic && (iy < 0 || i < iy));
-  const progress = said && iy >= 0 ? turns.slice(iy + 1, ic) : [];
-  const you = iy >= 0 ? el("div", {class: "you multi fd-you"}, el("span", {class: "lbl", text: t("youLbl")}), el("span", {class: "you-t", text: plain(turns[iy].text).slice(0, 1200)})) : null;
-  // Claude's words before my last ones (a turn that has just begun): above "You", faded, as the terminal has them
-  const prev = !said && ic >= 0 ? el("div", {class: "prev-turn fd-c md fd-prev"}, md(clean(turns[ic].text))) : null;
-  const now = said || s.lane === "busy" || perm || iy < 0 ? nowBlock(s, lines) : null;
-  return el("div", {class: "feed"}, el("div", {class: "fd-old"}, ...olds.map(x => fdItem(x))), prev, you,
-    progress.length ? el("div", {class: "fd-old fd-turn"}, ...progress.map(x => fdItem(x))) : null, now);
-}
 function propsLine(s, name) {
   const e = s.entry || {}, bits = [el("span", {text: s.short})];
   if (e.ai_title && e.ai_title !== name) bits.push(el("span", {text: e.ai_title}));
@@ -173,7 +145,7 @@ function cardMenu(s, anchor) {
     can("send") || can("send_later") ? [t("cmReply", agent), () => replyTo(s)] : null,
     otherAgent(s.agent) ? [t("handTo", AGENT_NAMES[otherAgent(s.agent)]), () => handOver(s, otherAgent(s.agent))] : null,  // AG-8
     [t("cmOnMap"), () => { if (VIEW !== "map") pickView("map"); mapSetFocus("s:" + sid); }],
-    VIEW !== "map" && VIEW !== "fit" ? [t(open ? "cmFold" : "cmUnfold"), () => toggle(sid)] : null,
+    VIEW !== "map" ? [t(open ? "cmFold" : "cmUnfold"), () => toggle(sid)] : null,
     "-",  // the card (#145: its small edits in one line)
     menuRow(t("cmEdit"), [[t("cmNotePick"), () => askText(t("noteFor"), "", txt => api("/api/note", {sid, text: txt}).then(done("saved")))],
       can("rename") ? [t("cmRenamePick"), () => askText(t("newName"), s.name || "", n => api("/api/props", {sid, name: n}).then(done("renamed")))] : null,
@@ -351,7 +323,6 @@ function noteBtn(id, after) {
   return el("button", {class: "icon", text: "✍\uFE0E", title: t("note"), onclick: ev => { ev.stopPropagation();
     askText(t("noteFor"), "", txt => api("/api/note", {sid: id, text: txt}).then(() => { toast(t("saved")); after && after(); })); }});
 }
-const SIZE = {me: "S", busy: "S", done: "S"};  // one size; urgency is shown by color
 
 function bgBlock(bg) {
   const old = bg[0].age > 3 * 3600;
@@ -437,39 +408,23 @@ function boardRow(s, name, agent, color, isFront, t0) {
 }
 
 function liveCard(s) {
-  const e = s.entry || {}, open = VIEW !== "fit" && (OPEN.has(e.id) || chainOpen(e.id));  // CARD-2: a filled screen has folded cards only
+  const e = s.entry || {}, open = OPEN.has(e.id) || chainOpen(e.id);
   const color = colorOf(e), agent = AGENT_NAMES[s.agent] || "Claude";  // AG-5: whose words
   const t0 = s.lane === "busy" ? s.status_since : Math.max(s.status_since, tsSec(e.last_text_ts));
   const away = e.away && tsSec(e.away_ts) >= tsSec(e.last_text_ts) - 600 ? e.away : null;
   const name = s.name || e.title || e.ai_title || t("noName");
   const isFront = s.tty && s.tty === FRONT.tty;  // the tab that is current in iTerm2
-  if (!open && VIEW === "board") return boardRow(s, (s.board_name ?? name) || t("noName"), agent, color, isFront, t0);
-  const top = el("div", {class: "top"}, togMark(e.id, open),
-    s.lane === "me" ? el("span", {class: "dot"}) : el("span", {class: "dot-sp"}),  // a list's names line up with or without the dot
+  if (!open) return boardRow(  // CARD-39: a folded session is a Board row; open, its card
+    s, (s.board_name ?? name) || t("noName"), agent, color, isFront, t0);
+  const top = el("div", {class: "top"}, togMark(e.id, true),
+    s.lane === "me" ? el("span", {class: "dot"}) : null,
     nameEl(name.replace(/^MY CENTER:\s*/, ""), e.ai_title && e.ai_title !== name ? e.ai_title : name),
     s.lane === "busy" ? since(t0, "", "", true) : since(t0, labelText(s.label) + " · "),
     s.agent && s.agent !== "claude" ? el("span", {class: "agenttag", text: AGENT_NAMES[s.agent] || s.agent, title: t("agentTip_" + s.agent)}) : null,  // AG-1
     s.host === "app" ? el("span", {class: "apptag", title: t(s.agent === "codex" ? "inCodexAppTip" : "inAppTip")}, icon("app")) : null,
     alertMarks(s),
     el("span", {class: "cact"}, s.lane === "me" && (!s.caps || s.caps.some(c => c === "send" || c === "send_later")) ? el("button", {class: "icon reply-btn", text: "↵", title: t("replyTip"), onclick: ev => { ev.stopPropagation(); replyTo(s); }}) : null));
-  const view = open ? "big" : VIEW;
-  if (view === "list") return listCard(s, top, color, isFront, away);
   const ct = {...s, tree: carriedTree(s)};  // CARD-11: its PRs, questions and mails are nodes of its tree
-  if (!open) {  // CARD-1, CARD-2: the head, "You", "Now" in the view's lines, the summary line: one height for all
-    const lines = {small: 2, big: 3, huge: 6}[view] || 3, rc = RECAPS.get(e.id), cls = view === "huge" ? "v-huge" : view === "small" ? "v-small" : view === "fit" ? "v-fit" : "";
-    if (!rc) return sessCard(s, [top, feedBlock(s, lines), ownLine(ct)], color, isFront, cls);
-    // REC-5: the recap on top; a card that waits for me: the question under it, as room allows; Claude's words under the
-    // recap as room allows
-    // REC-5: a waiting card: the question at the bottom, the words before it (the options to choose from) above it
-    // CARD-34: under it the feed, my last words and Claude's always (the recap gives way to them, fitFeed)
-    const parts = [recapBlock(s, rc), feedBlock(s, lines)];
-    if (view === "small") {  // CARD-9: no summary line; its signals in the state line
-      const sg = sigLine(ct), st = top.querySelector(".state");
-      if (sg && st) { const w = el("div", {class: "stline"}); st.before(w); w.append(st, sg); }  // the state's own text ticks, so beside it
-      return sessCard(s, [top, ...parts], color, isFront, cls);
-    }
-    return sessCard(s, [top, ...parts, ownLine(ct)], color, isFront, cls);
-  }
   const kids = [top, RECAPS.get(e.id) ? recapBlock(s, RECAPS.get(e.id)) : null];
   if (s.lane === "busy") {
     kids.push(nowBlock(s, 2));  // the step that runs and what it runs on (CARD-4)
@@ -477,30 +432,16 @@ function liveCard(s) {
     kids.push(textBlock(agent, e.last_text, "claude"));  // AG-5: the session's agent
   } else {
     kids.push(away ? textBlock(t("whereStopped"), away) : null);
-    if ((open || view === "huge") && e.last_text) kids.push(textBlock(t("lastPrompt"), e.last_prompt));  // an open card has room for what the answer is to
+    if (e.last_text || !away) kids.push(textBlock(t("lastPrompt"), e.last_prompt));  // what the answer is to
     kids.push(textBlock(agent, e.last_text, "claude"));  // AG-5: the session's agent
-    if (!away && !e.last_text) kids.push(textBlock(t("lastPrompt"), e.last_prompt));
   }
   if (s.bg && s.bg.length) kids.push(bgBlock(s.bg));
   kids.push(objTree(ct, new Set()));  // CARD-10
   kids.push(propsLine(s, name));  // details last: directory, model, context, age...
-  return sessCard(s, kids, color, isFront, "", open);
-}
-// CARD-9: a folded card's summary line; with nothing going on, what the session finished lately instead, muted and
-// marked done: its merged pull requests and closed issues, the newest first; none, no line
-function ownLine(ct) {
-  const l = sumLine(ct, new Set());
-  if (!l.classList.contains("sl-empty")) return l;
-  const done = ((ct.tree || {}).groups || {}).done || [];
-  if (!done.length) return null;
-  const item = n => n.kind === "pr"
-    ? el("a", {class: "sl-b", href: n.ref, target: "_blank", text: "#" + ((n.ref.match(/(\d+)\/?$/) || [])[1] || "?"), title: n.title || n.ref})
-    : el("a", {class: "sl-b", href: keyUrl(n.ref), target: "_blank", text: n.ref, title: n.title || n.ref});
-  return el("div", {class: "sumline sl-done", title: t("grpDone")}, el("span", {class: "sl-roots"},
-    el("span", {class: "sl-ok", text: "✓"}), ...done.map(item)));
+  return sessCard(s, kids, color, isFront, "", true);
 }
 function sessCard(s, kids, color, isFront, cls, open) {
-  const card = el("div", {class: `card lane-${s.lane} size-${cls === "v-list" ? "XS" : SIZE[s.lane]} ${cls}` + (open ? " open" : "") + (s.config ? " cfg" : "") + (isFront ? (FRONT.front ? " front" : " front bg") : ""), style: "border-left-color:" + color, "data-go": 1, "data-sid": s.entry.id, title: t("cardClickTip"),
+  const card = el("div", {class: `card lane-${s.lane} size-S ${cls}` + (open ? " open" : "") + (s.config ? " cfg" : "") + (isFront ? (FRONT.front ? " front" : " front bg") : ""), style: "border-left-color:" + color, "data-go": 1, "data-sid": s.entry.id, title: t("cardClickTip"),
     onclick: cardClick(() => { closeChipMenu(); goTo(s); }),  // CARD-14: a click goes to the session
     oncontextmenu: cardClick(ev => { ev.preventDefault(); cardMenu(s, atPointer(ev)); })}, kids,
     el("button", {class: "icon card-dots", text: "⋯", title: t("cardMenuTip"), onclick: ev => { ev.stopPropagation(); cardMenu(s, ev.currentTarget); }}));
@@ -508,21 +449,6 @@ function sessCard(s, kids, color, isFront, cls, open) {
   if (s.config) { card.title = t("cfgTagTip"); card.append(el("span", {class: "cfg-mark", "aria-hidden": "true"}, icon("gear"))); }  // a setup session: a big faint gear behind it
   return card;
 }
-function listCard(s, top, color, isFront, away) {  // one line: the title row with the PRs and the last text squeezed into it
-  const e = s.entry || {};
-  const extra = [];
-  extra.push(sumLine({...s, tree: carriedTree(s)}, new Set()));  // CARD-9, CARD-11: the objects in the row too
-  // CARD-2: a row with nothing of its own shows Claude's last words where the objects would be
-  const none = !extra[0].querySelector(".sl-root"), last = ((nowFromStart(e, s.lane) ? nowText(e, s.lane).split(/\n\s*\n/)[0] : nowText(e, s.lane).split(/\n\s*\n/).pop()) || "").replace(/\s+/g, " ").trim();
-  const rc = RECAPS.get(e.id), next = rc && rc.next ? t("rcNext") + " " + rc.next : "";  // REC-5: what is next says more than the last words
-  if (none && (next || last)) extra[0].querySelector(".sl-roots").replaceChildren(el("span", {class: "sl-last", text: next || last, title: next || last}));
-  const after = top.querySelector(".name").nextSibling;  // after the name and the time
-  for (const x of extra.reverse()) top.insertBefore(x, after.nextSibling);
-  // the row goes to the session like a card does; only the chevron unfolds it
-  top.classList.add("lrow");
-  return sessCard(s, [top], color, isFront, "v-list");
-}
-
 // CARD-14: the fold mark is the only thing that folds and opens a card; a click on the rest goes to the session
 function togMark(id, open) {
   return el("span", {class: "tog", role: "button", text: open ? "▾" : "▸", title: t(open ? "collapse" : "expand"),
