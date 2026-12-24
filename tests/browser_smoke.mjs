@@ -1059,6 +1059,37 @@ try {
     } finally { OPEN.delete("board-test"); box.replaceChildren(...keep); if (size !== LIST_SIZE) zoomView(-1); setView(prev); }
   })()`, "session board");
   if (boardRows !== "") errors.push("session board (CARD-37): " + boardRows);
+  // CARD-42 (#484): a row that waits for me stands out more the longer it waits (10 min, 1 h); the step follows the
+  // row's clock without a new state; the state's text keeps its contrast on every step in every theme
+  const waitAge = await ev(`(async () => {
+    const box = $("lSess"), keep = [...box.childNodes], prev = VIEW, theme = document.documentElement.dataset.theme || "system", bad = [];
+    const now = Date.now() / 1000, mk = (id, ago) => liveCard({entry: {id}, name: "W " + id, lane: "me", label: {code: "question"},
+      status_since: now - ago, tree: {roots: [], groups: {owned: [], mention: [], hidden: []}}});
+    const steps = [599, 600, 3599, 3600].map(waitStep).join(""); if (steps !== "0112") bad.push("steps " + steps);
+    const rgb = c => { const m = (c.match(/[\\d.]+/g) || []).map(Number); return c.startsWith("color(") ? m.slice(0, 3).map(x => x * 255).concat([m[3] ?? 1]) : m.slice(0, 3).concat([m[3] ?? 1]); };
+    const solid = e0 => { const layers = []; for (let e = e0; e; e = e.parentElement) { const v = rgb(getComputedStyle(e).backgroundColor); if (v[3] > 0) layers.push(v); if (v[3] >= 1) break; }
+      if (!layers.length || layers.at(-1)[3] < 1) { const t = document.createElement("div"); t.style.color = "var(--bg)"; document.body.append(t); layers.push(rgb(getComputedStyle(t).color).slice(0, 3).concat([1])); t.remove(); }
+      return layers.reverse().reduce((a, l) => a.map((x, i) => i < 3 ? x * (1 - l[3]) + l[i] * l[3] : 1), [0, 0, 0, 1]); };
+    const lum = c => { const f = v => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }; return 0.2126 * f(c[0]) + 0.7152 * f(c[1]) + 0.0722 * f(c[2]); };
+    const ratio = (a, b) => { const x = lum(a), y = lum(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); };
+    setView("board");
+    try {
+      const lone = mk("wc", 60), aside = document.createElement("div"); aside.append(lone); document.body.append(aside);  // out of the board's redraws
+      const sp = lone.querySelector("[data-since]"); sp.dataset.since = String(+sp.dataset.since - 600);
+      await new Promise(r => setTimeout(r, 1300)); aside.remove();
+      if (lone.dataset.wait !== "1") bad.push("clock " + lone.dataset.wait);
+      const rows = [mk("w0", 60), mk("w1", 900), mk("w2", 7200)]; box.replaceChildren(...rows);  // measured at once, before a redraw
+      const got = rows.map(r => r.dataset.wait).join(""); if (got !== "012") bad.push("drawn " + got);
+      for (const th of THEMES) {
+        applyTheme(th);
+        const bg = rows.map(r => solid(r)), c = rows.map((r, i) => { const t = rgb(getComputedStyle(r.querySelector(".board-status")).color); return t.slice(0, 3).map((x, k) => x * t[3] + bg[i][k] * (1 - t[3])); });
+        const rs = rows.map((r, i) => ratio(c[i], bg[i]));
+        if (rs.some(x => x < Math.min(3, rs[0]) || x < rs[0] - 0.3)) bad.push(th + " contrast " + rs.map(x => x.toFixed(2)).join("/"));
+        if (!(lum(bg[0]) !== lum(bg[1]) && lum(bg[1]) !== lum(bg[2]))) bad.push(th + " steps look alike");
+      }
+    } finally { box.replaceChildren(...keep); applyTheme(theme); setView(prev); }
+    return bad.join(", "); })()`, "waiting rows");
+  if (waitAge !== "") errors.push("waiting rows (CARD-42): " + waitAge);
   // CARD-39, CARD-40: real rendering with simulated mixed workloads, no issue links or generated summaries.
   await cmd("Emulation.setDeviceMetricsOverride", {width: 1920, height: 960, deviceScaleFactor: 1, mobile: false});
   const boardChecks = await ev(`(() => {
