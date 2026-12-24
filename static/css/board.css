@@ -1701,6 +1701,12 @@ dialog button:disabled, dialog button:disabled:hover { opacity: .5; cursor: defa
 #lSess > .card.v-board:first-child { border-top-left-radius: 8px; border-top-right-radius: 8px; }
 #lSess > .card.v-board:last-child { border-bottom-left-radius: 8px; border-bottom-right-radius: 8px; }
 #lSess > .card.v-board.lane-me { background: color-mix(in srgb, var(--me) 6%, var(--card)); }
+/* CARD-42: waiting longer, standing out more: a stronger tint and a bar along the row's left edge; the state's text
+   takes some of the text colour so it reads as well on the stronger tint */
+#lSess > .card.v-board.lane-me[data-wait="1"]:not(:hover) { background: color-mix(in srgb, var(--me) 10%, var(--card)); box-shadow: inset 3px 0 0 color-mix(in srgb, var(--me) 55%, transparent); }
+#lSess > .card.v-board.lane-me[data-wait="2"]:not(:hover) { background: color-mix(in srgb, var(--me) 15%, var(--card)); box-shadow: inset 5px 0 0 var(--me); }
+#lSess > .card.v-board.lane-me[data-wait="1"] .board-status { color: color-mix(in srgb, var(--me) 85%, var(--fg)); }
+#lSess > .card.v-board.lane-me[data-wait="2"] .board-status { color: color-mix(in srgb, var(--me) 70%, var(--fg)); }
 #lSess > .card.v-board:hover { background: color-mix(in srgb, var(--busy) 10%, var(--card)); }
 #lSess > .card.v-board.front { outline: 2px solid var(--busy); outline-offset: -2px; }
 #lSess > .card.v-board.front.bg { outline-color: color-mix(in srgb, var(--busy) 50%, transparent); }

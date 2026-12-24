@@ -1362,6 +1362,10 @@ CARD-41. **Recognizing a session** (#405). Identity tells which work this is. Th
          available, the related PR or the key under a pin. Pinning never renames the underlying session. Search
          includes pinned names. Keep the goal and progress in the middle and state and age at right. On the
          narrowest rows keep identity and goal on separate lines, with progress available on expansion.
+CARD-42. **Waiting longer stands out more** (#484). A Board row whose session waits for me is tinted; from 10 minutes
+         of waiting the tint is stronger with a thin bar along its left edge, from an hour stronger still with a wider
+         bar. The step follows the time on the row's clock, without a new state of the session; the state's text keeps
+         its contrast on every step in every theme.
 CARD-1. A folded session answers two questions: does the session need me, and what is it about. It is a row of the
         Board (CARD-37, CARD-39); everything else is in the open card (#483: the folded cards, their three sizes, the
         list and "Fill the screen" are gone, the Board does what they did).

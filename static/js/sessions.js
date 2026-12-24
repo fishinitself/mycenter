@@ -198,8 +198,14 @@ function since(ts, prefix = "", suffix = "", precise = false) {
   if (prefix) sp.title = prefix.replace(/ · $/, "");  // the full state when it is cut
   return sp;
 }
+// CARD-42 (#484): a Board row that waits for me stands out more the longer it waits: from 10 minutes, then from an hour
+const WAIT_STEPS = [600, 3600];
+const waitStep = sec => String(WAIT_STEPS.filter(x => sec >= x).length);
 setInterval(() => document.querySelectorAll("[data-since]").forEach(sp => {
-  sp.textContent = sp.dataset.prefix + fmtSince(Date.now() / 1000 - +sp.dataset.since, !!sp.dataset.precise) + sp.dataset.suffix;
+  const sec = Date.now() / 1000 - +sp.dataset.since;
+  sp.textContent = sp.dataset.prefix + fmtSince(sec, !!sp.dataset.precise) + sp.dataset.suffix;
+  const row = sp.closest(".card.v-board.lane-me");  // the step follows the time, not only a new state of the row
+  if (row && row.dataset.wait !== waitStep(sec)) row.dataset.wait = waitStep(sec);
 }), 1000);
 
 // expanded cards survive refreshes and reloads; only the user folds them (CARD-19): a session that moves on does not
@@ -404,7 +410,9 @@ function boardRow(s, name, agent, color, isFront, t0) {
     el("span", {class: "board-status" + (s.lane === "done" && offerOf(s) ? " offer" : ""), text: (s.lane === "me" ? "● " : "") + state,
       title: s.lane === "done" && offerOf(s) ? "💡 " + offerOf(s) : state}),
     t0 > 0 ? since(t0) : null);
-  return sessCard(s, [row], color, isFront, "v-board");
+  const card = sessCard(s, [row], color, isFront, "v-board");
+  if (s.lane === "me") card.dataset.wait = waitStep(t0 > 0 ? Date.now() / 1000 - t0 : 0);  // CARD-42
+  return card;
 }
 
 function liveCard(s) {
