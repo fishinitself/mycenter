@@ -1855,6 +1855,27 @@ try {
       return [said === t("rdBoard") + " / Bitbucket · GitHub" || said, list.length === 1 && list[0].preset === "prs" && list[0].rules.length === 1 && list[0] !== p].join(" | ");
     } finally { api = keep; $("dSettings").open && $("dSettings").close(); } })()`, "ready-made list");
   if (preset !== "true | true") errors.push("the ready-made My pull requests (SRC-14): " + preset);
+  // CFG-30 (#478): a list's sources as chips: the connected ones, and one not connected that still has a query (marked, kept);
+  // each chosen one shows one query field, its refinements folded; a chip adds a source, and takes it away with its query
+  const chips = await ev(`(() => {
+    const keep = LSOURCES;
+    try {
+      LSOURCES = [{name: "jira", label: "Jira", asks: ["jira"], connected: true}, {name: "github", label: "GitHub", asks: ["github", "github_project"], connected: true},
+        {name: "slack", label: "Slack", asks: ["slack"], connected: false}, {name: "linear", label: "Linear", asks: ["linear"], connected: false}];
+      const f = SCHEMA.find(x => x.tab === "lists").fields.find(x => x.key === "lists").item.find(x => x.type === "lsources");
+      const obj = {title: "L", match: {github: "is:pr", github_project: "acme/7", slack: "oom"}};
+      const w = fieldEl(f, obj);
+      const names = () => [...w.querySelectorAll(".ls-chip")].map(c => c.textContent + (c.classList.contains("on") ? "+" : "") + (c.classList.contains("off") ? "!" : "")).join(",");
+      const blocks = () => [...w.querySelectorAll(".ls-src")].map(b => b.dataset.src + ":" + b.querySelectorAll(":scope > .sform > .sfield").length + (b.querySelector(".ls-more") ? "r" : "") + (b.querySelector(".ls-warn") ? "!" : "")).join(",");
+      const a = [names(), blocks()];
+      w.querySelector('.ls-chip[data-src="jira"]').click();
+      a.push(blocks());
+      w.querySelector('.ls-chip[data-src="github"]').click();
+      a.push(blocks(), JSON.stringify(obj.match));
+      return a.join(" | ");
+    } finally { LSOURCES = keep; } })()`, "list sources as chips");
+  const wantChips = 'Jira,GitHub+,Slack+! | github:1r,slack:1! | jira:1r,github:1r,slack:1! | jira:1r,slack:1! | {"slack":"oom"}';
+  if (chips !== wantChips) errors.push("a list's sources as chips (#478): " + chips);
   const tabs = await ev("openSettings().then(() => SCHEMA.map(x => x.tab))", "open settings") || [];
   if (tabs.length < 5) errors.push("settings tabs: " + JSON.stringify(tabs));
   for (const tab of tabs) { await ev(`STAB = ${JSON.stringify(tab)}; drawSettings()`, "settings tab " + tab); await sleep(150); }

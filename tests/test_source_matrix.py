@@ -89,6 +89,9 @@ class EveryPart(unittest.TestCase):
         got = configure.settings_view()["list_sources"]
         self.assertEqual([x["name"] for x in got], list(lists.REGISTRY))
         self.assertEqual(got[1]["asks"], ["github", "github_project"])
+        with mock.patch.object(lists.REGISTRY["slack"], "connected", lambda: False), mock.patch.object(lists.REGISTRY["jira"], "connected", lambda: True):
+            on = {x["name"]: x["connected"] for x in configure.settings_view()["list_sources"]}
+        self.assertEqual((on["jira"], on["slack"]), (True, False), "CFG-30: the editor offers the connected sources as chips")
         for name in ("Jira", "GitHub", "Slack", "Linear", "GitLab", "Bitbucket"):
             self.assertNotIn(f'["{name.lower()}", "{name}"]', SETTINGS_JS, "a list of sources written by hand")
 
