@@ -820,12 +820,12 @@ function rsStrip(items, now) {  // the rows in time, newest on top: the future, 
 // RAD-12: under the strip, its tails: what left it, folded; the open ones are kept in the browser
 let RS_TAILS = new Set(); const RS_TAIL_HOW = new Set();
 try { RS_TAILS = new Set(JSON.parse(localStorage.getItem("mc.rsTails") || "[]")); } catch (_) {}
-function rsTail(k, label, items, found) {  // found: the search names one of its rows exactly (PANE-9): open
+function rsTail(k, label, items, found, opt) {  // found: the search names one of its rows exactly (PANE-9): open
   const open = found || RS_TAILS.has(k), now = Date.now() / 1000;
   const flip = () => { if (open) RS_TAILS.delete(k); else RS_TAILS.add(k); try { localStorage.setItem("mc.rsTails", JSON.stringify([...RS_TAILS])); } catch (_) {} renderInbox(); };
   // RAD-12 (#173): one look for every tail: ▸ name count, and (i) at the end with how rows come into it (its tip; a
   // click shows it in words under the name, for a touch screen); the open tail's rows hang on a line under it
-  const how = t("rsTailTip_" + k, radarDays()), info = RS_TAIL_HOW.has(k);
+  const how = (opt && opt.tip) || t("rsTailTip_" + k, radarDays()), info = RS_TAIL_HOW.has(k);
   const i = el("span", {class: "rs-tail-i" + (info ? " on" : ""), role: "button", tabindex: "0", title: how, "aria-label": how, text: "i",
     onclick: ev => { ev.stopPropagation(); if (info) RS_TAIL_HOW.delete(k); else RS_TAIL_HOW.add(k); renderInbox(); }});
   return el("div", {class: "rs-tail" + (open ? " open" : ""), "data-mk": "tail:" + k},
@@ -833,7 +833,30 @@ function rsTail(k, label, items, found) {  // found: the search names one of its
       el("button", {class: "rs-tail-h", "aria-expanded": String(open), onclick: flip}, el("span", {class: "rs-tail-ar", text: open ? "▾" : "▸"}),
         el("span", {class: "rs-tail-name", text: label}), el("span", {class: "n", text: items.length})), i),
     info ? el("div", {class: "rs-tail-how", text: how}) : null,
-    open ? el("div", {class: "rs-tail-rows"}, ...[...items].sort((a, b) => (b.at || 0) - (a.at || 0)).map(o => rsRow(o))) : null);
+    open ? el("div", {class: "rs-tail-rows"}, ...(opt && opt.rows ? opt.rows() : [...items].sort((a, b) => (b.at || 0) - (a.at || 0)).map(o => rsRow(o)))) : null);
+}
+// RAD-20 (#476): under the tails, each list, folded as a tail: open, all it found; news marked and first, its pills as groups
+function rsListRow(it) {
+  const o = {...ibFeed("lists", it), at: Date.parse(it.when) / 1000 || 0, quiet: !!it.quiet,
+    action: it.pr ? (it.pr.role === "reviewer" ? "review" : "mypr") : undefined};
+  const r = rsRow(o);
+  if (o.quiet) r.classList.add("rs-quiet");
+  if (o.sub) r.append(el("div", {class: "rs-l2", text: o.sub}));
+  return [o, r];
+}
+function rsLists(hit, how, q) {
+  const L = FEEDS.lists && FEEDS.lists.enabled ? (PREVIEW ? pvLists() : FEEDS.lists) : null;
+  if (!L) return [];
+  const order = (a, b) => (a.quiet - b.quiet) || (b.at - a.at);  // news first, then by time
+  return L.groups.filter(g => !g.includes(":")).map(g => {
+    const pills = [g, ...L.groups.filter(x => x.startsWith(g + ":"))];
+    const rows = pills.map(p => [p, L.items.filter(it => it.group === p).map(rsListRow).filter(([o]) => hit(o)).sort(([a], [b]) => order(a, b))]).filter(([, xs]) => xs.length);
+    const all = rows.flatMap(([, xs]) => xs.map(([o]) => o)), own = L.labels[g] || g;
+    const pillName = p => (L.labels[p] || p).replace(own + ": ", "");
+    return rsTail("list:" + own, own, all, q && all.some(o => how(o) > 1), {tip: t("rsListTip"),
+      rows: () => rows.flatMap(([p, xs]) => [p === g && rows.length === 1 ? null
+        : el("div", {class: "rs-pill", "data-pill": p}, el("span", {text: p === g ? own : pillName(p)}), el("span", {class: "n", text: xs.length})), ...xs.map(([, r]) => r)]).filter(Boolean)});
+  });
 }
 function radarSetup(showHelp) {
   return el("div", {class: "onb"},
@@ -902,7 +925,7 @@ function renderInbox() {
   const work = inWork.filter(o => !o.waitOn), people = inWork.filter(o => o.waitOn === "person"), builds = inWork.filter(o => o.waitOn === "build");
   const tails = [["work", t("rsWorkTail"), work], ["people", t("rsPeopleTail"), people], ["build", t("rsBuildTail"), builds], ["others", t("rsOthersTail"), others], ["later", t("rsLaterTail"), later], ["long", t("rsLong"), olds], ["dropped", t("rsDropped"), dropped], ["seen", t("rsSeenTail"), seen]].filter(([, , xs]) => xs.length);
   SEARCH.inbox = needs.length + (q ? tails.reduce((n, [, , xs]) => n + xs.length, 0) : 0);
-  $("rsTails").replaceChildren(...tails.map(([k, l, xs]) => rsTail(k, l, xs, q && xs.some(o => how(o) > 1))));
+  $("rsTails").replaceChildren(...tails.map(([k, l, xs]) => rsTail(k, l, xs, q && xs.some(o => how(o) > 1))), ...rsLists(hit, how, q));
   const errs = [CFGPROB.length && t("cfgProblems", CFGPROB.map(p => (p.path ? p.path + ": " : "") + p.problem).join("; ")),
     PRS && PRS.errors.length && PRS.errors.join("; "), MAIL && MAIL.errors.length && MAIL.errors.join("; "),
     CAL && CAL.errors && CAL.errors.length && CAL.errors.join("; "),

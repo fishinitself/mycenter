@@ -591,7 +591,8 @@ SRC-14. A pull request the board reads for the Radar (mine, or one I review) is 
         pr_waiting_author, pr_team, pr_bot, pr_done), and its row says whom it waits for in the Radar's words. Its
         verdict is never "waits": what waits for me in it is on the Radar already, from the pull requests, so a list
         does not put it on the strip a second time. A pull request the board does not read keeps its source's own
-        judgment (GitHub's as GitHub issues', none elsewhere). Before the board has read the pull requests it judges
+        judgment (GitHub's as GitHub issues', none elsewhere). A list judges its pull requests so even with no rules and no
+        "waits": from what the board read, nothing fetched. Before the board has read the pull requests it judges
         none; each time it reads them, the lists judge their items again from what they last found (nothing fetched),
         so a list does not wait for its interval to say whom a pull request waits for. The board offers a ready-made list "My pull requests"
         (Settings → Lists, the ready-made choices; list_choices): my open pull requests in every connected source
@@ -1586,8 +1587,8 @@ CARD-20. The page scrolls by itself only to the terminal's current tab, when the
 
 The Radar is the column of what waits for me to act: someone wants my review, a person asked me something, a task
 came to me, a meeting starts, my pull request is stuck. Its **top**, a strip in time (RAD-10), holds only such actions; under it
-are three folded **tails** of what left it (RAD-12). There are no lists to look through: what wants nothing from me is
-not on the Radar.
+are folded **tails** of what left it (RAD-12), and then the user's **lists**, folded too (RAD-20): what wants nothing
+from me is never on the strip, but a list I made shows everything it found.
 
 ### Words
 
@@ -1744,7 +1745,7 @@ RAD-11f. The look comes from the theme's tokens alone: no source and no kind of 
 RAD-12. Under the strip, its tails, each shown when it holds something: "Others review" (a review someone else is on,
         or asked of a team: who does what, "Pavel asked for changes"), "Waiting long" (still waits, past the strip's
         end), "Not an action" (the model check dropped it), "Later" (put off), "Seen" (marked seen, when it is not on the
-        strip). Nothing else is under the strip. A review in "Others review" goes up to the strip when it becomes mine:
+        strip). After the tails come the lists (RAD-20). A review in "Others review" goes up to the strip when it becomes mine:
         I am asked again myself, or a conversation asks me. With nothing new on the strip but something waiting long,
         the Radar does not say that nothing waits: it says "No new actions" and how many wait long, which opens that tail.
         Every tail looks the same: its name, its count, and an (i) that says how rows come into it (on hover; a click
@@ -1767,6 +1768,13 @@ RAD-19. The ↻ that reads every source again (PRs, Jira, mail, the calendar, li
         the check on coming back (RAD-18) spins it too. A source still not read after two minutes is named, when I
         asked. Its tip lists each source: when it was read last, and whether that read failed. It is an icon like the
         header's others, the same in every theme (not a font's glyph), and only the icon turns, about its center (#348).
+
+RAD-20. Under the tails, each of the user's lists (#476), in the order of Settings, looks as a tail does: folded, its
+        name and how many items it found; open, it shows everything it found. What has news is marked and comes
+        first, then the rest by time; the list's pills are groups inside it, each with its name and count, its own
+        pill first. An item with no news and no rule for it is **quiet**: in its list only, never on the strip, never
+        in a session's card, never asked of the model check, whatever a rule for all lists says. What a rule hides
+        stays hidden. The search opens a list that holds a hit, as it opens a tail. Open lists are kept in the browser.
 
 ### First opening
 

@@ -163,7 +163,7 @@ class Lists(unittest.TestCase):
         self.assertEqual(snap["groups"], ["l0", "l0:for-information"])
         self.assertEqual(snap["labels"]["l0:for-information"], "Jira: for information")
         got = {(x["key"], x["group"], x["urgent"]) for x in snap["items"]}
-        self.assertEqual(got, {("A-1", "l0", True), ("A-2", "l0:for-information", False)})  # A-3: no rule, no news: not shown
+        self.assertEqual(got, {("A-1", "l0", True), ("A-2", "l0:for-information", False), ("A-3", "l0", False)})  # A-3: no rule, no news: quiet (RAD-20)
 
     def test_calendar_keeps_a_source_across_restart(self):  # a calendar that fails after a restart: its last good meetings stay
         from unittest import mock
@@ -263,7 +263,7 @@ class Lists(unittest.TestCase):
         verdicts = {"A-1": {"verdict": "waits", "who": "ann", "text": "?"}, "A-2": {"verdict": "fyi", "who": "bob", "text": "fyi"},
                     "A-3": {"verdict": "fyi", "who": "bot", "text": "build"}}
         rules = [{"verdict": "waits", "to": "waits"}, {"who": "bot", "to": "hide"}, {"verdict": "fyi", "to": "for information"}]
-        for rs in (rules, []):  # with rules, and without (news into the list's pill, the rest not shown)
+        for rs in (rules, []):  # with rules, and without (news into the list's pill, the rest quiet in it)
             cfg = {"lists": [{"title": "Jira", "match": {"jira": "q"}, "rules": rs}]}
             path = os.path.join(tempfile.mkdtemp(dir=TMP), "l.json")
             with mock.patch.object(lists.cfgmod, "get", return_value=cfg), mock.patch.dict(lists.SOURCES, {"jira": lambda l: found}, clear=True), \
@@ -275,7 +275,7 @@ class Lists(unittest.TestCase):
                 lst = cfg["lists"][0]
                 pv = lists.placement(lst, rs)
                 self.assertEqual(json.dumps(lists._load()), known)  # nothing marked, no news taken
-                shown = {x["key"]: x["group"] for x in snap["items"]}
+                shown = {x["key"]: x["group"] for x in snap["items"] if not x.get("quiet")}  # RAD-20: None is quiet in the list
                 gid = lambda to: "l0" if to in ("", "waits") else "l0:" + lists.slug(to)
                 self.assertEqual({x["key"]: gid(x["from"]) for x in pv["items"] if x["from"] not in (None, "hide")}, shown)
                 self.assertEqual([x["from"] == x["to"] for x in pv["items"]], [True] * 4)

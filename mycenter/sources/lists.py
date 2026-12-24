@@ -601,7 +601,9 @@ def waits(lst, found):
     """{item id: {verdict, who, text, when, url, why}}: each source's own judgment of the found items (Jira as Jira news,
     GitHub as GitHub issues), when the list asks what waits for me or its rules look at the verdict."""
     if not (lst.get("waits") or any(patterns.vals(r.get("verdict")) for r in lst.get("rules") or [])):
-        return {}
+        # SRC-14: a pull request is judged in every list; from what the board read already, nothing fetched
+        prs_ = [it for it in found if REGISTRY.get(it["src"]) and REGISTRY[it["src"]].waits in (_waits_pr, _waits_github_item)]
+        return {it["id"]: w for it in prs_ if (w := _waits_pr(it, lst))}
     out = {}
     def one(it):
         fn = WAITS.get(it["src"])
@@ -727,6 +729,7 @@ def item(gid, lst, it, ev, v=None, target="", rule=None):
     """An item of the feed: its news (ev), the source's verdict (v) and where it goes (target: "waits" puts it into the
     tiles, as Jira news does; otherwise gid is its pill)."""
     news_kind = (ev or {}).get("kind")  # real news (new, comments, status), apart from what the verdict shows
+    news_kind = None if news_kind == "found" else news_kind  # only found: no news
     w = v if target == "waits" or (v and not ev) else None  # what to show: the latest word the verdict was about
     if w:
         ev = {"kind": "waits" if target == "waits" else (v.get("verdict") or "fyi"), "who": w.get("who") or "", "text": w.get("text") or "",
@@ -734,7 +737,7 @@ def item(gid, lst, it, ev, v=None, target="", rule=None):
     ev = ev or {"kind": "new", "when": it.get("updated"), "url": it["url"]}
     who = ev.get("who") or ""
     said = f"{who}: {ev.get('text') or ''}" if ev.get("text") else (who or it["status"])
-    sub = {"new": " · ".join(x for x in ("new", it["status"], who and it["src"] == "slack" and who) if x),
+    sub = {"new": " · ".join(x for x in ("new", it["status"], who and it["src"] == "slack" and who) if x), "found": it["status"],
            "status": f"{ev.get('was')} → {it['status']}"}.get(ev["kind"], said)
     why = {"list": lst["title"], "source": it["src"], "news": ev["kind"]}
     if v:
@@ -780,7 +783,10 @@ def arrange(gid, lst, trip, compiled, groups, labels, named):
     out = []
     for it, ev, v in trip:
         target, rule = place(lst, it, ev, v, compiled)
-        if target is None or target == "hide":
+        if target == "hide":
+            continue
+        if target is None:  # RAD-20: no news and no rule for it: in the list's own pill, quiet (never on the Radar)
+            out.append({**item(gid, lst, it, {"kind": "found", "when": it.get("updated"), "url": it["url"]}, v, "", None), "quiet": True})
             continue
         g = gid if target in ("", "waits") else pill(target)
         out.append(item(g, lst, it, ev, v, target, rule))

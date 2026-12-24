@@ -185,6 +185,22 @@ try {
     await sleep(1000);
   }
   if (myPrs !== "-|pr-me,pr-me,pr-me|pr-others|true") errors.push("My pull requests (SRC-14): " + myPrs);
+  // RAD-20 (#476): on the screen: the list is under the Radar, folded with its count; open, its pills are groups with
+  // their rows, and a row says whom it waits for
+  let onScreen = "";
+  for (let i = 0; i < 30; i++) {
+    onScreen = await ev(`(async () => { await loadFeeds(); renderInbox();
+      const tail = () => document.querySelector('.rs-tail[data-mk="tail:list:My pull requests"]');
+      if (!tail()) return "no list under the Radar";
+      const n = tail().querySelector(".rs-tail-h .n").textContent;
+      if (!tail().classList.contains("open")) tail().querySelector(".rs-tail-h").click();
+      const T = tail(), pills = [...T.querySelectorAll(".rs-pill")].map(p => p.firstChild.textContent);
+      const row = [...T.querySelectorAll(".rs-row")].find(r => r.querySelector(".pk-key") && r.querySelector(".pk-key").textContent.includes("320"));
+      return [n > 3, pills.join(","), !!row && row.querySelector(".rs-l2").textContent.startsWith(prCatLabel(FEEDS.lists.items.find(x => x.key === "payments-api#320").pr) + " · ")].join("|"); })()`, "lists on screen");
+    if (onScreen === "true|waiting for me,waiting for others|true") break;
+    await sleep(1000);
+  }
+  if (onScreen !== "true|waiting for me,waiting for others|true") errors.push("lists under the Radar (RAD-20): " + onScreen);
   // CX-1: Codex turned off in Settings: its cards go
   await ev(`(async () => { await openSettings("sessions"); setP(SWORK, "codex.on", false); await saveSettings(); if ($("dSettings").open) await saveSettings(); })()`, "codex off");
   let off = "x";
