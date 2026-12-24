@@ -1222,27 +1222,30 @@ main [data-panel][hidden] { display: none !important; }
 .map-lines .ml.mention { stroke-dasharray: 1.5 3.5; }
 .map-lines .ml.closed { stroke: var(--muted); }  /* works on it, but the session is closed */
 .mn { position: absolute; display: flex; align-items: center; gap: 6px; min-width: 0; cursor: default; transition: opacity .15s; }
-.ms { width: 290px; height: 44px; padding: 4px 10px; border: 1px solid var(--line); border-left: 4px solid var(--line); border-radius: 8px;
-  background: var(--card); color: var(--fg); text-align: left; cursor: pointer; flex-direction: column; align-items: flex-start; justify-content: center; gap: 1px; }
+.ms { width: 360px; height: 30px; padding: 0 8px 0 10px; border: 1px solid var(--line); border-left: 4px solid var(--line); border-radius: 7px;
+  background: var(--card); color: var(--fg); text-align: left; cursor: pointer; gap: 8px; }
+/* CARD-28 (#500): a leaf: its state's dot, its name and time; the root and the branches of the tree */
+.ms .mn-name { flex: 1 1 auto; min-width: 0; }
+.ms > .state { flex: none; font-size: 11px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.ms.lit { border-color: color-mix(in srgb, var(--busy) 55%, var(--line)); background: color-mix(in srgb, var(--busy) 10%, var(--card)); }
+.mn-go { display: none; flex: none; color: var(--busy); font-size: 12px; padding: 0 2px; cursor: pointer; }
+.ms:hover > .mn-go { display: inline; }
+.mdot { width: 8px; height: 8px; border-radius: 50%; flex: none; background: var(--muted); }
+.mdot.busy { background: var(--busy); }
+.mdot.me { background: var(--me); }
+.mr, .mg { padding: 0 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); color: var(--fg); }
+.mr .mn-name { font-size: 13px; }
+.map-lines .mt { fill: none; stroke: var(--line); stroke-width: 2; }
 .ms:hover { border-color: var(--busy); }
 .ms.lane-me { border-color: color-mix(in srgb, var(--me) 45%, var(--line)); background: color-mix(in srgb, var(--me) 5%, var(--card)); }
-.ms .dot { position: absolute; right: 8px; top: 8px; }
-.ms.closed { border-style: dashed; color: var(--muted); }
+.ms .dot { position: static; flex: none; }
 .mn-name { font-weight: 600; font-size: 12.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
-.mn-st { font-size: 11px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
 .mo { width: 300px; height: 26px; }
-/* an object: "[KEY] its title" in one line, the title going on to a second line when it does not fit (CARD-28); on the
-   flower's left side "its title [KEY]", right-aligned, so the key stands by its line */
+/* an object: "[KEY] its title" in one line, the title going on to a second line when it does not fit (CARD-28) */
 .mo-t { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; width: 100%; line-height: 19px;
   white-space: normal; padding: 0 4px; text-wrap: balance; }  /* two lines of about the same length: a rectangle */
 .mo-t > .tn-t { display: inline; white-space: normal; padding: 0; background: none; }
 .mo-t > .chip, .mo-t > .mchip { margin-right: 6px; background-color: var(--card); }
-.mo.lft .mo-t { text-align: right; display: flex; align-items: center; justify-content: flex-end; }
-/* on the left side the title is cut, never the key: the key is a column of its own by the line */
-.mo.lft .mo-t > .tn-t { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; min-width: 0; flex: 0 1 auto; }
-.mo.lft .mo-t > :not(.tn-t) { flex: none; }
-.mo.lft .mo-t > .chip, .mo.lft .mo-t > .mchip { margin-right: 0; margin-left: 6px; }
-.mo.lft > .mn-focus { right: auto; left: 6px; }
 .map-measure { position: absolute; left: -10000px; top: 0; visibility: hidden; pointer-events: none; }  /* where a node is measured */
 .mo.done .mo-t > * { opacity: .55; }
 /* CARD-27: under the pointer a node, its lines and its neighbours stay bright, the rest dims */
@@ -1262,16 +1265,7 @@ main [data-panel][hidden] { display: none !important; }
 .map-lg.off { opacity: .4; }
 .map-lg .lg { display: inline-block; width: 26px; height: 0; border-top: 2.2px solid var(--busy); }
 .map-lg .lg.mention { border-top: 2px dotted var(--muted); }
-/* CARD-31: the navigator: a tile for each live session; the focus outlined, the sessions linked to it lit */
-.map-nav { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 6px; max-height: 102px; overflow-y: auto; overscroll-behavior: contain; }  /* #372: three rows at most, the rest scrolls */
-.nv { display: flex; align-items: center; gap: 6px; height: 30px; padding: 0 10px; min-width: 0; border: 1px solid var(--line);
-  border-left: 4px solid var(--line); border-radius: 7px; background: var(--card); color: var(--muted); font-size: 12px; cursor: pointer; text-align: left; opacity: .7; }
-.nv:hover { opacity: 1; border-color: var(--busy); }
-.nv.lit { opacity: 1; color: var(--fg); background: color-mix(in srgb, var(--busy) 10%, var(--card)); }
-.nv.focus { opacity: 1; color: var(--fg); font-weight: 600; box-shadow: 0 0 0 2px var(--busy); }
-.nv-name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
-.nv .dot { position: static; flex: none; }
-/* CARD-29: a session that waits for the user: its .dot pulses (the board's own pulse), on the map and in the navigator */
+/* CARD-29: a session that waits for the user: its .dot pulses (the board's own pulse) */
 /* CARD-28: the node in focus, and ◎ that puts a node in focus (shown under the pointer) */
 .mn.center.ms { box-shadow: 0 0 0 2px var(--busy), 0 4px 18px color-mix(in srgb, var(--busy) 30%, transparent); }
 .mn.center.mo { outline: 2px solid var(--busy); outline-offset: 3px; border-radius: 6px; }
@@ -1281,7 +1275,6 @@ main [data-panel][hidden] { display: none !important; }
 .mn:hover > .mn-focus { display: inline-flex; }
 .mn.center > .mn-focus { display: none; }
 .mn-focus:hover { border-color: var(--busy); }
-.ms .dot ~ .mn-focus { right: 22px; }
 .map-zb { min-width: 28px; height: 26px; padding: 0 8px; border: 0; border-radius: 6px; background: none; color: var(--muted); cursor: pointer; font-size: 13px; box-shadow: none; }
 .map-zb:hover, .map-lg:hover { background: var(--btnh); color: var(--fg); }
 /* no frame in any theme: some themes frame every button */
@@ -1416,7 +1409,6 @@ main [data-panel][hidden] { display: none !important; }
 :root[data-theme="comic"] .mo-t > .chip { background: var(--caption); }
 :root[data-theme="comic"] .map-lines .ml { stroke: var(--ink); opacity: .55; }
 :root[data-theme="comic"] .map-lines .ml.own { stroke: var(--busy); opacity: .9; }
-:root[data-theme="comic"] .nv { border: 1.5px solid var(--ink); border-left-width: 4px; border-radius: 3px; }
 :root[data-theme="comic"] .dnow { width: 2px; background: var(--me); }
 :root[data-theme="comic"] ::selection { background: var(--caption); color: var(--ink); }
 :root[data-theme="comic"] h2 { width: fit-content; }
@@ -1425,7 +1417,7 @@ main [data-panel][hidden] { display: none !important; }
 /* comic: the ink is pencil: graphite, not black, and each panel's line is drawn twice, the second stroke a hair off */
 :root[data-theme="comic"] { --ink: #4d4842; --line: #4d4842; --fg: #2e2b27; --pencil: 1px 1.2px 0 rgba(71, 67, 61, .30), -0.6px -0.4px 0 rgba(71, 67, 61, .16); }
 :root[data-theme="comic"] .card, :root[data-theme="comic"] .ibscroll, :root[data-theme="comic"] dialog,
-:root[data-theme="comic"] .ms, :root[data-theme="comic"] .nv, :root[data-theme="comic"] header h1, :root[data-theme="comic"] h2,
+:root[data-theme="comic"] .ms, :root[data-theme="comic"] header h1, :root[data-theme="comic"] h2,
 :root[data-theme="comic"] .text.claude, :root[data-theme="comic"] .card .now, :root[data-theme="comic"] button, :root[data-theme="comic"] .chip,
 :root[data-theme="comic"] input, :root[data-theme="comic"] select, :root[data-theme="comic"] textarea { box-shadow: var(--pencil); }
 :root[data-theme="comic"] .card.front { box-shadow: var(--pencil); }

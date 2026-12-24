@@ -1316,8 +1316,8 @@ every part of the card before these rules went, so that nothing is lost.
 ### Words
 
 - **Folded / open:** a folded session is a row of the Board; opened, the row becomes its card, which shows everything.
-- **View:** the Board (key 1, CARD-37), one row per session, or the map (key 2), which shows one session or object in
-  focus and its links, under a navigator of the sessions (PANE-7, #483).
+- **View:** the Board (key 1, CARD-37), one row per session, or the map (key 2), a tree of the sessions with the one
+  in focus open to its links (PANE-7, #483, #500).
 - **Head:** the session's name, its turn with the time in it, its alerts and its menu.
 - **"You":** the user's last request to the session, in one line.
 - **"Now":** what the session does now, or what it wants, by its turn.
@@ -1467,64 +1467,53 @@ CARD-34. Claude's words are drawn as markdown, as Claude wrote them (a table, co
 
 ### The map
 
-CARD-21. The map is the other view of the sessions (key 2; its button again goes back to the Board): a focus (CARD-28) under a navigator of the
-         sessions (CARD-31), drawn from the same roles and trees (CARD-7, CARD-8). Sessions and objects are nodes,
-         each once, with a line to every session it is linked to, of two kinds told apart by colour and dashes: the
-         session works on it, or only mentions it (that another session works on it shows by that session's line). Lines that meet a box on one side are spread along it, so they do not
-         merge. The map shows no archive under it.
-CARD-22. The map does not move by itself (CARD-17): places change only when the focus changes (CARD-28, CARD-30) or a
-         session in it comes or goes (or once, when a title that came later needs more room), and the nodes glide to
-         them in a moment (with "reduce motion" set in the system they jump); a new object takes a free place and moves
-         nothing else; a change inside a session changes what a node says. A click on a session goes to it (CARD-14); an
-         object has its node's menu (CARD-12).
+CARD-21. The map is the other view of the sessions (key 2; its button again goes back to the Board): a tree of the
+         live sessions with the one in focus open (CARD-28), drawn from the same roles and trees (CARD-7, CARD-8). The
+         focus's objects are nodes, each once, with a line to every session it is linked to, of two kinds told apart by
+         colour and dashes: the session works on it, or only mentions it (that another session works on it shows by
+         that session's line). Lines that meet a box on one side are spread along it, so they do not merge. The map
+         shows no archive under it.
+CARD-22. The map does not move by itself (CARD-17) but to follow the sessions: places change when the focus changes
+         (CARD-28, CARD-30), a session comes or goes, or a session's state moves its leaf to another branch (#500, the
+         user's choice: the branch says the state), and the nodes glide to them in a moment (with "reduce motion" set
+         in the system they jump); a change of text changes what a node says and moves nothing. A click on a leaf puts
+         its session in focus and its ↗ goes to the session (CARD-14); an object has its node's menu (CARD-12).
 CARD-26. The map takes the screen below its top (at least 360 px), the focus fitted in its middle; the wheel scrolls the
          page as anywhere else. The user can zoom the map (a pinch, Ctrl or ⌘ with the wheel, the keys + and −, the
-         buttons in its corner) and move it (drag its free space); a button fits the whole focus. The zoom and the place
+         buttons in its corner) and move it (drag its free space); a button fits the whole tree. The zoom and the place
          hold until the focus changes; the map is never zoomed or moved by itself, and CARD-20 does not scroll inside
          it.
 CARD-27. The pointer over a node lights it, its lines and the nodes they lead to, and dims the rest; over a line, it
          lights the line and its two ends and tells what they are and how they are linked; nothing moves.
-CARD-28. The map shows a focus: one node and its links, and nothing else. A session in focus brings all its tasks and
-         pull requests (shared or not), its branches that have no pull request yet (with the state of their builds),
-         and every live session linked to them; a task or pull request in focus brings its
-         live sessions. A closed session is history and is not drawn: the chip of a task it worked on points to it (↗),
-         and the chip's menu goes there. It is drawn as a flower: the node in focus in the middle, its objects (a
-         task's: its sessions) branching out to both sides, each as wide as its text needs ("[KEY] its title" in one
-         line, the title going on to a second line when it does not fit, the two lines balanced so the box is a
-         rectangle, the line meeting the key; measured as the browser lays the text out, in both of its forms, so no
-         text is cut or spills over the next box, #392), labels pointing outwards, those that lead to the same other session
-         together on one side; each other session beyond them, level with its objects; no two boxes overlap, and the
-         same focus gives the same flower. When the focus changes, the nodes in both glide to their new places and the
-         view fits the new focus. The user puts a node in focus by its ◎, the "focus" item of its menu or the navigator
-         (CARD-31), which also leads back to an earlier one (no trail above the map, #383). A click on a node still
-         goes to the session (CARD-14). With nothing in focus it is the session of the terminal's current tab, else the
-         last focus, else the first session that waits for the user.
-CARD-28a. **The list, when the flower does not fit** (#343). A flower is wide and low; in a pane of another shape it was
-         drawn small enough to be unreadable. So the focus is also laid out as a list: the node in focus at the top,
-         its objects (a task's: its sessions) in a column under it, each on a line down the list's left edge, and each
-         other session in a column to their right, level with its objects; no two boxes overlap, and the same focus
-         gives the same list. In the list an object stays on one line up to a limit, two balanced lines past it; the
-         limit is the one (400px up to more than the pane) that draws the list biggest in the pane, the wider on a tie,
-         taken when the focus is laid out (#383, #387): a tall list is bound by the pane's height, and one-line objects
-         make it lower. Of the
-         two, the map takes the one that shows the nodes bigger in its pane (never above
-         life size), the flower when they are close; it chooses when it lays the focus out (CARD-22), and again when the
-         pane is resized by a tenth or more, once the resize rests (#389).
+CARD-28. **The tree** (#500). The map is a mind map of the live sessions: on the left a root, "Sessions" and their
+         number; from it a branch for each state that has sessions, in this order: they wait for the user, they work,
+         they are free (a snoozed session is free); each branch names its state and its number, and its sessions are
+         leaves in the cards' order (CARD-18). A leaf is one line: the session's colour, a dot of its state (the
+         branch's), its name and the time in its state; its state's words are its tip. The node in focus is open: a
+         session's leaf is outlined, and its tasks and pull requests (shared or not) and its branches that have no pull
+         request yet (with the state of their builds) stand in a column to the right of the leaves, level with it, its
+         own ones and those that lead to the same other session together; a line goes from each to every leaf it is
+         linked to, and those leaves are lit, so what the current work touches is seen at once. A task or pull request
+         in focus stands there alone, level with its sessions' leaves. Each object is as wide as its text needs ("[KEY]
+         its title" in one line, the title going on to a second line past 400 px, the two lines balanced so the box is
+         a rectangle; measured as the browser lays the text out, #392). A closed session is history and is not drawn:
+         the chip of a task it worked on points to it (↗), and the chip's menu goes there. No two boxes overlap, and the
+         same sessions and focus give the same tree. The user puts a node in focus by a click on its leaf, the ◎ of an
+         object or the "focus" item of its menu; no trail and no strip of sessions stand above the map (#383). With
+         nothing in focus it is the session of the terminal's current tab, else the last focus, else the first session
+         that waits for the user.
 CARD-29. A node shows its state without moving: a done task is dimmed; a session that waits for the
-         user is marked, on the map and in the navigator, by a soft pulse (none with "reduce motion").
+         user is marked on its leaf by a soft pulse (none with "reduce motion").
 CARD-30. The focus follows the session of the terminal's current tab, at once, also when the terminal is not the front
          window: the map on a second screen follows the work. It is a mode: an icon among the map's controls (zoom, fit; #383)
          turns it off, and the focus is pinned (it changes only by the user's hand) until it is turned on again (#96). It follows only where the board knows the tab (iTerm2); a current tab with no
          Claude session keeps the focus; a change waits while a menu is open. A node the user puts in focus holds
          until the terminal's tab changes. When the session in focus is gone, the focus is chosen again as CARD-28
          says.
-CARD-31. The navigator is a strip at the top of the map with a small tile for each live session, in the cards' order
-         (CARD-18): its color, its name, a mark when it waits for the user. The session in focus is outlined; the
-         sessions that share objects with the focus are lit, so what the current work touches is seen at once. A click
-         on a tile puts its session in focus; it does not go to the session. The strip's height depends only on the
-         number of sessions, and is three rows at most: more scroll inside it, the tile in focus kept in view (#372).
+CARD-31. The map has no navigator above it (#500): every live session is a leaf of the tree (CARD-28), so the
+         sessions, their states and what the focus touches are seen on the map itself.
 CARD-32. The legend in the map's corner names the kinds of line. As in Grafana: a click on a kind shows only its lines
-         (and the objects and sessions left with no line to the focus are hidden), a click on the only kind shown shows
+         (and the objects left with no line to the focus are hidden; a leaf never is), a click on the only kind shown shows
          all again; with ⌘ or Ctrl a click adds the kind to those shown or takes it away. The choice is remembered in
          the browser.
 
