@@ -801,14 +801,22 @@ function fieldEl(f, obj) {
     const note = QW_NOTES.get(obj);  // what the last writing gave: per source what it found, and why
     if (note) out.append(...note.lines.map(([lab, n, why, err]) => el("div", {class: "qw-line" + (err ? " err" : "")},
       el("b", {text: lab}), el("span", {class: "qw-n", text: err ? err : t("qwFound", n)}), why ? el("span", {class: "qw-why", text: why}) : null)),
-      el("div", {class: "shint", text: t("qwCost", note.cost)}));
-    const go = async all => {
+      el("div", {class: "shint", text: t("qwCost", note.cost)}),
+      // the queries it replaced: back in one click
+      note.before ? el("button", {class: "mini qw-undo", text: t("qwUndo"), title: t("qwUndoTip"), onclick: () => {
+        for (const [k, v] of Object.entries(note.before)) { if (v === undefined) delete obj.match[k]; else obj.match[k] = v; }
+        QW_NOTES.delete(obj); drawSettings(); }}) : null);
+    const go = async () => {
       const want = ta.value.trim();
       if (!want) { ta.focus(); return; }
       // a source a list already reads otherwise (a Linear view or filter, a GitHub project) is not given words on top of it
-      const m = obj.match || {}, fill = LSOURCES.filter(s => !s.asks.slice(1).some(k => m[k]) && (all || !(m[s.name] || "").trim())).map(s => s.name);
-      if (!fill.length) { out.replaceChildren(el("div", {class: "shint", text: t("qwAllSet")})); return; }
-      write.disabled = again.disabled = true;
+      // #478: for the sources chosen as chips; none chosen: every connected one, and Claude picks (its queries light their chips)
+      const m = obj.match || {}, on = LS_ON.get(obj) || new Set();
+      const free = LSOURCES.filter(s => s.connected !== false && !s.asks.slice(1).some(k => m[k]));
+      const chosen = free.filter(s => on.has(s.name) || (m[s.name] || "").trim());
+      const fill = (chosen.length ? chosen : free).map(s => s.name);
+      if (!fill.length) { out.replaceChildren(el("div", {class: "shint", text: t("qwNoSource")})); return; }
+      write.disabled = true;
       try {
         let j = await api("/api/lists/write", {want, fill});
         const id = j.id;
@@ -820,19 +828,20 @@ function fieldEl(f, obj) {
         if (j.state !== "done") { const code = "qwErr_" + (j.error || "").replace(/\W+/g, "_"); throw new Error(I18N.en[code] ? t(code) : j.error || "?"); }
         const r = j.result;
         obj.match = obj.match || {};
-        for (const [k, q] of Object.entries(r.queries)) obj.match[k] = q;
+        const before = {}; let replaced = false;
+        for (const [k, q] of Object.entries(r.queries)) { before[k] = obj.match[k]; if ((obj.match[k] || "").trim() && obj.match[k] !== q) replaced = true; obj.match[k] = q; }
         if (!(obj.title || "").trim() && r.title) obj.title = r.title;
         QW_NOTES.set(obj, {cost: (j.cost || 0).toFixed(2), lines: Object.keys(r.queries).map(k => {
           const fd = (r.found || {})[k] || {}, lab = (LSOURCES.find(s => s.name === k) || {label: k}).label;
-          return [lab, fd.count >= 50 ? "50+" : fd.count || 0, r.why[k] || "", fd.error || ""]; })});
+          return [lab, fd.count >= 50 ? "50+" : fd.count || 0, r.why[k] || "", fd.error || ""]; }), before: replaced ? before : null});
         drawSettings();
       } catch (x) { out.replaceChildren(el("div", {class: "qw-line err", text: t("qwFailed", x.message)})); }
-      finally { write.disabled = again.disabled = false; }
+      finally { write.disabled = false; }
     };
-    const write = el("button", {class: "primary mini", text: t("qwWrite"), title: t("qwWriteTip"), onclick: () => go(false)});
-    const again = el("button", {class: "mini", text: t("qwRewrite"), title: t("qwRewriteTip"), onclick: () => go(true)});
+    // one button (#478): it writes the chosen sources' queries, replacing what is there; what it replaced comes back
+    const write = el("button", {class: "primary mini", text: t("qwWrite"), title: t("qwWriteTip"), onclick: () => go()});
     wrap.classList.add("grow");
-    wrap.append(ta, el("div", {class: "qw-btns"}, write, again), out);
+    wrap.append(ta, el("div", {class: "qw-btns"}, write), out);
     if (f.hint) wrap.insertBefore(el("div", {class: "shint", text: lbl(f.hint)}), ta);
     return wrap;
   } else if (f.type === "listrules") {  // a list's rules: where each item goes; the same kind of list as attention rules

@@ -1028,7 +1028,10 @@ CFG-30. A list's editor (#478) asks where to look as **chips**: one per connecte
         project and its view and filter, a Linear view or filter) are folded under it. Clicking a chosen chip takes the
         source away with its query. Under the sources: the rules, with what the list's last read would place (always in
         sight); what waits for me goes to the Radar, the patterns of a question and what counts as news are under
-        "More". The name and "what to watch" in words (Claude writes the queries) stay first.
+        "More". The name and "what to watch" in words stay first. One button writes the queries from those words: for the
+        chosen sources, or, with none chosen, for every connected one, Claude picking where to look (a query it writes
+        lights its chip). It replaces queries already there; what it replaced comes back in one click ("Bring back the
+        old ones").
 
 CFG-17. An open page follows the board: when the board starts again on another version, the page loads anew within
         seconds, so it never shows the new board with the old page's look; not while a window is open, a search is
