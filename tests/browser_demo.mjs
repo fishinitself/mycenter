@@ -221,6 +221,54 @@ try {
     L.enabled = true; $("q").value = ""; renderInbox();
     return [order, hidden, n > 0].join("|"); })()`, "list order");
   if (listOrder !== "true|true|true") errors.push("lists: news first, hidden, searched (RAD-20): " + listOrder);
+  // RAD-21 (#477): the tails are built-in lists: renamed, moved below a list, removed in Settings, the Radar follows; a
+  // built-in has a name and rules only; a removed one is offered back by the ready-made lists
+  const tailsAsLists = await ev(`(async () => {
+    const pause = ms => new Promise(r => setTimeout(r, ms));
+    await refresh(); renderInbox();
+    const keys = () => [...document.querySelectorAll("#rsTails > .rs-tail")].map(x => x.dataset.mk);
+    // a row past the strip's end (the demo has none): "+N" by the count while "Waiting long" is there, none once removed
+    const plusN = () => { const e = (LAST.radar.top || []).find(x => x.kind !== "cal"); if (e) e.old = true; renderInbox(); return !!document.querySelector("#nNeeds .n-long"); };
+    const hadN = plusN(); await refresh(); renderInbox();
+    const before = keys();
+    const k = before.map(x => x.slice(5)).find(x => !x.startsWith("list:") && x !== "long");
+    await openSettings("lists");
+    const L = SWORK.lists, b = L.find(x => x.builtin === k);
+    const item = [...document.querySelectorAll("#sBody details.sitem")].find(d => d.querySelector(".s-title").textContent === tailName(k));
+    const fields = item ? item.querySelectorAll(".sfield").length : -1;
+    b.title = "Renamed tail";
+    const [m] = L.splice(L.findIndex(x => x.title === "My pull requests"), 1); L.unshift(m);
+    L.find(x => x.builtin === "long").removed = true;
+    await saveSettings(); if ($("dSettings").open) await saveSettings();
+    for (let i = 0; i < 30 && keys()[0] !== "tail:list:My pull requests"; i++) { await pause(500); await refresh(); renderInbox(); }
+    const after = keys(), head = document.querySelector('.rs-tail[data-mk="tail:' + k + '"] .rs-tail-name');
+    await openSettings("lists");
+    const keep = api, host = el("div"); document.body.append(host);
+    let back = "none";
+    try {
+      api = async path => path === "/api/lists/choices" ? {items: [], errors: [], presets: []} : {};
+      await readyPanel(SWORK.lists, () => { const p = READY.get(SWORK.lists); if (p) host.replaceChildren(p); });
+      const lab = [...host.querySelectorAll(".rd-item")].find(x => x.querySelector("b").textContent === tailName("long"));
+      if (lab) { const c = lab.querySelector("input"); c.checked = true; c.onchange();
+        [...host.querySelectorAll("button")].find(x => x.textContent === t("rdAdd", 1)).click();
+        back = String(!SWORK.lists.find(x => x.builtin === "long").removed); }
+    } finally { api = keep; host.remove(); $("dSettings").open && $("dSettings").close(); }
+    const noN = !plusN(); await refresh(); renderInbox();
+    return [before.length > 1, hadN, fields, after[0], head && head.textContent, after.includes("tail:long"), noN, back].join("|"); })()`, "tails as lists");
+  if (tailsAsLists !== "true|true|2|tail:list:My pull requests|Renamed tail|false|true|true") errors.push("the tails as built-in lists (RAD-21): " + tailsAsLists);
+  // RAD-21: a built-in's rules: its rows in the pills they name, own pill first; what they hide is not there, nor counted
+  const tailPills = await ev(`(() => {
+    const tail = () => [...document.querySelectorAll("#rsTails > .rs-tail")].find(x => !x.dataset.mk.startsWith("tail:list:") && x.querySelectorAll(".rs-row").length + +x.querySelector(".n").textContent > 1);
+    renderInbox();
+    let T = tail(); if (!T) return "no tail with two rows";
+    const k = T.dataset.mk.slice(5); RS_TAILS.add(k); renderInbox(); T = tail();
+    const dids = [...T.querySelectorAll(".rs-row")].map(r => r.dataset.mk), n = dids.length;
+    LAST.radar.tail_pills = {[k]: {[dids[0]]: "Pill X", [dids[1]]: "hide"}}; renderInbox();
+    const U = document.querySelector('.rs-tail[data-mk="tail:' + k + '"]');
+    const pills = [...U.querySelectorAll(".rs-pill")].map(p => p.firstChild.textContent), rows = [...U.querySelectorAll(".rs-row")].map(r => r.dataset.mk);
+    const out = [pills[pills.length - 1], rows.includes(dids[1]), +U.querySelector(".rs-tail-h .n").textContent === n - 1, rows[rows.length - 1] === dids[0]].join("|");
+    LAST.radar.tail_pills = {}; renderInbox(); return out; })()`, "tail pills");
+  if (tailPills !== "Pill X|false|true|true") errors.push("a built-in list's pills (RAD-21): " + tailPills);
   // CX-1: Codex turned off in Settings: its cards go
   await ev(`(async () => { await openSettings("sessions"); setP(SWORK, "codex.on", false); await saveSettings(); if ($("dSettings").open) await saveSettings(); })()`, "codex off");
   let off = "x";

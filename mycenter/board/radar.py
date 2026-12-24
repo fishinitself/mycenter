@@ -259,6 +259,7 @@ def refs(r):
     return {"top": [ref(e) for e in r["top"]], "seen": [ref(e) for e in r["seen"]], "done": [ref(e) for e in r.get("done", [])],
             "dropped": [ref(e) for e in r.get("dropped", [])], "others": [ref(e) for e in r.get("others", [])], "work": [ref(e) for e in r.get("work", [])], "later": [{**ref(e), "until": e["until"]} for e in r.get("later", [])],
             "days": r.get("days", DAYS), "hide_done": bool(r.get("hide_done")), "check_error": r.get("check_error") or "",
+            "layout": r.get("layout") or [], "tail_pills": r.get("tail_pills") or {},
             "sources": r.get("sources", [])}
 
 
@@ -318,7 +319,9 @@ def compute(dismissed, later, now, journal):
     feeds = {f.name: views.feed_out(f.name, f.snapshot()) for f in feed.feeds() if f.generic and f.enabled()}
     r = top(views.pr_view(), views.mail_view(), views.calendar_view(), feeds, dismissed, now, journal, days, place, later,
             work_of(recaps, actions_snooze(), now))
-    return {**r, "days": days, "hide_done": hide_done, "done": [] if hide_done else r["done"]}
+    from mycenter.sources import lists
+    return {**r, "days": days, "hide_done": hide_done, "done": [] if hide_done else r["done"],
+            "layout": lists.layout(), "tail_pills": lists.tail_pills(r)}  # RAD-21: the tails are built-in lists
 
 
 def now_top(dismissed=None):

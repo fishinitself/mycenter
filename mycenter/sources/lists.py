@@ -147,6 +147,16 @@ def converted(cfg):
     return out
 
 
+@confgate.conversion
+def tails_named(cfg):
+    """RAD-21: the built-in lists the config does not name come first, in their order (the Settings window shows them so;
+    saving writes them only once changed, _plain_tails)."""
+    ls = cfg.get("lists") if isinstance(cfg.get("lists"), list) else []
+    named = {x.get("builtin") for x in ls if is_builtin(x)}
+    tails = [{"builtin": k} for k in TAILS if k not in named]
+    return {**cfg, "lists": tails + list(ls)} if tails else cfg
+
+
 def _coded(lst):
     """A preset list saved when its pills were names in the language of that day: each such name is its code again, so
     the pill follows the board's language."""
@@ -161,8 +171,89 @@ def _coded(lst):
 
 
 def lists():
+    """The user's lists the board polls (a built-in list, RAD-21, is filled by the Radar: never polled)."""
     v = confgate.convert(cfgmod.get()).get("lists")  # every old form read, the Mail list gone (mail.converted)
-    return [x for x in v if isinstance(x, dict) and (x.get("title") or "").strip()] if isinstance(v, list) else []
+    return [x for x in v if isinstance(x, dict) and not x.get("builtin") and (x.get("title") or "").strip()] if isinstance(v, list) else []
+
+
+# RAD-21 (#477): the Radar's tails are built-in lists, in this order when the board does not name them
+TAILS = ("work", "people", "build", "others", "later", "long", "dropped", "seen")
+
+
+def is_builtin(x):
+    return isinstance(x, dict) and x.get("builtin") in TAILS
+
+
+@confgate.check
+def builtin_problems(cfg):
+    """RAD-21: a built-in list is one of the Radar's tails, and its rules never put a row on the strip."""
+    out = []
+    for i, x in enumerate(cfg.get("lists") or [] if isinstance(cfg.get("lists"), list) else []):
+        if not isinstance(x, dict) or "builtin" not in x:
+            continue
+        if x["builtin"] not in TAILS:
+            out.append({"path": f"lists[{i}].builtin", "problem": "one of " + ", ".join(TAILS)})
+        for j, r in enumerate(x.get("rules") or [] if isinstance(x.get("rules"), list) else []):
+            if isinstance(r, dict) and str(r.get("to") or "").strip() == "waits":
+                out.append({"path": f"lists[{i}].rules[{j}].to", "problem": "a built-in list puts rows into pills or hides them, never on the strip"})
+    return out
+
+
+@confgate.plain
+def _plain_tails(cfg, old):
+    """RAD-21: the built-ins as the board has them by default (first, in order, unchanged) are not written: the config
+    names them only once the user changed one (renamed, moved, removed, given rules)."""
+    ls = cfg.get("lists")
+    n = len(TAILS)
+    if not isinstance(ls, list) or ls[:n] != [{"builtin": k} for k in TAILS] or any(is_builtin(x) for x in ls[n:]):
+        return cfg
+    out = {**cfg, "lists": ls[n:]}
+    if not out["lists"] and "lists" not in old:
+        out.pop("lists")
+    return out
+
+
+def layout():
+    """RAD-21: the Radar's lists in their order: {"builtin": code, "title"?} or {"list": title}; a removed built-in is not."""
+    v = confgate.convert(cfgmod.get()).get("lists")
+    out = []
+    for x in v if isinstance(v, list) else []:
+        if is_builtin(x):
+            if not x.get("removed"):
+                out.append({"builtin": x["builtin"], **({"title": x["title"].strip()} if (x.get("title") or "").strip() else {})})
+        elif isinstance(x, dict) and not x.get("builtin") and (x.get("title") or "").strip():
+            out.append({"list": x["title"].strip()})
+    return out
+
+
+def _row_item(e):
+    """A Radar row's object as a list's rules see it (RAD-21): where, who, key, its title as text, its action as state."""
+    o = e.get("obj") or {}
+    who = o.get("author") or o.get("who") or o.get("from") or ""
+    who = (who.get("name") or who.get("email") or "") if isinstance(who, dict) else str(who)
+    return {"title": o.get("title") or o.get("subject") or "", "where": o.get("where") or o.get("repo") or o.get("folder") or "",
+            "key": o.get("key") or "", "status": e.get("action") or "", "author": who,
+            "updated": o.get("when") or o.get("received") or o.get("start") or ""}
+
+
+def tail_pills(r):
+    """RAD-21: {code: {ref: pill or "hide"}} for the built-in lists with rules, from the Radar's tails r (top() of radar)."""
+    v = confgate.convert(cfgmod.get()).get("lists")
+    rows = {"work": r.get("work") or [], "people": r.get("work") or [], "build": r.get("work") or [], "others": r.get("others") or [],
+            "later": r.get("later") or [], "long": [e for e in r.get("top") or [] if e.get("old")], "dropped": r.get("dropped") or [],
+            "seen": r.get("seen") or []}
+    out = {}
+    for x in v if isinstance(v, list) else []:
+        if not is_builtin(x) or x.get("removed") or not x.get("rules"):
+            continue
+        rules = [q for q in x["rules"] if isinstance(q, dict) and str(q.get("to") or "").strip() != "waits"]  # never to the strip
+        compiled, got = compile_rules(rules), {}
+        for e in rows[x["builtin"]]:
+            to, _ = place({"title": "", "rules": rules}, _row_item(e), {"kind": ""}, None, compiled)
+            if to:
+                got[e["ref"]] = to
+        out[x["builtin"]] = got
+    return out
 
 
 def enabled():

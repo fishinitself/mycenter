@@ -217,6 +217,14 @@ def conversion(f):
     return f
 
 
+PLAIN: list = []  # cfg -> cfg without what a conversion adds by default and the user did not change (written so)
+
+
+def plain(f):
+    PLAIN.append(f)
+    return f
+
+
 def refusal(f):
     REFUSALS.append(f)
     return f
@@ -426,6 +434,8 @@ def _save(cfg, who, why, base):
     if loose:  # SRC-12, #411: only the user, in Settings, makes a source's text go further than its rule says
         raise Refused("only the user may loosen where a source's text goes (text_to: " + ", ".join(loose)
                       + "): they do it in Settings → Sources; adding or narrowing a rule is fine")
+    for f in PLAIN:
+        cfg = f(cfg, old)
     if cfg == old:
         return {"version": version(old), "changes": [], "id": None}
     if not _hist_files() and old:  # the first change: keep what was there before
