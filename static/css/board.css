@@ -890,8 +890,6 @@ main.cols { padding-bottom: 8px; }
 .ibhead { display: flex; align-items: baseline; gap: 8px; } .ibhead h2 { margin: 2px 0 8px; }
 #bNew { align-self: center; padding: 3px 12px; font-size: 12.5px; font-weight: 600; border-radius: 14px; }  /* #466: its margin is the split's */
 .ibhead .meta { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  border: 1px solid var(--line); border-top: 3px solid var(--k); border-radius: 8px; cursor: pointer; min-width: 0; }
-/* actions cover the last line on hover (always shown on touch screens) */
 /* a live card's issue and PR chips: the session's own one outlined; ↗ one with a session of its own; "⋯" on hover: the menu */
 .mchip { position: relative; display: inline-flex; align-items: center; min-width: 0; }
 .mchip > .chip { min-width: 0; overflow: hidden; text-overflow: ellipsis; }

@@ -82,6 +82,20 @@ def dead_css(css, code):
     return sorted(c for c in classes if c not in words and not any(c.startswith(p) for p in pre))
 
 
+def stray_braces(css):
+    """Lines of the stylesheet where a "}" closes nothing."""
+    text, depth, out = re.sub(r"/\*.*?\*/", lambda m: re.sub(r"[^\n]", " ", m.group()), css, flags=re.S), 0, []
+    for i, c in enumerate(text):
+        if c == "{":
+            depth += 1
+        elif c == "}":
+            depth -= 1
+            if depth < 0:
+                out.append(text.count("\n", 0, i) + 1)
+                depth = 0
+    return out
+
+
 def dead_keys(keys, code):
     """A key is said when its name is a string somewhere (the page, or the server that sends it), or the code builds it:
     a prefix it starts with ("lbl_" + code), or a suffix put after a key that is said (code + "_me")."""
@@ -139,6 +153,12 @@ class NoDeadCode(unittest.TestCase):
         css = "".join(read(f) for f in glob.glob(os.path.join(STATIC, "css", "*.css")))
         self.assertEqual(dead_css(css, self.code), [])
 
+    def test_css_parses(self):
+        """REL-3: no rule the browser drops: a stray "}" (a body left without its selector) makes it drop the next rule,
+        which hides from the class check both the leftover and what it swallows."""
+        for f in sorted(glob.glob(os.path.join(STATIC, "css", "*.css"))):
+            self.assertEqual(stray_braces(read(f)), [], f)
+
     def test_message_keys(self):
         """REL-3: every message key is said somewhere, by the page or the server (the languages share one set of keys:
         check_page.js)."""
@@ -162,6 +182,7 @@ class NoDeadCode(unittest.TestCase):
                          "function live() { return [...spread()]; }\nfunction spread() { return []; }\n"}
         self.assertEqual(dead_js(files, "<script>live()</script>"), ["gone", "only", "used"])
         self.assertEqual(dead_css(".a { } .b-x { } .c { }", 'el("div", {class: "a"}); x = "b-" + y;'), ["c"])
+        self.assertEqual(stray_braces(".a { color: red; }\n  border: 0; }\n/* } */ .b { }"), [2])
         self.assertEqual(dead_keys({"hello", "act_busy", "nope"}, 't("hello"); t("act_" + s)'), ["nope"])
         self.assertEqual(dead_py({"m.py": "def a():\n    return b()\n\n\ndef b():\n    return 1\n\n\ndef c():\n    pass\n", "n.py": "X = a()\n"}),
                          ["m.py:9 c"])
