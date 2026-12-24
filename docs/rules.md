@@ -1356,8 +1356,8 @@ CARD-38. **Session context** (#335, #336, #337). Claude and Codex use the same e
          after a new request. For work, approval, snooze, unknown status, missing or duplicate detail, center
          the goal vertically. The identity stays visible. Never use tool calls, output records or thinking as detail. Keep time tied
          to the busy interval during work and to the later of status change and last reply otherwise.
-CARD-39. **Board layout** (#338, #340). Folded sessions share a surface with thin separators. In standard
-         density rows are 50 CSS pixels tall across themes. At least 14 fit at 1920 × 1080 with the default panels.
+CARD-39. **Board layout** (#338, #340). Folded sessions share a surface with thin separators. Its rows are
+         50 CSS pixels tall across themes. At least 14 fit at 1920 × 1080 with the default panels.
          Align status and elapsed time in separate columns, stacked on narrow rows. Long titles and missing times
          do not change row height. Preserve optional project colors, the front-session mark, menus and expansion.
          Suppress duplicate name and goal lines differing only by case or trailing punctuation.
@@ -1895,8 +1895,8 @@ PANE-2. At first Your turn and the Radar stand one under the other on the left (
         and nearer its own box than the pane above it.
         All five panels use the theme body typeface in folded rows. Titles and identifiers are 14px semibold,
         ordinary Radar titles are 14px regular with semibold for fresh entries. Supporting text is 13px regular.
-        Time and source labels are 12px regular, with tabular digits. Board density changes vertical padding
-        only (PANE-8). Use the same text roles for new panels.
+        Time and source labels are 12px regular, with tabular digits. The Board has one density (PANE-8).
+        Use the same text roles for new panels.
 PANE-3. Your turn lists every live session that waits for me, the same ones the count "N wait for you" counts (M-8,
         CARD-33), so the two never disagree. First those that ask me something themselves (a question, a permission),
         with what they ask (as CARD-33 says it); then those that wait only for an object of their card (a pull request,
@@ -1920,17 +1920,16 @@ PANE-6. Handles stand between every two shown columns and between every two show
         body of another column, it goes to that column's nearer side.
 PANE-7. The views (the Board and the map, #483) are Sessions' own: their switch is in the sessions' title row, not in
         the page's header, and goes with the pane. When the full switch no longer fits, it becomes one button, the view
-        in use, whose menu holds the other; whether it fits is asked again whenever the row's width or the switch itself
-        changes (− / + come and go with the view). The keys 1 and 2 switch them. The Board is the view when none was
+        in use, whose menu holds the other; whether it fits is asked again whenever the row's width or the view
+        changes. The keys 1 and 2 switch them. The Board is the view when none was
         kept; a view an older board kept in this browser (the list, the cards of any size, "Fill the screen") opens as
         the Board.
         On the board, keep the first session level with adjacent panel content. Measure the actual labels
         and counts. First group counts in a filter menu, then shorten Close all to its power icon,
         then New session to a plus. Only then collapse the views into the current view's menu.
         Keep the selected filter visible and preserve access to the waiting list and app link.
-PANE-8. The Board comes in three densities: − and + beside the switch (and the keys − and +) step through them, and
-        are off at the ends and on the map (it has its own zoom, CARD-26). The browser keeps the density. In a row too
-        narrow for the switch (PANE-7), − and + are in its menu.
+PANE-8. The Board has one density (#498): no − and + beside the switch, no keys for it, nothing kept in the
+        browser; a density an older board kept is ignored. The map has its own zoom (CARD-26).
 PANE-9. The explicit board filter narrows Sessions, Tasks, the Radar, Recaps and the archive by one rule: a thing is found when its
         text holds all the words; the headings of these panes carry the search's mark meanwhile ("Your turn" is not
         narrowed). An issue's key, a pull request's link or repo#12 names one thing: what is exactly it comes first in
