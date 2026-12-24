@@ -4,7 +4,7 @@ Every setting of the board: its key in the config file and what it does. [Back t
 
 Edit the settings in the **⚙ Settings** window in the header, or copy `config.example.json` to `~/.mycenter/config.json` and edit the file. The board re-reads the file when it changes.
 
-The window groups the settings into tabs: General, Sources, Tasks, Where to work, Pull Requests, Sessions and others, plus a JSON tab with the whole file. **Sources** lists every connected system as one row (kind, address, Check, a switch, remove); **＋ add a source** offers the kinds. Jira and TeamCity can have several instances; Bitbucket, GitHub and Exchange one each for now. A switched-off source keeps its settings (`"enabled": false` in the file). Grey text in a field is the default. **Check** tests a Jira instance, Bitbucket, GitHub or TeamCity with the values in the form. Each save keeps the previous file as `config.json.bak`. Credentials can stay out of the file as environment variables (see *Credentials* below).
+The window groups the settings into tabs: General, Sources, Tasks, Where to work, Pull Requests, Agents and sessions and others, plus a JSON tab with the whole file. **Sources** lists every connected system as one row (kind, address, Check, a switch, remove); **＋ add a source** offers the kinds. Most kinds can have several instances; Bitbucket, GitHub and Exchange one each for now. A switched-off source keeps its settings (`"enabled": false` in the file). Grey text in a field is the default. **Check** tests a Jira instance, Bitbucket, GitHub or TeamCity with the values in the form. Each save keeps the previous file as `config.json.bak`. Credentials can stay out of the file as environment variables (see *Credentials* below).
 Nothing organisation-specific lives in the code.
 
 - **Without a config**, the board shows Claude sessions and the archive, and works with iTerm2 and Terminal.
@@ -56,7 +56,7 @@ Nothing organisation-specific lives in the code.
 | `handover_days` | A closed session this many days old, or whose context was half full, is marked "better handed over" in an object's sessions menu, and its ⇢ (a new session with a handover from it) is the button in front (default `7`). |
 | `quiet_days` | A live session silent this many days no longer keeps its objects in its card: they come back to the stream, with the session offered and marked "quiet for N d" (default `3`, `0` = never). |
 | `configure_model` | The model of a session that sets the board up ("✦ Set up with Claude", `/mycenter:configure`; default `"sonnet"`, `""` = your default model). It mostly calls a tool, so a cheaper model is enough. |
-| `query_model` | The model that writes a list's queries from a sentence ("Claude writes the queries" in Settings → Lists; default `"sonnet"`). |
+| `query_model` | The model that writes a list's queries from a sentence ("✦ Write the queries" in Settings → Lists; default `"sonnet"`). |
 | `context_window` | Context size per model id prefix, for the context use shown on a card; the longest matching prefix wins (default: 1,000,000, and 200,000 for older models). |
 | `auto_colors_exclude` | Colors never picked automatically for new sessions. Default: `["red"]`, because red reads as "waits for me". |
 | `task_prompt` | Optional list of lines for the starter prompt of a session from an issue. By default the prompt is written in the interface language. Placeholders: `{key} {summary} {url} {type} {status} {components} {description} {notes}`, and the ready-made `{components_line} {description_block} {notes_block}`. |

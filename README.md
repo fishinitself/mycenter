@@ -8,7 +8,7 @@ track for me: who is waiting for me, what each session has done, and what came i
 
 ![Sessions of Claude Code and Codex at work; one waits for an answer; Leo's question in Jira comes in on the Radar, and one click hands it to the session that works on that issue](docs/images/tour.gif)
 
-**Which session needs me?** Every live session is a card: working, done, or waiting for you, with a three-line recap:
+**Which session needs me?** Every live session is a row of the Board: working, done, or waiting for you; open it for its card and a three-line recap:
 the task, what it has done, what comes next. *Your turn* lists the sessions waiting for you, with their questions and
 how long they have waited.
 
@@ -58,7 +58,7 @@ same hooks.
 
 Start a new session and open **http://127.0.0.1:7777**. It opens on your session board. Press `/` or Cmd/Ctrl+K
 to search live and archived conversations by name or message text. A local index builds on first use. The Radar fills once you connect sources. For Codex's sessions, turn on ⚙ Settings →
-Agents and sessions → *Codex on the board*. The board tells you when a new release is out and updates with one click;
+Agents and sessions → *On the board* in Codex's column. The board tells you when a new release is out and updates with one click;
 by hand, `/plugin update mycenter@mycenter` in Claude Code, and in Codex `codex plugin marketplace upgrade mycenter`,
 then `codex plugin add mycenter@mycenter`. More: [install options, Codex, updates](docs/guide.md#install-and-run).
 
