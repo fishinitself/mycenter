@@ -1836,7 +1836,7 @@ try {
       const again = fieldEl({type: "querywriter", key: "about"}, obj).querySelector(".qw-line b");
       return [names, sub, (sent[0] || {}).fill.join(), again && again.textContent].join(" | ");
     } finally { api = keep; $("dSettings").open && $("dSettings").close(); } })()`, "list sources");
-  if (lsrc !== "jira,github,slack,linear,gitlab,bitbucket | Linear · Bitbucket | jira,github,slack,gitlab | Bitbucket")
+  if (lsrc !== "jira,github,slack,linear,gitlab,bitbucket | Linear · Bitbucket | github | Bitbucket"  /* CFG-30: only connected ones (here GitHub), none read otherwise */)
     errors.push("the list sources from the registry (SRC-13): " + lsrc);
   // SRC-14 (#470): the ready-made choices offer the board's own "My pull requests" first, added whole (queries, rules, pills)
   const preset = await ev(`(async () => {
@@ -1876,6 +1876,30 @@ try {
     } finally { LSOURCES = keep; } })()`, "list sources as chips");
   const wantChips = 'Jira,GitHub+,Slack+! | github:1r,slack:1! | jira:1r,github:1r,slack:1! | jira:1r,slack:1! | {"slack":"oom"}';
   if (chips !== wantChips) errors.push("a list's sources as chips (#478): " + chips);
+  // CFG-30: one button writes the queries: of the chosen chips (none chosen: every connected source), replacing what is
+  // there; what it replaced comes back in one click
+  const writer = await ev(`(async () => {
+    const keepS = LSOURCES, keepA = api, keepD = drawSettings, asked = [];
+    try {
+      LSOURCES = [{name: "jira", label: "Jira", asks: ["jira"], connected: true}, {name: "github", label: "GitHub", asks: ["github", "github_project"], connected: true},
+        {name: "bitbucket", label: "Bitbucket", asks: ["bitbucket"], connected: true}, {name: "slack", label: "Slack", asks: ["slack"], connected: false}];
+      api = async (path, body) => { if (path === "/api/lists/write") asked.push(body.fill.join("+"));
+        return {state: "done", cost: 0.05, result: {queries: Object.fromEntries(body.fill.map(k => [k, "new " + k])), why: {}, found: {}}}; };
+      drawSettings = () => {};
+      const f = SCHEMA.find(x => x.tab === "lists").fields.find(x => x.key === "lists").item.find(x => x.type === "querywriter");
+      const obj = {title: "L", about: "my PRs", match: {github: "old"}};
+      LS_ON.set(obj, new Set(["bitbucket"]));
+      let w = fieldEl(f, obj);
+      const buttons = w.querySelectorAll(".qw-btns button").length;
+      w.querySelector(".qw-btns button").click(); await new Promise(r => setTimeout(r, 50));
+      const wrote = JSON.stringify(obj.match);
+      w = fieldEl(f, obj); const undo = w.querySelector(".qw-undo"); if (undo) undo.click();
+      const back = JSON.stringify(obj.match);
+      const none = {title: "M", about: "x", match: {}}; fieldEl(f, none).querySelector(".qw-btns button").click(); await new Promise(r => setTimeout(r, 50));
+      return [buttons, asked.join(","), wrote, back].join(" | ");
+    } finally { LSOURCES = keepS; api = keepA; drawSettings = keepD; } })()`, "query writer");
+  const wantW = '1 | github+bitbucket,jira+github+bitbucket | {"github":"new github","bitbucket":"new bitbucket"} | {"github":"old"}';
+  if (writer !== wantW) errors.push("one button writes the queries (CFG-30): " + writer);
   const tabs = await ev("openSettings().then(() => SCHEMA.map(x => x.tab))", "open settings") || [];
   if (tabs.length < 5) errors.push("settings tabs: " + JSON.stringify(tabs));
   for (const tab of tabs) { await ev(`STAB = ${JSON.stringify(tab)}; drawSettings()`, "settings tab " + tab); await sleep(150); }
