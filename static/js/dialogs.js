@@ -293,7 +293,7 @@ $("q").onkeydown = ev => {
     if (one) { goTo(one); setTimeout(searchDone); } else if (task) task.click();  // a card's click opens its menu: Enter goes there
   }
 };
-document.addEventListener("keydown", ev => {  // "/" jumps to the search, as on GitHub; 1 2 3 4 5 switch the view, − + its size (PANE-8), \\ the right column
+document.addEventListener("keydown", ev => {  // "/" jumps to the search, as on GitHub; 1 2 switch the view, − + its size (PANE-8), \\ the right column
   const free = !ev.target.closest("input,textarea,select,[contenteditable]") && !document.querySelector("dialog[open]") && !ev.metaKey && !ev.ctrlKey && !ev.altKey;
   if (free && ["1", "2"].includes(ev.key)) { ev.preventDefault(); pickView(["board", "map"][+ev.key - 1]); return; }  // PANE-7
   if (free && ["-", "=", "+"].includes(ev.key)) { ev.preventDefault(); zoomView(ev.key === "-" ? -1 : 1); return; }

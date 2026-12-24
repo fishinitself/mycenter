@@ -36,6 +36,8 @@ def texts(*patterns):
     out = {}
     for p in patterns:
         for f in glob.glob(os.path.join(ROOT, p), recursive=True):
+            if not os.path.isfile(f) or f.endswith((".png", ".pyc", ".gif")):
+                continue
             with open(f, encoding="utf-8") as fh:
                 out[os.path.relpath(f, ROOT)] = fh.read()
     return out
@@ -54,7 +56,9 @@ class Spec(unittest.TestCase):
         self.rules = rules()
         self.tests = texts("tests/*.py", "tests/*.js", "tests/*.mjs")
         self.tests.pop(os.path.relpath(__file__, ROOT), None)  # its own list of rules without a test cites nothing
-        self.code = texts("mycenter/**/*.py", "static/js/*.js", "skills/*/SKILL.md", "server.py", "CLAUDE.md", "README.md", "docs/guide.md", "docs/configuration.md")
+        self.code = texts("mycenter/**/*.py", "static/js/*.js", "static/css/*.css", "static/index.html", "skills/*/SKILL.md",
+                          "server.py", "bin/*", "hooks/*", "demo/**/*.json", "CLAUDE.md", "README.md", "CHANGELOG.md", "docs/*.md")
+        self.code.pop(os.path.join("docs", "rules.md"), None)  # the spec itself: its rules name each other
 
     def test_rule_ids_are_unique(self):
         self.assertEqual(sorted({r for r in self.rules if self.rules.count(r) > 1}), [])

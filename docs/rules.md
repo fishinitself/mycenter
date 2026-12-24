@@ -280,7 +280,8 @@ A board session is first of all a Claude Code session. Its attributes are of two
 S-1. The board sets Claude's attributes when it creates or resumes a session; after that Claude owns them (the user
      may `/model` or `/rename` inside), and the board reads them from Claude instead of keeping a copy.
 S-2. Where the session opens decides what can be set: in a terminal (iTerm2, Terminal, tmux) all of them; in the
-     Claude app not the name, the model, the effort, the permission mode or the color. The attributes are what the board asks for.
+     Claude app not the model, the effort, the permission mode or the color, and the name only when the session starts without a
+     task text (it is sent as `/rename`). The attributes are what the board asks for.
 S-3. The color is the board's choice, sent as `/color`; the terminal tab gets the same color. A session for an object
      prefers the color its task already has, else a color no live session uses. A session with no color of its own
      (Codex has no `/color`) shows one picked from its id, the same each time, so its card's edge is never empty (#437).
@@ -297,7 +298,7 @@ Where a session works, one of two:
 
 - **My project:** a folder of the user's own under `roots`, a repository's clone or a plain folder. The board does not
   change it.
-- **A place:** a folder the board makes for a piece of work under `workspace.worktree_root` (`~/wrk/auto`), with a name.
+- **A place:** a folder the board makes for a piece of work under `workspace.worktree_root` (by default `~/worktrees`), with a name.
   It holds what the work needs: worktrees of the user's repositories, clones of repositories the user does not have,
   files, or nothing. It lives until it is removed.
 
@@ -449,7 +450,7 @@ MCP-1. The plugin brings the tools to every session; a session names no address 
        session asks: the Claude Code process the tool server runs under, looked up at each call (a `/clear` or a
        resume changes the session in the same process); in Codex, the thread each call names (CX-17). When the board does not answer, a tool says so in plain
        words and the session goes on. The tools ask the user no permission (the plugin's own hook allows them): they
-       read, or do what the user undoes on the board. The config tools that write (MCP-8) are the exception.
+       read, or do what the user undoes on the board. The config tools that write (MCP-8) and a reply sent for the user (`teams_reply`, TEAMS-12) are the exception.
 MCP-2. **Who works on a key:** the live sessions other than the asking one that work on it (M-1, exactly as their
        cards show), each with its name, its state and how long, its branch and pull requests; with none live, the
        last closed one that worked on it, to resume. Nothing when no session did.
@@ -596,7 +597,7 @@ SRC-14. A pull request the board reads for the Radar (mine, or one I review) is 
         none; each time it reads them, the lists judge their items again from what they last found (nothing fetched),
         so a list does not wait for its interval to say whom a pull request waits for. The board offers a ready-made list "My pull requests"
         (Settings → Lists, the ready-made choices; list_choices): my open pull requests in every connected source
-        that has them, each by its own query (Bitbucket role=AUTHOR, GitHub is:pr is:open author:@me, GitLab
+        that has them, each by its own query (Bitbucket role=AUTHOR, GitHub is:pr is:open author:@me archived:false, GitLab
         type=merge_requests&scope=created_by_me), in three pills: waiting for me (pr_me, pr_incomplete), waiting for
         others (pr_review, pr_checks: the reviewers, the checks) and ready to merge (pr_ready); one it does not judge
         stays in the list's own pill. It is where the pull requests that wait for others are seen (RAD-3 keeps them off
@@ -973,7 +974,7 @@ CFG-20. Undo takes back one change and only it: the settings it changed go back 
         of one item and a later edit of another do not touch. Bringing back the whole config as it was before a change,
         later changes too, is another operation (`rollback`), only on the user's word.
 CFG-21. What Claude is told the board can do, it can do. `choices` names the sources it covers (Jira, GitHub, Slack,
-        Linear), and for any other source, mail among them, answers that it has none to offer, not an empty list that
+        Linear, GitLab), and for any other source, mail among them, answers that it has none to offer, not an empty list that
         reads as "the user prepared nothing". A change from Claude that the board would drop is refused with what does
         work, not saved as if it took: mail rules and mail lists (MAIL-6) among them. "Not right" on a mail tells Claude
         what decides a mail (my names, robots' senders, a mailbox read or not), not to write mail rules.
@@ -986,9 +987,9 @@ CFG-28. A check names what it checked. Each switched-on connection of a source h
         for a kind with several, it checks them all, passes only when all pass, and gives each one's answer. With
         several mailboxes, a mail error says whose it is. A change saved before its check failed says it is saved.
 CFG-29. Settings group its tabs by what the user comes for (#286). The board: General (language, how the board starts,
-        updates), Appearance (the theme, the sessions' colors), Sources, Agents and sessions (each agent a block of the same
-        shape, #297: its name with its switch, where its sessions open as cards, the new sessions' settings it supports,
-        Advanced folded; then the agent for new work), Where to work (folders, worktrees, the
+        updates), Appearance (the theme, the sessions' colors), Sources, Agents and sessions (the agent for new work first,
+        then one table with a column per agent, #438: its switch, where its sessions open, the new sessions' settings it
+        supports; then each agent's Advanced, folded; AG-9), Where to work (folders, worktrees, the
         task keys). The features: Radar (its strip only), Helper (which model helps, the Radar's check and the recaps
         it does, and what it costs), Mail, Tasks (with a task session's first
         message, its example shown on a click), Calendar, Lists, Pull requests. One style heads a part of a tab (an
@@ -1121,8 +1122,8 @@ AG-3. What the board offers for a session depends on its agent and its host: foc
 AG-3a. **The page asks the server, not the tab** (#329). What the page offers for a live session (the card's menu, the
        properties window, Close all's dialog) comes from the server's answers: the session's `caps`, and what the
        power switch does with it (`power`: close its tab, take it off the board, or leave it). The page never decides
-       it from the session's tab or host itself, so Close all's dialog says what the power switch then does: a Codex
-       session in a terminal stays (CX-7). Its tab and host still say how to reach it (a tab, its app's link) and
+       it from the session's tab or host itself, so Close all's dialog says what the power switch then does: a session
+       in a terminal is closed, Codex's too (CX-23). Its tab and host still say how to reach it (a tab, its app's link) and
        where it runs (the app's mark).
 AG-4. Nothing outside the layer and the sessions' own code calls an agent's own mechanics (its session registry, its
       launch and resume, its queue, its desktop app's store, its command line for the helper): a new agent is one more
@@ -1146,7 +1147,7 @@ AG-8. The agent for new work (`agent`, CX-10) is part of the sessions' header's 
       more than one agent is on it is a split button, "+ Claude session" and its ▾, whose menu ("Agent for new work")
       switches the agent, the one in use checked; with one agent on it is "+ session" alone. Nothing beside it reads as
       a filter of the list of sessions; in a narrow header it is "+" alone and the agent stays in Settings. It is the
-      same setting as Settings' and says so in its toast.
+      same setting as Settings'; its toast says which agent takes new work now.
       Handing a session to the other agent (#431; a live card's menu, ⇄ on an open closed card, while both are on) is a
       new session of that agent in the same folder, through the usual new-session window: its first message is a
       draft the user edits (what it was about, its branch, where it stopped, its history's file to read), and nothing
@@ -1329,7 +1330,7 @@ CARD-37. **Session board** (#320, key 1). A folded live session is a row of two 
          in the local request before clipping it. Leave the transcript and search text intact.
          No extra model call. Only a busy session shows a recognized running action (read, edit, web search,
          test, build, push or create a PR), otherwise “Working”. A question, approval, snooze or other turn
-         takes precedence immediately. Idle says only that the turn ended. Tool arguments stay out of the row.
+         takes precedence immediately. Idle says only that the turn ended, or, when the session offers a next step (💡, TURN-17), that it offers one, its words on hover. Tool arguments stay out of the row.
 CARD-38. **Session context** (#335, #336, #337). Claude and Codex use the same evidence. Keep the last
          substantive request separately from the visible dialogue tail. A whole instruction such as “run it”,
          “давай интегрируй”, “lanjut” or “συνέχισε” continues it. A request with an object starts a new subject.
@@ -1410,7 +1411,7 @@ CARD-10. The open card shows the tree; each node and group folds. Every group is
 CARD-11. The objects M-1 gives a session are nodes of its tree, not blocks of their own; their turn raises the
          session's as M-8 says. Their actions are in the node's menu, in the order of
          every menu (#145): what it is, open it, ask Claude and what its role allows, then "Seen" (the Radar row's own
-         word and act) and "Remove from this card".
+         word and act). A carried object is the session's own, so it has no "Remove from this card" (CARD-12).
 CARD-12. What can be done with a node follows its role (the table). Any task or pull request can be split off, not
          only one the board's pull request list knows. A branch and a build only open.
 
@@ -1445,8 +1446,8 @@ CARD-15. A card's menu holds what the user does often, in three groups. The agen
          session in focus), fold or unfold. The card: "Edit" in one line (a note, the name, link a task (M-10)), the color,
          the properties.
          Out of sight: snooze in one line (1 hour, 3 hours, tomorrow 10:00) or, snoozed, until when and wake (M-9);
-         close. The properties window keeps the rest: the model, the effort, compact, the queue, the details. It has no
-         head: it is opened from the card that names the session.
+         close. The properties window keeps the rest: the model, the effort, compact, the queue, the details, under the
+         session's name. The menu has no head: it is opened from the card that names the session.
 CARD-16. One button folds every open card.
 CARD-33. The waiting count (its arrow in the session board) opens a list in the cards' order, each with what it
          waits for (its recap's next step, else its question): a decision can be taken from there without finding the
@@ -1544,7 +1545,8 @@ CARD-20. The page scrolls by itself only to the terminal's current tab, when the
 | Today | In the new card |
 |-------|-----------------|
 | name, turn and time, the dot of "waits for me" | the head |
-| the current terminal tab, the Claude app, a setup session, the busy progress bar | kept as they are |
+| the current terminal tab, the Claude app, a setup session | kept as they are |
+| the busy progress bar | on the open card only; a Board row says busy by its state |
 | the folded card's warnings line (context, snoozed, queue) | alerts, as marks in the head (CARD-3) |
 | background tasks | an alert; the list in the open card |
 | ⚙ properties | the card's menu and the properties window (CARD-15) |
@@ -1559,12 +1561,12 @@ CARD-20. The page scrolls by itself only to the terminal's current tab, when the
 | a build chain's graph | a chain node's builds (CARD-8) |
 | "+N", "hidden: N" | the groups (CARD-8, CARD-12) |
 | the open card's properties line | the open card |
-| an archive card's rename, fork, note | its menu (CARD-15) |
+| an archive card's rename, fork, hand over, note | buttons in the open archive card's head |
 | a closing card, a new session's placeholder card | kept as they are |
 
 ### Open questions
 
-- **Push instead of polling.** The page asks for the state every 3 seconds; only the terminal's current tab is pushed.
+- **Push instead of polling.** The page asks for the state every 3 seconds while a session works, 6 otherwise, 30 in a hidden tab (SPD-6); only the terminal's current tab is pushed.
 - **A question by its "?".** A session's turn is mine when Claude's text ends with "?" (`core.classify`), and CARD-5
   finds the question the same way: both guess. Is there a surer sign from Claude Code?
 - **Answering a permission from the card.** Yes and no buttons would type into a live prompt, which the reply box
@@ -1640,7 +1642,7 @@ RAD-7. The ways out:
 | **Gone:** the object is closed, merged or deleted, or it is not mine any more (I was removed as a reviewer, the issue was reassigned), or the meeting passed | others, the source | out of the Radar | with a new event that makes it mine again, at that event's time (not at the read that found it, which may be hours later) |
 | **Seen:** I mark that I saw it and there is nothing to do (M-9) | me, on the board | stays in its place, faded, as done; the tail "Seen" when I hide what is done, or after the strip's end | with its next news; a mark older than 30 days is forgotten |
 | **Later:** I put it off until a time (in an hour, this evening, tomorrow morning, Monday) | me, on the board | the tail "Later", with the time | at that time, or earlier with its next news: at the time of that news, not of the read that found it |
-| **In work:** a live session works on the object (M-1) | me, by taking it into work | does not leave: it stays on the strip, marked with the session's color, and its menu has the session's button (go there, send to it); the session's card shows it too | — |
+| **In work:** a live session works on the object (M-1) | me, by taking it into work | a pull request (mine or one I review) leaves the top for the tail "In work", or for "Waiting for people" / "Waiting for builds and tests" when its session waits on them (REC-7, REC-7a); anything else stays on the strip, marked with the session's color; its menu has the session's button (go there, send to it); the session's card shows it too | — |
 | **Old:** its last event passed the strip's end, `radar.days` (7) ago | the board | the tail "Waiting long" (done ones: out of the Radar) | with its next news |
 | **Not an action:** the model check found no answer or reaction wanted (RAD-4) | the board | the tail "Not an action", with the model's words: a mistake is corrected from there ("always wait for me") | with its next news, checked again |
 | **Set aside:** its kind is off in Settings, or a rule of mine hides it or makes it information (RAD-13) | me, in Settings | out of the Radar | when I change the setting |
@@ -1666,7 +1668,7 @@ RAD-10b. A scale at the side marks the time: the future's hours, now, the past h
         week. It is compressed: the last hours take more room than the older days, so today does not shrink into the
         first rows.
 RAD-10c. What kind of action a row wants is its icon and color (RAD-11d), not a group: the strip has no groups.
-RAD-10d. A legend under the strip names each action with its icon and the count of its rows. As on the map (CARD-32):
+RAD-10d. A legend at the foot of the Radar, under its lists, names each action with its icon and the count of its rows. As on the map (CARD-32):
         a click on one shows only that action's rows, a click on the only one shown shows all again, and with ⌘ or Ctrl
         a click adds it or takes it away. It is the viewer's own view: it changes nothing in the settings (RAD-13) and
         nothing for the sessions' tool. It holds over a reload, so a filter left on says so above the strip: the
@@ -1719,8 +1721,8 @@ RAD-11b. The same time everywhere: an age as "5 min", "3 h", "2 d"; an item boun
         min", "until 15:00").
 RAD-11c. The same items in the same order, in words that say what each does: open it (the PR, the issue, the mail;
         a meeting: join, its calendar); go to the live session that works on it, hand it to that session, resume a
-        closed one, a new session for it; why it is here (Claude explains), and "not right, items like this: always
-        wait for me, are for information, are hidden" (Claude makes the rule); seen. An item that does not apply is left out; another one
+        closed one, a new session for it; snooze; seen; and "Not right…", which holds why it is here (Claude explains)
+        and the rule for items like this: always wait for me, are for information, are hidden (Claude makes the rule). An item that does not apply is left out; another one
         does not take its place. A pull request's "Fix" items, one per failed build, are three at most; the rest fold
         under "More failed builds (N)". A menu never leaves the window: one taller than it scrolls (#374).
 RAD-11d. One meaning per icon and color on the Radar: the icon says what to do (answer ↩, review 👁, fix my pull
@@ -1764,7 +1766,7 @@ RAD-20. Under the tails, each of the user's lists (#476), in the order of Settin
         in a session's card, never asked of the model check, whatever a rule for all lists says. What a rule hides
         stays hidden. The search opens a list that holds a hit, as it opens a tail. Open lists are kept in the browser.
 
-RAD-21. The tails are **built-in lists** (#477): "In work", "Waits for people", "Waits for a build", "Others review",
+RAD-21. The tails are **built-in lists** (#477): "In work", "Waiting for people", "Waiting for builds and tests", "Others review",
         "Later", "Waiting long", "Not an action", "Seen". Each is an entry of `lists` with `builtin`: its code (work,
         people, build, others, later, long, dropped, seen). A board that does not name one has it first, in this order
         (the Settings window shows them so; saving writes them so). They are drawn where they stand in `lists`, among
@@ -2158,8 +2160,8 @@ DEMO-14. The README's GIF tells one story on the demo board and is recorded by a
         (`node bin/tour.mjs`: the demo, headless Chrome, a drawn cursor, captions, ffmpeg): sessions of both agents at
         work, one waiting for the user, a question coming in on the Radar, handed over to the session that works on
         its issue, which takes it. It is recorded again before each release, so it shows the board as it is.
-        The guide's pictures are taken the same way (`node bin/shots.mjs`): the map, Your turn and the Radar, the small
-        view, Codex's cards, all on the demo.
+        The guide's pictures are taken the same way (`node bin/shots.mjs`): the map, Your turn and the Radar, the Board's
+        rows, Codex's rows among Claude's, all on the demo.
 
 ## Gaps
 
@@ -2175,3 +2177,7 @@ G1–G40, G42 (the security rules, epic #207), G44 (the agent layer: the page by
 | G48 | AG-6, CX-9 | Codex sessions in Terminal and tmux are tested up to the driver's call (the command line it gets), not in a real terminal; iTerm2 was checked by hand (#379) |
 | G50 | SRC-13 | Gitea and Teams are not list sources yet: Gitea's issues and pull requests, Teams' message search (#468) |
 | G51 | SRC-13 | A list judges what waits for me only in Jira's and GitHub's items and in the pull requests the board reads (SRC-14): Slack's and Linear's items, GitLab's issues and the pull requests the board does not read have no judgment yet; only Jira, GitHub, Slack, Linear and GitLab offer ready-made choices (Bitbucket's projects and repositories not yet) |
+| G52 | AG-1, AG-9 | Codex's Advanced is shown while Codex is off; only Claude's is hidden (#491) |
+| G53 | CX-3 | Threads run through Codex for another agent's session are dropped from the live cards but not from the closed ones (#492) |
+| G54 | S-12 | A place is removed only from the list of places, not from its sessions' card (#493) |
+| G55 | M-1, M-3 | An object whose first session is a quiet one goes back to its own turn though another live session works on it (#494) |

@@ -21,7 +21,7 @@ def _close(s):
 def how(s):
     """AG-3, S-19: what the power switch does with a live session: "close" (its tab), "leave" (an app's session leaves
     the board, the app keeps it) or None (it stays). The page groups Close all's dialog by this same answer."""
-    if not agents.of(s).reopens:  # CX-21: only what power-on can open again (Codex's: not yet)
+    if not agents.of(s).reopens:  # CX-21: only what power-on can open again
         return None
     if s.get("tty"):
         return "close" if base.can(s, "close") else None

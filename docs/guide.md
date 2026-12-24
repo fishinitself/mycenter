@@ -8,7 +8,7 @@ Everything about installing, setting up and using the board. [Back to the README
 |---|---|
 | **macOS** | The board drives iTerm2 and Terminal through AppleScript (`osascript`). |
 | **[iTerm2](https://iterm2.com), Terminal, the Claude app or the ChatGPT app** | Where the sessions run. In iTerm2 and Terminal the board focuses a session's tab, opens new ones and types `/rename`, `/color`, `/exit` into them; iTerm2 tabs also take the session's color. Terminal opens new sessions in new windows (in tabs with System Settings → Desktop & Dock → "Prefer tabs when opening documents: Always"). Other terminals are not supported yet. |
-| Optional: [tmux](https://github.com/tmux/tmux) | Sessions inside tmux (in any terminal, on macOS or Linux) are driven through tmux itself: go to selects the session's window and pane and brings forward the terminal tab that shows it, text is typed with `send-keys`, the window's name in the status line takes the session's color. With "Open sessions in: tmux", new sessions open as new tmux windows; when no tmux runs, the board starts a `mycenter` tmux session and attaches to it in an iTerm2 tab (or Terminal). |
+| Optional: [tmux](https://github.com/tmux/tmux) | Sessions inside tmux (in any terminal, on macOS or Linux) are driven through tmux itself: go to selects the session's window and pane and brings forward the terminal tab that shows it, text is typed with `send-keys`, the window's name in the status line takes the session's color. With "Where sessions open": "A tmux window", new sessions open as new tmux windows; when no tmux runs, the board starts a `mycenter` tmux session and attaches to it in an iTerm2 tab (or Terminal). |
 | **Claude Code, Codex, or both** | Claude Code: `claude` on the `PATH` of the shell your terminal starts; the board reads its session registry (`~/.claude/sessions/`) and transcripts (`~/.claude/projects/`). Tested with Claude Code 2.1. Codex: `codex` on the `PATH` (the ChatGPT app has it inside); the board asks Codex's app-server for its threads and reads their histories (`~/.codex/sessions/`), see [Codex](#codex). Tested with Codex 0.178. |
 | **Python 3.9 or newer** | Only the standard library, nothing to install. The `python3` that comes with macOS (3.9) works. |
 | **A browser** | Any current one; used daily in Firefox and Chrome. |
@@ -108,7 +108,7 @@ is signed in with your organization's account (Settings → Sources: where each 
 ### With the Claude app
 
 The board also works with sessions in the Claude desktop app, with no terminal:
-- Settings → Agents and sessions → "Open sessions in: Claude app". New, reopened and issue sessions then open in the app
+- Settings → Agents and sessions → "Where sessions open": "The Claude app" in Claude's column. New, reopened and issue sessions then open in the app
   (a prompt waits in its input box; press Enter), and "go to" switches to the app's session.
 - With the plugin installed, the board starts with the first app session.
 - An app session has no Claude Code process while it waits for you (app 19 and later). The board reads the app's
@@ -155,14 +155,14 @@ more sources and preferences. You answer mostly by picking options. Passwords st
 
 **Or switch things on yourself in ⚙ Settings,** in the header (or copy `config.example.json` to the board's
 `config.json` and edit it):
-1. **General:** language and theme.
+1. **General:** language, how the board starts, updates. The theme is under **Appearance**.
 2. **Sources:** add Jira, Bitbucket, GitHub, Gmail, Exchange, iCal, Slack, Linear, TeamCity, GitLab, Gitea or Jenkins, and press **Check**.
 3. **Where to work:** the folders your repositories live in, and how a session for a task gets its working copy and
    branch; an example task shows the result as you change it.
 4. **Tasks:** groups of your issues for the task picker.
 5. **Lists:** what the board watches and where it puts it: Jira news, GitHub issues, mail with its rules, and your own
    lists (**＋ from what you already have** offers the filters, folders, labels and views of the connected sources).
-6. **Pull Requests**, **Calendar**, **Sessions:** switch them on and tune them.
+6. **Pull Requests**, **Calendar**, **Agents and sessions:** switch them on and tune them.
 
 ### Set it up with an agent
 
@@ -328,7 +328,7 @@ it), and **Retry** tries at once. After another error (the network) they wait a 
 
 ## Codex
 
-The board shows Codex's sessions too, next to Claude's, when **Settings → Agents and sessions → Codex on the board** is on and
+The board shows Codex's sessions too, next to Claude's, when **Settings → Agents and sessions → On the board** is on in Codex's column and
 the `codex` command is installed (the ChatGPT app has it inside: link it into your PATH). A card marked "Codex" is one
 of them (CX-1..CX-7):
 
@@ -388,7 +388,7 @@ A question someone asked me in Jira is treated like a PR that waits for me:
 
 ## Pull requests
 
-**My PRs** are grouped by what they need: waits for me, not ready for review, checks, in review, ready to merge. Each group has its own colored dot. **Reviews** are others' PRs: the ones waiting for my review, waiting for the author, approved by the team, from bots, and approved by me. My PRs that wait for me, and PRs of people that wait for my review, get a line on the Radar's strip; bots' PRs and those with enough approvals stay off it.
+**My PRs** each say in their line what they need (waits for me, not ready for review, checks, in review, ready to merge); the list "My pull requests" groups them in pills by its rules. My PRs that wait for me, and PRs of people that wait for my review, get a line on the Radar's strip; bots' PRs and those with enough approvals stay off it.
 
 - **Polling.** Every `interval` seconds the board makes one Bitbucket dashboard call per role plus build status per head commit, and one GitHub GraphQL search per role. Bitbucket threads are re-read only for PRs that changed. A new PR link in a live session triggers an early poll.
   GitLab's merge requests (`gitlab` sources) are two searches per server, mine and those I am a reviewer of, plus each one's own read (its head pipeline, GitLab's word on what blocks the merge); a merge request's discussions are read again only when it changed. GitLab names one `repo!3`.
@@ -404,7 +404,7 @@ A question someone asked me in Jira is treated like a PR that waits for me:
 | Properties (in the card's menu) | Name, color, model and effort of a session, plus its directory, branch, context use and linked issues. The changes are typed into the session as `/rename`, `/color`, `/model`, `/effort` once it is idle. An iTerm2 tab takes the session's color. For archived sessions, the name is kept locally and used on resume. |
 | Snooze | Takes a session that waits for you out of "Radar" until a time, or until Claude says something new. |
 | Close… | Only for idle sessions. Offers a note on what the whole session did (written by the recaps' model; you can edit it or write your own), types `/exit` into the session and, unless you untick it, closes the tab. Close does not wait for the note: one still being written is finished and kept by the board. Background tasks of the session are stopped. |
-| Resume / Fork | Opens a new terminal tab ("Open sessions in" in settings) with `claude --resume <id>` (`--fork-session` for a fork). |
+| Resume / Fork | Opens a new terminal tab ("Where sessions open" in Settings → Agents and sessions) with `claude --resume <id>` (`--fork-session` for a fork). |
 | Close all / Switch on | "⏻ Close all" by the sessions' title closes every live session and its tab; busy ones close once Claude finishes; sessions in the Claude app leave the board and stay in the app. The board remembers them in tab order (`power_off` in `~/.mycenter/state.json`). **Switch on** opens them all again with `claude --resume`, in that order, with each session's name, model and effort. **Forget** drops the list. |
 | ＋ session | Opens a new tab in a new place (a folder of its own under `workspace.worktree_root`, named after the date and the session) or in a folder of yours: `claude --session-id <uuid> -n <name> [--model …] [--effort …] [--permission-mode …] [prompt]`, with the model, effort and permissions of Settings → Sessions → New sessions (a Tasks group may set its own model and effort). |
 | Tasks | A picker of your issues, grouped as `picker` in the config says. Each row offers to go to the issue's live session, resume its archived one, or create a new one: in the issue's own place (`<worktree_root>/<KEY>`, with a worktree of the repository its facts point to; every session of the issue works there) or in your project as it is (the board changes nothing in it, and warns when a live session already works there). A new session's prompt holds the ticket plus the notes and away-summaries of earlier sessions about it. You can also type any key and press Enter. |
@@ -413,7 +413,7 @@ A question someone asked me in Jira is treated like a PR that waits for me:
 
 ## Tools for the sessions
 
-The plugin gives every Claude Code session five session tools (an MCP server, `mcp/board.py`), so the sessions
+The plugin gives every Claude Code session these session tools (an MCP server, `mcp/board.py`), so the sessions
 know about each other:
 
 - **who_works_on**: Claude asks it once when you give it an issue to work on. If another live session already works on
@@ -424,6 +424,8 @@ know about each other:
   what waits on the Radar's strip (meetings, PRs, mail, Jira questions, lists), without what you marked seen.
 - **take_key**: the session tells the board it works on the key; its card shows the key as its own, and you unlink
   it on the card like any link by hand.
+- **teams_reply**: the session replies in a Teams chat or thread for you; nothing is sent before you confirm it in the
+  system's dialog (TEAMS-12).
 - **set_focus** lets an agent describe its current goal in up to 60 characters without renaming the session.
   The board keeps it in memory for the current request. A new request replaces it, except for brief replies such as “yes”.
 
@@ -446,16 +448,16 @@ What the board promises, and what it does not, are rules in [the spec](rules.md#
   only its host), as Claude gets them; what Settings sends back hidden keeps its saved value. A computer shared by several people is not what the board is made for.
 - **Your data.** `~/.mycenter` and every file in it (the configuration and its backup, the sessions' index, recaps, prompts) are readable by you only. A board started on files an older version left readable by others narrows them.
 - **What it reads.** The board reads Claude Code's files. It writes to a session only what you ask for: a typed command or a prompt.
-- **Mail, issues and builds.** It never marks mail read, never sends or moves a message, and never posts to Jira or a
-  pull request. The only thing it writes to a source is a build's approval (or its input, a GitLab manual job), on
-  your click, after it names what it lets go on.
+- **Mail, issues and builds.** It never marks mail read, never moves a message, and never posts to Jira or a
+  pull request. It writes to a source only on your click: a build's approval (or its input, a GitLab manual job),
+  after it names what it lets go on, and a Teams reply, after you confirm it in the system's dialog.
 - **The sessions' tools.** They reach only the local board, with the same token: they read what waits for you and the
   sessions, link a key to a session, bring a tab forward, and change the board's own settings with a preview first and
-  an undo. None of them reads a password, approves a build or allows the Radar's check.
+  an undo. A Teams reply (`teams_reply`) is sent only after you confirm it. None of them reads a password, approves a build or allows the Radar's check.
 - **What goes to a model.** The board asks a cheap Claude model (haiku by default) through your own Claude Code and
   account, for five things and nothing else. Each runs with no tools, none of your MCP servers and nothing kept
   (`--tools ""`, `--strict-mcp-config`, `--no-session-persistence`), with the text on its standard input. Settings →
-  Usage counts each one.
+  Helper counts each one.
   - **The recaps**, by themselves, when a session's turn ends: its first prompt, its last recap and the end of its
     conversation (your prompts, Claude's texts, and what its tools did in Claude's own words, file names included). No
     commands and no tool output. On by default; off in Settings → Helper (`radar.recaps`).
