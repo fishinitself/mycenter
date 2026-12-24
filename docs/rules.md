@@ -799,7 +799,7 @@ status checks.
 
 - Given my pull request that waits for me, its reasons that come after my part (checks that run, a merge check, the
   reviewers' approval) are marked as coming then. Its row says them apart: "Your part: Unanswered threads: 7
-  (pgorbachev)" and "Then: a review from Philip, Muhammad, Adelline", so a list of reviewers is not read as whom it
+  (jdoe)" and "Then: a review from Leo, Priya, Sam", so a list of reviewers is not read as whom it
   waits for (#318).
 - Given only my part, or only what comes after it, the reasons are said as they are, with no "Your part" or "Then".
 

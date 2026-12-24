@@ -167,11 +167,11 @@ try {
       return [before.some(x => /Old review/.test(x)), !!more && more.textContent === t("rsEarlier", o.m.sessions.filter(s => !s.live).length), after.some(x => x === "↻ Old review")].join(); })()`, "earlier sessions");
   if (fold !== "false,true,true") errors.push("earlier sessions fold (RAD-11g): " + fold);
   // PR-10: my pull request that waits for me says my part apart from what comes after it
-  const part = await ev(`(() => { const pr = {role: "author", category: "me", reasons: [{code: "threads", n: 7, who: ["pgorbachev"]},
-      {code: "merge_check", text: "x must approve", then: true}, {code: "waiting", who: ["Philip", "Adelline"], then: true}]};
+  const part = await ev(`(() => { const pr = {role: "author", category: "me", reasons: [{code: "threads", n: 7, who: ["jdoe"]},
+      {code: "merge_check", text: "x must approve", then: true}, {code: "waiting", who: ["Leo", "Sam"], then: true}]};
       const one = {...pr, reasons: [pr.reasons[0]]};
       return [prRowReasons(pr).join(" | "), prRowReasons(one).join(" | ")].join(" ;; "); })()`, "your part");
-  if (part !== "Your part: Unanswered threads: 7 (pgorbachev) | Then: a review from Philip, Adelline ;; Unanswered threads: 7 (pgorbachev)")
+  if (part !== "Your part: Unanswered threads: 7 (jdoe) | Then: a review from Leo, Sam ;; Unanswered threads: 7 (jdoe)")
     errors.push("my part, then (PR-10): " + part);
   // SRC-13 (#469): the demo's Bitbucket list is read by Bitbucket's own filters, with no error of its own
   let bbList = "";
