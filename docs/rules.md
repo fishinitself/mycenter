@@ -591,7 +591,9 @@ SRC-14. A pull request the board reads for the Radar (mine, or one I review) is 
         pr_waiting_author, pr_team, pr_bot, pr_done), and its row says whom it waits for in the Radar's words. Its
         verdict is never "waits": what waits for me in it is on the Radar already, from the pull requests, so a list
         does not put it on the strip a second time. A pull request the board does not read keeps its source's own
-        judgment (GitHub's as GitHub issues', none elsewhere). The board offers a ready-made list "My pull requests"
+        judgment (GitHub's as GitHub issues', none elsewhere). Before the board has read the pull requests it judges
+        none; each time it reads them, the lists judge their items again from what they last found (nothing fetched),
+        so a list does not wait for its interval to say whom a pull request waits for. The board offers a ready-made list "My pull requests"
         (Settings → Lists, the ready-made choices; list_choices): my open pull requests in every connected source
         that has them, each by its own query (Bitbucket role=AUTHOR, GitHub is:pr is:open author:@me, GitLab
         type=merge_requests&scope=created_by_me), in three pills: waiting for me (pr_me, pr_incomplete), waiting for

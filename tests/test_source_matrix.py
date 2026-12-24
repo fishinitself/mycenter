@@ -219,6 +219,36 @@ class MyPullRequests(unittest.TestCase):
                                                            "My pull requests: ready to merge"])
         self.assertEqual(p["news"], {"new": False, "comments": True, "status": True})
 
+    def test_judged_again_when_the_pull_requests_are_read(self):  # nothing fetched: from what the last poll found
+        from mycenter.sources import prs
+        p = lists.prs_list({"bitbucket": "role=AUTHOR"}, "en")
+        it = {"id": "bb:x", "url": MINE["url"], "src": "bitbucket", "key": "api#7", "title": "T", "where": "PAY/api", "status": "Open",
+              "updated": None, "comments": 0}
+        groups, labels, named = ["l0"], {"l0": p["title"]}, {}
+        first = lists.arrange("l0", p, [(it, None, None)], lists.compile_rules(p["rules"]), groups, labels, named)
+        keep_state, keep_found = dict(lists._state), dict(lists._found)
+        try:
+            lists._state.update(items=first, groups=groups, labels=labels, named=named)
+            lists._found.clear()
+            lists._found[p["title"]] = {"match": p["match"], "items": [(it, None, None)], "verdicts": True, "ts": 1}
+            with mock.patch.object(lists, "lists", lambda: [p]), mock.patch.object(prs, "snapshot", lambda: snap(MINE)):
+                self.assertTrue(lists.rejudge())
+                self.assertFalse(lists.rejudge(), "the same judgment: nothing placed again")
+            self.assertEqual([x["group"] for x in first], ["l0"], "before: not judged, in the list's own pill")
+            self.assertEqual([(x["group"], x["pr"]["category"]) for x in lists._state["items"]], [("l0:pr-others", "review")])
+            self.assertIn("l0:pr-others", lists._state["groups"])
+        finally:
+            lists._state.clear(); lists._state.update(keep_state)
+            lists._found.clear(); lists._found.update(keep_found)
+
+    def test_reading_the_pull_requests_judges_the_lists_again(self):
+        import threading
+        from mycenter.sources import prs
+        done = threading.Event()
+        with mock.patch.object(lists, "rejudge", done.set):
+            prs._merge([], [], [])
+            self.assertTrue(done.wait(5))
+
     def test_the_choices_offer_it(self):
         with mock.patch.object(choices, "SOURCES", {}), mock.patch.object(lists, "presets", lambda: [{"preset": "prs"}]):
             self.assertEqual(choices.choices()["presets"], [{"preset": "prs"}])

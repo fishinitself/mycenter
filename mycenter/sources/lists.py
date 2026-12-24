@@ -503,7 +503,7 @@ def _waits_pr(it, lst=None):
         return None
     snap = prs.snapshot()
     if not snap.get("ts"):
-        return None  # not read yet: no judgment rather than a wrong one (the list reads again within its interval)
+        return None  # not read yet: no judgment rather than a wrong one (rejudge places it once they are read)
     pr = next((p for g in ("mine", "reviews") for p in snap.get(g) or [] if (p.get("url") or "").rstrip("/") == u), None)
     if not pr or not pr.get("category"):
         return None
@@ -863,6 +863,52 @@ def poll():
 _seen: dict = {}  # item id -> the news signature last opened; loaded from and kept in <data>/lists.json
 _found: dict = {}  # list title -> {match, items: [(found item, news, verdict)], verdicts, ts}: what the last poll of it placed
 _verdicting = set()  # titles whose verdicts the preview is asking now
+
+
+_judging = threading.Lock()  # one rejudge at a time
+
+
+def rejudge():
+    """SRC-14: the pull requests were read again (prs._merge): each list's items are judged and placed again from what
+    its last poll found, nothing fetched, so a list never waits its interval to say whom a pull request waits for."""
+    with _judging:
+        with _lock:
+            items, groups = list(_state["items"]), list(_state["groups"])
+            labels, named = dict(_state["labels"]), dict(_state["named"])
+        changed = False
+        for i, lst in enumerate(lists()):
+            title, gid = lst["title"].strip(), f"l{i}"
+            with _lock:
+                got = _found.get(title)
+            if not got or not got["items"]:
+                continue
+            found = [it for it, _, _ in got["items"]]
+            if not any(REGISTRY.get(it["src"]) and REGISTRY[it["src"]].waits in (_waits_pr, _waits_github_item) for it in found):
+                continue  # no pull request in it: nothing the pull requests decide (a Jira list is not asked again)
+            vs = waits(lst, found)
+            old = {it["id"]: v for it, _, v in got["items"]}
+            say = lambda v: ((v or {}).get("verdict"), (v or {}).get("pr"))
+            if all(say(vs.get(k)) == say(old.get(k)) for k in old):
+                continue
+            trip = [(it, ev, vs.get(it["id"])) for it, ev, _ in got["items"]]
+            mine = lambda g: g == gid or g.startswith(gid + ":")
+            at = groups.index(gid) if gid in groups else len(groups)
+            groups = [g for g in groups if not mine(g)]
+            groups.insert(at, gid)
+            labels = {k: v for k, v in labels.items() if not mine(k)}
+            labels[gid] = title
+            named = {k: v for k, v in named.items() if not mine(k)}
+            items = [x for x in items if not mine(x["group"])] + arrange(gid, lst, trip, compile_rules(lst.get("rules")), groups, labels, named)
+            with _lock:
+                if _found.get(title) is got:
+                    _found[title] = {**got, "items": trip}
+            changed = True
+        if changed:
+            items.sort(key=lambda x: x.get("when") or "", reverse=True)
+            items.sort(key=lambda x: groups.index(x["group"]) if x["group"] in groups else 99)
+            with _lock:
+                _state.update(items=items, groups=groups, labels=labels, named=named)
+        return changed
 
 
 def placement(lst, rules, draft=False):
