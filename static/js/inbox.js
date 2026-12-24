@@ -433,7 +433,9 @@ async function issueFor(name, it) {  // W-3: a new session for the item's issue,
 function ibFeed(name, it) {
   const list = name === "lists";
   return {kind: it.kind, did: "f:" + name + ":" + it.id, dsig: it.sig || "", rk: list ? it.rid : null, icon: FEED_ICONS[it.kind] || "msg", key: it.key, url: it.url,
-    title: it.title, age: it.when ? ago((Date.now() - Date.parse(it.when)) / 1000) : "", urgent: !!it.urgent, sub: it.sub || "", who: it.who || null,
+    title: it.title, age: it.when ? ago((Date.now() - Date.parse(it.when)) / 1000) : "", urgent: !!it.urgent, who: it.who || null,
+    // SRC-14: a pull request the board reads says whom it waits for, as the Radar's pull requests say it
+    sub: it.pr ? [it.pr.role === "reviewer" ? "@" + it.pr.author : prCatLabel(it.pr), ...prRowReasons(it.pr)].join(" · ") : it.sub || "",
     fresh: list && !!it.fresh, seen: list ? () => listSeen(it) : null, decide: it.state === "decide" && it.decision ? {feed: name, it} : null,
     fix: name === "builds" && it.state === "failed" ? () => feedAsk(name, it) : null,  // CI-11 alt: it.alt || null, opens: !!it.opens, checked: it.checked || null,
     actions: [feedAskBtn(name, it, !!it.urgent), list ? listSessionBtn(it) : null, teamsReplyBtn(name, it)],

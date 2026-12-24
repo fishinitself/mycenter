@@ -209,4 +209,8 @@ def choices(only=None):
     for k, f in SOURCES.items():
         if not only or only == k:
             f(out, errors)
-    return {"items": out, "errors": errors}
+    res = {"items": out, "errors": errors}
+    if not only:
+        from . import lists
+        res["presets"] = lists.presets()  # SRC-14: the board's own ready-made lists not there yet (My pull requests)
+    return res

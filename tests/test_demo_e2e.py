@@ -132,7 +132,9 @@ class Demo(unittest.TestCase):
     def test_gitlab_list(self):  # #214: a list read with GitLab's own filters: the infra project's incidents, not its chores
         end, keys = time.time() + 90, []
         while time.time() < end:
-            keys = sorted(i["key"] for i in self.get("/api/feed/lists").get("items", []) if i.get("src") == "gitlab")
+            d = self.get("/api/feed/lists")  # the incidents list's own (My pull requests has a merge request too: SRC-14)
+            gid = next((g for g, t in (d.get("labels") or {}).items() if t == "Infra incidents"), None)
+            keys = sorted(i["key"] for i in d.get("items", []) if i.get("src") == "gitlab" and i.get("group") == gid)
             if keys:
                 break
             time.sleep(2)
