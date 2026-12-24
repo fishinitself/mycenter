@@ -669,3 +669,31 @@ class ArchiveTree(unittest.TestCase):
                                                        ("task", "ABC-2", [("branch", "feat/ABC-2-login", [("pr", pr, [])])])])  # named, its branch, the PR it made
         self.assertEqual({k: [n["ref"] for n in v] for k, v in row["tree"]["groups"].items()},
                          {"owned": [], "mention": ["ABC-3", "https://tc.example.com/build/5"], "hidden": ["ABC-4"]})
+
+    def test_archive_rows_say_better_handed_over(self):
+        """W-10, CARD-3 (#496): an archive row of a Claude session says whether it is better handed over (old, or its
+        context half full); a Codex one never is (CX-13)."""
+        from unittest import mock
+        from mycenter.board import base, views
+        from mycenter.sessions import core
+        old, now = "2020-01-01T10:00:00Z", core.time.strftime("%Y-%m-%dT%H:%M:%SZ", core.time.gmtime())
+        es = {"old": core.Entry(id="old", n_prompts=3, last_ts=old), "new": core.Entry(id="new", n_prompts=3, last_ts=now),
+              "full": core.Entry(id="full", n_prompts=3, last_ts=now, ctx=900000), "cx": core.Entry(id="cx", n_prompts=3, last_ts=old, agent="codex")}
+        with mock.patch.dict(base.INDEX.entries, es, clear=True), mock.patch.object(views.actions, "load_state", return_value={}), \
+             mock.patch.object(views, "_prs_by_url", return_value={}):
+            got = {r["id"]: r["handover"] for r in views.archive("", set())}
+        self.assertEqual(got, {"old": True, "new": False, "full": True, "cx": False})
+
+    def test_a_whole_session_handoff(self):
+        """W-10 (#496): handed over whole, the draft is where the session stopped, without passages for a key, and the
+        fork is asked for the session's whole work, not an object's."""
+        import tempfile
+        from mycenter.sessions import handoff
+        with tempfile.NamedTemporaryFile("w", suffix=".jsonl", delete=False) as f:
+            f.write('{"type": "user", "message": {"content": "work on ABC-1 please"}}\n')
+        draft = handoff.excerpts(f.name, "", "Pay retry", "Stopped at the retry test.", "en")
+        self.assertIn("Pay retry", draft)
+        self.assertIn("Stopped at the retry test.", draft)
+        self.assertNotIn("ABC-1", draft)
+        self.assertIn("carry on this session's work", handoff.prompt("", "en"))
+        self.assertIn("ABC-1", handoff.prompt("ABC-1", "en"))

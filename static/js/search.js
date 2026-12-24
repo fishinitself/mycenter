@@ -121,8 +121,10 @@ function findSession(row, q) {
   const s = (LAST?.live || []).find(x => x.entry.id === row.sid && (x.agent || "claude") === row.agent);
   // AG-3 (#376): a closed session is resumed where its agent can (the row's caps); Codex's too, not Claude's only
   const go = s ? () => goTo(s) : row.scope === "archived" && (row.caps ? row.caps.includes("resume") : row.agent === "claude") ? () => openSession(row) : null;
-  const action = () => go && el("button", {text: t(s ? "goTo" : "resume"), onclick: () => { $("dFind").close(); go(); }});
-  const meta = [AGENT_NAMES[row.agent], row.count > 1 ? t("findHits", row.count) : "", findDate(row.stamp)].filter(Boolean).join(" · ");
+  // W-10 (#496): a closed one offers Resume and Hand over, the one in front as W-10 says, as the archive's card does
+  const action = () => go && (s ? el("button", {text: t("goTo"), onclick: () => { $("dFind").close(); go(); }})
+    : resumeOrHand(row.sid, row.title, row.agent, !!row.handover, go, () => $("dFind").close()));
+  const meta = [AGENT_NAMES[row.agent], row.handover ? t("smHandover") : "", row.count > 1 ? t("findHits", row.count) : "", findDate(row.stamp)].filter(Boolean).join(" · ");
   const excerpt = row.snippet && (row.role === "me" ? t("findMe") + " · " : "") + row.snippet;
   return {...row, meta, excerpt, action: action(), open: () => findPassage(row, q, action(), 1)};
 }

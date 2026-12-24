@@ -111,7 +111,7 @@ try {
       checks.push(calls.at(-1).sid === "next", $("findDetail").textContent.includes("previous"),
         !!$("findDetail").querySelector(".matched mark"), !$("findDetail").querySelector("img"));
       $("findDetail").querySelector(".find-nav button").click();
-      checks.push(!$("findRows").hidden && input.value === "Find", $("findRows").querySelectorAll(".find-line > button:not(.find-row)").length === 2);
+      checks.push(!$("findRows").hidden && input.value === "Find", $("findRows").querySelectorAll(".find-line > button:not(.find-row), .find-line > .resume-or-hand").length === 2);
       input.value = ""; findScope("tasks"); await wait(60);
       checks.push($("findRows").textContent.includes("Example"));
       // TEAMS-6: a Teams row has Reply; the page only passes the text on: the server asks the system's dialog
@@ -269,7 +269,7 @@ try {
       ok.push($("findDetail").querySelectorAll(".find-nav button").length === 1);
       $("dFind").close(); await wait(50);
       rows.firstChild.click(); await wait(60);
-      $("findDetail").querySelector(".find-nav button:last-child").click(); ok.push(resumed === "past");
+      $("findDetail").querySelector(".find-nav .resume-btn").click(); ok.push(resumed === "past");
       $("panel-recaps").click();
       ok.push(paneNode("archive").offsetHeight > innerHeight / 2);
       for (const id of PANES) {
@@ -463,11 +463,38 @@ try {
     const r = m.getBoundingClientRect(), after = n(); closeChipMenu(); b.remove();
     return [before, !!fold, after, r.top >= 0 && r.bottom <= innerHeight].join(); })()`, "many fixes");
   if (manyFix !== "3,true,25,true") errors.push("many failed builds in a menu (RAD-11c, #374): " + manyFix);
-  // PANE-11, AG-3 (#376): a closed Codex thread found by search can be resumed, as its agent says; without resume, not
-  const cxResume = await ev(`[findSession({scope: "archived", agent: "codex", sid: "cx1", caps: ["rename", "resume"]}, "").action,
-    findSession({scope: "archived", agent: "codex", sid: "cx2", caps: ["rename"]}, "").action, findSession({scope: "archived", agent: "claude", sid: "c1"}, "").action]
-    .map(b => b ? b.textContent : "-").join("|")`, "codex resume in search");
-  if (cxResume !== [await ev(`t("resume")`, "resume"), "-", await ev(`t("resume")`, "resume")].join("|")) errors.push("a closed Codex thread in search (PANE-11, AG-3, #376): " + cxResume);
+  // PANE-11, AG-3 (#376): a closed Codex thread found by search can be resumed, as its agent says; without resume, not.
+  // W-10 (#496): a closed Claude session offers Resume and Hand over, the one in front (and primary) as W-10 says, with
+  // the mark in its line; Codex's resumes only (CX-13)
+  const cxResume = await ev(`(() => { const btns = a => a ? [...(a.matches("button") ? [a] : a.querySelectorAll("button"))]
+      .map(b => (b.classList.contains("hand-new") ? "hand" : "resume") + (b.classList.contains("primary") ? "*" : "")).join(",") : "-";
+    const f = o => findSession({scope: "archived", ...o}, "");
+    const h = f({agent: "claude", sid: "c2", handover: true});
+    return [btns(f({agent: "codex", sid: "cx1", caps: ["rename", "resume"]}).action), btns(f({agent: "codex", sid: "cx2", caps: ["rename"]}).action),
+      btns(f({agent: "claude", sid: "c1"}).action), btns(h.action), h.meta.includes(t("smHandover")), f({agent: "claude", sid: "c1"}).meta.includes(t("smHandover"))].join("|"); })()`, "resume or hand over in search");
+  if (cxResume !== "resume|-|resume*,hand|hand*,resume|true|false") errors.push("a closed session in search: resume, hand over (PANE-11, AG-3, W-10, #376, #496): " + cxResume);
+  // W-10, CARD-3 (#496): the archive's open card: the same two buttons and the mark in its head; folded, the mark too;
+  // Hand over asks for the whole session's handoff (no key) and starts the new session in its folder with the text
+  const archHand = await ev(`(async () => {
+    const calls = [], api0 = api, op0 = opApi;
+    api = (u, b) => { calls.push(u + ":" + JSON.stringify(b.key)); return Promise.resolve({draft: "From Old: stopped here", cwd: "/w/old", state: "done", text: ""}); };
+    opApi = (u, b) => { calls.push(u + ":" + b.cwd + ":" + b.prompt); return Promise.resolve({}); };
+    try {
+      const e = (id, handover, agent) => ({id, agent, title: "Old", last_ts: new Date().toISOString(), short: "w", notes: [], caps: ["fork", "resume"], handover});
+      const shape = c => [...c.querySelectorAll(".resume-or-hand button")].map(b => (b.classList.contains("hand-new") ? "hand" : "resume") + (b.classList.contains("primary") ? "*" : "")).join(",") || "-";
+      OPEN.add("a:h1"); OPEN.add("a:h2"); OPEN.add("a:h3");
+      const c1 = archCard(e("h1", true)), c2 = archCard(e("h2", false)), c3 = archCard(e("h3", true, "codex")), folded = archCard(e("h4", true));
+      const out = [shape(c1), !!c1.querySelector(".top .hand-mark"), shape(c2), !!c2.querySelector(".hand-mark"), shape(c3), !!folded.querySelector(".hand-mark")];
+      document.body.append(c1); c1.querySelector(".hand-new").click();
+      await new Promise(r => setTimeout(r, 50));
+      out.push($("dSplit").open, $("spText").value);
+      $("spGo").click(); await new Promise(r => setTimeout(r, 50));
+      out.push($("dSplit").open, calls.join(";"));
+      c1.remove(); ["a:h1", "a:h2", "a:h3"].forEach(k => OPEN.delete(k));
+      return out.join("|");
+    } finally { api = api0; opApi = op0; if ($("dSplit").open) $("dSplit").close(); } })()`, "archive hand over");
+  if (archHand !== 'hand*,resume|true|resume*,hand|false|resume|true|true|From Old: stopped here|false|/api/handoff:"";/api/new:/w/old:From Old: stopped here')
+    errors.push("the archive's card: resume, hand over, the mark (W-10, CARD-3, #496): " + archHand);
   // #88: the keyboard: a row takes the focus and shows where it goes; Enter goes, ⌘+Enter hands over, Shift+F10 its menu
   const keys = await ev(`(async () => {
     const calls = [], os = openSession; openSession = s => { calls.push("go " + s.sid); return Promise.resolve(true); };

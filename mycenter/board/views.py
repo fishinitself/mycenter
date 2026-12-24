@@ -278,6 +278,7 @@ def archive(q, live_ids, limit=100, live=None, offset=0, counted=None):
         d["caps"] = sorted(agents.of({"agent": e.agent}).closed_capabilities())  # AG-3 (#333): its agent's
         d["notes"] = notes.get(e.id, [])
         d["stranded"] = st.get("stranded", {}).get(e.id, [])  # S-15
+        d["handover"] = (e.agent or "claude") == "claude" and fit.handover(e)  # W-10 (#496); CX-13: Claude's only
         if titles.get(e.id):
             d["title"] = titles[e.id]
         rows.append(d)
