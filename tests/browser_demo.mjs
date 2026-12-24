@@ -173,15 +173,18 @@ try {
       return [prRowReasons(pr).join(" | "), prRowReasons(one).join(" | ")].join(" ;; "); })()`, "your part");
   if (part !== "Your part: Unanswered threads: 7 (jdoe) | Then: a review from Leo, Sam ;; Unanswered threads: 7 (jdoe)")
     errors.push("my part, then (PR-10): " + part);
-  // SRC-13 (#469): the demo's Bitbucket list is read by Bitbucket's own filters, with no error of its own
-  let bbList = "";
-  for (let i = 0; i < 40; i++) {
-    bbList = await ev(`api("/api/feed/lists").then(d => [d.ts > 0, Object.values(d.labels || {}).includes("My Bitbucket PRs"),
-      (d.errors || []).filter(e => /Bitbucket/.test(e)).join(" ") || "-"].join("|"))`, "bitbucket list");
-    if (bbList === "true|true|-") break;
-    await sleep(500);
+  // SRC-13, SRC-14 (#469, #470): "My pull requests" reads Bitbucket, GitHub and GitLab, each by its own query, with no
+  // error; its pills say whom each waits for, and a row says why in the Radar's words
+  let myPrs = "";
+  for (let i = 0; i < 60; i++) {
+    myPrs = await ev(`api("/api/feed/lists").then(d => { const g = k => (d.items || []).find(x => x.key === k) || {};
+      const row = it => it.pr ? ibFeed("lists", it).sub.startsWith(prCatLabel(it.pr) + " · ") : false;
+      return [(d.errors || []).join(" ") || "-", ["payments-api#318", "payments-sdk#47", "infra!3"].map(k => (g(k).group || "").split(":")[1]).join(),
+        (g("payments-api#320").group || "").split(":")[1], row(g("payments-api#320"))].join("|"); })`, "my pull requests");
+    if (myPrs === "-|pr-me,pr-me,pr-me|pr-others|true") break;
+    await sleep(1000);
   }
-  if (bbList !== "true|true|-") errors.push("the Bitbucket list (SRC-13): " + bbList);
+  if (myPrs !== "-|pr-me,pr-me,pr-me|pr-others|true") errors.push("My pull requests (SRC-14): " + myPrs);
   // CX-1: Codex turned off in Settings: its cards go
   await ev(`(async () => { await openSettings("sessions"); setP(SWORK, "codex.on", false); await saveSettings(); if ($("dSettings").open) await saveSettings(); })()`, "codex off");
   let off = "x";

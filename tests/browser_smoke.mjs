@@ -1838,6 +1838,23 @@ try {
     } finally { api = keep; $("dSettings").open && $("dSettings").close(); } })()`, "list sources");
   if (lsrc !== "jira,github,slack,linear,gitlab,bitbucket | Linear · Bitbucket | jira,github,slack,gitlab | Bitbucket")
     errors.push("the list sources from the registry (SRC-13): " + lsrc);
+  // SRC-14 (#470): the ready-made choices offer the board's own "My pull requests" first, added whole (queries, rules, pills)
+  const preset = await ev(`(async () => {
+    const keep = api, list = [], p = {title: "My pull requests", preset: "prs", match: {bitbucket: "role=AUTHOR", github: "is:pr"},
+      rules: [{verdict: "^pr_ready$", to: "pr_ready"}]};
+    try {
+      await openSettings("lists");
+      api = async path => path === "/api/lists/choices" ? {items: [], errors: [], presets: [p]} : {};
+      const host = el("div"); document.body.append(host);
+      await readyPanel(list, () => { const pnl = READY.get(list); if (pnl) host.replaceChildren(pnl); });
+      const grp = host.querySelector(".rd-grp"), box = grp && grp.querySelector("input");
+      const said = grp ? [grp.querySelector(".rd-src").textContent, grp.querySelector(".rd-detail").textContent].join(" / ") : "none";
+      box.checked = true; box.onchange();
+      [...host.querySelectorAll("button")].find(b => b.textContent === t("rdAdd", 1)).click();
+      host.remove();
+      return [said === t("rdBoard") + " / Bitbucket · GitHub" || said, list.length === 1 && list[0].preset === "prs" && list[0].rules.length === 1 && list[0] !== p].join(" | ");
+    } finally { api = keep; $("dSettings").open && $("dSettings").close(); } })()`, "ready-made list");
+  if (preset !== "true | true") errors.push("the ready-made My pull requests (SRC-14): " + preset);
   const tabs = await ev("openSettings().then(() => SCHEMA.map(x => x.tab))", "open settings") || [];
   if (tabs.length < 5) errors.push("settings tabs: " + JSON.stringify(tabs));
   for (const tab of tabs) { await ev(`STAB = ${JSON.stringify(tab)}; drawSettings()`, "settings tab " + tab); await sleep(150); }

@@ -13,7 +13,8 @@ Config "lists": [{"title": "OOM on Java 17",
                             "gitlab_instance": "<a GitLab's host, when there are several>",
                             "bitbucket": "<Bitbucket's REST filters: role=AUTHOR, or project=KEY&repo=slug; state=...>"},
                   "news": {"new": true, "comments": true, "status": true},   # each on unless false
-                  "waits": false,   # also: what waits for me, by each source's own rule (Jira as Jira news, GitHub as GitHub issues)
+                  "waits": false,   # also: what waits for me, by each source's own rule (Jira as Jira news, GitHub as GitHub issues;
+                                    # a pull request the board reads as the Radar's pull requests, SRC-14)
                   "rules": [{"verdict": "waits", "to": "waits"}, {"verdict": "fyi", "to": "for information"}, ...]}]
 Rules (optional) decide where each item goes, the first that matches: conditions as in attention rules (where, who, key,
 text, state, older_than, newer_than) plus "verdict" (the source's own judgment: Jira waits | fyi, GitHub waits |
@@ -80,9 +81,44 @@ def github_preset(c):
 
 # a preset's pills: its rules aim at codes, and the board names each in its language when it shows them (a name typed in the
 # rules is a pill of that name)
-PILLS = {"jira": {"fyi": "lp_fyi"}, "github": {"assigned": "lp_assigned", "mine": "lp_mine", "involved": "lp_involved"}}
+PILLS = {"jira": {"fyi": "lp_fyi"}, "github": {"assigned": "lp_assigned", "mine": "lp_mine", "involved": "lp_involved"},
+         "prs": {"pr_me": "lp_prMe", "pr_others": "lp_prOthers", "pr_ready": "lp_prReady"}}
 # old section, preset, how it reads, whether the section goes (MAIL-6: mail is no list; mail.converted drops the Mail list)
 PRESETS = (("questions", "jira", jira_preset, True), ("issues", "github", github_preset, True))
+
+
+PR_QUERIES = {"bitbucket": "role=AUTHOR", "github": "is:pr is:open author:@me archived:false",
+              "gitlab": "type=merge_requests&scope=created_by_me"}  # #470: my open pull requests, in each source's own words
+
+
+def prs_preset():
+    """#470 (SRC-14): the ready-made list of my open pull requests, in every connected source that has them, each by its
+    own query; its pills say whom each waits for, as the Radar judges it (PR-1..PR-7): me, the others (reviewers,
+    checks), or nobody (ready to merge). None when no such source is connected."""
+    m = {}
+    for name, q in PR_QUERIES.items():
+        try:
+            on = REGISTRY[name].connected()
+        except Exception:
+            on = None
+        if on:
+            m[name] = q
+    return prs_list(m) if m else None
+
+
+def prs_list(match, lang=None):
+    """The list "My pull requests" over these queries (prs_preset; the demo's, DEMO-6)."""
+    return {"title": i18n.text("lp_myPrs", lang or _lang(cfgmod.get())), "preset": "prs", "match": dict(match), "interval": 120,
+            "news": {"new": False, "comments": True, "status": True},  # a pull request I opened is no news to me
+            "rules": [{"verdict": "^pr_(me|incomplete)$", "to": "pr_me"}, {"verdict": "^pr_(review|checks)$", "to": "pr_others"},
+                      {"verdict": "^pr_ready$", "to": "pr_ready"}, {"to": "pill"}]}
+
+
+def presets():
+    """The ready-made lists the board offers (Settings → Lists, list_choices) that are not there yet."""
+    have = {x.get("preset") for x in lists()}
+    p = prs_preset()
+    return [p] if p and "prs" not in have else []
 
 
 @confgate.conversion
@@ -456,6 +492,31 @@ def _waits_github(it, lst=None):
                     "dsig": (comments[-1].get("createdAt") if comments else None) or n.get("updatedAt") or ""} if n.get("number") else None}
 
 
+def _waits_pr(it, lst=None):
+    """SRC-14 (#470): a pull request the board reads for the Radar (mine, or one I review) is judged in a list as the
+    Radar judges it (PR-1..PR-7), whatever list it is in: its verdict is "pr_" and its category (pr_me, pr_incomplete,
+    pr_checks, pr_review, pr_ready; as a reviewer pr_me, pr_waiting_author, pr_team, pr_bot, pr_done), never "waits":
+    what waits for me in it is on the Radar already, from the pull requests. Its row says its reasons as the Radar's."""
+    from . import prs
+    u = (it.get("url") or "").rstrip("/")
+    if not u:
+        return None
+    snap = prs.snapshot()
+    if not snap.get("ts"):
+        return None  # not read yet: no judgment rather than a wrong one (rejudge places it once they are read)
+    pr = next((p for g in ("mine", "reviews") for p in snap.get(g) or [] if (p.get("url") or "").rstrip("/") == u), None)
+    if not pr or not pr.get("category"):
+        return None
+    who = sorted({w for r in pr.get("reasons") or [] for w in (r.get("who") or []) if isinstance(w, str)})
+    return {"verdict": "pr_" + pr["category"], "who": ", ".join(who), "text": "", "when": None, "url": it["url"],
+            "why": pr["category"], "pr": {"role": pr.get("role"), "category": pr["category"], "reasons": pr.get("reasons") or [],
+                                          "author": pr.get("author") or ""}}
+
+
+def _waits_github_item(it, lst=None):
+    return _waits_pr(it, lst) or _waits_github(it, lst)  # a pull request the board reads, by the pull requests' rule
+
+
 # ---------------------------------------------------------------- the registry of list sources (SRC-13)
 
 class ListSource:
@@ -503,7 +564,7 @@ register(ListSource("github", "GitHub", github, {
     "github_project_query": {**S, "description": "The project's filter, as in its filter bar"}},
     "GitHub issue and pull request search, as in the search box: words or \"exact phrases\", qualifiers such as org:, "
     "repo:, is:issue, is:pr, is:open, label:, in:title,body.",
-    lambda: bool(connections.github.cli()) or None, asks=("github", "github_project"), waits=_waits_github))
+    lambda: bool(connections.github.cli()) or None, asks=("github", "github_project"), waits=_waits_github_item))
 register(ListSource("slack", "Slack", slack, {"slack": {**S, "description": "A Slack search, e.g. OutOfMemoryError in:#incidents"}},
     "Slack search, as in the search box: words or \"exact phrases\", in:#channel, from:@person, during:, after:.", _slack_on))
 register(ListSource("linear", "Linear", linear, {
@@ -518,7 +579,7 @@ register(ListSource("gitlab", "GitLab", gitlab, {
     "GitLab's own API filters as a query string: project=group/name or group=group (none: every project), "
     "type=merge_requests for merge requests (else issues), labels=a,b, search=words, state=opened (the default), "
     "assignee_username=, author_username=, reviewer_username=, target_branch=, joined with &.",
-    lambda: [connections.gitlab.base(c) for c in cfgmod.sources("gitlab")] or None))
+    lambda: [connections.gitlab.base(c) for c in cfgmod.sources("gitlab")] or None, waits=_waits_pr))
 register(ListSource("bitbucket", "Bitbucket", bitbucket, {
     "bitbucket": {**S, "description": "Bitbucket's own REST filters: role=AUTHOR (REVIEWER, PARTICIPANT) for my pull requests in that "
                                       "role, or project=KEY&repo=slug for a repository's; state=OPEN (MERGED, DECLINED, ALL), "
@@ -527,7 +588,7 @@ register(ListSource("bitbucket", "Bitbucket", bitbucket, {
     "user's own pull requests in that role (with participantStatus=UNAPPROVED, NEEDS_WORK or APPROVED to narrow it), or "
     "project=KEY&repo=slug for one repository's (with filterText=words, at=refs/heads/branch, direction=INCOMING); "
     "state=OPEN (the default), MERGED, DECLINED or ALL; joined with &.",
-    lambda: [connections.bitbucket.conf()["url"]] if connections.bitbucket.conf() else None))
+    lambda: [connections.bitbucket.conf()["url"]] if connections.bitbucket.conf() else None, waits=_waits_pr))
 
 # derived from the registry, never written by hand (SRC-13): what each source reads, which keys ask it, its judgment
 SOURCES = {n: s.read for n, s in REGISTRY.items()}
@@ -687,6 +748,8 @@ def item(gid, lst, it, ev, v=None, target="", rule=None):
         out["verdict"] = v["verdict"]
     if v and v.get("alt"):
         out["alt"] = v["alt"]
+    if v and v.get("pr"):
+        out["pr"] = v["pr"]  # SRC-14: the page words its row as the Radar's pull requests
     if it["src"] == "github":
         out["repo"] = it["where"]  # "Ask Claude" without a session: a session in a local clone of it
     if target == "waits" and v and v.get("assigned_only"):
@@ -800,6 +863,52 @@ def poll():
 _seen: dict = {}  # item id -> the news signature last opened; loaded from and kept in <data>/lists.json
 _found: dict = {}  # list title -> {match, items: [(found item, news, verdict)], verdicts, ts}: what the last poll of it placed
 _verdicting = set()  # titles whose verdicts the preview is asking now
+
+
+_judging = threading.Lock()  # one rejudge at a time
+
+
+def rejudge():
+    """SRC-14: the pull requests were read again (prs._merge): each list's items are judged and placed again from what
+    its last poll found, nothing fetched, so a list never waits its interval to say whom a pull request waits for."""
+    with _judging:
+        with _lock:
+            items, groups = list(_state["items"]), list(_state["groups"])
+            labels, named = dict(_state["labels"]), dict(_state["named"])
+        changed = False
+        for i, lst in enumerate(lists()):
+            title, gid = lst["title"].strip(), f"l{i}"
+            with _lock:
+                got = _found.get(title)
+            if not got or not got["items"]:
+                continue
+            found = [it for it, _, _ in got["items"]]
+            if not any(REGISTRY.get(it["src"]) and REGISTRY[it["src"]].waits in (_waits_pr, _waits_github_item) for it in found):
+                continue  # no pull request in it: nothing the pull requests decide (a Jira list is not asked again)
+            vs = waits(lst, found)
+            old = {it["id"]: v for it, _, v in got["items"]}
+            say = lambda v: ((v or {}).get("verdict"), (v or {}).get("pr"))
+            if all(say(vs.get(k)) == say(old.get(k)) for k in old):
+                continue
+            trip = [(it, ev, vs.get(it["id"])) for it, ev, _ in got["items"]]
+            mine = lambda g: g == gid or g.startswith(gid + ":")
+            at = groups.index(gid) if gid in groups else len(groups)
+            groups = [g for g in groups if not mine(g)]
+            groups.insert(at, gid)
+            labels = {k: v for k, v in labels.items() if not mine(k)}
+            labels[gid] = title
+            named = {k: v for k, v in named.items() if not mine(k)}
+            items = [x for x in items if not mine(x["group"])] + arrange(gid, lst, trip, compile_rules(lst.get("rules")), groups, labels, named)
+            with _lock:
+                if _found.get(title) is got:
+                    _found[title] = {**got, "items": trip}
+            changed = True
+        if changed:
+            items.sort(key=lambda x: x.get("when") or "", reverse=True)
+            items.sort(key=lambda x: groups.index(x["group"]) if x["group"] in groups else 99)
+            with _lock:
+                _state.update(items=items, groups=groups, labels=labels, named=named)
+        return changed
 
 
 def placement(lst, rules, draft=False):

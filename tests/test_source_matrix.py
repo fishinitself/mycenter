@@ -22,8 +22,7 @@ LEFT_OUT = {"gmail": "MAIL-6", "exchange": "MAIL-6", "ical": "SRC-13", "teamcity
 # Kinds a list cannot read yet: the gap that says so, and the name it is called there.
 GAPS = {"gitea": ("G50", "Gitea"), "teams": ("G50", "Teams")}
 # A list source's optional part it does not have yet: the gap that says so.
-PART_GAPS = {("slack", "waits"): "G51", ("linear", "waits"): "G51", ("gitlab", "waits"): "G51",
-             ("bitbucket", "waits"): "G51", ("bitbucket", "choices"): "G51"}
+PART_GAPS = {("slack", "waits"): "G51", ("linear", "waits"): "G51", ("bitbucket", "choices"): "G51"}
 
 
 def gap_row(g):
@@ -152,6 +151,108 @@ class BitbucketLists(unittest.TestCase):
         with mock.patch.object(connections.Bitbucket, "conf", lambda _self: None), self.assertRaises(RuntimeError):
             lists.bitbucket({"title": "x", "match": {"bitbucket": "role=AUTHOR"}})
         self.assertEqual(lists.bitbucket({"title": "x", "match": {"jira": "a"}}), [])
+
+
+
+MINE = {"url": "https://bb.example/projects/PAY/repos/api/pull-requests/7", "role": "author", "category": "review", "author": "me",
+        "reasons": [{"code": "waiting", "who": ["Leo", "Sam"]}]}
+REVIEW = {"url": "https://github.com/acme/api/pull/9", "role": "reviewer", "category": "me", "author": "maya",
+          "reasons": [{"code": "requested"}]}
+
+
+def snap(*prs):
+    return {"mine": [p for p in prs if p["role"] == "author"], "reviews": [p for p in prs if p["role"] == "reviewer"], "ts": 1}
+
+
+class MyPullRequests(unittest.TestCase):
+    """SRC-14 (#470): a pull request the board reads is judged in every list as the Radar judges it; the ready-made list
+    "My pull requests" shows mine in every connected source, by whom each waits for."""
+
+    def test_judged_as_the_radar_judges_it(self):
+        from mycenter.sources import prs
+        it = {"id": "bb:x", "url": MINE["url"] + "/", "src": "bitbucket"}
+        with mock.patch.object(prs, "snapshot", lambda: snap(MINE, REVIEW)):
+            v = lists.WAITS["bitbucket"](it)
+            r = lists.WAITS["github"]({"id": "gh:x", "url": REVIEW["url"], "src": "github", "_raw": {}})
+            none = lists.WAITS["gitlab"]({"id": "gl:x", "url": "https://gitlab.example/a/-/issues/1", "src": "gitlab"})
+        self.assertEqual((v["verdict"], v["who"]), ("pr_review", "Leo, Sam"))
+        self.assertEqual(v["pr"], {"role": "author", "category": "review", "reasons": MINE["reasons"], "author": "me"})
+        self.assertEqual(r["verdict"], "pr_me", "never 'waits': the Radar has it already")
+        self.assertIsNone(none, "an issue, or a pull request the board does not read: no judgment of the pull requests")
+        with mock.patch.object(prs, "snapshot", lambda: {**snap(MINE), "ts": 0}):
+            self.assertIsNone(lists.WAITS["bitbucket"](it), "not read yet: no judgment rather than a wrong one")
+        out = lists.item("l0", {"title": "Mine"}, {**it, "key": "api#7", "title": "T", "where": "PAY/api", "status": "Open",
+                                                   "updated": None}, None, v, "pr_others")
+        self.assertEqual(out["pr"]["category"], "review")
+        self.assertFalse(out["urgent"])
+
+    def test_github_keeps_its_own_judgment_for_the_rest(self):
+        with mock.patch.object(lists, "_waits_pr", lambda it, lst=None: None), \
+                mock.patch.object(lists, "_waits_github", lambda it, lst=None: {"verdict": "mine"}):
+            self.assertEqual(lists.WAITS["github"]({"url": "u"}), {"verdict": "mine"})
+
+    def test_the_ready_made_list(self):
+        on = {"bitbucket": ["https://bb"], "github": True, "gitlab": None}
+        with mock.patch.dict(lists.REGISTRY, {n: mock.Mock(wraps=s, connected=(lambda n=n: on.get(n))) for n, s in lists.REGISTRY.items()}):
+            p = lists.prs_preset()
+            with mock.patch.object(lists, "lists", lambda: []):
+                offered = lists.presets()
+            with mock.patch.object(lists, "lists", lambda: [{"title": "Mine", "preset": "prs"}]):
+                again = lists.presets()
+        self.assertEqual(p["preset"], "prs")
+        self.assertEqual(p["match"], {"bitbucket": "role=AUTHOR", "github": "is:pr is:open author:@me archived:false"},
+                         "only the connected sources, each in its own words (SRC-4)")
+        self.assertEqual(offered, [p])
+        self.assertEqual(again, [], "offered once")
+        with mock.patch.dict(lists.REGISTRY, {n: mock.Mock(wraps=s, connected=lambda: None) for n, s in lists.REGISTRY.items()}):
+            self.assertIsNone(lists.prs_preset())
+
+    def test_its_pills(self):
+        p = lists.prs_list({"bitbucket": "role=AUTHOR"}, "en")
+        compiled = lists.compile_rules(p["rules"])
+        where = lambda verdict: lists.place(p, {"title": "t", "status": "Open"}, None, verdict and {"verdict": verdict}, compiled)[0]
+        self.assertEqual([where(v) for v in ("pr_me", "pr_incomplete", "pr_review", "pr_checks", "pr_ready", None)],
+                         ["pr_me", "pr_me", "pr_others", "pr_others", "pr_ready", ""])
+        groups, labels, named = ["l0"], {"l0": p["title"]}, {}
+        lists.arrange("l0", p, [], compiled, groups, labels, named)
+        self.assertEqual([labels[g] for g in groups[1:]], ["My pull requests: waiting for me", "My pull requests: waiting for others",
+                                                           "My pull requests: ready to merge"])
+        self.assertEqual(p["news"], {"new": False, "comments": True, "status": True})
+
+    def test_judged_again_when_the_pull_requests_are_read(self):  # nothing fetched: from what the last poll found
+        from mycenter.sources import prs
+        p = lists.prs_list({"bitbucket": "role=AUTHOR"}, "en")
+        it = {"id": "bb:x", "url": MINE["url"], "src": "bitbucket", "key": "api#7", "title": "T", "where": "PAY/api", "status": "Open",
+              "updated": None, "comments": 0}
+        groups, labels, named = ["l0"], {"l0": p["title"]}, {}
+        first = lists.arrange("l0", p, [(it, None, None)], lists.compile_rules(p["rules"]), groups, labels, named)
+        keep_state, keep_found = dict(lists._state), dict(lists._found)
+        try:
+            lists._state.update(items=first, groups=groups, labels=labels, named=named)
+            lists._found.clear()
+            lists._found[p["title"]] = {"match": p["match"], "items": [(it, None, None)], "verdicts": True, "ts": 1}
+            with mock.patch.object(lists, "lists", lambda: [p]), mock.patch.object(prs, "snapshot", lambda: snap(MINE)):
+                self.assertTrue(lists.rejudge())
+                self.assertFalse(lists.rejudge(), "the same judgment: nothing placed again")
+            self.assertEqual([x["group"] for x in first], ["l0"], "before: not judged, in the list's own pill")
+            self.assertEqual([(x["group"], x["pr"]["category"]) for x in lists._state["items"]], [("l0:pr-others", "review")])
+            self.assertIn("l0:pr-others", lists._state["groups"])
+        finally:
+            lists._state.clear(); lists._state.update(keep_state)
+            lists._found.clear(); lists._found.update(keep_found)
+
+    def test_reading_the_pull_requests_judges_the_lists_again(self):
+        import threading
+        from mycenter.sources import prs
+        done = threading.Event()
+        with mock.patch.object(lists, "rejudge", done.set):
+            prs._merge([], [], [])
+            self.assertTrue(done.wait(5))
+
+    def test_the_choices_offer_it(self):
+        with mock.patch.object(choices, "SOURCES", {}), mock.patch.object(lists, "presets", lambda: [{"preset": "prs"}]):
+            self.assertEqual(choices.choices()["presets"], [{"preset": "prs"}])
+            self.assertNotIn("presets", choices.choices("jira"))
 
 
 if __name__ == "__main__":

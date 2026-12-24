@@ -1057,7 +1057,7 @@ function drawNav() {
 // boards, GitHub repositories and projects, Slack channels, Linear views, projects and
 // teams), picked with check boxes and added as lists; what a list already reads is marked as added
 const READY = new WeakMap();  // the open panel of a list array, so a redraw keeps it
-const READY_SRC = {jira: "Jira", github: "GitHub", slack: "Slack", linear: "Linear", gitlab: "GitLab"};
+const READY_SRC = new Proxy({}, {get: (_, k) => (LSOURCES.find(s => s.name === k) || {}).label});  // SRC-13: the registry's labels
 async function readyPanel(list, draw) {
   if (READY.get(list)) { READY.delete(list); draw(); return; }  // the button again: close
   const panel = el("div", {class: "ready"}, el("div", {class: "shint", text: t("rdLoading")}));
@@ -1083,8 +1083,14 @@ async function readyPanel(list, draw) {
       }));
   });
   const errs = (r.errors || []).map(e => el("div", {class: "meta rd-err", text: (READY_SRC[e.source] || e.source) + (e.instance ? " · " + e.instance : "") + ": " + e.error}));
+  // SRC-14: the board's own ready-made lists first (My pull requests), each whole: its queries, rules and pills
+  const pre = (r.presets || []).map(p => { const c = el("input", {type: "checkbox"}), it = {preset: p};
+    c.onchange = () => { c.checked ? picked.add(it) : picked.delete(it); count(); };
+    return el("label", {class: "rd-item"}, c, el("b", {text: p.title}),
+      el("span", {class: "meta rd-detail", text: Object.keys(p.match).map(k => READY_SRC[k] || k).join(" · ")})); });
+  if (pre.length) body.unshift(el("div", {class: "rd-grp"}, el("div", {class: "rd-src", text: t("rdBoard")}), ...pre));
   addBtn.onclick = () => {
-    for (const it of picked) list.push({title: it.name, match: clone(it.match), news: {new: true, comments: true, status: true}});
+    for (const it of picked) list.push(it.preset ? clone(it.preset) : {title: it.name, match: clone(it.match), news: {new: true, comments: true, status: true}});
     READY.delete(list); draw();
   };
   panel.replaceChildren(

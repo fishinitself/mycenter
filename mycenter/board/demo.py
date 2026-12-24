@@ -7,6 +7,7 @@ import json, os, re, subprocess, sys, time
 
 from mycenter.sessions import marks
 from mycenter.settings import config
+from mycenter.sources import lists
 
 UNITS = {"d": 86400, "h": 3600, "m": 60, "s": 1}
 SCENARIO = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), "demo", "scenario.json")
@@ -85,8 +86,8 @@ def sources(mock, sc, root):
             # #214: a list of the infra project's incidents in GitLab (the Jira list, made from "questions", comes first)
             "lists": ([{"title": "Infra incidents", "match": {"gitlab": "project=" + sc["gitlab"]["project"] + "&labels=incident"}}]
                       if (sc.get("gitlab") or {}).get("issues") else [])
-            # SRC-13 (#469): a list of my Bitbucket pull requests, by Bitbucket's own filters
-            + ([{"title": "My Bitbucket PRs", "match": {"bitbucket": "role=AUTHOR"}}] if (sc.get("bitbucket") or {}).get("prs") else []),
+            # SRC-13, SRC-14 (#469, #470): the ready-made list of my pull requests, in each source's own words
+            + [lists.prs_list({k: q for k, q in lists.PR_QUERIES.items() if k == "github" or (sc.get(k) or {}).get("prs" if k == "bitbucket" else "mrs")}, "en")],
             "jenkins": [{"url": mock + "/jk", "user": me, "token": "demo", "jobs": sorted(sc["jenkins"]["jobs"])}] if sc.get("jenkins") else None,
             "jira": [{"url": mock + "/jira", "user": me, "password": "demo"}],
             "bitbucket": {"url": mock + "/bb", "user": me, "password": "demo"},

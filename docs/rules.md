@@ -585,6 +585,21 @@ SRC-13. A list (a saved query, SRC-4) can read every source kind whose objects a
         (participantStatus= narrows it); project= and repo= read that repository's (filterText=, at=, direction=);
         state= is OPEN unless given (MERGED, DECLINED, ALL); an unknown filter is an error, not ignored. A Bitbucket
         item's news is new, comments by Bitbucket's count and its state; its last comment is not read (no call per item).
+SRC-14. A pull request the board reads for the Radar (mine, or one I review) is judged in every list as the Radar judges
+        it (PR-1..PR-7, one rule for every source, SRC-5), whichever source's list found it (#470): its verdict is
+        "pr_" and its category (pr_me, pr_incomplete, pr_checks, pr_review, pr_ready; as a reviewer pr_me,
+        pr_waiting_author, pr_team, pr_bot, pr_done), and its row says whom it waits for in the Radar's words. Its
+        verdict is never "waits": what waits for me in it is on the Radar already, from the pull requests, so a list
+        does not put it on the strip a second time. A pull request the board does not read keeps its source's own
+        judgment (GitHub's as GitHub issues', none elsewhere). Before the board has read the pull requests it judges
+        none; each time it reads them, the lists judge their items again from what they last found (nothing fetched),
+        so a list does not wait for its interval to say whom a pull request waits for. The board offers a ready-made list "My pull requests"
+        (Settings → Lists, the ready-made choices; list_choices): my open pull requests in every connected source
+        that has them, each by its own query (Bitbucket role=AUTHOR, GitHub is:pr is:open author:@me, GitLab
+        type=merge_requests&scope=created_by_me), in three pills: waiting for me (pr_me, pr_incomplete), waiting for
+        others (pr_review, pr_checks: the reviewers, the checks) and ready to merge (pr_ready); one it does not judge
+        stays in the list's own pill. It is where the pull requests that wait for others are seen (RAD-3 keeps them off
+        the Radar). A pull request I opened is no news to me: its news is comments and its state.
 
 ### Sources today
 
@@ -2159,4 +2174,4 @@ G1–G40, G42 (the security rules, epic #207), G44 (the agent layer: the page by
 | G46 | CX-2, CX-22 | Codex's live statuses (its daemon's `active` with waiting for an approval or an answer) are tested only against a stand-in: the contract test runs without a daemon (it never starts one), and nothing records the daemon's answers |
 | G48 | AG-6, CX-9 | Codex sessions in Terminal and tmux are tested up to the driver's call (the command line it gets), not in a real terminal; iTerm2 was checked by hand (#379) |
 | G50 | SRC-13 | Gitea and Teams are not list sources yet: Gitea's issues and pull requests, Teams' message search (#468) |
-| G51 | SRC-13 | A list judges what waits for me only in Jira's and GitHub's items (Slack, Linear, GitLab and Bitbucket not yet; pull requests: #470); only Jira, GitHub, Slack, Linear and GitLab offer ready-made choices (Bitbucket's projects and repositories not yet) |
+| G51 | SRC-13 | A list judges what waits for me only in Jira's and GitHub's items and in the pull requests the board reads (SRC-14): Slack's and Linear's items, GitLab's issues and the pull requests the board does not read have no judgment yet; only Jira, GitHub, Slack, Linear and GitLab offer ready-made choices (Bitbucket's projects and repositories not yet) |
