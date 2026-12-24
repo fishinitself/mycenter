@@ -178,14 +178,14 @@ class Feed(unittest.TestCase):
         else is no word; a recap from before that is written again once; waiting() gives it for a live session."""
         recaps._pending.update({k: {"sig": "1", "path": k, "first": "", "name": ""} for k in "abcd"})
         n, seen = self.run_with(json.dumps({"items": [
-            {"id": 1, "task": "t", "done": "d", "next": "n", "waits": "other", "on": "person", "who": "  pgorbachev  "},
+            {"id": 1, "task": "t", "done": "d", "next": "n", "waits": "other", "on": "person", "who": "  jdoe  "},
             {"id": 2, "task": "t", "done": "d", "next": "n", "waits": "other", "on": "build", "who": "CI's   integration suite" + "x" * 50},
             {"id": 3, "task": "t", "done": "d", "next": "n", "waits": "other", "on": "weather", "who": 7},
             {"id": 4, "task": "t", "done": "d", "next": "n", "waits": "user", "on": "person", "who": "me"}]}))
         self.assertIn('"on"', seen[0])
         self.assertIn('"who"', seen[0])
         c = recaps._cache
-        self.assertEqual((c["a"]["on"], c["a"]["who"]), ("person", "pgorbachev"))
+        self.assertEqual((c["a"]["on"], c["a"]["who"]), ("person", "jdoe"))
         self.assertEqual((c["b"]["on"], c["b"]["who"][:25], len(c["b"]["who"])), ("build", "CI's integration suitexxx", 40))  # one space, cut
         self.assertEqual((c["c"]["on"], c["c"]["who"]), ("", ""))  # not a kind, not a text: no word
         self.assertNotIn("on", c["d"])  # waits for me: whom is not asked
@@ -194,7 +194,7 @@ class Feed(unittest.TestCase):
                               "d": {"mark": "👉", "since": "2026-12-23T10:00:00Z"}})
         try:
             self.assertEqual([recaps.waiting(k) for k in "abcd"],
-                             [{"on": "person", "who": "pgorbachev"}, {"on": "build", "who": c["b"]["who"]}, None, None])  # c: not live
+                             [{"on": "person", "who": "jdoe"}, {"on": "build", "who": c["b"]["who"]}, None, None])  # c: not live
         finally:
             for k in "abd":
                 recaps._live_sig.pop(k, None)

@@ -128,7 +128,7 @@ def prompt(batch, lang):
             "created, or left for later, is not pending: not \"next\", and not waiting for the user. "
             "With \"other\", also \"on\": \"person\" when it waits for people (an author, a reviewer, a colleague), \"build\" "
             "when for something that runs (a build, tests, CI, a deploy, a release, an agent); and \"who\": whom or what, at "
-            "most 4 words, as the conversation names them (\"pgorbachev\", \"CI's integration suite\").\n"
+            "most 4 words, as the conversation names them (\"jdoe\", \"CI's integration suite\").\n"
             'Answer with JSON only: {"items": [{"id": 1, "task": "...", "done": "...", "next": "...", "waits": "other", '
             '"on": "person", "who": "..."}]}\n\n' + "\n\n".join(parts))
 
