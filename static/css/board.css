@@ -1799,3 +1799,6 @@ dialog button:disabled, dialog button:disabled:hover { opacity: .5; cursor: defa
 .ls-chip.off { border-style: dashed; }
 .ls-src { border-left: 2px solid var(--line); padding: 2px 0 6px 10px; margin: 6px 0; }
 .ls-warn { color: var(--me, #d9534f); font-size: 11px; }
+/* W-10 (#496): a closed session's Resume and Hand over, under the archive card's head and in the search */
+.resume-or-hand { display: flex; gap: 8px; flex-wrap: wrap; margin: 2px 0 4px; }
+.al.hand-mark { color: var(--busy); white-space: nowrap; }

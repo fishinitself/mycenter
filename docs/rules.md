@@ -439,7 +439,12 @@ W-9. A fork of the history (the whole conversation copied into a new session) is
 W-10. Resume an old closed session, or start a new one with a handover from it: the user chooses, the board suggests.
       A resumed session sends its whole history to the model on every step after; a handover costs one read of it by
       a cheap model. A closed session `handover_days` old (7) or more, or whose context was half full or more, is
-      marked "better handed over" and its handover is the button in front; else resuming is.
+      marked "better handed over" and its handover is the button in front; else resuming is. The same choice is offered
+      wherever a closed Claude session is (#496): in the Radar's sessions menu for an object, on its open archive card
+      (under the head: "⇢ Hand over to a new session" and "↻ Resume", the mark in its head, folded or open) and on its
+      row in the search, its mark in the row's line. Handed over whole, not for an object, the new session starts in the
+      session's folder with a handoff the user reads and edits first: the session's recap at once, then what a fork of
+      it writes (the goal, what was done, where it stopped, what comes next). A Codex session resumes only (CX-13).
 
 ### The sessions ask the board
 

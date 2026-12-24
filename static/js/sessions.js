@@ -282,6 +282,29 @@ async function splitPr(sid, pr) {
   $("dSplit").showModal();
   await fillHandoff(sid, pr.url, $("spText"), $("spNote"), () => $("dSplit").open && $("spTitle").textContent === t("splitPrTitle", label));
 }
+// W-10 (#496): a closed session's whole work goes on in a new session: its recap at once, then the handoff a fork writes;
+// the user reads and edits it, and the new session starts in the session's folder with it as its first message
+async function handOverSession(sid, name) {
+  let cwd = "";
+  $("spTitle").textContent = t("handOverTitle", name); $("spText").value = ""; $("spGo").onclick = async () => {
+    $("spGo").disabled = true;
+    try {
+      await opApi("/api/new", {place: false, cwd, name, prompt: $("spText").value}, {kind: "new", title: name});
+      $("dSplit").close(); toast(openingMsg());
+    } catch (x) { toast(x.message); } finally { $("spGo").disabled = false; }
+  };
+  $("dSplit").showModal();
+  await fillHandoff(sid, "", $("spText"), $("spNote"), () => $("dSplit").open && $("spTitle").textContent === t("handOverTitle", name), c => { cwd = c || ""; });
+}
+// W-10 (#496): Resume and Hand over side by side, the one in front as W-10 says; Codex's session resumes only (CX-13)
+function resumeOrHand(sid, name, agent, better, resume, before) {
+  const go = f => ev => { ev.stopPropagation(); if (before) before(); f(); };
+  const hand = (agent || "claude") === "claude" ? el("button", {class: "hand-new" + (better ? " primary" : ""), text: "⇢ " + t("handOverNew"), title: t("smHandoverTip"),
+    onclick: go(() => handOverSession(sid, name))}) : null;
+  const res = el("button", {class: "resume-btn" + (hand && !better ? " primary" : ""), text: "↻ " + t("resume"), onclick: go(resume)});
+  return el("div", {class: "resume-or-hand"}, ...(better ? [hand, res] : [res, hand]).filter(Boolean));
+}
+const handMark = () => el("span", {class: "al hand-mark", title: t("smHandoverTip")}, "⇢ " + t("smHandover"));  // W-10, CARD-3
 // the draft at once (the session's recap and the passages that mention the object), then the handoff a fork of the
 // session writes: it replaces the draft if that is untouched, else it goes below what was written
 async function fillHandoff(sid, key, box, note, still, onCwd) {
@@ -490,6 +513,7 @@ function archCard(e) {
     return el("div", {class: "card size-XS", style: "border-left-color:" + color, title: e.away || e.last_text || "", "data-go": 1, onclick: cardClick(resume)},
       el("div", {class: "top", style: "flex:1;min-width:0"},
         togMark("a:" + e.id, false), nameEl(name, ""), archAgentTag(e), (e.stranded || []).length ? strandMark(e.id, e.stranded) : null,
+        e.handover ? handMark() : null,
         el("span", {class: "meta", text: e.short}),
         sumLine({entry: e, tree: e.tree}, new Set(), "a:" + e.id),  // CARD-9: as on a live card
         el("span", {class: "state", text: ago(Date.now() / 1000 - tsSec(e.last_ts))})));
@@ -498,6 +522,7 @@ function archCard(e) {
   return el("div", {class: "card size-S open", style: "border-left-color:" + color, "data-go": 1, onclick: cardClick(resume)},
     el("div", {class: "top"}, togMark("a:" + e.id, true),
        nameEl(name, e.title && e.ai_title ? e.ai_title : name), archAgentTag(e),
+       e.handover ? handMark() : null,
        el("span", {class: "state", style: "color:var(--muted)", text: ago(Date.now() / 1000 - tsSec(e.last_ts)) + " " + t("ago")}),
        el("span", {class: "cact"}, renameBtn(e.id, e.title, loadArchive),
          e.caps && !e.caps.includes("fork") ? null : el("button", {class: "icon", text: "⧉", title: t("fork") + ": " + t("forkTip"), onclick: ev => { ev.stopPropagation();
@@ -505,6 +530,7 @@ function archCard(e) {
          otherAgent(e.agent) ? el("button", {class: "icon", text: "⇄", title: t("handTo", AGENT_NAMES[otherAgent(e.agent)]),
            onclick: ev => { ev.stopPropagation(); handOver({entry: e, agent: e.agent, name}, otherAgent(e.agent)); }}) : null,  // AG-8
          noteBtn(e.id, loadArchive))),
+    e.caps && !e.caps.includes("resume") ? null : resumeOrHand(e.id, name, e.agent, !!e.handover, resume),
     textBlock(t("note"), notes),
     textBlock(t("whereStopped"), e.away),
     textBlock(AGENT_NAMES[e.agent] || "Claude", e.last_text, "claude"),  // AG-5: each closed session says its agent (#333)

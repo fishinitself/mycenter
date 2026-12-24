@@ -7,7 +7,7 @@ from contextlib import closing
 from .. import agents
 from ..rules import find
 from ..services import connections
-from ..sessions import actions, focus, history
+from ..sessions import actions, fit, focus, history
 from ..settings import config
 from . import base
 
@@ -118,7 +118,8 @@ def results(db, body, codex):
                     "stamp": item.get("stamp") or e.get("last_ts") or "", "mid": item.get("mid"),
                     "role": item.get("role") if match or not goal else "agent", "count": item.get("count", 0), "snippet": excerpt,
                     # AG-3 (#376): what its agent can do with a closed session, as the archive's cards say
-                    **({"caps": sorted(agents.of({"agent": name}).closed_capabilities())} if scope == "archived" else {})})
+                    **({"caps": sorted(agents.of({"agent": name}).closed_capabilities()),
+                        "handover": bool(past) and name == "claude" and fit.handover(past)} if scope == "archived" else {})})  # W-10 (#496)
     out.sort(key=lambda r: (r["score"], r["stamp"]), reverse=True)
     limit = min(200, max(1, int(body.get("limit") or 30)))
     offset = max(0, int(body.get("offset") or 0))
