@@ -62,6 +62,9 @@ def feed_out(name, snap):
     items = attention.annotate(name, snap["items"])
     out = []
     for it in items:
+        if it.get("quiet"):  # RAD-20: what a list found with no news: shown in its list only, waits for no one
+            out.append({**it, "card_of": None, "needs_me": False, "checked": None})
+            continue
         board, checked = bool(it.get("urgent")) and not it.get("in_pr"), None  # CI-9: a PR's check is in the PR's row
         if board and not it.get("opens"):  # RAD-4: a conversation's last word to me: the model says whether it asks something
             checked = checks.verdict(f"f:{name}:{it['id']}", it.get("sig"), {"kind": f"{it.get('src') or name} comment",

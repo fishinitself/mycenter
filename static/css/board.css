@@ -1652,6 +1652,11 @@ main [data-panel][hidden] { display: none !important; }
 .rs-tail-rows { margin: 0 0 6px 10px; padding-left: 4px; border-left: 1px solid var(--line); }  /* RAD-12: its rows hang under it */
 .rs-tail-rows .rs-row { padding-left: 14px; }
 .rs-tail-rows .rs-dot { left: 2px; }
+/* RAD-20: a list's pill inside it, its rows' reason under the title, what has no news quiet */
+.rs-pill { display: flex; gap: 6px; font-size: 11px; color: var(--muted); padding: 6px 0 2px 14px; }
+.rs-pill .n { opacity: .7; }
+.rs-l2 { font-size: 12px; color: var(--muted); padding-left: 22px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rs-row.rs-quiet .rs-title { color: var(--muted); }
 .rs-tail-hrow { display: flex; align-items: center; gap: 4px; }
 .rs-tail-hrow > .rs-tail-h { flex: 1; min-width: 0; }
 .rs-tail-name { text-transform: uppercase; letter-spacing: .06em; font-size: 10.5px; font-weight: 600; }
