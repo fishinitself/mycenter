@@ -474,10 +474,6 @@ def _proc(pid):
         return None, None
 
 
-def _tty(pid):
-    return _proc(pid)[0]
-
-
 def _etime(t):
     """ps etime '[[dd-]hh:]mm:ss' -> seconds"""
     d, _, rest = t.strip().rpartition("-")

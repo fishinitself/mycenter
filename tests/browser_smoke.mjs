@@ -390,9 +390,9 @@ try {
   // session on the click alone; a meeting is joined; nowhere to go opens the menu. The task goes only on a ⌘-click or
   // "Hand over" (once a state: handed, the row says so and a ⌘-click only goes)
   const rsClicks = await ev(`(async () => {
-    const calls = [], os = openSession, ut = undoToast, wo = window.open;
+    const calls = [], os = openSession, wo = window.open;
     openSession = s => { calls.push("go " + s.sid); return Promise.resolve(true); };
-    undoToast = (msg, go) => { calls.push("soon"); go(); }; window.open = u => calls.push("join " + u);
+    window.open = u => calls.push("join " + u);
     const m = ses => ({open: "rsOpenPr", sessions: ses, ask: (sid, c) => (calls.push("ask " + sid + " " + !!(c && c.again)), true), fresh: c => calls.push("new " + !!(c && c.again))});
     const row = o => { const r = rsRow({kind: "review", action: "review", key: "r#1", title: "T", url: "u", at: 5, rk: "k" + Math.random(), ...o}); document.body.append(r); return r; };
     const click = (r, metaKey) => r.querySelector(".rs-title").dispatchEvent(new MouseEvent("click", {bubbles: true, metaKey}));
@@ -409,7 +409,7 @@ try {
     const menuKey = (() => { const r = row({m: m([{sid: "f", live: true, name: "F"}])}); rsMenu({kind: "review", action: "review", key: "r#1", title: "T", url: "u", at: 5, rk: "mk", m: m([{sid: "f", live: true, name: "F"}])}, r);
       const k = [...document.querySelectorAll(".cm-menu .cm-ses")].filter(b => b.querySelector(".cm-key")).map(b => b.querySelector(".cm-item").textContent + "=" + b.querySelector(".cm-key").textContent.trim()); closeChipMenu(); return k.join(); })();
     document.querySelectorAll(".rs-row").forEach(r => r.isConnected && r.parentNode === document.body && r.remove());
-    return new Promise(res => setTimeout(() => { openSession = os; undoToast = ut; window.open = wo; RS_SENT.delete("kk:5"); res(calls.join(", ") + " | " + menu + " | " + menuKey); }, 50)); })()`, "radar clicks");
+    return new Promise(res => setTimeout(() => { openSession = os; window.open = wo; RS_SENT.delete("kk:5"); res(calls.join(", ") + " | " + menu + " | " + menuKey); }, 50)); })()`, "radar clicks");
   const wantClicks = "go a, hand, ask a true, go a, handed, go a, go e, go c, ask c false | true | " + await ev(`"→ F=" + t("cmdClick", CMD)`, "menu key");
   if (rsClicks !== wantClicks) errors.push("radar clicks (RAD-11g): " + rsClicks + ", expected " + wantClicks);
   // #189: where no session is sure, "New session" stands where "Hand over" would, and an ⌥-click does it; a plain click

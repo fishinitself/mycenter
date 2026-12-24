@@ -199,16 +199,6 @@ def _worktrees(clone):
     return res
 
 
-def _key_worktree(clone, key):
-    """An existing worktree of the clone named after the issue (e.g. made under an older worktree_path)."""
-    rc, out, _ = _git(clone, "worktree", "list", "--porcelain")
-    for line in out.splitlines() if rc == 0 else []:
-        p = line[9:] if line.startswith("worktree ") else ""
-        if p and os.path.basename(p.rstrip("/")) == key and os.path.isdir(p):
-            return p
-    return None
-
-
 def _default_ref(clone):
     rc, out, _ = _git(clone, "symbolic-ref", "--short", "refs/remotes/origin/HEAD")
     return out if rc == 0 and out else "origin/main"

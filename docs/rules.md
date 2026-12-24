@@ -1050,6 +1050,11 @@ REL-1. A version is numbers: a release has two parts (`0.2`), the builds on `mai
 REL-2. The board is installed from the release channel (`fishinitself/mycenter#release`), so only a release changes a
        user's version; `main`, every merged change, is for working on the board. How a release is made:
        `docs/releasing.md`.
+REL-3. The board holds no dead code (#485): a top-level function or constant of the page's scripts, a CSS class, a
+       message key, an icon, a top-level Python function or class that nothing in the board reaches is removed with the
+       change that left it, not kept for later. Code reached only from the tests is dead too. A name the code builds
+       (`"lane-" + lane`, `t("lbl_" + code)`) counts as used by its prefix; a key the server or the settings' reference
+       names counts as said.
 
 ## Mail
 
