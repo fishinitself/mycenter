@@ -1019,7 +1019,7 @@ try {
   if (carried !== "true|Is it done?|true|true") errors.push("carried nodes (CARD-11): " + carried);
   // CARD-37: a keyless session, a narrow row, both agents and a change of turn.
   const boardRows = await ev(`(() => {
-    const box = $("lSess"), keep = [...box.childNodes], prev = VIEW, size = LIST_SIZE;
+    const box = $("lSess"), keep = [...box.childNodes], prev = VIEW;
     setView("map");
     document.body.dispatchEvent(new KeyboardEvent("keydown", {key: "1", bubbles: true}));  // PANE-7: key 1 is the Board
     try {
@@ -1078,12 +1078,10 @@ try {
         ok.push(getComputedStyle(heading).fontSize === "14px", heading.currentCSSZoom === 1);
         return probe.getBoundingClientRect().height;
       };
-      const medium = measure(); zoomView(-1); const compact = measure();
-      zoomView(1); zoomView(1);
-      ok.push(LIST_SIZE === "l", compact < medium, measure() > medium);
+      measure();
       OPEN.add("board-test"); ok.push(!!liveCard(session).querySelector(".top"));
       return ok.map((v, i) => v ? "" : i + ",").join("");
-    } finally { OPEN.delete("board-test"); box.replaceChildren(...keep); if (size !== LIST_SIZE) zoomView(-1); setView(prev); }
+    } finally { OPEN.delete("board-test"); box.replaceChildren(...keep); setView(prev); }
   })()`, "session board");
   if (boardRows !== "") errors.push("session board (CARD-37): " + boardRows);
   // CARD-42 (#484): a row that waits for me stands out more the longer it waits (10 min, 1 h); the step follows the
@@ -1181,7 +1179,7 @@ try {
       LANG = lang; applyStatic(); applyTheme(theme); setHdr(); draw(40);
       // A shrinking row must pass through each stage, in order, and expand on the way back.
       const stages = new Set();
-      for (let w = 1200; w >= 360; w -= 10) {
+      for (let w = 1200; w >= 200; w -= 10) {  // #498: without − / + the switch folds only in a narrower row
         head.style.width = w + "px"; fitViewSw();
         stages.add([!$("boardFilters").hidden, head.classList.contains("short-power"),
           head.classList.contains("short-new"), head.querySelector(".viewsw").classList.contains("compact")].map(Number).join(""));
@@ -1335,13 +1333,13 @@ try {
   const vsw = await ev(`(() => {
     const sw = document.querySelector(".viewsw"), head = document.querySelector(".colmain > .ibhead"), out = [!!sw.closest(".colmain > .ibhead"), !document.querySelector("header .viewsw")];
     fitViewSw(); out.push(sw.classList.contains("compact"));
-    head.style.width = "300px"; fitViewSw();
+    for (let w = 400; w >= 160 && !sw.classList.contains("compact"); w -= 10) { head.style.width = w + "px"; fitViewSw(); }  // the first width that folds it
     const shown = [...sw.querySelectorAll("button")].filter(b => b.getClientRects().length);
     out.push(sw.classList.contains("compact") && shown.length === 1 && shown[0].classList.contains("on") && head.scrollWidth <= head.clientWidth + 1);
     shown[0].click(); const items = document.querySelectorAll(".cm-menu .cm-item").length; closeChipMenu(); out.push(items);
     head.style.width = ""; fitViewSw(); out.push(sw.classList.contains("compact"));
     return out.join(); })()`, "view switch");
-  if (vsw !== "true,true,false,true,4,false") errors.push("view switch (PANE-7): " + vsw);
+  if (vsw !== "true,true,false,true,2,false") errors.push("view switch (PANE-7): " + vsw);
   // a search cleared while the tasks were still loading leaves no Tasks block behind (it drew the old search's tasks)
   const stale = await ev(`(async () => {
     const a0 = api; TASKS_Q = null;
@@ -1349,7 +1347,7 @@ try {
     $("q").value = "pay"; const first = searchTasks(); $("q").value = ""; await searchTasks(); await first;
     api = a0; TASKS_Q = null; return $("tasksQ").style.display; })()`, "stale tasks");
   if (stale !== "none") errors.push("a cleared search left its tasks: " + stale);
-  // PANE-7, PANE-8: a view change that brings − / + back asks again whether the switch fits: the row never runs over,
+  // PANE-7: a view change asks again whether the switch fits: the row never runs over,
   // and the switch is whole wherever it fits
   const refit = await ev(`(async () => {
     const v0 = VIEW, head = document.querySelector(".colmain > .ibhead"), sw = document.querySelector(".viewsw"), bad = [];
@@ -1364,19 +1362,20 @@ try {
     }
     head.style.width = ""; setView(v0); fitViewSw(); return bad.join() || "ok"; })()`, "switch refit");
   if (refit !== "ok") errors.push("view switch refit (PANE-7): " + refit);
-  // PANE-8: − / + step through the Board's densities, off at the ends and on the Map
+  // PANE-8 (#498): the Board has one density: no − / + beside the switch nor in its menu, the keys − and + change no
+  // row, a density an older board kept is not read; PANE-7: no view but the Board and the Map
   const zoom = await ev(`(async () => {
-    const v0 = VIEW, l0 = LIST_SIZE, out = [];
-    pickView("board"); await new Promise(r => setTimeout(r, 400)); const probe = el("div", {class: "card v-board", text: "probe"}); $("lSess").append(probe); const h = () => probe.getBoundingClientRect().height;
-    for (let i = 0; i < 3 && LIST_SIZE !== "m"; i++) zoomView(LIST_SIZE === "s" ? 1 : -1);
-    const m = h(); zoomView(1); const l = h(); out.push(LIST_SIZE, document.documentElement.dataset.list, l > m, $("vMore").disabled, localStorage.getItem("mc.listSize"));
-    zoomView(-1); zoomView(-1); out.push(LIST_SIZE, h() < m, $("vLess").disabled);
-    for (let i = 0; i < 3 && LIST_SIZE !== l0; i++) zoomView(LIST_SIZES.indexOf(l0) > LIST_SIZES.indexOf(LIST_SIZE) ? 1 : -1);
-    probe.remove(); pickView("map"); out.push(document.querySelector(".vzoom").classList.contains("off"), document.querySelector("#vMap").classList.contains("on"));
-    zoomView(1); out.push(LIST_SIZE === l0, VIEW);
-    setView("huge"); out.push(VIEW, document.documentElement.dataset.view, localStorage.getItem("mc.view"));  // PANE-7: no other views
-    setView(v0); return out.join(); })()`, "view size");
-  if (zoom !== "l,l,true,true,l,s,true,true,true,true,true,map,board,board,board") errors.push("view size (PANE-8): " + zoom);
+    const v0 = VIEW, out = [];
+    pickView("board"); await new Promise(r => setTimeout(r, 400));
+    const probe = el("div", {class: "card v-board", text: "probe"}); $("lSess").append(probe); const h = () => probe.getBoundingClientRect().height;
+    const h0 = h(); for (const k of ["-", "+", "="]) document.body.dispatchEvent(new KeyboardEvent("keydown", {key: k, bubbles: true}));
+    out.push(h() === h0, !document.querySelector(".vzoom, #vLess, #vMore"), !document.documentElement.dataset.list);
+    const sw = document.querySelector(".viewsw"); sw.classList.add("compact"); viewMenu(sw.querySelector("button"));
+    out.push([...document.querySelectorAll(".cm-menu .cm-item, .pk-menu button")].length); closeChipMenu(); sw.classList.remove("compact");
+    probe.remove();
+    setView("huge"); out.push(VIEW, document.documentElement.dataset.view, localStorage.getItem("mc.view"));
+    setView(v0); return out.join(); })()`, "one density");
+  if (zoom !== "true,true,true,2,board,board,board") errors.push("one density (PANE-8, #498): " + zoom);
   // SEC-4 (#217): the consent bar asks one short question; what is sent shows on its link's click
   const consent = await ev(`(() => {
     consentBanner(true); const b = $("consentBanner"), what = b.querySelector(".cs-what"), out = [];

@@ -1,18 +1,6 @@
 // re-render a card only when its data changed, so animations and expanded "+N TC" stay put
 const NODES = new Map();
 let VIEW = document.documentElement.dataset.view === "map" ? "map" : "board";  // PANE-7: two views, the Board and the Map
-// PANE-8: the Board comes in three densities; − / + step through them
-const LIST_SIZES = ["s", "m", "l"];
-let LIST_SIZE = document.documentElement.dataset.list || "m";
-function zoomView(d) {
-  if (VIEW !== "board") return;
-  const s = LIST_SIZES[Math.max(0, Math.min(LIST_SIZES.length - 1, LIST_SIZES.indexOf(LIST_SIZE) + d))];
-  if (s === LIST_SIZE) return;
-  LIST_SIZE = s;
-  if (s === "m") delete document.documentElement.dataset.list; else document.documentElement.dataset.list = s;
-  try { localStorage.setItem("mc.listSize", s); } catch (_) {}
-  paintViewBtns();
-}
 function pickView(v) { setView(v === "map" && VIEW === "map" ? "board" : v); }  // CARD-21: the map's button again goes back to the Board
 function setView(v) {
   v = v === "map" ? "map" : "board";  // PANE-7: there are no other views
@@ -385,10 +373,7 @@ function fitViewSw() {
   if (crowded(filters)) sw.classList.add("compact");
 }
 function viewMenu(anchor) {
-  // PANE-8: in a narrow row − / + are in the same menu
-  const z = [["vLess", -1, "viewLess"], ["vMore", 1, "viewMore"]].filter(([id]) => !$(id).disabled).map(([, d, k]) => [t(k), () => zoomView(d)]);
-  chipMenu(anchor, [...[...document.querySelectorAll(".viewsw button")].map(b => [el("span", {class: "pm-i"}, icon(b.dataset.ic || "v" + b.dataset.view), t("view" + b.dataset.view[0].toUpperCase() + b.dataset.view.slice(1))), () => pickView(b.dataset.view)]),
-    ...(z.length ? ["-", ...z] : [])]);
+  chipMenu(anchor, [...[...document.querySelectorAll(".viewsw button")].map(b => [el("span", {class: "pm-i"}, icon(b.dataset.ic || "v" + b.dataset.view), t("view" + b.dataset.view[0].toUpperCase() + b.dataset.view.slice(1))), () => pickView(b.dataset.view)])]);
 }
 if (window.ResizeObserver) new ResizeObserver(() => fitViewSw()).observe(document.querySelector(".colmain > .ibhead"));
 function paintViewBtns() {
@@ -397,10 +382,7 @@ function paintViewBtns() {
     const ic = "v" + b.dataset.view;
     if (b.dataset.ic !== ic) { b.dataset.ic = ic; b.replaceChildren(icon(ic)); }
   }
-  const at = VIEW === "board" ? [LIST_SIZES.indexOf(LIST_SIZE), LIST_SIZES.length] : null;
-  $("vLess").disabled = !at || at[0] <= 0; $("vMore").disabled = !at || at[0] >= at[1] - 1;
-  document.querySelector(".vzoom").classList.toggle("off", !at);
-  fitViewSw();  // PANE-7: the switch changed (− / + came or went): whether it still fits is asked again, not only on a resize
+  fitViewSw();  // PANE-7: whether the switch fits is asked again on a view change, not only on a resize
 }
 // CARD-18: cards keep their order, whatever the sessions do: the terminal's tab order where the board knows it, then the
 // rest (the Claude app, Terminal, tmux) in the order they came on the board; a new session comes at the end
