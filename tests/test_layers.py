@@ -99,8 +99,8 @@ class ConfigChecks(unittest.TestCase):
         env = {**os.environ, "MYCENTER_HOME": tempfile.mkdtemp()}  # importing the board makes its data directory
         checks, conversions = json.loads(subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, env=env,
                                                          check=True).stdout)
-        self.assertEqual(sorted(checks), ["mycenter.rules.attention", "mycenter.sources.builds", "mycenter.sources.mail", "mycenter.sources.tasks"])
-        self.assertEqual(conversions, ["mycenter.sources.lists", "mycenter.sources.mail"])
+        self.assertEqual(sorted(checks), ["mycenter.rules.attention", "mycenter.sources.builds", "mycenter.sources.lists", "mycenter.sources.mail", "mycenter.sources.tasks"])
+        self.assertEqual(conversions, ["mycenter.sources.lists", "mycenter.sources.lists", "mycenter.sources.mail"])  # RAD-21: tails_named
 
 
 if __name__ == "__main__":

@@ -76,7 +76,11 @@ const SCHEMA = [
     W("unread_limit", "fUnreadLimit", "number", {adv: true, half: true}), W("interval", "fInterval", "number", {adv: true, half: true})]})]},
   // Jira news is the "Jira" list now: the server reads an old "questions" section as it (lists.converted)
   {tab: "lists", grp: "feat", fields: [W("attention.rules", "fAttnRules", "attnrules", {hint: "h_attnRules", cc: "ccEasyRules"}), W("lists", "fLists", "objlist", {hint: "h_lists", cc: "ccEasyLists", addLabel: "listAdd", test: "list", ready: true,
-    title: it => it.title, sub: it => listSourcesOf(it).map(s => s.label).join(" · "),  // SRC-13: the sources it asks
+    title: it => it.builtin ? (it.title || tailName(it.builtin)) : it.title,
+    sub: it => it.builtin ? t("lsBuiltin") : listSourcesOf(it).map(s => s.label).join(" · "),  // SRC-13: the sources it asks
+    // RAD-21: a built-in list (a Radar tail): its name and rules; ✕ keeps it removed; every list moves up and down
+    itemFor: it => it.builtin ? [W("title", "fListTitle", "text", {hint: "h_builtinTitle"}), W("rules", "fListRules", "listrules", {hint: "h_builtinRules"})] : null,
+    skip: it => !!(it.builtin && it.removed), remove: (list, i) => { if (list[i].builtin) list[i].removed = true; else list.splice(i, 1); }, order: true,
     blank: {title: "", match: {}, news: {new: true, comments: true, status: true}},
     item: [W("title", "fListTitle", "text", {hint: "h_listTitle"}), W("about", "fListAbout", "querywriter", {hint: "h_listAbout"}),
       W("match.jira", "fListJira", "textarea", {hint: "h_listJira"}), W("match.jira_instance", "fListJiraInst", "jirasel", {adv: true}),
@@ -350,7 +354,10 @@ function fieldEl(f, obj) {
     const list = Array.isArray(cur) ? cur : [];
     if (!Array.isArray(cur)) setP(obj, f.key, list);
     const box = el("div", {class: "objlist"});
+    const shownAt = () => list.map((it, i) => i).filter(i => !(f.skip && f.skip(list[i])));
+    const mv = (i, d) => { const at = shownAt(), k = at.indexOf(i), j = at[k + d]; if (j == null) return; [list[i], list[j]] = [list[j], list[i]]; draw(); };
     const draw = () => box.replaceChildren(...list.map((it, i) => {
+      if (f.skip && f.skip(it)) return null;
       // a check's result: a second line of the header, under the title and the buttons (beside them it pushed the title out)
       const res = el("div", {class: "s-res meta", "data-own": 1}), ipath = pathJoin(pathOf(obj), f.key) + "[" + i + "]";
       OBJ_PATH.set(it, ipath);
@@ -358,15 +365,17 @@ function fieldEl(f, obj) {
         el("span", {class: "s-title", text: (f.title && f.title(it)) || t("setNew")}),
         el("span", {class: "s-sub", text: f.sub ? f.sub(it) || "" : ""}),
         el("span", {class: "s-acts", onclick: ev => ev.preventDefault()},  // the buttons do not fold the row
-          f.test ? testBtn(f.test, () => it, res) : null,
+          f.order ? el("button", {class: "icon s-up", text: "↑", title: t("mrUp"), disabled: shownAt()[0] === i ? "" : null, onclick: () => mv(i, -1)}) : null,
+          f.order ? el("button", {class: "icon s-down", text: "↓", title: t("mrDown"), disabled: shownAt().slice(-1)[0] === i ? "" : null, onclick: () => mv(i, 1)}) : null,
+          f.test && !it.builtin ? testBtn(f.test, () => it, res) : null,
           ccHere(() => head, () => t("ccCtxItem", enText("tab_" + STAB), enText(f.label), (f.title && f.title(it)) || "new", ipath)),
-          el("button", {class: "s-x", text: "✕", title: t("setRemove"), onclick: () => { list.splice(i, 1); draw(); }})), res);
+          el("button", {class: "s-x", text: "✕", title: t("setRemove"), onclick: () => { if (f.remove) f.remove(list, i); else list.splice(i, 1); draw(); }})), res);
       const d = el("details", {class: "sitem", ...(OPEN_ITEMS.has(it) ? {open: ""} : {})}, head, ...fieldsEl((f.itemFor && f.itemFor(it)) || f.item, it));
       d.addEventListener("toggle", () => d.open ? OPEN_ITEMS.add(it) : OPEN_ITEMS.delete(it));
       d.addEventListener("input", () => { const ti = head.querySelector(".s-title"); ti.textContent = (f.title && f.title(it)) || t("setNew");
         if (f.sub) head.querySelector(".s-sub").textContent = f.sub(it) || ""; });
       return d;
-    }), el("div", {class: "s-addrow"}, el("button", {class: "s-add", text: t(f.addLabel || "setAdd"), onclick: () => { const it = clone(f.blank || {}); OPEN_ITEMS.add(it); list.push(it); draw(); }}),
+    }).filter(Boolean), el("div", {class: "s-addrow"}, el("button", {class: "s-add", text: t(f.addLabel || "setAdd"), onclick: () => { const it = clone(f.blank || {}); OPEN_ITEMS.add(it); list.push(it); draw(); }}),
       f.ready ? el("button", {class: "s-add", text: t("rdOpen"), title: t("rdTip"), onclick: () => readyPanel(list, draw)}) : null),
       READY.get(list) || "");
     draw();
@@ -805,7 +814,8 @@ function fieldEl(f, obj) {
       x.value = r.news || ""; x.oninput = () => { if (x.value) r.news = x.value; else delete r.news; }; return ["lrNews", x, "news"]; };
     // a preset's own pills are codes, named in the board's language (a name typed here is a pill of that name)
     const own = {jira: ["fyi"], github: ["assigned", "mine", "involved"]}[obj.preset] || [];
-    const actions = ["waits", ...own, "hide"];
+    const bi = !!obj.builtin;  // RAD-21: a built-in list's rules put rows into pills or hide them; never on the strip
+    const actions = bi ? ["hide"] : ["waits", ...own, "hide"];
     // the preview: the items of the list's last poll, placed by these rules as they are edited; what moves is marked
     const pv = el("div", {class: "lpv"}), shut = new Set(), opened = new Set(), full = new Set();
     const title = () => (obj.title || "").trim();
@@ -865,21 +875,24 @@ function fieldEl(f, obj) {
       box.counts(i => per[i] ? String(per[i]) : "");
     };
     let timer = null, seq = 0;
-    const ask = () => { clearTimeout(timer); timer = setTimeout(async () => {
+    const ask = () => { if (bi) return; clearTimeout(timer); timer = setTimeout(async () => {
       const n = ++seq;
       try { const r = await api("/api/lists/placement", {list: {title: title(), match: obj.match || {}}, rules: list, draft: true}); if (n === seq) paint(r); } catch (_) {}
     }, 350); };
     const box = ruleListEditor({list, attach: () => setP(obj, f.key, list), field: "to", free: true, changed: ask,
       focus: i => aim(i == null ? null : {rule: i}), sticky: i => { sticky = i; },
       names: () => [...new Set(list.map(r => r.to).filter(x => x && !actions.includes(x)))],
-      scope: {key: "verdict", label: "lrVerdict", options: () => ["", "waits", "fyi", "assigned", "mine", "involved"],
+      scope: bi ? {key: "state", label: "lsAction", options: () => ["", "answer", "review", "mypr", "message", "meeting", "build"],
+        name: k => k ? t("rsAct_" + k) : t("lrVerdict_any")}
+        : {key: "verdict", label: "lrVerdict", options: () => ["", "waits", "fyi", "assigned", "mine", "involved"],
         name: k => t("lrVerdict_" + (k || "any"))},
-      conds: [["who", "arWho"], ["key", "arKey"], ["state", "arState"], ["where", "arWhere"], ["text", "arText", true]],
-      actions, actionKey: "lrTo_", dflt: "waits",
-      extra: r => [news(r), age(r, "older_than", "arOlder"), age(r, "newer_than", "arNewer")],
+      conds: bi ? [["who", "arWho"], ["key", "arKey"], ["where", "arWhere"], ["text", "arText", true]]
+        : [["who", "arWho"], ["key", "arKey"], ["state", "arState"], ["where", "arWhere"], ["text", "arText", true]],
+      actions, actionKey: "lrTo_", dflt: bi ? "hide" : "waits",
+      extra: r => [bi ? null : news(r), age(r, "older_than", "arOlder"), age(r, "newer_than", "arNewer")].filter(Boolean),
       sumExtra: r => [r.news ? t("lrNews_" + r.news) : "", r.older_than != null ? t("arOlderSum", r.older_than) : "", r.newer_than != null ? t("arNewerSum", r.newer_than) : ""].filter(Boolean),
-      hint: () => t("h_lrRules"), fresh: () => ({to: "waits"}), allKey: "lrAll"});
-    wrap.classList.add("grow"); wrap.append(box, pv);
+      hint: () => t("h_lrRules"), fresh: () => ({to: bi ? "hide" : "waits"}), allKey: "lrAll"});
+    wrap.classList.add("grow"); wrap.append(box, ...(bi ? [] : [pv]));
     setTimeout(() => { const it = wrap.closest("details.sitem");  // the list folded: the board is itself again; unfolded: the draft
       if (it) it.addEventListener("toggle", () => { if (!it.open && PREVIEW && PREVIEW.title === title()) pvOff(); else if (it.open) ask(); }); });
     if (f.hint) wrap.insertBefore(el("div", {class: "shint", text: lbl(f.hint)}), box);
@@ -1088,9 +1101,14 @@ async function readyPanel(list, draw) {
     c.onchange = () => { c.checked ? picked.add(it) : picked.delete(it); count(); };
     return el("label", {class: "rd-item"}, c, el("b", {text: p.title}),
       el("span", {class: "meta rd-detail", text: Object.keys(p.match).map(k => READY_SRC[k] || k).join(" · ")})); });
+  for (const x of list.filter(x => x.builtin && x.removed)) {  // RAD-21: a removed built-in list comes back from here
+    const c = el("input", {type: "checkbox"}), it = {back: x};
+    c.onchange = () => { c.checked ? picked.add(it) : picked.delete(it); count(); };
+    pre.push(el("label", {class: "rd-item"}, c, el("b", {text: x.title || tailName(x.builtin)}), el("span", {class: "meta rd-detail", text: t("lsBuiltin")})));
+  }
   if (pre.length) body.unshift(el("div", {class: "rd-grp"}, el("div", {class: "rd-src", text: t("rdBoard")}), ...pre));
   addBtn.onclick = () => {
-    for (const it of picked) list.push(it.preset ? clone(it.preset) : {title: it.name, match: clone(it.match), news: {new: true, comments: true, status: true}});
+    for (const it of picked) if (it.back) delete it.back.removed; else list.push(it.preset ? clone(it.preset) : {title: it.name, match: clone(it.match), news: {new: true, comments: true, status: true}});
     READY.delete(list); draw();
   };
   panel.replaceChildren(

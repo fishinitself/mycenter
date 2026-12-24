@@ -197,7 +197,7 @@ def validate(cfg):
     rs = a.get("rules") if isinstance(a, dict) else None
     if not isinstance(rs, list):
         return [{"path": "attention.rules", "problem": "a list of rules"}]
-    titles = {(x.get("title") or "").strip() for x in confgate.convert(cfg).get("lists") or [] if isinstance(x, dict)} - {""}
+    titles = {(x.get("title") or "").strip() for x in confgate.convert(cfg).get("lists") or [] if isinstance(x, dict) and not x.get("builtin")} - {""}
     for i, r in enumerate(rs):
         p = f"attention.rules[{i}]"
         if not isinstance(r, dict):

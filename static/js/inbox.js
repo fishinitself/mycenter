@@ -845,9 +845,36 @@ function rsListRow(it) {
   if (o.sub) r.append(el("div", {class: "rs-l2", text: o.sub}));
   return [o, r];
 }
+// RAD-21: a built-in list's own name, in the board's language
+const TAIL_NAMES = {work: "rsWorkTail", people: "rsPeopleTail", build: "rsBuildTail", others: "rsOthersTail", later: "rsLaterTail", long: "rsLong", dropped: "rsDropped", seen: "rsSeenTail"};
+const tailName = k => t(TAIL_NAMES[k] || k);
+// RAD-21: under the strip, the built-in lists and the user's, in the order of Settings (an old state without it: tails first)
+const rsLayout = () => (LAST && LAST.radar && LAST.radar.layout && LAST.radar.layout.length) ? LAST.radar.layout : null;
+const rsHasTail = k => { const l = rsLayout(); return !l || l.some(x => x.builtin === k); };
+function rsUnder(tails, lists, how, q) {
+  const by = Object.fromEntries(tails.map(x => [x[0], x])), pills = (LAST && LAST.radar && LAST.radar.tail_pills) || {};
+  const tail = (k, title) => { const x = by[k]; return x && rsBuiltin(k, title || x[1], x[2], q && x[2].some(o => how(o) > 1), pills[k]); };
+  const listEl = title => lists.find(e => e.dataset.mk === "tail:list:" + title);
+  const l = rsLayout();
+  if (!l) return [...tails.map(([k]) => tail(k)), ...lists];
+  const out = l.map(x => x.builtin ? tail(x.builtin, x.title) : listEl(x.list));
+  return [...out, ...lists.filter(e => !out.includes(e))];
+}
+// RAD-21 (#477): a tail is a built-in list: its name (the user's, or the board's), its rows in the pills its rules say
+function rsBuiltin(k, label, xs, found, pills) {
+  const to = o => (pills || {})[o.did] || "";
+  const rows = xs.filter(o => to(o) !== "hide");
+  if (!rows.length) return null;
+  const names = [...new Set(rows.map(to))].sort((a, b) => (a !== "") - (b !== ""));  // its own pill first
+  const opt = names.length > 1 || names[0] ? {rows: () => names.flatMap(p => {
+    const ps = rows.filter(o => to(o) === p).sort((a, b) => (b.at || 0) - (a.at || 0));
+    return [el("div", {class: "rs-pill", "data-pill": p}, el("span", {text: p || label}), el("span", {class: "n", text: ps.length})), ...ps.map(o => rsRow(o))];
+  })} : undefined;
+  return rsTail(k, label, rows, found, opt);
+}
 function rsLists(hit, how, q) {
   const L = FEEDS.lists && FEEDS.lists.enabled ? (PREVIEW ? pvLists() : FEEDS.lists) : null;
-  const out = []; out.n = 0;
+  const out = []; out.n = 0; out.byTitle = {};
   if (!L) return out;
   const order = (a, b) => (a.quiet - b.quiet) || (b.at - a.at);  // news first, then by time
   const shown = it => it.group && !(it.attn && it.attn.action === "hide");  // a rule for all lists hides it: hidden here too
@@ -857,6 +884,7 @@ function rsLists(hit, how, q) {
     const all = rows.flatMap(([, xs]) => xs.map(([o]) => o)), own = L.labels[g] || g;
     const pillName = p => (L.labels[p] || p).replace(own + ": ", "");
     out.n += all.length;
+    out.byTitle[own] = true;
     return rsTail("list:" + own, own, all, q && all.some(o => how(o) > 1), {tip: t("rsListTip"),
       rows: () => rows.flatMap(([p, xs]) => [p === g && rows.length === 1 ? null
         : el("div", {class: "rs-pill", "data-pill": p}, el("span", {text: p === g ? own : pillName(p)}), el("span", {class: "n", text: xs.length})), ...xs.map(([, r]) => r)]).filter(Boolean)});
@@ -891,7 +919,7 @@ function renderInbox() {
   setPanelCount("radar", needs.length);
   $("nNeeds").textContent = !needs.length && (inactive || unread || failed || loadingRows) ? "" : needs.length;
   // #87: what waits long is not in the count, but beside it: "+N", a click opens that tail
-  if (olds.length && !inactive) $("nNeeds").append(el("button", {class: "n-long", text: "+" + olds.length, title: t("rsLongN", olds.length), onclick: ev => { ev.stopPropagation(); openLong(); }}));
+  if (olds.length && !inactive && rsHasTail("long")) $("nNeeds").append(el("button", {class: "n-long", text: "+" + olds.length, title: t("rsLongN", olds.length), onclick: ev => { ev.stopPropagation(); openLong(); }}));
   paintViewBtns();
   // RAD-7: done and seen stay on the strip, faded, until they pass its end
   const shown = new Set(needs.map(o => o.did));
@@ -913,7 +941,7 @@ function renderInbox() {
   // RAD-12: nothing new, but something still waits past the strip's end: say so, and open that tail in one click
   const longLine = !needs.length && olds.length && !inactive ? el("div", {class: "empty rs-nonew"},
     el("span", {text: t("rsNoNew")}),
-    el("button", {class: "link", text: t("rsLongN", olds.length), onclick: openLong})) : null;
+    rsHasTail("long") ? el("button", {class: "link", text: t("rsLongN", olds.length), onclick: openLong}) : null) : null;
   const emptyLabel = strip.length ? "rsAllHidden" : failed || CFGPROB.length ? "rsSourceError"
     : unread || loadingRows ? "rsChecking" : q ? "nothingFound" : "ibClear";
   const content = visible.length ? [...(q ? visible.filter(o => how(o) > 1).map(rsRow) : []), ...rsStrip(q ? visible.filter(o => how(o) < 2) : visible, now)]
@@ -928,10 +956,10 @@ function renderInbox() {
   // build, tests, a deploy, it waits apart, so "in work" never stands for "waits for someone"
   const inWork = radarList("work").map(o => ({...o, inWork: true, waitOn: rsWaitOn(o)})).filter(hit);
   const work = inWork.filter(o => !o.waitOn), people = inWork.filter(o => o.waitOn === "person"), builds = inWork.filter(o => o.waitOn === "build");
-  const tails = [["work", t("rsWorkTail"), work], ["people", t("rsPeopleTail"), people], ["build", t("rsBuildTail"), builds], ["others", t("rsOthersTail"), others], ["later", t("rsLaterTail"), later], ["long", t("rsLong"), olds], ["dropped", t("rsDropped"), dropped], ["seen", t("rsSeenTail"), seen]].filter(([, , xs]) => xs.length);
-  const lists = rsLists(hit, how, q);  // RAD-20: the lists, after the tails; the search counts their hits too
+  const tails = [["work", t("rsWorkTail"), work], ["people", t("rsPeopleTail"), people], ["build", t("rsBuildTail"), builds], ["others", t("rsOthersTail"), others], ["later", t("rsLaterTail"), later], ["long", t("rsLong"), olds], ["dropped", t("rsDropped"), dropped], ["seen", t("rsSeenTail"), seen]].filter(([k, , xs]) => xs.length && rsHasTail(k));  // RAD-21: a removed built-in is not drawn
+  const lists = rsLists(hit, how, q);  // RAD-20: the lists; the search counts their hits too
   SEARCH.inbox = needs.length + (q ? tails.reduce((n, [, , xs]) => n + xs.length, 0) + lists.n : 0);
-  $("rsTails").replaceChildren(...tails.map(([k, l, xs]) => rsTail(k, l, xs, q && xs.some(o => how(o) > 1))), ...lists);
+  $("rsTails").replaceChildren(...rsUnder(tails, lists, how, q).filter(Boolean));
   const errs = [CFGPROB.length && t("cfgProblems", CFGPROB.map(p => (p.path ? p.path + ": " : "") + p.problem).join("; ")),
     PRS && PRS.errors.length && PRS.errors.join("; "), MAIL && MAIL.errors.length && MAIL.errors.join("; "),
     CAL && CAL.errors && CAL.errors.length && CAL.errors.join("; "),

@@ -1745,7 +1745,7 @@ RAD-11f. The look comes from the theme's tokens alone: no source and no kind of 
 RAD-12. Under the strip, its tails, each shown when it holds something: "Others review" (a review someone else is on,
         or asked of a team: who does what, "Pavel asked for changes"), "Waiting long" (still waits, past the strip's
         end), "Not an action" (the model check dropped it), "Later" (put off), "Seen" (marked seen, when it is not on the
-        strip). After the tails come the lists (RAD-20). A review in "Others review" goes up to the strip when it becomes mine:
+        strip). The tails are built-in lists (RAD-21), among the user's lists (RAD-20). A review in "Others review" goes up to the strip when it becomes mine:
         I am asked again myself, or a conversation asks me. With nothing new on the strip but something waiting long,
         the Radar does not say that nothing waits: it says "No new actions" and how many wait long, which opens that tail.
         Every tail looks the same: its name, its count, and an (i) that says how rows come into it (on hover; a click
@@ -1775,6 +1775,19 @@ RAD-20. Under the tails, each of the user's lists (#476), in the order of Settin
         pill first. An item with no news and no rule for it is **quiet**: in its list only, never on the strip, never
         in a session's card, never asked of the model check, whatever a rule for all lists says. What a rule hides
         stays hidden. The search opens a list that holds a hit, as it opens a tail. Open lists are kept in the browser.
+
+RAD-21. The tails are **built-in lists** (#477): "In work", "Waits for people", "Waits for a build", "Others review",
+        "Later", "Waiting long", "Not an action", "Seen". Each is an entry of `lists` with `builtin`: its code (work,
+        people, build, others, later, long, dropped, seen). A board that does not name one has it first, in this order
+        (the Settings window shows them so; saving writes them so). They are drawn where they stand in `lists`, among
+        the user's lists, and filled by the Radar as RAD-12 says, at every refresh, never by a list's poll; one with
+        nothing in it is not drawn. In Settings a built-in has a name (empty: the board's own, in its language), its
+        rules and ✕, and no queries. Its rules put its rows into pills or hide them (`to` a pill or "hide", never
+        "waits"); a rule sees a row's object: where, who, key, title as text, and its action as state. ✕ keeps it as
+        `{"builtin": code, "removed": true}`: it stays away, and the ready-made lists offer it back. With "Waiting
+        long" removed the count has no "+N" and "No new actions" no link to it. Every list, built-in or not, moves up
+        and down in Settings (↑ ↓), and the Radar follows that order. A built-in keeps its place in the browser (its
+        open state) across a rename.
 
 ### First opening
 
