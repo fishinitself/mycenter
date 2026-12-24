@@ -1022,6 +1022,14 @@ CFG-27. The board proposes a setting when it sees a reason, one at a time, as a 
         rest goes to Claude. "Not now" silences one for a week; radar.suggest false switches them off. What it counts is
         kept from the change that brought it: a signal over days shows only after those days.
 
+CFG-30. A list's editor (#478) asks where to look as **chips**: one per connected source (SRC-13), and one for a source no
+        longer connected while the list still has its query, marked so; its query is kept and saved. A list may have
+        several. A chosen source shows its one query field with its example; its refinements (which Jira, a GitHub
+        project and its view and filter, a Linear view or filter) are folded under it. Clicking a chosen chip takes the
+        source away with its query. Under the sources: the rules, with what the list's last read would place (always in
+        sight); what waits for me goes to the Radar, the patterns of a question and what counts as news are under
+        "More". The name and "what to watch" in words (Claude writes the queries) stay first.
+
 CFG-17. An open page follows the board: when the board starts again on another version, the page loads anew within
         seconds, so it never shows the new board with the old page's look; not while a window is open, a search is
         typed or a pane is being moved (then a little later).

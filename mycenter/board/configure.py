@@ -397,7 +397,7 @@ def settings_view():
             "workspace_info": workspace_info(), "sessions_info": sessions_info(), "task_sources": tasks.available(),
             "task_shows": tasks.SHOWS,
             # SRC-13: the sources a list can read, from their registry: the page names no source of its own
-            "list_sources": [{"name": n, "label": x.label, "asks": list(x.asks)} for n, x in lists.REGISTRY.items()],
+            "list_sources": [{"name": n, "label": x.label, "asks": list(x.asks), "connected": bool(x.connected())} for n, x in lists.REGISTRY.items()],
             "attention": {"rules": attention.rules(user), "states": attention.STATES}, "mail_robots": mail.DEFAULT_ROBOTS}
 
 

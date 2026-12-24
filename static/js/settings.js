@@ -83,19 +83,22 @@ const SCHEMA = [
     skip: it => !!(it.builtin && it.removed), remove: (list, i) => { if (list[i].builtin) list[i].removed = true; else list.splice(i, 1); }, order: true,
     blank: {title: "", match: {}, news: {new: true, comments: true, status: true}},
     item: [W("title", "fListTitle", "text", {hint: "h_listTitle"}), W("about", "fListAbout", "querywriter", {hint: "h_listAbout"}),
-      W("match.jira", "fListJira", "textarea", {hint: "h_listJira"}), W("match.jira_instance", "fListJiraInst", "jirasel", {adv: true}),
-      W("match.github", "fListGithub", "text", {hint: "h_listGithub"}),
-      W("match.github_project", "fListGhProject", "text", {hint: "h_listGhProject"}),
-      W("match.github_project_view", "fListGhView", "number", {hint: "h_listGhView", half: true}),
-      W("match.github_project_query", "fListGhQuery", "text", {hint: "h_listGhQuery"}),
-      W("match.slack", "fListSlack", "text", {hint: "h_listSlack"}),
-      W("match.linear", "fListLinear", "text", {hint: "h_listLinear"}), W("match", "", "linearsrc"),
-      W("match.gitlab", "fListGitlab", "text", {hint: "h_listGitlab"}),
-      W("match.bitbucket", "fListBitbucket", "text", {hint: "h_listBitbucket"}),
-      W("waits", "fListWaits", "bool", {hint: "h_listWaits"}),
+      // #478: the connected sources as chips; a chosen one shows its query, its refinements folded by it
+      W("", "fListSources", "lsources", {hint: "h_listSources", item: [
+        W("match.jira", "fListJira", "textarea", {hint: "h_listJira", src: "jira"}), W("match.jira_instance", "fListJiraInst", "jirasel", {src: "jira", more: true}),
+        W("match.github", "fListGithub", "text", {hint: "h_listGithub", src: "github"}),
+        W("match.github_project", "fListGhProject", "text", {hint: "h_listGhProject", src: "github", more: true}),
+        W("match.github_project_view", "fListGhView", "number", {hint: "h_listGhView", half: true, src: "github", more: true}),
+        W("match.github_project_query", "fListGhQuery", "text", {hint: "h_listGhQuery", src: "github", more: true}),
+        W("match.slack", "fListSlack", "text", {hint: "h_listSlack", src: "slack"}),
+        W("match.linear", "fListLinear", "text", {hint: "h_listLinear", src: "linear"}), W("match", "", "linearsrc", {src: "linear", more: true}),
+        W("match.gitlab", "fListGitlab", "text", {hint: "h_listGitlab", src: "gitlab"}),
+        W("match.bitbucket", "fListBitbucket", "text", {hint: "h_listBitbucket", src: "bitbucket"})]}),
+      W("rules", "fListRules", "listrules", {hint: "h_listRules", cc: "ccEasyRules"}),  // with its preview, in sight
+      W("waits", "fListWaits", "bool", {hint: "h_listWaits", adv: true}),
       W("ask_patterns", "fAsk", "list", {hint: "h_ask", adv: true}),
-      W("rules", "fListRules", "listrules", {hint: "h_listRules", cc: "ccEasyRules"}),
-      W("news.new", "fListNew", "bool", {half: true}), W("news.comments", "fListComments", "bool", {half: true}), W("news.status", "fListStatus", "bool", {half: true})]})]},
+      W("news.new", "fListNew", "bool", {half: true, adv: true}), W("news.comments", "fListComments", "bool", {half: true, adv: true}),
+      W("news.status", "fListStatus", "bool", {half: true, adv: true})]})]},
   {tab: "prs", grp: "feat", fields: [W("prs", "fPrsEnabled", "group", {item: [
     W("github.author_query", "fGhAuthor", "text", {hint: "h_ghQuery", adv: true}), W("github.review_query", "fGhReview", "text", {hint: "h_ghQuery", adv: true}),
     W("interval", "fInterval", "number", {adv: true, half: true}), W("bitbucket_user", "fBbUser", "text", {adv: true, half: true}), W("ack_patterns", "fAck", "list", {hint: "h_ack", adv: true}),
@@ -128,6 +131,7 @@ const SGROUPS = [["base", ["general", "appearance", "sources", "sessions", "work
 const hostOf = u => (u || "").replace(/^https?:\/\//, "").replace(/\/.*$/, "");
 // SRC-13: the sources a list can read, as the server's registry gives them ({name, label, asks: the keys that ask it})
 let LSOURCES = [];
+const LS_ON = new WeakMap();  // #478: a list's sources chosen in the settings window before their query is typed
 const listSourcesOf = it => LSOURCES.filter(s => it.match && s.asks.some(k => { const v = it.match[k]; return typeof v === "string" ? v.trim() : v; }));
 let SINFO = {}, TSOURCES = [], TSHOWS = {}, WSINFO = {}, ARULES = [], ASTATES = {}, SVER = null, SORIG = "", CFGCH = null, CFGVER = null, CFGPROB = [], SWORK = {}, SDEF = {}, STAB = "general", MROBOTS = [];
 const clone = o => JSON.parse(JSON.stringify(o ?? null));
@@ -334,6 +338,31 @@ function fieldEl(f, obj) {
     return el("h4", {class: "s-h", text: lbl(f.label)});
   } else if (f.type === "note") {  // a line of text: where something lives now
     return el("div", {class: "sfield"}, el("div", {class: "shint", text: lbl(f.label)}));
+  } else if (f.type === "lsources") {  // #478: the sources a list reads, as chips: the connected ones, and one it still asks
+    obj.match = obj.match || {};
+    const m = obj.match, body = el("div", {class: "ls-body"});
+    const on = LS_ON.get(obj) || LS_ON.set(obj, new Set()).get(obj);  // chosen in this window, its query not typed yet
+    const keysOf = s => [...new Set([...s.asks, ...f.item.filter(x => x.src === s.name && x.key.startsWith("match.")).map(x => x.key.slice(6))])];
+    const filled = v => v != null && (Array.isArray(v) ? v.length > 0 : String(v).trim() !== "");
+    const has = s => keysOf(s).some(k => filled(m[k])), chosen = s => has(s) || on.has(s.name);
+    const draw = () => {
+      const shown = LSOURCES.filter(s => s.connected !== false || has(s));  // a query of a source no longer connected is kept, marked
+      const chips = el("div", {class: "ls-chips"}, ...shown.map(s => el("button", {type: "button", "data-src": s.name, text: s.label,
+        class: "ls-chip" + (chosen(s) ? " on" : "") + (s.connected === false ? " off" : ""), title: s.connected === false ? t("lsNotConnected") : "",
+        onclick: () => { if (chosen(s)) { on.delete(s.name); for (const k of keysOf(s)) delete m[k]; } else on.add(s.name); draw(); }})));
+      const blocks = shown.filter(chosen).map(s => {
+        const own = f.item.filter(x => x.src === s.name), main = own.filter(x => !x.more), more = own.filter(x => x.more);
+        return el("div", {class: "ls-src", "data-src": s.name},
+          s.connected === false ? el("div", {class: "ls-warn", text: s.label + ": " + t("lsNotConnected")}) : null,  // the field names its source
+          el("div", {class: "sform"}, (main.length ? main : [W("match." + s.name, "", "text")]).map(x => fieldEl(x, obj))),  // SRC-13: a source with no fields of its own: its query
+          more.length ? el("details", {class: "adv ls-more"}, el("summary", {text: t("lsRefine")}), el("div", {class: "sform"}, more.map(x => fieldEl(x, obj)))) : null);
+      });
+      body.replaceChildren(chips, ...(blocks.length ? blocks : [el("div", {class: "shint", text: t("lsPick")})]));
+    };
+    draw();
+    wrap.classList.add("grow"); wrap.append(body);
+    if (f.hint) wrap.insertBefore(el("div", {class: "shint", text: lbl(f.hint)}), body);
+    return wrap;
   } else if (f.type === "linearsrc") {  // what a list reads in Linear besides its words: a saved view or a filter (from Claude's choices)
     const m = cur || {}, f2 = m.linear_filter || {};
     if (!m.linear_view && !m.linear_filter) return el("div", {hidden: ""});

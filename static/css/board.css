@@ -1946,3 +1946,12 @@ dialog button:disabled, dialog button:disabled:hover { opacity: .5; cursor: defa
 /* AG-8: in a crowded sessions' title row the agent switch goes first (it is in Settings too) */
 .short-new #bNewAgent { display: none; }  /* #466: narrow, "+" alone; the agent stays in Settings */
 .short-new .newsplit.split #bNew { border-radius: 14px; }
+
+/* #478: a list's sources as chips; a chosen one with its query and its refinements folded */
+.ls-chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 8px; }
+.ls-chip { border: 1px solid var(--line); border-radius: 999px; padding: 3px 12px; background: transparent; color: var(--muted); cursor: pointer; }
+.ls-chip.on { border-color: var(--accent, #7c6cf0); color: var(--fg, inherit); background: color-mix(in srgb, var(--accent, #7c6cf0) 14%, transparent); }
+.ls-chip.off { border-style: dashed; }
+.ls-src { border-left: 2px solid var(--line); padding: 2px 0 6px 10px; margin: 6px 0; }
+.ls-src-h { display: flex; gap: 8px; align-items: baseline; font-size: 12px; }
+.ls-warn { color: var(--me, #d9534f); font-size: 11px; }
