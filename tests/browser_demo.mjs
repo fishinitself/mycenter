@@ -201,6 +201,26 @@ try {
     await sleep(1000);
   }
   if (onScreen !== "true|waiting for me,waiting for others|true") errors.push("lists under the Radar (RAD-20): " + onScreen);
+  // RAD-20: within a pill, what has news comes before what is quiet (the newest item made quiet goes last); a rule for
+  // all lists that hides an item hides it in its list too; the search counts a list's hits
+  const listOrder = await ev(`(() => { const L = FEEDS.lists, by = {};
+    for (const it of L.items) (by[it.group] = by[it.group] || []).push(it);
+    const g = Object.keys(by).find(k => by[k].length > 1), xs = by[g].sort((a, b) => Date.parse(b.when) - Date.parse(a.when));
+    const top = g.split(":")[0]; RS_TAILS.add("list:" + L.labels[top]);
+    const keys = () => [...document.querySelectorAll('.rs-tail[data-mk="tail:list:' + L.labels[top] + '"] .rs-row')].map(r => [r.dataset.mk, r.classList.contains("rs-quiet")]);
+    const did = it => "f:lists:" + it.id;
+    xs[0].quiet = true; renderInbox();
+    const rows = keys().filter(([k]) => xs.some(it => did(it) === k)), last = rows[rows.length - 1];
+    const order = last[0] === did(xs[0]) && last[1];
+    xs[0].quiet = false;
+    xs[1].attn = {action: "hide"}; renderInbox(); const hidden = !keys().some(([k]) => k === did(xs[1])); xs[1].attn = null;
+    // the search: an item no one but its list holds (nothing found with the lists off) is counted with them on
+    const count = (it, on) => { L.enabled = on; $("q").value = it.key; renderInbox(); return SEARCH.inbox; };
+    const only = L.items.filter(it => !it.urgent).find(it => count(it, false) === 0);
+    const n = only ? count(only, true) : -1;
+    L.enabled = true; $("q").value = ""; renderInbox();
+    return [order, hidden, n > 0].join("|"); })()`, "list order");
+  if (listOrder !== "true|true|true") errors.push("lists: news first, hidden, searched (RAD-20): " + listOrder);
   // CX-1: Codex turned off in Settings: its cards go
   await ev(`(async () => { await openSettings("sessions"); setP(SWORK, "codex.on", false); await saveSettings(); if ($("dSettings").open) await saveSettings(); })()`, "codex off");
   let off = "x";

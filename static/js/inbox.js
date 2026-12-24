@@ -839,6 +839,7 @@ function rsTail(k, label, items, found, opt) {  // found: the search names one o
 function rsListRow(it) {
   const o = {...ibFeed("lists", it), at: Date.parse(it.when) / 1000 || 0, quiet: !!it.quiet,
     action: it.pr ? (it.pr.role === "reviewer" ? "review" : "mypr") : undefined};
+  if (isDismissed(o)) o.faded = "seen";  // marked seen (✕): still found, faded
   const r = rsRow(o);
   if (o.quiet) r.classList.add("rs-quiet");
   if (o.sub) r.append(el("div", {class: "rs-l2", text: o.sub}));
@@ -846,17 +847,21 @@ function rsListRow(it) {
 }
 function rsLists(hit, how, q) {
   const L = FEEDS.lists && FEEDS.lists.enabled ? (PREVIEW ? pvLists() : FEEDS.lists) : null;
-  if (!L) return [];
+  const out = []; out.n = 0;
+  if (!L) return out;
   const order = (a, b) => (a.quiet - b.quiet) || (b.at - a.at);  // news first, then by time
-  return L.groups.filter(g => !g.includes(":")).map(g => {
+  const shown = it => it.group && !(it.attn && it.attn.action === "hide");  // a rule for all lists hides it: hidden here too
+  out.push(...L.groups.filter(g => !g.includes(":")).map(g => {
     const pills = [g, ...L.groups.filter(x => x.startsWith(g + ":"))];
-    const rows = pills.map(p => [p, L.items.filter(it => it.group === p).map(rsListRow).filter(([o]) => hit(o)).sort(([a], [b]) => order(a, b))]).filter(([, xs]) => xs.length);
+    const rows = pills.map(p => [p, L.items.filter(it => it.group === p && shown(it)).map(rsListRow).filter(([o]) => hit(o)).sort(([a], [b]) => order(a, b))]).filter(([, xs]) => xs.length);
     const all = rows.flatMap(([, xs]) => xs.map(([o]) => o)), own = L.labels[g] || g;
     const pillName = p => (L.labels[p] || p).replace(own + ": ", "");
+    out.n += all.length;
     return rsTail("list:" + own, own, all, q && all.some(o => how(o) > 1), {tip: t("rsListTip"),
       rows: () => rows.flatMap(([p, xs]) => [p === g && rows.length === 1 ? null
         : el("div", {class: "rs-pill", "data-pill": p}, el("span", {text: p === g ? own : pillName(p)}), el("span", {class: "n", text: xs.length})), ...xs.map(([, r]) => r)]).filter(Boolean)});
-  });
+  }));
+  return out;
 }
 function radarSetup(showHelp) {
   return el("div", {class: "onb"},
@@ -924,8 +929,9 @@ function renderInbox() {
   const inWork = radarList("work").map(o => ({...o, inWork: true, waitOn: rsWaitOn(o)})).filter(hit);
   const work = inWork.filter(o => !o.waitOn), people = inWork.filter(o => o.waitOn === "person"), builds = inWork.filter(o => o.waitOn === "build");
   const tails = [["work", t("rsWorkTail"), work], ["people", t("rsPeopleTail"), people], ["build", t("rsBuildTail"), builds], ["others", t("rsOthersTail"), others], ["later", t("rsLaterTail"), later], ["long", t("rsLong"), olds], ["dropped", t("rsDropped"), dropped], ["seen", t("rsSeenTail"), seen]].filter(([, , xs]) => xs.length);
-  SEARCH.inbox = needs.length + (q ? tails.reduce((n, [, , xs]) => n + xs.length, 0) : 0);
-  $("rsTails").replaceChildren(...tails.map(([k, l, xs]) => rsTail(k, l, xs, q && xs.some(o => how(o) > 1))), ...rsLists(hit, how, q));
+  const lists = rsLists(hit, how, q);  // RAD-20: the lists, after the tails; the search counts their hits too
+  SEARCH.inbox = needs.length + (q ? tails.reduce((n, [, , xs]) => n + xs.length, 0) + lists.n : 0);
+  $("rsTails").replaceChildren(...tails.map(([k, l, xs]) => rsTail(k, l, xs, q && xs.some(o => how(o) > 1))), ...lists);
   const errs = [CFGPROB.length && t("cfgProblems", CFGPROB.map(p => (p.path ? p.path + ": " : "") + p.problem).join("; ")),
     PRS && PRS.errors.length && PRS.errors.join("; "), MAIL && MAIL.errors.length && MAIL.errors.join("; "),
     CAL && CAL.errors && CAL.errors.length && CAL.errors.join("; "),
