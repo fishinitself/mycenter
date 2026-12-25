@@ -452,6 +452,14 @@ for (const lang of langs) {
   }
   if (bad.length) fail("replaceChildren gets a child that may be null (it shows as \"null\"): spread an array instead (#264):\n  " + bad.join("\n  "));
 }
+// RAD-1: each group of the Radar is named by the action it waits for: a verb, in every language
+{
+  const ib = fs.readFileSync(path.join(STATIC, "js", "inbox.js"), "utf8");
+  const acts = (ib.match(/const RS_ACTIONS = (\[[^\]]*\])/) || [])[1];
+  const of = lang => ["answer", "review", "mypr", "message", "meeting", "build", "build_decide"].map(a => I18N[lang]["rsAct_" + a]).join("|");
+  if (acts !== '["answer", "review", "mypr", "message", "meeting", "build"]' || of("ru") !== "Ответить|Проверить|Доделать|Прочитать|Встретиться|Починить|Решить"
+      || of("en") !== "Answer|Review|Finish|Read|Attend|Fix|Decide") fail("RAD-1: the Radar's groups are not named by their verbs: " + of("ru") + " / " + of("en"));
+}
 // PANE-7 (#483): two views, the Board and the Map; a view an older board kept in this browser (the list, the cards in
 // any size, fill the screen) opens as the Board
 {
