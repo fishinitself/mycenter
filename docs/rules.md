@@ -1503,10 +1503,14 @@ CARD-26. The map takes the screen below its top (at least 360 px), the focus fit
          page as anywhere else. The user can zoom the map (a pinch, Ctrl or ⌘ with the wheel, the keys + and −, the
          buttons in its corner) and move it (drag its free space); a button fits the whole tree. The zoom and the place
          hold when the focus changes, so the tree stays where the eye left it (#515): only the objects beside it change;
+         when the new focus does not fit, the map zooms out just enough, the tree's top left corner staying where it
+         was (and moves left or up only when the far side still does not fit) (#516);
          the fit button fits again. "← Back" among the map's controls (and the key ←) goes to the focus before, with the
          zoom and place it had. The map is never zoomed or moved by itself, and CARD-20 does not scroll inside it.
 CARD-27. The pointer over a node lights it, its lines and the nodes they lead to, and dims the rest; over a line, it
-         lights the line and its two ends and tells what they are and how they are linked; nothing moves. With a session
+         lights the line and its two ends and tells what they are and how they are linked, and why (#516): linked by
+         hand, its work names it, its branch, its branch's pull request, a pull request it made, or only named in its
+         words; nothing moves. With a session
          in focus, a line from its object to another leaf shows only while one of its ends is lit, so the lines do not
          cross the tree (#515); the other leaf is lit and names what it shares with the focus ("↔ ABC-1 +2", all of them
          in its tip).
@@ -1522,7 +1526,13 @@ CARD-28. **The tree** (#500). The map is a mind map of the live sessions: on the
          request yet (with the state of their builds) stand in a column to the right of the leaves, level with it, its
          own ones and those that lead to the same other session together; a line goes from each to every leaf it is
          linked to, and those leaves are lit, so what the current work touches is seen at once. A task or pull request
-         in focus stands there alone, level with its sessions' leaves. Past four, the tasks and pull requests only the
+         in focus stands there alone, level with its sessions' leaves, and says how many sessions it has ("Sessions: 2");
+         in a column right of it stand what it is made of, from the sessions' trees (a task's branches, a branch with
+         pull requests as its pull requests, and their builds with their state in words: running, failed, passed; the
+         board's pull requests whose title or branch names the task; a
+         pull request's or a branch's builds), each with a plain line to it, and the Radar's messages that name a task
+         in focus (a mail, a Teams chat, a meeting: the keys their words name; at most six), each with a dotted line
+         (#516). A click on a part puts its pull request or branch in focus; a build or a message opens. Past four, the tasks and pull requests only the
          focus mentions (no other session has them, and it does not work on them) show three and "N more · mentions",
          which a click opens for that focus (#515). In a pane narrower than 860 px the focus's objects stand under its
          leaf, indented, and the leaves below it make room. The keys ↑ and ↓ put the leaf above or below in focus, → the
