@@ -672,6 +672,8 @@ TEAMS-12. A session replies in Teams through the board (#435), as it answers a J
          that match get a refusal and no dialog. The tool is not one the plugin allows by itself: Claude Code asks
          first. A cancelled or timed-out dialog tells the session not to try again unless the user asks. The session
          learns the item's id from Ask's task and from "what waits for me" (MCP-7). A new chat is TEAMS-13's.
+         Ask's task carries what waits whole (#511): the others' words since my last, oldest first, up to 4000
+         characters (the newest kept), not the row's line cut at 300; the task stays one line.
 TEAMS-13. A message to a person, with or without a chat between us (#509), with New chats (`new_chats`) on for that
          sign-in, off by default: the sign-in then also asks for Chat.Create and User.ReadBasic.All (and TEAMS-6's send
          permissions), so the user signs in again. On the Radar, Write in Teams… (only while a sign-in has it on) finds
