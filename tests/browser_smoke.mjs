@@ -763,6 +763,42 @@ try {
     return JSON.stringify(out); })()`, "the map as a navigator");
   if (nav !== JSON.stringify(["true/4", "true/0/↔ NAV-1", true, "o:NAV-1", true, true, "s:b", "o:NAV-1/true", "s:b", "o:NAV-1", "7/true", "o:NAV-1", true]))
     errors.push("the map as a navigator (CARD-22, CARD-26, CARD-27, CARD-28, #515): " + nav);
+  // #516: CARD-28 a task in focus says how many sessions it has, its PRs, branches and builds (state in words) and the
+  // messages that name it stand right of it; a click on a part puts its PR in focus; CARD-27 a line's tip says why
+  const objFocus = await ev(`(async () => {
+    const chain = (ref, state, status) => ({kind: "chain", ref, role: "own", tc: {state, status, title: "Build " + ref, chain_url: "https://ci/" + ref}, children: []});
+    const pr = ref => ({kind: "pr", ref, role: "own", label: "repo#7", children: []});
+    const s = (id, roots, mention) => ({entry: {id, title: "S " + id, color: "blue"}, tty: "t" + id, lane: "done", label: {text: "x"}, tree: {roots, groups: {owned: [], mention: mention || [], hidden: []}}});
+    const ss = [s("a", [{kind: "task", ref: "OBJ-1", role: "own", key: "OBJ-1", children: [{kind: "branch", ref: "b1", repo: "r", role: "own", children: [pr("https://git/r/pull/7"), chain("c1", "finished", "FAILURE")]}]}]),
+      s("b", [], [{kind: "task", ref: "OBJ-1", role: "mention", key: "OBJ-1", children: []}])];
+    const front = FRONT, r0 = refresh, feeds0 = FEEDS.teams, out = [];
+    const box = document.createElement("div"); box.style.width = "1300px"; document.body.append(box);
+    const draw = () => { const r = mapView(ss); if (r.parentNode !== box) box.append(r); mapApply(); };
+    try {
+      refresh = () => Promise.resolve(); FRONT = {}; MAPF.follow = false; MAP_FOLD = new Set();
+      FEEDS.teams = {enabled: true, items: [{id: "m1", where: "Release room", title: "is OBJ-1 ready?", keys: ["OBJ-1"], url: "https://teams/x"}], errors: [], groups: []};
+      MAP_SIZE.set("g:me", {w: 172, h: 50}); MAPF.key = "o:OBJ-1"; draw();
+      out.push(!MAP_SIZE.has("g:me"));  // CARD-28 (#514): none waits, the waiting branch's room goes
+      const ks = [...MAPV.nodes.keys()].filter(k => /^[pbq]:/.test(k)).sort().join(" ");
+      out.push(ks, (box.querySelector('[data-k="o:OBJ-1"] .mo-ns') || {}).textContent === t("mapNSessions", 2));
+      out.push(box.querySelector('[data-k="b:c1"]').textContent.includes(t("mapBuildFail")), box.querySelector('[data-k="q:teams:m1"]').textContent.includes("Release room"));
+      const P = MAP.pos; out.push(P["b:c1"].x > P["o:OBJ-1"].x && P["q:teams:m1"].x === P["b:c1"].x);
+      const tips = [...box.querySelectorAll(".ml-hit title")].map(x => x.textContent);
+      out.push(tips.some(x => x.endsWith(" · " + t("mapWhy_itsWork"))) && tips.some(x => x.endsWith(" · " + t("mapWhy_named"))) && tips.includes(t("mapMsgTip")));
+      out.push(box.querySelectorAll(".ml.part").length);
+      mapSetView({k: 1, x: 700, y: 0});  // CARD-26 (#516): a kept view where the next focus would not fit
+      box.querySelector('[data-k="p:https://git/r/pull/7"]').click(); draw(); out.push(MAPF.key);
+      await new Promise(r => setTimeout(r, 450));  // the glide
+      const vp = box.querySelector(".map").getBoundingClientRect();
+      out.push([...box.querySelectorAll(".mn")].every(n => { const r = n.getBoundingClientRect(); return r.left >= vp.left - 1 && r.right <= vp.right + 1; }));
+    } catch (e) { out.push("ERR " + e.message); } finally {
+      refresh = r0; FRONT = front; FEEDS.teams = feeds0; MAPF.follow = true;
+      box.remove(); MAPV.root = null; MAPV.nodes.clear(); MAPV.shown = {}; MAP.pos = null;
+      Object.assign(MAPF, {key: null, hist: [], tty: undefined, view: null, shown: null, restore: undefined}); MAPF.views.clear();
+    }
+    return JSON.stringify(out); })()`, "an object in focus");
+  if (objFocus !== JSON.stringify([true, "b:c1 p:https://git/r/pull/7 q:teams:m1", true, true, true, true, true, 2, "o:https://git/r/pull/7", true]))
+    errors.push("an object in focus (CARD-27, CARD-28, #516): " + objFocus);
   await ev(`(() => { MAP_FOLD = window.__fold0; })()`, "map fold back");
   // CARD-16: one button folds every open card (a fold inside a card stays as it was); it shows while a card is open
   const folded = await ev(`(() => {

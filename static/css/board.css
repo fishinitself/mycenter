@@ -1257,6 +1257,9 @@ main [data-panel][hidden] { display: none !important; }
   color: var(--busy); padding: 1px 6px; border-radius: 9px; background: color-mix(in srgb, var(--busy) 12%, transparent); }
 .ms:focus-visible > .mn-go { display: inline; }
 .mo { cursor: pointer; }
+/* CARD-28 (#516): an object in focus: its parts (plain solid lines), "N sessions" on it */
+.map-lines .ml.part { stroke: var(--muted); stroke-width: 1.6; opacity: .9; }
+.mo-ns { margin: 0 6px 0 2px; vertical-align: 1px; }
 /* CARD-28 (#515): "More N · mentions" opens what the focus alone mentions */
 .mx { padding: 0 10px; border: 1px dashed var(--line); border-radius: 7px; color: var(--muted); cursor: pointer; }
 .mx .mn-name { font-weight: 500; font-size: 12px; }

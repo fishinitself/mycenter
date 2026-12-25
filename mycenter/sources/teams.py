@@ -18,7 +18,7 @@ A feed in the common item format (see feed.py).
 import calendar, html, os, re, threading, time, urllib.error, urllib.parse
 
 from ..settings import config as cfgmod
-from ..services import connections
+from ..services import connections, issuekeys
 from ..rules import turn
 from . import feed, questions
 
@@ -95,6 +95,15 @@ def unanswered(conv):
     return text if len(text) <= ASK_MAX else "…" + text[-(ASK_MAX - 1):]
 
 
+def keys(conv):
+    """The issue keys the conversation names (#516), newest words first, at most six: the map puts the chat beside the
+    task it names, as a mail that names it."""
+    rx, out = issuekeys.key_re(), []
+    for w in reversed(conv["messages"]):
+        out += rx.findall(w["shown"] or "")
+    return list(dict.fromkeys(out))[:6]
+
+
 def conversation(msgs, me):
     """A chat's messages, oldest first, as a conversation for turn.waits: system events and deleted messages are not
     words; an app's message (a bot, CONV-3) is a bot's; whom a word mentions comes from its mentions, by user id."""
@@ -160,7 +169,7 @@ def poll_instance(conf, ii, ask, now):
         where = _where(c, word["raw"])
         items.append({"id": c["id"], "kind": "teams", "src": "teams", "inst": ii, "key": where, "where": where, "to": {"chat": c["id"]},
                       "title": text[:160] or "(no text)", "url": c.get("webUrl") or "", "app_url": app_url(c.get("webUrl") or ""), "who": word["who"],
-                      "when": word["when"], "group": g, "urgent": g == "me", "sub": f"{word['who']}: {text[:300]}", "text": unanswered(conv),
+                      "when": word["when"], "group": g, "urgent": g == "me", "sub": f"{word['who']}: {text[:300]}", "text": unanswered(conv), "keys": keys(conv),
                       "sig": word["raw"].get("id") or word["when"],
                       "why": {"kind": "chat", "chat_type": c.get("chatType"), "asks_pattern": hit}})
     return items + channel_items(conf, ii, me, ask, since)
@@ -219,7 +228,7 @@ def channel_items(conf, ii, me, ask, since):
                               "where": where, "title": word["shown"][:160] or "(no text)",
                               "url": word["raw"].get("webUrl") or root.get("webUrl") or "",
                               "app_url": app_url(word["raw"].get("webUrl") or root.get("webUrl") or ""), "who": word["who"],
-                              "when": word["when"], "group": g, "urgent": g == "me", "sub": f"{word['who']}: {word['shown'][:300]}", "text": unanswered(conv),
+                              "when": word["when"], "group": g, "urgent": g == "me", "sub": f"{word['who']}: {word['shown'][:300]}", "text": unanswered(conv), "keys": keys(conv),
                               "sig": word["raw"].get("id") or word["when"], "why": {"kind": "channel"}})
             nxt = r.get("@odata.nextLink") or ""
             if not roots or not nxt.startswith(t.graph() + "/") or (_epoch(roots[-1].get("createdDateTime")) or 0) < since:

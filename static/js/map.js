@@ -129,18 +129,26 @@ function mapTrueBox(sig, make, max) {
   MAP_TRUE.set(sig, out);
   return out;
 }
+// CARD-27 (#516): why a session is linked to an object, for its line's tip: linked by hand, its work names it, its
+// branch, its branch's pull request, a pull request it made, or its words only name it
+function mapWhy(n, up) {
+  if (n.role !== "own") return "named";
+  if (n.kind === "task") return n.linked ? "byHand" : "itsWork";
+  if (n.kind === "branch") return "itsBranch";
+  return up && up.kind === "branch" ? "branchPr" : "made";
+}
 function mapModel(sessions) {
-  const walk = ns => ns.flatMap(n => [n, ...walk(n.children || [])]);
+  const walk = (ns, up) => ns.flatMap(n => [[n, up], ...walk(n.children || [], n)]);
   const objs = new Map(), closed = new Map();
   sessions.forEach((s, si) => {
     const tr = s.tree || {roots: [], groups: {}};
-    for (const n of [...walk(tr.roots), ...walk((tr.groups || {}).done || []), ...walk((tr.groups || {}).owned || []), ...walk((tr.groups || {}).mention || [])]) {
+    for (const [n, up] of [...walk(tr.roots), ...walk((tr.groups || {}).done || []), ...walk((tr.groups || {}).owned || []), ...walk((tr.groups || {}).mention || [])]) {
       // CARD-28: tasks, pull requests, and branches with no pull request yet (a branch's builds are its state)
       if (n.kind === "branch" && (n.children || []).some(c => c.kind === "pr")) continue;
       if (n.kind !== "task" && n.kind !== "pr" && n.kind !== "branch") continue;
       const ref = n.kind === "branch" ? "⎇" + (n.repo || "") + "/" + n.ref : n.ref;
       const o = objs.get(ref) || {ref, kind: n.kind, node: n, links: [], first: si};
-      if (!o.links.some(l => l.sid === s.entry.id)) o.links.push({sid: s.entry.id, role: n.role});
+      if (!o.links.some(l => l.sid === s.entry.id)) o.links.push({sid: s.entry.id, role: n.role, why: mapWhy(n, up)});
       if (n.role === "own") o.node = n;  // its menu is the one of the session that works on it
       if (n.owner && !n.owner.live) o.closed = n.owner;
       objs.set(ref, o);
@@ -166,6 +174,38 @@ function mapFocusModel(sessions, key) {
   const sids = new Set(objs.flatMap(o => o.links.map(l => l.sid)));
   if (key.startsWith("s:")) sids.add(key.slice(2));
   return {sessions: sessions.filter(s => sids.has(s.entry.id)), objs, closed: []};
+}
+
+// CARD-28 (#516): what an object in focus is made of, from the sessions' trees: a task's branches (a branch with pull
+// requests: its pull requests) and their builds, and the board's pull requests whose title or branch names the task
+// (prs: its list); a pull request's or a branch's builds. [{k, kind, node, sid}], each once
+function mapParts(sessions, o, prs) {
+  const out = new Map(), add = (k, kind, node, sid) => { if (!out.has(k)) out.set(k, {k, kind, node, sid}); };
+  const builds = (br, sid) => { for (const c of br.children || []) if (c.kind === "chain") add("b:" + c.ref, "build", c, sid); };
+  const branch = (br, sid) => {
+    const prs = (br.children || []).filter(c => c.kind === "pr");
+    if (!prs.length) add("p:⎇" + (br.repo || "") + "/" + br.ref, "branch", br, sid);
+    for (const p of prs) add("p:" + p.ref, "pr", p, sid);
+    builds(br, sid);
+  };
+  const walk = (ns, up, sid) => { for (const n of ns) {
+    if (o.kind === "task" && n.kind === "task" && n.ref === o.ref)
+      for (const c of n.children || []) { if (c.kind === "branch") branch(c, sid); else if (c.kind === "pr") add("p:" + c.ref, "pr", c, sid); }
+    if (o.kind === "pr" && n.kind === "pr" && n.ref === o.ref && up && up.kind === "branch") builds(up, sid);
+    if (o.kind === "branch" && n.kind === "branch" && "⎇" + (n.repo || "") + "/" + n.ref === o.ref) builds(n, sid);
+    walk(n.children || [], n, sid);
+  } };
+  for (const s of sessions) walk((s.tree || {}).roots || [], null, s.entry.id);
+  if (o.kind === "task") for (const p of prs || []) if ((p.keys || []).includes(o.ref))
+    add("p:" + p.url, "pr", {kind: "pr", ref: p.url, role: "mention", title: p.title, children: []}, p.card_of || null);
+  return [...out.values()];
+}
+// CARD-28 (#516): the Radar's messages that name a task (a mail, a Teams chat, a meeting: their keys), at most six
+function mapMsgs(key, feeds) {
+  const out = [];
+  for (const [name, f] of feeds) for (const it of f.items || [])
+    if ((it.keys || []).includes(key) && out.length < 6) out.push({k: "q:" + name + ":" + it.id, kind: "msg", feed: name, item: it});
+  return out;
 }
 
 // CARD-28, CARD-30: the next focus. st: {key, hist, tty}; inp: {tty: the terminal's current tab, sessions: [{id, tty,
@@ -242,6 +282,13 @@ function mapTree(sessions, m, center, box, more, narrow) {
   const hgt = items.reduce((t, k) => t + box(k).h + 8, 0) - 8;
   let oy = Math.max(0, Math.round(at - hgt / 2));
   for (const k of items) { out[k] = {x: ox, y: oy}; oy += box(k).h + 8; }
+  // CARD-28 (#516): an object in focus: what it is made of and the messages that name it, in a column right of it
+  const parts = center && center.startsWith("o:") && out[center] ? m.parts || [] : [];
+  if (parts.length) {
+    const px = ox + box(center).w + 90, ph = parts.reduce((t, k) => t + box(k).h + 8, 0) - 8;
+    let py = Math.max(0, Math.round(out[center].y + box(center).h / 2 - ph / 2));
+    for (const k of parts) { out[k] = {x: px, y: py}; py += box(k).h + 8; }
+  }
   return out;
 }
 
@@ -317,6 +364,19 @@ function mapFitAll(b, vw, vh) {
   return {k, x: (vw - w * k) / 2 - (b.x0 - 20) * k, y: (vh - h * k) / 2 - (b.y0 - 20) * k};
 }
 
+// CARD-26 (#516): the view v, zoomed out just enough for the bounds b to fit vw × vh, the corner (x0, y0) staying where
+// it is on the screen; then moved left or up only if the far side still does not fit. v as it is when b fits
+function mapRoom(v, b, vw, vh) {
+  const M = 20, sx = v.x + b.x0 * v.k, sy = v.y + b.y0 * v.k;
+  const fits = (k, x, y) => x + b.x0 * k >= -1 && y + b.y0 * k >= -1 && x + b.x1 * k <= vw + 1 && y + b.y1 * k <= vh + 1;
+  if (fits(v.k, v.x, v.y)) return v;
+  const W = b.x1 - b.x0, H = b.y1 - b.y0, kf = Math.min(v.k, (vw - 2 * M) / W, (vh - 2 * M) / H);
+  const kc = Math.min(v.k, (vw - M - Math.max(0, sx)) / W, (vh - M - Math.max(0, sy)) / H);  // from the corner where it is
+  const k = Math.max(0.2, kc >= 0.6 * kf ? kc : kf);  // the corner stays, unless that would make it all too small
+  let x = sx - b.x0 * k, y = sy - b.y0 * k;
+  x -= Math.max(0, x + b.x1 * k - (vw - M)); y -= Math.max(0, y + b.y1 * k - (vh - M));
+  return {k, x: Math.max(x, -b.x0 * k), y: Math.max(y, -b.y0 * k)};  // never past the left or the top
+}
 function mapVp() { return MAPV.root && MAPV.root.querySelector(".map"); }
 // the view in force: the user's zoom of this focus, else the focus fits whole, in the middle, not bigger than life
 function mapCurView() {
@@ -422,7 +482,9 @@ function mapRoot() {
   stage.addEventListener("click", ev => {
     const hit = ev.target.closest && ev.target.closest(".ml-hit"), p = hit && MAPV.paths[+hit.dataset.i];
     if (!p || MAPV.dragged) return;
-    mapSetFocus(p.a === MAPV.center ? p.b : p.a);
+    const far = p.a === MAPV.center ? p.b : p.a;
+    if (far.startsWith("p:")) mapSetFocus("o:" + far.slice(2));  // a part: the object it is (#516)
+    else if (far.startsWith("s:") || far.startsWith("o:")) mapSetFocus(far);
   });
   const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
   svg.setAttribute("class", "map-lines");
@@ -520,6 +582,27 @@ function mapObjChip(n, home, fm) {
     text: "TC " + st[0], title: chains.map(g => (g.root ? g.root.name : g.title) + " · " + (g.root ? g.root.status || g.root.state : g.state)).join("\n")}) : null;
   return el("span", {class: "mo-br"}, branchChip(n), tc);
 }
+// CARD-28 (#516): "2 sessions" on the object in focus
+const mapNs = n => n ? el("span", {class: "mn-bd ask mo-ns", text: t("mapNSessions", n)}) : null;
+// CARD-28 (#516): a part's chip and words: a pull request or a branch as on a card; a build with its state in words;
+// a message: where it is and what it says
+function mapPartBody(p) {
+  if (p.kind === "pr" || p.kind === "branch") return [mapObjChip(p.node, p.sid), mapObjTitle(p.node)];
+  if (p.kind === "build") {
+    const g = p.node.tc || {}, run = g.state !== "finished", bad = !run && g.status !== "SUCCESS";
+    const st = run ? ["⟳", "var(--busy)", "mapBuildRun"] : bad ? ["✗", "var(--me)", "mapBuildFail"] : ["✓", "var(--done)", "mapBuildOk"];
+    return [el("a", {class: "chip", href: g.root ? g.root.url : g.chain_url || p.node.ref, target: "_blank", style: "color:" + st[1], text: "TC " + st[0]}),
+      el("span", {class: "tn-t", text: (g.root ? g.root.name : g.title || "") + " · " + t(st[2])})];
+  }
+  const it = p.item, mark = p.feed === "teams" ? "💬" : p.feed === "mail" ? "✉" : "•";
+  return [el("a", {class: "chip", href: it.app_url || it.url || "#", target: "_blank", text: mark + " " + (it.where || it.who || p.feed)}),
+    el("span", {class: "tn-t", text: it.title || ""})];
+}
+function mapPartSig(p) {
+  if (p.kind === "build") { const g = p.node.tc || {}; return [g.state, g.status, g.root && g.root.name, g.title]; }
+  if (p.kind === "msg") return [p.feed, p.item.where, p.item.who, p.item.title];
+  return [p.node.ref, p.node.title, p.node.label, p.node.state, p.sid];
+}
 const mapObjTitle = n => n.kind === "branch" ? (n.repo ? el("span", {class: "tn-t", text: n.repo}) : null) : titleOf(n);
 function mapView(sessions) {
   // CARD-28, CARD-30: which node is in focus now
@@ -533,6 +616,7 @@ function mapView(sessions) {
   if (MAPF.key !== MAPF.shown) {
     if (MAPF.shown && before) MAPF.views.set(MAPF.shown, before);
     MAPF.view = MAPF.restore !== undefined ? MAPF.restore : before;  // ← Back: the view that focus had
+    MAPF.fitNew = MAPF.restore === undefined && !!before;  // a new focus kept the view: make room for it if it must
     MAPF.restore = undefined; MAPF.shown = MAPF.key;
     try { localStorage.setItem("mc.mapFocus", MAPF.key || ""); } catch (_) {}
   }
@@ -560,13 +644,23 @@ function mapView(sessions) {
     const chip = o.kind === "task" ? "◆ " + o.ref + (n.owner ? " ↗" : "") : o.kind === "branch" ? "⎇ " + n.ref + " TC ⟳"
       : "⇄ " + (n.label || prLabel(o.ref)) + (!live && n.state ? " · " + n.state.toLowerCase() : "");
     const home = (o.links.find(l => l.role === "own" && !l.closed) || o.links[0]).sid;
-    MAP_SIZE.set("o:" + o.ref, mapTrueBox(JSON.stringify([LANG, chip, n.title, n.repo, n.missing, 400]),
-      () => el("div", {class: "mn mo"}, el("div", {class: "mo-t"}, mapObjChip(n, home), mapObjTitle(n))), 400));
+    const ns = "o:" + o.ref === center ? o.links.length : 0;  // CARD-28 (#516): an object in focus says how many sessions it has
+    MAP_SIZE.set("o:" + o.ref, mapTrueBox(JSON.stringify([LANG, chip, n.title, n.repo, n.missing, ns, 400]),
+      () => el("div", {class: "mn mo"}, el("div", {class: "mo-t"}, mapObjChip(n, home), mapNs(ns), mapObjTitle(n))), 400));
   }
+  // CARD-28 (#516): an object in focus: its parts and the messages that name it, each as wide as its text
+  const parts = [];
+  if (center && center.startsWith("o:")) {
+    const o = every.objs.find(x => "o:" + x.ref === center);
+    if (o) parts.push(...mapParts(sessions, o, typeof PRS !== "undefined" && PRS ? [...PRS.mine, ...PRS.reviews] : []), ...(o.kind === "task" && typeof feedsOn === "function" ? mapMsgs(o.ref, feedsOn()) : []));
+  }
+  for (const p of parts) MAP_SIZE.set(p.k, mapTrueBox(JSON.stringify([LANG, p.k, mapPartSig(p), 400]),
+    () => el("div", {class: "mn mo"}, el("div", {class: "mo-t"}, ...mapPartBody(p))), 400));
+  m = {...m, parts: parts.map(p => p.k)};
   // CARD-22: the places follow the sessions, their states and the focus; a change glides there, nothing else moves
   // CARD-28 (#514): the waiting branch is taller when it names who waits longest
   MAPV.longest = mapLongest(sessions);
-  if (MAPV.longest) MAP_SIZE.set("g:me", {w: 172, h: 50});  // narrower than the gap to the leaves (CARD-28) else MAP_SIZE.delete("g:me");
+  if (MAPV.longest) MAP_SIZE.set("g:me", {w: 172, h: 50}); else MAP_SIZE.delete("g:me");  // narrower than the gap to the leaves
   const vp0 = mapVp(), vw = vp0 && vp0.clientWidth || innerWidth;
   MAPV.narrow = vw < MAP_NARROW;
   const pos = mapTree(leaves, m, center, null, fold.more, MAPV.narrow);
@@ -574,6 +668,12 @@ function mapView(sessions) {
   MAP.pos = pos;
   const keys = Object.keys(pos);
   MAPV.b = mapBounds(pos);
+  // CARD-26 (#516): a kept view that cannot show the new focus whole zooms out just enough, the tree's corner where it was
+  if (MAPF.fitNew && MAPF.view) {
+    const vp = mapVp(), vw = vp && vp.clientWidth || 0, vh = (vp && vp.clientHeight || 0) - 46;
+    if (vw > 0 && vh > 0) MAPF.view = mapRoom(MAPF.view, MAPV.b, vw, vh);
+  }
+  MAPF.fitNew = false;
 
   if (!MAPV.root) { MAPV.root = mapRoot(); MAPV.bar = null; }  // a new root has its controls to fill
   const root = MAPV.root, stage = root.querySelector(".map-stage"), svg = stage.querySelector("svg");
@@ -599,9 +699,19 @@ function mapView(sessions) {
     const far = center && center.startsWith("s:") && "s:" + l.sid !== center;
     d.setAttribute("class", "ml " + mapKind(l) + (far ? " far" : ""));
     hit.setAttribute("class", "ml-hit" + (far ? " far" : "")); hit.dataset.i = MAPV.paths.length;
-    tip.textContent = `${o.kind === "task" ? o.ref : o.kind === "branch" ? "⎇ " + o.node.ref : o.node.label || prLabel(o.ref)} — ${sname("s:" + l.sid)}: ${t("mapLg_" + mapKind(l))}`;
+    tip.textContent = `${o.kind === "task" ? o.ref : o.kind === "branch" ? "⎇ " + o.node.ref : o.node.label || prLabel(o.ref)} — ${sname("s:" + l.sid)}: ${t("mapLg_" + mapKind(l))}`
+      + (l.why ? " · " + t("mapWhy_" + l.why) : "");  // CARD-27 (#516): where the link comes from
     hit.append(tip);
     MAPV.paths.push({el: d, hit, a: "s:" + l.sid, b: "o:" + o.ref});
+  }
+  // CARD-28 (#516): the object in focus to its parts (solid, plain) and to the messages that name it (dots)
+  for (const p of parts) {
+    const d = document.createElementNS(NS, "path"), hit = document.createElementNS(NS, "path"), tip = document.createElementNS(NS, "title");
+    d.setAttribute("class", "ml " + (p.kind === "msg" ? "mention" : "part"));
+    hit.setAttribute("class", "ml-hit"); hit.dataset.i = MAPV.paths.length;
+    tip.textContent = t(p.kind === "msg" ? "mapMsgTip" : "mapPartTip");
+    hit.append(tip);
+    MAPV.paths.push({el: d, hit, a: center, b: p.k});
   }
   svg.replaceChildren(...MAPV.tree.map(p => p.el), ...MAPV.paths.map(p => p.el), ...MAPV.paths.map(p => p.hit));
 
@@ -653,8 +763,15 @@ function mapView(sessions) {
       el("div", {class: "mn mo" + (n.done ? " done" : "") + (ok === center ? " center" : ""),
         // CARD-22 (#515): a click on an object (not on its chip, which has its own menu) puts it in focus
         onclick: ev => { if (ev.target.closest("a, button, [role=button], .chip")) return; ev.stopPropagation(); mapSetFocus(ok); }},
-        el("div", {class: "mo-t"}, mapObjChip(n, home, fm), mapObjTitle(n)), mapFocusBtn(ok))});
+        el("div", {class: "mo-t"}, mapObjChip(n, home, fm), mapNs(ok === center ? o.links.length : 0), mapObjTitle(n)), mapFocusBtn(ok))});
   }
+  // CARD-28 (#516): the parts: a pull request or a branch goes into focus on a click; a build and a message open
+  for (const p of parts) want.set(p.k, {sig: JSON.stringify([LANG, mapPartSig(p)]), make: () =>
+    el("div", {class: "mn mo mp", onclick: ev => {
+      if (ev.target.closest("a, button, [role=button], .chip")) return;
+      ev.stopPropagation();
+      if (p.k.startsWith("p:")) mapSetFocus("o:" + p.k.slice(2)); else { const a = MAPV.nodes.get(p.k).el.querySelector("a[href]"); if (a) window.open(a.href, "_blank"); }
+    }}, el("div", {class: "mo-t"}, ...mapPartBody(p)))});
   if (m.more) want.set("x:more", {sig: JSON.stringify([LANG, m.more]), make: () =>
     el("div", {class: "mn mx", role: "button", tabindex: "0", title: t("mapMoreTip"),
       onclick: ev => { ev.stopPropagation(); MAP_MORE.add(center); mapRefresh(); }, onkeydown: ev => { if (ev.key === "Enter") { MAP_MORE.add(center); mapRefresh(); } }},
@@ -686,6 +803,9 @@ function mapView(sessions) {
   if (relaid) mapGlide({...pos}); else if (!MAPV.raf) mapDraw({...pos});
   svg.setAttribute("width", Math.max(1, MAPV.b.x1 + 40)); svg.setAttribute("height", Math.max(1, MAPV.b.y1 + 40));
   MAPV.adj = mapNeighbours(m);
+  for (const k of m.parts || []) {  // CARD-27 (#516): a part lights with the object in focus
+    for (const [x, y] of [[center, k], [k, center]]) { if (!MAPV.adj.has(x)) MAPV.adj.set(x, new Set([x])); MAPV.adj.get(x).add(y); }
+  }
   mapPaintBar();
   const bk = root.querySelector(".map-back");
   if (bk) bk.disabled = !MAPF.hist.length;

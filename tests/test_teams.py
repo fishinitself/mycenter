@@ -480,6 +480,14 @@ class Chats(unittest.TestCase):
         self.assertEqual(len(teams.unanswered(conv)), teams.ASK_MAX)
         self.assertTrue(teams.unanswered(conv).startswith("…"))
 
+    def test_an_item_names_the_keys_its_chat_names(self):
+        """CARD-28 (#516): a chat's item carries the issue keys its words name, newest first, so the map puts the chat
+        beside the task."""
+        self.chats = [chat("19:k", "bob", 1)]
+        self.messages = {"19:k": [chat_msg(1, "bob", "about ABC-12 and XYZ-3"), chat_msg(2, "me", "ok, ABC-12"),
+                                  chat_msg(3, "bob", "and DEF-7 now?")]}
+        self.assertEqual(self.items()["19:k"]["keys"], ["DEF-7", "ABC-12", "XYZ-3"])
+
     def test_its_text_is_teams_text(self):
         """TEAMS-9, SRC-12: the item the feed makes is Teams' to the text gate, on every way to a model."""
         from mycenter.agents import textgate
