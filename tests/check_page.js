@@ -330,6 +330,27 @@ const fail = msg => { console.error(msg); process.exit(1); };
   const f = mapRoom({k: 0.5, x: 900, y: 10}, b, 1000, 600);
   if (!(f.k === 0.5 && f.x + 900 * 0.5 <= 1000 && f.x >= 0)) fail("mapRoom (CARD-26): too far right: moves left only as far as it must " + JSON.stringify(f));
 }
+// CARD-28: a session's finished objects (two or more) wait behind "Finished · N", last in its column
+{
+  const mapJs = fs.readFileSync(path.join(STATIC, "js", "map.js"), "utf8");
+  const fn = name => { const i = mapJs.indexOf("function " + name + "("); let d = 0, j = mapJs.indexOf("{", i);
+    for (; j < mapJs.length; j++) { if (mapJs[j] === "{") d++; else if (mapJs[j] === "}" && --d === 0) break; } return mapJs.slice(i, j + 1); };
+  const lanes = mapJs.slice(mapJs.indexOf("const MAP_LANES"), mapJs.indexOf("\n", mapJs.indexOf("const mapLane")));
+  const BOX = "function mapBox(k) { return k.startsWith('s:') ? {w: 360, h: 30} : k.startsWith('g:') ? {w: 150, h: 30} : k === 'r:' ? {w: 130, h: 34} : {w: 300, h: 26}; }";
+  const F = new Function(BOX + lanes + ";" + ["mapWhy", "mapModel", "mapFocusModel", "mapInner", "mapTree", "mapDone", "mapSplitDone"].map(fn).join("\n")
+    + "; return {mapFocusModel, mapTree, mapSplitDone};")();
+  const o = (ref, kind, node) => ({ref, kind, node: node || {}, links: []});
+  const objs = [o("A-1", "task", {done: true}), o("u/1", "pr", {state: "MERGED"}), o("u/2", "pr", {state: "OPEN"}), o("A-2", "task"), o("u/3", "pr", {state: "declined"})];
+  const sp = F.mapSplitDone(objs);
+  if (sp.done !== 3 || sp.objs.map(x => x.ref).join() !== "u/2,A-2") fail("mapSplitDone (CARD-28): the finished ones apart " + JSON.stringify(sp));
+  const one = F.mapSplitDone([o("A-1", "task", {done: true}), o("A-2", "task")]);
+  if (one.done !== 0 || one.objs.length !== 2) fail("mapSplitDone (CARD-28): one finished stays where it is");
+  const sess = (id, roots) => ({entry: {id}, lane: "done", tree: {roots, groups: {owned: [], mention: [], hidden: []}}});
+  const ss = [sess("a", [{kind: "task", ref: "A-2", role: "own", children: []}])];
+  const P = F.mapTree(ss, {...F.mapFocusModel(ss, "s:a"), more: 2, done: 3}, "s:a");
+  const col = Object.keys(P).filter(k => /^[oxy]:/.test(k)).sort((x, y) => P[x].y - P[y].y).join(" ");
+  if (col !== "o:A-2 x:more y:done") fail("mapTree (CARD-28): Finished last in the focus's column " + col);
+}
 // CARD-32: the legend hides a kind of line, and what is left with no line to the focus. CARD-21: lines that meet a box
 // on one side are spread along it, in the order of their other ends. CARD-28: the trail of earlier focuses.
 // CARD-26: the wheel scrolls the page (only with Ctrl or ⌘ it zooms); the map takes the screen below it

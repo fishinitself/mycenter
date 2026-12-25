@@ -12,7 +12,9 @@ const MAPV = {root: null, nodes: new Map(), paths: [], tree: [], adj: new Map(),
 const MAPF = {key: null, hist: [], tty: undefined, view: null, name: "", shown: null, views: new Map(), restore: undefined};
 // CARD-28 (#515): the foci whose mentions the user opened ("More N")
 const MAP_MORE = new Set();
-const MAP_MORE_SHOW = 3;  // mentions the focus alone has, shown before "More N"
+const MAP_MORE_SHOW = 3;
+// CARD-28: the foci whose finished objects the user opened ("Finished · N")
+const MAP_DONE_OPEN = new Set();  // mentions the focus alone has, shown before "More N"
 const MAP_NARROW = 860;   // a pane narrower than this puts the focus's objects under its leaf
 // CARD-32: the kinds of line the user hid by the legend
 let MAP_HIDE = new Set();
@@ -36,7 +38,7 @@ function mapFollow(on) {
 // CARD-28: an object as big as its text needs (mapTrueBox), within limits; until known, a default
 const MAP_SIZE = new Map();
 function mapBox(k) {
-  return MAP_SIZE.get(k) || (k.startsWith("s:") ? {w: 360, h: 30} : k.startsWith("g:") ? {w: 160, h: 30} : k.startsWith("f:") || k.startsWith("x:") ? {w: 200, h: 26}
+  return MAP_SIZE.get(k) || (k.startsWith("s:") ? {w: 360, h: 30} : k.startsWith("g:") ? {w: 160, h: 30} : k.startsWith("f:") || k.startsWith("x:") || k.startsWith("y:") ? {w: 200, h: 26}
     : k === "r:" ? {w: 130, h: 34} : {w: 300, h: 26});
 }
 // CARD-28 (#500): the tree's branches, in order: waits for the user, working, free (a snoozed session is free)
@@ -176,6 +178,17 @@ function mapFocusModel(sessions, key) {
   return {sessions: sessions.filter(s => sids.has(s.entry.id)), objs, closed: []};
 }
 
+// CARD-28: a finished object, as on a card (CARD-8): an issue done in its tracker, a pull request merged, declined or
+// closed
+function mapDone(o) {
+  return !!o.node.done || (o.kind === "pr" && ["MERGED", "CLOSED", "DECLINED"].includes(String(o.node.state || "").toUpperCase()));
+}
+// CARD-28: the focus's objects with the finished ones apart, when there are two or more (one stays where it is)
+function mapSplitDone(objs) {
+  const fin = objs.filter(mapDone);
+  return fin.length >= 2 ? {objs: objs.filter(o => !mapDone(o)), done: fin.length} : {objs, done: 0};
+}
+
 // CARD-28 (#516): what an object in focus is made of, from the sessions' trees: a task's branches (a branch with pull
 // requests: its pull requests) and their builds, and the board's pull requests whose title or branch names the task
 // (prs: its list); a pull request's or a branch's builds. [{k, kind, node, sid}], each once
@@ -249,7 +262,7 @@ function mapTree(sessions, m, center, box, more, narrow) {
   const out = {}, mids = [], GX = 170, SX = 360;
   const order = MAP_LANES.flatMap(l => sessions.filter(s => mapLane(s) === l)).map(s => "s:" + s.entry.id);
   // the focus's objects: a session's in their groups (mapInner), then "More N" (#515); an object alone
-  const sItems = center && center.startsWith("s:") && order.includes(center) ? mapInner(m, center, order).map(it => it.k).concat(m.more ? ["x:more"] : []) : [];
+  const sItems = center && center.startsWith("s:") && order.includes(center) ? mapInner(m, center, order).map(it => it.k).concat(m.more ? ["x:more"] : [], m.done ? ["y:done"] : []) : [];
   let y = 0;
   for (const lane of MAP_LANES) {
     const ss = sessions.filter(s => mapLane(s) === lane);
@@ -625,6 +638,14 @@ function mapView(sessions) {
   MAPF.name = center ? mapName(center, sessions, every) || t("noName") : "";
   // CARD-32: the legend hides lines and objects; every live session stays a leaf, unless its branch is folded
   let m = mapFilter(mapFocusModel(sessions, center), center, MAP_HIDE);
+  // CARD-28: a session's finished tasks and pull requests wait folded behind "Finished · N" until the user opens them
+  if (center && center.startsWith("s:") && !MAP_DONE_OPEN.has(center)) {
+    const sp = mapSplitDone(m.objs);
+    if (sp.done) {  // a session linked only through finished objects is no longer lit
+      const sids = new Set([center.slice(2), ...sp.objs.flatMap(o => o.links.map(l => l.sid))]);
+      m = {...m, objs: sp.objs, done: sp.done, sessions: m.sessions.filter(x => sids.has(x.entry.id))};
+    }
+  }
   // CARD-28 (#515): mentions the focus alone has, past a few, wait behind "More N · mentions" until the user opens them
   if (center && center.startsWith("s:") && !MAP_MORE.has(center)) {
     const sid = center.slice(2), only = m.objs.filter(o => o.links.length === 1 && o.links[0].sid === sid && o.links[0].role !== "own");
@@ -772,6 +793,10 @@ function mapView(sessions) {
       ev.stopPropagation();
       if (p.k.startsWith("p:")) mapSetFocus("o:" + p.k.slice(2)); else { const a = MAPV.nodes.get(p.k).el.querySelector("a[href]"); if (a) window.open(a.href, "_blank"); }
     }}, el("div", {class: "mo-t"}, ...mapPartBody(p)))});
+  if (m.done) want.set("y:done", {sig: JSON.stringify([LANG, m.done]), make: () =>
+    el("div", {class: "mn mx", role: "button", tabindex: "0", title: t("mapDoneTip"),
+      onclick: ev => { ev.stopPropagation(); MAP_DONE_OPEN.add(center); mapRefresh(); }, onkeydown: ev => { if (ev.key === "Enter") { MAP_DONE_OPEN.add(center); mapRefresh(); } }},
+      el("span", {class: "mn-name", text: "▸ " + t("mapDone", m.done)}))});
   if (m.more) want.set("x:more", {sig: JSON.stringify([LANG, m.more]), make: () =>
     el("div", {class: "mn mx", role: "button", tabindex: "0", title: t("mapMoreTip"),
       onclick: ev => { ev.stopPropagation(); MAP_MORE.add(center); mapRefresh(); }, onkeydown: ev => { if (ev.key === "Enter") { MAP_MORE.add(center); mapRefresh(); } }},
