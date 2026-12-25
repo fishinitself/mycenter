@@ -316,7 +316,7 @@ def feed_ask(lang, name, item):
     clean = lambda v: (v or "").replace("«", "\"").replace("»", "\"")
     src = item.get("src") if name == "lists" else name  # a list's item says where it comes from (jira, github, ...)
     out = " ".join(t.format(source=FEED_SOURCE.get(src, src or name), key=item.get("key") or "", title=clean(item.get("title"))[:200],
-                            url=item.get("url") or "", sub=_sentence(clean(item.get("sub"))[:600])).split())
+                            url=item.get("url") or "", sub=_sentence(clean(item.get("text") or item.get("sub"))[:4000 if item.get("text") else 600])).split())
     if name == "teams" and item.get("to") and item.get("id"):  # TEAMS-12: how the session replies, and that I confirm it
         out += " " + (TEAMS_ASK.get(lang) or TEAMS_ASK["en"]).format(id=item["id"])
     return out

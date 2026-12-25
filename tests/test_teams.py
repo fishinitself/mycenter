@@ -461,6 +461,25 @@ class Chats(unittest.TestCase):
         self.assertEqual((got["19:me"]["where"], got["19:me"]["title"]), ("Release room", "Pat Doe the logs are here"))
         self.assertEqual(got["19:event"]["where"], "@Bob")
 
+    def test_asks_task_carries_what_waits_whole(self):
+        """#511: Ask's task has the others' words since my last, whole (up to 4000 characters), not the row's cut line."""
+        from mycenter.settings import i18n
+        from mycenter.sources import teams
+        long = "Как отчёт попадает в архив: через плагин сборки или через API? " * 8
+        self.chats = [chat("19:q", "bob", 1)]
+        self.messages = {"19:q": [chat_msg(1, "bob", "old question"), chat_msg(2, "me", "answered"),
+                                  chat_msg(3, "bob", "Привет!"), chat_msg(4, "bob", long + "Есть ли тестовый стенд?")]}
+        it = self.items()["19:q"]
+        self.assertEqual(it["text"], "Bob: Привет!\nBob: " + long + "Есть ли тестовый стенд?", "since my last word, whole")
+        self.assertLess(len(it["sub"]), 320)
+        task = i18n.feed_ask("ru", "teams", it)
+        self.assertIn("Есть ли тестовый стенд?", task)
+        self.assertNotIn("old question", task)
+        self.assertNotIn("\n", task, "one line: it is typed into the session")
+        conv = {"messages": [{"who": "Bob", "shown": "x" * 5000, "mine": False}]}
+        self.assertEqual(len(teams.unanswered(conv)), teams.ASK_MAX)
+        self.assertTrue(teams.unanswered(conv).startswith("…"))
+
     def test_its_text_is_teams_text(self):
         """TEAMS-9, SRC-12: the item the feed makes is Teams' to the text gate, on every way to a model."""
         from mycenter.agents import textgate
