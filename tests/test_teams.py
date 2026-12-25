@@ -590,6 +590,18 @@ class Channels(unittest.TestCase):
             self.assertEqual(len(self.teams.snapshot()["errors"]), 1)
 
 
+class AppLink(unittest.TestCase):
+    def test_opens_in_the_app_when_installed(self):
+        """TEAMS-8 (#507): Teams' own address opens in the Teams app when it is installed; else the web page."""
+        from mycenter.sources import teams
+        url = "https://teams.microsoft.com/l/chat/19%3Aa/0?tenantId=t1"
+        with mock.patch.object(teams.os.path, "isdir", return_value=True):
+            self.assertEqual(teams.app_url(url), "msteams:/l/chat/19%3Aa/0?tenantId=t1")
+            self.assertEqual(teams.app_url("https://evil.example/l/chat"), "", "only Teams' own address")
+        with mock.patch.object(teams.os.path, "isdir", return_value=False):
+            self.assertEqual(teams.app_url(url), "")
+
+
 class Send(unittest.TestCase):
     """TEAMS-6 (#420): a reply goes only after my click on Send in the system's own dialog, as plain text, once."""
     CHAT = {"id": "19:a", "kind": "teams", "src": "teams", "inst": 0, "where": "@Bob", "to": {"chat": "19:a"}}

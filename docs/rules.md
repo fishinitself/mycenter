@@ -688,7 +688,9 @@ TEAMS-7. Teams text goes only where Teams' rule says (SRC-12, `text_to.teams`), 
 TEAMS-8. Chats are read through Graph with Chat.Read: one-to-one, group and meeting chats with a message in the last
          `days` (3). The list comes newest first with each chat's last message, so a chat whose last message is mine or
          deleted, or older than the window, is not read further; at most 30 chats a poll are read, each its last 15
-         messages. An item links to the chat's own address (`webUrl`), never one the board builds.
+         messages. An item links to the chat's own address (`webUrl`), never one the board builds; with the Teams app
+         installed the same address opens in the app (`msteams:`, #507). On the Radar its menu says Open in Teams (a chat
+         is no issue, though its key is a name) and has Reply (TEAMS-6).
 TEAMS-9. A chat is a conversation (CONV-1..CONV-3, CONV-5, CONV-6, CONV-8; `teams[].ask_patterns`): system events and
          deleted messages are not words; an app's message is a bot's; whom a word mentions comes from its mentions, by
          user id against mine (/me), and a mention reads as one @word ("@Jane Smith thanks!" is an ack). It waits for
