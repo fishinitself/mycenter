@@ -671,7 +671,17 @@ TEAMS-12. A session replies in Teams through the board (#435), as it answers a J
          session under that account, never Codex); an unknown caller, another agent, an item not on the Radar or two
          that match get a refusal and no dialog. The tool is not one the plugin allows by itself: Claude Code asks
          first. A cancelled or timed-out dialog tells the session not to try again unless the user asks. The session
-         learns the item's id from Ask's task and from "what waits for me" (MCP-7). No new chats (no Chat.Create).
+         learns the item's id from Ask's task and from "what waits for me" (MCP-7). A new chat is TEAMS-13's.
+TEAMS-13. A message to a person, with or without a chat between us (#509), with New chats (`new_chats`) on for that
+         sign-in, off by default: the sign-in then also asks for Chat.Create and User.ReadBasic.All (and TEAMS-6's send
+         permissions), so the user signs in again. On the Radar, Write in Teams… (only while a sign-in has it on) finds
+         the person in the organization's directory by name or address and takes the text; a session's tool
+         `teams_message {person, text}` finds them the same way, goes on only with one match (an exact address or name
+         wins) and else is told whom it matched, by name, address and job title, to ask the user. Then TEAMS-6's way:
+         the system's dialog names the person as the directory knows them (name and address, never the words asked)
+         and shows the exact text; only the click on Send starts the one-to-one chat (Teams gives the one there is)
+         and sends, as plain text. Off, no lookup and no dialog. The tool is as TEAMS-12's: a known session whose agent
+         Teams' rule lets have Teams text, and Claude Code asks first.
 TEAMS-7. Teams text goes only where Teams' rule says (SRC-12, `text_to.teams`), as any source's. An organization
          that allows Teams only with its own Claude account sets `{"agents": ["claude"], "claude_org": "<its id>"}`:
          then another account, or none that can be read (an API key, another config folder), keeps Teams text out of
@@ -2173,7 +2183,7 @@ G1–G40, G42 (the security rules, epic #207), G44 (the agent layer: the page by
 | # | Rule | Gap |
 |---|------|-----|
 | G41 | CI-14 | TeamCity builds, GitHub Actions runs, GitLab CI pipelines, Jenkins builds and pull requests' checks (GitLab merge requests' too) are objects (CI-1..CI-13: `sources/ci`, `rules/builds.py`, the feed `builds`, approving from the row, playing a GitLab manual job, Fix it); GitHub reads only the default branch as shared (no `shared_branches` yet); Bitbucket's requests are recorded on the 8.19 LTS (#188; Bitbucket 10+ refuses Basic authentication: #226); still to do: the cards' chains as builds (CI-14) |
-| G43 | TEAMS-6, TEAMS-7 | Teams: the sign-in, its tokens and Check are done (TEAMS-1..5, #253); the chats and the channels are on the Radar (TEAMS-8..11), with replies confirmed in the system's dialog (TEAMS-6), the send permissions asked at sign-in with Replies on (#503), not yet tried on a real tenant; the Claude account check (TEAMS-7) is SRC-12's rule for Teams, and with an organization set it keeps the whole source off under another account (#409) |
+| G43 | TEAMS-6, TEAMS-7 | Teams: the sign-in, its tokens and Check are done (TEAMS-1..5, #253); the chats and the channels are on the Radar (TEAMS-8..11), with replies confirmed in the system's dialog (TEAMS-6), the send permissions asked at sign-in with Replies on (#503), new chats with New chats on (TEAMS-13, #509), neither yet tried on a real tenant; the Claude account check (TEAMS-7) is SRC-12's rule for Teams, and with an organization set it keeps the whole source off under another account (#409) |
 | G46 | CX-2, CX-22 | Codex's live statuses (its daemon's `active` with waiting for an approval or an answer) are tested only against a stand-in: the contract test runs without a daemon (it never starts one), and nothing records the daemon's answers |
 | G48 | AG-6, CX-9 | Codex sessions in Terminal and tmux are tested up to the driver's call (the command line it gets), not in a real terminal; iTerm2 was checked by hand (#379) |
 | G50 | SRC-13 | Gitea and Teams are not list sources yet: Gitea's issues and pull requests, Teams' message search (#468) |

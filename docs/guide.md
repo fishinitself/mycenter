@@ -90,12 +90,13 @@ organizations). Ask for:
 - single tenant; the platform "Mobile and desktop applications" with the redirect URI `http://localhost`;
 - delegated Microsoft Graph permissions, with the admin's consent: `User.Read`, `offline_access`, `Chat.Read`,
   `Team.ReadBasic.All`, `Channel.ReadBasic.All`, `ChannelMessage.Read.All`, and for replies `ChatMessage.Send`,
-  `ChannelMessage.Send` (no application permissions);
+  `ChannelMessage.Send`, and for new chats `Chat.Create`, `User.ReadBasic.All` (no application permissions);
 - the authorization code flow with PKCE (the device code flow is often blocked);
 - the Application (client) ID and the Directory (tenant) ID.
 
 In Settings → Sources → Teams put the two ids; turn on **Replies** to answer from the board (the sign-in then
-also asks for the send permissions; reading works without them); a client secret only if the admin gave one, stored in the Keychain
+also asks for the send permissions; reading works without them); turn on **New chats** to write to people you
+have no chat with (Write in Teams… on the Radar; the sign-in also asks for `Chat.Create` and `User.ReadBasic.All`); a client secret only if the admin gave one, stored in the Keychain
 first (`security add-generic-password -a mycenter -s mycenter.teams.secret -w`) and written as
 `keychain:mycenter.teams.secret`. **Sign in** opens Microsoft's sign-in in the browser; when it says you are signed
 in, close the tab. The board keeps the sign-in only in the Keychain. If your organization wants a compliant device,
@@ -427,6 +428,9 @@ know about each other:
   it on the card like any link by hand.
 - **teams_reply**: the session replies in a Teams chat or thread for you; nothing is sent before you confirm it in the
   system's dialog (TEAMS-12).
+- **teams_message**: the session writes to a person in Teams for you, even with no chat between you yet (with New
+  chats on); if several people match, it asks you which one; nothing is sent before you confirm the person and the
+  text in the system's dialog (TEAMS-13).
 - **set_focus** lets an agent describe its current goal in up to 60 characters without renaming the session.
   The board keeps it in memory for the current request. A new request replaces it, except for brief replies such as “yes”.
 

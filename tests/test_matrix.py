@@ -17,7 +17,7 @@ NOT_SESSION = {
     "/api/lists/choices", "/api/lists/write/status", "/api/lists/placement", "/api/lists/seen", "/api/tasks/preview",
     "/api/tasks/boards", "/api/tasks/teams", "/api/tasks/projects", "/api/tasks/views", "/api/update/get",
     "/api/update/check", "/api/update/restart", "/api/prs/seen", "/api/refresh", "/api/model/retry", "/api/radar/consent",
-    "/api/builds/approve", "/api/fix/candidates", "/api/fix/apply", "/api/settings/preview", "/api/teams/signin", "/api/teams/send", "/api/agent",
+    "/api/builds/approve", "/api/fix/candidates", "/api/fix/apply", "/api/settings/preview", "/api/teams/signin", "/api/teams/send", "/api/teams/people", "/api/teams/write", "/api/agent",
     "/api/teams/status", "/api/teams/signout", "/api/settings/test", "/api/text_to", "/api/sessions/prompt",
     "/api/places/add_repo", "/api/places/remove", "/api/workspace/forget", "/api/suggest", "/api/suggest/apply",
     "/api/suggest/quiet", "/api/power_on_seen",

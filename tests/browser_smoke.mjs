@@ -132,6 +132,28 @@ try {
         const slack = ibFeed("slack", {id: "s", kind: "slack", key: "#x", to: {chat: "x"}});
         checks.push(app.m.open === "rsOpenTeams" && app.url === "msteams:/l/chat/1" && typeof app.m.reply === "function",
           slack.m.open === "rsOpenIssue" && !slack.m.reply);
+        // TEAMS-13 (#509): Write in Teams… only while a sign-in has New chats on; the person from the directory, then the
+        // text; the page passes both on and the server asks the system's dialog
+        {
+          const keepF = FEEDS.teams, calls = [];
+          FEEDS.teams = {enabled: true, items: [], errors: [], groups: [], write: []}; renderInbox();
+          const hidden = $("bTeamsWrite").hidden;
+          FEEDS.teams = {enabled: true, items: [], errors: [], groups: [], write: [{inst: 0, name: "Work"}]}; renderInbox();
+          const shown = !$("bTeamsWrite").hidden;
+          api = async (path, body) => (path.startsWith("/api/teams/") && calls.push([path, body]), path === "/api/teams/people"
+            ? {people: [{id: "u1", name: "Pat Doe", mail: "pat@example.test", title: "QA"}]} : path === "/api/teams/write" ? {sent: false} : keep(path, body));
+          $("bTeamsWrite").click(); await wait(20);
+          const opened = $("dTeamsWrite").open, sendOff = $("twSend").disabled;
+          $("twWho").value = "Pat"; $("twWho").oninput();
+          for (let i = 0; i < 40 && !$("twPeople").querySelector("button"); i++) await wait(50);  // 300 ms of typing, then the answer
+          $("twPeople").querySelector("button")?.click(); await wait(10);
+          const to = $("twTo").textContent;
+          $("twText").value = "hello"; $("twSend").click();
+          for (let i = 0; i < 40 && calls.length < 2; i++) await wait(50);
+          api = keep; $("dTeamsWrite").close(); FEEDS.teams = keepF; renderInbox();
+          checks.push(hidden && shown, opened && sendOff, to.includes("Pat Doe <pat@example.test>"),
+            JSON.stringify(calls) === JSON.stringify([["/api/teams/people", {inst: 0, q: "Pat"}], ["/api/teams/write", {inst: 0, user: "u1", text: "hello"}]]));
+        }
       }
       // AG-8 (#466): one split button: "+ session" with one agent on; with two, "+ Claude session" and its ▾, whose menu
       // switches the agent for new work; no switch apart from it that reads as a filter of the list

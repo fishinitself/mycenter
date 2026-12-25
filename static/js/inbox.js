@@ -401,6 +401,40 @@ function teamsReply(it) {
   };
   d.showModal(); $("trText").focus();
 }
+// TEAMS-13 (#509): a message to a person, with or without a chat between us: found in the directory, sent only when the
+// user clicks Send in the system's dialog that names the person (the server asks it)
+function teamsWrite() {
+  const w = (FEEDS.teams && FEEDS.teams.write) || [];
+  if (!w.length) return;
+  const d = $("dTeamsWrite"), inst = w[0].inst;
+  let who = null, seq = 0, timer = null;
+  const pick = p => { who = p; $("twTo").textContent = t("teamsReplyTo", p.name + (p.mail ? " <" + p.mail + ">" : "")); $("twSend").disabled = false; $("twPeople").replaceChildren(); $("twText").focus(); };
+  const find = async () => {
+    const q = $("twWho").value.trim(), my = ++seq;
+    if (q.length < 2) { $("twPeople").replaceChildren(); return; }
+    try {
+      const r = await api("/api/teams/people", {inst, q});
+      if (my !== seq) return;
+      $("twPeople").replaceChildren(...(r.people.length ? r.people.map(p => el("button", {class: "cm-item", role: "option", onclick: () => pick(p)},
+        el("span", {text: p.name}), el("span", {class: "meta", text: " " + [p.mail, p.title].filter(Boolean).join(" · ")})))
+        : [el("div", {class: "meta", text: t("teamsNoOne")})]));
+    } catch (x) { if (my === seq) toast(x.message); }
+  };
+  $("twWho").value = ""; $("twText").value = ""; $("twTo").textContent = ""; $("twPeople").replaceChildren(); $("twSend").disabled = true;
+  $("twWho").oninput = () => { who = null; $("twSend").disabled = true; $("twTo").textContent = ""; clearTimeout(timer); timer = setTimeout(find, 300); };
+  $("twSend").onclick = async () => {
+    const text = $("twText").value.trim();
+    if (!who || !text) return;
+    $("twSend").disabled = true;
+    toast(t("teamsConfirmHint"));
+    try {
+      const r = await api("/api/teams/write", {inst, user: who.id, text});
+      if (r.sent) { d.close(); toast(t("teamsSent")); } else toast(t("teamsNotSent"));
+    } catch (x) { toast(x.message); }
+    $("twSend").disabled = false;
+  };
+  d.showModal(); $("twWho").focus();
+}
 function feedAsk(name, it, sid) {  // sid: the session picked (W-1), "new", or none for the best one; true when the task went
     return api("/api/feed/ask", {feed: name, id: it.id, sid}).then(r => {
       if (r.result === "choose_dir") { $("nCwd").value = ""; $("nPlace").checked = true; $("nGo").dataset.key = r.key || ""; $("nName").value = r.name || ""; $("nPrompt").value = r.text; $("dNew").showModal(); toast(t("needDir")); return false; }
@@ -899,6 +933,7 @@ function radarSetup(showHelp) {
 }
 function renderInbox() {
   const refocus = holdFocus();  // RAD-11h
+  $("bTeamsWrite").hidden = !((FEEDS.teams && FEEDS.teams.enabled && FEEDS.teams.write) || []).length;  // TEAMS-13
   // the top search box filters the Radar too: key, title, author, link
   const q = $("q").value.trim().toLowerCase();
   const how = o => qHit([o.key, o.url].join(" "), [o.title, o.sub].join(" ")), hit = o => how(o) > 0;

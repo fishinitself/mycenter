@@ -39,6 +39,7 @@ function jiraSum() {
 }
 $("dJira").addEventListener("input", jiraSum); $("dJira").addEventListener("change", jiraSum);
 $("bNew").onclick = () => CFG && CFG.picker === false ? openBlank() : openPicker();
+$("bTeamsWrite").onclick = () => teamsWrite();  // TEAMS-13
 // AG-8 (#466): one control for a new session and its agent: "+ Claude session" with ▾, whose menu switches who takes
 // new work (the same setting as Settings → Agents and sessions); nothing beside it looks like a filter of the list. A
 // session already there keeps its own agent whatever this says. With one agent on: "+ session", no ▾

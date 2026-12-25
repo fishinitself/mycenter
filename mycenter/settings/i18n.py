@@ -111,6 +111,13 @@ MSG = {
                "en": "Teams replies are off: Settings → Sources → Teams → Replies, then sign in again",
                "id": "Balasan Teams nonaktif: Pengaturan → Sumber → Teams → Balasan, lalu masuk lagi",
                "el": "Οι απαντήσεις στο Teams είναι ανενεργές: Ρυθμίσεις → Πηγές → Teams → Απαντήσεις, και ξανά σύνδεση"},
+    # TEAMS-13 (#509): a new chat
+    "ts_off_new": {"ru": "Новые чаты в Teams выключены: Настройки → Источники → Teams → Новые чаты, затем войти заново",
+                   "en": "New Teams chats are off: Settings → Sources → Teams → New chats, then sign in again",
+                   "id": "Obrolan Teams baru nonaktif: Pengaturan → Sumber → Teams → Obrolan baru, lalu masuk lagi",
+                   "el": "Οι νέες συνομιλίες στο Teams είναι ανενεργές: Ρυθμίσεις → Πηγές → Teams → Νέες συνομιλίες, και ξανά σύνδεση"},
+    "ts_nobody": {"ru": "Такого человека нет в каталоге", "en": "No such person in the directory",
+                  "id": "Orang itu tidak ada di direktori", "el": "Δεν υπάρχει τέτοιο άτομο στον κατάλογο"},
     "codex_queue": {"ru": "Codex не принял текст: {why}", "en": "Codex did not take the text: {why}",
                     "id": "Codex tidak menerima teks: {why}", "el": "Το Codex δεν δέχτηκε το κείμενο: {why}"},
     "codex_name": {"ru": "Codex не принял имя: {why}", "en": "Codex did not take the name: {why}",

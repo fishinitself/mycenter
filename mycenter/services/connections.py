@@ -606,11 +606,17 @@ class Teams(Connection):
     SCOPES = ["openid", "offline_access", "User.Read", "Chat.Read", "Team.ReadBasic.All", "Channel.ReadBasic.All",
               "ChannelMessage.Read.All"]  # reading: the feed's token never asks for more (TEAMS-6, #503)
     SEND = ["ChatMessage.Send", "ChannelMessage.Send"]  # asked at sign-in only with Replies on (`send`), for a reply's own token
+    NEW = ["Chat.Create", "User.ReadBasic.All"]  # TEAMS-13 (#509): with New chats on (`new_chats`): find a person, start a chat
+
+    @classmethod
+    def sending(cls, conf):
+        """The permissions the send token is asked with: none with Replies and New chats off."""
+        return (cls.SEND if conf.get("send") or conf.get("new_chats") else []) + (cls.NEW if conf.get("new_chats") else [])
 
     @classmethod
     def scopes(cls, conf):
-        """What the sign-in asks for: reading, and sending too with Replies on (TEAMS-6, #503)."""
-        return cls.SCOPES + (cls.SEND if conf.get("send") else [])
+        """What the sign-in asks for: reading, and sending too with Replies or New chats on (TEAMS-6, TEAMS-13)."""
+        return cls.SCOPES + cls.sending(conf)
 
     def __init__(self):
         self._access: dict = {}  # store name -> (access token, expires at)
@@ -728,7 +734,7 @@ class Teams(Connection):
         """A token to send with (TEAMS-6, #503): its own, from the same refresh token with the send permissions, so
         reading never needs them. Refused, it says what to do and the read sign-in stays."""
         self.gate()
-        if not conf.get("send"):
+        if not self.sending(conf):
             raise TeamsError("replies are off: Settings → Sources → Teams → Replies, then sign in again")
         key = self.store(conf) + ":send"
         kept = self._access.get(key)
@@ -739,7 +745,7 @@ class Teams(Connection):
             raise TeamsError("not signed in: Settings → Sources → Teams → Sign in")
         try:
             tok = self._token(conf, {"grant_type": "refresh_token", "refresh_token": refresh,
-                                     "scope": " ".join(["offline_access"] + self.SEND)})
+                                     "scope": " ".join(["offline_access"] + self.sending(conf))})
         except TeamsError as e:
             raise TeamsError("sending is not granted to this sign-in: sign in again with Replies on; if Microsoft asks "
                              "for an admin's approval, the admin grants ChatMessage.Send and ChannelMessage.Send"
@@ -762,6 +768,43 @@ class Teams(Connection):
             if e.code in (401, 403):
                 raise TeamsError(f"Microsoft Graph refused it (HTTP {e.code}): the permission may not be granted") from None
             raise
+
+    def get_send(self, conf, path, headers=None, timeout=30):
+        """A GET with the send token (TEAMS-13: the directory, read only with New chats on)."""
+        req = urllib.request.Request(self.graph() + path, headers={"Authorization": "Bearer " + self.access_send(conf),
+                                                                    "Accept": "application/json", **(headers or {})})
+        try:
+            with urllib.request.urlopen(req, timeout=timeout) as r:
+                return json.load(r)
+        except urllib.error.HTTPError as e:
+            if e.code == 429:
+                raise TeamsError(f"rate limited, retry after {e.headers.get('Retry-After', '?')} s") from None
+            if e.code in (401, 403):
+                raise TeamsError(f"Microsoft Graph refused it (HTTP {e.code}): the directory may not be granted; sign in again with New chats on") from None
+            if e.code == 404:
+                raise TeamsError("no such person in the directory") from None
+            raise TeamsError(f"Microsoft Graph did not take it (HTTP {e.code})") from None
+
+    def people(self, conf, q, top=10):
+        """TEAMS-13: people of the organization whose name or address starts with `q` (the directory's own search)."""
+        q = re.sub(r'["\\]', "", q or "").strip()[:64]
+        if len(q) < 2:
+            return []
+        search = f'"displayName:{q}" OR "mail:{q}" OR "userPrincipalName:{q}"'
+        r = self.get_send(conf, "/users?" + urllib.parse.urlencode({"$search": search, "$top": str(top),
+                                                                     "$select": "id,displayName,mail,userPrincipalName,jobTitle"}),
+                          headers={"ConsistencyLevel": "eventual"})
+        return [self._person(u) for u in r.get("value") or [] if u.get("id")]
+
+    def person(self, conf, uid):
+        """One person by id: the dialog says whom a new chat goes to by what the directory says, not what was asked."""
+        u = self.get_send(conf, f"/users/{urllib.parse.quote(str(uid), safe='')}?$select=id,displayName,mail,userPrincipalName,jobTitle")
+        return self._person(u)
+
+    @staticmethod
+    def _person(u):
+        return {"id": u.get("id"), "name": u.get("displayName") or "", "mail": u.get("mail") or u.get("userPrincipalName") or "",
+                "title": u.get("jobTitle") or ""}
 
     def post(self, conf, path, body, timeout=30):
         """A POST of JSON as me (TEAMS-6: a message the user confirmed in the system's dialog), with the send token;
