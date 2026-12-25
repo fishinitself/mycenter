@@ -47,7 +47,7 @@ try { let th = localStorage.getItem("mc.theme"); if (!THEMES.includes(th)) th = 
       <div class="ibscroll turnscroll"><div class="turn" id="lTurn"></div></div>
     </section>
     <section class="pane p-radar" data-panel="radar" data-icon="radar" data-label="pane_radar" data-home="left" data-visible>
-      <div class="ibhead"><h2><span data-i18n="needsMe"></span> <span class="n" id="nNeeds"></span></h2><span class="meta" id="ibTs"></span></div>
+      <div class="ibhead"><h2><span data-i18n="needsMe"></span> <span class="n" id="nNeeds"></span></h2><span class="meta" id="ibTs"></span><button id="bTeamsWrite" class="mini-btn" hidden data-i18n="teamsWrite" data-i18n-title="teamsWriteTip"></button></div>
       <div class="ibscroll">
         <div class="rs" id="lNeeds"></div>
         <div class="rs-tails" id="rsTails"></div>
@@ -115,6 +115,16 @@ try { let th = localStorage.getItem("mc.theme"); if (!THEMES.includes(th)) th = 
     <div class="n-sum" id="jSum"></div>
   </div>
   <div class="row"><button id="jBack" style="display:none;margin-right:auto" data-i18n="backToList"></button><button class="primary" id="jGo" style="display:none" data-i18n="openIterm"></button></div>
+</dialog>
+
+<dialog id="dTeamsWrite" class="teams-reply">
+  <h3 data-i18n="teamsWrite"></h3>
+  <input id="twWho" type="search" autocomplete="off" data-i18n-ph="teamsWho">
+  <div id="twPeople" class="tw-people" role="listbox"></div>
+  <p class="meta" id="twTo"></p>
+  <textarea id="twText" rows="5" maxlength="4000"></textarea>
+  <p class="meta" data-i18n="teamsConfirmHint"></p>
+  <div class="row"><button data-close data-i18n="cancel"></button><button class="primary" id="twSend" data-i18n="teamsSend" disabled></button></div>
 </dialog>
 
 <dialog id="dTeamsReply" class="teams-reply">

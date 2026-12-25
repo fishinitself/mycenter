@@ -239,9 +239,15 @@ def poll():
         _state.update(items=items, ts=time.time(), errors=errors)
 
 
+def writers():
+    """TEAMS-13 (#509): the sign-ins with New chats on, [{inst, name}]: the page's Write in Teams and teams_message."""
+    return [{"inst": k, "name": c.get("name") or ""} for k, c in enumerate(instances()) if c.get("new_chats")]
+
+
 def snapshot():
     with _lock:
-        return {"items": list(_state["items"]), "groups": GROUPS, "ts": _state["ts"], "errors": list(_state["errors"]), "enabled": enabled()}
+        return {"items": list(_state["items"]), "groups": GROUPS, "ts": _state["ts"], "errors": list(_state["errors"]), "enabled": enabled(),
+                "write": writers()}
 
 
 def refresh_soon():

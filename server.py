@@ -298,6 +298,12 @@ class H(BaseHTTPRequestHandler):
             if p == "/api/teams/send":  # TEAMS-6: sent only after the system's dialog, never on this call alone
                 from mycenter.board import teamssend
                 return self._send(200, teamssend.send(b.get("id"), b.get("text")))
+            if p == "/api/teams/people":  # TEAMS-13: whom to write to, from the directory
+                from mycenter.board import teamssend
+                return self._send(200, teamssend.people(int(b.get("inst") or 0), str(b.get("q") or "")))
+            if p == "/api/teams/write":  # TEAMS-13: a new chat, sent only after the system's dialog
+                from mycenter.board import teamssend
+                return self._send(200, teamssend.write(int(b.get("inst") or 0), str(b.get("user") or ""), b.get("text")))
             if p == "/api/settings/test":
                 return self._send(200, configure.settings_test(b.get("kind"), b.get("conf") or {}))
             if p == "/api/text_to":  # SRC-12 (#280): Settings → Sources: the sources, the Claude account's organization

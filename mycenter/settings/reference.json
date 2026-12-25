@@ -1069,6 +1069,11 @@
    "label": "fTeamsSend",
    "hint": "h_teamsSend"
   },
+  "teams[].new_chats": {
+   "tab": "sources",
+   "label": "fTeamsNew",
+   "hint": "h_teamsNew"
+  },
   "teams[].days": {
    "tab": "sources",
    "label": "fTeamsDays"

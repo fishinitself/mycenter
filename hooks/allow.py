@@ -5,7 +5,7 @@ github_prs_apply, bitbucket_prs_apply, list_apply, task_group_apply, mail_apply,
 asked, as for mcconfig.py."""
 import json, sys
 
-SENDS = ("teams_reply",)  # TEAMS-12: sends as the user; Claude Code asks too, beside the system's dialog
+SENDS = ("teams_reply", "teams_message")  # TEAMS-12: sends as the user; Claude Code asks too, beside the system's dialog
 WRITES = ("github_prs_apply", "bitbucket_prs_apply", "list_apply", "task_group_apply", "mail_apply", "calendar_apply", "radar_apply", "sessions_apply", "workspace_apply", "config_undo")  # mycenter/board/cfgtools.py WRITES
 
 

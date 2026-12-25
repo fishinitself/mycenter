@@ -2,7 +2,7 @@
 of the operating system that shows where it goes and the exact text. The board's API is open to every program that
 reads its token, a session's model among them, so the page's own confirmation would not be mine; the system's dialog
 is. No dialog that can be shown, no sending. Teams off (TEAMS-7) sends nothing and shows no dialog."""
-import os, subprocess, sys, threading, urllib.parse
+import os, re, subprocess, sys, threading, urllib.parse
 
 from ..services import connections
 from ..settings import i18n
@@ -79,3 +79,56 @@ def send(item_id, text):
         _one.release()
     teams.refresh_soon()
     return {"sent": True}
+
+
+def _writer(inst):
+    """TEAMS-13 (#509): the sign-in that may start chats: New chats on; off, no lookup, no dialog."""
+    conf = next((c for k, c in enumerate(teams.instances()) if k == inst), None)
+    if not conf:
+        raise i18n.UserError("ts_gone")
+    connections.teams.gate()  # TEAMS-7
+    if not conf.get("new_chats"):
+        raise i18n.UserError("ts_off_new")
+    return conf
+
+
+def writers():
+    """The sign-ins with New chats on: [{inst, name}]."""
+    return teams.writers()
+
+
+def people(inst, q):
+    """People to write to, from the organization's directory (TEAMS-13)."""
+    return {"people": connections.teams.people(_writer(inst), q)}
+
+
+def write(inst, uid, text):
+    """A message to a person, in our one-to-one chat (Teams gives the one there is, or starts it), sent once I click Send
+    in the system's dialog that names the person as the directory knows them, with the exact text (TEAMS-6, TEAMS-13).
+    The chat is created only after that click."""
+    text = (text or "").strip()
+    if not text:
+        raise i18n.UserError("ts_empty")
+    if len(text) > MAX:
+        raise i18n.UserError("ts_long", n=MAX)
+    conf = _writer(inst)
+    who = connections.teams.person(conf, uid)
+    if not re.fullmatch(r"[\w-]{1,64}", str(who.get("id") or "")):
+        raise i18n.UserError("ts_nobody")
+    if not _one.acquire(blocking=False):
+        raise i18n.UserError("ts_busy")
+    try:
+        label = who["name"] + (f" <{who['mail']}>" if who["mail"] else "")
+        if not ask("MY CENTER → Teams: " + label, text):
+            return {"sent": False}
+        me = connections.teams.get(conf, "/me?$select=id").get("id")
+        bind = lambda u: {"@odata.type": "#microsoft.graph.aadUserConversationMember", "roles": ["owner"],
+                          "user@odata.bind": f"{connections.teams.graph()}/users('{u}')"}
+        chat = connections.teams.post(conf, "/chats", {"chatType": "oneOnOne", "members": [bind(me), bind(who["id"])]})
+        if not chat.get("id"):
+            raise i18n.UserError("ts_nobody")
+        connections.teams.post(conf, _target({"chat": chat["id"]}), {"body": {"contentType": "text", "content": text}})
+    finally:
+        _one.release()
+    teams.refresh_soon()
+    return {"sent": True, "to": label}

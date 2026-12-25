@@ -20,7 +20,7 @@ INSTRUCTIONS = ("MY CENTER is the user's board of all their coding agents' sessi
                 "not for every key you merely see. If another live session works on it, tell the user and offer to go "
                 "there (go_to_session) before doing any of the work. When you go on with the key here, call take_key. "
                 "When you start work or the goal changes, call set_focus with a short goal in the user’s language. Omit secrets.")
-SLOW = {"teams_reply": 150}  # TEAMS-12: the system's dialog waits two minutes for the user's click
+SLOW = {"teams_reply": 150, "teams_message": 150}  # TEAMS-12: the system's dialog waits two minutes for the user's click
 KEY = {"type": "object", "properties": {"key": {"type": "string", "description": "The issue key, like ABC-123"}}, "required": ["key"]}
 TOOLS = [
     {"name": "who_works_on", "inputSchema": KEY,
@@ -43,7 +43,14 @@ TOOLS = [
         "text": {"type": "string", "minLength": 1, "maxLength": 4000, "description": "The reply, plain text"}}, "required": ["item", "text"]},
      "description": "Reply in Teams, as the user, to a chat or channel thread that is on the board's Radar. Only when the user asks "
                     "for that reply. The user confirms the exact text in a dialog of the system (up to two minutes); if they "
-                    "cancel, do not try again unless they ask. It cannot start a new chat."},
+                    "cancel, do not try again unless they ask. To write to a person, teams_message."},
+    {"name": "teams_message", "inputSchema": {"type": "object", "additionalProperties": False, "properties": {
+        "person": {"type": "string", "minLength": 2, "maxLength": 120, "description": "Their name or work address"},
+        "text": {"type": "string", "minLength": 1, "maxLength": 4000, "description": "The message, plain text"}}, "required": ["person", "text"]},
+     "description": "Write to a person in Teams, as the user, in your one-to-one chat with them, even if you never chatted. "
+                    "Only when the user asks for that message. If several people match, nothing is sent and you get their "
+                    "addresses: ask the user which one. The user confirms the person and the exact text in a dialog of the "
+                    "system (up to two minutes); if they cancel, do not try again unless they ask."},
 ]
 
 

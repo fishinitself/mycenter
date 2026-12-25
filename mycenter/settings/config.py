@@ -92,7 +92,7 @@ DEFAULTS = {
     "gitlab": None,                # [{url, token: "$NAME" | "keychain:NAME"}]
     "gitea": None,                 # [{url, token: "$NAME" | "keychain:NAME"}]: Gitea, Forgejo, Codeberg
     "jenkins": None,               # [{url, user, token: "$NAME" | "keychain:NAME", jobs: [...]}]
-    "teams": None,                 # [{tenant, client_id, secret: "keychain:NAME" (only a confidential app), name, send}]: TEAMS-1, TEAMS-6
+    "teams": None,                 # [{tenant, client_id, secret: "keychain:NAME" (only a confidential app), name, send, new_chats}]: TEAMS-1, TEAMS-6, TEAMS-13
     # new sessions: model/effort/permission_mode passed to claude (null = Claude Code settings / the model's default);
     # picker groups may override the model and the effort with their own "model"/"effort"
     "new_session": {"model": None, "effort": None, "permission_mode": None},

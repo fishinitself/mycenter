@@ -146,6 +146,31 @@ class Flow(unittest.TestCase):
             self.t.get(conf, "/me")
         self.assertEqual(seen, ["Bearer at-send", "Bearer at-read"])
 
+    def test_new_chats_ask_for_more_at_sign_in(self):
+        """TEAMS-13: New chats on, the sign-in asks to start chats, read the directory and send; reading still does not."""
+        conf = {**CONF, "new_chats": True}
+        v, c = self.t.pkce()
+        q = dict(urllib.parse.parse_qsl(urllib.parse.urlsplit(self.t.authorize_url(conf, "http://localhost:1", "s", c)).query))
+        for s in ("Chat.Create", "User.ReadBasic.All", "ChatMessage.Send"):
+            self.assertIn(s, q["scope"])
+        self.assertNotIn("Chat.Create", " ".join(self.t.scopes({**CONF, "send": True})), "Replies alone never ask for it")
+        self.kept[self.t.store(conf)] = "rt-1"
+        seen = []
+        def urlopen(req, timeout=30):
+            if req.data:
+                seen.append(("token", dict(urllib.parse.parse_qsl(req.data.decode()))["scope"]))
+                return answer(TOKEN)
+            seen.append((req.full_url, req.headers.get("Consistencylevel")))
+            return answer({"value": [{"id": "u1", "displayName": "Pat Doe", "userPrincipalName": "pat@example.test"}]})
+        with mock.patch.object(connections.urllib.request, "urlopen", urlopen):
+            self.assertEqual(self.t.people(conf, 'Pa"t'), [{"id": "u1", "name": "Pat Doe", "mail": "pat@example.test", "title": ""}])
+            self.assertEqual(self.t.people(conf, "P"), [], "too short: not asked")
+        self.assertIn("Chat.Create", seen[0][1])
+        url, consistency = seen[1]
+        self.assertEqual(consistency, "eventual")
+        self.assertIn('"displayName:Pat"', urllib.parse.unquote_plus(url))
+        self.assertEqual(len(seen), 2)
+
     def test_check_says_who(self):
         self.t._access[self.t.store(CONF)] = ("at-1", time.time() + 600)
         self.kept[self.t.store(CONF)] = "rt-1"
@@ -780,3 +805,91 @@ class SessionReply(Send):
 
 from mycenter.board import teamssend as _ts  # noqa: E402
 ORIG_ASK = _ts.ask
+
+
+class NewChat(unittest.TestCase):
+    """TEAMS-13 (#509): a message to a person with no chat yet: the directory names them, the system's dialog asks, and
+    only then the one-to-one chat is started and the text sent."""
+    PAT = {"id": "u-pat", "name": "Pat Doe", "mail": "pat@example.test", "title": "QA"}
+    PAM = {"id": "u-pam", "name": "Pam Doe", "mail": "pam@example.test", "title": ""}
+    CLAUDE = {"agent": "claude", "entry": {"id": "c1"}}
+
+    def setUp(self):
+        from mycenter.board import teamssend
+        from mycenter.sources import teams
+        self.s, self.posts, self.asked, self.click, self.on = teamssend, [], [], True, True
+        self.found = [self.PAT, self.PAM]
+        def post(conf, path, body):
+            self.posts.append((path, body))
+            return {"id": "19:new"} if path == "/chats" else {"id": "m1"}
+        self.p = [mock.patch.object(teams, "instances", lambda: [{**CONF, "new_chats": self.on}]),
+                  mock.patch.object(teams, "refresh_soon", lambda: None),
+                  mock.patch.object(teamssend, "ask", lambda title, text: self.asked.append((title, text)) or self.click),
+                  mock.patch.object(connections.teams, "gate", lambda: None),
+                  mock.patch.object(connections.teams, "people", lambda conf, q: list(self.found)),
+                  mock.patch.object(connections.teams, "person", lambda conf, uid: next(p for p in self.found if p["id"] == uid)),
+                  mock.patch.object(connections.teams, "get", lambda conf, path: {"id": "u-me"}),
+                  mock.patch.object(connections.teams, "post", post)]
+        for x in self.p:
+            x.start()
+
+    def tearDown(self):
+        for x in self.p:
+            x.stop()
+
+    def test_sent_after_my_click_in_a_new_chat(self):
+        self.assertEqual(self.s.write(0, "u-pat", " hi there "), {"sent": True, "to": "Pat Doe <pat@example.test>"})
+        self.assertEqual(self.asked, [("MY CENTER → Teams: Pat Doe <pat@example.test>", "hi there")], "the directory's name, the exact text")
+        (p1, chat), (p2, msg) = self.posts
+        self.assertEqual((p1, chat["chatType"]), ("/chats", "oneOnOne"))
+        self.assertEqual([m["user@odata.bind"] for m in chat["members"]],
+                         ["https://graph.microsoft.com/v1.0/users('u-me')", "https://graph.microsoft.com/v1.0/users('u-pat')"])
+        self.assertEqual((p2, msg), ("/chats/19%3Anew/messages", {"body": {"contentType": "text", "content": "hi there"}}))
+
+    def test_no_chat_before_the_click(self):
+        self.click = False
+        self.assertEqual(self.s.write(0, "u-pat", "hi"), {"sent": False})
+        self.assertEqual(self.posts, [], "no chat started, nothing sent")
+
+    def test_off_no_lookup_no_dialog(self):
+        from mycenter.settings import i18n
+        self.on = False
+        for call in (lambda: self.s.write(0, "u-pat", "hi"), lambda: self.s.people(0, "pat")):
+            with self.assertRaises(i18n.UserError) as e:
+                call()
+            self.assertEqual(e.exception.code, "ts_off_new")
+        self.found = [{**self.PAT, "id": "u') or (1"}]
+        self.on = True
+        with self.assertRaises(i18n.UserError) as e:
+            self.s.write(0, "u') or (1", "hi")
+        self.assertEqual(e.exception.code, "ts_nobody")
+        self.assertEqual((self.asked, self.posts), ([], []))
+
+    def message(self, person, me=None, rule=None):
+        from mycenter.agents import textgate
+        from mycenter.board import mcptools
+        with mock.patch.object(textgate, "rule", lambda src: rule):
+            return mcptools.teams_message(me or self.CLAUDE, {"person": person, "text": "hello"})
+
+    def test_a_session_writes_to_one_person(self):
+        said = self.message("Doe")
+        self.assertIn("More than one person matches", said)
+        self.assertIn("Pat Doe <pat@example.test> (QA)", said)
+        self.assertEqual((self.asked, self.posts), ([], []), "two match: no dialog")
+        self.assertIn("Sent to Pat Doe <pat@example.test>", self.message("PAT@example.test"), "an exact address wins")
+        self.assertEqual(self.asked[0][0], "MY CENTER → Teams: Pat Doe <pat@example.test>")
+
+    def test_a_session_is_refused_with_no_dialog(self):
+        org = {"agents": ["claude"], "claude_org": "org-1"}
+        self.found = []
+        nobody = self.message("Nobody")
+        self.found = [self.PAT]
+        codex = self.message("Pat Doe", me={"agent": "codex", "entry": {"id": "x1"}}, rule=org)
+        self.on = False
+        off = self.message("Pat Doe")
+        for why, said in (("nobody", nobody), ("codex", codex), ("off", off)):
+            with self.subTest(why):
+                self.assertIn("nothing was sent", said)
+        self.assertIn("New chats", off)
+        self.assertEqual((self.asked, self.posts), ([], []))
+
