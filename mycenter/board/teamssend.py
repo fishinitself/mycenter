@@ -67,6 +67,8 @@ def send(item_id, text):
     if not conf:
         raise i18n.UserError("ts_gone")
     connections.teams.gate()  # TEAMS-7: off, no dialog and nothing sent
+    if not conf.get("send"):
+        raise i18n.UserError("ts_off")  # #503: replies off, the sign-in has no send permission: no dialog
     if not _one.acquire(blocking=False):
         raise i18n.UserError("ts_busy")
     try:

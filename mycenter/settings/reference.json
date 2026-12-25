@@ -1064,6 +1064,11 @@
    "label": "fSlackName",
    "hint": "h_slackName"
   },
+  "teams[].send": {
+   "tab": "sources",
+   "label": "fTeamsSend",
+   "hint": "h_teamsSend"
+  },
   "teams[].days": {
    "tab": "sources",
    "label": "fTeamsDays"

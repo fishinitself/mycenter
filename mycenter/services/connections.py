@@ -588,7 +588,7 @@ AADSTS = {
     "50011": "the redirect URI does not match: the app needs the platform 'Mobile and desktop applications' with http://localhost",
     "53000": "Conditional Access wants a compliant device: sign in from Safari or Edge, or Chrome with Microsoft's Single Sign-On extension",
     "53003": "Conditional Access blocked the sign-in: ask the admin which condition it needs",
-    "65001": "the permissions are not consented yet: the admin grants consent for them",
+    "65001": "the permissions are not consented yet: the admin grants consent for them (with Replies on, sending may be the one missing: turn Replies off to read without it)",
     "50105": "the app is assigned to other users only: the admin assigns it to you",
     "90002": "no such tenant: check the tenant id",
     "700016": "no such app in this tenant: check the application (client) id and the tenant id",
@@ -604,7 +604,13 @@ class Teams(Connection):
     memory."""
     kind = "teams"
     SCOPES = ["openid", "offline_access", "User.Read", "Chat.Read", "Team.ReadBasic.All", "Channel.ReadBasic.All",
-              "ChannelMessage.Read.All"]  # read only; sending comes with its own permissions later (TEAMS-6)
+              "ChannelMessage.Read.All"]  # reading: the feed's token never asks for more (TEAMS-6, #503)
+    SEND = ["ChatMessage.Send", "ChannelMessage.Send"]  # asked at sign-in only with Replies on (`send`), for a reply's own token
+
+    @classmethod
+    def scopes(cls, conf):
+        """What the sign-in asks for: reading, and sending too with Replies on (TEAMS-6, #503)."""
+        return cls.SCOPES + (cls.SEND if conf.get("send") else [])
 
     def __init__(self):
         self._access: dict = {}  # store name -> (access token, expires at)
@@ -633,7 +639,7 @@ class Teams(Connection):
 
     def authorize_url(self, conf, redirect, state, challenge):
         q = {"client_id": conf["client_id"], "response_type": "code", "redirect_uri": redirect, "response_mode": "query",
-             "scope": " ".join(self.SCOPES), "state": state, "code_challenge": challenge, "code_challenge_method": "S256",
+             "scope": " ".join(self.scopes(conf)), "state": state, "code_challenge": challenge, "code_challenge_method": "S256",
              "prompt": "select_account"}
         return f"{self.login()}/{urllib.parse.quote(conf['tenant'])}/oauth2/v2.0/authorize?" + urllib.parse.urlencode(q)
 
@@ -690,13 +696,14 @@ class Teams(Connection):
         """The sign-in's code for tokens: kept (TEAMS-3). The account may have changed since the sign-in began."""
         self.gate()
         self._keep(conf, self._token(conf, {"grant_type": "authorization_code", "code": code, "redirect_uri": redirect,
-                                            "code_verifier": verifier, "scope": " ".join(self.SCOPES)}))
+                                            "code_verifier": verifier, "scope": " ".join(self.scopes(conf))}))
 
     def signed_in(self, conf):
         return bool(config.keychain(self.store(conf)))
 
     def sign_out(self, conf):
         self._access.pop(self.store(conf), None)
+        self._access.pop(self.store(conf) + ":send", None)
         config.keychain_set(self.store(conf), "")
 
     def access(self, conf):
@@ -717,6 +724,33 @@ class Teams(Connection):
             raise
         return self._access[self.store(conf)][0]
 
+    def access_send(self, conf):
+        """A token to send with (TEAMS-6, #503): its own, from the same refresh token with the send permissions, so
+        reading never needs them. Refused, it says what to do and the read sign-in stays."""
+        self.gate()
+        if not conf.get("send"):
+            raise TeamsError("replies are off: Settings → Sources → Teams → Replies, then sign in again")
+        key = self.store(conf) + ":send"
+        kept = self._access.get(key)
+        if kept and time.time() < kept[1]:
+            return kept[0]
+        refresh = config.keychain(self.store(conf))
+        if not refresh:
+            raise TeamsError("not signed in: Settings → Sources → Teams → Sign in")
+        try:
+            tok = self._token(conf, {"grant_type": "refresh_token", "refresh_token": refresh,
+                                     "scope": " ".join(["offline_access"] + self.SEND)})
+        except TeamsError as e:
+            raise TeamsError("sending is not granted to this sign-in: sign in again with Replies on; if Microsoft asks "
+                             "for an admin's approval, the admin grants ChatMessage.Send and ChannelMessage.Send"
+                             + (f" ({e})" if e.code not in ("65001", "invalid_grant") else ""), e.code) from None
+        if not tok.get("access_token"):
+            raise TeamsError("the sign-in gave no access token")
+        self._access[key] = (tok["access_token"], time.time() + int(tok.get("expires_in") or 3600) - 120)
+        if tok.get("refresh_token"):
+            config.keychain_set(self.store(conf), tok["refresh_token"])
+        return tok["access_token"]
+
     def get(self, conf, path, timeout=30):
         req = urllib.request.Request(self.graph() + path, headers={"Authorization": "Bearer " + self.access(conf), "Accept": "application/json"})
         try:
@@ -730,10 +764,10 @@ class Teams(Connection):
             raise
 
     def post(self, conf, path, body, timeout=30):
-        """A POST of JSON as me (TEAMS-6: a message the user confirmed in the system's dialog); through access(), so
-        TEAMS-7 is asked first."""
+        """A POST of JSON as me (TEAMS-6: a message the user confirmed in the system's dialog), with the send token;
+        through access_send(), so TEAMS-7 is asked first."""
         req = urllib.request.Request(self.graph() + path, data=json.dumps(body).encode(), method="POST",
-                                     headers={"Authorization": "Bearer " + self.access(conf), "Content-Type": "application/json",
+                                     headers={"Authorization": "Bearer " + self.access_send(conf), "Content-Type": "application/json",
                                               "Accept": "application/json"})
         try:
             with urllib.request.urlopen(req, timeout=timeout) as r:
@@ -742,7 +776,7 @@ class Teams(Connection):
             if e.code == 429:
                 raise TeamsError(f"rate limited, retry after {e.headers.get('Retry-After', '?')} s") from None
             if e.code in (401, 403):
-                raise TeamsError(f"Microsoft Graph refused it (HTTP {e.code}): sending may not be granted") from None
+                raise TeamsError(f"Microsoft Graph refused it (HTTP {e.code}): sending may not be granted; sign in again with Replies on") from None
             raise TeamsError(f"Microsoft Graph did not take it (HTTP {e.code})") from None
 
     def check(self, conf):

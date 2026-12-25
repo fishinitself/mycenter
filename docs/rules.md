@@ -659,6 +659,11 @@ TEAMS-6. Nothing is sent to Teams without the user confirming that very message 
          nothing: no tool, config tool or API call alone sends, and no dialog that can be shown (no desktop) means no
          sending. One dialog at a time; Teams off (TEAMS-7) shows none and sends nothing; a chat no longer on the Radar
          is refused. The permissions (ChatMessage.Send, ChannelMessage.Send) are the admin's to grant with the rest.
+         The sign-in asks for them only with Replies (`send`) on for that sign-in, off by default (#503): the user
+         signs in again after turning it on. Reading never needs them: the feed's token is asked with the read
+         permissions only, and a reply gets a token of its own from the same sign-in, so a tenant that never granted
+         sending keeps its chats and channels; that token refused, the reply says to sign in again with Replies on or
+         to ask the admin, and the sign-in stays. Replies off, Reply and `teams_reply` are refused before any dialog.
 TEAMS-12. A session replies in Teams through the board (#435), as it answers a Jira question or a mail: the board's
          tool `teams_reply {item, text}` sends to a chat or a channel thread on the Radar now, by TEAMS-6's way: the
          system's dialog with where it goes and the exact text, sent only on the user's click on Send. Only a session
@@ -2166,7 +2171,7 @@ G1–G40, G42 (the security rules, epic #207), G44 (the agent layer: the page by
 | # | Rule | Gap |
 |---|------|-----|
 | G41 | CI-14 | TeamCity builds, GitHub Actions runs, GitLab CI pipelines, Jenkins builds and pull requests' checks (GitLab merge requests' too) are objects (CI-1..CI-13: `sources/ci`, `rules/builds.py`, the feed `builds`, approving from the row, playing a GitLab manual job, Fix it); GitHub reads only the default branch as shared (no `shared_branches` yet); Bitbucket's requests are recorded on the 8.19 LTS (#188; Bitbucket 10+ refuses Basic authentication: #226); still to do: the cards' chains as builds (CI-14) |
-| G43 | TEAMS-6, TEAMS-7 | Teams: the sign-in, its tokens and Check are done (TEAMS-1..5, #253); the chats and the channels are on the Radar (TEAMS-8..11), with replies confirmed in the system's dialog (TEAMS-6); the Claude account check (TEAMS-7) is SRC-12's rule for Teams, and with an organization set it keeps the whole source off under another account (#409) |
+| G43 | TEAMS-6, TEAMS-7 | Teams: the sign-in, its tokens and Check are done (TEAMS-1..5, #253); the chats and the channels are on the Radar (TEAMS-8..11), with replies confirmed in the system's dialog (TEAMS-6), the send permissions asked at sign-in with Replies on (#503), not yet tried on a real tenant; the Claude account check (TEAMS-7) is SRC-12's rule for Teams, and with an organization set it keeps the whole source off under another account (#409) |
 | G46 | CX-2, CX-22 | Codex's live statuses (its daemon's `active` with waiting for an approval or an answer) are tested only against a stand-in: the contract test runs without a daemon (it never starts one), and nothing records the daemon's answers |
 | G48 | AG-6, CX-9 | Codex sessions in Terminal and tmux are tested up to the driver's call (the command line it gets), not in a real terminal; iTerm2 was checked by hand (#379) |
 | G50 | SRC-13 | Gitea and Teams are not list sources yet: Gitea's issues and pull requests, Teams' message search (#468) |

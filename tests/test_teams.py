@@ -55,7 +55,10 @@ class Flow(unittest.TestCase):
         q = dict(urllib.parse.parse_qsl(urllib.parse.urlsplit(self.t.authorize_url(CONF, "http://localhost:5001", "st", c)).query))
         self.assertEqual((q["response_type"], q["code_challenge_method"], q["redirect_uri"], q["state"]), ("code", "S256", "http://localhost:5001", "st"))
         self.assertIn("offline_access", q["scope"])
-        self.assertNotIn("Send", q["scope"])  # TEAMS-6: read only for now
+        self.assertNotIn("Send", q["scope"])  # TEAMS-6 (#503): Replies off, reading only
+        q = dict(urllib.parse.parse_qsl(urllib.parse.urlsplit(self.t.authorize_url({**CONF, "send": True}, "http://localhost:1", "s", c)).query))
+        self.assertIn("ChatMessage.Send ChannelMessage.Send", q["scope"])  # Replies on: consent to send at sign-in
+        self.assertIn("ChannelMessage.Read.All", q["scope"])
         self.assertNotIn("devicecode", self.t.authorize_url(CONF, "http://localhost:1", "s", c))
         self.assertGreaterEqual(len(v), 43)
 
@@ -97,6 +100,51 @@ class Flow(unittest.TestCase):
                 self.t.access(CONF)
         self.assertNotIn(self.t.store(CONF), self.kept)  # signed out: the user signs in again
         self.assertFalse(self.t.check(CONF)["ok"])
+
+    def test_replies_on_sending_has_its_own_token(self):
+        """TEAMS-6 (#503): with Replies on the sign-in asks for the send permissions; reading still asks only for its
+        own, and a reply gets its own token, so a sign-in without sending keeps reading."""
+        conf = {**CONF, "send": True}
+        with self.token_endpoint(TOKEN):
+            self.t.redeem(conf, "code-1", "http://localhost:5001", "ver")
+        self.assertIn("ChatMessage.Send", self.posts[0][1]["scope"])
+        self.t._access.clear()
+        with self.token_endpoint({**TOKEN, "access_token": "at-read"}, {**TOKEN, "access_token": "at-send", "refresh_token": "rt-2"}):
+            self.assertEqual(self.t.access(conf), "at-read")
+            self.assertEqual(self.t.access_send(conf), "at-send")
+        self.assertNotIn("Send", self.posts[1][1]["scope"], "the feed's token never asks to send")
+        self.assertEqual(self.posts[2][1]["scope"], "offline_access ChatMessage.Send ChannelMessage.Send")
+        self.assertEqual(self.kept[self.t.store(conf)], "rt-2")  # rotated
+        self.assertEqual((self.t.access(conf), self.t.access_send(conf)), ("at-read", "at-send"))  # each kept in memory
+
+    def test_sending_refused_keeps_reading(self):
+        conf = {**CONF, "send": True}
+        self.kept[self.t.store(conf)] = "rt-1"
+        with self.token_endpoint({**TOKEN, "access_token": "at-read"}, refusal("65001", "consent required")):
+            self.assertEqual(self.t.access(conf), "at-read")
+            with self.assertRaises(connections.TeamsError) as e:
+                self.t.access_send(conf)
+        self.assertIn("ChatMessage.Send", str(e.exception))
+        self.assertIn("sign in again with Replies on", str(e.exception))
+        self.assertEqual(self.kept[self.t.store(conf)], "rt-1", "the read sign-in stays")
+        self.assertEqual(self.t.access(conf), "at-read")
+        with self.assertRaises(connections.TeamsError) as e:
+            self.t.access_send(CONF)  # Replies off: nothing is asked of Microsoft
+        self.assertIn("replies are off", str(e.exception))
+        self.assertEqual(len(self.posts), 2)
+
+    def test_a_reply_posts_with_the_send_token(self):
+        conf = {**CONF, "send": True}
+        self.t._access[self.t.store(conf)] = ("at-read", time.time() + 600)
+        self.t._access[self.t.store(conf) + ":send"] = ("at-send", time.time() + 600)
+        seen = []
+        def urlopen(req, timeout=30):
+            seen.append(req.headers.get("Authorization"))
+            return answer({"id": "m1"})
+        with mock.patch.object(connections.urllib.request, "urlopen", urlopen):
+            self.t.post(conf, "/chats/19%3Aa/messages", {"body": {"contentType": "text", "content": "hi"}})
+            self.t.get(conf, "/me")
+        self.assertEqual(seen, ["Bearer at-send", "Bearer at-read"])
 
     def test_check_says_who(self):
         self.t._access[self.t.store(CONF)] = ("at-1", time.time() + 600)
@@ -319,7 +367,7 @@ class Chats(unittest.TestCase):
         teams._me.clear()
         teams._channels.clear()
         self.chats, self.messages = [], {}
-        self.p = [mock.patch.object(teams, "instances", lambda: [dict(CONF)]),
+        self.p = [mock.patch.object(teams, "instances", lambda: [{**CONF, "send": True}]),
                   mock.patch.object(connections.teams, "signed_in", lambda conf: True),
                   mock.patch.object(connections.teams, "get", self.graph)]
         for x in self.p:
@@ -444,7 +492,7 @@ class Channels(unittest.TestCase):
         self.teams, self.paths, self.pages = teams, [], {}
         teams._me.clear()
         teams._channels.clear()
-        self.p = [mock.patch.object(teams, "instances", lambda: [dict(CONF)]),
+        self.p = [mock.patch.object(teams, "instances", lambda: [{**CONF, "send": True}]),
                   mock.patch.object(connections.teams, "signed_in", lambda conf: True),
                   mock.patch.object(connections.teams, "get", self.graph)]
         for x in self.p:
@@ -552,7 +600,7 @@ class Send(unittest.TestCase):
         from mycenter.board import teamssend
         from mycenter.sources import teams
         self.s, self.posts, self.asked, self.click = teamssend, [], [], True
-        self.p = [mock.patch.object(teams, "instances", lambda: [dict(CONF)]),
+        self.p = [mock.patch.object(teams, "instances", lambda: [{**CONF, "send": True}]),
                   mock.patch.object(teams, "snapshot", lambda: {"items": [self.CHAT, self.THREAD]}),
                   mock.patch.object(teams, "refresh_soon", lambda: None),
                   mock.patch.object(teamssend, "ask", lambda title, text: self.asked.append((title, text)) or self.click),
@@ -589,6 +637,10 @@ class Send(unittest.TestCase):
         with mock.patch.object(connections.teams, "gate", mock.Mock(side_effect=i18n.UserError("so_org", src="Teams"))):
             with self.assertRaises(i18n.UserError):
                 self.s.send("19:a", "hi")
+        from mycenter.sources import teams
+        with mock.patch.object(teams, "instances", lambda: [dict(CONF)]), self.assertRaises(i18n.UserError) as e:
+            self.s.send("19:a", "hi")  # #503: Replies off, the sign-in cannot send: no dialog
+        self.assertEqual(e.exception.code, "ts_off")
         self.assertEqual((self.asked, self.posts), ([], []), "no dialog, nothing sent")
 
     def test_one_dialog_at_a_time(self):

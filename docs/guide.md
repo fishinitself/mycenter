@@ -94,7 +94,8 @@ organizations). Ask for:
 - the authorization code flow with PKCE (the device code flow is often blocked);
 - the Application (client) ID and the Directory (tenant) ID.
 
-In Settings → Sources → Teams put the two ids; a client secret only if the admin gave one, stored in the Keychain
+In Settings → Sources → Teams put the two ids; turn on **Replies** to answer from the board (the sign-in then
+also asks for the send permissions; reading works without them); a client secret only if the admin gave one, stored in the Keychain
 first (`security add-generic-password -a mycenter -s mycenter.teams.secret -w`) and written as
 `keychain:mycenter.teams.secret`. **Sign in** opens Microsoft's sign-in in the browser; when it says you are signed
 in, close the tab. The board keeps the sign-in only in the Keychain. If your organization wants a compliant device,

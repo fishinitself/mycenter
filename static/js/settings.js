@@ -41,9 +41,10 @@ const SOURCE_KINDS = [
     W("api_key", "fLinearKey", "secret", {hint: "h_linearKey"}), W("name", "fSlackName", "text", {hint: "h_slackName", half: true}),
     W("days", "fSlackDays", "number", {half: true}), W("ask_patterns", "fAsk", "list", {hint: "h_ask", adv: true})]},
   // TEAMS-1: an app registered in the organization's Entra ID; the sign-in itself is the button by Check (TEAMS-2)
-  {key: "teams", label: "Teams", many: true, test: "teams", signin: true, sub: g => g.name || "", blank: {tenant: "", client_id: "", secret: "", name: ""}, item: [
+  {key: "teams", label: "Teams", many: true, test: "teams", signin: true, sub: g => g.name || "", blank: {tenant: "", client_id: "", secret: "", name: "", send: false}, item: [
     W("tenant", "fTeamsTenant", "text", {hint: "h_teamsTenant", half: true}), W("client_id", "fTeamsClient", "text", {hint: "h_teamsClient", half: true}),
-    W("secret", "fTeamsSecret", "secret", {hint: "h_teamsSecret"}), W("name", "fSlackName", "text", {hint: "h_slackName", half: true})]},
+    W("secret", "fTeamsSecret", "secret", {hint: "h_teamsSecret"}), W("name", "fSlackName", "text", {hint: "h_slackName", half: true}),
+    W("send", "fTeamsSend", "bool", {dflt: false, hint: "h_teamsSend"})]},
   {key: "ical", label: "iCal", many: true, test: "ical", sub: g => g.name || (/^(keychain:|\$)/.test(g.url || "") ? g.url : hostOf(g.url)), blank: {url: "", name: ""}, item: [
     W("url", "fIcalUrl", "secret", {hint: "h_icalUrl"}), W("name", "fIcalName", "text", {hint: "h_icalName", half: true}), W("email", "fIcalEmail", "text", {hint: "h_icalEmail", half: true})]},
   {key: "exchange", label: "Exchange", test: "exchange", sub: g => hostOf(g.ews_url), blank: {ews_url: "", user: "", password: "", auth: "ntlm"}, item: [
