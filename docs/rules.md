@@ -1534,7 +1534,9 @@ CARD-28. **The tree** (#500). The map is a mind map of the live sessions: on the
          in focus (a mail, a Teams chat, a meeting: the keys their words name; at most six), each with a dotted line
          (#516). A click on a part puts its pull request or branch in focus; a build or a message opens. Past four, the tasks and pull requests only the
          focus mentions (no other session has them, and it does not work on them) show three and "N more · mentions",
-         which a click opens for that focus (#515). In a pane narrower than 860 px the focus's objects stand under its
+         which a click opens for that focus (#515). Two or more finished ones (#520; as on a card, CARD-8: an issue done in its
+         tracker, a pull request merged, declined or closed) stand last as one folded "Finished · N", which a click opens
+         for that focus; one alone stays where it is. In a pane narrower than 860 px the focus's objects stand under its
          leaf, indented, and the leaves below it make room. The keys ↑ and ↓ put the leaf above or below in focus, → the
          first of its objects, ← goes back (CARD-26), o opens the focus (its session, or the object's link). Each object is as wide as its text needs ("[KEY]
          its title" in one line, the title going on to a second line past 400 px, the two lines balanced so the box is

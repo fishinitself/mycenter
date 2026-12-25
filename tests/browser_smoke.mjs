@@ -799,6 +799,29 @@ try {
     return JSON.stringify(out); })()`, "an object in focus");
   if (objFocus !== JSON.stringify([true, "b:c1 p:https://git/r/pull/7 q:teams:m1", true, true, true, true, true, 2, "o:https://git/r/pull/7", true]))
     errors.push("an object in focus (CARD-27, CARD-28, #516): " + objFocus);
+  // CARD-28: a session's finished tasks and PRs (two or more) fold into "Finished · N"; a click shows them; a session
+  // linked only through them is not lit
+  const fin = await ev(`(async () => {
+    const n = (kind, ref, more) => ({kind, ref, role: "own", key: ref, children: [], ...more});
+    const s = (id, roots, mention) => ({entry: {id, title: "S " + id, color: "blue"}, tty: "t" + id, lane: "done", label: {text: "x"}, tree: {roots, groups: {owned: [], mention: mention || [], hidden: []}}});
+    const ss = [s("a", [n("task", "FIN-1"), n("task", "FIN-2", {done: true}), n("pr", "https://git/r/pull/1", {state: "MERGED"}), n("pr", "https://git/r/pull/2", {state: "DECLINED"})]),
+      s("b", [], [{kind: "pr", ref: "https://git/r/pull/1", role: "mention", children: []}])];
+    const r0 = refresh, out = [];
+    const box = document.createElement("div"); box.style.width = "1100px"; document.body.append(box);
+    const draw = () => { const r = mapView(ss); if (r.parentNode !== box) box.append(r); mapApply(); };
+    try {
+      refresh = () => Promise.resolve(); MAPF.follow = false; MAP_FOLD = new Set(); MAP_DONE_OPEN.clear(); MAPF.key = "s:a"; draw();
+      const g = box.querySelector('[data-k="y:done"]'), objs = () => [...MAPV.nodes.keys()].filter(k => k.startsWith("o:")).sort().join(" ");
+      out.push(g ? g.textContent : "-", objs(), MAPV.nodes.get("s:b").el.classList.contains("lit"));
+      g.click(); draw(); out.push(objs().split(" ").length, !box.querySelector('[data-k="y:done"]'), MAPV.nodes.get("s:b").el.classList.contains("lit"));
+    } catch (e) { out.push("ERR " + e.message); } finally {
+      refresh = r0; MAP_DONE_OPEN.clear(); MAPF.follow = true;
+      box.remove(); MAPV.root = null; MAPV.nodes.clear(); MAPV.shown = {}; MAP.pos = null;
+      Object.assign(MAPF, {key: null, hist: [], tty: undefined, view: null, shown: null, restore: undefined}); MAPF.views.clear();
+    }
+    return JSON.stringify(out); })()`, "finished objects");
+  const finWant = await ev(`JSON.stringify(["▸ " + t("mapDone", 3), "o:FIN-1", false, 4, true, true])`, "finished want");
+  if (fin !== finWant) errors.push("finished objects folded (CARD-28): " + fin);
   await ev(`(() => { MAP_FOLD = window.__fold0; })()`, "map fold back");
   // CARD-16: one button folds every open card (a fold inside a card stays as it was); it shows while a card is open
   const folded = await ev(`(() => {
