@@ -1496,14 +1496,20 @@ CARD-22. The map does not move by itself (CARD-17) but to follow the sessions: p
          (CARD-28, CARD-30), a session comes or goes, or a session's state moves its leaf to another branch (#500, the
          user's choice: the branch says the state), and the nodes glide to them in a moment (with "reduce motion" set
          in the system they jump); a change of text changes what a node says and moves nothing. A click on a leaf puts
-         its session in focus and its ↗ goes to the session (CARD-14); an object has its node's menu (CARD-12).
+         its session in focus and its ↗ goes to the session (CARD-14; the ↗ shows on hover and on the keyboard's focus);
+         an object's chip has its node's menu (CARD-12), and a click elsewhere on the object puts it in focus; a click on
+         a line puts its far end in focus (the end that is not the focus) (#515).
 CARD-26. The map takes the screen below its top (at least 360 px), the focus fitted in its middle; the wheel scrolls the
          page as anywhere else. The user can zoom the map (a pinch, Ctrl or ⌘ with the wheel, the keys + and −, the
          buttons in its corner) and move it (drag its free space); a button fits the whole tree. The zoom and the place
-         hold until the focus changes; the map is never zoomed or moved by itself, and CARD-20 does not scroll inside
-         it.
+         hold when the focus changes, so the tree stays where the eye left it (#515): only the objects beside it change;
+         the fit button fits again. "← Back" among the map's controls (and the key ←) goes to the focus before, with the
+         zoom and place it had. The map is never zoomed or moved by itself, and CARD-20 does not scroll inside it.
 CARD-27. The pointer over a node lights it, its lines and the nodes they lead to, and dims the rest; over a line, it
-         lights the line and its two ends and tells what they are and how they are linked; nothing moves.
+         lights the line and its two ends and tells what they are and how they are linked; nothing moves. With a session
+         in focus, a line from its object to another leaf shows only while one of its ends is lit, so the lines do not
+         cross the tree (#515); the other leaf is lit and names what it shares with the focus ("↔ ABC-1 +2", all of them
+         in its tip).
 CARD-28. **The tree** (#500). The map is a mind map of the live sessions: on the left a root, "Sessions" and their
          number; from it a branch for each state that has sessions, in this order: they wait for the user, they work,
          they are free (a snoozed session is free); each branch names its state and shows its number large, and its
@@ -1516,7 +1522,11 @@ CARD-28. **The tree** (#500). The map is a mind map of the live sessions: on the
          request yet (with the state of their builds) stand in a column to the right of the leaves, level with it, its
          own ones and those that lead to the same other session together; a line goes from each to every leaf it is
          linked to, and those leaves are lit, so what the current work touches is seen at once. A task or pull request
-         in focus stands there alone, level with its sessions' leaves. Each object is as wide as its text needs ("[KEY]
+         in focus stands there alone, level with its sessions' leaves. Past four, the tasks and pull requests only the
+         focus mentions (no other session has them, and it does not work on them) show three and "N more · mentions",
+         which a click opens for that focus (#515). In a pane narrower than 860 px the focus's objects stand under its
+         leaf, indented, and the leaves below it make room. The keys ↑ and ↓ put the leaf above or below in focus, → the
+         first of its objects, ← goes back (CARD-26), o opens the focus (its session, or the object's link). Each object is as wide as its text needs ("[KEY]
          its title" in one line, the title going on to a second line past 400 px, the two lines balanced so the box is
          a rectangle; measured as the browser lays the text out, #392). A closed session is history and is not drawn:
          the chip of a task it worked on points to it (↗), and the chip's menu goes there. No two boxes overlap, and the

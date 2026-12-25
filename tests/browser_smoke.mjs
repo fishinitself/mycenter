@@ -722,6 +722,47 @@ try {
     return JSON.stringify(out); })()`, "the map as a board");
   if (board !== JSON.stringify(["f:done s:f1 s:f3 s:w1 s:w2", true, "true/true/true", "red/💬 2", true, "s:w2", "s:w1",
     "s:f1 s:f2 s:f3 s:f4 s:w1 s:w2", "", true])) errors.push("the map as a board (CARD-28, CARD-29, CARD-30, CARD-31, #514): " + board);
+  // #515: the map as a navigator. CARD-26 the tree stays when the focus changes, ← Back restores the focus and its view;
+  // CARD-22 a click on an object or a line puts it (its far end) in focus; CARD-27 lines to other leaves show on hover,
+  // the leaf says what it shares; CARD-28 "More N", the keys, the narrow pane
+  const nav = await ev(`(async () => {
+    const n = (ref, role) => ({kind: "task", ref, role, key: ref, children: []});
+    const s = (id, roots, mention) => ({entry: {id, title: "S " + id, color: "blue"}, tty: "t" + id, lane: "done", label: {text: "x"}, tree: {roots, groups: {owned: [], mention, hidden: []}}});
+    const ss = [s("a", [n("NAV-1", "own")], [1, 2, 3, 4, 5, 6].map(i => n("MEN-" + i, "mention"))), s("b", [], [n("NAV-1", "mention")]), s("c", [], []), s("d", [], [])];
+    const front = FRONT, r0 = refresh, last0 = LAST, view0 = VIEW, out = [];
+    const box = document.createElement("div"); box.style.width = "1100px"; document.body.append(box);
+    const draw = () => { const r = mapView(ss); if (r.parentNode !== box) box.append(r); mapApply(); };
+    const rect = k => { const b = box.querySelector('[data-k="' + k + '"]').getBoundingClientRect(); return Math.round(b.x) + "," + Math.round(b.y); };
+    const key = k => document.body.dispatchEvent(new KeyboardEvent("keydown", {key: k, bubbles: true}));
+    try {
+      refresh = () => Promise.resolve(); FRONT = {}; MAPF.follow = false; MAP_FOLD = new Set(); MAP_MORE.clear(); LAST = {live: ss}; VIEW = "map";
+      MAPF.key = "s:a"; draw();
+      const more = box.querySelector('[data-k="x:more"]'), objs = () => [...MAPV.nodes.keys()].filter(k => k.startsWith("o:")).length;
+      out.push((more && more.textContent === t("mapMore", 3)) + "/" + objs());
+      const far = MAPV.paths.find(p => p.a === "s:b"), sh = box.querySelector('[data-k="s:b"] .mn-sh');
+      out.push([far.el.classList.contains("far"), getComputedStyle(far.el).opacity, sh ? sh.textContent : "-"].join("/"));
+      mapLight("o:NAV-1"); out.push(far.el.classList.contains("on") && box.querySelector(".map-wrap").classList.contains("lit")); mapLight(null);
+      mapSetView({k: 0.8, x: 10, y: 20}); const before = rect("s:c");
+      box.querySelector('[data-k="o:NAV-1"]').click(); draw();
+      out.push(MAPF.key, rect("s:c") === before, box.querySelector(".map-stage").style.transform.includes("scale(0.8)"));
+      const hit = [...box.querySelectorAll(".ml-hit")].find(h => MAPV.paths[+h.dataset.i].a === "s:b");
+      hit.dispatchEvent(new MouseEvent("click", {bubbles: true})); draw(); out.push(MAPF.key);
+      mapSetView({k: 1.5, x: 0, y: 0}); key("ArrowLeft"); draw();
+      out.push(MAPF.key + "/" + box.querySelector(".map-stage").style.transform.includes("scale(0.8)"));
+      MAPF.key = "s:a"; draw(); key("ArrowDown"); draw(); out.push(MAPF.key); key("ArrowRight"); draw(); out.push(MAPF.key);
+      MAPF.key = "s:a"; draw(); box.querySelector('[data-k="x:more"]').click(); draw(); out.push(objs() + "/" + !box.querySelector('[data-k="x:more"]'));
+      MAPF.key = "s:a"; draw(); const near = [...box.querySelectorAll(".ml-hit")].find(h => MAPV.paths[+h.dataset.i].a === "s:a" && MAPV.paths[+h.dataset.i].b === "o:NAV-1");
+      near.dispatchEvent(new MouseEvent("click", {bubbles: true})); draw(); out.push(MAPF.key);  // from the focus: the object
+      box.style.width = "700px"; MAPV.root = null; MAPV.nodes.clear(); MAPV.shown = {}; MAP.pos = null; box.replaceChildren(); MAPF.view = null; MAPF.key = "s:a"; draw(); draw();
+      const P = MAP.pos; out.push(MAPV.narrow && P["o:NAV-1"].x < P["s:a"].x + 100 && P["o:NAV-1"].y > P["s:a"].y && P["s:b"].y > P["o:NAV-1"].y);
+    } catch (e) { out.push("ERR " + e.message); } finally {
+      refresh = r0; FRONT = front; LAST = last0; VIEW = view0; MAP_MORE.clear(); MAPF.follow = true;
+      box.remove(); MAPV.root = null; MAPV.nodes.clear(); MAPV.shown = {}; MAP.pos = null;
+      Object.assign(MAPF, {key: null, hist: [], tty: undefined, view: null, shown: null, restore: undefined}); MAPF.views.clear();
+    }
+    return JSON.stringify(out); })()`, "the map as a navigator");
+  if (nav !== JSON.stringify(["true/4", "true/0/↔ NAV-1", true, "o:NAV-1", true, true, "s:b", "o:NAV-1/true", "s:b", "o:NAV-1", "7/true", "o:NAV-1", true]))
+    errors.push("the map as a navigator (CARD-22, CARD-26, CARD-27, CARD-28, #515): " + nav);
   await ev(`(() => { MAP_FOLD = window.__fold0; })()`, "map fold back");
   // CARD-16: one button folds every open card (a fold inside a card stays as it was); it shows while a card is open
   const folded = await ev(`(() => {

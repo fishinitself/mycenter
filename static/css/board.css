@@ -1248,6 +1248,20 @@ main [data-panel][hidden] { display: none !important; }
 .mg-long { flex: 1 0 100%; padding-left: 16px; font-size: 11px; color: var(--me); cursor: pointer; white-space: nowrap; }
 .mg-long:hover { text-decoration: underline; }
 .mg-long .state { color: inherit; }
+/* CARD-27 (#515): a line from the focus's object to another leaf shows only while one of its ends is lit; the lit leaf
+   names what it shares instead */
+.map-lines .ml.far { opacity: 0; }
+.map-lines .ml-hit.far { pointer-events: none; }
+.map-wrap.lit .map-lines .ml.far.on { opacity: .95; }
+.mn-sh { flex: none; max-width: 130px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 10.5px; font-weight: 600;
+  color: var(--busy); padding: 1px 6px; border-radius: 9px; background: color-mix(in srgb, var(--busy) 12%, transparent); }
+.ms:focus-visible > .mn-go { display: inline; }
+.mo { cursor: pointer; }
+/* CARD-28 (#515): "More N · mentions" opens what the focus alone mentions */
+.mx { padding: 0 10px; border: 1px dashed var(--line); border-radius: 7px; color: var(--muted); cursor: pointer; }
+.mx .mn-name { font-weight: 500; font-size: 12px; }
+.mx:hover { border-color: var(--busy); color: var(--fg); }
+.map-zb:disabled { opacity: .35; cursor: default; }
 /* CARD-31 (#514): what a folded branch keeps out of sight; a click shows it */
 .mf { padding: 0 10px; border: 1px dashed var(--line); border-radius: 7px; color: var(--muted); cursor: pointer; }
 .mf .mn-name { font-weight: 500; font-size: 12px; }
