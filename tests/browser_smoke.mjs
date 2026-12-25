@@ -127,6 +127,11 @@ try {
         api = keep; $("dTeamsReply").close();
         checks.push(!!reply, open, to.includes("@Bob"), sent.length === 1 && sent[0].id === "19:a" && sent[0].text === "on it",
           !ibFeed("slack", {id: "s", kind: "slack", to: {chat: "x"}}).actions.some(b => b && b.textContent === t("teamsReply")));
+        // TEAMS-8 (#507): its menu opens it in Teams (the app's link when the server gave one), not "the issue", and replies
+        const app = ibFeed("teams", {id: "19:a", kind: "teams", key: "@Bob", url: "https://teams.microsoft.com/l/chat/1", app_url: "msteams:/l/chat/1", to: {chat: "19:a"}});
+        const slack = ibFeed("slack", {id: "s", kind: "slack", key: "#x", to: {chat: "x"}});
+        checks.push(app.m.open === "rsOpenTeams" && app.url === "msteams:/l/chat/1" && typeof app.m.reply === "function",
+          slack.m.open === "rsOpenIssue" && !slack.m.reply);
       }
       // AG-8 (#466): one split button: "+ session" with one agent on; with two, "+ Claude session" and its ▾, whose menu
       // switches the agent for new work; no switch apart from it that reads as a filter of the list

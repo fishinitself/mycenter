@@ -15,7 +15,7 @@ for me ("me") by the same rules; else someone else's news in it is in "mention" 
 
 A feed in the common item format (see feed.py).
 """
-import calendar, html, re, threading, time, urllib.error, urllib.parse
+import calendar, html, os, re, threading, time, urllib.error, urllib.parse
 
 from ..settings import config as cfgmod
 from ..services import connections
@@ -33,6 +33,18 @@ _lock = threading.Lock()
 _state: dict = {"items": [], "ts": 0, "errors": []}
 _me: dict = {}  # store name -> my user id
 
+
+
+APPS = ("/Applications/Microsoft Teams.app", "/Applications/Microsoft Teams (work or school).app",
+        os.path.expanduser("~/Applications/Microsoft Teams.app"))
+
+
+def app_url(url):
+    """TEAMS-8 (#507): Teams' own link opens the Teams app when it is installed (msteams:), else the web page."""
+    web = "https://teams.microsoft.com/"
+    if url.startswith(web) and any(os.path.isdir(a) for a in APPS):
+        return "msteams:/" + url[len(web):]
+    return ""
 
 def instances():
     """The Teams sign-ins set up: a tenant and an app each."""
@@ -132,7 +144,7 @@ def poll_instance(conf, ii, ask, now):
         hit = next((r.pattern for r in ask if r.search(text)), None)
         where = _where(c, word["raw"])
         items.append({"id": c["id"], "kind": "teams", "src": "teams", "inst": ii, "key": where, "where": where, "to": {"chat": c["id"]},
-                      "title": text[:160] or "(no text)", "url": c.get("webUrl") or "", "who": word["who"],
+                      "title": text[:160] or "(no text)", "url": c.get("webUrl") or "", "app_url": app_url(c.get("webUrl") or ""), "who": word["who"],
                       "when": word["when"], "group": g, "urgent": g == "me", "sub": f"{word['who']}: {text[:300]}",
                       "sig": word["raw"].get("id") or word["when"],
                       "why": {"kind": "chat", "chat_type": c.get("chatType"), "asks_pattern": hit}})
@@ -190,7 +202,8 @@ def channel_items(conf, ii, me, ask, since):
                 items.append({"id": f"{cid}:{root.get('id')}", "kind": "teams", "src": "teams", "inst": ii, "key": where,
                               "to": {"team": tid, "channel": cid, "thread": root.get("id")},
                               "where": where, "title": word["shown"][:160] or "(no text)",
-                              "url": word["raw"].get("webUrl") or root.get("webUrl") or "", "who": word["who"],
+                              "url": word["raw"].get("webUrl") or root.get("webUrl") or "",
+                              "app_url": app_url(word["raw"].get("webUrl") or root.get("webUrl") or ""), "who": word["who"],
                               "when": word["when"], "group": g, "urgent": g == "me", "sub": f"{word['who']}: {word['shown'][:300]}",
                               "sig": word["raw"].get("id") or word["when"], "why": {"kind": "channel"}})
             nxt = r.get("@odata.nextLink") or ""
