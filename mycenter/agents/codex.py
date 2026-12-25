@@ -118,12 +118,16 @@ class Codex(Agent):
             if now - when < LIST_TTL:
                 return threads, ttys, live
             hours = float(self.settings().get("live_hours") or 8)
+            ttys = codexlog.cli_ttys()
+            # CX-6 (#505): a terminal's thread is on the board while the terminal runs, however long ago its last
+            # turn: the list goes back to the oldest such terminal; live_sessions keeps an older thread only if it
+            # got a terminal
+            since = min([now - hours * 3600] + [x[3] for x in ttys if x[3]])
             try:
-                threads = connections.codex.threads(now - hours * 3600)
+                threads = connections.codex.threads(since)
                 live = connections.codex.live
             except connections.CodexError:
                 threads, live = [], False
-            ttys = codexlog.cli_ttys() if threads else []
             self._cache = (now, threads, ttys, live)
             return threads, ttys, live
 
@@ -132,6 +136,7 @@ class Codex(Agent):
             return []
         now = time.time()
         threads, ttys, _live = self._look(now)
+        recent = now - float(self.settings().get("live_hours") or 8) * 3600
         free = sorted(ttys, key=lambda t: -(t[3] or 0))  # the newest process first
         out = []
         st = actions.load_state()
@@ -160,6 +165,8 @@ class Codex(Agent):
                     free.remove(tty)
             if not desktop and not tty and status == "idle":
                 continue  # CX-6: a command line session whose terminal is gone has ended
+            if not tty and (t.get("updatedAt") or 0) < recent:
+                continue  # CX-6: older than codex.live_hours, only a terminal that still runs it keeps it (#505)
             orphan = not desktop and not tty and status == "waiting"  # CX-24: its terminal closed on a question
             if orphan:
                 status, waiting = "idle", None  # nobody can answer it there: no question of the board's, Resume answers it

@@ -1210,7 +1210,7 @@ CX-5. A thread that is not the daemon's (the desktop app holds its own) works wh
       outside a turn is not a wait for the user's permission (#290). The desktop app's numeric character references
       in the texts (`&#x20;`) show as the characters.
 CX-6. A command line session is on the board while its terminal runs `codex` in its folder (`-C`, else the process's;
-      a `codex resume <id>` its own thread; else the newest thread of the folder takes the newest terminal), and the card goes to that tab. A thread of the desktop app is on the board
+      a `codex resume <id>` its own thread; else the newest thread of the folder takes the newest terminal), however long ago its last turn (#505), and the card goes to that tab. A thread of the desktop app is on the board
       while it works and for `codex.live_hours` (8) hours after its last turn; going to it opens it in the app
       (`codex://threads/<id>`).
 CX-7. The board offers for a Codex session what Codex can do (AG-3): go to it, give it a text, start and resume

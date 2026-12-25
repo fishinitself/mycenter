@@ -257,6 +257,20 @@ class Where(Base):
         self.assertAlmostEqual(since, time.time() - 3 * 3600, delta=30)
 
 
+    def test_a_terminal_keeps_its_thread_past_the_window(self):
+        """CX-6 (#505): a terminal still running `codex` keeps its thread on the board however long ago the last turn;
+        past live_hours an app thread, or one with no terminal, is not on it."""
+        ps = [self.write(t, []) for t in ("t1", "t2", "t3")]
+        old = time.time() - 20 * 3600
+        got, th = self.live([thread("t1", ps[0], origin="codex-tui", updated=old),
+                             thread("t2", ps[1], updated=old),
+                             thread("t3", ps[2], origin="codex-tui", cwd="/w/gone", updated=old,
+                                    status={"type": "active", "activeFlags": ["waitingOnUserInput"]})],
+                            ttys=[(7, "/dev/ttys007", "/home", time.time() - 2 * 86400, "codex resume t1")])
+        self.assertEqual({s["entry"]["id"]: s["tty"] for s in got}, {"t1": "/dev/ttys007"})
+        self.assertLessEqual(th.call_args[0][0], time.time() - 2 * 86400 + 30, "asked back to the oldest terminal")
+
+
 class ReadOnly(Base):
     def test_what_it_can_do(self):
         """CX-7, CX-21: go to it, give it a text, start and resume, rename, close, its color (the board's, #438); no
