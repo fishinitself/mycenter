@@ -15,7 +15,7 @@ NOT_COVERED = {
     "DEMO-14": "the README's GIF, recorded by bin/tour.mjs before a release; its story (a task handed over) is checked by tests/browser_demo.mjs (DEMO-3)",
     "SRC-8": "a principle of the architecture: one pipeline for every source",
     "CFG-8": "the configure skill's behaviour (find, propose, ask): read in skills/configure/SKILL.md, no test runs Claude",
-    **{f"RAD-{i}": "the Radar section is new (2026-12-01): its tests come with its code (gaps G29-G38)" for i in range(1, 14) if i not in (2, 4, 5, 7, 8, 10, 12, 13)},
+    **{f"RAD-{i}": "the Radar section is new (2026-12-01): its tests come with its code (gaps G29-G38)" for i in range(1, 14) if i not in (1, 2, 4, 5, 7, 8, 10, 12, 13)},
     **{f"RAD-11{c}": "how the page draws a row: words, time, items, colors, tails, tokens; checked by screenshots" for c in "bdef"},
     "RAD-8a": "a mail the user read is gone from the mailbox's unread list: nothing for the board to keep",
     "RAD-10c": "how the page draws the strip: checked by screenshots",

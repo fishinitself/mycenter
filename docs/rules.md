@@ -1585,7 +1585,8 @@ from me is never on the strip, but a list I made shows everything it found.
 ### What comes into the Radar
 
 RAD-1. An item of the Radar is an action of mine that someone or something waits for. One object is one item, with all
-       its events as its reasons, and the item names the action ("Answer", "Review", "Merge").
+       its events as its reasons, and the item names the action. Its group on the Radar is named by a verb too:
+       Answer, Review, Finish (my pull requests), Read (messages), Attend (meetings), Fix (builds), Decide.
 RAD-2. The kinds of events:
 
 | Kind | Action | Comes when | Leaves when |
