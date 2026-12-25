@@ -1239,6 +1239,25 @@ main [data-panel][hidden] { display: none !important; }
 .mdot.me { background: var(--me); }
 .mr, .mg { padding: 0 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); color: var(--fg); }
 .mr .mn-name { font-size: 13px; }
+/* CARD-28 (#514): a branch: ▸/▾, its dot, its state, its number large; the waiting one names who waits longest */
+.mg { cursor: pointer; flex-wrap: wrap; align-content: center; column-gap: 6px; row-gap: 2px; }
+.mg:hover { border-color: var(--busy); }
+.mg-fold { flex: none; width: 10px; color: var(--muted); font-size: 11px; }
+.mg .mn-name { flex: 0 1 auto; }
+.mg-n { flex: none; margin-left: auto; font-size: 17px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.mg-long { flex: 1 0 100%; padding-left: 16px; font-size: 11px; color: var(--me); cursor: pointer; white-space: nowrap; }
+.mg-long:hover { text-decoration: underline; }
+.mg-long .state { color: inherit; }
+/* CARD-31 (#514): what a folded branch keeps out of sight; a click shows it */
+.mf { padding: 0 10px; border: 1px dashed var(--line); border-radius: 7px; color: var(--muted); cursor: pointer; }
+.mf .mn-name { font-weight: 500; font-size: 12px; }
+.mf:hover { border-color: var(--busy); color: var(--fg); }
+/* CARD-29, CARD-30 (#514): the terminal's session (>_) and what is wrong at a session */
+.mn-term { flex: none; font: 700 10.5px/1 ui-monospace, Menlo, monospace; padding: 2px 4px; border-radius: 4px;
+  background: var(--fg); color: var(--card); }
+.mn-bd { flex: none; font-size: 10.5px; font-weight: 600; padding: 1px 6px; border-radius: 9px; white-space: nowrap; }
+.mn-bd.red { color: var(--me); background: color-mix(in srgb, var(--me) 14%, transparent); }
+.mn-bd.ask { color: var(--busy); background: color-mix(in srgb, var(--busy) 12%, transparent); }
 .map-lines .mt { fill: none; stroke: var(--line); stroke-width: 2; }
 .ms:hover { border-color: var(--busy); }
 .ms.lane-me { border-color: color-mix(in srgb, var(--me) 45%, var(--line)); background: color-mix(in srgb, var(--me) 5%, var(--card)); }

@@ -1506,9 +1506,12 @@ CARD-27. The pointer over a node lights it, its lines and the nodes they lead to
          lights the line and its two ends and tells what they are and how they are linked; nothing moves.
 CARD-28. **The tree** (#500). The map is a mind map of the live sessions: on the left a root, "Sessions" and their
          number; from it a branch for each state that has sessions, in this order: they wait for the user, they work,
-         they are free (a snoozed session is free); each branch names its state and its number, and its sessions are
-         leaves in the cards' order (CARD-18). A leaf is one line: the session's colour, a dot of its state (the
-         branch's), its name and the time in its state; its state's words are its tip. The node in focus is open: a
+         they are free (a snoozed session is free); each branch names its state and shows its number large, and its
+         sessions are leaves in the cards' order (CARD-18), unless the user folded it (CARD-31). The branch of those that
+         wait also names the one that waits longest and for how long ("⏱ longest 1 h 5 min", from its state's start or
+         its last words, whichever is later); a click on that puts it in focus (#514). A leaf is one line: the session's
+         colour, a dot of its state (the branch's), its name, what is wrong at it (CARD-29) and the time in its state;
+         its state's words are its tip. The node in focus is open: a
          session's leaf is outlined, and its tasks and pull requests (shared or not) and its branches that have no pull
          request yet (with the state of their builds) stand in a column to the right of the leaves, level with it, its
          own ones and those that lead to the same other session together; a line goes from each to every leaf it is
@@ -1520,19 +1523,29 @@ CARD-28. **The tree** (#500). The map is a mind map of the live sessions: on the
          same sessions and focus give the same tree. The user puts a node in focus by a click on its leaf, the ◎ of an
          object or the "focus" item of its menu; no trail and no strip of sessions stand above the map (#383). With
          nothing in focus it is the session of the terminal's current tab, else the last focus, else the first session
-         that waits for the user.
+         that waits for the user. The key n, or the ▶| button among the map's controls, puts in focus the next session
+         that waits for the user after the one in focus, in the cards' order (as the waiting list, CARD-33), round
+         again; with none waiting it does nothing (#514).
 CARD-29. A node shows its state without moving: a done task is dimmed; a session that waits for the
-         user is marked on its leaf by a soft pulse (none with "reduce motion").
+         user is marked on its leaf by a soft pulse (none with "reduce motion"). A leaf names what is wrong at its
+         session, from what the board already knows (#514): "✗ CI" when a pull request on its card has a failed build
+         (seen or not: a red build stays red until it is green), "💬 N" for the Radar's items not seen yet that lead
+         to it (the same ones its card shows); the tip says how many. Other problems wait for their data.
 CARD-30. The focus follows the session of the terminal's current tab, at once, also when the terminal is not the front
          window: the map on a second screen follows the work. It is a mode: an icon among the map's controls (zoom, fit; #383)
          turns it off, and the focus is pinned (it changes only by the user's hand) until it is turned on again (#96). It follows only where the board knows the tab (iTerm2); a current tab with no
          Claude session keeps the focus; a change waits while a menu is open. A node the user puts in focus holds
          until the terminal's tab changes. When the session in focus is gone, the focus is chosen again as CARD-28
-         says.
+         says. The leaf of the terminal's current tab is marked ">_", apart from the focus's outline: the two are
+         different when the focus is pinned or put elsewhere by hand (#514).
 CARD-31. The map has no navigator above it (#500): every live session is a leaf of the tree (CARD-28), so the
-         sessions, their states and what the focus touches are seen on the map itself.
+         sessions, their states and what the focus touches are seen on the map itself. A branch folds and unfolds by a
+         click on it (▸/▾, also Enter) (#514): a folded branch keeps its number and shows only the session in focus,
+         the sessions linked to the focus and the terminal's, and "+N folded · show" for the rest, which unfolds it.
+         Nothing folds by itself; at first "free" is folded (the user unfolds it once and it stays so), and the
+         choice is remembered in the browser.
 CARD-32. The legend in the map's corner names the kinds of line. As in Grafana: a click on a kind shows only its lines
-         (and the objects left with no line to the focus are hidden; a leaf never is), a click on the only kind shown shows
+         (and the objects left with no line to the focus are hidden; a leaf never is: only folding hides one, CARD-31), a click on the only kind shown shows
          all again; with ⌘ or Ctrl a click adds the kind to those shown or takes it away. The choice is remembered in
          the browser.
 
