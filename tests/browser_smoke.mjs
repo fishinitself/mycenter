@@ -620,6 +620,8 @@ try {
   await ev(`setView("board")`, "view board"); await sleep(150);
   // CARD-22, CARD-26, CARD-27: the map in the page, changed in place: a session's new state moves no node, the zoom
   // and the lit node stay, an open menu keeps its chip (the empty home has no sessions: two are made up here)
+  // the map's tests below see every leaf; folding (CARD-31, #514) is tested after them
+  await ev(`(() => { window.__fold0 = MAP_FOLD; MAP_FOLD = new Set(); })()`, "map unfolded");
   const still = await ev(`(() => {
     const n = (ref, role) => ({kind: "task", ref, role, key: ref, children: []});
     const s = (id, label, roots, mention) => ({entry: {id, title: id, color: "blue"}, lane: "done", label, tree: {roots, groups: {owned: [], mention, hidden: []}}});
@@ -676,7 +678,7 @@ try {
       await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
       const vp = box.querySelector(".map").getBoundingClientRect(), ns = [...box.querySelectorAll(".mn")].map(n => n.getBoundingClientRect());
       const inside = ns.every(n => n.left >= vp.left - 1 && n.right <= vp.right + 1 && n.top >= vp.top - 1 && n.bottom <= vp.bottom + 1);
-      const groups = [...box.querySelectorAll(".mg")].map(g => g.textContent).join("|"), pin = box.querySelector(".map-zoom .map-follow");
+      const groups = [...box.querySelectorAll(".mg")].map(g => g.querySelector(".mn-name").textContent + " · " + g.querySelector(".mg-n").textContent).join("|"), pin = box.querySelector(".map-zoom .map-follow");
       return [box.querySelectorAll(".ms").length + "/" + box.querySelectorAll(".ms.lane-me > .dot").length, groups === [t("mapGrp_me") + " · 4", t("mapGrp_busy") + " · 4", t("mapGrp_done") + " · 6"].join("|") || groups,
         inside, !box.querySelector(".map-nav, .map-bar, .map-trail"), !!pin && !!pin.querySelector("svg") && !pin.textContent.trim()].join();
     } finally {
@@ -684,6 +686,43 @@ try {
       Object.assign(MAPF, {key: null, hist: [], tty: undefined, view: null});
     } })()`, "the map's tree");
   if (tree !== "14/4,true,true,true,true") errors.push("the map's tree: leaves, branches, fits, no strip, the pin (CARD-28, CARD-29, CARD-30, CARD-31, #500): " + tree);
+  // #514: CARD-31 a folded branch keeps the focus, its links and the terminal's leaf, "+N folded" opens it; CARD-28 the
+  // waiting branch names who waits longest (a click: focus), n goes to the next waiting one; CARD-29 ✗ CI and 💬 on a
+  // leaf; CARD-30 >_ on the terminal's leaf, apart from the focus
+  const board = await ev(`(async () => {
+    const n = (ref, role) => ({kind: "task", ref, role, key: ref, children: []}), now = Date.now() / 1000;
+    const s = (id, lane, tty, since, roots, mention) => ({entry: {id, title: "S " + id, color: "blue"}, tty, lane, status_since: since, label: {text: "x"},
+      tree: {roots, groups: {owned: [], mention, hidden: []}}});
+    const ss = [s("w1", "me", "t1", now - 600, [n("BRD-1", "own")], []), s("w2", "me", "t2", now - 3900, [], []), s("f1", "done", "t3", now - 60, [], [n("BRD-1", "mention")]),
+      s("f2", "done", "t4", now - 60, [], []), s("f3", "done", "t5", now - 60, [], []), s("f4", "done", "t6", now - 60, [], [])];
+    const front = FRONT, r0 = refresh, prs0 = PRS, last0 = LAST, feeds0 = FEEDS.teams, out = [];
+    const box = document.createElement("div"); box.style.width = "1100px"; document.body.append(box);
+    try {
+      refresh = () => Promise.resolve(); MAP_FOLD = new Set(["done"]); FRONT = {tty: "t5"}; window.__view0 = VIEW; VIEW = "map"; MAPF.follow = false; MAPF.key = "s:w1"; LAST = {live: ss};
+      PRS = {mine: [{key: "p1", card_of: "w2", builds: [{state: "failed", conf_name: "Build"}], reasons: []}], reviews: []};
+      FEEDS.teams = {enabled: true, items: [{id: "m1", card_of: "w1", title: "Ask"}, {id: "m2", card_of: "w1", title: "Ask 2"}], errors: [], groups: []};
+      const draw = () => { const r = mapView(ss); if (r.parentNode !== box) box.append(r); mapApply(); return [...MAPV.nodes.keys()].filter(k => /^[sf]:/.test(k)).sort().join(" "); };
+      out.push(draw());  // f1: linked to the focus; f3: the terminal's; f2, f4 folded
+      const more = box.querySelector('[data-k="f:done"]'), g = box.querySelector('[data-k="g:done"]');
+      out.push(more && more.textContent === t("mapFolded", 2) && g.getAttribute("aria-expanded") === "false" && g.querySelector(".mg-n").textContent === "4");
+      const leaf = k => box.querySelector('[data-k="' + k + '"]');
+      out.push([!!leaf("s:f3").querySelector(".mn-term"), !leaf("s:w1").querySelector(".mn-term"), leaf("s:w1").classList.contains("center")].join("/"));
+      out.push([leaf("s:w2").querySelector(".mn-bd.red") ? "red" : "-", (leaf("s:w1").querySelector(".mn-bd.ask") || {}).textContent || "-"].join("/"));
+      const lg = box.querySelector('[data-k="g:me"] .mg-long');
+      out.push(!!lg && lg.textContent.startsWith("⏱ " + t("mapLongest")));
+      lg.click(); out.push(MAPF.key);  // w2 waits longest
+      document.body.dispatchEvent(new KeyboardEvent("keydown", {key: "n", bubbles: true})); out.push(MAPF.key);  // after w2: w1 (round)
+      more.click(); out.push(draw(), JSON.parse(localStorage.getItem("mc.mapFold")).join());
+      box.querySelector('[data-k="g:done"]').click(); out.push(draw().includes("f:done"));
+    } catch (e) { out.push("ERR " + e.message); } finally {
+      refresh = r0; FRONT = front; PRS = prs0; LAST = last0; VIEW = window.__view0; FEEDS.teams = feeds0; MAP_FOLD = new Set(); localStorage.removeItem("mc.mapFold");
+      box.remove(); MAPV.root = null; MAPV.nodes.clear(); MAPV.shown = {}; MAP.pos = null; MAPF.follow = true;
+      Object.assign(MAPF, {key: null, hist: [], tty: undefined, view: null});
+    }
+    return JSON.stringify(out); })()`, "the map as a board");
+  if (board !== JSON.stringify(["f:done s:f1 s:f3 s:w1 s:w2", true, "true/true/true", "red/💬 2", true, "s:w2", "s:w1",
+    "s:f1 s:f2 s:f3 s:f4 s:w1 s:w2", "", true])) errors.push("the map as a board (CARD-28, CARD-29, CARD-30, CARD-31, #514): " + board);
+  await ev(`(() => { MAP_FOLD = window.__fold0; })()`, "map fold back");
   // CARD-16: one button folds every open card (a fold inside a card stays as it was); it shows while a card is open
   const folded = await ev(`(() => {
     const was = new Set(OPEN), r0 = refresh; refresh = () => Promise.resolve(); refresh.local = false;

@@ -1,5 +1,6 @@
 // ---- the map: the sessions as a tree, the focus open (CARD-21, CARD-22, CARD-26..CARD-32) ----
-// Every live session is a leaf of a tree (a root, a branch for each state); the session in focus (CARD-28) is open to
+// Every live session is a leaf of a tree (a root, a branch for each state; a branch the user folded keeps only the
+// leaves the focus needs, CARD-31); the session in focus (CARD-28) is open to
 // the right: its objects, each with a line to every session it is linked to: works on it (solid), mentions it
 // (dotted). The focus follows the session of the terminal's current tab (CARD-30); a click on a leaf puts it in
 // focus. The map is drawn once and then
@@ -31,11 +32,59 @@ function mapFollow(on) {
 // CARD-28: an object as big as its text needs (mapTrueBox), within limits; until known, a default
 const MAP_SIZE = new Map();
 function mapBox(k) {
-  return MAP_SIZE.get(k) || (k.startsWith("s:") ? {w: 360, h: 30} : k.startsWith("g:") ? {w: 150, h: 30} : k === "r:" ? {w: 130, h: 34} : {w: 300, h: 26});
+  return MAP_SIZE.get(k) || (k.startsWith("s:") ? {w: 360, h: 30} : k.startsWith("g:") ? {w: 160, h: 30} : k.startsWith("f:") ? {w: 200, h: 26}
+    : k === "r:" ? {w: 130, h: 34} : {w: 300, h: 26});
 }
 // CARD-28 (#500): the tree's branches, in order: waits for the user, working, free (a snoozed session is free)
 const MAP_LANES = ["me", "busy", "done"];
 const mapLane = s => MAP_LANES.includes(s.lane) ? s.lane : "done";
+// CARD-31 (#514): the branches the user folded (▸); "free" starts folded; remembered in the browser
+let MAP_FOLD = new Set(["done"]);
+try { const f = localStorage.getItem("mc.mapFold"); if (f !== null) MAP_FOLD = new Set(JSON.parse(f).filter(x => MAP_LANES.includes(x))); } catch (_) {}
+function mapFoldLane(lane) {
+  if (MAP_FOLD.has(lane)) MAP_FOLD.delete(lane); else MAP_FOLD.add(lane);
+  try { localStorage.setItem("mc.mapFold", JSON.stringify([...MAP_FOLD])); } catch (_) {}
+  mapRefresh();
+}
+// CARD-31 (#514): the leaves drawn: a folded branch keeps the session in focus, those linked to it and the terminal's,
+// and counts the rest ({lane: n}); nothing folds by itself
+function mapFolded(sessions, fold, keep) {
+  const shown = [], more = {};
+  for (const s of sessions) {
+    const lane = mapLane(s);
+    if (!fold.has(lane) || keep.has("s:" + s.entry.id)) shown.push(s); else more[lane] = (more[lane] || 0) + 1;
+  }
+  return {shown, more};
+}
+// CARD-28 (#514): since when a session is in its state: a working one since its turn began, else since its last words
+// or its state's start, whichever is later
+function mapSince(s) {
+  return s.lane === "busy" ? s.status_since || 0 : Math.max(s.status_since || 0, typeof tsSec === "function" ? tsSec(s.entry.last_text_ts) : 0);
+}
+// CARD-28 (#514): the session that waits for the user longest ({k, t0}), or null
+function mapLongest(sessions) {
+  let best = null;
+  for (const s of sessions) if (mapLane(s) === "me") {
+    const t0 = mapSince(s);
+    if (t0 > 0 && (!best || t0 < best.t0)) best = {k: "s:" + s.entry.id, t0};
+  }
+  return best;
+}
+// CARD-29 (#514): what is wrong at a session, from what the board already knows: its pull requests whose builds
+// failed (✗ CI; seen or not: a red build stays red), and the Radar's items that wait for it (💬)
+function mapBadges(sid) {
+  const prs = typeof PRS !== "undefined" && PRS ? [...PRS.mine, ...PRS.reviews] : [];
+  const red = prs.filter(p => liveOwner(p) === sid && prRed(p).length).length;
+  const asks = typeof sessionWaits === "function" ? sessionWaits(sid).length : 0;
+  return {red, asks};
+}
+// CARD-28 (#514): n: the next session that waits for the user after the one in focus, in the cards' order (as the
+// waiting list, CARD-33), round again; null when none waits
+function mapNextWaiting(sessions, key) {
+  const w = sessions.filter(s => mapLane(s) === "me").map(s => "s:" + s.entry.id);
+  if (!w.length) return null;
+  return w[(w.indexOf(key) + 1) % w.length];
+}
 
 // the box an object really takes (#392), drawn out of sight and measured as the browser lays its text out (an estimate
 // from the font is often off: wide letters, quotes, the chip's padding): one line as long as its text, when that is
@@ -151,15 +200,17 @@ function mapInner(m, center, sess) {
 // live session a leaf in the cards' order (CARD-18); the focus's objects in a column right of the leaves, level with
 // the session in focus (an object in focus: level with its sessions). No overlaps, no chance: the same sessions and
 // focus give the same tree; a session's new state moves its leaf to its branch
-function mapTree(sessions, m, center, box) {
-  box = box || mapBox;
+function mapTree(sessions, m, center, box, more) {
+  box = box || mapBox; more = more || {};
   const out = {}, mids = [], GX = 170, SX = 360;
   let y = 0;
   for (const lane of MAP_LANES) {
     const ss = sessions.filter(s => mapLane(s) === lane);
-    if (!ss.length) continue;
+    if (!ss.length && !more[lane]) continue;
     const top = y;
     for (const s of ss) { out["s:" + s.entry.id] = {x: SX, y}; y += box("s:" + s.entry.id).h + 6; }
+    if (more[lane]) { out["f:" + lane] = {x: SX, y}; y += box("f:" + lane).h + 6; }  // CARD-31: "+N folded"
+    y = Math.max(y, top + box("g:" + lane).h + 6);  // a branch taller than its leaves (its longest wait) keeps its room
     const mid = (top + y - 6) / 2;
     out["g:" + lane] = {x: GX, y: Math.round(mid - box("g:" + lane).h / 2)};
     mids.push(mid); y += 22;
@@ -354,13 +405,19 @@ function mapRoot() {
   const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
   svg.setAttribute("class", "map-lines");
   stage.append(svg);
-  vp.append(el("div", {class: "map-ov map-legend"}), el("div", {class: "map-ov map-zoom"}, el("span", {class: "map-fol"}),
+  vp.append(el("div", {class: "map-ov map-legend"}), el("div", {class: "map-ov map-zoom"},
+    el("span", {class: "map-nx"}), el("span", {class: "map-fol"}),
     el("button", {class: "map-zb", title: t("mapZoomOut"), "aria-label": t("mapZoomOut"), onclick: () => mapZoomBy(1 / 1.25)}, icon("zoomOut")),
     el("button", {class: "map-zb", title: t("mapZoomIn"), "aria-label": t("mapZoomIn"), onclick: () => mapZoomBy(1.25)}, icon("zoomIn")),
     el("button", {class: "map-zb", title: t("mapFitTip"), "aria-label": t("mapFitTip"), onclick: () => mapSetView(null)}, icon("fit"))));
   return el("div", {class: "map-wrap"}, el("div", {class: "empty map-empty", hidden: ""}), vp);
 }
 
+// CARD-28 (#514): the next session that waits for the user, in focus (n, or the button among the map's controls)
+function mapGoWaiting() {
+  const k = LAST ? mapNextWaiting(LAST.live, MAPF.key) : null;
+  if (k) mapSetFocus(k);
+}
 function mapRefresh() { refresh.local = true; refresh().finally(() => refresh.local = false); }
 // CARD-28: put a node in focus by hand (a click on its leaf, ◎, its menu)
 function mapSetFocus(k) {
@@ -386,6 +443,9 @@ function mapPaintBar() {
   const name = t(MAPF.follow ? "mapFollowOn" : "mapPinned"), tip = t(MAPF.follow ? "mapFollowOnTip" : "mapFollowOffTip");
   MAPV.root.querySelector(".map-fol").replaceChildren(el("button", {class: "map-zb map-follow" + (MAPF.follow ? "" : " pinned"),
     "aria-pressed": String(!MAPF.follow), "aria-label": name, title: name + "\n" + tip, onclick: () => mapFollow(!MAPF.follow)}, icon(MAPF.follow ? "term" : "pin")));
+  // CARD-28 (#514): the next session that waits (n)
+  MAPV.root.querySelector(".map-nx").replaceChildren(el("button", {class: "map-zb map-next", title: t("mapNextTip"), "aria-label": t("mapNextTip"),
+    onclick: () => mapGoWaiting()}, icon("next")));
   // CARD-32: the legend: a sample of each kind of line; a click hides or shows that kind
   MAPV.root.querySelector(".map-legend").replaceChildren(...MAP_KINDS.map(kd => el("button", {class: "map-lg" + (MAP_HIDE.has(kd) ? " off" : ""),
     title: t("mapLgTip_" + kd) + "\n" + t("mapLgClick"), onclick: ev => {
@@ -423,9 +483,13 @@ function mapView(sessions) {
   const center = MAPF.key;
   MAPV.center = center;
   MAPF.name = center ? mapName(center, sessions, every) || t("noName") : "";
-  // CARD-32: the legend hides lines and objects; every live session stays a leaf
+  // CARD-32: the legend hides lines and objects; every live session stays a leaf, unless its branch is folded
   const m = mapFilter(mapFocusModel(sessions, center), center, MAP_HIDE);
   const lit = new Set(m.sessions.map(s => "s:" + s.entry.id).filter(k => k !== center));
+  // CARD-31 (#514): a folded branch keeps the focus, the leaves linked to it and the terminal's session
+  const termS = typeof FRONT !== "undefined" && FRONT.tty ? sessions.find(s => s.tty === FRONT.tty) : null, term = termS ? "s:" + termS.entry.id : null;
+  const fold = mapFolded(sessions, MAP_FOLD, new Set([center, term, ...lit]));
+  const leaves = fold.shown;
   // CARD-28: an object is as wide as its text really is: one line up to 400px, else two balanced lines
   for (const o of m.objs) {
     const n = o.node, live = typeof PR_BY_URL !== "undefined" && PR_BY_URL.get(o.ref);
@@ -436,7 +500,10 @@ function mapView(sessions) {
       () => el("div", {class: "mn mo"}, el("div", {class: "mo-t"}, mapObjChip(n, home), mapObjTitle(n))), 400));
   }
   // CARD-22: the places follow the sessions, their states and the focus; a change glides there, nothing else moves
-  const pos = mapTree(sessions, m, center);
+  // CARD-28 (#514): the waiting branch is taller when it names who waits longest
+  MAPV.longest = mapLongest(sessions);
+  if (MAPV.longest) MAP_SIZE.set("g:me", {w: 172, h: 50});  // narrower than the gap to the leaves (CARD-28) else MAP_SIZE.delete("g:me");
+  const pos = mapTree(leaves, m, center, null, fold.more);
   const relaid = JSON.stringify(pos) !== JSON.stringify(MAP.pos);
   MAP.pos = pos;
   const keys = Object.keys(pos);
@@ -451,7 +518,7 @@ function mapView(sessions) {
   const NS = "http://www.w3.org/2000/svg";
   MAPV.tree = [];
   for (const k of keys) {
-    const up = k.startsWith("g:") ? "r:" : k.startsWith("s:") ? "g:" + mapLane(sessions.find(s => "s:" + s.entry.id === k)) : null;
+    const up = k.startsWith("g:") ? "r:" : k.startsWith("s:") ? "g:" + mapLane(sessions.find(s => "s:" + s.entry.id === k)) : k.startsWith("f:") ? "g:" + k.slice(2) : null;
     if (!up) continue;
     const d = document.createElementNS(NS, "path");
     d.setAttribute("class", "mt");
@@ -474,20 +541,37 @@ function mapView(sessions) {
   const want = new Map();
   want.set("r:", {sig: JSON.stringify([LANG, sessions.length]), make: () =>
     el("div", {class: "mn mr"}, el("span", {class: "mn-name", text: t("sessions") + " · " + sessions.length}))});
+  // CARD-28 (#514): a branch: ▸/▾ folds it, its state, its number large; "waits" adds who waits longest (a click: focus)
+  const longest = MAPV.longest;
   for (const lane of MAP_LANES) {
-    const n = sessions.filter(s => mapLane(s) === lane).length;
-    if (n) want.set("g:" + lane, {sig: JSON.stringify([LANG, n]), make: () =>
-      el("div", {class: "mn mg"}, el("span", {class: "mdot " + lane}), el("span", {class: "mn-name", text: t("mapGrp_" + lane) + " · " + n}))});
+    const n = sessions.filter(s => mapLane(s) === lane).length, folded = MAP_FOLD.has(lane), lg = lane === "me" ? longest : null;
+    if (n) want.set("g:" + lane, {sig: JSON.stringify([LANG, n, folded, lg]), make: () =>
+      el("div", {class: "mn mg" + (lg ? " tall" : ""), role: "button", tabindex: "0", "aria-expanded": String(!folded),
+        title: t(folded ? "mapUnfold" : "mapFold"), onclick: ev => { ev.stopPropagation(); mapFoldLane(lane); },
+        onkeydown: ev => { if (ev.key === "Enter") mapFoldLane(lane); }},
+        el("span", {class: "mg-fold", text: folded ? "▸" : "▾"}), el("span", {class: "mdot " + lane}),
+        el("span", {class: "mn-name", text: t("mapGrp_" + lane)}), el("b", {class: "mg-n", text: String(n)}),
+        lg ? el("span", {class: "mg-long", role: "button", title: t("mapLongestTip"), onclick: ev => { ev.stopPropagation(); mapSetFocus(lg.k); }},
+          "⏱ " + t("mapLongest") + " ", since(lg.t0)) : null)});
+    if (fold.more[lane]) want.set("f:" + lane, {sig: JSON.stringify([LANG, fold.more[lane]]), make: () =>
+      el("div", {class: "mn mf", role: "button", tabindex: "0", title: t("mapUnfold"),
+        onclick: ev => { ev.stopPropagation(); mapFoldLane(lane); }, onkeydown: ev => { if (ev.key === "Enter") mapFoldLane(lane); }},
+        el("span", {class: "mn-name", text: t("mapFolded", fold.more[lane])}))});
   }
-  for (const s of sessions) {
+  for (const s of leaves) {
     const e = s.entry, k = "s:" + e.id, name = mapName(k, sessions, every) || t("noName"), state = labelText(s.label);
-    const t0 = s.lane === "busy" ? s.status_since : Math.max(s.status_since || 0, tsSec(e.last_text_ts));
-    want.set(k, {sig: JSON.stringify([LANG, name, state, s.lane, e.color, t0, k === center, lit.has(k)]), make: () =>
+    const t0 = mapSince(s), bd = mapBadges(e.id), here = k === term;
+    want.set(k, {sig: JSON.stringify([LANG, name, state, s.lane, e.color, t0, k === center, lit.has(k), bd, here]), make: () =>
       el("div", {class: `mn ms lane-${mapLane(s)}` + (k === center ? " center" : "") + (lit.has(k) ? " lit" : ""), role: "button", tabindex: "0",
         style: `border-left-color:${colorOf(e)}`, title: name + "\n" + state,
         onclick: ev => { ev.stopPropagation(); mapSetFocus(k); }, onkeydown: ev => { if (ev.key === "Enter") mapSetFocus(k); }},
         s.lane === "me" ? el("span", {class: "dot"}) : el("span", {class: "mdot " + mapLane(s)}),
-        el("span", {class: "mn-name", text: name}), t0 > 0 ? since(t0) : null,  // its state: the branch, the dot, the tip
+        // CARD-30 (#514): >_ the session of the terminal's current tab (the outline is the focus)
+        here ? el("span", {class: "mn-term", text: ">_", title: t("mapTermTip")}) : null,
+        el("span", {class: "mn-name", text: name}),
+        bd.red ? el("span", {class: "mn-bd red", text: "✗ CI", title: t("mapRedTip", bd.red)}) : null,
+        bd.asks ? el("span", {class: "mn-bd ask", text: "💬 " + bd.asks, title: t("mapAsksTip", bd.asks)}) : null,
+        t0 > 0 ? since(t0) : null,  // its state: the branch, the dot, the tip
         el("span", {class: "mn-go", role: "button", text: "↗", title: t("goTo"), "aria-label": t("goTo"),
           onclick: ev => { ev.stopPropagation(); goTo(s); }}))});
   }
@@ -525,7 +609,8 @@ function mapView(sessions) {
 addEventListener("keydown", ev => {
   if (VIEW !== "map" || !MAPV.root || !MAPV.root.isConnected || ev.ctrlKey || ev.metaKey || ev.altKey) return;
   if (ev.target.closest && ev.target.closest("input,textarea,select,[contenteditable]") || document.querySelector("dialog[open]")) return;
-  if (ev.key === "+" || ev.key === "=") { ev.preventDefault(); mapZoomBy(1.25); }
+  if (ev.key === "n" && !ev.shiftKey) { ev.preventDefault(); mapGoWaiting(); }  // CARD-28 (#514)
+  else if (ev.key === "+" || ev.key === "=") { ev.preventDefault(); mapZoomBy(1.25); }
   else if (ev.key === "-" || ev.key === "−") { ev.preventDefault(); mapZoomBy(1 / 1.25); }
 });
 addEventListener("resize", () => { if (VIEW === "map") mapApply(); });

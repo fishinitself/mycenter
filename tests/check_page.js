@@ -227,6 +227,37 @@ const fail = msg => { console.error(msg); process.exit(1); };
   const none = mapTree(ss, mapFocusModel(ss, null), null);
   if (Object.keys(none).some(k => k.startsWith("o:")) || Object.keys(none).filter(k => k.startsWith("s:")).length !== 6) fail("mapTree (CARD-28): no focus, every leaf");
 }
+// CARD-31 (#514): a folded branch keeps the focus, the leaves linked to it and the terminal's, and counts the rest as
+// "+N folded" under its branch; CARD-28: the branch that waits names who waits longest, n goes round the waiting ones
+// in the cards' order
+{
+  const mapJs = fs.readFileSync(path.join(STATIC, "js", "map.js"), "utf8");
+  const fn = name => { const i = mapJs.indexOf("function " + name + "("); let d = 0, j = mapJs.indexOf("{", i);
+    for (; j < mapJs.length; j++) { if (mapJs[j] === "{") d++; else if (mapJs[j] === "}" && --d === 0) break; } return mapJs.slice(i, j + 1); };
+  const lanes = mapJs.slice(mapJs.indexOf("const MAP_LANES"), mapJs.indexOf("\n", mapJs.indexOf("const mapLane")));
+  const BOX = "function mapBox(k) { return k.startsWith('s:') ? {w: 360, h: 30} : k.startsWith('g:') ? {w: 150, h: 30} : k.startsWith('f:') ? {w: 200, h: 26} : k === 'r:' ? {w: 130, h: 34} : {w: 300, h: 26}; }";
+  const F = new Function(BOX + lanes + ";" + ["mapModel", "mapFocusModel", "mapInner", "mapTree", "mapFolded", "mapSince", "mapLongest", "mapNextWaiting"].map(fn).join("\n")
+    + "; return {mapFocusModel, mapTree, mapFolded, mapLongest, mapNextWaiting};")();
+  const box = new Function(BOX + "; return mapBox;")();
+  const sess = (id, lane, since) => ({entry: {id}, lane, status_since: since, tree: {roots: [], groups: {owned: [], mention: [], hidden: []}}});
+  const ss = [sess("a", "me", 300), sess("b", "done", 0), sess("c", "me", 100), sess("d", "done", 0), sess("e", "done", 0), sess("f", "busy", 50), sess("g", "me", 0)];
+  const fo = F.mapFolded(ss, new Set(["done"]), new Set(["s:d"]));
+  const kept = fo.shown.map(s => s.entry.id).join("");
+  if (kept !== "acdfg" || JSON.stringify(fo.more) !== '{"done":2}') fail("mapFolded (CARD-31): a folded branch keeps what the focus needs, counts the rest " + kept + JSON.stringify(fo.more));
+  const all = F.mapFolded(ss, new Set(), new Set());
+  if (all.shown.length !== 7 || Object.keys(all.more).length) fail("mapFolded (CARD-31): nothing folds by itself");
+  const p = F.mapTree(fo.shown, F.mapFocusModel(fo.shown, "s:a"), "s:a", null, fo.more), ks = Object.keys(p);
+  if (!p["f:done"] || !p["g:done"] || p["f:done"].y <= p["s:d"].y || p["f:done"].x !== p["s:d"].x) fail("mapTree (CARD-31): the folded rest under the branch's kept leaves " + JSON.stringify(p["f:done"]));
+  const over = ks.flatMap((x, i) => ks.slice(i + 1).filter(y => p[x].x < p[y].x + box(y).w && p[y].x < p[x].x + box(x).w && p[x].y < p[y].y + box(y).h && p[y].y < p[x].y + box(x).h).map(y => x + "/" + y));
+  if (over.length) fail("mapTree (CARD-31): boxes overlap " + over);
+  const only = F.mapTree([], F.mapFocusModel([], null), null, null, {done: 3});
+  if (!only["g:done"] || !only["f:done"]) fail("mapTree (CARD-31): a branch folded whole keeps its node and its count");
+  const lg = F.mapLongest(ss);
+  if (!lg || lg.k !== "s:c" || lg.t0 !== 100) fail("mapLongest (CARD-28): who waits longest " + JSON.stringify(lg));
+  if (F.mapLongest([sess("x", "busy", 5), sess("y", "me", 0)])) fail("mapLongest (CARD-28): none known, none named");
+  const nx = [F.mapNextWaiting(ss, "s:a"), F.mapNextWaiting(ss, "s:c"), F.mapNextWaiting(ss, "s:g"), F.mapNextWaiting(ss, "s:f"), F.mapNextWaiting([ss[1]], "s:b")];
+  if (JSON.stringify(nx) !== JSON.stringify(["s:c", "s:g", "s:a", "s:a", null])) fail("mapNextWaiting (CARD-28): the next waiting one, in the cards' order, round " + nx);
+}
 // CARD-32: the legend hides a kind of line, and what is left with no line to the focus. CARD-21: lines that meet a box
 // on one side are spread along it, in the order of their other ends. CARD-28: the trail of earlier focuses.
 // CARD-26: the wheel scrolls the page (only with Ctrl or ⌘ it zooms); the map takes the screen below it
@@ -261,7 +292,7 @@ const fail = msg => { console.error(msg); process.exit(1); };
   if (JSON.stringify(named) !== JSON.stringify(["Alpha", "ABC-1", ""])) fail("mapName (CARD-28): " + JSON.stringify(named));
   // CARD-28 (#383, #500): no trail of earlier focuses nor a strip of sessions above the map (every session is a leaf);
   // the pin is among the controls
-  if (/map-trail|map-crumb|mapBackTo|"map-bar"|map-nav/.test(mapJs) || !/class: "map-ov map-zoom"\}, el\("span", \{class: "map-fol"\}\)/.test(mapJs)) fail("CARD-30 (#383, #500): a trail or a strip above the map, or the pin not among its controls");
+  if (/map-trail|map-crumb|mapBackTo|"map-bar"|map-nav/.test(mapJs) || !/class: "map-ov map-zoom"\},\s*el\("span", \{class: "map-nx"\}\), el\("span", \{class: "map-fol"\}\)/.test(mapJs)) fail("CARD-30 (#383, #500): a trail or a strip above the map, or the pin not among its controls");
   const wheel = mapJs.slice(mapJs.indexOf('vp.addEventListener("wheel"'), mapJs.indexOf('vp.addEventListener("dragstart"'));
   if (!/if \(!ev\.ctrlKey && !ev\.metaKey\) return;\s*ev\.preventDefault\(\)/.test(wheel)) fail("CARD-26: the wheel does not scroll the page");
   // the map takes the screen below its top, at least 360 px
@@ -290,7 +321,7 @@ const fail = msg => { console.error(msg); process.exit(1); };
   const p = mapTree(ss, mapFocusModel(ss, "s:a"), "s:a", box), ks = Object.keys(p);
   const over = ks.flatMap((x, i) => ks.slice(i + 1).filter(y => p[x].x < p[y].x + box(y).w && p[y].x < p[x].x + box(x).w && p[x].y < p[y].y + box(y).h && p[y].y < p[x].y + box(x).h).map(y => x + "/" + y));
   if (over.length || ks.some(k => p[k].y < 0)) fail("mapTree (CARD-28): wide or tall boxes overlap, or go above the tree " + over);
-  if (!mapJs.includes("mapTree(sessions, m, center)") || !mapJs.includes('n.el.style.width = mapBox(k).w + "px"') || !mapJs.includes("MAP_SIZE.set(")) fail("CARD-28: the map does not use the sizes");
+  if (!mapJs.includes("mapTree(leaves, m, center, null, fold.more)") || !mapJs.includes('n.el.style.width = mapBox(k).w + "px"') || !mapJs.includes("MAP_SIZE.set(")) fail("CARD-28: the map does not use the sizes");
   if (!/MAP_SIZE\.set\("o:" \+ o\.ref, mapTrueBox\(/.test(mapJs)) fail("CARD-28: a node is not as wide as its text really is");
   if (!/\.mo-t \{[^}]*text-wrap: balance/.test(fs.readFileSync(path.join(STATIC, "css", "board.css"), "utf8"))) fail("CARD-28: two lines are not balanced");
 }
