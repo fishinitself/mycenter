@@ -437,6 +437,22 @@ const fail = msg => { console.error(msg); process.exit(1); };
   const {mapFillHeight} = new Function(fn("mapFillHeight") + "; return {mapFillHeight};")();
   if (mapFillHeight(300, 1100) !== 784 || mapFillHeight(900, 1000) !== 360 || !fn("mapApply").includes("mapFillHeight(")) fail("CARD-26: the map does not take the screen below it");
 }
+// PANE-17 (#543): no zero minutes, no minutes beside many hours
+{
+  const {ago} = new Function("t", fnSrc("util.js", "ago") + "; return {ago};")(k => ({justNow: "just now", min: "min", h: "h", d: "d"})[k]);
+  const got = [30, 300, 3600, 6600, 7200, 9 * 3600 + 120, 26 * 3600 + 40 * 60, 50 * 3600].map(ago);
+  if (JSON.stringify(got) !== JSON.stringify(["just now", "5 min", "1 h", "1 h 50 min", "2 h", "9 h 2 min", "26 h", "2 d"])) fail("PANE-17 (#543): times " + JSON.stringify(got));
+}
+// TURN-19 (#541): what is asked first, the words kept, two lines
+{
+  const {askFirst} = new Function(fnSrc("board.js", "askFirst") + "; return {askFirst};")();
+  const got = [askFirst("I lean to 2, since PAY-412 already stores one key per attempt. Which one do you want?"), askFirst("Shall I open a PR?"),
+    askFirst("Done. Tests green."), askFirst("Should I? Maybe. Or wait for X?"), askFirst("")];
+  const want = ["Which one do you want? I lean to 2, since PAY-412 already stores one key per attempt.", "Shall I open a PR?", "Done. Tests green.", "Or wait for X? Should I? Maybe.", ""];
+  if (JSON.stringify(got) !== JSON.stringify(want)) fail("TURN-19 (#541): " + JSON.stringify(got));
+  const css = fs.readFileSync(path.join(STATIC, "css", "board.css"), "utf8"), b = fs.readFileSync(path.join(STATIC, "js", "board.js"), "utf8");
+  if (!/\.tr-q \{[^}]*-webkit-line-clamp: 2/.test(css) || !b.includes("row(s, askFirst(waitAsk(s)), false)")) fail("TURN-19 (#541): Your turn's question on two lines, asked first");
+}
 // M-0, S-22 (#539): one session, one model of who it is: every view takes its name and task from sesName and sesKey
 {
   const pins = {}, ls = {getItem: k => pins[k] ?? null};

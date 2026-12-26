@@ -264,6 +264,10 @@ TURN-17. **Showing it.** Marked prose is the session's words as written: the dia
         grapheme boundaries. A 💡 is shown and not counted (#455): the idle session's state says "Offers", with the
         offer's words on hover; it is not in Your turn. A recap reads the prose of the turn it is made of; it neither copies a mark into its own
         answer nor takes an old mark for the current state.
+TURN-19. **The question readable** (#541). A row of Your turn shows the session's question on up to two lines, the
+        rest in its tip, and what is asked first: when the words hold a sentence ending with "?" after others, the last
+        such sentence leads and the reasoning follows ("Which one do you want? I lean to 2, since…"). Words are never
+        changed, only their order.
 TURN-18. **The switch.** The server decides by the current turn's mark (#395 step 4, #453): after the runtime's facts
         (busy, a permission, a question on screen), 👉 puts the session in Your turn with its words as the question
         (TURN-17), and 💡, ✅ and ⏳ keep it out, whatever the text ends with; a recap does not overrule a mark. With no
@@ -2047,6 +2051,9 @@ PANE-15. **Archive panel** (#370). No badge. Query local archived history only w
 
 PANE-4. Hiding a pane only hides it: the board keeps its work. Recaps are still written (the cards show them), the Radar
         still checks its sources and counts. The choice stays in the browser; the server never hears of it.
+PANE-17. **Times say what matters** (#543). An age or a wait reads "just now", minutes under an hour, hours and
+        minutes under ten hours ("1 h 50 min", never "2 h 0 min"), whole hours to two days ("26 h"), then days, the
+        same on the Board, the map, Your turn and the Radar.
 PANE-16. **Icons are drawn** (#529). Every icon on the board is a line drawing from one set, as thick as the board's
         lines and as big as the words beside it: a task, a pull request, a branch, a build's state, open, close, the
         menu, mail, focus, fork, rename, a note, queued and background work, Claude's help, hand over. None is a font

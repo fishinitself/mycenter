@@ -461,6 +461,11 @@ function sessionCounts(lanes, matches) {
 // CARD-33: the sessions that wait for me as a short list of what each waits for (its recap's next step, else its question);
 // a click goes to the session; the order is the cards'
 let WAITING = [];
+// TURN-19 (#541): what is asked comes first: the last sentence that ends with "?" leads, the reasoning follows
+function askFirst(q) {
+  const parts = String(q || "").split(/(?<=[.!?…])\s+(?=\S)/), i = parts.map(p => /\?["'»”)]*$/.test(p)).lastIndexOf(true);
+  return i > 0 ? [parts[i], ...parts.filter((_, j) => j !== i)].join(" ") : String(q || "");
+}
 function waitAsk(s) {
   if (s.starting) return t("st_" + s.starting);  // S-21: what the tab of a session that has not come up waits for
   // TURN-17, TURN-18 (#395 step 4): a 👉 mark's words are the question, as written: identifiers kept (eu_west, #400)
@@ -493,7 +498,7 @@ function startingTurn(d) {
 function renderTurn(ss) {
   const now = Date.now() / 1000, byObj = s => /_waits$/.test((s.label || {}).code || ""), since = (a, b) => (a.status_since || 0) - (b.status_since || 0);
   const row = (s, q, obj) => [s, waitName(s), ago(Math.max(0, now - (s.status_since || now))), cutTo(q, 240), obj, obj && s.via ? (RS_SENT.get("t:" + s.via.sig) === s.entry.id ? 2 : 1) : 0];
-  const rows = [...ss.filter(s => !byObj(s)).sort(since).map(s => row(s, waitAsk(s), false)),
+  const rows = [...ss.filter(s => !byObj(s)).sort(since).map(s => row(s, askFirst(waitAsk(s)), false)),
                 ...ss.filter(byObj).sort(since).map(s => row(s, labelText(s.label), true))];
   const sig = LANG + "|" + JSON.stringify(rows.map(r => [r[0].entry.id, ...r.slice(1)]));  // the hand-over state (r[5]) too
   const box = $("lTurn");

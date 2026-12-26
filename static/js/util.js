@@ -126,7 +126,8 @@ async function api(path, body) {
 function ago(sec) {
   if (sec < 60) return t("justNow");
   const m = Math.floor(sec / 60); if (m < 60) return m + " " + t("min");
-  const h = Math.floor(m / 60); if (h < 48) return h + " " + t("h") + " " + (m % 60) + " " + t("min");
+  // PANE-17 (#543): minutes only while they matter: "1 h 50 min", "2 h", "26 h"; days from two
+  const h = Math.floor(m / 60); if (h < 48) return h + " " + t("h") + (h < 10 && m % 60 ? " " + (m % 60) + " " + t("min") : "");
   return Math.floor(h / 24) + " " + t("d");
 }
 function tsSec(iso) { return iso ? Date.parse(iso) / 1000 : 0; }
