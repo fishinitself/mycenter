@@ -68,7 +68,9 @@ def results(db, body, codex):
         if provider not in (("claude", "codex") if codex else ("claude",)):
             return {"messages": []}
         mid = int(body.get("mid") or 0)
-        if body.get("hit"):
+        if type(body.get("at")) in (int, float):
+            mid = db.nearest(provider, sid, body["at"])
+        elif body.get("hit"):
             hits = db.matches(q, role, provider, sid, max(1, int(body["hit"])))
             if not hits:
                 return {"messages": []}

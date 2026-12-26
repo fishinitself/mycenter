@@ -338,6 +338,14 @@ def version():
     return _state["version"]
 
 
+def steps():
+    """ACT-5. Snapshot retained steps without folding older ones into the latest session row."""
+    since = time.time() - FEED_DAYS * 86400
+    with _lock:
+        _load()
+        return [dict(x) for x in _feed if (x.get("at") or 0) >= since]
+
+
 def items(live):
     """REC-3, REC-4: the feed, one entry per session: its newest recap, newest first, with whether the session is live and
     its earlier steps (when, what was done), newest first, one that repeats (written before _add) once: [{sid, name, task, done, next, at, live, earlier}]."""

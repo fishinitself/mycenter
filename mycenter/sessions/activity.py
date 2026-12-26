@@ -97,6 +97,7 @@ class Store(history.LogStore):
             CREATE TABLE IF NOT EXISTS readers(path TEXT PRIMARY KEY, state TEXT);
             CREATE TABLE IF NOT EXISTS events(path TEXT, offset INTEGER, seq INTEGER, at REAL, kind TEXT, call TEXT,
                                                PRIMARY KEY(path,offset,seq));
+            CREATE INDEX IF NOT EXISTS event_times ON events(path,at);
             CREATE TABLE IF NOT EXISTS links(sid TEXT, at REAL, tasks TEXT, PRIMARY KEY(sid,at));
             CREATE INDEX IF NOT EXISTS by_session ON logs(sid);
         """)
@@ -146,7 +147,7 @@ class Store(history.LogStore):
             self.db.executemany("INSERT OR REPLACE INTO links VALUES(?,?,?)",
                                 ((sid, at, json.dumps(tasks)) for sid, at, tasks in snapshots))
 
-    def _read(self, sid):
+    def _read(self, sid, start=None, end=None):
         where = " WHERE sid=?" if sid else ""
         args = (sid,) if sid else ()
         links = defaultdict(list)
@@ -158,12 +159,18 @@ class Store(history.LogStore):
                 PARTITION BY agent,sid ORDER BY mtime DESC,size DESC,path
             ) AS priority FROM logs""" + where + """)
             SELECT agent,sid,events.* FROM copies JOIN events USING(path)
-            WHERE priority=1 ORDER BY path,offset,seq"""
-        return links, self.db.execute(sql, args)
+            WHERE priority=1"""
+        # Skip sessions wholly outside this day. Keep both sides of any span crossing midnight.
+        if start is not None and end is not None:
+            sql += """
+                AND EXISTS (SELECT 1 FROM events e WHERE e.path=copies.path AND e.at>=?)
+                AND EXISTS (SELECT 1 FROM events e WHERE e.path=copies.path AND e.at<?)"""
+            args += (start, end)
+        return links, self.db.execute(sql + " ORDER BY path,offset,seq", args)
 
     def events(self, start=None, end=None, sid=None, task=None):
         """UTC epoch seconds, half-open range. Undated gaps appear in unbounded reads."""
-        links, rows = self._read(sid)
+        links, rows = self._read(sid, start, end)
         out = []
         for row in rows:
             at = row["at"]
@@ -175,7 +182,7 @@ class Store(history.LogStore):
 
     def intervals(self, start=None, end=None, sid=None, task=None):
         """Pair boundaries in source order before clipping or filtering by task."""
-        links, rows = self._read(sid)
+        links, rows = self._read(sid, start, end)
         out = []
         for event, stop, kind in spans(rows):
             at = event["at"]

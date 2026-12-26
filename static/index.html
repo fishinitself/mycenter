@@ -58,7 +58,7 @@ try { let th = localStorage.getItem("mc.theme"); if (!THEMES.includes(th)) th = 
       <div class="ibhead rchead"><h2><span id="rcTitle" data-i18n="rcHead"></span> <span class="n" id="nRecaps">0</span></h2>
       </div>
       <div class="ibscroll rcscroll">
-        <div class="rc-tools"><button id="rcAll" data-i18n="findAll" aria-pressed="true"></button><button id="rcUnread" data-i18n="rcUnread" aria-pressed="false"></button><button id="rcRead" data-i18n="rcRead"></button></div>
+        <div class="rc-tools"><button id="rcAll" data-i18n="findAll" aria-pressed="true"></button><button id="rcUnread" data-i18n="rcUnread" aria-pressed="false"></button><button id="rcTimeline" data-i18n="tlTitle"></button><button id="rcRead" data-i18n="rcRead"></button></div>
         <div class="rc" id="lRecaps"></div>
       </div>
     </section>
@@ -74,6 +74,7 @@ try { let th = localStorage.getItem("mc.theme"); if (!THEMES.includes(th)) th = 
   </aside>
 </main>
 
+<dialog id="dTimeline" aria-labelledby="tlTitle"></dialog>
 <dialog id="dFind" aria-labelledby="findTitle">
   <div class="find-head"><h2 id="findTitle" data-i18n="findTitle"></h2><button id="findClose" class="icon" data-i18n-title="close"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button></div>
   <div class="find-input">
@@ -199,5 +200,6 @@ try { let th = localStorage.getItem("mc.theme"); if (!THEMES.includes(th)) th = 
 <script src="/js/settings.js"></script>
 <script src="/js/dialogs.js"></script>
 <script src="/js/search.js"></script>
+<script src="/js/timeline.js"></script>
 </body>
 </html>

@@ -229,6 +229,13 @@ class Store(LogStore):
           (SELECT substr(body,1,80) FROM lines WHERE path=logs.path AND role='me' ORDER BY mid LIMIT 1) title
           FROM logs JOIN lines ON mid=(SELECT max(mid) FROM lines WHERE path=logs.path)""")
 
+    def nearest(self, agent, sid, at):
+        """ACT-5. Dialogue IDs can change on reindex. Locate the passage by its source time."""
+        row = self.db.execute("""SELECT mid FROM logs JOIN lines USING(path)
+            WHERE agent=? AND sid=? AND julianday(stamp) IS NOT NULL
+            ORDER BY abs(julianday(stamp) - julianday(?, 'unixepoch')), mid LIMIT 1""", (agent, sid, at)).fetchone()
+        return row[0] if row else 0
+
     def context(self, agent, sid, mid):
         where = " FROM lines JOIN logs USING(path) WHERE agent=? AND sid=? AND mid"
         args = (agent, sid, mid)

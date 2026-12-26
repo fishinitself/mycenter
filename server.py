@@ -7,7 +7,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from mycenter.sources import builds, linear, lists, slack, teams  # noqa: F401
 from mycenter import agents
 from mycenter.sessions import actions, handoff, ops
-from mycenter.board import asks, base, boot, history, login, update, checks, configure, mcptools, power, repos, sessionops, views, watch
+from mycenter.board import asks, base, boot, history, timeline, login, update, checks, configure, mcptools, power, repos, sessionops, views, watch
 from mycenter.sources import choices, feed, prs, querywriter, tasks
 from mycenter.settings import confgate, config, i18n
 from mycenter.services import issuekeys, usage
@@ -178,6 +178,8 @@ class H(BaseHTTPRequestHandler):
                 return self._send(200, mcptools.call(p[len("/api/mcp/"):], b))
             if p == "/api/hook/stop":  # the plugin's Stop hook in a Claude app session (hooks/stop.py)
                 return self._send(200, {"texts": asks.take_for_app(b.get("sid") or "")})
+            if p == "/api/timeline":
+                return self._send(200, timeline.request(b))
             if p == "/api/history":
                 return self._send(200, history.request(b))
             if p == "/api/focus":

@@ -63,6 +63,45 @@ try {
   const title = await ev("document.querySelector('h1') && document.querySelector('h1').textContent", "title");
   if (title !== "MY CENTER") errors.push("the page did not render its header: " + title);
   // PANE-11, PANE-13: new profiles start on Board. The search overlay leaves the board in place.
+  // ACT-5: the selected interval locates the passage even for a closed session.
+  const day = await ev(`(async () => {
+    const original = api, dialog = $("dTimeline"), checks = [], calls = [];
+    const tick = () => new Promise(resolve => setTimeout(resolve, 20));
+    try {
+      const actual = await original("/api/timeline", {start: 1, end: 86401});
+      checks.push(Array.isArray(actual.rows));
+      api = async (path, body) => {
+        if (path === "/api/timeline") {
+          calls.push(body);
+          const s = body.start + 9 * 3600;
+          return {rows: calls.length > 1 ? [] : ["claude", "codex"].map((agent, n) => ({
+            agent, sid: "past" + n, name: "Design " + n, spans: [
+              {start:s, end:s+1200, kind:"work", tasks:["ABC-1"], recaps:["Draft ready"]},
+              {start:s+1200, end:s+2700, kind:"human", tasks:["ABC-1"]},
+              {start:s+2700, end:null, kind:"gap", tasks:[]}
+            ]}))};
+        }
+        if (path === "/api/history") {
+          checks.push(body.sid === "past1" && body.at === calls[0].start + 9 * 3600);
+          return {mid: 1, messages:[{role:"agent", mid:1, body:"**Finished**"}]};
+        }
+        return original(path, body);
+      };
+      $("rcTimeline").click(); await tick();
+      checks.push(dialog.open, dialog.querySelectorAll(".tl-track").length === 2,
+        dialog.querySelector(".tl-axis").textContent.includes("00:40:00"));
+      const group = dialog.querySelector("select");
+      group.value = "task"; group.dispatchEvent(new Event("change"));
+      checks.push(dialog.querySelectorAll("h3").length === 2);
+      dialog.querySelectorAll(".tl-work.tl-bar")[1].click(); await tick();
+      checks.push(dialog.querySelector(".tl-detail p").textContent === "Draft ready",
+        dialog.querySelector(".matched").textContent.includes("Finished"));
+      dialog.querySelector(".tl-controls button").click(); await tick();
+      checks.push(calls[1].end === calls[0].start, !dialog.querySelector(".tl-track"), !dialog.querySelector(".matched"));
+      return checks.join();
+    } finally { api = original; dialog.close(); }
+  })()`, "daily timeline");
+  if (day !== Array(11).fill(true).join()) errors.push("daily timeline (ACT-5): " + day);
   const finder = await ev(`(async () => {
     const original = api, wait = ms => new Promise(r => setTimeout(r, ms)), checks = [], calls = [];
     const key = (node, k) => node.dispatchEvent(new KeyboardEvent("keydown", {key: k, bubbles: true}));
