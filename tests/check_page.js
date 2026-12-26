@@ -425,7 +425,7 @@ const fail = msg => { console.error(msg); process.exit(1); };
   if (!(at[1] < at[2] && at[2] < at[0]) || Math.max(...at.map(Math.abs)) > 22) fail("mapPorts (CARD-21): " + JSON.stringify(pt));
   if (pt[3].da !== 0) fail("mapPorts (CARD-21): a lone line is moved " + JSON.stringify(pt[3]));
   // a focus is named by its name, never by its id
-  const {mapName} = new Function(fn("mapName") + "; return {mapName};")();
+  const {mapName} = new Function("localStorage", fnSrc("util.js", "boardPin") + fnSrc("util.js", "sesName") + fn("mapName") + "; return {mapName};")({getItem: () => null});
   const every = mapModel(ss), named = ["s:a", "o:ABC-1", "s:zz"].map(k => mapName(k, [{...ss[0], name: "Alpha"}, ...ss.slice(1)], every));
   if (JSON.stringify(named) !== JSON.stringify(["Alpha", "ABC-1", ""])) fail("mapName (CARD-28): " + JSON.stringify(named));
   // CARD-28 (#383, #500): no trail of earlier focuses nor a strip of sessions above the map (every session is a leaf);
@@ -436,6 +436,28 @@ const fail = msg => { console.error(msg); process.exit(1); };
   // the map takes the screen below its top, at least 360 px
   const {mapFillHeight} = new Function(fn("mapFillHeight") + "; return {mapFillHeight};")();
   if (mapFillHeight(300, 1100) !== 784 || mapFillHeight(900, 1000) !== 360 || !fn("mapApply").includes("mapFillHeight(")) fail("CARD-26: the map does not take the screen below it");
+}
+// M-0, S-22 (#539): one session, one model of who it is: every view takes its name and task from sesName and sesKey
+{
+  const pins = {}, ls = {getItem: k => pins[k] ?? null};
+  const {sesName, sesKey} = new Function("localStorage", fnSrc("util.js", "boardPin") + fnSrc("util.js", "sesName") + fnSrc("util.js", "sesKey") + "; return {sesName, sesKey};")(ls);
+  const live = {entry: {id: "abcdef1234", title: "t"}, name: "MY CENTER: MyCenter 4.0"}, closed = {sid: "abcdef1234", name: "MyCenter 4.0"};
+  const before = [sesName(live), sesName(closed), sesName({entry: {id: "99887766aa"}}), sesName({entry: {id: "x1", title: "a.png"}, board_name: ""})];
+  pins["mc.boardPin.abcdef1234"] = "MyCenter 8.0";
+  const after = [sesName(live), sesName(closed)];
+  if (JSON.stringify(before) !== JSON.stringify(["MyCenter 4.0", "MyCenter 4.0", "99887766", "x1"]) || JSON.stringify(after) !== JSON.stringify(["MyCenter 8.0", "MyCenter 8.0"]))
+    fail("S-22 (#539): a session's one name: " + JSON.stringify([before, after]));
+  const task = (ref, branch) => ({kind: "task", ref, children: branch ? [{kind: "branch", ref: "b"}] : []});
+  const rel = {name: "PAY-430 Release 3.2 on Friday", tree: {roots: [task("PAY-420", true), task("PAY-430")], groups: {}}};
+  const keys = [sesKey(rel), sesKey({...rel, linked: ["OPS-9"]}), sesKey({...rel, name: "Release"}), sesKey({...rel, name: "PAY-999 x"}),
+    sesKey({name: "PAY-405 x", tree: {roots: [], groups: {}}})];
+  if (JSON.stringify(keys) !== JSON.stringify(["PAY-430", "OPS-9", "PAY-420", "PAY-420", ""])) fail("S-22 (#539): a session's one task: " + JSON.stringify(keys));
+  // no view names a session on its own
+  const own = [];
+  for (const f of ["sessions.js", "map.js", "inbox.js", "board.js", "dialogs.js", "search.js"])
+    fs.readFileSync(path.join(STATIC, "js", f), "utf8").split(/\r?\n/).forEach((l, i) => {
+      if (/\.name \|\| (\w+\.)?(entry\.)?(title|sid|ai_title)\b|s\.linked\?\.\[0\]|function boardPin/.test(l.replace(/\/\/.*$/, ""))) own.push(f + ":" + (i + 1)); });
+  if (own.length) fail("S-22 (#539): a view names a session on its own: " + own.join(", "));
 }
 // M-1: a task the session only mentions (or another session has) can be made its own from the task's menu: linked by hand
 {

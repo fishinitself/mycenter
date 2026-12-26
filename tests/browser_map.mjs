@@ -104,6 +104,13 @@ try {
         if (!(Math.abs(y - (A.y + mapBox("s:a").h)) < 2 && x < B.x)) bad.push(at + p.b + " line " + p.el.getAttribute("d").slice(0, 30));
       }
     }
+    // S-22 (#539): a name pinned on the board is the session's name on the map too, and unpinned the agent's again
+    applyTheme(THEMES[0]); LANG = "en"; box.style.width = "1300px";
+    const leafName = () => (box.querySelector('.map-stage > .mn[data-k="s:c"] .mn-name') || {}).textContent;
+    localStorage.setItem("mc.boardPin.c", "Pinned here"); MAPV.root = null; MAPV.nodes.clear(); box.replaceChildren(); draw(); draw();
+    const pinned = leafName();
+    localStorage.removeItem("mc.boardPin.c"); MAPV.root = null; MAPV.nodes.clear(); box.replaceChildren(); draw(); draw();
+    if (pinned !== "Pinned here" || leafName() !== "Upgrade the HTTP client") bad.push("S-22: the pinned name on the map: " + pinned + " / " + leafName());
     const kinds = new Map(); for (const b of bad) { const k = b.replace(/^[^:]*: /, "").split(" ")[0].replace(/:.*/, ":"); if (!kinds.has(k)) kinds.set(k, b); }
     return JSON.stringify([...kinds.values()].concat(bad.length ? [bad.length + " in all"] : [])); })()`, "the map fits");
   if (fit !== "[]") errors.push("the map's text in its boxes in every theme and language (CARD-28, #522): " + fit);

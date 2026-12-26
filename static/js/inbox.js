@@ -65,7 +65,7 @@ function prAskBtn(pr, primary) {
 function askDone(r, sessions, sid) {
   if (r.result === "in_app") return askInApp(r);
   const s = sid ? (sessions || []).find(x => x.sid === sid) : (sessions || [])[0];
-  const name = (s && s.name) || t("session");
+  const name = sesName(s) || t("session");
   if (r.result === "queued") askWatch(r.sid || (s && s.sid), name);
   toast(r.result === "queued_app" ? t("askQueuedApp") : r.result === "queued" ? t(s && s.status === "busy" ? "askBusyFor" : "askQueuedFor", name)
     : r.result === "resumed" ? t("askResumed") : openingMsg());
@@ -240,11 +240,11 @@ const quietMark = s => s.quiet ? " · " + t("smQuiet", s.quiet) : s.handover ? "
 function sessionMenuBtn(sessions, o, primary) {
   const best = (sessions || [])[0];
   if (!best) return null;
-  return el("button", {class: primary ? "primary" : "", text: (best.live ? "→ " : "↻ ") + (best.name || t("session")) + quietMark(best) + " ", title: t("smTip"),
+  return el("button", {class: primary ? "primary" : "", text: (best.live ? "→ " : "↻ ") + (sesName(best) || t("session")) + quietMark(best) + " ", title: t("smTip"),
     onclick: ev => { ev.stopPropagation(); o.seen && o.seen();
       popMenu(ev.currentTarget, "sessMenu", [
         ...sessions.map(s => el("div", {class: "sm-row"},
-          el("button", {text: (s.live ? "→ " : "↻ ") + (s.name || s.sid.slice(0, 8)) + quietMark(s), title: t(s.live ? "goLiveTip" : "smResumeSend"), onclick: () => s.live ? openSession(s) : o.ask(s.sid)}),
+          el("button", {text: (s.live ? "→ " : "↻ ") + sesName(s) + quietMark(s), title: t(s.live ? "goLiveTip" : "smResumeSend"), onclick: () => s.live ? openSession(s) : o.ask(s.sid)}),
           s.live ? el("button", {class: "sm-send", title: t("smSend"), "aria-label": t("smSend"), onclick: () => o.ask(s.sid)}, gi("mail")) : null,  // W-1a: a closed one is resumed with the task
           o.handover && !s.live ? el("button", {class: "sm-send" + (s.handover ? " primary" : ""), title: t("smHandoverTip"), "aria-label": t("smHandoverTip"), onclick: () => o.handover(s.sid)}, gi("handover")) : null)),
         el("button", {class: "sm-new", text: t("newSessionItem"), onclick: () => o.fresh()})]); }}, gi("chevD"));
@@ -582,12 +582,12 @@ const rsSession = o => o.sid && LAST ? (LAST.live || []).find(s => s.entry.id ==
 // REC-7a: whom its idle session waits for, by its recap: "person", "build", or "" (it works, or it is not said)
 const rsWaitOn = o => { const s = rsSession(o); return o.wait && !(s && s.status === "busy") && ["person", "build"].includes(o.wait.on) ? o.wait.on : ""; };
 const rsTailOf = o => o.waitOn === "person" ? "rsPeopleTail" : o.waitOn === "build" ? "rsBuildTail" : "rsWorkTail";
-const rsSesName = s => s.name || s.entry.title || s.entry.id.slice(0, 8);
+const rsSesName = sesName;  // S-22
 // RAD-11g: what can be done with a row, in words: open it; Claude (its sessions, a new one); why it is here, seen
 function rsMenu(o, row) {
   // #145: short: what and why, then the object, its sessions one line each (Hand over in the line), a new one; then
   // snooze and seen; the rules behind "Not right…"
-  const c = o.m || {}, name = s => s.name || s.sid.slice(0, 8);
+  const c = o.m || {}, name = sesName;
   const ctx = {again: actionOf(o) === "review" && !!o.again};  // W-3: what the row says goes with the task
   const open = () => { window.open(o.url, "_blank"); o.seen && o.seen(); };
   const g = rsTarget(o), guess = g.act === "guess" ? [g.s] : [];
@@ -746,7 +746,7 @@ const rsNews = o => (o.rk || o.key) + ":" + o.at, RS_FLIGHT = new Set();
 // menu (the user picks: a guess, several alike, or a new session)
 function rsTo(o) {
   // #88: the name whole (the line cuts it once); no ⋯ of its own beside the row's ⋯
-  const g = rsTarget(o), name = s => s.name || s.sid.slice(0, 8);
+  const g = rsTarget(o), name = sesName;
   const text = {send: () => "→ " + name(g.s), go: () => "→ " + name(g.s), resume: () => "↻ " + name(g.s), guess: () => "? " + name(g.s),
     pick: () => t("rsToPick", g.n), menu: () => (o.m || {}).fresh && !o.faded ? t("rsToChoose") : null}[g.act];
   const s = text && text();
@@ -762,7 +762,7 @@ const handTo = (g, s) => (g.act === "send" || g.act === "resume") && g.s.sid ===
 function rsHandBtn(o) {
   const g = rsTarget(o), c = o.m || {};
   if (!c.ask || o.faded || !g.s) return null;
-  const name = g.s.name || g.s.sid.slice(0, 8);
+  const name = sesName(g.s);
   if (g.act === "go") return RS_SENT.get(rsNews(o)) === g.s.sid ? el("span", {class: "rs-handed", text: t("rsHanded"), title: t("rsHandedTip", name)}) : null;
   if (g.act !== "send" && g.act !== "resume") return null;
   return el("button", {class: "rs-hand", text: t("rsHand"), title: t("rsTipHand", name, CMD),
@@ -1086,7 +1086,7 @@ function renderRecaps(all, live) {
   const refocus = holdFocus();
   box.replaceChildren(...items.map(x => {
     const s = byId.get(x.sid), open = RC_OPEN.has(x.sid), n = x.earlier?.length || 0;
-    const name = s?.name || x.name || x.sid.slice(0, 8), title = x.task?.trim() || name;
+    const name = sesName(s || x), title = x.task?.trim() || name;
     const next = x.waits !== "none" && x.next && x.next !== x.done && x.next !== title && active(x) ? x.next : "";
     const ask = next && x.waits === "user";
     const toggle = () => {

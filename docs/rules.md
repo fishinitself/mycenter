@@ -23,6 +23,12 @@ This file grows piece by piece. Written so far: the model, sessions, taking into
 - **Bot:** an app account (GitHub's `Bot` type) or a login matching `bot_patterns`.
 - **Ack:** a message matching `ack_patterns` ("thanks", "ok", "done"...): it closes the conversation.
 
+M-0. **One model, many views** (#539). A session, an object and its links each have one model; the Board, the map,
+     Your turn, the Radar, Recaps, search, dialogs and the sessions' tools are views of it. A view chooses what to
+     show and how, never what a thing is: its name, its task, its state and whose turn it is are decided once, in the
+     model, and every view shows the same answer. A change the user makes (a name, a link, a "seen") changes the
+     model, so every view follows it at once. A test keeps each view from computing these on its own.
+
 ### Links between sessions and objects
 
 Sessions and objects are linked many to many: a session works on several objects (an issue, its pull request, a mail
@@ -285,6 +291,12 @@ S-2. Where the session opens decides what can be set: in a terminal (iTerm2, Ter
 S-3. The color is the board's choice, sent as `/color`; the terminal tab gets the same color. A session for an object
      prefers the color its task already has, else a color no live session uses. A session with no color of its own
      (Codex has no `/color`) shows one picked from its id, the same each time, so its card's edge is never empty (#437).
+S-22. **A session's one name and one task** (M-0, #539). Its **name**: the name pinned on the board (this browser,
+     CARD-41), else its agent's name (cleaned when it is a file or a picture), else its title, else its first words,
+     else its id. Its **task**: the key it took (take_key), else the key its name begins with, among its own tasks,
+     else its own task with a branch, else its first own task; a mention never. The Board's identity, the map's leaf,
+     Your turn, the Radar's "→ session", Recaps, search, the archive and every dialog and toast show these two; a
+     pinned name shows in all of them, and Unpin brings the agent's name back everywhere.
 S-10. Before typing into a session the board empties its input box, so a command, a task or `/exit` is not glued to
      what is there. Mostly that is Claude's grey suggestion, which the screen's plain text cannot tell from typed text;
      text the user typed and did not send is erased too. It types into one tab one line at a time, and `/exit` into a
@@ -1388,9 +1400,10 @@ CARD-40. **Attention filters** (#339). On the session board the waiting, working
 CARD-41. **Recognizing a session** (#405). Identity tells which work this is. The goal tells what the agent is
          doing now. Progress describes the current turn. Keep them separate for both agents. Changing the goal,
          reply, recap or terminal focus alone must never replace the identity. In the folded session board use a
-         fixed column for a name pinned in this browser, then a linked task, an own task (branch first), then the
+         fixed column for a name pinned in this browser, then the session's task (S-22), then the
          project or session name. Ignore mentions. Link a key when its tracker is known. Show the agent and, when
-         available, the related PR or the key under a pin. Pinning never renames the underlying session. Search
+         available, the related PR or the key under a pin. Pinning never renames the underlying session; the pinned name is
+         the session's name in every view of this browser (S-22). Search
          includes pinned names. Keep the goal and progress in the middle and state and age at right. On the
          narrowest rows keep identity and goal on separate lines, with progress available on expansion.
 CARD-42. **Waiting longer stands out more** (#484). A Board row whose session waits for me is tinted; from 10 minutes

@@ -474,7 +474,7 @@ function waitAsk(s) {
   return p.replace(/[*_`#>]/g, "").replace(/\s+/g, " ").trim();
 }
 const cutTo = (x, n) => x.length > n ? x.slice(0, n - 1) + "…" : x;
-const waitName = s => cutTo(s.name || s.entry.title || s.entry.id.slice(0, 8), 60);
+const waitName = s => cutTo(sesName(s), 60);  // S-22
 function waitingMenu(anchor) {
   chipMenu(anchor, [{head: t("cntMeHead")}, ...WAITING.map(s => [el("span", {class: "wm-i"},
     el("span", {class: "wm-n", text: waitName(s)}), el("span", {class: "wm-q", text: cutTo(waitAsk(s), 140)})), () => goTo(s)])]);
