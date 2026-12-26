@@ -28,6 +28,11 @@ M-0. **One model, many views** (#539). A session, an object and its links each h
      show and how, never what a thing is: its name, its task, its state and whose turn it is are decided once, in the
      model, and every view shows the same answer. A change the user makes (a name, a link, a "seen") changes the
      model, so every view follows it at once. A test keeps each view from computing these on its own.
+M-0a. **One word for one state** (#542). A live session is in one of three states, and each has one word wherever
+     it shows (the Board's status, the map's branches, the header's counts and filter): **waiting for you**,
+     **working**, **idle**. A wait for an approval says "waiting for approval"; an offer (💡) says "offers"; snoozed
+     says "snoozed". The words are the same in every view of one language (ru: ждёт тебя, работает, свободна);
+     "Your turn" is the pane's name, "done" is for objects (a merged pull request, a closed task), never a session.
 
 ### Links between sessions and objects
 
@@ -1534,7 +1539,7 @@ CARD-27. The pointer over a node lights it, its lines and the nodes they lead to
          in its tip; #522).
 CARD-28. **The tree** (#500). The map is a mind map of the live sessions: on the left a root, "Sessions" and their
          number; from it a branch for each state that has sessions, in this order: they wait for the user, they work,
-         they are free (a snoozed session is free); each branch names its state and shows its number large, and its
+         they are idle (a snoozed session is idle); each branch names its state and shows its number large, and its
          sessions are leaves in the cards' order (CARD-18), unless the user folded it (CARD-31). The branch of those that
          wait also names the one that waits longest and for how long ("⏱ longest 1 h 5 min", from its state's start or
          its last words, whichever is later); a click on that puts it in focus (#514). A leaf is one line: the session's
@@ -1592,7 +1597,7 @@ CARD-31. The map has no navigator above it (#500): every live session is a leaf 
          sessions, their states and what the focus touches are seen on the map itself. A branch folds and unfolds by a
          click on it (▸/▾, also Enter) (#514): a folded branch keeps its number and shows only the session in focus,
          the sessions linked to the focus and the terminal's, and "+N folded · show" for the rest, which unfolds it.
-         Nothing folds by itself; at first "free" is folded (the user unfolds it once and it stays so), and the
+         Nothing folds by itself; at first "idle" is folded (the user unfolds it once and it stays so), and the
          choice is remembered in the browser.
 CARD-32. The legend in the map's corner names the kinds of line. As in Grafana: a click on a kind shows only its lines
          (and the objects left with no line to the focus are hidden; a leaf never is: only folding hides one, CARD-31), a click on the only kind shown shows

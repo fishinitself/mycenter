@@ -447,7 +447,7 @@ function sessionCounts(lanes, matches) {
     if (lanes.me.length) menu.push([t("cntMeHead") + "…", () => waitingMenu(filters)]);
     if (appMe) menu.push([t("appNeeds", appMe), () => box.querySelector(".appneeds").click()]);
   } else {
-    const cnt = [lanes.busy.length && t("cntBusy", lanes.busy.length), lanes.done.length && t("cntDone", lanes.done.length)].filter(Boolean).join(" · ");
+    const cnt = [lanes.busy.length && t("cntBusy", lanes.busy.length), lanes.done.length && t("cntIdle", lanes.done.length)].filter(Boolean).join(" · ");
     if (lanes.me.length) kids.push(el("button", {class: "cnt-me", text: t("cntMe", lanes.me.length), title: t("cntMeTip"), onclick: openWaits}));
     if (cnt) kids.push((kids.length ? " · " : "") + cnt);
   }
