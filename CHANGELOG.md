@@ -47,6 +47,7 @@ A new map: your sessions as a tree, and any task or pull request in focus with i
 - Search shows markdown as the feed does, and its footer no longer shows "Esc Close".
 - A meeting's title keeps the day strip's size.
 - A session's transcript is read by one reader at a time.
+- **Fix it** on a failed GitHub Actions build gets the end of its log again with gh 2.108, which needs a flag to print it.
 
 ## 0.7 — 2026-12-21
 

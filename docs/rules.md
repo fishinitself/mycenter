@@ -1117,8 +1117,8 @@ AG-0. The board is for coding agents, not for one of them (#288). Every feature 
       yet (that is a gap):
       - `handoff`: a hand-off of an issue to a new session is Claude's (CX-13): it forks Claude's conversation;
       - `helper`: Codex's conversations go to no helper model (CX-7, AG-2): no recap, no close note;
-      - `settings`: a Codex session has no color, model or compact from the board (CX-21): Codex gives no way to set
-        them from outside.
+      - `settings`: a Codex session has no model or compact from the board (CX-21): Codex gives no way to set
+        them from outside (its color the board keeps itself, CX-7).
       A source's text goes only to the agents its rule allows (SRC-12): a rule the user sets, the same for every
       agent, not an exception: for example Teams only to Claude, under the organization's account (CX-15, TEAMS-7).
       A new feature answers, before it is built: which agent does the work, which helper reads the text, what the page
@@ -1299,8 +1299,8 @@ CX-20. The README, the guide and the setup skills speak of coding agents: instal
 CX-21. The board renames a Codex session in Codex itself (the app-server's thread/name/set, on the user's click): the
       card, the app and `codex resume` show the name, in a terminal or in the app. Close types /exit into a command
       line session's idle tab, as for Claude (S-17, S-18 for its note); a thread in the ChatGPT app leaves the board until
-      its next turn, and the app keeps it (S-20). No color, model or compact: Codex gives no way to set them from
-      outside.
+      its next turn, and the app keeps it (S-20). No model or compact: Codex gives no way to set them from
+      outside (its color the board keeps, CX-7).
 CX-22. Codex is tested against Codex itself, not only against a format the board wrote (#301). Three layers:
       - recorded: the shape of its own session records (every kind, key and type; no text, path, id or address of the
         user), recorded from Codex's files by `bin/record_codex.py`, read only, and run again after a Codex update.

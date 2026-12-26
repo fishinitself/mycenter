@@ -13,11 +13,19 @@ the task, what it has done, what comes next. *Your turn* lists the sessions wait
 how long they have waited.
 
 **What came in while I was working?** The *Radar*: reviews, your pull requests, questions in Jira, GitHub, Slack,
-Linear and Teams, mail addressed to you, failed builds and today's meetings, in one timeline, the newest on top.
+Linear and Teams, mail addressed to you, failed builds and today's meetings, in one timeline, the newest on top. Under
+it, folded, your own lists of what to keep an eye on, and what left the timeline (in work, waiting for people, seen).
 
 **Which session is on it?** Each session is linked to its issues, branches and pull requests. A click on a Radar row
 goes to the session that owns it; *Hand over* gives that session the task with the original message, or starts a new
 one.
+
+**How does it all fit together?** The *Map* draws your sessions as a tree, grouped by state, each with its tasks and
+pull requests. Put any session, task or pull request in focus to see its parts, builds and messages, and the other
+sessions that share it.
+
+**Claude or Codex?** Both, side by side. Pick which agent takes new work beside *+ session*, hand a session over to
+the other agent, or turn either one off.
 
 It runs on your computer, in your browser, for sessions in iTerm2, Terminal, tmux, the Claude app or the ChatGPT app.
 
@@ -66,7 +74,7 @@ then `codex plugin add mycenter@mycenter`. More: [install options, Codex, update
 
 Run **`/mycenter:onboard`** in Claude Code (**`$mycenter:onboard`** in Codex). Your agent finds what you use, from this
 computer and your past sessions, and connects it: Jira, GitHub, Bitbucket, GitLab, Gitea, Jenkins, TeamCity, mail,
-calendar, Slack, Linear. Passwords stay in the keychain, never in the chat. Later, ask it for any change
+calendar, Slack, Linear, Microsoft Teams. Passwords stay in the keychain, never in the chat. Later, ask it for any change
 (`/mycenter:configure show only GitHub mail from Gmail`), or use ⚙ Settings.
 
 ## Privacy
