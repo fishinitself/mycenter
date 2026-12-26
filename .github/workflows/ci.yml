@@ -71,6 +71,8 @@ jobs:
         run: node tests/browser_smoke.mjs
       - name: The demo board in a browser (DEMO-3, CX-22)
         run: node tests/browser_demo.mjs
+      - name: The map in every theme and language
+        run: node tests/browser_map.mjs
 
   macos:  # a macOS minute costs ten of the free quota: only after a merge to main, latest Python only
     if: github.event_name == 'push'

@@ -1219,7 +1219,7 @@ main [data-panel][hidden] { display: none !important; }
 .map.drag { cursor: grabbing; }
 .map-stage { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
 .map-lines { position: absolute; left: 0; top: 0; pointer-events: none; overflow: visible; }
-.map-lines .ml { fill: none; stroke: var(--muted); stroke-width: 1.4; opacity: .8; transition: opacity .15s, stroke-width .15s; }
+.map-lines .ml { fill: none; stroke: var(--muted); stroke-width: 2; opacity: .8; transition: opacity .15s, stroke-width .15s; }
 /* two kinds of line: works on it (solid, in colour), a mention (grey dots) */
 .map-lines .ml-hit { fill: none; stroke: transparent; stroke-width: 12; pointer-events: stroke; cursor: default; }
 .map-lines .ml.own { stroke: var(--busy); stroke-width: 2.2; opacity: .95; }
@@ -1283,6 +1283,7 @@ main [data-panel][hidden] { display: none !important; }
 /* CARD-28 (#515): "More N · mentions" opens what the focus alone mentions */
 .mx { padding: 0 10px; border: 1px dashed var(--line); border-radius: 7px; color: var(--muted); cursor: pointer; }
 .mx .mn-name { font-weight: 500; font-size: 12px; }
+.mo.mx .mo-t { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }  /* #522: a row of the finished ones, one line */
 .mx:hover { border-color: var(--busy); color: var(--fg); }
 .map-zb:disabled { opacity: .35; cursor: default; }
 /* CARD-31 (#514): what a folded branch keeps out of sight; a click shows it */
@@ -1295,7 +1296,7 @@ main [data-panel][hidden] { display: none !important; }
 .mn-bd { flex: none; font-size: 10.5px; font-weight: 600; padding: 1px 6px; border-radius: 9px; white-space: nowrap; }
 .mn-bd.red { color: var(--me); background: color-mix(in srgb, var(--me) 14%, transparent); }
 .mn-bd.ask { color: var(--busy); background: color-mix(in srgb, var(--busy) 12%, transparent); }
-.map-lines .mt { fill: none; stroke: var(--line); stroke-width: 2; }
+.map-lines .mt { fill: none; stroke: color-mix(in srgb, var(--muted) 60%, var(--line)); stroke-width: 2.6; }  /* #522: seen on every theme */
 .ms:hover { border-color: var(--busy); }
 .ms.lane-me { border-color: color-mix(in srgb, var(--me) 45%, var(--line)); background: color-mix(in srgb, var(--me) 5%, var(--card)); }
 .ms .dot { position: static; flex: none; }

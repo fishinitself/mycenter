@@ -346,6 +346,17 @@ const fail = msg => { console.error(msg); process.exit(1); };
   if (!/function mapTrueBox\(sig, make, max\) \{\r?\n  sig = \(document\.documentElement\.dataset\.theme \|\| ""\) \+ sig;/.test(mapJs)) fail("mapTrueBox (#522): measured per theme");
   if (!css.includes(".map-lines .ml.far:not(.on) { opacity: 0 !important; }")) fail("map (CARD-27, #522): a far line hidden in every theme");
 }
+// #522: a branch as wide as its words (measured, the leaves right of the widest), and in a narrow pane an indented
+// elbow from under the focus to its groups: down left of the child, then into its left side
+{
+  const mapJs = fs.readFileSync(path.join(STATIC, "js", "map.js"), "utf8");
+  if (!mapJs.includes('MAP_SIZE.set("g:" + lane, {w: Math.max(150, mapFitW(') || !mapJs.includes('SX = GX + Math.max(150, ...MAP_LANES.map(l => box("g:" + l).w)) + 40'))
+    fail("map (#522): a branch is measured and the leaves stand right of the widest");
+  const i = mapJs.indexOf("function mapElbow("), j = mapJs.indexOf("\n}", i);
+  const mapElbow = new Function(mapJs.slice(i, j + 2) + "; return mapElbow;")();
+  const d = mapElbow({x: 100, y: 0}, {w: 300, h: 30}, {x: 128, y: 36}, {w: 150, h: 28});
+  if (!d.startsWith("M116,30 L116,") || !d.endsWith(" L128,50")) fail("mapElbow (#522): down under the leaf, left of the child, into it: " + d);
+}
 // #522: the focus's objects in groups by kind: folded (none), active (the unfinished and a row of the finished), all;
 // in mapTree each group beside its items, the groups right of the focus, their items right of them
 {

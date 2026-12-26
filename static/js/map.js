@@ -92,6 +92,23 @@ function mapNextWaiting(sessions, key) {
 // within max; else two balanced lines, made wider until the text fits in them, the edge where the text ends; kept
 // by the node's text
 const MAP_TRUE = new Map();
+// #522: the width a node's rows need, laid out on one line each in this theme's font (the widest row); sig names
+// what it says, make gives the rows (null for none)
+const MAP_FITW = new Map();
+function mapFitW(sig, make) {
+  sig = (document.documentElement.dataset.theme || "") + sig;
+  if (MAP_FITW.has(sig)) return MAP_FITW.get(sig);
+  let box = document.getElementById("mapMeasure");
+  if (!box) { box = el("div", {id: "mapMeasure", class: "map-measure", "aria-hidden": "true"}); document.body.append(box); }
+  const rows = make().filter(Boolean);
+  for (const r of rows) { r.style.display = "inline-flex"; r.style.flexWrap = "nowrap"; r.style.width = "max-content"; r.style.position = "static"; }
+  box.replaceChildren(...rows);
+  const w = Math.ceil(Math.max(0, ...rows.map(r => r.getBoundingClientRect().width))) + 2;
+  box.replaceChildren();
+  if (MAP_FITW.size > 500) MAP_FITW.clear();
+  MAP_FITW.set(sig, w);
+  return w;
+}
 function mapTrueBox(sig, make, max) {
   sig = (document.documentElement.dataset.theme || "") + sig;  // each theme has its own font: measured again in it (#522)
   if (MAP_TRUE.has(sig)) return MAP_TRUE.get(sig);
@@ -286,7 +303,8 @@ function mapInner(m, center, sess) {
 // focus give the same tree; a session's new state moves its leaf to its branch
 function mapTree(sessions, m, center, box, more, narrow) {
   box = box || mapBox; more = more || {};
-  const out = {}, mids = [], GX = 170, SX = 360;
+  // the leaves stand right of the widest branch (#522: a branch is as wide as its words)
+  const GX = 170, SX = GX + Math.max(150, ...MAP_LANES.map(l => box("g:" + l).w)) + 40, out = {}, mids = [];
   const order = MAP_LANES.flatMap(l => sessions.filter(s => mapLane(s) === l)).map(s => "s:" + s.entry.id);
   // #522: the focus's objects in groups by kind ({k, items}); without groups, a session's objects in one column (mapInner)
   const groups = m.groups || null, isS = center && center.startsWith("s:") && order.includes(center);
@@ -404,6 +422,12 @@ function mapEdge(a, ab, b, bb, da, db) {
   return `M${acx},${y1} C${acx},${my} ${bcx},${my} ${bcx},${y2}`;
 }
 
+// #522: a line from a node down to one indented under it: down along the child's left side, then into it
+function mapElbow(a, ab, b, bb) {
+  const x = Math.max(a.x + 8, b.x - 12), y = b.y + bb.h / 2;
+  return `M${x},${a.y + ab.h} L${x},${y - 6} Q${x},${y} ${x + 6},${y} L${b.x},${y}`;
+}
+
 // CARD-27: a node and the nodes its lines lead to ("s:" a session, "o:" an object)
 function mapNeighbours(m) {
   const adj = new Map(), add = (a, b) => { if (!adj.has(a)) adj.set(a, new Set([a])); adj.get(a).add(b); };
@@ -484,7 +508,9 @@ function mapDraw(P) {
   MAPV.paths.forEach((p, i) => {
     const a = P[p.a], b = P[p.b];
     if (!a || !b) return;
-    const d = mapEdge(a, mapBox(p.a), b, mapBox(p.b), ports[i].da + keyDy(p.a, p.b), ports[i].db + keyDy(p.b, p.a));
+    // #522: in a narrow pane the focus's groups and their objects hang under it: an indented tree's elbow, not a cross
+    const d = MAPV.narrow && (p.a === MAPV.center || p.a.startsWith("k:")) && b.y >= a.y + mapBox(p.a).h - 1 && b.x > a.x ? mapElbow(a, mapBox(p.a), b, mapBox(p.b))
+      : mapEdge(a, mapBox(p.a), b, mapBox(p.b), ports[i].da + keyDy(p.a, p.b), ports[i].db + keyDy(p.b, p.a));
     p.el.setAttribute("d", d); p.hit.setAttribute("d", d);
   });
 }
@@ -732,13 +758,25 @@ function mapView(sessions) {
   for (const g of G) {  // #522: a group as wide as its words; "+N finished" too
     const gb = mapTrueBox(JSON.stringify([LANG, "g", g.kind, g.n, g.state]), () => el("div", {class: "mn mo"}, el("div", {class: "mo-t"}, ...mapGroupBody(g))), 300);
     MAP_SIZE.set(g.k, {w: Math.max(140, gb.w + 34), h: 30});  // room between the name and the number
-    if (g.fin) MAP_SIZE.set("z:" + g.kind, mapTrueBox(JSON.stringify([LANG, "z", g.kind, g.fin]), () => el("div", {class: "mn mo"}, el("div", {class: "mo-t"}, mapFinText(g))), 300));
+    if (g.fin) {  // its dashed frame has wider sides than an object's
+      const zb = mapTrueBox(JSON.stringify([LANG, "z", g.kind, g.fin]), () => el("div", {class: "mn mo mx"}, el("div", {class: "mo-t"}, mapFinText(g))), 300);
+      MAP_SIZE.set("z:" + g.kind, {w: zb.w + 24, h: 26});
+    }
   }
   m = {...m, groups: G.map(g => ({k: g.k, items: g.items}))};
   // CARD-22: the places follow the sessions, their states and the focus; a change glides there, nothing else moves
   // CARD-28 (#514): the waiting branch is taller when it names who waits longest
   MAPV.longest = mapLongest(sessions);
-  if (MAPV.longest) MAP_SIZE.set("g:me", {w: 172, h: 50}); else MAP_SIZE.delete("g:me");  // narrower than the gap to the leaves
+  // #522: a branch as wide as its words in this language and theme (its name and number; who waits longest)
+  for (const lane of MAP_LANES) {
+    const n = sessions.filter(s => mapLane(s) === lane).length, lg = lane === "me" ? MAPV.longest : null;
+    if (!n) { MAP_SIZE.delete("g:" + lane); continue; }
+    const longTxt = lg ? t("mapLongest") + " " + since(lg.t0).textContent : "";
+    MAP_SIZE.set("g:" + lane, {w: Math.max(150, mapFitW(JSON.stringify(["g", LANG, lane, n, longTxt]), () => [
+      el("div", {class: "mn mg"}, el("span", {class: "mg-fold"}, icon("chevD")), el("span", {class: "mdot " + lane}),
+        el("span", {class: "mn-name", text: t("mapGrp_" + lane)}), el("b", {class: "mg-n", text: String(n)})),
+      lg ? el("div", {class: "mn mg"}, el("span", {class: "mg-long"}, icon("clock"), " " + longTxt)) : null])), h: lg ? 50 : 30});
+  }
   const vp0 = mapVp(), vw = vp0 && vp0.clientWidth || innerWidth;
   MAPV.narrow = vw < MAP_NARROW;
   const pos = mapTree(leaves, m, center, null, fold.more, MAPV.narrow);
