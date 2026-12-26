@@ -82,6 +82,14 @@ try {
         const r = c.getBoundingClientRect(); if (r.width && !inside(r, rs[i])) { bad.push(at + x.dataset.k + " " + c.textContent.slice(0, 30)); break; } } });
       for (let i = 0; i < rs.length; i++) for (let j = i + 1; j < rs.length; j++) { const p = rs[i], q = rs[j];
         if (p.left < q.right - 1 && q.left < p.right - 1 && p.top < q.bottom - 1 && q.top < p.bottom - 1) bad.push(at + nodes[i].dataset.k + " over " + nodes[j].dataset.k); }
+      // #529 (PANE-16): every icon is drawn and big enough to read, in every theme; no glyph stands in for one
+      if (width === 1300 && language === "en") {
+        const chips = el("div", {}, taskChip({ref: "FIT-1", owner: {name: "x"}}), prChip({ref: "https://git/r/pull/3"}), branchChip({ref: "main"}), gi("handover"), gi("dots"));
+        box.append(chips);
+        for (const ic of box.querySelectorAll("svg.ic")) { const r = ic.getBoundingClientRect(); if (ic.closest(".map-ov, .map-stage, div") && r.width && (r.width < 10 || r.height < 10)) { bad.push(at + "icon too small " + r.width.toFixed(1) + " in " + (ic.parentNode.className || ic.parentNode.tagName)); break; } }
+        if (/[▸▾◆⇄⎇⟳✓✗↗✕⋯✉◎◐ⓘ⏱]/.test(box.textContent)) bad.push(at + "a glyph as text: " + box.textContent.match(/.{0,20}[▸▾◆⇄⎇⟳✓✗↗✕⋯✉◎◐ⓘ⏱]/)[0]);
+        chips.remove();
+      }
       // the leaves stand right of the widest branch, room for the lines between
       const right = Math.max(...Object.keys(MAP.pos).filter(k => k.startsWith("g:")).map(k => MAP.pos[k].x + mapBox(k).w));
       for (const k of Object.keys(MAP.pos)) if (k.startsWith("s:") && MAP.pos[k].x < right + 20) bad.push(at + k + " too near the branches");

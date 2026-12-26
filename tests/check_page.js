@@ -158,10 +158,10 @@ const fail = msg => { console.error(msg); process.exit(1); };
     groups: {owned: [{}], mention: [{}, {}], hidden: []}};
   const sm = summary(tree, new Set(["u/12"]));
   const want = JSON.stringify({roots: [
-    {kind: "task", ref: "ABC-1", label: "ABC-1", title: "", me: false, branches: [], prs: [{ref: "u/13", label: "#13", me: true, block: false}, {ref: "u/12", label: "#12", me: false, block: true}], tc: {ic: "✗", n: 1, of: 2, cls: "bad"}},
+    {kind: "task", ref: "ABC-1", label: "ABC-1", title: "", me: false, branches: [], prs: [{ref: "u/13", label: "#13", me: true, block: false}, {ref: "u/12", label: "#12", me: false, block: true}], tc: {ic: "x", n: 1, of: 2, cls: "bad"}},
     {kind: "pr", ref: "u/20", label: "r#20", title: "", me: true, branches: [], prs: [], tc: null},
-    {kind: "branch", ref: "c", label: "c", title: "", me: false, branches: [], prs: [], tc: {ic: "⟳", n: 1, of: 2, cls: "run"}},
-    {kind: "task", ref: "ABC-2", label: "ABC-2", title: "", me: false, branches: [{ref: "d", url: "u/d", repo: "r"}], prs: [], tc: {ic: "⟳", n: 1, of: 1, cls: "run"}}], done: 0, owned: 1, mention: 2, hidden: 0});
+    {kind: "branch", ref: "c", label: "c", title: "", me: false, branches: [], prs: [], tc: {ic: "run", n: 1, of: 2, cls: "run"}},
+    {kind: "task", ref: "ABC-2", label: "ABC-2", title: "", me: false, branches: [{ref: "d", url: "u/d", repo: "r"}], prs: [], tc: {ic: "run", n: 1, of: 1, cls: "run"}}], done: 0, owned: 1, mention: 2, hidden: 0});
   if (JSON.stringify(sm) !== want) fail("summary: " + JSON.stringify(sm));
 }
 // CARD-21: the sessions' objects, each once, linked to every session it is in, the closed session that works on it too
@@ -646,6 +646,35 @@ for (const lang of langs) {
   if (keys !== '["board", "map"]') fail("PANE-7: the keys 1, 2 are the Board and the Map: " + keys);
   const sw = [...html.matchAll(/<button id="v\w+" data-view="(\w+)"/g)].map(m => m[1]).join();
   if (sw !== "board,map") fail("PANE-7: the switch holds the Board and the Map: " + sw);
+}
+
+// #529 (UI-6): an icon is drawn (ICONS), never a font glyph, which comes out tiny, blurred or as another sign in some
+// themes' fonts. Words may still name a sign (a tooltip's "⋯: the menu"); a label that starts with one shows it drawn
+{
+  const GLYPH = /[▸▾▲▼◆⇄⎇⟳✓✗↗✕⋯✉◎⧉✎⚠⧗⚙✍✦↩⇢◐ⓘ⏱]/;
+  const KEEP = [/"p:⎇"|"⎇" \+/, /^const LEAD_ICON = /];  // the map's own keys of a branch; the signs a label may start with
+  const bad = [];
+  for (const f of files.filter(f => f !== "i18n.js")) {
+    fs.readFileSync(path.join(STATIC, "js", f), "utf8").split(/\r?\n/).forEach((line, i) => {
+      const code = line.replace(/\/\/.*$/, "").replace(/\/\*.*?\*\//g, "");
+      if (GLYPH.test(code) && !KEEP.some(k => k.test(code))) bad.push(`${f}:${i + 1}`);
+    });
+  }
+  html.split(/\r?\n/).forEach((line, i) => { if (GLYPH.test(line.replace(/<!--.*?-->/g, ""))) bad.push(`index.html:${i + 1}`); });
+  const css = fs.readFileSync(path.join(STATIC, "css", "board.css"), "utf8");
+  for (const m of css.matchAll(/content:\s*"([^"]*)"/g)) if (GLYPH.test(m[1])) bad.push("board.css content " + m[1]);
+  if (bad.length) fail("PANE-16 (#529): a glyph drawn as text, not an icon: " + bad.join(", "));
+  const util = fs.readFileSync(path.join(STATIC, "js", "util.js"), "utf8");
+  for (const n of ["task", "pr", "branch", "run", "ok", "x", "open", "dots", "mail", "copy", "pencil", "note", "queue", "gear", "spark", "undo", "handover", "swap", "triU", "triD"])
+    if (!new RegExp("^ICONS\\." + n + " = `<svg", "m").test(util)) fail("PANE-16 (#529): no drawn icon " + n);
+  // the active state: a ring and, apart from it, a half disc (filled whole, it read as a dot)
+  const act = (util.match(/^ICONS\.activeOnly = `(.*)`;/m) || [])[1] || "";
+  if (!/<circle[^>]*r="9"[^>]*fill="none"/.test(act) || !/<path d="M12 6\.5a5\.5 5\.5 0 0 1 0 11z" fill="currentColor"/.test(act))
+    fail("PANE-16 (#529): the active icon is a ring with a half disc inside it");
+  // a label's leading sign is drawn: "✦ Ask" is the spark icon and " Ask"
+  const LEAD = new Function(util.match(/^const LEAD_ICON = .*$/m)[0] + " return LEAD_ICON;")();
+  if (LEAD["✦"] !== "spark" || LEAD["✓"] !== "ok" || LEAD["↩"] !== "undo" || !/LEAD_ICON\[String\(v\)\[0\]\]; if \(g && String\(v\)\[1\] === " "/.test(util))
+    fail("PANE-16 (#529): a label's leading sign is drawn");
 }
 
 console.log(`ok: ${files.length} scripts; ${langs.join(", ")}, ${all.size} keys each; ${new Set(fields).size} Settings fields in the reference`);

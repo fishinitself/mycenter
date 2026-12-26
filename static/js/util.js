@@ -19,7 +19,7 @@ ICONS.vboard = `<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentC
 // the Radar's actions (RAD-11d): what to do, not what the object is
 // #522: the map's groups: fold all (chevrons in), active only (a half-filled circle), unfold all (chevrons out)
 ICONS.foldAll = `<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 4l5 5 5-5M7 20l5-5 5 5"/></svg>`;
-ICONS.activeOnly = `<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M12 4a8 8 0 0 1 0 16z" fill="currentColor"/></svg>`;
+ICONS.activeOnly = `<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 6.5a5.5 5.5 0 0 1 0 11z" fill="currentColor"/></svg>`;  // #529: a ring, a half disc inside, apart
 ICONS.unfoldAll = `<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 9l5-5 5 5M7 15l5 5 5-5"/></svg>`;
 ICONS.info = `<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v6"/><circle cx="12" cy="7.5" r="1.1" fill="currentColor" stroke="none"/></svg>`;
 // #522: a branch's or a group's state on the map: folded (chevron right), open (chevron down); drawn, not a font glyph
@@ -42,15 +42,42 @@ ICONS.next = `<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentCol
 ICONS.zoomIn = `<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>`;
 ICONS.fit = `<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 8V5a2 2 0 0 1 2-2h3M16 3h3a2 2 0 0 1 2 2v3M21 16v3a2 2 0 0 1-2 2h-3M8 21H5a2 2 0 0 1-2-2v-3"/></svg>`;
 ICONS.collapse = `<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="7 11 12 6 17 11"/><polyline points="7 18 12 13 17 18"/></svg>`;
+// #529: the board's glyph icons, drawn (font glyphs come out tiny, blurred or as another sign in some themes)
+ICONS.task = `<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3.5l8.5 8.5-8.5 8.5L3.5 12z" fill="currentColor"/></svg>`;
+ICONS.pr = `<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6" cy="6" r="2.5"/><circle cx="6" cy="18" r="2.5"/><circle cx="18" cy="18" r="2.5"/><path d="M6 8.5v7M18 15.5V10a3 3 0 0 0-3-3h-4M13 4.5 10.5 7 13 9.5"/></svg>`;
+ICONS.branch = `<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6" cy="5" r="2.5"/><circle cx="6" cy="19" r="2.5"/><circle cx="18" cy="7" r="2.5"/><path d="M6 7.5v9M18 9.5c0 4.5-6 3.5-11 7.5"/></svg>`;
+ICONS.run = `<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.4-5.7M20 4v5h-5"/></svg>`;
+ICONS.ok = `<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7"/></svg>`;
+ICONS.x = `<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>`;
+ICONS.open = `<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 17 17 7M9 7h8v8"/></svg>`;
+ICONS.dots = `<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="5" cy="12" r="1.9" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.9" fill="currentColor" stroke="none"/><circle cx="19" cy="12" r="1.9" fill="currentColor" stroke="none"/></svg>`;
+ICONS.mail = `<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/></svg>`;
+ICONS.copy = `<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/></svg>`;
+ICONS.pencil = `<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z"/></svg>`;
+ICONS.note = `<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 4h14v10l-6 6H5z"/><path d="M13 20v-6h6"/></svg>`;
+ICONS.queue = `<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 3h10M7 21h10M8 3v3l4 6 4-6V3M8 21v-3l4-6 4 6v3"/></svg>`;
+ICONS.gear = `<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"/></svg>`;
+ICONS.spark = `<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l2 7 7 2-7 2-2 7-2-7-7-2 7-2z" fill="currentColor"/></svg>`;
+ICONS.undo = `<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 14 4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/></svg>`;
+ICONS.handover = `<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12h2.5M8.5 12H11M14 12h6M16 7l5 5-5 5"/></svg>`;
+ICONS.swap = `<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8h15M15 4l4 4-4 4M20 16H5M9 12l-4 4 4 4"/></svg>`;
+ICONS.triU = `<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 6l7 11H5z" fill="currentColor" stroke="none"/></svg>`;
+ICONS.triD = `<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 18 5 7h14z" fill="currentColor" stroke="none"/></svg>`;
 const icon = n => { const t = document.createElement("template"); t.innerHTML = ICONS[n]; return t.content.firstChild; };
+// #529: an icon inside a line of text, as big as the text
+const gi = n => { const e = icon(n); e.classList.add("gi"); return e; };
+// #529: a button that removes or closes: a drawn ✕, its tip read aloud
+const xBtn = props => el("button", {"aria-label": props.title, ...props}, gi("x"));
 
 const TIP_MAX = 200;  // #281: a tooltip is a hint, not a reader: a longer text is cut (the card or row shows it all)
 const tipOf = v => { v = String(v); return v.length > TIP_MAX ? v.slice(0, TIP_MAX).replace(/\s+\S*$/, "") + "…" : v; };
+// #529: a label that starts with one of these signs (the translations' "✦ Ask", "✓ Handed over") shows it drawn
+const LEAD_ICON = {"✦": "spark", "✓": "ok", "✗": "x", "↩": "undo"};
 function el(tag, props = {}, ...kids) {
   const e = document.createElement(tag);
   for (const [k, v] of Object.entries(props)) {
     if (k === "title" && v != null) e.setAttribute("title", v === "" ? "" : tipOf(v));  // "": no tooltip, not the parent's
-    else if (k === "text") e.textContent = v;
+    else if (k === "text") { const g = LEAD_ICON[String(v)[0]]; if (g && String(v)[1] === " " && typeof ICONS !== "undefined") e.append(gi(g), String(v).slice(1)); else e.textContent = v; }
     else if (k === "class") e.className = v;
     else if (k.startsWith("on")) e.addEventListener(k.slice(2), v);
     else if (v != null) e.setAttribute(k, v);
@@ -106,7 +133,7 @@ function link(href, text, title, style) { return el("a", {class: "chip", href, t
 // [label, action, bold?] | "-" (a line) | a string (a note) | null (left out)
 function chipWrap(chip, kind, items) {
   const w = el("span", {class: "mchip" + (kind ? " " + kind : "")}, chip);
-  if (items) w.append(el("button", {class: "cm-dots", text: "⋯", title: t("cmTip"), onclick: ev => { ev.stopPropagation(); ev.preventDefault(); chipMenu(w, items); }}));
+  if (items) w.append(el("button", {class: "cm-dots", title: t("cmTip"), "aria-label": t("cmTip"), onclick: ev => { ev.stopPropagation(); ev.preventDefault(); chipMenu(w, items); }}, gi("dots")));
   return w;
 }
 let CHIP_MENU = null;
@@ -167,7 +194,7 @@ function chipMenu(w, items) {
     else if (it.head !== undefined) { if (it.head) m.append(el("div", {class: "cm-head", text: it.head})); }  // an empty head: none
     else if (typeof it === "string") m.append(el("div", {class: "cm-note", text: it}));
     else if (it instanceof Element) m.append(it);  // a row of its own (a card menu's colors)
-    else m.append(el("button", {class: "cm-item", onclick: ev => { ev.stopPropagation(); closeChipMenu(true); it[1](); }}, it[0], it[2] ? el("b", {text: " " + it[2]}) : null));
+    else m.append(el("button", {class: "cm-item", onclick: ev => { ev.stopPropagation(); closeChipMenu(true); it[1](); }}, typeof it[0] === "string" ? el("span", {text: it[0]}) : it[0], it[2] ? el("b", {}, " ", it[2]) : null));  // #529: a label's sign drawn
   }
   while (m.firstChild && m.firstChild.tagName === "HR") m.firstChild.remove();
   document.body.append(m);
@@ -251,8 +278,9 @@ const chipExtra = x => Array.isArray(x) ? {act: x, end: []} : x || {act: [], end
 const chipEnd = (end, remove) => { const r = [...end, remove].filter(Boolean); return r.length ? ["-", ...r] : []; };
 function taskChip(o, sid, extra) {  // extra: more menu items (the map's "focus")
   const k = o.ref, url = o.keyless ? o.url : keyUrl(k), mine = o.role === "own", own = o.owner;
-  const c = url ? link(url, "◆ " + k, mine ? t("cmOwnTask") : t("issueTip")) : el("span", {class: "chip", text: "◆ " + k});
-  if (own) c.append(el("span", {class: "cm-own", text: "↗", title: t("ownSessTip", own.name)}));
+  const c = url ? link(url, k, mine ? t("cmOwnTask") : t("issueTip")) : el("span", {class: "chip", text: k});
+  c.prepend(gi("task"), " ");
+  if (own) c.append(el("span", {class: "cm-own", title: t("ownSessTip", own.name)}, gi("open")));
   if (!sid) return c;
   // the menu: first what the chip is to this session, then what can be done with it
   // #145: as every menu: what it is, open it, what to do with it, then what takes it out of sight
@@ -268,10 +296,11 @@ function taskChip(o, sid, extra) {  // extra: more menu items (the map's "focus"
 }
 function prChip(o, sid, extra) {
   const live = PR_BY_URL.get(o.ref), mine = o.role === "own", own = o.owner;
-  const a = link(o.ref, "⇄ " + (o.label || prLabel(o.ref)) + (!live && o.state ? " · " + o.state.toLowerCase() : ""),
+  const a = link(o.ref, (o.label || prLabel(o.ref)) + (!live && o.state ? " · " + o.state.toLowerCase() : ""),
     live ? prCatLabel(live) + "\n" + live.reasons.map(prReason).join("\n") : "pull request", o.state && !live ? "color:" + PR_ST[o.state] : null);
+  a.prepend(gi("pr"), " ");
   if (live && catDot(live)) a.append(" ", catDot(live));
-  if (own) a.append(el("span", {class: "cm-own", text: "↗", title: t("ownSessTip", own.name)}));
+  if (own) a.append(el("span", {class: "cm-own", title: t("ownSessTip", own.name)}, gi("open")));
   if (!sid) return a;
   const label = o.label || prLabel(o.ref);
   const ex = chipExtra(extra);
@@ -282,9 +311,11 @@ function prChip(o, sid, extra) {
   return chipWrap(a, mine ? "mine" : own ? "owned" : "", items);
 }
 function branchChip(br) {
-  return br.url ? link(br.url, "⎇ " + br.ref, (br.repo ? t("branchIn", br.repo) : t("branch"))) : el("span", {class: "chip", text: "⎇ " + br.ref});
+  const c = br.url ? link(br.url, br.ref, (br.repo ? t("branchIn", br.repo) : t("branch"))) : el("span", {class: "chip", text: br.ref});
+  c.prepend(gi("branch"), " ");
+  return c;
 }
-const tcStyle = b => b.state !== "finished" ? ["⟳", "var(--busy)"] : b.status === "SUCCESS" ? ["✓", "var(--done)"] : ["✗", "var(--me)"];
+const tcStyle = b => b.state !== "finished" ? ["run", "var(--busy)"] : b.status === "SUCCESS" ? ["ok", "var(--done)"] : ["x", "var(--me)"];  // #529: an icon's name
 function tcCounts(g) {
   return g.state !== "finished" ? `${g.members.filter(m => m.state !== "finished").length}/${g.count} ${t("running")}`
        : g.failed ? `${g.failed}/${g.count} ${t("failed")}` : `${g.count} ${t("builds")}`;
@@ -292,10 +323,11 @@ function tcCounts(g) {
 // a build chain: one build is a link; a chain is a link and "▾", which opens its graph (graph: where the graph goes)
 function chainChip(g, cardId, graph) {
   const [ic, col] = tcStyle(g);
+  const tcIc = c => { const rest = c.firstChild.splitText(3); c.insertBefore(gi(ic), rest); rest.textContent = " " + rest.textContent; return c; };  // #529: "TC ", its state drawn, the rest
   if (g.count === 1)
-    return link(g.root.url, "TC " + ic + " " + g.root.name, g.root.name + " " + (g.root.number || "") + " · " + (g.root.status || g.root.state) + (g.server ? "\n" + g.server : ""), "color:" + col);
+    return tcIc(link(g.root.url, "TC " + g.root.name, g.root.name + " " + (g.root.number || "") + " · " + (g.root.status || g.root.state) + (g.server ? "\n" + g.server : ""), "color:" + col));
   const wrap = el("span", {class: "chain"},
-    link(g.chain_url, "TC " + ic + " " + g.title + " · " + tcCounts(g), (g.project_path || g.title) + (g.server ? "\n" + g.server : "") + "\n" + t("chainTip"), "color:" + col));
+    tcIc(link(g.chain_url, "TC " + g.title + " · " + tcCounts(g), (g.project_path || g.title) + (g.server ? "\n" + g.server : "") + "\n" + t("chainTip"), "color:" + col)));
   const isOpen = cardId && CHAINS.has(cardId + "|" + g.chain_url);
   const tog = el("button", {class: "chip", title: t("chainGraph"), onclick: ev => { ev.stopPropagation(); toggleChain(cardId + "|" + g.chain_url); }});
   tog.append(el("span", {class: "chev" + (isOpen ? " down" : "")}));
@@ -317,7 +349,7 @@ function sumBadges(n, embedded) {
   // CARD-9: a branch with no pull request yet is shown by itself (with one, its pull request stands for it)
   const branches = out.filter(c => c.kind === "branch" && !(c.children || []).some(x => x.kind === "pr")).map(b => ({ref: b.ref, url: b.url, repo: b.repo}));
   return {branches, prs: prs.map(p => ({ref: p.ref, label: "#" + ((p.ref.match(/(\d+)\/?$/) || [])[1] || "?"), me: !!p.me, block: embedded.has(p.ref)})),
-    tc: !chains.length ? null : run ? {ic: "⟳", n: run, of: chains.length, cls: "run"} : bad ? {ic: "✗", n: bad, of: chains.length, cls: "bad"} : {ic: "✓", n: chains.length, of: chains.length, cls: "ok"}};
+    tc: !chains.length ? null : run ? {ic: "run", n: run, of: chains.length, cls: "run"} : bad ? {ic: "x", n: bad, of: chains.length, cls: "bad"} : {ic: "ok", n: chains.length, of: chains.length, cls: "ok"}};
 }
 // CARD-11: the objects M-1 gives a session (its pull requests on the board's list, its Jira questions, its mails) are
 // nodes of its tree, not blocks of their own: one already a node gets what it carries (a mention becomes a root of
@@ -349,7 +381,7 @@ function summary(tree, embedded) {
     web: n.mail && n.mail.web, title: n.title || "", me: !!n.me, ...sumBadges(n, embedded)})),
     done: (g.done || []).length, owned: (g.owned || []).length, mention: (g.mention || []).length, hidden: (g.hidden || []).length};
 }
-const GROUPS = [["done", "✓", "grpDone"], ["owned", "↗", "grpOwned"], ["mention", "···", "grpMention"], ["hidden", "✕", "grpHidden"]];
+const GROUPS = [["done", "ok", "grpDone"], ["owned", "open", "grpOwned"], ["mention", "dots", "grpMention"], ["hidden", "x", "grpHidden"]];  // #529: icons
 // what of a card's tree is open: what the user chose (kept in this browser), else the nodes open and the groups folded
 let TREE = {};
 try { TREE = JSON.parse(localStorage.getItem("mc.tree") || "{}"); } catch (_) {}
@@ -367,14 +399,15 @@ function sumLine(s, embedded, tid = s.entry.id) {
   const sm = summary(s.tree || {roots: [], groups: {}}, embedded);
   const dot = u => { const p = PR_BY_URL.get(u); return p ? catDot(p) : null; };
   const rootEl = r => {
-    const head = r.kind === "task" ? "◆ " + r.ref : r.kind === "branch" ? "⎇ " + r.ref : r.kind === "mail" ? "✉ " + r.label : "⇄ #" + ((r.ref.match(/(\d+)\/?$/) || [])[1] || r.label);
+    const head = r.kind === "task" ? r.ref : r.kind === "branch" ? r.ref : r.kind === "mail" ? r.label : "#" + ((r.ref.match(/(\d+)\/?$/) || [])[1] || r.label);
+    const hi = () => gi(r.kind === "task" ? "task" : r.kind === "branch" ? "branch" : r.kind === "mail" ? "mail" : "pr");  // #529
     const url = r.kind === "task" ? (r.keyless ? r.url : keyUrl(r.ref)) : r.kind === "pr" ? r.ref : r.kind === "mail" ? r.web : null;
     return el("span", {class: "sl-root"},
-      url ? el("a", {href: url, target: "_blank", text: head, title: [r.label, r.title].filter(Boolean).join(" · "), class: r.me ? "me" : ""}) : el("span", {text: head}), r.kind === "pr" ? dot(r.ref) : null,
-      ...(r.branches || []).filter(b => !(r.kind === "task" && sameKey(b.ref, r.ref))).map(b => el(b.url ? "a" : "span", {class: "sl-b sl-br", href: b.url || null, target: b.url ? "_blank" : null, text: "⎇ " + b.ref,
-        title: b.ref + (b.repo ? " · " + b.repo : "")})),
-      ...r.prs.map(p => el("a", {class: "sl-b" + (p.me ? " me" : ""), href: p.ref, target: "_blank", text: "⇄ " + p.label}, dot(p.ref))),
-      r.tc ? el("span", {class: "sl-b " + r.tc.cls, text: "TC " + r.tc.ic + (r.tc.of > 1 ? " " + r.tc.n + "/" + r.tc.of : "")}) : null);
+      url ? el("a", {href: url, target: "_blank", title: [r.label, r.title].filter(Boolean).join(" · "), class: r.me ? "me" : ""}, hi(), " " + head) : el("span", {}, hi(), " " + head), r.kind === "pr" ? dot(r.ref) : null,
+      ...(r.branches || []).filter(b => !(r.kind === "task" && sameKey(b.ref, r.ref))).map(b => el(b.url ? "a" : "span", {class: "sl-b sl-br", href: b.url || null, target: b.url ? "_blank" : null,
+        title: b.ref + (b.repo ? " · " + b.repo : "")}, gi("branch"), " " + b.ref)),
+      ...r.prs.map(p => el("a", {class: "sl-b" + (p.me ? " me" : ""), href: p.ref, target: "_blank"}, gi("pr"), " " + p.label, dot(p.ref))),
+      r.tc ? el("span", {class: "sl-b " + r.tc.cls}, "TC ", gi(r.tc.ic), r.tc.of > 1 ? " " + r.tc.n + "/" + r.tc.of : "") : null);
   };
   // CARD-9: the roots only; the groups (done, in other sessions, mentions) are in the open card's tree
   return el("div", {class: "sumline" + (sm.roots.length ? "" : " sl-empty")}, el("span", {class: "sl-roots"}, ...sm.roots.map(rootEl)));
@@ -402,7 +435,7 @@ function objTree(s, embedded, tid = s.entry.id) {
     const kids = n.children || [], open = kids.length ? treeOpen(tid, n.ref) : false;
     let chip, graph = null;
     let extra = null;  // CARD-11: what a carried object says under its title
-    if (n.kind === "pr" && embedded.has(n.ref)) chip = el("span", {class: "tn-above", text: "⇄ " + (n.label || prLabel(n.ref)) + " — " + t("shownAbove")});
+    if (n.kind === "pr" && embedded.has(n.ref)) chip = el("span", {class: "tn-above"}, gi("pr"), " " + (n.label || prLabel(n.ref)) + " — " + t("shownAbove"));
     else if (n.kind === "task") chip = taskChip(n, sid, n.question ? carriedItems(n, () => chip) : undefined);
     else if (n.kind === "pr") chip = prChip(n, sid, n.carried ? carriedItems(n, () => chip) : undefined);
     else if (n.kind === "mail") chip = chipWrap(el("span", {class: "chip mail" + (n.me ? " me" : "")}, icon("mail"), " " + n.mail.from), "mine", (x => [{head: n.mail.from}, ...x.act, ...chipEnd(x.end)])(carriedItems(n, () => chip)));
@@ -423,12 +456,12 @@ function objTree(s, embedded, tid = s.entry.id) {
     const items = (tree.groups || {})[k] || [];
     if (!items.length) continue;
     const open = treeOpen(tid, "grp:" + k);
-    rows.push(el("div", {class: "tn tn-grp"}, fold("grp:" + k, open), el("span", {class: "tn-g", text: `${ic} ${t(lbl)} (${items.length})`}),
+    rows.push(el("div", {class: "tn tn-grp"}, fold("grp:" + k, open), el("span", {class: "tn-g"}, gi(ic), ` ${t(lbl)} (${items.length})`),
       k === "hidden" && open ? el("button", {class: "mini-btn", text: t("showAllHidden"), onclick: ev => { ev.stopPropagation(); hideRef(sid, null, true); }}) : null));
     if (!open) continue;
     for (const n of items) {  // a line each, with its title (CARD-23)
       const chip = k === "done" && n.kind === "branch" ? branchChip(n) : k !== "hidden" ? (n.kind === "task" ? taskChip(n, sid) : n.kind === "pr" ? prChip(n, sid) : buildChip(n.ref))
-        : el("span", {class: "chip muted", text: n.kind === "task" ? "◆ " + n.ref : n.kind === "pr" ? "⇄ " + (n.label || prLabel(n.ref)) : "TC " + tcLabel(n.ref)});
+        : el("span", {class: "chip muted"}, ...(n.kind === "task" ? [gi("task"), " " + n.ref] : n.kind === "pr" ? [gi("pr"), " " + (n.label || prLabel(n.ref))] : ["TC " + tcLabel(n.ref)]));
       rows.push(el("div", {class: "tn" + (n.done ? " done" : ""), style: "--d:1"}, el("span", {class: "tn-f"}), chip, titleOf(n),
         k === "hidden" ? el("button", {class: "mini-btn", text: t("showOne"), onclick: ev => { ev.stopPropagation(); showRef(sid, n.ref); }}) : null));
     }
@@ -519,9 +552,9 @@ function pipeline(g, redraw) {
   return box;
 }
 function renameBtn(id, cur, after) {
-  return el("button", {class: "icon", text: "✎", title: t("name") + ": " + t("nameTip"), onclick: ev => { ev.stopPropagation();
+  return el("button", {class: "icon", title: t("name") + ": " + t("nameTip"), "aria-label": t("name"), onclick: ev => { ev.stopPropagation();
     askText(t("newName"), cur || "", n => n === cur ? null : api("/api/props", {sid: id, name: n}).then(() => { toast(t("renamed")); after && after(); }));
-  }});
+  }}, icon("pencil"));
 }
 // Minimal, safe markdown -> DOM (never innerHTML): headings, lists, code, tables, bold/italic, links
 function mdInline(text) {

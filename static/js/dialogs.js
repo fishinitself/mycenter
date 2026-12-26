@@ -54,7 +54,7 @@ function paintAgentSw() {
   more.hidden = !two; $("newSplit").classList.toggle("split", two);
   more.title = t("h_agent"); more.setAttribute("aria-label", t("fAgent"));
   more.onclick = ev => { ev.stopPropagation(); chipMenu(more, [{head: t("fAgent")},
-    ...on.map(a => [el("span", {class: "pm-i"}, el("span", {class: "pm-check", text: a === CFG.agent ? "✓" : ""}), t("agName_" + a)), () => setAgent(a)])]); };
+    ...on.map(a => [el("span", {class: "pm-i"}, el("span", {class: "pm-check"}, a === CFG.agent ? gi("ok") : ""), t("agName_" + a)), () => setAgent(a)])]); };
   if (typeof fitViewSw === "function") fitViewSw();
 }
 $("nGo").onclick = () => opApi("/api/new", {place: $("nPlace").checked, key: $("nGo").dataset.key || "", cwd: $("nCwd").value, name: $("nName").value, prompt: $("nPrompt").value, ...($("nGo").dataset.agent ? {agent: $("nGo").dataset.agent} : {})}, {kind: "new", title: $("nName").value || $("nCwd").value.split("/").filter(Boolean).pop()})
@@ -89,7 +89,7 @@ function taskRow(t) {
       best ? el("button", {class: "pk-ses" + (best.live ? "" : " gone"), title: best.live ? tr("goLiveTip") : tr("resumeArchTip"), onclick: main},
                  el("span", {class: "pk-dot", style: "background:" + (COLORS[best.color] || "var(--muted)")}), (best.live ? "" : "↻ ") + (best.name || tr("session")))
            : el("button", {class: "pk-new", text: tr("create"), onclick: main}),
-      extra.length || best ? el("details", {class: "pk-more", ontoggle: placeMenu}, el("summary", {text: "⋯"}),
+      extra.length || best ? el("details", {class: "pk-more", ontoggle: placeMenu}, el("summary", {title: t("cardMenuTip")}, gi("dots")),
         el("div", {class: "pk-menu"},
           best ? el("button", {text: tr("newSessionItem"), onclick: () => openCreate(t.key, t._g)}) : null,
           extra.map(ss => el("button", {text: (ss.live ? "→ " : "↻ ") + (ss.name || ss.sid.slice(0, 8)) +
@@ -167,9 +167,9 @@ function renderWhere(w) {  // S-4: its own place, or my project as it is (S-5: n
   const src = w.source ? t("src_" + w.source) + (w.pr ? " " + prLabel(w.pr) : "") : "";
   const opts = [];
   if (w.place) opts.push(whereOpt("place", t("whereWorktree"), homeShort(w.place) + (w.place_exists ? " · " + t("wherePlaceHas") : "") +
-    (w.repo ? " · " + t("whereAdds", w.repo) + " · " + (w.branch ? "⎇ " + w.branch : t("whereDetached")) : ""), w.mode === "place" || !w.project));
+    (w.repo ? " · " + t("whereAdds", w.repo) + " · " + (w.branch ? w.branch : t("whereDetached")) : ""), w.mode === "place" || !w.project));
   if (w.project) opts.push(whereOpt("project", t("whereClone"), homeShort(w.project) + (src ? " · " + src : "") +
-    (w.busy ? " · ⚠ " + t("whereBusy", w.busy) : ""), w.mode === "project"));
+    (w.busy ? " · " + t("whereBusy", w.busy) : ""), w.mode === "project"));
   const other = el("input", {id: "jCwd", list: "projList", placeholder: "~/…"});
   other.onfocus = () => { $("jw-other").checked = true; };
   opts.push(el("label", {class: "where-opt", for: "jw-other"},
