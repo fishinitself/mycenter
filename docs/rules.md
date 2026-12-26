@@ -1989,6 +1989,14 @@ clipped to the day. Keep incomplete intervals visible as markers. An interval op
 available dialogue passage in that session. Show a retained recap on the work covering its source
 cutoff, even when it arrived later. Missing summaries and missing dialogue leave durations intact.
 
+ACT-6. **Recorded load** (#548). At each instant, add the seconds of confirmed work that overlap
+the preceding 1, 5 or 15 minutes across enabled sessions and divide by the full window in seconds.
+Use the same calculation separately for waiting for me, a tool or an external event. Use ACT-2
+evidence for each state. A gap or open interval contributes no seconds. Grouping and summaries
+cannot affect the result. Include the preceding day's tail in the window across midnight, keeping
+it out of the selected day's totals. Two sessions working for 30 seconds each contribute 1 to
+the one-minute average, regardless of how their work overlaps.
+
 ## Panes
 
 PANE-1. Your turn, Radar and Sessions start visible, Recaps and Archive hidden.

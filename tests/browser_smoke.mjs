@@ -74,7 +74,14 @@ try {
         if (path === "/api/timeline") {
           calls.push(body);
           const s = body.start + 9 * 3600;
-          return {rows: calls.length > 1 ? [] : ["claude", "codex"].map((agent, n) => ({
+          // ACT-6. Two sessions change from work to waiting together.
+          const zero = [[body.start, 0], [body.end, 0]];
+          const load = Object.fromEntries([1, 5, 15].map(n => [n, {
+            work: [[body.start, 0], [s, 0], [s+n*60, 2], [s+1200, 2], [s+1200+n*60, 0], [body.end, 0]],
+            human: [[body.start, 0], [s+1200, 0], [s+1200+n*60, 2], [s+2700, 2], [s+2700+n*60, 0], [body.end, 0]],
+            tool: zero, external: zero
+          }]));
+          return {load, rows: calls.length > 1 ? [] : ["claude", "codex"].map((agent, n) => ({
             agent, sid: "past" + n, name: "Design " + n, spans: [
               {start:s, end:s+1200, kind:"work", tasks:["ABC-1"], recaps:["Draft ready"]},
               {start:s+1200, end:s+2700, kind:"human", tasks:["ABC-1"]},
@@ -90,6 +97,17 @@ try {
       $("rcTimeline").click(); await tick();
       checks.push(dialog.open, dialog.querySelectorAll(".tl-track").length === 2,
         dialog.querySelector(".tl-axis").textContent.includes("00:40:00"));
+      const read = () => [...dialog.querySelectorAll(".tl-reading b")].map(b => Number(b.textContent.replace(",", ".")));
+      checks.push(read().join() === "0,2");
+      const slider = dialog.querySelector(".tl-graph input");
+      slider.value = 150; slider.dispatchEvent(new Event("input"));
+      checks.push(read().join() === "1,0");
+      dialog.querySelector(".tl-windows button").click();
+      checks.push(read().join() === "2,0");
+      dialog.querySelector(".tl-windows button:last-child").click();
+      checks.push(Math.abs(read()[0] - 1/3) < 0.01);
+      dialog.querySelector(".tl-load-head > button:last-of-type").click();
+      checks.push(read().length === 4, calls.length === 1);
       const group = dialog.querySelector("select");
       group.value = "task"; group.dispatchEvent(new Event("change"));
       checks.push(dialog.querySelectorAll("h3").length === 2);
@@ -101,7 +119,7 @@ try {
       return checks.join();
     } finally { api = original; dialog.close(); }
   })()`, "daily timeline");
-  if (day !== Array(11).fill(true).join()) errors.push("daily timeline (ACT-5): " + day);
+  if (day !== Array(17).fill(true).join()) errors.push("daily timeline (ACT-5): " + day);
   const finder = await ev(`(async () => {
     const original = api, wait = ms => new Promise(r => setTimeout(r, ms)), checks = [], calls = [];
     const key = (node, k) => node.dispatchEvent(new KeyboardEvent("keydown", {key: k, bubbles: true}));

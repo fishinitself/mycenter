@@ -1891,3 +1891,27 @@ dialog button:disabled, dialog button:disabled:hover { opacity: .5; cursor: defa
   .tl-name b { display: inline-block; max-width: 70%; vertical-align: middle; margin-right: 8px; }
   .tl-controls { padding: 4px 10px; }
 }
+
+/* ACT-6. The chart and the session lanes share the same grid. */
+.tl-load { font-size: 12px; font-variant-numeric: tabular-nums; }
+.tl-load-head, .tl-reading { display: flex; align-items: center; gap: 8px; }
+.tl-load-head { flex-wrap: wrap; padding: 8px 0 4px; }
+.tl-load-head small { margin-left: auto; font-size: 11px; color: var(--muted); }
+#dTimeline .tl-load-head button { font-size: 12px; padding: 3px 7px; }
+#dTimeline .tl-load-head > button:first-child { padding-left: 0; border: 0; background: transparent; font-weight: 600; }
+#dTimeline .tl-load-head button[aria-pressed=true] { color: white; background: var(--primary); }
+.tl-windows button + button { margin-left: 3px; }
+.tl-reading { justify-content: space-between; }
+.tl-reading b { font-size: 16px; color: var(--ink); }
+.tl-graph { position: relative; height: 40px; background: repeating-linear-gradient(90deg, var(--line) 0 1px, transparent 1px 25%); }
+.tl-graph svg { width: 100%; height: 100%; }
+.tl-graph polygon { fill: var(--ink); opacity: .14; }
+.tl-graph polyline { stroke: var(--ink); stroke-width: 1.8; vector-effect: non-scaling-stroke; fill: none; }
+.tl-graph i { position: absolute; top: 0; bottom: 0; border-left: 1px dashed var(--fg); }
+#dTimeline .tl-graph input { margin: 0; padding: 0; position: absolute; inset: 0; height: 100%; width: 100%; opacity: 0; cursor: crosshair; }
+.tl-graph:focus-within { outline: 2px solid var(--busy); }
+@media (max-width: 560px) {
+  .tl-graph { height: 32px; }
+  .tl-load-head { gap: 4px; }
+  .tl-reading b { font-size: 13px; }
+}

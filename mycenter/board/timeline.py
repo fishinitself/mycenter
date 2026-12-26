@@ -3,6 +3,7 @@ import os
 from contextlib import closing
 
 from .. import agents
+from ..rules import load
 from ..rules.attention import epoch
 from ..sessions import actions, activity
 from ..settings import config
@@ -15,19 +16,22 @@ def request(body):
         return {"failed": True}
     enabled = {name for name, provider in agents.AGENTS.items() if provider.on()}
     with closing(activity.Store(os.path.join(config.DATA, "activity.db"))) as store:
-        intervals = store.intervals(start, end)
+        intervals = [span for span in store.intervals(start - max(load.WINDOWS) * 60, end)
+                     if span["agent"] in enabled]
+    # The first window can reach into yesterday. Only today's part belongs on the tracks.
+    curves = load.curves(intervals, start, end)
+    today = [dict(span, start=max(start, span["start"])) for span in intervals
+             if span["start"] >= start or (span["end"] is not None and span["end"] > start)]
     with base.INDEX.lock:
         entries = base.INDEX.entries.copy()
     titles = actions.load_state().get("titles", {})
-    return {"rows": rows(intervals, enabled, titles, entries, recaps.steps())}
+    return {"rows": rows(today, titles, entries, recaps.steps()), "load": curves}
 
 
-def rows(intervals, enabled, titles, entries, steps):
+def rows(intervals, titles, entries, steps):
     lanes = {}
     for span in intervals:
         agent, sid = span["agent"], span["sid"]
-        if agent not in enabled:
-            continue
         if (agent, sid) not in lanes:
             entry = entries.get(sid)
             name = titles.get(sid) or getattr(entry, "title", "") or getattr(entry, "ai_title", "")

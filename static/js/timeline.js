@@ -6,8 +6,9 @@
   const clock = sec => new Date(sec * 1000).toLocaleTimeString(LANG, {hourCycle: "h23", hour: "2-digit", minute: "2-digit", second: "2-digit"});
   const duration = s => [Math.floor(s / 3600), Math.floor(s / 60) % 60, Math.floor(s % 60)].map(pad).join(":");
   const label = span => clock(span.start) + (span.end ? " – " + clock(span.end) : "") + " · " + t("tl_" + span.kind);
+  let curves, dayStart, dayEnd, minutes = 5, extra = false, expanded = true;
   let revision = 0, date, grouping, plot, detail, rows;
-  dialog.addEventListener("close", () => { revision++; rows = null; });
+  dialog.addEventListener("close", () => { revision++; rows = curves = null; });
 
   function move(step) {
     const d = new Date(date.value + "T00:00");
@@ -27,8 +28,86 @@
       const data = await api("/api/timeline", {start, end: +d / 1000});
       if (rev !== revision) return;
       rows = data.rows;
+      curves = data.load;
+      dayStart = start; dayEnd = +d / 1000;
       render();
     } catch (_) { if (rev === revision) plot.textContent = t("findFailed"); }
+  }
+
+  // ACT-6. All series share the tracks' time axis and a common vertical scale.
+  function loadChart(from, until, last) {
+    const box = el("section", {class: "tl-load"});
+    const windows = el("div", {class: "tl-windows", role: "group", "aria-label": t("tlAverage")});
+    const stamp = el("time"), scale = el("small"), body = el("div");
+    const more = el("button", {text: t("tlOther"), onclick: () => { extra = !extra; draw(); }});
+    const toggle = el("button", {onclick: () => { expanded = !expanded; draw(); }});
+    let cursor = last;
+    const number = new Intl.NumberFormat(LANG, {minimumFractionDigits: 2, maximumFractionDigits: 2});
+    const x = at => 100 * (at - from) / (until - from);
+    const stop = Math.min(until, Math.max(last, Date.now() / 1000));
+    function value(points, at) {
+      let a = 0, b = points.length - 1;
+      while (b - a > 1) {
+        const mid = (a + b) >> 1;
+        if (points[mid][0] <= at) a = mid;
+        else b = mid;
+      }
+      const [left, low] = points[a], [right, high] = points[b];
+      return low + (high - low) * (at - left) / (right - left);
+    }
+    function draw() {
+      toggle.replaceChildren(gi(expanded ? "chevD" : "chevR"), t(expanded ? "tlAverage" : "tlLoad"));
+      toggle.setAttribute("aria-expanded", expanded);
+      body.hidden = windows.hidden = more.hidden = stamp.hidden = scale.hidden = !expanded;
+      if (!expanded) return;
+      more.setAttribute("aria-pressed", extra);
+      windows.replaceChildren(...[1, 5, 15].map(n => el("button", {text: t("tlMinutes", n), "aria-pressed": n === minutes,
+        onclick: () => { minutes = n; draw(); windows.querySelector('[aria-pressed=true]').focus(); }})));
+      const charts = kinds.slice(0, extra ? 4 : 2).map(kind => {
+        const points = curves[minutes][kind];
+        const visible = [[from, value(points, from)], ...points.filter(([at]) => at > from && at < stop), [stop, value(points, stop)]];
+        return {kind, points, visible, output: el("b"), marker: el("i")};
+      });
+      const top = charts.reduce((peak, c) => c.visible.reduce((m, p) => Math.max(m, Math.ceil(p[1] - 1e-8)), peak), 1);
+      scale.textContent = "0 – " + top;
+      function inspect(at) {
+        cursor = Math.max(from, Math.min(stop, at));
+        stamp.textContent = clock(cursor);
+        for (const c of charts) {
+          c.output.textContent = number.format(value(c.points, cursor));
+          c.marker.style.left = x(cursor) + "%";
+          c.slider.value = cursor - from;
+          c.slider.setAttribute("aria-valuetext", stamp.textContent + " · " + c.output.textContent);
+        }
+      }
+      body.replaceChildren(...charts.map(c => {
+        const caption = t(c.kind === "work" ? "tlLoad" : "tl_" + c.kind);
+        const ns = "http://www.w3.org/2000/svg", svg = document.createElementNS(ns, "svg");
+        svg.setAttribute("viewBox", "0 0 100 40");
+        svg.setAttribute("preserveAspectRatio", "none");
+        svg.setAttribute("aria-hidden", "true");
+        const line = c.visible.map(([at, v]) => x(at) + "," + (39 - 37 * v / top)).join(" ");
+        for (const tag of ["polygon", "polyline"]) {
+          const path = document.createElementNS(ns, tag);
+          path.setAttribute("points", tag === "polygon" ? "0,40 " + line + " " + x(stop) + ",40" : line);
+          svg.append(path);
+        }
+        const slide = e => {
+          const r = e.currentTarget.getBoundingClientRect();
+          if (r.width) inspect(from + (stop - from) * (e.clientX - r.left) / r.width);
+        };
+        c.slider = el("input", {type: "range", min: 0, max: stop - from, step: 1, "aria-label": caption,
+          oninput: e => inspect(from + Number(e.target.value)), onpointermove: slide, onpointerdown: slide});
+        c.slider.style.width = x(stop) + "%";
+        return el("div", {class: "tl-row tl-curve tl-" + c.kind},
+          el("div", {class: "tl-reading"}, el("span", {text: caption}), c.output),
+          el("div", {class: "tl-graph"}, svg, c.marker, c.slider));
+      }));
+      inspect(cursor);
+    }
+    box.append(el("div", {class: "tl-load-head"}, toggle, windows, more, scale, stamp), body);
+    draw();
+    return box;
   }
 
   function render() {
@@ -50,11 +129,13 @@
         if (span.kind === "work") total += span.end - span.start;
       }
     }
-    const from = Math.floor(min / 900) * 900, until = Math.max(from + 900, Math.ceil(max / 900) * 900);
+    const from = Math.max(dayStart, Math.floor(min / 900) * 900);
+    const until = Math.min(dayEnd, Math.max(from + 900, Math.ceil(max / 900) * 900));
     const pct = n => (n * 100 / (until - from)) + "%";
     const ticks = el("div", {class: "tl-ticks"});
     for (let i = 0; i <= 4; i++) ticks.append(el("span", {text: clock(from + (until - from) * i / 4).slice(0, 5)}));
     plot.replaceChildren(el("div", {class: "tl-row tl-axis"}, el("strong", {text: t("tlTotal") + " " + duration(total)}), ticks));
+    if (curves) plot.append(loadChart(from, until, max));
     for (const [key, lanes] of groups) {
       if (key) plot.append(el("h3", {text: key}));
       for (const [row, lane] of lanes) {

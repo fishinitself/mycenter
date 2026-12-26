@@ -62,6 +62,15 @@ class Timeline(unittest.TestCase):
             self.assertEqual([r["body"] for r in result["messages"] if r["mid"] == result["mid"]], ["next"])
             self.assertEqual(db.nearest("codex", "a", 21), 0)
 
+    def test_load_at_midnight(self):
+        # ACT-6. A prior-day session contributes to rolling load without adding a track today.
+        with patch.object(timeline.config, "DATA", str(self.root)), patch.object(timeline.agents.claude, "on", return_value=True), \
+                patch.object(timeline.agents.codex, "on", return_value=False):
+            result = timeline.request({"start": 26, "end": 26 + 23 * 3600})
+        self.assertEqual(result["rows"], [])
+        self.assertEqual(result["load"]["1"]["work"][0], [26, 9 / 60])
+        self.assertEqual(result["load"]["15"]["work"][-1][1], 0)
+
     def test_invalid_range(self):
         for body in ({}, {"start": 2, "end": 1}, {"start": 1, "end": 999999}):
             self.assertTrue(timeline.request(body)["failed"])
