@@ -171,7 +171,7 @@ const fail = msg => { console.error(msg); process.exit(1); };
     for (; j < mapJs.length; j++) { if (mapJs[j] === "{") d++; else if (mapJs[j] === "}" && --d === 0) break; } return mapJs.slice(i, j + 1); };
   const lanes = mapJs.slice(mapJs.indexOf("const MAP_LANES"), mapJs.indexOf("\n", mapJs.indexOf("const mapLane")));
   const BOX = "function mapBox(k) { return k.startsWith('s:') ? {w: 360, h: 30} : k.startsWith('g:') ? {w: 150, h: 30} : k === 'r:' ? {w: 130, h: 34} : {w: 300, h: 26}; }";
-  const {mapModel, mapFocusModel, mapTree} = new Function(BOX + lanes + ";" + ["mapWhy", "mapModel", "mapFocusModel", "mapInner", "mapTree"].map(fn).join("\n") + "; return {mapModel, mapFocusModel, mapTree};")();
+  const {mapModel, mapFocusModel, mapTree} = new Function(BOX + lanes + ";" + ["mapWhy", "mapModel", "mapFocusModel", "mapInner", "mapArc", "mapTree"].map(fn).join("\n") + "; return {mapModel, mapFocusModel, mapTree};")();
   const node = (kind, ref, role, owner) => ({kind, ref, role, owner, children: []});
   const sess = (id, roots, groups, more) => ({entry: {id}, tree: {roots, groups: {owned: [], mention: [], hidden: [], ...groups}}, ...more});
   const ss = [sess("a", [node("task", "ABC-1", "own")], {mention: [node("task", "ABC-9", "mention")]}),
@@ -202,7 +202,7 @@ const fail = msg => { console.error(msg); process.exit(1); };
     for (; j < mapJs.length; j++) { if (mapJs[j] === "{") d++; else if (mapJs[j] === "}" && --d === 0) break; } return mapJs.slice(i, j + 1); };
   const lanes = mapJs.slice(mapJs.indexOf("const MAP_LANES"), mapJs.indexOf("\n", mapJs.indexOf("const mapLane")));
   const BOX = "function mapBox(k) { return k.startsWith('s:') ? {w: 360, h: 30} : k.startsWith('g:') ? {w: 150, h: 30} : k === 'r:' ? {w: 130, h: 34} : {w: 300, h: 26}; }";
-  const {mapFocusModel, mapTree} = new Function(BOX + lanes + ";" + ["mapWhy", "mapModel", "mapFocusModel", "mapInner", "mapTree"].map(fn).join("\n") + "; return {mapFocusModel, mapTree};")();
+  const {mapFocusModel, mapTree} = new Function(BOX + lanes + ";" + ["mapWhy", "mapModel", "mapFocusModel", "mapInner", "mapArc", "mapTree"].map(fn).join("\n") + "; return {mapFocusModel, mapTree};")();
   const box = new Function(BOX + "; return mapBox;")();
   const node = (ref, role) => ({kind: "task", ref, role, children: []});
   const sess = (id, lane, roots, mention) => ({entry: {id}, lane, tree: {roots, groups: {owned: [], mention, hidden: []}}});
@@ -236,7 +236,7 @@ const fail = msg => { console.error(msg); process.exit(1); };
     for (; j < mapJs.length; j++) { if (mapJs[j] === "{") d++; else if (mapJs[j] === "}" && --d === 0) break; } return mapJs.slice(i, j + 1); };
   const lanes = mapJs.slice(mapJs.indexOf("const MAP_LANES"), mapJs.indexOf("\n", mapJs.indexOf("const mapLane")));
   const BOX = "function mapBox(k) { return k.startsWith('s:') ? {w: 360, h: 30} : k.startsWith('g:') ? {w: 150, h: 30} : k.startsWith('f:') ? {w: 200, h: 26} : k === 'r:' ? {w: 130, h: 34} : {w: 300, h: 26}; }";
-  const F = new Function(BOX + lanes + ";" + ["mapWhy", "mapModel", "mapFocusModel", "mapInner", "mapTree", "mapFolded", "mapSince", "mapLongest", "mapNextWaiting"].map(fn).join("\n")
+  const F = new Function(BOX + lanes + ";" + ["mapWhy", "mapModel", "mapFocusModel", "mapInner", "mapArc", "mapTree", "mapFolded", "mapSince", "mapLongest", "mapNextWaiting"].map(fn).join("\n")
     + "; return {mapFocusModel, mapTree, mapFolded, mapLongest, mapNextWaiting};")();
   const box = new Function(BOX + "; return mapBox;")();
   const sess = (id, lane, since) => ({entry: {id}, lane, status_since: since, tree: {roots: [], groups: {owned: [], mention: [], hidden: []}}});
@@ -266,7 +266,7 @@ const fail = msg => { console.error(msg); process.exit(1); };
     for (; j < mapJs.length; j++) { if (mapJs[j] === "{") d++; else if (mapJs[j] === "}" && --d === 0) break; } return mapJs.slice(i, j + 1); };
   const lanes = mapJs.slice(mapJs.indexOf("const MAP_LANES"), mapJs.indexOf("\n", mapJs.indexOf("const mapLane")));
   const BOX = "function mapBox(k) { return k.startsWith('s:') ? {w: 360, h: 30} : k.startsWith('g:') ? {w: 150, h: 30} : k.startsWith('x:') ? {w: 200, h: 26} : k === 'r:' ? {w: 130, h: 34} : {w: 300, h: 26}; }";
-  const {mapFocusModel, mapTree} = new Function(BOX + lanes + ";" + ["mapWhy", "mapModel", "mapFocusModel", "mapInner", "mapTree"].map(fn).join("\n") + "; return {mapFocusModel, mapTree};")();
+  const {mapFocusModel, mapTree} = new Function(BOX + lanes + ";" + ["mapWhy", "mapModel", "mapFocusModel", "mapInner", "mapArc", "mapTree"].map(fn).join("\n") + "; return {mapFocusModel, mapTree};")();
   const box = new Function(BOX + "; return mapBox;")();
   const node = (ref, role) => ({kind: "task", ref, role, children: []});
   const sess = (id, roots, mention) => ({entry: {id}, lane: "done", tree: {roots, groups: {owned: [], mention, hidden: []}}});
@@ -290,7 +290,7 @@ const fail = msg => { console.error(msg); process.exit(1); };
     for (; j < mapJs.length; j++) { if (mapJs[j] === "{") d++; else if (mapJs[j] === "}" && --d === 0) break; } return mapJs.slice(i, j + 1); };
   const lanes = mapJs.slice(mapJs.indexOf("const MAP_LANES"), mapJs.indexOf("\n", mapJs.indexOf("const mapLane")));
   const BOX = "function mapBox(k) { return k.startsWith('s:') ? {w: 360, h: 30} : k.startsWith('g:') ? {w: 150, h: 30} : k === 'r:' ? {w: 130, h: 34} : {w: 300, h: 26}; }";
-  const F = new Function(BOX + lanes + ";" + ["mapWhy", "mapModel", "mapFocusModel", "mapInner", "mapTree", "mapParts", "mapMsgs"].map(fn).join("\n")
+  const F = new Function(BOX + lanes + ";" + ["mapWhy", "mapModel", "mapFocusModel", "mapInner", "mapArc", "mapTree", "mapParts", "mapMsgs"].map(fn).join("\n")
     + "; return {mapModel, mapFocusModel, mapTree, mapParts, mapMsgs};")();
   const chain = (ref, state) => ({kind: "chain", ref, role: "own", tc: {state}, children: []});
   const pr = ref => ({kind: "pr", ref, role: "own", children: []});
@@ -357,6 +357,13 @@ const fail = msg => { console.error(msg); process.exit(1); };
   const d = mapElbow({x: 100, y: 0}, {w: 300, h: 30}, {x: 128, y: 36}, {w: 150, h: 28});
   if (!d.startsWith("M116,30 L116,") || !d.endsWith(" L128,50")) fail("mapElbow (#522): down under the leaf, left of the child, into it: " + d);
 }
+// #522: children on an arc around their parent: the middle ones further, the outer ones nearer; none for two
+{
+  const mapJs = fs.readFileSync(path.join(STATIC, "js", "map.js"), "utf8");
+  const i = mapJs.indexOf("function mapArc("), j = mapJs.indexOf("\n}", i), mapArc = new Function(mapJs.slice(i, j + 2) + "; return mapArc;")();
+  const five = [0, 1, 2, 3, 4].map(k => mapArc(k, 5, 24)).join();
+  if (five !== "0,18,24,18,0" || mapArc(0, 2, 24) + mapArc(1, 2, 24) !== 0) fail("mapArc (#522): " + five);
+}
 // #522: the focus's objects in groups by kind: folded (none), active (the unfinished and a row of the finished), all;
 // in mapTree each group beside its items, the groups right of the focus, their items right of them
 {
@@ -366,7 +373,7 @@ const fail = msg => { console.error(msg); process.exit(1); };
   const lanes = mapJs.slice(mapJs.indexOf("const MAP_LANES"), mapJs.indexOf("\n", mapJs.indexOf("const mapLane")));
   const kinds = mapJs.slice(mapJs.indexOf("const MAP_KINDS_G"), mapJs.indexOf("\n", mapJs.indexOf("const MAP_KINDS_G")));
   const BOX = "function mapBox(k) { return k.startsWith('s:') ? {w: 360, h: 30} : k.startsWith('g:') ? {w: 150, h: 30} : k.startsWith('k:') ? {w: 150, h: 28} : k === 'r:' ? {w: 130, h: 34} : {w: 300, h: 26}; }";
-  const F = new Function(BOX + lanes + ";" + kinds + ";" + ["mapWhy", "mapModel", "mapFocusModel", "mapInner", "mapTree", "mapDone", "mapGroups", "mapPartDone"].map(fn).join("\n")
+  const F = new Function(BOX + lanes + ";" + kinds + ";" + ["mapWhy", "mapModel", "mapFocusModel", "mapInner", "mapArc", "mapTree", "mapDone", "mapGroups", "mapPartDone"].map(fn).join("\n")
     + "; return {mapFocusModel, mapTree, mapGroups, mapDone, mapPartDone};")();
   const mem = [{k: "o:A-1", kind: "task", done: true}, {k: "o:u/1", kind: "pr", done: true}, {k: "o:u/2", kind: "pr", done: false}, {k: "o:A-2", kind: "task", done: false}, {k: "o:A-3", kind: "task", done: true}];
   const g = st => JSON.stringify(F.mapGroups(mem, st).map(x => [x.k, x.n, x.fin, x.state, x.items.join(" ")]));
@@ -383,6 +390,11 @@ const fail = msg => { console.error(msg); process.exit(1); };
   const ok = P["k:task"].x > P["s:a"].x + 360 && P["o:A-2"].x > P["k:task"].x + 150 && P["z:task"].x === P["o:A-2"].x && P["z:task"].y > P["o:A-2"].y
     && P["k:pr"].y > P["z:task"].y && P["k:pr"].x === P["k:task"].x && !P["o:u/2"];
   if (!ok) fail("mapTree groups (#522): groups right of the focus, their items right of them " + JSON.stringify(P));
+  // three groups and three items in one: on arcs around their parents, the middle one further right
+  const ss3 = [sess("a", [{kind: "task", ref: "A-2", role: "own", children: []}, {kind: "task", ref: "A-4", role: "own", children: []}, {kind: "task", ref: "A-5", role: "own", children: []}])];
+  const Q = F.mapTree(ss3, {...F.mapFocusModel(ss3, "s:a"), groups: [{k: "k:task", items: ["o:A-2", "o:A-4", "o:A-5"]}, {k: "k:pr", items: []}, {k: "k:branch", items: []}]}, "s:a");
+  if (!(Q["k:pr"].x > Q["k:task"].x && Q["k:pr"].x > Q["k:branch"].x && Q["o:A-4"].x > Q["o:A-2"].x && Q["o:A-4"].x > Q["o:A-5"].x))
+    fail("mapTree (#522): groups and their items on arcs " + JSON.stringify(Q));
 }
 // CARD-32: the legend hides a kind of line, and what is left with no line to the focus. CARD-21: lines that meet a box
 // on one side are spread along it, in the order of their other ends. CARD-28: the trail of earlier focuses.
@@ -438,7 +450,7 @@ const fail = msg => { console.error(msg); process.exit(1); };
     for (; j < mapJs.length; j++) { if (mapJs[j] === "{") d++; else if (mapJs[j] === "}" && --d === 0) break; } return mapJs.slice(i, j + 1); };
   const lanes = mapJs.slice(mapJs.indexOf("const MAP_LANES"), mapJs.indexOf("\n", mapJs.indexOf("const mapLane")));
   const BOX = "function mapBox(k) { return k.startsWith('s:') ? {w: 360, h: 30} : k.startsWith('g:') ? {w: 150, h: 30} : k === 'r:' ? {w: 130, h: 34} : {w: 300, h: 26}; }";
-  const {mapFocusModel, mapTree} = new Function(BOX + lanes + ";" + ["mapWhy", "mapModel", "mapFocusModel", "mapInner", "mapTree"].map(fn).join("\n") + "; return {mapFocusModel, mapTree};")();
+  const {mapFocusModel, mapTree} = new Function(BOX + lanes + ";" + ["mapWhy", "mapModel", "mapFocusModel", "mapInner", "mapArc", "mapTree"].map(fn).join("\n") + "; return {mapFocusModel, mapTree};")();
   const node = (ref, role) => ({kind: "task", ref, role, children: []});
   const sess = (id, roots, mention) => ({entry: {id}, lane: "done", tree: {roots, groups: {owned: [], mention, hidden: []}}});
   const ss = [sess("a", [node("ABC-1", "own")], [...Array(8)].map((_, i) => node("ABC-" + (10 + i), "mention"))), sess("b", [], [node("ABC-1", "mention")])];

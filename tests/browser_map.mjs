@@ -67,7 +67,8 @@ try {
     const now = Date.now() / 1000, s = (id, lane, title, roots) => ({entry: {id, title, color: "blue"}, tty: "t" + id, lane, label: {text: "x", since: now - 96000},
       waitSince: now - 96000, tree: {roots, groups: {owned: [], mention: [], hidden: []}}});
     const ss = [s("a", "me", "payments-gateway-client#3 ci: pin the shared workflows", [n("pr", "https://git/r/pull/3"), n("task", "FIT-1"), n("task", "FIT-2", {done: true})]),
-      s("b", "me", "Переключись на ветку PR #12 и проверь сборку", [n("task", "FIT-1")]), s("c", "busy", "Upgrade the HTTP client", []), s("d", "done", "Ηλεκτρονικό ταχυδρομείο", [])];
+      s("b", "me", "Переключись на ветку PR #12 и проверь сборку", [n("task", "FIT-1")]), s("c", "busy", "Upgrade the HTTP client", []), s("d", "done", "Ηλεκτρονικό ταχυδρομείο", []),
+      s("e", "done", "Flaky checkout test", []), s("f", "done", "Review: mobile-app#221", [])];
     const bad = [], box = document.createElement("div"); document.body.append(box);
     const draw = () => { const r = mapView(ss); if (r.parentNode !== box) box.append(r); mapApply(); mapDraw(MAP.pos); };
     const inside = (c, p) => c.left >= p.left - 1 && c.right <= p.right + 1 && c.top >= p.top - 1 && c.bottom <= p.bottom + 1;
@@ -84,6 +85,12 @@ try {
       // the leaves stand right of the widest branch, room for the lines between
       const right = Math.max(...Object.keys(MAP.pos).filter(k => k.startsWith("g:")).map(k => MAP.pos[k].x + mapBox(k).w));
       for (const k of Object.keys(MAP.pos)) if (k.startsWith("s:") && MAP.pos[k].x < right + 20) bad.push(at + k + " too near the branches");
+      // wide: a branch's three leaves on an arc around it, and its lines leave it from three points, not one
+      if (width === 1300) {
+        const X = k => MAP.pos[k].x, ys = MAPV.tree.filter(p => p.a === "g:done").map(p => +p.el.getAttribute("d").slice(1).split(/[ ,C]/)[1]);
+        if (!(X("s:e") > X("s:d") && X("s:e") > X("s:f"))) bad.push(at + "leaves not on an arc " + [X("s:d"), X("s:e"), X("s:f")]);
+        if (new Set(ys.map(Math.round)).size !== 3) bad.push(at + "the branch's lines from one point " + ys);
+      }
       if (width === 700) for (const p of MAPV.paths) if (p.a === "s:a" && p.b.startsWith("k:")) {
         const [x, y] = p.el.getAttribute("d").slice(1).split(/[ ,L]/).map(Number), A = MAP.pos["s:a"], B = MAP.pos[p.b];
         if (!(Math.abs(y - (A.y + mapBox("s:a").h)) < 2 && x < B.x)) bad.push(at + p.b + " line " + p.el.getAttribute("d").slice(0, 30));
