@@ -1960,6 +1960,28 @@ REC-10. **Unread changes** (#361). Start from the first snapshot as read. Show a
         filter the feed. Mark all as read covers the entire feed. Store only session IDs and timestamps
         for read state in the browser. Closed sessions require an explicit Resume.
 
+## Activity Log
+
+ACT-1. **Local history** (#549). Read complete JSONL records from the same enabled agents and top-level
+sessions as PANE-12. Import existing history in the background, then follow appends. A restart, a repeated
+scan or moving a session into the archive leaves one copy of each transition. Keep the agent, session,
+source file and byte offset, timestamp and transition locally. Keep message bodies and tool output out
+of this journal. Retain imported metadata after a source disappears. Recaps can be off, regenerated or pruned without changing the result.
+
+ACT-2. **Evidence**. A Claude prompt or Codex task start opens work. A call opens a tool wait until its
+result. An explicit request for input opens a human wait. Use TURN-6 and TURN-18 on final answers.
+An instructed ⏳ records an external wait without guessing which service it is. Completion and interruption
+end work. An unmatched boundary, a corrupt record or a second start with no intervening end leaves a gap.
+Never add the age of an open interval to work time.
+
+ACT-3. **Task history**. Record explicit board links and unlinks when they change. Pre-existing links
+apply from first observation. Earlier work with no evidence has an empty list of task keys. Split a span
+at each change, retaining the original session and source reference.
+
+ACT-4. **Queries**. Return events and intervals in time order, optionally by session, task and half-open
+time range. Clip after pairing boundaries. Two agents working on the same task from 10:00 to 10:30
+contribute two separate half-hour work intervals. Waiting contributes no work time.
+
 ## Panes
 
 PANE-1. Your turn, Radar and Sessions start visible, Recaps and Archive hidden.

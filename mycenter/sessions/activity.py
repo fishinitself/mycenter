@@ -1,0 +1,255 @@
+"""ACT-1..ACT-4. Local evidence of agent work, independent of dialogue search and Recaps."""
+import bisect
+import hashlib
+import json
+from collections import defaultdict
+
+from . import core, codexlog, history, marks
+
+
+def answer(text, instructed):
+    parsed = marks.parse(text) if instructed else None
+    if parsed and parsed[0] == "⏳":
+        return "external"
+    lane, _ = core.classify({"entry": {"last_text": text, "turn_mark": {"mark": parsed[0]} if parsed else None}})
+    return "human" if lane == "me" else "completed"
+
+
+def claude(rec, state):
+    kind = rec.get("type")
+    msg = rec.get("message") or {}
+    if kind == "attachment":
+        a = rec.get("attachment") or {}
+        if a.get("hookEvent") == "SessionStart":
+            marks.instructed(state, str(a.get("content") or ""))
+        if a.get("hookEvent") == "StopFailure":
+            state.pop("candidate", None)
+            yield "interrupted", None
+        return
+    if kind == "system" and rec.get("subtype") == "turn_duration":
+        # Some Claude versions leave stop_reason null and confirm the end in a separate record.
+        final = state.pop("candidate", None)
+        if final:
+            yield final, None
+        return
+    if kind not in ("assistant", "user"):
+        return
+    state.pop("candidate", None)
+    content = msg.get("content")
+    blocks = [b for b in content if isinstance(b, dict)] if isinstance(content, list) else []
+    if kind == "user":
+        if core._text_of(content).startswith("[Request interrupted by user"):
+            yield "interrupted", None
+        elif core._is_human(rec):
+            yield "started", None
+        else:
+            for b in blocks:
+                if b.get("type") == "tool_result":
+                    yield "result", b.get("tool_use_id")
+    elif rec.get("isApiErrorMessage") or msg.get("model") == "<synthetic>":
+        yield "interrupted", None
+    else:
+        calls = [b for b in blocks if b.get("type") == "tool_use"]
+        for b in calls:
+            yield ("human" if b.get("name") in ("AskUserQuestion", "ExitPlanMode") else "tool"), b.get("id")
+        if not calls and msg.get("stop_reason") in ("end_turn", "stop_sequence"):
+            yield answer(core._text_of(content), state.get("on")), None
+        elif not calls and core._text_of(content):
+            state["candidate"] = answer(core._text_of(content), state.get("on"))
+
+
+def codex(rec, state):
+    p = rec.get("payload") or {}
+    kind, sub = rec.get("type"), p.get("type")
+    if kind == "event_msg":
+        if sub == "task_started":
+            state.pop("candidate", None)
+            state["turn"] = p.get("turn_id")
+            yield "started", None
+        elif sub in ("task_complete", "turn_aborted"):
+            turn = state.pop("turn", None)
+            candidate = state.pop("candidate", "completed")
+            if turn and p.get("turn_id") and turn != p["turn_id"]:
+                yield "gap", None
+            elif sub == "turn_aborted" or p.get("error"):
+                yield "interrupted", None
+            else:
+                text = p.get("last_agent_message")
+                yield (answer(text, state.get("on")) if text else candidate), None
+    elif kind == "response_item":
+        if sub == "message" and p.get("role") != "assistant":
+            marks.instructed(state, " ".join(b.get("text", "") for b in p.get("content") or [] if isinstance(b, dict)))
+        elif sub == "message" and p.get("phase") == "final_answer":
+            text = codexlog._text(p.get("content"), "output_text")
+            state["candidate"] = answer(text, state.get("on"))
+        elif sub in ("function_call", "custom_tool_call"):
+            state.pop("candidate", None)
+            name = p.get("name") or ""
+            yield ("human" if name.endswith(("request_user_input", "request_user_input_async")) else "tool"), p.get("call_id")
+        elif sub in ("function_call_output", "custom_tool_call_output"):
+            yield "result", p.get("call_id")
+
+
+class Store(history.LogStore):
+    def __init__(self, path):
+        super().__init__(path)
+        self.db.executescript("""
+            CREATE TABLE IF NOT EXISTS readers(path TEXT PRIMARY KEY, state TEXT);
+            CREATE TABLE IF NOT EXISTS events(path TEXT, offset INTEGER, seq INTEGER, at REAL, kind TEXT, call TEXT,
+                                               PRIMARY KEY(path,offset,seq));
+            CREATE TABLE IF NOT EXISTS links(sid TEXT, at REAL, tasks TEXT, PRIMARY KEY(sid,at));
+            CREATE INDEX IF NOT EXISTS by_session ON logs(sid);
+        """)
+
+    def missing(self, paths):
+        # A transcript may be archived, pruned by the agent or temporarily unavailable.
+        pass
+
+    def remove(self, path):
+        self.db.execute("DELETE FROM events WHERE path=?", (path,))
+        self.db.execute("DELETE FROM readers WHERE path=?", (path,))
+        super().remove(path)
+
+    def consume(self, path, agent, sid, records, append):
+        row = self.db.execute("SELECT state FROM readers WHERE path=?", (path,)).fetchone()
+        state = json.loads(row[0]) if row and append else {}
+        parse = claude if agent == "claude" else codex
+        for offset, rec in records:
+            if isinstance(rec, dict) and (rec.get("isSidechain") or rec.get("isCompactSummary") or rec.get("isMeta")):
+                continue
+            try:
+                changes = list(parse(rec, state))
+                if not changes:
+                    continue
+                at = codexlog._ts(rec)
+            except (TypeError, ValueError, AttributeError, OSError, OverflowError):
+                at = None
+            if at is None:
+                changes = [("gap", None)]
+                state.pop("turn", None)
+                state.pop("candidate", None)
+            for seq, (kind, call) in enumerate(changes):
+                token = hashlib.sha256(str(call).encode("utf-8", "replace")).hexdigest() if call else None
+                self.db.execute("INSERT INTO events VALUES(?,?,?,?,?,?)", (path, offset, seq, at, kind, token))
+        self.db.execute("INSERT OR REPLACE INTO readers VALUES(?,?)", (path, json.dumps(state)))
+
+    def sync_links(self, snapshots, current, now):
+        """Seed pre-existing links at first observation only. Never backdate a current assignment."""
+        self.record_links(snapshots)
+        known = {sid: json.loads(tasks) for sid, tasks in self.db.execute(
+            "SELECT sid,tasks FROM links WHERE (sid,at) IN (SELECT sid,max(at) FROM links GROUP BY sid)")}
+        self.record_links((sid, now, current.get(sid, [])) for sid in current.keys() | known.keys()
+                          if known.get(sid, []) != current.get(sid, []))
+
+    def record_links(self, snapshots):
+        with self.db:
+            self.db.executemany("INSERT OR REPLACE INTO links VALUES(?,?,?)",
+                                ((sid, at, json.dumps(tasks)) for sid, at, tasks in snapshots))
+
+    def _read(self, sid):
+        where = " WHERE sid=?" if sid else ""
+        args = (sid,) if sid else ()
+        links = defaultdict(list)
+        for row in self.db.execute("SELECT * FROM links" + where + " ORDER BY at", args):
+            links[row["sid"]].append((row["at"], json.loads(row["tasks"])))
+        # A rollout can exist at its original and archived locations. Read one copy per session.
+        sql = """WITH copies AS (
+            SELECT agent,sid,path,row_number() OVER (
+                PARTITION BY agent,sid ORDER BY mtime DESC,size DESC,path
+            ) AS priority FROM logs""" + where + """)
+            SELECT agent,sid,events.* FROM copies JOIN events USING(path)
+            WHERE priority=1 ORDER BY path,offset,seq"""
+        return links, self.db.execute(sql, args)
+
+    def events(self, start=None, end=None, sid=None, task=None):
+        """UTC epoch seconds, half-open range. Undated gaps appear in unbounded reads."""
+        links, rows = self._read(sid)
+        out = []
+        for row in rows:
+            at = row["at"]
+            if in_range(at, start, end):
+                tasks = assigned(links[row["sid"]], at)
+                if not task or task in tasks:
+                    out.append(dict(row, tasks=tasks))
+        return sorted(out, key=lambda e: e["at"] if e["at"] is not None else float("inf"))
+
+    def intervals(self, start=None, end=None, sid=None, task=None):
+        """Pair boundaries in source order before clipping or filtering by task."""
+        links, rows = self._read(sid)
+        out = []
+        for event, stop, kind in spans(rows):
+            at = event["at"]
+            history_rows = links[event["sid"]]
+            base = {k: event[k] for k in ("agent", "sid", "path", "offset")}
+            if kind == "gap":
+                if not task and in_range(at, start, end):
+                    out.append(dict(base, kind=kind, start=at, end=None, tasks=[], complete=False))
+                continue
+            left = max(at, start) if start is not None else at
+            right = min(stop, end) if end is not None else stop
+            if right <= left:
+                continue
+            cuts = [t for t, _ in history_rows if left < t < right]
+            for a, b in zip([left, *cuts], [*cuts, right]):
+                tasks = assigned(history_rows, a)
+                if not task or task in tasks:
+                    out.append(dict(base, kind=kind, start=a, end=b, tasks=tasks, complete=True))
+        return sorted(out, key=lambda i: i["start"] if i["start"] is not None else float("inf"))
+
+
+def assigned(links, at):
+    if at is None:
+        return []
+    i = bisect.bisect_left(links, (at,))
+    if i < len(links) and links[i][0] == at:
+        return links[i][1]
+    return links[i - 1][1] if i else []
+
+
+def in_range(at, start, end):
+    if at is None:
+        return start is None and end is None
+    return (start is None or start <= at) and (end is None or at < end)
+
+
+def spans(rows):
+    """Never infer work between two starts, across damaged records or beyond the last event."""
+    previous = None
+    pending = {}
+    kind = None
+    for row in rows:
+        new, call = row["kind"], row["call"]
+        if previous is not None and previous["path"] != row["path"]:
+            yield previous, None, "gap"
+            previous = None
+            pending.clear()
+        if previous is not None:
+            broken = (new == "gap" or row["at"] < previous["at"] or
+                      (new == "started" and kind != "human" and kind != "external") or
+                      (new == "result" and call not in pending))
+            if broken:
+                yield previous, None, "gap"
+                pending.clear()
+            else:
+                yield previous, row["at"], kind
+        elif new not in ("started", "gap"):
+            yield row, None, "gap"
+        if new == "gap" and previous is None:
+            yield row, None, "gap"
+        if new in ("completed", "interrupted", "gap"):
+            previous = None
+            pending.clear()
+            continue
+        if new == "started":
+            pending.clear()
+        elif new == "result":
+            pending.pop(call, None)
+        elif new == "tool" or (new == "human" and call):
+            pending[call] = new
+        if pending:
+            kind = "human" if "human" in pending.values() else "tool"
+        else:
+            kind = new if new in ("human", "external") else "work"
+        previous = row
+    if previous is not None:
+        yield previous, None, "gap"
