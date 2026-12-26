@@ -338,6 +338,14 @@ const fail = msg => { console.error(msg); process.exit(1); };
   if (!/"foldAll", "mapAllFold"\].*"activeOnly", "mapAllActive"\].*"unfoldAll", "mapAllOpen"\]/.test(mapJs) || !mapJs.includes('icon(ic))));') || !mapJs.includes('icon("info")),'))
     fail("map controls (#522): the group buttons and the key are icons");
 }
+// #522: right in every theme: a branch's and a group's state are drawn (no ▸ ▾ ◐ text), a box is measured again in
+// another theme's font, and a far line stays hidden whatever a theme does to its lines' opacity
+{
+  const mapJs = fs.readFileSync(path.join(STATIC, "js", "map.js"), "utf8"), css = fs.readFileSync(path.join(STATIC, "css", "board.css"), "utf8");
+  if (/"⏱/.test(mapJs) || /text: [^,}]*"[▸▾◐]/.test(mapJs) || /\["[▸▾◐ ]+", "mapKey/.test(mapJs)) fail("map (#522): ▸ ▾ ◐ ⏱ as text on the map: draw them (icon)");
+  if (!/function mapTrueBox\(sig, make, max\) \{\n  sig = \(document\.documentElement\.dataset\.theme \|\| ""\) \+ sig;/.test(mapJs)) fail("mapTrueBox (#522): measured per theme");
+  if (!css.includes(".map-lines .ml.far:not(.on) { opacity: 0 !important; }")) fail("map (CARD-27, #522): a far line hidden in every theme");
+}
 // #522: the focus's objects in groups by kind: folded (none), active (the unfinished and a row of the finished), all;
 // in mapTree each group beside its items, the groups right of the focus, their items right of them
 {

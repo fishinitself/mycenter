@@ -710,7 +710,7 @@ try {
       out.push([!!leaf("s:f3").querySelector(".mn-term"), !leaf("s:w1").querySelector(".mn-term"), leaf("s:w1").classList.contains("center")].join("/"));
       out.push([leaf("s:w2").querySelector(".mn-bd.red") ? "red" : "-", (leaf("s:w1").querySelector(".mn-bd.ask") || {}).textContent || "-"].join("/"));
       const lg = box.querySelector('[data-k="g:me"] .mg-long');
-      out.push(!!lg && lg.textContent.startsWith("⏱ " + t("mapLongest")));
+      out.push(!!lg && !!lg.querySelector("svg.ic") && lg.textContent.startsWith(" " + t("mapLongest")));  // a drawn clock (#522)
       lg.click(); out.push(MAPF.key);  // w2 waits longest
       document.body.dispatchEvent(new KeyboardEvent("keydown", {key: "n", bubbles: true})); out.push(MAPF.key);  // after w2: w1 (round)
       more.click(); out.push(draw(), JSON.parse(localStorage.getItem("mc.mapFold")).join());

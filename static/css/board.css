@@ -1242,7 +1242,11 @@ main [data-panel][hidden] { display: none !important; }
 /* CARD-28 (#514): a branch: ▸/▾, its dot, its state, its number large; the waiting one names who waits longest */
 .mg { cursor: pointer; flex-wrap: wrap; align-content: center; column-gap: 6px; row-gap: 2px; }
 .mg:hover { border-color: var(--busy); }
-.mg-fold { flex: none; width: 10px; color: var(--muted); font-size: 11px; }
+.mg-fold { flex: none; width: 14px; color: var(--muted); display: inline-flex; }
+.mg-long svg.ic { width: 13px; height: 13px; vertical-align: -2px; }
+.mg-fold svg.ic, .mk-st svg.ic { width: 14px; height: 14px; vertical-align: 0; }
+.map-key-r b { display: inline-flex; gap: 4px; align-items: center; }
+.map-key-r b svg.ic { width: 14px; height: 14px; }
 .mg .mn-name { flex: 0 1 auto; }
 .mg-n { flex: none; margin-left: auto; font-size: 17px; font-weight: 700; font-variant-numeric: tabular-nums; }
 .mg-long { flex: 1 0 100%; padding-left: 16px; font-size: 11px; color: var(--me); cursor: pointer; white-space: nowrap; }
@@ -1250,7 +1254,7 @@ main [data-panel][hidden] { display: none !important; }
 .mg-long .state { color: inherit; }
 /* CARD-27 (#515): a line from the focus's object to another leaf shows only while one of its ends is lit; the lit leaf
    names what it shares instead */
-.map-lines .ml.far { opacity: 0; }
+.map-lines .ml.far:not(.on) { opacity: 0 !important; }  /* CARD-27 (#515): in every theme, whatever its lines' opacity */
 .map-lines .ml-hit.far { pointer-events: none; }
 .map-wrap.lit .map-lines .ml.far.on { opacity: .95; }
 .mn-sh { flex: none; max-width: 190px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 10.5px; font-weight: 600;
@@ -1265,7 +1269,7 @@ main [data-panel][hidden] { display: none !important; }
 .mk.folded { border-style: dashed; background: var(--card); }
 .mk:hover { border-color: var(--busy); }
 .mk .mo-t { display: flex; align-items: center; gap: 6px; }
-.mk-st { color: var(--busy); width: 12px; flex: none; }
+.mk-st { color: var(--busy); width: 14px; flex: none; display: inline-flex; }
 .mk-name { font-weight: 600; font-size: 12.5px; }
 .mk-n { margin-left: auto; padding-left: 10px; font-size: 15px; font-variant-numeric: tabular-nums; }
 .map-lines .ml.grp { stroke: var(--busy); stroke-width: 1.8; opacity: .8; }
