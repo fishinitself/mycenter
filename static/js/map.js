@@ -93,6 +93,7 @@ function mapNextWaiting(sessions, key) {
 // by the node's text
 const MAP_TRUE = new Map();
 function mapTrueBox(sig, make, max) {
+  sig = (document.documentElement.dataset.theme || "") + sig;  // each theme has its own font: measured again in it (#522)
   if (MAP_TRUE.has(sig)) return MAP_TRUE.get(sig);
   let box = document.getElementById("mapMeasure");
   if (!box) { box = el("div", {id: "mapMeasure", class: "map-measure", "aria-hidden": "true"}); document.body.append(box); }
@@ -210,7 +211,8 @@ function mapPartDone(p) {
   if (p.kind === "pr") return mapDone({kind: "pr", node: p.node});
   return false;
 }
-const mapGroupBody = g => [el("span", {class: "mk-st", text: {fold: "▸", active: "◐", all: "▾"}[g.state]}), el("span", {class: "mk-name", text: t("mapKind_" + g.kind)}),
+const MAP_ST_ICON = {fold: "chevR", active: "activeOnly", all: "chevD"};  // a group's state, drawn
+const mapGroupBody = g => [el("span", {class: "mk-st"}, icon(MAP_ST_ICON[g.state])), el("span", {class: "mk-name", text: t("mapKind_" + g.kind)}),
   el("b", {class: "mk-n", text: String(g.n)})];
 const mapFinText = g => el("span", {class: "tn-t", text: t(g.kind === "build" ? "mapFinBuild" : "mapFin", g.fin)});
 
@@ -629,7 +631,7 @@ function mapPaintBar() {
     el("button", {class: "map-lg map-ki" + (MAPV.keyOpen ? " on" : ""), title: t("mapKeyTip"), "aria-label": t("mapKeyTip"), "aria-expanded": String(!!MAPV.keyOpen),
       onclick: () => { MAPV.keyOpen = !MAPV.keyOpen; MAPV.bar = ""; mapPaintBar(); }}, icon("info")),
     MAPV.keyOpen ? el("div", {class: "map-key"}, ...[["💬 N", "mapKey_ask"], ["↔ " + t("mapShares", "KEY +N"), "mapKey_share"], ["✗ CI", "mapKey_red"], [">_", "mapKey_term"],
-      ["▸ ◐ ▾", "mapKey_groups"]].map(([k, v]) => el("div", {class: "map-key-r"}, el("b", {text: k}), el("span", {text: t(v)})))) : "");
+      [[icon("chevR"), icon("activeOnly"), icon("chevD")], "mapKey_groups"]].map(([k, v]) => el("div", {class: "map-key-r"}, el("b", ...(typeof k === "string" ? [{text: k}] : [{}, ...k])), el("span", {text: t(v)})))) : "");
 }
 
 // CARD-28: ◎ puts a node in focus; it does not go to the session
@@ -808,10 +810,10 @@ function mapView(sessions) {
       el("div", {class: "mn mg" + (lg ? " tall" : ""), role: "button", tabindex: "0", "aria-expanded": String(!folded),
         title: t(folded ? "mapUnfold" : "mapFold"), onclick: ev => { ev.stopPropagation(); mapFoldLane(lane); },
         onkeydown: ev => { if (ev.key === "Enter") mapFoldLane(lane); }},
-        el("span", {class: "mg-fold", text: folded ? "▸" : "▾"}), el("span", {class: "mdot " + lane}),
+        el("span", {class: "mg-fold"}, icon(folded ? "chevR" : "chevD")), el("span", {class: "mdot " + lane}),
         el("span", {class: "mn-name", text: t("mapGrp_" + lane)}), el("b", {class: "mg-n", text: String(n)}),
         lg ? el("span", {class: "mg-long", role: "button", title: t("mapLongestTip"), onclick: ev => { ev.stopPropagation(); mapSetFocus(lg.k); }},
-          "⏱ " + t("mapLongest") + " ", since(lg.t0)) : null)});
+          icon("clock"), " " + t("mapLongest") + " ", since(lg.t0)) : null)});
     if (fold.more[lane]) want.set("f:" + lane, {sig: JSON.stringify([LANG, fold.more[lane]]), make: () =>
       el("div", {class: "mn mf", role: "button", tabindex: "0", title: t("mapUnfold"),
         onclick: ev => { ev.stopPropagation(); mapFoldLane(lane); }, onkeydown: ev => { if (ev.key === "Enter") mapFoldLane(lane); }},
