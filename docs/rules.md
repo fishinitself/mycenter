@@ -1512,8 +1512,8 @@ CARD-27. The pointer over a node lights it, its lines and the nodes they lead to
          hand, its work names it, its branch, its branch's pull request, a pull request it made, or only named in its
          words; nothing moves. With a session
          in focus, a line from its object to another leaf shows only while one of its ends is lit, so the lines do not
-         cross the tree (#515); the other leaf is lit and names what it shares with the focus ("↔ ABC-1 +2", all of them
-         in its tip).
+         cross the tree (#515); the other leaf is lit and names what it shares with the focus in words ("↔ shared: ABC-1 +2", all of them
+         in its tip; #522).
 CARD-28. **The tree** (#500). The map is a mind map of the live sessions: on the left a root, "Sessions" and their
          number; from it a branch for each state that has sessions, in this order: they wait for the user, they work,
          they are free (a snoozed session is free); each branch names its state and shows its number large, and its
@@ -1523,21 +1523,27 @@ CARD-28. **The tree** (#500). The map is a mind map of the live sessions: on the
          colour, a dot of its state (the branch's), its name, what is wrong at it (CARD-29) and the time in its state;
          its state's words are its tip. The node in focus is open: a
          session's leaf is outlined, and its tasks and pull requests (shared or not) and its branches that have no pull
-         request yet (with the state of their builds) stand in a column to the right of the leaves, level with it, its
-         own ones and those that lead to the same other session together; a line goes from each to every leaf it is
-         linked to, and those leaves are lit, so what the current work touches is seen at once. A task or pull request
-         in focus stands there alone, level with its sessions' leaves, and says how many sessions it has ("Sessions: 2");
-         in a column right of it stand what it is made of, from the sessions' trees (a task's branches, a branch with
+         request yet (with the state of their builds) hang off it in groups by kind, as in a mind map (#522): "Tasks",
+         "PRs", "Branches", each with its number, right of the leaves, level with it, and each group's objects right of
+         the group, its own ones and those that lead to the same other session together; the focus's line goes to each
+         group and from the group to its objects, a line goes from each object to every other leaf it is linked to, and
+         those leaves are lit, so what the current work touches is seen at once. A task or pull request
+         in focus stands there alone, level with its sessions' leaves, and says how many sessions it has when there are
+         two or more ("Sessions: 2"; one is what its one line shows, #522);
+         right of it, in groups by kind ("PRs", "Branches", "Builds", "Messages"), stand what it is made of, from the sessions' trees (a task's branches, a branch with
          pull requests as its pull requests, and their builds with their state in words: running, failed, passed; the
          board's pull requests whose title or branch names the task; a
          pull request's or a branch's builds), each with a plain line to it, and the Radar's messages that name a task
          in focus (a mail, a Teams chat, a meeting: the keys their words name; at most six), each with a dotted line
-         (#516). A click on a part puts its pull request or branch in focus; a build or a message opens. Past four, the tasks and pull requests only the
-         focus mentions (no other session has them, and it does not work on them) show three and "N more · mentions",
-         which a click opens for that focus (#515). Two or more finished ones (#520; as on a card, CARD-8: an issue done in its
-         tracker, a pull request merged, declined or closed) stand last as one folded "Finished · N", which a click opens
-         for that focus; one alone stays where it is. In a pane narrower than 860 px the focus's objects stand under its
-         leaf, indented, and the leaves below it make room. The keys ↑ and ↓ put the leaf above or below in focus, → the
+         (#516). A click on a part puts its pull request or branch in focus; a build or a message opens. **A group has three
+         states** (#522): ▸ folded (its name and number only; the pointer on it lights the sessions its objects lead
+         to), ◐ active (what is not finished, the finished ones as one row "+N finished · show" last in it, which a click
+         turns to all; finished as on a card, CARD-8: an issue done in its tracker, a pull request merged, declined or
+         closed; a build when it passed, "+N passed"; a message never), ▾ all (the finished ones dimmed). A click on the
+         group goes to the next state: folded, active, all, folded. Active at first; the state is the kind's, for every
+         focus, remembered in the browser. Three buttons among the map's controls set every group at once: fold all,
+         active, unfold all; the one every group is in is lit. In a pane narrower than 860 px the focus's groups stand
+         under its leaf, indented, each group's objects under it, indented again, and the leaves below make room. The keys ↑ and ↓ put the leaf above or below in focus, → the
          first of its objects, ← goes back (CARD-26), o opens the focus (its session, or the object's link). Each object is as wide as its text needs ("[KEY]
          its title" in one line, the title going on to a second line past 400 px, the two lines balanced so the box is
          a rectangle; measured as the browser lays the text out, #392). A closed session is history and is not drawn:
@@ -1552,7 +1558,8 @@ CARD-29. A node shows its state without moving: a done task is dimmed; a session
          user is marked on its leaf by a soft pulse (none with "reduce motion"). A leaf names what is wrong at its
          session, from what the board already knows (#514): "✗ CI" when a pull request on its card has a failed build
          (seen or not: a red build stays red until it is green), "💬 N" for the Radar's items not seen yet that lead
-         to it (the same ones its card shows); the tip says how many. Other problems wait for their data.
+         to it (the same ones its card shows); the tip says how many. Other problems wait for their data. An ⓘ by the
+         legend opens a key that says what the marks mean: 💬 N, ↔ shared, ✗ CI, >_, and the groups' ▸ ◐ ▾ (#522).
 CARD-30. The focus follows the session of the terminal's current tab, at once, also when the terminal is not the front
          window: the map on a second screen follows the work. It is a mode: an icon among the map's controls (zoom, fit; #383)
          turns it off, and the focus is pinned (it changes only by the user's hand) until it is turned on again (#96). It follows only where the board knows the tab (iTerm2); a current tab with no

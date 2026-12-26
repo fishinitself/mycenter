@@ -1253,13 +1253,28 @@ main [data-panel][hidden] { display: none !important; }
 .map-lines .ml.far { opacity: 0; }
 .map-lines .ml-hit.far { pointer-events: none; }
 .map-wrap.lit .map-lines .ml.far.on { opacity: .95; }
-.mn-sh { flex: none; max-width: 130px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 10.5px; font-weight: 600;
+.mn-sh { flex: none; max-width: 190px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 10.5px; font-weight: 600;
   color: var(--busy); padding: 1px 6px; border-radius: 9px; background: color-mix(in srgb, var(--busy) 12%, transparent); }
 .ms:focus-visible > .mn-go { display: inline; }
 .mo { cursor: pointer; }
 /* CARD-28 (#516): an object in focus: its parts (plain solid lines), "N sessions" on it */
 .map-lines .ml.part { stroke: var(--muted); stroke-width: 1.6; opacity: .9; }
 .mo-ns { margin: 0 6px 0 2px; vertical-align: 1px; }
+/* #522: a group of the focus's objects by kind: its state, its kind, its number; the focus's line to it */
+.mk { cursor: pointer; border: 1px solid color-mix(in srgb, var(--busy) 45%, var(--line)); border-radius: 8px; background: color-mix(in srgb, var(--busy) 8%, var(--card)); }
+.mk.folded { border-style: dashed; background: var(--card); }
+.mk:hover { border-color: var(--busy); }
+.mk .mo-t { display: flex; align-items: center; gap: 6px; }
+.mk-st { color: var(--busy); width: 12px; flex: none; }
+.mk-name { font-weight: 600; font-size: 12.5px; }
+.mk-n { margin-left: auto; padding-left: 10px; font-size: 15px; font-variant-numeric: tabular-nums; }
+.map-lines .ml.grp { stroke: var(--busy); stroke-width: 1.8; opacity: .8; }
+.map-zb.map-g { font-size: 12px; }
+.map-zb.on { border-color: var(--busy); color: var(--busy); }
+.map-key { position: absolute; left: 0; bottom: calc(100% + 6px); display: grid; gap: 4px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px;
+  background: var(--card); font-size: 11.5px; white-space: nowrap; box-shadow: 0 6px 20px rgba(0,0,0,.25); }
+.map-key-r { display: grid; grid-template-columns: 130px auto; gap: 8px; }
+.map-key-r b { color: var(--busy); }
 /* CARD-28 (#515): "More N · mentions" opens what the focus alone mentions */
 .mx { padding: 0 10px; border: 1px dashed var(--line); border-radius: 7px; color: var(--muted); cursor: pointer; }
 .mx .mn-name { font-weight: 500; font-size: 12px; }
