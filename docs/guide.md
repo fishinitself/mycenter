@@ -359,7 +359,14 @@ of them (CX-1..CX-7):
 - **Closed threads.** A closed Codex thread is in the archive and in a task's or PR's earlier sessions, read from
   Codex's own files (nothing is written to them). Opening it resumes it where new Codex sessions open; a fork is offered
   only in a terminal.
-- **Not available for Codex:** colors, model, compact and hand-offs. Codex has no way to set these from outside.
+- **Colors.** Codex has none of its own, so the board keeps a Codex session's color: the card's menu sets it, and
+  until then it is one picked from its id.
+- **Hand over to the other agent.** While both agents are on, a live card's menu (or ⇄ on an open closed card) starts
+  a session of the other agent in the same folder. Its first message is a draft you edit: what it was about, its
+  branch, where it stopped, its history's file. Nothing goes before you press Start, and nothing is converted or synced.
+- **One agent or both.** Settings → Agents and sessions turns Claude off as it does Codex. With both on, "+ session"
+  is a split button: its ▾ picks the agent for new work. Model and effort lists come from the agents themselves.
+- **Not available for Codex:** model, compact and an issue's hand-off as a fork. Codex has no way to set these from outside.
 
 ## Calendar
 
@@ -375,6 +382,21 @@ The board is not a mail client: it reads unread mail and never changes it (no re
 - **To you.** A person wrote to you directly. The mail is a line on the Radar's strip; its menu opens it in your mail, starts a session for it or hands it to one. It leaves when you read it.
 - **About work.** A mail that mentions an issue key is marked with the live session that works on that issue.
 - **Notifications as triggers.** A new notification from Jira or Service Desk triggers an early poll of the lists (Jira news among them); one from Bitbucket or GitHub triggers an early poll of PRs.
+
+## Lists
+
+**Settings → Lists** says what the board keeps an eye on beyond what involves you: a Jira filter, a GitHub project
+view, a Slack channel, Linear, GitLab, Bitbucket and more. Each list is drawn under the Radar's timeline, folded: its
+name and how many items it found. Open, it shows all of them, the ones with news marked and first. Its rules put items
+into pills (groups inside it), hide them, or send them up to the timeline.
+
+- **Built-in lists.** What left the timeline is in lists of the board's own: In work, Waiting for people, Waiting for
+  builds and tests, Others review, Later, Waiting long, Not an action, Seen. You can rename them, give them rules,
+  move them, or remove them (✕), but not change their queries. Jira news is the built-in "Jira" list, and
+  "My pull requests" is a ready-made one.
+- **Writing the queries.** The editor shows your connected sources as chips, with one query field each. Describe what
+  you want and **Write the queries** fills the chosen chips. The previous queries come back if you want them.
+- **Order.** ↑ and ↓ move any list, built-in or not, and the Radar follows that order.
 
 ## News from Jira
 
