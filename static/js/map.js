@@ -610,9 +610,9 @@ function mapPaintBar() {
     "aria-pressed": String(!MAPF.follow), "aria-label": name, title: name + "\n" + tip, onclick: () => mapFollow(!MAPF.follow)}, icon(MAPF.follow ? "term" : "pin")));
   // #522: every group at once: folded, active, all (lit when every kind is in it)
   const all = st => MAP_KINDS_G.every(k => (MAP_GST[k] || "active") === st);
-  MAPV.root.querySelector(".map-gs").replaceChildren(...[["fold", "▸", "mapAllFold"], ["active", "◐", "mapAllActive"], ["all", "▾", "mapAllOpen"]].map(([st, mark, key]) =>
+  MAPV.root.querySelector(".map-gs").replaceChildren(...[["fold", "foldAll", "mapAllFold"], ["active", "activeOnly", "mapAllActive"], ["all", "unfoldAll", "mapAllOpen"]].map(([st, ic, key]) =>
     el("button", {class: "map-zb map-g" + (all(st) ? " on" : ""), title: t(key), "aria-label": t(key), "aria-pressed": String(all(st)),
-      onclick: () => mapGroupSet(null, st)}, mark)));
+      onclick: () => mapGroupSet(null, st)}, icon(ic))));
   // CARD-26 (#515): ← Back to the focus before
   MAPV.root.querySelector(".map-bk").replaceChildren(el("button", {class: "map-zb map-back", title: t("mapBackTip"), "aria-label": t("mapBackTip"),
     disabled: !MAPF.hist.length || null, onclick: () => mapBack()}, icon("back")));
@@ -627,7 +627,7 @@ function mapPaintBar() {
     el("span", {class: "lg " + kd}), t("mapLg_" + kd))),
     // #522: ⓘ says what the marks on a leaf mean
     el("button", {class: "map-lg map-ki" + (MAPV.keyOpen ? " on" : ""), title: t("mapKeyTip"), "aria-label": t("mapKeyTip"), "aria-expanded": String(!!MAPV.keyOpen),
-      onclick: () => { MAPV.keyOpen = !MAPV.keyOpen; MAPV.bar = ""; mapPaintBar(); }}, "ⓘ"),
+      onclick: () => { MAPV.keyOpen = !MAPV.keyOpen; MAPV.bar = ""; mapPaintBar(); }}, icon("info")),
     MAPV.keyOpen ? el("div", {class: "map-key"}, ...[["💬 N", "mapKey_ask"], ["↔ " + t("mapShares", "KEY +N"), "mapKey_share"], ["✗ CI", "mapKey_red"], [">_", "mapKey_term"],
       ["▸ ◐ ▾", "mapKey_groups"]].map(([k, v]) => el("div", {class: "map-key-r"}, el("b", {text: k}), el("span", {text: t(v)})))) : "");
 }

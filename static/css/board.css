@@ -1269,8 +1269,9 @@ main [data-panel][hidden] { display: none !important; }
 .mk-name { font-weight: 600; font-size: 12.5px; }
 .mk-n { margin-left: auto; padding-left: 10px; font-size: 15px; font-variant-numeric: tabular-nums; }
 .map-lines .ml.grp { stroke: var(--busy); stroke-width: 1.8; opacity: .8; }
-.map-zb.map-g { font-size: 12px; }
-.map-zb.on { border-color: var(--busy); color: var(--busy); }
+/* #522: the three group buttons stand together, apart from the rest; the one every group is in is lit */
+.map-gs { display: flex; gap: 2px; padding-right: 8px; margin-right: 6px; border-right: 1px solid var(--line); }
+:root .map-ov .map-zb.on { background: color-mix(in srgb, var(--busy) 22%, transparent); color: var(--busy); }
 .map-key { position: absolute; left: 0; bottom: calc(100% + 6px); display: grid; gap: 4px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px;
   background: var(--card); font-size: 11.5px; white-space: nowrap; box-shadow: 0 6px 20px rgba(0,0,0,.25); }
 .map-key-r { display: grid; grid-template-columns: 130px auto; gap: 8px; }
@@ -1335,6 +1336,9 @@ main [data-panel][hidden] { display: none !important; }
 /* no frame in any theme: some themes frame every button */
 :root .map-ov .map-lg, :root .map-ov .map-zb { border: 0 !important; box-shadow: none !important; background: none; }
 :root .map-ov .map-lg:hover, :root .map-ov .map-zb:hover { background: var(--btnh); }
+/* the map's controls: icons a bit larger and bolder, in the text's colour, so they read on the dark map */
+:root .map-ov .map-zb { color: color-mix(in srgb, var(--fg) 80%, transparent); }
+.map-ov .map-zb svg.ic, .map-ov .map-ki svg.ic { width: 18px; height: 18px; stroke-width: 2.6; }
 @media (prefers-reduced-motion: reduce) { .mn, .map-lines .ml { transition: none; } .mn.new { animation: none; } }
 /* the map shows the closed sessions itself ("all links"): no archive under it */
 :root[data-view="map"] [data-sec="arch"], :root[data-view="map"] #lArch { display: none; }

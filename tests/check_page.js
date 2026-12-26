@@ -331,6 +331,13 @@ const fail = msg => { console.error(msg); process.exit(1); };
   const f = mapRoom({k: 0.5, x: 900, y: 10}, b, 1000, 600);
   if (!(f.k === 0.5 && f.x + 900 * 0.5 <= 1000 && f.x >= 0)) fail("mapRoom (CARD-26): too far right: moves left only as far as it must " + JSON.stringify(f));
 }
+// #522: the map's group buttons and the legend's key are drawn icons, not font glyphs (▸ ▾ ⓘ come out tiny or as
+// another sign in some themes' fonts)
+{
+  const mapJs = fs.readFileSync(path.join(STATIC, "js", "map.js"), "utf8");
+  if (!/"foldAll", "mapAllFold"\].*"activeOnly", "mapAllActive"\].*"unfoldAll", "mapAllOpen"\]/.test(mapJs) || !mapJs.includes('icon(ic))));') || !mapJs.includes('icon("info")),'))
+    fail("map controls (#522): the group buttons and the key are icons");
+}
 // #522: the focus's objects in groups by kind: folded (none), active (the unfinished and a row of the finished), all;
 // in mapTree each group beside its items, the groups right of the focus, their items right of them
 {
