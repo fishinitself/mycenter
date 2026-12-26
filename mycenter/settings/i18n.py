@@ -7,6 +7,10 @@ MSG = {
     "lp_fyi": {"ru": "для информации", "en": "for information", "id": "untuk informasi", "el": "για ενημέρωση"},
     "lp_assigned": {"ru": "на мне", "en": "assigned to me", "id": "ditugaskan ke saya", "el": "ανατεθειμένα σε μένα"},
     "lp_mine": {"ru": "мои", "en": "opened by me", "id": "dibuat oleh saya", "el": "ανοιγμένα από μένα"},
+    "lp_myPrs": {"ru": "Мои PR", "en": "My pull requests", "id": "Pull request saya", "el": "Τα pull requests μου"},
+    "lp_prMe": {"ru": "ждут меня", "en": "waiting for me", "id": "menunggu saya", "el": "περιμένουν εμένα"},
+    "lp_prOthers": {"ru": "ждут других", "en": "waiting for others", "id": "menunggu orang lain", "el": "περιμένουν άλλους"},
+    "lp_prReady": {"ru": "готовы к мержу", "en": "ready to merge", "id": "siap digabung", "el": "έτοιμα για merge"},
     "lp_involved": {"ru": "с моим участием", "en": "involving me", "id": "melibatkan saya", "el": "με αφορούν"},
     "handoff_from": {"ru": "Выделено из сессии «{name}».", "en": "Split off from the session \"{name}\".",
                      "id": "Dipisahkan dari sesi \"{name}\".", "el": "Διαχωρίστηκε από τη συνεδρία «{name}»."},
@@ -103,10 +107,25 @@ MSG = {
                 "id": "Obrolan ini tidak lagi ada di Radar", "el": "Αυτή η συνομιλία δεν είναι πια στο Ραντάρ"},
     "ts_busy": {"ru": "Окно подтверждения уже открыто", "en": "A confirmation is already open",
                 "id": "Konfirmasi sudah terbuka", "el": "Μια επιβεβαίωση είναι ήδη ανοιχτή"},
+    "ts_off": {"ru": "Ответы в Teams выключены: Настройки → Источники → Teams → Ответы, затем войти заново",
+               "en": "Teams replies are off: Settings → Sources → Teams → Replies, then sign in again",
+               "id": "Balasan Teams nonaktif: Pengaturan → Sumber → Teams → Balasan, lalu masuk lagi",
+               "el": "Οι απαντήσεις στο Teams είναι ανενεργές: Ρυθμίσεις → Πηγές → Teams → Απαντήσεις, και ξανά σύνδεση"},
+    # TEAMS-13 (#509): a new chat
+    "ts_off_new": {"ru": "Новые чаты в Teams выключены: Настройки → Источники → Teams → Новые чаты, затем войти заново",
+                   "en": "New Teams chats are off: Settings → Sources → Teams → New chats, then sign in again",
+                   "id": "Obrolan Teams baru nonaktif: Pengaturan → Sumber → Teams → Obrolan baru, lalu masuk lagi",
+                   "el": "Οι νέες συνομιλίες στο Teams είναι ανενεργές: Ρυθμίσεις → Πηγές → Teams → Νέες συνομιλίες, και ξανά σύνδεση"},
+    "ts_nobody": {"ru": "Такого человека нет в каталоге", "en": "No such person in the directory",
+                  "id": "Orang itu tidak ada di direktori", "el": "Δεν υπάρχει τέτοιο άτομο στον κατάλογο"},
     "codex_queue": {"ru": "Codex не принял текст: {why}", "en": "Codex did not take the text: {why}",
                     "id": "Codex tidak menerima teks: {why}", "el": "Το Codex δεν δέχτηκε το κείμενο: {why}"},
     "codex_name": {"ru": "Codex не принял имя: {why}", "en": "Codex did not take the name: {why}",
                    "id": "Codex tidak menerima nama: {why}", "el": "Το Codex δεν δέχτηκε το όνομα: {why}"},
+    "agent_off": {"ru": "{agent} выключен на доске (Настройки → Агенты и сессии): включите его, чтобы сделать это",
+                  "en": "{agent} is turned off on the board (Settings → Agents and sessions): turn it on to do this",
+                  "id": "{agent} dimatikan di papan (Pengaturan → Agen dan sesi): nyalakan untuk melakukan ini",
+                  "el": "Το {agent} είναι απενεργοποιημένο στον πίνακα (Ρυθμίσεις → Πράκτορες και συνεδρίες): ενεργοποιήστε το για να γίνει αυτό"},
     "agent_cannot": {"ru": "{agent}: этого с доски пока не сделать", "en": "{agent}: this cannot be done from the board yet",
                      "id": "{agent}: ini belum bisa dilakukan dari papan", "el": "{agent}: αυτό δεν γίνεται ακόμη από τον πίνακα"},
     "no_terminal": {"ru": "сессия открыта в приложении Claude: отсюда этого не сделать", "en": "the session is in the Claude app: this cannot be done from here",
@@ -296,8 +315,19 @@ def feed_ask(lang, name, item):
     t = FEED_ASK.get(lang) or FEED_ASK["en"]
     clean = lambda v: (v or "").replace("«", "\"").replace("»", "\"")
     src = item.get("src") if name == "lists" else name  # a list's item says where it comes from (jira, github, ...)
-    return " ".join(t.format(source=FEED_SOURCE.get(src, src or name), key=item.get("key") or "", title=clean(item.get("title"))[:200],
-                             url=item.get("url") or "", sub=_sentence(clean(item.get("sub"))[:600])).split())
+    out = " ".join(t.format(source=FEED_SOURCE.get(src, src or name), key=item.get("key") or "", title=clean(item.get("title"))[:200],
+                            url=item.get("url") or "", sub=_sentence(clean(item.get("text") or item.get("sub"))[:4000 if item.get("text") else 600])).split())
+    if name == "teams" and item.get("to") and item.get("id"):  # TEAMS-12: how the session replies, and that I confirm it
+        out += " " + (TEAMS_ASK.get(lang) or TEAMS_ASK["en"]).format(id=item["id"])
+    return out
+
+
+TEAMS_ASK = {  # TEAMS-12 (#435)
+    "ru": "Ответ в Teams отправляй инструментом доски teams_reply (item: {id}), когда я попрошу; я подтвержу текст в окне системы.",
+    "en": "Send a reply in Teams with the board's tool teams_reply (item: {id}) when I ask; I confirm the text in the system's dialog.",
+    "id": "Kirim balasan di Teams dengan alat papan teams_reply (item: {id}) saat saya minta; saya konfirmasi teksnya di dialog sistem.",
+    "el": "Στείλε απάντηση στο Teams με το εργαλείο του πίνακα teams_reply (item: {id}) όταν σου ζητήσω· επιβεβαιώνω το κείμενο στο παράθυρο του συστήματος.",
+}
 
 
 BUILD_FIX = {  # CI-11: Fix it's first message; the parts below are left out when the CI did not tell them

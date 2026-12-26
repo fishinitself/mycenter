@@ -1,4 +1,11 @@
 const COLORS = {red:"#d6452f",blue:"#3a6fc4",green:"#2f9d57",yellow:"#d4a514",purple:"#8a4fd0",orange:"#e07b22",pink:"#e0529c",cyan:"#1fa6b8"};
+// S-3 (#437): a session with no color of its own (Codex has no /color) gets one from its id, so its card's edge is never empty
+function colorOf(e) {
+  if (COLORS[e.color]) return COLORS[e.color];
+  const k = Object.keys(COLORS); let h = 0;
+  for (const c of String(e.id || "")) h = (h * 31 + c.charCodeAt(0)) >>> 0;
+  return COLORS[k[h % k.length]];
+}
 const $ = id => document.getElementById(id);
 
 // line icons drawn alike (the ⚙ and ⏻ glyphs come out at different sizes in different fonts)
@@ -7,9 +14,18 @@ const ICONS = {
   radar: `<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 12V2a10 10 0 0 1 9.66 7.41Z" stroke="none" fill="currentColor" opacity=".32"/><path d="m12 12 9.66-2.59"/><g fill="currentColor" stroke="none"><circle cx="7.5" cy="9" r="1.6"/><circle cx="14" cy="17" r="1.6"/></g></svg>`,
   archive: `<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="3" width="20" height="5" rx="1"/><path d="M4 8v11a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8M9 13h6"/></svg>`,
   recaps: `<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 2h10l5 5v15H4V2zM14 2v6h6M8 12h8M8 16h6"/></svg>`,
-aim: `<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="2.5"/><line x1="12" y1="1.5" x2="12" y2="5"/><line x1="12" y1="19" x2="12" y2="22.5"/><line x1="1.5" y1="12" x2="5" y2="12"/><line x1="19" y1="12" x2="22.5" y2="12"/></svg>`, check: `<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>`, ask: `<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6.8 7.6a5.2 5.2 0 1 1 7.4 4.7c-1.4.7-2.2 1.8-2.2 3.3v.6"/><line x1="12" y1="20.5" x2="12.01" y2="20.5"/></svg>`, clock: `<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>`, moon: `<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>`, link: `<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>`, alert: `<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>`, trash: `<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/><path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/></svg>`, msg: `<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/></svg>`, search: `<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>`, pr: `<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="18" cy="18" r="3"/><circle cx="6" cy="6" r="3"/><path d="M13 6h3a2 2 0 0 1 2 2v7"/><line x1="6" y1="9" x2="6" y2="21"/></svg>`, mail: `<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"/><polyline points="22,6 12,13 2,6"/></svg>`, flag: `<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"/><line x1="4" y1="22" x2="4" y2="15"/></svg>`, cal: `<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>`, phone: `<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/></svg>`, max: `<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"/></svg>`, min: `<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 3v3a2 2 0 0 1-2 2H3m18 0h-3a2 2 0 0 1-2-2V3m0 18v-3a2 2 0 0 1 2-2h3M3 16h3a2 2 0 0 1 2 2v3"/></svg>`, gear: `<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>`, vhuge: `<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7.5" height="18" rx="1.5"/><rect x="13.5" y="3" width="7.5" height="18" rx="1.5"/></svg>`, vbig: `<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7.5" height="7.5" rx="1.5"/><rect x="13.5" y="3" width="7.5" height="7.5" rx="1.5"/><rect x="3" y="13.5" width="7.5" height="7.5" rx="1.5"/><rect x="13.5" y="13.5" width="7.5" height="7.5" rx="1.5"/></svg>`, vsmall: `<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="4.5" height="4.5" rx="1"/><rect x="9.75" y="3" width="4.5" height="4.5" rx="1"/><rect x="16.5" y="3" width="4.5" height="4.5" rx="1"/><rect x="3" y="9.75" width="4.5" height="4.5" rx="1"/><rect x="9.75" y="9.75" width="4.5" height="4.5" rx="1"/><rect x="16.5" y="9.75" width="4.5" height="4.5" rx="1"/><rect x="3" y="16.5" width="4.5" height="4.5" rx="1"/><rect x="9.75" y="16.5" width="4.5" height="4.5" rx="1"/><rect x="16.5" y="16.5" width="4.5" height="4.5" rx="1"/></svg>`, vlist: `<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/></svg>`, vfit: `<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 8V3h5m8 0h5v5m0 8v5h-5m-8 0H3v-5"/><rect x="7" y="8" width="10" height="8" rx="1"/></svg>`, vmap: `<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m2 6 6.5-3 7 3L22 3v15l-6.5 3-7-3L2 21zM8.5 3v15m7-12v15"/></svg>`, side: `<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><line x1="15" y1="3" x2="15" y2="21"/></svg>`, power: `<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18.36 6.64a9 9 0 1 1-12.73 0"/><line x1="12" y1="2" x2="12" y2="12"/></svg>`};
+aim: `<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="2.5"/><line x1="12" y1="1.5" x2="12" y2="5"/><line x1="12" y1="19" x2="12" y2="22.5"/><line x1="1.5" y1="12" x2="5" y2="12"/><line x1="19" y1="12" x2="22.5" y2="12"/></svg>`, check: `<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>`, ask: `<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6.8 7.6a5.2 5.2 0 1 1 7.4 4.7c-1.4.7-2.2 1.8-2.2 3.3v.6"/><line x1="12" y1="20.5" x2="12.01" y2="20.5"/></svg>`, clock: `<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>`, moon: `<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>`, link: `<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>`, alert: `<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>`, msg: `<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/></svg>`, search: `<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>`, pr: `<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="18" cy="18" r="3"/><circle cx="6" cy="6" r="3"/><path d="M13 6h3a2 2 0 0 1 2 2v7"/><line x1="6" y1="9" x2="6" y2="21"/></svg>`, mail: `<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"/><polyline points="22,6 12,13 2,6"/></svg>`, cal: `<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>`, phone: `<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/></svg>`, max: `<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"/></svg>`, min: `<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 3v3a2 2 0 0 1-2 2H3m18 0h-3a2 2 0 0 1-2-2V3m0 18v-3a2 2 0 0 1 2-2h3M3 16h3a2 2 0 0 1 2 2v3"/></svg>`, gear: `<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>`, vmap: `<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m2 6 6.5-3 7 3L22 3v15l-6.5 3-7-3L2 21zM8.5 3v15m7-12v15"/></svg>`, power: `<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18.36 6.64a9 9 0 1 1-12.73 0"/><line x1="12" y1="2" x2="12" y2="12"/></svg>`};
 ICONS.vboard = `<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="M6 9h6m5 0h1M6 15h6m5 0h1"/></svg>`;
 // the Radar's actions (RAD-11d): what to do, not what the object is
+// #522: the map's groups: fold all (chevrons in), active only (a half-filled circle), unfold all (chevrons out)
+ICONS.foldAll = `<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 4l5 5 5-5M7 20l5-5 5 5"/></svg>`;
+ICONS.activeOnly = `<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 6.5a5.5 5.5 0 0 1 0 11z" fill="currentColor"/></svg>`;  // #529: a ring, a half disc inside, apart
+ICONS.unfoldAll = `<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 9l5-5 5 5M7 15l5 5 5-5"/></svg>`;
+ICONS.info = `<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v6"/><circle cx="12" cy="7.5" r="1.1" fill="currentColor" stroke="none"/></svg>`;
+// #522: a branch's or a group's state on the map: folded (chevron right), open (chevron down); drawn, not a font glyph
+ICONS.chevR = `<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg>`;
+ICONS.chevD = `<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 9l7 7 7-7"/></svg>`;
+ICONS.clock = `<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2M10 2h4"/></svg>`;
 ICONS.eye = `<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>`;
 ICONS.reply = `<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="9 14 4 9 9 4"/><path d="M20 20v-7a4 4 0 0 0-4-4H4"/></svg>`;
 ICONS.wrench = `<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg>`;
@@ -19,18 +35,49 @@ ICONS.app = `<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColo
 ICONS.pin = `<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="12" y1="17" x2="12" y2="22"/><path d="M5 17h14v-1.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V6h1a2 2 0 0 0 0-4H8a2 2 0 0 0 0 4h1v4.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24Z"/></svg>`;
 ICONS.term = `<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="4 17 10 11 4 5"/><line x1="12" y1="19" x2="20" y2="19"/></svg>`;
 ICONS.zoomOut = `<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="5" y1="12" x2="19" y2="12"/></svg>`;
+// the map's ← Back to the focus before (CARD-26, #515)
+ICONS.back = `<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5m6-6-6 6 6 6"/></svg>`;
+// the map's next waiting session (CARD-28, #514): a play-next mark
+ICONS.next = `<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 5 8 7-8 7z"/><line x1="18" y1="5" x2="18" y2="19"/></svg>`;
 ICONS.zoomIn = `<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>`;
 ICONS.fit = `<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 8V5a2 2 0 0 1 2-2h3M16 3h3a2 2 0 0 1 2 2v3M21 16v3a2 2 0 0 1-2 2h-3M8 21H5a2 2 0 0 1-2-2v-3"/></svg>`;
 ICONS.collapse = `<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="7 11 12 6 17 11"/><polyline points="7 18 12 13 17 18"/></svg>`;
+// #529: the board's glyph icons, drawn (font glyphs come out tiny, blurred or as another sign in some themes)
+ICONS.task = `<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3.5l8.5 8.5-8.5 8.5L3.5 12z" fill="currentColor"/></svg>`;
+ICONS.pr = `<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6" cy="6" r="2.5"/><circle cx="6" cy="18" r="2.5"/><circle cx="18" cy="18" r="2.5"/><path d="M6 8.5v7M18 15.5V10a3 3 0 0 0-3-3h-4M13 4.5 10.5 7 13 9.5"/></svg>`;
+ICONS.branch = `<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6" cy="5" r="2.5"/><circle cx="6" cy="19" r="2.5"/><circle cx="18" cy="7" r="2.5"/><path d="M6 7.5v9M18 9.5c0 4.5-6 3.5-11 7.5"/></svg>`;
+ICONS.run = `<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.4-5.7M20 4v5h-5"/></svg>`;
+ICONS.ok = `<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7"/></svg>`;
+ICONS.x = `<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>`;
+ICONS.open = `<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 17 17 7M9 7h8v8"/></svg>`;
+ICONS.dots = `<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="5" cy="12" r="1.9" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.9" fill="currentColor" stroke="none"/><circle cx="19" cy="12" r="1.9" fill="currentColor" stroke="none"/></svg>`;
+ICONS.mail = `<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/></svg>`;
+ICONS.copy = `<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/></svg>`;
+ICONS.pencil = `<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z"/></svg>`;
+ICONS.note = `<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 4h14v10l-6 6H5z"/><path d="M13 20v-6h6"/></svg>`;
+ICONS.queue = `<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 3h10M7 21h10M8 3v3l4 6 4-6V3M8 21v-3l4-6 4 6v3"/></svg>`;
+ICONS.gear = `<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"/></svg>`;
+ICONS.spark = `<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l2 7 7 2-7 2-2 7-2-7-7-2 7-2z" fill="currentColor"/></svg>`;
+ICONS.undo = `<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 14 4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/></svg>`;
+ICONS.handover = `<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12h2.5M8.5 12H11M14 12h6M16 7l5 5-5 5"/></svg>`;
+ICONS.swap = `<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8h15M15 4l4 4-4 4M20 16H5M9 12l-4 4 4 4"/></svg>`;
+ICONS.triU = `<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 6l7 11H5z" fill="currentColor" stroke="none"/></svg>`;
+ICONS.triD = `<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 18 5 7h14z" fill="currentColor" stroke="none"/></svg>`;
 const icon = n => { const t = document.createElement("template"); t.innerHTML = ICONS[n]; return t.content.firstChild; };
+// #529: an icon inside a line of text, as big as the text
+const gi = n => { const e = icon(n); e.classList.add("gi"); return e; };
+// #529: a button that removes or closes: a drawn ✕, its tip read aloud
+const xBtn = props => el("button", {"aria-label": props.title, ...props}, gi("x"));
 
 const TIP_MAX = 200;  // #281: a tooltip is a hint, not a reader: a longer text is cut (the card or row shows it all)
 const tipOf = v => { v = String(v); return v.length > TIP_MAX ? v.slice(0, TIP_MAX).replace(/\s+\S*$/, "") + "…" : v; };
+// #529: a label that starts with one of these signs (the translations' "✦ Ask", "✓ Handed over") shows it drawn
+const LEAD_ICON = {"✦": "spark", "✓": "ok", "✗": "x", "↩": "undo"};
 function el(tag, props = {}, ...kids) {
   const e = document.createElement(tag);
   for (const [k, v] of Object.entries(props)) {
     if (k === "title" && v != null) e.setAttribute("title", v === "" ? "" : tipOf(v));  // "": no tooltip, not the parent's
-    else if (k === "text") e.textContent = v;
+    else if (k === "text") { const g = LEAD_ICON[String(v)[0]]; if (g && String(v)[1] === " " && typeof ICONS !== "undefined") e.append(gi(g), String(v).slice(1)); else e.textContent = v; }
     else if (k === "class") e.className = v;
     else if (k.startsWith("on")) e.addEventListener(k.slice(2), v);
     else if (v != null) e.setAttribute(k, v);
@@ -86,7 +133,7 @@ function link(href, text, title, style) { return el("a", {class: "chip", href, t
 // [label, action, bold?] | "-" (a line) | a string (a note) | null (left out)
 function chipWrap(chip, kind, items) {
   const w = el("span", {class: "mchip" + (kind ? " " + kind : "")}, chip);
-  if (items) w.append(el("button", {class: "cm-dots", text: "⋯", title: t("cmTip"), onclick: ev => { ev.stopPropagation(); ev.preventDefault(); chipMenu(w, items); }}));
+  if (items) w.append(el("button", {class: "cm-dots", title: t("cmTip"), "aria-label": t("cmTip"), onclick: ev => { ev.stopPropagation(); ev.preventDefault(); chipMenu(w, items); }}, gi("dots")));
   return w;
 }
 let CHIP_MENU = null;
@@ -147,7 +194,7 @@ function chipMenu(w, items) {
     else if (it.head !== undefined) { if (it.head) m.append(el("div", {class: "cm-head", text: it.head})); }  // an empty head: none
     else if (typeof it === "string") m.append(el("div", {class: "cm-note", text: it}));
     else if (it instanceof Element) m.append(it);  // a row of its own (a card menu's colors)
-    else m.append(el("button", {class: "cm-item", onclick: ev => { ev.stopPropagation(); closeChipMenu(true); it[1](); }}, it[0], it[2] ? el("b", {text: " " + it[2]}) : null));
+    else m.append(el("button", {class: "cm-item", onclick: ev => { ev.stopPropagation(); closeChipMenu(true); it[1](); }}, typeof it[0] === "string" ? el("span", {text: it[0]}) : it[0], it[2] ? el("b", {}, " ", it[2]) : null));  // #529: a label's sign drawn
   }
   while (m.firstChild && m.firstChild.tagName === "HR") m.firstChild.remove();
   document.body.append(m);
@@ -178,15 +225,6 @@ function actToast(msg, label, act, ms = 8000) {
   tt.replaceChildren(el("span", {text: msg + " "}), el("button", {class: "mini-btn", text: label, onclick: () => { tt.classList.remove("show"); act(); }}));
   tt.classList.remove("show"); void tt.offsetWidth; tt.classList.add("show");
   clearTimeout(toast.t); toast.t = setTimeout(() => tt.classList.remove("show"), ms);
-}
-// RAD-11g: what a click starts that is heavy (a new session) starts a moment later; the toast's Cancel stops it
-function undoToast(msg, go, ms = 3000, cancelled) {
-  const tt = $("toast"); let off = false;
-  const tm = setTimeout(() => { if (!off) go(); }, ms);
-  tt.replaceChildren(el("span", {text: msg + " "}), el("button", {class: "mini-btn", text: t("cancel"), onclick: () => { off = true; clearTimeout(tm); tt.classList.remove("show"); if (cancelled) cancelled(); }}));
-  tt.classList.remove("show"); void tt.offsetWidth; tt.classList.add("show");
-  clearTimeout(toast.t); toast.t = setTimeout(() => tt.classList.remove("show"), ms);
-  return () => { off = true; clearTimeout(tm); };
 }
 function closeChipMenu(back) {  // back: the focus goes back to what opened it (Escape, a pick)
   if (!CHIP_MENU) return;
@@ -240,8 +278,9 @@ const chipExtra = x => Array.isArray(x) ? {act: x, end: []} : x || {act: [], end
 const chipEnd = (end, remove) => { const r = [...end, remove].filter(Boolean); return r.length ? ["-", ...r] : []; };
 function taskChip(o, sid, extra) {  // extra: more menu items (the map's "focus")
   const k = o.ref, url = o.keyless ? o.url : keyUrl(k), mine = o.role === "own", own = o.owner;
-  const c = url ? link(url, "◆ " + k, mine ? t("cmOwnTask") : t("issueTip")) : el("span", {class: "chip", text: "◆ " + k});
-  if (own) c.append(el("span", {class: "cm-own", text: "↗", title: t("ownSessTip", own.name)}));
+  const c = url ? link(url, k, mine ? t("cmOwnTask") : t("issueTip")) : el("span", {class: "chip", text: k});
+  c.prepend(gi("task"), " ");
+  if (own) c.append(el("span", {class: "cm-own", title: t("ownSessTip", own.name)}, gi("open")));
   if (!sid) return c;
   // the menu: first what the chip is to this session, then what can be done with it
   // #145: as every menu: what it is, open it, what to do with it, then what takes it out of sight
@@ -257,10 +296,11 @@ function taskChip(o, sid, extra) {  // extra: more menu items (the map's "focus"
 }
 function prChip(o, sid, extra) {
   const live = PR_BY_URL.get(o.ref), mine = o.role === "own", own = o.owner;
-  const a = link(o.ref, "⇄ " + (o.label || prLabel(o.ref)) + (!live && o.state ? " · " + o.state.toLowerCase() : ""),
+  const a = link(o.ref, (o.label || prLabel(o.ref)) + (!live && o.state ? " · " + o.state.toLowerCase() : ""),
     live ? prCatLabel(live) + "\n" + live.reasons.map(prReason).join("\n") : "pull request", o.state && !live ? "color:" + PR_ST[o.state] : null);
+  a.prepend(gi("pr"), " ");
   if (live && catDot(live)) a.append(" ", catDot(live));
-  if (own) a.append(el("span", {class: "cm-own", text: "↗", title: t("ownSessTip", own.name)}));
+  if (own) a.append(el("span", {class: "cm-own", title: t("ownSessTip", own.name)}, gi("open")));
   if (!sid) return a;
   const label = o.label || prLabel(o.ref);
   const ex = chipExtra(extra);
@@ -271,9 +311,11 @@ function prChip(o, sid, extra) {
   return chipWrap(a, mine ? "mine" : own ? "owned" : "", items);
 }
 function branchChip(br) {
-  return br.url ? link(br.url, "⎇ " + br.ref, (br.repo ? t("branchIn", br.repo) : t("branch"))) : el("span", {class: "chip", text: "⎇ " + br.ref});
+  const c = br.url ? link(br.url, br.ref, (br.repo ? t("branchIn", br.repo) : t("branch"))) : el("span", {class: "chip", text: br.ref});
+  c.prepend(gi("branch"), " ");
+  return c;
 }
-const tcStyle = b => b.state !== "finished" ? ["⟳", "var(--busy)"] : b.status === "SUCCESS" ? ["✓", "var(--done)"] : ["✗", "var(--me)"];
+const tcStyle = b => b.state !== "finished" ? ["run", "var(--busy)"] : b.status === "SUCCESS" ? ["ok", "var(--done)"] : ["x", "var(--me)"];  // #529: an icon's name
 function tcCounts(g) {
   return g.state !== "finished" ? `${g.members.filter(m => m.state !== "finished").length}/${g.count} ${t("running")}`
        : g.failed ? `${g.failed}/${g.count} ${t("failed")}` : `${g.count} ${t("builds")}`;
@@ -281,10 +323,11 @@ function tcCounts(g) {
 // a build chain: one build is a link; a chain is a link and "▾", which opens its graph (graph: where the graph goes)
 function chainChip(g, cardId, graph) {
   const [ic, col] = tcStyle(g);
+  const tcIc = c => { const rest = c.firstChild.splitText(3); c.insertBefore(gi(ic), rest); rest.textContent = " " + rest.textContent; return c; };  // #529: "TC ", its state drawn, the rest
   if (g.count === 1)
-    return link(g.root.url, "TC " + ic + " " + g.root.name, g.root.name + " " + (g.root.number || "") + " · " + (g.root.status || g.root.state) + (g.server ? "\n" + g.server : ""), "color:" + col);
+    return tcIc(link(g.root.url, "TC " + g.root.name, g.root.name + " " + (g.root.number || "") + " · " + (g.root.status || g.root.state) + (g.server ? "\n" + g.server : ""), "color:" + col));
   const wrap = el("span", {class: "chain"},
-    link(g.chain_url, "TC " + ic + " " + g.title + " · " + tcCounts(g), (g.project_path || g.title) + (g.server ? "\n" + g.server : "") + "\n" + t("chainTip"), "color:" + col));
+    tcIc(link(g.chain_url, "TC " + g.title + " · " + tcCounts(g), (g.project_path || g.title) + (g.server ? "\n" + g.server : "") + "\n" + t("chainTip"), "color:" + col)));
   const isOpen = cardId && CHAINS.has(cardId + "|" + g.chain_url);
   const tog = el("button", {class: "chip", title: t("chainGraph"), onclick: ev => { ev.stopPropagation(); toggleChain(cardId + "|" + g.chain_url); }});
   tog.append(el("span", {class: "chev" + (isOpen ? " down" : "")}));
@@ -293,7 +336,6 @@ function chainChip(g, cardId, graph) {
   return wrap;
 }
 const buildChip = u => link(u, "TC " + tcLabel(u), t("buildFromSession"));
-const tcIdOf = u => (u.match(/(\d+)(?:&|$)/) || [])[1];
 
 // ---- a card's objects: the summary line of a folded card (CARD-9), the tree of an open one (CARD-10) ----
 // tid: whose tree state it is (a live card: its session; an archive card: "a:" and its session)
@@ -307,7 +349,7 @@ function sumBadges(n, embedded) {
   // CARD-9: a branch with no pull request yet is shown by itself (with one, its pull request stands for it)
   const branches = out.filter(c => c.kind === "branch" && !(c.children || []).some(x => x.kind === "pr")).map(b => ({ref: b.ref, url: b.url, repo: b.repo}));
   return {branches, prs: prs.map(p => ({ref: p.ref, label: "#" + ((p.ref.match(/(\d+)\/?$/) || [])[1] || "?"), me: !!p.me, block: embedded.has(p.ref)})),
-    tc: !chains.length ? null : run ? {ic: "⟳", n: run, of: chains.length, cls: "run"} : bad ? {ic: "✗", n: bad, of: chains.length, cls: "bad"} : {ic: "✓", n: chains.length, of: chains.length, cls: "ok"}};
+    tc: !chains.length ? null : run ? {ic: "run", n: run, of: chains.length, cls: "run"} : bad ? {ic: "x", n: bad, of: chains.length, cls: "bad"} : {ic: "ok", n: chains.length, of: chains.length, cls: "ok"}};
 }
 // CARD-11: the objects M-1 gives a session (its pull requests on the board's list, its Jira questions, its mails) are
 // nodes of its tree, not blocks of their own: one already a node gets what it carries (a mention becomes a root of
@@ -339,7 +381,7 @@ function summary(tree, embedded) {
     web: n.mail && n.mail.web, title: n.title || "", me: !!n.me, ...sumBadges(n, embedded)})),
     done: (g.done || []).length, owned: (g.owned || []).length, mention: (g.mention || []).length, hidden: (g.hidden || []).length};
 }
-const GROUPS = [["done", "✓", "grpDone"], ["owned", "↗", "grpOwned"], ["mention", "···", "grpMention"], ["hidden", "✕", "grpHidden"]];
+const GROUPS = [["done", "ok", "grpDone"], ["owned", "open", "grpOwned"], ["mention", "dots", "grpMention"], ["hidden", "x", "grpHidden"]];  // #529: icons
 // what of a card's tree is open: what the user chose (kept in this browser), else the nodes open and the groups folded
 let TREE = {};
 try { TREE = JSON.parse(localStorage.getItem("mc.tree") || "{}"); } catch (_) {}
@@ -353,57 +395,25 @@ function treeSet(sid, key, open) {
 // a gone session's choices go with it
 function keepTree(tree, liveIds) { return Object.fromEntries(Object.entries(tree).filter(([k]) => k.startsWith("a:") || liveIds.has(k.split("|")[0]))); }
 const treeSig = sid => Object.entries(TREE).filter(([k]) => k.startsWith(sid + "|"));
-// CARD-9 (#385): a summary line in a row shows the roots that fit, each whole, then "+N" for the rest (its tip names
-// them); a root never spills over the next. Run after the rows are drawn and when their width changes
-function slFit(box) {
-  for (const line of box.querySelectorAll(".card.v-list .sumline > .sl-roots")) {
-    line.querySelectorAll(":scope > .sl-more").forEach(x => x.remove());
-    const roots = [...line.querySelectorAll(":scope > .sl-root")];
-    roots.forEach(r => { r.hidden = false; });
-    const W = line.clientWidth, GAP = 12, more = 34;  // the room "+N" takes
-    // a root shrinks to its row (min-width 0), so its own width is its content's: scrollWidth
-    const ends = []; let x = 0;
-    for (const r of roots) { x += (ends.length ? GAP : 0) + r.scrollWidth; ends.push(x); }
-    if (!W || !roots.length || x <= W + 1) continue;
-    const cut = Math.max(1, ends.findIndex(e => e > W - more));
-    const rest = roots.slice(cut);
-    rest.forEach(r => { r.hidden = true; });
-    line.append(el("span", {class: "sl-more", text: "+" + rest.length, title: rest.map(r => r.textContent.trim()).join("\n")}));
-  }
-}
 function sumLine(s, embedded, tid = s.entry.id) {
   const sm = summary(s.tree || {roots: [], groups: {}}, embedded);
   const dot = u => { const p = PR_BY_URL.get(u); return p ? catDot(p) : null; };
   const rootEl = r => {
-    const head = r.kind === "task" ? "◆ " + r.ref : r.kind === "branch" ? "⎇ " + r.ref : r.kind === "mail" ? "✉ " + r.label : "⇄ #" + ((r.ref.match(/(\d+)\/?$/) || [])[1] || r.label);
+    const head = r.kind === "task" ? r.ref : r.kind === "branch" ? r.ref : r.kind === "mail" ? r.label : "#" + ((r.ref.match(/(\d+)\/?$/) || [])[1] || r.label);
+    const hi = () => gi(r.kind === "task" ? "task" : r.kind === "branch" ? "branch" : r.kind === "mail" ? "mail" : "pr");  // #529
     const url = r.kind === "task" ? (r.keyless ? r.url : keyUrl(r.ref)) : r.kind === "pr" ? r.ref : r.kind === "mail" ? r.web : null;
     return el("span", {class: "sl-root"},
-      url ? el("a", {href: url, target: "_blank", text: head, title: [r.label, r.title].filter(Boolean).join(" · "), class: r.me ? "me" : ""}) : el("span", {text: head}), r.kind === "pr" ? dot(r.ref) : null,
-      r.title ? el("span", {class: "sl-t", text: r.title, title: r.title}) : null,  // shown where a row has room (the list)
-      ...(r.branches || []).filter(b => !(r.kind === "task" && sameKey(b.ref, r.ref))).map(b => el(b.url ? "a" : "span", {class: "sl-b sl-br", href: b.url || null, target: b.url ? "_blank" : null, text: "⎇ " + b.ref,
-        title: b.ref + (b.repo ? " · " + b.repo : "")})),
-      ...r.prs.map(p => el("a", {class: "sl-b" + (p.me ? " me" : ""), href: p.ref, target: "_blank", text: "⇄ " + p.label}, dot(p.ref))),
-      r.tc ? el("span", {class: "sl-b " + r.tc.cls, text: "TC " + r.tc.ic + (r.tc.of > 1 ? " " + r.tc.n + "/" + r.tc.of : "")}) : null);
+      url ? el("a", {href: url, target: "_blank", title: [r.label, r.title].filter(Boolean).join(" · "), class: r.me ? "me" : ""}, hi(), " " + head) : el("span", {}, hi(), " " + head), r.kind === "pr" ? dot(r.ref) : null,
+      ...(r.branches || []).filter(b => !(r.kind === "task" && sameKey(b.ref, r.ref))).map(b => el(b.url ? "a" : "span", {class: "sl-b sl-br", href: b.url || null, target: b.url ? "_blank" : null,
+        title: b.ref + (b.repo ? " · " + b.repo : "")}, gi("branch"), " " + b.ref)),
+      ...r.prs.map(p => el("a", {class: "sl-b" + (p.me ? " me" : ""), href: p.ref, target: "_blank"}, gi("pr"), " " + p.label, dot(p.ref))),
+      r.tc ? el("span", {class: "sl-b " + r.tc.cls}, "TC ", gi(r.tc.ic), r.tc.of > 1 ? " " + r.tc.n + "/" + r.tc.of : "") : null);
   };
   // CARD-9: the roots only; the groups (done, in other sessions, mentions) are in the open card's tree
   return el("div", {class: "sumline" + (sm.roots.length ? "" : " sl-empty")}, el("span", {class: "sl-roots"}, ...sm.roots.map(rootEl)));
 }
 // CARD-9: a branch named after its task (PAY-1-fix for PAY-1) says nothing the key does not
 const sameKey = (branch, key) => new RegExp("(^|[^A-Za-z0-9])" + key.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "(?!\\d)").test(branch || "");
-// CARD-9: the small view's signals, in the head's state line instead of a summary line: only what has a state (pull
-// requests with theirs, a red or running chain) or waits for me; null when there is none
-function sigLine(s) {
-  const sm = summary(s.tree || {roots: [], groups: {}}, new Set()), out = [];
-  const dot = u => { const p = PR_BY_URL.get(u); return p ? catDot(p) : null; };
-  const pr = (u, label, me) => el("a", {class: "sl-b" + (me ? " me" : ""), href: u, target: "_blank", text: "⇄ " + label}, dot(u));
-  for (const r of sm.roots) {
-    if (r.kind === "pr") out.push(pr(r.ref, "#" + ((r.ref.match(/(\d+)\/?$/) || [])[1] || r.label), r.me));
-    else if (r.me) out.push(el("span", {class: "sl-b me", text: (r.kind === "mail" ? "✉ " + r.label : "◆ " + r.ref), title: r.title || ""}));
-    for (const p of r.prs) out.push(pr(p.ref, p.label, p.me));
-    if (r.tc) out.push(el("span", {class: "sl-b " + r.tc.cls, text: "TC " + r.tc.ic + (r.tc.of > 1 ? " " + r.tc.n + "/" + r.tc.of : "")}));
-  }
-  return out.length ? el("span", {class: "sigs"}, ...out) : null;
-}
 // an object's title to the right of its key, its state in the tooltip (CARD-23)
 // CARD-23: a node's title; an issue its tracker has not says so, dimmed (a key named in passing that is no issue)
 const titleOf = n => n.title ? el("span", {class: "tn-t", text: n.title, title: n.title + (n.status ? " · " + n.status : "")})
@@ -425,7 +435,7 @@ function objTree(s, embedded, tid = s.entry.id) {
     const kids = n.children || [], open = kids.length ? treeOpen(tid, n.ref) : false;
     let chip, graph = null;
     let extra = null;  // CARD-11: what a carried object says under its title
-    if (n.kind === "pr" && embedded.has(n.ref)) chip = el("span", {class: "tn-above", text: "⇄ " + (n.label || prLabel(n.ref)) + " — " + t("shownAbove")});
+    if (n.kind === "pr" && embedded.has(n.ref)) chip = el("span", {class: "tn-above"}, gi("pr"), " " + (n.label || prLabel(n.ref)) + " — " + t("shownAbove"));
     else if (n.kind === "task") chip = taskChip(n, sid, n.question ? carriedItems(n, () => chip) : undefined);
     else if (n.kind === "pr") chip = prChip(n, sid, n.carried ? carriedItems(n, () => chip) : undefined);
     else if (n.kind === "mail") chip = chipWrap(el("span", {class: "chip mail" + (n.me ? " me" : "")}, icon("mail"), " " + n.mail.from), "mine", (x => [{head: n.mail.from}, ...x.act, ...chipEnd(x.end)])(carriedItems(n, () => chip)));
@@ -446,12 +456,12 @@ function objTree(s, embedded, tid = s.entry.id) {
     const items = (tree.groups || {})[k] || [];
     if (!items.length) continue;
     const open = treeOpen(tid, "grp:" + k);
-    rows.push(el("div", {class: "tn tn-grp"}, fold("grp:" + k, open), el("span", {class: "tn-g", text: `${ic} ${t(lbl)} (${items.length})`}),
+    rows.push(el("div", {class: "tn tn-grp"}, fold("grp:" + k, open), el("span", {class: "tn-g"}, gi(ic), ` ${t(lbl)} (${items.length})`),
       k === "hidden" && open ? el("button", {class: "mini-btn", text: t("showAllHidden"), onclick: ev => { ev.stopPropagation(); hideRef(sid, null, true); }}) : null));
     if (!open) continue;
     for (const n of items) {  // a line each, with its title (CARD-23)
       const chip = k === "done" && n.kind === "branch" ? branchChip(n) : k !== "hidden" ? (n.kind === "task" ? taskChip(n, sid) : n.kind === "pr" ? prChip(n, sid) : buildChip(n.ref))
-        : el("span", {class: "chip muted", text: n.kind === "task" ? "◆ " + n.ref : n.kind === "pr" ? "⇄ " + (n.label || prLabel(n.ref)) : "TC " + tcLabel(n.ref)});
+        : el("span", {class: "chip muted"}, ...(n.kind === "task" ? [gi("task"), " " + n.ref] : n.kind === "pr" ? [gi("pr"), " " + (n.label || prLabel(n.ref))] : ["TC " + tcLabel(n.ref)]));
       rows.push(el("div", {class: "tn" + (n.done ? " done" : ""), style: "--d:1"}, el("span", {class: "tn-f"}), chip, titleOf(n),
         k === "hidden" ? el("button", {class: "mini-btn", text: t("showOne"), onclick: ev => { ev.stopPropagation(); showRef(sid, n.ref); }}) : null));
     }
@@ -542,9 +552,9 @@ function pipeline(g, redraw) {
   return box;
 }
 function renameBtn(id, cur, after) {
-  return el("button", {class: "icon", text: "✎", title: t("name") + ": " + t("nameTip"), onclick: ev => { ev.stopPropagation();
+  return el("button", {class: "icon", title: t("name") + ": " + t("nameTip"), "aria-label": t("name"), onclick: ev => { ev.stopPropagation();
     askText(t("newName"), cur || "", n => n === cur ? null : api("/api/props", {sid: id, name: n}).then(() => { toast(t("renamed")); after && after(); }));
-  }});
+  }}, icon("pencil"));
 }
 // Minimal, safe markdown -> DOM (never innerHTML): headings, lists, code, tables, bold/italic, links
 function mdInline(text) {

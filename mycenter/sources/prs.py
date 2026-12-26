@@ -875,6 +875,8 @@ def _merge(mine, reviews, errors):
         mine.sort(key=lambda p: (ORDER.index(p["category"]) if p["category"] in ORDER else 9, -p["updated"]))
         reviews.sort(key=lambda p: ({"me": 0, "waiting_author": 1, "team": 2, "bot": 3, "done": 4}.get(p["category"], 9), -p["updated"]))
         _state.update(mine=mine, reviews=reviews, ts=time.time(), errors=errors)
+    from . import lists
+    threading.Thread(target=lists.rejudge, name="lists-rejudge", daemon=True).start()  # SRC-14: the lists judge them again
 
 
 def refresh_soon():

@@ -152,8 +152,9 @@ class Entry:
         self.turns = turns
 
     def to_dict(self):
-        """What the board passes on: the shadow of the turn's mark stays in the index (#403)."""
-        return {f: getattr(self, f) for f in self.FIELDS if f != "marks"}
+        """What the board passes on: the tracker stays in the index (#403); the turn's mark goes on as turn_mark."""
+        return {**{f: getattr(self, f) for f in self.FIELDS if f != "marks"}, "turn_mark": turn_mark(self.marks),
+                "unanswered": unanswered(self.marks)}
 
     def to_index(self):
         return {f: getattr(self, f) for f in self.FIELDS}
@@ -301,6 +302,7 @@ class Entry:
 # an agent's provider registers; the index holds them beside Claude's transcripts, so the archive, a task's earlier
 # sessions and opening one again see every agent's.
 CLOSED_SOURCES: list = []
+CLAUDE_ON: list = [lambda: True]  # #444: whether Claude is on; the agents' layer sets it (core does not import it)
 
 
 class Index:
@@ -309,6 +311,10 @@ class Index:
     def __init__(self):
         self.path = os.path.join(DATA, "index.json")
         self.lock = threading.Lock()
+        # SPD-7 (#451): one reader of the transcripts at a time. The watcher, the page's requests and the board's other
+        # threads read the live sessions; two readers of one transcript fed its entry twice and each moved its offset,
+        # so the records after them (a session's answer) were never read
+        self.reading = threading.RLock()
         self.entries = {}
         try:
             with open(self.path) as f:
@@ -329,6 +335,10 @@ class Index:
         os.replace(tmp, self.path)
 
     def update_file(self, path, rx=None):
+        with self.reading:
+            return self._update_file(path, rx)
+
+    def _update_file(self, path, rx=None):
         try:
             st = os.stat(path)
         except FileNotFoundError:
@@ -375,7 +385,7 @@ class Index:
                     self.entries = {}
                 self.version = v
         rx = key_re()
-        found = glob.glob(os.path.join(CLAUDE, "projects", "*", "*.jsonl"))
+        found = glob.glob(os.path.join(CLAUDE, "projects", "*", "*.jsonl")) if CLAUDE_ON[0]() else []  # #444: off, not read
         self.progress = [0, len(found)]  # read so far, of all: the page shows it while the board starts
         for p in found:
             self.update_file(p, rx)
@@ -464,10 +474,6 @@ def _proc(pid):
         return None, None
 
 
-def _tty(pid):
-    return _proc(pid)[0]
-
-
 def _etime(t):
     """ps etime '[[dd-]hh:]mm:ss' -> seconds"""
     d, _, rest = t.strip().rpartition("-")
@@ -543,9 +549,37 @@ def live_sessions(index):
     return out
 
 
+def asks(text):
+    """TURN-6 (#457): the end of a message asks something: a question mark ends a sentence in its last paragraph
+    (followed by a space or the end, not in a URL or a word): the plain, the full-width, the Arabic and the Greek one
+    (U+037E, or ";" at the end after Greek text). Exact output (TURN-16) asks nothing. One rule for every reader."""
+    if not text or not text.strip() or marks.is_exact(text):
+        return False
+    paras = [p for p in re.split(r"\n\s*\n", text.replace("\r", "")) if p.strip()]
+    last = re.sub(r"[\s*_`)\]\"'»]+$", "", paras[-1])
+    if re.search(r"[?\uff1f\u061f\u037e](?=\s|$)", re.sub(r"https?://\S+", " ", last)):
+        return True
+    return last.endswith(";") and bool(re.search(r"[\u0370-\u03ff\u1f00-\u1fff]", last[-80:]))
+
+
+def turn_mark(st):
+    """TURN-18 (#395 step 4): the current turn's mark as the board decides by it, {mark, words, since}; None with no
+    candidate or no mark (an uninstructed session, an unmarked answer: TURN-6 reads the text)."""
+    r = marks.result(st) if st else None
+    return {"mark": r["mark"], "words": r["words"], "since": r["since"]} if r and r["mark"] else None
+
+
+def unanswered(st):
+    """TURN-14 (#459): the instruction reached the session and its current turn has no answer of its own (a tool call
+    or an interruption came after it): no question of this turn, the text before is not read."""
+    return bool(st and st.get("on") and not st.get("blind") and marks.result(st) is None)
+
+
 def classify(s):
     """State for the board: (lane, label), label = {code, arg?}; the page words it."""
     e, st = s["entry"], s.get("status")
+    if s.get("orphan"):  # CX-24: its terminal closed while it asked; only Resume can answer it
+        return "me", {"code": "noterm"}
     if st == "busy":
         return "busy", {"code": "working", "arg": e.get("pending_tool")}
     if st == "waiting":  # the registry knows what the session waits for, in a terminal and in the Claude app alike
@@ -558,7 +592,11 @@ def classify(s):
         return "me", {"code": "status", "arg": st}  # unknown registry status (e.g. a prompt on screen): surface it
     if e.get("pending_tool"):
         return "me", {"code": "permission", "arg": e["pending_tool"]}
-    txt = re.sub(r"[\s*_`)\]]+$", "", e.get("last_text") or "")
-    if txt.endswith("?"):
+    tm = e.get("turn_mark")  # TURN-18: the session's own mark decides; 👉 is my turn, 💡 ✅ ⏳ are not
+    if tm and tm.get("mark"):
+        return ("me", {"code": "question", "arg": tm.get("words")}) if tm["mark"] == "👉" else ("done", {"code": "ready"})
+    if e.get("unanswered"):  # TURN-14 (#459): an instructed turn with no answer asks nothing
+        return "done", {"code": "ready"}
+    if asks(e.get("last_text")):  # TURN-6: no mark, the end of the answer
         return "me", {"code": "question"}
     return "done", {"code": "ready"}

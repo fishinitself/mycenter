@@ -15,10 +15,10 @@ for me ("me") by the same rules; else someone else's news in it is in "mention" 
 
 A feed in the common item format (see feed.py).
 """
-import calendar, html, re, threading, time, urllib.error, urllib.parse
+import calendar, html, os, re, threading, time, urllib.error, urllib.parse
 
 from ..settings import config as cfgmod
-from ..services import connections
+from ..services import connections, issuekeys
 from ..rules import turn
 from . import feed, questions
 
@@ -33,6 +33,18 @@ _lock = threading.Lock()
 _state: dict = {"items": [], "ts": 0, "errors": []}
 _me: dict = {}  # store name -> my user id
 
+
+
+APPS = ("/Applications/Microsoft Teams.app", "/Applications/Microsoft Teams (work or school).app",
+        os.path.expanduser("~/Applications/Microsoft Teams.app"))
+
+
+def app_url(url):
+    """TEAMS-8 (#507): Teams' own link opens the Teams app when it is installed (msteams:), else the web page."""
+    web = "https://teams.microsoft.com/"
+    if url.startswith(web) and any(os.path.isdir(a) for a in APPS):
+        return "msteams:/" + url[len(web):]
+    return ""
 
 def instances():
     """The Teams sign-ins set up: a tenant and an app each."""
@@ -66,6 +78,30 @@ def plain(body, rules=False):
 def _who(m):
     f = m.get("from") or {}
     return (f.get("user") or f.get("application") or {}).get("displayName") or ""
+
+
+ASK_MAX = 4000  # characters of what waits that go into Ask's task (#511)
+
+
+def unanswered(conv):
+    """What waits, whole (#511): the others' words since my last, oldest first, "who: text" a line; the newest kept when
+    longer than ASK_MAX. Ask's task carries it, not the row's cut line."""
+    words = []
+    for w in reversed(conv["messages"]):
+        if w["mine"]:
+            break
+        words.append(f"{w['who']}: {w['shown']}")
+    text = "\n".join(reversed(words))
+    return text if len(text) <= ASK_MAX else "…" + text[-(ASK_MAX - 1):]
+
+
+def keys(conv):
+    """The issue keys the conversation names (#516), newest words first, at most six: the map puts the chat beside the
+    task it names, as a mail that names it."""
+    rx, out = issuekeys.key_re(), []
+    for w in reversed(conv["messages"]):
+        out += rx.findall(w["shown"] or "")
+    return list(dict.fromkeys(out))[:6]
 
 
 def conversation(msgs, me):
@@ -132,8 +168,8 @@ def poll_instance(conf, ii, ask, now):
         hit = next((r.pattern for r in ask if r.search(text)), None)
         where = _where(c, word["raw"])
         items.append({"id": c["id"], "kind": "teams", "src": "teams", "inst": ii, "key": where, "where": where, "to": {"chat": c["id"]},
-                      "title": text[:160] or "(no text)", "url": c.get("webUrl") or "", "who": word["who"],
-                      "when": word["when"], "group": g, "urgent": g == "me", "sub": f"{word['who']}: {text[:300]}",
+                      "title": text[:160] or "(no text)", "url": c.get("webUrl") or "", "app_url": app_url(c.get("webUrl") or ""), "who": word["who"],
+                      "when": word["when"], "group": g, "urgent": g == "me", "sub": f"{word['who']}: {text[:300]}", "text": unanswered(conv), "keys": keys(conv),
                       "sig": word["raw"].get("id") or word["when"],
                       "why": {"kind": "chat", "chat_type": c.get("chatType"), "asks_pattern": hit}})
     return items + channel_items(conf, ii, me, ask, since)
@@ -190,8 +226,9 @@ def channel_items(conf, ii, me, ask, since):
                 items.append({"id": f"{cid}:{root.get('id')}", "kind": "teams", "src": "teams", "inst": ii, "key": where,
                               "to": {"team": tid, "channel": cid, "thread": root.get("id")},
                               "where": where, "title": word["shown"][:160] or "(no text)",
-                              "url": word["raw"].get("webUrl") or root.get("webUrl") or "", "who": word["who"],
-                              "when": word["when"], "group": g, "urgent": g == "me", "sub": f"{word['who']}: {word['shown'][:300]}",
+                              "url": word["raw"].get("webUrl") or root.get("webUrl") or "",
+                              "app_url": app_url(word["raw"].get("webUrl") or root.get("webUrl") or ""), "who": word["who"],
+                              "when": word["when"], "group": g, "urgent": g == "me", "sub": f"{word['who']}: {word['shown'][:300]}", "text": unanswered(conv), "keys": keys(conv),
                               "sig": word["raw"].get("id") or word["when"], "why": {"kind": "channel"}})
             nxt = r.get("@odata.nextLink") or ""
             if not roots or not nxt.startswith(t.graph() + "/") or (_epoch(roots[-1].get("createdDateTime")) or 0) < since:
@@ -226,9 +263,15 @@ def poll():
         _state.update(items=items, ts=time.time(), errors=errors)
 
 
+def writers():
+    """TEAMS-13 (#509): the sign-ins with New chats on, [{inst, name}]: the page's Write in Teams and teams_message."""
+    return [{"inst": k, "name": c.get("name") or ""} for k, c in enumerate(instances()) if c.get("new_chats")]
+
+
 def snapshot():
     with _lock:
-        return {"items": list(_state["items"]), "groups": GROUPS, "ts": _state["ts"], "errors": list(_state["errors"]), "enabled": enabled()}
+        return {"items": list(_state["items"]), "groups": GROUPS, "ts": _state["ts"], "errors": list(_state["errors"]), "enabled": enabled(),
+                "write": writers()}
 
 
 def refresh_soon():

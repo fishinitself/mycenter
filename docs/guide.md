@@ -8,7 +8,7 @@ Everything about installing, setting up and using the board. [Back to the README
 |---|---|
 | **macOS** | The board drives iTerm2 and Terminal through AppleScript (`osascript`). |
 | **[iTerm2](https://iterm2.com), Terminal, the Claude app or the ChatGPT app** | Where the sessions run. In iTerm2 and Terminal the board focuses a session's tab, opens new ones and types `/rename`, `/color`, `/exit` into them; iTerm2 tabs also take the session's color. Terminal opens new sessions in new windows (in tabs with System Settings → Desktop & Dock → "Prefer tabs when opening documents: Always"). Other terminals are not supported yet. |
-| Optional: [tmux](https://github.com/tmux/tmux) | Sessions inside tmux (in any terminal, on macOS or Linux) are driven through tmux itself: go to selects the session's window and pane and brings forward the terminal tab that shows it, text is typed with `send-keys`, the window's name in the status line takes the session's color. With "Open sessions in: tmux", new sessions open as new tmux windows; when no tmux runs, the board starts a `mycenter` tmux session and attaches to it in an iTerm2 tab (or Terminal). |
+| Optional: [tmux](https://github.com/tmux/tmux) | Sessions inside tmux (in any terminal, on macOS or Linux) are driven through tmux itself: go to selects the session's window and pane and brings forward the terminal tab that shows it, text is typed with `send-keys`, the window's name in the status line takes the session's color. With "Where sessions open": "A tmux window", new sessions open as new tmux windows; when no tmux runs, the board starts a `mycenter` tmux session and attaches to it in an iTerm2 tab (or Terminal). |
 | **Claude Code, Codex, or both** | Claude Code: `claude` on the `PATH` of the shell your terminal starts; the board reads its session registry (`~/.claude/sessions/`) and transcripts (`~/.claude/projects/`). Tested with Claude Code 2.1. Codex: `codex` on the `PATH` (the ChatGPT app has it inside); the board asks Codex's app-server for its threads and reads their histories (`~/.codex/sessions/`), see [Codex](#codex). Tested with Codex 0.178. |
 | **Python 3.9 or newer** | Only the standard library, nothing to install. The `python3` that comes with macOS (3.9) works. |
 | **A browser** | Any current one; used daily in Firefox and Chrome. |
@@ -90,11 +90,13 @@ organizations). Ask for:
 - single tenant; the platform "Mobile and desktop applications" with the redirect URI `http://localhost`;
 - delegated Microsoft Graph permissions, with the admin's consent: `User.Read`, `offline_access`, `Chat.Read`,
   `Team.ReadBasic.All`, `Channel.ReadBasic.All`, `ChannelMessage.Read.All`, and for replies `ChatMessage.Send`,
-  `ChannelMessage.Send` (no application permissions);
+  `ChannelMessage.Send`, and for new chats `Chat.Create`, `User.ReadBasic.All` (no application permissions);
 - the authorization code flow with PKCE (the device code flow is often blocked);
 - the Application (client) ID and the Directory (tenant) ID.
 
-In Settings → Sources → Teams put the two ids; a client secret only if the admin gave one, stored in the Keychain
+In Settings → Sources → Teams put the two ids; turn on **Replies** to answer from the board (the sign-in then
+also asks for the send permissions; reading works without them); turn on **New chats** to write to people you
+have no chat with (Write in Teams… on the Radar; the sign-in also asks for `Chat.Create` and `User.ReadBasic.All`); a client secret only if the admin gave one, stored in the Keychain
 first (`security add-generic-password -a mycenter -s mycenter.teams.secret -w`) and written as
 `keychain:mycenter.teams.secret`. **Sign in** opens Microsoft's sign-in in the browser; when it says you are signed
 in, close the tab. The board keeps the sign-in only in the Keychain. If your organization wants a compliant device,
@@ -108,7 +110,7 @@ is signed in with your organization's account (Settings → Sources: where each 
 ### With the Claude app
 
 The board also works with sessions in the Claude desktop app, with no terminal:
-- Settings → Agents and sessions → "Open sessions in: Claude app". New, reopened and issue sessions then open in the app
+- Settings → Agents and sessions → "Where sessions open": "The Claude app" in Claude's column. New, reopened and issue sessions then open in the app
   (a prompt waits in its input box; press Enter), and "go to" switches to the app's session.
 - With the plugin installed, the board starts with the first app session.
 - An app session has no Claude Code process while it waits for you (app 19 and later). The board reads the app's
@@ -155,14 +157,14 @@ more sources and preferences. You answer mostly by picking options. Passwords st
 
 **Or switch things on yourself in ⚙ Settings,** in the header (or copy `config.example.json` to the board's
 `config.json` and edit it):
-1. **General:** language and theme.
+1. **General:** language, how the board starts, updates. The theme is under **Appearance**.
 2. **Sources:** add Jira, Bitbucket, GitHub, Gmail, Exchange, iCal, Slack, Linear, TeamCity, GitLab, Gitea or Jenkins, and press **Check**.
 3. **Where to work:** the folders your repositories live in, and how a session for a task gets its working copy and
    branch; an example task shows the result as you change it.
 4. **Tasks:** groups of your issues for the task picker.
 5. **Lists:** what the board watches and where it puts it: Jira news, GitHub issues, mail with its rules, and your own
    lists (**＋ from what you already have** offers the filters, folders, labels and views of the connected sources).
-6. **Pull Requests**, **Calendar**, **Sessions:** switch them on and tune them.
+6. **Pull Requests**, **Calendar**, **Agents and sessions:** switch them on and tune them.
 
 ### Set it up with an agent
 
@@ -195,7 +197,7 @@ Every key of the config file is in [configuration.md](configuration.md).
 
 `python3 bin/demo.py [--port 7790] [--dir DIR]` runs the board on a made-up world: the payments team of a company
 called Acme, with twelve live sessions in every state (four working, three waiting for an answer, others done), their
-recaps, a hundred closed ones in the archive, and a release session whose map is a big flower (its tasks, its PR, and
+recaps, a hundred closed ones in the archive, and a release session whose map is wide open (its tasks, its PR, and
 the sessions that share them); its own Jira, Bitbucket, GitLab, Gitea and calendar on a small server of the demo (the next port), and stand-ins for
 `gh` and `teamcity`, Exchange (mail and the work calendar), Slack and Linear, so the Radar has questions, mail to you, Slack messages, a new task, reviews on
 Bitbucket and GitHub, a PR with a red check and a meeting, a failed GitLab pipeline and one at a manual job, and the cards have their pull requests and TeamCity build chains. Its world lives in `~/.mycenter-demo`
@@ -211,12 +213,12 @@ sessions, as on a quiet day.
 
 <table><tr>
 <td width="30%"><img src="images/radar.png" alt="Your turn and the Radar: the sessions that wait for you, and what else needs you, in time"></td>
-<td><img src="images/small.png" alt="Twelve sessions in the small view: three at work, four waiting for an answer (one of them Codex), the rest done"></td>
+<td><img src="images/board.png" alt="Twelve sessions on the session board: each row its task or project, agent, goal, state and time; four wait for an answer (one of them Codex)"></td>
 </tr></table>
 
 The pictures are the [demo](#demo): a made-up team, nobody's real work.
 
-- **Using it.** Keys 1–5 switch the view: cards, list, fill the screen, the map of links and the session board. Use − and + to change card size or row density. A click on a card
+- **Using it.** Keys 1 and 2 switch the view: the session board and the map of links. A click on a card
   goes to the session's tab; a right click or ⋯ opens its menu: reply, show on the map, note, rename, color, snooze,
   close. A click on a Radar row goes to the session sure to be on it (**Hand over** or a ⌘-click gives it the task); otherwise its menu offers where to go, and **New session** under the pointer (or an ⌥-click) starts one for the row;
   below the timeline, folded tails: In work, Waiting for people, Waiting for builds and tests, Others review, Later, Waiting long, Not an action, Seen.
@@ -248,9 +250,9 @@ remaining space. Open **Recaps** from the header to catch up. You can move, resi
 [panes](#panes).
 
 - **Session board.** Short follow-ups like “run it” or “option 2” keep the current subject. A screenshot with a request uses the text you wrote. The board prefers a goal set by the agent, then the latest Recap for that session. When you change topics, the heading may lag until the next regular Recap. The status, questions and results follow the current turn. With Recaps off or missing, the board uses the latest substantive request or the session name. The middle shows a question or recent result below the goal when space allows. Idle means that the turn ended. Expand a row to check the conversation. Click a status count to show just those sessions. Click it again to clear the filter. The arrow beside the waiting count opens the list of questions. Snoozed sessions have a separate count. On narrow boards the elapsed time sits below the status.
-- **Middle: Sessions.** The session board comes first and opens by default until you choose another view. In Cards, live sessions share a grid of same-size cards. A 1920 px screen fits four in a row. Cards follow the order of the tabs in iTerm2; the others (Terminal, tmux, the Claude app) come after, in the order they started. A card does not move when its session's state changes: a session that waits for you is marked by a red frame and dot. A frame marks the active terminal tab. All other cards and recaps keep their contrast. A click on a card goes to its session; a right click, or the ⋯ that shows on hover, opens its menu (open in Claude, reply, show on the map, note, rename, color, link a task, properties, snooze, close); the fold mark ▸ opens a card. The views are on the buttons at the right of the sessions' title and on the keys 1–5 (a narrow sessions column shows only the view in use; its menu has the rest): cards, list, fill the screen, the map and the session board. − and + beside them (or the keys − and +) change the cards' size (small, big, huge) and row density.
-- **Session board (key 5).** Look left for the linked task, project or session name and agent. Click a linked key or PR to open it. Choose **⋯ → Pin a board name** to give a row a searchable label in this browser. **Unpin board name** restores the automatic label. Neither changes the name in Claude or Codex. The goal and progress can change while the label stays visible. Narrow rows put the goal below the label. Expand ▸ for details or click the row to go to the session. A status such as “Testing” comes from the running tool. “Idle” says nothing about whether tests passed.
-- **The map (key 4).** One session (or task, or PR) in focus and its links, drawn as a flower: the focus in the middle, its tasks and PRs branching out to both sides, the other sessions that share them beyond. When the flower would come out too small in the pane, the map draws a list instead: the focus at the top, its tasks and PRs under it, the other sessions to their right. At the top the navigator: a tile for each live session in the cards' order; the focus is outlined, the sessions linked to it are lit, a waiting one pulses; a click on a tile puts that session in focus. The focus also follows the session of iTerm2's current tab by itself, even when iTerm2 is behind, so a map on a second screen follows your work; the terminal icon by the zoom buttons pins the focus (the icon becomes a pin) and lets it follow again; ◎ on a node or "focus" in its menu puts it in focus by hand. The legend in the corner names the two kinds of line (works on it: solid blue; mentions it: grey dots; that another session works on a mentioned task shows by that session's solid line to it); a click on one hides or shows those links. The pointer over a node or a line lights it and what it links. A click on a session node goes to the session; a task or PR has its usual menu. The map is as tall as the focus, the wheel scrolls the page; zoom with a pinch, Ctrl/⌘ and the wheel, + and − or the buttons in the corner, move by dragging the free space; "fit" shows the whole focus.
+- **Middle: Sessions.** Live sessions are rows of the session board; a row opens into the session's card. Rows follow the order of the tabs in iTerm2; the others (Terminal, tmux, the Claude app) come after, in the order they started. A row does not move when its session's state changes: a session that waits for you is marked by its state, and stands out more the longer it waits (from 10 minutes, then from an hour). A frame marks the active terminal tab. All other rows and recaps keep their contrast. A click on a row goes to its session; a right click, or the ⋯ that shows on hover, opens its menu (open in Claude, reply, show on the map, note, rename, color, link a task, properties, snooze, close); the fold mark ▸ opens the card. The two views are on the buttons at the right of the sessions' title and on the keys 1 and 2 (a narrow sessions column shows only the view in use; its menu has the other): the session board and the map.
+- **Session board (key 1).** Look left for the linked task, project or session name and agent. Click a linked key or PR to open it. Choose **⋯ → Pin a board name** to give a row a searchable label in this browser. **Unpin board name** restores the automatic label. Neither changes the name in Claude or Codex. The goal and progress can change while the label stays visible. Narrow rows put the goal below the label. Expand ▸ for details or click the row to go to the session. A status such as “Testing” comes from the running tool. “Idle” says nothing about whether tests passed.
+- **The map (key 2).** A mind map of your sessions. On the left the root, *Sessions*, and from it a branch for each state: waiting for you, working, free. Every live session is a leaf of its branch, in the cards' order: its colour, a dot of its state, its name, what is wrong at it ("✗ CI" for a PR with a failed build, "💬 N" for Radar items waiting for it) and how long it has been in that state; a session that waits for you pulses, and the leaf of iTerm2's current tab is marked `>_`. Each branch shows its number large; "waiting for you" also names who waits longest (a click puts it in focus), and `n` (or ▶| by the zoom buttons) goes to the next waiting session. A click on a branch folds it (▸) or opens it (▾): a folded branch still shows the focus, the sessions linked to it and the terminal's, and "+N folded" for the rest. "Free" starts folded. When a session's state changes, its leaf glides to its new branch. The session in focus is open to the right, mind-map style: groups *Tasks*, *PRs*, *Branches* with their numbers, and in each its objects (branches with their builds), each with a line to every session that touches it, and those sessions are lit, so you see at once what your current work touches. A click on a leaf puts that session in focus; its ↗ goes to the session. The focus also follows the session of iTerm2's current tab by itself, even when iTerm2 is behind, so a map on a second screen follows your work; the terminal icon by the zoom buttons pins the focus (the icon becomes a pin) and lets it follow again; ◎ on a task or PR or "focus" in its menu puts that in focus, beside its sessions. The legend in the corner names the two kinds of line (works on it: solid blue; mentions it: grey dots); a click on one hides or shows those links (the leaves stay). The pointer over a node or a line lights it and what it links. Lines from the focus to other sessions show only on hover; those sessions are lit and name what they share ("↔ shared: PAY-405"); ⓘ by the legend says what every mark means. A click on a task, a PR or a line puts it (the line's far end) in focus; the map does not move when the focus changes, and ← Back (or the key ←) returns to the focus before, with its zoom. ↑ ↓ walk the sessions, → goes to the focus's first object, o opens the focus. A click on a group steps it: ▸ folded (only its number; hover lights the sessions behind it), ◐ active (closed tasks, merged or declined PRs and passed builds wait in one row "+N finished · show"), ▾ all. Groups start active, and each kind keeps its state for every focus; the ▸ ◐ ▾ buttons by the zoom set all groups at once. In a narrow pane the focus's groups open under its leaf. A task or PR in focus says how many sessions it has (from two) and shows, to its right, groups of its PRs, branches, builds (with "running", "failed" or "passed") and the mails and Teams chats that name it; a line's tip says why it links (its branch, a PR it made, linked by hand, only mentioned…). Children stand on an arc around their parent and the lines fan out along its side, as in a mind map. The map is as tall as the screen below it, the wheel scrolls the page; zoom with a pinch, Ctrl/⌘ and the wheel, + and − or the buttons in the corner, move by dragging the free space; "fit" shows the whole tree.
 - **Left: Radar**, under Your turn. A strip in time of what needs you now, newest on top, like a feed:
   - meetings of today above the "now" line, a running one at it;
   - what a list finds urgent: a question in Jira, a GitHub issue, Slack or Linear that waits for me;
@@ -316,7 +318,7 @@ it), and **Retry** tries at once. After another error (the network) they wait a 
 
 ## Cards
 
-- **Folded and open.** Folded cards in a row are the same height. A card with less to say shows more of its last text, and links that do not fit go behind "N more". Click a card's header to open it; an open card stays open when its status changes. A working card shows a progress bar and a live timer.
+- **Folded and open.** A folded session is a row of the session board. Click ▸ to open its card: the recap, what it runs now, your last request and Claude's last words, its tasks and PRs, its properties. An open card stays open when its status changes. A working card shows a progress bar and a live timer.
 - **Mentions removed by hand.** A key or PR that a session only mentioned in passing can be removed from its card with the ✕ on the link. "Hidden: N" brings the links back.
 - **Links on a card:**
   - Jira/SD keys;
@@ -328,11 +330,11 @@ it), and **Retry** tries at once. After another error (the network) they wait a 
 
 ## Codex
 
-The board shows Codex's sessions too, next to Claude's, when **Settings → Agents and sessions → Codex on the board** is on and
+The board shows Codex's sessions too, next to Claude's, when **Settings → Agents and sessions → On the board** is on in Codex's column and
 the `codex` command is installed (the ChatGPT app has it inside: link it into your PATH). A card marked "Codex" is one
 of them (CX-1..CX-7):
 
-<img src="images/codex.png" width="420" alt="Two Codex cards from the demo, marked Codex, around a Claude card: one waits for an answer, one is working">
+<img src="images/codex.png" width="560" alt="Two Codex sessions from the demo, marked Codex, around a Claude session on the session board: one waits for an answer, one is working">
 
 - **Command line.** A session shows while its terminal runs `codex`; clicking it brings that tab forward. Its status
   is live when Codex's own background service runs: working, waits for your approval, waits for your answer.
@@ -357,7 +359,14 @@ of them (CX-1..CX-7):
 - **Closed threads.** A closed Codex thread is in the archive and in a task's or PR's earlier sessions, read from
   Codex's own files (nothing is written to them). Opening it resumes it where new Codex sessions open; a fork is offered
   only in a terminal.
-- **Not available for Codex:** colors, model, compact and hand-offs. Codex has no way to set these from outside.
+- **Colors.** Codex has none of its own, so the board keeps a Codex session's color: the card's menu sets it, and
+  until then it is one picked from its id.
+- **Hand over to the other agent.** While both agents are on, a live card's menu (or ⇄ on an open closed card) starts
+  a session of the other agent in the same folder. Its first message is a draft you edit: what it was about, its
+  branch, where it stopped, its history's file. Nothing goes before you press Start, and nothing is converted or synced.
+- **One agent or both.** Settings → Agents and sessions turns Claude off as it does Codex. With both on, "+ session"
+  is a split button: its ▾ picks the agent for new work. Model and effort lists come from the agents themselves.
+- **Not available for Codex:** model, compact and an issue's hand-off as a fork. Codex has no way to set these from outside.
 
 ## Calendar
 
@@ -374,6 +383,21 @@ The board is not a mail client: it reads unread mail and never changes it (no re
 - **About work.** A mail that mentions an issue key is marked with the live session that works on that issue.
 - **Notifications as triggers.** A new notification from Jira or Service Desk triggers an early poll of the lists (Jira news among them); one from Bitbucket or GitHub triggers an early poll of PRs.
 
+## Lists
+
+**Settings → Lists** says what the board keeps an eye on beyond what involves you: a Jira filter, a GitHub project
+view, a Slack channel, Linear, GitLab, Bitbucket and more. Each list is drawn under the Radar's timeline, folded: its
+name and how many items it found. Open, it shows all of them, the ones with news marked and first. Its rules put items
+into pills (groups inside it), hide them, or send them up to the timeline.
+
+- **Built-in lists.** What left the timeline is in lists of the board's own: In work, Waiting for people, Waiting for
+  builds and tests, Others review, Later, Waiting long, Not an action, Seen. You can rename them, give them rules,
+  move them, or remove them (✕), but not change their queries. Jira news is the built-in "Jira" list, and
+  "My pull requests" is a ready-made one.
+- **Writing the queries.** The editor shows your connected sources as chips, with one query field each. Describe what
+  you want and **Write the queries** fills the chosen chips. The previous queries come back if you want them.
+- **Order.** ↑ and ↓ move any list, built-in or not, and the Radar follows that order.
+
 ## News from Jira
 
 Jira news is the built-in **"Jira" list** (Settings → Lists): its rules and its lines on the strip work like those of any list.
@@ -388,7 +412,7 @@ A question someone asked me in Jira is treated like a PR that waits for me:
 
 ## Pull requests
 
-**My PRs** are grouped by what they need: waits for me, not ready for review, checks, in review, ready to merge. Each group has its own colored dot. **Reviews** are others' PRs: the ones waiting for my review, waiting for the author, approved by the team, from bots, and approved by me. My PRs that wait for me, and PRs of people that wait for my review, get a line on the Radar's strip; bots' PRs and those with enough approvals stay off it.
+**My PRs** each say in their line what they need (waits for me, not ready for review, checks, in review, ready to merge); the list "My pull requests" groups them in pills by its rules. My PRs that wait for me, and PRs of people that wait for my review, get a line on the Radar's strip; bots' PRs and those with enough approvals stay off it.
 
 - **Polling.** Every `interval` seconds the board makes one Bitbucket dashboard call per role plus build status per head commit, and one GitHub GraphQL search per role. Bitbucket threads are re-read only for PRs that changed. A new PR link in a live session triggers an early poll.
   GitLab's merge requests (`gitlab` sources) are two searches per server, mine and those I am a reviewer of, plus each one's own read (its head pipeline, GitLab's word on what blocks the merge); a merge request's discussions are read again only when it changed. GitLab names one `repo!3`.
@@ -404,7 +428,7 @@ A question someone asked me in Jira is treated like a PR that waits for me:
 | Properties (in the card's menu) | Name, color, model and effort of a session, plus its directory, branch, context use and linked issues. The changes are typed into the session as `/rename`, `/color`, `/model`, `/effort` once it is idle. An iTerm2 tab takes the session's color. For archived sessions, the name is kept locally and used on resume. |
 | Snooze | Takes a session that waits for you out of "Radar" until a time, or until Claude says something new. |
 | Close… | Only for idle sessions. Offers a note on what the whole session did (written by the recaps' model; you can edit it or write your own), types `/exit` into the session and, unless you untick it, closes the tab. Close does not wait for the note: one still being written is finished and kept by the board. Background tasks of the session are stopped. |
-| Resume / Fork | Opens a new terminal tab ("Open sessions in" in settings) with `claude --resume <id>` (`--fork-session` for a fork). |
+| Resume / Fork | Opens a new terminal tab ("Where sessions open" in Settings → Agents and sessions) with `claude --resume <id>` (`--fork-session` for a fork). |
 | Close all / Switch on | "⏻ Close all" by the sessions' title closes every live session and its tab; busy ones close once Claude finishes; sessions in the Claude app leave the board and stay in the app. The board remembers them in tab order (`power_off` in `~/.mycenter/state.json`). **Switch on** opens them all again with `claude --resume`, in that order, with each session's name, model and effort. **Forget** drops the list. |
 | ＋ session | Opens a new tab in a new place (a folder of its own under `workspace.worktree_root`, named after the date and the session) or in a folder of yours: `claude --session-id <uuid> -n <name> [--model …] [--effort …] [--permission-mode …] [prompt]`, with the model, effort and permissions of Settings → Sessions → New sessions (a Tasks group may set its own model and effort). |
 | Tasks | A picker of your issues, grouped as `picker` in the config says. Each row offers to go to the issue's live session, resume its archived one, or create a new one: in the issue's own place (`<worktree_root>/<KEY>`, with a worktree of the repository its facts point to; every session of the issue works there) or in your project as it is (the board changes nothing in it, and warns when a live session already works there). A new session's prompt holds the ticket plus the notes and away-summaries of earlier sessions about it. You can also type any key and press Enter. |
@@ -413,7 +437,7 @@ A question someone asked me in Jira is treated like a PR that waits for me:
 
 ## Tools for the sessions
 
-The plugin gives every Claude Code session five session tools (an MCP server, `mcp/board.py`), so the sessions
+The plugin gives every Claude Code session these session tools (an MCP server, `mcp/board.py`), so the sessions
 know about each other:
 
 - **who_works_on**: Claude asks it once when you give it an issue to work on. If another live session already works on
@@ -424,6 +448,11 @@ know about each other:
   what waits on the Radar's strip (meetings, PRs, mail, Jira questions, lists), without what you marked seen.
 - **take_key**: the session tells the board it works on the key; its card shows the key as its own, and you unlink
   it on the card like any link by hand.
+- **teams_reply**: the session replies in a Teams chat or thread for you; nothing is sent before you confirm it in the
+  system's dialog (TEAMS-12).
+- **teams_message**: the session writes to a person in Teams for you, even with no chat between you yet (with New
+  chats on); if several people match, it asks you which one; nothing is sent before you confirm the person and the
+  text in the system's dialog (TEAMS-13).
 - **set_focus** lets an agent describe its current goal in up to 60 characters without renaming the session.
   The board keeps it in memory for the current request. A new request replaces it, except for brief replies such as “yes”.
 
@@ -446,16 +475,16 @@ What the board promises, and what it does not, are rules in [the spec](rules.md#
   only its host), as Claude gets them; what Settings sends back hidden keeps its saved value. A computer shared by several people is not what the board is made for.
 - **Your data.** `~/.mycenter` and every file in it (the configuration and its backup, the sessions' index, recaps, prompts) are readable by you only. A board started on files an older version left readable by others narrows them.
 - **What it reads.** The board reads Claude Code's files. It writes to a session only what you ask for: a typed command or a prompt.
-- **Mail, issues and builds.** It never marks mail read, never sends or moves a message, and never posts to Jira or a
-  pull request. The only thing it writes to a source is a build's approval (or its input, a GitLab manual job), on
-  your click, after it names what it lets go on.
+- **Mail, issues and builds.** It never marks mail read, never moves a message, and never posts to Jira or a
+  pull request. It writes to a source only on your click: a build's approval (or its input, a GitLab manual job),
+  after it names what it lets go on, and a Teams reply, after you confirm it in the system's dialog.
 - **The sessions' tools.** They reach only the local board, with the same token: they read what waits for you and the
   sessions, link a key to a session, bring a tab forward, and change the board's own settings with a preview first and
-  an undo. None of them reads a password, approves a build or allows the Radar's check.
+  an undo. A Teams reply (`teams_reply`) is sent only after you confirm it. None of them reads a password, approves a build or allows the Radar's check.
 - **What goes to a model.** The board asks a cheap Claude model (haiku by default) through your own Claude Code and
   account, for five things and nothing else. Each runs with no tools, none of your MCP servers and nothing kept
   (`--tools ""`, `--strict-mcp-config`, `--no-session-persistence`), with the text on its standard input. Settings →
-  Usage counts each one.
+  Helper counts each one.
   - **The recaps**, by themselves, when a session's turn ends: its first prompt, its last recap and the end of its
     conversation (your prompts, Claude's texts, and what its tools did in Claude's own words, file names included). No
     commands and no tool output. On by default; off in Settings → Helper (`radar.recaps`).
@@ -534,6 +563,7 @@ python3 -m unittest discover -s tests       # the server in an empty home, sessi
 node tests/check_page.js                    # the page's scripts parse; every language has every text; every Settings field is in the reference
 node tests/browser_smoke.mjs                # the page in headless Chrome: views, Settings tabs, themes, no script errors
 node tests/browser_demo.mjs                 # the demo board in headless Chrome: a task handed over; Codex: cards, menu, a name, a text, off
+node tests/browser_map.mjs                  # the map in headless Chrome, every theme and language, wide and narrow: text in its boxes (seconds)
 ruff check .                                # bugs only: syntax, undefined names, unused imports
 mypy                                        # calls with arguments a function does not take, missing attributes (mypy.ini)
 ```

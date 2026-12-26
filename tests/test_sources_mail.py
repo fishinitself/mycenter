@@ -104,7 +104,7 @@ class Migration(unittest.TestCase):
         cfg = {"lists": [{"title": "Jira", "preset": "jira"}, old], "mail": {"unread_limit": 50, "flagged_limit": 5},
                "gmail": [{"user": "Me@gmail.com", "password": "p"}], "exchange": {"ews_url": "u"}}
         out = confgate.convert(cfg)
-        self.assertEqual([x["title"] for x in out["lists"]], ["Jira"])  # the Mail list goes
+        self.assertEqual([x["title"] for x in out["lists"] if not x.get("builtin")], ["Jira"])  # the Mail list goes
         self.assertEqual(out["gmail"], [{"user": "Me@gmail.com", "password": "p", "read_mail": False}])  # hidden whole: left out
         self.assertEqual(out["exchange"], {"ews_url": "u"})
         self.assertEqual(out["mail"], {"unread_limit": 50, "robot_patterns": mail.DEFAULT_ROBOTS + ["customerportal", "@x.com"]})

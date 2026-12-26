@@ -260,6 +260,13 @@ class World:
                    and (qs.get("search") or "").lower() in i["title"].lower() and qs.get("state", "opened") in ("opened", "all")]
             got.sort(key=lambda i: -self.t(i["updated"]))
             return [self.gl_issue(i) for i in got[:int(qs.get("per_page", 20))]]
+        m = re.fullmatch(r"/merge_requests/(\d+)/notes", rest)
+        if m:  # SRC-14 (#470): a merge request's notes, the newest first, as a list's comment news reads them
+            x = next((x for x in self.gl.get("mrs", []) if str(x["iid"]) == m[1]), None)
+            if not x:
+                return None
+            notes = [n for d in self.gl_discussions(x) for n in d["notes"]]
+            return sorted(({**n, "noteable_iid": x["iid"]} for n in notes), key=lambda n: n["created_at"], reverse=True)
         m = re.fullmatch(r"/merge_requests(?:/(\d+)(/discussions)?)?", rest)
         if m and not m[1]:  # a branch's merge requests (a session's card)
             return [self.gl_mr(x) for x in self.gl.get("mrs", []) if x["branch"] == qs.get("source_branch", x["branch"])]

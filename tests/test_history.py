@@ -132,3 +132,21 @@ class History(unittest.TestCase):
             self.assertEqual(cx["scope"], "archived")
             self.assertIn("resume", cx["caps"])
             self.assertNotIn("caps", ask("is:live")[0])
+
+    def test_a_closed_session_says_it_is_better_handed_over(self):
+        """W-10 (#496): a closed Claude session found by the search says whether it is better handed over than resumed,
+        as the archive's card does; Codex's never is (CX-13: its thread is not forked), a live one says nothing."""
+        from unittest import mock
+        from mycenter.board import base, history as board
+        from mycenter.sessions import core
+        self.write(self.a, claude("request ABC-9"), claude("Answer about ABC-9", "assistant"))
+        self.write(self.b, {"type": "session_meta", "payload": {"id": "cx"}}, codex("ABC-9 here too"))
+        self.sync()
+        old = "2020-01-01T10:00:00Z"
+        idx = {"old": core.Entry(id="old", n_prompts=3, last_ts=old), "cx": core.Entry(id="cx", n_prompts=3, last_ts=old, agent="codex")}
+        with mock.patch.object(board.agents, "live_sessions", return_value=[]), mock.patch.dict(base.INDEX.entries, idx, clear=True):
+            rows = {x["sid"]: x for x in board.results(self.db, {"q": "ABC-9"}, True)["items"]}
+            self.assertIs(rows["old"]["handover"], True)
+            self.assertIs(rows["cx"]["handover"], False)
+            base.INDEX.entries["old"] = core.Entry(id="old", n_prompts=3, last_ts=core.time.strftime("%Y-%m-%dT%H:%M:%SZ", core.time.gmtime()))
+            self.assertIs({x["sid"]: x for x in board.results(self.db, {"q": "ABC-9"}, True)["items"]}["old"]["handover"], False)

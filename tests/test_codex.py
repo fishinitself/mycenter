@@ -89,6 +89,14 @@ class Hidden(Base):
                             thread("t3", p, agentRole="worker", parentThreadId="t1")])
         self.assertEqual([s["entry"]["id"] for s in got], ["t1"])
 
+    def test_threads_run_for_a_claude_session(self):
+        """CX-3 (#429): Codex run from Claude Code (its Codex plugin) is part of that Claude session, not a card."""
+        p = self.write("t1", [])
+        got, _ = self.live([thread("t1", p, origin="codex-tui"), thread("t2", p, origin="Claude Code",
+                                                                         status={"type": "active", "activeFlags": []})],
+                           ttys=[(7, "/dev/ttys007", "/w/repo", NOW - 60, "codex")])
+        self.assertEqual([s["entry"]["id"] for s in got], ["t1"])
+
 
 class History(Base):
     def test_what_the_card_shows(self):
@@ -146,6 +154,27 @@ class History(Base):
         e = codexlog.LOG.update("t1", p)
         self.assertEqual((e.first_prompt, e.last_text, e.cwd), ("first words", "the last answer", "/w/repo"))
         self.assertLess(len(e.turns), 700)
+
+    def test_the_instruction_between_head_and_tail(self):
+        """TURN-12, TURN-18 (#453): the marks instruction of a long thread lies between the head and the tail the first
+        look reads (a resume adds it later): it still counts, and the last answer's 👉 puts the session in Your turn."""
+        from mycenter.sessions import core, marks
+        pad = "x" * 2000
+        recs = [(NOW - 900, "session_meta", {"id": "t2", "cwd": "/w/repo"}), (NOW - 890, *msg("user", "first words"))]
+        recs += [(NOW - 880 + i * 0.1, *msg("assistant", f"early {i} {pad}")) for i in range(40)]  # past the head
+        recs += [(NOW - 800, *msg("assistant", "a quote of mycenter-marks/1 by the agent itself"))]  # the agent's is none
+        recs += [(NOW - 700, "response_item", {"type": "message", "role": "developer", "content": [{"type": "input_text", "text": marks.INSTRUCTION}]})]
+        recs += [(NOW - 600 + i * 0.1, *msg("assistant", f"middle {i} {pad}")) for i in range(700)]  # the tail starts here
+        recs += [(NOW - 20, *msg("user", "publish them")),
+                 (NOW - 10, *msg("assistant", "Log in again.\n\n👉 When gh auth status shows a login, say done."))]
+        p = self.write("t2", recs)
+        with open(p, "rb") as f:
+            at = f.read().find(marks.TOKEN.encode() + b"): end")
+        self.assertTrue(codexlog.HEAD < at < os.path.getsize(p) - codexlog.TAIL, "the instruction is in the middle")
+        e = codexlog.Log().update("t2", p)
+        self.assertEqual(core.classify({"status": "idle", "entry": e.to_dict()}),
+                         ("me", {"code": "question", "arg": "When gh auth status shows a login, say done."}))
+        self.assertFalse(codexlog.instructed_before(p, at - 200), "the agent's own words are no instruction")
 
 
 class Status(Base):
@@ -228,11 +257,26 @@ class Where(Base):
         self.assertAlmostEqual(since, time.time() - 3 * 3600, delta=30)
 
 
+    def test_a_terminal_keeps_its_thread_past_the_window(self):
+        """CX-6 (#505): a terminal still running `codex` keeps its thread on the board however long ago the last turn;
+        past live_hours an app thread, or one with no terminal, is not on it."""
+        ps = [self.write(t, []) for t in ("t1", "t2", "t3")]
+        old = time.time() - 20 * 3600
+        got, th = self.live([thread("t1", ps[0], origin="codex-tui", updated=old),
+                             thread("t2", ps[1], updated=old),
+                             thread("t3", ps[2], origin="codex-tui", cwd="/w/gone", updated=old,
+                                    status={"type": "active", "activeFlags": ["waitingOnUserInput"]})],
+                            ttys=[(7, "/dev/ttys007", "/home", time.time() - 2 * 86400, "codex resume t1")])
+        self.assertEqual({s["entry"]["id"]: s["tty"] for s in got}, {"t1": "/dev/ttys007"})
+        self.assertLessEqual(th.call_args[0][0], time.time() - 2 * 86400 + 30, "asked back to the oldest terminal")
+
+
 class ReadOnly(Base):
     def test_what_it_can_do(self):
-        """CX-7, CX-21: go to it, give it a text, start and resume, rename, close; no color, model or compact."""
+        """CX-7, CX-21: go to it, give it a text, start and resume, rename, close, its color (the board's, #438); no
+        model or compact."""
         for host in ("app", "term", "other"):
-            self.assertFalse(agents.codex.capabilities(host) & {"color", "model", "compact"})
+            self.assertFalse(agents.codex.capabilities(host) & {"model", "compact"})
             self.assertIn("rename", agents.codex.capabilities(host))
         self.assertIn("close", agents.codex.capabilities("term"))
         self.assertIn("leave", agents.codex.capabilities("app"))
@@ -317,6 +361,62 @@ class Launch(Base):
         o.assert_not_called()
         self.assertIn("codex resume t9", self.launch("terminal", resume="t9")[3].call_args[0][0])
         self.assertIn("codex fork t9", self.launch("terminal", resume="t9", fork=True)[3].call_args[0][0])
+
+    def test_new_sessions_settings(self):
+        """AG-9 (#438): a new Codex session in a terminal gets codex.new_session (model, effort, sandbox), as Claude's
+        get new_session; never on resume or fork, never in the app; nothing dangerous, nothing unknown."""
+        def run(ns, where="terminal", **kw):
+            c = cfg()
+            c["codex"]["open_in"], c["codex"]["new_session"] = where, ns
+            d = tempfile.mkdtemp(dir=TMP)
+            with mock.patch.object(config, "get", return_value=c), mock.patch("mycenter.sessions.actions.open_url") as o, \
+                    mock.patch("mycenter.sessions.actions.new_tab") as tab, mock.patch.object(connections.codex, "queue"):
+                agents.codex.launch(d, **kw)
+            return tab.call_args[0][0] if tab.call_args else o.call_args[0][0]
+        line = run({"model": "gpt-x.1", "effort": "high", "permissions": "workspace-write"}, prompt="p")
+        self.assertIn("codex -C", line)
+        self.assertEqual(shlex.split(line.split("&& ", 1)[1].split(" \"$(cat")[0])[3:],
+                         ["-m", "gpt-x.1", "-c", 'model_reasoning_effort="high"', "-s", "workspace-write"])
+        self.assertIn("--approve-for-me", run({"permissions": "auto"}))
+        for ns in ({}, {"model": "x; rm -rf ~", "effort": "max", "permissions": "danger-full-access"}):
+            with self.subTest(ns=ns):
+                args = shlex.split(run(ns).split("&& ", 1)[1])[3:]  # after "codex -C <dir>": the temp dir may hold "-m"
+                self.assertEqual(args, [])
+        ns = {"model": "gpt-x.1", "effort": "high", "permissions": "read-only"}
+        for kw in ({"resume": "t9"}, {"resume": "t9", "fork": True}):
+            with self.subTest(kw=kw):
+                self.assertNotIn("gpt-x.1", run(ns, **kw))
+        self.assertNotIn("gpt-x.1", run(ns, where="app", prompt="p"))
+
+    def test_codex_own_model_is_offered(self):
+        """#445: the model Codex starts with, from the top of its config.toml (read only); a profile's is not it."""
+        home = tempfile.mkdtemp(dir=TMP)
+        with mock.patch.object(connections.codex, "home", return_value=home):
+            self.assertIsNone(agents.codex.own_model())
+            for text, want in (('model = "gpt-x.2"\nmodel_reasoning_effort = "medium"\n', "gpt-x.2"),
+                               ('# model = "old"\n[profiles.fast]\nmodel = "gpt-fast"\n', None),
+                               ('approval_policy = "never"\nmodel = "gpt-y"  # mine\n', "gpt-y")):
+                with open(os.path.join(home, "config.toml"), "w") as f:
+                    f.write(text)
+                self.assertEqual(agents.codex.own_model(), want, text)
+            from mycenter.board import configure
+            self.assertEqual(configure.sessions_info()["agents"]["codex"]["own_model"], "gpt-y")
+
+    def test_dangerous_sandbox_is_refused_by_the_config(self):
+        from mycenter.settings import confgate
+        for k, v in (("permissions", "danger-full-access"), ("permissions", "bypass"), ("effort", "max")):
+            with self.subTest(v):
+                probs = confgate.validate({"codex": {"new_session": {k: v}}})
+                self.assertTrue(any(p["path"] == "codex.new_session." + k for p in probs), probs)
+        self.assertEqual([p for p in confgate.validate({"codex": {"new_session": {"permissions": "auto", "effort": "xhigh"}}})
+                          if p["path"].startswith("codex")], [])
+
+    def test_the_config_tools_set_it(self):
+        from mycenter.board import cfgtools
+        self.assertEqual(cfgtools._sessions_patch({"codex_model": "m1", "codex_permissions": "read-only"}),
+                         {"codex": {"new_session": {"model": "m1", "permissions": "read-only"}}})
+        props = next(t for t in cfgtools.tools() if t["name"] == "sessions_apply")["inputSchema"]["properties"]
+        self.assertNotIn("danger-full-access", props["codex_permissions"]["enum"])
 
     def test_its_own_terminal(self):
         """AG-6, CX-9 (#299): Codex opens in the terminal its own setting names (iTerm2, Terminal, tmux), not Claude's;
@@ -1154,3 +1254,80 @@ class LeftThreads(Base):
             self.assertEqual(agents.codex.live_sessions(None), [])
             t["updatedAt"] = NOW  # a new turn
             self.assertEqual([s["entry"]["id"] for s in agents.codex.live_sessions(None)], ["t9"])
+
+
+class Colors(Base):
+    """#438: the board keeps a Codex session's color (Codex has none): on its card, its terminal tab and its archive card."""
+
+    def test_the_same_color_as_the_page(self):
+        codex = sys.modules["mycenter.agents.codex"]  # the module: agents.codex is its agent
+        # the page's colorOf gives these too (browser_smoke.mjs, S-3): the card, the tab and the archive agree
+        self.assertEqual([codex.fallback_color(x) for x in ("01a299fe-d811", "01a299fe-d812", "")], ["red", "blue", "red"])
+        self.assertEqual(list(codex.FALLBACK), list(config.DEFAULTS["colors"]))
+
+    def test_chosen_on_the_board_and_painted(self):
+        from mycenter.board import sessionops
+        t = {"id": "t9", "cwd": "/w", "updatedAt": NOW - 60, "createdAt": NOW - 600, "status": {"type": "notLoaded"},
+             "originator": "Codex Desktop", "name": "Draft"}
+        st: dict = {}
+        look = lambda: agents.codex.live_sessions(None)[0]["entry"]["color"]
+        with mock.patch.object(agents.codex, "on", return_value=True), \
+                mock.patch.object(agents.codex, "_look", return_value=([t], [], False)), \
+                mock.patch.object(codexlog.LOG, "update", return_value=None), \
+                mock.patch("mycenter.sessions.actions.load_state", lambda: st), \
+                mock.patch("mycenter.sessions.actions.update_state", lambda fn: fn(st)):
+            self.assertEqual(look(), sys.modules["mycenter.agents.codex"].fallback_color("t9"))
+            live = agents.codex.live_sessions(None)
+            with mock.patch.object(agents, "live_sessions", return_value=live), \
+                    mock.patch("mycenter.sessions.actions.queue_commands") as q:
+                sessionops.props({"sid": "t9", "color": "green"})
+            q.assert_not_called()  # nothing typed into Codex
+            self.assertEqual((st["codex_colors"], look()), ({"t9": "green"}, "green"))
+        for host in ("term", "app", "other"):
+            self.assertIn("color", agents.codex.capabilities(host))
+        from mycenter.sessions import actions
+        with mock.patch.object(actions, "set_tab_color") as paint, mock.patch.object(actions, "config", return_value={}):
+            actions._tab_colors.clear()
+            actions.sync_tab_colors({"t9": {"agent": "codex", "tty": "/dev/ttys031", "entry": {"id": "t9", "color": "green"}}})
+        paint.assert_called_once_with("/dev/ttys031", "green")
+
+
+class ClosedOnAQuestion(Base):
+    """CX-24 (#425): a command line thread waiting on a question with no terminal: resume it or take it off."""
+
+    def orphan(self):
+        p = self.write("t9", [])
+        got, _ = self.live([thread("t9", p, origin="codex-tui", status={"type": "active", "activeFlags": ["waitingOnApproval"]})], ttys=[])
+        self.assertEqual(len(got), 1)
+        return got[0]
+
+    def test_marked_and_in_your_turn(self):
+        from mycenter.sessions import core
+        s = self.orphan()
+        self.assertTrue(s["orphan"])
+        self.assertEqual((s["host"], s["tty"], s["waiting_for"]), ("other", None, None))
+        self.assertEqual(core.classify(s), ("me", {"code": "noterm"}))
+        self.assertEqual(agents.codex.capabilities("other"), frozenset({"resume", "rename", "leave", "color"}))
+
+    def test_a_terminal_that_answers_is_no_orphan(self):
+        p = self.write("t8", [])
+        got, _ = self.live([thread("t8", p, origin="codex-tui", status={"type": "active", "activeFlags": ["waitingOnApproval"]})],
+                           ttys=[(8, "/dev/ttys008", "/w/repo", NOW - 60, "codex")])
+        self.assertNotIn("orphan", got[0])
+        self.assertEqual(got[0]["waiting_for"], "permission")
+
+    def test_resume_allowed_and_close_leaves(self):
+        from mycenter.board import base as bbase, sessionops
+        from mycenter.settings import i18n
+        s = self.orphan()
+        with mock.patch.object(sessionops, "resume_session") as r, mock.patch.object(sessionops.repos, "gone_dir", return_value=None):
+            with mock.patch.object(bbase, "find_live", return_value=s):
+                self.assertEqual(sessionops.resume({"sid": "t9"}), {"ok": True})
+            r.assert_called_once()
+            plain = {k: v for k, v in s.items() if k != "orphan"}
+            with mock.patch.object(bbase, "find_live", return_value=plain), self.assertRaises(i18n.UserError):
+                sessionops.resume({"sid": "t9"})  # a live session with a terminal is gone to, not resumed
+        with mock.patch.object(bbase, "find_live", return_value=s), mock.patch.object(agents.codex, "leave") as lv, \
+                mock.patch.object(sessionops, "closed_here"):
+            self.assertEqual(sessionops.close_session({"sid": "t9"}), {"result": "ok: app"})
+        lv.assert_called_once_with("t9")

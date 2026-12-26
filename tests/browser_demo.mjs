@@ -106,12 +106,12 @@ try {
     } finally { $("dFind").close(); }
   })()`, "history");
   if (historyView !== "Codex,Claude") errors.push("history (PANE-12, PANE-13): " + historyView);
-  // AG-3, CX-7: the card's menu is what Codex can do in its app: open, reply, rename, take off the board; no color,
-  // no model or compact (the properties)
+  // AG-3, CX-7: the card's menu is what Codex can do in its app: open, reply, rename, take off the board, its color
+  // (the board keeps it, #438); no model or compact (the properties)
   const menu = await ev(`(() => { const s = LAST.live.find(x => x.entry.id === "${FLAKY}"), b = document.createElement("button"); document.body.append(b);
       cardMenu(s, b); const m = document.querySelector(".cm-menu"), items = [...m.querySelectorAll(".cm-item, .cm-pick")].map(x => x.firstChild.textContent);
       const r = [items.includes(t("cmOpen", "Codex")), items.includes(t("cmReply", "Codex")), items.includes(t("cmRenamePick")), items.includes(t("cmClose")),
-        !m.querySelector(".cm-colors"), !items.includes(t("cmProps"))].join(); closeChipMenu(); b.remove(); return r; })()`, "codex menu");
+        !!m.querySelector(".cm-colors"), !items.includes(t("cmProps"))].join(); closeChipMenu(); b.remove(); return r; })()`, "codex menu");
   if (menu !== "true,true,true,true,true,true") errors.push("codex card menu (CX-7): " + menu);
   // CX-21: a name given on the board goes to Codex's own store and comes back from it
   await ev(`api("/api/props", {sid: "${FLAKY}", name: "Checkout race"})`, "rename");
@@ -167,12 +167,108 @@ try {
       return [before.some(x => /Old review/.test(x)), !!more && more.textContent === t("rsEarlier", o.m.sessions.filter(s => !s.live).length), after.some(x => x === "↻ Old review")].join(); })()`, "earlier sessions");
   if (fold !== "false,true,true") errors.push("earlier sessions fold (RAD-11g): " + fold);
   // PR-10: my pull request that waits for me says my part apart from what comes after it
-  const part = await ev(`(() => { const pr = {role: "author", category: "me", reasons: [{code: "threads", n: 7, who: ["pgorbachev"]},
-      {code: "merge_check", text: "x must approve", then: true}, {code: "waiting", who: ["Philip", "Adelline"], then: true}]};
+  const part = await ev(`(() => { const pr = {role: "author", category: "me", reasons: [{code: "threads", n: 7, who: ["jdoe"]},
+      {code: "merge_check", text: "x must approve", then: true}, {code: "waiting", who: ["Leo", "Sam"], then: true}]};
       const one = {...pr, reasons: [pr.reasons[0]]};
       return [prRowReasons(pr).join(" | "), prRowReasons(one).join(" | ")].join(" ;; "); })()`, "your part");
-  if (part !== "Your part: Unanswered threads: 7 (pgorbachev) | Then: a review from Philip, Adelline ;; Unanswered threads: 7 (pgorbachev)")
+  if (part !== "Your part: Unanswered threads: 7 (jdoe) | Then: a review from Leo, Sam ;; Unanswered threads: 7 (jdoe)")
     errors.push("my part, then (PR-10): " + part);
+  // SRC-13, SRC-14 (#469, #470): "My pull requests" reads Bitbucket, GitHub and GitLab, each by its own query, with no
+  // error; its pills say whom each waits for, and a row says why in the Radar's words
+  let myPrs = "";
+  for (let i = 0; i < 60; i++) {
+    myPrs = await ev(`api("/api/feed/lists").then(d => { const g = k => (d.items || []).find(x => x.key === k) || {};
+      const row = it => it.pr ? ibFeed("lists", it).sub.startsWith(prCatLabel(it.pr) + " · ") : false;
+      return [(d.errors || []).join(" ") || "-", ["payments-api#318", "payments-sdk#47", "infra!3"].map(k => (g(k).group || "").split(":")[1]).join(),
+        (g("payments-api#320").group || "").split(":")[1], row(g("payments-api#320"))].join("|"); })`, "my pull requests");
+    if (myPrs === "-|pr-me,pr-me,pr-me|pr-others|true") break;
+    await sleep(1000);
+  }
+  if (myPrs !== "-|pr-me,pr-me,pr-me|pr-others|true") errors.push("My pull requests (SRC-14): " + myPrs);
+  // RAD-20 (#476): on the screen: the list is under the Radar, folded with its count; open, its pills are groups with
+  // their rows, and a row says whom it waits for
+  let onScreen = "";
+  for (let i = 0; i < 30; i++) {
+    onScreen = await ev(`(async () => { await loadFeeds(); renderInbox();
+      const tail = () => document.querySelector('.rs-tail[data-mk="tail:list:My pull requests"]');
+      if (!tail()) return "no list under the Radar";
+      const n = tail().querySelector(".rs-tail-h .n").textContent;
+      if (!tail().classList.contains("open")) tail().querySelector(".rs-tail-h").click();
+      const T = tail(), pills = [...T.querySelectorAll(".rs-pill")].map(p => p.firstChild.textContent);
+      const row = [...T.querySelectorAll(".rs-row")].find(r => r.querySelector(".pk-key") && r.querySelector(".pk-key").textContent.includes("320"));
+      return [n > 3, pills.join(","), !!row && row.querySelector(".rs-l2").textContent.startsWith(prCatLabel(FEEDS.lists.items.find(x => x.key === "payments-api#320").pr) + " · ")].join("|"); })()`, "lists on screen");
+    if (onScreen === "true|waiting for me,waiting for others|true") break;
+    await sleep(1000);
+  }
+  if (onScreen !== "true|waiting for me,waiting for others|true") errors.push("lists under the Radar (RAD-20): " + onScreen);
+  // RAD-20: within a pill, what has news comes before what is quiet (the newest item made quiet goes last); a rule for
+  // all lists that hides an item hides it in its list too; the search counts a list's hits
+  const listOrder = await ev(`(() => { const L = FEEDS.lists, by = {};
+    for (const it of L.items) (by[it.group] = by[it.group] || []).push(it);
+    const g = Object.keys(by).find(k => by[k].length > 1), xs = by[g].sort((a, b) => Date.parse(b.when) - Date.parse(a.when));
+    const top = g.split(":")[0]; RS_TAILS.add("list:" + L.labels[top]);
+    const keys = () => [...document.querySelectorAll('.rs-tail[data-mk="tail:list:' + L.labels[top] + '"] .rs-row')].map(r => [r.dataset.mk, r.classList.contains("rs-quiet")]);
+    const did = it => "f:lists:" + it.id;
+    xs[0].quiet = true; renderInbox();
+    const rows = keys().filter(([k]) => xs.some(it => did(it) === k)), last = rows[rows.length - 1];
+    const order = last[0] === did(xs[0]) && last[1];
+    xs[0].quiet = false;
+    xs[1].attn = {action: "hide"}; renderInbox(); const hidden = !keys().some(([k]) => k === did(xs[1])); xs[1].attn = null;
+    // the search: an item no one but its list holds (nothing found with the lists off) is counted with them on
+    const count = (it, on) => { L.enabled = on; $("q").value = it.key; renderInbox(); return SEARCH.inbox; };
+    const only = L.items.filter(it => !it.urgent).find(it => count(it, false) === 0);
+    const n = only ? count(only, true) : -1;
+    L.enabled = true; $("q").value = ""; renderInbox();
+    return [order, hidden, n > 0].join("|"); })()`, "list order");
+  if (listOrder !== "true|true|true") errors.push("lists: news first, hidden, searched (RAD-20): " + listOrder);
+  // RAD-21 (#477): the tails are built-in lists: renamed, moved below a list, removed in Settings, the Radar follows; a
+  // built-in has a name and rules only; a removed one is offered back by the ready-made lists
+  const tailsAsLists = await ev(`(async () => {
+    const pause = ms => new Promise(r => setTimeout(r, ms));
+    await refresh(); renderInbox();
+    const keys = () => [...document.querySelectorAll("#rsTails > .rs-tail")].map(x => x.dataset.mk);
+    // a row past the strip's end (the demo has none): "+N" by the count while "Waiting long" is there, none once removed
+    const plusN = () => { const e = (LAST.radar.top || []).find(x => x.kind !== "cal"); if (e) e.old = true; renderInbox(); return !!document.querySelector("#nNeeds .n-long"); };
+    const hadN = plusN(); await refresh(); renderInbox();
+    const before = keys();
+    const k = before.map(x => x.slice(5)).find(x => !x.startsWith("list:") && x !== "long");
+    await openSettings("lists");
+    const L = SWORK.lists, b = L.find(x => x.builtin === k);
+    const item = [...document.querySelectorAll("#sBody details.sitem")].find(d => d.querySelector(".s-title").textContent === tailName(k));
+    const fields = item ? item.querySelectorAll(".sfield").length : -1;
+    b.title = "Renamed tail";
+    const [m] = L.splice(L.findIndex(x => x.title === "My pull requests"), 1); L.unshift(m);
+    L.find(x => x.builtin === "long").removed = true;
+    await saveSettings(); if ($("dSettings").open) await saveSettings();
+    for (let i = 0; i < 30 && keys()[0] !== "tail:list:My pull requests"; i++) { await pause(500); await refresh(); renderInbox(); }
+    const after = keys(), head = document.querySelector('.rs-tail[data-mk="tail:' + k + '"] .rs-tail-name');
+    await openSettings("lists");
+    const keep = api, host = el("div"); document.body.append(host);
+    let back = "none";
+    try {
+      api = async path => path === "/api/lists/choices" ? {items: [], errors: [], presets: []} : {};
+      await readyPanel(SWORK.lists, () => { const p = READY.get(SWORK.lists); if (p) host.replaceChildren(p); });
+      const lab = [...host.querySelectorAll(".rd-item")].find(x => x.querySelector("b").textContent === tailName("long"));
+      if (lab) { const c = lab.querySelector("input"); c.checked = true; c.onchange();
+        [...host.querySelectorAll("button")].find(x => x.textContent === t("rdAdd", 1)).click();
+        back = String(!SWORK.lists.find(x => x.builtin === "long").removed); }
+    } finally { api = keep; host.remove(); $("dSettings").open && $("dSettings").close(); }
+    const noN = !plusN(); await refresh(); renderInbox();
+    return [before.length > 1, hadN, fields, after[0], head && head.textContent, after.includes("tail:long"), noN, back].join("|"); })()`, "tails as lists");
+  if (tailsAsLists !== "true|true|2|tail:list:My pull requests|Renamed tail|false|true|true") errors.push("the tails as built-in lists (RAD-21): " + tailsAsLists);
+  // RAD-21: a built-in's rules: its rows in the pills they name, own pill first; what they hide is not there, nor counted
+  const tailPills = await ev(`(() => {
+    const tail = () => [...document.querySelectorAll("#rsTails > .rs-tail")].find(x => !x.dataset.mk.startsWith("tail:list:") && x.querySelectorAll(".rs-row").length + +x.querySelector(".n").textContent > 1);
+    renderInbox();
+    let T = tail(); if (!T) return "no tail with two rows";
+    const k = T.dataset.mk.slice(5); RS_TAILS.add(k); renderInbox(); T = tail();
+    const dids = [...T.querySelectorAll(".rs-row")].map(r => r.dataset.mk), n = dids.length;
+    LAST.radar.tail_pills = {[k]: {[dids[0]]: "Pill X", [dids[1]]: "hide"}}; renderInbox();
+    const U = document.querySelector('.rs-tail[data-mk="tail:' + k + '"]');
+    const pills = [...U.querySelectorAll(".rs-pill")].map(p => p.firstChild.textContent), rows = [...U.querySelectorAll(".rs-row")].map(r => r.dataset.mk);
+    const out = [pills[pills.length - 1], rows.includes(dids[1]), +U.querySelector(".rs-tail-h .n").textContent === n - 1, rows[rows.length - 1] === dids[0]].join("|");
+    LAST.radar.tail_pills = {}; renderInbox(); return out; })()`, "tail pills");
+  if (tailPills !== "Pill X|false|true|true") errors.push("a built-in list's pills (RAD-21): " + tailPills);
   // CX-1: Codex turned off in Settings: its cards go
   await ev(`(async () => { await openSettings("sessions"); setP(SWORK, "codex.on", false); await saveSettings(); if ($("dSettings").open) await saveSettings(); })()`, "codex off");
   let off = "x";

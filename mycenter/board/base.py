@@ -78,12 +78,14 @@ def require(s, *caps):
 
 
 def agent_of(sid):
-    """AG-1: the agent of a session by its id: a live one's own; a closed one's from its entry in the index (#333)."""
+    """AG-1: the agent of a session by its id, to act on it: a live one's own; a closed one's from its entry in the index
+    (#333). An agent that is off says so (#444): its session is never given to another agent."""
     live = find_live(sid)
-    if live:
-        return agents.of(live)
-    e = INDEX.entries.get(sid)
-    return agents.of({"agent": getattr(e, "agent", None)})
+    e = None if live else INDEX.entries.get(sid)
+    a = agents.of(live) if live else agents.of({"agent": getattr(e, "agent", None)})
+    if not live and not a.on():  # a live session's agent is on: only an off one's sessions are not live
+        raise i18n.UserError("agent_off", agent=a.label)
+    return a
 
 
 def add_note(sid, text):

@@ -3,6 +3,52 @@
 What changed for the people who use MY CENTER, release by release. Builds on `main` between releases are not listed; see
 [releasing](docs/releasing.md) for how a release is made.
 
+## 0.8 — 2026-12-26
+
+A new map: your sessions as a tree, and any task or pull request in focus with its parts; the Radar's lists all work one way; Claude and Codex are equal agents you can hand work between.
+
+**Map**
+- The map is a tree: the sessions by state (waiting for you, working, free), the one waiting longest named, each session with its tasks and pull requests.
+- Click any task, pull request or session to put it in focus: its parts, builds and messages around it, and the other sessions that share it. The lines lead from one to the next.
+- The focus's objects stand in groups by kind (tasks, pull requests, branches, builds, messages). Each group can be folded, show only what is active, or show everything, and three buttons do it for all groups. Finished ones fold into "+N finished". A key (ⓘ) says what the marks mean.
+- Boxes fit their words in every theme and language. The lines are bolder and leave a box from separate points, and children stand on an arc around their parent.
+
+**Sessions**
+- Two views: the Board and the Map. The Board has one density, and rows waiting for you stand out more the longer they wait.
+- A closed session's work can be handed to a new session from the Archive and from search.
+- A card with no colour of its own gets one from its id.
+
+**Agents**
+- Claude can be turned off just like Codex. The agent for new work is part of "+ session" (a split button).
+- Hand a session over to the other agent. A closed session resumes with its own agent, and closed cards say which agent they had.
+- Model and effort lists come from the agents themselves. In Settings the agents stand side by side, and Codex's model is a list too.
+- Codex: a session whose terminal closed on a question can be resumed or taken off; the board keeps its colour; the threads Claude Code runs through its Codex plugin are not cards; a terminal session stays on the Board.
+
+**Your turn**
+- The mark a session ends its answer with (👉 💡 ✅ ⏳) now decides whose turn it is. The recap only words it. Offers are shown as offers.
+
+**Radar and lists**
+- Every group is named by a verb: Answer, Review, Finish, Read, Attend, Fix.
+- The Radar's tails (In work, Waiting for people, Waiting for builds) are built-in lists. Every list is drawn the same way under the Radar: folded, showing everything it found, with news first.
+- A ready-made "My pull requests" list, which judges a pull request the way the Radar does. Bitbucket lists, too.
+- The list editor shows connected sources as chips, with one query field each. One button writes the queries for the chosen chips, and the old ones come back if you want them.
+- In your pull request, a thread answered by a reviewer who approved says so.
+
+**Teams**
+- Write to a person you have no chat with yet.
+- A session can reply in Teams through the board, and each message is confirmed in the system's dialog.
+- The send permissions are asked for only when Replies are on.
+- A Teams row's menu opens the Teams app when it is installed. Ask's task carries the whole message.
+
+**Look**
+- Icons are drawn the same in every theme and font: chips, menus, close buttons, build states, session marks and the map. No more tiny, blurred or look-alike signs.
+
+**Fixes**
+- Search shows markdown as the feed does, and its footer no longer shows "Esc Close".
+- A meeting's title keeps the day strip's size.
+- A session's transcript is read by one reader at a time.
+- **Fix it** on a failed GitHub Actions build gets the end of its log again with gh 2.108, which needs a flag to print it.
+
 ## 0.7 — 2026-12-21
 
 Microsoft Teams is on the Radar, and you can reply from it; a new session board, search through everything your agents said, and Recaps as a feed.

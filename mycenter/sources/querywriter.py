@@ -11,43 +11,22 @@ from . import lists
 
 TIMEOUT = 150
 LANG_NAME = {"en": "English", "ru": "Russian", "id": "Indonesian", "el": "Greek"}
-SYNTAX = {
-    "jira": "JQL. Words go in text ~ \"...\" (or summary ~ for titles); combine with AND/OR; restrict to a project (project in (...)) "
-            "only when the request names one or its key prefix is obvious; add ORDER BY updated DESC; no date limit unless asked.",
-    "github": "GitHub issue and pull request search, as in the search box: words or \"exact phrases\", qualifiers such as org:, "
-              "repo:, is:issue, is:pr, is:open, label:, in:title,body.",
-    "slack": "Slack search, as in the search box: words or \"exact phrases\", in:#channel, from:@person, during:, after:.",
-    "linear": "Plain words: Linear's text search over the issues (no qualifiers).",
-    "gitlab": "GitLab's own API filters as a query string: project=group/name or group=group (none: every project), "
-              "type=merge_requests for merge requests (else issues), labels=a,b, search=words, state=opened (the default), "
-              "assignee_username=, author_username=, reviewer_username=, target_branch=, joined with &.",
-}
+SYNTAX = {n: x.syntax for n, x in lists.REGISTRY.items()}  # SRC-13: each list source says its own
 _jobs: dict = {}
 _lock = threading.Lock()
 
 
 def connected():
-    """The sources a list can search, as Claude needs to know them: Jira instances, GitHub, Slack and Linear workspaces."""
+    """The sources a list can search, as Claude needs to know them (their instances, workspaces): each list source says
+    whether it is connected (SRC-13)."""
     out = {}
-    jira = cfgmod.sources("jira")
-    if jira:
-        out["jira"] = [j.get("url") for j in jira if j.get("url")]
-    if connections.github.cli():
-        out["github"] = True
-    try:
-        from . import slack
-        if slack.workspaces():
-            out["slack"] = [w.get("name") or "Slack" for w in slack.workspaces()]
-    except Exception:
-        pass
-    try:
-        from . import linear
-        if linear.workspaces():
-            out["linear"] = True
-    except Exception:
-        pass
-    if cfgmod.sources("gitlab"):
-        out["gitlab"] = [connections.gitlab.base(c) for c in cfgmod.sources("gitlab")]
+    for n, x in lists.REGISTRY.items():
+        try:
+            v = x.connected()
+        except Exception:
+            v = None
+        if v:
+            out[n] = v
     return out
 
 

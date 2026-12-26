@@ -5,13 +5,27 @@ async function loadProjects() {
   $("projList").replaceChildren(...ps.map(p => el("option", {value: p})));
 }
 // one "new session" button: the task picker (with "blank, no task" in it), or the blank form when no picker is configured
-const openBlank = () => { $("nCwd").value = ""; $("nName").value = ""; $("nPrompt").value = ""; $("nPlace").checked = true; $("nGo").dataset.key = ""; newSum(); $("dNew").showModal(); };
+const openBlank = () => { $("nCwd").value = ""; $("nName").value = ""; $("nPrompt").value = ""; $("nPlace").checked = true; $("nGo").dataset.key = ""; $("nGo").dataset.agent = ""; newSum(); $("dNew").showModal(); };
+// AG-8 (#431): hand a session to another agent: a new session of that agent in the same folder, with a text the user
+// edits first (what it was about, where it stopped, its history's file); nothing goes until "Start"
+const otherAgent = a => ((CFG && CFG.agents_on) || ["claude"]).find(x => x !== (a || "claude")) || null;
+function handOver(s, to) {
+  const e = s.entry || s, from = AGENT_NAMES[s.agent || e.agent] || "Claude", name = s.name || e.title || e.ai_title || "";
+  const lines = [t("hoIntro", from, name), "",
+    (s.focus || e.first_prompt) ? t("hoTask") + " " + (s.focus || e.first_prompt).trim().slice(0, 600) : null,
+    e.branch ? t("hoBranch") + " " + e.branch : null,
+    (e.away || e.last_text) ? t("hoLast") + " " + (e.away || e.last_text).trim().slice(0, 1200) : null,
+    e.path ? t("hoLog") + " " + e.path : null];
+  $("nCwd").value = s.registry_cwd || e.cwd || ""; $("nPlace").checked = !$("nCwd").value; $("nName").value = name;
+  $("nPrompt").value = lines.filter(x => x !== null).join("\n"); $("nGo").dataset.key = ""; $("nGo").dataset.agent = to;
+  newSum(); $("dNew").showModal();
+}
 $("nCwd").onfocus = () => { $("nDir").checked = true; };
 // S-19: before a session opens, what it will be: where (its own new place, or a folder), its name, what it starts with
 function firstLine(x, n = 90) { const l = (x || "").trim().split("\n")[0]; return l.length > n ? l.slice(0, n - 1) + "…" : l; }
 function newSum() {
   const where = $("nPlace").checked ? t("sumPlace") : $("nCwd").value.trim() ? t("sumDir", homeShort($("nCwd").value.trim())) : t("sumNoDir");
-  const bits = [where, $("nName").value.trim() ? t("sumName", $("nName").value.trim()) : null, $("nPrompt").value.trim() ? t("sumStart", firstLine($("nPrompt").value)) : t("sumEmpty")];
+  const bits = [$("nGo").dataset.agent ? t("sumAgent", AGENT_NAMES[$("nGo").dataset.agent] || $("nGo").dataset.agent) : null, where, $("nName").value.trim() ? t("sumName", $("nName").value.trim()) : null, $("nPrompt").value.trim() ? t("sumStart", firstLine($("nPrompt").value)) : t("sumEmpty")];
   $("nSum").replaceChildren(...bits.filter(Boolean).map(b => el("div", {text: b})));
 }
 $("dNew").addEventListener("input", newSum); $("dNew").addEventListener("change", newSum);
@@ -25,7 +39,25 @@ function jiraSum() {
 }
 $("dJira").addEventListener("input", jiraSum); $("dJira").addEventListener("change", jiraSum);
 $("bNew").onclick = () => CFG && CFG.picker === false ? openBlank() : openPicker();
-$("nGo").onclick = () => opApi("/api/new", {place: $("nPlace").checked, key: $("nGo").dataset.key || "", cwd: $("nCwd").value, name: $("nName").value, prompt: $("nPrompt").value}, {kind: "new", title: $("nName").value || $("nCwd").value.split("/").filter(Boolean).pop()})
+$("bTeamsWrite").onclick = () => teamsWrite();  // TEAMS-13
+// AG-8 (#466): one control for a new session and its agent: "+ Claude session" with ▾, whose menu switches who takes
+// new work (the same setting as Settings → Agents and sessions); nothing beside it looks like a filter of the list. A
+// session already there keeps its own agent whatever this says. With one agent on: "+ session", no ▾
+async function setAgent(a) {
+  if (a === CFG.agent) return;
+  try { await api("/api/agent", {agent: a}); CFG = await api("/api/config"); paintAgentSw(); toast(t("agentNow", t("agName_" + CFG.agent))); }
+  catch (x) { toast(x.message); }
+}
+function paintAgentSw() {
+  const on = (CFG && CFG.agents_on) || ["claude"], two = on.length > 1, b = $("bNew"), more = $("bNewAgent");
+  b.dataset.i18n = two ? "newSessionOf" : "newSession"; b.textContent = t(b.dataset.i18n);
+  more.hidden = !two; $("newSplit").classList.toggle("split", two);
+  more.title = t("h_agent"); more.setAttribute("aria-label", t("fAgent"));
+  more.onclick = ev => { ev.stopPropagation(); chipMenu(more, [{head: t("fAgent")},
+    ...on.map(a => [el("span", {class: "pm-i"}, el("span", {class: "pm-check"}, a === CFG.agent ? gi("ok") : ""), t("agName_" + a)), () => setAgent(a)])]); };
+  if (typeof fitViewSw === "function") fitViewSw();
+}
+$("nGo").onclick = () => opApi("/api/new", {place: $("nPlace").checked, key: $("nGo").dataset.key || "", cwd: $("nCwd").value, name: $("nName").value, prompt: $("nPrompt").value, ...($("nGo").dataset.agent ? {agent: $("nGo").dataset.agent} : {})}, {kind: "new", title: $("nName").value || $("nCwd").value.split("/").filter(Boolean).pop()})
   .then(() => { $("dNew").close(); toast(openingMsg()); }).catch(x => toast(x.message));
 
 // ---- task picker: groups from the config ("picker") -> go to the task's session or create one
@@ -57,7 +89,7 @@ function taskRow(t) {
       best ? el("button", {class: "pk-ses" + (best.live ? "" : " gone"), title: best.live ? tr("goLiveTip") : tr("resumeArchTip"), onclick: main},
                  el("span", {class: "pk-dot", style: "background:" + (COLORS[best.color] || "var(--muted)")}), (best.live ? "" : "↻ ") + (best.name || tr("session")))
            : el("button", {class: "pk-new", text: tr("create"), onclick: main}),
-      extra.length || best ? el("details", {class: "pk-more", ontoggle: placeMenu}, el("summary", {text: "⋯"}),
+      extra.length || best ? el("details", {class: "pk-more", ontoggle: placeMenu}, el("summary", {title: t("cardMenuTip")}, gi("dots")),
         el("div", {class: "pk-menu"},
           best ? el("button", {text: tr("newSessionItem"), onclick: () => openCreate(t.key, t._g)}) : null,
           extra.map(ss => el("button", {text: (ss.live ? "→ " : "↻ ") + (ss.name || ss.sid.slice(0, 8)) +
@@ -135,9 +167,9 @@ function renderWhere(w) {  // S-4: its own place, or my project as it is (S-5: n
   const src = w.source ? t("src_" + w.source) + (w.pr ? " " + prLabel(w.pr) : "") : "";
   const opts = [];
   if (w.place) opts.push(whereOpt("place", t("whereWorktree"), homeShort(w.place) + (w.place_exists ? " · " + t("wherePlaceHas") : "") +
-    (w.repo ? " · " + t("whereAdds", w.repo) + " · " + (w.branch ? "⎇ " + w.branch : t("whereDetached")) : ""), w.mode === "place" || !w.project));
+    (w.repo ? " · " + t("whereAdds", w.repo) + " · " + (w.branch ? w.branch : t("whereDetached")) : ""), w.mode === "place" || !w.project));
   if (w.project) opts.push(whereOpt("project", t("whereClone"), homeShort(w.project) + (src ? " · " + src : "") +
-    (w.busy ? " · ⚠ " + t("whereBusy", w.busy) : ""), w.mode === "project"));
+    (w.busy ? " · " + t("whereBusy", w.busy) : ""), w.mode === "project"));
   const other = el("input", {id: "jCwd", list: "projList", placeholder: "~/…"});
   other.onfocus = () => { $("jw-other").checked = true; };
   opts.push(el("label", {class: "where-opt", for: "jw-other"},
@@ -262,16 +294,15 @@ $("q").onkeydown = ev => {
     if (one) { goTo(one); setTimeout(searchDone); } else if (task) task.click();  // a card's click opens its menu: Enter goes there
   }
 };
-document.addEventListener("keydown", ev => {  // "/" jumps to the search, as on GitHub; 1 2 3 4 5 switch the view, − + its size (PANE-8), \\ the right column
+document.addEventListener("keydown", ev => {  // "/" jumps to the search, as on GitHub; 1 2 switch the view, \\ the right column
   const free = !ev.target.closest("input,textarea,select,[contenteditable]") && !document.querySelector("dialog[open]") && !ev.metaKey && !ev.ctrlKey && !ev.altKey;
-  if (free && ["1", "2", "3", "4", "5"].includes(ev.key)) { ev.preventDefault(); pickView(["mosaic", "list", "fit", "map", "board"][+ev.key - 1]); return; }
-  if (free && ["-", "=", "+"].includes(ev.key)) { ev.preventDefault(); zoomView(ev.key === "-" ? -1 : 1); return; }
+  if (free && ["1", "2"].includes(ev.key)) { ev.preventDefault(); pickView(["board", "map"][+ev.key - 1]); return; }  // PANE-7
   if (free && ev.key === "\\") { ev.preventDefault(); setSide(document.documentElement.dataset.side === "off"); return; }
   if (((free && ev.key === "/") || (isCmd(ev) && ev.key.toLowerCase() === "k")) && !document.querySelector("dialog[open]")) {
     ev.preventDefault(); openFind();
   }
 });
-api("/api/config").then(c => { CFG = c; applyTheme(c.theme); openLabels();
+api("/api/config").then(c => { CFG = c; applyTheme(c.theme); openLabels(); paintAgentSw();
   if (c.language && I18N[c.language] && c.language !== LANG) { LANG = c.language; applyStatic(); renderPrs(); } if (LAST) { NODES.clear(); refresh(); } renderArchive(); }).catch(() => {});
 
 applyStatic(); applySections();
@@ -282,7 +313,6 @@ $("bFull").onclick = () => document.fullscreenElement ? document.exitFullscreen(
 document.addEventListener("fullscreenchange", () => { const on = !!document.fullscreenElement;
   $("bFull").replaceChildren(icon(on ? "min" : "max")); $("bFull").title = t(on ? "exitFullScreen" : "fullScreen"); });
 for (const b of document.querySelectorAll(".viewsw button")) b.onclick = () => b.parentElement.classList.contains("compact") ? viewMenu(b) : pickView(b.dataset.view);
-for (const b of document.querySelectorAll(".vzoom button")) b.onclick = () => zoomView(+b.dataset.zoom);
 $("bCollapse").append(icon("collapse"));
 $("bCollapse").onclick = () => collapseAll();
 paintViewBtns();

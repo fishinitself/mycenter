@@ -13,10 +13,9 @@ ID = r"(?:M|S|W|SRC|CONV|PR|CFG|CARD|MCP|RAD|MAIL|REC|DEMO|PANE|REL|CI|SEC|SPD|T
 NOT_COVERED = {
     "W-5a": "a rule of what the board does not do (no code marks a task done): nothing to run",
     "DEMO-14": "the README's GIF, recorded by bin/tour.mjs before a release; its story (a task handed over) is checked by tests/browser_demo.mjs (DEMO-3)",
-    "SRC-4": "a principle: a query stays in its source's language (each source's own query tests show it)",
     "SRC-8": "a principle of the architecture: one pipeline for every source",
     "CFG-8": "the configure skill's behaviour (find, propose, ask): read in skills/configure/SKILL.md, no test runs Claude",
-    **{f"RAD-{i}": "the Radar section is new (2026-12-01): its tests come with its code (gaps G29-G38)" for i in range(1, 14) if i not in (2, 4, 5, 7, 8, 10, 12, 13)},
+    **{f"RAD-{i}": "the Radar section is new (2026-12-01): its tests come with its code (gaps G29-G38)" for i in range(1, 14) if i not in (1, 2, 4, 5, 7, 8, 10, 12, 13)},
     **{f"RAD-11{c}": "how the page draws a row: words, time, items, colors, tails, tokens; checked by screenshots" for c in "bdef"},
     "RAD-8a": "a mail the user read is gone from the mailbox's unread list: nothing for the board to keep",
     "RAD-10c": "how the page draws the strip: checked by screenshots",
@@ -37,6 +36,8 @@ def texts(*patterns):
     out = {}
     for p in patterns:
         for f in glob.glob(os.path.join(ROOT, p), recursive=True):
+            if not os.path.isfile(f) or f.endswith((".png", ".pyc", ".gif")):
+                continue
             with open(f, encoding="utf-8") as fh:
                 out[os.path.relpath(f, ROOT)] = fh.read()
     return out
@@ -55,7 +56,9 @@ class Spec(unittest.TestCase):
         self.rules = rules()
         self.tests = texts("tests/*.py", "tests/*.js", "tests/*.mjs")
         self.tests.pop(os.path.relpath(__file__, ROOT), None)  # its own list of rules without a test cites nothing
-        self.code = texts("mycenter/**/*.py", "static/js/*.js", "skills/*/SKILL.md", "server.py", "CLAUDE.md", "README.md", "docs/guide.md", "docs/configuration.md")
+        self.code = texts("mycenter/**/*.py", "static/js/*.js", "static/css/*.css", "static/index.html", "skills/*/SKILL.md",
+                          "server.py", "bin/*", "hooks/*", "demo/**/*.json", "CLAUDE.md", "README.md", "CHANGELOG.md", "docs/*.md")
+        self.code.pop(os.path.join("docs", "rules.md"), None)  # the spec itself: its rules name each other
 
     def test_rule_ids_are_unique(self):
         self.assertEqual(sorted({r for r in self.rules if self.rules.count(r) > 1}), [])

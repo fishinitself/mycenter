@@ -62,6 +62,9 @@ def feed_out(name, snap):
     items = attention.annotate(name, snap["items"])
     out = []
     for it in items:
+        if it.get("quiet"):  # RAD-20: what a list found with no news: shown in its list only, waits for no one
+            out.append({**it, "card_of": None, "needs_me": False, "checked": None})
+            continue
         board, checked = bool(it.get("urgent")) and not it.get("in_pr"), None  # CI-9: a PR's check is in the PR's row
         if board and not it.get("opens"):  # RAD-4: a conversation's last word to me: the model says whether it asks something
             checked = checks.verdict(f"f:{name}:{it['id']}", it.get("sig"), {"kind": f"{it.get('src') or name} comment",
@@ -275,6 +278,7 @@ def archive(q, live_ids, limit=100, live=None, offset=0, counted=None):
         d["caps"] = sorted(agents.of({"agent": e.agent}).closed_capabilities())  # AG-3 (#333): its agent's
         d["notes"] = notes.get(e.id, [])
         d["stranded"] = st.get("stranded", {}).get(e.id, [])  # S-15
+        d["handover"] = (e.agent or "claude") == "claude" and fit.handover(e)  # W-10 (#496); CX-13: Claude's only
         if titles.get(e.id):
             d["title"] = titles[e.id]
         rows.append(d)

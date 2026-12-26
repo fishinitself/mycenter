@@ -91,7 +91,7 @@ def close_session(b):
     if not s:
         raise i18n.UserError("not_running")
     base.require(s, "close", "leave")  # AG-3, CX-7
-    app = not s.get("tty") and s.get("host") == "app"  # S-20: the app keeps it; the board forgets it
+    app = not s.get("tty") and (s.get("host") == "app" or bool(s.get("orphan")))  # S-20, CX-24: the agent keeps it; the board forgets it
     if not s.get("tty") and not app:
         raise i18n.UserError("no_terminal")
     if s["status"] not in ("idle", "shell"):
@@ -204,7 +204,8 @@ def handoff_start(b, lang):
 
 def resume(b):
     """Resume (or fork) a closed session; when its directory is gone the page is asked what to do."""
-    if base.find_live(b["sid"]) and not b.get("fork"):
+    live = base.find_live(b["sid"])
+    if live and not b.get("fork") and not live.get("orphan"):  # CX-24: a terminal that closed on a question resumes
         raise i18n.UserError("already_live")
     gone = repos.gone_dir(b["sid"])
     if gone and b.get("restore") not in ("worktree", "empty"):  # its directory is gone: the page asks what to do
@@ -218,7 +219,12 @@ def new_session(b):
     """A new session with an optional name and first message: in a folder of the user's, or in a new place named after
     the session and the date (S-4, S-11)."""
     cwd = places.make(key=b.get("key") or None, name=(b.get("name") or "").strip() or "session") if b.get("place") else b["cwd"]
-    sid = agents.default().launch(cwd, name=(b.get("name") or "").strip() or None,
+    a = agents.default()
+    if b.get("agent"):  # AG-8 (#431): handed over to that agent; only one that is on
+        a = agents.AGENTS.get(b["agent"])
+        if a is None or not a.on():
+            raise i18n.UserError("agent_cannot", agent=str(b["agent"]))
+    sid = a.launch(cwd, name=(b.get("name") or "").strip() or None,
                          prompt=(b.get("prompt") or "").strip() or None,
                          color=actions.pick_color(base.used_colors()))
     return {"sid": sid}

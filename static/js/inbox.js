@@ -5,6 +5,7 @@ function whoList(w) { return (w || []).join(", "); }
 function prReason(r) {
   const k = "r_" + r.code;
   if (r.code === "threads") return t(k, r.n, whoList(r.who));
+  if (r.code === "replied_ok") return t(k, whoList(r.who));  // PR-11
   if (r.code === "tasks") return t(k, r.n);
   if (r.code === "summary") return t(k, whoList(r.who), r.verdict);
   if (r.code === "merge_check") return r.text;  // the platform's own words
@@ -53,10 +54,6 @@ async function cloneGo() {
   run(d);
 }
 function prSeen(pr) { if (pr.events && pr.events.length) api("/api/prs/seen", {key: pr.key}).then(() => { pr.events = []; renderPrs(); }).catch(() => {}); }
-function prLink(pr) { return el("a", {class: "pk-key", href: pr.url, target: "_blank", text: prRef(pr), onclick: () => prSeen(pr)}); }
-function prEvents(pr) {
-  return pr.events && pr.events.length ? el("span", {class: "pr-new", title: pr.events.map(e => prEvent(e, pr.role)).join("\n")}, "● " + t("prNew") + ": " + prEvent(pr.events[pr.events.length - 1], pr.role)) : null;
-}
 function prAskBtn(pr, primary) {
   return el("button", {class: primary ? "primary mini-btn" : "mini-btn", text: t("prAsk"), title: t("prAskTip"), onclick: ev => {
     ev.stopPropagation();
@@ -95,8 +92,10 @@ async function prAsk(pr, cloneTo, sid, again) {  // sid: the session picked (W-1
   return true;
 }
 function prShort(pr) {  // "#298: Needs Work, 1 thread"
-  const bits = pr.reasons.filter(r => ["ci_failed", "conflict", "changes", "summary", "threads", "tasks"].includes(r.code))
-    .map(r => t("s_" + r.code, r.n || ""));
+  const bits = pr.reasons.filter(r => ["ci_failed", "conflict", "changes", "summary", "threads", "tasks", "replied_ok"].includes(r.code))
+    .map(r => r.code === "replied_ok" ? t("s_replied_ok", whoList(r.who)) : t("s_" + r.code, r.n || ""));
+  // PR-11: they answered and approved, and nothing else stands in the way: it can be merged once the answer is read
+  if (bits.length === 1 && pr.reasons.some(r => r.code === "replied_ok") && pr.reasons.some(r => (r.code === "approved" && r.then) || r.code === "can_merge")) bits.push(t("s_then_merge"));
   // #366: Bitbucket's merge check on failed builds is a failed build
   if (pr.reasons.some(r => r.code === "merge_check" && /failed build/i.test(r.text || ""))) bits.push(t("s_ci_failed"));
   // #363: a PR that waits only to be merged says so; a reason is never empty ("#304:")
@@ -207,9 +206,12 @@ const mailOwner = m => m.card_of || null;
 // sessionPrs, sessionMails, sessionWaits make for one session)
 function ownersIndex() {
   const add = (m, k, v) => { if (k) (m.get(k) || m.set(k, []).get(k)).push(v); }, prs = new Map(), mails = new Map(), waits = new Map();
-  if (PRS) for (const p of [...PRS.mine, ...PRS.reviews]) if (!seenNow(p, prD(p).did)) add(prs, liveOwner(p), p);
-  if (MAIL) for (const m of MAIL.items) if (!seenNow(m, mD(m).did)) add(mails, mailOwner(m), m);
-  for (const [name, f] of feedsOn()) for (const it of f.items) if (!seenNow(it, "f:" + name + ":" + it.id)) add(waits, feedOwner(it), [name, it]);
+  // TURN-5, TURN-9 (#457): an object put off with its own Later (the Radar's list: until its time or a new revision)
+  // does not make its session wait, as one Seen does not
+  const later = new Set(((LAST && LAST.radar && LAST.radar.later) || []).map(e => e.ref)), off = (o, did) => seenNow(o, did) || later.has(did);
+  if (PRS) for (const p of [...PRS.mine, ...PRS.reviews]) if (!off(p, prD(p).did)) add(prs, liveOwner(p), p);
+  if (MAIL) for (const m of MAIL.items) if (!off(m, mD(m).did)) add(mails, mailOwner(m), m);
+  for (const [name, f] of feedsOn()) for (const it of f.items) if (!off(it, "f:" + name + ":" + it.id)) add(waits, feedOwner(it), [name, it]);
   return {prs, mails, waits};
 }
 function sessionMails(sid) { return MAIL ? MAIL.items.filter(m => mailOwner(m) === sid && !seenNow(m, mD(m).did)) : []; }
@@ -238,14 +240,14 @@ const quietMark = s => s.quiet ? " · " + t("smQuiet", s.quiet) : s.handover ? "
 function sessionMenuBtn(sessions, o, primary) {
   const best = (sessions || [])[0];
   if (!best) return null;
-  return el("button", {class: primary ? "primary" : "", text: (best.live ? "→ " : "↻ ") + (best.name || t("session")) + quietMark(best) + " ▾", title: t("smTip"),
+  return el("button", {class: primary ? "primary" : "", text: (best.live ? "→ " : "↻ ") + (best.name || t("session")) + quietMark(best) + " ", title: t("smTip"),
     onclick: ev => { ev.stopPropagation(); o.seen && o.seen();
       popMenu(ev.currentTarget, "sessMenu", [
         ...sessions.map(s => el("div", {class: "sm-row"},
           el("button", {text: (s.live ? "→ " : "↻ ") + (s.name || s.sid.slice(0, 8)) + quietMark(s), title: t(s.live ? "goLiveTip" : "smResumeSend"), onclick: () => s.live ? openSession(s) : o.ask(s.sid)}),
-          s.live ? el("button", {class: "sm-send", text: "✉", title: t("smSend"), onclick: () => o.ask(s.sid)}) : null,  // W-1a: a closed one is resumed with the task
-          o.handover && !s.live ? el("button", {class: "sm-send" + (s.handover ? " primary" : ""), text: "⇢", title: t("smHandoverTip"), onclick: () => o.handover(s.sid)}) : null)),
-        el("button", {class: "sm-new", text: t("newSessionItem"), onclick: () => o.fresh()})]); }});
+          s.live ? el("button", {class: "sm-send", title: t("smSend"), "aria-label": t("smSend"), onclick: () => o.ask(s.sid)}, gi("mail")) : null,  // W-1a: a closed one is resumed with the task
+          o.handover && !s.live ? el("button", {class: "sm-send" + (s.handover ? " primary" : ""), title: t("smHandoverTip"), "aria-label": t("smHandoverTip"), onclick: () => o.handover(s.sid)}, gi("handover")) : null)),
+        el("button", {class: "sm-new", text: t("newSessionItem"), onclick: () => o.fresh()})]); }}, gi("chevD"));
 }
 function mailAskBtn(m, primary) {
   return el("button", {class: (primary ? "primary " : "") + "mini-btn", text: t("prAsk"), onclick: ev => { ev.stopPropagation(); mailAsk(m); }});
@@ -314,9 +316,6 @@ function hideRef(sid, ref, off) {
 }
 function showRef(sid, ref) {  // CARD-12: one hidden object shown again
   api("/api/hide_ref", {sid, ref, show: true}).then(() => refresh()).catch(x => toast(x.message));
-}
-function xBtn(d) {  // ✕ on a block inside a session card
-  return el("button", {class: "pb-x", text: "✕", title: t("dismissTip"), onclick: ev => { ev.stopPropagation(); dismiss(d); }});
 }
 function allDismissed() {  // every item marked seen, wherever it was shown, for the "removed" pill: the server's list
   const top = radarTop(), out = radarSeen().filter(o => PENDING.get(o.did) !== false);
@@ -402,6 +401,40 @@ function teamsReply(it) {
   };
   d.showModal(); $("trText").focus();
 }
+// TEAMS-13 (#509): a message to a person, with or without a chat between us: found in the directory, sent only when the
+// user clicks Send in the system's dialog that names the person (the server asks it)
+function teamsWrite() {
+  const w = (FEEDS.teams && FEEDS.teams.write) || [];
+  if (!w.length) return;
+  const d = $("dTeamsWrite"), inst = w[0].inst;
+  let who = null, seq = 0, timer = null;
+  const pick = p => { who = p; $("twTo").textContent = t("teamsReplyTo", p.name + (p.mail ? " <" + p.mail + ">" : "")); $("twSend").disabled = false; $("twPeople").replaceChildren(); $("twText").focus(); };
+  const find = async () => {
+    const q = $("twWho").value.trim(), my = ++seq;
+    if (q.length < 2) { $("twPeople").replaceChildren(); return; }
+    try {
+      const r = await api("/api/teams/people", {inst, q});
+      if (my !== seq) return;
+      $("twPeople").replaceChildren(...(r.people.length ? r.people.map(p => el("button", {class: "cm-item", role: "option", onclick: () => pick(p)},
+        el("span", {text: p.name}), el("span", {class: "meta", text: " " + [p.mail, p.title].filter(Boolean).join(" · ")})))
+        : [el("div", {class: "meta", text: t("teamsNoOne")})]));
+    } catch (x) { if (my === seq) toast(x.message); }
+  };
+  $("twWho").value = ""; $("twText").value = ""; $("twTo").textContent = ""; $("twPeople").replaceChildren(); $("twSend").disabled = true;
+  $("twWho").oninput = () => { who = null; $("twSend").disabled = true; $("twTo").textContent = ""; clearTimeout(timer); timer = setTimeout(find, 300); };
+  $("twSend").onclick = async () => {
+    const text = $("twText").value.trim();
+    if (!who || !text) return;
+    $("twSend").disabled = true;
+    toast(t("teamsConfirmHint"));
+    try {
+      const r = await api("/api/teams/write", {inst, user: who.id, text});
+      if (r.sent) { d.close(); toast(t("teamsSent")); } else toast(t("teamsNotSent"));
+    } catch (x) { toast(x.message); }
+    $("twSend").disabled = false;
+  };
+  d.showModal(); $("twWho").focus();
+}
 function feedAsk(name, it, sid) {  // sid: the session picked (W-1), "new", or none for the best one; true when the task went
     return api("/api/feed/ask", {feed: name, id: it.id, sid}).then(r => {
       if (r.result === "choose_dir") { $("nCwd").value = ""; $("nPlace").checked = true; $("nGo").dataset.key = r.key || ""; $("nName").value = r.name || ""; $("nPrompt").value = r.text; $("dNew").showModal(); toast(t("needDir")); return false; }
@@ -426,12 +459,16 @@ async function issueFor(name, it) {  // W-3: a new session for the item's issue,
 }
 function ibFeed(name, it) {
   const list = name === "lists";
-  return {kind: it.kind, did: "f:" + name + ":" + it.id, dsig: it.sig || "", rk: list ? it.rid : null, icon: FEED_ICONS[it.kind] || "msg", key: it.key, url: it.url,
-    title: it.title, age: it.when ? ago((Date.now() - Date.parse(it.when)) / 1000) : "", urgent: !!it.urgent, sub: it.sub || "", who: it.who || null,
+  return {kind: it.kind, did: "f:" + name + ":" + it.id, dsig: it.sig || "", rk: list ? it.rid : null, icon: FEED_ICONS[it.kind] || "msg", key: it.key, url: it.app_url || it.url,
+    title: it.title, age: it.when ? ago((Date.now() - Date.parse(it.when)) / 1000) : "", urgent: !!it.urgent, who: it.who || null,
+    // SRC-14: a pull request the board reads says whom it waits for, as the Radar's pull requests say it
+    sub: it.pr ? [it.pr.role === "reviewer" ? "@" + it.pr.author : prCatLabel(it.pr), ...prRowReasons(it.pr)].join(" · ") : it.sub || "",
     fresh: list && !!it.fresh, seen: list ? () => listSeen(it) : null, decide: it.state === "decide" && it.decision ? {feed: name, it} : null,
     fix: name === "builds" && it.state === "failed" ? () => feedAsk(name, it) : null,  // CI-11 alt: it.alt || null, opens: !!it.opens, checked: it.checked || null,
     actions: [feedAskBtn(name, it, !!it.urgent), list ? listSessionBtn(it) : null, teamsReplyBtn(name, it)],
-    m: {open: it.key ? "rsOpenIssue" : "rsOpenItem", sessions: it.sessions || [], ask: sid => feedAsk(name, it, sid),
+    // #507: a Teams row opens in Teams (its app when installed) and replies from its menu; its key is a chat, no issue
+    m: {open: name === "teams" ? "rsOpenTeams" : it.key ? "rsOpenIssue" : "rsOpenItem", reply: name === "teams" && it.to ? () => teamsReply(it) : null,
+      sessions: it.sessions || [], ask: sid => feedAsk(name, it, sid),
       fresh: list && it.src === "jira" && it.key ? () => issueFor(name, it) : () => feedAsk(name, it, "new")},
     why: () => whyBtn(it.kind, it.id, it.key + " " + it.title), attn: [it.kind, it.id, it.key + " " + it.title, name]};
 }
@@ -498,7 +535,7 @@ function rsWhyLine(o) {  // RAD-11g: what the row wants and why, in words, on to
   // #87: one its session works on, here all the same, says why: news the session has not taken in, or it is snoozed
   const bs = !o.inWork && !o.faded && o.back && rsSession(o), back = bs && t("rsBack_" + o.back, rsSesName(bs));
   const wfor = o.inWork && o.waitOn && by && (o.wait.who ? t("rsWhy_waitFor", o.wait.who, rsSesName(by)) : t(o.waitOn === "person" ? "rsWhy_waitPerson" : "rsWhy_waitBuild", rsSesName(by)));
-  const text = o.inWork ? wfor || (by ? t("rsWhy_workBy", rsSesName(by)) : t("rsWhy_work")) : o.inOthers && o.aside ? o.aside : o.faded === "later" ? t("rsWhy_later", new Date(o.until * 1000).toLocaleString(LANG, {weekday: "short", hour: "2-digit", minute: "2-digit"})) : o.faded === "dropped" ? "✦ " + t("rsWhy_dropped", (o.checked && o.checked.why) || "") : o.faded ? t(o.faded === "seen" ? "rsWhy_seen" : "rsWhy_done") : said ? "✦ " + said : t(why);
+  const text = o.inWork ? wfor || (by ? t("rsWhy_workBy", rsSesName(by)) : t("rsWhy_work")) : o.inOthers && o.aside ? o.aside : o.faded === "later" ? t("rsWhy_later", new Date(o.until * 1000).toLocaleString(LANG, {weekday: "short", hour: "2-digit", minute: "2-digit"})) : o.faded === "dropped" ? t("rsWhy_dropped", (o.checked && o.checked.why) || "") : o.faded ? t(o.faded === "seen" ? "rsWhy_seen" : "rsWhy_done") : said ? t("rsSaid", said) : t(why);
   return el("div", {class: "cm-head rs-why a-" + a}, el("div", {class: "rs-why-act"}, icon(rowIcon(o)), " " + t(o.decide ? "rsAct_build_decide" : "rsAct_" + a) + (o.inWork ? " · " + t(rsTailOf(o)) : "")),
     el("div", {text, title: said ? t("rsChecked") : null}), next ? el("div", {class: "rs-why-next"}, recapMark("rcNext"), next) : null,
     back ? el("div", {class: "rs-why-next rs-back", text: back}) : null);
@@ -579,7 +616,7 @@ function rsMenu(o, row) {
         return el("div", {class: "rs-what-m"}, ...(m ? [el("span", {class: "lbl", text: m[1] + ": "}), m[2]] : [x])); })),
     g.act === "guess" ? t("rsGuessWhy", g.via.title || "", name(g.s)) : null,
     o.decide ? [t(o.decide.it.decision.kind === "input" ? "rsProceed" : "rsApprove"), () => approveMenu(o, row)] : null, o.fix ? [t("fixIt"), o.fix] : null,
-    c.join ? [t("calJoin"), () => window.open(c.join, "_blank")] : null, c.web ? [t("calOutlook"), () => window.open(c.web, "_blank")] : null,
+    c.reply ? [t("teamsReply"), c.reply] : null, c.join ? [t("calJoin"), () => window.open(c.join, "_blank")] : null, c.web ? [t("calOutlook"), () => window.open(c.web, "_blank")] : null,
     o.url && c.open ? [t(c.open), open] : null, ...fixes.slice(0, 3),
     fixes.length > 3 ? el("button", {class: "cm-item cm-earlier", onclick: ev => { ev.stopPropagation(); ev.currentTarget.replaceWith(...fixes.slice(3).map(fixRow)); placeChipMenu(); }},
       t("rsMoreFixes", fixes.length - 3)) : null, ...(c.links || []).map(([label, url]) => [label, () => window.open(url, "_blank")]), "-",
@@ -721,7 +758,6 @@ const CMD = /Mac|iPhone|iPad/.test(navigator.platform || "") ? "⌘" : "Ctrl";
 const ALT = /Mac|iPhone|iPad/.test(navigator.platform || "") ? "⌥" : "Alt";  // #189: ⌥-click: a new session
 const isCmd = ev => ev.metaKey || ev.ctrlKey;
 const handTo = (g, s) => (g.act === "send" || g.act === "resume") && g.s.sid === s.sid;  // the session a ⌘-click hands the task to
-const withKey = (label, on) => on ? el("span", {class: "cm-k"}, label, el("span", {class: "cm-key", text: t("cmdClick", CMD)})) : label;
 // what the row's "Hand over" is: null with nothing to hand (no session sure, no task, faded), else the button or its ✓
 function rsHandBtn(o) {
   const g = rsTarget(o), c = o.m || {};
@@ -788,7 +824,7 @@ function rsRow(o) {
       rsSessionMark(o), el("span", {class: "ib-age", text: rsAge(o, Date.now() / 1000), title: rsAgeTip(o)}),
       el("span", {class: "rs-hover"}, o.fix ? el("button", {class: "rs-approve", text: t("fixIt"), title: t("fixItTip"), onclick: ev => { ev.stopPropagation(); o.fix(); }}) : null,
         o.decide ? el("button", {class: "rs-approve", text: t(o.decide.it.decision.kind === "input" ? "rsProceed" : "rsApprove"), onclick: ev => { ev.stopPropagation(); approveMenu(o, ev.currentTarget.closest(".rs-row")); }}) : null, rsTo(o), rsHandBtn(o) || rsNewBtn(o)),
-      el("button", {class: "icon rs-dots", text: "⋯", title: t("cardMenuTip"), onclick: ev => { ev.stopPropagation(); rsMenu(o, ev.currentTarget.closest(".rs-row")); }})));
+      el("button", {class: "icon rs-dots", title: t("cardMenuTip"), "aria-label": t("cardMenuTip"), onclick: ev => { ev.stopPropagation(); rsMenu(o, ev.currentTarget.closest(".rs-row")); }}, gi("dots"))));
 }
 function rsStrip(items, now) {  // the rows in time, newest on top: the future, the "now" line, then the past by the scale
   const at = o => o.kind === "cal" && o.at <= now ? now : o.at || 0;  // a meeting that runs sits at "now" (RAD-10a)
@@ -812,20 +848,76 @@ function rsStrip(items, now) {  // the rows in time, newest on top: the future, 
 // RAD-12: under the strip, its tails: what left it, folded; the open ones are kept in the browser
 let RS_TAILS = new Set(); const RS_TAIL_HOW = new Set();
 try { RS_TAILS = new Set(JSON.parse(localStorage.getItem("mc.rsTails") || "[]")); } catch (_) {}
-function rsTail(k, label, items, found) {  // found: the search names one of its rows exactly (PANE-9): open
+function rsTail(k, label, items, found, opt) {  // found: the search names one of its rows exactly (PANE-9): open
   const open = found || RS_TAILS.has(k), now = Date.now() / 1000;
   const flip = () => { if (open) RS_TAILS.delete(k); else RS_TAILS.add(k); try { localStorage.setItem("mc.rsTails", JSON.stringify([...RS_TAILS])); } catch (_) {} renderInbox(); };
   // RAD-12 (#173): one look for every tail: ▸ name count, and (i) at the end with how rows come into it (its tip; a
   // click shows it in words under the name, for a touch screen); the open tail's rows hang on a line under it
-  const how = t("rsTailTip_" + k, radarDays()), info = RS_TAIL_HOW.has(k);
+  const how = (opt && opt.tip) || t("rsTailTip_" + k, radarDays()), info = RS_TAIL_HOW.has(k);
   const i = el("span", {class: "rs-tail-i" + (info ? " on" : ""), role: "button", tabindex: "0", title: how, "aria-label": how, text: "i",
     onclick: ev => { ev.stopPropagation(); if (info) RS_TAIL_HOW.delete(k); else RS_TAIL_HOW.add(k); renderInbox(); }});
   return el("div", {class: "rs-tail" + (open ? " open" : ""), "data-mk": "tail:" + k},
     el("div", {class: "rs-tail-hrow"},
-      el("button", {class: "rs-tail-h", "aria-expanded": String(open), onclick: flip}, el("span", {class: "rs-tail-ar", text: open ? "▾" : "▸"}),
+      el("button", {class: "rs-tail-h", "aria-expanded": String(open), onclick: flip}, el("span", {class: "rs-tail-ar chev" + (open ? " down" : "")}),
         el("span", {class: "rs-tail-name", text: label}), el("span", {class: "n", text: items.length})), i),
     info ? el("div", {class: "rs-tail-how", text: how}) : null,
-    open ? el("div", {class: "rs-tail-rows"}, ...[...items].sort((a, b) => (b.at || 0) - (a.at || 0)).map(o => rsRow(o))) : null);
+    open ? el("div", {class: "rs-tail-rows"}, ...(opt && opt.rows ? opt.rows() : [...items].sort((a, b) => (b.at || 0) - (a.at || 0)).map(o => rsRow(o)))) : null);
+}
+// RAD-20 (#476): under the tails, each list, folded as a tail: open, all it found; news marked and first, its pills as groups
+function rsListRow(it) {
+  const o = {...ibFeed("lists", it), at: Date.parse(it.when) / 1000 || 0, quiet: !!it.quiet,
+    action: it.pr ? (it.pr.role === "reviewer" ? "review" : "mypr") : undefined};
+  if (isDismissed(o)) o.faded = "seen";  // marked seen (✕): still found, faded
+  const r = rsRow(o);
+  if (o.quiet) r.classList.add("rs-quiet");
+  if (o.sub) r.append(el("div", {class: "rs-l2", text: o.sub}));
+  return [o, r];
+}
+// RAD-21: a built-in list's own name, in the board's language
+const TAIL_NAMES = {work: "rsWorkTail", people: "rsPeopleTail", build: "rsBuildTail", others: "rsOthersTail", later: "rsLaterTail", long: "rsLong", dropped: "rsDropped", seen: "rsSeenTail"};
+const tailName = k => t(TAIL_NAMES[k] || k);
+// RAD-21: under the strip, the built-in lists and the user's, in the order of Settings (an old state without it: tails first)
+const rsLayout = () => (LAST && LAST.radar && LAST.radar.layout && LAST.radar.layout.length) ? LAST.radar.layout : null;
+const rsHasTail = k => { const l = rsLayout(); return !l || l.some(x => x.builtin === k); };
+function rsUnder(tails, lists, how, q) {
+  const by = Object.fromEntries(tails.map(x => [x[0], x])), pills = (LAST && LAST.radar && LAST.radar.tail_pills) || {};
+  const tail = (k, title) => { const x = by[k]; return x && rsBuiltin(k, title || x[1], x[2], q && x[2].some(o => how(o) > 1), pills[k]); };
+  const listEl = title => lists.find(e => e.dataset.mk === "tail:list:" + title);
+  const l = rsLayout();
+  if (!l) return [...tails.map(([k]) => tail(k)), ...lists];
+  const out = l.map(x => x.builtin ? tail(x.builtin, x.title) : listEl(x.list));
+  return [...out, ...lists.filter(e => !out.includes(e))];
+}
+// RAD-21 (#477): a tail is a built-in list: its name (the user's, or the board's), its rows in the pills its rules say
+function rsBuiltin(k, label, xs, found, pills) {
+  const to = o => (pills || {})[o.did] || "";
+  const rows = xs.filter(o => to(o) !== "hide");
+  if (!rows.length) return null;
+  const names = [...new Set(rows.map(to))].sort((a, b) => (a !== "") - (b !== ""));  // its own pill first
+  const opt = names.length > 1 || names[0] ? {rows: () => names.flatMap(p => {
+    const ps = rows.filter(o => to(o) === p).sort((a, b) => (b.at || 0) - (a.at || 0));
+    return [el("div", {class: "rs-pill", "data-pill": p}, el("span", {text: p || label}), el("span", {class: "n", text: ps.length})), ...ps.map(o => rsRow(o))];
+  })} : undefined;
+  return rsTail(k, label, rows, found, opt);
+}
+function rsLists(hit, how, q) {
+  const L = FEEDS.lists && FEEDS.lists.enabled ? (PREVIEW ? pvLists() : FEEDS.lists) : null;
+  const out = []; out.n = 0; out.byTitle = {};
+  if (!L) return out;
+  const order = (a, b) => (a.quiet - b.quiet) || (b.at - a.at);  // news first, then by time
+  const shown = it => it.group && !(it.attn && it.attn.action === "hide");  // a rule for all lists hides it: hidden here too
+  out.push(...L.groups.filter(g => !g.includes(":")).map(g => {
+    const pills = [g, ...L.groups.filter(x => x.startsWith(g + ":"))];
+    const rows = pills.map(p => [p, L.items.filter(it => it.group === p && shown(it)).map(rsListRow).filter(([o]) => hit(o)).sort(([a], [b]) => order(a, b))]).filter(([, xs]) => xs.length);
+    const all = rows.flatMap(([, xs]) => xs.map(([o]) => o)), own = L.labels[g] || g;
+    const pillName = p => (L.labels[p] || p).replace(own + ": ", "");
+    out.n += all.length;
+    out.byTitle[own] = true;
+    return rsTail("list:" + own, own, all, q && all.some(o => how(o) > 1), {tip: t("rsListTip"),
+      rows: () => rows.flatMap(([p, xs]) => [p === g && rows.length === 1 ? null
+        : el("div", {class: "rs-pill", "data-pill": p}, el("span", {text: p === g ? own : pillName(p)}), el("span", {class: "n", text: xs.length})), ...xs.map(([, r]) => r)]).filter(Boolean)});
+  }));
+  return out;
 }
 function radarSetup(showHelp) {
   return el("div", {class: "onb"},
@@ -841,6 +933,7 @@ function radarSetup(showHelp) {
 }
 function renderInbox() {
   const refocus = holdFocus();  // RAD-11h
+  $("bTeamsWrite").hidden = !((FEEDS.teams && FEEDS.teams.enabled && FEEDS.teams.write) || []).length;  // TEAMS-13
   // the top search box filters the Radar too: key, title, author, link
   const q = $("q").value.trim().toLowerCase();
   const how = o => qHit([o.key, o.url].join(" "), [o.title, o.sub].join(" ")), hit = o => how(o) > 0;
@@ -855,7 +948,7 @@ function renderInbox() {
   setPanelCount("radar", needs.length);
   $("nNeeds").textContent = !needs.length && (inactive || unread || failed || loadingRows) ? "" : needs.length;
   // #87: what waits long is not in the count, but beside it: "+N", a click opens that tail
-  if (olds.length && !inactive) $("nNeeds").append(el("button", {class: "n-long", text: "+" + olds.length, title: t("rsLongN", olds.length), onclick: ev => { ev.stopPropagation(); openLong(); }}));
+  if (olds.length && !inactive && rsHasTail("long")) $("nNeeds").append(el("button", {class: "n-long", text: "+" + olds.length, title: t("rsLongN", olds.length), onclick: ev => { ev.stopPropagation(); openLong(); }}));
   paintViewBtns();
   // RAD-7: done and seen stay on the strip, faded, until they pass its end
   const shown = new Set(needs.map(o => o.did));
@@ -877,7 +970,7 @@ function renderInbox() {
   // RAD-12: nothing new, but something still waits past the strip's end: say so, and open that tail in one click
   const longLine = !needs.length && olds.length && !inactive ? el("div", {class: "empty rs-nonew"},
     el("span", {text: t("rsNoNew")}),
-    el("button", {class: "link", text: t("rsLongN", olds.length), onclick: openLong})) : null;
+    rsHasTail("long") ? el("button", {class: "link", text: t("rsLongN", olds.length), onclick: openLong}) : null) : null;
   const emptyLabel = strip.length ? "rsAllHidden" : failed || CFGPROB.length ? "rsSourceError"
     : unread || loadingRows ? "rsChecking" : q ? "nothingFound" : "ibClear";
   const content = visible.length ? [...(q ? visible.filter(o => how(o) > 1).map(rsRow) : []), ...rsStrip(q ? visible.filter(o => how(o) < 2) : visible, now)]
@@ -892,9 +985,10 @@ function renderInbox() {
   // build, tests, a deploy, it waits apart, so "in work" never stands for "waits for someone"
   const inWork = radarList("work").map(o => ({...o, inWork: true, waitOn: rsWaitOn(o)})).filter(hit);
   const work = inWork.filter(o => !o.waitOn), people = inWork.filter(o => o.waitOn === "person"), builds = inWork.filter(o => o.waitOn === "build");
-  const tails = [["work", t("rsWorkTail"), work], ["people", t("rsPeopleTail"), people], ["build", t("rsBuildTail"), builds], ["others", t("rsOthersTail"), others], ["later", t("rsLaterTail"), later], ["long", t("rsLong"), olds], ["dropped", t("rsDropped"), dropped], ["seen", t("rsSeenTail"), seen]].filter(([, , xs]) => xs.length);
-  SEARCH.inbox = needs.length + (q ? tails.reduce((n, [, , xs]) => n + xs.length, 0) : 0);
-  $("rsTails").replaceChildren(...tails.map(([k, l, xs]) => rsTail(k, l, xs, q && xs.some(o => how(o) > 1))));
+  const tails = [["work", t("rsWorkTail"), work], ["people", t("rsPeopleTail"), people], ["build", t("rsBuildTail"), builds], ["others", t("rsOthersTail"), others], ["later", t("rsLaterTail"), later], ["long", t("rsLong"), olds], ["dropped", t("rsDropped"), dropped], ["seen", t("rsSeenTail"), seen]].filter(([k, , xs]) => xs.length && rsHasTail(k));  // RAD-21: a removed built-in is not drawn
+  const lists = rsLists(hit, how, q);  // RAD-20: the lists; the search counts their hits too
+  SEARCH.inbox = needs.length + (q ? tails.reduce((n, [, , xs]) => n + xs.length, 0) + lists.n : 0);
+  $("rsTails").replaceChildren(...rsUnder(tails, lists, how, q).filter(Boolean));
   const errs = [CFGPROB.length && t("cfgProblems", CFGPROB.map(p => (p.path ? p.path + ": " : "") + p.problem).join("; ")),
     PRS && PRS.errors.length && PRS.errors.join("; "), MAIL && MAIL.errors.length && MAIL.errors.join("; "),
     CAL && CAL.errors && CAL.errors.length && CAL.errors.join("; "),
@@ -926,7 +1020,7 @@ function recapSteps(x, hm, now, redraw) {
   const few = x.earlier.length <= RC_FEW;
   const fold = (key, open, text, n) => el("button", {class: "rc-fold", "aria-expanded": String(open),
     onclick: ev => { ev.stopPropagation(); if (RC_DAYS.has(key)) RC_DAYS.delete(key); else RC_DAYS.add(key); redraw(); }},
-    el("span", {class: "rc-ar", text: open ? "▾" : "▸"}), text, n ? el("span", {class: "n", text: n}) : null);
+    el("span", {class: "rc-ar chev" + (open ? " down" : "")}), text, n ? el("span", {class: "n", text: n}) : null);
   return el("div", {class: "rc-earlier"}, ...days.flatMap((d, i) => {
     const key = x.sid + "|" + rsDayStart(d.k, now), open = (few || !i) !== RC_DAYS.has(key), all = few || i > 0 || RC_DAYS.has(key + "|more");
     const rest = d.steps.length - RC_FEW;

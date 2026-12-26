@@ -75,8 +75,9 @@ def last_words(events):
         if "stop_hook" in ev:
             repair = ev["stop_hook"].startswith(marks.REPAIR_PREFIX) and out is not None
         elif "say" in ev or (ev.get("end") and ev.get("text")):
-            if not repair:
-                out = (ev.get("say") or ev.get("text"), ev["t"])
+            said = ev.get("say") or ev.get("text")
+            if not repair and not (out and "end" in ev and said == out[0]):  # a completion repeating it keeps its time (#459)
+                out = (said, ev["t"])
             repair = False
         elif any(k in ev for k in ("user", "tool", "call", "interrupt")):
             repair = False
@@ -109,7 +110,9 @@ def eligible(st, p):
     u = st["user"] or {}
     later = (u.get("later") or {}).get(p["key"])  # put off at a revision: a new one ends it (TURN-5)
     put_off = bool(later) and later["revision"] == p["updated"] and later["until"] > 0
-    return bool(p["needs_me"]) and f"{p['key']}@{rel(p['updated'])}" not in (u.get("seen") or []) and not put_off
+    m = expected_mark(st["events"])  # TURN-18 (#455): held by its session's ⏳ ✅ 💡 after its last news: in "In work"
+    held = bool(m) and m["mark"] in ("⏳", "✅", "💡") and m["since"] >= p["updated"]
+    return bool(p["needs_me"]) and f"{p['key']}@{rel(p['updated'])}" not in (u.get("seen") or []) and not put_off and not held
 
 
 def expected_mark(events):
@@ -211,7 +214,7 @@ class Turn(unittest.TestCase):
         sz = (st["user"] or {}).get("snooze")
         return sz and {"until": self.now + sz["until"], "set_iso": iso(self.now + sz["set"])}
 
-    def radar_of(self, sid, st, rc):
+    def radar_of(self, sid, st, rc, tm=None):
         """Each pull request's place on the real Radar (RAD-7, REC-7) with this recap: top, work, seen, later, others, off."""
         now, prs = self.now, prs_of(st)
         view = {"enabled": True, "mine": [{**p, "card_of": sid, "updated": now + p["updated"],
@@ -223,7 +226,8 @@ class Turn(unittest.TestCase):
                  for k, v in (u.get("later") or {}).items()}
         sz = self.snooze(st)
         cache = {sid: {**rc, "at": now + rc["at"]}} if rc else {}
-        with mock.patch.dict(recaps._cache, cache, clear=True), mock.patch.dict(recaps._live_sig, {sid: "sig"}, clear=True):
+        with mock.patch.dict(recaps._cache, cache, clear=True), mock.patch.dict(recaps._live_sig, {sid: "sig"}, clear=True), \
+                mock.patch.dict(recaps._marks, {sid: tm}, clear=True):  # TURN-18 (#455): its mark, as note() keeps it
             r = radar.top(view, {}, {}, {}, dismissed, now, {}, radar.DAYS, {}, later, radar.work_of(recaps, {sid: sz} if sz else {}, now))
         out = {p["key"]: "off" for p in prs}
         for place in ("top", "work", "seen", "later", "others"):
@@ -234,8 +238,10 @@ class Turn(unittest.TestCase):
 
     def page_input(self, s0, st, rc):
         seen = set((st["user"] or {}).get("seen") or [])  # the page's own filter (ownersIndex): what is seen is not passed
-        prs = [{**p, "updated": self.now + p["updated"]} for p in prs_of(st) if f"{p['key']}@{rel(p['updated'])}" not in seen]
-        return {"s0": s0, "prs": prs, "recap": {**rc, "at": self.now + rc["at"]} if rc else None}
+        later = (st["user"] or {}).get("later") or {}  # #457: and one put off by its own Later, as the Radar lists it
+        off = lambda p: p["key"] in later and later[p["key"]]["revision"] == p["updated"] and later[p["key"]]["until"] > 0
+        prs = [{**p, "updated": self.now + p["updated"]} for p in prs_of(st) if f"{p['key']}@{rel(p['updated'])}" not in seen and not off(p)]
+        return {"s0": s0, "prs": prs, "recap": {**rc, "at": self.now + rc["at"], **({"cutoff": iso(self.now + rc["cutoff"])} if rc.get("cutoff") is not None else {})} if rc else None}
 
     def decision(self, out, rc):
         """The page's answer as the corpus writes it: primary reason, action as kind:ref@revision, since, words' source."""
@@ -248,7 +254,7 @@ class Turn(unittest.TestCase):
             action = f"{kind}:{ref}@{rel(round(float(at) - self.now, 3))}"
         words = None
         if mine and primary in ("question", "permission"):
-            words = "recap" if rc and rc.get("next") and out["text"] == rc["next"] else "message"
+            words = "mark" if out.get("mark") else "permission" if out.get("perm") else "recap" if rc and rc.get("next") and out["text"] == rc["next"] else "message"
         return {"lane": out["lane"], "primary": primary, "action": action, "snoozed": out["snoozed"],
                 "since": rel(out["since"] - self.now) if mine else None, "words": words, "text": out["text"]}
 
@@ -267,10 +273,11 @@ class Turn(unittest.TestCase):
                 lane, label = "done", {**label, "snoozed": True}
             self.assertEqual({"lane": lane, "code": label["code"], **({"snoozed": True} if label.get("snoozed") else {})}, exp["server"], sid)
             s0 = {"lane": lane, "label": label, "status_since": self.now + st["status_since"],
-                  "entry": {"id": sid, "last_text": e.get("last_text"), "last_text_ts": e.get("last_text_ts")}}
+                  "entry": {"id": sid, "last_text": e.get("last_text"), "last_text_ts": e.get("last_text_ts"), "turn_mark": e.get("turn_mark")},
+                  "snooze": views.live_snooze(sz, e, self.now)}  # M-9: the page gets the session's snooze, as views.state gives it
             for v in ("as-is",) + VARIANTS:
                 rc = st["recap"] if v == "as-is" else variant(v, st)
-                runs.append((sid, st, exp, v, s0, rc, self.radar_of(sid, st, rc)))
+                runs.append((sid, st, exp, v, s0, rc, self.radar_of(sid, st, rc, e.get("turn_mark"))))
         if node is None:  # the server and the Radar alone
             pages = [None] * len(runs)
         else:

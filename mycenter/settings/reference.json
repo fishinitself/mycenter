@@ -116,6 +116,15 @@
    "hint": "h_time",
    "text": "The workday as [start, end], e.g. [\"09:00\", \"18:00\"]: the day strip and the free windows."
   },
+  "claude": {
+   "tab": "sessions",
+   "readme": true
+  },
+  "claude.on": {
+   "tab": "sessions",
+   "label": "fClaudeOn",
+   "hint": "h_claudeOn"
+  },
   "codex": {
    "tab": "sessions",
    "readme": true
@@ -518,6 +527,11 @@
    "tab": "lists",
    "label": "fListGitlab",
    "hint": "h_listGitlab"
+  },
+  "lists[].match.bitbucket": {
+   "tab": "lists",
+   "label": "fListBitbucket",
+   "hint": "h_listBitbucket"
   },
   "lists[].match.gitlab_instance": {
    "tab": "lists",
@@ -1050,6 +1064,16 @@
    "label": "fSlackName",
    "hint": "h_slackName"
   },
+  "teams[].send": {
+   "tab": "sources",
+   "label": "fTeamsSend",
+   "hint": "h_teamsSend"
+  },
+  "teams[].new_chats": {
+   "tab": "sources",
+   "label": "fTeamsNew",
+   "hint": "h_teamsNew"
+  },
   "teams[].days": {
    "tab": "sources",
    "label": "fTeamsDays"
@@ -1058,6 +1082,38 @@
    "tab": "sources",
    "label": "fAsk",
    "hint": "h_ask"
+  },
+  "codex.new_session.model": {
+   "tab": "sessions",
+   "label": "sxModel",
+   "text": "The model of new Codex sessions in a terminal (codex -m); empty = Codex's own (its config.toml). The app's new threads keep the app's own."
+  },
+  "codex.new_session.effort": {
+   "tab": "sessions",
+   "label": "sxEffort",
+   "values": [
+    "minimal",
+    "low",
+    "medium",
+    "high",
+    "xhigh"
+   ],
+   "text": "The reasoning effort of new Codex sessions in a terminal (codex -c model_reasoning_effort); empty = Codex's own."
+  },
+  "codex.new_session.permissions": {
+   "tab": "sessions",
+   "label": "sxPerm",
+   "values": [
+    "read-only",
+    "workspace-write",
+    "auto"
+   ],
+   "text": "What new Codex sessions in a terminal may do: read-only or workspace-write (codex -s), or auto (codex --approve-for-me: approvals reviewed for you, in the workspace-write sandbox); empty = Codex's own. danger-full-access and the bypass are left out on purpose: tasks carry text from mail and chats. A resumed session keeps its own."
+  },
+  "codex.models": {
+   "tab": "sessions",
+   "part_of": "codex",
+   "text": "The models the agents' table offers for new Codex sessions, beside the one Codex's own config.toml names (read only)."
   }
  }
 }

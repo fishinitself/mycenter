@@ -41,9 +41,10 @@ const SOURCE_KINDS = [
     W("api_key", "fLinearKey", "secret", {hint: "h_linearKey"}), W("name", "fSlackName", "text", {hint: "h_slackName", half: true}),
     W("days", "fSlackDays", "number", {half: true}), W("ask_patterns", "fAsk", "list", {hint: "h_ask", adv: true})]},
   // TEAMS-1: an app registered in the organization's Entra ID; the sign-in itself is the button by Check (TEAMS-2)
-  {key: "teams", label: "Teams", many: true, test: "teams", signin: true, sub: g => g.name || "", blank: {tenant: "", client_id: "", secret: "", name: ""}, item: [
+  {key: "teams", label: "Teams", many: true, test: "teams", signin: true, sub: g => g.name || "", blank: {tenant: "", client_id: "", secret: "", name: "", send: false, new_chats: false}, item: [
     W("tenant", "fTeamsTenant", "text", {hint: "h_teamsTenant", half: true}), W("client_id", "fTeamsClient", "text", {hint: "h_teamsClient", half: true}),
-    W("secret", "fTeamsSecret", "secret", {hint: "h_teamsSecret"}), W("name", "fSlackName", "text", {hint: "h_slackName", half: true})]},
+    W("secret", "fTeamsSecret", "secret", {hint: "h_teamsSecret"}), W("name", "fSlackName", "text", {hint: "h_slackName", half: true}),
+    W("send", "fTeamsSend", "bool", {dflt: false, hint: "h_teamsSend", half: true}), W("new_chats", "fTeamsNew", "bool", {dflt: false, hint: "h_teamsNew", half: true})]},
   {key: "ical", label: "iCal", many: true, test: "ical", sub: g => g.name || (/^(keychain:|\$)/.test(g.url || "") ? g.url : hostOf(g.url)), blank: {url: "", name: ""}, item: [
     W("url", "fIcalUrl", "secret", {hint: "h_icalUrl"}), W("name", "fIcalName", "text", {hint: "h_icalName", half: true}), W("email", "fIcalEmail", "text", {hint: "h_icalEmail", half: true})]},
   {key: "exchange", label: "Exchange", test: "exchange", sub: g => hostOf(g.ews_url), blank: {ews_url: "", user: "", password: "", auth: "ntlm"}, item: [
@@ -76,21 +77,29 @@ const SCHEMA = [
     W("unread_limit", "fUnreadLimit", "number", {adv: true, half: true}), W("interval", "fInterval", "number", {adv: true, half: true})]})]},
   // Jira news is the "Jira" list now: the server reads an old "questions" section as it (lists.converted)
   {tab: "lists", grp: "feat", fields: [W("attention.rules", "fAttnRules", "attnrules", {hint: "h_attnRules", cc: "ccEasyRules"}), W("lists", "fLists", "objlist", {hint: "h_lists", cc: "ccEasyLists", addLabel: "listAdd", test: "list", ready: true,
-    title: it => it.title, sub: it => [["jira", "Jira"], ["github", "GitHub"], ["slack", "Slack"], ["linear", "Linear"], ["gitlab", "GitLab"]].filter(([k]) => it.match && (it.match[k] || k === "linear" && (it.match.linear_view || it.match.linear_filter) || k === "mail" && it.match.mail_folder || k === "github" && it.match.github_project)).map(([, l]) => l).join(" · "),
-    blank: {title: "", match: {jira: "", github: "", slack: "", linear: "", gitlab: ""}, news: {new: true, comments: true, status: true}},
+    title: it => it.builtin ? (it.title || tailName(it.builtin)) : it.title,
+    sub: it => it.builtin ? t("lsBuiltin") : listSourcesOf(it).map(s => s.label).join(" · "),  // SRC-13: the sources it asks
+    // RAD-21: a built-in list (a Radar tail): its name and rules; ✕ keeps it removed; every list moves up and down
+    itemFor: it => it.builtin ? [W("title", "fListTitle", "text", {hint: "h_builtinTitle"}), W("rules", "fListRules", "listrules", {hint: "h_builtinRules"})] : null,
+    skip: it => !!(it.builtin && it.removed), remove: (list, i) => { if (list[i].builtin) list[i].removed = true; else list.splice(i, 1); }, order: true,
+    blank: {title: "", match: {}, news: {new: true, comments: true, status: true}},
     item: [W("title", "fListTitle", "text", {hint: "h_listTitle"}), W("about", "fListAbout", "querywriter", {hint: "h_listAbout"}),
-      W("match.jira", "fListJira", "textarea", {hint: "h_listJira"}), W("match.jira_instance", "fListJiraInst", "jirasel", {adv: true}),
-      W("match.github", "fListGithub", "text", {hint: "h_listGithub"}),
-      W("match.github_project", "fListGhProject", "text", {hint: "h_listGhProject"}),
-      W("match.github_project_view", "fListGhView", "number", {hint: "h_listGhView", half: true}),
-      W("match.github_project_query", "fListGhQuery", "text", {hint: "h_listGhQuery"}),
-      W("match.slack", "fListSlack", "text", {hint: "h_listSlack"}),
-      W("match.linear", "fListLinear", "text", {hint: "h_listLinear"}), W("match", "", "linearsrc"),
-      W("match.gitlab", "fListGitlab", "text", {hint: "h_listGitlab"}),
-      W("waits", "fListWaits", "bool", {hint: "h_listWaits"}),
+      // #478: the connected sources as chips; a chosen one shows its query, its refinements folded by it
+      W("", "fListSources", "lsources", {hint: "h_listSources", item: [
+        W("match.jira", "fListJira", "textarea", {hint: "h_listJira", src: "jira"}), W("match.jira_instance", "fListJiraInst", "jirasel", {src: "jira", more: true}),
+        W("match.github", "fListGithub", "text", {hint: "h_listGithub", src: "github"}),
+        W("match.github_project", "fListGhProject", "text", {hint: "h_listGhProject", src: "github", more: true}),
+        W("match.github_project_view", "fListGhView", "number", {hint: "h_listGhView", half: true, src: "github", more: true}),
+        W("match.github_project_query", "fListGhQuery", "text", {hint: "h_listGhQuery", src: "github", more: true}),
+        W("match.slack", "fListSlack", "text", {hint: "h_listSlack", src: "slack"}),
+        W("match.linear", "fListLinear", "text", {hint: "h_listLinear", src: "linear"}), W("match", "", "linearsrc", {src: "linear", more: true}),
+        W("match.gitlab", "fListGitlab", "text", {hint: "h_listGitlab", src: "gitlab"}),
+        W("match.bitbucket", "fListBitbucket", "text", {hint: "h_listBitbucket", src: "bitbucket"})]}),
+      W("rules", "fListRules", "listrules", {hint: "h_listRules", cc: "ccEasyRules"}),  // with its preview, in sight
+      W("waits", "fListWaits", "bool", {hint: "h_listWaits", adv: true}),
       W("ask_patterns", "fAsk", "list", {hint: "h_ask", adv: true}),
-      W("rules", "fListRules", "listrules", {hint: "h_listRules", cc: "ccEasyRules"}),
-      W("news.new", "fListNew", "bool", {half: true}), W("news.comments", "fListComments", "bool", {half: true}), W("news.status", "fListStatus", "bool", {half: true})]})]},
+      W("news.new", "fListNew", "bool", {half: true, adv: true}), W("news.comments", "fListComments", "bool", {half: true, adv: true}),
+      W("news.status", "fListStatus", "bool", {half: true, adv: true})]})]},
   {tab: "prs", grp: "feat", fields: [W("prs", "fPrsEnabled", "group", {item: [
     W("github.author_query", "fGhAuthor", "text", {hint: "h_ghQuery", adv: true}), W("github.review_query", "fGhReview", "text", {hint: "h_ghQuery", adv: true}),
     W("interval", "fInterval", "number", {adv: true, half: true}), W("bitbucket_user", "fBbUser", "text", {adv: true, half: true}), W("ack_patterns", "fAck", "list", {hint: "h_ack", adv: true}),
@@ -103,10 +112,10 @@ const SCHEMA = [
     W("", "fRadarPlace", "note"),
     ...["answer", "review", "mypr", "message", "meeting", "build"].map(a => W("radar.place." + a, "rsAct_" + a, "select", {half: true,
       options: [["", "pTop"], ["off", "pOff"]]}))]},
-  {tab: "sessions", grp: "base", fields: [  // #297: each agent a block of the same shape, then the agent for new work
-    W("", "sxWhere", "h"), W("", "", "sessions", {part: "where"}),  // AG-6 (#299): one table, a column per agent
-    W("", "", "sessions", {part: "claude"}), W("", "", "sessions", {part: "codex"}),  // CX-1
-    W("agent", "fAgent", "select", {head: true, hint: "h_agent", half: true, options: [["claude", "agName_claude"], ["codex", "agName_codex"]]}),  // CX-10
+  {tab: "sessions", grp: "base", fields: [  // #438: the agent for new work first, then one table, a column per agent
+    W("agent", "fAgent", "select", {head: true, hint: "h_agent", half: true, options: [["claude", "agName_claude"], ["codex", "agName_codex"]]}),  // CX-10, AG-8
+    W("", "sxAgents", "h"), W("", "", "sessions", {part: "where"}),  // AG-1, AG-6 (#299, #438): on the board, where, new sessions
+    W("", "", "sessions", {part: "claude"}), W("", "", "sessions", {part: "codex"}),  // each agent's Advanced
     W("", "", "setupwhy")]},
   {tab: "helper", grp: "feat", fields: [  // #286: the helper model, what it does, and what it costs (CFG-16)
     W("helper", "fHelper", "select", {hint: "h_helper", half: true, options: [["claude", "agName_claude"], ["codex", "agName_codex"]]}),  // CX-13
@@ -121,6 +130,10 @@ const SCHEMA = [
 const SGROUPS = [["base", ["general", "appearance", "sources", "sessions", "workspace"]],
   ["feat", ["radar", "helper", "mail", "picker", "calendar", "lists", "prs"]]];
 const hostOf = u => (u || "").replace(/^https?:\/\//, "").replace(/\/.*$/, "");
+// SRC-13: the sources a list can read, as the server's registry gives them ({name, label, asks: the keys that ask it})
+let LSOURCES = [];
+const LS_ON = new WeakMap();  // #478: a list's sources chosen in the settings window before their query is typed
+const listSourcesOf = it => LSOURCES.filter(s => it.match && s.asks.some(k => { const v = it.match[k]; return typeof v === "string" ? v.trim() : v; }));
 let SINFO = {}, TSOURCES = [], TSHOWS = {}, WSINFO = {}, ARULES = [], ASTATES = {}, SVER = null, SORIG = "", CFGCH = null, CFGVER = null, CFGPROB = [], SWORK = {}, SDEF = {}, STAB = "general", MROBOTS = [];
 const clone = o => JSON.parse(JSON.stringify(o ?? null));
 function getP(o, path) { return path.split(".").reduce((a, k) => a == null ? undefined : a[k], o); }
@@ -146,13 +159,39 @@ function ctxValue(f, v) {  // a setting's value for Claude: never a secret itsel
   const s = typeof v === "string" ? v : JSON.stringify(v);
   return s.length > 300 ? s.slice(0, 300) + "…" : s;
 }
-const ccHere = (anchor, ctx) => el("button", {class: "cc-mini", type: "button", text: "✦", title: t("ccHereTip"),
-  onclick: ev => { ev.preventDefault(); ev.stopPropagation(); toggleCcBox(anchor(), ctx()); }});
+const ccHere = (anchor, ctx) => el("button", {class: "cc-mini", type: "button", title: t("ccHereTip"), "aria-label": t("ccHereTip"),
+  onclick: ev => { ev.preventDefault(); ev.stopPropagation(); toggleCcBox(anchor(), ctx()); }}, gi("spark"));
 const fieldCtx = (f, path, obj) => t("ccCtxField", enText("tab_" + STAB), f.label ? enText(f.label) : "(the whole tab)", path, ctxValue(f, getP(obj, f.key)));
 function sourcesCtx(obj) {  // the Sources tab is no setting of its own: say which sources are there
   const got = SOURCE_KINDS.map(k => [k.key, getP(obj, k.key)]).filter(([, v]) => v).map(([k, v]) => Array.isArray(v) ? k + " ×" + v.length : k);
   return t("ccCtxTab", enText("tab_" + STAB), STAB) + "; configured sources: " + (got.join(", ") || "none");
 }
+// AG-9 (#462): an agent's models as it tells them (Settings' info: catalog): its main ones, the user's own names, then
+// "More" with the rest; with no catalog, the given list as before. The value is what starts the session (--model, -m)
+const catalogOf = n => (((typeof SINFO !== "undefined" && SINFO.agents) || {})[n] || {}).catalog || null;
+function modelSel(n, list, cur, none, onch) {
+  const cat = catalogOf(n), s2 = el("select", {}, el("option", {value: "", text: none})), opt1 = x => el("option", {value: x.value || x, text: x.name || x});
+  if (cat && cat.models.length) {
+    const known = new Set(cat.models.map(m => m.value)), more = cat.models.filter(m => !m.main);
+    s2.append(...cat.models.filter(m => m.main).map(opt1), ...[...new Set([...(list || []), cur].filter(x => x && !known.has(x)))].map(opt1));
+    if (more.length) s2.append(el("optgroup", {label: t("sxMoreModels")}, ...more.map(opt1)));
+  } else s2.append(...[...new Set([...(list || []), cur].filter(Boolean))].map(opt1));
+  s2.value = cur || ""; s2.onchange = () => onch(s2.value || undefined);
+  return s2;
+}
+// AG-9 (#462): the efforts the chosen model supports (no model chosen: the agent's default model's), its default named
+// in the first option; a model with no effort greys it
+function effortSel(n, model, fallback, cur, none, onch) {
+  const cat = catalogOf(n), m = cat && model ? cat.models.find(x => x.value === model) : null;
+  const list = !cat ? fallback : m ? m.efforts : model ? fallback : (cat.efforts.length ? cat.efforts : fallback);
+  const dflt = m ? m.effort : cat && !model ? cat.effort : null;
+  const s2 = el("select", {}, el("option", {value: "", text: none + (dflt ? " (" + dflt + ")" : "")}),
+    ...[...new Set([...(list || []), cur].filter(Boolean))].map(x => el("option", {value: x, text: x})));
+  s2.value = cur || ""; s2.disabled = !!(m && !m.efforts.length && !cur); s2.onchange = () => onch(s2.value || undefined);
+  return s2;
+}
+// AG-9 (#444): an agent is on in the settings being edited: Claude unless turned off, Codex once turned on
+const agentOn = n => n === "claude" ? getP(SWORK, "claude.on") !== false : !!getP(SWORK, n + ".on");
 function fieldsEl(fields, obj) {  // a two-column form: basic fields, then the advanced ones folded under "Advanced"
   const basic = fields.filter(f => !f.adv).map(f => fieldEl(f, obj)), adv = fields.filter(f => f.adv);
   if (adv.length) basic.push(el("details", {class: "adv"}, el("summary", {text: t("advanced")}), el("div", {class: "sform"}, adv.map(f => fieldEl(f, obj)))));
@@ -227,7 +266,7 @@ function ruleListEditor(o) {
           el("span", {class: "mr-btns"},
             el("button", {class: "icon", text: "↑", title: t("mrUp"), disabled: i === 0 ? "" : null, onclick: () => mv(-1)}),
             el("button", {class: "icon", text: "↓", title: t("mrDown"), disabled: i === list.length - 1 ? "" : null, onclick: () => mv(1)}),
-            el("button", {class: "icon s-x", text: "✕", title: t("setRemove"), onclick: () => { attach(); list.splice(i, 1); draw(); }})));
+            xBtn({class: "icon s-x", title: t("setRemove"), onclick: () => { attach(); list.splice(i, 1); draw(); }})));
         return open.has(r) ? [line, editor(r)] : [line];
       }),
       ...(o.tail ? [el("div", {class: "mr-tail"}, o.tail())] : []),
@@ -247,7 +286,7 @@ function fieldEl(f, obj) {
     ...(f.label ? [el(f.head ? "h4" : "label", f.head ? {class: "s-h"} : {}, lbl(f.label), ask ? " " : "", ask)] : []));  // #297: head: the field heads its part of the tab; no label, no empty line
   // a setting that is easier to describe than to fill in (rules, lists, sources): Settings say so and offer Claude here (CFG-2)
   // #350: the tab's one "Set up with Claude" in its title asks about this field; the line is a hint, with no button of its own
-  if (f.cc) { TAB_CC.push(() => f.type === "catalog" ? sourcesCtx(obj) : fieldCtx(f, path, obj)); wrap.append(el("div", {class: "cc-easy"}, el("span", {text: "✦ " + t(f.cc)}))); }
+  if (f.cc) { TAB_CC.push(() => f.type === "catalog" ? sourcesCtx(obj) : fieldCtx(f, path, obj)); wrap.append(el("div", {class: "cc-easy"}, el("span", {}, gi("spark"), " " + t(f.cc)))); }
   let input;
   // the default as the placeholder: from the defaults, or from the field when its section has none (the calendar is off by default)
   const ph = def != null && def !== "" ? t("setDefault", shown(def)) : f.ph != null ? t("setDefault", shown(f.ph)) : "";
@@ -300,12 +339,37 @@ function fieldEl(f, obj) {
     return el("h4", {class: "s-h", text: lbl(f.label)});
   } else if (f.type === "note") {  // a line of text: where something lives now
     return el("div", {class: "sfield"}, el("div", {class: "shint", text: lbl(f.label)}));
+  } else if (f.type === "lsources") {  // #478: the sources a list reads, as chips: the connected ones, and one it still asks
+    obj.match = obj.match || {};
+    const m = obj.match, body = el("div", {class: "ls-body"});
+    const on = LS_ON.get(obj) || LS_ON.set(obj, new Set()).get(obj);  // chosen in this window, its query not typed yet
+    const keysOf = s => [...new Set([...s.asks, ...f.item.filter(x => x.src === s.name && x.key.startsWith("match.")).map(x => x.key.slice(6))])];
+    const filled = v => v != null && (Array.isArray(v) ? v.length > 0 : String(v).trim() !== "");
+    const has = s => keysOf(s).some(k => filled(m[k])), chosen = s => has(s) || on.has(s.name);
+    const draw = () => {
+      const shown = LSOURCES.filter(s => s.connected !== false || has(s));  // a query of a source no longer connected is kept, marked
+      const chips = el("div", {class: "ls-chips"}, ...shown.map(s => el("button", {type: "button", "data-src": s.name, text: s.label,
+        class: "ls-chip" + (chosen(s) ? " on" : "") + (s.connected === false ? " off" : ""), title: s.connected === false ? t("lsNotConnected") : "",
+        onclick: () => { if (chosen(s)) { on.delete(s.name); for (const k of keysOf(s)) delete m[k]; } else on.add(s.name); draw(); }})));
+      const blocks = shown.filter(chosen).map(s => {
+        const own = f.item.filter(x => x.src === s.name), main = own.filter(x => !x.more), more = own.filter(x => x.more);
+        return el("div", {class: "ls-src", "data-src": s.name},
+          s.connected === false ? el("div", {class: "ls-warn", text: s.label + ": " + t("lsNotConnected")}) : null,  // the field names its source
+          el("div", {class: "sform"}, (main.length ? main : [W("match." + s.name, "", "text")]).map(x => fieldEl(x, obj))),  // SRC-13: a source with no fields of its own: its query
+          more.length ? el("details", {class: "adv ls-more"}, el("summary", {text: t("lsRefine")}), el("div", {class: "sform"}, more.map(x => fieldEl(x, obj)))) : null);
+      });
+      body.replaceChildren(chips, ...(blocks.length ? blocks : [el("div", {class: "shint", text: t("lsPick")})]));
+    };
+    draw();
+    wrap.classList.add("grow"); wrap.append(body);
+    if (f.hint) wrap.insertBefore(el("div", {class: "shint", text: lbl(f.hint)}), body);
+    return wrap;
   } else if (f.type === "linearsrc") {  // what a list reads in Linear besides its words: a saved view or a filter (from Claude's choices)
     const m = cur || {}, f2 = m.linear_filter || {};
     if (!m.linear_view && !m.linear_filter) return el("div", {hidden: ""});
     const what = m.linear_view ? t("lvView") : f2.project ? t("lvProject") : f2.team ? t("lvTeam", ((f2.team.key || {}).eq) || "") : t("lvFilter");
     const row = el("div", {class: "sfield"}, el("div", {class: "shint"}, what + (m.linear_workspace ? " · " + m.linear_workspace : "") + " ",
-      el("button", {class: "mini", text: "✕", title: t("setRemove"), onclick: () => {
+      xBtn({class: "mini", title: t("setRemove"), onclick: () => {
         ["linear_view", "linear_filter", "linear_workspace"].forEach(k => delete m[k]);
         row.dispatchEvent(new Event("input", {bubbles: true}));  // the item's header shows its sources: redraw it
         row.replaceWith(el("div", {hidden: ""})); }})));
@@ -320,7 +384,10 @@ function fieldEl(f, obj) {
     const list = Array.isArray(cur) ? cur : [];
     if (!Array.isArray(cur)) setP(obj, f.key, list);
     const box = el("div", {class: "objlist"});
+    const shownAt = () => list.map((it, i) => i).filter(i => !(f.skip && f.skip(list[i])));
+    const mv = (i, d) => { const at = shownAt(), k = at.indexOf(i), j = at[k + d]; if (j == null) return; [list[i], list[j]] = [list[j], list[i]]; draw(); };
     const draw = () => box.replaceChildren(...list.map((it, i) => {
+      if (f.skip && f.skip(it)) return null;
       // a check's result: a second line of the header, under the title and the buttons (beside them it pushed the title out)
       const res = el("div", {class: "s-res meta", "data-own": 1}), ipath = pathJoin(pathOf(obj), f.key) + "[" + i + "]";
       OBJ_PATH.set(it, ipath);
@@ -328,15 +395,17 @@ function fieldEl(f, obj) {
         el("span", {class: "s-title", text: (f.title && f.title(it)) || t("setNew")}),
         el("span", {class: "s-sub", text: f.sub ? f.sub(it) || "" : ""}),
         el("span", {class: "s-acts", onclick: ev => ev.preventDefault()},  // the buttons do not fold the row
-          f.test ? testBtn(f.test, () => it, res) : null,
+          f.order ? el("button", {class: "icon s-up", text: "↑", title: t("mrUp"), disabled: shownAt()[0] === i ? "" : null, onclick: () => mv(i, -1)}) : null,
+          f.order ? el("button", {class: "icon s-down", text: "↓", title: t("mrDown"), disabled: shownAt().slice(-1)[0] === i ? "" : null, onclick: () => mv(i, 1)}) : null,
+          f.test && !it.builtin ? testBtn(f.test, () => it, res) : null,
           ccHere(() => head, () => t("ccCtxItem", enText("tab_" + STAB), enText(f.label), (f.title && f.title(it)) || "new", ipath)),
-          el("button", {class: "s-x", text: "✕", title: t("setRemove"), onclick: () => { list.splice(i, 1); draw(); }})), res);
+          xBtn({class: "s-x", title: t("setRemove"), onclick: () => { if (f.remove) f.remove(list, i); else list.splice(i, 1); draw(); }})), res);
       const d = el("details", {class: "sitem", ...(OPEN_ITEMS.has(it) ? {open: ""} : {})}, head, ...fieldsEl((f.itemFor && f.itemFor(it)) || f.item, it));
       d.addEventListener("toggle", () => d.open ? OPEN_ITEMS.add(it) : OPEN_ITEMS.delete(it));
       d.addEventListener("input", () => { const ti = head.querySelector(".s-title"); ti.textContent = (f.title && f.title(it)) || t("setNew");
         if (f.sub) head.querySelector(".s-sub").textContent = f.sub(it) || ""; });
       return d;
-    }), el("div", {class: "s-addrow"}, el("button", {class: "s-add", text: t(f.addLabel || "setAdd"), onclick: () => { const it = clone(f.blank || {}); OPEN_ITEMS.add(it); list.push(it); draw(); }}),
+    }).filter(Boolean), el("div", {class: "s-addrow"}, el("button", {class: "s-add", text: t(f.addLabel || "setAdd"), onclick: () => { const it = clone(f.blank || {}); OPEN_ITEMS.add(it); list.push(it); draw(); }}),
       f.ready ? el("button", {class: "s-add", text: t("rdOpen"), title: t("rdTip"), onclick: () => readyPanel(list, draw)}) : null),
       READY.get(list) || "");
     draw();
@@ -369,9 +438,8 @@ function fieldEl(f, obj) {
     let promptTimer = null;
     const draw = () => {
       const avail = SINFO.open_in || {}, cur = val("open_in") || "iterm";
-      const model = opt(val("models"), getP(SWORK, "new_session.model"), t("sxAsClaude")), effort = opt(val("efforts"), getP(SWORK, "new_session.effort"), t("sxAsClaude"));
-      model.onchange = () => setP(SWORK, "new_session.model", model.value || undefined);
-      effort.onchange = () => setP(SWORK, "new_session.effort", effort.value || undefined);
+      const model = modelSel("claude", catalogOf("claude") ? getP(SWORK, "models") : val("models"), getP(SWORK, "new_session.model"), t("sxAsClaude"), v => { setP(SWORK, "new_session.model", v); draw(); });
+      const effort = effortSel("claude", getP(SWORK, "new_session.model"), getP(SWORK, "efforts") || val("efforts"), getP(SWORK, "new_session.effort"), t("sxAsClaude"), v => setP(SWORK, "new_session.effort", v));
       const perm = opt(val("permission_modes"), getP(SWORK, "new_session.permission_mode"), t("sxAsClaude"));
       perm.onchange = () => setP(SWORK, "new_session.permission_mode", perm.value || undefined);
       const tabc = el("input", {type: "checkbox"}); tabc.checked = val("tab_color") !== false; tabc.onchange = () => { SWORK.tab_color = tabc.checked; };
@@ -391,13 +459,11 @@ function fieldEl(f, obj) {
       // context window per model: only for a model the board does not know yet
       const ctx = Object.entries(getP(SWORK, "context_window") || {});
       const ctxRows = el("div", {class: "ws-list"}, ...ctx.map(([m, n]) => el("div", {class: "ws-row"}, el("span", {class: "ws-path", text: m}), el("span", {class: "meta", text: Number(n).toLocaleString()}),
-        el("button", {class: "icon s-x", text: "✕", title: t("setRemove"), onclick: () => { const c = {...SWORK.context_window}; delete c[m]; SWORK.context_window = Object.keys(c).length ? c : undefined; if (!SWORK.context_window) delete SWORK.context_window; draw(); }}))));
+        xBtn({class: "icon s-x", title: t("setRemove"), onclick: () => { const c = {...SWORK.context_window}; delete c[m]; SWORK.context_window = Object.keys(c).length ? c : undefined; if (!SWORK.context_window) delete SWORK.context_window; draw(); }}))));
       const cm = el("input", {type: "text", placeholder: t("sxCtxModel")}), cn = el("input", {type: "number", placeholder: "200000"});
       if (part === "colors") return box.replaceChildren(el("h4", {text: t("sxColors")}), el("label", {class: "ws-q"}, tabc, t("sxTabColor")),
         el("div", {class: "ws-q"}, el("span", {class: "ws-l", text: t("sxAutoColors")}), dots));
-      // #297: an agent's block: its name with its switch, where its sessions open (cards), its new sessions, Advanced
-      const head = (name, on) => el("h4", {class: "s-h s-agent"}, el("span", {text: t("agName_" + name)}), on ||
-        el("span", {class: "meta", text: t("sxAlwaysOn")}));
+      // #438: an agent's block is its column in the table and its Advanced below
       if (part === "prompt") {
         const shown = !!draw.exOpen;
         const tog = el("button", {class: "mini-btn", text: t(shown ? "sxHideEx" : "sxShowEx"), onclick: () => { draw.exOpen = !shown; draw(); }});
@@ -406,42 +472,66 @@ function fieldEl(f, obj) {
         if (!shown) ta.oninput = () => { SWORK.task_prompt = ta.value.split("\n"); };
         return shown ? showEx(own ? SWORK.task_prompt : null) : null;
       }
-      if (part === "where") {  // AG-6: a row per place, a column per agent (Codex's only while it is on), a choice in each
-        const ags = SINFO.agents || {claude: {places: avail}}, names = Object.keys(ags).filter(n => n === "claude" || getP(SWORK, "codex.on"));
+      if (part === "where") {  // AG-1, AG-6 (#438): a column per agent, the same rows for each: on the board, where, new sessions
+        const ags = SINFO.agents || {claude: {places: avail}}, names = Object.keys(ags);
+        const live = agentOn;
         const curOf = n => n === "claude" ? cur : (getP(SWORK, "codex.open_in") || "app");
         const setOf = (n, p) => { if (n === "claude") SWORK.open_in = p; else setP(SWORK, "codex.open_in", p); draw(); };
         const places = ["app", "iterm", "terminal", "tmux"];
         const cell = (n, p) => { const has = (ags[n].places || {})[p], can = p in (ags[n].places || {});
-          const r = el("input", {type: "radio", name: "sx-open-" + n, value: p}); r.checked = curOf(n) === p; r.disabled = !has && curOf(n) !== p;
+          const r = el("input", {type: "radio", name: "sx-open-" + n, value: p}); r.checked = curOf(n) === p; r.disabled = !live(n) || (!has && curOf(n) !== p);
           r.onchange = () => setOf(n, p);
-          return el("td", {class: "sx-c" + (has ? "" : " off"), title: !can ? t("sxNoAgentPlace", t("agName_" + n)) : has ? "" : t("sxNotHere")}, r); };
+          return el("td", {class: "sx-c" + (has && live(n) ? "" : " off"), title: !can ? t("sxNoAgentPlace", t("agName_" + n)) : has ? "" : t("sxNotHere")}, r); };
         const rowName = p => p === "app" ? [el("b", {text: t("sxItsApp")}), el("span", {class: "meta", text: t("sxOpen_app")})]
           : [el("b", {text: t("o_" + p)}), el("span", {class: "meta", text: t("sxOpen_" + p)})];
+        // AG-9 (#444): each agent has its switch; the last one on cannot be turned off, and says why
+        const onCell = n => {
+          const c = el("input", {type: "checkbox", id: n === "codex" ? "sxCodexOn" : "sxOn_" + n}), last = live(n) && !names.some(o => o !== n && live(o));
+          c.checked = live(n); c.disabled = last;
+          c.onchange = () => { setP(SWORK, n + ".on", c.checked); const y = $("sBody").scrollTop; drawSettings(); $("sBody").scrollTop = y; };
+          return el("td", {class: "sx-c", title: last ? t("sxLastOn") : ""}, c);
+        };
+        // new sessions: Claude's from new_session, Codex's from codex.new_session (in a terminal; the app keeps its own)
+        const cxSel = (k, list, label) => { const s2 = el("select", {}, el("option", {value: "", text: t("sxAsCodex")}),
+            ...list.map(x => el("option", {value: x, text: label ? t(label + x) : x}))); s2.value = getP(SWORK, "codex.new_session." + k) || "";
+          s2.onchange = () => setP(SWORK, "codex.new_session." + k, s2.value || undefined); return s2; };
+        // #445, #462: a list as Claude's: Codex's own models as it tells them, its config.toml's and the user's codex.models
+        const cxCur = getP(SWORK, "codex.new_session.model");
+        const cxModel = modelSel("codex", [(ags.codex || {}).own_model, ...(getP(SWORK, "codex.models") || [])].filter(Boolean), cxCur, t("sxAsCodex"),
+          v => { setP(SWORK, "codex.new_session.model", v); draw(); });
+        const cxEffort = effortSel("codex", cxCur, ["low", "medium", "high", "xhigh"], getP(SWORK, "codex.new_session.effort"), t("sxAsCodex"),
+          v => setP(SWORK, "codex.new_session.effort", v));
+        const NEW = {model: {claude: model, codex: cxModel}, effort: {claude: effort, codex: cxEffort},
+          perm: {claude: perm, codex: cxSel("permissions", ["read-only", "workspace-write", "auto"], "cxPerm_")}};
+        const newCell = (k, n) => { const x = NEW[k][n]; if (x) x.disabled = x.disabled || !live(n); return el("td", {class: "sx-c sx-in" + (live(n) ? "" : " off")}, x || null); };
+        const newRow = (k, label) => el("tr", {class: "sx-new"}, el("td", {class: "sx-p"}, el("b", {text: t(label)})), ...names.map(n => newCell(k, n)));
+        const sep = key => el("tr", {class: "sx-sep"}, el("td", {colspan: String(names.length + 1)}, el("span", {class: "ws-l", text: t(key)})));
+        const appNote = live("codex") && curOf("codex") === "app" && names.includes("codex");
         return box.replaceChildren(el("table", {class: "sx-where"},
           el("thead", {}, el("tr", {}, el("th", {}), ...names.map(n => el("th", {text: t("agName_" + n)})))),
-          el("tbody", {}, ...places.map(p => el("tr", {}, el("td", {class: "sx-p"}, ...rowName(p)), ...names.map(n => cell(n, p)))))));
+          el("tbody", {}, el("tr", {}, el("td", {class: "sx-p"}, el("b", {text: t("sxOnBoard")})), ...names.map(onCell)),
+            sep("sxWhere"), ...places.map(p => el("tr", {}, el("td", {class: "sx-p"}, ...rowName(p)), ...names.map(n => cell(n, p)))),
+            sep("sxNew"), newRow("model", "sxModel"), newRow("effort", "sxEffort"), newRow("perm", "sxPerm"))),
+          el("div", {class: "shint", text: t("sxNewHint") + (appNote ? " " + t("sxCodexAppOwn") : "")}));
       }
       if (part === "codex") {
         const on = !!getP(SWORK, "codex.on");
-        const sw = el("label", {class: "s-switch"}, (() => { const c = el("input", {type: "checkbox"}); c.checked = on;
-          c.onchange = () => { setP(SWORK, "codex.on", c.checked); const y = $("sBody").scrollTop; drawSettings(); $("sBody").scrollTop = y; };  // the table gets its column
-          return c; })(), t("fCodexOn"));
         const hours = el("input", {type: "number", min: 1, value: getP(SWORK, "codex.live_hours") ?? "", placeholder: "8"});
         hours.onchange = () => setP(SWORK, "codex.live_hours", hours.value ? Number(hours.value) : undefined);
-        return box.replaceChildren(head("codex", sw), el("div", {class: "shint", text: t("h_codexOn")}),
-          ...(on ? [el("details", {class: "s-adv"}, el("summary", {text: t("advanced")}),
-              el("div", {class: "ws-q"}, el("span", {class: "ws-l", text: t("fCodexHours")}), hours), el("div", {class: "shint", text: t("h_codexHours")}))] : []));
+        const cxModels = el("input", {type: "text", value: (getP(SWORK, "codex.models") || []).join(", "), placeholder: catalogOf("codex") ? catalogOf("codex").models.filter(m => m.main).map(m => m.value).join(", ") : (SINFO.agents?.codex?.own_model) || ""});  // #462
+        cxModels.onchange = () => { const l = cxModels.value.split(",").map(y => y.trim()).filter(Boolean); setP(SWORK, "codex.models", l.length ? l : undefined); draw(); };
+        return box.replaceChildren(el("details", {class: "s-adv"}, el("summary", {text: t("advancedOf", t("agName_codex"))}),
+          el("div", {class: "shint", text: t("h_codexOn")}),
+          el("div", {class: "ws-q"}, el("span", {class: "ws-l", text: t("sxModels")}), cxModels),  // #445: as Claude's
+          el("div", {class: "shint", text: t("sxListsHint")}),
+          ...(on ? [el("div", {class: "ws-q"}, el("span", {class: "ws-l", text: t("fCodexHours")}), hours), el("div", {class: "shint", text: t("h_codexHours")})] : [])));
       }
-      box.replaceChildren(head("claude"),
-        el("h4", {text: t("sxNew")}),
-        el("div", {class: "ws-q"}, el("span", {class: "ws-l", text: t("sxModel")}), model),  // a row each, as the other settings
-        el("div", {class: "ws-q"}, el("span", {class: "ws-l", text: t("sxEffort")}), effort),
-        el("div", {class: "ws-q"}, el("span", {class: "ws-l", text: t("sxPerm")}), perm),
-        el("div", {class: "shint", text: t("sxNewHint")}),
-        el("details", {class: "s-adv"}, el("summary", {text: t("advanced")}),
-          el("div", {class: "ws-q"}, el("span", {class: "ws-l", text: t("sxModels")}), (() => { const x = el("input", {type: "text", value: (getP(SWORK, "models") || []).join(", "), placeholder: (D.models || []).join(", ")});
+      if (!agentOn("claude")) return box.replaceChildren();  // #444: off, nothing of Claude's is offered
+      box.replaceChildren(  // #438: its new sessions are in the table; here its Advanced
+        el("details", {class: "s-adv"}, el("summary", {text: t("advancedOf", t("agName_claude"))}),
+          el("div", {class: "ws-q"}, el("span", {class: "ws-l", text: t("sxModels")}), (() => { const x = el("input", {type: "text", value: (getP(SWORK, "models") || []).join(", "), placeholder: (catalogOf("claude") ? catalogOf("claude").models.filter(m => m.main).map(m => m.value) : D.models || []).join(", ")});  // #462
             x.onchange = () => { const l = x.value.split(",").map(y => y.trim()).filter(Boolean); if (l.length) SWORK.models = l; else delete SWORK.models; draw(); }; return x; })()),
-          el("div", {class: "ws-q"}, el("span", {class: "ws-l", text: t("sxEfforts")}), (() => { const x = el("input", {type: "text", value: (getP(SWORK, "efforts") || []).join(", "), placeholder: (D.efforts || []).join(", ")});
+          el("div", {class: "ws-q"}, el("span", {class: "ws-l", text: t("sxEfforts")}), (() => { const x = el("input", {type: "text", value: (getP(SWORK, "efforts") || []).join(", "), placeholder: ((catalogOf("claude") || {}).efforts || D.efforts || []).join(", ")});  // #462
             x.onchange = () => { const l = x.value.split(",").map(y => y.trim()).filter(Boolean); if (l.length) SWORK.efforts = l; else delete SWORK.efforts; draw(); }; return x; })()),
           el("div", {class: "shint", text: t("sxListsHint")}),
           el("div", {class: "ws-l", text: t("sxCtx")}), el("div", {class: "shint", text: t("sxCtxHint")}), ctxRows,
@@ -513,7 +603,7 @@ function fieldEl(f, obj) {
       // S-12: the places the board made; removing one shows first what would be lost, then removes on a second click
       const placesBox = el("div", {class: "ws-list"}, el("div", {class: "meta", text: t("tgLoading")}));
       const placeRow = p => {
-        const lost = el("div", {class: "meta pl-lost"}), x = el("button", {class: "icon s-x", text: "✕", title: t("plRemove")});
+        const lost = el("div", {class: "meta pl-lost"}), x = xBtn({class: "icon s-x", title: t("plRemove")});
         const row = el("div", {class: "ws-row pl-row"}, el("b", {class: "ws-pre", text: p.name}), el("span", {class: "ws-path", text: homeShort(p.path)}),
           el("span", {class: "meta", text: [p.key, p.repos.join(", "), p.live ? t("plLive", p.live) : "", p.idle ? t("plIdle") : ""].filter(Boolean).join(" · ")}), x, lost);
         const lostText = ls => ls.map(l => l.repo ? t("plLost", l.repo, l.changes, l.commits) : t("plFiles", l.n_files, l.files.join(", "))).join(" · ");
@@ -550,7 +640,7 @@ function fieldEl(f, obj) {
         el("h4", {text: t("wsRepos")}), el("div", {class: "shint", text: t("h_wsRepos")}),
         el("div", {class: "ws-list"}, ...roots.map((r, i) => el("div", {class: "ws-row"}, el("span", {class: "ws-path", text: r}),
           el("span", {class: "meta", text: r in info ? (info[r] == null ? t("wsNoDir") : t("wsRepoN", info[r])) : t("wsNew")}),
-          el("button", {class: "icon s-x", text: "✕", title: t("setRemove"), onclick: () => { SWORK.roots = roots.filter((_, j) => j !== i); draw(); }}))),
+          xBtn({class: "icon s-x", title: t("setRemove"), onclick: () => { SWORK.roots = roots.filter((_, j) => j !== i); draw(); }}))),
           el("div", {class: "ws-row ws-add"}, add, el("button", {class: "mini-btn", text: t("wsAdd"), onclick: doAdd}))),
         el("h4", {text: t("wsTask")}), ex,
         el("div", {class: "ws-q"}, el("span", {class: "ws-l", text: t("wsMode")}),
@@ -563,7 +653,7 @@ function fieldEl(f, obj) {
         el("h4", {text: t("wsKnown")}), el("div", {class: "shint", text: t(remembered.length ? "h_wsKnown" : "wsKnownNone")}),
         remembered.length ? el("div", {class: "ws-list"}, ...remembered.map(r => el("div", {class: "ws-row"},
           el("b", {class: "ws-pre", text: r.prefix}), el("span", {class: "ws-path", text: r.dir}), el("span", {class: "meta", text: t(r.how === "set" ? "wsSet" : "wsLearned")}),
-          el("button", {class: "icon s-x", text: "✕", title: t("wsForget"), onclick: async () => {
+          xBtn({class: "icon s-x", title: t("wsForget"), onclick: async () => {
             if (r.how === "set") { if (SWORK.dir_by_prefix) delete SWORK.dir_by_prefix[r.prefix]; }
             else { try { await api("/api/workspace/forget", {prefix: r.prefix}); } catch (_) {} }
             WSINFO.remembered = remembered.filter(x => x !== r); draw(); }})))) : null,
@@ -689,7 +779,7 @@ function fieldEl(f, obj) {
         el("span", {class: "mr-btns"},
           el("button", {class: "icon", text: "↑", title: t("mrUp"), disabled: i === 0 ? "" : null, onclick: () => mv(-1)}),
           el("button", {class: "icon", text: "↓", title: t("mrDown"), disabled: i === all.length - 1 ? "" : null, onclick: () => mv(1)}),
-          el("button", {class: "icon s-x", text: "✕", title: t("setRemove"), onclick: () => { all.splice(i, 1); draw(); }})));
+          xBtn({class: "icon s-x", title: t("setRemove"), onclick: () => { all.splice(i, 1); draw(); }})));
     };
     let redrawLines = () => {};
     const draw = () => {
@@ -706,21 +796,28 @@ function fieldEl(f, obj) {
     return wrap;
   } else if (f.type === "querywriter") {  // what to watch, in the user's words: Claude writes the queries below from it
     if (obj.preset) { wrap.style.display = "none"; return wrap; }  // a built-in list's queries are its own
-    const SRC = [["jira", "Jira"], ["github", "GitHub"], ["slack", "Slack"], ["linear", "Linear"], ["gitlab", "GitLab"]];
     const ta = el("textarea", {rows: 2, placeholder: t("qwPh")}); ta.value = cur || "";
     ta.oninput = () => setP(obj, f.key, ta.value.trim() || undefined);
     const out = el("div", {class: "qw-out"});
     const note = QW_NOTES.get(obj);  // what the last writing gave: per source what it found, and why
     if (note) out.append(...note.lines.map(([lab, n, why, err]) => el("div", {class: "qw-line" + (err ? " err" : "")},
       el("b", {text: lab}), el("span", {class: "qw-n", text: err ? err : t("qwFound", n)}), why ? el("span", {class: "qw-why", text: why}) : null)),
-      el("div", {class: "shint", text: t("qwCost", note.cost)}));
-    const go = async all => {
+      el("div", {class: "shint", text: t("qwCost", note.cost)}),
+      // the queries it replaced: back in one click
+      note.before ? el("button", {class: "mini qw-undo", text: t("qwUndo"), title: t("qwUndoTip"), onclick: () => {
+        for (const [k, v] of Object.entries(note.before)) { if (v === undefined) delete obj.match[k]; else obj.match[k] = v; }
+        QW_NOTES.delete(obj); drawSettings(); }}) : null);
+    const go = async () => {
       const want = ta.value.trim();
       if (!want) { ta.focus(); return; }
-      // a source a list already reads otherwise (a Linear view or filter) is not given words on top of it
-      const m = obj.match || {}, fill = SRC.map(([k]) => k).filter(k => !(k === "linear" && (m.linear_view || m.linear_filter)) && !(k === "github" && m.github_project) && (all || !(m[k] || "").trim()));
-      if (!fill.length) { out.replaceChildren(el("div", {class: "shint", text: t("qwAllSet")})); return; }
-      write.disabled = again.disabled = true;
+      // a source a list already reads otherwise (a Linear view or filter, a GitHub project) is not given words on top of it
+      // #478: for the sources chosen as chips; none chosen: every connected one, and Claude picks (its queries light their chips)
+      const m = obj.match || {}, on = LS_ON.get(obj) || new Set();
+      const free = LSOURCES.filter(s => s.connected !== false && !s.asks.slice(1).some(k => m[k]));
+      const chosen = free.filter(s => on.has(s.name) || (m[s.name] || "").trim());
+      const fill = (chosen.length ? chosen : free).map(s => s.name);
+      if (!fill.length) { out.replaceChildren(el("div", {class: "shint", text: t("qwNoSource")})); return; }
+      write.disabled = true;
       try {
         let j = await api("/api/lists/write", {want, fill});
         const id = j.id;
@@ -732,19 +829,20 @@ function fieldEl(f, obj) {
         if (j.state !== "done") { const code = "qwErr_" + (j.error || "").replace(/\W+/g, "_"); throw new Error(I18N.en[code] ? t(code) : j.error || "?"); }
         const r = j.result;
         obj.match = obj.match || {};
-        for (const [k, q] of Object.entries(r.queries)) obj.match[k] = q;
+        const before = {}; let replaced = false;
+        for (const [k, q] of Object.entries(r.queries)) { before[k] = obj.match[k]; if ((obj.match[k] || "").trim() && obj.match[k] !== q) replaced = true; obj.match[k] = q; }
         if (!(obj.title || "").trim() && r.title) obj.title = r.title;
         QW_NOTES.set(obj, {cost: (j.cost || 0).toFixed(2), lines: Object.keys(r.queries).map(k => {
-          const fd = (r.found || {})[k] || {}, lab = (SRC.find(([x]) => x === k) || [k, k])[1];
-          return [lab, fd.count >= 50 ? "50+" : fd.count || 0, r.why[k] || "", fd.error || ""]; })});
+          const fd = (r.found || {})[k] || {}, lab = (LSOURCES.find(s => s.name === k) || {label: k}).label;
+          return [lab, fd.count >= 50 ? "50+" : fd.count || 0, r.why[k] || "", fd.error || ""]; }), before: replaced ? before : null});
         drawSettings();
       } catch (x) { out.replaceChildren(el("div", {class: "qw-line err", text: t("qwFailed", x.message)})); }
-      finally { write.disabled = again.disabled = false; }
+      finally { write.disabled = false; }
     };
-    const write = el("button", {class: "primary mini", text: t("qwWrite"), title: t("qwWriteTip"), onclick: () => go(false)});
-    const again = el("button", {class: "mini", text: t("qwRewrite"), title: t("qwRewriteTip"), onclick: () => go(true)});
+    // one button (#478): it writes the chosen sources' queries, replacing what is there; what it replaced comes back
+    const write = el("button", {class: "primary mini", text: t("qwWrite"), title: t("qwWriteTip"), onclick: () => go()});
     wrap.classList.add("grow");
-    wrap.append(ta, el("div", {class: "qw-btns"}, write, again), out);
+    wrap.append(ta, el("div", {class: "qw-btns"}, write), out);
     if (f.hint) wrap.insertBefore(el("div", {class: "shint", text: lbl(f.hint)}), ta);
     return wrap;
   } else if (f.type === "listrules") {  // a list's rules: where each item goes; the same kind of list as attention rules
@@ -755,7 +853,8 @@ function fieldEl(f, obj) {
       x.value = r.news || ""; x.oninput = () => { if (x.value) r.news = x.value; else delete r.news; }; return ["lrNews", x, "news"]; };
     // a preset's own pills are codes, named in the board's language (a name typed here is a pill of that name)
     const own = {jira: ["fyi"], github: ["assigned", "mine", "involved"]}[obj.preset] || [];
-    const actions = ["waits", ...own, "hide"];
+    const bi = !!obj.builtin;  // RAD-21: a built-in list's rules put rows into pills or hide them; never on the strip
+    const actions = bi ? ["hide"] : ["waits", ...own, "hide"];
     // the preview: the items of the list's last poll, placed by these rules as they are edited; what moves is marked
     const pv = el("div", {class: "lpv"}), shut = new Set(), opened = new Set(), full = new Set();
     const title = () => (obj.title || "").trim();
@@ -815,21 +914,24 @@ function fieldEl(f, obj) {
       box.counts(i => per[i] ? String(per[i]) : "");
     };
     let timer = null, seq = 0;
-    const ask = () => { clearTimeout(timer); timer = setTimeout(async () => {
+    const ask = () => { if (bi) return; clearTimeout(timer); timer = setTimeout(async () => {
       const n = ++seq;
       try { const r = await api("/api/lists/placement", {list: {title: title(), match: obj.match || {}}, rules: list, draft: true}); if (n === seq) paint(r); } catch (_) {}
     }, 350); };
     const box = ruleListEditor({list, attach: () => setP(obj, f.key, list), field: "to", free: true, changed: ask,
       focus: i => aim(i == null ? null : {rule: i}), sticky: i => { sticky = i; },
       names: () => [...new Set(list.map(r => r.to).filter(x => x && !actions.includes(x)))],
-      scope: {key: "verdict", label: "lrVerdict", options: () => ["", "waits", "fyi", "assigned", "mine", "involved"],
+      scope: bi ? {key: "state", label: "lsAction", options: () => ["", "answer", "review", "mypr", "message", "meeting", "build"],
+        name: k => k ? t("rsAct_" + k) : t("lrVerdict_any")}
+        : {key: "verdict", label: "lrVerdict", options: () => ["", "waits", "fyi", "assigned", "mine", "involved"],
         name: k => t("lrVerdict_" + (k || "any"))},
-      conds: [["who", "arWho"], ["key", "arKey"], ["state", "arState"], ["where", "arWhere"], ["text", "arText", true]],
-      actions, actionKey: "lrTo_", dflt: "waits",
-      extra: r => [news(r), age(r, "older_than", "arOlder"), age(r, "newer_than", "arNewer")],
+      conds: bi ? [["who", "arWho"], ["key", "arKey"], ["where", "arWhere"], ["text", "arText", true]]
+        : [["who", "arWho"], ["key", "arKey"], ["state", "arState"], ["where", "arWhere"], ["text", "arText", true]],
+      actions, actionKey: "lrTo_", dflt: bi ? "hide" : "waits",
+      extra: r => [bi ? null : news(r), age(r, "older_than", "arOlder"), age(r, "newer_than", "arNewer")].filter(Boolean),
       sumExtra: r => [r.news ? t("lrNews_" + r.news) : "", r.older_than != null ? t("arOlderSum", r.older_than) : "", r.newer_than != null ? t("arNewerSum", r.newer_than) : ""].filter(Boolean),
-      hint: () => t("h_lrRules"), fresh: () => ({to: "waits"}), allKey: "lrAll"});
-    wrap.classList.add("grow"); wrap.append(box, pv);
+      hint: () => t("h_lrRules"), fresh: () => ({to: bi ? "hide" : "waits"}), allKey: "lrAll"});
+    wrap.classList.add("grow"); wrap.append(box, ...(bi ? [] : [pv]));
     setTimeout(() => { const it = wrap.closest("details.sitem");  // the list folded: the board is itself again; unfolded: the draft
       if (it) it.addEventListener("toggle", () => { if (!it.open && PREVIEW && PREVIEW.title === title()) pvOff(); else if (it.open) ask(); }); });
     if (f.hint) wrap.insertBefore(el("div", {class: "shint", text: lbl(f.hint)}), box);
@@ -892,7 +994,7 @@ function fieldEl(f, obj) {
         el("summary", {}, el("span", {class: "s-title", text: k.label}), sub,
           el("span", {class: "s-acts", onclick: ev => { if (ev.target !== chk) ev.preventDefault(); }},  // the buttons do not fold the row
             k.signin ? teamsBtn(() => it) : null, testBtn(k.test, () => it), ccHere(() => d.querySelector("summary"), () => t("ccCtxItem", enText("tab_" + STAB), k.label, k.sub(it) || "new", spath)), chk,
-            el("button", {class: "s-x", text: "✕", title: t("setRemove"), onclick: () => remove(k, it)}))),
+            xBtn({class: "s-x", title: t("setRemove"), onclick: () => remove(k, it)}))),
         ...fieldsEl(k.item, it));
       chk.onchange = () => {
         keep(k, it);
@@ -1007,7 +1109,7 @@ function drawNav() {
 // boards, GitHub repositories and projects, Slack channels, Linear views, projects and
 // teams), picked with check boxes and added as lists; what a list already reads is marked as added
 const READY = new WeakMap();  // the open panel of a list array, so a redraw keeps it
-const READY_SRC = {jira: "Jira", github: "GitHub", slack: "Slack", linear: "Linear", gitlab: "GitLab"};
+const READY_SRC = new Proxy({}, {get: (_, k) => (LSOURCES.find(s => s.name === k) || {}).label});  // SRC-13: the registry's labels
 async function readyPanel(list, draw) {
   if (READY.get(list)) { READY.delete(list); draw(); return; }  // the button again: close
   const panel = el("div", {class: "ready"}, el("div", {class: "shint", text: t("rdLoading")}));
@@ -1033,8 +1135,19 @@ async function readyPanel(list, draw) {
       }));
   });
   const errs = (r.errors || []).map(e => el("div", {class: "meta rd-err", text: (READY_SRC[e.source] || e.source) + (e.instance ? " · " + e.instance : "") + ": " + e.error}));
+  // SRC-14: the board's own ready-made lists first (My pull requests), each whole: its queries, rules and pills
+  const pre = (r.presets || []).map(p => { const c = el("input", {type: "checkbox"}), it = {preset: p};
+    c.onchange = () => { c.checked ? picked.add(it) : picked.delete(it); count(); };
+    return el("label", {class: "rd-item"}, c, el("b", {text: p.title}),
+      el("span", {class: "meta rd-detail", text: Object.keys(p.match).map(k => READY_SRC[k] || k).join(" · ")})); });
+  for (const x of list.filter(x => x.builtin && x.removed)) {  // RAD-21: a removed built-in list comes back from here
+    const c = el("input", {type: "checkbox"}), it = {back: x};
+    c.onchange = () => { c.checked ? picked.add(it) : picked.delete(it); count(); };
+    pre.push(el("label", {class: "rd-item"}, c, el("b", {text: x.title || tailName(x.builtin)}), el("span", {class: "meta rd-detail", text: t("lsBuiltin")})));
+  }
+  if (pre.length) body.unshift(el("div", {class: "rd-grp"}, el("div", {class: "rd-src", text: t("rdBoard")}), ...pre));
   addBtn.onclick = () => {
-    for (const it of picked) list.push({title: it.name, match: clone(it.match), news: {new: true, comments: true, status: true}});
+    for (const it of picked) if (it.back) delete it.back.removed; else list.push(it.preset ? clone(it.preset) : {title: it.name, match: clone(it.match), news: {new: true, comments: true, status: true}});
     READY.delete(list); draw();
   };
   panel.replaceChildren(
@@ -1098,7 +1211,7 @@ function prune(o, top = true) {  // drop empty objects left behind by cleared fi
 }
 async function openSettings(tab = "general") {
   const d = await api("/api/settings");
-  SWORK = clone(d.config) || {}; SVER = d.version; SDEF = d.defaults || {}; SINFO = d.sessions_info || {}; TSOURCES = d.task_sources || []; TSHOWS = d.task_shows || {}; WSINFO = d.workspace_info || {}; ARULES = (d.attention || {}).rules || []; ASTATES = (d.attention || {}).states || {}; MROBOTS = d.mail_robots || []; STAB = tab;
+  SWORK = clone(d.config) || {}; SVER = d.version; SDEF = d.defaults || {}; SINFO = d.sessions_info || {}; TSOURCES = d.task_sources || []; LSOURCES = d.list_sources || []; TSHOWS = d.task_shows || {}; WSINFO = d.workspace_info || {}; ARULES = (d.attention || {}).rules || []; ASTATES = (d.attention || {}).states || {}; MROBOTS = d.mail_robots || []; STAB = tab;
   const host = j => (j.url || "").replace(/^https?:\/\//, "").replace(/\/.*$/, "");
   const byName = Object.fromEntries((SWORK.jira || []).filter(j => j.name).map(j => [j.name, host(j)]));
   for (const g of SWORK.picker || []) if (byName[g.jira]) g.jira = byName[g.jira];
@@ -1181,7 +1294,7 @@ async function saveSettings() {
   } catch (x) { toast(x.message); }
 }
 async function applyConfig() {  // the config changed (here, by Claude or in the file): language, theme, labels, data
-  CFG = await api("/api/config"); openLabels();
+  CFG = await api("/api/config"); openLabels(); paintAgentSw();
   applyTheme(CFG.theme);
   if (CFG.language && CFG.language !== LANG) { LANG = CFG.language; try { localStorage.setItem("mc.lang", LANG); } catch (_) {} }
   applyStatic(); NODES.clear(); refresh(); renderArchive(); renderPrs(); loadProjects(); setTimeout(loadPrs, 4000); setTimeout(loadCal, 4000); setTimeout(loadCal, 15000); setTimeout(loadMail, 4000); setTimeout(loadFeeds, 4000);

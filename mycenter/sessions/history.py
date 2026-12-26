@@ -34,7 +34,7 @@ def message(agent, rec):
 
 
 def files(claude, codex):
-    for p in Path(claude).glob("projects/*/*.jsonl"):
+    for p in (Path(claude).glob("projects/*/*.jsonl") if claude else ()):  # #444: none while Claude is off
         if not p.is_symlink():
             yield "claude", p
     if codex:

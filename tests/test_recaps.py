@@ -178,44 +178,63 @@ class Feed(unittest.TestCase):
         else is no word; a recap from before that is written again once; waiting() gives it for a live session."""
         recaps._pending.update({k: {"sig": "1", "path": k, "first": "", "name": ""} for k in "abcd"})
         n, seen = self.run_with(json.dumps({"items": [
-            {"id": 1, "task": "t", "done": "d", "next": "n", "waits": "other", "on": "person", "who": "  pgorbachev  "},
+            {"id": 1, "task": "t", "done": "d", "next": "n", "waits": "other", "on": "person", "who": "  jdoe  "},
             {"id": 2, "task": "t", "done": "d", "next": "n", "waits": "other", "on": "build", "who": "CI's   integration suite" + "x" * 50},
             {"id": 3, "task": "t", "done": "d", "next": "n", "waits": "other", "on": "weather", "who": 7},
             {"id": 4, "task": "t", "done": "d", "next": "n", "waits": "user", "on": "person", "who": "me"}]}))
         self.assertIn('"on"', seen[0])
         self.assertIn('"who"', seen[0])
         c = recaps._cache
-        self.assertEqual((c["a"]["on"], c["a"]["who"]), ("person", "pgorbachev"))
+        self.assertEqual((c["a"]["on"], c["a"]["who"]), ("person", "jdoe"))
         self.assertEqual((c["b"]["on"], c["b"]["who"][:25], len(c["b"]["who"])), ("build", "CI's integration suitexxx", 40))  # one space, cut
         self.assertEqual((c["c"]["on"], c["c"]["who"]), ("", ""))  # not a kind, not a text: no word
         self.assertNotIn("on", c["d"])  # waits for me: whom is not asked
-        recaps._live_sig.update({k: "1" for k in "abd"})
+        recaps._live_sig.update({k: "1" for k in "abd"})  # #457: whom it waits for is its mark's; the recap words whom
+        recaps._marks.update({"a": {"mark": "⏳", "since": "2026-12-23T10:00:00Z"}, "b": {"mark": "⏳", "since": "2026-12-23T10:00:00Z"},
+                              "d": {"mark": "👉", "since": "2026-12-23T10:00:00Z"}})
         try:
             self.assertEqual([recaps.waiting(k) for k in "abcd"],
-                             [{"on": "person", "who": "pgorbachev"}, {"on": "build", "who": c["b"]["who"]}, None, None])  # c: not live
+                             [{"on": "person", "who": "jdoe"}, {"on": "build", "who": c["b"]["who"]}, None, None])  # c: not live
         finally:
             for k in "abd":
                 recaps._live_sig.pop(k, None)
+                recaps._marks.pop(k, None)
         now = time.time()  # a recap from before REC-6a ("other" with no "on"): due once, then the gap holds
         self.assertTrue(recaps.due("x", "s1", False, now, {"x": {"sig": "s1", "at": now, "waits": "other"}}))
         self.assertFalse(recaps.due("x", "s1", False, now, {"x": {"sig": "s1", "at": now, "waits": "other", "on": ""}}))
 
     def test_in_work(self):
-        """REC-7: in work while the session lives and its recap said whom it waits for, whoever (me too: the session in
-        Your turn says so); its own words since do not take it out (#146)."""
-        recaps._cache.update({"a": {"sig": "1", "waits": "other"}, "b": {"sig": "1", "waits": "user"}, "c": {"sig": "1", "waits": "none"}})
-        recaps._live_sig.update({"a": "1", "b": "1", "c": "2"})
+        """REC-7, TURN-18 (#457): in work while the session lives and its mark says whom it waits for, whoever (me too:
+        the session in Your turn says so); a recap alone decides nothing; news after the mark takes it out."""
+        t100 = "1970-01-01T00:01:40.000Z"
+        recaps._cache.update({"a": {"sig": "1", "waits": "other"}, "b": {"sig": "1", "waits": "user"}, "c": {"sig": "1", "waits": "none"}, "e": {"sig": "1", "waits": "other"}})
+        recaps._live_sig.update({"a": "1", "b": "1", "c": "2", "e": "1"})
+        recaps._marks.update({"a": {"mark": "⏳", "since": t100}, "b": {"mark": "👉", "since": t100}, "c": {"mark": "✅", "since": t100}, "e": None})
         try:
-            self.assertEqual([recaps.in_work(x) for x in "abcd"], [True, True, True, False])  # c said something since: still; d has none
-            recaps._cache["b"]["waits"] = ""  # a recap that did not say whom it waits for
-            self.assertFalse(recaps.in_work("b"))
-            recaps._cache["a"]["at"] = 100
-            self.assertEqual((recaps.in_work("a", 90), recaps.in_work("a", 110)), (True, False))  # news after the recap: not in work
+            self.assertEqual([recaps.in_work(x) for x in "abcde"], [True, True, True, False, False])  # d has none; e: a recap alone
+            self.assertEqual((recaps.in_work("a", 90), recaps.in_work("a", 110)), (True, False))  # news after the mark: not in work
             recaps._live_sig.pop("a")
             self.assertFalse(recaps.in_work("a"))  # the session is gone
         finally:
-            for x in "abc":
+            for x in "abce":
                 recaps._live_sig.pop(x, None)
+                recaps._marks.pop(x, None)
+
+    def test_cutoff(self):
+        """TURN-7 (#459): a recap keeps the time of the session's last words it read, so the page words with it only the
+        question it read; note() takes it when it queues the session."""
+        e = {"id": "a", "last_text": "Which one?", "last_text_ts": "2026-12-23T10:00:00Z", "last_ts": "2026-12-23T10:00:00Z", "first_prompt": "go"}
+        ag = mock.Mock(name="claude", helper=lambda: True, transcript=lambda s, i: "p")
+        ag.name = "claude"
+        with mock.patch.object(recaps, "settings", lambda: (True,)), mock.patch.object(recaps.agents, "of", lambda s: ag), \
+                mock.patch.object(recaps.modelgate, "open_", lambda gate=None: True), mock.patch.object(recaps, "due", lambda *a: True), \
+                mock.patch.object(recaps, "_load", lambda: None):
+            recaps.note([({"entry": e}, False)], None)
+        self.assertEqual(recaps._pending["a"]["cutoff"], "2026-12-23T10:00:00Z")
+        self.run_with(json.dumps({"items": [{"id": 1, "task": "t", "done": "d", "next": "Which one?", "waits": "user"}]}))
+        self.assertEqual((recaps._cache["a"]["cutoff"], recaps._feed[-1]["cutoff"]), ("2026-12-23T10:00:00Z",) * 2)
+        for d in (recaps._live_sig, recaps._marks, recaps._busy):
+            d.pop("a", None)
 
     def test_bad_answer(self):
         recaps._pending["a"] = {"sig": "1", "path": "p", "first": "", "name": ""}
@@ -432,3 +451,27 @@ class ClosedOutsideTheBoard(unittest.TestCase):
         self.watch({}, 1003)
         self.assertEqual(sorted(self.watch({}, 1100)), ["a", "b", "c"])
         self.assertEqual(self.ops._jobs.qsize(), 3)                      # one queue, one worker
+
+
+class MarkFirst(unittest.TestCase):
+    """REC-6, REC-7, TURN-18 (#455): the session's own mark says whom it waits for; its recap only where it has none,
+    and the recap still words whom."""
+
+    def says(self, recap, mark):
+        cache = {"s": {**recap, "at": 1000}} if recap else {}
+        with mock.patch.dict(recaps._cache, cache, clear=True), mock.patch.dict(recaps._live_sig, {"s": "sig"}, clear=True), \
+                mock.patch.dict(recaps._marks, {"s": mark}, clear=True):
+            return (recaps.in_work("s", 1500), recaps.in_work("s", 2500), recaps.asks_me_since("s"), recaps.waiting("s"), recaps.recap_at("s"))
+
+    def test_the_mark_first(self):
+        at = "1970-01-01T00:33:20.000Z"  # 2000
+        # the recap said it waits for me; the session's ✅ after it says nothing: it works, from the mark's time
+        self.assertEqual(self.says({"waits": "user"}, {"mark": "✅", "words": "Done.", "since": at}), (True, False, None, None, 2000))
+        # ⏳: whom comes from the recap's words when the recap says so too
+        self.assertEqual(self.says({"waits": "other", "on": "build", "who": "CI"}, {"mark": "⏳", "words": "CI.", "since": at})[3],
+                         {"on": "build", "who": "CI"})
+        self.assertEqual(self.says(None, {"mark": "⏳", "words": "CI.", "since": at})[3], {"on": "", "who": ""})
+        self.assertEqual(self.says({"waits": "none"}, {"mark": "👉", "words": "Merge?", "since": at})[2], 2000)
+        # no mark: a recap alone decides nothing (#457)
+        self.assertEqual(self.says({"waits": "user"}, None), (False, False, None, None, None))
+        self.assertEqual(self.says(None, None), (False, False, None, None, None))

@@ -210,6 +210,25 @@ def discover():
     }
 
 
+def offered():
+    """AG-9 (#462): the models and efforts a card's menu offers for a Claude session: the user's lists (`models`,
+    `efforts`) when they set them, else Claude's own (its main models, its default model's efforts); {} keeps the
+    built-in ones."""
+    try:
+        own = config.user_config()
+    except config.Unreadable:
+        return {}
+    cat = agents.claude.catalog()
+    if not cat:
+        return {}
+    out = {}
+    if "models" not in own:
+        out["models"] = [m["value"] for m in cat["models"] if m["main"]]
+    if "efforts" not in own and cat.get("efforts"):
+        out["efforts"] = cat["efforts"]
+    return out
+
+
 def sessions_info():
     """For Settings → Agents and sessions: where sessions can open on this machine, and the built-in starter prompt."""
     import shutil
@@ -219,6 +238,9 @@ def sessions_info():
     # AG-6 (#299): per agent, the places its sessions can open on this machine (its own app, the board's terminals)
     per = {a.name: {"open_in": a.open_in(), "places": {p: (a.app_installed() if p == "app" else terms.get(p, False)) for p in a.places}}
            for a in agents.AGENTS.values()}
+    per["codex"]["own_model"] = agents.codex.own_model()  # #445: offered in Codex's model list, as Claude's list offers its own
+    for a in agents.AGENTS.values():  # AG-9 (#462): each agent's own models and their efforts, as it tells them
+        per[a.name]["catalog"] = a.catalog()
     return {"open_in": per["claude"]["places"], "agents": per, "builtin_prompt": i18n.TASK_PROMPT}
 
 
@@ -374,6 +396,8 @@ def settings_view():
             "defaults": {**config.DEFAULTS, "workspace": workspace.DEFAULTS},
             "workspace_info": workspace_info(), "sessions_info": sessions_info(), "task_sources": tasks.available(),
             "task_shows": tasks.SHOWS,
+            # SRC-13: the sources a list can read, from their registry: the page names no source of its own
+            "list_sources": [{"name": n, "label": x.label, "asks": list(x.asks), "connected": bool(x.connected())} for n, x in lists.REGISTRY.items()],
             "attention": {"rules": attention.rules(user), "states": attention.STATES}, "mail_robots": mail.DEFAULT_ROBOTS}
 
 
@@ -409,6 +433,18 @@ def save_settings(b):
         raise i18n.UserError("bad_config", error=str(e))
     feed.refresh_all()  # every source polls with the new settings now, not at its next interval
     return {"ok": True, "version": r["version"]}
+
+
+def set_agent(name):
+    """AG-8 (#427): the agent for new work, from the switch in the sessions' header; the user's click on the page."""
+    from .. import agents
+    if name not in agents.AGENTS:
+        raise i18n.UserError("bad_config", error=f"no agent {name!r}")
+    try:
+        confgate.patch({"agent": name}, "the agent for new work, from the sessions' header", who="settings")
+    except confgate.Refused as e:
+        raise i18n.UserError("bad_config", error=str(e))
+    return {"ok": True, "agent": agents.default().name}
 
 
 def example_prompt(b, lang):

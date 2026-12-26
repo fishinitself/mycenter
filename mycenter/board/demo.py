@@ -5,7 +5,9 @@ config, the sessions' recaps) under one root; bin/demo starts the stand-in proce
 on them. Times in the scenario are relative to now ("-2h30m"), so the world always looks fresh."""
 import json, os, re, subprocess, sys, time
 
+from mycenter.sessions import marks
 from mycenter.settings import config
+from mycenter.sources import lists
 
 UNITS = {"d": 86400, "h": 3600, "m": 60, "s": 1}
 SCENARIO = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), "demo", "scenario.json")
@@ -34,7 +36,9 @@ def _tool_input(name, arg):
 def transcript(s, cwd, now, mock=""):
     """The records of a session's transcript, as Claude Code writes them, and (its last text's time, its last prompt)."""
     sid, base = s["id"], {"sessionId": s["id"], "cwd": cwd, "gitBranch": s.get("branch") or "main", "version": "2.1.334"}
-    recs = [{"type": "custom-title", "customTitle": s["name"], "sessionId": sid}]
+    recs = [{"type": "custom-title", "customTitle": s["name"], "sessionId": sid},  # TURN-12 (#457): told to mark its answers
+            {"type": "attachment", "sessionId": sid, "attachment": {"hookEvent": "SessionStart", "type": "hook_additional_context",
+                                                                     "content": [marks.INSTRUCTION]}}]
     if s.get("color"):
         recs.append({"type": "agent-color", "agentColor": s["color"], "sessionId": sid})
     n, last_text_ts, last_prompt = 0, None, None
@@ -80,8 +84,10 @@ def sources(mock, sc, root):
             "gitlab": [{"url": mock + "/gl", "token": "demo"}] if sc.get("gitlab") else None,
             "gitea": [{"url": mock + "/gt", "token": "demo"}] if sc.get("gitea") else None,
             # #214: a list of the infra project's incidents in GitLab (the Jira list, made from "questions", comes first)
-            "lists": [{"title": "Infra incidents", "match": {"gitlab": "project=" + sc["gitlab"]["project"] + "&labels=incident"}}]
-            if (sc.get("gitlab") or {}).get("issues") else [],
+            "lists": ([{"title": "Infra incidents", "match": {"gitlab": "project=" + sc["gitlab"]["project"] + "&labels=incident"}}]
+                      if (sc.get("gitlab") or {}).get("issues") else [])
+            # SRC-13, SRC-14 (#469, #470): the ready-made list of my pull requests, in each source's own words
+            + [lists.prs_list({k: q for k, q in lists.PR_QUERIES.items() if k == "github" or (sc.get(k) or {}).get("prs" if k == "bitbucket" else "mrs")}, "en")],
             "jenkins": [{"url": mock + "/jk", "user": me, "token": "demo", "jobs": sorted(sc["jenkins"]["jobs"])}] if sc.get("jenkins") else None,
             "jira": [{"url": mock + "/jira", "user": me, "password": "demo"}],
             "bitbucket": {"url": mock + "/bb", "user": me, "password": "demo"},

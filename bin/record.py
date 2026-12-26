@@ -493,6 +493,8 @@ NOREPLY_ID, NOREPLY_LOGIN = "2427004", "fishinitself"  # the sandbox owner's pub
 
 def gh(*args, check=True):
     r = subprocess.run(["gh", *args], capture_output=True, text=True, timeout=120)
+    if r.returncode and "--allow-escape-sequences" in r.stderr:  # #532: gh 2.108 prints a job's log only when asked
+        r = subprocess.run(["gh", *args, "--allow-escape-sequences"], capture_output=True, text=True, timeout=120)
     if check and r.returncode:
         sys.exit("gh " + " ".join(args[:3]) + ": " + r.stderr.strip()[:300])
     return r.stdout

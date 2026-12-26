@@ -17,7 +17,7 @@ NOT_SESSION = {
     "/api/lists/choices", "/api/lists/write/status", "/api/lists/placement", "/api/lists/seen", "/api/tasks/preview",
     "/api/tasks/boards", "/api/tasks/teams", "/api/tasks/projects", "/api/tasks/views", "/api/update/get",
     "/api/update/check", "/api/update/restart", "/api/prs/seen", "/api/refresh", "/api/model/retry", "/api/radar/consent",
-    "/api/builds/approve", "/api/fix/candidates", "/api/fix/apply", "/api/settings/preview", "/api/teams/signin", "/api/teams/send",
+    "/api/builds/approve", "/api/fix/candidates", "/api/fix/apply", "/api/settings/preview", "/api/teams/signin", "/api/teams/send", "/api/teams/people", "/api/teams/write", "/api/agent",
     "/api/teams/status", "/api/teams/signout", "/api/settings/test", "/api/text_to", "/api/sessions/prompt",
     "/api/places/add_repo", "/api/places/remove", "/api/workspace/forget", "/api/suggest", "/api/suggest/apply",
     "/api/suggest/quiet", "/api/power_on_seen",
@@ -58,7 +58,8 @@ MATRIX = {
                   "codex": "test:test_codex.LeftAlone.test_close_and_properties"},
     "cap:rename": {"claude": "test:test_agents.ClaudeActions.test_color_model_fork_focus_send_later",
                    "codex": "test:test_codex.LeftAlone.test_close_and_properties"},
-    "cap:color": {"claude": "test:test_agents.ClaudeActions.test_color_model_fork_focus_send_later", "codex": "except:settings"},
+    "cap:color": {"claude": "test:test_agents.ClaudeActions.test_color_model_fork_focus_send_later",
+                  "codex": "test:test_codex.Colors.test_chosen_on_the_board_and_painted"},  # #438: the board keeps it
     "cap:compact": {"claude": "test:test_agents.Layer.test_claude_does_what_it_did", "codex": "except:settings"},
     "cap:model": {"claude": "test:test_agents.ClaudeActions.test_color_model_fork_focus_send_later", "codex": "except:settings"},
     "stage:live": {"claude": "test:test_agents.Layer.test_every_session_says_its_agent",
@@ -67,6 +68,7 @@ MATRIX = {
                       "codex": "test:test_codex.ClosedThreads.test_in_the_archive_and_opened_again"},
     "stage:archive": {"claude": "test:test_board.ArchiveTree.test_a_closed_sessions_tree",
                       "codex": "test:test_codex.ClosedThreads.test_in_the_archive_and_opened_again"},
+    "stage:off": {"claude": "test:test_agents.Off.test_claude_off", "codex": "test:test_agents.Off.test_codex_off"},  # #444
     "stage:search": {"claude": "test:test_history.History.test_roles_and_exclusions",
                      "codex": "test:test_history.History.test_roles_and_exclusions"},
     "handoff": {"claude": "test:test_modelgate.NoProjectSettings.test_the_handoff_fork_has_no_settings", "codex": "except:handoff"},

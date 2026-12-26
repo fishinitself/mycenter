@@ -1,0 +1,121 @@
+// The map in a real browser, fast (seconds, not the whole smoke run): its boxes in every theme and language, wide and
+// narrow (#522). Run: node tests/browser_map.mjs   (Node 22+; Chrome from $CHROME, else the usual install paths; none: skipped)
+import { spawn } from "node:child_process";
+import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { createServer } from "node:net";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
+const CHROMES = [process.env.CHROME, "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome", "/usr/bin/google-chrome",
+  "/usr/bin/google-chrome-stable", "/usr/bin/chromium", "/usr/bin/chromium-browser",
+  "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe", "C:\\Program Files (x86)\\Google\\Chrome\\Application\\chrome.exe"];
+const chrome = CHROMES.find(p => p && existsSync(p));
+if (!chrome) { console.log("skipped: no Chrome found (set $CHROME)"); process.exit(0); }
+
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const freePort = () => new Promise(r => { const s = createServer().listen(0, "127.0.0.1", () => { const p = s.address().port; s.close(() => r(p)); }); });
+const home = mkdtempSync(join(tmpdir(), "mycenter-map-"));
+const port = await freePort(), cdp = await freePort();
+const env = {...process.env, HOME: home, USERPROFILE: home, MYCENTER_HOME: join(home, "data"), MYCENTER_PORT: String(port),
+  MYCENTER_CLAUDE_CLI: join(home, "no-claude")};  // #462: the real claude is not asked for its models
+for (const k of Object.keys(env)) if (k.startsWith("CLAUDE")) delete env[k];
+const py = process.platform === "win32" ? "python" : "python3";
+const server = spawn(py, [join(ROOT, "server.py")], {cwd: ROOT, env, stdio: ["ignore", "pipe", "pipe"]});
+let serverLog = ""; server.stdout.on("data", d => serverLog += d); server.stderr.on("data", d => serverLog += d);
+const browser = spawn(chrome, ["--headless=new", "--no-sandbox", "--disable-gpu", `--remote-debugging-port=${cdp}`,
+  `--user-data-dir=${mkdtempSync(join(tmpdir(), "mycenter-chrome-"))}`, "about:blank"], {stdio: "ignore"});
+
+const errors = [];
+let code = 1;
+try {
+  for (let i = 0; i < 300; i++) {  // the server answers once the (empty) index is built
+    try { if ((await fetch(`http://127.0.0.1:${port}/api/version`)).ok) break; } catch (_) {}
+    await sleep(100);
+  }
+  let ws;
+  for (let i = 0; i < 300 && !ws; i++) {  // Chrome may take a while to start on a busy CI machine
+    await sleep(100);
+    try { ws = (await (await fetch(`http://127.0.0.1:${cdp}/json`)).json()).find(x => x.type === "page")?.webSocketDebuggerUrl; } catch (_) {}
+  }
+  if (!ws) throw new Error("Chrome did not start");
+  const sock = new WebSocket(ws); await new Promise((r, j) => { sock.onopen = r; sock.onerror = j; });
+  let id = 0; const pend = new Map();
+  sock.onmessage = m => {
+    const d = JSON.parse(m.data);
+    if (pend.has(d.id)) { pend.get(d.id)(d); pend.delete(d.id); return; }
+    if (d.method === "Runtime.exceptionThrown") errors.push("exception: " + (d.params.exceptionDetails.exception?.description || d.params.exceptionDetails.text));
+    if (d.method === "Runtime.consoleAPICalled" && d.params.type === "error") errors.push("console.error: " + d.params.args.map(a => a.value ?? a.description).join(" "));
+    if (d.method === "Log.entryAdded" && d.params.entry.level === "error" && !/favicon/.test(d.params.entry.url || "")) errors.push("log: " + d.params.entry.text + " " + (d.params.entry.url || ""));
+  };
+  const cmd = (method, params = {}) => new Promise(r => { const i = ++id; pend.set(i, r); sock.send(JSON.stringify({id: i, method, params})); });
+  const ev = async (expr, what) => {
+    const r = await cmd("Runtime.evaluate", {expression: expr, awaitPromise: true, returnByValue: true});
+    if (r.result?.exceptionDetails) errors.push(what + ": " + (r.result.exceptionDetails.exception?.description || r.result.exceptionDetails.text));
+    return r.result?.result?.value;
+  };
+  await cmd("Runtime.enable"); await cmd("Log.enable");
+  await cmd("Emulation.setDeviceMetricsOverride", {width: 1400, height: 900, deviceScaleFactor: 1, mobile: false});
+  await cmd("Page.navigate", {url: `http://127.0.0.1:${port}/`});
+  for (let i = 0; i < 300 && !(await ev("typeof LAST !== 'undefined' && !!LAST && document.readyState === 'complete'", "page ready")); i++) await sleep(100);
+  // #522: in every theme and language, wide and narrow, the map's text stays in its boxes, no two boxes overlap, and in
+  // a narrow pane the focus's line to a group is an elbow from under its leaf (a branch as wide as its words: "the
+  // longest 26 h 40 min"; long names; groups, folded and open, and the row of the finished ones)
+  const fit = await ev(`(async () => {
+    const n = (kind, ref, more) => ({kind, ref, role: "own", key: ref, children: [], ...more});
+    const now = Date.now() / 1000, s = (id, lane, title, roots) => ({entry: {id, title, color: "blue"}, tty: "t" + id, lane, label: {text: "x", since: now - 96000},
+      waitSince: now - 96000, tree: {roots, groups: {owned: [], mention: [], hidden: []}}});
+    const ss = [s("a", "me", "payments-gateway-client#3 ci: pin the shared workflows", [n("pr", "https://git/r/pull/3"), n("task", "FIT-1"), n("task", "FIT-2", {done: true})]),
+      s("b", "me", "Переключись на ветку PR #12 и проверь сборку", [n("task", "FIT-1")]), s("c", "busy", "Upgrade the HTTP client", []), s("d", "done", "Ηλεκτρονικό ταχυδρομείο", []),
+      s("e", "done", "Flaky checkout test", []), s("f", "done", "Review: mobile-app#221", [])];
+    const bad = [], box = document.createElement("div"); document.body.append(box);
+    const draw = () => { const r = mapView(ss); if (r.parentNode !== box) box.append(r); mapApply(); mapDraw(MAP.pos); };
+    const inside = (c, p) => c.left >= p.left - 1 && c.right <= p.right + 1 && c.top >= p.top - 1 && c.bottom <= p.bottom + 1;
+    refresh = () => Promise.resolve(); MAPF.follow = false; MAP_FOLD = new Set();
+    for (const th of THEMES) for (const language of ["en", "ru", "id", "el"]) for (const width of [1300, 700]) {
+      const at = th + "/" + language + "/" + width + ": ";
+      applyTheme(th); LANG = language; MAP_GST = {pr: "fold"};
+      box.style.width = width + "px"; MAPV.root = null; MAPV.nodes.clear(); MAPV.shown = {}; MAP.pos = null; box.replaceChildren(); MAPF.key = "s:a"; draw(); draw();
+      const nodes = [...box.querySelectorAll(".map-stage > .mn")], rs = nodes.map(x => x.getBoundingClientRect());
+      nodes.forEach((x, i) => { for (const c of x.querySelectorAll("*")) { if (c.closest("svg") && c.tagName !== "svg") continue;
+        const r = c.getBoundingClientRect(); if (r.width && !inside(r, rs[i])) { bad.push(at + x.dataset.k + " " + c.textContent.slice(0, 30)); break; } } });
+      for (let i = 0; i < rs.length; i++) for (let j = i + 1; j < rs.length; j++) { const p = rs[i], q = rs[j];
+        if (p.left < q.right - 1 && q.left < p.right - 1 && p.top < q.bottom - 1 && q.top < p.bottom - 1) bad.push(at + nodes[i].dataset.k + " over " + nodes[j].dataset.k); }
+      // #529 (PANE-16): every icon is drawn and big enough to read, in every theme; no glyph stands in for one
+      if (width === 1300 && language === "en") {
+        const chips = el("div", {}, taskChip({ref: "FIT-1", owner: {name: "x"}}), prChip({ref: "https://git/r/pull/3"}), branchChip({ref: "main"}), gi("handover"), gi("dots"));
+        box.append(chips);
+        for (const ic of box.querySelectorAll("svg.ic")) { const r = ic.getBoundingClientRect(); if (ic.closest(".map-ov, .map-stage, div") && r.width && (r.width < 10 || r.height < 10)) { bad.push(at + "icon too small " + r.width.toFixed(1) + " in " + (ic.parentNode.className || ic.parentNode.tagName)); break; } }
+        if (/[▸▾◆⇄⎇⟳✓✗↗✕⋯✉◎◐ⓘ⏱]/.test(box.textContent)) bad.push(at + "a glyph as text: " + box.textContent.match(/.{0,20}[▸▾◆⇄⎇⟳✓✗↗✕⋯✉◎◐ⓘ⏱]/)[0]);
+        chips.remove();
+      }
+      // the leaves stand right of the widest branch, room for the lines between
+      const right = Math.max(...Object.keys(MAP.pos).filter(k => k.startsWith("g:")).map(k => MAP.pos[k].x + mapBox(k).w));
+      for (const k of Object.keys(MAP.pos)) if (k.startsWith("s:") && MAP.pos[k].x < right + 20) bad.push(at + k + " too near the branches");
+      // wide: a branch's three leaves on an arc around it, and its lines leave it from three points, not one
+      if (width === 1300) {
+        const X = k => MAP.pos[k].x, ys = MAPV.tree.filter(p => p.a === "g:done").map(p => +p.el.getAttribute("d").slice(1).split(/[ ,C]/)[1]);
+        if (!(X("s:e") > X("s:d") && X("s:e") > X("s:f"))) bad.push(at + "leaves not on an arc " + [X("s:d"), X("s:e"), X("s:f")]);
+        if (new Set(ys.map(Math.round)).size !== 3) bad.push(at + "the branch's lines from one point " + ys);
+      }
+      if (width === 700) for (const p of MAPV.paths) if (p.a === "s:a" && p.b.startsWith("k:")) {
+        const [x, y] = p.el.getAttribute("d").slice(1).split(/[ ,L]/).map(Number), A = MAP.pos["s:a"], B = MAP.pos[p.b];
+        if (!(Math.abs(y - (A.y + mapBox("s:a").h)) < 2 && x < B.x)) bad.push(at + p.b + " line " + p.el.getAttribute("d").slice(0, 30));
+      }
+    }
+    const kinds = new Map(); for (const b of bad) { const k = b.replace(/^[^:]*: /, "").split(" ")[0].replace(/:.*/, ":"); if (!kinds.has(k)) kinds.set(k, b); }
+    return JSON.stringify([...kinds.values()].concat(bad.length ? [bad.length + " in all"] : [])); })()`, "the map fits");
+  if (fit !== "[]") errors.push("the map's text in its boxes in every theme and language (CARD-28, #522): " + fit);
+  sock.close();
+  console.log(`the map in every theme, 4 languages, wide and narrow: ${errors.length ? errors.length + " errors" : "no errors"}`);
+  code = errors.length ? 1 : 0;
+} catch (e) {
+  errors.push(String(e && e.stack || e));
+} finally {
+  browser.kill(); server.kill();
+  await sleep(300);
+  if (errors.length) console.error(errors.join("\n") + "\n--- server ---\n" + serverLog.slice(-3000));
+  try { rmSync(home, {recursive: true, force: true}); } catch (_) {}
+  process.exit(code);
+}

@@ -41,7 +41,7 @@ def board_diff(patch=None, who="claude", whole=None):
     from mycenter.sessions import actions
     from mycenter.sources import tasks
     draft, problems = confgate.drafted_whole(whole) if whole is not None else confgate.drafted(patch, who)
-    saved = {**copy.deepcopy(config.DEFAULTS), **config.user_config()}
+    saved = {**copy.deepcopy(config.DEFAULTS), **confgate.convert(config.user_config())}  # as the draft: both as the board reads them
     st = actions.load_state()
     dismissed, later, now = st.get("dismissed") or {}, st.get("later") or {}, time.time()
     with radar._jlock:

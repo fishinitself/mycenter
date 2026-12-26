@@ -7,6 +7,10 @@ import abc, base64, html, imaplib, json, os, queue, re, shutil, socket, struct, 
 from mycenter.settings import config, i18n
 
 
+# gh 2.108 refuses an answer with terminal escape sequences without this flag; older gh does not know it (#532). The
+# sequences never reach a message: a log is cleaned before (sources/ci ANSI)
+ESCAPES = "--allow-escape-sequences"
+
 class Connection(abc.ABC):
     """What every connection gives; a kind must define check, or it cannot be made."""
     kind = ""
@@ -155,6 +159,8 @@ class GitHub(Connection):
         if not cli:
             raise RuntimeError("GitHub (gh) is not set up")
         r = subprocess.run([cli, *args], capture_output=True, text=True, timeout=timeout)
+        if r.returncode and ESCAPES in r.stderr:  # CI-11 (#532): gh 2.108 prints a job's log (colours) only when asked
+            r = subprocess.run([cli, *args, ESCAPES], capture_output=True, text=True, timeout=timeout)
         if r.returncode:
             raise RuntimeError("gh: " + (r.stderr.strip() or "failed")[:200])
         return r.stdout
@@ -588,7 +594,7 @@ AADSTS = {
     "50011": "the redirect URI does not match: the app needs the platform 'Mobile and desktop applications' with http://localhost",
     "53000": "Conditional Access wants a compliant device: sign in from Safari or Edge, or Chrome with Microsoft's Single Sign-On extension",
     "53003": "Conditional Access blocked the sign-in: ask the admin which condition it needs",
-    "65001": "the permissions are not consented yet: the admin grants consent for them",
+    "65001": "the permissions are not consented yet: the admin grants consent for them (with Replies on, sending may be the one missing: turn Replies off to read without it)",
     "50105": "the app is assigned to other users only: the admin assigns it to you",
     "90002": "no such tenant: check the tenant id",
     "700016": "no such app in this tenant: check the application (client) id and the tenant id",
@@ -604,7 +610,19 @@ class Teams(Connection):
     memory."""
     kind = "teams"
     SCOPES = ["openid", "offline_access", "User.Read", "Chat.Read", "Team.ReadBasic.All", "Channel.ReadBasic.All",
-              "ChannelMessage.Read.All"]  # read only; sending comes with its own permissions later (TEAMS-6)
+              "ChannelMessage.Read.All"]  # reading: the feed's token never asks for more (TEAMS-6, #503)
+    SEND = ["ChatMessage.Send", "ChannelMessage.Send"]  # asked at sign-in only with Replies on (`send`), for a reply's own token
+    NEW = ["Chat.Create", "User.ReadBasic.All"]  # TEAMS-13 (#509): with New chats on (`new_chats`): find a person, start a chat
+
+    @classmethod
+    def sending(cls, conf):
+        """The permissions the send token is asked with: none with Replies and New chats off."""
+        return (cls.SEND if conf.get("send") or conf.get("new_chats") else []) + (cls.NEW if conf.get("new_chats") else [])
+
+    @classmethod
+    def scopes(cls, conf):
+        """What the sign-in asks for: reading, and sending too with Replies or New chats on (TEAMS-6, TEAMS-13)."""
+        return cls.SCOPES + cls.sending(conf)
 
     def __init__(self):
         self._access: dict = {}  # store name -> (access token, expires at)
@@ -633,7 +651,7 @@ class Teams(Connection):
 
     def authorize_url(self, conf, redirect, state, challenge):
         q = {"client_id": conf["client_id"], "response_type": "code", "redirect_uri": redirect, "response_mode": "query",
-             "scope": " ".join(self.SCOPES), "state": state, "code_challenge": challenge, "code_challenge_method": "S256",
+             "scope": " ".join(self.scopes(conf)), "state": state, "code_challenge": challenge, "code_challenge_method": "S256",
              "prompt": "select_account"}
         return f"{self.login()}/{urllib.parse.quote(conf['tenant'])}/oauth2/v2.0/authorize?" + urllib.parse.urlencode(q)
 
@@ -690,13 +708,14 @@ class Teams(Connection):
         """The sign-in's code for tokens: kept (TEAMS-3). The account may have changed since the sign-in began."""
         self.gate()
         self._keep(conf, self._token(conf, {"grant_type": "authorization_code", "code": code, "redirect_uri": redirect,
-                                            "code_verifier": verifier, "scope": " ".join(self.SCOPES)}))
+                                            "code_verifier": verifier, "scope": " ".join(self.scopes(conf))}))
 
     def signed_in(self, conf):
         return bool(config.keychain(self.store(conf)))
 
     def sign_out(self, conf):
         self._access.pop(self.store(conf), None)
+        self._access.pop(self.store(conf) + ":send", None)
         config.keychain_set(self.store(conf), "")
 
     def access(self, conf):
@@ -717,6 +736,33 @@ class Teams(Connection):
             raise
         return self._access[self.store(conf)][0]
 
+    def access_send(self, conf):
+        """A token to send with (TEAMS-6, #503): its own, from the same refresh token with the send permissions, so
+        reading never needs them. Refused, it says what to do and the read sign-in stays."""
+        self.gate()
+        if not self.sending(conf):
+            raise TeamsError("replies are off: Settings → Sources → Teams → Replies, then sign in again")
+        key = self.store(conf) + ":send"
+        kept = self._access.get(key)
+        if kept and time.time() < kept[1]:
+            return kept[0]
+        refresh = config.keychain(self.store(conf))
+        if not refresh:
+            raise TeamsError("not signed in: Settings → Sources → Teams → Sign in")
+        try:
+            tok = self._token(conf, {"grant_type": "refresh_token", "refresh_token": refresh,
+                                     "scope": " ".join(["offline_access"] + self.sending(conf))})
+        except TeamsError as e:
+            raise TeamsError("sending is not granted to this sign-in: sign in again with Replies on; if Microsoft asks "
+                             "for an admin's approval, the admin grants ChatMessage.Send and ChannelMessage.Send"
+                             + (f" ({e})" if e.code not in ("65001", "invalid_grant") else ""), e.code) from None
+        if not tok.get("access_token"):
+            raise TeamsError("the sign-in gave no access token")
+        self._access[key] = (tok["access_token"], time.time() + int(tok.get("expires_in") or 3600) - 120)
+        if tok.get("refresh_token"):
+            config.keychain_set(self.store(conf), tok["refresh_token"])
+        return tok["access_token"]
+
     def get(self, conf, path, timeout=30):
         req = urllib.request.Request(self.graph() + path, headers={"Authorization": "Bearer " + self.access(conf), "Accept": "application/json"})
         try:
@@ -729,11 +775,48 @@ class Teams(Connection):
                 raise TeamsError(f"Microsoft Graph refused it (HTTP {e.code}): the permission may not be granted") from None
             raise
 
+    def get_send(self, conf, path, headers=None, timeout=30):
+        """A GET with the send token (TEAMS-13: the directory, read only with New chats on)."""
+        req = urllib.request.Request(self.graph() + path, headers={"Authorization": "Bearer " + self.access_send(conf),
+                                                                    "Accept": "application/json", **(headers or {})})
+        try:
+            with urllib.request.urlopen(req, timeout=timeout) as r:
+                return json.load(r)
+        except urllib.error.HTTPError as e:
+            if e.code == 429:
+                raise TeamsError(f"rate limited, retry after {e.headers.get('Retry-After', '?')} s") from None
+            if e.code in (401, 403):
+                raise TeamsError(f"Microsoft Graph refused it (HTTP {e.code}): the directory may not be granted; sign in again with New chats on") from None
+            if e.code == 404:
+                raise TeamsError("no such person in the directory") from None
+            raise TeamsError(f"Microsoft Graph did not take it (HTTP {e.code})") from None
+
+    def people(self, conf, q, top=10):
+        """TEAMS-13: people of the organization whose name or address starts with `q` (the directory's own search)."""
+        q = re.sub(r'["\\]', "", q or "").strip()[:64]
+        if len(q) < 2:
+            return []
+        search = f'"displayName:{q}" OR "mail:{q}" OR "userPrincipalName:{q}"'
+        r = self.get_send(conf, "/users?" + urllib.parse.urlencode({"$search": search, "$top": str(top),
+                                                                     "$select": "id,displayName,mail,userPrincipalName,jobTitle"}),
+                          headers={"ConsistencyLevel": "eventual"})
+        return [self._person(u) for u in r.get("value") or [] if u.get("id")]
+
+    def person(self, conf, uid):
+        """One person by id: the dialog says whom a new chat goes to by what the directory says, not what was asked."""
+        u = self.get_send(conf, f"/users/{urllib.parse.quote(str(uid), safe='')}?$select=id,displayName,mail,userPrincipalName,jobTitle")
+        return self._person(u)
+
+    @staticmethod
+    def _person(u):
+        return {"id": u.get("id"), "name": u.get("displayName") or "", "mail": u.get("mail") or u.get("userPrincipalName") or "",
+                "title": u.get("jobTitle") or ""}
+
     def post(self, conf, path, body, timeout=30):
-        """A POST of JSON as me (TEAMS-6: a message the user confirmed in the system's dialog); through access(), so
-        TEAMS-7 is asked first."""
+        """A POST of JSON as me (TEAMS-6: a message the user confirmed in the system's dialog), with the send token;
+        through access_send(), so TEAMS-7 is asked first."""
         req = urllib.request.Request(self.graph() + path, data=json.dumps(body).encode(), method="POST",
-                                     headers={"Authorization": "Bearer " + self.access(conf), "Content-Type": "application/json",
+                                     headers={"Authorization": "Bearer " + self.access_send(conf), "Content-Type": "application/json",
                                               "Accept": "application/json"})
         try:
             with urllib.request.urlopen(req, timeout=timeout) as r:
@@ -742,7 +825,7 @@ class Teams(Connection):
             if e.code == 429:
                 raise TeamsError(f"rate limited, retry after {e.headers.get('Retry-After', '?')} s") from None
             if e.code in (401, 403):
-                raise TeamsError(f"Microsoft Graph refused it (HTTP {e.code}): sending may not be granted") from None
+                raise TeamsError(f"Microsoft Graph refused it (HTTP {e.code}): sending may not be granted; sign in again with Replies on") from None
             raise TeamsError(f"Microsoft Graph did not take it (HTTP {e.code})") from None
 
     def check(self, conf):
@@ -804,6 +887,44 @@ class ClaudeCLI:
             msg = (r.stderr or r.stdout or "").strip()
             raise RuntimeError(msg.splitlines()[-1][:300] if msg else "no answer")
         return answer, float(d.get("total_cost_usd") or 0)
+
+
+    def models(self, timeout=20):
+        """AG-9 (#462): Claude Code's own model list, as its /model picker has it: the answer to an initialize request
+        in stream-json, with no prompt, so no model is asked and nothing is spent; none of the user's settings, hooks or
+        plugins (SEC-16). The raw entries ({value, displayName, supportedEffortLevels, overflow, ...}); None when
+        claude does not answer."""
+        exe = os.environ.get("MYCENTER_CLAUDE_CLI") or "claude"
+        args = [exe, "-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose", "--setting-sources", "",
+                "--strict-mcp-config", "--no-session-persistence", "--tools", ""]
+        try:
+            p = subprocess.Popen(args, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True,
+                                 env=self.env(), cwd=config.DATA)
+        except OSError:
+            return None
+        got = None
+        try:
+            killer = threading.Timer(timeout, p.kill)
+            killer.start()
+            assert p.stdin is not None and p.stdout is not None
+            p.stdin.write(json.dumps({"type": "control_request", "request_id": "mycenter-models", "request": {"subtype": "initialize"}}) + "\n")
+            p.stdin.flush()
+            for line in p.stdout:
+                try:
+                    m = json.loads(line)
+                except ValueError:
+                    continue
+                if m.get("type") == "control_response":
+                    r = (m.get("response") or {}).get("response") or {}
+                    got = r.get("models") if isinstance(r.get("models"), list) else None
+                    break
+            killer.cancel()
+        except (OSError, ValueError):
+            pass
+        finally:
+            p.kill()
+            p.wait()
+        return got
 
 
 class CodexError(Exception):
@@ -1099,10 +1220,11 @@ helper = claude  # AG-2: the helper model of Claude's sessions and of the hand-o
 
 def shared_helper():
     """CX-13: the helper of the jobs that read no session (the Radar's check, a list's queries): the `helper` setting,
-    Codex only while it is on; else Claude."""
+    Codex only while it is on; else Claude, and Codex when Claude is off (#444)."""
     c = config.get()
     on = bool((c.get("codex") or {}).get("on")) and bool(codex.exe())
-    return codex_cli if c.get("helper") == "codex" and on else claude
+    claude_off = (c.get("claude") or {}).get("on") is False  # #444: with Codex on, Claude off is off (AG-1)
+    return codex_cli if on and (c.get("helper") == "codex" or claude_off) else claude
 
 
 github, jira, bitbucket, teamcity, gitlab, gitea, jenkins = GitHub(), Jira(), Bitbucket(), TeamCity(), GitLab(), Gitea(), Jenkins()

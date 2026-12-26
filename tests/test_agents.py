@@ -1,6 +1,6 @@
 """AG-1..AG-4 (#261): the agent layer. The board reaches an agent's sessions only through mycenter/agents; Claude is the
 first provider and the board behaves as before."""
-import os, re, unittest
+import os, re, time, unittest
 from unittest import mock
 
 from home import TMP  # noqa: F401  first: the test home, before mycenter reads it
@@ -24,7 +24,7 @@ class Layer(unittest.TestCase):
         ls.assert_called_once_with("idx")
         self.assertEqual([(s["entry"]["id"], s["agent"]) for s in got], [("s1", "claude")])
         self.assertIs(agents.of(got[0]), agents.claude)
-        self.assertIs(agents.of({"agent": "nobody"}), agents.default())
+        self.assertIs(agents.of({"agent": "nobody"}), agents.claude)
 
     def test_claude_does_what_it_did(self):
         """AG-1: the provider calls the sessions' code it replaced, with the same arguments."""
@@ -186,3 +186,232 @@ class Exceptions(unittest.TestCase):
                     self.assertIn(words[cap], ag0, f"{host}: Codex cannot {cap}: AG-0 does not say so")
         for n in ("CX-13", "CX-15", "CX-21"):
             self.assertIn(n, ag0)
+
+
+class OwnAgent(unittest.TestCase):
+    """AG-1, AG-8 (#427): a session keeps its own agent; the agent for new work is only for new work."""
+
+    def test_a_closed_claude_session_resumes_with_claude_while_codex_takes_new_work(self):
+        from mycenter.board import base, sessionops
+        e = mock.Mock(cwd="/w/repo", title="t", ai_title=None, model=None, effort=None, path="/p", agent=None)
+        with mock.patch.object(agents, "default", return_value=agents.codex), \
+                mock.patch.object(base, "find_live", return_value=None), \
+                mock.patch.dict(base.INDEX.entries, {"c1": e}), \
+                mock.patch.object(sessionops.repos, "gone_dir", return_value=None), \
+                mock.patch.object(sessionops.actions, "load_state", return_value={}), \
+                mock.patch.object(agents.claude, "in_app", return_value=False), \
+                mock.patch.object(agents.claude, "launch") as cl, mock.patch.object(agents.codex, "launch") as cx:
+            self.assertIs(agents.of({"agent": None}), agents.claude)
+            self.assertIs(base.agent_of("c1"), agents.claude)
+            sessionops.resume_session("c1")
+            sessionops.resume_session("c1", fork=True)
+        self.assertEqual(cl.call_count, 2)
+        cx.assert_not_called()
+
+    def test_the_header_switch_sets_the_same_setting(self):
+        from mycenter.board import configure
+        from mycenter.settings import confgate, i18n
+        with mock.patch.object(confgate, "patch") as p:
+            configure.set_agent("codex")
+        p.assert_called_once()
+        self.assertEqual(p.call_args[0][0], {"agent": "codex"})
+        self.assertEqual(p.call_args[1].get("who"), "settings")
+        with mock.patch.object(confgate, "patch") as p, self.assertRaises(i18n.UserError):
+            configure.set_agent("nobody")
+        p.assert_not_called()
+
+
+class HandOver(unittest.TestCase):
+    """AG-8 (#431): a new session of the agent asked for; only one that is on; else the agent for new work."""
+
+    def call(self, **b):
+        from mycenter.board import sessionops
+        with mock.patch.object(agents.claude, "launch", return_value="c") as cl, mock.patch.object(agents.codex, "launch", return_value="x") as cx, \
+                mock.patch.object(sessionops.actions, "pick_color", return_value="blue"), mock.patch.object(sessionops.base, "used_colors", return_value=[]):
+            r = sessionops.new_session({"cwd": "/w/repo", "prompt": "go on", **b})
+        return r, cl, cx
+
+    def test_to_the_agent_asked_for(self):
+        with mock.patch.object(agents.codex, "on", return_value=True), mock.patch.object(agents, "default", return_value=agents.claude):
+            r, cl, cx = self.call(agent="codex")
+        self.assertEqual(r, {"sid": "x"})
+        cl.assert_not_called()
+        self.assertEqual(cx.call_args[0][0], "/w/repo")
+        with mock.patch.object(agents, "default", return_value=agents.codex):
+            r, cl, cx = self.call(agent="claude")
+        self.assertEqual(r, {"sid": "c"})
+
+    def test_not_to_an_agent_that_is_off_or_unknown(self):
+        from mycenter.settings import i18n
+        for name in ("codex", "nobody"):
+            with self.subTest(name), mock.patch.object(agents.codex, "on", return_value=False), self.assertRaises(i18n.UserError):
+                self.call(agent=name)
+
+    def test_without_an_agent_the_one_for_new_work(self):
+        with mock.patch.object(agents, "default", return_value=agents.claude):
+            r, cl, cx = self.call()
+        self.assertEqual(r, {"sid": "c"})
+        cx.assert_not_called()
+
+
+class Off(unittest.TestCase):
+    """AG-1, CX-1, AG-7 stage "off" (#444): an agent turned off is not on the board, is not read, gets no new work and no
+    helper's jobs, and its sessions say so; the last agent on stays on."""
+
+    def cfg(self, **c):
+        from mycenter.services import connections
+        from mycenter.settings import config
+        full = {**config.get(), "agent": "claude", "helper": "claude", **c}
+        return [mock.patch.object(config, "get", lambda: full), mock.patch.object(connections.config, "get", lambda: full),
+                mock.patch.object(connections.codex, "exe", lambda: "/bin/codex")]
+
+    def run_with(self, patches, fn):
+        for p in patches:
+            p.start()
+        try:
+            return fn()
+        finally:
+            for p in reversed(patches):
+                p.stop()
+
+    def test_claude_off(self):
+        from mycenter.board import base as bbase, sessionops
+        from mycenter.services import connections
+        from mycenter.sessions import history
+        from mycenter.settings import i18n
+
+        def check():
+            self.assertEqual((agents.claude.on(), agents.codex.on()), (False, True))
+            self.assertEqual((agents.default(), agents.on_agents()), (agents.codex, [agents.codex]))
+            self.assertIs(connections.shared_helper(), connections.codex_cli)  # the helper's jobs go to Codex
+            self.assertIsNone(agents.claude.helper())  # no recaps of its conversations
+            live = [{"entry": {"id": "c1"}, "pid": 1, "tty": "/dev/ttys001", "host": "term", "status": "idle"}]
+            with mock.patch.object(core, "live_sessions", return_value=live):
+                self.assertEqual(agents.claude.live_sessions(bbase.INDEX), [])  # not on the board
+            ix = core.Index()
+            with mock.patch.object(core.glob, "glob", return_value=["/x/projects/p/c1.jsonl"]), mock.patch.object(ix, "update_file") as read:
+                ix.scan_all()
+            read.assert_not_called()  # its transcripts are not read
+            self.assertEqual(list(history.files(None, None)), [])  # nor searched
+            from mycenter.board import history as search
+            with mock.patch.object(search, "_scanned", 0), mock.patch.object(search, "_scanning", False), \
+                    mock.patch.object(search.threading, "Thread") as th:
+                search.request({})
+            self.assertIsNone(th.call_args.kwargs["args"][1][0])  # search builds without Claude's folder
+            with mock.patch.object(agents.codex, "live_sessions", return_value=[]):
+                with self.assertRaises(i18n.UserError) as x:  # its closed session says so, never goes to Codex
+                    bbase.agent_of("c9")
+                self.assertEqual(x.exception.code, "agent_off")
+                with self.assertRaises(i18n.UserError) as x:
+                    sessionops.new_session({"cwd": TMP, "agent": "claude"})
+                self.assertEqual(x.exception.code, "agent_cannot")
+        self.run_with(self.cfg(claude={"on": False}, codex={"on": True}), check)
+        # the last one on: with Codex off, Claude stays on whatever its switch says
+        self.run_with(self.cfg(claude={"on": False}, codex={"on": False}), lambda: self.assertEqual((agents.claude.on(), agents.on_agents()), (True, [agents.claude])))
+
+    def test_codex_off(self):
+        from types import SimpleNamespace
+        from mycenter.board import base as bbase
+        from mycenter.services import connections
+        from mycenter.settings import i18n
+
+        def check():
+            self.assertFalse(agents.codex.on())
+            self.assertEqual((agents.default(), agents.on_agents()), (agents.claude, [agents.claude]))  # agent: codex asked
+            self.assertIs(connections.shared_helper(), connections.claude)
+            self.assertIsNone(agents.codex.helper())
+            self.assertEqual((agents.codex.live_sessions(bbase.INDEX), agents.codex.closed_entries(None)), ([], {}))
+            with mock.patch.object(agents, "live_sessions", return_value=[]), \
+                    mock.patch.dict(bbase.INDEX.entries, {"t9": SimpleNamespace(agent="codex")}):
+                with self.assertRaises(i18n.UserError) as x:  # a closed codex thread says so, never goes to Claude
+                    bbase.agent_of("t9")
+            self.assertEqual(x.exception.code, "agent_off")
+        self.run_with(self.cfg(agent="codex", helper="codex", codex={"on": False}), check)
+
+
+class Models(unittest.TestCase):
+    """AG-9 (#462): each agent tells its own models and the efforts each supports; the board keeps them a day."""
+
+    @unittest.skipIf(os.name == "nt", "a shell stand-in")
+    def test_claude_tells_its_models(self):
+        """Claude Code's initialize answer: main models first, the overflow ones apart, the default's efforts; asked of a
+        real process with no prompt and none of the user's settings (SEC-16)."""
+        import stat, sys
+        from mycenter.services import connections
+        argv = os.path.join(TMP, "claude-argv.json")
+        fake = os.path.join(TMP, "fake-claude")
+        cli = os.path.join(ROOT, "mycenter", "board", "demo_cli.py")
+        with open(fake, "w") as f:
+            f.write(f"#!/bin/sh\n\"{sys.executable}\" -c 'import json,sys; json.dump(sys.argv[1:], open(\"{argv}\", \"w\"))' \"$@\"\n"
+                    f"exec \"{sys.executable}\" \"{cli}\" claude \"$@\"\n")
+        os.chmod(fake, os.stat(fake).st_mode | stat.S_IEXEC)
+        with mock.patch.dict(os.environ, {"MYCENTER_CLAUDE_CLI": fake}):
+            raw = connections.claude.models(timeout=20)
+            cat = agents.claude.read_models()
+        import json
+        with open(argv) as f:
+            args = json.load(f)
+        self.assertEqual(args[args.index("--setting-sources") + 1], "")
+        self.assertIn("stream-json", args)
+        self.assertEqual(raw[0]["value"], "default")
+        self.assertEqual([(m["value"], m["main"]) for m in cat["models"]],
+                         [("opus", True), ("sonnet", True), ("fable", True), ("haiku", True), ("claude-haiku-4-5", False)])
+        self.assertEqual((cat["efforts"], cat["models"][-1]["efforts"]), (["low", "medium", "high", "xhigh", "max"], []))
+
+    def test_claude_models_shaped(self):
+        """Every platform: no claude gives none; the entries become the board's shape, effort only where supported."""
+        from mycenter.services import connections
+        from mycenter.board import demo_cli
+        with mock.patch.dict(os.environ, {"MYCENTER_CLAUDE_CLI": os.path.join(TMP, "none")}):
+            self.assertIsNone(agents.claude.read_models())  # no claude: the built-in lists
+        with mock.patch.object(connections.claude, "models", return_value=demo_cli.CLAUDE_MODELS):
+            cat = agents.claude.read_models()
+        self.assertEqual([(m["value"], m["main"]) for m in cat["models"]],
+                         [("opus", True), ("sonnet", True), ("fable", True), ("haiku", True), ("claude-haiku-4-5", False)])
+        raw = [{"value": "x", "displayName": "X", "supportsEffort": False, "supportedEffortLevels": ["low"]}]
+        with mock.patch.object(connections.claude, "models", return_value=raw):  # levels without effort support: none
+            self.assertEqual(agents.claude.read_models()["models"][0]["efforts"], [])
+
+    def test_codex_tells_its_models(self):
+        """Codex's model/list, page by page: each model's reasoning efforts and default; the default model's for "As in
+        Codex"; off, it is not asked."""
+        from mycenter.services import connections
+        pages = {None: {"data": [{"model": "m1", "displayName": "M one", "isDefault": True, "defaultReasoningEffort": "low",
+                                  "supportedReasoningEfforts": [{"reasoningEffort": "low"}, {"reasoningEffort": "ultra"}]}], "nextCursor": "c2"},
+                 "c2": {"data": [{"model": "m2", "hidden": True, "supportedReasoningEfforts": []}], "nextCursor": None}}
+        call = mock.Mock(side_effect=lambda m, p=None: pages[(p or {}).get("cursor")])
+        with mock.patch.object(agents.codex, "on", return_value=True), mock.patch.object(connections.codex, "call", call):
+            cat = agents.codex.read_models()
+        self.assertEqual([c.args[0] for c in call.call_args_list], ["model/list", "model/list"])
+        self.assertEqual(cat, {"models": [{"value": "m1", "name": "M one", "main": True, "efforts": ["low", "ultra"], "effort": "low"},
+                                          {"value": "m2", "name": "m2", "main": False, "efforts": [], "effort": None}],
+                               "efforts": ["low", "ultra"], "effort": "low"})
+        with mock.patch.object(agents.codex, "on", return_value=False), mock.patch.object(connections.codex, "call", call):
+            self.assertIsNone(agents.codex.read_models())
+
+    def test_kept_a_day(self):
+        from mycenter.agents import base as abase
+        a = Fake()
+        got = [{"models": [{"value": "x"}], "efforts": [], "effort": None}, None]
+        with mock.patch.object(a, "read_models", side_effect=lambda: got[0]) as read:
+            self.assertEqual(a.catalog(wait=True), got[0])
+            self.assertEqual(a.catalog(wait=True), got[0])
+            self.assertEqual(read.call_count, 1)  # fresh: not asked again
+            a._catalog["at"] -= abase.CATALOG_TTL + 1
+            got[0] = None
+            self.assertEqual(a.catalog(wait=True)["models"][0]["value"], "x")  # a failed ask keeps the last list
+            self.assertEqual(read.call_count, 2)
+            self.assertLess(time.time() - a._catalog["at"], abase.CATALOG_TTL)  # and asks again soon, not at once
+
+    def test_a_cards_menu_offers_claudes_own(self):
+        """The models and efforts of a card's menu: the user's lists when set, else Claude's main models and efforts."""
+        from mycenter.board import configure
+        from mycenter.settings import config
+        cat = {"models": [{"value": "opus", "main": True}, {"value": "old", "main": False}], "efforts": ["low", "max"], "effort": None}
+        with mock.patch.object(agents.claude, "catalog", return_value=cat):
+            with mock.patch.object(config, "user_config", return_value={}):
+                self.assertEqual(configure.offered(), {"models": ["opus"], "efforts": ["low", "max"]})
+            with mock.patch.object(config, "user_config", return_value={"models": ["sonnet"], "efforts": ["low"]}):
+                self.assertEqual(configure.offered(), {})
+        with mock.patch.object(agents.claude, "catalog", return_value=None):
+            self.assertEqual(configure.offered(), {})

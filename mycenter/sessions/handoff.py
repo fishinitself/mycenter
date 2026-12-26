@@ -16,9 +16,12 @@ _lock = threading.Lock()
 
 
 def excerpts(path, key, name, recap, lang, limit=5, width=320):
-    """The draft: where the session is, then the passages that mention the key (the first one, where it came up, and the latest)."""
+    """The draft: where the session is, then the passages that mention the key (the first one, where it came up, and the latest).
+    Without a key (#496: the whole session handed over) it is where the session is alone."""
     hits = []
     try:
+        if not key:
+            raise OSError("the whole session: no passages")
         with open(path, errors="ignore") as f:
             for line in f:
                 if key not in line:
@@ -67,6 +70,11 @@ def start_dir(path, fallback=None):
 
 
 def prompt(key, lang):
+    if not key:  # #496: the whole session goes on in a new one
+        return ("Write a short handoff (5-12 lines) for a new, separate Claude Code session that will carry on this session's work: "
+                "the goal, what was decided and done, where it stopped and what comes next, the repository, branch, files, PRs and "
+                f"commands that matter, and open questions. Plain text, no preamble. Write it in {LANG_NAME.get(lang, 'English')}. "
+                "Only write the handoff; do not continue this session's work.")
     return (f"Write a short handoff (5-10 lines) for a new, separate Claude Code session that will work on {key} on its own: "
             f"why {key} came up here, what was decided or done for it, the repository, branch, files, PRs and commands that matter, "
             f"and open questions. Plain text, no preamble. Write it in {LANG_NAME.get(lang, 'English')}. "

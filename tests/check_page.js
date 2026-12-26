@@ -91,7 +91,7 @@ const fail = msg => { console.error(msg); process.exit(1); };
 }
 // M-8: a session waits for me when an object in its card waits for me (needs_me), whatever kind it is
 {
-  const sessionTurn = new Function("prShort", fnSrc("board.js", "sessionTurn") + "; return sessionTurn;")(p => "#" + p.id);
+  const sessionTurn = new Function("prShort", "tsSec", fnSrc("board.js", "sessionTurn") + "; return sessionTurn;")(p => "#" + p.id, iso => Date.parse(iso) / 1000);
   const done = {lane: "done", label: {code: "ready"}}, it = x => [["lists", x]];
   const cases = [
     [[{id: 7, needs_me: true}], [], [], "me pr_waits"], [[], [{subject: "Hi", needs_me: true}], [], "me mail_waits"],
@@ -102,24 +102,13 @@ const fail = msg => { console.error(msg); process.exit(1); };
     if (got !== want) fail(`sessionTurn (M-8): ${JSON.stringify([prs, mails, waits])} gave ${got}, not ${want}`);
   }
   if (sessionTurn({lane: "busy", label: {code: "working"}}, [{id: 1, needs_me: true}], [], []).lane !== "busy") fail("sessionTurn (M-8): a busy session stays busy");
-  // #366: a fresh recap that waits for my answer: the question, not the PR; an old one (the session spoke since): the PR
-  const withRecap = rc => new Function("prShort", "RECAPS", "tsSec", fnSrc("board.js", "endsAsking") + fnSrc("board.js", "sessionTurn") + "; return sessionTurn;")(p => "#" + p.id, new Map([["s", rc]]), iso => Date.parse(iso) / 1000);
+  // TURN-8 (#457): a recap decides nothing: a fresh one that waits for my answer neither raises a finished session nor
+  // hides its pull request; the question rule is the server's (core.asks, TURN-6)
+  const withRecap = rc => new Function("prShort", "RECAPS", "tsSec", fnSrc("board.js", "sessionTurn") + "; return sessionTurn;")(p => "#" + p.id, new Map([["s", rc]]), iso => Date.parse(iso) / 1000);
   const s0 = {lane: "done", label: {code: "ready"}, entry: {id: "s", last_text_ts: "2026-12-20T08:00:00Z", last_text: "Done. Whom should I ask?"}}, at = Date.parse("2026-12-20T08:00:00Z") / 1000;
-  const asks = [withRecap({waits: "user", next: "Whom?", at})(s0, [{id: 862, needs_me: true}], [], []), withRecap({waits: "user", next: "Whom?", at: at - 60})(s0, [{id: 862, needs_me: true}], [], []),
+  const asks = [withRecap({waits: "user", next: "Whom?", at})(s0, [{id: 862, needs_me: true}], [], []), withRecap({waits: "none", at})(s0, [{id: 862, needs_me: true, updated: at - 60}], [], []),
     withRecap({waits: "user", next: "Whom?", at})(s0, [], [], [])].map(r => r.lane + " " + r.label.code + (r.label.arg ? " " + r.label.arg : "")).join(" | ");
-  if (asks !== "me asks Whom? | me pr_waits #862 | me asks Whom?") fail("sessionTurn (M-8, REC-7, #366): " + asks);
-  // #394: its last message asks nothing (it finished): a recap's "next" does not put it in my turn; the Greek mark counts
-  const told = {...s0, entry: {...s0.entry, last_text: "I added the label to CD-1 and CD-2 and checked it in Jira."}};
-  const greek = {...s0, entry: {...s0.entry, last_text: "Να το δημοσιεύσω;"}}, code = {...s0, entry: {...s0.entry, last_text: "Done:\n    x = f(1);\n    y = g(x);"}};
-  const fin = [withRecap({waits: "user", next: "Choose the thresholds", at})(told, [], [], []), withRecap({waits: "user", next: "Publish?", at})(greek, [], [], []),
-    withRecap({waits: "user", next: "Next?", at})(code, [], [], [])].map(r => r.lane + " " + r.label.code).join(" | ");
-  // #397: the review's cases: a semicolon in Russian and a URL's ? are not questions; a question in the end paragraph is
-  const ea = new Function(fnSrc("board.js", "endsAsking") + "; return endsAsking;")();
-  const eaCases = [["Исправлено; тесты прошли.", false], ["Opened /items?id=2.", false], ["Продолжить? Выберите вариант.", true], ["続行しますか？", true],
-    ["Να το δημοσιεύσω;", true], ["Done:\n    y = g(x);", false], ["**Publish it?**", true], ["Done. Whom should I ask?", true], ["See https://x.org/a?b=1", false]];
-  const eaBad = eaCases.filter(([s, want]) => ea(s) !== want);
-  if (eaBad.length) fail("endsAsking (M-8, #397): " + JSON.stringify(eaBad));
-  if (fin !== "done ready | me asks | done ready") fail("sessionTurn (M-8, #394): a finished session with a recap's next: " + fin);
+  if (asks !== "me pr_waits #862 | me pr_waits #862 | done ready") fail("sessionTurn (TURN-8, #457): a recap decided: " + asks);
 }
 // M-9: "seen" hides an item until its signature changes; a PR seen in its other form (alt) counts too
 {
@@ -169,10 +158,10 @@ const fail = msg => { console.error(msg); process.exit(1); };
     groups: {owned: [{}], mention: [{}, {}], hidden: []}};
   const sm = summary(tree, new Set(["u/12"]));
   const want = JSON.stringify({roots: [
-    {kind: "task", ref: "ABC-1", label: "ABC-1", title: "", me: false, branches: [], prs: [{ref: "u/13", label: "#13", me: true, block: false}, {ref: "u/12", label: "#12", me: false, block: true}], tc: {ic: "✗", n: 1, of: 2, cls: "bad"}},
+    {kind: "task", ref: "ABC-1", label: "ABC-1", title: "", me: false, branches: [], prs: [{ref: "u/13", label: "#13", me: true, block: false}, {ref: "u/12", label: "#12", me: false, block: true}], tc: {ic: "x", n: 1, of: 2, cls: "bad"}},
     {kind: "pr", ref: "u/20", label: "r#20", title: "", me: true, branches: [], prs: [], tc: null},
-    {kind: "branch", ref: "c", label: "c", title: "", me: false, branches: [], prs: [], tc: {ic: "⟳", n: 1, of: 2, cls: "run"}},
-    {kind: "task", ref: "ABC-2", label: "ABC-2", title: "", me: false, branches: [{ref: "d", url: "u/d", repo: "r"}], prs: [], tc: {ic: "⟳", n: 1, of: 1, cls: "run"}}], done: 0, owned: 1, mention: 2, hidden: 0});
+    {kind: "branch", ref: "c", label: "c", title: "", me: false, branches: [], prs: [], tc: {ic: "run", n: 1, of: 2, cls: "run"}},
+    {kind: "task", ref: "ABC-2", label: "ABC-2", title: "", me: false, branches: [{ref: "d", url: "u/d", repo: "r"}], prs: [], tc: {ic: "run", n: 1, of: 1, cls: "run"}}], done: 0, owned: 1, mention: 2, hidden: 0});
   if (JSON.stringify(sm) !== want) fail("summary: " + JSON.stringify(sm));
 }
 // CARD-21: the sessions' objects, each once, linked to every session it is in, the closed session that works on it too
@@ -180,8 +169,9 @@ const fail = msg => { console.error(msg); process.exit(1); };
   const mapJs = fs.readFileSync(path.join(STATIC, "js", "map.js"), "utf8");
   const fn = name => { const i = mapJs.indexOf("function " + name + "("); let d = 0, j = mapJs.indexOf("{", i);
     for (; j < mapJs.length; j++) { if (mapJs[j] === "{") d++; else if (mapJs[j] === "}" && --d === 0) break; } return mapJs.slice(i, j + 1); };
-  const {mapModel, mapFocusModel, mapRadial, mapPlaceFree, mapNav} = new Function("function mapBox(k) { return k.startsWith('s:') ? {w: 290, h: 44} : {w: 300, h: 26}; }" +
-    ["mapModel", "mapFocusModel", "mapInner", "mapRadial", "mapPlaceFree", "mapNav"].map(fn).join("\n") + "; return {mapModel, mapFocusModel, mapRadial, mapPlaceFree, mapNav};")();
+  const lanes = mapJs.slice(mapJs.indexOf("const MAP_LANES"), mapJs.indexOf("\n", mapJs.indexOf("const mapLane")));
+  const BOX = "function mapBox(k) { return k.startsWith('s:') ? {w: 360, h: 30} : k.startsWith('g:') ? {w: 150, h: 30} : k === 'r:' ? {w: 130, h: 34} : {w: 300, h: 26}; }";
+  const {mapModel, mapFocusModel, mapTree} = new Function(BOX + lanes + ";" + ["mapWhy", "mapModel", "mapFocusModel", "mapInner", "mapArc", "mapTree"].map(fn).join("\n") + "; return {mapModel, mapFocusModel, mapTree};")();
   const node = (kind, ref, role, owner) => ({kind, ref, role, owner, children: []});
   const sess = (id, roots, groups, more) => ({entry: {id}, tree: {roots, groups: {owned: [], mention: [], hidden: [], ...groups}}, ...more});
   const ss = [sess("a", [node("task", "ABC-1", "own")], {mention: [node("task", "ABC-9", "mention")]}),
@@ -195,135 +185,216 @@ const fail = msg => { console.error(msg); process.exit(1); };
   const mb = mapModel([sess("e", [{kind: "task", ref: "ABC-3", role: "own", children: [br("b1", [{kind: "chain", tc: {state: "running"}}]), br("b2", [{kind: "pr", ref: "u/5", role: "own", children: []}])]}], {})]);
   const bgot = mb.objs.map(o => o.kind + ":" + o.ref).join(" ");
   if (bgot !== "branch:⎇r/b1 task:ABC-3 pr:u/5") fail("mapModel branches (CARD-28): " + bgot);
-  // CARD-22: a session's turn or text does not move the flower; a new object takes a free place and moves nothing else
-  const box = k => k.startsWith("s:") ? {w: 290, h: 44} : {w: 300, h: 26};
-  const over = p => { const ks = Object.keys(p); return ks.flatMap((a, i) => ks.slice(i + 1).filter(b => p[a].x < p[b].x + box(b).w && p[b].x < p[a].x + box(a).w && p[a].y < p[b].y + box(b).h && p[b].y < p[a].y + box(a).h).map(b => a + "/" + b)); };
-  const l1 = mapRadial(mapFocusModel(ss, "s:b"), "s:b");
-  const busy = mapRadial(mapFocusModel(ss.map(s => ({...s, lane: "busy", name: "x", label: {text: "y"}})), "s:b"), "s:b");
-  if (JSON.stringify(l1) !== JSON.stringify(busy)) fail("mapRadial (CARD-22): a session's state moved the map");
-  const before = JSON.stringify(l1), spot = mapPlaceFree(l1, "o:ABC-99", ["s:b", "s:c"]);
-  if (JSON.stringify(l1) !== before || over({...l1, "o:ABC-99": spot}).length) fail("mapPlaceFree (CARD-22): " + JSON.stringify(spot));
-  // CARD-31: a tile for each live session in order; the focus marked; the sessions linked to it lit; the waiting ones marked
-  const tiles = mapNav(ss, "s:a", mapFocusModel(ss, "s:a")).map(x => x.k + (x.focus ? "*" : "") + (x.lit ? "+" : "") + (x.me ? "!" : "")).join(" ");
-  if (tiles !== "s:a* s:b+! s:c s:d") fail("mapNav (CARD-31): " + tiles);
-  const byTask = mapNav(ss, "o:ABC-5", mapFocusModel(ss, "o:ABC-5")).map(x => x.k + (x.focus ? "*" : "") + (x.lit ? "+" : "")).join(" ");
-  if (byTask !== "s:a s:b+ s:c+ s:d") fail("mapNav (CARD-31) a task in focus: " + byTask);
+  // CARD-22 (#500): a session's text moves nothing; its new state moves only its leaf (and its branch's), to its branch
+  const t1 = mapTree(ss, mapFocusModel(ss, "s:b"), "s:b"), t2 = mapTree(ss.map(s => ({...s, name: "x", label: {text: "y"}})), mapFocusModel(ss, "s:b"), "s:b");
+  if (JSON.stringify(t1) !== JSON.stringify(t2)) fail("mapTree (CARD-22): a session's text moved the tree");
+  const moved = ss.map(s => s.entry.id === "d" ? {...s, lane: "me"} : s), t3 = mapTree(moved, mapFocusModel(moved, "s:b"), "s:b");
+  const order = t => Object.keys(t).filter(k => k.startsWith("s:")).sort((x, y) => t[x].y - t[y].y).join(" ");
+  if (order(t1) !== "s:b s:a s:c s:d" || order(t3) !== "s:b s:d s:a s:c" || t3["s:d"].x !== t1["s:d"].x) fail("mapTree (CARD-22): a new state moves its leaf to its branch, the rest keep their order " + order(t3));
 }
-// CARD-29: a node shows its state without moving: a waiting session's dot pulses (not with "reduce motion"), a done task is dimmed
-{
-  const css = fs.readFileSync(path.join(STATIC, "css", "board.css"), "utf8"), mapJs = fs.readFileSync(path.join(STATIC, "js", "map.js"), "utf8");
-  if (!/^\.dot \{[^}]*animation: pulse/m.test(css) || !/prefers-reduced-motion: reduce\) \{[^\n]*\.dot \{ animation: none/.test(css)) fail("CARD-29: the waiting dot does not pulse, or pulses with reduce motion");
-  if (!/\.mo\.done \.mo-t > \* \{ opacity: \.55/.test(css) || !mapJs.includes('(n.done ? " done" : "")')) fail("CARD-29: a done task is not dimmed");
-  if (!mapJs.includes('s.lane === "me" ? el("span", {class: "dot"})') || !mapJs.includes('x.me ? el("span", {class: "dot"})')) fail("CARD-29: no dot on a waiting session's node or tile");
-}
-// CARD-26: zooming keeps the point under the pointer where it is, within 0.2..3 times; "fit" puts the whole focus in the
-// middle of the screen. CARD-27: a node lights itself and the nodes its lines lead to, no more
+// CARD-28: a focus is a flower}
+// CARD-28 (#500): the map is a tree: the root, the branches in order (waits, working, free), every live session a leaf
+// of its branch in the cards' order; the focus's objects in a column right of the leaves, level with it (an object in
+// focus: level with its sessions); no overlaps; the same tree twice
 {
   const mapJs = fs.readFileSync(path.join(STATIC, "js", "map.js"), "utf8");
   const fn = name => { const i = mapJs.indexOf("function " + name + "("); let d = 0, j = mapJs.indexOf("{", i);
     for (; j < mapJs.length; j++) { if (mapJs[j] === "{") d++; else if (mapJs[j] === "}" && --d === 0) break; } return mapJs.slice(i, j + 1); };
-  const {mapZoomAt, mapFitAll, mapNeighbours, mapModel} = new Function(fn("mapZoomAt") + fn("mapFitAll") + fn("mapNeighbours") + fn("mapModel") +
-    "; return {mapZoomAt, mapFitAll, mapNeighbours, mapModel};")();
-  const v = {k: 0.8, x: 30, y: -40}, z = mapZoomAt(v, 1.5, 400, 200);
-  const before = [(400 - v.x) / v.k, (200 - v.y) / v.k], after = [(400 - z.x) / z.k, (200 - z.y) / z.k];
-  if (Math.abs(before[0] - after[0]) > 1e-9 || Math.abs(before[1] - after[1]) > 1e-9) fail("mapZoomAt (CARD-26): the point under the pointer moved");
-  if (mapZoomAt({k: 2.9, x: 0, y: 0}, 2, 0, 0).k !== 3 || mapZoomAt({k: 0.21, x: 0, y: 0}, 0.5, 0, 0).k !== 0.2) fail("mapZoomAt (CARD-26): no bounds");
-  const f = mapFitAll({x0: -100, y0: 50, x1: 1100, y1: 3050}, 1000, 600), sx = x => f.x + x * f.k, sy = y => f.y + y * f.k;
-  if (sx(-100) < 0 || sx(1100) > 1000 || sy(50) < 0 || sy(3050) > 600 || Math.abs(sx(-100) + sx(1100) - 1000) > 1e-9) fail("mapFitAll (CARD-26): " + JSON.stringify(f));
-  const node = (kind, ref, role) => ({kind, ref, role, children: []});
-  const sess = (id, roots, mention) => ({entry: {id}, tree: {roots, groups: {owned: [], mention, hidden: []}}});
-  const adj = mapNeighbours(mapModel([sess("a", [node("task", "ABC-1", "own")], []), sess("b", [], [node("task", "ABC-1", "mention"), node("task", "ABC-2", "mention")]),
-    sess("c", [], [node("task", "ABC-2", "mention")])]));
-  const got = JSON.stringify(["s:a", "o:ABC-1", "s:b"].map(k => [...(adj.get(k) || [])].sort()));
-  if (got !== JSON.stringify([["o:ABC-1", "s:a"], ["o:ABC-1", "s:a", "s:b"], ["o:ABC-1", "o:ABC-2", "s:b"]])) fail("mapNeighbours (CARD-27): " + got);
-}
-// CARD-28: a session in focus brings all its objects (shared or not) and the sessions linked to them, not their other
-// objects; a task in focus brings its sessions. CARD-30: the focus follows the terminal's tab; a tab with no session
-// keeps it; a drag or an open menu makes the change wait; a focus put by hand holds until the tab changes; with
-// nothing in focus: the tab's session, the last focus, the first waiting session
-{
-  const mapJs = fs.readFileSync(path.join(STATIC, "js", "map.js"), "utf8");
-  const fn = name => { const i = mapJs.indexOf("function " + name + "("); let d = 0, j = mapJs.indexOf("{", i);
-    for (; j < mapJs.length; j++) { if (mapJs[j] === "{") d++; else if (mapJs[j] === "}" && --d === 0) break; } return mapJs.slice(i, j + 1); };
-  const {mapFocusModel, mapNextFocus} = new Function(fn("mapModel") + fn("mapFocusModel") + fn("mapNextFocus") + "; return {mapFocusModel, mapNextFocus};")();
-  const node = (kind, ref, role, owner) => ({kind, ref, role, owner, children: []});
-  const sess = (id, roots, mention) => ({entry: {id}, tree: {roots, groups: {owned: [], mention, hidden: []}}});
-  const ss = [sess("a", [node("task", "ABC-1", "own")], [node("task", "ABC-2", "mention")]),
-    sess("b", [], [node("task", "ABC-1", "mention"), node("task", "ABC-3", "mention")]),
-    sess("c", [node("task", "ABC-4", "owned", {sid: "z", live: false, name: "Z"})], [node("task", "ABC-3", "mention")]), sess("d", [], [])];
-  const show = f => JSON.stringify([f.sessions.map(s => s.entry.id), f.objs.map(o => o.ref).sort(), f.closed.map(c => c.sid)]);
-  if (show(mapFocusModel(ss, "s:a")) !== JSON.stringify([["a", "b"], ["ABC-1", "ABC-2"], []])) fail("mapFocusModel (CARD-28) s:a: " + show(mapFocusModel(ss, "s:a")));
-  if (show(mapFocusModel(ss, "o:ABC-3")) !== JSON.stringify([["b", "c"], ["ABC-3"], []])) fail("mapFocusModel (CARD-28) o:ABC-3: " + show(mapFocusModel(ss, "o:ABC-3")));
-  // a closed session is not drawn (z worked on ABC-4); the task stays, its chip points there
-  if (show(mapFocusModel(ss, "s:c")) !== JSON.stringify([["b", "c"], ["ABC-3", "ABC-4"], []])) fail("mapFocusModel (CARD-28) s:c: " + show(mapFocusModel(ss, "s:c")));
-  if (mapFocusModel(ss, "s:c").objs.some(o => o.links.some(l => l.closed))) fail("mapFocusModel (CARD-28): a line to a closed session");
-  if (show(mapFocusModel(ss, "s:d")) !== JSON.stringify([["d"], [], []])) fail("mapFocusModel (CARD-28) a lone session: " + show(mapFocusModel(ss, "s:d")));
-  const S = [{id: "a", tty: "t1", lane: "done"}, {id: "b", tty: "t2", lane: "me"}, {id: "c", tty: null, lane: "done"}];
-  const valid = new Set(["s:a", "s:b", "s:c", "o:ABC-1"]), inp = (tty, more) => ({tty, sessions: S, valid, follow: true, busy: false, ...more});
-  const cases = [
-    [{key: null, hist: [], tty: undefined}, inp("t2"), "s:b", "the tab's session"],
-    [{key: "s:a", hist: [], tty: "t1"}, inp("t2"), "s:b", "a new tab"],
-    [{key: "s:a", hist: [], tty: "t1"}, inp("t9"), "s:a", "a tab with no session keeps the focus"],
-    [{key: "s:a", hist: [], tty: "t1"}, inp("t2", {busy: true}), "s:a", "busy: the change waits"],
-    [{key: "o:ABC-1", hist: ["s:a"], tty: "t1"}, inp("t1"), "o:ABC-1", "a focus by hand holds while the tab is the same"],
-    [{key: "s:a", hist: [], tty: "t1"}, inp("t2", {follow: false}), "s:a", "not following"],
-    [{key: "s:gone", hist: ["s:c"], tty: "t9"}, inp("t9", {follow: false}), "s:c", "gone: the last focus"],
-    [{key: "s:gone", hist: [], tty: "t9"}, inp("t9", {follow: false}), "s:b", "gone: the first that waits"],
-  ];
-  for (const [st, i, want, what] of cases) { const got = mapNextFocus(st, i).key; if (got !== want) fail(`mapNextFocus (CARD-30): ${what}: ${got}`); }
-  const waited = mapNextFocus({key: "s:a", hist: [], tty: "t1"}, inp("t2", {busy: true}));
-  if (mapNextFocus(waited, inp("t2")).key !== "s:b") fail("mapNextFocus (CARD-30): the change that waited is not applied after");
-  const h = mapNextFocus({key: "s:a", hist: [], tty: "t1"}, inp("t2")).hist;
-  if (JSON.stringify(h) !== JSON.stringify(["s:a"])) fail("mapNextFocus (CARD-28): ← does not lead back: " + JSON.stringify(h));
-}
-// CARD-28: a focus is a flower: the focus in the middle, its objects on both sides, those that lead to the same session
-// together on one side, each other session beyond them on that side and level with them; no overlaps; no chance
-{
-  const mapJs = fs.readFileSync(path.join(STATIC, "js", "map.js"), "utf8");
-  const fn = name => { const i = mapJs.indexOf("function " + name + "("); let d = 0, j = mapJs.indexOf("{", i);
-    for (; j < mapJs.length; j++) { if (mapJs[j] === "{") d++; else if (mapJs[j] === "}" && --d === 0) break; } return mapJs.slice(i, j + 1); };
-  const {mapFocusModel, mapRadial, mapStack, mapPick} = new Function("function mapBox(k) { return k.startsWith('s:') ? {w: 290, h: 44} : {w: 300, h: 26}; }" +
-    ["mapModel", "mapFocusModel", "mapInner", "mapRadial", "mapStack", "mapPick", "mapBounds", "mapFitAll"].map(fn).join("\n") + "; return {mapFocusModel, mapRadial, mapStack, mapPick};")();
+  const lanes = mapJs.slice(mapJs.indexOf("const MAP_LANES"), mapJs.indexOf("\n", mapJs.indexOf("const mapLane")));
+  const BOX = "function mapBox(k) { return k.startsWith('s:') ? {w: 360, h: 30} : k.startsWith('g:') ? {w: 150, h: 30} : k === 'r:' ? {w: 130, h: 34} : {w: 300, h: 26}; }";
+  const {mapFocusModel, mapTree} = new Function(BOX + lanes + ";" + ["mapWhy", "mapModel", "mapFocusModel", "mapInner", "mapArc", "mapTree"].map(fn).join("\n") + "; return {mapFocusModel, mapTree};")();
+  const box = new Function(BOX + "; return mapBox;")();
   const node = (ref, role) => ({kind: "task", ref, role, children: []});
-  const sess = (id, roots, mention) => ({entry: {id}, tree: {roots, groups: {owned: [], mention, hidden: []}}});
-  // b's group is big enough to straddle the middle; d wants the same place as b
-  const mine = [...Array(5)].map((_, i) => node("ABC-" + (10 + i), "mention")), bs = [...Array(6)].map((_, i) => node("ABC-" + (20 + i), "mention"));
-  const ss = [sess("a", [node("ABC-1", "own")], [node("ABC-2", "mention"), node("ABC-3", "mention"), node("ABC-4", "mention"), ...bs, ...mine]),
-    sess("b", [], [node("ABC-1", "mention"), node("ABC-3", "mention"), ...bs]), sess("c", [], [node("ABC-2", "mention"), node("ABC-4", "mention")]),
-    sess("d", [], [node("ABC-1", "mention"), node("ABC-3", "mention"), ...bs])];
-  const m = mapFocusModel(ss, "s:a"), p = mapRadial(m, "s:a");
-  const box = k => k.startsWith("s:") ? {w: 290, h: 44} : {w: 300, h: 26}, cx = k => p[k].x + box(k).w / 2, cy = k => p[k].y + box(k).h / 2;
-  const ks = Object.keys(p), over = ks.flatMap((x, i) => ks.slice(i + 1).filter(y => p[x].x < p[y].x + box(y).w && p[y].x < p[x].x + box(x).w && p[x].y < p[y].y + box(y).h && p[y].y < p[x].y + box(x).h).map(y => x + "/" + y));
-  if (over.length) fail("mapRadial (CARD-28): boxes overlap " + over);
-  if (JSON.stringify(p) !== JSON.stringify(mapRadial(mapFocusModel(ss, "s:a"), "s:a"))) fail("mapRadial (CARD-28): not the same flower twice");
-  const side = k => Math.sign(cx(k) - cx("s:a"));
+  const sess = (id, lane, roots, mention) => ({entry: {id}, lane, tree: {roots, groups: {owned: [], mention, hidden: []}}});
+  const ss = [sess("a", "done", [node("ABC-1", "own")], [node("ABC-2", "mention"), node("ABC-3", "mention")]), sess("b", "me", [], [node("ABC-1", "mention")]),
+    sess("c", "busy", [], [node("ABC-2", "mention")]), sess("d", "done", [], []), sess("e", "me", [node("ABC-3", "own")], []), sess("f", "snoozed?", [], [])];
+  const p = mapTree(ss, mapFocusModel(ss, "s:a"), "s:a"), ks = Object.keys(p), cy = k => p[k].y + box(k).h / 2;
+  const over = ks.flatMap((x, i) => ks.slice(i + 1).filter(y => p[x].x < p[y].x + box(y).w && p[y].x < p[x].x + box(x).w && p[x].y < p[y].y + box(y).h && p[y].y < p[x].y + box(x).h).map(y => x + "/" + y));
+  if (over.length) fail("mapTree (CARD-28): boxes overlap " + over);
+  if (JSON.stringify(p) !== JSON.stringify(mapTree(ss, mapFocusModel(ss, "s:a"), "s:a"))) fail("mapTree (CARD-28): not the same tree twice");
+  const leaves = ks.filter(k => k.startsWith("s:")).sort((x, y) => p[x].y - p[y].y).join(" ");
+  if (leaves !== "s:b s:e s:c s:a s:d s:f") fail("mapTree (CARD-28): the branches' order, or the cards' order in them: " + leaves);
+  const groups = ks.filter(k => k.startsWith("g:")).sort((x, y) => p[x].y - p[y].y).join(" ");
+  if (groups !== "g:me g:busy g:done" || p["r:"].x >= p["g:me"].x || p["g:me"].x + box("g:me").w >= p["s:a"].x) fail("mapTree (CARD-28): root, branches, leaves " + groups);
+  if (Math.abs(cy("g:me") - (cy("s:b") + cy("s:e")) / 2) > 1) fail("mapTree (CARD-28): a branch not level with its leaves");
   const objs = ks.filter(k => k.startsWith("o:"));
-  if (!objs.some(k => side(k) > 0) || !objs.some(k => side(k) < 0)) fail("mapRadial (CARD-28): objects not on both sides");
-  if (["o:ABC-3", ...bs.map(n => "o:" + n.ref)].some(k => side(k) !== side("o:ABC-1")) || side("o:ABC-2") !== side("o:ABC-4")) fail("mapRadial (CARD-28): a group split between sides");
-  for (const [s, os] of [["s:b", ["o:ABC-1", "o:ABC-3", ...bs.map(n => "o:" + n.ref)]], ["s:c", ["o:ABC-2", "o:ABC-4"]], ["s:d", ["o:ABC-1", "o:ABC-3", ...bs.map(n => "o:" + n.ref)]]]) {
-    if (side(s) !== side(os[0]) || Math.abs(cx(s) - cx("s:a")) <= Math.max(...os.map(o => Math.abs(cx(o) - cx("s:a")))))
-      fail(`mapRadial (CARD-28): ${s} not beyond its objects`);
-    const mid = os.reduce((t, o) => t + cy(o), 0) / os.length;
-    if (Math.abs(cy(s) - mid) > 80) fail(`mapRadial (CARD-28): ${s} not level with its objects (${cy(s)} vs ${mid})`);
-  }
-  const t = mapRadial(mapFocusModel(ss, "o:ABC-3"), "o:ABC-3");
-  if (Object.keys(t).sort().join() !== "o:ABC-3,s:a,s:b,s:d") fail("mapRadial (CARD-28): a task's flower " + Object.keys(t));
-  // CARD-28a (#343): the list: the focus at the top, its objects in a column under it, each other session to their
-  // right and level with them; no overlaps; the same list twice; the pane's shape picks the layout that reads bigger
-  const q = mapStack(m, "s:a"), qx = k => q[k].x, qy = k => q[k].y + box(k).h / 2, qk = Object.keys(q);
-  const qover = qk.flatMap((x, i) => qk.slice(i + 1).filter(y => q[x].x < q[y].x + box(y).w && q[y].x < q[x].x + box(x).w && q[x].y < q[y].y + box(y).h && q[y].y < q[x].y + box(x).h).map(y => x + "/" + y));
-  if (qover.length) fail("mapStack (CARD-28a): boxes overlap " + qover);
-  if (JSON.stringify(q) !== JSON.stringify(mapStack(mapFocusModel(ss, "s:a"), "s:a"))) fail("mapStack (CARD-28a): not the same list twice");
-  const qo = qk.filter(k => k.startsWith("o:"));
-  if (qk.length !== ks.length || qo.some(k => qx(k) !== qx(qo[0]) || q[k].y <= q["s:a"].y)) fail("mapStack (CARD-28a): objects not in one column under the focus");
-  for (const [s, os] of [["s:c", ["o:ABC-2", "o:ABC-4"]]]) {
-    if (qx(s) <= Math.max(...qo.map(k => qx(k) + box(k).w))) fail(`mapStack (CARD-28a): ${s} not right of the objects`);
-    const mid = os.reduce((tt, o) => tt + qy(o), 0) / os.length;
-    if (Math.abs(qy(s) - mid) > 80) fail(`mapStack (CARD-28a): ${s} not level with its objects (${qy(s)} vs ${mid})`);
-  }
-  const few = mapFocusModel([sess("x", [node("ABC-9", "own")], []), sess("y", [], [node("ABC-9", "mention")])], "s:x");
-  const pick = [mapPick(p, q, 434, 344), mapPick(mapRadial(few, "s:x"), mapStack(few, "s:x"), 1600, 520)].join();
-  if (pick !== "stack,radial") fail("mapPick (CARD-28a): a narrow pane takes the list, a flower that fits at life size stays: " + pick);
+  if (objs.join() !== "o:ABC-1,o:ABC-3,o:ABC-2" && objs.sort().join() !== "o:ABC-1,o:ABC-2,o:ABC-3") fail("mapTree (CARD-28): the focus's objects " + objs);
+  if (objs.some(k => p[k].x !== p[objs[0]].x || p[k].x <= p["s:a"].x + box("s:a").w)) fail("mapTree (CARD-28): objects not in a column right of the leaves");
+  const mid = objs.reduce((t, k) => t + cy(k), 0) / objs.length;
+  if (Math.abs(mid - cy("s:a")) > 30) fail(`mapTree (CARD-28): objects not level with the focus (${mid} vs ${cy("s:a")})`);
+  const t = mapTree(ss, mapFocusModel(ss, "o:ABC-2"), "o:ABC-2");
+  if (Object.keys(t).filter(k => k.startsWith("o:")).join() !== "o:ABC-2" || Math.abs(t["o:ABC-2"].y + 13 - (cy("s:a") + cy("s:c")) / 2) > 2) fail("mapTree (CARD-28): a task in focus beside its sessions");
+  const none = mapTree(ss, mapFocusModel(ss, null), null);
+  if (Object.keys(none).some(k => k.startsWith("o:")) || Object.keys(none).filter(k => k.startsWith("s:")).length !== 6) fail("mapTree (CARD-28): no focus, every leaf");
+}
+// CARD-31 (#514): a folded branch keeps the focus, the leaves linked to it and the terminal's, and counts the rest as
+// "+N folded" under its branch; CARD-28: the branch that waits names who waits longest, n goes round the waiting ones
+// in the cards' order
+{
+  const mapJs = fs.readFileSync(path.join(STATIC, "js", "map.js"), "utf8");
+  const fn = name => { const i = mapJs.indexOf("function " + name + "("); let d = 0, j = mapJs.indexOf("{", i);
+    for (; j < mapJs.length; j++) { if (mapJs[j] === "{") d++; else if (mapJs[j] === "}" && --d === 0) break; } return mapJs.slice(i, j + 1); };
+  const lanes = mapJs.slice(mapJs.indexOf("const MAP_LANES"), mapJs.indexOf("\n", mapJs.indexOf("const mapLane")));
+  const BOX = "function mapBox(k) { return k.startsWith('s:') ? {w: 360, h: 30} : k.startsWith('g:') ? {w: 150, h: 30} : k.startsWith('f:') ? {w: 200, h: 26} : k === 'r:' ? {w: 130, h: 34} : {w: 300, h: 26}; }";
+  const F = new Function(BOX + lanes + ";" + ["mapWhy", "mapModel", "mapFocusModel", "mapInner", "mapArc", "mapTree", "mapFolded", "mapSince", "mapLongest", "mapNextWaiting"].map(fn).join("\n")
+    + "; return {mapFocusModel, mapTree, mapFolded, mapLongest, mapNextWaiting};")();
+  const box = new Function(BOX + "; return mapBox;")();
+  const sess = (id, lane, since) => ({entry: {id}, lane, status_since: since, tree: {roots: [], groups: {owned: [], mention: [], hidden: []}}});
+  const ss = [sess("a", "me", 300), sess("b", "done", 0), sess("c", "me", 100), sess("d", "done", 0), sess("e", "done", 0), sess("f", "busy", 50), sess("g", "me", 0)];
+  const fo = F.mapFolded(ss, new Set(["done"]), new Set(["s:d"]));
+  const kept = fo.shown.map(s => s.entry.id).join("");
+  if (kept !== "acdfg" || JSON.stringify(fo.more) !== '{"done":2}') fail("mapFolded (CARD-31): a folded branch keeps what the focus needs, counts the rest " + kept + JSON.stringify(fo.more));
+  const all = F.mapFolded(ss, new Set(), new Set());
+  if (all.shown.length !== 7 || Object.keys(all.more).length) fail("mapFolded (CARD-31): nothing folds by itself");
+  const p = F.mapTree(fo.shown, F.mapFocusModel(fo.shown, "s:a"), "s:a", null, fo.more), ks = Object.keys(p);
+  if (!p["f:done"] || !p["g:done"] || p["f:done"].y <= p["s:d"].y || p["f:done"].x !== p["s:d"].x) fail("mapTree (CARD-31): the folded rest under the branch's kept leaves " + JSON.stringify(p["f:done"]));
+  const over = ks.flatMap((x, i) => ks.slice(i + 1).filter(y => p[x].x < p[y].x + box(y).w && p[y].x < p[x].x + box(x).w && p[x].y < p[y].y + box(y).h && p[y].y < p[x].y + box(x).h).map(y => x + "/" + y));
+  if (over.length) fail("mapTree (CARD-31): boxes overlap " + over);
+  const only = F.mapTree([], F.mapFocusModel([], null), null, null, {done: 3});
+  if (!only["g:done"] || !only["f:done"]) fail("mapTree (CARD-31): a branch folded whole keeps its node and its count");
+  const lg = F.mapLongest(ss);
+  if (!lg || lg.k !== "s:c" || lg.t0 !== 100) fail("mapLongest (CARD-28): who waits longest " + JSON.stringify(lg));
+  if (F.mapLongest([sess("x", "busy", 5), sess("y", "me", 0)])) fail("mapLongest (CARD-28): none known, none named");
+  const nx = [F.mapNextWaiting(ss, "s:a"), F.mapNextWaiting(ss, "s:c"), F.mapNextWaiting(ss, "s:g"), F.mapNextWaiting(ss, "s:f"), F.mapNextWaiting([ss[1]], "s:b")];
+  if (JSON.stringify(nx) !== JSON.stringify(["s:c", "s:g", "s:a", "s:a", null])) fail("mapNextWaiting (CARD-28): the next waiting one, in the cards' order, round " + nx);
+}
+// CARD-28 (#515): in a narrow pane the focus's objects stand under its leaf and the leaves below make room; "More N"
+// stands last among the focus's objects
+{
+  const mapJs = fs.readFileSync(path.join(STATIC, "js", "map.js"), "utf8");
+  const fn = name => { const i = mapJs.indexOf("function " + name + "("); let d = 0, j = mapJs.indexOf("{", i);
+    for (; j < mapJs.length; j++) { if (mapJs[j] === "{") d++; else if (mapJs[j] === "}" && --d === 0) break; } return mapJs.slice(i, j + 1); };
+  const lanes = mapJs.slice(mapJs.indexOf("const MAP_LANES"), mapJs.indexOf("\n", mapJs.indexOf("const mapLane")));
+  const BOX = "function mapBox(k) { return k.startsWith('s:') ? {w: 360, h: 30} : k.startsWith('g:') ? {w: 150, h: 30} : k.startsWith('x:') ? {w: 200, h: 26} : k === 'r:' ? {w: 130, h: 34} : {w: 300, h: 26}; }";
+  const {mapFocusModel, mapTree} = new Function(BOX + lanes + ";" + ["mapWhy", "mapModel", "mapFocusModel", "mapInner", "mapArc", "mapTree"].map(fn).join("\n") + "; return {mapFocusModel, mapTree};")();
+  const box = new Function(BOX + "; return mapBox;")();
+  const node = (ref, role) => ({kind: "task", ref, role, children: []});
+  const sess = (id, roots, mention) => ({entry: {id}, lane: "done", tree: {roots, groups: {owned: [], mention, hidden: []}}});
+  const ss = [sess("a", [], []), sess("b", [node("ABC-1", "own")], [node("ABC-2", "mention")]), sess("c", [], [node("ABC-1", "mention")])];
+  const wide = mapTree(ss, mapFocusModel(ss, "s:b"), "s:b"), nar = mapTree(ss, mapFocusModel(ss, "s:b"), "s:b", null, {}, true);
+  const objs = Object.keys(nar).filter(k => k.startsWith("o:")).sort((x, y) => nar[x].y - nar[y].y);
+  const under = objs.length === 2 && objs.every(k => nar[k].x > nar["s:b"].x && nar[k].x < nar["s:b"].x + 100 && nar[k].y > nar["s:b"].y && nar[k].y < nar["s:c"].y);
+  if (!under || nar["s:a"].y !== wide["s:a"].y || nar["s:c"].y <= wide["s:c"].y) fail("mapTree narrow (CARD-28, #515): objects under the focus's leaf, the leaves below make room " + JSON.stringify(nar));
+  const ks = Object.keys(nar), over = ks.flatMap((x, i) => ks.slice(i + 1).filter(y => nar[x].x < nar[y].x + box(y).w && nar[y].x < nar[x].x + box(x).w && nar[x].y < nar[y].y + box(y).h && nar[y].y < nar[x].y + box(x).h).map(y => x + "/" + y));
+  if (over.length) fail("mapTree narrow (CARD-28): boxes overlap " + over);
+  // #522: in groups, narrow: each group under the leaf, its items under it, indented again
+  const ng = mapTree(ss, {...mapFocusModel(ss, "s:b"), groups: [{k: "k:task", items: ["o:ABC-1", "o:ABC-2"]}]}, "s:b", null, {}, true);
+  if (!(ng["k:task"].y > ng["s:b"].y && ng["o:ABC-1"].x > ng["k:task"].x && ng["o:ABC-1"].y > ng["k:task"].y && ng["s:c"].y > ng["o:ABC-2"].y))
+    fail("mapTree narrow groups (CARD-28, #522): " + JSON.stringify(ng));
+}
+// CARD-28 (#516): a task in focus: its branches (a branch with PRs as its PRs) and their builds from the trees, the
+// messages that name it, in a column right of it; CARD-27: why a session is linked
+{
+  const mapJs = fs.readFileSync(path.join(STATIC, "js", "map.js"), "utf8");
+  const fn = name => { const i = mapJs.indexOf("function " + name + "("); let d = 0, j = mapJs.indexOf("{", i);
+    for (; j < mapJs.length; j++) { if (mapJs[j] === "{") d++; else if (mapJs[j] === "}" && --d === 0) break; } return mapJs.slice(i, j + 1); };
+  const lanes = mapJs.slice(mapJs.indexOf("const MAP_LANES"), mapJs.indexOf("\n", mapJs.indexOf("const mapLane")));
+  const BOX = "function mapBox(k) { return k.startsWith('s:') ? {w: 360, h: 30} : k.startsWith('g:') ? {w: 150, h: 30} : k === 'r:' ? {w: 130, h: 34} : {w: 300, h: 26}; }";
+  const F = new Function(BOX + lanes + ";" + ["mapWhy", "mapModel", "mapFocusModel", "mapInner", "mapArc", "mapTree", "mapParts", "mapMsgs"].map(fn).join("\n")
+    + "; return {mapModel, mapFocusModel, mapTree, mapParts, mapMsgs};")();
+  const chain = (ref, state) => ({kind: "chain", ref, role: "own", tc: {state}, children: []});
+  const pr = ref => ({kind: "pr", ref, role: "own", children: []});
+  const br = (ref, kids) => ({kind: "branch", ref, repo: "r", role: "own", children: kids});
+  const task = (ref, kids, linked) => ({kind: "task", ref, role: "own", linked, children: kids});
+  const sess = (id, roots, mention) => ({entry: {id}, lane: "done", tree: {roots, groups: {owned: [], mention: mention || [], hidden: []}}});
+  const ss = [sess("a", [task("ABC-1", [br("b1", [pr("u/7"), chain("c1", "finished")])])]),
+    sess("b", [task("ABC-1", [br("b2", [chain("c2", "running")])], true)]), sess("c", [], [{kind: "task", ref: "ABC-1", role: "mention", children: []}])];
+  const all = F.mapModel(ss), o = all.objs.find(x => x.ref === "ABC-1");
+  const parts = F.mapParts(ss, o).map(p => p.k + "@" + p.sid).join(" ");
+  if (parts !== "p:u/7@a b:c1@a p:⎇r/b2@b b:c2@b") fail("mapParts (CARD-28, #516): a task's PRs, branches with no PR, builds " + parts);
+  const withPrs = F.mapParts(ss, o, [{url: "u/7", keys: ["ABC-1"]}, {url: "u/9", keys: ["ABC-1"], title: "Fix", card_of: "c"}, {url: "u/8", keys: ["ABC-2"]}]).map(p => p.k + "@" + p.sid).join(" ");
+  if (withPrs !== "p:u/7@a b:c1@a p:⎇r/b2@b b:c2@b p:u/9@c") fail("mapParts (CARD-28, #516): the board's PRs that name the task, each once " + withPrs);
+  const prParts = F.mapParts(ss, all.objs.find(x => x.ref === "u/7")).map(p => p.k).join(" ");
+  if (prParts !== "b:c1") fail("mapParts (CARD-28, #516): a PR's builds are its branch's " + prParts);
+  const whys = o.links.map(l => l.sid + "=" + l.why).join(" "), pw = all.objs.find(x => x.ref === "u/7").links[0].why;
+  if (whys !== "a=itsWork b=byHand c=named" || pw !== "branchPr") fail("mapWhy (CARD-27, #516): " + whys + " / " + pw);
+  const feeds = [["mail", {items: [{id: "1", keys: ["ABC-1"]}, {id: "2", keys: ["ABC-2"]}]}], ["teams", {items: [{id: "x", keys: ["ABC-1", "ABC-3"]}]}]];
+  const msgs = F.mapMsgs("ABC-1", feeds).map(q => q.k).join(" ");
+  if (msgs !== "q:mail:1 q:teams:x") fail("mapMsgs (CARD-28, #516): the messages that name the task " + msgs);
+  const fm = {...F.mapFocusModel(ss, "o:ABC-1"), groups: [{k: "k:pr", items: ["p:u/7"]}, {k: "k:build", items: ["b:c1"]}, {k: "k:msg", items: ["q:mail:1"]}]}, P = F.mapTree(ss, fm, "o:ABC-1");
+  const col = ["p:u/7", "b:c1", "q:mail:1"].map(k => P[k]);
+  if (col.some(p => !p || p.x <= P["k:pr"].x || p.x !== col[0].x) || P["k:pr"].x <= P["o:ABC-1"].x + 300 || !(col[0].y < col[1].y && col[1].y < col[2].y))
+    fail("mapTree (CARD-28, #516, #522): the parts' groups right of the object in focus, the parts right of them " + JSON.stringify(col));
+}
+// CARD-26 (#516): a kept view that cannot show the new focus whole zooms out just enough, the tree's corner staying
+{
+  const mapJs = fs.readFileSync(path.join(STATIC, "js", "map.js"), "utf8");
+  const fn = name => { const i = mapJs.indexOf("function " + name + "("); let d = 0, j = mapJs.indexOf("{", i);
+    for (; j < mapJs.length; j++) { if (mapJs[j] === "{") d++; else if (mapJs[j] === "}" && --d === 0) break; } return mapJs.slice(i, j + 1); };
+  const mapRoom = new Function(fn("mapRoom") + "; return mapRoom;")();
+  const v = {k: 1, x: 30, y: 10}, b = {x0: 0, y0: 0, x1: 900, y1: 500};
+  if (mapRoom(v, b, 1000, 600) !== v) fail("mapRoom (CARD-26): a view that shows it all is kept");
+  const w = mapRoom(v, {...b, x1: 1500}, 1000, 600), right = w.x + 1500 * w.k;
+  if (!(w.k < 1 && Math.abs(w.x - 30) < 1 && Math.abs(w.y - 10) < 1 && right <= 1000)) fail("mapRoom (CARD-26): zooms out, the corner stays " + JSON.stringify(w));
+  const z = mapRoom({k: 0.5, x: 600, y: 10}, b, 1000, 600);
+  if (!(z.k < 0.5 && z.x === 600 && z.x + 900 * z.k <= 1000)) fail("mapRoom (CARD-26): the corner stays when it can " + JSON.stringify(z));
+  const f = mapRoom({k: 0.5, x: 900, y: 10}, b, 1000, 600);
+  if (!(f.k === 0.5 && f.x + 900 * 0.5 <= 1000 && f.x >= 0)) fail("mapRoom (CARD-26): too far right: moves left only as far as it must " + JSON.stringify(f));
+}
+// #522: the map's group buttons and the legend's key are drawn icons, not font glyphs (▸ ▾ ⓘ come out tiny or as
+// another sign in some themes' fonts)
+{
+  const mapJs = fs.readFileSync(path.join(STATIC, "js", "map.js"), "utf8");
+  if (!/"foldAll", "mapAllFold"\].*"activeOnly", "mapAllActive"\].*"unfoldAll", "mapAllOpen"\]/.test(mapJs) || !mapJs.includes('icon(ic))));') || !mapJs.includes('icon("info")),'))
+    fail("map controls (#522): the group buttons and the key are icons");
+}
+// #522: right in every theme: a branch's and a group's state are drawn (no ▸ ▾ ◐ text), a box is measured again in
+// another theme's font, and a far line stays hidden whatever a theme does to its lines' opacity
+{
+  const mapJs = fs.readFileSync(path.join(STATIC, "js", "map.js"), "utf8"), css = fs.readFileSync(path.join(STATIC, "css", "board.css"), "utf8");
+  if (/"⏱/.test(mapJs) || /text: [^,}]*"[▸▾◐]/.test(mapJs) || /\["[▸▾◐ ]+", "mapKey/.test(mapJs)) fail("map (#522): ▸ ▾ ◐ ⏱ as text on the map: draw them (icon)");
+  if (!/function mapTrueBox\(sig, make, max\) \{\r?\n  sig = \(document\.documentElement\.dataset\.theme \|\| ""\) \+ sig;/.test(mapJs)) fail("mapTrueBox (#522): measured per theme");
+  if (!css.includes(".map-lines .ml.far:not(.on) { opacity: 0 !important; }")) fail("map (CARD-27, #522): a far line hidden in every theme");
+}
+// #522: a branch as wide as its words (measured, the leaves right of the widest), and in a narrow pane an indented
+// elbow from under the focus to its groups: down left of the child, then into its left side
+{
+  const mapJs = fs.readFileSync(path.join(STATIC, "js", "map.js"), "utf8");
+  if (!mapJs.includes('MAP_SIZE.set("g:" + lane, {w: Math.max(150, mapFitW(') || !mapJs.includes('SX = GX + Math.max(150, ...MAP_LANES.map(l => box("g:" + l).w)) + 40'))
+    fail("map (#522): a branch is measured and the leaves stand right of the widest");
+  const i = mapJs.indexOf("function mapElbow("), j = mapJs.indexOf("\n}", i);
+  const mapElbow = new Function(mapJs.slice(i, j + 2) + "; return mapElbow;")();
+  const d = mapElbow({x: 100, y: 0}, {w: 300, h: 30}, {x: 128, y: 36}, {w: 150, h: 28});
+  if (!d.startsWith("M116,30 L116,") || !d.endsWith(" L128,50")) fail("mapElbow (#522): down under the leaf, left of the child, into it: " + d);
+}
+// #522: children on an arc around their parent: the middle ones further, the outer ones nearer; none for two
+{
+  const mapJs = fs.readFileSync(path.join(STATIC, "js", "map.js"), "utf8");
+  const i = mapJs.indexOf("function mapArc("), j = mapJs.indexOf("\n}", i), mapArc = new Function(mapJs.slice(i, j + 2) + "; return mapArc;")();
+  const five = [0, 1, 2, 3, 4].map(k => mapArc(k, 5, 24)).join();
+  if (five !== "0,18,24,18,0" || mapArc(0, 2, 24) + mapArc(1, 2, 24) !== 0) fail("mapArc (#522): " + five);
+}
+// #522: the focus's objects in groups by kind: folded (none), active (the unfinished and a row of the finished), all;
+// in mapTree each group beside its items, the groups right of the focus, their items right of them
+{
+  const mapJs = fs.readFileSync(path.join(STATIC, "js", "map.js"), "utf8");
+  const fn = name => { const i = mapJs.indexOf("function " + name + "("); let d = 0, j = mapJs.indexOf("{", i);
+    for (; j < mapJs.length; j++) { if (mapJs[j] === "{") d++; else if (mapJs[j] === "}" && --d === 0) break; } return mapJs.slice(i, j + 1); };
+  const lanes = mapJs.slice(mapJs.indexOf("const MAP_LANES"), mapJs.indexOf("\n", mapJs.indexOf("const mapLane")));
+  const kinds = mapJs.slice(mapJs.indexOf("const MAP_KINDS_G"), mapJs.indexOf("\n", mapJs.indexOf("const MAP_KINDS_G")));
+  const BOX = "function mapBox(k) { return k.startsWith('s:') ? {w: 360, h: 30} : k.startsWith('g:') ? {w: 150, h: 30} : k.startsWith('k:') ? {w: 150, h: 28} : k === 'r:' ? {w: 130, h: 34} : {w: 300, h: 26}; }";
+  const F = new Function(BOX + lanes + ";" + kinds + ";" + ["mapWhy", "mapModel", "mapFocusModel", "mapInner", "mapArc", "mapTree", "mapDone", "mapGroups", "mapPartDone"].map(fn).join("\n")
+    + "; return {mapFocusModel, mapTree, mapGroups, mapDone, mapPartDone};")();
+  const mem = [{k: "o:A-1", kind: "task", done: true}, {k: "o:u/1", kind: "pr", done: true}, {k: "o:u/2", kind: "pr", done: false}, {k: "o:A-2", kind: "task", done: false}, {k: "o:A-3", kind: "task", done: true}];
+  const g = st => JSON.stringify(F.mapGroups(mem, st).map(x => [x.k, x.n, x.fin, x.state, x.items.join(" ")]));
+  if (g({}) !== JSON.stringify([["k:task", 3, 2, "active", "o:A-2 z:task"], ["k:pr", 2, 1, "active", "o:u/2 z:pr"]])) fail("mapGroups (#522): active at first, finished as one row " + g({}));
+  if (g({task: "fold", pr: "all"}) !== JSON.stringify([["k:task", 3, 2, "fold", ""], ["k:pr", 2, 1, "all", "o:u/1 o:u/2"]])) fail("mapGroups (#522): folded, all " + g({task: "fold", pr: "all"}));
+  if (F.mapGroups([{k: "o:A-2", kind: "task", done: false}], {})[0].items.join() !== "o:A-2") fail("mapGroups (#522): no finished, no row");
+  const o = (kind, node) => ({kind, node});
+  if (![F.mapDone(o("task", {done: true})), F.mapDone(o("pr", {state: "declined"})), !F.mapDone(o("pr", {state: "OPEN"}))].every(Boolean)) fail("mapDone (#522): as on a card");
+  const b = (state, status) => F.mapPartDone({kind: "build", node: {tc: {state, status}}});
+  if (!(b("finished", "SUCCESS") && !b("finished", "FAILURE") && !b("running") && !F.mapPartDone({kind: "msg"}))) fail("mapPartDone (#522): a passed build is finished, a message never");
+  const sess = (id, roots) => ({entry: {id}, lane: "done", tree: {roots, groups: {owned: [], mention: [], hidden: []}}});
+  const ss = [sess("a", [{kind: "task", ref: "A-2", role: "own", children: []}, {kind: "pr", ref: "u/2", role: "own", children: []}])];
+  const P = F.mapTree(ss, {...F.mapFocusModel(ss, "s:a"), groups: [{k: "k:task", items: ["o:A-2", "z:task"]}, {k: "k:pr", items: []}]}, "s:a");
+  const ok = P["k:task"].x > P["s:a"].x + 360 && P["o:A-2"].x > P["k:task"].x + 150 && P["z:task"].x === P["o:A-2"].x && P["z:task"].y > P["o:A-2"].y
+    && P["k:pr"].y > P["z:task"].y && P["k:pr"].x === P["k:task"].x && !P["o:u/2"];
+  if (!ok) fail("mapTree groups (#522): groups right of the focus, their items right of them " + JSON.stringify(P));
+  // three groups and three items in one: on arcs around their parents, the middle one further right
+  const ss3 = [sess("a", [{kind: "task", ref: "A-2", role: "own", children: []}, {kind: "task", ref: "A-4", role: "own", children: []}, {kind: "task", ref: "A-5", role: "own", children: []}])];
+  const Q = F.mapTree(ss3, {...F.mapFocusModel(ss3, "s:a"), groups: [{k: "k:task", items: ["o:A-2", "o:A-4", "o:A-5"]}, {k: "k:pr", items: []}, {k: "k:branch", items: []}]}, "s:a");
+  if (!(Q["k:pr"].x > Q["k:task"].x && Q["k:pr"].x > Q["k:branch"].x && Q["o:A-4"].x > Q["o:A-2"].x && Q["o:A-4"].x > Q["o:A-5"].x))
+    fail("mapTree (#522): groups and their items on arcs " + JSON.stringify(Q));
 }
 // CARD-32: the legend hides a kind of line, and what is left with no line to the focus. CARD-21: lines that meet a box
 // on one side are spread along it, in the order of their other ends. CARD-28: the trail of earlier focuses.
@@ -334,7 +405,7 @@ const fail = msg => { console.error(msg); process.exit(1); };
     for (; j < mapJs.length; j++) { if (mapJs[j] === "{") d++; else if (mapJs[j] === "}" && --d === 0) break; } return mapJs.slice(i, j + 1); };
   const {mapModel, mapFocusModel, mapFilter, mapPorts} = new Function("function mapBox(k) { return k.startsWith('s:') ? {w: 290, h: 44} : {w: 300, h: 26}; }" +
     mapJs.slice(mapJs.indexOf("const MAP_KINDS"), mapJs.indexOf("MAP_HIDE = new Set([...MAP_HIDE]")) +
-    ["mapModel", "mapFocusModel", "mapFilter", "mapPorts"].map(fn).join("\n") + "; return {mapModel, mapFocusModel, mapFilter, mapPorts};")();
+    ["mapWhy", "mapModel", "mapFocusModel", "mapFilter", "mapPorts"].map(fn).join("\n") + "; return {mapModel, mapFocusModel, mapFilter, mapPorts};")();
   const node = (ref, role) => ({kind: "task", ref, role, children: []});
   const sess = (id, roots, mention, owned) => ({entry: {id}, tree: {roots, groups: {owned: owned || [], mention, hidden: []}}});
   const ss = [sess("a", [node("ABC-1", "own")], [node("ABC-2", "mention")], [node("ABC-3", "owned")]),
@@ -357,8 +428,9 @@ const fail = msg => { console.error(msg); process.exit(1); };
   const {mapName} = new Function(fn("mapName") + "; return {mapName};")();
   const every = mapModel(ss), named = ["s:a", "o:ABC-1", "s:zz"].map(k => mapName(k, [{...ss[0], name: "Alpha"}, ...ss.slice(1)], every));
   if (JSON.stringify(named) !== JSON.stringify(["Alpha", "ABC-1", ""])) fail("mapName (CARD-28): " + JSON.stringify(named));
-  // CARD-31 (#383): no trail of earlier focuses above the map: the navigator leads to any session; the pin is among the controls
-  if (/map-trail|map-crumb|mapBackTo|"map-bar"/.test(mapJs) || !/class: "map-ov map-zoom"\}, el\("span", \{class: "map-fol"\}\)/.test(mapJs)) fail("CARD-30, CARD-31 (#383): a trail above the map, or the pin not among its controls");
+  // CARD-28 (#383, #500): no trail of earlier focuses nor a strip of sessions above the map (every session is a leaf);
+  // the pin is among the controls
+  if (/map-trail|map-crumb|mapBackTo|"map-bar"|map-nav/.test(mapJs) || !/class: "map-ov map-zoom"\},\s*el\("span", \{class: "map-gs"\}\), el\("span", \{class: "map-bk"\}\), el\("span", \{class: "map-nx"\}\), el\("span", \{class: "map-fol"\}\)/.test(mapJs)) fail("CARD-30 (#383, #500): a trail or a strip above the map, or the pin not among its controls");
   const wheel = mapJs.slice(mapJs.indexOf('vp.addEventListener("wheel"'), mapJs.indexOf('vp.addEventListener("dragstart"'));
   if (!/if \(!ev\.ctrlKey && !ev\.metaKey\) return;\s*ev\.preventDefault\(\)/.test(wheel)) fail("CARD-26: the wheel does not scroll the page");
   // the map takes the screen below its top, at least 360 px
@@ -371,37 +443,24 @@ const fail = msg => { console.error(msg); process.exit(1); };
   if (!/!mine \? \[t\("cmMakeOwn"\), \(\) => makeOwn\(sid, k\)\]/.test(util) || !/function makeOwn\(sid, key\) \{ return api\("\/api\/link", \{sid, key\}\)/.test(util))
     fail("M-1: no \"make it its own\" in a task's menu");
 }
-// CARD-28: a node is as wide as its text needs, within limits; the flower lays out by those widths with no overlap
+// CARD-28: an object is as wide as its text really is; the tree lays out by those widths with no overlap
 {
   const mapJs = fs.readFileSync(path.join(STATIC, "js", "map.js"), "utf8");
   const fn = name => { const i = mapJs.indexOf("function " + name + "("); let d = 0, j = mapJs.indexOf("{", i);
     for (; j < mapJs.length; j++) { if (mapJs[j] === "{") d++; else if (mapJs[j] === "}" && --d === 0) break; } return mapJs.slice(i, j + 1); };
-  const {mapNodeSize, mapModel, mapFocusModel, mapRadial} = new Function(["mapNodeSize", "mapModel", "mapFocusModel", "mapInner", "mapRadial"].map(fn).join("\n") +
-    "; return {mapNodeSize, mapModel, mapFocusModel, mapRadial};")();
-  const measure = t => (t || "").length * 7;
-  // "[KEY] its title" in one line while it fits; else the widest node and two lines
-  const short = mapNodeSize("o", ["◆ ABC-1", "a short title"], measure), long = mapNodeSize("o", ["⇄ contoso-components-registry-service#574", "Null-clearing scalar overrides echo"], measure);
-  if (JSON.stringify(short) !== JSON.stringify({w: 7 * 7 + 30 + 6 + 7 * 13 + 16, h: 26}) || JSON.stringify(long) !== JSON.stringify({w: Math.round(Math.max((7 * 41 + 30 + 6 + 7 * 35 + 16) / 2 + 36, 7 * 41 + 30 + 16)), h: 44}))
-    fail(`mapNodeSize (CARD-28): ${JSON.stringify(short)} ${JSON.stringify(long)}`);
-  // two balanced lines: about half the text each, never narrower than the key, never wider than the limit
-  if (mapNodeSize("o", ["◆ ABC-1", "y".repeat(200)], measure).w !== 400 || mapNodeSize("o", ["k".repeat(40), "y".repeat(10)], measure).w !== 7 * 40 + 30 + 16)
-    fail("mapNodeSize (CARD-28): two lines " + JSON.stringify([mapNodeSize("o", ["◆ ABC-1", "y".repeat(200)], measure), mapNodeSize("o", ["k".repeat(60), "y".repeat(10)], measure)]));
-  // CARD-28a (#383): in the list an object stays on one line as wide as the pane allows
-  if (JSON.stringify(mapNodeSize("o", ["◆ ABC-1", "y".repeat(60)], measure, 800)) !== JSON.stringify({w: 7 * 7 + 30 + 6 + 7 * 60 + 16, h: 26})
-      || mapNodeSize("o", ["◆ ABC-1", "y".repeat(60)], measure).h !== 44) fail("mapNodeSize (CARD-28a, #383): the pane's width " + JSON.stringify(mapNodeSize("o", ["◆ ABC-1", "y".repeat(60)], measure, 800)));
-  if (mapNodeSize("o", ["◆ ABC-1", ""], measure).w !== 110 || mapNodeSize("s", ["a", "b"], measure).w !== 200 || mapNodeSize("s", ["n".repeat(30), "s"], measure).w !== 246)
-    fail("mapNodeSize (CARD-28): the least and a session's");
+  const lanes = mapJs.slice(mapJs.indexOf("const MAP_LANES"), mapJs.indexOf("\n", mapJs.indexOf("const mapLane")));
+  const BOX = "function mapBox(k) { return k.startsWith('s:') ? {w: 360, h: 30} : k.startsWith('g:') ? {w: 150, h: 30} : k === 'r:' ? {w: 130, h: 34} : {w: 300, h: 26}; }";
+  const {mapFocusModel, mapTree} = new Function(BOX + lanes + ";" + ["mapWhy", "mapModel", "mapFocusModel", "mapInner", "mapArc", "mapTree"].map(fn).join("\n") + "; return {mapFocusModel, mapTree};")();
   const node = (ref, role) => ({kind: "task", ref, role, children: []});
-  const sess = (id, roots, mention) => ({entry: {id}, tree: {roots, groups: {owned: [], mention, hidden: []}}});
+  const sess = (id, roots, mention) => ({entry: {id}, lane: "done", tree: {roots, groups: {owned: [], mention, hidden: []}}});
   const ss = [sess("a", [node("ABC-1", "own")], [...Array(8)].map((_, i) => node("ABC-" + (10 + i), "mention"))), sess("b", [], [node("ABC-1", "mention")])];
-  const W = {"o:ABC-11": 540, "o:ABC-15": 520, "s:b": 360}, box = k => ({w: W[k] || (k.startsWith("s:") ? 290 : 160), h: k.startsWith("s:") ? 44 : 26});
-  const p = mapRadial(mapFocusModel(ss, "s:a"), "s:a", box), ks = Object.keys(p);
+  const W = {"o:ABC-11": 400, "o:ABC-15": 380}, H = {"o:ABC-11": 44}, box = k => ({w: W[k] || (k.startsWith("s:") ? 360 : k.startsWith("g:") ? 150 : k === "r:" ? 130 : 160),
+    h: H[k] || (k.startsWith("s:") || k.startsWith("g:") ? 30 : k === "r:" ? 34 : 26)});
+  const p = mapTree(ss, mapFocusModel(ss, "s:a"), "s:a", box), ks = Object.keys(p);
   const over = ks.flatMap((x, i) => ks.slice(i + 1).filter(y => p[x].x < p[y].x + box(y).w && p[y].x < p[x].x + box(x).w && p[x].y < p[y].y + box(y).h && p[y].y < p[x].y + box(x).h).map(y => x + "/" + y));
-  if (over.length) fail("mapRadial (CARD-28): wide boxes overlap " + over);
-  const cx = p["s:a"].x + box("s:a").w / 2;
-  if (ks.some(k => k !== "s:a" && p[k].x < cx && p[k].x + box(k).w > cx)) fail("mapRadial (CARD-28): a wide box crosses the middle");
-  if (!mapJs.includes("mapRadial(m, center, boxIn(R))") || !mapJs.includes('n.el.style.width = mapBox(k).w + "px"') || !mapJs.includes("MAP_SIZE.set(")) fail("CARD-28: the map does not use the sizes");
-  if (!/return \["o:" \+ o\.ref, mapTrueBox\(/.test(mapJs)) fail("CARD-28: a node is not as wide as its text really is");
+  if (over.length || ks.some(k => p[k].y < 0)) fail("mapTree (CARD-28): wide or tall boxes overlap, or go above the tree " + over);
+  if (!mapJs.includes("mapTree(leaves, m, center, null, fold.more, MAPV.narrow)") || !mapJs.includes('n.el.style.width = mapBox(k).w + "px"') || !mapJs.includes("MAP_SIZE.set(")) fail("CARD-28: the map does not use the sizes");
+  if (!/MAP_SIZE\.set\("o:" \+ o\.ref, mapTrueBox\(/.test(mapJs)) fail("CARD-28: a node is not as wide as its text really is");
   if (!/\.mo-t \{[^}]*text-wrap: balance/.test(fs.readFileSync(path.join(STATIC, "css", "board.css"), "utf8"))) fail("CARD-28: two lines are not balanced");
 }
 // CARD-14, RAD-11g: a click goes to the session (a card's, a radar row's), the menu is a right click or ⋯; no double
@@ -440,7 +499,7 @@ const fail = msg => { console.error(msg); process.exit(1); };
     fail("carriedTree (CARD-11): " + roots);
   if (s.tree.groups.mention.length !== 1) fail("carriedTree (CARD-11): the session's own tree was changed");
   const ses = fs.readFileSync(path.join(STATIC, "js", "sessions.js"), "utf8");
-  if (/prBlock\(|waitBlock\(|mailLine\(|prMini\(|waitLine\(/.test(ses) || (ses.match(/carriedTree\(s\)/g) || []).length < 2) fail("CARD-11: a card still draws blocks of its own");
+  if (/prBlock\(|waitBlock\(|mailLine\(|prMini\(|waitLine\(/.test(ses) || (ses.match(/carriedTree\(s\)/g) || []).length < 1) fail("CARD-11: a card still draws blocks of its own");
 }
 // CARD-5: "Now" takes Claude's own words: a question is read from its end (the recap after the text, else the last
 // paragraph ending with "?", what came before above it); a result from its start (the recap first, then the text)
@@ -483,6 +542,10 @@ if (unknown.length) { console.error("Settings fields with no entry in mycenter/s
 // request the server builds); those are listed here, and a text that starts with a command keeps its case.
 {
   const FRAGMENTS = new Set([
+    // #522: after "↔ " on a leaf, and after a mark in the map's key
+    "mapShares", "mapKey_ask", "mapKey_share", "mapKey_red", "mapKey_term", "mapKey_groups",
+    // CARD-27, CARD-28 (#516): after " · " in a map line's tip, and after a build's name
+    "mapWhy_byHand", "mapWhy_itsWork", "mapWhy_itsBranch", "mapWhy_branchPr", "mapWhy_made", "mapWhy_named", "mapBuildRun", "mapBuildFail", "mapBuildOk",
     "checkNow", "checkNever", "checkFailed",
     // PR-10: after "Then: " in a pull request's reasons
     "r_waiting_then",
@@ -495,7 +558,7 @@ if (unknown.length) { console.error("Settings fields with no entry in mycenter/s
   "ev_approved", "ev_approved_me", "ev_category", "ev_changes", "ev_changes_me", "ev_ci_failed", "ev_ci_success", "ev_comments", "ev_commits",
   "ev_conflict", "fWorkEnd", "failed", "forkTip", "goneDefault", "goneOnBranch", "h", "justNow", "min", "mrMore",
   "nameTip", "onbAsk", "plIdle", "plLive", "prompts", "ruleAsk_fyi", "ruleAsk_hide", "ruleAsk_me", "ruleCtx",
-  "running", "s", "s_changes", "s_ci_failed", "s_conflict", "s_summary", "s_tasks", "s_threads", "shownAbove",
+  "running", "s", "s_changes", "s_ci_failed", "s_conflict", "s_summary", "s_tasks", "s_threads", "s_replied_ok", "s_then_merge", "shownAbove",
   "smHandover", "smQuiet", "src_component", "src_pr", "src_prefix", "src_session", "sxColorOff", "sxColorOn",
   "tshowBoard", "whereAdds", "whereBusy", "whereDetached", "wherePlaceHas", "whyAsk", "whyCtx", "wsExBranch",
   "wsExIn", "wsExRepo"
@@ -524,7 +587,7 @@ for (const lang of langs) {
   const ABOUT_CLAUDE = new Set(["h_textTo", "ttOrg", "ttOther", "ttNoAccount", "ttSignedIn",  // SRC-12: the Claude account's organization
     "pw_wait", "pw_app", "powerOnApp", "agName_claude", "inAppTip", "askInApp", "askInAppNoCopy",
     "propsInApp", "openingApp", "openApp", "o_app", "appNeedsTip", "h_autostart", "askQueuedApp", "updNewer",
-    "sxAsClaude", "st_login", "opStep_closing", "versionTip", "loadingHistory", "h_helper", "handoffWriting", "closeNoteMaking"]);  // h_helper names both agents; hand-offs and close notes are Claude's sessions' only (CX-13)
+    "sxAsClaude", "st_login", "opStep_closing", "versionTip", "loadingHistory", "h_helper", "handoffWriting", "closeNoteMaking", "fClaudeOn", "h_claudeOn"]);  // #444: Claude's own switch  // h_helper names both agents; hand-offs and close notes are Claude's sessions' only (CX-13)
   const bad = [];
   for (const [l, d] of Object.entries(I18N))
     for (const [k, v] of Object.entries(d))
@@ -562,4 +625,56 @@ for (const lang of langs) {
   }
   if (bad.length) fail("replaceChildren gets a child that may be null (it shows as \"null\"): spread an array instead (#264):\n  " + bad.join("\n  "));
 }
+// RAD-1: each group of the Radar is named by the action it waits for: a verb, in every language
+{
+  const ib = fs.readFileSync(path.join(STATIC, "js", "inbox.js"), "utf8");
+  const acts = (ib.match(/const RS_ACTIONS = (\[[^\]]*\])/) || [])[1];
+  const of = lang => ["answer", "review", "mypr", "message", "meeting", "build", "build_decide"].map(a => I18N[lang]["rsAct_" + a]).join("|");
+  if (acts !== '["answer", "review", "mypr", "message", "meeting", "build"]' || of("ru") !== "Ответить|Проверить|Доделать|Прочитать|Встретиться|Починить|Решить"
+      || of("en") !== "Answer|Review|Finish|Read|Attend|Fix|Decide") fail("RAD-1: the Radar's groups are not named by their verbs: " + of("ru") + " / " + of("en"));
+}
+// PANE-7 (#483): two views, the Board and the Map; a view an older board kept in this browser (the list, the cards in
+// any size, fill the screen) opens as the Board
+{
+  const head = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(m => m[1]).find(x => x.includes("mc.view"));
+  if (!head) fail("PANE-7: the stored view is not read before the page draws");
+  const viewOf = stored => { const de = {dataset: {}}, ls = {getItem: k => k === "mc.view" ? stored : null};
+    new Function("localStorage", "document", head)(ls, {documentElement: de}); return de.dataset.view; };
+  const got = [null, "board", "map", "list", "big", "small", "huge", "fit", "mosaic", "junk"].map(viewOf).join();
+  if (got !== "board,board,map,board,board,board,board,board,board,board") fail("PANE-7: the stored view: " + got);
+  const keys = (fs.readFileSync(path.join(STATIC, "js", "dialogs.js"), "utf8").match(/pickView\((\[[^\]]*\])\[\+ev\.key - 1\]\)/) || [])[1];
+  if (keys !== '["board", "map"]') fail("PANE-7: the keys 1, 2 are the Board and the Map: " + keys);
+  const sw = [...html.matchAll(/<button id="v\w+" data-view="(\w+)"/g)].map(m => m[1]).join();
+  if (sw !== "board,map") fail("PANE-7: the switch holds the Board and the Map: " + sw);
+}
+
+// #529 (UI-6): an icon is drawn (ICONS), never a font glyph, which comes out tiny, blurred or as another sign in some
+// themes' fonts. Words may still name a sign (a tooltip's "⋯: the menu"); a label that starts with one shows it drawn
+{
+  const GLYPH = /[▸▾▲▼◆⇄⎇⟳✓✗↗✕⋯✉◎⧉✎⚠⧗⚙✍✦↩⇢◐ⓘ⏱]/;
+  const KEEP = [/"p:⎇"|"⎇" \+/, /^const LEAD_ICON = /];  // the map's own keys of a branch; the signs a label may start with
+  const bad = [];
+  for (const f of files.filter(f => f !== "i18n.js")) {
+    fs.readFileSync(path.join(STATIC, "js", f), "utf8").split(/\r?\n/).forEach((line, i) => {
+      const code = line.replace(/\/\/.*$/, "").replace(/\/\*.*?\*\//g, "");
+      if (GLYPH.test(code) && !KEEP.some(k => k.test(code))) bad.push(`${f}:${i + 1}`);
+    });
+  }
+  html.split(/\r?\n/).forEach((line, i) => { if (GLYPH.test(line.replace(/<!--.*?-->/g, ""))) bad.push(`index.html:${i + 1}`); });
+  const css = fs.readFileSync(path.join(STATIC, "css", "board.css"), "utf8");
+  for (const m of css.matchAll(/content:\s*"([^"]*)"/g)) if (GLYPH.test(m[1])) bad.push("board.css content " + m[1]);
+  if (bad.length) fail("PANE-16 (#529): a glyph drawn as text, not an icon: " + bad.join(", "));
+  const util = fs.readFileSync(path.join(STATIC, "js", "util.js"), "utf8");
+  for (const n of ["task", "pr", "branch", "run", "ok", "x", "open", "dots", "mail", "copy", "pencil", "note", "queue", "gear", "spark", "undo", "handover", "swap", "triU", "triD"])
+    if (!new RegExp("^ICONS\\." + n + " = `<svg", "m").test(util)) fail("PANE-16 (#529): no drawn icon " + n);
+  // the active state: a ring and, apart from it, a half disc (filled whole, it read as a dot)
+  const act = (util.match(/^ICONS\.activeOnly = `(.*)`;/m) || [])[1] || "";
+  if (!/<circle[^>]*r="9"[^>]*fill="none"/.test(act) || !/<path d="M12 6\.5a5\.5 5\.5 0 0 1 0 11z" fill="currentColor"/.test(act))
+    fail("PANE-16 (#529): the active icon is a ring with a half disc inside it");
+  // a label's leading sign is drawn: "✦ Ask" is the spark icon and " Ask"
+  const LEAD = new Function(util.match(/^const LEAD_ICON = .*$/m)[0] + " return LEAD_ICON;")();
+  if (LEAD["✦"] !== "spark" || LEAD["✓"] !== "ok" || LEAD["↩"] !== "undo" || !/LEAD_ICON\[String\(v\)\[0\]\]; if \(g && String\(v\)\[1\] === " "/.test(util))
+    fail("PANE-16 (#529): a label's leading sign is drawn");
+}
+
 console.log(`ok: ${files.length} scripts; ${langs.join(", ")}, ${all.size} keys each; ${new Set(fields).size} Settings fields in the reference`);

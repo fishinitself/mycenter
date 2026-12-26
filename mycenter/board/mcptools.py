@@ -119,12 +119,82 @@ def waits_for_me(live, top, now, agent=None):
     if items:
         out.append(f"Issues and lists ({len(items)}):")
         out += [f"- {(it.get('key') or '') + ' ' if it.get('key') else ''}{it.get('title')}{' — ' + it['sub'] if it.get('sub') else ''} {it.get('url') or ''}".rstrip() + at(it)
+                + (f" (Teams item {it['id']}: a reply goes with teams_reply)" if textgate.src_of(it) == "teams" and it.get("to") else "")
                 for it in items]
     if not top:
         out.append("Nothing else waits for the user on the board's Radar.")
     out.append("Left out: what the user marked seen." + (f" Also {held} item(s) whose source's text may not go to this session's agent"
                " (the source's rule in the board's settings)." if held else ""))
     return "\n".join(out)
+
+
+TR_NO_SESSION = "The board cannot tell which session this is, so nothing was sent."
+TR_NOT_SENT = ("Not sent: the user cancelled it in the system's dialog, or the dialog timed out. Do not try again unless the "
+               "user asks.")
+
+
+def teams_reply(me, args):
+    """TEAMS-12 (#435): a session replies in Teams to a chat or thread on the Radar now, as the user. It is TEAMS-6's
+    sending: the system's dialog shows where it goes and the text, and only the user's click on Send there sends it.
+    Only a known session whose agent Teams' text may reach (SRC-12, TEAMS-7) gets as far as the dialog."""
+    from mycenter.agents import textgate
+    from mycenter.board import teamssend
+    from mycenter.settings import i18n
+    from mycenter.sources import teams
+    if not me:
+        return TR_NO_SESSION
+    agent = agents.of(me).name
+    if textgate.why_not(agent, "teams"):
+        return (f"Teams' rule in the board's settings keeps Teams away from this session's agent ({agent}), so nothing was "
+                "sent. The user can reply on the board's Radar (Reply).")
+    want, text = str(args.get("item") or "").strip(), str(args.get("text") or "")
+    items = teams.snapshot()["items"]
+    hit = [i for i in items if i.get("id") == want] or [i for i in items if want and (i.get("where") or "").lower() == want.lower()]
+    if len(hit) != 1:
+        return ("No single Teams chat or thread on the board's Radar matches that item, so nothing was sent. Use the item id "
+                "the task or what_waits_for_me gave.")
+    try:
+        r = teamssend.send(hit[0]["id"], text)
+    except i18n.UserError as ex:
+        return f"Not sent: {ex}."
+    return f"Sent to Teams ({hit[0].get('where') or 'the chat'}) after the user clicked Send." if r.get("sent") else TR_NOT_SENT
+
+
+def teams_message(me, args):
+    """TEAMS-13 (#509): a session writes to a person in Teams, as the user, even with no chat between them yet. The
+    person is found in the organization's directory; only one match goes on (an exact address wins), else the session
+    is told whom it matched. Then TEAMS-6's way: the system's dialog names the person and shows the text."""
+    from mycenter.agents import textgate
+    from mycenter.board import teamssend
+    from mycenter.services import connections
+    from mycenter.settings import i18n
+    if not me:
+        return TR_NO_SESSION
+    agent = agents.of(me).name
+    if textgate.why_not(agent, "teams"):
+        return (f"Teams' rule in the board's settings keeps Teams away from this session's agent ({agent}), so nothing was "
+                "sent. The user can write on the board's Radar (Write in Teams).")
+    who, text = str(args.get("person") or "").strip(), str(args.get("text") or "")
+    ws = teamssend.writers()
+    if not ws:
+        return ("New Teams chats are off in the board's settings (Settings → Sources → Teams → New chats), so nothing was "
+                "sent. Tell the user; turning it on and signing in again is theirs.")
+    try:
+        found = teamssend.people(ws[0]["inst"], who)["people"]
+    except (i18n.UserError, connections.TeamsError) as ex:
+        return f"Not sent: {ex}."
+    exact = [p for p in found if who.lower() in (p["mail"].lower(), p["name"].lower())]
+    hit = exact if len(exact) == 1 else found
+    if not hit:
+        return f"No one in the organization's directory matches {who!r}, so nothing was sent."
+    if len(hit) > 1:
+        return ("More than one person matches, so nothing was sent. Ask the user which one, then call again with their "
+                "address: " + "; ".join(f"{p['name']} <{p['mail']}>" + (f" ({p['title']})" if p["title"] else "") for p in hit[:10]))
+    try:
+        r = teamssend.write(ws[0]["inst"], hit[0]["id"], text)
+    except (i18n.UserError, connections.TeamsError) as ex:
+        return f"Not sent: {ex}."
+    return f"Sent to {r.get('to')} in Teams after the user clicked Send." if r.get("sent") else TR_NOT_SENT
 
 
 def call(tool, b):
@@ -157,6 +227,10 @@ def call(tool, b):
             return {"text": "That session has no terminal tab the board can bring forward."}
         r = agents.of(s).focus(s)
         return {"text": "Its tab is in front now." if r == "ok" else "The board could not find its tab."}
+    if tool == "teams_reply":  # TEAMS-12
+        return {"text": teams_reply(me, args)}
+    if tool == "teams_message":  # TEAMS-13
+        return {"text": teams_message(me, args)}
     if tool == "what_waits_for_me":  # MCP-7
         agent = agents.of(me).name if me else ("codex" if b.get("session") else None)  # CX-17: Codex names its thread
         return {"text": waits_for_me(live, radar.now_top()["top"], now, agent)}

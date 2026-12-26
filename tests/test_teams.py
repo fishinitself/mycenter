@@ -55,7 +55,10 @@ class Flow(unittest.TestCase):
         q = dict(urllib.parse.parse_qsl(urllib.parse.urlsplit(self.t.authorize_url(CONF, "http://localhost:5001", "st", c)).query))
         self.assertEqual((q["response_type"], q["code_challenge_method"], q["redirect_uri"], q["state"]), ("code", "S256", "http://localhost:5001", "st"))
         self.assertIn("offline_access", q["scope"])
-        self.assertNotIn("Send", q["scope"])  # TEAMS-6: read only for now
+        self.assertNotIn("Send", q["scope"])  # TEAMS-6 (#503): Replies off, reading only
+        q = dict(urllib.parse.parse_qsl(urllib.parse.urlsplit(self.t.authorize_url({**CONF, "send": True}, "http://localhost:1", "s", c)).query))
+        self.assertIn("ChatMessage.Send ChannelMessage.Send", q["scope"])  # Replies on: consent to send at sign-in
+        self.assertIn("ChannelMessage.Read.All", q["scope"])
         self.assertNotIn("devicecode", self.t.authorize_url(CONF, "http://localhost:1", "s", c))
         self.assertGreaterEqual(len(v), 43)
 
@@ -97,6 +100,76 @@ class Flow(unittest.TestCase):
                 self.t.access(CONF)
         self.assertNotIn(self.t.store(CONF), self.kept)  # signed out: the user signs in again
         self.assertFalse(self.t.check(CONF)["ok"])
+
+    def test_replies_on_sending_has_its_own_token(self):
+        """TEAMS-6 (#503): with Replies on the sign-in asks for the send permissions; reading still asks only for its
+        own, and a reply gets its own token, so a sign-in without sending keeps reading."""
+        conf = {**CONF, "send": True}
+        with self.token_endpoint(TOKEN):
+            self.t.redeem(conf, "code-1", "http://localhost:5001", "ver")
+        self.assertIn("ChatMessage.Send", self.posts[0][1]["scope"])
+        self.t._access.clear()
+        with self.token_endpoint({**TOKEN, "access_token": "at-read"}, {**TOKEN, "access_token": "at-send", "refresh_token": "rt-2"}):
+            self.assertEqual(self.t.access(conf), "at-read")
+            self.assertEqual(self.t.access_send(conf), "at-send")
+        self.assertNotIn("Send", self.posts[1][1]["scope"], "the feed's token never asks to send")
+        self.assertEqual(self.posts[2][1]["scope"], "offline_access ChatMessage.Send ChannelMessage.Send")
+        self.assertEqual(self.kept[self.t.store(conf)], "rt-2")  # rotated
+        self.assertEqual((self.t.access(conf), self.t.access_send(conf)), ("at-read", "at-send"))  # each kept in memory
+
+    def test_sending_refused_keeps_reading(self):
+        conf = {**CONF, "send": True}
+        self.kept[self.t.store(conf)] = "rt-1"
+        with self.token_endpoint({**TOKEN, "access_token": "at-read"}, refusal("65001", "consent required")):
+            self.assertEqual(self.t.access(conf), "at-read")
+            with self.assertRaises(connections.TeamsError) as e:
+                self.t.access_send(conf)
+        self.assertIn("ChatMessage.Send", str(e.exception))
+        self.assertIn("sign in again with Replies on", str(e.exception))
+        self.assertEqual(self.kept[self.t.store(conf)], "rt-1", "the read sign-in stays")
+        self.assertEqual(self.t.access(conf), "at-read")
+        with self.assertRaises(connections.TeamsError) as e:
+            self.t.access_send(CONF)  # Replies off: nothing is asked of Microsoft
+        self.assertIn("replies are off", str(e.exception))
+        self.assertEqual(len(self.posts), 2)
+
+    def test_a_reply_posts_with_the_send_token(self):
+        conf = {**CONF, "send": True}
+        self.t._access[self.t.store(conf)] = ("at-read", time.time() + 600)
+        self.t._access[self.t.store(conf) + ":send"] = ("at-send", time.time() + 600)
+        seen = []
+        def urlopen(req, timeout=30):
+            seen.append(req.headers.get("Authorization"))
+            return answer({"id": "m1"})
+        with mock.patch.object(connections.urllib.request, "urlopen", urlopen):
+            self.t.post(conf, "/chats/19%3Aa/messages", {"body": {"contentType": "text", "content": "hi"}})
+            self.t.get(conf, "/me")
+        self.assertEqual(seen, ["Bearer at-send", "Bearer at-read"])
+
+    def test_new_chats_ask_for_more_at_sign_in(self):
+        """TEAMS-13: New chats on, the sign-in asks to start chats, read the directory and send; reading still does not."""
+        conf = {**CONF, "new_chats": True}
+        v, c = self.t.pkce()
+        q = dict(urllib.parse.parse_qsl(urllib.parse.urlsplit(self.t.authorize_url(conf, "http://localhost:1", "s", c)).query))
+        for s in ("Chat.Create", "User.ReadBasic.All", "ChatMessage.Send"):
+            self.assertIn(s, q["scope"])
+        self.assertNotIn("Chat.Create", " ".join(self.t.scopes({**CONF, "send": True})), "Replies alone never ask for it")
+        self.kept[self.t.store(conf)] = "rt-1"
+        seen = []
+        def urlopen(req, timeout=30):
+            if req.data:
+                seen.append(("token", dict(urllib.parse.parse_qsl(req.data.decode()))["scope"]))
+                return answer(TOKEN)
+            seen.append((req.full_url, req.headers.get("Consistencylevel")))
+            return answer({"value": [{"id": "u1", "displayName": "Pat Doe", "userPrincipalName": "pat@example.test"}]})
+        with mock.patch.object(connections.urllib.request, "urlopen", urlopen):
+            self.assertEqual(self.t.people(conf, 'Pa"t'), [{"id": "u1", "name": "Pat Doe", "mail": "pat@example.test", "title": ""}])
+            self.assertEqual(self.t.people(conf, "P"), [], "too short: not asked")
+        self.assertIn("Chat.Create", seen[0][1])
+        url, consistency = seen[1]
+        self.assertEqual(consistency, "eventual")
+        self.assertIn('"displayName:Pat"', urllib.parse.unquote_plus(url))
+        self.assertEqual(len(seen), 2)
 
     def test_check_says_who(self):
         self.t._access[self.t.store(CONF)] = ("at-1", time.time() + 600)
@@ -319,7 +392,7 @@ class Chats(unittest.TestCase):
         teams._me.clear()
         teams._channels.clear()
         self.chats, self.messages = [], {}
-        self.p = [mock.patch.object(teams, "instances", lambda: [dict(CONF)]),
+        self.p = [mock.patch.object(teams, "instances", lambda: [{**CONF, "send": True}]),
                   mock.patch.object(connections.teams, "signed_in", lambda conf: True),
                   mock.patch.object(connections.teams, "get", self.graph)]
         for x in self.p:
@@ -388,6 +461,33 @@ class Chats(unittest.TestCase):
         self.assertEqual((got["19:me"]["where"], got["19:me"]["title"]), ("Release room", "Pat Doe the logs are here"))
         self.assertEqual(got["19:event"]["where"], "@Bob")
 
+    def test_asks_task_carries_what_waits_whole(self):
+        """#511: Ask's task has the others' words since my last, whole (up to 4000 characters), not the row's cut line."""
+        from mycenter.settings import i18n
+        from mycenter.sources import teams
+        long = "Как отчёт попадает в архив: через плагин сборки или через API? " * 8
+        self.chats = [chat("19:q", "bob", 1)]
+        self.messages = {"19:q": [chat_msg(1, "bob", "old question"), chat_msg(2, "me", "answered"),
+                                  chat_msg(3, "bob", "Привет!"), chat_msg(4, "bob", long + "Есть ли тестовый стенд?")]}
+        it = self.items()["19:q"]
+        self.assertEqual(it["text"], "Bob: Привет!\nBob: " + long + "Есть ли тестовый стенд?", "since my last word, whole")
+        self.assertLess(len(it["sub"]), 320)
+        task = i18n.feed_ask("ru", "teams", it)
+        self.assertIn("Есть ли тестовый стенд?", task)
+        self.assertNotIn("old question", task)
+        self.assertNotIn("\n", task, "one line: it is typed into the session")
+        conv = {"messages": [{"who": "Bob", "shown": "x" * 5000, "mine": False}]}
+        self.assertEqual(len(teams.unanswered(conv)), teams.ASK_MAX)
+        self.assertTrue(teams.unanswered(conv).startswith("…"))
+
+    def test_an_item_names_the_keys_its_chat_names(self):
+        """CARD-28 (#516): a chat's item carries the issue keys its words name, newest first, so the map puts the chat
+        beside the task."""
+        self.chats = [chat("19:k", "bob", 1)]
+        self.messages = {"19:k": [chat_msg(1, "bob", "about ABC-12 and XYZ-3"), chat_msg(2, "me", "ok, ABC-12"),
+                                  chat_msg(3, "bob", "and DEF-7 now?")]}
+        self.assertEqual(self.items()["19:k"]["keys"], ["DEF-7", "ABC-12", "XYZ-3"])
+
     def test_its_text_is_teams_text(self):
         """TEAMS-9, SRC-12: the item the feed makes is Teams' to the text gate, on every way to a model."""
         from mycenter.agents import textgate
@@ -444,7 +544,7 @@ class Channels(unittest.TestCase):
         self.teams, self.paths, self.pages = teams, [], {}
         teams._me.clear()
         teams._channels.clear()
-        self.p = [mock.patch.object(teams, "instances", lambda: [dict(CONF)]),
+        self.p = [mock.patch.object(teams, "instances", lambda: [{**CONF, "send": True}]),
                   mock.patch.object(connections.teams, "signed_in", lambda conf: True),
                   mock.patch.object(connections.teams, "get", self.graph)]
         for x in self.p:
@@ -542,6 +642,18 @@ class Channels(unittest.TestCase):
             self.assertEqual(len(self.teams.snapshot()["errors"]), 1)
 
 
+class AppLink(unittest.TestCase):
+    def test_opens_in_the_app_when_installed(self):
+        """TEAMS-8 (#507): Teams' own address opens in the Teams app when it is installed; else the web page."""
+        from mycenter.sources import teams
+        url = "https://teams.microsoft.com/l/chat/19%3Aa/0?tenantId=t1"
+        with mock.patch.object(teams.os.path, "isdir", return_value=True):
+            self.assertEqual(teams.app_url(url), "msteams:/l/chat/19%3Aa/0?tenantId=t1")
+            self.assertEqual(teams.app_url("https://evil.example/l/chat"), "", "only Teams' own address")
+        with mock.patch.object(teams.os.path, "isdir", return_value=False):
+            self.assertEqual(teams.app_url(url), "")
+
+
 class Send(unittest.TestCase):
     """TEAMS-6 (#420): a reply goes only after my click on Send in the system's own dialog, as plain text, once."""
     CHAT = {"id": "19:a", "kind": "teams", "src": "teams", "inst": 0, "where": "@Bob", "to": {"chat": "19:a"}}
@@ -552,7 +664,7 @@ class Send(unittest.TestCase):
         from mycenter.board import teamssend
         from mycenter.sources import teams
         self.s, self.posts, self.asked, self.click = teamssend, [], [], True
-        self.p = [mock.patch.object(teams, "instances", lambda: [dict(CONF)]),
+        self.p = [mock.patch.object(teams, "instances", lambda: [{**CONF, "send": True}]),
                   mock.patch.object(teams, "snapshot", lambda: {"items": [self.CHAT, self.THREAD]}),
                   mock.patch.object(teams, "refresh_soon", lambda: None),
                   mock.patch.object(teamssend, "ask", lambda title, text: self.asked.append((title, text)) or self.click),
@@ -589,6 +701,10 @@ class Send(unittest.TestCase):
         with mock.patch.object(connections.teams, "gate", mock.Mock(side_effect=i18n.UserError("so_org", src="Teams"))):
             with self.assertRaises(i18n.UserError):
                 self.s.send("19:a", "hi")
+        from mycenter.sources import teams
+        with mock.patch.object(teams, "instances", lambda: [dict(CONF)]), self.assertRaises(i18n.UserError) as e:
+            self.s.send("19:a", "hi")  # #503: Replies off, the sign-in cannot send: no dialog
+        self.assertEqual(e.exception.code, "ts_off")
         self.assertEqual((self.asked, self.posts), ([], []), "no dialog, nothing sent")
 
     def test_one_dialog_at_a_time(self):
@@ -647,5 +763,160 @@ class Send(unittest.TestCase):
         self.assertEqual(callers, ["teamssend.py"])
 
 
+class SessionReply(Send):
+    """TEAMS-12 (#435): a session replies through the board's tool, by TEAMS-6's dialog; only a session Teams' rule allows."""
+    CLAUDE = {"agent": "claude", "entry": {"id": "c1"}}
+    CODEX = {"agent": "codex", "entry": {"id": "x1"}}
+
+    def reply(self, me, item="19:a", text="on it", rule=None):
+        from mycenter.agents import textgate
+        from mycenter.board import mcptools
+        with mock.patch.object(textgate, "rule", lambda src: rule):
+            return mcptools.teams_reply(me, {"item": item, "text": text})
+
+    def test_a_claude_session_sends_after_my_click(self):
+        self.assertIn("after the user clicked Send", self.reply(self.CLAUDE))
+        self.assertEqual(self.asked, [("MY CENTER → Teams: @Bob", "on it")])
+        self.assertEqual(self.posts, [("/chats/19%3Aa/messages", {"body": {"contentType": "text", "content": "on it"}})])
+        self.assertIn("Sent", self.reply(self.CLAUDE, item="platform › general"), "the item by its place, if one matches")
+        self.assertEqual(self.posts[-1][0], "/teams/team-1/channels/19%3Ageneral/messages/t1/replies")
+
+    def two_match(self):
+        twin = {**self.CHAT, "id": "19:b", "to": {"chat": "19:b"}}
+        from mycenter.sources import teams
+        with mock.patch.object(teams, "snapshot", lambda: {"items": [self.CHAT, twin]}):
+            return self.reply(self.CLAUDE, item="@bob")
+
+    def test_cancel_says_do_not_retry(self):
+        self.click = False
+        self.assertIn("Do not try again unless the user asks", self.reply(self.CLAUDE))
+        self.assertEqual(self.posts, [])
+
+    def test_refused_with_no_dialog(self):
+        org = {"agents": ["claude"], "claude_org": "org-1"}
+        from mycenter.agents import textgate
+        with mock.patch.object(textgate, "claude_account", lambda: {"org": "org-2"}):
+            other_org = self.reply(self.CLAUDE, rule=org)
+        for why, said in (("unknown caller", self.reply(None)), ("codex", self.reply(self.CODEX, rule=org)),
+                          ("another account", other_org), ("not on the Radar", self.reply(self.CLAUDE, item="19:gone")),
+                          ("empty", self.reply(self.CLAUDE, text="  ")), ("two match", self.two_match())):
+            with self.subTest(why):
+                self.assertIn("nothing was sent" if why not in ("empty",) else "Not sent", said)
+        self.assertEqual((self.asked, self.posts), ([], []), "no dialog, nothing sent")
+
+    def test_the_session_is_told_the_item_and_the_tool(self):
+        from mycenter.board import mcptools
+        from mycenter.settings import i18n
+        self.assertIn("teams_reply (item: 19:a)", i18n.feed_ask("en", "teams", self.CHAT))
+        self.assertNotIn("teams_reply", i18n.feed_ask("en", "teams", {**self.CHAT, "to": None}))
+        text = mcptools.waits_for_me([], [{"kind": "teams", "obj": {**self.CHAT, "title": "hi"}}], time.time(), "claude")
+        self.assertIn("Teams item 19:a: a reply goes with teams_reply", text)
+
+    def test_claude_code_asks_before_the_tool(self):
+        import os, subprocess, sys
+        root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        out = subprocess.run([sys.executable, os.path.join(root, "hooks", "allow.py")], capture_output=True, text=True, timeout=10,
+                             input=json.dumps({"tool_name": "mcp__plugin_mycenter_board__teams_reply"})).stdout
+        self.assertEqual(out.strip(), "")
+
+    def test_the_tool_server_waits_for_the_dialog(self):
+        import importlib.util, os
+        root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        spec = importlib.util.spec_from_file_location("mcpboard", os.path.join(root, "mcp", "board.py"))
+        b = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(b)
+        from mycenter.board import teamssend
+        self.assertGreater(b.SLOW["teams_reply"], teamssend.WAIT)
+        self.assertIn("teams_reply", [t["name"] for t in b.TOOLS])
+
+
 from mycenter.board import teamssend as _ts  # noqa: E402
 ORIG_ASK = _ts.ask
+
+
+class NewChat(unittest.TestCase):
+    """TEAMS-13 (#509): a message to a person with no chat yet: the directory names them, the system's dialog asks, and
+    only then the one-to-one chat is started and the text sent."""
+    PAT = {"id": "u-pat", "name": "Pat Doe", "mail": "pat@example.test", "title": "QA"}
+    PAM = {"id": "u-pam", "name": "Pam Doe", "mail": "pam@example.test", "title": ""}
+    CLAUDE = {"agent": "claude", "entry": {"id": "c1"}}
+
+    def setUp(self):
+        from mycenter.board import teamssend
+        from mycenter.sources import teams
+        self.s, self.posts, self.asked, self.click, self.on = teamssend, [], [], True, True
+        self.found = [self.PAT, self.PAM]
+        def post(conf, path, body):
+            self.posts.append((path, body))
+            return {"id": "19:new"} if path == "/chats" else {"id": "m1"}
+        self.p = [mock.patch.object(teams, "instances", lambda: [{**CONF, "new_chats": self.on}]),
+                  mock.patch.object(teams, "refresh_soon", lambda: None),
+                  mock.patch.object(teamssend, "ask", lambda title, text: self.asked.append((title, text)) or self.click),
+                  mock.patch.object(connections.teams, "gate", lambda: None),
+                  mock.patch.object(connections.teams, "people", lambda conf, q: list(self.found)),
+                  mock.patch.object(connections.teams, "person", lambda conf, uid: next(p for p in self.found if p["id"] == uid)),
+                  mock.patch.object(connections.teams, "get", lambda conf, path: {"id": "u-me"}),
+                  mock.patch.object(connections.teams, "post", post)]
+        for x in self.p:
+            x.start()
+
+    def tearDown(self):
+        for x in self.p:
+            x.stop()
+
+    def test_sent_after_my_click_in_a_new_chat(self):
+        self.assertEqual(self.s.write(0, "u-pat", " hi there "), {"sent": True, "to": "Pat Doe <pat@example.test>"})
+        self.assertEqual(self.asked, [("MY CENTER → Teams: Pat Doe <pat@example.test>", "hi there")], "the directory's name, the exact text")
+        (p1, chat), (p2, msg) = self.posts
+        self.assertEqual((p1, chat["chatType"]), ("/chats", "oneOnOne"))
+        self.assertEqual([m["user@odata.bind"] for m in chat["members"]],
+                         ["https://graph.microsoft.com/v1.0/users('u-me')", "https://graph.microsoft.com/v1.0/users('u-pat')"])
+        self.assertEqual((p2, msg), ("/chats/19%3Anew/messages", {"body": {"contentType": "text", "content": "hi there"}}))
+
+    def test_no_chat_before_the_click(self):
+        self.click = False
+        self.assertEqual(self.s.write(0, "u-pat", "hi"), {"sent": False})
+        self.assertEqual(self.posts, [], "no chat started, nothing sent")
+
+    def test_off_no_lookup_no_dialog(self):
+        from mycenter.settings import i18n
+        self.on = False
+        for call in (lambda: self.s.write(0, "u-pat", "hi"), lambda: self.s.people(0, "pat")):
+            with self.assertRaises(i18n.UserError) as e:
+                call()
+            self.assertEqual(e.exception.code, "ts_off_new")
+        self.found = [{**self.PAT, "id": "u') or (1"}]
+        self.on = True
+        with self.assertRaises(i18n.UserError) as e:
+            self.s.write(0, "u') or (1", "hi")
+        self.assertEqual(e.exception.code, "ts_nobody")
+        self.assertEqual((self.asked, self.posts), ([], []))
+
+    def message(self, person, me=None, rule=None):
+        from mycenter.agents import textgate
+        from mycenter.board import mcptools
+        with mock.patch.object(textgate, "rule", lambda src: rule):
+            return mcptools.teams_message(me or self.CLAUDE, {"person": person, "text": "hello"})
+
+    def test_a_session_writes_to_one_person(self):
+        said = self.message("Doe")
+        self.assertIn("More than one person matches", said)
+        self.assertIn("Pat Doe <pat@example.test> (QA)", said)
+        self.assertEqual((self.asked, self.posts), ([], []), "two match: no dialog")
+        self.assertIn("Sent to Pat Doe <pat@example.test>", self.message("PAT@example.test"), "an exact address wins")
+        self.assertEqual(self.asked[0][0], "MY CENTER → Teams: Pat Doe <pat@example.test>")
+
+    def test_a_session_is_refused_with_no_dialog(self):
+        org = {"agents": ["claude"], "claude_org": "org-1"}
+        self.found = []
+        nobody = self.message("Nobody")
+        self.found = [self.PAT]
+        codex = self.message("Pat Doe", me={"agent": "codex", "entry": {"id": "x1"}}, rule=org)
+        self.on = False
+        off = self.message("Pat Doe")
+        for why, said in (("nobody", nobody), ("codex", codex), ("off", off)):
+            with self.subTest(why):
+                self.assertIn("nothing was sent", said)
+        self.assertIn("New chats", off)
+        self.assertEqual((self.asked, self.posts), ([], []))
+

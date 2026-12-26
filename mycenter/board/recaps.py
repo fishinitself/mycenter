@@ -22,6 +22,8 @@ _feed: list = []     # the feed, oldest first: {"sid", "name", "task", "done", "
 _pending: dict = {}  # sid -> {"sig", "path", "first"}
 _state = {"loaded": False, "error": "", "version": 0}
 _live_sig: dict = {}  # sid -> what its recap would be of now (REC-7: is its recap fresh)
+_marks: dict = {}  # TURN-18 (#455): each live session's current turn mark, as the reader gives it
+_busy: dict = {}  # REC-7a (#457): whether the live session works now
 _wake = threading.Event()
 
 
@@ -84,6 +86,9 @@ def note(live, index):
         for s, busy in live:
             e = s["entry"]
             sid, sig = e.get("id"), sig_of(e)
+            if sid:  # TURN-18 (#455): the session's own mark is what it says it waits for; the recap only words it
+                _marks[sid] = None if busy else e.get("turn_mark")
+                _busy[sid] = busy
             if sid and _live_sig.get(sid) != sig:
                 _live_sig[sid] = sig
                 _state["version"] += 1
@@ -94,7 +99,7 @@ def note(live, index):
                     name = s.get("name") or e.get("title") or e.get("ai_title") or ""
                     _pending[sid] = {"sig": sig, "path": path, "first": e.get("first_prompt") or "",
                                      "name": name, "agent": ag.name,
-                                     "prompt_ts": e.get("last_prompt_ts")}
+                                     "prompt_ts": e.get("last_prompt_ts"), "cutoff": e.get("last_text_ts")}
                     woke = True
     if woke:
         _wake.set()
@@ -123,7 +128,7 @@ def prompt(batch, lang):
             "created, or left for later, is not pending: not \"next\", and not waiting for the user. "
             "With \"other\", also \"on\": \"person\" when it waits for people (an author, a reviewer, a colleague), \"build\" "
             "when for something that runs (a build, tests, CI, a deploy, a release, an agent); and \"who\": whom or what, at "
-            "most 4 words, as the conversation names them (\"pgorbachev\", \"CI's integration suite\").\n"
+            "most 4 words, as the conversation names them (\"jdoe\", \"CI's integration suite\").\n"
             'Answer with JSON only: {"items": [{"id": 1, "task": "...", "done": "...", "next": "...", "waits": "other", '
             '"on": "person", "who": "..."}]}\n\n' + "\n\n".join(parts))
 
@@ -197,8 +202,9 @@ def _recap(todo, model, ask=None, purpose="recaps"):
             if r["waits"] == "other":  # REC-6a: a person or something that runs, and which
                 r["on"] = x.get("on") if x.get("on") in ("person", "build") else ""
                 r["who"] = re.sub(r"\s+", " ", x["who"]).strip()[:40] if isinstance(x.get("who"), str) else ""
-            _cache[sid] = {"sig": a["sig"], "at": now, "prompt_ts": a.get("prompt_ts"), **r}
-            _add({"sid": sid, "name": a.get("name") or "", "at": now, **r})
+            # TURN-7 (#459): the cutoff is the time of the session's last words the recap read
+            _cache[sid] = {"sig": a["sig"], "at": now, "prompt_ts": a.get("prompt_ts"), "cutoff": a.get("cutoff"), **r}
+            _add({"sid": sid, "name": a.get("name") or "", "at": now, "cutoff": a.get("cutoff"), **r})
             n += 1
         _state["error"] = ""
         if n:
@@ -253,22 +259,43 @@ def for_close(s, path, ask=None):
     return {"task": task, "done": done, "left": left} if task or done or left else None
 
 
+MARK_WAITS = {"👉": "user", "⏳": "other", "✅": "none", "💡": "none"}
+
+
+def _says(sid):
+    """Whom the live session says it waits for and since when: (waits, at, recap). Its current turn's mark first
+    (TURN-18, #455), its recap only where it has none (an uninstructed session, an unmarked answer); None when it is
+    not live. Called under _lock."""
+    if sid not in _live_sig:
+        return None
+    c, tm = _cache.get(sid), _marks.get(sid)
+    if _busy.get(sid):  # REC-7a: it works: whatever comes, it takes in
+        return "work", float("inf"), c
+    if tm and tm.get("mark") in MARK_WAITS:
+        return MARK_WAITS[tm["mark"]], epoch(tm.get("since")) or 0, c
+    return None
+
+
 def in_work(sid, since=None):
     """REC-7: the live session works on it: its last recap said whom it waits for and came after the object's last news
     (since: its time; news after the recap is something the session has not taken in). The session's own words since
     do not count: a working session writes all the time, and its next recap comes only when its turn ends (#146).
     Whoever it waits for: when it waits for me, the session in "Your turn" says so, with the right action (#133)."""
     with _lock:
-        c = _cache.get(sid)
-        return (bool(c) and c.get("waits") in ("user", "other", "none") and sid in _live_sig
-                and (since is None or (c.get("at") or 0) >= since))
+        w = _says(sid)
+        return bool(w) and (since is None or w[1] >= since)
 
 
 def waiting(sid):
     """REC-6a: whom the live session waits for when it waits for someone else: {"on": "person" | "build" | "", "who"}."""
     with _lock:
-        c = _cache.get(sid)
-        return {"on": c.get("on") or "", "who": c.get("who") or ""} if c and c.get("waits") == "other" and sid in _live_sig else None
+        w = _says(sid)
+        if not w or w[0] not in ("other", "work"):  # working, its recap's whom is ready for when it stops (REC-7a)
+            return None
+        if w[0] == "work" and not (w[2] and w[2].get("waits") == "other"):
+            return None
+        c = w[2] if w[2] and w[2].get("waits") == "other" else {}  # whom: the recap's words, when it says so too
+        return {"on": c.get("on") or "", "who": c.get("who") or ""}
 
 
 def current_recaps(live):
@@ -296,15 +323,15 @@ def current_recaps(live):
 def recap_at(sid):
     """When the live session's last recap that says whom it waits for came, or None."""
     with _lock:
-        c = _cache.get(sid)
-        return (c.get("at") or 0) if c and c.get("waits") in ("user", "other", "none") and sid in _live_sig else None
+        w = _says(sid)
+        return w[1] if w else None
 
 
 def asks_me_since(sid):
     """When the live session's last recap said it waits for me (its time), or None (#87: a snooze ends that)."""
     with _lock:
-        c = _cache.get(sid)
-        return (c.get("at") or 0) if c and c.get("waits") == "user" and sid in _live_sig else None
+        w = _says(sid)
+        return w[1] if w and w[0] == "user" else None
 
 
 def version():

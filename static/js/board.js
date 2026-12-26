@@ -1,71 +1,16 @@
 // re-render a card only when its data changed, so animations and expanded "+N TC" stay put
 const NODES = new Map();
-let VIEW = document.documentElement.dataset.view || "big";
-let VIEW_BEFORE_MAP = null;  // CARD-21: the map's button (and 5) again goes back to the view before it
-try { VIEW_BEFORE_MAP = localStorage.getItem("mc.viewBeforeMap") || null; } catch (_) {}
-// PANE-8: the mosaic is one kind in three sizes (small, big, huge) and the list one in three densities; − / + step
-// through them; the mosaic's button comes back to the size last used
-const MOSAIC = ["small", "big", "huge"], LIST_SIZES = ["s", "m", "l"];
-let LIST_SIZE = document.documentElement.dataset.list || "m";
-function lastMosaic() { let v = null; try { v = localStorage.getItem("mc.mosaic"); } catch (_) {} return MOSAIC.includes(v) ? v : MOSAIC.includes(VIEW) ? VIEW : "big"; }
-function zoomView(d) {
-  if (MOSAIC.includes(VIEW)) {
-    const v = MOSAIC[Math.max(0, Math.min(MOSAIC.length - 1, MOSAIC.indexOf(VIEW) + d))];
-    if (v !== VIEW) setView(v);
-  } else if (["list", "board"].includes(VIEW)) {
-    const s = LIST_SIZES[Math.max(0, Math.min(LIST_SIZES.length - 1, LIST_SIZES.indexOf(LIST_SIZE) + d))];
-    if (s === LIST_SIZE) return;
-    LIST_SIZE = s;
-    if (s === "m") delete document.documentElement.dataset.list; else document.documentElement.dataset.list = s;
-    try { localStorage.setItem("mc.listSize", s); } catch (_) {}
-    paintViewBtns();
-  }
-}
-function pickView(v) {
-  if (v === "mosaic") v = MOSAIC.includes(VIEW) ? VIEW : lastMosaic();
-  if (v === "map" && VIEW === "map") return setView(VIEW_BEFORE_MAP && VIEW_BEFORE_MAP !== "map" ? VIEW_BEFORE_MAP : "big");
-  if (v === "map" && VIEW !== "map") { VIEW_BEFORE_MAP = VIEW; try { localStorage.setItem("mc.viewBeforeMap", VIEW); } catch (_) {} }
-  setView(v);
-}
+let VIEW = document.documentElement.dataset.view === "map" ? "map" : "board";  // PANE-7: two views, the Board and the Map
+function pickView(v) { setView(v === "map" && VIEW === "map" ? "board" : v); }  // CARD-21: the map's button again goes back to the Board
 function setView(v) {
+  v = v === "map" ? "map" : "board";  // PANE-7: there are no other views
   if (v !== "board") BOARD_FILTER = "";
-  if (VIEW === "fit" && v !== "fit") {  // release inline dimensions before the next view lays out its rows
-    const box = $("lSess");
-    box.style.removeProperty("--card-h");
-    box.style.removeProperty("--fit-cols");
-    delete box.dataset.fit;
-    FIT.sig = "";
-  }
   VIEW = v; cardResize();
-  if (v === "big") delete document.documentElement.dataset.view; else document.documentElement.dataset.view = v;
-  try { localStorage.setItem("mc.view", v); if (MOSAIC.includes(v)) localStorage.setItem("mc.mosaic", v); } catch (_) {}
+  document.documentElement.dataset.view = v;
+  try { localStorage.setItem("mc.view", v); } catch (_) {}
   // drawn again from the state already here, in the same frame: no request to the server
   paintViewBtns(); if (LAST) { refresh.local = true; refresh().finally(() => refresh.local = false); } renderArchive();
 }
-// CARD-2: "Fill the screen": the cards share the room under the title, as many columns and rows as keep them near the
-// usual shape; a card too low drops "Now", then "You", then the summary line, down to its head; below that the page scrolls
-const FIT = {sig: "", minW: 250, gap: 10, ratio: 1.8, head: 58, sum: 74, you: 94, now: 114};
-function fitCards() {
-  const box = $("lSess");
-  if (VIEW !== "fit") return;
-  const n = box.querySelectorAll(":scope > .card").length, W = box.clientWidth;
-  const H = innerHeight - box.getBoundingClientRect().top - scrollY - 16 - 8;  // the grid's own padding, a little air at the bottom
-  const sig = [n, W, H].join("|");
-  if (!n || sig === FIT.sig) return;  // only a new count or size draws it again: cards do not jump while sessions work
-  FIT.sig = sig;
-  let best = null;
-  for (let c = 1; c <= Math.max(1, Math.floor((W + FIT.gap) / (FIT.minW + FIT.gap))); c++) {
-    const r = Math.ceil(n / c), w = (W - (c - 1) * FIT.gap) / c, h = (H - (r - 1) * FIT.gap) / r;
-    const score = Math.min(w, h * FIT.ratio);
-    if (!best || score > best.score) best = {c, h, score};
-  }
-  const h = Math.max(FIT.head, Math.floor(best.h));
-  box.style.setProperty("--fit-cols", String(best.c));
-  box.style.setProperty("--card-h", h + "px");
-  box.dataset.fit = h < FIT.sum ? "head" : h < FIT.you ? "sum" : h < FIT.now ? "you" : "all";
-}
-addEventListener("resize", () => fitCards());
-if (window.ResizeObserver) new ResizeObserver(() => { fitCards(); slFit($("lSess")); }).observe(document.querySelector(".colmain"));
 // the width of the Radar column, set by dragging the handle between the columns; kept in this browser, double-click resets
 const IBW_MIN = 260;
 function setIbw(px) {
@@ -428,23 +373,16 @@ function fitViewSw() {
   if (crowded(filters)) sw.classList.add("compact");
 }
 function viewMenu(anchor) {
-  // PANE-8: in a narrow row − / + are in the same menu
-  const z = [["vLess", -1, "viewLess"], ["vMore", 1, "viewMore"]].filter(([id]) => !$(id).disabled).map(([, d, k]) => [t(k), () => zoomView(d)]);
-  chipMenu(anchor, [...[...document.querySelectorAll(".viewsw button")].map(b => [el("span", {class: "pm-i"}, icon(b.dataset.ic || "v" + b.dataset.view), t("view" + b.dataset.view[0].toUpperCase() + b.dataset.view.slice(1))), () => pickView(b.dataset.view)]),
-    ...(z.length ? ["-", ...z] : [])]);
+  chipMenu(anchor, [...[...document.querySelectorAll(".viewsw button")].map(b => [el("span", {class: "pm-i"}, icon(b.dataset.ic || "v" + b.dataset.view), t("view" + b.dataset.view[0].toUpperCase() + b.dataset.view.slice(1))), () => pickView(b.dataset.view)])]);
 }
 if (window.ResizeObserver) new ResizeObserver(() => fitViewSw()).observe(document.querySelector(".colmain > .ibhead"));
 function paintViewBtns() {
   for (const b of document.querySelectorAll(".viewsw button")) {
-    const on = b.dataset.view === VIEW || (b.dataset.view === "mosaic" && MOSAIC.includes(VIEW));
-    b.classList.toggle("on", on);
-    const ic = b.dataset.view === "mosaic" ? "vbig" : "v" + b.dataset.view;  // the cards' icon is one grid, whatever their size
+    b.classList.toggle("on", b.dataset.view === VIEW);
+    const ic = "v" + b.dataset.view;
     if (b.dataset.ic !== ic) { b.dataset.ic = ic; b.replaceChildren(icon(ic)); }
   }
-  const at = MOSAIC.includes(VIEW) ? [MOSAIC.indexOf(VIEW), MOSAIC.length] : ["list", "board"].includes(VIEW) ? [LIST_SIZES.indexOf(LIST_SIZE), LIST_SIZES.length] : null;
-  $("vLess").disabled = !at || at[0] <= 0; $("vMore").disabled = !at || at[0] >= at[1] - 1;
-  document.querySelector(".vzoom").classList.toggle("off", !at);
-  fitViewSw();  // PANE-7: the switch changed (− / + came or went): whether it still fits is asked again, not only on a resize
+  fitViewSw();  // PANE-7: whether the switch fits is asked again on a view change, not only on a resize
 }
 // CARD-18: cards keep their order, whatever the sessions do: the terminal's tab order where the board knows it, then the
 // rest (the Claude app, Terminal, tmux) in the order they came on the board; a new session comes at the end
@@ -490,7 +428,7 @@ function sessionCounts(lanes, matches) {
   const kids = [];
   if (board) {
     const menu = [], filters = $("boardFilters");
-    filters.textContent = t("rk_filter") + " ▾";
+    filters.replaceChildren(t("rk_filter") + " ", gi("chevD"));  // #529
     filters.classList.toggle("active", !!BOARD_FILTER);
     filters.onclick = () => chipMenu(filters, menu);
     for (const [key, label] of Object.entries({me: "cntMe", busy: "cntBusy", done: "cntIdle", snoozed: "cntSnoozed"})) {
@@ -499,10 +437,10 @@ function sessionCounts(lanes, matches) {
         "aria-pressed": key === BOARD_FILTER, text: t(label, counts[key]), onclick: () => toggleBoardFilter(key)});
       button.disabled = !counts[key] && key !== BOARD_FILTER;
       kids.push(button);
-      if (key === BOARD_FILTER) filters.textContent = button.textContent + " ▾";
-      menu.push(button.disabled ? button.textContent : [button.textContent, () => toggleBoardFilter(key), key === BOARD_FILTER ? "✓" : ""]);
+      if (key === BOARD_FILTER) filters.replaceChildren(button.textContent + " ", gi("chevD"));
+      menu.push(button.disabled ? button.textContent : [button.textContent, () => toggleBoardFilter(key), key === BOARD_FILTER ? gi("ok") : ""]);
       if (key === "me" && lanes.me.length) kids.push(el("button", {class: "board-count wait-list",
-        text: "▾", "aria-label": t("cntMeHead"), title: t("cntMeTip"), onclick: openWaits}));
+        "aria-label": t("cntMeHead"), title: t("cntMeTip"), onclick: openWaits}, gi("chevD")));
     }
     filters.title = filters.textContent;
     if (lanes.me.length || appMe) menu.push("-");
@@ -525,8 +463,13 @@ function sessionCounts(lanes, matches) {
 let WAITING = [];
 function waitAsk(s) {
   if (s.starting) return t("st_" + s.starting);  // S-21: what the tab of a session that has not come up waits for
+  // TURN-17, TURN-18 (#395 step 4): a 👉 mark's words are the question, as written: identifiers kept (eu_west, #400)
+  if (s.label && s.label.code === "question" && s.label.arg) return String(s.label.arg).replace(/[*`]/g, "").replace(/\s+/g, " ").trim();
+  // TURN-7 (#459): a permission names its tool; a recap words a question only when it read the session's last words
+  // (its cutoff): a slow recap of question A that arrives after the session asked B does not word B
+  if (s.label && s.label.code === "permission" && s.label.arg) return t("nowPermission") + " " + s.label.arg;
   const rc = typeof RECAPS === "undefined" ? null : RECAPS.get(s.entry.id);
-  if (rc && rc.waits === "user" && rc.next) return rc.next;
+  if (rc && rc.waits === "user" && rc.next && (!s.label || s.label.code === "question") && rc.cutoff && tsSec(rc.cutoff) >= tsSec(s.entry.last_text_ts)) return rc.next;
   const p = (nowText(s.entry, "me") || "").split(/\n\s*\n/).filter(x => x.trim()).pop() || "";
   return p.replace(/[*_`#>]/g, "").replace(/\s+/g, " ").trim();
 }
@@ -572,96 +515,6 @@ function renderTurn(ss) {
 }
 function sigOf(s) { const {status_since, ...rest} = s; return JSON.stringify([VIEW, rest, (RECAPS.get(s.entry.id) || {}).at, s.lane === "busy" ? 0 : status_since, OPEN.has(s.entry.id), s.tty && s.tty === FRONT.tty ? !!FRONT.front : null, [...CHAINS].filter(k => k.startsWith(s.entry.id + "|")), treeSig(s.entry.id)]); }
 
-function fillCards(root) {  // a card with less to say shows more of its last text
-  // folded cards have one fixed height per view (board.css, --card-h): when they followed the tallest card, a working
-  // session's text gaining a line grew every card, and each row further down moved by one more line
-  const cards = [...root.querySelectorAll(".grid > .card:not(.open):not(.size-XS)")];
-  const lasts = cards.map(c => { const l = [...c.children].filter(k => k.classList.contains("text")).pop(); if (l) l.style.maxHeight = ""; return l; });
-  const grow = cards.map((c, i) => {
-    const l = lasts[i]; if (!l || l.scrollHeight <= l.clientHeight + 2) return 0;
-    // the card's free height: its inner height less what is in it (the chips sit at the bottom, so not "below the last child")
-    const cs = getComputedStyle(c), kids = [...c.children].filter(k => getComputedStyle(k).position !== "absolute");
-    const used = kids.reduce((h, k) => h + k.getBoundingClientRect().height, 0) + (parseFloat(cs.rowGap) || 0) * Math.max(0, kids.length - 1);
-    const slack = c.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom) - used;
-    return Math.min(slack, l.scrollHeight - l.clientHeight);
-  });
-  lasts.forEach((l, i) => { if (grow[i] > 8) l.style.maxHeight = (l.clientHeight + grow[i]) + "px"; });
-}
-// REC-5: a recap's lines take two lines each. A folded card with no room: a waiting card keeps two lines of its
-// question and its recap takes one line each; another card gives up Claude's words first (a working one keeps its
-// step), then its recap takes one line each
-// CARD-34: the feed in a folded card: my last words (two lines, one when tight) and Claude's last (its lines as the room
-// holds, at least one) always; when they do not fit, Claude's words before mine go, then the recap keeps its task line;
-// the turns before take what is left (cut at the top)
-function fitFeed(root) {
-  for (const f of root.querySelectorAll(".card:not(.open) > .feed")) {
-    const c = f.parentElement, rc = c.querySelector(":scope > .recap"), now = f.querySelector(":scope > .now");
-    const you = f.querySelector(":scope > .fd-you"), prev = f.querySelector(":scope > .fd-prev"), body = now && now.querySelector(".now-body");
-    if (rc) rc.classList.remove("rc-min");
-    f.classList.remove("fits");
-    if (prev) prev.style.display = "";
-    if (you) you.style.webkitLineClamp = "2";
-    const lh = 19, gap = parseFloat(getComputedStyle(f).rowGap) || 0;
-    const avail = () => f.clientHeight - (you ? you.offsetHeight + gap : 0) - (prev && prev.style.display !== "none" ? prev.offsetHeight + gap : 0);
-    const need = now ? Math.max(1, Math.ceil((body ? body.scrollHeight : now.scrollHeight) / lh)) : 0;
-    if (now) now.style.setProperty("--lines", "1");
-    const steps = [() => prev && (prev.style.display = "none"), () => you && (you.style.webkitLineClamp = "1"), () => rc && rc.classList.add("rc-min")];
-    for (const step of steps) { if (avail() >= (now ? lh : 0)) break; step(); }
-    if (now) now.style.setProperty("--lines", String(Math.max(1, Math.min(need, Math.floor(avail() / lh)))));
-    const old = f.querySelector(":scope > .fd-old");  // all of it fits: it reads from the top, the room left is below
-    // (bottom-anchored, what does not fit goes above its top, out of scrollHeight's sight: its items are summed)
-    const kids = old ? [...old.children] : [], og = old ? parseFloat(getComputedStyle(old).rowGap) || 0 : 0;
-    const sum = () => kids.reduce((h, k) => h + k.offsetHeight, 0) + og * Math.max(0, kids.length - 1);
-    // #165: room to spare: Claude's earlier words whole, the newest first, while they fit
-    kids.forEach(k => k.classList.remove("whole"));
-    for (const k of kids.slice().reverse()) {
-      if (!k.classList.contains("md")) continue;
-      k.classList.remove("whole");
-      k.classList.add("whole"); if (sum() > old.clientHeight + 1) { k.classList.remove("whole"); break; }
-    }
-    if (!old || sum() <= old.clientHeight + 1) f.classList.add("fits");
-  }
-}
-function fitRecaps(root) {
-  for (const r of root.querySelectorAll("#lSess > .card:not(.open) > .recap")) {
-    const c = r.parentElement, now = c.querySelector(":scope > .now"), over = () => c.scrollHeight > c.clientHeight + 1;
-    r.classList.remove("tight");
-    if (now) now.classList.remove("rc-hide", "one", "fits");
-    if (c.classList.contains("lane-me")) {
-      if (over() || (now && now.clientHeight < 36)) r.classList.add("tight");
-      // room for one line of the question: its start; for none: the head says it waits
-      if (now && now.clientHeight < 36) now.classList.add(now.clientHeight >= 17 ? "one" : "rc-hide");
-      if (now && now.classList.contains("one") && over()) now.classList.replace("one", "rc-hide");
-      const body = now && now.querySelector(".now-body");  // the question fits whole: under the recap, not at the bottom
-      if (body && !now.classList.contains("one") && !now.classList.contains("rc-hide") && body.scrollHeight <= now.clientHeight) now.classList.add("fits");
-    } else if (over()) {
-      if (now && !c.classList.contains("lane-busy")) now.classList.add("rc-hide");
-      if (over()) r.classList.add("tight");
-    }
-  }
-}
-function markClipped(root) {
-  // fillCards resets the heights to measure them. Firefox reacts to that brief change: it clamps the scroll position to the
-  // briefly shorter page (the view jumped up), and its scroll anchoring moves the view up while cards above it are short,
-  // stops at the top of the page, then moves it down by the whole amount (the view jumped down while scrolling up).
-  // Hold the page's height and put the scroll position back.
-  const hold = document.body.style.minHeight, x = scrollX, y = scrollY;
-  document.body.style.minHeight = document.body.offsetHeight + "px";
-  try { fitRecaps(root); fitFeed(root); fillCards(root); } finally {
-    document.body.style.minHeight = hold;
-    if (scrollX !== x || scrollY !== y) scrollTo(x, y);
-  }
-  root.querySelectorAll(".text").forEach(t => t.classList.toggle("clipped", t.scrollHeight > t.clientHeight + 2));
-}
-addEventListener("resize", () => requestAnimationFrame(() => markClipped(document.querySelector("main"))));
-// re-check text clipping when cards are added, not on every timer tick, and at most once per frame
-let clipQueued = false;
-new MutationObserver(muts => {
-  // a live timer's text is no reason to measure again
-  if (clipQueued || muts.every(m => m.target.closest && m.target.closest("[data-since]"))) return;
-  clipQueued = true;
-  requestAnimationFrame(() => { clipQueued = false; markClipped(document.querySelector("main")); });
-}).observe(document.querySelector("main"), {childList: true, subtree: true});
 // the aurora theme's sky: now and then a falling star, each one different, and once in a while a satellite
 (function sky() {
   const calm = matchMedia("(prefers-reduced-motion: reduce)"), rnd = (a, b) => a + Math.random() * (b - a);
@@ -793,32 +646,31 @@ function modelBanner(w) {  // SEC-15: the model can't be asked now (the limit, n
 }
 // M-8: a session waits for me when its own turn is mine, or when an object in its card waits for me (the server's
 // needs_me): a pull request, a list's item or a mail; the label names the object
-// #394, #397: the end of a session's message asks something: a question mark at a sentence's end (followed by a space
-// or the end; not inside a URL or a word), also the full-width and the Arabic one; the Greek one as U+037E, or as ";"
-// at the very end after Greek text. Trailing markdown is trimmed first
-function endsAsking(text) {
-  const t = String(text || "").replace(/[\s*_`)\]"'»]+$/, "").slice(-400);
-  return /[?\uff1f\u061f\u037e](?=\s|$)/u.test(t + " ") || (/;$/.test(t) && /\p{Script=Greek}/u.test(t.slice(-80)));
-}
 function sessionTurn(s0, prs, mails, waits) {
+  const tm = (s0.entry || {}).turn_mark;
+  // TURN-1, TURN-15 (#459): a question waits since the answer that asks: the one a 👉 marks (a repair's original
+  // too), or the last words TURN-6 read; not since the session went quiet
+  if (s0.lane === "me" && (s0.label || {}).code === "question")
+    return {lane: s0.lane, label: s0.label, status_since: (tm && tm.mark === "👉" ? tsSec(tm.since) : tsSec((s0.entry || {}).last_text_ts)) || s0.status_since};
   if (s0.lane !== "done") return {lane: s0.lane, label: s0.label};
-  // REC-6: its recap, fresh (no newer words of the session), says it waits for someone else or nothing: an object of
-  // its card that waits for me does not make the card wait (the object keeps its own mark, and the Radar its row)
-  // ... but only for what had no news after the recap: news it came after, the session has not taken in
-  const rc = typeof RECAPS === "undefined" ? null : RECAPS.get((s0.entry || {}).id);
-  const held = rc && rc.waits && rc.waits !== "user" && rc.at >= tsSec((s0.entry || {}).last_text_ts) - 1;
-  const news = at => !held || at() > rc.at;  // at: the object's news time, asked only when a recap holds
-  // REC-7, #366: its fresh recap says it waits for my answer: the card waits with its question, not with an object;
-  // only when the end of its last message asks something (#394: a recap may take the work in the tasks it made for one)
-  if (rc && rc.waits === "user" && rc.next && rc.at >= tsSec((s0.entry || {}).last_text_ts) - 1 && endsAsking((s0.entry || {}).last_text))
-    return {lane: "me", label: {code: "asks", arg: rc.next}};
+  // TURN-8, TURN-18 (#457): a recap decides nothing, it only words (REC-6a, waitAsk): the session's own mark holds its
+  // card's objects (⏳ ✅ 💡, #455) until they have news after it; with no mark, an object that waits for me makes the
+  // session wait
+  const held = !!(tm && tm.mark && tm.mark !== "👉"), heldAt = held ? tsSec(tm.since) : 0;
+  const news = at => !held || at() > heldAt;  // at: the object's news time, asked only when a mark holds
   const pr = prs.find(p => p.needs_me && news(() => p.updated || 0)), it = waits.map(w => w[1]).find(x => x.needs_me && news(() => tsSec(x.when))),
     m = mails.find(x => x.needs_me && news(() => tsSec(x.received)));
   // via: what it waits for, so Your turn can hand it over (PANE-3); the sig says which state of it
-  if (pr) return {lane: "me", label: {code: "pr_waits", arg: prShort(pr)}, via: {sig: "pr:" + pr.key + ":" + pr.updated, ask: sid => prAsk(pr, undefined, sid)}};
+  // TURN-1 (#457): since when it waits is the reason's time, the object's news, not the session's quiet
+  // M-9 (#457): a snoozed session is out of my turn with its objects too; they keep their place on the Radar
+  if ((pr || it || m) && s0.snooze) {  // TURN-5 (#459): its own question stays the primary reason, the objects after it
+    const o = pr && !(s0.label || {}).snoozed ? {code: "pr_waits", arg: prShort(pr), sig: "pr:" + pr.key + ":" + pr.updated} : null;
+    return {lane: "done", label: {...(o ? {code: o.code, arg: o.arg} : s0.label), snoozed: true}, via: o ? {sig: o.sig, ask: sid => prAsk(pr, undefined, sid)} : undefined};
+  }
+  if (pr) return {lane: "me", label: {code: "pr_waits", arg: prShort(pr)}, status_since: pr.updated || s0.status_since, via: {sig: "pr:" + pr.key + ":" + pr.updated, ask: sid => prAsk(pr, undefined, sid)}};
   if (it) { const name = waits.find(w => w[1] === it)[0];
-    return {lane: "me", label: {code: "q_waits", arg: (it.key ? it.key + " · " : "") + (it.who || it.title || "")}, via: {sig: "f:" + name + ":" + it.id + ":" + (it.sig || ""), ask: sid => feedAsk(name, it, sid)}}; }
-  if (m) return {lane: "me", label: {code: "mail_waits", arg: m.subject || ""}, via: {sig: "m:" + m.id, ask: sid => mailAsk(m, sid)}};
+    return {lane: "me", label: {code: "q_waits", arg: (it.key ? it.key + " · " : "") + (it.who || it.title || "")}, status_since: tsSec(it.when) || s0.status_since, via: {sig: "f:" + name + ":" + it.id + ":" + (it.sig || ""), ask: sid => feedAsk(name, it, sid)}}; }
+  if (m) return {lane: "me", label: {code: "mail_waits", arg: m.subject || ""}, status_since: tsSec(m.received) || s0.status_since, via: {sig: "m:" + m.id, ask: sid => mailAsk(m, sid)}};
   return {lane: s0.lane, label: s0.label};
 }
 // RAD-18: what I have done leaves the Radar and Your turn soon. The page reads a source again as soon as the board has
@@ -954,8 +806,6 @@ async function refresh() {
     }
     keepMenu();  // its chip was drawn again: the menu is the new one's, or none left hanging
     if (VIEW !== "map") cardHeights(box);
-    fitCards();  // CARD-17: an open card's height holds while its session writes on
-    slFit(box);  // CARD-9 (#385): the rows' summary lines: the roots that fit, then +N
     opsPaint();  // the steps on the placeholders, and a closing session's card dimmed again after drawing
     $("nSess").textContent = shown.length === all.length ? all.length : shown.length + " / " + all.length;
     WAITING = lanes.me;  // CARD-33: what the count of waiting sessions opens
@@ -997,7 +847,7 @@ function frontPointer(c) {
   if (!where) return;
   const name = c.querySelector(".name");
   p.className = "front-ptr " + where;
-  p.textContent = (where === "up" ? "▲ " : "▼ ") + t("frontPtr", name ? name.firstChild.textContent : "");
+  p.replaceChildren(gi(where === "up" ? "triU" : "triD"), " " + t("frontPtr", name ? name.firstChild.textContent : ""));
 }
 addEventListener("scroll", () => requestAnimationFrame(() => frontPointer(document.querySelector("#lSess > .card.front"))), {passive: true});
 // ---- the global search: live sessions, Jira tasks (as in the Tasks window), the inbox and the archive ----
@@ -1060,7 +910,7 @@ function searchInfo() {
   document.body.classList.toggle("q-on", on);  // PANE-9: the headings of the panes it narrows say so
   if (on) Q_BACK = "";
   $("qInfo").replaceChildren(on ? t("searchFound", SEARCH.sess, SEARCH.tasks, SEARCH.inbox, ARCH_TOTAL)
-    : Q_BACK ? el("button", {class: "link qback", text: "↩ " + cutTo(Q_BACK, 40), title: t("qBackTip"), onclick: () => { $("q").value = Q_BACK; $("q").oninput(); }}) : "");
+    : Q_BACK ? el("button", {class: "link qback", title: t("qBackTip"), onclick: () => { $("q").value = Q_BACK; $("q").oninput(); }}, gi("undo"), " " + cutTo(Q_BACK, 40)) : "");
 }
 async function runSearch() {
   refresh.local = true; await refresh(); refresh.local = false;

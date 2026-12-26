@@ -28,6 +28,35 @@ class Classify(unittest.TestCase):
     def test_done(self):
         self.assertEqual(self.lane("idle", last_text="Done."), ("done", {"code": "ready"}))
 
+    def test_unanswered_turn(self):
+        """TURN-14 (#459): an instructed turn whose answer a tool call or an interruption followed asks nothing, its text
+        before is not read; a reader that came in mid-turn does not know the turn, so TURN-6 reads the text."""
+        from mycenter.sessions import marks
+        st = marks.state(); marks.instructed(st, marks.TOKEN); marks.answer(st, "👉 Which region?", 100.0); marks.drop(st)
+        self.assertTrue(core.unanswered(st))
+        self.assertEqual(core.classify({"entry": {"last_text": "👉 Which region?", "unanswered": core.unanswered(st)}, "status": "idle"}), ("done", {"code": "ready"}))
+        marks.came_in_mid_turn(st)
+        self.assertFalse(core.unanswered(st))
+        self.assertFalse(core.unanswered(marks.state()))  # never instructed: TURN-6
+        st = marks.state(); marks.instructed(st, marks.TOKEN); marks.answer(st, "Which region?", 100.0)
+        self.assertFalse(core.unanswered(st))  # an unmarked answer: TURN-6 reads it
+
+    def test_one_question_rule(self):  # TURN-6 (#457): the review's cases of #397, now the server's one rule
+        cases = [("Исправлено; тесты прошли.", False), ("Opened /items?id=2.", False), ("Продолжить? Выберите вариант.", True),
+                 ("続行しますか？", True), ("Να το δημοσιεύσω;", True), ("Done:\n    y = g(x);", False), ("**Publish it?**", True),
+                 ("Done. Whom should I ask?", True), ("See https://x.org/a?b=1", False), ("هل أتابع؟", True),
+                 ("Shall I?\n\nDone.", False), ('{"note": "Retry? Ask again."}', False), ("", False), (None, False)]
+        self.assertEqual([c for c in cases if core.asks(c[0]) != c[1]], [])
+
+    def test_the_mark_decides(self):  # TURN-18 (#395 step 4): the session's own mark, not the text's end
+        ask = {"mark": "👉", "words": "Run the login and say done", "since": "2026-12-23T12:29:06Z"}
+        self.assertEqual(self.lane("idle", last_text="Run gh auth login.\n\n👉 Run the login and say done", turn_mark=ask),
+                         ("me", {"code": "question", "arg": "Run the login and say done"}))
+        for m in ("✅", "💡", "⏳"):
+            self.assertEqual(self.lane("idle", last_text=m + " Want CI too?", turn_mark={"mark": m, "words": "Want CI too?"}), ("done", {"code": "ready"}))
+        self.assertEqual(self.lane("idle", last_text="Shall I push it?", turn_mark=None), ("me", {"code": "question"}))  # no mark: TURN-6
+        self.assertEqual(self.lane("waiting", "permission prompt", turn_mark={"mark": "✅", "words": "Done"})[1]["code"], "permission")  # runtime first
+
 
 class Queue(unittest.TestCase):
     def setUp(self):
@@ -866,3 +895,40 @@ class BoardActivity(unittest.TestCase):
         feed("turn_aborted")
         self.assertIsNone(log.activity(e.id))
         self.assertIsNone(e.pending_tool)
+
+
+class ReadersAtOnce(unittest.TestCase):
+    """SPD-7 (#451): two readers of one transcript at once read each record once; the next answer is not skipped."""
+
+    def test_the_answer_after_two_readers_is_read(self):
+        import threading
+        d = tempfile.mkdtemp(dir=TMP)
+        path = os.path.join(d, "11111111-2222-3333-4444-555555555555.jsonl")
+        rec = lambda **r: json.dumps({"timestamp": "2026-12-23T08:3%d:00Z" % len(r), **r}) + "\n"
+        tool = rec(type="assistant", message={"content": [{"type": "tool_use", "name": "Bash", "input": {"command": "ls"}}]})
+        with open(path, "w") as f:
+            f.write(rec(type="user", message={"content": "Post the worklogs"}) + tool * 20)
+        index = core.Index()
+        index.update_file(path)  # the reader knows the transcript so far
+        with open(path, "a") as f:
+            f.write(tool * 20)
+        slow, feed = threading.Barrier(2, timeout=0.5), core.Entry.feed
+
+        def feeding(e, r, rx):  # both readers are inside the same new records at once
+            try:
+                slow.wait()
+            except threading.BrokenBarrierError:
+                pass
+            feed(e, r, rx)
+        with mock.patch.object(core.Entry, "feed", feeding):
+            ts = [threading.Thread(target=index.update_file, args=(path,)) for _ in range(2)]
+            for t in ts:
+                t.start()
+            for t in ts:
+                t.join()
+        with open(path, "a") as f:
+            # the answer, then the records after it (the turn's end, the user's next message): past where a doubled offset points
+            f.write(rec(type="assistant", message={"content": [{"type": "text", "text": "Post these 27 entries?"}]}) + tool * 30)
+        e = index.update_file(path)
+        self.assertEqual(e.offset, os.path.getsize(path))
+        self.assertEqual(e.last_text, "Post these 27 entries?")

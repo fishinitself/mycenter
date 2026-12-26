@@ -3,7 +3,7 @@
 
 A thin client over stdio (JSON-RPC, one message a line): it answers the handshake by itself, and sends each tool call
 to the running board with the session's parent processes, so the board knows which session asks. Its list of tools is
-the five session tools, then the config tools (MCP-8) as the board gives them, with their registries' values; when the
+the session tools, then the config tools (MCP-8) as the board gives them, with their registries' values; when the
 board does not answer in time, as config_tools.json keeps them (a test holds it equal to the board's). What a tool
 answers is decided by the board, so a session started before a board update gets the new answers.
 Standard library only; runs under the system's python3 too."""
@@ -20,6 +20,7 @@ INSTRUCTIONS = ("MY CENTER is the user's board of all their coding agents' sessi
                 "not for every key you merely see. If another live session works on it, tell the user and offer to go "
                 "there (go_to_session) before doing any of the work. When you go on with the key here, call take_key. "
                 "When you start work or the goal changes, call set_focus with a short goal in the user’s language. Omit secrets.")
+SLOW = {"teams_reply": 150, "teams_message": 150}  # TEAMS-12: the system's dialog waits two minutes for the user's click
 KEY = {"type": "object", "properties": {"key": {"type": "string", "description": "The issue key, like ABC-123"}}, "required": ["key"]}
 TOOLS = [
     {"name": "who_works_on", "inputSchema": KEY,
@@ -37,6 +38,19 @@ TOOLS = [
         "properties": {"focus": {"type": "string", "minLength": 1, "maxLength": 60}}, "required": ["focus"]},
      "description": "Set this session’s current goal on the board when starting work or changing goals, even without an issue. "
                     "Use a short phrase in the user's language. Omit secrets and individual tool steps."},
+    {"name": "teams_reply", "inputSchema": {"type": "object", "additionalProperties": False, "properties": {
+        "item": {"type": "string", "description": "The Teams item id the task or what_waits_for_me gave"},
+        "text": {"type": "string", "minLength": 1, "maxLength": 4000, "description": "The reply, plain text"}}, "required": ["item", "text"]},
+     "description": "Reply in Teams, as the user, to a chat or channel thread that is on the board's Radar. Only when the user asks "
+                    "for that reply. The user confirms the exact text in a dialog of the system (up to two minutes); if they "
+                    "cancel, do not try again unless they ask. To write to a person, teams_message."},
+    {"name": "teams_message", "inputSchema": {"type": "object", "additionalProperties": False, "properties": {
+        "person": {"type": "string", "minLength": 2, "maxLength": 120, "description": "Their name or work address"},
+        "text": {"type": "string", "minLength": 1, "maxLength": 4000, "description": "The message, plain text"}}, "required": ["person", "text"]},
+     "description": "Write to a person in Teams, as the user, in your one-to-one chat with them, even if you never chatted. "
+                    "Only when the user asks for that message. If several people match, nothing is sent and you get their "
+                    "addresses: ask the user which one. The user confirms the person and the exact text in a dialog of the "
+                    "system (up to two minutes); if they cancel, do not try again unless they ask."},
 ]
 
 
@@ -68,7 +82,7 @@ def parents():
 
 def board(tool, args, timeout=None, session=None):
     if timeout is None:  # a config tool may ask the sources (Jira, IMAP) before it answers
-        timeout = 10 if tool in [t["name"] for t in TOOLS] else 90
+        timeout = SLOW.get(tool) or (10 if tool in [t["name"] for t in TOOLS] else 90)
     with open(os.path.join(DATA, "token")) as f:
         token = f.read().strip()
     req = urllib.request.Request(f"http://127.0.0.1:{PORT}/api/mcp/{tool}", data=json.dumps({"pids": parents(), "args": args, **({"session": session} if session else {})}).encode(),

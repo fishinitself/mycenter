@@ -390,6 +390,13 @@
           "null"
          ],
          "description": "Which GitLab (its host), when there are several"
+        },
+        "bitbucket": {
+         "type": [
+          "string",
+          "null"
+         ],
+         "description": "Bitbucket's own REST filters: role=AUTHOR (REVIEWER, PARTICIPANT) for my pull requests in that role, or project=KEY&repo=slug for a repository's; state=OPEN (MERGED, DECLINED, ALL), participantStatus=, filterText=, at=, joined with &"
         }
        },
        "additionalProperties": false
@@ -663,6 +670,13 @@
           "null"
          ],
          "description": "Which GitLab (its host), when there are several"
+        },
+        "bitbucket": {
+         "type": [
+          "string",
+          "null"
+         ],
+         "description": "Bitbucket's own REST filters: role=AUTHOR (REVIEWER, PARTICIPANT) for my pull requests in that role, or project=KEY&repo=slug for a repository's; state=OPEN (MERGED, DECLINED, ALL), participantStatus=, filterText=, at=, joined with &"
         }
        },
        "additionalProperties": false
@@ -2187,6 +2201,41 @@
      ],
      "description": "The permission mode of new sessions (claude --permission-mode); null: Claude Code's own. A resumed session keeps its own"
     },
+    "codex_model": {
+     "type": [
+      "string",
+      "null"
+     ],
+     "description": "The model of new Codex sessions in a terminal (codex -m); null: Codex's own"
+    },
+    "codex_effort": {
+     "type": [
+      "string",
+      "null"
+     ],
+     "enum": [
+      "minimal",
+      "low",
+      "medium",
+      "high",
+      "xhigh",
+      null
+     ],
+     "description": "The reasoning effort of new Codex sessions in a terminal; null: Codex's own"
+    },
+    "codex_permissions": {
+     "type": [
+      "string",
+      "null"
+     ],
+     "enum": [
+      "read-only",
+      "workspace-write",
+      "auto",
+      null
+     ],
+     "description": "What new Codex sessions in a terminal may do: read-only, workspace-write, or auto (codex --approve-for-me); null: Codex's own. Never danger-full-access"
+    },
     "open_in": {
      "type": "string",
      "enum": [
@@ -2275,6 +2324,41 @@
       null
      ],
      "description": "The permission mode of new sessions (claude --permission-mode); null: Claude Code's own. A resumed session keeps its own"
+    },
+    "codex_model": {
+     "type": [
+      "string",
+      "null"
+     ],
+     "description": "The model of new Codex sessions in a terminal (codex -m); null: Codex's own"
+    },
+    "codex_effort": {
+     "type": [
+      "string",
+      "null"
+     ],
+     "enum": [
+      "minimal",
+      "low",
+      "medium",
+      "high",
+      "xhigh",
+      null
+     ],
+     "description": "The reasoning effort of new Codex sessions in a terminal; null: Codex's own"
+    },
+    "codex_permissions": {
+     "type": [
+      "string",
+      "null"
+     ],
+     "enum": [
+      "read-only",
+      "workspace-write",
+      "auto",
+      null
+     ],
+     "description": "What new Codex sessions in a terminal may do: read-only, workspace-write, or auto (codex --approve-for-me); null: Codex's own. Never danger-full-access"
     },
     "open_in": {
      "type": "string",
