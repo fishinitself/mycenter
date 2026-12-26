@@ -6,9 +6,9 @@
   const clock = sec => new Date(sec * 1000).toLocaleTimeString(LANG, {hourCycle: "h23", hour: "2-digit", minute: "2-digit", second: "2-digit"});
   const duration = s => [Math.floor(s / 3600), Math.floor(s / 60) % 60, Math.floor(s % 60)].map(pad).join(":");
   const label = span => clock(span.start) + (span.end ? " – " + clock(span.end) : "") + " · " + t("tl_" + span.kind);
-  let curves, dayStart, dayEnd, minutes = 5, extra = false, expanded = true;
+  let person, personal, curves, dayStart, dayEnd, minutes = 5, extra = false, expanded = true;
   let revision = 0, date, grouping, plot, detail, rows;
-  dialog.addEventListener("close", () => { revision++; rows = curves = null; });
+  dialog.addEventListener("close", () => { if (!dialog.open) { revision++; rows = curves = person = null; } });
 
   function move(step) {
     const d = new Date(date.value + "T00:00");
@@ -21,7 +21,7 @@
     if (!date.value) date.value = iso(new Date());
     const d = new Date(date.value + "T00:00"), start = +d / 1000;
     d.setDate(d.getDate() + 1);
-    rows = null;
+    rows = person = null; personal.disabled = true;
     detail.replaceChildren();
     plot.textContent = t("loading");
     try {
@@ -30,6 +30,10 @@
       rows = data.rows;
       curves = data.load;
       dayStart = start; dayEnd = +d / 1000;
+      if (data.focus && rows) {
+        person = humanTime(data.focus, rows, dayStart, dayEnd, load, clock, duration);
+        personal.disabled = false;
+      }
       render();
     } catch (_) { if (rev === revision) plot.textContent = t("findFailed"); }
   }
@@ -112,9 +116,13 @@
 
   function render() {
     detail.replaceChildren();
-    if (!rows?.length) { plot.textContent = t(rows ? "tlEmpty" : "findFailed"); return; }
+    if (!rows?.length && !person?.spans.length) { plot.textContent = t(rows ? "tlEmpty" : "findFailed"); return; }
     const byTask = grouping.value === "task", groups = new Map();
     let min = Infinity, max = -Infinity, total = 0;
+    for (const span of person?.spans || []) {
+      min = Math.min(min, span.start);
+      max = Math.max(max, span.end);
+    }
     for (const row of rows) {
       const live = LAST?.live?.find(x => x.entry.id === row.sid && (x.agent || "claude") === row.agent);
       const name = sesName(live || row);
@@ -135,6 +143,7 @@
     const ticks = el("div", {class: "tl-ticks"});
     for (let i = 0; i <= 4; i++) ticks.append(el("span", {text: clock(from + (until - from) * i / 4).slice(0, 5)}));
     plot.replaceChildren(el("div", {class: "tl-row tl-axis"}, el("strong", {text: t("tlTotal") + " " + duration(total)}), ticks));
+    if (person) plot.append(person.lane(pct, from));
     if (curves) plot.append(loadChart(from, until, max));
     for (const [key, lanes] of groups) {
       if (key) plot.append(el("h3", {text: key}));
@@ -187,6 +196,7 @@
     date = el("input", {type: "date", value: iso(new Date()), "aria-label": t("tlDate"), onchange: load});
     grouping = el("select", {"aria-label": t("tlGroup"), onchange: render},
       el("option", {text: t("tlSession"), value: "session"}), el("option", {text: t("tlTask"), value: "task"}));
+    personal = el("button", {text: t("hfTitle"), onclick: () => person?.open()});
     plot = el("div", {class: "tl-plot"});
     detail = el("div", {class: "tl-detail"});
     dialog.replaceChildren(el("div", {class: "find-head"}, el("h2", {id: "tlTitle", text: t("tlTitle")}),
@@ -194,7 +204,7 @@
       el("div", {class: "tl-controls"},
         el("button", {text: "‹", "aria-label": t("tlPrev"), onclick: () => move(-1)}), date,
         el("button", {text: "›", "aria-label": t("tlNext"), onclick: () => move(1)}),
-        el("button", {text: t("tlToday"), onclick: () => { date.value = iso(new Date()); load(); }}), grouping),
+        el("button", {text: t("tlToday"), onclick: () => { date.value = iso(new Date()); load(); }}), personal, grouping),
       el("div", {class: "tl-legend"}, kinds.map(k => el("span", {}, el("i", {class: "tl-" + k}), t("tl_" + k)))),
       plot, detail);
     dialog.showModal();

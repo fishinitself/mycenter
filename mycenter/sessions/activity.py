@@ -2,9 +2,10 @@
 import bisect
 import hashlib
 import json
+import time
 from collections import defaultdict
 
-from . import core, codexlog, history, marks
+from . import core, codexlog, history, human, marks
 
 
 def answer(text, instructed):
@@ -102,16 +103,25 @@ class Store(history.LogStore):
             CREATE INDEX IF NOT EXISTS by_session ON logs(sid);
         """)
 
+        human.prepare(self.db)
+
+    def sync(self, claude, codex):
+        with self.db:
+            human.prune(self.db, time.time())
+        super().sync(claude, codex)
+
     def missing(self, paths):
         # A transcript may be archived, pruned by the agent or temporarily unavailable.
         pass
 
     def remove(self, path):
+        self.db.execute("DELETE FROM prompts WHERE path=?", (path,))
         self.db.execute("DELETE FROM events WHERE path=?", (path,))
         self.db.execute("DELETE FROM readers WHERE path=?", (path,))
         super().remove(path)
 
     def consume(self, path, agent, sid, records, append):
+        prefs = human.settings(self.db)
         row = self.db.execute("SELECT state FROM readers WHERE path=?", (path,)).fetchone()
         state = json.loads(row[0]) if row and append else {}
         parse = claude if agent == "claude" else codex
@@ -119,6 +129,10 @@ class Store(history.LogStore):
             if isinstance(rec, dict) and (rec.get("isSidechain") or rec.get("isCompactSummary") or rec.get("isMeta")):
                 continue
             try:
+                if prefs["days"] and human.prompt(agent, rec):
+                    stamp = codexlog._ts(rec)
+                    if stamp is not None and stamp >= prefs["cutoff"]:
+                        self.db.execute("INSERT OR IGNORE INTO prompts VALUES(?,?)", (path, stamp))
                 changes = list(parse(rec, state))
                 if not changes:
                     continue

@@ -1997,6 +1997,26 @@ cannot affect the result. Include the preceding day's tail in the window across 
 it out of the selected day's totals. Two sessions working for 30 seconds each contribute 1 to
 the one-minute average, regardless of how their work overlaps.
 
+ACT-7. **Human focus** (#548). Each visible user prompt in an enabled Claude or Codex session is
+a point of evidence. Ignore injected context, tool results, interruptions, repair instructions and
+automatic starts. An estimate starts at the prompt and ends at the earliest of another interaction,
+the idle limit (1 minute by default, optionally 3 or 5) or now. Apply the limit across midnight.
+Use the explicit task link at that time, splitting at link changes. Zero or multiple possible tasks
+leave the interval unassigned. Human time never overlaps itself and never changes agent time.
+
+ACT-8. **Corrections**. Display the source and time of an observation separately from its estimate.
+Manual ranges can assign a task, leave it empty or exclude time. They replace only the chosen range,
+including any existing corrections within it. Returning a range to Automatic removes its override.
+Use local times in the selected calendar day. Corrections persist without changing source events.
+
+ACT-9. **Local evidence**. Terminal switches and calendar exclusions are off by default. When enabled,
+observe only a change to a unique session in the existing foreground terminal feed while the board
+is open. Leaving that terminal ends the estimate. A stationary tab never renews it. The optional
+calendar filter removes elapsed busy times from estimates only. Store timestamps, session references
+and corrections locally. Keep 30 days by default, with 7, 90 and 365 days also available. Turning
+tracking off erases focus data. An explicit erase also prevents reimport from older logs. The
+agent journal, search and original transcripts have independent lifetimes.
+
 ## Panes
 
 PANE-1. Your turn, Radar and Sessions start visible, Recaps and Archive hidden.

@@ -2233,6 +2233,37 @@ try {
     f.remove(); return ok.join();
   })()`, "register an extra panel");
   if (extension !== Array(10).fill(true).join()) errors.push("panel registration (PANE-14): " + extension);
+  // ACT-7..ACT-9. A day without agent history still accepts a manual range.
+  const focusDay = await ev(`(async () => {
+    const dlg = $("dTimeline"), checks = [];
+    const wait = async fn => {
+      for (let n = 0; n < 100; n++) { if (fn()) return; await new Promise(r => setTimeout(r, 30)); }
+      throw new Error("focus UI timed out: " + dlg.innerText.slice(0, 240) + " " + (document.querySelector(".hf [role=alert]")?.textContent || ""));
+    };
+    try {
+      $("rcTimeline").click();
+      const open = dlg.querySelector(".tl-controls button:last-of-type");
+      await wait(() => !open.disabled);
+      dlg.querySelector(".tl-controls button").click();
+      await wait(() => !open.disabled);
+      open.click();
+      const edit = document.querySelector("dialog.hf"), times = edit.querySelectorAll("input[type=time]");
+      times[0].value = "10:00"; times[1].value = "10:15";
+      edit.querySelector("input[type=text]").value = "ABC-1";
+      edit.querySelector(".primary").click();
+      await wait(() => dlg.querySelector(".hf-manual"));
+      checks.push(dlg.querySelector(".hf-row").textContent.includes("00:15:00"));
+      dlg.querySelector(".hf-manual").click();
+      const form = document.querySelector("dialog.hf[open]"), mode = form.querySelector("select");
+      checks.push(form.querySelector("input[type=text]").value === "ABC-1");
+      mode.value = "auto"; mode.dispatchEvent(new Event("change"));
+      form.querySelector(".primary").click();
+      await wait(() => !form.open && !open.disabled);
+      checks.push(!dlg.querySelector(".hf-manual"));
+      return checks.join();
+    } finally { document.querySelector("dialog.hf[open]")?.close(); dlg.close(); }
+  })()`, "human focus");
+  if (focusDay !== "true,true,true") errors.push("human focus (ACT-7): " + focusDay);
   await sleep(500);
   sock.close();
   console.log(`views, ${tabs.length} settings tabs, themes, the task picker: ${errors.length ? errors.length + " errors" : "no errors"}`);

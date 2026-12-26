@@ -8,7 +8,7 @@ from ..sessions import activity as activity_log
 from ..sessions import actions, places, workspace
 from ..settings import config
 from ..sources import lists, prs
-from . import base, power, sessionops
+from . import base, human, power, sessionops
 
 
 def sync_activity():
@@ -17,6 +17,7 @@ def sync_activity():
     with closing(activity_log.Store(os.path.join(config.DATA, "activity.db"))) as store:
         actions.flush_links(store)
         store.sync(claude, codex)
+        human.refresh(store.db)
 
 
 def activity_worker():
@@ -96,6 +97,7 @@ def applier():
             actions.sync_tab_colors(live)
             watch_pr_links(live)
             watch_done(live)
+            human.observe(live, time.time() - _last_view["t"] < 40)
         except Exception:
             traceback.print_exc()
         time.sleep(3)

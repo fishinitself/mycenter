@@ -7,7 +7,7 @@ from ..rules import load
 from ..rules.attention import epoch
 from ..sessions import actions, activity
 from ..settings import config
-from . import base, recaps
+from . import base, human, recaps
 
 
 def request(body):
@@ -16,6 +16,7 @@ def request(body):
         return {"failed": True}
     enabled = {name for name, provider in agents.AGENTS.items() if provider.on()}
     with closing(activity.Store(os.path.join(config.DATA, "activity.db"))) as store:
+        focus = human.day(store.db, start, end, enabled)
         intervals = [span for span in store.intervals(start - max(load.WINDOWS) * 60, end)
                      if span["agent"] in enabled]
     # The first window can reach into yesterday. Only today's part belongs on the tracks.
@@ -25,7 +26,7 @@ def request(body):
     with base.INDEX.lock:
         entries = base.INDEX.entries.copy()
     titles = actions.load_state().get("titles", {})
-    return {"rows": rows(today, titles, entries, recaps.steps()), "load": curves}
+    return {"rows": rows(today, titles, entries, recaps.steps()), "load": curves, "focus": focus}
 
 
 def rows(intervals, titles, entries, steps):

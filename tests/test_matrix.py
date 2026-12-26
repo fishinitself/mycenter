@@ -25,7 +25,7 @@ NOT_SESSION = {
 
 # Routes on a session that keep to the board's own state (a note, a snooze, a link): their handler never reaches an
 # agent, which the test reads in its code.
-BOARD = {"/api/note", "/api/snooze", "/api/link", "/api/later", "/api/hide_ref", "/api/dismiss", "/api/pending/clear"}
+BOARD = {"/api/human", "/api/note", "/api/snooze", "/api/link", "/api/later", "/api/hide_ref", "/api/dismiss", "/api/pending/clear"}
 
 # Routes on a session that are one of the rows below: its cells check them.
 VIA = {
@@ -95,7 +95,7 @@ def handler(route):
     with open(os.path.join(ROOT, "server.py"), encoding="utf-8") as f:
         src = f.read()
     m = re.search(r'p == "' + re.escape(route) + r'":(.*?)(?=\n\s+if p ==|\n\s+if p in |\Z)', src, re.S)
-    call = m and re.search(r"\b(base|sessionops|asks|views|power)\.(\w+)\(", m.group(1))
+    call = m and re.search(r"\b(base|sessionops|asks|views|power|human)\.(\w+)\(", m.group(1))
     return (call.group(1), call.group(2)) if call else None
 
 

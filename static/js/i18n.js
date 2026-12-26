@@ -1,6 +1,11 @@
 // ---- i18n: ru / en, choice remembered in this browser ----
 const I18N = {
   ru: {
+    hfTitle: "Моё время", hf_prompt: "Сообщение", hf_front: "Переход в терминал", hf_manual: "Вручную", hf_exclude: "Исключить",
+    hf_auto: "Автооценка", hfRange: "Правка изменит только выбранное время. Для конца дня укажите 00:00.", hfSignal: "{0} в {1}. Правка изменит только выбранное время.", hfFrom: "Начало", hfTo: "Конец",
+    hfMode: "Режим", hfTask: "Ключ задачи", hfError: "Проверьте ключ и время. Интервал должен быть в прошлом и в пределах срока хранения.", hfInfo: "Штриховка показывает оценку до {0} мин после действия. Сплошной цвет показывает ручную запись. Выберите строку или задайте интервал ниже.", hfSettings: "Сигналы и хранение на устройстве",
+    hfIdle: "Максимум после действия", hfKeep: "Срок хранения", hfDays: "{0} дн.", hfOff: "Выключить и удалить", hfFront: "Учитывать переходы в активный терминал на доске",
+    hfCalendar: "Исключать занятые интервалы календаря из оценки", hfErase: "Удалить историю фокуса", hfConfirm: "Данные фокуса и ручные записи за удаляемый период восстановить не получится. Продолжить?",
     tlAverage: "Среднее за", tlMinutes: "{0} мин", tlLoad: "Нагрузка", tlOther: "Другие ожидания",
     tlTitle: "Хронология", tlDate: "Дата", tlGroup: "Группировка", tlSession: "По сессиям", tlTask: "По задачам", tlUnknown: "Без привязки", tlPrev: "Предыдущий день", tlNext: "Следующий день", tlToday: "Сегодня", tlTotal: "Работа агентов", tlInterval: "Интервал", tlEmpty: "За этот день нет записей", tl_work: "Работа", tl_human: "Ждёт меня", tl_tool: "Инструмент", tl_external: "Внешнее ожидание", tl_gap: "Неполные данные",
     handOverNew: "Передать в новую сессию", handOverTitle: "Передать работу «{0}» новой сессии",
@@ -154,6 +159,11 @@ const I18N = {
     askResumed: "Продолжаю сессию с вопросом про PR", inProgress: "В работе (есть сессия)",
   },
   en: {
+    hfTitle: "My time", hf_prompt: "Message", hf_front: "Terminal switch", hf_manual: "Manual", hf_exclude: "Exclude",
+    hf_auto: "Automatic", hfRange: "Only the chosen range changes. Use 00:00 for the end of the day.", hfSignal: "{0} at {1}. Only the chosen range changes.", hfFrom: "Start", hfTo: "End",
+    hfMode: "Mode", hfTask: "Task key", hfError: "Check the key and times. Choose a past interval within the retention period.", hfInfo: "Stripes show estimates of up to {0} min after an action. Solid bars show manual entries. Select a row or enter a range below.", hfSettings: "Signals and local storage",
+    hfIdle: "Limit after an action", hfKeep: "Keep data for", hfDays: "{0} days", hfOff: "Turn off and erase", hfFront: "Include switches to the active terminal on the board",
+    hfCalendar: "Exclude busy calendar time from estimates", hfErase: "Erase focus history", hfConfirm: "Focus data and manual entries in the deleted period cannot be recovered. Continue?",
     tlAverage: "Average over", tlMinutes: "{0} min", tlLoad: "Agent load", tlOther: "Other waits",
     tlTitle: "Timeline", tlDate: "Date", tlGroup: "Group by", tlSession: "By session", tlTask: "By task", tlUnknown: "Unassigned", tlPrev: "Previous day", tlNext: "Next day", tlToday: "Today", tlTotal: "Agent time", tlInterval: "Interval", tlEmpty: "No activity recorded for this day", tl_work: "Working", tl_human: "Waiting for me", tl_tool: "Tool", tl_external: "External wait", tl_gap: "Incomplete",
     handOverNew: "Hand over to a new session", handOverTitle: "Hand the work of “{0}” to a new session",
@@ -307,6 +317,11 @@ const I18N = {
     askResumed: "Resuming the session with the PR question", inProgress: "In progress (has a session)",
   },
   id: {
+    hfTitle: "Waktu saya", hf_prompt: "Pesan", hf_front: "Beralih terminal", hf_manual: "Manual", hf_exclude: "Kecualikan",
+    hf_auto: "Otomatis", hfRange: "Hanya rentang terpilih yang berubah. Gunakan 00:00 untuk akhir hari.", hfSignal: "{0} pukul {1}. Hanya rentang terpilih yang berubah.", hfFrom: "Mulai", hfTo: "Selesai",
+    hfMode: "Mode", hfTask: "Kunci tugas", hfError: "Periksa kunci dan waktu. Pilih rentang yang sudah berlalu dalam masa penyimpanan.", hfInfo: "Garis menunjukkan perkiraan hingga {0} menit setelah tindakan. Warna penuh menunjukkan entri manual. Pilih baris atau masukkan rentang.", hfSettings: "Sinyal dan penyimpanan lokal",
+    hfIdle: "Batas setelah tindakan", hfKeep: "Masa penyimpanan", hfDays: "{0} hari", hfOff: "Matikan dan hapus", hfFront: "Sertakan perpindahan ke terminal aktif di papan",
+    hfCalendar: "Kecualikan waktu sibuk kalender dari perkiraan", hfErase: "Hapus riwayat fokus", hfConfirm: "Data fokus dan entri manual yang dihapus tidak dapat dipulihkan. Lanjutkan?",
     tlAverage: "Rata-rata", tlMinutes: "{0} mnt", tlLoad: "Beban agen", tlOther: "Waktu tunggu lain",
     tlTitle: "Linimasa", tlDate: "Tanggal", tlGroup: "Kelompokkan", tlSession: "Per sesi", tlTask: "Per tugas", tlUnknown: "Tanpa tugas", tlPrev: "Hari sebelumnya", tlNext: "Hari berikutnya", tlToday: "Hari ini", tlTotal: "Waktu agen", tlInterval: "Interval", tlEmpty: "Tidak ada aktivitas pada hari ini", tl_work: "Bekerja", tl_human: "Menunggu saya", tl_tool: "Alat", tl_external: "Menunggu pihak luar", tl_gap: "Data tidak lengkap",
      handOverNew: "Serahkan ke sesi baru", handOverTitle: "Serahkan pekerjaan “{0}” ke sesi baru",
@@ -433,6 +448,11 @@ const I18N = {
     inProgress: "Sedang dikerjakan (ada sesinya)",
   },
   el: {
+    hfTitle: "Ο χρόνος μου", hf_prompt: "Μήνυμα", hf_front: "Αλλαγή τερματικού", hf_manual: "Χειροκίνητα", hf_exclude: "Εξαίρεση",
+    hf_auto: "Αυτόματα", hfRange: "Αλλάζει μόνο το επιλεγμένο διάστημα. Βάλτε 00:00 για το τέλος της ημέρας.", hfSignal: "{0} στις {1}. Αλλάζει μόνο το επιλεγμένο διάστημα.", hfFrom: "Έναρξη", hfTo: "Λήξη",
+    hfMode: "Τρόπος", hfTask: "Κλειδί εργασίας", hfError: "Ελέγξτε το κλειδί και τις ώρες. Επιλέξτε παλαιότερο διάστημα εντός της περιόδου διατήρησης.", hfInfo: "Οι ρίγες δείχνουν εκτίμηση έως {0} λεπτά μετά την ενέργεια. Το συμπαγές χρώμα δείχνει χειροκίνητη καταχώριση. Επιλέξτε γραμμή ή ορίστε διάστημα.", hfSettings: "Ενδείξεις και τοπική αποθήκευση",
+    hfIdle: "Όριο μετά την ενέργεια", hfKeep: "Διατήρηση", hfDays: "{0} ημέρες", hfOff: "Απενεργοποίηση και διαγραφή", hfFront: "Χρήση αλλαγών ενεργού τερματικού στον πίνακα",
+    hfCalendar: "Εξαίρεση δεσμευμένου χρόνου ημερολογίου από τις εκτιμήσεις", hfErase: "Διαγραφή ιστορικού εστίασης", hfConfirm: "Τα διαγραμμένα δεδομένα εστίασης και οι χειροκίνητες καταχωρίσεις δεν ανακτώνται. Συνέχεια?",
     tlAverage: "Μέσος όρος", tlMinutes: "{0} λεπτά", tlLoad: "Φόρτος", tlOther: "Άλλες αναμονές",
     tlTitle: "Χρονολόγιο", tlDate: "Ημερομηνία", tlGroup: "Ομαδοποίηση", tlSession: "Ανά συνεδρία", tlTask: "Ανά εργασία", tlUnknown: "Χωρίς εργασία", tlPrev: "Προηγούμενη ημέρα", tlNext: "Επόμενη ημέρα", tlToday: "Σήμερα", tlTotal: "Χρόνος πρακτόρων", tlInterval: "Διάστημα", tlEmpty: "Δεν υπάρχει καταγεγραμμένη δραστηριότητα για αυτή την ημέρα", tl_work: "Εργασία", tl_human: "Περιμένει εμένα", tl_tool: "Εργαλείο", tl_external: "Εξωτερική αναμονή", tl_gap: "Ελλιπή δεδομένα",
     handOverNew: "Παράδοση σε νέα συνεδρία", handOverTitle: "Παράδοση της δουλειάς «{0}» σε νέα συνεδρία",

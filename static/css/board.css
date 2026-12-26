@@ -1915,3 +1915,31 @@ dialog button:disabled, dialog button:disabled:hover { opacity: .5; cursor: defa
   .tl-load-head { gap: 4px; }
   .tl-reading b { font-size: 13px; }
 }
+
+/* ACT-7..ACT-9. Patterned estimates, solid manual entries and muted excluded ranges. */
+.hf-track { --ink: #9964dc; }
+#dTimeline .hf-track .hf-prompt, #dTimeline .hf-track .hf-front {
+  background: repeating-linear-gradient(120deg, var(--ink) 0 4px, color-mix(in srgb, var(--ink) 52%, var(--card)) 4px 7px);
+}
+.hf-exclude { --ink: var(--muted); opacity: .45; }
+dialog.hf { width: min(810px, 94vw); max-height: 88dvh; padding: 18px; border-radius: 14px; }
+.hf .find-head { padding: 0 0 12px; }
+.hf h2 { font-size: 18px; margin: 0; }
+.hf p { font-size: 13px; color: var(--muted); }
+.hf-list { overflow: auto; max-height: 30dvh; position: relative; }
+.hf-list button { display: grid; width: 100%; gap: 8px; grid-template-columns: 152px 1fr 2fr; text-align: left;
+  border: 0; border-bottom: 1px solid var(--line); padding: 9px; background: transparent; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+.hf-list button[aria-pressed=true], .hf-list button:hover { background: var(--chip); box-shadow: inset 3px 0 #9964dc; }
+.hf-list span:last-child { color: var(--muted); }
+.hf-editor { display: flex; flex-wrap: wrap; gap: 8px; align-items: flex-end; margin-top: 10px; }
+.hf-editor label { flex: 1 1 130px; margin: 0; }
+.hf-editor :is(input, select) { margin-top: 4px; height: 34px; min-width: 0; }
+.hf-editor button { min-height: 34px; }
+.hf [role=alert] { color: var(--me); margin: 10px 0; }
+.hf details { padding-top: 12px; border-top: 1px solid var(--line); }
+.hf summary { cursor: pointer; font-weight: 600; }
+.hf input[type=checkbox] { width: auto; margin: 3px 8px 3px 0; vertical-align: middle; }
+@media (max-width: 560px) {
+  .hf-list button { grid-template-columns: 1fr; gap: 2px; }
+  .hf-editor label { min-width: 0; }
+}
