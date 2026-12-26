@@ -186,7 +186,7 @@ function findExtra(q, tasks) {
       () => { $("dFind").close(); rsGo(o, $("openFind"), false); });
   }
   for (const rc of LAST?.recaps || []) {  // PANE-11, REC-3: headed by its task, as in Recaps; it opens its session
-    const s = (LAST?.live || []).find(x => x.entry.id === rc.sid), name = s?.name || rc.name || "";
+    const s = (LAST?.live || []).find(x => x.entry.id === rc.sid), name = s || rc.sid ? sesName(s || rc) : "";
     const title = rc.task?.trim() || name || t("session"), excerpt = [rc.done, rc.next].filter(Boolean).join("\n");
     const go = () => el("button", {text: t(s ? "goTo" : "resume"), title: name,
       onclick: () => { $("dFind").close(); if (s) goTo(s); else openSession({sid: rc.sid, live: false, name: rc.name}); }});

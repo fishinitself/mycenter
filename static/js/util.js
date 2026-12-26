@@ -85,6 +85,27 @@ function el(tag, props = {}, ...kids) {
   for (const k of kids.flat()) if (k) e.append(k);
   return e;
 }
+// M-0, S-22 (#539): one session, one model of who it is; every view (the Board, the map, Your turn, the Radar's menus,
+// Recaps, search, dialogs) shows it from here and computes nothing of its own.
+// The name pinned on the board (this browser, CARD-41; the agent's session is not renamed) is its name everywhere.
+function boardPin(sid) {
+  try { return localStorage.getItem("mc.boardPin." + sid) || ""; } catch (_) { return ""; }
+}
+// its name: the pin, else the agent's name (one that is a file or a picture, cleaned by the server: board_name), else
+// its title, else its id. x: a live session, a closed one ({sid, name}), or an entry
+function sesName(x) {
+  if (!x) return "";
+  const e = x.entry || x, id = e.id || x.sid || "", pin = id ? boardPin(id) : "";
+  const own = x.board_name ?? (x.name || e.title || e.ai_title || x.title || (e.first_prompt || "").slice(0, 60));
+  return pin || String(own).replace(/^MY CENTER:\s*/, "") || id.slice(0, 8);
+}
+// its task: the key it took (take_key), else the key its name begins with among its own tasks, else its own task
+// with a branch, else its first own task. Mentions never choose (CARD-41)
+function sesKey(s) {
+  const roots = [...(s.tree?.roots || []), ...(s.tree?.groups?.done || [])], tasks = roots.filter(n => n.kind === "task");
+  const lead = ((s.name || s.entry?.title || "").match(/^\s*([A-Z][A-Z0-9]*-\d+)\b/) || [])[1];
+  return s.linked?.[0] || (lead && tasks.find(n => n.ref === lead) ? lead : "") || (tasks.find(n => n.children?.some(c => c.kind === "branch")) || tasks[0])?.ref || "";
+}
 function toast(msg) {  // a message at the bottom: it rises in, stays 4 s and fades out (each theme draws its own)
   const t = $("toast"); t.textContent = msg; t.classList.remove("show"); void t.offsetWidth; t.classList.add("show");
   clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.remove("show"), 4000);

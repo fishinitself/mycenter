@@ -91,10 +91,10 @@ function nowBlock(s, lines, lastPara) {  // lastPara: only Claude's last paragra
 // whose session waits for me; Enter sends it the way "Ask Claude" goes
 function replyTo(s) {
   const e = s.entry || {};
-  askText(t("replyTo", s.name || e.title || e.ai_title || ""), "", text => api("/api/reply", {sid: e.id, text}).then(r => {
+  askText(t("replyTo", sesName(s)), "", text => api("/api/reply", {sid: e.id, text}).then(r => {
     if (r.result === "in_app") return askInApp(r);
-    if (r.result === "queued") askWatch(e.id, s.name || e.title || t("session"));
-    toast(r.result === "queued" ? t(s.lane === "busy" ? "askBusyFor" : "askQueuedFor", s.name || e.title || t("session")) : t("saved"));
+    if (r.result === "queued") askWatch(e.id, sesName(s) || t("session"));
+    toast(r.result === "queued" ? t(s.lane === "busy" ? "askBusyFor" : "askQueuedFor", sesName(s) || t("session")) : t("saved"));
   }));
 }
 function propsLine(s, name) {
@@ -117,7 +117,7 @@ function openProps(s) {
   PROPS = s; const e = s.entry || {};
   $("dProps").classList.toggle("noterm", !canDo(s, "model"));  // model, effort, compact: the agent's, on its host
   $("dProps").querySelector(".s-app .apptag").replaceChildren(icon("app"));
-  $("pTitle").textContent = s.name || e.title || "";
+  $("pTitle").textContent = sesName(s);
   $("pModel").replaceChildren(el("option", {value: "", text: t("keepNow", modelShort(e.model) || "?")}), ...(CFG.models || []).map(m => el("option", {value: m, text: m})));
   $("pEffort").replaceChildren(el("option", {value: "", text: t("keepNow", e.effort || t("byDefault"))}), ...(CFG.efforts || []).map(m => el("option", {value: m, text: m})));
   const info = [[t("infoModel"), e.model], ["effort", e.effort || t("byDefault")], [t("infoCtx"), e.ctx ? t("ofN", e.ctx.toLocaleString(LANG), ctxWindow(e.model).toLocaleString(LANG)) : "—"],
@@ -335,7 +335,7 @@ function goTo(s) {  // s: a live session, or a session item of a PR, issue or ma
 // a session offered for an object (W-1): go to it when it is live, else resume it; false when the resume failed
 function openSession(s) {
   if (s.live) return goTo(s).then(() => true);  // goTo resolves to false when the tab was found: that is no failure
-  return opApi("/api/resume", {sid: s.sid}, {kind: "open", sid: s.sid, title: s.name || s.title})
+  return opApi("/api/resume", {sid: s.sid}, {kind: "open", sid: s.sid, title: sesName(s)})
     .then(() => { toast(openingMsg()); return true; }).catch(x => { toast(x.message); return false; });
 }
 function openLabels() { for (const id of ["nGo", "jGo"]) { $(id).dataset.i18n = inApp() ? "openApp" : CFG.open_in === "terminal" ? "openTerminal" : CFG.open_in === "tmux" ? "openTmux" : "openIterm"; $(id).textContent = t($(id).dataset.i18n); } }
@@ -372,10 +372,6 @@ function recapBlock(s, rc, taskOnly) {
   return el("div", {class: "recap" + (stale ? " stale" : ""), title: stale ? t("rcpStale", age) : ""},
     line("rcTask", rc.task, age), taskOnly ? null : line("rcDone", rc.done), taskOnly ? null : line("rcNext", rc.next));
 }
-// CARD-41: a local label survives a new goal without renaming the agent's session.
-function boardPin(sid) {
-  try { return localStorage.getItem("mc.boardPin." + sid) || ""; } catch (_) { return ""; }
-}
 function setBoardPin(sid, value) {
   const k = "mc.boardPin." + sid;
   try {
@@ -390,8 +386,7 @@ function boardIdentity(s, name, agent) {
   // Only owned objects, including finished work. Mentions and recap text cannot choose a task.
   const roots = [...(s.tree?.roots || []), ...(s.tree?.groups?.done || [])];
   const tasks = roots.filter(n => n.kind === "task");
-  const task = tasks.find(n => n.children?.some(c => c.kind === "branch")) || tasks[0];
-  const key = s.linked?.[0] || task?.ref;
+  const key = sesKey(s) || undefined, task = tasks.find(n => n.ref === key);  // S-22: the session's one task
   const branch = roots.find(n => n.kind === "branch") || task?.children?.find(n => n.kind === "branch");
   const pr = branch?.children?.find(n => n.kind === "pr") || roots.find(n => n.kind === "pr");
   const parts = pr && /^https?:\/\//i.test(pr.ref) && prLabel(pr.ref).match(/^([^/]+)([#!]\d+)$/);
@@ -443,10 +438,10 @@ function liveCard(s) {
   const color = colorOf(e), agent = AGENT_NAMES[s.agent] || "Claude";  // AG-5: whose words
   const t0 = s.lane === "busy" ? s.status_since : Math.max(s.status_since, tsSec(e.last_text_ts));
   const away = e.away && tsSec(e.away_ts) >= tsSec(e.last_text_ts) - 600 ? e.away : null;
-  const name = s.name || e.title || e.ai_title || t("noName");
+  const name = sesName(s) || t("noName");  // S-22: its one name
   const isFront = s.tty && s.tty === FRONT.tty;  // the tab that is current in iTerm2
   if (!open) return boardRow(  // CARD-39: a folded session is a Board row; open, its card
-    s, (s.board_name ?? name) || t("noName"), agent, color, isFront, t0);
+    s, name, agent, color, isFront, t0);
   const top = el("div", {class: "top"}, togMark(e.id, true),
     s.lane === "me" ? el("span", {class: "dot"}) : null,
     nameEl(name.replace(/^MY CENTER:\s*/, ""), e.ai_title && e.ai_title !== name ? e.ai_title : name),
@@ -507,7 +502,7 @@ function cardClick(go) {  // selecting text is not a click; a link, a button and
 const archAgentTag = e => e.agent && e.agent !== "claude" ? el("span", {class: "agenttag", text: AGENT_NAMES[e.agent] || e.agent}) : null;
 function archCard(e) {
   const color = colorOf(e), open = OPEN.has("a:" + e.id);
-  const name = e.title || e.ai_title || (e.first_prompt || "").slice(0, 60) || e.id.slice(0, 8);
+  const name = sesName(e);  // S-22
   const resume = () => openSession({sid: e.id, title: e.title || e.ai_title, live: false});
   if (!open) {
     return el("div", {class: "card size-XS", style: "border-left-color:" + color, title: e.away || e.last_text || "", "data-go": 1, onclick: cardClick(resume)},
