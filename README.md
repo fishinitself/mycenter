@@ -6,7 +6,7 @@ I run several coding agents in parallel, and the rest of the day keeps interrupt
 request to review, a message in Slack, an agent waiting for my answer. I kept losing track of things. MY CENTER keeps
 track for me: who is waiting for me, what each session has done, and what came in while I was busy.
 
-![Sessions of Claude Code and Codex at work; one waits for an answer; Leo's question in Jira comes in on the Radar, and one click hands it to the session that works on that issue](docs/images/tour.gif)
+![Sessions of Claude Code and Codex at work; one waits for an answer; Leo's question in Jira comes in on the Radar, and one click hands it to the session that works on that issue; then the map: the sessions by state, that session in focus, and its task with the sessions that share it](docs/images/tour.gif)
 
 **Which session needs me?** Every live session is a row of the Board: working, done, or waiting for you; open it for its card and a three-line recap:
 the task, what it has done, what comes next. *Your turn* lists the sessions waiting for you, with their questions and

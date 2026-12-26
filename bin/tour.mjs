@@ -164,7 +164,30 @@ try {
   await sleep(500);  // the card is laid out anew once its session works
   await reach(CARD405, 900);
   await sleep(300); await reach(CARD405, 200);
-  await sleep(1500);
+  await sleep(1200);
+  // 7. the map: the sessions as a tree; PAY-405 in focus, then its task with the sessions that share it (DEMO-14)
+  const LEAF405 = `[...document.querySelectorAll(".map-stage > .mn")].find(n => /^s:/.test(n.dataset.k) && /^PAY-405/.test((n.querySelector(".mn-name") || {}).textContent || ""))`;
+  const TASK405 = `document.querySelector('.map-stage > .mn[data-k="o:PAY-405"]')`;
+  await caption("The map: every session, by whose turn it is.");
+  await reach(`document.getElementById("vMap")`, 900);
+  await click();
+  await cmd("Input.dispatchKeyEvent", {type: "keyDown", key: "\\", code: "Backslash", text: "\\", windowsVirtualKeyCode: 220});  // PANE-1: Sessions alone, the map wide
+  await cmd("Input.dispatchKeyEvent", {type: "keyUp", key: "\\", code: "Backslash", windowsVirtualKeyCode: 220});
+  for (let i = 0; i < 20 && !await ev(LEAF405 + " ? 1 : 0"); i++) await sleep(150);
+  await sleep(2200);
+  await reach(LEAF405, 900);
+  await click();
+  for (let i = 0; i < 20 && !await ev(TASK405 + " ? 1 : 0"); i++) await sleep(150);
+  await caption("A session in focus: its tasks and pull requests.");
+  await sleep(2400);
+  if (await ev(TASK405 + " ? 1 : 0")) {
+    await reach(TASK405, 900);
+    await click();
+    await caption("Its task: the other sessions that share it.");
+    await sleep(2800);
+  }
+  await caption("");
+  await sleep(800);
   rec = false;
   await recorder;
 
