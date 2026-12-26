@@ -301,8 +301,16 @@ function mapInner(m, center, sess) {
 // live session a leaf in the cards' order (CARD-18); the focus's objects in a column right of the leaves, level with
 // the session in focus (an object in focus: level with its sessions). No overlaps, no chance: the same sessions and
 // focus give the same tree; a session's new state moves its leaf to its branch
+// #522: a column of children around their parent, as on a circle: the middle ones further right, the outer ones nearer;
+// i of n, the most it moves; none for one or two children
+function mapArc(i, n, amp) {
+  if (n < 3) return 0;
+  const c = (i - (n - 1) / 2) / ((n - 1) / 2);
+  return Math.round(amp * (1 - c * c));
+}
 function mapTree(sessions, m, center, box, more, narrow) {
   box = box || mapBox; more = more || {};
+  const MAP_ARC = 24;  // #522: how far the middle of a column stands out
   // the leaves stand right of the widest branch (#522: a branch is as wide as its words)
   const GX = 170, SX = GX + Math.max(150, ...MAP_LANES.map(l => box("g:" + l).w)) + 40, out = {}, mids = [];
   const order = MAP_LANES.flatMap(l => sessions.filter(s => mapLane(s) === l)).map(s => "s:" + s.entry.id);
@@ -318,9 +326,9 @@ function mapTree(sessions, m, center, box, more, narrow) {
     const total = blocks.reduce((t, b) => t + b.h + 14, 0) - 14;
     let y = Math.max(0, Math.round(mid - total / 2));
     for (const b of blocks) {
-      out[b.g.k] = {x: gx, y: Math.round(y + b.h / 2 - box(b.g.k).h / 2)};
+      out[b.g.k] = {x: gx + mapArc(blocks.indexOf(b), blocks.length, MAP_ARC), y: Math.round(y + b.h / 2 - box(b.g.k).h / 2)};
       let iy = y + (b.h - Math.max(0, b.ih)) / 2;
-      for (const k of b.g.items) { out[k] = {x: ix, y: Math.round(iy)}; iy += box(k).h + 8; }
+      b.g.items.forEach((k, j) => { out[k] = {x: ix + mapArc(j, b.g.items.length, MAP_ARC), y: Math.round(iy)}; iy += box(k).h + 8; });
       y += b.h + 14;
     }
   };
@@ -342,6 +350,10 @@ function mapTree(sessions, m, center, box, more, narrow) {
       }
     }
     if (more[lane]) { out["f:" + lane] = {x: SX, y}; y += box("f:" + lane).h + 6; }  // CARD-31: "+N folded"
+    if (!narrow) {  // #522: a branch's leaves on an arc around it
+      const col = ss.map(s => "s:" + s.entry.id).concat(more[lane] ? ["f:" + lane] : []);
+      col.forEach((k, i) => { out[k].x += mapArc(i, col.length, MAP_ARC); });
+    }
     y = Math.max(y, top + box("g:" + lane).h + 6);  // a branch taller than its leaves (its longest wait) keeps its room
     const mid = (top + y - 6) / 2;
     out["g:" + lane] = {x: GX, y: Math.round(mid - box("g:" + lane).h / 2)};
@@ -349,10 +361,10 @@ function mapTree(sessions, m, center, box, more, narrow) {
   }
   out["r:"] = {x: 0, y: Math.round((mids.length ? (mids[0] + mids[mids.length - 1]) / 2 : 0) - box("r:").h / 2)};
   const leaves = sessions.map(s => "s:" + s.entry.id), mid = k => out[k].y + box(k).h / 2;
-  const ox = SX + Math.max(0, ...leaves.map(k => box(k).w)) + 110;
+  const ox = SX + Math.max(0, ...leaves.map(k => box(k).w)) + 110 + (narrow ? 0 : MAP_ARC);
   if (narrow && isS && (groups ? groups.length : sItems.length)) return out;
   if (isS && out[center]) {
-    if (groups) place(ox, ox + gw + 70, mid(center));
+    if (groups) place(ox, ox + gw + 70 + MAP_ARC, mid(center));
     else {
       const hgt = sItems.reduce((t, k) => t + box(k).h + 8, 0) - 8;
       let oy = Math.max(0, Math.round(mid(center) - hgt / 2));
@@ -363,7 +375,7 @@ function mapTree(sessions, m, center, box, more, narrow) {
     const o = m.objs.find(x => "o:" + x.ref === center), ys = (o ? o.links : []).map(l => "s:" + l.sid).filter(k => out[k]).map(mid);
     const at = ys.length ? ys.reduce((a, b) => a + b, 0) / ys.length : 0;
     out[center] = {x: ox, y: Math.max(0, Math.round(at - box(center).h / 2))};
-    if (groups && groups.length) { const px = ox + box(center).w + 90; place(px, px + gw + 70, mid(center)); }
+    if (groups && groups.length) { const px = ox + box(center).w + 90; place(px, px + gw + 70 + MAP_ARC, mid(center)); }
   }
   return out;
 }
@@ -501,7 +513,9 @@ function mapDraw(P) {
     if (!p) continue;
     n.el.style.left = p.x + "px"; n.el.style.top = p.y + "px"; n.el.style.width = mapBox(k).w + "px"; n.el.style.height = mapBox(k).h + "px";
   }
-  for (const p of MAPV.tree) if (P[p.a] && P[p.b]) p.el.setAttribute("d", mapEdge(P[p.a], mapBox(p.a), P[p.b], mapBox(p.b)));
+  // #522: a branch's lines leave it from points spread along its side, in their leaves' order, not from one point
+  const tports = mapPorts(MAPV.tree, P);
+  MAPV.tree.forEach((p, i) => { if (P[p.a] && P[p.b]) p.el.setAttribute("d", mapEdge(P[p.a], mapBox(p.a), P[p.b], mapBox(p.b), tports[i].da, tports[i].db)); });
   const ports = mapPorts(MAPV.paths, P);
   // a two-line object's line to the focus meets the line of its key (the first); a line from another leaf, its middle
   const keyDy = (k, other) => k.startsWith("o:") && other === MAPV.center && mapBox(k).h > 30 ? -9 : 0;

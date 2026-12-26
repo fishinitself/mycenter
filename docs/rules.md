@@ -1547,7 +1547,9 @@ CARD-28. **The tree** (#500). The map is a mind map of the live sessions: on the
          first of its objects, ← goes back (CARD-26), o opens the focus (its session, or the object's link). Each object is as wide as its text needs ("[KEY]
          its title" in one line, the title going on to a second line past 400 px, the two lines balanced so the box is
          a rectangle; measured as the browser lays the text out, #392). A closed session is history and is not drawn:
-         the chip of a task it worked on points to it (↗), and the chip's menu goes there. No two boxes overlap, a box holds its
+         the chip of a task it worked on points to it (↗), and the chip's menu goes there. As in a mind map, a column of children stands on an arc around its parent (the middle ones further right,
+         the outer ones nearer; none for one or two), and a node's lines leave it from points spread along its side, in
+         their ends' order, not from one point (#522). No two boxes overlap, a box holds its
          text in every theme and language (a branch as wide as its words, #522), and the
          same sessions and focus give the same tree. The user puts a node in focus by a click on its leaf, the ◎ of an
          object or the "focus" item of its menu; no trail and no strip of sessions stand above the map (#383). With
