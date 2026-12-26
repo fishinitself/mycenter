@@ -2224,7 +2224,8 @@ DEMO-13. The demo's world has Codex in it (CX-1): threads of Codex's desktop app
 DEMO-14. The README's GIF tells one story on the demo board and is recorded by a script, never by hand
         (`node bin/tour.mjs`: the demo, headless Chrome, a drawn cursor, captions, ffmpeg): sessions of both agents at
         work, one waiting for the user, a question coming in on the Radar, handed over to the session that works on
-        its issue, which takes it. It is recorded again before each release, so it shows the board as it is.
+        its issue, which takes it; then the map (#537): the sessions by whose turn it is, that session in focus with its
+        tasks, and its task with the other sessions that share it. It is recorded again before each release, so it shows the board as it is.
         The guide's pictures are taken the same way (`node bin/shots.mjs`): the map, Your turn and the Radar, the Board's
         rows, Codex's rows among Claude's, all on the demo.
 
