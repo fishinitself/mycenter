@@ -453,6 +453,21 @@ const fail = msg => { console.error(msg); process.exit(1); };
   const css = fs.readFileSync(path.join(STATIC, "css", "board.css"), "utf8"), b = fs.readFileSync(path.join(STATIC, "js", "board.js"), "utf8");
   if (!/\.tr-q \{[^}]*-webkit-line-clamp: 2/.test(css) || !b.includes("row(s, askFirst(waitAsk(s)), false)")) fail("TURN-19 (#541): Your turn's question on two lines, asked first");
 }
+// M-0a (#542): one word for one state of a session, in every view of a language
+{
+  const lang = l => { const i = s.indexOf("  " + l + ": {"); return s.slice(i, s.indexOf("\n  }", i)); };
+  const val = (seg, k) => (seg.match(new RegExp("\\b" + k + ': "([^"]*)"')) || [])[1] || "";
+  const bad = [];
+  for (const l of ["ru", "en", "id", "el"]) { const g = lang(l), low = x => x.toLowerCase();
+    const busy = [val(g, "act_busy"), val(g, "mapGrp_busy")], idle = [val(g, "act_done"), val(g, "mapGrp_done"), val(g, "cntIdle").replace("{0} ", "")];
+    const me = [val(g, "mapGrp_me"), val(g, "cntMeHead"), val(g, "cntMe").replace("{0} ", "")];
+    const stem = x => low(x).slice(0, 4);
+    if (new Set(idle.map(stem)).size > 1) bad.push(l + " idle: " + idle.join("/"));
+    if (new Set(me.map(stem)).size > 1) bad.push(l + " waiting: " + me.join("/"));
+    if (/cntDone/.test(g)) bad.push(l + ": a session 'done'"); }
+  if (bad.length) fail("M-0a (#542): one word for one state: " + bad.join("; "));
+  if (/t\("cntDone"/.test(fs.readFileSync(path.join(STATIC, "js", "board.js"), "utf8"))) fail("M-0a (#542): the header counts sessions as done");
+}
 // M-0, S-22 (#539): one session, one model of who it is: every view takes its name and task from sesName and sesKey
 {
   const pins = {}, ls = {getItem: k => pins[k] ?? null};
