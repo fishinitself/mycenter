@@ -637,7 +637,7 @@ function mapName(k, sessions, every) {
   const s = sessions.find(x => "s:" + x.entry.id === k), c = every.closed.find(x => "s:" + x.sid === k), o = every.objs.find(x => "o:" + x.ref === k);
   if (s) return (s.name || s.entry.title || s.entry.ai_title || "").replace(/^MY CENTER:\s*/, "");
   if (c) return c.name || "";
-  if (o) return (o.kind === "task" ? o.ref : o.kind === "branch" ? "⎇ " + o.node.ref : o.node.label || o.ref.replace(/^https?:\/\/[^/]+\//, "")) + (o.node.title ? " " + o.node.title : "");
+  if (o) return (o.kind === "task" ? o.ref : o.kind === "branch" ? o.node.ref : o.node.label || o.ref.replace(/^https?:\/\/[^/]+\//, "")) + (o.node.title ? " " + o.node.title : "");
   return "";
 }
 
@@ -670,13 +670,13 @@ function mapPaintBar() {
     // #522: ⓘ says what the marks on a leaf mean
     el("button", {class: "map-lg map-ki" + (MAPV.keyOpen ? " on" : ""), title: t("mapKeyTip"), "aria-label": t("mapKeyTip"), "aria-expanded": String(!!MAPV.keyOpen),
       onclick: () => { MAPV.keyOpen = !MAPV.keyOpen; MAPV.bar = ""; mapPaintBar(); }}, icon("info")),
-    MAPV.keyOpen ? el("div", {class: "map-key"}, ...[["💬 N", "mapKey_ask"], ["↔ " + t("mapShares", "KEY +N"), "mapKey_share"], ["✗ CI", "mapKey_red"], [">_", "mapKey_term"],
+    MAPV.keyOpen ? el("div", {class: "map-key"}, ...[["💬 N", "mapKey_ask"], ["↔ " + t("mapShares", "KEY +N"), "mapKey_share"], [[icon("x"), " CI"], "mapKey_red"], [">_", "mapKey_term"],
       [[icon("chevR"), icon("activeOnly"), icon("chevD")], "mapKey_groups"]].map(([k, v]) => el("div", {class: "map-key-r"}, el("b", ...(typeof k === "string" ? [{text: k}] : [{}, ...k])), el("span", {text: t(v)})))) : "");
 }
 
 // CARD-28: ◎ puts a node in focus; it does not go to the session
 function mapFocusBtn(k) {
-  return el("span", {class: "mn-focus", role: "button", text: "◎", title: t("mapFocusOn"), onclick: ev => { ev.stopPropagation(); ev.preventDefault(); mapSetFocus(k); }});
+  return el("span", {class: "mn-focus", role: "button", title: t("mapFocusOn"), "aria-label": t("mapFocusOn"), onclick: ev => { ev.stopPropagation(); ev.preventDefault(); mapSetFocus(k); }}, gi("aim"));
 }
 
 // the map of these sessions: always the same root, changed in place; the caller puts it on the page, then mapApply()
@@ -685,10 +685,10 @@ function mapObjChip(n, home, fm) {
   if (n.kind === "task") return taskChip(n, home, fm);
   if (n.kind === "pr") return prChip(n, home, fm);
   const chains = (n.children || []).filter(c => c.kind === "chain").map(c => c.tc).filter(Boolean);
-  const st = !chains.length ? null : chains.some(g => g.state !== "finished") ? ["⟳", "var(--busy)"]
-    : chains.some(g => g.status !== "SUCCESS") ? ["✗", "var(--me)"] : ["✓", "var(--done)"];
+  const st = !chains.length ? null : chains.some(g => g.state !== "finished") ? ["run", "var(--busy)"]
+    : chains.some(g => g.status !== "SUCCESS") ? ["x", "var(--me)"] : ["ok", "var(--done)"];  // #529: icons
   const tc = st ? el("a", {class: "chip", href: chains[0].root ? chains[0].root.url : chains[0].chain_url, target: "_blank", style: "color:" + st[1],
-    text: "TC " + st[0], title: chains.map(g => (g.root ? g.root.name : g.title) + " · " + (g.root ? g.root.status || g.root.state : g.state)).join("\n")}) : null;
+    title: chains.map(g => (g.root ? g.root.name : g.title) + " · " + (g.root ? g.root.status || g.root.state : g.state)).join("\n")}, "TC ", gi(st[0])) : null;
   return el("span", {class: "mo-br"}, branchChip(n), tc);
 }
 // CARD-28 (#516): "2 sessions" on the object in focus
@@ -699,12 +699,12 @@ function mapPartBody(p) {
   if (p.kind === "pr" || p.kind === "branch") return [mapObjChip(p.node, p.sid), mapObjTitle(p.node)];
   if (p.kind === "build") {
     const g = p.node.tc || {}, run = g.state !== "finished", bad = !run && g.status !== "SUCCESS";
-    const st = run ? ["⟳", "var(--busy)", "mapBuildRun"] : bad ? ["✗", "var(--me)", "mapBuildFail"] : ["✓", "var(--done)", "mapBuildOk"];
-    return [el("a", {class: "chip", href: g.root ? g.root.url : g.chain_url || p.node.ref, target: "_blank", style: "color:" + st[1], text: "TC " + st[0]}),
+    const st = run ? ["run", "var(--busy)", "mapBuildRun"] : bad ? ["x", "var(--me)", "mapBuildFail"] : ["ok", "var(--done)", "mapBuildOk"];
+    return [el("a", {class: "chip", href: g.root ? g.root.url : g.chain_url || p.node.ref, target: "_blank", style: "color:" + st[1]}, "TC ", gi(st[0])),
       el("span", {class: "tn-t", text: (g.root ? g.root.name : g.title || "") + " · " + t(st[2])})];
   }
-  const it = p.item, mark = p.feed === "teams" ? "💬" : p.feed === "mail" ? "✉" : "•";
-  return [el("a", {class: "chip", href: it.app_url || it.url || "#", target: "_blank", text: mark + " " + (it.where || it.who || p.feed)}),
+  const it = p.item, mark = p.feed === "teams" ? "💬" : p.feed === "mail" ? gi("mail") : "•";
+  return [el("a", {class: "chip", href: it.app_url || it.url || "#", target: "_blank"}, mark, " " + (it.where || it.who || p.feed)),
     el("span", {class: "tn-t", text: it.title || ""})];
 }
 function mapPartSig(p) {
@@ -759,8 +759,8 @@ function mapView(sessions) {
   // CARD-28: an object is as wide as its text really is: one line up to 400px, else two balanced lines
   for (const o of m.objs) {
     const n = o.node, live = typeof PR_BY_URL !== "undefined" && PR_BY_URL.get(o.ref);
-    const chip = o.kind === "task" ? "◆ " + o.ref + (n.owner ? " ↗" : "") : o.kind === "branch" ? "⎇ " + n.ref + " TC ⟳"
-      : "⇄ " + (n.label || prLabel(o.ref)) + (!live && n.state ? " · " + n.state.toLowerCase() : "");
+    const chip = o.kind === "task" ? "T " + o.ref + (n.owner ? " ^" : "") : o.kind === "branch" ? "B " + n.ref + " TC o"  // what the box holds, for its size's cache
+      : "P " + (n.label || prLabel(o.ref)) + (!live && n.state ? " · " + n.state.toLowerCase() : "");
     const home = (o.links.find(l => l.role === "own" && !l.closed) || o.links[0]).sid;
     const ns = "o:" + o.ref === center ? o.links.length : 0;  // CARD-28 (#516): an object in focus says how many sessions it has
     MAP_SIZE.set("o:" + o.ref, mapTrueBox(JSON.stringify([LANG, chip, n.title, n.repo, n.missing, ns, 400]),
@@ -829,7 +829,7 @@ function mapView(sessions) {
     const far = center && center.startsWith("s:") && "s:" + l.sid !== center;
     d.setAttribute("class", "ml " + mapKind(l) + (far ? " far" : ""));
     hit.setAttribute("class", "ml-hit" + (far ? " far" : "")); hit.dataset.i = MAPV.paths.length;
-    tip.textContent = `${o.kind === "task" ? o.ref : o.kind === "branch" ? "⎇ " + o.node.ref : o.node.label || prLabel(o.ref)} — ${sname("s:" + l.sid)}: ${t("mapLg_" + mapKind(l))}`
+    tip.textContent = `${o.kind === "task" ? o.ref : o.kind === "branch" ? o.node.ref : o.node.label || prLabel(o.ref)} — ${sname("s:" + l.sid)}: ${t("mapLg_" + mapKind(l))}`
       + (l.why ? " · " + t("mapWhy_" + l.why) : "");  // CARD-27 (#516): where the link comes from
     hit.append(tip);
     // #522: the focus's own line to its object comes from the object's group
@@ -872,7 +872,7 @@ function mapView(sessions) {
         el("span", {class: "mn-name", text: t("mapFolded", fold.more[lane])}))});
   }
   // CARD-27 (#515): a lit leaf names what it shares with the focus ("↔ ABC-1 +2"): the line to it shows on hover
-  const label = o => o.kind === "task" ? o.ref : o.kind === "branch" ? "⎇ " + o.node.ref : o.node.label || prLabel(o.ref);
+  const label = o => o.kind === "task" ? o.ref : o.kind === "branch" ? o.node.ref : o.node.label || prLabel(o.ref);
   const shares = k => center && center.startsWith("s:") ? m.objs.filter(o => o.links.some(l => "s:" + l.sid === k)).map(label) : [];
   for (const s of leaves) {
     const e = s.entry, k = "s:" + e.id, name = mapName(k, sessions, every) || t("noName"), state = labelText(s.label);
@@ -885,11 +885,11 @@ function mapView(sessions) {
         // CARD-30 (#514): >_ the session of the terminal's current tab (the outline is the focus)
         here ? el("span", {class: "mn-term", text: ">_", title: t("mapTermTip")}) : null,
         el("span", {class: "mn-name", text: name}),
-        bd.red ? el("span", {class: "mn-bd red", text: "✗ CI", title: t("mapRedTip", bd.red)}) : null,
+        bd.red ? el("span", {class: "mn-bd red", title: t("mapRedTip", bd.red)}, gi("x"), " CI") : null,
         bd.asks ? el("span", {class: "mn-bd ask", text: "💬 " + bd.asks, title: t("mapAsksTip", bd.asks)}) : null,
         t0 > 0 ? since(t0) : null,  // its state: the branch, the dot, the tip
-        el("span", {class: "mn-go", role: "button", text: "↗", title: t("goTo"), "aria-label": t("goTo"),
-          onclick: ev => { ev.stopPropagation(); goTo(s); }}))});
+        el("span", {class: "mn-go", role: "button", title: t("goTo"), "aria-label": t("goTo"),
+          onclick: ev => { ev.stopPropagation(); goTo(s); }}, gi("open")))});
   }
   for (const o of m.objs) {
     const n = o.node, home = (o.links.find(l => l.role === "own" && !l.closed) || o.links[0]).sid;

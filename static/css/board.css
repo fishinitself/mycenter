@@ -537,6 +537,9 @@ button.why-btn { font-weight: 700; color: var(--muted); min-width: 22px; }
 .card[data-go]:hover { border-color: color-mix(in srgb, var(--busy) 55%, var(--line)); }
 button.icon { background: none; border-color: transparent; color: var(--muted); padding: 1px 6px; font-size: 13px; line-height: 18px; }
 svg.ic { width: 16px; height: 16px; vertical-align: -3px; flex: none; }
+/* #529: an icon inside a line of text (a chip, a row, a menu) is as big as its text and as thick as the board's lines */
+svg.ic.gi, .chip svg.ic.gi, .meta svg.ic.gi, .card .al svg.ic.gi { width: 1.05em; height: 1.05em; vertical-align: -0.16em; stroke-width: 2.4; }
+button.icon > svg.ic.gi:only-child { width: 15px; height: 15px; vertical-align: -3px; }
 .warn svg.ic, .chip svg.ic, .mini-btn svg.ic, .meta svg.ic { width: 12px; height: 12px; vertical-align: -2px; }
 .cdot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; vertical-align: 0; }
 h3 svg.ic { width: 17px; height: 17px; }
@@ -690,7 +693,9 @@ details.adv[open] > summary { margin-bottom: 12px; }
 .lpv-row { border: 1px solid var(--line); border-radius: 6px; background: var(--bg); }
 .lpv-row > summary { display: flex; align-items: center; gap: 8px; padding: 3px 10px; cursor: pointer; font-size: 13px; list-style: none; }
 .lpv-row > summary::-webkit-details-marker { display: none; }
-.lpv-row > summary::before { content: "▸"; color: var(--muted); font-size: 11px; } .lpv-row[open] > summary::before { content: "▾"; }
+/* #529: drawn like every other fold (the font's ▸ ▾ came out tiny or blurred) */
+.lpv-row > summary::before { content: ""; display: inline-block; flex: none; width: 6px; height: 6px; color: var(--muted); border-right: 2px solid currentColor; border-bottom: 2px solid currentColor; transform: translateX(-1px) rotate(-45deg); transition: transform .15s; }
+.lpv-row[open] > summary::before { transform: translateY(-2px) rotate(45deg); }
 .lpv-name { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .lpv-row.t-waits .lpv-name { color: var(--me); font-weight: 600; } .lpv-row.t-hide .lpv-name, .lpv-row.t-none .lpv-name { color: var(--muted); }
 .lpv-n { font-variant-numeric: tabular-nums; color: var(--muted); }

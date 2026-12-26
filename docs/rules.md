@@ -2033,6 +2033,12 @@ PANE-15. **Archive panel** (#370). No badge. Query local archived history only w
 
 PANE-4. Hiding a pane only hides it: the board keeps its work. Recaps are still written (the cards show them), the Radar
         still checks its sources and counts. The choice stays in the browser; the server never hears of it.
+PANE-16. **Icons are drawn** (#529). Every icon on the board is a line drawing from one set, as thick as the board's
+        lines and as big as the words beside it: a task, a pull request, a branch, a build's state, open, close, the
+        menu, mail, focus, fork, rename, a note, queued and background work, Claude's help, hand over. None is a font
+        glyph: those come out tiny, blurred or as another sign in some themes' fonts. A label that starts with such a
+        sign (a translation's "✦ Ask") shows it drawn. Words may still name a sign, and arrows and keys inside text
+        (→ ↑ ↓ ⌘ ↵) and colour emoji stay text. The map's "active" state is a ring with a half disc inside it.
 
 ## Security and privacy
 

@@ -167,7 +167,7 @@ try {
         const r1 = $("bNew").getBoundingClientRect(), r2 = $("bNewAgent").getBoundingClientRect(), joined = Math.abs(r2.left - r1.right) < 1.5;
         api = async (path, body) => { sent.push([path, body]); return path === "/api/config" ? {...CFG, agent: "codex"} : {ok: true}; };
         $("bNewAgent").click();
-        const items = [...document.querySelectorAll(".cm-menu .cm-item")], marked = items.map(b => b.textContent);
+        const items = [...document.querySelectorAll(".cm-menu .cm-item")], marked = items.map(b => (b.querySelector(".pm-check svg.gi") ? "✓" : "") + b.textContent);  // #529: the mark is drawn
         items[1].click(); await wait(150);
         const now = $("bNew").textContent.includes("Codex");
         api = keep; CFG = keepCfg; paintAgentSw();
@@ -343,7 +343,7 @@ try {
     const radar = LAST.radar, box = $("lNeeds"), status = $("ibTs");
     const buttons = [...box.querySelectorAll("button")];
     const fresh = box.textContent.includes(t("onbTitle")) && !box.textContent.includes(t("ibClear"))
-      && buttons.length === 3 && buttons[0].textContent === t("onbBtn") && buttons[1].textContent === t("onbManual")
+      && buttons.length === 3 && buttons[0].textContent === t("onbBtn").slice(1) && !!buttons[0].querySelector("svg.gi") && buttons[1].textContent === t("onbManual")
       && buttons[0].classList.contains("primary") && buttons.slice(1).every(b => b.classList.contains("mini"))
       && buttons[2].textContent === t("onbLater");
     const launch = ccLaunch;
@@ -1145,7 +1145,7 @@ try {
     const reasons = tr.querySelector(".tn-r") && tr.querySelector(".tn-r").textContent, q = tr.querySelector(".tn-q") && tr.querySelector(".tn-q").textContent;
     tr.querySelector(".cm-dots").click();
     const items = [...document.querySelectorAll(".cm-menu .cm-item")].map(b => b.firstChild.textContent); closeChipMenu(); tr.remove();
-    return [!!reasons, q, items.includes(t("prAsk")), items.includes(t("rsSeen")) && items.indexOf(t("cmOpenPr")) === 0 && items.indexOf(t("rsSeen")) > items.indexOf(t("prAsk"))].join("|"); })()`, "carried nodes");
+    return [!!reasons, q, items.includes(t("prAsk").slice(1)), items.includes(t("rsSeen")) && items.indexOf(t("cmOpenPr")) === 0 && items.indexOf(t("rsSeen")) > items.indexOf(t("prAsk"))].join("|"); })()`, "carried nodes");
   if (carried !== "true|Is it done?|true|true") errors.push("carried nodes (CARD-11): " + carried);
   // CARD-37: a keyless session, a narrow row, both agents and a change of turn.
   const boardRows = await ev(`(() => {
@@ -1824,9 +1824,9 @@ try {
     type("web#12"); await wait(300); out.push([...document.querySelectorAll("#lNeeds .rs-title")].map(x => x.textContent).join());
     type("zzz nothing"); await wait(300); out.push(document.querySelectorAll("#lNeeds .rs-row").length);
     inboxNeeds = w0;
-    type("abc-7"); searchDone(); await wait(400); out.push($("q").value, $("qInfo").textContent, document.body.classList.contains("q-on"));
+    type("abc-7"); searchDone(); await wait(400); out.push($("q").value, ($("qInfo").querySelector(".qback svg.gi") ? "↩" : "") + $("qInfo").textContent, document.body.classList.contains("q-on"));  // #529: ↩ is drawn
     $("qInfo").querySelector("button").click(); await wait(400); out.push($("q").value);
-    clearSearch(); await wait(400); out.push($("qInfo").textContent);
+    clearSearch(); await wait(400); out.push(($("qInfo").querySelector(".qback svg.gi") ? "↩" : "") + $("qInfo").textContent);  // #529: ↩ is drawn
     api = api0; archCard = card0; await loadArchive();
     return out.join(" / "); })()`, "archive and search");
   const wantFind = ":0,:0 / 0 / 0 243 / :100 / 1 / :0 / 0 / ab:100,abc-1:100 / for-abc-1 / true / true / older,newer / 0 /  / ↩ abc-7 / false / abc-7 / ";
@@ -1836,7 +1836,7 @@ try {
   const steps = await ev(`(() => {
     const now = Date.now() / 1000, day = k => rsDayStart(k, now) + (k ? 40000 : 1), sh = [];
     const mk = (n, k) => Array.from({length: n}, (_, i) => ({at: day(k) - i / 100, done: "s" + k + "." + i}));
-    const box = $("lRecaps"), show = () => sh.push([...box.querySelectorAll(".rc-earlier > *")].map(n => n.classList.contains("rc-e") ? "." : n.textContent).join(""));
+    const box = $("lRecaps"), show = () => sh.push([...box.querySelectorAll(".rc-earlier > *")].map(n => n.classList.contains("rc-e") ? "." : (n.querySelector(".rc-ar") ? (n.querySelector(".rc-ar.down") ? "▾" : "▸") : "") + n.textContent).join(""));  // #529: the fold is drawn
     const day0 = Array.from({length: 11}, (_, i) => ({at: rsDayStart(0, now) + 0.5 - i / 100, done: "t" + i}));
     const draw = earlier => { box.dataset.sig = ""; RC_OPEN.add("rx"); renderRecaps([{sid: "rx", name: "X", task: "a", done: "b", next: "c", at: now, live: false, earlier}], []); show(); };
     draw([...day0, ...mk(3, 1), ...mk(2, 2)]);
@@ -1872,7 +1872,7 @@ try {
         result: {queries: {bitbucket: "role=REVIEWER"}, why: {}, found: {bitbucket: {count: 2}}}} : {}; };
       const w = fieldEl({type: "querywriter", key: "about"}, obj);
       w.querySelector("textarea").value = "my pull requests";
-      [...w.querySelectorAll("button")].find(b => b.textContent === t("qwWrite")).click();
+      [...w.querySelectorAll("button")].find(b => b.textContent === t("qwWrite").slice(1)).click();  // #529: its ✦ is drawn
       await new Promise(r => setTimeout(r, 100));
       const again = fieldEl({type: "querywriter", key: "about"}, obj).querySelector(".qw-line b");
       return [names, sub, (sent[0] || {}).fill.join(), again && again.textContent].join(" | ");
@@ -1948,7 +1948,7 @@ try {
   // has the helper, its checks and the usage; the agents' tab names each agent
   const layout = await ev(`(() => { const of = tb => { STAB = tb; drawSettings(); const b = document.getElementById("sBody");
       return {tp: b.querySelectorAll(".tp").length, dots: b.querySelectorAll(".sx-dot").length, usage: !!b.querySelector(".usage"),
-        h: [...b.querySelectorAll("h4.s-h")].map(x => x.textContent), prompt: !!b.querySelector(".sx-prompt"), where: !!b.querySelector(".sx-where"), cols: [...b.querySelectorAll(".sx-where th")].map(x => x.textContent).filter(Boolean).join("+"),
+        h: [...b.querySelectorAll("h4.s-h")].map(x => x.textContent + (x.querySelector(".cc-mini svg.gi") ? "✦" : "")), prompt: !!b.querySelector(".sx-prompt"), where: !!b.querySelector(".sx-where"), cols: [...b.querySelectorAll(".sx-where th")].map(x => x.textContent).filter(Boolean).join("+"),
         heads: [...b.querySelectorAll("h4.s-h")].length, empty: [...b.querySelectorAll(".sfield > label")].filter(x => !x.textContent.trim()).length}; };
     const g = of("general"), a = of("appearance"), s = of("sessions"), h = of("helper"), r = of("radar"), k = of("picker");
     return [SGROUPS.map(x => x[1].join(",")).join(" | "), g.tp === 0, a.tp > 0 && a.dots > 0 && !a.where, h.usage && !r.usage,

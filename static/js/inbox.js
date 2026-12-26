@@ -240,14 +240,14 @@ const quietMark = s => s.quiet ? " · " + t("smQuiet", s.quiet) : s.handover ? "
 function sessionMenuBtn(sessions, o, primary) {
   const best = (sessions || [])[0];
   if (!best) return null;
-  return el("button", {class: primary ? "primary" : "", text: (best.live ? "→ " : "↻ ") + (best.name || t("session")) + quietMark(best) + " ▾", title: t("smTip"),
+  return el("button", {class: primary ? "primary" : "", text: (best.live ? "→ " : "↻ ") + (best.name || t("session")) + quietMark(best) + " ", title: t("smTip"),
     onclick: ev => { ev.stopPropagation(); o.seen && o.seen();
       popMenu(ev.currentTarget, "sessMenu", [
         ...sessions.map(s => el("div", {class: "sm-row"},
           el("button", {text: (s.live ? "→ " : "↻ ") + (s.name || s.sid.slice(0, 8)) + quietMark(s), title: t(s.live ? "goLiveTip" : "smResumeSend"), onclick: () => s.live ? openSession(s) : o.ask(s.sid)}),
-          s.live ? el("button", {class: "sm-send", text: "✉", title: t("smSend"), onclick: () => o.ask(s.sid)}) : null,  // W-1a: a closed one is resumed with the task
-          o.handover && !s.live ? el("button", {class: "sm-send" + (s.handover ? " primary" : ""), text: "⇢", title: t("smHandoverTip"), onclick: () => o.handover(s.sid)}) : null)),
-        el("button", {class: "sm-new", text: t("newSessionItem"), onclick: () => o.fresh()})]); }});
+          s.live ? el("button", {class: "sm-send", title: t("smSend"), "aria-label": t("smSend"), onclick: () => o.ask(s.sid)}, gi("mail")) : null,  // W-1a: a closed one is resumed with the task
+          o.handover && !s.live ? el("button", {class: "sm-send" + (s.handover ? " primary" : ""), title: t("smHandoverTip"), "aria-label": t("smHandoverTip"), onclick: () => o.handover(s.sid)}, gi("handover")) : null)),
+        el("button", {class: "sm-new", text: t("newSessionItem"), onclick: () => o.fresh()})]); }}, gi("chevD"));
 }
 function mailAskBtn(m, primary) {
   return el("button", {class: (primary ? "primary " : "") + "mini-btn", text: t("prAsk"), onclick: ev => { ev.stopPropagation(); mailAsk(m); }});
@@ -535,7 +535,7 @@ function rsWhyLine(o) {  // RAD-11g: what the row wants and why, in words, on to
   // #87: one its session works on, here all the same, says why: news the session has not taken in, or it is snoozed
   const bs = !o.inWork && !o.faded && o.back && rsSession(o), back = bs && t("rsBack_" + o.back, rsSesName(bs));
   const wfor = o.inWork && o.waitOn && by && (o.wait.who ? t("rsWhy_waitFor", o.wait.who, rsSesName(by)) : t(o.waitOn === "person" ? "rsWhy_waitPerson" : "rsWhy_waitBuild", rsSesName(by)));
-  const text = o.inWork ? wfor || (by ? t("rsWhy_workBy", rsSesName(by)) : t("rsWhy_work")) : o.inOthers && o.aside ? o.aside : o.faded === "later" ? t("rsWhy_later", new Date(o.until * 1000).toLocaleString(LANG, {weekday: "short", hour: "2-digit", minute: "2-digit"})) : o.faded === "dropped" ? "✦ " + t("rsWhy_dropped", (o.checked && o.checked.why) || "") : o.faded ? t(o.faded === "seen" ? "rsWhy_seen" : "rsWhy_done") : said ? "✦ " + said : t(why);
+  const text = o.inWork ? wfor || (by ? t("rsWhy_workBy", rsSesName(by)) : t("rsWhy_work")) : o.inOthers && o.aside ? o.aside : o.faded === "later" ? t("rsWhy_later", new Date(o.until * 1000).toLocaleString(LANG, {weekday: "short", hour: "2-digit", minute: "2-digit"})) : o.faded === "dropped" ? t("rsWhy_dropped", (o.checked && o.checked.why) || "") : o.faded ? t(o.faded === "seen" ? "rsWhy_seen" : "rsWhy_done") : said ? t("rsSaid", said) : t(why);
   return el("div", {class: "cm-head rs-why a-" + a}, el("div", {class: "rs-why-act"}, icon(rowIcon(o)), " " + t(o.decide ? "rsAct_build_decide" : "rsAct_" + a) + (o.inWork ? " · " + t(rsTailOf(o)) : "")),
     el("div", {text, title: said ? t("rsChecked") : null}), next ? el("div", {class: "rs-why-next"}, recapMark("rcNext"), next) : null,
     back ? el("div", {class: "rs-why-next rs-back", text: back}) : null);
@@ -824,7 +824,7 @@ function rsRow(o) {
       rsSessionMark(o), el("span", {class: "ib-age", text: rsAge(o, Date.now() / 1000), title: rsAgeTip(o)}),
       el("span", {class: "rs-hover"}, o.fix ? el("button", {class: "rs-approve", text: t("fixIt"), title: t("fixItTip"), onclick: ev => { ev.stopPropagation(); o.fix(); }}) : null,
         o.decide ? el("button", {class: "rs-approve", text: t(o.decide.it.decision.kind === "input" ? "rsProceed" : "rsApprove"), onclick: ev => { ev.stopPropagation(); approveMenu(o, ev.currentTarget.closest(".rs-row")); }}) : null, rsTo(o), rsHandBtn(o) || rsNewBtn(o)),
-      el("button", {class: "icon rs-dots", text: "⋯", title: t("cardMenuTip"), onclick: ev => { ev.stopPropagation(); rsMenu(o, ev.currentTarget.closest(".rs-row")); }})));
+      el("button", {class: "icon rs-dots", title: t("cardMenuTip"), "aria-label": t("cardMenuTip"), onclick: ev => { ev.stopPropagation(); rsMenu(o, ev.currentTarget.closest(".rs-row")); }}, gi("dots"))));
 }
 function rsStrip(items, now) {  // the rows in time, newest on top: the future, the "now" line, then the past by the scale
   const at = o => o.kind === "cal" && o.at <= now ? now : o.at || 0;  // a meeting that runs sits at "now" (RAD-10a)
@@ -858,7 +858,7 @@ function rsTail(k, label, items, found, opt) {  // found: the search names one o
     onclick: ev => { ev.stopPropagation(); if (info) RS_TAIL_HOW.delete(k); else RS_TAIL_HOW.add(k); renderInbox(); }});
   return el("div", {class: "rs-tail" + (open ? " open" : ""), "data-mk": "tail:" + k},
     el("div", {class: "rs-tail-hrow"},
-      el("button", {class: "rs-tail-h", "aria-expanded": String(open), onclick: flip}, el("span", {class: "rs-tail-ar", text: open ? "▾" : "▸"}),
+      el("button", {class: "rs-tail-h", "aria-expanded": String(open), onclick: flip}, el("span", {class: "rs-tail-ar chev" + (open ? " down" : "")}),
         el("span", {class: "rs-tail-name", text: label}), el("span", {class: "n", text: items.length})), i),
     info ? el("div", {class: "rs-tail-how", text: how}) : null,
     open ? el("div", {class: "rs-tail-rows"}, ...(opt && opt.rows ? opt.rows() : [...items].sort((a, b) => (b.at || 0) - (a.at || 0)).map(o => rsRow(o)))) : null);
@@ -1020,7 +1020,7 @@ function recapSteps(x, hm, now, redraw) {
   const few = x.earlier.length <= RC_FEW;
   const fold = (key, open, text, n) => el("button", {class: "rc-fold", "aria-expanded": String(open),
     onclick: ev => { ev.stopPropagation(); if (RC_DAYS.has(key)) RC_DAYS.delete(key); else RC_DAYS.add(key); redraw(); }},
-    el("span", {class: "rc-ar", text: open ? "▾" : "▸"}), text, n ? el("span", {class: "n", text: n}) : null);
+    el("span", {class: "rc-ar chev" + (open ? " down" : "")}), text, n ? el("span", {class: "n", text: n}) : null);
   return el("div", {class: "rc-earlier"}, ...days.flatMap((d, i) => {
     const key = x.sid + "|" + rsDayStart(d.k, now), open = (few || !i) !== RC_DAYS.has(key), all = few || i > 0 || RC_DAYS.has(key + "|more");
     const rest = d.steps.length - RC_FEW;

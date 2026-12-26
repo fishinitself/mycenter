@@ -21,7 +21,7 @@ try { let th = localStorage.getItem("mc.theme"); if (!THEMES.includes(th)) th = 
 <div id="auroraNearStars" aria-hidden="true"></div>
 <header>
   <h1>MY CENTER</h1>
-  <span class="qwrap"><button id="openFind" data-i18n="searchPh"></button><input id="q" data-i18n-ph="searchPh" autocomplete="off"><button id="qClear" class="qclear" title="Esc">✕</button></span><span class="meta" id="qInfo"></span>
+  <span class="qwrap"><button id="openFind" data-i18n="searchPh"></button><input id="q" data-i18n-ph="searchPh" autocomplete="off"><button id="qClear" class="qclear" title="Esc" aria-label="Esc"><svg class="ic gi" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></span><span class="meta" id="qInfo"></span>
   <div id="panelTools" role="group"></div>
   <button id="bCheck" data-i18n-title="checkSrc"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><polyline points="21 3 21 9 15 9"/></svg></button>
   <button id="bFull" data-i18n-title="fullScreen"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"/></svg></button>
@@ -35,7 +35,7 @@ try { let th = localStorage.getItem("mc.theme"); if (!THEMES.includes(th)) th = 
 </header>
 <main class="cols">
   <div class="colmain" data-panel="sessions" data-label="pane_sessions" data-icon="terminal" data-home="center" data-visible>
-    <div class="ibhead"><h2><span data-i18n="sessions"></span> <span class="n" id="nSess">0</span></h2><span class="newsplit" id="newSplit"><button id="bNew" class="primary" data-i18n="newSession" data-i18n-title="newTip">＋ сессия</button><button id="bNewAgent" class="primary" aria-haspopup="menu" hidden>▾</button></span><span class="meta" id="sessCounts"></span><button id="boardFilters" aria-haspopup="menu" hidden></button><span class="viewsw"><button id="vBoard" data-view="board" data-i18n-title="viewBoard"></button><button id="vMap" data-view="map" data-i18n-title="viewMap"></button></span><button id="bCollapse" class="collapse-all" hidden data-i18n-title="collapseAll"></button><button id="bPower" class="close-all" data-i18n-title="powerOffTip"></button></div>
+    <div class="ibhead"><h2><span data-i18n="sessions"></span> <span class="n" id="nSess">0</span></h2><span class="newsplit" id="newSplit"><button id="bNew" class="primary" data-i18n="newSession" data-i18n-title="newTip">＋ сессия</button><button id="bNewAgent" class="primary" aria-haspopup="menu" hidden><svg class="ic gi" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button></span><span class="meta" id="sessCounts"></span><button id="boardFilters" aria-haspopup="menu" hidden></button><span class="viewsw"><button id="vBoard" data-view="board" data-i18n-title="viewBoard"></button><button id="vMap" data-view="map" data-i18n-title="viewMap"></button></span><button id="bCollapse" class="collapse-all" hidden data-i18n-title="collapseAll"></button><button id="bPower" class="close-all" data-i18n-title="powerOffTip"></button></div>
     <div class="powerbar" id="powerBar" hidden></div>
     <div class="grid" id="lSess"></div>
     <div id="tasksQ" style="display:none"><h2><span data-i18n="tasks"></span> <span class="n" id="nTasksQ">0</span></h2><div id="lTasksQ"></div></div>
@@ -103,7 +103,7 @@ try { let th = localStorage.getItem("mc.theme"); if (!THEMES.includes(th)) th = 
 </dialog>
 
 <dialog id="dJira" class="picker">
-  <div class="pk-head"><h3 data-i18n="dNewTitle"></h3><span class="meta" id="jSub"></span><button class="icon pk-x" data-close data-i18n-title="close">✕</button></div>
+  <div class="pk-head"><h3 data-i18n="dNewTitle"></h3><span class="meta" id="jSub"></span><button class="icon pk-x" data-close data-i18n-title="close"><svg class="ic gi" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
   <input id="jKey" data-i18n-ph="pickerPh" autocomplete="off">
   <div id="jList"></div>
   <div id="jInfo" style="display:none">

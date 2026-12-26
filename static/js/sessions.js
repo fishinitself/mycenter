@@ -46,9 +46,9 @@ function alertMarks(s) {
   if (s.snooze) m.push(el("span", {class: "al", title: t("snoozedUntil", new Date(s.snooze.until * 1000).toLocaleString(LANG, {weekday: "short", hour: "2-digit", minute: "2-digit"}))}, icon("clock")));
   if ((s.stranded || []).length) m.push(strandMark(s.entry.id, s.stranded));
   const q = queued(s);
-  if (q.length) m.push(el("span", {class: "al", title: t("queuedTip") + "\n" + q.join(", ")}, "⧗" + q.length));
+  if (q.length) m.push(el("span", {class: "al", title: t("queuedTip") + "\n" + q.join(", ")}, gi("queue"), String(q.length)));
   if (s.bg && s.bg.length) { const old = s.bg[0].age > 3 * 3600;
-    m.push(el("span", {class: "al" + (old ? " old" : ""), title: t("bgTasks", s.bg.length, ago(s.bg[0].age)) + (old ? t("forgotten") : "") + "\n" + s.bg.map(b => b.cmd).join("\n")}, "⚙" + s.bg.length)); }
+    m.push(el("span", {class: "al" + (old ? " old" : ""), title: t("bgTasks", s.bg.length, ago(s.bg[0].age)) + (old ? t("forgotten") : "") + "\n" + s.bg.map(b => b.cmd).join("\n")}, gi("gear"), String(s.bg.length))); }
   return m.length ? el("span", {class: "alerts"}, ...m) : null;
 }
 // CARD-5: the question or the result, from Claude's words: the recap when it is newer than the last text, else for a
@@ -71,7 +71,7 @@ function nowBlock(s, lines, lastPara) {  // lastPara: only Claude's last paragra
   const e = s.entry || {}, l = s.label || {}, style = `--lines:${lines}`;
   const what = (tool, inp) => [el("b", {text: tool || ""}), inp ? el("code", {class: "now-in", text: inp, title: inp}) : null];
   if (s.lane === "busy") {  // the step at the bottom, what Claude wrote before it above, as far as the lines go
-    const sp = el("span", {class: "spin", text: "◐"}); sp.style.setProperty("--phase", phase(1200));
+    const sp = el("span", {class: "spin"}, gi("activeOnly"));  // #529: drawn, it turns sp.style.setProperty("--phase", phase(1200));
     // Claude's words from before the last prompt are an earlier turn's: not shown under "You" (CARD-4)
     const fresh = !e.last_prompt_ts || tsSec(e.last_text_ts) >= tsSec(e.last_prompt_ts);
     const before = fresh ? (e.last_text || "").replace(/<\/?[a-z][\w-]*(\s[^<>]*)?>/gi, "").trim() : "";
@@ -299,12 +299,12 @@ async function handOverSession(sid, name) {
 // W-10 (#496): Resume and Hand over side by side, the one in front as W-10 says; Codex's session resumes only (CX-13)
 function resumeOrHand(sid, name, agent, better, resume, before) {
   const go = f => ev => { ev.stopPropagation(); if (before) before(); f(); };
-  const hand = (agent || "claude") === "claude" ? el("button", {class: "hand-new" + (better ? " primary" : ""), text: "⇢ " + t("handOverNew"), title: t("smHandoverTip"),
-    onclick: go(() => handOverSession(sid, name))}) : null;
+  const hand = (agent || "claude") === "claude" ? el("button", {class: "hand-new" + (better ? " primary" : ""), title: t("smHandoverTip"),
+    onclick: go(() => handOverSession(sid, name))}, gi("handover"), " " + t("handOverNew")) : null;
   const res = el("button", {class: "resume-btn" + (hand && !better ? " primary" : ""), text: "↻ " + t("resume"), onclick: go(resume)});
   return el("div", {class: "resume-or-hand"}, ...(better ? [hand, res] : [res, hand]).filter(Boolean));
 }
-const handMark = () => el("span", {class: "al hand-mark", title: t("smHandoverTip")}, "⇢ " + t("smHandover"));  // W-10, CARD-3
+const handMark = () => el("span", {class: "al hand-mark", title: t("smHandoverTip")}, gi("handover"), " " + t("smHandover"));  // W-10, CARD-3
 // the draft at once (the session's recap and the passages that mention the object), then the handoff a fork of the
 // session writes: it replaces the draft if that is untouched, else it goes below what was written
 async function fillHandoff(sid, key, box, note, still, onCwd) {
@@ -349,8 +349,8 @@ async function askInApp(r) {  // the session is in the Claude app: the text goes
   toast(copied ? t("askInApp") : t("askInAppNoCopy"));
 }
 function noteBtn(id, after) {
-  return el("button", {class: "icon", text: "✍\uFE0E", title: t("note"), onclick: ev => { ev.stopPropagation();
-    askText(t("noteFor"), "", txt => api("/api/note", {sid: id, text: txt}).then(() => { toast(t("saved")); after && after(); })); }});
+  return el("button", {class: "icon", title: t("note"), "aria-label": t("note"), onclick: ev => { ev.stopPropagation();
+    askText(t("noteFor"), "", txt => api("/api/note", {sid: id, text: txt}).then(() => { toast(t("saved")); after && after(); })); }}, icon("note"));
 }
 
 function bgBlock(bg) {
@@ -475,14 +475,14 @@ function sessCard(s, kids, color, isFront, cls, open) {
   const card = el("div", {class: `card lane-${s.lane} size-S ${cls}` + (open ? " open" : "") + (s.config ? " cfg" : "") + (isFront ? (FRONT.front ? " front" : " front bg") : ""), style: "border-left-color:" + color, "data-go": 1, "data-sid": s.entry.id, title: t("cardClickTip"),
     onclick: cardClick(() => { closeChipMenu(); goTo(s); }),  // CARD-14: a click goes to the session
     oncontextmenu: cardClick(ev => { ev.preventDefault(); cardMenu(s, atPointer(ev)); })}, kids,
-    el("button", {class: "icon card-dots", text: "⋯", title: t("cardMenuTip"), onclick: ev => { ev.stopPropagation(); cardMenu(s, ev.currentTarget); }}));
+    el("button", {class: "icon card-dots", title: t("cardMenuTip"), "aria-label": t("cardMenuTip"), onclick: ev => { ev.stopPropagation(); cardMenu(s, ev.currentTarget); }}, gi("dots")));
   if (s.lane === "busy" && cls !== "v-board") { const pr = el("div", {class: "progress"}); pr.style.setProperty("--phase", phase(1800)); card.prepend(pr); }
   if (s.config) { card.title = t("cfgTagTip"); card.append(el("span", {class: "cfg-mark", "aria-hidden": "true"}, icon("gear"))); }  // a setup session: a big faint gear behind it
   return card;
 }
 // CARD-14: the fold mark is the only thing that folds and opens a card; a click on the rest goes to the session
 function togMark(id, open) {
-  return el("span", {class: "tog", role: "button", text: open ? "▾" : "▸", title: t(open ? "collapse" : "expand"),
+  return el("span", {class: "tog", role: "button", title: t(open ? "collapse" : "expand"),
     onclick: ev => { ev.stopPropagation(); toggle(id); }});
 }
 // a click on a card goes to its session, as CARD-14 says: not on a link, a button, the fold mark, a node, nor when
@@ -525,10 +525,10 @@ function archCard(e) {
        e.handover ? handMark() : null,
        el("span", {class: "state", style: "color:var(--muted)", text: ago(Date.now() / 1000 - tsSec(e.last_ts)) + " " + t("ago")}),
        el("span", {class: "cact"}, renameBtn(e.id, e.title, loadArchive),
-         e.caps && !e.caps.includes("fork") ? null : el("button", {class: "icon", text: "⧉", title: t("fork") + ": " + t("forkTip"), onclick: ev => { ev.stopPropagation();
-           opApi("/api/resume", {sid: e.id, fork: true}, {kind: "fork", title: e.title || e.ai_title}).then(() => toast(t("openingFork"))).catch(x => toast(x.message)); }}),
-         otherAgent(e.agent) ? el("button", {class: "icon", text: "⇄", title: t("handTo", AGENT_NAMES[otherAgent(e.agent)]),
-           onclick: ev => { ev.stopPropagation(); handOver({entry: e, agent: e.agent, name}, otherAgent(e.agent)); }}) : null,  // AG-8
+         e.caps && !e.caps.includes("fork") ? null : el("button", {class: "icon", title: t("fork") + ": " + t("forkTip"), "aria-label": t("fork"), onclick: ev => { ev.stopPropagation();
+           opApi("/api/resume", {sid: e.id, fork: true}, {kind: "fork", title: e.title || e.ai_title}).then(() => toast(t("openingFork"))).catch(x => toast(x.message)); }}, icon("copy")),
+         otherAgent(e.agent) ? el("button", {class: "icon", title: t("handTo", AGENT_NAMES[otherAgent(e.agent)]), "aria-label": t("handTo", AGENT_NAMES[otherAgent(e.agent)]),
+           onclick: ev => { ev.stopPropagation(); handOver({entry: e, agent: e.agent, name}, otherAgent(e.agent)); }}, icon("swap")) : null,  // AG-8
          noteBtn(e.id, loadArchive))),
     e.caps && !e.caps.includes("resume") ? null : resumeOrHand(e.id, name, e.agent, !!e.handover, resume),
     textBlock(t("note"), notes),
@@ -613,7 +613,7 @@ function opNode(op) {  // the placeholder card of a new, opened or forked sessio
   if (!op.node) {
     op.node = el("div", {class: "card op-card", "data-op": op.id},
       el("div", {class: "op-head"}, el("span", {class: "op-spin"}), el("b", {class: "op-title"}), el("span", {class: "op-sec"}),
-        el("button", {class: "icon op-x", text: "✕", title: t("opDismiss"), onclick: () => { OPS.delete(op.id); opsChanged(); }})),
+        el("button", {class: "icon op-x", title: t("opDismiss"), "aria-label": t("opDismiss"), onclick: () => { OPS.delete(op.id); opsChanged(); }}, gi("x"))),
       el("div", {class: "op-steps"}), el("div", {class: "op-now"}),
       // SPD-5 (#243): a failed one offers to do it again with what was given (a clone: its dialog again, the folder kept)
       el("button", {class: "mini op-go", text: t("stGo"), hidden: true, onclick: () => { const w = opStart(op); if (w) goTo({tty: w.tty}); }}),
@@ -633,7 +633,7 @@ function opsPaint() {  // the texts in place: the cards are not drawn again for 
       op.node.classList.toggle("op-end", end); op.node.classList.toggle("op-bad", op.state === "failed");
       op.node.querySelector(".op-title").textContent = t("op_" + op.kind, op.title || "");
       op.node.querySelector(".op-sec").textContent = sec;
-      op.node.querySelector(".op-steps").replaceChildren(...op.steps.map(s => el("span", {class: "op-step", text: "✓ " + t("opStep_" + s.code)})));
+      op.node.querySelector(".op-steps").replaceChildren(...op.steps.map(s => el("span", {class: "op-step"}, gi("ok"), " " + t("opStep_" + s.code))));
       op.node.querySelector(".op-now").textContent = opStepText(op);
       op.node.querySelector(".op-retry").hidden = !(op.state === "failed" && op.retry);
       const w = op.state !== "running" && opStart(op), go = op.node.querySelector(".op-go");  // S-21: its tab waits for me

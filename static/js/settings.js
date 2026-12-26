@@ -159,8 +159,8 @@ function ctxValue(f, v) {  // a setting's value for Claude: never a secret itsel
   const s = typeof v === "string" ? v : JSON.stringify(v);
   return s.length > 300 ? s.slice(0, 300) + "…" : s;
 }
-const ccHere = (anchor, ctx) => el("button", {class: "cc-mini", type: "button", text: "✦", title: t("ccHereTip"),
-  onclick: ev => { ev.preventDefault(); ev.stopPropagation(); toggleCcBox(anchor(), ctx()); }});
+const ccHere = (anchor, ctx) => el("button", {class: "cc-mini", type: "button", title: t("ccHereTip"), "aria-label": t("ccHereTip"),
+  onclick: ev => { ev.preventDefault(); ev.stopPropagation(); toggleCcBox(anchor(), ctx()); }}, gi("spark"));
 const fieldCtx = (f, path, obj) => t("ccCtxField", enText("tab_" + STAB), f.label ? enText(f.label) : "(the whole tab)", path, ctxValue(f, getP(obj, f.key)));
 function sourcesCtx(obj) {  // the Sources tab is no setting of its own: say which sources are there
   const got = SOURCE_KINDS.map(k => [k.key, getP(obj, k.key)]).filter(([, v]) => v).map(([k, v]) => Array.isArray(v) ? k + " ×" + v.length : k);
@@ -266,7 +266,7 @@ function ruleListEditor(o) {
           el("span", {class: "mr-btns"},
             el("button", {class: "icon", text: "↑", title: t("mrUp"), disabled: i === 0 ? "" : null, onclick: () => mv(-1)}),
             el("button", {class: "icon", text: "↓", title: t("mrDown"), disabled: i === list.length - 1 ? "" : null, onclick: () => mv(1)}),
-            el("button", {class: "icon s-x", text: "✕", title: t("setRemove"), onclick: () => { attach(); list.splice(i, 1); draw(); }})));
+            xBtn({class: "icon s-x", title: t("setRemove"), onclick: () => { attach(); list.splice(i, 1); draw(); }})));
         return open.has(r) ? [line, editor(r)] : [line];
       }),
       ...(o.tail ? [el("div", {class: "mr-tail"}, o.tail())] : []),
@@ -286,7 +286,7 @@ function fieldEl(f, obj) {
     ...(f.label ? [el(f.head ? "h4" : "label", f.head ? {class: "s-h"} : {}, lbl(f.label), ask ? " " : "", ask)] : []));  // #297: head: the field heads its part of the tab; no label, no empty line
   // a setting that is easier to describe than to fill in (rules, lists, sources): Settings say so and offer Claude here (CFG-2)
   // #350: the tab's one "Set up with Claude" in its title asks about this field; the line is a hint, with no button of its own
-  if (f.cc) { TAB_CC.push(() => f.type === "catalog" ? sourcesCtx(obj) : fieldCtx(f, path, obj)); wrap.append(el("div", {class: "cc-easy"}, el("span", {text: "✦ " + t(f.cc)}))); }
+  if (f.cc) { TAB_CC.push(() => f.type === "catalog" ? sourcesCtx(obj) : fieldCtx(f, path, obj)); wrap.append(el("div", {class: "cc-easy"}, el("span", {}, gi("spark"), " " + t(f.cc)))); }
   let input;
   // the default as the placeholder: from the defaults, or from the field when its section has none (the calendar is off by default)
   const ph = def != null && def !== "" ? t("setDefault", shown(def)) : f.ph != null ? t("setDefault", shown(f.ph)) : "";
@@ -369,7 +369,7 @@ function fieldEl(f, obj) {
     if (!m.linear_view && !m.linear_filter) return el("div", {hidden: ""});
     const what = m.linear_view ? t("lvView") : f2.project ? t("lvProject") : f2.team ? t("lvTeam", ((f2.team.key || {}).eq) || "") : t("lvFilter");
     const row = el("div", {class: "sfield"}, el("div", {class: "shint"}, what + (m.linear_workspace ? " · " + m.linear_workspace : "") + " ",
-      el("button", {class: "mini", text: "✕", title: t("setRemove"), onclick: () => {
+      xBtn({class: "mini", title: t("setRemove"), onclick: () => {
         ["linear_view", "linear_filter", "linear_workspace"].forEach(k => delete m[k]);
         row.dispatchEvent(new Event("input", {bubbles: true}));  // the item's header shows its sources: redraw it
         row.replaceWith(el("div", {hidden: ""})); }})));
@@ -399,7 +399,7 @@ function fieldEl(f, obj) {
           f.order ? el("button", {class: "icon s-down", text: "↓", title: t("mrDown"), disabled: shownAt().slice(-1)[0] === i ? "" : null, onclick: () => mv(i, 1)}) : null,
           f.test && !it.builtin ? testBtn(f.test, () => it, res) : null,
           ccHere(() => head, () => t("ccCtxItem", enText("tab_" + STAB), enText(f.label), (f.title && f.title(it)) || "new", ipath)),
-          el("button", {class: "s-x", text: "✕", title: t("setRemove"), onclick: () => { if (f.remove) f.remove(list, i); else list.splice(i, 1); draw(); }})), res);
+          xBtn({class: "s-x", title: t("setRemove"), onclick: () => { if (f.remove) f.remove(list, i); else list.splice(i, 1); draw(); }})), res);
       const d = el("details", {class: "sitem", ...(OPEN_ITEMS.has(it) ? {open: ""} : {})}, head, ...fieldsEl((f.itemFor && f.itemFor(it)) || f.item, it));
       d.addEventListener("toggle", () => d.open ? OPEN_ITEMS.add(it) : OPEN_ITEMS.delete(it));
       d.addEventListener("input", () => { const ti = head.querySelector(".s-title"); ti.textContent = (f.title && f.title(it)) || t("setNew");
@@ -459,7 +459,7 @@ function fieldEl(f, obj) {
       // context window per model: only for a model the board does not know yet
       const ctx = Object.entries(getP(SWORK, "context_window") || {});
       const ctxRows = el("div", {class: "ws-list"}, ...ctx.map(([m, n]) => el("div", {class: "ws-row"}, el("span", {class: "ws-path", text: m}), el("span", {class: "meta", text: Number(n).toLocaleString()}),
-        el("button", {class: "icon s-x", text: "✕", title: t("setRemove"), onclick: () => { const c = {...SWORK.context_window}; delete c[m]; SWORK.context_window = Object.keys(c).length ? c : undefined; if (!SWORK.context_window) delete SWORK.context_window; draw(); }}))));
+        xBtn({class: "icon s-x", title: t("setRemove"), onclick: () => { const c = {...SWORK.context_window}; delete c[m]; SWORK.context_window = Object.keys(c).length ? c : undefined; if (!SWORK.context_window) delete SWORK.context_window; draw(); }}))));
       const cm = el("input", {type: "text", placeholder: t("sxCtxModel")}), cn = el("input", {type: "number", placeholder: "200000"});
       if (part === "colors") return box.replaceChildren(el("h4", {text: t("sxColors")}), el("label", {class: "ws-q"}, tabc, t("sxTabColor")),
         el("div", {class: "ws-q"}, el("span", {class: "ws-l", text: t("sxAutoColors")}), dots));
@@ -603,7 +603,7 @@ function fieldEl(f, obj) {
       // S-12: the places the board made; removing one shows first what would be lost, then removes on a second click
       const placesBox = el("div", {class: "ws-list"}, el("div", {class: "meta", text: t("tgLoading")}));
       const placeRow = p => {
-        const lost = el("div", {class: "meta pl-lost"}), x = el("button", {class: "icon s-x", text: "✕", title: t("plRemove")});
+        const lost = el("div", {class: "meta pl-lost"}), x = xBtn({class: "icon s-x", title: t("plRemove")});
         const row = el("div", {class: "ws-row pl-row"}, el("b", {class: "ws-pre", text: p.name}), el("span", {class: "ws-path", text: homeShort(p.path)}),
           el("span", {class: "meta", text: [p.key, p.repos.join(", "), p.live ? t("plLive", p.live) : "", p.idle ? t("plIdle") : ""].filter(Boolean).join(" · ")}), x, lost);
         const lostText = ls => ls.map(l => l.repo ? t("plLost", l.repo, l.changes, l.commits) : t("plFiles", l.n_files, l.files.join(", "))).join(" · ");
@@ -640,7 +640,7 @@ function fieldEl(f, obj) {
         el("h4", {text: t("wsRepos")}), el("div", {class: "shint", text: t("h_wsRepos")}),
         el("div", {class: "ws-list"}, ...roots.map((r, i) => el("div", {class: "ws-row"}, el("span", {class: "ws-path", text: r}),
           el("span", {class: "meta", text: r in info ? (info[r] == null ? t("wsNoDir") : t("wsRepoN", info[r])) : t("wsNew")}),
-          el("button", {class: "icon s-x", text: "✕", title: t("setRemove"), onclick: () => { SWORK.roots = roots.filter((_, j) => j !== i); draw(); }}))),
+          xBtn({class: "icon s-x", title: t("setRemove"), onclick: () => { SWORK.roots = roots.filter((_, j) => j !== i); draw(); }}))),
           el("div", {class: "ws-row ws-add"}, add, el("button", {class: "mini-btn", text: t("wsAdd"), onclick: doAdd}))),
         el("h4", {text: t("wsTask")}), ex,
         el("div", {class: "ws-q"}, el("span", {class: "ws-l", text: t("wsMode")}),
@@ -653,7 +653,7 @@ function fieldEl(f, obj) {
         el("h4", {text: t("wsKnown")}), el("div", {class: "shint", text: t(remembered.length ? "h_wsKnown" : "wsKnownNone")}),
         remembered.length ? el("div", {class: "ws-list"}, ...remembered.map(r => el("div", {class: "ws-row"},
           el("b", {class: "ws-pre", text: r.prefix}), el("span", {class: "ws-path", text: r.dir}), el("span", {class: "meta", text: t(r.how === "set" ? "wsSet" : "wsLearned")}),
-          el("button", {class: "icon s-x", text: "✕", title: t("wsForget"), onclick: async () => {
+          xBtn({class: "icon s-x", title: t("wsForget"), onclick: async () => {
             if (r.how === "set") { if (SWORK.dir_by_prefix) delete SWORK.dir_by_prefix[r.prefix]; }
             else { try { await api("/api/workspace/forget", {prefix: r.prefix}); } catch (_) {} }
             WSINFO.remembered = remembered.filter(x => x !== r); draw(); }})))) : null,
@@ -779,7 +779,7 @@ function fieldEl(f, obj) {
         el("span", {class: "mr-btns"},
           el("button", {class: "icon", text: "↑", title: t("mrUp"), disabled: i === 0 ? "" : null, onclick: () => mv(-1)}),
           el("button", {class: "icon", text: "↓", title: t("mrDown"), disabled: i === all.length - 1 ? "" : null, onclick: () => mv(1)}),
-          el("button", {class: "icon s-x", text: "✕", title: t("setRemove"), onclick: () => { all.splice(i, 1); draw(); }})));
+          xBtn({class: "icon s-x", title: t("setRemove"), onclick: () => { all.splice(i, 1); draw(); }})));
     };
     let redrawLines = () => {};
     const draw = () => {
@@ -994,7 +994,7 @@ function fieldEl(f, obj) {
         el("summary", {}, el("span", {class: "s-title", text: k.label}), sub,
           el("span", {class: "s-acts", onclick: ev => { if (ev.target !== chk) ev.preventDefault(); }},  // the buttons do not fold the row
             k.signin ? teamsBtn(() => it) : null, testBtn(k.test, () => it), ccHere(() => d.querySelector("summary"), () => t("ccCtxItem", enText("tab_" + STAB), k.label, k.sub(it) || "new", spath)), chk,
-            el("button", {class: "s-x", text: "✕", title: t("setRemove"), onclick: () => remove(k, it)}))),
+            xBtn({class: "s-x", title: t("setRemove"), onclick: () => remove(k, it)}))),
         ...fieldsEl(k.item, it));
       chk.onchange = () => {
         keep(k, it);

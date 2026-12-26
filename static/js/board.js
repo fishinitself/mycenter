@@ -428,7 +428,7 @@ function sessionCounts(lanes, matches) {
   const kids = [];
   if (board) {
     const menu = [], filters = $("boardFilters");
-    filters.textContent = t("rk_filter") + " ▾";
+    filters.replaceChildren(t("rk_filter") + " ", gi("chevD"));  // #529
     filters.classList.toggle("active", !!BOARD_FILTER);
     filters.onclick = () => chipMenu(filters, menu);
     for (const [key, label] of Object.entries({me: "cntMe", busy: "cntBusy", done: "cntIdle", snoozed: "cntSnoozed"})) {
@@ -437,10 +437,10 @@ function sessionCounts(lanes, matches) {
         "aria-pressed": key === BOARD_FILTER, text: t(label, counts[key]), onclick: () => toggleBoardFilter(key)});
       button.disabled = !counts[key] && key !== BOARD_FILTER;
       kids.push(button);
-      if (key === BOARD_FILTER) filters.textContent = button.textContent + " ▾";
-      menu.push(button.disabled ? button.textContent : [button.textContent, () => toggleBoardFilter(key), key === BOARD_FILTER ? "✓" : ""]);
+      if (key === BOARD_FILTER) filters.replaceChildren(button.textContent + " ", gi("chevD"));
+      menu.push(button.disabled ? button.textContent : [button.textContent, () => toggleBoardFilter(key), key === BOARD_FILTER ? gi("ok") : ""]);
       if (key === "me" && lanes.me.length) kids.push(el("button", {class: "board-count wait-list",
-        text: "▾", "aria-label": t("cntMeHead"), title: t("cntMeTip"), onclick: openWaits}));
+        "aria-label": t("cntMeHead"), title: t("cntMeTip"), onclick: openWaits}, gi("chevD")));
     }
     filters.title = filters.textContent;
     if (lanes.me.length || appMe) menu.push("-");
@@ -847,7 +847,7 @@ function frontPointer(c) {
   if (!where) return;
   const name = c.querySelector(".name");
   p.className = "front-ptr " + where;
-  p.textContent = (where === "up" ? "▲ " : "▼ ") + t("frontPtr", name ? name.firstChild.textContent : "");
+  p.replaceChildren(gi(where === "up" ? "triU" : "triD"), " " + t("frontPtr", name ? name.firstChild.textContent : ""));
 }
 addEventListener("scroll", () => requestAnimationFrame(() => frontPointer(document.querySelector("#lSess > .card.front"))), {passive: true});
 // ---- the global search: live sessions, Jira tasks (as in the Tasks window), the inbox and the archive ----
@@ -910,7 +910,7 @@ function searchInfo() {
   document.body.classList.toggle("q-on", on);  // PANE-9: the headings of the panes it narrows say so
   if (on) Q_BACK = "";
   $("qInfo").replaceChildren(on ? t("searchFound", SEARCH.sess, SEARCH.tasks, SEARCH.inbox, ARCH_TOTAL)
-    : Q_BACK ? el("button", {class: "link qback", text: "↩ " + cutTo(Q_BACK, 40), title: t("qBackTip"), onclick: () => { $("q").value = Q_BACK; $("q").oninput(); }}) : "");
+    : Q_BACK ? el("button", {class: "link qback", title: t("qBackTip"), onclick: () => { $("q").value = Q_BACK; $("q").oninput(); }}, gi("undo"), " " + cutTo(Q_BACK, 40)) : "");
 }
 async function runSearch() {
   refresh.local = true; await refresh(); refresh.local = false;
