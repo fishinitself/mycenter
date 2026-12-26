@@ -59,6 +59,7 @@ def start():
     base.INDEX.scan_all()
     print(f"indexed {len(base.INDEX.entries)} transcripts in {time.time() - t0:.1f}s", flush=True)
     threading.Thread(target=watch.indexer, daemon=True).start()
+    threading.Thread(target=watch.activity_worker, daemon=True).start()
     from .. import agents
     for a in agents.AGENTS.values():  # AG-9 (#462): the agents' model lists, read before Settings asks
         a.catalog()
