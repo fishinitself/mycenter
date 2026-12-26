@@ -90,6 +90,11 @@ try {
         if (/[▸▾◆⇄⎇⟳✓✗↗✕⋯✉◎◐ⓘ⏱]/.test(box.textContent)) bad.push(at + "a glyph as text: " + box.textContent.match(/.{0,20}[▸▾◆⇄⎇⟳✓✗↗✕⋯✉◎◐ⓘ⏱]/)[0]);
         chips.remove();
       }
+      // CARD-28 (#544): no root; a leaf's name is whole (its marks a sign and a number each), in every theme and language
+      if (box.querySelector(".map-stage > .mr") || "r:" in MAP.pos) bad.push(at + "a root");
+      for (const nm of box.querySelectorAll(".map-stage > .ms .mn-name")) if (nm.scrollWidth > nm.clientWidth + 1) bad.push(at + "name cut: " + nm.textContent.slice(0, 30));
+      for (const mk of box.querySelectorAll(".map-stage > .ms .mn-sh, .map-stage > .ms .mn-bd")) if (!mk.querySelector("svg.ic") || !/^[0-9]*$/.test(mk.textContent.trim())) bad.push(at + "a mark in words: " + mk.textContent);
+      if (width === 1300 && !box.querySelector('.map-stage > .ms[data-k="s:b"] .mn-sh')) bad.push(at + "no shared mark on a lit leaf");
       // the leaves stand right of the widest branch, room for the lines between
       const right = Math.max(...Object.keys(MAP.pos).filter(k => k.startsWith("g:")).map(k => MAP.pos[k].x + mapBox(k).w));
       for (const k of Object.keys(MAP.pos)) if (k.startsWith("s:") && MAP.pos[k].x < right + 20) bad.push(at + k + " too near the branches");

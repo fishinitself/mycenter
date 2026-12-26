@@ -215,7 +215,7 @@ const fail = msg => { console.error(msg); process.exit(1); };
   const leaves = ks.filter(k => k.startsWith("s:")).sort((x, y) => p[x].y - p[y].y).join(" ");
   if (leaves !== "s:b s:e s:c s:a s:d s:f") fail("mapTree (CARD-28): the branches' order, or the cards' order in them: " + leaves);
   const groups = ks.filter(k => k.startsWith("g:")).sort((x, y) => p[x].y - p[y].y).join(" ");
-  if (groups !== "g:me g:busy g:done" || p["r:"].x >= p["g:me"].x || p["g:me"].x + box("g:me").w >= p["s:a"].x) fail("mapTree (CARD-28): root, branches, leaves " + groups);
+  if (groups !== "g:me g:busy g:done" || "r:" in p || p["g:me"].x !== 0 || p["g:me"].x + box("g:me").w >= p["s:a"].x) fail("mapTree (CARD-28, #544): no root, branches at the edge, leaves " + groups);
   if (Math.abs(cy("g:me") - (cy("s:b") + cy("s:e")) / 2) > 1) fail("mapTree (CARD-28): a branch not level with its leaves");
   const objs = ks.filter(k => k.startsWith("o:"));
   if (objs.join() !== "o:ABC-1,o:ABC-3,o:ABC-2" && objs.sort().join() !== "o:ABC-1,o:ABC-2,o:ABC-3") fail("mapTree (CARD-28): the focus's objects " + objs);
@@ -321,7 +321,7 @@ const fail = msg => { console.error(msg); process.exit(1); };
   const mapJs = fs.readFileSync(path.join(STATIC, "js", "map.js"), "utf8");
   const fn = name => { const i = mapJs.indexOf("function " + name + "("); let d = 0, j = mapJs.indexOf("{", i);
     for (; j < mapJs.length; j++) { if (mapJs[j] === "{") d++; else if (mapJs[j] === "}" && --d === 0) break; } return mapJs.slice(i, j + 1); };
-  const mapRoom = new Function(fn("mapRoom") + "; return mapRoom;")();
+  const mapRoom = new Function("const MAP_KMIN = 0.2;" + fn("mapRoom") + "; return mapRoom;")();  // the corner rules, at any floor
   const v = {k: 1, x: 30, y: 10}, b = {x0: 0, y0: 0, x1: 900, y1: 500};
   if (mapRoom(v, b, 1000, 600) !== v) fail("mapRoom (CARD-26): a view that shows it all is kept");
   const w = mapRoom(v, {...b, x1: 1500}, 1000, 600), right = w.x + 1500 * w.k;
@@ -330,6 +330,14 @@ const fail = msg => { console.error(msg); process.exit(1); };
   if (!(z.k < 0.5 && z.x === 600 && z.x + 900 * z.k <= 1000)) fail("mapRoom (CARD-26): the corner stays when it can " + JSON.stringify(z));
   const f = mapRoom({k: 0.5, x: 900, y: 10}, b, 1000, 600);
   if (!(f.k === 0.5 && f.x + 900 * 0.5 <= 1000 && f.x >= 0)) fail("mapRoom (CARD-26): too far right: moves left only as far as it must " + JSON.stringify(f));
+  // CARD-26 (#544): never smaller than 70%: a tree too big for the screen starts at its top left corner, the rest is dragged to
+  const kmin = (mapJs.match(/const MAP_KMIN = ([\d.]+)/) || [])[1];
+  const real = new Function("const MAP_KMIN = " + kmin + ";" + ["mapZoomAt", "mapFitAll", "mapRoom"].map(fn).join("\n") + "; return {mapZoomAt, mapFitAll, mapRoom};")();
+  const big = {x0: 0, y0: 0, x1: 3000, y1: 2000}, fa = real.mapFitAll(big, 1000, 600), za = real.mapZoomAt({k: 0.8, x: 0, y: 0}, 0.1, 0, 0), ra = real.mapRoom({k: 1, x: 0, y: 0}, big, 1000, 600);
+  if (kmin !== "0.7" || fa.k !== 0.7 || za.k !== 0.7 || ra.k !== 0.7 || fa.x !== 20 * 0.7 || fa.y !== 20 * 0.7) fail("CARD-26 (#544): the map's smallest zoom is 70%, from the corner " + JSON.stringify([kmin, fa, za.k, ra.k]));
+  if (!/v\.y \+ \(MAPV\.b\.y1 \+ 20\) \* v\.k \+ 46/.test(mapJs)) fail("CARD-26 (#544): a tree taller than the screen makes the map longer");
+  const css544 = fs.readFileSync(path.join(STATIC, "css", "board.css"), "utf8");
+  if (!/\.map-wrap\.lit \.mn:not\(\.on\) \{ opacity: \.7; \}/.test(css544)) fail("CARD-27 (#544): the rest dims to 70%, not further");
 }
 // #522: the map's group buttons and the legend's key are drawn icons, not font glyphs (▸ ▾ ⓘ come out tiny or as
 // another sign in some themes' fonts)
@@ -507,8 +515,8 @@ const fail = msg => { console.error(msg); process.exit(1); };
   const node = (ref, role) => ({kind: "task", ref, role, children: []});
   const sess = (id, roots, mention) => ({entry: {id}, lane: "done", tree: {roots, groups: {owned: [], mention, hidden: []}}});
   const ss = [sess("a", [node("ABC-1", "own")], [...Array(8)].map((_, i) => node("ABC-" + (10 + i), "mention"))), sess("b", [], [node("ABC-1", "mention")])];
-  const W = {"o:ABC-11": 400, "o:ABC-15": 380}, H = {"o:ABC-11": 44}, box = k => ({w: W[k] || (k.startsWith("s:") ? 360 : k.startsWith("g:") ? 150 : k === "r:" ? 130 : 160),
-    h: H[k] || (k.startsWith("s:") || k.startsWith("g:") ? 30 : k === "r:" ? 34 : 26)});
+  const W = {"o:ABC-11": 400, "o:ABC-15": 380}, H = {"o:ABC-11": 44}, box = k => ({w: W[k] || (k.startsWith("s:") ? 360 : k.startsWith("g:") ? 150 : 160),
+    h: H[k] || (k.startsWith("s:") || k.startsWith("g:") ? 30 : 26)});
   const p = mapTree(ss, mapFocusModel(ss, "s:a"), "s:a", box), ks = Object.keys(p);
   const over = ks.flatMap((x, i) => ks.slice(i + 1).filter(y => p[x].x < p[y].x + box(y).w && p[y].x < p[x].x + box(x).w && p[x].y < p[y].y + box(y).h && p[y].y < p[x].y + box(x).h).map(y => x + "/" + y));
   if (over.length || ks.some(k => p[k].y < 0)) fail("mapTree (CARD-28): wide or tall boxes overlap, or go above the tree " + over);

@@ -663,8 +663,8 @@ try {
     FRONT = front; box.remove(); MAPV.root = null; MAPV.nodes.clear(); MAPV.shown = {}; MAP.pos = null;
     Object.assign(MAPF, {key: null, hist: [], tty: undefined, view: null});
     return JSON.stringify([one, two, same, tiles, go, three, lineLit, tight || gaps]); })()`, "the map's focus");
-  if (focus !== JSON.stringify(["g:done k:task o:ABC-1 o:ABC-2 r: s:a s:b s:c", "g:done k:task o:ABC-3 r: s:a s:b s:c", true, "-,lit,focus", "b/s:c",
-    "g:done k:task o:ABC-1 o:ABC-2 r: s:a s:b s:c", "1/2/true", true])) errors.push("the map's focus (CARD-27, CARD-28, CARD-30): " + focus);
+  if (focus !== JSON.stringify(["g:done k:task o:ABC-1 o:ABC-2 s:a s:b s:c", "g:done k:task o:ABC-3 s:a s:b s:c", true, "-,lit,focus", "b/s:c",
+    "g:done k:task o:ABC-1 o:ABC-2 s:a s:b s:c", "1/2/true", true])) errors.push("the map's focus (CARD-27, CARD-28, CARD-30): " + focus);
   // CARD-28 (#500): many sessions: each a leaf of its branch, the branches say how many; the whole tree fits the pane;
   // CARD-29: a leaf that waits for the user pulses; CARD-31: no strip and no trail above the map; CARD-30: the pin is an
   // icon among its controls
@@ -721,7 +721,7 @@ try {
       Object.assign(MAPF, {key: null, hist: [], tty: undefined, view: null});
     }
     return JSON.stringify(out); })()`, "the map as a board");
-  if (board !== JSON.stringify(["f:done s:f1 s:f3 s:w1 s:w2", true, "true/true/true", "red/💬 2", true, "s:w2", "s:w1",
+  if (board !== JSON.stringify(["f:done s:f1 s:f3 s:w1 s:w2", true, "true/true/true", "red/2", true, "s:w2", "s:w1",
     "s:f1 s:f2 s:f3 s:f4 s:w1 s:w2", "", true])) errors.push("the map as a board (CARD-28, CARD-29, CARD-30, CARD-31, #514): " + board);
   // #515: the map as a navigator. CARD-26 the tree stays when the focus changes, ← Back restores the focus and its view;
   // CARD-22 a click on an object or a line puts it (its far end) in focus; CARD-27 lines to other leaves show on hover,
@@ -741,7 +741,7 @@ try {
       const objs = () => [...MAPV.nodes.keys()].filter(k => k.startsWith("o:")).length, kt = () => box.querySelector('[data-k="k:task"]');
       out.push(kt().querySelector(".mk-n").textContent + "/" + objs());
       const far = MAPV.paths.find(p => p.a === "s:b"), sh = box.querySelector('[data-k="s:b"] .mn-sh');
-      out.push([far.el.classList.contains("far"), getComputedStyle(far.el).opacity, sh && sh.textContent === "↔ " + t("mapShares", "NAV-1")].join("/"));
+      out.push([far.el.classList.contains("far"), getComputedStyle(far.el).opacity, sh && sh.textContent === "1" && sh.title === t("mapShares", "NAV-1")].join("/"));
       mapLight("o:NAV-1"); out.push(far.el.classList.contains("on") && box.querySelector(".map-wrap").classList.contains("lit")); mapLight(null);
       mapSetView({k: 0.8, x: 10, y: 20}); const before = rect("s:c");
       box.querySelector('[data-k="o:NAV-1"]').click(); draw();

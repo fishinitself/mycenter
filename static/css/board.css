@@ -1243,8 +1243,7 @@ main [data-panel][hidden] { display: none !important; }
 .mdot { width: 8px; height: 8px; border-radius: 50%; flex: none; background: var(--muted); }
 .mdot.busy { background: var(--busy); }
 .mdot.me { background: var(--me); }
-.mr, .mg { padding: 0 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); color: var(--fg); }
-.mr .mn-name { font-size: 13px; }
+.mg { padding: 0 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); color: var(--fg); }
 /* CARD-28 (#514): a branch: ▸/▾, its dot, its state, its number large; the waiting one names who waits longest */
 .mg { cursor: pointer; flex-wrap: wrap; align-content: center; column-gap: 6px; row-gap: 2px; }
 .mg:hover { border-color: var(--busy); }
@@ -1263,7 +1262,7 @@ main [data-panel][hidden] { display: none !important; }
 .map-lines .ml.far:not(.on) { opacity: 0 !important; }  /* CARD-27 (#515): in every theme, whatever its lines' opacity */
 .map-lines .ml-hit.far { pointer-events: none; }
 .map-wrap.lit .map-lines .ml.far.on { opacity: .95; }
-.mn-sh { flex: none; max-width: 190px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 10.5px; font-weight: 600;
+.mn-sh { flex: none; display: inline-flex; align-items: center; gap: 2px; white-space: nowrap; font-size: 10.5px; font-weight: 600;
   color: var(--busy); padding: 1px 6px; border-radius: 9px; background: color-mix(in srgb, var(--busy) 12%, transparent); }
 .ms:focus-visible > .mn-go { display: inline; }
 .mo { cursor: pointer; }
@@ -1299,7 +1298,8 @@ main [data-panel][hidden] { display: none !important; }
 /* CARD-29, CARD-30 (#514): the terminal's session (>_) and what is wrong at a session */
 .mn-term { flex: none; font: 700 10.5px/1 ui-monospace, Menlo, monospace; padding: 2px 4px; border-radius: 4px;
   background: var(--fg); color: var(--card); }
-.mn-bd { flex: none; font-size: 10.5px; font-weight: 600; padding: 1px 6px; border-radius: 9px; white-space: nowrap; }
+.mn-bd { flex: none; display: inline-flex; align-items: center; gap: 2px; font-size: 10.5px; font-weight: 600; padding: 1px 6px; border-radius: 9px; white-space: nowrap; }
+.map-cnt { font-size: 12px; font-weight: 600; color: var(--muted); padding: 0 8px 0 2px; white-space: nowrap; }  /* #544 */
 .mn-bd.red { color: var(--me); background: color-mix(in srgb, var(--me) 14%, transparent); }
 .mn-bd.ask { color: var(--busy); background: color-mix(in srgb, var(--busy) 12%, transparent); }
 .map-lines .mt { fill: none; stroke: color-mix(in srgb, var(--muted) 60%, var(--line)); stroke-width: 2.6; }  /* #522: seen on every theme */
@@ -1318,8 +1318,9 @@ main [data-panel][hidden] { display: none !important; }
 /* CARD-27: under the pointer a node, its lines and its neighbours stay bright, the rest dims */
 .mn.new { animation: mn-in .3s ease-out; }
 @keyframes mn-in { from { opacity: 0; } to { opacity: 1; } }
-.map-wrap.lit .mn:not(.on) { opacity: .25; }
-.map-wrap.lit .map-lines .ml:not(.on) { opacity: .12; }
+/* CARD-27 (#544): the rest stays readable while one node is lit */
+.map-wrap.lit .mn:not(.on) { opacity: .7; }
+.map-wrap.lit .map-lines .ml:not(.on) { opacity: .3; }
 .map-wrap.lit .map-lines .ml.on { opacity: 1; stroke-width: 3.2; }
 /* the legend and the zoom float in the map's bottom corners */
 .map-ov { position: absolute; bottom: 8px; z-index: 2; display: flex; gap: 2px; align-items: center; cursor: default; }  /* no frame: plain text on the map */
