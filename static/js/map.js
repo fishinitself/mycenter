@@ -10,7 +10,8 @@ const MAP = {pos: null};  // the places last laid out (CARD-22)
 const MAPV = {root: null, nodes: new Map(), paths: [], tree: [], adj: new Map(), lit: null, bar: null, shown: {}, raf: 0, b: null, center: null};
 // the focus: its node, the earlier ones (for ←), the terminal's tab seen last, the view (null: the focus fits itself)
 const MAPF = {key: null, hist: [], tty: undefined, view: null, name: "", shown: null, views: new Map(), restore: undefined};
-const MAP_NARROW = 860;   // a pane narrower than this puts the focus's objects under its leaf
+const MAP_NARROW = 860;
+const MAP_LEAF = [240, 560];  // #544: a leaf's width: as its name and marks need, within these   // a pane narrower than this puts the focus's objects under its leaf
 // CARD-32: the kinds of line the user hid by the legend
 let MAP_HIDE = new Set();
 try { MAP_HIDE = new Set(JSON.parse(localStorage.getItem("mc.mapHide") || "[]")); } catch (_) {}
@@ -29,12 +30,11 @@ function mapFollow(on) {
   MAPV.bar = ""; mapRefresh();
 }
 
-// the box of a node: a session's leaf ("s:"), a branch ("g:"), the root ("r:") or an object ("o:")
+// the box of a node: a session's leaf ("s:"), a branch ("g:") or an object ("o:"); the tree has no root (#544)
 // CARD-28: an object as big as its text needs (mapTrueBox), within limits; until known, a default
 const MAP_SIZE = new Map();
 function mapBox(k) {
-  return MAP_SIZE.get(k) || (k.startsWith("s:") ? {w: 360, h: 30} : k.startsWith("g:") ? {w: 160, h: 30} : k.startsWith("f:") || k.startsWith("z:") ? {w: 200, h: 26} : k.startsWith("k:") ? {w: 150, h: 28}
-    : k === "r:" ? {w: 130, h: 34} : {w: 300, h: 26});
+  return MAP_SIZE.get(k) || (k.startsWith("s:") ? {w: 360, h: 30} : k.startsWith("g:") ? {w: 160, h: 30} : k.startsWith("f:") || k.startsWith("z:") ? {w: 200, h: 26} : k.startsWith("k:") ? {w: 150, h: 28} : {w: 300, h: 26});
 }
 // CARD-28 (#500): the tree's branches, in order: waits for the user, working, free (a snoozed session is free)
 const MAP_LANES = ["me", "busy", "done"];
@@ -312,7 +312,8 @@ function mapTree(sessions, m, center, box, more, narrow) {
   box = box || mapBox; more = more || {};
   const MAP_ARC = 24;  // #522: how far the middle of a column stands out
   // the leaves stand right of the widest branch (#522: a branch is as wide as its words)
-  const GX = 170, SX = GX + Math.max(150, ...MAP_LANES.map(l => box("g:" + l).w)) + 40, out = {}, mids = [];
+  // CARD-28 (#544): no root: the branches stand at the left edge (the count of sessions is among the map's controls)
+  const GX = 0, SX = GX + Math.max(150, ...MAP_LANES.map(l => box("g:" + l).w)) + 40, out = {};
   const order = MAP_LANES.flatMap(l => sessions.filter(s => mapLane(s) === l)).map(s => "s:" + s.entry.id);
   // #522: the focus's objects in groups by kind ({k, items}); without groups, a session's objects in one column (mapInner)
   const groups = m.groups || null, isS = center && center.startsWith("s:") && order.includes(center);
@@ -357,9 +358,8 @@ function mapTree(sessions, m, center, box, more, narrow) {
     y = Math.max(y, top + box("g:" + lane).h + 6);  // a branch taller than its leaves (its longest wait) keeps its room
     const mid = (top + y - 6) / 2;
     out["g:" + lane] = {x: GX, y: Math.round(mid - box("g:" + lane).h / 2)};
-    mids.push(mid); y += 22;
+    y += 22;
   }
-  out["r:"] = {x: 0, y: Math.round((mids.length ? (mids[0] + mids[mids.length - 1]) / 2 : 0) - box("r:").h / 2)};
   const leaves = sessions.map(s => "s:" + s.entry.id), mid = k => out[k].y + box(k).h / 2;
   const ox = SX + Math.max(0, ...leaves.map(k => box(k).w)) + 110 + (narrow ? 0 : MAP_ARC);
   if (narrow && isS && (groups ? groups.length : sItems.length)) return out;
@@ -447,15 +447,18 @@ function mapNeighbours(m) {
   return adj;
 }
 
-// CARD-26: zoom by f around the point (px, py) of the viewport, keeping that point where it is; 0.2..3 times
+// CARD-26 (#544): never smaller than this: names stay readable, a bigger map makes the page longer and is dragged
+const MAP_KMIN = 0.7;
+// CARD-26: zoom by f around the point (px, py) of the viewport, keeping that point where it is; MAP_KMIN..3 times
 function mapZoomAt(v, f, px, py) {
-  const k = Math.min(3, Math.max(0.2, v.k * f)), r = k / v.k;
+  const k = Math.min(3, Math.max(MAP_KMIN, v.k * f)), r = k / v.k;
   return {k, x: px - (px - v.x) * r, y: py - (py - v.y) * r};
 }
 // the whole map (its bounds b) in a viewport (vw × vh), in its middle
 function mapFitAll(b, vw, vh) {
-  const w = b.x1 - b.x0 + 40, h = b.y1 - b.y0 + 40, k = Math.min(3, Math.max(0.2, Math.min(vw / w, vh / h) * 0.97));
-  return {k, x: (vw - w * k) / 2 - (b.x0 - 20) * k, y: (vh - h * k) / 2 - (b.y0 - 20) * k};
+  const w = b.x1 - b.x0 + 40, h = b.y1 - b.y0 + 40, k = Math.min(3, Math.max(MAP_KMIN, Math.min(vw / w, vh / h) * 0.97));
+  // in the middle when it fits; else from its top left corner (the rest is dragged to, or below on the longer page)
+  return {k, x: Math.max(0, (vw - w * k) / 2) - (b.x0 - 20) * k, y: Math.max(0, (vh - h * k) / 2) - (b.y0 - 20) * k};
 }
 
 // CARD-26 (#516): the view v, zoomed out just enough for the bounds b to fit vw × vh, the corner (x0, y0) staying where
@@ -466,7 +469,7 @@ function mapRoom(v, b, vw, vh) {
   if (fits(v.k, v.x, v.y)) return v;
   const W = b.x1 - b.x0, H = b.y1 - b.y0, kf = Math.min(v.k, (vw - 2 * M) / W, (vh - 2 * M) / H);
   const kc = Math.min(v.k, (vw - M - Math.max(0, sx)) / W, (vh - M - Math.max(0, sy)) / H);  // from the corner where it is
-  const k = Math.max(0.2, kc >= 0.6 * kf ? kc : kf);  // the corner stays, unless that would make it all too small
+  const k = Math.max(MAP_KMIN, kc >= 0.6 * kf ? kc : kf);  // the corner stays, unless that would make it all too small
   let x = sx - b.x0 * k, y = sy - b.y0 * k;
   x -= Math.max(0, x + b.x1 * k - (vw - M)); y -= Math.max(0, y + b.y1 * k - (vh - M));
   return {k, x: Math.max(x, -b.x0 * k), y: Math.max(y, -b.y0 * k)};  // never past the left or the top
@@ -484,9 +487,10 @@ function mapCurView() {
 function mapApply() {
   const vp = mapVp();
   if (!vp || !vp.clientWidth || !MAPV.b) return;
-  const want = mapFillHeight(vp.getBoundingClientRect().top + scrollY, innerHeight);
-  if (vp.style.height !== want + "px") vp.style.height = want + "px";
   const v = mapCurView();
+  // CARD-26 (#544): a tree taller than the screen at the smallest zoom makes the map, and the page, longer
+  const want = Math.max(mapFillHeight(vp.getBoundingClientRect().top + scrollY, innerHeight), Math.ceil(v.y + (MAPV.b.y1 + 20) * v.k + 46));
+  if (vp.style.height !== want + "px") vp.style.height = want + "px";
   vp.firstChild.style.transform = `translate(${v.x}px, ${v.y}px) scale(${v.k})`;
 }
 function mapSetView(v) { MAPF.view = v; mapApply(); }
@@ -641,7 +645,7 @@ function mapName(k, sessions, every) {
 }
 
 function mapPaintBar() {
-  const sig = JSON.stringify([LANG, [...MAP_HIDE], MAPF.follow, MAP_GST, !!MAPV.keyOpen]);
+  const sig = JSON.stringify([LANG, [...MAP_HIDE], MAPF.follow, MAP_GST, !!MAPV.keyOpen, MAPV.nSes]);
   if (!MAPV.root || MAPV.bar === sig) return;
   MAPV.bar = sig;
   // CARD-30 (#383): follows the terminal, or the focus pinned: an icon among the map's controls, its state in its look
@@ -661,7 +665,8 @@ function mapPaintBar() {
   MAPV.root.querySelector(".map-nx").replaceChildren(el("button", {class: "map-zb map-next", title: t("mapNextTip"), "aria-label": t("mapNextTip"),
     onclick: () => mapGoWaiting()}, icon("next")));
   // CARD-32: the legend: a sample of each kind of line; a click hides or shows that kind
-  MAPV.root.querySelector(".map-legend").replaceChildren(...MAP_KINDS.map(kd => el("button", {class: "map-lg" + (MAP_HIDE.has(kd) ? " off" : ""),
+  // CARD-28 (#544): how many live sessions the tree has (it has no root to say it)
+  MAPV.root.querySelector(".map-legend").replaceChildren(el("span", {class: "map-cnt", text: t("mapNSessions", MAPV.nSes || 0)}), ...MAP_KINDS.map(kd => el("button", {class: "map-lg" + (MAP_HIDE.has(kd) ? " off" : ""),
     title: t("mapLgTip_" + kd) + "\n" + t("mapLgClick"), onclick: ev => {
       MAP_HIDE = legendPick(MAP_HIDE, MAP_KINDS, kd, ev.metaKey || ev.ctrlKey);
       try { localStorage.setItem("mc.mapHide", JSON.stringify([...MAP_HIDE])); } catch (_) {} mapRefresh(); }},
@@ -669,7 +674,7 @@ function mapPaintBar() {
     // #522: ⓘ says what the marks on a leaf mean
     el("button", {class: "map-lg map-ki" + (MAPV.keyOpen ? " on" : ""), title: t("mapKeyTip"), "aria-label": t("mapKeyTip"), "aria-expanded": String(!!MAPV.keyOpen),
       onclick: () => { MAPV.keyOpen = !MAPV.keyOpen; MAPV.bar = ""; mapPaintBar(); }}, icon("info")),
-    MAPV.keyOpen ? el("div", {class: "map-key"}, ...[["💬 N", "mapKey_ask"], ["↔ " + t("mapShares", "KEY +N"), "mapKey_share"], [[icon("x"), " CI"], "mapKey_red"], [">_", "mapKey_term"],
+    MAPV.keyOpen ? el("div", {class: "map-key"}, ...[[[icon("msg"), " N"], "mapKey_ask"], [[icon("link"), " N"], "mapKey_share"], [[icon("x")], "mapKey_red"], [">_", "mapKey_term"],
       [[icon("chevR"), icon("activeOnly"), icon("chevD")], "mapKey_groups"]].map(([k, v]) => el("div", {class: "map-key-r"}, el("b", ...(typeof k === "string" ? [{text: k}] : [{}, ...k])), el("span", {text: t(v)})))) : "");
 }
 
@@ -779,7 +784,7 @@ function mapView(sessions) {
   m = {...m, groups: G.map(g => ({k: g.k, items: g.items}))};
   // CARD-22: the places follow the sessions, their states and the focus; a change glides there, nothing else moves
   // CARD-28 (#514): the waiting branch is taller when it names who waits longest
-  MAPV.longest = mapLongest(sessions);
+  MAPV.longest = mapLongest(sessions); MAPV.nSes = sessions.length;
   // #522: a branch as wide as its words in this language and theme (its name and number; who waits longest)
   for (const lane of MAP_LANES) {
     const n = sessions.filter(s => mapLane(s) === lane).length, lg = lane === "me" ? MAPV.longest : null;
@@ -789,6 +794,21 @@ function mapView(sessions) {
       el("div", {class: "mn mg"}, el("span", {class: "mg-fold"}, icon("chevD")), el("span", {class: "mdot " + lane}),
         el("span", {class: "mn-name", text: t("mapGrp_" + lane)}), el("b", {class: "mg-n", text: String(n)})),
       lg ? el("div", {class: "mn mg"}, el("span", {class: "mg-long"}, icon("clock"), " " + longTxt)) : null])), h: lg ? 50 : 30});
+  }
+  // CARD-27 (#515, #544): a lit leaf marks what it shares with the focus: a link and their number, their names in its tip
+  const label = o => o.kind === "task" ? o.ref : o.kind === "branch" ? o.node.ref : o.node.label || prLabel(o.ref);
+  const shares = k => lit.has(k) && center && center.startsWith("s:") ? m.objs.filter(o => o.links.some(l => "s:" + l.sid === k)).map(label) : [];
+  // CARD-28 (#544): a leaf's marks are a sign and a number each, what they are in their tips, so its name has the room
+  const shMark = sh => sh.length ? el("span", {class: "mn-sh", title: t("mapShares", sh.join(", "))}, gi("link"), String(sh.length)) : null;
+  const leafMarks = (sh, bd) => [shMark(sh),
+    bd.red ? el("span", {class: "mn-bd red", title: t("mapRedTip", bd.red)}, gi("x")) : null,
+    bd.asks ? el("span", {class: "mn-bd ask", title: t("mapAsksTip", bd.asks)}, gi("msg"), String(bd.asks)) : null];
+  // CARD-28 (#544): a leaf as wide as its whole name and marks (the time at its widest), within MAP_LEAF
+  for (const s of leaves) {
+    const k = "s:" + s.entry.id, name = mapName(k, sessions, every) || t("noName"), bd = mapBadges(s.entry.id), sh = shares(k), here = k === term;
+    MAP_SIZE.set(k, {w: Math.min(MAP_LEAF[1], Math.max(MAP_LEAF[0], mapFitW(JSON.stringify(["s", LANG, name, sh.length, bd, here]), () => [
+      el("div", {class: "mn ms"}, el("span", {class: "mdot"}), here ? el("span", {class: "mn-term", text: ">_"}) : null, el("span", {class: "mn-name", text: name}),
+        ...leafMarks(sh, bd), el("span", {class: "state", text: "9 " + t("h") + " 59 " + t("min")}))]) + 26)), h: 30});
   }
   const vp0 = mapVp(), vw = vp0 && vp0.clientWidth || innerWidth;
   MAPV.narrow = vw < MAP_NARROW;
@@ -813,7 +833,7 @@ function mapView(sessions) {
   const NS = "http://www.w3.org/2000/svg";
   MAPV.tree = [];
   for (const k of keys) {
-    const up = k.startsWith("g:") ? "r:" : k.startsWith("s:") ? "g:" + mapLane(sessions.find(s => "s:" + s.entry.id === k)) : k.startsWith("f:") ? "g:" + k.slice(2) : null;
+    const up = k.startsWith("s:") ? "g:" + mapLane(sessions.find(s => "s:" + s.entry.id === k)) : k.startsWith("f:") ? "g:" + k.slice(2) : null;
     if (!up) continue;
     const d = document.createElementNS(NS, "path");
     d.setAttribute("class", "mt");
@@ -851,8 +871,6 @@ function mapView(sessions) {
 
   // the nodes: kept while what they say is the same
   const want = new Map();
-  want.set("r:", {sig: JSON.stringify([LANG, sessions.length]), make: () =>
-    el("div", {class: "mn mr"}, el("span", {class: "mn-name", text: t("sessions") + " · " + sessions.length}))});
   // CARD-28 (#514): a branch: ▸/▾ folds it, its state, its number large; "waits" adds who waits longest (a click: focus)
   const longest = MAPV.longest;
   for (const lane of MAP_LANES) {
@@ -870,9 +888,6 @@ function mapView(sessions) {
         onclick: ev => { ev.stopPropagation(); mapFoldLane(lane); }, onkeydown: ev => { if (ev.key === "Enter") mapFoldLane(lane); }},
         el("span", {class: "mn-name", text: t("mapFolded", fold.more[lane])}))});
   }
-  // CARD-27 (#515): a lit leaf names what it shares with the focus ("↔ ABC-1 +2"): the line to it shows on hover
-  const label = o => o.kind === "task" ? o.ref : o.kind === "branch" ? o.node.ref : o.node.label || prLabel(o.ref);
-  const shares = k => center && center.startsWith("s:") ? m.objs.filter(o => o.links.some(l => "s:" + l.sid === k)).map(label) : [];
   for (const s of leaves) {
     const e = s.entry, k = "s:" + e.id, name = mapName(k, sessions, every) || t("noName"), state = labelText(s.label);
     const t0 = mapSince(s), bd = mapBadges(e.id), here = k === term;
@@ -883,9 +898,7 @@ function mapView(sessions) {
         s.lane === "me" ? el("span", {class: "dot"}) : el("span", {class: "mdot " + mapLane(s)}),
         // CARD-30 (#514): >_ the session of the terminal's current tab (the outline is the focus)
         here ? el("span", {class: "mn-term", text: ">_", title: t("mapTermTip")}) : null,
-        el("span", {class: "mn-name", text: name}),
-        bd.red ? el("span", {class: "mn-bd red", title: t("mapRedTip", bd.red)}, gi("x"), " CI") : null,
-        bd.asks ? el("span", {class: "mn-bd ask", text: "💬 " + bd.asks, title: t("mapAsksTip", bd.asks)}) : null,
+        el("span", {class: "mn-name", text: name}), ...leafMarks([], bd),
         t0 > 0 ? since(t0) : null,  // its state: the branch, the dot, the tip
         el("span", {class: "mn-go", role: "button", title: t("goTo"), "aria-label": t("goTo"),
           onclick: ev => { ev.stopPropagation(); goTo(s); }}, gi("open")))});
@@ -928,14 +941,14 @@ function mapView(sessions) {
     else { node.classList.add("new"); stage.append(node); }
     MAPV.nodes.set(k, {sig: w.sig, el: node});
   }
-  // CARD-27 (#515): what a lit leaf shares with the focus, changed in place (the leaf is kept, it glides)
+  // CARD-27 (#515, #544): what a lit leaf shares with the focus, changed in place (the leaf is kept, it glides)
   for (const s of leaves) {
-    const k = "s:" + s.entry.id, n = MAPV.nodes.get(k), sh = lit.has(k) ? shares(k) : [];
+    const k = "s:" + s.entry.id, n = MAPV.nodes.get(k), sh = shares(k), old = n && n.el.querySelector(".mn-sh");
     if (!n) continue;
-    const txt = sh.length ? "↔ " + t("mapShares", sh[0] + (sh.length > 1 ? " +" + (sh.length - 1) : "")) : "", old = n.el.querySelector(".mn-sh");
-    if ((old ? old.textContent : "") === txt) { if (old) old.title = sh.join("\n"); continue; }
+    const tip = sh.length ? t("mapShares", sh.join(", ")) : "";
+    if ((old ? old.title : "") === tip && (!old || old.textContent === String(sh.length))) continue;
     if (old) old.remove();
-    if (txt) n.el.querySelector(".mn-name").after(el("span", {class: "mn-sh", text: txt, title: sh.join("\n")}));
+    if (sh.length) n.el.querySelector(".mn-name").after(shMark(sh));
   }
   for (const [k, n] of MAPV.nodes) { n.el.style.width = mapBox(k).w + "px"; n.el.style.height = mapBox(k).h + "px"; }  // their size at once
   // new nodes start at their place; the others glide there when the tree changed, else stay
