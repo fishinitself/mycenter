@@ -343,7 +343,7 @@ const fail = msg => { console.error(msg); process.exit(1); };
 {
   const mapJs = fs.readFileSync(path.join(STATIC, "js", "map.js"), "utf8"), css = fs.readFileSync(path.join(STATIC, "css", "board.css"), "utf8");
   if (/"⏱/.test(mapJs) || /text: [^,}]*"[▸▾◐]/.test(mapJs) || /\["[▸▾◐ ]+", "mapKey/.test(mapJs)) fail("map (#522): ▸ ▾ ◐ ⏱ as text on the map: draw them (icon)");
-  if (!/function mapTrueBox\(sig, make, max\) \{\n  sig = \(document\.documentElement\.dataset\.theme \|\| ""\) \+ sig;/.test(mapJs)) fail("mapTrueBox (#522): measured per theme");
+  if (!/function mapTrueBox\(sig, make, max\) \{\r?\n  sig = \(document\.documentElement\.dataset\.theme \|\| ""\) \+ sig;/.test(mapJs)) fail("mapTrueBox (#522): measured per theme");
   if (!css.includes(".map-lines .ml.far:not(.on) { opacity: 0 !important; }")) fail("map (CARD-27, #522): a far line hidden in every theme");
 }
 // #522: the focus's objects in groups by kind: folded (none), active (the unfinished and a row of the finished), all;
