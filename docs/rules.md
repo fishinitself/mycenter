@@ -904,7 +904,8 @@ CI-10. Approving a build and answering its input happen only on the user's click
        Fix it included, starts, approves, answers or cancels a build. For now the board offers no re-run.
 CI-11. A failed build of mine offers **Fix it**: a new session for the build, by the rules of any object (W-1..W-5), in
        the build's repository and on its branch; its first message holds the build's link, what failed (jobs, tests,
-       build problems) and the end of the log, cut to a size.
+       build problems) and the end of the log, cut to a size. The log is read with any gh version: one that asks to allow a log's escape
+       sequences (colours, gh 2.108) is asked again with its flag, and the sequences are cleaned before the message (#532).
 CI-12. Builds are read by polling (SRC-6), with requests bounded by count: my latest builds, each session branch's
        latest, the last two of each configuration I build on a shared branch; a build that runs is read again until it
        ends, and there are no webhooks: the board is local. A CI that cannot find my builds by itself (Jenkins) reads

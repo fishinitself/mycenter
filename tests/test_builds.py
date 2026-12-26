@@ -257,6 +257,41 @@ class GitHubActions(unittest.TestCase):
                 github.ADAPTER.approve({"cli": "gh"}, "9", "acme/app")
 
 
+class GhEscapes(unittest.TestCase):
+    """CI-11 (#532): gh 2.108 prints a job's log (colours: escape sequences) only with --allow-escape-sequences, which
+    older gh does not know: the board asks again with it only when gh names it."""
+
+    def calls(self, answers):
+        from unittest import mock
+        from mycenter.services import connections
+        seen, it = [], iter(answers)
+
+        def run(cmd, **kw):
+            seen.append(cmd[1:])
+            code, out, err = next(it)
+            return mock.Mock(returncode=code, stdout=out, stderr=err)
+        with mock.patch.object(connections.subprocess, "run", run):
+            try:
+                out = connections.github.run(["api", "repos/o/r/actions/jobs/1/logs"], conf={"cli": "gh"})
+            except RuntimeError as e:
+                out = "error: " + str(e)
+        return seen, out
+
+    def test_asks_again_with_the_flag(self):
+        seen, out = self.calls([(1, "", "the response contains terminal escape sequences; pass --allow-escape-sequences"),
+                                (0, "\x1b[31mred\x1b[0m", "")])
+        self.assertEqual(seen, [["api", "repos/o/r/actions/jobs/1/logs"], ["api", "repos/o/r/actions/jobs/1/logs", "--allow-escape-sequences"]])
+        self.assertEqual(out, "\x1b[31mred\x1b[0m")
+
+    def test_an_old_gh_is_asked_once(self):
+        seen, out = self.calls([(0, "log", "")])
+        self.assertEqual((len(seen), out), (1, "log"))
+
+    def test_another_error_is_not_asked_again(self):
+        seen, out = self.calls([(1, "", "HTTP 404: Not Found")])
+        self.assertEqual((len(seen), out), (1, "error: gh: HTTP 404: Not Found"))
+
+
 class GitLabCI(unittest.TestCase):
     """CI-1..CI-3, CI-5, CI-7, CI-10 for GitLab CI: a pipeline is a build, one stopped at a manual job is a decision."""
     P = "acme/platform/infra"

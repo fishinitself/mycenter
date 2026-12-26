@@ -7,6 +7,10 @@ import abc, base64, html, imaplib, json, os, queue, re, shutil, socket, struct, 
 from mycenter.settings import config, i18n
 
 
+# gh 2.108 refuses an answer with terminal escape sequences without this flag; older gh does not know it (#532). The
+# sequences never reach a message: a log is cleaned before (sources/ci ANSI)
+ESCAPES = "--allow-escape-sequences"
+
 class Connection(abc.ABC):
     """What every connection gives; a kind must define check, or it cannot be made."""
     kind = ""
@@ -155,6 +159,8 @@ class GitHub(Connection):
         if not cli:
             raise RuntimeError("GitHub (gh) is not set up")
         r = subprocess.run([cli, *args], capture_output=True, text=True, timeout=timeout)
+        if r.returncode and ESCAPES in r.stderr:  # CI-11 (#532): gh 2.108 prints a job's log (colours) only when asked
+            r = subprocess.run([cli, *args, ESCAPES], capture_output=True, text=True, timeout=timeout)
         if r.returncode:
             raise RuntimeError("gh: " + (r.stderr.strip() or "failed")[:200])
         return r.stdout
