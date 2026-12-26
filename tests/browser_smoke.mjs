@@ -635,7 +635,8 @@ try {
       box.querySelector(".map-wrap").classList.contains("lit"), box.querySelectorAll(".mn.on").length];
     mapSetView(null); mapLight(null); box.remove(); MAPV.root = null; MAPV.nodes.clear(); MAPV.shown = {}; MAP.pos = null;
     return JSON.stringify(out); })()`, "the map in place");
-  if (still !== JSON.stringify([true, true, true, true, true, 2])) errors.push("the map in place (CARD-22, CARD-26, CARD-27): " + still);
+  // the leaf, its object and the object's group light together (#522)
+  if (still !== JSON.stringify([true, true, true, true, true, 3])) errors.push("the map in place (CARD-22, CARD-26, CARD-27): " + still);
   // CARD-28, CARD-30 (#500): every session a leaf of the tree, the focus open with its objects; it follows the
   // terminal's tab; a node in both focuses is the same element (it glides, it is not drawn again)
   const focus = await ev(`(() => {
@@ -662,8 +663,8 @@ try {
     FRONT = front; box.remove(); MAPV.root = null; MAPV.nodes.clear(); MAPV.shown = {}; MAP.pos = null;
     Object.assign(MAPF, {key: null, hist: [], tty: undefined, view: null});
     return JSON.stringify([one, two, same, tiles, go, three, lineLit, tight || gaps]); })()`, "the map's focus");
-  if (focus !== JSON.stringify(["g:done o:ABC-1 o:ABC-2 r: s:a s:b s:c", "g:done o:ABC-3 r: s:a s:b s:c", true, "-,lit,focus", "b/s:c",
-    "g:done o:ABC-1 o:ABC-2 r: s:a s:b s:c", "1/2/true", true])) errors.push("the map's focus (CARD-27, CARD-28, CARD-30): " + focus);
+  if (focus !== JSON.stringify(["g:done k:task o:ABC-1 o:ABC-2 r: s:a s:b s:c", "g:done k:task o:ABC-3 r: s:a s:b s:c", true, "-,lit,focus", "b/s:c",
+    "g:done k:task o:ABC-1 o:ABC-2 r: s:a s:b s:c", "1/2/true", true])) errors.push("the map's focus (CARD-27, CARD-28, CARD-30): " + focus);
   // CARD-28 (#500): many sessions: each a leaf of its branch, the branches say how many; the whole tree fits the pane;
   // CARD-29: a leaf that waits for the user pulses; CARD-31: no strip and no trail above the map; CARD-30: the pin is an
   // icon among its controls
@@ -735,12 +736,12 @@ try {
     const rect = k => { const b = box.querySelector('[data-k="' + k + '"]').getBoundingClientRect(); return Math.round(b.x) + "," + Math.round(b.y); };
     const key = k => document.body.dispatchEvent(new KeyboardEvent("keydown", {key: k, bubbles: true}));
     try {
-      refresh = () => Promise.resolve(); FRONT = {}; MAPF.follow = false; MAP_FOLD = new Set(); MAP_MORE.clear(); LAST = {live: ss}; VIEW = "map";
+      refresh = () => Promise.resolve(); FRONT = {}; MAPF.follow = false; MAP_FOLD = new Set(); MAP_GST = {}; LAST = {live: ss}; VIEW = "map";
       MAPF.key = "s:a"; draw();
-      const more = box.querySelector('[data-k="x:more"]'), objs = () => [...MAPV.nodes.keys()].filter(k => k.startsWith("o:")).length;
-      out.push((more && more.textContent === t("mapMore", 3)) + "/" + objs());
+      const objs = () => [...MAPV.nodes.keys()].filter(k => k.startsWith("o:")).length, kt = () => box.querySelector('[data-k="k:task"]');
+      out.push(kt().querySelector(".mk-n").textContent + "/" + objs());
       const far = MAPV.paths.find(p => p.a === "s:b"), sh = box.querySelector('[data-k="s:b"] .mn-sh');
-      out.push([far.el.classList.contains("far"), getComputedStyle(far.el).opacity, sh ? sh.textContent : "-"].join("/"));
+      out.push([far.el.classList.contains("far"), getComputedStyle(far.el).opacity, sh && sh.textContent === "↔ " + t("mapShares", "NAV-1")].join("/"));
       mapLight("o:NAV-1"); out.push(far.el.classList.contains("on") && box.querySelector(".map-wrap").classList.contains("lit")); mapLight(null);
       mapSetView({k: 0.8, x: 10, y: 20}); const before = rect("s:c");
       box.querySelector('[data-k="o:NAV-1"]').click(); draw();
@@ -750,18 +751,21 @@ try {
       mapSetView({k: 1.5, x: 0, y: 0}); key("ArrowLeft"); draw();
       out.push(MAPF.key + "/" + box.querySelector(".map-stage").style.transform.includes("scale(0.8)"));
       MAPF.key = "s:a"; draw(); key("ArrowDown"); draw(); out.push(MAPF.key); key("ArrowRight"); draw(); out.push(MAPF.key);
-      MAPF.key = "s:a"; draw(); box.querySelector('[data-k="x:more"]').click(); draw(); out.push(objs() + "/" + !box.querySelector('[data-k="x:more"]'));
-      MAPF.key = "s:a"; draw(); const near = [...box.querySelectorAll(".ml-hit")].find(h => MAPV.paths[+h.dataset.i].a === "s:a" && MAPV.paths[+h.dataset.i].b === "o:NAV-1");
+      // #522: a click on a group steps it: active, all, folded; the buttons set every group
+      MAPF.key = "s:a"; draw(); kt().click(); draw(); kt().click(); draw(); out.push(objs() + "/" + kt().classList.contains("folded"));
+      [...box.querySelectorAll(".map-gs button")][1].click(); draw(); out.push(objs() + "/" + box.querySelectorAll(".map-gs button.on").length);
+      [...box.querySelectorAll(".map-gs button")][2].click(); draw(); out.push(box.querySelector(".map-gs button:nth-child(3)").classList.contains("on") && Object.keys(MAP_GST).length === 5);
+      MAPF.key = "s:a"; draw(); const near = [...box.querySelectorAll(".ml-hit")].find(h => MAPV.paths[+h.dataset.i].a === "k:task" && MAPV.paths[+h.dataset.i].b === "o:NAV-1");  // the focus's line comes from the group (#522)
       near.dispatchEvent(new MouseEvent("click", {bubbles: true})); draw(); out.push(MAPF.key);  // from the focus: the object
       box.style.width = "700px"; MAPV.root = null; MAPV.nodes.clear(); MAPV.shown = {}; MAP.pos = null; box.replaceChildren(); MAPF.view = null; MAPF.key = "s:a"; draw(); draw();
       const P = MAP.pos; out.push(MAPV.narrow && P["o:NAV-1"].x < P["s:a"].x + 100 && P["o:NAV-1"].y > P["s:a"].y && P["s:b"].y > P["o:NAV-1"].y);
     } catch (e) { out.push("ERR " + e.message); } finally {
-      refresh = r0; FRONT = front; LAST = last0; VIEW = view0; MAP_MORE.clear(); MAPF.follow = true;
+      refresh = r0; FRONT = front; LAST = last0; VIEW = view0; MAP_GST = {}; localStorage.removeItem("mc.mapGroups"); MAPF.follow = true;
       box.remove(); MAPV.root = null; MAPV.nodes.clear(); MAPV.shown = {}; MAP.pos = null;
       Object.assign(MAPF, {key: null, hist: [], tty: undefined, view: null, shown: null, restore: undefined}); MAPF.views.clear();
     }
     return JSON.stringify(out); })()`, "the map as a navigator");
-  if (nav !== JSON.stringify(["true/4", "true/0/↔ NAV-1", true, "o:NAV-1", true, true, "s:b", "o:NAV-1/true", "s:b", "o:NAV-1", "7/true", "o:NAV-1", true]))
+  if (nav !== JSON.stringify(["7/7", "true/0/true", true, "o:NAV-1", true, true, "s:b", "o:NAV-1/true", "s:b", "o:NAV-1", "0/true", "7/1", true, "o:NAV-1", true]))
     errors.push("the map as a navigator (CARD-22, CARD-26, CARD-27, CARD-28, #515): " + nav);
   // #516: CARD-28 a task in focus says how many sessions it has, its PRs, branches and builds (state in words) and the
   // messages that name it stand right of it; a click on a part puts its PR in focus; CARD-27 a line's tip says why
@@ -810,18 +814,29 @@ try {
     const box = document.createElement("div"); box.style.width = "1100px"; document.body.append(box);
     const draw = () => { const r = mapView(ss); if (r.parentNode !== box) box.append(r); mapApply(); };
     try {
-      refresh = () => Promise.resolve(); MAPF.follow = false; MAP_FOLD = new Set(); MAP_DONE_OPEN.clear(); MAPF.key = "s:a"; draw();
-      const g = box.querySelector('[data-k="y:done"]'), objs = () => [...MAPV.nodes.keys()].filter(k => k.startsWith("o:")).sort().join(" ");
-      out.push(g ? g.textContent : "-", objs(), MAPV.nodes.get("s:b").el.classList.contains("lit"));
-      g.click(); draw(); out.push(objs().split(" ").length, !box.querySelector('[data-k="y:done"]'), MAPV.nodes.get("s:b").el.classList.contains("lit"));
+      refresh = () => Promise.resolve(); MAPF.follow = false; MAP_FOLD = new Set(); MAP_GST = {}; MAPF.key = "s:a"; draw();
+      const objs = () => [...MAPV.nodes.keys()].filter(k => k.startsWith("o:")).sort().join(" ");
+      out.push((box.querySelector('[data-k="z:task"]') || {}).textContent, (box.querySelector('[data-k="z:pr"]') || {}).textContent, objs(), MAPV.nodes.get("s:b").el.classList.contains("lit"));
+      box.querySelector('[data-k="z:pr"]').click(); draw();
+      out.push(objs(), !box.querySelector('[data-k="z:pr"]'), MAPV.nodes.get("s:b").el.classList.contains("lit"), MAPV.nodes.get("o:https://git/r/pull/1").el.classList.contains("done"));
+      // #522: a folded group: no objects, and the pointer on it lights the sessions they lead to; its state is kept
+      box.querySelector('[data-k="k:pr"]').click(); draw(); mapLight("k:pr");
+      out.push(objs(), MAPV.nodes.get("s:b").el.classList.contains("on"), JSON.parse(localStorage.getItem("mc.mapGroups")).pr); mapLight(null);
+      // #522: ⓘ opens the key of the marks, and closes it
+      box.querySelector(".map-ki").click(); const rows = box.querySelectorAll(".map-key-r").length; box.querySelector(".map-ki").click();
+      out.push(rows + "/" + box.querySelectorAll(".map-key-r").length);
+      // #522: "Sessions: N" only from two
+      MAPF.key = "o:https://git/r/pull/1"; draw(); const two = box.querySelector(".mo-ns");
+      MAPF.key = "o:FIN-1"; draw(); out.push(two && two.textContent === t("mapNSessions", 2), !box.querySelector(".mo-ns"));
     } catch (e) { out.push("ERR " + e.message); } finally {
-      refresh = r0; MAP_DONE_OPEN.clear(); MAPF.follow = true;
+      refresh = r0; MAP_GST = {}; localStorage.removeItem("mc.mapGroups"); MAPF.follow = true; MAPV.keyOpen = false;
       box.remove(); MAPV.root = null; MAPV.nodes.clear(); MAPV.shown = {}; MAP.pos = null;
       Object.assign(MAPF, {key: null, hist: [], tty: undefined, view: null, shown: null, restore: undefined}); MAPF.views.clear();
     }
     return JSON.stringify(out); })()`, "finished objects");
-  const finWant = await ev(`JSON.stringify(["▸ " + t("mapDone", 3), "o:FIN-1", false, 4, true, true])`, "finished want");
-  if (fin !== finWant) errors.push("finished objects folded (CARD-28): " + fin);
+  const finWant = await ev(`JSON.stringify([t("mapFin", 1), t("mapFin", 2), "o:FIN-1", false, "o:FIN-1 o:https://git/r/pull/1 o:https://git/r/pull/2", true, true, true,
+    "o:FIN-1", true, "fold", "5/0", true, true])`, "finished want");
+  if (fin !== finWant) errors.push("groups: finished ones as a row (CARD-28, #522): " + fin);
   await ev(`(() => { MAP_FOLD = window.__fold0; })()`, "map fold back");
   // CARD-16: one button folds every open card (a fold inside a card stays as it was); it shows while a card is open
   const folded = await ev(`(() => {

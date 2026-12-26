@@ -277,9 +277,10 @@ const fail = msg => { console.error(msg); process.exit(1); };
   if (!under || nar["s:a"].y !== wide["s:a"].y || nar["s:c"].y <= wide["s:c"].y) fail("mapTree narrow (CARD-28, #515): objects under the focus's leaf, the leaves below make room " + JSON.stringify(nar));
   const ks = Object.keys(nar), over = ks.flatMap((x, i) => ks.slice(i + 1).filter(y => nar[x].x < nar[y].x + box(y).w && nar[y].x < nar[x].x + box(x).w && nar[x].y < nar[y].y + box(y).h && nar[y].y < nar[x].y + box(x).h).map(y => x + "/" + y));
   if (over.length) fail("mapTree narrow (CARD-28): boxes overlap " + over);
-  const mm = {...mapFocusModel(ss, "s:b"), more: 5}, wm = mapTree(ss, mm, "s:b");
-  const col = Object.keys(wm).filter(k => k.startsWith("o:") || k.startsWith("x:")).sort((x, y) => wm[x].y - wm[y].y);
-  if (col[col.length - 1] !== "x:more" || wm["x:more"].x !== wm[col[0]].x) fail("mapTree (CARD-28, #515): More N last in the focus's column " + col);
+  // #522: in groups, narrow: each group under the leaf, its items under it, indented again
+  const ng = mapTree(ss, {...mapFocusModel(ss, "s:b"), groups: [{k: "k:task", items: ["o:ABC-1", "o:ABC-2"]}]}, "s:b", null, {}, true);
+  if (!(ng["k:task"].y > ng["s:b"].y && ng["o:ABC-1"].x > ng["k:task"].x && ng["o:ABC-1"].y > ng["k:task"].y && ng["s:c"].y > ng["o:ABC-2"].y))
+    fail("mapTree narrow groups (CARD-28, #522): " + JSON.stringify(ng));
 }
 // CARD-28 (#516): a task in focus: its branches (a branch with PRs as its PRs) and their builds from the trees, the
 // messages that name it, in a column right of it; CARD-27: why a session is linked
@@ -310,10 +311,10 @@ const fail = msg => { console.error(msg); process.exit(1); };
   const feeds = [["mail", {items: [{id: "1", keys: ["ABC-1"]}, {id: "2", keys: ["ABC-2"]}]}], ["teams", {items: [{id: "x", keys: ["ABC-1", "ABC-3"]}]}]];
   const msgs = F.mapMsgs("ABC-1", feeds).map(q => q.k).join(" ");
   if (msgs !== "q:mail:1 q:teams:x") fail("mapMsgs (CARD-28, #516): the messages that name the task " + msgs);
-  const fm = {...F.mapFocusModel(ss, "o:ABC-1"), parts: ["p:u/7", "b:c1", "q:mail:1"]}, P = F.mapTree(ss, fm, "o:ABC-1");
-  const col = fm.parts.map(k => P[k]);
-  if (col.some(p => !p || p.x <= P["o:ABC-1"].x + 300 || p.x !== col[0].x) || !(col[0].y < col[1].y && col[1].y < col[2].y))
-    fail("mapTree (CARD-28, #516): the parts in a column right of the object in focus " + JSON.stringify(col));
+  const fm = {...F.mapFocusModel(ss, "o:ABC-1"), groups: [{k: "k:pr", items: ["p:u/7"]}, {k: "k:build", items: ["b:c1"]}, {k: "k:msg", items: ["q:mail:1"]}]}, P = F.mapTree(ss, fm, "o:ABC-1");
+  const col = ["p:u/7", "b:c1", "q:mail:1"].map(k => P[k]);
+  if (col.some(p => !p || p.x <= P["k:pr"].x || p.x !== col[0].x) || P["k:pr"].x <= P["o:ABC-1"].x + 300 || !(col[0].y < col[1].y && col[1].y < col[2].y))
+    fail("mapTree (CARD-28, #516, #522): the parts' groups right of the object in focus, the parts right of them " + JSON.stringify(col));
 }
 // CARD-26 (#516): a kept view that cannot show the new focus whole zooms out just enough, the tree's corner staying
 {
@@ -330,26 +331,32 @@ const fail = msg => { console.error(msg); process.exit(1); };
   const f = mapRoom({k: 0.5, x: 900, y: 10}, b, 1000, 600);
   if (!(f.k === 0.5 && f.x + 900 * 0.5 <= 1000 && f.x >= 0)) fail("mapRoom (CARD-26): too far right: moves left only as far as it must " + JSON.stringify(f));
 }
-// CARD-28: a session's finished objects (two or more) wait behind "Finished · N", last in its column
+// #522: the focus's objects in groups by kind: folded (none), active (the unfinished and a row of the finished), all;
+// in mapTree each group beside its items, the groups right of the focus, their items right of them
 {
   const mapJs = fs.readFileSync(path.join(STATIC, "js", "map.js"), "utf8");
   const fn = name => { const i = mapJs.indexOf("function " + name + "("); let d = 0, j = mapJs.indexOf("{", i);
     for (; j < mapJs.length; j++) { if (mapJs[j] === "{") d++; else if (mapJs[j] === "}" && --d === 0) break; } return mapJs.slice(i, j + 1); };
   const lanes = mapJs.slice(mapJs.indexOf("const MAP_LANES"), mapJs.indexOf("\n", mapJs.indexOf("const mapLane")));
-  const BOX = "function mapBox(k) { return k.startsWith('s:') ? {w: 360, h: 30} : k.startsWith('g:') ? {w: 150, h: 30} : k === 'r:' ? {w: 130, h: 34} : {w: 300, h: 26}; }";
-  const F = new Function(BOX + lanes + ";" + ["mapWhy", "mapModel", "mapFocusModel", "mapInner", "mapTree", "mapDone", "mapSplitDone"].map(fn).join("\n")
-    + "; return {mapFocusModel, mapTree, mapSplitDone};")();
-  const o = (ref, kind, node) => ({ref, kind, node: node || {}, links: []});
-  const objs = [o("A-1", "task", {done: true}), o("u/1", "pr", {state: "MERGED"}), o("u/2", "pr", {state: "OPEN"}), o("A-2", "task"), o("u/3", "pr", {state: "declined"})];
-  const sp = F.mapSplitDone(objs);
-  if (sp.done !== 3 || sp.objs.map(x => x.ref).join() !== "u/2,A-2") fail("mapSplitDone (CARD-28): the finished ones apart " + JSON.stringify(sp));
-  const one = F.mapSplitDone([o("A-1", "task", {done: true}), o("A-2", "task")]);
-  if (one.done !== 0 || one.objs.length !== 2) fail("mapSplitDone (CARD-28): one finished stays where it is");
+  const kinds = mapJs.slice(mapJs.indexOf("const MAP_KINDS_G"), mapJs.indexOf("\n", mapJs.indexOf("const MAP_KINDS_G")));
+  const BOX = "function mapBox(k) { return k.startsWith('s:') ? {w: 360, h: 30} : k.startsWith('g:') ? {w: 150, h: 30} : k.startsWith('k:') ? {w: 150, h: 28} : k === 'r:' ? {w: 130, h: 34} : {w: 300, h: 26}; }";
+  const F = new Function(BOX + lanes + ";" + kinds + ";" + ["mapWhy", "mapModel", "mapFocusModel", "mapInner", "mapTree", "mapDone", "mapGroups", "mapPartDone"].map(fn).join("\n")
+    + "; return {mapFocusModel, mapTree, mapGroups, mapDone, mapPartDone};")();
+  const mem = [{k: "o:A-1", kind: "task", done: true}, {k: "o:u/1", kind: "pr", done: true}, {k: "o:u/2", kind: "pr", done: false}, {k: "o:A-2", kind: "task", done: false}, {k: "o:A-3", kind: "task", done: true}];
+  const g = st => JSON.stringify(F.mapGroups(mem, st).map(x => [x.k, x.n, x.fin, x.state, x.items.join(" ")]));
+  if (g({}) !== JSON.stringify([["k:task", 3, 2, "active", "o:A-2 z:task"], ["k:pr", 2, 1, "active", "o:u/2 z:pr"]])) fail("mapGroups (#522): active at first, finished as one row " + g({}));
+  if (g({task: "fold", pr: "all"}) !== JSON.stringify([["k:task", 3, 2, "fold", ""], ["k:pr", 2, 1, "all", "o:u/1 o:u/2"]])) fail("mapGroups (#522): folded, all " + g({task: "fold", pr: "all"}));
+  if (F.mapGroups([{k: "o:A-2", kind: "task", done: false}], {})[0].items.join() !== "o:A-2") fail("mapGroups (#522): no finished, no row");
+  const o = (kind, node) => ({kind, node});
+  if (![F.mapDone(o("task", {done: true})), F.mapDone(o("pr", {state: "declined"})), !F.mapDone(o("pr", {state: "OPEN"}))].every(Boolean)) fail("mapDone (#522): as on a card");
+  const b = (state, status) => F.mapPartDone({kind: "build", node: {tc: {state, status}}});
+  if (!(b("finished", "SUCCESS") && !b("finished", "FAILURE") && !b("running") && !F.mapPartDone({kind: "msg"}))) fail("mapPartDone (#522): a passed build is finished, a message never");
   const sess = (id, roots) => ({entry: {id}, lane: "done", tree: {roots, groups: {owned: [], mention: [], hidden: []}}});
-  const ss = [sess("a", [{kind: "task", ref: "A-2", role: "own", children: []}])];
-  const P = F.mapTree(ss, {...F.mapFocusModel(ss, "s:a"), more: 2, done: 3}, "s:a");
-  const col = Object.keys(P).filter(k => /^[oxy]:/.test(k)).sort((x, y) => P[x].y - P[y].y).join(" ");
-  if (col !== "o:A-2 x:more y:done") fail("mapTree (CARD-28): Finished last in the focus's column " + col);
+  const ss = [sess("a", [{kind: "task", ref: "A-2", role: "own", children: []}, {kind: "pr", ref: "u/2", role: "own", children: []}])];
+  const P = F.mapTree(ss, {...F.mapFocusModel(ss, "s:a"), groups: [{k: "k:task", items: ["o:A-2", "z:task"]}, {k: "k:pr", items: []}]}, "s:a");
+  const ok = P["k:task"].x > P["s:a"].x + 360 && P["o:A-2"].x > P["k:task"].x + 150 && P["z:task"].x === P["o:A-2"].x && P["z:task"].y > P["o:A-2"].y
+    && P["k:pr"].y > P["z:task"].y && P["k:pr"].x === P["k:task"].x && !P["o:u/2"];
+  if (!ok) fail("mapTree groups (#522): groups right of the focus, their items right of them " + JSON.stringify(P));
 }
 // CARD-32: the legend hides a kind of line, and what is left with no line to the focus. CARD-21: lines that meet a box
 // on one side are spread along it, in the order of their other ends. CARD-28: the trail of earlier focuses.
@@ -385,7 +392,7 @@ const fail = msg => { console.error(msg); process.exit(1); };
   if (JSON.stringify(named) !== JSON.stringify(["Alpha", "ABC-1", ""])) fail("mapName (CARD-28): " + JSON.stringify(named));
   // CARD-28 (#383, #500): no trail of earlier focuses nor a strip of sessions above the map (every session is a leaf);
   // the pin is among the controls
-  if (/map-trail|map-crumb|mapBackTo|"map-bar"|map-nav/.test(mapJs) || !/class: "map-ov map-zoom"\},\s*el\("span", \{class: "map-bk"\}\), el\("span", \{class: "map-nx"\}\), el\("span", \{class: "map-fol"\}\)/.test(mapJs)) fail("CARD-30 (#383, #500): a trail or a strip above the map, or the pin not among its controls");
+  if (/map-trail|map-crumb|mapBackTo|"map-bar"|map-nav/.test(mapJs) || !/class: "map-ov map-zoom"\},\s*el\("span", \{class: "map-gs"\}\), el\("span", \{class: "map-bk"\}\), el\("span", \{class: "map-nx"\}\), el\("span", \{class: "map-fol"\}\)/.test(mapJs)) fail("CARD-30 (#383, #500): a trail or a strip above the map, or the pin not among its controls");
   const wheel = mapJs.slice(mapJs.indexOf('vp.addEventListener("wheel"'), mapJs.indexOf('vp.addEventListener("dragstart"'));
   if (!/if \(!ev\.ctrlKey && !ev\.metaKey\) return;\s*ev\.preventDefault\(\)/.test(wheel)) fail("CARD-26: the wheel does not scroll the page");
   // the map takes the screen below its top, at least 360 px
@@ -497,6 +504,8 @@ if (unknown.length) { console.error("Settings fields with no entry in mycenter/s
 // request the server builds); those are listed here, and a text that starts with a command keeps its case.
 {
   const FRAGMENTS = new Set([
+    // #522: after "↔ " on a leaf, and after a mark in the map's key
+    "mapShares", "mapKey_ask", "mapKey_share", "mapKey_red", "mapKey_term", "mapKey_groups",
     // CARD-27, CARD-28 (#516): after " · " in a map line's tip, and after a build's name
     "mapWhy_byHand", "mapWhy_itsWork", "mapWhy_itsBranch", "mapWhy_branchPr", "mapWhy_made", "mapWhy_named", "mapBuildRun", "mapBuildFail", "mapBuildOk",
     "checkNow", "checkNever", "checkFailed",
