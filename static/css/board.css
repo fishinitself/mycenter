@@ -1050,7 +1050,8 @@ a.rs-title:hover { text-decoration: underline; }
 .board-context, .board-row .state, .tr-t, .rc-age, .rs-l1 .ib-age, .archive-result > span {
   color: var(--muted); font-size: var(--pane-meta); font-weight: 400; font-variant-numeric: tabular-nums; white-space: nowrap;
 }
-.tr-q { grid-column: 2 / 4; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* TURN-19 (#541): the question whole, up to two lines (what is asked first) */
+.tr-q { grid-column: 2 / 4; overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow-wrap: anywhere; }
 .tr-obj .tr-q { color: var(--me); }  /* what of the card waits: the card's own words for it */
 /* PANE-5: a pane moves by its title */
 @media (min-width: 1001px) { .pane-grip { cursor: grab; } }
