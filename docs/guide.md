@@ -541,6 +541,7 @@ python3 -m unittest discover -s tests       # the server in an empty home, sessi
 node tests/check_page.js                    # the page's scripts parse; every language has every text; every Settings field is in the reference
 node tests/browser_smoke.mjs                # the page in headless Chrome: views, Settings tabs, themes, no script errors
 node tests/browser_demo.mjs                 # the demo board in headless Chrome: a task handed over; Codex: cards, menu, a name, a text, off
+node tests/browser_map.mjs                  # the map in headless Chrome, every theme and language, wide and narrow: text in its boxes (seconds)
 ruff check .                                # bugs only: syntax, undefined names, unused imports
 mypy                                        # calls with arguments a function does not take, missing attributes (mypy.ini)
 ```
