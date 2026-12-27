@@ -48,6 +48,32 @@ class Contract(unittest.TestCase):
         self.assertEqual(x["started"], "2026-12-13T11:49:00+00:00")
 
 
+    def test_teamcity_reads_the_branches_at_once_in_their_order(self):  # CI-15 (#575)
+        import threading, time, urllib.parse
+        from unittest import mock
+        from mycenter.services import connections
+        lock, now, peak = threading.Lock(), [0], [0]
+
+        def api(conf, path):
+            with lock:
+                now[0] += 1
+                peak[0] = max(peak[0], now[0])
+            time.sleep(0.05)
+            with lock:
+                now[0] -= 1
+            q = urllib.parse.unquote(path)
+            br = q.split("branch:(name:")[1].split(")")[0] if "branch:(name:" in q else None
+            if not br:
+                return "{}"
+            return json.dumps({"build": [{"id": int(br[1:]), "buildTypeId": "C" + br, "state": "finished", "status": "SUCCESS",
+                                          "branchName": br, "buildType": {"name": br, "projectName": "P"}}]})
+        branches = ["b%d" % i for i in range(10)]
+        with mock.patch.object(connections.teamcity, "api", api):
+            got = teamcity.ADAPTER.builds({"me": "you"}, branches)
+        self.assertEqual([b["branch"] for b in got["builds"] if b["branch"]][:10], branches)  # the order of a loop
+        self.assertTrue(1 < peak[0] <= ci.WORKERS, peak[0])
+
+
 class Whose(unittest.TestCase):
     def test_who_i_am(self):  # CI-4
         self.assertEqual(ME, {"you", "you.too@example.invalid", "you.too"})
@@ -241,6 +267,29 @@ class GitHubActions(unittest.TestCase):
 
     def test_no_repository_of_mine_no_request(self):  # bounded: nothing to read, nothing read
         self.assertEqual(self.feed({}, repos=()), {"me": "", "builds": []})
+
+    def test_repositories_are_read_at_once_in_their_order(self):  # CI-15 (#575)
+        import threading, time
+        from unittest import mock
+        from mycenter.services import connections
+        lock, now, peak = threading.Lock(), [0], [0]
+
+        def rest(path, jq=None, timeout=60, conf=None):
+            with lock:
+                now[0] += 1
+                peak[0] = max(peak[0], now[0])
+            time.sleep(0.05)
+            with lock:
+                now[0] -= 1
+            if path == "user":
+                return json.dumps({"login": "you"})
+            repo = path.split("/")[1] + "/" + path.split("/")[2] if path.startswith("repos/") else ""
+            return json.dumps({"workflow_runs": [self.run_(id=int(repo.split("r")[-1]), head_branch="b")]} if "branch=" in path else {})
+        repos = [("acme/r%d" % i, "b") for i in range(github.MAX_REPOS)]
+        with mock.patch.object(connections.github, "rest", rest), mock.patch.object(connections.github, "cli", lambda conf=None: "gh"):
+            got = github.ADAPTER.builds({"cli": "gh"}, [], repos)
+        self.assertEqual([b["project"] for b in got["builds"]], [r for r, _ in repos])  # the order of a loop
+        self.assertTrue(1 < peak[0] <= ci.WORKERS, peak[0])
 
     def test_approving_reads_the_run_again_and_approves_only_what_i_may(self):  # CI-10
         from unittest import mock

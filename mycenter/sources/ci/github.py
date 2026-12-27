@@ -20,7 +20,7 @@ import json, re, urllib.parse
 from typing import Any, Dict, List, Optional
 
 from ...services import connections
-from . import REQUIRED, Adapter, build, cut, register
+from . import REQUIRED, Adapter, build, cut, each, register
 
 RUN = ("{id, name, path, head_branch, status, conclusion, event, html_url, run_started_at, created_at, updated_at, "
        "actor: {login: .actor.login}, triggering_actor: {login: .triggering_actor.login}, "
@@ -186,11 +186,16 @@ class GitHubActions(Adapter):
         me = self.me(conn)
         got: List[dict] = []
         failed: List[str] = []
-        for repo, bs in places.items():
+        def one(place):
+            repo, bs = place
             try:
-                got += self.repo_builds(conn, repo, bs, me)
+                return self.repo_builds(conn, repo, bs, me), None
             except Exception as e:  # noqa: BLE001  one repository I may not read (no Actions, no access) is not all
-                failed.append(f"{repo}: {e}")
+                return [], f"{repo}: {e}"
+        for builds, error in each(one, places.items()):  # CI-15 (#575): the repositories at once, in their order
+            got += builds
+            if error:
+                failed.append(error)
         if failed and len(failed) == len(places):
             raise RuntimeError(failed[0])  # SRC-10: GitHub's error; what it had stays
         return {"me": me, "builds": got}
