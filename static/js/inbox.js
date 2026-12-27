@@ -1030,58 +1030,30 @@ function recapSteps(x, hm, now, redraw) {
       open && !few && !i && rest > 0 ? fold(key + "|more", all, (all ? "−" : "+") + rest) : null].filter(Boolean);
   }));
 }
-let RC_UNREAD = false, RC_READ = null;
-try {
-  const saved = localStorage.getItem("mc.rcRead");
-  if (saved) RC_READ = new Map(JSON.parse(saved));
-} catch (_) {}
-// REC-10: keep only session identifiers and change timestamps in this browser.
+// REC-10 (#605): the feed is history, not an inbox: no read state, no count; a change orders it (its change time)
 const recapStamp = x => x.changed || x.at;
-function readRecaps(items, all) {
-  const ids = new Set(all.map(x => x.sid));
-  if (!RC_READ) RC_READ = new Map();
-  for (const sid of RC_READ.keys()) if (!ids.has(sid)) RC_READ.delete(sid);
-  for (const x of items) RC_READ.set(x.sid, recapStamp(x));
-  try { localStorage.setItem("mc.rcRead", JSON.stringify([...RC_READ])); } catch (_) {}
-}
-addEventListener("storage", e => {
-  if (e.key !== "mc.rcRead" || !e.newValue) return;
-  try { RC_READ = new Map(JSON.parse(e.newValue)); } catch (_) { return; }
-  $("lRecaps").dataset.sig = "";
-});
+try { localStorage.removeItem("mc.rcRead"); } catch (_) {}  // the read state an older board kept
 function renderRecaps(all, live) {
   const box = $("lRecaps"), w = qWords(), now = Date.now() / 1000;
   const byId = new Map(live.map(s => [s.entry.id, s]));
-  if (!RC_READ) readRecaps(all, all);
-  const unread = x => (RC_READ.get(x.sid) || 0) < recapStamp(x);
-  const count = all.filter(unread).length;
   const said = x => qHit([x.name, x.task, x.done, x.next, ...(x.earlier || []).map(y => y.done)].join(" "));
   const matches = w.length ? all.filter(x => (byId.has(x.sid) && sessHit(byId.get(x.sid))) || said(x)) : all;
-  // Keep the row being read in place until the reader folds it.
-  const items = matches.filter(x => !RC_UNREAD || unread(x) || RC_OPEN.has(x.sid))
-    .sort((a, b) => recapStamp(b) - recapStamp(a));
+  const items = [...matches].sort((a, b) => recapStamp(b) - recapStamp(a));
   const front = live.find(s => s.tty && s.tty === FRONT.tty)?.entry.id, mark = FRONT.front ? " front" : " front bg";
   const active = x => {
     const s = byId.get(x.sid);
     return !!s && s.lane !== "busy" && !s.label?.snoozed &&
       Math.max(tsSec(s.entry.last_text_ts) || 0, tsSec(s.entry.last_prompt_ts) || 0) <= x.at + 1;
   };
-  const sig = JSON.stringify([LANG, w, count, RC_UNREAD, all.length, front, mark, Math.floor(now / 60),
-    items.map(x => [x.sid, x.at, x.live, byId.get(x.sid)?.name, unread(x), active(x), RC_OPEN.has(x.sid)])]);
+  const sig = JSON.stringify([LANG, w, all.length, front, mark, Math.floor(now / 60),
+    items.map(x => [x.sid, x.at, x.live, byId.get(x.sid)?.name, active(x), RC_OPEN.has(x.sid)])]);
   if (box.dataset.sig === sig) return;
   box.dataset.sig = sig;
   const redraw = () => { box.dataset.sig = ""; renderRecaps(all, live); };
   const empty = !all.length;
-  setPanelCount("recaps", count);
+  setPanelCount("recaps", 0);  // REC-10 (#605): nothing to read off: no badge
   $("nRecaps").textContent = items.length;
-  $("rcRead").disabled = !count;
-  $("rcRead").onclick = () => { readRecaps(all, all); RC_OPEN.clear(); redraw(); };
-  for (const id of ["rcAll", "rcUnread"]) {
-    const only = id === "rcUnread";
-    $(id).setAttribute("aria-pressed", String(only === RC_UNREAD));
-    $(id).onclick = () => { RC_UNREAD = only; RC_OPEN.clear(); redraw(); };
-  }
-  if (!items.length) return box.replaceChildren(el("div", {class: "empty", text: t(empty ? "rcEmpty" : matches.length ? "rcCaught" : "nothingFound")}));
+  if (!items.length) return box.replaceChildren(el("div", {class: "empty", text: t(empty ? "rcEmpty" : "nothingFound")}));
   const hm = at => new Date(at * 1000).toLocaleTimeString(LANG, {hour: "2-digit", minute: "2-digit"});
   const refocus = holdFocus();
   box.replaceChildren(...items.map(x => {
@@ -1091,9 +1063,8 @@ function renderRecaps(all, live) {
     const ask = next && x.waits === "user";
     const toggle = () => {
       if (open) RC_OPEN.delete(x.sid);
-      else { RC_OPEN.add(x.sid); readRecaps([x], all); }
+      else RC_OPEN.add(x.sid);
       redraw();
-      if (open && RC_UNREAD && !unread(x)) $("rcUnread").focus({preventScroll: true});
     };
     const go = () => {
       if (s) goTo(s);
@@ -1105,7 +1076,7 @@ function renderRecaps(all, live) {
       x.done && x.done !== title ? el("span", {class: "rc-l rcDone", text: x.done}) : null,
       next ? el("span", {class: "rc-l rcNext" + (ask ? " rc-ask" : ""), text: (ask ? "" : "→ ") + next}) : null);
     return el("div", {class: "rc-item" + (open ? " open" : "") + (x.live ? "" : " gone") + (x.sid === front ? mark : ""),
-      "data-sid": x.sid, "data-mk": "rc:" + x.sid, "data-unread": String(unread(x))},
+      "data-sid": x.sid, "data-mk": "rc:" + x.sid},
       more, open ? el("div", {class: "rc-actions"}, el("span", {text: name, title: name}),
         el("button", {text: t(s ? "goTo" : "resume"), onclick: go})) : null,
       open && n ? el("div", {class: "rc-history", text: t("rcHistory", n)}) : null,

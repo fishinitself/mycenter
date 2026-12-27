@@ -1132,16 +1132,12 @@ main [data-panel][hidden] { display: none !important; }
 #lRecaps { min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
 .pane .ibhead { align-items: center; gap: 4px; min-height: 32px; }
 .pane .ibhead h2 { margin: 0 auto 0 2px; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-.rc-tools { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; flex: none; padding: 6px 8px; border-bottom: 1px solid var(--line); }
-#rcPane .rc-tools button, #rcPane .rc-actions button, #rcPane .rc-more {
+#rcPane .rc-actions button, #rcPane .rc-more {
   background: transparent; color: var(--muted); box-shadow: none; border: 0; text-transform: none;
   letter-spacing: normal; font: inherit; transform: none; }
-#rcPane .rc-tools button, #rcPane .rc-actions button { padding: 4px 7px; font-size: 12px; border-radius: 6px; }
-#rcPane .rc-tools button[aria-pressed=true], #rcPane .rc-tools button:hover, #rcPane .rc-actions button:hover {
+#rcPane .rc-actions button { padding: 4px 7px; font-size: 12px; border-radius: 6px; }
+#rcPane .rc-actions button:hover {
   background: var(--chip); color: var(--fg); }
-#rcPane .rc-tools button[aria-pressed=true] { font-weight: 600; }
-#rcRead { margin-left: auto; }
-#rcRead:disabled { opacity: .58; }
 .rc-item { position: relative; font-size: 13px; line-height: 1.4; overflow-wrap: anywhere; }
 .rc-item + .rc-item { border-top: 1px solid var(--line); }
 #rcPane .rc-more { display: block; position: relative; width: 100%; text-align: left; padding: 8px 11px 8px 33px;
@@ -1149,7 +1145,7 @@ main [data-panel][hidden] { display: none !important; }
 #rcPane .rc-more:focus-visible { outline: 2px solid var(--busy); outline-offset: -2px; }
 .rc-item:is(:hover, .open, .rc-peer), #lSess .card.rc-peer { background: color-mix(in srgb, var(--busy) 10%, var(--card)); }
 #lSess .card.rc-peer { outline: 2px solid var(--busy); }
-.rc-item[data-unread=true] .rc-age::before, .rc-more .rc-ask::before {
+.rc-more .rc-ask::before {
   content: ""; display: inline-block; vertical-align: 1px; width: 7px; height: 7px; margin-right: 6px;
   border-radius: 50%; background: var(--busy);
 }
