@@ -111,7 +111,7 @@ def eligible(st, p):
     later = (u.get("later") or {}).get(p["key"])  # put off at a revision: a new one ends it (TURN-5)
     put_off = bool(later) and later["revision"] == p["updated"] and later["until"] > 0
     m = expected_mark(st["events"])  # TURN-18 (#455): held by its session's ⏳ ✅ 💡 after its last news: in "In work"
-    held = bool(m) and m["mark"] in ("⏳", "✅", "💡") and m["since"] >= p["updated"]
+    held = bool(m) and m["mark"] in ("⏳", "👥", "✅", "💡") and m["since"] >= p["updated"]
     return bool(p["needs_me"]) and f"{p['key']}@{rel(p['updated'])}" not in (u.get("seen") or []) and not put_off and not held
 
 

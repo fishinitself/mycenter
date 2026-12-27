@@ -37,7 +37,7 @@ function mapBox(k) {
   return MAP_SIZE.get(k) || (k.startsWith("s:") ? {w: 360, h: 30} : k.startsWith("g:") ? {w: 160, h: 30} : k.startsWith("f:") || k.startsWith("z:") ? {w: 200, h: 26} : k.startsWith("k:") ? {w: 150, h: 28} : {w: 300, h: 26});
 }
 // CARD-28 (#500): the tree's branches, in order: waits for the user, working, free (a snoozed session is free)
-const MAP_LANES = ["me", "busy", "wait", "done"];  // M-0a (#597): waiting on a process between working and idle
+const MAP_LANES = ["me", "busy", "wait", "others", "done"];  // M-0a (#597, #601): waiting on a process, on others, then idle
 const mapLane = s => MAP_LANES.includes(s.lane) ? s.lane : "done";
 // CARD-31 (#514): the branches the user folded (▸); "free" starts folded; remembered in the browser
 let MAP_FOLD = new Set(["done"]);
@@ -899,8 +899,9 @@ function mapView(sessions) {
   // CARD-28 (#544): a leaf's marks are a sign and a number each, what they are in their tips, so its name has the room
   const shMark = sh => sh.length ? el("span", {class: "mn-sh", title: t("mapShares", sh.join(", "))}, gi("link"), String(sh.length)) : null;
   // M-0b (#591, #597): its own work goes on: a clock, what it waits for in the tip
-  const awaits = s => s && s.lane === "wait" && s.label && s.label.code === "waits_on" ? s.label.arg || "" : null;
-  const leafMarks = (sh, bd, aw = null) => [aw !== null ? el("span", {class: "mn-bd await", title: t("mapAwaitTip", aw)}, gi("clock")) : null, shMark(sh),
+  const awaits = s => s && ["wait", "others"].includes(s.lane) && s.label && ["waits_on", "waits_for"].includes(s.label.code) ? [s.lane, s.label.arg || ""] : null;
+  const leafMarks = (sh, bd, aw = null) => [aw !== null ? el("span", {class: "mn-bd await", title: t(aw[0] === "others" ? "mapOthersTip" : "mapAwaitTip", aw[1])},
+    gi(aw[0] === "others" ? "people" : "clock")) : null, shMark(sh),
     bd.red ? el("span", {class: "mn-bd red", title: t("mapRedTip", bd.red)}, gi("x")) : null,
     bd.asks ? el("span", {class: "mn-bd ask", title: t("mapAsksTip", bd.asks)}, gi("msg"), String(bd.asks)) : null];
   // CARD-28 (#544): a leaf as wide as its whole name and marks (the time at its widest), within MAP_LEAF
