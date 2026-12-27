@@ -2047,7 +2047,9 @@ its task in focus on the map, or its session when it has no task.
 SUM-4. **Durations** are hours, never days ("45 min", "1.5 h", "82 h"); the numbers use the page's language.
 
 SUM-5. **Where.** A button in the header opens the Summary over the board, on the current week; Day and Week switch,
-the arrows go a day or a week back and forward, never past today. It is set in the theme's own fonts and colors. The page sends its local midnights, so a day with a
+the arrows go a day or a week back and forward, never past today; a week's range is written in the language's own
+order ("21–27 декабря", "December 21 – 27", #571). It is set in the theme's own fonts and colors, and the Day/Week switch is
+one frame in every theme (no theme's button border inside it, #571). The page sends its local midnights, so a day with a
 clock change is 23 or 25 hours. With no journal (`activity_days` 0) the page says so.
 
 SUM-6. **Against the period before** (#568). Under each of the four numbers, its value in the period before ("The week
