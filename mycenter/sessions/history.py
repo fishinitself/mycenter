@@ -44,14 +44,20 @@ def files(claude, codex):
                     yield "codex", p
 
 
+# CX-3: the originators of Codex threads that are not the user's: the board's own clients, and Codex run for another
+# agent's session (#429: the Codex plugin of Claude Code); the live list (agents/codex.py) and closed threads alike (#492)
+CODEX_OWN = ("mycenter",)
+CODEX_FOR_AGENT = ("Claude Code",)
+
+
 def thread_id(f):
     first = json.loads(f.readline())
     meta = first.get("payload") if isinstance(first, dict) and first.get("type") == "session_meta" else None
     if not isinstance(meta, dict) or meta.get("parent_thread_id") or meta.get("agent_role"):
         return None
     source = meta.get("source")
-    if str(meta.get("originator") or "").startswith("mycenter") or isinstance(source, dict) and "subagent" in source:
-        return None
+    if str(meta.get("originator") or "").startswith(CODEX_OWN + CODEX_FOR_AGENT) or isinstance(source, dict) and "subagent" in source:
+        return None  # CX-3 (#492): closed threads as the live ones
     return meta.get("id")
 
 
