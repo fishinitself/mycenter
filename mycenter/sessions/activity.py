@@ -3,6 +3,7 @@ import bisect
 import hashlib
 import json
 import os
+import re
 from collections import defaultdict
 
 from . import core, codexlog, history, marks
@@ -91,9 +92,52 @@ def codex(rec, state):
             yield "result", p.get("call_id")
 
 
+PR_URL = re.compile(r"https?://[^\s\"'<>)]+/pull(?:s|-requests)?/\d+")
+PR_CREATE = re.compile(r"(?:^|[;&|(]\s*|\s)gh\s+pr\s+create\b")
+
+
+def _pr_in(out):
+    m = PR_URL.search(out if isinstance(out, str) else json.dumps(out))
+    return m.group(0) if m else None
+
+
+def made_pr(agent, rec, state):
+    """SUM-7 (#569): a pull request the session opened, as its URL, or None: the URL a `gh pr create` call printed, for
+    either agent. Claude's pr-link record is not one: it comes whenever a PR is looked at, checked or merged."""
+    if agent == "claude":
+        content = (rec.get("message") or {}).get("content")
+        for b in content if isinstance(content, list) else []:
+            if not isinstance(b, dict):
+                continue
+            if b.get("type") == "tool_use" and b.get("name") == "Bash" and PR_CREATE.search(str((b.get("input") or {}).get("command") or "")):
+                state.setdefault("prc", []).append(b.get("id"))
+            elif b.get("type") == "tool_result" and b.get("tool_use_id") in state.get("prc", []):
+                state["prc"].remove(b.get("tool_use_id"))
+                return _pr_in(b.get("content"))
+        return None
+    p = rec.get("payload") or {}
+    if rec.get("type") != "response_item":
+        return None
+    if p.get("type") in ("function_call", "custom_tool_call"):
+        args = p.get("arguments") or p.get("input") or ""
+        try:
+            a = json.loads(args) if isinstance(args, str) and args.startswith("{") else args
+        except ValueError:
+            a = args
+        cmd = a.get("cmd", a.get("command")) if isinstance(a, dict) else a
+        cmd = " ".join(cmd) if isinstance(cmd, list) else cmd
+        if isinstance(cmd, str) and PR_CREATE.search(cmd):
+            state.setdefault("prc", []).append(p.get("call_id"))
+    elif p.get("type") in ("function_call_output", "custom_tool_call_output") and p.get("call_id") in state.get("prc", []):
+        state["prc"].remove(p.get("call_id"))
+        return _pr_in(p.get("output"))
+    return None
+
+
 class Store(history.LogStore):
     def __init__(self, path):
         super().__init__(path)
+        fresh = not self.db.execute("SELECT 1 FROM sqlite_master WHERE name='outcomes'").fetchone()
         self.db.executescript("""
             CREATE TABLE IF NOT EXISTS readers(path TEXT PRIMARY KEY, state TEXT);
             CREATE TABLE IF NOT EXISTS events(path TEXT, offset INTEGER, seq INTEGER, at REAL, kind TEXT, call TEXT,
@@ -102,7 +146,12 @@ class Store(history.LogStore):
             CREATE INDEX IF NOT EXISTS by_session ON logs(sid);
             CREATE INDEX IF NOT EXISTS event_at ON events(at);
             CREATE TABLE IF NOT EXISTS keep(id INTEGER PRIMARY KEY, days INTEGER);
+            CREATE TABLE IF NOT EXISTS outcomes(path TEXT, offset INTEGER, at REAL, kind TEXT, ref TEXT,
+                                                PRIMARY KEY(path,offset,kind));
         """)
+        if fresh:  # SUM-7 (#569): a journal made before outcomes reads its logs once more to find them
+            with self.db:
+                self.db.execute("UPDATE logs SET size=-1,pos=0")
         self.cutoff = None
 
     def retain(self, days, now):
@@ -115,6 +164,7 @@ class Store(history.LogStore):
                 self.db.execute("UPDATE logs SET size=-1,pos=0")
             self.db.execute("INSERT OR REPLACE INTO keep VALUES(1,?)", (days,))
             self.db.execute("DELETE FROM events WHERE at < ?", (self.cutoff,))
+            self.db.execute("DELETE FROM outcomes WHERE at < ?", (self.cutoff,))
             self.db.execute("""DELETE FROM links WHERE at < :c AND at < (SELECT max(at) FROM links AS l
                                WHERE l.sid = links.sid AND l.at < :c)""", {"c": self.cutoff})
             self.db.execute("DELETE FROM events WHERE at IS NULL AND path NOT IN (SELECT path FROM events WHERE at IS NOT NULL)")
@@ -129,6 +179,7 @@ class Store(history.LogStore):
 
     def remove(self, path):
         self.db.execute("DELETE FROM events WHERE path=?", (path,))
+        self.db.execute("DELETE FROM outcomes WHERE path=?", (path,))
         self.db.execute("DELETE FROM readers WHERE path=?", (path,))
         super().remove(path)
 
@@ -139,6 +190,15 @@ class Store(history.LogStore):
         for offset, rec in records:
             if isinstance(rec, dict) and (rec.get("isSidechain") or rec.get("isCompactSummary") or rec.get("isMeta")):
                 continue
+            try:
+                url = isinstance(rec, dict) and made_pr(agent, rec, state)
+                at = url and codexlog._ts(rec)
+                if url and at is not None and (self.cutoff is None or at >= self.cutoff):
+                    # ACT-1: no text in the journal: the PR as a hash, enough to count each one once
+                    ref = hashlib.sha256(url.encode("utf-8", "replace")).hexdigest()
+                    self.db.execute("INSERT OR IGNORE INTO outcomes VALUES(?,?,?,?,?)", (path, offset, at, "pr", ref))
+            except (TypeError, ValueError, AttributeError, OSError, OverflowError):
+                pass
             try:
                 changes = list(parse(rec, state))
                 if not changes:
@@ -184,6 +244,13 @@ class Store(history.LogStore):
             SELECT agent,sid,events.* FROM copies JOIN events USING(path)
             WHERE priority=1 ORDER BY path,offset,seq"""
         return links, self.db.execute(sql, args)
+
+    def prs(self, start, end):
+        """SUM-7 (#569): the pull requests opened in [start, end): {hash: (sid, at)}, each once, at its first record in
+        the journal."""
+        rows = self.db.execute("""SELECT o.ref, l.sid, min(o.at) AS at FROM outcomes o JOIN logs l USING(path)
+                                  WHERE o.kind='pr' GROUP BY o.ref HAVING min(o.at) >= ? AND min(o.at) < ?""", (start, end))
+        return {r["ref"]: (r["sid"], r["at"]) for r in rows}
 
     def events(self, start=None, end=None, sid=None, task=None):
         """UTC epoch seconds, half-open range. Undated gaps appear in unbounded reads."""

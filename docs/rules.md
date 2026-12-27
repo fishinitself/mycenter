@@ -2056,6 +2056,13 @@ parallel and on their own up, the wait share down), red when the bad way, nothin
 the period runs, it is compared with the same part of the one before: the same day and the same wall-clock hour,
 across a clock change ("The week before by now: …", "Yesterday by this hour: …").
 
+SUM-7. **What it gave** (#569). Beside the lever, one quiet line: the tasks worked on in the period (the task rows of
+SUM-3 that have a task) and the pull requests opened in it: a PR counts in the period of its first record in the
+journal: the URL a `gh pr create` call of either agent printed (Claude's pr-link record is not one: it comes whenever a
+PR is looked at, checked or merged), once, however often it is printed later. A PR opened another way is not counted. The journal keeps a PR as a hash, never its address (ACT-1). A journal made before this reads its logs once
+more. Not yet, for want of a dated local source: PRs merged, tasks closed, tasks that needed me again; the line is not
+compared with the period before.
+
 ## Panes
 
 PANE-1. Your turn, Radar and Sessions start visible, Recaps and Archive hidden.

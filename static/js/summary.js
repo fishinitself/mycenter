@@ -100,9 +100,9 @@ function sumStrip(buckets, [lo, hi], h, big, scale) {
 // "82 h" as ["82", "h"]: the number big, its unit small
 function sumSplit(sec) { const [v, ...u] = sumDur(sec).split(" "); return [v, u.join(" ")]; }
 function sumPct(x) { return Math.round(x * 100) + "%"; }
-function sumFig(value, unit, dot, label, sub, tip, cmp) {
+function sumFig(value, unit, dot, label, sub, tip, cmp, out) {
   return el("div", {class: "sum-fig", title: tip || null}, el("div", {class: "sum-v"}, value, unit ? el("small", {text: unit}) : null),
-    el("div", {class: "sum-l"}, el("span", {class: "sum-dot " + dot}), label), el("div", {class: "sum-s", text: sub}), cmp || null);
+    el("div", {class: "sum-l"}, el("span", {class: "sum-dot " + dot}), label), el("div", {class: "sum-s", text: sub}), out || null, cmp || null);
 }
 // SUM-6 (#568): a number against the period before: its value then, green when it went the good way, red when the bad
 // way (up is good for higher, down for lower); nothing when that period had no work
@@ -154,7 +154,9 @@ function sumDraw(b, d) {
   const pd = SUM.prev && SUM.prev.days.filter(Boolean), P = pd && pd.length ? sumTotals(pd) : null, was = k => P ? P[k] : null;
   const figs = el("div", {class: "sum-figs"},
     sumFig("×" + sumNum(S.lever, 1, true), "", "ag", t("sumLever"), t("sumLeverSub", sumDur(S.agent), sumDur(S.you)), null,
-      sumCmp(S.lever, was("lever"), P && "×" + sumNum(P.lever, 1, true), true)),
+      sumCmp(S.lever, was("lever"), P && "×" + sumNum(P.lever, 1, true), true),
+      // SUM-7 (#569): what the agents' time gave, beside the lever: the tasks worked on and the pull requests opened
+      el("div", {class: "sum-out", text: t("sumOut", (d.tasks || []).filter(r => r.key).length, d.prs || 0)})),
     sumFig(sumNum(S.parallel, 1, true), t("sumPeak", Math.round(S.peak)), "par", t("sumPar"), t("sumParSub"), null,
       sumCmp(S.parallel, was("parallel"), P && sumNum(P.parallel, 1, true), true)),
     sumFig(...sumSplit(S.alone), "alone", t("sumAlone"), t("sumAloneSub", sumPct(S.agent ? S.alone / S.agent : 0)), null,

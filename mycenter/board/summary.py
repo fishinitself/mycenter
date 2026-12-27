@@ -71,10 +71,11 @@ def view(bounds, cut=None, with_tasks=True):
     with closing(activity.Store(path)) as store:
         ivs = [i for i in store.intervals(start=a, end=b) if i["end"] is not None]
         prompts = [e["at"] for e in store.events(start=a, end=b) if e["kind"] == "started"]
+        prs = store.prs(a, b)
     out_days = [summary.day(ivs, prompts, x, y) for x, y in zip(bounds, bounds[1:])]
     workdays = [(d["w0"], d["w1"]) for d in out_days if d and d["w0"] is not None]
     if not with_tasks:
-        return {"days": out_days, "tasks": []}
+        return {"days": out_days, "tasks": [], "prs": len(prs)}
     st = actions.load_state()
     links, titles = actions.task_links(st), st.get("titles", {})
     with base.INDEX.lock:
@@ -103,4 +104,4 @@ def view(bounds, cut=None, with_tasks=True):
                          ses={"id": lead, "title": titles.get(lead) or names.get(lead) or (e and e.title) or None,
                               "ai_title": e and e.ai_title or None,
                               "first_prompt": ((e and e.first_prompt) or "")[:60]}))
-    return {"days": out_days, "tasks": rows}
+    return {"days": out_days, "tasks": rows, "prs": len(prs)}

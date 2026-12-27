@@ -62,6 +62,43 @@ class Activity(unittest.TestCase):
             self.assertEqual([e["kind"] for e in self.store.events(sid=sid)], ["started", "human", "started", "interrupted"])
         self.assertNotIn(b"private prompt", self.path.read_bytes())
 
+    def test_pull_requests_opened(self):
+        """SUM-7 (#569): a PR each agent opened (the URL its `gh pr create` printed) is journaled at its time, as a hash,
+        once; it changes no span; a PR only looked at, or Claude's pr-link record, is not one opened; a journal made
+        before outcomes reads its logs again."""
+        url, other = "https://git.example/o/r/pull/7", "https://git.example/o/r/pull/8"
+        bash = lambda i, cmd: {"type": "assistant", "message": {"content": [{"type": "tool_use", "id": i, "name": "Bash", "input": {"command": cmd}}]}}
+        res = lambda i, out: {"type": "user", "message": {"content": [{"type": "tool_result", "tool_use_id": i, "content": out}]}}
+        self.write(self.a, (1, user()), (1.5, bash("t1", "git push && gh pr create -R o/r --fill")), (2, res("t1", url + "\n")),
+                   (2.5, {"type": "pr-link", "prUrl": url}), (2.6, bash("t2", "gh pr view 5")),
+                   (2.7, res("t2", "https://git.example/o/r/pull/5")), (2.8, {"type": "pr-link", "prUrl": "https://git.example/o/r/pull/6"}),
+                   (3, assistant("Proceed?")))
+        plain = self.root / "projects" / "repo" / "c.jsonl"  # the same session with no pr-link records
+        self.write(plain, (1, user()), (1.5, bash("t1", "git push && gh pr create -R o/r --fill")), (2, res("t1", url + "\n")),
+                   (2.6, bash("t2", "gh pr view 5")), (2.7, res("t2", "https://git.example/o/r/pull/5")), (3, assistant("Proceed?")))
+        call = json.dumps({"cmd": "cd repo && gh pr create --title x --body-file b.md"})
+        self.write(self.b, (1, cx("task_started")), (2, cx("function_call", name="exec_command", arguments=call, call_id="c1")),
+                   (3, cx("function_call_output", call_id="c1", output="Creating pull request\n" + other + "\n")),
+                   (4, cx("function_call", name="exec_command", arguments=json.dumps({"cmd": "gh pr view 9"}), call_id="c2")),
+                   (5, cx("function_call_output", call_id="c2", output="https://git.example/o/r/pull/9")),
+                   (5.2, cx("function_call", name="exec_command", arguments=call, call_id="c3")),
+                   (5.5, cx("function_call_output", call_id="c3", output="a pull request already exists: " + other)),
+                   (6, cx("task_complete", last_agent_message="Proceed?")))
+        self.sync()
+        got = sorted(self.store.prs(0, 100).values(), key=lambda x: x[1])
+        self.assertEqual((len(got), got[0][0] in ("a", "c"), got[0][1], got[1]), (2, True, 2, ("b", 3)))  # one PR per URL
+        self.assertEqual(len(self.store.prs(2.5, 100)), 1)
+        self.assertEqual(len(self.store.prs(4, 100)), 0)  # b's PR printed again at 5.5 is not a new one
+        self.assertEqual(self.spans(sid="a"), self.spans(sid="c"))  # outcomes change no span
+        self.assertNotIn(b"pull/7", self.path.read_bytes())
+        self.store.db.execute("DROP TABLE outcomes")
+        self.store.db.commit()
+        self.store.close()
+        self.store = activity.Store(self.path)
+        self.sync()
+        self.assertEqual(len(self.store.prs(0, 100)), 2)
+        self.assertEqual(sum(1 for _ in self.store.db.execute("SELECT 1 FROM outcomes")), 4)  # a, c and b twice; pr-link none
+
     def test_parallel_tools_and_marks(self):
         self.write(self.b, (1, cx("message", role="developer", content=[{"text": marks.TOKEN}])),
                    (2, cx("task_started")), (3, cx("function_call", call_id="first")),

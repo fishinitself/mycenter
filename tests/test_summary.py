@@ -125,6 +125,7 @@ class Page(unittest.TestCase):
             def __init__(self, path): pass
             def intervals(self, start, end): return [i for i in ivs if i["start"] < end and i["end"] > start]
             def events(self, start, end): return [e for e in evs if start <= e["at"] < end]
+            def prs(self, start, end): return {}
             def close(self): pass
 
         with tempfile.TemporaryDirectory(dir=TMP) as d, patch.object(page.config, "DATA", d), \
