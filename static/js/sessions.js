@@ -112,6 +112,23 @@ function propsLine(s, name) {
 }
 // AG-3: what the session's agent allows on its host (CX-7), as the server says (caps); the page never decides it by the tab
 const canDo = (s, c) => !s.caps || s.caps.includes(c);
+// S-12: what removing a place would lose, as the server names it
+const placeLostText = ls => ls.map(l => l.repo ? t("plLost", l.repo, l.changes, l.commits) : t("plFiles", l.n_files, l.files.join(", "))).join(" · ");
+// S-12 (#493): Remove the place, from a closed session's card: the same call and the same guard as Settings' list
+// (a live session in it refuses; work that would be lost is shown first, and a second click removes anyway)
+function placeRemoveBtn(path, done) {
+  const lost = el("div", {class: "meta pl-lost"});
+  const b = el("button", {class: "mini-btn pl-rm", text: t("plRemove"), title: path, onclick: async ev => {
+    ev.stopPropagation(); b.disabled = true;
+    try {
+      const r = await api("/api/places/remove", {path, confirm: b.dataset.confirm === "1"});
+      if (r.lost) { lost.textContent = placeLostText(r.lost); b.textContent = t("plRemoveAnyway"); b.classList.add("danger"); b.dataset.confirm = "1"; }
+      else { toast(t("plRemoved", path.split("/").filter(Boolean).pop())); if (done) done(); }
+    } catch (x) { toast(x.message); }
+    b.disabled = false;
+  }});
+  return el("div", {class: "pl-card"}, b, lost);
+}
 let PROPS = null;
 function openProps(s) {
   PROPS = s; const e = s.entry || {};
@@ -530,7 +547,8 @@ function archCard(e) {
     textBlock(t("whereStopped"), e.away),
     textBlock(AGENT_NAMES[e.agent] || "Claude", e.last_text, "claude"),  // AG-5: each closed session says its agent (#333)
     objTree({entry: e, tree: e.tree}, new Set(), "a:" + e.id),  // CARD-10
-    el("div", {class: "meta", text: e.short + " · " + e.n_prompts + " " + t("prompts")}));
+    el("div", {class: "meta", text: e.short + " · " + e.n_prompts + " " + t("prompts")}),
+    e.place ? placeRemoveBtn(e.place, loadArchive) : null);
 }
 // ---- slow session operations: new, open, fork, close show their steps until the session is live (or gone) ----
 // The page names the operation (the request's "op"); the server records the steps it goes through (GET /api/ops); after

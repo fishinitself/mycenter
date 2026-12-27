@@ -522,6 +522,27 @@ class RemovingPlaces(_PlacesBase):
         self.assertIn("removed", self.p.remove(place, [], confirm=True))
         self.assertFalse(os.path.exists(place))
 
+    def test_a_closed_sessions_card_knows_its_place(self):
+        """#493: the Archive's card of a session that worked in a place (or a folder in it) offers to remove it."""
+        place = self.p.make(key="ABC-5")
+        os.makedirs(os.path.join(place, "svc"))
+        mine = os.path.join(self.root, "mine")
+        os.makedirs(mine)
+        self.assertEqual(self.p.of_cwd(place), place)
+        self.assertEqual(self.p.of_cwd(os.path.join(place, "svc")), place)
+        self.assertIsNone(self.p.of_cwd(mine))
+        self.assertIsNone(self.p.of_cwd(place + "-other"))  # not a prefix of the name
+        self.assertIsNone(self.p.of_cwd(None))
+        from mycenter.board import base, views
+        from mycenter.sessions import core
+        e = core.Entry(id="c1", path="/x.jsonl")
+        e.cwd, e.n_prompts, e.last_ts = os.path.join(place, "svc"), 1, "2026-12-27T10:00:00Z"
+        f = core.Entry(id="c2", path="/y.jsonl")
+        f.cwd, f.n_prompts, f.last_ts = mine, 1, "2026-12-27T09:00:00Z"
+        with mock.patch.dict(base.INDEX.entries, {"c1": e, "c2": f}, clear=True):
+            rows = {r["id"]: r for r in views.archive("", set())}
+        self.assertEqual((rows["c1"]["place"], rows["c2"]["place"]), (place, None))
+
     def test_never_under_a_live_session_or_not_the_boards(self):
         from mycenter.settings.i18n import UserError
         place = self.p.make(key="ABC-3")

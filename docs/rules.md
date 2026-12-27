@@ -344,7 +344,8 @@ S-9. The objects for the context come from the board's sources (their lists, the
 S-11. A place made for a task is named after the task's key; a new session for that task finds the place and works in it
       too. A place made without a task is named after the session and the date, and a task can be linked to it later;
       the place stays where it is.
-S-12. The user removes a place, from its sessions' card or the list of places: never while a live session works in it,
+S-12. The user removes a place, from its sessions' card (a closed session's, in the Archive: a live one works in it, #493)
+      or the list of places: never while a live session works in it,
       and not with work that would be lost (changes not committed, commits not pushed) unless the user confirms after
       seeing them. Removing a worktree removes it from its repository too.
 S-13. Housekeeping: a place nobody has worked in for a week (no session in it, no file changed; the days are a setting,

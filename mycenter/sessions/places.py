@@ -19,6 +19,18 @@ def registry(st=None):
     return (st if st is not None else actions.load_state()).get("places") or {}
 
 
+def of_cwd(cwd, reg=None):
+    """S-12 (#493): the place a folder is in, as registered, or None: the place itself or a folder in it."""
+    if not cwd:
+        return None
+    real = os.path.realpath(os.path.expanduser(cwd))
+    for p in (reg if reg is not None else registry()):
+        rp = os.path.realpath(p)
+        if (real == rp or real.startswith(rp.rstrip(os.sep) + os.sep)) and os.path.isdir(p):
+            return p
+    return None
+
+
 def _slug(text):
     return re.sub(r"[^A-Za-z0-9._-]+", "-", text or "").strip("-.")[:60] or "session"
 

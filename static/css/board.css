@@ -1946,3 +1946,5 @@ dialog button:disabled, dialog button:disabled:hover { opacity: .5; cursor: defa
 .sum-foot { margin-top: 36px; font-size: 12px; color: var(--muted); opacity: .8; max-width: 760px; line-height: 1.6; }
 @media (max-width: 860px) { .sum-page { padding: 24px 20px; } .sum-figs { grid-template-columns: 1fr; } .sum-fig + .sum-fig { padding-left: 0; border-left: 0; border-top: 1px solid var(--line); }
   .sum-task { grid-template-columns: 1fr; gap: 8px; } .sum-num { text-align: left; } .sum-when { flex-wrap: wrap; } .sum-head { flex-wrap: wrap; } }
+/* S-12 (#493): Remove the place on a closed session's card, what would be lost beside it */
+.pl-card { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 6px; }
