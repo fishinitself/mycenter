@@ -2173,6 +2173,19 @@ try {
       ![...document.querySelectorAll("#dJira .row button")].some(b => b.textContent === t("cancel"))].join();
     if ($("dJira").open) $("dJira").close(); TASKS = t0; return out; })()`, "task picker look");
   if (pick !== "true,Mine,1,true,true,true") errors.push("task picker (no refresh, no Cancel, blank row first): " + pick);
+  // #584: a task with sessions and mentions gets its row and its ⋯ menu (the row threw: the task hid the page's t)
+  const pickSes = await ev(`(() => {
+    const t0 = TASKS, ses = {sid: "s1", name: "Fix one", live: true, color: "blue"}, old = {sid: "s2", name: "Before", live: false}, men = {sid: "s3", name: "Talks of it", live: true};
+    TASKS = {groups: [{title: "Mine", issues: [{key: "ABC-2", summary: "Two", status: "Open", category: "new", url: "#", sessions: [ses, old], mentions: [men], n_mentions: 3}]}], errors: []};
+    try {
+      $("dJira").showModal(); showList(true); renderTasks();
+      const row = [...document.querySelectorAll("#jList .pk-row")].find(r => r.querySelector(".pk-key")?.textContent === "ABC-2");
+      const items = row ? [...row.querySelectorAll(".pk-menu button")].map(b => b.textContent) : [];
+      return [!!row, row?.querySelector(".pk-ses")?.textContent.includes("Fix one"), row?.querySelector(".pk-more summary")?.title === t("cardMenuTip"),
+        items.length === 3 && items[0] === t("newSessionItem") && items[2].includes(t("mentions")),
+        row?.querySelector(".pk-menu .meta")?.textContent === t("mentionedMore", 2)].join();
+    } catch (x) { return "ERR " + x.message; } finally { if ($("dJira").open) $("dJira").close(); TASKS = t0; } })()`, "task picker sessions");
+  if (pickSes !== "true,true,true,true,true") errors.push("task picker: a task with sessions (#584): " + pickSes);
   // PANE-14: boot the real shell with an extra panel and a layout saved before panel registration.
   const extension = await ev(`(async () => {
     const fixture = '<section class="pane" data-panel="time" data-icon="clock" data-label="sessions">' +
