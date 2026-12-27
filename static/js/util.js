@@ -167,7 +167,7 @@ let CHIP_MENU = null;
 function askText(title, value, ok) {
   let d = $("dAsk");
   if (!d) {
-    d = el("dialog", {id: "dAsk", class: "ask-dlg"}, el("p", {id: "aTitle"}), el("input", {id: "aInput"}),
+    d = el("dialog", {id: "dAsk", class: "ask-dlg", "aria-labelledby": "aTitle"}, el("p", {id: "aTitle"}), el("input", {id: "aInput"}),
       el("div", {class: "row"}, el("button", {id: "aNo", text: t("cancel"), onclick: () => d.close()}), el("button", {class: "primary", id: "aGo", text: t("apply")})));
     document.body.append(d);
   }

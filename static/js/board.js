@@ -379,6 +379,7 @@ if (window.ResizeObserver) new ResizeObserver(() => fitViewSw()).observe(documen
 function paintViewBtns() {
   for (const b of document.querySelectorAll(".viewsw button")) {
     b.classList.toggle("on", b.dataset.view === VIEW);
+    b.setAttribute("aria-pressed", String(b.dataset.view === VIEW));  // PANE-18 (#586): which view is on, said too
     const ic = "v" + b.dataset.view;
     if (b.dataset.ic !== ic) { b.dataset.ic = ic; b.replaceChildren(icon(ic)); }
   }

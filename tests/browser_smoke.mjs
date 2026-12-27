@@ -862,6 +862,29 @@ try {
     OPEN.delete("a:e1"); openSession = os; toggle = tg;
     return log.join(", "); })()`, "card clicks");
   if (clicks !== "go e1, fold a:e1, go e1, fold a:e1") errors.push("card clicks (CARD-14): " + clicks);
+  // PANE-18 (#586): a fold mark from the keyboard: Tab reaches it, Enter and Space fold and open, the focus stays on it;
+  // the switches say whether they are on, Settings which tab is current
+  const kb = await ev(`(async () => {
+    const e = {id: "k1", title: "Kb", short: "~/w", last_ts: "2026-11-30T10:00:00Z", tree: {roots: [], groups: {owned: [], mention: [], hidden: []}}};
+    const box = document.createElement("div"); document.body.append(box);
+    const tg = toggle, log = []; toggle = id => { log.push(id); OPEN.has(id) ? OPEN.delete(id) : OPEN.add(id); box.replaceChildren(archCard(e)); };
+    try {
+      OPEN.delete("a:k1"); box.replaceChildren(archCard(e));
+      const m = () => box.querySelector(".tog"), m0 = m();
+      const reach = m0.tabIndex === 0 && m0.getAttribute("role") === "button" && m0.getAttribute("aria-expanded") === "false";
+      m0.focus(); m0.dispatchEvent(new KeyboardEvent("keydown", {key: "Enter", bubbles: true}));
+      const opened = log.join() === "a:k1" && m().getAttribute("aria-expanded") === "true" && document.activeElement === m();
+      m().dispatchEvent(new KeyboardEvent("keydown", {key: " ", bubbles: true}));
+      m().dispatchEvent(new KeyboardEvent("keydown", {key: "x", bubbles: true}));
+      const closed = log.length === 2 && m().getAttribute("aria-expanded") === "false" && document.activeElement === m();
+      const views = [...document.querySelectorAll(".viewsw button")], pressed = views.length > 1 && views.every(b => b.getAttribute("aria-pressed") === String(b.dataset.view === VIEW));
+      await openSettings("appearance");
+      const cur = [...document.querySelectorAll("#sTabs .stab")].filter(b => b.getAttribute("aria-current") === "page");
+      const themes = [...document.querySelectorAll("#sBody button.tp")], onTheme = themes.filter(b => b.getAttribute("aria-pressed") === "true");
+      $("dSettings").close();
+      return [reach, opened, closed, pressed, cur.length === 1 && cur[0].classList.contains("on"), themes.length > 0 && onTheme.length === 1].join();
+    } catch (x) { return "ERR " + x.message; } finally { toggle = tg; OPEN.delete("a:k1"); box.remove(); } })()`, "keyboard");
+  if (kb !== "true,true,true,true,true,true") errors.push("keyboard and screen readers (PANE-18, #586): " + kb);
   // S-12 (#493): a closed session's card in a place offers Remove the place: the same call as Settings', what would be
   // lost shown first, a second click confirms; a card outside a place has none; the click does not go to the session
   const plRm = await ev(`(async () => {

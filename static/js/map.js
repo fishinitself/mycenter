@@ -722,7 +722,7 @@ function mapPaintBar() {
   // CARD-32: the legend: a sample of each kind of line; a click hides or shows that kind
   // CARD-28 (#544): how many live sessions the tree has (it has no root to say it)
   MAPV.root.querySelector(".map-legend").replaceChildren(el("span", {class: "map-cnt", text: t("mapNSessions", MAPV.nSes || 0)}), ...MAP_KINDS.map(kd => el("button", {class: "map-lg" + (MAP_HIDE.has(kd) ? " off" : ""),
-    title: t("mapLgTip_" + kd) + "\n" + t("mapLgClick"), onclick: ev => {
+    "aria-pressed": !MAP_HIDE.has(kd), title: t("mapLgTip_" + kd) + "\n" + t("mapLgClick"), onclick: ev => {
       MAP_HIDE = legendPick(MAP_HIDE, MAP_KINDS, kd, ev.metaKey || ev.ctrlKey);
       try { localStorage.setItem("mc.mapHide", JSON.stringify([...MAP_HIDE])); } catch (_) {} mapRefresh(); }},
     el("span", {class: "lg " + kd}), t("mapLg_" + kd))),

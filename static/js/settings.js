@@ -961,7 +961,7 @@ function fieldEl(f, obj) {
       onclick: () => { setP(obj, f.key, th === "aurora" ? undefined : th); applyTheme(th); mark(th); }},
       th === "system" ? el("div", {class: "tp-split"}, themePreview("light", doc), themePreview("dark", doc)) : themePreview(th, doc),
       el("span", {class: "tp-name", text: t("theme_" + th)})));
-    const mark = sel => cards.forEach(c => c.classList.toggle("on", c.dataset.th === sel));
+    const mark = sel => cards.forEach(c => c.setAttribute("aria-pressed", String(c.classList.toggle("on", c.dataset.th === sel))));  // PANE-18
     grid.append(...cards); mark(sel0);
     wrap.append(grid, el("div", {class: "panel-reset"}, el("button", {id: "resetPanels", type: "button",
       text: t("panesReset"), onclick: () => { resetPanels(); drawSettings(); }}), el("span", {class: "shint", text: t("paneMoveHint")})));
@@ -1101,9 +1101,11 @@ function syncJson() {
   try { SWORK = JSON.parse(ta.value || "{}"); return true; } catch (x) { toast(t("setBadJson", x.message)); return false; }
 }
 function drawNav() {
+  const back = $("sTabs").contains(document.activeElement);  // PANE-18 (#586): a tab chosen from the keyboard keeps the focus
   $("sTabs").replaceChildren(...SGROUPS.flatMap(([g, tabs]) => [el("div", {class: "sgrp", text: g === "raw" ? "" : t("sgrp_" + g)}),
-    ...tabs.map(tab => el("button", {class: "stab" + (tab === STAB ? " on" : ""), onclick: () => { if (STAB === "json" && !syncJson()) return; STAB = tab; drawSettings(); }},
+    ...tabs.map(tab => el("button", {class: "stab" + (tab === STAB ? " on" : ""), "aria-current": tab === STAB ? "page" : null, onclick: () => { if (STAB === "json" && !syncJson()) return; STAB = tab; drawSettings(); }},
       t("tab_" + tab)))]));
+  if (back) $("sTabs").querySelector(".on")?.focus({preventScroll: true});
 }
 // Settings → Lists, "from what you already have": the criteria the user prepared in the connected sources (Jira filters and
 // boards, GitHub repositories and projects, Slack channels, Linear views, projects and

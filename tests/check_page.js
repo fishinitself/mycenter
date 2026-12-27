@@ -834,4 +834,20 @@ for (const lang of langs) {
     fail("PANE-16 (#529): a label's leading sign is drawn");
 }
 
+// PANE-18 (#586): every dialog has a name; one focus ring; less motion stops all of it
+{
+  const js = files.map(f => fs.readFileSync(path.join(STATIC, "js", f), "utf8")).join("\n"), css = fs.readFileSync(path.join(STATIC, "css", "board.css"), "utf8");
+  const ids = new Set([...html.matchAll(/\bid="([^"]+)"/g), ...js.matchAll(/\bid: "([^"]+)"/g)].map(m => m[1]));
+  const dialogs = [...html.matchAll(/<dialog\b[^>]*>/g)].map(m => m[0]).concat([...js.matchAll(/el\("dialog", \{[^}]*\}/g)].map(m => m[0]));
+  const unnamed = dialogs.filter(d => { const m = d.match(/aria-labelledby"?[=:] ?"([^"]+)"/); return !m || !ids.has(m[1]); });
+  if (dialogs.length < 14 || unnamed.length) fail("PANE-18 (#586): a dialog without a name: " + unnamed.join(" | "));
+  if (!/@media \(prefers-reduced-motion: reduce\) \{\s*\*, \*::before, \*::after \{ animation: none !important; transition: none !important; scroll-behavior: auto !important; \}/.test(css))
+    fail("PANE-18 (#586): less motion stops every animation and transition");
+  if (!/:root body :is\(button, a\[href\], summary, \[tabindex\], input, textarea, select\):focus-visible \{\s*outline: 2px solid var\(--busy\)/.test(css))
+    fail("PANE-18 (#586): one focus ring for every control");
+  if (/(?<!\():focus-visible[^{]*\{[^}]*outline: none/.test(css))  // :not(:focus-visible) only hides a mouse focus
+    fail("PANE-18 (#586): a focus hidden");
+  if (!/@media \(hover: none\) \{\s*\.card \.card-dots, \.rs-row \.rs-dots \{ opacity: 1; \}/.test(css)) fail("PANE-18 (#586): a row's ⋯ on a touch screen");
+}
+
 console.log(`ok: ${files.length} scripts; ${langs.join(", ")}, ${all.size} keys each; ${new Set(fields).size} Settings fields in the reference`);
