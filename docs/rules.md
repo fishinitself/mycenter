@@ -1622,6 +1622,10 @@ CARD-43. **What a task waits on** (epic #545). Each part of a task in focus mean
          requests and branches of a session whose one task it is (S-22) that stand under no task, and its sessions
          that wait for me, each with its name and its question first (TURN-19); a click on such a row puts the session
          in focus. A pull request or a branch in focus keeps its groups by kind.
+         Each row offers what can be done about it there (#554): **Answer** on a waiting session's row goes to the
+         session; **Fix it** on what blocks, when the board's own Fix it applies (a pull request's failed checks, CI-11;
+         a failed build of mine in the builds feed, the same build's link), hands it to a session as everywhere else;
+         and ↗ goes to the session the part belongs to. Nothing else is offered: no new flows.
 
 ### The screen stays still
 

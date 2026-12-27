@@ -67,13 +67,15 @@ try {
     const now = Date.now() / 1000, s = (id, lane, title, roots) => ({entry: {id, title, color: "blue"}, tty: "t" + id, lane, label: {text: "x", since: now - 96000},
       waitSince: now - 96000, tree: {roots, groups: {owned: [], mention: [], hidden: []}}});
     const ss = [s("a", "me", "payments-gateway-client#3 ci: pin the shared workflows", [n("pr", "https://git/r/pull/3"), n("task", "FIT-1", {children: [{kind: "branch", ref: "fit-1", repo: "r", children: [
-        {kind: "chain", ref: "c1", tc: {state: "finished", status: "FAILURE", title: "integration-tests"}}, {kind: "chain", ref: "c2", tc: {state: "running", title: "lint"}}]}]}), n("task", "FIT-2", {done: true})]),
+        {kind: "chain", ref: "c1", tc: {state: "finished", status: "FAILURE", title: "integration-tests", root: {url: "https://tc/b/1", name: "integration-tests"}}}, {kind: "chain", ref: "c2", tc: {state: "running", title: "lint"}}]}]}), n("task", "FIT-2", {done: true})]),
       s("b", "me", "Переключись на ветку PR #12 и проверь сборку", [n("task", "FIT-1")]), s("c", "busy", "Upgrade the HTTP client", []), s("d", "done", "Ηλεκτρονικό ταχυδρομείο", []),
       s("e", "done", "Flaky checkout test", []), s("f", "done", "Review: mobile-app#221", [])];
     const bad = [], box = document.createElement("div"); document.body.append(box);
     const draw = () => { const r = mapView(ss); if (r.parentNode !== box) box.append(r); mapApply(); mapDraw(MAP.pos); };
     const inside = (c, p) => c.left >= p.left - 1 && c.right <= p.right + 1 && c.top >= p.top - 1 && c.bottom <= p.bottom + 1;
     refresh = () => Promise.resolve(); MAPF.follow = false; MAP_FOLD = new Set();
+    // CARD-43 (#554): the failed build is in the builds feed as mine: its row offers Fix it; the live sessions for "go to"
+    FEEDS.builds = {items: [{id: "b1", kind: "build", state: "failed", url: "https://tc/b/1", conf: "integration-tests"}]}; LAST = {...(LAST || {}), live: ss};
     // CARD-43 (#552): a task in focus too: its line of what its parts mean
     for (const th of THEMES) for (const language of ["en", "ru", "id", "el"]) for (const width of [1300, 700]) for (const fk of ["s:a", "o:FIT-1"]) {
       const at = th + "/" + language + "/" + width + "/" + fk + ": ";
@@ -86,6 +88,13 @@ try {
         const gs = Object.keys(MAP.pos).filter(k => k.startsWith("k:")).sort((x, y) => MAP.pos[x].y - MAP.pos[y].y).join(" ");
         if (gs !== "k:block k:me k:work") bad.push(at + "groups " + gs);
         if (!MAP.pos["a:a"] || !MAP.pos["a:b"] || !MAP.pos["b:c1"]) bad.push(at + "rows " + Object.keys(MAP.pos).filter(k => /^[abpq]:/.test(k)).join(" "));
+        // CARD-43 (#554): Answer on a waiting session's row goes to it; Fix it on the failed build hands it over
+        const row = k => box.querySelector('.map-stage > .mn[data-k="' + k + '"]'), ans = row("a:a") && row("a:a").querySelector(".mo-act"), fix = row("b:c1") && row("b:c1").querySelector(".mo-act");
+        const g0 = goTo, f0 = feedAsk; let did = []; goTo = x => did.push("go " + x.entry.id); feedAsk = (n, it) => did.push("fix " + it.id);
+        if (ans) ans.click(); if (fix) fix.click(); const go = row("b:c2") && row("b:c2").querySelector(".mo-go"); if (go) go.click();
+        goTo = g0; feedAsk = f0; MAPF.key = fk;
+        if (!ans || ans.textContent !== t("mapAnswer") || !fix || fix.textContent !== t("fixIt") || did.join() !== "go a,fix b1,go a") bad.push(at + "actions " + did.join());
+        if (row("b:c2") && row("b:c2").querySelector(".mo-act")) bad.push(at + "Fix it on a running build");
       }
       const nodes = [...box.querySelectorAll(".map-stage > .mn")], rs = nodes.map(x => x.getBoundingClientRect());
       nodes.forEach((x, i) => { for (const c of x.querySelectorAll("*")) { if (c.closest("svg") && c.tagName !== "svg") continue;
