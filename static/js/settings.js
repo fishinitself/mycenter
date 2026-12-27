@@ -515,7 +515,7 @@ function fieldEl(f, obj) {
           el("div", {class: "shint", text: t("sxNewHint") + (appNote ? " " + t("sxCodexAppOwn") : "")}));
       }
       if (part === "codex") {
-        const on = !!getP(SWORK, "codex.on");
+        if (!agentOn("codex")) return box.replaceChildren();  // AG-1, AG-9 (#491): off, nothing of Codex's is offered, as Claude's
         const hours = el("input", {type: "number", min: 1, value: getP(SWORK, "codex.live_hours") ?? "", placeholder: "8"});
         hours.onchange = () => setP(SWORK, "codex.live_hours", hours.value ? Number(hours.value) : undefined);
         const cxModels = el("input", {type: "text", value: (getP(SWORK, "codex.models") || []).join(", "), placeholder: catalogOf("codex") ? catalogOf("codex").models.filter(m => m.main).map(m => m.value).join(", ") : (SINFO.agents?.codex?.own_model) || ""});  // #462
@@ -524,7 +524,7 @@ function fieldEl(f, obj) {
           el("div", {class: "shint", text: t("h_codexOn")}),
           el("div", {class: "ws-q"}, el("span", {class: "ws-l", text: t("sxModels")}), cxModels),  // #445: as Claude's
           el("div", {class: "shint", text: t("sxListsHint")}),
-          ...(on ? [el("div", {class: "ws-q"}, el("span", {class: "ws-l", text: t("fCodexHours")}), hours), el("div", {class: "shint", text: t("h_codexHours")})] : [])));
+          el("div", {class: "ws-q"}, el("span", {class: "ws-l", text: t("fCodexHours")}), hours), el("div", {class: "shint", text: t("h_codexHours")})));
       }
       if (!agentOn("claude")) return box.replaceChildren();  // #444: off, nothing of Claude's is offered
       box.replaceChildren(  // #438: its new sessions are in the table; here its Advanced

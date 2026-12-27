@@ -1977,11 +1977,12 @@ try {
       SWORK.codex = was; drawSettings(); return [cols, rows.length, rows.every(Boolean), off, first, on, lit, wide && list && rowsMeet].join(); })()`, "agent rows");
   if (agRows !== "2,3,true,true,true,true,true,true") errors.push("agents table (AG-1, #438, #445): " + agRows);
   // AG-9 (#444): Claude has its switch too; the last agent on cannot be turned off and says why; Claude off greys its
-  // column and hides its Advanced; on again, all back
+  // column and hides its Advanced; on again, all back; Codex off hides its Advanced too, on shows it (#491)
   const clOff = await ev(`(() => { const was = [clone(SWORK.codex), clone(SWORK.claude)]; setP(SWORK, "codex.on", false); delete SWORK.claude; STAB = "sessions"; drawSettings();
-      const cb = () => document.getElementById("sxOn_claude"), adv = () => [...document.querySelectorAll("#sBody details.s-adv summary")].some(x => x.textContent === t("advancedOf", t("agName_claude")));
-      const last = cb().disabled && cb().closest("td").title === t("sxLastOn") && cb().checked;
-      document.getElementById("sxCodexOn").click(); const free = !cb().disabled;
+      const advOf = n => [...document.querySelectorAll("#sBody details.s-adv summary")].some(x => x.textContent === t("advancedOf", t("agName_" + n)));
+      const cb = () => document.getElementById("sxOn_claude"), adv = () => advOf("claude");
+      const last = cb().disabled && cb().closest("td").title === t("sxLastOn") && cb().checked && !advOf("codex");  // #491: Codex off, no Advanced of its
+      document.getElementById("sxCodexOn").click(); const free = !cb().disabled && advOf("codex");
       cb().click(); const off = getP(SWORK, "claude.on") === false && !cb().checked, grey = document.querySelector("#sBody .sx-where tr.sx-new td.sx-in").classList.contains("off"), noAdv = !adv();
       const codexLast = document.getElementById("sxCodexOn").disabled;
       cb().click(); const back = getP(SWORK, "claude.on") === true && adv() && !document.querySelector("#sBody .sx-where tr.sx-new td.sx-in").classList.contains("off");
