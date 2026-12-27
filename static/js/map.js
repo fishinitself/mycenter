@@ -898,7 +898,9 @@ function mapView(sessions) {
   const shares = k => lit.has(k) && center && center.startsWith("s:") ? m.objs.filter(o => o.links.some(l => "s:" + l.sid === k)).map(label) : [];
   // CARD-28 (#544): a leaf's marks are a sign and a number each, what they are in their tips, so its name has the room
   const shMark = sh => sh.length ? el("span", {class: "mn-sh", title: t("mapShares", sh.join(", "))}, gi("link"), String(sh.length)) : null;
-  const leafMarks = (sh, bd) => [shMark(sh),
+  // M-0b (#591): idle but its own work goes on: a clock, what it awaits in the tip (the branch stays "idle")
+  const awaits = s => s && s.lane === "done" && s.label && s.label.code === "waits_on" ? s.label.arg || "" : null;
+  const leafMarks = (sh, bd, aw = null) => [aw !== null ? el("span", {class: "mn-bd await", title: t("mapAwaitTip", aw)}, gi("clock")) : null, shMark(sh),
     bd.red ? el("span", {class: "mn-bd red", title: t("mapRedTip", bd.red)}, gi("x")) : null,
     bd.asks ? el("span", {class: "mn-bd ask", title: t("mapAsksTip", bd.asks)}, gi("msg"), String(bd.asks)) : null];
   // CARD-28 (#544): a leaf as wide as its whole name and marks (the time at its widest), within MAP_LEAF
@@ -909,9 +911,9 @@ function mapView(sessions) {
   const leafLimit = Math.max(MAP_LEAF[0], Math.min(MAP_LEAF[1], Math.floor(vw / MAP_KMIN - branch - 80)));
   for (const s of leaves) {
     const k = "s:" + s.entry.id, name = mapName(k, sessions, every) || t("noName"), bd = mapBadges(s.entry.id), sh = shares(k), here = k === term;
-    MAP_SIZE.set(k, {w: Math.min(leafLimit, Math.max(MAP_LEAF[0], mapFitW(JSON.stringify(["s", LANG, name, sh.length, bd, here]), () => [
+    MAP_SIZE.set(k, {w: Math.min(leafLimit, Math.max(MAP_LEAF[0], mapFitW(JSON.stringify(["s", LANG, name, sh.length, bd, here, awaits(s) !== null]), () => [
       el("div", {class: "mn ms"}, el("span", {class: "mdot"}), here ? el("span", {class: "mn-term", text: ">_"}) : null, el("span", {class: "mn-name", text: name}),
-        ...leafMarks(sh, bd), el("span", {class: "state", text: "9 " + t("h") + " 59 " + t("min")}))]) + 26)), h: 30});
+        ...leafMarks(sh, bd, awaits(s)), el("span", {class: "state", text: "9 " + t("h") + " 59 " + t("min")}))]) + 26)), h: 30});
   }
   MAPV.narrow = vw < MAP_NARROW;
   const pos = mapTree(leaves, m, center, null, fold.more, MAPV.narrow);
@@ -993,14 +995,14 @@ function mapView(sessions) {
   for (const s of leaves) {
     const e = s.entry, k = "s:" + e.id, name = mapName(k, sessions, every) || t("noName"), state = labelText(s.label);
     const t0 = mapSince(s), bd = mapBadges(e.id), here = k === term;
-    want.set(k, {sig: JSON.stringify([LANG, name, state, s.lane, e.color, t0, k === center, lit.has(k), bd, here]), make: () =>
+    want.set(k, {sig: JSON.stringify([LANG, name, state, s.lane, e.color, t0, k === center, lit.has(k), bd, here, awaits(s)]), make: () =>
       el("div", {class: `mn ms lane-${mapLane(s)}` + (k === center ? " center" : "") + (lit.has(k) ? " lit" : ""), role: "button", tabindex: "0",
         style: `border-left-color:${colorOf(e)}`, title: name + "\n" + state,
         onclick: ev => { ev.stopPropagation(); mapSetFocus(k); }, onkeydown: ev => { if (ev.key === "Enter") mapSetFocus(k); }},
         s.lane === "me" ? el("span", {class: "dot"}) : el("span", {class: "mdot " + mapLane(s)}),
         // CARD-30 (#514): >_ the session of the terminal's current tab (the outline is the focus)
         here ? el("span", {class: "mn-term", text: ">_", title: t("mapTermTip")}) : null,
-        el("span", {class: "mn-name", text: name}), ...leafMarks([], bd),
+        el("span", {class: "mn-name", text: name}), ...leafMarks([], bd, awaits(s)),
         t0 > 0 ? since(t0) : null,  // its state: the branch, the dot, the tip
         el("span", {class: "mn-go", role: "button", title: t("goTo"), "aria-label": t("goTo"),
           onclick: ev => { ev.stopPropagation(); goTo(s); }}, gi("open")))});

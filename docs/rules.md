@@ -40,7 +40,8 @@ M-0b. **Awaiting** (#581). An idle session whose own work goes on says so: **awa
      the card's alert calls forgotten; with no description, the shell's command); or a wake-up it scheduled has not
      come (its reason); or its answer is marked ⏳ (the mark's words). 👉 comes first (my turn), and 💡 (it offers);
      with ✅ and a task still running, it awaits. The task's words come before the ⏳ mark's. A session that only
-     wrote "waiting for CI" without a mark or a task is idle: nothing says its work goes on.
+     wrote "waiting for CI" without a mark or a task is idle: nothing says its work goes on. Every view shows it: the
+     Board's status, a card's state line, and on the map a clock on the leaf, what it awaits in its tip (#591).
 
 ### Links between sessions and objects
 
@@ -2190,6 +2191,7 @@ PANE-18. **Keyboard and screen readers** (#586). Every dialog has a name, its he
         current; a tab chosen from the keyboard keeps the focus. A card's fold mark is reached with Tab and folds or
         opens with Enter or Space, the focus staying on it. The focus is seen wherever it is, in one ring, also inside a
         clipped pane. A touch screen, with no hover, shows a row's ⋯ always. When the system asks for less motion,
+<<<<<<< HEAD
         nothing on the board moves (no animation, no transition, no smooth scroll), in every theme.
 PANE-19. **Narrow screens** (#587). Down to 390 px wide (a phone, a pane beside a terminal) nothing sticks out sideways
         and nothing overlaps: the task picker's rows wrap their key and summary and keep their buttons; Settings puts
@@ -2199,6 +2201,12 @@ PANE-19. **Narrow screens** (#587). Down to 390 px wide (a phone, a pane beside 
         names every other hour; Search's scopes are a grid of three; the map's legend and zoom go on two lines across
         a narrow map (the room they take is kept free of the tree), and a leaf is no wider than the map leaves room
         for at the smallest zoom; the header of every view shortens as the Board's does.
+=======
+        nothing on the board moves (no animation, no transition, no smooth scroll), in every theme. What is chosen or
+        hidden is not told by a colour alone (#590): the chosen theme has a check mark, a hidden kind in the map's legend
+        is struck through; a seen or done Radar row is quieter in its colour, not see-through, so it stays readable; the
+        header's controls keep a readable contrast in every theme (Poster's search button among them).
+>>>>>>> ffe5e63 (Look: Poster search contrast, readable seen Radar rows, chosen theme marked, hidden legend kind struck (#590))
 
 ## Security and privacy
 

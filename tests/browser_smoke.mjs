@@ -672,6 +672,7 @@ try {
     const s = (i, tty, lane) => ({entry: {id: "n" + i, title: "A session with a rather long name number " + i, color: "blue"}, tty, lane, label: {text: "x"},
       tree: {roots: [{kind: "task", ref: "NAV-" + i, role: "own", key: "NAV-" + i, children: []}], groups: {owned: [], mention: [], hidden: []}}});
     const ss = Array.from({length: 14}, (_, i) => s(i, "nt" + i, ["me", "busy", "done", "done"][i % 4])), front = FRONT, r0 = refresh;
+    ss[2].label = {code: "waits_on", arg: "Watch CI and merge PR 7"};  // M-0b (#591): idle, awaiting its own work
     const box = document.createElement("div"); box.style.width = "900px"; document.body.append(box);
     try {
       refresh = () => Promise.resolve(); FRONT = {tty: "nt0"};
@@ -689,12 +690,13 @@ try {
       }
       box.style.width = "";
       return [box.querySelectorAll(".ms").length + "/" + box.querySelectorAll(".ms.lane-me > .dot").length, groups === [t("mapGrp_me") + " · 4", t("mapGrp_busy") + " · 4", t("mapGrp_done") + " · 6"].join("|") || groups,
-        inside, !box.querySelector(".map-nav, .map-bar, .map-trail"), !!pin && !!pin.querySelector("svg") && !pin.textContent.trim()].join();
+        inside, !box.querySelector(".map-nav, .map-bar, .map-trail"), !!pin && !!pin.querySelector("svg") && !pin.textContent.trim(),
+        [...box.querySelectorAll(".ms .mn-bd.await")].map(x => x.title).join() === t("mapAwaitTip", "Watch CI and merge PR 7")].join();
     } finally {
       refresh = r0; FRONT = front; box.remove(); MAPV.root = null; MAPV.nodes.clear(); MAPV.shown = {}; MAP.pos = null;
       Object.assign(MAPF, {key: null, hist: [], tty: undefined, view: null});
     } })()`, "the map's tree");
-  if (tree !== "14/4,true,true,true,true") errors.push("the map's tree: leaves, branches, fits, no strip, the pin (CARD-28, CARD-29, CARD-30, CARD-31, #500): " + tree);
+  if (tree !== "14/4,true,true,true,true,true") errors.push("the map's tree: leaves, branches, fits, no strip, the pin (CARD-28, CARD-29, CARD-30, CARD-31, #500): " + tree);
   // #514: CARD-31 a folded branch keeps the focus, its links and the terminal's leaf, "+N folded" opens it; CARD-28 the
   // waiting branch names who waits longest (a click: focus), n goes to the next waiting one; CARD-29 ✗ CI and 💬 on a
   // leaf; CARD-30 >_ on the terminal's leaf, apart from the focus
@@ -893,6 +895,26 @@ try {
       return [reach, opened, closed, pressed, cur.length === 1 && cur[0].classList.contains("on"), themes.length > 0 && onTheme.length === 1].join();
     } catch (x) { return "ERR " + x.message; } finally { toggle = tg; OPEN.delete("a:k1"); box.remove(); } })()`, "keyboard");
   if (kb !== "true,true,true,true,true,true") errors.push("keyboard and screen readers (PANE-18, #586): " + kb);
+  // PANE-18 (#590): not by a colour alone: the chosen theme's check mark, a hidden legend kind struck through, a seen Radar
+  // row readable (not see-through), Poster's search button readable on its dark header
+  const notColor = await ev(`(async () => {
+    const lum = rgb => rgb.match(/[0-9.]+/g).slice(0, 3).reduce((s, v, i) => { const c = v / 255; return s + [0.2126, 0.7152, 0.0722][i] * (c <= .04045 ? c / 12.92 : ((c + .055) / 1.055) ** 2.4); }, 0);
+    const th0 = document.documentElement.dataset.theme, out = [];
+    try {
+      await openSettings("appearance");
+      const on = document.querySelector("#sBody button.tp.on"), off = document.querySelector("#sBody button.tp:not(.on)");
+      out.push(!!on && getComputedStyle(on, "::after").content !== "none" && getComputedStyle(off, "::after").content === "none");
+      $("dSettings").close();
+      const lg = document.createElement("button"); lg.className = "map-lg off"; document.body.append(lg);
+      out.push(getComputedStyle(lg).textDecorationLine.includes("line-through")); lg.remove();
+      const row = document.createElement("div"); row.className = "rs-row faded"; row.innerHTML = '<a class="rs-title">x</a>'; document.body.append(row);
+      out.push(getComputedStyle(row).opacity === "1"); row.remove();
+      document.documentElement.dataset.theme = "poster"; await new Promise(r => requestAnimationFrame(r));
+      const s = getComputedStyle($("openFind")), a = lum(s.backgroundColor), b = lum(s.color);
+      out.push((Math.max(a, b) + .05) / (Math.min(a, b) + .05) >= 4.5);
+    } catch (x) { out.push("ERR " + x.message); } finally { document.documentElement.dataset.theme = th0; }
+    return out.join(); })()`, "not by a colour alone");
+  if (notColor !== "true,true,true,true") errors.push("not by a colour alone (PANE-18, #590): " + notColor);
   // S-12 (#493): a closed session's card in a place offers Remove the place: the same call as Settings', what would be
   // lost shown first, a second click confirms; a card outside a place has none; the click does not go to the session
   const plRm = await ev(`(async () => {
