@@ -494,7 +494,16 @@ function sessCard(s, kids, color, isFront, cls, open) {
 }
 // CARD-14: the fold mark is the only thing that folds and opens a card; a click on the rest goes to the session
 function togMark(id, open) {
-  return el("span", {class: "tog", role: "button", title: t(open ? "collapse" : "expand"),
+  // PANE-18 (#586): from the keyboard too: Tab reaches it, Enter or Space folds or opens it, the focus stays on it
+  return el("span", {class: "tog", role: "button", tabindex: "0", "aria-expanded": String(!!open),
+    "data-fold": id, title: t(open ? "collapse" : "expand"),
+    onkeydown: ev => {
+      if (ev.key !== "Enter" && ev.key !== " ") return;
+      ev.preventDefault(); ev.stopPropagation();
+      if (ev.repeat) return;
+      toggle(id);
+      document.querySelector('.tog[data-fold="' + CSS.escape(id) + '"]')?.focus({preventScroll: true});  // the card is drawn anew
+    },
     onclick: ev => { ev.stopPropagation(); toggle(id); }});
 }
 // a click on a card goes to its session, as CARD-14 says: not on a link, a button, the fold mark, a node, nor when

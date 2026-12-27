@@ -137,7 +137,7 @@ function sumDraw(b, d) {
   const step = n => () => openSummary(null, sumAdd(b[0], n * (SUM.mode === "day" ? 1 : 7)));
   const seg = m => el("button", {class: SUM.mode === m ? "on" : "", text: t(m === "day" ? "sumDay" : "sumWeek"), "aria-pressed": String(SUM.mode === m),
     onclick: () => openSummary(m, m === "day" ? (last < today ? last : today) : b[0])});
-  const head = el("div", {class: "sum-head"}, el("h2", {class: "sum-h1", text: t("sumTitle")}),
+  const head = el("div", {class: "sum-head"}, el("h2", {id: "sumHeading", class: "sum-h1", text: t("sumTitle")}),
     el("div", {class: "sum-when"}, el("div", {class: "sum-seg"}, seg("day"), seg("week")),
       el("div", {class: "sum-nav"}, el("button", {class: "sum-arrow", title: t("sumPrev"), "aria-label": t("sumPrev"), onclick: step(-1)}, gi("left")),
         el("b", {text: sumTitle(b)}),

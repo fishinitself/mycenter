@@ -2185,6 +2185,12 @@ PANE-16. **Icons are drawn** (#529). Every icon on the board is a line drawing f
         glyph: those come out tiny, blurred or as another sign in some themes' fonts. A label that starts with such a
         sign (a translation's "✦ Ask") shows it drawn. Words may still name a sign, and arrows and keys inside text
         (→ ↑ ↓ ⌘ ↵) and colour emoji stay text. The map's "active" state is a ring with a half disc inside it.
+PANE-18. **Keyboard and screen readers** (#586). Every dialog has a name, its heading. A switch says whether it is on
+        (the view switch, the map legend's kinds, the theme cards, Summary's Day/Week), and Settings says which tab is
+        current; a tab chosen from the keyboard keeps the focus. A card's fold mark is reached with Tab and folds or
+        opens with Enter or Space, the focus staying on it. The focus is seen wherever it is, in one ring, also inside a
+        clipped pane. A touch screen, with no hover, shows a row's ⋯ always. When the system asks for less motion,
+        nothing on the board moves (no animation, no transition, no smooth scroll), in every theme.
 
 ## Security and privacy
 

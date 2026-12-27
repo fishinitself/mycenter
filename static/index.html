@@ -89,8 +89,8 @@ try { let th = localStorage.getItem("mc.theme"); if (!THEMES.includes(th)) th = 
   <div id="findDetail" hidden></div>
   <div class="find-foot"><span data-i18n="findKeys"></span><span id="findPager"></span></div>
 </dialog>
-<dialog id="dNew">
-  <h3 data-i18n="dNewTitle"></h3>
+<dialog id="dNew" aria-labelledby="dNewHeading">
+  <h3 id="dNewHeading" data-i18n="dNewTitle"></h3>
   <label data-i18n="dir"></label>
   <div class="where">
     <label class="where-opt" for="nPlace"><input type="radio" name="nWhere" id="nPlace" checked><span><b data-i18n="nPlace"></b><div class="meta where-detail" data-i18n="nPlaceHint"></div></span></label>
@@ -103,8 +103,8 @@ try { let th = localStorage.getItem("mc.theme"); if (!THEMES.includes(th)) th = 
   <div class="row"><button data-close data-i18n="cancel"></button><button class="primary" id="nGo" data-i18n="openIterm"></button></div>
 </dialog>
 
-<dialog id="dJira" class="picker">
-  <div class="pk-head"><h3 data-i18n="dNewTitle"></h3><span class="meta" id="jSub"></span><button class="icon pk-x" data-close data-i18n-title="close"><svg class="ic gi" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
+<dialog id="dJira" aria-labelledby="dJiraHeading" class="picker">
+  <div class="pk-head"><h3 id="dJiraHeading" data-i18n="dNewTitle"></h3><span class="meta" id="jSub"></span><button class="icon pk-x" data-close data-i18n-title="close"><svg class="ic gi" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
   <input id="jKey" data-i18n-ph="pickerPh" autocomplete="off">
   <div id="jList"></div>
   <div id="jInfo" style="display:none">
@@ -118,8 +118,8 @@ try { let th = localStorage.getItem("mc.theme"); if (!THEMES.includes(th)) th = 
   <div class="row"><button id="jBack" style="display:none;margin-right:auto" data-i18n="backToList"></button><button class="primary" id="jGo" style="display:none" data-i18n="openIterm"></button></div>
 </dialog>
 
-<dialog id="dTeamsWrite" class="teams-reply">
-  <h3 data-i18n="teamsWrite"></h3>
+<dialog id="dTeamsWrite" aria-labelledby="dTeamsWriteHeading" class="teams-reply">
+  <h3 id="dTeamsWriteHeading" data-i18n="teamsWrite"></h3>
   <input id="twWho" type="search" autocomplete="off" data-i18n-ph="teamsWho">
   <div id="twPeople" class="tw-people" role="listbox"></div>
   <p class="meta" id="twTo"></p>
@@ -128,16 +128,16 @@ try { let th = localStorage.getItem("mc.theme"); if (!THEMES.includes(th)) th = 
   <div class="row"><button data-close data-i18n="cancel"></button><button class="primary" id="twSend" data-i18n="teamsSend" disabled></button></div>
 </dialog>
 
-<dialog id="dTeamsReply" class="teams-reply">
-  <h3 data-i18n="teamsReply"></h3>
+<dialog id="dTeamsReply" aria-labelledby="dTeamsReplyHeading" class="teams-reply">
+  <h3 id="dTeamsReplyHeading" data-i18n="teamsReply"></h3>
   <p class="meta" id="trTo"></p>
   <textarea id="trText" rows="5" maxlength="4000"></textarea>
   <p class="meta" data-i18n="teamsConfirmHint"></p>
   <div class="row"><button data-close data-i18n="cancel"></button><button class="primary" id="trSend" data-i18n="teamsSend"></button></div>
 </dialog>
 
-<dialog id="dProps" class="props-dlg">
-  <h3><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg> <span id="pTitle"></span></h3>
+<dialog id="dProps" aria-labelledby="dPropsHeading" class="props-dlg">
+  <h3 id="dPropsHeading"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg> <span id="pTitle"></span></h3>
   <p class="meta" id="pBusy" style="color:var(--me)"></p>
   <div class="pgrid">
     <section>
@@ -152,15 +152,15 @@ try { let th = localStorage.getItem("mc.theme"); if (!THEMES.includes(th)) th = 
   <div class="row"><button data-close data-i18n="cancel"></button><button class="primary" id="pGo" data-i18n="apply"></button></div>
 </dialog>
 
-<dialog id="dSummary" class="sum-dlg"><div class="sum-page" id="sumPage"></div></dialog>
-<dialog id="dSettings" class="settings-dlg">
-  <div class="s-head"><h3 data-i18n="settings"></h3><button id="sPath" class="spath" data-i18n-title="jsonOpen"></button><span id="sVer" class="meta sver"></span></div>
+<dialog id="dSummary" aria-labelledby="sumHeading" class="sum-dlg"><div class="sum-page" id="sumPage"></div></dialog>
+<dialog id="dSettings" aria-labelledby="dSettingsHeading" class="settings-dlg">
+  <div class="s-head"><h3 id="dSettingsHeading" data-i18n="settings"></h3><button id="sPath" class="spath" data-i18n-title="jsonOpen"></button><span id="sVer" class="meta sver"></span></div>
   <div class="s-main"><nav class="stabs" id="sTabs"></nav><div class="sbody" id="sBody"></div></div>
   <div class="s-foot"><div id="sDiff" class="s-diff" hidden></div><button data-close data-i18n="cancel"></button><button class="primary" id="sSave" data-i18n="setSave"></button></div>
 </dialog>
 
-<dialog id="dClose">
-  <h3><span data-i18n="closeTitle"></span> <span id="cName"></span></h3>
+<dialog id="dClose" aria-labelledby="dCloseHeading">
+  <h3 id="dCloseHeading"><span data-i18n="closeTitle"></span> <span id="cName"></span></h3>
   <p class="meta" data-i18n="closeHint"></p>
   <p class="meta" id="cBg" style="color:var(--me)"></p>
   <label data-i18n="closeNote"></label><div class="cn-box"><textarea id="cNote"></textarea><div class="cn-over" id="cWait" hidden><div class="cn-sk"><i></i><i></i><i></i></div><div class="cn-msg"><span class="cn-spin"></span><span data-i18n="closeNoteMaking"></span> <span id="cWaitS"></span></div><div class="cn-later" data-i18n="closeNoteLater"></div><button class="mini" id="cSelf" data-i18n="closeNoteSelf"></button></div></div>
@@ -168,21 +168,21 @@ try { let th = localStorage.getItem("mc.theme"); if (!THEMES.includes(th)) th = 
   <div class="row"><button data-close data-i18n="cancel"></button><button class="primary" id="cGo" data-i18n="close"></button></div>
 </dialog>
 
-<dialog id="dGone">
-  <h3><span data-i18n="goneTitle"></span> <span id="gnName"></span></h3>
+<dialog id="dGone" aria-labelledby="dGoneHeading">
+  <h3 id="dGoneHeading"><span data-i18n="goneTitle"></span> <span id="gnName"></span></h3>
   <p class="meta" id="gnText"></p>
   <code class="gone-path" id="gnPath"></code>
   <div class="row"><button data-close data-i18n="cancel"></button><button id="gnEmpty" data-i18n="goneEmpty"></button><button class="primary" id="gnTree" data-i18n="goneTree"></button></div>
 </dialog>
 
-<dialog id="dSplit">
+<dialog id="dSplit" aria-labelledby="spTitle">
   <h3 id="spTitle"></h3>
   <label data-i18n="extraPrompt"></label><textarea id="spText" spellcheck="false" style="min-height:180px"></textarea><p class="meta" id="spNote" hidden></p>
   <div class="row"><button data-close data-i18n="cancel"></button><button class="primary" id="spGo" data-i18n="create"></button></div>
 </dialog>
 
-<dialog id="dClone">
-  <h3 data-i18n="cloneTitle"></h3>
+<dialog id="dClone" aria-labelledby="dCloneHeading">
+  <h3 id="dCloneHeading" data-i18n="cloneTitle"></h3>
   <p class="meta" id="clHint" style="white-space:normal"></p>
   <label data-i18n="cloneDir"></label><input id="clDir" spellcheck="false" autocomplete="off">
   <div class="row"><span class="meta cl-state" id="clState" hidden></span><button data-close data-i18n="cancel"></button><button class="primary" id="clGo" data-i18n="cloneGo"></button></div>

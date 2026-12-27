@@ -1929,7 +1929,7 @@ dialog button:disabled, dialog button:disabled:hover { opacity: .5; cursor: defa
 .sum-sub { color: var(--muted); font-size: 13px; margin-bottom: 16px; }
 .sum-task { display: grid; grid-template-columns: 118px 1fr 220px 96px; gap: 20px; align-items: start; padding: 14px 8px; margin: 0 -8px;
   border-top: 1px solid var(--line); border-radius: 6px; cursor: pointer; }
-.sum-task:hover, .sum-task:focus-visible { background: var(--chip); outline: none; }
+.sum-task:hover, .sum-task:focus-visible { background: var(--chip); }
 .sum-key { font: 500 11.5px/1 ui-monospace, "SF Mono", Menlo, monospace; color: var(--fg); border: 1px solid color-mix(in srgb, var(--busy) 40%, transparent);
   background: color-mix(in srgb, var(--busy) 10%, transparent); padding: 5px 7px; border-radius: 6px; display: inline-block; margin-top: 2px; white-space: nowrap; }
 .sum-key.none { color: var(--muted); border-color: var(--line); background: none; }
@@ -1950,3 +1950,20 @@ dialog button:disabled, dialog button:disabled:hover { opacity: .5; cursor: defa
 .pl-card { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 6px; }
 /* M-0b (#581): idle, its own work going on */
 .board-status.waits { color: var(--muted); font-style: italic; }
+
+/* PANE-18 (#586): one visible focus everywhere, inside clipped panes and tight rows; the fold mark big enough to hit */
+:root body :is(button, a[href], summary, [tabindex], input, textarea, select):focus-visible {
+  outline: 2px solid var(--busy); outline-offset: -2px;
+}
+:root body .mn.center:focus-visible { outline: 2px solid var(--fg); outline-offset: -3px; }
+.sum-task:focus-visible { outline: 2px solid var(--busy); }
+.card .tog { min-height: 24px; margin-inline: -4px; width: 22px; }
+/* PANE-18: no hover on a touch screen: a row's ⋯ is always shown */
+@media (hover: none) {
+  .card .card-dots, .rs-row .rs-dots { opacity: 1; }
+  .rs-row:has(.rs-dots) .ib-age { margin-right: 24px; }
+}
+/* PANE-18: less motion asked: nothing moves */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
+}

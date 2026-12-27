@@ -357,7 +357,7 @@ function powerAsk(live) {
   const g = powerGroups(live), n = g.now.length + g.wait.length + g.app.length;
   const part = (k, list) => list.length ? el("div", {class: "pw-g pw-" + k}, el("div", {class: "pw-h", text: t("pw_" + k, list.length)}),
     el("ul", {}, ...list.map(x => el("li", {text: x})))) : null;
-  const d = el("dialog", {class: "pw-dlg"}, el("h3", {text: t("powerOffLbl")}), part("now", g.now), part("wait", g.wait), part("app", g.app), part("stay", g.stay),
+  const d = el("dialog", {class: "pw-dlg", "aria-labelledby": "pwHeading"}, el("h3", {id: "pwHeading", text: t("powerOffLbl")}), part("now", g.now), part("wait", g.wait), part("app", g.app), part("stay", g.stay),
     el("p", {class: "meta", text: t("powerOffLater")}),
     el("div", {class: "row"}, el("button", {text: t("cancel"), onclick: () => d.close()}),
       el("button", {class: "primary", text: t("powerOffGo", n), disabled: n ? null : "", onclick: () => { d.close();
