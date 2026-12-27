@@ -222,6 +222,14 @@ const fail = msg => { console.error(msg); process.exit(1); };
   if (objs.some(k => p[k].x !== p[objs[0]].x || p[k].x <= p["s:a"].x + box("s:a").w)) fail("mapTree (CARD-28): objects not in a column right of the leaves");
   const mid = objs.reduce((t, k) => t + cy(k), 0) / objs.length;
   if (Math.abs(mid - cy("s:a")) > 30) fail(`mapTree (CARD-28): objects not level with the focus (${mid} vs ${cy("s:a")})`);
+  // #563: the focus's column stands right of the leaves level with it, not of a long leaf elsewhere; a long leaf it
+  // passes pushes it right
+  const wide = w => k => k === w ? {w: 900, h: 30} : box(k);
+  const pb = mapTree(ss, mapFocusModel(ss, "s:a"), "s:a", wide("s:b")), pc = mapTree(ss, mapFocusModel(ss, "s:a"), "s:a", wide("s:c"));
+  if (pb[objs[0]].x !== p[objs[0]].x) fail(`mapTree (#563): a long leaf far from the focus moved its column (${pb[objs[0]].x} vs ${p[objs[0]].x})`);
+  if (pc[objs[0]].x < pc["s:c"].x + 900 + 100) fail("mapTree (#563): a long leaf level with the focus's column is under it");
+  const tb = mapTree(ss, mapFocusModel(ss, "o:ABC-2"), "o:ABC-2", wide("s:b")), t0 = mapTree(ss, mapFocusModel(ss, "o:ABC-2"), "o:ABC-2");
+  if (tb["o:ABC-2"].x !== t0["o:ABC-2"].x) fail("mapTree (#563): a task in focus moved by a long leaf away from its sessions");
   const t = mapTree(ss, mapFocusModel(ss, "o:ABC-2"), "o:ABC-2");
   if (Object.keys(t).filter(k => k.startsWith("o:")).join() !== "o:ABC-2" || Math.abs(t["o:ABC-2"].y + 13 - (cy("s:a") + cy("s:c")) / 2) > 2) fail("mapTree (CARD-28): a task in focus beside its sessions");
   const none = mapTree(ss, mapFocusModel(ss, null), null);
