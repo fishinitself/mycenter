@@ -1,7 +1,7 @@
 """The power switch: close every idle session, and open them again."""
 from .. import agents
 import threading, time, traceback
-from ..sessions import actions
+from ..sessions import actions, core
 from ..settings import i18n
 from . import base, sessionops
 
@@ -28,14 +28,17 @@ def how(s):
     return "leave" if s.get("host") == "app" and base.can(s, "leave") else None  # S-20
 
 
-def power_off():
+def power_off(b=None):
+    """procs (S-19a, #599): what becomes of a session that waits on a process: "wait" closes it when its background
+    shells have ended, "stop" closes it as an idle one; either way power-on tells it what was cut off."""
+    procs = "stop" if (b or {}).get("procs") == "stop" else "wait"
     live = [s for s in agents.live_sessions(base.INDEX) if how(s)]
     if not live:
         raise i18n.UserError("power_nothing")
     order = {tty: i for i, tty in enumerate(actions.front().get("order") or [])}
     live.sort(key=lambda s: order.get(s["tty"], len(order)))
     sids = [s["entry"].get("id") for s in live]
-    actions.update_state(lambda st: st.__setitem__("power_off", {"ts": time.time(), "sessions": sids, "closing": sids}))
+    actions.update_state(lambda st: st.__setitem__("power_off", {"ts": time.time(), "sessions": sids, "closing": sids, "procs": procs, "cut": {}}))
     power_tick({s["entry"].get("id"): s for s in live})
     return len(sids)
 
@@ -50,16 +53,28 @@ def power_tick(live):
         po = actions.load_state().get("power_off")
         if not po or not po.get("closing"):
             return
-        queued, done = actions.pending(), []
+        queued, done, cut = actions.pending(), [], {}
+        wait_procs = po.get("procs", "wait") == "wait"
         for sid in po["closing"]:
             s = live.get(sid)
             if not s:
                 done.append(sid)
-            elif s.get("status") in ("idle", "shell") and not queued.get(sid) and _close(s).startswith("ok"):
-                done.append(sid)
+            elif s.get("status") == "shell" and wait_procs:
+                continue  # S-19a (#599): its background shells still run: it closes when they end
+            elif s.get("status") in ("idle", "shell") and not queued.get(sid):
+                what = core.waits_on(s)  # a wake-up not come, or shells stopped on the user's word
+                if _close(s).startswith("ok"):
+                    done.append(sid)
+                    if what is not None:
+                        cut[sid] = what
+
+        def put(st):
+            if not st.get("power_off"):
+                return
+            st["power_off"]["closing"] = [x for x in st["power_off"].get("closing", []) if x not in done]
+            st["power_off"].setdefault("cut", {}).update(cut)
         if done:
-            actions.update_state(lambda st: st.get("power_off") and st["power_off"].__setitem__(
-                "closing", [x for x in st["power_off"].get("closing", []) if x not in done]))
+            actions.update_state(put)
 
 
 def power_on():
@@ -78,7 +93,7 @@ def power_on():
         st.pop("power_off", None)
         st["power_on"] = {"ts": time.time(), "items": items}
     actions.update_state(put)
-    threading.Thread(target=_open_all, args=(todo,), daemon=True).start()
+    threading.Thread(target=_open_all, args=(todo, 1.5, po.get("cut") or {}), daemon=True).start()
     return len(todo)
 
 
@@ -90,7 +105,23 @@ def _outcome(sid, state, why=""):
     actions.update_state(f)
 
 
-def _open_all(todo, pause=1.5):
+CUT_NOTE = ("MY CENTER's Close all stopped what this session was waiting on: \"{0}\". If it is still needed, "
+            "start it again; if not, say so in a word.")
+
+
+def _tell_cut(sid, what, timeout=60):
+    """S-19a (#599): a session opened again is told what Close all cut off, once it is live (a task queued for a session
+    that is not live would be stranded, S-15); it decides whether to start it again, the board never reruns it."""
+    end = time.time() + timeout
+    while time.time() < end:
+        if base.find_live(sid):
+            base.agent_of(sid).send(sid, [CUT_NOTE.format(what or "a background task")])  # AG-4: through its agent
+            return True
+        time.sleep(2)
+    return False
+
+
+def _open_all(todo, pause=1.5, cut=None):
     from . import repos
     for sid in todo:
         try:
@@ -105,6 +136,8 @@ def _open_all(todo, pause=1.5):
                 _outcome(sid, "failed", "app")  # the app dropped the link (it asks one question at a time)
                 continue
             _outcome(sid, "opened")
+            if sid in (cut or {}):
+                threading.Thread(target=_tell_cut, args=(sid, cut[sid]), daemon=True).start()
         except Exception as x:
             traceback.print_exc()
             _outcome(sid, "failed", str(x)[:200])

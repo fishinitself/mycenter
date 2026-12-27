@@ -398,6 +398,12 @@ S-19. What a bulk or new start will do is said before it does it, and what it di
       (S-20), and those that stay open (the board can't close them: no tab, not the app). "Switch on" says how many
       opened of how many, how many still wait their turn, and each that failed and why (its folder gone, the app did
       not open it, an error), with "Open it" again (a gone folder: the window that makes it again).
+S-19a. **Close all and a session that waits on a process** (#599, M-0b). Close all lists those sessions apart, each
+      with what it waits for, and asks: wait for them (the default: a session closes when Claude Code says its
+      background shells have ended) or close them now (closing stops the shells). A wake-up it scheduled is never
+      waited for. What closing cut off (stopped shells, a wake-up not come) is kept with the power-off, and "Switch
+      on" tells each such session, once it is live again, what was cut off in its own words; it decides whether to
+      start it again, the board never reruns a process on its own.
 S-21. A session the board starts in a terminal that has not come up after 5 seconds is looked at: the launch line
       writes its tab's tty first, and the board reads that tab's screen (at most every 4 seconds, only until Claude
       Code registers the session) and names what it waits for: the question to trust the folder, a login, the usage

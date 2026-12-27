@@ -2073,3 +2073,5 @@ dialog button:disabled, dialog button:disabled:hover { opacity: .5; cursor: defa
 /* M-0a (#597): waiting on a process, in every theme: between working's colour and the quiet of idle */
 :root { --wait: color-mix(in srgb, var(--busy) 55%, var(--muted)); }
 .mg:has(.mdot.wait) { background: color-mix(in srgb, var(--wait) 7%, var(--card)); }
+/* S-19a (#599): Close all's choice for the sessions that wait on a process */
+.pw-proc .pw-opt { display: flex; gap: 6px; align-items: baseline; margin: 4px 0 0 2px; }
