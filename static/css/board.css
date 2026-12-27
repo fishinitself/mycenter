@@ -192,6 +192,9 @@ body { margin: 0; background: var(--bg); color: var(--fg); font: 14px/1.4 -apple
 :root[data-theme="poster"] main { position: relative; z-index: 1; }
 :root[data-theme="poster"] header { background: var(--red); border-bottom: 6px solid var(--ink); --muted: #f4d7c6; --fg: #fff4e2; --line: rgba(255, 244, 226, .45); --chip: rgba(27, 23, 18, .25); color: var(--fg); }
 :root[data-theme="poster"] header h1 { font: 700 26px/1.15 "Oswald", "Arial Narrow", sans-serif; text-transform: uppercase; letter-spacing: .08em; color: #f6efdd; background: var(--ink); padding: 0 12px; transform: skewX(-10deg); }
+/* #590: the search button on Poster's dark header: light, its ink on it (it was ink on ink) */
+:root[data-theme="poster"] header #openFind { color: var(--ink); background: #f6efdd; border: 2px solid var(--ink); }
+:root[data-theme="poster"] header #openFind:hover { background: #fff; }
 :root[data-theme="poster"] header input { background: #f6efdd; color: #1b1712; border: 2px solid var(--ink); border-radius: 0; }
 :root[data-theme="poster"] h2, :root[data-theme="poster"] .card .name, :root[data-theme="poster"] .text .lbl, :root[data-theme="poster"] .state, :root[data-theme="poster"] button, :root[data-theme="poster"] .btnlink, :root[data-theme="poster"] .t-head { font-family: "Oswald", "Arial Narrow", sans-serif; }
 :root[data-theme="poster"] h2 { color: var(--ink); font-weight: 700; font-size: 16px; letter-spacing: .1em; }
@@ -717,8 +720,10 @@ details.adv[open] > summary { margin-bottom: 12px; }
 .lpv-key { flex: none; color: var(--muted); } .lpv-t { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .lpv-was { flex: none; color: var(--busy); } .lpv-more { margin: 2px 0 4px 26px; font-size: 12px; padding: 1px 8px; } .lpv-attn { flex: none; color: var(--muted); font-style: italic; }
 .tp-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(214px, 1fr)); gap: 10px; }
-button.tp { display: flex; flex-direction: column; gap: 6px; padding: 4px; border-radius: 10px; background: none; border: 2px solid transparent; cursor: pointer; text-align: left; align-items: flex-start; }
-button.tp:hover { border-color: var(--line); } button.tp.on { border-color: var(--primary); }
+button.tp { position: relative; display: flex; flex-direction: column; gap: 6px; padding: 4px; border-radius: 10px; background: none; border: 2px solid transparent; cursor: pointer; text-align: left; align-items: flex-start; }
+button.tp:hover { border-color: var(--line); } button.tp.on { border-color: var(--primary); background: color-mix(in srgb, var(--primary) 8%, transparent); }
+/* #590: the chosen theme has a check mark too, not a border alone */
+button.tp.on::after { content: ""; position: absolute; bottom: 8px; right: 11px; width: 5px; height: 10px; border: solid var(--primary); border-width: 0 2px 2px 0; transform: rotate(45deg); }
 .tp-board { position: relative; overflow: hidden; border-radius: 7px; box-shadow: 0 0 0 1px rgba(127, 127, 127, .3); flex: none; }
 .tp-frame { position: absolute; left: 0; top: 0; border: 0; transform-origin: 0 0; pointer-events: none; }
 .tp-split { display: flex; width: 206px; } .tp-split .tp-board { width: 103px !important; border-radius: 0; } .tp-split .tp-board:first-child { border-radius: 7px 0 0 7px; }
@@ -964,7 +969,10 @@ main.cols { padding-bottom: 8px; }
 .rs-title { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: inherit; text-decoration: none; }
 a.rs-title:hover { text-decoration: underline; }
 .rs-ses { flex: none; align-self: center; width: 8px; height: 8px; border-radius: 2px; }  /* a live session works on it: its color */
-.rs-row.faded { opacity: .45; } .rs-row.faded .rs-dot { background: var(--bg); box-shadow: inset 0 0 0 1.5px var(--k); }
+/* #590: a seen or done row is quieter in its colour, not see-through: still readable; whole under the pointer or focus */
+.rs-row.faded:not(:hover, :focus-within) { color: var(--muted); }
+.rs-row.faded:not(:hover, :focus-within) .rs-title { color: var(--muted); font-weight: 400; }
+.rs-row.faded .rs-dot { background: var(--bg); box-shadow: inset 0 0 0 1.5px var(--k); }
 /* a row's menu (RAD-11g): as a card's menu */
 .rs-menu .cm-head { white-space: normal; max-width: 380px; }
 /* on top of a row's menu: the action, small in its color, then why in one sentence */
@@ -1380,7 +1388,8 @@ main [data-panel][hidden] { display: none !important; }
 .map-zb.map-follow.pinned { color: var(--busy); }  /* CARD-30 (#383): the focus pinned shows */
 .map-lg { display: inline-flex; align-items: center; gap: 7px; border: 0; background: none; color: var(--muted); font-size: 12px; padding: 3px 8px; border-radius: 6px; cursor: pointer; box-shadow: none; }
 .map-lg:hover { background: var(--btnh); }
-.map-lg.off { opacity: .4; }
+.map-lg.off { text-decoration: line-through; }  /* #590: a hidden kind is struck through, its sample fainter */
+.map-lg.off .lg { opacity: .45; }
 .map-lg .lg { display: inline-block; width: 26px; height: 0; border-top: 2.2px solid var(--busy); }
 .map-lg .lg.mention { border-top: 2px dotted var(--muted); }
 /* CARD-29: a session that waits for the user: its .dot pulses (the board's own pulse) */

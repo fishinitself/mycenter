@@ -2191,7 +2191,10 @@ PANE-18. **Keyboard and screen readers** (#586). Every dialog has a name, its he
         current; a tab chosen from the keyboard keeps the focus. A card's fold mark is reached with Tab and folds or
         opens with Enter or Space, the focus staying on it. The focus is seen wherever it is, in one ring, also inside a
         clipped pane. A touch screen, with no hover, shows a row's ⋯ always. When the system asks for less motion,
-        nothing on the board moves (no animation, no transition, no smooth scroll), in every theme.
+        nothing on the board moves (no animation, no transition, no smooth scroll), in every theme. What is chosen or
+        hidden is not told by a colour alone (#590): the chosen theme has a check mark, a hidden kind in the map's legend
+        is struck through; a seen or done Radar row is quieter in its colour, not see-through, so it stays readable; the
+        header's controls keep a readable contrast in every theme (Poster's search button among them).
 PANE-19. **Narrow screens** (#587). Down to 390 px wide (a phone, a pane beside a terminal) nothing sticks out sideways
         and nothing overlaps: the task picker's rows wrap their key and summary and keep their buttons; Settings puts
         its tabs in a row above that scrolls to the current one, its path on a line of its own (cut short, whole on
