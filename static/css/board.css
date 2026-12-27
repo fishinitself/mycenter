@@ -1881,6 +1881,12 @@ dialog button:disabled, dialog button:disabled:hover { opacity: .5; cursor: defa
 .sum-seg { display: inline-flex; border: 1px solid var(--line); border-radius: 999px; padding: 3px; }
 .sum-seg button { border: 0; background: none; cursor: pointer; padding: 4px 14px; border-radius: 999px; color: var(--muted); font-size: 13px; }
 .sum-seg button.on { background: var(--chip); color: var(--fg); }
+/* #571: the switch is one frame in every theme: a theme's own button border never draws a second one inside it */
+#sumPage .sum-seg button { border: 0; box-shadow: none; }
+:root[data-theme="poster"] .sum-seg, :root[data-theme="cyber"] .sum-seg, :root[data-theme="arena"] .sum-seg,
+:root[data-theme="poster"] #sumPage .sum-seg button, :root[data-theme="cyber"] #sumPage .sum-seg button, :root[data-theme="arena"] #sumPage .sum-seg button { border-radius: 0; }
+:root[data-theme="poster"] .sum-seg { border: 2px solid var(--ink); }
+:root[data-theme="comic"] .sum-seg { border: 1.5px solid var(--ink); }
 .sum-nav { display: flex; align-items: center; gap: 6px; font-size: 13px; }
 .sum-nav b { font-weight: 500; color: var(--fg); min-width: 170px; text-align: center; }
 .sum-arrow, .sum-close { border: 0; background: none; cursor: pointer; color: var(--muted); padding: 4px; border-radius: 6px; display: inline-flex; }

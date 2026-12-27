@@ -2196,7 +2196,13 @@ try {
       rows[0].querySelector(".sum-tn").textContent === "work", rows[2].querySelector(".sum-key").textContent === t("sumNoTask"),
       document.querySelectorAll("#sumPage .sum-fig").length === 4 && document.querySelectorAll("#sumPage .sum-fig")[2].textContent.includes(t("sumAlone")),
       document.querySelectorAll("#sumPage .sum-cmp").length === 4 && document.querySelector("#sumPage .sum-cmp").classList.contains("down"),
-      document.querySelector("#sumPage .sum-fig .sum-out").textContent === t("sumOut", 8, 3));
+      document.querySelector("#sumPage .sum-fig .sum-out").textContent === t("sumOut", 8, 3),
+      // #571: the Day/Week switch is one frame in every theme: its own border, none on the buttons inside
+      (() => { const th0 = document.documentElement.dataset.theme, bad = [];
+        for (const th of THEMES) { document.documentElement.dataset.theme = th;
+          const seg = document.querySelector("#sumPage .sum-seg"), bs = [...seg.querySelectorAll("button")];
+          if (parseFloat(getComputedStyle(seg).borderTopWidth) <= 0 || bs.some(b => parseFloat(getComputedStyle(b).borderTopWidth) > 0)) bad.push(th); }
+        document.documentElement.dataset.theme = th0; if (bad.length) console.log("double frame: " + bad); return !bad.length; })());
     rows[2].click(); out.push(focus === "s:s2", !$("dSummary").open);
     await openSummary("day", new Date()); out.push(document.querySelectorAll("#sumPage .sum-chart.big .sum-row").length === 1);
     document.querySelector("#sumPage .sum-seg button:not(.on)").click(); await new Promise(r => setTimeout(r, 50));
@@ -2204,7 +2210,7 @@ try {
     $("dSummary").close(); api = a0; mapSetFocus = f0;
     return out.join();
   })()`, "the Summary");
-  if (summ !== Array(14).fill(true).join()) errors.push("the Summary (SUM-2, SUM-3, SUM-5, SUM-6, SUM-7): " + summ);
+  if (summ !== Array(15).fill(true).join()) errors.push("the Summary (SUM-2, SUM-3, SUM-5, SUM-6, SUM-7): " + summ);
   await sleep(500);
   sock.close();
   console.log(`views, ${tabs.length} settings tabs, themes, the task picker: ${errors.length ? errors.length + " errors" : "no errors"}`);

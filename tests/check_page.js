@@ -645,7 +645,7 @@ if (unknown.length) { console.error("Settings fields with no entry in mycenter/s
   const js = fs.readFileSync(path.join(STATIC, "js", "summary.js"), "utf8");
   const fn = name => { const i = js.indexOf("function " + name + "("); let d = 0, j = js.indexOf("{", i);
     for (; j < js.length; j++) { if (js[j] === "{") d++; else if (js[j] === "}" && --d === 0) break; } return js.slice(i, j + 1); };
-  const names = ["sumMidnight", "sumAdd", "sumBounds", "sumNum", "sumDur", "sumTotals", "sumWorst", "sumHours", "sumScale", "sumPrevBounds"];
+  const names = ["sumMidnight", "sumAdd", "sumBounds", "sumNum", "sumDur", "sumTotals", "sumWorst", "sumHours", "sumScale", "sumPrevBounds", "sumRange"];
   const S = new Function("LANG", "t", names.map(fn).join("\n") + "; return {" + names.join(",") + "};");
   const tz = process.env.TZ; process.env.TZ = "Europe/Berlin";
   const en = S("en", k => ({min: "min", h: "h"})[k]), ru = S("ru", k => ({min: "мин", h: "ч"})[k]);
@@ -663,6 +663,10 @@ if (unknown.length) { console.error("Settings fields with no entry in mycenter/s
   if (sun.b.length !== 8 || sun.cut.getDate() !== 29 || sun.cut.getHours() !== 15 || sun.cut.getMinutes() !== 30) fail("sumPrevBounds (SUM-6): the Sunday of the clock change at the same hour " + sun.cut);
   const rd = en.sumPrevBounds("day", new Date(2026, 3, 1, 9), new Date(2026, 3, 1, 10));
   if (rd.b.length !== 2 || rd.b[0].getDate() !== 31 || rd.cut.getHours() !== 10) fail("sumPrevBounds (SUM-6): today against yesterday by this hour");
+  // SUM-5 (#571): the week's range in the language's own order
+  const rg = [en.sumRange(new Date(2026, 11, 21), new Date(2026, 11, 27)), en.sumRange(new Date(2026, 10, 30), new Date(2026, 11, 6)),
+    ru.sumRange(new Date(2026, 11, 21), new Date(2026, 11, 27))].map(x => x.replace(/\s+/g, " "));
+  if (rg[0] !== "December 21 – 27" || rg[1] !== "November 30 – December 6" || rg[2] !== "21–27 декабря") fail("sumRange (SUM-5): " + rg.join(" | "));
   const dy = en.sumBounds("day", new Date(2026, 9, 25, 15));
   if (dy.length !== 2 || (dy[1] - dy[0]) / 3600e3 !== 25) fail("sumBounds day (SUM-5): a day with the clock back is 25 h");
   process.env.TZ = tz; if (tz === undefined) delete process.env.TZ;

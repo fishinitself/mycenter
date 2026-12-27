@@ -28,8 +28,10 @@ function sumFmtDay(d, opts) { return d.toLocaleDateString(LANG, opts); }
 function sumTitle(b) {
   const a = b[0], z = sumAdd(b[b.length - 1], -1);
   if (SUM.mode === "day") return sumFmtDay(a, {weekday: "long", day: "numeric", month: "long"});
-  return sumFmtDay(a, {day: "numeric", month: a.getMonth() === z.getMonth() ? undefined : "long"}) + " – " + sumFmtDay(z, {day: "numeric", month: "long"});
+  return sumRange(a, z);
 }
+// SUM-5 (#571): a week's range in the language's own order: "21–27 декабря", "December 21 – 27", "November 30 – December 6"
+function sumRange(a, z) { return new Intl.DateTimeFormat(LANG, {day: "numeric", month: "long"}).formatRange(a, z); }
 
 async function openSummary(mode, at) {
   if (mode) SUM.mode = mode;
