@@ -215,7 +215,7 @@ const fail = msg => { console.error(msg); process.exit(1); };
   const leaves = ks.filter(k => k.startsWith("s:")).sort((x, y) => p[x].y - p[y].y).join(" ");
   if (leaves !== "s:b s:e s:c s:a s:d s:f") fail("mapTree (CARD-28): the branches' order, or the cards' order in them: " + leaves);
   const groups = ks.filter(k => k.startsWith("g:")).sort((x, y) => p[x].y - p[y].y).join(" ");
-  if (groups !== "g:me g:busy g:done" || p["r:"].x >= p["g:me"].x || p["g:me"].x + box("g:me").w >= p["s:a"].x) fail("mapTree (CARD-28): root, branches, leaves " + groups);
+  if (groups !== "g:me g:busy g:done" || "r:" in p || p["g:me"].x !== 0 || p["g:me"].x + box("g:me").w >= p["s:a"].x) fail("mapTree (CARD-28, #544): no root, branches at the edge, leaves " + groups);
   if (Math.abs(cy("g:me") - (cy("s:b") + cy("s:e")) / 2) > 1) fail("mapTree (CARD-28): a branch not level with its leaves");
   const objs = ks.filter(k => k.startsWith("o:"));
   if (objs.join() !== "o:ABC-1,o:ABC-3,o:ABC-2" && objs.sort().join() !== "o:ABC-1,o:ABC-2,o:ABC-3") fail("mapTree (CARD-28): the focus's objects " + objs);
@@ -306,6 +306,10 @@ const fail = msg => { console.error(msg); process.exit(1); };
   if (withPrs !== "p:u/7@a b:c1@a p:⎇r/b2@b b:c2@b p:u/9@c") fail("mapParts (CARD-28, #516): the board's PRs that name the task, each once " + withPrs);
   const prParts = F.mapParts(ss, all.objs.find(x => x.ref === "u/7")).map(p => p.k).join(" ");
   if (prParts !== "b:c1") fail("mapParts (CARD-28, #516): a PR's builds are its branch's " + prParts);
+  // CARD-43 (#553): the PRs and branches of a session whose one task it is (S-22), standing under no task, are its parts
+  const rel = sess("r", [task("ABC-1", []), pr("u/47"), br("b3", [chain("c3", "finished")])]), other = sess("x", [pr("u/99")]);
+  const own = F.mapParts([...ss, rel, other], o, [], s => ({r: "ABC-1", x: "ABC-9"})[s.entry.id] || "").map(p => p.k).join(" ");
+  if (own !== "p:u/7 b:c1 p:⎇r/b2 b:c2 p:u/47 p:⎇r/b3 b:c3") fail("mapParts (#553): its sessions' own PRs and branches " + own);
   const whys = o.links.map(l => l.sid + "=" + l.why).join(" "), pw = all.objs.find(x => x.ref === "u/7").links[0].why;
   if (whys !== "a=itsWork b=byHand c=named" || pw !== "branchPr") fail("mapWhy (CARD-27, #516): " + whys + " / " + pw);
   const feeds = [["mail", {items: [{id: "1", keys: ["ABC-1"]}, {id: "2", keys: ["ABC-2"]}]}], ["teams", {items: [{id: "x", keys: ["ABC-1", "ABC-3"]}]}]];
@@ -321,7 +325,7 @@ const fail = msg => { console.error(msg); process.exit(1); };
   const mapJs = fs.readFileSync(path.join(STATIC, "js", "map.js"), "utf8");
   const fn = name => { const i = mapJs.indexOf("function " + name + "("); let d = 0, j = mapJs.indexOf("{", i);
     for (; j < mapJs.length; j++) { if (mapJs[j] === "{") d++; else if (mapJs[j] === "}" && --d === 0) break; } return mapJs.slice(i, j + 1); };
-  const mapRoom = new Function(fn("mapRoom") + "; return mapRoom;")();
+  const mapRoom = new Function("const MAP_KMIN = 0.2;" + fn("mapRoom") + "; return mapRoom;")();  // the corner rules, at any floor
   const v = {k: 1, x: 30, y: 10}, b = {x0: 0, y0: 0, x1: 900, y1: 500};
   if (mapRoom(v, b, 1000, 600) !== v) fail("mapRoom (CARD-26): a view that shows it all is kept");
   const w = mapRoom(v, {...b, x1: 1500}, 1000, 600), right = w.x + 1500 * w.k;
@@ -330,6 +334,14 @@ const fail = msg => { console.error(msg); process.exit(1); };
   if (!(z.k < 0.5 && z.x === 600 && z.x + 900 * z.k <= 1000)) fail("mapRoom (CARD-26): the corner stays when it can " + JSON.stringify(z));
   const f = mapRoom({k: 0.5, x: 900, y: 10}, b, 1000, 600);
   if (!(f.k === 0.5 && f.x + 900 * 0.5 <= 1000 && f.x >= 0)) fail("mapRoom (CARD-26): too far right: moves left only as far as it must " + JSON.stringify(f));
+  // CARD-26 (#544): never smaller than 70%: a tree too big for the screen starts at its top left corner, the rest is dragged to
+  const kmin = (mapJs.match(/const MAP_KMIN = ([\d.]+)/) || [])[1];
+  const real = new Function("const MAP_KMIN = " + kmin + ";" + ["mapZoomAt", "mapFitAll", "mapRoom"].map(fn).join("\n") + "; return {mapZoomAt, mapFitAll, mapRoom};")();
+  const big = {x0: 0, y0: 0, x1: 3000, y1: 2000}, fa = real.mapFitAll(big, 1000, 600), za = real.mapZoomAt({k: 0.8, x: 0, y: 0}, 0.1, 0, 0), ra = real.mapRoom({k: 1, x: 0, y: 0}, big, 1000, 600);
+  if (kmin !== "0.7" || fa.k !== 0.7 || za.k !== 0.7 || ra.k !== 0.7 || fa.x !== 20 * 0.7 || fa.y !== 20 * 0.7) fail("CARD-26 (#544): the map's smallest zoom is 70%, from the corner " + JSON.stringify([kmin, fa, za.k, ra.k]));
+  if (!/v\.y \+ \(MAPV\.b\.y1 \+ 20\) \* v\.k \+ 46/.test(mapJs)) fail("CARD-26 (#544): a tree taller than the screen makes the map longer");
+  const css544 = fs.readFileSync(path.join(STATIC, "css", "board.css"), "utf8");
+  if (!/\.map-wrap\.lit \.mn:not\(\.on\) \{ opacity: \.7; \}/.test(css544)) fail("CARD-27 (#544): the rest dims to 70%, not further");
 }
 // #522: the map's group buttons and the legend's key are drawn icons, not font glyphs (▸ ▾ ⓘ come out tiny or as
 // another sign in some themes' fonts)
@@ -373,13 +385,19 @@ const fail = msg => { console.error(msg); process.exit(1); };
   const lanes = mapJs.slice(mapJs.indexOf("const MAP_LANES"), mapJs.indexOf("\n", mapJs.indexOf("const mapLane")));
   const kinds = mapJs.slice(mapJs.indexOf("const MAP_KINDS_G"), mapJs.indexOf("\n", mapJs.indexOf("const MAP_KINDS_G")));
   const BOX = "function mapBox(k) { return k.startsWith('s:') ? {w: 360, h: 30} : k.startsWith('g:') ? {w: 150, h: 30} : k.startsWith('k:') ? {w: 150, h: 28} : k === 'r:' ? {w: 130, h: 34} : {w: 300, h: 26}; }";
-  const F = new Function(BOX + lanes + ";" + kinds + ";" + ["mapWhy", "mapModel", "mapFocusModel", "mapInner", "mapArc", "mapTree", "mapDone", "mapGroups", "mapPartDone"].map(fn).join("\n")
-    + "; return {mapFocusModel, mapTree, mapGroups, mapDone, mapPartDone};")();
+  const mean = (mapJs.match(/const MAP_MEAN = [^\n]*/) || [""])[0];
+  const F = new Function(BOX + lanes + ";" + kinds + ";" + mean + ";" + ["mapWhy", "mapModel", "mapFocusModel", "mapInner", "mapArc", "mapTree", "mapDone", "mapGroups", "mapPartDone"].map(fn).join("\n")
+    + "; return {mapFocusModel, mapTree, mapGroups, mapDone, mapPartDone, MAP_MEAN};")();
   const mem = [{k: "o:A-1", kind: "task", done: true}, {k: "o:u/1", kind: "pr", done: true}, {k: "o:u/2", kind: "pr", done: false}, {k: "o:A-2", kind: "task", done: false}, {k: "o:A-3", kind: "task", done: true}];
   const g = st => JSON.stringify(F.mapGroups(mem, st).map(x => [x.k, x.n, x.fin, x.state, x.items.join(" ")]));
   if (g({}) !== JSON.stringify([["k:task", 3, 2, "active", "o:A-2 z:task"], ["k:pr", 2, 1, "active", "o:u/2 z:pr"]])) fail("mapGroups (#522): active at first, finished as one row " + g({}));
   if (g({task: "fold", pr: "all"}) !== JSON.stringify([["k:task", 3, 2, "fold", ""], ["k:pr", 2, 1, "all", "o:u/1 o:u/2"]])) fail("mapGroups (#522): folded, all " + g({task: "fold", pr: "all"}));
   if (F.mapGroups([{k: "o:A-2", kind: "task", done: false}], {})[0].items.join() !== "o:A-2") fail("mapGroups (#522): no finished, no row");
+  // CARD-43 (#553): a task's groups by meaning, in their order: open, Done folded; a kind's stored state is its own
+  const mm = [{k: "p:u/1", kind: "done", done: true}, {k: "b:c1", kind: "block", done: false}, {k: "a:s1", kind: "me", done: false}, {k: "p:u/2", kind: "work", done: false}, {k: "b:c2", kind: "block", done: false}];
+  const gm = st => JSON.stringify(F.mapGroups(mm, st, F.MAP_MEAN).map(x => [x.k, x.state, x.items.join(" ")]));
+  if (gm({task: "fold", pr: "fold"}) !== JSON.stringify([["k:block", "all", "b:c1 b:c2"], ["k:me", "all", "a:s1"], ["k:work", "all", "p:u/2"], ["k:done", "fold", ""]])) fail("mapGroups (#553): by meaning " + gm({task: "fold", pr: "fold"}));
+  if (gm({done: "all", block: "fold"}) !== JSON.stringify([["k:block", "fold", ""], ["k:me", "all", "a:s1"], ["k:work", "all", "p:u/2"], ["k:done", "all", "p:u/1"]])) fail("mapGroups (#553): stepped " + gm({done: "all", block: "fold"}));
   const o = (kind, node) => ({kind, node});
   if (![F.mapDone(o("task", {done: true})), F.mapDone(o("pr", {state: "declined"})), !F.mapDone(o("pr", {state: "OPEN"}))].every(Boolean)) fail("mapDone (#522): as on a card");
   const b = (state, status) => F.mapPartDone({kind: "build", node: {tc: {state, status}}});
@@ -468,6 +486,30 @@ const fail = msg => { console.error(msg); process.exit(1); };
   if (bad.length) fail("M-0a (#542): one word for one state: " + bad.join("; "));
   if (/t\("cntDone"/.test(fs.readFileSync(path.join(STATIC, "js", "board.js"), "utf8"))) fail("M-0a (#542): the header counts sessions as done");
 }
+// CARD-43 (#552): what each part means for the task in focus; the task's one line counts the same meanings
+{
+  const mapJs = fs.readFileSync(path.join(STATIC, "js", "map.js"), "utf8");
+  const fn = name => { const i = mapJs.indexOf("function " + name + "("); let d = 0, j = mapJs.indexOf("{", i);
+    for (; j < mapJs.length; j++) { if (mapJs[j] === "{") d++; else if (mapJs[j] === "}" && --d === 0) break; } return mapJs.slice(i, j + 1); };
+  const {mapMeaning, mapMeanCount, mapAsks} = new Function((mapJs.match(/const MAP_MEAN = [^\n]*/) || [""])[0] + ";" + ["mapDone", "mapPartDone", "mapMeaning", "mapMeanCount", "mapAsks"].map(fn).join("\n")
+    + "; return {mapMeaning, mapMeanCount, mapAsks};")();
+  const b = (state, status) => ({kind: "build", node: {tc: {state, status}}}), pr = (ref, state) => ({kind: "pr", node: {ref, state}});
+  const cases = [[b("running"), null, "work"], [b("finished", "FAILURE"), null, "block"], [b("finished", "SUCCESS"), null, "done"],
+    [{kind: "branch", node: {}}, null, "work"], [pr("u1", "MERGED"), {red: 1}, "done"], [pr("u2"), {red: 2, role: "author", category: "checks"}, "block"],
+    [pr("u3"), {role: "reviewer", category: "review"}, "me"], [pr("u4"), {role: "author", category: "ready"}, "me"], [pr("u5"), {role: "author", category: "review"}, "work"],
+    [pr("u6"), null, "work"], [{kind: "msg"}, null, "me"], [{kind: "ask"}, null, "me"]];
+  const got = cases.map(([p, live]) => mapMeaning(p, live)), want = cases.map(c => c[2]);
+  if (JSON.stringify(got) !== JSON.stringify(want)) fail("CARD-43 (#552): meanings " + JSON.stringify(got));
+  const live = p => (cases.find(c => c[0] === p) || [])[1];
+  const n = mapMeanCount(cases.map(c => c[0]), live);
+  if (JSON.stringify(n) !== JSON.stringify({block: 2, me: 4, work: 4, done: 2})) fail("CARD-43 (#552): the task's line " + JSON.stringify(n));
+  const o = {links: [{sid: "a"}, {sid: "b"}, {sid: "c", closed: true}]};
+  const asks = mapAsks([{entry: {id: "a"}, lane: "me"}, {entry: {id: "b"}, lane: "busy"}, {entry: {id: "c"}, lane: "me"}, {entry: {id: "d"}, lane: "me"}], o);
+  if (asks.map(x => x.k).join() !== "a:a") fail("CARD-43 (#552): the task's sessions that wait for me " + asks.map(x => x.k));
+  for (const l of ["ru", "en", "id", "el"]) { const i = s.indexOf("  " + l + ": {"), g = s.slice(i, s.indexOf("\n  }", i));
+    const v = k => (g.match(new RegExp("\\b" + k + ': "([^"]*)"')) || [])[1];
+    if (!v("mapMean_block") || !v("mapMean_work") || !v("mapMean_done") || v("mapMean_me") !== v("mapGrp_me")) fail("CARD-43, M-0a (#552): " + l + ": the meanings' words, 'waiting for you' as the sessions' state"); }
+}
 // M-0, S-22 (#539): one session, one model of who it is: every view takes its name and task from sesName and sesKey
 {
   const pins = {}, ls = {getItem: k => pins[k] ?? null};
@@ -507,13 +549,13 @@ const fail = msg => { console.error(msg); process.exit(1); };
   const node = (ref, role) => ({kind: "task", ref, role, children: []});
   const sess = (id, roots, mention) => ({entry: {id}, lane: "done", tree: {roots, groups: {owned: [], mention, hidden: []}}});
   const ss = [sess("a", [node("ABC-1", "own")], [...Array(8)].map((_, i) => node("ABC-" + (10 + i), "mention"))), sess("b", [], [node("ABC-1", "mention")])];
-  const W = {"o:ABC-11": 400, "o:ABC-15": 380}, H = {"o:ABC-11": 44}, box = k => ({w: W[k] || (k.startsWith("s:") ? 360 : k.startsWith("g:") ? 150 : k === "r:" ? 130 : 160),
-    h: H[k] || (k.startsWith("s:") || k.startsWith("g:") ? 30 : k === "r:" ? 34 : 26)});
+  const W = {"o:ABC-11": 400, "o:ABC-15": 380}, H = {"o:ABC-11": 44}, box = k => ({w: W[k] || (k.startsWith("s:") ? 360 : k.startsWith("g:") ? 150 : 160),
+    h: H[k] || (k.startsWith("s:") || k.startsWith("g:") ? 30 : 26)});
   const p = mapTree(ss, mapFocusModel(ss, "s:a"), "s:a", box), ks = Object.keys(p);
   const over = ks.flatMap((x, i) => ks.slice(i + 1).filter(y => p[x].x < p[y].x + box(y).w && p[y].x < p[x].x + box(x).w && p[x].y < p[y].y + box(y).h && p[y].y < p[x].y + box(x).h).map(y => x + "/" + y));
   if (over.length || ks.some(k => p[k].y < 0)) fail("mapTree (CARD-28): wide or tall boxes overlap, or go above the tree " + over);
   if (!mapJs.includes("mapTree(leaves, m, center, null, fold.more, MAPV.narrow)") || !mapJs.includes('n.el.style.width = mapBox(k).w + "px"') || !mapJs.includes("MAP_SIZE.set(")) fail("CARD-28: the map does not use the sizes");
-  if (!/MAP_SIZE\.set\("o:" \+ o\.ref, mapTrueBox\(/.test(mapJs)) fail("CARD-28: a node is not as wide as its text really is");
+  if (!/let bx = mapTrueBox\(/.test(mapJs) || !mapJs.includes('MAP_SIZE.set("o:" + o.ref, bx)')) fail("CARD-28: a node is not as wide as its text really is");
   if (!/\.mo-t \{[^}]*text-wrap: balance/.test(fs.readFileSync(path.join(STATIC, "css", "board.css"), "utf8"))) fail("CARD-28: two lines are not balanced");
 }
 // CARD-14, RAD-11g: a click goes to the session (a card's, a radar row's), the menu is a right click or ⋯; no double

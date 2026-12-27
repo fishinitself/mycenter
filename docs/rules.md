@@ -1528,17 +1528,20 @@ CARD-26. The map takes the screen below its top (at least 360 px), the focus fit
          hold when the focus changes, so the tree stays where the eye left it (#515): only the objects beside it change;
          when the new focus does not fit, the map zooms out just enough, the tree's top left corner staying where it
          was (and moves left or up only when the far side still does not fit) (#516);
-         the fit button fits again. "← Back" among the map's controls (and the key ←) goes to the focus before, with the
+         the fit button fits again. The map is never smaller than 70% (#544): a tree that does not fit at that size
+         starts at its top left corner and is dragged to, and one taller than the screen makes the map (and the page)
+         longer. "← Back" among the map's controls (and the key ←) goes to the focus before, with the
          zoom and place it had. The map is never zoomed or moved by itself, and CARD-20 does not scroll inside it.
-CARD-27. The pointer over a node lights it, its lines and the nodes they lead to, and dims the rest; over a line, it
+CARD-27. The pointer over a node lights it, its lines and the nodes they lead to, and dims the rest (to 70%, so it
+         stays readable, #544); over a line, it
          lights the line and its two ends and tells what they are and how they are linked, and why (#516): linked by
          hand, its work names it, its branch, its branch's pull request, a pull request it made, or only named in its
          words; nothing moves. With a session
          in focus, a line from its object to another leaf shows only while one of its ends is lit, so the lines do not
-         cross the tree (#515); the other leaf is lit and names what it shares with the focus in words ("↔ shared: ABC-1 +2", all of them
-         in its tip; #522).
-CARD-28. **The tree** (#500). The map is a mind map of the live sessions: on the left a root, "Sessions" and their
-         number; from it a branch for each state that has sessions, in this order: they wait for the user, they work,
+         cross the tree (#515); the other leaf is lit and marks what it shares with the focus: a link sign and their number, their names
+         in its tip (#522, #544).
+CARD-28. **The tree** (#500). The map is a mind map of the live sessions, with no root (#544: their number stands
+         among the map's controls, "Sessions: 14"): at the left edge a branch for each state that has sessions, in this order: they wait for the user, they work,
          they are idle (a snoozed session is idle); each branch names its state and shows its number large, and its
          sessions are leaves in the cards' order (CARD-18), unless the user folded it (CARD-31). The branch of those that
          wait also names the one that waits longest and for how long ("⏱ longest 1 h 5 min", from its state's start or
@@ -1553,7 +1556,7 @@ CARD-28. **The tree** (#500). The map is a mind map of the live sessions: on the
          those leaves are lit, so what the current work touches is seen at once. A task or pull request
          in focus stands there alone, level with its sessions' leaves, and says how many sessions it has when there are
          two or more ("Sessions: 2"; one is what its one line shows, #522);
-         right of it, in groups by kind ("PRs", "Branches", "Builds", "Messages"), stand what it is made of, from the sessions' trees (a task's branches, a branch with
+         right of it, in groups by kind ("PRs", "Branches", "Builds", "Messages"; a task's by meaning, CARD-43), stand what it is made of, from the sessions' trees (a task's branches, a branch with
          pull requests as its pull requests, and their builds with their state in words: running, failed, passed; the
          board's pull requests whose title or branch names the task; a
          pull request's or a branch's builds), each with a plain line to it, and the Radar's messages that name a task
@@ -1582,10 +1585,13 @@ CARD-28. **The tree** (#500). The map is a mind map of the live sessions: on the
          again; with none waiting it does nothing (#514).
 CARD-29. A node shows its state without moving: a done task is dimmed; a session that waits for the
          user is marked on its leaf by a soft pulse (none with "reduce motion"). A leaf names what is wrong at its
-         session, from what the board already knows (#514): "✗ CI" when a pull request on its card has a failed build
-         (seen or not: a red build stays red until it is green), "💬 N" for the Radar's items not seen yet that lead
+         session, from what the board already knows (#514): a red ✕ when a pull request on its card has a failed build
+         (seen or not: a red build stays red until it is green), a speech bubble and N for the Radar's items not seen yet that lead
          to it (the same ones its card shows); the tip says how many. Other problems wait for their data. An ⓘ by the
-         legend opens a key that says what the marks mean: 💬 N, ↔ shared, ✗ CI, >_, and the groups' ▸ ◐ ▾ (#522).
+         legend opens a key that says what the marks mean: the bubble, the link, the ✕, >_, and the groups' ▸ ◐ ▾ (#522).
+         **Room for the names** (#544): each mark is a drawn sign and a number (a speech bubble and N, a link and N, a
+         red ✕), its words in its tip, and a leaf is as wide as its whole name and marks need (240 to 560 px), so a
+         name is never cut short on the map.
 CARD-30. The focus follows the session of the terminal's current tab, at once, also when the terminal is not the front
          window: the map on a second screen follows the work. It is a mode: an icon among the map's controls (zoom, fit; #383)
          turns it off, and the focus is pinned (it changes only by the user's hand) until it is turned on again (#96). It follows only where the board knows the tab (iTerm2); a current tab with no
@@ -1603,6 +1609,23 @@ CARD-32. The legend in the map's corner names the kinds of line. As in Grafana: 
          (and the objects left with no line to the focus are hidden; a leaf never is: only folding hides one, CARD-31), a click on the only kind shown shows
          all again; with ⌘ or Ctrl a click adds the kind to those shown or takes it away. The choice is remembered in
          the browser.
+CARD-43. **What a task waits on** (epic #545). Each part of a task in focus means one of four things for it, one word
+         each in every view and language: **Blocks** (a failed build; a pull request whose checks failed), **Waiting for
+         you** (a pull request that waits for my review or my merge, a message on the Radar that names the task, a
+         session of the task that waits for me: its question), **In progress** (a running build, a branch without a pull
+         request, a pull request in review or with its checks running), **Done** (merged, closed, passed). The board has
+         no due dates and no links between tasks, so nothing is guessed from them. The task in focus says it in one
+         line under its title, only the meanings it has: "Blocks 2 · Waiting for you 1 · In progress 2 · Done 2"
+         (#552); "Waiting for you" is the same words as the sessions' state (M-0a).
+         Its parts stand in groups by meaning, in that order, instead of by kind (#553): each group open, Done folded,
+         a click opens or folds it and the choice is remembered. The rows are its parts as CARD-28 says, the pull
+         requests and branches of a session whose one task it is (S-22) that stand under no task, and its sessions
+         that wait for me, each with its name and its question first (TURN-19); a click on such a row puts the session
+         in focus. A pull request or a branch in focus keeps its groups by kind.
+         Each row offers what can be done about it there (#554): **Answer** on a waiting session's row goes to the
+         session; **Fix it** on what blocks, when the board's own Fix it applies (a pull request's failed checks, CI-11;
+         a failed build of mine in the builds feed, the same build's link), hands it to a session as everywhere else;
+         and ↗ goes to the session the part belongs to. Nothing else is offered: no new flows.
 
 ### The screen stays still
 
