@@ -526,11 +526,13 @@ function mapRoom(v, b, vw, vh) {
   return {k, x: Math.max(x, -b.x0 * k), y: Math.max(y, -b.y0 * k)};  // never past the left or the top
 }
 function mapVp() { return MAPV.root && MAPV.root.querySelector(".map"); }
+// PANE-19 (#587): the legend's and zoom's strip: higher when a narrow pane puts them on two lines (--map-tools, CSS)
+function mapToolsHeight(vp) { return vp && parseFloat(getComputedStyle(vp).getPropertyValue("--map-tools")) || 46; }
 // the view in force: the user's zoom of this focus, else the focus fits whole, in the middle, not bigger than life
 function mapCurView() {
   const vp = mapVp(), b = MAPV.b || {x0: 0, y0: 0, x1: 1200, y1: 400};
   if (MAPF.view) return MAPF.view;
-  const vw = vp && vp.clientWidth || 1200, vh = (vp && vp.clientHeight || 600) - 46, f = mapFitAll(b, vw, vh);  // 46: the legend's strip
+  const vw = vp && vp.clientWidth || 1200, vh = (vp && vp.clientHeight || 600) - mapToolsHeight(vp), f = mapFitAll(b, vw, vh);
   return f.k <= 1 ? f : {k: 1, x: (vw - (b.x1 - b.x0)) / 2 - b.x0, y: (vh - (b.y1 - b.y0)) / 2 - b.y0};
 }
 // puts the view on the stage, and sizes the viewport: all the screen below its top (the focus fitted in its middle),
@@ -540,7 +542,7 @@ function mapApply() {
   if (!vp || !vp.clientWidth || !MAPV.b) return;
   const v = mapCurView();
   // CARD-26 (#544): a tree taller than the screen at the smallest zoom makes the map, and the page, longer
-  const want = Math.max(mapFillHeight(vp.getBoundingClientRect().top + scrollY, innerHeight), Math.ceil(v.y + (MAPV.b.y1 + 20) * v.k + 46));
+  const want = Math.max(mapFillHeight(vp.getBoundingClientRect().top + scrollY, innerHeight), Math.ceil(v.y + (MAPV.b.y1 + 20) * v.k + mapToolsHeight(vp)));
   if (vp.style.height !== want + "px") vp.style.height = want + "px";
   vp.firstChild.style.transform = `translate(${v.x}px, ${v.y}px) scale(${v.k})`;
 }
@@ -607,7 +609,9 @@ function mapRoot() {
   // CARD-26: a pane resized (a splitter, not only the window): the tree fits it again
   if (window.ResizeObserver) { let tm = 0; new ResizeObserver(() => { clearTimeout(tm); tm = setTimeout(() => {
     // CARD-28 (#515): crossing the narrow width lays the focus out again (under its leaf, or to the right)
-    if (vp.clientWidth && (vp.clientWidth < MAP_NARROW) !== !!MAPV.narrow) mapRefresh(); else mapApply(); }, 100); }).observe(vp); }
+    // PANE-19 (#587): a narrow pane's leaves are as wide as it allows: its width changed, they are measured again
+    if (vp.clientWidth && vp.clientWidth !== MAPV.width && (vp.clientWidth < MAP_NARROW || MAPV.narrow)) mapRefresh();
+    else mapApply(); }, 100); }).observe(vp); }
   // CARD-26: a pinch, or Ctrl/⌘ with the wheel, zooms where the pointer is; the wheel alone scrolls the page
   vp.addEventListener("wheel", ev => {
     if (!ev.ctrlKey && !ev.metaKey) return;
@@ -898,13 +902,17 @@ function mapView(sessions) {
     bd.red ? el("span", {class: "mn-bd red", title: t("mapRedTip", bd.red)}, gi("x")) : null,
     bd.asks ? el("span", {class: "mn-bd ask", title: t("mapAsksTip", bd.asks)}, gi("msg"), String(bd.asks)) : null];
   // CARD-28 (#544): a leaf as wide as its whole name and marks (the time at its widest), within MAP_LEAF
+  const vp0 = mapVp(), vw = vp0 && vp0.clientWidth || innerWidth;
+  MAPV.width = vw;
+  // PANE-19 (#587): a leaf no wider than the pane leaves room for, at the smallest zoom: the widest branch, the line, margins
+  const branch = Math.max(...MAP_LANES.map(l => mapBox("g:" + l).w));
+  const leafLimit = Math.max(MAP_LEAF[0], Math.min(MAP_LEAF[1], Math.floor(vw / MAP_KMIN - branch - 80)));
   for (const s of leaves) {
     const k = "s:" + s.entry.id, name = mapName(k, sessions, every) || t("noName"), bd = mapBadges(s.entry.id), sh = shares(k), here = k === term;
-    MAP_SIZE.set(k, {w: Math.min(MAP_LEAF[1], Math.max(MAP_LEAF[0], mapFitW(JSON.stringify(["s", LANG, name, sh.length, bd, here]), () => [
+    MAP_SIZE.set(k, {w: Math.min(leafLimit, Math.max(MAP_LEAF[0], mapFitW(JSON.stringify(["s", LANG, name, sh.length, bd, here]), () => [
       el("div", {class: "mn ms"}, el("span", {class: "mdot"}), here ? el("span", {class: "mn-term", text: ">_"}) : null, el("span", {class: "mn-name", text: name}),
         ...leafMarks(sh, bd), el("span", {class: "state", text: "9 " + t("h") + " 59 " + t("min")}))]) + 26)), h: 30});
   }
-  const vp0 = mapVp(), vw = vp0 && vp0.clientWidth || innerWidth;
   MAPV.narrow = vw < MAP_NARROW;
   const pos = mapTree(leaves, m, center, null, fold.more, MAPV.narrow);
   const relaid = JSON.stringify(pos) !== JSON.stringify(MAP.pos);
@@ -913,7 +921,7 @@ function mapView(sessions) {
   MAPV.b = mapBounds(pos);
   // CARD-26 (#516): a kept view that cannot show the new focus whole zooms out just enough, the tree's corner where it was
   if (MAPF.fitNew && MAPF.view) {
-    const vp = mapVp(), vw = vp && vp.clientWidth || 0, vh = (vp && vp.clientHeight || 0) - 46;
+    const vp = mapVp(), vw = vp && vp.clientWidth || 0, vh = (vp && vp.clientHeight || 0) - mapToolsHeight(vp);
     if (vw > 0 && vh > 0) MAPF.view = mapRoom(MAPF.view, MAPV.b, vw, vh);
   }
   MAPF.fitNew = false;

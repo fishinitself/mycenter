@@ -2191,6 +2191,14 @@ PANE-18. **Keyboard and screen readers** (#586). Every dialog has a name, its he
         opens with Enter or Space, the focus staying on it. The focus is seen wherever it is, in one ring, also inside a
         clipped pane. A touch screen, with no hover, shows a row's ⋯ always. When the system asks for less motion,
         nothing on the board moves (no animation, no transition, no smooth scroll), in every theme.
+PANE-19. **Narrow screens** (#587). Down to 390 px wide (a phone, a pane beside a terminal) nothing sticks out sideways
+        and nothing overlaps: the task picker's rows wrap their key and summary and keep their buttons; Settings puts
+        its tabs in a row above that scrolls to the current one, its path on a line of its own (cut short, whole on
+        hover), and its forms, the agents' table among them, shrink to the dialog (by the form's own width, not the
+        window's); Summary fills the screen, its head on two lines, its charts with their three columns; the day strip
+        names every other hour; Search's scopes are a grid of three; the map's legend and zoom go on two lines across
+        a narrow map (the room they take is kept free of the tree), and a leaf is no wider than the map leaves room
+        for at the smallest zoom; the header of every view shortens as the Board's does.
 
 ## Security and privacy
 

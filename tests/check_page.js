@@ -347,7 +347,7 @@ const fail = msg => { console.error(msg); process.exit(1); };
   const real = new Function("const MAP_KMIN = " + kmin + ";" + ["mapZoomAt", "mapFitAll", "mapRoom"].map(fn).join("\n") + "; return {mapZoomAt, mapFitAll, mapRoom};")();
   const big = {x0: 0, y0: 0, x1: 3000, y1: 2000}, fa = real.mapFitAll(big, 1000, 600), za = real.mapZoomAt({k: 0.8, x: 0, y: 0}, 0.1, 0, 0), ra = real.mapRoom({k: 1, x: 0, y: 0}, big, 1000, 600);
   if (kmin !== "0.7" || fa.k !== 0.7 || za.k !== 0.7 || ra.k !== 0.7 || fa.x !== 20 * 0.7 || fa.y !== 20 * 0.7) fail("CARD-26 (#544): the map's smallest zoom is 70%, from the corner " + JSON.stringify([kmin, fa, za.k, ra.k]));
-  if (!/v\.y \+ \(MAPV\.b\.y1 \+ 20\) \* v\.k \+ 46/.test(mapJs)) fail("CARD-26 (#544): a tree taller than the screen makes the map longer");
+  if (!/v\.y \+ \(MAPV\.b\.y1 \+ 20\) \* v\.k \+ mapToolsHeight\(vp\)/.test(mapJs) || !/getPropertyValue\("--map-tools"\)\) \|\| 46/.test(mapJs)) fail("CARD-26 (#544): a tree taller than the screen makes the map longer");  // PANE-19 (#587): the tools strip, 46 px or two lines
   const css544 = fs.readFileSync(path.join(STATIC, "css", "board.css"), "utf8");
   if (!/\.map-wrap\.lit \.mn:not\(\.on\) \{ opacity: \.7; \}/.test(css544)) fail("CARD-27 (#544): the rest dims to 70%, not further");
 }
@@ -848,6 +848,14 @@ for (const lang of langs) {
   if (/(?<!\():focus-visible[^{]*\{[^}]*outline: none/.test(css))  // :not(:focus-visible) only hides a mouse focus
     fail("PANE-18 (#586): a focus hidden");
   if (!/@media \(hover: none\) \{\s*\.card \.card-dots, \.rs-row \.rs-dots \{ opacity: 1; \}/.test(css)) fail("PANE-18 (#586): a row's ⋯ on a touch screen");
+}
+// PANE-19 (#587): Settings' forms follow the form's width, the map's tools strip its own, the calendar its own
+{
+  const css = fs.readFileSync(path.join(STATIC, "css", "board.css"), "utf8");
+  for (const [name, re] of [["settings", /\.sbody \{ container: settings \/ inline-size;/], ["map", /\.map-wrap \{ container: map \/ inline-size;/],
+      ["calendar", /\.dwrap \{ container: calendar \/ inline-size;/], ["form", /@container settings \(max-width: 540px\) \{[^}]*\.sform \{ grid-template-columns: minmax\(0, 1fr\); \}/],
+      ["tools", /@container map \(max-width: 740px\) \{\s*\.map \{ --map-tools: 82px; \}/]])
+    if (!re.test(css)) fail("PANE-19 (#587): " + name);
 }
 
 console.log(`ok: ${files.length} scripts; ${langs.join(", ")}, ${all.size} keys each; ${new Set(fields).size} Settings fields in the reference`);

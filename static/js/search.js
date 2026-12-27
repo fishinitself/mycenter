@@ -72,6 +72,7 @@ function findScope(scope) {
   findControls();
   $("findScopes").replaceChildren(...Object.entries(FIND_GROUPS).map(([k, label]) =>
     el("button", {text: t(label), "aria-pressed": k === scope, onclick: () => { findScope(k); $("findText").focus(); }})));
+  $("findScopes").querySelector('[aria-pressed="true"]')?.scrollIntoView({block: "nearest", inline: "nearest"});
   findStart();
 }
 function findStart(delay = 0) {
