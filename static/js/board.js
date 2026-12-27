@@ -422,9 +422,9 @@ function toggleBoardFilter(key) {
 function sessionCounts(lanes, matches) {
   const box = $("sessCounts"), board = VIEW === "board";
   const appMe = lanes.me.filter(s => s.host === "app").length;
-  const counts = {me: 0, busy: 0, done: 0, snoozed: 0};
+  const counts = {me: 0, busy: 0, wait: 0, done: 0, snoozed: 0};
   if (board) for (const s of matches) counts[boardLane(s)]++;
-  const sig = JSON.stringify([LANG, board, BOARD_FILTER, $("bCollapse").hidden, $("bPower").hidden, counts, lanes.me.length, lanes.busy.length, lanes.done.length, appMe]);
+  const sig = JSON.stringify([LANG, board, BOARD_FILTER, $("bCollapse").hidden, $("bPower").hidden, counts, lanes.me.length, lanes.busy.length, lanes.wait.length, lanes.done.length, appMe]);
   if (box.dataset.sig === sig) return;
   const focused = box.contains(document.activeElement) ? document.activeElement.dataset.lane : null;
   box.dataset.sig = sig;
@@ -436,8 +436,8 @@ function sessionCounts(lanes, matches) {
     filters.replaceChildren(t("rk_filter") + " ", gi("chevD"));  // #529
     filters.classList.toggle("active", !!BOARD_FILTER);
     filters.onclick = () => chipMenu(filters, menu);
-    for (const [key, label] of Object.entries({me: "cntMe", busy: "cntBusy", done: "cntIdle", snoozed: "cntSnoozed"})) {
-      if (key === "snoozed" && !counts[key] && BOARD_FILTER !== key) continue;
+    for (const [key, label] of Object.entries({me: "cntMe", busy: "cntBusy", wait: "cntWait", done: "cntIdle", snoozed: "cntSnoozed"})) {
+      if ((key === "snoozed" || key === "wait") && !counts[key] && BOARD_FILTER !== key) continue;  // M-0a (#597): only when there are some
       const button = el("button", {class: "board-count", "data-lane": key, "aria-controls": "lSess",
         "aria-pressed": key === BOARD_FILTER, text: t(label, counts[key]), onclick: () => toggleBoardFilter(key)});
       button.disabled = !counts[key] && key !== BOARD_FILTER;
@@ -452,7 +452,7 @@ function sessionCounts(lanes, matches) {
     if (lanes.me.length) menu.push([t("cntMeHead") + "…", () => waitingMenu(filters)]);
     if (appMe) menu.push([t("appNeeds", appMe), () => box.querySelector(".appneeds").click()]);
   } else {
-    const cnt = [lanes.busy.length && t("cntBusy", lanes.busy.length), lanes.done.length && t("cntIdle", lanes.done.length)].filter(Boolean).join(" · ");
+    const cnt = [lanes.busy.length && t("cntBusy", lanes.busy.length), lanes.wait.length && t("cntWait", lanes.wait.length), lanes.done.length && t("cntIdle", lanes.done.length)].filter(Boolean).join(" · ");
     if (lanes.me.length) kids.push(el("button", {class: "cnt-me", text: t("cntMe", lanes.me.length), title: t("cntMeTip"), onclick: openWaits}));
     if (cnt) kids.push((kids.length ? " · " : "") + cnt);
   }
@@ -662,7 +662,7 @@ function sessionTurn(s0, prs, mails, waits) {
   // too), or the last words TURN-6 read; not since the session went quiet
   if (s0.lane === "me" && (s0.label || {}).code === "question")
     return {lane: s0.lane, label: s0.label, status_since: (tm && tm.mark === "👉" ? tsSec(tm.since) : tsSec((s0.entry || {}).last_text_ts)) || s0.status_since};
-  if (s0.lane !== "done") return {lane: s0.lane, label: s0.label};
+  if (s0.lane !== "done" && s0.lane !== "wait") return {lane: s0.lane, label: s0.label};  // M-0a (#597): a waiting one too
   // TURN-8, TURN-18 (#457): a recap decides nothing, it only words (REC-6a, waitAsk): the session's own mark holds its
   // card's objects (⏳ ✅ 💡, #455) until they have news after it; with no mark, an object that waits for me makes the
   // session wait
@@ -780,7 +780,7 @@ async function refresh() {
     loadSuggest();  // CFG-27: at most once a minute
     if (d.dismissed && JSON.stringify(d.dismissed) !== JSON.stringify(DISMISSED)) { DISMISSED = d.dismissed; setTimeout(renderInbox); }
     if (!refresh.local && JSON.stringify(d.radar) !== refresh.radar) { refresh.radar = JSON.stringify(d.radar); setTimeout(renderInbox); }  // RAD-14
-    const lanes = {me: [], done: [], busy: []}, own = ownersIndex();  // SPD-6: one pass over the sources, not one per card
+    const lanes = {me: [], busy: [], wait: [], done: []}, own = ownersIndex();  // SPD-6: one pass over the sources, not one per card
     for (const s0 of d.live) {  // a copy: LAST is re-rendered on local refreshes
       const id = s0.entry.id, s = {...s0, boardPin: boardPin(id), prs: own.prs.get(id) || [], mails: own.mails.get(id) || [], waits: own.waits.get(id) || []};
       Object.assign(s, sessionTurn(s0, s.prs, s.mails, s.waits));
@@ -798,7 +798,7 @@ async function refresh() {
     if (Object.keys(keptTree).length !== Object.keys(TREE).length) { TREE = keptTree; saveTree(); }
     const keptChains = new Set([...CHAINS].filter(k => k.startsWith("a:") || liveIds.has(k.split("|")[0])));
     if (keptChains.size !== CHAINS.size) { CHAINS = keptChains; try { localStorage.setItem("mc.chains", JSON.stringify([...CHAINS])); } catch (_) {} }
-    const all = cardOrder([...lanes.me, ...lanes.busy, ...lanes.done], (d.front && d.front.order) || []);
+    const all = cardOrder([...lanes.me, ...lanes.busy, ...lanes.wait, ...lanes.done], (d.front && d.front.order) || []);
     const matches = qFirst(all, sessHit);
     SEARCH.sess = matches.length;
     const shown = VIEW === "board" && BOARD_FILTER ? matches.filter(s => boardLane(s) === BOARD_FILTER) : matches;

@@ -70,7 +70,7 @@ class Demo(unittest.TestCase):
         lanes = {s["name"]: s["lane"] for s in self.state["live"]}
         self.assertEqual(lanes["PAY-412 Retry card payments on gateway timeouts"], "busy")
         self.assertEqual(lanes["PAY-405 Idempotency keys for refunds"], "me")
-        self.assertEqual(lanes["OPS-77 Nightly reconciliation runs 40 min late"], "done")
+        self.assertEqual(lanes["OPS-77 Nightly reconciliation runs 40 min late"], "wait")  # M-0a (#597): ⏳ waits on a process
         codex = {s["name"]: s for s in self.state["live"] if s.get("agent") == "codex"}
         self.assertEqual({k: s["lane"] for k, s in codex.items()}, {"Flaky checkout test": "me", "Upgrade the HTTP client": "busy"})
         # CX-13: a Codex session whose turn ended gets its recap from Codex's helper (the demo's codex exec; REC-2)

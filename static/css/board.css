@@ -353,7 +353,7 @@ h2.sec:hover { color: var(--fg); }
 :root[data-theme="arena"] .tog, :root[data-theme="cyber"] .tog { color: var(--busy); }
 .name { font-weight: 600; font-size: 15px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .state { margin-left: auto; font-size: 12px; white-space: nowrap; font-weight: 600; flex: none; max-width: 50%; overflow: hidden; text-overflow: ellipsis; }  /* a long state stops at half the row, the title keeps the rest */
-.lane-me .state { color: var(--me); } .lane-done .state { color: var(--done); } .lane-busy .state { color: var(--busy); }
+.lane-me .state { color: var(--me); } .lane-done .state { color: var(--done); } .lane-busy .state { color: var(--busy); } .lane-wait .state { color: var(--wait); }
 .meta { color: var(--muted); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .text { word-break: break-word; overflow: hidden; font-size: 13px; line-height: 1.4; max-height: calc(var(--lines, 4) * 1.4em + 1.2em); position: relative; }
 /* clipped text fades out by a mask, not a band of the card's colour: right on any background (comic's "Now", glass cards) */
@@ -1281,6 +1281,7 @@ main [data-panel][hidden] { display: none !important; }
 .mdot { width: 8px; height: 8px; border-radius: 50%; flex: none; background: var(--muted); }
 .mdot.busy { background: var(--busy); }
 .mdot.me { background: var(--me); }
+.mdot.wait { background: var(--wait); }  /* M-0a (#597) */
 .mg { padding: 0 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); color: var(--fg); }
 /* CARD-28 (#514): a branch: ▸/▾, its dot, its state, its number large; the waiting one names who waits longest */
 .mg { cursor: pointer; flex-wrap: wrap; align-content: center; column-gap: 6px; row-gap: 2px; }
@@ -1833,6 +1834,7 @@ dialog button:disabled, dialog button:disabled:hover { opacity: .5; cursor: defa
 .lane-me .board-status { color: var(--me); }
 .lane-busy .board-status { color: var(--busy); }
 .lane-done .board-status { color: var(--muted); }
+.lane-wait .board-status { color: var(--wait); }
 /* #595: an idle Board row steps back unless it is under the pointer, focused or the terminal's; rows show the pointer */
 .v-board.lane-done:not(:hover, :focus-within, .front) :is(.board-goal, .board-identity strong) { color: color-mix(in srgb, var(--fg) 72%, var(--muted)); }
 #rcPane .rc-more:is(:hover, :focus-visible), .rs-row:is(:hover, :focus-visible), .archive-result:is(:hover, :focus-visible) {
@@ -2068,3 +2070,6 @@ dialog button:disabled, dialog button:disabled:hover { opacity: .5; cursor: defa
 :root body button.cc-btn, :root body button.cc-mini { color: color-mix(in srgb, var(--busy) 72%, var(--fg)); }
 :root body button.cc-mini { opacity: .82; }
 :root body button.cc-mini:is(:hover, :focus-visible) { opacity: 1; }
+/* M-0a (#597): waiting on a process, in every theme: between working's colour and the quiet of idle */
+:root { --wait: color-mix(in srgb, var(--busy) 55%, var(--muted)); }
+.mg:has(.mdot.wait) { background: color-mix(in srgb, var(--wait) 7%, var(--card)); }

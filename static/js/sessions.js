@@ -432,7 +432,7 @@ function boardRow(s, name, agent, color, isFront, t0) {
   const separator = /^[A-Z][A-Z0-9]*-\d+$/.test(title) ? /^[\s:—–]+/ : /^\s*[:—–]\s*|^\s+-\s+/;
   const goal = prefix.toLowerCase() === title.toLowerCase() && separator.test(tail) ? tail.replace(separator, "") || raw : raw;
   const state = s.via ? t("act_question") : label.snoozed ? t("snoozed") : s.lane === "busy" ? t("act_" + (s.activity || "busy")) :
-    s.lane === "done" ? t(offerOf(s) ? "act_offer" : label.code === "waits_on" ? "act_waits_on" : "act_done") : ["question", "permission"].includes(label.code) ? t("act_" + label.code) : labelText(label);
+    s.lane === "wait" ? t("act_waits_on") : s.lane === "done" ? t(offerOf(s) ? "act_offer" : "act_done") : ["question", "permission"].includes(label.code) ? t("act_" + label.code) : labelText(label);
   // A linked object may have changed an idle session into a wait on the page; M-0b (#581): what it waits for on its own
   const detail = s.via || label.code === "waits_on" && label.arg ? label.arg : s.focus_detail;
   const key = text => text.toLowerCase().replace(/[:.]+(?=\s|$)/g, "").trim();
@@ -442,8 +442,8 @@ function boardRow(s, name, agent, color, isFront, t0) {
   const row = el("div", {class: "board-row"}, togMark(s.entry.id, false), identity,
     el("strong", {class: "board-goal", text: heading, title: heading || raw}),
     progress && !same ? el("span", {class: "board-detail", text: progress, title: progress}) : null,
-    el("span", {class: "board-status" + (s.lane === "done" && offerOf(s) ? " offer" : s.lane === "done" && label.code === "waits_on" ? " waits" : ""), text: (s.lane === "me" ? "● " : "") + state,
-      title: s.lane === "done" && offerOf(s) ? "💡 " + offerOf(s) : s.lane === "done" && label.code === "waits_on" && label.arg ? "⏳ " + label.arg : state}),
+    el("span", {class: "board-status" + (s.lane === "done" && offerOf(s) ? " offer" : s.lane === "wait" ? " waits" : ""), text: (s.lane === "me" ? "● " : "") + state,
+      title: s.lane === "done" && offerOf(s) ? "💡 " + offerOf(s) : s.lane === "wait" && label.arg ? "⏳ " + label.arg : state}),
     t0 > 0 ? since(t0) : null);
   const card = sessCard(s, [row], color, isFront, "v-board");
   if (s.lane === "me") card.dataset.wait = waitStep(t0 > 0 ? Date.now() / 1000 - t0 : 0);  // CARD-42

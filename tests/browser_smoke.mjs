@@ -672,7 +672,7 @@ try {
     const s = (i, tty, lane) => ({entry: {id: "n" + i, title: "A session with a rather long name number " + i, color: "blue"}, tty, lane, label: {text: "x"},
       tree: {roots: [{kind: "task", ref: "NAV-" + i, role: "own", key: "NAV-" + i, children: []}], groups: {owned: [], mention: [], hidden: []}}});
     const ss = Array.from({length: 14}, (_, i) => s(i, "nt" + i, ["me", "busy", "done", "done"][i % 4])), front = FRONT, r0 = refresh;
-    ss[2].label = {code: "waits_on", arg: "Watch CI and merge PR 7"};  // M-0b (#591): idle, awaiting its own work
+    Object.assign(ss[2], {lane: "wait", label: {code: "waits_on", arg: "Watch CI and merge PR 7"}});  // M-0b (#591, #597): its own branch
     const box = document.createElement("div"); box.style.width = "900px"; document.body.append(box);
     try {
       refresh = () => Promise.resolve(); FRONT = {tty: "nt0"};
@@ -689,7 +689,7 @@ try {
           throw Error("map tools overlap or outside their strip at " + width);
       }
       box.style.width = "";
-      return [box.querySelectorAll(".ms").length + "/" + box.querySelectorAll(".ms.lane-me > .dot").length, groups === [t("mapGrp_me") + " · 4", t("mapGrp_busy") + " · 4", t("mapGrp_done") + " · 6"].join("|") || groups,
+      return [box.querySelectorAll(".ms").length + "/" + box.querySelectorAll(".ms.lane-me > .dot").length, groups === [t("mapGrp_me") + " · 4", t("mapGrp_busy") + " · 4", t("mapGrp_wait") + " · 1", t("mapGrp_done") + " · 5"].join("|") || groups,
         inside, !box.querySelector(".map-nav, .map-bar, .map-trail"), !!pin && !!pin.querySelector("svg") && !pin.textContent.trim(),
         [...box.querySelectorAll(".ms .mn-bd.await")].map(x => x.title).join() === t("mapAwaitTip", "Watch CI and merge PR 7")].join();
     } finally {
@@ -1246,7 +1246,7 @@ try {
       const os = offer.querySelector(".board-status"), idle = detail("").querySelector(".board-status");
       ok.push(os.textContent === t("act_offer"), os.title === "💡 Want CI too?", os.classList.contains("offer"), idle.textContent === t("act_done"));
       // M-0b (#581): idle with its own work going on says Awaiting, and what, in the task's words
-      const aw = liveCard({...session, lane: "done", label: {code: "waits_on", arg: "Watch CI and merge PR 7"}, focus_detail: "x"}), as = aw.querySelector(".board-status");
+      const aw = liveCard({...session, lane: "wait", label: {code: "waits_on", arg: "Watch CI and merge PR 7"}, focus_detail: "x"}), as = aw.querySelector(".board-status");
       ok.push(as.textContent === t("act_waits_on"), as.title === "⏳ Watch CI and merge PR 7", as.classList.contains("waits"),
         aw.querySelector(".board-detail").textContent === "Watch CI and merge PR 7", t("act_waits_on") !== t("act_done"));
       const cfg = CFG, front = FRONT;
