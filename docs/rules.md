@@ -40,7 +40,8 @@ M-0b. **Awaiting** (#581). An idle session whose own work goes on says so: **awa
      the card's alert calls forgotten; with no description, the shell's command); or a wake-up it scheduled has not
      come (its reason); or its answer is marked ⏳ (the mark's words). 👉 comes first (my turn), and 💡 (it offers);
      with ✅ and a task still running, it awaits. The task's words come before the ⏳ mark's. A session that only
-     wrote "waiting for CI" without a mark or a task is idle: nothing says its work goes on.
+     wrote "waiting for CI" without a mark or a task is idle: nothing says its work goes on. Every view shows it: the
+     Board's status, a card's state line, and on the map a clock on the leaf, what it awaits in its tip (#591).
 
 ### Links between sessions and objects
 

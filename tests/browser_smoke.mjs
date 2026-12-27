@@ -672,6 +672,7 @@ try {
     const s = (i, tty, lane) => ({entry: {id: "n" + i, title: "A session with a rather long name number " + i, color: "blue"}, tty, lane, label: {text: "x"},
       tree: {roots: [{kind: "task", ref: "NAV-" + i, role: "own", key: "NAV-" + i, children: []}], groups: {owned: [], mention: [], hidden: []}}});
     const ss = Array.from({length: 14}, (_, i) => s(i, "nt" + i, ["me", "busy", "done", "done"][i % 4])), front = FRONT, r0 = refresh;
+    ss[2].label = {code: "waits_on", arg: "Watch CI and merge PR 7"};  // M-0b (#591): idle, awaiting its own work
     const box = document.createElement("div"); box.style.width = "900px"; document.body.append(box);
     try {
       refresh = () => Promise.resolve(); FRONT = {tty: "nt0"};
@@ -689,12 +690,13 @@ try {
       }
       box.style.width = "";
       return [box.querySelectorAll(".ms").length + "/" + box.querySelectorAll(".ms.lane-me > .dot").length, groups === [t("mapGrp_me") + " · 4", t("mapGrp_busy") + " · 4", t("mapGrp_done") + " · 6"].join("|") || groups,
-        inside, !box.querySelector(".map-nav, .map-bar, .map-trail"), !!pin && !!pin.querySelector("svg") && !pin.textContent.trim()].join();
+        inside, !box.querySelector(".map-nav, .map-bar, .map-trail"), !!pin && !!pin.querySelector("svg") && !pin.textContent.trim(),
+        [...box.querySelectorAll(".ms .mn-bd.await")].map(x => x.title).join() === t("mapAwaitTip", "Watch CI and merge PR 7")].join();
     } finally {
       refresh = r0; FRONT = front; box.remove(); MAPV.root = null; MAPV.nodes.clear(); MAPV.shown = {}; MAP.pos = null;
       Object.assign(MAPF, {key: null, hist: [], tty: undefined, view: null});
     } })()`, "the map's tree");
-  if (tree !== "14/4,true,true,true,true") errors.push("the map's tree: leaves, branches, fits, no strip, the pin (CARD-28, CARD-29, CARD-30, CARD-31, #500): " + tree);
+  if (tree !== "14/4,true,true,true,true,true") errors.push("the map's tree: leaves, branches, fits, no strip, the pin (CARD-28, CARD-29, CARD-30, CARD-31, #500): " + tree);
   // #514: CARD-31 a folded branch keeps the focus, its links and the terminal's leaf, "+N folded" opens it; CARD-28 the
   // waiting branch names who waits longest (a click: focus), n goes to the next waiting one; CARD-29 ✗ CI and 💬 on a
   // leaf; CARD-30 >_ on the terminal's leaf, apart from the focus
