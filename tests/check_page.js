@@ -637,7 +637,7 @@ if (unknown.length) { console.error("Settings fields with no entry in mycenter/s
   const js = fs.readFileSync(path.join(STATIC, "js", "summary.js"), "utf8");
   const fn = name => { const i = js.indexOf("function " + name + "("); let d = 0, j = js.indexOf("{", i);
     for (; j < js.length; j++) { if (js[j] === "{") d++; else if (js[j] === "}" && --d === 0) break; } return js.slice(i, j + 1); };
-  const names = ["sumMidnight", "sumAdd", "sumBounds", "sumNum", "sumDur", "sumTotals", "sumWorst", "sumHours"];
+  const names = ["sumMidnight", "sumAdd", "sumBounds", "sumNum", "sumDur", "sumTotals", "sumWorst", "sumHours", "sumScale"];
   const S = new Function("LANG", "t", names.map(fn).join("\n") + "; return {" + names.join(",") + "};");
   const tz = process.env.TZ; process.env.TZ = "Europe/Berlin";
   const en = S("en", k => ({min: "min", h: "h"})[k]), ru = S("ru", k => ({min: "мин", h: "ч"})[k]);
@@ -661,6 +661,11 @@ if (unknown.length) { console.error("Settings fields with no entry in mycenter/s
   // SUM-2: 8..23, wider when there was work earlier
   const early = Array.from({length: 144}, () => [0, 0, 0]); early[30][0] = 1;
   if (en.sumHours(days).join() !== "8,23" || en.sumHours([{buckets: early}]).join() !== "5,23") fail("sumHours (SUM-2)");
+  // SUM-2: a vertical scale in whole agents, one for the page: at least 2; a day labels each agent up to 4, a week 2 marks
+  const peak = v => [{buckets: Array.from({length: 144}, (_, j) => [j === 60 ? v : 0, 0, 0])}];
+  const sc = (v, big) => { const x = en.sumScale(peak(v), [8, 23], big); return x.max + ":" + x.levels.join("/"); };
+  const scales = [sc(0.5, true), sc(3.3, true), sc(3.3, false), sc(7.2, true)].join(" ");
+  if (scales !== "2:1/2 4:1/2/3/4 4:2/4 8:2/4/6/8") fail("sumScale (SUM-2): " + scales);
 }
 // Every UI text starts with a capital letter: a menu item, a button, a label, a tooltip, a hint, a message, in every
 // language. Only a fragment glued to other text on its line stays lower case (after "·", a number or a key, inside a

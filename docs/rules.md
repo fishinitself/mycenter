@@ -2026,7 +2026,9 @@ SUM-2. **How I worked.** One sentence says it: agent time, how many times my tim
 parallel on average (agent time over my workdays), and the two hours I was waited for most. Then three numbers:
 *leverage* (agent time over my time), *agents in parallel* (with the peak of a 10-minute step) and *waited for me*
 (with the usual response). Then the day as a strip in 10-minute steps: agents working, agents waiting for me and my
-visits; a week is one strip per day. The strip shows 8:00–23:00, wider when there was work earlier or later.
+visits; a week is one strip per day. The strip shows 8:00–23:00, wider when there was work earlier or later. Its
+height is a number of agents, on one scale for the whole page (whole agents, at least 2), labelled on the left: each
+agent up to 4 on a day, two marks on a week's strips; the legend says what the height is.
 
 SUM-3. **Which tasks.** One row per task, by agent time, the most first; work with no task is one row per session.
 A span's task is the task its session was linked to at that time (ACT-3), else the session's task as the board names
@@ -2038,7 +2040,7 @@ its task in focus on the map, or its session when it has no task.
 SUM-4. **Durations** are hours, never days ("45 min", "1.5 h", "82 h"); the numbers use the page's language.
 
 SUM-5. **Where.** A button in the header opens the Summary over the board, on the current week; Day and Week switch,
-the arrows go a day or a week back and forward, never past today. The page sends its local midnights, so a day with a
+the arrows go a day or a week back and forward, never past today. It is set in the theme's own fonts and colors. The page sends its local midnights, so a day with a
 clock change is 23 or 25 hours. With no journal (`activity_days` 0) the page says so.
 
 ## Panes
