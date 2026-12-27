@@ -2050,6 +2050,12 @@ SUM-5. **Where.** A button in the header opens the Summary over the board, on th
 the arrows go a day or a week back and forward, never past today. It is set in the theme's own fonts and colors. The page sends its local midnights, so a day with a
 clock change is 23 or 25 hours. With no journal (`activity_days` 0) the page says so.
 
+SUM-6. **Against the period before** (#568). Under each of the four numbers, its value in the period before ("The week
+before: ×5.2", "The day before: …"; the wait share for *waited for me*), green when it went the good way (leverage,
+parallel and on their own up, the wait share down), red when the bad way, nothing when that period had no work. While
+the period runs, it is compared with the same part of the one before: the same day and the same wall-clock hour,
+across a clock change ("The week before by now: …", "Yesterday by this hour: …").
+
 ## Panes
 
 PANE-1. Your turn, Radar and Sessions start visible, Recaps and Archive hidden.

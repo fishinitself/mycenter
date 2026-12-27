@@ -12,6 +12,15 @@ from . import base, recaps
 LEAD = re.compile(r"^\s*([A-Z][A-Z0-9]*-\d+)\b")
 
 
+def cut_of(raw, bounds):
+    """SUM-6 (#568): the optional cut: an epoch inside the range, else None."""
+    try:
+        c = float(raw)
+    except (TypeError, ValueError):
+        return None
+    return c if bounds[0] < c <= bounds[-1] else None
+
+
 def bounds_of(raw):
     """The page sends the local midnights of the range: 2..8 increasing epochs, each day 22..26 h (a DST day is 23 or
     25 h). None when they are not."""
@@ -48,18 +57,24 @@ def _done(sid, a, b):
     return None, None
 
 
-def view(bounds, now=None):
-    """SUM-1..SUM-4: {"days": [...], "tasks": [...]} for the days bounds[i]..bounds[i+1]; {"off": true} with no journal."""
+def view(bounds, cut=None, with_tasks=True):
+    """SUM-1..SUM-4: {"days": [...], "tasks": [...]} for the days bounds[i]..bounds[i+1]; {"off": true} with no journal.
+    SUM-6 (#568): with cut, the days end there (the previous period up to the hour this one has reached): a day that
+    starts after it is left out, the day it falls in ends at it."""
     days = config.get().get("activity_days", 90)
     path = os.path.join(config.DATA, "activity.db")
     if days == 0 or not os.path.exists(path):
         return {"off": days == 0, "days": [], "tasks": []}
+    if cut is not None:
+        bounds = [x for x in bounds if x < cut] + [cut] if cut < bounds[-1] else bounds
     a, b = bounds[0], bounds[-1]
     with closing(activity.Store(path)) as store:
         ivs = [i for i in store.intervals(start=a, end=b) if i["end"] is not None]
         prompts = [e["at"] for e in store.events(start=a, end=b) if e["kind"] == "started"]
     out_days = [summary.day(ivs, prompts, x, y) for x, y in zip(bounds, bounds[1:])]
     workdays = [(d["w0"], d["w1"]) for d in out_days if d and d["w0"] is not None]
+    if not with_tasks:
+        return {"days": out_days, "tasks": []}
     st = actions.load_state()
     links, titles = actions.task_links(st), st.get("titles", {})
     with base.INDEX.lock:

@@ -115,6 +115,31 @@ class Page(unittest.TestCase):
             self.assertEqual(page.view([0, DAY]), {"off": True, "days": [], "tasks": []})
             self.assertFalse(Path(d, "activity.db").exists())
 
+    def test_previous_period_up_to_now(self):
+        """SUM-6 (#568): the period before, cut at the hour this one has reached: a day after the cut is left out, the
+        day it falls in ends at it; only the days, no task rows. A cut outside the range is none."""
+        ivs = [iv("work", 5 * H, 7 * H), iv("work", DAY + 10 * H, DAY + 12 * H)]
+        evs = [{"kind": "started", "at": 5 * H}, {"kind": "started", "at": DAY + 10 * H}]
+
+        class Store:
+            def __init__(self, path): pass
+            def intervals(self, start, end): return [i for i in ivs if i["start"] < end and i["end"] > start]
+            def events(self, start, end): return [e for e in evs if start <= e["at"] < end]
+            def close(self): pass
+
+        with tempfile.TemporaryDirectory(dir=TMP) as d, patch.object(page.config, "DATA", d), \
+                patch.object(page.config, "get", return_value={"activity_days": 90}), \
+                patch.object(page.activity, "Store", Store):
+            Path(d, "activity.db").touch()
+            full = page.view([0, DAY, 2 * DAY])
+            self.assertEqual([x["agent"] for x in full["days"]], [2 * H, 2 * H])
+            part = page.view([0, DAY, 2 * DAY], DAY + 11 * H, False)
+            self.assertEqual(([x["agent"] for x in part["days"]], part["tasks"]), ([2 * H, H], []))
+            self.assertEqual([x["agent"] for x in page.view([0, DAY, 2 * DAY], 6 * H, False)["days"]], [H])
+        self.assertEqual(page.cut_of("100", [0, DAY]), 100)
+        for bad in (None, "x", "0", str(DAY + 1)):
+            self.assertIsNone(page.cut_of(bad, [0, DAY]), bad)
+
 
 if __name__ == "__main__":
     unittest.main()

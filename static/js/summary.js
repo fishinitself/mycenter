@@ -9,6 +9,14 @@ function sumBounds(mode, at) {
   const first = mode === "day" ? d0 : sumAdd(d0, -((d0.getDay() + 6) % 7));
   return Array.from({length: (mode === "day" ? 1 : 7) + 1}, (_, i) => sumAdd(first, i));
 }
+// SUM-6 (#568): the period before this one; while this one runs, only up to the same day and hour of it
+function sumPrevBounds(mode, at, now) {
+  const cur = sumBounds(mode, at), prev = sumBounds(mode, sumAdd(sumMidnight(at), mode === "day" ? -1 : -7));
+  const i = cur.findIndex((d, j) => j < cur.length - 1 && d <= now && now < cur[j + 1]);
+  if (i < 0) return {b: prev, cut: null};
+  const cut = new Date(prev[i]); cut.setHours(now.getHours(), now.getMinutes(), now.getSeconds(), 0);  // the same wall hour, across a clock change
+  return {b: prev.slice(0, i + 2), cut};
+}
 function sumNum(x, digits = 1, fixed = false) { return Number(x).toLocaleString(LANG, {maximumFractionDigits: digits, minimumFractionDigits: fixed ? digits : 0}); }
 // SUM-4: hours as hours (no days): "45 min", "1,5 h", "82 h"
 function sumDur(sec) {
@@ -29,9 +37,12 @@ async function openSummary(mode, at) {
   SUM.all = false;
   const dlg = $("dSummary");
   if (!dlg.open) dlg.showModal();
-  const b = sumBounds(SUM.mode, SUM.at), q = b.map(d => Math.round(d.getTime() / 1000)).join(",");
+  const b = sumBounds(SUM.mode, SUM.at), ep = xs => xs.map(d => Math.round(d.getTime() / 1000)).join(",");
+  const pv = sumPrevBounds(SUM.mode, SUM.at, new Date());
   sumDraw(b, null);
-  try { SUM.data = await api("/api/summary?b=" + q); } catch (x) { SUM.data = {error: x.message}; }
+  const [data, prev] = await Promise.all([api("/api/summary?b=" + ep(b)).catch(x => ({error: x.message})),
+    api("/api/summary?t=0&b=" + ep(pv.b) + (pv.cut ? "&c=" + Math.round(pv.cut.getTime() / 1000) : "")).catch(() => null)]);
+  SUM.data = data; SUM.prev = prev && prev.days ? Object.assign(prev, {part: !!pv.cut}) : null;
   sumDraw(b, SUM.data);
 }
 
@@ -89,9 +100,16 @@ function sumStrip(buckets, [lo, hi], h, big, scale) {
 // "82 h" as ["82", "h"]: the number big, its unit small
 function sumSplit(sec) { const [v, ...u] = sumDur(sec).split(" "); return [v, u.join(" ")]; }
 function sumPct(x) { return Math.round(x * 100) + "%"; }
-function sumFig(value, unit, dot, label, sub, tip) {
+function sumFig(value, unit, dot, label, sub, tip, cmp) {
   return el("div", {class: "sum-fig", title: tip || null}, el("div", {class: "sum-v"}, value, unit ? el("small", {text: unit}) : null),
-    el("div", {class: "sum-l"}, el("span", {class: "sum-dot " + dot}), label), el("div", {class: "sum-s", text: sub}));
+    el("div", {class: "sum-l"}, el("span", {class: "sum-dot " + dot}), label), el("div", {class: "sum-s", text: sub}), cmp || null);
+}
+// SUM-6 (#568): a number against the period before: its value then, green when it went the good way, red when the bad
+// way (up is good for higher, down for lower); nothing when that period had no work
+function sumCmp(now, before, text, higher) {
+  if (before == null) return null;
+  const d = now - before, way = Math.abs(d) < 1e-9 ? "same" : (d > 0) === higher ? "up" : "down";
+  return el("div", {class: "sum-cmp " + way, text: t(SUM.mode === "day" ? (SUM.prev.part ? "sumPrevDayPart" : "sumPrevDay") : (SUM.prev.part ? "sumPrevWeekPart" : "sumPrevWeek"), String(text).replace(/ /g, "\u00a0"))});
 }
 function sumOpenTask(r) {
   $("dSummary").close();
@@ -133,12 +151,17 @@ function sumDraw(b, d) {
   const when = worst && (SUM.mode === "week" ? sumFmtDay(worst.d.date, {weekday: "long"}) + ", " : "") + hh(at) + "–" + hh(new Date(at.getTime() + 2 * 3600e3));
   const lede = el("p", {class: "sum-lede"}, t("sumLede", sumDur(S.agent), sumNum(S.lever, 1, true), sumDur(S.you)), " ",
     S.alone >= 60 ? t("sumLedeAlone", sumDur(S.alone)) + " " : "", t("sumLedePar", sumNum(S.parallel, 1, true)), when ? " " + t("sumLedeWait", when) : "");
+  const pd = SUM.prev && SUM.prev.days.filter(Boolean), P = pd && pd.length ? sumTotals(pd) : null, was = k => P ? P[k] : null;
   const figs = el("div", {class: "sum-figs"},
-    sumFig("×" + sumNum(S.lever, 1, true), "", "ag", t("sumLever"), t("sumLeverSub", sumDur(S.agent), sumDur(S.you))),
-    sumFig(sumNum(S.parallel, 1, true), t("sumPeak", Math.round(S.peak)), "par", t("sumPar"), t("sumParSub")),
-    sumFig(...sumSplit(S.alone), "alone", t("sumAlone"), t("sumAloneSub", sumPct(S.agent ? S.alone / S.agent : 0))),
+    sumFig("×" + sumNum(S.lever, 1, true), "", "ag", t("sumLever"), t("sumLeverSub", sumDur(S.agent), sumDur(S.you)), null,
+      sumCmp(S.lever, was("lever"), P && "×" + sumNum(P.lever, 1, true), true)),
+    sumFig(sumNum(S.parallel, 1, true), t("sumPeak", Math.round(S.peak)), "par", t("sumPar"), t("sumParSub"), null,
+      sumCmp(S.parallel, was("parallel"), P && sumNum(P.parallel, 1, true), true)),
+    sumFig(...sumSplit(S.alone), "alone", t("sumAlone"), t("sumAloneSub", sumPct(S.agent ? S.alone / S.agent : 0)), null,
+      sumCmp(S.alone, was("alone"), P && sumDur(P.alone), true)),
     sumFig(...sumSplit(S.wait), "wait", t("sumWait"),
-      S.resp != null ? t("sumWaitSub", sumPct(S.share), sumDur(S.resp)) : t("sumWaitSub0", sumPct(S.share)), t("sumWaitedTip", sumDur(S.waited))));
+      S.resp != null ? t("sumWaitSub", sumPct(S.share), sumDur(S.resp)) : t("sumWaitSub0", sumPct(S.share)), t("sumWaitedTip", sumDur(S.waited)),
+      sumCmp(S.share, was("share"), P && t("sumShare", sumPct(P.share)), false)));
   const chart = el("div", {class: "sum-chart" + (SUM.mode === "day" ? " big" : "")});
   if (SUM.mode === "week") for (const x of days) chart.append(el("div", {class: "sum-row"},
     el("div", {class: "sum-d"}, el("b", {text: sumFmtDay(x.date, {weekday: "short"})}), " " + x.date.getDate()), sumStrip(x.buckets, hours, 54, false, scale), el("div", {class: "sum-h", text: sumDur(x.agent)})));

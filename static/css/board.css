@@ -1891,6 +1891,7 @@ dialog button:disabled, dialog button:disabled:hover { opacity: .5; cursor: defa
 .sum-kicker { font-size: 11px; letter-spacing: .14em; text-transform: uppercase; color: var(--muted); opacity: .8; margin-bottom: 12px; }
 .sum-lede { font-size: 17px; line-height: 1.55; max-width: 860px; margin: 0 0 26px; color: var(--fg); }
 .sum-figs { display: grid; grid-template-columns: repeat(4, 1fr); border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+.sum-cmp { margin-top: 8px; font-size: 12px; color: var(--muted); } .sum-cmp.up { color: var(--done); } .sum-cmp.down { color: var(--me); }
 .sum-fig { padding: 20px 24px 20px 0; } .sum-fig + .sum-fig { padding-left: 24px; border-left: 1px solid var(--line); }
 .sum-v { font-size: 34px; line-height: 1; font-weight: 600; letter-spacing: -.01em; font-variant-numeric: tabular-nums; color: var(--fg); }
 .sum-v small { font-size: 14px; font-weight: 400; letter-spacing: 0; color: var(--muted); margin-left: 6px; }
