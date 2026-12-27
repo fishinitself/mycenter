@@ -2194,7 +2194,10 @@ PANE-18. **Keyboard and screen readers** (#586). Every dialog has a name, its he
         nothing on the board moves (no animation, no transition, no smooth scroll), in every theme. What is chosen or
         hidden is not told by a colour alone (#590): the chosen theme has a check mark, a hidden kind in the map's legend
         is struck through; a seen or done Radar row is quieter in its colour, not see-through, so it stays readable; the
-        header's controls keep a readable contrast in every theme (Poster's search button among them).
+        header's controls keep a readable contrast in every theme (Poster's search button among them). The map's and
+        the Board's idle sessions step back (a quieter name, a smaller dot) and the focus and the waiting ones step
+        forward (bolder), so what needs me is seen first; the map's lines are thin and a branch is tinted by its state
+        (#595). A leaf is measured as it is drawn, bold or not, so its name is not cut.
 PANE-19. **Narrow screens** (#587). Down to 390 px wide (a phone, a pane beside a terminal) nothing sticks out sideways
         and nothing overlaps: the task picker's rows wrap their key and summary and keep their buttons; Settings puts
         its tabs in a row above that scrolls to the current one, its path on a line of its own (cut short, whole on

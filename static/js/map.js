@@ -911,8 +911,9 @@ function mapView(sessions) {
   const leafLimit = Math.max(MAP_LEAF[0], Math.min(MAP_LEAF[1], Math.floor(vw / MAP_KMIN - branch - 80)));
   for (const s of leaves) {
     const k = "s:" + s.entry.id, name = mapName(k, sessions, every) || t("noName"), bd = mapBadges(s.entry.id), sh = shares(k), here = k === term;
-    MAP_SIZE.set(k, {w: Math.min(leafLimit, Math.max(MAP_LEAF[0], mapFitW(JSON.stringify(["s", LANG, name, sh.length, bd, here, awaits(s) !== null]), () => [
-      el("div", {class: "mn ms"}, el("span", {class: "mdot"}), here ? el("span", {class: "mn-term", text: ">_"}) : null, el("span", {class: "mn-name", text: name}),
+    const emphasis = k === center || s.lane === "me";  // #595: measured bold, as it is drawn
+    MAP_SIZE.set(k, {w: Math.min(leafLimit, Math.max(MAP_LEAF[0], mapFitW(JSON.stringify(["s", LANG, name, sh.length, bd, here, awaits(s) !== null, emphasis]), () => [
+      el("div", {class: emphasis ? "mn ms center" : "mn ms"}, el("span", {class: "mdot"}), here ? el("span", {class: "mn-term", text: ">_"}) : null, el("span", {class: "mn-name", text: name}),
         ...leafMarks(sh, bd, awaits(s)), el("span", {class: "state", text: "9 " + t("h") + " 59 " + t("min")}))]) + 26)), h: 30});
   }
   MAPV.narrow = vw < MAP_NARROW;

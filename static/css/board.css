@@ -30,7 +30,7 @@ body { margin: 0; background: var(--bg); color: var(--fg); font: 14px/1.4 -apple
     #080a16;
   background-attachment: fixed;
 }
-:root[data-theme="aurora"] header { background: rgba(12, 12, 29, .84); }
+:root[data-theme="aurora"] header { background: rgba(12, 12, 29, .93); backdrop-filter: blur(12px); }
 :root[data-theme="aurora"] .card, :root[data-theme="aurora"] .ibscroll { backdrop-filter: blur(12px); }
 :root[data-theme="aurora"] dialog, :root[data-theme="aurora"] .pk-menu { background: #1d1842; }
 :root[data-theme="aurora"] button.primary, :root[data-theme="aurora"] a.btnlink.join { background: linear-gradient(135deg, #6642cb, #a12e64); border-color: transparent; }
@@ -521,7 +521,7 @@ button.why-btn { font-weight: 700; color: var(--muted); min-width: 22px; }
 .pk-act > .pk-new { color: var(--muted); }
 .pk-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 6px; vertical-align: 0; }
 /* the first row: a blank session, no task */
-.pk-row.pk-blank { grid-template-columns: 1fr; color: var(--primary); font-weight: 600; margin-bottom: 6px; }
+.pk-row.pk-blank { grid-template-columns: 1fr; color: color-mix(in srgb, var(--busy) 72%, var(--fg)); font-weight: 600; margin-bottom: 6px; }
 .pk-head .pk-x { font-size: 14px; }
 .pk-more-sp { display: inline-block; width: 26px; }
 .pk-more summary { list-style: none; cursor: pointer; padding: 0 6px; color: var(--muted); }
@@ -626,7 +626,7 @@ dialog.settings-dlg.pv-live::backdrop { background: transparent; backdrop-filter
 .stabs .sgrp:first-child { padding-top: 2px; margin-top: 0; border-top: 0; }
 .stab { border: 0; background: none; padding: 6px 10px; border-radius: 6px; color: var(--muted); text-align: left; display: flex; align-items: center; gap: 8px; }
 .stab:hover { background: var(--chip); color: var(--fg); }
-.stab.on { background: var(--chip); color: var(--fg); font-weight: 600; }
+.stabs .stab.on { background: color-mix(in srgb, var(--busy) 13%, var(--card)); color: var(--fg); font-weight: 600; box-shadow: inset 3px 0 var(--busy); }
 .sbody { container: settings / inline-size; overflow-y: auto; padding: 16px 20px 24px; scrollbar-gutter: stable; display: flex; flex-direction: column; gap: 14px; }
 .sbody > h4, .s-title h4 { margin: 0; font-size: 16px; }
 .s-title { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; } .s-title h4 { flex: 1; }
@@ -721,9 +721,10 @@ details.adv[open] > summary { margin-bottom: 12px; }
 .lpv-was { flex: none; color: var(--busy); } .lpv-more { margin: 2px 0 4px 26px; font-size: 12px; padding: 1px 8px; } .lpv-attn { flex: none; color: var(--muted); font-style: italic; }
 .tp-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(214px, 1fr)); gap: 10px; }
 button.tp { position: relative; display: flex; flex-direction: column; gap: 6px; padding: 4px; border-radius: 10px; background: none; border: 2px solid transparent; cursor: pointer; text-align: left; align-items: flex-start; }
-button.tp:hover { border-color: var(--line); } button.tp.on { border-color: var(--primary); background: color-mix(in srgb, var(--primary) 8%, transparent); }
+button.tp:hover { border-color: var(--line); } button.tp.on { border-color: var(--busy); background: color-mix(in srgb, var(--busy) 8%, transparent); }
 /* #590: the chosen theme has a check mark too, not a border alone */
-button.tp.on::after { content: ""; position: absolute; bottom: 8px; right: 11px; width: 5px; height: 10px; border: solid var(--primary); border-width: 0 2px 2px 0; transform: rotate(45deg); }
+button.tp.on::after { content: ""; position: absolute; bottom: 8px; right: 11px; width: 5px; height: 10px; border: solid var(--busy); border-width: 0 2px 2px 0; transform: rotate(45deg); }
+.tp-grid button.tp { align-items: center; }
 .tp-board { position: relative; overflow: hidden; border-radius: 7px; box-shadow: 0 0 0 1px rgba(127, 127, 127, .3); flex: none; }
 .tp-frame { position: absolute; left: 0; top: 0; border: 0; transform-origin: 0 0; pointer-events: none; }
 .tp-split { display: flex; width: 206px; } .tp-split .tp-board { width: 103px !important; border-radius: 0; } .tp-split .tp-board:first-child { border-radius: 7px 0 0 7px; }
@@ -1209,6 +1210,7 @@ main [data-panel][hidden] { display: none !important; }
   .s-foot { flex-wrap: wrap; }
   .s-head .spath { grid-area: 2 / 1 / 3 / -1; text-align: left; padding-inline: 0; }
   .s-head .sver { flex-wrap: wrap; white-space: normal; justify-content: flex-end; text-align: right; }
+  .stabs .stab.on { box-shadow: inset 0 -3px var(--busy); }
   .s-main { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
   .stabs { flex-direction: row; overflow: auto hidden; border-right: 0; border-bottom: 1px solid var(--line); }
   .stabs .sgrp { display: none; }
@@ -1258,15 +1260,21 @@ main [data-panel][hidden] { display: none !important; }
 .map-lines .ml { fill: none; stroke: var(--muted); stroke-width: 2; opacity: .8; transition: opacity .15s, stroke-width .15s; }
 /* two kinds of line: works on it (solid, in colour), a mention (grey dots) */
 .map-lines .ml-hit { fill: none; stroke: transparent; stroke-width: 12; pointer-events: stroke; cursor: default; }
-.map-lines .ml.own { stroke: var(--busy); stroke-width: 2.2; opacity: .95; }
+.map-lines .ml.own { stroke: var(--busy); stroke-width: 1.8; opacity: .95; }
 .map-lines .ml.mention { stroke-dasharray: 1.5 3.5; }
 .map-lines .ml.closed { stroke: var(--muted); }  /* works on it, but the session is closed */
 .mn { position: absolute; display: flex; align-items: center; gap: 6px; min-width: 0; cursor: default; transition: opacity .15s; }
 .ms { width: 360px; height: 30px; padding: 0 8px 0 10px; border: 1px solid var(--line); border-left: 4px solid var(--line); border-radius: 7px;
   background: var(--card); color: var(--fg); text-align: left; cursor: pointer; gap: 8px; }
 /* CARD-28 (#500): a leaf: its state's dot, its name and time; the root and the branches of the tree */
-.ms .mn-name { flex: 1 1 auto; min-width: 0; }
-.ms > .state { flex: none; font-size: 11px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.ms .mn-name { flex: 1 1 auto; min-width: 0; font-weight: 500; }
+/* #595: idle leaves step back, the focus and the waiting ones step forward; a branch is tinted by its state */
+.ms.lane-done:not(.center, .lit, .on, :hover, :focus-visible) .mn-name { color: color-mix(in srgb, var(--fg) 68%, var(--muted)); }
+.ms.lane-done .mdot { width: 6px; height: 6px; margin-inline: 1px; opacity: .72; }
+.ms:is(.center, .lane-me) .mn-name { font-weight: 600; }
+.mg:has(.mdot.busy) { background: color-mix(in srgb, var(--busy) 9%, var(--card)); }
+.mg:has(.mdot.me) { background: color-mix(in srgb, var(--me) 9%, var(--card)); }
+.ms > .state { flex: none; font-weight: 400; font-size: 11px; color: var(--muted); font-variant-numeric: tabular-nums; }
 .ms.lit { border-color: color-mix(in srgb, var(--busy) 55%, var(--line)); background: color-mix(in srgb, var(--busy) 10%, var(--card)); }
 .mn-go { display: none; flex: none; color: var(--busy); font-size: 12px; padding: 0 2px; cursor: pointer; }
 .ms:hover > .mn-go { display: inline; }
@@ -1283,7 +1291,7 @@ main [data-panel][hidden] { display: none !important; }
 .map-key-r b { display: inline-flex; gap: 4px; align-items: center; }
 .map-key-r b svg.ic { width: 14px; height: 14px; }
 .mg .mn-name { flex: 0 1 auto; }
-.mg-n { flex: none; margin-left: auto; font-size: 17px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.mg-n { flex: none; margin-left: auto; font-size: 15px; font-weight: 600; font-variant-numeric: tabular-nums; }
 .mg-long { flex: 1 0 100%; padding-left: 16px; font-size: 11px; color: var(--me); cursor: pointer; white-space: nowrap; }
 .mg-long:hover { text-decoration: underline; }
 .mg-long .state { color: inherit; }
@@ -1312,7 +1320,7 @@ main [data-panel][hidden] { display: none !important; }
 .mo-sum b { font-weight: 700; } .mo-m.m-block { color: var(--me); } .mo-m.m-me { color: color-mix(in srgb, var(--me) 55%, #e6a700); } .mo-m.m-done { color: var(--done); }
 /* #522: a group of the focus's objects by kind: its state, its kind, its number; the focus's line to it */
 .mk { cursor: pointer; border: 1px solid color-mix(in srgb, var(--busy) 45%, var(--line)); border-radius: 8px; background: color-mix(in srgb, var(--busy) 8%, var(--card)); }
-.mk.folded { border-style: dashed; background: var(--card); }
+.mk.folded { background: color-mix(in srgb, var(--busy) 3%, var(--card)); }
 .mk:hover { border-color: var(--busy); }
 .mk .mo-t { display: flex; align-items: center; gap: 6px; }
 .mk-st { color: var(--busy); width: 14px; flex: none; display: inline-flex; }
@@ -1343,7 +1351,7 @@ main [data-panel][hidden] { display: none !important; }
 .map-cnt { font-size: 12px; font-weight: 600; color: var(--muted); padding: 0 8px 0 2px; white-space: nowrap; }  /* #544 */
 .mn-bd.red { color: var(--me); background: color-mix(in srgb, var(--me) 14%, transparent); }
 .mn-bd.ask { color: var(--busy); background: color-mix(in srgb, var(--busy) 12%, transparent); }
-.map-lines .mt { fill: none; stroke: color-mix(in srgb, var(--muted) 60%, var(--line)); stroke-width: 2.6; }  /* #522: seen on every theme */
+.map-lines .mt { fill: none; stroke: color-mix(in srgb, var(--muted) 60%, var(--line)); stroke-width: 1.45; }  /* #522: seen on every theme */
 .ms:hover { border-color: var(--busy); }
 .ms.lane-me { border-color: color-mix(in srgb, var(--me) 45%, var(--line)); background: color-mix(in srgb, var(--me) 5%, var(--card)); }
 .ms .dot { position: static; flex: none; }
@@ -1362,7 +1370,7 @@ main [data-panel][hidden] { display: none !important; }
 /* CARD-27 (#544): the rest stays readable while one node is lit */
 .map-wrap.lit .mn:not(.on) { opacity: .7; }
 .map-wrap.lit .map-lines .ml:not(.on) { opacity: .3; }
-.map-wrap.lit .map-lines .ml.on { opacity: 1; stroke-width: 3.2; }
+.map-wrap.lit .map-lines .ml.on { opacity: 1; stroke-width: 2.5; }
 /* the legend and the zoom float in the map's bottom corners */
 .map-ov { position: absolute; bottom: 8px; z-index: 2; display: flex; gap: 2px; align-items: center; cursor: default; }  /* no frame: plain text on the map */
 .map-legend { left: 10px; }
@@ -1394,7 +1402,7 @@ main [data-panel][hidden] { display: none !important; }
 .map-lg .lg.mention { border-top: 2px dotted var(--muted); }
 /* CARD-29: a session that waits for the user: its .dot pulses (the board's own pulse) */
 /* CARD-28: the node in focus, and ◎ that puts a node in focus (shown under the pointer) */
-.mn.center.ms { box-shadow: 0 0 0 2px var(--busy), 0 4px 18px color-mix(in srgb, var(--busy) 30%, transparent); }
+.mn.center.ms { box-shadow: 0 0 0 2px var(--busy), 0 3px 12px color-mix(in srgb, var(--busy) 20%, transparent); }
 .mn.center.mo { outline: 2px solid var(--busy); outline-offset: 3px; border-radius: 6px; }  /* #565: MAP_RING (map.js) = 2 + 3 */
 .mn-focus { position: absolute; right: 6px; top: 50%; transform: translateY(-50%); width: 20px; height: 20px; display: none;
   align-items: center; justify-content: center; border-radius: 50%; background: var(--card); border: 1px solid var(--line); color: var(--busy);
@@ -1752,7 +1760,7 @@ dialog button:disabled, dialog button:disabled:hover { opacity: .5; cursor: defa
 .sx-where td.sx-c { text-align: center; }
 .sx-where td.sx-c input:is([type=radio], [type=checkbox]) { width: 16px; height: 16px; cursor: pointer; }
 .sx-where td.sx-in :is(select, input) { width: 100%; min-width: 120px; box-sizing: border-box; }  /* #445: a model field as wide as the lists */
-.sx-where td.off { opacity: .4; }
+.sx-where td.off { opacity: .55; }
 /* after the base rules above: same specificity, so the narrow form's rules must come later */
 @container settings (max-width: 620px) {  /* PANE-19: the agents' table and the fields shrink, nothing sticks out */
   .sx-where:not(.tt-table) { table-layout: fixed; overflow-wrap: anywhere; }
@@ -1825,6 +1833,11 @@ dialog button:disabled, dialog button:disabled:hover { opacity: .5; cursor: defa
 .lane-me .board-status { color: var(--me); }
 .lane-busy .board-status { color: var(--busy); }
 .lane-done .board-status { color: var(--muted); }
+/* #595: an idle Board row steps back unless it is under the pointer, focused or the terminal's; rows show the pointer */
+.v-board.lane-done:not(:hover, :focus-within, .front) :is(.board-goal, .board-identity strong) { color: color-mix(in srgb, var(--fg) 72%, var(--muted)); }
+#rcPane .rc-more:is(:hover, :focus-visible), .rs-row:is(:hover, :focus-visible), .archive-result:is(:hover, :focus-visible) {
+  background: color-mix(in srgb, var(--busy) 10%, var(--card));
+}
 
 /* CARD-40: local lane filters. Narrow columns group the counters in a menu. */
 /* PANE-2: a theme's button borders must not enlarge the shared 32px title row. */
@@ -2048,3 +2061,10 @@ dialog button:disabled, dialog button:disabled:hover { opacity: .5; cursor: defa
 }
 /* M-0b (#591): a map leaf that awaits its own work: a quiet clock */
 .mn-bd.await { color: var(--muted); }
+/* #595: the chosen view and Summary's Day/Week tinted; the "Set up with" buttons in the busy accent */
+:root .viewsw button.on, #sumPage .sum-seg button.on {
+  color: var(--fg); background: color-mix(in srgb, var(--busy) 16%, var(--card));
+}
+:root body button.cc-btn, :root body button.cc-mini { color: color-mix(in srgb, var(--busy) 72%, var(--fg)); }
+:root body button.cc-mini { opacity: .82; }
+:root body button.cc-mini:is(:hover, :focus-visible) { opacity: 1; }
