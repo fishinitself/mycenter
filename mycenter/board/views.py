@@ -1,7 +1,7 @@
 """What the page shows: the state, pull requests, mail, lists, tasks, the archive, the calendar."""
 from .. import agents
 import re, time
-from ..sessions import actions, core, fit, focus, links, starting
+from ..sessions import actions, core, fit, focus, links, places, starting
 from ..rules import attention, find, turn
 from ..sources import mail, meetings, prs, tasks, titles
 from ..settings import confgate
@@ -271,6 +271,7 @@ def archive(q, live_ids, limit=100, live=None, offset=0, counted=None):
     if counted is not None:
         counted["total"] = len(found)
     rows = []
+    reg = places.registry(st)
     for _, _, e in found[offset:offset + limit]:  # PANE-10: only the page asked for is built (none: just the count)
         d = e.to_dict()
         d.pop("search", None)
@@ -279,6 +280,7 @@ def archive(q, live_ids, limit=100, live=None, offset=0, counted=None):
         d["notes"] = notes.get(e.id, [])
         d["stranded"] = st.get("stranded", {}).get(e.id, [])  # S-15
         d["handover"] = (e.agent or "claude") == "claude" and fit.handover(e)  # W-10 (#496); CX-13: Claude's only
+        d["place"] = places.of_cwd(e.cwd, reg)  # S-12 (#493): the place it worked in, to remove from its card
         if titles.get(e.id):
             d["title"] = titles[e.id]
         rows.append(d)

@@ -862,6 +862,25 @@ try {
     OPEN.delete("a:e1"); openSession = os; toggle = tg;
     return log.join(", "); })()`, "card clicks");
   if (clicks !== "go e1, fold a:e1, go e1, fold a:e1") errors.push("card clicks (CARD-14): " + clicks);
+  // S-12 (#493): a closed session's card in a place offers Remove the place: the same call as Settings', what would be
+  // lost shown first, a second click confirms; a card outside a place has none; the click does not go to the session
+  const plRm = await ev(`(async () => {
+    const calls = [], a0 = api, os = openSession, la = loadArchive; let went = 0, reloaded = 0;
+    openSession = () => went++; loadArchive = () => reloaded++;
+    api = async (u, b) => { calls.push(u + " " + b.path + " " + b.confirm); return b.confirm ? {removed: b.path} : {lost: [{repo: "svc", changes: 2, commits: 1}]}; };
+    const e = p => ({id: "e9", title: "Old", short: "~/w", last_ts: "2026-11-30T10:00:00Z", place: p, tree: {roots: [], groups: {owned: [], mention: [], hidden: []}}});
+    try {
+      OPEN.add("a:e9");
+      const none = !archCard(e(null)).querySelector(".pl-rm");
+      const c = archCard(e("/p/ABC-1")); document.body.append(c);
+      const b = c.querySelector(".pl-rm"), first = b.textContent === t("plRemove");
+      b.click(); await new Promise(r => setTimeout(r, 50));
+      const lost = c.querySelector(".pl-lost").textContent === t("plLost", "svc", 2, 1) && b.textContent === t("plRemoveAnyway");
+      b.click(); await new Promise(r => setTimeout(r, 50));
+      c.remove();
+      return [none, first, lost, calls.join("|") === "/api/places/remove /p/ABC-1 false|/api/places/remove /p/ABC-1 true", reloaded === 1, went === 0].join();
+    } finally { api = a0; openSession = os; loadArchive = la; OPEN.delete("a:e9"); } })()`, "place remove");
+  if (plRm !== "true,true,true,true,true,true") errors.push("Remove the place from a card (S-12, #493): " + plRm);
   // REC-3, REC-4: one row per session, history opens inline;
   // expand first, then use an explicit Go to or Resume action
   const feed = await ev(`(() => {

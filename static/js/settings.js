@@ -606,7 +606,7 @@ function fieldEl(f, obj) {
         const lost = el("div", {class: "meta pl-lost"}), x = xBtn({class: "icon s-x", title: t("plRemove")});
         const row = el("div", {class: "ws-row pl-row"}, el("b", {class: "ws-pre", text: p.name}), el("span", {class: "ws-path", text: homeShort(p.path)}),
           el("span", {class: "meta", text: [p.key, p.repos.join(", "), p.live ? t("plLive", p.live) : "", p.idle ? t("plIdle") : ""].filter(Boolean).join(" · ")}), x, lost);
-        const lostText = ls => ls.map(l => l.repo ? t("plLost", l.repo, l.changes, l.commits) : t("plFiles", l.n_files, l.files.join(", "))).join(" · ");
+        const lostText = placeLostText;
         if (p.stale_lost) lost.textContent = t("plKept") + " " + lostText(p.stale_lost);  // S-13: old, but something would be lost
         x.onclick = async () => {
           x.disabled = true;
