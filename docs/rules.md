@@ -2010,12 +2010,10 @@ REC-9. **On-demand Recaps** (#361). New profiles start with the feed hidden. Kee
        Keep summaries on expanded sessions and keep the existing
        background schedule, including while hidden. No extra model requests. Support all themes and
        the four interface languages on narrow and wide screens.
-REC-10. **Unread changes** (#361). Start from the first snapshot as read. Show a dot and count each
-        session with a newer change once. A repeated result with the same task and pending state keeps
-        its change time. A new decision counts even for the same result. Viewing the feed alone reads
-        nothing. Opening a row marks its change read. In Unread it stays until folded. All and Unread
-        filter the feed. Mark all as read covers the entire feed. Store only session IDs and timestamps
-        for read state in the browser. Closed sessions require an explicit Resume.
+REC-10. **History, not an inbox** (#361, #605). The feed has no read state and no count: a recap asks nothing of
+        the user (what waits for them is in Your turn and the Radar), so a badge of unread ones only grew. A change
+        (a new result or decision; a repeated result with the same task and pending state keeps its change time)
+        moves a session's row to the top; opening a row only opens it.
 
 ## Activity Log
 
@@ -2183,7 +2181,7 @@ PANE-14. **Panel controls** (#368, #369, #371). Each registered panel, including
          their pressed state. Toggle each independently in the grid, preserving its position and size.
          Keep panel headers for the title, count and content actions. Omit pins, close buttons, overlays
          and duplicate visibility menus. A previously open drawer migrates to a visible panel.
-         Badge counts represent waiting sessions, Radar attention items and unread Recaps. Hide zeros.
+         Badge counts represent waiting sessions and Radar attention items (Recaps has none, REC-10). Hide zeros.
          New panels declare their own initial placement and visibility. Adding one must preserve existing
          order, visibility and dimensions. Use shared header, controls and theme tokens in all languages.
 PANE-15. **Archive panel** (#370). No badge. Query local archived history only while visible, 40 results

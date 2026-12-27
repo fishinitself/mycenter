@@ -981,18 +981,16 @@ try {
     goTo = g0; openSession = o0; RC_OPEN.clear();
     return [calls.join(), lines, pane, n, earlier, gone].join("|"); })()`, "sessions feed");
   if (feed !== "go a1,resume b2|2/1|true|2|Tests|true") errors.push("sessions feed (REC-3, REC-4): " + feed);
-  // REC-3, REC-9, REC-10: in-layout feed, explicit read state and compact rows.
+  // REC-3, REC-9, REC-10 (#605): in-layout feed, no read state or badge, compact rows.
   const rcLook = await ev(`(() => {
     const now = Date.now()/1000, ok = [], live = [{entry:{id:"read"}, lane:"me"}];
     const items = [{sid:"read", task:"Review changes", done:"Tests passed", waits:"user", next:"Ship it?", at:now, live:true},
       {sid:"closed", task:"Audit", done:"Complete", next:"None", waits:"none", at:now-50}];
     const before = $("lSess").clientWidth, rows = () => [...$("lRecaps").querySelectorAll(".rc-item")];
     $("panel-recaps").click();
-    RC_READ = null; renderRecaps(items, live);
-    ok.push($("badge-recaps").hidden);
-    RC_READ = new Map(); renderRecaps(items, live);
+    renderRecaps(items, live);
     ok.push(!$("rcPane").hidden, $("lSess").clientWidth < before, !JSON.parse(localStorage.getItem("mc.panes")).includes("recaps"),
-      $("badge-recaps").textContent === "2", rows()[0].querySelector(".rc-name").textContent === items[0].task,
+      $("badge-recaps").hidden, !$("rcPane").querySelector(".rc-tools, #rcRead, #rcUnread"), rows()[0].querySelector(".rc-name").textContent === items[0].task,
       !!rows()[0].querySelector(".rc-ask"), !rows()[1].querySelector(".rcNext"),
       getComputedStyle(rows()[1]).borderTopWidth === "1px", getComputedStyle(rows()[0]).boxShadow === "none");
     const card = el("div", {class:"card", "data-sid":"read"}); $("lSess").append(card);
@@ -1001,22 +999,18 @@ try {
       source.dispatchEvent(new MouseEvent("mouseout", {bubbles:true})); ok.push(!target.classList.contains("rc-peer"));
     }
     card.remove();
-    $("rcUnread").click(); rows()[0].querySelector(".rc-more").click();
-    ok.push(rows().length === 2, $("badge-recaps").textContent === "1", new Map(JSON.parse(localStorage.getItem("mc.rcRead"))).get("read") === now);
-    rows()[0].querySelector(".rc-more").click(); ok.push(rows().length === 1);
-    $("rcRead").click(); ok.push(!rows().length, $("badge-recaps").hidden);
-    $("rcAll").click();
-    renderRecaps([{...items[0], at:now+5, changed:now},items[1]], live);
-    ok.push($("badge-recaps").hidden);
-    renderRecaps([{...items[0], at:now+10},items[1]], [{entry:{id:"read"}, lane:"busy"}]);
-    ok.push($("badge-recaps").textContent === "1", !rows()[0].querySelector(".rc-ask"));
+    rows()[0].querySelector(".rc-more").click();
+    ok.push(rows().length === 2, rows()[0].classList.contains("open"), $("badge-recaps").hidden, localStorage.getItem("mc.rcRead") === null);
+    rows()[0].querySelector(".rc-more").click(); ok.push(rows().length === 2);
+    renderRecaps([items[0], {...items[1], at:now+10, changed:now+10}], [{entry:{id:"read"}, lane:"busy"}]);  // a change goes on top
+    ok.push($("badge-recaps").hidden, rows()[0].dataset.sid === "closed", !rows()[1].querySelector(".rc-ask"));
     document.body.dispatchEvent(new PointerEvent("pointerdown", {bubbles:true}));
     ok.push(!$("rcPane").hidden, !!$("rcPane").closest(".colinbox"));
     $("panel-recaps").click();
     ok.push($("rcPane").hidden, $("lSess").clientWidth === before);
     renderRecaps([], []); return ok.map((x,i) => x ? "" : i+"!").join("");
   })()`, "recaps controls");
-  if (rcLook !== "") errors.push("Recaps controls (REC-9, REC-10): " + rcLook);
+  if (rcLook !== "") errors.push("Recaps controls (REC-9, REC-10, #605): " + rcLook);
 
   // RAD-18: the page reads a source again as soon as the board has read it (not at the first look); back on the board
   // after five seconds away every source is read now, at most once in 30 seconds
@@ -2177,7 +2171,7 @@ try {
             !r.width || r.right > innerWidth || r.left < 0 ||
             box.scrollWidth > box.clientWidth + 1 || $("lRecaps").scrollWidth > $("lRecaps").clientWidth + 1 ||
             Math.round(d.offsetHeight / parseFloat(css.lineHeight)) !== 2 || !box.querySelector(".rc-ask") ||
-            $("rcRead").getBoundingClientRect().right > r.right+1 || $("panel-recaps").getBoundingClientRect().right > innerWidth)
+            $("panel-recaps").getBoundingClientRect().right > innerWidth)
           errors.push([th, language, r.width, box.scrollWidth, d.offsetHeight, css.lineHeight]);
       }
       // PANE-14: all panels coexist in the grid, with the same controls on every theme.
