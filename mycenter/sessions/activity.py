@@ -11,7 +11,7 @@ from . import core, codexlog, history, marks
 
 def answer(text, instructed):
     parsed = marks.parse(text) if instructed else None
-    if parsed and parsed[0] == "⏳":
+    if parsed and parsed[0] in ("⏳", "👥"):  # #601: a process or another person: an external wait
         return "external"
     lane, _ = core.classify({"entry": {"last_text": text, "turn_mark": {"mark": parsed[0]} if parsed else None}})
     return "human" if lane == "me" else "completed"

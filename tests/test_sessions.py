@@ -54,6 +54,9 @@ class Classify(unittest.TestCase):
                          ("me", {"code": "question", "arg": "Run the login and say done"}))
         for m in ("✅", "💡"):
             self.assertEqual(self.lane("idle", last_text=m + " Want CI too?", turn_mark={"mark": m, "words": "Want CI too?"}), ("done", {"code": "ready"}))
+        # M-0c (#601): 👥 waits on others, in the mark's words
+        self.assertEqual(self.lane("idle", last_text="👥 Waiting for Ann's review.", turn_mark={"mark": "👥", "words": "Waiting for Ann's review."}),
+                         ("others", {"code": "waits_for", "arg": "Waiting for Ann's review."}))
         # M-0b (#581): ⏳ is idle too, and says what it waits for in its own words
         self.assertEqual(self.lane("idle", last_text="⏳ Waiting for CI.", turn_mark={"mark": "⏳", "words": "Waiting for CI."}),
                          ("wait", {"code": "waits_on", "arg": "Waiting for CI."}))

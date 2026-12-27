@@ -673,6 +673,7 @@ try {
       tree: {roots: [{kind: "task", ref: "NAV-" + i, role: "own", key: "NAV-" + i, children: []}], groups: {owned: [], mention: [], hidden: []}}});
     const ss = Array.from({length: 14}, (_, i) => s(i, "nt" + i, ["me", "busy", "done", "done"][i % 4])), front = FRONT, r0 = refresh;
     Object.assign(ss[2], {lane: "wait", label: {code: "waits_on", arg: "Watch CI and merge PR 7"}});  // M-0b (#591, #597): its own branch
+    Object.assign(ss[3], {lane: "others", label: {code: "waits_for", arg: "Ann's review"}});  // M-0c (#601): and waiting on others
     const box = document.createElement("div"); box.style.width = "900px"; document.body.append(box);
     try {
       refresh = () => Promise.resolve(); FRONT = {tty: "nt0"};
@@ -689,9 +690,9 @@ try {
           throw Error("map tools overlap or outside their strip at " + width);
       }
       box.style.width = "";
-      return [box.querySelectorAll(".ms").length + "/" + box.querySelectorAll(".ms.lane-me > .dot").length, groups === [t("mapGrp_me") + " · 4", t("mapGrp_busy") + " · 4", t("mapGrp_wait") + " · 1", t("mapGrp_done") + " · 5"].join("|") || groups,
+      return [box.querySelectorAll(".ms").length + "/" + box.querySelectorAll(".ms.lane-me > .dot").length, groups === [t("mapGrp_me") + " · 4", t("mapGrp_busy") + " · 4", t("mapGrp_wait") + " · 1", t("mapGrp_others") + " · 1", t("mapGrp_done") + " · 4"].join("|") || groups,
         inside, !box.querySelector(".map-nav, .map-bar, .map-trail"), !!pin && !!pin.querySelector("svg") && !pin.textContent.trim(),
-        [...box.querySelectorAll(".ms .mn-bd.await")].map(x => x.title).join() === t("mapAwaitTip", "Watch CI and merge PR 7")].join();
+        [...box.querySelectorAll(".ms .mn-bd.await")].map(x => x.title).sort().join() === [t("mapAwaitTip", "Watch CI and merge PR 7"), t("mapOthersTip", "Ann's review")].sort().join()].join();
     } finally {
       refresh = r0; FRONT = front; box.remove(); MAPV.root = null; MAPV.nodes.clear(); MAPV.shown = {}; MAP.pos = null;
       Object.assign(MAPF, {key: null, hist: [], tty: undefined, view: null});

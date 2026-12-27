@@ -668,6 +668,8 @@ def classify(s):
     if w is not None and not (tm and tm.get("mark") == "💡"):
         return "wait", {"code": "waits_on", "arg": w}
     if tm and tm.get("mark"):  # ⏳ says it waits for someone (its words); ✅ and 💡 are idle
+        if tm["mark"] == "👥":  # M-0c (#601): it waits for another person, in its words
+            return "others", {"code": "waits_for", "arg": tm.get("words")}
         return ("wait", {"code": "waits_on", "arg": tm.get("words")}) if tm["mark"] == "⏳" else ("done", {"code": "ready"})
     if e.get("unanswered"):  # TURN-14 (#459): an instructed turn with no answer asks nothing
         return "done", {"code": "ready"}
