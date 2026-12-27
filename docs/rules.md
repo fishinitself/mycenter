@@ -1982,7 +1982,7 @@ ACT-4. **Queries**. Return events and intervals in time order, optionally by ses
 time range. Clip after pairing boundaries. Two agents working on the same task from 10:00 to 10:30
 contribute two separate half-hour work intervals. Waiting contributes no work time.
 
-ACT-5. **Daily timeline** (#548). From Recaps, pick a local calendar day. Send both local midnights
+ACT-5. **Daily timeline** (#548). Open the same dialog from the header clock or Recaps. The clock leaves panel visibility unchanged. Pick a local calendar day. Send both local midnights
 so a clock change preserves the day. Show enabled agents on separate tracks, grouped by session or
 by the explicit task links at the time. Multiple links share one label. Count each work span once,
 clipped to the day. Keep incomplete intervals visible as markers. An interval opens the nearest

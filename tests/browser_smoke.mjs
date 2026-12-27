@@ -94,7 +94,11 @@ try {
         }
         return original(path, body);
       };
-      $("rcTimeline").click(); await tick();
+      const clock = $("bTimeline"), recaps = $("rcPane");
+      checks.push(clock.parentElement.tagName === "HEADER" && !!clock.querySelector("svg") &&
+        clock.title === t("tlTitle") && recaps.hidden);
+      clock.click(); await tick();
+      checks.push(recaps.hidden);
       checks.push(dialog.open, dialog.querySelectorAll(".tl-track").length === 2,
         dialog.querySelector(".tl-axis").textContent.includes("00:40:00"));
       const read = () => [...dialog.querySelectorAll(".tl-reading b")].map(b => Number(b.textContent.replace(",", ".")));
@@ -119,7 +123,7 @@ try {
       return checks.join();
     } finally { api = original; dialog.close(); }
   })()`, "daily timeline");
-  if (day !== Array(17).fill(true).join()) errors.push("daily timeline (ACT-5): " + day);
+  if (day !== Array(19).fill(true).join()) errors.push("daily timeline (ACT-5): " + day);
   const finder = await ev(`(async () => {
     const original = api, wait = ms => new Promise(r => setTimeout(r, ms)), checks = [], calls = [];
     const key = (node, k) => node.dispatchEvent(new KeyboardEvent("keydown", {key: k, bubbles: true}));

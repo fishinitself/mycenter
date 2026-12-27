@@ -192,7 +192,8 @@
     passage();
   }
 
-  $("rcTimeline").onclick = () => {
+  $("bTimeline").replaceChildren(icon("clock"));
+  $("bTimeline").onclick = $("rcTimeline").onclick = () => {
     date = el("input", {type: "date", value: iso(new Date()), "aria-label": t("tlDate"), onchange: load});
     grouping = el("select", {"aria-label": t("tlGroup"), onchange: render},
       el("option", {text: t("tlSession"), value: "session"}), el("option", {text: t("tlTask"), value: "task"}));
