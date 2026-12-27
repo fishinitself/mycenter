@@ -56,7 +56,7 @@ class Classify(unittest.TestCase):
             self.assertEqual(self.lane("idle", last_text=m + " Want CI too?", turn_mark={"mark": m, "words": "Want CI too?"}), ("done", {"code": "ready"}))
         # M-0b (#581): ⏳ is idle too, and says what it waits for in its own words
         self.assertEqual(self.lane("idle", last_text="⏳ Waiting for CI.", turn_mark={"mark": "⏳", "words": "Waiting for CI."}),
-                         ("done", {"code": "waits_on", "arg": "Waiting for CI."}))
+                         ("wait", {"code": "waits_on", "arg": "Waiting for CI."}))
         self.assertEqual(self.lane("idle", last_text="Shall I push it?", turn_mark=None), ("me", {"code": "question"}))  # no mark: TURN-6
         self.assertEqual(self.lane("waiting", "permission prompt", turn_mark={"mark": "✅", "words": "Done"})[1]["code"], "permission")  # runtime first
 
@@ -90,9 +90,9 @@ class WaitsOn(unittest.TestCase):
         e = self.feed(*self.bg("c1", "Watch CI and merge PR 7", "b1", now - 120), *self.bg("c2", "Run the smoke", "b2", now - 60, "node t.mjs"))
         self.assertEqual([w["id"] for w in e.bg_waits], ["b2", "b1"])  # newest first
         s = {"status": "shell", "entry": e.to_dict(), "bg": [{"age": 60, "cmd": "node t.mjs"}]}
-        self.assertEqual(core.classify(s), ("done", {"code": "waits_on", "arg": "Run the smoke"}))
+        self.assertEqual(core.classify(s), ("wait", {"code": "waits_on", "arg": "Run the smoke"}))
         e.feed({"type": "queue-operation", "operation": "enqueue", "content": self.note("b2")}, core.key_re())  # it ended
-        self.assertEqual(core.classify({**s, "entry": e.to_dict()}), ("done", {"code": "waits_on", "arg": "Watch CI and merge PR 7"}))
+        self.assertEqual(core.classify({**s, "entry": e.to_dict()}), ("wait", {"code": "waits_on", "arg": "Watch CI and merge PR 7"}))
         e.feed({"type": "attachment", "attachment": {"type": "queued_command", "prompt": self.note("b1", "failed")}}, core.key_re())
         self.assertEqual(e.bg_waits, [])
         # a progress note does not end it; a tool's output that quotes a notification is not one
@@ -111,7 +111,7 @@ class WaitsOn(unittest.TestCase):
         self.assertEqual(core.classify({"status": "shell", "entry": old.to_dict(), "bg": [{"age": 4 * 3600, "cmd": "x"}]}), ("done", {"code": "ready"}))
         # its shells run, the transcript names none of them (an index made before): the command says what
         self.assertEqual(core.classify({"status": "shell", "entry": {}, "bg": [{"age": 9000, "cmd": "old"}, {"age": 30, "cmd": "gh run watch 5"}]}),
-                         ("done", {"code": "waits_on", "arg": "gh run watch 5"}))
+                         ("wait", {"code": "waits_on", "arg": "gh run watch 5"}))
 
     def test_a_wake_up_until_it_comes(self):
         now = time.time()
@@ -119,7 +119,7 @@ class WaitsOn(unittest.TestCase):
         wake = lambda inp, at: {"type": "assistant", "timestamp": self.iso(at), "message": {"content": [
             {"type": "tool_use", "id": "w1", "name": "ScheduleWakeup", "input": inp}]}}
         e = self.feed(wake({"delaySeconds": 1200, "reason": "watching CI run", "prompt": "go on"}, now - 60), res)
-        self.assertEqual(core.classify({"status": "idle", "entry": e.to_dict()}), ("done", {"code": "waits_on", "arg": "watching CI run"}))
+        self.assertEqual(core.classify({"status": "idle", "entry": e.to_dict()}), ("wait", {"code": "waits_on", "arg": "watching CI run"}))
         e = self.feed(wake({"delaySeconds": 120, "reason": "r"}, now - 600), res)  # its time came
         self.assertEqual(core.classify({"status": "idle", "entry": e.to_dict()}), ("done", {"code": "ready"}))
         e = self.feed(wake({"delaySeconds": 1200, "reason": "r"}, now - 60), wake({"stop": True}, now - 30))
@@ -133,9 +133,9 @@ class WaitsOn(unittest.TestCase):
         s = {"status": "shell", "bg": [{"age": 60, "cmd": "x"}]}
         self.assertEqual(core.classify({**s, "entry": {**e, "turn_mark": {"mark": "👉", "words": "Merge it?"}}})[0], "me")
         self.assertEqual(core.classify({**s, "entry": {**e, "turn_mark": {"mark": "💡", "words": "Shall I?"}}}), ("done", {"code": "ready"}))
-        self.assertEqual(core.classify({**s, "entry": {**e, "turn_mark": {"mark": "✅", "words": "Done"}}}), ("done", {"code": "waits_on", "arg": "Watch CI"}))
+        self.assertEqual(core.classify({**s, "entry": {**e, "turn_mark": {"mark": "✅", "words": "Done"}}}), ("wait", {"code": "waits_on", "arg": "Watch CI"}))
         self.assertEqual(core.classify({**s, "entry": {**e, "turn_mark": {"mark": "⏳", "words": "Waiting for CI."}}}),
-                         ("done", {"code": "waits_on", "arg": "Watch CI"}))  # the task's own words before the mark's
+                         ("wait", {"code": "waits_on", "arg": "Watch CI"}))  # the task's own words before the mark's
         self.assertEqual(core.classify({**s, "status": "busy", "entry": e})[0], "busy")
 
 

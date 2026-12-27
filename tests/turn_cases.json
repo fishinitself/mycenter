@@ -2462,11 +2462,11 @@
      "status_since": -300,
      "expect": {
       "server": {
-       "lane": "done",
+       "lane": "wait",
        "code": "waits_on"
       },
       "today": {
-       "lane": "done",
+       "lane": "wait",
        "primary": null,
        "action": null,
        "snoozed": false,
@@ -2475,7 +2475,7 @@
        "text": null
       },
       "target": {
-       "lane": "done",
+       "lane": "wait",
        "primary": null,
        "action": null,
        "snoozed": false,
@@ -3490,7 +3490,7 @@
      },
      "expect": {
       "server": {
-       "lane": "done",
+       "lane": "wait",
        "code": "waits_on"
       },
       "radar": {
@@ -3502,7 +3502,7 @@
        }
       },
       "today": {
-       "lane": "done",
+       "lane": "wait",
        "primary": null,
        "action": null,
        "snoozed": false,
@@ -3511,7 +3511,7 @@
        "text": null
       },
       "target": {
-       "lane": "done",
+       "lane": "wait",
        "primary": null,
        "action": null,
        "snoozed": false,
@@ -3558,7 +3558,7 @@
      },
      "expect": {
       "server": {
-       "lane": "done",
+       "lane": "wait",
        "code": "waits_on"
       },
       "radar": {

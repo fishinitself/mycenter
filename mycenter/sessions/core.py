@@ -666,9 +666,9 @@ def classify(s):
         return "me", {"code": "question", "arg": tm.get("words")}
     w = waits_on(s)  # M-0b (#581): idle, but its own work goes on: what it waits for, in its words
     if w is not None and not (tm and tm.get("mark") == "💡"):
-        return "done", {"code": "waits_on", "arg": w}
+        return "wait", {"code": "waits_on", "arg": w}
     if tm and tm.get("mark"):  # ⏳ says it waits for someone (its words); ✅ and 💡 are idle
-        return "done", ({"code": "waits_on", "arg": tm.get("words")} if tm["mark"] == "⏳" else {"code": "ready"})
+        return ("wait", {"code": "waits_on", "arg": tm.get("words")}) if tm["mark"] == "⏳" else ("done", {"code": "ready"})
     if e.get("unanswered"):  # TURN-14 (#459): an instructed turn with no answer asks nothing
         return "done", {"code": "ready"}
     if asks(e.get("last_text")):  # TURN-6: no mark, the end of the answer

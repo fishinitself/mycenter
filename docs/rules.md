@@ -28,20 +28,23 @@ M-0. **One model, many views** (#539). A session, an object and its links each h
      show and how, never what a thing is: its name, its task, its state and whose turn it is are decided once, in the
      model, and every view shows the same answer. A change the user makes (a name, a link, a "seen") changes the
      model, so every view follows it at once. A test keeps each view from computing these on its own.
-M-0a. **One word for one state** (#542). A live session is in one of three states, and each has one word wherever
-     it shows (the Board's status, the map's branches, the header's counts and filter): **waiting for you**,
-     **working**, **idle**. A wait for an approval says "waiting for approval"; an offer (💡) says "offers"; snoozed
-     says "snoozed". The words are the same in every view of one language (ru: ждёт тебя, работает, свободна);
+M-0a. **One word for one state** (#542, #597). A live session is in one of four states, and each has one word wherever
+     it shows (the Board's status, the map's branches in this order, the header's counts and filter): **waiting for
+     you**, **working**, **waiting on a process** (M-0b), **idle**. A wait for an approval says "waiting for approval";
+     an offer (💡) says "offers"; snoozed says "snoozed". The words are the same in every view of one language (ru: ждёт
+     тебя, работает, ждёт процесс, свободна); the header counts the waiting ones only when there are some;
      "Your turn" is the pane's name, "done" is for objects (a merged pull request, a closed task), never a session.
-M-0b. **Awaiting** (#581). An idle session whose own work goes on says so: **awaiting** (ru: ожидает), with what it
-     waits for in its own words, never the board's guess. It is idle still (M-0a: not my turn, counted with the idle
-     ones), a qualifier like "offers". It awaits while: a background task it started has not ended (the task's
+M-0b. **Waiting on a process** (#581, #597). A session at rest whose own work goes on says so: **waiting on a process**
+     (ru: ждёт процесс), with what it waits for in its own words, never the board's guess. It is a state of its own
+     (M-0a), not my turn, and not idle: the same verb as "waiting for you", another object. An object in its card that
+     waits for me makes it my turn, as it does an idle one's (M-8). It waits while: a background task it started has not ended (the task's
      description from its transcript; only while Claude Code says its shells run, and not one older than 3 hours, which
      the card's alert calls forgotten; with no description, the shell's command); or a wake-up it scheduled has not
      come (its reason); or its answer is marked ⏳ (the mark's words). 👉 comes first (my turn), and 💡 (it offers);
-     with ✅ and a task still running, it awaits. The task's words come before the ⏳ mark's. A session that only
+     with ✅ and a task still running, it waits. The task's words come before the ⏳ mark's. A session that only
      wrote "waiting for CI" without a mark or a task is idle: nothing says its work goes on. Every view shows it: the
-     Board's status, a card's state line, and on the map a clock on the leaf, what it awaits in its tip (#591).
+     Board's status, a card's state line, the header's count, and on the map its own branch, a clock on the leaf with
+     what it waits for in its tip (#591).
 
 ### Links between sessions and objects
 
