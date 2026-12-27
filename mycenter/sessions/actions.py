@@ -43,7 +43,8 @@ def flush_links(store):
     with _state_lock:
         st = load_state()
         pending = st.pop("activity_links", [])
-        store.sync_links(pending, task_links(st), time.time())
+        if store is not None:  # None: no journal (ACT-13), the changes are dropped
+            store.sync_links(pending, task_links(st), time.time())
         if pending:
             save_state(st)
 

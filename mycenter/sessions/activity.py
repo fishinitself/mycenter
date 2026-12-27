@@ -2,6 +2,7 @@
 import bisect
 import hashlib
 import json
+import os
 from collections import defaultdict
 
 from . import core, codexlog, history, marks
@@ -99,7 +100,28 @@ class Store(history.LogStore):
                                                PRIMARY KEY(path,offset,seq));
             CREATE TABLE IF NOT EXISTS links(sid TEXT, at REAL, tasks TEXT, PRIMARY KEY(sid,at));
             CREATE INDEX IF NOT EXISTS by_session ON logs(sid);
+            CREATE INDEX IF NOT EXISTS event_at ON events(at);
+            CREATE TABLE IF NOT EXISTS keep(id INTEGER PRIMARY KEY, days INTEGER);
         """)
+        self.cutoff = None
+
+    def retain(self, days, now):
+        """ACT-13: keep `days` of history. Older events go, and a re-read log never brings them back; the last task link
+        before the cut stays, so the first kept span still knows its task. A longer term re-reads the logs once."""
+        self.cutoff = now - days * 86400
+        with self.db:
+            row = self.db.execute("SELECT days FROM keep").fetchone()
+            if row and row[0] < days:
+                self.db.execute("UPDATE logs SET size=-1,pos=0")
+            self.db.execute("INSERT OR REPLACE INTO keep VALUES(1,?)", (days,))
+            self.db.execute("DELETE FROM events WHERE at < ?", (self.cutoff,))
+            self.db.execute("""DELETE FROM links WHERE at < :c AND at < (SELECT max(at) FROM links AS l
+                               WHERE l.sid = links.sid AND l.at < :c)""", {"c": self.cutoff})
+            self.db.execute("DELETE FROM events WHERE at IS NULL AND path NOT IN (SELECT path FROM events WHERE at IS NOT NULL)")
+            gone = [r[0] for r in self.db.execute("SELECT path FROM logs WHERE path NOT IN (SELECT path FROM events)")
+                    if not os.path.exists(r[0])]
+            for path in gone:
+                self.remove(path)
 
     def missing(self, paths):
         # A transcript may be archived, pruned by the agent or temporarily unavailable.
@@ -124,6 +146,8 @@ class Store(history.LogStore):
                 at = codexlog._ts(rec)
             except (TypeError, ValueError, AttributeError, OSError, OverflowError):
                 at = None
+            if at is not None and self.cutoff is not None and at < self.cutoff:
+                continue  # ACT-13: past the kept term; the reader's state still moved on
             if at is None:
                 changes = [("gap", None)]
                 state.pop("turn", None)

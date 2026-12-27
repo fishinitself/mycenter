@@ -116,6 +116,7 @@ DEFAULTS = {
     "query_model": "sonnet",       # the model that writes a list's queries ("Claude writes the queries")
     "configure_model": "sonnet",   # the model of a session that sets the board up (CFG-11); "" = your default model
     "handover_days": 7,            # W-10: a closed session this old (or half full) is better handed over than resumed
+    "activity_days": 90,           # ACT-13: days of history the Activity Log keeps; 0 = no journal (erased)
     "quiet_days": 3,               # M-11: a live session silent this long no longer carries its objects; 0 = never
     "autostart": True,             # the Claude Code plugin starts the board with a session when it is not running
     "login_start": False,          # CX-19: macOS: a LaunchAgent starts the board at login, with no agent

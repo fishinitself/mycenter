@@ -11,10 +11,21 @@ from ..sources import lists, prs
 from . import base, power, sessionops
 
 
-def sync_activity():
+def sync_activity(now=None):
+    path = os.path.join(config.DATA, "activity.db")
+    days = config.get().get("activity_days", 90)
+    if not isinstance(days, int) or isinstance(days, bool) or days < 0:
+        days = 90
+    if not days:  # ACT-13: 0 keeps no journal: what was kept is erased, and link changes are not stored
+        actions.flush_links(None)
+        for p in (path, path + "-journal"):
+            if os.path.exists(p):
+                os.remove(p)
+        return
     claude = config.CLAUDE_HOME if agents.claude.on() else None
     codex = connections.codex.home() if agents.codex.on() else None
-    with closing(activity_log.Store(os.path.join(config.DATA, "activity.db"))) as store:
+    with closing(activity_log.Store(path)) as store:
+        store.retain(days, time.time() if now is None else now)
         actions.flush_links(store)
         store.sync(claude, codex)
 

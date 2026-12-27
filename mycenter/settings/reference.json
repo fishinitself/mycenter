@@ -829,6 +829,10 @@
    "tab": "json",
    "readme": true
   },
+  "activity_days": {
+   "tab": "json",
+   "readme": true
+  },
   "radar": {
    "tab": "radar",
    "readme": true,

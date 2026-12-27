@@ -2005,6 +2005,12 @@ ACT-4. **Queries**. Return events and intervals in time order, optionally by ses
 time range. Clip after pairing boundaries. Two agents working on the same task from 10:00 to 10:30
 contribute two separate half-hour work intervals. Waiting contributes no work time.
 
+ACT-13. **Retention** (#559). Keep `activity_days` of history (90). Events older than that are deleted, and an import
+or a re-read log skips them, so they never come back. The last task link before the cut stays, so the first kept
+span still knows its task; a span that crosses the cut starts as a gap. A record whose log is gone and has no
+events left is dropped. A longer term re-reads the available logs once. `0` keeps no journal: the file is erased
+and link changes are not stored.
+
 ## Panes
 
 PANE-1. Your turn, Radar and Sessions start visible, Recaps and Archive hidden.

@@ -54,6 +54,7 @@ Nothing organisation-specific lives in the code.
 | `colors` | The session colors offered (default: red, blue, green, yellow, purple, orange, pink, cyan). `tab_color` (`false` to switch off) colors the iTerm2 tab like the session; `tab_colors` overrides their RGB, e.g. `{"red": [214, 69, 47]}`. |
 | `handoff_model` | The model that writes the handoff when an issue of a session gets a session of its own (default `"haiku"`). |
 | `handover_days` | A closed session this many days old, or whose context was half full, is marked "better handed over" in an object's sessions menu, and its ⇢ (a new session with a handover from it) is the button in front (default `7`). |
+| `activity_days` | Days of history the local Activity Log (`~/.mycenter/activity.db`) keeps; older events are deleted and not imported again. `0` keeps no journal and erases it (default `90`) |
 | `quiet_days` | A live session silent this many days no longer keeps its objects in its card: they come back to the stream, with the session offered and marked "quiet for N d" (default `3`, `0` = never). |
 | `configure_model` | The model of a session that sets the board up ("✦ Set up with Claude", `/mycenter:configure`; default `"sonnet"`, `""` = your default model). It mostly calls a tool, so a cheaper model is enough. |
 | `query_model` | The model that writes a list's queries from a sentence ("✦ Write the queries" in Settings → Lists; default `"sonnet"`). |
