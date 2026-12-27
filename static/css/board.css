@@ -1269,6 +1269,10 @@ main [data-panel][hidden] { display: none !important; }
 /* CARD-28 (#516): an object in focus: its parts (plain solid lines), "N sessions" on it */
 .map-lines .ml.part { stroke: var(--muted); stroke-width: 1.6; opacity: .9; }
 .mo-ns { margin: 0 6px 0 2px; vertical-align: 1px; }
+/* CARD-43 (#552): a task in focus says what its parts mean for it, in one line under its title */
+.mo.has-sum { flex-direction: column; align-items: stretch; justify-content: center; gap: 0; }
+.mo-sum { font-size: 11.5px; line-height: 17px; color: var(--muted); white-space: nowrap; padding: 0 5px; }
+.mo-sum b { font-weight: 700; } .mo-m.m-block { color: var(--me); } .mo-m.m-me { color: color-mix(in srgb, var(--me) 55%, #e6a700); } .mo-m.m-done { color: var(--done); }
 /* #522: a group of the focus's objects by kind: its state, its kind, its number; the focus's line to it */
 .mk { cursor: pointer; border: 1px solid color-mix(in srgb, var(--busy) 45%, var(--line)); border-radius: 8px; background: color-mix(in srgb, var(--busy) 8%, var(--card)); }
 .mk.folded { border-style: dashed; background: var(--card); }

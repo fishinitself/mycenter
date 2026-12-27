@@ -1609,6 +1609,14 @@ CARD-32. The legend in the map's corner names the kinds of line. As in Grafana: 
          (and the objects left with no line to the focus are hidden; a leaf never is: only folding hides one, CARD-31), a click on the only kind shown shows
          all again; with ⌘ or Ctrl a click adds the kind to those shown or takes it away. The choice is remembered in
          the browser.
+CARD-43. **What a task waits on** (epic #545). Each part of a task in focus means one of four things for it, one word
+         each in every view and language: **Blocks** (a failed build; a pull request whose checks failed), **Waiting for
+         you** (a pull request that waits for my review or my merge, a message on the Radar that names the task, a
+         session of the task that waits for me: its question), **In progress** (a running build, a branch without a pull
+         request, a pull request in review or with its checks running), **Done** (merged, closed, passed). The board has
+         no due dates and no links between tasks, so nothing is guessed from them. The task in focus says it in one
+         line under its title, only the meanings it has: "Blocks 2 · Waiting for you 1 · In progress 2 · Done 2"
+         (#552); "Waiting for you" is the same words as the sessions' state (M-0a).
 
 ### The screen stays still
 
