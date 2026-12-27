@@ -176,9 +176,60 @@ class Activity(unittest.TestCase):
                 actions.update_state(lambda st: st.update(tasks={"ABC-1": ["a"]}))
             with patch.object(actions.time, "time", return_value=10):
                 actions.update_state(lambda st: st.update(tasks={}))
-            watch.sync_activity()
-            watch.sync_activity()
+            watch.sync_activity(now=30)  # ACT-13: the test's clock, the records are inside the kept term
+            watch.sync_activity(now=30)
             self.assertNotIn("activity_links", actions.load_state())
         self.assertEqual(self.spans(task="ABC-1"), [("work", 5, 10)])
         self.assertEqual(self.store.events()[0]["tasks"], [])
         self.assertEqual(self.store.events(sid="b"), [])
+
+    def test_retention(self):
+        """ACT-13: older events go and a re-read never brings them back; the last link before the cut stays."""
+        D = 86400
+        self.write(self.b, (1 * D, cx("task_started")), (1 * D + 60, cx("task_complete")),
+                   (5 * D, cx("task_started")), (5 * D + 60, cx("task_complete")))
+        self.store.record_links([("b", 10, ["OLD-1"]), ("b", 20, ["ABC-1"])])
+        self.store.retain(3, 6 * D)
+        self.sync()
+        self.assertEqual(self.spans(), [("work", 5 * D, 5 * D + 60)])
+        self.assertEqual(self.spans(task="ABC-1"), [("work", 5 * D, 5 * D + 60)])  # the link from before the cut
+        self.assertEqual([r["at"] for r in self.store.db.execute("SELECT at FROM links")], [20])
+        self.write(self.b, (5 * D + 120, cx("task_started")), (5 * D + 180, cx("task_complete")))
+        self.store.db.execute("UPDATE logs SET size=-1,pos=0")  # the whole log is read again from its start
+        self.store.retain(3, 6 * D)
+        self.sync()
+        self.assertEqual([s[1] for s in self.spans()], [5 * D, 5 * D + 120])
+        # time passes: what was kept ages out too; a log that is gone and empty leaves no record
+        self.store.retain(3, 9 * D)
+        self.b.unlink()
+        self.store.retain(3, 9 * D)
+        self.assertEqual(self.spans(), [])
+        self.assertEqual(self.store.db.execute("SELECT count(*) FROM logs WHERE agent='codex'").fetchone()[0], 0)
+
+    def test_retention_longer_term_rereads(self):
+        D = 86400
+        self.write(self.b, (1 * D, cx("task_started")), (1 * D + 60, cx("task_complete")))
+        self.store.retain(3, 6 * D)
+        self.sync()
+        self.assertEqual(self.spans(), [])
+        self.store.retain(30, 6 * D)
+        self.sync()
+        self.assertEqual(self.spans(), [("work", D, D + 60)])
+
+    def test_no_journal(self):
+        """ACT-13: activity_days 0 erases the journal and drops link changes."""
+        self.write(self.a, (1, user()), (20, assistant()))
+        data = self.root / "data"  # not the test's open store: Windows cannot delete an open file
+        data.mkdir()
+        db = data / "activity.db"
+        with patch.object(actions, "STATE_PATH", str(self.root / "state.json")), \
+                patch.object(watch.config, "DATA", str(data)), patch.object(watch.config, "CLAUDE_HOME", str(self.root)), \
+                patch.object(watch.agents.claude, "on", return_value=True), patch.object(watch.agents.codex, "on", return_value=False):
+            actions.update_state(lambda st: st.update(tasks={"ABC-1": ["a"]}))
+            with patch.object(watch.config, "get", return_value={"activity_days": 0}):
+                watch.sync_activity(now=30)
+            self.assertFalse(db.exists())
+            self.assertNotIn("activity_links", actions.load_state())
+            with patch.object(watch.config, "get", return_value={"activity_days": "x"}):  # a bad value keeps the default
+                watch.sync_activity(now=30)
+            self.assertTrue(db.exists())
