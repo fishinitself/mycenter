@@ -257,6 +257,42 @@ function mapParts(sessions, o, prs) {
     add("p:" + p.url, "pr", {kind: "pr", ref: p.url, role: "mention", title: p.title, children: []}, p.card_of || null);
   return [...out.values()];
 }
+// CARD-43 (#552): what a part means for the task in focus: "block" (a failed build; a pull request whose checks
+// failed), "me" (waiting for you: a pull request that waits for my review or my merge, a message that names the task,
+// a session of the task that waits for me), "work" (in progress: a running build, a branch without a pull request, a
+// pull request in review or with its checks running) or "done" (merged, closed, passed). live: the board's own record
+// of a pull request ({role, category, red: its failed checks}), when it has one
+const MAP_MEAN = ["block", "me", "work", "done"];
+function mapMeaning(p, live) {
+  if (p.kind === "ask" || p.kind === "msg") return "me";
+  if (p.kind === "build") { const g = p.node.tc || {}; return g.state !== "finished" ? "work" : g.status === "SUCCESS" ? "done" : "block"; }
+  if (p.kind === "pr") {
+    if (mapPartDone(p)) return "done";
+    if (live && live.red) return "block";
+    if (live && (live.role === "reviewer" || live.category === "me" || live.category === "ready")) return "me";
+  }
+  return "work";
+}
+// CARD-43 (#552): how many parts mean each, in MAP_MEAN's order: the task's one line, from the same meanings as its groups
+function mapMeanCount(ps, live) {
+  const n = Object.fromEntries(MAP_MEAN.map(x => [x, 0]));
+  for (const p of ps) n[mapMeaning(p, live(p))]++;
+  return n;
+}
+// CARD-43 (#552): a task's sessions that wait for me, as parts: their question is what the task waits on
+function mapAsks(sessions, o) {
+  const sids = new Set(o.links.filter(l => !l.closed).map(l => l.sid));
+  return sessions.filter(s => sids.has(s.entry.id) && s.lane === "me").map(s => ({k: "a:" + s.entry.id, kind: "ask", sid: s.entry.id, s}));
+}
+// CARD-43 (#552): the board's record of a part's pull request, for its meaning
+function mapLive(p) {
+  const pr = p.kind === "pr" && typeof PR_BY_URL !== "undefined" ? PR_BY_URL.get(p.node.ref) : null;
+  return pr ? {role: pr.role, category: pr.category, red: typeof prRed === "function" ? prRed(pr).length : 0} : null;
+}
+// CARD-43 (#552): "Blocks 2 · Waiting for you 1 · In progress 2 · Done 2": the meanings that have parts
+const mapSum = n => n && MAP_MEAN.some(x => n[x]) ? el("div", {class: "mo-sum"}, ...MAP_MEAN.filter(x => n[x]).flatMap((x, i) =>
+  [i ? el("span", {class: "mo-sep", text: " · "}) : null, el("span", {class: "mo-m m-" + x}, t("mapMean_" + x) + " ", el("b", {text: String(n[x])}))])) : null;
+
 // CARD-28 (#516): the Radar's messages that name a task (a mail, a Teams chat, a meeting: their keys), at most six
 function mapMsgs(key, feeds) {
   const out = [];
@@ -744,6 +780,10 @@ function mapView(sessions) {
     const o = every.objs.find(x => "o:" + x.ref === center);
     if (o) parts.push(...mapParts(sessions, o, typeof PRS !== "undefined" && PRS ? [...PRS.mine, ...PRS.reviews] : []), ...(o.kind === "task" && typeof feedsOn === "function" ? mapMsgs(o.ref, feedsOn()) : []));
   }
+  // CARD-43 (#552): a task in focus counts its parts by what they mean for it, and its sessions that wait for me
+  const cobj = center && center.startsWith("o:") ? every.objs.find(x => "o:" + x.ref === center) : null;
+  const sum = cobj && cobj.kind === "task" ? mapMeanCount([...parts, ...mapAsks(sessions, cobj)], mapLive) : null;
+  MAPV.sum = sum;
   const isS = center && center.startsWith("s:");
   const members = isS ? mapInner(m, center, sessions.map(x => "s:" + x.entry.id)).map(it => m.objs.find(o => "o:" + o.ref === it.k)).filter(Boolean)
     .map(o => ({k: "o:" + o.ref, kind: o.kind, done: mapDone(o), obj: o}))
@@ -767,8 +807,12 @@ function mapView(sessions) {
       : "P " + (n.label || prLabel(o.ref)) + (!live && n.state ? " · " + n.state.toLowerCase() : "");
     const home = (o.links.find(l => l.role === "own" && !l.closed) || o.links[0]).sid;
     const ns = "o:" + o.ref === center ? o.links.length : 0;  // CARD-28 (#516): an object in focus says how many sessions it has
-    MAP_SIZE.set("o:" + o.ref, mapTrueBox(JSON.stringify([LANG, chip, n.title, n.repo, n.missing, ns, 400]),
-      () => el("div", {class: "mn mo"}, el("div", {class: "mo-t"}, mapObjChip(n, home), mapNs(ns), mapObjTitle(n))), 400));
+    const sm = "o:" + o.ref === center ? sum : null;
+    let bx = mapTrueBox(JSON.stringify([LANG, chip, n.title, n.repo, n.missing, ns, 400]),
+      () => el("div", {class: "mn mo"}, el("div", {class: "mo-t"}, mapObjChip(n, home), mapNs(ns), mapObjTitle(n))), 400);
+    // CARD-43 (#552): the task's line of meanings goes under its title: the box as wide as either, one line taller
+    if (sm) bx = {w: Math.max(bx.w, mapFitW(JSON.stringify(["sum", LANG, sm]), () => [el("div", {class: "mn mo has-sum"}, mapSum(sm))]) + 12), h: bx.h + 18};
+    MAP_SIZE.set("o:" + o.ref, bx);
   }
   // CARD-28 (#516): an object in focus: its parts and the messages that name it, each as wide as its text
   for (const p of parts) MAP_SIZE.set(p.k, mapTrueBox(JSON.stringify([LANG, p.k, mapPartSig(p), 400]),
@@ -907,11 +951,12 @@ function mapView(sessions) {
     const n = o.node, home = (o.links.find(l => l.role === "own" && !l.closed) || o.links[0]).sid;
     const ok = "o:" + o.ref, fm = [[t("mapFocusOn"), () => mapSetFocus(ok)]], dim = mapDone(o);
     if (!pos[ok]) continue;  // in a folded group, or among the finished ones not shown (#522)
-    want.set(ok, {sig: JSON.stringify([LANG, n, home, ok === center, dim]), make: () =>
-      el("div", {class: "mn mo" + (dim ? " done" : "") + (ok === center ? " center" : ""),
+    const sm = ok === center ? sum : null;
+    want.set(ok, {sig: JSON.stringify([LANG, n, home, ok === center, dim, sm]), make: () =>
+      el("div", {class: "mn mo" + (dim ? " done" : "") + (ok === center ? " center" : "") + (sm ? " has-sum" : ""),
         // CARD-22 (#515): a click on an object (not on its chip, which has its own menu) puts it in focus
         onclick: ev => { if (ev.target.closest("a, button, [role=button], .chip")) return; ev.stopPropagation(); mapSetFocus(ok); }},
-        el("div", {class: "mo-t"}, mapObjChip(n, home, fm), mapNs(ok === center ? o.links.length : 0), mapObjTitle(n)), mapFocusBtn(ok))});
+        el("div", {class: "mo-t"}, mapObjChip(n, home, fm), mapNs(ok === center ? o.links.length : 0), mapObjTitle(n)), mapSum(sm), mapFocusBtn(ok))});
   }
   // CARD-28 (#516): the parts: a pull request or a branch goes into focus on a click; a build and a message open
   for (const p of parts) if (pos[p.k]) want.set(p.k, {sig: JSON.stringify([LANG, mapPartSig(p), mapPartDone(p)]), make: () =>

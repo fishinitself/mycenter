@@ -66,27 +66,33 @@ try {
     const n = (kind, ref, more) => ({kind, ref, role: "own", key: ref, children: [], ...more});
     const now = Date.now() / 1000, s = (id, lane, title, roots) => ({entry: {id, title, color: "blue"}, tty: "t" + id, lane, label: {text: "x", since: now - 96000},
       waitSince: now - 96000, tree: {roots, groups: {owned: [], mention: [], hidden: []}}});
-    const ss = [s("a", "me", "payments-gateway-client#3 ci: pin the shared workflows", [n("pr", "https://git/r/pull/3"), n("task", "FIT-1"), n("task", "FIT-2", {done: true})]),
+    const ss = [s("a", "me", "payments-gateway-client#3 ci: pin the shared workflows", [n("pr", "https://git/r/pull/3"), n("task", "FIT-1", {children: [{kind: "branch", ref: "fit-1", repo: "r", children: [
+        {kind: "chain", ref: "c1", tc: {state: "finished", status: "FAILURE", title: "integration-tests"}}, {kind: "chain", ref: "c2", tc: {state: "running", title: "lint"}}]}]}), n("task", "FIT-2", {done: true})]),
       s("b", "me", "Переключись на ветку PR #12 и проверь сборку", [n("task", "FIT-1")]), s("c", "busy", "Upgrade the HTTP client", []), s("d", "done", "Ηλεκτρονικό ταχυδρομείο", []),
       s("e", "done", "Flaky checkout test", []), s("f", "done", "Review: mobile-app#221", [])];
     const bad = [], box = document.createElement("div"); document.body.append(box);
     const draw = () => { const r = mapView(ss); if (r.parentNode !== box) box.append(r); mapApply(); mapDraw(MAP.pos); };
     const inside = (c, p) => c.left >= p.left - 1 && c.right <= p.right + 1 && c.top >= p.top - 1 && c.bottom <= p.bottom + 1;
     refresh = () => Promise.resolve(); MAPF.follow = false; MAP_FOLD = new Set();
-    for (const th of THEMES) for (const language of ["en", "ru", "id", "el"]) for (const width of [1300, 700]) {
-      const at = th + "/" + language + "/" + width + ": ";
+    // CARD-43 (#552): a task in focus too: its line of what its parts mean
+    for (const th of THEMES) for (const language of ["en", "ru", "id", "el"]) for (const width of [1300, 700]) for (const fk of ["s:a", "o:FIT-1"]) {
+      const at = th + "/" + language + "/" + width + "/" + fk + ": ";
       applyTheme(th); LANG = language; MAP_GST = {pr: "fold"};
-      box.style.width = width + "px"; MAPV.root = null; MAPV.nodes.clear(); MAPV.shown = {}; MAP.pos = null; box.replaceChildren(); MAPF.key = "s:a"; draw(); draw();
+      box.style.width = width + "px"; MAPV.root = null; MAPV.nodes.clear(); MAPV.shown = {}; MAP.pos = null; box.replaceChildren(); MAPF.key = fk; draw(); draw();
+      if (fk !== "s:a") {
+        const sum = box.querySelector('.map-stage > .mn[data-k="o:FIT-1"] .mo-sum'), want = [["block", 1], ["me", 2], ["work", 2]].map(([x, c]) => t("mapMean_" + x) + " " + c).join(" · ");
+        if (!sum || sum.textContent !== want) bad.push(at + "the task's line: " + (sum && sum.textContent));
+      }
       const nodes = [...box.querySelectorAll(".map-stage > .mn")], rs = nodes.map(x => x.getBoundingClientRect());
       nodes.forEach((x, i) => { for (const c of x.querySelectorAll("*")) { if (c.closest("svg") && c.tagName !== "svg") continue;
         const r = c.getBoundingClientRect(); if (r.width && !inside(r, rs[i])) { bad.push(at + x.dataset.k + " " + c.textContent.slice(0, 30)); break; } } });
       for (let i = 0; i < rs.length; i++) for (let j = i + 1; j < rs.length; j++) { const p = rs[i], q = rs[j];
         if (p.left < q.right - 1 && q.left < p.right - 1 && p.top < q.bottom - 1 && q.top < p.bottom - 1) bad.push(at + nodes[i].dataset.k + " over " + nodes[j].dataset.k); }
-      // #529 (PANE-16): every icon is drawn and big enough to read, in every theme; no glyph stands in for one
+      // #529 (PANE-16): every icon is drawn and big enough to read, in every theme; no glyph stands in for one (its size at 100%: the map may be zoomed)
       if (width === 1300 && language === "en") {
         const chips = el("div", {}, taskChip({ref: "FIT-1", owner: {name: "x"}}), prChip({ref: "https://git/r/pull/3"}), branchChip({ref: "main"}), gi("handover"), gi("dots"));
         box.append(chips);
-        for (const ic of box.querySelectorAll("svg.ic")) { const r = ic.getBoundingClientRect(); if (ic.closest(".map-ov, .map-stage, div") && r.width && (r.width < 10 || r.height < 10)) { bad.push(at + "icon too small " + r.width.toFixed(1) + " in " + (ic.parentNode.className || ic.parentNode.tagName)); break; } }
+        for (const ic of box.querySelectorAll("svg.ic")) { const z = ic.closest(".map-stage") ? mapCurView().k : 1, b0 = ic.getBoundingClientRect(), r = {width: b0.width / z, height: b0.height / z}; if (ic.closest(".map-ov, .map-stage, div") && r.width && (r.width < 10 || r.height < 10)) { bad.push(at + "icon too small " + r.width.toFixed(1) + " in " + (ic.parentNode.className || ic.parentNode.tagName)); break; } }
         if (/[▸▾◆⇄⎇⟳✓✗↗✕⋯✉◎◐ⓘ⏱]/.test(box.textContent)) bad.push(at + "a glyph as text: " + box.textContent.match(/.{0,20}[▸▾◆⇄⎇⟳✓✗↗✕⋯✉◎◐ⓘ⏱]/)[0]);
         chips.remove();
       }
@@ -94,17 +100,17 @@ try {
       if (box.querySelector(".map-stage > .mr") || "r:" in MAP.pos) bad.push(at + "a root");
       for (const nm of box.querySelectorAll(".map-stage > .ms .mn-name")) if (nm.scrollWidth > nm.clientWidth + 1) bad.push(at + "name cut: " + nm.textContent.slice(0, 30));
       for (const mk of box.querySelectorAll(".map-stage > .ms .mn-sh, .map-stage > .ms .mn-bd")) if (!mk.querySelector("svg.ic") || !/^[0-9]*$/.test(mk.textContent.trim())) bad.push(at + "a mark in words: " + mk.textContent);
-      if (width === 1300 && !box.querySelector('.map-stage > .ms[data-k="s:b"] .mn-sh')) bad.push(at + "no shared mark on a lit leaf");
+      if (width === 1300 && fk === "s:a" && !box.querySelector('.map-stage > .ms[data-k="s:b"] .mn-sh')) bad.push(at + "no shared mark on a lit leaf");
       // the leaves stand right of the widest branch, room for the lines between
       const right = Math.max(...Object.keys(MAP.pos).filter(k => k.startsWith("g:")).map(k => MAP.pos[k].x + mapBox(k).w));
       for (const k of Object.keys(MAP.pos)) if (k.startsWith("s:") && MAP.pos[k].x < right + 20) bad.push(at + k + " too near the branches");
       // wide: a branch's three leaves on an arc around it, and its lines leave it from three points, not one
-      if (width === 1300) {
+      if (width === 1300 && fk === "s:a") {
         const X = k => MAP.pos[k].x, ys = MAPV.tree.filter(p => p.a === "g:done").map(p => +p.el.getAttribute("d").slice(1).split(/[ ,C]/)[1]);
         if (!(X("s:e") > X("s:d") && X("s:e") > X("s:f"))) bad.push(at + "leaves not on an arc " + [X("s:d"), X("s:e"), X("s:f")]);
         if (new Set(ys.map(Math.round)).size !== 3) bad.push(at + "the branch's lines from one point " + ys);
       }
-      if (width === 700) for (const p of MAPV.paths) if (p.a === "s:a" && p.b.startsWith("k:")) {
+      if (width === 700 && fk === "s:a") for (const p of MAPV.paths) if (p.a === "s:a" && p.b.startsWith("k:")) {
         const [x, y] = p.el.getAttribute("d").slice(1).split(/[ ,L]/).map(Number), A = MAP.pos["s:a"], B = MAP.pos[p.b];
         if (!(Math.abs(y - (A.y + mapBox("s:a").h)) < 2 && x < B.x)) bad.push(at + p.b + " line " + p.el.getAttribute("d").slice(0, 30));
       }

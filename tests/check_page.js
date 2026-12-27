@@ -476,6 +476,30 @@ const fail = msg => { console.error(msg); process.exit(1); };
   if (bad.length) fail("M-0a (#542): one word for one state: " + bad.join("; "));
   if (/t\("cntDone"/.test(fs.readFileSync(path.join(STATIC, "js", "board.js"), "utf8"))) fail("M-0a (#542): the header counts sessions as done");
 }
+// CARD-43 (#552): what each part means for the task in focus; the task's one line counts the same meanings
+{
+  const mapJs = fs.readFileSync(path.join(STATIC, "js", "map.js"), "utf8");
+  const fn = name => { const i = mapJs.indexOf("function " + name + "("); let d = 0, j = mapJs.indexOf("{", i);
+    for (; j < mapJs.length; j++) { if (mapJs[j] === "{") d++; else if (mapJs[j] === "}" && --d === 0) break; } return mapJs.slice(i, j + 1); };
+  const {mapMeaning, mapMeanCount, mapAsks} = new Function((mapJs.match(/const MAP_MEAN = [^\n]*/) || [""])[0] + ";" + ["mapDone", "mapPartDone", "mapMeaning", "mapMeanCount", "mapAsks"].map(fn).join("\n")
+    + "; return {mapMeaning, mapMeanCount, mapAsks};")();
+  const b = (state, status) => ({kind: "build", node: {tc: {state, status}}}), pr = (ref, state) => ({kind: "pr", node: {ref, state}});
+  const cases = [[b("running"), null, "work"], [b("finished", "FAILURE"), null, "block"], [b("finished", "SUCCESS"), null, "done"],
+    [{kind: "branch", node: {}}, null, "work"], [pr("u1", "MERGED"), {red: 1}, "done"], [pr("u2"), {red: 2, role: "author", category: "checks"}, "block"],
+    [pr("u3"), {role: "reviewer", category: "review"}, "me"], [pr("u4"), {role: "author", category: "ready"}, "me"], [pr("u5"), {role: "author", category: "review"}, "work"],
+    [pr("u6"), null, "work"], [{kind: "msg"}, null, "me"], [{kind: "ask"}, null, "me"]];
+  const got = cases.map(([p, live]) => mapMeaning(p, live)), want = cases.map(c => c[2]);
+  if (JSON.stringify(got) !== JSON.stringify(want)) fail("CARD-43 (#552): meanings " + JSON.stringify(got));
+  const live = p => (cases.find(c => c[0] === p) || [])[1];
+  const n = mapMeanCount(cases.map(c => c[0]), live);
+  if (JSON.stringify(n) !== JSON.stringify({block: 2, me: 4, work: 4, done: 2})) fail("CARD-43 (#552): the task's line " + JSON.stringify(n));
+  const o = {links: [{sid: "a"}, {sid: "b"}, {sid: "c", closed: true}]};
+  const asks = mapAsks([{entry: {id: "a"}, lane: "me"}, {entry: {id: "b"}, lane: "busy"}, {entry: {id: "c"}, lane: "me"}, {entry: {id: "d"}, lane: "me"}], o);
+  if (asks.map(x => x.k).join() !== "a:a") fail("CARD-43 (#552): the task's sessions that wait for me " + asks.map(x => x.k));
+  for (const l of ["ru", "en", "id", "el"]) { const i = s.indexOf("  " + l + ": {"), g = s.slice(i, s.indexOf("\n  }", i));
+    const v = k => (g.match(new RegExp("\\b" + k + ': "([^"]*)"')) || [])[1];
+    if (!v("mapMean_block") || !v("mapMean_work") || !v("mapMean_done") || v("mapMean_me") !== v("mapGrp_me")) fail("CARD-43, M-0a (#552): " + l + ": the meanings' words, 'waiting for you' as the sessions' state"); }
+}
 // M-0, S-22 (#539): one session, one model of who it is: every view takes its name and task from sesName and sesKey
 {
   const pins = {}, ls = {getItem: k => pins[k] ?? null};
@@ -521,7 +545,7 @@ const fail = msg => { console.error(msg); process.exit(1); };
   const over = ks.flatMap((x, i) => ks.slice(i + 1).filter(y => p[x].x < p[y].x + box(y).w && p[y].x < p[x].x + box(x).w && p[x].y < p[y].y + box(y).h && p[y].y < p[x].y + box(x).h).map(y => x + "/" + y));
   if (over.length || ks.some(k => p[k].y < 0)) fail("mapTree (CARD-28): wide or tall boxes overlap, or go above the tree " + over);
   if (!mapJs.includes("mapTree(leaves, m, center, null, fold.more, MAPV.narrow)") || !mapJs.includes('n.el.style.width = mapBox(k).w + "px"') || !mapJs.includes("MAP_SIZE.set(")) fail("CARD-28: the map does not use the sizes");
-  if (!/MAP_SIZE\.set\("o:" \+ o\.ref, mapTrueBox\(/.test(mapJs)) fail("CARD-28: a node is not as wide as its text really is");
+  if (!/let bx = mapTrueBox\(/.test(mapJs) || !mapJs.includes('MAP_SIZE.set("o:" + o.ref, bx)')) fail("CARD-28: a node is not as wide as its text really is");
   if (!/\.mo-t \{[^}]*text-wrap: balance/.test(fs.readFileSync(path.join(STATIC, "css", "board.css"), "utf8"))) fail("CARD-28: two lines are not balanced");
 }
 // CARD-14, RAD-11g: a click goes to the session (a card's, a radar row's), the menu is a right click or ⋯; no double
