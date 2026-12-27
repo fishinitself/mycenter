@@ -2,9 +2,12 @@
 Pure: intervals and prompt times in, numbers out."""
 import statistics
 
+import math
+
 BUCKET = 600          # SUM-2: the strip's step, 10 minutes
-VISIT_GAP = 1200      # SUM-1: my prompts closer than 20 minutes are one visit
-VISIT_LEAD = 300      # SUM-1: a visit starts 5 minutes before its first prompt (reading what the agent wrote)
+LEAD = 120            # SUM-1 (#567): writing a prompt: 2 minutes before it
+CREDIT = 600          # SUM-1 (#567): the most a gap after a prompt adds to my time (reading, thinking): 10 minutes
+TAU = 480             # SUM-1 (#567): how fast that credit saturates: 8 minutes
 RESP_MAX = 4 * 3600   # SUM-1: a wait longer than this is not a response time (I was away)
 AGENT = ("work", "tool")
 
@@ -13,15 +16,39 @@ def _clip(a, b, x, y):
     return max(0.0, min(b, y) - max(a, x))
 
 
-def visits(prompts):
-    """SUM-1: my time with the agents, estimated from my prompts: [(start, end)], prompts closer than VISIT_GAP join."""
+def credit(gap):
+    """SUM-1 (#567): how much of a gap after my prompt is mine: all of a short one, then less and less, never over
+    CREDIT; smooth, so a minute more between prompts never changes my time by more than a minute."""
+    return min(gap, CREDIT * (1 - math.exp(-gap / TAU)))
+
+
+def presence(prompts):
+    """SUM-1 (#567): my time with the agents, estimated from my prompts to any of them: LEAD before each prompt and the
+    credit of the gap after it (the last one: the full CREDIT), overlaps merged: [(start, end)]."""
+    ps = sorted(prompts)
+    spans = sorted((p - LEAD, p + credit(ps[i + 1] - p if i + 1 < len(ps) else math.inf)) for i, p in enumerate(ps))
     out = []
-    for p in sorted(prompts):
-        if out and p - out[-1][1] < VISIT_GAP:
-            out[-1][1] = p
+    for x, y in spans:
+        if out and x <= out[-1][1]:
+            out[-1][1] = max(out[-1][1], y)
         else:
-            out.append([p - VISIT_LEAD, p])
-    return [(a, b) for a, b in out]
+            out.append([x, y])
+    return [(x, y) for x, y in out]
+
+
+def _inside(x, y, spans):
+    """How much of [x, y) lies inside the sorted, disjoint spans."""
+    return sum(_clip(x, y, s, e) for s, e in spans if s < y and e > x)
+
+
+def _union(spans):
+    out = []
+    for x, y in sorted(spans):
+        if out and x <= out[-1][1]:
+            out[-1][1] = max(out[-1][1], y)
+        else:
+            out.append([x, y])
+    return sum(y - x for x, y in out)
 
 
 def _spread(buckets, a, start, end, col, weight=1.0):
@@ -37,36 +64,43 @@ def _spread(buckets, a, start, end, col, weight=1.0):
 
 
 def day(intervals, prompts, a, b):
-    """SUM-1, SUM-2: one day [a, b). None when I wrote to no agent that day. The workday runs from my first prompt to
-    my last: a wait outside it is not mine to answer."""
+    """SUM-1, SUM-2: one day [a, b); None with neither agent work nor a prompt of mine. My workday runs from my first
+    prompt to my last; a wait outside it is not mine to answer, and a day with no prompt has none (#567)."""
     ps = sorted(p for p in prompts if a <= p < b)
-    if not ps:
-        return None
-    w0, w1 = ps[0], ps[-1]
-    vs = visits(ps)
+    me = [(max(a, x), min(b, y)) for x, y in presence(prompts) if y > a and x < b]
+    w0, w1 = (ps[0], ps[-1]) if ps else (None, None)
     n = int(round((b - a) / BUCKET))
     buckets = [[0.0, 0.0, 0.0] for _ in range(n)]
-    agent = wait = 0.0
-    resp = []
+    agent = alone = in_day = wait = 0.0
+    waits, resp, spans = [], [], []
     for i in intervals:
         if i["kind"] in AGENT:
-            sec = _clip(a, b, i["start"], i["end"])
-            if sec:
-                agent += sec
-                _spread(buckets, a, max(a, i["start"]), min(b, i["end"]), 0)
-        elif i["kind"] == "human":
+            x, y = max(a, i["start"]), min(b, i["end"])
+            if y > x:
+                agent += y - x
+                spans.append((x, y))
+                alone += y - x - _inside(x, y, me)
+                if ps:
+                    in_day += _clip(w0, w1, x, y)
+                _spread(buckets, a, x, y, 0)
+        elif i["kind"] == "human" and ps:
             s, e = max(a, w0, i["start"]), min(b, w1, i["end"])
             if e > s:
                 wait += e - s
+                waits.append((s, e))
                 _spread(buckets, a, s, e, 1)
             if w0 <= i["end"] <= w1 and i["end"] - i["start"] < RESP_MAX:
                 resp.append(i["end"] - i["start"])
-    for s, e in vs:
-        _spread(buckets, a, max(a, s), min(b, e), 2)
-    you = sum(min(b, e) - max(a, s) for s, e in vs)
-    return {"start": a, "end": b, "agent": round(agent), "you": round(you), "wait": round(wait),
+    if not agent and not ps:
+        return None
+    for s, e in me:
+        _spread(buckets, a, s, e, 2)
+    # SUM-1 (#567): parallel is agent time over the time when at least one agent worked, never below 1
+    busy = round(_union(spans))
+    return {"start": a, "end": b, "agent": round(agent), "you": round(sum(e - s for s, e in me)), "wait": round(wait),
+            "alone": round(alone), "in_day": round(in_day), "waited": round(_union(waits)), "busy": busy,
             "resp": round(statistics.median(resp)) if resp else None,
-            "parallel": round(agent / (w1 - w0 + VISIT_LEAD), 2), "peak": round(max(x[0] for x in buckets), 1),
+            "parallel": round(agent / busy, 2) if busy else 0, "peak": round(max(x[0] for x in buckets), 1),
             "w0": w0, "w1": w1, "buckets": [[round(x, 2) for x in r] for r in buckets]}
 
 

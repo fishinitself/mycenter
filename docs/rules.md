@@ -2019,18 +2019,23 @@ The Summary answers two questions about a day or a week, from the Activity Log: 
 well, and which tasks I worked on. Nothing else is on it (#561).
 
 SUM-1. **Numbers.** *Agent time*: the work and tool spans of every session (ACT-2), each counted once. *My time*: an
-estimate from my prompts: prompts less than 20 minutes apart are one visit, and a visit starts 5 minutes before its
-first prompt. My *workday* runs from my first prompt of the day to my last. *Waited for me*: the human waits (ACT-2)
-inside my workday; a wait outside it is not mine to answer. *Response*: the median of the human waits that ended in my
-workday, under 4 hours. A day with no prompt of mine is not shown.
+estimate from my prompts to any agent (#567): 2 minutes before each prompt (writing it), and of the gap after it a
+credit `min(gap, 10 min × (1 − e^(−gap / 8 min)))`, the last prompt the full 10 minutes (reading, thinking); overlaps
+count once. It is smooth: a minute more between prompts never changes my time by more than a minute. *On their own*:
+agent time outside my time. My *workday* runs from my first prompt of the day to my last; a day with no prompt has
+none. *Waited for me*: the human waits (ACT-2) inside my workday, in agent-hours; a wait outside it is not mine to
+answer. The *wait share*: those waits over agent time plus waits, both inside my workdays, so days with more or fewer
+agents compare; the wall time when at least one agent waited is its tip. *Response*: the median of the human waits
+that ended in my workday, under 4 hours. A day with agent work or a prompt of mine is shown, a day of agents alone too.
 
-SUM-2. **How I worked.** One sentence says it: agent time, how many times my time it was, how many agents worked in
-parallel on average (agent time over my workdays), and the two hours I was waited for most. Then three numbers:
-*leverage* (agent time over my time), *agents in parallel* (with the peak of a 10-minute step) and *waited for me*
-(with the usual response). Then the day as a strip in 10-minute steps: agents working, agents waiting for me and my
-visits; a week is one strip per day. The strip shows 8:00–23:00, wider when there was work earlier or later. Its
-height is a number of agents, on one scale for the whole page (whole agents, at least 2), labelled on the left: each
-agent up to 4 on a day, two marks on a week's strips; the legend says what the height is.
+SUM-2. **How I worked.** One sentence says it: agent time, how many times my time it was, how much of it was without
+me, how many agents worked in parallel on average, and the two hours I was waited for most. Then four numbers:
+*leverage* (agent time over my time), *agents in parallel* (agent time over the time when at least one agent
+worked, #567, with the peak of a 10-minute step), *on their own* (with its share of agent time) and *waited for me* (with
+the wait share and the usual response). Then the day as a strip in 10-minute steps: agents working, agents waiting
+for me and my time; a week is one strip per day. The strip shows 8:00–23:00, wider when there was work earlier or
+later. Its height is a number of agents, on one scale for the whole page (whole agents, at least 2), labelled on the
+left: each agent up to 4 on a day, two marks on a week's strips; the legend says what the height is.
 
 SUM-3. **Which tasks.** One row per task, by agent time, the most first; work with no task is one row per session.
 A span's task is the task its session was linked to at that time (ACT-3), else the session's task as the board names

@@ -37,10 +37,12 @@ async function openSummary(mode, at) {
 
 // SUM-2: totals over the days I worked: the lever, the parallel agents, the waits for me, the usual response
 function sumTotals(days) {
-  const sum = k => days.reduce((s, d) => s + (d[k] || 0), 0), span = days.reduce((s, d) => s + (d.w1 - d.w0 + 300), 0);
-  const r = days.map(d => d.resp).filter(x => x != null).sort((p, q) => p - q);
-  return {agent: sum("agent"), you: sum("you"), wait: sum("wait"), lever: sum("you") ? sum("agent") / sum("you") : 0,
-    parallel: span ? sum("agent") / span : 0, peak: Math.max(0, ...days.map(d => d.peak)), resp: r.length ? r[r.length >> 1] : null};
+  const sum = k => days.reduce((s, d) => s + (d[k] || 0), 0), r = days.map(d => d.resp).filter(x => x != null).sort((p, q) => p - q);
+  // #567: parallel over the steps when an agent worked; the wait share inside my workdays, work and waits alike
+  return {agent: sum("agent"), you: sum("you"), wait: sum("wait"), alone: sum("alone"), waited: sum("waited"),
+    lever: sum("you") ? sum("agent") / sum("you") : 0, parallel: sum("busy") ? sum("agent") / sum("busy") : 0,
+    share: sum("wait") ? sum("wait") / (sum("in_day") + sum("wait")) : 0,
+    peak: Math.max(0, ...days.map(d => d.peak)), resp: r.length ? r[r.length >> 1] : null};
 }
 // SUM-2: the two hours I was waited for most
 function sumWorst(days) {
@@ -84,8 +86,11 @@ function sumStrip(buckets, [lo, hi], h, big, scale) {
   const marks = scale.levels.map(l => el("span", {class: "sum-y", style: `top:${((base - l * sc) / h * 100).toFixed(2)}%`, text: String(l)}));
   return el("div", {class: "sum-plot"}, svg, ...marks);
 }
-function sumFig(value, unit, dot, label, sub) {
-  return el("div", {class: "sum-fig"}, el("div", {class: "sum-v"}, value, unit ? el("small", {text: unit}) : null),
+// "82 h" as ["82", "h"]: the number big, its unit small
+function sumSplit(sec) { const [v, ...u] = sumDur(sec).split(" "); return [v, u.join(" ")]; }
+function sumPct(x) { return Math.round(x * 100) + "%"; }
+function sumFig(value, unit, dot, label, sub, tip) {
+  return el("div", {class: "sum-fig", title: tip || null}, el("div", {class: "sum-v"}, value, unit ? el("small", {text: unit}) : null),
     el("div", {class: "sum-l"}, el("span", {class: "sum-dot " + dot}), label), el("div", {class: "sum-s", text: sub}));
 }
 function sumOpenTask(r) {
@@ -127,12 +132,13 @@ function sumDraw(b, d) {
   const at = worst && new Date((worst.d.start + worst.j * 600) * 1000), hh = x => String(x.getHours()).padStart(2, "0") + ":" + String(x.getMinutes()).padStart(2, "0");
   const when = worst && (SUM.mode === "week" ? sumFmtDay(worst.d.date, {weekday: "long"}) + ", " : "") + hh(at) + "–" + hh(new Date(at.getTime() + 2 * 3600e3));
   const lede = el("p", {class: "sum-lede"}, t("sumLede", sumDur(S.agent), sumNum(S.lever, 1, true), sumDur(S.you)), " ",
-    t("sumLedePar", sumNum(S.parallel, 1, true)), when ? " " + t("sumLedeWait", when) : "");
+    S.alone >= 60 ? t("sumLedeAlone", sumDur(S.alone)) + " " : "", t("sumLedePar", sumNum(S.parallel, 1, true)), when ? " " + t("sumLedeWait", when) : "");
   const figs = el("div", {class: "sum-figs"},
     sumFig("×" + sumNum(S.lever, 1, true), "", "ag", t("sumLever"), t("sumLeverSub", sumDur(S.agent), sumDur(S.you))),
     sumFig(sumNum(S.parallel, 1, true), t("sumPeak", Math.round(S.peak)), "par", t("sumPar"), t("sumParSub")),
-    sumFig(...(() => { const [v, ...u] = sumDur(S.wait).split(" "); return [v, u.join(" ")]; })(), "wait", t("sumWait"),
-      S.resp != null ? t("sumWaitSub", sumDur(S.resp)) : t("sumWaitSub0")));
+    sumFig(...sumSplit(S.alone), "alone", t("sumAlone"), t("sumAloneSub", sumPct(S.agent ? S.alone / S.agent : 0))),
+    sumFig(...sumSplit(S.wait), "wait", t("sumWait"),
+      S.resp != null ? t("sumWaitSub", sumPct(S.share), sumDur(S.resp)) : t("sumWaitSub0", sumPct(S.share)), t("sumWaitedTip", sumDur(S.waited))));
   const chart = el("div", {class: "sum-chart" + (SUM.mode === "day" ? " big" : "")});
   if (SUM.mode === "week") for (const x of days) chart.append(el("div", {class: "sum-row"},
     el("div", {class: "sum-d"}, el("b", {text: sumFmtDay(x.date, {weekday: "short"})}), " " + x.date.getDate()), sumStrip(x.buckets, hours, 54, false, scale), el("div", {class: "sum-h", text: sumDur(x.agent)})));
