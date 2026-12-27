@@ -57,8 +57,15 @@ function sumHours(days) {
   for (const d of days) d.buckets.forEach((v, j) => { if (v[0] > 0.02 || v[1] > 0.02 || v[2] > 0.02) { lo = Math.min(lo, Math.floor(j / 6)); hi = Math.max(hi, Math.ceil((j + 1) / 6)); } });
   return [lo, hi];
 }
-function sumStrip(buckets, [lo, hi], h, big) {
-  const NS = "http://www.w3.org/2000/svg", W = 1000, b = buckets.slice(lo * 6, hi * 6), n = b.length, max = big ? 4 : 2.5;
+// SUM-2: one vertical scale for every strip on the page: whole agents, at least 2, up to the highest step shown
+// labels: a day's tall strip every agent up to 4 (then about 4 labels); a week's short strips at most 2
+function sumScale(days, [lo, hi], big) {
+  let top = 0; for (const d of days) for (const v of d.buckets.slice(lo * 6, hi * 6)) top = Math.max(top, v[0], v[1]);
+  const max = Math.max(2, Math.ceil(top - 0.05)), step = Math.ceil(max / (big ? 4 : 2));
+  return {max, levels: Array.from({length: Math.floor(max / step)}, (_, i) => (i + 1) * step)};
+}
+function sumStrip(buckets, [lo, hi], h, big, scale) {
+  const NS = "http://www.w3.org/2000/svg", W = 1000, b = buckets.slice(lo * 6, hi * 6), n = b.length, max = scale.max;
   const base = big ? h - 14 : h - 8, sc = (big ? h - 30 : h - 14) / max;
   const pts = k => b.map((v, j) => [(j + .5) * W / n, base - Math.min(v[k], max) * sc]);
   const area = p => "M0," + base + " " + p.map(q => "L" + q[0].toFixed(1) + "," + q[1].toFixed(1)).join(" ") + " L" + W + "," + base + " Z";
@@ -67,13 +74,15 @@ function sumStrip(buckets, [lo, hi], h, big) {
   svg.setAttribute("viewBox", `0 0 ${W} ${h}`); svg.setAttribute("preserveAspectRatio", "none"); svg.setAttribute("aria-hidden", "true");
   const add = (tag, attrs) => { const e = document.createElementNS(NS, tag); for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v); svg.append(e); return e; };
   for (let g = 0; g <= hi - lo; g++) add("line", {x1: g * W / (hi - lo), x2: g * W / (hi - lo), y1: big ? 0 : 4, y2: base, class: "sum-grid" + (g % 2 ? "" : " even")});
-  if (big) for (let l = 1; l <= 3; l++) add("line", {x1: 0, x2: W, y1: base - l * sc, y2: base - l * sc, class: "sum-grid level"});
+  for (const l of scale.levels) add("line", {x1: 0, x2: W, y1: base - l * sc, y2: base - l * sc, class: "sum-grid level"});
   add("line", {x1: 0, x2: W, y1: base, y2: base, class: "sum-base"});
   const pa = pts(0), pw = pts(1);
   add("path", {d: area(pa), class: "sum-work"}); add("path", {d: line(pa), class: "sum-work-l"});
   add("path", {d: area(pw), class: "sum-wait"}); add("path", {d: line(pw), class: "sum-wait-l"});
   b.forEach((v, j) => { if (v[2] > .05) add("rect", {x: (j * W / n).toFixed(1), y: base + (big ? 7 : 4), width: (W / n + .6).toFixed(1), height: big ? 3 : 2, rx: 1, class: "sum-you", opacity: (.35 + .65 * Math.min(1, v[2])).toFixed(2)}); });
-  return svg;
+  // the scale's numbers left of the strip, in HTML (the stretched SVG would distort text)
+  const marks = scale.levels.map(l => el("span", {class: "sum-y", style: `top:${((base - l * sc) / h * 100).toFixed(2)}%`, text: String(l)}));
+  return el("div", {class: "sum-plot"}, svg, ...marks);
 }
 function sumFig(value, unit, dot, label, sub) {
   return el("div", {class: "sum-fig"}, el("div", {class: "sum-v"}, value, unit ? el("small", {text: unit}) : null),
@@ -103,7 +112,7 @@ function sumDraw(b, d) {
   const step = n => () => openSummary(null, sumAdd(b[0], n * (SUM.mode === "day" ? 1 : 7)));
   const seg = m => el("button", {class: SUM.mode === m ? "on" : "", text: t(m === "day" ? "sumDay" : "sumWeek"), "aria-pressed": String(SUM.mode === m),
     onclick: () => openSummary(m, m === "day" ? (last < today ? last : today) : b[0])});
-  const head = el("div", {class: "sum-head"}, el("div", {class: "sum-h1", role: "heading", "aria-level": "1", text: t("sumTitle")}),
+  const head = el("div", {class: "sum-head"}, el("h2", {class: "sum-h1", text: t("sumTitle")}),
     el("div", {class: "sum-when"}, el("div", {class: "sum-seg"}, seg("day"), seg("week")),
       el("div", {class: "sum-nav"}, el("button", {class: "sum-arrow", title: t("sumPrev"), "aria-label": t("sumPrev"), onclick: step(-1)}, gi("left")),
         el("b", {text: sumTitle(b)}),
@@ -114,7 +123,7 @@ function sumDraw(b, d) {
   if (d.error || d.off) return page.replaceChildren(head, el("div", {class: "sum-empty", text: d.off ? t("sumOff") : d.error}));
   const days = (d.days || []).map((x, i) => x && {...x, date: b[i]}).filter(Boolean);
   if (!days.length) return page.replaceChildren(head, el("div", {class: "sum-empty", text: t("sumEmpty")}));
-  const S = sumTotals(days), worst = sumWorst(days), hours = sumHours(days);
+  const S = sumTotals(days), worst = sumWorst(days), hours = sumHours(days), scale = sumScale(days, hours, SUM.mode === "day");
   const at = worst && new Date((worst.d.start + worst.j * 600) * 1000), hh = x => String(x.getHours()).padStart(2, "0") + ":" + String(x.getMinutes()).padStart(2, "0");
   const when = worst && (SUM.mode === "week" ? sumFmtDay(worst.d.date, {weekday: "long"}) + ", " : "") + hh(at) + "–" + hh(new Date(at.getTime() + 2 * 3600e3));
   const lede = el("p", {class: "sum-lede"}, t("sumLede", sumDur(S.agent), sumNum(S.lever, 1, true), sumDur(S.you)), " ",
@@ -126,15 +135,15 @@ function sumDraw(b, d) {
       S.resp != null ? t("sumWaitSub", sumDur(S.resp)) : t("sumWaitSub0")));
   const chart = el("div", {class: "sum-chart" + (SUM.mode === "day" ? " big" : "")});
   if (SUM.mode === "week") for (const x of days) chart.append(el("div", {class: "sum-row"},
-    el("div", {class: "sum-d"}, el("b", {text: sumFmtDay(x.date, {weekday: "short"})}), " " + x.date.getDate()), sumStrip(x.buckets, hours, 54, false), el("div", {class: "sum-h", text: sumDur(x.agent)})));
-  else chart.append(el("div", {class: "sum-row"}, el("div", {class: "sum-d"}), sumStrip(days[0].buckets, hours, 150, true), el("div", {class: "sum-h", text: sumDur(days[0].agent)})));
+    el("div", {class: "sum-d"}, el("b", {text: sumFmtDay(x.date, {weekday: "short"})}), " " + x.date.getDate()), sumStrip(x.buckets, hours, 54, false, scale), el("div", {class: "sum-h", text: sumDur(x.agent)})));
+  else chart.append(el("div", {class: "sum-row"}, el("div", {class: "sum-d"}), sumStrip(days[0].buckets, hours, 150, true, scale), el("div", {class: "sum-h", text: sumDur(days[0].agent)})));
   const ticks = []; for (let x = hours[0]; x <= hours[1]; x += 2) ticks.push(el("span", {style: `left:${(x - hours[0]) / (hours[1] - hours[0]) * 100}%`, text: x + ":00"}));
   chart.append(el("div", {class: "sum-axis"}, el("div"), el("div", {}, ...ticks), el("div")));
-  const legend = el("div", {class: "sum-legend"}, el("span", {}, el("i", {class: "work"}), t("sumLegWork")), el("span", {}, el("i", {class: "wait"}), t("sumLegWait")),
+  const legend = el("div", {class: "sum-legend"}, el("span", {class: "sum-scale", text: t("sumScale")}), el("span", {}, el("i", {class: "work"}), t("sumLegWork")), el("span", {}, el("i", {class: "wait"}), t("sumLegWait")),
     el("span", {}, el("i", {class: "you"}), t("sumLegYou")));
   const rows = d.tasks || [], max = Math.max(1, ...rows.map(r => r.agent + r.wait)), shown = SUM.all ? rows : rows.slice(0, 7);
   const top = rows[0], topName = top && (top.key || sesName(top.ses));
-  const tasks = el("section", {}, el("div", {class: "sum-h2", role: "heading", "aria-level": "2", text: t("sumTasks")}), el("div", {class: "sum-sub", text: top ? t("sumTasksSub", rows.length, topName) : ""}),
+  const tasks = el("section", {}, el("h2", {class: "sum-h2", text: t("sumTasks")}), el("div", {class: "sum-sub", text: top ? t("sumTasksSub", rows.length, topName) : ""}),
     ...shown.map(r => sumTask(r, max)),
     rows.length > shown.length ? el("div", {class: "sum-more"}, el("span", {text: t("sumMore", rows.length - shown.length, sumDur(rows.slice(shown.length).reduce((s, r) => s + r.agent, 0)))}),
       el("button", {class: "mini-btn", text: t("sumAll"), onclick: () => { SUM.all = true; sumDraw(b, d); }})) : null);
