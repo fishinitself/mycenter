@@ -50,8 +50,9 @@ def thread_id(f):
     if not isinstance(meta, dict) or meta.get("parent_thread_id") or meta.get("agent_role"):
         return None
     source = meta.get("source")
-    if str(meta.get("originator") or "").startswith("mycenter") or isinstance(source, dict) and "subagent" in source:
-        return None
+    from ..agents.codex import FOR_AGENT, OWN  # CX-3 (#492): closed threads as the live ones: not the board's own, not
+    if str(meta.get("originator") or "").startswith(OWN + FOR_AGENT) or isinstance(source, dict) and "subagent" in source:
+        return None  # those run for another agent's session (the Codex plugin of Claude Code), not a subagent's
     return meta.get("id")
 
 

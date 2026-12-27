@@ -595,6 +595,8 @@ class ClosedThreads(Base):
         rollout(os.path.join(h, "archived_sessions", "rollout-2026-12-01-t2.jsonl"), [meta("t2"), (NOW - 600, *msg("user", "Old work"))])
         rollout(os.path.join(day, "rollout-2026-12-19-t3.jsonl"), [meta("t3", parent_thread_id="t1"), (NOW - 500, *msg("user", "sub"))])
         rollout(os.path.join(day, "rollout-2026-12-19-t4.jsonl"), [meta("t4", originator="mycenter_helper"), (NOW - 500, *msg("user", "recap"))])
+        # CX-3 (#492): a thread the Codex plugin of Claude Code ran for a Claude session is not one of mine, closed either
+        rollout(os.path.join(day, "rollout-2026-12-19-t5.jsonl"), [meta("t5", originator="Claude Code"), (NOW - 500, *msg("user", "review this"))])
         return h
 
     def test_in_the_archive_and_opened_again(self):
@@ -606,7 +608,7 @@ class ClosedThreads(Base):
             got = {}
             for source in core.CLOSED_SOURCES:
                 got.update(source(core.key_re()))
-            self.assertEqual(sorted(got), ["t1", "t2"])  # not a subagent's, not the board's own (PANE-12's rule)
+            self.assertEqual(sorted(got), ["t1", "t2"])  # not a subagent's, not the board's own (PANE-12's rule), not one run for Claude (#492)
             self.assertEqual({e.agent for e in got.values()}, {"codex"})
             with mock.patch.dict(bbase.INDEX.entries, got), mock.patch.object(agents, "live_sessions", return_value=[]):
                 self.assertIs(bbase.agent_of("t1"), agents.codex)
@@ -1219,7 +1221,8 @@ class ForAgents(unittest.TestCase):
         day = os.path.join(home, "cx", "sessions", "2026", "12", "18")
         os.makedirs(day)
         metas = [{"cwd": repo, "originator": "codex_cli_rs"}, {"cwd": repo, "originator": "Codex Desktop"},
-                 {"cwd": repo, "originator": "mycenter-board"}, {"cwd": repo, "parent_thread_id": "p"}, {"cwd": "/nowhere"}]
+                 {"cwd": repo, "originator": "mycenter-board"}, {"cwd": repo, "parent_thread_id": "p"}, {"cwd": "/nowhere"},
+                 {"cwd": repo, "originator": "Claude Code"}]  # #492: run for a Claude session
         for n, m in enumerate(metas):
             with open(os.path.join(day, f"rollout-2026-12-18T10-00-0{n}-x{n}.jsonl"), "w") as f:
                 f.write(json.dumps({"type": "session_meta", "payload": m}) + "\n" + json.dumps({"type": "event_msg"}) + "\n")
