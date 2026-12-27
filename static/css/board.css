@@ -1948,3 +1948,5 @@ dialog button:disabled, dialog button:disabled:hover { opacity: .5; cursor: defa
   .sum-task { grid-template-columns: 1fr; gap: 8px; } .sum-num { text-align: left; } .sum-when { flex-wrap: wrap; } .sum-head { flex-wrap: wrap; } }
 /* S-12 (#493): Remove the place on a closed session's card, what would be lost beside it */
 .pl-card { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 6px; }
+/* M-0b (#581): idle, its own work going on */
+.board-status.waits { color: var(--muted); font-style: italic; }

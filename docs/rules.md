@@ -33,6 +33,14 @@ M-0a. **One word for one state** (#542). A live session is in one of three state
      **working**, **idle**. A wait for an approval says "waiting for approval"; an offer (💡) says "offers"; snoozed
      says "snoozed". The words are the same in every view of one language (ru: ждёт тебя, работает, свободна);
      "Your turn" is the pane's name, "done" is for objects (a merged pull request, a closed task), never a session.
+M-0b. **Awaiting** (#581). An idle session whose own work goes on says so: **awaiting** (ru: ожидает), with what it
+     waits for in its own words, never the board's guess. It is idle still (M-0a: not my turn, counted with the idle
+     ones), a qualifier like "offers". It awaits while: a background task it started has not ended (the task's
+     description from its transcript; only while Claude Code says its shells run, and not one older than 3 hours, which
+     the card's alert calls forgotten; with no description, the shell's command); or a wake-up it scheduled has not
+     come (its reason); or its answer is marked ⏳ (the mark's words). 👉 comes first (my turn), and 💡 (it offers);
+     with ✅ and a task still running, it awaits. The task's words come before the ⏳ mark's. A session that only
+     wrote "waiting for CI" without a mark or a task is idle: nothing says its work goes on.
 
 ### Links between sessions and objects
 

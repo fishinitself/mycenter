@@ -1192,6 +1192,10 @@ try {
       const offer = liveCard({...session, lane: "done", label: {code: "ready"}, entry: {...session.entry, turn_mark: {mark: "💡", words: "Want **CI** too?", since: ""}}});
       const os = offer.querySelector(".board-status"), idle = detail("").querySelector(".board-status");
       ok.push(os.textContent === t("act_offer"), os.title === "💡 Want CI too?", os.classList.contains("offer"), idle.textContent === t("act_done"));
+      // M-0b (#581): idle with its own work going on says Awaiting, and what, in the task's words
+      const aw = liveCard({...session, lane: "done", label: {code: "waits_on", arg: "Watch CI and merge PR 7"}, focus_detail: "x"}), as = aw.querySelector(".board-status");
+      ok.push(as.textContent === t("act_waits_on"), as.title === "⏳ Watch CI and merge PR 7", as.classList.contains("waits"),
+        aw.querySelector(".board-detail").textContent === "Watch CI and merge PR 7", t("act_waits_on") !== t("act_done"));
       const cfg = CFG, front = FRONT;
       try {
         CFG = {...cfg, key_routes:{ABC:"https://issues.example.org"}};
