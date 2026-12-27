@@ -28,11 +28,13 @@ M-0. **One model, many views** (#539). A session, an object and its links each h
      show and how, never what a thing is: its name, its task, its state and whose turn it is are decided once, in the
      model, and every view shows the same answer. A change the user makes (a name, a link, a "seen") changes the
      model, so every view follows it at once. A test keeps each view from computing these on its own.
-M-0a. **One word for one state** (#542, #597). A live session is in one of five states (#601), and each has one word
+M-0a. **One word for one state** (#542, #597, #602). A live session is in one of five states (#601), and each has one word
      wherever it shows (the Board's status, the map's branches in this order, the header's counts and filter): **waiting
      for you**, **working**, **waiting on a process** (M-0b), **waiting on others** (M-0c), **idle**. A wait for an approval says "waiting for approval";
      an offer (💡) says "offers"; snoozed says "snoozed". The words are the same in every view of one language (ru: ждёт
      тебя, работает, ждёт процесс, ждёт других, свободна); the header counts the waiting ones only when there are some;
+     the map and the Board are two views of the same states: a session has the same word, the same sign (a clock, two
+     people, a bulb for "offers") and the same words in its tip in both, and on its card (#602);
      "Your turn" is the pane's name, "done" is for objects (a merged pull request, a closed task), never a session.
 M-0b. **Waiting on a process** (#581, #597). A session at rest whose own work goes on says so: **waiting on a process**
      (ru: ждёт процесс), with what it waits for in its own words, never the board's guess. It is a state of its own

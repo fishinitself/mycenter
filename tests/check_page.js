@@ -858,4 +858,13 @@ for (const lang of langs) {
     if (!re.test(css)) fail("PANE-19 (#587): " + name);
 }
 
+// M-0a (#602): a session's state becomes words and signs in stateOf only; the views (Board row, map, card) call it
+{
+  const sess = fs.readFileSync(path.join(STATIC, "js", "sessions.js"), "utf8"), map = fs.readFileSync(path.join(STATIC, "js", "map.js"), "utf8");
+  const body = sess.slice(sess.indexOf("function stateOf("), sess.indexOf("\n}\n", sess.indexOf("function stateOf(")));
+  const rest = sess.replace(body, "") + map;
+  for (const w of ['"act_offer"', '"act_waits_on"', '"act_waits_for"', '"act_done"', "offerOf(s)", "labelText(s.label)"])
+    if (rest.includes(w)) fail("#602: " + w + " outside stateOf: one state for every view (M-0a)");
+}
+
 console.log(`ok: ${files.length} scripts; ${langs.join(", ")}, ${all.size} keys each; ${new Set(fields).size} Settings fields in the reference`);

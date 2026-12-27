@@ -898,10 +898,9 @@ function mapView(sessions) {
   const shares = k => lit.has(k) && center && center.startsWith("s:") ? m.objs.filter(o => o.links.some(l => "s:" + l.sid === k)).map(label) : [];
   // CARD-28 (#544): a leaf's marks are a sign and a number each, what they are in their tips, so its name has the room
   const shMark = sh => sh.length ? el("span", {class: "mn-sh", title: t("mapShares", sh.join(", "))}, gi("link"), String(sh.length)) : null;
-  // M-0b (#591, #597): its own work goes on: a clock, what it waits for in the tip
-  const awaits = s => s && ["wait", "others"].includes(s.lane) && s.label && ["waits_on", "waits_for"].includes(s.label.code) ? [s.lane, s.label.arg || ""] : null;
-  const leafMarks = (sh, bd, aw = null) => [aw !== null ? el("span", {class: "mn-bd await", title: t(aw[0] === "others" ? "mapOthersTip" : "mapAwaitTip", aw[1])},
-    gi(aw[0] === "others" ? "people" : "clock")) : null, shMark(sh),
+  // M-0b, M-0c, #602: the state's own sign (stateOf: a clock, two people, a bulb), its words in the tip
+  const awaits = s => { const st = s && stateOf(s); return st && st.icon ? [st.icon, st.tip] : null; };
+  const leafMarks = (sh, bd, aw = null) => [aw ? el("span", {class: "mn-bd await", "data-icon": aw[0], title: aw[1]}, gi(aw[0])) : null, shMark(sh),
     bd.red ? el("span", {class: "mn-bd red", title: t("mapRedTip", bd.red)}, gi("x")) : null,
     bd.asks ? el("span", {class: "mn-bd ask", title: t("mapAsksTip", bd.asks)}, gi("msg"), String(bd.asks)) : null];
   // CARD-28 (#544): a leaf as wide as its whole name and marks (the time at its widest), within MAP_LEAF
@@ -913,7 +912,7 @@ function mapView(sessions) {
   for (const s of leaves) {
     const k = "s:" + s.entry.id, name = mapName(k, sessions, every) || t("noName"), bd = mapBadges(s.entry.id), sh = shares(k), here = k === term;
     const emphasis = k === center || s.lane === "me";  // #595: measured bold, as it is drawn
-    MAP_SIZE.set(k, {w: Math.min(leafLimit, Math.max(MAP_LEAF[0], mapFitW(JSON.stringify(["s", LANG, name, sh.length, bd, here, awaits(s) !== null, emphasis]), () => [
+    MAP_SIZE.set(k, {w: Math.min(leafLimit, Math.max(MAP_LEAF[0], mapFitW(JSON.stringify(["s", LANG, name, sh.length, bd, here, !!awaits(s), emphasis]), () => [
       el("div", {class: emphasis ? "mn ms center" : "mn ms"}, el("span", {class: "mdot"}), here ? el("span", {class: "mn-term", text: ">_"}) : null, el("span", {class: "mn-name", text: name}),
         ...leafMarks(sh, bd, awaits(s)), el("span", {class: "state", text: "9 " + t("h") + " 59 " + t("min")}))]) + 26)), h: 30});
   }
@@ -995,7 +994,7 @@ function mapView(sessions) {
         el("span", {class: "mn-name", text: t("mapFolded", fold.more[lane])}))});
   }
   for (const s of leaves) {
-    const e = s.entry, k = "s:" + e.id, name = mapName(k, sessions, every) || t("noName"), state = labelText(s.label);
+    const e = s.entry, k = "s:" + e.id, name = mapName(k, sessions, every) || t("noName"), state = stateOf(s).tip;  // #602: the Board's state
     const t0 = mapSince(s), bd = mapBadges(e.id), here = k === term;
     want.set(k, {sig: JSON.stringify([LANG, name, state, s.lane, e.color, t0, k === center, lit.has(k), bd, here, awaits(s)]), make: () =>
       el("div", {class: `mn ms lane-${mapLane(s)}` + (k === center ? " center" : "") + (lit.has(k) ? " lit" : ""), role: "button", tabindex: "0",
