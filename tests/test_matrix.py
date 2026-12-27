@@ -12,7 +12,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 # Routes that do not act on a session (the board's settings, its sources, its own state).
 NOT_SESSION = {
-    "/api/version", "/api/usage", "/api/tasks", "/api/mail", "/api/calendar", "/api/prs", "/api/settings", "/api/ops",
+    "/api/version", "/api/usage", "/api/summary", "/api/tasks", "/api/mail", "/api/calendar", "/api/prs", "/api/settings", "/api/ops",
     "/api/config", "/api/feed/*", "/api/places", "/api/projects", "/api/jira", "/api/cc/*", "/api/lists/write",
     "/api/lists/choices", "/api/lists/write/status", "/api/lists/placement", "/api/lists/seen", "/api/tasks/preview",
     "/api/tasks/boards", "/api/tasks/teams", "/api/tasks/projects", "/api/tasks/views", "/api/update/get",

@@ -1,0 +1,91 @@
+"""SUM-1..SUM-5 (#561): the Summary page's numbers for a day or a week, from the Activity Log (ACT-1..ACT-4, ACT-13)."""
+import os
+import re
+from contextlib import closing
+
+from .. import agents
+from ..rules import summary
+from ..sessions import actions, activity, fit
+from ..settings import config
+from . import base, recaps
+
+LEAD = re.compile(r"^\s*([A-Z][A-Z0-9]*-\d+)\b")
+
+
+def bounds_of(raw):
+    """The page sends the local midnights of the range: 2..8 increasing epochs, each day 22..26 h (a DST day is 23 or
+    25 h). None when they are not."""
+    try:
+        b = [float(x) for x in str(raw or "").split(",")]
+    except ValueError:
+        return None
+    if not 2 <= len(b) <= 8 or any(not 22 * 3600 <= y - x <= 26 * 3600 for x, y in zip(b, b[1:])):
+        return None
+    return b
+
+
+def ses_key(e, linked, name=None):
+    """M-0, CARD-41 as the page's sesKey: the key it took, else the key its name begins with, else its first own key:
+    one that names its work (M-1: its name, title, branch, first word, the issues it wrote). A key only mentioned in
+    the dialogue never chooses."""
+    if linked:
+        return linked[0]
+    if e is None:
+        return None
+    text = fit.named(name, e.title, e.branch, e.first_prompt, e.wrote)
+    own = [k for k in dict.fromkeys(list(e.wrote or []) + list(e.keys or [])) if fit.key_in(k, text)]
+    lead = LEAD.match(name or e.title or "")
+    return lead[1] if lead and lead[1] in own else (own[0] if own else None)
+
+
+def _done(sid, a, b):
+    """SUM-3: the session's last recap written inside the range: what it did then, not what it does now."""
+    with recaps._lock:
+        recaps._load()
+        for x in reversed(recaps._feed):
+            if x.get("sid") == sid and a <= (x.get("at") or 0) < b:
+                return x.get("done") or None, x.get("task") or None
+    return None, None
+
+
+def view(bounds, now=None):
+    """SUM-1..SUM-4: {"days": [...], "tasks": [...]} for the days bounds[i]..bounds[i+1]; {"off": true} with no journal."""
+    days = config.get().get("activity_days", 90)
+    path = os.path.join(config.DATA, "activity.db")
+    if days == 0 or not os.path.exists(path):
+        return {"off": days == 0, "days": [], "tasks": []}
+    a, b = bounds[0], bounds[-1]
+    with closing(activity.Store(path)) as store:
+        ivs = [i for i in store.intervals(start=a, end=b) if i["end"] is not None]
+        prompts = [e["at"] for e in store.events(start=a, end=b) if e["kind"] == "started"]
+    out_days = [summary.day(ivs, prompts, x, y) for x, y in zip(bounds, bounds[1:])]
+    workdays = [(d["w0"], d["w1"]) for d in out_days if d]
+    st = actions.load_state()
+    links, titles = actions.task_links(st), st.get("titles", {})
+    with base.INDEX.lock:
+        entries = dict(base.INDEX.entries)
+    names = {s["entry"].get("id"): s.get("name") for s in agents.live_sessions(base.INDEX)}
+    live = set(names)
+    keys = {}
+
+    def key_of(i):
+        sid = i["sid"]
+        if sid not in keys:
+            keys[sid] = ses_key(entries.get(sid), links.get(sid), titles.get(sid) or names.get(sid))
+        return (i.get("tasks") or [None])[0] or keys[sid], sid
+
+    rows = []
+    for t in summary.tasks(ivs, workdays, key_of, a, b):
+        sids = t.pop("sids")
+        lead = sids[0] if sids else None
+        e = entries.get(lead)
+        done = task = None
+        for sid in sids:
+            done, task = _done(sid, a, b)
+            if done:
+                break
+        rows.append(dict(t, n=len(sids), live=any(s in live for s in sids), done=done, task=task,
+                         ses={"id": lead, "title": titles.get(lead) or names.get(lead) or (e and e.title) or None,
+                              "ai_title": e and e.ai_title or None,
+                              "first_prompt": ((e and e.first_prompt) or "")[:60]}))
+    return {"days": out_days, "tasks": rows}

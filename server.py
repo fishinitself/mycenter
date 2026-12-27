@@ -7,7 +7,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from mycenter.sources import builds, linear, lists, slack, teams  # noqa: F401
 from mycenter import agents
 from mycenter.sessions import actions, handoff, ops
-from mycenter.board import asks, base, boot, history, login, update, checks, configure, mcptools, power, repos, sessionops, views, watch
+from mycenter.board import asks, base, boot, history, login, update, checks, configure, mcptools, power, repos, sessionops, summary, views, watch
 from mycenter.sources import choices, feed, prs, querywriter, tasks
 from mycenter.settings import confgate, config, i18n
 from mycenter.services import issuekeys, usage
@@ -120,6 +120,9 @@ class H(BaseHTTPRequestHandler):
                 return self._send(200, actions.wait_front(q.get("tty"), q.get("front") == "1"))
             if u.path == "/api/archive":
                 return self._send(200, views.archive_view(q.get("q"), int(q.get("offset") or 0), min(500, int(q.get("limit") or 100))))
+            if u.path == "/api/summary":  # SUM-1..SUM-5 (#561): a day or a week of work with the agents
+                b = summary.bounds_of(q.get("b"))
+                return self._send(200, summary.view(b)) if b else self._send(400, {"error": "b: 2..8 local midnights"})
             if u.path == "/api/tasks":
                 return self._send(200, views.tasks_view(force=q.get("force") == "1"))
             if u.path == "/api/mail":

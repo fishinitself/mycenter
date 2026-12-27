@@ -1867,3 +1867,72 @@ dialog button:disabled, dialog button:disabled:hover { opacity: .5; cursor: defa
 /* W-10 (#496): a closed session's Resume and Hand over, under the archive card's head and in the search */
 .resume-or-hand { display: flex; gap: 8px; flex-wrap: wrap; margin: 2px 0 4px; }
 .al.hand-mark { color: var(--busy); white-space: nowrap; }
+
+/* SUM-5 (#561): the Summary: a quiet page over the board, numbers set in a serif, the theme's own colors */
+.sum-dlg { --sum-you: #e9b949; --sum-serif: ui-serif, "New York", "Iowan Old Style", Georgia, serif;
+  width: min(1120px, calc(100vw - 48px)); max-width: none; height: calc(100vh - 48px); max-height: none; padding: 0;
+  border: 1px solid var(--line); border-radius: 14px; background: var(--bg); color: var(--fg); box-shadow: var(--shadow); overflow: auto; }
+:root[data-theme="light"] .sum-dlg, :root[data-theme="dawn"] .sum-dlg { --sum-you: #b7791f; }
+.sum-dlg::backdrop { background: rgba(5, 6, 15, .55); backdrop-filter: blur(3px); }
+.sum-page { padding: 36px 52px 56px; font-size: 14px; line-height: 1.5; }
+.sum-head { display: flex; align-items: center; gap: 18px; margin-bottom: 30px; }
+.sum-h1 { font: 400 38px/1 var(--sum-serif); letter-spacing: -.01em; margin: 0; flex: 1; color: var(--fg); }
+.sum-when { display: flex; align-items: center; gap: 16px; color: var(--muted); }
+.sum-seg { display: inline-flex; border: 1px solid var(--line); border-radius: 999px; padding: 3px; }
+.sum-seg button { border: 0; background: none; cursor: pointer; padding: 4px 14px; border-radius: 999px; color: var(--muted); font-size: 13px; }
+.sum-seg button.on { background: var(--chip); color: var(--fg); }
+.sum-nav { display: flex; align-items: center; gap: 6px; font-size: 13px; }
+.sum-nav b { font-weight: 500; color: var(--fg); min-width: 170px; text-align: center; }
+.sum-arrow, .sum-close { border: 0; background: none; cursor: pointer; color: var(--muted); padding: 4px; border-radius: 6px; display: inline-flex; }
+.sum-arrow:hover:not([disabled]), .sum-close:hover { color: var(--fg); background: var(--chip); }
+.sum-arrow[disabled] { opacity: .3; cursor: default; }
+.sum-close .ic { width: 18px; height: 18px; }
+.sum-empty { color: var(--muted); padding: 60px 0; text-align: center; font: 400 20px var(--sum-serif); }
+.sum-kicker { font-size: 11px; letter-spacing: .14em; text-transform: uppercase; color: var(--muted); opacity: .8; margin-bottom: 12px; }
+.sum-lede { font: 400 22px/1.45 var(--sum-serif); max-width: 860px; margin: 0 0 28px; color: var(--fg); }
+.sum-figs { display: grid; grid-template-columns: repeat(3, 1fr); border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+.sum-fig { padding: 20px 24px 20px 0; } .sum-fig + .sum-fig { padding-left: 24px; border-left: 1px solid var(--line); }
+.sum-v { font: 400 44px/1 var(--sum-serif); letter-spacing: -.02em; font-variant-numeric: lining-nums tabular-nums; color: var(--fg); }
+.sum-v small { font: 400 17px var(--sum-serif); color: var(--muted); margin-left: 6px; }
+.sum-l { margin-top: 10px; font-size: 13px; } .sum-s { font-size: 12.5px; color: var(--muted); margin-top: 2px; }
+.sum-dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; margin-right: 7px; vertical-align: 1px; }
+.sum-dot.ag, .sum-dot.par { background: var(--busy); } .sum-dot.par { opacity: .6; } .sum-dot.wait { background: var(--me); } .sum-dot.you { background: var(--sum-you); }
+.sum-chart { margin: 28px 0 6px; }
+.sum-row { display: grid; grid-template-columns: 64px 1fr 74px; align-items: center; gap: 16px; height: 58px; }
+.sum-chart.big .sum-row { height: 150px; }
+.sum-row svg { width: 100%; height: 54px; display: block; overflow: visible; } .sum-chart.big svg { height: 150px; }
+.sum-d { font-size: 12.5px; color: var(--muted); } .sum-d b { color: var(--fg); font-weight: 500; }
+.sum-h { font-size: 12.5px; color: var(--muted); text-align: right; font-variant-numeric: tabular-nums; }
+.sum-grid { stroke: var(--line); opacity: .45; } .sum-grid.even { opacity: .8; } .sum-grid.level { stroke-dasharray: 2 4; opacity: .6; }
+.sum-base { stroke: var(--line); }
+.sum-work { fill: var(--busy); opacity: .28; } .sum-work-l { fill: none; stroke: var(--busy); stroke-width: 1.3; vector-effect: non-scaling-stroke; }
+.sum-wait { fill: var(--me); opacity: .25; } .sum-wait-l { fill: none; stroke: var(--me); stroke-width: 1.1; vector-effect: non-scaling-stroke; }
+.sum-you { fill: var(--sum-you); }
+.sum-axis { display: grid; grid-template-columns: 64px 1fr 74px; gap: 16px; font-size: 11px; color: var(--muted); opacity: .8; margin-top: 4px; }
+.sum-axis > div { position: relative; height: 14px; } .sum-axis span { position: absolute; transform: translateX(-50%); }
+.sum-legend { display: flex; gap: 22px; font-size: 12px; color: var(--muted); margin: 20px 0 0 80px; }
+.sum-legend i { display: inline-block; width: 14px; height: 8px; border-radius: 2px; margin-right: 7px; }
+.sum-legend i.work { background: color-mix(in srgb, var(--busy) 35%, transparent); border-top: 1.5px solid var(--busy); }
+.sum-legend i.wait { background: color-mix(in srgb, var(--me) 35%, transparent); border-top: 1.5px solid var(--me); }
+.sum-legend i.you { background: var(--sum-you); height: 3px; vertical-align: 2px; }
+.sum-h2 { font: 400 26px/1.2 var(--sum-serif); margin: 52px 0 6px; color: var(--fg); }
+.sum-sub { color: var(--muted); font-size: 13px; margin-bottom: 16px; }
+.sum-task { display: grid; grid-template-columns: 118px 1fr 220px 96px; gap: 20px; align-items: start; padding: 14px 8px; margin: 0 -8px;
+  border-top: 1px solid var(--line); border-radius: 6px; cursor: pointer; }
+.sum-task:hover, .sum-task:focus-visible { background: var(--chip); outline: none; }
+.sum-key { font: 500 11.5px/1 ui-monospace, "SF Mono", Menlo, monospace; color: var(--fg); border: 1px solid color-mix(in srgb, var(--busy) 40%, transparent);
+  background: color-mix(in srgb, var(--busy) 10%, transparent); padding: 5px 7px; border-radius: 6px; display: inline-block; margin-top: 2px; white-space: nowrap; }
+.sum-key.none { color: var(--muted); border-color: var(--line); background: none; }
+.sum-tn { font-size: 14.5px; line-height: 1.35; overflow-wrap: anywhere; } .sum-td { font-size: 12.5px; color: var(--muted); margin-top: 4px; line-height: 1.45; max-width: 560px; }
+.sum-st { font-size: 11.5px; margin-top: 6px; color: var(--muted); opacity: .9; } .sum-st .live { color: var(--sum-you); } .sum-st .closed { color: var(--done); }
+.sum-st .gi { margin-right: 4px; }
+.sum-bar { margin-top: 6px; } .sum-bar .track { height: 6px; border-radius: 3px; background: var(--chip); position: relative; overflow: hidden; }
+.sum-bar .a { position: absolute; left: 0; top: 0; bottom: 0; background: var(--busy); border-radius: 3px; }
+.sum-bar .w { position: absolute; top: 0; bottom: 0; background: repeating-linear-gradient(135deg, var(--me) 0 3px, color-mix(in srgb, var(--me) 45%, transparent) 3px 6px); }
+.sum-bar .cap { display: flex; justify-content: space-between; gap: 8px; font-size: 11.5px; color: var(--muted); margin-top: 6px; }
+.sum-num { text-align: right; font: 400 20px/1 var(--sum-serif); font-variant-numeric: tabular-nums; margin-top: 2px; }
+.sum-num small { display: block; font: 12px/1.3 -apple-system, BlinkMacSystemFont, system-ui, sans-serif; color: var(--muted); margin-top: 5px; }
+.sum-more { display: flex; justify-content: space-between; align-items: center; color: var(--muted); font-size: 13px; padding: 14px 0; border-top: 1px solid var(--line); }
+.sum-foot { margin-top: 36px; font-size: 12px; color: var(--muted); opacity: .8; max-width: 760px; line-height: 1.6; }
+@media (max-width: 860px) { .sum-page { padding: 24px 20px; } .sum-figs { grid-template-columns: 1fr; } .sum-fig + .sum-fig { padding-left: 0; border-left: 0; border-top: 1px solid var(--line); }
+  .sum-task { grid-template-columns: 1fr; gap: 8px; } .sum-num { text-align: left; } .sum-when { flex-wrap: wrap; } .sum-head { flex-wrap: wrap; } }
