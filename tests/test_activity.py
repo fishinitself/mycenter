@@ -95,6 +95,7 @@ class Activity(unittest.TestCase):
         self.store.db.commit()
         self.store.close()
         self.store = activity.Store(self.path)
+        self.addCleanup(self.store.close)
         self.sync()
         self.assertEqual(len(self.store.prs(0, 100)), 2)
         self.assertEqual(sum(1 for _ in self.store.db.execute("SELECT 1 FROM outcomes")), 4)  # a, c and b twice; pr-link none
