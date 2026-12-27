@@ -1100,12 +1100,17 @@ function syncJson() {
   if (!ta) return true;
   try { SWORK = JSON.parse(ta.value || "{}"); return true; } catch (x) { toast(t("setBadJson", x.message)); return false; }
 }
+// PANE-19 (#587): in a narrow window the tabs are a row that scrolls: the current one is brought into sight
+function revealSettingsTab() {
+  $("sTabs").querySelector(".on")?.scrollIntoView({block: "nearest", inline: "nearest"});
+}
 function drawNav() {
   const back = $("sTabs").contains(document.activeElement);  // PANE-18 (#586): a tab chosen from the keyboard keeps the focus
   $("sTabs").replaceChildren(...SGROUPS.flatMap(([g, tabs]) => [el("div", {class: "sgrp", text: g === "raw" ? "" : t("sgrp_" + g)}),
     ...tabs.map(tab => el("button", {class: "stab" + (tab === STAB ? " on" : ""), "aria-current": tab === STAB ? "page" : null, onclick: () => { if (STAB === "json" && !syncJson()) return; STAB = tab; drawSettings(); }},
       t("tab_" + tab)))]));
   if (back) $("sTabs").querySelector(".on")?.focus({preventScroll: true});
+  if ($("dSettings").open) revealSettingsTab();
 }
 // Settings → Lists, "from what you already have": the criteria the user prepared in the connected sources (Jira filters and
 // boards, GitHub repositories and projects, Slack channels, Linear views, projects and
@@ -1226,10 +1231,11 @@ async function openSettings(tab = "general") {
     delete b.user_env; delete b.pass_env;
   }
   $("sPath").textContent = t("setFile", homeShort(d.path));
+  $("sPath").title = t("jsonOpen") + "\n" + d.path;  // PANE-19: cut short in a narrow head, whole on hover
   verLine(d.board || {});
   $("sPath").onclick = () => { if (STAB !== "json") { STAB = "json"; drawSettings(); } };
   SORIG = JSON.stringify(prune(clone(SWORK)));
-  drawSettings(); $("dSettings").showModal(); placeSettings();
+  drawSettings(); $("dSettings").showModal(); placeSettings(); revealSettingsTab();
 }
 // CFG-15: the version that runs, how it is installed, and how it is kept up to date; CFG-18: a newer one on GitHub, and
 // a check now

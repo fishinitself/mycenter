@@ -680,6 +680,14 @@ try {
       const vp = box.querySelector(".map").getBoundingClientRect(), ns = [...box.querySelectorAll(".mn")].map(n => n.getBoundingClientRect());
       const inside = ns.every(n => n.left >= vp.left - 1 && n.right <= vp.right + 1 && n.top >= vp.top - 1 && n.bottom <= vp.bottom + 1);
       const groups = [...box.querySelectorAll(".mg")].map(g => g.querySelector(".mn-name").textContent + " · " + g.querySelector(".mg-n").textContent).join("|"), pin = box.querySelector(".map-zoom .map-follow");
+      for (const width of [360, 680, 1100]) {  // PANE-19 (#587): the legend and the zoom never overlap, in the strip kept for them
+        box.style.width = width + "px";
+        const vp = box.querySelector(".map"), rect = cls => box.querySelector(cls).getBoundingClientRect();
+        const legend = rect(".map-legend"), zoom = rect(".map-zoom"), bounds = rect(".map");
+        if (legend.right > zoom.left && legend.bottom > zoom.top || legend.top < bounds.bottom - mapToolsHeight(vp) - 1)
+          throw Error("map tools overlap or outside their strip at " + width);
+      }
+      box.style.width = "";
       return [box.querySelectorAll(".ms").length + "/" + box.querySelectorAll(".ms.lane-me > .dot").length, groups === [t("mapGrp_me") + " · 4", t("mapGrp_busy") + " · 4", t("mapGrp_done") + " · 6"].join("|") || groups,
         inside, !box.querySelector(".map-nav, .map-bar, .map-trail"), !!pin && !!pin.querySelector("svg") && !pin.textContent.trim()].join();
     } finally {
@@ -2271,6 +2279,43 @@ try {
     return out.join();
   })()`, "the Summary");
   if (summ !== Array(15).fill(true).join()) errors.push("the Summary (SUM-2, SUM-3, SUM-5, SUM-6, SUM-7): " + summ);
+  // PANE-19 (#587): narrow windows: Settings (the agents' table, the last tab in sight), Summary's head, the picker, Search
+  for (const width of [390, 740]) {
+    await cmd("Emulation.setDeviceMetricsOverride", {width, height: 800, deviceScaleFactor: 1, mobile: false});
+    const issues = await ev(`(async () => {
+      const bad = [], fits = e => e.scrollWidth <= e.clientWidth + 1, a0 = api;
+      try {
+        await openSettings("sessions");
+        if (!fits($("sBody")) || !fits($("dSettings"))) bad.push("agents table " + [...$("sBody").querySelectorAll("*")].filter(e => e.getBoundingClientRect().right > $("sBody").getBoundingClientRect().right + 1).slice(0, 5).map(e => e.tagName + "." + e.className + ":" + Math.round(e.getBoundingClientRect().width)).join(" "));
+        const last = $("sTabs").querySelector("button:last-child");
+        last.click(); await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+        const cur = $("sTabs").querySelector(".stab.on"), r = cur.getBoundingClientRect(), nav = $("sTabs").getBoundingClientRect();
+        if (r.right > nav.right + 1 || r.left < nav.left - 1) bad.push("current tab out of sight");
+        if ($("sPath").scrollWidth > $("sPath").clientWidth + 1 && !$("sPath").title) bad.push("path cut with no title");
+        $("dSettings").close();
+        await openSummary("week", new Date());
+        const box = cls => document.querySelector(cls)?.getBoundingClientRect();
+        if (!fits($("dSummary")) || !box(".sum-close") || box(".sum-close").top >= box(".sum-h1").bottom) bad.push("summary head");
+        $("dSummary").close();
+        const t0 = TASKS;
+        TASKS = {groups: [{title: "Mine", issues: [{key: "LONG-999999999", summary: "A long summary ".repeat(12), status: "In Progress for a long time", category: "indeterminate", url: "#",
+          sessions: [{sid: "a1", name: "A session with a long name ".repeat(3), live: true}], mentions: []}]}], errors: []};
+        $("dJira").showModal(); showList(true); renderTasks();
+        const row = document.querySelector("#jList .pk-row:not(.pk-blank)");
+        if (!row || !fits(row) || !fits($("jList")) || row.getBoundingClientRect().right > $("dJira").getBoundingClientRect().right + 1) bad.push("picker row");
+        $("dJira").close(); TASKS = t0;
+        if (innerWidth <= 640) {
+          $("dFind").showModal(); findScope("all");
+          const sc = $("findScopes"), btns = [...sc.querySelectorAll("button")];
+          if (!fits(sc) || btns.some(b => b.getBoundingClientRect().right > sc.getBoundingClientRect().right + 1) || getComputedStyle(sc).display !== "grid") bad.push("search scopes");
+          $("dFind").close();
+        }
+      } catch (x) { bad.push("ERR " + x.message); } finally { api = a0; }
+      return bad;
+    })()`, "narrow dialogs");
+    if (issues?.length) errors.push("narrow screens at " + width + " (PANE-19, #587): " + issues);
+  }
+  await cmd("Emulation.setDeviceMetricsOverride", {width: 1400, height: 900, deviceScaleFactor: 1, mobile: false});
   await sleep(500);
   sock.close();
   console.log(`views, ${tabs.length} settings tabs, themes, the task picker: ${errors.length ? errors.length + " errors" : "no errors"}`);

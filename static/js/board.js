@@ -360,6 +360,10 @@ function fitViewSw() {
   sw.classList.remove("compact");
   if (!head.clientWidth) return;
   if (VIEW !== "board") {
+    if (innerWidth <= 640) {  // PANE-19 (#587): the other views' header shortens too, as the Board's does
+      head.classList.add("short-power");
+      if (head.clientWidth < 440) head.classList.add("short-new");
+    }
     if (innerWidth > 640 && (head.scrollWidth > head.clientWidth + 1 || meta.clientWidth < 90)) sw.classList.add("compact");
     return;
   }

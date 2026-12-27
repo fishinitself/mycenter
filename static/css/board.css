@@ -526,7 +526,17 @@ button.why-btn { font-weight: 700; color: var(--muted); min-width: 22px; }
 .pk-menu button { text-align: left; font-size: 12px; }
 #attnMenu { min-width: 220px; }
 #sessMenu .sm-row { display: flex; gap: 3px; } #sessMenu .sm-row button:first-child { flex: 1; } #sessMenu .sm-new { border-top: 1px solid var(--line); margin-top: 2px; } #attnMenu .attn-sep { font-size: 11px; padding: 4px 6px 0; border-top: 1px solid var(--line); margin-top: 2px; }
-@media (max-width: 640px) { .pk-row { grid-template-columns: 1fr auto; } .pk-st, .pk-sum { grid-column: 1 / -1; } }
+@media (max-width: 640px) {  /* PANE-19 (#587): a row's key and summary wrap, its buttons stay at the right */
+  .pk-row { grid-template-columns: minmax(0, 1fr) auto; gap: 4px 8px; padding: 8px 6px; }
+  .pk-row .pk-key { white-space: normal; overflow-wrap: anywhere; }
+  .pk-more summary { padding: 6px; }
+  .pk-st { grid-column: 2; grid-row: 1; text-align: right; max-width: 38vw; }
+  .pk-sum, .pk-act { grid-column: 1 / -1; }
+  .pk-row .pk-sum { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; white-space: normal; overflow-wrap: anywhere; }
+  .pk-act { justify-content: flex-end; min-width: 0; }
+  .pk-act > button { min-width: 0; min-height: 30px; }
+  .pk-act .pk-more-sp { display: none; }
+}
 .props { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; font-size: 11.5px; color: var(--muted); }
 .props .sep { opacity: .5; } .props .warn { color: #d4a514; }
 .ctx { display: inline-flex; align-items: center; gap: 2px; }
@@ -605,7 +615,7 @@ dialog.settings-dlg.pv-live::backdrop { background: transparent; backdrop-filter
 .settings-dlg *, .settings-dlg *::before { box-sizing: border-box; }
 .s-head { display: flex; align-items: baseline; gap: 10px; padding: 14px 18px 10px; border-bottom: 1px solid var(--line); }
 .s-head h3 { margin: 0; }
-.s-main { flex: 1; min-height: 0; display: grid; grid-template-columns: 190px 1fr; }
+.s-main { flex: 1; min-height: 0; display: grid; grid-template-columns: 190px minmax(0, 1fr); }
 .stabs { overflow-y: auto; padding: 10px 8px; border-right: 1px solid var(--line); display: flex; flex-direction: column; gap: 1px; }
 /* group titles of the settings tabs: readable, with a line between the groups */
 .stabs .sgrp { font-size: 11.5px; font-weight: 700; text-transform: uppercase; letter-spacing: .08em; color: color-mix(in srgb, var(--fg) 80%, var(--muted));
@@ -614,9 +624,9 @@ dialog.settings-dlg.pv-live::backdrop { background: transparent; backdrop-filter
 .stab { border: 0; background: none; padding: 6px 10px; border-radius: 6px; color: var(--muted); text-align: left; display: flex; align-items: center; gap: 8px; }
 .stab:hover { background: var(--chip); color: var(--fg); }
 .stab.on { background: var(--chip); color: var(--fg); font-weight: 600; }
-.sbody { overflow-y: auto; padding: 16px 20px 24px; scrollbar-gutter: stable; display: flex; flex-direction: column; gap: 14px; }
+.sbody { container: settings / inline-size; overflow-y: auto; padding: 16px 20px 24px; scrollbar-gutter: stable; display: flex; flex-direction: column; gap: 14px; }
 .sbody > h4, .s-title h4 { margin: 0; font-size: 16px; }
-.s-title { display: flex; align-items: center; gap: 10px; } .s-title h4 { flex: 1; }
+.s-title { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; } .s-title h4 { flex: 1; }
 button.cc-btn { font-size: 12.5px; padding: 3px 11px; border-radius: 14px; border-color: color-mix(in srgb, var(--primary) 45%, var(--line)); color: var(--primary); background: color-mix(in srgb, var(--primary) 8%, var(--btn)); }
 button.cc-btn:hover { background: color-mix(in srgb, var(--primary) 16%, var(--btn)); }
 .cc-box { display: flex; flex-direction: column; gap: 6px; margin: 8px 0 4px; padding: 10px; border: 1px solid color-mix(in srgb, var(--primary) 40%, var(--line)); border-radius: 8px; }
@@ -653,7 +663,7 @@ button.cc-mini:hover { border-color: color-mix(in srgb, var(--primary) 45%, var(
 .sfield .shint { font-size: 11.5px; color: var(--muted); line-height: 1.35; }
 .settings-dlg input, .settings-dlg select, .settings-dlg textarea { width: 100%; padding: 6px 9px; }
 .sfield textarea { min-height: 64px; resize: vertical; }
-.spath { background: none; border: none; padding: 1px 6px; color: var(--muted); font-size: 12px; text-decoration: underline dotted; text-underline-offset: 3px; }
+.spath { min-width: 0; text-overflow: ellipsis; overflow: hidden; white-space: nowrap; background: none; border: none; padding: 1px 6px; color: var(--muted); font-size: 12px; text-decoration: underline dotted; text-underline-offset: 3px; }
 .spath:hover, .spath.on { color: var(--fg); background: var(--chip); }
 details.adv { border-top: 1px solid var(--line); padding-top: 10px; }
 details.adv > summary { cursor: pointer; color: var(--muted); font-size: 12.5px; list-style: none; }
@@ -821,12 +831,15 @@ input.switch:focus-visible { outline: 2px solid var(--primary); outline-offset: 
 .s-diff .sd-row { padding-left: 10px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 textarea.sjson { min-height: 50vh; font: 12px/1.4 ui-monospace, Menlo, monospace; white-space: pre; }
 .daystrip { flex-basis: 100%; display: flex; align-items: flex-end; gap: 12px; font-size: 12.5px; }
-.dwrap { flex: 1; min-width: 200px; padding-top: 13px; }
+.dwrap { container: calendar / inline-size; flex: 1; min-width: 200px; padding-top: 13px; }
 .dbar { position: relative; height: 18px; background: var(--chip); border-radius: 4px; min-width: 200px; }
 .dpast { position: absolute; top: 0; bottom: 0; left: 0; background: color-mix(in srgb, var(--bg) 55%, transparent); border-radius: 4px 0 0 4px; pointer-events: none; }
 .dhour { position: absolute; top: -13px; bottom: 0; border-left: 1px solid var(--line); pointer-events: none; }
 .dhour > span { position: absolute; top: 0; left: 3px; color: var(--muted); font-size: 10px; line-height: 11px; }
 .dhour.end > span { left: auto; right: 3px; }  /* the last hour stays inside the bar */
+@container calendar (max-width: 560px) {  /* PANE-19 (#587): every other hour named, the grid kept, room for the last label */
+  .dhour:nth-child(even):not(.end) > span, .dhour:has(+ .dhour.end) > span { display: none; }
+}
 .dfree { position: absolute; top: 2px; bottom: 2px; color: var(--done); font-size: 10.5px; line-height: 14px; text-align: center; overflow: hidden; white-space: nowrap; opacity: .85;
   background: repeating-linear-gradient(135deg, transparent 0 6px, color-mix(in srgb, var(--done) 9%, transparent) 6px 8px); border-radius: 3px; }
 .dev { position: absolute; top: 2px; bottom: 2px; background: color-mix(in srgb, var(--busy) 55%, var(--card)); border: 1px solid var(--busy); border-radius: 4px;
@@ -1180,12 +1193,21 @@ main [data-panel][hidden] { display: none !important; }
   .daystrip, .cfgbanner { order: 3; }
   main.cols { padding-inline: 12px; gap: 16px; }
   .colmain > .ibhead { flex-wrap: wrap; column-gap: 6px; }
-  .s-head .spath { min-width: 0; overflow-wrap: anywhere; }
+  :root[data-view="map"] #sessCounts { order: 1; flex: 1 0 100%; white-space: normal; }
+  :root[data-view="map"] .viewsw { margin-left: auto; }
+}
+@media (max-width: 800px) {  /* PANE-19 (#587): Settings in a narrow window: the tabs in a row above, the path on its own line */
+  .s-head { display: grid; grid-template-columns: auto minmax(0,1fr); gap: 4px 10px; padding: 10px 12px; }
+  .s-foot { flex-wrap: wrap; }
+  .s-head .spath { grid-area: 2 / 1 / 3 / -1; text-align: left; padding-inline: 0; }
+  .s-head .sver { flex-wrap: wrap; white-space: normal; justify-content: flex-end; text-align: right; }
   .s-main { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
   .stabs { flex-direction: row; overflow: auto hidden; border-right: 0; border-bottom: 1px solid var(--line); }
   .stabs .sgrp { display: none; }
   .stab { flex: none; white-space: nowrap; }
   .sbody { min-width: 0; padding: 12px; }
+}
+@container settings (max-width: 540px) {  /* PANE-19: the form's two columns become one where the form is narrow */
   .sform { grid-template-columns: minmax(0, 1fr); }
   .cc-easy, .sitem > summary { flex-wrap: wrap; }
   .cc-easy > span { flex-basis: 100%; }
@@ -1219,7 +1241,7 @@ main [data-panel][hidden] { display: none !important; }
 .tn > .mini-btn { flex: none; }
 /* CARD-21: the map: sessions at the sides, objects in between, lines from each session to its objects */
 :root[data-view="map"] #lSess { display: block; }
-.map-wrap { display: flex; flex-direction: column; gap: 8px; }
+.map-wrap { container: map / inline-size; display: flex; flex-direction: column; gap: 8px; }
 .map { position: relative; overflow: hidden; background: var(--card); border: 1px solid var(--line); border-radius: 10px; min-height: 360px;
   cursor: grab; touch-action: none; user-select: none; }
 .map.drag { cursor: grabbing; }
@@ -1337,6 +1359,23 @@ main [data-panel][hidden] { display: none !important; }
 .map-ov { position: absolute; bottom: 8px; z-index: 2; display: flex; gap: 2px; align-items: center; cursor: default; }  /* no frame: plain text on the map */
 .map-legend { left: 10px; }
 .map-zoom { right: 10px; }
+/* PANE-19 (#587): in a narrow pane the legend sits above the zoom, both across the map; --map-tools is their height (map.js) */
+.map { --map-tools: 46px; }
+@container map (max-width: 740px) {
+  .map { --map-tools: 82px; }
+  .map-legend, .map-zoom { left: 6px; right: 6px; justify-content: center; }
+  .map-legend { bottom: 44px; }
+  .map-ov .map-zb { padding-inline: 4px; }
+  .map-ov .map-lg { padding-inline: 4px; font-size: 11px; gap: 4px; }
+  .map-ov .map-lg .lg { width: 14px; }
+  .map-ov .map-key { white-space: normal; max-height: 225px; overflow: auto; overflow-wrap: anywhere; }
+  .map-ov .map-key-r { grid-template-columns: 40% 1fr; }
+}
+@container map (max-width: 420px) {
+  .map-legend .map-cnt { font-size: 11px; padding: 0; }
+  .map-legend .map-lg { white-space: normal; overflow-wrap: anywhere; }
+  .map-zoom { overflow-x: auto; justify-content: safe center; }
+}
 .map-fol { display: contents; }
 .map-zb.map-follow.pinned { color: var(--busy); }  /* CARD-30 (#383): the focus pinned shows */
 .map-lg { display: inline-flex; align-items: center; gap: 7px; border: 0; background: none; color: var(--muted); font-size: 12px; padding: 3px 8px; border-radius: 6px; cursor: pointer; box-shadow: none; }
@@ -1613,7 +1652,7 @@ main [data-panel][hidden] { display: none !important; }
 .al.al-strand { border: 0; background: none; padding: 0 2px; font: inherit; color: var(--me); cursor: pointer; display: inline-flex; align-items: center; gap: 2px; }
 .al.al-strand .ic { width: 13px; height: 13px; }
 /* CFG-15: the board's version in Settings' head, and whether the plugin updates by itself */
-.s-head .sver { margin-left: auto; font-size: 12px; white-space: nowrap; display: inline-flex; align-items: center; gap: 6px; }
+.s-head .sver { margin-left: auto; font-size: 12px; flex-shrink: 0; display: inline-flex; align-items: center; gap: 6px; }
 .s-head .sver .sver-auto { color: var(--me); cursor: help; }
 #updBanner .upd-notes { margin-left: 10px; color: inherit; opacity: .85; }
 
@@ -1705,6 +1744,16 @@ dialog button:disabled, dialog button:disabled:hover { opacity: .5; cursor: defa
 .sx-where td.sx-c input:is([type=radio], [type=checkbox]) { width: 16px; height: 16px; cursor: pointer; }
 .sx-where td.sx-in :is(select, input) { width: 100%; min-width: 120px; box-sizing: border-box; }  /* #445: a model field as wide as the lists */
 .sx-where td.off { opacity: .4; }
+/* after the base rules above: same specificity, so the narrow form's rules must come later */
+@container settings (max-width: 620px) {  /* PANE-19: the agents' table and the fields shrink, nothing sticks out */
+  .sx-where:not(.tt-table) { table-layout: fixed; overflow-wrap: anywhere; }
+  .sx-where :is(td, th) { padding-inline: 4px; min-width: 0; }
+  .sx-where td.sx-p .meta { white-space: normal; }
+  .sx-where td.sx-in :is(select, input) { min-width: 0; padding-inline: 3px; }
+  .sfield { overflow-wrap: anywhere; }
+  .sfield :is(select, input, textarea) { min-width: 0; max-width: 100%; }
+  .cc-box .row { flex-wrap: wrap; }
+}
 
 /* CARD-37: one quiet pair of lines per session, in tab order. */
 /* CARD-39: the folded rows share one surface. Keep controls and the front marker inside each row. */
@@ -1850,7 +1899,8 @@ dialog button:disabled, dialog button:disabled:hover { opacity: .5; cursor: defa
 .find-messages small { display: block; margin-bottom: 5px; }
 @media (max-width: 620px) {
   #dFind .find-row { grid-template-columns: minmax(0,1fr); }
-  #findScopes { gap: 2px; }
+  #findScopes { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: 4px; padding: 8px 12px; max-height: 22dvh; overflow-y: auto; }  /* PANE-19 */
+  #findScopes button { padding: 5px 2px; white-space: normal; overflow-wrap: anywhere; }
   .find-line > button + button { font-size: 12px; padding: 4px; }
 }
 /* AG-8: in a crowded sessions' title row the agent switch goes first (it is in Settings too) */
@@ -1945,7 +1995,27 @@ dialog button:disabled, dialog button:disabled:hover { opacity: .5; cursor: defa
 .sum-more { display: flex; justify-content: space-between; align-items: center; color: var(--muted); font-size: 13px; padding: 14px 0; border-top: 1px solid var(--line); }
 .sum-foot { margin-top: 36px; font-size: 12px; color: var(--muted); opacity: .8; max-width: 760px; line-height: 1.6; }
 @media (max-width: 860px) { .sum-page { padding: 24px 20px; } .sum-figs { grid-template-columns: 1fr; } .sum-fig + .sum-fig { padding-left: 0; border-left: 0; border-top: 1px solid var(--line); }
-  .sum-task { grid-template-columns: 1fr; gap: 8px; } .sum-num { text-align: left; } .sum-when { flex-wrap: wrap; } .sum-head { flex-wrap: wrap; } }
+  .sum-task { grid-template-columns: 1fr; gap: 8px; } .sum-num { text-align: left; } .sum-head { display: grid; grid-template-columns: minmax(0,1fr) auto; gap: 12px; margin-bottom: 20px; }
+  .sum-when { grid-area: 2 / 1 / 3 / -1; flex-wrap: wrap; gap: 10px; justify-content: space-between; }  /* PANE-19 (#587) */
+  .sum-close { grid-area: 1 / 2; }
+  .sum-arrow, .sum-close { padding: 7px; }
+  .sum-nav b { flex: 1; min-width: 0; }
+  .sum-nav { flex: 1 1 240px; max-width: 320px; }
+  .sum-legend { margin-left: 0; gap: 8px 16px; }
+}
+@media (max-width: 560px) {  /* PANE-19: a phone: the page fills the screen, the charts keep their three columns */
+  dialog.sum-dlg { width: calc(100vw - 24px); height: calc(100dvh - 24px); }
+  .sum-page { padding: 16px; }
+  .sum-fig, .sum-fig + .sum-fig { padding: 14px 0; }
+  .sum-v { font-size: 28px; }
+  .sum-lede { font-size: 15px; margin-bottom: 16px; }
+  .sum-row, .sum-axis { grid-template-columns: 40px minmax(0, 1fr) 50px; gap: 16px; }
+  .sum-d b { display: block; }
+  .sum-d { overflow-wrap: anywhere; }
+  .sum-axis span:not(:nth-child(3n+1)) { display: none; }
+  .sum-task { overflow-wrap: anywhere; grid-template-columns: minmax(0,1fr); }
+  .sum-more { flex-wrap: wrap; gap: 8px; }
+}
 /* S-12 (#493): Remove the place on a closed session's card, what would be lost beside it */
 .pl-card { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 6px; }
 /* M-0b (#581): idle, its own work going on */
