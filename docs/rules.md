@@ -2011,6 +2011,36 @@ span still knows its task; a span that crosses the cut starts as a gap. A record
 events left is dropped. A longer term re-reads the available logs once. `0` keeps no journal: the file is erased
 and link changes are not stored.
 
+## Summary
+
+The Summary answers two questions about a day or a week, from the Activity Log: how I worked with my agents and how
+well, and which tasks I worked on. Nothing else is on it (#561).
+
+SUM-1. **Numbers.** *Agent time*: the work and tool spans of every session (ACT-2), each counted once. *My time*: an
+estimate from my prompts: prompts less than 20 minutes apart are one visit, and a visit starts 5 minutes before its
+first prompt. My *workday* runs from my first prompt of the day to my last. *Waited for me*: the human waits (ACT-2)
+inside my workday; a wait outside it is not mine to answer. *Response*: the median of the human waits that ended in my
+workday, under 4 hours. A day with no prompt of mine is not shown.
+
+SUM-2. **How I worked.** One sentence says it: agent time, how many times my time it was, how many agents worked in
+parallel on average (agent time over my workdays), and the two hours I was waited for most. Then three numbers:
+*leverage* (agent time over my time), *agents in parallel* (with the peak of a 10-minute step) and *waited for me*
+(with the usual response). Then the day as a strip in 10-minute steps: agents working, agents waiting for me and my
+visits; a week is one strip per day. The strip shows 8:00–23:00, wider when there was work earlier or later.
+
+SUM-3. **Which tasks.** One row per task, by agent time, the most first; work with no task is one row per session.
+A span's task is the task its session was linked to at that time (ACT-3), else the session's task as the board names
+it (M-0, CARD-41: the key it took, else a key that names its work; a key only mentioned never counts). A row shows the
+key, the name, what the session did inside the range (its last recap then, REC-4, never a later one), whether a
+session is still live, the agent time and the waits for me. Seven rows show; the rest fold into one line. A row puts
+its task in focus on the map, or its session when it has no task.
+
+SUM-4. **Durations** are hours, never days ("45 min", "1.5 h", "82 h"); the numbers use the page's language.
+
+SUM-5. **Where.** A button in the header opens the Summary over the board, on the current week; Day and Week switch,
+the arrows go a day or a week back and forward, never past today. The page sends its local midnights, so a day with a
+clock change is 23 or 25 hours. With no journal (`activity_days` 0) the page says so.
+
 ## Panes
 
 PANE-1. Your turn, Radar and Sessions start visible, Recaps and Archive hidden.

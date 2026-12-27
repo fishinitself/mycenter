@@ -632,6 +632,36 @@ const fail = msg => { console.error(msg); process.exit(1); };
 }
 const unknown = [...new Set(fields)].filter(p => !(p in ref));
 if (unknown.length) { console.error("Settings fields with no entry in mycenter/settings/reference.json: " + unknown.join(", ")); process.exit(1); }
+// SUM-1, SUM-2, SUM-4, SUM-5 (#561): the Summary's range, durations and totals
+{
+  const js = fs.readFileSync(path.join(STATIC, "js", "summary.js"), "utf8");
+  const fn = name => { const i = js.indexOf("function " + name + "("); let d = 0, j = js.indexOf("{", i);
+    for (; j < js.length; j++) { if (js[j] === "{") d++; else if (js[j] === "}" && --d === 0) break; } return js.slice(i, j + 1); };
+  const names = ["sumMidnight", "sumAdd", "sumBounds", "sumNum", "sumDur", "sumTotals", "sumWorst", "sumHours"];
+  const S = new Function("LANG", "t", names.map(fn).join("\n") + "; return {" + names.join(",") + "};");
+  const tz = process.env.TZ; process.env.TZ = "Europe/Berlin";
+  const en = S("en", k => ({min: "min", h: "h"})[k]), ru = S("ru", k => ({min: "мин", h: "ч"})[k]);
+  // SUM-5: a week is Monday..Sunday around the date; the clock change on 29 March 2026 makes its last day 23 h
+  const wk = en.sumBounds("week", new Date(2026, 2, 25, 15)), hrs = wk.slice(1).map((d, i) => (d - wk[i]) / 3600e3);
+  if (wk.length !== 8 || wk[0].getDay() !== 1 || wk[0].getDate() !== 23 || hrs.join() !== "24,24,24,24,24,24,23") fail("sumBounds (SUM-5): " + hrs.join());
+  const dy = en.sumBounds("day", new Date(2026, 9, 25, 15));
+  if (dy.length !== 2 || (dy[1] - dy[0]) / 3600e3 !== 25) fail("sumBounds day (SUM-5): a day with the clock back is 25 h");
+  process.env.TZ = tz; if (tz === undefined) delete process.env.TZ;
+  // SUM-4: hours, never days; the page's language
+  const durs = [20, 45 * 60, 90 * 60, 82 * 3600].map(en.sumDur).join("|"), rdur = ru.sumDur(90 * 60);
+  if (durs !== "1 min|45 min|1.5 h|82 h" || rdur !== "1,5 ч") fail("sumDur (SUM-4): " + durs + " " + rdur);
+  // SUM-2: leverage, parallel over my workdays, the peak, the median response; the two hours waited most
+  const b = Array.from({length: 144}, () => [0, 0, 0]); for (let j = 60; j < 66; j++) b[j][1] = 2;
+  const days = [{agent: 7200, you: 3600, wait: 600, w0: 0, w1: 3300, peak: 2, resp: 60, buckets: b, start: 0},
+    {agent: 3600, you: 1800, wait: 0, w0: 0, w1: 1500, peak: 1, resp: 300, buckets: Array.from({length: 144}, () => [0, 0, 0]), start: 86400}];
+  const T = en.sumTotals(days);
+  if (T.lever !== 2 || T.parallel !== 10800 / 5400 || T.peak !== 2 || T.resp !== 300 || T.wait !== 600) fail("sumTotals (SUM-2): " + JSON.stringify(T));
+  const w = en.sumWorst(days);
+  if (!w || w.d !== days[0] || w.j !== 54) fail("sumWorst (SUM-2): the two hours with the most waiting start at 9:00, got " + (w && w.j));
+  // SUM-2: 8..23, wider when there was work earlier
+  const early = Array.from({length: 144}, () => [0, 0, 0]); early[30][0] = 1;
+  if (en.sumHours(days).join() !== "8,23" || en.sumHours([{buckets: early}]).join() !== "5,23") fail("sumHours (SUM-2)");
+}
 // Every UI text starts with a capital letter: a menu item, a button, a label, a tooltip, a hint, a message, in every
 // language. Only a fragment glued to other text on its line stays lower case (after "·", a number or a key, inside a
 // request the server builds); those are listed here, and a text that starts with a command keeps its case.
@@ -642,6 +672,8 @@ if (unknown.length) { console.error("Settings fields with no entry in mycenter/s
     // CARD-27, CARD-28 (#516): after " · " in a map line's tip, and after a build's name
     "mapWhy_byHand", "mapWhy_itsWork", "mapWhy_itsBranch", "mapWhy_branchPr", "mapWhy_made", "mapWhy_named", "mapBuildRun", "mapBuildFail", "mapBuildOk",
     "checkNow", "checkNever", "checkFailed",
+    // SUM-4 (#561): after a number ("2,3 peak 3"), after " · " in a task's line, under a duration
+    "sumPeak", "sumSessions", "sumWaited", "sumAgentTime",
     // PR-10: after "Then: " in a pull request's reasons
     "r_waiting_then",
     // S-19: after a session's name in the switch-on bar
