@@ -13,8 +13,8 @@ from .base import Agent
 
 LIST_TTL = 5          # the thread list and the terminals, asked at most this often
 DESKTOP = "Codex Desktop"
-OWN = ("mycenter",)   # CX-3: the board's own clients (connections.CodexServer.NAME, the spikes)
-FOR_AGENT = ("Claude Code",)  # CX-3 (#429): Codex run for another agent's session (the Codex plugin of Claude Code)
+OWN = history.CODEX_OWN   # CX-3: the board's own clients (connections.CodexServer.NAME, the spikes)
+FOR_AGENT = history.CODEX_FOR_AGENT  # CX-3 (#429): Codex run for another agent's session (the Codex plugin of Claude Code)
 
 
 def _iso(t):

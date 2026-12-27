@@ -322,7 +322,7 @@ def past_folders(home, limit=2000):
         except (OSError, ValueError):
             continue
         m = (rec.get("payload") or {}) if rec.get("type") == "session_meta" else {}
-        from ..agents.codex import FOR_AGENT, OWN  # CX-3 (#492): a thread run for another agent's session is not mine
-        if m.get("cwd") and not str(m.get("originator") or "").startswith(OWN + FOR_AGENT) and not m.get("parent_thread_id"):
+        from .history import CODEX_FOR_AGENT, CODEX_OWN  # CX-3 (#492): a thread run for another agent's session is not mine
+        if m.get("cwd") and not str(m.get("originator") or "").startswith(CODEX_OWN + CODEX_FOR_AGENT) and not m.get("parent_thread_id"):
             out[m["cwd"]] += 1
     return out
