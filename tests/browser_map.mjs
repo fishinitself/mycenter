@@ -101,6 +101,16 @@ try {
         const r = c.getBoundingClientRect(); if (r.width && !inside(r, rs[i])) { bad.push(at + x.dataset.k + " " + c.textContent.slice(0, 30)); break; } } });
       for (let i = 0; i < rs.length; i++) for (let j = i + 1; j < rs.length; j++) { const p = rs[i], q = rs[j];
         if (p.left < q.right - 1 && q.left < p.right - 1 && p.top < q.bottom - 1 && q.top < p.bottom - 1) bad.push(at + nodes[i].dataset.k + " over " + nodes[j].dataset.k); }
+      // #565: a line ends on a box's edge or outside it, never inside a box or its ring (a focused object's outline)
+      const boxes = nodes.map(x => { const cs = getComputedStyle(x), ring = cs.outlineStyle !== "none" ? parseFloat(cs.outlineWidth) + parseFloat(cs.outlineOffset) : 0;
+        return {k: x.dataset.k, x0: parseFloat(x.style.left) - ring, y0: parseFloat(x.style.top) - ring, x1: parseFloat(x.style.left) + x.offsetWidth + ring, y1: parseFloat(x.style.top) + x.offsetHeight + ring}; });
+      for (const pth of box.querySelectorAll(".map-lines path.ml")) {
+        const n = (pth.getAttribute("d") || "").match(/-?[0-9.]+/g); if (!n || n.length < 4) continue;
+        for (const [px, py] of [[+n[0], +n[1]], [+n[n.length - 2], +n[n.length - 1]]]) {
+          const hit = boxes.find(q => px > q.x0 + 1 && px < q.x1 - 1 && py > q.y0 + 1 && py < q.y1 - 1);
+          if (hit) { bad.push(at + "a line ends inside " + hit.k + " at " + Math.round(px) + "," + Math.round(py)); break; }
+        }
+      }
       // #529 (PANE-16): every icon is drawn and big enough to read, in every theme; no glyph stands in for one (its size at 100%: the map may be zoomed)
       if (width === 1300 && language === "en") {
         const chips = el("div", {}, taskChip({ref: "FIT-1", owner: {name: "x"}}), prChip({ref: "https://git/r/pull/3"}), branchChip({ref: "main"}), gi("handover"), gi("dots"));

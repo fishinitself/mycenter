@@ -1347,7 +1347,7 @@ main [data-panel][hidden] { display: none !important; }
 /* CARD-29: a session that waits for the user: its .dot pulses (the board's own pulse) */
 /* CARD-28: the node in focus, and ◎ that puts a node in focus (shown under the pointer) */
 .mn.center.ms { box-shadow: 0 0 0 2px var(--busy), 0 4px 18px color-mix(in srgb, var(--busy) 30%, transparent); }
-.mn.center.mo { outline: 2px solid var(--busy); outline-offset: 3px; border-radius: 6px; }
+.mn.center.mo { outline: 2px solid var(--busy); outline-offset: 3px; border-radius: 6px; }  /* #565: MAP_RING (map.js) = 2 + 3 */
 .mn-focus { position: absolute; right: 6px; top: 50%; transform: translateY(-50%); width: 20px; height: 20px; display: none;
   align-items: center; justify-content: center; border-radius: 50%; background: var(--card); border: 1px solid var(--line); color: var(--busy);
   font-size: 12px; cursor: pointer; }

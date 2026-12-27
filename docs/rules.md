@@ -1550,11 +1550,13 @@ CARD-28. **The tree** (#500). The map is a mind map of the live sessions, with n
          its state's words are its tip. The node in focus is open: a
          session's leaf is outlined, and its tasks and pull requests (shared or not) and its branches that have no pull
          request yet (with the state of their builds) hang off it in groups by kind, as in a mind map (#522): "Tasks",
-         "PRs", "Branches", each with its number, right of the leaves, level with it, and each group's objects right of
+         "PRs", "Branches", each with its number, right of the leaves, level with it (right of the leaves its lines pass,
+         those level with the column, not of the widest leaf of the whole map, #563), and each group's objects right of
          the group, its own ones and those that lead to the same other session together; the focus's line goes to each
          group and from the group to its objects, a line goes from each object to every other leaf it is linked to, and
          those leaves are lit, so what the current work touches is seen at once. A task or pull request
-         in focus stands there alone, level with its sessions' leaves, and says how many sessions it has when there are
+         in focus stands there alone, level with its sessions' leaves (right of the leaves between them, #563), its lines
+         ending on the outer edge of its focus ring, never across it (#565), and says how many sessions it has when there are
          two or more ("Sessions: 2"; one is what its one line shows, #522);
          right of it, in groups by kind ("PRs", "Branches", "Builds", "Messages"; a task's by meaning, CARD-43), stand what it is made of, from the sessions' trees (a task's branches, a branch with
          pull requests as its pull requests, and their builds with their state in words: running, failed, passed; the

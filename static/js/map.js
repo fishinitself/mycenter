@@ -362,13 +362,15 @@ function mapTree(sessions, m, center, box, more, narrow) {
   const groups = m.groups || null, isS = center && center.startsWith("s:") && order.includes(center);
   const sItems = isS && !groups ? mapInner(m, center, order).map(it => it.k) : [];
   // a group beside its items, the group level with their middle; blocks one under another, their middle at mid
+  const blocksOf = () => groups.map(g => {
+    const ih = g.items.reduce((t, k) => t + box(k).h + 8, 0) - 8, h = Math.max(box(g.k).h, ih);
+    return {g, ih, h};
+  });
+  const groupsTop = mid => Math.max(0, Math.round(mid - (blocksOf().reduce((t, b) => t + b.h + 14, 0) - 14) / 2));
+  const groupsH = () => blocksOf().reduce((t, b) => t + b.h + 14, 0) - 14;
   const place = (gx, ix, mid) => {
-    const blocks = groups.map(g => {
-      const ih = g.items.reduce((t, k) => t + box(k).h + 8, 0) - 8, h = Math.max(box(g.k).h, ih);
-      return {g, ih, h};
-    });
-    const total = blocks.reduce((t, b) => t + b.h + 14, 0) - 14;
-    let y = Math.max(0, Math.round(mid - total / 2));
+    const blocks = blocksOf();
+    let y = groupsTop(mid);
     for (const b of blocks) {
       out[b.g.k] = {x: gx + mapArc(blocks.indexOf(b), blocks.length, MAP_ARC), y: Math.round(y + b.h / 2 - box(b.g.k).h / 2)};
       let iy = y + (b.h - Math.max(0, b.ih)) / 2;
@@ -403,21 +405,27 @@ function mapTree(sessions, m, center, box, more, narrow) {
     out["g:" + lane] = {x: GX, y: Math.round(mid - box("g:" + lane).h / 2)};
     y += 22;
   }
-  const leaves = sessions.map(s => "s:" + s.entry.id), mid = k => out[k].y + box(k).h / 2;
-  const ox = SX + Math.max(0, ...leaves.map(k => box(k).w)) + 110 + (narrow ? 0 : MAP_ARC);
+  const mid = k => out[k].y + box(k).h / 2;
+  // #563: the focus's column stands right of the leaves its lines pass, those level with the rows [y0, y1] it spans,
+  // not right of the widest leaf of the whole map: a long name elsewhere no longer stretches the focus's line
+  const rows = Object.keys(out).filter(k => k.startsWith("s:") || k.startsWith("f:"));
+  const reach = (y0, y1) => Math.max(SX, ...rows.filter(k => out[k].y < y1 + 6 && out[k].y + box(k).h > y0 - 6).map(k => out[k].x + box(k).w)) + 110;
   if (narrow && isS && (groups ? groups.length : sItems.length)) return out;
   if (isS && out[center]) {
-    if (groups) place(ox, ox + gw + 70 + MAP_ARC, mid(center));
+    const c0 = out[center].y, c1 = c0 + box(center).h;
+    if (groups) { const y0 = groupsTop(mid(center)), ox = reach(Math.min(c0, y0), Math.max(c1, y0 + groupsH())); place(ox, ox + gw + 70 + MAP_ARC, mid(center)); }
     else {
       const hgt = sItems.reduce((t, k) => t + box(k).h + 8, 0) - 8;
       let oy = Math.max(0, Math.round(mid(center) - hgt / 2));
+      const ox = reach(Math.min(c0, oy), Math.max(c1, oy + hgt));
       for (const k of sItems) { out[k] = {x: ox, y: oy}; oy += box(k).h + 8; }
     }
   } else if (center && center.startsWith("o:")) {
     // a task or pull request in focus: level with its sessions; its parts' groups right of it (#516)
-    const o = m.objs.find(x => "o:" + x.ref === center), ys = (o ? o.links : []).map(l => "s:" + l.sid).filter(k => out[k]).map(mid);
-    const at = ys.length ? ys.reduce((a, b) => a + b, 0) / ys.length : 0;
-    out[center] = {x: ox, y: Math.max(0, Math.round(at - box(center).h / 2))};
+    const o = m.objs.find(x => "o:" + x.ref === center), ks = (o ? o.links : []).map(l => "s:" + l.sid).filter(k => out[k]), ys = ks.map(mid);
+    const at = ys.length ? ys.reduce((a, b) => a + b, 0) / ys.length : 0, top = Math.max(0, Math.round(at - box(center).h / 2));
+    const ox = reach(Math.min(top, ...ks.map(k => out[k].y)), Math.max(top + box(center).h, ...ks.map(k => out[k].y + box(k).h)));
+    out[center] = {x: ox, y: top};
     if (groups && groups.length) { const px = ox + box(center).w + 90; place(px, px + gw + 70 + MAP_ARC, mid(center)); }
   }
   return out;
@@ -553,6 +561,10 @@ function mapLight(key) {
 }
 
 // the nodes and the lines at these places: the tree's own lines (root to branch to leaf) and the objects' lines
+// #565: an object in focus wears a ring outside its box (outline 2px, offset 3px: .mn.center.mo); its lines end on the
+// ring's outer edge, never across the ring and the gap inside it
+const MAP_RING = 5;
+function mapRing(k, p, b) { return k === MAPV.center && k.startsWith("o:") ? [{x: p.x - MAP_RING, y: p.y - MAP_RING}, {w: b.w + 2 * MAP_RING, h: b.h + 2 * MAP_RING}] : [p, b]; }
 function mapDraw(P) {
   MAPV.shown = P;
   for (const [k, n] of MAPV.nodes) {
@@ -567,11 +579,11 @@ function mapDraw(P) {
   // a two-line object's line to the focus meets the line of its key (the first); a line from another leaf, its middle
   const keyDy = (k, other) => k.startsWith("o:") && other === MAPV.center && mapBox(k).h > 30 ? -9 : 0;
   MAPV.paths.forEach((p, i) => {
-    const a = P[p.a], b = P[p.b];
-    if (!a || !b) return;
+    if (!P[p.a] || !P[p.b]) return;
+    const [a, ab] = mapRing(p.a, P[p.a], mapBox(p.a)), [b, bb] = mapRing(p.b, P[p.b], mapBox(p.b));
     // #522: in a narrow pane the focus's groups and their objects hang under it: an indented tree's elbow, not a cross
-    const d = MAPV.narrow && (p.a === MAPV.center || p.a.startsWith("k:")) && b.y >= a.y + mapBox(p.a).h - 1 && b.x > a.x ? mapElbow(a, mapBox(p.a), b, mapBox(p.b))
-      : mapEdge(a, mapBox(p.a), b, mapBox(p.b), ports[i].da + keyDy(p.a, p.b), ports[i].db + keyDy(p.b, p.a));
+    const d = MAPV.narrow && (p.a === MAPV.center || p.a.startsWith("k:")) && b.y >= a.y + ab.h - 1 && b.x > a.x ? mapElbow(a, ab, b, bb)
+      : mapEdge(a, ab, b, bb, ports[i].da + keyDy(p.a, p.b), ports[i].db + keyDy(p.b, p.a));
     p.el.setAttribute("d", d); p.hit.setAttribute("d", d);
   });
 }
