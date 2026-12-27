@@ -512,6 +512,7 @@ What the board promises, and what it does not, are rules in [the spec](rules.md#
 - `~/.mycenter/config.json`: the configuration (see [configuration.md](configuration.md)), with the previous version in `config.json.bak`.
 - `~/.mycenter/config-history/`: the latest 100 versions of the configuration, each with who changed it (the settings window, Claude, or "by hand" for an edit of the file itself) and why; readable by you only.
 - `~/.mycenter/index.json`: Claude transcript metadata.
+- `~/.mycenter/activity.db` holds the local Activity Log for enabled agents. The board imports available transcripts in the background and checks for changes every minute. It records transition times, session IDs, source locations and explicit task links. Message bodies and tool output stay out of this file. The journal retains imported metadata when a transcript disappears or an agent is turned off. Older work may have no known task. To clear the journal, stop the server and delete the file. The next start imports available transcripts again. Past task link changes cannot be recovered from transcripts.
 - `~/.mycenter/dialogue.db` holds searchable conversation text. To clear this cache, stop the server and delete the file. The next search rebuilds it from available transcripts.
 - `~/.mycenter/state.json`: notes per session, names, colors, snoozes, the issue → sessions link, removed items, hidden links, queued commands, the switched-off sessions and the remembered directories.
 - `~/.mycenter/projects.json`: cached project keys of the Jira instances.

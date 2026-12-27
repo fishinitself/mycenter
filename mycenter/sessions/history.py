@@ -61,7 +61,8 @@ def boundary(f, pos):
     return hashlib.sha256(f.read(min(pos, 128))).digest()
 
 
-class Store:
+class LogStore:
+    """Shared JSONL checkpoints. Each consumer owns its database and processes a file in one transaction."""
     def __init__(self, path):
         config.private_dir(os.path.dirname(path))
         with config.private_open(path, "ab"):
@@ -73,6 +74,74 @@ class Store:
             PRAGMA secure_delete=ON;
             CREATE TABLE IF NOT EXISTS logs(path TEXT PRIMARY KEY, agent TEXT, sid TEXT, inode TEXT,
                                             size INTEGER, mtime INTEGER, pos INTEGER, tail BLOB);
+        """)
+
+    def close(self):
+        self.db.close()
+
+    def remove(self, path):
+        self.db.execute("DELETE FROM logs WHERE path=?", (path,))
+
+    def missing(self, paths):
+        with self.db:
+            for path in paths:
+                self.remove(path)
+
+    def sync(self, claude, codex):
+        known = {r["path"]: r for r in self.db.execute("SELECT * FROM logs")}
+        for agent, p in files(claude, codex):
+            path = str(p)
+            old = known.pop(path, None)
+            try:
+                st = p.stat()
+                if old and (old["inode"], old["size"], old["mtime"]) == (str(st.st_ino), st.st_size, st.st_mtime_ns):
+                    continue
+                with self.db, p.open("rb") as f:
+                    self.update(path, agent, f, old, st)
+            except (OSError, ValueError):
+                self.missing([path])
+        self.missing(known)
+
+    def update(self, path, agent, f, old, st):
+        pos = 0
+        # The tail at the saved boundary distinguishes an append from a log rewritten in place.
+        if old and old["inode"] == str(st.st_ino) and old["size"] < st.st_size and old["pos"]:
+            if boundary(f, old["pos"]) == old["tail"]:
+                pos = old["pos"]
+        if not pos and old:
+            self.remove(path)
+        f.seek(pos)
+        sid = old["sid"] if pos else Path(path).stem if agent == "claude" else thread_id(f)
+        if not isinstance(sid, str) or not sid:
+            return
+        pos = f.tell()
+        self.consume(path, agent, sid, self.records(f, pos, st.st_size), bool(pos))
+        pos = f.tell()
+        self.db.execute("INSERT OR REPLACE INTO logs VALUES(?,?,?,?,?,?,?,?)",
+                        (path, agent, sid, str(st.st_ino), st.st_size, st.st_mtime_ns, pos, boundary(f, pos)))
+
+    @staticmethod
+    def records(f, pos, size):
+        while pos < size:
+            raw = f.readline(size - pos)
+            if not raw.endswith(b"\n"):
+                f.seek(pos)
+                break
+            try:
+                rec = json.loads(raw)
+            except ValueError:
+                rec = None
+            yield pos, rec
+            pos = f.tell()
+
+    def consume(self, path, agent, sid, records, append):
+        raise NotImplementedError
+
+
+class Store(LogStore):
+    def __init__(self, path):
+        super().__init__(path)
+        self.db.executescript("""
             CREATE TABLE IF NOT EXISTS lines(mid INTEGER PRIMARY KEY AUTOINCREMENT, path TEXT, role TEXT,
                                              stamp TEXT, body TEXT, folded TEXT);
             CREATE INDEX IF NOT EXISTS by_path ON lines(path,mid);
@@ -108,51 +177,14 @@ class Store:
                     COMMIT;
                 """)
 
-    def close(self):
-        self.db.close()
-
     def remove(self, path):
         self.db.execute("DELETE FROM lines WHERE path=?", (path,))
-        self.db.execute("DELETE FROM logs WHERE path=?", (path,))
+        super().remove(path)
 
-    def sync(self, claude, codex):
-        known = {r["path"]: r for r in self.db.execute("SELECT * FROM logs")}
-        for agent, p in files(claude, codex):
-            path = str(p)
-            old = known.pop(path, None)
+    def consume(self, path, agent, sid, records, append):
+        for _, rec in records:
             try:
-                st = p.stat()
-                if old and (old["inode"], old["size"], old["mtime"]) == (str(st.st_ino), st.st_size, st.st_mtime_ns):
-                    continue
-                with self.db, p.open("rb") as f:
-                    self.update(path, agent, f, old, st)
-            except (OSError, ValueError):
-                with self.db:
-                    self.remove(path)
-        with self.db:
-            for path in known:
-                self.remove(path)
-
-    def update(self, path, agent, f, old, st):
-        pos = 0
-        # The tail at the saved boundary distinguishes an append from a log rewritten in place.
-        if old and old["inode"] == str(st.st_ino) and old["size"] < st.st_size and old["pos"]:
-            if boundary(f, old["pos"]) == old["tail"]:
-                pos = old["pos"]
-        if not pos and old:
-            self.remove(path)
-        f.seek(pos)
-        sid = old["sid"] if pos else Path(path).stem if agent == "claude" else thread_id(f)
-        if not isinstance(sid, str) or not sid:
-            return
-        pos = f.tell()
-        while pos < st.st_size:
-            raw = f.readline(st.st_size - pos)
-            if not raw.endswith(b"\n"):
-                break
-            pos = f.tell()
-            try:
-                item = message(agent, json.loads(raw))
+                item = message(agent, rec)
             except (TypeError, ValueError, AttributeError):
                 continue
             if item:
@@ -160,8 +192,6 @@ class Store:
                 text = text.encode("utf-8", "replace").decode()
                 self.db.execute("INSERT INTO lines(path,role,stamp,body,folded) VALUES(?,?,?,?,?)",
                                 (path, role, stamp, text, text.lower()))
-        self.db.execute("INSERT OR REPLACE INTO logs VALUES(?,?,?,?,?,?,?,?)",
-                        (path, agent, sid, str(st.st_ino), st.st_size, st.st_mtime_ns, pos, boundary(f, pos)))
 
     def matches(self, query, role="", agent="", sid="", hit=1):
         """FTS narrows candidates. Literal checks have identical semantics on SQLite without trigram."""

@@ -1,11 +1,31 @@
 """The background threads: the indexer, the front tab, queued commands, early polls after a session's work, the
 housekeeping of places."""
 from .. import agents
-import datetime, sys, time, traceback
+import datetime, os, sys, time, traceback
+from contextlib import closing
+from ..services import connections
+from ..sessions import activity as activity_log
 from ..sessions import actions, places, workspace
 from ..settings import config
 from ..sources import lists, prs
 from . import base, power, sessionops
+
+
+def sync_activity():
+    claude = config.CLAUDE_HOME if agents.claude.on() else None
+    codex = connections.codex.home() if agents.codex.on() else None
+    with closing(activity_log.Store(os.path.join(config.DATA, "activity.db"))) as store:
+        actions.flush_links(store)
+        store.sync(claude, codex)
+
+
+def activity_worker():
+    while True:
+        try:
+            sync_activity()
+        except Exception:
+            traceback.print_exc()
+        time.sleep(60)
 
 
 def indexer():

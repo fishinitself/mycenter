@@ -30,11 +30,36 @@ def save_state(st):
 _state_lock = threading.RLock()
 
 
+def task_links(st):
+    links = {}
+    for key, sids in st.get("tasks", {}).items():
+        for sid in sids:
+            links.setdefault(sid, []).append(key)
+    return links
+
+
+def flush_links(store):
+    """Commit pending task changes before acknowledging them. A retry writes the same keys."""
+    with _state_lock:
+        st = load_state()
+        pending = st.pop("activity_links", [])
+        store.sync_links(pending, task_links(st), time.time())
+        if pending:
+            save_state(st)
+
+
 def update_state(fn):
     """Read-modify-write of state.json under a lock; fn(state) mutates it and may return a value."""
     with _state_lock:
         st = load_state()
+        before = task_links(st)
         r = fn(st)
+        after = task_links(st)
+        if before != after:
+            at = time.time()
+            for sid in before.keys() | after.keys():
+                if before.get(sid) != after.get(sid):
+                    st.setdefault("activity_links", []).append([sid, at, after.get(sid, [])])
         save_state(st)
         return r
 

@@ -1,0 +1,184 @@
+"""ACT-1..ACT-4. Two real transcript formats, in an isolated board home."""
+import json
+import tempfile
+import unittest
+from contextlib import closing
+from datetime import datetime, timezone
+from pathlib import Path
+from unittest.mock import patch
+
+from home import TMP
+from mycenter.sessions import actions, activity, marks
+from mycenter.board import watch
+
+
+def cx(kind, **fields):
+    typ = "event_msg" if kind in ("task_started", "task_complete", "turn_aborted") else "response_item"
+    return {"type": typ, "payload": dict(fields, type=kind)}
+
+
+def user(content="private prompt"):
+    return {"type": "user", "message": {"content": content}}
+
+
+def assistant(text="done"):
+    return {"type": "assistant", "message": {"stop_reason": "end_turn", "content": [{"type": "text", "text": text}]}}
+
+
+class Activity(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory(dir=TMP)
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name)
+        self.a = self.root / "projects" / "repo" / "a.jsonl"
+        self.b = self.root / "sessions" / "rollout-b.jsonl"
+        for path in (self.a, self.b):
+            path.parent.mkdir(parents=True)
+        self.write(self.b, (0, {"type": "session_meta", "payload": {"id": "b"}}))
+        self.path = self.root / "activity.db"
+        self.store = activity.Store(self.path)
+        self.addCleanup(self.store.close)
+
+    def write(self, path, *pairs):
+        with path.open("a") as f:
+            for t, rec in pairs:
+                stamp = datetime.fromtimestamp(t, timezone.utc).isoformat()
+                f.write(json.dumps(dict(rec, timestamp=stamp)) + "\n")
+
+    def sync(self):
+        self.store.sync(self.root, self.root)
+
+    def spans(self, **kw):
+        return [(i["kind"], i["start"], i["end"]) for i in self.store.intervals(**kw)]
+
+    def test_both_agents(self):
+        self.write(self.a, (1, user()), (2, assistant("Proceed?")), (4, user()),
+                   (6, user("[Request interrupted by user]")))
+        self.write(self.b, (1, cx("task_started")), (2, cx("task_complete", last_agent_message="Proceed?")),
+                   (4, cx("task_started")), (6, cx("turn_aborted")))
+        self.sync()
+        for sid in ("a", "b"):
+            self.assertEqual(self.spans(sid=sid), [("work", 1, 2), ("human", 2, 4), ("work", 4, 6)])
+            self.assertEqual([e["kind"] for e in self.store.events(sid=sid)], ["started", "human", "started", "interrupted"])
+        self.assertNotIn(b"private prompt", self.path.read_bytes())
+
+    def test_parallel_tools_and_marks(self):
+        self.write(self.b, (1, cx("message", role="developer", content=[{"text": marks.TOKEN}])),
+                   (2, cx("task_started")), (3, cx("function_call", call_id="first")),
+                   (4, cx("function_call", call_id="second")))
+        self.sync()
+        self.write(self.b, (5, cx("function_call_output", call_id="first", output="private result")),
+                   (6, cx("function_call_output", call_id="second")),
+                   (8, cx("task_complete", last_agent_message="⏳ Waiting for checks")), (12, cx("task_started")),
+                   (13, cx("task_complete", last_agent_message="💡 Another check?")))
+        self.sync()
+        self.assertEqual(self.spans(), [("work", 2, 3), ("tool", 3, 4), ("tool", 4, 5), ("tool", 5, 6),
+                                        ("work", 6, 8), ("external", 8, 12), ("work", 12, 13)])
+        self.assertNotIn(b"private result", self.path.read_bytes())
+
+    def test_codex_final_message_and_mismatched_turn(self):
+        final = cx("message", role="assistant", phase="final_answer", content=[{"type": "output_text", "text": "Proceed?"}])
+        self.write(self.b, (1, cx("task_started")), (3, final), (4, cx("task_complete")),
+                   (9, cx("task_started", turn_id="new")), (12, cx("task_complete", turn_id="old")))
+        self.sync()
+        self.assertEqual(self.spans(), [("work", 1, 4), ("human", 4, 9), ("gap", 9, None)])
+
+    def test_existing_link_starts_at_first_observation(self):
+        self.write(self.a, (1, user()), (10, assistant()))
+        self.store.sync_links([], {"a": ["ABC-1"]}, 4)
+        self.store.sync_links([], {"a": ["ABC-1"]}, 7)
+        self.sync()
+        self.assertEqual(self.spans(task="ABC-1"), [("work", 4, 10)])
+        self.assertEqual(self.store.events()[0]["tasks"], [])
+
+    def test_claude_tools(self):
+        call = {"type": "assistant", "message": {"content": [{"type": "tool_use", "name": "Bash", "id": "t"}]}}
+        self.write(self.a, (1, user()), (2, call), (5, user([{"type": "tool_result", "tool_use_id": "t"}])),
+                   (8, assistant()))
+        self.sync()
+        self.assertEqual(self.spans(), [("work", 1, 2), ("tool", 2, 5), ("work", 5, 8)])
+
+    def test_restart_partial_append_archive_and_recap_independence(self):
+        self.write(self.b, (1, cx("task_started")))
+        with self.b.open("a") as f:
+            f.write('{"timestamp":"1970-01-01T00:00:05Z",')
+        self.sync()
+        self.assertEqual(self.spans(), [("gap", 1, None)])
+        with self.b.open("a") as f:
+            f.write('"type":"event_msg","payload":{"type":"task_complete"}}\n')
+        with closing(activity.Store(self.path)) as reopened:
+            reopened.sync(self.root, self.root)
+            original = reopened.events()
+        for recap in ("{}", '{"feed":[{"sid":"b","at":42}]}'):
+            (self.root / "recaps.json").write_text(recap)
+            self.sync()
+            self.assertEqual(self.store.events(), original)
+        with closing(activity.Store(self.root / "new.db")) as clean:
+            clean.sync(self.root, self.root)
+            self.assertEqual(clean.events(), original)
+        archive = self.root / "archived_sessions"
+        archive.mkdir()
+        self.b.rename(archive / self.b.name)
+        self.sync()
+        self.assertEqual(self.spans(), [("work", 1, 5)])
+
+    def test_retention_and_duplicate_archive(self):
+        self.write(self.b, (1, cx("task_started")), (5, cx("task_complete")))
+        self.sync()
+        archive = self.root / "archived_sessions"
+        archive.mkdir()
+        (archive / self.b.name).write_bytes(self.b.read_bytes())
+        self.sync()
+        self.assertEqual(self.spans(), [("work", 1, 5)])
+        self.store.sync(None, None)
+        self.assertEqual(self.spans(), [("work", 1, 5)])
+
+    def test_claude_separate_boundary(self):
+        msg = assistant()
+        msg["message"]["stop_reason"] = None
+        self.write(self.a, (1, user()), (3, msg))
+        self.sync()
+        self.assertEqual(self.spans(), [("gap", 1, None)])
+        self.write(self.a, (4, {"type": "system", "subtype": "turn_duration"}))
+        self.sync()
+        self.assertEqual(self.spans(), [("work", 1, 4)])
+
+    def test_gaps(self):
+        self.write(self.b, (1, cx("task_complete")), (2, cx("task_started")), (100, cx("task_started")),
+                   (101, cx("task_complete")))
+        self.write(self.a, (10, user()))
+        with self.a.open("a") as f:
+            f.write("broken\n")
+        self.write(self.a, (20, assistant()))
+        self.sync()
+        self.assertEqual(self.spans(), [("gap", 1, None), ("gap", 2, None), ("gap", 10, None),
+                                        ("gap", 20, None), ("work", 100, 101)])
+        self.assertTrue(all(i["complete"] == (i["kind"] == "work") for i in self.store.intervals()))
+
+    def test_parallel_sessions_and_task_changes(self):
+        self.write(self.a, (100, user()), (1900, assistant()))
+        self.write(self.b, (100, cx("task_started")), (1900, cx("task_complete")))
+        self.sync()
+        self.store.record_links([("a", 100, ["ABC-1"]), ("b", 100, ["ABC-1"])])
+        self.assertEqual(self.spans(task="ABC-1"), [("work", 100, 1900)] * 2)
+        self.store.record_links([("a", 900, ["ABC-2"])])
+        self.assertEqual(self.spans(start=800, end=1200, task="ABC-2"), [("work", 900, 1200)])
+        self.assertEqual(self.spans(sid="a", task="ABC-1"), [("work", 100, 900)])
+        self.assertEqual([r["tasks"] for r in self.store.events(sid="a")], [["ABC-1"], ["ABC-2"]])
+        self.assertEqual(len(self.store.events(100, 1900)), 2)
+
+    def test_worker_and_link_queue(self):
+        self.write(self.a, (1, user()), (20, assistant()))
+        with patch.object(actions, "STATE_PATH", str(self.root / "state.json")), \
+                patch.object(watch.config, "DATA", str(self.root)), patch.object(watch.config, "CLAUDE_HOME", str(self.root)), \
+                patch.object(watch.agents.claude, "on", return_value=True), patch.object(watch.agents.codex, "on", return_value=False):
+            with patch.object(actions.time, "time", return_value=5):
+                actions.update_state(lambda st: st.update(tasks={"ABC-1": ["a"]}))
+            with patch.object(actions.time, "time", return_value=10):
+                actions.update_state(lambda st: st.update(tasks={}))
+            watch.sync_activity()
+            watch.sync_activity()
+            self.assertNotIn("activity_links", actions.load_state())
+        self.assertEqual(self.spans(task="ABC-1"), [("work", 5, 10)])
+        self.assertEqual(self.store.events()[0]["tasks"], [])
+        self.assertEqual(self.store.events(sid="b"), [])
