@@ -122,7 +122,9 @@ class H(BaseHTTPRequestHandler):
                 return self._send(200, views.archive_view(q.get("q"), int(q.get("offset") or 0), min(500, int(q.get("limit") or 100))))
             if u.path == "/api/summary":  # SUM-1..SUM-5 (#561): a day or a week of work with the agents
                 b = summary.bounds_of(q.get("b"))
-                return self._send(200, summary.view(b)) if b else self._send(400, {"error": "b: 2..8 local midnights"})
+                if not b:
+                    return self._send(400, {"error": "b: 2..8 local midnights"})
+                return self._send(200, summary.view(b, summary.cut_of(q.get("c"), b), q.get("t") != "0"))
             if u.path == "/api/tasks":
                 return self._send(200, views.tasks_view(force=q.get("force") == "1"))
             if u.path == "/api/mail":

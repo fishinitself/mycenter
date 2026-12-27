@@ -645,13 +645,24 @@ if (unknown.length) { console.error("Settings fields with no entry in mycenter/s
   const js = fs.readFileSync(path.join(STATIC, "js", "summary.js"), "utf8");
   const fn = name => { const i = js.indexOf("function " + name + "("); let d = 0, j = js.indexOf("{", i);
     for (; j < js.length; j++) { if (js[j] === "{") d++; else if (js[j] === "}" && --d === 0) break; } return js.slice(i, j + 1); };
-  const names = ["sumMidnight", "sumAdd", "sumBounds", "sumNum", "sumDur", "sumTotals", "sumWorst", "sumHours", "sumScale"];
+  const names = ["sumMidnight", "sumAdd", "sumBounds", "sumNum", "sumDur", "sumTotals", "sumWorst", "sumHours", "sumScale", "sumPrevBounds"];
   const S = new Function("LANG", "t", names.map(fn).join("\n") + "; return {" + names.join(",") + "};");
   const tz = process.env.TZ; process.env.TZ = "Europe/Berlin";
   const en = S("en", k => ({min: "min", h: "h"})[k]), ru = S("ru", k => ({min: "мин", h: "ч"})[k]);
   // SUM-5: a week is Monday..Sunday around the date; the clock change on 29 March 2026 makes its last day 23 h
   const wk = en.sumBounds("week", new Date(2026, 2, 25, 15)), hrs = wk.slice(1).map((d, i) => (d - wk[i]) / 3600e3);
   if (wk.length !== 8 || wk[0].getDay() !== 1 || wk[0].getDate() !== 23 || hrs.join() !== "24,24,24,24,24,24,23") fail("sumBounds (SUM-5): " + hrs.join());
+  // SUM-6 (#568): the period before; while this one runs, up to the same day and hour of it (the clock change between
+  // the weeks moves no hour: a Wednesday 15:00 is compared with the Wednesday before at 15:00)
+  const fin = en.sumPrevBounds("week", new Date(2026, 2, 25, 15), new Date(2026, 4, 1));
+  if (fin.cut || fin.b.length !== 8 || fin.b[0].getDate() !== 16) fail("sumPrevBounds (SUM-6): a finished week " + fin.b[0]);
+  const run = en.sumPrevBounds("week", new Date(2026, 2, 31, 9), new Date(2026, 3, 1, 15, 30));
+  if (run.b.length !== 4 || run.b[0].getDate() !== 23 || !run.cut || run.cut.getDate() !== 25 || run.cut.getHours() !== 15 || run.cut.getMinutes() !== 30)
+    fail("sumPrevBounds (SUM-6): a running week " + run.b.length + " " + run.cut);
+  const sun = en.sumPrevBounds("week", new Date(2026, 3, 5, 9), new Date(2026, 3, 5, 15, 30));
+  if (sun.b.length !== 8 || sun.cut.getDate() !== 29 || sun.cut.getHours() !== 15 || sun.cut.getMinutes() !== 30) fail("sumPrevBounds (SUM-6): the Sunday of the clock change at the same hour " + sun.cut);
+  const rd = en.sumPrevBounds("day", new Date(2026, 3, 1, 9), new Date(2026, 3, 1, 10));
+  if (rd.b.length !== 2 || rd.b[0].getDate() !== 31 || rd.cut.getHours() !== 10) fail("sumPrevBounds (SUM-6): today against yesterday by this hour");
   const dy = en.sumBounds("day", new Date(2026, 9, 25, 15));
   if (dy.length !== 2 || (dy[1] - dy[0]) / 3600e3 !== 25) fail("sumBounds day (SUM-5): a day with the clock back is 25 h");
   process.env.TZ = tz; if (tz === undefined) delete process.env.TZ;
@@ -688,7 +699,7 @@ if (unknown.length) { console.error("Settings fields with no entry in mycenter/s
     "mapWhy_byHand", "mapWhy_itsWork", "mapWhy_itsBranch", "mapWhy_branchPr", "mapWhy_made", "mapWhy_named", "mapBuildRun", "mapBuildFail", "mapBuildOk",
     "checkNow", "checkNever", "checkFailed",
     // SUM-4 (#561): after a number ("2,3 peak 3"), after " · " in a task's line, under a duration
-    "sumPeak", "sumSessions", "sumWaited", "sumAgentTime",
+    "sumPeak", "sumSessions", "sumWaited", "sumAgentTime", "sumShare",
     // PR-10: after "Then: " in a pull request's reasons
     "r_waiting_then",
     // S-19: after a session's name in the switch-on bar

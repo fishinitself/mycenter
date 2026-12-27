@@ -2187,13 +2187,15 @@ try {
     const bk = () => Array.from({length: 144}, (_, j) => [j > 60 && j < 70 ? 1.5 : 0, j > 70 && j < 80 ? 1 : 0, j > 60 && j < 66 ? 1 : 0]);
     const day = i => i === 6 ? null : {start: i, agent: 3600 * (i + 1), you: 1800, wait: 600, resp: 90, parallel: 1.2, peak: 2, w0: 36000, w1: 50000, alone: 1800, in_day: 3000, waited: 300, busy: 3000, buckets: bk()};
     const row = (k, i) => ({key: k, agent: 7200 - i * 600, wait: 300, n: 1, live: i === 0, done: "Did " + k, task: null, ses: {id: "s" + i, title: (k || "Chat") + " work"}});
-    api = async p => ({days: [0, 1, 2, 3, 4, 5, 6].map(day), tasks: ["ABC-1", "ABC-2", null, "ABC-4", "ABC-5", "ABC-6", "ABC-7", "ABC-8", "ABC-9"].map(row)});
+    // SUM-6 (#568): the week before asks for days only; its leverage was higher, so the lever's line is red
+    api = async p => p.includes("t=0") ? {days: [0, 1, 2, 3, 4, 5, 6].map(i => i === 6 ? null : Object.assign(day(i), {you: 600}))} : ({days: [0, 1, 2, 3, 4, 5, 6].map(day), tasks: ["ABC-1", "ABC-2", null, "ABC-4", "ABC-5", "ABC-6", "ABC-7", "ABC-8", "ABC-9"].map(row)});
     mapSetFocus = k => { focus = k; };
     await openSummary("week", new Date());
     const rows = document.querySelectorAll("#sumPage .sum-task");
     out.push(document.querySelectorAll("#sumPage .sum-row").length === 6, rows.length === 7, !!document.querySelector("#sumPage .sum-more"),
       rows[0].querySelector(".sum-tn").textContent === "work", rows[2].querySelector(".sum-key").textContent === t("sumNoTask"),
-      document.querySelectorAll("#sumPage .sum-fig").length === 4 && document.querySelectorAll("#sumPage .sum-fig")[2].textContent.includes(t("sumAlone")));
+      document.querySelectorAll("#sumPage .sum-fig").length === 4 && document.querySelectorAll("#sumPage .sum-fig")[2].textContent.includes(t("sumAlone")),
+      document.querySelectorAll("#sumPage .sum-cmp").length === 4 && document.querySelector("#sumPage .sum-cmp").classList.contains("down"));
     rows[2].click(); out.push(focus === "s:s2", !$("dSummary").open);
     await openSummary("day", new Date()); out.push(document.querySelectorAll("#sumPage .sum-chart.big .sum-row").length === 1);
     document.querySelector("#sumPage .sum-seg button:not(.on)").click(); await new Promise(r => setTimeout(r, 50));
@@ -2201,7 +2203,7 @@ try {
     $("dSummary").close(); api = a0; mapSetFocus = f0;
     return out.join();
   })()`, "the Summary");
-  if (summ !== Array(12).fill(true).join()) errors.push("the Summary (SUM-2, SUM-3, SUM-5): " + summ);
+  if (summ !== Array(13).fill(true).join()) errors.push("the Summary (SUM-2, SUM-3, SUM-5, SUM-6): " + summ);
   await sleep(500);
   sock.close();
   console.log(`views, ${tabs.length} settings tabs, themes, the task picker: ${errors.length ? errors.length + " errors" : "no errors"}`);
