@@ -19,7 +19,7 @@ from typing import Any, Dict, List, Optional
 
 from ...services import connections
 from ...settings import config as cfgmod
-from . import REQUIRED, Adapter, build, cut, register
+from . import REQUIRED, Adapter, build, cut, each, register
 
 FIELDS = ("build(id,number,status,state,buildTypeId,webUrl,branchName,defaultBranch,startDate,finishDate,statusText,"
           "buildType(name,projectName),triggered(type,user(username)),lastChanges(change(username,user(username))))")
@@ -145,10 +145,11 @@ class TeamCity(Adapter):
         # the queue first: a build read twice is the first one read (rules.latest), and only the queue says "decide"
         got = [b for b in parse(self._get(conn, path_queue()), cid) if b["state"] == "decide"]
         got += parse(self._get(conn, path_started_by(me)), cid) if me else []
-        for br in branches[:MAX_BRANCHES]:
-            got += parse(self._get(conn, path_branch(br)), cid)
-        for conf, br in self.shared_reads(conn, got):
-            got += parse(self._get(conn, path_conf(conf, br)), cid)
+        # CI-15 (#575): the branches at once, in their order
+        for answer in each(lambda br: self._get(conn, path_branch(br)), branches[:MAX_BRANCHES]):
+            got += parse(answer, cid)
+        for answer in each(lambda cb: self._get(conn, path_conf(*cb)), self.shared_reads(conn, got)):
+            got += parse(answer, cid)
         return {"me": me, "builds": got}
 
     def details(self, conn: dict, build_id: str, project: str = "") -> Dict[str, Any]:

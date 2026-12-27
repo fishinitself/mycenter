@@ -939,6 +939,10 @@ CI-13. Each CI is a source kind in the one model of sources (CFG-1): `teamcity`,
        (CFG-8). Secrets are references only (CFG-4).
 CI-14. On a session's card the builds of its branch are the same objects (CI-1), grouped as the CI groups them (a
        TeamCity chain, a workflow's jobs).
+CI-15. A CI's requests of one read go out at once, up to 6 together (#575): GitHub's repositories, TeamCity's branches
+       and shared configurations, and the CIs themselves; the answers are taken in the order a loop would take them, so the same build wins
+       (CI-6), and one repository that fails is still not all (SRC-10). A read of many sessions' branches takes
+       seconds, not minutes, so the header's check (RAD-19) is not held by the builds.
 
 ## Configuration
 

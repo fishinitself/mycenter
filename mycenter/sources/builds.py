@@ -11,7 +11,7 @@ from typing import Any, Callable, Dict, List
 from ..rules import builds as rules
 from ..settings import config as cfgmod, confgate
 from . import feed
-from .ci import ADAPTERS, gitea, github, gitlab, jenkins, teamcity  # noqa: F401  each registers its adapter
+from .ci import ADAPTERS, each, gitea, github, gitlab, jenkins, teamcity  # noqa: F401  each registers its adapter
 
 GROUPS = ["me", "machine", "done"]
 DAYS = 7  # a build older than this is not shown
@@ -108,15 +108,19 @@ def poll():
     with _lock:
         prev = list(_state["items"])
     branches, repos, projects = (_sessions(f, errors) for f in (BRANCHES, REPOS, PROJECTS))
-    for kind, conn in connections():
+    def one(kc):
+        kind, conn = kc
         cid = cfgmod.instance_id(kind, conn)
         try:
             got = ADAPTERS[kind].builds(conn, branches, repos_of(kind, conn, repos, projects))
             me = rules.me_names(got["me"], conn.get("me_emails") or [])
-            items += items_of(got["builds"], me, branches, conn.get("shared_branches") or [], now)
+            return items_of(got["builds"], me, branches, conn.get("shared_branches") or [], now), None
         except Exception as e:  # SRC-10: a source's error stays its own; what it had stays
-            errors.append(f"{kind} ({cid}): " + cfgmod.err_text(e))
-            items += [i for i in prev if i["src"] == kind and i["id"].startswith(cid + ":")]
+            return [i for i in prev if i["src"] == kind and i["id"].startswith(cid + ":")], f"{kind} ({cid}): " + cfgmod.err_text(e)
+    for got, error in each(one, connections()):  # CI-15 (#575): the CIs at once, in their order
+        items += got
+        if error:
+            errors.append(error)
     with _lock:
         _state.update(items=items, ts=time.time(), errors=errors)
 
