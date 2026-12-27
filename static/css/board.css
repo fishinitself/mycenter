@@ -2080,3 +2080,5 @@ dialog button:disabled, dialog button:disabled:hover { opacity: .5; cursor: defa
 /* M-0c (#601): waiting on others: a person's warmth, still quieter than "waiting for you" */
 :root { --others: color-mix(in srgb, var(--me) 40%, var(--muted)); }
 .mg:has(.mdot.others) { background: color-mix(in srgb, var(--others) 7%, var(--card)); }
+/* #602: the state's sign beside its word on the Board, as on the map */
+.board-status .gi { width: 13px; height: 13px; margin-right: 4px; vertical-align: -2px; }

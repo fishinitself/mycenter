@@ -692,12 +692,36 @@ try {
       box.style.width = "";
       return [box.querySelectorAll(".ms").length + "/" + box.querySelectorAll(".ms.lane-me > .dot").length, groups === [t("mapGrp_me") + " · 4", t("mapGrp_busy") + " · 4", t("mapGrp_wait") + " · 1", t("mapGrp_others") + " · 1", t("mapGrp_done") + " · 4"].join("|") || groups,
         inside, !box.querySelector(".map-nav, .map-bar, .map-trail"), !!pin && !!pin.querySelector("svg") && !pin.textContent.trim(),
-        [...box.querySelectorAll(".ms .mn-bd.await")].map(x => x.title).sort().join() === [t("mapAwaitTip", "Watch CI and merge PR 7"), t("mapOthersTip", "Ann's review")].sort().join()].join();
+        [...box.querySelectorAll(".ms .mn-bd.await")].map(x => x.title).sort().join() === [t("act_waits_on") + ": Watch CI and merge PR 7", t("act_waits_for") + ": Ann's review"].sort().join()].join();
     } finally {
       refresh = r0; FRONT = front; box.remove(); MAPV.root = null; MAPV.nodes.clear(); MAPV.shown = {}; MAP.pos = null;
       Object.assign(MAPF, {key: null, hist: [], tty: undefined, view: null});
     } })()`, "the map's tree");
   if (tree !== "14/4,true,true,true,true,true") errors.push("the map's tree: leaves, branches, fits, no strip, the pin (CARD-28, CARD-29, CARD-30, CARD-31, #500): " + tree);
+  // M-0a (#602): the map and the Board are views of the same states: each session the same word, sign and tip in both
+  const views = await ev(`(async () => {
+    const mk = (id, lane, label, more = {}) => ({entry: {id, title: "Session " + id, color: "blue", ...(more.entry || {})}, tty: "vt" + id, lane, label,
+      tree: {roots: [], groups: {owned: [], mention: [], hidden: []}}, status_since: Date.now() / 1000 - 60, ...more, ...(more.entry ? {entry: {id, title: "Session " + id, color: "blue", ...more.entry}} : {})});
+    const ss = [mk("q", "me", {code: "question"}), mk("p", "me", {code: "permission", arg: "Bash"}), mk("b", "busy", {code: "working"}, {activity: "test"}),
+      mk("w", "wait", {code: "waits_on", arg: "Watch CI"}), mk("o", "others", {code: "waits_for", arg: "Ann's review"}),
+      mk("f", "done", {code: "ready"}, {entry: {turn_mark: {mark: "💡", words: "Add a test?"}}}), mk("z", "done", {code: "question", snoozed: true}),
+      mk("i", "done", {code: "ready"})];
+    const box = document.createElement("div"); box.style.width = "1000px"; document.body.append(box);
+    try {
+      const r = mapView(ss); box.append(r); mapApply();
+      await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+      const bad = [];
+      for (const s of ss) {
+        const row = liveCard(s), status = row.querySelector(".board-status"), leaf = box.querySelector('[data-k="s:' + s.entry.id + '"]') ||
+          [...box.querySelectorAll(".ms")].find(n => n.title.startsWith("Session " + s.entry.id + "\\n"));
+        const st = stateOf(s), tip = leaf && leaf.title.split("\\n")[1], mark = leaf && leaf.querySelector(".mn-bd.await");
+        if (!leaf || tip !== st.tip || status.title !== st.tip || !status.textContent.endsWith(st.word) ||
+            (status.dataset.icon || "") !== (st.icon || "") || (mark ? mark.dataset.icon : "") !== (st.icon || "")) bad.push(s.entry.id + ":" + tip + "|" + status.title + "|" + status.dataset.icon);
+      }
+      return [bad.join(","), stateOf(ss[5]).word === t("act_offer"), stateOf(ss[5]).icon].join("/");
+    } finally { box.remove(); MAPV.root = null; MAPV.nodes.clear(); MAPV.shown = {}; MAP.pos = null; Object.assign(MAPF, {key: null, hist: [], tty: undefined, view: null}); }
+  })()`, "one state, two views");
+  if (views !== "/true/bulb") errors.push("the map and the Board say the same (M-0a, #602): " + views);
   // #514: CARD-31 a folded branch keeps the focus, its links and the terminal's leaf, "+N folded" opens it; CARD-28 the
   // waiting branch names who waits longest (a click: focus), n goes to the next waiting one; CARD-29 ✗ CI and 💬 on a
   // leaf; CARD-30 >_ on the terminal's leaf, apart from the focus
@@ -1245,10 +1269,10 @@ try {
       // TURN-17 (#455): a 💡 is shown, not counted: an idle row says Offers, the offer's words on hover
       const offer = liveCard({...session, lane: "done", label: {code: "ready"}, entry: {...session.entry, turn_mark: {mark: "💡", words: "Want **CI** too?", since: ""}}});
       const os = offer.querySelector(".board-status"), idle = detail("").querySelector(".board-status");
-      ok.push(os.textContent === t("act_offer"), os.title === "💡 Want CI too?", os.classList.contains("offer"), idle.textContent === t("act_done"));
+      ok.push(os.textContent === t("act_offer"), os.title === t("act_offer") + ": Want CI too?", os.classList.contains("offer"), idle.textContent === t("act_done"));
       // M-0b (#581): idle with its own work going on says Awaiting, and what, in the task's words
       const aw = liveCard({...session, lane: "wait", label: {code: "waits_on", arg: "Watch CI and merge PR 7"}, focus_detail: "x"}), as = aw.querySelector(".board-status");
-      ok.push(as.textContent === t("act_waits_on"), as.title === "⏳ Watch CI and merge PR 7", as.classList.contains("waits"),
+      ok.push(as.textContent === t("act_waits_on"), as.title === t("act_waits_on") + ": Watch CI and merge PR 7", as.classList.contains("waits"),
         aw.querySelector(".board-detail").textContent === "Watch CI and merge PR 7", t("act_waits_on") !== t("act_done"));
       const cfg = CFG, front = FRONT;
       try {
