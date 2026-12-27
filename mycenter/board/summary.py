@@ -59,7 +59,7 @@ def view(bounds, now=None):
         ivs = [i for i in store.intervals(start=a, end=b) if i["end"] is not None]
         prompts = [e["at"] for e in store.events(start=a, end=b) if e["kind"] == "started"]
     out_days = [summary.day(ivs, prompts, x, y) for x, y in zip(bounds, bounds[1:])]
-    workdays = [(d["w0"], d["w1"]) for d in out_days if d]
+    workdays = [(d["w0"], d["w1"]) for d in out_days if d and d["w0"] is not None]
     st = actions.load_state()
     links, titles = actions.task_links(st), st.get("titles", {})
     with base.INDEX.lock:

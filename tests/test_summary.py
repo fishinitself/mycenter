@@ -19,33 +19,54 @@ def iv(kind, start, end, sid="a", tasks=()):
 
 class Numbers(unittest.TestCase):
     def test_example_of_the_epic(self):
-        """SUM-1, SUM-2: two agents on one task 10:00-10:30, my prompts at 10:00 and 10:10: 60 agent-minutes,
-        two in parallel, my visit 15 minutes."""
+        """SUM-1, SUM-2: two agents on one task 10:00-10:30, my prompts at 10:05 and 10:10: 60 agent-minutes, two in
+        parallel; my time 10:03..10:20 (the lead before the first, the gap between, the full credit after the last)."""
         ivs = [iv("work", 10 * H, 10.5 * H, "a"), iv("work", 10 * H, 10.5 * H, "b")]
         d = summary.day(ivs, [10 * H + 300, 10 * H + 600], 0, DAY)
         self.assertEqual(d["agent"], H)
-        self.assertEqual(d["you"], 600)  # 5 minutes before the first prompt, to the last
-        self.assertEqual(d["peak"], 2.0)
+        self.assertEqual(d["you"], 1020)
+        self.assertEqual((d["parallel"], d["peak"]), (2.0, 2.0))
+        self.assertEqual(d["alone"], 2 * (1800 - 1020))  # #567: each agent's time outside my presence
         self.assertEqual(d["buckets"][60][0], 2.0)  # 10:00-10:10: two agents all the step
         self.assertEqual(len(d["buckets"]), 144)
 
-    def test_visits(self):
-        """SUM-1: prompts less than 20 minutes apart are one visit."""
-        self.assertEqual(summary.visits([1000, 1500, 2600, 9000]), [(700, 2600), (8700, 9000)])  # 1100 s apart: one visit; 6400 s: two
-        self.assertEqual(summary.visits([]), [])
+    def test_one_agent_on_its_own(self):
+        """SUM-1 (#567): one prompt, then the agent works two hours alone: parallel 1, not agent time over my day;
+        on its own all but the 10 minutes after my prompt."""
+        d = summary.day([iv("work", 9 * H, 11 * H)], [9 * H], 0, DAY)
+        self.assertEqual((d["parallel"], d["peak"], d["you"], d["alone"]), (1.0, 1.0, 720, 2 * H - 600))
+
+    def test_my_time_is_smooth(self):
+        """SUM-1 (#567): a minute more between two prompts never changes my time by more than a minute, and never
+        lowers it; a long gap adds at most CREDIT."""
+        you = lambda g: sum(y - x for x, y in summary.presence([0, g]))
+        prev = you(0)
+        for g in range(60, 3 * H, 60):
+            now = you(g)
+            self.assertTrue(prev <= now <= prev + 60.001, (g, prev, now))
+            prev = now
+        self.assertAlmostEqual(you(10 * H), 2 * (summary.LEAD + summary.CREDIT))
+        self.assertEqual(summary.credit(30), 30)  # a short gap is all mine
+        self.assertEqual(summary.presence([]), [])
 
     def test_waits_only_inside_my_workday(self):
-        """SUM-1: a wait outside my first..last prompt is not mine to answer; the response is the median under 4 h."""
+        """SUM-1: a wait outside my first..last prompt is not mine to answer; the response is the median under 4 h;
+        #567: the wall time when at least one agent waited, and agent work inside the workday for the wait share."""
         ivs = [iv("human", 2 * H, 12 * H), iv("human", 12 * H, 12 * H + 60), iv("human", 13 * H, 13 * H + 180),
-               iv("human", 14 * H, 20 * H)]
+               iv("human", 14 * H, 20 * H), iv("human", 15 * H, 16 * H, "b"), iv("work", 8 * H, 10 * H)]
         d = summary.day(ivs, [9 * H, 13.5 * H, 16 * H], 0, DAY)
-        self.assertEqual(d["wait"], 3 * H + 60 + 180 + 2 * H)  # 9..12, the two short ones, 14..16
-        self.assertEqual(d["resp"], 120)  # 60 and 180; the 10-hour one ended in the day but is not a response
+        self.assertEqual(d["wait"], 3 * H + 60 + 180 + 2 * H + H)  # 9..12, the two short ones, 14..16, b's 15..16
+        self.assertEqual(d["waited"], 3 * H + 60 + 180 + 2 * H)  # b waited while a did: once
+        self.assertEqual(d["resp"], 180)  # 60, 180 and b's hour; the 10-hour one ended in the day but is not a response
+        self.assertEqual(d["in_day"], H)  # the work 8..10 inside 9..16
         self.assertEqual(sum(b[1] for b in d["buckets"][:9 * 6]), 0)  # nothing before 9:00
 
-    def test_no_prompt_no_day(self):
-        """SUM-1: a day with no prompt of mine is not shown, even when an agent ran."""
-        self.assertIsNone(summary.day([iv("work", 1 * H, 2 * H)], [], 0, DAY))
+    def test_a_day_on_their_own(self):
+        """SUM-1 (#567): a day with agent work and no prompt of mine is shown: all of it on their own, no workday, no
+        waits for me; a day with neither is not."""
+        d = summary.day([iv("work", 1 * H, 3 * H), iv("human", 3 * H, 5 * H)], [], 0, DAY)
+        self.assertEqual((d["agent"], d["alone"], d["wait"], d["w0"], d["you"]), (2 * H, 2 * H, 0, None, 0))
+        self.assertIsNone(summary.day([iv("external", 1 * H, 2 * H)], [], 0, DAY))
 
     def test_tool_counts_external_does_not(self):
         """SUM-1: agent time is work and tools (ACT-2); a wait for checks is not work."""

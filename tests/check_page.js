@@ -658,12 +658,14 @@ if (unknown.length) { console.error("Settings fields with no entry in mycenter/s
   // SUM-4: hours, never days; the page's language
   const durs = [20, 45 * 60, 90 * 60, 82 * 3600].map(en.sumDur).join("|"), rdur = ru.sumDur(90 * 60);
   if (durs !== "1 min|45 min|1.5 h|82 h" || rdur !== "1,5 ч") fail("sumDur (SUM-4): " + durs + " " + rdur);
-  // SUM-2: leverage, parallel over my workdays, the peak, the median response; the two hours waited most
+  // SUM-2: leverage, parallel over the steps an agent worked (#567), the peak, the median response, on their own,
+  // the wait share inside my workdays; a day with no prompt of mine counts (#567); the two hours waited most
   const b = Array.from({length: 144}, () => [0, 0, 0]); for (let j = 60; j < 66; j++) b[j][1] = 2;
-  const days = [{agent: 7200, you: 3600, wait: 600, w0: 0, w1: 3300, peak: 2, resp: 60, buckets: b, start: 0},
-    {agent: 3600, you: 1800, wait: 0, w0: 0, w1: 1500, peak: 1, resp: 300, buckets: Array.from({length: 144}, () => [0, 0, 0]), start: 86400}];
+  const days = [{agent: 7200, you: 3600, wait: 600, alone: 1800, in_day: 3000, waited: 300, busy: 3600, w0: 0, w1: 3300, peak: 2, resp: 60, buckets: b, start: 0},
+    {agent: 3600, you: 0, wait: 0, alone: 3600, in_day: 0, waited: 0, busy: 1800, w0: null, w1: null, peak: 2, resp: null, buckets: Array.from({length: 144}, () => [0, 0, 0]), start: 86400}];
   const T = en.sumTotals(days);
-  if (T.lever !== 2 || T.parallel !== 10800 / 5400 || T.peak !== 2 || T.resp !== 300 || T.wait !== 600) fail("sumTotals (SUM-2): " + JSON.stringify(T));
+  if (T.lever !== 3 || T.parallel !== 2 || T.peak !== 2 || T.resp !== 60 || T.wait !== 600 || T.alone !== 5400 || T.share !== 600 / 3600 || T.waited !== 300)
+    fail("sumTotals (SUM-2): " + JSON.stringify(T));
   const w = en.sumWorst(days);
   if (!w || w.d !== days[0] || w.j !== 54) fail("sumWorst (SUM-2): the two hours with the most waiting start at 9:00, got " + (w && w.j));
   // SUM-2: 8..23, wider when there was work earlier
