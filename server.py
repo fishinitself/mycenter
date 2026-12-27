@@ -180,6 +180,8 @@ class H(BaseHTTPRequestHandler):
                 return self._send(200, {"texts": asks.take_for_app(b.get("sid") or "")})
             if p == "/api/human":
                 return self._send(200, human.change(b))
+            if p == "/api/reports":
+                return self._send(200, timeline.report(b))
             if p == "/api/timeline":
                 return self._send(200, timeline.request(b))
             if p == "/api/history":

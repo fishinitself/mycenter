@@ -2017,6 +2017,24 @@ and corrections locally. Keep 30 days by default, with 7, 90 and 365 days also a
 tracking off erases focus data. An explicit erase also prevents reimport from older logs. The
 agent journal, search and original transcripts have independent lifetimes.
 
+ACT-10. **Day and week reports** (#548). The day follows the selected date in Timeline. The week
+runs from Monday through Sunday in the browser's calendar. Clip at local midnights. Include enabled
+agents and the person's corrected focus. Exclude open and incomplete intervals and show their count.
+A missing recap changes no time. A weekly bar opens that day in Timeline.
+
+ACT-11. **Attribution**. Keep separate totals for agent work, human focus (manual and estimated),
+waiting for the person, tools and external events. A set of simultaneous task links gets one combined
+row. Project rows group issue keys by prefix and repository issues by owner/repository. A shared
+prefix counts once. Keep unknown assignments visible. A switch belongs to the destination task when
+the prior focus interval on this local day had a different known task. An exclusion or an unknown
+task breaks the sequence. Grouping by project retains the task switch counts.
+
+ACT-12. **Parallel work**. Active time is the union of working intervals. Average concurrency divides
+agent work by active time. Peak counts simultaneous sessions, with an end before a start at the same
+instant. Elapsed time in a row runs from the first observed interval to the last, including gaps
+between them. Two agents working the same half hour with ten minutes of human focus contribute one
+agent hour, thirty active minutes, ten human minutes and a peak of two.
+
 ## Panes
 
 PANE-1. Your turn, Radar and Sessions start visible, Recaps and Archive hidden.

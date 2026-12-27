@@ -2253,6 +2253,23 @@ try {
       edit.querySelector(".primary").click();
       await wait(() => dlg.querySelector(".hf-manual"));
       checks.push(dlg.querySelector(".hf-row").textContent.includes("00:15:00"));
+      // ACT-10..ACT-12. Follow the saved correction into both reports and back to the same day.
+      const selectedDate = dlg.querySelector("input[type=date]").value;
+      dlg.querySelector(".tl-reports").click();
+      const report = document.querySelector("dialog.reports");
+      await wait(() => report.querySelector(".rp-total"));
+      checks.push(report.querySelector(".rp-total").textContent.includes("00:15:00"),
+        report.querySelector("summary").textContent.includes("ABC-1"));
+      report.querySelector(".rp-switch button:last-child").click();
+      await wait(() => report.querySelectorAll(".rp-chart button").length === 7);
+      report.querySelector("button[value=projects]").click();
+      checks.push(report.querySelector("summary b").textContent.trim() === "ABC");
+      report.querySelector("summary").click();
+      checks.push(report.querySelector("details[open] .rp-details").textContent.includes("00:15:00"));
+      const dayIndex = (new Date(selectedDate + "T12:00").getDay() + 6) % 7;
+      report.querySelectorAll(".rp-chart button")[dayIndex].click();
+      await wait(() => !report.open && dlg.querySelector(".hf-manual"));
+      checks.push(dlg.querySelector("input[type=date]").value === selectedDate);
       dlg.querySelector(".hf-manual").click();
       const form = document.querySelector("dialog.hf[open]"), mode = form.querySelector("select");
       checks.push(form.querySelector("input[type=text]").value === "ABC-1");
@@ -2263,7 +2280,7 @@ try {
       return checks.join();
     } finally { document.querySelector("dialog.hf[open]")?.close(); dlg.close(); }
   })()`, "human focus");
-  if (focusDay !== "true,true,true") errors.push("human focus (ACT-7): " + focusDay);
+  if (focusDay !== Array(8).fill(true).join()) errors.push("human focus (ACT-7): " + focusDay);
   await sleep(500);
   sock.close();
   console.log(`views, ${tabs.length} settings tabs, themes, the task picker: ${errors.length ? errors.length + " errors" : "no errors"}`);

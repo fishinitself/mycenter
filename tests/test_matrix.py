@@ -33,7 +33,7 @@ VIA = {
     "/api/new": "cap:new", "/api/from_jira": "cap:new", "/api/tasks/start": "cap:new", "/api/prs/session": "cap:new",
     "/api/reply": "cap:send", "/api/stranded": "cap:send", "/api/feed/ask": "cap:send", "/api/mail/ask": "cap:send",
     "/api/prs/ask": "cap:send", "/api/props": "cap:rename", "/api/hook/stop": "cap:send_later",
-    "/api/timeline": "timeline", "/api/state": "stage:live", "/api/archive": "stage:archive", "/api/history": "stage:search",
+    "/api/reports": "reports", "/api/timeline": "timeline", "/api/state": "stage:live", "/api/archive": "stage:archive", "/api/history": "stage:search",
     "/api/handoff": "handoff", "/api/handoff/status": "handoff", "/api/close_note": "helper",
     "/api/power_off": "power", "/api/power_on": "power", "/api/power_forget": "power", "/api/mcp/*": "tools",
 }
@@ -41,6 +41,7 @@ VIA = {
 # A cell: "test:<module>.<Class>.<method>" or "test:<file>.mjs:<words of its check>"; "except:<AG-0 tag>": the agent
 # cannot do it; "gap:G<n>#<issue>": the board does not do it yet; "same:<row>": another row's cell covers it.
 MATRIX = {
+    "reports": {"claude": "test:test_reports.Reports.test_request", "codex": "test:test_reports.Reports.test_request"},
     "timeline": {"claude": "test:test_timeline.Timeline.test_day", "codex": "test:test_timeline.Timeline.test_day"},
     "cap:focus": {"claude": "test:test_agents.ClaudeActions.test_color_model_fork_focus_send_later",
                   "codex": "test:test_codex.Where.test_terminals_and_the_app"},

@@ -3,7 +3,7 @@ import os
 from contextlib import closing
 
 from .. import agents
-from ..rules import load
+from ..rules import load, reports
 from ..rules.attention import epoch
 from ..sessions import actions, activity
 from ..settings import config
@@ -53,3 +53,23 @@ def rows(intervals, titles, entries, steps):
                 lane["name"] = lane["name"] or step.get("name", "")
                 break
     return list(lanes.values())
+
+
+def report(body):
+    """ACT-10. Browser-supplied local midnights preserve daylight saving changes."""
+    bounds = body.get("bounds")
+    if (not isinstance(bounds, list) or len(bounds) not in (2, 8)
+            or not all(type(v) is int and abs(v) < 10**11 for v in bounds)
+            or not all(22 * 3600 <= b - a <= 26 * 3600 for a, b in zip(bounds, bounds[1:]))):
+        return {"failed": True}
+    start, end = bounds[0], bounds[-1]
+    enabled = {name for name, provider in agents.AGENTS.items() if provider.on()}
+    with closing(activity.Store(os.path.join(config.DATA, "activity.db"))) as store:
+        store.db.execute("BEGIN")
+        focus = human.day(store.db, start, end, enabled)
+        intervals = [x for x in store.intervals(start, end) if x["agent"] in enabled]
+    lanes = rows(intervals, {}, {}, recaps.steps())
+    result = reports.summarize(bounds, lanes, focus["spans"])
+    result["focusStart"] = focus["settings"]["cutoff"] if focus["settings"]["days"] else None
+    result["gaps"] = sum(not x["complete"] for x in intervals)
+    return result

@@ -1,6 +1,11 @@
 // ---- i18n: ru / en, choice remembered in this browser ----
 const I18N = {
   ru: {
+    rpTitle: "Отчёты", rpDay: "День", rpWeek: "Неделя", rpPrev: "Предыдущий период", rpNext: "Следующий период",
+    rpManual: "Вручную {0}", rpActive: "Активны {0}", rpOther: "Прочие ожидания {0}", rpConcurrency: "Одновременно", rpPeak: "Пик {0}",
+    rpDisabled: "Учёт моего времени отключён.", rpPartial: "Данные о моём времени доступны не за весь период.", rpGaps: "Неполных интервалов вне расчёта — {0}.", rpTask: "Задача", rpProject: "Проект",
+    rpProjects: "По проектам", rpTotal: "Итого", rpElapsed: "От начала до конца", rpEstimated: "Оценка", rpSwitches: "Переключения",
+    rpNote: "Нагрузка усреднена за время работы хотя бы одного агента. Переключение учитывается при переходе к другой известной задаче в течение дня. Раскройте строку для детализации и сводок.",
     hfTitle: "Моё время", hf_prompt: "Сообщение", hf_front: "Переход в терминал", hf_manual: "Вручную", hf_exclude: "Исключить",
     hf_auto: "Автооценка", hfRange: "Правка изменит только выбранное время. Для конца дня укажите 00:00.", hfSignal: "{0} в {1}. Правка изменит только выбранное время.", hfFrom: "Начало", hfTo: "Конец",
     hfMode: "Режим", hfTask: "Ключ задачи", hfError: "Проверьте ключ и время. Интервал должен быть в прошлом и в пределах срока хранения.", hfInfo: "Штриховка показывает оценку до {0} мин после действия. Сплошной цвет показывает ручную запись. Выберите строку или задайте интервал ниже.", hfSettings: "Сигналы и хранение на устройстве",
@@ -159,6 +164,11 @@ const I18N = {
     askResumed: "Продолжаю сессию с вопросом про PR", inProgress: "В работе (есть сессия)",
   },
   en: {
+    rpTitle: "Reports", rpDay: "Day", rpWeek: "Week", rpPrev: "Previous period", rpNext: "Next period",
+    rpManual: "Manual {0}", rpActive: "Active {0}", rpOther: "Other waits {0}", rpConcurrency: "Avg. concurrency", rpPeak: "Peak {0}",
+    rpDisabled: "Human focus tracking is off.", rpPartial: "Human focus history covers only part of this period.", rpGaps: "Incomplete intervals omitted — {0}.", rpTask: "Task", rpProject: "Project",
+    rpProjects: "By project", rpTotal: "Total", rpElapsed: "First to last", rpEstimated: "Estimated", rpSwitches: "Switches",
+    rpNote: "Concurrency is averaged over time with at least one agent working. A switch counts a move to another known task within a day. Expand a row for details and recaps.",
     hfTitle: "My time", hf_prompt: "Message", hf_front: "Terminal switch", hf_manual: "Manual", hf_exclude: "Exclude",
     hf_auto: "Automatic", hfRange: "Only the chosen range changes. Use 00:00 for the end of the day.", hfSignal: "{0} at {1}. Only the chosen range changes.", hfFrom: "Start", hfTo: "End",
     hfMode: "Mode", hfTask: "Task key", hfError: "Check the key and times. Choose a past interval within the retention period.", hfInfo: "Stripes show estimates of up to {0} min after an action. Solid bars show manual entries. Select a row or enter a range below.", hfSettings: "Signals and local storage",
@@ -317,6 +327,11 @@ const I18N = {
     askResumed: "Resuming the session with the PR question", inProgress: "In progress (has a session)",
   },
   id: {
+    rpTitle: "Laporan", rpDay: "Hari", rpWeek: "Minggu", rpPrev: "Periode sebelumnya", rpNext: "Periode berikutnya",
+    rpManual: "Manual {0}", rpActive: "Aktif {0}", rpOther: "Tunggu lainnya {0}", rpConcurrency: "Rata-rata paralel", rpPeak: "Puncak {0}",
+    rpDisabled: "Pelacakan fokus dinonaktifkan.", rpPartial: "Riwayat fokus tidak mencakup seluruh periode.", rpGaps: "Interval tidak lengkap yang diabaikan — {0}.", rpTask: "Tugas", rpProject: "Proyek",
+    rpProjects: "Per proyek", rpTotal: "Total", rpElapsed: "Awal hingga akhir", rpEstimated: "Perkiraan", rpSwitches: "Peralihan",
+    rpNote: "Rata-rata agen dihitung saat setidaknya satu agen bekerja. Peralihan dihitung saat berpindah ke tugas lain yang diketahui dalam sehari. Buka baris untuk melihat rincian dan ringkasan.",
     hfTitle: "Waktu saya", hf_prompt: "Pesan", hf_front: "Beralih terminal", hf_manual: "Manual", hf_exclude: "Kecualikan",
     hf_auto: "Otomatis", hfRange: "Hanya rentang terpilih yang berubah. Gunakan 00:00 untuk akhir hari.", hfSignal: "{0} pukul {1}. Hanya rentang terpilih yang berubah.", hfFrom: "Mulai", hfTo: "Selesai",
     hfMode: "Mode", hfTask: "Kunci tugas", hfError: "Periksa kunci dan waktu. Pilih rentang yang sudah berlalu dalam masa penyimpanan.", hfInfo: "Garis menunjukkan perkiraan hingga {0} menit setelah tindakan. Warna penuh menunjukkan entri manual. Pilih baris atau masukkan rentang.", hfSettings: "Sinyal dan penyimpanan lokal",
@@ -448,6 +463,11 @@ const I18N = {
     inProgress: "Sedang dikerjakan (ada sesinya)",
   },
   el: {
+    rpTitle: "Αναφορές", rpDay: "Ημέρα", rpWeek: "Εβδομάδα", rpPrev: "Προηγούμενη περίοδος", rpNext: "Επόμενη περίοδος",
+    rpManual: "Χειροκίνητα {0}", rpActive: "Ενεργοί {0}", rpOther: "Άλλες αναμονές {0}", rpConcurrency: "Ταυτόχρονα", rpPeak: "Μέγιστο {0}",
+    rpDisabled: "Η καταγραφή εστίασης είναι απενεργοποιημένη.", rpPartial: "Το ιστορικό εστίασης καλύπτει μόνο μέρος της περιόδου.", rpGaps: "Ελλιπή διαστήματα που εξαιρέθηκαν — {0}.", rpTask: "Εργασία", rpProject: "Έργο",
+    rpProjects: "Ανά έργο", rpTotal: "Σύνολο", rpElapsed: "Αρχή έως τέλος", rpEstimated: "Εκτίμηση", rpSwitches: "Εναλλαγές",
+    rpNote: "Ο μέσος όρος αφορά τον χρόνο που εργάζεται τουλάχιστον ένας πράκτορας. Μετράμε κάθε αλλαγή μεταξύ γνωστών εργασιών την ίδια ημέρα. Ανοίξτε τη γραμμή για λεπτομέρειες και συνόψεις.",
     hfTitle: "Ο χρόνος μου", hf_prompt: "Μήνυμα", hf_front: "Αλλαγή τερματικού", hf_manual: "Χειροκίνητα", hf_exclude: "Εξαίρεση",
     hf_auto: "Αυτόματα", hfRange: "Αλλάζει μόνο το επιλεγμένο διάστημα. Βάλτε 00:00 για το τέλος της ημέρας.", hfSignal: "{0} στις {1}. Αλλάζει μόνο το επιλεγμένο διάστημα.", hfFrom: "Έναρξη", hfTo: "Λήξη",
     hfMode: "Τρόπος", hfTask: "Κλειδί εργασίας", hfError: "Ελέγξτε το κλειδί και τις ώρες. Επιλέξτε παλαιότερο διάστημα εντός της περιόδου διατήρησης.", hfInfo: "Οι ρίγες δείχνουν εκτίμηση έως {0} λεπτά μετά την ενέργεια. Το συμπαγές χρώμα δείχνει χειροκίνητη καταχώριση. Επιλέξτε γραμμή ή ορίστε διάστημα.", hfSettings: "Ενδείξεις και τοπική αποθήκευση",

@@ -196,6 +196,8 @@
     date = el("input", {type: "date", value: iso(new Date()), "aria-label": t("tlDate"), onchange: load});
     grouping = el("select", {"aria-label": t("tlGroup"), onchange: render},
       el("option", {text: t("tlSession"), value: "session"}), el("option", {text: t("tlTask"), value: "task"}));
+    const reports = el("button", {text: t("rpTitle"), class: "tl-reports",
+      onclick: () => openReports(date.value, value => { date.value = value; load(); }, iso, duration)});
     personal = el("button", {text: t("hfTitle"), onclick: () => person?.open()});
     plot = el("div", {class: "tl-plot"});
     detail = el("div", {class: "tl-detail"});
@@ -204,7 +206,7 @@
       el("div", {class: "tl-controls"},
         el("button", {text: "‹", "aria-label": t("tlPrev"), onclick: () => move(-1)}), date,
         el("button", {text: "›", "aria-label": t("tlNext"), onclick: () => move(1)}),
-        el("button", {text: t("tlToday"), onclick: () => { date.value = iso(new Date()); load(); }}), personal, grouping),
+        el("button", {text: t("tlToday"), onclick: () => { date.value = iso(new Date()); load(); }}), reports, personal, grouping),
       el("div", {class: "tl-legend"}, kinds.map(k => el("span", {}, el("i", {class: "tl-" + k}), t("tl_" + k)))),
       plot, detail);
     dialog.showModal();
