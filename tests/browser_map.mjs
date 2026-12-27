@@ -80,8 +80,12 @@ try {
       applyTheme(th); LANG = language; MAP_GST = {pr: "fold"};
       box.style.width = width + "px"; MAPV.root = null; MAPV.nodes.clear(); MAPV.shown = {}; MAP.pos = null; box.replaceChildren(); MAPF.key = fk; draw(); draw();
       if (fk !== "s:a") {
-        const sum = box.querySelector('.map-stage > .mn[data-k="o:FIT-1"] .mo-sum'), want = [["block", 1], ["me", 2], ["work", 2]].map(([x, c]) => t("mapMean_" + x) + " " + c).join(" · ");
+        const sum = box.querySelector('.map-stage > .mn[data-k="o:FIT-1"] .mo-sum'), want = [["block", 1], ["me", 2], ["work", 3]].map(([x, c]) => t("mapMean_" + x) + " " + c).join(" · ");
         if (!sum || sum.textContent !== want) bad.push(at + "the task's line: " + (sum && sum.textContent));
+        // CARD-43 (#553): its parts in groups by meaning, in their order; the sessions that wait for me are rows
+        const gs = Object.keys(MAP.pos).filter(k => k.startsWith("k:")).sort((x, y) => MAP.pos[x].y - MAP.pos[y].y).join(" ");
+        if (gs !== "k:block k:me k:work") bad.push(at + "groups " + gs);
+        if (!MAP.pos["a:a"] || !MAP.pos["a:b"] || !MAP.pos["b:c1"]) bad.push(at + "rows " + Object.keys(MAP.pos).filter(k => /^[abpq]:/.test(k)).join(" "));
       }
       const nodes = [...box.querySelectorAll(".map-stage > .mn")], rs = nodes.map(x => x.getBoundingClientRect());
       nodes.forEach((x, i) => { for (const c of x.querySelectorAll("*")) { if (c.closest("svg") && c.tagName !== "svg") continue;

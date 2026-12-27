@@ -1556,7 +1556,7 @@ CARD-28. **The tree** (#500). The map is a mind map of the live sessions, with n
          those leaves are lit, so what the current work touches is seen at once. A task or pull request
          in focus stands there alone, level with its sessions' leaves, and says how many sessions it has when there are
          two or more ("Sessions: 2"; one is what its one line shows, #522);
-         right of it, in groups by kind ("PRs", "Branches", "Builds", "Messages"), stand what it is made of, from the sessions' trees (a task's branches, a branch with
+         right of it, in groups by kind ("PRs", "Branches", "Builds", "Messages"; a task's by meaning, CARD-43), stand what it is made of, from the sessions' trees (a task's branches, a branch with
          pull requests as its pull requests, and their builds with their state in words: running, failed, passed; the
          board's pull requests whose title or branch names the task; a
          pull request's or a branch's builds), each with a plain line to it, and the Radar's messages that name a task
@@ -1617,6 +1617,11 @@ CARD-43. **What a task waits on** (epic #545). Each part of a task in focus mean
          no due dates and no links between tasks, so nothing is guessed from them. The task in focus says it in one
          line under its title, only the meanings it has: "Blocks 2 · Waiting for you 1 · In progress 2 · Done 2"
          (#552); "Waiting for you" is the same words as the sessions' state (M-0a).
+         Its parts stand in groups by meaning, in that order, instead of by kind (#553): each group open, Done folded,
+         a click opens or folds it and the choice is remembered. The rows are its parts as CARD-28 says, the pull
+         requests and branches of a session whose one task it is (S-22) that stand under no task, and its sessions
+         that wait for me, each with its name and its question first (TURN-19); a click on such a row puts the session
+         in focus. A pull request or a branch in focus keeps its groups by kind.
 
 ### The screen stays still
 

@@ -306,6 +306,10 @@ const fail = msg => { console.error(msg); process.exit(1); };
   if (withPrs !== "p:u/7@a b:c1@a p:⎇r/b2@b b:c2@b p:u/9@c") fail("mapParts (CARD-28, #516): the board's PRs that name the task, each once " + withPrs);
   const prParts = F.mapParts(ss, all.objs.find(x => x.ref === "u/7")).map(p => p.k).join(" ");
   if (prParts !== "b:c1") fail("mapParts (CARD-28, #516): a PR's builds are its branch's " + prParts);
+  // CARD-43 (#553): the PRs and branches of a session whose one task it is (S-22), standing under no task, are its parts
+  const rel = sess("r", [task("ABC-1", []), pr("u/47"), br("b3", [chain("c3", "finished")])]), other = sess("x", [pr("u/99")]);
+  const own = F.mapParts([...ss, rel, other], o, [], s => ({r: "ABC-1", x: "ABC-9"})[s.entry.id] || "").map(p => p.k).join(" ");
+  if (own !== "p:u/7 b:c1 p:⎇r/b2 b:c2 p:u/47 p:⎇r/b3 b:c3") fail("mapParts (#553): its sessions' own PRs and branches " + own);
   const whys = o.links.map(l => l.sid + "=" + l.why).join(" "), pw = all.objs.find(x => x.ref === "u/7").links[0].why;
   if (whys !== "a=itsWork b=byHand c=named" || pw !== "branchPr") fail("mapWhy (CARD-27, #516): " + whys + " / " + pw);
   const feeds = [["mail", {items: [{id: "1", keys: ["ABC-1"]}, {id: "2", keys: ["ABC-2"]}]}], ["teams", {items: [{id: "x", keys: ["ABC-1", "ABC-3"]}]}]];
@@ -381,13 +385,19 @@ const fail = msg => { console.error(msg); process.exit(1); };
   const lanes = mapJs.slice(mapJs.indexOf("const MAP_LANES"), mapJs.indexOf("\n", mapJs.indexOf("const mapLane")));
   const kinds = mapJs.slice(mapJs.indexOf("const MAP_KINDS_G"), mapJs.indexOf("\n", mapJs.indexOf("const MAP_KINDS_G")));
   const BOX = "function mapBox(k) { return k.startsWith('s:') ? {w: 360, h: 30} : k.startsWith('g:') ? {w: 150, h: 30} : k.startsWith('k:') ? {w: 150, h: 28} : k === 'r:' ? {w: 130, h: 34} : {w: 300, h: 26}; }";
-  const F = new Function(BOX + lanes + ";" + kinds + ";" + ["mapWhy", "mapModel", "mapFocusModel", "mapInner", "mapArc", "mapTree", "mapDone", "mapGroups", "mapPartDone"].map(fn).join("\n")
-    + "; return {mapFocusModel, mapTree, mapGroups, mapDone, mapPartDone};")();
+  const mean = (mapJs.match(/const MAP_MEAN = [^\n]*/) || [""])[0];
+  const F = new Function(BOX + lanes + ";" + kinds + ";" + mean + ";" + ["mapWhy", "mapModel", "mapFocusModel", "mapInner", "mapArc", "mapTree", "mapDone", "mapGroups", "mapPartDone"].map(fn).join("\n")
+    + "; return {mapFocusModel, mapTree, mapGroups, mapDone, mapPartDone, MAP_MEAN};")();
   const mem = [{k: "o:A-1", kind: "task", done: true}, {k: "o:u/1", kind: "pr", done: true}, {k: "o:u/2", kind: "pr", done: false}, {k: "o:A-2", kind: "task", done: false}, {k: "o:A-3", kind: "task", done: true}];
   const g = st => JSON.stringify(F.mapGroups(mem, st).map(x => [x.k, x.n, x.fin, x.state, x.items.join(" ")]));
   if (g({}) !== JSON.stringify([["k:task", 3, 2, "active", "o:A-2 z:task"], ["k:pr", 2, 1, "active", "o:u/2 z:pr"]])) fail("mapGroups (#522): active at first, finished as one row " + g({}));
   if (g({task: "fold", pr: "all"}) !== JSON.stringify([["k:task", 3, 2, "fold", ""], ["k:pr", 2, 1, "all", "o:u/1 o:u/2"]])) fail("mapGroups (#522): folded, all " + g({task: "fold", pr: "all"}));
   if (F.mapGroups([{k: "o:A-2", kind: "task", done: false}], {})[0].items.join() !== "o:A-2") fail("mapGroups (#522): no finished, no row");
+  // CARD-43 (#553): a task's groups by meaning, in their order: open, Done folded; a kind's stored state is its own
+  const mm = [{k: "p:u/1", kind: "done", done: true}, {k: "b:c1", kind: "block", done: false}, {k: "a:s1", kind: "me", done: false}, {k: "p:u/2", kind: "work", done: false}, {k: "b:c2", kind: "block", done: false}];
+  const gm = st => JSON.stringify(F.mapGroups(mm, st, F.MAP_MEAN).map(x => [x.k, x.state, x.items.join(" ")]));
+  if (gm({task: "fold", pr: "fold"}) !== JSON.stringify([["k:block", "all", "b:c1 b:c2"], ["k:me", "all", "a:s1"], ["k:work", "all", "p:u/2"], ["k:done", "fold", ""]])) fail("mapGroups (#553): by meaning " + gm({task: "fold", pr: "fold"}));
+  if (gm({done: "all", block: "fold"}) !== JSON.stringify([["k:block", "fold", ""], ["k:me", "all", "a:s1"], ["k:work", "all", "p:u/2"], ["k:done", "all", "p:u/1"]])) fail("mapGroups (#553): stepped " + gm({done: "all", block: "fold"}));
   const o = (kind, node) => ({kind, node});
   if (![F.mapDone(o("task", {done: true})), F.mapDone(o("pr", {state: "declined"})), !F.mapDone(o("pr", {state: "OPEN"}))].every(Boolean)) fail("mapDone (#522): as on a card");
   const b = (state, status) => F.mapPartDone({kind: "build", node: {tc: {state, status}}});

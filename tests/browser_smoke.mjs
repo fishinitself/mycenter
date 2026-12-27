@@ -754,7 +754,7 @@ try {
       // #522: a click on a group steps it: active, all, folded; the buttons set every group
       MAPF.key = "s:a"; draw(); kt().click(); draw(); kt().click(); draw(); out.push(objs() + "/" + kt().classList.contains("folded"));
       [...box.querySelectorAll(".map-gs button")][1].click(); draw(); out.push(objs() + "/" + box.querySelectorAll(".map-gs button.on").length);
-      [...box.querySelectorAll(".map-gs button")][2].click(); draw(); out.push(box.querySelector(".map-gs button:nth-child(3)").classList.contains("on") && Object.keys(MAP_GST).length === 5);
+      [...box.querySelectorAll(".map-gs button")][2].click(); draw(); out.push(box.querySelector(".map-gs button:nth-child(3)").classList.contains("on") && Object.keys(MAP_GST).length === MAP_KINDS_G.length + MAP_MEAN.length);  // #553: the meanings' groups too
       MAPF.key = "s:a"; draw(); const near = [...box.querySelectorAll(".ml-hit")].find(h => MAPV.paths[+h.dataset.i].a === "k:task" && MAPV.paths[+h.dataset.i].b === "o:NAV-1");  // the focus's line comes from the group (#522)
       near.dispatchEvent(new MouseEvent("click", {bubbles: true})); draw(); out.push(MAPF.key);  // from the focus: the object
       box.style.width = "700px"; MAPV.root = null; MAPV.nodes.clear(); MAPV.shown = {}; MAP.pos = null; box.replaceChildren(); MAPF.view = null; MAPF.key = "s:a"; draw(); draw();
