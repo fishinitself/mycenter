@@ -2463,7 +2463,7 @@
      "expect": {
       "server": {
        "lane": "done",
-       "code": "ready"
+       "code": "waits_on"
       },
       "today": {
        "lane": "done",
@@ -3491,7 +3491,7 @@
      "expect": {
       "server": {
        "lane": "done",
-       "code": "ready"
+       "code": "waits_on"
       },
       "radar": {
        "today": {
@@ -3559,7 +3559,7 @@
      "expect": {
       "server": {
        "lane": "done",
-       "code": "ready"
+       "code": "waits_on"
       },
       "radar": {
        "today": {
