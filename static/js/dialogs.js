@@ -75,29 +75,28 @@ async function loadTasks(force) {  // force: read the trackers anew, quietly, ov
 function sessAction(ss) {
   return () => openSession(ss).then(ok => ok !== false && $("dJira").close());
 }
-function taskRow(t) {
-  const tr = (...a) => window.t(...a);
-  const best = t.sessions[0];
-  const main = best ? sessAction(best) : (t.src || "jira") === "jira" ? () => openCreate(t.key, t._g) : () => startTask(t);
-  const extra = [...t.sessions.slice(1), ...t.mentions];
+function taskRow(task) {  // #584: `t` is the page's words; a task named t hid it, and a row with a menu threw
+  const best = task.sessions[0];
+  const main = best ? sessAction(best) : (task.src || "jira") === "jira" ? () => openCreate(task.key, task._g) : () => startTask(task);
+  const extra = [...task.sessions.slice(1), ...task.mentions];
   const row = el("div", {class: "pk-row", tabindex: 0, onclick: ev => { if (!ev.target.closest("button,a,details")) main(); },
-                         onkeydown: ev => { if (ev.key === "Enter") main(); }},
-    el("span", {class: "pk-st", text: t.status, style: "color:" + (CAT[t.category] || "var(--muted)")}),
-    el("a", {class: "pk-key", href: t.url, target: "_blank", text: t.key}),
-    el("span", {class: "pk-sum", text: t.summary, title: t.summary}),
+                         onkeydown: ev => { if (ev.key === "Enter" && ev.target === ev.currentTarget) main(); }},
+    el("span", {class: "pk-st", text: task.status, style: "color:" + (CAT[task.category] || "var(--muted)")}),
+    el("a", {class: "pk-key", href: task.url, target: "_blank", text: task.key}),
+    el("span", {class: "pk-sum", text: task.summary, title: task.summary}),
     el("span", {class: "pk-act"},  // what a click on the row does: its session (a dot in its color and its name), or create one
-      best ? el("button", {class: "pk-ses" + (best.live ? "" : " gone"), title: best.live ? tr("goLiveTip") : tr("resumeArchTip"), onclick: main},
-                 el("span", {class: "pk-dot", style: "background:" + (COLORS[best.color] || "var(--muted)")}), (best.live ? "" : "↻ ") + (sesName(best) || tr("session")))
-           : el("button", {class: "pk-new", text: tr("create"), onclick: main}),
+      best ? el("button", {class: "pk-ses" + (best.live ? "" : " gone"), title: best.live ? t("goLiveTip") : t("resumeArchTip"), onclick: main},
+                 el("span", {class: "pk-dot", style: "background:" + (COLORS[best.color] || "var(--muted)")}), (best.live ? "" : "↻ ") + (sesName(best) || t("session")))
+           : el("button", {class: "pk-new", text: t("create"), onclick: main}),
       extra.length || best ? el("details", {class: "pk-more", ontoggle: placeMenu}, el("summary", {title: t("cardMenuTip")}, gi("dots")),
         el("div", {class: "pk-menu"},
-          best ? el("button", {text: tr("newSessionItem"), onclick: () => openCreate(t.key, t._g)}) : null,
+          best ? el("button", {text: t("newSessionItem"), onclick: () => openCreate(task.key, task._g)}) : null,
           extra.map(ss => el("button", {text: (ss.live ? "→ " : "↻ ") + sesName(ss) +
-            (t.mentions.includes(ss) ? tr("mentions") : ""), onclick: sessAction(ss)})),
-          t.n_mentions > t.mentions.length ? el("span", {class: "meta", text: tr("mentionedMore", t.n_mentions - t.mentions.length)}) : null))
+            (task.mentions.includes(ss) ? t("mentions") : ""), onclick: sessAction(ss)})),
+          task.n_mentions > task.mentions.length ? el("span", {class: "meta", text: t("mentionedMore", task.n_mentions - task.mentions.length)}) : null))
         : el("span", {class: "pk-more-sp"})));  // no menu: its room kept, so the buttons line up
   if (best && best.live && best.color) row.style.boxShadow = "inset 3px 0 0 " + (COLORS[best.color] || best.color);
-  row.dataset.hay = (t.key + " " + t.summary + " " + t.status + " " + t.sessions.map(x => x.name).join(" ")).toLowerCase();
+  row.dataset.hay = (task.key + " " + task.summary + " " + task.status + " " + task.sessions.map(x => x.name).join(" ")).toLowerCase();
   return row;
 }
 // the "⋯" menu floats over the dialog (fixed position), so it is never clipped by the scrolling list
