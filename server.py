@@ -55,7 +55,8 @@ VERSION = _version()
 
 
 # ---- power off / on: close every session and open them all again later ------------------------------------
-# state["power_off"] = {"ts", "sessions": [sid, ...] in tab order, "closing": [sid, ...] still to close}
+# state["power_off"] = {"ts", "sessions": [sid, ...] in tab order, "closing": [sid, ...] still to close,
+#                       "procs": "wait"|"stop", "cut": {sid: what it was waiting on when closed}} (S-19a)
 
 
 class H(BaseHTTPRequestHandler):
@@ -212,7 +213,7 @@ class H(BaseHTTPRequestHandler):
             if p == "/api/resume":
                 return self._send(200, sessionops.resume(b))
             if p == "/api/power_off":
-                return self._send(200, {"n": power.power_off()})
+                return self._send(200, {"n": power.power_off(b)})
             if p == "/api/power_on":
                 return self._send(200, {"n": power.power_on()})
             if p == "/api/power_on_seen":

@@ -540,6 +540,39 @@ class LeftAlone(Base):
         self.assertEqual(sorted(st["power_off"]["sessions"]), ["cl1", "cx1", "cx2"])
         self.assertEqual(sorted(c.args[0]["entry"]["id"] for c in close.call_args_list), ["cl1", "cx1", "cx2"])
 
+    def test_close_all_and_processes(self):
+        """S-19a (#599): Close all waits for a session's background shells unless told to stop them; what closing cut off
+        (stopped shells, a wake-up not come) is kept, and Switch on tells the session once it is live."""
+        from mycenter.board import power
+        now = time.time()
+        sh = {"agent": "claude", "entry": {"id": "sh1", "bg_waits": [{"what": "Watch CI", "ts": now - 60}]}, "tty": "/dev/ttys031",
+              "pid": 31, "host": "term", "status": "shell", "bg": [{"cmd": "gh run watch", "age": 60}]}
+        wk = {"agent": "claude", "entry": {"id": "wk1", "wake": {"what": "check the deploy", "until": now + 600}}, "tty": "/dev/ttys032",
+              "pid": 32, "host": "term", "status": "idle", "bg": []}
+        for procs, closed in (("wait", ["wk1"]), ("stop", ["sh1", "wk1"])):
+            st: dict = {}
+            with mock.patch.object(agents, "live_sessions", return_value=[sh, wk]), \
+                    mock.patch.multiple(power.actions, load_state=lambda: json.loads(json.dumps(st)), update_state=lambda fn: fn(st),
+                                        front=lambda: {}, pending=lambda: {}), \
+                    mock.patch.object(power.core, "_epoch", side_effect=lambda ts: ts), \
+                    mock.patch.object(power, "_close", return_value="ok") as close:
+                power.power_off({"procs": procs})
+            self.assertEqual(sorted(c.args[0]["entry"]["id"] for c in close.call_args_list), closed, procs)
+            self.assertEqual(st["power_off"]["closing"], [] if procs == "stop" else ["sh1"], procs)
+            self.assertEqual(st["power_off"]["cut"], {"wk1": "check the deploy", **({"sh1": "Watch CI"} if procs == "stop" else {})}, procs)
+        queued = []
+        with mock.patch.object(power.base, "find_live", return_value={"x": 1}), \
+                mock.patch.object(power.base, "agent_of", return_value=mock.Mock(send=lambda sid, cmds: queued.append((sid, cmds)))):
+            self.assertTrue(power._tell_cut("sh1", "Watch CI", timeout=1))
+        self.assertEqual(queued, [("sh1", [power.CUT_NOTE.format("Watch CI")])])
+        with open(os.path.join(ROOT, "static", "js", "dialogs.js"), encoding="utf-8") as f:
+            groups = re.search(r"function powerGroups[\s\S]*?\n}", f.read()).group(0)
+        import subprocess
+        g = subprocess.run(["node", "-e", "const sesName = s => s.name, queued = () => [];" + groups + "; console.log(JSON.stringify(powerGroups(" + json.dumps([
+            {"name": "a", "power": "close", "lane": "wait", "label": {"arg": "Watch CI"}}, {"name": "b", "power": "close", "lane": "done"},
+            {"name": "c", "power": "close", "lane": "busy"}]) + ")))"], capture_output=True, check=True).stdout.decode("utf-8")  # UTF-8 on Windows too
+        self.assertEqual(json.loads(g)["proc"], ["a — Watch CI"])
+
     def test_close_all_says_what_it_does(self):
         """AG-3a (#329): the server says per session what Close all does with it, the page's dialog groups by that one
         answer (it does not look at the tab); an IDE's session, with no tab or app, stays."""

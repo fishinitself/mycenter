@@ -348,20 +348,29 @@ function powerOn() { api("/api/power_on", {}).then(r => { toast(t("powerOnDone",
 // S-19: before closing them all, what becomes of each: closes now, closes when Claude finishes, stays open (in the app)
 function powerGroups(live) {
   const name = sesName;  // S-22
-  const g = {now: [], wait: [], app: [], stay: []};  // S-20: one in the Claude app leaves the board, the app keeps it
+  const g = {now: [], wait: [], proc: [], app: [], stay: []};  // S-20: one in the Claude app leaves the board, the app keeps it
   // AG-3: the server's answer (power), the one the power switch closes by: a Codex session stays (CX-21)
-  for (const s of live) (!s.power ? g.stay : s.lane === "busy" || queued(s).length ? g.wait : s.power === "leave" ? g.app : g.now).push(name(s));
+  // S-19a (#599): one that waits on a process is asked about apart, with what it waits for
+  for (const s of live) {
+    const k = !s.power ? "stay" : s.lane === "busy" || queued(s).length ? "wait" : s.lane === "wait" ? "proc" : s.power === "leave" ? "app" : "now";
+    g[k].push(k === "proc" && s.label && s.label.arg ? name(s) + " — " + s.label.arg : name(s));
+  }
   return g;
 }
 function powerAsk(live) {
-  const g = powerGroups(live), n = g.now.length + g.wait.length + g.app.length;
+  const g = powerGroups(live), n = g.now.length + g.wait.length + g.proc.length + g.app.length;
+  let procs = "wait";  // S-19a (#599): wait for their processes, unless the user says stop them
+  const choice = (v, label) => el("label", {class: "pw-opt"}, el("input", {type: "radio", name: "pwProcs", value: v, checked: v === procs ? "" : null,
+    onchange: () => { procs = v; }}), " " + t(label));
+  const procPart = g.proc.length ? el("div", {class: "pw-g pw-proc"}, el("div", {class: "pw-h", text: t("pw_proc", g.proc.length)}),
+    el("ul", {}, ...g.proc.map(x => el("li", {text: x}))), choice("wait", "pwProcWait"), choice("stop", "pwProcStop")) : null;
   const part = (k, list) => list.length ? el("div", {class: "pw-g pw-" + k}, el("div", {class: "pw-h", text: t("pw_" + k, list.length)}),
     el("ul", {}, ...list.map(x => el("li", {text: x})))) : null;
-  const d = el("dialog", {class: "pw-dlg", "aria-labelledby": "pwHeading"}, el("h3", {id: "pwHeading", text: t("powerOffLbl")}), part("now", g.now), part("wait", g.wait), part("app", g.app), part("stay", g.stay),
+  const d = el("dialog", {class: "pw-dlg", "aria-labelledby": "pwHeading"}, el("h3", {id: "pwHeading", text: t("powerOffLbl")}), part("now", g.now), part("wait", g.wait), procPart, part("app", g.app), part("stay", g.stay),
     el("p", {class: "meta", text: t("powerOffLater")}),
     el("div", {class: "row"}, el("button", {text: t("cancel"), onclick: () => d.close()}),
       el("button", {class: "primary", text: t("powerOffGo", n), disabled: n ? null : "", onclick: () => { d.close();
-        api("/api/power_off", {}).then(r => { toast(t("powerOffDone", r.n)); setTimeout(refresh, 2500); }).catch(x => toast(x.message)); }})));
+        api("/api/power_off", {procs}).then(r => { toast(t("powerOffDone", r.n)); setTimeout(refresh, 2500); }).catch(x => toast(x.message)); }})));
   d.addEventListener("close", () => d.remove());
   document.body.append(d); d.showModal(); return d;
 }
