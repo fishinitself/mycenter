@@ -242,16 +242,27 @@ class CardOf(unittest.TestCase):
             it = self.item(attn, carry)
             self.assertEqual(turn.card_of(it, turn.carries(it)), want, (attn, carry))
 
-    def test_only_the_first_session_and_only_live(self):  # M-3: no live session, the object is placed by its own turn
+    def test_only_a_live_session(self):  # M-3: no live session, the object is placed by its own turn
         it = self.item(live=False)
-        self.assertIsNone(turn.card_of(it, turn.carries(it)))  # not the second one, even though it is live
+        it["sessions"][1]["live"] = False
+        self.assertIsNone(turn.card_of(it, turn.carries(it)))
         self.assertIsNone(turn.card_of({"carry": True}, True))  # no sessions
+        it["sessions"][1]["live"] = True
+        self.assertEqual(turn.card_of(it, turn.carries(it)), "s2")  # the first live one, wherever it stands
 
     def test_a_quiet_session_does_not_carry(self):  # M-11
         it = self.item()
         it["sessions"][0]["quiet"] = 4
+        it["sessions"][1]["quiet"] = 5
         self.assertIsNone(turn.card_of(it, turn.carries(it)))
         self.assertIsNone(turn.card_of(it))  # a pull request neither
+
+    def test_a_quiet_session_first_does_not_take_it_from_a_working_one(self):  # M-1, M-3 (#494)
+        # best first puts a quiet live session started for the object (rank 3) before a working one named after it (2)
+        it = self.item()
+        it["sessions"][0]["quiet"] = 4
+        self.assertEqual(turn.card_of(it, turn.carries(it)), "s2")
+        self.assertEqual(turn.card_of(it), "s2")
 
     def test_a_pull_request_goes_with_any_rule(self):
         self.assertEqual(turn.card_of(self.item("hide", False)), "s1")  # PRs: carry=True, as the page did before

@@ -259,10 +259,11 @@ def carries(item):
 
 
 def card_of(item, carry=True):
-    """The live session whose card shows the object, or None: its first session, when that one is live, not quiet
-    (M-11) and the object is carried there. A pull request is carried by any live session that works on it (carry=True)."""
-    s = (item.get("sessions") or [None])[0]
-    return s["sid"] if carry and s and s.get("live") and not s.get("quiet") else None
+    """The live session whose card shows the object, or None: the first of its sessions (best first, W-1) that is live
+    and not quiet (M-11), when the object is carried there; a quiet one ahead of it does not take the object back to
+    its own turn (M-3, #494). A pull request is carried by any live session that works on it (carry=True)."""
+    s = next((x for x in item.get("sessions") or [] if x.get("live") and not x.get("quiet")), None)
+    return s["sid"] if carry and s else None
 
 
 def needs_me(item, board_says):

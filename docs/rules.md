@@ -52,6 +52,8 @@ M-1. A session that works on an object carries the object: its card shows the ob
 M-2. A mention does not carry the object: it stays where its turn puts it, and the mention is shown as a hint.
 M-3. When no live session works on the object any more, the object is placed by its own turn again, like any object
      without a session; the link stays as history, so the session can be resumed from the object.
+     It is carried by the first of its sessions that is live and not quiet (M-11), best first (W-1): a quiet one
+     ahead does not take it back to its own turn while another live one works on it (#494).
 M-11. A live session silent for `quiet_days` (3; 0 = never) or more does not carry its objects either: they are placed
       by their own turn again, and the session is offered with them, marked with how long it is quiet. The link stays;
       the session carries them again once it speaks.
