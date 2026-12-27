@@ -742,7 +742,30 @@ function mapObjChip(n, home, fm) {
 const mapNs = n => n >= 2 ? el("span", {class: "mn-bd ask mo-ns", text: t("mapNSessions", n)}) : null;
 // CARD-28 (#516): a part's chip and words: a pull request or a branch as on a card; a build with its state in words;
 // a message: where it is and what it says
-function mapPartBody(p) {
+// CARD-43 (#554): the board's own Fix it for a part that blocks: a pull request's failed checks (CI-11) or a failed
+// build of mine in the builds feed (the same build: its link). [label, run] or null
+function mapFixOf(p) {
+  if (p.kind === "pr" && typeof PR_BY_URL !== "undefined" && typeof prFixes === "function") { const pr = PR_BY_URL.get(p.node.ref); return pr ? prFixes(pr)[0] || null : null; }
+  if (p.kind !== "build" || typeof FEEDS === "undefined" || !FEEDS.builds) return null;
+  const g = p.node.tc || {}, url = g.root ? g.root.url : g.chain_url;
+  const it = url && (FEEDS.builds.items || []).find(x => x.state === "failed" && x.url === url);
+  return it ? [t("fixIt"), () => feedAsk("builds", it)] : null;
+}
+// CARD-43 (#554): what a row of a task in focus offers: Answer (its waiting session), Fix it (what blocks), and the way
+// to the part's session
+function mapActs(p) {
+  const live = typeof LAST !== "undefined" && LAST && LAST.live || [], s = p.kind === "ask" ? p.s : live.find(x => x.entry.id === p.sid);
+  const fix = mapFixOf(p), btn = (cls, text, title, run) => el("button", {class: "mini-btn mo-act " + cls, text, title,
+    onclick: ev => { ev.stopPropagation(); ev.preventDefault(); run(); }});
+  return [p.kind === "ask" ? btn("primary", t("mapAnswer"), t("goTo") + " " + sesName(s), () => goTo(s)) : null,
+    fix ? btn("primary", fix[0], t("fixItTip"), fix[1]) : null,
+    s && p.kind !== "ask" ? el("span", {class: "mn-go mo-go", role: "button", title: t("goTo") + " " + sesName(s), "aria-label": t("goTo"),
+      onclick: ev => { ev.stopPropagation(); goTo(s); }}, gi("open")) : null].filter(Boolean);
+}
+function mapPartBody(p, acts) {
+  return acts ? [...mapPartWords(p), ...mapActs(p)] : mapPartWords(p);
+}
+function mapPartWords(p) {
   // CARD-43 (#553): a session of the task that waits for me: its name, and its question first
   if (p.kind === "ask") return [el("span", {class: "chip mo-ask"}, el("span", {class: "dot"}), " " + cutTo(sesName(p.s), 40)),
     el("span", {class: "tn-t", text: cutTo(typeof askFirst === "function" && typeof waitAsk === "function" ? askFirst(waitAsk(p.s)) : "", 140)})];
@@ -757,7 +780,9 @@ function mapPartBody(p) {
   return [el("a", {class: "chip", href: it.app_url || it.url || "#", target: "_blank"}, mark, " " + (it.where || it.who || p.feed)),
     el("span", {class: "tn-t", text: it.title || ""})];
 }
-function mapPartSig(p) {
+function mapPartSig(p, acts) {
+  if (acts) { const live = typeof LAST !== "undefined" && LAST && LAST.live || [];
+    return [mapPartSig(p), !!mapFixOf(p), p.kind !== "ask" && live.some(x => x.entry.id === p.sid)]; }
   if (p.kind === "ask") return [p.sid, sesName(p.s), typeof waitAsk === "function" ? waitAsk(p.s) : ""];
   if (p.kind === "build") { const g = p.node.tc || {}; return [g.state, g.status, g.root && g.root.name, g.title]; }
   if (p.kind === "msg") return [p.feed, p.item.where, p.item.who, p.item.title];
@@ -828,8 +853,8 @@ function mapView(sessions) {
     MAP_SIZE.set("o:" + o.ref, bx);
   }
   // CARD-28 (#516): an object in focus: its parts and the messages that name it, each as wide as its text
-  for (const p of parts) MAP_SIZE.set(p.k, mapTrueBox(JSON.stringify([LANG, p.k, mapPartSig(p), 400]),
-    () => el("div", {class: "mn mo"}, el("div", {class: "mo-t"}, ...mapPartBody(p))), 400));
+  for (const p of parts) MAP_SIZE.set(p.k, mapTrueBox(JSON.stringify([LANG, p.k, mapPartSig(p, byMean), 400]),
+    () => el("div", {class: "mn mo"}, el("div", {class: "mo-t"}, ...mapPartBody(p, byMean))), 400));
   for (const g of G) {  // #522: a group as wide as its words; "+N finished" too
     const gb = mapTrueBox(JSON.stringify([LANG, "g", g.kind, g.n, g.state]), () => el("div", {class: "mn mo"}, el("div", {class: "mo-t"}, ...mapGroupBody(g))), 300);
     MAP_SIZE.set(g.k, {w: Math.max(140, gb.w + 34), h: 30});  // room between the name and the number
@@ -972,12 +997,12 @@ function mapView(sessions) {
         el("div", {class: "mo-t"}, mapObjChip(n, home, fm), mapNs(ok === center ? o.links.length : 0), mapObjTitle(n)), mapSum(sm), mapFocusBtn(ok))});
   }
   // CARD-28 (#516): the parts: a pull request or a branch goes into focus on a click; a build and a message open
-  for (const p of parts) if (pos[p.k]) want.set(p.k, {sig: JSON.stringify([LANG, mapPartSig(p), mapPartDone(p)]), make: () =>
+  for (const p of parts) if (pos[p.k]) want.set(p.k, {sig: JSON.stringify([LANG, mapPartSig(p, byMean), mapPartDone(p)]), make: () =>
     el("div", {class: "mn mo mp" + (mapPartDone(p) ? " done" : ""), onclick: ev => {
       if (ev.target.closest("a, button, [role=button], .chip")) return;
       ev.stopPropagation();
       if (p.k.startsWith("p:")) mapSetFocus("o:" + p.k.slice(2)); else if (p.kind === "ask") mapSetFocus("s:" + p.sid); else { const a = MAPV.nodes.get(p.k).el.querySelector("a[href]"); if (a) window.open(a.href, "_blank"); }
-    }}, el("div", {class: "mo-t"}, ...mapPartBody(p)))});
+    }}, el("div", {class: "mo-t"}, ...mapPartBody(p, byMean)))});
   // #522: a group: its state (▸ ◐ ▾), its kind, its number; a click goes to the next state. "+N finished" opens it whole
   for (const g of G) {
     want.set(g.k, {sig: JSON.stringify([LANG, g.kind, g.n, g.state]), make: () =>
