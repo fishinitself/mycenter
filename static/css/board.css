@@ -2037,3 +2037,5 @@ dialog button:disabled, dialog button:disabled:hover { opacity: .5; cursor: defa
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
 }
+/* M-0b (#591): a map leaf that awaits its own work: a quiet clock */
+.mn-bd.await { color: var(--muted); }
