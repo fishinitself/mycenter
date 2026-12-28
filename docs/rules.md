@@ -76,6 +76,9 @@ M-0l. **What can be done is the agent's caps** (epic #627 N). Whether a closed s
 M-0m. **A node's look, once** (epic #627 I). A tree's node (a task, a branch, a pull request, a mail, a build) has
      one icon, one label (a pull request by its one name, M-0i) and one place it opens, the same in a card's line and
      tree and on the map.
+M-0n. **Finished, once** (epic #627 J). Whether an object is finished (an issue closed, a pull request merged,
+     closed or declined) is decided on the server, which marks every finished node of a session's tree; a card's tree
+     and the map show what it says and never read a pull request's state again.
 M-0b. **Waiting on a process** (#581, #597). A session at rest whose own work goes on says so: **waiting on a process**
      (ru: ждёт процесс), with what it waits for in its own words, never the board's guess. It is a state of its own
      (M-0a), not my turn, and not idle: the same verb as "waiting for you", another object. An object in its card that

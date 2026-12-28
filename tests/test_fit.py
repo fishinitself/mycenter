@@ -259,6 +259,15 @@ class NodeTitles(unittest.TestCase):
         self.assertEqual(len(one["roots"]), 4)
         self.assertNotIn("done", one["groups"])
 
+    def test_every_finished_node_says_so(self):  # M-0n (#627 J): the server marks done; no view reads a PR's state again
+        pr = "https://github.com/o/r/pull/9"
+        tree = {"roots": [{"kind": "task", "ref": "ABC-1", "children": [{"kind": "pr", "ref": pr, "children": []}]}],
+                "groups": {"owned": [], "mention": [{"kind": "pr", "ref": pr + "0", "state": "OPEN", "children": []}], "hidden": []}}
+        t = fit.titled(tree, {"ABC-1": {"title": "One", "status": "Open", "done": False}}, {}, [], {pr: {"title": "x", "state": "MERGED"}})
+        self.assertTrue(t["roots"][0]["children"][0].get("done"))
+        self.assertFalse(t["roots"][0].get("done"))
+        self.assertFalse(t["groups"]["mention"][0].get("done"))
+
     def test_an_issue_its_tracker_has_not(self):  # CARD-23: "not in the tracker", not a title still to come
         tree = {"roots": [], "groups": {"owned": [], "mention": [{"kind": "task", "ref": "ABC-1", "children": []},
                                                                   {"kind": "task", "ref": "ABC-2", "children": []}], "hidden": []}}

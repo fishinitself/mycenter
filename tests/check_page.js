@@ -411,7 +411,8 @@ const fail = msg => { console.error(msg); process.exit(1); };
   if (gm({task: "fold", pr: "fold"}) !== JSON.stringify([["k:block", "all", "b:c1 b:c2"], ["k:me", "all", "a:s1"], ["k:work", "all", "p:u/2"], ["k:done", "fold", ""]])) fail("mapGroups (#553): by meaning " + gm({task: "fold", pr: "fold"}));
   if (gm({done: "all", block: "fold"}) !== JSON.stringify([["k:block", "fold", ""], ["k:me", "all", "a:s1"], ["k:work", "all", "p:u/2"], ["k:done", "all", "p:u/1"]])) fail("mapGroups (#553): stepped " + gm({done: "all", block: "fold"}));
   const o = (kind, node) => ({kind, node});
-  if (![F.mapDone(o("task", {done: true})), F.mapDone(o("pr", {state: "declined"})), !F.mapDone(o("pr", {state: "OPEN"}))].every(Boolean)) fail("mapDone (#522): as on a card");
+  if (![F.mapDone(o("task", {done: true})), F.mapDone(o("pr", {state: "declined", done: true})), !F.mapDone(o("pr", {state: "OPEN"})),
+    !F.mapDone(o("pr", {state: "MERGED"}))].every(Boolean)) fail("mapDone (#522, M-0n): the server's done, as on a card");  // M-0n (#627 J): never the map's own reading
   const b = (state, status) => F.mapPartDone({kind: "build", node: {tc: {state, status}}});
   if (!(b("finished", "SUCCESS") && !b("finished", "FAILURE") && !b("running") && !F.mapPartDone({kind: "msg"}))) fail("mapPartDone (#522): a passed build is finished, a message never");
   const sess = (id, roots) => ({entry: {id}, lane: "done", tree: {roots, groups: {owned: [], mention: [], hidden: []}}});
@@ -529,7 +530,7 @@ const fail = msg => { console.error(msg); process.exit(1); };
   const utilJs = fs.readFileSync(path.join(STATIC, "js", "util.js"), "utf8");
   const {mapMeaning, mapMeanCount, mapAsks} = new Function(BUILD_SRC + (utilJs.match(/const waitsForMe = [^\n]*/) || [""])[0] + ";" + (mapJs.match(/const MAP_MEAN = [^\n]*/) || [""])[0] + ";" + ["mapDone", "mapPartDone", "mapMeaning", "mapMeanCount", "mapAsks"].map(fn).join("\n")
     + "; return {mapMeaning, mapMeanCount, mapAsks};")();
-  const b = (state, status) => ({kind: "build", node: {tc: {state, status}}}), pr = (ref, state) => ({kind: "pr", node: {ref, state}});
+  const b = (state, status) => ({kind: "build", node: {tc: {state, status}}}), pr = (ref, state) => ({kind: "pr", node: {ref, state, done: ["MERGED", "CLOSED", "DECLINED"].includes(state)}});  // done: as the server marks it (M-0n)
   const cases = [[b("running"), null, "work"], [b("finished", "FAILURE"), null, "block"], [b("finished", "SUCCESS"), null, "done"],
     [{kind: "branch", node: {}}, null, "work"], [pr("u1", "MERGED"), {red: 1}, "done"], [pr("u2"), {red: 2, role: "author", category: "checks"}, "block"],
     [pr("u3"), {role: "reviewer", category: "review", needs_me: true}, "me"], [pr("u4"), {role: "author", category: "ready", needs_me: true}, "me"], [pr("u5"), {role: "author", category: "review"}, "work"],

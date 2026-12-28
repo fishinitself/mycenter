@@ -189,7 +189,7 @@ function mapFocusModel(sessions, key) {
 // CARD-28: a finished object, as on a card (CARD-8): an issue done in its tracker, a pull request merged, declined or
 // closed
 function mapDone(o) {
-  return !!o.node.done || (o.kind === "pr" && ["MERGED", "CLOSED", "DECLINED"].includes(String(o.node.state || "").toUpperCase()));
+  return !!o.node.done;  // M-0n (#627 J): the server marks a finished node
 }
 // #522: the state of each kind's group: "fold", "active" (what is not finished, the finished ones as one row), "all";
 // active at first; remembered in the browser
