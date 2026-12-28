@@ -761,7 +761,7 @@ function mapFixOf(p) {
   if (p.kind === "pr" && typeof PR_BY_URL !== "undefined" && typeof prFixes === "function") { const pr = PR_BY_URL.get(p.node.ref); return pr ? prFixes(pr)[0] || null : null; }
   if (p.kind !== "build" || typeof FEEDS === "undefined" || !FEEDS.builds) return null;
   const g = p.node.tc || {}, url = g.root ? g.root.url : g.chain_url;
-  const it = url && (FEEDS.builds.items || []).find(x => x.state === "failed" && x.url === url);
+  const it = url && (FEEDS.builds.items || []).find(x => objectOf(x).fix && x.url === url);  // M-0o
   return it ? [t("fixIt"), () => feedAsk("builds", it)] : null;
 }
 // CARD-43 (#554): what a row of a task in focus offers: Answer (its waiting session), Fix it (what blocks), and the way

@@ -382,18 +382,22 @@ function objectOf(o) {
   const open = type === "chat" && (o.src === "teams" || o.kind === "teams") ? "rsOpenTeams" : OBJ_OPEN[type];
   const related = (o.refs || []).filter(r => r.type === "issue" && r.key).map(r => [t("rsOpenTask", r.key), typeof keyUrl === "function" ? keyUrl(r.key) : ""])
     .filter(([, url]) => url);
-  return {type, open, related};
+  // M-0o (#627 M): what can be done with it, decided here once: an issue of the tracker the issue dialog sets up (Jira)
+  // gets a session set up there; a failed build, Fix it; a Teams chat the board can write to, Reply
+  const issue = type === "issue" && (o.src || "jira") === "jira" && !!o.key;
+  const fix = type === "build" && o.state === "failed", reply = open === "rsOpenTeams" && !!o.to;
+  return {type, open, related, issue, fix, reply};
 }
 const FEED_ICONS = {issue: "msg", slack: "msg", teams: "msg", linear: "msg", list: "msg", jira: "msg"};
 function feedAskBtn(name, it, primary) {  // Claude about the item: in its repository when the board finds one, else pick a folder
-  const fix = name === "builds" && it.state === "failed";  // CI-11: Fix it: the session gets what failed and the end of the log
+  const fix = objectOf(it).fix;  // CI-11: Fix it: the session gets what failed and the end of the log (M-0o)
   return el("button", {class: (primary ? "primary " : "") + "mini-btn", text: t(fix ? "fixIt" : "prAsk"), title: fix ? t("fixItTip") : null,
     onclick: ev => { ev.stopPropagation(); feedAsk(name, it); }});
 }
 // TEAMS-6: a reply is written here; it is sent only when the user clicks Send in the system's own dialog (the server
 // shows it), never by this page alone
 function teamsReplyBtn(name, it) {
-  if (name !== "teams" || !it.to) return null;
+  if (!objectOf(it).reply) return null;  // M-0o
   return el("button", {class: "mini-btn", text: t("teamsReply"), onclick: ev => { ev.stopPropagation(); teamsReply(it); }});
 }
 function teamsReply(it) {
@@ -461,9 +465,9 @@ function listSeen(it) {  // a list's item was opened: its news is not new any mo
 }
 function listSessionBtn(it) {  // as a question: its session, or a new one for its Jira key
   if ((it.sessions || []).length) return sessionMenuBtn(it.sessions, {seen: () => listSeen(it), ask: sid => feedAsk("lists", it, sid),
-    fresh: () => it.src === "jira" ? issueFor("lists", it) : feedAsk("lists", it, "new"),
-    handover: it.src === "jira" && it.key ? sid => splitKey(sid, it.key) : null});
-  return it.src === "jira" ? el("button", {text: t("prSession"), onclick: ev => { ev.stopPropagation(); issueFor("lists", it); }}) : null;
+    fresh: () => objectOf(it).issue ? issueFor("lists", it) : feedAsk("lists", it, "new"),
+    handover: objectOf(it).issue ? sid => splitKey(sid, it.key) : null});
+  return objectOf(it).issue ? el("button", {text: t("prSession"), onclick: ev => { ev.stopPropagation(); issueFor("lists", it); }}) : null;
 }
 async function issueFor(name, it) {  // W-3: a new session for the item's issue, set up in the dialog, with the item's words in it
   openPicker(); await openCreate(it.key);
@@ -477,12 +481,12 @@ function ibFeed(name, it) {
     // SRC-14: a pull request the board reads says whom it waits for, as the Radar's pull requests say it
     sub: it.pr ? [it.pr.role === "reviewer" ? "@" + it.pr.author : prCatLabel(it.pr), ...prRowReasons(it.pr)].join(" · ") : it.sub || "",
     fresh: list && !!it.fresh, seen: list ? () => listSeen(it) : null, decide: it.state === "decide" && it.decision ? {feed: name, it} : null,
-    fix: name === "builds" && it.state === "failed" ? () => feedAsk(name, it) : null,  // CI-11 alt: it.alt || null, opens: !!it.opens, checked: it.checked || null,
+    fix: objectOf(it).fix ? () => feedAsk(name, it) : null,  // CI-11 alt: it.alt || null, opens: !!it.opens, checked: it.checked || null,
     actions: [feedAskBtn(name, it, waitsForMe(it)), list ? listSessionBtn(it) : null, teamsReplyBtn(name, it)],
     // #507: a Teams row opens in Teams (its app when installed) and replies from its menu; its key is a chat, no issue
-    m: {open: objectOf(it).open, links: objectOf(it).related, reply: name === "teams" && it.to ? () => teamsReply(it) : null,
+    m: {open: objectOf(it).open, links: objectOf(it).related, reply: objectOf(it).reply ? () => teamsReply(it) : null,
       sessions: it.sessions || [], ask: sid => feedAsk(name, it, sid),
-      fresh: list && it.src === "jira" && it.key ? () => issueFor(name, it) : () => feedAsk(name, it, "new")},
+      fresh: list && objectOf(it).issue ? () => issueFor(name, it) : () => feedAsk(name, it, "new")},
     why: () => whyBtn(it.kind, it.id, it.key + " " + it.title), attn: [it.kind, it.id, it.key + " " + it.title, name]};
 }
 function inboxNeeds(withHidden) {  // what waits for me and is not inside a live session's card (RAD-14: the server's top)

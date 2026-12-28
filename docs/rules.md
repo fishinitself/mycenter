@@ -79,6 +79,10 @@ M-0m. **A node's look, once** (epic #627 I). A tree's node (a task, a branch, a 
 M-0n. **Finished, once** (epic #627 J). Whether an object is finished (an issue closed, a pull request merged,
      closed or declined) is decided on the server, which marks every finished node of a session's tree; a card's tree
      and the map show what it says and never read a pull request's state again.
+M-0o. **What can be done with it, once** (epic #627 M). What a row offers for its object is decided with its type
+     (M-0d), the same in the Radar, the lists, the task picker and the map: an issue of the tracker the issue dialog
+     sets up gets a session set up there and can be handed to a session; a failed build, Fix it; a Teams chat the board
+     can write to, Reply. No view decides it from a feed's name or a source's.
 M-0b. **Waiting on a process** (#581, #597). A session at rest whose own work goes on says so: **waiting on a process**
      (ru: ждёт процесс), with what it waits for in its own words, never the board's guess. It is a state of its own
      (M-0a), not my turn, and not idle: the same verb as "waiting for you", another object. An object in its card that
