@@ -66,6 +66,15 @@ class Demo(unittest.TestCase):
             time.sleep(2)
         raise AssertionError("the demo did not come up: " + json.dumps((last or {}).get("radar"))[:600])
 
+    def test_the_poll_is_light(self):  # SPD-6b (#613): the polled state carries what the page draws, under a ceiling
+        raw = json.dumps(self.state)
+        self.assertLess(len(raw), 120_000, "the demo world's polled state grew past its ceiling")
+        for s in self.state["live"]:
+            self.assertFalse({"turns", "search"} & set(s["entry"]), s["name"])
+        for r in self.state["recaps"]:
+            self.assertNotIn("earlier", r)
+            self.assertIn("n_earlier", r)
+
     def test_cards(self):  # DEMO-2, REC-5: the sessions in their lanes, each with its recap
         lanes = {s["name"]: s["lane"] for s in self.state["live"]}
         self.assertEqual(lanes["PAY-412 Retry card payments on gateway timeouts"], "busy")

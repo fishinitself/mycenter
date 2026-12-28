@@ -115,7 +115,7 @@ class H(BaseHTTPRequestHandler):
             if u.path == "/api/state":
                 watch._last_view["t"] = time.time()
                 checks.page_lang(self.headers.get("X-Lang"))  # the model's words in the page's language (RAD-5)
-                return self._send(200, views.state())
+                return self._send(200, views.poll(views.state()))  # #613: what the page draws
             if u.path == "/api/front":  # long poll: answers as soon as the front tab differs from the page's
                 watch._last_view["t"] = time.time()
                 return self._send(200, actions.wait_front(q.get("tty"), q.get("front") == "1"))
@@ -186,6 +186,10 @@ class H(BaseHTTPRequestHandler):
                 return self._send(200, {"texts": asks.take_for_app(b.get("sid") or "")})
             if p == "/api/history":
                 return self._send(200, history.request(b))
+            if p == "/api/match":  # #613: the sessions and recaps whose whole text has the words
+                return self._send(200, views.match(b.get("q")))
+            if p == "/api/recap_steps":  # #613: a recap's earlier steps, when its row is opened
+                return self._send(200, views.recap_steps(b.get("sid")))
             if p == "/api/focus":
                 return self._send(200, {"result": actions.focus(b["tty"])})
             if p == "/api/note":

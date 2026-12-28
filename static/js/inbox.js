@@ -1012,6 +1012,17 @@ function renderInbox() {
 const RC_OPEN = new Set();
 const RC_DAYS = new Set();  // what was opened or folded by hand in an entry's steps: "<sid>|<the day's start>" and "…|more"
 const RC_FEW = 8;
+// #613: an opened recap's earlier steps, asked for once per change of the recap (its time and number of steps)
+const RC_STEPS = new Map();
+function recapEarlier(x, redraw) {
+  const key = x.at + ":" + x.n_earlier, have = RC_STEPS.get(x.sid);
+  if (have && have.key === key) return have.steps;
+  if (!have || have.key !== key) {
+    RC_STEPS.set(x.sid, {key, steps: have?.steps || null});
+    api("/api/recap_steps", {sid: x.sid}).then(r => { RC_STEPS.set(x.sid, {key, steps: r.earlier || []}); redraw(); }).catch(() => RC_STEPS.delete(x.sid));
+  }
+  return have?.steps || null;
+}
 // REC-4: an entry's earlier steps by day: a few are all shown; of more, the latest day's few, the rest behind a line
 function recapSteps(x, hm, now, redraw) {
   const days = [];
@@ -1039,7 +1050,7 @@ try { localStorage.removeItem("mc.rcRead"); } catch (_) {}  // the read state an
 function renderRecaps(all, live) {
   const box = $("lRecaps"), w = qWords(), now = Date.now() / 1000;
   const byId = new Map(live.map(s => [s.entry.id, s]));
-  const said = x => qHit([x.name, x.task, x.done, x.next, ...(x.earlier || []).map(y => y.done)].join(" "));
+  const said = x => qHit([x.name, x.task, x.done, x.next].join(" ")) || (MATCH.q === w.join(" ") && MATCH.recaps.has(x.sid));  // #613
   const matches = w.length ? all.filter(x => (byId.has(x.sid) && sessHit(byId.get(x.sid))) || said(x)) : all;
   const items = [...matches].sort((a, b) => recapStamp(b) - recapStamp(a));
   const front = live.find(s => s.tty && s.tty === FRONT.tty)?.entry.id, mark = FRONT.front ? " front" : " front bg";
@@ -1049,7 +1060,7 @@ function renderRecaps(all, live) {
       Math.max(tsSec(s.entry.last_text_ts) || 0, tsSec(s.entry.last_prompt_ts) || 0) <= x.at + 1;
   };
   const sig = JSON.stringify([LANG, w, all.length, front, mark, Math.floor(now / 60),
-    items.map(x => [x.sid, x.at, x.live, byId.get(x.sid)?.name, active(x), RC_OPEN.has(x.sid)])]);
+    items.map(x => [x.sid, x.at, x.live, byId.get(x.sid)?.name, active(x), RC_OPEN.has(x.sid), x.n_earlier, !!RC_STEPS.get(x.sid)?.steps])]);
   if (box.dataset.sig === sig) return;
   box.dataset.sig = sig;
   const redraw = () => { box.dataset.sig = ""; renderRecaps(all, live); };
@@ -1060,7 +1071,8 @@ function renderRecaps(all, live) {
   const hm = at => new Date(at * 1000).toLocaleTimeString(LANG, {hour: "2-digit", minute: "2-digit"});
   const refocus = holdFocus();
   box.replaceChildren(...items.map(x => {
-    const s = byId.get(x.sid), open = RC_OPEN.has(x.sid), n = x.earlier?.length || 0;
+    const s = byId.get(x.sid), open = RC_OPEN.has(x.sid), n = x.n_earlier || 0;
+    const steps = open && n ? recapEarlier(x, redraw) : null;  // #613: asked for when opened
     const name = sesName(s || x), title = x.task?.trim() || name;
     const next = x.waits !== "none" && x.next && x.next !== x.done && x.next !== title && active(x) ? x.next : "";
     const ask = next && x.waits === "user";
@@ -1083,7 +1095,7 @@ function renderRecaps(all, live) {
       more, open ? el("div", {class: "rc-actions"}, el("span", {text: name, title: name}),
         el("button", {text: t(s ? "goTo" : "resume"), onclick: go})) : null,
       open && n ? el("div", {class: "rc-history", text: t("rcHistory", n)}) : null,
-      open && n ? recapSteps(x, hm, now, redraw) : null);
+      steps ? recapSteps({...x, earlier: steps}, hm, now, redraw) : null);
   }));
   refocus();
 }

@@ -322,3 +322,40 @@ def issue_view(key):
     issue["related"] = [{"key": p["key"], "title": f"{p['repo']}#{p['id']} {p['title']}", "url": p["url"]}
                         for p in snap["mine"] + snap["reviews"] if issue["key"] in (p.get("keys") or [])]
     return issue
+
+
+# ---- #613: the page's poll carries what it draws; a session's whole text and a recap's history are asked for ----
+POLL_DROP = ("turns", "search")  # a live entry's transcript turns and its search text: not drawn, never polled
+
+
+def poll(st):
+    """The state as the page polls it (SPD-6a, #613): each live entry without its turns and search text, each recap
+    with the number of its earlier steps, not the steps (asked for when a row is opened)."""
+    live = [{**s, "entry": {k: v for k, v in s["entry"].items() if k not in POLL_DROP}} for s in st.get("live", [])]
+    recaps = [{**{k: v for k, v in r.items() if k != "earlier"}, "n_earlier": len(r.get("earlier") or [])} for r in st.get("recaps") or []]
+    return {**st, "live": live, "recaps": recaps}
+
+
+_TEXT = ("title", "ai_title", "first_prompt", "last_prompt", "last_text", "away", "search", "branch", "cwd")
+
+
+def match(q, st=None):
+    """#613: the live sessions and recaps whose own text has every word of q (the text the poll leaves out):
+    {live: [sid], recaps: [sid]}."""
+    words = [w for w in (q or "").lower().split() if w]
+    if not words:
+        return {"live": [], "recaps": []}
+    st = st or state()
+    hit = lambda text: all(w in text for w in words)
+    live = [s["entry"]["id"] for s in st.get("live", [])
+            if hit(" ".join(str(s["entry"].get(k) or "") for k in _TEXT).lower() + " " + " ".join(s["entry"].get("keys") or []).lower()
+                   + " " + str(s.get("name") or "").lower())]
+    recaps = [r["sid"] for r in st.get("recaps") or []
+              if hit(" ".join([str(r.get(k) or "") for k in ("name", "task", "done", "next")] + [y.get("done") or "" for y in r.get("earlier") or []]).lower())]
+    return {"live": live, "recaps": recaps}
+
+
+def recap_steps(sid, st=None):
+    """#613: one recap's earlier steps, asked for when its row is opened."""
+    st = st or state()
+    return {"earlier": next((r.get("earlier") or [] for r in st.get("recaps") or [] if r.get("sid") == sid), [])}
