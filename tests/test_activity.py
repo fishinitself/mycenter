@@ -114,6 +114,13 @@ class Activity(unittest.TestCase):
                                         ("work", 6, 8), ("external", 8, 12), ("work", 12, 13)])
         self.assertNotIn(b"private result", self.path.read_bytes())
 
+    def test_the_end_keeps_what_it_is_open_as(self):  # SUM-1: a wait for me still open is "gap" with open "human"
+        self.write(self.a, (1, user()), (2, assistant("Proceed?")))
+        self.write(self.b, (1, cx("task_started")))  # another log after it: the first one's end is still its end
+        self.sync()
+        self.assertEqual(sorted((i["kind"], i["start"], i["end"], i.get("open")) for i in self.store.intervals() if i["sid"] == "a"),
+                         [("gap", 2, None, "human"), ("work", 1, 2, None)])
+
     def test_codex_final_message_and_mismatched_turn(self):
         final = cx("message", role="assistant", phase="final_answer", content=[{"type": "output_text", "text": "Proceed?"}])
         self.write(self.b, (1, cx("task_started")), (3, final), (4, cx("task_complete")),

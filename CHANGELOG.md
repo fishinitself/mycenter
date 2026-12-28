@@ -22,7 +22,7 @@ Every session says in one word what it waits for, the same on the Board and the 
 - A session waiting on a process has a clock, one waiting on others two people; more room for names, shorter focus lines.
 
 **Summary**
-- A new page (the chart button): how long agents worked, how much without you, how many at once, your own time, how long they waited for you, each against the day or week before; the tasks worked on and the pull requests opened. It opens on today; Day and Week switch.
+- A new page (the chart button): how long agents worked, how much without you, how many at once, your own time, how long they waited for you, each against the day or week before; the tasks worked on and the pull requests opened. It opens on today; Day and Week switch. Today counts the sessions that wait for you right now, not only those you have answered.
 - It reads a local activity journal of when sessions worked and waited (no message text), kept 90 days by default (`activity_days` in the config).
 
 **Radar and Recaps**

@@ -1,6 +1,7 @@
 """SUM-1..SUM-5 (#561): the Summary page's numbers for a day or a week, from the Activity Log (ACT-1..ACT-4, ACT-13)."""
 import os
 import re
+import time
 from contextlib import closing
 
 from .. import agents
@@ -69,10 +70,17 @@ def view(bounds, cut=None, with_tasks=True):
         bounds = [x for x in bounds if x < cut] + [cut] if cut < bounds[-1] else bounds
     a, b = bounds[0], bounds[-1]
     with closing(activity.Store(path)) as store:
-        ivs = [i for i in store.intervals(start=a, end=b) if i["end"] is not None]
+        raw = store.intervals(start=a, end=b)
         prompts = [e["at"] for e in store.events(start=a, end=b) if e["kind"] == "started"]
         prs = store.prs(a, b)
-    out_days = [summary.day(ivs, prompts, x, y) for x, y in zip(bounds, bounds[1:])]
+    now = time.time()
+    names = {s["entry"].get("id"): s.get("name") for s in agents.live_sessions(base.INDEX)}
+    live = set(names)
+    # SUM-1: closed spans; and on the period that holds now, a live session's wait for me still open, up to now
+    ivs = [i for i in raw if i["end"] is not None] + [
+        dict(i, kind="human", end=now, open=True) for i in raw
+        if i["end"] is None and i.get("open") == "human" and i["sid"] in live and a <= i["start"] < now < b]
+    out_days = [summary.day(ivs, prompts, x, y, now) for x, y in zip(bounds, bounds[1:])]
     workdays = [(d["w0"], d["w1"]) for d in out_days if d and d["w0"] is not None]
     if not with_tasks:
         return {"days": out_days, "tasks": [], "worked": 0, "prs": len(prs)}
@@ -80,8 +88,6 @@ def view(bounds, cut=None, with_tasks=True):
     links, titles = actions.task_links(st), st.get("titles", {})
     with base.INDEX.lock:
         entries = dict(base.INDEX.entries)
-    names = {s["entry"].get("id"): s.get("name") for s in agents.live_sessions(base.INDEX)}
-    live = set(names)
     keys = {}
 
     def key_of(i):

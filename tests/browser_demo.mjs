@@ -84,7 +84,11 @@ try {
   // CX-2, CX-5, DEMO-13: the scenario's two Codex threads are cards: the app's, one done, one working
   const want = `${FLAKY}|app|idle|Flaky checkout test ; ${HTTP}|app|busy|Upgrade the HTTP client`;
   if (cards !== want) errors.push("codex cards (CX-2): " + cards);
-  // CARD-40: a real Enter toggles the filter. Space on the same focused control restores every row.
+  // CARD-40: a real Enter toggles the filter. Space on the same focused control restores every row. The demo's six
+  // counts fold into the Filter chip at 1400 px (PANE-7), so this runs on a wider window
+  await cmd("Emulation.setDeviceMetricsOverride", {width: 1800, height: 900, deviceScaleFactor: 1, mobile: false});
+  await ev("fitViewSw()", "fit the counts");
+  if (await ev('document.getElementById("sessCounts").classList.contains("folded")', "counts folded")) errors.push("the counts fold at 1800 px");
   await ev('document.querySelector("#sessCounts [data-lane=busy]").focus()', "focus working count");
   for (const [key, code, num, active] of [["Enter", "Enter", 13, true], [" ", "Space", 32, false]]) {
     for (const type of ["keyDown", "keyUp"])
@@ -97,6 +101,7 @@ try {
     })()`, "keyboard filter " + code);
     if (!result) errors.push("board filter by " + code);
   }
+  await cmd("Emulation.setDeviceMetricsOverride", {width: 1400, height: 900, deviceScaleFactor: 1, mobile: false});
   // PANE-12, PANE-13: real files, endpoint, rendered excerpts and passage for both providers.
   const historyView = await ev(`(async () => {
     const wait = () => new Promise(r => setTimeout(r, 100)), names = [];
