@@ -421,20 +421,28 @@ function boardIdentity(s, name, agent) {
 }
 
 // TURN-17 (#455): a 💡 is shown, not counted: an idle session that offers a next step says so, with the offer's words
+// M-0a (#616): why a session waits for me, as a detail: which permission, which pull request, list item or mail
+function meWhy(l) {
+  const a = l.arg || "";
+  return l.code === "permission" ? (a ? t("why_perm", a) : t("why_permAny")) : l.code === "pr_waits" ? t("why_pr", a) :
+    l.code === "mail_waits" ? t("why_mail", a) : l.code === "noterm" ? t("lbl_noterm") : ["q_waits", "status", "asks"].includes(l.code) ? a : "";
+}
 const offerOf = s => { const tm = (s.entry || {}).turn_mark; return tm && tm.mark === "💡" ? String(tm.words || "").replace(/[*`]/g, "").trim() : ""; };
 // M-0, S-22 (#602): the one place a session's state becomes words and signs. The Board's row, the map's leaf and the
 // card show this and nothing of their own: different views of the same state.
 //   word: its state's word; words: what it offers or waits for, in its own words; icon and sign: what marks it;
 //   tip: the word with those words; cls: the status's class; detail: what a row shows under its goal
 function stateOf(s) {
-  const label = s.label || {}, offer = s.lane === "done" && !label.snoozed ? offerOf(s) : "", waits = s.lane === "wait" || s.lane === "others";
-  const word = s.via ? t("act_question") : label.snoozed ? t("snoozed") : s.lane === "busy" ? t("act_" + (s.activity || "busy")) :
-    s.lane === "wait" ? t("act_waits_on") : s.lane === "others" ? t("act_waits_for") : s.lane === "done" ? t(offer ? "act_offer" : "act_done") :
-    ["question", "permission"].includes(label.code) ? t("act_" + label.code) : labelText(label);
-  const words = offer || (waits ? label.arg || "" : "");
-  const [icon, sign] = offer ? ["bulb", "💡"] : s.lane === "wait" ? ["clock", "⏳"] : s.lane === "others" ? ["people", "👥"] : [null, ""];
-  return {lane: s.lane, word, words, icon, sign, tip: words ? word + ": " + words : word, cls: offer ? "offer" : waits ? "waits" : "",
-    detail: s.via || (waits && label.arg) || ""};
+  // M-0a (#616): the word is the status's (the lane's), the same as the map's branch and the header's count; what kind
+  // of wait for me, an offer, what it waits on are details (the row's detail line, the tip, a sign), never the word
+  const STATE_WORD = {me: "act_question", busy: "act_busy", wait: "act_waits_on", others: "act_waits_for", done: "act_done", snoozed: "act_snoozed"};
+  const label = s.label || {}, lane = STATE_WORD[s.lane] ? s.lane : "done", word = t(STATE_WORD[lane]);
+  const offer = lane === "done" ? offerOf(s) : "", waits = lane === "wait" || lane === "others";
+  const why = lane === "me" && label.code !== "question" ? meWhy(label) : "";
+  const words = offer || (waits ? label.arg || "" : "") || why;
+  const [icon, sign] = offer ? ["bulb", "💡"] : lane === "wait" ? ["clock", "⏳"] : lane === "others" ? ["people", "👥"] : [null, ""];
+  return {lane, word, words, icon, sign, tip: words ? (offer ? t("act_offer") : word) + ": " + words : word, cls: offer ? "offer" : waits ? "waits" : "",
+    detail: words};
 }
 // CARD-37: state and detail follow the current turn independently of the identity.
 function boardRow(s, name, agent, color, isFront, t0) {

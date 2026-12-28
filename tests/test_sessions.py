@@ -969,16 +969,6 @@ class BoardActivity(unittest.TestCase):
         focus.headlines([row], {"no-key": {"task": "Import check"}})
         self.assertEqual(row["focus"], "Import check")
 
-    def test_only_recognized_actions(self):
-        from mycenter.sessions.focus import activity
-        self.assertEqual(activity("Read"), "read")
-        self.assertEqual(activity("Write"), "edit")
-        self.assertEqual(activity("Bash", "./gradlew build"), "build")
-        self.assertEqual(activity("Bash", "gh pr create -d text"), "pr")
-        self.assertEqual(activity("Bash", "git push origin"), "push")
-        self.assertIsNone(activity("Bash", "echo pytest"))
-        self.assertIsNone(activity("Bash", "pytest-other"))
-
     def test_codex_parallel_calls_and_abort(self):
         from mycenter.sessions.codexlog import Log
         log, e = Log(), core.Entry(id="thread")
@@ -989,16 +979,13 @@ class BoardActivity(unittest.TestCase):
                                      "payload": {"type": kind, **fields}}).encode(), None)
 
         feed("function_call", call_id="a", name="exec_command", arguments=json.dumps({"cmd": "pytest private_path"}))
-        self.assertEqual(log.activity(e.id), "test")
-        self.assertNotIn("private_path", str(log.meta(e.id)))
+        self.assertEqual(e.pending_tool, "exec_command")
+        self.assertNotIn("private_path", str(log.meta(e.id)))  # the tool's name only, never its arguments
         feed("custom_tool_call", call_id="b", name="apply_patch")
-        self.assertEqual(log.activity(e.id), "edit")
+        self.assertEqual(e.pending_tool, "apply_patch")
         feed("custom_tool_call_output", call_id="b")
-        self.assertEqual(log.activity(e.id), "test")
-        feed("function_call", call_id="c", name="exec_command", arguments="{")
-        self.assertIsNone(log.activity(e.id))
+        self.assertEqual(e.pending_tool, "exec_command")
         feed("turn_aborted")
-        self.assertIsNone(log.activity(e.id))
         self.assertIsNone(e.pending_tool)
 
 

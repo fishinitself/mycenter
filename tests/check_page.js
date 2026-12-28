@@ -867,4 +867,14 @@ for (const lang of langs) {
     if (rest.includes(w)) fail("#602: " + w + " outside stateOf: one state for every view (M-0a)");
 }
 
+// M-0a (#616): a branch is a status: the Board's lane is the session's lane, the word comes from it alone
+{
+  const sj = fs.readFileSync(path.join(__dirname, "..", "static", "js", "sessions.js"), "utf8"),
+    bj = fs.readFileSync(path.join(__dirname, "..", "static", "js", "board.js"), "utf8");
+  if (!/const boardLane = s => s\.lane;/.test(bj)) fail("M-0a (#616): the Board's filter and counts group by the session's lane, as the map's branches do");
+  const at = sj.indexOf("function stateOf"), so = sj.slice(at, sj.indexOf("\n}\n", at));
+  if (!/word = t\(STATE_WORD\[lane\]\)/.test(so) || /s\.activity|label\.snoozed \?|t\(offer \?/.test(so))
+    fail("M-0a (#616): stateOf's word is the status's word (STATE_WORD), never an offer, an activity or a qualifier");
+}
+
 console.log(`ok: ${files.length} scripts; ${langs.join(", ")}, ${all.size} keys each; ${new Set(fields).size} Settings fields in the reference`);

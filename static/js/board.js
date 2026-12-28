@@ -411,7 +411,7 @@ function syncKids(box, want) {
 }
 // CARD-40: filter the rendered rows only. Other panels and the waiting menu keep the full set.
 let BOARD_FILTER = "";
-const boardLane = s => s.label?.snoozed ? "snoozed" : s.lane;
+const boardLane = s => s.lane;  // M-0a (#616): the status is the lane, snoozed too
 
 function toggleBoardFilter(key) {
   BOARD_FILTER = BOARD_FILTER === key ? "" : key;
@@ -662,7 +662,7 @@ function sessionTurn(s0, prs, mails, waits) {
   // too), or the last words TURN-6 read; not since the session went quiet
   if (s0.lane === "me" && (s0.label || {}).code === "question")
     return {lane: s0.lane, label: s0.label, status_since: (tm && tm.mark === "👉" ? tsSec(tm.since) : tsSec((s0.entry || {}).last_text_ts)) || s0.status_since};
-  if (!["done", "wait", "others"].includes(s0.lane)) return {lane: s0.lane, label: s0.label};  // M-0a (#597, #601): a waiting one too
+  if (!["done", "wait", "others", "snoozed"].includes(s0.lane)) return {lane: s0.lane, label: s0.label};  // M-0a (#597, #601, #616): a waiting or snoozed one too
   // TURN-8, TURN-18 (#457): a recap decides nothing, it only words (REC-6a, waitAsk): the session's own mark holds its
   // card's objects (⏳ ✅ 💡, #455) until they have news after it; with no mark, an object that waits for me makes the
   // session wait
@@ -675,7 +675,7 @@ function sessionTurn(s0, prs, mails, waits) {
   // M-9 (#457): a snoozed session is out of my turn with its objects too; they keep their place on the Radar
   if ((pr || it || m) && s0.snooze) {  // TURN-5 (#459): its own question stays the primary reason, the objects after it
     const o = pr && !(s0.label || {}).snoozed ? {code: "pr_waits", arg: prShort(pr), sig: "pr:" + pr.key + ":" + pr.updated} : null;
-    return {lane: "done", label: {...(o ? {code: o.code, arg: o.arg} : s0.label), snoozed: true}, via: o ? {sig: o.sig, ask: sid => prAsk(pr, undefined, sid)} : undefined};
+    return {lane: "snoozed", label: {...(o ? {code: o.code, arg: o.arg} : s0.label), snoozed: true}, via: o ? {sig: o.sig, ask: sid => prAsk(pr, undefined, sid)} : undefined};
   }
   if (pr) return {lane: "me", label: {code: "pr_waits", arg: prShort(pr)}, status_since: pr.updated || s0.status_since, via: {sig: "pr:" + pr.key + ":" + pr.updated, ask: sid => prAsk(pr, undefined, sid)}};
   if (it) { const name = waits.find(w => w[1] === it)[0];
@@ -780,7 +780,7 @@ async function refresh() {
     loadSuggest();  // CFG-27: at most once a minute
     if (d.dismissed && JSON.stringify(d.dismissed) !== JSON.stringify(DISMISSED)) { DISMISSED = d.dismissed; setTimeout(renderInbox); }
     if (!refresh.local && JSON.stringify(d.radar) !== refresh.radar) { refresh.radar = JSON.stringify(d.radar); setTimeout(renderInbox); }  // RAD-14
-    const lanes = {me: [], busy: [], wait: [], others: [], done: []}, own = ownersIndex();  // SPD-6: one pass over the sources, not one per card
+    const lanes = {me: [], busy: [], wait: [], others: [], done: [], snoozed: []}, own = ownersIndex();  // SPD-6: one pass over the sources, not one per card
     for (const s0 of d.live) {  // a copy: LAST is re-rendered on local refreshes
       const id = s0.entry.id, s = {...s0, boardPin: boardPin(id), prs: own.prs.get(id) || [], mails: own.mails.get(id) || [], waits: own.waits.get(id) || []};
       Object.assign(s, sessionTurn(s0, s.prs, s.mails, s.waits));
@@ -798,7 +798,7 @@ async function refresh() {
     if (Object.keys(keptTree).length !== Object.keys(TREE).length) { TREE = keptTree; saveTree(); }
     const keptChains = new Set([...CHAINS].filter(k => k.startsWith("a:") || liveIds.has(k.split("|")[0])));
     if (keptChains.size !== CHAINS.size) { CHAINS = keptChains; try { localStorage.setItem("mc.chains", JSON.stringify([...CHAINS])); } catch (_) {} }
-    const all = cardOrder([...lanes.me, ...lanes.busy, ...lanes.wait, ...lanes.others, ...lanes.done], (d.front && d.front.order) || []);
+    const all = cardOrder([...lanes.me, ...lanes.busy, ...lanes.wait, ...lanes.others, ...lanes.done, ...lanes.snoozed], (d.front && d.front.order) || []);
     const matches = qFirst(all, sessHit);
     SEARCH.sess = matches.length;
     const shown = VIEW === "board" && BOARD_FILTER ? matches.filter(s => boardLane(s) === BOARD_FILTER) : matches;

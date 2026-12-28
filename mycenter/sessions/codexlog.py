@@ -128,7 +128,7 @@ class Log:
 
     def __init__(self):
         self.entries: dict = {}
-        self.state: dict = {}  # id -> {"in_turn", "calls": {call_id: (name, activity)}, "originator", "parent"}
+        self.state: dict = {}  # id -> {"in_turn", "calls": {call_id: name}, "originator", "parent"}
         self.lock = threading.Lock()
 
     def update(self, sid, path, rx=None):
@@ -232,12 +232,12 @@ class Log:
             return
         elif kind == "response_item" and sub in ("custom_tool_call", "function_call"):
             e.visible_reply = False
-            s["calls"][pl.get("call_id")] = (pl.get("name"), focus.codex_activity(pl))
+            s["calls"][pl.get("call_id")] = pl.get("name")
             e.pending_tool = pl.get("name")
             marks.drop(e.marks)
         elif kind == "response_item" and sub in ("custom_tool_call_output", "function_call_output"):
             s["calls"].pop(pl.get("call_id"), None)
-            e.pending_tool = next(reversed(s["calls"].values()), (None, None))[0]
+            e.pending_tool = next(reversed(s["calls"].values()), None)
         elif kind == "event_msg" and sub == "task_started":
             e.visible_reply = False
             marks.turn_started(e.marks, pl.get("turn_id"))
@@ -253,10 +253,6 @@ class Log:
                     e.last_text, e.last_text_ts = pl["last_agent_message"], ts
         if ts:
             e.last_ts = ts
-
-    def activity(self, sid):
-        calls = self.meta(sid).get("calls") or {}
-        return next(reversed(calls.values()), (None, None))[1]
 
     def in_turn(self, sid, now=None):
         """CX-5: a turn runs: it started and did not end, and the file was written lately."""

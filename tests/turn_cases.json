@@ -953,7 +953,7 @@
      },
      "expect": {
       "server": {
-       "lane": "done",
+       "lane": "snoozed",
        "code": "question",
        "snoozed": true
       },
@@ -966,7 +966,7 @@
        }
       },
       "today": {
-       "lane": "done",
+       "lane": "snoozed",
        "primary": "question",
        "action": null,
        "snoozed": true,
@@ -975,7 +975,7 @@
        "text": null
       },
       "target": {
-       "lane": "done",
+       "lane": "snoozed",
        "primary": "question",
        "action": null,
        "snoozed": true,
@@ -3076,7 +3076,7 @@
        }
       },
       "today": {
-       "lane": "done",
+       "lane": "snoozed",
        "primary": "pr",
        "action": "pr:acme/app#7@-400",
        "snoozed": true,
@@ -3085,7 +3085,7 @@
        "text": null
       },
       "target": {
-       "lane": "done",
+       "lane": "snoozed",
        "primary": "pr",
        "action": "pr:acme/app#7@-400",
        "snoozed": true,
@@ -3117,7 +3117,7 @@
        }
       },
       "today": {
-       "lane": "done",
+       "lane": "snoozed",
        "primary": "pr",
        "action": "pr:acme/app#7@-400",
        "snoozed": true,
@@ -3126,7 +3126,7 @@
        "text": null
       },
       "target": {
-       "lane": "done",
+       "lane": "snoozed",
        "primary": "pr",
        "action": "pr:acme/app#7@-400",
        "snoozed": true,
@@ -3160,7 +3160,7 @@
        }
       },
       "today": {
-       "lane": "done",
+       "lane": "snoozed",
        "primary": "pr",
        "action": "pr:acme/app#7@-50",
        "snoozed": true,
@@ -3169,7 +3169,7 @@
        "text": null
       },
       "target": {
-       "lane": "done",
+       "lane": "snoozed",
        "primary": "pr",
        "action": "pr:acme/app#7@-50",
        "snoozed": true,

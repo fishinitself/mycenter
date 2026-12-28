@@ -702,9 +702,9 @@ try {
   const views = await ev(`(async () => {
     const mk = (id, lane, label, more = {}) => ({entry: {id, title: "Session " + id, color: "blue", ...(more.entry || {})}, tty: "vt" + id, lane, label,
       tree: {roots: [], groups: {owned: [], mention: [], hidden: []}}, status_since: Date.now() / 1000 - 60, ...more, ...(more.entry ? {entry: {id, title: "Session " + id, color: "blue", ...more.entry}} : {})});
-    const ss = [mk("q", "me", {code: "question"}), mk("p", "me", {code: "permission", arg: "Bash"}), mk("b", "busy", {code: "working"}, {activity: "test"}),
+    const ss = [mk("q", "me", {code: "question"}), mk("p", "me", {code: "permission", arg: "Bash"}), mk("b", "busy", {code: "working"}),
       mk("w", "wait", {code: "waits_on", arg: "Watch CI"}), mk("o", "others", {code: "waits_for", arg: "Ann's review"}),
-      mk("f", "done", {code: "ready"}, {entry: {turn_mark: {mark: "💡", words: "Add a test?"}}}), mk("z", "done", {code: "question", snoozed: true}),
+      mk("f", "done", {code: "ready"}, {entry: {turn_mark: {mark: "💡", words: "Add a test?"}}}), mk("z", "snoozed", {code: "question", snoozed: true}),
       mk("i", "done", {code: "ready"})];
     const box = document.createElement("div"); box.style.width = "1000px"; document.body.append(box);
     try {
@@ -717,11 +717,16 @@ try {
         const st = stateOf(s), tip = leaf && leaf.title.split("\\n")[1], mark = leaf && leaf.querySelector(".mn-bd.await");
         if (!leaf || tip !== st.tip || status.title !== st.tip || !status.textContent.endsWith(st.word) ||
             (status.dataset.icon || "") !== (st.icon || "") || (mark ? mark.dataset.icon : "") !== (st.icon || "")) bad.push(s.entry.id + ":" + tip + "|" + status.title + "|" + status.dataset.icon);
+        // #616: a branch is a status: the map's branch, the Board's filter and count and the word are the same state
+        if (mapLane(s) !== st.lane || boardLane(s) !== st.lane || st.word !== t({me: "act_question", busy: "act_busy", wait: "act_waits_on", others: "act_waits_for", done: "act_done", snoozed: "act_snoozed"}[st.lane]) || st.word !== status.textContent.replace("● ", ""))
+          bad.push(s.entry.id + ":lane " + mapLane(s) + "/" + boardLane(s) + "/" + st.lane + "/" + st.word);
       }
-      return [bad.join(","), stateOf(ss[5]).word === t("act_offer"), stateOf(ss[5]).icon].join("/");
+      const p = stateOf(ss[1]), f = stateOf(ss[5]);
+      return [bad.join(","), f.word === t("act_done") && f.detail === "Add a test?" && f.tip === t("act_offer") + ": Add a test?", f.icon,
+        p.word === t("act_question") && p.detail === t("why_perm", "Bash"), new Set(ss.map(s => stateOf(s).lane)).size].join("/");
     } finally { box.remove(); MAPV.root = null; MAPV.nodes.clear(); MAPV.shown = {}; MAP.pos = null; Object.assign(MAPF, {key: null, hist: [], tty: undefined, view: null}); }
   })()`, "one state, two views");
-  if (views !== "/true/bulb") errors.push("the map and the Board say the same (M-0a, #602): " + views);
+  if (views !== "/true/bulb/true/6") errors.push("the map and the Board say the same; a branch is a status (M-0a, #602, #616): " + views);
   // #514: CARD-31 a folded branch keeps the focus, its links and the terminal's leaf, "+N folded" opens it; CARD-28 the
   // waiting branch names who waits longest (a click: focus), n goes to the next waiting one; CARD-29 ✗ CI and 💬 on a
   // leaf; CARD-30 >_ on the terminal's leaf, apart from the focus
@@ -1245,7 +1250,7 @@ try {
     document.body.dispatchEvent(new KeyboardEvent("keydown", {key: "1", bubbles: true}));  // PANE-7: key 1 is the Board
     try {
       const session = {entry: {id: "board-test", last_text: "Private details"}, name: "Session A", agent: "codex",
-        focus: "<b>Repair imports</b>", lane: "busy", activity: "test", status_since: Date.now() / 1000 - 20,
+        focus: "<b>Repair imports</b>", lane: "busy", status_since: Date.now() / 1000 - 20,
         label: {code: "working"}, tree: {roots: [], groups: {owned: [], mention: [], hidden: []}}};
       const c = liveCard(session), wait = liveCard({...session, agent: "claude", lane: "me", label: {code: "question"}});
       box.replaceChildren(c, wait); c.style.width = "280px";
@@ -1253,17 +1258,18 @@ try {
       const ok = [VIEW === "board", localStorage.getItem("mc.view") === VIEW, goal.textContent === session.focus,
         !c.querySelector("b, .now, .sumline, .progress"), c.offsetHeight > 30 && c.offsetHeight < 80,
         !c.textContent.includes("Private details"), c.textContent.includes("Codex"), wait.textContent.includes("Claude"),
-        status.textContent === t("act_test"), goal.getBoundingClientRect().right <= status.getBoundingClientRect().left,
+        status.textContent === t("act_busy"), goal.getBoundingClientRect().right <= status.getBoundingClientRect().left,
         wait.textContent.includes(t("act_question")), !!c.querySelector("[data-since]")];
       // CARD-38, CARD-41: changing evidence never replaces the identity.
       const detail = focus_detail => liveCard({...session, lane:"done", label:{code:"ready"}, focus_detail});
       const reply = detail("Tests failed <b>again</b>");
       ok.push(reply.querySelector(".board-detail").textContent === "Tests failed <b>again</b>", !reply.querySelector("b"),
         !detail(session.focus).querySelector(".board-detail"), reply.querySelector(".board-identity").textContent.includes("Session A"));
-      // TURN-17 (#455): a 💡 is shown, not counted: an idle row says Offers, the offer's words on hover
+      // TURN-17 (#455), M-0a (#616): a 💡 is shown, not counted: the row says Idle (its status), with the bulb, and the
+      // offer's words in its detail line and its tip
       const offer = liveCard({...session, lane: "done", label: {code: "ready"}, entry: {...session.entry, turn_mark: {mark: "💡", words: "Want **CI** too?", since: ""}}});
       const os = offer.querySelector(".board-status"), idle = detail("").querySelector(".board-status");
-      ok.push(os.textContent === t("act_offer"), os.title === t("act_offer") + ": Want CI too?", os.classList.contains("offer"), idle.textContent === t("act_done"));
+      ok.push(os.textContent === t("act_done") && offer.querySelector(".board-detail")?.textContent === "Want CI too?", os.title === t("act_offer") + ": Want CI too?", os.classList.contains("offer"), idle.textContent === t("act_done"));
       // M-0b (#581): idle with its own work going on says Awaiting, and what, in the task's words
       const aw = liveCard({...session, lane: "wait", label: {code: "waits_on", arg: "Watch CI and merge PR 7"}, focus_detail: "x"}), as = aw.querySelector(".board-status");
       ok.push(as.textContent === t("act_waits_on"), as.title === t("act_waits_on") + ": Watch CI and merge PR 7", as.classList.contains("waits"),
@@ -1352,7 +1358,7 @@ try {
       entry: {id:"load-" + i}, came: i + 1, agent: i % 2 ? "codex" : "claude",
       name: i % 2 ? "Session " + i : "", focus: i === 1 ? "Session: 1" : "Длинное название Long goal ".repeat(5),
       status_since: i % 4 ? Date.now()/1000 - 200 : 0,
-      lane: ["me","busy","done","done"][i % 4],
+      lane: ["me","busy","done","snoozed"][i % 4],
       label: {code: ["permission","working","ready","question"][i % 4], snoozed: i % 4 === 3}
     }));
     const draw = n => { LAST = {...saved, recaps: [], live: sessions.slice(0,n)}; refresh.local = true; refresh(); };
