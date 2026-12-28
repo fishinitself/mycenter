@@ -373,8 +373,7 @@ S-2. Where the session opens decides what can be set: in a terminal (iTerm2, Ter
 S-3. The color is the board's choice, sent as `/color`; the terminal tab gets the same color. A session for an object
      prefers the color its task already has, else a color no live session uses. A session with no color of its own
      (Codex has no `/color`) shows one picked from its id, the same each time, so its card's edge is never empty (#437).
-S-22. **A session's one name and one task** (M-0, #539, #628). Its **name**: the name pinned on the board (this browser,
-     CARD-41), else its agent's name or title (cleaned when it is a file or a picture), else its goal (MCP-9), else its
+S-22. **A session's one name and one task** (M-0, #539, #628). Its **name**: its agent's name or title (cleaned when it is a file or a picture), else its goal (MCP-9), else its
      first words, else its id; first words are not a name: an agent's name that is only the start of the first
      request gives way to the goal. Its **headline**, the same in every view: **name [task key, unless the name holds
      it] [goal, unless the name holds it]**; where room is short the goal is cut first, then the key, never the name;
@@ -1502,11 +1501,8 @@ CARD-40. **Attention filters** (#339). On the session board the waiting, working
 CARD-41. **Recognizing a session** (#405). Identity tells which work this is. The goal tells what the agent is
          doing now. Progress describes the current turn. Keep them separate for both agents. Changing the goal,
          reply, recap or terminal focus alone must never replace the identity. In the folded session board use a
-         fixed column for a name pinned in this browser, then the session's task (S-22), then the
-         project or session name. Ignore mentions. Link a key when its tracker is known. Show the agent and, when
-         available, the related PR or the key under a pin. Pinning never renames the underlying session; the pinned name is
-         the session's name in every view of this browser (S-22). Search
-         includes pinned names. Keep the goal and progress in the middle and state and age at right. On the
+         fixed column for the session's name and task (S-22), then the project. Ignore mentions. Link a key when its
+         tracker is known. Show the agent and, when available, the related PR or the key. Keep the goal and progress in the middle and state and age at right. On the
          narrowest rows keep identity and goal on separate lines, with progress available on expansion.
 CARD-42. **Waiting longer stands out more** (#484). A Board row whose session waits for me is tinted; from 10 minutes
          of waiting the tint is stronger with a thin bar along its left edge, from an hour stronger still with a wider
@@ -1581,13 +1577,16 @@ CARD-14. A click on a live session's card goes to the session (its tab, or the C
          their own. Enter in the search goes to the one session found. One click is enough when the browser is in
          the back too: the board draws the cards again only after the mouse is released, and only the cards that
          changed are taken out (one taken out under a press loses the click).
-CARD-15. A card's menu holds what the user does often, in three groups. The agent: open in it (what a click does,
-         named after the agent: "Open in Claude"), reply to it (CARD-6), show on the map (CARD-28: the map with the
-         session in focus), fold or unfold. The card: "Edit" in one line (a note, the name, link a task (M-10)), the color,
-         the properties.
-         Out of sight: snooze in one line (1 hour, 3 hours, tomorrow 10:00) or, snoozed, until when and wake (M-9);
-         close. The properties window keeps the rest: the model, the effort, compact, the queue, the details, under the
-         session's name. The menu has no head: it is opened from the card that names the session.
+CARD-15. A card's menu holds what the user does often, in three groups, and it is one menu: the map's leaf opens
+         the same one, with no item that depends on the view (#653, the user's choice). The agent: open in it (what a
+         click does, named after the agent: "Open in Claude"), reply to it (CARD-6), show on the map (CARD-28: the map
+         with the session in focus), show on the board (the Board with its card unfolded; "Fold" when it is open there).
+         The card: rename, the color, the properties. Out of sight: snooze in one line (1 hour, 3 hours, tomorrow 10:00)
+         or, snoozed, until when and wake (M-9); close. The properties window, for every session, keeps the rest: the
+         task it is linked to (M-10: keys typed are linked, keys taken out unlinked), its notes and a new one, the model,
+         the effort, compact, the queue, the details, under the session's name. The menu has no head: it is opened from
+         the card that names the session. One ⋯ opens it, the same button and look on the card, the map's leaf and a
+         Radar row. There is no name pinned in the browser (#653): a session has one name (S-22).
 CARD-16. One button folds every open card.
 CARD-33. The waiting count (its arrow in the session board) opens a list in the cards' order, each with what it
          waits for (its recap's next step, else its question): a decision can be taken from there without finding the

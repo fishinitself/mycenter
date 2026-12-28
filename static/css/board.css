@@ -1273,6 +1273,8 @@ main [data-panel][hidden] { display: none !important; }
 .ms.lit { border-color: color-mix(in srgb, var(--busy) 55%, var(--line)); background: color-mix(in srgb, var(--busy) 10%, var(--card)); }
 .mn-go { display: none; flex: none; color: var(--busy); font-size: 12px; padding: 0 2px; cursor: pointer; }
 .ms:hover > .mn-go { display: inline; }
+.mn-dots { display: none; flex: none; width: 20px; height: 16px; }
+.ms:hover > .mn-dots, .ms:focus-visible > .mn-dots { display: inline-flex; }
 .mdot { width: 8px; height: 8px; border-radius: 50%; flex: none; background: var(--muted); }
 .mdot.busy { background: var(--busy); }
 .mdot.me { background: var(--me); }
@@ -1437,11 +1439,14 @@ main [data-panel][hidden] { display: none !important; }
 /* CARD-14, RAD-11g: a click goes to the session; the menu is a right click or the ⋯ that shows on hover */
 .card .card-dots, .rs-row .rs-dots { opacity: 0; transition: opacity .12s; }
 .card:hover .card-dots, .rs-row:hover .rs-dots, .rs-row:focus-visible .rs-dots, .card-dots.on, .rs-dots.on, .card-dots:focus-visible, .rs-dots:focus-visible, .rs-row.on .rs-dots { opacity: 1; }
-.card .card-dots { position: absolute; top: 0; right: 16px; z-index: 2; font-size: 18px; line-height: 10px; height: 14px; padding: 0 12px 3px;
-  background: var(--chip); border: 1px solid var(--line); border-top: 0; border-radius: 0 0 8px 8px; color: var(--fg); }
-.card .card-dots:hover { color: var(--fg); }
+/* #653: one ⋯ for a session's or a row's menu: the card, the map's leaf, the Radar's row; only its place differs */
+button.icon.dots { display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 20px; padding: 0;
+  background: var(--chip); border: 1px solid var(--line); border-radius: 6px; color: var(--fg); }
+button.icon.dots > svg.ic.gi { width: 15px; height: 15px; vertical-align: 0; }
+button.icon.dots:hover { border-color: var(--busy); }
+.card .card-dots { position: absolute; top: 3px; right: 16px; z-index: 2; }
 /* the row's ⋯ takes no room of its own: on hover it stands where the age is, so the age reaches the panel's edge */
-.rs-row .rs-dots { position: absolute; right: 4px; top: 1px; height: 20px; font-size: 13px; line-height: 1; padding: 0 3px; }
+.rs-row .rs-dots { position: absolute; right: 4px; top: 1px; }
 .rs-row:hover .ib-age, .rs-row:focus-visible .ib-age, .rs-row.on .ib-age, .rs-row:has(.rs-dots:focus-visible) .ib-age { visibility: hidden; }
 /* RAD-11g, RAD-11h: where the click goes, on the row under the pointer: over the title's end and the age, left of its ⋯;
    nothing in the row moves for it */
@@ -1788,7 +1793,7 @@ dialog button:disabled, dialog button:disabled:hover { opacity: .5; cursor: defa
 #lSess > .card.v-board.front { outline: 2px solid var(--busy); outline-offset: -2px; }
 #lSess > .card.v-board.front.bg { outline-color: color-mix(in srgb, var(--busy) 50%, transparent); }
 #lSess > .card.v-board.front::after { display: none; }
-#lSess > .card.v-board .card-dots { top: 50%; transform: translateY(-50%); right: 3px; padding: 0 4px 3px; height: 24px; }
+#lSess > .card.v-board .card-dots { top: 50%; transform: translateY(-50%); right: 3px; }
 .board-row {
   display: grid; align-items: center; grid-template-columns: 14px clamp(112px, 18%, 158px) minmax(0, 1fr) 148px 86px;
   grid-template-rows: 18px 17px; gap: 2px 9px;

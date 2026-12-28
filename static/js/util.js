@@ -94,17 +94,16 @@ function el(tag, props = {}, ...kids) {
 }
 // M-0, S-22 (#539): one session, one model of who it is; every view (the Board, the map, Your turn, the Radar's menus,
 // Recaps, search, dialogs) shows it from here and computes nothing of its own.
-// The name pinned on the board (this browser, CARD-41; the agent's session is not renamed) is its name everywhere.
-function boardPin(sid) {
-  try { return localStorage.getItem("mc.boardPin." + sid) || ""; } catch (_) { return ""; }
+// #653: the one ⋯ that opens a session's or a row's menu, the same in the card, the map's leaf and the Radar's row
+function dotsBtn(cls, open) {
+  return el("button", {class: "icon dots " + cls, title: t("cardMenuTip"), "aria-label": t("cardMenuTip"), onclick: ev => { ev.stopPropagation(); ev.preventDefault(); open(ev.currentTarget); }}, gi("dots"));
 }
-// S-22 (#628): its name: the pin, else the agent's name (one that is a file or a picture, cleaned by the server:
+// S-22 (#628): its name: the agent's name (one that is a file or a picture, cleaned by the server:
 // board_name), else its goal, else its first words, else its id. First words are not a name: an agent's name that
 // is only the start of the first request gives way to the goal. x: a live session, a closed one ({sid, name}), an entry
 function sesName(x) {
   if (!x) return "";
-  const e = x.entry || x, id = e.id || x.sid || "", pin = id ? boardPin(id) : "";
-  if (pin) return pin;
+  const e = x.entry || x, id = e.id || x.sid || "";
   const first = String(e.first_prompt || "").replace(/\s+/g, " ").trim(), low = first.toLowerCase();
   const own = String(x.board_name ?? (x.name || e.title || e.ai_title || x.title || "")).replace(/^MY CENTER:\s*/, "").trim();
   const firstWords = n => !!first && low.startsWith(n.replace(/\s+/g, " ").replace(/…$/, "").trim().toLowerCase());

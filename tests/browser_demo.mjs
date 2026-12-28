@@ -123,8 +123,8 @@ try {
   // (the board keeps it, #438); no model or compact (the properties)
   const menu = await ev(`(() => { const s = LAST.live.find(x => x.entry.id === "${FLAKY}"), b = document.createElement("button"); document.body.append(b);
       cardMenu(s, b); const m = document.querySelector(".cm-menu"), items = [...m.querySelectorAll(".cm-item, .cm-pick")].map(x => x.firstChild.textContent);
-      const r = [items.includes(t("cmOpen", "Codex")), items.includes(t("cmReply", "Codex")), items.includes(t("cmRenamePick")), items.includes(t("cmClose")),
-        !!m.querySelector(".cm-colors"), !items.includes(t("cmProps"))].join(); closeChipMenu(); b.remove(); return r; })()`, "codex menu");
+      const r = [items.includes(t("cmOpen", "Codex")), items.includes(t("cmReply", "Codex")), items.includes(t("cmRename")), items.includes(t("cmClose")),
+        !!m.querySelector(".cm-colors"), items.includes(t("cmProps")) /* #653: its task and notes, for every agent */].join(); closeChipMenu(); b.remove(); return r; })()`, "codex menu");
   if (menu !== "true,true,true,true,true,true") errors.push("codex card menu (CX-7): " + menu);
   // CX-21: a name given on the board goes to Codex's own store and comes back from it
   await ev(`api("/api/props", {sid: "${FLAKY}", name: "Checkout race"})`, "rename");
