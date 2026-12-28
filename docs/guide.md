@@ -570,6 +570,10 @@ ruff check .                                # bugs only: syntax, undefined names
 mypy                                        # calls with arguments a function does not take, missing attributes (mypy.ini)
 ```
 
+A browser test never hangs silently (#594). Each step to Chrome gets 180 s, or `SMOKE_STEP_MS` milliseconds. A step
+that runs over fails with its name. A dialog the page opens is closed and reported. `SMOKE_TRACE=1` prints each step
+and its time.
+
 The unit tests are one file per package (`tests/test_<package>.py`); each passes when run alone.
 
 GitHub Actions runs them on Linux and Windows with Python 3.9 and the latest, and on macOS after a merge to main.
