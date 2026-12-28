@@ -57,19 +57,30 @@ try {
   // #594: a step that never answers fails with its name after STEP_MS, instead of hanging the run with no output
   const STEP_MS = Number(process.env.SMOKE_STEP_MS) || 180000, TRACE = !!process.env.SMOKE_TRACE;
   const cmd = (method, params = {}, what = method) => new Promise((r, j) => {
-    const i = ++id, t = setTimeout(() => { pend.delete(i); j(new Error(`step "${what}" got no answer in ${STEP_MS / 1000} s (#594)`)); }, STEP_MS);
+    const i = ++id, t = setTimeout(async () => {
+      pend.delete(i);
+      // #594: what the page still waits for: its requests to the server with no answer yet
+      const w = await new Promise(r => { const k = ++id; pend.set(k, r); sock.send(JSON.stringify({id: k, method: "Runtime.evaluate", params: {expression: "JSON.stringify([...(window.__pending || new Map()).entries()].map(([u, at]) => u + ' ' + Math.round((performance.now() - at) / 1000) + ' s'))", returnByValue: true}})); setTimeout(() => r(null), 3000); });
+      j(new Error(`step "${what}" got no answer in ${STEP_MS / 1000} s (#594); the page waits for: ${w?.result?.result?.value || "?"}`));
+    }, STEP_MS);
     pend.set(i, d => { clearTimeout(t); r(d); });
     sock.send(JSON.stringify({id: i, method, params}));
   });
   sock.onclose = () => { for (const f of pend.values()) f({result: {exceptionDetails: {text: "the browser's page closed (#594)"}}}); pend.clear(); };
   const ev = async (expr, what) => {
     const t0 = Date.now(); if (TRACE) process.stderr.write(`→ ${what || "?"}\n`);
+    // #594: a step starts when the board's own refresh is not under way, so a step that changes api gets its own answer
+    if (what && what !== "page ready") await cmd("Runtime.evaluate", {expression: "typeof stateGet === 'function' && stateGet.p ? stateGet.p.then(() => 1, () => 1) : 1", awaitPromise: true}, "settle before " + what);
     const r = await cmd("Runtime.evaluate", {expression: expr, awaitPromise: true, returnByValue: true}, what || expr.slice(0, 60));
     if (TRACE) process.stderr.write(`  ${what || "?"}: ${Date.now() - t0} ms\n`);
     if (r.result?.exceptionDetails) errors.push(what + ": " + (r.result.exceptionDetails.exception?.description || r.result.exceptionDetails.text));
     return r.result?.result?.value;
   };
   await cmd("Runtime.enable"); await cmd("Log.enable"); await cmd("Page.enable");
+  // #594: the page's requests that have no answer yet, by URL and body, so a hung step names what it waits for
+  await cmd("Page.addScriptToEvaluateOnNewDocument", {source: `window.__pending = new Map(); { const f0 = window.fetch; let n = 0;
+    window.fetch = function (u, o) { const k = (++n) + " " + String(u && u.url || u) + " " + String(o && o.body || "").slice(0, 80); window.__pending.set(k, performance.now());
+      return f0.apply(this, arguments).finally(() => window.__pending.delete(k)); }; }`});
   await cmd("Emulation.setDeviceMetricsOverride", {width: 1400, height: 900, deviceScaleFactor: 1, mobile: false});
   await cmd("Page.navigate", {url: `http://127.0.0.1:${port}/`});
   for (let i = 0; i < 300 && !(await ev("typeof LAST !== 'undefined' && !!LAST && document.readyState === 'complete'", "page ready")); i++) await sleep(100);
@@ -305,7 +316,9 @@ try {
       rows.querySelector("button").click(); await wait(60);
       ok.push(!resumed && $("dFind").open && !$("findDetail").hidden, calls.at(-1).sid === "past");
       $("dFind").close(); await wait(50);
-      rows.children[1].click(); await wait(60);
+      // #594: wait for the Codex row's own detail (its one button), not a fixed time: a slow machine still shows the last one
+      rows.children[1].click();
+      for (let i = 0; i < 60 && !(calls.at(-1).sid === "cx" && $("findDetail").querySelectorAll(".find-nav button").length === 1); i++) await wait(50);
       ok.push($("findDetail").querySelectorAll(".find-nav button").length === 1);
       $("dFind").close(); await wait(50);
       rows.firstChild.click(); await wait(60);
@@ -1722,6 +1735,7 @@ try {
     const op = {id: "op-s21", kind: "new", title: "PAY-9", sid: "s-trust", before: new Set(), started: Date.now(), answered: Date.now(), state: "waiting", steps: []};
     OPS.set(op.id, op); opNode(op); document.body.append(op.node);
     const real = api; let focused = null;
+    if (stateGet.p) await stateGet.p.catch(() => {});  // #594: not the board's own refresh's answer
     api = (u, b) => u === "/api/state" ? real(u, b).then(d => ({...d, starting: {"s-trust": {why: "trust", tty: "/dev/ttys042", since: Date.now() / 1000 - 9}}}))
       : u === "/api/focus" ? (focused = b.tty, Promise.resolve({result: "ok"})) : real(u, b);
     try {
@@ -1753,6 +1767,7 @@ try {
   // SPD-6 (#244): one state request at a time; the pace follows the board; a fold does not draw the Radar again
   const pace = await ev(`(async () => {
     const real = api, realInbox = renderInbox; let n = 0, rel = [], inbox = 0;
+    if (stateGet.p) await stateGet.p.catch(() => {});  // #594: not the board's own refresh under way
     api = (u, b) => u === "/api/state" ? (n++, new Promise(r => rel.push(() => real(u, b).then(r)))) : real(u, b);
     const out = [];
     try {
@@ -2003,8 +2018,11 @@ try {
     out.push(calls.splice(0).join(), $("lArch").querySelector(".card").textContent, getComputedStyle($("lArch")).display !== "none", document.body.classList.contains("q-on"));
     const w0 = inboxNeeds, at = Date.now() / 1000, row = (i, url, title, ago) => ({did: "q" + i, rk: "q" + i, key: "web#" + i, url, title, sub: "", kind: "mail", at: at - ago, m: {}});
     inboxNeeds = () => [row(123, "https://github.com/o/web/pull/123", "newer", 10), row(12, "https://github.com/o/web/pull/12", "older", 9000), row(5, "https://github.com/o/web/pull/5", "other", 20)];
-    type("web#12"); await wait(300); out.push([...document.querySelectorAll("#lNeeds .rs-title")].map(x => x.textContent).join());
-    type("zzz nothing"); await wait(300); out.push(document.querySelectorAll("#lNeeds .rs-row").length);
+    // #594: the search asks the server (/api/match) first: wait for its answer, not a fixed time
+    const until = async f => { for (let i = 0; i < 60 && !f(); i++) await wait(50); };
+    const titles = () => [...document.querySelectorAll("#lNeeds .rs-title")].map(x => x.textContent).join();
+    type("web#12"); await until(() => titles() === "older,newer"); out.push(titles());
+    type("zzz nothing"); await until(() => !document.querySelectorAll("#lNeeds .rs-row").length); out.push(document.querySelectorAll("#lNeeds .rs-row").length);
     inboxNeeds = w0;
     type("abc-7"); searchDone(); await wait(400); out.push($("q").value, ($("qInfo").querySelector(".qback svg.gi") ? "↩" : "") + $("qInfo").textContent, document.body.classList.contains("q-on"));  // #529: ↩ is drawn
     $("qInfo").querySelector("button").click(); await wait(400); out.push($("q").value);
