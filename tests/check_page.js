@@ -455,7 +455,7 @@ const fail = msg => { console.error(msg); process.exit(1); };
   if (!(at[1] < at[2] && at[2] < at[0]) || Math.max(...at.map(Math.abs)) > 22) fail("mapPorts (CARD-21): " + JSON.stringify(pt));
   if (pt[3].da !== 0) fail("mapPorts (CARD-21): a lone line is moved " + JSON.stringify(pt[3]));
   // a focus is named by its name, never by its id
-  const {mapName} = new Function("localStorage", fnSrc("util.js", "boardPin") + fnSrc("util.js", "sesName") + fnSrc("util.js", "sesKey") + fnSrc("util.js", "sesParts") + fnSrc("util.js", "sesTitle") + fn("mapName") + "; return {mapName};")({getItem: () => null});
+  const {mapName} = new Function("localStorage", fnSrc("util.js", "boardPin") + fnSrc("util.js", "sesName") + fnSrc("util.js", "sesKey") + fnSrc("util.js", "sesParts") + fnSrc("util.js", "sesTitle") + "const keyUrl = () => '', tcLabel = x => x;" + fnSrc("util.js", "prRef") + fnSrc("util.js", "prLabel") + fnSrc("util.js", "prName") + fnSrc("util.js", "nodeOf") + (mapJs.match(/^const mapNode = .*$/m) || [""])[0] + "\n" + fn("mapName") + "; return {mapName};")({getItem: () => null});
   const every = mapModel(ss), named = ["s:a", "o:ABC-1", "s:zz"].map(k => mapName(k, [{...ss[0], name: "Alpha"}, ...ss.slice(1)], every));
   if (JSON.stringify(named) !== JSON.stringify(["Alpha · ABC-1", "ABC-1", ""])) fail("mapName (CARD-28, S-22 #628): " + JSON.stringify(named));
   // S-22 (#628): the headline: Name [key unless the name holds it] [goal unless the name holds it]; first words are not a name
@@ -982,5 +982,17 @@ for (const lang of langs) {
 {  // M-0l (#627 N): what can be done with a session is its agent's caps (AG-3), never a guess from the agent's name
   const src = fs.readFileSync(path.join(STATIC, "js", "search.js"), "utf8");
   if (/caps[^\n]*:\s*row\.agent === "claude"/.test(src) || !src.includes('(row.caps || []).includes("resume")')) fail("M-0l (#627 N): Search guesses Resume from the agent");
+}
+{  // M-0m (#627 I): a tree's node as every view shows it: icon, label, where it opens
+  const nodeOf = new Function("const keyUrl = k => 'https://j/' + k, tcLabel = u => u.split('/').pop();" + fnSrc("util.js", "prRef") + fnSrc("util.js", "prLabel") + fnSrc("util.js", "prName") + fnSrc("util.js", "nodeOf") + "; return nodeOf;")();
+  const got = [nodeOf({kind: "task", ref: "ABC-1"}), nodeOf({kind: "task", ref: "x", keyless: true, url: "https://b"}), nodeOf({kind: "branch", ref: "feat/a"}),
+    nodeOf({kind: "pr", ref: "https://gl.example/g/api/-/merge_requests/3"}, true), nodeOf({kind: "mail", label: "Ann", web: "https://m"}), nodeOf({kind: "chain", ref: "https://tc/b/7"})]
+    .map(o => [o.icon, o.label, o.url].join(",")).join("|");
+  if (got !== "task,ABC-1,https://j/ABC-1|task,x,https://b|branch,feat/a,|pr,!3,https://gl.example/g/api/-/merge_requests/3|mail,Ann,https://m|,TC 7,") fail("M-0m (#627 I): nodes " + got);
+  for (const f of ["util.js", "map.js"]) {
+    const src = fs.readFileSync(path.join(STATIC, "js", f), "utf8");
+    for (const w of ['gi(r.kind === "task" ? "task"', 'r.kind === "task" ? (r.keyless', 'o.kind === "branch" ? o.node.ref : prName(', '[gi("task"), " " + n.ref] : n.kind === "pr"'])
+      if (src.includes(w)) fail("M-0m (#627 I): " + f + " decides a node's look itself: " + w);
+  }
 }
 console.log(`ok: ${files.length} scripts; ${langs.join(", ")}, ${all.size} keys each; ${new Set(fields).size} Settings fields in the reference`);

@@ -692,10 +692,12 @@ function mapKey(key) {
   }
 }
 // the name a node goes by in the trail and the bar: a session's name, a closed session's, a task's key and title, a PR's
+// M-0m (#627 I): a map object's node, as the card's tree has it: its icon, label and where it opens
+const mapNode = o => nodeOf({...o.node, kind: o.kind, ref: o.kind === "branch" ? o.node.ref : o.ref});
 function mapName(k, sessions, every) {
   const s = sessions.find(x => "s:" + x.entry.id === k), c = every.closed.find(x => "s:" + x.sid === k), o = every.objs.find(x => "o:" + x.ref === k);
   if (s || c) return sesTitle(s || c);  // S-22 (#628): the session's headline
-  if (o) return (o.kind === "task" ? o.ref : o.kind === "branch" ? o.node.ref : prName({label: o.node.label, ref: o.ref})) + (o.node.title ? " " + o.node.title : "");
+  if (o) return (mapNode(o).label) + (o.node.title ? " " + o.node.title : "");
   return "";
 }
 
@@ -889,7 +891,7 @@ function mapView(sessions) {
       lg ? el("div", {class: "mn mg"}, el("span", {class: "mg-long"}, icon("clock"), " " + longTxt)) : null])), h: lg ? 50 : 30});
   }
   // CARD-27 (#515, #544): a lit leaf marks what it shares with the focus: a link and their number, their names in its tip
-  const label = o => o.kind === "task" ? o.ref : o.kind === "branch" ? o.node.ref : prName({label: o.node.label, ref: o.ref});
+  const label = o => mapNode(o).label;
   const shares = k => lit.has(k) && center && center.startsWith("s:") ? m.objs.filter(o => o.links.some(l => "s:" + l.sid === k)).map(label) : [];
   // CARD-28 (#544): a leaf's marks are a sign and a number each, what they are in their tips, so its name has the room
   const shMark = sh => sh.length ? el("span", {class: "mn-sh", title: t("mapShares", sh.join(", "))}, gi("link"), String(sh.length)) : null;
@@ -948,7 +950,7 @@ function mapView(sessions) {
     const far = center && center.startsWith("s:") && "s:" + l.sid !== center;
     d.setAttribute("class", "ml " + mapKind(l) + (far ? " far" : ""));
     hit.setAttribute("class", "ml-hit" + (far ? " far" : "")); hit.dataset.i = MAPV.paths.length;
-    tip.textContent = `${o.kind === "task" ? o.ref : o.kind === "branch" ? o.node.ref : prName({label: o.node.label, ref: o.ref})} — ${sname("s:" + l.sid)}: ${t("mapLg_" + mapKind(l))}`
+    tip.textContent = `${mapNode(o).label} — ${sname("s:" + l.sid)}: ${t("mapLg_" + mapKind(l))}`
       + (l.why ? " · " + t("mapWhy_" + l.why) : "");  // CARD-27 (#516): where the link comes from
     hit.append(tip);
     // #522: the focus's own line to its object comes from the object's group
