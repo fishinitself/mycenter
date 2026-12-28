@@ -123,7 +123,7 @@ def expected_mark(events):
     on, cand, asked, orig = False, None, False, None
     for ev in events:
         if "instructed" in ev:
-            on = on or marks.TOKEN in ev["instructed"]
+            on = on or marks.TOKEN_ANY in ev["instructed"]
         elif "say" in ev or (ev.get("end") and ev.get("text")):
             orig = orig if asked else None
             asked, cand = False, (ev.get("say") or ev.get("text"), ev["t"])

@@ -10,10 +10,53 @@ import json, os, sys
 HOOKS = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HOOKS)
 sys.path.insert(0, os.path.dirname(HOOKS))
+import stop  # noqa: E402  the same agent and headless tests and data directory as the Stop hook
+
+
+def _write(path, data):
+    os.makedirs(stop.DATA, exist_ok=True)
+    tmp = path + ".%d.tmp" % os.getpid()
+    with open(os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w") as f:
+        json.dump(data, f)
+    os.replace(tmp, path)
+
+
+def told(sid):
+    """The instruction's version this session was told (TURN-12a, #607): None when never, "" when before versions."""
+    try:
+        with open(os.path.join(stop.DATA, "marks-versions.json")) as f:
+            v = json.load(f).get(sid)
+    except (OSError, ValueError):
+        v = None
+    if v:
+        return v
+    try:
+        with open(os.path.join(stop.DATA, "marks-sessions.json")) as f:
+            return "" if sid in json.load(f) else None
+    except (OSError, ValueError):
+        return None
+
+
+def note(sid, token):
+    """Note the session as told (the Stop hook asks only those) and which version it was told."""
+    path = os.path.join(stop.DATA, "marks-sessions.json")
+    try:
+        with open(path) as f:
+            seen = [s for s in json.load(f) if s != sid]
+    except (OSError, ValueError):
+        seen = []
+    _write(path, (seen + [sid])[-KEEP:])
+    vpath = os.path.join(stop.DATA, "marks-versions.json")
+    try:
+        with open(vpath) as f:
+            ver = {k: v for k, v in json.load(f).items() if k in seen}
+    except (OSError, ValueError):
+        ver = {}
+    ver[sid] = token
+    _write(vpath, ver)
 
 
 def main():
-    import stop  # the same agent and headless tests as the Stop hook
     from mycenter.sessions import marks
     who, host = stop.agent()
     if stop.headless(who, host):
@@ -21,17 +64,7 @@ def main():
     sid = json.loads(sys.stdin.buffer.read().decode("utf-8")).get("session_id")
     if not sid:
         return
-    path = os.path.join(stop.DATA, "marks-sessions.json")
-    try:
-        with open(path) as f:
-            seen = [s for s in json.load(f) if s != sid]
-    except (OSError, ValueError):
-        seen = []
-    os.makedirs(stop.DATA, exist_ok=True)
-    tmp = path + ".%d.tmp" % os.getpid()
-    with open(os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w") as f:
-        json.dump((seen + [sid])[-KEEP:], f)
-    os.replace(tmp, path)
+    note(sid, marks.TOKEN)
     print(json.dumps({"hookSpecificOutput": {"hookEventName": "SessionStart", "additionalContext": marks.INSTRUCTION}}))  # ASCII: a Windows pipe may not take UTF-8
 
 

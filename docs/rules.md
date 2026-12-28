@@ -202,13 +202,18 @@ TURN-11. **The mark.** An answer ends with its mark: its last paragraph starts w
         it: the mark is part of the answer. The instruction gives the four meanings, the place and the exemptions
         (TURN-16).
 TURN-12. **Where a mark counts.** Only in a session the instruction reached: Claude's transcript holds the plugin's
-        SessionStart hook context with the protocol's token, `mycenter-marks/1` (`hooks/marks.py`, at every start:
+        SessionStart hook context with the protocol's token, `mycenter-marks/<version>` (`hooks/marks.py`, at every start:
         new, resume, clear, compact; #407), which notes the session: the Stop hook asks only sessions it told. Codex
         takes a SessionStart hook's `additionalContext` too (its binary has the output type); the reader takes the
         token from any message that is not the assistant's (the record is to be seen in a live Codex session before
         #395 step 4). Elsewhere (an old answer, an uninstructed session) a paragraph that
         starts like a mark is plain text, and TURN-6 reads it. A mark is the model's word: it never allows an action,
         handles an object or takes one over (TURN-3).
+TURN-12a. **A changed instruction reaches the open sessions** (#607). The token carries the instruction's version; the
+        board notes which version each session was told. A session told an older one (or none: open when the plugin
+        came) gets the current one once, as context with the user's next prompt (`hooks/prompt.py`, UserPromptSubmit),
+        saying it replaces the earlier one; then nothing more until the instruction changes again. Any version counts
+        as told (TURN-12).
 TURN-13. **The parser.** One function, for the hooks and every reader, on the answer as written: its text blocks
         joined, before any clipping, entity decoding or Markdown rendering. The mark is the first character of the
         last non-empty paragraph (CRLF, trailing spaces and blank lines aside; leading bidi controls U+200E, U+200F,
