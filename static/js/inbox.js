@@ -288,16 +288,16 @@ function ibPr(pr) {
     color: pr.role !== "reviewer" ? CAT_COLOR[pr.category] || null : null,  // my PR's state as the row's stripe, as its dot elsewhere: ready to merge is green
     key: prRef(pr), url: pr.url, title: pr.title, age: ago(Date.now() / 1000 - pr.updated),
     again: pr.role === "reviewer" && pr.reasons.some(r => r.code === "you_changes_pushed"),
-    aside: pr.reasons.filter(r => r.code === "others_review" || r.code === "team_request").map(prReason).join(", ") || null,  // RAD-12 "Others review" ready: pr.role !== "reviewer" && pr.category === "ready", urgent: pr.category === "me" && pr.role === "author", fresh: pr.events && pr.events.length, seen: () => prSeen(pr),
+    aside: pr.reasons.filter(r => r.code === "others_review" || r.code === "team_request").map(prReason).join(", ") || null,  // RAD-12 "Others review" ready: pr.role !== "reviewer" && pr.category === "ready", urgent: waitsForMe(pr), fresh: pr.events && pr.events.length, seen: () => prSeen(pr),
     sub: (pr.role === "reviewer" ? "@" + pr.author : prCatLabel(pr)) + " · " + prRowReasons(pr).join(" · ")
       + (prRed(pr).length ? " · " + t("prRedChecks", prRed(pr).map(b => b.conf_name).join(", ")) : "") + (pr.events && pr.events.length ? " · ● " + prEvent(pr.events[pr.events.length - 1], pr.role) : ""),
-    actions: [prAskBtn(pr, pr.category === "me"), prSessionBtn(pr, false)],
+    actions: [prAskBtn(pr, waitsForMe(pr)), prSessionBtn(pr, false)],
     m: {open: objectOf({type: "pr"}).open, fixes: prFixes(pr), links: (pr.builds || []).filter(b => b.state === "failed" && b.url).slice(0, 5).map(b => [t("prOpenCheck", b.conf_name), b.url]), sessions: pr.sessions, ask: (sid, ctx) => prAsk(pr, undefined, sid, ctx && ctx.again), fresh: ctx => prNewSession(pr, undefined, undefined, ctx && ctx.again)}, why: () => whyBtn("pr", pr.key, `${prRef(pr)} ${pr.title}`), attn: ["pr", pr.key, `${prRef(pr)} ${pr.title}`, "prs"]};
 }
 // with mail from several boxes, a message names its box (Gmail: the address)
 const mailBox = m => MAIL && new Set(MAIL.items.map(x => x.box || "exchange")).size > 1 ? ((m.box || "exchange").startsWith("gmail:") ? m.box.slice(6) : "Exchange") + " · " : "";
 function ibMail(m) {
-  return {kind: "mail", ...mD(m), rk: "mail:" + m.id, icon: "mail", key: null, url: m.web, title: m.subject || "—", age: mailWhen(m), urgent: m.group === "me", who: m.from || null,
+  return {kind: "mail", ...mD(m), rk: "mail:" + m.id, icon: "mail", key: null, url: m.web, title: m.subject || "—", age: mailWhen(m), urgent: waitsForMe(m), who: m.from || null,
     sub: mailBox(m) + m.from + (m.preview ? ": " + m.preview : ""),
     actions: [mailAskBtn(m, true),
       sessionMenuBtn(m.sessions, {ask: sid => mailAsk(m, sid), fresh: () => mailAsk(m, "new")})], checked: m.checked || null, why: () => whyBtn("mail", m.id, m.subject || m.from), attn: ["mail", m.id, m.subject || m.from, "mail"],
@@ -473,12 +473,12 @@ async function issueFor(name, it) {  // W-3: a new session for the item's issue,
 function ibFeed(name, it) {
   const list = name === "lists";
   return {kind: it.kind, did: "f:" + name + ":" + it.id, dsig: it.sig || "", rk: list ? it.rid : null, icon: FEED_ICONS[it.kind] || "msg", key: it.key, url: it.app_url || it.url,
-    title: it.title, age: it.when ? ago((Date.now() - Date.parse(it.when)) / 1000) : "", urgent: !!it.urgent, who: it.who || null,
+    title: it.title, age: it.when ? ago((Date.now() - Date.parse(it.when)) / 1000) : "", urgent: waitsForMe(it), who: it.who || null,
     // SRC-14: a pull request the board reads says whom it waits for, as the Radar's pull requests say it
     sub: it.pr ? [it.pr.role === "reviewer" ? "@" + it.pr.author : prCatLabel(it.pr), ...prRowReasons(it.pr)].join(" · ") : it.sub || "",
     fresh: list && !!it.fresh, seen: list ? () => listSeen(it) : null, decide: it.state === "decide" && it.decision ? {feed: name, it} : null,
     fix: name === "builds" && it.state === "failed" ? () => feedAsk(name, it) : null,  // CI-11 alt: it.alt || null, opens: !!it.opens, checked: it.checked || null,
-    actions: [feedAskBtn(name, it, !!it.urgent), list ? listSessionBtn(it) : null, teamsReplyBtn(name, it)],
+    actions: [feedAskBtn(name, it, waitsForMe(it)), list ? listSessionBtn(it) : null, teamsReplyBtn(name, it)],
     // #507: a Teams row opens in Teams (its app when installed) and replies from its menu; its key is a chat, no issue
     m: {open: objectOf(it).open, links: objectOf(it).related, reply: name === "teams" && it.to ? () => teamsReply(it) : null,
       sessions: it.sessions || [], ask: sid => feedAsk(name, it, sid),
@@ -511,7 +511,7 @@ function pvTop(top) {
   if (!PREVIEW || !FEEDS.lists) return top;
   const out = top.filter(o => !o.did.startsWith("f:lists:"));
   for (const it of pvLists().items) {
-    if (!it.needs_me || feedOwner(it)) continue;
+    if (!waitsForMe(it) || feedOwner(it)) continue;
     const o = ibFeed("lists", it);
     const at = Date.parse(it.when) / 1000 || 0;
     if (o && !isDismissed(o)) out.push({...o, at, old: at < Date.now() / 1000 - radarDays() * 86400});

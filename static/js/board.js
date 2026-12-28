@@ -668,8 +668,8 @@ function sessionTurn(s0, prs, mails, waits) {
   // session wait
   const held = !!(tm && tm.mark && tm.mark !== "👉"), heldAt = held ? tsSec(tm.since) : 0;
   const news = at => !held || at() > heldAt;  // at: the object's news time, asked only when a mark holds
-  const pr = prs.find(p => p.needs_me && news(() => p.updated || 0)), it = waits.map(w => w[1]).find(x => x.needs_me && news(() => tsSec(x.when))),
-    m = mails.find(x => x.needs_me && news(() => tsSec(x.received)));
+  const pr = prs.find(p => waitsForMe(p) && news(() => p.updated || 0)), it = waits.map(w => w[1]).find(x => waitsForMe(x) && news(() => tsSec(x.when))),
+    m = mails.find(x => waitsForMe(x) && news(() => tsSec(x.received)));
   // via: what it waits for, so Your turn can hand it over (PANE-3); the sig says which state of it
   // TURN-1 (#457): since when it waits is the reason's time, the object's news, not the session's quiet
   // M-9 (#457): a snoozed session is out of my turn with its objects too; they keep their place on the Radar
@@ -827,7 +827,7 @@ async function refresh() {
     document.title = (nMe ? `(${nMe}) ` : "") + "MY CENTER";
     renderPower(d.power, d.live.length, d.power_on);
     sessionCounts(lanes, matches);
-    renderRecaps(d.recaps || [], d.live);
+    renderRecaps(d.recaps || [], Object.values(lanes).flat());  // #627 B: the sessions as every view has them, sessionTurn's lane
     if (!refresh.local) askWatched(d.live);  // a queued text that has gone into its session's tab
     requestAnimationFrame(followFront);
     offline(null);

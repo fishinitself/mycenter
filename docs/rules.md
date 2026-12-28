@@ -44,6 +44,12 @@ M-0d. **An object is what the model says** (#626, epic #627). Every object the b
      source and its address, never from its fields; a task key a pull request names in its title is a relation of it,
      never what it is. A row's open word ("Open the PR", "Open the issue", "Open in Teams") and its links to related
      tasks ("Open the task ABC-12", where the key's address is known) come from the type, the same in every view.
+M-0e. **What waits for me is the server's answer** (epic #627 B, C). Whether an object (a pull request, a mail, a
+     list's or a feed's item) waits for me is decided once, on the server (`needs_me`: the user's rule, else the board's
+     rule for its kind, RAD-2, RAD-4), and every view takes it: the Radar's urgent rows and their first button, Your
+     turn, a card's tree marks, the map's "Waiting for you" (CARD-43) and the counts. A view never reads it again from
+     an object's role, category, group or urgency. A session's lane is the one Your turn and the Board have, Recaps
+     included.
 M-0b. **Waiting on a process** (#581, #597). A session at rest whose own work goes on says so: **waiting on a process**
      (ru: ждёт процесс), with what it waits for in its own words, never the board's guess. It is a state of its own
      (M-0a), not my turn, and not idle: the same verb as "waiting for you", another object. An object in its card that
