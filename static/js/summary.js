@@ -1,5 +1,5 @@
 // SUM-1..SUM-5 (#561): the Summary: how I worked with the agents over a day or a week, and on which tasks
-let SUM = {mode: "week", at: null, data: null, all: false};
+let SUM = {mode: "day", at: null, data: null, all: false};  // SUM-5 (#634): it opens on today
 
 function sumMidnight(d) { const x = new Date(d); x.setHours(0, 0, 0, 0); return x; }
 function sumAdd(d, n) { const x = new Date(d); x.setDate(x.getDate() + n); return sumMidnight(x); }
