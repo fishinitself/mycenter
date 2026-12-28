@@ -998,7 +998,7 @@ function mapView(sessions) {
         style: `border-left-color:${colorOf(e)}`, title: name + "\n" + state,
         // CARD-22 (#650): as its card on the Board: a click goes to the session, ⋯ and a right click open its menu;
         // ◎ (or F) puts it in focus
-        onclick: ev => { if (ev.target.closest(".mn-go")) return; ev.stopPropagation(); goTo(s); },
+        onclick: ev => { if (ev.target.closest(".mn-go, .dots")) return; ev.stopPropagation(); goTo(s); },
         oncontextmenu: ev => { ev.preventDefault(); ev.stopPropagation(); cardMenu(s, atPointer(ev)); },
         onkeydown: ev => { if (ev.key === "Enter") goTo(s); else if (ev.key === "f" || ev.key === "F") mapSetFocus(k); }},
         s.lane === "me" ? el("span", {class: "dot"}) : el("span", {class: "mdot " + mapLane(s)}),
@@ -1008,8 +1008,7 @@ function mapView(sessions) {
         t0 > 0 ? since(t0) : null,  // its state: the branch, the dot, the tip
         k === center ? null : el("span", {class: "mn-go mn-aim", role: "button", title: t("mapFocusOn") + " (F)", "aria-label": t("mapFocusOn"),
           onclick: ev => { ev.stopPropagation(); mapSetFocus(k); }}, gi("aim")),
-        el("span", {class: "mn-go mn-dots", role: "button", title: t("cardMenuTip"), "aria-label": t("cardMenuTip"),
-          onclick: ev => { ev.stopPropagation(); cardMenu(s, ev.currentTarget); }}, gi("dots")))});
+        dotsBtn("mn-dots", b => cardMenu(s, b)))});
   }
   for (const o of m.objs) {
     const n = o.node, home = (o.links.find(l => l.role === "own" && !l.closed) || o.links[0]).sid;

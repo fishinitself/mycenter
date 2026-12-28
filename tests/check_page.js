@@ -456,12 +456,12 @@ const fail = msg => { console.error(msg); process.exit(1); };
   if (!(at[1] < at[2] && at[2] < at[0]) || Math.max(...at.map(Math.abs)) > 22) fail("mapPorts (CARD-21): " + JSON.stringify(pt));
   if (pt[3].da !== 0) fail("mapPorts (CARD-21): a lone line is moved " + JSON.stringify(pt[3]));
   // a focus is named by its name, never by its id
-  const {mapName} = new Function("localStorage", fnSrc("util.js", "boardPin") + fnSrc("util.js", "sesName") + fnSrc("util.js", "sesKey") + fnSrc("util.js", "sesParts") + fnSrc("util.js", "sesTitle") + "const keyUrl = () => '', tcLabel = x => x;" + fnSrc("util.js", "prRef") + fnSrc("util.js", "prLabel") + fnSrc("util.js", "prName") + fnSrc("util.js", "nodeOf") + (mapJs.match(/^const mapNode = .*$/m) || [""])[0] + "\n" + fn("mapName") + "; return {mapName};")({getItem: () => null});
+  const {mapName} = new Function("localStorage", fnSrc("util.js", "sesName") + fnSrc("util.js", "sesKey") + fnSrc("util.js", "sesParts") + fnSrc("util.js", "sesTitle") + "const keyUrl = () => '', tcLabel = x => x;" + fnSrc("util.js", "prRef") + fnSrc("util.js", "prLabel") + fnSrc("util.js", "prName") + fnSrc("util.js", "nodeOf") + (mapJs.match(/^const mapNode = .*$/m) || [""])[0] + "\n" + fn("mapName") + "; return {mapName};")({getItem: () => null});
   const every = mapModel(ss), named = ["s:a", "o:ABC-1", "s:zz"].map(k => mapName(k, [{...ss[0], name: "Alpha"}, ...ss.slice(1)], every));
   if (JSON.stringify(named) !== JSON.stringify(["Alpha · ABC-1", "ABC-1", ""])) fail("mapName (CARD-28, S-22 #628): " + JSON.stringify(named));
   // S-22 (#628): the headline: Name [key unless the name holds it] [goal unless the name holds it]; first words are not a name
   {
-    const H = new Function("localStorage", fnSrc("util.js", "boardPin") + fnSrc("util.js", "sesName") + fnSrc("util.js", "sesKey") +
+    const H = new Function("localStorage", fnSrc("util.js", "sesName") + fnSrc("util.js", "sesKey") +
       fnSrc("util.js", "sesParts") + fnSrc("util.js", "sesTitle") + "; return {sesName, sesTitle};")({getItem: () => null});
     const tree = {roots: [{kind: "task", ref: "PAY-7", children: [{kind: "branch"}]}]};
     const cases = [
@@ -479,7 +479,7 @@ const fail = msg => { console.error(msg); process.exit(1); };
     const more = ["sessions.js", "search.js", "map.js"].map(f => fs.readFileSync(path.join(__dirname, "..", "static", "js", f), "utf8")).join("\n");
     for (const w of ["rc.task?.trim() || name", "cutTo(sesName(p.s)", "title: e.title || e.ai_title", "[\\s:—–-]+(\\S.*)$/.exec(name)"])
       if (more.includes(w)) fail("S-22 (#628, #627 A): a view makes its own headline: " + w);
-    for (const w of ["s.boardPin || key || project", "x.task?.trim() || name", "cutTo(sesName(s), 60)", "return sesName(s || c)"])
+    for (const w of ["x.task?.trim() || name", "cutTo(sesName(s), 60)", "return sesName(s || c)"])
       if (views.includes(w)) fail("S-22 (#628): a view makes its own headline: " + w);
   }
   // CARD-28 (#383, #500): no trail of earlier focuses nor a strip of sessions above the map (every session is a leaf);
@@ -554,13 +554,13 @@ const fail = msg => { console.error(msg); process.exit(1); };
 // M-0, S-22 (#539): one session, one model of who it is: every view takes its name and task from sesName and sesKey
 {
   const pins = {}, ls = {getItem: k => pins[k] ?? null};
-  const {sesName, sesKey} = new Function("localStorage", fnSrc("util.js", "boardPin") + fnSrc("util.js", "sesName") + fnSrc("util.js", "sesKey") + "; return {sesName, sesKey};")(ls);
+  const {sesName, sesKey} = new Function("localStorage", fnSrc("util.js", "sesName") + fnSrc("util.js", "sesKey") + "; return {sesName, sesKey};")(ls);
   const live = {entry: {id: "abcdef1234", title: "t"}, name: "MY CENTER: MyCenter 4.0"}, closed = {sid: "abcdef1234", name: "MyCenter 4.0"};
   const before = [sesName(live), sesName(closed), sesName({entry: {id: "99887766aa"}}), sesName({entry: {id: "x1", title: "a.png"}, board_name: ""})];
-  pins["mc.boardPin.abcdef1234"] = "MyCenter 8.0";
+  pins["mc.boardPin.abcdef1234"] = "MyCenter 8.0";  // #653: no name pinned in the browser any more: what was kept there is not read
   const after = [sesName(live), sesName(closed)];
-  if (JSON.stringify(before) !== JSON.stringify(["MyCenter 4.0", "MyCenter 4.0", "99887766", "x1"]) || JSON.stringify(after) !== JSON.stringify(["MyCenter 8.0", "MyCenter 8.0"]))
-    fail("S-22 (#539): a session's one name: " + JSON.stringify([before, after]));
+  if (JSON.stringify(before) !== JSON.stringify(["MyCenter 4.0", "MyCenter 4.0", "99887766", "x1"]) || JSON.stringify(after) !== JSON.stringify(["MyCenter 4.0", "MyCenter 4.0"]))
+    fail("S-22 (#539, #653): a session's one name: " + JSON.stringify([before, after]));
   const task = (ref, branch) => ({kind: "task", ref, children: branch ? [{kind: "branch", ref: "b"}] : []});
   const rel = {name: "PAY-430 Release 3.2 on Friday", tree: {roots: [task("PAY-420", true), task("PAY-430")], groups: {}}};
   const keys = [sesKey(rel), sesKey({...rel, linked: ["OPS-9"]}), sesKey({...rel, name: "Release"}), sesKey({...rel, name: "PAY-999 x"}),
@@ -570,7 +570,7 @@ const fail = msg => { console.error(msg); process.exit(1); };
   const own = [];
   for (const f of ["sessions.js", "map.js", "inbox.js", "board.js", "dialogs.js", "search.js"])
     fs.readFileSync(path.join(STATIC, "js", f), "utf8").split(/\r?\n/).forEach((l, i) => {
-      if (/\.name \|\| (\w+\.)?(entry\.)?(title|sid|ai_title)\b|s\.linked\?\.\[0\]|function boardPin/.test(l.replace(/\/\/.*$/, ""))) own.push(f + ":" + (i + 1)); });
+      if (/\.name \|\| (\w+\.)?(entry\.)?(title|sid|ai_title)\b|s\.linked\?\.\[0\]/.test(l.replace(/\/\/.*$/, ""))) own.push(f + ":" + (i + 1)); });
   if (own.length) fail("S-22 (#539): a view names a session on its own: " + own.join(", "));
 }
 // M-1: a task the session only mentions (or another session has) can be made its own from the task's menu: linked by hand
@@ -611,11 +611,11 @@ const fail = msg => { console.error(msg); process.exit(1); };
   if (/box\.replaceChildren\(\.\.\.want\)/.test(board) || !/syncKids\(box, want\)/.test(board) || !/await released\(\);\s*FRONT = f;/.test(dlg))
     fail("CARD-14: the cards are taken out and put back on every drawing, or the front tab redraws them under a press: the click is lost");
 }
-// CARD-15: the properties window keeps the model, the effort, compact, the queue and the details only (the card's
-// menu has the rest); no page asks with the browser's prompt(), which blocks the page
+// CARD-15 (#653): the properties window keeps the task, the notes, the model, the effort, compact, the queue and the
+// details (the card's menu has the name, the color, snooze); no page asks with the browser's prompt(), which blocks the page
 {
   const html = fs.readFileSync(path.join(STATIC, "index.html"), "utf8"), props = html.slice(html.indexOf('<dialog id="dProps"'), html.indexOf("</dialog>", html.indexOf('<dialog id="dProps"')));
-  if (/id="p(Name|Colors|Key|Snooze|Note|Linked)"/.test(props) || !/id="pModel"/.test(props)) fail("CARD-15: the properties window holds what the card's menu has");
+  if (/id="p(Name|Colors|Snooze)"/.test(props) || !["pModel", "pTask", "pNote"].every(id => props.includes('id="' + id + '"'))) fail("CARD-15 (#653): the properties window holds what the card's menu has, or not the task and the note");
   for (const f of files) if (/(^|[^\w.])prompt\(/.test(fs.readFileSync(path.join(STATIC, "js", f), "utf8"))) fail("CARD-15: " + f + " asks with prompt()");
 }
 // CARD-11: what M-1 gives a session (its PRs, Jira questions, mails) are nodes of its tree, not blocks: one already a
@@ -1016,7 +1016,7 @@ for (const lang of langs) {
 }
 {  // CARD-22 (#650): a session's leaf on the map does what its card does: a click goes, ⋯ opens the card's own menu
   const src = fs.readFileSync(path.join(STATIC, "js", "map.js"), "utf8"), at = src.indexOf("class: `mn ms lane-"), leaf = at < 0 ? "" : src.slice(at, src.indexOf("for (const o of m.objs)", at));
-  if (!leaf || !/onclick: ev => \{[^}]*goTo\(s\)/.test(leaf) || !leaf.includes("cardMenu(s, atPointer(ev))") || !leaf.includes("cardMenu(s, ev.currentTarget)") || /onclick: ev => \{ ev\.stopPropagation\(\); mapSetFocus\(k\); \}, onkeydown/.test(leaf))
+  if (!leaf || !/onclick: ev => \{[^}]*goTo\(s\)/.test(leaf) || !leaf.includes("cardMenu(s, atPointer(ev))") || !leaf.includes('dotsBtn("mn-dots", b => cardMenu(s, b))') || /onclick: ev => \{ ev\.stopPropagation\(\); mapSetFocus\(k\); \}, onkeydown/.test(leaf))
     fail("CARD-22 (#650): the map's session leaf goes on a click and opens the card's menu, as on the Board");
 }
 {  // #594: a Radar row with no time does not freeze the page: each row's day is counted once, at most a year back
@@ -1028,5 +1028,12 @@ for (const lang of langs) {
   const out = F(rows, now).map(x => x.text), ms = Date.now() - t0;
   if (ms > 500 || out.at(-3) !== "rsNoTime" || !out.slice(-2).every(x => x === "no time" || x === "zero") || !out.includes("very old"))
     fail("#594: the Radar's days with a row that has no time: " + ms + " ms, " + JSON.stringify(out));
+}
+{  // #653: one session menu for the map and the Board: no branch by the view; no name pinned in the browser; one ⋯
+  const cm = fnSrc("sessions.js", "cardMenu");
+  if (/\bVIEW\b/.test(cm)) fail("#653: cardMenu branches by the view");
+  const all = ["util.js", "sessions.js", "board.js", "map.js", "inbox.js", "i18n.js"].map(f => fs.readFileSync(path.join(STATIC, "js", f), "utf8")).join("\n");
+  for (const w of ["boardPin", "BoardPin", "pinBoardName", "cmEdit", "cmRenamePick"]) if (all.includes(w)) fail("#653: " + w + " is left in the page");
+  for (const f of ["sessions.js", "map.js", "inbox.js"]) if (/class: "(icon )?(card|rs|mn-go mn)-dots/.test(fs.readFileSync(path.join(STATIC, "js", f), "utf8"))) fail("#653: " + f + " makes its own ⋯, not dotsBtn");
 }
 console.log(`ok: ${files.length} scripts; ${langs.join(", ")}, ${all.size} keys each; ${new Set(fields).size} Settings fields in the reference`);

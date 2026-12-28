@@ -632,7 +632,7 @@ try {
   const twice = await ev(`(() => { const r = (codes) => rowReasons({reasons: codes.map(code => ({code, text: "x must approve", who: ["x"]}))}).map(r => r.code).join("+");
     return [r(["threads", "merge_check", "waiting"]), r(["merge_check"])].join("|"); })()`, "merge check once");
   if (twice !== "threads+waiting|merge_check") errors.push("merge check once (RAD-11a, RAD-11g): " + twice);
-  if (quiet !== "|ib-age+icon rs-dots|0|1|A long subjectAnn: hello") errors.push("quiet rows (RAD-11g): " + quiet);
+  if (quiet !== "|ib-age+icon dots rs-dots|0|1|A long subjectAnn: hello") errors.push("quiet rows (RAD-11g): " + quiet);
   // RAD-11g: a task handed over is remembered with its session: a later click goes to that one, though another one now
   // ranks first; with that one gone, the best one is handed the task
   const rsTo = await ev(`(async () => {
@@ -679,7 +679,7 @@ try {
     // (CARD-22, #650); ◎ puts it in focus; ⋯ and a right click open the card's own menu, "Put in focus" in it
     const tiles = ["s:a", "s:b", "s:c"].map(k => { const c = MAPV.nodes.get(k).el.classList; return c.contains("center") ? "focus" : c.contains("lit") ? "lit" : "-"; }).join(",");
     const g0 = goTo; let went = ""; goTo = x => { went = x.entry.id; }; box.querySelector('[data-k="s:b"] .mn-name').click(); goTo = g0; const go = went + "/" + MAPF.key;
-    const menuOf = open => { closeChipMenu(); open(); const m = document.querySelector(".cm-menu"), has = !!m && m.textContent.includes(t("mapFocusOn")) && m.textContent.includes(t("cmOpen", "Claude")); closeChipMenu(); return has; };
+    const menuOf = open => { closeChipMenu(); open(); const m = document.querySelector(".cm-menu"), has = !!m && m.textContent.includes(t("cmOnMap")) && m.textContent.includes(t("cmOnBoard")) && m.textContent.includes(t("cmOpen", "Claude")); closeChipMenu(); return has; };
     const v0 = VIEW; VIEW = "map";
     const menus = [menuOf(() => box.querySelector('[data-k="s:b"] .mn-dots').click()),
       menuOf(() => box.querySelector('[data-k="s:b"]').dispatchEvent(new MouseEvent("contextmenu", {bubbles: true, clientX: 10, clientY: 10}))),
@@ -1220,7 +1220,7 @@ try {
     c.querySelector(".card-dots").click(); const dots = !!document.querySelector(".cm-menu"); closeChipMenu();
     c.remove(); goTo = g0;
     const was = v0; setView("board"); pickView("map"); const onMap = VIEW; pickView("map"); const back = VIEW; setView(was);
-    const want = [t("cmOpen", "Claude"), t("cmReply", "Claude"), t("cmOnMap"), t("cmUnfold")];
+    const want = [t("cmOpen", "Claude"), t("cmReply", "Claude"), t("cmOnMap"), t("cmOnBoard")];  // #653
     return JSON.stringify([JSON.stringify(items) === JSON.stringify(want) || items, onMap, back, gone.join(), noMenu, dots]); })()`, "card menu");
   if (menu !== JSON.stringify([true, "map", "board", "m1", true, true])) errors.push("card menu (CARD-14, CARD-21): " + menu);
   // CARD-17: an open card keeps its height while its session writes on; the user's action (a node opened in it, the
@@ -1260,10 +1260,24 @@ try {
     const name = k => t(k), term = items({entry: {id: "s1", color: "blue"}, tty: "t1", status: "done", name: "X"});
     const asleep = items({entry: {id: "s1"}, tty: "t1", status: "busy", lane: "busy", snooze: {until: Date.now() / 1000 + 3600}});
     const app = items({entry: {id: "s2"}, host: "app", status: "done", caps: ["focus", "leave", "new", "resume", "send_later"]});  // as the server says (AG-3)
-    const want = [t("cmOpen", "Claude"), t("cmReply", "Claude"), ...["cmOnMap", "cmUnfold", "pinBoardName", "cmProps", "cmClose"].map(name), "colors", "row3", "row3", ...["cmNotePick", "cmRenamePick", "cmLinkPick", "cmSnooze1h", "cmSnooze3h", "cmSnoozeTomorrow"].map(name)];
+    const want = [t("cmOpen", "Claude"), t("cmReply", "Claude"), ...["cmOnMap", "cmOnBoard", "cmRename", "cmProps", "cmClose"].map(name), "colors", "row3", ...["cmSnooze1h", "cmSnooze3h", "cmSnoozeTomorrow"].map(name)];
     return [JSON.stringify(term) === JSON.stringify(want) || JSON.stringify(term), asleep.includes(t("cmWake")) && !asleep.includes(t("cmClose")),
-      !app.includes(t("cmRenamePick")) && app.includes(t("cmNotePick")) && !app.includes("colors") && app.includes(t("cmClose")) /* S-20: off the board, the app keeps it */ && !app.includes(t("cmProps"))].join() + (setView(v0), ""); })()`, "card menu");
+      !app.includes(t("cmRename")) && !app.includes("colors") && app.includes(t("cmClose")) /* S-20: off the board, the app keeps it */ && app.includes(t("cmProps")) /* #653: its task and notes */].join() + (setView(v0), ""); })()`, "card menu");
   if (cmenu !== "true,true,true") errors.push("card menu (CARD-15): " + cmenu);
+  // CARD-15, M-10 (#653): Properties keeps the task and the notes: keys typed are linked, keys taken out unlinked, a note added
+  const props = await ev(`(async () => {
+    const a0 = api, r0 = refresh, calls = [];
+    api = async (p, b) => { calls.push(p + ":" + JSON.stringify(b)); return {}; };
+    refresh = () => Promise.resolve();  // the window's own refresh after Apply (800 ms) would land in a later step
+    try {
+      openProps({entry: {id: "p1", notes: [{text: "earlier note"}]}, linked: ["ABC-1"], caps: ["rename"], lane: "done"});
+      const shown = [$("pTask").value, $("pNotes").textContent, $("pTask").offsetParent !== null, $("pNote").offsetParent !== null].join("|");
+      $("pTask").value = "abc-2"; $("pNote").value = "next step";
+      await applyProps(); await new Promise(r => setTimeout(r, 30));
+      return shown + " / " + calls.sort().join(" ");
+    } finally { api = a0; refresh = r0; if ($("dProps").open) $("dProps").close(); } })()`, "properties");
+  const wantProps = 'ABC-1|earlier note|true|true / /api/link:{"sid":"p1","key":"ABC-1","on":false} /api/link:{"sid":"p1","key":"ABC-2"} /api/note:{"sid":"p1","text":"next step"}';
+  if (props !== wantProps) errors.push("properties: the task and the notes (CARD-15, M-10, #653): " + props);
   // #276 (RAD-11h): a click outside an open menu only closes it; the next click acts. Real mouse events.
   const press = async xy => { for (const type of ["mousePressed", "mouseReleased"]) await cmd("Input.dispatchMouseEvent", {type, x: xy[0], y: xy[1], button: "left", clickCount: 1}); await sleep(150); };
   const outside = [];
@@ -1431,17 +1445,9 @@ try {
         if (n === 14) check(cards.at(-1).getBoundingClientRect().bottom <= innerHeight, "14 rows");
       }
       check(!rows()[1].querySelector(".board-goal").textContent && rows()[1].querySelector(".board-context").textContent === "Codex", "duplicate name");
-      setBoardPin("load-1", "Pinned <b>topic</b>");
-      const pinned = () => rows()[1].querySelector(".board-identity strong").textContent;
-      check(pinned() === "Pinned <b>topic</b>" && !rows()[1].querySelector("b"), "pin as text");
-      const query = $("q").value;
-      $("q").value = "Pinned"; draw(40);
-      check(rows().length === 1 && ids() === "load-1", "find pinned name");
-      $("q").value = query;
+      const ident = () => rows()[1].querySelector(".board-identity strong").textContent;
       sessions[1].focus = "Changed goal"; draw(40);
-      check(pinned() === "Pinned <b>topic</b>" && rows()[1].querySelector(".board-goal").textContent === "Changed goal", "stable pin");
-      setBoardPin("load-1", "");
-      check(pinned() === "Session 1", "unpin");
+      check(ident() === "Session 1" && rows()[1].querySelector(".board-goal").textContent === "Changed goal", "stable name");  // CARD-41
       const original = ids();
       for (const th of THEMES) {
         applyTheme(th);
@@ -1989,8 +1995,8 @@ try {
   }
   await ev(`closeChipMenu(); inboxNeeds = ROWS0; renderInbox()`, "rows back");
   const item1 = (held.opened || "").split("|")[1];
-  const wantMenus = {focusKept: "closed|icon rs-dots@Second|-", opened: `open|${item1}|Second`, arrows: `open|${item1}|Second`, redrawn: `open|${item1}|Second`,
-    escaped: "closed|icon rs-dots@Second|-", scrolled: `open|${item1}|Second|4`, gone: "closed", hover: [w1, w1, true].join(), ...(held.after30 ? {after30: held.after30.replace(/^closed/, "open (30 s)")} : {})};
+  const wantMenus = {focusKept: "closed|icon dots rs-dots@Second|-", opened: `open|${item1}|Second`, arrows: `open|${item1}|Second`, redrawn: `open|${item1}|Second`,
+    escaped: "closed|icon dots rs-dots@Second|-", scrolled: `open|${item1}|Second|4`, gone: "closed", hover: [w1, w1, true].join(), ...(held.after30 ? {after30: held.after30.replace(/^closed/, "open (30 s)")} : {})};
   if (!/^in:/.test(item1)) errors.push("menu: the focus is not in it: " + held.opened);
   for (const k of Object.keys(wantMenus)) if (held[k] !== wantMenus[k]) errors.push(`menu (RAD-11h) ${k}: ${held[k]}, expected ${wantMenus[k]}`);
   if (process.env.MENU30) console.log("after 30 s: " + held.after30);

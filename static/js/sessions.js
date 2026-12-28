@@ -135,6 +135,8 @@ function openProps(s) {
   $("dProps").classList.toggle("noterm", !canDo(s, "model"));  // model, effort, compact: the agent's, on its host
   $("dProps").querySelector(".s-app .apptag").replaceChildren(icon("app"));
   $("pTitle").textContent = sesName(s);
+  $("pTask").value = (s.linked || []).join(" "); $("pNote").value = "";  // #653: the task it is linked to, its notes
+  $("pNotes").replaceChildren(...(e.notes || []).map(n => el("div", {text: n.text})));
   $("pModel").replaceChildren(el("option", {value: "", text: t("keepNow", modelShort(e.model) || "?")}), ...(CFG.models || []).map(m => el("option", {value: m, text: m})));
   $("pEffort").replaceChildren(el("option", {value: "", text: t("keepNow", e.effort || t("byDefault"))}), ...(CFG.efforts || []).map(m => el("option", {value: m, text: m})));
   const info = [[t("infoModel"), e.model], ["effort", e.effort || t("byDefault")], [t("infoCtx"), e.ctx ? t("ofN", e.ctx.toLocaleString(LANG), ctxWindow(e.model).toLocaleString(LANG)) : "—"],
@@ -145,6 +147,13 @@ function openProps(s) {
   $("pPendingClear").style.display = s.pending && s.pending.length ? "" : "none";
   $("pBusy").textContent = s.lane === "busy" ? t("busyApply") : "";
   $("dProps").showModal();
+}
+// #653: where a session is seen, the same from the map and from the Board
+function showOnMap(sid) { if (VIEW !== "map") pickView("map"); mapSetFocus("s:" + sid); }
+function showOnBoard(sid) {
+  if (VIEW !== "board") pickView("board");
+  if (!OPEN.has(sid)) toggle(sid);
+  setTimeout(() => { const c = document.querySelector(`[data-sid="${CSS.escape(sid)}"]`); if (c) c.scrollIntoView({block: "nearest"}); }, 0);
 }
 // CARD-15: a card's menu: what the user does often with a session; the properties window keeps the rest
 function cardMenu(s, anchor) {
@@ -161,18 +170,13 @@ function cardMenu(s, anchor) {
     [s.orphan ? t("resumeToAnswer") : t("cmOpen", agent), () => goTo(s)],
     can("send") || can("send_later") ? [t("cmReply", agent), () => replyTo(s)] : null,
     otherAgent(s.agent) ? [t("handTo", AGENT_NAMES[otherAgent(s.agent)]), () => handOver(s, otherAgent(s.agent))] : null,  // AG-8
-    [t(VIEW === "map" ? "mapFocusOn" : "cmOnMap"), () => { if (VIEW !== "map") pickView("map"); mapSetFocus("s:" + sid); }],  // #650
-    VIEW !== "map" ? [t(open ? "cmFold" : "cmUnfold"), () => toggle(sid)] : null,
-    "-",  // the card (#145: its small edits in one line)
-    menuRow(t("cmEdit"), [[t("cmNotePick"), () => askText(t("noteFor"), "", txt => api("/api/note", {sid, text: txt}).then(done("saved")))],
-      can("rename") ? [t("cmRenamePick"), () => askText(t("newName"), s.name || "", n => api("/api/props", {sid, name: n}).then(done("renamed")))] : null,
-      [t("cmLinkPick"), () => askText(t("linkPh"), "", k => api("/api/link", {sid, key: k}).then(done("saved")))]]),
-    VIEW === "board" ? [t(s.boardPin ? "unpinBoardName" : "pinBoardName"), () => {
-      if (s.boardPin) setBoardPin(sid, "");
-      else askText(t("pinBoardName"), s.board_name ?? s.name, value => setBoardPin(sid, value));
-    }] : null,
+    // #653: the same two ways to see it in both views: the map with it in focus, the Board with its card unfolded
+    [t("cmOnMap"), () => showOnMap(sid)],
+    [t(open ? "cmFold" : "cmOnBoard"), () => open ? toggle(sid) : showOnBoard(sid)],
+    "-",  // the card: its name and color here; its task, note, model in Properties (#653)
+    can("rename") ? [t("cmRename"), () => askText(t("newName"), s.name || "", n => api("/api/props", {sid, name: n}).then(done("renamed")))] : null,
     can("color") ? colors : null,
-    can("model") || can("compact") ? [t("cmProps"), () => openProps(s)] : null,
+    [t("cmProps"), () => openProps(s)],
     "-",  // out of sight: snooze in one line (M-9), close
     s.snooze ? menuRow(t("snoozedUntil", hm), [[t("cmWake"), snooze("off")]])
       : menuRow(t("cmSnooze"), [[t("cmSnooze1h"), snooze("1h")], [t("cmSnooze3h"), snooze("3h")], [t("cmSnoozeTomorrow"), snooze("tomorrow")]]),
@@ -192,6 +196,11 @@ async function applyProps() {
   try {
     const jobs = [];
     if (Object.keys(body).length > 1) jobs.push(api("/api/props", body));
+    // #653: the task: the keys typed are linked, the ones taken out unlinked; a note typed is added
+    const was = s.linked || [], now = $("pTask").value.toUpperCase().split(/[\s,]+/).filter(Boolean);
+    for (const k of now) if (!was.includes(k)) jobs.push(api("/api/link", {sid: e.id, key: k}));
+    for (const k of was) if (!now.includes(k)) jobs.push(api("/api/link", {sid: e.id, key: k, on: false}));
+    if ($("pNote").value.trim()) jobs.push(api("/api/note", {sid: e.id, text: $("pNote").value}));
     await Promise.all(jobs);
     $("dProps").close(); toast(jobs.length ? (s.lane === "busy" ? t("savedLater") : t("saved")) : t("nothingChanged"));
     setTimeout(refresh, 800);
@@ -390,15 +399,6 @@ function recapBlock(s, rc, taskOnly) {
   return el("div", {class: "recap" + (stale ? " stale" : ""), title: stale ? t("rcpStale", age) : ""},
     line("rcTask", rc.task, age), taskOnly ? null : line("rcDone", rc.done), taskOnly ? null : line("rcNext", rc.next));
 }
-function setBoardPin(sid, value) {
-  const k = "mc.boardPin." + sid;
-  try {
-    if (value) localStorage.setItem(k, value);
-    else localStorage.removeItem(k);
-  } catch (err) { toast(err.message); return; }
-  refresh.local = true;
-  refresh().finally(() => refresh.local = false);
-}
 
 function boardIdentity(s, name, agent) {
   // Only owned objects, including finished work. Mentions and recap text cannot choose a task.
@@ -503,7 +503,7 @@ function sessCard(s, kids, color, isFront, cls, open) {
   const card = el("div", {class: `card lane-${s.lane} size-S ${cls}` + (open ? " open" : "") + (s.config ? " cfg" : "") + (isFront ? (FRONT.front ? " front" : " front bg") : ""), style: "border-left-color:" + color, "data-go": 1, "data-sid": s.entry.id, title: t("cardClickTip"),
     onclick: cardClick(() => { closeChipMenu(); goTo(s); }),  // CARD-14: a click goes to the session
     oncontextmenu: cardClick(ev => { ev.preventDefault(); cardMenu(s, atPointer(ev)); })}, kids,
-    el("button", {class: "icon card-dots", title: t("cardMenuTip"), "aria-label": t("cardMenuTip"), onclick: ev => { ev.stopPropagation(); cardMenu(s, ev.currentTarget); }}, gi("dots")));
+    dotsBtn("card-dots", b => cardMenu(s, b)));
   if (s.lane === "busy" && cls !== "v-board") { const pr = el("div", {class: "progress"}); pr.style.setProperty("--phase", phase(1800)); card.prepend(pr); }
   if (s.config) { card.title = t("cfgTagTip"); card.append(el("span", {class: "cfg-mark", "aria-hidden": "true"}, icon("gear"))); }  // a setup session: a big faint gear behind it
   return card;
