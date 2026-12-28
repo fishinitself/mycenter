@@ -383,7 +383,7 @@ let RECAPS = new Map();
 const RECAP_MARK = {rcTask: "aim", rcDone: "check", rcNext: "ask"};  // the task, done, next: a flat mark each, the word in its tip
 function recapMark(k) { return el("span", {class: "rcp-m " + k, title: t(k).replace(/:$/, "")}, icon(RECAP_MARK[k])); }
 function recapBlock(s, rc, taskOnly) {
-  const e = s.entry || {}, stale = s.lane === "busy" || tsSec(e.last_text_ts) > rc.at + 5;
+  const stale = !recapFresh(s, rc);  // M-0g (#627 F)
   const line = (k, v, age) => v ? el("div", {class: "rcp-l " + k, title: t(k) + " " + v}, recapMark(k), v, age ? el("span", {class: "rcp-age", text: " · " + age}) : null) : null;
   const age = stale ? ago(Date.now() / 1000 - rc.at) : "";
   return el("div", {class: "recap" + (stale ? " stale" : ""), title: stale ? t("rcpStale", age) : ""},

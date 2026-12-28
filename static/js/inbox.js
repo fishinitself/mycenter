@@ -544,7 +544,7 @@ function rsWhyLine(o) {  // RAD-11g: what the row wants and why, in words, on to
   const said = !o.faded && o.checked && o.checked.why && ((o.checked.new_task ? t("rsWhy_task_mail") + ": " : "") + o.checked.why);  // RAD-5: the model's own words; RAD-2 task_mail
   // a faded row (RAD-7) says what became of it, not what it wanted
   // In work: whose it is and what that session waits for (its recap), so it is plain there is nothing for me
-  const by = o.inWork && rsSession(o), next = by && typeof RECAPS !== "undefined" && (RECAPS.get(by.entry.id) || {}).next;
+  const by = o.inWork && rsSession(o), rcBy = by && typeof RECAPS !== "undefined" && RECAPS.get(by.entry.id), next = recapFresh(by, rcBy) && rcBy.next;  // M-0g: a stale recap says nothing
   // #87: one its session works on, here all the same, says why: news the session has not taken in, or it is snoozed
   const bs = !o.inWork && !o.faded && o.back && rsSession(o), back = bs && t("rsBack_" + o.back, rsSesName(bs));
   const wfor = o.inWork && o.waitOn && by && (o.wait.who ? t("rsWhy_waitFor", o.wait.who, rsSesName(by)) : t(o.waitOn === "person" ? "rsWhy_waitPerson" : "rsWhy_waitBuild", rsSesName(by)));
@@ -1065,8 +1065,7 @@ function renderRecaps(all, live) {
   const front = live.find(s => s.tty && s.tty === FRONT.tty)?.entry.id, mark = FRONT.front ? " front" : " front bg";
   const active = x => {
     const s = byId.get(x.sid);
-    return !!s && s.lane !== "busy" && !s.label?.snoozed &&
-      Math.max(tsSec(s.entry.last_text_ts) || 0, tsSec(s.entry.last_prompt_ts) || 0) <= x.at + 1;
+    return !!s && !s.label?.snoozed && recapFresh(s, x);  // M-0g (#627 F)
   };
   const sig = JSON.stringify([LANG, w, all.length, front, mark, Math.floor(now / 60),
     items.map(x => [x.sid, x.at, x.live, byId.get(x.sid)?.name, active(x), RC_OPEN.has(x.sid), x.n_earlier, !!RC_STEPS.get(x.sid)?.steps])]);

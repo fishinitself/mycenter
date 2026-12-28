@@ -933,4 +933,15 @@ for (const lang of langs) {
     if (src.includes(w)) fail("M-0f (#627 D, E): " + f + " decides a since or an age itself: " + w);
   if (!fnSrc("inbox.js", "rsAge").includes("ago(")) fail("M-0f (#627 E): the Radar's age is not the one format");
 }
+{  // M-0g (#627 F): one answer whether a recap is current, in Your turn, the card, Recaps and the Radar's menu
+  const {recapFresh} = new Function(fnSrc("util.js", "tsSec") + fnSrc("util.js", "recapFresh") + "; return {recapFresh};")();
+  const iso = sec => new Date(sec * 1000).toISOString(), s = (lane, text, prompt) => ({lane, entry: {last_text_ts: iso(text), last_prompt_ts: prompt ? iso(prompt) : null}});
+  const got = [recapFresh(s("me", 100), {at: 103}), recapFresh(s("me", 100), {at: 90}), recapFresh(s("busy", 100), {at: 200}),
+    recapFresh(s("me", 100), {at: 300, cutoff: iso(90)}), recapFresh(s("me", 100), {at: 300, cutoff: iso(100)}), recapFresh(s("me", 100, 150), {at: 120}),
+    recapFresh(null, {at: 1}), recapFresh(s("me", 100), null)];
+  if (got.join() !== "true,false,false,false,true,false,false,false") fail("M-0g (#627 F): recap freshness " + got.join());
+  const js = ["board.js", "inbox.js", "sessions.js", "map.js", "search.js"].map(f => [f, fs.readFileSync(path.join(STATIC, "js", f), "utf8")]);
+  for (const [f, src] of js) for (const w of ["tsSec(rc.cutoff) >=", "> rc.at + 5", "<= x.at + 1", "(RECAPS.get(by.entry.id) || {}).next"])
+    if (src.includes(w)) fail("M-0g (#627 F): " + f + " decides itself whether a recap is current: " + w);
+}
 console.log(`ok: ${files.length} scripts; ${langs.join(", ")}, ${all.size} keys each; ${new Set(fields).size} Settings fields in the reference`);
