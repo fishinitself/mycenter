@@ -271,12 +271,13 @@ function mapParts(sessions, o, prs, keyOf) {
 // of a pull request ({role, category, red: its failed checks}), when it has one
 const MAP_MEAN = ["block", "me", "work", "done"];
 function mapMeaning(p, live) {
-  if (p.kind === "ask" || p.kind === "msg") return "me";
+  if (p.kind === "ask") return "me";
+  if (p.kind === "msg") return waitsForMe(p.item) ? "me" : "work";  // M-0e (#627 C): the server says whether it waits for me
   if (p.kind === "build") { const g = p.node.tc || {}; return g.state !== "finished" ? "work" : g.status === "SUCCESS" ? "done" : "block"; }
   if (p.kind === "pr") {
     if (mapPartDone(p)) return "done";
     if (live && live.red) return "block";
-    if (live && (live.role === "reviewer" || live.category === "me" || live.category === "ready")) return "me";
+    if (waitsForMe(live)) return "me";  // M-0e (#627 C)
   }
   return "work";
 }

@@ -410,6 +410,9 @@ function sumBadges(n, embedded) {
 // nodes of its tree, not blocks of their own: one already a node gets what it carries (a mention becomes a root of
 // its own), one that is not becomes a root; a question or mail that waits for the user, or a PR whose turn is the
 // user's, is marked so the summary line shows it
+// M-0e (#627 B, C): whether an object (a pull request, a mail, a list's or a feed's item) waits for me is the server's
+// one answer (needs_me: the user's rule, else the board's rule for its kind); every view asks this, never its fields
+const waitsForMe = o => !!(o && o.needs_me);
 function carriedTree(s) {
   const tree = JSON.parse(JSON.stringify(s.tree || {roots: [], groups: {}}));
   tree.roots = tree.roots || []; tree.groups = tree.groups || {};
@@ -419,14 +422,14 @@ function carriedTree(s) {
   const lift = n => { for (const g of Object.values(tree.groups)) { const i = g.indexOf(n); if (i >= 0) { g.splice(i, 1); n.role = "own"; tree.roots.push(n); } } };
   for (const pr of s.prs || []) {
     const n = find("pr", pr.url);
-    if (n) { n.carried = pr; n.me = n.me || !!pr.needs_me; lift(n); }
-    else tree.roots.push({kind: "pr", ref: pr.url, role: "own", label: prRef(pr), title: pr.title, me: !!pr.needs_me, carried: pr, children: []});
+    if (n) { n.carried = pr; n.me = n.me || waitsForMe(pr); lift(n); }
+    else tree.roots.push({kind: "pr", ref: pr.url, role: "own", label: prRef(pr), title: pr.title, me: waitsForMe(pr), carried: pr, children: []});
   }
   for (const [name, it] of s.waits || []) {
     const n = it.key && find("task", it.key), q = {name, it};  // a build has no key when its branch names none
-    if (n) { n.question = q; n.me = true; lift(n); } else tree.roots.push({kind: "task", ref: it.key || it.title, keyless: !it.key, url: it.url, role: "own", title: it.key ? it.title : "", me: true, question: q, children: []});
+    if (n) { n.question = q; n.me = n.me || waitsForMe(it); lift(n); } else tree.roots.push({kind: "task", ref: it.key || it.title, keyless: !it.key, url: it.url, role: "own", title: it.key ? it.title : "", me: waitsForMe(it), question: q, children: []});
   }
-  for (const m of s.mails || []) tree.roots.push({kind: "mail", ref: "mail:" + m.id, role: "own", title: m.subject, me: !!m.needs_me, mail: m, children: []});
+  for (const m of s.mails || []) tree.roots.push({kind: "mail", ref: "mail:" + m.id, role: "own", title: m.subject, me: waitsForMe(m), mail: m, children: []});
   return tree;
 }
 // the summary line as data: the roots with their badges, and the groups' counts

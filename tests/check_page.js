@@ -91,7 +91,8 @@ const fail = msg => { console.error(msg); process.exit(1); };
 }
 // M-8: a session waits for me when an object in its card waits for me (needs_me), whatever kind it is
 {
-  const sessionTurn = new Function("prShort", "tsSec", fnSrc("board.js", "sessionTurn") + "; return sessionTurn;")(p => "#" + p.id, iso => Date.parse(iso) / 1000);
+  const waitsForMe = new Function((fs.readFileSync(path.join(STATIC, "js", "util.js"), "utf8").match(/const waitsForMe = [^\n]*/) || [""])[0] + "; return waitsForMe;")();
+  const sessionTurn = new Function("prShort", "tsSec", "waitsForMe", fnSrc("board.js", "sessionTurn") + "; return sessionTurn;")(p => "#" + p.id, iso => Date.parse(iso) / 1000, waitsForMe);
   const done = {lane: "done", label: {code: "ready"}}, it = x => [["lists", x]];
   const cases = [
     [[{id: 7, needs_me: true}], [], [], "me pr_waits"], [[], [{subject: "Hi", needs_me: true}], [], "me mail_waits"],
@@ -104,7 +105,7 @@ const fail = msg => { console.error(msg); process.exit(1); };
   if (sessionTurn({lane: "busy", label: {code: "working"}}, [{id: 1, needs_me: true}], [], []).lane !== "busy") fail("sessionTurn (M-8): a busy session stays busy");
   // TURN-8 (#457): a recap decides nothing: a fresh one that waits for my answer neither raises a finished session nor
   // hides its pull request; the question rule is the server's (core.asks, TURN-6)
-  const withRecap = rc => new Function("prShort", "RECAPS", "tsSec", fnSrc("board.js", "sessionTurn") + "; return sessionTurn;")(p => "#" + p.id, new Map([["s", rc]]), iso => Date.parse(iso) / 1000);
+  const withRecap = rc => new Function("prShort", "RECAPS", "tsSec", "waitsForMe", fnSrc("board.js", "sessionTurn") + "; return sessionTurn;")(p => "#" + p.id, new Map([["s", rc]]), iso => Date.parse(iso) / 1000, o => !!(o && o.needs_me));
   const s0 = {lane: "done", label: {code: "ready"}, entry: {id: "s", last_text_ts: "2026-12-20T08:00:00Z", last_text: "Done. Whom should I ask?"}}, at = Date.parse("2026-12-20T08:00:00Z") / 1000;
   const asks = [withRecap({waits: "user", next: "Whom?", at})(s0, [{id: 862, needs_me: true}], [], []), withRecap({waits: "none", at})(s0, [{id: 862, needs_me: true, updated: at - 60}], [], []),
     withRecap({waits: "user", next: "Whom?", at})(s0, [], [], [])].map(r => r.lane + " " + r.label.code + (r.label.arg ? " " + r.label.arg : "")).join(" | ");
@@ -522,18 +523,23 @@ const fail = msg => { console.error(msg); process.exit(1); };
   const mapJs = fs.readFileSync(path.join(STATIC, "js", "map.js"), "utf8");
   const fn = name => { const i = mapJs.indexOf("function " + name + "("); let d = 0, j = mapJs.indexOf("{", i);
     for (; j < mapJs.length; j++) { if (mapJs[j] === "{") d++; else if (mapJs[j] === "}" && --d === 0) break; } return mapJs.slice(i, j + 1); };
-  const {mapMeaning, mapMeanCount, mapAsks} = new Function((mapJs.match(/const MAP_MEAN = [^\n]*/) || [""])[0] + ";" + ["mapDone", "mapPartDone", "mapMeaning", "mapMeanCount", "mapAsks"].map(fn).join("\n")
+  const utilJs = fs.readFileSync(path.join(STATIC, "js", "util.js"), "utf8");
+  const {mapMeaning, mapMeanCount, mapAsks} = new Function((utilJs.match(/const waitsForMe = [^\n]*/) || [""])[0] + ";" + (mapJs.match(/const MAP_MEAN = [^\n]*/) || [""])[0] + ";" + ["mapDone", "mapPartDone", "mapMeaning", "mapMeanCount", "mapAsks"].map(fn).join("\n")
     + "; return {mapMeaning, mapMeanCount, mapAsks};")();
   const b = (state, status) => ({kind: "build", node: {tc: {state, status}}}), pr = (ref, state) => ({kind: "pr", node: {ref, state}});
   const cases = [[b("running"), null, "work"], [b("finished", "FAILURE"), null, "block"], [b("finished", "SUCCESS"), null, "done"],
     [{kind: "branch", node: {}}, null, "work"], [pr("u1", "MERGED"), {red: 1}, "done"], [pr("u2"), {red: 2, role: "author", category: "checks"}, "block"],
-    [pr("u3"), {role: "reviewer", category: "review"}, "me"], [pr("u4"), {role: "author", category: "ready"}, "me"], [pr("u5"), {role: "author", category: "review"}, "work"],
-    [pr("u6"), null, "work"], [{kind: "msg"}, null, "me"], [{kind: "ask"}, null, "me"]];
+    [pr("u3"), {role: "reviewer", category: "review", needs_me: true}, "me"], [pr("u4"), {role: "author", category: "ready", needs_me: true}, "me"], [pr("u5"), {role: "author", category: "review"}, "work"],
+    [pr("u6"), null, "work"], [{kind: "msg", item: {needs_me: true}}, null, "me"], [{kind: "ask"}, null, "me"],
+    // M-0e (#627 C): the server's needs_me decides, not the map's own reading of role and category: a review the user's
+    // rule put off, my PR that is ready but a rule says not mine, a message that does not ask me, wait for no one
+    [pr("u7"), {role: "reviewer", category: "review", needs_me: false}, "work"], [pr("u8"), {role: "author", category: "me", needs_me: false}, "work"],
+    [{kind: "msg", item: {}}, null, "work"]];
   const got = cases.map(([p, live]) => mapMeaning(p, live)), want = cases.map(c => c[2]);
   if (JSON.stringify(got) !== JSON.stringify(want)) fail("CARD-43 (#552): meanings " + JSON.stringify(got));
   const live = p => (cases.find(c => c[0] === p) || [])[1];
   const n = mapMeanCount(cases.map(c => c[0]), live);
-  if (JSON.stringify(n) !== JSON.stringify({block: 2, me: 4, work: 4, done: 2})) fail("CARD-43 (#552): the task's line " + JSON.stringify(n));
+  if (JSON.stringify(n) !== JSON.stringify({block: 2, me: 4, work: 7, done: 2})) fail("CARD-43 (#552): the task's line " + JSON.stringify(n));
   const o = {links: [{sid: "a"}, {sid: "b"}, {sid: "c", closed: true}]};
   const asks = mapAsks([{entry: {id: "a"}, lane: "me"}, {entry: {id: "b"}, lane: "busy"}, {entry: {id: "c"}, lane: "me"}, {entry: {id: "d"}, lane: "me"}], o);
   if (asks.map(x => x.k).join() !== "a:a") fail("CARD-43 (#552): the task's sessions that wait for me " + asks.map(x => x.k));
@@ -614,14 +620,14 @@ const fail = msg => { console.error(msg); process.exit(1); };
   const u = fs.readFileSync(path.join(STATIC, "js", "util.js"), "utf8");
   const fn = name => { const i = u.indexOf("function " + name + "("); let d = 0, j = u.indexOf("{", i);
     for (; j < u.length; j++) { if (u[j] === "{") d++; else if (u[j] === "}" && --d === 0) break; } return u.slice(i, j + 1); };
-  const {carriedTree} = new Function(fn("prRef") + fn("carriedTree") + "; return {carriedTree};")();
+  const {carriedTree} = new Function("const waitsForMe = o => !!(o && o.needs_me);" + fn("prRef") + fn("carriedTree") + "; return {carriedTree};")();
   const s = {tree: {roots: [{kind: "task", ref: "ABC-1", role: "own", children: [{kind: "pr", ref: "https://github.com/o/r/pull/1", role: "own", children: []}]}],
                     groups: {owned: [], mention: [{kind: "task", ref: "ABC-2", role: "mention", children: []}], hidden: []}},
     prs: [{url: "https://github.com/o/r/pull/1", repo: "r", id: 1, needs_me: true, reasons: []}, {url: "https://github.com/o/r/pull/2", repo: "r", id: 2, title: "Two", reasons: []}],
-    waits: [["jira", {key: "ABC-2", title: "Q", sub: "is it done?"}], ["jira", {key: "ABC-3", title: "Q3", sub: "?"}]],
+    waits: [["jira", {key: "ABC-2", title: "Q", sub: "is it done?", needs_me: true}], ["jira", {key: "ABC-3", title: "Q3", sub: "?"}]],  // M-0e: only the one that waits for me is marked
     mails: [{id: "m1", from: "Ann", subject: "Hi", needs_me: true}]};
   const ct = carriedTree(s), roots = ct.roots.map(n => n.kind + ":" + n.ref + (n.me ? "!" : "")).join(" ");
-  if (roots !== "task:ABC-1 pr:https://github.com/o/r/pull/2 task:ABC-2! task:ABC-3! mail:mail:m1!" || ct.groups.mention.length || !ct.roots[0].children[0].me || !ct.roots[0].children[0].carried)
+  if (roots !== "task:ABC-1 pr:https://github.com/o/r/pull/2 task:ABC-2! task:ABC-3 mail:mail:m1!" || ct.groups.mention.length || !ct.roots[0].children[0].me || !ct.roots[0].children[0].carried)
     fail("carriedTree (CARD-11): " + roots);
   if (s.tree.groups.mention.length !== 1) fail("carriedTree (CARD-11): the session's own tree was changed");
   const ses = fs.readFileSync(path.join(STATIC, "js", "sessions.js"), "utf8");
@@ -909,4 +915,11 @@ for (const lang of langs) {
     fail("M-0d (#626): a row picks its open word itself: " + stray.join(", "));
 }
 
+{  // M-0e (#627 B, C): whether an object waits for me is waitsForMe (the server's needs_me), in every view
+  const js = ["board.js", "inbox.js", "map.js", "util.js", "sessions.js", "summary.js", "search.js"].map(f => [f, fs.readFileSync(path.join(STATIC, "js", f), "utf8")]);
+  for (const [f, src] of js) for (const w of ["urgent: pr.category", "urgent: m.group", "urgent: !!it.urgent", "live.role === \"reviewer\" || live.category", "me: true, question", "p.kind === \"msg\") return \"me\""])
+    if (src.includes(w)) fail("M-0e (#627 C): " + f + " decides itself whether an object waits for me: " + w);
+  for (const [f, src] of js) if (f !== "util.js" && /[.!]needs_me\b/.test(src.replace(/\/\/[^\n]*/g, ""))) fail("M-0e (#627 C): " + f + " reads needs_me itself; ask waitsForMe");
+  if (!/renderRecaps\(d\.recaps \|\| \[\], Object\.values\(lanes\)\.flat\(\)\)/.test(js.find(x => x[0] === "board.js")[1])) fail("M-0e (#627 B): Recaps get the raw sessions, not the lanes every view has");
+}
 console.log(`ok: ${files.length} scripts; ${langs.join(", ")}, ${all.size} keys each; ${new Set(fields).size} Settings fields in the reference`);
