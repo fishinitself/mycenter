@@ -1,5 +1,4 @@
-"""CARD-37: a short goal for the current request and a coarse tool activity."""
-import json
+"""CARD-37: a short goal for the current request."""
 import re
 import threading
 
