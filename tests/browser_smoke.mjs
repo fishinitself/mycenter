@@ -871,7 +871,7 @@ try {
   const fin = await ev(`(async () => {
     const n = (kind, ref, more) => ({kind, ref, role: "own", key: ref, children: [], ...more});
     const s = (id, roots, mention) => ({entry: {id, title: "S " + id, color: "blue"}, tty: "t" + id, lane: "done", label: {text: "x"}, tree: {roots, groups: {owned: [], mention: mention || [], hidden: []}}});
-    const ss = [s("a", [n("task", "FIN-1"), n("task", "FIN-2", {done: true}), n("pr", "https://git/r/pull/1", {state: "MERGED"}), n("pr", "https://git/r/pull/2", {state: "DECLINED"})]),
+    const ss = [s("a", [n("task", "FIN-1"), n("task", "FIN-2", {done: true}), n("pr", "https://git/r/pull/1", {state: "MERGED", done: true}), n("pr", "https://git/r/pull/2", {state: "DECLINED", done: true})]),  // M-0n: done as the server marks it
       s("b", [], [{kind: "pr", ref: "https://git/r/pull/1", role: "mention", children: []}])];
     const r0 = refresh, out = [];
     const box = document.createElement("div"); box.style.width = "1100px"; document.body.append(box);

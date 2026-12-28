@@ -242,7 +242,16 @@ def done(n):
 
 def fold_done(tree):
     """CARD-8: the finished roots go to a group of their own ("done"), when there are two or more of them, so a
-    session that made many pull requests shows what is still going on first."""
+    session that made many pull requests shows what is still going on first. M-0n (#627 J): every node says whether it
+    is finished (done), so no view decides it again from a pull request's state."""
+    def mark(ns):
+        for n in ns or []:
+            if done(n):
+                n["done"] = True
+            mark(n.get("children"))
+    mark(tree["roots"])
+    for g in tree["groups"].values():
+        mark(g)
     fin = [n for n in tree["roots"] if done(n)]
     if len(fin) >= 2:
         tree["roots"] = [n for n in tree["roots"] if not done(n)]
