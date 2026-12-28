@@ -1030,8 +1030,10 @@ for (const lang of langs) {
     fail("#594: the Radar's days with a row that has no time: " + ms + " ms, " + JSON.stringify(out));
 }
 {  // #653: one session menu for the map and the Board: no branch by the view; no name pinned in the browser; one ⋯
-  const cm = fnSrc("sessions.js", "cardMenu");
-  if (/\bVIEW\b/.test(cm)) fail("#653: cardMenu branches by the view");
+  const cm = fnSrc("sessions.js", "cardMenu"), wh = fnSrc("sessions.js", "whereItems");
+  if (/\bVIEW\b/.test(cm)) fail("#653: cardMenu branches by the view (only whereItems may)");
+  const [onMap, onBoard] = wh.split(/\n\s*return \[\[t\("cmOnMap"/);  // the map's items, then the Board's
+  if (!onBoard || /cmOnMap/.test(onMap) || /cmOnBoard/.test(onBoard)) fail("#653: a view's menu offers to show the session in that same view");
   const all = ["util.js", "sessions.js", "board.js", "map.js", "inbox.js", "i18n.js"].map(f => fs.readFileSync(path.join(STATIC, "js", f), "utf8")).join("\n");
   for (const w of ["boardPin", "BoardPin", "pinBoardName", "cmEdit", "cmRenamePick"]) if (all.includes(w)) fail("#653: " + w + " is left in the page");
   for (const f of ["sessions.js", "map.js", "inbox.js"]) if (/class: "(icon )?(card|rs|mn-go mn)-dots/.test(fs.readFileSync(path.join(STATIC, "js", f), "utf8"))) fail("#653: " + f + " makes its own ⋯, not dotsBtn");
