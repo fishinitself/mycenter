@@ -451,9 +451,29 @@ const fail = msg => { console.error(msg); process.exit(1); };
   if (!(at[1] < at[2] && at[2] < at[0]) || Math.max(...at.map(Math.abs)) > 22) fail("mapPorts (CARD-21): " + JSON.stringify(pt));
   if (pt[3].da !== 0) fail("mapPorts (CARD-21): a lone line is moved " + JSON.stringify(pt[3]));
   // a focus is named by its name, never by its id
-  const {mapName} = new Function("localStorage", fnSrc("util.js", "boardPin") + fnSrc("util.js", "sesName") + fn("mapName") + "; return {mapName};")({getItem: () => null});
+  const {mapName} = new Function("localStorage", fnSrc("util.js", "boardPin") + fnSrc("util.js", "sesName") + fnSrc("util.js", "sesKey") + fnSrc("util.js", "sesParts") + fnSrc("util.js", "sesTitle") + fn("mapName") + "; return {mapName};")({getItem: () => null});
   const every = mapModel(ss), named = ["s:a", "o:ABC-1", "s:zz"].map(k => mapName(k, [{...ss[0], name: "Alpha"}, ...ss.slice(1)], every));
-  if (JSON.stringify(named) !== JSON.stringify(["Alpha", "ABC-1", ""])) fail("mapName (CARD-28): " + JSON.stringify(named));
+  if (JSON.stringify(named) !== JSON.stringify(["Alpha · ABC-1", "ABC-1", ""])) fail("mapName (CARD-28, S-22 #628): " + JSON.stringify(named));
+  // S-22 (#628): the headline: Name [key unless the name holds it] [goal unless the name holds it]; first words are not a name
+  {
+    const H = new Function("localStorage", fnSrc("util.js", "boardPin") + fnSrc("util.js", "sesName") + fnSrc("util.js", "sesKey") +
+      fnSrc("util.js", "sesParts") + fnSrc("util.js", "sesTitle") + "; return {sesName, sesTitle};")({getItem: () => null});
+    const tree = {roots: [{kind: "task", ref: "PAY-7", children: [{kind: "branch"}]}]};
+    const cases = [
+      [{entry: {id: "1"}, name: "Ledger cleanup", focus: "Fix the rounding", tree}, "Ledger cleanup · PAY-7 · Fix the rounding"],
+      [{entry: {id: "2"}, name: "PAY-7 Ledger cleanup", focus: "PAY-7: Fix the rounding", tree}, "PAY-7 Ledger cleanup · Fix the rounding"],
+      [{entry: {id: "3", first_prompt: "Hi Ann, can you review the PR I sent?"}, name: "Hi Ann, can you review", focus: "Review the payments PR"}, "Review the payments PR"],
+      [{entry: {id: "4", first_prompt: "Hi Ann, can you review the PR I sent?"}, name: "Hi Ann, can you review"}, "Hi Ann, can you review"],
+      [{entry: {id: "5"}, name: "Release notes", focus: "release notes"}, "Release notes"],
+      [{sid: "6", name: "Old one", task: "PAY-9 Close the books"}, "Old one · PAY-9 · Close the books"]];
+    const bad = cases.filter(([x, want]) => H.sesTitle(x) !== want).map(([x, want]) => H.sesTitle(x) + " ≠ " + want);
+    if (H.sesTitle(cases[0][0], true) !== "Ledger cleanup · PAY-7") bad.push("short: " + H.sesTitle(cases[0][0], true));
+    if (bad.length) fail("S-22 (#628) the headline: " + bad.join("; "));
+    // one place makes a headline: the views take sesTitle/sesParts, never their own mix of key, project and task
+    const views = ["sessions.js", "map.js", "inbox.js", "board.js"].map(f => fs.readFileSync(path.join(__dirname, "..", "static", "js", f), "utf8")).join("\n");
+    for (const w of ["s.boardPin || key || project", "x.task?.trim() || name", "cutTo(sesName(s), 60)", "return sesName(s || c)"])
+      if (views.includes(w)) fail("S-22 (#628): a view makes its own headline: " + w);
+  }
   // CARD-28 (#383, #500): no trail of earlier focuses nor a strip of sessions above the map (every session is a leaf);
   // the pin is among the controls
   if (/map-trail|map-crumb|mapBackTo|"map-bar"|map-nav/.test(mapJs) || !/class: "map-ov map-zoom"\},\s*el\("span", \{class: "map-gs"\}\), el\("span", \{class: "map-bk"\}\), el\("span", \{class: "map-nx"\}\), el\("span", \{class: "map-fol"\}\)/.test(mapJs)) fail("CARD-30 (#383, #500): a trail or a strip above the map, or the pin not among its controls");

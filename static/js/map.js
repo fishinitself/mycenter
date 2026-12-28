@@ -698,7 +698,7 @@ function mapKey(key) {
 // the name a node goes by in the trail and the bar: a session's name, a closed session's, a task's key and title, a PR's
 function mapName(k, sessions, every) {
   const s = sessions.find(x => "s:" + x.entry.id === k), c = every.closed.find(x => "s:" + x.sid === k), o = every.objs.find(x => "o:" + x.ref === k);
-  if (s || c) return sesName(s || c);  // S-22: the session's one name
+  if (s || c) return sesTitle(s || c);  // S-22 (#628): the session's headline
   if (o) return (o.kind === "task" ? o.ref : o.kind === "branch" ? o.node.ref : o.node.label || o.ref.replace(/^https?:\/\/[^/]+\//, "")) + (o.node.title ? " " + o.node.title : "");
   return "";
 }

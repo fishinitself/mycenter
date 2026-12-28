@@ -727,6 +727,25 @@ try {
     } finally { box.remove(); MAPV.root = null; MAPV.nodes.clear(); MAPV.shown = {}; MAP.pos = null; Object.assign(MAPF, {key: null, hist: [], tty: undefined, view: null}); }
   })()`, "one state, two views");
   if (views !== "/true/bulb/true/6") errors.push("the map and the Board say the same; a branch is a status (M-0a, #602, #616): " + views);
+  // S-22 (#628): one headline in every view: the Board's row, the map's leaf, Recaps and Your turn's name
+  const heads = await ev(`(async () => {
+    const s = {entry: {id: "hd1", color: "blue", first_prompt: "Hi Ann, can you look?"}, name: "Ledger cleanup", focus: "Fix the rounding", tty: "vthd",
+      lane: "done", label: {code: "ready"}, status_since: Date.now() / 1000 - 60,
+      tree: {roots: [{kind: "task", ref: "PAY-7", children: [{kind: "branch"}]}], groups: {owned: [], mention: [], hidden: []}}};
+    const want = sesTitle(s), box = document.createElement("div"); box.style.width = "1200px"; document.body.append(box);
+    try {
+      const row = liveCard(s), board = [row.querySelector(".board-identity strong").textContent,
+        [...row.querySelectorAll(".board-identity .board-context a, .board-identity .board-context span")].map(n => n.textContent).find(x => x === "PAY-7"),
+        row.querySelector(".board-goal").textContent].filter(Boolean).join(" · ");
+      const r = mapView([s]); box.append(r); mapApply(); await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+      const leaf = [...box.querySelectorAll(".ms .mn-name")].map(n => n.textContent).find(x => x.startsWith("Ledger"));
+      const rc = $("lRecaps"); rc.dataset.sig = ""; renderRecaps([{sid: "hd1", name: "Ledger cleanup", task: "Fix the rounding", done: "d", next: "", at: Date.now() / 1000, live: true, n_earlier: 0}], [s]);
+      const recap = rc.querySelector(".rc-name").textContent;
+      rc.dataset.sig = ""; renderRecaps([], []);
+      return [want, board === want, leaf === want, recap === want, waitName(s) === want].join("|");
+    } finally { box.remove(); MAPV.root = null; MAPV.nodes.clear(); MAPV.shown = {}; MAP.pos = null; Object.assign(MAPF, {key: null, hist: [], tty: undefined, view: null}); }
+  })()`, "one headline");
+  if (heads !== "Ledger cleanup · PAY-7 · Fix the rounding|true|true|true|true") errors.push("one headline in every view (S-22, #628): " + heads);
   // #514: CARD-31 a folded branch keeps the focus, its links and the terminal's leaf, "+N folded" opens it; CARD-28 the
   // waiting branch names who waits longest (a click: focus), n goes to the next waiting one; CARD-29 ✗ CI and 💬 on a
   // leaf; CARD-30 >_ on the terminal's leaf, apart from the focus
@@ -1287,14 +1306,15 @@ try {
           link.href === "https://issues.example.org/browse/ABC-1", peer.querySelector(".board-identity a").textContent === "ABC-1",
           active.querySelector(".board-goal").textContent === "Repair imports", peer.querySelector(".board-goal").textContent === "Run tests");
         const project = liveCard({...session, links:{repo:"sample"}, tree:{roots:[{kind:"pr",ref:"https://github.com/acme/sample/pull/42"}]}});
-        ok.push(project.querySelector(".board-identity strong").textContent === "sample",
+        // S-22 (#628): the name heads the row; the project is in the identity's tip
+        ok.push(project.querySelector(".board-identity strong").textContent === "Session A" && project.querySelector(".board-identity").title.includes("sample"),
           project.querySelector(".board-context a").textContent === "#42");
         const owned = liveCard({...session, tree:{roots:[{kind:"task",ref:"ABC-2",children:[{kind:"branch"}]}],
           groups:{mention:[{kind:"task",ref:"ABC-9"}]}}});
         const mention = liveCard({...session, links:{repo:"app"}, focus:"app-server tests",
           tree:{roots:[], groups:{mention:[{kind:"task",ref:"ABC-9"}]}}});
         ok.push(owned.querySelector(".board-identity a").textContent === "ABC-2",
-          mention.querySelector(".board-identity strong").textContent === "app",
+          mention.querySelector(".board-identity strong").textContent === "Session A" && mention.querySelector(".board-identity").title.includes("app"),
           mention.querySelector(".board-goal").textContent === "app-server tests");
         for (const width of [280, 420, 540, 720, 900]) {
           active.style.width = width + "px";
