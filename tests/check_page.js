@@ -1014,4 +1014,9 @@ for (const lang of langs) {
   if (!s.includes('.includes("handover")') || /agent/.test(s)) fail("AG-3 (#627): resumeOrHand offers Hand over by caps, not by the agent");
   if (/p\.feed === "(teams|mail)"/.test(fs.readFileSync(path.join(STATIC, "js", "map.js"), "utf8"))) fail("M-0d (#627): the map's message mark comes from objectOf's type");
 }
+{  // CARD-22 (#650): a session's leaf on the map does what its card does: a click goes, ⋯ opens the card's own menu
+  const src = fs.readFileSync(path.join(STATIC, "js", "map.js"), "utf8"), at = src.indexOf("class: `mn ms lane-"), leaf = at < 0 ? "" : src.slice(at, src.indexOf("for (const o of m.objs)", at));
+  if (!leaf || !/onclick: ev => \{[^}]*goTo\(s\)/.test(leaf) || !leaf.includes("cardMenu(s, atPointer(ev))") || !leaf.includes("cardMenu(s, ev.currentTarget)") || /onclick: ev => \{ ev\.stopPropagation\(\); mapSetFocus\(k\); \}, onkeydown/.test(leaf))
+    fail("CARD-22 (#650): the map's session leaf goes on a click and opens the card's menu, as on the Board");
+}
 console.log(`ok: ${files.length} scripts; ${langs.join(", ")}, ${all.size} keys each; ${new Set(fields).size} Settings fields in the reference`);

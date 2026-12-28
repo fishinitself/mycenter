@@ -1611,9 +1611,11 @@ CARD-21. The map is the other view of the sessions (key 2; its button again goes
 CARD-22. The map does not move by itself (CARD-17) but to follow the sessions: places change when the focus changes
          (CARD-28, CARD-30), a session comes or goes, or a session's state moves its leaf to another branch (#500, the
          user's choice: the branch says the state), and the nodes glide to them in a moment (with "reduce motion" set
-         in the system they jump); a change of text changes what a node says and moves nothing. A click on a leaf puts
-         its session in focus and its ↗ goes to the session (CARD-14; the ↗ shows on hover and on the keyboard's focus);
-         an object's chip has its node's menu (CARD-12), and a click elsewhere on the object puts it in focus; a click on
+         in the system they jump); a change of text changes what a node says and moves nothing. A session's leaf does
+         what its card on the Board does (#650, the user's choice: the map and the Board are views of the same sessions):
+         a click or Enter goes to the session (CARD-14), its ⋯ and a right click open the card's own menu (its "On the
+         map" reads "Put in focus" there), and ◎ or F puts it in focus (both show on hover and on the keyboard's focus);
+         a row of a session that waits for me in a task's group goes to it too; an object's chip has its node's menu (CARD-12), and a click elsewhere on the object puts it in focus; a click on
          a line puts its far end in focus (the end that is not the focus) (#515).
 CARD-26. The map takes the screen below its top (at least 360 px), the focus fitted in its middle; the wheel scrolls the
          page as anywhere else. The user can zoom the map (a pinch, Ctrl or ⌘ with the wheel, the keys + and −, the

@@ -996,14 +996,20 @@ function mapView(sessions) {
     want.set(k, {sig: JSON.stringify([LANG, name, state, s.lane, e.color, t0, k === center, lit.has(k), bd, here, awaits(s)]), make: () =>
       el("div", {class: `mn ms lane-${mapLane(s)}` + (k === center ? " center" : "") + (lit.has(k) ? " lit" : ""), role: "button", tabindex: "0",
         style: `border-left-color:${colorOf(e)}`, title: name + "\n" + state,
-        onclick: ev => { ev.stopPropagation(); mapSetFocus(k); }, onkeydown: ev => { if (ev.key === "Enter") mapSetFocus(k); }},
+        // CARD-22 (#650): as its card on the Board: a click goes to the session, ⋯ and a right click open its menu;
+        // ◎ (or F) puts it in focus
+        onclick: ev => { if (ev.target.closest(".mn-go")) return; ev.stopPropagation(); goTo(s); },
+        oncontextmenu: ev => { ev.preventDefault(); ev.stopPropagation(); cardMenu(s, atPointer(ev)); },
+        onkeydown: ev => { if (ev.key === "Enter") goTo(s); else if (ev.key === "f" || ev.key === "F") mapSetFocus(k); }},
         s.lane === "me" ? el("span", {class: "dot"}) : el("span", {class: "mdot " + mapLane(s)}),
         // CARD-30 (#514): >_ the session of the terminal's current tab (the outline is the focus)
         here ? el("span", {class: "mn-term", text: ">_", title: t("mapTermTip")}) : null,
         el("span", {class: "mn-name", text: name}), ...leafMarks([], bd, awaits(s)),
         t0 > 0 ? since(t0) : null,  // its state: the branch, the dot, the tip
-        el("span", {class: "mn-go", role: "button", title: t("goTo"), "aria-label": t("goTo"),
-          onclick: ev => { ev.stopPropagation(); goTo(s); }}, gi("open")))});
+        k === center ? null : el("span", {class: "mn-go mn-aim", role: "button", title: t("mapFocusOn") + " (F)", "aria-label": t("mapFocusOn"),
+          onclick: ev => { ev.stopPropagation(); mapSetFocus(k); }}, gi("aim")),
+        el("span", {class: "mn-go mn-dots", role: "button", title: t("cardMenuTip"), "aria-label": t("cardMenuTip"),
+          onclick: ev => { ev.stopPropagation(); cardMenu(s, ev.currentTarget); }}, gi("dots")))});
   }
   for (const o of m.objs) {
     const n = o.node, home = (o.links.find(l => l.role === "own" && !l.closed) || o.links[0]).sid;
@@ -1021,7 +1027,7 @@ function mapView(sessions) {
     el("div", {class: "mn mo mp" + (mapPartDone(p) ? " done" : ""), onclick: ev => {
       if (ev.target.closest("a, button, [role=button], .chip")) return;
       ev.stopPropagation();
-      if (p.k.startsWith("p:")) mapSetFocus("o:" + p.k.slice(2)); else if (p.kind === "ask") mapSetFocus("s:" + p.sid); else { const a = MAPV.nodes.get(p.k).el.querySelector("a[href]"); if (a) window.open(a.href, "_blank"); }
+      if (p.k.startsWith("p:")) mapSetFocus("o:" + p.k.slice(2)); else if (p.kind === "ask") goTo(p.s); else { const a = MAPV.nodes.get(p.k).el.querySelector("a[href]"); if (a) window.open(a.href, "_blank"); }  // #650: a session's row goes to it
     }}, el("div", {class: "mo-t"}, ...mapPartBody(p, byMean)))});
   // #522: a group: its state (▸ ◐ ▾), its kind, its number; a click goes to the next state. "+N finished" opens it whole
   for (const g of G) {
