@@ -1073,7 +1073,7 @@ function renderRecaps(all, live) {
   box.replaceChildren(...items.map(x => {
     const s = byId.get(x.sid), open = RC_OPEN.has(x.sid), n = x.n_earlier || 0;
     const steps = open && n ? recapEarlier(x, redraw) : null;  // #613: asked for when opened
-    const name = sesName(s || x), title = x.task?.trim() || name;
+    const name = sesName(s || x), title = sesTitle(s ? {...s, task: x.task} : x);  // S-22 (#628): the headline
     const next = x.waits !== "none" && x.next && x.next !== x.done && x.next !== title && active(x) ? x.next : "";
     const ask = next && x.waits === "user";
     const toggle = () => {

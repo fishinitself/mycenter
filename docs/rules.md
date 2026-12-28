@@ -329,9 +329,12 @@ S-2. Where the session opens decides what can be set: in a terminal (iTerm2, Ter
 S-3. The color is the board's choice, sent as `/color`; the terminal tab gets the same color. A session for an object
      prefers the color its task already has, else a color no live session uses. A session with no color of its own
      (Codex has no `/color`) shows one picked from its id, the same each time, so its card's edge is never empty (#437).
-S-22. **A session's one name and one task** (M-0, #539). Its **name**: the name pinned on the board (this browser,
-     CARD-41), else its agent's name (cleaned when it is a file or a picture), else its title, else its first words,
-     else its id. Its **task**: the key it took (take_key), else the key its name begins with, among its own tasks,
+S-22. **A session's one name and one task** (M-0, #539, #628). Its **name**: the name pinned on the board (this browser,
+     CARD-41), else its agent's name or title (cleaned when it is a file or a picture), else its goal (MCP-9), else its
+     first words, else its id; first words are not a name: an agent's name that is only the start of the first
+     request gives way to the goal. Its **headline**, the same in every view: **name [task key, unless the name holds
+     it] [goal, unless the name holds it]**; where room is short the goal is cut first, then the key, never the name;
+     short places (toasts, chips, dialogs, "→ session") show name [key]; the project is in the tip. Its **task**: the key it took (take_key), else the key its name begins with, among its own tasks,
      else its own task with a branch, else its first own task; a mention never. The Board's identity, the map's leaf,
      Your turn, the Radar's "→ session", Recaps, search, the archive and every dialog and toast show these two; a
      pinned name shows in all of them, and Unpin brings the agent's name back everywhere.

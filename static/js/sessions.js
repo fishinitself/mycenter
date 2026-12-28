@@ -408,16 +408,15 @@ function boardIdentity(s, name, agent) {
   const pr = branch?.children?.find(n => n.kind === "pr") || roots.find(n => n.kind === "pr");
   const parts = pr && /^https?:\/\//i.test(pr.ref) && prLabel(pr.ref).match(/^([^/]+)([#!]\d+)$/);
   const project = s.links?.repo || parts?.[1] || (s.short || "").split(/[\\/]/).filter(Boolean).pop();
-  const title = s.boardPin || key || project || name;
-  const link = key && keyUrl(key);
-  const issue = () => el(link ? "a" : "span", {href: link, target: link ? "_blank" : null, text: key,
-    title: tasks.find(n => n.ref === key)?.title || key});
-  const context = s.boardPin && key && title !== key ? issue() :
-    parts ? el("a", {href: pr.ref, target: "_blank", text: parts[2], title: pr.title || prLabel(pr.ref)}) : null;
-  const identity = el("div", {class: "board-identity", title: title === name ? name : title + " · " + name},
-    el("strong", {}, title === key ? issue() : title),
-    el("span", {class: "board-context"}, context, context ? " · " : "", agent));
-  return {identity, title};
+  const hp = sesParts(s), title = hp.name;  // S-22 (#628): the headline's name and key; the project is in the tip
+  const link = hp.key && keyUrl(hp.key);
+  const issue = () => el(link ? "a" : "span", {href: link, target: link ? "_blank" : null, text: hp.key,
+    title: tasks.find(n => n.ref === hp.key)?.title || hp.key});
+  const pra = parts ? el("a", {href: pr.ref, target: "_blank", text: parts[2], title: pr.title || prLabel(pr.ref)}) : null;
+  const identity = el("div", {class: "board-identity", title: [title, hp.key, project].filter(Boolean).join(" · ")},
+    el("strong", {}, title),
+    el("span", {class: "board-context"}, hp.key ? issue() : null, hp.key ? " · " : "", pra, pra ? " · " : "", agent));
+  return {identity, title, goal: hp.goal};
 }
 
 // TURN-17 (#455): a 💡 is shown, not counted: an idle session that offers a next step says so, with the offer's words
@@ -446,20 +445,15 @@ function stateOf(s) {
 }
 // CARD-37: state and detail follow the current turn independently of the identity.
 function boardRow(s, name, agent, color, isFront, t0) {
-  const {identity, title} = boardIdentity(s, name, agent);
-  const raw = s.focus || name;
-  const prefix = raw.slice(0, title.length);
-  const tail = raw.slice(title.length);
-  // Keep meaningful prefixes such as "app-server" in a project named "app".
-  const separator = /^[A-Z][A-Z0-9]*-\d+$/.test(title) ? /^[\s:—–]+/ : /^\s*[:—–]\s*|^\s+-\s+/;
-  const goal = prefix.toLowerCase() === title.toLowerCase() && separator.test(tail) ? tail.replace(separator, "") || raw : raw;
+  const {identity, title, goal: hg} = boardIdentity(s, name, agent);
+  const raw = s.focus || name, goal = hg || "";  // S-22 (#628): the headline's goal, only when it adds to the name
   const st = stateOf(s);  // #602: the same state the map shows
   // A linked object may have changed an idle session into a wait on the page; M-0b (#581): what it waits for on its own
   const detail = st.detail || s.focus_detail;
   const key = text => text.toLowerCase().replace(/[:.]+(?=\s|$)/g, "").trim();
   const progress = detail && key(detail) !== key(goal) && key(detail) !== key(raw) ? detail : "";
-  const same = key(title) === key(goal);
-  const heading = same ? progress || (key(name) !== key(title) ? name : "") : goal;
+  const same = !goal || key(title) === key(goal);
+  const heading = same ? progress : goal;
   const row = el("div", {class: "board-row"}, togMark(s.entry.id, false), identity,
     el("strong", {class: "board-goal", text: heading, title: heading || raw}),
     progress && !same ? el("span", {class: "board-detail", text: progress, title: progress}) : null,

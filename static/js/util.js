@@ -98,14 +98,34 @@ function el(tag, props = {}, ...kids) {
 function boardPin(sid) {
   try { return localStorage.getItem("mc.boardPin." + sid) || ""; } catch (_) { return ""; }
 }
-// its name: the pin, else the agent's name (one that is a file or a picture, cleaned by the server: board_name), else
-// its title, else its id. x: a live session, a closed one ({sid, name}), or an entry
+// S-22 (#628): its name: the pin, else the agent's name (one that is a file or a picture, cleaned by the server:
+// board_name), else its goal, else its first words, else its id. First words are not a name: an agent's name that
+// is only the start of the first request gives way to the goal. x: a live session, a closed one ({sid, name}), an entry
 function sesName(x) {
   if (!x) return "";
   const e = x.entry || x, id = e.id || x.sid || "", pin = id ? boardPin(id) : "";
-  const own = x.board_name ?? (x.name || e.title || e.ai_title || x.title || (e.first_prompt || "").slice(0, 60));
-  return pin || String(own).replace(/^MY CENTER:\s*/, "") || id.slice(0, 8);
+  if (pin) return pin;
+  const first = String(e.first_prompt || "").replace(/\s+/g, " ").trim(), low = first.toLowerCase();
+  const own = String(x.board_name ?? (x.name || e.title || e.ai_title || x.title || "")).replace(/^MY CENTER:\s*/, "").trim();
+  const firstWords = n => !!first && low.startsWith(n.replace(/\s+/g, " ").replace(/…$/, "").trim().toLowerCase());
+  const goal = String(x.focus || x.task || "").trim();  // a recap's task is its goal
+  return (own && !firstWords(own) ? own : goal || own) || first.slice(0, 60) || id.slice(0, 8);
 }
+// S-22 (#628): a session's headline everywhere: Name [key, unless the name holds it] [goal, unless the name holds it];
+// where room is short the goal goes first, then the key, never the name. The one place a headline is made.
+function sesParts(x) {
+  if (!x) return {name: "", key: "", goal: ""};
+  const name = sesName(x), low = name.toLowerCase();
+  const lead = String(x.task || x.name || x.entry?.title || "").match(/^\s*([A-Z][A-Z0-9]*-\d+)\b/);
+  const key0 = (x.entry && (x.tree || x.linked) ? sesKey(x) : "") || (lead ? lead[1] : "");
+  const has = k => new RegExp("(^|[^A-Za-z0-9-])" + k.replace(/[-]/g, "\\-") + "($|[^0-9])", "i").test(name);
+  const key = key0 && !has(key0) ? key0 : "";
+  let goal = String(x.focus || x.task || "").replace(/\s+/g, " ").trim();
+  if (key0) goal = goal.replace(new RegExp("^" + key0 + "[\\s:—–-]*", "i"), "");
+  if (goal && low.includes(goal.toLowerCase())) goal = "";
+  return {name, key, goal};
+}
+function sesTitle(x, short) { const p = sesParts(x); return [p.name, p.key, short ? "" : p.goal].filter(Boolean).join(" · "); }
 // its task: the key it took (take_key), else the key its name begins with among its own tasks, else its own task
 // with a branch, else its first own task. Mentions never choose (CARD-41)
 function sesKey(s) {
