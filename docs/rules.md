@@ -2361,6 +2361,10 @@ SPD-6. The page asks the server for the board's state one request at a time: a r
 SPD-6a. **A hung or gone server is seen** (#612). Every call of the page fails after 30 seconds without an answer.
        While the board's state cannot be had, a steady mark in the header says there is no connection and the board
        shows what it last had (its tip: why); the first failure also says so in a toast. The next answer removes it.
+SPD-6b. **The poll carries what the page draws** (#613). A live session's transcript turns and its search text,
+       and a recap's earlier steps, are not in the polled state: the Board's and Recaps' search asks the server which
+       sessions and recaps have the words in their whole text, once per query, and an opened recap asks for its steps
+       (again when it changes). The demo world's polled state stays under a size ceiling (a test).
 SPD-7. A transcript is read by one reader at a time, each record once. The board's threads (the watcher, the page's
        requests, the Radar's parts) read the live sessions at once; two readers of one transcript must not both move
        where it was read to, or the records after it, a session's answer among them, are never read (#451).

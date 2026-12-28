@@ -896,10 +896,21 @@ function qHit(names, rest, q = $("q").value) {
 // exact ones first, the order else kept
 const qFirst = (xs, hit) => xs.map(x => [hit(x), x]).filter(([h]) => h).sort((a, b) => b[0] - a[0]).map(([, x]) => x);
 const qWords = () => $("q").value.trim().toLowerCase().split(/\s+/).filter(Boolean);
+// #613: the whole text of the sessions and recaps (not in the poll) is searched by the server, once per query
+let MATCH = {q: "", live: new Set(), recaps: new Set()};
+async function searchMatch() {
+  const q = qWords().join(" ");
+  if (q === MATCH.q) return;
+  if (!q) { MATCH = {q, live: new Set(), recaps: new Set()}; return; }
+  try {
+    const r = await api("/api/match", {q});
+    if (qWords().join(" ") === q) MATCH = {q, live: new Set(r.live || []), recaps: new Set(r.recaps || [])};
+  } catch (_) {}
+}
 function sessHit(s) {
   const e = s.entry, prs = [...(s.prs || []).map(p => prRef(p) + " " + p.url), ...(e.prs || []), ...(e.pr_links || []), ...((s.links || {}).prs || []).map(p => p.url || "")];
-  return qHit([s.boardPin, s.links?.repo, s.name, s.focus, e.title, e.ai_title, e.branch, ...(e.keys || []), ...(s.linked || []), ...prs, ...(s.waits || []).map(w => w[1].key)].filter(Boolean).join(" "),
-    [s.short, e.cwd, e.last_prompt, e.last_text, e.away, e.search, ...(s.prs || []).map(p => p.title), ...(s.waits || []).map(w => w[1].title)].filter(Boolean).join(" "));
+  return (MATCH.q === qWords().join(" ") && MATCH.live.has(e.id) ? 1 : 0) || qHit([s.boardPin, s.links?.repo, s.name, s.focus, e.title, e.ai_title, e.branch, ...(e.keys || []), ...(s.linked || []), ...prs, ...(s.waits || []).map(w => w[1].key)].filter(Boolean).join(" "),
+    [s.short, e.cwd, e.last_prompt, e.last_text, e.away, ...(s.prs || []).map(p => p.title), ...(s.waits || []).map(w => w[1].title)].filter(Boolean).join(" "));
 }
 let TASKS_Q = null;  // loaded on the first search
 async function searchTasks() {
@@ -942,6 +953,7 @@ function searchInfo() {
     : Q_BACK ? el("button", {class: "link qback", title: t("qBackTip"), onclick: () => { $("q").value = Q_BACK; $("q").oninput(); }}, gi("undo"), " " + cutTo(Q_BACK, 40)) : "");
 }
 async function runSearch() {
+  await searchMatch();  // #613
   refresh.local = true; await refresh(); refresh.local = false;
   renderInbox(); await searchTasks(); searchInfo();
 }

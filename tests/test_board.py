@@ -697,3 +697,27 @@ class ArchiveTree(unittest.TestCase):
         self.assertNotIn("ABC-1", draft)
         self.assertIn("carry on this session's work", handoff.prompt("", "en"))
         self.assertIn("ABC-1", handoff.prompt("ABC-1", "en"))
+
+
+class Poll(unittest.TestCase):
+    """SPD-6b (#613): the poll leaves out a session's whole text and a recap's steps; the server answers for them."""
+
+    def st(self):
+        return {"live": [{"name": "A", "entry": {"id": "s1", "title": "Pay", "turns": [1, 2], "search": "kafka offsets rebalance"}},
+                         {"name": "B", "entry": {"id": "s2", "title": "Docs"}}],
+                "recaps": [{"sid": "s1", "name": "A", "task": "Pay", "done": "d", "earlier": [{"at": 1, "done": "migrated ledger"}]},
+                           {"sid": "s2", "name": "B", "task": "Docs", "done": "e", "earlier": []}], "now": 1}
+
+    def test_poll_and_answers(self):
+        from mycenter.board import views
+        st = self.st()
+        p = views.poll(st)
+        self.assertEqual(set(p["live"][0]["entry"]), {"id", "title"})
+        self.assertEqual([r.get("n_earlier") for r in p["recaps"]], [1, 0])
+        self.assertFalse(any("earlier" in r for r in p["recaps"]))
+        self.assertIn("search", st["live"][0]["entry"], "the full state is not touched")
+        self.assertEqual(views.match("KAFKA rebalance", st), {"live": ["s1"], "recaps": []})
+        self.assertEqual(views.match("ledger", st), {"live": [], "recaps": ["s1"]})
+        self.assertEqual(views.match("", st), {"live": [], "recaps": []})
+        self.assertEqual(views.recap_steps("s1", st), {"earlier": [{"at": 1, "done": "migrated ledger"}]})
+        self.assertEqual(views.recap_steps("nope", st), {"earlier": []})

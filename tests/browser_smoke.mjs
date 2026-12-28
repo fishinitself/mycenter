@@ -970,8 +970,9 @@ try {
     const calls = [], g0 = goTo, o0 = openSession;
     goTo = s => { calls.push("go " + s.entry.id); return Promise.resolve(); }; openSession = s => { calls.push("resume " + s.sid); return Promise.resolve(true); };
     const now = Date.now() / 1000, live = [{entry: {id: "a1", color: "blue"}, name: "Board"}];
-    const items = [{sid: "a1", name: "Board", task: "Radar", done: "PR 407", next: "Check it", at: now - 60, live: true, earlier: [{at: now - 900, done: "Tests"}]},
-                   {sid: "b2", name: "Docker", task: "Images", done: "Built", next: "", at: now - 3600, live: false, earlier: []}];
+    const items = [{sid: "a1", name: "Board", task: "Radar", done: "PR 407", next: "Check it", at: now - 60, live: true, n_earlier: 1},
+                   {sid: "b2", name: "Docker", task: "Images", done: "Built", next: "", at: now - 3600, live: false, n_earlier: 0}];
+    RC_STEPS.set("a1", {key: (now - 60) + ":1", steps: [{at: now - 900, done: "Tests"}]});  // #613: as asked for when opened
     renderRecaps(items, live);
     const pane = !!$("lRecaps").querySelector(".rc-item"), n = $("nRecaps").textContent;
     let rows = [...document.querySelectorAll("#lRecaps .rc-item")];
@@ -983,7 +984,7 @@ try {
     document.querySelectorAll("#lRecaps .rc-more")[1].click();
     document.querySelectorAll("#lRecaps .rc-actions button").forEach(b => b.click());
     renderRecaps([], live); const gone = !!$("lRecaps").querySelector(".empty");
-    goTo = g0; openSession = o0; RC_OPEN.clear();
+    goTo = g0; openSession = o0; RC_OPEN.clear(); RC_STEPS.clear();
     return [calls.join(), lines, pane, n, earlier, gone].join("|"); })()`, "sessions feed");
   if (feed !== "go a1,resume b2|2/1|true|2|Tests|true") errors.push("sessions feed (REC-3, REC-4): " + feed);
   // REC-3, REC-9, REC-10 (#605): in-layout feed, no read state or badge, compact rows.
@@ -1974,16 +1975,38 @@ try {
     const mk = (n, k) => Array.from({length: n}, (_, i) => ({at: day(k) - i / 100, done: "s" + k + "." + i}));
     const box = $("lRecaps"), show = () => sh.push([...box.querySelectorAll(".rc-earlier > *")].map(n => n.classList.contains("rc-e") ? "." : (n.querySelector(".rc-ar") ? (n.querySelector(".rc-ar.down") ? "▾" : "▸") : "") + n.textContent).join(""));  // #529: the fold is drawn
     const day0 = Array.from({length: 11}, (_, i) => ({at: rsDayStart(0, now) + 0.5 - i / 100, done: "t" + i}));
-    const draw = earlier => { box.dataset.sig = ""; RC_OPEN.add("rx"); renderRecaps([{sid: "rx", name: "X", task: "a", done: "b", next: "c", at: now, live: false, earlier}], []); show(); };
+    const draw = earlier => { box.dataset.sig = ""; RC_OPEN.add("rx"); RC_STEPS.set("rx", {key: now + ":" + earlier.length, steps: earlier});
+      renderRecaps([{sid: "rx", name: "X", task: "a", done: "b", next: "c", at: now, live: false, n_earlier: earlier.length}], []); show(); };
     draw([...day0, ...mk(3, 1), ...mk(2, 2)]);
     const btn = i => { box.querySelectorAll(".rc-fold")[i].click(); show(); };
     btn(0); btn(1); btn(0);
     RC_DAYS.clear(); draw([...mk(2, 1), ...mk(2, 2)]); btn(0);
     const n = box.querySelector(".rc-history").textContent === t("rcHistory", 4) ? "4" : "missing";
-    RC_OPEN.delete("rx"); RC_DAYS.clear(); renderRecaps([], []);
+    RC_OPEN.delete("rx"); RC_DAYS.clear(); RC_STEPS.clear(); renderRecaps([], []);
     const d2 = rsDay(2, now); return sh.map(x => x.replaceAll(rsDay(1, now), "Y").replaceAll(d2, "D")).join(" / ") + " / " + n; })()`, "recap steps");
   const wantSteps = "........▸+3▸Y3▸D2 / ...........▾−3▸Y3▸D2 / ...........▾−3▾Y3...▸D2 / ........▸+3▾Y3...▸D2 / ▾Y2..▾D2.. / ▸Y2▾D2.. / 4";
   if (steps !== wantSteps) errors.push("recap steps (REC-4): " + steps + ", expected " + wantSteps);
+  // SPD-6b (#613): an opened recap asks for its steps (once per change); the search asks the server about the text the
+  // poll leaves out (a session's whole text, a recap's earlier steps)
+  const lazy = await ev(`(async () => {
+    const a0 = api, asked = [], now = Date.now() / 1000;
+    api = (p, b) => { asked.push(p + (b && b.sid ? ":" + b.sid : "") + (b && b.q ? ":" + b.q : ""));
+      return p === "/api/recap_steps" ? Promise.resolve({earlier: [{at: now - 900, done: "Old step"}]}) :
+        p === "/api/match" ? Promise.resolve({live: ["m1"], recaps: ["r1"]}) : a0(p, b); };
+    const out = [];
+    try {
+      const box = $("lRecaps"), items = [{sid: "r1", name: "R", task: "Radar", done: "d", next: "", at: now, live: false, n_earlier: 1}];
+      RC_OPEN.add("r1"); box.dataset.sig = ""; renderRecaps(items, []);
+      await new Promise(r => setTimeout(r, 50));
+      out.push([...box.querySelectorAll(".rc-d")].map(x => x.textContent).join());
+      box.dataset.sig = ""; renderRecaps(items, []); out.push(asked.filter(x => x.startsWith("/api/recap_steps")).length);
+      $("q").value = "deepword"; await searchMatch();
+      out.push(sessHit({entry: {id: "m1"}, prs: [], waits: []}) > 0, sessHit({entry: {id: "m2"}, prs: [], waits: []}) > 0);
+      box.dataset.sig = ""; renderRecaps(items, []); out.push(!!box.querySelector('[data-sid="r1"]'));
+      await searchMatch(); out.push(asked.filter(x => x.startsWith("/api/match")).length);
+    } finally { $("q").value = ""; await searchMatch(); api = a0; RC_OPEN.clear(); RC_STEPS.clear(); renderRecaps([], []); }
+    return out.join(); })()`, "lazy recaps");
+  if (lazy !== "Old step,1,true,false,true,1") errors.push("the poll carries what the page draws (SPD-6b, #613): " + lazy);
   // CFG-2 (#350): one "Set up with Claude" per tab; on Where to work it gives Claude the workspace setting as context
   const oneCc = await ev(`(async () => {
     const keep = ccLaunch, got = []; ccLaunch = (text, ctx) => { got.push(ctx); return Promise.resolve(); };
