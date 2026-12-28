@@ -1577,6 +1577,17 @@ try {
     toast = t0; const left = [...ASK_WATCH.keys()].join(); ASK_WATCH.clear();
     return [quiet, said.join("|") === [t("askCleared", "One"), t("askTyped", "Two")].join("|"), left].join(); })()`, "ask outcome");
   if (asked !== "0,true,aw3") errors.push("an asked task's outcome is the server's word (S-10a, #609): " + asked);
+  // SPD-6a (#612): a call with no answer fails in time; a failed state poll shows a steady mark until the next answer
+  const conn = await ev(`(async () => {
+    const f0 = fetch, w0 = API_WAIT, out = [];
+    fetch = (p, o) => new Promise((res, rej) => o.signal.addEventListener("abort", () => rej(Object.assign(new Error("aborted"), {name: "AbortError"}))));
+    API_WAIT = 50;
+    try { await api("/api/state"); out.push("answered"); } catch (x) { out.push(x.message === t("apiTimeout")); }
+    await refresh(); out.push(!!$("offline") && $("offline").textContent.includes(t("offlineMark")));
+    fetch = f0; API_WAIT = w0; await refresh(); out.push(!$("offline"));
+    stateGet.again = false; await new Promise(r => setTimeout(r, 300));  // no refresh of this test's left for the next
+    return out.join(); })()`, "no connection");
+  if (conn !== "true,true,true") errors.push("a hung server is seen (SPD-6a, #612): " + conn);
   // a search cleared while the tasks were still loading leaves no Tasks block behind (it drew the old search's tasks)
   const stale = await ev(`(async () => {
     const a0 = api; TASKS_Q = null;
