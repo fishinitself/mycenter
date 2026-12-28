@@ -71,6 +71,8 @@ M-0j. **A build's state, once** (epic #627 K). A build is running, passed or fai
 M-0k. **Working is the lane** (epic #627 L). Whether a session works is its lane, the server's one answer (busy):
      the page's pace, the queued-ask toast, the Radar's "waits on", the properties window and the close action all
      read it, never the process's raw status.
+M-0l. **What can be done is the agent's caps** (epic #627 N). Whether a closed session can be resumed, forked or
+     closed is its agent's caps (AG-3), on the archive's cards and in Search alike, never a guess from the agent's name.
 M-0b. **Waiting on a process** (#581, #597). A session at rest whose own work goes on says so: **waiting on a process**
      (ru: ждёт процесс), with what it waits for in its own words, never the board's guess. It is a state of its own
      (M-0a), not my turn, and not idle: the same verb as "waiting for you", another object. An object in its card that

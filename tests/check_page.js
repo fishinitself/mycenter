@@ -979,4 +979,8 @@ for (const lang of langs) {
   for (const f of ["board.js", "inbox.js", "map.js", "sessions.js", "search.js", "dialogs.js", "summary.js", "util.js"])
     if (/\.status [!=]== "busy"/.test(fs.readFileSync(path.join(STATIC, "js", f), "utf8"))) fail("M-0k (#627 L): " + f + " reads working from the raw status, not the lane");
 }
+{  // M-0l (#627 N): what can be done with a session is its agent's caps (AG-3), never a guess from the agent's name
+  const src = fs.readFileSync(path.join(STATIC, "js", "search.js"), "utf8");
+  if (/caps[^\n]*:\s*row\.agent === "claude"/.test(src) || !src.includes('(row.caps || []).includes("resume")')) fail("M-0l (#627 N): Search guesses Resume from the agent");
+}
 console.log(`ok: ${files.length} scripts; ${langs.join(", ")}, ${all.size} keys each; ${new Set(fields).size} Settings fields in the reference`);

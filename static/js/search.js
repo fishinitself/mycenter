@@ -121,7 +121,7 @@ function findByline(row) {
 function findSession(row, q) {
   const s = (LAST?.live || []).find(x => x.entry.id === row.sid && (x.agent || "claude") === row.agent);
   // AG-3 (#376): a closed session is resumed where its agent can (the row's caps); Codex's too, not Claude's only
-  const go = s ? () => goTo(s) : row.scope === "archived" && (row.caps ? row.caps.includes("resume") : row.agent === "claude") ? () => openSession(row) : null;
+  const go = s ? () => goTo(s) : row.scope === "archived" && (row.caps || []).includes("resume") ? () => openSession(row) : null;  // M-0l: its agent's caps
   // W-10 (#496): a closed one offers Resume and Hand over, the one in front as W-10 says, as the archive's card does
   const action = () => go && (s ? el("button", {text: t("goTo"), onclick: () => { $("dFind").close(); go(); }})
     : resumeOrHand(row.sid, row.title, row.agent, !!row.handover, go, () => $("dFind").close()));

@@ -66,7 +66,7 @@ try {
   const finder = await ev(`(async () => {
     const original = api, wait = ms => new Promise(r => setTimeout(r, ms)), checks = [], calls = [];
     const key = (node, k) => node.dispatchEvent(new KeyboardEvent("keydown", {key: k, bubbles: true}));
-    const answer = {scope:"archived", sid:"test", agent:"claude", mid:4, title:"Closed", role:"agent", count:2, snippet:"Find <img> here"};
+    const answer = {scope:"archived", sid:"test", agent:"claude", caps:["fork", "resume"], mid:4, title:"Closed", role:"agent", count:2, snippet:"Find <img> here"};  // M-0l: as history.py sends it
     try {
       checks.push(VIEW === "board" && document.querySelector(".viewsw button").id === "vBoard",
         !document.querySelector('[data-sec="arch"]').getClientRects().length);
@@ -278,8 +278,8 @@ try {
         if (body.q === "slow") await wait(350);
         if (body.q === "retry") return {building:true};
         if (body.q === "fail") throw new Error("offline");
-        const row = {scope:"archived", sid:"past", agent:"claude", mid:1, title:body.q || "Recent", snippet:"<img>"};
-        return {items:[row,{...row, agent:"codex", sid:"cx"}], total:42};
+        const row = {scope:"archived", sid:"past", agent:"claude", caps:["fork", "resume"], mid:1, title:body.q || "Recent", snippet:"<img>"};
+        return {items:[row,{...row, agent:"codex", sid:"cx", caps:["rename"]}], total:42};
       };
       ok.push(panesOff().join() === "recaps,archive", $("badge-archive").hidden);
       $("panel-recaps").click(); $("panel-archive").click(); await wait(60);
@@ -496,10 +496,12 @@ try {
   const cxResume = await ev(`(() => { const btns = a => a ? [...(a.matches("button") ? [a] : a.querySelectorAll("button"))]
       .map(b => (b.classList.contains("hand-new") ? "hand" : "resume") + (b.classList.contains("primary") ? "*" : "")).join(",") : "-";
     const f = o => findSession({scope: "archived", ...o}, "");
-    const h = f({agent: "claude", sid: "c2", handover: true});
+    const cc = ["fork", "resume"];  // M-0l: a closed row carries its agent's caps, as the server sends them (history.py)
+    const h = f({agent: "claude", sid: "c2", handover: true, caps: cc});
     return [btns(f({agent: "codex", sid: "cx1", caps: ["rename", "resume"]}).action), btns(f({agent: "codex", sid: "cx2", caps: ["rename"]}).action),
-      btns(f({agent: "claude", sid: "c1"}).action), btns(h.action), h.meta.includes(t("smHandover")), f({agent: "claude", sid: "c1"}).meta.includes(t("smHandover"))].join("|"); })()`, "resume or hand over in search");
-  if (cxResume !== "resume|-|resume*,hand|hand*,resume|true|false") errors.push("a closed session in search: resume, hand over (PANE-11, AG-3, W-10, #376, #496): " + cxResume);
+      btns(f({agent: "claude", sid: "c1", caps: cc}).action), btns(h.action), h.meta.includes(t("smHandover")), f({agent: "claude", sid: "c1", caps: cc}).meta.includes(t("smHandover")),
+      btns(f({agent: "claude", sid: "c3"}).action)].join("|"); })()`, "resume or hand over in search");
+  if (cxResume !== "resume|-|resume*,hand|hand*,resume|true|false|-") errors.push("a closed session in search: resume, hand over (PANE-11, AG-3, W-10, #376, #496): " + cxResume);
   // W-10, CARD-3 (#496): the archive's open card: the same two buttons and the mark in its head; folded, the mark too;
   // Hand over asks for the whole session's handoff (no key) and starts the new session in its folder with the text
   const archHand = await ev(`(async () => {
