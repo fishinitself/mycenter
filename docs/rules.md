@@ -1255,7 +1255,8 @@ AG-2. Three things are kept apart: the agent that does the work (Claude, Codex),
       the lists' queries. Working in one agent does not mean the helper is the same provider; text goes from one
       provider to another only when the user chose so (SEC-4, SEC-16, TEAMS-7).
 AG-3. What the board offers for a session depends on its agent and its host: focus, new, resume, fork, send a text,
-      send it for the end of the turn, close, take off the board, rename, color, compact, model. A provider says which
+      send it for the end of the turn, close, take off the board, rename, color, compact, model, hand over to a new
+      session (#627: the page offers Hand over by this, never by the agent's name). A provider says which
       of these a host allows; one it does not allow is not offered, and an agent that can do more keeps it.
 AG-3a. **The page asks the server, not the tab** (#329). What the page offers for a live session (the card's menu, the
        properties window, Close all's dialog) comes from the server's answers: the session's `caps`, and what the

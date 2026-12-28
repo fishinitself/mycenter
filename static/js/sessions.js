@@ -313,10 +313,11 @@ async function handOverSession(sid, name) {
   $("dSplit").showModal();
   await fillHandoff(sid, "", $("spText"), $("spNote"), () => $("dSplit").open && $("spTitle").textContent === t("handOverTitle", name), c => { cwd = c || ""; });
 }
-// W-10 (#496): Resume and Hand over side by side, the one in front as W-10 says; Codex's session resumes only (CX-13)
-function resumeOrHand(sid, name, agent, better, resume, before) {
+// W-10 (#496): Resume and Hand over side by side, the one in front as W-10 says; Hand over only where the session's
+// agent can (AG-3a: its caps; Codex's session resumes only, CX-13)
+function resumeOrHand(sid, name, caps, better, resume, before) {
   const go = f => ev => { ev.stopPropagation(); if (before) before(); f(); };
-  const hand = (agent || "claude") === "claude" ? el("button", {class: "hand-new" + (better ? " primary" : ""), title: t("smHandoverTip"),
+  const hand = (caps || []).includes("handover") ? el("button", {class: "hand-new" + (better ? " primary" : ""), title: t("smHandoverTip"),
     onclick: go(() => handOverSession(sid, name))}, gi("handover"), " " + t("handOverNew")) : null;
   const res = el("button", {class: "resume-btn" + (hand && !better ? " primary" : ""), text: "↻ " + t("resume"), onclick: go(resume)});
   return el("div", {class: "resume-or-hand"}, ...(better ? [hand, res] : [res, hand]).filter(Boolean));
@@ -566,7 +567,7 @@ function archCard(e) {
          otherAgent(e.agent) ? el("button", {class: "icon", title: t("handTo", AGENT_NAMES[otherAgent(e.agent)]), "aria-label": t("handTo", AGENT_NAMES[otherAgent(e.agent)]),
            onclick: ev => { ev.stopPropagation(); handOver({entry: e, agent: e.agent, name}, otherAgent(e.agent)); }}, icon("swap")) : null,  // AG-8
          noteBtn(e.id, loadArchive))),
-    e.caps && !e.caps.includes("resume") ? null : resumeOrHand(e.id, name, e.agent, !!e.handover, resume),
+    e.caps && !e.caps.includes("resume") ? null : resumeOrHand(e.id, name, e.caps, !!e.handover, resume),
     textBlock(t("note"), notes),
     textBlock(t("whereStopped"), e.away),
     textBlock(AGENT_NAMES[e.agent] || "Claude", e.last_text, "claude"),  // AG-5: each closed session says its agent (#333)

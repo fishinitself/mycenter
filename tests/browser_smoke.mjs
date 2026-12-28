@@ -496,7 +496,7 @@ try {
   const cxResume = await ev(`(() => { const btns = a => a ? [...(a.matches("button") ? [a] : a.querySelectorAll("button"))]
       .map(b => (b.classList.contains("hand-new") ? "hand" : "resume") + (b.classList.contains("primary") ? "*" : "")).join(",") : "-";
     const f = o => findSession({scope: "archived", ...o}, "");
-    const cc = ["fork", "resume"];  // M-0l: a closed row carries its agent's caps, as the server sends them (history.py)
+    const cc = ["fork", "handover", "rename", "resume"];  // M-0l: a closed row carries its agent's caps, as the server sends them (history.py)
     const h = f({agent: "claude", sid: "c2", handover: true, caps: cc});
     return [btns(f({agent: "codex", sid: "cx1", caps: ["rename", "resume"]}).action), btns(f({agent: "codex", sid: "cx2", caps: ["rename"]}).action),
       btns(f({agent: "claude", sid: "c1", caps: cc}).action), btns(h.action), h.meta.includes(t("smHandover")), f({agent: "claude", sid: "c1", caps: cc}).meta.includes(t("smHandover")),
@@ -509,7 +509,7 @@ try {
     api = (u, b) => { calls.push(u + ":" + JSON.stringify(b.key)); return Promise.resolve({draft: "From Old: stopped here", cwd: "/w/old", state: "done", text: ""}); };
     opApi = (u, b) => { calls.push(u + ":" + b.cwd + ":" + b.prompt); return Promise.resolve({}); };
     try {
-      const e = (id, handover, agent) => ({id, agent, title: "Old", last_ts: new Date().toISOString(), short: "w", notes: [], caps: ["fork", "resume"], handover});
+      const e = (id, handover, agent) => ({id, agent, title: "Old", last_ts: new Date().toISOString(), short: "w", notes: [], caps: agent === "codex" ? ["rename", "resume"] : ["fork", "handover", "rename", "resume"], handover});  // AG-3: the server's closed caps
       const shape = c => [...c.querySelectorAll(".resume-or-hand button")].map(b => (b.classList.contains("hand-new") ? "hand" : "resume") + (b.classList.contains("primary") ? "*" : "")).join(",") || "-";
       OPEN.add("a:h1"); OPEN.add("a:h2"); OPEN.add("a:h3");
       const c1 = archCard(e("h1", true)), c2 = archCard(e("h2", false)), c3 = archCard(e("h3", true, "codex")), folded = archCard(e("h4", true));

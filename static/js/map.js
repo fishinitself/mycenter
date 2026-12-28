@@ -789,7 +789,7 @@ function mapPartWords(p) {
     return [el("a", {class: "chip", href: g.root ? g.root.url : g.chain_url || p.node.ref, target: "_blank", style: "color:" + st[1]}, "TC ", gi(st[0])),
       el("span", {class: "tn-t", text: (g.root ? g.root.name : g.title || "") + " · " + t(st[2])})];
   }
-  const it = p.item, mark = p.feed === "teams" ? "💬" : p.feed === "mail" ? gi("mail") : "•";
+  const it = p.item, ty = objectOf(it).type, mark = ty === "chat" ? "💬" : ty === "mail" ? gi("mail") : "•";  // M-0d: by its type
   return [el("a", {class: "chip", href: it.app_url || it.url || "#", target: "_blank"}, mark, " " + (it.where || it.who || p.feed)),
     el("span", {class: "tn-t", text: it.title || ""})];
 }

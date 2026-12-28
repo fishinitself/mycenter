@@ -18,6 +18,7 @@ CAPABILITIES = frozenset({
     "color",       # color the session
     "compact",     # compact its conversation
     "model",       # change its model and effort
+    "handover",    # AG-3 (#627): a new session with a hand-off written from its conversation
 })
 
 
@@ -99,7 +100,7 @@ class Agent(abc.ABC):
 
     def closed_capabilities(self):
         """AG-3 (#333): what the board offers for one of its closed sessions."""
-        return frozenset({"resume", "fork", "rename"})
+        return frozenset({"resume", "fork", "rename", "handover"})
 
     def helper(self):
         """CX-13: the helper model that may read this agent's conversations (recaps, close notes): its own vendor's;
