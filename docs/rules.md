@@ -50,6 +50,10 @@ M-0e. **What waits for me is the server's answer** (epic #627 B, C). Whether an 
      turn, a card's tree marks, the map's "Waiting for you" (CARD-43) and the counts. A view never reads it again from
      an object's role, category, group or urgency. A session's lane is the one Your turn and the Board have, Recaps
      included.
+M-0f. **One since, one age** (epic #627 D, E). Since when a session is in its state is one answer for the Board, its
+     card, the map and Your turn: a working one since its turn began; one that waits for me for an object (a pull
+     request, a question, a mail) since that object came; else since its last words or its state's start, whichever is
+     later. Every age, the Radar's rows included, is written one way (PANE-17).
 M-0b. **Waiting on a process** (#581, #597). A session at rest whose own work goes on says so: **waiting on a process**
      (ru: ждёт процесс), with what it waits for in its own words, never the board's guess. It is a state of its own
      (M-0a), not my turn, and not idle: the same verb as "waiting for you", another object. An object in its card that

@@ -164,6 +164,13 @@ function ago(sec) {
   return Math.floor(h / 24) + " " + t("d");
 }
 function tsSec(iso) { return iso ? Date.parse(iso) / 1000 : 0; }
+// M-0f (#627 D): since when a session is in its state, one answer for the Board, its card, the map and Your turn: a
+// working one since its turn began; one that waits for me for an object (a PR, a question, a mail) since that object
+// came; else since its last words or its state's start, whichever is later
+function sinceOf(s) {
+  if (s.lane === "busy" || /_waits$/.test((s.label || {}).code || "")) return s.status_since || 0;
+  return Math.max(s.status_since || 0, tsSec((s.entry || {}).last_text_ts));
+}
 let CFG = {issue_bases: []};
 function keyUrl(k) {
   const p = k.split("-")[0], b = CFG.issue_bases;

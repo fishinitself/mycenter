@@ -57,16 +57,11 @@ function mapFolded(sessions, fold, keep) {
   }
   return {shown, more};
 }
-// CARD-28 (#514): since when a session is in its state: a working one since its turn began, else since its last words
-// or its state's start, whichever is later
-function mapSince(s) {
-  return s.lane === "busy" ? s.status_since || 0 : Math.max(s.status_since || 0, typeof tsSec === "function" ? tsSec(s.entry.last_text_ts) : 0);
-}
 // CARD-28 (#514): the session that waits for the user longest ({k, t0}), or null
 function mapLongest(sessions) {
   let best = null;
   for (const s of sessions) if (mapLane(s) === "me") {
-    const t0 = mapSince(s);
+    const t0 = sinceOf(s);  // M-0f
     if (t0 > 0 && (!best || t0 < best.t0)) best = {k: "s:" + s.entry.id, t0};
   }
   return best;
@@ -996,7 +991,7 @@ function mapView(sessions) {
   }
   for (const s of leaves) {
     const e = s.entry, k = "s:" + e.id, name = mapName(k, sessions, every) || t("noName"), state = stateOf(s).tip;  // #602: the Board's state
-    const t0 = mapSince(s), bd = mapBadges(e.id), here = k === term;
+    const t0 = sinceOf(s), bd = mapBadges(e.id), here = k === term;
     want.set(k, {sig: JSON.stringify([LANG, name, state, s.lane, e.color, t0, k === center, lit.has(k), bd, here, awaits(s)]), make: () =>
       el("div", {class: `mn ms lane-${mapLane(s)}` + (k === center ? " center" : "") + (lit.has(k) ? " lit" : ""), role: "button", tabindex: "0",
         style: `border-left-color:${colorOf(e)}`, title: name + "\n" + state,
