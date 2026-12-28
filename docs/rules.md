@@ -89,16 +89,19 @@ M-0b. **Waiting on a process** (#581, #597). A session at rest whose own work go
      waits for me makes it my turn, as it does an idle one's (M-8). It waits while: a background task it started has not ended (the task's
      description from its transcript; only while Claude Code says its shells run, and not one older than 3 hours, which
      the card's alert calls forgotten; with no description, the shell's command); or a wake-up it scheduled has not
-     come (its reason); or its answer is marked ⏳, a process (the mark's words). 👉 comes first (my turn), and 💡 (it offers);
-     with ✅ and a task still running, it waits. The task's words come before the ⏳ mark's. A session that only
+     come (its reason); or its answer is marked ⏳, a process (the mark's words). Its answer's mark comes first (#656, the
+     user's choice: the agent writes it knowing the task it started; the task is how it waits, the mark what for):
+     👉 is my turn, 💡 and ✅ idle, ⏳ waiting on a process in the mark's words, 👥 waiting on others (M-0c); a task or
+     a wake-up counts only when the answer has no mark. The instruction says so to the agent: a review it polls in the
+     background is 👥, a build it watches ⏳ (TURN-11). A session that only
      wrote "waiting for CI" without a mark or a task is idle: nothing says its work goes on. Every view shows it: the
      Board's status, a card's state line, the header's count, and on the map its own branch, a clock on the leaf with
      what it waits for in its tip (#591).
 M-0c. **Waiting on others** (#601). A session whose answer is marked 👥 waits for another person: a review, a
      colleague's or a customer's answer. It says **waiting on others** (ru: ждёт других), with whom and what in the
      mark's words; it is a state of its own (M-0a), not my turn ("waiting for you" is me, "waiting on others" anyone
-     else), and an object in its card that waits for me makes it my turn (M-8). A process it waits on comes first
-     (M-0b: a running task is a fact, the mark is its word). The map's leaf has two people, the words in its tip.
+     else), and an object in its card that waits for me makes it my turn (M-8). The mark comes before a background task
+     (M-0b, #656): a review it polls in the background is still waiting on others. The map's leaf has two people, the words in its tip.
 
 ### Links between sessions and objects
 
@@ -245,7 +248,8 @@ TURN-11. **The mark.** An answer ends with its mark: its last paragraph starts w
         the words. 👉: a decision or an action of mine is outstanding and blocks the work asked for; the words state it
         ("👉 Merge #400 now or wait for the review?"). 💡: the work is done, a next step is offered, and silence is
         fine. ✅: done. ⏳: it waits for a process (a build, a pipeline, a deploy, a run); 👥: for another person (#601) (with something of mine outstanding too,
-        👉). The words are in the conversation's language; the board reads the mark alone, never a word. Nothing hides
+        👉). The mark says what the work waits for, not how the agent watches it: a review it polls in the background
+        is 👥 (#656, instruction version 3). The words are in the conversation's language; the board reads the mark alone, never a word. Nothing hides
         it: the mark is part of the answer. The instruction gives the four meanings, the place and the exemptions
         (TURN-16).
 TURN-12. **Where a mark counts.** Only in a session the instruction reached: Claude's transcript holds the plugin's

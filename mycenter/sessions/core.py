@@ -661,16 +661,16 @@ def classify(s):
         return "me", {"code": "status", "arg": st}  # unknown registry status (e.g. a prompt on screen): surface it
     if e.get("pending_tool"):
         return "me", {"code": "permission", "arg": e["pending_tool"]}
-    tm = e.get("turn_mark")  # TURN-18: the session's own mark decides; 👉 is my turn, 💡 ✅ ⏳ are not
-    if tm and tm.get("mark") == "👉":
-        return "me", {"code": "question", "arg": tm.get("words")}
-    w = waits_on(s)  # M-0b (#581): idle, but its own work goes on: what it waits for, in its words
-    if w is not None and not (tm and tm.get("mark") == "💡"):
-        return "wait", {"code": "waits_on", "arg": w}
-    if tm and tm.get("mark"):  # ⏳ says it waits for someone (its words); ✅ and 💡 are idle
+    tm = e.get("turn_mark")  # TURN-18: the session's own mark decides; 👉 is my turn, 💡 ✅ ⏳ 👥 are not
+    if tm and tm.get("mark"):  # #656: the mark comes before a background task: the task is how it waits, the mark what for
+        if tm["mark"] == "👉":
+            return "me", {"code": "question", "arg": tm.get("words")}
         if tm["mark"] == "👥":  # M-0c (#601): it waits for another person, in its words
             return "others", {"code": "waits_for", "arg": tm.get("words")}
         return ("wait", {"code": "waits_on", "arg": tm.get("words")}) if tm["mark"] == "⏳" else ("done", {"code": "ready"})
+    w = waits_on(s)  # M-0b (#581): idle with no mark, but its own work goes on: what it waits for, in its words
+    if w is not None:
+        return "wait", {"code": "waits_on", "arg": w}
     if e.get("unanswered"):  # TURN-14 (#459): an instructed turn with no answer asks nothing
         return "done", {"code": "ready"}
     if asks(e.get("last_text")):  # TURN-6: no mark, the end of the answer
