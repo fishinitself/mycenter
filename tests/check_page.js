@@ -897,4 +897,13 @@ for (const lang of langs) {
     fail("M-0a (#616): stateOf's word is the status's word (STATE_WORD), never an offer, an activity or a qualifier");
 }
 
+// M-0d (#626): a row's open word comes from objectOf (the model's type), never from the row's own fields
+{
+  const ib = fs.readFileSync(path.join(__dirname, "..", "static", "js", "inbox.js"), "utf8");
+  const at = ib.indexOf("function objectOf"), body = ib.slice(at, ib.indexOf("\n}\n", at)), rest = ib.replace(body, "");
+  const stray = (rest.match(/"rsOpen(Pr|Issue|Item|Mail|Teams)"/g) || []).filter(x => !/OBJ_OPEN/.test(x));
+  if (/it\.key \? "rsOpenIssue"/.test(ib) || stray.length > 0 && rest.replace(/const OBJ_OPEN = \{[^}]*\}/, "").match(/"rsOpen(Pr|Issue|Item|Mail|Teams)"/))
+    fail("M-0d (#626): a row picks its open word itself: " + stray.join(", "));
+}
+
 console.log(`ok: ${files.length} scripts; ${langs.join(", ")}, ${all.size} keys each; ${new Set(fields).size} Settings fields in the reference`);

@@ -116,7 +116,7 @@ try {
       checks.push($("findRows").textContent.includes("Example"));
       // TEAMS-6: a Teams row has Reply; the page only passes the text on: the server asks the system's dialog
       {
-        const row = ibFeed("teams", {id: "19:a", kind: "teams", key: "@Bob", where: "@Bob", title: "can you look?", to: {chat: "19:a"}});
+        const row = ibFeed("teams", {id: "19:a", kind: "teams", type: "chat", src: "teams", key: "@Bob", where: "@Bob", title: "can you look?", to: {chat: "19:a"}});
         const reply = row.actions.find(b => b && b.textContent === t("teamsReply"));
         const sent = [];
         const keep = api;
@@ -128,10 +128,10 @@ try {
         checks.push(!!reply, open, to.includes("@Bob"), sent.length === 1 && sent[0].id === "19:a" && sent[0].text === "on it",
           !ibFeed("slack", {id: "s", kind: "slack", to: {chat: "x"}}).actions.some(b => b && b.textContent === t("teamsReply")));
         // TEAMS-8 (#507): its menu opens it in Teams (the app's link when the server gave one), not "the issue", and replies
-        const app = ibFeed("teams", {id: "19:a", kind: "teams", key: "@Bob", url: "https://teams.microsoft.com/l/chat/1", app_url: "msteams:/l/chat/1", to: {chat: "19:a"}});
-        const slack = ibFeed("slack", {id: "s", kind: "slack", key: "#x", to: {chat: "x"}});
+        const app = ibFeed("teams", {id: "19:a", kind: "teams", type: "chat", src: "teams", key: "@Bob", url: "https://teams.microsoft.com/l/chat/1", app_url: "msteams:/l/chat/1", to: {chat: "19:a"}});
+        const slack = ibFeed("slack", {id: "s", kind: "slack", type: "chat", src: "slack", key: "#x", to: {chat: "x"}});
         checks.push(app.m.open === "rsOpenTeams" && app.url === "msteams:/l/chat/1" && typeof app.m.reply === "function",
-          slack.m.open === "rsOpenIssue" && !slack.m.reply);
+          slack.m.open === "rsOpenItem" && !slack.m.reply);  // M-0d (#626): a Slack message is a chat, not an issue
         // TEAMS-13 (#509): Write in Teams… only while a sign-in has New chats on; the person from the directory, then the
         // text; the page passes both on and the server asks the system's dialog
         {
@@ -2018,6 +2018,7 @@ try {
       const box = $("lRecaps"), items = [{sid: "r1", name: "R", task: "Radar", done: "d", next: "", at: now, live: false, n_earlier: 1}];
       RC_OPEN.add("r1"); box.dataset.sig = ""; renderRecaps(items, []);
       await new Promise(r => setTimeout(r, 50));
+      box.dataset.sig = ""; renderRecaps(items, []);  // a background refresh may have drawn the real recaps meanwhile
       out.push([...box.querySelectorAll(".rc-d")].map(x => x.textContent).join());
       box.dataset.sig = ""; renderRecaps(items, []); out.push(asked.filter(x => x.startsWith("/api/recap_steps")).length);
       $("q").value = "deepword"; await searchMatch();
@@ -2027,6 +2028,20 @@ try {
     } finally { $("q").value = ""; await searchMatch(); api = a0; RC_OPEN.clear(); RC_STEPS.clear(); renderRecaps([], []); }
     return out.join(); })()`, "lazy recaps");
   if (lazy !== "Old step,1,true,false,true,1") errors.push("the poll carries what the page draws (SPD-6b, #613): " + lazy);
+  // M-0d (#626): a list's pull request with a task key in its title is a pull request: "Open the PR", and the task
+  // as a related link; no row picks its open word itself
+  const objs = await ev(`(() => {
+    const k0 = CFG; CFG = {...k0, key_routes: {ABC: "https://issues.example.org"}};
+    try {
+      const pr = ibFeed("lists", {id: "g:bb:1", rid: "bb:1", kind: "list", type: "pr", refs: [{type: "issue", key: "ABC-12"}], key: "gen#9",
+        title: "ABC-12 Clean the work dir", url: "https://bb.example/pr/9", src: "bitbucket", sessions: []});
+      const issue = ibFeed("lists", {id: "g:j:1", rid: "j:1", kind: "jira", type: "issue", refs: [], key: "ABC-13", title: "t", url: "https://issues.example.org/browse/ABC-13", src: "jira", sessions: []});
+      const chat = ibFeed("teams", {id: "c1", kind: "teams", type: "chat", src: "teams", key: "Ann", title: "hi", url: "https://teams.example/c1", sessions: []});
+      return [t(pr.m.open) === t("rsOpenPr"), pr.m.links.length === 1 && pr.m.links[0][0] === t("rsOpenTask", "ABC-12") && pr.m.links[0][1].includes("ABC-12"),
+        t(issue.m.open) === t("rsOpenIssue"), issue.m.links.length === 0, t(chat.m.open) === t("rsOpenTeams")].join();
+    } finally { CFG = k0; }
+  })()`, "object types");
+  if (objs !== "true,true,true,true,true") errors.push("an object is what the model says (M-0d, #626): " + objs);
   // CFG-2 (#350): one "Set up with Claude" per tab; on Where to work it gives Claude the workspace setting as context
   const oneCc = await ev(`(async () => {
     const keep = ccLaunch, got = []; ccLaunch = (text, ctx) => { got.push(ctx); return Promise.resolve(); };

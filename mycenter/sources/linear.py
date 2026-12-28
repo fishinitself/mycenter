@@ -103,7 +103,7 @@ def _poll_workspace(w, wi, ask, now):
         urgent = _group(n, d["viewer"], ask) == "me"
         who = (n.get("actor") or {}).get("name") or (c.get("user") or {}).get("name") or ""
         iid = f"{wi}:{issue['id']}"
-        item = {"id": iid, "kind": "linear", "ws": wi, "key": issue["identifier"], "where": issue["identifier"].split("-")[0], "title": issue.get("title") or "",
+        item = {"id": iid, "kind": "linear", "type": "issue", "ws": wi, "key": issue["identifier"], "where": issue["identifier"].split("-")[0], "title": issue.get("title") or "",
                 "url": c.get("url") or issue.get("url"), "who": who, "when": n["createdAt"],
                 "group": "me" if urgent else "inbox", "urgent": urgent,
                 "sub": (f"{who}: {text[:300]}" if text else f"{who}: {n['type']}"), "sig": n["createdAt"],
@@ -115,7 +115,7 @@ def _poll_workspace(w, wi, ask, now):
     for i in d["issues"]["assignedIssues"]["nodes"]:
         if i["id"] in have:
             continue
-        items[f"{wi}:{i['id']}"] = {"id": f"{wi}:{i['id']}", "kind": "linear", "ws": wi, "key": i["identifier"], "where": i["identifier"].split("-")[0], "title": i.get("title") or "",
+        items[f"{wi}:{i['id']}"] = {"id": f"{wi}:{i['id']}", "kind": "linear", "type": "issue", "ws": wi, "key": i["identifier"], "where": i["identifier"].split("-")[0], "title": i.get("title") or "",
                                     "url": i.get("url"), "who": "", "when": i.get("updatedAt"), "group": "assigned", "urgent": False,
                                     "sub": (i.get("state") or {}).get("name") or "", "sig": i.get("updatedAt") or "",
                                     "why": {"assigned_to_me": True, "unread_notification": False}}
