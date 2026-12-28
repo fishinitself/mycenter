@@ -6,7 +6,8 @@ import json
 import re
 
 MARKS = ("👉", "💡", "✅", "⏳", "👥")
-TOKEN = "mycenter-marks/1"  # TURN-12: the instruction's token in the SessionStart context
+TOKEN = "mycenter-marks/2"  # TURN-12: the instruction's token in the SessionStart context; its version (#607)
+TOKEN_ANY = "mycenter-marks/"  # any version: the session was told
 REPAIR_PREFIX = "MY CENTER mark:"  # TURN-15: the Stop hook's request for a mark
 _VS = "\ufe0e\ufe0f"
 _BIDI = "\u200e\u200f\u061c\u2066\u2067\u2068\u2069"
@@ -111,7 +112,7 @@ def state():
 def instructed(st, content):
     """A SessionStart context: the instruction reaches the session when it holds the token (answers from before it
     stay unmarked, TURN-12)."""
-    if TOKEN in (content or ""):
+    if TOKEN_ANY in (content or ""):
         st["on"] = True
 
 
@@ -209,6 +210,8 @@ INSTRUCTION = (
     "The mark is the paragraph's first character: not in a list, a heading, a quote or code. One mark per answer. "
     "Leave it out where the user asked for exact output (JSON, a patch, a literal, no emoji, a machine format), and "
     "in subagents.")
+# TURN-12a (#607): a session told an older instruction gets this one with its first prompt after a change
+REFRESH = "MY CENTER: the instruction about marks has changed; from now on follow this one, not the earlier one.\n" + INSTRUCTION
 REPAIR = (REPAIR_PREFIX + " your answer ended without its mark. Reply with only one short paragraph that starts with "
           "👉, 💡, ✅, ⏳ or 👥 and says it, as the instruction asks; repeat nothing, use no tool.")
 

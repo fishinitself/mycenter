@@ -70,7 +70,7 @@ def instructed_before(path, offset):
     """TURN-12 (#453): whether the marks instruction reached the thread before the offset, in a message that is not the
     assistant's. The first look reads the head and the tail; the SessionStart context of a long thread, or of one
     resumed later, lies between them. The token is found as bytes; only the lines that hold it are parsed."""
-    token = marks.TOKEN.encode()
+    token = marks.TOKEN_ANY.encode()
     try:
         with open(path, "rb") as f, mmap.mmap(f.fileno(), 0, access=mmap.ACCESS_READ) as m:
             i = m.find(token, 0, offset)
@@ -200,7 +200,7 @@ class Log:
         if kind == "response_item" and sub == "message":
             role = pl.get("role")
             raw = "\n".join(c.get("text") or "" for c in pl.get("content") or [] if isinstance(c, dict))
-            if role != "assistant" and marks.TOKEN in raw:  # TURN-12: the SessionStart hook's context, as Codex adds it
+            if role != "assistant" and marks.TOKEN_ANY in raw:  # TURN-12: the SessionStart hook's context, as Codex adds it
                 marks.instructed(e.marks, raw)
                 return
             if role == "user" and marks.REPAIR_PREFIX in raw:  # however Codex wraps its hook prompt  # TURN-15: the Stop hook's request, not my words
