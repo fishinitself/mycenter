@@ -477,7 +477,7 @@ function waitAsk(s) {
   if (s.label && s.label.code === "question" && s.label.arg) return String(s.label.arg).replace(/[*`]/g, "").replace(/\s+/g, " ").trim();
   // TURN-7 (#459): a permission names its tool; a recap words a question only when it read the session's last words
   // (its cutoff): a slow recap of question A that arrives after the session asked B does not word B
-  if (s.label && s.label.code === "permission" && s.label.arg) return t("nowPermission") + " " + s.label.arg;
+  if (s.label && s.label.code === "permission" && s.label.arg) return meWhy(s.label);  // M-0h (#627 G): one wording
   const rc = typeof RECAPS === "undefined" ? null : RECAPS.get(s.entry.id);
   if (rc && rc.waits === "user" && rc.next && (!s.label || s.label.code === "question") && rc.cutoff && recapFresh(s, rc)) return rc.next;
   const p = (nowText(s.entry, "me") || "").split(/\n\s*\n/).filter(x => x.trim()).pop() || "";
@@ -504,7 +504,7 @@ function renderTurn(ss) {
   const now = Date.now() / 1000, byObj = s => /_waits$/.test((s.label || {}).code || ""), since = (a, b) => (a.status_since || 0) - (b.status_since || 0);
   const row = (s, q, obj) => [s, waitName(s), ago(Math.max(0, now - (sinceOf(s) || now))), cutTo(q, 240), obj, obj && s.via ? (RS_SENT.get("t:" + s.via.sig) === s.entry.id ? 2 : 1) : 0];
   const rows = [...ss.filter(s => !byObj(s)).sort(since).map(s => row(s, askFirst(waitAsk(s)), false)),
-                ...ss.filter(byObj).sort(since).map(s => row(s, labelText(s.label), true))];
+                ...ss.filter(byObj).sort(since).map(s => row(s, meWhy(s.label), true))];  // M-0h (#627 G): the Board's words for why
   const sig = LANG + "|" + JSON.stringify(rows.map(r => [r[0].entry.id, ...r.slice(1)]));  // the hand-over state (r[5]) too
   const box = $("lTurn");
   setPanelCount("turn", rows.length);

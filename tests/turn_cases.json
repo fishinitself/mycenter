@@ -636,7 +636,7 @@
        "snoozed": false,
        "since": -90,
        "words": "permission",
-       "text": "Waits for permission: Bash"
+       "text": "Permission: Bash"
       },
       "target": {
        "lane": "me",
@@ -698,7 +698,7 @@
        "snoozed": false,
        "since": -90,
        "words": "permission",
-       "text": "Waits for permission: Bash"
+       "text": "Permission: Bash"
       },
       "target": {
        "lane": "me",
@@ -762,7 +762,7 @@
        "snoozed": false,
        "since": -500,
        "words": null,
-       "text": "PR waits for you: #5: threads: 1"
+       "text": "PR: #5: threads: 1"
       },
       "target": {
        "lane": "me",
@@ -831,7 +831,7 @@
        "snoozed": false,
        "since": -500,
        "words": null,
-       "text": "PR waits for you: #5: threads: 1"
+       "text": "PR: #5: threads: 1"
       },
       "target": {
        "lane": "me",
@@ -901,7 +901,7 @@
        "snoozed": false,
        "since": -500,
        "words": null,
-       "text": "PR waits for you: #5: threads: 1"
+       "text": "PR: #5: threads: 1"
       },
       "target": {
        "lane": "me",
@@ -1050,7 +1050,7 @@
        "snoozed": false,
        "since": -100,
        "words": null,
-       "text": "PR waits for you: #8: threads: 1"
+       "text": "PR: #8: threads: 1"
       },
       "target": {
        "lane": "me",
@@ -1121,7 +1121,7 @@
        "snoozed": false,
        "since": -100,
        "words": null,
-       "text": "PR waits for you: #8: threads: 1"
+       "text": "PR: #8: threads: 1"
       },
       "target": {
        "lane": "me",
@@ -1203,7 +1203,7 @@
        "snoozed": false,
        "since": -100,
        "words": null,
-       "text": "PR waits for you: #9: build failed"
+       "text": "PR: #9: build failed"
       },
       "target": {
        "lane": "me",
@@ -1284,7 +1284,7 @@
        "snoozed": false,
        "since": -100,
        "words": null,
-       "text": "PR waits for you: #4: Ready to merge (Approved: Dana)"
+       "text": "PR: #4: Ready to merge (Approved: Dana)"
       },
       "target": {
        "lane": "me",
@@ -1440,7 +1440,7 @@
        "snoozed": false,
        "since": -3,
        "words": null,
-       "text": "PR waits for you: #10: threads: 1"
+       "text": "PR: #10: threads: 1"
       },
       "target": {
        "lane": "me",
@@ -1482,7 +1482,7 @@
        "snoozed": false,
        "since": -3,
        "words": null,
-       "text": "PR waits for you: #10: threads: 1"
+       "text": "PR: #10: threads: 1"
       },
       "target": {
        "lane": "me",
@@ -1652,7 +1652,7 @@
        "snoozed": false,
        "since": -90,
        "words": "permission",
-       "text": "Waits for permission: shell"
+       "text": "Permission: shell"
       },
       "target": {
        "lane": "me",
@@ -2871,7 +2871,7 @@
        "snoozed": false,
        "since": -90,
        "words": "permission",
-       "text": "Waits for permission: Bash"
+       "text": "Permission: Bash"
       },
       "target": {
        "lane": "me",
@@ -3042,7 +3042,7 @@
        "snoozed": false,
        "since": -400,
        "words": null,
-       "text": "PR waits for you: #7: threads: 1"
+       "text": "PR: #7: threads: 1"
       },
       "target": {
        "lane": "me",
@@ -3206,7 +3206,7 @@
        "snoozed": false,
        "since": -50,
        "words": null,
-       "text": "PR waits for you: #7: threads: 1"
+       "text": "PR: #7: threads: 1"
       },
       "target": {
        "lane": "me",
@@ -3358,7 +3358,7 @@
        "snoozed": false,
        "since": -100,
        "words": null,
-       "text": "PR waits for you: #9: threads: 1"
+       "text": "PR: #9: threads: 1"
       },
       "target": {
        "lane": "me",
@@ -3440,7 +3440,7 @@
        "snoozed": false,
        "since": -5,
        "words": null,
-       "text": "PR waits for you: #9: threads: 1"
+       "text": "PR: #9: threads: 1"
       },
       "target": {
        "lane": "me",
@@ -3576,7 +3576,7 @@
        "snoozed": false,
        "since": -100,
        "words": null,
-       "text": "PR waits for you: #5: threads: 1"
+       "text": "PR: #5: threads: 1"
       },
       "target": {
        "lane": "me",

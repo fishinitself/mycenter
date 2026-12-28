@@ -21,17 +21,17 @@ if (!i18n) throw new Error("I18N dictionary not found");
 const src = [
   "const I18N = " + i18n[1] + ";", "const LANG = 'en', CFG = {};", line("i18n.js", "AGENT_NAMES"), line("i18n.js", "AGENT_OF"),
   line("i18n.js", "agentWords"), fnSrc("i18n.js", "t"), fnSrc("i18n.js", "labelText"), fnSrc("util.js", "tsSec"), fnSrc("util.js", "recapFresh"), line("util.js", "waitsForMe"),
-  fnSrc("sessions.js", "nowText"), fnSrc("inbox.js", "prShort"),
+  fnSrc("sessions.js", "nowText"), fnSrc("sessions.js", "meWhy"), fnSrc("inbox.js", "prShort"),
   fnSrc("board.js", "sessionTurn"), fnSrc("board.js", "waitAsk"),
-  "return {sessionTurn, waitAsk, labelText};"].join("\n");
+  "return {sessionTurn, waitAsk, meWhy};"].join("\n");
 const make = new Function("RECAPS", src);
 const input = JSON.parse(fs.readFileSync(0, "utf8"));
 const out = input.map(({s0, prs, recap}) => {
-  const {sessionTurn, waitAsk, labelText} = make(new Map(recap ? [[s0.entry.id, recap]] : []));
+  const {sessionTurn, waitAsk, meWhy} = make(new Map(recap ? [[s0.entry.id, recap]] : []));
   const r = sessionTurn(s0, prs, [], []), s = {...s0, ...r}, obj = /_waits$/.test((r.label || {}).code || "");
   return {lane: r.lane, code: (r.label || {}).code || null, mark: !!(r.label || {}).arg && (r.label || {}).code === "question",
     perm: !!(r.label || {}).arg && (r.label || {}).code === "permission", snoozed: !!(r.label || {}).snoozed, sig: r.via ? r.via.sig : null,
     since: s.status_since,  // the age Your turn shows: the session the page made, not the input's
-    text: r.lane !== "me" ? null : obj ? labelText(r.label) : waitAsk(s)};
+    text: r.lane !== "me" ? null : obj ? meWhy(r.label) : waitAsk(s)};
 });
 process.stdout.write(JSON.stringify(out));

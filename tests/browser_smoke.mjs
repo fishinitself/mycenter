@@ -1900,7 +1900,8 @@ try {
     const pr = {code: "pr_waits", arg: "#5: changes requested"};
     renderTurn([mk("new", {code: "permission"}, 60, "Run it?"), mk("pr", pr, 900, ""), mk("old", {code: "question"}, 600, "Which one?")]);
     const rows = [...document.querySelectorAll("#lTurn .tr-row")].map(r => r.querySelector(".tr-n").textContent + ":" + (r.querySelector(".tr-q") || {}).textContent);
-    const want = ["old:Which one?", "new:Run it?", "pr:" + labelText(pr)].join();
+    // M-0h (#627 G): the reason is worded as the Board's row words it (stateOf's detail), one wording
+    const want = ["old:Which one?", "new:Run it?", "pr:" + stateOf({lane: "me", label: pr, entry: {}}).detail].join();
     const n = $("nTurn").textContent;
     // a session that waits for an object's news: "Hand over" gives it, once a state; a plain click only goes
     const sent = [], g0 = goTo; goTo = s => { sent.push("go " + s.entry.id); return Promise.resolve(); };

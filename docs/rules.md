@@ -58,6 +58,10 @@ M-0g. **A recap is current or not, once** (epic #627 F). Whether a session's rec
      turn's question, its card, Recaps and the Radar's menu: the session is not working, and the recap read its last
      words (its cutoff; else it came after them) and nothing was said or asked since. A recap that is not current
      words no question and no next step anywhere; the card shows it faded, with its age.
+M-0h. **Why it waits for me, in one wording** (epic #627 G). Why a session waits for me (a permission and its
+     tool, a pull request, a question on a list, a mail) is worded once, as the Board's row says it ("Permission: Bash",
+     "PR: #5: threads: 1"), in Your turn, the Board, the card and the map; the status word ("Waiting for you") is the
+     state's, never repeated in the reason. A session's own question is its words, as TURN-17 and TURN-18 say.
 M-0b. **Waiting on a process** (#581, #597). A session at rest whose own work goes on says so: **waiting on a process**
      (ru: ждёт процесс), with what it waits for in its own words, never the board's guess. It is a state of its own
      (M-0a), not my turn, and not idle: the same verb as "waiting for you", another object. An object in its card that

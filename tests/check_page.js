@@ -944,4 +944,9 @@ for (const lang of langs) {
   for (const [f, src] of js) for (const w of ["tsSec(rc.cutoff) >=", "> rc.at + 5", "<= x.at + 1", "(RECAPS.get(by.entry.id) || {}).next"])
     if (src.includes(w)) fail("M-0g (#627 F): " + f + " decides itself whether a recap is current: " + w);
 }
+{  // M-0h (#627 G): why a session waits for me is worded once (meWhy), in Your turn, the Board and the map
+  const turn = fnSrc("board.js", "renderTurn"), ask = fnSrc("board.js", "waitAsk");
+  if (turn.includes("labelText(") || !turn.includes("meWhy(s.label)")) fail("M-0h (#627 G): Your turn words why with its own keys, not meWhy");
+  if (ask.includes("nowPermission")) fail("M-0h (#627 G): Your turn words a permission its own way, not meWhy");
+}
 console.log(`ok: ${files.length} scripts; ${langs.join(", ")}, ${all.size} keys each; ${new Set(fields).size} Settings fields in the reference`);
