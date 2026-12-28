@@ -2163,6 +2163,8 @@ PANE-11. **Search** (#325, #328). The header, / and Cmd/Ctrl+K open one window o
          Radar, Recaps, Archive. Relevance orders results within each group. A scope shows more. Up/down select, Enter opens the selection, Escape returns.
          The window and input stay fixed through typing, loading and empty or long results. Pending rows are inert.
          Late answers must never overwrite a newer query. The window never changes the board filter (`?q=`, PANE-9).
+         The Board's filter finds tasks too: their list is kept 2 minutes after an answer, never after a failure, which
+         it says ("could not load the tasks"); the next search asks again (#611).
          Menu choices and typed conversation filters become removable tags. Removing one keeps the query.
          Tasks, Radar and Recaps clear conversation filters. A closed session found offers what its agent can do with
          it (AG-3): Resume for Codex as for Claude (#376). A recap found is headed by its task, as in Recaps (REC-3),
