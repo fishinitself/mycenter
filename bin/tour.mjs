@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // The README's story GIF, recorded on the demo board (a made-up team): several sessions work, one waits for me, Leo's
-// question comes in on the Radar, one click hands it to the session that works on that issue. Run it again before a
+// question comes in on the Radar, one click hands it to the session that works on that issue; then the map and the
+// Summary. Run it again before a
 // release so the GIF shows the board as it is:
 //
 //     node bin/tour.mjs [docs/images/tour.gif]
@@ -16,7 +17,7 @@ import { fileURLToPath } from "node:url";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const OUT = process.argv[2] || join(ROOT, "docs", "images", "tour.gif");
-const W = 1400, H = 860, GIF_W = 1100, FPS = 10;
+const W = 1500, H = 900, GIF_W = 1100, FPS = 10;  // 1500: the six state counts stay in one row (PANE-7)
 const CHROME = [process.env.CHROME, "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome", "/usr/bin/google-chrome",
   "/usr/bin/chromium"].find(p => p && existsSync(p));
 if (!CHROME) { console.error("no Chrome found (set $CHROME)"); process.exit(1); }
@@ -164,7 +165,40 @@ try {
   await sleep(500);  // the card is laid out anew once its session works
   await reach(CARD405, 900);
   await sleep(300); await reach(CARD405, 200);
-  await sleep(1500);
+  await sleep(1200);
+  // 7. the map: the sessions as a tree; PAY-405 in focus, then its task with the sessions that share it (DEMO-14)
+  const LEAF405 = `[...document.querySelectorAll(".map-stage > .mn")].find(n => /^s:/.test(n.dataset.k) && /^PAY-405/.test((n.querySelector(".mn-name") || {}).textContent || ""))`;
+  const TASK405 = `document.querySelector('.map-stage > .mn[data-k="o:PAY-405"]')`;
+  const AIM405 = `(() => { const n = ${LEAF405}; return n && n.querySelector(".mn-aim"); })()`;  // CARD-22 (#650): ◎ on hover; a click on the leaf goes to the session
+  await caption("The map: every session, by its state.");
+  await reach(`document.getElementById("vMap")`, 900);
+  await click();
+  await cmd("Input.dispatchKeyEvent", {type: "keyDown", key: "\\", code: "Backslash", text: "\\", windowsVirtualKeyCode: 220});  // PANE-1: Sessions alone, the map wide
+  await cmd("Input.dispatchKeyEvent", {type: "keyUp", key: "\\", code: "Backslash", windowsVirtualKeyCode: 220});
+  for (let i = 0; i < 20 && !await ev(LEAF405 + " ? 1 : 0"); i++) await sleep(150);
+  await sleep(2200);
+  await reach(LEAF405, 900);
+  await sleep(400);
+  await reach(AIM405, 300);
+  await click();
+  for (let i = 0; i < 20 && !await ev(TASK405 + " ? 1 : 0"); i++) await sleep(150);
+  await caption("A session in focus: its tasks and pull requests.");
+  await sleep(2400);
+  if (await ev(TASK405 + " ? 1 : 0")) {
+    await reach(TASK405, 900);
+    await click();
+    await caption("Its task: who works on it, and what blocks it.");
+    await sleep(2800);
+  }
+  // 8. the Summary: the day with the agents in numbers (SUM-1)
+  await caption("");
+  await reach(`document.getElementById("bSummary")`, 900);
+  await click();
+  for (let i = 0; i < 20 && !await ev(`document.getElementById("dSummary").open && document.querySelector("#sumPage .sum-grid") ? 1 : 0`); i++) await sleep(150);
+  await caption("The day in numbers: sessions in parallel, my time, theirs.");
+  await sleep(3200);
+  await caption("");
+  await sleep(800);
   rec = false;
   await recorder;
 

@@ -12,7 +12,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 # Routes that do not act on a session (the board's settings, its sources, its own state).
 NOT_SESSION = {
-    "/api/version", "/api/usage", "/api/tasks", "/api/mail", "/api/calendar", "/api/prs", "/api/settings", "/api/ops",
+    "/api/version", "/api/usage", "/api/summary", "/api/tasks", "/api/mail", "/api/calendar", "/api/prs", "/api/settings", "/api/ops",
     "/api/config", "/api/feed/*", "/api/places", "/api/projects", "/api/jira", "/api/cc/*", "/api/lists/write",
     "/api/lists/choices", "/api/lists/write/status", "/api/lists/placement", "/api/lists/seen", "/api/tasks/preview",
     "/api/tasks/boards", "/api/tasks/teams", "/api/tasks/projects", "/api/tasks/views", "/api/update/get",
@@ -33,7 +33,7 @@ VIA = {
     "/api/new": "cap:new", "/api/from_jira": "cap:new", "/api/tasks/start": "cap:new", "/api/prs/session": "cap:new",
     "/api/reply": "cap:send", "/api/stranded": "cap:send", "/api/feed/ask": "cap:send", "/api/mail/ask": "cap:send",
     "/api/prs/ask": "cap:send", "/api/props": "cap:rename", "/api/hook/stop": "cap:send_later",
-    "/api/state": "stage:live", "/api/archive": "stage:archive", "/api/history": "stage:search",
+    "/api/state": "stage:live", "/api/match": "stage:search", "/api/recap_steps": "stage:live", "/api/archive": "stage:archive", "/api/history": "stage:search",
     "/api/handoff": "handoff", "/api/handoff/status": "handoff", "/api/close_note": "helper",
     "/api/power_off": "power", "/api/power_on": "power", "/api/power_forget": "power", "/api/mcp/*": "tools",
 }
@@ -71,6 +71,7 @@ MATRIX = {
     "stage:off": {"claude": "test:test_agents.Off.test_claude_off", "codex": "test:test_agents.Off.test_codex_off"},  # #444
     "stage:search": {"claude": "test:test_history.History.test_roles_and_exclusions",
                      "codex": "test:test_history.History.test_roles_and_exclusions"},
+    "cap:handover": {"claude": "test:test_agents.Layer.test_capabilities_per_host", "codex": "except:handoff"},
     "handoff": {"claude": "test:test_modelgate.NoProjectSettings.test_the_handoff_fork_has_no_settings", "codex": "except:handoff"},
     "helper": {"claude": "test:test_recaps.CloseWithoutWaiting.test_closed_before_the_note", "codex": "except:helper"},
     "power": {"claude": "test:test_appstore.Store.test_close_all_and_switch_on", "codex": "test:test_codex.LeftAlone.test_close_all"},

@@ -32,7 +32,7 @@ take them from it; tests/test_source_matrix.py holds every source kind of the co
 import json, os, re, threading, time
 
 from ..rules import attention, patterns
-from . import events, feed
+from . import events, feed, types
 from ..settings import i18n
 from ..settings import config as cfgmod
 from ..settings import confgate
@@ -844,6 +844,7 @@ def item(gid, lst, it, ev, v=None, target="", rule=None):
         out["alt"] = v["alt"]
     if v and v.get("pr"):
         out["pr"] = v["pr"]  # SRC-14: the page words its row as the Radar's pull requests
+    out = types.typed({**out, "id": it["id"]}) | {"id": out["id"]}  # #626: what it is, from the model
     if it["src"] == "github":
         out["repo"] = it["where"]  # "Ask Claude" without a session: a session in a local clone of it
     if target == "waits" and v and v.get("assigned_only"):

@@ -66,11 +66,20 @@ class Demo(unittest.TestCase):
             time.sleep(2)
         raise AssertionError("the demo did not come up: " + json.dumps((last or {}).get("radar"))[:600])
 
+    def test_the_poll_is_light(self):  # SPD-6b (#613): the polled state carries what the page draws, under a ceiling
+        raw = json.dumps(self.state)
+        self.assertLess(len(raw), 120_000, "the demo world's polled state grew past its ceiling")
+        for s in self.state["live"]:
+            self.assertFalse({"turns", "search"} & set(s["entry"]), s["name"])
+        for r in self.state["recaps"]:
+            self.assertNotIn("earlier", r)
+            self.assertIn("n_earlier", r)
+
     def test_cards(self):  # DEMO-2, REC-5: the sessions in their lanes, each with its recap
         lanes = {s["name"]: s["lane"] for s in self.state["live"]}
         self.assertEqual(lanes["PAY-412 Retry card payments on gateway timeouts"], "busy")
         self.assertEqual(lanes["PAY-405 Idempotency keys for refunds"], "me")
-        self.assertEqual(lanes["OPS-77 Nightly reconciliation runs 40 min late"], "done")
+        self.assertEqual(lanes["OPS-77 Nightly reconciliation runs 40 min late"], "wait")  # M-0a (#597): ⏳ waits on a process
         codex = {s["name"]: s for s in self.state["live"] if s.get("agent") == "codex"}
         self.assertEqual({k: s["lane"] for k, s in codex.items()}, {"Flaky checkout test": "me", "Upgrade the HTTP client": "busy"})
         # CX-13: a Codex session whose turn ended gets its recap from Codex's helper (the demo's codex exec; REC-2)

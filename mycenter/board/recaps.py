@@ -259,7 +259,7 @@ def for_close(s, path, ask=None):
     return {"task": task, "done": done, "left": left} if task or done or left else None
 
 
-MARK_WAITS = {"👉": "user", "⏳": "other", "✅": "none", "💡": "none"}
+MARK_WAITS = {"👉": "user", "⏳": "other", "👥": "other", "✅": "none", "💡": "none"}
 
 
 def _says(sid):

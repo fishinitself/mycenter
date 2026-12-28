@@ -105,7 +105,7 @@ class Entry:
               "first_prompt", "last_prompt", "last_text", "last_text_ts", "away", "away_ts",
               "pending_tool", "last_ts", "started_ts", "keys", "prs", "tc", "search", "n_prompts",
               "model", "effort", "perm_mode", "ctx", "version", "pr_links", "first_cmd", "wrote", "pending_input",
-              "last_prompt_ts", "turns", "agent", "subject", "subject_at", "visible_reply", "marks")
+              "last_prompt_ts", "turns", "agent", "subject", "subject_at", "visible_reply", "marks", "bg_waits", "wake")
     # the fields, for the type checker (__init__ sets them in a loop)
     id: Any; path: Any; offset: Any; size: Any; mtime: Any; cwd: Any; branch: Any; title: Any; ai_title: Any; color: Any
     first_prompt: Any; last_prompt: Any; last_text: Any; last_text_ts: Any; away: Any; away_ts: Any; pending_tool: Any
@@ -114,6 +114,8 @@ class Entry:
     turns: Any; subject: Any; subject_at: Any; visible_reply: Any
     marks: Any  # TURN-12, TURN-14, TURN-15 (#403): the turn's candidate and its mark, in shadow (nothing decides by it yet)
     agent: Any  # None for the default agent's transcripts, else its name (AG-1)
+    bg_waits: Any  # M-0b (#581): the background tasks it started and that have not ended, [{id, what, ts}], newest first
+    wake: Any  # M-0b (#581): the wake-up it scheduled for itself, {what, until} (epoch seconds), or None
 
     def __init__(self, **kw):
         for f in self.FIELDS:
@@ -129,6 +131,8 @@ class Entry:
         self.n_prompts = self.n_prompts or 0
         self.marks = self.marks or marks.state()
         self.turns = self.turns or []  # CARD-34: the dialogue's tail, [{who: you|claude, text, ts}], oldest first
+        self.bg_waits = self.bg_waits or []
+        self._bg_calls = {}  # M-0b: a background call's id -> what it said it does, until its result names the task
 
     def record_prompt(self, text, ts, limit=None):
         self.n_prompts += 1
@@ -186,9 +190,29 @@ class Entry:
         del self.wrote[20:]
         self._add_keys(key, rx)
 
+    def _task_ended(self, text):
+        """M-0b (#581): a task notification ends the background task it names (completed, failed, stopped)."""
+        text = (text or "").strip() if isinstance(text, str) else ""
+        if not text.startswith("<task-notification>"):
+            return
+        m, st = re.search(r"<task-id>([\w-]+)</task-id>", text), re.search(r"<status>(\w+)</status>", text)
+        if m and (not st or st[1] != "running"):
+            self.bg_waits = [w for w in self.bg_waits if w["id"] != m[1]]
+
+    def _waits_from(self, b, rec, ts):
+        """M-0b (#581): a call's result that says its command runs in the background: the task waits until it ends."""
+        tid = (rec.get("toolUseResult") or {}).get("backgroundTaskId") if isinstance(rec.get("toolUseResult"), dict) else None
+        what = self._bg_calls.pop(b.get("tool_use_id"), None)
+        if tid and what is not None:
+            self.bg_waits = [{"id": tid, "what": what, "ts": ts}] + [w for w in self.bg_waits if w["id"] != tid][:BG_KEEP - 1]
+
     def feed(self, rec, rx):
         t = rec.get("type")
         ts = rec.get("timestamp")
+        if t == "queue-operation" and rec.get("operation") == "enqueue":
+            self._task_ended(rec.get("content"))
+        elif t == "attachment" and (rec.get("attachment") or {}).get("type") == "queued_command":
+            self._task_ended(rec["attachment"].get("prompt"))
         if ts:
             self.last_ts = ts
             self.started_ts = self.started_ts or ts
@@ -230,8 +254,13 @@ class Entry:
             self._add_keys(self.away, rx)
         elif t == "user" and not rec.get("isSidechain"):
             c = rec.get("message", {}).get("content")
+            if isinstance(c, str):
+                self._task_ended(c)  # M-0b: a notification that came as the next turn's prompt
             if isinstance(c, list) and any(isinstance(b, dict) and b.get("type") == "tool_result" for b in c):
                 self.pending_tool = self.pending_input = None
+                for b in c:
+                    if isinstance(b, dict) and b.get("type") == "tool_result" and b.get("tool_use_id") in self._bg_calls:
+                        self._waits_from(b, rec, ts)
                 for b in c:  # an issue a call created: its key is in the result
                     if isinstance(b, dict) and b.get("tool_use_id") in self._creating:
                         self._creating.discard(b["tool_use_id"])
@@ -249,6 +278,7 @@ class Entry:
                 txt = _text_of(c).strip()
                 self.first_prompt = self.first_prompt or txt[:500]
                 self.record_prompt(txt, rec.get("timestamp"), limit=500)
+                self.wake = None  # M-0b: the session is at work again; a new wake-up is scheduled anew
                 self._turn("you", txt, rec.get("timestamp"))
                 marks.drop(self.marks)
                 self.pending_tool = self.pending_input = None
@@ -273,6 +303,13 @@ class Entry:
                         self.visible_reply = False
                         marks.drop(self.marks)
                         self.pending_tool, self.pending_input = b.get("name"), tool_brief(b.get("input"))
+                        inp = b.get("input") if isinstance(b.get("input"), dict) else {}
+                        if inp.get("run_in_background") is True and b.get("id"):  # M-0b: what it says it waits for
+                            self._bg_calls[b["id"]] = str(inp.get("description") or tool_brief(inp) or "").strip()[:140]
+                        elif b.get("name") == "ScheduleWakeup":
+                            sec, at = inp.get("delaySeconds"), _epoch(ts)
+                            self.wake = None if inp.get("stop") or not isinstance(sec, (int, float)) or at is None else \
+                                {"what": str(inp.get("reason") or "").strip()[:140], "until": at + min(max(sec, 60), 3600)}
                         ks, creates = issue_writes(b.get("name"), b.get("input"))
                         for k in ks:
                             self._wrote(k, rx)
@@ -562,6 +599,38 @@ def asks(text):
     return last.endswith(";") and bool(re.search(r"[\u0370-\u03ff\u1f00-\u1fff]", last[-80:]))
 
 
+BG_KEEP = 10  # M-0b: the background tasks a session's entry keeps
+BG_OLD = 3 * 3600  # M-0b: a background task older than this is a forgotten one (the card's alert says so), not a wait
+
+
+def _epoch(ts):
+    try:
+        from datetime import datetime
+        return datetime.fromisoformat(str(ts).replace("Z", "+00:00")).timestamp()
+    except (TypeError, ValueError):
+        return None
+
+
+def waits_on(s, now=None):
+    """M-0b (#581): what an idle live session waits for on its own, or None: a background task it started that has not
+    ended (while Claude Code says its shells run: status "shell"; under BG_OLD), else a wake-up it scheduled that has
+    not come. The words are its own: the task's description, the wake-up's reason (a shell's command when the
+    transcript names none)."""
+    e, now = s.get("entry") or {}, now or time.time()
+    if s.get("status") == "shell":
+        for w in e.get("bg_waits") or []:
+            at = _epoch(w.get("ts"))
+            if at is not None and now - at < BG_OLD:
+                return w.get("what") or ""
+        young = [b for b in s.get("bg") or [] if b.get("age", 0) < BG_OLD]
+        if young:
+            return (young[-1].get("cmd") or "")[:140]
+    wk = e.get("wake")
+    if wk and (wk.get("until") or 0) > now:
+        return wk.get("what") or ""
+    return None
+
+
 def turn_mark(st):
     """TURN-18 (#395 step 4): the current turn's mark as the board decides by it, {mark, words, since}; None with no
     candidate or no mark (an uninstructed session, an unmarked answer: TURN-6 reads the text)."""
@@ -592,9 +661,16 @@ def classify(s):
         return "me", {"code": "status", "arg": st}  # unknown registry status (e.g. a prompt on screen): surface it
     if e.get("pending_tool"):
         return "me", {"code": "permission", "arg": e["pending_tool"]}
-    tm = e.get("turn_mark")  # TURN-18: the session's own mark decides; 👉 is my turn, 💡 ✅ ⏳ are not
-    if tm and tm.get("mark"):
-        return ("me", {"code": "question", "arg": tm.get("words")}) if tm["mark"] == "👉" else ("done", {"code": "ready"})
+    tm = e.get("turn_mark")  # TURN-18: the session's own mark decides; 👉 is my turn, 💡 ✅ ⏳ 👥 are not
+    if tm and tm.get("mark"):  # #656: the mark comes before a background task: the task is how it waits, the mark what for
+        if tm["mark"] == "👉":
+            return "me", {"code": "question", "arg": tm.get("words")}
+        if tm["mark"] == "👥":  # M-0c (#601): it waits for another person, in its words
+            return "others", {"code": "waits_for", "arg": tm.get("words")}
+        return ("wait", {"code": "waits_on", "arg": tm.get("words")}) if tm["mark"] == "⏳" else ("done", {"code": "ready"})
+    w = waits_on(s)  # M-0b (#581): idle with no mark, but its own work goes on: what it waits for, in its words
+    if w is not None:
+        return "wait", {"code": "waits_on", "arg": w}
     if e.get("unanswered"):  # TURN-14 (#459): an instructed turn with no answer asks nothing
         return "done", {"code": "ready"}
     if asks(e.get("last_text")):  # TURN-6: no mark, the end of the answer

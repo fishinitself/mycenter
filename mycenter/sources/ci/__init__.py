@@ -16,11 +16,23 @@ A build:
   decision       for a build in the state "decide": {"kind": "approve", "what": what it lets go on, "can": I may make it}
 """
 import re
-from typing import Any, Dict, List, Optional
+from concurrent.futures import ThreadPoolExecutor
+from typing import Any, Callable, Dict, Iterable, List, Optional
 
 STATES = ("queued", "running", "passed", "failed", "canceled", "decide")
 REQUIRED = frozenset({"find", "link"})  # CI-2: every adapter finds my builds and gives each a link
 OPTIONAL = frozenset({"log", "tests", "approve", "input"})
+WORKERS = 6  # CI-15 (#575): at most this many requests of one CI at once
+
+
+def each(fn: Callable[[Any], Any], items: Iterable[Any], workers: int = WORKERS) -> List[Any]:
+    """CI-15 (#575): fn over the items, up to `workers` at once, the results in the items' order (a build read twice is
+    the first one read: rules.latest); the first error in that order is raised, as a loop would."""
+    items = list(items)
+    if len(items) < 2:
+        return [fn(x) for x in items]
+    with ThreadPoolExecutor(min(workers, len(items)), thread_name_prefix="ci-read") as ex:
+        return list(ex.map(fn, items))
 
 
 def build(**kw: Any) -> Dict[str, Any]:

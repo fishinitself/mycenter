@@ -182,7 +182,7 @@ def watch_gone(live, now=None, start=True):
 def handoff_start(b, lang):
     """A new session for a key of this one: the excerpts now, the fork's handoff in the background."""
     a = base.agent_of(b["sid"])  # a closed one's too (#333): its conversation is not Claude's to fork
-    if a is not agents.claude:  # CX-13: a fork of a Codex thread would write to the user's thread
+    if "handover" not in a.closed_capabilities():  # AG-3, CX-13: a fork of a Codex thread would write to the user's thread
         raise i18n.UserError("agent_cannot", agent=a.label)
     e = base.INDEX.entries.get(b["sid"])
     path = base.INDEX.find_path(b["sid"])
@@ -268,7 +268,12 @@ def forget_prefix(b):
 
 def pending_clear(b):
     """Drop the commands queued for a session."""
-    actions.update_state(lambda st: st.get("pending", {}).pop(b["sid"], None))
+    def f(st):
+        q = st.get("pending", {}).pop(b["sid"], None) or []
+        texts = [c for c in q if not c.startswith("/")]
+        if texts:
+            actions.note_outcome(st, b["sid"], "cleared", len(texts))  # #609: not "typed in"
+    actions.update_state(f)
     return {"ok": True}
 
 

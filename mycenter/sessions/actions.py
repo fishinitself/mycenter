@@ -30,11 +30,37 @@ def save_state(st):
 _state_lock = threading.RLock()
 
 
+def task_links(st):
+    links = {}
+    for key, sids in st.get("tasks", {}).items():
+        for sid in sids:
+            links.setdefault(sid, []).append(key)
+    return links
+
+
+def flush_links(store):
+    """Commit pending task changes before acknowledging them. A retry writes the same keys."""
+    with _state_lock:
+        st = load_state()
+        pending = st.pop("activity_links", [])
+        if store is not None:  # None: no journal (ACT-13), the changes are dropped
+            store.sync_links(pending, task_links(st), time.time())
+        if pending:
+            save_state(st)
+
+
 def update_state(fn):
     """Read-modify-write of state.json under a lock; fn(state) mutates it and may return a value."""
     with _state_lock:
         st = load_state()
+        before = task_links(st)
         r = fn(st)
+        after = task_links(st)
+        if before != after:
+            at = time.time()
+            for sid in before.keys() | after.keys():
+                if before.get(sid) != after.get(sid):
+                    st.setdefault("activity_links", []).append([sid, at, after.get(sid, [])])
         save_state(st)
         return r
 
@@ -111,6 +137,7 @@ def strand_gone(live, now=None):
                     st.get("pending", {}).pop(sid, None)
                 lst = st.setdefault("stranded", {}).setdefault(sid, [])
                 lst += [{"text": c, "at": now} for c in texts if c not in {x["text"] for x in lst}]
+                note_outcome(st, sid, "stranded", len(texts))  # #609
         update_state(f)
         for sid in moved:
             _gone.pop(sid, None)
@@ -132,6 +159,23 @@ def unstrand(sid, text):
         else:
             st.get("stranded", {}).pop(sid, None)
     update_state(f)
+
+
+OUTCOME_KEEP, OUTCOME_AGE = 10, 900  # #609: what became of a queued text, the last few per session, for 15 minutes
+
+
+def note_outcome(st, sid, how, n=1):
+    """#609: record in the state (inside update_state) what became of queued texts: "typed" into the session, "cleared"
+    by the user, "stranded" (the session went away first, S-15). The page says what happened from this, never from an
+    empty queue alone."""
+    now = time.time()
+    lst = [x for x in st.setdefault("outcomes", {}).get(sid, []) if now - x.get("at", 0) < OUTCOME_AGE]
+    st["outcomes"][sid] = (lst + [{"how": how, "n": n, "at": now}])[-OUTCOME_KEEP:]
+
+
+def outcomes(sid=None):
+    o = load_state().get("outcomes", {})
+    return o.get(sid, []) if sid else o
 
 
 def pending(sid=None):
@@ -232,11 +276,14 @@ def run_pending(live):
 
         def drop_done(st):  # only what was typed: more may have been queued meanwhile
             q = st.get("pending", {}).get(sid, [])
+            typed = [c for c in done if c in q and not c.startswith("/")]
             for c in done:
                 if c in q:
                     q.remove(c)
             if not q:
                 st.get("pending", {}).pop(sid, None)
+            if typed:
+                note_outcome(st, sid, "typed", len(typed))  # #609
         if done:
             update_state(drop_done)
             for c in done:

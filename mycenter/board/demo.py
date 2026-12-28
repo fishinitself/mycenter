@@ -42,7 +42,8 @@ def transcript(s, cwd, now, mock=""):
     if s.get("color"):
         recs.append({"type": "agent-color", "agentColor": s["color"], "sessionId": sid})
     n, last_text_ts, last_prompt = 0, None, None
-    for turn in s.get("turns", []):
+    turns = s.get("turns", [])
+    for k, turn in enumerate(turns):
         t = when(turn["at"], now)
         if "you" in turn:
             recs.append({**base, "type": "user", "timestamp": iso(t), "message": {"role": "user", "content": turn["you"]}})
@@ -55,8 +56,11 @@ def transcript(s, cwd, now, mock=""):
                 {"type": "tool_use", "id": f"toolu_demo{n}", "name": name, "input": _tool_input(name, arg)}]}})
             recs.append({**base, "type": "user", "timestamp": at, "message": {"role": "user", "content": [
                 {"type": "tool_result", "tool_use_id": f"toolu_demo{n}", "content": "ok"}]}})
+        # the turn's final answer ends it, as Claude Code writes it: before my next prompt, or the last one of a session
+        # at rest; the Activity Log reads a 👉 there as a wait for me (ACT-2, SUM-1)
+        final = "you" in turns[k + 1] if k + 1 < len(turns) else not s.get("pending")
         recs.append({**base, "type": "assistant", "timestamp": iso(t), "message": {"role": "assistant", "model": MODEL,
-                     "content": [{"type": "text", "text": turn["claude"]}],
+                     "content": [{"type": "text", "text": turn["claude"]}], **({"stop_reason": "end_turn"} if final else {}),
                      "usage": {"input_tokens": 12000 + 9000 * n, "cache_read_input_tokens": 40000 + 15000 * n}}})
         last_text_ts = iso(t)
     for url in s.get("prs", []):  # "{bitbucket}": the demo's Bitbucket (DEMO-6)

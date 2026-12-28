@@ -241,6 +241,24 @@ class Hooks(unittest.TestCase):
         self.assertIsNone(ask("👉 Pick the region.", active=True))
         self.assertEqual(self.stats(), {"codex": {"codex": {"asked": 1, "marked": 1, "repaired": 1}}})
 
+    def test_a_changed_instruction_reaches_open_sessions(self):
+        """TURN-12a (#607): a session told an older version gets the current one once, with its next prompt."""
+        with open(os.path.join(self.data, "marks-sessions.json"), "w") as f:
+            json.dump(["old"], f)  # told before versions: the old instruction
+        out = self.hook("prompt.py", {"session_id": "old"}, CLAUDE_CODE_ENTRYPOINT="cli")
+        self.assertEqual(out["hookSpecificOutput"]["hookEventName"], "UserPromptSubmit")
+        self.assertIn("👥", out["hookSpecificOutput"]["additionalContext"])
+        self.assertIn(marks.TOKEN, out["hookSpecificOutput"]["additionalContext"])
+        self.assertIsNone(self.hook("prompt.py", {"session_id": "old"}, CLAUDE_CODE_ENTRYPOINT="cli"), "once")
+        self.hook("marks.py", {"session_id": "new"}, CLAUDE_CODE_ENTRYPOINT="cli")
+        self.assertIsNone(self.hook("prompt.py", {"session_id": "new"}, CLAUDE_CODE_ENTRYPOINT="cli"), "told the current one at its start")
+        self.assertIsNone(self.hook("prompt.py", {"session_id": "h"}, CLAUDE_CODE_ENTRYPOINT="sdk-cli"), "not in claude -p")
+        with open(os.path.join(self.data, "marks-sessions.json")) as f:
+            self.assertEqual(sorted(json.load(f)), ["new", "old"])
+        st = marks.state()
+        marks.instructed(st, "MY CENTER (mycenter-marks/1): ...")
+        self.assertTrue(st["on"], "an older version counts as told")
+
     def test_the_hooks_are_wired(self):
         """Both agents run hooks/hooks.json: the instruction at every session start, the Stop hook at every stop."""
         with open(os.path.join(self.ROOT, "hooks", "hooks.json")) as f:
@@ -249,6 +267,8 @@ class Hooks(unittest.TestCase):
         self.assertTrue(any("hooks/marks.py" in h["command"] and not re.search(r"(?<!2)>\s*/dev/null", h["command"]) for h in starts),
                         "the instruction's output reaches the session (every start: new, resume, clear, compact)")
         self.assertTrue(any("hooks/stop.py" in h["command"] for e in hooks["Stop"] for h in e["hooks"]))
+        self.assertTrue(any("hooks/prompt.py" in h["command"] and not re.search(r"(?<!2)>\s*/dev/null", h["command"])
+                            for e in hooks["UserPromptSubmit"] for h in e["hooks"]), "TURN-12a: its context reaches the session")
 
 
 if __name__ == "__main__":

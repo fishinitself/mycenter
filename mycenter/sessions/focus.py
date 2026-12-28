@@ -1,5 +1,4 @@
-"""CARD-37: a short goal for the current request and a coarse tool activity."""
-import json
+"""CARD-37: a short goal for the current request."""
 import re
 import threading
 
@@ -141,34 +140,3 @@ def headlines(live, recaps):
                 s["board_name"] = "" if follows(name) else plain(request_text(name))
             s["focus_detail"] = detail(s, s["focus"], recap)
 
-
-def activity(tool, command=None):
-    """Only recognize a command at its start. Never return the arguments."""
-    if tool in ("Read", "Glob", "Grep"):
-        return "read"
-    if tool in ("Edit", "MultiEdit", "Write", "apply_patch"):
-        return "edit"
-    if tool in ("WebSearch", "WebFetch", "web_search"):
-        return "web"
-    if tool not in ("Bash", "exec_command", "shell_command") or not isinstance(command, str):
-        return None
-    cmd = command.strip()
-    if re.match(r"(?:pytest|python[\d.]* -m (?:pytest|unittest)|(?:npm|cargo|mvn|(?:\./)?gradlew?) (?:run )?test)(?:\s|$)", cmd):
-        return "test"
-    if re.match(r"(?:npm run build|cargo build|mvn (?:package|compile)|(?:\./)?gradlew? (?:build|assemble))(?:\s|$)", cmd):
-        return "build"
-    if re.match(r"git push(?:\s|$)", cmd):
-        return "push"
-    if re.match(r"gh pr create(?:\s|$)", cmd):
-        return "pr"
-    return None
-
-
-def codex_activity(call):
-    args = call.get("arguments")
-    if isinstance(args, str):
-        try:
-            args = json.loads(args)
-        except ValueError:
-            args = None
-    return activity(call.get("name"), args.get("cmd", args.get("command")) if isinstance(args, dict) else None)

@@ -10,7 +10,7 @@ const openBlank = () => { $("nCwd").value = ""; $("nName").value = ""; $("nPromp
 // edits first (what it was about, where it stopped, its history's file); nothing goes until "Start"
 const otherAgent = a => ((CFG && CFG.agents_on) || ["claude"]).find(x => x !== (a || "claude")) || null;
 function handOver(s, to) {
-  const e = s.entry || s, from = AGENT_NAMES[s.agent || e.agent] || "Claude", name = s.name || e.title || e.ai_title || "";
+  const e = s.entry || s, from = AGENT_NAMES[s.agent || e.agent] || "Claude", name = sesName(s);
   const lines = [t("hoIntro", from, name), "",
     (s.focus || e.first_prompt) ? t("hoTask") + " " + (s.focus || e.first_prompt).trim().slice(0, 600) : null,
     e.branch ? t("hoBranch") + " " + e.branch : null,
@@ -75,29 +75,28 @@ async function loadTasks(force) {  // force: read the trackers anew, quietly, ov
 function sessAction(ss) {
   return () => openSession(ss).then(ok => ok !== false && $("dJira").close());
 }
-function taskRow(t) {
-  const tr = (...a) => window.t(...a);
-  const best = t.sessions[0];
-  const main = best ? sessAction(best) : (t.src || "jira") === "jira" ? () => openCreate(t.key, t._g) : () => startTask(t);
-  const extra = [...t.sessions.slice(1), ...t.mentions];
+function taskRow(task) {  // #584: `t` is the page's words; a task named t hid it, and a row with a menu threw
+  const best = task.sessions[0];
+  const main = best ? sessAction(best) : objectOf({...task, type: "issue"}).issue ? () => openCreate(task.key, task._g) : () => startTask(task);
+  const extra = [...task.sessions.slice(1), ...task.mentions];
   const row = el("div", {class: "pk-row", tabindex: 0, onclick: ev => { if (!ev.target.closest("button,a,details")) main(); },
-                         onkeydown: ev => { if (ev.key === "Enter") main(); }},
-    el("span", {class: "pk-st", text: t.status, style: "color:" + (CAT[t.category] || "var(--muted)")}),
-    el("a", {class: "pk-key", href: t.url, target: "_blank", text: t.key}),
-    el("span", {class: "pk-sum", text: t.summary, title: t.summary}),
+                         onkeydown: ev => { if (ev.key === "Enter" && ev.target === ev.currentTarget) main(); }},
+    el("span", {class: "pk-st", text: task.status, style: "color:" + (CAT[task.category] || "var(--muted)")}),
+    el("a", {class: "pk-key", href: task.url, target: "_blank", text: task.key}),
+    el("span", {class: "pk-sum", text: task.summary, title: task.summary}),
     el("span", {class: "pk-act"},  // what a click on the row does: its session (a dot in its color and its name), or create one
-      best ? el("button", {class: "pk-ses" + (best.live ? "" : " gone"), title: best.live ? tr("goLiveTip") : tr("resumeArchTip"), onclick: main},
-                 el("span", {class: "pk-dot", style: "background:" + (COLORS[best.color] || "var(--muted)")}), (best.live ? "" : "↻ ") + (best.name || tr("session")))
-           : el("button", {class: "pk-new", text: tr("create"), onclick: main}),
+      best ? el("button", {class: "pk-ses" + (best.live ? "" : " gone"), title: best.live ? t("goLiveTip") : t("resumeArchTip"), onclick: main},
+                 el("span", {class: "pk-dot", style: "background:" + (COLORS[best.color] || "var(--muted)")}), (best.live ? "" : "↻ ") + (sesName(best) || t("session")))
+           : el("button", {class: "pk-new", text: t("create"), onclick: main}),
       extra.length || best ? el("details", {class: "pk-more", ontoggle: placeMenu}, el("summary", {title: t("cardMenuTip")}, gi("dots")),
         el("div", {class: "pk-menu"},
-          best ? el("button", {text: tr("newSessionItem"), onclick: () => openCreate(t.key, t._g)}) : null,
-          extra.map(ss => el("button", {text: (ss.live ? "→ " : "↻ ") + (ss.name || ss.sid.slice(0, 8)) +
-            (t.mentions.includes(ss) ? tr("mentions") : ""), onclick: sessAction(ss)})),
-          t.n_mentions > t.mentions.length ? el("span", {class: "meta", text: tr("mentionedMore", t.n_mentions - t.mentions.length)}) : null))
+          best ? el("button", {text: t("newSessionItem"), onclick: () => openCreate(task.key, task._g)}) : null,
+          extra.map(ss => el("button", {text: (ss.live ? "→ " : "↻ ") + sesName(ss) +
+            (task.mentions.includes(ss) ? t("mentions") : ""), onclick: sessAction(ss)})),
+          task.n_mentions > task.mentions.length ? el("span", {class: "meta", text: t("mentionedMore", task.n_mentions - task.mentions.length)}) : null))
         : el("span", {class: "pk-more-sp"})));  // no menu: its room kept, so the buttons line up
   if (best && best.live && best.color) row.style.boxShadow = "inset 3px 0 0 " + (COLORS[best.color] || best.color);
-  row.dataset.hay = (t.key + " " + t.summary + " " + t.status + " " + t.sessions.map(x => x.name).join(" ")).toLowerCase();
+  row.dataset.hay = (task.key + " " + task.summary + " " + task.status + " " + task.sessions.map(x => x.name).join(" ")).toLowerCase();
   return row;
 }
 // the "⋯" menu floats over the dialog (fixed position), so it is never clipped by the scrolling list
@@ -243,7 +242,7 @@ const recapNote = r => !r || !(r.task || (r.done || []).length || r.left) ? "" :
 function openClose(s) {
   let ct = "1"; try { ct = localStorage.getItem("mc.closeTab") ?? "1"; } catch (_) {}
   $("cTab").checked = ct !== "0";
-  closing = s; $("cName").textContent = s.name || "";
+  closing = s; $("cName").textContent = sesName(s);
   const e = s.entry, box = $("cNote");
   // S-17: while the note is written the field is shut and covered by the wait, with its seconds; "Write it myself"
   // stops waiting and opens the field
@@ -264,7 +263,7 @@ function openClose(s) {
 // S-10: one close per click: the button is off until the answer comes (a double click sent /exit twice)
 // S-17: Close never waits for the note: one still being written is finished and kept by the board
 $("cGo").onclick = () => !$("cGo").disabled && ($("cGo").disabled = true) && ((function () { try { localStorage.setItem("mc.closeTab", $("cTab").checked ? "1" : "0"); } catch (_) {} })() ||
-  Promise.resolve(!!closeNote).then(later => opApi("/api/close", {sid: closing.entry.id, note: later ? "" : $("cNote").value, note_later: later, close_tab: $("cTab").checked}, {kind: "close", sid: closing.entry.id, title: closing.name || closing.entry.title})
+  Promise.resolve(!!closeNote).then(later => opApi("/api/close", {sid: closing.entry.id, note: later ? "" : $("cNote").value, note_later: later, close_tab: $("cTab").checked}, {kind: "close", sid: closing.entry.id, title: sesName(closing)})
   .then(r => { $("dClose").close(); clearInterval(openClose.tm); closing = closeNote = null;
     toast(r.result === "ok" ? t("exitSent") : r.result === "ok-stopped-background" ? t("exitSentBg") : t("tabMissing"));
     setTimeout(() => { refresh(); loadArchive(); }, 2500); }))
@@ -348,21 +347,30 @@ function powerOutcome(pon) {
 function powerOn() { api("/api/power_on", {}).then(r => { toast(t("powerOnDone", r.n)); setTimeout(refresh, 2000); }).catch(x => toast(x.message)); }
 // S-19: before closing them all, what becomes of each: closes now, closes when Claude finishes, stays open (in the app)
 function powerGroups(live) {
-  const name = s => s.name || s.entry.title || s.entry.ai_title || s.entry.id.slice(0, 8);
-  const g = {now: [], wait: [], app: [], stay: []};  // S-20: one in the Claude app leaves the board, the app keeps it
+  const name = sesName;  // S-22
+  const g = {now: [], wait: [], proc: [], app: [], stay: []};  // S-20: one in the Claude app leaves the board, the app keeps it
   // AG-3: the server's answer (power), the one the power switch closes by: a Codex session stays (CX-21)
-  for (const s of live) (!s.power ? g.stay : s.lane === "busy" || queued(s).length ? g.wait : s.power === "leave" ? g.app : g.now).push(name(s));
+  // S-19a (#599): one that waits on a process is asked about apart, with what it waits for
+  for (const s of live) {
+    const k = !s.power ? "stay" : s.lane === "busy" || queued(s).length ? "wait" : s.lane === "wait" ? "proc" : s.power === "leave" ? "app" : "now";
+    g[k].push(k === "proc" && s.label && s.label.arg ? name(s) + " — " + s.label.arg : name(s));
+  }
   return g;
 }
 function powerAsk(live) {
-  const g = powerGroups(live), n = g.now.length + g.wait.length + g.app.length;
+  const g = powerGroups(live), n = g.now.length + g.wait.length + g.proc.length + g.app.length;
+  let procs = "wait";  // S-19a (#599): wait for their processes, unless the user says stop them
+  const choice = (v, label) => el("label", {class: "pw-opt"}, el("input", {type: "radio", name: "pwProcs", value: v, checked: v === procs ? "" : null,
+    onchange: () => { procs = v; }}), " " + t(label));
+  const procPart = g.proc.length ? el("div", {class: "pw-g pw-proc"}, el("div", {class: "pw-h", text: t("pw_proc", g.proc.length)}),
+    el("ul", {}, ...g.proc.map(x => el("li", {text: x}))), choice("wait", "pwProcWait"), choice("stop", "pwProcStop")) : null;
   const part = (k, list) => list.length ? el("div", {class: "pw-g pw-" + k}, el("div", {class: "pw-h", text: t("pw_" + k, list.length)}),
     el("ul", {}, ...list.map(x => el("li", {text: x})))) : null;
-  const d = el("dialog", {class: "pw-dlg"}, el("h3", {text: t("powerOffLbl")}), part("now", g.now), part("wait", g.wait), part("app", g.app), part("stay", g.stay),
+  const d = el("dialog", {class: "pw-dlg", "aria-labelledby": "pwHeading"}, el("h3", {id: "pwHeading", text: t("powerOffLbl")}), part("now", g.now), part("wait", g.wait), procPart, part("app", g.app), part("stay", g.stay),
     el("p", {class: "meta", text: t("powerOffLater")}),
     el("div", {class: "row"}, el("button", {text: t("cancel"), onclick: () => d.close()}),
       el("button", {class: "primary", text: t("powerOffGo", n), disabled: n ? null : "", onclick: () => { d.close();
-        api("/api/power_off", {}).then(r => { toast(t("powerOffDone", r.n)); setTimeout(refresh, 2500); }).catch(x => toast(x.message)); }})));
+        api("/api/power_off", {procs}).then(r => { toast(t("powerOffDone", r.n)); setTimeout(refresh, 2500); }).catch(x => toast(x.message)); }})));
   d.addEventListener("close", () => d.remove());
   document.body.append(d); d.showModal(); return d;
 }

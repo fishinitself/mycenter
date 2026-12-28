@@ -360,6 +360,10 @@ function fitViewSw() {
   sw.classList.remove("compact");
   if (!head.clientWidth) return;
   if (VIEW !== "board") {
+    if (innerWidth <= 640) {  // PANE-19 (#587): the other views' header shortens too, as the Board's does
+      head.classList.add("short-power");
+      if (head.clientWidth < 440) head.classList.add("short-new");
+    }
     if (innerWidth > 640 && (head.scrollWidth > head.clientWidth + 1 || meta.clientWidth < 90)) sw.classList.add("compact");
     return;
   }
@@ -379,6 +383,7 @@ if (window.ResizeObserver) new ResizeObserver(() => fitViewSw()).observe(documen
 function paintViewBtns() {
   for (const b of document.querySelectorAll(".viewsw button")) {
     b.classList.toggle("on", b.dataset.view === VIEW);
+    b.setAttribute("aria-pressed", String(b.dataset.view === VIEW));  // PANE-18 (#586): which view is on, said too
     const ic = "v" + b.dataset.view;
     if (b.dataset.ic !== ic) { b.dataset.ic = ic; b.replaceChildren(icon(ic)); }
   }
@@ -406,7 +411,7 @@ function syncKids(box, want) {
 }
 // CARD-40: filter the rendered rows only. Other panels and the waiting menu keep the full set.
 let BOARD_FILTER = "";
-const boardLane = s => s.label?.snoozed ? "snoozed" : s.lane;
+const boardLane = s => s.lane;  // M-0a (#616): the status is the lane, snoozed too
 
 function toggleBoardFilter(key) {
   BOARD_FILTER = BOARD_FILTER === key ? "" : key;
@@ -417,9 +422,9 @@ function toggleBoardFilter(key) {
 function sessionCounts(lanes, matches) {
   const box = $("sessCounts"), board = VIEW === "board";
   const appMe = lanes.me.filter(s => s.host === "app").length;
-  const counts = {me: 0, busy: 0, done: 0, snoozed: 0};
+  const counts = {me: 0, busy: 0, wait: 0, others: 0, done: 0, snoozed: 0};
   if (board) for (const s of matches) counts[boardLane(s)]++;
-  const sig = JSON.stringify([LANG, board, BOARD_FILTER, $("bCollapse").hidden, $("bPower").hidden, counts, lanes.me.length, lanes.busy.length, lanes.done.length, appMe]);
+  const sig = JSON.stringify([LANG, board, BOARD_FILTER, $("bCollapse").hidden, $("bPower").hidden, counts, lanes.me.length, lanes.busy.length, lanes.wait.length, lanes.others.length, lanes.done.length, appMe]);
   if (box.dataset.sig === sig) return;
   const focused = box.contains(document.activeElement) ? document.activeElement.dataset.lane : null;
   box.dataset.sig = sig;
@@ -431,8 +436,8 @@ function sessionCounts(lanes, matches) {
     filters.replaceChildren(t("rk_filter") + " ", gi("chevD"));  // #529
     filters.classList.toggle("active", !!BOARD_FILTER);
     filters.onclick = () => chipMenu(filters, menu);
-    for (const [key, label] of Object.entries({me: "cntMe", busy: "cntBusy", done: "cntIdle", snoozed: "cntSnoozed"})) {
-      if (key === "snoozed" && !counts[key] && BOARD_FILTER !== key) continue;
+    for (const [key, label] of Object.entries({me: "cntMe", busy: "cntBusy", wait: "cntWait", others: "cntOthers", done: "cntIdle", snoozed: "cntSnoozed"})) {
+      if (["snoozed", "wait", "others"].includes(key) && !counts[key] && BOARD_FILTER !== key) continue;  // M-0a (#597): only when there are some
       const button = el("button", {class: "board-count", "data-lane": key, "aria-controls": "lSess",
         "aria-pressed": key === BOARD_FILTER, text: t(label, counts[key]), onclick: () => toggleBoardFilter(key)});
       button.disabled = !counts[key] && key !== BOARD_FILTER;
@@ -447,7 +452,7 @@ function sessionCounts(lanes, matches) {
     if (lanes.me.length) menu.push([t("cntMeHead") + "…", () => waitingMenu(filters)]);
     if (appMe) menu.push([t("appNeeds", appMe), () => box.querySelector(".appneeds").click()]);
   } else {
-    const cnt = [lanes.busy.length && t("cntBusy", lanes.busy.length), lanes.done.length && t("cntDone", lanes.done.length)].filter(Boolean).join(" · ");
+    const cnt = [lanes.busy.length && t("cntBusy", lanes.busy.length), lanes.wait.length && t("cntWait", lanes.wait.length), lanes.others.length && t("cntOthers", lanes.others.length), lanes.done.length && t("cntIdle", lanes.done.length)].filter(Boolean).join(" · ");
     if (lanes.me.length) kids.push(el("button", {class: "cnt-me", text: t("cntMe", lanes.me.length), title: t("cntMeTip"), onclick: openWaits}));
     if (cnt) kids.push((kids.length ? " · " : "") + cnt);
   }
@@ -461,20 +466,25 @@ function sessionCounts(lanes, matches) {
 // CARD-33: the sessions that wait for me as a short list of what each waits for (its recap's next step, else its question);
 // a click goes to the session; the order is the cards'
 let WAITING = [];
+// TURN-19 (#541): what is asked comes first: the last sentence that ends with "?" leads, the reasoning follows
+function askFirst(q) {
+  const parts = String(q || "").split(/(?<=[.!?…])\s+(?=\S)/), i = parts.map(p => /\?["'»”)]*$/.test(p)).lastIndexOf(true);
+  return i > 0 ? [parts[i], ...parts.filter((_, j) => j !== i)].join(" ") : String(q || "");
+}
 function waitAsk(s) {
   if (s.starting) return t("st_" + s.starting);  // S-21: what the tab of a session that has not come up waits for
   // TURN-17, TURN-18 (#395 step 4): a 👉 mark's words are the question, as written: identifiers kept (eu_west, #400)
   if (s.label && s.label.code === "question" && s.label.arg) return String(s.label.arg).replace(/[*`]/g, "").replace(/\s+/g, " ").trim();
   // TURN-7 (#459): a permission names its tool; a recap words a question only when it read the session's last words
   // (its cutoff): a slow recap of question A that arrives after the session asked B does not word B
-  if (s.label && s.label.code === "permission" && s.label.arg) return t("nowPermission") + " " + s.label.arg;
+  if (s.label && s.label.code === "permission" && s.label.arg) return meWhy(s.label);  // M-0h (#627 G): one wording
   const rc = typeof RECAPS === "undefined" ? null : RECAPS.get(s.entry.id);
-  if (rc && rc.waits === "user" && rc.next && (!s.label || s.label.code === "question") && rc.cutoff && tsSec(rc.cutoff) >= tsSec(s.entry.last_text_ts)) return rc.next;
+  if (rc && rc.waits === "user" && rc.next && (!s.label || s.label.code === "question") && rc.cutoff && recapFresh(s, rc)) return rc.next;
   const p = (nowText(s.entry, "me") || "").split(/\n\s*\n/).filter(x => x.trim()).pop() || "";
   return p.replace(/[*_`#>]/g, "").replace(/\s+/g, " ").trim();
 }
 const cutTo = (x, n) => x.length > n ? x.slice(0, n - 1) + "…" : x;
-const waitName = s => cutTo(s.name || s.entry.title || s.entry.id.slice(0, 8), 60);
+const waitName = s => cutTo(sesTitle(s), 80);  // S-22 (#628): the headline
 function waitingMenu(anchor) {
   chipMenu(anchor, [{head: t("cntMeHead")}, ...WAITING.map(s => [el("span", {class: "wm-i"},
     el("span", {class: "wm-n", text: waitName(s)}), el("span", {class: "wm-q", text: cutTo(waitAsk(s), 140)})), () => goTo(s)])]);
@@ -492,9 +502,9 @@ function startingTurn(d) {
 }
 function renderTurn(ss) {
   const now = Date.now() / 1000, byObj = s => /_waits$/.test((s.label || {}).code || ""), since = (a, b) => (a.status_since || 0) - (b.status_since || 0);
-  const row = (s, q, obj) => [s, waitName(s), ago(Math.max(0, now - (s.status_since || now))), cutTo(q, 240), obj, obj && s.via ? (RS_SENT.get("t:" + s.via.sig) === s.entry.id ? 2 : 1) : 0];
-  const rows = [...ss.filter(s => !byObj(s)).sort(since).map(s => row(s, waitAsk(s), false)),
-                ...ss.filter(byObj).sort(since).map(s => row(s, labelText(s.label), true))];
+  const row = (s, q, obj) => [s, waitName(s), ago(Math.max(0, now - (sinceOf(s) || now))), cutTo(q, 240), obj, obj && s.via ? (RS_SENT.get("t:" + s.via.sig) === s.entry.id ? 2 : 1) : 0];
+  const rows = [...ss.filter(s => !byObj(s)).sort(since).map(s => row(s, askFirst(waitAsk(s)), false)),
+                ...ss.filter(byObj).sort(since).map(s => row(s, meWhy(s.label), true))];  // M-0h (#627 G): the Board's words for why
   const sig = LANG + "|" + JSON.stringify(rows.map(r => [r[0].entry.id, ...r.slice(1)]));  // the hand-over state (r[5]) too
   const box = $("lTurn");
   setPanelCount("turn", rows.length);
@@ -652,20 +662,20 @@ function sessionTurn(s0, prs, mails, waits) {
   // too), or the last words TURN-6 read; not since the session went quiet
   if (s0.lane === "me" && (s0.label || {}).code === "question")
     return {lane: s0.lane, label: s0.label, status_since: (tm && tm.mark === "👉" ? tsSec(tm.since) : tsSec((s0.entry || {}).last_text_ts)) || s0.status_since};
-  if (s0.lane !== "done") return {lane: s0.lane, label: s0.label};
+  if (!["done", "wait", "others", "snoozed"].includes(s0.lane)) return {lane: s0.lane, label: s0.label};  // M-0a (#597, #601, #616): a waiting or snoozed one too
   // TURN-8, TURN-18 (#457): a recap decides nothing, it only words (REC-6a, waitAsk): the session's own mark holds its
   // card's objects (⏳ ✅ 💡, #455) until they have news after it; with no mark, an object that waits for me makes the
   // session wait
   const held = !!(tm && tm.mark && tm.mark !== "👉"), heldAt = held ? tsSec(tm.since) : 0;
   const news = at => !held || at() > heldAt;  // at: the object's news time, asked only when a mark holds
-  const pr = prs.find(p => p.needs_me && news(() => p.updated || 0)), it = waits.map(w => w[1]).find(x => x.needs_me && news(() => tsSec(x.when))),
-    m = mails.find(x => x.needs_me && news(() => tsSec(x.received)));
+  const pr = prs.find(p => waitsForMe(p) && news(() => p.updated || 0)), it = waits.map(w => w[1]).find(x => waitsForMe(x) && news(() => tsSec(x.when))),
+    m = mails.find(x => waitsForMe(x) && news(() => tsSec(x.received)));
   // via: what it waits for, so Your turn can hand it over (PANE-3); the sig says which state of it
   // TURN-1 (#457): since when it waits is the reason's time, the object's news, not the session's quiet
   // M-9 (#457): a snoozed session is out of my turn with its objects too; they keep their place on the Radar
   if ((pr || it || m) && s0.snooze) {  // TURN-5 (#459): its own question stays the primary reason, the objects after it
     const o = pr && !(s0.label || {}).snoozed ? {code: "pr_waits", arg: prShort(pr), sig: "pr:" + pr.key + ":" + pr.updated} : null;
-    return {lane: "done", label: {...(o ? {code: o.code, arg: o.arg} : s0.label), snoozed: true}, via: o ? {sig: o.sig, ask: sid => prAsk(pr, undefined, sid)} : undefined};
+    return {lane: "snoozed", label: {...(o ? {code: o.code, arg: o.arg} : s0.label), snoozed: true}, via: o ? {sig: o.sig, ask: sid => prAsk(pr, undefined, sid)} : undefined};
   }
   if (pr) return {lane: "me", label: {code: "pr_waits", arg: prShort(pr)}, status_since: pr.updated || s0.status_since, via: {sig: "pr:" + pr.key + ":" + pr.updated, ask: sid => prAsk(pr, undefined, sid)}};
   if (it) { const name = waits.find(w => w[1] === it)[0];
@@ -738,7 +748,7 @@ function stateGet() {
 function statePace() {
   if (document.hidden) return 30000;
   if (typeof OPS !== "undefined" && OPS.size) return 1000;
-  return LAST && (LAST.live || []).some(s => s.status === "busy") ? 3000 : 6000;
+  return LAST && (LAST.live || []).some(s => s.lane === "busy") ? 3000 : 6000;
 }
 let PACE_WAKE = null;
 function paceKick() { if (PACE_WAKE) PACE_WAKE(); }
@@ -770,9 +780,9 @@ async function refresh() {
     loadSuggest();  // CFG-27: at most once a minute
     if (d.dismissed && JSON.stringify(d.dismissed) !== JSON.stringify(DISMISSED)) { DISMISSED = d.dismissed; setTimeout(renderInbox); }
     if (!refresh.local && JSON.stringify(d.radar) !== refresh.radar) { refresh.radar = JSON.stringify(d.radar); setTimeout(renderInbox); }  // RAD-14
-    const lanes = {me: [], done: [], busy: []}, own = ownersIndex();  // SPD-6: one pass over the sources, not one per card
+    const lanes = {me: [], busy: [], wait: [], others: [], done: [], snoozed: []}, own = ownersIndex();  // SPD-6: one pass over the sources, not one per card
     for (const s0 of d.live) {  // a copy: LAST is re-rendered on local refreshes
-      const id = s0.entry.id, s = {...s0, boardPin: boardPin(id), prs: own.prs.get(id) || [], mails: own.mails.get(id) || [], waits: own.waits.get(id) || []};
+      const id = s0.entry.id, s = {...s0, prs: own.prs.get(id) || [], mails: own.mails.get(id) || [], waits: own.waits.get(id) || []};
       Object.assign(s, sessionTurn(s0, s.prs, s.mails, s.waits));
       lanes[s.lane].push(s);
     }
@@ -788,7 +798,7 @@ async function refresh() {
     if (Object.keys(keptTree).length !== Object.keys(TREE).length) { TREE = keptTree; saveTree(); }
     const keptChains = new Set([...CHAINS].filter(k => k.startsWith("a:") || liveIds.has(k.split("|")[0])));
     if (keptChains.size !== CHAINS.size) { CHAINS = keptChains; try { localStorage.setItem("mc.chains", JSON.stringify([...CHAINS])); } catch (_) {} }
-    const all = cardOrder([...lanes.me, ...lanes.busy, ...lanes.done], (d.front && d.front.order) || []);
+    const all = cardOrder([...lanes.me, ...lanes.busy, ...lanes.wait, ...lanes.others, ...lanes.done, ...lanes.snoozed], (d.front && d.front.order) || []);
     const matches = qFirst(all, sessHit);
     SEARCH.sess = matches.length;
     const shown = VIEW === "board" && BOARD_FILTER ? matches.filter(s => boardLane(s) === BOARD_FILTER) : matches;
@@ -817,10 +827,23 @@ async function refresh() {
     document.title = (nMe ? `(${nMe}) ` : "") + "MY CENTER";
     renderPower(d.power, d.live.length, d.power_on);
     sessionCounts(lanes, matches);
-    renderRecaps(d.recaps || [], d.live);
+    renderRecaps(d.recaps || [], Object.values(lanes).flat());  // #627 B: the sessions as every view has them, sessionTurn's lane
     if (!refresh.local) askWatched(d.live);  // a queued text that has gone into its session's tab
     requestAnimationFrame(followFront);
-  } catch (x) { toast(t("serverDown", x.message)); }
+    offline(null);
+  } catch (x) { offline(x.message); }
+}
+// SPD-6a (#612): while the state cannot be had (an error, no answer in time) a steady mark in the header says the board
+// shows what it last had; the first failure also toasts. It goes with the next answer.
+function offline(why) {
+  let m = $("offline");
+  if (why === null) { if (m) m.remove(); return; }
+  if (!m) {
+    toast(t("serverDown", why));
+    m = el("span", {id: "offline", role: "status"}, gi("x"), " " + t("offlineMark"));
+    document.querySelector("header h1").after(m);
+  }
+  m.title = t("serverDown", why);
 }
 // ---- the card of the terminal's current tab, when it is off screen ----
 // another tab comes to the front: the board scrolls to its card, unless the board was used in the last 20 seconds
@@ -873,19 +896,36 @@ function qHit(names, rest, q = $("q").value) {
 // exact ones first, the order else kept
 const qFirst = (xs, hit) => xs.map(x => [hit(x), x]).filter(([h]) => h).sort((a, b) => b[0] - a[0]).map(([, x]) => x);
 const qWords = () => $("q").value.trim().toLowerCase().split(/\s+/).filter(Boolean);
+// #613: the whole text of the sessions and recaps (not in the poll) is searched by the server, once per query
+let MATCH = {q: "", live: new Set(), recaps: new Set()};
+async function searchMatch() {
+  const q = qWords().join(" ");
+  if (q === MATCH.q) return;
+  if (!q) { MATCH = {q, live: new Set(), recaps: new Set()}; return; }
+  try {
+    const r = await api("/api/match", {q});
+    if (qWords().join(" ") === q) MATCH = {q, live: new Set(r.live || []), recaps: new Set(r.recaps || [])};
+  } catch (_) {}
+}
 function sessHit(s) {
   const e = s.entry, prs = [...(s.prs || []).map(p => prRef(p) + " " + p.url), ...(e.prs || []), ...(e.pr_links || []), ...((s.links || {}).prs || []).map(p => p.url || "")];
-  return qHit([s.boardPin, s.links?.repo, s.name, s.focus, e.title, e.ai_title, e.branch, ...(e.keys || []), ...(s.linked || []), ...prs, ...(s.waits || []).map(w => w[1].key)].filter(Boolean).join(" "),
-    [s.short, e.cwd, e.last_prompt, e.last_text, e.away, e.search, ...(s.prs || []).map(p => p.title), ...(s.waits || []).map(w => w[1].title)].filter(Boolean).join(" "));
+  return (MATCH.q === qWords().join(" ") && MATCH.live.has(e.id) ? 1 : 0) || qHit([s.links?.repo, s.name, s.focus, e.title, e.ai_title, e.branch, ...(e.keys || []), ...(s.linked || []), ...prs, ...(s.waits || []).map(w => w[1].key)].filter(Boolean).join(" "),
+    [s.short, e.cwd, e.last_prompt, e.last_text, e.away, ...(s.prs || []).map(p => p.title), ...(s.waits || []).map(w => w[1].title)].filter(Boolean).join(" "));
 }
 let TASKS_Q = null;  // loaded on the first search
 async function searchTasks() {
   const w = qWords(), box = $("lTasksQ");
   if (!w.length) { $("tasksQ").style.display = "none"; SEARCH.tasks = 0; return; }
-  if (!TASKS_Q) { try { TASKS_Q = await api("/api/tasks"); setTimeout(() => TASKS_Q = null, 120e3); } catch (_) { TASKS_Q = {groups: []}; } }
+  // PANE-11 (#611): only an answer is kept (2 min); a failure is not, so the next search asks again
+  let tasks = TASKS_Q;
+  if (!tasks) { try { tasks = TASKS_Q = await api("/api/tasks"); setTimeout(() => TASKS_Q = null, 120e3); } catch (_) { tasks = null; } }
   if (qWords().join(" ") !== w.join(" ")) return;  // the search changed while the tasks loaded: that later call draws
+  if (!tasks) {
+    SEARCH.tasks = 0; $("nTasksQ").textContent = "0"; $("tasksQ").style.display = "";
+    return box.replaceChildren(el("div", {class: "meta tasks-failed", text: t("tasksLoadFailed")}));
+  }
   const seen = new Set(), found = [];
-  for (const g of TASKS_Q.groups) for (const i of g.issues) {
+  for (const g of tasks.groups) for (const i of g.issues) {
     const how = qHit(i.key + " " + (i.url || ""), i.summary + " " + i.status + " " + i.sessions.map(x => x.name).join(" "));
     if (!seen.has(taskId(i)) && how) { seen.add(taskId(i)); found.push({...i, _g: g, _how: how}); }
   }
@@ -913,6 +953,7 @@ function searchInfo() {
     : Q_BACK ? el("button", {class: "link qback", title: t("qBackTip"), onclick: () => { $("q").value = Q_BACK; $("q").oninput(); }}, gi("undo"), " " + cutTo(Q_BACK, 40)) : "");
 }
 async function runSearch() {
+  await searchMatch();  // #613
   refresh.local = true; await refresh(); refresh.local = false;
   renderInbox(); await searchTasks(); searchInfo();
 }

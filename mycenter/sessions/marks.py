@@ -1,12 +1,13 @@
-"""The turn's mark (TURN-11..TURN-16, #395, #403): an answer's last paragraph opens with 👉, 💡, ✅ or ⏳.
+"""The turn's mark (TURN-11..TURN-16, #395, #403, #601): an answer's last paragraph opens with 👉, 💡, ✅, ⏳ or 👥.
 
 One parser for the hooks and every reader, on the answer as written: before clipping, entity decoding or Markdown
 rendering. Nothing decides by it yet (#395 step 4): the readers keep what it gives in shadow."""
 import json
 import re
 
-MARKS = ("👉", "💡", "✅", "⏳")
-TOKEN = "mycenter-marks/1"  # TURN-12: the instruction's token in the SessionStart context
+MARKS = ("👉", "💡", "✅", "⏳", "👥")
+TOKEN = "mycenter-marks/3"  # TURN-12: the instruction's token in the SessionStart context; its version (#607)
+TOKEN_ANY = "mycenter-marks/"  # any version: the session was told
 REPAIR_PREFIX = "MY CENTER mark:"  # TURN-15: the Stop hook's request for a mark
 _VS = "\ufe0e\ufe0f"
 _BIDI = "\u200e\u200f\u061c\u2066\u2067\u2068\u2069"
@@ -111,7 +112,7 @@ def state():
 def instructed(st, content):
     """A SessionStart context: the instruction reaches the session when it holds the token (answers from before it
     stay unmarked, TURN-12)."""
-    if TOKEN in (content or ""):
+    if TOKEN_ANY in (content or ""):
         st["on"] = True
 
 
@@ -203,12 +204,18 @@ INSTRUCTION = (
     "wait for the review?\").\n"
     "💡 the work is done, and you offer an optional next step; silence is fine.\n"
     "✅ the work is done.\n"
-    "⏳ the work waits for a build, a reviewer or another person (if the user owes something too, use 👉).\n"
+    "⏳ the work waits for a process: a build, a pipeline, a deploy, a run (if the user owes something too, use 👉).\n"
+    "👥 the work waits for another person: a review, a colleague's or a customer's answer; say whom and what (if the "
+    "user owes something too, use 👉).\n"
+    "The mark says what the work waits for, not how you watch it: a review or an approval you poll in the background "
+    "is 👥, a build you watch is ⏳.\n"
     "The mark is the paragraph's first character: not in a list, a heading, a quote or code. One mark per answer. "
     "Leave it out where the user asked for exact output (JSON, a patch, a literal, no emoji, a machine format), and "
     "in subagents.")
+# TURN-12a (#607): a session told an older instruction gets this one with its first prompt after a change
+REFRESH = "MY CENTER: the instruction about marks has changed; from now on follow this one, not the earlier one.\n" + INSTRUCTION
 REPAIR = (REPAIR_PREFIX + " your answer ended without its mark. Reply with only one short paragraph that starts with "
-          "👉, 💡, ✅ or ⏳ and says it, as the instruction asks; repeat nothing, use no tool.")
+          "👉, 💡, ✅, ⏳ or 👥 and says it, as the instruction asks; repeat nothing, use no tool.")
 
 
 def human(rec):

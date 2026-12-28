@@ -111,7 +111,7 @@ def eligible(st, p):
     later = (u.get("later") or {}).get(p["key"])  # put off at a revision: a new one ends it (TURN-5)
     put_off = bool(later) and later["revision"] == p["updated"] and later["until"] > 0
     m = expected_mark(st["events"])  # TURN-18 (#455): held by its session's ⏳ ✅ 💡 after its last news: in "In work"
-    held = bool(m) and m["mark"] in ("⏳", "✅", "💡") and m["since"] >= p["updated"]
+    held = bool(m) and m["mark"] in ("⏳", "👥", "✅", "💡") and m["since"] >= p["updated"]
     return bool(p["needs_me"]) and f"{p['key']}@{rel(p['updated'])}" not in (u.get("seen") or []) and not put_off and not held
 
 
@@ -123,7 +123,7 @@ def expected_mark(events):
     on, cand, asked, orig = False, None, False, None
     for ev in events:
         if "instructed" in ev:
-            on = on or marks.TOKEN in ev["instructed"]
+            on = on or marks.TOKEN_ANY in ev["instructed"]
         elif "say" in ev or (ev.get("end") and ev.get("text")):
             orig = orig if asked else None
             asked, cand = False, (ev.get("say") or ev.get("text"), ev["t"])
@@ -269,8 +269,7 @@ class Turn(unittest.TestCase):
             self.assertEqual((e.get("last_text"), e.get("last_text_ts")), (lw[0], iso(self.now + lw[1])) if lw else (None, None), sid)
             lane, label = core.classify(s)
             sz = self.snooze(st)
-            if lane == "me" and views.live_snooze(sz, e, self.now):  # M-9 as views.state applies it
-                lane, label = "done", {**label, "snoozed": True}
+            lane, label = views.turn_of(lane, label, views.live_snooze(sz, e, self.now))  # M-9, M-0a (#616): as views.state does
             self.assertEqual({"lane": lane, "code": label["code"], **({"snoozed": True} if label.get("snoozed") else {})}, exp["server"], sid)
             s0 = {"lane": lane, "label": label, "status_since": self.now + st["status_since"],
                   "entry": {"id": sid, "last_text": e.get("last_text"), "last_text_ts": e.get("last_text_ts"), "turn_mark": e.get("turn_mark")},
@@ -382,7 +381,7 @@ class Turn(unittest.TestCase):
                     self.assertTrue(t["primary"] and t["since"] is not None and t["text"], "a turn of mine says why, since when, in words")
                     self.assertFalse(t["snoozed"])
                 elif t["snoozed"]:
-                    self.assertEqual((t["lane"], t["since"], t["text"]), ("done", None, None))
+                    self.assertEqual((t["lane"], t["since"], t["text"]), ("snoozed", None, None))  # M-0a (#616)
                     self.assertTrue(t["primary"], "a snoozed decision keeps its reasons")
                 else:
                     self.assertEqual([t[f] for f in ("primary", "action", "since", "words", "text")], [None] * 5)

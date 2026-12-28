@@ -70,7 +70,7 @@ def instructed_before(path, offset):
     """TURN-12 (#453): whether the marks instruction reached the thread before the offset, in a message that is not the
     assistant's. The first look reads the head and the tail; the SessionStart context of a long thread, or of one
     resumed later, lies between them. The token is found as bytes; only the lines that hold it are parsed."""
-    token = marks.TOKEN.encode()
+    token = marks.TOKEN_ANY.encode()
     try:
         with open(path, "rb") as f, mmap.mmap(f.fileno(), 0, access=mmap.ACCESS_READ) as m:
             i = m.find(token, 0, offset)
@@ -128,7 +128,7 @@ class Log:
 
     def __init__(self):
         self.entries: dict = {}
-        self.state: dict = {}  # id -> {"in_turn", "calls": {call_id: (name, activity)}, "originator", "parent"}
+        self.state: dict = {}  # id -> {"in_turn", "calls": {call_id: name}, "originator", "parent"}
         self.lock = threading.Lock()
 
     def update(self, sid, path, rx=None):
@@ -200,7 +200,7 @@ class Log:
         if kind == "response_item" and sub == "message":
             role = pl.get("role")
             raw = "\n".join(c.get("text") or "" for c in pl.get("content") or [] if isinstance(c, dict))
-            if role != "assistant" and marks.TOKEN in raw:  # TURN-12: the SessionStart hook's context, as Codex adds it
+            if role != "assistant" and marks.TOKEN_ANY in raw:  # TURN-12: the SessionStart hook's context, as Codex adds it
                 marks.instructed(e.marks, raw)
                 return
             if role == "user" and marks.REPAIR_PREFIX in raw:  # however Codex wraps its hook prompt  # TURN-15: the Stop hook's request, not my words
@@ -232,12 +232,12 @@ class Log:
             return
         elif kind == "response_item" and sub in ("custom_tool_call", "function_call"):
             e.visible_reply = False
-            s["calls"][pl.get("call_id")] = (pl.get("name"), focus.codex_activity(pl))
+            s["calls"][pl.get("call_id")] = pl.get("name")
             e.pending_tool = pl.get("name")
             marks.drop(e.marks)
         elif kind == "response_item" and sub in ("custom_tool_call_output", "function_call_output"):
             s["calls"].pop(pl.get("call_id"), None)
-            e.pending_tool = next(reversed(s["calls"].values()), (None, None))[0]
+            e.pending_tool = next(reversed(s["calls"].values()), None)
         elif kind == "event_msg" and sub == "task_started":
             e.visible_reply = False
             marks.turn_started(e.marks, pl.get("turn_id"))
@@ -253,10 +253,6 @@ class Log:
                     e.last_text, e.last_text_ts = pl["last_agent_message"], ts
         if ts:
             e.last_ts = ts
-
-    def activity(self, sid):
-        calls = self.meta(sid).get("calls") or {}
-        return next(reversed(calls.values()), (None, None))[1]
 
     def in_turn(self, sid, now=None):
         """CX-5: a turn runs: it started and did not end, and the file was written lately."""
@@ -322,6 +318,7 @@ def past_folders(home, limit=2000):
         except (OSError, ValueError):
             continue
         m = (rec.get("payload") or {}) if rec.get("type") == "session_meta" else {}
-        if m.get("cwd") and not str(m.get("originator") or "").startswith("mycenter") and not m.get("parent_thread_id"):
+        from .history import CODEX_FOR_AGENT, CODEX_OWN  # CX-3 (#492): a thread run for another agent's session is not mine
+        if m.get("cwd") and not str(m.get("originator") or "").startswith(CODEX_OWN + CODEX_FOR_AGENT) and not m.get("parent_thread_id"):
             out[m["cwd"]] += 1
     return out

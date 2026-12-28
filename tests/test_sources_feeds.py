@@ -45,6 +45,31 @@ class Feeds(unittest.TestCase):
                 f.loop()
             self.assertGreaterEqual(f.began, t0)
 
+    def test_a_read_that_raises_fails(self):  # CFG-27 (#610): not healthy on the strength of the last clean snapshot
+        from unittest import mock
+        from mycenter.sources import feed
+
+        class Stop(Exception):
+            pass
+
+        def stop(_):
+            raise Stop
+
+        def poll():
+            raise RuntimeError("socket timed out")
+        f = feed.Feed("crash", poll=poll, enabled=lambda: True, snapshot=lambda: {"ts": 1, "errors": []}, rules=dict, interval=60)
+        f._wake.wait = stop  # type: ignore[method-assign]
+        with self.assertRaises(Stop), mock.patch.object(feed.traceback, "print_exc"):
+            f.loop()
+        with mock.patch.object(feed, "_feeds", [f]):
+            st = feed.status()["crash"]
+        self.assertIsNotNone(f.failing)
+        self.assertEqual(st["errors"], ["RuntimeError: socket timed out"])
+        f.poll = lambda: None
+        with self.assertRaises(Stop):
+            f.loop()
+        self.assertEqual((f.failing, f.crash), (None, None), "a clean read clears it")
+
     def test_status_says_fresh_since(self):  # CFG-22: whether a feed's last read began after a given time
         from unittest import mock
         from mycenter.sources import feed

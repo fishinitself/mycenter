@@ -52,10 +52,97 @@ class Classify(unittest.TestCase):
         ask = {"mark": "👉", "words": "Run the login and say done", "since": "2026-12-23T12:29:06Z"}
         self.assertEqual(self.lane("idle", last_text="Run gh auth login.\n\n👉 Run the login and say done", turn_mark=ask),
                          ("me", {"code": "question", "arg": "Run the login and say done"}))
-        for m in ("✅", "💡", "⏳"):
+        for m in ("✅", "💡"):
             self.assertEqual(self.lane("idle", last_text=m + " Want CI too?", turn_mark={"mark": m, "words": "Want CI too?"}), ("done", {"code": "ready"}))
+        # M-0c (#601): 👥 waits on others, in the mark's words
+        self.assertEqual(self.lane("idle", last_text="👥 Waiting for Ann's review.", turn_mark={"mark": "👥", "words": "Waiting for Ann's review."}),
+                         ("others", {"code": "waits_for", "arg": "Waiting for Ann's review."}))
+        # M-0b (#581): ⏳ is idle too, and says what it waits for in its own words
+        self.assertEqual(self.lane("idle", last_text="⏳ Waiting for CI.", turn_mark={"mark": "⏳", "words": "Waiting for CI."}),
+                         ("wait", {"code": "waits_on", "arg": "Waiting for CI."}))
         self.assertEqual(self.lane("idle", last_text="Shall I push it?", turn_mark=None), ("me", {"code": "question"}))  # no mark: TURN-6
         self.assertEqual(self.lane("waiting", "permission prompt", turn_mark={"mark": "✅", "words": "Done"})[1]["code"], "permission")  # runtime first
+
+
+class WaitsOn(unittest.TestCase):
+    """M-0b (#581): an idle session whose own work goes on (a background task it started, a wake-up it scheduled)
+    says so, and what it waits for, in the words it gave; read from its transcript."""
+
+    def feed(self, *recs):
+        e = core.Entry(id="s1", path="/x.jsonl")
+        for r in recs:
+            e.feed(r, core.key_re())
+        return e
+
+    @staticmethod
+    def iso(sec):
+        return time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(sec))
+
+    def bg(self, call, desc, tid, at, cmd="gh pr checks 7 --watch"):
+        return [{"type": "assistant", "timestamp": self.iso(at), "message": {"content": [
+                    {"type": "tool_use", "id": call, "name": "Bash", "input": {"command": cmd, "description": desc, "run_in_background": True}}]}},
+                {"type": "user", "timestamp": self.iso(at + 1), "toolUseResult": {"stdout": "", "backgroundTaskId": tid},
+                 "message": {"content": [{"type": "tool_result", "tool_use_id": call, "content": "Command running in background with ID: " + tid}]}}]
+
+    @staticmethod
+    def note(tid, status="completed"):
+        return f"<task-notification>\n<task-id>{tid}</task-id>\n<status>{status}</status>\n</task-notification>"
+
+    def test_a_background_task_until_it_ends(self):
+        now = time.time()
+        e = self.feed(*self.bg("c1", "Watch CI and merge PR 7", "b1", now - 120), *self.bg("c2", "Run the smoke", "b2", now - 60, "node t.mjs"))
+        self.assertEqual([w["id"] for w in e.bg_waits], ["b2", "b1"])  # newest first
+        s = {"status": "shell", "entry": e.to_dict(), "bg": [{"age": 60, "cmd": "node t.mjs"}]}
+        self.assertEqual(core.classify(s), ("wait", {"code": "waits_on", "arg": "Run the smoke"}))
+        e.feed({"type": "queue-operation", "operation": "enqueue", "content": self.note("b2")}, core.key_re())  # it ended
+        self.assertEqual(core.classify({**s, "entry": e.to_dict()}), ("wait", {"code": "waits_on", "arg": "Watch CI and merge PR 7"}))
+        e.feed({"type": "attachment", "attachment": {"type": "queued_command", "prompt": self.note("b1", "failed")}}, core.key_re())
+        self.assertEqual(e.bg_waits, [])
+        # a progress note does not end it; a tool's output that quotes a notification is not one
+        e = self.feed(*self.bg("c3", "Watch CI", "b3", now - 30))
+        e.feed({"type": "queue-operation", "operation": "enqueue", "content": self.note("b3", "running")}, core.key_re())
+        e.feed({"type": "user", "message": {"content": [{"type": "tool_result", "tool_use_id": "zz", "content": self.note("b3")}]}}, core.key_re())
+        self.assertEqual([w["id"] for w in e.bg_waits], ["b3"])
+        e.feed({"type": "user", "message": {"content": self.note("b3")}}, core.key_re())  # it came as the next prompt
+        self.assertEqual(e.bg_waits, [])
+
+    def test_only_while_its_shells_run_and_not_a_forgotten_one(self):
+        now = time.time()
+        e = self.feed(*self.bg("c1", "Watch CI", "b1", now - 60))
+        self.assertEqual(core.classify({"status": "idle", "entry": e.to_dict()}), ("done", {"code": "ready"}))  # Claude Code: none runs
+        old = self.feed(*self.bg("c1", "Watch CI", "b1", now - 4 * 3600))
+        self.assertEqual(core.classify({"status": "shell", "entry": old.to_dict(), "bg": [{"age": 4 * 3600, "cmd": "x"}]}), ("done", {"code": "ready"}))
+        # its shells run, the transcript names none of them (an index made before): the command says what
+        self.assertEqual(core.classify({"status": "shell", "entry": {}, "bg": [{"age": 9000, "cmd": "old"}, {"age": 30, "cmd": "gh run watch 5"}]}),
+                         ("wait", {"code": "waits_on", "arg": "gh run watch 5"}))
+
+    def test_a_wake_up_until_it_comes(self):
+        now = time.time()
+        res = {"type": "user", "message": {"content": [{"type": "tool_result", "tool_use_id": "w1", "content": "Next wakeup scheduled"}]}}
+        wake = lambda inp, at: {"type": "assistant", "timestamp": self.iso(at), "message": {"content": [
+            {"type": "tool_use", "id": "w1", "name": "ScheduleWakeup", "input": inp}]}}
+        e = self.feed(wake({"delaySeconds": 1200, "reason": "watching CI run", "prompt": "go on"}, now - 60), res)
+        self.assertEqual(core.classify({"status": "idle", "entry": e.to_dict()}), ("wait", {"code": "waits_on", "arg": "watching CI run"}))
+        e = self.feed(wake({"delaySeconds": 120, "reason": "r"}, now - 600), res)  # its time came
+        self.assertEqual(core.classify({"status": "idle", "entry": e.to_dict()}), ("done", {"code": "ready"}))
+        e = self.feed(wake({"delaySeconds": 1200, "reason": "r"}, now - 60), wake({"stop": True}, now - 30))
+        self.assertIsNone(e.wake)
+        e = self.feed(wake({"delaySeconds": 1200, "reason": "r"}, now - 60), {"type": "user", "timestamp": self.iso(now - 10), "message": {"content": "go on"}})
+        self.assertIsNone(e.wake)  # at work again
+
+    def test_the_mark_comes_before_a_background_task(self):  # #656 (M-0b, M-0c): the task is how it waits, the mark what for
+        now = time.time()
+        e = self.feed(*self.bg("c1", "Watch CI", "b1", now - 60)).to_dict()
+        s = {"status": "shell", "bg": [{"age": 60, "cmd": "x"}]}
+        self.assertEqual(core.classify({**s, "entry": {**e, "turn_mark": {"mark": "👉", "words": "Merge it?"}}})[0], "me")
+        self.assertEqual(core.classify({**s, "entry": {**e, "turn_mark": {"mark": "💡", "words": "Shall I?"}}}), ("done", {"code": "ready"}))
+        self.assertEqual(core.classify({**s, "entry": {**e, "turn_mark": {"mark": "✅", "words": "Done"}}}), ("done", {"code": "ready"}))  # a server left running
+        self.assertEqual(core.classify({**s, "entry": {**e, "turn_mark": {"mark": "⏳", "words": "Waiting for CI."}}}),
+                         ("wait", {"code": "waits_on", "arg": "Waiting for CI."}))  # the mark's words
+        self.assertEqual(core.classify({**s, "entry": {**e, "turn_mark": {"mark": "👥", "words": "Waiting for Ann's review."}}}),
+                         ("others", {"code": "waits_for", "arg": "Waiting for Ann's review."}))  # a review polled in the background
+        self.assertEqual(core.classify({**s, "entry": e}), ("wait", {"code": "waits_on", "arg": "Watch CI"}))  # no mark: the task
+        self.assertEqual(core.classify({**s, "status": "busy", "entry": e})[0], "busy")
 
 
 class Queue(unittest.TestCase):
@@ -522,6 +609,27 @@ class RemovingPlaces(_PlacesBase):
         self.assertIn("removed", self.p.remove(place, [], confirm=True))
         self.assertFalse(os.path.exists(place))
 
+    def test_a_closed_sessions_card_knows_its_place(self):
+        """#493: the Archive's card of a session that worked in a place (or a folder in it) offers to remove it."""
+        place = self.p.make(key="ABC-5")
+        os.makedirs(os.path.join(place, "svc"))
+        mine = os.path.join(self.root, "mine")
+        os.makedirs(mine)
+        self.assertEqual(self.p.of_cwd(place), place)
+        self.assertEqual(self.p.of_cwd(os.path.join(place, "svc")), place)
+        self.assertIsNone(self.p.of_cwd(mine))
+        self.assertIsNone(self.p.of_cwd(place + "-other"))  # not a prefix of the name
+        self.assertIsNone(self.p.of_cwd(None))
+        from mycenter.board import base, views
+        from mycenter.sessions import core
+        e = core.Entry(id="c1", path="/x.jsonl")
+        e.cwd, e.n_prompts, e.last_ts = os.path.join(place, "svc"), 1, "2026-12-27T10:00:00Z"
+        f = core.Entry(id="c2", path="/y.jsonl")
+        f.cwd, f.n_prompts, f.last_ts = mine, 1, "2026-12-27T09:00:00Z"
+        with mock.patch.dict(base.INDEX.entries, {"c1": e, "c2": f}, clear=True):
+            rows = {r["id"]: r for r in views.archive("", set())}
+        self.assertEqual((rows["c1"]["place"], rows["c2"]["place"]), (place, None))
+
     def test_never_under_a_live_session_or_not_the_boards(self):
         from mycenter.settings.i18n import UserError
         place = self.p.make(key="ABC-3")
@@ -864,16 +972,6 @@ class BoardActivity(unittest.TestCase):
         focus.headlines([row], {"no-key": {"task": "Import check"}})
         self.assertEqual(row["focus"], "Import check")
 
-    def test_only_recognized_actions(self):
-        from mycenter.sessions.focus import activity
-        self.assertEqual(activity("Read"), "read")
-        self.assertEqual(activity("Write"), "edit")
-        self.assertEqual(activity("Bash", "./gradlew build"), "build")
-        self.assertEqual(activity("Bash", "gh pr create -d text"), "pr")
-        self.assertEqual(activity("Bash", "git push origin"), "push")
-        self.assertIsNone(activity("Bash", "echo pytest"))
-        self.assertIsNone(activity("Bash", "pytest-other"))
-
     def test_codex_parallel_calls_and_abort(self):
         from mycenter.sessions.codexlog import Log
         log, e = Log(), core.Entry(id="thread")
@@ -884,16 +982,13 @@ class BoardActivity(unittest.TestCase):
                                      "payload": {"type": kind, **fields}}).encode(), None)
 
         feed("function_call", call_id="a", name="exec_command", arguments=json.dumps({"cmd": "pytest private_path"}))
-        self.assertEqual(log.activity(e.id), "test")
-        self.assertNotIn("private_path", str(log.meta(e.id)))
+        self.assertEqual(e.pending_tool, "exec_command")
+        self.assertNotIn("private_path", str(log.meta(e.id)))  # the tool's name only, never its arguments
         feed("custom_tool_call", call_id="b", name="apply_patch")
-        self.assertEqual(log.activity(e.id), "edit")
+        self.assertEqual(e.pending_tool, "apply_patch")
         feed("custom_tool_call_output", call_id="b")
-        self.assertEqual(log.activity(e.id), "test")
-        feed("function_call", call_id="c", name="exec_command", arguments="{")
-        self.assertIsNone(log.activity(e.id))
+        self.assertEqual(e.pending_tool, "exec_command")
         feed("turn_aborted")
-        self.assertIsNone(log.activity(e.id))
         self.assertIsNone(e.pending_tool)
 
 
@@ -932,3 +1027,25 @@ class ReadersAtOnce(unittest.TestCase):
         e = index.update_file(path)
         self.assertEqual(e.offset, os.path.getsize(path))
         self.assertEqual(e.last_text, "Post these 27 entries?")
+
+
+class Outcomes(unittest.TestCase):
+    """S-10a (#609): what became of a queued text is recorded: typed, cleared by the user, stranded."""
+
+    def test_each_way_a_queue_empties(self):
+        from unittest import mock
+        from mycenter.board import sessionops
+        st = {"pending": {"a": ["Fix the build", "/color red"], "b": ["Review PR 5"], "c": ["Ship it"]}}
+        with mock.patch.multiple(actions, load_state=lambda: st, update_state=lambda fn: fn(st)), \
+                mock.patch.object(actions, "type_line", return_value="ok"), mock.patch.object(actions.time, "sleep"):
+            actions.run_pending({"a": {"tty": "/dev/ttys1", "status": "idle"}})
+            sessionops.pending_clear({"sid": "b"})
+            actions._gone["c"] = time.time() - 60
+            actions.strand_gone({})
+        how = {sid: [o["how"] for o in st["outcomes"].get(sid, [])] for sid in "abc"}
+        self.assertEqual(how, {"a": ["typed"], "b": ["cleared"], "c": ["stranded"]})
+        self.assertEqual(st["outcomes"]["a"][0]["n"], 1, "a slash command is not a task")
+        st2 = {"pending": {"d": ["/color red"]}}
+        with mock.patch.multiple(actions, load_state=lambda: st2, update_state=lambda fn: fn(st2)):
+            sessionops.pending_clear({"sid": "d"})
+        self.assertNotIn("outcomes", st2, "clearing only commands says nothing about a task")

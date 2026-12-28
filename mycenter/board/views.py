@@ -1,7 +1,7 @@
 """What the page shows: the state, pull requests, mail, lists, tasks, the archive, the calendar."""
 from .. import agents
 import re, time
-from ..sessions import actions, core, fit, focus, links, starting
+from ..sessions import actions, core, fit, focus, links, places, starting
 from ..rules import attention, find, turn
 from ..sources import mail, meetings, prs, tasks, titles
 from ..settings import confgate
@@ -194,6 +194,12 @@ def _titled(tree, by_url, branch_prs=None):
                       titles.get_prs([u for u in fit.pr_refs(tree) if u not in known]), titles.missing(refs))
 
 
+def turn_of(lane, label, sz):
+    """M-9, M-0a (#616): a session whose turn is mine but that I snoozed is in the snoozed status, its own branch and
+    count; its label keeps why it would be mine."""
+    return ("snoozed", {**label, "snoozed": True}) if lane == "me" and sz else (lane, label)
+
+
 def snoozed(sz, e, now):
     """M-9: a snoozed session's turn is not mine until the time, or until Claude says something new after the snooze."""
     return bool(sz) and now < sz["until"] and (e.get("last_text_ts") or "") <= sz["set_iso"]
@@ -220,8 +226,7 @@ def state():
         e = s["entry"]
         sid = e.get("id")
         sz = live_snooze(snooze.get(sid), e, now)
-        if lane == "me" and sz:
-            lane, label = "done", {**label, "snoozed": True}
+        lane, label = turn_of(lane, label, sz)
         cwd = e.get("cwd") or s["registry_cwd"]
         lk, mine = links.get(cwd, e.get("branch")), links_by_sid.get(sid, [])
         own = fit.own_sessions(sid, list(dict.fromkeys(mine + (e.get("keys") or []))), st, all_live, base.INDEX)
@@ -229,6 +234,7 @@ def state():
                      "power": power.how(s),  # S-19: what Close all does with it, as the power switch decides
                      "lane": lane, "label": label, "short": base._short(cwd), "links": lk, "quiet": fit.quiet(e.get("last_ts")),
                      "linked": mine, "snooze": sz, "pending": pend.get(sid, []), "stranded": st.get("stranded", {}).get(sid, []),
+                     "outcomes": st.get("outcomes", {}).get(sid, []),  # #609: what became of its queued texts
                      "config": configure.is_config_session(e, st),
                      "tree": _titled(fit.tree(fit.roles(sid, list(dict.fromkeys((e.get("wrote") or []) + (e.get("keys") or []))), mine, hidden.get(sid, []), own,
                                                         fit.made_prs((lk or {}).get("prs"), e.get("pr_links"), set(e.get("prs") or []) | set(by_url)),
@@ -237,10 +243,6 @@ def state():
                                               e.get("branch"), lk, e.get("tc") or []), by_url, (lk or {}).get("prs"))})
     recaps.note(ended, base.INDEX)
     focus.headlines(live, recaps.current_recaps(live))
-    for row in live:
-        if row["lane"] == "busy" and "activity" not in row:
-            entry = row["entry"]
-            row["activity"] = focus.activity(entry.get("pending_tool"), entry.get("pending_input"))
     ch = confgate.latest()  # a change Claude made to the config lately: the page offers to undo it
     ch = confgate.scrub(ch) if ch and ch["who"] == "claude" and now - ch["ts"] < 86400 else None
     from mycenter.board import update
@@ -271,6 +273,7 @@ def archive(q, live_ids, limit=100, live=None, offset=0, counted=None):
     if counted is not None:
         counted["total"] = len(found)
     rows = []
+    reg = places.registry(st)
     for _, _, e in found[offset:offset + limit]:  # PANE-10: only the page asked for is built (none: just the count)
         d = e.to_dict()
         d.pop("search", None)
@@ -279,6 +282,7 @@ def archive(q, live_ids, limit=100, live=None, offset=0, counted=None):
         d["notes"] = notes.get(e.id, [])
         d["stranded"] = st.get("stranded", {}).get(e.id, [])  # S-15
         d["handover"] = (e.agent or "claude") == "claude" and fit.handover(e)  # W-10 (#496); CX-13: Claude's only
+        d["place"] = places.of_cwd(e.cwd, reg)  # S-12 (#493): the place it worked in, to remove from its card
         if titles.get(e.id):
             d["title"] = titles[e.id]
         rows.append(d)
@@ -318,3 +322,40 @@ def issue_view(key):
     issue["related"] = [{"key": p["key"], "title": f"{p['repo']}#{p['id']} {p['title']}", "url": p["url"]}
                         for p in snap["mine"] + snap["reviews"] if issue["key"] in (p.get("keys") or [])]
     return issue
+
+
+# ---- #613: the page's poll carries what it draws; a session's whole text and a recap's history are asked for ----
+POLL_DROP = ("turns", "search")  # a live entry's transcript turns and its search text: not drawn, never polled
+
+
+def poll(st):
+    """The state as the page polls it (SPD-6a, #613): each live entry without its turns and search text, each recap
+    with the number of its earlier steps, not the steps (asked for when a row is opened)."""
+    live = [{**s, "entry": {k: v for k, v in s["entry"].items() if k not in POLL_DROP}} for s in st.get("live", [])]
+    recaps = [{**{k: v for k, v in r.items() if k != "earlier"}, "n_earlier": len(r.get("earlier") or [])} for r in st.get("recaps") or []]
+    return {**st, "live": live, "recaps": recaps}
+
+
+_TEXT = ("title", "ai_title", "first_prompt", "last_prompt", "last_text", "away", "search", "branch", "cwd")
+
+
+def match(q, st=None):
+    """#613: the live sessions and recaps whose own text has every word of q (the text the poll leaves out):
+    {live: [sid], recaps: [sid]}."""
+    words = [w for w in (q or "").lower().split() if w]
+    if not words:
+        return {"live": [], "recaps": []}
+    st = st or state()
+    hit = lambda text: all(w in text for w in words)
+    live = [s["entry"]["id"] for s in st.get("live", [])
+            if hit(" ".join(str(s["entry"].get(k) or "") for k in _TEXT).lower() + " " + " ".join(s["entry"].get("keys") or []).lower()
+                   + " " + str(s.get("name") or "").lower())]
+    recaps = [r["sid"] for r in st.get("recaps") or []
+              if hit(" ".join([str(r.get(k) or "") for k in ("name", "task", "done", "next")] + [y.get("done") or "" for y in r.get("earlier") or []]).lower())]
+    return {"live": live, "recaps": recaps}
+
+
+def recap_steps(sid, st=None):
+    """#613: one recap's earlier steps, asked for when its row is opened."""
+    st = st or state()
+    return {"earlier": next((r.get("earlier") or [] for r in st.get("recaps") or [] if r.get("sid") == sid), [])}

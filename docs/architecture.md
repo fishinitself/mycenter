@@ -2,7 +2,7 @@
 
 One process, `server.py`, serves one page, `static/` (`index.html` with its styles and scripts), on `127.0.0.1`. Background threads poll the sources. The page polls the server and draws the board.
 
-Nothing leaves the machine except the board's own calls to the user's sources: Jira, Bitbucket, GitHub through `gh`, Exchange, Gmail, iCal, Slack, Linear, TeamCity (through its CLI), GitLab and Jenkins. Claude is called only when the user asks for it ("Claude writes the queries", a handoff).
+Nothing leaves the machine except the board's own calls to the user's sources: Jira, Bitbucket, GitHub through `gh`, Exchange, Gmail, iCal, Slack, Linear, Teams, TeamCity (through its CLI), GitLab, Gitea and Jenkins. The board's model calls go through the user's own agent (Claude, or Codex for Codex's sessions): recaps and the Radar's check by themselves (both can be turned off), a close note, a handoff and a list's queries on the user's click.
 
 ```
  Claude Code files            sources (Jira, Bitbucket, GitHub, Exchange, Gmail, iCal, Slack, Linear, TeamCity, GitLab, Gitea, Jenkins)
@@ -64,6 +64,8 @@ The packages are layers: `settings` at the bottom; `services`, `rules` and `sess
 | `settings/confgate.py` | Claude's way to the config:<br>• the config with secrets hidden<br>• merge patches that keep them<br>• checks (`validate`)<br>• a history with undo<br>• version conflicts<br>• scrubbing secrets from replies<br><br>The settings window writes through it too. |
 | `sessions/core.py` | Claude Code sessions: the live registry, and an incremental index of the transcripts (titles, last words, issue keys, PRs, search text). |
 | `sessions/actions.py`, `sessions/terminals.py` | Side effects: drivers for iTerm2, macOS Terminal and tmux (go to a tab, type, close), the Claude app (`claude://` links), launching `claude`, the state file (notes, snoozes, links). |
+| `sessions/activity.py` | `board/watch.sync_activity` drains timestamped link changes from board state, then scans enabled transcripts every minute. Activity and dialogue search share `history.LogStore` checkpoints in separate SQLite files. `Store.events` and `Store.intervals` take optional `start`, `end` (epoch seconds), `sid` and `task`. Only complete `work` intervals contribute agent time. |
+| `rules/summary.py`, `board/summary.py`, `static/js/summary.js` | The Summary (SUM-1..SUM-5): `rules/summary` turns the Activity Log's intervals and my prompts into a day's numbers and per-task rows; `board/summary` adds names, task keys (as the page's sesKey) and recaps for `GET /api/summary?b=<local midnights>`; the page draws it over the board. |
 | `sessions/workspace.py` | Where a session for an issue runs: finds the repository and a worktree; makes a removed worktree again when its session is reopened. |
 | `sources/prs.py` | Bitbucket and GitHub PRs: mine and my review requests. What blocks the merge comes from the platform: Bitbucket merge vetoes; GitHub review decision, required checks, merge state. it gathers the facts, `turn.my_pr` and `turn.review` pick the column; `explain` says why. |
 | `sources/questions.py` | The rule for Jira comments (`_evaluate`): whether the last comment asks me something. The "Jira" list (`lists.jira_preset`) uses it for its verdict. `ask_patterns()` is what counts as a question here and in Slack, Linear and the GitHub list (from the Jira list's `jira_rules`). |
@@ -93,11 +95,14 @@ The packages are layers: `settings` at the bottom; `services`, `rules` and `sess
 |---|---|
 | `i18n.js` | the texts (`I18N`, `t()`) |
 | `util.js` | icons, the build-chain graph, safe markdown, `api()`, small helpers |
-| `sessions.js` | session cards and properties |
+| `sessions.js` | session cards and properties, the one session menu |
+| `map.js` | the map: the sessions as a tree, the focus and its groups |
 | `inbox.js` | PRs, Jira comments, the calendar, mail, the "Radar" column |
 | `board.js` | rendering, `refresh()`, the aurora sky, search, sections |
 | `settings.js` | the Settings window (`SCHEMA`, `fieldEl`) |
 | `dialogs.js` | dialogs, the task picker, full screen, power, themes, and the start of everything |
+| `search.js` | the search window over live and archived sessions |
+| `summary.js` | the Summary page (Day and Week) |
 
 A script may use a function of a later one only inside functions, never at load time. `tests/browser_smoke.mjs` catches a slip.
 - **Data:** state comes from polling `/api/state` and the per-source snapshots; local re-renders use `refresh.local`.
@@ -113,8 +118,11 @@ A script may use a function of a later one only inside functions, never at load 
 | `.claude-plugin/plugin.json` | The name and version; every change bumps it, and a newer plugin replaces an older running server. |
 | `.codex-plugin/plugin.json`, `.codex-plugin/mcp.json` | The same plugin for Codex (CX-11): one version; the tool server by a path from the plugin's folder, since Codex does not fill `${CLAUDE_PLUGIN_ROOT}` into its arguments. Skills and `hooks/hooks.json` are shared. |
 | `hooks/start.py` (SessionStart) | Starts the board if it is not running; replaces one from an older plugin version, with the same data directory. |
-| `hooks/stop.py` (Stop) | Hands text queued for a Claude app session to it. |
+| `hooks/marks.py` (SessionStart) | Gives the session the marks instruction with its version (TURN-12). |
+| `hooks/prompt.py` (UserPromptSubmit) | A session told an older marks instruction gets the current one with its next prompt (TURN-12a). |
+| `hooks/stop.py` (Stop) | Hands text queued for a Claude app session to it; asks once for a missing mark (TURN-15). |
 | `hooks/guard.py` (PreToolUse) | Keeps every tool off `config.json`, its `.bak` and its history. |
+| `hooks/allow.py` (PreToolUse) | Lets the board's own reading tools run without a permission prompt; writes and Teams sends still ask (MCP-1). |
 | `commands/open.md` | `/mycenter:open`, the board's address. |
 | `skills/configure`, `skills/onboard` | `/mycenter:configure` and `/mycenter:onboard`: Claude sets the board up through `bin/mcconfig.py`. |
 | `bin/record.py` | Records real answers of a system run in containers (TeamCity for now) into `tests/recorded/<system>/`; `github` records GitHub Actions in the sandbox repository, by hand; `gitea` runs Gitea with an act_runner and records its pull requests, reviews, comments on lines, commit statuses and Actions runs (#223); `github-objects` records the board's own gh calls for pull requests, issues and projects there (#188); `bitbucket` runs Bitbucket Data Center 8.19 with Atlassian's published 3-hour license and records the board's own requests; `jira` runs Jira Software Data Center 9.12 the same way, its setup wizard passed by the script; `jira-cloud` records the board's Cloud path on the user's own free Jira Cloud site (its address, mail and token as a reference in the environment), the site and its person made up; `linear-schema` cuts Linear's published GraphQL schema to the types the board's queries reach; Slack's answers and EWS's structure come from their reference pages (`tests/recorded/slack`, `tests/recorded/exchange`), and the demo's calendar is checked against RFC 5545; `gitlab` runs GitLab CE and a runner in containers; `jenkins` builds and runs Jenkins LTS with the Pipeline plugins; `--only approve` records just the builds that wait for approval (no agents); `--check` compares their shape with the recordings, weekly in the workflow *Recorded answers* (DEMO-12). `tests/test_recorded.py` runs the parsers and the demo's stand-ins against them. |

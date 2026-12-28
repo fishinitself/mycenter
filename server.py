@@ -7,7 +7,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from mycenter.sources import builds, linear, lists, slack, teams  # noqa: F401
 from mycenter import agents
 from mycenter.sessions import actions, handoff, ops
-from mycenter.board import asks, base, boot, history, login, update, checks, configure, mcptools, power, repos, sessionops, views, watch
+from mycenter.board import asks, base, boot, history, login, update, checks, configure, mcptools, power, repos, sessionops, summary, views, watch
 from mycenter.sources import choices, feed, prs, querywriter, tasks
 from mycenter.settings import confgate, config, i18n
 from mycenter.services import issuekeys, usage
@@ -55,7 +55,8 @@ VERSION = _version()
 
 
 # ---- power off / on: close every session and open them all again later ------------------------------------
-# state["power_off"] = {"ts", "sessions": [sid, ...] in tab order, "closing": [sid, ...] still to close}
+# state["power_off"] = {"ts", "sessions": [sid, ...] in tab order, "closing": [sid, ...] still to close,
+#                       "procs": "wait"|"stop", "cut": {sid: what it was waiting on when closed}} (S-19a)
 
 
 class H(BaseHTTPRequestHandler):
@@ -114,12 +115,17 @@ class H(BaseHTTPRequestHandler):
             if u.path == "/api/state":
                 watch._last_view["t"] = time.time()
                 checks.page_lang(self.headers.get("X-Lang"))  # the model's words in the page's language (RAD-5)
-                return self._send(200, views.state())
+                return self._send(200, views.poll(views.state()))  # #613: what the page draws
             if u.path == "/api/front":  # long poll: answers as soon as the front tab differs from the page's
                 watch._last_view["t"] = time.time()
                 return self._send(200, actions.wait_front(q.get("tty"), q.get("front") == "1"))
             if u.path == "/api/archive":
                 return self._send(200, views.archive_view(q.get("q"), int(q.get("offset") or 0), min(500, int(q.get("limit") or 100))))
+            if u.path == "/api/summary":  # SUM-1..SUM-5 (#561): a day or a week of work with the agents
+                b = summary.bounds_of(q.get("b"))
+                if not b:
+                    return self._send(400, {"error": "b: 2..8 local midnights"})
+                return self._send(200, summary.view(b, summary.cut_of(q.get("c"), b), q.get("t") != "0"))
             if u.path == "/api/tasks":
                 return self._send(200, views.tasks_view(force=q.get("force") == "1"))
             if u.path == "/api/mail":
@@ -180,6 +186,10 @@ class H(BaseHTTPRequestHandler):
                 return self._send(200, {"texts": asks.take_for_app(b.get("sid") or "")})
             if p == "/api/history":
                 return self._send(200, history.request(b))
+            if p == "/api/match":  # #613: the sessions and recaps whose whole text has the words
+                return self._send(200, views.match(b.get("q")))
+            if p == "/api/recap_steps":  # #613: a recap's earlier steps, when its row is opened
+                return self._send(200, views.recap_steps(b.get("sid")))
             if p == "/api/focus":
                 return self._send(200, {"result": actions.focus(b["tty"])})
             if p == "/api/note":
@@ -207,7 +217,7 @@ class H(BaseHTTPRequestHandler):
             if p == "/api/resume":
                 return self._send(200, sessionops.resume(b))
             if p == "/api/power_off":
-                return self._send(200, {"n": power.power_off()})
+                return self._send(200, {"n": power.power_off(b)})
             if p == "/api/power_on":
                 return self._send(200, {"n": power.power_on()})
             if p == "/api/power_on_seen":

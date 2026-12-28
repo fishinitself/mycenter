@@ -20,11 +20,7 @@ def _short(path):
 
 def linked_keys(st):
     """sid -> issue keys explicitly linked to it (picker, properties)."""
-    out = {}
-    for key, sids in st.get("tasks", {}).items():
-        for sid in sids:
-            out.setdefault(sid, []).append(key)
-    return out
+    return actions.task_links(st)
 
 
 def used_colors():

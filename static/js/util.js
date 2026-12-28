@@ -26,6 +26,10 @@ ICONS.info = `<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentCol
 ICONS.chevR = `<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg>`;
 ICONS.chevD = `<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 9l7 7 7-7"/></svg>`;
 ICONS.clock = `<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2M10 2h4"/></svg>`;
+// M-0c (#601): waiting on others: two people
+ICONS.people = `<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="8" r="3.2"/><path d="M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6"/><circle cx="17" cy="9" r="2.6"/><path d="M16.5 14.2c2.6.3 4.5 2.6 4.5 5.3"/></svg>`;
+// M-0, #602: offers (💡): a bulb
+ICONS.bulb = `<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18h6M10 21h4"/><path d="M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2.1h5c0-.9.4-1.6 1-2.1A6 6 0 0 0 12 3z"/></svg>`;
 ICONS.eye = `<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>`;
 ICONS.reply = `<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="9 14 4 9 9 4"/><path d="M20 20v-7a4 4 0 0 0-4-4H4"/></svg>`;
 ICONS.wrench = `<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg>`;
@@ -63,6 +67,9 @@ ICONS.handover = `<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="curren
 ICONS.swap = `<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8h15M15 4l4 4-4 4M20 16H5M9 12l-4 4 4 4"/></svg>`;
 ICONS.triU = `<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 6l7 11H5z" fill="currentColor" stroke="none"/></svg>`;
 ICONS.triD = `<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 18 5 7h14z" fill="currentColor" stroke="none"/></svg>`;
+// SUM-5 (#561): the Summary's day/week arrows
+ICONS.left = `<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg>`;
+ICONS.right = `<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg>`;
 const icon = n => { const t = document.createElement("template"); t.innerHTML = ICONS[n]; return t.content.firstChild; };
 // #529: an icon inside a line of text, as big as the text
 const gi = n => { const e = icon(n); e.classList.add("gi"); return e; };
@@ -85,12 +92,58 @@ function el(tag, props = {}, ...kids) {
   for (const k of kids.flat()) if (k) e.append(k);
   return e;
 }
+// M-0, S-22 (#539): one session, one model of who it is; every view (the Board, the map, Your turn, the Radar's menus,
+// Recaps, search, dialogs) shows it from here and computes nothing of its own.
+// #653: the one ⋯ that opens a session's or a row's menu, the same in the card, the map's leaf and the Radar's row
+function dotsBtn(cls, open) {
+  return el("button", {class: "icon dots " + cls, title: t("cardMenuTip"), "aria-label": t("cardMenuTip"), onclick: ev => { ev.stopPropagation(); ev.preventDefault(); open(ev.currentTarget); }}, gi("dots"));
+}
+// S-22 (#628): its name: the agent's name (one that is a file or a picture, cleaned by the server:
+// board_name), else its goal, else its first words, else its id. First words are not a name: an agent's name that
+// is only the start of the first request gives way to the goal. x: a live session, a closed one ({sid, name}), an entry
+function sesName(x) {
+  if (!x) return "";
+  const e = x.entry || x, id = e.id || x.sid || "";
+  const first = String(e.first_prompt || "").replace(/\s+/g, " ").trim(), low = first.toLowerCase();
+  const own = String(x.board_name ?? (x.name || e.title || e.ai_title || x.title || "")).replace(/^MY CENTER:\s*/, "").trim();
+  const firstWords = n => !!first && low.startsWith(n.replace(/\s+/g, " ").replace(/…$/, "").trim().toLowerCase());
+  const goal = String(x.focus || x.task || "").trim();  // a recap's task is its goal
+  return (own && !firstWords(own) ? own : goal || own) || first.slice(0, 60) || id.slice(0, 8);
+}
+// S-22 (#628): a session's headline everywhere: Name [key, unless the name holds it] [goal, unless the name holds it];
+// where room is short the goal goes first, then the key, never the name. The one place a headline is made.
+function sesParts(x) {
+  if (!x) return {name: "", key: "", goal: ""};
+  const name = sesName(x), low = name.toLowerCase();
+  const lead = String(x.task || x.name || x.entry?.title || "").match(/^\s*([A-Z][A-Z0-9]*-\d+)\b/);
+  const key0 = (x.entry && (x.tree || x.linked) ? sesKey(x) : "") || (lead ? lead[1] : "");
+  const has = k => new RegExp("(^|[^A-Za-z0-9-])" + k.replace(/[-]/g, "\\-") + "($|[^0-9])", "i").test(name);
+  const key = key0 && !has(key0) ? key0 : "";
+  let goal = String(x.focus || x.task || "").replace(/\s+/g, " ").trim();
+  if (key0) goal = goal.replace(new RegExp("^" + key0 + "[\\s:—–-]*", "i"), "");
+  if (goal && low.includes(goal.toLowerCase())) goal = "";
+  return {name, key, goal};
+}
+function sesTitle(x, short) { const p = sesParts(x); return [p.name, p.key, short ? "" : p.goal].filter(Boolean).join(" · "); }
+// its task: the key it took (take_key), else the key its name begins with among its own tasks, else its own task
+// with a branch, else its first own task. Mentions never choose (CARD-41)
+function sesKey(s) {
+  const roots = [...(s.tree?.roots || []), ...(s.tree?.groups?.done || [])], tasks = roots.filter(n => n.kind === "task");
+  const lead = ((s.name || s.entry?.title || "").match(/^\s*([A-Z][A-Z0-9]*-\d+)\b/) || [])[1];
+  return s.linked?.[0] || (lead && tasks.find(n => n.ref === lead) ? lead : "") || (tasks.find(n => n.children?.some(c => c.kind === "branch")) || tasks[0])?.ref || "";
+}
 function toast(msg) {  // a message at the bottom: it rises in, stays 4 s and fades out (each theme draws its own)
   const t = $("toast"); t.textContent = msg; t.classList.remove("show"); void t.offsetWidth; t.classList.add("show");
   clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.remove("show"), 4000);
 }
+let API_WAIT = 30000;   // SPD-6a (#612): a call the server does not answer in 30 s fails, so a hung server shows
 async function api(path, body) {
-  const r = await fetch(path, body ? {method: "POST", headers: {"Content-Type": "application/json", "X-Token": TOKEN, "X-Lang": LANG}, body: JSON.stringify(body)} : {headers: {"X-Lang": LANG}});
+  const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), API_WAIT);
+  let r;
+  try {
+    r = await fetch(path, body ? {method: "POST", headers: {"Content-Type": "application/json", "X-Token": TOKEN, "X-Lang": LANG}, body: JSON.stringify(body), signal: ctl.signal}
+      : {headers: {"X-Lang": LANG}, signal: ctl.signal});
+  } catch (x) { throw x.name === "AbortError" ? new Error(t("apiTimeout")) : x; } finally { clearTimeout(timer); }
   const d = await r.json().catch(() => ({}));
   if (r.status === 503 && d.indexing) {  // the board is reading the sessions' history: say so, wait, ask again
     const box = document.getElementById("lSess"), pr = d.progress, n = pr && pr[1] ? pr[0] + " / " + pr[1] : "";
@@ -105,10 +158,26 @@ async function api(path, body) {
 function ago(sec) {
   if (sec < 60) return t("justNow");
   const m = Math.floor(sec / 60); if (m < 60) return m + " " + t("min");
-  const h = Math.floor(m / 60); if (h < 48) return h + " " + t("h") + " " + (m % 60) + " " + t("min");
+  // PANE-17 (#543): minutes only while they matter: "1 h 50 min", "2 h", "26 h"; days from two
+  const h = Math.floor(m / 60); if (h < 48) return h + " " + t("h") + (h < 10 && m % 60 ? " " + (m % 60) + " " + t("min") : "");
   return Math.floor(h / 24) + " " + t("d");
 }
 function tsSec(iso) { return iso ? Date.parse(iso) / 1000 : 0; }
+// M-0f (#627 D): since when a session is in its state, one answer for the Board, its card, the map and Your turn: a
+// working one since its turn began; one that waits for me for an object (a PR, a question, a mail) since that object
+// came; else since its last words or its state's start, whichever is later
+function sinceOf(s) {
+  if (s.lane === "busy" || /_waits$/.test((s.label || {}).code || "")) return s.status_since || 0;
+  return Math.max(s.status_since || 0, tsSec((s.entry || {}).last_text_ts));
+}
+// M-0g (#627 F): whether a session's recap is current, one answer for Your turn, its card, Recaps and the Radar's menu:
+// the session is not working, and the recap read its last words (its cutoff; else it came after them) and nothing
+// was said or asked since
+function recapFresh(s, rc) {
+  if (!s || !rc || s.lane === "busy") return false;
+  const e = s.entry || {}, read = rc.cutoff ? tsSec(rc.cutoff) + 1 : (rc.at || 0) + 5;
+  return Math.max(tsSec(e.last_text_ts), tsSec(e.last_prompt_ts)) <= read;
+}
 let CFG = {issue_bases: []};
 function keyUrl(k) {
   const p = k.split("-")[0], b = CFG.issue_bases;
@@ -117,6 +186,22 @@ function keyUrl(k) {
   return inst ? inst.url + "/browse/" + k : null;
 }
 function prRef(pr) { return pr.repo + (pr.src === "GL" ? "!" : "#") + pr.id; }  // GitLab names a merge request repo!iid
+// M-0i (#627 H): a pull request's one name: "repo#12" (GitLab "repo!12"), short "#12" / "!12"; from the board's
+// record, a tree node ({label, ref}) or its address; every view names it so
+function prName(x, short) {
+  const full = typeof x === "string" ? prLabel(x) : x.id != null ? (x.repo || "") + (x.src === "GL" ? "!" : "#") + x.id : x.label || prLabel(x.ref || x.url || "");
+  const m = short && full.match(/([#!]\d+)$/);
+  return m ? m[1] : full;
+}
+// M-0m (#627 I): a tree's node (a task, a branch, a pull request, a mail, a build) as every view shows it: its icon,
+// its label (a pull request by its one name, M-0i) and where it opens; the card's line and tree and the map ask this
+function nodeOf(n, short) {
+  const k = n.kind, icon = {task: "task", branch: "branch", mail: "mail", pr: "pr"}[k] || null;
+  const label = k === "task" || k === "branch" ? n.ref : k === "mail" ? n.label || (n.mail && n.mail.from) || "" : k === "pr" ? prName(n, short)
+    : "TC " + tcLabel(n.ref || "");
+  const url = k === "task" ? (n.keyless ? n.url : keyUrl(n.ref)) : k === "pr" ? n.ref : k === "mail" ? n.web || (n.mail && n.mail.web) || null : null;
+  return {kind: k, icon, label, url};
+}
 function prLabel(u) {
   const g = u.match(/\/([^/]+)\/-\/merge_requests\/(\d+)/);  // GitLab: repo!iid
   if (g) return g[1] + "!" + g[2];
@@ -142,7 +227,7 @@ let CHIP_MENU = null;
 function askText(title, value, ok) {
   let d = $("dAsk");
   if (!d) {
-    d = el("dialog", {id: "dAsk", class: "ask-dlg"}, el("p", {id: "aTitle"}), el("input", {id: "aInput"}),
+    d = el("dialog", {id: "dAsk", class: "ask-dlg", "aria-labelledby": "aTitle"}, el("p", {id: "aTitle"}), el("input", {id: "aInput"}),
       el("div", {class: "row"}, el("button", {id: "aNo", text: t("cancel"), onclick: () => d.close()}), el("button", {class: "primary", id: "aGo", text: t("apply")})));
     document.body.append(d);
   }
@@ -296,13 +381,13 @@ function taskChip(o, sid, extra) {  // extra: more menu items (the map's "focus"
 }
 function prChip(o, sid, extra) {
   const live = PR_BY_URL.get(o.ref), mine = o.role === "own", own = o.owner;
-  const a = link(o.ref, (o.label || prLabel(o.ref)) + (!live && o.state ? " · " + o.state.toLowerCase() : ""),
+  const a = link(o.ref, prName(o) + (!live && o.state ? " · " + o.state.toLowerCase() : ""),
     live ? prCatLabel(live) + "\n" + live.reasons.map(prReason).join("\n") : "pull request", o.state && !live ? "color:" + PR_ST[o.state] : null);
   a.prepend(gi("pr"), " ");
   if (live && catDot(live)) a.append(" ", catDot(live));
   if (own) a.append(el("span", {class: "cm-own", title: t("ownSessTip", own.name)}, gi("open")));
   if (!sid) return a;
-  const label = o.label || prLabel(o.ref);
+  const label = prName(o);
   const ex = chipExtra(extra);
   const items = [{head: label + " · " + t(mine ? "cmOwnPr" : own ? "cmHasOwn" : "cmMention")}, [t("cmOpenPr"), () => window.open(o.ref, "_blank")], ...ex.act,
     own ? [t("cmGoto"), () => openOwn(own), own.name] : !mine ? [t("cmSplit"), () => splitPr(sid, live || {url: o.ref, label})] : null,
@@ -315,9 +400,20 @@ function branchChip(br) {
   c.prepend(gi("branch"), " ");
   return c;
 }
-const tcStyle = b => b.state !== "finished" ? ["run", "var(--busy)"] : b.status === "SUCCESS" ? ["ok", "var(--done)"] : ["x", "var(--me)"];  // #529: an icon's name
+// M-0j (#627 K): a build's state is "run", "ok" or "fail", one answer for the card, its tree, the pipeline and the
+// map: a chain's record (finished, and SUCCESS or not) or the CI layer's word (queued, running, passed, failed, ...)
+function buildState(g) {
+  const s = (g && g.state) || "";
+  if (s === "failed" || s === "canceled") return "fail";
+  if (s === "passed") return "ok";
+  return s !== "finished" ? "run" : g.status === "SUCCESS" ? "ok" : "fail";
+}
+// several builds: running while one runs, failed while one failed, else passed
+const buildsState = gs => gs.some(g => buildState(g) === "run") ? "run" : gs.some(g => buildState(g) === "fail") ? "fail" : "ok";
+const BUILD_LOOK = {run: ["run", "var(--busy)"], ok: ["ok", "var(--done)"], fail: ["x", "var(--me)"]};  // #529: an icon's name and color
+const tcStyle = b => BUILD_LOOK[buildState(b)];
 function tcCounts(g) {
-  return g.state !== "finished" ? `${g.members.filter(m => m.state !== "finished").length}/${g.count} ${t("running")}`
+  return buildState(g) === "run" ? `${g.members.filter(m => buildState(m) === "run").length}/${g.count} ${t("running")}`
        : g.failed ? `${g.failed}/${g.count} ${t("failed")}` : `${g.count} ${t("builds")}`;
 }
 // a build chain: one build is a link; a chain is a link and "▾", which opens its graph (graph: where the graph goes)
@@ -345,16 +441,19 @@ function sumBadges(n, embedded) {
   walk(n);
   const prs = out.filter(c => c.kind === "pr").sort((a, b) => (b.me ? 1 : 0) - (a.me ? 1 : 0));
   const chains = out.filter(c => c.kind === "chain").map(c => c.tc);
-  const run = chains.filter(g => g.state !== "finished").length, bad = chains.filter(g => g.state === "finished" && g.status !== "SUCCESS").length;
+  const run = chains.filter(g => buildState(g) === "run").length, bad = chains.filter(g => buildState(g) === "fail").length;
   // CARD-9: a branch with no pull request yet is shown by itself (with one, its pull request stands for it)
   const branches = out.filter(c => c.kind === "branch" && !(c.children || []).some(x => x.kind === "pr")).map(b => ({ref: b.ref, url: b.url, repo: b.repo}));
-  return {branches, prs: prs.map(p => ({ref: p.ref, label: "#" + ((p.ref.match(/(\d+)\/?$/) || [])[1] || "?"), me: !!p.me, block: embedded.has(p.ref)})),
+  return {branches, prs: prs.map(p => ({ref: p.ref, label: prName(p.ref, true), me: !!p.me, block: embedded.has(p.ref)})),
     tc: !chains.length ? null : run ? {ic: "run", n: run, of: chains.length, cls: "run"} : bad ? {ic: "x", n: bad, of: chains.length, cls: "bad"} : {ic: "ok", n: chains.length, of: chains.length, cls: "ok"}};
 }
 // CARD-11: the objects M-1 gives a session (its pull requests on the board's list, its Jira questions, its mails) are
 // nodes of its tree, not blocks of their own: one already a node gets what it carries (a mention becomes a root of
 // its own), one that is not becomes a root; a question or mail that waits for the user, or a PR whose turn is the
 // user's, is marked so the summary line shows it
+// M-0e (#627 B, C): whether an object (a pull request, a mail, a list's or a feed's item) waits for me is the server's
+// one answer (needs_me: the user's rule, else the board's rule for its kind); every view asks this, never its fields
+const waitsForMe = o => !!(o && o.needs_me);
 function carriedTree(s) {
   const tree = JSON.parse(JSON.stringify(s.tree || {roots: [], groups: {}}));
   tree.roots = tree.roots || []; tree.groups = tree.groups || {};
@@ -364,20 +463,20 @@ function carriedTree(s) {
   const lift = n => { for (const g of Object.values(tree.groups)) { const i = g.indexOf(n); if (i >= 0) { g.splice(i, 1); n.role = "own"; tree.roots.push(n); } } };
   for (const pr of s.prs || []) {
     const n = find("pr", pr.url);
-    if (n) { n.carried = pr; n.me = n.me || !!pr.needs_me; lift(n); }
-    else tree.roots.push({kind: "pr", ref: pr.url, role: "own", label: prRef(pr), title: pr.title, me: !!pr.needs_me, carried: pr, children: []});
+    if (n) { n.carried = pr; n.me = n.me || waitsForMe(pr); lift(n); }
+    else tree.roots.push({kind: "pr", ref: pr.url, role: "own", label: prRef(pr), title: pr.title, me: waitsForMe(pr), carried: pr, children: []});
   }
   for (const [name, it] of s.waits || []) {
     const n = it.key && find("task", it.key), q = {name, it};  // a build has no key when its branch names none
-    if (n) { n.question = q; n.me = true; lift(n); } else tree.roots.push({kind: "task", ref: it.key || it.title, keyless: !it.key, url: it.url, role: "own", title: it.key ? it.title : "", me: true, question: q, children: []});
+    if (n) { n.question = q; n.me = n.me || waitsForMe(it); lift(n); } else tree.roots.push({kind: "task", ref: it.key || it.title, keyless: !it.key, url: it.url, role: "own", title: it.key ? it.title : "", me: waitsForMe(it), question: q, children: []});
   }
-  for (const m of s.mails || []) tree.roots.push({kind: "mail", ref: "mail:" + m.id, role: "own", title: m.subject, me: !!m.needs_me, mail: m, children: []});
+  for (const m of s.mails || []) tree.roots.push({kind: "mail", ref: "mail:" + m.id, role: "own", title: m.subject, me: waitsForMe(m), mail: m, children: []});
   return tree;
 }
 // the summary line as data: the roots with their badges, and the groups' counts
 function summary(tree, embedded) {
   const g = tree.groups || {};
-  return {roots: (tree.roots || []).map(n => ({kind: n.kind, ref: n.ref, label: n.kind === "pr" ? n.label || prLabel(n.ref) : n.kind === "mail" ? n.mail.from : n.ref,
+  return {roots: (tree.roots || []).map(n => ({kind: n.kind, ref: n.ref, label: n.kind === "pr" ? prName(n) : n.kind === "mail" ? n.mail.from : n.ref,
     web: n.mail && n.mail.web, title: n.title || "", me: !!n.me, ...sumBadges(n, embedded)})),
     done: (g.done || []).length, owned: (g.owned || []).length, mention: (g.mention || []).length, hidden: (g.hidden || []).length};
 }
@@ -399,9 +498,8 @@ function sumLine(s, embedded, tid = s.entry.id) {
   const sm = summary(s.tree || {roots: [], groups: {}}, embedded);
   const dot = u => { const p = PR_BY_URL.get(u); return p ? catDot(p) : null; };
   const rootEl = r => {
-    const head = r.kind === "task" ? r.ref : r.kind === "branch" ? r.ref : r.kind === "mail" ? r.label : "#" + ((r.ref.match(/(\d+)\/?$/) || [])[1] || r.label);
-    const hi = () => gi(r.kind === "task" ? "task" : r.kind === "branch" ? "branch" : r.kind === "mail" ? "mail" : "pr");  // #529
-    const url = r.kind === "task" ? (r.keyless ? r.url : keyUrl(r.ref)) : r.kind === "pr" ? r.ref : r.kind === "mail" ? r.web : null;
+    const nd = nodeOf(r, true), head = nd.label, url = nd.url;  // M-0m
+    const hi = () => gi(nd.icon || "pr");  // #529
     return el("span", {class: "sl-root"},
       url ? el("a", {href: url, target: "_blank", title: [r.label, r.title].filter(Boolean).join(" · "), class: r.me ? "me" : ""}, hi(), " " + head) : el("span", {}, hi(), " " + head), r.kind === "pr" ? dot(r.ref) : null,
       ...(r.branches || []).filter(b => !(r.kind === "task" && sameKey(b.ref, r.ref))).map(b => el(b.url ? "a" : "span", {class: "sl-b sl-br", href: b.url || null, target: b.url ? "_blank" : null,
@@ -435,7 +533,7 @@ function objTree(s, embedded, tid = s.entry.id) {
     const kids = n.children || [], open = kids.length ? treeOpen(tid, n.ref) : false;
     let chip, graph = null;
     let extra = null;  // CARD-11: what a carried object says under its title
-    if (n.kind === "pr" && embedded.has(n.ref)) chip = el("span", {class: "tn-above"}, gi("pr"), " " + (n.label || prLabel(n.ref)) + " — " + t("shownAbove"));
+    if (n.kind === "pr" && embedded.has(n.ref)) chip = el("span", {class: "tn-above"}, gi("pr"), " " + prName(n) + " — " + t("shownAbove"));
     else if (n.kind === "task") chip = taskChip(n, sid, n.question ? carriedItems(n, () => chip) : undefined);
     else if (n.kind === "pr") chip = prChip(n, sid, n.carried ? carriedItems(n, () => chip) : undefined);
     else if (n.kind === "mail") chip = chipWrap(el("span", {class: "chip mail" + (n.me ? " me" : "")}, icon("mail"), " " + n.mail.from), "mine", (x => [{head: n.mail.from}, ...x.act, ...chipEnd(x.end)])(carriedItems(n, () => chip)));
@@ -461,7 +559,7 @@ function objTree(s, embedded, tid = s.entry.id) {
     if (!open) continue;
     for (const n of items) {  // a line each, with its title (CARD-23)
       const chip = k === "done" && n.kind === "branch" ? branchChip(n) : k !== "hidden" ? (n.kind === "task" ? taskChip(n, sid) : n.kind === "pr" ? prChip(n, sid) : buildChip(n.ref))
-        : el("span", {class: "chip muted"}, ...(n.kind === "task" ? [gi("task"), " " + n.ref] : n.kind === "pr" ? [gi("pr"), " " + (n.label || prLabel(n.ref))] : ["TC " + tcLabel(n.ref)]));
+        : el("span", {class: "chip muted"}, ...(o => o.icon ? [gi(o.icon), " " + o.label] : [o.label])(nodeOf(n)));  // M-0m
       rows.push(el("div", {class: "tn" + (n.done ? " done" : ""), style: "--d:1"}, el("span", {class: "tn-f"}), chip, titleOf(n),
         k === "hidden" ? el("button", {class: "mini-btn", text: t("showOne"), onclick: ev => { ev.stopPropagation(); showRef(sid, n.ref); }}) : null));
     }
@@ -520,8 +618,7 @@ function pipeline(g, redraw) {
   svg.setAttribute("width", W); svg.setAttribute("height", H);
   const st = n => {
     const all = n.kids.length ? [n, ...n.kids] : [n];
-    if (all.some(m => m.state !== "finished")) return "run";
-    return all.some(m => m.status !== "SUCCESS") ? "fail" : "ok";
+    return buildsState(all);  // M-0j
   };
   for (const n of nodes.values()) for (const d of n.deps) {
     const a = pos.get(d), b = pos.get(n.id); if (!a || !b) continue;
@@ -539,7 +636,7 @@ function pipeline(g, redraw) {
   box.append(svg);
   for (const n of nodes.values()) {
     const {x, y} = pos.get(n.id);
-    const failedKids = n.kids.filter(k => k.state === "finished" && k.status !== "SUCCESS").length;
+    const failedKids = n.kids.filter(k => buildState(k) === "fail").length;
     const lab = el("div", {class: "pipe-lab", style: `left:${x - 2}px;top:${y + 20}px;width:${CW - 20}px`},
       el("a", {href: n.url, target: "_blank", text: n.name, title: `${n.name}\n${n.number || ""} · ${n.status || n.state}`}));
     if (n.kids.length)

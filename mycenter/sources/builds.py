@@ -11,7 +11,7 @@ from typing import Any, Callable, Dict, List
 from ..rules import builds as rules
 from ..settings import config as cfgmod, confgate
 from . import feed
-from .ci import ADAPTERS, gitea, github, gitlab, jenkins, teamcity  # noqa: F401  each registers its adapter
+from .ci import ADAPTERS, each, gitea, github, gitlab, jenkins, teamcity  # noqa: F401  each registers its adapter
 
 GROUPS = ["me", "machine", "done"]
 DAYS = 7  # a build older than this is not shown
@@ -77,7 +77,7 @@ def items_of(builds: List[dict], me: set, branches: List[str], patterns: List[st
             continue
         group = {"mine": "me", "machine": "machine"}.get(v["turn"], "done")
         k = KEY.search(b["branch"] or "")
-        out.append({"id": f"{b['conn']}:{b['conf']}:{b['branch'] or '-'}", "kind": "build", "src": b["src"],
+        out.append({"id": f"{b['conn']}:{b['conf']}:{b['branch'] or '-'}", "kind": "build", "type": "build", "src": b["src"],
                     "key": k[0] if k else None, "where": b["project"],
                     "title": b["conf_name"] if k else f"{b['conf_name']} · {b['branch'] or '-'}",
                     "sub": " · ".join(x for x in (b["branch"], b["text"]) if x), "url": b["url"],
@@ -108,15 +108,19 @@ def poll():
     with _lock:
         prev = list(_state["items"])
     branches, repos, projects = (_sessions(f, errors) for f in (BRANCHES, REPOS, PROJECTS))
-    for kind, conn in connections():
+    def one(kc):
+        kind, conn = kc
         cid = cfgmod.instance_id(kind, conn)
         try:
             got = ADAPTERS[kind].builds(conn, branches, repos_of(kind, conn, repos, projects))
             me = rules.me_names(got["me"], conn.get("me_emails") or [])
-            items += items_of(got["builds"], me, branches, conn.get("shared_branches") or [], now)
+            return items_of(got["builds"], me, branches, conn.get("shared_branches") or [], now), None
         except Exception as e:  # SRC-10: a source's error stays its own; what it had stays
-            errors.append(f"{kind} ({cid}): " + cfgmod.err_text(e))
-            items += [i for i in prev if i["src"] == kind and i["id"].startswith(cid + ":")]
+            return [i for i in prev if i["src"] == kind and i["id"].startswith(cid + ":")], f"{kind} ({cid}): " + cfgmod.err_text(e)
+    for got, error in each(one, connections()):  # CI-15 (#575): the CIs at once, in their order
+        items += got
+        if error:
+            errors.append(error)
     with _lock:
         _state.update(items=items, ts=time.time(), errors=errors)
 

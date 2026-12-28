@@ -3,6 +3,39 @@
 What changed for the people who use MY CENTER, release by release. Builds on `main` between releases are not listed; see
 [releasing](docs/releasing.md) for how a release is made.
 
+## 0.9 — 2026-12-29
+
+Every session says in one word what it waits for, the same on the Board and the map; the map tells what blocks a task; a new Summary shows how your day with the agents went.
+
+**Sessions**
+- Six states, one word each, in every view: waiting for you, working, waiting on a process, waiting on others, idle, snoozed.
+- Waiting on a process: a session whose own work goes on (a background task, a wake-up it set, an answer marked ⏳) says so, with what it waits for. Waiting on others: an answer marked 👥 waits for a review or a colleague. Neither is your turn.
+- The mark an answer ends with is stronger than a background task: a review the session polls in the background is still waiting on others.
+- One headline per session everywhere: its name, its task, its goal. One task per session, one "since" and one time format in every view.
+- One menu for a session on the Board and on the map: open, reply, hand over, where to see it, rename, colour, properties, snooze, close. The task and notes are edited in Properties. The browser-pinned name is gone: Rename names it everywhere.
+- Close all asks about sessions that wait on a process; Switch on tells them what was cut off.
+- A changed marks instruction reaches open sessions with their next prompt.
+
+**Map**
+- A click on a session goes to it, as on the Board; ⋯ or a right click opens its menu; ◎ or F puts it in focus.
+- A task in focus says what blocks it: its parts in groups (Blocks, Waiting for you, In progress, Done), each row with its action (Answer, Fix it).
+- A session waiting on a process has a clock, one waiting on others two people; more room for names, shorter focus lines.
+
+**Summary**
+- A new page (the chart button): how long agents worked, how much without you, how many at once, your own time, how long they waited for you, each against the day or week before; the tasks worked on and the pull requests opened. It opens on today; Day and Week switch. Today counts the sessions that wait for you right now, not only those you have answered.
+- It reads a local activity journal of when sessions worked and waited (no message text), kept 90 days by default (`activity_days` in the config).
+
+**Radar and Recaps**
+- An object stays with the live session that works on it.
+- A row with no time goes last under "No date" instead of freezing the page.
+- Recaps is a history, not an inbox: no unread count.
+
+**Fewer surprises**
+- A source whose reads fail is shown as failing, not healthy. A hung or gone server is seen at once.
+- Builds are read in parallel.
+- Keyboard and screen readers: dialog names, toggle states, one focus ring, less motion. Narrow screens down to 390 px.
+- Fixes: a task with sessions in the task picker, Codex threads run for another agent's session, Codex off hides its Advanced settings, removing the place from a closed session's card.
+
 ## 0.8 — 2026-12-26
 
 A new map: your sessions as a tree, and any task or pull request in focus with its parts; the Radar's lists all work one way; Claude and Codex are equal agents you can hand work between.

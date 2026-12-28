@@ -636,7 +636,7 @@
        "snoozed": false,
        "since": -90,
        "words": "permission",
-       "text": "Waits for permission: Bash"
+       "text": "Permission: Bash"
       },
       "target": {
        "lane": "me",
@@ -698,7 +698,7 @@
        "snoozed": false,
        "since": -90,
        "words": "permission",
-       "text": "Waits for permission: Bash"
+       "text": "Permission: Bash"
       },
       "target": {
        "lane": "me",
@@ -762,7 +762,7 @@
        "snoozed": false,
        "since": -500,
        "words": null,
-       "text": "PR waits for you: #5: threads: 1"
+       "text": "PR: #5: threads: 1"
       },
       "target": {
        "lane": "me",
@@ -831,7 +831,7 @@
        "snoozed": false,
        "since": -500,
        "words": null,
-       "text": "PR waits for you: #5: threads: 1"
+       "text": "PR: #5: threads: 1"
       },
       "target": {
        "lane": "me",
@@ -901,7 +901,7 @@
        "snoozed": false,
        "since": -500,
        "words": null,
-       "text": "PR waits for you: #5: threads: 1"
+       "text": "PR: #5: threads: 1"
       },
       "target": {
        "lane": "me",
@@ -953,7 +953,7 @@
      },
      "expect": {
       "server": {
-       "lane": "done",
+       "lane": "snoozed",
        "code": "question",
        "snoozed": true
       },
@@ -966,7 +966,7 @@
        }
       },
       "today": {
-       "lane": "done",
+       "lane": "snoozed",
        "primary": "question",
        "action": null,
        "snoozed": true,
@@ -975,7 +975,7 @@
        "text": null
       },
       "target": {
-       "lane": "done",
+       "lane": "snoozed",
        "primary": "question",
        "action": null,
        "snoozed": true,
@@ -1050,7 +1050,7 @@
        "snoozed": false,
        "since": -100,
        "words": null,
-       "text": "PR waits for you: #8: threads: 1"
+       "text": "PR: #8: threads: 1"
       },
       "target": {
        "lane": "me",
@@ -1121,7 +1121,7 @@
        "snoozed": false,
        "since": -100,
        "words": null,
-       "text": "PR waits for you: #8: threads: 1"
+       "text": "PR: #8: threads: 1"
       },
       "target": {
        "lane": "me",
@@ -1203,7 +1203,7 @@
        "snoozed": false,
        "since": -100,
        "words": null,
-       "text": "PR waits for you: #9: build failed"
+       "text": "PR: #9: build failed"
       },
       "target": {
        "lane": "me",
@@ -1284,7 +1284,7 @@
        "snoozed": false,
        "since": -100,
        "words": null,
-       "text": "PR waits for you: #4: Ready to merge (Approved: Dana)"
+       "text": "PR: #4: Ready to merge (Approved: Dana)"
       },
       "target": {
        "lane": "me",
@@ -1440,7 +1440,7 @@
        "snoozed": false,
        "since": -3,
        "words": null,
-       "text": "PR waits for you: #10: threads: 1"
+       "text": "PR: #10: threads: 1"
       },
       "target": {
        "lane": "me",
@@ -1482,7 +1482,7 @@
        "snoozed": false,
        "since": -3,
        "words": null,
-       "text": "PR waits for you: #10: threads: 1"
+       "text": "PR: #10: threads: 1"
       },
       "target": {
        "lane": "me",
@@ -1652,7 +1652,7 @@
        "snoozed": false,
        "since": -90,
        "words": "permission",
-       "text": "Waits for permission: shell"
+       "text": "Permission: shell"
       },
       "target": {
        "lane": "me",
@@ -2462,11 +2462,11 @@
      "status_since": -300,
      "expect": {
       "server": {
-       "lane": "done",
-       "code": "ready"
+       "lane": "wait",
+       "code": "waits_on"
       },
       "today": {
-       "lane": "done",
+       "lane": "wait",
        "primary": null,
        "action": null,
        "snoozed": false,
@@ -2475,7 +2475,7 @@
        "text": null
       },
       "target": {
-       "lane": "done",
+       "lane": "wait",
        "primary": null,
        "action": null,
        "snoozed": false,
@@ -2871,7 +2871,7 @@
        "snoozed": false,
        "since": -90,
        "words": "permission",
-       "text": "Waits for permission: Bash"
+       "text": "Permission: Bash"
       },
       "target": {
        "lane": "me",
@@ -3042,7 +3042,7 @@
        "snoozed": false,
        "since": -400,
        "words": null,
-       "text": "PR waits for you: #7: threads: 1"
+       "text": "PR: #7: threads: 1"
       },
       "target": {
        "lane": "me",
@@ -3076,7 +3076,7 @@
        }
       },
       "today": {
-       "lane": "done",
+       "lane": "snoozed",
        "primary": "pr",
        "action": "pr:acme/app#7@-400",
        "snoozed": true,
@@ -3085,7 +3085,7 @@
        "text": null
       },
       "target": {
-       "lane": "done",
+       "lane": "snoozed",
        "primary": "pr",
        "action": "pr:acme/app#7@-400",
        "snoozed": true,
@@ -3117,7 +3117,7 @@
        }
       },
       "today": {
-       "lane": "done",
+       "lane": "snoozed",
        "primary": "pr",
        "action": "pr:acme/app#7@-400",
        "snoozed": true,
@@ -3126,7 +3126,7 @@
        "text": null
       },
       "target": {
-       "lane": "done",
+       "lane": "snoozed",
        "primary": "pr",
        "action": "pr:acme/app#7@-400",
        "snoozed": true,
@@ -3160,7 +3160,7 @@
        }
       },
       "today": {
-       "lane": "done",
+       "lane": "snoozed",
        "primary": "pr",
        "action": "pr:acme/app#7@-50",
        "snoozed": true,
@@ -3169,7 +3169,7 @@
        "text": null
       },
       "target": {
-       "lane": "done",
+       "lane": "snoozed",
        "primary": "pr",
        "action": "pr:acme/app#7@-50",
        "snoozed": true,
@@ -3206,7 +3206,7 @@
        "snoozed": false,
        "since": -50,
        "words": null,
-       "text": "PR waits for you: #7: threads: 1"
+       "text": "PR: #7: threads: 1"
       },
       "target": {
        "lane": "me",
@@ -3358,7 +3358,7 @@
        "snoozed": false,
        "since": -100,
        "words": null,
-       "text": "PR waits for you: #9: threads: 1"
+       "text": "PR: #9: threads: 1"
       },
       "target": {
        "lane": "me",
@@ -3440,7 +3440,7 @@
        "snoozed": false,
        "since": -5,
        "words": null,
-       "text": "PR waits for you: #9: threads: 1"
+       "text": "PR: #9: threads: 1"
       },
       "target": {
        "lane": "me",
@@ -3490,8 +3490,8 @@
      },
      "expect": {
       "server": {
-       "lane": "done",
-       "code": "ready"
+       "lane": "wait",
+       "code": "waits_on"
       },
       "radar": {
        "today": {
@@ -3502,7 +3502,7 @@
        }
       },
       "today": {
-       "lane": "done",
+       "lane": "wait",
        "primary": null,
        "action": null,
        "snoozed": false,
@@ -3511,7 +3511,7 @@
        "text": null
       },
       "target": {
-       "lane": "done",
+       "lane": "wait",
        "primary": null,
        "action": null,
        "snoozed": false,
@@ -3558,8 +3558,8 @@
      },
      "expect": {
       "server": {
-       "lane": "done",
-       "code": "ready"
+       "lane": "wait",
+       "code": "waits_on"
       },
       "radar": {
        "today": {
@@ -3576,7 +3576,7 @@
        "snoozed": false,
        "since": -100,
        "words": null,
-       "text": "PR waits for you: #5: threads: 1"
+       "text": "PR: #5: threads: 1"
       },
       "target": {
        "lane": "me",

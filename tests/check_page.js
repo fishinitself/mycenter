@@ -60,6 +60,9 @@ const fnSrc = (file, name) => {
   for (; j < src.length; j++) { if (src[j] === "{") d++; else if (src[j] === "}" && --d === 0) break; }
   return src.slice(i, j + 1);
 };
+// M-0j (#627 K): the one build state, for harnesses that take page functions one by one
+const BUILD_SRC = (() => { const u = fs.readFileSync(path.join(STATIC, "js", "util.js"), "utf8");
+  return "\n" + fnSrc("util.js", "buildState") + "\n" + u.match(/^const buildsState = .*$/m)[0] + "\n" + u.match(/^const BUILD_LOOK = .*$/m)[0] + "\n"; })();
 const fail = msg => { console.error(msg); process.exit(1); };
 // RAD-10b: the strip's scale: today, yesterday, then the days of the week, every day back (an empty one too)
 {
@@ -91,7 +94,8 @@ const fail = msg => { console.error(msg); process.exit(1); };
 }
 // M-8: a session waits for me when an object in its card waits for me (needs_me), whatever kind it is
 {
-  const sessionTurn = new Function("prShort", "tsSec", fnSrc("board.js", "sessionTurn") + "; return sessionTurn;")(p => "#" + p.id, iso => Date.parse(iso) / 1000);
+  const waitsForMe = new Function((fs.readFileSync(path.join(STATIC, "js", "util.js"), "utf8").match(/const waitsForMe = [^\n]*/) || [""])[0] + "; return waitsForMe;")();
+  const sessionTurn = new Function("prShort", "tsSec", "waitsForMe", fnSrc("board.js", "sessionTurn") + "; return sessionTurn;")(p => "#" + p.id, iso => Date.parse(iso) / 1000, waitsForMe);
   const done = {lane: "done", label: {code: "ready"}}, it = x => [["lists", x]];
   const cases = [
     [[{id: 7, needs_me: true}], [], [], "me pr_waits"], [[], [{subject: "Hi", needs_me: true}], [], "me mail_waits"],
@@ -104,7 +108,7 @@ const fail = msg => { console.error(msg); process.exit(1); };
   if (sessionTurn({lane: "busy", label: {code: "working"}}, [{id: 1, needs_me: true}], [], []).lane !== "busy") fail("sessionTurn (M-8): a busy session stays busy");
   // TURN-8 (#457): a recap decides nothing: a fresh one that waits for my answer neither raises a finished session nor
   // hides its pull request; the question rule is the server's (core.asks, TURN-6)
-  const withRecap = rc => new Function("prShort", "RECAPS", "tsSec", fnSrc("board.js", "sessionTurn") + "; return sessionTurn;")(p => "#" + p.id, new Map([["s", rc]]), iso => Date.parse(iso) / 1000);
+  const withRecap = rc => new Function("prShort", "RECAPS", "tsSec", "waitsForMe", fnSrc("board.js", "sessionTurn") + "; return sessionTurn;")(p => "#" + p.id, new Map([["s", rc]]), iso => Date.parse(iso) / 1000, o => !!(o && o.needs_me));
   const s0 = {lane: "done", label: {code: "ready"}, entry: {id: "s", last_text_ts: "2026-12-20T08:00:00Z", last_text: "Done. Whom should I ask?"}}, at = Date.parse("2026-12-20T08:00:00Z") / 1000;
   const asks = [withRecap({waits: "user", next: "Whom?", at})(s0, [{id: 862, needs_me: true}], [], []), withRecap({waits: "none", at})(s0, [{id: 862, needs_me: true, updated: at - 60}], [], []),
     withRecap({waits: "user", next: "Whom?", at})(s0, [], [], [])].map(r => r.lane + " " + r.label.code + (r.label.arg ? " " + r.label.arg : "")).join(" | ");
@@ -148,7 +152,7 @@ const fail = msg => { console.error(msg); process.exit(1); };
 }
 // CARD-9: the summary line: the roots with what under them needs a look (a branch with no PR yet too), and the groups' counts
 {
-  const summary = new Function("prLabel", fnSrc("util.js", "sumBadges") + fnSrc("util.js", "summary") + "; return summary;")(u => "r#" + u.split("/").pop());
+  const summary = new Function("prLabel", BUILD_SRC + fnSrc("util.js", "prRef") + fnSrc("util.js", "prName") + fnSrc("util.js", "sumBadges") + fnSrc("util.js", "summary") + "; return summary;")(u => "r#" + u.split("/").pop());
   const chain = (state, status) => ({kind: "chain", tc: {state, status}});
   const tree = {roots: [
     {kind: "task", ref: "ABC-1", children: [{kind: "branch", ref: "b", children: [{kind: "pr", ref: "u/12"}, {kind: "pr", ref: "u/13", me: true}, chain("finished", "FAILURE"), chain("finished", "SUCCESS")]}]},
@@ -215,13 +219,21 @@ const fail = msg => { console.error(msg); process.exit(1); };
   const leaves = ks.filter(k => k.startsWith("s:")).sort((x, y) => p[x].y - p[y].y).join(" ");
   if (leaves !== "s:b s:e s:c s:a s:d s:f") fail("mapTree (CARD-28): the branches' order, or the cards' order in them: " + leaves);
   const groups = ks.filter(k => k.startsWith("g:")).sort((x, y) => p[x].y - p[y].y).join(" ");
-  if (groups !== "g:me g:busy g:done" || p["r:"].x >= p["g:me"].x || p["g:me"].x + box("g:me").w >= p["s:a"].x) fail("mapTree (CARD-28): root, branches, leaves " + groups);
+  if (groups !== "g:me g:busy g:done" || "r:" in p || p["g:me"].x !== 0 || p["g:me"].x + box("g:me").w >= p["s:a"].x) fail("mapTree (CARD-28, #544): no root, branches at the edge, leaves " + groups);
   if (Math.abs(cy("g:me") - (cy("s:b") + cy("s:e")) / 2) > 1) fail("mapTree (CARD-28): a branch not level with its leaves");
   const objs = ks.filter(k => k.startsWith("o:"));
   if (objs.join() !== "o:ABC-1,o:ABC-3,o:ABC-2" && objs.sort().join() !== "o:ABC-1,o:ABC-2,o:ABC-3") fail("mapTree (CARD-28): the focus's objects " + objs);
   if (objs.some(k => p[k].x !== p[objs[0]].x || p[k].x <= p["s:a"].x + box("s:a").w)) fail("mapTree (CARD-28): objects not in a column right of the leaves");
   const mid = objs.reduce((t, k) => t + cy(k), 0) / objs.length;
   if (Math.abs(mid - cy("s:a")) > 30) fail(`mapTree (CARD-28): objects not level with the focus (${mid} vs ${cy("s:a")})`);
+  // #563: the focus's column stands right of the leaves level with it, not of a long leaf elsewhere; a long leaf it
+  // passes pushes it right
+  const wide = w => k => k === w ? {w: 900, h: 30} : box(k);
+  const pb = mapTree(ss, mapFocusModel(ss, "s:a"), "s:a", wide("s:b")), pc = mapTree(ss, mapFocusModel(ss, "s:a"), "s:a", wide("s:c"));
+  if (pb[objs[0]].x !== p[objs[0]].x) fail(`mapTree (#563): a long leaf far from the focus moved its column (${pb[objs[0]].x} vs ${p[objs[0]].x})`);
+  if (pc[objs[0]].x < pc["s:c"].x + 900 + 100) fail("mapTree (#563): a long leaf level with the focus's column is under it");
+  const tb = mapTree(ss, mapFocusModel(ss, "o:ABC-2"), "o:ABC-2", wide("s:b")), t0 = mapTree(ss, mapFocusModel(ss, "o:ABC-2"), "o:ABC-2");
+  if (tb["o:ABC-2"].x !== t0["o:ABC-2"].x) fail("mapTree (#563): a task in focus moved by a long leaf away from its sessions");
   const t = mapTree(ss, mapFocusModel(ss, "o:ABC-2"), "o:ABC-2");
   if (Object.keys(t).filter(k => k.startsWith("o:")).join() !== "o:ABC-2" || Math.abs(t["o:ABC-2"].y + 13 - (cy("s:a") + cy("s:c")) / 2) > 2) fail("mapTree (CARD-28): a task in focus beside its sessions");
   const none = mapTree(ss, mapFocusModel(ss, null), null);
@@ -236,7 +248,7 @@ const fail = msg => { console.error(msg); process.exit(1); };
     for (; j < mapJs.length; j++) { if (mapJs[j] === "{") d++; else if (mapJs[j] === "}" && --d === 0) break; } return mapJs.slice(i, j + 1); };
   const lanes = mapJs.slice(mapJs.indexOf("const MAP_LANES"), mapJs.indexOf("\n", mapJs.indexOf("const mapLane")));
   const BOX = "function mapBox(k) { return k.startsWith('s:') ? {w: 360, h: 30} : k.startsWith('g:') ? {w: 150, h: 30} : k.startsWith('f:') ? {w: 200, h: 26} : k === 'r:' ? {w: 130, h: 34} : {w: 300, h: 26}; }";
-  const F = new Function(BOX + lanes + ";" + ["mapWhy", "mapModel", "mapFocusModel", "mapInner", "mapArc", "mapTree", "mapFolded", "mapSince", "mapLongest", "mapNextWaiting"].map(fn).join("\n")
+  const F = new Function(BOX + lanes + ";" + fnSrc("util.js", "tsSec") + fnSrc("util.js", "sinceOf") + ["mapWhy", "mapModel", "mapFocusModel", "mapInner", "mapArc", "mapTree", "mapFolded", "mapLongest", "mapNextWaiting"].map(fn).join("\n")
     + "; return {mapFocusModel, mapTree, mapFolded, mapLongest, mapNextWaiting};")();
   const box = new Function(BOX + "; return mapBox;")();
   const sess = (id, lane, since) => ({entry: {id}, lane, status_since: since, tree: {roots: [], groups: {owned: [], mention: [], hidden: []}}});
@@ -306,6 +318,10 @@ const fail = msg => { console.error(msg); process.exit(1); };
   if (withPrs !== "p:u/7@a b:c1@a p:⎇r/b2@b b:c2@b p:u/9@c") fail("mapParts (CARD-28, #516): the board's PRs that name the task, each once " + withPrs);
   const prParts = F.mapParts(ss, all.objs.find(x => x.ref === "u/7")).map(p => p.k).join(" ");
   if (prParts !== "b:c1") fail("mapParts (CARD-28, #516): a PR's builds are its branch's " + prParts);
+  // CARD-43 (#553): the PRs and branches of a session whose one task it is (S-22), standing under no task, are its parts
+  const rel = sess("r", [task("ABC-1", []), pr("u/47"), br("b3", [chain("c3", "finished")])]), other = sess("x", [pr("u/99")]);
+  const own = F.mapParts([...ss, rel, other], o, [], s => ({r: "ABC-1", x: "ABC-9"})[s.entry.id] || "").map(p => p.k).join(" ");
+  if (own !== "p:u/7 b:c1 p:⎇r/b2 b:c2 p:u/47 p:⎇r/b3 b:c3") fail("mapParts (#553): its sessions' own PRs and branches " + own);
   const whys = o.links.map(l => l.sid + "=" + l.why).join(" "), pw = all.objs.find(x => x.ref === "u/7").links[0].why;
   if (whys !== "a=itsWork b=byHand c=named" || pw !== "branchPr") fail("mapWhy (CARD-27, #516): " + whys + " / " + pw);
   const feeds = [["mail", {items: [{id: "1", keys: ["ABC-1"]}, {id: "2", keys: ["ABC-2"]}]}], ["teams", {items: [{id: "x", keys: ["ABC-1", "ABC-3"]}]}]];
@@ -321,7 +337,7 @@ const fail = msg => { console.error(msg); process.exit(1); };
   const mapJs = fs.readFileSync(path.join(STATIC, "js", "map.js"), "utf8");
   const fn = name => { const i = mapJs.indexOf("function " + name + "("); let d = 0, j = mapJs.indexOf("{", i);
     for (; j < mapJs.length; j++) { if (mapJs[j] === "{") d++; else if (mapJs[j] === "}" && --d === 0) break; } return mapJs.slice(i, j + 1); };
-  const mapRoom = new Function(fn("mapRoom") + "; return mapRoom;")();
+  const mapRoom = new Function("const MAP_KMIN = 0.2;" + fn("mapRoom") + "; return mapRoom;")();  // the corner rules, at any floor
   const v = {k: 1, x: 30, y: 10}, b = {x0: 0, y0: 0, x1: 900, y1: 500};
   if (mapRoom(v, b, 1000, 600) !== v) fail("mapRoom (CARD-26): a view that shows it all is kept");
   const w = mapRoom(v, {...b, x1: 1500}, 1000, 600), right = w.x + 1500 * w.k;
@@ -330,6 +346,14 @@ const fail = msg => { console.error(msg); process.exit(1); };
   if (!(z.k < 0.5 && z.x === 600 && z.x + 900 * z.k <= 1000)) fail("mapRoom (CARD-26): the corner stays when it can " + JSON.stringify(z));
   const f = mapRoom({k: 0.5, x: 900, y: 10}, b, 1000, 600);
   if (!(f.k === 0.5 && f.x + 900 * 0.5 <= 1000 && f.x >= 0)) fail("mapRoom (CARD-26): too far right: moves left only as far as it must " + JSON.stringify(f));
+  // CARD-26 (#544): never smaller than 70%: a tree too big for the screen starts at its top left corner, the rest is dragged to
+  const kmin = (mapJs.match(/const MAP_KMIN = ([\d.]+)/) || [])[1];
+  const real = new Function("const MAP_KMIN = " + kmin + ";" + ["mapZoomAt", "mapFitAll", "mapRoom"].map(fn).join("\n") + "; return {mapZoomAt, mapFitAll, mapRoom};")();
+  const big = {x0: 0, y0: 0, x1: 3000, y1: 2000}, fa = real.mapFitAll(big, 1000, 600), za = real.mapZoomAt({k: 0.8, x: 0, y: 0}, 0.1, 0, 0), ra = real.mapRoom({k: 1, x: 0, y: 0}, big, 1000, 600);
+  if (kmin !== "0.7" || fa.k !== 0.7 || za.k !== 0.7 || ra.k !== 0.7 || fa.x !== 20 * 0.7 || fa.y !== 20 * 0.7) fail("CARD-26 (#544): the map's smallest zoom is 70%, from the corner " + JSON.stringify([kmin, fa, za.k, ra.k]));
+  if (!/v\.y \+ \(MAPV\.b\.y1 \+ 20\) \* v\.k \+ mapToolsHeight\(vp\)/.test(mapJs) || !/getPropertyValue\("--map-tools"\)\) \|\| 46/.test(mapJs)) fail("CARD-26 (#544): a tree taller than the screen makes the map longer");  // PANE-19 (#587): the tools strip, 46 px or two lines
+  const css544 = fs.readFileSync(path.join(STATIC, "css", "board.css"), "utf8");
+  if (!/\.map-wrap\.lit \.mn:not\(\.on\) \{ opacity: \.7; \}/.test(css544)) fail("CARD-27 (#544): the rest dims to 70%, not further");
 }
 // #522: the map's group buttons and the legend's key are drawn icons, not font glyphs (▸ ▾ ⓘ come out tiny or as
 // another sign in some themes' fonts)
@@ -373,15 +397,22 @@ const fail = msg => { console.error(msg); process.exit(1); };
   const lanes = mapJs.slice(mapJs.indexOf("const MAP_LANES"), mapJs.indexOf("\n", mapJs.indexOf("const mapLane")));
   const kinds = mapJs.slice(mapJs.indexOf("const MAP_KINDS_G"), mapJs.indexOf("\n", mapJs.indexOf("const MAP_KINDS_G")));
   const BOX = "function mapBox(k) { return k.startsWith('s:') ? {w: 360, h: 30} : k.startsWith('g:') ? {w: 150, h: 30} : k.startsWith('k:') ? {w: 150, h: 28} : k === 'r:' ? {w: 130, h: 34} : {w: 300, h: 26}; }";
-  const F = new Function(BOX + lanes + ";" + kinds + ";" + ["mapWhy", "mapModel", "mapFocusModel", "mapInner", "mapArc", "mapTree", "mapDone", "mapGroups", "mapPartDone"].map(fn).join("\n")
-    + "; return {mapFocusModel, mapTree, mapGroups, mapDone, mapPartDone};")();
+  const mean = (mapJs.match(/const MAP_MEAN = [^\n]*/) || [""])[0];
+  const F = new Function(BOX + lanes + ";" + kinds + ";" + mean + ";" + BUILD_SRC + ["mapWhy", "mapModel", "mapFocusModel", "mapInner", "mapArc", "mapTree", "mapDone", "mapGroups", "mapPartDone"].map(fn).join("\n")
+    + "; return {mapFocusModel, mapTree, mapGroups, mapDone, mapPartDone, MAP_MEAN};")();
   const mem = [{k: "o:A-1", kind: "task", done: true}, {k: "o:u/1", kind: "pr", done: true}, {k: "o:u/2", kind: "pr", done: false}, {k: "o:A-2", kind: "task", done: false}, {k: "o:A-3", kind: "task", done: true}];
   const g = st => JSON.stringify(F.mapGroups(mem, st).map(x => [x.k, x.n, x.fin, x.state, x.items.join(" ")]));
   if (g({}) !== JSON.stringify([["k:task", 3, 2, "active", "o:A-2 z:task"], ["k:pr", 2, 1, "active", "o:u/2 z:pr"]])) fail("mapGroups (#522): active at first, finished as one row " + g({}));
   if (g({task: "fold", pr: "all"}) !== JSON.stringify([["k:task", 3, 2, "fold", ""], ["k:pr", 2, 1, "all", "o:u/1 o:u/2"]])) fail("mapGroups (#522): folded, all " + g({task: "fold", pr: "all"}));
   if (F.mapGroups([{k: "o:A-2", kind: "task", done: false}], {})[0].items.join() !== "o:A-2") fail("mapGroups (#522): no finished, no row");
+  // CARD-43 (#553): a task's groups by meaning, in their order: open, Done folded; a kind's stored state is its own
+  const mm = [{k: "p:u/1", kind: "done", done: true}, {k: "b:c1", kind: "block", done: false}, {k: "a:s1", kind: "me", done: false}, {k: "p:u/2", kind: "work", done: false}, {k: "b:c2", kind: "block", done: false}];
+  const gm = st => JSON.stringify(F.mapGroups(mm, st, F.MAP_MEAN).map(x => [x.k, x.state, x.items.join(" ")]));
+  if (gm({task: "fold", pr: "fold"}) !== JSON.stringify([["k:block", "all", "b:c1 b:c2"], ["k:me", "all", "a:s1"], ["k:work", "all", "p:u/2"], ["k:done", "fold", ""]])) fail("mapGroups (#553): by meaning " + gm({task: "fold", pr: "fold"}));
+  if (gm({done: "all", block: "fold"}) !== JSON.stringify([["k:block", "fold", ""], ["k:me", "all", "a:s1"], ["k:work", "all", "p:u/2"], ["k:done", "all", "p:u/1"]])) fail("mapGroups (#553): stepped " + gm({done: "all", block: "fold"}));
   const o = (kind, node) => ({kind, node});
-  if (![F.mapDone(o("task", {done: true})), F.mapDone(o("pr", {state: "declined"})), !F.mapDone(o("pr", {state: "OPEN"}))].every(Boolean)) fail("mapDone (#522): as on a card");
+  if (![F.mapDone(o("task", {done: true})), F.mapDone(o("pr", {state: "declined", done: true})), !F.mapDone(o("pr", {state: "OPEN"})),
+    !F.mapDone(o("pr", {state: "MERGED"}))].every(Boolean)) fail("mapDone (#522, M-0n): the server's done, as on a card");  // M-0n (#627 J): never the map's own reading
   const b = (state, status) => F.mapPartDone({kind: "build", node: {tc: {state, status}}});
   if (!(b("finished", "SUCCESS") && !b("finished", "FAILURE") && !b("running") && !F.mapPartDone({kind: "msg"}))) fail("mapPartDone (#522): a passed build is finished, a message never");
   const sess = (id, roots) => ({entry: {id}, lane: "done", tree: {roots, groups: {owned: [], mention: [], hidden: []}}});
@@ -425,9 +456,32 @@ const fail = msg => { console.error(msg); process.exit(1); };
   if (!(at[1] < at[2] && at[2] < at[0]) || Math.max(...at.map(Math.abs)) > 22) fail("mapPorts (CARD-21): " + JSON.stringify(pt));
   if (pt[3].da !== 0) fail("mapPorts (CARD-21): a lone line is moved " + JSON.stringify(pt[3]));
   // a focus is named by its name, never by its id
-  const {mapName} = new Function(fn("mapName") + "; return {mapName};")();
+  const {mapName} = new Function("localStorage", fnSrc("util.js", "sesName") + fnSrc("util.js", "sesKey") + fnSrc("util.js", "sesParts") + fnSrc("util.js", "sesTitle") + "const keyUrl = () => '', tcLabel = x => x;" + fnSrc("util.js", "prRef") + fnSrc("util.js", "prLabel") + fnSrc("util.js", "prName") + fnSrc("util.js", "nodeOf") + (mapJs.match(/^const mapNode = .*$/m) || [""])[0] + "\n" + fn("mapName") + "; return {mapName};")({getItem: () => null});
   const every = mapModel(ss), named = ["s:a", "o:ABC-1", "s:zz"].map(k => mapName(k, [{...ss[0], name: "Alpha"}, ...ss.slice(1)], every));
-  if (JSON.stringify(named) !== JSON.stringify(["Alpha", "ABC-1", ""])) fail("mapName (CARD-28): " + JSON.stringify(named));
+  if (JSON.stringify(named) !== JSON.stringify(["Alpha · ABC-1", "ABC-1", ""])) fail("mapName (CARD-28, S-22 #628): " + JSON.stringify(named));
+  // S-22 (#628): the headline: Name [key unless the name holds it] [goal unless the name holds it]; first words are not a name
+  {
+    const H = new Function("localStorage", fnSrc("util.js", "sesName") + fnSrc("util.js", "sesKey") +
+      fnSrc("util.js", "sesParts") + fnSrc("util.js", "sesTitle") + "; return {sesName, sesTitle};")({getItem: () => null});
+    const tree = {roots: [{kind: "task", ref: "PAY-7", children: [{kind: "branch"}]}]};
+    const cases = [
+      [{entry: {id: "1"}, name: "Ledger cleanup", focus: "Fix the rounding", tree}, "Ledger cleanup · PAY-7 · Fix the rounding"],
+      [{entry: {id: "2"}, name: "PAY-7 Ledger cleanup", focus: "PAY-7: Fix the rounding", tree}, "PAY-7 Ledger cleanup · Fix the rounding"],
+      [{entry: {id: "3", first_prompt: "Hi Ann, can you review the PR I sent?"}, name: "Hi Ann, can you review", focus: "Review the payments PR"}, "Review the payments PR"],
+      [{entry: {id: "4", first_prompt: "Hi Ann, can you review the PR I sent?"}, name: "Hi Ann, can you review"}, "Hi Ann, can you review"],
+      [{entry: {id: "5"}, name: "Release notes", focus: "release notes"}, "Release notes"],
+      [{sid: "6", name: "Old one", task: "PAY-9 Close the books"}, "Old one · PAY-9 · Close the books"]];
+    const bad = cases.filter(([x, want]) => H.sesTitle(x) !== want).map(([x, want]) => H.sesTitle(x) + " ≠ " + want);
+    if (H.sesTitle(cases[0][0], true) !== "Ledger cleanup · PAY-7") bad.push("short: " + H.sesTitle(cases[0][0], true));
+    if (bad.length) fail("S-22 (#628) the headline: " + bad.join("; "));
+    // one place makes a headline: the views take sesTitle/sesParts, never their own mix of key, project and task
+    const views = ["sessions.js", "map.js", "inbox.js", "board.js"].map(f => fs.readFileSync(path.join(__dirname, "..", "static", "js", f), "utf8")).join("\n");
+    const more = ["sessions.js", "search.js", "map.js"].map(f => fs.readFileSync(path.join(__dirname, "..", "static", "js", f), "utf8")).join("\n");
+    for (const w of ["rc.task?.trim() || name", "cutTo(sesName(p.s)", "title: e.title || e.ai_title", "[\\s:—–-]+(\\S.*)$/.exec(name)"])
+      if (more.includes(w)) fail("S-22 (#628, #627 A): a view makes its own headline: " + w);
+    for (const w of ["x.task?.trim() || name", "cutTo(sesName(s), 60)", "return sesName(s || c)"])
+      if (views.includes(w)) fail("S-22 (#628): a view makes its own headline: " + w);
+  }
   // CARD-28 (#383, #500): no trail of earlier focuses nor a strip of sessions above the map (every session is a leaf);
   // the pin is among the controls
   if (/map-trail|map-crumb|mapBackTo|"map-bar"|map-nav/.test(mapJs) || !/class: "map-ov map-zoom"\},\s*el\("span", \{class: "map-gs"\}\), el\("span", \{class: "map-bk"\}\), el\("span", \{class: "map-nx"\}\), el\("span", \{class: "map-fol"\}\)/.test(mapJs)) fail("CARD-30 (#383, #500): a trail or a strip above the map, or the pin not among its controls");
@@ -436,6 +490,88 @@ const fail = msg => { console.error(msg); process.exit(1); };
   // the map takes the screen below its top, at least 360 px
   const {mapFillHeight} = new Function(fn("mapFillHeight") + "; return {mapFillHeight};")();
   if (mapFillHeight(300, 1100) !== 784 || mapFillHeight(900, 1000) !== 360 || !fn("mapApply").includes("mapFillHeight(")) fail("CARD-26: the map does not take the screen below it");
+}
+// PANE-17 (#543): no zero minutes, no minutes beside many hours
+{
+  const {ago} = new Function("t", fnSrc("util.js", "ago") + "; return {ago};")(k => ({justNow: "just now", min: "min", h: "h", d: "d"})[k]);
+  const got = [30, 300, 3600, 6600, 7200, 9 * 3600 + 120, 26 * 3600 + 40 * 60, 50 * 3600].map(ago);
+  if (JSON.stringify(got) !== JSON.stringify(["just now", "5 min", "1 h", "1 h 50 min", "2 h", "9 h 2 min", "26 h", "2 d"])) fail("PANE-17 (#543): times " + JSON.stringify(got));
+}
+// TURN-19 (#541): what is asked first, the words kept, two lines
+{
+  const {askFirst} = new Function(fnSrc("board.js", "askFirst") + "; return {askFirst};")();
+  const got = [askFirst("I lean to 2, since PAY-412 already stores one key per attempt. Which one do you want?"), askFirst("Shall I open a PR?"),
+    askFirst("Done. Tests green."), askFirst("Should I? Maybe. Or wait for X?"), askFirst("")];
+  const want = ["Which one do you want? I lean to 2, since PAY-412 already stores one key per attempt.", "Shall I open a PR?", "Done. Tests green.", "Or wait for X? Should I? Maybe.", ""];
+  if (JSON.stringify(got) !== JSON.stringify(want)) fail("TURN-19 (#541): " + JSON.stringify(got));
+  const css = fs.readFileSync(path.join(STATIC, "css", "board.css"), "utf8"), b = fs.readFileSync(path.join(STATIC, "js", "board.js"), "utf8");
+  if (!/\.tr-q \{[^}]*-webkit-line-clamp: 2/.test(css) || !b.includes("row(s, askFirst(waitAsk(s)), false)")) fail("TURN-19 (#541): Your turn's question on two lines, asked first");
+}
+// M-0a (#542): one word for one state of a session, in every view of a language
+{
+  const lang = l => { const i = s.indexOf("  " + l + ": {"); return s.slice(i, s.indexOf("\n  }", i)); };
+  const val = (seg, k) => (seg.match(new RegExp("\\b" + k + ': "([^"]*)"')) || [])[1] || "";
+  const bad = [];
+  for (const l of ["ru", "en", "id", "el"]) { const g = lang(l), low = x => x.toLowerCase();
+    const busy = [val(g, "act_busy"), val(g, "mapGrp_busy")], idle = [val(g, "act_done"), val(g, "mapGrp_done"), val(g, "cntIdle").replace("{0} ", "")];
+    const me = [val(g, "mapGrp_me"), val(g, "cntMeHead"), val(g, "cntMe").replace("{0} ", "")];
+    const stem = x => low(x).slice(0, 4);
+    if (new Set(idle.map(stem)).size > 1) bad.push(l + " idle: " + idle.join("/"));
+    if (new Set(me.map(stem)).size > 1) bad.push(l + " waiting: " + me.join("/"));
+    if (/cntDone/.test(g)) bad.push(l + ": a session 'done'"); }
+  if (bad.length) fail("M-0a (#542): one word for one state: " + bad.join("; "));
+  if (/t\("cntDone"/.test(fs.readFileSync(path.join(STATIC, "js", "board.js"), "utf8"))) fail("M-0a (#542): the header counts sessions as done");
+}
+// CARD-43 (#552): what each part means for the task in focus; the task's one line counts the same meanings
+{
+  const mapJs = fs.readFileSync(path.join(STATIC, "js", "map.js"), "utf8");
+  const fn = name => { const i = mapJs.indexOf("function " + name + "("); let d = 0, j = mapJs.indexOf("{", i);
+    for (; j < mapJs.length; j++) { if (mapJs[j] === "{") d++; else if (mapJs[j] === "}" && --d === 0) break; } return mapJs.slice(i, j + 1); };
+  const utilJs = fs.readFileSync(path.join(STATIC, "js", "util.js"), "utf8");
+  const {mapMeaning, mapMeanCount, mapAsks} = new Function(BUILD_SRC + (utilJs.match(/const waitsForMe = [^\n]*/) || [""])[0] + ";" + (mapJs.match(/const MAP_MEAN = [^\n]*/) || [""])[0] + ";" + ["mapDone", "mapPartDone", "mapMeaning", "mapMeanCount", "mapAsks"].map(fn).join("\n")
+    + "; return {mapMeaning, mapMeanCount, mapAsks};")();
+  const b = (state, status) => ({kind: "build", node: {tc: {state, status}}}), pr = (ref, state) => ({kind: "pr", node: {ref, state, done: ["MERGED", "CLOSED", "DECLINED"].includes(state)}});  // done: as the server marks it (M-0n)
+  const cases = [[b("running"), null, "work"], [b("finished", "FAILURE"), null, "block"], [b("finished", "SUCCESS"), null, "done"],
+    [{kind: "branch", node: {}}, null, "work"], [pr("u1", "MERGED"), {red: 1}, "done"], [pr("u2"), {red: 2, role: "author", category: "checks"}, "block"],
+    [pr("u3"), {role: "reviewer", category: "review", needs_me: true}, "me"], [pr("u4"), {role: "author", category: "ready", needs_me: true}, "me"], [pr("u5"), {role: "author", category: "review"}, "work"],
+    [pr("u6"), null, "work"], [{kind: "msg", item: {needs_me: true}}, null, "me"], [{kind: "ask"}, null, "me"],
+    // M-0e (#627 C): the server's needs_me decides, not the map's own reading of role and category: a review the user's
+    // rule put off, my PR that is ready but a rule says not mine, a message that does not ask me, wait for no one
+    [pr("u7"), {role: "reviewer", category: "review", needs_me: false}, "work"], [pr("u8"), {role: "author", category: "me", needs_me: false}, "work"],
+    [{kind: "msg", item: {}}, null, "work"]];
+  const got = cases.map(([p, live]) => mapMeaning(p, live)), want = cases.map(c => c[2]);
+  if (JSON.stringify(got) !== JSON.stringify(want)) fail("CARD-43 (#552): meanings " + JSON.stringify(got));
+  const live = p => (cases.find(c => c[0] === p) || [])[1];
+  const n = mapMeanCount(cases.map(c => c[0]), live);
+  if (JSON.stringify(n) !== JSON.stringify({block: 2, me: 4, work: 7, done: 2})) fail("CARD-43 (#552): the task's line " + JSON.stringify(n));
+  const o = {links: [{sid: "a"}, {sid: "b"}, {sid: "c", closed: true}]};
+  const asks = mapAsks([{entry: {id: "a"}, lane: "me"}, {entry: {id: "b"}, lane: "busy"}, {entry: {id: "c"}, lane: "me"}, {entry: {id: "d"}, lane: "me"}], o);
+  if (asks.map(x => x.k).join() !== "a:a") fail("CARD-43 (#552): the task's sessions that wait for me " + asks.map(x => x.k));
+  for (const l of ["ru", "en", "id", "el"]) { const i = s.indexOf("  " + l + ": {"), g = s.slice(i, s.indexOf("\n  }", i));
+    const v = k => (g.match(new RegExp("\\b" + k + ': "([^"]*)"')) || [])[1];
+    if (!v("mapMean_block") || !v("mapMean_work") || !v("mapMean_done") || v("mapMean_me") !== v("mapGrp_me")) fail("CARD-43, M-0a (#552): " + l + ": the meanings' words, 'waiting for you' as the sessions' state"); }
+}
+// M-0, S-22 (#539): one session, one model of who it is: every view takes its name and task from sesName and sesKey
+{
+  const pins = {}, ls = {getItem: k => pins[k] ?? null};
+  const {sesName, sesKey} = new Function("localStorage", fnSrc("util.js", "sesName") + fnSrc("util.js", "sesKey") + "; return {sesName, sesKey};")(ls);
+  const live = {entry: {id: "abcdef1234", title: "t"}, name: "MY CENTER: MyCenter 4.0"}, closed = {sid: "abcdef1234", name: "MyCenter 4.0"};
+  const before = [sesName(live), sesName(closed), sesName({entry: {id: "99887766aa"}}), sesName({entry: {id: "x1", title: "a.png"}, board_name: ""})];
+  pins["mc.boardPin.abcdef1234"] = "MyCenter 8.0";  // #653: no name pinned in the browser any more: what was kept there is not read
+  const after = [sesName(live), sesName(closed)];
+  if (JSON.stringify(before) !== JSON.stringify(["MyCenter 4.0", "MyCenter 4.0", "99887766", "x1"]) || JSON.stringify(after) !== JSON.stringify(["MyCenter 4.0", "MyCenter 4.0"]))
+    fail("S-22 (#539, #653): a session's one name: " + JSON.stringify([before, after]));
+  const task = (ref, branch) => ({kind: "task", ref, children: branch ? [{kind: "branch", ref: "b"}] : []});
+  const rel = {name: "PAY-430 Release 3.2 on Friday", tree: {roots: [task("PAY-420", true), task("PAY-430")], groups: {}}};
+  const keys = [sesKey(rel), sesKey({...rel, linked: ["OPS-9"]}), sesKey({...rel, name: "Release"}), sesKey({...rel, name: "PAY-999 x"}),
+    sesKey({name: "PAY-405 x", tree: {roots: [], groups: {}}})];
+  if (JSON.stringify(keys) !== JSON.stringify(["PAY-430", "OPS-9", "PAY-420", "PAY-420", ""])) fail("S-22 (#539): a session's one task: " + JSON.stringify(keys));
+  // no view names a session on its own
+  const own = [];
+  for (const f of ["sessions.js", "map.js", "inbox.js", "board.js", "dialogs.js", "search.js"])
+    fs.readFileSync(path.join(STATIC, "js", f), "utf8").split(/\r?\n/).forEach((l, i) => {
+      if (/\.name \|\| (\w+\.)?(entry\.)?(title|sid|ai_title)\b|s\.linked\?\.\[0\]/.test(l.replace(/\/\/.*$/, ""))) own.push(f + ":" + (i + 1)); });
+  if (own.length) fail("S-22 (#539): a view names a session on its own: " + own.join(", "));
 }
 // M-1: a task the session only mentions (or another session has) can be made its own from the task's menu: linked by hand
 {
@@ -454,13 +590,13 @@ const fail = msg => { console.error(msg); process.exit(1); };
   const node = (ref, role) => ({kind: "task", ref, role, children: []});
   const sess = (id, roots, mention) => ({entry: {id}, lane: "done", tree: {roots, groups: {owned: [], mention, hidden: []}}});
   const ss = [sess("a", [node("ABC-1", "own")], [...Array(8)].map((_, i) => node("ABC-" + (10 + i), "mention"))), sess("b", [], [node("ABC-1", "mention")])];
-  const W = {"o:ABC-11": 400, "o:ABC-15": 380}, H = {"o:ABC-11": 44}, box = k => ({w: W[k] || (k.startsWith("s:") ? 360 : k.startsWith("g:") ? 150 : k === "r:" ? 130 : 160),
-    h: H[k] || (k.startsWith("s:") || k.startsWith("g:") ? 30 : k === "r:" ? 34 : 26)});
+  const W = {"o:ABC-11": 400, "o:ABC-15": 380}, H = {"o:ABC-11": 44}, box = k => ({w: W[k] || (k.startsWith("s:") ? 360 : k.startsWith("g:") ? 150 : 160),
+    h: H[k] || (k.startsWith("s:") || k.startsWith("g:") ? 30 : 26)});
   const p = mapTree(ss, mapFocusModel(ss, "s:a"), "s:a", box), ks = Object.keys(p);
   const over = ks.flatMap((x, i) => ks.slice(i + 1).filter(y => p[x].x < p[y].x + box(y).w && p[y].x < p[x].x + box(x).w && p[x].y < p[y].y + box(y).h && p[y].y < p[x].y + box(x).h).map(y => x + "/" + y));
   if (over.length || ks.some(k => p[k].y < 0)) fail("mapTree (CARD-28): wide or tall boxes overlap, or go above the tree " + over);
   if (!mapJs.includes("mapTree(leaves, m, center, null, fold.more, MAPV.narrow)") || !mapJs.includes('n.el.style.width = mapBox(k).w + "px"') || !mapJs.includes("MAP_SIZE.set(")) fail("CARD-28: the map does not use the sizes");
-  if (!/MAP_SIZE\.set\("o:" \+ o\.ref, mapTrueBox\(/.test(mapJs)) fail("CARD-28: a node is not as wide as its text really is");
+  if (!/let bx = mapTrueBox\(/.test(mapJs) || !mapJs.includes('MAP_SIZE.set("o:" + o.ref, bx)')) fail("CARD-28: a node is not as wide as its text really is");
   if (!/\.mo-t \{[^}]*text-wrap: balance/.test(fs.readFileSync(path.join(STATIC, "css", "board.css"), "utf8"))) fail("CARD-28: two lines are not balanced");
 }
 // CARD-14, RAD-11g: a click goes to the session (a card's, a radar row's), the menu is a right click or ⋯; no double
@@ -475,11 +611,11 @@ const fail = msg => { console.error(msg); process.exit(1); };
   if (/box\.replaceChildren\(\.\.\.want\)/.test(board) || !/syncKids\(box, want\)/.test(board) || !/await released\(\);\s*FRONT = f;/.test(dlg))
     fail("CARD-14: the cards are taken out and put back on every drawing, or the front tab redraws them under a press: the click is lost");
 }
-// CARD-15: the properties window keeps the model, the effort, compact, the queue and the details only (the card's
-// menu has the rest); no page asks with the browser's prompt(), which blocks the page
+// CARD-15 (#653): the properties window keeps the task, the notes, the model, the effort, compact, the queue and the
+// details (the card's menu has the name, the color, snooze); no page asks with the browser's prompt(), which blocks the page
 {
   const html = fs.readFileSync(path.join(STATIC, "index.html"), "utf8"), props = html.slice(html.indexOf('<dialog id="dProps"'), html.indexOf("</dialog>", html.indexOf('<dialog id="dProps"')));
-  if (/id="p(Name|Colors|Key|Snooze|Note|Linked)"/.test(props) || !/id="pModel"/.test(props)) fail("CARD-15: the properties window holds what the card's menu has");
+  if (/id="p(Name|Colors|Snooze)"/.test(props) || !["pModel", "pTask", "pNote"].every(id => props.includes('id="' + id + '"'))) fail("CARD-15 (#653): the properties window holds what the card's menu has, or not the task and the note");
   for (const f of files) if (/(^|[^\w.])prompt\(/.test(fs.readFileSync(path.join(STATIC, "js", f), "utf8"))) fail("CARD-15: " + f + " asks with prompt()");
 }
 // CARD-11: what M-1 gives a session (its PRs, Jira questions, mails) are nodes of its tree, not blocks: one already a
@@ -488,14 +624,14 @@ const fail = msg => { console.error(msg); process.exit(1); };
   const u = fs.readFileSync(path.join(STATIC, "js", "util.js"), "utf8");
   const fn = name => { const i = u.indexOf("function " + name + "("); let d = 0, j = u.indexOf("{", i);
     for (; j < u.length; j++) { if (u[j] === "{") d++; else if (u[j] === "}" && --d === 0) break; } return u.slice(i, j + 1); };
-  const {carriedTree} = new Function(fn("prRef") + fn("carriedTree") + "; return {carriedTree};")();
+  const {carriedTree} = new Function("const waitsForMe = o => !!(o && o.needs_me);" + fn("prRef") + fn("carriedTree") + "; return {carriedTree};")();
   const s = {tree: {roots: [{kind: "task", ref: "ABC-1", role: "own", children: [{kind: "pr", ref: "https://github.com/o/r/pull/1", role: "own", children: []}]}],
                     groups: {owned: [], mention: [{kind: "task", ref: "ABC-2", role: "mention", children: []}], hidden: []}},
     prs: [{url: "https://github.com/o/r/pull/1", repo: "r", id: 1, needs_me: true, reasons: []}, {url: "https://github.com/o/r/pull/2", repo: "r", id: 2, title: "Two", reasons: []}],
-    waits: [["jira", {key: "ABC-2", title: "Q", sub: "is it done?"}], ["jira", {key: "ABC-3", title: "Q3", sub: "?"}]],
+    waits: [["jira", {key: "ABC-2", title: "Q", sub: "is it done?", needs_me: true}], ["jira", {key: "ABC-3", title: "Q3", sub: "?"}]],  // M-0e: only the one that waits for me is marked
     mails: [{id: "m1", from: "Ann", subject: "Hi", needs_me: true}]};
   const ct = carriedTree(s), roots = ct.roots.map(n => n.kind + ":" + n.ref + (n.me ? "!" : "")).join(" ");
-  if (roots !== "task:ABC-1 pr:https://github.com/o/r/pull/2 task:ABC-2! task:ABC-3! mail:mail:m1!" || ct.groups.mention.length || !ct.roots[0].children[0].me || !ct.roots[0].children[0].carried)
+  if (roots !== "task:ABC-1 pr:https://github.com/o/r/pull/2 task:ABC-2! task:ABC-3 mail:mail:m1!" || ct.groups.mention.length || !ct.roots[0].children[0].me || !ct.roots[0].children[0].carried)
     fail("carriedTree (CARD-11): " + roots);
   if (s.tree.groups.mention.length !== 1) fail("carriedTree (CARD-11): the session's own tree was changed");
   const ses = fs.readFileSync(path.join(STATIC, "js", "sessions.js"), "utf8");
@@ -537,6 +673,58 @@ const fail = msg => { console.error(msg); process.exit(1); };
 }
 const unknown = [...new Set(fields)].filter(p => !(p in ref));
 if (unknown.length) { console.error("Settings fields with no entry in mycenter/settings/reference.json: " + unknown.join(", ")); process.exit(1); }
+// SUM-1, SUM-2, SUM-4, SUM-5 (#561): the Summary's range, durations and totals
+{
+  const js = fs.readFileSync(path.join(STATIC, "js", "summary.js"), "utf8");
+  const fn = name => { const i = js.indexOf("function " + name + "("); let d = 0, j = js.indexOf("{", i);
+    for (; j < js.length; j++) { if (js[j] === "{") d++; else if (js[j] === "}" && --d === 0) break; } return js.slice(i, j + 1); };
+  const names = ["sumMidnight", "sumAdd", "sumBounds", "sumNum", "sumDur", "sumTotals", "sumWorst", "sumHours", "sumScale", "sumPrevBounds", "sumRange"];
+  const S = new Function("LANG", "t", names.map(fn).join("\n") + "; return {" + names.join(",") + "};");
+  const tz = process.env.TZ; process.env.TZ = "Europe/Berlin";
+  const en = S("en", k => ({min: "min", h: "h"})[k]), ru = S("ru", k => ({min: "мин", h: "ч"})[k]);
+  // SUM-5: a week is Monday..Sunday around the date; the clock change on 29 March 2026 makes its last day 23 h
+  const wk = en.sumBounds("week", new Date(2026, 2, 25, 15)), hrs = wk.slice(1).map((d, i) => (d - wk[i]) / 3600e3);
+  if (wk.length !== 8 || wk[0].getDay() !== 1 || wk[0].getDate() !== 23 || hrs.join() !== "24,24,24,24,24,24,23") fail("sumBounds (SUM-5): " + hrs.join());
+  // SUM-6 (#568): the period before; while this one runs, up to the same day and hour of it (the clock change between
+  // the weeks moves no hour: a Wednesday 15:00 is compared with the Wednesday before at 15:00)
+  const fin = en.sumPrevBounds("week", new Date(2026, 2, 25, 15), new Date(2026, 4, 1));
+  if (fin.cut || fin.b.length !== 8 || fin.b[0].getDate() !== 16) fail("sumPrevBounds (SUM-6): a finished week " + fin.b[0]);
+  const run = en.sumPrevBounds("week", new Date(2026, 2, 31, 9), new Date(2026, 3, 1, 15, 30));
+  if (run.b.length !== 4 || run.b[0].getDate() !== 23 || !run.cut || run.cut.getDate() !== 25 || run.cut.getHours() !== 15 || run.cut.getMinutes() !== 30)
+    fail("sumPrevBounds (SUM-6): a running week " + run.b.length + " " + run.cut);
+  const sun = en.sumPrevBounds("week", new Date(2026, 3, 5, 9), new Date(2026, 3, 5, 15, 30));
+  if (sun.b.length !== 8 || sun.cut.getDate() !== 29 || sun.cut.getHours() !== 15 || sun.cut.getMinutes() !== 30) fail("sumPrevBounds (SUM-6): the Sunday of the clock change at the same hour " + sun.cut);
+  const rd = en.sumPrevBounds("day", new Date(2026, 3, 1, 9), new Date(2026, 3, 1, 10));
+  if (rd.b.length !== 2 || rd.b[0].getDate() !== 31 || rd.cut.getHours() !== 10) fail("sumPrevBounds (SUM-6): today against yesterday by this hour");
+  // SUM-5 (#571): the week's range in the language's own order
+  const rg = [en.sumRange(new Date(2026, 11, 21), new Date(2026, 11, 27)), en.sumRange(new Date(2026, 10, 30), new Date(2026, 11, 6)),
+    ru.sumRange(new Date(2026, 11, 21), new Date(2026, 11, 27))].map(x => x.replace(/\s+/g, " "));
+  if (rg[0] !== "December 21 – 27" || rg[1] !== "November 30 – December 6" || rg[2] !== "21–27 декабря") fail("sumRange (SUM-5): " + rg.join(" | "));
+  const dy = en.sumBounds("day", new Date(2026, 9, 25, 15));
+  if (dy.length !== 2 || (dy[1] - dy[0]) / 3600e3 !== 25) fail("sumBounds day (SUM-5): a day with the clock back is 25 h");
+  process.env.TZ = tz; if (tz === undefined) delete process.env.TZ;
+  // SUM-4: hours, never days; the page's language
+  const durs = [20, 45 * 60, 90 * 60, 82 * 3600].map(en.sumDur).join("|"), rdur = ru.sumDur(90 * 60);
+  if (durs !== "1 min|45 min|1.5 h|82 h" || rdur !== "1,5 ч") fail("sumDur (SUM-4): " + durs + " " + rdur);
+  // SUM-2: leverage, parallel over the steps an agent worked (#567), the peak, the median response, on their own,
+  // the wait share inside my workdays; a day with no prompt of mine counts (#567); the two hours waited most
+  const b = Array.from({length: 144}, () => [0, 0, 0]); for (let j = 60; j < 66; j++) b[j][1] = 2;
+  const days = [{agent: 7200, you: 3600, wait: 600, alone: 1800, in_day: 3000, waited: 300, busy: 3600, w0: 0, w1: 3300, peak: 2, resp: 60, buckets: b, start: 0},
+    {agent: 3600, you: 0, wait: 0, alone: 3600, in_day: 0, waited: 0, busy: 1800, w0: null, w1: null, peak: 2, resp: null, buckets: Array.from({length: 144}, () => [0, 0, 0]), start: 86400}];
+  const T = en.sumTotals(days);
+  if (T.lever !== 3 || T.parallel !== 2 || T.peak !== 2 || T.resp !== 60 || T.wait !== 600 || T.alone !== 5400 || T.share !== 600 / 3600 || T.waited !== 300)
+    fail("sumTotals (SUM-2): " + JSON.stringify(T));
+  const w = en.sumWorst(days);
+  if (!w || w.d !== days[0] || w.j !== 54) fail("sumWorst (SUM-2): the two hours with the most waiting start at 9:00, got " + (w && w.j));
+  // SUM-2: 8..23, wider when there was work earlier
+  const early = Array.from({length: 144}, () => [0, 0, 0]); early[30][0] = 1;
+  if (en.sumHours(days).join() !== "8,23" || en.sumHours([{buckets: early}]).join() !== "5,23") fail("sumHours (SUM-2)");
+  // SUM-2: a vertical scale in whole agents, one for the page: at least 2; a day labels each agent up to 4, a week 2 marks
+  const peak = v => [{buckets: Array.from({length: 144}, (_, j) => [j === 60 ? v : 0, 0, 0])}];
+  const sc = (v, big) => { const x = en.sumScale(peak(v), [8, 23], big); return x.max + ":" + x.levels.join("/"); };
+  const scales = [sc(0.5, true), sc(3.3, true), sc(3.3, false), sc(7.2, true)].join(" ");
+  if (scales !== "2:1/2 4:1/2/3/4 4:2/4 8:2/4/6/8") fail("sumScale (SUM-2): " + scales);
+}
 // Every UI text starts with a capital letter: a menu item, a button, a label, a tooltip, a hint, a message, in every
 // language. Only a fragment glued to other text on its line stays lower case (after "·", a number or a key, inside a
 // request the server builds); those are listed here, and a text that starts with a command keeps its case.
@@ -547,6 +735,8 @@ if (unknown.length) { console.error("Settings fields with no entry in mycenter/s
     // CARD-27, CARD-28 (#516): after " · " in a map line's tip, and after a build's name
     "mapWhy_byHand", "mapWhy_itsWork", "mapWhy_itsBranch", "mapWhy_branchPr", "mapWhy_made", "mapWhy_named", "mapBuildRun", "mapBuildFail", "mapBuildOk",
     "checkNow", "checkNever", "checkFailed",
+    // SUM-4 (#561): after a number ("2,3 peak 3"), after " · " in a task's line, under a duration
+    "sumPeak", "sumSessions", "sumWaited", "sumAgentTime", "sumShare",
     // PR-10: after "Then: " in a pull request's reasons
     "r_waiting_then",
     // S-19: after a session's name in the switch-on bar
@@ -677,4 +867,175 @@ for (const lang of langs) {
     fail("PANE-16 (#529): a label's leading sign is drawn");
 }
 
+// PANE-18 (#586): every dialog has a name; one focus ring; less motion stops all of it
+{
+  const js = files.map(f => fs.readFileSync(path.join(STATIC, "js", f), "utf8")).join("\n"), css = fs.readFileSync(path.join(STATIC, "css", "board.css"), "utf8");
+  const ids = new Set([...html.matchAll(/\bid="([^"]+)"/g), ...js.matchAll(/\bid: "([^"]+)"/g)].map(m => m[1]));
+  const dialogs = [...html.matchAll(/<dialog\b[^>]*>/g)].map(m => m[0]).concat([...js.matchAll(/el\("dialog", \{[^}]*\}/g)].map(m => m[0]));
+  const unnamed = dialogs.filter(d => { const m = d.match(/aria-labelledby"?[=:] ?"([^"]+)"/); return !m || !ids.has(m[1]); });
+  if (dialogs.length < 14 || unnamed.length) fail("PANE-18 (#586): a dialog without a name: " + unnamed.join(" | "));
+  if (!/@media \(prefers-reduced-motion: reduce\) \{\s*\*, \*::before, \*::after \{ animation: none !important; transition: none !important; scroll-behavior: auto !important; \}/.test(css))
+    fail("PANE-18 (#586): less motion stops every animation and transition");
+  if (!/:root body :is\(button, a\[href\], summary, \[tabindex\], input, textarea, select\):focus-visible \{\s*outline: 2px solid var\(--busy\)/.test(css))
+    fail("PANE-18 (#586): one focus ring for every control");
+  if (/(?<!\():focus-visible[^{]*\{[^}]*outline: none/.test(css))  // :not(:focus-visible) only hides a mouse focus
+    fail("PANE-18 (#586): a focus hidden");
+  if (!/@media \(hover: none\) \{\s*\.card \.card-dots, \.rs-row \.rs-dots \{ opacity: 1; \}/.test(css)) fail("PANE-18 (#586): a row's ⋯ on a touch screen");
+}
+// PANE-19 (#587): Settings' forms follow the form's width, the map's tools strip its own, the calendar its own
+{
+  const css = fs.readFileSync(path.join(STATIC, "css", "board.css"), "utf8");
+  for (const [name, re] of [["settings", /\.sbody \{ container: settings \/ inline-size;/], ["map", /\.map-wrap \{ container: map \/ inline-size;/],
+      ["calendar", /\.dwrap \{ container: calendar \/ inline-size;/], ["form", /@container settings \(max-width: 540px\) \{[^}]*\.sform \{ grid-template-columns: minmax\(0, 1fr\); \}/],
+      ["tools", /@container map \(max-width: 740px\) \{\s*\.map \{ --map-tools: 82px; \}/]])
+    if (!re.test(css)) fail("PANE-19 (#587): " + name);
+}
+
+// M-0a (#602): a session's state becomes words and signs in stateOf only; the views (Board row, map, card) call it
+{
+  const sess = fs.readFileSync(path.join(STATIC, "js", "sessions.js"), "utf8"), map = fs.readFileSync(path.join(STATIC, "js", "map.js"), "utf8");
+  const body = sess.slice(sess.indexOf("function stateOf("), sess.indexOf("\n}\n", sess.indexOf("function stateOf(")));
+  const rest = sess.replace(body, "") + map;
+  for (const w of ['"act_offer"', '"act_waits_on"', '"act_waits_for"', '"act_done"', "offerOf(s)", "labelText(s.label)"])
+    if (rest.includes(w)) fail("#602: " + w + " outside stateOf: one state for every view (M-0a)");
+}
+
+// M-0a (#616): a branch is a status: the Board's lane is the session's lane, the word comes from it alone
+{
+  const sj = fs.readFileSync(path.join(__dirname, "..", "static", "js", "sessions.js"), "utf8"),
+    bj = fs.readFileSync(path.join(__dirname, "..", "static", "js", "board.js"), "utf8");
+  if (!/const boardLane = s => s\.lane;/.test(bj)) fail("M-0a (#616): the Board's filter and counts group by the session's lane, as the map's branches do");
+  const at = sj.indexOf("function stateOf"), so = sj.slice(at, sj.indexOf("\n}\n", at));
+  if (!/word = t\(STATE_WORD\[lane\]\)/.test(so) || /s\.activity|label\.snoozed \?|t\(offer \?/.test(so))
+    fail("M-0a (#616): stateOf's word is the status's word (STATE_WORD), never an offer, an activity or a qualifier");
+}
+
+// M-0d (#626): a row's open word comes from objectOf (the model's type), never from the row's own fields
+{
+  const ib = fs.readFileSync(path.join(__dirname, "..", "static", "js", "inbox.js"), "utf8");
+  const at = ib.indexOf("function objectOf"), body = ib.slice(at, ib.indexOf("\n}\n", at)), rest = ib.replace(body, "");
+  const stray = (rest.match(/"rsOpen(Pr|Issue|Item|Mail|Teams)"/g) || []).filter(x => !/OBJ_OPEN/.test(x));
+  if (/it\.key \? "rsOpenIssue"/.test(ib) || stray.length > 0 && rest.replace(/const OBJ_OPEN = \{[^}]*\}/, "").match(/"rsOpen(Pr|Issue|Item|Mail|Teams)"/))
+    fail("M-0d (#626): a row picks its open word itself: " + stray.join(", "));
+}
+
+{  // M-0e (#627 B, C): whether an object waits for me is waitsForMe (the server's needs_me), in every view
+  const js = ["board.js", "inbox.js", "map.js", "util.js", "sessions.js", "summary.js", "search.js"].map(f => [f, fs.readFileSync(path.join(STATIC, "js", f), "utf8")]);
+  for (const [f, src] of js) for (const w of ["urgent: pr.category", "urgent: m.group", "urgent: !!it.urgent", "live.role === \"reviewer\" || live.category", "me: true, question", "p.kind === \"msg\") return \"me\""])
+    if (src.includes(w)) fail("M-0e (#627 C): " + f + " decides itself whether an object waits for me: " + w);
+  for (const [f, src] of js) if (f !== "util.js" && /[.!]needs_me\b/.test(src.replace(/\/\/[^\n]*/g, ""))) fail("M-0e (#627 C): " + f + " reads needs_me itself; ask waitsForMe");
+  if (!/renderRecaps\(d\.recaps \|\| \[\], Object\.values\(lanes\)\.flat\(\)\)/.test(js.find(x => x[0] === "board.js")[1])) fail("M-0e (#627 B): Recaps get the raw sessions, not the lanes every view has");
+}
+{  // M-0f (#627 D, E): one since per session, one age format, in every view
+  const {sinceOf} = new Function(fnSrc("util.js", "tsSec") + fnSrc("util.js", "sinceOf") + "; return {sinceOf};")();
+  const iso = sec => new Date(sec * 1000).toISOString(), e = last => ({id: "x", last_text_ts: iso(last)});
+  const got = [sinceOf({lane: "busy", status_since: 100, entry: e(500)}), sinceOf({lane: "me", status_since: 100, entry: e(500)}),
+    sinceOf({lane: "me", status_since: 100, label: {code: "pr_waits"}, entry: e(500)}), sinceOf({lane: "done", status_since: 900, entry: e(500)})];
+  if (got.join() !== "100,500,100,900") fail("M-0f (#627 D): since " + got.join());
+  const js = ["board.js", "inbox.js", "map.js", "sessions.js", "summary.js", "search.js"].map(f => [f, fs.readFileSync(path.join(STATIC, "js", f), "utf8")]);
+  for (const [f, src] of js) for (const w of ["Math.max(s.status_since", "now - (s.status_since", "Math.round(s / 3600)", "function mapSince("])
+    if (src.includes(w)) fail("M-0f (#627 D, E): " + f + " decides a since or an age itself: " + w);
+  if (!fnSrc("inbox.js", "rsAge").includes("ago(")) fail("M-0f (#627 E): the Radar's age is not the one format");
+}
+{  // M-0g (#627 F): one answer whether a recap is current, in Your turn, the card, Recaps and the Radar's menu
+  const {recapFresh} = new Function(fnSrc("util.js", "tsSec") + fnSrc("util.js", "recapFresh") + "; return {recapFresh};")();
+  const iso = sec => new Date(sec * 1000).toISOString(), s = (lane, text, prompt) => ({lane, entry: {last_text_ts: iso(text), last_prompt_ts: prompt ? iso(prompt) : null}});
+  const got = [recapFresh(s("me", 100), {at: 103}), recapFresh(s("me", 100), {at: 90}), recapFresh(s("busy", 100), {at: 200}),
+    recapFresh(s("me", 100), {at: 300, cutoff: iso(90)}), recapFresh(s("me", 100), {at: 300, cutoff: iso(100)}), recapFresh(s("me", 100, 150), {at: 120}),
+    recapFresh(null, {at: 1}), recapFresh(s("me", 100), null)];
+  if (got.join() !== "true,false,false,false,true,false,false,false") fail("M-0g (#627 F): recap freshness " + got.join());
+  const js = ["board.js", "inbox.js", "sessions.js", "map.js", "search.js"].map(f => [f, fs.readFileSync(path.join(STATIC, "js", f), "utf8")]);
+  for (const [f, src] of js) for (const w of ["tsSec(rc.cutoff) >=", "> rc.at + 5", "<= x.at + 1", "(RECAPS.get(by.entry.id) || {}).next"])
+    if (src.includes(w)) fail("M-0g (#627 F): " + f + " decides itself whether a recap is current: " + w);
+}
+{  // M-0h (#627 G): why a session waits for me is worded once (meWhy), in Your turn, the Board and the map
+  const turn = fnSrc("board.js", "renderTurn"), ask = fnSrc("board.js", "waitAsk");
+  if (turn.includes("labelText(") || !turn.includes("meWhy(s.label)")) fail("M-0h (#627 G): Your turn words why with its own keys, not meWhy");
+  if (ask.includes("nowPermission")) fail("M-0h (#627 G): Your turn words a permission its own way, not meWhy");
+}
+{  // M-0i (#627 H): a pull request's one name, in every view; GitLab's "!" kept
+  const prName = new Function(fnSrc("util.js", "prRef") + fnSrc("util.js", "prLabel") + fnSrc("util.js", "prName") + "; return prName;")();
+  const got = [prName({repo: "api", id: 12, src: "GL"}), prName({repo: "api", id: 12, src: "GL"}, true), prName("https://github.com/o/web/pull/7"),
+    prName("https://github.com/o/web/pull/7", true), prName("https://gl.example/g/api/-/merge_requests/3", true), prName("api!12", true),
+    prName({label: "web#9", ref: "https://x/y"}, true), prName({ref: "https://bb.example/projects/P/repos/core/pull-requests/41"})];
+  if (got.join("|") !== "api!12|!12|web#7|#7|!3|!12|#9|core#41") fail("M-0i (#627 H): names " + got.join("|"));
+  const js = ["board.js", "inbox.js", "map.js", "util.js", "sessions.js", "summary.js", "search.js", "dialogs.js"].map(f => [f, fs.readFileSync(path.join(STATIC, "js", f), "utf8")]);
+  for (const [f, src] of js) for (const w of ['"#" + ((', '"#" + o.key.split', ".label || prLabel(", 'o.ref.replace(/^https?:', '(pr.src === "GL" ? "!" : "#") + pr.id'])
+    if (src.replace(fnSrc("util.js", "prName"), "").replace(fnSrc("util.js", "prRef"), "").includes(w)) fail("M-0i (#627 H): " + f + " names a pull request itself: " + w);
+}
+{  // M-0j (#627 K): a build's state is one answer: run, ok or fail, for a chain's record and the CI layer's words
+  const {buildState, buildsState} = new Function(BUILD_SRC + "; return {buildState, buildsState};")();
+  const got = [{state: "running"}, {state: "queued"}, {state: "finished", status: "SUCCESS"}, {state: "finished", status: "FAILURE"}, {state: "passed"},
+    {state: "failed"}, {state: "canceled"}, {}].map(buildState);
+  if (got.join() !== "run,run,ok,fail,ok,fail,fail,run") fail("M-0j (#627 K): build states " + got.join());
+  if ([buildsState([{state: "passed"}, {state: "running"}]), buildsState([{state: "passed"}, {state: "failed"}]), buildsState([{state: "passed"}])].join() !== "run,fail,ok")
+    fail("M-0j (#627 K): several builds");
+  for (const f of ["util.js", "map.js", "sessions.js", "board.js"]) {
+    const src = fs.readFileSync(path.join(STATIC, "js", f), "utf8").replace(fnSrc("util.js", "buildState"), "");
+    for (const w of ['state !== "finished"', 'state === "finished"', 'status !== "SUCCESS"', 'status === "SUCCESS"'])
+      if (src.includes(w)) fail("M-0j (#627 K): " + f + " decides a build's state itself: " + w);
+  }
+}
+{  // M-0k (#627 L): working is the session's lane (the server's one answer), never the process's raw status
+  for (const f of ["board.js", "inbox.js", "map.js", "sessions.js", "search.js", "dialogs.js", "summary.js", "util.js"])
+    if (/\.status [!=]== "busy"/.test(fs.readFileSync(path.join(STATIC, "js", f), "utf8"))) fail("M-0k (#627 L): " + f + " reads working from the raw status, not the lane");
+}
+{  // M-0l (#627 N): what can be done with a session is its agent's caps (AG-3), never a guess from the agent's name
+  const src = fs.readFileSync(path.join(STATIC, "js", "search.js"), "utf8");
+  if (/caps[^\n]*:\s*row\.agent === "claude"/.test(src) || !src.includes('(row.caps || []).includes("resume")')) fail("M-0l (#627 N): Search guesses Resume from the agent");
+}
+{  // M-0m (#627 I): a tree's node as every view shows it: icon, label, where it opens
+  const nodeOf = new Function("const keyUrl = k => 'https://j/' + k, tcLabel = u => u.split('/').pop();" + fnSrc("util.js", "prRef") + fnSrc("util.js", "prLabel") + fnSrc("util.js", "prName") + fnSrc("util.js", "nodeOf") + "; return nodeOf;")();
+  const got = [nodeOf({kind: "task", ref: "ABC-1"}), nodeOf({kind: "task", ref: "x", keyless: true, url: "https://b"}), nodeOf({kind: "branch", ref: "feat/a"}),
+    nodeOf({kind: "pr", ref: "https://gl.example/g/api/-/merge_requests/3"}, true), nodeOf({kind: "mail", label: "Ann", web: "https://m"}), nodeOf({kind: "chain", ref: "https://tc/b/7"})]
+    .map(o => [o.icon, o.label, o.url].join(",")).join("|");
+  if (got !== "task,ABC-1,https://j/ABC-1|task,x,https://b|branch,feat/a,|pr,!3,https://gl.example/g/api/-/merge_requests/3|mail,Ann,https://m|,TC 7,") fail("M-0m (#627 I): nodes " + got);
+  for (const f of ["util.js", "map.js"]) {
+    const src = fs.readFileSync(path.join(STATIC, "js", f), "utf8");
+    for (const w of ['gi(r.kind === "task" ? "task"', 'r.kind === "task" ? (r.keyless', 'o.kind === "branch" ? o.node.ref : prName(', '[gi("task"), " " + n.ref] : n.kind === "pr"'])
+      if (src.includes(w)) fail("M-0m (#627 I): " + f + " decides a node's look itself: " + w);
+  }
+}
+{  // M-0o (#627 M): what can be done with an object (an issue session, Fix it, Reply) is objectOf's, in every view
+  const objectOf = new Function("t", "const keyUrl = () => '';" + (fs.readFileSync(path.join(STATIC, "js", "inbox.js"), "utf8").match(/^const OBJ_OPEN = .*$/m) || [""])[0] + "\n" + fnSrc("inbox.js", "objectOf") + "; return objectOf;")(k => k);
+  const a = o => { const x = objectOf(o); return [x.issue, x.fix, x.reply].map(Number).join(""); };
+  const got = [a({type: "issue", src: "jira", key: "ABC-1"}), a({type: "issue", src: "github", key: "o/r#1"}), a({type: "issue", key: "ABC-2"}),
+    a({type: "build", state: "failed"}), a({type: "build", state: "canceled"}), a({type: "chat", src: "teams", to: {chat: "1"}}), a({type: "chat", src: "slack", to: {chat: "1"}}),
+    a({type: "chat", src: "teams"})].join(",");
+  if (got !== "100,000,100,010,000,001,000,000") fail("M-0o (#627 M): actions " + got);
+  for (const f of ["inbox.js", "map.js", "dialogs.js", "board.js"]) {
+    const src = fs.readFileSync(path.join(STATIC, "js", f), "utf8").replace(fnSrc("inbox.js", "objectOf"), "");
+    for (const w of ['name === "builds" && it.state', 'name !== "teams"', 'name === "teams" && it.to', 'it.src === "jira"', '(task.src || "jira") === "jira"', 'x.state === "failed" && x.url'])
+      if (src.includes(w)) fail("M-0o (#627 M): " + f + " decides what can be done itself: " + w);
+  }
+}
+{  // AG-3 (#627): Hand over is offered by the session's caps, and a message's mark on the map by its type, never by a name
+  const s = fnSrc("sessions.js", "resumeOrHand");
+  if (!s.includes('.includes("handover")') || /agent/.test(s)) fail("AG-3 (#627): resumeOrHand offers Hand over by caps, not by the agent");
+  if (/p\.feed === "(teams|mail)"/.test(fs.readFileSync(path.join(STATIC, "js", "map.js"), "utf8"))) fail("M-0d (#627): the map's message mark comes from objectOf's type");
+}
+{  // CARD-22 (#650): a session's leaf on the map does what its card does: a click goes, ⋯ opens the card's own menu
+  const src = fs.readFileSync(path.join(STATIC, "js", "map.js"), "utf8"), at = src.indexOf("class: `mn ms lane-"), leaf = at < 0 ? "" : src.slice(at, src.indexOf("for (const o of m.objs)", at));
+  if (!leaf || !/onclick: ev => \{[^}]*goTo\(s\)/.test(leaf) || !leaf.includes("cardMenu(s, atPointer(ev))") || !leaf.includes('dotsBtn("mn-dots", b => cardMenu(s, b))') || /onclick: ev => \{ ev\.stopPropagation\(\); mapSetFocus\(k\); \}, onkeydown/.test(leaf))
+    fail("CARD-22 (#650): the map's session leaf goes on a click and opens the card's menu, as on the Board");
+}
+{  // #594: a Radar row with no time does not freeze the page: each row's day is counted once, at most a year back
+  const ib = fs.readFileSync(path.join(STATIC, "js", "inbox.js"), "utf8");
+  const F = new Function("t", "el", "rsRow", "const LANG = 'en';" + (ib.match(/^const RS_DAYS = .*$/m) || [""])[0] + "\n" + fnSrc("inbox.js", "rsDayStart") + fnSrc("inbox.js", "rsDay") + fnSrc("inbox.js", "rsStrip") + "; return rsStrip;")(
+    (k, ...a) => k + (a.length ? "(" + a.join(",") + ")" : ""), (tag, o, ...kids) => ({tag, text: (o && o.text) || (kids[0] && kids[0].text) || ""}), o => ({tag: "row", text: o.title}));
+  const now = Date.now() / 1000, t0 = Date.now();
+  const rows = [{title: "fresh", at: now - 60}, {title: "days ago", at: now - 3 * 86400}, {title: "no time"}, {title: "zero", at: 0}, {title: "very old", at: now - 5000 * 86400}];
+  const out = F(rows, now).map(x => x.text), ms = Date.now() - t0;
+  if (ms > 500 || out.at(-3) !== "rsNoTime" || !out.slice(-2).every(x => x === "no time" || x === "zero") || !out.includes("very old"))
+    fail("#594: the Radar's days with a row that has no time: " + ms + " ms, " + JSON.stringify(out));
+}
+{  // #653: one session menu for the map and the Board: no branch by the view; no name pinned in the browser; one ⋯
+  const cm = fnSrc("sessions.js", "cardMenu"), wh = fnSrc("sessions.js", "whereItems");
+  if (/\bVIEW\b/.test(cm)) fail("#653: cardMenu branches by the view (only whereItems may)");
+  const [onMap, onBoard] = wh.split(/\n\s*return \[\[t\("cmOnMap"/);  // the map's items, then the Board's
+  if (!onBoard || /cmOnMap/.test(onMap) || /cmOnBoard/.test(onBoard)) fail("#653: a view's menu offers to show the session in that same view");
+  const all = ["util.js", "sessions.js", "board.js", "map.js", "inbox.js", "i18n.js"].map(f => fs.readFileSync(path.join(STATIC, "js", f), "utf8")).join("\n");
+  for (const w of ["boardPin", "BoardPin", "pinBoardName", "cmEdit", "cmRenamePick"]) if (all.includes(w)) fail("#653: " + w + " is left in the page");
+  for (const f of ["sessions.js", "map.js", "inbox.js"]) if (/class: "(icon )?(card|rs|mn-go mn)-dots/.test(fs.readFileSync(path.join(STATIC, "js", f), "utf8"))) fail("#653: " + f + " makes its own ⋯, not dotsBtn");
+}
 console.log(`ok: ${files.length} scripts; ${langs.join(", ")}, ${all.size} keys each; ${new Set(fields).size} Settings fields in the reference`);

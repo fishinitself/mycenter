@@ -23,6 +23,86 @@ This file grows piece by piece. Written so far: the model, sessions, taking into
 - **Bot:** an app account (GitHub's `Bot` type) or a login matching `bot_patterns`.
 - **Ack:** a message matching `ack_patterns` ("thanks", "ok", "done"...): it closes the conversation.
 
+M-0. **One model, many views** (#539). A session, an object and its links each have one model; the Board, the map,
+     Your turn, the Radar, Recaps, search, dialogs and the sessions' tools are views of it. A view chooses what to
+     show and how, never what a thing is: its name, its task, its state and whose turn it is are decided once, in the
+     model, and every view shows the same answer. A change the user makes (a name, a link, a "seen") changes the
+     model, so every view follows it at once. A test keeps each view from computing these on its own.
+M-0a. **One word for one state** (#542, #597, #602, #616). A live session is in one of six states (#601), and each has
+     one word wherever it shows (the Board's status, the map's branches in this order, the header's counts and filter):
+     **waiting for you**, **working**, **waiting on a process** (M-0b), **waiting on others** (M-0c), **idle**,
+     **snoozed** (M-9). A branch is a status: one state is one word, one branch and one count, and nothing else takes
+     the status's place. What kind of wait for me (a permission, a pull request, a mail), an offer (💡, of an idle
+     session), what it waits on are details: the row's detail line, the tip and a sign, never the word; which tool a
+     working session runs is not shown (#616). The words are the same in every view of one language (ru: ждёт
+     тебя, работает, ждёт процесс, ждёт других, свободна, отложена); the header counts the waiting and the snoozed ones only when there are some;
+     the map and the Board are two views of the same states: a session has the same word, the same sign (a clock, two
+     people, a bulb for an offer) and the same words in its tip in both, and on its card (#602);
+     "Your turn" is the pane's name, "done" is for objects (a merged pull request, a closed task), never a session.
+M-0d. **An object is what the model says** (#626, epic #627). Every object the board gives (a list's item, a feed's,
+     the Radar's) carries its type: a pull request, an issue, a mail, a chat, a build, a meeting or an item, from its
+     source and its address, never from its fields; a task key a pull request names in its title is a relation of it,
+     never what it is. A row's open word ("Open the PR", "Open the issue", "Open in Teams") and its links to related
+     tasks ("Open the task ABC-12", where the key's address is known) come from the type, the same in every view.
+M-0e. **What waits for me is the server's answer** (epic #627 B, C). Whether an object (a pull request, a mail, a
+     list's or a feed's item) waits for me is decided once, on the server (`needs_me`: the user's rule, else the board's
+     rule for its kind, RAD-2, RAD-4), and every view takes it: the Radar's urgent rows and their first button, Your
+     turn, a card's tree marks, the map's "Waiting for you" (CARD-43) and the counts. A view never reads it again from
+     an object's role, category, group or urgency. A session's lane is the one Your turn and the Board have, Recaps
+     included.
+M-0f. **One since, one age** (epic #627 D, E). Since when a session is in its state is one answer for the Board, its
+     card, the map and Your turn: a working one since its turn began; one that waits for me for an object (a pull
+     request, a question, a mail) since that object came; else since its last words or its state's start, whichever is
+     later. Every age, the Radar's rows included, is written one way (PANE-17).
+M-0g. **A recap is current or not, once** (epic #627 F). Whether a session's recap is current is one answer for Your
+     turn's question, its card, Recaps and the Radar's menu: the session is not working, and the recap read its last
+     words (its cutoff; else it came after them) and nothing was said or asked since. A recap that is not current
+     words no question and no next step anywhere; the card shows it faded, with its age.
+M-0h. **Why it waits for me, in one wording** (epic #627 G). Why a session waits for me (a permission and its
+     tool, a pull request, a question on a list, a mail) is worded once, as the Board's row says it ("Permission: Bash",
+     "PR: #5: threads: 1"), in Your turn, the Board, the card and the map; the status word ("Waiting for you") is the
+     state's, never repeated in the reason. A session's own question is its words, as TURN-17 and TURN-18 say.
+M-0i. **A pull request's one name** (epic #627 H). A pull request is named one way everywhere: "repo#12" (GitLab
+     "repo!12"), short "#12" / "!12" where its repository is said beside it; from the board's record, a tree's node or
+     its address. The Radar's key, Your turn's reason, a card's tree and line and the map all name it so.
+M-0j. **A build's state, once** (epic #627 K). A build is running, passed or failed by one rule, for a chain's record
+     (finished, successful or not) and the CI layer's words (queued, running, passed, failed, canceled): the card's
+     line and tree, the pipeline, the map's parts and their meanings (CARD-43) all show it so.
+M-0k. **Working is the lane** (epic #627 L). Whether a session works is its lane, the server's one answer (busy):
+     the page's pace, the queued-ask toast, the Radar's "waits on", the properties window and the close action all
+     read it, never the process's raw status.
+M-0l. **What can be done is the agent's caps** (epic #627 N). Whether a closed session can be resumed, forked or
+     closed is its agent's caps (AG-3), on the archive's cards and in Search alike, never a guess from the agent's name.
+M-0m. **A node's look, once** (epic #627 I). A tree's node (a task, a branch, a pull request, a mail, a build) has
+     one icon, one label (a pull request by its one name, M-0i) and one place it opens, the same in a card's line and
+     tree and on the map.
+M-0n. **Finished, once** (epic #627 J). Whether an object is finished (an issue closed, a pull request merged,
+     closed or declined) is decided on the server, which marks every finished node of a session's tree; a card's tree
+     and the map show what it says and never read a pull request's state again.
+M-0o. **What can be done with it, once** (epic #627 M). What a row offers for its object is decided with its type
+     (M-0d), the same in the Radar, the lists, the task picker and the map: an issue of the tracker the issue dialog
+     sets up gets a session set up there and can be handed to a session; a failed build, Fix it; a Teams chat the board
+     can write to, Reply. No view decides it from a feed's name or a source's.
+M-0b. **Waiting on a process** (#581, #597). A session at rest whose own work goes on says so: **waiting on a process**
+     (ru: ждёт процесс), with what it waits for in its own words, never the board's guess. It is a state of its own
+     (M-0a), not my turn, and not idle: the same verb as "waiting for you", another object. An object in its card that
+     waits for me makes it my turn, as it does an idle one's (M-8). It waits while: a background task it started has not ended (the task's
+     description from its transcript; only while Claude Code says its shells run, and not one older than 3 hours, which
+     the card's alert calls forgotten; with no description, the shell's command); or a wake-up it scheduled has not
+     come (its reason); or its answer is marked ⏳, a process (the mark's words). Its answer's mark comes first (#656, the
+     user's choice: the agent writes it knowing the task it started; the task is how it waits, the mark what for):
+     👉 is my turn, 💡 and ✅ idle, ⏳ waiting on a process in the mark's words, 👥 waiting on others (M-0c); a task or
+     a wake-up counts only when the answer has no mark. The instruction says so to the agent: a review it polls in the
+     background is 👥, a build it watches ⏳ (TURN-11). A session that only
+     wrote "waiting for CI" without a mark or a task is idle: nothing says its work goes on. Every view shows it: the
+     Board's status, a card's state line, the header's count, and on the map its own branch, a clock on the leaf with
+     what it waits for in its tip (#591).
+M-0c. **Waiting on others** (#601). A session whose answer is marked 👥 waits for another person: a review, a
+     colleague's or a customer's answer. It says **waiting on others** (ru: ждёт других), with whom and what in the
+     mark's words; it is a state of its own (M-0a), not my turn ("waiting for you" is me, "waiting on others" anyone
+     else), and an object in its card that waits for me makes it my turn (M-8). The mark comes before a background task
+     (M-0b, #656): a review it polls in the background is still waiting on others. The map's leaf has two people, the words in its tip.
+
 ### Links between sessions and objects
 
 Sessions and objects are linked many to many: a session works on several objects (an issue, its pull request, a mail
@@ -41,6 +121,8 @@ M-1. A session that works on an object carries the object: its card shows the ob
 M-2. A mention does not carry the object: it stays where its turn puts it, and the mention is shown as a hint.
 M-3. When no live session works on the object any more, the object is placed by its own turn again, like any object
      without a session; the link stays as history, so the session can be resumed from the object.
+     It is carried by the first of its sessions that is live and not quiet (M-11), best first (W-1): a quiet one
+     ahead does not take it back to its own turn while another live one works on it (#494).
 M-11. A live session silent for `quiet_days` (3; 0 = never) or more does not carry its objects either: they are placed
       by their own turn again, and the session is offered with them, marked with how long it is quiet. The link stays;
       the session carries them again once it speaks.
@@ -165,18 +247,24 @@ The session says itself whether its turn waits for me, in the answer, where I re
 TURN-11. **The mark.** An answer ends with its mark: its last paragraph starts with one of four, then a space and
         the words. 👉: a decision or an action of mine is outstanding and blocks the work asked for; the words state it
         ("👉 Merge #400 now or wait for the review?"). 💡: the work is done, a next step is offered, and silence is
-        fine. ✅: done. ⏳: it waits for a build, a reviewer or another person (with something of mine outstanding too,
-        👉). The words are in the conversation's language; the board reads the mark alone, never a word. Nothing hides
+        fine. ✅: done. ⏳: it waits for a process (a build, a pipeline, a deploy, a run); 👥: for another person (#601) (with something of mine outstanding too,
+        👉). The mark says what the work waits for, not how the agent watches it: a review it polls in the background
+        is 👥 (#656, instruction version 3). The words are in the conversation's language; the board reads the mark alone, never a word. Nothing hides
         it: the mark is part of the answer. The instruction gives the four meanings, the place and the exemptions
         (TURN-16).
 TURN-12. **Where a mark counts.** Only in a session the instruction reached: Claude's transcript holds the plugin's
-        SessionStart hook context with the protocol's token, `mycenter-marks/1` (`hooks/marks.py`, at every start:
+        SessionStart hook context with the protocol's token, `mycenter-marks/<version>` (`hooks/marks.py`, at every start:
         new, resume, clear, compact; #407), which notes the session: the Stop hook asks only sessions it told. Codex
         takes a SessionStart hook's `additionalContext` too (its binary has the output type); the reader takes the
         token from any message that is not the assistant's (the record is to be seen in a live Codex session before
         #395 step 4). Elsewhere (an old answer, an uninstructed session) a paragraph that
         starts like a mark is plain text, and TURN-6 reads it. A mark is the model's word: it never allows an action,
         handles an object or takes one over (TURN-3).
+TURN-12a. **A changed instruction reaches the open sessions** (#607). The token carries the instruction's version; the
+        board notes which version each session was told. A session told an older one (or none: open when the plugin
+        came) gets the current one once, as context with the user's next prompt (`hooks/prompt.py`, UserPromptSubmit),
+        saying it replaces the earlier one; then nothing more until the instruction changes again. Any version counts
+        as told (TURN-12).
 TURN-13. **The parser.** One function, for the hooks and every reader, on the answer as written: its text blocks
         joined, before any clipping, entity decoding or Markdown rendering. The mark is the first character of the
         last non-empty paragraph (CRLF, trailing spaces and blank lines aside; leading bidi controls U+200E, U+200F,
@@ -255,9 +343,13 @@ TURN-17. **Showing it.** Marked prose is the session's words as written: the dia
         (the hook's request is not dialogue; a repair is no second hit). Now and Your turn show the server's primary
         reason, passed from the server as data: for 👉 its words, for a permission the tool, for an object its reason;
         a ✅ repair never replaces the answer it marks. The words keep identifiers (`#400`, `eu_west`) and are cut at
-        grapheme boundaries. A 💡 is shown and not counted (#455): the idle session's state says "Offers", with the
-        offer's words on hover; it is not in Your turn. A recap reads the prose of the turn it is made of; it neither copies a mark into its own
+        grapheme boundaries. A 💡 is shown and not counted (#455): the session stays idle (its status, M-0a, #616), with a
+        bulb, the offer's words in its detail line and its tip ("Offers: …"); it is not in Your turn. A recap reads the prose of the turn it is made of; it neither copies a mark into its own
         answer nor takes an old mark for the current state.
+TURN-19. **The question readable** (#541). A row of Your turn shows the session's question on up to two lines, the
+        rest in its tip, and what is asked first: when the words hold a sentence ending with "?" after others, the last
+        such sentence leads and the reasoning follows ("Which one do you want? I lean to 2, since…"). Words are never
+        changed, only their order.
 TURN-18. **The switch.** The server decides by the current turn's mark (#395 step 4, #453): after the runtime's facts
         (busy, a permission, a question on screen), 👉 puts the session in Your turn with its words as the question
         (TURN-17), and 💡, ✅ and ⏳ keep it out, whatever the text ends with; a recap does not overrule a mark. With no
@@ -285,6 +377,14 @@ S-2. Where the session opens decides what can be set: in a terminal (iTerm2, Ter
 S-3. The color is the board's choice, sent as `/color`; the terminal tab gets the same color. A session for an object
      prefers the color its task already has, else a color no live session uses. A session with no color of its own
      (Codex has no `/color`) shows one picked from its id, the same each time, so its card's edge is never empty (#437).
+S-22. **A session's one name and one task** (M-0, #539, #628). Its **name**: its agent's name or title (cleaned when it is a file or a picture), else its goal (MCP-9), else its
+     first words, else its id; first words are not a name: an agent's name that is only the start of the first
+     request gives way to the goal. Its **headline**, the same in every view: **name [task key, unless the name holds
+     it] [goal, unless the name holds it]**; where room is short the goal is cut first, then the key, never the name;
+     short places (toasts, chips, dialogs, "→ session") show name [key]; the project is in the tip. Its **task**: the key it took (take_key), else the key its name begins with, among its own tasks,
+     else its own task with a branch, else its first own task; a mention never. The Board's identity, the map's leaf,
+     Your turn, the Radar's "→ session", Recaps, search, the archive and every dialog and toast show these two
+     (no name is pinned in the browser, #653: Rename sets it everywhere).
 S-10. Before typing into a session the board empties its input box, so a command, a task or `/exit` is not glued to
      what is there. Mostly that is Claude's grey suggestion, which the screen's plain text cannot tell from typed text;
      text the user typed and did not send is erased too. It types into one tab one line at a time, and `/exit` into a
@@ -321,7 +421,8 @@ S-9. The objects for the context come from the board's sources (their lists, the
 S-11. A place made for a task is named after the task's key; a new session for that task finds the place and works in it
       too. A place made without a task is named after the session and the date, and a task can be linked to it later;
       the place stays where it is.
-S-12. The user removes a place, from its sessions' card or the list of places: never while a live session works in it,
+S-12. The user removes a place, from its sessions' card (a closed session's, in the Archive: a live one works in it, #493)
+      or the list of places: never while a live session works in it,
       and not with work that would be lost (changes not committed, commits not pushed) unless the user confirms after
       seeing them. Removing a worktree removes it from its repository too.
 S-13. Housekeeping: a place nobody has worked in for a week (no session in it, no file changed; the days are a setting,
@@ -329,6 +430,10 @@ S-13. Housekeeping: a place nobody has worked in for a week (no session in it, n
       something to lose (changes not committed, commits not pushed) is never removed by the board: it is shown to the
       user with what would be lost. Each removal is kept in the board's history. Closing a session never removes its
       place: the power switch closes every session, and a closed session is often resumed.
+S-10a. **What became of a queued task is said, never guessed** (#609). The board records what became of each text
+       it queued for a session: typed in, cleared by the user, or not delivered (the session went away first, S-15),
+       and the page says that one ("Typed into …", "… queue was cleared: the task was not sent", "Not delivered …").
+       An empty queue alone says nothing: the user may have cleared it.
 S-15. A task queued for a session's tab that did not go in before the session went away is not typed into it later
       on its own: the session may be resumed for other work. Once the session has been gone a while, its queued tasks
       (not its slash commands, which are safe to apply when it comes back) move aside: its card shows them, in the
@@ -362,6 +467,12 @@ S-19. What a bulk or new start will do is said before it does it, and what it di
       (S-20), and those that stay open (the board can't close them: no tab, not the app). "Switch on" says how many
       opened of how many, how many still wait their turn, and each that failed and why (its folder gone, the app did
       not open it, an error), with "Open it" again (a gone folder: the window that makes it again).
+S-19a. **Close all and a session that waits on a process** (#599, M-0b). Close all lists those sessions apart, each
+      with what it waits for, and asks: wait for them (the default: a session closes when Claude Code says its
+      background shells have ended) or close them now (closing stops the shells). A wake-up it scheduled is never
+      waited for. What closing cut off (stopped shells, a wake-up not come) is kept with the power-off, and "Switch
+      on" tells each such session, once it is live again, what was cut off in its own words; it decides whether to
+      start it again, the board never reruns a process on its own.
 S-21. A session the board starts in a terminal that has not come up after 5 seconds is looked at: the launch line
       writes its tab's tty first, and the board reads that tab's screen (at most every 4 seconds, only until Claude
       Code registers the session) and names what it waits for: the question to trust the folder, a login, the usage
@@ -918,6 +1029,10 @@ CI-13. Each CI is a source kind in the one model of sources (CFG-1): `teamcity`,
        (CFG-8). Secrets are references only (CFG-4).
 CI-14. On a session's card the builds of its branch are the same objects (CI-1), grouped as the CI groups them (a
        TeamCity chain, a workflow's jobs).
+CI-15. A CI's requests of one read go out at once, up to 6 together (#575): GitHub's repositories, TeamCity's branches
+       and shared configurations, and the CIs themselves; the answers are taken in the order a loop would take them, so the same build wins
+       (CI-6), and one repository that fails is still not all (SRC-10). A read of many sessions' branches takes
+       seconds, not minutes, so the header's check (RAD-19) is not held by the builds.
 
 ## Configuration
 
@@ -1042,7 +1157,8 @@ CFG-26. A setting is fixed from the row that shows the problem. A Radar row's me
         (CFG-20). What the board cannot make goes to Claude with the row ("Describe it to Claude").
 CFG-27. The board proposes a setting when it sees a reason, one at a time, as a quiet line at the head of the Radar:
         rows of one author or place (a mail: of one sender) marked seen 3 times in 30 days, when no rule decides them yet
-        ("Don't show such?"); a source failing for 30 minutes; an attention rule that decided nothing for 14 days ("Remove
+        ("Don't show such?"); a source failing for 30 minutes (a read that raises fails too, whatever it read before, and its
+        error is the exception's words: #610); an attention rule that decided nothing for 14 days ("Remove
         it?"); a list that found nothing for 14 days. A change of the config shows its effect on the Radar (CFG-25) and is
         applied as one change of its own in the history, built from the config of that moment, with Undo (CFG-20); the
         rest goes to Claude. "Not now" silences one for a week; radar.suggest false switches them off. What it counts is
@@ -1142,7 +1258,8 @@ AG-2. Three things are kept apart: the agent that does the work (Claude, Codex),
       the lists' queries. Working in one agent does not mean the helper is the same provider; text goes from one
       provider to another only when the user chose so (SEC-4, SEC-16, TEAMS-7).
 AG-3. What the board offers for a session depends on its agent and its host: focus, new, resume, fork, send a text,
-      send it for the end of the turn, close, take off the board, rename, color, compact, model. A provider says which
+      send it for the end of the turn, close, take off the board, rename, color, compact, model, hand over to a new
+      session (#627: the page offers Hand over by this, never by the agent's name). A provider says which
       of these a host allows; one it does not allow is not offered, and an agent that can do more keeps it.
 AG-3a. **The page asks the server, not the tab** (#329). What the page offers for a live session (the card's menu, the
        properties window, Close all's dialog) comes from the server's answers: the session's `caps`, and what the
@@ -1388,10 +1505,8 @@ CARD-40. **Attention filters** (#339). On the session board the waiting, working
 CARD-41. **Recognizing a session** (#405). Identity tells which work this is. The goal tells what the agent is
          doing now. Progress describes the current turn. Keep them separate for both agents. Changing the goal,
          reply, recap or terminal focus alone must never replace the identity. In the folded session board use a
-         fixed column for a name pinned in this browser, then a linked task, an own task (branch first), then the
-         project or session name. Ignore mentions. Link a key when its tracker is known. Show the agent and, when
-         available, the related PR or the key under a pin. Pinning never renames the underlying session. Search
-         includes pinned names. Keep the goal and progress in the middle and state and age at right. On the
+         fixed column for the session's name and task (S-22), then the project. Ignore mentions. Link a key when its
+         tracker is known. Show the agent and, when available, the related PR or the key. Keep the goal and progress in the middle and state and age at right. On the
          narrowest rows keep identity and goal on separate lines, with progress available on expansion.
 CARD-42. **Waiting longer stands out more** (#484). A Board row whose session waits for me is tinted; from 10 minutes
          of waiting the tint is stronger with a thin bar along its left edge, from an hour stronger still with a wider
@@ -1466,13 +1581,17 @@ CARD-14. A click on a live session's card goes to the session (its tab, or the C
          their own. Enter in the search goes to the one session found. One click is enough when the browser is in
          the back too: the board draws the cards again only after the mouse is released, and only the cards that
          changed are taken out (one taken out under a press loses the click).
-CARD-15. A card's menu holds what the user does often, in three groups. The agent: open in it (what a click does,
-         named after the agent: "Open in Claude"), reply to it (CARD-6), show on the map (CARD-28: the map with the
-         session in focus), fold or unfold. The card: "Edit" in one line (a note, the name, link a task (M-10)), the color,
-         the properties.
-         Out of sight: snooze in one line (1 hour, 3 hours, tomorrow 10:00) or, snoozed, until when and wake (M-9);
-         close. The properties window keeps the rest: the model, the effort, compact, the queue, the details, under the
-         session's name. The menu has no head: it is opened from the card that names the session.
+CARD-15. A card's menu holds what the user does often, in three groups, and it is one menu: the map's leaf opens
+         the same one (#653, the user's choice). The agent: open in it (what a
+         click does, named after the agent: "Open in Claude"), reply to it (CARD-6), where to see it, the one part that
+         depends on the view, never "show here": on the Board show on the map (CARD-28: the map with the session in
+         focus) and unfold or fold; on the map show on the board (the Board with its card unfolded) and put in focus.
+         The card: rename, the color, the properties. Out of sight: snooze in one line (1 hour, 3 hours, tomorrow 10:00)
+         or, snoozed, until when and wake (M-9); close. The properties window, for every session, keeps the rest: the
+         task it is linked to (M-10: keys typed are linked, keys taken out unlinked), its notes and a new one, the model,
+         the effort, compact, the queue, the details, under the session's name. The menu has no head: it is opened from
+         the card that names the session. One ⋯ opens it, the same button and look on the card, the map's leaf and a
+         Radar row. There is no name pinned in the browser (#653): a session has one name (S-22).
 CARD-16. One button folds every open card.
 CARD-33. The waiting count (its arrow in the session board) opens a list in the cards' order, each with what it
          waits for (its recap's next step, else its question): a decision can be taken from there without finding the
@@ -1496,9 +1615,11 @@ CARD-21. The map is the other view of the sessions (key 2; its button again goes
 CARD-22. The map does not move by itself (CARD-17) but to follow the sessions: places change when the focus changes
          (CARD-28, CARD-30), a session comes or goes, or a session's state moves its leaf to another branch (#500, the
          user's choice: the branch says the state), and the nodes glide to them in a moment (with "reduce motion" set
-         in the system they jump); a change of text changes what a node says and moves nothing. A click on a leaf puts
-         its session in focus and its ↗ goes to the session (CARD-14; the ↗ shows on hover and on the keyboard's focus);
-         an object's chip has its node's menu (CARD-12), and a click elsewhere on the object puts it in focus; a click on
+         in the system they jump); a change of text changes what a node says and moves nothing. A session's leaf does
+         what its card on the Board does (#650, the user's choice: the map and the Board are views of the same sessions):
+         a click or Enter goes to the session (CARD-14), its ⋯ and a right click open the card's own menu (its "On the
+         map" reads "Put in focus" there), and ◎ or F puts it in focus (both show on hover and on the keyboard's focus);
+         a row of a session that waits for me in a task's group goes to it too; an object's chip has its node's menu (CARD-12), and a click elsewhere on the object puts it in focus; a click on
          a line puts its far end in focus (the end that is not the focus) (#515).
 CARD-26. The map takes the screen below its top (at least 360 px), the focus fitted in its middle; the wheel scrolls the
          page as anywhere else. The user can zoom the map (a pinch, Ctrl or ⌘ with the wheel, the keys + and −, the
@@ -1506,18 +1627,22 @@ CARD-26. The map takes the screen below its top (at least 360 px), the focus fit
          hold when the focus changes, so the tree stays where the eye left it (#515): only the objects beside it change;
          when the new focus does not fit, the map zooms out just enough, the tree's top left corner staying where it
          was (and moves left or up only when the far side still does not fit) (#516);
-         the fit button fits again. "← Back" among the map's controls (and the key ←) goes to the focus before, with the
+         the fit button fits again. The map is never smaller than 70% (#544): a tree that does not fit at that size
+         starts at its top left corner and is dragged to, and one taller than the screen makes the map (and the page)
+         longer. "← Back" among the map's controls (and the key ←) goes to the focus before, with the
          zoom and place it had. The map is never zoomed or moved by itself, and CARD-20 does not scroll inside it.
-CARD-27. The pointer over a node lights it, its lines and the nodes they lead to, and dims the rest; over a line, it
+CARD-27. The pointer over a node lights it, its lines and the nodes they lead to, and dims the rest (to 70%, so it
+         stays readable, #544); over a line, it
          lights the line and its two ends and tells what they are and how they are linked, and why (#516): linked by
          hand, its work names it, its branch, its branch's pull request, a pull request it made, or only named in its
          words; nothing moves. With a session
          in focus, a line from its object to another leaf shows only while one of its ends is lit, so the lines do not
-         cross the tree (#515); the other leaf is lit and names what it shares with the focus in words ("↔ shared: ABC-1 +2", all of them
-         in its tip; #522).
-CARD-28. **The tree** (#500). The map is a mind map of the live sessions: on the left a root, "Sessions" and their
-         number; from it a branch for each state that has sessions, in this order: they wait for the user, they work,
-         they are free (a snoozed session is free); each branch names its state and shows its number large, and its
+         cross the tree (#515); the other leaf is lit and marks what it shares with the focus: a link sign and their number, their names
+         in its tip (#522, #544).
+CARD-28. **The tree** (#500). The map is a mind map of the live sessions, with no root (#544: their number stands
+         among the map's controls, "Sessions: 14"): at the left edge a branch for each state that has sessions, in this order, one per state of
+         M-0a: they wait for the user, they work, they wait on a process, they wait on others, they are idle, they are
+         snoozed; each branch names its state and shows its number large, and its
          sessions are leaves in the cards' order (CARD-18), unless the user folded it (CARD-31). The branch of those that
          wait also names the one that waits longest and for how long ("⏱ longest 1 h 5 min", from its state's start or
          its last words, whichever is later); a click on that puts it in focus (#514). A leaf is one line: the session's
@@ -1525,13 +1650,15 @@ CARD-28. **The tree** (#500). The map is a mind map of the live sessions: on the
          its state's words are its tip. The node in focus is open: a
          session's leaf is outlined, and its tasks and pull requests (shared or not) and its branches that have no pull
          request yet (with the state of their builds) hang off it in groups by kind, as in a mind map (#522): "Tasks",
-         "PRs", "Branches", each with its number, right of the leaves, level with it, and each group's objects right of
+         "PRs", "Branches", each with its number, right of the leaves, level with it (right of the leaves its lines pass,
+         those level with the column, not of the widest leaf of the whole map, #563), and each group's objects right of
          the group, its own ones and those that lead to the same other session together; the focus's line goes to each
          group and from the group to its objects, a line goes from each object to every other leaf it is linked to, and
          those leaves are lit, so what the current work touches is seen at once. A task or pull request
-         in focus stands there alone, level with its sessions' leaves, and says how many sessions it has when there are
+         in focus stands there alone, level with its sessions' leaves (right of the leaves between them, #563), its lines
+         ending on the outer edge of its focus ring, never across it (#565), and says how many sessions it has when there are
          two or more ("Sessions: 2"; one is what its one line shows, #522);
-         right of it, in groups by kind ("PRs", "Branches", "Builds", "Messages"), stand what it is made of, from the sessions' trees (a task's branches, a branch with
+         right of it, in groups by kind ("PRs", "Branches", "Builds", "Messages"; a task's by meaning, CARD-43), stand what it is made of, from the sessions' trees (a task's branches, a branch with
          pull requests as its pull requests, and their builds with their state in words: running, failed, passed; the
          board's pull requests whose title or branch names the task; a
          pull request's or a branch's builds), each with a plain line to it, and the Radar's messages that name a task
@@ -1560,10 +1687,13 @@ CARD-28. **The tree** (#500). The map is a mind map of the live sessions: on the
          again; with none waiting it does nothing (#514).
 CARD-29. A node shows its state without moving: a done task is dimmed; a session that waits for the
          user is marked on its leaf by a soft pulse (none with "reduce motion"). A leaf names what is wrong at its
-         session, from what the board already knows (#514): "✗ CI" when a pull request on its card has a failed build
-         (seen or not: a red build stays red until it is green), "💬 N" for the Radar's items not seen yet that lead
+         session, from what the board already knows (#514): a red ✕ when a pull request on its card has a failed build
+         (seen or not: a red build stays red until it is green), a speech bubble and N for the Radar's items not seen yet that lead
          to it (the same ones its card shows); the tip says how many. Other problems wait for their data. An ⓘ by the
-         legend opens a key that says what the marks mean: 💬 N, ↔ shared, ✗ CI, >_, and the groups' ▸ ◐ ▾ (#522).
+         legend opens a key that says what the marks mean: the bubble, the link, the ✕, >_, and the groups' ▸ ◐ ▾ (#522).
+         **Room for the names** (#544): each mark is a drawn sign and a number (a speech bubble and N, a link and N, a
+         red ✕), its words in its tip, and a leaf is as wide as its whole name and marks need (240 to 560 px), so a
+         name is never cut short on the map.
 CARD-30. The focus follows the session of the terminal's current tab, at once, also when the terminal is not the front
          window: the map on a second screen follows the work. It is a mode: an icon among the map's controls (zoom, fit; #383)
          turns it off, and the focus is pinned (it changes only by the user's hand) until it is turned on again (#96). It follows only where the board knows the tab (iTerm2); a current tab with no
@@ -1575,12 +1705,29 @@ CARD-31. The map has no navigator above it (#500): every live session is a leaf 
          sessions, their states and what the focus touches are seen on the map itself. A branch folds and unfolds by a
          click on it (▸/▾, also Enter) (#514): a folded branch keeps its number and shows only the session in focus,
          the sessions linked to the focus and the terminal's, and "+N folded · show" for the rest, which unfolds it.
-         Nothing folds by itself; at first "free" is folded (the user unfolds it once and it stays so), and the
+         Nothing folds by itself; at first "idle" is folded (the user unfolds it once and it stays so), and the
          choice is remembered in the browser.
 CARD-32. The legend in the map's corner names the kinds of line. As in Grafana: a click on a kind shows only its lines
          (and the objects left with no line to the focus are hidden; a leaf never is: only folding hides one, CARD-31), a click on the only kind shown shows
          all again; with ⌘ or Ctrl a click adds the kind to those shown or takes it away. The choice is remembered in
          the browser.
+CARD-43. **What a task waits on** (epic #545). Each part of a task in focus means one of four things for it, one word
+         each in every view and language: **Blocks** (a failed build; a pull request whose checks failed), **Waiting for
+         you** (a pull request that waits for my review or my merge, a message on the Radar that names the task, a
+         session of the task that waits for me: its question), **In progress** (a running build, a branch without a pull
+         request, a pull request in review or with its checks running), **Done** (merged, closed, passed). The board has
+         no due dates and no links between tasks, so nothing is guessed from them. The task in focus says it in one
+         line under its title, only the meanings it has: "Blocks 2 · Waiting for you 1 · In progress 2 · Done 2"
+         (#552); "Waiting for you" is the same words as the sessions' state (M-0a).
+         Its parts stand in groups by meaning, in that order, instead of by kind (#553): each group open, Done folded,
+         a click opens or folds it and the choice is remembered. The rows are its parts as CARD-28 says, the pull
+         requests and branches of a session whose one task it is (S-22) that stand under no task, and its sessions
+         that wait for me, each with its name and its question first (TURN-19); a click on such a row puts the session
+         in focus. A pull request or a branch in focus keeps its groups by kind.
+         Each row offers what can be done about it there (#554): **Answer** on a waiting session's row goes to the
+         session; **Fix it** on what blocks, when the board's own Fix it applies (a pull request's failed checks, CI-11;
+         a failed build of mine in the builds feed, the same build's link), hands it to a session as everywhere else;
+         and ↗ goes to the session the part belongs to. Nothing else is offered: no new flows.
 
 ### The screen stays still
 
@@ -1610,7 +1757,7 @@ CARD-20. The page scrolls by itself only to the terminal's current tab, when the
 | background tasks | an alert; the list in the open card |
 | ⚙ properties | the card's menu and the properties window (CARD-15) |
 | ⏻ close | the card's menu (CARD-15) |
-| the busy activity and its task | "Now" (CARD-4) in the open card; the activity in the Board's row |
+| the busy session's task | "Now" (CARD-4) in the open card |
 | Claude's last text, the recap ("where it stopped") | the open card (CARD-5) |
 | the last request in an open card | the open card (CARD-2) |
 | pull request blocks with their reasons, ask, open, ✕, ✉ N | nodes (CARD-11); reasons in the node, the rest in its menu |
@@ -1726,7 +1873,8 @@ RAD-10a. Above a "now" line the near future: today's meetings that need me (RAD-
         button and Join join a meeting (#96).
 RAD-10b. A scale at the side marks the time: the future's hours, now, the past hours, today, yesterday, the days of the
         week. It is compressed: the last hours take more room than the older days, so today does not shrink into the
-        first rows.
+        first rows. It counts days a year back at most; a row older than that goes on the last day, and a row with no
+        time goes last, under "No date", never as a row from 1970 (#594: counting back to it froze the page).
 RAD-10c. What kind of action a row wants is its icon and color (RAD-11d), not a group: the strip has no groups.
 RAD-10d. A legend at the foot of the Radar, under its lists, names each action with its icon and the count of its rows. As on the map (CARD-32):
         a click on one shows only that action's rows, a click on the only one shown shows all again, and with ⌘ or Ctrl
@@ -1931,12 +2079,93 @@ REC-9. **On-demand Recaps** (#361). New profiles start with the feed hidden. Kee
        Keep summaries on expanded sessions and keep the existing
        background schedule, including while hidden. No extra model requests. Support all themes and
        the four interface languages on narrow and wide screens.
-REC-10. **Unread changes** (#361). Start from the first snapshot as read. Show a dot and count each
-        session with a newer change once. A repeated result with the same task and pending state keeps
-        its change time. A new decision counts even for the same result. Viewing the feed alone reads
-        nothing. Opening a row marks its change read. In Unread it stays until folded. All and Unread
-        filter the feed. Mark all as read covers the entire feed. Store only session IDs and timestamps
-        for read state in the browser. Closed sessions require an explicit Resume.
+REC-10. **History, not an inbox** (#361, #605). The feed has no read state and no count: a recap asks nothing of
+        the user (what waits for them is in Your turn and the Radar), so a badge of unread ones only grew. A change
+        (a new result or decision; a repeated result with the same task and pending state keeps its change time)
+        moves a session's row to the top; opening a row only opens it.
+
+## Activity Log
+
+ACT-1. **Local history** (#549). Read complete JSONL records from the same enabled agents and top-level
+sessions as PANE-12. Import existing history in the background, then follow appends. A restart, a repeated
+scan or moving a session into the archive leaves one copy of each transition. Keep the agent, session,
+source file and byte offset, timestamp and transition locally. Keep message bodies and tool output out
+of this journal. Retain imported metadata after a source disappears. Recaps can be off, regenerated or pruned without changing the result.
+
+ACT-2. **Evidence**. A Claude prompt or Codex task start opens work. A call opens a tool wait until its
+result. An explicit request for input opens a human wait. Use TURN-6 and TURN-18 on final answers.
+An instructed ⏳ records an external wait without guessing which service it is. Completion and interruption
+end work. An unmatched boundary, a corrupt record or a second start with no intervening end leaves a gap.
+Never add the age of an open interval to work time.
+
+ACT-3. **Task history**. Record explicit board links and unlinks when they change. Pre-existing links
+apply from first observation. Earlier work with no evidence has an empty list of task keys. Split a span
+at each change, retaining the original session and source reference.
+
+ACT-4. **Queries**. Return events and intervals in time order, optionally by session, task and half-open
+time range. Clip after pairing boundaries. Two agents working on the same task from 10:00 to 10:30
+contribute two separate half-hour work intervals. Waiting contributes no work time.
+
+ACT-13. **Retention** (#559). Keep `activity_days` of history (90). Events older than that are deleted, and an import
+or a re-read log skips them, so they never come back. The last task link before the cut stays, so the first kept
+span still knows its task; a span that crosses the cut starts as a gap. A record whose log is gone and has no
+events left is dropped. A longer term re-reads the available logs once. `0` keeps no journal: the file is erased
+and link changes are not stored.
+
+## Summary
+
+The Summary answers two questions about a day or a week, from the Activity Log: how I worked with my agents and how
+well, and which tasks I worked on. Nothing else is on it (#561).
+
+SUM-1. **Numbers.** *Agent time*: the work and tool spans of every session (ACT-2), each counted once. *My time*: an
+estimate from my prompts to any agent (#567): 2 minutes before each prompt (writing it), and of the gap after it a
+credit `min(gap, 10 min × (1 − e^(−gap / 8 min)))`, the last prompt the full 10 minutes (reading, thinking); overlaps
+count once. It is smooth: a minute more between prompts never changes my time by more than a minute. *On their own*:
+agent time outside my time. My *workday* runs from my first prompt of the day to my last; a day with no prompt has
+none. *Waited for me*: the human waits (ACT-2) inside my workday, in agent-hours; a wait outside it is not mine to
+answer. On today, a live session's wait for me still open counts up to now and stretches my workday to now: what waits
+for me right now is in it, not only what I have answered (the user's choice); it has no response time yet, and other
+days never count an open one. The *wait share*: those waits over agent time plus waits, both inside my workdays, so days with more or fewer
+agents compare; the wall time when at least one agent waited is its tip. *Response*: the median of the human waits
+that ended in my workday, under 4 hours. A day with agent work or a prompt of mine is shown, a day of agents alone too.
+
+SUM-2. **How I worked.** One sentence says it: agent time, how many times my time it was, how much of it was without
+me, how many agents worked in parallel on average, and the two hours I was waited for most. Then four numbers:
+*leverage* (agent time over my time), *agents in parallel* (agent time over the time when at least one agent
+worked, #567, with the peak of a 10-minute step), *on their own* (with its share of agent time) and *waited for me* (with
+the wait share and the usual response). Then the day as a strip in 10-minute steps: agents working, agents waiting
+for me and my time; a week is one strip per day. The strip shows 8:00–23:00, wider when there was work earlier or
+later. Its height is a number of agents, on one scale for the whole page (whole agents, at least 2), labelled on the
+left: each agent up to 4 on a day, two marks on a week's strips; the legend says what the height is.
+
+SUM-3. **Which tasks.** One row per task, by agent time, the most first; work with no task is one row per session.
+A span's task is the task its session was linked to at that time (ACT-3), else the session's task as the board names
+it (M-0, CARD-41: the key it took, else a key that names its work; a key only mentioned never counts). A row shows the
+key, the name, what the session did inside the range (its last recap then, REC-4, never a later one), whether a
+session is still live, the agent time and the waits for me. Seven rows show; the rest fold into one line. A row puts
+its task in focus on the map, or its session when it has no task.
+
+SUM-4. **Durations** are hours, never days ("45 min", "1.5 h", "82 h"); the numbers use the page's language.
+
+SUM-5. **Where.** A button in the header opens the Summary over the board, on today (#634); Day and Week switch,
+the arrows go a day or a week back and forward, never past today; a week's range is written in the language's own
+order ("21–27 декабря", "December 21 – 27", #571). It is set in the theme's own fonts and colors, and the Day/Week switch is
+one frame in every theme (no theme's button border inside it, #571). The page sends its local midnights, so a day with a
+clock change is 23 or 25 hours. With no journal (`activity_days` 0) the page says so.
+
+SUM-6. **Against the period before** (#568). Under each of the four numbers, its value in the period before ("The week
+before: ×5.2", "The day before: …"; the wait share for *waited for me*), green when it went the good way (leverage,
+parallel and on their own up, the wait share down), red when the bad way, nothing when that period had no work. While
+the period runs, it is compared with the same part of the one before: the same day and the same wall-clock hour,
+across a clock change ("The week before by now: …", "Yesterday by this hour: …").
+
+SUM-7. **What it gave** (#569). Beside the lever, one quiet line: the tasks worked on in the period (the task rows of
+SUM-3 that have a task, counted once by the server; the task list's own line says the same number, so work with no
+task is not a task there either) and the pull requests opened in it: a PR counts in the period of its first record in the
+journal: the URL a `gh pr create` call of either agent printed (Claude's pr-link record is not one: it comes whenever a
+PR is looked at, checked or merged), once, however often it is printed later. A PR opened another way is not counted. The journal keeps a PR as a hash, never its address (ACT-1). A journal made before this reads its logs once
+more. Not yet, for want of a dated local source: PRs merged, tasks closed, tasks that needed me again; the line is not
+compared with the period before.
 
 ## Panes
 
@@ -2000,6 +2229,8 @@ PANE-11. **Search** (#325, #328). The header, / and Cmd/Ctrl+K open one window o
          Radar, Recaps, Archive. Relevance orders results within each group. A scope shows more. Up/down select, Enter opens the selection, Escape returns.
          The window and input stay fixed through typing, loading and empty or long results. Pending rows are inert.
          Late answers must never overwrite a newer query. The window never changes the board filter (`?q=`, PANE-9).
+         The Board's filter finds tasks too: their list is kept 2 minutes after an answer, never after a failure, which
+         it says ("could not load the tasks"); the next search asks again (#611).
          Menu choices and typed conversation filters become removable tags. Removing one keeps the query.
          Tasks, Radar and Recaps clear conversation filters. A closed session found offers what its agent can do with
          it (AG-3): Resume for Codex as for Claude (#376). A recap found is headed by its task, as in Recaps (REC-3),
@@ -2024,7 +2255,7 @@ PANE-14. **Panel controls** (#368, #369, #371). Each registered panel, including
          their pressed state. Toggle each independently in the grid, preserving its position and size.
          Keep panel headers for the title, count and content actions. Omit pins, close buttons, overlays
          and duplicate visibility menus. A previously open drawer migrates to a visible panel.
-         Badge counts represent waiting sessions, Radar attention items and unread Recaps. Hide zeros.
+         Badge counts represent waiting sessions and Radar attention items (Recaps has none, REC-10). Hide zeros.
          New panels declare their own initial placement and visibility. Adding one must preserve existing
          order, visibility and dimensions. Use shared header, controls and theme tokens in all languages.
 PANE-15. **Archive panel** (#370). No badge. Query local archived history only while visible, 40 results
@@ -2034,12 +2265,35 @@ PANE-15. **Archive panel** (#370). No badge. Query local archived history only w
 
 PANE-4. Hiding a pane only hides it: the board keeps its work. Recaps are still written (the cards show them), the Radar
         still checks its sources and counts. The choice stays in the browser; the server never hears of it.
+PANE-17. **Times say what matters** (#543). An age or a wait reads "just now", minutes under an hour, hours and
+        minutes under ten hours ("1 h 50 min", never "2 h 0 min"), whole hours to two days ("26 h"), then days, the
+        same on the Board, the map, Your turn and the Radar.
 PANE-16. **Icons are drawn** (#529). Every icon on the board is a line drawing from one set, as thick as the board's
         lines and as big as the words beside it: a task, a pull request, a branch, a build's state, open, close, the
         menu, mail, focus, fork, rename, a note, queued and background work, Claude's help, hand over. None is a font
         glyph: those come out tiny, blurred or as another sign in some themes' fonts. A label that starts with such a
         sign (a translation's "✦ Ask") shows it drawn. Words may still name a sign, and arrows and keys inside text
         (→ ↑ ↓ ⌘ ↵) and colour emoji stay text. The map's "active" state is a ring with a half disc inside it.
+PANE-18. **Keyboard and screen readers** (#586). Every dialog has a name, its heading. A switch says whether it is on
+        (the view switch, the map legend's kinds, the theme cards, Summary's Day/Week), and Settings says which tab is
+        current; a tab chosen from the keyboard keeps the focus. A card's fold mark is reached with Tab and folds or
+        opens with Enter or Space, the focus staying on it. The focus is seen wherever it is, in one ring, also inside a
+        clipped pane. A touch screen, with no hover, shows a row's ⋯ always. When the system asks for less motion,
+        nothing on the board moves (no animation, no transition, no smooth scroll), in every theme. What is chosen or
+        hidden is not told by a colour alone (#590): the chosen theme has a check mark, a hidden kind in the map's legend
+        is struck through; a seen or done Radar row is quieter in its colour, not see-through, so it stays readable; the
+        header's controls keep a readable contrast in every theme (Poster's search button among them). The map's and
+        the Board's idle sessions step back (a quieter name, a smaller dot) and the focus and the waiting ones step
+        forward (bolder), so what needs me is seen first; the map's lines are thin and a branch is tinted by its state
+        (#595). A leaf is measured as it is drawn, bold or not, so its name is not cut.
+PANE-19. **Narrow screens** (#587). Down to 390 px wide (a phone, a pane beside a terminal) nothing sticks out sideways
+        and nothing overlaps: the task picker's rows wrap their key and summary and keep their buttons; Settings puts
+        its tabs in a row above that scrolls to the current one, its path on a line of its own (cut short, whole on
+        hover), and its forms, the agents' table among them, shrink to the dialog (by the form's own width, not the
+        window's); Summary fills the screen, its head on two lines, its charts with their three columns; the day strip
+        names every other hour; Search's scopes are a grid of three; the map's legend and zoom go on two lines across
+        a narrow map (the room they take is kept free of the tree), and a leaf is no wider than the map leaves room
+        for at the smallest zoom; the header of every view shortens as the Board's does.
 
 ## Security and privacy
 
@@ -2163,6 +2417,13 @@ SPD-6. The page asks the server for the board's state one request at a time: a r
        other sources (PRs, mail, lists, the calendar, the archive, the version) poll five times slower in a background
        tab. Folding or opening a card draws the sessions (or the archive card) again, not the Radar; each session's
        PRs, mails and list items are found in one pass over the sources, not one pass per card (#244).
+SPD-6a. **A hung or gone server is seen** (#612). Every call of the page fails after 30 seconds without an answer.
+       While the board's state cannot be had, a steady mark in the header says there is no connection and the board
+       shows what it last had (its tip: why); the first failure also says so in a toast. The next answer removes it.
+SPD-6b. **The poll carries what the page draws** (#613). A live session's transcript turns and its search text,
+       and a recap's earlier steps, are not in the polled state: the Board's and Recaps' search asks the server which
+       sessions and recaps have the words in their whole text, once per query, and an opened recap asks for its steps
+       (again when it changes). The demo world's polled state stays under a size ceiling (a test).
 SPD-7. A transcript is read by one reader at a time, each record once. The board's threads (the watcher, the page's
        requests, the Radar's parts) read the live sessions at once; two readers of one transcript must not both move
        where it was read to, or the records after it, a session's answer among them, are never read (#451).
@@ -2224,7 +2485,8 @@ DEMO-13. The demo's world has Codex in it (CX-1): threads of Codex's desktop app
 DEMO-14. The README's GIF tells one story on the demo board and is recorded by a script, never by hand
         (`node bin/tour.mjs`: the demo, headless Chrome, a drawn cursor, captions, ffmpeg): sessions of both agents at
         work, one waiting for the user, a question coming in on the Radar, handed over to the session that works on
-        its issue, which takes it. It is recorded again before each release, so it shows the board as it is.
+        its issue, which takes it; then the map (#537): the sessions by whose turn it is, that session in focus with its
+        tasks, and its task with the other sessions that share it. It is recorded again before each release, so it shows the board as it is.
         The guide's pictures are taken the same way (`node bin/shots.mjs`): the map, Your turn and the Radar, the Board's
         rows, Codex's rows among Claude's, all on the demo.
 
@@ -2232,17 +2494,13 @@ DEMO-14. The README's GIF tells one story on the demo board and is recorded by a
 
 Where sources differ today; each is a candidate for the next piece of work.
 
-G1–G40, G42 (the security rules, epic #207), G44 (the agent layer: the page by the server's answers, #329; every agent's closed sessions, #333), G45 (a source's text in the new-session dialog, SRC-12), G47 (the plugin in a real Codex, checked by hand on Codex 0.178–0.179 with the plugin updated from 0.6.12 to 0.6.24: its hooks fire from Codex's copy and stay trusted after the update, its MCP tools are offered and answer, a closed thread resumes from the board, #379) and G49 (Your turn as one decision: the mark decides, #453, #455; a recap decides nothing, #457; the permission's tool, a recap's cutoff, a turn with no answer, a question's age, #459) are closed: the code does what the rules say. A new gap gets a row here:
+G1–G40, G42 (the security rules, epic #207), G44 (the agent layer: the page by the server's answers, #329; every agent's closed sessions, #333), G45 (a source's text in the new-session dialog, SRC-12), G47 (the plugin in a real Codex, checked by hand on Codex 0.178–0.179 with the plugin updated from 0.6.12 to 0.6.24: its hooks fire from Codex's copy and stay trusted after the update, its MCP tools are offered and answer, a closed thread resumes from the board, #379), G49 (Your turn as one decision: the mark decides, #453, #455; a recap decides nothing, #457; the permission's tool, a recap's cutoff, a turn with no answer, a question's age, #459) and G52–G55 (Codex's Advanced while Codex is off, #491; another agent's threads on closed cards, #492; a removed place on its sessions' card, #493; a quiet first session and its object's turn, #494) are closed: the code does what the rules say. A new gap gets a row here, with the open issue that tracks it; a row whose issue is closed fails the check (`bin/check_gaps.py`, run in CI, #614):
 
-| # | Rule | Gap |
-|---|------|-----|
-| G41 | CI-14 | TeamCity builds, GitHub Actions runs, GitLab CI pipelines, Jenkins builds and pull requests' checks (GitLab merge requests' too) are objects (CI-1..CI-13: `sources/ci`, `rules/builds.py`, the feed `builds`, approving from the row, playing a GitLab manual job, Fix it); GitHub reads only the default branch as shared (no `shared_branches` yet); Bitbucket's requests are recorded on the 8.19 LTS (#188; Bitbucket 10+ refuses Basic authentication: #226); still to do: the cards' chains as builds (CI-14) |
-| G43 | TEAMS-6, TEAMS-7 | Teams: the sign-in, its tokens and Check are done (TEAMS-1..5, #253); the chats and the channels are on the Radar (TEAMS-8..11), with replies confirmed in the system's dialog (TEAMS-6), the send permissions asked at sign-in with Replies on (#503), new chats with New chats on (TEAMS-13, #509), neither yet tried on a real tenant; the Claude account check (TEAMS-7) is SRC-12's rule for Teams, and with an organization set it keeps the whole source off under another account (#409) |
-| G46 | CX-2, CX-22 | Codex's live statuses (its daemon's `active` with waiting for an approval or an answer) are tested only against a stand-in: the contract test runs without a daemon (it never starts one), and nothing records the daemon's answers |
-| G48 | AG-6, CX-9 | Codex sessions in Terminal and tmux are tested up to the driver's call (the command line it gets), not in a real terminal; iTerm2 was checked by hand (#379) |
-| G50 | SRC-13 | Gitea and Teams are not list sources yet: Gitea's issues and pull requests, Teams' message search (#468) |
-| G51 | SRC-13 | A list judges what waits for me only in Jira's and GitHub's items and in the pull requests the board reads (SRC-14): Slack's and Linear's items, GitLab's issues and the pull requests the board does not read have no judgment yet; only Jira, GitHub, Slack, Linear and GitLab offer ready-made choices (Bitbucket's projects and repositories not yet) |
-| G52 | AG-1, AG-9 | Codex's Advanced is shown while Codex is off; only Claude's is hidden (#491) |
-| G53 | CX-3 | Threads run through Codex for another agent's session are dropped from the live cards but not from the closed ones (#492) |
-| G54 | S-12 | A place is removed only from the list of places, not from its sessions' card (#493) |
-| G55 | M-1, M-3 | An object whose first session is a quiet one goes back to its own turn though another live session works on it (#494) |
+| # | Rule | Gap | Issue |
+|---|------|-----|-------|
+| G41 | CI-14 | TeamCity builds, GitHub Actions runs, GitLab CI pipelines, Jenkins builds and pull requests' checks (GitLab merge requests' too) are objects (CI-1..CI-13: `sources/ci`, `rules/builds.py`, the feed `builds`, approving from the row, playing a GitLab manual job, Fix it); GitHub reads only the default branch as shared (no `shared_branches` yet); Bitbucket's requests are recorded on the 8.19 LTS (#188; Bitbucket 10+ refuses Basic authentication: #226); still to do: the cards' chains as builds (CI-14) | #620 |
+| G43 | TEAMS-6, TEAMS-7 | Teams: the sign-in, its tokens and Check are done (TEAMS-1..5, #253); the chats and the channels are on the Radar (TEAMS-8..11), with replies confirmed in the system's dialog (TEAMS-6), the send permissions asked at sign-in with Replies on (#503), new chats with New chats on (TEAMS-13, #509), neither yet tried on a real tenant; the Claude account check (TEAMS-7) is SRC-12's rule for Teams, and with an organization set it keeps the whole source off under another account (#409) | #253 |
+| G46 | CX-2, CX-22 | Codex's live statuses (its daemon's `active` with waiting for an approval or an answer) are tested only against a stand-in: the contract test runs without a daemon (it never starts one), and nothing records the daemon's answers | #621 |
+| G48 | AG-6, CX-9 | Codex sessions in Terminal and tmux are tested up to the driver's call (the command line it gets), not in a real terminal; iTerm2 was checked by hand (#379) | #622 |
+| G50 | SRC-13 | Gitea and Teams are not list sources yet: Gitea's issues and pull requests, Teams' message search (#468) | #468 |
+| G51 | SRC-13 | A list judges what waits for me only in Jira's and GitHub's items and in the pull requests the board reads (SRC-14): Slack's and Linear's items, GitLab's issues and the pull requests the board does not read have no judgment yet; only Jira, GitHub, Slack, Linear and GitLab offer ready-made choices (Bitbucket's projects and repositories not yet) | #623 |

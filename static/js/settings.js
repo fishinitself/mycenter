@@ -515,7 +515,7 @@ function fieldEl(f, obj) {
           el("div", {class: "shint", text: t("sxNewHint") + (appNote ? " " + t("sxCodexAppOwn") : "")}));
       }
       if (part === "codex") {
-        const on = !!getP(SWORK, "codex.on");
+        if (!agentOn("codex")) return box.replaceChildren();  // AG-1, AG-9 (#491): off, nothing of Codex's is offered, as Claude's
         const hours = el("input", {type: "number", min: 1, value: getP(SWORK, "codex.live_hours") ?? "", placeholder: "8"});
         hours.onchange = () => setP(SWORK, "codex.live_hours", hours.value ? Number(hours.value) : undefined);
         const cxModels = el("input", {type: "text", value: (getP(SWORK, "codex.models") || []).join(", "), placeholder: catalogOf("codex") ? catalogOf("codex").models.filter(m => m.main).map(m => m.value).join(", ") : (SINFO.agents?.codex?.own_model) || ""});  // #462
@@ -524,7 +524,7 @@ function fieldEl(f, obj) {
           el("div", {class: "shint", text: t("h_codexOn")}),
           el("div", {class: "ws-q"}, el("span", {class: "ws-l", text: t("sxModels")}), cxModels),  // #445: as Claude's
           el("div", {class: "shint", text: t("sxListsHint")}),
-          ...(on ? [el("div", {class: "ws-q"}, el("span", {class: "ws-l", text: t("fCodexHours")}), hours), el("div", {class: "shint", text: t("h_codexHours")})] : [])));
+          el("div", {class: "ws-q"}, el("span", {class: "ws-l", text: t("fCodexHours")}), hours), el("div", {class: "shint", text: t("h_codexHours")})));
       }
       if (!agentOn("claude")) return box.replaceChildren();  // #444: off, nothing of Claude's is offered
       box.replaceChildren(  // #438: its new sessions are in the table; here its Advanced
@@ -606,7 +606,7 @@ function fieldEl(f, obj) {
         const lost = el("div", {class: "meta pl-lost"}), x = xBtn({class: "icon s-x", title: t("plRemove")});
         const row = el("div", {class: "ws-row pl-row"}, el("b", {class: "ws-pre", text: p.name}), el("span", {class: "ws-path", text: homeShort(p.path)}),
           el("span", {class: "meta", text: [p.key, p.repos.join(", "), p.live ? t("plLive", p.live) : "", p.idle ? t("plIdle") : ""].filter(Boolean).join(" · ")}), x, lost);
-        const lostText = ls => ls.map(l => l.repo ? t("plLost", l.repo, l.changes, l.commits) : t("plFiles", l.n_files, l.files.join(", "))).join(" · ");
+        const lostText = placeLostText;
         if (p.stale_lost) lost.textContent = t("plKept") + " " + lostText(p.stale_lost);  // S-13: old, but something would be lost
         x.onclick = async () => {
           x.disabled = true;
@@ -961,7 +961,7 @@ function fieldEl(f, obj) {
       onclick: () => { setP(obj, f.key, th === "aurora" ? undefined : th); applyTheme(th); mark(th); }},
       th === "system" ? el("div", {class: "tp-split"}, themePreview("light", doc), themePreview("dark", doc)) : themePreview(th, doc),
       el("span", {class: "tp-name", text: t("theme_" + th)})));
-    const mark = sel => cards.forEach(c => c.classList.toggle("on", c.dataset.th === sel));
+    const mark = sel => cards.forEach(c => c.setAttribute("aria-pressed", String(c.classList.toggle("on", c.dataset.th === sel))));  // PANE-18
     grid.append(...cards); mark(sel0);
     wrap.append(grid, el("div", {class: "panel-reset"}, el("button", {id: "resetPanels", type: "button",
       text: t("panesReset"), onclick: () => { resetPanels(); drawSettings(); }}), el("span", {class: "shint", text: t("paneMoveHint")})));
@@ -1100,10 +1100,17 @@ function syncJson() {
   if (!ta) return true;
   try { SWORK = JSON.parse(ta.value || "{}"); return true; } catch (x) { toast(t("setBadJson", x.message)); return false; }
 }
+// PANE-19 (#587): in a narrow window the tabs are a row that scrolls: the current one is brought into sight
+function revealSettingsTab() {
+  $("sTabs").querySelector(".on")?.scrollIntoView({block: "nearest", inline: "nearest"});
+}
 function drawNav() {
+  const back = $("sTabs").contains(document.activeElement);  // PANE-18 (#586): a tab chosen from the keyboard keeps the focus
   $("sTabs").replaceChildren(...SGROUPS.flatMap(([g, tabs]) => [el("div", {class: "sgrp", text: g === "raw" ? "" : t("sgrp_" + g)}),
-    ...tabs.map(tab => el("button", {class: "stab" + (tab === STAB ? " on" : ""), onclick: () => { if (STAB === "json" && !syncJson()) return; STAB = tab; drawSettings(); }},
+    ...tabs.map(tab => el("button", {class: "stab" + (tab === STAB ? " on" : ""), "aria-current": tab === STAB ? "page" : null, onclick: () => { if (STAB === "json" && !syncJson()) return; STAB = tab; drawSettings(); }},
       t("tab_" + tab)))]));
+  if (back) $("sTabs").querySelector(".on")?.focus({preventScroll: true});
+  if ($("dSettings").open) revealSettingsTab();
 }
 // Settings → Lists, "from what you already have": the criteria the user prepared in the connected sources (Jira filters and
 // boards, GitHub repositories and projects, Slack channels, Linear views, projects and
@@ -1224,10 +1231,11 @@ async function openSettings(tab = "general") {
     delete b.user_env; delete b.pass_env;
   }
   $("sPath").textContent = t("setFile", homeShort(d.path));
+  $("sPath").title = t("jsonOpen") + "\n" + d.path;  // PANE-19: cut short in a narrow head, whole on hover
   verLine(d.board || {});
   $("sPath").onclick = () => { if (STAB !== "json") { STAB = "json"; drawSettings(); } };
   SORIG = JSON.stringify(prune(clone(SWORK)));
-  drawSettings(); $("dSettings").showModal(); placeSettings();
+  drawSettings(); $("dSettings").showModal(); placeSettings(); revealSettingsTab();
 }
 // CFG-15: the version that runs, how it is installed, and how it is kept up to date; CFG-18: a newer one on GitHub, and
 // a check now

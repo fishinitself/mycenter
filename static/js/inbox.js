@@ -65,20 +65,23 @@ function prAskBtn(pr, primary) {
 function askDone(r, sessions, sid) {
   if (r.result === "in_app") return askInApp(r);
   const s = sid ? (sessions || []).find(x => x.sid === sid) : (sessions || [])[0];
-  const name = (s && s.name) || t("session");
+  const name = sesName(s) || t("session");
   if (r.result === "queued") askWatch(r.sid || (s && s.sid), name);
-  toast(r.result === "queued_app" ? t("askQueuedApp") : r.result === "queued" ? t(s && s.status === "busy" ? "askBusyFor" : "askQueuedFor", name)
+  toast(r.result === "queued_app" ? t("askQueuedApp") : r.result === "queued" ? t(s && s.lane === "busy" ? "askBusyFor" : "askQueuedFor", name)
     : r.result === "resumed" ? t("askResumed") : openingMsg());
 }
 // a text queued for a live session's tab is typed in by the board once its input box is free (S-10): until then the
-// card shows it in its queue; the page says so when it has gone in, not before
+// card shows it in its queue; the page says what became of it when the server says so (S-10a, #609): typed in,
+// cleared by the user, or not delivered (the session went away), never from an empty queue alone
 const ASK_WATCH = new Map();
 function askWatch(sid, name) { if (sid) ASK_WATCH.set(sid, {name, at: Date.now()}); }
+const ASK_SAY = {typed: "askTyped", cleared: "askCleared", stranded: "askStranded"};
 function askWatched(live) {
   for (const [sid, w] of ASK_WATCH) {
     const s = live.find(x => x.entry.id === sid), age = Date.now() - w.at;
-    if (!s || age > 600000) ASK_WATCH.delete(sid);
-    else if (age > 800 && !(s.pending || []).length) { ASK_WATCH.delete(sid); toast(t("askTyped", w.name)); }
+    const o = s && (s.outcomes || []).find(x => x.at * 1000 >= w.at - 1000 && ASK_SAY[x.how]);
+    if (o) { ASK_WATCH.delete(sid); toast(t(ASK_SAY[o.how], w.name)); }
+    else if (!s || age > 600000) ASK_WATCH.delete(sid);
   }
 }
 async function prAsk(pr, cloneTo, sid, again) {  // sid: the session picked (W-1), "new", or none for the best one; again: RAD-2 review_again (W-3)
@@ -101,7 +104,7 @@ function prShort(pr) {  // "#298: Needs Work, 1 thread"
   // #363: a PR that waits only to be merged says so; a reason is never empty ("#304:")
   const ok = pr.reasons.find(r => r.code === "approved" && (r.who || []).length), can = pr.reasons.some(r => r.code === "can_merge");
   const say = bits.length ? [...new Set(bits)].join(", ") : ok ? t("rsWhy_ready") + " (" + t("r_approved", ok.who.join(", ")) + ")" : can ? t("r_can_merge") : "";
-  return (pr.src === "GL" ? "!" : "#") + pr.id + (say ? ": " + say : "");
+  return prName(pr, true) + (say ? ": " + say : "");  // M-0i
 }
 const liveOwner = pr => pr.card_of || null;  // the live session whose card shows it: the server decides (turn.card_of)
 // RAD-14: what is seen is the server's word (seen); a mark just made shows at once (PENDING)
@@ -240,11 +243,11 @@ const quietMark = s => s.quiet ? " · " + t("smQuiet", s.quiet) : s.handover ? "
 function sessionMenuBtn(sessions, o, primary) {
   const best = (sessions || [])[0];
   if (!best) return null;
-  return el("button", {class: primary ? "primary" : "", text: (best.live ? "→ " : "↻ ") + (best.name || t("session")) + quietMark(best) + " ", title: t("smTip"),
+  return el("button", {class: primary ? "primary" : "", text: (best.live ? "→ " : "↻ ") + (sesName(best) || t("session")) + quietMark(best) + " ", title: t("smTip"),
     onclick: ev => { ev.stopPropagation(); o.seen && o.seen();
       popMenu(ev.currentTarget, "sessMenu", [
         ...sessions.map(s => el("div", {class: "sm-row"},
-          el("button", {text: (s.live ? "→ " : "↻ ") + (s.name || s.sid.slice(0, 8)) + quietMark(s), title: t(s.live ? "goLiveTip" : "smResumeSend"), onclick: () => s.live ? openSession(s) : o.ask(s.sid)}),
+          el("button", {text: (s.live ? "→ " : "↻ ") + sesName(s) + quietMark(s), title: t(s.live ? "goLiveTip" : "smResumeSend"), onclick: () => s.live ? openSession(s) : o.ask(s.sid)}),
           s.live ? el("button", {class: "sm-send", title: t("smSend"), "aria-label": t("smSend"), onclick: () => o.ask(s.sid)}, gi("mail")) : null,  // W-1a: a closed one is resumed with the task
           o.handover && !s.live ? el("button", {class: "sm-send" + (s.handover ? " primary" : ""), title: t("smHandoverTip"), "aria-label": t("smHandoverTip"), onclick: () => o.handover(s.sid)}, gi("handover")) : null)),
         el("button", {class: "sm-new", text: t("newSessionItem"), onclick: () => o.fresh()})]); }}, gi("chevD"));
@@ -285,20 +288,20 @@ function ibPr(pr) {
     color: pr.role !== "reviewer" ? CAT_COLOR[pr.category] || null : null,  // my PR's state as the row's stripe, as its dot elsewhere: ready to merge is green
     key: prRef(pr), url: pr.url, title: pr.title, age: ago(Date.now() / 1000 - pr.updated),
     again: pr.role === "reviewer" && pr.reasons.some(r => r.code === "you_changes_pushed"),
-    aside: pr.reasons.filter(r => r.code === "others_review" || r.code === "team_request").map(prReason).join(", ") || null,  // RAD-12 "Others review" ready: pr.role !== "reviewer" && pr.category === "ready", urgent: pr.category === "me" && pr.role === "author", fresh: pr.events && pr.events.length, seen: () => prSeen(pr),
+    aside: pr.reasons.filter(r => r.code === "others_review" || r.code === "team_request").map(prReason).join(", ") || null,  // RAD-12 "Others review" ready: pr.role !== "reviewer" && pr.category === "ready", urgent: waitsForMe(pr), fresh: pr.events && pr.events.length, seen: () => prSeen(pr),
     sub: (pr.role === "reviewer" ? "@" + pr.author : prCatLabel(pr)) + " · " + prRowReasons(pr).join(" · ")
       + (prRed(pr).length ? " · " + t("prRedChecks", prRed(pr).map(b => b.conf_name).join(", ")) : "") + (pr.events && pr.events.length ? " · ● " + prEvent(pr.events[pr.events.length - 1], pr.role) : ""),
-    actions: [prAskBtn(pr, pr.category === "me"), prSessionBtn(pr, false)],
-    m: {open: "rsOpenPr", fixes: prFixes(pr), links: (pr.builds || []).filter(b => b.state === "failed" && b.url).slice(0, 5).map(b => [t("prOpenCheck", b.conf_name), b.url]), sessions: pr.sessions, ask: (sid, ctx) => prAsk(pr, undefined, sid, ctx && ctx.again), fresh: ctx => prNewSession(pr, undefined, undefined, ctx && ctx.again)}, why: () => whyBtn("pr", pr.key, `${prRef(pr)} ${pr.title}`), attn: ["pr", pr.key, `${prRef(pr)} ${pr.title}`, "prs"]};
+    actions: [prAskBtn(pr, waitsForMe(pr)), prSessionBtn(pr, false)],
+    m: {open: objectOf({type: "pr"}).open, fixes: prFixes(pr), links: (pr.builds || []).filter(b => b.state === "failed" && b.url).slice(0, 5).map(b => [t("prOpenCheck", b.conf_name), b.url]), sessions: pr.sessions, ask: (sid, ctx) => prAsk(pr, undefined, sid, ctx && ctx.again), fresh: ctx => prNewSession(pr, undefined, undefined, ctx && ctx.again)}, why: () => whyBtn("pr", pr.key, `${prRef(pr)} ${pr.title}`), attn: ["pr", pr.key, `${prRef(pr)} ${pr.title}`, "prs"]};
 }
 // with mail from several boxes, a message names its box (Gmail: the address)
 const mailBox = m => MAIL && new Set(MAIL.items.map(x => x.box || "exchange")).size > 1 ? ((m.box || "exchange").startsWith("gmail:") ? m.box.slice(6) : "Exchange") + " · " : "";
 function ibMail(m) {
-  return {kind: "mail", ...mD(m), rk: "mail:" + m.id, icon: "mail", key: null, url: m.web, title: m.subject || "—", age: mailWhen(m), urgent: m.group === "me", who: m.from || null,
+  return {kind: "mail", ...mD(m), rk: "mail:" + m.id, icon: "mail", key: null, url: m.web, title: m.subject || "—", age: mailWhen(m), urgent: waitsForMe(m), who: m.from || null,
     sub: mailBox(m) + m.from + (m.preview ? ": " + m.preview : ""),
     actions: [mailAskBtn(m, true),
       sessionMenuBtn(m.sessions, {ask: sid => mailAsk(m, sid), fresh: () => mailAsk(m, "new")})], checked: m.checked || null, why: () => whyBtn("mail", m.id, m.subject || m.from), attn: ["mail", m.id, m.subject || m.from, "mail"],
-    m: {open: "rsOpenMail", sessions: m.sessions || [], ask: sid => mailAsk(m, sid), fresh: () => mailAsk(m, "new")}};
+    m: {open: objectOf({type: "mail"}).open, sessions: m.sessions || [], ask: sid => mailAsk(m, sid), fresh: () => mailAsk(m, "new")}};
 }
 function ibCal(e) {
   const now = new Date();
@@ -371,16 +374,30 @@ function pvHighlight(h, scroll) {
   if (scroll && hits[0] && sc) { const r = hits[0].getBoundingClientRect(), b = sc.getBoundingClientRect();
     if (r.top < b.top) sc.scrollTop -= b.top - r.top + 8; else if (r.bottom > b.bottom) sc.scrollTop += r.bottom - b.bottom + 8; }
 }
+// #626 (epic #627): what an object is comes from the model (its type); a row's open word and its related links (the
+// tasks a pull request names) come from here, never from the row's own fields (a key is not a task)
+const OBJ_OPEN = {pr: "rsOpenPr", issue: "rsOpenIssue", mail: "rsOpenMail", chat: "rsOpenItem", build: "rsOpenItem", meeting: "rsOpenItem", item: "rsOpenItem"};
+function objectOf(o) {
+  const type = OBJ_OPEN[o.type] ? o.type : "item";
+  const open = type === "chat" && (o.src === "teams" || o.kind === "teams") ? "rsOpenTeams" : OBJ_OPEN[type];
+  const related = (o.refs || []).filter(r => r.type === "issue" && r.key).map(r => [t("rsOpenTask", r.key), typeof keyUrl === "function" ? keyUrl(r.key) : ""])
+    .filter(([, url]) => url);
+  // M-0o (#627 M): what can be done with it, decided here once: an issue of the tracker the issue dialog sets up (Jira)
+  // gets a session set up there; a failed build, Fix it; a Teams chat the board can write to, Reply
+  const issue = type === "issue" && (o.src || "jira") === "jira" && !!o.key;
+  const fix = type === "build" && o.state === "failed", reply = open === "rsOpenTeams" && !!o.to;
+  return {type, open, related, issue, fix, reply};
+}
 const FEED_ICONS = {issue: "msg", slack: "msg", teams: "msg", linear: "msg", list: "msg", jira: "msg"};
 function feedAskBtn(name, it, primary) {  // Claude about the item: in its repository when the board finds one, else pick a folder
-  const fix = name === "builds" && it.state === "failed";  // CI-11: Fix it: the session gets what failed and the end of the log
+  const fix = objectOf(it).fix;  // CI-11: Fix it: the session gets what failed and the end of the log (M-0o)
   return el("button", {class: (primary ? "primary " : "") + "mini-btn", text: t(fix ? "fixIt" : "prAsk"), title: fix ? t("fixItTip") : null,
     onclick: ev => { ev.stopPropagation(); feedAsk(name, it); }});
 }
 // TEAMS-6: a reply is written here; it is sent only when the user clicks Send in the system's own dialog (the server
 // shows it), never by this page alone
 function teamsReplyBtn(name, it) {
-  if (name !== "teams" || !it.to) return null;
+  if (!objectOf(it).reply) return null;  // M-0o
   return el("button", {class: "mini-btn", text: t("teamsReply"), onclick: ev => { ev.stopPropagation(); teamsReply(it); }});
 }
 function teamsReply(it) {
@@ -448,9 +465,9 @@ function listSeen(it) {  // a list's item was opened: its news is not new any mo
 }
 function listSessionBtn(it) {  // as a question: its session, or a new one for its Jira key
   if ((it.sessions || []).length) return sessionMenuBtn(it.sessions, {seen: () => listSeen(it), ask: sid => feedAsk("lists", it, sid),
-    fresh: () => it.src === "jira" ? issueFor("lists", it) : feedAsk("lists", it, "new"),
-    handover: it.src === "jira" && it.key ? sid => splitKey(sid, it.key) : null});
-  return it.src === "jira" ? el("button", {text: t("prSession"), onclick: ev => { ev.stopPropagation(); issueFor("lists", it); }}) : null;
+    fresh: () => objectOf(it).issue ? issueFor("lists", it) : feedAsk("lists", it, "new"),
+    handover: objectOf(it).issue ? sid => splitKey(sid, it.key) : null});
+  return objectOf(it).issue ? el("button", {text: t("prSession"), onclick: ev => { ev.stopPropagation(); issueFor("lists", it); }}) : null;
 }
 async function issueFor(name, it) {  // W-3: a new session for the item's issue, set up in the dialog, with the item's words in it
   openPicker(); await openCreate(it.key);
@@ -460,16 +477,16 @@ async function issueFor(name, it) {  // W-3: a new session for the item's issue,
 function ibFeed(name, it) {
   const list = name === "lists";
   return {kind: it.kind, did: "f:" + name + ":" + it.id, dsig: it.sig || "", rk: list ? it.rid : null, icon: FEED_ICONS[it.kind] || "msg", key: it.key, url: it.app_url || it.url,
-    title: it.title, age: it.when ? ago((Date.now() - Date.parse(it.when)) / 1000) : "", urgent: !!it.urgent, who: it.who || null,
+    title: it.title, age: it.when ? ago((Date.now() - Date.parse(it.when)) / 1000) : "", urgent: waitsForMe(it), who: it.who || null,
     // SRC-14: a pull request the board reads says whom it waits for, as the Radar's pull requests say it
     sub: it.pr ? [it.pr.role === "reviewer" ? "@" + it.pr.author : prCatLabel(it.pr), ...prRowReasons(it.pr)].join(" · ") : it.sub || "",
     fresh: list && !!it.fresh, seen: list ? () => listSeen(it) : null, decide: it.state === "decide" && it.decision ? {feed: name, it} : null,
-    fix: name === "builds" && it.state === "failed" ? () => feedAsk(name, it) : null,  // CI-11 alt: it.alt || null, opens: !!it.opens, checked: it.checked || null,
-    actions: [feedAskBtn(name, it, !!it.urgent), list ? listSessionBtn(it) : null, teamsReplyBtn(name, it)],
+    fix: objectOf(it).fix ? () => feedAsk(name, it) : null,  // CI-11 alt: it.alt || null, opens: !!it.opens, checked: it.checked || null,
+    actions: [feedAskBtn(name, it, waitsForMe(it)), list ? listSessionBtn(it) : null, teamsReplyBtn(name, it)],
     // #507: a Teams row opens in Teams (its app when installed) and replies from its menu; its key is a chat, no issue
-    m: {open: name === "teams" ? "rsOpenTeams" : it.key ? "rsOpenIssue" : "rsOpenItem", reply: name === "teams" && it.to ? () => teamsReply(it) : null,
+    m: {open: objectOf(it).open, links: objectOf(it).related, reply: objectOf(it).reply ? () => teamsReply(it) : null,
       sessions: it.sessions || [], ask: sid => feedAsk(name, it, sid),
-      fresh: list && it.src === "jira" && it.key ? () => issueFor(name, it) : () => feedAsk(name, it, "new")},
+      fresh: list && objectOf(it).issue ? () => issueFor(name, it) : () => feedAsk(name, it, "new")},
     why: () => whyBtn(it.kind, it.id, it.key + " " + it.title), attn: [it.kind, it.id, it.key + " " + it.title, name]};
 }
 function inboxNeeds(withHidden) {  // what waits for me and is not inside a live session's card (RAD-14: the server's top)
@@ -498,7 +515,7 @@ function pvTop(top) {
   if (!PREVIEW || !FEEDS.lists) return top;
   const out = top.filter(o => !o.did.startsWith("f:lists:"));
   for (const it of pvLists().items) {
-    if (!it.needs_me || feedOwner(it)) continue;
+    if (!waitsForMe(it) || feedOwner(it)) continue;
     const o = ibFeed("lists", it);
     const at = Date.parse(it.when) / 1000 || 0;
     if (o && !isDismissed(o)) out.push({...o, at, old: at < Date.now() / 1000 - radarDays() * 86400});
@@ -531,7 +548,7 @@ function rsWhyLine(o) {  // RAD-11g: what the row wants and why, in words, on to
   const said = !o.faded && o.checked && o.checked.why && ((o.checked.new_task ? t("rsWhy_task_mail") + ": " : "") + o.checked.why);  // RAD-5: the model's own words; RAD-2 task_mail
   // a faded row (RAD-7) says what became of it, not what it wanted
   // In work: whose it is and what that session waits for (its recap), so it is plain there is nothing for me
-  const by = o.inWork && rsSession(o), next = by && typeof RECAPS !== "undefined" && (RECAPS.get(by.entry.id) || {}).next;
+  const by = o.inWork && rsSession(o), rcBy = by && typeof RECAPS !== "undefined" && RECAPS.get(by.entry.id), next = recapFresh(by, rcBy) && rcBy.next;  // M-0g: a stale recap says nothing
   // #87: one its session works on, here all the same, says why: news the session has not taken in, or it is snoozed
   const bs = !o.inWork && !o.faded && o.back && rsSession(o), back = bs && t("rsBack_" + o.back, rsSesName(bs));
   const wfor = o.inWork && o.waitOn && by && (o.wait.who ? t("rsWhy_waitFor", o.wait.who, rsSesName(by)) : t(o.waitOn === "person" ? "rsWhy_waitPerson" : "rsWhy_waitBuild", rsSesName(by)));
@@ -552,6 +569,7 @@ function rsLegend(items) {  // under the strip, apart from its time line
   });
 }
 const radarDays = () => (LAST && LAST.radar && LAST.radar.days) || 7;
+const RS_DAYS = 366;  // #594: how far back the Radar counts days; an older row goes on the last one
 function rsDayStart(k, now) {  // the start of the day k days back (local time)
   const d = new Date(now * 1000); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() - k);
   return d.getTime() / 1000;
@@ -570,24 +588,23 @@ function openLong() {  // RAD-12: the tail "Waiting long" opened and in sight
 }
 function rsAge(o, now) {  // RAD-11b: "15 min", "3 h", "2 d"; a meeting keeps its own words ("in 10 min", "until 15:00")
   if (o.kind === "cal" || !o.at) return o.age || "";
-  const s = Math.max(0, now - o.at);
-  return s < 3600 ? Math.max(1, Math.round(s / 60)) + " " + t("min") : s < 86400 ? Math.round(s / 3600) + " " + t("h") : Math.round(s / 86400) + " " + t("d");
+  return ago(Math.max(0, now - o.at));  // M-0f (#627 E), PANE-17: the one age format, as the Board and Your turn
 }
 // #87: what a row's age measures, in a short tip: since its last change, or since it came back to me
 const rsAgeTip = o => o.kind === "cal" || !o.at ? null
   : t(o.again ? "rsAgeBack" : "rsAgeLast", new Date(o.at * 1000).toLocaleString(LANG, {weekday: "short", hour: "2-digit", minute: "2-digit"}));
-const rsKey = o => o.kind === "pr" || o.kind === "review" ? "#" + o.key.split("#").pop() : o.key;  // a pull request by its number: its repository is in the line below
+const rsKey = o => o.kind === "pr" || o.kind === "review" ? prName(o.key, true) : o.key;  // M-0i: a pull request by its number (GitLab's "!12"): its repository is in the line below
 // RAD-7 "In work": the live session that works on the row's object
 const rsSession = o => o.sid && LAST ? (LAST.live || []).find(s => s.entry.id === o.sid) || null : null;
 // REC-7a: whom its idle session waits for, by its recap: "person", "build", or "" (it works, or it is not said)
-const rsWaitOn = o => { const s = rsSession(o); return o.wait && !(s && s.status === "busy") && ["person", "build"].includes(o.wait.on) ? o.wait.on : ""; };
+const rsWaitOn = o => { const s = rsSession(o); return o.wait && !(s && s.lane === "busy") && ["person", "build"].includes(o.wait.on) ? o.wait.on : ""; };
 const rsTailOf = o => o.waitOn === "person" ? "rsPeopleTail" : o.waitOn === "build" ? "rsBuildTail" : "rsWorkTail";
-const rsSesName = s => s.name || s.entry.title || s.entry.id.slice(0, 8);
+const rsSesName = sesName;  // S-22
 // RAD-11g: what can be done with a row, in words: open it; Claude (its sessions, a new one); why it is here, seen
 function rsMenu(o, row) {
   // #145: short: what and why, then the object, its sessions one line each (Hand over in the line), a new one; then
   // snooze and seen; the rules behind "Not right…"
-  const c = o.m || {}, name = s => s.name || s.sid.slice(0, 8);
+  const c = o.m || {}, name = sesName;
   const ctx = {again: actionOf(o) === "review" && !!o.again};  // W-3: what the row says goes with the task
   const open = () => { window.open(o.url, "_blank"); o.seen && o.seen(); };
   const g = rsTarget(o), guess = g.act === "guess" ? [g.s] : [];
@@ -746,7 +763,7 @@ const rsNews = o => (o.rk || o.key) + ":" + o.at, RS_FLIGHT = new Set();
 // menu (the user picks: a guess, several alike, or a new session)
 function rsTo(o) {
   // #88: the name whole (the line cuts it once); no ⋯ of its own beside the row's ⋯
-  const g = rsTarget(o), name = s => s.name || s.sid.slice(0, 8);
+  const g = rsTarget(o), name = sesName;
   const text = {send: () => "→ " + name(g.s), go: () => "→ " + name(g.s), resume: () => "↻ " + name(g.s), guess: () => "? " + name(g.s),
     pick: () => t("rsToPick", g.n), menu: () => (o.m || {}).fresh && !o.faded ? t("rsToChoose") : null}[g.act];
   const s = text && text();
@@ -762,7 +779,7 @@ const handTo = (g, s) => (g.act === "send" || g.act === "resume") && g.s.sid ===
 function rsHandBtn(o) {
   const g = rsTarget(o), c = o.m || {};
   if (!c.ask || o.faded || !g.s) return null;
-  const name = g.s.name || g.s.sid.slice(0, 8);
+  const name = sesName(g.s);
   if (g.act === "go") return RS_SENT.get(rsNews(o)) === g.s.sid ? el("span", {class: "rs-handed", text: t("rsHanded"), title: t("rsHandedTip", name)}) : null;
   if (g.act !== "send" && g.act !== "resume") return null;
   return el("button", {class: "rs-hand", text: t("rsHand"), title: t("rsTipHand", name, CMD),
@@ -824,7 +841,7 @@ function rsRow(o) {
       rsSessionMark(o), el("span", {class: "ib-age", text: rsAge(o, Date.now() / 1000), title: rsAgeTip(o)}),
       el("span", {class: "rs-hover"}, o.fix ? el("button", {class: "rs-approve", text: t("fixIt"), title: t("fixItTip"), onclick: ev => { ev.stopPropagation(); o.fix(); }}) : null,
         o.decide ? el("button", {class: "rs-approve", text: t(o.decide.it.decision.kind === "input" ? "rsProceed" : "rsApprove"), onclick: ev => { ev.stopPropagation(); approveMenu(o, ev.currentTarget.closest(".rs-row")); }}) : null, rsTo(o), rsHandBtn(o) || rsNewBtn(o)),
-      el("button", {class: "icon rs-dots", title: t("cardMenuTip"), "aria-label": t("cardMenuTip"), onclick: ev => { ev.stopPropagation(); rsMenu(o, ev.currentTarget.closest(".rs-row")); }}, gi("dots"))));
+      dotsBtn("rs-dots", b => rsMenu(o, b.closest(".rs-row")))));
 }
 function rsStrip(items, now) {  // the rows in time, newest on top: the future, the "now" line, then the past by the scale
   const at = o => o.kind === "cal" && o.at <= now ? now : o.at || 0;  // a meeting that runs sits at "now" (RAD-10a)
@@ -833,16 +850,20 @@ function rsStrip(items, now) {  // the rows in time, newest on top: the future, 
   // the last hour right under "now"; then every day back to the oldest row, an empty day a faint mark, so time reads on
   const hour = past.filter(o => now - at(o) < 3600), older = past.filter(o => now - at(o) >= 3600);
   out.push(...hour.map(rsRow));
-  const day = o => { for (let k = 0; ; k++) if (at(o) >= rsDayStart(k, now)) return k; };
-  const last = older.length ? day(older[older.length - 1]) : -1;
+  // #594: each row's day is counted once, at most a year back; a row with no time is not dated (it is not 1970: counting
+  // back to it day by day for every row and every day froze the page)
+  const dk = new Map(older.map(o => { const a = at(o); let k = 0; if (!a) return [o, -1]; while (k < RS_DAYS && a < rsDayStart(k, now)) k++; return [o, k]; }));
+  const dated = older.filter(o => dk.get(o) >= 0), undated = older.filter(o => dk.get(o) < 0), has = new Set(dk.values());
+  const last = dated.length ? Math.max(...dated.map(o => dk.get(o))) : -1;
   for (let k = 0; k <= last; k++) {
-    const rows = older.filter(o => day(o) === k);
+    const rows = dated.filter(o => dk.get(o) === k);
     if (rows.length) { out.push(el("div", {class: "rs-sep"}, el("span", {text: rsDay(k, now)})), ...rows.map(rsRow)); continue; }
     let e = k;  // days with nothing in a row: one faint mark, "Sunday – Friday"
-    while (e + 1 <= last && !older.some(o => day(o) === e + 1)) e++;
+    while (e + 1 <= last && !has.has(e + 1)) e++;
     out.push(el("div", {class: "rs-sep empty"}, el("span", {text: e > k ? rsDay(k, now) + " – " + rsDay(e, now) : rsDay(k, now)})));
     k = e;
   }
+  if (undated.length) out.push(el("div", {class: "rs-sep"}, el("span", {text: t("rsNoTime")})), ...undated.map(rsRow));
   return out;
 }
 // RAD-12: under the strip, its tails: what left it, folded; the open ones are kept in the browser
@@ -1009,11 +1030,22 @@ function renderInbox() {
 const RC_OPEN = new Set();
 const RC_DAYS = new Set();  // what was opened or folded by hand in an entry's steps: "<sid>|<the day's start>" and "…|more"
 const RC_FEW = 8;
+// #613: an opened recap's earlier steps, asked for once per change of the recap (its time and number of steps)
+const RC_STEPS = new Map();
+function recapEarlier(x, redraw) {
+  const key = x.at + ":" + x.n_earlier, have = RC_STEPS.get(x.sid);
+  if (have && have.key === key) return have.steps;
+  if (!have || have.key !== key) {
+    RC_STEPS.set(x.sid, {key, steps: have?.steps || null});
+    api("/api/recap_steps", {sid: x.sid}).then(r => { RC_STEPS.set(x.sid, {key, steps: r.earlier || []}); redraw(); }).catch(() => RC_STEPS.delete(x.sid));
+  }
+  return have?.steps || null;
+}
 // REC-4: an entry's earlier steps by day: a few are all shown; of more, the latest day's few, the rest behind a line
 function recapSteps(x, hm, now, redraw) {
   const days = [];
   for (const y of x.earlier) {
-    let k = 0; while (y.at < rsDayStart(k, now)) k++;
+    let k = 0; while (k < RS_DAYS && y.at < rsDayStart(k, now)) k++;  // #594: at most a year back
     if (!days.length || days[days.length - 1].k !== k) days.push({k, steps: []});
     days[days.length - 1].steps.push(y);
   }
@@ -1030,70 +1062,41 @@ function recapSteps(x, hm, now, redraw) {
       open && !few && !i && rest > 0 ? fold(key + "|more", all, (all ? "−" : "+") + rest) : null].filter(Boolean);
   }));
 }
-let RC_UNREAD = false, RC_READ = null;
-try {
-  const saved = localStorage.getItem("mc.rcRead");
-  if (saved) RC_READ = new Map(JSON.parse(saved));
-} catch (_) {}
-// REC-10: keep only session identifiers and change timestamps in this browser.
+// REC-10 (#605): the feed is history, not an inbox: no read state, no count; a change orders it (its change time)
 const recapStamp = x => x.changed || x.at;
-function readRecaps(items, all) {
-  const ids = new Set(all.map(x => x.sid));
-  if (!RC_READ) RC_READ = new Map();
-  for (const sid of RC_READ.keys()) if (!ids.has(sid)) RC_READ.delete(sid);
-  for (const x of items) RC_READ.set(x.sid, recapStamp(x));
-  try { localStorage.setItem("mc.rcRead", JSON.stringify([...RC_READ])); } catch (_) {}
-}
-addEventListener("storage", e => {
-  if (e.key !== "mc.rcRead" || !e.newValue) return;
-  try { RC_READ = new Map(JSON.parse(e.newValue)); } catch (_) { return; }
-  $("lRecaps").dataset.sig = "";
-});
+try { localStorage.removeItem("mc.rcRead"); } catch (_) {}  // the read state an older board kept
 function renderRecaps(all, live) {
   const box = $("lRecaps"), w = qWords(), now = Date.now() / 1000;
   const byId = new Map(live.map(s => [s.entry.id, s]));
-  if (!RC_READ) readRecaps(all, all);
-  const unread = x => (RC_READ.get(x.sid) || 0) < recapStamp(x);
-  const count = all.filter(unread).length;
-  const said = x => qHit([x.name, x.task, x.done, x.next, ...(x.earlier || []).map(y => y.done)].join(" "));
+  const said = x => qHit([x.name, x.task, x.done, x.next].join(" ")) || (MATCH.q === w.join(" ") && MATCH.recaps.has(x.sid));  // #613
   const matches = w.length ? all.filter(x => (byId.has(x.sid) && sessHit(byId.get(x.sid))) || said(x)) : all;
-  // Keep the row being read in place until the reader folds it.
-  const items = matches.filter(x => !RC_UNREAD || unread(x) || RC_OPEN.has(x.sid))
-    .sort((a, b) => recapStamp(b) - recapStamp(a));
+  const items = [...matches].sort((a, b) => recapStamp(b) - recapStamp(a));
   const front = live.find(s => s.tty && s.tty === FRONT.tty)?.entry.id, mark = FRONT.front ? " front" : " front bg";
   const active = x => {
     const s = byId.get(x.sid);
-    return !!s && s.lane !== "busy" && !s.label?.snoozed &&
-      Math.max(tsSec(s.entry.last_text_ts) || 0, tsSec(s.entry.last_prompt_ts) || 0) <= x.at + 1;
+    return !!s && !s.label?.snoozed && recapFresh(s, x);  // M-0g (#627 F)
   };
-  const sig = JSON.stringify([LANG, w, count, RC_UNREAD, all.length, front, mark, Math.floor(now / 60),
-    items.map(x => [x.sid, x.at, x.live, byId.get(x.sid)?.name, unread(x), active(x), RC_OPEN.has(x.sid)])]);
+  const sig = JSON.stringify([LANG, w, all.length, front, mark, Math.floor(now / 60),
+    items.map(x => [x.sid, x.at, x.live, byId.get(x.sid)?.name, active(x), RC_OPEN.has(x.sid), x.n_earlier, !!RC_STEPS.get(x.sid)?.steps])]);
   if (box.dataset.sig === sig) return;
   box.dataset.sig = sig;
   const redraw = () => { box.dataset.sig = ""; renderRecaps(all, live); };
   const empty = !all.length;
-  setPanelCount("recaps", count);
+  setPanelCount("recaps", 0);  // REC-10 (#605): nothing to read off: no badge
   $("nRecaps").textContent = items.length;
-  $("rcRead").disabled = !count;
-  $("rcRead").onclick = () => { readRecaps(all, all); RC_OPEN.clear(); redraw(); };
-  for (const id of ["rcAll", "rcUnread"]) {
-    const only = id === "rcUnread";
-    $(id).setAttribute("aria-pressed", String(only === RC_UNREAD));
-    $(id).onclick = () => { RC_UNREAD = only; RC_OPEN.clear(); redraw(); };
-  }
-  if (!items.length) return box.replaceChildren(el("div", {class: "empty", text: t(empty ? "rcEmpty" : matches.length ? "rcCaught" : "nothingFound")}));
+  if (!items.length) return box.replaceChildren(el("div", {class: "empty", text: t(empty ? "rcEmpty" : "nothingFound")}));
   const hm = at => new Date(at * 1000).toLocaleTimeString(LANG, {hour: "2-digit", minute: "2-digit"});
   const refocus = holdFocus();
   box.replaceChildren(...items.map(x => {
-    const s = byId.get(x.sid), open = RC_OPEN.has(x.sid), n = x.earlier?.length || 0;
-    const name = s?.name || x.name || x.sid.slice(0, 8), title = x.task?.trim() || name;
+    const s = byId.get(x.sid), open = RC_OPEN.has(x.sid), n = x.n_earlier || 0;
+    const steps = open && n ? recapEarlier(x, redraw) : null;  // #613: asked for when opened
+    const name = sesName(s || x), title = sesTitle(s ? {...s, task: x.task} : x);  // S-22 (#628): the headline
     const next = x.waits !== "none" && x.next && x.next !== x.done && x.next !== title && active(x) ? x.next : "";
     const ask = next && x.waits === "user";
     const toggle = () => {
       if (open) RC_OPEN.delete(x.sid);
-      else { RC_OPEN.add(x.sid); readRecaps([x], all); }
+      else RC_OPEN.add(x.sid);
       redraw();
-      if (open && RC_UNREAD && !unread(x)) $("rcUnread").focus({preventScroll: true});
     };
     const go = () => {
       if (s) goTo(s);
@@ -1105,11 +1108,11 @@ function renderRecaps(all, live) {
       x.done && x.done !== title ? el("span", {class: "rc-l rcDone", text: x.done}) : null,
       next ? el("span", {class: "rc-l rcNext" + (ask ? " rc-ask" : ""), text: (ask ? "" : "→ ") + next}) : null);
     return el("div", {class: "rc-item" + (open ? " open" : "") + (x.live ? "" : " gone") + (x.sid === front ? mark : ""),
-      "data-sid": x.sid, "data-mk": "rc:" + x.sid, "data-unread": String(unread(x))},
+      "data-sid": x.sid, "data-mk": "rc:" + x.sid},
       more, open ? el("div", {class: "rc-actions"}, el("span", {text: name, title: name}),
         el("button", {text: t(s ? "goTo" : "resume"), onclick: go})) : null,
       open && n ? el("div", {class: "rc-history", text: t("rcHistory", n)}) : null,
-      open && n ? recapSteps(x, hm, now, redraw) : null);
+      steps ? recapSteps({...x, earlier: steps}, hm, now, redraw) : null);
   }));
   refocus();
 }

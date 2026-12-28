@@ -37,31 +37,44 @@ const errors = [];
 let code = 1;
 try {
   for (let i = 0; i < 600; i++) {  // the demo answers once its world is built and indexed (503 until then)
-    try { if ((await fetch(`http://127.0.0.1:${port}/api/config`)).ok) break; } catch (_) {}
+    try { if ((await fetch(`http://127.0.0.1:${port}/api/config`, {signal: AbortSignal.timeout(3000)})).ok) break; } catch (_) {}
     await sleep(100);
   }
   let ws;
   for (let i = 0; i < 600 && !ws; i++) {  // Chrome may take a while to start on a busy CI machine
     await sleep(100);
-    try { ws = (await (await fetch(`http://127.0.0.1:${cdp}/json`)).json()).find(x => x.type === "page")?.webSocketDebuggerUrl; } catch (_) {}
+    try { ws = (await (await fetch(`http://127.0.0.1:${cdp}/json`, {signal: AbortSignal.timeout(3000)})).json()).find(x => x.type === "page")?.webSocketDebuggerUrl; } catch (_) {}
   }
   if (!ws) throw new Error("Chrome did not start");
-  const sock = new WebSocket(ws); await new Promise((r, j) => { sock.onopen = r; sock.onerror = j; });
+  const sock = new WebSocket(ws); await new Promise((r, j) => { sock.onopen = r; sock.onerror = j; setTimeout(() => j(new Error("Chrome's page did not connect in 30 s (#594)")), 30000); });
   let id = 0; const pend = new Map();
   sock.onmessage = m => {
     const d = JSON.parse(m.data);
     if (pend.has(d.id)) { pend.get(d.id)(d); pend.delete(d.id); return; }
+    if (d.method === "Page.javascriptDialogOpening") {  // #594: an alert or confirm would stop the page: say so, dismiss it
+      errors.push("a dialog opened: " + d.params.type + " " + d.params.message);
+      sock.send(JSON.stringify({id: ++id, method: "Page.handleJavaScriptDialog", params: {accept: false}}));
+    }
     if (d.method === "Runtime.exceptionThrown") errors.push("exception: " + (d.params.exceptionDetails.exception?.description || d.params.exceptionDetails.text));
     if (d.method === "Runtime.consoleAPICalled" && d.params.type === "error") errors.push("console.error: " + d.params.args.map(a => a.value ?? a.description).join(" "));
     if (d.method === "Log.entryAdded" && d.params.entry.level === "error" && !/favicon/.test(d.params.entry.url || "")) errors.push("log: " + d.params.entry.text + " " + (d.params.entry.url || ""));
   };
-  const cmd = (method, params = {}) => new Promise(r => { const i = ++id; pend.set(i, r); sock.send(JSON.stringify({id: i, method, params})); });
+  // #594: a step that never answers fails with its name after STEP_MS, instead of hanging the run with no output
+  const STEP_MS = Number(process.env.SMOKE_STEP_MS) || 180000, TRACE = !!process.env.SMOKE_TRACE;
+  const cmd = (method, params = {}, what = method) => new Promise((r, j) => {
+    const i = ++id, t = setTimeout(() => { pend.delete(i); j(new Error(`step "${what}" got no answer in ${STEP_MS / 1000} s (#594)`)); }, STEP_MS);
+    pend.set(i, d => { clearTimeout(t); r(d); });
+    sock.send(JSON.stringify({id: i, method, params}));
+  });
+  sock.onclose = () => { for (const f of pend.values()) f({result: {exceptionDetails: {text: "the browser's page closed (#594)"}}}); pend.clear(); };
   const ev = async (expr, what) => {
-    const r = await cmd("Runtime.evaluate", {expression: expr, awaitPromise: true, returnByValue: true});
+    const t0 = Date.now(); if (TRACE) process.stderr.write(`→ ${what || "?"}\n`);
+    const r = await cmd("Runtime.evaluate", {expression: expr, awaitPromise: true, returnByValue: true}, what || expr.slice(0, 60));
+    if (TRACE) process.stderr.write(`  ${what || "?"}: ${Date.now() - t0} ms\n`);
     if (r.result?.exceptionDetails) errors.push(what + ": " + (r.result.exceptionDetails.exception?.description || r.result.exceptionDetails.text));
     return r.result?.result?.value;
   };
-  await cmd("Runtime.enable"); await cmd("Log.enable");
+  await cmd("Runtime.enable"); await cmd("Log.enable"); await cmd("Page.enable");
   await cmd("Emulation.setDeviceMetricsOverride", {width: 1400, height: 900, deviceScaleFactor: 1, mobile: false});
   await cmd("Page.navigate", {url: `http://127.0.0.1:${port}/`});
   const codex = () => ev(`(typeof LAST !== "undefined" && LAST && LAST.live || []).filter(s => s.agent === "codex").map(s => s.entry.id + "|" + s.host + "|" + s.status + "|" + (s.name || "")).sort().join(" ; ")`, "codex cards");
@@ -71,7 +84,11 @@ try {
   // CX-2, CX-5, DEMO-13: the scenario's two Codex threads are cards: the app's, one done, one working
   const want = `${FLAKY}|app|idle|Flaky checkout test ; ${HTTP}|app|busy|Upgrade the HTTP client`;
   if (cards !== want) errors.push("codex cards (CX-2): " + cards);
-  // CARD-40: a real Enter toggles the filter. Space on the same focused control restores every row.
+  // CARD-40: a real Enter toggles the filter. Space on the same focused control restores every row. The demo's six
+  // counts fold into the Filter chip at 1400 px (PANE-7), so this runs on a wider window
+  await cmd("Emulation.setDeviceMetricsOverride", {width: 1800, height: 900, deviceScaleFactor: 1, mobile: false});
+  await ev("fitViewSw()", "fit the counts");
+  if (await ev('document.getElementById("sessCounts").classList.contains("folded")', "counts folded")) errors.push("the counts fold at 1800 px");
   await ev('document.querySelector("#sessCounts [data-lane=busy]").focus()', "focus working count");
   for (const [key, code, num, active] of [["Enter", "Enter", 13, true], [" ", "Space", 32, false]]) {
     for (const type of ["keyDown", "keyUp"])
@@ -84,6 +101,7 @@ try {
     })()`, "keyboard filter " + code);
     if (!result) errors.push("board filter by " + code);
   }
+  await cmd("Emulation.setDeviceMetricsOverride", {width: 1400, height: 900, deviceScaleFactor: 1, mobile: false});
   // PANE-12, PANE-13: real files, endpoint, rendered excerpts and passage for both providers.
   const historyView = await ev(`(async () => {
     const wait = () => new Promise(r => setTimeout(r, 100)), names = [];
@@ -110,8 +128,8 @@ try {
   // (the board keeps it, #438); no model or compact (the properties)
   const menu = await ev(`(() => { const s = LAST.live.find(x => x.entry.id === "${FLAKY}"), b = document.createElement("button"); document.body.append(b);
       cardMenu(s, b); const m = document.querySelector(".cm-menu"), items = [...m.querySelectorAll(".cm-item, .cm-pick")].map(x => x.firstChild.textContent);
-      const r = [items.includes(t("cmOpen", "Codex")), items.includes(t("cmReply", "Codex")), items.includes(t("cmRenamePick")), items.includes(t("cmClose")),
-        !!m.querySelector(".cm-colors"), !items.includes(t("cmProps"))].join(); closeChipMenu(); b.remove(); return r; })()`, "codex menu");
+      const r = [items.includes(t("cmOpen", "Codex")), items.includes(t("cmReply", "Codex")), items.includes(t("cmRename")), items.includes(t("cmClose")),
+        !!m.querySelector(".cm-colors"), items.includes(t("cmProps")) /* #653: its task and notes, for every agent */].join(); closeChipMenu(); b.remove(); return r; })()`, "codex menu");
   if (menu !== "true,true,true,true,true,true") errors.push("codex card menu (CX-7): " + menu);
   // CX-21: a name given on the board goes to Codex's own store and comes back from it
   await ev(`api("/api/props", {sid: "${FLAKY}", name: "Checkout race"})`, "rename");
@@ -149,10 +167,10 @@ try {
       const where = () => { renderInbox(); const t = [...document.querySelectorAll("#rsTails .rs-tail")].find(x => [...x.querySelectorAll(".rs-row")].some(r => /#318/.test(r.textContent)));
         const o = radarList("work").map(o => ({...o, inWork: true, waitOn: rsWaitOn(o)})).find(o => o.sid === "${PAY412}");
         return (t ? t.dataset.mk : "none") + "|" + (o ? rsWhyLine(o).textContent : "no row"); };
-      const was = [s.status, w && JSON.stringify(w.wait)], out = [where()];
-      s.status = "idle"; out.push(where());
+      const was = [s.status, w && JSON.stringify(w.wait), s.lane], out = [where()];
+      s.status = "idle"; s.lane = "done"; out.push(where());  // M-0k: idle as the server says it, its lane too
       w.wait = {on: "build", who: "CI"}; out.push(where());
-      s.status = was[0]; w.wait = JSON.parse(was[1] || "null"); renderInbox(); return out.join(" ; "); })()`, "waiting tails");
+      s.status = was[0]; s.lane = was[2]; w.wait = JSON.parse(was[1] || "null"); renderInbox(); return out.join(" ; "); })()`, "waiting tails");
   const tw = (tails || "").split(" ; ");
   if (!(tw.length === 3 && tw[0].startsWith("tail:work|") && /works on it/.test(tw[0]) && tw[1].startsWith("tail:people|") && /waits for Maya/.test(tw[1])
         && /Waiting for people/.test(tw[1]) && tw[2].startsWith("tail:build|") && /waits for CI/.test(tw[2])))
