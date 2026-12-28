@@ -28,13 +28,16 @@ M-0. **One model, many views** (#539). A session, an object and its links each h
      show and how, never what a thing is: its name, its task, its state and whose turn it is are decided once, in the
      model, and every view shows the same answer. A change the user makes (a name, a link, a "seen") changes the
      model, so every view follows it at once. A test keeps each view from computing these on its own.
-M-0a. **One word for one state** (#542, #597, #602). A live session is in one of five states (#601), and each has one word
-     wherever it shows (the Board's status, the map's branches in this order, the header's counts and filter): **waiting
-     for you**, **working**, **waiting on a process** (M-0b), **waiting on others** (M-0c), **idle**. A wait for an approval says "waiting for approval";
-     an offer (💡) says "offers"; snoozed says "snoozed". The words are the same in every view of one language (ru: ждёт
-     тебя, работает, ждёт процесс, ждёт других, свободна); the header counts the waiting ones only when there are some;
+M-0a. **One word for one state** (#542, #597, #602, #616). A live session is in one of six states (#601), and each has
+     one word wherever it shows (the Board's status, the map's branches in this order, the header's counts and filter):
+     **waiting for you**, **working**, **waiting on a process** (M-0b), **waiting on others** (M-0c), **idle**,
+     **snoozed** (M-9). A branch is a status: one state is one word, one branch and one count, and nothing else takes
+     the status's place. What kind of wait for me (a permission, a pull request, a mail), an offer (💡, of an idle
+     session), what it waits on are details: the row's detail line, the tip and a sign, never the word; which tool a
+     working session runs is not shown (#616). The words are the same in every view of one language (ru: ждёт
+     тебя, работает, ждёт процесс, ждёт других, свободна, отложена); the header counts the waiting and the snoozed ones only when there are some;
      the map and the Board are two views of the same states: a session has the same word, the same sign (a clock, two
-     people, a bulb for "offers") and the same words in its tip in both, and on its card (#602);
+     people, a bulb for an offer) and the same words in its tip in both, and on its card (#602);
      "Your turn" is the pane's name, "done" is for objects (a merged pull request, a closed task), never a session.
 M-0b. **Waiting on a process** (#581, #597). A session at rest whose own work goes on says so: **waiting on a process**
      (ru: ждёт процесс), with what it waits for in its own words, never the board's guess. It is a state of its own
@@ -292,8 +295,8 @@ TURN-17. **Showing it.** Marked prose is the session's words as written: the dia
         (the hook's request is not dialogue; a repair is no second hit). Now and Your turn show the server's primary
         reason, passed from the server as data: for 👉 its words, for a permission the tool, for an object its reason;
         a ✅ repair never replaces the answer it marks. The words keep identifiers (`#400`, `eu_west`) and are cut at
-        grapheme boundaries. A 💡 is shown and not counted (#455): the idle session's state says "Offers", with the
-        offer's words on hover; it is not in Your turn. A recap reads the prose of the turn it is made of; it neither copies a mark into its own
+        grapheme boundaries. A 💡 is shown and not counted (#455): the session stays idle (its status, M-0a, #616), with a
+        bulb, the offer's words in its detail line and its tip ("Offers: …"); it is not in Your turn. A recap reads the prose of the turn it is made of; it neither copies a mark into its own
         answer nor takes an old mark for the current state.
 TURN-19. **The question readable** (#541). A row of Your turn shows the session's question on up to two lines, the
         rest in its tip, and what is asked first: when the words hold a sentence ending with "?" after others, the last
@@ -1699,7 +1702,7 @@ CARD-20. The page scrolls by itself only to the terminal's current tab, when the
 | background tasks | an alert; the list in the open card |
 | ⚙ properties | the card's menu and the properties window (CARD-15) |
 | ⏻ close | the card's menu (CARD-15) |
-| the busy activity and its task | "Now" (CARD-4) in the open card; the activity in the Board's row |
+| the busy session's task | "Now" (CARD-4) in the open card |
 | Claude's last text, the recap ("where it stopped") | the open card (CARD-5) |
 | the last request in an open card | the open card (CARD-2) |
 | pull request blocks with their reasons, ask, open, ✕, ✉ N | nodes (CARD-11); reasons in the node, the rest in its menu |

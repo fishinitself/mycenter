@@ -194,6 +194,12 @@ def _titled(tree, by_url, branch_prs=None):
                       titles.get_prs([u for u in fit.pr_refs(tree) if u not in known]), titles.missing(refs))
 
 
+def turn_of(lane, label, sz):
+    """M-9, M-0a (#616): a session whose turn is mine but that I snoozed is in the snoozed status, its own branch and
+    count; its label keeps why it would be mine."""
+    return ("snoozed", {**label, "snoozed": True}) if lane == "me" and sz else (lane, label)
+
+
 def snoozed(sz, e, now):
     """M-9: a snoozed session's turn is not mine until the time, or until Claude says something new after the snooze."""
     return bool(sz) and now < sz["until"] and (e.get("last_text_ts") or "") <= sz["set_iso"]
@@ -220,8 +226,7 @@ def state():
         e = s["entry"]
         sid = e.get("id")
         sz = live_snooze(snooze.get(sid), e, now)
-        if lane == "me" and sz:
-            lane, label = "done", {**label, "snoozed": True}
+        lane, label = turn_of(lane, label, sz)
         cwd = e.get("cwd") or s["registry_cwd"]
         lk, mine = links.get(cwd, e.get("branch")), links_by_sid.get(sid, [])
         own = fit.own_sessions(sid, list(dict.fromkeys(mine + (e.get("keys") or []))), st, all_live, base.INDEX)
@@ -238,10 +243,6 @@ def state():
                                               e.get("branch"), lk, e.get("tc") or []), by_url, (lk or {}).get("prs"))})
     recaps.note(ended, base.INDEX)
     focus.headlines(live, recaps.current_recaps(live))
-    for row in live:
-        if row["lane"] == "busy" and "activity" not in row:
-            entry = row["entry"]
-            row["activity"] = focus.activity(entry.get("pending_tool"), entry.get("pending_input"))
     ch = confgate.latest()  # a change Claude made to the config lately: the page offers to undo it
     ch = confgate.scrub(ch) if ch and ch["who"] == "claude" and now - ch["ts"] < 86400 else None
     from mycenter.board import update

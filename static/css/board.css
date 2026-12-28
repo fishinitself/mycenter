@@ -411,7 +411,6 @@ a.chip:hover { text-decoration: underline; }
 .spin { display: inline-block; animation: spin 1.2s linear infinite; animation-delay: var(--phase, 0ms); }
 @keyframes spin { to { transform: rotate(360deg); } }
 #bCheck.spinning svg.ic { animation: spin .9s linear infinite; transform-origin: 50% 50%; }  /* RAD-19, #348: only the icon turns, about its center */
-.activity { font-size: 12px; color: var(--busy); font-family: ui-monospace, Menlo, monospace; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 /* S — done, ready */
 .size-S { padding: 8px 10px; gap: 5px; }

@@ -37,7 +37,7 @@ function mapBox(k) {
   return MAP_SIZE.get(k) || (k.startsWith("s:") ? {w: 360, h: 30} : k.startsWith("g:") ? {w: 160, h: 30} : k.startsWith("f:") || k.startsWith("z:") ? {w: 200, h: 26} : k.startsWith("k:") ? {w: 150, h: 28} : {w: 300, h: 26});
 }
 // CARD-28 (#500): the tree's branches, in order: waits for the user, working, free (a snoozed session is free)
-const MAP_LANES = ["me", "busy", "wait", "others", "done"];  // M-0a (#597, #601): waiting on a process, on others, then idle
+const MAP_LANES = ["me", "busy", "wait", "others", "done", "snoozed"];  // M-0a (#597, #601, #616): a branch is a status
 const mapLane = s => MAP_LANES.includes(s.lane) ? s.lane : "done";
 // CARD-31 (#514): the branches the user folded (▸); "free" starts folded; remembered in the browser
 let MAP_FOLD = new Set(["done"]);
