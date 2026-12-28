@@ -21,6 +21,7 @@ class Feed:
         self._wake = threading.Event()
         self.began = 0.0  # when the last finished read began, failed or not (RAD-19: a check waits for one begun after it)
         self.failing = None  # CFG-27: since when every read failed (the first failed read's start), None when the last was clean
+        self.crash = None  # #610: the last read's exception in plain words, None when it did not raise
 
     def interval(self):
         try:
@@ -33,13 +34,15 @@ class Feed:
         while True:
             try:
                 if self.enabled():
-                    t0 = time.time()
+                    t0, crash = time.time(), None
                     try:
                         self.poll()
-                    finally:
-                        self.began = t0
-                        bad = bool((self.snapshot() or {}).get("errors"))
-                        self.failing = (self.failing or t0) if bad else None
+                    except Exception as x:  # #610: a read that raises failed, whatever the last snapshot says
+                        crash = (type(x).__name__ + ": " + str(x))[:300]
+                        traceback.print_exc()
+                    self.began, self.crash = t0, crash
+                    bad = crash is not None or bool((self.snapshot() or {}).get("errors"))
+                    self.failing = (self.failing or t0) if bad else None
             except Exception:
                 traceback.print_exc()
             self._wake.wait(self.interval())
@@ -95,7 +98,8 @@ def status(since=None):
     out = {}
     for f in _feeds:
         snap = f.snapshot()
-        out[f.name] = {"enabled": f.enabled(), "errors": snap.get("errors") or [], "polled": snap.get("ts"), "began": f.began,
+        errors = ([f.crash] if f.crash else []) + list(snap.get("errors") or [])  # #610: a crash is an error too
+        out[f.name] = {"enabled": f.enabled(), "errors": errors, "polled": snap.get("ts"), "began": f.began,
                        "failing": f.failing}
         if since is not None:
             out[f.name]["fresh"] = f.began >= float(since)

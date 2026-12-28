@@ -1100,7 +1100,8 @@ CFG-26. A setting is fixed from the row that shows the problem. A Radar row's me
         (CFG-20). What the board cannot make goes to Claude with the row ("Describe it to Claude").
 CFG-27. The board proposes a setting when it sees a reason, one at a time, as a quiet line at the head of the Radar:
         rows of one author or place (a mail: of one sender) marked seen 3 times in 30 days, when no rule decides them yet
-        ("Don't show such?"); a source failing for 30 minutes; an attention rule that decided nothing for 14 days ("Remove
+        ("Don't show such?"); a source failing for 30 minutes (a read that raises fails too, whatever it read before, and its
+        error is the exception's words: #610); an attention rule that decided nothing for 14 days ("Remove
         it?"); a list that found nothing for 14 days. A change of the config shows its effect on the Radar (CFG-25) and is
         applied as one change of its own in the history, built from the config of that moment, with Undo (CFG-20); the
         rest goes to Claude. "Not now" silences one for a week; radar.suggest false switches them off. What it counts is
