@@ -316,7 +316,9 @@ try {
       rows.querySelector("button").click(); await wait(60);
       ok.push(!resumed && $("dFind").open && !$("findDetail").hidden, calls.at(-1).sid === "past");
       $("dFind").close(); await wait(50);
-      rows.children[1].click(); await wait(60);
+      // #594: wait for the Codex row's own detail (its one button), not a fixed time: a slow machine still shows the last one
+      rows.children[1].click();
+      for (let i = 0; i < 60 && !(calls.at(-1).sid === "cx" && $("findDetail").querySelectorAll(".find-nav button").length === 1); i++) await wait(50);
       ok.push($("findDetail").querySelectorAll(".find-nav button").length === 1);
       $("dFind").close(); await wait(50);
       rows.firstChild.click(); await wait(60);
