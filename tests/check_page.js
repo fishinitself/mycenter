@@ -149,7 +149,7 @@ const fail = msg => { console.error(msg); process.exit(1); };
 }
 // CARD-9: the summary line: the roots with what under them needs a look (a branch with no PR yet too), and the groups' counts
 {
-  const summary = new Function("prLabel", fnSrc("util.js", "sumBadges") + fnSrc("util.js", "summary") + "; return summary;")(u => "r#" + u.split("/").pop());
+  const summary = new Function("prLabel", fnSrc("util.js", "prRef") + fnSrc("util.js", "prName") + fnSrc("util.js", "sumBadges") + fnSrc("util.js", "summary") + "; return summary;")(u => "r#" + u.split("/").pop());
   const chain = (state, status) => ({kind: "chain", tc: {state, status}});
   const tree = {roots: [
     {kind: "task", ref: "ABC-1", children: [{kind: "branch", ref: "b", children: [{kind: "pr", ref: "u/12"}, {kind: "pr", ref: "u/13", me: true}, chain("finished", "FAILURE"), chain("finished", "SUCCESS")]}]},
@@ -948,5 +948,15 @@ for (const lang of langs) {
   const turn = fnSrc("board.js", "renderTurn"), ask = fnSrc("board.js", "waitAsk");
   if (turn.includes("labelText(") || !turn.includes("meWhy(s.label)")) fail("M-0h (#627 G): Your turn words why with its own keys, not meWhy");
   if (ask.includes("nowPermission")) fail("M-0h (#627 G): Your turn words a permission its own way, not meWhy");
+}
+{  // M-0i (#627 H): a pull request's one name, in every view; GitLab's "!" kept
+  const prName = new Function(fnSrc("util.js", "prRef") + fnSrc("util.js", "prLabel") + fnSrc("util.js", "prName") + "; return prName;")();
+  const got = [prName({repo: "api", id: 12, src: "GL"}), prName({repo: "api", id: 12, src: "GL"}, true), prName("https://github.com/o/web/pull/7"),
+    prName("https://github.com/o/web/pull/7", true), prName("https://gl.example/g/api/-/merge_requests/3", true), prName("api!12", true),
+    prName({label: "web#9", ref: "https://x/y"}, true), prName({ref: "https://bb.example/projects/P/repos/core/pull-requests/41"})];
+  if (got.join("|") !== "api!12|!12|web#7|#7|!3|!12|#9|core#41") fail("M-0i (#627 H): names " + got.join("|"));
+  const js = ["board.js", "inbox.js", "map.js", "util.js", "sessions.js", "summary.js", "search.js", "dialogs.js"].map(f => [f, fs.readFileSync(path.join(STATIC, "js", f), "utf8")]);
+  for (const [f, src] of js) for (const w of ['"#" + ((', '"#" + o.key.split', ".label || prLabel(", 'o.ref.replace(/^https?:', '(pr.src === "GL" ? "!" : "#") + pr.id'])
+    if (src.replace(fnSrc("util.js", "prName"), "").replace(fnSrc("util.js", "prRef"), "").includes(w)) fail("M-0i (#627 H): " + f + " names a pull request itself: " + w);
 }
 console.log(`ok: ${files.length} scripts; ${langs.join(", ")}, ${all.size} keys each; ${new Set(fields).size} Settings fields in the reference`);
