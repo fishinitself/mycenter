@@ -194,6 +194,15 @@ function prName(x, short) {
   const m = short && full.match(/([#!]\d+)$/);
   return m ? m[1] : full;
 }
+// M-0m (#627 I): a tree's node (a task, a branch, a pull request, a mail, a build) as every view shows it: its icon,
+// its label (a pull request by its one name, M-0i) and where it opens; the card's line and tree and the map ask this
+function nodeOf(n, short) {
+  const k = n.kind, icon = {task: "task", branch: "branch", mail: "mail", pr: "pr"}[k] || null;
+  const label = k === "task" || k === "branch" ? n.ref : k === "mail" ? n.label || (n.mail && n.mail.from) || "" : k === "pr" ? prName(n, short)
+    : "TC " + tcLabel(n.ref || "");
+  const url = k === "task" ? (n.keyless ? n.url : keyUrl(n.ref)) : k === "pr" ? n.ref : k === "mail" ? n.web || (n.mail && n.mail.web) || null : null;
+  return {kind: k, icon, label, url};
+}
 function prLabel(u) {
   const g = u.match(/\/([^/]+)\/-\/merge_requests\/(\d+)/);  // GitLab: repo!iid
   if (g) return g[1] + "!" + g[2];
@@ -490,9 +499,8 @@ function sumLine(s, embedded, tid = s.entry.id) {
   const sm = summary(s.tree || {roots: [], groups: {}}, embedded);
   const dot = u => { const p = PR_BY_URL.get(u); return p ? catDot(p) : null; };
   const rootEl = r => {
-    const head = r.kind === "task" ? r.ref : r.kind === "branch" ? r.ref : r.kind === "mail" ? r.label : prName(r, true);
-    const hi = () => gi(r.kind === "task" ? "task" : r.kind === "branch" ? "branch" : r.kind === "mail" ? "mail" : "pr");  // #529
-    const url = r.kind === "task" ? (r.keyless ? r.url : keyUrl(r.ref)) : r.kind === "pr" ? r.ref : r.kind === "mail" ? r.web : null;
+    const nd = nodeOf(r, true), head = nd.label, url = nd.url;  // M-0m
+    const hi = () => gi(nd.icon || "pr");  // #529
     return el("span", {class: "sl-root"},
       url ? el("a", {href: url, target: "_blank", title: [r.label, r.title].filter(Boolean).join(" · "), class: r.me ? "me" : ""}, hi(), " " + head) : el("span", {}, hi(), " " + head), r.kind === "pr" ? dot(r.ref) : null,
       ...(r.branches || []).filter(b => !(r.kind === "task" && sameKey(b.ref, r.ref))).map(b => el(b.url ? "a" : "span", {class: "sl-b sl-br", href: b.url || null, target: b.url ? "_blank" : null,
@@ -552,7 +560,7 @@ function objTree(s, embedded, tid = s.entry.id) {
     if (!open) continue;
     for (const n of items) {  // a line each, with its title (CARD-23)
       const chip = k === "done" && n.kind === "branch" ? branchChip(n) : k !== "hidden" ? (n.kind === "task" ? taskChip(n, sid) : n.kind === "pr" ? prChip(n, sid) : buildChip(n.ref))
-        : el("span", {class: "chip muted"}, ...(n.kind === "task" ? [gi("task"), " " + n.ref] : n.kind === "pr" ? [gi("pr"), " " + prName(n)] : ["TC " + tcLabel(n.ref)]));
+        : el("span", {class: "chip muted"}, ...(o => o.icon ? [gi(o.icon), " " + o.label] : [o.label])(nodeOf(n)));  // M-0m
       rows.push(el("div", {class: "tn" + (n.done ? " done" : ""), style: "--d:1"}, el("span", {class: "tn-f"}), chip, titleOf(n),
         k === "hidden" ? el("button", {class: "mini-btn", text: t("showOne"), onclick: ev => { ev.stopPropagation(); showRef(sid, n.ref); }}) : null));
     }
