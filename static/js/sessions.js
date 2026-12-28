@@ -143,7 +143,7 @@ function openProps(s) {
   $("pInfo").replaceChildren(...info.filter(([, v]) => v).flatMap(([k, v]) => [el("dt", {text: k}), el("dd", {text: String(v)})]));
   $("pPending").textContent = s.pending && s.pending.length ? t("inQueue", s.pending.join(", ")) : "";
   $("pPendingClear").style.display = s.pending && s.pending.length ? "" : "none";
-  $("pBusy").textContent = s.status === "busy" ? t("busyApply") : "";
+  $("pBusy").textContent = s.lane === "busy" ? t("busyApply") : "";
   $("dProps").showModal();
 }
 // CARD-15: a card's menu: what the user does often with a session; the properties window keeps the rest
@@ -176,7 +176,7 @@ function cardMenu(s, anchor) {
     "-",  // out of sight: snooze in one line (M-9), close
     s.snooze ? menuRow(t("snoozedUntil", hm), [[t("cmWake"), snooze("off")]])
       : menuRow(t("cmSnooze"), [[t("cmSnooze1h"), snooze("1h")], [t("cmSnooze3h"), snooze("3h")], [t("cmSnoozeTomorrow"), snooze("tomorrow")]]),
-    s.status !== "busy" && (can("close") || can("leave")) ? [t("cmClose"), () => openClose(s)] : null]);
+    s.lane !== "busy" && (can("close") || can("leave")) ? [t("cmClose"), () => openClose(s)] : null]);
 }
 function snoozeUntil(kind) {
   const d = new Date();
@@ -193,7 +193,7 @@ async function applyProps() {
     const jobs = [];
     if (Object.keys(body).length > 1) jobs.push(api("/api/props", body));
     await Promise.all(jobs);
-    $("dProps").close(); toast(jobs.length ? (s.status === "busy" ? t("savedLater") : t("saved")) : t("nothingChanged"));
+    $("dProps").close(); toast(jobs.length ? (s.lane === "busy" ? t("savedLater") : t("saved")) : t("nothingChanged"));
     setTimeout(refresh, 800);
   } catch (x) { toast(x.message); }
 }

@@ -975,4 +975,8 @@ for (const lang of langs) {
       if (src.includes(w)) fail("M-0j (#627 K): " + f + " decides a build's state itself: " + w);
   }
 }
+{  // M-0k (#627 L): working is the session's lane (the server's one answer), never the process's raw status
+  for (const f of ["board.js", "inbox.js", "map.js", "sessions.js", "search.js", "dialogs.js", "summary.js", "util.js"])
+    if (/\.status [!=]== "busy"/.test(fs.readFileSync(path.join(STATIC, "js", f), "utf8"))) fail("M-0k (#627 L): " + f + " reads working from the raw status, not the lane");
+}
 console.log(`ok: ${files.length} scripts; ${langs.join(", ")}, ${all.size} keys each; ${new Set(fields).size} Settings fields in the reference`);

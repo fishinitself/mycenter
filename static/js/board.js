@@ -748,7 +748,7 @@ function stateGet() {
 function statePace() {
   if (document.hidden) return 30000;
   if (typeof OPS !== "undefined" && OPS.size) return 1000;
-  return LAST && (LAST.live || []).some(s => s.status === "busy") ? 3000 : 6000;
+  return LAST && (LAST.live || []).some(s => s.lane === "busy") ? 3000 : 6000;
 }
 let PACE_WAKE = null;
 function paceKick() { if (PACE_WAKE) PACE_WAKE(); }

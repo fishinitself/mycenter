@@ -67,7 +67,7 @@ function askDone(r, sessions, sid) {
   const s = sid ? (sessions || []).find(x => x.sid === sid) : (sessions || [])[0];
   const name = sesName(s) || t("session");
   if (r.result === "queued") askWatch(r.sid || (s && s.sid), name);
-  toast(r.result === "queued_app" ? t("askQueuedApp") : r.result === "queued" ? t(s && s.status === "busy" ? "askBusyFor" : "askQueuedFor", name)
+  toast(r.result === "queued_app" ? t("askQueuedApp") : r.result === "queued" ? t(s && s.lane === "busy" ? "askBusyFor" : "askQueuedFor", name)
     : r.result === "resumed" ? t("askResumed") : openingMsg());
 }
 // a text queued for a live session's tab is typed in by the board once its input box is free (S-10): until then the
@@ -592,7 +592,7 @@ const rsKey = o => o.kind === "pr" || o.kind === "review" ? prName(o.key, true) 
 // RAD-7 "In work": the live session that works on the row's object
 const rsSession = o => o.sid && LAST ? (LAST.live || []).find(s => s.entry.id === o.sid) || null : null;
 // REC-7a: whom its idle session waits for, by its recap: "person", "build", or "" (it works, or it is not said)
-const rsWaitOn = o => { const s = rsSession(o); return o.wait && !(s && s.status === "busy") && ["person", "build"].includes(o.wait.on) ? o.wait.on : ""; };
+const rsWaitOn = o => { const s = rsSession(o); return o.wait && !(s && s.lane === "busy") && ["person", "build"].includes(o.wait.on) ? o.wait.on : ""; };
 const rsTailOf = o => o.waitOn === "person" ? "rsPeopleTail" : o.waitOn === "build" ? "rsBuildTail" : "rsWorkTail";
 const rsSesName = sesName;  // S-22
 // RAD-11g: what can be done with a row, in words: open it; Claude (its sessions, a new one); why it is here, seen
