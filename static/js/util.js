@@ -117,8 +117,14 @@ function toast(msg) {  // a message at the bottom: it rises in, stays 4 s and fa
   const t = $("toast"); t.textContent = msg; t.classList.remove("show"); void t.offsetWidth; t.classList.add("show");
   clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.remove("show"), 4000);
 }
+let API_WAIT = 30000;   // SPD-6a (#612): a call the server does not answer in 30 s fails, so a hung server shows
 async function api(path, body) {
-  const r = await fetch(path, body ? {method: "POST", headers: {"Content-Type": "application/json", "X-Token": TOKEN, "X-Lang": LANG}, body: JSON.stringify(body)} : {headers: {"X-Lang": LANG}});
+  const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), API_WAIT);
+  let r;
+  try {
+    r = await fetch(path, body ? {method: "POST", headers: {"Content-Type": "application/json", "X-Token": TOKEN, "X-Lang": LANG}, body: JSON.stringify(body), signal: ctl.signal}
+      : {headers: {"X-Lang": LANG}, signal: ctl.signal});
+  } catch (x) { throw x.name === "AbortError" ? new Error(t("apiTimeout")) : x; } finally { clearTimeout(timer); }
   const d = await r.json().catch(() => ({}));
   if (r.status === 503 && d.indexing) {  // the board is reading the sessions' history: say so, wait, ask again
     const box = document.getElementById("lSess"), pr = d.progress, n = pr && pr[1] ? pr[0] + " / " + pr[1] : "";

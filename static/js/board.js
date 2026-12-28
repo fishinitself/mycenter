@@ -830,7 +830,20 @@ async function refresh() {
     renderRecaps(d.recaps || [], d.live);
     if (!refresh.local) askWatched(d.live);  // a queued text that has gone into its session's tab
     requestAnimationFrame(followFront);
-  } catch (x) { toast(t("serverDown", x.message)); }
+    offline(null);
+  } catch (x) { offline(x.message); }
+}
+// SPD-6a (#612): while the state cannot be had (an error, no answer in time) a steady mark in the header says the board
+// shows what it last had; the first failure also toasts. It goes with the next answer.
+function offline(why) {
+  let m = $("offline");
+  if (why === null) { if (m) m.remove(); return; }
+  if (!m) {
+    toast(t("serverDown", why));
+    m = el("span", {id: "offline", role: "status"}, gi("x"), " " + t("offlineMark"));
+    document.querySelector("header h1").after(m);
+  }
+  m.title = t("serverDown", why);
 }
 // ---- the card of the terminal's current tab, when it is off screen ----
 // another tab comes to the front: the board scrolls to its card, unless the board was used in the last 20 seconds
