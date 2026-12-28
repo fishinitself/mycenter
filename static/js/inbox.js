@@ -104,7 +104,7 @@ function prShort(pr) {  // "#298: Needs Work, 1 thread"
   // #363: a PR that waits only to be merged says so; a reason is never empty ("#304:")
   const ok = pr.reasons.find(r => r.code === "approved" && (r.who || []).length), can = pr.reasons.some(r => r.code === "can_merge");
   const say = bits.length ? [...new Set(bits)].join(", ") : ok ? t("rsWhy_ready") + " (" + t("r_approved", ok.who.join(", ")) + ")" : can ? t("r_can_merge") : "";
-  return (pr.src === "GL" ? "!" : "#") + pr.id + (say ? ": " + say : "");
+  return prName(pr, true) + (say ? ": " + say : "");  // M-0i
 }
 const liveOwner = pr => pr.card_of || null;  // the live session whose card shows it: the server decides (turn.card_of)
 // RAD-14: what is seen is the server's word (seen); a mark just made shows at once (PENDING)
@@ -588,7 +588,7 @@ function rsAge(o, now) {  // RAD-11b: "15 min", "3 h", "2 d"; a meeting keeps it
 // #87: what a row's age measures, in a short tip: since its last change, or since it came back to me
 const rsAgeTip = o => o.kind === "cal" || !o.at ? null
   : t(o.again ? "rsAgeBack" : "rsAgeLast", new Date(o.at * 1000).toLocaleString(LANG, {weekday: "short", hour: "2-digit", minute: "2-digit"}));
-const rsKey = o => o.kind === "pr" || o.kind === "review" ? "#" + o.key.split("#").pop() : o.key;  // a pull request by its number: its repository is in the line below
+const rsKey = o => o.kind === "pr" || o.kind === "review" ? prName(o.key, true) : o.key;  // M-0i: a pull request by its number (GitLab's "!12"): its repository is in the line below
 // RAD-7 "In work": the live session that works on the row's object
 const rsSession = o => o.sid && LAST ? (LAST.live || []).find(s => s.entry.id === o.sid) || null : null;
 // REC-7a: whom its idle session waits for, by its recap: "person", "build", or "" (it works, or it is not said)

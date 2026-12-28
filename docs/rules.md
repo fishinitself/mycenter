@@ -62,6 +62,9 @@ M-0h. **Why it waits for me, in one wording** (epic #627 G). Why a session waits
      tool, a pull request, a question on a list, a mail) is worded once, as the Board's row says it ("Permission: Bash",
      "PR: #5: threads: 1"), in Your turn, the Board, the card and the map; the status word ("Waiting for you") is the
      state's, never repeated in the reason. A session's own question is its words, as TURN-17 and TURN-18 say.
+M-0i. **A pull request's one name** (epic #627 H). A pull request is named one way everywhere: "repo#12" (GitLab
+     "repo!12"), short "#12" / "!12" where its repository is said beside it; from the board's record, a tree's node or
+     its address. The Radar's key, Your turn's reason, a card's tree and line and the map all name it so.
 M-0b. **Waiting on a process** (#581, #597). A session at rest whose own work goes on says so: **waiting on a process**
      (ru: ждёт процесс), with what it waits for in its own words, never the board's guess. It is a state of its own
      (M-0a), not my turn, and not idle: the same verb as "waiting for you", another object. An object in its card that

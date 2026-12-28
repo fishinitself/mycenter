@@ -21,7 +21,7 @@ if (!i18n) throw new Error("I18N dictionary not found");
 const src = [
   "const I18N = " + i18n[1] + ";", "const LANG = 'en', CFG = {};", line("i18n.js", "AGENT_NAMES"), line("i18n.js", "AGENT_OF"),
   line("i18n.js", "agentWords"), fnSrc("i18n.js", "t"), fnSrc("i18n.js", "labelText"), fnSrc("util.js", "tsSec"), fnSrc("util.js", "recapFresh"), line("util.js", "waitsForMe"),
-  fnSrc("sessions.js", "nowText"), fnSrc("sessions.js", "meWhy"), fnSrc("inbox.js", "prShort"),
+  fnSrc("sessions.js", "nowText"), fnSrc("sessions.js", "meWhy"), fnSrc("util.js", "prRef"), fnSrc("util.js", "prLabel"), fnSrc("util.js", "prName"), fnSrc("inbox.js", "prShort"),
   fnSrc("board.js", "sessionTurn"), fnSrc("board.js", "waitAsk"),
   "return {sessionTurn, waitAsk, meWhy};"].join("\n");
 const make = new Function("RECAPS", src);

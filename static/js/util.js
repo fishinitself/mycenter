@@ -187,6 +187,13 @@ function keyUrl(k) {
   return inst ? inst.url + "/browse/" + k : null;
 }
 function prRef(pr) { return pr.repo + (pr.src === "GL" ? "!" : "#") + pr.id; }  // GitLab names a merge request repo!iid
+// M-0i (#627 H): a pull request's one name: "repo#12" (GitLab "repo!12"), short "#12" / "!12"; from the board's
+// record, a tree node ({label, ref}) or its address; every view names it so
+function prName(x, short) {
+  const full = typeof x === "string" ? prLabel(x) : x.id != null ? (x.repo || "") + (x.src === "GL" ? "!" : "#") + x.id : x.label || prLabel(x.ref || x.url || "");
+  const m = short && full.match(/([#!]\d+)$/);
+  return m ? m[1] : full;
+}
 function prLabel(u) {
   const g = u.match(/\/([^/]+)\/-\/merge_requests\/(\d+)/);  // GitLab: repo!iid
   if (g) return g[1] + "!" + g[2];
@@ -366,13 +373,13 @@ function taskChip(o, sid, extra) {  // extra: more menu items (the map's "focus"
 }
 function prChip(o, sid, extra) {
   const live = PR_BY_URL.get(o.ref), mine = o.role === "own", own = o.owner;
-  const a = link(o.ref, (o.label || prLabel(o.ref)) + (!live && o.state ? " · " + o.state.toLowerCase() : ""),
+  const a = link(o.ref, prName(o) + (!live && o.state ? " · " + o.state.toLowerCase() : ""),
     live ? prCatLabel(live) + "\n" + live.reasons.map(prReason).join("\n") : "pull request", o.state && !live ? "color:" + PR_ST[o.state] : null);
   a.prepend(gi("pr"), " ");
   if (live && catDot(live)) a.append(" ", catDot(live));
   if (own) a.append(el("span", {class: "cm-own", title: t("ownSessTip", own.name)}, gi("open")));
   if (!sid) return a;
-  const label = o.label || prLabel(o.ref);
+  const label = prName(o);
   const ex = chipExtra(extra);
   const items = [{head: label + " · " + t(mine ? "cmOwnPr" : own ? "cmHasOwn" : "cmMention")}, [t("cmOpenPr"), () => window.open(o.ref, "_blank")], ...ex.act,
     own ? [t("cmGoto"), () => openOwn(own), own.name] : !mine ? [t("cmSplit"), () => splitPr(sid, live || {url: o.ref, label})] : null,
@@ -418,7 +425,7 @@ function sumBadges(n, embedded) {
   const run = chains.filter(g => g.state !== "finished").length, bad = chains.filter(g => g.state === "finished" && g.status !== "SUCCESS").length;
   // CARD-9: a branch with no pull request yet is shown by itself (with one, its pull request stands for it)
   const branches = out.filter(c => c.kind === "branch" && !(c.children || []).some(x => x.kind === "pr")).map(b => ({ref: b.ref, url: b.url, repo: b.repo}));
-  return {branches, prs: prs.map(p => ({ref: p.ref, label: "#" + ((p.ref.match(/(\d+)\/?$/) || [])[1] || "?"), me: !!p.me, block: embedded.has(p.ref)})),
+  return {branches, prs: prs.map(p => ({ref: p.ref, label: prName(p.ref, true), me: !!p.me, block: embedded.has(p.ref)})),
     tc: !chains.length ? null : run ? {ic: "run", n: run, of: chains.length, cls: "run"} : bad ? {ic: "x", n: bad, of: chains.length, cls: "bad"} : {ic: "ok", n: chains.length, of: chains.length, cls: "ok"}};
 }
 // CARD-11: the objects M-1 gives a session (its pull requests on the board's list, its Jira questions, its mails) are
@@ -450,7 +457,7 @@ function carriedTree(s) {
 // the summary line as data: the roots with their badges, and the groups' counts
 function summary(tree, embedded) {
   const g = tree.groups || {};
-  return {roots: (tree.roots || []).map(n => ({kind: n.kind, ref: n.ref, label: n.kind === "pr" ? n.label || prLabel(n.ref) : n.kind === "mail" ? n.mail.from : n.ref,
+  return {roots: (tree.roots || []).map(n => ({kind: n.kind, ref: n.ref, label: n.kind === "pr" ? prName(n) : n.kind === "mail" ? n.mail.from : n.ref,
     web: n.mail && n.mail.web, title: n.title || "", me: !!n.me, ...sumBadges(n, embedded)})),
     done: (g.done || []).length, owned: (g.owned || []).length, mention: (g.mention || []).length, hidden: (g.hidden || []).length};
 }
@@ -472,7 +479,7 @@ function sumLine(s, embedded, tid = s.entry.id) {
   const sm = summary(s.tree || {roots: [], groups: {}}, embedded);
   const dot = u => { const p = PR_BY_URL.get(u); return p ? catDot(p) : null; };
   const rootEl = r => {
-    const head = r.kind === "task" ? r.ref : r.kind === "branch" ? r.ref : r.kind === "mail" ? r.label : "#" + ((r.ref.match(/(\d+)\/?$/) || [])[1] || r.label);
+    const head = r.kind === "task" ? r.ref : r.kind === "branch" ? r.ref : r.kind === "mail" ? r.label : prName(r, true);
     const hi = () => gi(r.kind === "task" ? "task" : r.kind === "branch" ? "branch" : r.kind === "mail" ? "mail" : "pr");  // #529
     const url = r.kind === "task" ? (r.keyless ? r.url : keyUrl(r.ref)) : r.kind === "pr" ? r.ref : r.kind === "mail" ? r.web : null;
     return el("span", {class: "sl-root"},
@@ -508,7 +515,7 @@ function objTree(s, embedded, tid = s.entry.id) {
     const kids = n.children || [], open = kids.length ? treeOpen(tid, n.ref) : false;
     let chip, graph = null;
     let extra = null;  // CARD-11: what a carried object says under its title
-    if (n.kind === "pr" && embedded.has(n.ref)) chip = el("span", {class: "tn-above"}, gi("pr"), " " + (n.label || prLabel(n.ref)) + " — " + t("shownAbove"));
+    if (n.kind === "pr" && embedded.has(n.ref)) chip = el("span", {class: "tn-above"}, gi("pr"), " " + prName(n) + " — " + t("shownAbove"));
     else if (n.kind === "task") chip = taskChip(n, sid, n.question ? carriedItems(n, () => chip) : undefined);
     else if (n.kind === "pr") chip = prChip(n, sid, n.carried ? carriedItems(n, () => chip) : undefined);
     else if (n.kind === "mail") chip = chipWrap(el("span", {class: "chip mail" + (n.me ? " me" : "")}, icon("mail"), " " + n.mail.from), "mine", (x => [{head: n.mail.from}, ...x.act, ...chipEnd(x.end)])(carriedItems(n, () => chip)));
@@ -534,7 +541,7 @@ function objTree(s, embedded, tid = s.entry.id) {
     if (!open) continue;
     for (const n of items) {  // a line each, with its title (CARD-23)
       const chip = k === "done" && n.kind === "branch" ? branchChip(n) : k !== "hidden" ? (n.kind === "task" ? taskChip(n, sid) : n.kind === "pr" ? prChip(n, sid) : buildChip(n.ref))
-        : el("span", {class: "chip muted"}, ...(n.kind === "task" ? [gi("task"), " " + n.ref] : n.kind === "pr" ? [gi("pr"), " " + (n.label || prLabel(n.ref))] : ["TC " + tcLabel(n.ref)]));
+        : el("span", {class: "chip muted"}, ...(n.kind === "task" ? [gi("task"), " " + n.ref] : n.kind === "pr" ? [gi("pr"), " " + prName(n)] : ["TC " + tcLabel(n.ref)]));
       rows.push(el("div", {class: "tn" + (n.done ? " done" : ""), style: "--d:1"}, el("span", {class: "tn-f"}), chip, titleOf(n),
         k === "hidden" ? el("button", {class: "mini-btn", text: t("showOne"), onclick: ev => { ev.stopPropagation(); showRef(sid, n.ref); }}) : null));
     }
