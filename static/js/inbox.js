@@ -71,14 +71,17 @@ function askDone(r, sessions, sid) {
     : r.result === "resumed" ? t("askResumed") : openingMsg());
 }
 // a text queued for a live session's tab is typed in by the board once its input box is free (S-10): until then the
-// card shows it in its queue; the page says so when it has gone in, not before
+// card shows it in its queue; the page says what became of it when the server says so (S-10a, #609): typed in,
+// cleared by the user, or not delivered (the session went away), never from an empty queue alone
 const ASK_WATCH = new Map();
 function askWatch(sid, name) { if (sid) ASK_WATCH.set(sid, {name, at: Date.now()}); }
+const ASK_SAY = {typed: "askTyped", cleared: "askCleared", stranded: "askStranded"};
 function askWatched(live) {
   for (const [sid, w] of ASK_WATCH) {
     const s = live.find(x => x.entry.id === sid), age = Date.now() - w.at;
-    if (!s || age > 600000) ASK_WATCH.delete(sid);
-    else if (age > 800 && !(s.pending || []).length) { ASK_WATCH.delete(sid); toast(t("askTyped", w.name)); }
+    const o = s && (s.outcomes || []).find(x => x.at * 1000 >= w.at - 1000 && ASK_SAY[x.how]);
+    if (o) { ASK_WATCH.delete(sid); toast(t(ASK_SAY[o.how], w.name)); }
+    else if (!s || age > 600000) ASK_WATCH.delete(sid);
   }
 }
 async function prAsk(pr, cloneTo, sid, again) {  // sid: the session picked (W-1), "new", or none for the best one; again: RAD-2 review_again (W-3)

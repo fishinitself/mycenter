@@ -1565,6 +1565,18 @@ try {
     head.style.width = ""; fitViewSw(); out.push(sw.classList.contains("compact"));
     return out.join(); })()`, "view switch");
   if (vsw !== "true,true,false,true,2,false") errors.push("view switch (PANE-7): " + vsw);
+  // S-10a (#609): what became of an asked task is the server's word: an empty queue alone says nothing
+  const asked = await ev(`(() => {
+    const said = [], t0 = toast; toast = m => said.push(m); ASK_WATCH.clear();
+    const at = Date.now() / 1000;
+    askWatch("aw1", "One"); askWatch("aw2", "Two"); askWatch("aw3", "Three");
+    askWatched([{entry: {id: "aw1"}, pending: []}, {entry: {id: "aw2"}, pending: []}, {entry: {id: "aw3"}, pending: []}]);
+    const quiet = said.length;
+    askWatched([{entry: {id: "aw1"}, pending: [], outcomes: [{how: "cleared", at: at + 1}]},
+      {entry: {id: "aw2"}, pending: [], outcomes: [{how: "typed", at: at + 1}]}, {entry: {id: "aw3"}, pending: [], outcomes: [{how: "typed", at: at - 3600}]}]);
+    toast = t0; const left = [...ASK_WATCH.keys()].join(); ASK_WATCH.clear();
+    return [quiet, said.join("|") === [t("askCleared", "One"), t("askTyped", "Two")].join("|"), left].join(); })()`, "ask outcome");
+  if (asked !== "0,true,aw3") errors.push("an asked task's outcome is the server's word (S-10a, #609): " + asked);
   // a search cleared while the tasks were still loading leaves no Tasks block behind (it drew the old search's tasks)
   const stale = await ev(`(async () => {
     const a0 = api; TASKS_Q = null;

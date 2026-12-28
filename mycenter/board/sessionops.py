@@ -268,7 +268,12 @@ def forget_prefix(b):
 
 def pending_clear(b):
     """Drop the commands queued for a session."""
-    actions.update_state(lambda st: st.get("pending", {}).pop(b["sid"], None))
+    def f(st):
+        q = st.get("pending", {}).pop(b["sid"], None) or []
+        texts = [c for c in q if not c.startswith("/")]
+        if texts:
+            actions.note_outcome(st, b["sid"], "cleared", len(texts))  # #609: not "typed in"
+    actions.update_state(f)
     return {"ok": True}
 
 
