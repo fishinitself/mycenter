@@ -77,7 +77,7 @@ function sessAction(ss) {
 }
 function taskRow(task) {  // #584: `t` is the page's words; a task named t hid it, and a row with a menu threw
   const best = task.sessions[0];
-  const main = best ? sessAction(best) : (task.src || "jira") === "jira" ? () => openCreate(task.key, task._g) : () => startTask(task);
+  const main = best ? sessAction(best) : objectOf({...task, type: "issue"}).issue ? () => openCreate(task.key, task._g) : () => startTask(task);
   const extra = [...task.sessions.slice(1), ...task.mentions];
   const row = el("div", {class: "pk-row", tabindex: 0, onclick: ev => { if (!ev.target.closest("button,a,details")) main(); },
                          onkeydown: ev => { if (ev.key === "Enter" && ev.target === ev.currentTarget) main(); }},

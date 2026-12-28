@@ -996,4 +996,17 @@ for (const lang of langs) {
       if (src.includes(w)) fail("M-0m (#627 I): " + f + " decides a node's look itself: " + w);
   }
 }
+{  // M-0o (#627 M): what can be done with an object (an issue session, Fix it, Reply) is objectOf's, in every view
+  const objectOf = new Function("t", "const keyUrl = () => '';" + (fs.readFileSync(path.join(STATIC, "js", "inbox.js"), "utf8").match(/^const OBJ_OPEN = .*$/m) || [""])[0] + "\n" + fnSrc("inbox.js", "objectOf") + "; return objectOf;")(k => k);
+  const a = o => { const x = objectOf(o); return [x.issue, x.fix, x.reply].map(Number).join(""); };
+  const got = [a({type: "issue", src: "jira", key: "ABC-1"}), a({type: "issue", src: "github", key: "o/r#1"}), a({type: "issue", key: "ABC-2"}),
+    a({type: "build", state: "failed"}), a({type: "build", state: "canceled"}), a({type: "chat", src: "teams", to: {chat: "1"}}), a({type: "chat", src: "slack", to: {chat: "1"}}),
+    a({type: "chat", src: "teams"})].join(",");
+  if (got !== "100,000,100,010,000,001,000,000") fail("M-0o (#627 M): actions " + got);
+  for (const f of ["inbox.js", "map.js", "dialogs.js", "board.js"]) {
+    const src = fs.readFileSync(path.join(STATIC, "js", f), "utf8").replace(fnSrc("inbox.js", "objectOf"), "");
+    for (const w of ['name === "builds" && it.state', 'name !== "teams"', 'name === "teams" && it.to', 'it.src === "jira"', '(task.src || "jira") === "jira"', 'x.state === "failed" && x.url'])
+      if (src.includes(w)) fail("M-0o (#627 M): " + f + " decides what can be done itself: " + w);
+  }
+}
 console.log(`ok: ${files.length} scripts; ${langs.join(", ")}, ${all.size} keys each; ${new Set(fields).size} Settings fields in the reference`);
