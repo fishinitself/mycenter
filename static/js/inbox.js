@@ -583,8 +583,7 @@ function openLong() {  // RAD-12: the tail "Waiting long" opened and in sight
 }
 function rsAge(o, now) {  // RAD-11b: "15 min", "3 h", "2 d"; a meeting keeps its own words ("in 10 min", "until 15:00")
   if (o.kind === "cal" || !o.at) return o.age || "";
-  const s = Math.max(0, now - o.at);
-  return s < 3600 ? Math.max(1, Math.round(s / 60)) + " " + t("min") : s < 86400 ? Math.round(s / 3600) + " " + t("h") : Math.round(s / 86400) + " " + t("d");
+  return ago(Math.max(0, now - o.at));  // M-0f (#627 E), PANE-17: the one age format, as the Board and Your turn
 }
 // #87: what a row's age measures, in a short tip: since its last change, or since it came back to me
 const rsAgeTip = o => o.kind === "cal" || !o.at ? null

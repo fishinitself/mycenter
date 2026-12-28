@@ -468,7 +468,7 @@ function boardRow(s, name, agent, color, isFront, t0) {
 function liveCard(s) {
   const e = s.entry || {}, open = OPEN.has(e.id) || chainOpen(e.id);
   const color = colorOf(e), agent = AGENT_NAMES[s.agent] || "Claude";  // AG-5: whose words
-  const t0 = s.lane === "busy" ? s.status_since : Math.max(s.status_since, tsSec(e.last_text_ts));
+  const t0 = sinceOf(s);  // M-0f (#627 D): the one since every view shows
   const away = e.away && tsSec(e.away_ts) >= tsSec(e.last_text_ts) - 600 ? e.away : null;
   const name = sesName(s) || t("noName");  // S-22: its one name
   const isFront = s.tty && s.tty === FRONT.tty;  // the tab that is current in iTerm2

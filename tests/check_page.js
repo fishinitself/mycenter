@@ -245,7 +245,7 @@ const fail = msg => { console.error(msg); process.exit(1); };
     for (; j < mapJs.length; j++) { if (mapJs[j] === "{") d++; else if (mapJs[j] === "}" && --d === 0) break; } return mapJs.slice(i, j + 1); };
   const lanes = mapJs.slice(mapJs.indexOf("const MAP_LANES"), mapJs.indexOf("\n", mapJs.indexOf("const mapLane")));
   const BOX = "function mapBox(k) { return k.startsWith('s:') ? {w: 360, h: 30} : k.startsWith('g:') ? {w: 150, h: 30} : k.startsWith('f:') ? {w: 200, h: 26} : k === 'r:' ? {w: 130, h: 34} : {w: 300, h: 26}; }";
-  const F = new Function(BOX + lanes + ";" + ["mapWhy", "mapModel", "mapFocusModel", "mapInner", "mapArc", "mapTree", "mapFolded", "mapSince", "mapLongest", "mapNextWaiting"].map(fn).join("\n")
+  const F = new Function(BOX + lanes + ";" + fnSrc("util.js", "tsSec") + fnSrc("util.js", "sinceOf") + ["mapWhy", "mapModel", "mapFocusModel", "mapInner", "mapArc", "mapTree", "mapFolded", "mapLongest", "mapNextWaiting"].map(fn).join("\n")
     + "; return {mapFocusModel, mapTree, mapFolded, mapLongest, mapNextWaiting};")();
   const box = new Function(BOX + "; return mapBox;")();
   const sess = (id, lane, since) => ({entry: {id}, lane, status_since: since, tree: {roots: [], groups: {owned: [], mention: [], hidden: []}}});
@@ -921,5 +921,16 @@ for (const lang of langs) {
     if (src.includes(w)) fail("M-0e (#627 C): " + f + " decides itself whether an object waits for me: " + w);
   for (const [f, src] of js) if (f !== "util.js" && /[.!]needs_me\b/.test(src.replace(/\/\/[^\n]*/g, ""))) fail("M-0e (#627 C): " + f + " reads needs_me itself; ask waitsForMe");
   if (!/renderRecaps\(d\.recaps \|\| \[\], Object\.values\(lanes\)\.flat\(\)\)/.test(js.find(x => x[0] === "board.js")[1])) fail("M-0e (#627 B): Recaps get the raw sessions, not the lanes every view has");
+}
+{  // M-0f (#627 D, E): one since per session, one age format, in every view
+  const {sinceOf} = new Function(fnSrc("util.js", "tsSec") + fnSrc("util.js", "sinceOf") + "; return {sinceOf};")();
+  const iso = sec => new Date(sec * 1000).toISOString(), e = last => ({id: "x", last_text_ts: iso(last)});
+  const got = [sinceOf({lane: "busy", status_since: 100, entry: e(500)}), sinceOf({lane: "me", status_since: 100, entry: e(500)}),
+    sinceOf({lane: "me", status_since: 100, label: {code: "pr_waits"}, entry: e(500)}), sinceOf({lane: "done", status_since: 900, entry: e(500)})];
+  if (got.join() !== "100,500,100,900") fail("M-0f (#627 D): since " + got.join());
+  const js = ["board.js", "inbox.js", "map.js", "sessions.js", "summary.js", "search.js"].map(f => [f, fs.readFileSync(path.join(STATIC, "js", f), "utf8")]);
+  for (const [f, src] of js) for (const w of ["Math.max(s.status_since", "now - (s.status_since", "Math.round(s / 3600)", "function mapSince("])
+    if (src.includes(w)) fail("M-0f (#627 D, E): " + f + " decides a since or an age itself: " + w);
+  if (!fnSrc("inbox.js", "rsAge").includes("ago(")) fail("M-0f (#627 E): the Radar's age is not the one format");
 }
 console.log(`ok: ${files.length} scripts; ${langs.join(", ")}, ${all.size} keys each; ${new Set(fields).size} Settings fields in the reference`);

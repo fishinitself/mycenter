@@ -502,7 +502,7 @@ function startingTurn(d) {
 }
 function renderTurn(ss) {
   const now = Date.now() / 1000, byObj = s => /_waits$/.test((s.label || {}).code || ""), since = (a, b) => (a.status_since || 0) - (b.status_since || 0);
-  const row = (s, q, obj) => [s, waitName(s), ago(Math.max(0, now - (s.status_since || now))), cutTo(q, 240), obj, obj && s.via ? (RS_SENT.get("t:" + s.via.sig) === s.entry.id ? 2 : 1) : 0];
+  const row = (s, q, obj) => [s, waitName(s), ago(Math.max(0, now - (sinceOf(s) || now))), cutTo(q, 240), obj, obj && s.via ? (RS_SENT.get("t:" + s.via.sig) === s.entry.id ? 2 : 1) : 0];
   const rows = [...ss.filter(s => !byObj(s)).sort(since).map(s => row(s, askFirst(waitAsk(s)), false)),
                 ...ss.filter(byObj).sort(since).map(s => row(s, labelText(s.label), true))];
   const sig = LANG + "|" + JSON.stringify(rows.map(r => [r[0].entry.id, ...r.slice(1)]));  // the hand-over state (r[5]) too
