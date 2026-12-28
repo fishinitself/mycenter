@@ -148,7 +148,12 @@ function openProps(s) {
   $("pBusy").textContent = s.lane === "busy" ? t("busyApply") : "";
   $("dProps").showModal();
 }
-// #653: where a session is seen, the same from the map and from the Board
+// #653: where to see a session, the one place the menu depends on the view: on the Board the map and unfold/fold;
+// on the map the Board (its card unfolded) and the focus. Never "show here" in the view it is opened in
+function whereItems(sid) {
+  if (VIEW === "map") return [[t("cmOnBoard"), () => showOnBoard(sid)], [t("mapFocusOn"), () => mapSetFocus("s:" + sid)]];
+  return [[t("cmOnMap"), () => showOnMap(sid)], [t(OPEN.has(sid) ? "cmFold" : "cmUnfold"), () => toggle(sid)]];
+}
 function showOnMap(sid) { if (VIEW !== "map") pickView("map"); mapSetFocus("s:" + sid); }
 function showOnBoard(sid) {
   if (VIEW !== "board") pickView("board");
@@ -163,16 +168,14 @@ function cardMenu(s, anchor) {
   const snooze = k => () => api("/api/snooze", {sid, until: k === "off" ? null : snoozeUntil(k)}).then(done("saved")).catch(x => toast(x.message));
   const colors = el("div", {class: "cm-colors"}, ...(CFG.colors || []).map(c => el("button", {class: "sw" + (c === e.color ? " on" : ""), title: c,
     style: "background:" + (COLORS[c] || c), onclick: ev => { ev.stopPropagation(); closeChipMenu(); api("/api/props", {sid, color: c}).then(done("saved")).catch(x => toast(x.message)); }})));
-  const open = OPEN.has(sid), agent = AGENT_NAMES[s.agent] || "Claude";  // AG-1: the session's agent
+  const agent = AGENT_NAMES[s.agent] || "Claude";  // AG-1: the session's agent
   const hm = new Date((s.snooze || {}).until * 1000).toLocaleString(LANG, {hour: "2-digit", minute: "2-digit"});
   chipMenu(anchor, [  // no head: the menu is opened from the card that names the session
     // the agent: open (what a click does, CARD-14), reply, its links on the map, fold
     [s.orphan ? t("resumeToAnswer") : t("cmOpen", agent), () => goTo(s)],
     can("send") || can("send_later") ? [t("cmReply", agent), () => replyTo(s)] : null,
     otherAgent(s.agent) ? [t("handTo", AGENT_NAMES[otherAgent(s.agent)]), () => handOver(s, otherAgent(s.agent))] : null,  // AG-8
-    // #653: the same two ways to see it in both views: the map with it in focus, the Board with its card unfolded
-    [t("cmOnMap"), () => showOnMap(sid)],
-    [t(open ? "cmFold" : "cmOnBoard"), () => open ? toggle(sid) : showOnBoard(sid)],
+    ...whereItems(sid),  // #653: where to see it: the other view, and what this view does with it
     "-",  // the card: its name and color here; its task, note, model in Properties (#653)
     can("rename") ? [t("cmRename"), () => askText(t("newName"), s.name || "", n => api("/api/props", {sid, name: n}).then(done("renamed")))] : null,
     can("color") ? colors : null,

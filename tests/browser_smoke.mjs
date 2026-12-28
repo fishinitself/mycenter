@@ -679,7 +679,7 @@ try {
     // (CARD-22, #650); ◎ puts it in focus; ⋯ and a right click open the card's own menu, "Put in focus" in it
     const tiles = ["s:a", "s:b", "s:c"].map(k => { const c = MAPV.nodes.get(k).el.classList; return c.contains("center") ? "focus" : c.contains("lit") ? "lit" : "-"; }).join(",");
     const g0 = goTo; let went = ""; goTo = x => { went = x.entry.id; }; box.querySelector('[data-k="s:b"] .mn-name').click(); goTo = g0; const go = went + "/" + MAPF.key;
-    const menuOf = open => { closeChipMenu(); open(); const m = document.querySelector(".cm-menu"), has = !!m && m.textContent.includes(t("cmOnMap")) && m.textContent.includes(t("cmOnBoard")) && m.textContent.includes(t("cmOpen", "Claude")); closeChipMenu(); return has; };
+    const menuOf = open => { closeChipMenu(); open(); const m = document.querySelector(".cm-menu"), has = !!m && m.textContent.includes(t("cmOnBoard")) && m.textContent.includes(t("mapFocusOn")) && !m.textContent.includes(t("cmOnMap")) && m.textContent.includes(t("cmOpen", "Claude")); closeChipMenu(); return has; };
     const v0 = VIEW; VIEW = "map";
     const menus = [menuOf(() => box.querySelector('[data-k="s:b"] .mn-dots').click()),
       menuOf(() => box.querySelector('[data-k="s:b"]').dispatchEvent(new MouseEvent("contextmenu", {bubbles: true, clientX: 10, clientY: 10}))),
@@ -1220,7 +1220,7 @@ try {
     c.querySelector(".card-dots").click(); const dots = !!document.querySelector(".cm-menu"); closeChipMenu();
     c.remove(); goTo = g0;
     const was = v0; setView("board"); pickView("map"); const onMap = VIEW; pickView("map"); const back = VIEW; setView(was);
-    const want = [t("cmOpen", "Claude"), t("cmReply", "Claude"), t("cmOnMap"), t("cmOnBoard")];  // #653
+    const want = [t("cmOpen", "Claude"), t("cmReply", "Claude"), t("cmOnMap"), t("cmUnfold")];  // #653: on the Board, not "show on the board"
     return JSON.stringify([JSON.stringify(items) === JSON.stringify(want) || items, onMap, back, gone.join(), noMenu, dots]); })()`, "card menu");
   if (menu !== JSON.stringify([true, "map", "board", "m1", true, true])) errors.push("card menu (CARD-14, CARD-21): " + menu);
   // CARD-17: an open card keeps its height while its session writes on; the user's action (a node opened in it, the
@@ -1260,7 +1260,7 @@ try {
     const name = k => t(k), term = items({entry: {id: "s1", color: "blue"}, tty: "t1", status: "done", name: "X"});
     const asleep = items({entry: {id: "s1"}, tty: "t1", status: "busy", lane: "busy", snooze: {until: Date.now() / 1000 + 3600}});
     const app = items({entry: {id: "s2"}, host: "app", status: "done", caps: ["focus", "leave", "new", "resume", "send_later"]});  // as the server says (AG-3)
-    const want = [t("cmOpen", "Claude"), t("cmReply", "Claude"), ...["cmOnMap", "cmOnBoard", "cmRename", "cmProps", "cmClose"].map(name), "colors", "row3", ...["cmSnooze1h", "cmSnooze3h", "cmSnoozeTomorrow"].map(name)];
+    const want = [t("cmOpen", "Claude"), t("cmReply", "Claude"), ...["cmOnMap", "cmUnfold", "cmRename", "cmProps", "cmClose"].map(name), "colors", "row3", ...["cmSnooze1h", "cmSnooze3h", "cmSnoozeTomorrow"].map(name)];
     return [JSON.stringify(term) === JSON.stringify(want) || JSON.stringify(term), asleep.includes(t("cmWake")) && !asleep.includes(t("cmClose")),
       !app.includes(t("cmRename")) && !app.includes("colors") && app.includes(t("cmClose")) /* S-20: off the board, the app keeps it */ && app.includes(t("cmProps")) /* #653: its task and notes */].join() + (setView(v0), ""); })()`, "card menu");
   if (cmenu !== "true,true,true") errors.push("card menu (CARD-15): " + cmenu);

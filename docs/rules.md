@@ -1582,9 +1582,10 @@ CARD-14. A click on a live session's card goes to the session (its tab, or the C
          the back too: the board draws the cards again only after the mouse is released, and only the cards that
          changed are taken out (one taken out under a press loses the click).
 CARD-15. A card's menu holds what the user does often, in three groups, and it is one menu: the map's leaf opens
-         the same one, with no item that depends on the view (#653, the user's choice). The agent: open in it (what a
-         click does, named after the agent: "Open in Claude"), reply to it (CARD-6), show on the map (CARD-28: the map
-         with the session in focus), show on the board (the Board with its card unfolded; "Fold" when it is open there).
+         the same one (#653, the user's choice). The agent: open in it (what a
+         click does, named after the agent: "Open in Claude"), reply to it (CARD-6), where to see it, the one part that
+         depends on the view, never "show here": on the Board show on the map (CARD-28: the map with the session in
+         focus) and unfold or fold; on the map show on the board (the Board with its card unfolded) and put in focus.
          The card: rename, the color, the properties. Out of sight: snooze in one line (1 hour, 3 hours, tomorrow 10:00)
          or, snoozed, until when and wake (M-9); close. The properties window, for every session, keeps the rest: the
          task it is linked to (M-10: keys typed are linked, keys taken out unlinked), its notes and a new one, the model,
