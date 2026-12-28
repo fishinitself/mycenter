@@ -167,7 +167,10 @@ def modes(root):
     for base, dirs, files in os.walk(root):
         for name in [""] + dirs + files:
             p = os.path.join(base, name) if name else base
-            st = os.lstat(p)
+            try:
+                st = os.lstat(p)
+            except FileNotFoundError:  # a file gone while walked (SQLite's -journal comes and goes): nothing to check
+                continue
             if not stat.S_ISLNK(st.st_mode):
                 out[os.path.relpath(p, root)] = stat.S_IMODE(st.st_mode)
     return out
