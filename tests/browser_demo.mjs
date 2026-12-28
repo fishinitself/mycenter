@@ -149,10 +149,10 @@ try {
       const where = () => { renderInbox(); const t = [...document.querySelectorAll("#rsTails .rs-tail")].find(x => [...x.querySelectorAll(".rs-row")].some(r => /#318/.test(r.textContent)));
         const o = radarList("work").map(o => ({...o, inWork: true, waitOn: rsWaitOn(o)})).find(o => o.sid === "${PAY412}");
         return (t ? t.dataset.mk : "none") + "|" + (o ? rsWhyLine(o).textContent : "no row"); };
-      const was = [s.status, w && JSON.stringify(w.wait)], out = [where()];
-      s.status = "idle"; out.push(where());
+      const was = [s.status, w && JSON.stringify(w.wait), s.lane], out = [where()];
+      s.status = "idle"; s.lane = "done"; out.push(where());  // M-0k: idle as the server says it, its lane too
       w.wait = {on: "build", who: "CI"}; out.push(where());
-      s.status = was[0]; w.wait = JSON.parse(was[1] || "null"); renderInbox(); return out.join(" ; "); })()`, "waiting tails");
+      s.status = was[0]; s.lane = was[2]; w.wait = JSON.parse(was[1] || "null"); renderInbox(); return out.join(" ; "); })()`, "waiting tails");
   const tw = (tails || "").split(" ; ");
   if (!(tw.length === 3 && tw[0].startsWith("tail:work|") && /works on it/.test(tw[0]) && tw[1].startsWith("tail:people|") && /waits for Maya/.test(tw[1])
         && /Waiting for people/.test(tw[1]) && tw[2].startsWith("tail:build|") && /waits for CI/.test(tw[2])))
