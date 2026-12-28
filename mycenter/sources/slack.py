@@ -117,7 +117,7 @@ def _poll_workspace(w, wi, ask, now):
         hit = next((r.pattern for r in ask if r.search(text)), None)
         who = _name(token, team, msg.get("user"))
         iid = f"{team}:{channel}:{thread or msg['ts']}"
-        item = {"id": iid, "kind": "slack", "ws": wi, "key": where, "where": where, "title": text[:160] or "(no text)",
+        item = {"id": iid, "kind": "slack", "type": "chat", "ws": wi, "key": where, "where": where, "title": text[:160] or "(no text)",
                 "url": _link(base, channel, msg["ts"], thread), "who": who,
                 "when": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(float(msg["ts"]))),
                 "group": group, "urgent": group == "me", "sub": f"{who}: {text[:300]}", "sig": msg["ts"],

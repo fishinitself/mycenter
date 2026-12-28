@@ -77,7 +77,7 @@ def items_of(builds: List[dict], me: set, branches: List[str], patterns: List[st
             continue
         group = {"mine": "me", "machine": "machine"}.get(v["turn"], "done")
         k = KEY.search(b["branch"] or "")
-        out.append({"id": f"{b['conn']}:{b['conf']}:{b['branch'] or '-'}", "kind": "build", "src": b["src"],
+        out.append({"id": f"{b['conn']}:{b['conf']}:{b['branch'] or '-'}", "kind": "build", "type": "build", "src": b["src"],
                     "key": k[0] if k else None, "where": b["project"],
                     "title": b["conf_name"] if k else f"{b['conf_name']} · {b['branch'] or '-'}",
                     "sub": " · ".join(x for x in (b["branch"], b["text"]) if x), "url": b["url"],

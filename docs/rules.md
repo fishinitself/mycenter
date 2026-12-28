@@ -39,6 +39,11 @@ M-0a. **One word for one state** (#542, #597, #602, #616). A live session is in 
      the map and the Board are two views of the same states: a session has the same word, the same sign (a clock, two
      people, a bulb for an offer) and the same words in its tip in both, and on its card (#602);
      "Your turn" is the pane's name, "done" is for objects (a merged pull request, a closed task), never a session.
+M-0d. **An object is what the model says** (#626, epic #627). Every object the board gives (a list's item, a feed's,
+     the Radar's) carries its type: a pull request, an issue, a mail, a chat, a build, a meeting or an item, from its
+     source and its address, never from its fields; a task key a pull request names in its title is a relation of it,
+     never what it is. A row's open word ("Open the PR", "Open the issue", "Open in Teams") and its links to related
+     tasks ("Open the task ABC-12", where the key's address is known) come from the type, the same in every view.
 M-0b. **Waiting on a process** (#581, #597). A session at rest whose own work goes on says so: **waiting on a process**
      (ru: ждёт процесс), with what it waits for in its own words, never the board's guess. It is a state of its own
      (M-0a), not my turn, and not idle: the same verb as "waiting for you", another object. An object in its card that

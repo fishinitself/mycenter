@@ -292,7 +292,7 @@ function ibPr(pr) {
     sub: (pr.role === "reviewer" ? "@" + pr.author : prCatLabel(pr)) + " · " + prRowReasons(pr).join(" · ")
       + (prRed(pr).length ? " · " + t("prRedChecks", prRed(pr).map(b => b.conf_name).join(", ")) : "") + (pr.events && pr.events.length ? " · ● " + prEvent(pr.events[pr.events.length - 1], pr.role) : ""),
     actions: [prAskBtn(pr, pr.category === "me"), prSessionBtn(pr, false)],
-    m: {open: "rsOpenPr", fixes: prFixes(pr), links: (pr.builds || []).filter(b => b.state === "failed" && b.url).slice(0, 5).map(b => [t("prOpenCheck", b.conf_name), b.url]), sessions: pr.sessions, ask: (sid, ctx) => prAsk(pr, undefined, sid, ctx && ctx.again), fresh: ctx => prNewSession(pr, undefined, undefined, ctx && ctx.again)}, why: () => whyBtn("pr", pr.key, `${prRef(pr)} ${pr.title}`), attn: ["pr", pr.key, `${prRef(pr)} ${pr.title}`, "prs"]};
+    m: {open: objectOf({type: "pr"}).open, fixes: prFixes(pr), links: (pr.builds || []).filter(b => b.state === "failed" && b.url).slice(0, 5).map(b => [t("prOpenCheck", b.conf_name), b.url]), sessions: pr.sessions, ask: (sid, ctx) => prAsk(pr, undefined, sid, ctx && ctx.again), fresh: ctx => prNewSession(pr, undefined, undefined, ctx && ctx.again)}, why: () => whyBtn("pr", pr.key, `${prRef(pr)} ${pr.title}`), attn: ["pr", pr.key, `${prRef(pr)} ${pr.title}`, "prs"]};
 }
 // with mail from several boxes, a message names its box (Gmail: the address)
 const mailBox = m => MAIL && new Set(MAIL.items.map(x => x.box || "exchange")).size > 1 ? ((m.box || "exchange").startsWith("gmail:") ? m.box.slice(6) : "Exchange") + " · " : "";
@@ -301,7 +301,7 @@ function ibMail(m) {
     sub: mailBox(m) + m.from + (m.preview ? ": " + m.preview : ""),
     actions: [mailAskBtn(m, true),
       sessionMenuBtn(m.sessions, {ask: sid => mailAsk(m, sid), fresh: () => mailAsk(m, "new")})], checked: m.checked || null, why: () => whyBtn("mail", m.id, m.subject || m.from), attn: ["mail", m.id, m.subject || m.from, "mail"],
-    m: {open: "rsOpenMail", sessions: m.sessions || [], ask: sid => mailAsk(m, sid), fresh: () => mailAsk(m, "new")}};
+    m: {open: objectOf({type: "mail"}).open, sessions: m.sessions || [], ask: sid => mailAsk(m, sid), fresh: () => mailAsk(m, "new")}};
 }
 function ibCal(e) {
   const now = new Date();
@@ -373,6 +373,16 @@ function pvHighlight(h, scroll) {
   const sc = col.querySelector(".p-radar .ibscroll");  // on hover, the first hit comes into view: the column scrolls, never the page
   if (scroll && hits[0] && sc) { const r = hits[0].getBoundingClientRect(), b = sc.getBoundingClientRect();
     if (r.top < b.top) sc.scrollTop -= b.top - r.top + 8; else if (r.bottom > b.bottom) sc.scrollTop += r.bottom - b.bottom + 8; }
+}
+// #626 (epic #627): what an object is comes from the model (its type); a row's open word and its related links (the
+// tasks a pull request names) come from here, never from the row's own fields (a key is not a task)
+const OBJ_OPEN = {pr: "rsOpenPr", issue: "rsOpenIssue", mail: "rsOpenMail", chat: "rsOpenItem", build: "rsOpenItem", meeting: "rsOpenItem", item: "rsOpenItem"};
+function objectOf(o) {
+  const type = OBJ_OPEN[o.type] ? o.type : "item";
+  const open = type === "chat" && (o.src === "teams" || o.kind === "teams") ? "rsOpenTeams" : OBJ_OPEN[type];
+  const related = (o.refs || []).filter(r => r.type === "issue" && r.key).map(r => [t("rsOpenTask", r.key), typeof keyUrl === "function" ? keyUrl(r.key) : ""])
+    .filter(([, url]) => url);
+  return {type, open, related};
 }
 const FEED_ICONS = {issue: "msg", slack: "msg", teams: "msg", linear: "msg", list: "msg", jira: "msg"};
 function feedAskBtn(name, it, primary) {  // Claude about the item: in its repository when the board finds one, else pick a folder
@@ -470,7 +480,7 @@ function ibFeed(name, it) {
     fix: name === "builds" && it.state === "failed" ? () => feedAsk(name, it) : null,  // CI-11 alt: it.alt || null, opens: !!it.opens, checked: it.checked || null,
     actions: [feedAskBtn(name, it, !!it.urgent), list ? listSessionBtn(it) : null, teamsReplyBtn(name, it)],
     // #507: a Teams row opens in Teams (its app when installed) and replies from its menu; its key is a chat, no issue
-    m: {open: name === "teams" ? "rsOpenTeams" : it.key ? "rsOpenIssue" : "rsOpenItem", reply: name === "teams" && it.to ? () => teamsReply(it) : null,
+    m: {open: objectOf(it).open, links: objectOf(it).related, reply: name === "teams" && it.to ? () => teamsReply(it) : null,
       sessions: it.sessions || [], ask: sid => feedAsk(name, it, sid),
       fresh: list && it.src === "jira" && it.key ? () => issueFor(name, it) : () => feedAsk(name, it, "new")},
     why: () => whyBtn(it.kind, it.id, it.key + " " + it.title), attn: [it.kind, it.id, it.key + " " + it.title, name]};
