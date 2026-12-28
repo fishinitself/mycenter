@@ -31,31 +31,44 @@ const errors = [];
 let code = 1;
 try {
   for (let i = 0; i < 300; i++) {  // the server answers once the (empty) index is built
-    try { if ((await fetch(`http://127.0.0.1:${port}/api/version`)).ok) break; } catch (_) {}
+    try { if ((await fetch(`http://127.0.0.1:${port}/api/version`, {signal: AbortSignal.timeout(3000)})).ok) break; } catch (_) {}
     await sleep(100);
   }
   let ws;
   for (let i = 0; i < 300 && !ws; i++) {  // Chrome may take a while to start on a busy CI machine
     await sleep(100);
-    try { ws = (await (await fetch(`http://127.0.0.1:${cdp}/json`)).json()).find(x => x.type === "page")?.webSocketDebuggerUrl; } catch (_) {}
+    try { ws = (await (await fetch(`http://127.0.0.1:${cdp}/json`, {signal: AbortSignal.timeout(3000)})).json()).find(x => x.type === "page")?.webSocketDebuggerUrl; } catch (_) {}
   }
   if (!ws) throw new Error("Chrome did not start");
-  const sock = new WebSocket(ws); await new Promise((r, j) => { sock.onopen = r; sock.onerror = j; });
+  const sock = new WebSocket(ws); await new Promise((r, j) => { sock.onopen = r; sock.onerror = j; setTimeout(() => j(new Error("Chrome's page did not connect in 30 s (#594)")), 30000); });
   let id = 0; const pend = new Map();
   sock.onmessage = m => {
     const d = JSON.parse(m.data);
     if (pend.has(d.id)) { pend.get(d.id)(d); pend.delete(d.id); return; }
+    if (d.method === "Page.javascriptDialogOpening") {  // #594: an alert or confirm would stop the page: say so, dismiss it
+      errors.push("a dialog opened: " + d.params.type + " " + d.params.message);
+      sock.send(JSON.stringify({id: ++id, method: "Page.handleJavaScriptDialog", params: {accept: false}}));
+    }
     if (d.method === "Runtime.exceptionThrown") errors.push("exception: " + (d.params.exceptionDetails.exception?.description || d.params.exceptionDetails.text));
     if (d.method === "Runtime.consoleAPICalled" && d.params.type === "error") errors.push("console.error: " + d.params.args.map(a => a.value ?? a.description).join(" "));
     if (d.method === "Log.entryAdded" && d.params.entry.level === "error" && !/favicon/.test(d.params.entry.url || "")) errors.push("log: " + d.params.entry.text + " " + (d.params.entry.url || ""));
   };
-  const cmd = (method, params = {}) => new Promise(r => { const i = ++id; pend.set(i, r); sock.send(JSON.stringify({id: i, method, params})); });
+  // #594: a step that never answers fails with its name after STEP_MS, instead of hanging the run with no output
+  const STEP_MS = Number(process.env.SMOKE_STEP_MS) || 180000, TRACE = !!process.env.SMOKE_TRACE;
+  const cmd = (method, params = {}, what = method) => new Promise((r, j) => {
+    const i = ++id, t = setTimeout(() => { pend.delete(i); j(new Error(`step "${what}" got no answer in ${STEP_MS / 1000} s (#594)`)); }, STEP_MS);
+    pend.set(i, d => { clearTimeout(t); r(d); });
+    sock.send(JSON.stringify({id: i, method, params}));
+  });
+  sock.onclose = () => { for (const f of pend.values()) f({result: {exceptionDetails: {text: "the browser's page closed (#594)"}}}); pend.clear(); };
   const ev = async (expr, what) => {
-    const r = await cmd("Runtime.evaluate", {expression: expr, awaitPromise: true, returnByValue: true});
+    const t0 = Date.now(); if (TRACE) process.stderr.write(`→ ${what || "?"}\n`);
+    const r = await cmd("Runtime.evaluate", {expression: expr, awaitPromise: true, returnByValue: true}, what || expr.slice(0, 60));
+    if (TRACE) process.stderr.write(`  ${what || "?"}: ${Date.now() - t0} ms\n`);
     if (r.result?.exceptionDetails) errors.push(what + ": " + (r.result.exceptionDetails.exception?.description || r.result.exceptionDetails.text));
     return r.result?.result?.value;
   };
-  await cmd("Runtime.enable"); await cmd("Log.enable");
+  await cmd("Runtime.enable"); await cmd("Log.enable"); await cmd("Page.enable");
   await cmd("Emulation.setDeviceMetricsOverride", {width: 1400, height: 900, deviceScaleFactor: 1, mobile: false});
   await cmd("Page.navigate", {url: `http://127.0.0.1:${port}/`});
   for (let i = 0; i < 300 && !(await ev("typeof LAST !== 'undefined' && !!LAST && document.readyState === 'complete'", "page ready")); i++) await sleep(100);
