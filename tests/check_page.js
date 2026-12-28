@@ -60,6 +60,9 @@ const fnSrc = (file, name) => {
   for (; j < src.length; j++) { if (src[j] === "{") d++; else if (src[j] === "}" && --d === 0) break; }
   return src.slice(i, j + 1);
 };
+// M-0j (#627 K): the one build state, for harnesses that take page functions one by one
+const BUILD_SRC = (() => { const u = fs.readFileSync(path.join(STATIC, "js", "util.js"), "utf8");
+  return "\n" + fnSrc("util.js", "buildState") + "\n" + u.match(/^const buildsState = .*$/m)[0] + "\n" + u.match(/^const BUILD_LOOK = .*$/m)[0] + "\n"; })();
 const fail = msg => { console.error(msg); process.exit(1); };
 // RAD-10b: the strip's scale: today, yesterday, then the days of the week, every day back (an empty one too)
 {
@@ -149,7 +152,7 @@ const fail = msg => { console.error(msg); process.exit(1); };
 }
 // CARD-9: the summary line: the roots with what under them needs a look (a branch with no PR yet too), and the groups' counts
 {
-  const summary = new Function("prLabel", fnSrc("util.js", "prRef") + fnSrc("util.js", "prName") + fnSrc("util.js", "sumBadges") + fnSrc("util.js", "summary") + "; return summary;")(u => "r#" + u.split("/").pop());
+  const summary = new Function("prLabel", BUILD_SRC + fnSrc("util.js", "prRef") + fnSrc("util.js", "prName") + fnSrc("util.js", "sumBadges") + fnSrc("util.js", "summary") + "; return summary;")(u => "r#" + u.split("/").pop());
   const chain = (state, status) => ({kind: "chain", tc: {state, status}});
   const tree = {roots: [
     {kind: "task", ref: "ABC-1", children: [{kind: "branch", ref: "b", children: [{kind: "pr", ref: "u/12"}, {kind: "pr", ref: "u/13", me: true}, chain("finished", "FAILURE"), chain("finished", "SUCCESS")]}]},
@@ -395,7 +398,7 @@ const fail = msg => { console.error(msg); process.exit(1); };
   const kinds = mapJs.slice(mapJs.indexOf("const MAP_KINDS_G"), mapJs.indexOf("\n", mapJs.indexOf("const MAP_KINDS_G")));
   const BOX = "function mapBox(k) { return k.startsWith('s:') ? {w: 360, h: 30} : k.startsWith('g:') ? {w: 150, h: 30} : k.startsWith('k:') ? {w: 150, h: 28} : k === 'r:' ? {w: 130, h: 34} : {w: 300, h: 26}; }";
   const mean = (mapJs.match(/const MAP_MEAN = [^\n]*/) || [""])[0];
-  const F = new Function(BOX + lanes + ";" + kinds + ";" + mean + ";" + ["mapWhy", "mapModel", "mapFocusModel", "mapInner", "mapArc", "mapTree", "mapDone", "mapGroups", "mapPartDone"].map(fn).join("\n")
+  const F = new Function(BOX + lanes + ";" + kinds + ";" + mean + ";" + BUILD_SRC + ["mapWhy", "mapModel", "mapFocusModel", "mapInner", "mapArc", "mapTree", "mapDone", "mapGroups", "mapPartDone"].map(fn).join("\n")
     + "; return {mapFocusModel, mapTree, mapGroups, mapDone, mapPartDone, MAP_MEAN};")();
   const mem = [{k: "o:A-1", kind: "task", done: true}, {k: "o:u/1", kind: "pr", done: true}, {k: "o:u/2", kind: "pr", done: false}, {k: "o:A-2", kind: "task", done: false}, {k: "o:A-3", kind: "task", done: true}];
   const g = st => JSON.stringify(F.mapGroups(mem, st).map(x => [x.k, x.n, x.fin, x.state, x.items.join(" ")]));
@@ -524,7 +527,7 @@ const fail = msg => { console.error(msg); process.exit(1); };
   const fn = name => { const i = mapJs.indexOf("function " + name + "("); let d = 0, j = mapJs.indexOf("{", i);
     for (; j < mapJs.length; j++) { if (mapJs[j] === "{") d++; else if (mapJs[j] === "}" && --d === 0) break; } return mapJs.slice(i, j + 1); };
   const utilJs = fs.readFileSync(path.join(STATIC, "js", "util.js"), "utf8");
-  const {mapMeaning, mapMeanCount, mapAsks} = new Function((utilJs.match(/const waitsForMe = [^\n]*/) || [""])[0] + ";" + (mapJs.match(/const MAP_MEAN = [^\n]*/) || [""])[0] + ";" + ["mapDone", "mapPartDone", "mapMeaning", "mapMeanCount", "mapAsks"].map(fn).join("\n")
+  const {mapMeaning, mapMeanCount, mapAsks} = new Function(BUILD_SRC + (utilJs.match(/const waitsForMe = [^\n]*/) || [""])[0] + ";" + (mapJs.match(/const MAP_MEAN = [^\n]*/) || [""])[0] + ";" + ["mapDone", "mapPartDone", "mapMeaning", "mapMeanCount", "mapAsks"].map(fn).join("\n")
     + "; return {mapMeaning, mapMeanCount, mapAsks};")();
   const b = (state, status) => ({kind: "build", node: {tc: {state, status}}}), pr = (ref, state) => ({kind: "pr", node: {ref, state}});
   const cases = [[b("running"), null, "work"], [b("finished", "FAILURE"), null, "block"], [b("finished", "SUCCESS"), null, "done"],
@@ -958,5 +961,18 @@ for (const lang of langs) {
   const js = ["board.js", "inbox.js", "map.js", "util.js", "sessions.js", "summary.js", "search.js", "dialogs.js"].map(f => [f, fs.readFileSync(path.join(STATIC, "js", f), "utf8")]);
   for (const [f, src] of js) for (const w of ['"#" + ((', '"#" + o.key.split', ".label || prLabel(", 'o.ref.replace(/^https?:', '(pr.src === "GL" ? "!" : "#") + pr.id'])
     if (src.replace(fnSrc("util.js", "prName"), "").replace(fnSrc("util.js", "prRef"), "").includes(w)) fail("M-0i (#627 H): " + f + " names a pull request itself: " + w);
+}
+{  // M-0j (#627 K): a build's state is one answer: run, ok or fail, for a chain's record and the CI layer's words
+  const {buildState, buildsState} = new Function(BUILD_SRC + "; return {buildState, buildsState};")();
+  const got = [{state: "running"}, {state: "queued"}, {state: "finished", status: "SUCCESS"}, {state: "finished", status: "FAILURE"}, {state: "passed"},
+    {state: "failed"}, {state: "canceled"}, {}].map(buildState);
+  if (got.join() !== "run,run,ok,fail,ok,fail,fail,run") fail("M-0j (#627 K): build states " + got.join());
+  if ([buildsState([{state: "passed"}, {state: "running"}]), buildsState([{state: "passed"}, {state: "failed"}]), buildsState([{state: "passed"}])].join() !== "run,fail,ok")
+    fail("M-0j (#627 K): several builds");
+  for (const f of ["util.js", "map.js", "sessions.js", "board.js"]) {
+    const src = fs.readFileSync(path.join(STATIC, "js", f), "utf8").replace(fnSrc("util.js", "buildState"), "");
+    for (const w of ['state !== "finished"', 'state === "finished"', 'status !== "SUCCESS"', 'status === "SUCCESS"'])
+      if (src.includes(w)) fail("M-0j (#627 K): " + f + " decides a build's state itself: " + w);
+  }
 }
 console.log(`ok: ${files.length} scripts; ${langs.join(", ")}, ${all.size} keys each; ${new Set(fields).size} Settings fields in the reference`);

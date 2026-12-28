@@ -392,9 +392,20 @@ function branchChip(br) {
   c.prepend(gi("branch"), " ");
   return c;
 }
-const tcStyle = b => b.state !== "finished" ? ["run", "var(--busy)"] : b.status === "SUCCESS" ? ["ok", "var(--done)"] : ["x", "var(--me)"];  // #529: an icon's name
+// M-0j (#627 K): a build's state is "run", "ok" or "fail", one answer for the card, its tree, the pipeline and the
+// map: a chain's record (finished, and SUCCESS or not) or the CI layer's word (queued, running, passed, failed, ...)
+function buildState(g) {
+  const s = (g && g.state) || "";
+  if (s === "failed" || s === "canceled") return "fail";
+  if (s === "passed") return "ok";
+  return s !== "finished" ? "run" : g.status === "SUCCESS" ? "ok" : "fail";
+}
+// several builds: running while one runs, failed while one failed, else passed
+const buildsState = gs => gs.some(g => buildState(g) === "run") ? "run" : gs.some(g => buildState(g) === "fail") ? "fail" : "ok";
+const BUILD_LOOK = {run: ["run", "var(--busy)"], ok: ["ok", "var(--done)"], fail: ["x", "var(--me)"]};  // #529: an icon's name and color
+const tcStyle = b => BUILD_LOOK[buildState(b)];
 function tcCounts(g) {
-  return g.state !== "finished" ? `${g.members.filter(m => m.state !== "finished").length}/${g.count} ${t("running")}`
+  return buildState(g) === "run" ? `${g.members.filter(m => buildState(m) === "run").length}/${g.count} ${t("running")}`
        : g.failed ? `${g.failed}/${g.count} ${t("failed")}` : `${g.count} ${t("builds")}`;
 }
 // a build chain: one build is a link; a chain is a link and "▾", which opens its graph (graph: where the graph goes)
@@ -422,7 +433,7 @@ function sumBadges(n, embedded) {
   walk(n);
   const prs = out.filter(c => c.kind === "pr").sort((a, b) => (b.me ? 1 : 0) - (a.me ? 1 : 0));
   const chains = out.filter(c => c.kind === "chain").map(c => c.tc);
-  const run = chains.filter(g => g.state !== "finished").length, bad = chains.filter(g => g.state === "finished" && g.status !== "SUCCESS").length;
+  const run = chains.filter(g => buildState(g) === "run").length, bad = chains.filter(g => buildState(g) === "fail").length;
   // CARD-9: a branch with no pull request yet is shown by itself (with one, its pull request stands for it)
   const branches = out.filter(c => c.kind === "branch" && !(c.children || []).some(x => x.kind === "pr")).map(b => ({ref: b.ref, url: b.url, repo: b.repo}));
   return {branches, prs: prs.map(p => ({ref: p.ref, label: prName(p.ref, true), me: !!p.me, block: embedded.has(p.ref)})),
@@ -600,8 +611,7 @@ function pipeline(g, redraw) {
   svg.setAttribute("width", W); svg.setAttribute("height", H);
   const st = n => {
     const all = n.kids.length ? [n, ...n.kids] : [n];
-    if (all.some(m => m.state !== "finished")) return "run";
-    return all.some(m => m.status !== "SUCCESS") ? "fail" : "ok";
+    return buildsState(all);  // M-0j
   };
   for (const n of nodes.values()) for (const d of n.deps) {
     const a = pos.get(d), b = pos.get(n.id); if (!a || !b) continue;
@@ -619,7 +629,7 @@ function pipeline(g, redraw) {
   box.append(svg);
   for (const n of nodes.values()) {
     const {x, y} = pos.get(n.id);
-    const failedKids = n.kids.filter(k => k.state === "finished" && k.status !== "SUCCESS").length;
+    const failedKids = n.kids.filter(k => buildState(k) === "fail").length;
     const lab = el("div", {class: "pipe-lab", style: `left:${x - 2}px;top:${y + 20}px;width:${CW - 20}px`},
       el("a", {href: n.url, target: "_blank", text: n.name, title: `${n.name}\n${n.number || ""} · ${n.status || n.state}`}));
     if (n.kids.length)

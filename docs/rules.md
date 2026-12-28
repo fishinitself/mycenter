@@ -65,6 +65,9 @@ M-0h. **Why it waits for me, in one wording** (epic #627 G). Why a session waits
 M-0i. **A pull request's one name** (epic #627 H). A pull request is named one way everywhere: "repo#12" (GitLab
      "repo!12"), short "#12" / "!12" where its repository is said beside it; from the board's record, a tree's node or
      its address. The Radar's key, Your turn's reason, a card's tree and line and the map all name it so.
+M-0j. **A build's state, once** (epic #627 K). A build is running, passed or failed by one rule, for a chain's record
+     (finished, successful or not) and the CI layer's words (queued, running, passed, failed, canceled): the card's
+     line and tree, the pipeline, the map's parts and their meanings (CARD-43) all show it so.
 M-0b. **Waiting on a process** (#581, #597). A session at rest whose own work goes on says so: **waiting on a process**
      (ru: ждёт процесс), with what it waits for in its own words, never the board's guess. It is a state of its own
      (M-0a), not my turn, and not idle: the same verb as "waiting for you", another object. An object in its card that

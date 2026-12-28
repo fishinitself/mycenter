@@ -223,7 +223,7 @@ function mapGroups(members, st, kinds = MAP_KINDS_G) {
 }
 // #522: a part is finished as an object is (mapDone); a build when it passed; a message never
 function mapPartDone(p) {
-  if (p.kind === "build") { const g = p.node.tc || {}; return g.state === "finished" && g.status === "SUCCESS"; }
+  if (p.kind === "build") return buildState(p.node.tc || {}) === "ok";  // M-0j
   if (p.kind === "pr") return mapDone({kind: "pr", node: p.node});
   return false;
 }
@@ -268,7 +268,7 @@ const MAP_MEAN = ["block", "me", "work", "done"];
 function mapMeaning(p, live) {
   if (p.kind === "ask") return "me";
   if (p.kind === "msg") return waitsForMe(p.item) ? "me" : "work";  // M-0e (#627 C): the server says whether it waits for me
-  if (p.kind === "build") { const g = p.node.tc || {}; return g.state !== "finished" ? "work" : g.status === "SUCCESS" ? "done" : "block"; }
+  if (p.kind === "build") return {run: "work", ok: "done", fail: "block"}[buildState(p.node.tc || {})];  // M-0j
   if (p.kind === "pr") {
     if (mapPartDone(p)) return "done";
     if (live && live.red) return "block";
@@ -744,8 +744,7 @@ function mapObjChip(n, home, fm) {
   if (n.kind === "task") return taskChip(n, home, fm);
   if (n.kind === "pr") return prChip(n, home, fm);
   const chains = (n.children || []).filter(c => c.kind === "chain").map(c => c.tc).filter(Boolean);
-  const st = !chains.length ? null : chains.some(g => g.state !== "finished") ? ["run", "var(--busy)"]
-    : chains.some(g => g.status !== "SUCCESS") ? ["x", "var(--me)"] : ["ok", "var(--done)"];  // #529: icons
+  const st = chains.length ? BUILD_LOOK[buildsState(chains)] : null;  // M-0j
   const tc = st ? el("a", {class: "chip", href: chains[0].root ? chains[0].root.url : chains[0].chain_url, target: "_blank", style: "color:" + st[1],
     title: chains.map(g => (g.root ? g.root.name : g.title) + " · " + (g.root ? g.root.status || g.root.state : g.state)).join("\n")}, "TC ", gi(st[0])) : null;
   return el("span", {class: "mo-br"}, branchChip(n), tc);
@@ -783,8 +782,8 @@ function mapPartWords(p) {
     el("span", {class: "tn-t", text: cutTo(typeof askFirst === "function" && typeof waitAsk === "function" ? askFirst(waitAsk(p.s)) : "", 140)})];
   if (p.kind === "pr" || p.kind === "branch") return [mapObjChip(p.node, p.sid), mapObjTitle(p.node)];
   if (p.kind === "build") {
-    const g = p.node.tc || {}, run = g.state !== "finished", bad = !run && g.status !== "SUCCESS";
-    const st = run ? ["run", "var(--busy)", "mapBuildRun"] : bad ? ["x", "var(--me)", "mapBuildFail"] : ["ok", "var(--done)", "mapBuildOk"];
+    const g = p.node.tc || {}, bs = buildState(g);  // M-0j
+    const st = [...BUILD_LOOK[bs], {run: "mapBuildRun", ok: "mapBuildOk", fail: "mapBuildFail"}[bs]];
     return [el("a", {class: "chip", href: g.root ? g.root.url : g.chain_url || p.node.ref, target: "_blank", style: "color:" + st[1]}, "TC ", gi(st[0])),
       el("span", {class: "tn-t", text: (g.root ? g.root.name : g.title || "") + " · " + t(st[2])})];
   }
