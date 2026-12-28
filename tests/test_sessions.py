@@ -130,15 +130,18 @@ class WaitsOn(unittest.TestCase):
         e = self.feed(wake({"delaySeconds": 1200, "reason": "r"}, now - 60), {"type": "user", "timestamp": self.iso(now - 10), "message": {"content": "go on"}})
         self.assertIsNone(e.wake)  # at work again
 
-    def test_my_turn_and_an_offer_come_first(self):
+    def test_the_mark_comes_before_a_background_task(self):  # #656 (M-0b, M-0c): the task is how it waits, the mark what for
         now = time.time()
         e = self.feed(*self.bg("c1", "Watch CI", "b1", now - 60)).to_dict()
         s = {"status": "shell", "bg": [{"age": 60, "cmd": "x"}]}
         self.assertEqual(core.classify({**s, "entry": {**e, "turn_mark": {"mark": "👉", "words": "Merge it?"}}})[0], "me")
         self.assertEqual(core.classify({**s, "entry": {**e, "turn_mark": {"mark": "💡", "words": "Shall I?"}}}), ("done", {"code": "ready"}))
-        self.assertEqual(core.classify({**s, "entry": {**e, "turn_mark": {"mark": "✅", "words": "Done"}}}), ("wait", {"code": "waits_on", "arg": "Watch CI"}))
+        self.assertEqual(core.classify({**s, "entry": {**e, "turn_mark": {"mark": "✅", "words": "Done"}}}), ("done", {"code": "ready"}))  # a server left running
         self.assertEqual(core.classify({**s, "entry": {**e, "turn_mark": {"mark": "⏳", "words": "Waiting for CI."}}}),
-                         ("wait", {"code": "waits_on", "arg": "Watch CI"}))  # the task's own words before the mark's
+                         ("wait", {"code": "waits_on", "arg": "Waiting for CI."}))  # the mark's words
+        self.assertEqual(core.classify({**s, "entry": {**e, "turn_mark": {"mark": "👥", "words": "Waiting for Ann's review."}}}),
+                         ("others", {"code": "waits_for", "arg": "Waiting for Ann's review."}))  # a review polled in the background
+        self.assertEqual(core.classify({**s, "entry": e}), ("wait", {"code": "waits_on", "arg": "Watch CI"}))  # no mark: the task
         self.assertEqual(core.classify({**s, "status": "busy", "entry": e})[0], "busy")
 
 

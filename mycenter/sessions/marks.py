@@ -6,7 +6,7 @@ import json
 import re
 
 MARKS = ("👉", "💡", "✅", "⏳", "👥")
-TOKEN = "mycenter-marks/2"  # TURN-12: the instruction's token in the SessionStart context; its version (#607)
+TOKEN = "mycenter-marks/3"  # TURN-12: the instruction's token in the SessionStart context; its version (#607)
 TOKEN_ANY = "mycenter-marks/"  # any version: the session was told
 REPAIR_PREFIX = "MY CENTER mark:"  # TURN-15: the Stop hook's request for a mark
 _VS = "\ufe0e\ufe0f"
@@ -207,6 +207,8 @@ INSTRUCTION = (
     "⏳ the work waits for a process: a build, a pipeline, a deploy, a run (if the user owes something too, use 👉).\n"
     "👥 the work waits for another person: a review, a colleague's or a customer's answer; say whom and what (if the "
     "user owes something too, use 👉).\n"
+    "The mark says what the work waits for, not how you watch it: a review or an approval you poll in the background "
+    "is 👥, a build you watch is ⏳.\n"
     "The mark is the paragraph's first character: not in a list, a heading, a quote or code. One mark per answer. "
     "Leave it out where the user asked for exact output (JSON, a patch, a literal, no emoji, a machine format), and "
     "in subagents.")
