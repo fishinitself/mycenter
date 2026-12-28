@@ -471,6 +471,9 @@ const fail = msg => { console.error(msg); process.exit(1); };
     if (bad.length) fail("S-22 (#628) the headline: " + bad.join("; "));
     // one place makes a headline: the views take sesTitle/sesParts, never their own mix of key, project and task
     const views = ["sessions.js", "map.js", "inbox.js", "board.js"].map(f => fs.readFileSync(path.join(__dirname, "..", "static", "js", f), "utf8")).join("\n");
+    const more = ["sessions.js", "search.js", "map.js"].map(f => fs.readFileSync(path.join(__dirname, "..", "static", "js", f), "utf8")).join("\n");
+    for (const w of ["rc.task?.trim() || name", "cutTo(sesName(p.s)", "title: e.title || e.ai_title", "[\\s:—–-]+(\\S.*)$/.exec(name)"])
+      if (more.includes(w)) fail("S-22 (#628, #627 A): a view makes its own headline: " + w);
     for (const w of ["s.boardPin || key || project", "x.task?.trim() || name", "cutTo(sesName(s), 60)", "return sesName(s || c)"])
       if (views.includes(w)) fail("S-22 (#628): a view makes its own headline: " + w);
   }
