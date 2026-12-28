@@ -1572,6 +1572,18 @@ try {
     $("q").value = "pay"; const first = searchTasks(); $("q").value = ""; await searchTasks(); await first;
     api = a0; TASKS_Q = null; return $("tasksQ").style.display; })()`, "stale tasks");
   if (stale !== "none") errors.push("a cleared search left its tasks: " + stale);
+  // PANE-11 (#611): a failed load is said and not kept: the next search asks again and finds
+  const retry = await ev(`(async () => {
+    const a0 = api; let calls = 0, down = true; TASKS_Q = null;
+    api = (p, b) => p === "/api/tasks" ? (calls++, down ? Promise.reject(new Error("down")) :
+      Promise.resolve({groups: [{issues: [{key: "SAPI-2", summary: "pay", status: "Open", sessions: [], mentions: [], src: "jira"}]}]})) : a0(p, b);
+    $("q").value = "pay"; await searchTasks();
+    const said = !!$("lTasksQ").querySelector(".tasks-failed") && $("tasksQ").style.display === "";
+    down = false; await searchTasks();
+    const found = $("lTasksQ").textContent.includes("SAPI-2");
+    $("q").value = ""; await searchTasks(); api = a0; TASKS_Q = null;
+    return [said, calls, found].join(); })()`, "tasks retry");
+  if (retry !== "true,2,true") errors.push("a failed tasks load is said and retried (PANE-11, #611): " + retry);
   // PANE-7: a view change asks again whether the switch fits: the row never runs over,
   // and the switch is whole wherever it fits
   const refit = await ev(`(async () => {

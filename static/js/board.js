@@ -892,10 +892,16 @@ let TASKS_Q = null;  // loaded on the first search
 async function searchTasks() {
   const w = qWords(), box = $("lTasksQ");
   if (!w.length) { $("tasksQ").style.display = "none"; SEARCH.tasks = 0; return; }
-  if (!TASKS_Q) { try { TASKS_Q = await api("/api/tasks"); setTimeout(() => TASKS_Q = null, 120e3); } catch (_) { TASKS_Q = {groups: []}; } }
+  // PANE-11 (#611): only an answer is kept (2 min); a failure is not, so the next search asks again
+  let tasks = TASKS_Q;
+  if (!tasks) { try { tasks = TASKS_Q = await api("/api/tasks"); setTimeout(() => TASKS_Q = null, 120e3); } catch (_) { tasks = null; } }
   if (qWords().join(" ") !== w.join(" ")) return;  // the search changed while the tasks loaded: that later call draws
+  if (!tasks) {
+    SEARCH.tasks = 0; $("nTasksQ").textContent = "0"; $("tasksQ").style.display = "";
+    return box.replaceChildren(el("div", {class: "meta tasks-failed", text: t("tasksLoadFailed")}));
+  }
   const seen = new Set(), found = [];
-  for (const g of TASKS_Q.groups) for (const i of g.issues) {
+  for (const g of tasks.groups) for (const i of g.issues) {
     const how = qHit(i.key + " " + (i.url || ""), i.summary + " " + i.status + " " + i.sessions.map(x => x.name).join(" "));
     if (!seen.has(taskId(i)) && how) { seen.add(taskId(i)); found.push({...i, _g: g, _how: how}); }
   }
