@@ -2392,7 +2392,8 @@ try {
     const out = [];
     $("bSummary").click(); for (let i = 0; i < 50 && !document.querySelector("#sumPage .sum-empty:not(:empty)") ; i++) await new Promise(r => setTimeout(r, 100));
     await new Promise(r => setTimeout(r, 300));
-    out.push($("dSummary").open, document.querySelector("#sumPage .sum-empty").textContent === t("sumEmpty"));
+    out.push($("dSummary").open, document.querySelector("#sumPage .sum-empty").textContent === t("sumEmpty"),
+      SUM.mode === "day" && document.querySelector("#sumPage .sum-seg button.on")?.textContent === t("sumDay"));  // SUM-5 (#634): on today
     const a0 = api, f0 = mapSetFocus; let focus = null;
     const bk = () => Array.from({length: 144}, (_, j) => [j > 60 && j < 70 ? 1.5 : 0, j > 70 && j < 80 ? 1 : 0, j > 60 && j < 66 ? 1 : 0]);
     const day = i => i === 6 ? null : {start: i, agent: 3600 * (i + 1), you: 1800, wait: 600, resp: 90, parallel: 1.2, peak: 2, w0: 36000, w1: 50000, alone: 1800, in_day: 3000, waited: 300, busy: 3000, buckets: bk()};
@@ -2420,7 +2421,7 @@ try {
     $("dSummary").close(); api = a0; mapSetFocus = f0;
     return out.join();
   })()`, "the Summary");
-  if (summ !== Array(15).fill(true).join()) errors.push("the Summary (SUM-2, SUM-3, SUM-5, SUM-6, SUM-7): " + summ);
+  if (summ !== Array(16).fill(true).join()) errors.push("the Summary (SUM-2, SUM-3, SUM-5, SUM-6, SUM-7): " + summ);
   // PANE-19 (#587): narrow windows: Settings (the agents' table, the last tab in sight), Summary's head, the picker, Search
   for (const width of [390, 740]) {
     await cmd("Emulation.setDeviceMetricsOverride", {width, height: 800, deviceScaleFactor: 1, mobile: false});
