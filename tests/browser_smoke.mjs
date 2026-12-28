@@ -662,9 +662,16 @@ try {
     const front = FRONT;
     const draw = tty => { FRONT = {tty}; const r = mapView(ss); if (r.parentNode !== box) box.append(r); mapApply(); return [...MAPV.nodes.keys()].sort().join(" "); };
     const one = draw("t1"), keep = MAPV.nodes.get("s:b").el, two = draw("t3"), same = MAPV.nodes.get("s:b").el === keep;
-    // the focus's leaf is marked, the leaves linked to it lit; a click on a leaf puts it in focus, its ↗ goes to it
+    // the focus's leaf is marked, the leaves linked to it lit; a click on a leaf goes to the session, as its card does
+    // (CARD-22, #650); ◎ puts it in focus; ⋯ and a right click open the card's own menu, "Put in focus" in it
     const tiles = ["s:a", "s:b", "s:c"].map(k => { const c = MAPV.nodes.get(k).el.classList; return c.contains("center") ? "focus" : c.contains("lit") ? "lit" : "-"; }).join(",");
-    const g0 = goTo; let went = ""; goTo = x => { went = x.entry.id; }; box.querySelector('[data-k="s:b"] .mn-go').click(); goTo = g0; const go = went + "/" + MAPF.key;
+    const g0 = goTo; let went = ""; goTo = x => { went = x.entry.id; }; box.querySelector('[data-k="s:b"] .mn-name').click(); goTo = g0; const go = went + "/" + MAPF.key;
+    const menuOf = open => { closeChipMenu(); open(); const m = document.querySelector(".cm-menu"), has = !!m && m.textContent.includes(t("mapFocusOn")) && m.textContent.includes(t("cmOpen", "Claude")); closeChipMenu(); return has; };
+    const v0 = VIEW; VIEW = "map";
+    const menus = [menuOf(() => box.querySelector('[data-k="s:b"] .mn-dots').click()),
+      menuOf(() => box.querySelector('[data-k="s:b"]').dispatchEvent(new MouseEvent("contextmenu", {bubbles: true, clientX: 10, clientY: 10}))),
+      !box.querySelector('[data-k="s:c"] .mn-aim'), !box.querySelector(".ms .mn-go:not(.mn-aim):not(.mn-dots)")].join("/");
+    VIEW = v0;
     // CARD-27: the pointer over a line lights the line and its two ends; the line tells what it links
     const hit = box.querySelector(".ml-hit"); hit.dispatchEvent(new PointerEvent("pointerover", {bubbles: true}));
     const lineLit = [box.querySelectorAll(".ml.on").length, box.querySelectorAll(".mn.on").length, !!hit.querySelector("title").textContent].join("/");
@@ -674,12 +681,12 @@ try {
       const rs = [...r.getClientRects()].filter(x => x.width > 0), k = n.getBoundingClientRect().width / n.offsetWidth;
       return Math.round(n.getBoundingClientRect().width / k - (Math.max(...rs.map(x => x.right)) - Math.min(...rs.map(x => x.left))) / k); });
     const tight = gaps.every(g => g <= 12);
-    const r0 = refresh; refresh = () => Promise.resolve(); box.querySelector('[data-k="s:a"]').click(); refresh = r0; const three = draw("t3");
+    const r0 = refresh; refresh = () => Promise.resolve(); box.querySelector('[data-k="s:a"] .mn-aim').click(); refresh = r0; const three = draw("t3");
     FRONT = front; box.remove(); MAPV.root = null; MAPV.nodes.clear(); MAPV.shown = {}; MAP.pos = null;
     Object.assign(MAPF, {key: null, hist: [], tty: undefined, view: null});
-    return JSON.stringify([one, two, same, tiles, go, three, lineLit, tight || gaps]); })()`, "the map's focus");
+    return JSON.stringify([one, two, same, tiles, go, three, lineLit, tight || gaps, menus]); })()`, "the map's focus");
   if (focus !== JSON.stringify(["g:done k:task o:ABC-1 o:ABC-2 s:a s:b s:c", "g:done k:task o:ABC-3 s:a s:b s:c", true, "-,lit,focus", "b/s:c",
-    "g:done k:task o:ABC-1 o:ABC-2 s:a s:b s:c", "1/2/true", true])) errors.push("the map's focus (CARD-27, CARD-28, CARD-30): " + focus);
+    "g:done k:task o:ABC-1 o:ABC-2 s:a s:b s:c", "1/2/true", true, "true/true/true/true"])) errors.push("the map's focus (CARD-22, CARD-27, CARD-28, CARD-30, #650): " + focus);
   // CARD-28 (#500): many sessions: each a leaf of its branch, the branches say how many; the whole tree fits the pane;
   // CARD-29: a leaf that waits for the user pulses; CARD-31: no strip and no trail above the map; CARD-30: the pin is an
   // icon among its controls
