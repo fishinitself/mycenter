@@ -1868,7 +1868,8 @@ RAD-10a. Above a "now" line the near future: today's meetings that need me (RAD-
         button and Join join a meeting (#96).
 RAD-10b. A scale at the side marks the time: the future's hours, now, the past hours, today, yesterday, the days of the
         week. It is compressed: the last hours take more room than the older days, so today does not shrink into the
-        first rows.
+        first rows. It counts days a year back at most; a row older than that goes on the last day, and a row with no
+        time goes last, under "No date", never as a row from 1970 (#594: counting back to it froze the page).
 RAD-10c. What kind of action a row wants is its icon and color (RAD-11d), not a group: the strip has no groups.
 RAD-10d. A legend at the foot of the Radar, under its lists, names each action with its icon and the count of its rows. As on the map (CARD-32):
         a click on one shows only that action's rows, a click on the only one shown shows all again, and with ⌘ or Ctrl

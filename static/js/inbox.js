@@ -569,6 +569,7 @@ function rsLegend(items) {  // under the strip, apart from its time line
   });
 }
 const radarDays = () => (LAST && LAST.radar && LAST.radar.days) || 7;
+const RS_DAYS = 366;  // #594: how far back the Radar counts days; an older row goes on the last one
 function rsDayStart(k, now) {  // the start of the day k days back (local time)
   const d = new Date(now * 1000); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() - k);
   return d.getTime() / 1000;
@@ -849,16 +850,20 @@ function rsStrip(items, now) {  // the rows in time, newest on top: the future, 
   // the last hour right under "now"; then every day back to the oldest row, an empty day a faint mark, so time reads on
   const hour = past.filter(o => now - at(o) < 3600), older = past.filter(o => now - at(o) >= 3600);
   out.push(...hour.map(rsRow));
-  const day = o => { for (let k = 0; ; k++) if (at(o) >= rsDayStart(k, now)) return k; };
-  const last = older.length ? day(older[older.length - 1]) : -1;
+  // #594: each row's day is counted once, at most a year back; a row with no time is not dated (it is not 1970: counting
+  // back to it day by day for every row and every day froze the page)
+  const dk = new Map(older.map(o => { const a = at(o); let k = 0; if (!a) return [o, -1]; while (k < RS_DAYS && a < rsDayStart(k, now)) k++; return [o, k]; }));
+  const dated = older.filter(o => dk.get(o) >= 0), undated = older.filter(o => dk.get(o) < 0), has = new Set(dk.values());
+  const last = dated.length ? Math.max(...dated.map(o => dk.get(o))) : -1;
   for (let k = 0; k <= last; k++) {
-    const rows = older.filter(o => day(o) === k);
+    const rows = dated.filter(o => dk.get(o) === k);
     if (rows.length) { out.push(el("div", {class: "rs-sep"}, el("span", {text: rsDay(k, now)})), ...rows.map(rsRow)); continue; }
     let e = k;  // days with nothing in a row: one faint mark, "Sunday – Friday"
-    while (e + 1 <= last && !older.some(o => day(o) === e + 1)) e++;
+    while (e + 1 <= last && !has.has(e + 1)) e++;
     out.push(el("div", {class: "rs-sep empty"}, el("span", {text: e > k ? rsDay(k, now) + " – " + rsDay(e, now) : rsDay(k, now)})));
     k = e;
   }
+  if (undated.length) out.push(el("div", {class: "rs-sep"}, el("span", {text: t("rsNoTime")})), ...undated.map(rsRow));
   return out;
 }
 // RAD-12: under the strip, its tails: what left it, folded; the open ones are kept in the browser
@@ -1040,7 +1045,7 @@ function recapEarlier(x, redraw) {
 function recapSteps(x, hm, now, redraw) {
   const days = [];
   for (const y of x.earlier) {
-    let k = 0; while (y.at < rsDayStart(k, now)) k++;
+    let k = 0; while (k < RS_DAYS && y.at < rsDayStart(k, now)) k++;  // #594: at most a year back
     if (!days.length || days[days.length - 1].k !== k) days.push({k, steps: []});
     days[days.length - 1].steps.push(y);
   }

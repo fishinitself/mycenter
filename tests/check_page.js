@@ -1019,4 +1019,14 @@ for (const lang of langs) {
   if (!leaf || !/onclick: ev => \{[^}]*goTo\(s\)/.test(leaf) || !leaf.includes("cardMenu(s, atPointer(ev))") || !leaf.includes("cardMenu(s, ev.currentTarget)") || /onclick: ev => \{ ev\.stopPropagation\(\); mapSetFocus\(k\); \}, onkeydown/.test(leaf))
     fail("CARD-22 (#650): the map's session leaf goes on a click and opens the card's menu, as on the Board");
 }
+{  // #594: a Radar row with no time does not freeze the page: each row's day is counted once, at most a year back
+  const ib = fs.readFileSync(path.join(STATIC, "js", "inbox.js"), "utf8");
+  const F = new Function("t", "el", "rsRow", "const LANG = 'en';" + (ib.match(/^const RS_DAYS = .*$/m) || [""])[0] + "\n" + fnSrc("inbox.js", "rsDayStart") + fnSrc("inbox.js", "rsDay") + fnSrc("inbox.js", "rsStrip") + "; return rsStrip;")(
+    (k, ...a) => k + (a.length ? "(" + a.join(",") + ")" : ""), (tag, o, ...kids) => ({tag, text: (o && o.text) || (kids[0] && kids[0].text) || ""}), o => ({tag: "row", text: o.title}));
+  const now = Date.now() / 1000, t0 = Date.now();
+  const rows = [{title: "fresh", at: now - 60}, {title: "days ago", at: now - 3 * 86400}, {title: "no time"}, {title: "zero", at: 0}, {title: "very old", at: now - 5000 * 86400}];
+  const out = F(rows, now).map(x => x.text), ms = Date.now() - t0;
+  if (ms > 500 || out.at(-3) !== "rsNoTime" || !out.slice(-2).every(x => x === "no time" || x === "zero") || !out.includes("very old"))
+    fail("#594: the Radar's days with a row that has no time: " + ms + " ms, " + JSON.stringify(out));
+}
 console.log(`ok: ${files.length} scripts; ${langs.join(", ")}, ${all.size} keys each; ${new Set(fields).size} Settings fields in the reference`);
