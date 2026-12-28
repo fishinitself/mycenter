@@ -171,6 +171,14 @@ function sinceOf(s) {
   if (s.lane === "busy" || /_waits$/.test((s.label || {}).code || "")) return s.status_since || 0;
   return Math.max(s.status_since || 0, tsSec((s.entry || {}).last_text_ts));
 }
+// M-0g (#627 F): whether a session's recap is current, one answer for Your turn, its card, Recaps and the Radar's menu:
+// the session is not working, and the recap read its last words (its cutoff; else it came after them) and nothing
+// was said or asked since
+function recapFresh(s, rc) {
+  if (!s || !rc || s.lane === "busy") return false;
+  const e = s.entry || {}, read = rc.cutoff ? tsSec(rc.cutoff) + 1 : (rc.at || 0) + 5;
+  return Math.max(tsSec(e.last_text_ts), tsSec(e.last_prompt_ts)) <= read;
+}
 let CFG = {issue_bases: []};
 function keyUrl(k) {
   const p = k.split("-")[0], b = CFG.issue_bases;

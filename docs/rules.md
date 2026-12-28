@@ -54,6 +54,10 @@ M-0f. **One since, one age** (epic #627 D, E). Since when a session is in its st
      card, the map and Your turn: a working one since its turn began; one that waits for me for an object (a pull
      request, a question, a mail) since that object came; else since its last words or its state's start, whichever is
      later. Every age, the Radar's rows included, is written one way (PANE-17).
+M-0g. **A recap is current or not, once** (epic #627 F). Whether a session's recap is current is one answer for Your
+     turn's question, its card, Recaps and the Radar's menu: the session is not working, and the recap read its last
+     words (its cutoff; else it came after them) and nothing was said or asked since. A recap that is not current
+     words no question and no next step anywhere; the card shows it faded, with its age.
 M-0b. **Waiting on a process** (#581, #597). A session at rest whose own work goes on says so: **waiting on a process**
      (ru: ждёт процесс), with what it waits for in its own words, never the board's guess. It is a state of its own
      (M-0a), not my turn, and not idle: the same verb as "waiting for you", another object. An object in its card that

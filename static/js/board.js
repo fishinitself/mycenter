@@ -479,7 +479,7 @@ function waitAsk(s) {
   // (its cutoff): a slow recap of question A that arrives after the session asked B does not word B
   if (s.label && s.label.code === "permission" && s.label.arg) return t("nowPermission") + " " + s.label.arg;
   const rc = typeof RECAPS === "undefined" ? null : RECAPS.get(s.entry.id);
-  if (rc && rc.waits === "user" && rc.next && (!s.label || s.label.code === "question") && rc.cutoff && tsSec(rc.cutoff) >= tsSec(s.entry.last_text_ts)) return rc.next;
+  if (rc && rc.waits === "user" && rc.next && (!s.label || s.label.code === "question") && rc.cutoff && recapFresh(s, rc)) return rc.next;
   const p = (nowText(s.entry, "me") || "").split(/\n\s*\n/).filter(x => x.trim()).pop() || "";
   return p.replace(/[*_`#>]/g, "").replace(/\s+/g, " ").trim();
 }
