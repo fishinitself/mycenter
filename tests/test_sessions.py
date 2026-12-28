@@ -1037,3 +1037,25 @@ class ReadersAtOnce(unittest.TestCase):
         e = index.update_file(path)
         self.assertEqual(e.offset, os.path.getsize(path))
         self.assertEqual(e.last_text, "Post these 27 entries?")
+
+
+class Outcomes(unittest.TestCase):
+    """S-10a (#609): what became of a queued text is recorded: typed, cleared by the user, stranded."""
+
+    def test_each_way_a_queue_empties(self):
+        from unittest import mock
+        from mycenter.board import sessionops
+        st = {"pending": {"a": ["Fix the build", "/color red"], "b": ["Review PR 5"], "c": ["Ship it"]}}
+        with mock.patch.multiple(actions, load_state=lambda: st, update_state=lambda fn: fn(st)), \
+                mock.patch.object(actions, "type_line", return_value="ok"), mock.patch.object(actions.time, "sleep"):
+            actions.run_pending({"a": {"tty": "/dev/ttys1", "status": "idle"}})
+            sessionops.pending_clear({"sid": "b"})
+            actions._gone["c"] = time.time() - 60
+            actions.strand_gone({})
+        how = {sid: [o["how"] for o in st["outcomes"].get(sid, [])] for sid in "abc"}
+        self.assertEqual(how, {"a": ["typed"], "b": ["cleared"], "c": ["stranded"]})
+        self.assertEqual(st["outcomes"]["a"][0]["n"], 1, "a slash command is not a task")
+        st2 = {"pending": {"d": ["/color red"]}}
+        with mock.patch.multiple(actions, load_state=lambda: st2, update_state=lambda fn: fn(st2)):
+            sessionops.pending_clear({"sid": "d"})
+        self.assertNotIn("outcomes", st2, "clearing only commands says nothing about a task")

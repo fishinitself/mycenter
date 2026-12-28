@@ -229,6 +229,7 @@ def state():
                      "power": power.how(s),  # S-19: what Close all does with it, as the power switch decides
                      "lane": lane, "label": label, "short": base._short(cwd), "links": lk, "quiet": fit.quiet(e.get("last_ts")),
                      "linked": mine, "snooze": sz, "pending": pend.get(sid, []), "stranded": st.get("stranded", {}).get(sid, []),
+                     "outcomes": st.get("outcomes", {}).get(sid, []),  # #609: what became of its queued texts
                      "config": configure.is_config_session(e, st),
                      "tree": _titled(fit.tree(fit.roles(sid, list(dict.fromkeys((e.get("wrote") or []) + (e.get("keys") or []))), mine, hidden.get(sid, []), own,
                                                         fit.made_prs((lk or {}).get("prs"), e.get("pr_links"), set(e.get("prs") or []) | set(by_url)),

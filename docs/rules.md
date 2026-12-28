@@ -377,6 +377,10 @@ S-13. Housekeeping: a place nobody has worked in for a week (no session in it, n
       something to lose (changes not committed, commits not pushed) is never removed by the board: it is shown to the
       user with what would be lost. Each removal is kept in the board's history. Closing a session never removes its
       place: the power switch closes every session, and a closed session is often resumed.
+S-10a. **What became of a queued task is said, never guessed** (#609). The board records what became of each text
+       it queued for a session: typed in, cleared by the user, or not delivered (the session went away first, S-15),
+       and the page says that one ("Typed into …", "… queue was cleared: the task was not sent", "Not delivered …").
+       An empty queue alone says nothing: the user may have cleared it.
 S-15. A task queued for a session's tab that did not go in before the session went away is not typed into it later
       on its own: the session may be resumed for other work. Once the session has been gone a while, its queued tasks
       (not its slash commands, which are safe to apply when it comes back) move aside: its card shows them, in the
