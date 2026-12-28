@@ -2446,7 +2446,7 @@ try {
     const day = i => i === 6 ? null : {start: i, agent: 3600 * (i + 1), you: 1800, wait: 600, resp: 90, parallel: 1.2, peak: 2, w0: 36000, w1: 50000, alone: 1800, in_day: 3000, waited: 300, busy: 3000, buckets: bk()};
     const row = (k, i) => ({key: k, agent: 7200 - i * 600, wait: 300, n: 1, live: i === 0, done: "Did " + k, task: null, ses: {id: "s" + i, title: (k || "Chat") + " work"}});
     // SUM-6 (#568): the week before asks for days only; its leverage was higher, so the lever's line is red
-    api = async p => p.includes("t=0") ? {days: [0, 1, 2, 3, 4, 5, 6].map(i => i === 6 ? null : Object.assign(day(i), {you: 600}))} : ({days: [0, 1, 2, 3, 4, 5, 6].map(day), tasks: ["ABC-1", "ABC-2", null, "ABC-4", "ABC-5", "ABC-6", "ABC-7", "ABC-8", "ABC-9"].map(row), prs: 3});
+    api = async p => p.includes("t=0") ? {days: [0, 1, 2, 3, 4, 5, 6].map(i => i === 6 ? null : Object.assign(day(i), {you: 600}))} : ({days: [0, 1, 2, 3, 4, 5, 6].map(day), tasks: ["ABC-1", "ABC-2", null, "ABC-4", "ABC-5", "ABC-6", "ABC-7", "ABC-8", "ABC-9"].map(row), worked: 8, prs: 3});  // SUM-7: the server counts the tasks worked on
     mapSetFocus = k => { focus = k; };
     await openSummary("week", new Date());
     const rows = document.querySelectorAll("#sumPage .sum-task");

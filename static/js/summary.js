@@ -158,7 +158,7 @@ function sumDraw(b, d) {
     sumFig("×" + sumNum(S.lever, 1, true), "", "ag", t("sumLever"), t("sumLeverSub", sumDur(S.agent), sumDur(S.you)), null,
       sumCmp(S.lever, was("lever"), P && "×" + sumNum(P.lever, 1, true), true),
       // SUM-7 (#569): what the agents' time gave, beside the lever: the tasks worked on and the pull requests opened
-      el("div", {class: "sum-out", text: t("sumOut", (d.tasks || []).filter(r => r.key).length, d.prs || 0)})),
+      el("div", {class: "sum-out", text: t("sumOut", d.worked || 0, d.prs || 0)})),
     sumFig(sumNum(S.parallel, 1, true), t("sumPeak", Math.round(S.peak)), "par", t("sumPar"), t("sumParSub"), null,
       sumCmp(S.parallel, was("parallel"), P && sumNum(P.parallel, 1, true), true)),
     sumFig(...sumSplit(S.alone), "alone", t("sumAlone"), t("sumAloneSub", sumPct(S.agent ? S.alone / S.agent : 0)), null,
@@ -176,7 +176,7 @@ function sumDraw(b, d) {
     el("span", {}, el("i", {class: "you"}), t("sumLegYou")));
   const rows = d.tasks || [], max = Math.max(1, ...rows.map(r => r.agent + r.wait)), shown = SUM.all ? rows : rows.slice(0, 7);
   const top = rows[0], topName = top && (top.key || sesName(top.ses));
-  const tasks = el("section", {}, el("h2", {class: "sum-h2", text: t("sumTasks")}), el("div", {class: "sum-sub", text: top ? t("sumTasksSub", rows.length, topName) : ""}),
+  const tasks = el("section", {}, el("h2", {class: "sum-h2", text: t("sumTasks")}), el("div", {class: "sum-sub", text: top ? t("sumTasksSub", d.worked || 0, topName) : ""}),
     ...shown.map(r => sumTask(r, max)),
     rows.length > shown.length ? el("div", {class: "sum-more"}, el("span", {text: t("sumMore", rows.length - shown.length, sumDur(rows.slice(shown.length).reduce((s, r) => s + r.agent, 0)))}),
       el("button", {class: "mini-btn", text: t("sumAll"), onclick: () => { SUM.all = true; sumDraw(b, d); }})) : null);

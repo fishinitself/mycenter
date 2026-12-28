@@ -383,8 +383,8 @@ S-22. **A session's one name and one task** (M-0, #539, #628). Its **name**: its
      it] [goal, unless the name holds it]**; where room is short the goal is cut first, then the key, never the name;
      short places (toasts, chips, dialogs, "→ session") show name [key]; the project is in the tip. Its **task**: the key it took (take_key), else the key its name begins with, among its own tasks,
      else its own task with a branch, else its first own task; a mention never. The Board's identity, the map's leaf,
-     Your turn, the Radar's "→ session", Recaps, search, the archive and every dialog and toast show these two; a
-     pinned name shows in all of them, and Unpin brings the agent's name back everywhere.
+     Your turn, the Radar's "→ session", Recaps, search, the archive and every dialog and toast show these two
+     (no name is pinned in the browser, #653: Rename sets it everywhere).
 S-10. Before typing into a session the board empties its input box, so a command, a task or `/exit` is not glued to
      what is there. Mostly that is Claude's grey suggestion, which the screen's plain text cannot tell from typed text;
      text the user typed and did not send is erased too. It types into one tab one line at a time, and `/exit` into a
@@ -1640,8 +1640,9 @@ CARD-27. The pointer over a node lights it, its lines and the nodes they lead to
          cross the tree (#515); the other leaf is lit and marks what it shares with the focus: a link sign and their number, their names
          in its tip (#522, #544).
 CARD-28. **The tree** (#500). The map is a mind map of the live sessions, with no root (#544: their number stands
-         among the map's controls, "Sessions: 14"): at the left edge a branch for each state that has sessions, in this order: they wait for the user, they work,
-         they are idle (a snoozed session is idle); each branch names its state and shows its number large, and its
+         among the map's controls, "Sessions: 14"): at the left edge a branch for each state that has sessions, in this order, one per state of
+         M-0a: they wait for the user, they work, they wait on a process, they wait on others, they are idle, they are
+         snoozed; each branch names its state and shows its number large, and its
          sessions are leaves in the cards' order (CARD-18), unless the user folded it (CARD-31). The branch of those that
          wait also names the one that waits longest and for how long ("⏱ longest 1 h 5 min", from its state's start or
          its last words, whichever is later); a click on that puts it in focus (#514). A leaf is one line: the session's
@@ -2157,7 +2158,8 @@ the period runs, it is compared with the same part of the one before: the same d
 across a clock change ("The week before by now: …", "Yesterday by this hour: …").
 
 SUM-7. **What it gave** (#569). Beside the lever, one quiet line: the tasks worked on in the period (the task rows of
-SUM-3 that have a task) and the pull requests opened in it: a PR counts in the period of its first record in the
+SUM-3 that have a task, counted once by the server; the task list's own line says the same number, so work with no
+task is not a task there either) and the pull requests opened in it: a PR counts in the period of its first record in the
 journal: the URL a `gh pr create` call of either agent printed (Claude's pr-link record is not one: it comes whenever a
 PR is looked at, checked or merged), once, however often it is printed later. A PR opened another way is not counted. The journal keeps a PR as a hash, never its address (ACT-1). A journal made before this reads its logs once
 more. Not yet, for want of a dated local source: PRs merged, tasks closed, tasks that needed me again; the line is not
