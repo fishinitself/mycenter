@@ -52,6 +52,10 @@ class Layer(unittest.TestCase):
         self.assertNotIn("send", c.capabilities("app"))  # S-20: nothing can be typed into an app session
         self.assertIn("leave", c.capabilities("app"))
         self.assertNotIn("close", c.capabilities("other"))
+        for host in ("term", "app", "other"):  # AG-3 (#627): a hand-off forks Claude's conversation, wherever it runs
+            self.assertIn("handover", c.capabilities(host))
+        self.assertIn("handover", c.closed_capabilities())
+        self.assertFalse(any("handover" in agents.codex.capabilities(h) for h in ("term", "app")) or "handover" in agents.codex.closed_capabilities())
 
     def test_the_helper_model_is_apart(self):
         """AG-2: the helper model (recaps, checks, hand-offs) is not the agent that works."""
@@ -177,7 +181,7 @@ class Exceptions(unittest.TestCase):
         self.assertTrue(m, "AG-0 is in the spec")
         ag0 = " ".join(m.group(1).split())
         words = {"color": "color", "model": "model", "compact": "compact", "send_later": None, "fork": None,
-                 "close": "Close all", "leave": None}  # None: a host's way, not the agent's (an app has no tab)
+                 "close": "Close all", "leave": None, "handover": "`handoff`"}  # None: a host's way, not the agent's (an app has no tab)
         for host in ("term", "app"):
             gap = agents.claude.capabilities(host) - agents.codex.capabilities(host)
             for cap in sorted(gap):

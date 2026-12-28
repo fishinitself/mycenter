@@ -1009,4 +1009,9 @@ for (const lang of langs) {
       if (src.includes(w)) fail("M-0o (#627 M): " + f + " decides what can be done itself: " + w);
   }
 }
+{  // AG-3 (#627): Hand over is offered by the session's caps, and a message's mark on the map by its type, never by a name
+  const s = fnSrc("sessions.js", "resumeOrHand");
+  if (!s.includes('.includes("handover")') || /agent/.test(s)) fail("AG-3 (#627): resumeOrHand offers Hand over by caps, not by the agent");
+  if (/p\.feed === "(teams|mail)"/.test(fs.readFileSync(path.join(STATIC, "js", "map.js"), "utf8"))) fail("M-0d (#627): the map's message mark comes from objectOf's type");
+}
 console.log(`ok: ${files.length} scripts; ${langs.join(", ")}, ${all.size} keys each; ${new Set(fields).size} Settings fields in the reference`);

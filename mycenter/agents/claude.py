@@ -9,9 +9,9 @@ from ..sessions import actions, appstore, core, tails
 from ..settings import config
 from .base import Agent
 
-_TERM = frozenset({"focus", "new", "resume", "fork", "send", "close", "rename", "color", "compact", "model"})
-_APP = frozenset({"focus", "new", "resume", "send_later", "leave"})  # S-20: nothing can be typed into an app session
-_OTHER = frozenset({"resume", "fork"})  # an IDE's session: no tab the board can reach
+_TERM = frozenset({"focus", "new", "resume", "fork", "send", "close", "rename", "color", "compact", "model", "handover"})
+_APP = frozenset({"focus", "new", "resume", "send_later", "leave", "handover"})  # S-20: nothing can be typed into an app session
+_OTHER = frozenset({"resume", "fork", "handover"})  # an IDE's session: no tab the board can reach
 
 
 class Claude(Agent):

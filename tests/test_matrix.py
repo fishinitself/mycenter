@@ -71,6 +71,7 @@ MATRIX = {
     "stage:off": {"claude": "test:test_agents.Off.test_claude_off", "codex": "test:test_agents.Off.test_codex_off"},  # #444
     "stage:search": {"claude": "test:test_history.History.test_roles_and_exclusions",
                      "codex": "test:test_history.History.test_roles_and_exclusions"},
+    "cap:handover": {"claude": "test:test_agents.Layer.test_capabilities_per_host", "codex": "except:handoff"},
     "handoff": {"claude": "test:test_modelgate.NoProjectSettings.test_the_handoff_fork_has_no_settings", "codex": "except:handoff"},
     "helper": {"claude": "test:test_recaps.CloseWithoutWaiting.test_closed_before_the_note", "codex": "except:helper"},
     "power": {"claude": "test:test_appstore.Store.test_close_all_and_switch_on", "codex": "test:test_codex.LeftAlone.test_close_all"},

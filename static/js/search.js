@@ -124,7 +124,7 @@ function findSession(row, q) {
   const go = s ? () => goTo(s) : row.scope === "archived" && (row.caps || []).includes("resume") ? () => openSession(row) : null;  // M-0l: its agent's caps
   // W-10 (#496): a closed one offers Resume and Hand over, the one in front as W-10 says, as the archive's card does
   const action = () => go && (s ? el("button", {text: t("goTo"), onclick: () => { $("dFind").close(); go(); }})
-    : resumeOrHand(row.sid, row.title, row.agent, !!row.handover, go, () => $("dFind").close()));
+    : resumeOrHand(row.sid, row.title, row.caps, !!row.handover, go, () => $("dFind").close()));
   const meta = [AGENT_NAMES[row.agent], row.handover ? t("smHandover") : "", row.count > 1 ? t("findHits", row.count) : "", findDate(row.stamp)].filter(Boolean).join(" · ");
   const excerpt = row.snippet && (row.role === "me" ? t("findMe") + " · " : "") + row.snippet;
   const title = sesTitle(s || row) || row.title;  // S-22 (#628): the session's headline, as every view shows it
