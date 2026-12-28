@@ -118,7 +118,7 @@ class Page(unittest.TestCase):
     def test_previous_period_up_to_now(self):
         """SUM-6 (#568): the period before, cut at the hour this one has reached: a day after the cut is left out, the
         day it falls in ends at it; only the days, no task rows. A cut outside the range is none."""
-        ivs = [iv("work", 5 * H, 7 * H), iv("work", DAY + 10 * H, DAY + 12 * H)]
+        ivs = [iv("work", 5 * H, 7 * H), iv("work", DAY + 10 * H, DAY + 12 * H, "b", ["T-1"])]
         evs = [{"kind": "started", "at": 5 * H}, {"kind": "started", "at": DAY + 10 * H}]
 
         class Store:
@@ -134,6 +134,7 @@ class Page(unittest.TestCase):
             Path(d, "activity.db").touch()
             full = page.view([0, DAY, 2 * DAY])
             self.assertEqual([x["agent"] for x in full["days"]], [2 * H, 2 * H])
+            self.assertEqual((len(full["tasks"]), full["worked"]), (2, 1))  # SUM-7: a session row is no task worked on, in both lines
             part = page.view([0, DAY, 2 * DAY], DAY + 11 * H, False)
             self.assertEqual(([x["agent"] for x in part["days"]], part["tasks"]), ([2 * H, H], []))
             self.assertEqual([x["agent"] for x in page.view([0, DAY, 2 * DAY], 6 * H, False)["days"]], [H])

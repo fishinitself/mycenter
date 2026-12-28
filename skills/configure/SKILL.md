@@ -11,7 +11,7 @@ The user's request: $ARGUMENTS
 
 Answer in the language of the user's request (the context the board adds is in English; the user's words are not).
 
-The board's page has four panes the user can move: **Your turn** (the sessions that wait for the user), the **Radar** (a strip in time of what else waits for the user: PRs, questions, mail, meetings), **Claude sessions** (the cards) and **Recaps**; call them so when you speak to the user. What is only for information is not on the Radar.
+The board's page has five panes the user can move: **Your turn** (the sessions that wait for the user), the **Radar** (a strip in time of what else waits for the user: PRs, questions, mail, meetings), **Sessions** (Claude's and Codex's, as the Board or the map), **Recaps** and **Archive**, and the **Summary** page (the chart button); call them so when you speak to the user. What is only for information is not on the Radar.
 
 ## The tool
 
@@ -146,7 +146,7 @@ patch `{"codex": {"on": true}}`; `codex.live_hours` (8) is how long a desktop th
   history: working or done; an approval the desktop waits for shows as working (CX-5).
 - Going to a session (its tab, or `codex://threads/<id>`) and giving it a text (Codex's queue, CX-8) work. New work
   goes to Codex with `{"agent": "codex"}` (CX-10); `codex.open_in` is "app" (the text waits in the app's input box)
-  or "terminal". Rename and close work too (CX-21), and a closed one is in the archive and opens again (CX-23); color, model and compact are not Codex's to do from the board. Recaps (CX-13): each agent's sessions by its own helper (Codex's through `codex exec`, with nothing of
+  or "terminal". Rename and close work too (CX-21), and a closed one is in the archive and opens again (CX-23); model and compact are not Codex's to do from the board; its color the board keeps. Recaps (CX-13): each agent's sessions by its own helper (Codex's through `codex exec`, with nothing of
   the user's and its tools off); `{"helper": "codex"}` moves the Radar's check and the lists' queries to Codex too
   (`codex.helper_model`, "" = its default). Where a source's text may go is `text_to` (SRC-12, `schema text_to`):
   per source, the agents allowed and Claude's organization; no rule means no limit. When the user connects Teams, ask
