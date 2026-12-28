@@ -222,7 +222,7 @@ try {
       checks.push(!!found && found.textContent.includes("Older name"));
       found?.click(); await wait(40);
       const acts = [...$("findDetail").querySelectorAll(".find-nav button")].map(b => b.textContent);
-      checks.push(acts.includes(t("resume")), $("findDetail").querySelector("strong")?.textContent === "Current task");
+      checks.push(acts.includes(t("resume")), $("findDetail").querySelector("strong")?.textContent === "Older name · Current task");  // S-22 (#628): the headline
       LAST.recaps = keptRecaps; input.value = "";
       $("findClose").click(); await wait(50); key(document.body, "/"); await wait(60);
       checks.push($("dFind").open && calls.at(-1).scope === "all");
@@ -742,10 +742,12 @@ try {
       const rc = $("lRecaps"); rc.dataset.sig = ""; renderRecaps([{sid: "hd1", name: "Ledger cleanup", task: "Fix the rounding", done: "d", next: "", at: Date.now() / 1000, live: true, n_earlier: 0}], [s]);
       const recap = rc.querySelector(".rc-name").textContent;
       rc.dataset.sig = ""; renderRecaps([], []);
-      return [want, board === want, leaf === want, recap === want, waitName(s) === want].join("|");
+      OPEN.add("hd1"); const card = liveCard(s).querySelector(".top .name"); OPEN.delete("hd1");  // #627 A: the open card too
+      const cardOk = card.textContent === sesParts(s).name && card.title === want;
+      return [want, board === want, leaf === want, recap === want, waitName(s) === want, cardOk].join("|");
     } finally { box.remove(); MAPV.root = null; MAPV.nodes.clear(); MAPV.shown = {}; MAP.pos = null; Object.assign(MAPF, {key: null, hist: [], tty: undefined, view: null}); }
   })()`, "one headline");
-  if (heads !== "Ledger cleanup · PAY-7 · Fix the rounding|true|true|true|true") errors.push("one headline in every view (S-22, #628): " + heads);
+  if (heads !== "Ledger cleanup · PAY-7 · Fix the rounding|true|true|true|true|true") errors.push("one headline in every view (S-22, #628): " + heads);
   // #514: CARD-31 a folded branch keeps the focus, its links and the terminal's leaf, "+N folded" opens it; CARD-28 the
   // waiting branch names who waits longest (a click: focus), n goes to the next waiting one; CARD-29 ✗ CI and 💬 on a
   // leaf; CARD-30 >_ on the terminal's leaf, apart from the focus

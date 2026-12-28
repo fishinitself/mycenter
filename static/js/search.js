@@ -127,7 +127,8 @@ function findSession(row, q) {
     : resumeOrHand(row.sid, row.title, row.agent, !!row.handover, go, () => $("dFind").close()));
   const meta = [AGENT_NAMES[row.agent], row.handover ? t("smHandover") : "", row.count > 1 ? t("findHits", row.count) : "", findDate(row.stamp)].filter(Boolean).join(" · ");
   const excerpt = row.snippet && (row.role === "me" ? t("findMe") + " · " : "") + row.snippet;
-  return {...row, meta, excerpt, action: action(), open: () => findPassage(row, q, action(), 1)};
+  const title = sesTitle(s || row) || row.title;  // S-22 (#628): the session's headline, as every view shows it
+  return {...row, title, meta, excerpt, action: action(), open: () => findPassage({...row, title}, q, action(), 1)};
 }
 function findBack() {
   FIND.rev++;
@@ -188,7 +189,7 @@ function findExtra(q, tasks) {
   }
   for (const rc of LAST?.recaps || []) {  // PANE-11, REC-3: headed by its task, as in Recaps; it opens its session
     const s = (LAST?.live || []).find(x => x.entry.id === rc.sid), name = s || rc.sid ? sesName(s || rc) : "";
-    const title = rc.task?.trim() || name || t("session"), excerpt = [rc.done, rc.next].filter(Boolean).join("\n");
+    const title = sesTitle(s ? {...s, task: rc.task} : rc) || t("session"), excerpt = [rc.done, rc.next].filter(Boolean).join("\n");
     const go = () => el("button", {text: t(s ? "goTo" : "resume"), title: name,
       onclick: () => { $("dFind").close(); if (s) goTo(s); else openSession({sid: rc.sid, live: false, name: rc.name}); }});
     add("recaps", [title, name].join(" "), title, excerpt, () => findPassage({scope: "recaps", title, excerpt}, q, go(), 1),

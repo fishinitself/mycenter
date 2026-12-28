@@ -16,10 +16,10 @@ function ctxBar(e) {
 // what is queued for the session, as the card shows it: not /color, which only changes the look (the card and the tab
 // already have the color) and waits for the first answer of a new session; the properties window lists everything
 const queued = s => (s.pending || []).filter(c => !/^\/color\b/.test(c));
-// a session's name: "ABC-3159 CRS: false 409s" shows the summary
-function nameEl(name, title) {  // the key is left out: it is among the card's chips, and in the tooltip
-  const m = /^\[?([A-Z][A-Z0-9]*-\d+)\]?[\s:—–-]+(\S.*)$/.exec(name);
-  return el("span", {class: "name", title: title === "" ? null : title || name, text: m ? m[2] : name});
+// S-22 (#628, #627 A): a card's name is the headline's name (sesParts), its tip the whole headline; no view's own rule
+function nameEl(x, tip = true) {
+  const p = sesParts(x);
+  return el("span", {class: "name", title: tip ? sesTitle(x) : null, text: p.name || t("noName")});
 }
 // CARD-3: the facts that need the user, as marks in the head's line, each named in its tooltip: a context half full or
 // more, quiet (M-11), snoozed until, commands queued for the session, background tasks (forgotten after 3 hours)
@@ -476,7 +476,7 @@ function liveCard(s) {
     s, name, agent, color, isFront, t0);
   const top = el("div", {class: "top"}, togMark(e.id, true),
     s.lane === "me" ? el("span", {class: "dot"}) : null,
-    nameEl(name.replace(/^MY CENTER:\s*/, ""), e.ai_title && e.ai_title !== name ? e.ai_title : name),
+    nameEl(s),
     s.lane === "busy" ? since(t0, "", "", true) : since(t0, stateOf(s).tip + " · "),  // #602: the state every view shows
     s.agent && s.agent !== "claude" ? el("span", {class: "agenttag", text: AGENT_NAMES[s.agent] || s.agent, title: t("agentTip_" + s.agent)}) : null,  // AG-1
     s.host === "app" ? el("span", {class: "apptag", title: t(s.agent === "codex" ? "inCodexAppTip" : "inAppTip")}, icon("app")) : null,
@@ -544,11 +544,11 @@ const archAgentTag = e => e.agent && e.agent !== "claude" ? el("span", {class: "
 function archCard(e) {
   const color = colorOf(e), open = OPEN.has("a:" + e.id);
   const name = sesName(e);  // S-22
-  const resume = () => openSession({sid: e.id, title: e.title || e.ai_title, live: false});
+  const resume = () => openSession({sid: e.id, title: sesTitle(e, true), live: false});
   if (!open) {
     return el("div", {class: "card size-XS", style: "border-left-color:" + color, title: e.away || e.last_text || "", "data-go": 1, onclick: cardClick(resume)},
       el("div", {class: "top", style: "flex:1;min-width:0"},
-        togMark("a:" + e.id, false), nameEl(name, ""), archAgentTag(e), (e.stranded || []).length ? strandMark(e.id, e.stranded) : null,
+        togMark("a:" + e.id, false), nameEl(e, false), archAgentTag(e), (e.stranded || []).length ? strandMark(e.id, e.stranded) : null,
         e.handover ? handMark() : null,
         el("span", {class: "meta", text: e.short}),
         sumLine({entry: e, tree: e.tree}, new Set(), "a:" + e.id),  // CARD-9: as on a live card
@@ -557,12 +557,12 @@ function archCard(e) {
   const notes = (e.notes || []).map(n => n.text).join("\n");
   return el("div", {class: "card size-S open", style: "border-left-color:" + color, "data-go": 1, onclick: cardClick(resume)},
     el("div", {class: "top"}, togMark("a:" + e.id, true),
-       nameEl(name, e.title && e.ai_title ? e.ai_title : name), archAgentTag(e),
+       nameEl(e), archAgentTag(e),
        e.handover ? handMark() : null,
        el("span", {class: "state", style: "color:var(--muted)", text: ago(Date.now() / 1000 - tsSec(e.last_ts)) + " " + t("ago")}),
        el("span", {class: "cact"}, renameBtn(e.id, e.title, loadArchive),
          e.caps && !e.caps.includes("fork") ? null : el("button", {class: "icon", title: t("fork") + ": " + t("forkTip"), "aria-label": t("fork"), onclick: ev => { ev.stopPropagation();
-           opApi("/api/resume", {sid: e.id, fork: true}, {kind: "fork", title: e.title || e.ai_title}).then(() => toast(t("openingFork"))).catch(x => toast(x.message)); }}, icon("copy")),
+           opApi("/api/resume", {sid: e.id, fork: true}, {kind: "fork", title: sesTitle(e, true)}).then(() => toast(t("openingFork"))).catch(x => toast(x.message)); }}, icon("copy")),
          otherAgent(e.agent) ? el("button", {class: "icon", title: t("handTo", AGENT_NAMES[otherAgent(e.agent)]), "aria-label": t("handTo", AGENT_NAMES[otherAgent(e.agent)]),
            onclick: ev => { ev.stopPropagation(); handOver({entry: e, agent: e.agent, name}, otherAgent(e.agent)); }}, icon("swap")) : null,  // AG-8
          noteBtn(e.id, loadArchive))),

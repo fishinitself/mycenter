@@ -783,7 +783,7 @@ function mapPartBody(p, acts) {
 }
 function mapPartWords(p) {
   // CARD-43 (#553): a session of the task that waits for me: its name, and its question first
-  if (p.kind === "ask") return [el("span", {class: "chip mo-ask"}, el("span", {class: "dot"}), " " + cutTo(sesName(p.s), 40)),
+  if (p.kind === "ask") return [el("span", {class: "chip mo-ask"}, el("span", {class: "dot"}), " " + cutTo(sesTitle(p.s, true), 40)),  // S-22 (#628): the short headline
     el("span", {class: "tn-t", text: cutTo(typeof askFirst === "function" && typeof waitAsk === "function" ? askFirst(waitAsk(p.s)) : "", 140)})];
   if (p.kind === "pr" || p.kind === "branch") return [mapObjChip(p.node, p.sid), mapObjTitle(p.node)];
   if (p.kind === "build") {
