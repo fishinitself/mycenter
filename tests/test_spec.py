@@ -84,6 +84,21 @@ class Spec(unittest.TestCase):
         bad = [g for g, rs in rows if not cited(rs) or cited(rs) - set(self.rules)]
         self.assertEqual(bad, [])
 
+    def test_gaps_have_an_open_issue(self):
+        """#614: each gap row names the issue that tracks it; a closed one (the gap is closed) fails bin/check_gaps.py,
+        which CI runs against GitHub. Here: the table's form, and the check on a stand-in for GitHub."""
+        import importlib.util
+        spec = importlib.util.spec_from_file_location("check_gaps", os.path.join(ROOT, "bin", "check_gaps.py"))
+        cg = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(cg)
+        with open(RULES, encoding="utf-8") as f:
+            text = f.read()
+        self.assertTrue(cg.rows(text), "the gap table is read")
+        self.assertEqual(cg.stale(text, lambda n: "OPEN"), [], "every row has its issue")
+        fake = "## Gaps\n| # | Rule | Gap | Issue |\n| G1 | A-1 | x | #5 |\n| G2 | A-2 | y (#6) |\n| G3 | A-3 | z | #7 |\n"
+        self.assertEqual(cg.stale(fake, {5: "CLOSED", 7: "OPEN"}.get),
+                         ["G1: its issue #5 is closed: the gap is closed, take the row off", "G2: no tracking issue in the last column"])
+
     def test_the_check_catches_a_break(self):
         self.assertEqual(cited("CONV-1..CONV-3 and PR-5, not PR-"), {"CONV-1", "CONV-2", "CONV-3", "PR-5"})
         self.assertEqual(cited("as in CFG-1..3"), {"CFG-1", "CFG-2", "CFG-3"})

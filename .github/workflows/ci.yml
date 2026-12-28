@@ -56,6 +56,17 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
+  gaps:  # #614: every gap in the spec has an open issue; a closed one means the row is stale
+    runs-on: ubuntu-latest
+    permissions:
+      issues: read
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - run: python3 bin/check_gaps.py
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
   browser:  # the page in headless Chrome: views, Settings tabs, themes, the task picker, no JS errors
     runs-on: ubuntu-latest
     timeout-minutes: 10
