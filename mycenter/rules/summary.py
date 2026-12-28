@@ -63,12 +63,15 @@ def _spread(buckets, a, start, end, col, weight=1.0):
         i += 1
 
 
-def day(intervals, prompts, a, b):
+def day(intervals, prompts, a, b, now=None):
     """SUM-1, SUM-2: one day [a, b); None with neither agent work nor a prompt of mine. My workday runs from my first
-    prompt to my last; a wait outside it is not mine to answer, and a day with no prompt has none (#567)."""
+    prompt to my last; a wait outside it is not mine to answer, and a day with no prompt has none (#567). On the day of
+    now, a wait for me still open (its end is now, "open") stretches my workday to now: a session waits for me now."""
     ps = sorted(p for p in prompts if a <= p < b)
     me = [(max(a, x), min(b, y)) for x, y in presence(prompts) if y > a and x < b]
     w0, w1 = (ps[0], ps[-1]) if ps else (None, None)
+    if ps and now is not None and a <= now < b and any(i.get("open") and i["kind"] == "human" for i in intervals):
+        w1 = max(w1, now)
     n = int(round((b - a) / BUCKET))
     buckets = [[0.0, 0.0, 0.0] for _ in range(n)]
     agent = alone = in_day = wait = 0.0
@@ -89,7 +92,7 @@ def day(intervals, prompts, a, b):
                 wait += e - s
                 waits.append((s, e))
                 _spread(buckets, a, s, e, 1)
-            if w0 <= i["end"] <= w1 and i["end"] - i["start"] < RESP_MAX:
+            if not i.get("open") and w0 <= i["end"] <= w1 and i["end"] - i["start"] < RESP_MAX:  # an open one has no response yet
                 resp.append(i["end"] - i["start"])
     if not agent and not ps:
         return None

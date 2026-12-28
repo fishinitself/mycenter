@@ -2123,7 +2123,9 @@ credit `min(gap, 10 min × (1 − e^(−gap / 8 min)))`, the last prompt the ful
 count once. It is smooth: a minute more between prompts never changes my time by more than a minute. *On their own*:
 agent time outside my time. My *workday* runs from my first prompt of the day to my last; a day with no prompt has
 none. *Waited for me*: the human waits (ACT-2) inside my workday, in agent-hours; a wait outside it is not mine to
-answer. The *wait share*: those waits over agent time plus waits, both inside my workdays, so days with more or fewer
+answer. On today, a live session's wait for me still open counts up to now and stretches my workday to now: what waits
+for me right now is in it, not only what I have answered (the user's choice); it has no response time yet, and other
+days never count an open one. The *wait share*: those waits over agent time plus waits, both inside my workdays, so days with more or fewer
 agents compare; the wall time when at least one agent waited is its tip. *Response*: the median of the human waits
 that ended in my workday, under 4 hours. A day with agent work or a prompt of mine is shown, a day of agents alone too.
 

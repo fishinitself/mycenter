@@ -272,9 +272,10 @@ class Store(history.LogStore):
             at = event["at"]
             history_rows = links[event["sid"]]
             base = {k: event[k] for k in ("agent", "sid", "path", "offset")}
-            if kind == "gap":
+            if kind.startswith("gap"):
                 if not task and in_range(at, start, end):
-                    out.append(dict(base, kind=kind, start=at, end=None, tasks=[], complete=False))
+                    out.append(dict(base, kind="gap", start=at, end=None, tasks=[], complete=False,
+                                    open=kind[4:] or None))
                 continue
             left = max(at, start) if start is not None else at
             right = min(stop, end) if end is not None else stop
@@ -310,8 +311,8 @@ def spans(rows):
     kind = None
     for row in rows:
         new, call = row["kind"], row["call"]
-        if previous is not None and previous["path"] != row["path"]:
-            yield previous, None, "gap"
+        if previous is not None and previous["path"] != row["path"]:  # a log's end, as at the very end below
+            yield previous, None, "gap:" + (kind or "")
             previous = None
             pending.clear()
         if previous is not None:
@@ -342,5 +343,5 @@ def spans(rows):
         else:
             kind = new if new in ("human", "external") else "work"
         previous = row
-    if previous is not None:
-        yield previous, None, "gap"
+    if previous is not None:  # the end: still open; "gap:human" keeps what it is open as (SUM-1, a wait for me now)
+        yield previous, None, "gap:" + (kind or "")

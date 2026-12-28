@@ -198,7 +198,7 @@ Every key of the config file is in [configuration.md](configuration.md).
 ## Demo
 
 `python3 bin/demo.py [--port 7790] [--dir DIR]` runs the board on a made-up world: the payments team of a company
-called Acme, with fourteen live sessions (five working, four waiting for an answer, two waiting on a process, three idle), their
+called Acme, with fourteen live sessions (five working, four waiting for an answer, two waiting on a process, one waiting on others, two idle), their
 recaps, a hundred closed ones in the archive, and a release session whose map is wide open (its tasks, its PR, and
 the sessions that share them); its own Jira, Bitbucket, GitLab, Gitea and calendar on a small server of the demo (the next port), and stand-ins for
 `gh` and `teamcity`, Exchange (mail and the work calendar), Slack and Linear, so the Radar has questions, mail to you, Slack messages, a new task, reviews on

@@ -1,5 +1,6 @@
 """SUM-1..SUM-5 (#561): the Summary's numbers from the Activity Log's intervals and my prompts."""
 import tempfile
+import time
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
@@ -35,6 +36,14 @@ class Numbers(unittest.TestCase):
         on its own all but the 10 minutes after my prompt."""
         d = summary.day([iv("work", 9 * H, 11 * H)], [9 * H], 0, DAY)
         self.assertEqual((d["parallel"], d["peak"], d["you"], d["alone"]), (1.0, 1.0, 720, 2 * H - 600))
+
+    def test_a_wait_still_open_counts_up_to_now_today(self):
+        """SUM-1: on today, a wait for me still open counts to now and stretches my workday to now; it has no response
+        time yet. Another day ignores now."""
+        ivs = [iv("work", 10 * H, 11 * H), dict(iv("human", 11 * H, 13 * H), open=True)]
+        d = summary.day(ivs, [10 * H], 0, DAY, 13 * H)
+        self.assertEqual((d["wait"], d["w1"], d["resp"]), (2 * H, 13 * H, None))
+        self.assertEqual(summary.day(ivs, [10 * H], 0, DAY)["wait"], 0)  # no now: the workday ends at my last prompt
 
     def test_my_time_is_smooth(self):
         """SUM-1 (#567): a minute more between two prompts never changes my time by more than a minute, and never
@@ -107,6 +116,30 @@ class Page(unittest.TestCase):
         self.assertIsNone(page.ses_key(None, None))
         bare = SimpleNamespace(title="Chat", branch=None, first_prompt="hello", wrote=[], keys=["SPEC-5"])
         self.assertIsNone(page.ses_key(bare, None))
+
+    def test_a_live_session_waiting_now_is_in_today(self):
+        """SUM-1: the page's today: a live session's wait for me still open counts up to now; a closed session's does
+        not, and neither does a day before now."""
+        now = time.time()
+        a = now - 5 * H
+        ivs = [{"kind": "work", "start": a, "end": a + H, "sid": s, "tasks": []} for s in ("live", "gone")] + [
+            {"kind": "gap", "start": a + H, "end": None, "sid": s, "tasks": [], "open": "human"} for s in ("live", "gone")]
+
+        class Store:
+            def __init__(self, path): pass
+            def intervals(self, start, end): return ivs
+            def events(self, start, end): return [{"kind": "started", "at": a}]
+            def prs(self, start, end): return {}
+            def close(self): pass
+
+        with tempfile.TemporaryDirectory(dir=TMP) as d, patch.object(page.config, "DATA", d), \
+                patch.object(page.config, "get", return_value={"activity_days": 90}), \
+                patch.object(page.activity, "Store", Store), \
+                patch.object(page.agents, "live_sessions", return_value=[{"entry": {"id": "live"}, "name": "L"}]):
+            Path(d, "activity.db").touch()
+            today = page.view([a - H, now + H], with_tasks=False)["days"][0]
+            self.assertAlmostEqual(today["wait"], 4 * H, delta=5)
+            self.assertEqual(page.view([a - H, now - 60], with_tasks=False)["days"][0]["wait"], 0)
 
     def test_no_journal(self):
         """SUM-5: activity_days 0: the page says the journal is off."""

@@ -17,7 +17,7 @@ import { fileURLToPath } from "node:url";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const OUT = process.argv[2] || join(ROOT, "docs", "images", "tour.gif");
-const W = 1400, H = 860, GIF_W = 1100, FPS = 10;
+const W = 1500, H = 900, GIF_W = 1100, FPS = 10;  // 1500: the six state counts stay in one row (PANE-7)
 const CHROME = [process.env.CHROME, "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome", "/usr/bin/google-chrome",
   "/usr/bin/chromium"].find(p => p && existsSync(p));
 if (!CHROME) { console.error("no Chrome found (set $CHROME)"); process.exit(1); }
