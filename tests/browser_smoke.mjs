@@ -634,21 +634,24 @@ try {
   // NOTE-2 (#672): one session waits anew: one notification with its name and question, a click goes there; several:
   // one notification with how many; the bell is there, off until the browser allows it, on when it does
   const note = await ev(`(() => { const N = window.Notification, made = [], gone = [], g0 = goTo;
-    window.Notification = function (title, o) { const n = {title, ...o, close() {}}; made.push(n); return n; };
+    window.Notification = function (title, o) { const n = {title, ...o, close() { n.closed = true; }}; made.push(n); return n; };
     window.Notification.permission = "granted"; localStorage.setItem("mc.notify", "1"); goTo = s => gone.push(s.entry.id);
     const S = (id, since) => ({entry: {id, last_text: "Merge #12 now?"}, name: "S" + id, lane: "me", status_since: since, label: null});
     const hf = document.hasFocus; document.hasFocus = () => false;
     TURN_SEEN = null; notifyTurn([S("a", 10)]); notifyTurn([S("a", 10), S("b", 20)]);
-    const one = made.length === 1 && made[0].title === t("noteOne", waitName(S("b", 20))) && made[0].body.includes("Merge") && made[0].renotify === true;  // #678
+    const one = made.length === 1 && made[0].title === t("noteOne", waitName(S("b", 20))) && made[0].body.includes("Merge");
     made[0] && made[0].onclick(); notifyTurn([S("a", 10), S("b", 20), S("c", 30), S("d", 40)]);
     const many = made.length === 2 && made[1].title === t("noteMany", 2);
+    made[0].closed = false;  // the click above closed it
+    notifyTurn([S("a", 10), S("b", 50), S("c", 30), S("d", 40)]);  // #680: b waits anew: its own tag, the old one closed
+    const again = made.length === 3 && made[2].tag !== made[0].tag && made[0].closed === true;
     const col = () => getComputedStyle($("bNotify")).color, onCol = col();  // #674: on looks on, not only says it
     const cssCol = v => { const d = el("span", {style: "color:var(" + v + ")"}); document.body.append(d); const c = getComputedStyle(d).color; d.remove(); return c; };
     const bell = !$("bNotify").hidden && $("bNotify").classList.contains("on") && onCol === cssCol("--fg") && onCol !== cssCol("--me");  // #676: calm, not red
     window.Notification.permission = "denied"; notifyBell(); const offd = !$("bNotify").classList.contains("on") && col() !== onCol;
     window.Notification = N; goTo = g0; document.hasFocus = hf; localStorage.removeItem("mc.notify"); TURN_SEEN = null; notifyBell();
-    return [one, gone.join(), many, bell, offd].join(); })()`, "notify");
-  if (note !== "true,b,true,true,true") errors.push("Your turn notifications (NOTE-2): " + note);
+    TURN_NOTES = new Map(); return [one, gone.join(), many, bell, offd, again].join(); })()`, "notify");
+  if (note !== "true,b,true,true,true,true") errors.push("Your turn notifications (NOTE-2): " + note);
   // PANE-3: an empty Your turn keeps the height it was given, and its handle
   const tEmpty = await ev(`(() => { const p = document.querySelector(".p-turn"), f0 = p.style.flex; p.style.flex = "0 1 300px";
     $("lTurn").dataset.sig = ""; renderTurn([]); const h0 = p.getBoundingClientRect().height, sp = p.nextElementSibling;

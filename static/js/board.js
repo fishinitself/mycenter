@@ -534,16 +534,20 @@ function turnNews(ss, seen, ctx) {
 }
 // NOTE-2 (#672): the notification itself: one for one session (its name and what it asks), one for several at once
 // (how many, their names); a click brings the board up and, for one, goes to that session (as a click on its row)
-let TURN_SEEN = null;
+let TURN_SEEN = null, TURN_NOTES = new Map();  // #680: the notification shown for each session, and "*" for a burst
 const notifyOn = () => { try { return localStorage.getItem("mc.notify") === "1" && "Notification" in window && Notification.permission === "granted"; } catch (_) { return false; } };
 function notifyTurn(ss) {
   const r = turnNews(ss, TURN_SEEN, {visible: document.visibilityState === "visible" && document.hasFocus(), front: FRONT});
   TURN_SEEN = r.seen;
   notifyBell();
   if (!r.news.length || !notifyOn()) return;
-  const one = r.news.length === 1 && r.news[0];
+  const one = r.news.length === 1 && r.news[0], key = one ? one.entry.id : "*";
+  // #680: each wait its own tag (macOS shows no banner for a notification that only replaces one it holds, whatever
+  // renotify says); the one shown before for that session (or burst) is closed, so they never pile up
+  const old = TURN_NOTES.get(key); if (old) old.close();
   const n = new Notification(one ? t("noteOne", waitName(one)) : t("noteMany", r.news.length),
-    {body: one ? cutTo(askFirst(waitAsk(one)) || meWhy(one.label) || "", 180) : r.news.map(waitName).join(", "), tag: one ? "turn:" + one.entry.id : "turn", renotify: true, silent: false});  // #678: a tag alone replaces in silence
+    {body: one ? cutTo(askFirst(waitAsk(one)) || meWhy(one.label) || "", 180) : r.news.map(waitName).join(", "), tag: "turn:" + key + ":" + (one ? r.seen.get(key) : Date.now()), silent: false});
+  TURN_NOTES.set(key, n);
   n.onclick = () => { window.focus(); n.close(); if (one) goTo(one); };
 }
 function notifyBell() {  // NOTE-2: the switch, beside Your turn's count; the browser asks its permission on the first click
