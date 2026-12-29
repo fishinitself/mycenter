@@ -1666,17 +1666,28 @@ try {
     return out.join(); })()`, "view switch");
   if (vsw !== "true,true,false,true,2,false") errors.push("view switch (PANE-7): " + vsw);
   // S-10a (#609): what became of an asked task is the server's word: an empty queue alone says nothing
+  // S-10b (#686): read from every session's outcomes (a gone one's too); one watch per queued text, in order; a handed
+  // over text that is cleared or not delivered is handed no more
   const asked = await ev(`(() => {
-    const said = [], t0 = toast; toast = m => said.push(m); ASK_WATCH.clear();
+    const said = [], t0 = toast, r0 = renderInbox; toast = m => said.push(m); renderInbox = () => {}; ASK_WATCH.length = 0;
     const at = Date.now() / 1000;
     askWatch("aw1", "One"); askWatch("aw2", "Two"); askWatch("aw3", "Three");
-    askWatched([{entry: {id: "aw1"}, pending: []}, {entry: {id: "aw2"}, pending: []}, {entry: {id: "aw3"}, pending: []}]);
+    askWatched({});
     const quiet = said.length;
-    askWatched([{entry: {id: "aw1"}, pending: [], outcomes: [{how: "cleared", at: at + 1}]},
-      {entry: {id: "aw2"}, pending: [], outcomes: [{how: "typed", at: at + 1}]}, {entry: {id: "aw3"}, pending: [], outcomes: [{how: "typed", at: at - 3600}]}]);
-    toast = t0; const left = [...ASK_WATCH.keys()].join(); ASK_WATCH.clear();
-    return [quiet, said.join("|") === [t("askCleared", "One"), t("askTyped", "Two")].join("|"), left].join(); })()`, "ask outcome");
-  if (asked !== "0,true,aw3") errors.push("an asked task's outcome is the server's word (S-10a, #609): " + asked);
+    askWatched({aw1: [{how: "cleared", at: at + 1}], aw2: [{how: "typed", at: at + 1}], aw3: [{how: "typed", at: at - 3600}]});
+    const left = ASK_WATCH.map(w => w.sid).join(); ASK_WATCH.length = 0; said.length = 0;
+    // two texts queued for one session, the first typed in: the second is still watched
+    askWatch("aw4", "Four"); askWatch("aw4", "Four");
+    askWatched({aw4: [{how: "typed", n: 1, at: at + 1}]});
+    const one = ASK_WATCH.length; ASK_WATCH.length = 0; said.length = 0;
+    // handed over, then the session went away: stranded comes for a session that is not live, and the row is offered again
+    askWatch("aw5", "Five"); rsSent("row:x", "aw5", 0);
+    const handed = RS_SENT.get("row:x") === "aw5";
+    askWatched({aw5: [{how: "stranded", n: 1, at: at + 20}]});
+    const back = !RS_SENT.has("row:x") && said.join() === t("askStranded", "Five");
+    toast = t0; renderInbox = r0; ASK_WATCH.length = 0;
+    return [quiet, left, one, handed, back].join(); })()`, "ask outcome");
+  if (asked !== "0,aw3,1,true,true") errors.push("an asked task's outcome is the server's word (S-10a, S-10b): " + asked);
   // SPD-6a (#612): a call with no answer fails in time; a failed state poll shows a steady mark until the next answer
   const conn = await ev(`(async () => {
     const f0 = fetch, w0 = API_WAIT, out = [];

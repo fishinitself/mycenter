@@ -512,8 +512,8 @@ function renderTurn(ss) {
   if (box.dataset.sig === sig) return;
   box.dataset.sig = sig;
   // a session that waits for an object of its card: its news can be handed to it ("Hand over", a ⌘-click), once a state
-  const hand = s => { const k = "t:" + s.via.sig; if (RS_FLIGHT.has(k)) return; RS_FLIGHT.add(k);
-    Promise.resolve(s.via.ask(s.entry.id)).then(ok => { if (ok === true) { rsSent(k, s.entry.id); box.dataset.sig = ""; renderTurn(ss); goTo(s); } }).finally(() => RS_FLIGHT.delete(k)); };
+  const hand = s => { const k = "t:" + s.via.sig, t0 = Date.now(); if (RS_FLIGHT.has(k)) return; RS_FLIGHT.add(k);
+    Promise.resolve(s.via.ask(s.entry.id)).then(ok => { if (ok === true) { rsSent(k, s.entry.id, t0); box.dataset.sig = ""; renderTurn(ss); goTo(s); } }).finally(() => RS_FLIGHT.delete(k)); };
   box.replaceChildren(...(rows.length ? rows.map(([s, name, age, q, obj, can]) => el("div", {class: "tr-row" + (obj ? " tr-obj" : ""),
     title: q || null, onclick: ev => can === 1 && isCmd(ev) ? hand(s) : goTo(s),
     tabindex: 0, onkeydown: ev => { if (ev.key === "Enter" && ev.target === ev.currentTarget) { ev.preventDefault(); can === 1 && isCmd(ev) ? hand(s) : goTo(s); } }},
@@ -871,7 +871,7 @@ async function refresh() {
     renderPower(d.power, d.live.length, d.power_on);
     sessionCounts(lanes, matches);
     renderRecaps(d.recaps || [], Object.values(lanes).flat());  // #627 B: the sessions as every view has them, sessionTurn's lane
-    if (!refresh.local) askWatched(d.live);  // a queued text that has gone into its session's tab
+    if (!refresh.local) askWatched(d.outcomes);  // a queued text that has gone into its session's tab (S-10b)
     requestAnimationFrame(followFront);
     offline(null);
   } catch (x) { offline(x.message); }

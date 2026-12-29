@@ -1049,3 +1049,14 @@ class Outcomes(unittest.TestCase):
         with mock.patch.multiple(actions, load_state=lambda: st2, update_state=lambda fn: fn(st2)):
             sessionops.pending_clear({"sid": "d"})
         self.assertNotIn("outcomes", st2, "clearing only commands says nothing about a task")
+
+    def test_a_gone_sessions_outcome_reaches_the_page(self):
+        """S-10b (#686): the state carries every session's outcomes, so a task stranded after its session went away is
+        told (a live session's own list would have none for it)."""
+        from unittest import mock
+        from mycenter.board import views
+        st = {"outcomes": {"gone": [{"how": "stranded", "n": 1, "at": time.time()}]}}
+        with mock.patch.object(views.actions, "load_state", lambda: st), mock.patch.object(views.core, "live_sessions", return_value=[]):
+            d = views.state()
+        self.assertEqual(d["live"], [])
+        self.assertEqual(d["outcomes"]["gone"][0]["how"], "stranded")
