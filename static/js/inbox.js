@@ -72,17 +72,27 @@ function askDone(r, sessions, sid) {
 }
 // a text queued for a live session's tab is typed in by the board once its input box is free (S-10): until then the
 // card shows it in its queue; the page says what became of it when the server says so (S-10a, #609): typed in,
-// cleared by the user, or not delivered (the session went away), never from an empty queue alone
-const ASK_WATCH = new Map();
-function askWatch(sid, name) { if (sid) ASK_WATCH.set(sid, {name, at: Date.now()}); }
+// cleared by the user, or not delivered (the session went away), never from an empty queue alone.
+// S-10b (#686): one watch for each queued text, in the order they were queued (the queue is typed in that order), read
+// from every session's outcomes (a gone session's stranded ones come after it is gone); a text that was handed over
+// (its row says "✓ Handed over") and then cleared or not delivered is handed no more: the row offers it again
+const ASK_WATCH = [];
+function askWatch(sid, name) { if (sid) ASK_WATCH.push({sid, name, at: Date.now(), keys: []}); }
 const ASK_SAY = {typed: "askTyped", cleared: "askCleared", stranded: "askStranded"};
-function askWatched(live) {
-  for (const [sid, w] of ASK_WATCH) {
-    const s = live.find(x => x.entry.id === sid), age = Date.now() - w.at;
-    const o = s && (s.outcomes || []).find(x => x.at * 1000 >= w.at - 1000 && ASK_SAY[x.how]);
-    if (o) { ASK_WATCH.delete(sid); toast(t(ASK_SAY[o.how], w.name)); }
-    else if (!s || age > 600000) ASK_WATCH.delete(sid);
+function askWatched(outcomes, now = Date.now()) {
+  const used = new Map();  // an outcome of n texts settles the n oldest watches of its session queued before it
+  let unhanded = false;
+  for (const w of [...ASK_WATCH]) {
+    const list = (outcomes || {})[w.sid] || [];
+    const o = list.find(x => ASK_SAY[x.how] && x.at * 1000 >= w.at - 1000 && (used.get(x) || 0) < (x.how === "typed" ? x.n || 1 : Infinity));
+    if (o) {
+      used.set(o, (used.get(o) || 0) + 1);
+      ASK_WATCH.splice(ASK_WATCH.indexOf(w), 1);
+      toast(t(ASK_SAY[o.how], w.name));
+      if (o.how !== "typed") for (const k of w.keys) if (RS_SENT.get(k) === w.sid) { rsUnsent(k); unhanded = true; }
+    } else if (now - w.at > 600000) ASK_WATCH.splice(ASK_WATCH.indexOf(w), 1);
   }
+  if (unhanded) renderInbox();
 }
 async function prAsk(pr, cloneTo, sid, again) {  // sid: the session picked (W-1), "new", or none for the best one; again: RAD-2 review_again (W-3)
   const body = {key: pr.key, reasons: pr.reasons.map(prReason).join("; "), clone_to: cloneTo, sid, again: !!again};
@@ -733,8 +743,15 @@ function rsSessionMark(o) {  // a dot in the session's color: a live session wor
 // kept over reloads, so a reload does not send the same task again
 // RS_SENT: the row's state -> the session that got its task (an older mark, a bare state, knows no session)
 const RS_SENT = (() => { try { return new Map(JSON.parse(localStorage.getItem("mc.rsSent") || "[]").map(x => Array.isArray(x) ? x : [x, null])); } catch (_) { return new Map(); } })();
-function rsSent(k, sid) {
+function rsSent(k, sid, since) {
   RS_SENT.delete(k); RS_SENT.set(k, sid);
+  try { localStorage.setItem("mc.rsSent", JSON.stringify([...RS_SENT].slice(-300))); } catch (_) {}
+  // S-10b (#686): a text that only went into the queue is handed over while it is there: its watch knows the row
+  const w = ASK_WATCH.find(x => x.sid === sid && x.at >= (since || 0) && !x.keys.length);
+  if (w) w.keys.push(k);
+}
+function rsUnsent(k) {
+  RS_SENT.delete(k);
   try { localStorage.setItem("mc.rsSent", JSON.stringify([...RS_SENT].slice(-300))); } catch (_) {}
 }
 // what a click on a row does (RAD-11g): {act: "join" | "pick" | "send" | "go" | "resume" | "new" | "menu", s}
@@ -816,7 +833,8 @@ function rsHand(o, s, ctx) {
   const k = rsNews(o);
   if (RS_FLIGHT.has(k)) return;
   RS_FLIGHT.add(k);
-  return Promise.resolve((o.m || {}).ask(s.sid, ctx)).then(ok => { if (ok === true && s.live) { rsSent(k, s.sid); openSession(s); renderInbox(); } })
+  const t0 = Date.now();
+  return Promise.resolve((o.m || {}).ask(s.sid, ctx)).then(ok => { if (ok === true && s.live) { rsSent(k, s.sid, t0); openSession(s); renderInbox(); } })
     .finally(() => setTimeout(() => RS_FLIGHT.delete(k), s.live ? 0 : 5000));
 }
 async function rsGo(o, row, hand) {  // hand: "Hand over", a ⌘-click; else the click only goes

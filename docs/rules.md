@@ -440,6 +440,10 @@ S-10a. **What became of a queued task is said, never guessed** (#609). The board
        it queued for a session: typed in, cleared by the user, or not delivered (the session went away first, S-15),
        and the page says that one ("Typed into …", "… queue was cleared: the task was not sent", "Not delivered …").
        An empty queue alone says nothing: the user may have cleared it.
+S-10b. **Every queued task is watched to its end** (#686). The page watches each text it queued, in the order they were
+       queued, and reads what became of it from every session's outcomes, a session that went away included (its
+       tasks are stranded 15 s after, when it is no longer on the board). A row handed over ("✓ Handed over") whose
+       text is then cleared or not delivered is handed over no more: the row offers Hand over again.
 S-15. A task queued for a session's tab that did not go in before the session went away is not typed into it later
       on its own: the session may be resumed for other work. Once the session has been gone a while, its queued tasks
       (not its slash commands, which are safe to apply when it comes back) move aside: its card shows them, in the

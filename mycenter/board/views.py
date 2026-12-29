@@ -249,6 +249,7 @@ def state():
     return {"live": live, "now": now, "front": actions.front(), "update": update.info(), "power": st.get("power_off"), "power_on": st.get("power_on"), "cfg_change": ch, "cfg_version": confgate.mtime_version(), "cfg_problems": confgate.problems(),
             "check_ask": checks.asking(), "model_wait": modelgate.status(),  # SEC-15
             "starting": starting.waiting({x["entry"]["id"] for x in all_live}),  # S-21
+            "outcomes": st.get("outcomes", {}),  # S-10b (#686): every session's, a gone one's too (its stranded tasks)
             "dismissed": {k: v.get("sig", "") for k, v in (st.get("dismissed") or {}).items()},
             "radar": radar.refs(radar.now_top(st.get("dismissed") or {})), "recaps": recaps.items(all_live)}
 
