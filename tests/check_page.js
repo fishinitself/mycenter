@@ -1038,4 +1038,16 @@ for (const lang of langs) {
   for (const w of ["boardPin", "BoardPin", "pinBoardName", "cmEdit", "cmRenamePick"]) if (all.includes(w)) fail("#653: " + w + " is left in the page");
   for (const f of ["sessions.js", "map.js", "inbox.js"]) if (/class: "(icon )?(card|rs|mn-go mn)-dots/.test(fs.readFileSync(path.join(STATIC, "js", f), "utf8"))) fail("#653: " + f + " makes its own ⋯, not dotsBtn");
 }
+  {  // PANE-20 (#663): the day strip spans the workday and today's meetings, never a long event's next day
+    const now = new Date(2026, 11, 29, 9, 17), at = (d, h, m = 0) => new Date(2026, 11, d, h, m);
+    const ev = (s, e) => ({s, e}), sameDay = (a, b) => a.toDateString() === b.toDateString();
+    const stripSpan = new Function("sameDay", "const STRIP_MEETING_MAX = 12 * 3600e3;\n" + fnSrc("inbox.js", "stripSpan") + "; return stripSpan;")(sameDay);
+    const sp = stripSpan(now, ["09:00", "18:00"], [ev(at(29, 11), at(29, 11, 30)), ev(at(29, 23), at(30, 23)), ev(at(29, 19), at(29, 20))]);
+    if (sp.from.getHours() !== 9 || sp.to.getHours() !== 20 || sp.to.getDate() !== 29) fail("#663: the day strip spans " + sp.from + " .. " + sp.to);
+    if (sp.today.some(e => e.s.getHours() === 23)) fail("#663: an absence that starts tonight is drawn on today's strip");
+    const late = stripSpan(now, ["09:00", "18:00"], [ev(at(29, 22), at(30, 2))]);
+    if (late.to.getDate() !== 30 || late.to.getHours() !== 0) fail("#663: a meeting past midnight stretches the strip past it");
+    const off = stripSpan(now, ["09:00", "18:00"], [ev(at(28, 22), at(30, 22))]);
+    if (off.today.length !== 1 || off.to.getHours() !== 18) fail("#663: an absence over the day is drawn where it overlaps, stretching nothing");
+  }
 console.log(`ok: ${files.length} scripts; ${langs.join(", ")}, ${all.size} keys each; ${new Set(fields).size} Settings fields in the reference`);

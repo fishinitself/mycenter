@@ -381,7 +381,7 @@ of them (CX-1..CX-7):
 
 ## Calendar
 
-- **Day strip.** Under the header: the workday, today's meetings (past ones faded, the current one highlighted, tentative or unanswered ones hatched), the "now" line, and free windows of 30 minutes or more.
+- **Day strip.** Under the header: the workday, today's meetings (past ones faded, the current one highlighted, tentative or unanswered ones hatched), the "now" line, and free windows of 30 minutes or more. It spans the workday (09:00–18:00 unless set), longer only for a meeting outside it, and never past midnight; an absence or another event of 12 hours or more stretches nothing and shows only where it overlaps.
 - **Next meeting.** Outlined on the strip; the free window before it shows the time left. To the right of the strip only when that says more: the meeting running now (when it ends, **Join**), one about to start (a countdown, **Join**), or tomorrow's first.
 - **Radar.** `remind_minutes` before the start, the meeting gets a card in "Radar" with Join and Outlook, and it stays there until it ends. Invitations I have not answered get a card too.
 - **Marking seen.** "Seen" in a line's menu on the Radar: the item stays faded until it changes (a new comment, a PR update), and **Bring back** on it returns it at once. What was marked seen is in the tail Seen.

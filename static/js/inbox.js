@@ -149,12 +149,21 @@ function calJoinBtn(ev, primary) {
   return ev.join ? el("a", {class: "btnlink" + (primary ? " join" : ""), href: ev.join, target: "_blank"}, icon("phone"), " " + t("calJoin")) : null;
 }
 function calWebBtn(ev) { return ev.web ? el("a", {class: "btnlink", href: ev.web, target: "_blank", text: t("calOutlook")}) : null; }
+// PANE-20 (#663): the strip's span: the workday, stretched only by today's meetings (under 12 h, clipped at midnight);
+// a longer event (an absence, days off sent as a timed event) never stretches it, and is drawn only where it overlaps
+const STRIP_MEETING_MAX = 12 * 3600e3;
+function stripSpan(now, workday, events) {
+  const [ws, we] = workday.map(x => { const d = new Date(now); const [h, m] = x.split(":"); d.setHours(+h, +m, 0, 0); return d; });
+  const day0 = new Date(now); day0.setHours(0, 0, 0, 0);
+  const day1 = new Date(day0); day1.setDate(day1.getDate() + 1);
+  const meetings = events.filter(e => sameDay(e.s, now) && e.e - e.s < STRIP_MEETING_MAX);
+  const from = new Date(Math.min(ws, ...meetings.map(e => e.s))), to = new Date(Math.min(day1, Math.max(we, ...meetings.map(e => e.e))));
+  return {ws, we, from, to, meetings, today: events.filter(e => e.s < to && e.e > from)};
+}
 function renderStrip() {
   const box = $("dayStrip");
   if (!CAL || !CAL.enabled) { box.style.display = "none"; return; }
-  const now = new Date(), evs = calEvents(), today = evs.filter(e => sameDay(e.s, now));
-  const [ws, we] = CAL.workday.map(x => { const d = new Date(now); const [h, m] = x.split(":"); d.setHours(+h, +m, 0, 0); return d; });
-  const from = new Date(Math.min(ws, ...today.map(e => e.s))), to = new Date(Math.max(we, ...today.map(e => e.e)));
+  const now = new Date(), evs = calEvents(), {ws, we, from, to, meetings, today} = stripSpan(now, CAL.workday, evs);
   const span = to - from, pos = d => Math.max(0, Math.min(100, (d - from) / span * 100));
   const bar = el("div", {class: "dbar"});
   for (let h = new Date(from); h <= to; h = new Date(h.getTime() + 3600e3)) {
@@ -168,7 +177,7 @@ function renderStrip() {
     if (e.e > cur) cur = new Date(e.e);
   }
   // the next meeting is outlined only while none runs: during one, that one is what matters
-  const upcoming = today.some(e => e.s <= now && now < e.e) ? null : today.find(e => e.s > now), nearNext = upcoming && (upcoming.s - now) / 60e3 <= CAL.remind;
+  const upcoming = meetings.some(e => e.s <= now && now < e.e) ? null : meetings.find(e => e.s > now), nearNext = upcoming && (upcoming.s - now) / 60e3 <= CAL.remind;
   for (const e of today) {
     const past = e.e < now, live = e.s <= now && now < e.e;
     // #96: the title opens the meeting's details (Join is one of them, and the phone button by it); it never joins

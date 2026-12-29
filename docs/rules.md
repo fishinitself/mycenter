@@ -2286,6 +2286,11 @@ PANE-18. **Keyboard and screen readers** (#586). Every dialog has a name, its he
         the Board's idle sessions step back (a quieter name, a smaller dot) and the focus and the waiting ones step
         forward (bolder), so what needs me is seen first; the map's lines are thin and a branch is tinted by its state
         (#595). A leaf is measured as it is drawn, bold or not, so its name is not cut.
+PANE-20. **The day strip** (#663). The strip of the day under the header covers my workday (Settings → Calendar,
+        09:00–18:00 by default), stretched only by today's meetings: an event that starts today and is shorter than 12
+        hours, up to midnight at most. A longer event (an absence, days off a calendar sends as a timed event, which in
+        another time zone starts late today) never stretches it: it is drawn only where it overlaps the strip, and its
+        busy time leaves no free window there. The span is decided once (`stripSpan`); the strip only draws it.
 PANE-19. **Narrow screens** (#587). Down to 390 px wide (a phone, a pane beside a terminal) nothing sticks out sideways
         and nothing overlaps: the task picker's rows wrap their key and summary and keep their buttons; Settings puts
         its tabs in a row above that scrolls to the current one, its path on a line of its own (cut short, whole on
