@@ -723,6 +723,35 @@ class Server(unittest.TestCase):
         self.srv.threads(NOW - 3600)
         self.assertIs(self.srv.conn, child)
 
+    def test_a_daemon_that_timed_out_once(self):
+        """CX-2a (#688): a daemon that did not answer once (a timeout) is tried again after a while, longer after each
+        failure, and its live statuses come back; the board does not stay on its own child for good."""
+        sock = self.srv.socket_path()
+        os.makedirs(os.path.dirname(sock))
+        stop = daemon(sock, [{"id": "a", "updatedAt": NOW - 10, "status": {"type": "active", "activeFlags": ["waitingOnApproval"]}}])
+        self.addCleanup(stop)
+        real, fails, clock = connections._CodexWs, [2], [1000.0]
+        def flaky(*a, **k):
+            if fails[0]:
+                fails[0] -= 1
+                raise OSError("timed out")
+            return real(*a, **k)
+        with mock.patch.object(connections, "_CodexWs", flaky), mock.patch.object(connections.time, "time", lambda: clock[0]):
+            self.srv.threads(NOW - 3600)
+            self.assertFalse(self.srv.live)  # the first try timed out: the board's own child
+            clock[0] += 5
+            self.srv.threads(NOW - 3600)
+            self.assertEqual(fails[0], 1, "tried again before its time")
+            clock[0] += 6  # past 10 s: tried again, times out again; the next wait is longer
+            self.srv.threads(NOW - 3600)
+            self.assertEqual((fails[0], self.srv.live), (0, False))
+            clock[0] += 11
+            self.srv.threads(NOW - 3600)
+            self.assertFalse(self.srv.live, "the second wait is 30 s, not 10")
+            clock[0] += 20
+            got = self.srv.threads(NOW - 3600)
+            self.assertEqual((got[0]["status"]["activeFlags"], self.srv.live), (["waitingOnApproval"], True))
+
     def test_no_codex(self):
         with mock.patch.dict(os.environ, {"MYCENTER_CODEX_CLI": ""}), mock.patch("shutil.which", return_value=None):
             with self.assertRaises(connections.CodexError):
