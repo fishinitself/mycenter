@@ -76,13 +76,16 @@ function askDone(r, sessions, sid) {
 let ASSIGNED = new Map();       // the row -> its assignment
 const ASSIGN_MINE = new Map();  // an assignment this tab made -> {name, state}
 const ASSIGN_SAY = {delivered: "askTyped", cancelled: "askCleared", failed: "askStranded"};
-const ASSIGN_ON = ["queued", "delivered", "sent", "copied"];  // handed over; cancelled and failed are not
+const ASSIGN_ON = ["queued", "delivered", "sent", "copied", "working", "done"];  // handed over; cancelled and failed are not
 function assignPut(a) { for (const r of a.rows || []) { const o = ASSIGNED.get(r); if (!o || o.at <= a.at) ASSIGNED.set(r, a); } }
-function assignMine(r, name) { if (r && r.assignment) { assignPut(r.assignment); ASSIGN_MINE.set(r.assignment.id, {name, state: r.assignment.state}); } }
-function assignmentsFrom(list) {
+function assignMine(r, name) { if (r && r.assignment) { assignPut(r.assignment); ASSIGN_MINE.set(r.assignment.id, {name, state: r.assignment.state, a: r.assignment, t: Date.now()}); } }
+function assignmentsFrom(list, now = Date.now()) {
   const was = JSON.stringify([...ASSIGNED].map(([k, a]) => [k, a.sid, a.state]));
   ASSIGNED = new Map();
   for (const a of list || []) assignPut(a);
+  // one this tab made a moment ago that a state asked for before it does not have yet stays as its answer said
+  const ids = new Set((list || []).map(a => a.id));
+  for (const [id, m] of ASSIGN_MINE) if (!ids.has(id) && now - m.t < 60000) assignPut(m.a);
   for (const a of list || []) {
     const m = ASSIGN_MINE.get(a.id);
     if (!m || m.state === a.state) continue;
@@ -92,8 +95,11 @@ function assignmentsFrom(list) {
   return was !== JSON.stringify([...ASSIGNED].map(([k, a]) => [k, a.sid, a.state]));
 }
 const rowHanded = k => { const a = ASSIGNED.get(k); return a && ASSIGN_ON.includes(a.state) ? a : null; };
-const ASSIGN_WORD = {queued: "asgQueued", delivered: "rsHanded", sent: "asgSent", copied: "asgCopied"};
-const handedMark = (a, name) => el("span", {class: "rs-handed", text: t(ASSIGN_WORD[a.state]), title: t("rsHandedTip", name)});
+const ASSIGN_WORD = {queued: "asgQueued", delivered: "rsHanded", sent: "asgSent", copied: "asgCopied", working: "asgWorking", cancelled: "asgCancelled", failed: "asgFailed"};
+// ASG-8: done says how its turn ended: the session's mark of it, worded as the Board words a state
+const ASSIGN_DONE = {"👉": "asgDoneMe", "⏳": "asgDoneProc", "👥": "asgDoneOthers"};
+const assignWord = a => a.state === "done" ? (a.mark ? a.mark + " " : "") + t(ASSIGN_DONE[a.mark] || "asgDone") : t(ASSIGN_WORD[a.state]);
+const handedMark = (a, name) => el("span", {class: "rs-handed", text: assignWord(a), title: t("rsHandedTip", name)});
 try { localStorage.removeItem("mc.rsSent"); } catch (_) {}  // #693: the page's own marks of old
 async function prAsk(pr, cloneTo, sid, again, row) {  // sid: the session picked (W-1), "new", or none for the best one; again: RAD-2 review_again (W-3); row: ASG-1
   const body = {key: pr.key, reasons: pr.reasons.map(prReason).join("; "), clone_to: cloneTo, sid, again: !!again, row};

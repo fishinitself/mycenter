@@ -509,9 +509,15 @@ function asgAct(a, act) {
   return api("/api/assignments/act", {id: a.id, act}).then(r => { if (act === "send") askDone(r, [], a.sid); else toast(t("strandDropped")); refresh(); })
     .catch(x => toast(x.message));
 }
+// ASG-9: "Another session…": the other live sessions, the user picks; the task goes there instead
+function asgElse(anchor, a) {
+  const can = ((LAST && LAST.live) || []).filter(x => x.entry && x.entry.id !== a.sid);  // one that cannot take a text says so (AG-3)
+  chipMenu(anchor, [{head: t("asgPick")}, ...can.map(x => [sesName(x), () => api("/api/assignments/act", {id: a.id, act: "move", to: x.entry.id})
+    .then(r => { askDone(r, [x], x.entry.id); refresh(); }).catch(e => toast(e.message))])]);
+}
 function asgBtns(s) {
-  const b = (text, act) => el("button", {class: "rs-hand", text: t(text), onclick: ev => { ev.stopPropagation(); asgAct(s.asg, act); }});
-  return s.asg.needs === "failed" ? [b("asgAgain", "send"), b("asgDrop", "drop")] : [b("asgUnqueue", "drop")];
+  const b = (text, act) => el("button", {class: "rs-hand", text: t(text), onclick: ev => { ev.stopPropagation(); act === "move" ? asgElse(ev.currentTarget, s.asg) : asgAct(s.asg, act); }});
+  return s.asg.needs === "failed" ? [b("asgAgain", "send"), b("asgElse", "move"), b("asgDrop", "drop")] : [b("asgElse", "move"), b("asgUnqueue", "drop")];
 }
 function startingTurn(d) {
   const st = d.starting || {}, title = sid => { const o = [...OPS.values()].find(x => x.sid === sid); return (o && o.title) || sid.slice(0, 8); };

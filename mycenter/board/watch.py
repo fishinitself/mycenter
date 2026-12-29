@@ -5,7 +5,7 @@ import datetime, os, sys, time, traceback
 from contextlib import closing
 from ..services import connections
 from ..sessions import activity as activity_log
-from ..sessions import actions, places, workspace
+from ..sessions import actions, assignments, places, workspace
 from ..settings import config
 from ..sources import lists, prs
 from . import base, power, sessionops
@@ -107,9 +107,17 @@ def applier():
             actions.sync_tab_colors(live)
             watch_pr_links(live)
             watch_done(live)
+            watch_assignments(live)
         except Exception:
             traceback.print_exc()
         time.sleep(3)
+
+
+def watch_assignments(live):
+    """ASG-8 (#697): the assignments handed over move on by their session's turns; the state is written only when one
+    may move."""
+    if any(a["state"] in assignments.WATCH for a in actions.load_state().get("assignments", [])):
+        actions.update_state(lambda st: assignments.advance(st, live))
 
 
 _pr_links = {"n": None}

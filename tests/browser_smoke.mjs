@@ -1694,11 +1694,16 @@ try {
       A("o3", "s3", ["row:c"], "failed"), A("s4", "s4", ["row:d"], "sent"), A("old", "s5", ["row:a"], "failed", 0)]);
     const told = said.join("|") === [t("askTyped", "One"), t("askCleared", "Two")].join("|");
     const rows = ["row:a", "row:b", "row:c", "row:d"].map(k => rowHanded(k) ? rowHanded(k).state : "-").join();
+    // a state asked for before this tab's hand-over came back: its own fresh one stays; an old one of its own does not
+    assignMine({assignment: A("m3", "s3", ["row:e"], "queued")}, "Three"); assignmentsFrom([]);
+    const kept = (rowHanded("row:e") || {}).sid === "s3";
+    ASSIGN_MINE.get("m3").t -= 120000; assignmentsFrom([]);
+    const old = !rowHanded("row:e"); ASSIGN_MINE.delete("m3");
     said.length = 0; assignmentsFrom([A("m1", "s1", ["row:a"], "delivered")]);
     const once = said.length === 0 && !assignmentsFrom([A("m1", "s1", ["row:a"], "delivered")]);
     toast = t0; ASSIGNED = new Map(); ASSIGN_MINE.clear();
-    return [word, changed, told, rows, once].join(); })()`, "assignments");
-  const wantAsked = await ev(`["queued/" + t("asgQueued"), true, true, "delivered,-,-,sent", true].join()`, "assignments want");
+    return [word, changed, told, rows, once, kept, old].join(); })()`, "assignments");
+  const wantAsked = await ev(`["queued/" + t("asgQueued"), true, true, "delivered,-,-,sent", true, true, true].join()`, "assignments want");
   if (asked !== wantAsked) errors.push("a row's hand-over is the server's assignment (ASG-6, S-10a, S-10b): " + asked + ", expected " + wantAsked);
   // ASG-1, ASG-6 end to end on the page: the real mailAsk sends the row's key, the server's answer marks the row, the
   // next state with it cancelled gives Hand over back; Your turn's row the same way
@@ -1731,12 +1736,35 @@ try {
     const rows = assignTurn(d);
     renderTurn(rows);
     const shown = [...document.querySelectorAll("#lTurn .tr-row")].map(r => r.querySelector(".tr-q").textContent + "=" + [...r.querySelectorAll(".rs-hand")].map(b => b.textContent).join("+"));
-    const want = [t("asgNeed_failed") + "=" + t("asgAgain") + "+" + t("asgDrop"), t("asgNeed_stuck") + "=" + t("asgUnqueue")].join("|");
-    document.querySelectorAll("#lTurn .rs-hand").forEach(b => b.click()); await new Promise(r => setTimeout(r, 30));
+    const want = [t("asgNeed_failed") + "=" + t("asgAgain") + "+" + t("asgElse") + "+" + t("asgDrop"), t("asgNeed_stuck") + "=" + t("asgElse") + "+" + t("asgUnqueue")].join("|");
+    document.querySelectorAll("#lTurn .rs-hand").forEach(b => { b.click(); closeChipMenu(); }); await new Promise(r => setTimeout(r, 30));
     api = a0; toast = t0; refresh = r0; renderTurn([]);
     return [rows.length, rows[1].tty, shown.join("|") === want, calls.join(",")].join(); })()`, "assignments in Your turn");
   if (asgTurn !== "2,/dev/ttys5,true,/api/assignments/act f1 send,/api/assignments/act f1 drop,/api/assignments/act q1 drop")
     errors.push("assignments that need you in Your turn (ASG-7): " + asgTurn);
+  // ASG-8, ASG-9 (#697): working and done words (done by its mark); the card's mark lists its session's assignments;
+  // "Another session…" lists the other live sessions and moves the task to the one picked
+  const asgLife = await ev(`(async () => {
+    const A = (state, mark) => ({id: state + (mark || ""), sid: "s1", rows: [], state, mark, at: 1, history: [], title: "PR 5"});
+    const words = [A("working"), A("done", "✅"), A("done", "👉"), A("done", "⏳"), A("done", "👥"), A("done")].map(assignWord).join("|");
+    const want = [t("asgWorking"), "✅ " + t("asgDone"), "👉 " + t("asgDoneMe"), "⏳ " + t("asgDoneProc"), "👥 " + t("asgDoneOthers"), t("asgDone")].join("|");
+    const L0 = LAST, a0 = api, t0 = toast, r0 = refresh, calls = []; toast = () => {}; refresh = () => Promise.resolve();
+    api = (url, body) => { calls.push(url + " " + body.id + " " + body.act + " " + body.to); return Promise.resolve({result: "queued", sid: body.to}); };
+    LAST = {...L0, assignments: [{...A("done", "👉"), at: 100}, {...A("working"), at: 200, title: ""}, {...A("queued"), sid: "s9"}],
+      live: [{entry: {id: "s1"}, name: "One"}, {entry: {id: "s2"}, name: "Two"}, {entry: {id: "s3"}, name: "Three"}]};
+    const none = asgMark("s0") === null, m = asgMark("s1"), n = m.textContent;
+    document.body.append(m); m.click();
+    const items = [...document.querySelectorAll(".cm-menu .wm-q")].map(x => x.textContent).join("|"), first = (document.querySelector(".cm-menu .wm-n") || {}).textContent || "";
+    closeChipMenu(); m.remove();
+    const anchor = document.body.appendChild(el("button"));
+    asgElse(anchor, {id: "f1", sid: "s1"});
+    const offered = [...document.querySelectorAll(".cm-menu .cm-item")].map(x => x.textContent).join(",");
+    const pick = [...document.querySelectorAll(".cm-menu .cm-item")].find(x => x.textContent === "Three"); if (pick) pick.click();
+    await new Promise(r => setTimeout(r, 30)); closeChipMenu(); anchor.remove();
+    LAST = L0; api = a0; toast = t0; refresh = r0;
+    return [words === want, none, n, items === t("asgWorking") + "|👉 " + t("asgDoneMe"), first.endsWith(" · " + t("task")), offered, calls.join()].join(); })()`, "assignments' life");
+  if (asgLife !== "true,true,2,true,true,Two,Three,/api/assignments/act f1 move s3")
+    errors.push("assignments: working, done, the card's list, another session (ASG-8, ASG-9): " + asgLife);
   // SPD-6a (#612): a call with no answer fails in time; a failed state poll shows a steady mark until the next answer
   const conn = await ev(`(async () => {
     const f0 = fetch, w0 = API_WAIT, out = [];
