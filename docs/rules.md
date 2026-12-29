@@ -2351,6 +2351,10 @@ NOTE-3. **The board's face** (#682). The board has an icon (five petals around a
         window, a Dock icon, and, where the browser does so, its notifications under its own name. Nothing needs it:
         the page in a tab works as before. Notifications and the tab carry the icon. The sound of a notification is
         the system's setting for the browser, not the board's.
+NOTE-4. **Several tabs are one board** (#690). A board tab in front tells the others (it renews the word while in front
+        and takes it back when it goes behind), so a tab behind tells nothing the user sees in another one, as if
+        that board were in front; and a notification is shown once, by the first tab to claim it (its tag names the
+        waits it tells of), however many tabs saw the same news.
 
 ## Security and privacy
 
