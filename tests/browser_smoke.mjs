@@ -652,6 +652,21 @@ try {
     window.Notification = N; goTo = g0; document.hasFocus = hf; localStorage.removeItem("mc.notify"); TURN_SEEN = null; notifyBell();
     TURN_NOTES = new Map(); return [one, gone.join(), many, bell, offd, again].join(); })()`, "notify");
   if (note !== "true,b,true,true,true,true") errors.push("Your turn notifications (NOTE-2): " + note);
+  // NOTE-4 (#690): several tabs are one board: one in front silences the others; a tag shown by one is not shown again
+  const noteTabs = await ev(`(() => { const N = window.Notification, made = [], hf = document.hasFocus;
+    window.Notification = function (title, o) { const n = {title, ...o, close() {}}; made.push(n); return n; };
+    window.Notification.permission = "granted"; localStorage.setItem("mc.notify", "1"); document.hasFocus = () => false;
+    const S = (id, since) => ({entry: {id, last_text: "Go on?"}, name: "T" + id, lane: "me", status_since: since, label: null});
+    localStorage.removeItem("mc.noteTags");
+    TURN_SEEN = null; notifyTurn([]);
+    localStorage.setItem("mc.noteFocus", String(Date.now()));  // another board tab is in front
+    notifyTurn([S("x", 10)]); const quiet = made.length === 0;
+    localStorage.setItem("mc.noteFocus", String(Date.now() - 60000));  // it was, a minute ago
+    TURN_SEEN = new Map(); notifyTurn([S("y", 20)]); const told = made.length === 1;
+    TURN_SEEN = new Map(); notifyTurn([S("y", 20)]); const once = made.length === 1;  // the same news in another tab
+    window.Notification = N; document.hasFocus = hf; localStorage.removeItem("mc.notify"); localStorage.removeItem("mc.noteFocus"); TURN_SEEN = null; TURN_NOTES = new Map();
+    return [quiet, told, once].join(); })()`, "notify tabs");
+  if (noteTabs !== "true,true,true") errors.push("notifications across tabs (NOTE-4): " + noteTabs);
   // PANE-3: an empty Your turn keeps the height it was given, and its handle
   const tEmpty = await ev(`(() => { const p = document.querySelector(".p-turn"), f0 = p.style.flex; p.style.flex = "0 1 300px";
     $("lTurn").dataset.sig = ""; renderTurn([]); const h0 = p.getBoundingClientRect().height, sp = p.nextElementSibling;
