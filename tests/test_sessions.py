@@ -1373,6 +1373,85 @@ class Assignments(unittest.TestCase):
         self.assertEqual(([x["text"] for x in actions.stranded("f")], st["pending"]["q"]), (["Lost"], ["Wait"]))
         self.assertEqual([(x["sid"], x["state"], x["rows"]) for x in st["assignments"]][2], ("o", "copied", ["rf"]))
 
+    def test_no_move_while_it_is_typed(self):
+        """ASG-13: a queued task is taken off the queue before it is typed: a move while it is typed finds nothing; one
+        typed is settled; one that could not be typed is back at the queue's head."""
+        from mycenter.board import asks
+        _, q = self.failed_and_stuck()
+        got = []
+
+        def typing(tty, text):  # the user clicks "Another session" while the text is typed
+            with self.assertRaises(asks.i18n.UserError) as e:
+                asks.assignment_act({"id": q, "act": "move", "to": "o"})
+            got.append((e.exception.code, actions.load_state()["typing"]["q"]["text"]))
+            return "notfound" if len(got) == 1 else "ok"
+        live = {"q": {"tty": "/dev/ttys6", "status": "idle", "entry": {"id": "q"}}}
+        with mock.patch.object(actions, "type_line", side_effect=typing), mock.patch.object(actions.time, "sleep"):
+            actions.run_pending(live)
+            st = actions.load_state()
+            self.assertEqual((got, st["pending"]["q"], "typing" in st), ([("strand_gone", "Wait")], ["Wait"], False), "back")
+            actions.run_pending(live)
+        st = actions.load_state()
+        self.assertEqual((len(got), "q" in st.get("pending", {}), st["assignments"][1]["state"]), (2, False, "delivered"))
+
+    def test_a_claim_outlives_a_stopped_board(self):
+        """ASG-13: a claimed task is kept on its assignment in state.json: claimed once; a board stopped before it went on
+        gives it back after CLAIM_AGE; a text the board stopped typing is taken as typed."""
+        T = 10_000_000
+        st = {"pending": {"q": ["A", "Wait", "B"]}}
+        a = self.asg.make(st, "q", "claude", "tab", "Wait", None, now=T - 3600)
+        self.assertEqual(self.asg.claim(st, a["id"], now=T), "Wait")
+        self.assertIsNone(self.asg.claim(st, a["id"], now=T), "claimed once")
+        st["pending"]["q"].append("Wait")  # the same task queued again meanwhile: a new one, not the claimed one
+        c = self.asg.make(st, "q", "claude", "tab", "Wait", None, now=T - 3600)
+        self.assertIsNot(c, a)
+        self.assertIsNone(self.asg.claim(st, a["id"], now=T), "claimed once, though its text is queued again")
+        st["pending"]["q"].remove("Wait")
+        self.assertEqual((st["pending"]["q"], json.loads(json.dumps(st))["assignments"][0]["claim"]["item"]), (["A", "B"], "Wait"))
+        self.assertFalse(self.asg.recover(st, now=T + 10))
+        self.assertTrue(self.asg.recover(st, now=T + self.asg.CLAIM_AGE + 1))
+        self.assertEqual((st["pending"]["q"], "claim" in a), (["A", "Wait", "B"], False))
+        b = self.asg.make(st, "t", "claude", "tab", "Go", None, now=T)
+        st["pending"]["t"] = ["Go"]
+        self.assertTrue(self.asg.reserve(st, "t", "Go", now=T))
+        self.assertFalse(self.asg.reserve(st, "t", "Go", now=T), "taken once")
+        self.assertTrue(self.asg.recover(st, now=T + self.asg.CLAIM_AGE + 1))
+        self.assertEqual((b["state"], "typing" in st, "t" in st["pending"]), ("delivered", False, False))
+
+    def test_a_claimed_task_is_not_stranded(self):
+        """ASG-13: a task claimed while its session goes away is not put on the card again (the queue is read again)."""
+        _, q = self.failed_and_stuck()
+        actions.update_state(lambda st: self.asg.claim(st, q))
+        actions._gone["q"] = time.time() - 60
+        actions.update_state(lambda st: st["pending"].setdefault("q", []).append("Wait"))
+        real = actions.update_state
+
+        def claim_first(fn):  # claimed between strand_gone's read and its write
+            real(lambda st: st["pending"]["q"].remove("Wait"))
+            return real(fn)
+        with mock.patch.object(actions, "update_state", side_effect=claim_first):
+            actions.strand_gone({})
+        self.assertEqual([x["text"] for x in actions.stranded("q")], [])
+
+    def test_the_routing_decides_the_paste(self):
+        """ASG-13: whether a task can only be copied is decided by the routing, not before it: an app session that turns
+        busy (its Stop hook will take it) gets a stuck task queued; one idle refuses it, the task back in its queue."""
+        from mycenter.board import asks
+        _, q = self.failed_and_stuck()
+        app = {"agent": "claude", "host": "app", "tty": None, "status": "idle", "entry": {"id": "o", "cwd": TMP}, "bg": [], "app_id": "x"}
+        with mock.patch.object(asks.base, "find_live", side_effect=lambda sid: app if sid == "o" else None), \
+                mock.patch.dict(asks.base.INDEX.entries, {"o": core.Entry(id="o", cwd=TMP)}), \
+                mock.patch.dict(asks._stop_hook, {"o": 1}, clear=False):
+            real = asks.queue_for_app
+
+            def turns_busy(*a, **k):
+                app["status"] = "busy"
+                return real(*a, **k)
+            with mock.patch.object(asks, "queue_for_app", side_effect=turns_busy), mock.patch.object(asks.agents.claude, "send"):
+                self.assertEqual(asks.assignment_act({"id": q, "act": "move", "to": "o"})["result"], "queued_app")
+        st = actions.load_state()
+        self.assertEqual(("q" in st.get("pending", {}), st["assignments"][1]["state"], "claim" in st["assignments"][1]), (False, "cancelled", False))
+
     def test_an_old_failure_is_not_the_new_one(self):
         """ASG-10: the same text failing again: the card's entry is the new failure's; the old one needs nothing and its
         buttons refuse."""
@@ -1519,21 +1598,21 @@ class Assignments(unittest.TestCase):
         b = self.asg.make(st, "s", "claude", "tab", "B", None, now=1)
         b["at"] = 0
         st["assignments"][0]["history"] = [["queued", 0]]
-        got = self.asg.claim(st, b["id"])
+        self.assertEqual(self.asg.claim(st, b["id"]), "B")
         self.assertEqual(st["pending"]["s"], ["A", "C"])
         st["pending"]["s"].remove("A")
         st["pending"]["s"].insert(0, "Z")
-        self.asg.give_back(st, b["id"], got)
+        self.asg.give_back(st, b["id"])
         self.assertEqual(st["pending"]["s"], ["Z", "B", "C"], "A is gone: still before C")
-        got = self.asg.claim(st, b["id"])
+        self.assertEqual(self.asg.claim(st, b["id"]), "B")
         st["pending"]["s"].remove("C")
         st["pending"]["s"].insert(0, "Y")
-        self.asg.give_back(st, b["id"], got)
+        self.asg.give_back(st, b["id"])
         self.assertEqual(st["pending"]["s"], ["Y", "Z", "B"], "C is gone: after Z")
         st["pending"]["s"] = ["A", "B", "C"]
-        got = self.asg.claim(st, b["id"])
+        self.assertEqual(self.asg.claim(st, b["id"]), "B")
         st["pending"]["s"].remove("A")
-        self.asg.give_back(st, b["id"], got)
+        self.asg.give_back(st, b["id"])
         self.assertEqual(st["pending"]["s"], ["B", "C"], "not after C (its old index)")
 
     def test_only_a_newer_prompt_is_its_own(self):

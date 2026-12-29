@@ -147,12 +147,14 @@ def _assigned(r, text, row, path=None, meta=None):
     return r
 
 
-def ask_route(sessions, text, sid=None, about=None, row=None, title=None, rows=()):
+def ask_route(sessions, text, sid=None, about=None, row=None, title=None, rows=(), paste=True):
     """Send text to the session picked (sid), else the best of an item's sessions: typed into a live one (queued in the
     Claude app), or a finished one resumed with it. None when there is no session to send it to, or "new" was picked
     (the caller makes one). about: where the text came from (an item, a source): its rule may refuse the session's
     agent (SRC-12), and a session that takes it is marked. row: the page's row it was handed from (ASG-1); title: what it
-    is about (ASG-9); rows: more rows it stands for (ASG-10: a task sent again keeps the rows of the one it replaces)."""
+    is about (ASG-9); rows: more rows it stands for (ASG-10: a task sent again keeps the rows of the one it replaces).
+    paste=False: a route that would end in the page copying the text is refused (asg_paste) before anything is done
+    (ASG-13: decided here, with the routing, not before it)."""
     meta = {"title": title, "src": textgate.src_of(about), "rows": rows}
     s = _pick(sessions, sid)
     lv = s and s.get("live") and base.find_live(s["sid"])
@@ -167,7 +169,10 @@ def ask_route(sessions, text, sid=None, about=None, row=None, title=None, rows=(
         agents.of(lv).send(s["sid"], [text])
         return _assigned({"result": "queued", "sid": s["sid"]}, text, row, "codex", meta=meta)  # ASG-2: sent, no word back
     if s and s["live"] and not s.get("tty"):  # in the Claude app: queued for its Stop hook, or the page copies the text
-        return queue_for_app(s["sid"], text, row, meta=meta) or _assigned({"result": "in_app", "text": text, "app_id": s.get("app_id"), "sid": s["sid"]}, text, row, meta=meta)
+        r = queue_for_app(s["sid"], text, row, meta=meta)
+        if r or not paste:
+            return r or _no_paste()
+        return _assigned({"result": "in_app", "text": text, "app_id": s.get("app_id"), "sid": s["sid"]}, text, row, meta=meta)
     if s and s["live"]:
         r = _assigned({"result": "queued", "sid": s["sid"]}, text, row, meta=meta)  # ASG-1: before it can be typed
         base.agent_of(s["sid"]).send(s["sid"], [text])  # typed now if idle, else when it is
@@ -180,6 +185,8 @@ def ask_route(sessions, text, sid=None, about=None, row=None, title=None, rows=(
         e = base.INDEX.entries.get(s["sid"])
         if e and e.cwd and os.path.isdir(e.cwd):
             a = base.agent_of(s["sid"])  # AG-1: a closed session's own agent (#333)
+            if a.in_app() and not paste:
+                _no_paste()
             a.launch(e.cwd, resume=s["sid"], prompt=text)
             if a.in_app():  # the app opens the session; the page copies the text to paste
                 return _assigned({**in_app(text, a), "sid": s["sid"]}, text, row, meta=meta)
@@ -216,22 +223,18 @@ def _items(sid):
     return [fit.item(e, live)] if live and e else []
 
 
-def _pastes(sid):
-    """ASG-10: the board can only hand a text to this session by the page copying it (a Claude app session with no turn
-    to take a queued text, a closed one its app reopens): nothing says whether it got there."""
-    lv = base.find_live(sid)
-    if lv:
-        return agents.of(lv) is agents.claude and not lv.get("tty") and not (lv.get("status") in ("busy", "waiting") and sid in _stop_hook)
-    return base.agent_of(sid).in_app()
+def _no_paste():
+    raise i18n.UserError("asg_paste")
 
 
 def assignment_act(b):
-    """ASG-7, ASG-9, ASG-10: Your turn's buttons on an assignment that needs the user: a failed one sent again ("send":
-    into its session if it lives, else it is resumed with it), elsewhere ("move", to the session picked) or dropped; a
-    stuck one elsewhere or taken off the queue ("drop"). The task is claimed first (taken off its card or queue at once:
-    the queue cannot type it, a second click finds nothing), settled once it has gone on, given back if it has not.
-    It goes with its source's rule asked again and the rows and title of the one it replaces. To a session the board
-    can only copy it for, a failed one stays on its card (nothing says the paste happened) and a stuck one is refused."""
+    """ASG-7, ASG-9, ASG-10, ASG-13: Your turn's buttons on an assignment that needs the user: a failed one sent again
+    ("send": into its session if it lives, else it is resumed with it), elsewhere ("move", to the session picked) or
+    dropped; a stuck one elsewhere or taken off the queue ("drop"). The task is claimed first (taken off its card or
+    queue at once, kept on the assignment: the queue cannot type it, a second click finds nothing), released once it
+    has gone on, given back if it has not. It goes with every source's rule asked again and the rows and title of the
+    one it replaces. Where the board can only copy it for the user, a failed one stays on its card (nothing says the
+    paste happened) and a stuck one is refused: decided by the routing itself."""
     act, aid = b.get("act"), b.get("id")
     st = actions.load_state()
     a = next((x for x in st.get("assignments", []) if x["id"] == aid), None)
@@ -239,41 +242,37 @@ def assignment_act(b):
     to = b.get("to") if act == "move" else a and a["sid"]
     if not n or act not in ("send", "drop", "move") or (act == "send" and n != "failed") or not to or (act == "move" and to == a["sid"]):
         raise i18n.UserError("strand_gone")
-    srcs = assignments.srcs_of(a)
-    route = dict(about=srcs[0] if srcs else None, title=a.get("title"), rows=a.get("rows") or ())
-    if act == "drop":
-        got = actions.update_state(lambda s: assignments.claim(s, aid))
-        if not got:
-            raise i18n.UserError("strand_gone")
-        if n == "stuck":
-            actions.update_state(lambda s: assignments.settle(s, a["sid"], [got[0]], "cleared"))
-        return {"result": "dropped"}
-    lv = base.find_live(to)
-    for src in srcs[1:]:  # ASG-12: the same text from more sources: each one's rule is asked too
-        no = textgate.why_not((agents.of(lv) if lv else base.agent_of(to)).name, src)
-        if no:
-            raise i18n.UserError(no[0], **no[1])
-    if _pastes(to):
-        if n == "stuck":
-            raise i18n.UserError("asg_paste")
-        r = ask_route(_items(to), assignments.text_of(st, a, "stranded"), to, **route)
-        if not r:
-            raise i18n.UserError("not_live")
-        return r
-    got = actions.update_state(lambda s: assignments.claim(s, aid))
-    if not got:
+    if act != "drop":
+        lv = base.find_live(to)
+        for src in assignments.srcs_of(a)[1:]:  # ASG-12: the same text from more sources: each one's rule is asked too
+            no = textgate.why_not((agents.of(lv) if lv else base.agent_of(to)).name, src)
+            if no:
+                raise i18n.UserError(no[0], **no[1])
+    text = actions.update_state(lambda s: assignments.claim(s, aid))
+    if text is None:
         raise i18n.UserError("strand_gone")
-    text = got[0]["text"] if n == "failed" else got[0]
+
+    def back(s):
+        assignments.give_back(s, aid)
+
+    def gone_on(s):
+        if n == "stuck":
+            assignments.settle(s, a["sid"], [text], "cleared")
+        assignments.release(s, aid)
+    if act == "drop":
+        actions.update_state(gone_on)
+        return {"result": "dropped"}
+    srcs = assignments.srcs_of(a)
     try:
-        r = ask_route(_items(to), text, to, **route)
+        r = ask_route(_items(to), text, to, about=srcs[0] if srcs else None, title=a.get("title"), rows=a.get("rows") or (),
+                      paste=n == "failed")
     except Exception:
-        actions.update_state(lambda s: assignments.give_back(s, aid, got))
+        actions.update_state(back)
         raise
     if not r:
-        actions.update_state(lambda s: assignments.give_back(s, aid, got))
+        actions.update_state(back)
         raise i18n.UserError("not_live")
-    if n == "stuck":
-        actions.update_state(lambda s: assignments.settle(s, a["sid"], [text], "cleared"))
+    actions.update_state(back if r["result"] == "in_app" else gone_on)  # copied only: a failed one stays on its card
     return r
 
 

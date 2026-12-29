@@ -132,10 +132,13 @@ def strand_gone(live, now=None):
         def f(st):
             for sid, texts in moved.items():
                 q = st.get("pending", {}).get(sid, [])
+                texts = [c for c in texts if c in q]  # ASG-13: still queued now (one claimed meanwhile is not)
                 q[:] = [c for c in q if c not in texts]
                 if not q:
                     st.get("pending", {}).pop(sid, None)
                 lst = st.setdefault("stranded", {}).setdefault(sid, [])
+                if not texts:
+                    continue
                 lst += [{"text": c, "at": now} for c in texts if c not in {x["text"] for x in lst}]
                 for a in assignments.settle(st, sid, texts, "stranded"):  # ASG-4
                     for x in lst:  # ASG-10: the card's entry names the failure that is its own now
@@ -246,9 +249,15 @@ def run_pending(live):
                     t, n = _sent.get((sid, c), (0, 0))
                     if t and now - t < RENAME_WAIT:
                         continue  # typed a moment ago: wait to see it take effect
-                if not c.startswith("/") and c not in pending(sid):
-                    continue  # ASG-10: taken off the queue meanwhile (cleared, sent elsewhere): not typed here
-                if type_line(s["tty"], c) != "ok":
+                task = not c.startswith("/")
+                # ASG-10, ASG-13: a task is taken off the queue before it is typed: one taken meanwhile (cleared, sent
+                # elsewhere) is not typed here, and none can be taken while it is typed
+                if task and not update_state(lambda st: assignments.reserve(st, sid, c)):
+                    continue
+                ok = type_line(s["tty"], c) == "ok"
+                if task:
+                    update_state(lambda st: assignments.done_typing(st, sid, ok))
+                if not ok:
                     break
                 if c.startswith("/rename "):
                     t, n = _sent.get((sid, c), (0, 0))

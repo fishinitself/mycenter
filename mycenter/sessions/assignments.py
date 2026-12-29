@@ -57,7 +57,7 @@ def make(st, sid, agent, path, text, row=None, now=None, title=None, src=None, r
     st.pop("outcomes", None)  # #693: what the queue's outcomes were before assignments
     lst = st.setdefault("assignments", [])
     h, state = digest(text), (QUEUED if path in ("tab", "app") else COPIED if path == "paste" else SENT)
-    same = next((a for a in lst if a["sid"] == sid and a["text"] == h and a["state"] in OPEN), None) if state == QUEUED else None
+    same = next((a for a in lst if a["sid"] == sid and a["text"] == h and a["state"] in OPEN and not a.get("claim")), None) if state == QUEUED else None
     if same:
         same["rows"] += [r for r in rows if r not in same["rows"]]
         if src and src not in srcs_of(same):  # ASG-12: each source's rule stays with it
@@ -195,33 +195,92 @@ def recent(st, now=None):
             if a["state"] in OPEN + (WORKING,) or now - a["history"][-1][1] < RECENT or needs(st, a, now)]
 
 
-def claim(st, aid):
-    """ASG-10 (inside update_state): take an assignment that needs the user off where its task waits (its card, its
-    queue), so nothing else (the queue's typing, a second click) can have it: (text, where, index), else None. It is
-    settled only once the task has gone on; give_back() puts it back if it has not."""
+CLAIM_AGE = 300  # ASG-13: a claim older than this outlived the hand-over that made it (the board stopped): given back
+
+
+def claim(st, aid, now=None):
+    """ASG-10, ASG-13 (inside update_state): take an assignment that needs the user off where its task waits (its card,
+    its queue), so nothing else (the queue's typing, a second click) can have it: its text, else None. The task taken
+    is kept on the assignment (state.json) until release() says it went on or give_back() puts it back, so a board
+    stopped in between loses nothing: recover() gives an old claim back."""
     a = next((x for x in st.get("assignments", []) if x["id"] == aid), None)
-    n = a and needs(st, a)
+    n = a and not a.get("claim") and needs(st, a)
     if n == "failed":
         lst, x = st["stranded"][a["sid"]], stranded_item(st, a)
-        i = lst.index(x)
-        lst.pop(i)
-        if not lst:
-            st["stranded"].pop(a["sid"], None)
-        return x, "stranded", i, (lst[i - 1] if i else None), (lst[i] if i < len(lst) else None), a["sid"]
-    if n == "stuck":
-        q, t = st["pending"][a["sid"]], text_of(st, a, "pending")
-        i = q.index(t)
-        q.pop(i)
-        if not q:
-            st["pending"].pop(a["sid"], None)
-        return t, "pending", i, (q[i - 1] if i else None), (q[i] if i < len(q) else None), a["sid"]
-    return None
+        where = "stranded"
+    elif n == "stuck":
+        lst, x = st["pending"][a["sid"]], text_of(st, a, "pending")
+        where = "pending"
+    else:
+        return None
+    i = lst.index(x)
+    lst.pop(i)
+    if not lst:
+        st[where].pop(a["sid"], None)
+    a["claim"] = {"item": x, "where": where, "i": i, "prev": lst[i - 1] if i else None, "next": lst[i] if i < len(lst) else None,
+                  "at": now or time.time()}
+    return x["text"] if where == "stranded" else x
 
 
-def give_back(st, aid, got):
-    """ASG-10, ASG-12: a claimed task that did not go on goes back where it was: before the entry that came after it, or
-    after the one that came before it, if still there (the queue may have changed meanwhile), else at its place."""
-    item, where, i, prev, nxt, sid = got
-    lst = st.setdefault(where, {}).setdefault(sid, [])
-    j = lst.index(nxt) if nxt is not None and nxt in lst else lst.index(prev) + 1 if prev is not None and prev in lst else min(i, len(lst))
-    lst.insert(j, item)
+def release(st, aid):
+    """ASG-13: the claimed task went on: nothing to give back."""
+    a = next((x for x in st.get("assignments", []) if x["id"] == aid), None)
+    if a:
+        a.pop("claim", None)
+
+
+def give_back(st, aid):
+    """ASG-10, ASG-12, ASG-13: a claimed task that did not go on goes back where it was: before the entry that came after
+    it, or after the one that came before it, if still there (the queue may have changed meanwhile), else at its
+    place."""
+    a = next((x for x in st.get("assignments", []) if x["id"] == aid), None)
+    c = a and a.pop("claim", None)
+    if not c:
+        return
+    lst, prev, nxt = st.setdefault(c["where"], {}).setdefault(a["sid"], []), c["prev"], c["next"]
+    j = lst.index(nxt) if nxt is not None and nxt in lst else lst.index(prev) + 1 if prev is not None and prev in lst else min(c["i"], len(lst))
+    lst.insert(j, c["item"])
+
+
+def recover(st, now=None):
+    """ASG-13: claims and typings the board was stopped in the middle of: a claim goes back where it was; a text taken
+    to be typed is taken as typed (typing is a moment: it most likely went in). Returns whether anything changed."""
+    now, moved = now or time.time(), False
+    for a in st.get("assignments", []):
+        if a.get("claim") and now - a["claim"]["at"] > CLAIM_AGE:
+            give_back(st, a["id"])
+            moved = True
+    for sid, t in list((st.get("typing") or {}).items()):
+        if now - t["at"] > CLAIM_AGE:
+            st["typing"].pop(sid)
+            settle(st, sid, [t["text"]], "typed", now)
+            moved = True
+    if st.get("typing") == {}:
+        st.pop("typing")
+    return moved
+
+
+def reserve(st, sid, text, now=None):
+    """ASG-13 (inside update_state): a queued text taken off the queue to be typed now, so no move can take it while it
+    is typed: True when it was still queued. done_typing() says how it went."""
+    q = st.get("pending", {}).get(sid) or []
+    if text not in q:
+        return False
+    q.remove(text)
+    if not q:
+        st["pending"].pop(sid, None)
+    st.setdefault("typing", {})[sid] = {"text": text, "at": now or time.time()}
+    return True
+
+
+def done_typing(st, sid, ok):
+    """ASG-13: the text reserved was typed (settled), or it was not (back at the queue's head)."""
+    t = (st.get("typing") or {}).pop(sid, None)
+    if not st.get("typing"):
+        st.pop("typing", None)
+    if not t:
+        return
+    if ok:
+        settle(st, sid, [t["text"]], "typed")
+    else:
+        st.setdefault("pending", {}).setdefault(sid, []).insert(0, t["text"])

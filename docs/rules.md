@@ -2402,6 +2402,13 @@ ASG-12. **Second review's corrections** (#705). An approval waited for is not qu
         Known limits, accepted: a failure to write state.json right after a task went to Codex may give it back to be
         sent again; a browser without Web Locks claims notifications without a lock; a notification the browser
         refuses to make is not tried again.
+ASG-13. **A task in flight is never in two places, nor in none** (#707). A queued task is taken off the queue before it
+        is typed (back at its head if it could not be), so no move can take it while it is typed. A task claimed by a
+        button is kept on its assignment in state.json until it has gone on or is given back; a claim older than five
+        minutes (the board stopped in between) is given back, and a text the board stopped typing is taken as typed.
+        A claimed one is claimed once, and the same text queued again meanwhile is a new assignment. A session that
+        goes away strands only what is still queued when the card is written. Whether the board can only copy a task
+        is decided by the routing itself, not by a look before it.
 
 ## Notifications
 
