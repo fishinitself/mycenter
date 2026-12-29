@@ -461,6 +461,7 @@ dialog { background: var(--card); color: var(--fg); border: 1px solid var(--line
 dialog::backdrop { background: rgba(0,0,0,.35); }
 dialog label { display: block; font-size: 12px; color: var(--muted); margin: 8px 0 3px; }
 dialog input, dialog select, dialog textarea { width: 100%; }
+dialog input[type="radio"], dialog input[type="checkbox"]:not(.switch) { width: auto; flex: none; margin: 0; }  /* #669: a mark beside its words, never a row of its own */
 dialog textarea { min-height: 90px; }
 .row { display: flex; gap: 8px; justify-content: flex-end; margin-top: 12px; }
 /* the message at the bottom: a card of the theme with an accent bar; it rises in and fades out */
@@ -1731,7 +1732,8 @@ button.icon.dots:hover { border-color: var(--busy); }
 /* S-19: what a new session will be, before it opens; what "Close all" does to each; what "Switch on" did */
 .n-sum { margin-top: 10px; padding: 7px 10px; border-left: 3px solid var(--primary); background: color-mix(in srgb, var(--primary) 9%, transparent); border-radius: 0 6px 6px 0; font-size: 12.5px; line-height: 18px; }
 .n-sum:empty { display: none; }
-.pw-dlg { max-width: 460px; } .pw-g { margin: 8px 0; } .pw-h { font-weight: 600; } .pw-g ul { margin: 4px 0 0; padding-left: 18px; color: var(--muted); max-height: 140px; overflow: auto; }
+.pw-dlg { max-width: 460px; } .pw-g { margin: 8px 0; } .pw-h { font-weight: 600; } .pw-g ul { margin: 4px 0 0; padding-left: 18px; color: var(--muted); }
+.pw-dlg { max-height: calc(100vh - 48px); overflow: auto; }  /* #669: every session to close in sight; the window scrolls, not a list */
 .pw-wait .pw-h { color: var(--busy); } .pw-stay .pw-h { color: var(--muted); }
 .powerbar .pb-fail { color: var(--me); } .powerbar .pb-fail .mini-btn { margin-left: 4px; }
 
@@ -2076,7 +2078,7 @@ dialog button:disabled, dialog button:disabled:hover { opacity: .5; cursor: defa
 :root { --wait: color-mix(in srgb, var(--busy) 55%, var(--muted)); }
 .mg:has(.mdot.wait) { background: color-mix(in srgb, var(--wait) 7%, var(--card)); }
 /* S-19a (#599): Close all's choice for the sessions that wait on a process */
-.pw-proc .pw-opt { display: flex; gap: 6px; align-items: baseline; margin: 4px 0 0 2px; }
+.pw-proc .pw-opt { display: flex; gap: 6px; align-items: baseline; margin: 4px 0 0 2px; font-size: inherit; color: inherit; }
 /* M-0c (#601): waiting on others: a person's warmth, still quieter than "waiting for you" */
 :root { --others: color-mix(in srgb, var(--me) 40%, var(--muted)); }
 .mg:has(.mdot.others) { background: color-mix(in srgb, var(--others) 7%, var(--card)); }

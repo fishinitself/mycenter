@@ -478,7 +478,8 @@ S-19a. **Close all and a session that waits on a process** (#599, M-0b). Close a
       background shells have ended) or close them now (closing stops the shells). A wake-up it scheduled is never
       waited for. What closing cut off (stopped shells, a wake-up not come) is kept with the power-off, and "Switch
       on" tells each such session, once it is live again, what was cut off in its own words; it decides whether to
-      start it again, the board never reruns a process on its own.
+      start it again, the board never reruns a process on its own. Each choice's mark stands beside its words, and
+      every session the window names is in sight: the window scrolls, never a list inside it (#669).
 S-21. A session the board starts in a terminal that has not come up after 5 seconds is looked at: the launch line
       writes its tab's tty first, and the board reads that tab's screen (at most every 4 seconds, only until Claude
       Code registers the session) and names what it waits for: the question to trust the folder, a login, the usage
