@@ -1065,6 +1065,12 @@ for (const lang of langs) {
     for (const f of ["sessions.js", "map.js", "inbox.js", "summary.js", "dialogs.js"])
       if (/new Notification\(/.test(fs.readFileSync(path.join(STATIC, "js", f), "utf8"))) fail("NOTE-2: " + f + " notifies by itself; notifyTurn decides");
   }
+// NOTE-4 (#703): a wait is claimed only under the lock every board tab shares
+{
+  const all = fs.readdirSync(path.join(STATIC, "js")).filter(f => f.endsWith(".js")).map(f => fs.readFileSync(path.join(STATIC, "js", f), "utf8")).join("\n");
+  const calls = (all.match(/noteClaim\(/g) || []).length, locked = (all.match(/noteLocked\(\(\) => \{[^}]*noteClaim\(/g) || []).length;
+  if (calls !== 2 || locked !== 1) fail("NOTE-4: noteClaim is called outside noteLocked (" + calls + " calls, " + locked + " locked)");
+}
 // ASG-6 (#693): the page keeps no hand-over marks of its own: a row's hand-over is the server's assignment
 for (const f of fs.readdirSync(path.join(STATIC, "js")).filter(f => f.endsWith(".js"))) {
   const src = fs.readFileSync(path.join(STATIC, "js", f), "utf8");

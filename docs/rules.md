@@ -1339,6 +1339,8 @@ CX-2a. **The daemon is tried again** (#688). A daemon socket that did not answer
       is not given up on: the same socket is tried again after 10 s, then 30 s, 60 s and every 300 s, and a changed
       socket at once. Meanwhile the board's own app-server child answers without live statuses; when the daemon
       answers again, its live statuses (waits for approval or an answer) come back.
+      Connecting and its answer to initialize are one try (#703): a daemon that takes the connection and stalls is
+      closed and backed off the same way.
 CX-3. The board's own Codex threads (its client name starts with "mycenter") and the threads of Codex's subagents are
       not sessions of the user's: they are not on the board. Nor are the threads another agent's session runs through
       Codex (the Codex plugin of Claude Code, client "Claude Code", #429): they are part of that session.
@@ -2353,7 +2355,8 @@ ASG-6. **The page decides nothing.** A row's assignment is the newest that names
        page keeps no hand-over marks of its own. A tab tells what becomes of the assignments it made (typed in,
        cleared, not delivered), never another tab's, and never one made before it loaded. One it made a moment ago
        (a minute) stays as its answer said until a state has it: a state asked for before the hand-over does not take
-       its mark away.
+       its mark away. What becomes of it is told by its history (#703): a step taken between two of the page's polls
+       (typed in, then working) is still told, once; the tab stops watching one once nothing more can be told of it.
 ASG-7. **The ones that need you come to Your turn** (#695). The board decides which assignments need the user: not
        delivered (its task still waits aside on the session's card, S-15: neither sent again nor dropped) and stuck
        (in the queue longer than 30 minutes: the session has stayed busy). Each is a row of Your turn, from when it
@@ -2411,8 +2414,9 @@ NOTE-3. **The board's face** (#682). The board has an icon (five petals around a
         the system's setting for the browser, not the board's.
 NOTE-4. **Several tabs are one board** (#690). A board tab in front tells the others (it renews the word while in front
         and takes it back when it goes behind), so a tab behind tells nothing the user sees in another one, as if
-        that board were in front; and a notification is shown once, by the first tab to claim it (its tag names the
-        waits it tells of), however many tabs saw the same news.
+        that board were in front; and each wait (a session, and when its wait began) is told once, by the first tab
+        to claim it, however many tabs saw it and in whatever batches (#703): a tab that sees a wait already told
+        with a new one tells the new one alone. Claims are made under a lock every board tab shares.
 
 ## Security and privacy
 

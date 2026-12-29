@@ -753,6 +753,34 @@ class Server(unittest.TestCase):
             got = self.srv.threads(NOW - 3600)
             self.assertEqual((got[0]["status"]["activeFlags"], self.srv.live), (["waitingOnApproval"], True))
 
+    def test_a_daemon_that_stalls_on_initialize(self):
+        """CX-2a (#703): a daemon that takes the connection but does not answer initialize is one that did not answer:
+        closed, backed off, and the board's own child answers meanwhile."""
+        sock = self.srv.socket_path()
+        os.makedirs(os.path.dirname(sock))
+        stop = daemon(sock, [])
+        self.addCleanup(stop)
+        tries, closed = [], []
+
+        class Stall:
+            def __init__(self, *a, **k):
+                tries.append(1)
+
+            def send(self, m):
+                pass
+
+            def recv(self):
+                raise socket.timeout("no answer")
+
+            def close(self):
+                closed.append(1)
+        with mock.patch.object(connections, "_CodexWs", Stall):
+            self.assertEqual([t["id"] for t in self.srv.threads(NOW - 3600)], ["a"])
+            self.assertEqual((self.srv.live, len(tries), len(closed)), (False, 1, 1))
+            self.assertIsNotNone(self.srv.bad, "backed off")
+            self.srv.threads(NOW - 3600)
+            self.assertEqual(len(tries), 1, "not tried again before its time")
+
     def test_no_codex(self):
         with mock.patch.dict(os.environ, {"MYCENTER_CODEX_CLI": ""}), mock.patch("shutil.which", return_value=None):
             with self.assertRaises(connections.CodexError):

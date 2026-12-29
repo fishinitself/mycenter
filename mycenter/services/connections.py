@@ -1069,23 +1069,31 @@ class CodexServer:
         return os.path.join(self.home(), "app-server-control", "app-server-control.sock")
 
     def _open(self, timeout):
-        """The daemon when it runs, else the board's own child; initialized."""
-        conn, live = None, False
+        """The daemon when it runs, else the board's own child; initialized. CX-2a (#703): connecting to the daemon and
+        its answer to initialize are one try: a daemon that takes the connection and stalls is backed off as one that
+        did not answer, closed, and the child answers meanwhile."""
         ident = self._sock()
         if ident:
             try:
-                conn, live, self.bad = _CodexWs(self.socket_path(), timeout), True, None
+                self.conn, self.live = _CodexWs(self.socket_path(), timeout), True
+                self._init()
+                self.bad = None
+                return
             except (OSError, CodexError):
+                if self.conn:
+                    self.conn.close()
                 n = self.bad[2] + 1 if self.bad and self.bad[0] == ident else 0
-                conn, self.bad = None, (ident, time.time() + RETRY[min(n, len(RETRY) - 1)], n)
-        if conn is None:
-            exe = self.exe()
-            if not exe:
-                raise CodexError("missing")
-            conn = _CodexChild(exe, timeout)
-        self.conn, self.live = conn, live
+                self.conn, self.bad = None, (ident, time.time() + RETRY[min(n, len(RETRY) - 1)], n)
+        exe = self.exe()
+        if not exe:
+            raise CodexError("missing")
+        self.conn, self.live = _CodexChild(exe, timeout), False
+        self._init()
+
+    def _init(self):
+        assert self.conn is not None
         self._rpc("initialize", {"clientInfo": {"name": self.NAME, "version": "1"}})
-        conn.send({"jsonrpc": "2.0", "method": "initialized", "params": {}})
+        self.conn.send({"jsonrpc": "2.0", "method": "initialized", "params": {}})
 
     def _rpc(self, method, params):
         assert self.conn is not None
