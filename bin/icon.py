@@ -1,5 +1,6 @@
-"""NOTE-3 (#682): draws the board's icon (static/images/icon-192.png, icon-512.png): the focus aim of the header on the
-aurora theme's night, in a rounded square. Plain Python, no image library: run it again after changing the drawing."""
+"""NOTE-3 (#682): draws the board's icon (static/images/icon-192.png, icon-512.png): five soft petals, the parallel work,
+gather around a pale centre, me, on the aurora theme's night, in a rounded square (drawn by Codex, #684). Plain Python, no
+image library: run it again after changing the drawing."""
 import math
 import os
 import struct
@@ -17,6 +18,13 @@ def png(path, size, pixels):
                 + chunk(b"IDAT", zlib.compress(raw, 9)) + chunk(b"IEND", b""))
 
 
+LILAC = (0.72, 0.64, 1.0)
+BLUE = (0.45, 0.73, 1.0)
+TEAL = (0.25, 0.88, 0.70)
+# five petals, one each 72 degrees from the top; the colours mirror around the teal one at the bottom right
+PETALS = [(math.cos(a), math.sin(a), c) for a, c in zip(map(math.radians, (-90, -18, 54, 126, 198)), (LILAC, BLUE, TEAL, BLUE, LILAC))]
+
+
 def sample(x, y):
     """The colour at (x, y) in a 24-unit square (the header icon's grid), with alpha: (r, g, b, a) in 0..1."""
     r = 5.2  # the square's corner
@@ -25,16 +33,14 @@ def sample(x, y):
         return (0, 0, 0, 0)
     t = (x + y) / 48  # the night: deep blue to violet, corner to corner
     bg = (0.03 + 0.20 * t, 0.04 + 0.12 * t, 0.10 + 0.36 * t)
-    d = math.hypot(x - 12, y - 12)
-    ink, dot = (0.95, 0.94, 1.0), (0.72, 0.64, 1.0)
-    if abs(d - 5.6) < 0.62:  # the ring
-        return (*ink, 1)
-    if d < 1.9:  # the point in focus, the aurora's lilac
-        return (*dot, 1)
-    for ax, ay, bx, by in ((12, 3.8, 12, 6.4), (12, 17.6, 12, 20.2), (3.8, 12, 6.4, 12), (17.6, 12, 20.2, 12)):  # the ticks
-        t2 = max(0, min(1, ((x - ax) * (bx - ax) + (y - ay) * (by - ay)) / ((bx - ax) ** 2 + (by - ay) ** 2)))
-        if math.hypot(x - (ax + t2 * (bx - ax)), y - (ay + t2 * (by - ay))) < 0.62:  # round ends
-            return (*ink, 1)
+    dx, dy = x - 12, y - 12
+    if dx * dx + dy * dy < 2.6 ** 2:  # the shared centre
+        return (0.95, 0.94, 1.0, 1)
+    for ux, uy, colour in PETALS:  # each oval tilted a little, so the petals curl around the centre
+        along, across = dx * ux + dy * uy - 6.2, dy * ux - dx * uy
+        u, v = (0.94 * along + 0.34 * across) / 2.85, (0.94 * across - 0.34 * along) / 2.25
+        if u * u + v * v < 1:
+            return (*colour, 1)
     return (*bg, 1)
 
 
