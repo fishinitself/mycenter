@@ -622,6 +622,15 @@ try {
     return [a === t("sumPlace") + t("sumName", "Fix") + t("sumStart", "Look at the login"), b === t("sumDir", "~/work/app") + t("sumName", "Fix") + t("sumEmpty"),
       JSON.stringify(g), dl, go === t("powerOffGo", 1), bar.textContent.includes(t("powerOnBar", 1, 3)) && bar.textContent.includes(t("powerOnGone")) && !bar.textContent.includes(t("powerOnOk")), calls.join()].join("|"); })()`, "S-19");
   if (s19 !== 'true|true|{"now":["A"],"wait":["B","D"],"proc":[],"app":[],"stay":["C"]}|2|true|true|b') errors.push("before and after (S-19): " + s19);
+  // S-19a (#669): in "Close all" each choice's mark stands beside its words, and every session to close is in sight
+  const pwLay = await ev(`(() => { const L = [...Array(8)].map((_, i) => ({entry: {id: "n" + i}, name: "Session " + i, tty: "t", lane: "done", power: "close"}))
+    .concat([{entry: {id: "p"}, name: "P", tty: "t", lane: "wait", power: "close", label: {arg: "a review"}}]);
+    const d = powerAsk(L), out = [];
+    for (const o of d.querySelectorAll(".pw-opt")) { const r = o.querySelector("input").getBoundingClientRect(), w = o.getBoundingClientRect();
+      out.push(r.width < 30 && r.left - w.left < 10 && Math.abs((r.top + r.bottom) / 2 - (w.top + w.bottom) / 2) < 12); }
+    const ul = d.querySelector(".pw-now ul"); out.push(ul.scrollHeight <= ul.clientHeight + 1);
+    d.close(); return out.join(); })()`, "close all");
+  if (pwLay !== "true,true,true") errors.push("Close all: marks beside their words, all in sight (S-19a): " + pwLay);
   // PANE-3: an empty Your turn keeps the height it was given, and its handle
   const tEmpty = await ev(`(() => { const p = document.querySelector(".p-turn"), f0 = p.style.flex; p.style.flex = "0 1 300px";
     $("lTurn").dataset.sig = ""; renderTurn([]); const h0 = p.getBoundingClientRect().height, sp = p.nextElementSibling;
