@@ -94,18 +94,22 @@ def remember_prefix_dir(st, prefix, d):
 
 # ---- slash commands typed into a session: now if idle, else queued until it is ----
 
+def enqueue(st, sid, cmds):
+    """Queue commands for the session (inside update_state); same-kind commands (/model, /color, ...) replace older
+    ones."""
+    q = st.setdefault("pending", {}).setdefault(sid, [])
+    for c in cmds:
+        head = c.split()[0]
+        if head.startswith("/") and head != "/compact":  # a newer /model, /color, ... replaces the older one
+            q[:] = [x for x in q if x.split()[0] != head]
+        elif c in q:  # the same prompt twice
+            continue
+        q.append(c)
+
+
 def queue_commands(sid, cmds):
-    """Queue commands for the session; same-kind commands (/model, /color, ...) replace older ones."""
-    def f(st):
-        q = st.setdefault("pending", {}).setdefault(sid, [])
-        for c in cmds:
-            head = c.split()[0]
-            if head.startswith("/") and head != "/compact":  # a newer /model, /color, ... replaces the older one
-                q[:] = [x for x in q if x.split()[0] != head]
-            elif c in q:  # the same prompt twice
-                continue
-            q.append(c)
-    update_state(f)
+    """Queue commands for the session."""
+    update_state(lambda st: enqueue(st, sid, cmds))
 
 
 STRAND_AFTER = 15  # seconds a session is gone before its queued tasks are taken off its queue (a resume is not a gap)
@@ -212,6 +216,13 @@ def _settings_restore(snap):
 
 RENAME_WAIT, RENAME_TRIES = 20, 2  # seconds to see a typed /rename take effect; times it is typed
 _sent: dict = {}  # (sid, command) -> (when typed, times typed): a /rename stays queued until the session carries the name
+_typed: dict = {}  # ASG-15: sid -> when a task was last typed into it
+TYPED_WAIT = 10    # ASG-15: a session typed into this recently is not free yet: its turn may not show in the log so soon
+
+
+def just_typed(sid, now=None):
+    """ASG-15: a task was typed into the session a moment ago: whatever its status says, it is about to work."""
+    return (now or time.time()) - _typed.get(sid, 0) < TYPED_WAIT
 
 
 def _renamed(s, c):
@@ -257,10 +268,14 @@ def run_pending(live):
                 ok = False
                 assignments.OWNED.add("typing:" + sid)
                 try:
-                    ok = type_line(s["tty"], c) == "ok"
-                finally:  # ASG-14: however typing ended (an error too), the reservation is settled or given back
-                    if task:
-                        update_state(lambda st: assignments.done_typing(st, sid, ok))
+                    try:
+                        ok = type_line(s["tty"], c) == "ok"
+                    finally:  # ASG-14: however typing ended (an error too), the reservation is settled or given back
+                        if task:
+                            _typed[sid] = time.time() if ok else _typed.get(sid, 0)
+                            assignments.TYPED[sid] = ok  # ASG-15: kept for recover() if this write fails
+                            update_state(lambda st: assignments.done_typing(st, sid, ok))
+                finally:  # ASG-15: a failed write above does not leave the typing owned for ever
                     assignments.OWNED.discard("typing:" + sid)
                 if not ok:
                     break

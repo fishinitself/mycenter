@@ -85,14 +85,15 @@ class ClaudeActions(unittest.TestCase):
         term = {"agent": "claude", "entry": {"id": "c1", "cwd": TMP}, "pid": 1, "tty": "/dev/ttys001", "host": "term", "status": "idle", "bg": []}
         app = {"agent": "claude", "entry": {"id": "c2", "cwd": TMP}, "pid": None, "tty": None, "host": "app", "status": "busy", "bg": []}
         with mock.patch.object(agents, "live_sessions", return_value=[term, app]), \
-                mock.patch.object(actions, "queue_commands") as q, mock.patch.object(actions, "focus", return_value="ok") as foc, \
+                mock.patch.object(actions, "queue_commands") as q, mock.patch.object(actions, "enqueue") as e, \
+                mock.patch.object(actions, "focus", return_value="ok") as foc, \
                 mock.patch.dict(asks._stop_hook, {"c2": 1}):
             sessionops.props({"sid": "c1", "name": "Fix", "color": "red", "model": "opus"})
             self.assertEqual(agents.claude.focus(term), "ok")
             r = asks.queue_for_app("c2", "go on")
             self.assertEqual((r.pop("assignment")["state"], r), ("queued", {"result": "queued_app", "sid": "c2"}))  # ASG-1
         self.assertEqual(q.call_args_list[0].args, ("c1", ["/rename Fix", "/color red", "/model opus"]))
-        self.assertEqual(q.call_args_list[1].args, ("c2", ["go on"]))
+        self.assertEqual(e.call_args.args[1:], ("c2", ["go on"]))  # ASG-15: in the write that records it
         foc.assert_called_once_with("/dev/ttys001")
         with mock.patch.object(actions, "launch", return_value="sid-2") as la:
             agents.claude.launch(TMP, resume="c1", fork=True)

@@ -69,6 +69,11 @@ class Agent(abc.ABC):
     def send(self, sid, texts):
         """Give a live session texts, one after the other, when it can take them."""
 
+    def queue_in(self, st, sid, texts):
+        """ASG-15: queue the texts in the board's own state (inside update_state), so a hand-over is recorded with them
+        in one write: True when this agent's queue is the board's; else False, and send() gives them."""
+        return False
+
     change_needs_tab = True  # its changes are typed into the session's terminal tab
     reopens = True  # the power switch can open its sessions again (they are in the board's archive)
 

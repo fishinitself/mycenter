@@ -1462,6 +1462,7 @@ class Assignments(unittest.TestCase):
         new = actions.load_state()["assignments"][-1]
         self.assertEqual((new["sid"], self.asg.srcs_of(new), new["prompt0"]), ("o", ["mail", "teams"], self.asg._ts("2026-12-29T10:00:00Z")))
         self.assertEqual(marks, ["mail", "teams"])
+        self.assertLessEqual(new["t0"], new["at"], "ASG-15: sent from when the send started")
 
     def test_a_closed_codex_app_session_gets_it(self):
         """ASG-14: a closed Codex session resumed in its app gets the text in its queue: sent, not copied; a failed task
@@ -1483,6 +1484,117 @@ class Assignments(unittest.TestCase):
         a = self.asg.make(st, "s", "claude", "tab", "Do", "x", now=100)
         self.asg.make(st, "s", "claude", "tab", "Do", "y", now=300)
         self.assertEqual(a["handed"], {"x": 100, "y": 300})
+
+    def test_a_board_stopped_mid_move_does_not_duplicate(self):
+        """ASG-15: a move lets go of its task in the write that queues it at the target: a board stopped right after that
+        write has the task once, at the target, and nothing is given back to its old queue later."""
+        from mycenter.board import asks
+        _, q = self.failed_and_stuck()
+        writes = []
+        real = actions.update_state
+
+        def counted(fn):
+            r = real(fn)
+            writes.append(actions.load_state())
+            return r
+        a, b, c = self.to_o()
+        with a, b, c, mock.patch.object(asks.actions, "update_state", side_effect=counted), \
+                mock.patch.object(asks.agents.claude, "focus", side_effect=KeyboardInterrupt):  # the board stops here
+            with self.assertRaises(KeyboardInterrupt):
+                asks.assignment_act({"id": q, "act": "move", "to": "o"})
+        for w in writes:  # no write has the target's assignment without its queue's text, or without the source let go
+            there = any(x["sid"] == "o" for x in w["assignments"])
+            self.assertEqual(("o" in w.get("pending", {}), w["assignments"][1].get("claim") is None), (there, there))
+        st = writes[-1]
+        self.assertEqual((st["pending"].get("o"), st["pending"].get("q"), st["assignments"][1].get("claim")), (["Wait"], None, None))
+        self.assertFalse(self.asg.recover(st, time.time() + 3600), "nothing to give back")
+
+    def test_an_app_queue_task_is_one_write(self):
+        """ASG-15: a task queued for the Claude app's Stop hook is recorded with its queue's text in one write."""
+        from mycenter.board import asks
+        self.fresh()
+        writes, real = [], actions.update_state
+
+        def counted(fn):
+            r = real(fn)
+            writes.append(actions.load_state())
+            return r
+        lv = {"status": "busy", "entry": {"id": "p"}}
+        with mock.patch.object(asks.base, "find_live", return_value=lv), mock.patch.dict(asks._stop_hook, {"p": time.time()}), \
+                mock.patch.object(asks.actions, "update_state", side_effect=counted):
+            self.assertEqual(asks.queue_for_app("p", "Do")["result"], "queued_app")
+        self.assertEqual([(len(w.get("assignments", [])), w.get("pending", {}).get("p")) for w in writes], [(1, ["Do"])])
+
+    def test_a_failed_typing_write_is_recovered(self):
+        """ASG-15: a typing whose outcome could not be written is not owned for ever: the next look settles it as it
+        went (typed, or back on the queue), and the session takes tasks again."""
+        _, q = self.failed_and_stuck()
+        live = {"q": {"tty": "/dev/ttys6", "status": "idle", "entry": {"id": "q"}}}
+        real = actions.update_state
+
+        def broken(fn):  # the write after typing fails (a full disk, a lock)
+            if getattr(fn, "__qualname__", "").startswith("run_pending") and "typing" in actions.load_state():
+                raise OSError("disk full")
+            return real(fn)
+        for ok, after in (("notfound", (["Wait"], "queued")), ("ok", (None, "delivered"))):
+            with mock.patch.object(actions, "type_line", return_value=ok), mock.patch.object(actions, "update_state", side_effect=broken), \
+                    self.assertRaises(OSError):
+                actions.run_pending(live)
+            self.assertEqual((self.asg.OWNED, self.asg.TYPED), (set(), {"q": ok == "ok"}))
+            st = actions.load_state()
+            self.assertTrue(self.asg.recover(st, time.time()), "at once: how it went is known")
+            self.assertEqual((st["pending"].get("q"), st["assignments"][1]["state"], "typing" in st), (*after, False))
+            actions.update_state(lambda s: s.update(pending=st["pending"], assignments=st["assignments"], typing={}) or s.pop("typing"))
+
+    def test_close_all_waits_for_a_task_just_typed(self):
+        """ASG-15: Close all does not close a session a task was just typed into, though the look taken before typing
+        still says idle: it waits for a fresh one."""
+        from mycenter.board import power
+        self.fresh()
+        actions.queue_commands("z", ["Go"])
+        actions.update_state(lambda st: st.update(power_off={"closing": ["z"]}))
+        s = {"tty": "/dev/ttys4", "status": "idle", "entry": {"id": "z"}, "bg": []}
+        with mock.patch.object(actions, "type_line", return_value="ok"), mock.patch.object(actions.time, "sleep"), \
+                mock.patch.object(power, "_close", return_value="ok") as close:
+            actions.run_pending({"z": s})
+            power.power_tick({"z": s})
+            self.assertFalse(close.called, "typed a moment ago")
+            with mock.patch.object(actions.time, "time", return_value=time.time() + actions.TYPED_WAIT + 1):
+                power.power_tick({"z": s})
+            self.assertTrue(close.called)
+        actions.update_state(lambda st: st.pop("power_off", None))
+        actions._typed.clear()
+
+    def test_the_same_task_handed_while_it_is_typed(self):
+        """ASG-15: the same text handed to the session again while it is typed is a second assignment: the typed one is
+        settled alone; the second stays queued (once on the queue, typed or not)."""
+        from mycenter.board import asks
+        live = {"t": {"tty": "/dev/ttys6", "status": "idle", "entry": {"id": "t"}}}
+        for ok in ("ok", "notfound"):
+            self.fresh()
+            with mock.patch.object(asks.actions, "focus"), mock.patch.object(asks.base, "find_live", return_value=None):
+                hand = lambda row: asks.ask_route([{"sid": "t", "live": True, "tty": "/dev/ttys6"}], "Do", "t", row=row)
+                hand("r1")
+
+                def typing(tty, text):
+                    hand("r2")
+                    return ok
+                with mock.patch.object(actions, "type_line", side_effect=typing), mock.patch.object(actions.time, "sleep"):
+                    actions.run_pending(live)
+            st = actions.load_state()
+            self.assertEqual([(a["rows"], a["state"]) for a in st["assignments"]],
+                             [(["r1"], "delivered" if ok == "ok" else "queued"), (["r2"], "queued")], ok)
+            self.assertEqual(st["pending"]["t"], ["Do"], ok)
+
+    def test_a_slow_send_keeps_its_own_prompt(self):
+        """ASG-15: sent straight (Codex's queue), the task's own prompt logged while the send still waited for its answer
+        is its own: the time it was sent from is when the send started."""
+        st, T = {}, 10_000_000
+        a = self.asg.make(st, "c", "codex", "codex", "Do", "r", now=T + 20, prompt0=T - 100, t0=T)
+        self.asg.advance(st, {"c": self.S("busy", T + 2)}, now=T + 21)
+        self.assertEqual(a["state"], "working")
+        b = self.asg.make(st, "d", "claude", "tab", "Do", "r", now=T + 20, prompt0=T - 100, t0=T)
+        self.assertNotIn("t0", b, "a queue's task: its time is when it is typed")
 
     def test_a_claim_outlives_a_stopped_board(self):
         """ASG-13: a claimed task is kept on its assignment in state.json: claimed once; a board stopped before it went on

@@ -132,18 +132,31 @@ def _pick(sessions, sid):
     return fit.item(e, live.get(sid))
 
 
-def _assigned(r, text, row, path=None, meta=None):
+def _assigned(r, text, row, path=None, meta=None, enqueue=False):
     """ASG-1 (#693): the hand-over recorded as an assignment (for a queue, before the text can be typed: the queue settles
     it); the answer carries its id, so the page knows its own. meta: {title, src, rows} (ASG-9, ASG-10). A slash
-    command is a command for the session, not a task: none (ASG-10, the queue never settles one)."""
+    command is a command for the session, not a task: none (ASG-10, the queue never settles one). enqueue: the text is
+    queued for the session in the same write; meta's then(st): a move's source let go in it too (ASG-15)."""
     if r and r.get("sid") and r["result"] in ("queued", "queued_app", "resumed", "in_app") and not str(text).startswith("/"):
         path = path or {"queued": "tab", "queued_app": "app", "resumed": "resume", "in_app": "paste"}[r["result"]]
         m = meta or {}
         # ASG-11: the session's last prompt when it is handed the task: only a newer one can be the task's own
         p0 = m["prompt0"] if "prompt0" in m else _last_prompt(r["sid"])
-        a = actions.update_state(lambda st: assignments.make(st, r["sid"], base.agent_of(r["sid"]).name, path, text, row,
-                                                             title=m.get("title"), src=m.get("src"), rows=m.get("rows") or (), prompt0=p0))
-        r["assignment"] = assignments.public(a)
+
+        ag, queued = base.agent_of(r["sid"]), []
+
+        def put(st):  # ASG-15: one write: the assignment, its queue's text, the moved task's release
+            a = assignments.make(st, r["sid"], ag.name, path, text, row, title=m.get("title"),
+                                 src=m.get("src"), rows=m.get("rows") or (), prompt0=p0, t0=m.get("t0"))
+            queued[:] = [enqueue and ag.queue_in(st, r["sid"], [text])]
+            if m.get("then") and r["result"] != "in_app":
+                m["then"](st)
+            return a
+        r["assignment"] = assignments.public(actions.update_state(put))
+        if enqueue and not queued[0]:
+            ag.send(r["sid"], [text])
+    elif enqueue:
+        base.agent_of(r["sid"]).send(r["sid"], [text])
     return r
 
 
@@ -153,7 +166,7 @@ def _last_prompt(sid):
     return ((lv or {}).get("entry") or {}).get("last_prompt_ts") or (e and getattr(e, "last_prompt_ts", None))
 
 
-def ask_route(sessions, text, sid=None, about=None, row=None, title=None, rows=(), paste=True, more=()):
+def ask_route(sessions, text, sid=None, about=None, row=None, title=None, rows=(), paste=True, more=(), then=None):
     """Send text to the session picked (sid), else the best of an item's sessions: typed into a live one (queued in the
     Claude app), or a finished one resumed with it. None when there is no session to send it to, or "new" was picked
     (the caller makes one). about: where the text came from (an item, a source): its rule may refuse the session's
@@ -164,7 +177,7 @@ def ask_route(sessions, text, sid=None, about=None, row=None, title=None, rows=(
     each one's rule asked of the session's agent, each marks it, all kept on the assignment)."""
     src0 = textgate.src_of(about)
     srcs = [x for x in [src0, *more] if x]
-    meta = {"title": title, "src": list(dict.fromkeys(srcs)) if more else src0, "rows": rows}
+    meta = {"title": title, "src": list(dict.fromkeys(srcs)) if more else src0, "rows": rows, "then": then}
     s = _pick(sessions, sid)
     lv = s and s.get("live") and base.find_live(s["sid"])
     if s:
@@ -176,6 +189,7 @@ def ask_route(sessions, text, sid=None, about=None, row=None, title=None, rows=(
         for src in [about, *more]:
             textgate.mark(s["sid"], src)
         meta["prompt0"] = _last_prompt(s["sid"])  # ASG-14: before the send: the task's own prompt is newer
+        meta["t0"] = time.time()  # ASG-15: and from when it is sent (a slow send's prompt may come before its answer)
     if lv and not {"send", "send_later"} & agents.of(lv).capabilities(lv.get("host")):  # AG-3
         raise i18n.UserError("agent_cannot", agent=agents.of(lv).label)
     if lv and agents.of(lv) is not agents.claude:  # CX-8: another agent takes the text its own way (Codex's queue)
@@ -187,8 +201,7 @@ def ask_route(sessions, text, sid=None, about=None, row=None, title=None, rows=(
             return r or _no_paste()
         return _assigned({"result": "in_app", "text": text, "app_id": s.get("app_id"), "sid": s["sid"]}, text, row, meta=meta)
     if s and s["live"]:
-        r = _assigned({"result": "queued", "sid": s["sid"]}, text, row, meta=meta)  # ASG-1: before it can be typed
-        base.agent_of(s["sid"]).send(s["sid"], [text])  # typed now if idle, else when it is
+        r = _assigned({"result": "queued", "sid": s["sid"]}, text, row, meta=meta, enqueue=True)  # ASG-1, ASG-15: one write
         try:
             base.agent_of(s["sid"]).focus(s)
         except Exception:
@@ -275,7 +288,9 @@ def _act(act, aid, n, sid, to, token):
     def back(s):
         assignments.give_back(s, aid, token)
 
-    def gone_on(s):
+    def gone_on(s):  # once: in the write that hands it on (ASG-15), or after a way that records nothing
+        if not assignments._mine(next((x for x in s.get("assignments", []) if x["id"] == aid), None), token):
+            return
         if n == "stuck":
             assignments.settle(s, sid, [text], "cleared")
         assignments.release(s, aid, token)
@@ -285,7 +300,7 @@ def _act(act, aid, n, sid, to, token):
     srcs = assignments.srcs_of(a)
     try:
         r = ask_route(_items(to), text, to, about=srcs[0] if srcs else None, title=a.get("title"), rows=a.get("rows") or (),
-                      paste=n == "failed", more=srcs[1:])
+                      paste=n == "failed", more=srcs[1:], then=gone_on)  # ASG-15: let go in the write that hands it on
     except Exception:
         actions.update_state(back)
         raise
@@ -497,9 +512,7 @@ def queue_for_app(sid, text, row=None, meta=None):
     next message)."""
     lv = base.find_live(sid)
     if lv and not lv.get("tty") and lv.get("status") in ("busy", "waiting") and sid in _stop_hook:
-        r = _assigned({"result": "queued_app", "sid": sid}, text, row, meta=meta)  # ASG-1: before its Stop hook can take it
-        base.agent_of(sid).send(sid, [text])
-        return r
+        return _assigned({"result": "queued_app", "sid": sid}, text, row, meta=meta, enqueue=True)  # ASG-1, ASG-15: one write
     return None
 
 

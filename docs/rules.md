@@ -2419,6 +2419,14 @@ ASG-14. **Third review's corrections** (#709). However typing ends, an error too
         hand-over. Codex's daemon must answer initialize with a result object (CX-2a). Known limits, accepted: the same
         text handed again to the same session while a move of it is under way can be cancelled with the moved one, or
         be queued twice if the move fails (queue entries carry no assignment of their own).
+ASG-15. **Fourth review's corrections** (#711). A hand-over to a queue the board keeps (a tab's, the Claude app's) is
+        recorded with its queue's text in one write, through the agent (`queue_in`), and a move lets its task go in that
+        same write: a board stopped at any point has the task once. A typing is never left owned: its marker is dropped
+        however its write ends, and its outcome is kept so the next look settles it as it went (typed, or back on the
+        queue). Close all does not close a session a task was typed into less than `TYPED_WAIT` ago (the look before
+        typing still says idle). A reservation is bound to its assignment: the same text handed again while it is typed
+        is a new assignment, the typed one is settled alone, and a failed typing puts the text back on the queue once.
+        A direct send (Codex's queue) counts its own prompt from when the send started (`t0`), not from its answer.
 
 ## Notifications
 

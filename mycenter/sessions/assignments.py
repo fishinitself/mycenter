@@ -47,7 +47,7 @@ def srcs_of(a):
     return [x for x in (s if isinstance(s, list) else [s]) if x]
 
 
-def make(st, sid, agent, path, text, row=None, now=None, title=None, src=None, rows=(), prompt0=None):
+def make(st, sid, agent, path, text, row=None, now=None, title=None, src=None, rows=(), prompt0=None, t0=None):
     """ASG-1, ASG-3: record a hand-over (inside update_state). A text already queued for that session (the queue keeps
     it once) is the same assignment: it learns the new rows. rows: more rows it stands for (ASG-10: a task sent again
     or elsewhere keeps the rows of the one it replaces); src: the source its text came from (ASG-10: a retry asks the
@@ -57,7 +57,9 @@ def make(st, sid, agent, path, text, row=None, now=None, title=None, src=None, r
     st.pop("outcomes", None)  # #693: what the queue's outcomes were before assignments
     lst = st.setdefault("assignments", [])
     h, state = digest(text), (QUEUED if path in ("tab", "app") else COPIED if path == "paste" else SENT)
-    same = next((a for a in lst if a["sid"] == sid and a["text"] == h and a["state"] in OPEN and not a.get("claim")), None) if state == QUEUED else None
+    typing = {t.get("asg") for t in (st.get("typing") or {}).values()}  # ASG-15: the one being typed is not open to more
+    same = next((a for a in lst if a["sid"] == sid and a["text"] == h and a["state"] in OPEN and not a.get("claim")
+                 and a["id"] not in typing), None) if state == QUEUED else None
     if same:
         same["rows"] += [r for r in rows if r not in same["rows"]]
         more = [x for x in (src if isinstance(src, list) else [src]) if x and x not in srcs_of(same)]
@@ -69,7 +71,8 @@ def make(st, sid, agent, path, text, row=None, now=None, title=None, src=None, r
         return same
     a = {"id": uuid.uuid4().hex[:12], "sid": sid, "agent": agent, "path": path, "text": h, "rows": list(dict.fromkeys(rows)),
          "at": now, "handed": {r: now for r in rows}, "state": state, "history": [[state, now]], "title": (title or "")[:120],  # ASG-9: what it is about
-         **({"src": src} if src and src != [] else {}), **({"prompt0": _ts(prompt0)} if prompt0 else {})}
+         **({"src": src} if src and src != [] else {}), **({"prompt0": _ts(prompt0)} if prompt0 else {}),
+         **({"t0": t0} if t0 and state == SENT else {})}  # ASG-15: a direct send: when it started
     st["assignments"] = _prune(st, lst + [a], now)
     return a
 
@@ -131,7 +134,8 @@ def advance(st, live, now=None):
         if a["state"] != WORKING:
             p = _ts(e.get("last_prompt_ts") or 0)
             taken = {x.get("prompt_at") for x in lst if x is not a and x["sid"] == a["sid"]}
-            own = p and p > a.get("prompt0", 0) and p >= since - GRACE and p not in taken
+            lo = min(since, a.get("t0", since)) if a["state"] == SENT else since  # ASG-15: a slow send's own prompt
+            own = p and p > a.get("prompt0", 0) and p >= lo - GRACE and p not in taken
             if own or (a["path"] == "app" and a["state"] == DELIVERED and status == "busy"):
                 a["prompt_at"] = p if own else now
                 _to(a, WORKING, now)
@@ -200,6 +204,7 @@ def recent(st, now=None):
 
 CLAIM_AGE = 300  # ASG-13: a claim older than this outlived the hand-over that made it (the board stopped): given back
 OWNED = set()  # ASG-14: claims (their tokens) and typings ("typing:" + sid) this board is in the middle of: never recovered
+TYPED = {}  # ASG-15: sid -> how a typing ended, kept until it is written (a failed write is recovered with it at once)
 
 
 def claim(st, aid, now=None, token=None):
@@ -259,10 +264,9 @@ def recover(st, now=None):
         if a.get("claim") and a["claim"].get("token") not in OWNED and now - a["claim"]["at"] > CLAIM_AGE:
             give_back(st, a["id"])
             moved = True
-    for sid, t in list((st.get("typing") or {}).items()):
-        if "typing:" + sid not in OWNED and now - t["at"] > CLAIM_AGE:
-            st["typing"].pop(sid)
-            settle(st, sid, [t["text"]], "typed", now)
+    for sid in list(st.get("typing") or {}):
+        if "typing:" + sid not in OWNED and (sid in TYPED or now - st["typing"][sid]["at"] > CLAIM_AGE):
+            done_typing(st, sid, TYPED.get(sid, True), now)
             moved = True
     if st.get("typing") == {}:
         st.pop("typing")
@@ -278,18 +282,29 @@ def reserve(st, sid, text, now=None):
     q.remove(text)
     if not q:
         st["pending"].pop(sid, None)
-    st.setdefault("typing", {})[sid] = {"text": text, "at": now or time.time()}
+    h = digest(text)  # ASG-15: the assignment it is: settled alone, and no hand-over meanwhile is merged into it
+    a = next((a for a in st.get("assignments", []) if a["sid"] == sid and a["text"] == h and a["state"] in OPEN
+              and not a.get("claim")), None)
+    st.setdefault("typing", {})[sid] = {"text": text, "at": now or time.time(), **({"asg": a["id"]} if a else {})}
     return True
 
 
-def done_typing(st, sid, ok):
-    """ASG-13: the text reserved was typed (settled), or it was not (back at the queue's head)."""
+def done_typing(st, sid, ok, now=None):
+    """ASG-13, ASG-15: the text reserved was typed (its own assignment settled), or it was not (back at the queue's
+    head, once: the same text queued again meanwhile is there already)."""
+    TYPED.pop(sid, None)
     t = (st.get("typing") or {}).pop(sid, None)
     if not st.get("typing"):
         st.pop("typing", None)
     if not t:
         return
     if ok:
-        settle(st, sid, [t["text"]], "typed")
+        a = next((a for a in st.get("assignments", []) if a["id"] == t.get("asg")), None)
+        if a and a["state"] in OPEN:
+            _to(a, DELIVERED, now or time.time())
+        elif "asg" not in t:  # a reservation from before ASG-15
+            settle(st, sid, [t["text"]], "typed", now)
     else:
-        st.setdefault("pending", {}).setdefault(sid, []).insert(0, t["text"])
+        q = st.setdefault("pending", {}).setdefault(sid, [])
+        if t["text"] not in q:
+            q.insert(0, t["text"])

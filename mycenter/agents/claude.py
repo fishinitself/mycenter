@@ -74,6 +74,10 @@ class Claude(Agent):
     def send(self, sid, texts):
         actions.queue_commands(sid, texts)
 
+    def queue_in(self, st, sid, texts):  # ASG-15: its queue is the board's: typed into its tab, taken by its Stop hook
+        actions.enqueue(st, sid, texts)
+        return True
+
     def change(self, sid, name=None, color=None, model=None, effort=None, compact=False):
         """Claude Code's own commands, typed into the session when it is idle."""
         cmds = (["/rename " + name] if name else []) + [f"/{k} {v}" for k, v in (("color", color), ("model", model), ("effort", effort)) if v] \
