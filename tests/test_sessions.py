@@ -1232,7 +1232,7 @@ class Assignments(unittest.TestCase):
         self.asg.advance(st, live, now=T + 11)  # within QUIET of its start
         self.assertEqual([(a["state"], a.get("mark")) for a in (tab, app, cx, quiet, gone)],
                          [("done", "👉"), ("done", "✅"), ("working", None), ("working", None), ("done", None)])
-        self.asg.advance(st, live, now=T + 6 + self.asg.QUIET)
+        self.asg.advance(st, live, now=T + 11 + self.asg.QUIET)  # ASG-11: QUIET of quiet from its first quiet sample
         self.assertEqual((quiet["state"], quiet["mark"]), ("done", None))
         self.assertEqual(tab["history"][-1][0], "done")
         self.assertEqual(len(tab["history"]), 4, "queued, delivered, working, done: once each")
@@ -1424,6 +1424,101 @@ class Assignments(unittest.TestCase):
         with mock.patch.object(asks.actions, "focus"), mock.patch.object(asks.base, "find_live", return_value=None):
             r = asks.ask_route([{"sid": "c", "live": True, "tty": "/dev/ttys4"}], "/compact", "c")
         self.assertEqual((r["result"], "assignment" in r, self.mine()), ("queued", False, []))
+
+    @staticmethod
+    def S(status, prompt=None, mark=None, since=None):
+        from datetime import datetime, timezone
+        iso = lambda t: datetime.fromtimestamp(t, timezone.utc).isoformat().replace("+00:00", "Z")
+        return {"status": status, "entry": {"last_prompt_ts": prompt and iso(prompt), "turn_mark": mark and {"mark": mark, "since": iso(since)}}}
+
+    def working(self, T, sid="w"):
+        st = {}
+        a = self.asg.make(st, sid, "claude", "tab", "A", "r", now=T)
+        self.asg.settle(st, sid, ["A"], "typed", now=T)
+        self.asg.advance(st, {sid: self.S("busy", T + 1)}, now=T + 2)
+        self.assertEqual(a["state"], "working")
+        return st, a
+
+    def test_quiet_is_continuous(self):
+        """ASG-11: a busy moment starts the quiet again; waiting for an approval is not quiet; a long turn's first quiet
+        sample is not the end of it."""
+        T, Q = 10_000_000, self.asg.QUIET
+        st, a = self.working(T)
+        S = self.S
+        self.asg.advance(st, {"w": S("busy", T + 1)}, now=T + 300)  # five minutes of work
+        self.asg.advance(st, {"w": S("idle", T + 1)}, now=T + 301)
+        self.assertEqual(a["state"], "working", "one quiet sample after a long turn is not its end")
+        self.asg.advance(st, {"w": S("busy", T + 1)}, now=T + 310)
+        self.asg.advance(st, {"w": S("idle", T + 1)}, now=T + 315)
+        self.asg.advance(st, {"w": S("idle", T + 1)}, now=T + 315 + Q - 1)
+        self.assertEqual(a["state"], "working", "the busy moment started the quiet again")
+        self.asg.advance(st, {"w": S("idle", T + 1)}, now=T + 315 + Q)
+        self.assertEqual((a["state"], a["mark"]), ("done", None))
+        st, b = self.working(T, "p")
+        for t in range(10, 200, 10):
+            self.asg.advance(st, {"p": S("waiting", T + 1)}, now=T + t)
+        self.assertEqual(b["state"], "working", "waiting for an approval is not the turn's end")
+
+    def test_only_a_newer_prompt_is_its_own(self):
+        """ASG-11: a task given to Codex's queue 2 s into its current turn: that turn's prompt is not the task's; a newer
+        one is, and two tasks waiting do not both take one prompt (the older takes it)."""
+        T = 10_000_000
+        st, S = {}, self.S
+        a = self.asg.make(st, "cx", "codex", "codex", "A", "r1", now=T + 2, prompt0=T)
+        b = self.asg.make(st, "cx", "codex", "codex", "B", "r2", now=T + 3, prompt0=T)
+        self.asg.advance(st, {"cx": S("busy", T)}, now=T + 4)
+        self.assertEqual((a["state"], b["state"]), ("sent", "sent"))
+        self.asg.advance(st, {"cx": S("idle", T, "✅", T + 10)}, now=T + 11)
+        self.assertEqual((a["state"], b["state"]), ("sent", "sent"), "the earlier turn's mark ends nothing of theirs")
+        self.asg.advance(st, {"cx": S("busy", T + 20)}, now=T + 21)
+        self.assertEqual((a["state"], b["state"], a["prompt_at"]), ("working", "sent", T + 20))
+        self.asg.advance(st, {"cx": S("busy", T + 40)}, now=T + 41)
+        self.assertEqual(b["state"], "working")
+
+    def test_the_hand_over_knows_the_last_prompt(self):
+        """ASG-11: ask_route keeps the session's last prompt at the hand-over as the assignment's prompt0."""
+        from mycenter.board import asks
+        self.fresh()
+        live = {"agent": "claude", "host": "term", "tty": "/dev/ttys3", "status": "busy", "bg": [],
+                "entry": {"id": "z", "cwd": TMP, "last_prompt_ts": "2026-12-29T10:00:00Z"}}
+        with mock.patch.object(asks.actions, "focus"), mock.patch.object(asks.base, "find_live", return_value=live):
+            asks.ask_route([{"sid": "z", "live": True, "tty": "/dev/ttys3"}], "Go", "z")
+        self.assertEqual(actions.load_state()["assignments"][0]["prompt0"], self.asg._ts("2026-12-29T10:00:00Z"))
+
+    def test_the_state_is_written_only_when_one_moves(self):
+        """ASG-11: the loop writes state.json only when an assignment moves; one with no word back for a day is no longer
+        watched."""
+        from mycenter.board import watch
+        T = time.time()
+        st = {}
+        a = self.asg.make(st, "cx", "codex", "codex", "A", "r", now=T - 60, prompt0=T - 100)
+        old = self.asg.make(st, "cy", "codex", "codex", "B", "r", now=T - 2 * 86400)
+        writes = []
+        live = {"cx": self.S("busy", T - 100)}
+        with mock.patch.multiple(actions, load_state=lambda: st, update_state=lambda fn: writes.append(fn(st))):
+            for _ in range(3):
+                watch.watch_assignments(live)
+            self.assertEqual(writes, [], "nothing moved: nothing written")
+            watch.watch_assignments({"cx": self.S("busy", T - 1)})
+            self.assertEqual((len(writes), a["state"]), (1, "working"))
+        self.assertFalse(self.asg.watchable(old, T))
+        self.assertEqual(old["state"], "sent")
+
+    def test_the_limits_spare_what_waits(self):
+        """ASG-11: past 300 and past 30 days, an assignment still queued, working or needing the user is kept; settled
+        history is what goes."""
+        T = 10_000_000
+        st = {"stranded": {"f": [{"text": "Lost", "at": T}]}, "pending": {"q": ["Wait"]}}
+        f = self.asg.make(st, "f", "claude", "tab", "Lost", None, now=T - 40 * 86400)
+        self.asg.settle(st, "f", ["Lost"], "stranded", now=T - 40 * 86400)
+        st["stranded"]["f"][0]["asg"] = f["id"]
+        q = self.asg.make(st, "q", "claude", "tab", "Wait", None, now=T - 40 * 86400)
+        for i in range(400):
+            self.asg.make(st, f"s{i}", "claude", "codex", "T", None, now=T)
+        ids = [x["id"] for x in st["assignments"]]
+        self.assertIn(f["id"], ids)
+        self.assertIn(q["id"], ids)
+        self.assertEqual(len(ids), self.asg.KEEP)
 
     def test_the_page_gets_them(self):
         from unittest import mock

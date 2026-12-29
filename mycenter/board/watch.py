@@ -1,7 +1,7 @@
 """The background threads: the indexer, the front tab, queued commands, early polls after a session's work, the
 housekeeping of places."""
 from .. import agents
-import datetime, os, sys, time, traceback
+import copy, datetime, os, sys, time, traceback
 from contextlib import closing
 from ..services import connections
 from ..sessions import activity as activity_log
@@ -114,10 +114,11 @@ def applier():
 
 
 def watch_assignments(live):
-    """ASG-8 (#697): the assignments handed over move on by their session's turns; the state is written only when one
-    may move."""
-    if any(a["state"] in assignments.WATCH for a in actions.load_state().get("assignments", [])):
-        actions.update_state(lambda st: assignments.advance(st, live))
+    """ASG-8, ASG-11 (#697, #701): the assignments handed over move on by their session's turns; the state is written
+    only when one moves (tried on a copy first)."""
+    st, now = actions.load_state(), time.time()
+    if any(assignments.watchable(a, now) for a in st.get("assignments", [])) and assignments.advance(copy.deepcopy(st), live, now):
+        actions.update_state(lambda s: assignments.advance(s, live, now))
 
 
 _pr_links = {"n": None}
