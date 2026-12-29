@@ -1031,6 +1031,9 @@ class _CodexChild:
             pass
 
 
+RETRY = (10, 30, 60, 300)  # CX-2a (#688): seconds before the daemon's socket that did not answer is tried again
+
+
 class CodexServer:
     """Codex's app-server (#247, CX-2): the threads of its desktop app and command line. The daemon the command line
     starts gives live statuses (working, waits for approval or an answer); the board only connects to it, never starts
@@ -1041,7 +1044,9 @@ class CodexServer:
 
     def __init__(self):
         self.lock, self.conn, self.live, self.n = threading.Lock(), None, False, 0
-        self.bad = None  # a socket that did not answer (a crashed daemon's): tried again only once it changes
+        # CX-2a (#688): a socket that did not answer: (its identity, when to try it again, how many times it failed);
+        # a changed socket is tried at once, the same one again after RETRY (a timeout passes, a crashed daemon's not)
+        self.bad = None
 
     def _sock(self):
         """The daemon's socket when there is one worth trying: (path, its identity)."""
@@ -1050,7 +1055,9 @@ class CodexServer:
         except OSError:
             return None
         ident = (st.st_ino, st.st_mtime)
-        return None if ident == self.bad or not hasattr(socket, "AF_UNIX") else ident
+        if not hasattr(socket, "AF_UNIX") or (self.bad and self.bad[0] == ident and time.time() < self.bad[1]):
+            return None
+        return ident
 
     def home(self):
         return os.environ.get("CODEX_HOME") or os.path.expanduser("~/.codex")
@@ -1067,9 +1074,10 @@ class CodexServer:
         ident = self._sock()
         if ident:
             try:
-                conn, live = _CodexWs(self.socket_path(), timeout), True
+                conn, live, self.bad = _CodexWs(self.socket_path(), timeout), True, None
             except (OSError, CodexError):
-                conn, self.bad = None, ident
+                n = self.bad[2] + 1 if self.bad and self.bad[0] == ident else 0
+                conn, self.bad = None, (ident, time.time() + RETRY[min(n, len(RETRY) - 1)], n)
         if conn is None:
             exe = self.exe()
             if not exe:

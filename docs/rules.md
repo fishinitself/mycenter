@@ -1337,6 +1337,10 @@ CX-2. The board learns Codex's threads from Codex's app-server, the protocol its
       When the daemon of Codex's command line runs, the board asks it: it holds the command line's threads, so it says
       which one works, waits for an approval or waits for an answer. The board never starts that daemon; without it,
       a `codex app-server` of the board's own answers from the same store, with no live status.
+CX-2a. **The daemon is tried again** (#688). A daemon socket that did not answer (a timeout, a daemon that crashed)
+      is not given up on: the same socket is tried again after 10 s, then 30 s, 60 s and every 300 s, and a changed
+      socket at once. Meanwhile the board's own app-server child answers without live statuses; when the daemon
+      answers again, its live statuses (waits for approval or an answer) come back.
 CX-3. The board's own Codex threads (its client name starts with "mycenter") and the threads of Codex's subagents are
       not sessions of the user's: they are not on the board. Nor are the threads another agent's session runs through
       Codex (the Codex plugin of Claude Code, client "Claude Code", #429): they are part of that session.
