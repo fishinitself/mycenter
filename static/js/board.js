@@ -523,6 +523,44 @@ function renderTurn(ss) {
     q ? el("span", {class: "tr-q", text: q}) : null))
     : [el("div", {class: "tr-empty", text: t("turnEmpty")})]));
 }
+// NOTE-1 (#672): what deserves a notification, decided once: a row new to Your turn (a session or a starting tab whose
+// wait began anew: its own since), never what waited when the page opened, never one I see (the board in front, or the
+// session's own terminal tab in front). seen: Map id → since, or null at the first look (it only learns then).
+function turnNews(ss, seen, ctx) {
+  const next = new Map(ss.map(s => [s.entry.id, sinceOf(s) || s.status_since || 0]));
+  if (!seen) return {news: [], seen: next};
+  const mine = s => ctx.visible || (s.tty && ctx.front && ctx.front.front && ctx.front.tty === s.tty);
+  return {news: ss.filter(s => seen.get(s.entry.id) !== next.get(s.entry.id) && !mine(s)), seen: next};
+}
+// NOTE-2 (#672): the notification itself: one for one session (its name and what it asks), one for several at once
+// (how many, their names); a click brings the board up and, for one, goes to that session (as a click on its row)
+let TURN_SEEN = null;
+const notifyOn = () => { try { return localStorage.getItem("mc.notify") === "1" && "Notification" in window && Notification.permission === "granted"; } catch (_) { return false; } };
+function notifyTurn(ss) {
+  const r = turnNews(ss, TURN_SEEN, {visible: document.visibilityState === "visible" && document.hasFocus(), front: FRONT});
+  TURN_SEEN = r.seen;
+  notifyBell();
+  if (!r.news.length || !notifyOn()) return;
+  const one = r.news.length === 1 && r.news[0];
+  const n = new Notification(one ? t("noteOne", waitName(one)) : t("noteMany", r.news.length),
+    {body: one ? cutTo(askFirst(waitAsk(one)) || meWhy(one.label) || "", 180) : r.news.map(waitName).join(", "), tag: one ? "turn:" + one.entry.id : "turn", silent: false});
+  n.onclick = () => { window.focus(); n.close(); if (one) goTo(one); };
+}
+function notifyBell() {  // NOTE-2: the switch, beside Your turn's count; the browser asks its permission on the first click
+  const b = $("bNotify");
+  if (!("Notification" in window)) { b.hidden = true; return; }
+  if (b.hidden) { b.hidden = false; b.replaceChildren(icon("bell")); b.onclick = notifyToggle; }
+  const on = notifyOn();
+  b.classList.toggle("on", on); b.setAttribute("aria-pressed", on ? "true" : "false");
+  b.title = t(on ? "noteOnTip" : Notification.permission === "denied" ? "noteDeniedTip" : "noteOffTip");
+}
+async function notifyToggle() {
+  if (notifyOn()) { try { localStorage.setItem("mc.notify", "0"); } catch (_) {} notifyBell(); return; }
+  const p = Notification.permission === "default" ? await Notification.requestPermission() : Notification.permission;
+  if (p !== "granted") { toast(t("noteDeniedTip")); notifyBell(); return; }
+  try { localStorage.setItem("mc.notify", "1"); } catch (_) {}
+  notifyBell(); toast(t("noteOnTip"));
+}
 function sigOf(s) { const {status_since, ...rest} = s; return JSON.stringify([VIEW, rest, (RECAPS.get(s.entry.id) || {}).at, s.lane === "busy" ? 0 : status_since, OPEN.has(s.entry.id), s.tty && s.tty === FRONT.tty ? !!FRONT.front : null, [...CHAINS].filter(k => k.startsWith(s.entry.id + "|")), treeSig(s.entry.id)]); }
 
 // the aurora theme's sky: now and then a falling star, each one different, and once in a while a satellite
@@ -820,6 +858,7 @@ async function refresh() {
     $("nSess").textContent = shown.length === all.length ? all.length : shown.length + " / " + all.length;
     WAITING = lanes.me;  // CARD-33: what the count of waiting sessions opens
     renderTurn([...lanes.me, ...startingTurn(d)]);  // S-21
+    notifyTurn([...lanes.me, ...startingTurn(d)]);  // NOTE-1
     // CARD-16: one button folds every open card; it is there while a card is open
     const anyOpen = [...OPEN].some(k => !k.startsWith("grp:")) || CHAINS.size > 0;
     if ($("bCollapse").hidden === anyOpen) $("bCollapse").hidden = !anyOpen;

@@ -2323,6 +2323,19 @@ PANE-19. **Narrow screens** (#587). Down to 390 px wide (a phone, a pane beside 
         a narrow map (the room they take is kept free of the tree), and a leaf is no wider than the map leaves room
         for at the smallest zoom; the header of every view shortens as the Board's does.
 
+## Notifications
+
+NOTE-1. **What is news** (#672). A notification is due when a row comes into Your turn: a session, or a tab the board
+        started, whose wait began anew (its own since, as Your turn shows it). What already waited when the page
+        opened is not news; nor is the same wait again; nor is one I see: the board in front (visible and focused), or
+        that session's own terminal tab in front. Only Your turn notifies: 💡 and ✅ never, the Radar not yet. It is
+        decided once (`turnNews`); no view notifies by itself.
+NOTE-2. **The notification** (#672). The browser's own (Web Notifications), so the same on macOS, Windows and Linux,
+        while the board's page is open. One session: its name and what it asks; several at once: one notification
+        with how many and their names. A click brings the board up and, for one session, goes to it as a click on its
+        row. The bell beside Your turn's count turns them on (the browser asks its permission at the first click) and
+        off; it is kept per browser, off until turned on, and says when the browser blocks them.
+
 ## Security and privacy
 
 The board reads the user's work: mail, chats, issues, pull requests, builds, the sessions' conversations. It keeps
