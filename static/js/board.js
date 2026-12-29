@@ -561,37 +561,42 @@ function turnNews(ss, seen, ctx) {
 let TURN_SEEN = null, TURN_NOTES = new Map();  // #680: the notification shown for each session, and "*" for a burst
 const notifyOn = () => { try { return localStorage.getItem("mc.notify") === "1" && "Notification" in window && Notification.permission === "granted"; } catch (_) { return false; } };
 // NOTE-4 (#690): several board tabs are one board: a tab in front says so to the others (mc.noteFocus, a time it
-// renews while in front), so a tab behind does not tell what the user sees in another; and a notification is shown
-// once, by the first tab to claim its tag (mc.noteTags), however many tabs saw the same news
+// renews while in front), so a tab behind does not tell what the user sees in another; and each wait is told once, by
+// the first tab to claim it (mc.noteTags: a session and when its wait began), however many tabs saw it, in whatever
+// batches (#703): claims are made under a lock all the board's tabs share (Web Locks), so two cannot both take one
 const NOTE_FRESH = 20000;
 function tabInFront() { return document.visibilityState === "visible" && document.hasFocus(); }
 function boardInFront(now = Date.now()) {
   if (tabInFront()) { try { localStorage.setItem("mc.noteFocus", String(now)); } catch (_) {} return true; }
   try { return now - Number(localStorage.getItem("mc.noteFocus") || 0) < NOTE_FRESH; } catch (_) { return false; }
 }
-function noteClaim(tag, now = Date.now()) {
+function noteClaim(keys, now = Date.now()) {  // -> the keys this tab claims: those no tab claimed before
   let tags = {}; try { tags = JSON.parse(localStorage.getItem("mc.noteTags") || "{}") || {}; } catch (_) {}
-  if (tags[tag]) return false;
   for (const k of Object.keys(tags)) if (now - tags[k] > 3600e3) delete tags[k];
-  tags[tag] = now;
+  const mine = keys.filter(k => !tags[k]);
+  for (const k of mine) tags[k] = now;
   try { localStorage.setItem("mc.noteTags", JSON.stringify(tags)); } catch (_) {}
-  return true;
+  return mine;
 }
+const noteLocked = fn => navigator.locks ? navigator.locks.request("mc.noteTags", fn) : Promise.resolve(fn());
 addEventListener("blur", () => { try { localStorage.removeItem("mc.noteFocus"); } catch (_) {} });
-function notifyTurn(ss) {
+function notifyTurn(ss) {  // -> a promise, settled once the notification (if any) is shown
   const r = turnNews(ss, TURN_SEEN, {visible: boardInFront(), front: FRONT});
   TURN_SEEN = r.seen;
   notifyBell();
-  if (!r.news.length || !notifyOn()) return;
-  const one = r.news.length === 1 && r.news[0], key = one ? one.entry.id : "*";
+  if (!r.news.length || !notifyOn()) return Promise.resolve();
+  const wait = s => s.entry.id + "@" + r.seen.get(s.entry.id);
+  return noteLocked(() => { const mine = new Set(noteClaim(r.news.map(wait))); notifyShow(r.news.filter(s => mine.has(wait(s))), wait); });
+}
+function notifyShow(news, wait) {
+  if (!news.length) return;
+  const one = news.length === 1 && news[0], key = one ? one.entry.id : "*";
   // #680: each wait its own tag (macOS shows no banner for a notification that only replaces one it holds, whatever
   // renotify says); the one shown before for that session (or burst) is closed, so they never pile up
-  // the tag says which waits it is about, the same in every tab (NOTE-4)
-  const tag = "turn:" + key + ":" + r.news.map(s => s.entry.id + "@" + r.seen.get(s.entry.id)).sort().join(",");
-  if (!noteClaim(tag)) return;
+  const tag = "turn:" + key + ":" + news.map(wait).sort().join(",");
   const old = TURN_NOTES.get(key); if (old) old.close();
-  const n = new Notification(one ? t("noteOne", waitName(one)) : t("noteMany", r.news.length),
-    {body: one ? cutTo(askFirst(waitAsk(one)) || meWhy(one.label) || "", 180) : r.news.map(waitName).join(", "), tag, icon: "/images/icon-192.png", silent: false});  // NOTE-3
+  const n = new Notification(one ? t("noteOne", waitName(one)) : t("noteMany", news.length),
+    {body: one ? cutTo(askFirst(waitAsk(one)) || meWhy(one.label) || "", 180) : news.map(waitName).join(", "), tag, icon: "/images/icon-192.png", silent: false});  // NOTE-3
   TURN_NOTES.set(key, n);
   n.onclick = () => { window.focus(); n.close(); if (one) goTo(one); };
 }

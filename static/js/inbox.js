@@ -86,12 +86,17 @@ function assignmentsFrom(list, now = Date.now()) {
   // one this tab made a moment ago that a state asked for before it does not have yet stays as its answer said
   const ids = new Set((list || []).map(a => a.id));
   for (const [id, m] of ASSIGN_MINE) if (!ids.has(id) && now - m.t < 60000) assignPut(m.a);
+  // #703: by its history, so a step taken between two polls (queued, typed in, working) is still told; told once; a
+  // watch ends once there is nothing more to tell (not queued any more), or after a day
   for (const a of list || []) {
     const m = ASSIGN_MINE.get(a.id);
-    if (!m || m.state === a.state) continue;
+    if (!m) continue;
+    const say = (a.history || []).map(h => h[0]).find(s => ASSIGN_SAY[s]) || (ASSIGN_SAY[a.state] && a.state);
+    if (say && !m.said) { toast(t(ASSIGN_SAY[say], m.name)); m.said = true; }
     m.state = a.state;
-    if (ASSIGN_SAY[a.state]) { toast(t(ASSIGN_SAY[a.state], m.name)); ASSIGN_MINE.delete(a.id); }
+    if (a.state !== "queued") ASSIGN_MINE.delete(a.id);
   }
+  for (const [id, m] of ASSIGN_MINE) if (now - m.t > 86400e3) ASSIGN_MINE.delete(id);
   return was !== JSON.stringify([...ASSIGNED].map(([k, a]) => [k, a.sid, a.state]));
 }
 const rowHanded = k => { const a = ASSIGNED.get(k); return a && ASSIGN_ON.includes(a.state) ? a : null; };

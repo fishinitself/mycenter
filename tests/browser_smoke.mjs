@@ -633,17 +633,17 @@ try {
   if (pwLay !== "true,true,true") errors.push("Close all: marks beside their words, all in sight (S-19a): " + pwLay);
   // NOTE-2 (#672): one session waits anew: one notification with its name and question, a click goes there; several:
   // one notification with how many; the bell is there, off until the browser allows it, on when it does
-  const note = await ev(`(() => { const N = window.Notification, made = [], gone = [], g0 = goTo;
+  const note = await ev(`(async () => { const N = window.Notification, made = [], gone = [], g0 = goTo; localStorage.removeItem("mc.noteTags");
     window.Notification = function (title, o) { const n = {title, ...o, close() { n.closed = true; }}; made.push(n); return n; };
     window.Notification.permission = "granted"; localStorage.setItem("mc.notify", "1"); goTo = s => gone.push(s.entry.id);
     const S = (id, since) => ({entry: {id, last_text: "Merge #12 now?"}, name: "S" + id, lane: "me", status_since: since, label: null});
     const hf = document.hasFocus; document.hasFocus = () => false;
-    TURN_SEEN = null; notifyTurn([S("a", 10)]); notifyTurn([S("a", 10), S("b", 20)]);
+    TURN_SEEN = null; await notifyTurn([S("a", 10)]); await notifyTurn([S("a", 10), S("b", 20)]);
     const one = made.length === 1 && made[0].title === t("noteOne", waitName(S("b", 20))) && made[0].body.includes("Merge") && made[0].icon === "/images/icon-192.png";  // NOTE-3
-    made[0] && made[0].onclick(); notifyTurn([S("a", 10), S("b", 20), S("c", 30), S("d", 40)]);
+    made[0] && made[0].onclick(); await notifyTurn([S("a", 10), S("b", 20), S("c", 30), S("d", 40)]);
     const many = made.length === 2 && made[1].title === t("noteMany", 2);
     made[0].closed = false;  // the click above closed it
-    notifyTurn([S("a", 10), S("b", 50), S("c", 30), S("d", 40)]);  // #680: b waits anew: its own tag, the old one closed
+    await notifyTurn([S("a", 10), S("b", 50), S("c", 30), S("d", 40)]);  // #680: b waits anew: its own tag, the old one closed
     const again = made.length === 3 && made[2].tag !== made[0].tag && made[0].closed === true;
     const col = () => getComputedStyle($("bNotify")).color, onCol = col();  // #674: on looks on, not only says it
     const cssCol = v => { const d = el("span", {style: "color:var(" + v + ")"}); document.body.append(d); const c = getComputedStyle(d).color; d.remove(); return c; };
@@ -653,20 +653,25 @@ try {
     TURN_NOTES = new Map(); return [one, gone.join(), many, bell, offd, again].join(); })()`, "notify");
   if (note !== "true,b,true,true,true,true") errors.push("Your turn notifications (NOTE-2): " + note);
   // NOTE-4 (#690): several tabs are one board: one in front silences the others; a tag shown by one is not shown again
-  const noteTabs = await ev(`(() => { const N = window.Notification, made = [], hf = document.hasFocus;
+  const noteTabs = await ev(`(async () => { const N = window.Notification, made = [], hf = document.hasFocus;
     window.Notification = function (title, o) { const n = {title, ...o, close() {}}; made.push(n); return n; };
     window.Notification.permission = "granted"; localStorage.setItem("mc.notify", "1"); document.hasFocus = () => false;
     const S = (id, since) => ({entry: {id, last_text: "Go on?"}, name: "T" + id, lane: "me", status_since: since, label: null});
     localStorage.removeItem("mc.noteTags");
-    TURN_SEEN = null; notifyTurn([]);
+    TURN_SEEN = null; await notifyTurn([]);
     localStorage.setItem("mc.noteFocus", String(Date.now()));  // another board tab is in front
-    notifyTurn([S("x", 10)]); const quiet = made.length === 0;
+    await notifyTurn([S("x", 10)]); const quiet = made.length === 0;
     localStorage.setItem("mc.noteFocus", String(Date.now() - 60000));  // it was, a minute ago
-    TURN_SEEN = new Map(); notifyTurn([S("y", 20)]); const told = made.length === 1;
-    TURN_SEEN = new Map(); notifyTurn([S("y", 20)]); const once = made.length === 1;  // the same news in another tab
+    TURN_SEEN = new Map(); await notifyTurn([S("y", 20)]); const told = made.length === 1;
+    TURN_SEEN = new Map(); await notifyTurn([S("y", 20)]); const once = made.length === 1;  // the same news in another tab
+    // #703: tab A told y; tab B sees y and z together: only z is told, alone; two tabs at once take each wait once
+    TURN_SEEN = new Map(); await notifyTurn([S("y", 20), S("z", 30)]);
+    const onlyNew = made.length === 2 && made[1].title === t("noteOne", waitName(S("z", 30)));
+    TURN_SEEN = new Map(); const p1 = notifyTurn([S("v", 40), S("u", 50)]); TURN_SEEN = new Map(); const p2 = notifyTurn([S("v", 40), S("u", 50)]);
+    await Promise.all([p1, p2]); const both = made.length === 3;
     window.Notification = N; document.hasFocus = hf; localStorage.removeItem("mc.notify"); localStorage.removeItem("mc.noteFocus"); TURN_SEEN = null; TURN_NOTES = new Map();
-    return [quiet, told, once].join(); })()`, "notify tabs");
-  if (noteTabs !== "true,true,true") errors.push("notifications across tabs (NOTE-4): " + noteTabs);
+    localStorage.removeItem("mc.noteTags"); return [quiet, told, once, onlyNew, both].join(); })()`, "notify tabs");
+  if (noteTabs !== "true,true,true,true,true") errors.push("notifications across tabs (NOTE-4): " + noteTabs);
   // PANE-3: an empty Your turn keeps the height it was given, and its handle
   const tEmpty = await ev(`(() => { const p = document.querySelector(".p-turn"), f0 = p.style.flex; p.style.flex = "0 1 300px";
     $("lTurn").dataset.sig = ""; renderTurn([]); const h0 = p.getBoundingClientRect().height, sp = p.nextElementSibling;
@@ -1701,9 +1706,15 @@ try {
     const old = !rowHanded("row:e"); ASSIGN_MINE.delete("m3");
     said.length = 0; assignmentsFrom([A("m1", "s1", ["row:a"], "delivered")]);
     const once = said.length === 0 && !assignmentsFrom([A("m1", "s1", ["row:a"], "delivered")]);
+    // #703: typed in and working between two polls: still told, once; a watch ends once nothing more can be told
+    said.length = 0; assignMine({assignment: A("m4", "s4", ["row:f"], "queued")}, "Four"); assignMine({assignment: A("m5", "s5", ["row:g"], "sent")}, "Five");
+    const H = (id, sid, row, hist) => ({...A(id, sid, [row], hist[hist.length - 1]), history: hist.map(h => [h, 1])});
+    assignmentsFrom([H("m4", "s4", "row:f", ["queued", "delivered", "working"]), H("m5", "s5", "row:g", ["sent"])]);
+    assignmentsFrom([H("m4", "s4", "row:f", ["queued", "delivered", "working", "done"])]);
+    const skipped = said.join("|") === t("askTyped", "Four") && !ASSIGN_MINE.has("m4") && !ASSIGN_MINE.has("m5");
     toast = t0; ASSIGNED = new Map(); ASSIGN_MINE.clear();
-    return [word, changed, told, rows, once, kept, old].join(); })()`, "assignments");
-  const wantAsked = await ev(`["queued/" + t("asgQueued"), true, true, "delivered,-,-,sent", true, true, true].join()`, "assignments want");
+    return [word, changed, told, rows, once, kept, old, skipped].join(); })()`, "assignments");
+  const wantAsked = await ev(`["queued/" + t("asgQueued"), true, true, "delivered,-,-,sent", true, true, true, true].join()`, "assignments want");
   if (asked !== wantAsked) errors.push("a row's hand-over is the server's assignment (ASG-6, S-10a, S-10b): " + asked + ", expected " + wantAsked);
   // ASG-1, ASG-6 end to end on the page: the real mailAsk sends the row's key, the server's answer marks the row, the
   // next state with it cancelled gives Hand over back; Your turn's row the same way
