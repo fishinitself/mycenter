@@ -239,7 +239,8 @@ def assignment_act(b):
     to = b.get("to") if act == "move" else a and a["sid"]
     if not n or act not in ("send", "drop", "move") or (act == "send" and n != "failed") or not to or (act == "move" and to == a["sid"]):
         raise i18n.UserError("strand_gone")
-    route = dict(about=a.get("src"), title=a.get("title"), rows=a.get("rows") or ())
+    srcs = assignments.srcs_of(a)
+    route = dict(about=srcs[0] if srcs else None, title=a.get("title"), rows=a.get("rows") or ())
     if act == "drop":
         got = actions.update_state(lambda s: assignments.claim(s, aid))
         if not got:
@@ -247,6 +248,11 @@ def assignment_act(b):
         if n == "stuck":
             actions.update_state(lambda s: assignments.settle(s, a["sid"], [got[0]], "cleared"))
         return {"result": "dropped"}
+    lv = base.find_live(to)
+    for src in srcs[1:]:  # ASG-12: the same text from more sources: each one's rule is asked too
+        no = textgate.why_not((agents.of(lv) if lv else base.agent_of(to)).name, src)
+        if no:
+            raise i18n.UserError(no[0], **no[1])
     if _pastes(to):
         if n == "stuck":
             raise i18n.UserError("asg_paste")

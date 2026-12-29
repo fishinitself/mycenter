@@ -1079,11 +1079,11 @@ class CodexServer:
                 self._init()
                 self.bad = None
                 return
-            except (OSError, CodexError):
+            except (OSError, CodexError, ValueError, AttributeError, TypeError, KeyError):  # #705: a garbled answer too
                 if self.conn:
                     self.conn.close()
                 n = self.bad[2] + 1 if self.bad and self.bad[0] == ident else 0
-                self.conn, self.bad = None, (ident, time.time() + RETRY[min(n, len(RETRY) - 1)], n)
+                self.conn, self.live, self.bad = None, False, (ident, time.time() + RETRY[min(n, len(RETRY) - 1)], n)
         exe = self.exe()
         if not exe:
             raise CodexError("missing")

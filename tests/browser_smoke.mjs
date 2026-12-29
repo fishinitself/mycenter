@@ -1689,7 +1689,7 @@ try {
   // becomes of the assignments it made, never of another tab's or of one made before it loaded; cancelled or not
   // delivered, the row offers Hand over again
   const asked = await ev(`(() => {
-    const said = [], t0 = toast; toast = m => said.push(m); ASSIGNED = new Map(); ASSIGN_MINE.clear();
+    const said = [], t0 = toast; toast = m => said.push(m); ASSIGNED = new Map(); ASSIGN_MINE.clear(); ASSIGN_FRESH.clear();
     const A = (id, sid, rows, state, at = 1) => ({id, sid, rows, state, at});
     assignMine({assignment: A("m1", "s1", ["row:a"], "queued")}, "One");
     assignMine({assignment: A("m2", "s2", ["row:b"], "queued")}, "Two");
@@ -1702,7 +1702,7 @@ try {
     // a state asked for before this tab's hand-over came back: its own fresh one stays; an old one of its own does not
     assignMine({assignment: A("m3", "s3", ["row:e"], "queued")}, "Three"); assignmentsFrom([]);
     const kept = (rowHanded("row:e") || {}).sid === "s3";
-    ASSIGN_MINE.get("m3").t -= 120000; assignmentsFrom([]);
+    ASSIGN_FRESH.get("m3").t -= 120000; assignmentsFrom([]);
     const old = !rowHanded("row:e"); ASSIGN_MINE.delete("m3");
     said.length = 0; assignmentsFrom([A("m1", "s1", ["row:a"], "delivered")]);
     const once = said.length === 0 && !assignmentsFrom([A("m1", "s1", ["row:a"], "delivered")]);
@@ -1712,9 +1712,18 @@ try {
     assignmentsFrom([H("m4", "s4", "row:f", ["queued", "delivered", "working"]), H("m5", "s5", "row:g", ["sent"])]);
     assignmentsFrom([H("m4", "s4", "row:f", ["queued", "delivered", "working", "done"])]);
     const skipped = said.join("|") === t("askTyped", "Four") && !ASSIGN_MINE.has("m4") && !ASSIGN_MINE.has("m5");
-    toast = t0; ASSIGNED = new Map(); ASSIGN_MINE.clear();
-    return [word, changed, told, rows, once, kept, old, skipped].join(); })()`, "assignments");
-  const wantAsked = await ev(`["queued/" + t("asgQueued"), true, true, "delivered,-,-,sent", true, true, true, true].join()`, "assignments want");
+    // ASG-12: one queued for two days is still watched, its outcome still told; its freshness is not its watch
+    said.length = 0; assignMine({assignment: A("m6", "s6", ["row:h"], "queued")}, "Six"); ASSIGN_MINE.get("m6").t -= 2 * 86400e3; ASSIGN_FRESH.delete("m6");
+    assignmentsFrom([A("m6", "s6", ["row:h"], "queued")]); assignmentsFrom([]);
+    assignmentsFrom([H("m6", "s6", "row:h", ["queued", "delivered"])]);
+    const late = said.join("|") === t("askTyped", "Six");
+    // ASG-12: a row moved onto a queue that held the same task already is that one's (it was handed to it last)
+    ASSIGNED = new Map();
+    assignmentsFrom([{...A("q0", "s7", ["row:i"], "queued"), at: 100, handed: 300}, {...A("q1", "s8", ["row:i"], "cancelled"), at: 200}]);
+    const joined = (rowHanded("row:i") || {}).id === "q0";
+    toast = t0; ASSIGNED = new Map(); ASSIGN_MINE.clear(); ASSIGN_FRESH.clear();
+    return [word, changed, told, rows, once, kept, old, skipped, late, joined].join(); })()`, "assignments");
+  const wantAsked = await ev(`["queued/" + t("asgQueued"), true, true, "delivered,-,-,sent", true, true, true, true, true, true].join()`, "assignments want");
   if (asked !== wantAsked) errors.push("a row's hand-over is the server's assignment (ASG-6, S-10a, S-10b): " + asked + ", expected " + wantAsked);
   // ASG-1, ASG-6 end to end on the page: the real mailAsk sends the row's key, the server's answer marks the row, the
   // next state with it cancelled gives Hand over back; Your turn's row the same way
