@@ -763,6 +763,9 @@ class Server(unittest.TestCase):
         self.daemon_answers(ValueError("Expecting value"))
         self.srv.bad = None
         self.daemon_answers(["not", "an", "object"], up=True)
+        for answer in ({"jsonrpc": "2.0"}, {"jsonrpc": "2.0", "result": 5}):  # ASG-14: no result object
+            self.srv.bad = None
+            self.daemon_answers(answer, up=True)
 
     def daemon_answers(self, answer, up=False):
         sock = self.srv.socket_path()
@@ -776,12 +779,12 @@ class Server(unittest.TestCase):
                 tries.append(1)
 
             def send(self, m):
-                pass
+                self.id = m.get("id")
 
             def recv(self):
                 if isinstance(answer, Exception):
                     raise answer
-                return answer
+                return {**answer, "id": self.id} if isinstance(answer, dict) else answer
 
             def close(self):
                 closed.append(1)

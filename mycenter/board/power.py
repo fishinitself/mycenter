@@ -54,6 +54,7 @@ def power_tick(live):
         if not po or not po.get("closing"):
             return
         queued, done, cut = actions.pending(), [], {}
+        typing = actions.load_state().get("typing") or {}  # ASG-14: a task being typed is work still to do
         wait_procs = po.get("procs", "wait") == "wait"
         for sid in po["closing"]:
             s = live.get(sid)
@@ -61,7 +62,7 @@ def power_tick(live):
                 done.append(sid)
             elif s.get("status") == "shell" and wait_procs:
                 continue  # S-19a (#599): its background shells still run: it closes when they end
-            elif s.get("status") in ("idle", "shell") and not queued.get(sid):
+            elif s.get("status") in ("idle", "shell") and not queued.get(sid) and sid not in typing:
                 what = core.waits_on(s)  # a wake-up not come, or shells stopped on the user's word
                 if _close(s).startswith("ok"):
                     done.append(sid)

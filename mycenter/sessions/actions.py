@@ -254,15 +254,20 @@ def run_pending(live):
                 # elsewhere) is not typed here, and none can be taken while it is typed
                 if task and not update_state(lambda st: assignments.reserve(st, sid, c)):
                     continue
-                ok = type_line(s["tty"], c) == "ok"
-                if task:
-                    update_state(lambda st: assignments.done_typing(st, sid, ok))
+                ok = False
+                assignments.OWNED.add("typing:" + sid)
+                try:
+                    ok = type_line(s["tty"], c) == "ok"
+                finally:  # ASG-14: however typing ended (an error too), the reservation is settled or given back
+                    if task:
+                        update_state(lambda st: assignments.done_typing(st, sid, ok))
+                    assignments.OWNED.discard("typing:" + sid)
                 if not ok:
                     break
                 if c.startswith("/rename "):
                     t, n = _sent.get((sid, c), (0, 0))
                     _sent[(sid, c)] = (time.time(), n + 1)
-                else:
+                elif not task:  # ASG-14: a task is settled by done_typing: the same text queued again is not this one
                     done.append(c)
                 time.sleep(1.2)
         finally:

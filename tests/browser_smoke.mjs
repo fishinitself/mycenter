@@ -1721,9 +1721,13 @@ try {
     ASSIGNED = new Map();
     assignmentsFrom([{...A("q0", "s7", ["row:i"], "queued"), at: 100, handed: 300}, {...A("q1", "s8", ["row:i"], "cancelled"), at: 200}]);
     const joined = (rowHanded("row:i") || {}).id === "q0";
+    // ASG-14: each row by its own hand-over: row:k joining q2 does not take row:j back from q3, where it went since
+    ASSIGNED = new Map();
+    assignmentsFrom([{...A("q2", "s9", ["row:j", "row:k"], "queued"), at: 100, handed: {"row:j": 100, "row:k": 300}}, {...A("q3", "s10", ["row:j"], "queued"), at: 200}]);
+    const perRow = rowHanded("row:j").id === "q3" && rowHanded("row:k").id === "q2";
     toast = t0; ASSIGNED = new Map(); ASSIGN_MINE.clear(); ASSIGN_FRESH.clear();
-    return [word, changed, told, rows, once, kept, old, skipped, late, joined].join(); })()`, "assignments");
-  const wantAsked = await ev(`["queued/" + t("asgQueued"), true, true, "delivered,-,-,sent", true, true, true, true, true, true].join()`, "assignments want");
+    return [word, changed, told, rows, once, kept, old, skipped, late, joined, perRow].join(); })()`, "assignments");
+  const wantAsked = await ev(`["queued/" + t("asgQueued"), true, true, "delivered,-,-,sent", true, true, true, true, true, true, true].join()`, "assignments want");
   if (asked !== wantAsked) errors.push("a row's hand-over is the server's assignment (ASG-6, S-10a, S-10b): " + asked + ", expected " + wantAsked);
   // ASG-1, ASG-6 end to end on the page: the real mailAsk sends the row's key, the server's answer marks the row, the
   // next state with it cancelled gives Hand over back; Your turn's row the same way
