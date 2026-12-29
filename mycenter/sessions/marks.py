@@ -218,6 +218,24 @@ REPAIR = (REPAIR_PREFIX + " your answer ended without its mark. Reply with only 
           "👉, 💡, ✅, ⏳ or 👥 and says it, as the instruction asks; repeat nothing, use no tool.")
 
 
+def words():
+    """TURN-12b (#665): the instruction's words and version as this board has them, for the hooks of any plugin version:
+    a session's process keeps the hooks of the plugin it started with, and the running board is the newest."""
+    return {"token": TOKEN, "instruction": INSTRUCTION, "refresh": REFRESH, "repair": REPAIR}
+
+
+def read(agent, records=None, message=None):
+    """TURN-12b (#665): the turn's mark, read by the board for a Stop hook of any version: Claude's transcript tail as
+    records, Codex's last answer as text."""
+    if agent == "claude":
+        return result(claude_turn(records or []))
+    st = state()
+    st["on"] = True
+    if message:
+        answer(st, message, None)
+    return result(st)
+
+
 def human(rec):
     """A Claude record the user typed (as core's _is_human: not meta, not a tool result, not a command echo)."""
     if rec.get("isMeta") or rec.get("isSidechain") or rec.get("isCompactSummary") or rec.get("type") != "user":

@@ -118,9 +118,9 @@ A script may use a function of a later one only inside functions, never at load 
 | `.claude-plugin/plugin.json` | The name and version; every change bumps it, and a newer plugin replaces an older running server. |
 | `.codex-plugin/plugin.json`, `.codex-plugin/mcp.json` | The same plugin for Codex (CX-11): one version; the tool server by a path from the plugin's folder, since Codex does not fill `${CLAUDE_PLUGIN_ROOT}` into its arguments. Skills and `hooks/hooks.json` are shared. |
 | `hooks/start.py` (SessionStart) | Starts the board if it is not running; replaces one from an older plugin version, with the same data directory. |
-| `hooks/marks.py` (SessionStart) | Gives the session the marks instruction with its version (TURN-12). |
-| `hooks/prompt.py` (UserPromptSubmit) | A session told an older marks instruction gets the current one with its next prompt (TURN-12a). |
-| `hooks/stop.py` (Stop) | Hands text queued for a Claude app session to it; asks once for a missing mark (TURN-15). |
+| `hooks/marks.py` (SessionStart) | Gives the session the marks instruction with its version (TURN-12), as the running board has it (TURN-12b). |
+| `hooks/prompt.py` (UserPromptSubmit) | A session told an older marks instruction than the board's gets the current one with its next prompt (TURN-12a). |
+| `hooks/stop.py` (Stop) | Hands text queued for a Claude app session to it; asks once for a missing mark (TURN-15), the mark read by the board (TURN-12b). |
 | `hooks/guard.py` (PreToolUse) | Keeps every tool off `config.json`, its `.bak` and its history. |
 | `hooks/allow.py` (PreToolUse) | Lets the board's own reading tools run without a permission prompt; writes and Teams sends still ask (MCP-1). |
 | `commands/open.md` | `/mycenter:open`, the board's address. |

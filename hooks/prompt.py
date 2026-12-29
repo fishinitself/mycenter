@@ -11,15 +11,15 @@ sys.path.insert(0, os.path.dirname(HOOKS))
 
 def main():
     import stop, marks as hook
-    from mycenter.sessions import marks
     who, host = stop.agent()
     if stop.headless(who, host):
         return
     sid = json.loads(sys.stdin.buffer.read().decode("utf-8")).get("session_id")
-    if not sid or hook.told(sid) == marks.TOKEN:
+    w = stop.words()  # TURN-12b (#665): the running board's version, so an old process learns of a newer instruction
+    if not sid or hook.told(sid) == w["token"]:
         return
-    hook.note(sid, marks.TOKEN)
-    print(json.dumps({"hookSpecificOutput": {"hookEventName": "UserPromptSubmit", "additionalContext": marks.REFRESH}}))  # ASCII
+    hook.note(sid, w["token"])
+    print(json.dumps({"hookSpecificOutput": {"hookEventName": "UserPromptSubmit", "additionalContext": w["refresh"]}}))  # ASCII
 
 
 if __name__ == "__main__":

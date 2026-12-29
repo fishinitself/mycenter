@@ -48,14 +48,33 @@ def headless(who, host):
     return False
 
 
-def queued(inp):
-    """The board's queue for a Claude app session: its texts, handed over and dropped there."""
+def board(path, body):
+    """A call to the running board (POST with its token); raises when it does not answer."""
     with open(os.path.join(DATA, "token")) as f:
         token = f.read().strip()
-    req = urllib.request.Request(f"http://127.0.0.1:{PORT}/api/hook/stop", data=json.dumps({"sid": inp["session_id"]}).encode(),
+    req = urllib.request.Request(f"http://127.0.0.1:{PORT}{path}", data=json.dumps(body).encode(),
                                  headers={"Content-Type": "application/json", "X-Token": token})
     with urllib.request.urlopen(req, timeout=2) as r:
-        return json.load(r).get("texts") or []
+        return json.load(r)
+
+
+def queued(inp):
+    """The board's queue for a Claude app session: its texts, handed over and dropped there."""
+    return board("/api/hook/stop", {"sid": inp["session_id"]}).get("texts") or []
+
+
+def words():
+    """TURN-12b (#665): the marks instruction's words and version from the running board, the newest code there is
+    (this process keeps the hooks of the plugin it started with); this copy's own when the board does not answer."""
+    try:
+        w = board("/api/hook/marks", {})
+        if all(isinstance(w.get(k), str) and w[k] for k in ("token", "instruction", "refresh", "repair")):
+            return w
+    except Exception:
+        pass
+    sys.path.insert(0, ROOT)
+    from mycenter.sessions import marks
+    return marks.words()
 
 
 def count(who, host, what):
@@ -85,28 +104,32 @@ def instructed(sid):
 
 
 def turn_mark(who, inp):
-    """The turn's answer and its mark: (result, marks). Claude: the transcript's end, read as the board reads it;
-    Codex: the answer the hook is given."""
+    """The turn's answer and its mark. Claude: the transcript's end, read as the board reads it; Codex: the answer the
+    hook is given. TURN-12b (#665): the running board reads it, with the instruction it gave; this copy when it does not
+    answer."""
+    recs = tail(inp["transcript_path"]) if who == "claude" and inp.get("transcript_path") else None
+    try:
+        return board("/api/hook/mark", {"agent": who, "records": recs, "message": inp.get("last_assistant_message")}).get("result")
+    except Exception:
+        pass
     sys.path.insert(0, ROOT)
     from mycenter.sessions import marks
-    if who == "claude" and inp.get("transcript_path"):
-        path = inp["transcript_path"]
-        size = os.path.getsize(path)
-        with open(path, "rb") as f:
-            f.seek(max(0, size - TAIL))
-            data = f.read()
-        recs = []
-        for line in data.splitlines()[1 if size > TAIL else 0:]:  # a cut first line is no record
-            try:
-                recs.append(json.loads(line))
-            except ValueError:
-                pass
-        return marks.result(marks.claude_turn(recs)), marks
-    st = marks.state()
-    st["on"] = True
-    if inp.get("last_assistant_message"):
-        marks.answer(st, inp["last_assistant_message"], None)
-    return marks.result(st), marks
+    return marks.read(who if recs is not None else "codex", recs, inp.get("last_assistant_message"))
+
+
+def tail(path):
+    """A Claude transcript's end as records (a cut first line is no record)."""
+    size = os.path.getsize(path)
+    with open(path, "rb") as f:
+        f.seek(max(0, size - TAIL))
+        data = f.read()
+    recs = []
+    for line in data.splitlines()[1 if size > TAIL else 0:]:
+        try:
+            recs.append(json.loads(line))
+        except ValueError:
+            pass
+    return recs
 
 
 def main():
@@ -127,7 +150,7 @@ def main():
     if not instructed(inp["session_id"]):  # never asked for a mark it was not told about
         count(who, host, "uninstructed")
         return
-    r, marks = turn_mark(who, inp)
+    r = turn_mark(who, inp)
     if inp.get("stop_hook_active"):  # the answer to a block: a repair, or the queued message's turn
         if who == "codex" or (r and r["repaired"]):
             count(who, host, "repaired" if r and r["mark"] else "repair_failed")
@@ -140,7 +163,7 @@ def main():
         count(who, host, "marked")
     else:
         count(who, host, "asked")
-        print(json.dumps({"decision": "block", "reason": marks.REPAIR}))  # ASCII: a Windows pipe may not take UTF-8
+        print(json.dumps({"decision": "block", "reason": words()["repair"]}))  # ASCII: a Windows pipe may not take UTF-8
 
 
 if __name__ == "__main__":

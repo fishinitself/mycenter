@@ -265,6 +265,12 @@ TURN-12a. **A changed instruction reaches the open sessions** (#607). The token 
         came) gets the current one once, as context with the user's next prompt (`hooks/prompt.py`, UserPromptSubmit),
         saying it replaces the earlier one; then nothing more until the instruction changes again. Any version counts
         as told (TURN-12).
+TURN-12b. **The board's words, for hooks of any version** (#665). A session's process keeps the hooks of the plugin it
+        started with, even through a compaction or a resume in it; the running board is the newest code. So the hooks
+        ask the board: the SessionStart and UserPromptSubmit hooks take the instruction, its version and the refresh
+        from it, and the Stop hook has the board read the turn's mark (with the instruction it gave) and takes its
+        request for a repair. Only when the board does not answer do they use their own copy. A session started before
+        this keeps the instruction it was told until it is opened again (Close all, Switch on).
 TURN-13. **The parser.** One function, for the hooks and every reader, on the answer as written: its text blocks
         joined, before any clipping, entity decoding or Markdown rendering. The mark is the first character of the
         last non-empty paragraph (CRLF, trailing spaces and blank lines aside; leading bidi controls U+200E, U+200F,

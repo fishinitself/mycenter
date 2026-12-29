@@ -57,15 +57,15 @@ def note(sid, token):
 
 
 def main():
-    from mycenter.sessions import marks
     who, host = stop.agent()
     if stop.headless(who, host):
         return
     sid = json.loads(sys.stdin.buffer.read().decode("utf-8")).get("session_id")
     if not sid:
         return
-    note(sid, marks.TOKEN)
-    print(json.dumps({"hookSpecificOutput": {"hookEventName": "SessionStart", "additionalContext": marks.INSTRUCTION}}))  # ASCII: a Windows pipe may not take UTF-8
+    w = stop.words()  # TURN-12b (#665): the running board's, the newest; this copy's when it does not answer
+    note(sid, w["token"])
+    print(json.dumps({"hookSpecificOutput": {"hookEventName": "SessionStart", "additionalContext": w["instruction"]}}))  # ASCII: a Windows pipe may not take UTF-8
 
 
 if __name__ == "__main__":

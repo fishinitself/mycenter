@@ -67,7 +67,10 @@ the board's config, which may hold passwords, out of the session.
   in either runs the newest version installed in either copy and replaces an older board, whichever copy it came
   from. **Update** updates both copies.
 - **The marks instruction.** At each start the plugin gives the session the instruction for the marks (below, in
-  [Panes](#panes)); when an update changes it, an open session gets the new one with your next prompt.
+  [Panes](#panes)); when an update changes it, an open session gets the new one with your next prompt. A session keeps the
+  plugin's hooks it started with, so the hooks take the instruction from the running board (always the newest) and
+  have it read each answer's mark; only when the board does not answer do they use their own copy. A session started
+  before 0.9.3 keeps its old instruction until you open it again (⏻ Close all, then Switch on).
 - **Switch off the start** with ⚙ Settings → General → "start the board with an agent's session"
   (`"autostart": false` in the config), for example when a LaunchAgent runs the board.
 - **At login, with no agent (macOS).** ⚙ Settings → General → "Start the board at login" writes a LaunchAgent
