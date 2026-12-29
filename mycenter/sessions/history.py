@@ -95,7 +95,7 @@ class LogStore:
 
     def sync(self, claude, codex):
         known = {r["path"]: r for r in self.db.execute("SELECT * FROM logs")}
-        for agent, p in files(claude, codex):
+        for agent, p in self.files(claude, codex):
             path = str(p)
             old = known.pop(path, None)
             try:
@@ -108,6 +108,14 @@ class LogStore:
                 self.missing([path])
         self.missing(known)
 
+    @staticmethod
+    def files(claude, codex):
+        return files(claude, codex)
+
+    @staticmethod
+    def sid_of(path, agent, f):
+        return Path(path).stem if agent == "claude" else thread_id(f)
+
     def update(self, path, agent, f, old, st):
         pos = 0
         # The tail at the saved boundary distinguishes an append from a log rewritten in place.
@@ -117,7 +125,7 @@ class LogStore:
         if not pos and old:
             self.remove(path)
         f.seek(pos)
-        sid = old["sid"] if pos else Path(path).stem if agent == "claude" else thread_id(f)
+        sid = old["sid"] if pos else self.sid_of(path, agent, f)
         if not isinstance(sid, str) or not sid:
             return
         pos = f.tell()

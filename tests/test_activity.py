@@ -108,11 +108,33 @@ class Activity(unittest.TestCase):
         self.write(self.b, (5, cx("function_call_output", call_id="first", output="private result")),
                    (6, cx("function_call_output", call_id="second")),
                    (8, cx("task_complete", last_agent_message="⏳ Waiting for checks")), (12, cx("task_started")),
-                   (13, cx("task_complete", last_agent_message="💡 Another check?")))
+                   (13, cx("task_complete", last_agent_message="👥 Waiting for Ann's review")), (15, cx("task_started")),
+                   (16, cx("task_complete", last_agent_message="💡 Another check?")))
         self.sync()
         self.assertEqual(self.spans(), [("work", 2, 3), ("tool", 3, 4), ("tool", 4, 5), ("tool", 5, 6),
-                                        ("work", 6, 8), ("external", 8, 12), ("work", 12, 13)])
+                                        ("work", 6, 8), ("external", 8, 12), ("work", 12, 13), ("others", 13, 15), ("work", 15, 16)])  # #667: 👥 its own
         self.assertNotIn(b"private result", self.path.read_bytes())
+
+    def test_a_subagent_is_an_agent_of_its_session(self):
+        """ACT-2a (#667): a subagent's log (all sidechain) is the work of an agent of its session; the parent's wait on
+        the call that runs it is no work of its own; an old journal reads its logs once more."""
+        call = {"type": "assistant", "message": {"content": [{"type": "tool_use", "id": "t1", "name": "Agent", "input": {}}]}}
+        back = {"type": "user", "message": {"content": [{"type": "tool_result", "tool_use_id": "t1", "content": "ok"}]}}
+        self.write(self.a, (1, user()), (2, call), (8, back), (9, assistant()))
+        sub = self.root / "projects" / "repo" / "a" / "subagents" / "agent-x.jsonl"
+        sub.parent.mkdir(parents=True)
+        side = lambda r: dict(r, isSidechain=True)
+        self.write(sub, (2, side(user("the task"))), (3, side({"type": "assistant", "message": {"content": [{"type": "tool_use", "id": "s1", "name": "Bash", "input": {}}]}})),
+                   (5, side({"type": "user", "message": {"content": [{"type": "tool_result", "tool_use_id": "s1", "content": "ok"}]}})), (7, side(assistant())))
+        self.sync()
+        self.assertEqual(self.spans(sid="a"), [("work", 1, 2), ("delegate", 2, 8), ("work", 8, 9)])
+        self.assertEqual(self.spans(sid="a:agent-x"), [("work", 2, 3), ("tool", 3, 5), ("work", 5, 7)])
+        self.assertEqual(activity.parent("a:agent-x"), "a")
+        self.store.db.execute("PRAGMA user_version=1")  # a journal from before subagents
+        self.store.db.commit()
+        again = activity.Store(self.path)
+        self.addCleanup(again.close)
+        self.assertEqual({r[0] for r in again.db.execute("SELECT size FROM logs")}, {-1})
 
     def test_the_end_keeps_what_it_is_open_as(self):  # SUM-1: a wait for me still open is "gap" with open "human"
         self.write(self.a, (1, user()), (2, assistant("Proceed?")))
