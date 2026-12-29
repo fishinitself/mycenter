@@ -1148,7 +1148,7 @@ class Assignments(unittest.TestCase):
         with mock.patch.dict(asks.base.INDEX.entries, {"g": e}), mock.patch.object(asks.base, "agent_of", return_value=agent), \
                 mock.patch.object(asks.base, "find_live", return_value=None), mock.patch.object(asks.fit, "known", return_value=([e], {})):
             self.assertEqual(asks.stranded({"sid": "g", "text": "Ship it", "act": "send"})["result"], "resumed")
-        self.assertEqual(self.mine(), [("g", "tab", ["row:g"], "failed"), ("g", "resume", [], "sent")])
+        self.assertEqual(self.mine(), [("g", "tab", ["row:g"], "failed"), ("g", "resume", ["row:g"], "sent")])  # ASG-10: its rows go with it
 
     def test_clearing_only_commands_settles_nothing(self):
         from mycenter.board import sessionops
@@ -1293,6 +1293,137 @@ class Assignments(unittest.TestCase):
         self.assertEqual([(a["sid"], a["state"], a["title"]) for a in st["assignments"]],
                          [("f", "failed", "PR 5"), ("q", "cancelled", ""), ("o", "queued", "PR 5"), ("o", "queued", "")])
         self.assertEqual((actions.stranded(), st["pending"].get("q"), st["pending"]["o"]), ({}, None, ["Lost", "Wait"]))
+
+    def failed_and_stuck(self, title="PR 5", about="mail"):
+        """One failed (its session went away) and one stuck (30+ min in a busy session's queue); their ids."""
+        from mycenter.board import asks
+        self.fresh()
+        with mock.patch.object(asks.actions, "focus"), mock.patch.object(asks.base, "find_live", return_value=None):
+            asks.ask_route([{"sid": "f", "live": True, "tty": "/dev/ttys7"}], "Lost", "f", row="rf", title=title, about=about)
+            asks.ask_route([{"sid": "q", "live": True, "tty": "/dev/ttys6"}], "Wait", "q", row="rq", title="Q", about=about)
+        actions._gone["f"] = time.time() - 60
+        actions.strand_gone({})
+        actions.update_state(lambda st: st["assignments"][1].update(at=time.time() - 3600))
+        return [a["id"] for a in actions.load_state()["assignments"]]
+
+    def to_o(self, **kw):
+        from mycenter.board import asks
+        live = {"agent": "claude", "host": "term", "tty": "/dev/ttys5", "status": "idle", "entry": {"id": "o", "cwd": TMP}, "bg": []}
+        return mock.patch.multiple(asks.base, find_live=lambda sid: live if sid == "o" else None, **kw), \
+            mock.patch.dict(asks.base.INDEX.entries, {"o": core.Entry(id="o", cwd=TMP)}), mock.patch.object(asks.actions, "focus")
+
+    def test_a_retry_asks_the_sources_rule_again(self):
+        """ASG-10: an assignment keeps its source; sent elsewhere, the source's rule is asked again: refused, the task is
+        still on its card, as it was."""
+        from mycenter.board import asks
+        f, q = self.failed_and_stuck()
+        self.assertEqual(actions.load_state()["assignments"][0]["src"], "mail")
+        seen = []
+        no = lambda agent, about: seen.append(about) or ("tg_agent", {"src": "Mail", "agents": "Codex"})
+        a, b, c = self.to_o()
+        with a, b, c, mock.patch.object(asks.textgate, "why_not", side_effect=no):
+            with self.assertRaises(asks.i18n.UserError):
+                asks.assignment_act({"id": f, "act": "move", "to": "o"})
+            with self.assertRaises(asks.i18n.UserError):
+                asks.assignment_act({"id": q, "act": "move", "to": "o"})
+        self.assertEqual(seen, ["mail", "mail"])
+        st = actions.load_state()
+        self.assertEqual(([x["text"] for x in actions.stranded("f")], st["pending"]["q"]), (["Lost"], ["Wait"]), "given back")
+        self.assertEqual([self.asg.needs(st, x) for x in st["assignments"]], ["failed", "stuck"])
+
+    def test_claimed_once(self):
+        """ASG-10: a task moved elsewhere is taken off its queue first: a second click finds nothing, and the queue's
+        typing, which read the queue before, does not type it into the first session."""
+        from mycenter.board import asks
+        f, q = self.failed_and_stuck()
+        actions.queue_commands("q", ["Other"])  # typed first; the stuck one is moved meanwhile
+        typed = []
+
+        def type_line(tty, c):
+            typed.append(c)
+            if c == "Other":
+                a, b, cc = self.to_o()
+                with a, b, cc:
+                    asks.assignment_act({"id": q, "act": "move", "to": "o"})
+            return "ok"
+        with mock.patch.object(actions, "type_line", side_effect=type_line), mock.patch.object(actions.time, "sleep"):
+            actions.queue_commands("q", [])  # the queue: Wait, Other; Wait first
+            actions.update_state(lambda st: st["pending"]["q"].reverse())
+            actions.run_pending({"q": {"tty": "/dev/ttys6", "status": "idle"}})
+        self.assertNotIn("Wait", typed[:typed.index("Other") + 2] if "Other" in typed else typed)
+        self.assertEqual(typed.count("Wait"), 0, "moved: never typed into the first session")
+        with self.assertRaises(asks.i18n.UserError):
+            asks.assignment_act({"id": q, "act": "move", "to": "o"})
+        st = actions.load_state()
+        self.assertEqual(st["pending"].get("o"), ["Wait"])
+
+    def test_a_paste_keeps_the_task(self):
+        """ASG-10: to a session the board can only copy a text for, a failed one goes (copied) and stays on its card
+        (nothing says the paste happened), a stuck one is refused and stays queued."""
+        from mycenter.board import asks
+        f, q = self.failed_and_stuck()
+        app = {"agent": "claude", "host": "app", "tty": None, "status": "idle", "entry": {"id": "o", "cwd": TMP}, "bg": [], "app_id": "x"}
+        with mock.patch.object(asks.base, "find_live", side_effect=lambda sid: app if sid == "o" else None), \
+                mock.patch.dict(asks.base.INDEX.entries, {"o": core.Entry(id="o", cwd=TMP)}):
+            self.assertEqual(asks.assignment_act({"id": f, "act": "move", "to": "o"})["result"], "in_app")
+            with self.assertRaises(asks.i18n.UserError) as e:
+                asks.assignment_act({"id": q, "act": "move", "to": "o"})
+        self.assertEqual(e.exception.code, "asg_paste")
+        st = actions.load_state()
+        self.assertEqual(([x["text"] for x in actions.stranded("f")], st["pending"]["q"]), (["Lost"], ["Wait"]))
+        self.assertEqual([(x["sid"], x["state"], x["rows"]) for x in st["assignments"]][2], ("o", "copied", ["rf"]))
+
+    def test_an_old_failure_is_not_the_new_one(self):
+        """ASG-10: the same text failing again: the card's entry is the new failure's; the old one needs nothing and its
+        buttons refuse."""
+        from mycenter.board import asks
+        f, _ = self.failed_and_stuck()
+        asks.assignment_act({"id": f, "act": "drop"})
+        with mock.patch.object(asks.actions, "focus"), mock.patch.object(asks.base, "find_live", return_value=None):
+            asks.ask_route([{"sid": "f", "live": True, "tty": "/dev/ttys7"}], "Lost", "f", row="rf2")
+        actions._gone["f"] = time.time() - 60
+        actions.strand_gone({})
+        st = actions.load_state()
+        new = st["assignments"][-1]["id"]
+        self.assertEqual([(x["id"], self.asg.needs(st, x)) for x in st["assignments"] if x["sid"] == "f"], [(f, None), (new, "failed")])
+        with self.assertRaises(asks.i18n.UserError):
+            asks.assignment_act({"id": f, "act": "drop"})
+        self.assertEqual([x["text"] for x in actions.stranded("f")], ["Lost"], "the new one's task is untouched")
+
+    def test_a_route_that_fails_gives_it_back(self):
+        """ASG-10: the task went nowhere (an error on the way): it is back where it was, in its place."""
+        from mycenter.board import asks
+        f, q = self.failed_and_stuck()
+        actions.queue_commands("q", ["After"])
+        a, b, c = self.to_o()
+        with a, b, c, mock.patch.object(asks, "ask_route", side_effect=RuntimeError("down")):
+            for x in (f, q):
+                with self.assertRaises(RuntimeError):
+                    asks.assignment_act({"id": x, "act": "move", "to": "o"})
+        st = actions.load_state()
+        self.assertEqual((st["pending"]["q"], [x["text"] for x in actions.stranded("f")]), (["Wait", "After"], ["Lost"]))
+        self.assertEqual([self.asg.needs(st, x) for x in st["assignments"]], ["failed", "stuck"])
+
+    def test_to_a_codex_session(self):
+        """ASG-10: "Another session…" can pick a live Codex thread, which Claude's index does not have."""
+        from mycenter.board import asks
+        from mycenter import agents
+        f, _ = self.failed_and_stuck(about=None)
+        cx = {"agent": "codex", "host": "term", "tty": None, "status": "idle", "entry": {"id": "cx1", "cwd": TMP}, "bg": []}
+        with mock.patch.object(asks.base, "find_live", side_effect=lambda sid: cx if sid == "cx1" else None), \
+                mock.patch.object(agents.codex, "send") as send, mock.patch.object(asks.base, "agent_of", return_value=agents.codex):
+            r = asks.assignment_act({"id": f, "act": "move", "to": "cx1"})
+        self.assertEqual((r["result"], r["assignment"]["path"], r["assignment"]["rows"]), ("queued", "codex", ["rf"]))
+        send.assert_called_once_with("cx1", ["Lost"])
+        self.assertEqual(actions.stranded("f"), [])
+
+    def test_a_command_is_no_assignment(self):
+        """ASG-10: a slash command typed to a session (a reply "/compact") is a command, not a task: no assignment."""
+        from mycenter.board import asks
+        self.fresh()
+        with mock.patch.object(asks.actions, "focus"), mock.patch.object(asks.base, "find_live", return_value=None):
+            r = asks.ask_route([{"sid": "c", "live": True, "tty": "/dev/ttys4"}], "/compact", "c")
+        self.assertEqual((r["result"], "assignment" in r, self.mine()), ("queued", False, []))
 
     def test_the_page_gets_them(self):
         from unittest import mock
