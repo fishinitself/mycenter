@@ -546,7 +546,7 @@ function notifyTurn(ss) {
   // renotify says); the one shown before for that session (or burst) is closed, so they never pile up
   const old = TURN_NOTES.get(key); if (old) old.close();
   const n = new Notification(one ? t("noteOne", waitName(one)) : t("noteMany", r.news.length),
-    {body: one ? cutTo(askFirst(waitAsk(one)) || meWhy(one.label) || "", 180) : r.news.map(waitName).join(", "), tag: "turn:" + key + ":" + (one ? r.seen.get(key) : Date.now()), silent: false});
+    {body: one ? cutTo(askFirst(waitAsk(one)) || meWhy(one.label) || "", 180) : r.news.map(waitName).join(", "), tag: "turn:" + key + ":" + (one ? r.seen.get(key) : Date.now()), icon: "/images/icon-192.png", silent: false});  // NOTE-3
   TURN_NOTES.set(key, n);
   n.onclick = () => { window.focus(); n.close(); if (one) goTo(one); };
 }
