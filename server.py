@@ -6,7 +6,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 # importing a source registers its feed (feed.register), and the order they register in is their order on the page
 from mycenter.sources import builds, linear, lists, slack, teams  # noqa: F401
 from mycenter import agents
-from mycenter.sessions import actions, handoff, ops
+from mycenter.sessions import actions, handoff, marks, ops
 from mycenter.board import asks, base, boot, history, login, update, checks, configure, mcptools, power, repos, sessionops, summary, views, watch
 from mycenter.sources import choices, feed, prs, querywriter, tasks
 from mycenter.settings import confgate, config, i18n
@@ -182,6 +182,10 @@ class H(BaseHTTPRequestHandler):
                 return self._send(200, confgate.scrub(r)) if r is not None else self._send(404, {"error": "not found"})
             if p.startswith("/api/mcp/"):  # a tool call from a session, through the plugin's tool server (MCP-1)
                 return self._send(200, mcptools.call(p[len("/api/mcp/"):], b))
+            if p == "/api/hook/marks":  # TURN-12b (#665): the marks instruction for the hooks of any plugin version
+                return self._send(200, marks.words())
+            if p == "/api/hook/mark":  # TURN-12b: the turn's mark, read as the current instruction reads it
+                return self._send(200, {"result": marks.read(b.get("agent"), b.get("records"), b.get("message"))})
             if p == "/api/hook/stop":  # the plugin's Stop hook in a Claude app session (hooks/stop.py)
                 return self._send(200, {"texts": asks.take_for_app(b.get("sid") or "")})
             if p == "/api/history":

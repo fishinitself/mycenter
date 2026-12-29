@@ -141,6 +141,14 @@ class Server(unittest.TestCase):
     def test_hook_stop_unknown_session(self):
         self.assertEqual(self.post("/api/hook/stop", {"sid": "no-such-session"}), {"texts": []})
 
+    def test_hook_marks_from_the_board(self):  # TURN-12b (#665): the hooks of any version take the board's words
+        from mycenter.sessions import marks
+        self.assertEqual(self.post("/api/hook/marks", {})["token"], marks.TOKEN)
+        recs = [{"type": "user", "message": {"role": "user", "content": "Go"}},
+                {"type": "assistant", "message": {"id": "m", "role": "assistant", "content": [{"type": "text", "text": "Sent.\n\n👥 Waiting for Ann."}]}}]
+        self.assertEqual(self.post("/api/hook/mark", {"agent": "claude", "records": recs})["result"]["mark"], "👥")
+        self.assertEqual(self.post("/api/hook/mark", {"agent": "codex", "message": "⏳ CI runs."})["result"]["mark"], "⏳")
+
     def test_server_still_running(self):
         self.assertIsNone(self.proc.poll())
 

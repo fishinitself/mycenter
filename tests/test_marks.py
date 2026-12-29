@@ -173,7 +173,7 @@ class Hooks(unittest.TestCase):
         self.data = tempfile.mkdtemp(dir=TMP)
 
     def hook(self, name, inp, **env):
-        env = clean_env(MYCENTER_HOME=self.data, MYCENTER_PORT="1", **env)
+        env = clean_env(**{"MYCENTER_HOME": self.data, "MYCENTER_PORT": "1", **env})
         env = {k: v for k, v in env.items() if not k.startswith("CODEX_")}
         r = subprocess.run([sys.executable, os.path.join(self.ROOT, "hooks", name)], input=json.dumps(inp), capture_output=True,
                            text=True, timeout=30, env=env)
@@ -258,6 +258,46 @@ class Hooks(unittest.TestCase):
         st = marks.state()
         marks.instructed(st, "MY CENTER (mycenter-marks/1): ...")
         self.assertTrue(st["on"], "an older version counts as told")
+
+    def test_the_hooks_take_the_boards_words(self):
+        """TURN-12b (#665): a process keeps the hooks it started with; they take the instruction, its version, the
+        repair and the reading of a mark from the running board, the newest code, and their own only without it."""
+        import http.server, threading
+        seen = []
+
+        class Board(http.server.BaseHTTPRequestHandler):
+            def do_POST(self):
+                body = json.loads(self.rfile.read(int(self.headers["Content-Length"])) or b"{}")
+                seen.append((self.path, self.headers.get("X-Token")))
+                out = {"/api/hook/marks": {"token": "mycenter-marks/9", "instruction": "NEW (mycenter-marks/9) 🦉",
+                                           "refresh": "NEW REFRESH 🦉", "repair": "NEW REPAIR 🦉"},
+                       "/api/hook/mark": {"result": {"on": True, "mark": "🦉" if "🦉" in json.dumps(body, ensure_ascii=False) else None,
+                                                     "words": "x", "since": None, "repaired": False, "exact": False}}}[self.path]
+                data = json.dumps(out).encode()
+                self.send_response(200)
+                self.send_header("Content-Length", str(len(data)))
+                self.end_headers()
+                self.wfile.write(data)
+
+            def log_message(self, *a):
+                pass
+
+        srv = http.server.HTTPServer(("127.0.0.1", 0), Board)
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        self.addCleanup(srv.shutdown)
+        with open(os.path.join(self.data, "token"), "w") as f:
+            f.write("tok")
+        port = str(srv.server_address[1])
+        run = lambda name, inp: self.hook(name, inp, CLAUDE_CODE_ENTRYPOINT="cli", MYCENTER_PORT=port)
+        self.assertEqual(run("marks.py", {"session_id": "s"})["hookSpecificOutput"]["additionalContext"], "NEW (mycenter-marks/9) 🦉")
+        self.assertIsNone(run("prompt.py", {"session_id": "s"}), "told the board's version at its start")
+        with open(os.path.join(self.data, "marks-versions.json"), "w") as f:
+            json.dump({"s": "mycenter-marks/3"}, f)  # told by an older board
+        self.assertEqual(run("prompt.py", {"session_id": "s"})["hookSpecificOutput"]["additionalContext"], "NEW REFRESH 🦉")
+        ask = lambda *texts: run("stop.py", {"session_id": "s", "transcript_path": self.transcript(*texts), "stop_hook_active": False})
+        self.assertEqual(ask("Which region?"), {"decision": "block", "reason": "NEW REPAIR 🦉"})
+        self.assertIsNone(ask("🦉 a mark only the board knows"), "the board reads the mark")
+        self.assertTrue(seen and all(t == "tok" for _, t in seen), "with the board's token")
 
     def test_the_hooks_are_wired(self):
         """Both agents run hooks/hooks.json: the instruction at every session start, the Stop hook at every stop."""
