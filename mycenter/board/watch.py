@@ -119,6 +119,8 @@ def watch_assignments(live):
     st, now = actions.load_state(), time.time()
     if any(assignments.watchable(a, now) for a in st.get("assignments", [])) and assignments.advance(copy.deepcopy(st), live, now):
         actions.update_state(lambda s: assignments.advance(s, live, now))
+    if assignments.recover(copy.deepcopy(st), now):  # ASG-13: a claim or a typing the board stopped in the middle of
+        actions.update_state(lambda s: assignments.recover(s, now))
 
 
 _pr_links = {"n": None}
