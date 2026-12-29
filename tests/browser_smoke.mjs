@@ -1721,6 +1721,22 @@ try {
     api = a0; toast = t0; openSession = os; goTo = g0; ASSIGNED = new Map(); ASSIGN_MINE.clear(); renderTurn([]);
     return [before, sent, handed, back, turn].join(); })()`, "assignments end to end");
   if (asgE2E !== "rs-hand,true,rs-handed,rs-hand,/api/mail/ask t:m:m9|true") errors.push("assignments end to end (ASG-1, ASG-6): " + asgE2E);
+  // ASG-7 (#695): an assignment the server says needs the user is a row of Your turn with its buttons; one that needs
+  // nothing is not; the buttons go to /api/assignments/act
+  const asgTurn = await ev(`(async () => {
+    const a0 = api, t0 = toast, r0 = refresh, calls = []; toast = () => {}; refresh = () => Promise.resolve();
+    api = (url, body) => { calls.push(url + " " + body.id + " " + body.act); return Promise.resolve({result: body.act === "send" ? "resumed" : "dropped"}); };
+    const now = Date.now() / 1000, A = (id, sid, needs) => ({id, sid, rows: [], state: needs === "stuck" ? "queued" : "failed", at: now - 7200, history: [], needs, needs_at: needs ? now - 60 : undefined});
+    const d = {assignments: [A("f1", "s1", "failed"), A("q1", "s2", "stuck"), A("n1", "s3", undefined)], live: [{entry: {id: "s2"}, name: "Two", tty: "/dev/ttys5"}]};
+    const rows = assignTurn(d);
+    renderTurn(rows);
+    const shown = [...document.querySelectorAll("#lTurn .tr-row")].map(r => r.querySelector(".tr-q").textContent + "=" + [...r.querySelectorAll(".rs-hand")].map(b => b.textContent).join("+"));
+    const want = [t("asgNeed_failed") + "=" + t("asgAgain") + "+" + t("asgDrop"), t("asgNeed_stuck") + "=" + t("asgUnqueue")].join("|");
+    document.querySelectorAll("#lTurn .rs-hand").forEach(b => b.click()); await new Promise(r => setTimeout(r, 30));
+    api = a0; toast = t0; refresh = r0; renderTurn([]);
+    return [rows.length, rows[1].tty, shown.join("|") === want, calls.join(",")].join(); })()`, "assignments in Your turn");
+  if (asgTurn !== "2,/dev/ttys5,true,/api/assignments/act f1 send,/api/assignments/act f1 drop,/api/assignments/act q1 drop")
+    errors.push("assignments that need you in Your turn (ASG-7): " + asgTurn);
   // SPD-6a (#612): a call with no answer fails in time; a failed state poll shows a steady mark until the next answer
   const conn = await ev(`(async () => {
     const f0 = fetch, w0 = API_WAIT, out = [];

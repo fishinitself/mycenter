@@ -2351,6 +2351,12 @@ ASG-6. **The page decides nothing.** A row's assignment is the newest that names
        queue", "✓ Handed over", "Sent", "Copied"); cancelled or not delivered, the row offers Hand over again. The
        page keeps no hand-over marks of its own. A tab tells what becomes of the assignments it made (typed in,
        cleared, not delivered), never another tab's, and never one made before it loaded.
+ASG-7. **The ones that need you come to Your turn** (#695). The board decides which assignments need the user: not
+       delivered (its task still waits aside on the session's card, S-15: neither sent again nor dropped) and stuck
+       (in the queue longer than 30 minutes: the session has stayed busy). Each is a row of Your turn, from when it
+       began to need the user, with what can be done there: Send again (into the session if it lives, else it is
+       resumed with it) or Drop for one not delivered, Take off the queue for a stuck one. A task the user cleared
+       needs nothing. Such a row is sent to the page however old it is, and notifies like any new row (NOTE-1).
 
 ## Notifications
 

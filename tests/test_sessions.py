@@ -1158,6 +1158,51 @@ class Assignments(unittest.TestCase):
             sessionops.pending_clear({"sid": "d"})
         self.assertEqual(st["assignments"][0]["state"], "queued")
 
+    def test_what_needs_the_user(self):
+        """ASG-7: not delivered with its task still on the card, or queued past STUCK with its task still queued, needs
+        the user, however old; sent again, dropped, typed in or cleared, it does not."""
+        now = 10_000_000
+        st = {"pending": {"q": ["Wait"], "y": ["Young"]}, "stranded": {"f": [{"text": "Lost", "at": now}]}}
+        q = self.asg.make(st, "q", "claude", "tab", "Wait", "rq", now=now - 3600)
+        y = self.asg.make(st, "y", "claude", "tab", "Young", "ry", now=now - 600)
+        f = self.asg.make(st, "f", "claude", "tab", "Lost", "rf", now=now - 3 * 86400)
+        self.asg.settle(st, "f", ["Lost"], "stranded", now=now - 3 * 86400)
+        c = self.asg.make(st, "c", "claude", "tab", "Cleared", "rc", now=now - 3 * 86400)
+        self.asg.settle(st, "c", ["Cleared"], "cleared", now=now - 3 * 86400)
+        self.assertEqual([self.asg.needs(st, a, now) for a in (q, y, f, c)], ["stuck", None, "failed", None])
+        got = {a["sid"]: (a.get("needs"), a.get("needs_at")) for a in self.asg.recent(st, now)}
+        self.assertEqual(got, {"q": ("stuck", now - 3600 + self.asg.STUCK), "y": (None, None), "f": ("failed", now - 3 * 86400)})
+        st["stranded"] = {}  # sent again or dropped from the card
+        self.assertIsNone(self.asg.needs(st, f, now))
+
+    def test_your_turns_buttons(self):
+        """ASG-7 through /api/assignments/act: a failed one is sent again (resumed: a new assignment) or dropped; a stuck
+        one is taken off the queue (cancelled); one that needs nothing refuses."""
+        from mycenter.board import asks
+        self.fresh()
+        with mock.patch.object(asks.actions, "focus"), mock.patch.object(asks.base, "find_live", return_value=None):
+            for sid, text in (("f", "Lost"), ("g", "Gone"), ("q", "Wait")):
+                asks.ask_route([{"sid": sid, "live": True, "tty": "/dev/ttys7"}], text, sid, row="row:" + sid)
+        for sid in "fg":
+            actions._gone[sid] = time.time() - 60
+        actions.strand_gone({})
+        actions.update_state(lambda st: st["assignments"][2].update(at=time.time() - 3600))
+        ids = [a["id"] for a in actions.load_state()["assignments"]]
+        e = core.Entry(id="f", cwd=TMP)
+        agent = mock.Mock(**{"in_app.return_value": False})
+        agent.name = "claude"
+        with mock.patch.dict(asks.base.INDEX.entries, {"f": e}), mock.patch.object(asks.base, "agent_of", return_value=agent), \
+                mock.patch.object(asks.base, "find_live", return_value=None), mock.patch.object(asks.fit, "known", return_value=([e], {})):
+            self.assertEqual(asks.assignment_act({"id": ids[0], "act": "send"})["result"], "resumed")
+        self.assertEqual(asks.assignment_act({"id": ids[1], "act": "drop"})["result"], "dropped")
+        self.assertEqual(asks.assignment_act({"id": ids[2], "act": "drop"})["result"], "dropped")
+        st = actions.load_state()
+        self.assertEqual(([a["state"] for a in st["assignments"]], st.get("pending", {}).get("q"), actions.stranded()),
+                         (["failed", "failed", "cancelled", "sent"], None, {}))
+        self.assertEqual([self.asg.needs(st, a) for a in st["assignments"]], [None] * 4)
+        with self.assertRaises(asks.i18n.UserError):  # needs nothing any more
+            asks.assignment_act({"id": ids[2], "act": "drop"})
+
     def test_the_page_gets_them(self):
         from unittest import mock
         from mycenter.board import views

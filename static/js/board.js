@@ -473,6 +473,7 @@ function askFirst(q) {
 }
 function waitAsk(s) {
   if (s.starting) return t("st_" + s.starting);  // S-21: what the tab of a session that has not come up waits for
+  if (s.asg) return t("asgNeed_" + s.asg.needs);  // ASG-7
   // TURN-17, TURN-18 (#395 step 4): a 👉 mark's words are the question, as written: identifiers kept (eu_west, #400)
   if (s.label && s.label.code === "question" && s.label.arg) return String(s.label.arg).replace(/[*`]/g, "").replace(/\s+/g, " ").trim();
   // TURN-7 (#459): a permission names its tool; a recap words a question only when it read the session's last words
@@ -495,6 +496,23 @@ function waitingMenu(anchor) {
 // question or mail: the reason in place of the question); in each part the longest waiting first; a click goes there
 // S-21 (#245): a session started here whose tab waits for the user (the trust question, a login, the limit, a settings
 // error, no claude) is in Your turn; a click goes to its tab. "Still starting" is not a wait.
+// ASG-7 (#695): an assignment that needs the user (the server decides which: not delivered and still on the card, too
+// long in the queue) is a row of Your turn, with what can be done about it there
+function assignTurn(d) {
+  return (d.assignments || []).filter(a => a.needs).map(a => {
+    const s = (d.live || []).find(x => x.entry && x.entry.id === a.sid);
+    return {entry: {id: "asg:" + a.id}, name: s ? sesName(s) : a.sid.slice(0, 8), tty: s && s.tty, app_id: s && s.app_id, link: s && s.link,
+      lane: "me", label: null, asg: a, status_since: a.needs_at};
+  });
+}
+function asgAct(a, act) {
+  return api("/api/assignments/act", {id: a.id, act}).then(r => { if (act === "send") askDone(r, [], a.sid); else toast(t("strandDropped")); refresh(); })
+    .catch(x => toast(x.message));
+}
+function asgBtns(s) {
+  const b = (text, act) => el("button", {class: "rs-hand", text: t(text), onclick: ev => { ev.stopPropagation(); asgAct(s.asg, act); }});
+  return s.asg.needs === "failed" ? [b("asgAgain", "send"), b("asgDrop", "drop")] : [b("asgUnqueue", "drop")];
+}
 function startingTurn(d) {
   const st = d.starting || {}, title = sid => { const o = [...OPS.values()].find(x => x.sid === sid); return (o && o.title) || sid.slice(0, 8); };
   return Object.entries(st).filter(([, x]) => x.why !== "starting")
@@ -518,7 +536,7 @@ function renderTurn(ss) {
     title: q || null, onclick: ev => can === 1 && isCmd(ev) ? hand(s) : goTo(s),
     tabindex: 0, onkeydown: ev => { if (ev.key === "Enter" && ev.target === ev.currentTarget) { ev.preventDefault(); can === 1 && isCmd(ev) ? hand(s) : goTo(s); } }},
     el("span", {class: "dot"}), el("span", {class: "tr-n", text: name}),
-    el("span", {class: "tr-t"}, can === 1 ? el("button", {class: "rs-hand", text: t("rsHand"), title: t("rsTipHand", name, CMD), onclick: ev => { ev.stopPropagation(); hand(s); }})
+    el("span", {class: "tr-t"}, ...(s.asg ? asgBtns(s) : []), can === 1 ? el("button", {class: "rs-hand", text: t("rsHand"), title: t("rsTipHand", name, CMD), onclick: ev => { ev.stopPropagation(); hand(s); }})
       : can === 2 ? handedMark(rowHanded("t:" + s.via.sig), name) : null, el("span", {class: "tr-age", text: age, title: t("turnAgeTip")})),
     q ? el("span", {class: "tr-q", text: q}) : null))
     : [el("div", {class: "tr-empty", text: t("turnEmpty")})]));
@@ -883,8 +901,8 @@ async function refresh() {
     opsPaint();  // the steps on the placeholders, and a closing session's card dimmed again after drawing
     $("nSess").textContent = shown.length === all.length ? all.length : shown.length + " / " + all.length;
     WAITING = lanes.me;  // CARD-33: what the count of waiting sessions opens
-    renderTurn([...lanes.me, ...startingTurn(d)]);  // S-21
-    notifyTurn([...lanes.me, ...startingTurn(d)]);  // NOTE-1
+    renderTurn([...lanes.me, ...startingTurn(d), ...assignTurn(d)]);  // S-21, ASG-7
+    notifyTurn([...lanes.me, ...startingTurn(d), ...assignTurn(d)]);  // NOTE-1
     // CARD-16: one button folds every open card; it is there while a card is open
     const anyOpen = [...OPEN].some(k => !k.startsWith("grp:")) || CHAINS.size > 0;
     if ($("bCollapse").hidden === anyOpen) $("bCollapse").hidden = !anyOpen;

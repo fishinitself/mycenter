@@ -15,6 +15,7 @@ QUEUED, DELIVERED, SENT, COPIED, CANCELLED, FAILED = "queued", "delivered", "sen
 OPEN = (QUEUED,)
 KEEP, AGE = 300, 30 * 86400   # ASG-5: what the board keeps
 RECENT = 86400                # ASG-5: what the page is sent: the open ones, and the others of the last day
+STUCK = 1800                  # ASG-7: a queued one this long needs the user
 SETTLE = {"typed": DELIVERED, "taken": DELIVERED, "cleared": CANCELLED, "stranded": FAILED}
 
 
@@ -55,12 +56,46 @@ def settle(st, sid, texts, how, now=None):
             a["history"].append([to, now])
 
 
-def public(a):
-    """An assignment as the page has it: without the hash of its text."""
-    return {k: v for k, v in a.items() if k != "text"}
+def text_of(st, a, where):
+    """The text of an assignment where the board still holds it (where: "stranded" or "pending"), else None."""
+    items = st.get(where, {}).get(a["sid"], [])
+    return next((t for t in (x["text"] if isinstance(x, dict) else x for x in items) if digest(t) == a["text"]), None)
+
+
+def needs(st, a, now=None):
+    """ASG-7 (#695): what of an assignment needs the user, decided here once: "failed" (not delivered, and its task still
+    waits aside on the session's card: neither sent again nor dropped), "stuck" (in the queue longer than STUCK: the
+    session has stayed busy), else None. A task the user cleared needs nothing: the user did it."""
+    now = now or time.time()
+    if a["state"] == FAILED and text_of(st, a, "stranded") is not None:
+        return "failed"
+    if a["state"] == QUEUED and now - a["at"] > STUCK and text_of(st, a, "pending") is not None:
+        return "stuck"
+    return None
+
+
+def public(a, st=None, now=None):
+    """An assignment as the page has it: without the hash of its text, with what of it needs the user (ASG-7)."""
+    out = {k: v for k, v in a.items() if k != "text"}
+    n = needs(st, a, now) if st is not None else None
+    if n:  # since when: the queue's wait past STUCK, or when it failed
+        out.update(needs=n, needs_at=a["at"] + STUCK if n == "stuck" else a["history"][-1][1])
+    return out
 
 
 def recent(st, now=None):
-    """ASG-5: what the page is sent."""
+    """ASG-5: what the page is sent; one that needs the user however old (ASG-7)."""
     now = now or time.time()
-    return [public(a) for a in st.get("assignments", []) if a["state"] in OPEN or now - a["history"][-1][1] < RECENT]
+    return [public(a, st, now) for a in st.get("assignments", [])
+            if a["state"] in OPEN or now - a["history"][-1][1] < RECENT or needs(st, a, now)]
+
+
+def drop_queued(st, a):
+    """ASG-7: a stuck assignment taken off its session's queue by the user (inside update_state): cancelled."""
+    q = st.get("pending", {}).get(a["sid"], [])
+    t = text_of(st, a, "pending")
+    if t is not None:
+        q.remove(t)
+        if not q:
+            st["pending"].pop(a["sid"], None)
+        settle(st, a["sid"], [t], "cleared")
