@@ -2381,6 +2381,13 @@ ASG-10. **A task is never lost or doubled on its way again** (#699). An assignme
         text for, a failed task goes and stays on its card (nothing says the paste happened), and a stuck one is
         refused. "Another session…" reaches a live session of any agent. A slash command is a command, never an
         assignment.
+ASG-11. **Working and done are said only on evidence** (#701). A prompt is a task's own only when it is newer than the
+        session's last prompt at the hand-over, and no other assignment of the session took it (the older takes it
+        first): a task given to a session already in a turn is not confirmed, nor ended, by that turn. A turn with no
+        mark of its own ends after 20 s of continuous quiet: a busy moment starts the quiet again, and waiting for an
+        approval is not quiet. One handed over or sent with no word back for a day is no longer watched. The board's
+        loop writes its state only when an assignment moves. The limits (300, 30 days) apply to settled history: one
+        still queued, working or needing the user is kept however old, however many came after it.
 
 ## Notifications
 

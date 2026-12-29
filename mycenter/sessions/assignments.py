@@ -30,11 +30,16 @@ def digest(text):
     return hashlib.sha256(str(text).encode("utf-8", "replace")).hexdigest()[:16]
 
 
-def _prune(lst, now):
-    return [a for a in lst if now - a["at"] < AGE][-KEEP:]
+def _prune(st, lst, now):
+    """ASG-5, ASG-11: the limits apply to the history that is settled; an assignment still open, working or needing the
+    user is kept however old, and however many came after it."""
+    live = [a for a in lst if a["state"] in OPEN + (WORKING,) or needs(st, a, now)]
+    done = [a for a in lst if a not in live and now - a["at"] < AGE][-max(0, KEEP - len(live)):] if len(live) < KEEP else []
+    keep = {id(a) for a in live + done}
+    return [a for a in lst if id(a) in keep]
 
 
-def make(st, sid, agent, path, text, row=None, now=None, title=None, src=None, rows=()):
+def make(st, sid, agent, path, text, row=None, now=None, title=None, src=None, rows=(), prompt0=None):
     """ASG-1, ASG-3: record a hand-over (inside update_state). A text already queued for that session (the queue keeps
     it once) is the same assignment: it learns the new rows. rows: more rows it stands for (ASG-10: a task sent again
     or elsewhere keeps the rows of the one it replaces); src: the source its text came from (ASG-10: a retry asks the
@@ -50,8 +55,8 @@ def make(st, sid, agent, path, text, row=None, now=None, title=None, src=None, r
         return same
     a = {"id": uuid.uuid4().hex[:12], "sid": sid, "agent": agent, "path": path, "text": h, "rows": list(dict.fromkeys(rows)),
          "at": now, "state": state, "history": [[state, now]], "title": (title or "")[:120],  # ASG-9: what it is about
-         **({"src": src} if src else {})}
-    st["assignments"] = _prune(lst + [a], now)
+         **({"src": src} if src else {}), **({"prompt0": _ts(prompt0)} if prompt0 else {})}
+    st["assignments"] = _prune(st, lst + [a], now)
     return a
 
 
@@ -83,32 +88,53 @@ def _to(a, state, now):
     a["history"].append([state, now])
 
 
+def watchable(a, now):
+    """ASG-11: an assignment its session's turns can still move: working, or handed over or sent within RECENT (one
+    with no word back for a day is left as it is: nothing will confirm it now)."""
+    return a["state"] == WORKING or (a["state"] in WATCH and now - a["history"][-1][1] < RECENT)
+
+
 def advance(st, live, now=None):
-    """ASG-8 (#697): the assignments handed over move on by their session's turns (inside update_state; live: {sid:
-    session}). Handed over or sent, it is working once the session's log has its prompt from the hand-over on (an app's
-    session: once it works on after its Stop hook took it); working, it is done once the session is not busy and its
-    turn has a mark of its own (kept), or after QUIET with none; a session that went away ends it."""
-    now = now or time.time()
-    for a in st.get("assignments", []):
-        if a["state"] not in WATCH:
+    """ASG-8, ASG-11 (#697, #701): the assignments handed over move on by their session's turns (inside update_state;
+    live: {sid: session}); True when one moved. Handed over or sent, it is working once the session's log has a prompt
+    newer than the one it had when the task was handed (prompt0) and from the hand-over on, one no other assignment of
+    the session took already (an app's session: once it works on after its Stop hook took it). Working, it is done
+    once the session is not busy and its turn has a mark of its own (kept), or after QUIET of continuous quiet with
+    none: a busy moment starts the quiet again, and waiting for an approval is not quiet; a session that went away
+    ends it."""
+    now, moved = now or time.time(), False
+    lst = st.get("assignments", [])
+    for a in lst:
+        if not watchable(a, now):
             continue
         s, since = live.get(a["sid"]), a["history"][-1][1]
         if not s:
             if a["state"] == WORKING:
                 _to(a, DONE, now)
+                moved = True
             continue
-        e, busy = s.get("entry") or {}, s.get("status") == "busy"
+        e, status = s.get("entry") or {}, s.get("status")
         if a["state"] != WORKING:
             p = _ts(e.get("last_prompt_ts") or 0)
-            if p >= since - GRACE or (a["path"] == "app" and busy):
-                a["prompt_at"] = p if p >= since - GRACE else now
+            taken = {x.get("prompt_at") for x in lst if x is not a and x["sid"] == a["sid"]}
+            own = p and p > a.get("prompt0", 0) and p >= since - GRACE and p not in taken
+            if own or (a["path"] == "app" and a["state"] == DELIVERED and status == "busy"):
+                a["prompt_at"] = p if own else now
                 _to(a, WORKING, now)
-        elif not busy:
+                moved = True
+        elif status == "busy":
+            moved = a.pop("quiet_since", None) is not None or moved
+        else:
             m = e.get("turn_mark") or {}
             own = m.get("mark") and _ts(m.get("since") or 0) >= a.get("prompt_at", since)
-            if own or now - since >= QUIET:
+            if status != "waiting" and "quiet_since" not in a:
+                a["quiet_since"], moved = now, True
+            if own or ("quiet_since" in a and now - a["quiet_since"] >= QUIET):
                 a["mark"] = m["mark"] if own else None
+                a.pop("quiet_since", None)
                 _to(a, DONE, now)
+                moved = True
+    return moved
 
 
 def stranded_item(st, a):

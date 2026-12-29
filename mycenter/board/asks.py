@@ -138,9 +138,11 @@ def _assigned(r, text, row, path=None, meta=None):
     command is a command for the session, not a task: none (ASG-10, the queue never settles one)."""
     if r and r.get("sid") and r["result"] in ("queued", "queued_app", "resumed", "in_app") and not str(text).startswith("/"):
         path = path or {"queued": "tab", "queued_app": "app", "resumed": "resume", "in_app": "paste"}[r["result"]]
-        m = meta or {}
+        m, lv, e = meta or {}, base.find_live(r["sid"]), base.INDEX.entries.get(r["sid"])
+        # ASG-11: the session's last prompt when it is handed the task: only a newer one can be the task's own
+        p0 = ((lv or {}).get("entry") or {}).get("last_prompt_ts") or (e and getattr(e, "last_prompt_ts", None))
         a = actions.update_state(lambda st: assignments.make(st, r["sid"], base.agent_of(r["sid"]).name, path, text, row,
-                                                             title=m.get("title"), src=m.get("src"), rows=m.get("rows") or ()))
+                                                             title=m.get("title"), src=m.get("src"), rows=m.get("rows") or (), prompt0=p0))
         r["assignment"] = assignments.public(a)
     return r
 
