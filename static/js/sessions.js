@@ -39,12 +39,26 @@ function strandMark(sid, list) {
       [t("strandDrop"), () => act(x, "drop")], "-"])].slice(0, -1));
   }}, icon("alert"), String(list.length));
 }
+// ASG-9 (#697): the card lists its session's assignments of the last day (as the server sends them), newest first: what
+// each is about and what became of it; a mark with their count, its menu the list
+function asgMark(sid) {
+  const list = ((LAST && LAST.assignments) || []).filter(a => a.sid === sid).sort((a, b) => b.at - a.at);
+  if (!list.length) return null;
+  return el("span", {class: "al al-asg", role: "button", tabindex: "0", title: t("asgHead"), onclick: ev => {
+    ev.stopPropagation();
+    chipMenu(ev.currentTarget, [{head: t("asgHead")}, ...list.map(a => [el("span", {class: "wm-i"},
+      el("span", {class: "wm-n", text: new Date(a.at * 1000).toLocaleTimeString(LANG, {hour: "2-digit", minute: "2-digit"}) + " · " + (a.title || t("task"))}),
+      el("span", {class: "wm-q", text: assignWord(a)})), () => {}])]);
+  }}, icon("hand"), String(list.length));
+}
 function alertMarks(s) {
   const m = [], e = s.entry || {}, pct = e.ctx ? Math.min(100, Math.round(e.ctx / ctxWindow(e.model) * 100)) : null;
   if (pct >= 50) m.push(el("span", {class: "al al-ctx" + (pct >= 70 ? " hot" : ""), title: t("ctxTip", e.ctx.toLocaleString(LANG), ctxWindow(e.model).toLocaleString(LANG))}, pct + "%"));
   if (s.quiet) m.push(el("span", {class: "al", title: t("smQuiet", s.quiet)}, icon("moon"), s.quiet + t("d")));
   if (s.snooze) m.push(el("span", {class: "al", title: t("snoozedUntil", new Date(s.snooze.until * 1000).toLocaleString(LANG, {weekday: "short", hour: "2-digit", minute: "2-digit"}))}, icon("clock")));
   if ((s.stranded || []).length) m.push(strandMark(s.entry.id, s.stranded));
+  const asg = asgMark(s.entry.id);
+  if (asg) m.push(asg);
   const q = queued(s);
   if (q.length) m.push(el("span", {class: "al", title: t("queuedTip") + "\n" + q.join(", ")}, gi("queue"), String(q.length)));
   if (s.bg && s.bg.length) { const old = s.bg[0].age > 3 * 3600;

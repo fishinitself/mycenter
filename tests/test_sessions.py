@@ -1203,6 +1203,97 @@ class Assignments(unittest.TestCase):
         with self.assertRaises(asks.i18n.UserError):  # needs nothing any more
             asks.assignment_act({"id": ids[2], "act": "drop"})
 
+    def test_then_its_sessions_turn(self):
+        """ASG-8: handed over, working once its prompt is in the log (an older prompt is not it); an app session's once
+        it works on; done when not busy with a mark of its own (kept), after QUIET with none, or when the session went
+        away; sent (Codex, resumed) is confirmed the same way."""
+        from datetime import datetime, timezone
+        iso = lambda t: datetime.fromtimestamp(t, timezone.utc).isoformat().replace("+00:00", "Z")
+        T = 10_000_000
+        st = {}
+        tab = self.asg.make(st, "tab", "claude", "tab", "A", "r1", now=T)
+        app = self.asg.make(st, "app", "claude", "app", "B", "r2", now=T)
+        cx = self.asg.make(st, "cx", "codex", "codex", "C", "r3", now=T)
+        quiet = self.asg.make(st, "q", "claude", "tab", "D", "r4", now=T)
+        gone = self.asg.make(st, "g", "claude", "tab", "E", "r5", now=T)
+        for sid, h in (("tab", "A"), ("app", "B"), ("q", "D"), ("g", "E")):
+            self.asg.settle(st, sid, [h], "taken" if sid == "app" else "typed", now=T + 1)
+        S = lambda status, prompt=None, mark=None, since=None: {"status": status, "entry": {"last_prompt_ts": prompt and iso(prompt),
+                                                               "turn_mark": mark and {"mark": mark, "since": iso(since)}}}
+        live = {"tab": S("idle", T - 600), "app": S("idle"), "cx": S("idle", T - 600), "q": S("idle", T - 600), "g": S("idle", T - 600)}
+        self.asg.advance(st, live, now=T + 3)
+        self.assertEqual([a["state"] for a in (tab, app, cx, quiet, gone)], ["delivered", "delivered", "sent", "delivered", "delivered"],
+                         "an older prompt is not its own")
+        live = {"tab": S("busy", T + 2), "app": S("busy"), "cx": S("busy", T + 2), "q": S("busy", T + 2), "g": S("busy", T + 2)}
+        self.asg.advance(st, live, now=T + 6)
+        self.assertEqual({a["state"] for a in (tab, app, cx, quiet, gone)}, {"working"})
+        live = {"tab": S("idle", T + 2, "👉", T + 10), "app": S("waiting", None, "✅", T + 10), "cx": S("busy", T + 2),
+                "q": S("idle", T + 2, "💡", T - 100)}  # q's mark is of an older turn; g went away
+        self.asg.advance(st, live, now=T + 11)  # within QUIET of its start
+        self.assertEqual([(a["state"], a.get("mark")) for a in (tab, app, cx, quiet, gone)],
+                         [("done", "👉"), ("done", "✅"), ("working", None), ("working", None), ("done", None)])
+        self.asg.advance(st, live, now=T + 6 + self.asg.QUIET)
+        self.assertEqual((quiet["state"], quiet["mark"]), ("done", None))
+        self.assertEqual(tab["history"][-1][0], "done")
+        self.assertEqual(len(tab["history"]), 4, "queued, delivered, working, done: once each")
+
+    def test_working_ones_reach_the_page_and_are_watched(self):
+        """ASG-5, ASG-8: a working one is sent however long ago it began; the board's loop moves them only when one may."""
+        from mycenter.board import watch
+        T = 10_000_000
+        st = {}
+        a = self.asg.make(st, "w", "claude", "codex", "T", "r", now=T - 3 * 86400)
+        a["state"] = "working"
+        self.assertEqual([x["sid"] for x in self.asg.recent(st, now=T)], ["w"])
+        calls = []
+        with mock.patch.multiple(actions, load_state=lambda: st, update_state=lambda fn: calls.append(fn(st))):
+            watch.watch_assignments({})
+            self.assertEqual((a["state"], len(calls)), ("done", 1))
+            watch.watch_assignments({})
+            self.assertEqual(len(calls), 1, "nothing to move: the state is not written")
+
+    def test_what_it_is_about(self):
+        """ASG-9: the PR's, mail's and item's titles are kept with the assignment."""
+        from mycenter.board import asks
+        got = []
+        with mock.patch.object(asks, "ask_route", side_effect=lambda *a, **k: got.append(k.get("title")) or {"result": "queued", "sid": "s"}), \
+                mock.patch.object(asks.views, "pr_view", return_value={"mine": [{"key": "o/r#5", "title": "Fix it", "sessions": [], "reasons": []}], "reviews": []}), \
+                mock.patch.object(asks.views, "mail_view", return_value={"items": [{"id": "m1", "subject": "Release?", "sessions": []}]}), \
+                mock.patch.object(asks.i18n, "pr_ask", return_value="t"), mock.patch.object(asks.i18n, "mail_ask", return_value="t"), \
+                mock.patch.object(asks.prs, "seen"):
+            asks.pr_ask({"key": "o/r#5"}, "en")
+            asks.mail_ask({"id": "m1"}, "en")
+        self.assertEqual(got, ["o/r#5: Fix it", "Release?"])
+        st = {}
+        self.assertEqual(self.asg.make(st, "s", "claude", "tab", "x", None, title="y" * 300)["title"], "y" * 120)
+
+    def test_another_session(self):
+        """ASG-9: "Another session…": a failed one's task goes to the session picked and leaves the card; a stuck one's
+        leaves the queue (cancelled); the same session, or one that needs nothing, refuses."""
+        from mycenter.board import asks
+        self.fresh()
+        with mock.patch.object(asks.actions, "focus"), mock.patch.object(asks.base, "find_live", return_value=None):
+            asks.ask_route([{"sid": "f", "live": True, "tty": "/dev/ttys7"}], "Lost", "f", row="rf", title="PR 5")
+            asks.ask_route([{"sid": "q", "live": True, "tty": "/dev/ttys6"}], "Wait", "q", row="rq")
+        actions._gone["f"] = time.time() - 60
+        actions.strand_gone({})
+        actions.update_state(lambda st: st["assignments"][1].update(at=time.time() - 3600))
+        f, q = [a["id"] for a in actions.load_state()["assignments"]]
+        other = core.Entry(id="o", cwd=TMP)
+        with mock.patch.object(asks.actions, "focus"), mock.patch.object(asks.base, "find_live", return_value=None), \
+                mock.patch.object(asks.fit, "known", return_value=([other, core.Entry(id="f", cwd=TMP)], {"o": {"tty": "/dev/ttys5", "entry": {"id": "o"}}})), \
+                mock.patch.object(asks.fit, "item", return_value={"sid": "o", "live": True, "tty": "/dev/ttys5"}):
+            with self.assertRaises(asks.i18n.UserError):
+                asks.assignment_act({"id": f, "act": "move", "to": "f"})
+            self.assertEqual(asks.assignment_act({"id": f, "act": "move", "to": "o"})["result"], "queued")
+            self.assertEqual(asks.assignment_act({"id": q, "act": "move", "to": "o"})["result"], "queued")
+            with self.assertRaises(asks.i18n.UserError):
+                asks.assignment_act({"id": q, "act": "move", "to": "o"})
+        st = actions.load_state()
+        self.assertEqual([(a["sid"], a["state"], a["title"]) for a in st["assignments"]],
+                         [("f", "failed", "PR 5"), ("q", "cancelled", ""), ("o", "queued", "PR 5"), ("o", "queued", "")])
+        self.assertEqual((actions.stranded(), st["pending"].get("q"), st["pending"]["o"]), ({}, None, ["Lost", "Wait"]))
+
     def test_the_page_gets_them(self):
         from unittest import mock
         from mycenter.board import views

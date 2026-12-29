@@ -2334,8 +2334,9 @@ PANE-19. **Narrow screens** (#587). Down to 390 px wide (a phone, a pane beside 
 ASG-1. **A hand-over is an assignment** (#692, #693). Every way the board hands a task to a session (a Radar row's Hand
        over, Your turn's, a PR's, a mail's or a list item's Ask, a reply, a stranded task sent again) makes one: the
        session, its agent, the way it went (the session's tab, the Claude app's queue, Codex's queue, a closed session
-       resumed, a text the page copies to paste), the rows it was handed from, a hash of its text (the text is not
-       kept here), when, and the history of its states. A queued one is made before it can be typed in.
+       resumed, a text the page copies to paste), the rows it was handed from, what it is about (ASG-9), a hash of its
+       text (the text is not kept here), when, and the history of its states. A queued one is made before it can be
+       typed in.
 ASG-2. **Its states.** In queue (in the board's queue for a tab or the app); handed over (typed in, or taken by the
        app's Stop hook); sent (given on with no word back: Codex's own queue, a closed session resumed with it);
        copied (the page copied it for the user to paste); cancelled (the user cleared the queue); not delivered (the
@@ -2350,13 +2351,26 @@ ASG-5. **What is kept.** The board keeps the last 300 assignments of 30 days; th
 ASG-6. **The page decides nothing.** A row's assignment is the newest that names it, and the row shows its state ("In
        queue", "✓ Handed over", "Sent", "Copied"); cancelled or not delivered, the row offers Hand over again. The
        page keeps no hand-over marks of its own. A tab tells what becomes of the assignments it made (typed in,
-       cleared, not delivered), never another tab's, and never one made before it loaded.
+       cleared, not delivered), never another tab's, and never one made before it loaded. One it made a moment ago
+       (a minute) stays as its answer said until a state has it: a state asked for before the hand-over does not take
+       its mark away.
 ASG-7. **The ones that need you come to Your turn** (#695). The board decides which assignments need the user: not
        delivered (its task still waits aside on the session's card, S-15: neither sent again nor dropped) and stuck
        (in the queue longer than 30 minutes: the session has stayed busy). Each is a row of Your turn, from when it
        began to need the user, with what can be done there: Send again (into the session if it lives, else it is
        resumed with it) or Drop for one not delivered, Take off the queue for a stuck one. A task the user cleared
        needs nothing. Such a row is sent to the page however old it is, and notifies like any new row (NOTE-1).
+ASG-8. **Then its session's turn** (#697). Handed over or sent, an assignment is working once its session's log has
+       its prompt from the hand-over on (an app's session: once it works on after its Stop hook took it; so a task
+       given to Codex's queue or a resumed session is confirmed too). Working, it is done once the session is not
+       busy and that turn has a mark of its own (kept with it: ✅ 💡 👉 ⏳ 👥), or after 20 s with none; a session
+       that went away ends it. The row says "Working", and done says how the turn ended: "Done", "Waits for you",
+       "Waits for a process", "Waits for others", the mark before it.
+ASG-9. **Where it went, and elsewhere** (#697). An assignment keeps what it is about (the title of the PR, mail, item
+       or build it came from). A session's card has a mark with the count of its assignments of the last day; its
+       menu lists them, newest first: when, what about, what became of it. On Your turn's row of one that needs the
+       user (ASG-7), "Another session…" lists the other live sessions: the one picked gets the task instead, and the
+       first is settled (taken off its card or its queue).
 
 ## Notifications
 
