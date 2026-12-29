@@ -642,8 +642,9 @@ try {
     const one = made.length === 1 && made[0].title === t("noteOne", waitName(S("b", 20))) && made[0].body.includes("Merge");
     made[0] && made[0].onclick(); notifyTurn([S("a", 10), S("b", 20), S("c", 30), S("d", 40)]);
     const many = made.length === 2 && made[1].title === t("noteMany", 2);
-    const bell = !$("bNotify").hidden && $("bNotify").classList.contains("on");
-    window.Notification.permission = "denied"; notifyBell(); const offd = !$("bNotify").classList.contains("on");
+    const col = () => getComputedStyle($("bNotify")).color, onCol = col();  // #674: on looks on, not only says it
+    const bell = !$("bNotify").hidden && $("bNotify").classList.contains("on") && onCol === getComputedStyle(document.documentElement).getPropertyValue("--me").trim().replace(/^#(..)(..)(..)$/, (_, r, g, b) => "rgb(" + [r, g, b].map(h => parseInt(h, 16)).join(", ") + ")");
+    window.Notification.permission = "denied"; notifyBell(); const offd = !$("bNotify").classList.contains("on") && col() !== onCol;
     window.Notification = N; goTo = g0; document.hasFocus = hf; localStorage.removeItem("mc.notify"); TURN_SEEN = null; notifyBell();
     return [one, gone.join(), many, bell, offd].join(); })()`, "notify");
   if (note !== "true,b,true,true,true") errors.push("Your turn notifications (NOTE-2): " + note);
