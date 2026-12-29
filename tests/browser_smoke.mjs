@@ -639,7 +639,7 @@ try {
     const S = (id, since) => ({entry: {id, last_text: "Merge #12 now?"}, name: "S" + id, lane: "me", status_since: since, label: null});
     const hf = document.hasFocus; document.hasFocus = () => false;
     TURN_SEEN = null; notifyTurn([S("a", 10)]); notifyTurn([S("a", 10), S("b", 20)]);
-    const one = made.length === 1 && made[0].title === t("noteOne", waitName(S("b", 20))) && made[0].body.includes("Merge");
+    const one = made.length === 1 && made[0].title === t("noteOne", waitName(S("b", 20))) && made[0].body.includes("Merge") && made[0].renotify === true;  // #678
     made[0] && made[0].onclick(); notifyTurn([S("a", 10), S("b", 20), S("c", 30), S("d", 40)]);
     const many = made.length === 2 && made[1].title === t("noteMany", 2);
     const col = () => getComputedStyle($("bNotify")).color, onCol = col();  // #674: on looks on, not only says it
