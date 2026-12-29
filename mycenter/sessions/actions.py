@@ -3,7 +3,7 @@ import json, os, re, shlex, subprocess, sys, threading, time, urllib.parse, urll
 
 from ..settings import config as cfgmod
 from ..settings import i18n
-from . import appstore, starting, ops, terminals
+from . import appstore, assignments, starting, ops, terminals
 from ..services import connections
 from ..settings.i18n import UserError
 from .core import DATA, config
@@ -137,7 +137,7 @@ def strand_gone(live, now=None):
                     st.get("pending", {}).pop(sid, None)
                 lst = st.setdefault("stranded", {}).setdefault(sid, [])
                 lst += [{"text": c, "at": now} for c in texts if c not in {x["text"] for x in lst}]
-                note_outcome(st, sid, "stranded", len(texts))  # #609
+                assignments.settle(st, sid, texts, "stranded")  # ASG-4
         update_state(f)
         for sid in moved:
             _gone.pop(sid, None)
@@ -159,23 +159,6 @@ def unstrand(sid, text):
         else:
             st.get("stranded", {}).pop(sid, None)
     update_state(f)
-
-
-OUTCOME_KEEP, OUTCOME_AGE = 10, 900  # #609: what became of a queued text, the last few per session, for 15 minutes
-
-
-def note_outcome(st, sid, how, n=1):
-    """#609: record in the state (inside update_state) what became of queued texts: "typed" into the session, "cleared"
-    by the user, "stranded" (the session went away first, S-15). The page says what happened from this, never from an
-    empty queue alone."""
-    now = time.time()
-    lst = [x for x in st.setdefault("outcomes", {}).get(sid, []) if now - x.get("at", 0) < OUTCOME_AGE]
-    st["outcomes"][sid] = (lst + [{"how": how, "n": n, "at": now}])[-OUTCOME_KEEP:]
-
-
-def outcomes(sid=None):
-    o = load_state().get("outcomes", {})
-    return o.get(sid, []) if sid else o
 
 
 def pending(sid=None):
@@ -283,7 +266,7 @@ def run_pending(live):
             if not q:
                 st.get("pending", {}).pop(sid, None)
             if typed:
-                note_outcome(st, sid, "typed", len(typed))  # #609
+                assignments.settle(st, sid, typed, "typed")  # ASG-4
         if done:
             update_state(drop_done)
             for c in done:

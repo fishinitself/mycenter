@@ -92,8 +92,8 @@ function nowBlock(s, lines, lastPara) {  // lastPara: only Claude's last paragra
 function replyTo(s) {
   const e = s.entry || {};
   askText(t("replyTo", sesName(s)), "", text => api("/api/reply", {sid: e.id, text}).then(r => {
+    assignMine(r, sesName(s) || t("session"));  // ASG-6
     if (r.result === "in_app") return askInApp(r);
-    if (r.result === "queued") askWatch(e.id, sesName(s) || t("session"));
     toast(r.result === "queued" ? t(s.lane === "busy" ? "askBusyFor" : "askQueuedFor", sesName(s) || t("session")) : t("saved"));
   }));
 }

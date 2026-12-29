@@ -63,39 +63,40 @@ function prAskBtn(pr, primary) {
 // the answer of an "Ask Claude" (a PR, a mail, a list's item): where the text went. sessions, sid: the object's
 // sessions and the one picked (none: the best), to say when a busy session gets it later
 function askDone(r, sessions, sid) {
-  if (r.result === "in_app") return askInApp(r);
   const s = sid ? (sessions || []).find(x => x.sid === sid) : (sessions || [])[0];
   const name = sesName(s) || t("session");
-  if (r.result === "queued") askWatch(r.sid || (s && s.sid), name);
+  assignMine(r, name);
+  if (r.result === "in_app") return askInApp(r);
   toast(r.result === "queued_app" ? t("askQueuedApp") : r.result === "queued" ? t(s && s.lane === "busy" ? "askBusyFor" : "askQueuedFor", name)
     : r.result === "resumed" ? t("askResumed") : openingMsg());
 }
-// a text queued for a live session's tab is typed in by the board once its input box is free (S-10): until then the
-// card shows it in its queue; the page says what became of it when the server says so (S-10a, #609): typed in,
-// cleared by the user, or not delivered (the session went away), never from an empty queue alone.
-// S-10b (#686): one watch for each queued text, in the order they were queued (the queue is typed in that order), read
-// from every session's outcomes (a gone session's stranded ones come after it is gone); a text that was handed over
-// (its row says "✓ Handed over") and then cleared or not delivered is handed no more: the row offers it again
-const ASK_WATCH = [];
-function askWatch(sid, name) { if (sid) ASK_WATCH.push({sid, name, at: Date.now(), keys: []}); }
-const ASK_SAY = {typed: "askTyped", cleared: "askCleared", stranded: "askStranded"};
-function askWatched(outcomes, now = Date.now()) {
-  const used = new Map();  // an outcome of n texts settles the n oldest watches of its session queued before it
-  let unhanded = false;
-  for (const w of [...ASK_WATCH]) {
-    const list = (outcomes || {})[w.sid] || [];
-    const o = list.find(x => ASK_SAY[x.how] && x.at * 1000 >= w.at - 1000 && (used.get(x) || 0) < (x.how === "typed" ? x.n || 1 : Infinity));
-    if (o) {
-      used.set(o, (used.get(o) || 0) + 1);
-      ASK_WATCH.splice(ASK_WATCH.indexOf(w), 1);
-      toast(t(ASK_SAY[o.how], w.name));
-      if (o.how !== "typed") for (const k of w.keys) if (RS_SENT.get(k) === w.sid) { rsUnsent(k); unhanded = true; }
-    } else if (now - w.at > 600000) ASK_WATCH.splice(ASK_WATCH.indexOf(w), 1);
+// ASG-6 (#693): a hand-over is an assignment of the board (state.assignments): a row's is the newest that names it, and
+// the row shows its state; the page keeps none of its own. This tab tells what becomes of the ones it made (typed in,
+// cleared, not delivered), never of another tab's, and never of one made before it loaded.
+let ASSIGNED = new Map();       // the row -> its assignment
+const ASSIGN_MINE = new Map();  // an assignment this tab made -> {name, state}
+const ASSIGN_SAY = {delivered: "askTyped", cancelled: "askCleared", failed: "askStranded"};
+const ASSIGN_ON = ["queued", "delivered", "sent", "copied"];  // handed over; cancelled and failed are not
+function assignPut(a) { for (const r of a.rows || []) { const o = ASSIGNED.get(r); if (!o || o.at <= a.at) ASSIGNED.set(r, a); } }
+function assignMine(r, name) { if (r && r.assignment) { assignPut(r.assignment); ASSIGN_MINE.set(r.assignment.id, {name, state: r.assignment.state}); } }
+function assignmentsFrom(list) {
+  const was = JSON.stringify([...ASSIGNED].map(([k, a]) => [k, a.sid, a.state]));
+  ASSIGNED = new Map();
+  for (const a of list || []) assignPut(a);
+  for (const a of list || []) {
+    const m = ASSIGN_MINE.get(a.id);
+    if (!m || m.state === a.state) continue;
+    m.state = a.state;
+    if (ASSIGN_SAY[a.state]) { toast(t(ASSIGN_SAY[a.state], m.name)); ASSIGN_MINE.delete(a.id); }
   }
-  if (unhanded) renderInbox();
+  return was !== JSON.stringify([...ASSIGNED].map(([k, a]) => [k, a.sid, a.state]));
 }
-async function prAsk(pr, cloneTo, sid, again) {  // sid: the session picked (W-1), "new", or none for the best one; again: RAD-2 review_again (W-3)
-  const body = {key: pr.key, reasons: pr.reasons.map(prReason).join("; "), clone_to: cloneTo, sid, again: !!again};
+const rowHanded = k => { const a = ASSIGNED.get(k); return a && ASSIGN_ON.includes(a.state) ? a : null; };
+const ASSIGN_WORD = {queued: "asgQueued", delivered: "rsHanded", sent: "asgSent", copied: "asgCopied"};
+const handedMark = (a, name) => el("span", {class: "rs-handed", text: t(ASSIGN_WORD[a.state]), title: t("rsHandedTip", name)});
+try { localStorage.removeItem("mc.rsSent"); } catch (_) {}  // #693: the page's own marks of old
+async function prAsk(pr, cloneTo, sid, again, row) {  // sid: the session picked (W-1), "new", or none for the best one; again: RAD-2 review_again (W-3); row: ASG-1
+  const body = {key: pr.key, reasons: pr.reasons.map(prReason).join("; "), clone_to: cloneTo, sid, again: !!again, row};
   const r = await (cloneTo ? opApi("/api/prs/ask", body, {kind: "new", title: prRef(pr), retry: () => askClone({repo: pr.project + "/" + pr.repo, dest: cloneTo}, d => prAsk(pr, d, sid, again))})
     : api("/api/prs/ask", body)).catch(x => { if (!cloneTo || inApp()) toast(x.message); return null; });  // SPD-5
   if (!r) return false;
@@ -274,8 +275,8 @@ function sessionMenuBtn(sessions, o, primary) {
 function mailAskBtn(m, primary) {
   return el("button", {class: (primary ? "primary " : "") + "mini-btn", text: t("prAsk"), onclick: ev => { ev.stopPropagation(); mailAsk(m); }});
 }
-function mailAsk(m, sid) {  // sid: the session picked (W-1), "new", or none for the best one; true when the task went
-    return api("/api/mail/ask", {id: m.id, sid}).then(async r => {
+function mailAsk(m, sid, row) {  // sid: the session picked (W-1), "new", or none for the best one; true when the task went
+    return api("/api/mail/ask", {id: m.id, sid, row}).then(async r => {
       if (r.result === "choose_dir") {
         if (r.key) { openPicker(); await openCreate(r.key); $("jExtra").value = r.text; }
         else { $("nCwd").value = ""; $("nPlace").checked = true; $("nGo").dataset.key = ""; $("nName").value = (m.subject || "").slice(0, 80); $("nPrompt").value = r.text; $("dNew").showModal(); }
@@ -311,7 +312,7 @@ function ibPr(pr) {
     sub: (pr.role === "reviewer" ? "@" + pr.author : prCatLabel(pr)) + " · " + prRowReasons(pr).join(" · ")
       + (prRed(pr).length ? " · " + t("prRedChecks", prRed(pr).map(b => b.conf_name).join(", ")) : "") + (pr.events && pr.events.length ? " · ● " + prEvent(pr.events[pr.events.length - 1], pr.role) : ""),
     actions: [prAskBtn(pr, waitsForMe(pr)), prSessionBtn(pr, false)],
-    m: {open: objectOf({type: "pr"}).open, fixes: prFixes(pr), links: (pr.builds || []).filter(b => b.state === "failed" && b.url).slice(0, 5).map(b => [t("prOpenCheck", b.conf_name), b.url]), sessions: pr.sessions, ask: (sid, ctx) => prAsk(pr, undefined, sid, ctx && ctx.again), fresh: ctx => prNewSession(pr, undefined, undefined, ctx && ctx.again)}, why: () => whyBtn("pr", pr.key, `${prRef(pr)} ${pr.title}`), attn: ["pr", pr.key, `${prRef(pr)} ${pr.title}`, "prs"]};
+    m: {open: objectOf({type: "pr"}).open, fixes: prFixes(pr), links: (pr.builds || []).filter(b => b.state === "failed" && b.url).slice(0, 5).map(b => [t("prOpenCheck", b.conf_name), b.url]), sessions: pr.sessions, ask: (sid, ctx) => prAsk(pr, undefined, sid, ctx && ctx.again, ctx && ctx.row), fresh: ctx => prNewSession(pr, undefined, undefined, ctx && ctx.again)}, why: () => whyBtn("pr", pr.key, `${prRef(pr)} ${pr.title}`), attn: ["pr", pr.key, `${prRef(pr)} ${pr.title}`, "prs"]};
 }
 // with mail from several boxes, a message names its box (Gmail: the address)
 const mailBox = m => MAIL && new Set(MAIL.items.map(x => x.box || "exchange")).size > 1 ? ((m.box || "exchange").startsWith("gmail:") ? m.box.slice(6) : "Exchange") + " · " : "";
@@ -320,7 +321,7 @@ function ibMail(m) {
     sub: mailBox(m) + m.from + (m.preview ? ": " + m.preview : ""),
     actions: [mailAskBtn(m, true),
       sessionMenuBtn(m.sessions, {ask: sid => mailAsk(m, sid), fresh: () => mailAsk(m, "new")})], checked: m.checked || null, why: () => whyBtn("mail", m.id, m.subject || m.from), attn: ["mail", m.id, m.subject || m.from, "mail"],
-    m: {open: objectOf({type: "mail"}).open, sessions: m.sessions || [], ask: sid => mailAsk(m, sid), fresh: () => mailAsk(m, "new")}};
+    m: {open: objectOf({type: "mail"}).open, sessions: m.sessions || [], ask: (sid, ctx) => mailAsk(m, sid, ctx && ctx.row), fresh: () => mailAsk(m, "new")}};
 }
 function ibCal(e) {
   const now = new Date();
@@ -471,8 +472,8 @@ function teamsWrite() {
   };
   d.showModal(); $("twWho").focus();
 }
-function feedAsk(name, it, sid) {  // sid: the session picked (W-1), "new", or none for the best one; true when the task went
-    return api("/api/feed/ask", {feed: name, id: it.id, sid}).then(r => {
+function feedAsk(name, it, sid, row) {  // sid: the session picked (W-1), "new", or none for the best one; true when the task went
+    return api("/api/feed/ask", {feed: name, id: it.id, sid, row}).then(r => {
       if (r.result === "choose_dir") { $("nCwd").value = ""; $("nPlace").checked = true; $("nGo").dataset.key = r.key || ""; $("nName").value = r.name || ""; $("nPrompt").value = r.text; $("dNew").showModal(); toast(t("needDir")); return false; }
       askDone(r, it.sessions, sid);
       return true;
@@ -504,7 +505,7 @@ function ibFeed(name, it) {
     actions: [feedAskBtn(name, it, waitsForMe(it)), list ? listSessionBtn(it) : null, teamsReplyBtn(name, it)],
     // #507: a Teams row opens in Teams (its app when installed) and replies from its menu; its key is a chat, no issue
     m: {open: objectOf(it).open, links: objectOf(it).related, reply: objectOf(it).reply ? () => teamsReply(it) : null,
-      sessions: it.sessions || [], ask: sid => feedAsk(name, it, sid),
+      sessions: it.sessions || [], ask: (sid, ctx) => feedAsk(name, it, sid, ctx && ctx.row),
       fresh: list && objectOf(it).issue ? () => issueFor(name, it) : () => feedAsk(name, it, "new")},
     why: () => whyBtn(it.kind, it.id, it.key + " " + it.title), attn: [it.kind, it.id, it.key + " " + it.title, name]};
 }
@@ -741,25 +742,12 @@ function rsSessionMark(o) {  // a dot in the session's color: a live session wor
 // meeting is joined. With nowhere to go (a done row with no session, a meeting with no link) the click opens the menu.
 // what was handed to a live session already (the row and its time): a second click on the same row only goes there;
 // kept over reloads, so a reload does not send the same task again
-// RS_SENT: the row's state -> the session that got its task (an older mark, a bare state, knows no session)
-const RS_SENT = (() => { try { return new Map(JSON.parse(localStorage.getItem("mc.rsSent") || "[]").map(x => Array.isArray(x) ? x : [x, null])); } catch (_) { return new Map(); } })();
-function rsSent(k, sid, since) {
-  RS_SENT.delete(k); RS_SENT.set(k, sid);
-  try { localStorage.setItem("mc.rsSent", JSON.stringify([...RS_SENT].slice(-300))); } catch (_) {}
-  // S-10b (#686): a text that only went into the queue is handed over while it is there: its watch knows the row
-  const w = ASK_WATCH.find(x => x.sid === sid && x.at >= (since || 0) && !x.keys.length);
-  if (w) w.keys.push(k);
-}
-function rsUnsent(k) {
-  RS_SENT.delete(k);
-  try { localStorage.setItem("mc.rsSent", JSON.stringify([...RS_SENT].slice(-300))); } catch (_) {}
-}
 // what a click on a row does (RAD-11g): {act: "join" | "pick" | "send" | "go" | "resume" | "new" | "menu", s}
 function rsTarget(o) {
   const c = o.m || {}, ses = o.faded ? (c.sessions || []).filter(s => s.live) : c.sessions || [];
   if (c.join) return {act: "menu"};  // #96: a meeting's row opens its details; Join is an item there
   // handed over already: the click goes to the session that got the task, while it lives (another one gets it from the menu)
-  const got = RS_SENT.has(rsNews(o)) ? RS_SENT.get(rsNews(o)) : undefined, had = got && ses.find(x => x.sid === got && x.live);
+  const ga = rowHanded(rsNews(o)), got = ga ? ga.sid : undefined, had = got && ses.find(x => x.sid === got && x.live);
   if (had) return {act: "go", s: had};
   // W-1: the board goes on its own only to the one session that is clearly the object's (live first, then by how
   // strongly it works on it); with two alike it does not guess: the menu lists them, best first, and the user picks
@@ -806,7 +794,7 @@ function rsHandBtn(o) {
   const g = rsTarget(o), c = o.m || {};
   if (!c.ask || o.faded || !g.s) return null;
   const name = sesName(g.s);
-  if (g.act === "go") return RS_SENT.get(rsNews(o)) === g.s.sid ? el("span", {class: "rs-handed", text: t("rsHanded"), title: t("rsHandedTip", name)}) : null;
+  if (g.act === "go") { const a = rowHanded(rsNews(o)); return a && a.sid === g.s.sid ? handedMark(a, name) : null; }
   if (g.act !== "send" && g.act !== "resume") return null;
   return el("button", {class: "rs-hand", text: t("rsHand"), title: t("rsTipHand", name, CMD),
     onclick: ev => { ev.stopPropagation(); closeChipMenu(); rsGo(o, ev.currentTarget.closest(".rs-row"), true); }});
@@ -833,8 +821,7 @@ function rsHand(o, s, ctx) {
   const k = rsNews(o);
   if (RS_FLIGHT.has(k)) return;
   RS_FLIGHT.add(k);
-  const t0 = Date.now();
-  return Promise.resolve((o.m || {}).ask(s.sid, ctx)).then(ok => { if (ok === true && s.live) { rsSent(k, s.sid, t0); openSession(s); renderInbox(); } })
+  return Promise.resolve((o.m || {}).ask(s.sid, {...ctx, row: k})).then(ok => { if (ok === true && s.live) { openSession(s); renderInbox(); } })
     .finally(() => setTimeout(() => RS_FLIGHT.delete(k), s.live ? 0 : 5000));
 }
 async function rsGo(o, row, hand) {  // hand: "Hand over", a ⌘-click; else the click only goes

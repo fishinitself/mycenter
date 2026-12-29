@@ -1029,34 +1029,141 @@ class ReadersAtOnce(unittest.TestCase):
         self.assertEqual(e.last_text, "Post these 27 entries?")
 
 
-class Outcomes(unittest.TestCase):
-    """S-10a (#609): what became of a queued text is recorded: typed, cleared by the user, stranded."""
+class Assignments(unittest.TestCase):
+    """ASG-1..ASG-5 (#693): a hand-over is an assignment of the board; what becomes of it is recorded where the queue
+    is typed in, cleared, stranded or taken, matched by its text, never by a count."""
+
+    def setUp(self):
+        from mycenter.sessions import assignments
+        self.asg = assignments
+
+    def states(self, st):
+        return [(a["sid"], a["rows"], a["state"]) for a in st["assignments"]]
 
     def test_each_way_a_queue_empties(self):
         from unittest import mock
-        from mycenter.board import sessionops
-        st = {"pending": {"a": ["Fix the build", "/color red"], "b": ["Review PR 5"], "c": ["Ship it"]}}
+        from mycenter.board import sessionops, asks
+        st = {"pending": {"a": ["Fix the build", "/color red", "Other task"], "b": ["Review PR 5"], "c": ["Ship it"], "d": ["Look"]}}
+        for sid, text, row in (("a", "Fix the build", "r1"), ("a", "Not yet queued", "r2"), ("b", "Review PR 5", "r3"),
+                               ("c", "Ship it", "r4"), ("d", "Look", "r5")):
+            self.asg.make(st, sid, "claude", "tab", text, row)
+        st["pending"]["a"].remove("Other task")  # a text queued with no assignment: it settles none
         with mock.patch.multiple(actions, load_state=lambda: st, update_state=lambda fn: fn(st)), \
-                mock.patch.object(actions, "type_line", return_value="ok"), mock.patch.object(actions.time, "sleep"):
+                mock.patch.object(actions, "type_line", return_value="ok"), mock.patch.object(actions.time, "sleep"), \
+                mock.patch.object(asks.base, "find_live", return_value={"status": "busy"}):
             actions.run_pending({"a": {"tty": "/dev/ttys1", "status": "idle"}})
             sessionops.pending_clear({"sid": "b"})
             actions._gone["c"] = time.time() - 60
             actions.strand_gone({})
-        how = {sid: [o["how"] for o in st["outcomes"].get(sid, [])] for sid in "abc"}
-        self.assertEqual(how, {"a": ["typed"], "b": ["cleared"], "c": ["stranded"]})
-        self.assertEqual(st["outcomes"]["a"][0]["n"], 1, "a slash command is not a task")
-        st2 = {"pending": {"d": ["/color red"]}}
-        with mock.patch.multiple(actions, load_state=lambda: st2, update_state=lambda fn: fn(st2)):
-            sessionops.pending_clear({"sid": "d"})
-        self.assertNotIn("outcomes", st2, "clearing only commands says nothing about a task")
+            self.assertEqual(asks.take_for_app("d"), ["Look"])
+        self.assertEqual(self.states(st), [("a", ["r1"], "delivered"), ("a", ["r2"], "queued"), ("b", ["r3"], "cancelled"),
+                                           ("c", ["r4"], "failed"), ("d", ["r5"], "delivered")])
 
-    def test_a_gone_sessions_outcome_reaches_the_page(self):
-        """S-10b (#686): the state carries every session's outcomes, so a task stranded after its session went away is
-        told (a live session's own list would have none for it)."""
+    def test_the_same_text_twice_is_one_assignment(self):
+        """The queue keeps a text once: two hand-overs of it to one session are one assignment knowing both rows."""
+        st = {}
+        a = self.asg.make(st, "a", "claude", "tab", "Fix it", "r1")
+        b = self.asg.make(st, "a", "claude", "tab", "Fix it", "r2")
+        self.assertIs(a, b)
+        self.assertEqual(a["rows"], ["r1", "r2"])
+        self.asg.settle(st, "a", ["Fix it"], "typed")
+        c = self.asg.make(st, "a", "claude", "tab", "Fix it", "r3")  # typed in already: a new one
+        self.assertIsNot(c, a)
+
+    def test_ways_without_a_word_back(self):
+        """ASG-2: Codex's own queue and a resumed session are sent, the app's paste copied: none is handed over until
+        something says so, and no queue settles them."""
+        st = {}
+        for path in ("codex", "resume", "paste"):
+            self.asg.make(st, path, "x", path, "T", path)
+            self.asg.settle(st, path, ["T"], "typed")
+        self.assertEqual([a["state"] for a in st["assignments"]], ["sent", "sent", "copied"])
+
+    def test_kept_and_sent(self):
+        """ASG-5: the last 300 of 30 days are kept; the page gets the open ones and the others of the last day, no text."""
+        st, now = {"outcomes": {"x": []}}, 10_000_000
+        self.asg.make(st, "old", "claude", "codex", "T", "r0", now=now - 31 * 86400)
+        self.asg.make(st, "q", "claude", "tab", "T", "r1", now=now - 2 * 86400)
+        self.asg.make(st, "d", "claude", "codex", "T", "r2", now=now - 2 * 86400)
+        self.asg.make(st, "n", "claude", "codex", "T", "r3", now=now)
+        self.assertNotIn("outcomes", st)
+        self.assertEqual([a["sid"] for a in st["assignments"]], ["q", "d", "n"])
+        got = self.asg.recent(st, now=now)
+        self.assertEqual([a["sid"] for a in got], ["q", "n"])
+        self.assertNotIn("text", got[0])
+        for i in range(310):
+            self.asg.make(st, f"s{i}", "claude", "codex", "T", None, now=now)
+        self.assertEqual(len(st["assignments"]), 300)
+
+    def fresh(self):
+        actions.update_state(lambda st: [st.pop(k, None) for k in ("assignments", "pending", "stranded")])
+
+    def mine(self):
+        return [(a["sid"], a["path"], a["rows"], a["state"]) for a in actions.load_state().get("assignments", [])]
+
+    def test_each_way_of_handing_end_to_end(self):
+        """ASG-1, ASG-2, ASG-4 through ask_route and the board's real state: a tab's task is queued, then typed in; the
+        Claude app's is queued, then taken by its Stop hook; an app session with no Stop hook is copied; a closed session
+        is resumed with it (sent). Each answer carries its assignment, as the page gets it (no text hash)."""
+        from mycenter.board import asks
+        self.fresh()
+        with mock.patch.object(asks.actions, "focus"), mock.patch.object(asks.base, "find_live", return_value=None):
+            r = asks.ask_route([{"sid": "t", "live": True, "tty": "/dev/ttys9"}], "Fix the build", "t", row="row:t")
+        self.assertEqual((r["result"], r["assignment"]["state"], "text" in r["assignment"]), ("queued", "queued", False))
+        self.assertEqual(actions.pending("t"), ["Fix the build"])
+        with mock.patch.object(actions, "type_line", return_value="ok"), mock.patch.object(actions.time, "sleep"):
+            actions.run_pending({"t": {"tty": "/dev/ttys9", "status": "idle"}})
+        app = {"agent": "claude", "host": "app", "status": "busy", "tty": None, "pid": None, "bg": [], "entry": {"id": "c", "cwd": TMP}}
+        asks._stop_hook["c"] = time.time()
+        self.addCleanup(asks._stop_hook.pop, "c", None)
+        with mock.patch.object(asks.base, "find_live", return_value=app):
+            self.assertEqual(asks.ask_route([{"sid": "c", "live": True, "tty": None}], "Review", "c", row="row:c")["result"], "queued_app")
+            self.assertEqual(asks.take_for_app("c"), ["Review"])
+        with mock.patch.object(asks.base, "find_live", return_value={**app, "entry": {"id": "p"}}):
+            r = asks.ask_route([{"sid": "p", "live": True, "tty": None}], "Look", "p", row="row:p")
+        self.assertEqual((r["result"], r["text"]), ("in_app", "Look"))
+        e = core.Entry(id="z", cwd=TMP)
+        agent = mock.Mock(**{"in_app.return_value": False})
+        agent.name = "claude"
+        with mock.patch.dict(asks.base.INDEX.entries, {"z": e}), mock.patch.object(asks.base, "agent_of", return_value=agent), \
+                mock.patch.object(asks.base, "find_live", return_value=None):
+            self.assertEqual(asks.ask_route([{"sid": "z", "live": False}], "Go on", "z", row="row:z")["result"], "resumed")
+        agent.launch.assert_called_once_with(TMP, resume="z", prompt="Go on")
+        self.assertEqual(self.mine(), [("t", "tab", ["row:t"], "delivered"), ("c", "app", ["row:c"], "delivered"),
+                                       ("p", "paste", ["row:p"], "copied"), ("z", "resume", ["row:z"], "sent")])
+
+    def test_a_stranded_task_sent_again(self):
+        """S-15 with ASG-1: a task that did not reach its session failed; sent again, it is a new assignment of its own,
+        and the failed one stays failed."""
+        from mycenter.board import asks
+        self.fresh()
+        with mock.patch.object(asks.actions, "focus"), mock.patch.object(asks.base, "find_live", return_value=None):
+            asks.ask_route([{"sid": "g", "live": True, "tty": "/dev/ttys8"}], "Ship it", "g", row="row:g")
+        actions._gone["g"] = time.time() - 60
+        actions.strand_gone({})
+        self.assertEqual(self.mine(), [("g", "tab", ["row:g"], "failed")])
+        e = core.Entry(id="g", cwd=TMP)
+        agent = mock.Mock(**{"in_app.return_value": False})
+        agent.name = "claude"
+        with mock.patch.dict(asks.base.INDEX.entries, {"g": e}), mock.patch.object(asks.base, "agent_of", return_value=agent), \
+                mock.patch.object(asks.base, "find_live", return_value=None), mock.patch.object(asks.fit, "known", return_value=([e], {})):
+            self.assertEqual(asks.stranded({"sid": "g", "text": "Ship it", "act": "send"})["result"], "resumed")
+        self.assertEqual(self.mine(), [("g", "tab", ["row:g"], "failed"), ("g", "resume", [], "sent")])
+
+    def test_clearing_only_commands_settles_nothing(self):
+        from mycenter.board import sessionops
+        st = {"pending": {"d": ["/color red"]}}
+        self.asg.make(st, "d", "claude", "tab", "/color red", "r")  # not a task: the queue's commands are no assignment's
+        with mock.patch.multiple(actions, load_state=lambda: st, update_state=lambda fn: fn(st)):
+            sessionops.pending_clear({"sid": "d"})
+        self.assertEqual(st["assignments"][0]["state"], "queued")
+
+    def test_the_page_gets_them(self):
         from unittest import mock
         from mycenter.board import views
-        st = {"outcomes": {"gone": [{"how": "stranded", "n": 1, "at": time.time()}]}}
+        st = {}
+        self.asg.make(st, "gone", "claude", "tab", "T", "r1")
+        self.asg.settle(st, "gone", ["T"], "stranded")
         with mock.patch.object(views.actions, "load_state", lambda: st), mock.patch.object(views.core, "live_sessions", return_value=[]):
             d = views.state()
-        self.assertEqual(d["live"], [])
-        self.assertEqual(d["outcomes"]["gone"][0]["how"], "stranded")
+        self.assertEqual([(a["sid"], a["state"], a["rows"]) for a in d["assignments"]], [("gone", "failed", ["r1"])])

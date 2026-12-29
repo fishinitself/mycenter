@@ -1,7 +1,7 @@
 """What the page does to a session: resume, close, its name and model, a handoff, snooze, links, hiding."""
 from .. import agents
 import datetime, os, queue, re, threading, time
-from ..sessions import actions, handoff, places, workspace
+from ..sessions import actions, assignments, handoff, places, workspace
 from ..settings import config, i18n
 from . import base, repos
 
@@ -272,7 +272,7 @@ def pending_clear(b):
         q = st.get("pending", {}).pop(b["sid"], None) or []
         texts = [c for c in q if not c.startswith("/")]
         if texts:
-            actions.note_outcome(st, b["sid"], "cleared", len(texts))  # #609: not "typed in"
+            assignments.settle(st, b["sid"], texts, "cleared")  # ASG-4: not "typed in"
     actions.update_state(f)
     return {"ok": True}
 

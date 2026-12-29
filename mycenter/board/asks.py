@@ -2,7 +2,7 @@
 from .. import agents
 from ..agents import textgate
 import os, re, time
-from ..sessions import actions, core, fit, links, ops, places, workspace
+from ..sessions import actions, assignments, core, fit, links, ops, places, workspace
 from ..services import issuekeys
 from ..sources import feed, lists, objects, prs
 from ..settings import i18n
@@ -132,11 +132,21 @@ def _pick(sessions, sid):
     return fit.item(e, live.get(sid))
 
 
-def ask_route(sessions, text, sid=None, about=None):
+def _assigned(r, text, row, path=None):
+    """ASG-1 (#693): the hand-over recorded as an assignment (for a queue, before the text can be typed: the queue settles
+    it); the answer carries its id, so the page knows its own."""
+    if r and r.get("sid") and r["result"] in ("queued", "queued_app", "resumed", "in_app"):
+        path = path or {"queued": "tab", "queued_app": "app", "resumed": "resume", "in_app": "paste"}[r["result"]]
+        a = actions.update_state(lambda st: assignments.make(st, r["sid"], base.agent_of(r["sid"]).name, path, text, row))
+        r["assignment"] = assignments.public(a)
+    return r
+
+
+def ask_route(sessions, text, sid=None, about=None, row=None):
     """Send text to the session picked (sid), else the best of an item's sessions: typed into a live one (queued in the
     Claude app), or a finished one resumed with it. None when there is no session to send it to, or "new" was picked
     (the caller makes one). about: where the text came from (an item, a source): its rule may refuse the session's
-    agent (SRC-12), and a session that takes it is marked."""
+    agent (SRC-12), and a session that takes it is marked. row: the page's row it was handed from (ASG-1)."""
     s = _pick(sessions, sid)
     lv = s and s.get("live") and base.find_live(s["sid"])
     if s:
@@ -148,24 +158,25 @@ def ask_route(sessions, text, sid=None, about=None):
         raise i18n.UserError("agent_cannot", agent=agents.of(lv).label)
     if lv and agents.of(lv) is not agents.claude:  # CX-8: another agent takes the text its own way (Codex's queue)
         agents.of(lv).send(s["sid"], [text])
-        return {"result": "queued", "sid": s["sid"]}
+        return _assigned({"result": "queued", "sid": s["sid"]}, text, row, "codex")  # ASG-2: sent, no word back
     if s and s["live"] and not s.get("tty"):  # in the Claude app: queued for its Stop hook, or the page copies the text
-        return queue_for_app(s["sid"], text) or {"result": "in_app", "text": text, "app_id": s.get("app_id")}
+        return queue_for_app(s["sid"], text, row) or _assigned({"result": "in_app", "text": text, "app_id": s.get("app_id"), "sid": s["sid"]}, text, row)
     if s and s["live"]:
+        r = _assigned({"result": "queued", "sid": s["sid"]}, text, row)  # ASG-1: before it can be typed
         base.agent_of(s["sid"]).send(s["sid"], [text])  # typed now if idle, else when it is
         try:
             base.agent_of(s["sid"]).focus(s)
         except Exception:
             pass
-        return {"result": "queued", "sid": s["sid"]}
+        return r
     if s:
         e = base.INDEX.entries.get(s["sid"])
         if e and e.cwd and os.path.isdir(e.cwd):
             a = base.agent_of(s["sid"])  # AG-1: a closed session's own agent (#333)
             a.launch(e.cwd, resume=s["sid"], prompt=text)
             if a.in_app():  # the app opens the session; the page copies the text to paste
-                return in_app(text, a)
-            return {"result": "resumed", "sid": s["sid"]}
+                return _assigned({**in_app(text, a), "sid": s["sid"]}, text, row)
+            return _assigned({"result": "resumed", "sid": s["sid"]}, text, row)
     return None
 
 
@@ -246,7 +257,7 @@ def feed_ask(b, lang):
         return {"result": "draft", "text": text, **({"src": about["src"]} if limited else {})}
     if f.name == "lists":  # as a Jira question: the key's session, else a new one for the key
         lists.seen(item["id"], item.get("sig"))
-        r = ask_route(item.get("sessions") or [], text, b.get("sid"), about=about)
+        r = ask_route(item.get("sessions") or [], text, b.get("sid"), about=about, row=b.get("row"))
         if r:
             return r
         if item.get("src") == "jira":
@@ -275,7 +286,7 @@ def mail_ask(b, lang):
     if not m:
         raise i18n.UserError("mail_gone")
     text = i18n.mail_ask(lang, m)
-    r = ask_route(m.get("sessions") or [], text, b.get("sid"), about="mail")
+    r = ask_route(m.get("sessions") or [], text, b.get("sid"), about="mail", row=b.get("row"))
     if r:
         return r
     if m["keys"]:
@@ -308,7 +319,7 @@ def pr_ask(b, lang):
         raise i18n.UserError("pr_gone")
     text = i18n.pr_ask(lang, pr, b.get("reasons") or "", pr_kind(pr, b))
     prs.seen(pr["key"])
-    return ask_route(pr["sessions"], text, b.get("sid"), about=pr) or pr_session(b, lang)
+    return ask_route(pr["sessions"], text, b.get("sid"), about=pr, row=b.get("row")) or pr_session(b, lang)
 
 
 HOSTS = {"GH": "gh", "BB": "bb", "GL": "gl", "GT": "gt"}  # a pull request's platform as the repository's host (links.repo_of)
@@ -381,14 +392,15 @@ def pr_session(b, lang):
 _stop_hook = {}  # sid -> when the plugin's Stop hook in that Claude app session last asked for queued text
 
 
-def queue_for_app(sid, text):
+def queue_for_app(sid, text, row=None):
     """Nothing can be typed into a Claude app session: a busy one whose Stop hook has run gets the text as its turn
     ends. Else None: the page copies the text for the user to paste (an idle session would get it only after the user's
     next message)."""
     lv = base.find_live(sid)
     if lv and not lv.get("tty") and lv.get("status") in ("busy", "waiting") and sid in _stop_hook:
+        r = _assigned({"result": "queued_app", "sid": sid}, text, row)  # ASG-1: before its Stop hook can take it
         base.agent_of(sid).send(sid, [text])
-        return {"result": "queued_app", "sid": sid}
+        return r
     return None
 
 
@@ -402,5 +414,7 @@ def take_for_app(sid):
 
     def take(st):
         q = st.get("pending", {}).pop(sid, [])
-        return [c for c in q if not c.startswith("/")]  # slash commands cannot be passed this way
+        texts = [c for c in q if not c.startswith("/")]  # slash commands cannot be passed this way
+        assignments.settle(st, sid, texts, "taken")  # ASG-4
+        return texts
     return actions.update_state(take)

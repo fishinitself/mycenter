@@ -436,14 +436,12 @@ S-13. Housekeeping: a place nobody has worked in for a week (no session in it, n
       something to lose (changes not committed, commits not pushed) is never removed by the board: it is shown to the
       user with what would be lost. Each removal is kept in the board's history. Closing a session never removes its
       place: the power switch closes every session, and a closed session is often resumed.
-S-10a. **What became of a queued task is said, never guessed** (#609). The board records what became of each text
-       it queued for a session: typed in, cleared by the user, or not delivered (the session went away first, S-15),
-       and the page says that one ("Typed into …", "… queue was cleared: the task was not sent", "Not delivered …").
-       An empty queue alone says nothing: the user may have cleared it.
-S-10b. **Every queued task is watched to its end** (#686). The page watches each text it queued, in the order they were
-       queued, and reads what became of it from every session's outcomes, a session that went away included (its
-       tasks are stranded 15 s after, when it is no longer on the board). A row handed over ("✓ Handed over") whose
-       text is then cleared or not delivered is handed over no more: the row offers Hand over again.
+S-10a. **What became of a queued task is said, never guessed** (#609, #693). What became of a text queued for a
+       session is its assignment's state (ASG-2, ASG-4): typed in, cleared by the user, or not delivered (the session
+       went away first, S-15), and the page says that one ("Typed into …", "… queue was cleared: the task was not
+       sent", "Not delivered …"). An empty queue alone says nothing: the user may have cleared it.
+S-10b. **Every queued task is watched to its end** (#686, #693): by its assignment (ASG-4), a session that went away
+       included; a row handed over whose task is then cleared or not delivered is handed over no more (ASG-6).
 S-15. A task queued for a session's tab that did not go in before the session went away is not typed into it later
       on its own: the session may be resumed for other work. Once the session has been gone a while, its queued tasks
       (not its slash commands, which are safe to apply when it comes back) move aside: its card shows them, in the
@@ -2330,6 +2328,29 @@ PANE-19. **Narrow screens** (#587). Down to 390 px wide (a phone, a pane beside 
         names every other hour; Search's scopes are a grid of three; the map's legend and zoom go on two lines across
         a narrow map (the room they take is kept free of the tree), and a leaf is no wider than the map leaves room
         for at the smallest zoom; the header of every view shortens as the Board's does.
+
+## Assignments
+
+ASG-1. **A hand-over is an assignment** (#692, #693). Every way the board hands a task to a session (a Radar row's Hand
+       over, Your turn's, a PR's, a mail's or a list item's Ask, a reply, a stranded task sent again) makes one: the
+       session, its agent, the way it went (the session's tab, the Claude app's queue, Codex's queue, a closed session
+       resumed, a text the page copies to paste), the rows it was handed from, a hash of its text (the text is not
+       kept here), when, and the history of its states. A queued one is made before it can be typed in.
+ASG-2. **Its states.** In queue (in the board's queue for a tab or the app); handed over (typed in, or taken by the
+       app's Stop hook); sent (given on with no word back: Codex's own queue, a closed session resumed with it);
+       copied (the page copied it for the user to paste); cancelled (the user cleared the queue); not delivered (the
+       session went away first). Sent and copied are never shown as handed over: nothing has said so.
+ASG-3. **The same task twice is one.** A session's queue keeps a text once: handing the same text to the same session
+       again while it waits is the same assignment, and it learns the new row.
+ASG-4. **Settled by identity.** What becomes of a queued assignment is recorded where it happens (the queue typed in,
+       cleared, stranded, taken by the app) in the same change of the board's state, each assignment of that session
+       with that text, never the n oldest by a count.
+ASG-5. **What is kept.** The board keeps the last 300 assignments of 30 days; the page gets the open ones and the
+       others of the last day, without the hash of their text.
+ASG-6. **The page decides nothing.** A row's assignment is the newest that names it, and the row shows its state ("In
+       queue", "✓ Handed over", "Sent", "Copied"); cancelled or not delivered, the row offers Hand over again. The
+       page keeps no hand-over marks of its own. A tab tells what becomes of the assignments it made (typed in,
+       cleared, not delivered), never another tab's, and never one made before it loaded.
 
 ## Notifications
 

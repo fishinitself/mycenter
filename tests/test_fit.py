@@ -295,7 +295,10 @@ class AskRoute(unittest.TestCase):
 
     def route(self, sid):
         with mock.patch.object(asks.actions, "queue_commands") as q, mock.patch.object(asks.actions, "focus"):
-            r = asks.ask_route(self.S, "text", sid)
+            r = asks.ask_route(self.S, "text", sid, row="row:1")
+        if r:  # ASG-1: the hand-over is an assignment of the row, queued until it is typed in
+            a = r.pop("assignment")
+            self.assertEqual((a["sid"], a["rows"], a["state"], a["path"]), (r["sid"], ["row:1"], "queued", "tab"))
         return r, q.call_args[0][0] if q.called else None
 
     def test_best_without_a_pick(self):
