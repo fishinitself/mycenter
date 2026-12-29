@@ -10,6 +10,27 @@ CREDIT = 600          # SUM-1 (#567): the most a gap after a prompt adds to my t
 TAU = 480             # SUM-1 (#567): how fast that credit saturates: 8 minutes
 RESP_MAX = 4 * 3600   # SUM-1: a wait longer than this is not a response time (I was away)
 AGENT = ("work", "tool")
+GOING = ("work", "tool", "delegate", "external")  # SUM-1b (#667): a session's work goes on without me
+
+
+def _peak(spans):
+    """SUM-1a (#667): the most spans at one moment (not a bucket's average); a span that ends where one starts is not
+    beside it."""
+    c = best = 0
+    for _, d in sorted([(x, 1) for x, _ in spans] + [(y, -1) for _, y in spans], key=lambda e: (e[0], e[1])):
+        c += d
+        best = max(best, c)
+    return best
+
+
+def _merge(spans):
+    out = []
+    for x, y in sorted(spans):
+        if out and x <= out[-1][1]:
+            out[-1][1] = max(out[-1][1], y)
+        else:
+            out.append([x, y])
+    return [(x, y) for x, y in out]
 
 
 def _clip(a, b, x, y):
@@ -98,12 +119,22 @@ def day(intervals, prompts, a, b, now=None):
         return None
     for s, e in me:
         _spread(buckets, a, s, e, 2)
+    # SUM-1b (#667): sessions in progress: each session's (its subagents' too) work, tool and process waits, merged
+    per = {}
+    for i in intervals:
+        if i["kind"] in GOING:
+            x, y = max(a, i["start"]), min(b, i["end"])
+            if y > x:
+                per.setdefault(str(i.get("sid")).split(":", 1)[0], []).append((x, y))
+    going = [s for v in per.values() for s in _merge(v)]
+    going_any = _union(going)
     # SUM-1 (#567): parallel is agent time over the time when at least one agent worked, never below 1
     busy = round(_union(spans))
     return {"start": a, "end": b, "agent": round(agent), "you": round(sum(e - s for s, e in me)), "wait": round(wait),
             "alone": round(alone), "in_day": round(in_day), "waited": round(_union(waits)), "busy": busy,
             "resp": round(statistics.median(resp)) if resp else None,
-            "parallel": round(agent / busy, 2) if busy else 0, "peak": round(max(x[0] for x in buckets), 1),
+            "parallel": round(agent / busy, 2) if busy else 0, "peak": _peak(spans),
+            "going_t": round(sum(y - x for x, y in going)), "going_any": round(going_any), "going_peak": _peak(going),
             "w0": w0, "w1": w1, "buckets": [[round(x, 2) for x in r] for r in buckets]}
 
 

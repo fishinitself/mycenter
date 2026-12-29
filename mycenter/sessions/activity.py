@@ -5,14 +5,17 @@ import json
 import os
 import re
 from collections import defaultdict
+from pathlib import Path
 
 from . import core, codexlog, history, marks
 
 
 def answer(text, instructed):
     parsed = marks.parse(text) if instructed else None
-    if parsed and parsed[0] in ("⏳", "👥"):  # #601: a process or another person: an external wait
+    if parsed and parsed[0] == "⏳":  # a process: an external wait
         return "external"
+    if parsed and parsed[0] == "👥":  # #601, #667: another person: a wait on others, no work going on
+        return "others"
     lane, _ = core.classify({"entry": {"last_text": text, "turn_mark": {"mark": parsed[0]} if parsed else None}})
     return "human" if lane == "me" else "completed"
 
@@ -52,8 +55,9 @@ def claude(rec, state):
         yield "interrupted", None
     else:
         calls = [b for b in blocks if b.get("type") == "tool_use"]
-        for b in calls:
-            yield ("human" if b.get("name") in ("AskUserQuestion", "ExitPlanMode") else "tool"), b.get("id")
+        for b in calls:  # ACT-2a (#667): a call that runs a subagent waits on that agent, whose own log is its work
+            name = b.get("name")
+            yield ("human" if name in ("AskUserQuestion", "ExitPlanMode") else "delegate" if name in ("Agent", "Task") else "tool"), b.get("id")
         if not calls and msg.get("stop_reason") in ("end_turn", "stop_sequence"):
             yield answer(core._text_of(content), state.get("on")), None
         elif not calls and core._text_of(content):
@@ -134,7 +138,34 @@ def made_pr(agent, rec, state):
     return None
 
 
+READ_VERSION = 2  # ACT-2a (#667): subagents' logs, a call that runs one is no work of its parent, 👥 its own kind
+
+
+def subagents(claude):
+    """ACT-2a (#667): Claude's subagents' logs, beside their session's: projects/<dir>/<session>/subagents/agent-*.jsonl."""
+    for p in (Path(claude).glob("projects/*/*/subagents/agent-*.jsonl") if claude else ()):
+        if not p.is_symlink():
+            yield "claude", p
+
+
+def parent(sid):
+    """The session a subagent's log belongs to ("<session>:<agent>"), or the session itself."""
+    return str(sid).split(":", 1)[0]
+
+
 class Store(history.LogStore):
+    @staticmethod
+    def files(claude, codex):
+        yield from history.files(claude, codex)
+        yield from subagents(claude)
+
+    @staticmethod
+    def sid_of(path, agent, f):
+        p = Path(path)
+        if agent == "claude" and p.parent.name == "subagents":
+            return p.parent.parent.name + ":" + p.stem  # ACT-2a: a subagent of that session
+        return history.LogStore.sid_of(path, agent, f)
+
     def __init__(self, path):
         super().__init__(path)
         fresh = not self.db.execute("SELECT 1 FROM sqlite_master WHERE name='outcomes'").fetchone()
@@ -149,9 +180,11 @@ class Store(history.LogStore):
             CREATE TABLE IF NOT EXISTS outcomes(path TEXT, offset INTEGER, at REAL, kind TEXT, ref TEXT,
                                                 PRIMARY KEY(path,offset,kind));
         """)
-        if fresh:  # SUM-7 (#569): a journal made before outcomes reads its logs once more to find them
+        if fresh or self.db.execute("PRAGMA user_version").fetchone()[0] < READ_VERSION:
+            # SUM-7 (#569), ACT-2a (#667): a journal made before outcomes, or before subagents, reads its logs once more
             with self.db:
                 self.db.execute("UPDATE logs SET size=-1,pos=0")
+                self.db.execute(f"PRAGMA user_version={READ_VERSION}")
         self.cutoff = None
 
     def retain(self, days, now):
@@ -187,8 +220,9 @@ class Store(history.LogStore):
         row = self.db.execute("SELECT state FROM readers WHERE path=?", (path,)).fetchone()
         state = json.loads(row[0]) if row and append else {}
         parse = claude if agent == "claude" else codex
+        sub = ":" in sid  # ACT-2a: a subagent's log is all sidechain
         for offset, rec in records:
-            if isinstance(rec, dict) and (rec.get("isSidechain") or rec.get("isCompactSummary") or rec.get("isMeta")):
+            if isinstance(rec, dict) and ((rec.get("isSidechain") and not sub) or rec.get("isCompactSummary") or rec.get("isMeta")):
                 continue
             try:
                 url = isinstance(rec, dict) and made_pr(agent, rec, state)
@@ -199,6 +233,8 @@ class Store(history.LogStore):
                     self.db.execute("INSERT OR IGNORE INTO outcomes VALUES(?,?,?,?,?)", (path, offset, at, "pr", ref))
             except (TypeError, ValueError, AttributeError, OSError, OverflowError):
                 pass
+            if sub and isinstance(rec, dict) and rec.get("isSidechain"):
+                rec = {**rec, "isSidechain": False}  # ACT-2a: within its own log a subagent's task opens its work
             try:
                 changes = list(parse(rec, state))
                 if not changes:
@@ -317,7 +353,7 @@ def spans(rows):
             pending.clear()
         if previous is not None:
             broken = (new == "gap" or row["at"] < previous["at"] or
-                      (new == "started" and kind != "human" and kind != "external") or
+                      (new == "started" and kind not in ("human", "external", "others")) or
                       (new == "result" and call not in pending))
             if broken:
                 yield previous, None, "gap"
@@ -336,12 +372,12 @@ def spans(rows):
             pending.clear()
         elif new == "result":
             pending.pop(call, None)
-        elif new == "tool" or (new == "human" and call):
+        elif new in ("tool", "delegate") or (new == "human" and call):
             pending[call] = new
-        if pending:
-            kind = "human" if "human" in pending.values() else "tool"
+        if pending:  # ACT-2a: waiting only on subagents is no work of its own
+            kind = "human" if "human" in pending.values() else "tool" if "tool" in pending.values() else "delegate"
         else:
-            kind = new if new in ("human", "external") else "work"
+            kind = new if new in ("human", "external", "others") else "work"
         previous = row
     if previous is not None:  # the end: still open; "gap:human" keeps what it is open as (SUM-1, a wait for me now)
         yield previous, None, "gap:" + (kind or "")

@@ -223,7 +223,7 @@ sessions, as on a quiet day.
 
 The pictures are the [demo](#demo): a made-up team, nobody's real work.
 
-**Summary** (the chart button in the header; it opens on today, and Day and Week switch) answers two questions for a day or a week: how you worked with your agents (agent time against your own, how much of it they worked on their own, how many worked in parallel, how long they waited for you and what share of their time that was, each against the week or day before, the tasks worked on and the pull requests opened, as one strip per day) and which tasks you worked on (by agent time, with what each did then). It reads the Activity Log below; your own time is an estimate from your messages to agents.
+**Summary** (the chart button in the header; it opens on today, and Day and Week switch) answers two questions for a day or a week: how you worked with your agents (agent time against your own, how much of it they worked on their own, how many worked in parallel (subagents too, and its peak: the most at one moment), how many sessions had their work in progress without you, how long they waited for you and what share of their time that was, each against the week or day before, the tasks worked on and the pull requests opened, as one strip per day) and which tasks you worked on (by agent time, with what each did then). It reads the Activity Log below; your own time is an estimate from your messages to agents.
 
 - **Using it.** Keys 1 and 2 switch the view: the session board and the map of links. A click on a card,
   or on a session's leaf on the map, goes to the session's tab; a right click or ⋯ opens its menu, the same in both

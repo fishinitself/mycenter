@@ -71,7 +71,7 @@ def view(bounds, cut=None, with_tasks=True):
     a, b = bounds[0], bounds[-1]
     with closing(activity.Store(path)) as store:
         raw = store.intervals(start=a, end=b)
-        prompts = [e["at"] for e in store.events(start=a, end=b) if e["kind"] == "started"]
+        prompts = [e["at"] for e in store.events(start=a, end=b) if e["kind"] == "started" and ":" not in str(e.get("sid", ""))]  # mine; a subagent's task is not
         prs = store.prs(a, b)
     now = time.time()
     names = {s["entry"].get("id"): s.get("name") for s in agents.live_sessions(base.INDEX)}
@@ -91,7 +91,7 @@ def view(bounds, cut=None, with_tasks=True):
     keys = {}
 
     def key_of(i):
-        sid = i["sid"]
+        sid = activity.parent(i["sid"])  # ACT-2a: a subagent works on its session's task
         if sid not in keys:
             keys[sid] = ses_key(entries.get(sid), links.get(sid), titles.get(sid) or names.get(sid))
         return (i.get("tasks") or [None])[0] or keys[sid], sid

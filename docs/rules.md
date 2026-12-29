@@ -2104,6 +2104,12 @@ An instructed ⏳ records an external wait without guessing which service it is.
 end work. An unmatched boundary, a corrupt record or a second start with no intervening end leaves a gap.
 Never add the age of an open interval to work time.
 
+ACT-2a. **Subagents** (#667). A Claude subagent's log (`<session>/subagents/agent-*.jsonl`, all sidechain) is read as the
+work of an agent of its session (`<session>:<agent>`): its task opens its work, its calls are its tool waits. The
+parent's call that runs it (Agent, Task) is a wait on that agent, no work of its own, so the same work never counts
+twice. A subagent's task is not my prompt, and its work is on its session's task. A journal made before this reads its
+logs once more.
+
 ACT-3. **Task history**. Record explicit board links and unlinks when they change. Pre-existing links
 apply from first observation. Earlier work with no evidence has an empty list of task keys. Split a span
 at each change, retaining the original session and source reference.
@@ -2134,6 +2140,16 @@ for me right now is in it, not only what I have answered (the user's choice); it
 days never count an open one. The *wait share*: those waits over agent time plus waits, both inside my workdays, so days with more or fewer
 agents compare; the wall time when at least one agent waited is its tip. *Response*: the median of the human waits
 that ended in my workday, under 4 hours. A day with agent work or a prompt of mine is shown, a day of agents alone too.
+
+SUM-1a. **The peak** (#667) is the most agents that worked at one moment (subagents too, ACT-2a), not the highest
+10-minute step of the chart: four agents together for three minutes peak at 4 though their step averages less than 2.
+*Parallel* stays agent time over the time at least one worked, so long hours of one agent alone bring it near 1.
+
+SUM-1b. **Sessions in progress** (#667). Beside parallel, how many sessions had their work going on without me: the
+agent worked, or waited on a tool, a subagent or a process (⏳); a wait for me or for another person (👥, its own
+kind in the journal) never counts. A session counts once, its
+subagents merged into it: on average over the time at least one was in progress, and its peak. It answers "how many
+things went on at once" where parallel answers "how many agents typed at once".
 
 SUM-2. **How I worked.** One sentence says it: agent time, how many times my time it was, how much of it was without
 me, how many agents worked in parallel on average, and the two hours I was waited for most. Then four numbers:

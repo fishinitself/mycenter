@@ -26,7 +26,7 @@ class Numbers(unittest.TestCase):
         d = summary.day(ivs, [10 * H + 300, 10 * H + 600], 0, DAY)
         self.assertEqual(d["agent"], H)
         self.assertEqual(d["you"], 1020)
-        self.assertEqual((d["parallel"], d["peak"]), (2.0, 2.0))
+        self.assertEqual((d["parallel"], d["peak"]), (2.0, 2))
         self.assertEqual(d["alone"], 2 * (1800 - 1020))  # #567: each agent's time outside my presence
         self.assertEqual(d["buckets"][60][0], 2.0)  # 10:00-10:10: two agents all the step
         self.assertEqual(len(d["buckets"]), 144)
@@ -35,7 +35,7 @@ class Numbers(unittest.TestCase):
         """SUM-1 (#567): one prompt, then the agent works two hours alone: parallel 1, not agent time over my day;
         on its own all but the 10 minutes after my prompt."""
         d = summary.day([iv("work", 9 * H, 11 * H)], [9 * H], 0, DAY)
-        self.assertEqual((d["parallel"], d["peak"], d["you"], d["alone"]), (1.0, 1.0, 720, 2 * H - 600))
+        self.assertEqual((d["parallel"], d["peak"], d["you"], d["alone"]), (1.0, 1, 720, 2 * H - 600))
 
     def test_a_wait_still_open_counts_up_to_now_today(self):
         """SUM-1: on today, a wait for me still open counts to now and stretches my workday to now; it has no response
@@ -44,6 +44,26 @@ class Numbers(unittest.TestCase):
         d = summary.day(ivs, [10 * H], 0, DAY, 13 * H)
         self.assertEqual((d["wait"], d["w1"], d["resp"]), (2 * H, 13 * H, None))
         self.assertEqual(summary.day(ivs, [10 * H], 0, DAY)["wait"], 0)  # no now: the workday ends at my last prompt
+
+    def test_the_peak_is_a_moment_not_a_step(self):
+        """SUM-1a (#667): four agents together for three minutes peak at 4, though the 10-minute step averages ~1.6;
+        a span that ends where another starts is not beside it."""
+        ivs = [iv("work", 10 * H, 10 * H + 180, s) for s in "abcd"] + [iv("work", 11 * H, 11 * H + 60, "e"), iv("work", 11 * H + 60, 11 * H + 120, "f")]
+        d = summary.day(ivs, [10 * H], 0, DAY)
+        self.assertEqual(d["peak"], 4)
+        self.assertLess(max(x[0] for x in d["buckets"]), 2)
+
+    def test_sessions_in_progress(self):
+        """SUM-1b (#667): a session counts once (its subagents and its waits on a tool, a subagent or a process
+        merged), a wait for me never: three sessions in progress at 10:00, then one."""
+        ivs = [iv("work", 10 * H, 11 * H, "a"), iv("work", 10 * H, 10.5 * H, "a:agent-1"), iv("delegate", 10 * H, 10.5 * H, "b"),
+               iv("work", 10 * H, 10.5 * H, "b:agent-2"), iv("external", 10 * H, 10.5 * H, "c"), iv("human", 10 * H, 11 * H, "d"),
+               iv("others", 10 * H, 11 * H, "e")]  # d waits for me, e for a reviewer: neither is in progress
+        d = summary.day(ivs, [10 * H], 0, DAY)
+        self.assertEqual(d["going_peak"], 3)
+        self.assertEqual((d["going_t"], d["going_any"]), (2 * H, H))  # a: 1 h, b: 0.5 h, c: 0.5 h over 1 h
+        self.assertEqual(d["peak"], 3)  # agents: a, a's subagent, b's subagent; b's wait on it is not work
+        self.assertEqual(d["agent"], 2 * H)
 
     def test_my_time_is_smooth(self):
         """SUM-1 (#567): a minute more between two prompts never changes my time by more than a minute, and never

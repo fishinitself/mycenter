@@ -55,7 +55,8 @@ function sumTotals(days) {
   return {agent: sum("agent"), you: sum("you"), wait: sum("wait"), alone: sum("alone"), waited: sum("waited"),
     lever: sum("you") ? sum("agent") / sum("you") : 0, parallel: sum("busy") ? sum("agent") / sum("busy") : 0,
     share: sum("wait") ? sum("wait") / (sum("in_day") + sum("wait")) : 0,
-    peak: Math.max(0, ...days.map(d => d.peak)), resp: r.length ? r[r.length >> 1] : null};
+    peak: Math.max(0, ...days.map(d => d.peak)), going: sum("going_any") ? sum("going_t") / sum("going_any") : 0,
+    goingPeak: Math.max(0, ...days.map(d => d.going_peak || 0)), resp: r.length ? r[r.length >> 1] : null};
 }
 // SUM-2: the two hours I was waited for most
 function sumWorst(days) {
@@ -160,7 +161,9 @@ function sumDraw(b, d) {
       // SUM-7 (#569): what the agents' time gave, beside the lever: the tasks worked on and the pull requests opened
       el("div", {class: "sum-out", text: t("sumOut", d.worked || 0, d.prs || 0)})),
     sumFig(sumNum(S.parallel, 1, true), t("sumPeak", Math.round(S.peak)), "par", t("sumPar"), t("sumParSub"), null,
-      sumCmp(S.parallel, was("parallel"), P && sumNum(P.parallel, 1, true), true)),
+      sumCmp(S.parallel, was("parallel"), P && sumNum(P.parallel, 1, true), true),
+      // SUM-1b (#667): the sessions whose work went on without me (working, or waiting on a tool, a subagent or a process)
+      S.goingPeak ? el("div", {class: "sum-out", title: t("sumGoingTip"), text: t("sumGoing", sumNum(S.going, 1, true), S.goingPeak)}) : null),
     sumFig(...sumSplit(S.alone), "alone", t("sumAlone"), t("sumAloneSub", sumPct(S.agent ? S.alone / S.agent : 0)), null,
       sumCmp(S.alone, was("alone"), P && sumDur(P.alone), true)),
     sumFig(...sumSplit(S.wait), "wait", t("sumWait"),
