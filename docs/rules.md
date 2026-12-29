@@ -2409,6 +2409,16 @@ ASG-13. **A task in flight is never in two places, nor in none** (#707). A queue
         A claimed one is claimed once, and the same text queued again meanwhile is a new assignment. A session that
         goes away strands only what is still queued when the card is written. Whether the board can only copy a task
         is decided by the routing itself, not by a look before it.
+ASG-14. **Third review's corrections** (#709). However typing ends, an error too, the task reserved is settled or back at
+        the queue's head; a session has one reservation at a time; a task typed is settled by its reservation only, so
+        the same text queued again meanwhile is still to be typed. Close all waits for a task being typed. A claim
+        carries a token: one the board is still in the middle of (a slow resume, a laptop asleep) is never recovered,
+        and only its own token releases or gives it back. A closed Codex session resumed in its app gets the text in
+        its queue (sent, not copied). The session's last prompt is taken before the send. A move keeps every source,
+        asks each one's rule of the agent it goes to and marks the session with each. Each row keeps its own last
+        hand-over. Codex's daemon must answer initialize with a result object (CX-2a). Known limits, accepted: the same
+        text handed again to the same session while a move of it is under way can be cancelled with the moved one, or
+        be queued twice if the move fails (queue entries carry no assignment of their own).
 
 ## Notifications
 

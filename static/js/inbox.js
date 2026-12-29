@@ -78,8 +78,9 @@ const ASSIGN_MINE = new Map();  // an assignment this tab made -> {name, state}
 const ASSIGN_SAY = {delivered: "askTyped", cancelled: "askCleared", failed: "askStranded"};
 const ASSIGN_ON = ["queued", "delivered", "sent", "copied", "working", "done"];  // handed over; cancelled and failed are not
 // a row's assignment is the one it was handed to last (ASG-12: an older one the task joined, in a queue, counts from then)
-const handedAt = a => a.handed || a.at;
-function assignPut(a) { for (const r of a.rows || []) { const o = ASSIGNED.get(r); if (!o || handedAt(o) <= handedAt(a)) ASSIGNED.set(r, a); } }
+// ASG-14: each row by its own last hand-over (an older state.json has one time for all)
+const handedAt = (a, r) => (a.handed && typeof a.handed === "object" ? a.handed[r] : a.handed) || a.at;
+function assignPut(a) { for (const r of a.rows || []) { const o = ASSIGNED.get(r); if (!o || handedAt(o, r) <= handedAt(a, r)) ASSIGNED.set(r, a); } }
 const ASSIGN_FRESH = new Map();  // ASG-6: one this tab made a moment ago, until a state has it (apart from its toasts)
 function assignMine(r, name) {
   if (!r || !r.assignment) return;

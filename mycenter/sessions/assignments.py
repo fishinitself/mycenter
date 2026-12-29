@@ -60,13 +60,16 @@ def make(st, sid, agent, path, text, row=None, now=None, title=None, src=None, r
     same = next((a for a in lst if a["sid"] == sid and a["text"] == h and a["state"] in OPEN and not a.get("claim")), None) if state == QUEUED else None
     if same:
         same["rows"] += [r for r in rows if r not in same["rows"]]
-        if src and src not in srcs_of(same):  # ASG-12: each source's rule stays with it
-            same["src"] = srcs_of(same) + [src]
-        same["handed"] = now  # ASG-12: its rows' newest hand-over
+        more = [x for x in (src if isinstance(src, list) else [src]) if x and x not in srcs_of(same)]
+        if more:  # ASG-12: each source's rule stays with it
+            same["src"] = srcs_of(same) + more
+        h0 = same.get("handed")
+        same["handed"] = h0 if isinstance(h0, dict) else {r: same["at"] for r in same["rows"]}
+        same["handed"].update({r: now for r in rows})  # ASG-14: each row's own last hand-over
         return same
     a = {"id": uuid.uuid4().hex[:12], "sid": sid, "agent": agent, "path": path, "text": h, "rows": list(dict.fromkeys(rows)),
-         "at": now, "handed": now, "state": state, "history": [[state, now]], "title": (title or "")[:120],  # ASG-9: what it is about
-         **({"src": src} if src else {}), **({"prompt0": _ts(prompt0)} if prompt0 else {})}
+         "at": now, "handed": {r: now for r in rows}, "state": state, "history": [[state, now]], "title": (title or "")[:120],  # ASG-9: what it is about
+         **({"src": src} if src and src != [] else {}), **({"prompt0": _ts(prompt0)} if prompt0 else {})}
     st["assignments"] = _prune(st, lst + [a], now)
     return a
 
@@ -196,9 +199,10 @@ def recent(st, now=None):
 
 
 CLAIM_AGE = 300  # ASG-13: a claim older than this outlived the hand-over that made it (the board stopped): given back
+OWNED = set()  # ASG-14: claims (their tokens) and typings ("typing:" + sid) this board is in the middle of: never recovered
 
 
-def claim(st, aid, now=None):
+def claim(st, aid, now=None, token=None):
     """ASG-10, ASG-13 (inside update_state): take an assignment that needs the user off where its task waits (its card,
     its queue), so nothing else (the queue's typing, a second click) can have it: its text, else None. The task taken
     is kept on the assignment (state.json) until release() says it went on or give_back() puts it back, so a board
@@ -218,25 +222,30 @@ def claim(st, aid, now=None):
     if not lst:
         st[where].pop(a["sid"], None)
     a["claim"] = {"item": x, "where": where, "i": i, "prev": lst[i - 1] if i else None, "next": lst[i] if i < len(lst) else None,
-                  "at": now or time.time()}
+                  "at": now or time.time(), "token": token}
     return x["text"] if where == "stranded" else x
 
 
-def release(st, aid):
+def _mine(a, token):
+    """ASG-14: the claim is the one this token made (not one given back meanwhile and made again)."""
+    return a and a.get("claim") and (token is None or a["claim"].get("token") == token)
+
+
+def release(st, aid, token=None):
     """ASG-13: the claimed task went on: nothing to give back."""
     a = next((x for x in st.get("assignments", []) if x["id"] == aid), None)
-    if a:
+    if _mine(a, token):
         a.pop("claim", None)
 
 
-def give_back(st, aid):
+def give_back(st, aid, token=None):
     """ASG-10, ASG-12, ASG-13: a claimed task that did not go on goes back where it was: before the entry that came after
     it, or after the one that came before it, if still there (the queue may have changed meanwhile), else at its
     place."""
     a = next((x for x in st.get("assignments", []) if x["id"] == aid), None)
-    c = a and a.pop("claim", None)
-    if not c:
+    if not _mine(a, token):
         return
+    c = a.pop("claim")
     lst, prev, nxt = st.setdefault(c["where"], {}).setdefault(a["sid"], []), c["prev"], c["next"]
     j = lst.index(nxt) if nxt is not None and nxt in lst else lst.index(prev) + 1 if prev is not None and prev in lst else min(c["i"], len(lst))
     lst.insert(j, c["item"])
@@ -247,11 +256,11 @@ def recover(st, now=None):
     to be typed is taken as typed (typing is a moment: it most likely went in). Returns whether anything changed."""
     now, moved = now or time.time(), False
     for a in st.get("assignments", []):
-        if a.get("claim") and now - a["claim"]["at"] > CLAIM_AGE:
+        if a.get("claim") and a["claim"].get("token") not in OWNED and now - a["claim"]["at"] > CLAIM_AGE:
             give_back(st, a["id"])
             moved = True
     for sid, t in list((st.get("typing") or {}).items()):
-        if now - t["at"] > CLAIM_AGE:
+        if "typing:" + sid not in OWNED and now - t["at"] > CLAIM_AGE:
             st["typing"].pop(sid)
             settle(st, sid, [t["text"]], "typed", now)
             moved = True
@@ -264,7 +273,7 @@ def reserve(st, sid, text, now=None):
     """ASG-13 (inside update_state): a queued text taken off the queue to be typed now, so no move can take it while it
     is typed: True when it was still queued. done_typing() says how it went."""
     q = st.get("pending", {}).get(sid) or []
-    if text not in q:
+    if text not in q or sid in (st.get("typing") or {}):  # ASG-14: one at a time: none is written over
         return False
     q.remove(text)
     if not q:

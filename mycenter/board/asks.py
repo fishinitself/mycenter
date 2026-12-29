@@ -1,7 +1,7 @@
 """Work for a session (W-1): Ask Claude into the session picked, a new session for an issue, a PR or a task."""
 from .. import agents
 from ..agents import textgate
-import os, re, time
+import os, re, time, uuid
 from ..sessions import actions, assignments, core, fit, links, ops, places, workspace
 from ..services import issuekeys
 from ..sources import feed, lists, objects, prs
@@ -138,31 +138,44 @@ def _assigned(r, text, row, path=None, meta=None):
     command is a command for the session, not a task: none (ASG-10, the queue never settles one)."""
     if r and r.get("sid") and r["result"] in ("queued", "queued_app", "resumed", "in_app") and not str(text).startswith("/"):
         path = path or {"queued": "tab", "queued_app": "app", "resumed": "resume", "in_app": "paste"}[r["result"]]
-        m, lv, e = meta or {}, base.find_live(r["sid"]), base.INDEX.entries.get(r["sid"])
+        m = meta or {}
         # ASG-11: the session's last prompt when it is handed the task: only a newer one can be the task's own
-        p0 = ((lv or {}).get("entry") or {}).get("last_prompt_ts") or (e and getattr(e, "last_prompt_ts", None))
+        p0 = m["prompt0"] if "prompt0" in m else _last_prompt(r["sid"])
         a = actions.update_state(lambda st: assignments.make(st, r["sid"], base.agent_of(r["sid"]).name, path, text, row,
                                                              title=m.get("title"), src=m.get("src"), rows=m.get("rows") or (), prompt0=p0))
         r["assignment"] = assignments.public(a)
     return r
 
 
-def ask_route(sessions, text, sid=None, about=None, row=None, title=None, rows=(), paste=True):
+def _last_prompt(sid):
+    """ASG-11: the session's last prompt now (its live entry's, else its index entry's)."""
+    lv, e = base.find_live(sid), base.INDEX.entries.get(sid)
+    return ((lv or {}).get("entry") or {}).get("last_prompt_ts") or (e and getattr(e, "last_prompt_ts", None))
+
+
+def ask_route(sessions, text, sid=None, about=None, row=None, title=None, rows=(), paste=True, more=()):
     """Send text to the session picked (sid), else the best of an item's sessions: typed into a live one (queued in the
     Claude app), or a finished one resumed with it. None when there is no session to send it to, or "new" was picked
     (the caller makes one). about: where the text came from (an item, a source): its rule may refuse the session's
     agent (SRC-12), and a session that takes it is marked. row: the page's row it was handed from (ASG-1); title: what it
     is about (ASG-9); rows: more rows it stands for (ASG-10: a task sent again keeps the rows of the one it replaces).
     paste=False: a route that would end in the page copying the text is refused (asg_paste) before anything is done
-    (ASG-13: decided here, with the routing, not before it)."""
-    meta = {"title": title, "src": textgate.src_of(about), "rows": rows}
+    (ASG-13: decided here, with the routing, not before it). more: other sources the same text came from (ASG-14:
+    each one's rule asked of the session's agent, each marks it, all kept on the assignment)."""
+    src0 = textgate.src_of(about)
+    srcs = [x for x in [src0, *more] if x]
+    meta = {"title": title, "src": list(dict.fromkeys(srcs)) if more else src0, "rows": rows}
     s = _pick(sessions, sid)
     lv = s and s.get("live") and base.find_live(s["sid"])
     if s:
-        no = textgate.why_not((agents.of(lv) if lv else base.agent_of(s["sid"])).name, about)
-        if no:
-            raise i18n.UserError(no[0], **no[1])
-        textgate.mark(s["sid"], about)
+        name = (agents.of(lv) if lv else base.agent_of(s["sid"])).name
+        for src in [about, *more]:
+            no = textgate.why_not(name, src)
+            if no:
+                raise i18n.UserError(no[0], **no[1])
+        for src in [about, *more]:
+            textgate.mark(s["sid"], src)
+        meta["prompt0"] = _last_prompt(s["sid"])  # ASG-14: before the send: the task's own prompt is newer
     if lv and not {"send", "send_later"} & agents.of(lv).capabilities(lv.get("host")):  # AG-3
         raise i18n.UserError("agent_cannot", agent=agents.of(lv).label)
     if lv and agents.of(lv) is not agents.claude:  # CX-8: another agent takes the text its own way (Codex's queue)
@@ -185,11 +198,14 @@ def ask_route(sessions, text, sid=None, about=None, row=None, title=None, rows=(
         e = base.INDEX.entries.get(s["sid"])
         if e and e.cwd and os.path.isdir(e.cwd):
             a = base.agent_of(s["sid"])  # AG-1: a closed session's own agent (#333)
-            if a.in_app() and not paste:
+            copies = a.in_app() and a is agents.claude  # ASG-14: Codex's app gets the text in its queue (CX-9)
+            if copies and not paste:
                 _no_paste()
             a.launch(e.cwd, resume=s["sid"], prompt=text)
-            if a.in_app():  # the app opens the session; the page copies the text to paste
+            if copies:  # the app opens the session; the page copies the text to paste
                 return _assigned({**in_app(text, a), "sid": s["sid"]}, text, row, meta=meta)
+            if a.in_app():
+                return _assigned({"result": "resumed", "sid": s["sid"]}, text, row, "codex", meta=meta)
             return _assigned({"result": "resumed", "sid": s["sid"]}, text, row, meta=meta)
     return None
 
@@ -242,30 +258,34 @@ def assignment_act(b):
     to = b.get("to") if act == "move" else a and a["sid"]
     if not n or act not in ("send", "drop", "move") or (act == "send" and n != "failed") or not to or (act == "move" and to == a["sid"]):
         raise i18n.UserError("strand_gone")
-    if act != "drop":
-        lv = base.find_live(to)
-        for src in assignments.srcs_of(a)[1:]:  # ASG-12: the same text from more sources: each one's rule is asked too
-            no = textgate.why_not((agents.of(lv) if lv else base.agent_of(to)).name, src)
-            if no:
-                raise i18n.UserError(no[0], **no[1])
-    text = actions.update_state(lambda s: assignments.claim(s, aid))
+    token = uuid.uuid4().hex
+    assignments.OWNED.add(token)  # ASG-14: this claim is in hand: never recovered while it is
+    try:
+        return _act(act, aid, n, a["sid"], to, token)
+    finally:
+        assignments.OWNED.discard(token)
+
+
+def _act(act, aid, n, sid, to, token):
+    text = actions.update_state(lambda s: assignments.claim(s, aid, token=token))
     if text is None:
         raise i18n.UserError("strand_gone")
+    a = next(x for x in actions.load_state()["assignments"] if x["id"] == aid)  # as claimed (ASG-14: its sources now)
 
     def back(s):
-        assignments.give_back(s, aid)
+        assignments.give_back(s, aid, token)
 
     def gone_on(s):
         if n == "stuck":
-            assignments.settle(s, a["sid"], [text], "cleared")
-        assignments.release(s, aid)
+            assignments.settle(s, sid, [text], "cleared")
+        assignments.release(s, aid, token)
     if act == "drop":
         actions.update_state(gone_on)
         return {"result": "dropped"}
     srcs = assignments.srcs_of(a)
     try:
         r = ask_route(_items(to), text, to, about=srcs[0] if srcs else None, title=a.get("title"), rows=a.get("rows") or (),
-                      paste=n == "failed")
+                      paste=n == "failed", more=srcs[1:])
     except Exception:
         actions.update_state(back)
         raise

@@ -1092,10 +1092,10 @@ class CodexServer:
 
     def _init(self):
         assert self.conn is not None
-        self._rpc("initialize", {"clientInfo": {"name": self.NAME, "version": "1"}})
+        self._rpc("initialize", {"clientInfo": {"name": self.NAME, "version": "1"}}, strict=True)
         self.conn.send({"jsonrpc": "2.0", "method": "initialized", "params": {}})
 
-    def _rpc(self, method, params):
+    def _rpc(self, method, params, strict=False):
         assert self.conn is not None
         self.n += 1
         self.conn.send({"jsonrpc": "2.0", "id": self.n, "method": method, "params": params})
@@ -1104,6 +1104,8 @@ class CodexServer:
             if m.get("id") == self.n and "method" not in m:
                 if "error" in m:
                     raise CodexError(str((m["error"] or {}).get("message") or m["error"]))
+                if strict and not isinstance(m.get("result"), dict):  # ASG-14: initialize answers with an object
+                    raise CodexError("bad answer")
                 return m.get("result") or {}
 
     def call(self, method, params=None, timeout=10):

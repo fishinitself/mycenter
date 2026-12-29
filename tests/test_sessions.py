@@ -1394,6 +1394,96 @@ class Assignments(unittest.TestCase):
         st = actions.load_state()
         self.assertEqual((len(got), "q" in st.get("pending", {}), st["assignments"][1]["state"]), (2, False, "delivered"))
 
+    def test_typing_that_fails_or_is_queued_again(self):
+        """ASG-14: a terminal error while a task is typed gives it back at the queue's head; one reservation per session
+        at a time; the same text queued again while the board waits after typing is a new task, not taken as typed."""
+        _, q = self.failed_and_stuck()
+        live = {"q": {"tty": "/dev/ttys6", "status": "idle", "entry": {"id": "q"}}}
+        with mock.patch.object(actions, "type_line", side_effect=RuntimeError("iTerm2 did not answer")), self.assertRaises(RuntimeError):
+            actions.run_pending(live)
+        st = actions.load_state()
+        self.assertEqual((st["pending"]["q"], "typing" in st, self.asg.OWNED), (["Wait"], False, set()))
+        st = {"pending": {"t": ["A", "B"]}}
+        self.assertTrue(self.asg.reserve(st, "t", "A"))
+        self.assertFalse(self.asg.reserve(st, "t", "B"), "one at a time: A's is not written over")
+
+        def again(_):  # the same task handed over once more during the pause after typing
+            actions.update_state(lambda st: st.setdefault("pending", {}).setdefault("q", []).append("Wait"))
+        with mock.patch.object(actions, "type_line", return_value="ok"), mock.patch.object(actions.time, "sleep", side_effect=again):
+            actions.run_pending(live)
+        self.assertEqual(actions.load_state()["pending"]["q"], ["Wait"], "queued again: still to be typed")
+
+    def test_close_all_waits_for_the_typing(self):
+        """ASG-14: a session whose task is being typed has work still to do: Close all does not close it yet."""
+        from mycenter.board import power
+        actions.update_state(lambda st: st.update(power_off={"closing": ["z"]}, typing={"z": {"text": "Go", "at": time.time()}}))
+        s = {"tty": "/dev/ttys4", "status": "idle", "entry": {"id": "z"}, "bg": []}
+        with mock.patch.object(power, "_close", return_value="ok") as close:
+            power.power_tick({"z": s})
+            self.assertFalse(close.called)
+            actions.update_state(lambda st: st.pop("typing"))
+            power.power_tick({"z": s})
+            self.assertTrue(close.called)
+        actions.update_state(lambda st: st.pop("power_off", None))
+
+    def test_a_live_claim_is_not_recovered(self):
+        """ASG-14: a claim this board is still in the middle of (a slow resume, a laptop asleep) is not given back,
+        however old; one given back is not released, nor given back again, by an older token."""
+        T = 10_000_000
+        st = {"pending": {"q": ["Wait"]}}
+        a = self.asg.make(st, "q", "claude", "tab", "Wait", None, now=T - 3600)
+        self.asg.claim(st, a["id"], now=T, token="t1")
+        self.asg.OWNED.add("t1")
+        try:
+            self.assertFalse(self.asg.recover(st, now=T + 10 * self.asg.CLAIM_AGE))
+        finally:
+            self.asg.OWNED.discard("t1")
+        self.assertTrue(self.asg.recover(st, now=T + 10 * self.asg.CLAIM_AGE))
+        self.asg.claim(st, a["id"], now=T, token="t2")
+        self.asg.give_back(st, a["id"], "t1")
+        self.asg.release(st, a["id"], "t1")
+        self.assertEqual((st["pending"].get("q"), a["claim"]["token"]), (None, "t2"))
+
+    def test_a_move_keeps_every_source_and_the_prompt_before(self):
+        """ASG-14: moved, the new assignment keeps every source its text came from and each marks the session; its
+        prompt0 is the session's last prompt before the send (Codex may log the task's own at once)."""
+        from mycenter.board import asks
+        from mycenter.agents import textgate
+        _, q = self.failed_and_stuck()
+        actions.update_state(lambda st: st["assignments"][1].update(src=["mail", "teams"]))
+        cx = {"agent": "codex", "host": "term", "tty": "/dev/ttys5", "status": "idle", "entry": {"id": "o", "cwd": TMP, "last_prompt_ts": "2026-12-29T10:00:00Z"}, "bg": []}
+        sent = lambda sid, texts: cx["entry"].update(last_prompt_ts="2026-12-29T10:05:00Z")
+        marks = []
+        with mock.patch.object(asks.base, "find_live", side_effect=lambda sid: cx if sid == "o" else None), \
+                mock.patch.object(asks.agents.codex, "send", side_effect=sent), mock.patch.object(textgate, "why_not", return_value=None), \
+                mock.patch.object(textgate, "mark", side_effect=lambda sid, src: marks.append(src)), \
+                mock.patch.object(asks.agents.codex, "capabilities", return_value={"send"}):
+            asks.assignment_act({"id": q, "act": "move", "to": "o"})
+        new = actions.load_state()["assignments"][-1]
+        self.assertEqual((new["sid"], self.asg.srcs_of(new), new["prompt0"]), ("o", ["mail", "teams"], self.asg._ts("2026-12-29T10:00:00Z")))
+        self.assertEqual(marks, ["mail", "teams"])
+
+    def test_a_closed_codex_app_session_gets_it(self):
+        """ASG-14: a closed Codex session resumed in its app gets the text in its queue: sent, not copied; a failed task
+        moved there leaves its card."""
+        from mycenter.board import asks
+        f, _ = self.failed_and_stuck()
+        with mock.patch.object(asks.base, "find_live", return_value=None), \
+                mock.patch.dict(asks.base.INDEX.entries, {"o": core.Entry(id="o", cwd=TMP, agent="codex", n_prompts=1)}), \
+                mock.patch.object(asks.agents.codex, "in_app", return_value=True), mock.patch.object(asks.agents.codex, "on", return_value=True), \
+                mock.patch.object(asks.agents.codex, "launch") as launch:
+            r = asks.assignment_act({"id": f, "act": "move", "to": "o"})
+        self.assertTrue(launch.called)
+        st = actions.load_state()
+        self.assertEqual((r["result"], st["assignments"][-1]["path"], st["assignments"][-1]["state"], actions.stranded("f")), ("resumed", "codex", "sent", []))
+
+    def test_each_row_its_own_hand_over(self):
+        """ASG-14: a row joining a queued task does not take back the task's other rows from where they went since."""
+        st = {}
+        a = self.asg.make(st, "s", "claude", "tab", "Do", "x", now=100)
+        self.asg.make(st, "s", "claude", "tab", "Do", "y", now=300)
+        self.assertEqual(a["handed"], {"x": 100, "y": 300})
+
     def test_a_claim_outlives_a_stopped_board(self):
         """ASG-13: a claimed task is kept on its assignment in state.json: claimed once; a board stopped before it went on
         gives it back after CLAIM_AGE; a text the board stopped typing is taken as typed."""
@@ -1580,17 +1670,18 @@ class Assignments(unittest.TestCase):
         st = {}
         a = self.asg.make(st, "s", "claude", "tab", "Do", None, now=T)
         self.assertIs(self.asg.make(st, "s", "claude", "tab", "Do", "r2", now=T + 5, src="mail"), a)
-        self.assertEqual((self.asg.srcs_of(a), a["handed"]), (["mail"], T + 5))
+        self.assertEqual((self.asg.srcs_of(a), a["handed"]), (["mail"], {"r2": T + 5}))
         self.asg.make(st, "s", "claude", "tab", "Do", None, now=T + 6, src="teams")
         self.assertEqual(self.asg.srcs_of(a), ["mail", "teams"])
         a["src"], seen = ["mail", "teams"], []
         with mock.patch.object(textgate, "why_not", side_effect=lambda ag, s: seen.append(s) or (("no", {}) if s == "teams" else None)):
             self.fresh()
             actions.update_state(lambda s: s.update(assignments=[dict(a, state="queued", at=T - 9999)], pending={"s": ["Do"]}))
-            with mock.patch.object(asks.base, "find_live", return_value=None), self.assertRaises(asks.i18n.UserError):
-                asks.assignment_act({"id": a["id"], "act": "move", "to": "t"})
+            p1, p2, p3 = self.to_o()
+            with p1, p2, p3, self.assertRaises(asks.i18n.UserError):
+                asks.assignment_act({"id": a["id"], "act": "move", "to": "o"})
         self.assertIn("teams", seen)
-        self.assertEqual(actions.load_state()["pending"], {"s": ["Do"]}, "refused before it was taken")
+        self.assertEqual(actions.load_state()["pending"], {"s": ["Do"]}, "refused: given back as it was")
 
     def test_given_back_after_its_neighbour(self):
         """ASG-12: a task given back goes after the entry that was before it, though the queue changed meanwhile."""
