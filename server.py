@@ -88,12 +88,15 @@ class H(BaseHTTPRequestHandler):
             if u.path == "/":
                 with open(os.path.join(ROOT, "static", "index.html"), "rb") as f:
                     return self._send(200, f.read().replace(b"__TOKEN__", TOKEN.encode()), "text/html")
+            if u.path == "/manifest.webmanifest":  # NOTE-3 (#682): the board can be installed as an app of the browser
+                with open(os.path.join(ROOT, "static", "manifest.webmanifest"), "rb") as f:
+                    return self._send(200, f.read(), "application/manifest+json")
             m = re.fullmatch(r"/(fonts|css|js|images)/([\w.-]+)", u.path)
             if m:  # local assets for the board and its themes
                 folder, name = m[1], m[2]
                 path = os.path.join(ROOT, "static", folder, name)
                 types = {".woff2": "font/woff2", ".css": "text/css; charset=utf-8", ".js": "text/javascript; charset=utf-8",
-                         ".jpg": "image/jpeg"}
+                         ".jpg": "image/jpeg", ".png": "image/png"}
                 if os.path.splitext(name)[1] not in types or not os.path.isfile(path):
                     return self._send(404, {"error": "not found"})
                 with open(path, "rb") as f:

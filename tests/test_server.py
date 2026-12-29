@@ -60,6 +60,23 @@ class Server(unittest.TestCase):
         with self.assertRaises(urllib.error.HTTPError):
             self.post("/api/refresh", {}, token=False)
 
+    def test_the_board_installs_as_an_app(self):
+        """NOTE-3 (#682): the page names its manifest and icon; the manifest is served as one, standalone, from /, and
+        each icon it names is a PNG of its size."""
+        page = self.get("/")
+        self.assertIn('rel="manifest" href="/manifest.webmanifest"', page)
+        self.assertIn('rel="icon" type="image/png" href="/images/icon-192.png"', page)
+        with urllib.request.urlopen(f"http://127.0.0.1:{self.port}/manifest.webmanifest", timeout=10) as r:
+            self.assertEqual(r.headers.get_content_type(), "application/manifest+json")
+            m = json.load(r)
+        self.assertEqual((m["name"], m["start_url"], m["display"]), ("MY CENTER", "/", "standalone"))
+        for icon in m["icons"]:
+            with urllib.request.urlopen(f"http://127.0.0.1:{self.port}{icon['src']}", timeout=10) as r:
+                self.assertEqual(r.headers.get_content_type(), "image/png")
+                body = r.read()
+            w, h = int.from_bytes(body[16:20], "big"), int.from_bytes(body[20:24], "big")
+            self.assertEqual(f"{w}x{h}", icon["sizes"])
+
     def test_page(self):
         self.assertIn("MY CENTER", self.get("/"))
         self.assertIn("const I18N", self.get("/js/i18n.js"))
