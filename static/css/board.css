@@ -2087,3 +2087,7 @@ dialog button:disabled, dialog button:disabled:hover { opacity: .5; cursor: defa
 /* SPD-6a (#612): no connection to the board: a steady mark in the header */
 #offline { display: inline-flex; align-items: center; gap: 4px; margin-left: 10px; padding: 2px 8px; border-radius: 6px; font-size: 12px; color: var(--me); background: color-mix(in srgb, var(--me) 12%, transparent); white-space: nowrap; }
 #offline .gi { width: 12px; height: 12px; }
+
+/* NOTE-2 (#672): the bell beside Your turn's count: dim while off, the waiting colour while on */
+.note-bell { margin-left: auto; background: none; border: 0; padding: 2px 4px; color: var(--muted); opacity: .6; cursor: pointer; }
+.note-bell:hover { opacity: 1; } .note-bell.on { color: var(--me); opacity: 1; } .note-bell .ic { width: 15px; height: 15px; }

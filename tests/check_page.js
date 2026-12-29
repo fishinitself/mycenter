@@ -1050,4 +1050,19 @@ for (const lang of langs) {
     const off = stripSpan(now, ["09:00", "18:00"], [ev(at(28, 22), at(30, 22))]);
     if (off.today.length !== 1 || off.to.getHours() !== 18) fail("#663: an absence over the day is drawn where it overlaps, stretching nothing");
   }
+  {  // NOTE-1 (#672): a row new to Your turn is news; what waited at the first look, one I see, a wait not new, is not
+    const sinceOf = s => s.status_since || 0;
+    const turnNews = new Function("sinceOf", fnSrc("board.js", "turnNews") + "; return turnNews;")(sinceOf);
+    const S = (id, since, tty) => ({entry: {id}, status_since: since, tty});
+    const off = {visible: false, front: {}};
+    let r = turnNews([S("a", 10)], null, off);
+    if (r.news.length) fail("NOTE-1: what waits when the page opens is news");
+    r = turnNews([S("a", 10), S("b", 20, "t2"), S("c", 30, "t3")], r.seen, {visible: false, front: {tty: "t3", front: true}});
+    if (r.news.map(s => s.entry.id).join() !== "b") fail("NOTE-1: news should be b alone (a waited before, c's tab is in front): " + r.news.map(s => s.entry.id));
+    if (turnNews([S("a", 10), S("b", 20)], r.seen, off).news.length) fail("NOTE-1: the same wait is news again");
+    if (turnNews([S("a", 40)], r.seen, off).news.length !== 1) fail("NOTE-1: a new wait of the same session is not news");
+    if (turnNews([S("d", 50)], r.seen, {visible: true, front: {}}).news.length) fail("NOTE-1: news while the board is in front");
+    for (const f of ["sessions.js", "map.js", "inbox.js", "summary.js", "dialogs.js"])
+      if (/new Notification\(/.test(fs.readFileSync(path.join(STATIC, "js", f), "utf8"))) fail("NOTE-2: " + f + " notifies by itself; notifyTurn decides");
+  }
 console.log(`ok: ${files.length} scripts; ${langs.join(", ")}, ${all.size} keys each; ${new Set(fields).size} Settings fields in the reference`);
