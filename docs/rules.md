@@ -2391,6 +2391,17 @@ ASG-11. **Working and done are said only on evidence** (#701). A prompt is a tas
         approval is not quiet. One handed over or sent with no word back for a day is no longer watched. The board's
         loop writes its state only when an assignment moves. The limits (300, 30 days) apply to settled history: one
         still queued, working or needing the user is kept however old, however many came after it.
+ASG-12. **Second review's corrections** (#705). An approval waited for is not quiet: the quiet starts again after it
+        (a mark of the turn's own still ends it). What the limits keep includes every one still watched (handed over or
+        sent in the last day); settled history is aged and ordered by when it settled. The same text queued from more
+        than one source is one assignment that keeps every source, and a move or retry asks each one's rule. A row
+        belongs to the assignment it was handed to last: one its task joined in a queue counts from then. A claimed
+        task given back goes before the entry that came after it, else after the one before it, else to its place. A
+        tab watches its own queued one until its outcome is told, however long; the minute a fresh one stands for the
+        row is kept apart from that watch. A garbled answer from Codex's daemon to initialize is no answer (CX-2a).
+        Known limits, accepted: a failure to write state.json right after a task went to Codex may give it back to be
+        sent again; a browser without Web Locks claims notifications without a lock; a notification the browser
+        refuses to make is not tried again.
 
 ## Notifications
 

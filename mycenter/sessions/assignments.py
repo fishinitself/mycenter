@@ -31,12 +31,20 @@ def digest(text):
 
 
 def _prune(st, lst, now):
-    """ASG-5, ASG-11: the limits apply to the history that is settled; an assignment still open, working or needing the
-    user is kept however old, and however many came after it."""
-    live = [a for a in lst if a["state"] in OPEN + (WORKING,) or needs(st, a, now)]
-    done = [a for a in lst if a not in live and now - a["at"] < AGE][-max(0, KEEP - len(live)):] if len(live) < KEEP else []
-    keep = {id(a) for a in live + done}
+    """ASG-5, ASG-11, ASG-12: the limits apply to the history that is settled, aged and ordered by when it settled; an
+    assignment still open, working, watched (handed over or sent, not yet confirmed), claimed or needing the user is
+    kept however old, and however many came after it."""
+    live = [a for a in lst if a["state"] in OPEN + (WORKING,) or watchable(a, now) or a.get("claim") or needs(st, a, now)]
+    ids = {id(a) for a in live}
+    done = sorted((a for a in lst if id(a) not in ids and now - a["history"][-1][1] < AGE), key=lambda a: a["history"][-1][1])
+    keep = ids | {id(a) for a in (done[-(KEEP - len(live)):] if len(live) < KEEP else [])}
     return [a for a in lst if id(a) in keep]
+
+
+def srcs_of(a):
+    """ASG-12: every source whose text an assignment carries (the same text from two sources is one assignment)."""
+    s = a.get("src")
+    return [x for x in (s if isinstance(s, list) else [s]) if x]
 
 
 def make(st, sid, agent, path, text, row=None, now=None, title=None, src=None, rows=(), prompt0=None):
@@ -52,9 +60,12 @@ def make(st, sid, agent, path, text, row=None, now=None, title=None, src=None, r
     same = next((a for a in lst if a["sid"] == sid and a["text"] == h and a["state"] in OPEN), None) if state == QUEUED else None
     if same:
         same["rows"] += [r for r in rows if r not in same["rows"]]
+        if src and src not in srcs_of(same):  # ASG-12: each source's rule stays with it
+            same["src"] = srcs_of(same) + [src]
+        same["handed"] = now  # ASG-12: its rows' newest hand-over
         return same
     a = {"id": uuid.uuid4().hex[:12], "sid": sid, "agent": agent, "path": path, "text": h, "rows": list(dict.fromkeys(rows)),
-         "at": now, "state": state, "history": [[state, now]], "title": (title or "")[:120],  # ASG-9: what it is about
+         "at": now, "handed": now, "state": state, "history": [[state, now]], "title": (title or "")[:120],  # ASG-9: what it is about
          **({"src": src} if src else {}), **({"prompt0": _ts(prompt0)} if prompt0 else {})}
     st["assignments"] = _prune(st, lst + [a], now)
     return a
@@ -127,9 +138,12 @@ def advance(st, live, now=None):
         else:
             m = e.get("turn_mark") or {}
             own = m.get("mark") and _ts(m.get("since") or 0) >= a.get("prompt_at", since)
-            if status != "waiting" and "quiet_since" not in a:
+            if status == "waiting" and not own:  # ASG-12: an approval waited for is not quiet: the quiet starts after it
+                moved = a.pop("quiet_since", None) is not None or moved
+                continue
+            if "quiet_since" not in a:
                 a["quiet_since"], moved = now, True
-            if own or ("quiet_since" in a and now - a["quiet_since"] >= QUIET):
+            if own or now - a["quiet_since"] >= QUIET:
                 a["mark"] = m["mark"] if own else None
                 a.pop("quiet_since", None)
                 _to(a, DONE, now)
@@ -193,19 +207,21 @@ def claim(st, aid):
         lst.pop(i)
         if not lst:
             st["stranded"].pop(a["sid"], None)
-        return x, "stranded", i
+        return x, "stranded", i, (lst[i - 1] if i else None), (lst[i] if i < len(lst) else None), a["sid"]
     if n == "stuck":
         q, t = st["pending"][a["sid"]], text_of(st, a, "pending")
         i = q.index(t)
         q.pop(i)
         if not q:
             st["pending"].pop(a["sid"], None)
-        return t, "pending", i
+        return t, "pending", i, (q[i - 1] if i else None), (q[i] if i < len(q) else None), a["sid"]
     return None
 
 
 def give_back(st, aid, got):
-    """ASG-10: a claimed task that did not go on goes back where it was."""
-    item, where, i = got
-    a = next(x for x in st["assignments"] if x["id"] == aid)
-    st.setdefault(where, {}).setdefault(a["sid"], []).insert(i, item)
+    """ASG-10, ASG-12: a claimed task that did not go on goes back where it was: before the entry that came after it, or
+    after the one that came before it, if still there (the queue may have changed meanwhile), else at its place."""
+    item, where, i, prev, nxt, sid = got
+    lst = st.setdefault(where, {}).setdefault(sid, [])
+    j = lst.index(nxt) if nxt is not None and nxt in lst else lst.index(prev) + 1 if prev is not None and prev in lst else min(i, len(lst))
+    lst.insert(j, item)

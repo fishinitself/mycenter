@@ -756,10 +756,19 @@ class Server(unittest.TestCase):
     def test_a_daemon_that_stalls_on_initialize(self):
         """CX-2a (#703): a daemon that takes the connection but does not answer initialize is one that did not answer:
         closed, backed off, and the board's own child answers meanwhile."""
+        self.daemon_answers(socket.timeout("no answer"))
+
+    def test_a_daemon_that_garbles_initialize(self):
+        """CX-2a (#705): an answer to initialize that is not JSON, or JSON of the wrong shape, is no answer either."""
+        self.daemon_answers(ValueError("Expecting value"))
+        self.srv.bad = None
+        self.daemon_answers(["not", "an", "object"], up=True)
+
+    def daemon_answers(self, answer, up=False):
         sock = self.srv.socket_path()
-        os.makedirs(os.path.dirname(sock))
-        stop = daemon(sock, [])
-        self.addCleanup(stop)
+        if not up:
+            os.makedirs(os.path.dirname(sock), exist_ok=True)
+            self.addCleanup(daemon(sock, []))
         tries, closed = [], []
 
         class Stall:
@@ -770,7 +779,9 @@ class Server(unittest.TestCase):
                 pass
 
             def recv(self):
-                raise socket.timeout("no answer")
+                if isinstance(answer, Exception):
+                    raise answer
+                return answer
 
             def close(self):
                 closed.append(1)

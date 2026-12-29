@@ -77,15 +77,23 @@ let ASSIGNED = new Map();       // the row -> its assignment
 const ASSIGN_MINE = new Map();  // an assignment this tab made -> {name, state}
 const ASSIGN_SAY = {delivered: "askTyped", cancelled: "askCleared", failed: "askStranded"};
 const ASSIGN_ON = ["queued", "delivered", "sent", "copied", "working", "done"];  // handed over; cancelled and failed are not
-function assignPut(a) { for (const r of a.rows || []) { const o = ASSIGNED.get(r); if (!o || o.at <= a.at) ASSIGNED.set(r, a); } }
-function assignMine(r, name) { if (r && r.assignment) { assignPut(r.assignment); ASSIGN_MINE.set(r.assignment.id, {name, state: r.assignment.state, a: r.assignment, t: Date.now()}); } }
+// a row's assignment is the one it was handed to last (ASG-12: an older one the task joined, in a queue, counts from then)
+const handedAt = a => a.handed || a.at;
+function assignPut(a) { for (const r of a.rows || []) { const o = ASSIGNED.get(r); if (!o || handedAt(o) <= handedAt(a)) ASSIGNED.set(r, a); } }
+const ASSIGN_FRESH = new Map();  // ASG-6: one this tab made a moment ago, until a state has it (apart from its toasts)
+function assignMine(r, name) {
+  if (!r || !r.assignment) return;
+  assignPut(r.assignment);
+  ASSIGN_MINE.set(r.assignment.id, {name, state: r.assignment.state, t: Date.now()});
+  ASSIGN_FRESH.set(r.assignment.id, {a: r.assignment, t: Date.now()});
+}
 function assignmentsFrom(list, now = Date.now()) {
   const was = JSON.stringify([...ASSIGNED].map(([k, a]) => [k, a.sid, a.state]));
   ASSIGNED = new Map();
   for (const a of list || []) assignPut(a);
   // one this tab made a moment ago that a state asked for before it does not have yet stays as its answer said
   const ids = new Set((list || []).map(a => a.id));
-  for (const [id, m] of ASSIGN_MINE) if (!ids.has(id) && now - m.t < 60000) assignPut(m.a);
+  for (const [id, f] of ASSIGN_FRESH) if (ids.has(id) || now - f.t >= 60000) ASSIGN_FRESH.delete(id); else assignPut(f.a);
   // #703: by its history, so a step taken between two polls (queued, typed in, working) is still told; told once; a
   // watch ends once there is nothing more to tell (not queued any more), or after a day
   for (const a of list || []) {
@@ -96,7 +104,8 @@ function assignmentsFrom(list, now = Date.now()) {
     m.state = a.state;
     if (a.state !== "queued") ASSIGN_MINE.delete(a.id);
   }
-  for (const [id, m] of ASSIGN_MINE) if (now - m.t > 86400e3) ASSIGN_MINE.delete(id);
+  // one still queued is watched until its outcome is known (ASG-12), however long; another one gone from the states
+  for (const [id, m] of ASSIGN_MINE) if (m.state !== "queued" && !ids.has(id) && now - m.t > 86400e3) ASSIGN_MINE.delete(id);
   return was !== JSON.stringify([...ASSIGNED].map(([k, a]) => [k, a.sid, a.state]));
 }
 const rowHanded = k => { const a = ASSIGNED.get(k); return a && ASSIGN_ON.includes(a.state) ? a : null; };

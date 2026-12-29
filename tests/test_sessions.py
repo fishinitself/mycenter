@@ -1092,7 +1092,7 @@ class Assignments(unittest.TestCase):
         self.assertEqual([a["sid"] for a in got], ["q", "n"])
         self.assertNotIn("text", got[0])
         for i in range(310):
-            self.asg.make(st, f"s{i}", "claude", "codex", "T", None, now=now)
+            self.asg.make(st, f"s{i}", "claude", "paste", "T", None, now=now)  # copied: settled
         self.assertEqual(len(st["assignments"]), 300)
 
     def fresh(self):
@@ -1459,6 +1459,83 @@ class Assignments(unittest.TestCase):
             self.asg.advance(st, {"p": S("waiting", T + 1)}, now=T + t)
         self.assertEqual(b["state"], "working", "waiting for an approval is not the turn's end")
 
+    def test_quiet_then_an_approval(self):
+        """ASG-12: a quiet moment then an approval waited for: the approval starts the quiet again, and the turn is not
+        done while it waits, however long."""
+        T, Q, S = 10_000_000, self.asg.QUIET, self.S
+        st, a = self.working(T)
+        self.asg.advance(st, {"w": S("idle", T + 1)}, now=T + 10)
+        for t in range(11, 11 + 3 * Q):
+            self.asg.advance(st, {"w": S("waiting", T + 1)}, now=T + t)
+        self.assertEqual(a["state"], "working")
+        self.asg.advance(st, {"w": S("idle", T + 1)}, now=T + 12 + 3 * Q)
+        self.assertEqual(a["state"], "working", "the quiet starts after the approval")
+        self.asg.advance(st, {"w": S("idle", T + 1)}, now=T + 12 + 4 * Q)
+        self.assertEqual(a["state"], "done")
+
+    def test_the_limits_spare_what_is_watched(self):
+        """ASG-12: a task just sent, not yet confirmed, is kept past the limits; settled history goes by when it
+        settled, not by when it was made."""
+        T = 10_000_000
+        st = {}
+        old = self.asg.make(st, "o", "claude", "tab", "Old", None, now=T - 40 * 86400)
+        self.asg.settle(st, "o", ["Old"], "typed", now=T - 60)  # made long ago, typed in a minute ago
+        for i in range(self.asg.KEEP + 5):
+            self.asg.make(st, f"q{i}", "claude", "tab", "T", None, now=T)
+        new = self.asg.make(st, "cx", "codex", "codex", "New", None, now=T)
+        ids = [x["id"] for x in st["assignments"]]
+        self.assertIn(new["id"], ids, "the one just sent")
+        self.assertIn(old["id"], ids, "watched: typed in a minute ago")
+        st = {}
+        old = self.asg.make(st, "o", "claude", "tab", "Old", None, now=T - 40 * 86400)
+        self.asg.settle(st, "o", ["Old"], "cleared", now=T - 60)
+        self.asg.make(st, "x", "claude", "tab", "X", None, now=T)
+        self.assertIn(old["id"], [x["id"] for x in st["assignments"]], "settled a minute ago: within 30 days")
+
+    def test_the_same_text_from_two_sources(self):
+        """ASG-12: the same text queued from a source with no rule and from one with a rule is one assignment that
+        keeps both; a move asks each one's rule."""
+        from mycenter.board import asks
+        from mycenter.agents import textgate
+        T = 10_000_000
+        st = {}
+        a = self.asg.make(st, "s", "claude", "tab", "Do", None, now=T)
+        self.assertIs(self.asg.make(st, "s", "claude", "tab", "Do", "r2", now=T + 5, src="mail"), a)
+        self.assertEqual((self.asg.srcs_of(a), a["handed"]), (["mail"], T + 5))
+        self.asg.make(st, "s", "claude", "tab", "Do", None, now=T + 6, src="teams")
+        self.assertEqual(self.asg.srcs_of(a), ["mail", "teams"])
+        a["src"], seen = ["mail", "teams"], []
+        with mock.patch.object(textgate, "why_not", side_effect=lambda ag, s: seen.append(s) or (("no", {}) if s == "teams" else None)):
+            self.fresh()
+            actions.update_state(lambda s: s.update(assignments=[dict(a, state="queued", at=T - 9999)], pending={"s": ["Do"]}))
+            with mock.patch.object(asks.base, "find_live", return_value=None), self.assertRaises(asks.i18n.UserError):
+                asks.assignment_act({"id": a["id"], "act": "move", "to": "t"})
+        self.assertIn("teams", seen)
+        self.assertEqual(actions.load_state()["pending"], {"s": ["Do"]}, "refused before it was taken")
+
+    def test_given_back_after_its_neighbour(self):
+        """ASG-12: a task given back goes after the entry that was before it, though the queue changed meanwhile."""
+        st = {"pending": {"s": ["A", "B", "C"]}, "assignments": []}
+        b = self.asg.make(st, "s", "claude", "tab", "B", None, now=1)
+        b["at"] = 0
+        st["assignments"][0]["history"] = [["queued", 0]]
+        got = self.asg.claim(st, b["id"])
+        self.assertEqual(st["pending"]["s"], ["A", "C"])
+        st["pending"]["s"].remove("A")
+        st["pending"]["s"].insert(0, "Z")
+        self.asg.give_back(st, b["id"], got)
+        self.assertEqual(st["pending"]["s"], ["Z", "B", "C"], "A is gone: still before C")
+        got = self.asg.claim(st, b["id"])
+        st["pending"]["s"].remove("C")
+        st["pending"]["s"].insert(0, "Y")
+        self.asg.give_back(st, b["id"], got)
+        self.assertEqual(st["pending"]["s"], ["Y", "Z", "B"], "C is gone: after Z")
+        st["pending"]["s"] = ["A", "B", "C"]
+        got = self.asg.claim(st, b["id"])
+        st["pending"]["s"].remove("A")
+        self.asg.give_back(st, b["id"], got)
+        self.assertEqual(st["pending"]["s"], ["B", "C"], "not after C (its old index)")
+
     def test_only_a_newer_prompt_is_its_own(self):
         """ASG-11: a task given to Codex's queue 2 s into its current turn: that turn's prompt is not the task's; a newer
         one is, and two tasks waiting do not both take one prompt (the older takes it)."""
@@ -1514,7 +1591,7 @@ class Assignments(unittest.TestCase):
         st["stranded"]["f"][0]["asg"] = f["id"]
         q = self.asg.make(st, "q", "claude", "tab", "Wait", None, now=T - 40 * 86400)
         for i in range(400):
-            self.asg.make(st, f"s{i}", "claude", "codex", "T", None, now=T)
+            self.asg.make(st, f"s{i}", "claude", "paste", "T", None, now=T)
         ids = [x["id"] for x in st["assignments"]]
         self.assertIn(f["id"], ids)
         self.assertIn(q["id"], ids)
