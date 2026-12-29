@@ -196,6 +196,20 @@ def stranded(b):
     return r
 
 
+def assignment_act(b):
+    """ASG-7 (#695): Your turn's buttons on an assignment that needs the user: a failed one sent again ("send": into its
+    session if it lives, else it is resumed with it) or dropped; a stuck one taken off the queue ("drop")."""
+    st, act = actions.load_state(), b.get("act")
+    a = next((x for x in st.get("assignments", []) if x["id"] == b.get("id")), None)
+    n = a and assignments.needs(st, a)
+    if n == "failed" and act in ("send", "drop"):
+        return stranded({"sid": a["sid"], "text": assignments.text_of(st, a, "stranded"), "act": act})
+    if n == "stuck" and act == "drop":
+        actions.update_state(lambda s: assignments.drop_queued(s, next(x for x in s["assignments"] if x["id"] == a["id"])))
+        return {"result": "dropped"}
+    raise i18n.UserError("strand_gone")
+
+
 def reply(b):
     """CARD-6: the reply box of a waiting session's card: the text goes the way "Ask Claude" goes (ask_route): typed
     into the session's tab once its input box is empty (S-10), queued while it is busy; for a session in the Claude app

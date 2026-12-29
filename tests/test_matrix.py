@@ -31,7 +31,7 @@ BOARD = {"/api/note", "/api/snooze", "/api/link", "/api/later", "/api/hide_ref",
 VIA = {
     "/api/focus": "cap:focus", "/api/front": "cap:focus", "/api/close": "cap:close", "/api/resume": "cap:resume",
     "/api/new": "cap:new", "/api/from_jira": "cap:new", "/api/tasks/start": "cap:new", "/api/prs/session": "cap:new",
-    "/api/reply": "cap:send", "/api/stranded": "cap:send", "/api/feed/ask": "cap:send", "/api/mail/ask": "cap:send",
+    "/api/reply": "cap:send", "/api/stranded": "cap:send", "/api/assignments/act": "cap:send", "/api/feed/ask": "cap:send", "/api/mail/ask": "cap:send",
     "/api/prs/ask": "cap:send", "/api/props": "cap:rename", "/api/hook/stop": "cap:send_later",
     "/api/state": "stage:live", "/api/match": "stage:search", "/api/recap_steps": "stage:live", "/api/archive": "stage:archive", "/api/history": "stage:search",
     "/api/handoff": "handoff", "/api/handoff/status": "handoff", "/api/close_note": "helper",

@@ -267,6 +267,8 @@ class H(BaseHTTPRequestHandler):
                 return self._send(200, update.restart(base.INDEX.save))
             if p == "/api/stranded":  # S-15: send or drop a task that did not reach its session before it went away
                 return self._send(200, asks.stranded(b))
+            if p == "/api/assignments/act":  # ASG-7: an assignment that needs the user: sent again or dropped
+                return self._send(200, asks.assignment_act(b))
             if p == "/api/reply":  # CARD-6: the reply box of a waiting session's card
                 return self._send(200, asks.reply(b))
             if p == "/api/feed/ask":  # "Ask Claude" on an item of a feed in the common item format
