@@ -543,7 +543,7 @@ function notifyTurn(ss) {
   if (!r.news.length || !notifyOn()) return;
   const one = r.news.length === 1 && r.news[0];
   const n = new Notification(one ? t("noteOne", waitName(one)) : t("noteMany", r.news.length),
-    {body: one ? cutTo(askFirst(waitAsk(one)) || meWhy(one.label) || "", 180) : r.news.map(waitName).join(", "), tag: one ? "turn:" + one.entry.id : "turn", silent: false});
+    {body: one ? cutTo(askFirst(waitAsk(one)) || meWhy(one.label) || "", 180) : r.news.map(waitName).join(", "), tag: one ? "turn:" + one.entry.id : "turn", renotify: true, silent: false});  // #678: a tag alone replaces in silence
   n.onclick = () => { window.focus(); n.close(); if (one) goTo(one); };
 }
 function notifyBell() {  // NOTE-2: the switch, beside Your turn's count; the browser asks its permission on the first click

@@ -2333,7 +2333,8 @@ NOTE-1. **What is news** (#672). A notification is due when a row comes into You
 NOTE-2. **The notification** (#672). The browser's own (Web Notifications), so the same on macOS, Windows and Linux,
         while the board's page is open. One session: its name and what it asks; several at once: one notification
         with how many and their names. A click brings the board up and, for one session, goes to it as a click on its
-        row. The bell beside Your turn's count turns them on (the browser asks its permission at the first click) and
+        row. A new one for the same session (or a new burst) takes the old one's place and alerts again: never a
+        silent replacement (#678). The bell beside Your turn's count turns them on (the browser asks its permission at the first click) and
         off; it is kept per browser, off until turned on, and says when the browser blocks them.
 
 ## Security and privacy
