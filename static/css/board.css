@@ -2090,4 +2090,6 @@ dialog button:disabled, dialog button:disabled:hover { opacity: .5; cursor: defa
 
 /* NOTE-2 (#672): the bell beside Your turn's count: dim while off, the waiting colour while on */
 .note-bell { margin-left: auto; background: none; border: 0; padding: 2px 4px; color: var(--muted); opacity: .6; cursor: pointer; }
-.note-bell:hover { opacity: 1; } .note-bell.on { color: var(--me); opacity: 1; } .note-bell .ic { width: 15px; height: 15px; }
+.note-bell:hover { opacity: 1; } .note-bell .ic { width: 15px; height: 15px; }
+/* #674: on is seen at a glance: the waiting colour and a filled bell, over the panes' header buttons' grey */
+.ibhead .note-bell.on, .ibhead .note-bell.on:hover { color: var(--me); opacity: 1; } .note-bell.on .ic path:first-child { fill: currentColor; }
