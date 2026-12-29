@@ -34,20 +34,23 @@ def _prune(lst, now):
     return [a for a in lst if now - a["at"] < AGE][-KEEP:]
 
 
-def make(st, sid, agent, path, text, row=None, now=None, title=None):
+def make(st, sid, agent, path, text, row=None, now=None, title=None, src=None, rows=()):
     """ASG-1, ASG-3: record a hand-over (inside update_state). A text already queued for that session (the queue keeps
-    it once) is the same assignment: it learns the new row. Returns the assignment."""
+    it once) is the same assignment: it learns the new rows. rows: more rows it stands for (ASG-10: a task sent again
+    or elsewhere keeps the rows of the one it replaces); src: the source its text came from (ASG-10: a retry asks the
+    source's rule again). Returns the assignment."""
+    rows = [r for r in ([row] if row else []) + list(rows or []) if r]
     now = now or time.time()
     st.pop("outcomes", None)  # #693: what the queue's outcomes were before assignments
     lst = st.setdefault("assignments", [])
     h, state = digest(text), (QUEUED if path in ("tab", "app") else COPIED if path == "paste" else SENT)
     same = next((a for a in lst if a["sid"] == sid and a["text"] == h and a["state"] in OPEN), None) if state == QUEUED else None
     if same:
-        if row and row not in same["rows"]:
-            same["rows"].append(row)
+        same["rows"] += [r for r in rows if r not in same["rows"]]
         return same
-    a = {"id": uuid.uuid4().hex[:12], "sid": sid, "agent": agent, "path": path, "text": h, "rows": [row] if row else [],
-         "at": now, "state": state, "history": [[state, now]], "title": (title or "")[:120]}  # ASG-9: what it is about
+    a = {"id": uuid.uuid4().hex[:12], "sid": sid, "agent": agent, "path": path, "text": h, "rows": list(dict.fromkeys(rows)),
+         "at": now, "state": state, "history": [[state, now]], "title": (title or "")[:120],  # ASG-9: what it is about
+         **({"src": src} if src else {})}
     st["assignments"] = _prune(lst + [a], now)
     return a
 
@@ -56,11 +59,13 @@ def settle(st, sid, texts, how, now=None):
     """ASG-4: what became of the queued texts of a session (inside update_state): each open assignment of that session
     with that text moves on, by its identity, never by count."""
     now, to = now or time.time(), SETTLE[how]
-    hs = {digest(t) for t in texts}
+    hs, moved = {digest(t) for t in texts}, []
     for a in st.get("assignments", []):
         if a["sid"] == sid and a["state"] in OPEN and a["text"] in hs:
             a["state"] = to
             a["history"].append([to, now])
+            moved.append(a)
+    return moved
 
 
 def _ts(v):
@@ -106,10 +111,20 @@ def advance(st, live, now=None):
                 _to(a, DONE, now)
 
 
+def stranded_item(st, a):
+    """ASG-10: the task aside on a session's card that is this failed assignment's own: the card's entry names its
+    assignment (an older failure of the same text, dropped or sent again, is not it); an entry from before names none."""
+    items = st.get("stranded", {}).get(a["sid"], [])
+    return next((x for x in items if x.get("asg") == a["id"]), None) or \
+        next((x for x in items if "asg" not in x and digest(x["text"]) == a["text"]), None)
+
+
 def text_of(st, a, where):
     """The text of an assignment where the board still holds it (where: "stranded" or "pending"), else None."""
-    items = st.get(where, {}).get(a["sid"], [])
-    return next((t for t in (x["text"] if isinstance(x, dict) else x for x in items) if digest(t) == a["text"]), None)
+    if where == "stranded":
+        x = stranded_item(st, a)
+        return x["text"] if x else None
+    return next((t for t in st.get(where, {}).get(a["sid"], []) if digest(t) == a["text"]), None)
 
 
 def needs(st, a, now=None):
@@ -117,7 +132,7 @@ def needs(st, a, now=None):
     waits aside on the session's card: neither sent again nor dropped), "stuck" (in the queue longer than STUCK: the
     session has stayed busy), else None. A task the user cleared needs nothing: the user did it."""
     now = now or time.time()
-    if a["state"] == FAILED and text_of(st, a, "stranded") is not None:
+    if a["state"] == FAILED and stranded_item(st, a) is not None:
         return "failed"
     if a["state"] == QUEUED and now - a["at"] > STUCK and text_of(st, a, "pending") is not None:
         return "stuck"
@@ -140,12 +155,31 @@ def recent(st, now=None):
             if a["state"] in OPEN + (WORKING,) or now - a["history"][-1][1] < RECENT or needs(st, a, now)]
 
 
-def drop_queued(st, a):
-    """ASG-7: a stuck assignment taken off its session's queue by the user (inside update_state): cancelled."""
-    q = st.get("pending", {}).get(a["sid"], [])
-    t = text_of(st, a, "pending")
-    if t is not None:
-        q.remove(t)
+def claim(st, aid):
+    """ASG-10 (inside update_state): take an assignment that needs the user off where its task waits (its card, its
+    queue), so nothing else (the queue's typing, a second click) can have it: (text, where, index), else None. It is
+    settled only once the task has gone on; give_back() puts it back if it has not."""
+    a = next((x for x in st.get("assignments", []) if x["id"] == aid), None)
+    n = a and needs(st, a)
+    if n == "failed":
+        lst, x = st["stranded"][a["sid"]], stranded_item(st, a)
+        i = lst.index(x)
+        lst.pop(i)
+        if not lst:
+            st["stranded"].pop(a["sid"], None)
+        return x, "stranded", i
+    if n == "stuck":
+        q, t = st["pending"][a["sid"]], text_of(st, a, "pending")
+        i = q.index(t)
+        q.pop(i)
         if not q:
             st["pending"].pop(a["sid"], None)
-        settle(st, a["sid"], [t], "cleared")
+        return t, "pending", i
+    return None
+
+
+def give_back(st, aid, got):
+    """ASG-10: a claimed task that did not go on goes back where it was."""
+    item, where, i = got
+    a = next(x for x in st["assignments"] if x["id"] == aid)
+    st.setdefault(where, {}).setdefault(a["sid"], []).insert(i, item)

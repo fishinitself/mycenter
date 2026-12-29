@@ -137,7 +137,10 @@ def strand_gone(live, now=None):
                     st.get("pending", {}).pop(sid, None)
                 lst = st.setdefault("stranded", {}).setdefault(sid, [])
                 lst += [{"text": c, "at": now} for c in texts if c not in {x["text"] for x in lst}]
-                assignments.settle(st, sid, texts, "stranded")  # ASG-4
+                for a in assignments.settle(st, sid, texts, "stranded"):  # ASG-4
+                    for x in lst:  # ASG-10: the card's entry names the failure that is its own now
+                        if assignments.digest(x["text"]) == a["text"]:
+                            x["asg"] = a["id"]
         update_state(f)
         for sid in moved:
             _gone.pop(sid, None)
@@ -243,6 +246,8 @@ def run_pending(live):
                     t, n = _sent.get((sid, c), (0, 0))
                     if t and now - t < RENAME_WAIT:
                         continue  # typed a moment ago: wait to see it take effect
+                if not c.startswith("/") and c not in pending(sid):
+                    continue  # ASG-10: taken off the queue meanwhile (cleared, sent elsewhere): not typed here
                 if type_line(s["tty"], c) != "ok":
                     break
                 if c.startswith("/rename "):

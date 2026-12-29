@@ -2371,6 +2371,16 @@ ASG-9. **Where it went, and elsewhere** (#697). An assignment keeps what it is a
        menu lists them, newest first: when, what about, what became of it. On Your turn's row of one that needs the
        user (ASG-7), "Another session…" lists the other live sessions: the one picked gets the task instead, and the
        first is settled (taken off its card or its queue).
+ASG-10. **A task is never lost or doubled on its way again** (#699). An assignment keeps its source: sent again or
+        elsewhere, the source's rule is asked again (SRC-12), on Your turn and on the card (S-15) alike, and the new
+        one keeps the rows and title of the one it replaces, so its rows stay handed over. The task is claimed first,
+        taken off its card or queue at once, so a second click finds nothing and the queue's typing, which checks
+        each text is still queued before typing it, does not type it into the first session; it is settled once it
+        has gone on and given back, in its place, if it has not. A card's entry names the failure that is its own: an
+        older failure of the same text, dropped or sent again, needs nothing. To a session the board can only copy a
+        text for, a failed task goes and stays on its card (nothing says the paste happened), and a stuck one is
+        refused. "Another session…" reaches a live session of any agent. A slash command is a command, never an
+        assignment.
 
 ## Notifications
 
