@@ -89,7 +89,8 @@ class ClaudeActions(unittest.TestCase):
                 mock.patch.dict(asks._stop_hook, {"c2": 1}):
             sessionops.props({"sid": "c1", "name": "Fix", "color": "red", "model": "opus"})
             self.assertEqual(agents.claude.focus(term), "ok")
-            self.assertEqual(asks.queue_for_app("c2", "go on"), {"result": "queued_app", "sid": "c2"})
+            r = asks.queue_for_app("c2", "go on")
+            self.assertEqual((r.pop("assignment")["state"], r), ("queued", {"result": "queued_app", "sid": "c2"}))  # ASG-1
         self.assertEqual(q.call_args_list[0].args, ("c1", ["/rename Fix", "/color red", "/model opus"]))
         self.assertEqual(q.call_args_list[1].args, ("c2", ["go on"]))
         foc.assert_called_once_with("/dev/ttys001")

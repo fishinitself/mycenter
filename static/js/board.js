@@ -502,7 +502,7 @@ function startingTurn(d) {
 }
 function renderTurn(ss) {
   const now = Date.now() / 1000, byObj = s => /_waits$/.test((s.label || {}).code || ""), since = (a, b) => (a.status_since || 0) - (b.status_since || 0);
-  const row = (s, q, obj) => [s, waitName(s), ago(Math.max(0, now - (sinceOf(s) || now))), cutTo(q, 240), obj, obj && s.via ? (RS_SENT.get("t:" + s.via.sig) === s.entry.id ? 2 : 1) : 0];
+  const row = (s, q, obj) => [s, waitName(s), ago(Math.max(0, now - (sinceOf(s) || now))), cutTo(q, 240), obj, obj && s.via ? ((rowHanded("t:" + s.via.sig) || {}).sid === s.entry.id ? 2 : 1) : 0];
   const rows = [...ss.filter(s => !byObj(s)).sort(since).map(s => row(s, askFirst(waitAsk(s)), false)),
                 ...ss.filter(byObj).sort(since).map(s => row(s, meWhy(s.label), true))];  // M-0h (#627 G): the Board's words for why
   const sig = LANG + "|" + JSON.stringify(rows.map(r => [r[0].entry.id, ...r.slice(1)]));  // the hand-over state (r[5]) too
@@ -512,14 +512,14 @@ function renderTurn(ss) {
   if (box.dataset.sig === sig) return;
   box.dataset.sig = sig;
   // a session that waits for an object of its card: its news can be handed to it ("Hand over", a ⌘-click), once a state
-  const hand = s => { const k = "t:" + s.via.sig, t0 = Date.now(); if (RS_FLIGHT.has(k)) return; RS_FLIGHT.add(k);
-    Promise.resolve(s.via.ask(s.entry.id)).then(ok => { if (ok === true) { rsSent(k, s.entry.id, t0); box.dataset.sig = ""; renderTurn(ss); goTo(s); } }).finally(() => RS_FLIGHT.delete(k)); };
+  const hand = s => { const k = "t:" + s.via.sig; if (RS_FLIGHT.has(k)) return; RS_FLIGHT.add(k);
+    Promise.resolve(s.via.ask(s.entry.id, k)).then(ok => { if (ok === true) { box.dataset.sig = ""; renderTurn(ss); goTo(s); } }).finally(() => RS_FLIGHT.delete(k)); };
   box.replaceChildren(...(rows.length ? rows.map(([s, name, age, q, obj, can]) => el("div", {class: "tr-row" + (obj ? " tr-obj" : ""),
     title: q || null, onclick: ev => can === 1 && isCmd(ev) ? hand(s) : goTo(s),
     tabindex: 0, onkeydown: ev => { if (ev.key === "Enter" && ev.target === ev.currentTarget) { ev.preventDefault(); can === 1 && isCmd(ev) ? hand(s) : goTo(s); } }},
     el("span", {class: "dot"}), el("span", {class: "tr-n", text: name}),
     el("span", {class: "tr-t"}, can === 1 ? el("button", {class: "rs-hand", text: t("rsHand"), title: t("rsTipHand", name, CMD), onclick: ev => { ev.stopPropagation(); hand(s); }})
-      : can === 2 ? el("span", {class: "rs-handed", text: t("rsHanded"), title: t("rsHandedTip", name)}) : null, el("span", {class: "tr-age", text: age, title: t("turnAgeTip")})),
+      : can === 2 ? handedMark(rowHanded("t:" + s.via.sig), name) : null, el("span", {class: "tr-age", text: age, title: t("turnAgeTip")})),
     q ? el("span", {class: "tr-q", text: q}) : null))
     : [el("div", {class: "tr-empty", text: t("turnEmpty")})]));
 }
@@ -738,12 +738,12 @@ function sessionTurn(s0, prs, mails, waits) {
   // M-9 (#457): a snoozed session is out of my turn with its objects too; they keep their place on the Radar
   if ((pr || it || m) && s0.snooze) {  // TURN-5 (#459): its own question stays the primary reason, the objects after it
     const o = pr && !(s0.label || {}).snoozed ? {code: "pr_waits", arg: prShort(pr), sig: "pr:" + pr.key + ":" + pr.updated} : null;
-    return {lane: "snoozed", label: {...(o ? {code: o.code, arg: o.arg} : s0.label), snoozed: true}, via: o ? {sig: o.sig, ask: sid => prAsk(pr, undefined, sid)} : undefined};
+    return {lane: "snoozed", label: {...(o ? {code: o.code, arg: o.arg} : s0.label), snoozed: true}, via: o ? {sig: o.sig, ask: (sid, row) => prAsk(pr, undefined, sid, false, row)} : undefined};
   }
-  if (pr) return {lane: "me", label: {code: "pr_waits", arg: prShort(pr)}, status_since: pr.updated || s0.status_since, via: {sig: "pr:" + pr.key + ":" + pr.updated, ask: sid => prAsk(pr, undefined, sid)}};
+  if (pr) return {lane: "me", label: {code: "pr_waits", arg: prShort(pr)}, status_since: pr.updated || s0.status_since, via: {sig: "pr:" + pr.key + ":" + pr.updated, ask: (sid, row) => prAsk(pr, undefined, sid, false, row)}};
   if (it) { const name = waits.find(w => w[1] === it)[0];
-    return {lane: "me", label: {code: "q_waits", arg: (it.key ? it.key + " · " : "") + (it.who || it.title || "")}, status_since: tsSec(it.when) || s0.status_since, via: {sig: "f:" + name + ":" + it.id + ":" + (it.sig || ""), ask: sid => feedAsk(name, it, sid)}}; }
-  if (m) return {lane: "me", label: {code: "mail_waits", arg: m.subject || ""}, status_since: tsSec(m.received) || s0.status_since, via: {sig: "m:" + m.id, ask: sid => mailAsk(m, sid)}};
+    return {lane: "me", label: {code: "q_waits", arg: (it.key ? it.key + " · " : "") + (it.who || it.title || "")}, status_since: tsSec(it.when) || s0.status_since, via: {sig: "f:" + name + ":" + it.id + ":" + (it.sig || ""), ask: (sid, row) => feedAsk(name, it, sid, row)}}; }
+  if (m) return {lane: "me", label: {code: "mail_waits", arg: m.subject || ""}, status_since: tsSec(m.received) || s0.status_since, via: {sig: "m:" + m.id, ask: (sid, row) => mailAsk(m, sid, row)}};
   return {lane: s0.lane, label: s0.label};
 }
 // RAD-18: what I have done leaves the Radar and Your turn soon. The page reads a source again as soon as the board has
@@ -828,6 +828,7 @@ async function refresh() {
     const d = LAST && refresh.local ? LAST : await stateGet();
     LAST = d; FRONT = d.front || {};
     RECAPS = new Map((d.recaps || []).map(x => [x.sid, x]));  // REC-5: the cards show them
+    if (!refresh.local && assignmentsFrom(d.assignments)) { const tb = $("lTurn"); if (tb) tb.dataset.sig = ""; }  // ASG-6: before the rows are drawn
     if (!refresh.local) {
       followSources(d.radar && d.radar.sources);
       SOURCES = (d.radar && d.radar.sources) || []; showCheck();
@@ -892,7 +893,6 @@ async function refresh() {
     renderPower(d.power, d.live.length, d.power_on);
     sessionCounts(lanes, matches);
     renderRecaps(d.recaps || [], Object.values(lanes).flat());  // #627 B: the sessions as every view has them, sessionTurn's lane
-    if (!refresh.local) askWatched(d.outcomes);  // a queued text that has gone into its session's tab (S-10b)
     requestAnimationFrame(followFront);
     offline(null);
   } catch (x) { offline(x.message); }

@@ -296,11 +296,12 @@ class ReadOnly(Base):
         with mock.patch.object(agents, "live_sessions", return_value=live):
             with mock.patch.object(connections.codex, "queue") as q, mock.patch.object(asks, "queue_for_app") as app:
                 r = asks.ask_route([{"sid": "t1", "live": True, "tty": None}], "go on", sid="t1")
-            self.assertEqual(r, {"result": "queued", "sid": "t1"})
+            self.assertEqual((r.pop("assignment")["path"], r), ("codex", {"result": "queued", "sid": "t1"}))  # ASG-2: sent, no word back
             q.assert_called_once_with("t1", "go on")
             app.assert_not_called()
             with mock.patch.object(connections.codex, "queue") as q:  # CARD-6: the reply box goes the same way
-                self.assertEqual(asks.reply({"sid": "t1", "text": "yes"}), {"result": "queued", "sid": "t1"})
+                r = asks.reply({"sid": "t1", "text": "yes"})
+                self.assertEqual((r.pop("assignment")["state"], r), ("sent", {"result": "queued", "sid": "t1"}))
             q.assert_called_once_with("t1", "yes")
             self.assertEqual(sessionops.close_note({"sid": "t1"}), {})
             with mock.patch.object(recaps, "note") as note:
@@ -993,7 +994,8 @@ class Helper(Base):
                 asks.ask_route([{"sid": "t1", "live": True, "tty": None}], "from Teams", sid="t1", about={"src": "teams"})
             self.assertEqual(x.exception.code, "tg_agent")
             q.assert_not_called()
-            self.assertEqual(asks.ask_route([{"sid": "t1", "live": True, "tty": None}], "mail text", sid="t1"), {"result": "queued", "sid": "t1"})
+            r = asks.ask_route([{"sid": "t1", "live": True, "tty": None}], "mail text", sid="t1")
+            self.assertEqual((r.pop("assignment")["state"], r), ("sent", {"result": "queued", "sid": "t1"}))  # ASG-2
 
     def test_the_check_is_told_the_source(self):
         """CX-15: both callers of the Radar's check say where the item's text came from; a Teams one is not queued for Codex."""

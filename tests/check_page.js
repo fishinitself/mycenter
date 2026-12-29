@@ -1065,4 +1065,9 @@ for (const lang of langs) {
     for (const f of ["sessions.js", "map.js", "inbox.js", "summary.js", "dialogs.js"])
       if (/new Notification\(/.test(fs.readFileSync(path.join(STATIC, "js", f), "utf8"))) fail("NOTE-2: " + f + " notifies by itself; notifyTurn decides");
   }
+// ASG-6 (#693): the page keeps no hand-over marks of its own: a row's hand-over is the server's assignment
+for (const f of fs.readdirSync(path.join(STATIC, "js")).filter(f => f.endsWith(".js"))) {
+  const src = fs.readFileSync(path.join(STATIC, "js", f), "utf8");
+  if (/\bRS_SENT\b|\brsSent\(|\bASK_WATCH\b|\baskWatch|setItem\("mc\.rsSent"/.test(src)) fail("ASG-6: " + f + " keeps hand-over marks of its own; the server's assignments say");
+}
 console.log(`ok: ${files.length} scripts; ${langs.join(", ")}, ${all.size} keys each; ${new Set(fields).size} Settings fields in the reference`);

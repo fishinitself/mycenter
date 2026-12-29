@@ -1,7 +1,7 @@
 """What the page shows: the state, pull requests, mail, lists, tasks, the archive, the calendar."""
 from .. import agents
 import re, time
-from ..sessions import actions, core, fit, focus, links, places, starting
+from ..sessions import actions, assignments, core, fit, focus, links, places, starting
 from ..rules import attention, find, turn
 from ..sources import mail, meetings, prs, tasks, titles
 from ..settings import confgate
@@ -234,7 +234,6 @@ def state():
                      "power": power.how(s),  # S-19: what Close all does with it, as the power switch decides
                      "lane": lane, "label": label, "short": base._short(cwd), "links": lk, "quiet": fit.quiet(e.get("last_ts")),
                      "linked": mine, "snooze": sz, "pending": pend.get(sid, []), "stranded": st.get("stranded", {}).get(sid, []),
-                     "outcomes": st.get("outcomes", {}).get(sid, []),  # #609: what became of its queued texts
                      "config": configure.is_config_session(e, st),
                      "tree": _titled(fit.tree(fit.roles(sid, list(dict.fromkeys((e.get("wrote") or []) + (e.get("keys") or []))), mine, hidden.get(sid, []), own,
                                                         fit.made_prs((lk or {}).get("prs"), e.get("pr_links"), set(e.get("prs") or []) | set(by_url)),
@@ -249,7 +248,7 @@ def state():
     return {"live": live, "now": now, "front": actions.front(), "update": update.info(), "power": st.get("power_off"), "power_on": st.get("power_on"), "cfg_change": ch, "cfg_version": confgate.mtime_version(), "cfg_problems": confgate.problems(),
             "check_ask": checks.asking(), "model_wait": modelgate.status(),  # SEC-15
             "starting": starting.waiting({x["entry"]["id"] for x in all_live}),  # S-21
-            "outcomes": st.get("outcomes", {}),  # S-10b (#686): every session's, a gone one's too (its stranded tasks)
+            "assignments": assignments.recent(st),  # ASG-5 (#693): the hand-overs and what became of them
             "dismissed": {k: v.get("sig", "") for k, v in (st.get("dismissed") or {}).items()},
             "radar": radar.refs(radar.now_top(st.get("dismissed") or {})), "recaps": recaps.items(all_live)}
 
