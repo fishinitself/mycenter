@@ -2338,8 +2338,8 @@ NOTE-2. **The notification** (#672). The browser's own (Web Notifications), so t
         #680). The bell beside Your turn's count turns them on (the browser asks its permission at the first click) and
         off; it is kept per browser, off until turned on, and says when the browser blocks them.
 
-NOTE-3. **The board's face** (#682). The board has an icon (the header's focus aim on the aurora's night; `bin/icon.py`
-        draws it) and a web manifest (MY CENTER, standalone, from /), so a browser can install it as an app: its own
+NOTE-3. **The board's face** (#682). The board has an icon (five petals around a centre on the aurora's night,
+        #684; `bin/icon.py` draws it) and a web manifest (MY CENTER, standalone, from /), so a browser can install it as an app: its own
         window, a Dock icon, and, where the browser does so, its notifications under its own name. Nothing needs it:
         the page in a tab works as before. Notifications and the tab carry the icon. The sound of a notification is
         the system's setting for the browser, not the board's.
