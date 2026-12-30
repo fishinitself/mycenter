@@ -89,7 +89,7 @@ try {
     const inside = (c, p) => c.left >= p.left - 1 && c.right <= p.right + 1 && c.top >= p.top - 1 && c.bottom <= p.bottom + 1;
     refresh = () => Promise.resolve(); MAPF.follow = false; MAP_FOLD = new Set();
     // CARD-43 (#554): the failed build is in the builds feed as mine: its row offers Fix it; the live sessions for "go to"
-    FEEDS.builds = {items: [{id: "b1", kind: "build", type: "build", state: "failed", url: "https://tc/b/1", conf: "integration-tests"}]}; LAST = {...(LAST || {}), live: ss};
+    Radar.setFeed("builds", {items: [{id: "b1", kind: "build", type: "build", state: "failed", url: "https://tc/b/1", conf: "integration-tests"}]}); LAST = {...(LAST || {}), live: ss};
     // CARD-43 (#552): a task in focus too: its line of what its parts mean
     for (const th of THEMES) for (const language of ["en", "ru", "id", "el"]) for (const width of [1300, 700]) for (const fk of ["s:a", "o:FIT-1"]) {
       const at = th + "/" + language + "/" + width + "/" + fk + ": ";

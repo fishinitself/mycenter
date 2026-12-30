@@ -114,13 +114,6 @@ const fail = msg => { console.error(msg); process.exit(1); };
     withRecap({waits: "user", next: "Whom?", at})(s0, [], [], [])].map(r => r.lane + " " + r.label.code + (r.label.arg ? " " + r.label.arg : "")).join(" | ");
   if (asks !== "me pr_waits #862 | me pr_waits #862 | done ready") fail("sessionTurn (TURN-8, #457): a recap decided: " + asks);
 }
-// M-9: "seen" hides an item until its signature changes; a PR seen in its other form (alt) counts too
-{
-  const isDismissed = new Function("DISMISSED", fs.readFileSync(path.join(STATIC, "js", "inbox.js"), "utf8").match(/^const isDismissed = .*$/m)[0] + " return isDismissed;")({a: "v1", b: "w1"});
-  const cases = [[{did: "a", dsig: "v1"}, true], [{did: "a", dsig: "v2"}, false], [{did: "c", dsig: "x"}, false],
-    [{did: "c", dsig: "x", alt: {did: "b", dsig: "w1"}}, true], [{did: "c", dsig: "x", alt: {did: "b", dsig: "w2"}}, false]];
-  for (const [o, want] of cases) if (isDismissed(o) !== want) fail(`isDismissed (M-9): ${JSON.stringify(o)} gave ${!want}`);
-}
 // CARD-19: an opened card stays open while its session lives, whatever the session does; folds and archive cards stay too
 {
   const keepOpen = new Function(fnSrc("sessions.js", "keepOpen") + "; return keepOpen;")();
@@ -1083,12 +1076,13 @@ for (const f of modules) {
 const MODULE = {
   "assignments.js": {name: "Assignments", snapshot: "assignments", ingest: "board.js", gone: ["ASSIGNED", "ASSIGN_MINE", "ASSIGN_FRESH", "assignPut"]},
   "notifications.js": {name: "Notifications", snapshot: null, ingest: null, gone: ["TURN_SEEN", "TURN_NOTES", "turnNews", "NOTE_FRESH"]},  // G56
+  "radar.js": {name: "Radar", snapshot: "dismissed", ingest: "board.js", gone: ["PRS", "PR_BY_URL", "MAIL", "CAL", "FEEDS", "DISMISSED", "PENDING"]},  // G57
 };
 for (const f of modules) if (!MODULE[f]) fail(`ARCH-12: static/js/state/${f} has no row in check_page's MODULE (its name, field, who hands it, old names)`);
 const classic = Object.fromEntries(files.map(f => [f, fs.readFileSync(path.join(STATIC, "js", f), "utf8")]));
 for (const [m, own] of Object.entries(MODULE)) {
   for (const [f, src] of Object.entries(classic)) {
-    for (const g of own.gone) if (new RegExp("\\b" + g + "\\b").test(src)) fail(`ASG-21, ARCH-12: ${f} holds ${g}; the module ${m} does`);
+    for (const g of own.gone) if (new RegExp("(^|[^\\w$.\"'-])" + g + "(?![\\w$-])").test(src)) fail(`ASG-21, ARCH-12: ${f} holds ${g}; the module ${m} does`);
     if (!own.snapshot) continue;  // a subject of the page's own, no field of the server
     const reads = (src.match(new RegExp("\\." + own.snapshot + "\\b", "g")) || []).length, allowed = f === own.ingest ? 1 : 0;
     if (reads !== allowed) fail(`ASG-21, ARCH-12: ${f} reads the server's ${own.snapshot} ${reads} time(s); only ${m} does (${own.ingest} hands it over once)`);
@@ -1198,5 +1192,30 @@ bridged.then(() => import(require("url").pathToFileURL(path.join(MODS, "assignme
   N.reset(true);
   ok(N.look([R("z", 1)], off).news.join() === "z", "a tab that has looked once tells a new wait");
   N.reset();
+  return import(require("url").pathToFileURL(path.join(MODS, "radar.js")).href);
+}).then(({default: R}) => {  // G57: the Radar's sources and what is seen (M-9, RAD-14), run as the page runs it
+  const ok = (c, m) => { if (!c) fail("radar module: " + m); };
+  R.reset();
+  ok(R.getPrs() === null && !R.allPrs().length && R.prByUrl("u") === null, "nothing before a load");
+  R.setPrs({mine: [{url: "u1", key: "a"}], reviews: [{url: "u2", key: "b"}], errors: []});
+  ok(R.allPrs().map(p => p.key).join() === "a,b" && R.prByUrl("u2").key === "b", "the pull requests, and each by its link");
+  R.setPrs({mine: [], reviews: [{url: "u3", key: "c"}], errors: []});
+  ok(R.prByUrl("u1") === null && R.prByUrl("u3").key === "c", "a new load replaces the index");
+  R.setFeed("builds", {items: [1]}); R.setFeed("lists", {items: [2]});
+  const all = R.allFeeds(); all.extra = 1;
+  ok(R.feed("builds").items[0] === 1 && Object.keys(R.allFeeds()).join() === "builds,lists" && R.feed("nope") === null, "the feeds, a copy of them that changes nothing");
+  R.setMail({items: [3]}); R.setCal({events: []});
+  ok(R.getMail().items[0] === 3 && R.getCal().events.length === 0, "mail and calendar");
+  ok(R.fromState({a: "v1", b: "w1"}) && !R.fromState({a: "v1", b: "w1"}) && !R.fromState(null), "M-9: the state's list, changed once");
+  const cases = [[{did: "a", dsig: "v1"}, true], [{did: "a", dsig: "v2"}, false], [{did: "c", dsig: "x"}, false],
+    [{did: "c", dsig: "x", alt: {did: "b", dsig: "w1"}}, true], [{did: "c", dsig: "x", alt: {did: "b", dsig: "w2"}}, false]];
+  for (const [o, want] of cases) ok(R.isDismissed(o) === want, `M-9: isDismissed ${JSON.stringify(o)} gave ${!want}`);
+  R.mark({did: "c", dsig: "x"});
+  ok(R.isDismissed({did: "c", dsig: "x"}) && R.pendingOf("c") === true && R.seenNow({seen: false}, "c") === true, "RAD-14: a mark shows at once");
+  R.mark({did: "a", dsig: "v1"}, true);
+  ok(!R.isDismissed({did: "a", dsig: "v1"}) && R.pendingOf("a") === false && R.seenNow({seen: true}, "a") === false, "RAD-14: an unmark too");
+  R.settled("c");
+  ok(R.pendingOf("c") === undefined && R.seenNow({seen: true}, "c") === true && R.seenNow({}, "c") === false, "RAD-14: once settled, the server's word");
+  R.reset();
   console.log(done);
 }).catch(e => { console.error(e); process.exit(1); });

@@ -215,14 +215,14 @@ try {
       if (!tail().classList.contains("open")) tail().querySelector(".rs-tail-h").click();
       const T = tail(), pills = [...T.querySelectorAll(".rs-pill")].map(p => p.firstChild.textContent);
       const row = [...T.querySelectorAll(".rs-row")].find(r => r.querySelector(".pk-key") && r.querySelector(".pk-key").textContent.includes("320"));
-      return [n > 3, pills.join(","), !!row && row.querySelector(".rs-l2").textContent.startsWith(prCatLabel(FEEDS.lists.items.find(x => x.key === "payments-api#320").pr) + " · ")].join("|"); })()`, "lists on screen");
+      return [n > 3, pills.join(","), !!row && row.querySelector(".rs-l2").textContent.startsWith(prCatLabel(Radar.feed("lists").items.find(x => x.key === "payments-api#320").pr) + " · ")].join("|"); })()`, "lists on screen");
     if (onScreen === "true|waiting for me,waiting for others|true") break;
     await sleep(1000);
   }
   if (onScreen !== "true|waiting for me,waiting for others|true") errors.push("lists under the Radar (RAD-20): " + onScreen);
   // RAD-20: within a pill, what has news comes before what is quiet (the newest item made quiet goes last); a rule for
   // all lists that hides an item hides it in its list too; the search counts a list's hits
-  const listOrder = await ev(`(() => { const L = FEEDS.lists, by = {};
+  const listOrder = await ev(`(() => { const L = Radar.feed("lists"), by = {};
     for (const it of L.items) (by[it.group] = by[it.group] || []).push(it);
     const g = Object.keys(by).find(k => by[k].length > 1), xs = by[g].sort((a, b) => Date.parse(b.when) - Date.parse(a.when));
     const top = g.split(":")[0]; RS_TAILS.add("list:" + L.labels[top]);

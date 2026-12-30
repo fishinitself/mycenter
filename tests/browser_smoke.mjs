@@ -160,10 +160,10 @@ try {
         // TEAMS-13 (#509): Write in Teams… only while a sign-in has New chats on; the person from the directory, then the
         // text; the page passes both on and the server asks the system's dialog
         {
-          const keepF = FEEDS.teams, calls = [];
-          FEEDS.teams = {enabled: true, items: [], errors: [], groups: [], write: []}; renderInbox();
+          const keepF = Radar.feed("teams"), calls = [];
+          Radar.setFeed("teams", {enabled: true, items: [], errors: [], groups: [], write: []}); renderInbox();
           const hidden = $("bTeamsWrite").hidden;
-          FEEDS.teams = {enabled: true, items: [], errors: [], groups: [], write: [{inst: 0, name: "Work"}]}; renderInbox();
+          Radar.setFeed("teams", {enabled: true, items: [], errors: [], groups: [], write: [{inst: 0, name: "Work"}]}); renderInbox();
           const shown = !$("bTeamsWrite").hidden;
           api = async (path, body) => (path.startsWith("/api/teams/") && calls.push([path, body]), path === "/api/teams/people"
             ? {people: [{id: "u1", name: "Pat Doe", mail: "pat@example.test", title: "QA"}]} : path === "/api/teams/write" ? {sent: false} : keep(path, body));
@@ -175,7 +175,7 @@ try {
           const to = $("twTo").textContent;
           $("twText").value = "hello"; $("twSend").click();
           for (let i = 0; i < 40 && calls.length < 2; i++) await wait(50);
-          api = keep; $("dTeamsWrite").close(); FEEDS.teams = keepF; renderInbox();
+          api = keep; $("dTeamsWrite").close(); Radar.setFeed("teams", keepF); renderInbox();
           checks.push(hidden && shown, opened && sendOff, to.includes("Pat Doe <pat@example.test>"),
             JSON.stringify(calls) === JSON.stringify([["/api/teams/people", {inst: 0, q: "Pat"}], ["/api/teams/write", {inst: 0, user: "u1", text: "hello"}]]));
         }
@@ -843,12 +843,12 @@ try {
       tree: {roots, groups: {owned: [], mention, hidden: []}}});
     const ss = [s("w1", "me", "t1", now - 600, [n("BRD-1", "own")], []), s("w2", "me", "t2", now - 3900, [], []), s("f1", "done", "t3", now - 60, [], [n("BRD-1", "mention")]),
       s("f2", "done", "t4", now - 60, [], []), s("f3", "done", "t5", now - 60, [], []), s("f4", "done", "t6", now - 60, [], [])];
-    const front = FRONT, r0 = refresh, prs0 = PRS, last0 = LAST, feeds0 = FEEDS.teams, out = [];
+    const front = FRONT, r0 = refresh, prs0 = Radar.getPrs(), last0 = LAST, feeds0 = Radar.feed("teams"), out = [];
     const box = document.createElement("div"); box.style.width = "1100px"; document.body.append(box);
     try {
       refresh = () => Promise.resolve(); MAP_FOLD = new Set(["done"]); FRONT = {tty: "t5"}; window.__view0 = VIEW; VIEW = "map"; MAPF.follow = false; MAPF.key = "s:w1"; LAST = {live: ss};
-      PRS = {mine: [{key: "p1", card_of: "w2", builds: [{state: "failed", conf_name: "Build"}], reasons: []}], reviews: []};
-      FEEDS.teams = {enabled: true, items: [{id: "m1", card_of: "w1", title: "Ask"}, {id: "m2", card_of: "w1", title: "Ask 2"}], errors: [], groups: []};
+      Radar.setPrs({mine: [{key: "p1", card_of: "w2", builds: [{state: "failed", conf_name: "Build"}], reasons: []}], reviews: []});
+      Radar.setFeed("teams", {enabled: true, items: [{id: "m1", card_of: "w1", title: "Ask"}, {id: "m2", card_of: "w1", title: "Ask 2"}], errors: [], groups: []});
       const draw = () => { const r = mapView(ss); if (r.parentNode !== box) box.append(r); mapApply(); return [...MAPV.nodes.keys()].filter(k => /^[sf]:/.test(k)).sort().join(" "); };
       out.push(draw());  // f1: linked to the focus; f3: the terminal's; f2, f4 folded
       const more = box.querySelector('[data-k="f:done"]'), g = box.querySelector('[data-k="g:done"]');
@@ -863,7 +863,7 @@ try {
       more.click(); out.push(draw(), JSON.parse(localStorage.getItem("mc.mapFold")).join());
       box.querySelector('[data-k="g:done"]').click(); out.push(draw().includes("f:done"));
     } catch (e) { out.push("ERR " + e.message); } finally {
-      refresh = r0; FRONT = front; PRS = prs0; LAST = last0; VIEW = window.__view0; FEEDS.teams = feeds0; MAP_FOLD = new Set(); localStorage.removeItem("mc.mapFold");
+      refresh = r0; FRONT = front; Radar.setPrs(prs0); LAST = last0; VIEW = window.__view0; Radar.setFeed("teams", feeds0); MAP_FOLD = new Set(); localStorage.removeItem("mc.mapFold");
       box.remove(); MAPV.root = null; MAPV.nodes.clear(); MAPV.shown = {}; MAP.pos = null; MAPF.follow = true;
       Object.assign(MAPF, {key: null, hist: [], tty: undefined, view: null});
     }
@@ -922,12 +922,12 @@ try {
     const s = (id, roots, mention) => ({entry: {id, title: "S " + id, color: "blue"}, tty: "t" + id, lane: "done", label: {text: "x"}, tree: {roots, groups: {owned: [], mention: mention || [], hidden: []}}});
     const ss = [s("a", [{kind: "task", ref: "OBJ-1", role: "own", key: "OBJ-1", children: [{kind: "branch", ref: "b1", repo: "r", role: "own", children: [pr("https://git/r/pull/7"), chain("c1", "finished", "FAILURE")]}]}]),
       s("b", [], [{kind: "task", ref: "OBJ-1", role: "mention", key: "OBJ-1", children: []}])];
-    const front = FRONT, r0 = refresh, feeds0 = FEEDS.teams, out = [];
+    const front = FRONT, r0 = refresh, feeds0 = Radar.feed("teams"), out = [];
     const box = document.createElement("div"); box.style.width = "1300px"; document.body.append(box);
     const draw = () => { const r = mapView(ss); if (r.parentNode !== box) box.append(r); mapApply(); };
     try {
       refresh = () => Promise.resolve(); FRONT = {}; MAPF.follow = false; MAP_FOLD = new Set();
-      FEEDS.teams = {enabled: true, items: [{id: "m1", where: "Release room", title: "is OBJ-1 ready?", keys: ["OBJ-1"], url: "https://teams/x"}], errors: [], groups: []};
+      Radar.setFeed("teams", {enabled: true, items: [{id: "m1", where: "Release room", title: "is OBJ-1 ready?", keys: ["OBJ-1"], url: "https://teams/x"}], errors: [], groups: []});
       MAP_SIZE.set("g:me", {w: 172, h: 50}); MAPF.key = "o:OBJ-1"; draw();
       out.push(!MAP_SIZE.has("g:me"));  // CARD-28 (#514): none waits, the waiting branch's room goes
       const ks = [...MAPV.nodes.keys()].filter(k => /^[pbq]:/.test(k)).sort().join(" ");
@@ -943,7 +943,7 @@ try {
       const vp = box.querySelector(".map").getBoundingClientRect();
       out.push([...box.querySelectorAll(".mn")].every(n => { const r = n.getBoundingClientRect(); return r.left >= vp.left - 1 && r.right <= vp.right + 1; }));
     } catch (e) { out.push("ERR " + e.message); } finally {
-      refresh = r0; FRONT = front; FEEDS.teams = feeds0; MAPF.follow = true;
+      refresh = r0; FRONT = front; Radar.setFeed("teams", feeds0); MAPF.follow = true;
       box.remove(); MAPV.root = null; MAPV.nodes.clear(); MAPV.shown = {}; MAP.pos = null;
       Object.assign(MAPF, {key: null, hist: [], tty: undefined, view: null, shown: null, restore: undefined}); MAPF.views.clear();
     }
@@ -1696,6 +1696,9 @@ try {
   // G56 (#736): the notifications' module runs on the real page; their old globals are gone
   const nmod = await ev(`[Object.isFrozen(Notifications), typeof Notifications.look, typeof TURN_SEEN, typeof TURN_NOTES].join()`, "notifications module");
   if (nmod !== "true,function,undefined,undefined") errors.push("the notifications module (G56, ARCH-13): " + nmod);
+  // G57 (#737): the Radar's module runs on the real page and has its sources; their old globals are gone
+  const rmod = await ev(`[Object.isFrozen(Radar), typeof Radar.allPrs, typeof PRS, typeof FEEDS, typeof DISMISSED, typeof PENDING].join()`, "radar module");
+  if (rmod !== "true,function,undefined,undefined,undefined,undefined") errors.push("the Radar's module (G57, ARCH-13): " + rmod);
   const asked = await ev(`(() => {
     const said = [], t0 = toast; toast = m => said.push(m); Assignments.reset();
     const A = (id, sid, rows, state, at = 1) => ({id, sid, rows, state, at});
@@ -1946,7 +1949,7 @@ try {
       const sids = new Set([...own.prs.keys(), ...own.mails.keys(), ...own.waits.keys(), ...LAST.live.map(x => x.entry.id), "nobody"]);
       out.push([...sids].every(id => JSON.stringify(own.mails.get(id) || []) === JSON.stringify(sessionMails(id))
         && JSON.stringify(own.waits.get(id) || []) === JSON.stringify(sessionWaits(id))
-        && (!PRS || JSON.stringify(own.prs.get(id) || []) === JSON.stringify(sessionPrs(id)))));
+        && (!Radar.getPrs() || JSON.stringify(own.prs.get(id) || []) === JSON.stringify(sessionPrs(id)))));
     } catch (e) { out.push("ERR " + e.message); } finally { api = real; renderInbox = realInbox; }
     return out.join(); })()`, "refresh pace");
   if (pace !== "true,true,true,true,true,true") errors.push("refresh pace (SPD-6, #244): " + pace);
