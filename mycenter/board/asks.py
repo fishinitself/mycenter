@@ -177,10 +177,16 @@ def _last_prompt(sid):
 def _out(sid, text, path, agent, meta, deliver):
     """ASG-20: a send to another agent through the outbox: written down, sent under its lease, and its record (the
     assignment, in _assigned) takes it off in the same write. A send that raises took nothing: written off."""
+    if assignments.is_cmd(text):  # ASG-22: a command is no task: no assignment, no outbox
+        return deliver()
     tid = actions.update_state(lambda st: assignments.outbox(st, sid, text, path, agent, meta, meta.get("claim")))
+    if not tid:
+        raise Lost()  # ASG-22: the moved task was recovered before the send: nothing goes
     try:
         with actions.holding("transfer", tid):
             deliver()
+    except agents.base.Unsure:
+        raise  # ASG-22: it may have gone: kept on the outbox (its lease runs out), reconcile settles it
     except Exception:
         actions.update_state(lambda st: assignments.unsend(st, tid))
         raise
@@ -296,7 +302,7 @@ def assignment_act(b):
     a = next((x for x in st.get("assignments", []) if x["id"] == aid), None)
     n = a and assignments.needs(st, a)
     to = b.get("to") if act == "move" else a and a["sid"]
-    if not n or act not in ("send", "drop", "move") or (act == "send" and n != "failed") or not to or (act == "move" and to == a["sid"]):
+    if not n or act not in ("send", "drop", "move") or (act == "send" and n not in ("failed", "unsure")) or not to or (act == "move" and to == a["sid"]):
         raise i18n.UserError("strand_gone")
     token = uuid.uuid4().hex  # ASG-14: this claim's own (its lease, ASG-17, keeps it from being recovered meanwhile)
     return _act(act, aid, n, a["sid"], to, token)

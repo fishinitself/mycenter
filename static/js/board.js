@@ -517,7 +517,7 @@ function asgElse(anchor, a) {
 }
 function asgBtns(s) {
   const b = (text, act) => el("button", {class: "rs-hand", text: t(text), onclick: ev => { ev.stopPropagation(); act === "move" ? asgElse(ev.currentTarget, s.asg) : asgAct(s.asg, act); }});
-  return s.asg.needs === "failed" ? [b("asgAgain", "send"), b("asgElse", "move"), b("asgDrop", "drop")] : [b("asgElse", "move"), b("asgUnqueue", "drop")];
+  return s.asg.needs === "failed" || s.asg.needs === "unsure" ? [b("asgAgain", "send"), b("asgElse", "move"), b("asgDrop", "drop")] : [b("asgElse", "move"), b("asgUnqueue", "drop")];
 }
 function startingTurn(d) {
   const st = d.starting || {}, title = sid => { const o = [...OPS.values()].find(x => x.sid === sid); return (o && o.title) || sid.slice(0, 8); };

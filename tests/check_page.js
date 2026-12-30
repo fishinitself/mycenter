@@ -1095,6 +1095,10 @@ for (const f of files) {
   const reads = (src.match(/\.assignments\b/g) || []).length, allowed = f === "board.js" ? 1 : 0;  // board.js hands a state's list to it
   if (reads !== allowed) fail(`ASG-21: ${f} reads the server's assignments ${reads} time(s); only their module does (board.js hands each state's to it)`);
 }
+{  // ASG-22: the page's first state load and its polling start once its modules have run, never before
+  const calls = files.flatMap(f => fs.readFileSync(path.join(STATIC, "js", f), "utf8").split("\n").filter(l => /(^|[^\w.])paceLoop\(\)/.test(l) && !/function paceLoop/.test(l)));
+  if (calls.length !== 1 || !/mcModule\("Assignments"\)\.then\(/.test(calls[0])) fail("ASG-22: paceLoop() starts outside the modules' wait: " + JSON.stringify(calls));
+}
 const done = `ok: ${files.length} scripts, ${modules.length} module(s); ${langs.join(", ")}, ${all.size} keys each; ${new Set(fields).size} Settings fields in the reference`;
 // the assignments module's model, run here as the page runs it (ASG-6, ASG-12, ASG-14, #703)
 import(require("url").pathToFileURL(path.join(MODS, "assignments.js")).href).then(({default: A}) => {

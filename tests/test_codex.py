@@ -317,6 +317,11 @@ class ReadOnly(Base):
             with self.assertRaises(i18n.UserError) as x:
                 agents.codex.send("t1", ["hi"])
         self.assertEqual(x.exception.code, "codex_queue")
+        import subprocess
+        with mock.patch.object(connections.codex, "queue", side_effect=subprocess.TimeoutExpired("codex", 30)):
+            with self.assertRaises(agents.base.Unsure) as x:  # ASG-22: it may have taken it: not a refusal
+                agents.codex.send("t1", ["hi"])
+        self.assertEqual(x.exception.code, "codex_unsure")
         with mock.patch.object(connections.codex, "call", side_effect=connections.CodexError("no such thread")):
             with self.assertRaises(i18n.UserError) as x:
                 agents.codex.change("t1", name="New")

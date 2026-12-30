@@ -1,7 +1,7 @@
 """mycenter/sessions: lanes, the command queue, terminals, the handoff, a removed worktree.
 Run: python3 -m unittest discover -s tests"""
 import contextlib
-import json, os, shutil, subprocess, sys, tempfile, time, unittest
+import copy, json, os, shutil, subprocess, sys, tempfile, time, unittest
 from unittest import mock
 
 from home import TMP  # first: the test home, before mycenter reads it
@@ -1162,7 +1162,7 @@ class Assignments(unittest.TestCase):
         self.assertEqual(len(st["assignments"]), 300)
 
     def fresh(self):
-        actions.update_state(lambda st: [st.pop(k, None) for k in ("assignments", "pending", "stranded", "typing")])
+        actions.update_state(lambda st: [st.pop(k, None) for k in ("assignments", "pending", "stranded", "typing", "outbox")])
 
     def mine(self):
         return [(a["sid"], a["path"], a["rows"], a["state"]) for a in actions.load_state().get("assignments", [])]
@@ -1755,7 +1755,7 @@ class Assignments(unittest.TestCase):
 
     def test_a_send_stopped_between_every_two_steps(self):
         """ASG-20: a move to Codex stopped before the send, after the send before its record, or after the record: the
-        task ends in one place: recorded where it went (the source let go), or back at its source after HOLD."""
+        task ends in one place: recorded where it went (the source let go), or unsure on the target's card after HOLD (ASG-22)."""
         from mycenter.board import watch
 
         def stop_before(cx):
@@ -1768,11 +1768,12 @@ class Assignments(unittest.TestCase):
         watch.watch_assignments({"o": cx})
         st = actions.load_state()
         self.assertEqual((len(st["outbox"]), "claim" in st["assignments"][1]), (1, True), "not recovered: the outbox's, waiting")
-        with mock.patch.object(self.asg.time, "time", return_value=time.time() + self.asg.HOLD + 1):
+        with mock.patch.object(self.asg.time, "time", return_value=time.time() + self.asg.HOLD + self.asg.TTL + 1):
             watch.watch_assignments({"o": cx})
         st = actions.load_state()
-        self.assertEqual(("outbox" in st, Q(st, "q"), [a["sid"] for a in st["assignments"]]), (False, ["Wait"], ["f", "q"]),
-                         "not in its log: back at its source")
+        self.assertEqual(("outbox" in st, Q(st, "q"), [(a["sid"], a["state"]) for a in st["assignments"]][1:],
+                          [x["text"] for x in st["stranded"]["o"]]), (False, None, [("q", "cancelled"), ("o", "unsure")], ["Wait"]),
+                         "not in its log after HOLD: not proven lost (ASG-22): unsure, on the target's card, the source let go")
 
         def stop_after(cx):
             self.logged(cx)
@@ -1824,7 +1825,7 @@ class Assignments(unittest.TestCase):
         def slow(cx):
             time.sleep(0.6)
             st = actions.load_state()
-            seen.append(self.asg.reconcile(st, lambda sid: {}, time.time() + self.asg.HOLD + 1))
+            seen.append(self.asg.reconcile(st, lambda sid: {}, time.time() + self.asg.HOLD + self.asg.TTL + 1))
             self.logged(cx)
         with mock.patch.object(self.asg, "TTL", 0.3):
             self.outbox_move(slow)
@@ -1833,7 +1834,7 @@ class Assignments(unittest.TestCase):
 
     def test_a_new_send_that_never_arrived_waits_on_the_card(self):
         """ASG-20: a hand-over (no moved task) whose resume the board was stopped in, with no prompt in the session's log
-        after HOLD: its assignment is failed and its task waits on the session's card (the user sends it again or drops
+        after HOLD: its assignment is unsure (ASG-22) and its task waits on the session's card (the user sends it again or drops
         it); one whose prompt is there is recorded, sent."""
         from mycenter.board import asks, watch
         for arrived in (False, True):
@@ -1848,14 +1849,96 @@ class Assignments(unittest.TestCase):
             self.assertEqual(list(actions.load_state()["outbox"].values())[0]["path"], "resume")
             self.stopped()
             log = {"prompts": [["2999-01-01T00:00:00Z", core.prompt_key("Go on")]]} if arrived else {}
-            with mock.patch.object(self.asg.time, "time", return_value=time.time() + self.asg.HOLD + 1):
+            with mock.patch.object(self.asg.time, "time", return_value=time.time() + self.asg.HOLD + self.asg.TTL + 1):
                 watch.watch_assignments({"z": {"status": "busy", "entry": log}})
             st = actions.load_state()
             a = st["assignments"][-1]
-            self.assertEqual((a["sid"], a["rows"], a["state"], "outbox" in st), ("z", ["row:z"], "sent" if arrived else "failed", False))
+            self.assertEqual((a["sid"], a["rows"], a["state"], "outbox" in st), ("z", ["row:z"], "sent" if arrived else "unsure", False))
             self.assertEqual([x["text"] for x in st.get("stranded", {}).get("z", [])], [] if arrived else ["Go on"])
             if not arrived:
-                self.assertEqual(self.asg.needs(st, a), "failed")
+                self.assertEqual(self.asg.needs(st, a), "unsure")  # ASG-22: not proven lost: the user decides
+
+    def later(self):
+        return time.time() + self.asg.HOLD + self.asg.TTL + 1
+
+    def test_one_logged_prompt_settles_one_transfer(self):
+        """ASG-22: two unheld sends of one text to one session and one prompt of it in the log: one is sent (it takes
+        the prompt), the other unsure; a closed target's log is read from the index."""
+        from mycenter.board import watch
+        gone = self.dead_board()
+        for closed in (False, True):
+            self.fresh()
+
+            def two(st):
+                for _ in range(2):
+                    tid = self.asg.outbox(st, "o", "Wait", "codex", "codex", {"prompt0": "2026-12-29T10:00:00Z"})
+                    st["outbox"][tid]["lease"].update(gone)
+            actions.update_state(two)
+            log = {"prompts": [["2026-12-29T10:05:00Z", core.prompt_key("Wait")]]}
+            e = core.Entry(id="o", cwd=TMP, **log)
+            with mock.patch.dict(watch.base.INDEX.entries, {"o": e} if closed else {}), \
+                    mock.patch.object(self.asg.time, "time", return_value=self.later()):
+                watch.watch_assignments({} if closed else {"o": {"status": "idle", "entry": log}})
+            st = actions.load_state()
+            self.assertEqual((sorted(a["state"] for a in st["assignments"]), "outbox" in st), (["sent", "unsure"], False), closed)
+
+    def test_a_send_is_settled_by_its_last_renewal(self):
+        """ASG-22: a send renewed until a moment ago (a busy Codex queue, a slow answer) and then left: HOLD counts from
+        its last renewal, not from when it was written down."""
+        self.fresh()
+        gone, now = self.dead_board(), time.time()
+
+        def old(st):
+            tid = self.asg.outbox(st, "o", "Wait", "codex", "codex", {}, now=now - 3 * self.asg.HOLD)
+            st["outbox"][tid]["lease"].update(gone, until=now - 10)
+        actions.update_state(old)
+        self.assertFalse(actions.update_state(lambda st: self.asg.reconcile(st, lambda sid: {}, now)))
+        self.assertTrue(actions.update_state(lambda st: self.asg.reconcile(st, lambda sid: {}, now + self.asg.HOLD)))
+
+    def test_a_recovered_move_and_a_command_send_nothing_through_the_outbox(self):
+        """ASG-22: a move whose task was recovered before its send sends nothing (Lost, before the send); a command is
+        no task: it goes without an outbox or an assignment."""
+        from mycenter.board import asks
+        _, q = self.failed_and_stuck()
+        aid = actions.update_state(lambda st: next(a["id"] for a in st["assignments"] if a["sid"] == "q"))
+        self.assertTrue(actions.update_state(lambda st: self.asg.claim(st, aid, token="t1")))
+        actions.update_state(lambda st: self.asg.give_back(st, aid, "t1"))
+        deliver = mock.Mock()
+        with self.assertRaises(asks.Lost):
+            asks._out("o", "Wait", "codex", "codex", {"claim": {"aid": aid, "token": "t1"}}, deliver)
+        deliver.assert_not_called()
+        self.assertNotIn("outbox", actions.load_state())
+        asks._out("o", "/compact", "codex", "codex", {}, deliver)
+        deliver.assert_called_once()
+        self.assertNotIn("outbox", actions.load_state())
+
+    def test_a_send_that_may_have_gone(self):
+        """ASG-22: a send that may have gone (Codex took longer than its answer's time) is neither given back nor
+        written off: it stays on the outbox; with no prompt after HOLD it is unsure on the target's card, and once its
+        prompt shows it is working and off the card. The user may send it again from there."""
+        from mycenter.board import watch
+        from mycenter import agents
+
+        def unsure(cx):
+            raise agents.base.Unsure("codex_unsure")
+        with self.assertRaises(agents.base.Unsure):
+            self.outbox_move(unsure)
+        st = actions.load_state()
+        self.assertEqual((len(st["outbox"]), Q(st, "q")), (1, None), "may have gone: kept, not back at its source")
+        self.stopped()
+        with mock.patch.object(self.asg.time, "time", return_value=self.later()):
+            watch.watch_assignments({"o": {"status": "idle", "entry": {"prompts": []}}})
+        st = actions.load_state()
+        a = st["assignments"][-1]
+        self.assertEqual((a["sid"], a["state"], self.asg.needs(st, a), [x["text"] for x in st["stranded"]["o"]]),
+                         ("o", "unsure", "unsure", ["Wait"]))
+        probe = copy.deepcopy(st)
+        self.assertEqual(self.asg.claim(probe, a["id"], token="t"), "Wait", "Your turn's Send again takes it")
+        log = {"prompts": [["2999-01-01T00:00:00Z", core.prompt_key("Wait")]]}
+        watch.watch_assignments({"o": {"status": "busy", "entry": log}})
+        st = actions.load_state()
+        self.assertEqual((st["assignments"][-1]["state"], "stranded" in st and "o" in st["stranded"]), ("working", False),
+                         "it arrived after all")
 
     def test_two_board_processes(self):
         """ASG-17: a claim made by another board process is not taken from it while that process runs (and renews it);
@@ -1928,7 +2011,15 @@ class Assignments(unittest.TestCase):
                 actions.run_pending({"z": {"tty": "/dev/ttys4", "status": "idle", "entry": {"id": "z"}}})
             self.assertEqual(tick({}), [], "typed, its prompt not in the log yet")
             self.assertEqual(tick(later), closed, later)
-        self.assertEqual(tick({}, now=time.time() + self.asg.HOLD + 1), ["z"], "given up after HOLD")
+        self.assertEqual(tick({}, now=time.time() + self.asg.HOLD + self.asg.TTL + 1), ["z"], "given up after HOLD")
+        self.fresh()  # ASG-22: the same text twice, one prompt in the log: it is the first's; the second still holds
+        for _ in range(2):
+            self.hand("z", "Go")
+            with mock.patch.object(actions, "type_line", return_value="ok"), mock.patch.object(actions.time, "sleep"):
+                actions.run_pending({"z": {"tty": "/dev/ttys4", "status": "idle", "entry": {"id": "z"}}})
+        one = {"prompts": [["2999-01-01T00:00:00Z", key("Go")]]}
+        self.assertEqual(tick(one), [], "one prompt for two tasks")
+        self.assertEqual(tick({"prompts": one["prompts"] + [["2999-01-01T00:00:01Z", key("Go")]]}), ["z"], "both shown")
         self.fresh()
         self.assertEqual(tick({}, closing=("a", "z"), close=lambda x: (x["entry"]["id"] == "a" and self.hand("z", "Late")) or "ok"), ["a"])
 

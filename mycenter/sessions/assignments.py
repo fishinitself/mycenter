@@ -19,8 +19,11 @@ QUEUED, DELIVERED, SENT, COPIED, CANCELLED, FAILED = "queued", "delivered", "sen
 # ASG-8 (#697): then its session's turn: working (the session took it: its prompt is in the log after the hand-over, or
 # the app's session works on after its Stop hook took it), done (that turn ended; mark: the session's mark of it)
 WORKING, DONE = "working", "done"
+# ASG-22 (#732): unsure: sent, and the board cannot tell whether it arrived (no evidence either way): its task waits on
+# the session's card for the user (send again, another session, drop); its prompt showing up makes it working
+UNSURE = "unsure"
 OPEN = (QUEUED,)
-WATCH = (DELIVERED, SENT, WORKING)  # ASG-8: moved on by the session's turns
+WATCH = (DELIVERED, SENT, WORKING, UNSURE)  # ASG-8: moved on by the session's turns
 GRACE = 5      # ASG-8: for an assignment from before ASG-19 only: a prompt this much before the hand-over is its own
 HOLD = 120     # ASG-19: Close all gives up waiting for a task's prompt to show in its log after this (it never will)
 QUIET = 20     # ASG-8: a turn with no mark of its own ends once its session has been not busy this long
@@ -230,6 +233,13 @@ def advance(st, live, now=None):
             p = prompt_of(a, e, taken, since)
             if p or (a["path"] == "app" and a["state"] == DELIVERED and status == "busy"):
                 a["prompt_at"] = p or now
+                if a["state"] == UNSURE:  # ASG-22: it arrived after all: off the card
+                    x = stranded_item(st, a)
+                    card = st.get("stranded", {}).get(a["sid"], [])
+                    if x in card:
+                        card.remove(x)
+                    if not card:
+                        st.get("stranded", {}).pop(a["sid"], None)
                 _to(a, WORKING, now)
                 moved = True
         elif status == "busy":
@@ -273,12 +283,17 @@ def unseen(st, sid, live_entry, now=None):
     (Close all waits). It gives up once the session's log has a newer prompt that is not it (it went on) or after HOLD
     (its prompt will not show: a limit, not a guess at whose prompt is whose)."""
     now, e = now or time.time(), live_entry or {}
-    for a in st.get("assignments", []):
-        if a["sid"] != sid or a["state"] not in (DELIVERED, SENT) or a["path"] == "app":
+    mine = [a for a in st.get("assignments", []) if a["sid"] == sid]
+    taken = {a.get("prompt_at") for a in mine} - {None}  # ASG-22: a prompt an assignment took is no other's
+    for a in mine:  # in the order they were made, as advance() gives prompts out
+        if a["state"] not in (DELIVERED, SENT) or a["path"] == "app" or now - a["history"][-1][1] >= HOLD:
             continue
-        if now - a["history"][-1][1] >= HOLD:
+        p = prompt_of(a, e, taken)
+        if p:
+            taken.add(p)
             continue
-        if not prompt_of(a, e) and not any(_ts(ts or 0) > a.get("prompt0", 0) for ts, _ in (e.get("prompts") or [])):
+        other = any(_ts(ts or 0) > a.get("prompt0", 0) and key != a.get("pk") for ts, key in (e.get("prompts") or []))
+        if not other:  # only a newer prompt of another text says the session went on without it
             return True
     return False
 
@@ -302,8 +317,8 @@ def needs(st, a, now=None):
     waits aside on the session's card: neither sent again nor dropped), "stuck" (in the queue longer than STUCK: the
     session has stayed busy), else None. A task the user cleared needs nothing: the user did it."""
     now = now or time.time()
-    if a["state"] == FAILED and stranded_item(st, a) is not None:
-        return "failed"
+    if a["state"] in (FAILED, UNSURE) and stranded_item(st, a) is not None:
+        return a["state"]  # ASG-22: "failed", or "unsure" (whether it arrived is not known)
     if a["state"] == QUEUED and now - a["at"] > STUCK and text_of(st, a, "pending") is not None:
         return "stuck"
     return None
@@ -378,7 +393,7 @@ def claim(st, aid, now=None, token=None):
     stopped in between loses nothing: recover() gives an old claim back."""
     a = next((x for x in st.get("assignments", []) if x["id"] == aid), None)
     n = a and not a.get("claim") and needs(st, a)
-    if n == "failed":
+    if n in ("failed", "unsure"):
         lst, x = st["stranded"][a["sid"]], stranded_item(st, a)
         where = "stranded"
     elif n == "stuck":
@@ -450,6 +465,8 @@ def outbox(st, sid, text, path, agent, meta, claim=None, now=None):
     written down before it goes: to whom, the text, what its assignment will be (meta: title, src, rows, row, prompt0),
     and the claim of a moved task (aid, token, stuck). Held by a lease while it goes. Returns its id."""
     now = now or time.time()
+    if claim and not _mine(next((x for x in st.get("assignments", []) if x["id"] == claim["aid"]), None), claim["token"]):
+        return None  # ASG-22: the moved task is no longer this move's (recovered meanwhile): nothing is sent
     t = {"id": uuid.uuid4().hex[:12], "sid": sid, "text": text, "path": path, "agent": agent, "at": now, "lease": lease(now),
          "meta": {k: meta.get(k) for k in ("title", "src", "rows", "row", "prompt0") if meta.get(k)},
          **({"claim": claim} if claim else {})}
@@ -487,10 +504,11 @@ def _let_go(st, c, now):
 
 def reconcile(st, entry_of, now=None):
     """ASG-20 (#720): a send no one holds any more (the board stopped between the send and its record) is settled by
-    the target session's log (entry_of(sid): its entry): its text there as a prompt newer than the one before the send
-    means it went: its assignment is recorded (sent) and a moved task let go; none after HOLD means it did not: a moved
-    task goes back where it was, a new one waits on the session's card as failed (ASG-7: the user sends it again or
-    drops it). Returns whether anything changed."""
+    the target session's log (entry_of(sid): its entry, live or closed): its text there as a prompt newer than the one
+    before the send, and not taken, means it went: its assignment is recorded (sent, its prompt taken) and a moved task
+    let go. None after HOLD proves nothing (a busy Codex keeps it queued; a log may be missing): ASG-22: the assignment
+    is unsure and its task waits on the session's card for the user; a moved task is let go (it is on that card now).
+    Nothing is sent again by itself. Returns whether anything changed."""
     now, moved = now or time.time(), False
     for tid, t in list((st.get("outbox") or {}).items()):
         if not expired(t.get("lease"), t["at"], now):
@@ -498,21 +516,20 @@ def reconcile(st, entry_of, now=None):
         m, c = t["meta"], t.get("claim")
         probe = {"pk": core.prompt_key(t["text"]), "prompt0": _ts(m["prompt0"]) if m.get("prompt0") else 0}
         taken = {x.get("prompt_at") for x in st.get("assignments", []) if x["sid"] == t["sid"]}
+        taken.discard(None)
         went = prompt_of(probe, entry_of(t["sid"]) or {}, taken)
-        if not went and now - t["at"] < HOLD:
+        if not went and now - max(t["at"], (t.get("lease") or {}).get("until", 0)) < HOLD:
             continue
         a = make(st, t["sid"], t["agent"], t["path"], t["text"], m.get("row"), now, title=m.get("title"), src=m.get("src"),
                  rows=m.get("rows") or (), prompt0=m.get("prompt0"))
         if went:
-            if c:
-                _let_go(st, c, now)
-        elif c:
-            give_back(st, c["aid"], c["token"])
-            st["assignments"].remove(a)
+            a["prompt_at"] = went  # ASG-22: this prompt is this one's: no other transfer or assignment takes it
         else:
-            _to(a, FAILED, now)
+            _to(a, UNSURE, now)
             st.setdefault("stranded", {}).setdefault(t["sid"], []).append(
                 {"id": uuid.uuid4().hex[:12], "text": t["text"], "at": now, "asg": a["id"]})
+        if c:
+            _let_go(st, c, now)
         unsend(st, tid)
         moved = True
     return moved
