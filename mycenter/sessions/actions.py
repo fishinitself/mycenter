@@ -285,13 +285,6 @@ def _settings_restore(snap):
 
 RENAME_WAIT, RENAME_TRIES = 20, 2  # seconds to see a typed /rename take effect; times it is typed
 _sent: dict = {}  # (sid, command) -> (when typed, times typed): a /rename stays queued until the session carries the name
-_typed: dict = {}  # ASG-15: sid -> when a task was last typed into it
-TYPED_WAIT = 10    # ASG-15: a session typed into this recently is not free yet: its turn may not show in the log so soon
-
-
-def just_typed(sid, now=None):
-    """ASG-15: a task was typed into the session a moment ago: whatever its status says, it is about to work."""
-    return (now or time.time()) - _typed.get(sid, 0) < TYPED_WAIT
 
 
 def _renamed(s, c):
@@ -341,7 +334,6 @@ def run_pending(live):
                         ok = type_line(s["tty"], c) == "ok"
                 finally:  # ASG-14: however typing ended (an error too), the reservation is settled or given back
                     if task:  # ASG-17: a write that fails leaves the typing's lease, which runs out
-                        _typed[sid] = time.time() if ok else _typed.get(sid, 0)
                         assignments.TYPED[eid] = ok  # ASG-15: kept for recover() if this write fails
                         update_state(lambda st: assignments.done_typing(st, sid, ok, eid=eid))
                         assignments.TYPED.pop(eid, None)  # ASG-18: forgotten only once written

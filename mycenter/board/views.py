@@ -325,7 +325,7 @@ def issue_view(key):
 
 
 # ---- #613: the page's poll carries what it draws; a session's whole text and a recap's history are asked for ----
-POLL_DROP = ("turns", "search")  # a live entry's transcript turns and its search text: not drawn, never polled
+POLL_DROP = ("turns", "search", "prompts")  # a live entry's transcript turns and its search text: not drawn, never polled
 
 
 def poll(st):

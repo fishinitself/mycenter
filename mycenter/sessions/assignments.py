@@ -21,7 +21,8 @@ QUEUED, DELIVERED, SENT, COPIED, CANCELLED, FAILED = "queued", "delivered", "sen
 WORKING, DONE = "working", "done"
 OPEN = (QUEUED,)
 WATCH = (DELIVERED, SENT, WORKING)  # ASG-8: moved on by the session's turns
-GRACE = 5      # ASG-8: a prompt this much before the hand-over's time is still its own (clocks, the log's write)
+GRACE = 5      # ASG-8: for an assignment from before ASG-19 only: a prompt this much before the hand-over is its own
+HOLD = 120     # ASG-19: Close all gives up waiting for a task's prompt to show in its log after this (it never will)
 QUIET = 20     # ASG-8: a turn with no mark of its own ends once its session has been not busy this long
 KEEP, AGE = 300, 30 * 86400   # ASG-5: what the board keeps
 RECENT = 86400                # ASG-5: what the page is sent: the open ones, and the others of the last day
@@ -138,7 +139,7 @@ def srcs_of(a):
     return [x for x in (s if isinstance(s, list) else [s]) if x]
 
 
-def make(st, sid, agent, path, text, row=None, now=None, title=None, src=None, rows=(), prompt0=None, t0=None):
+def make(st, sid, agent, path, text, row=None, now=None, title=None, src=None, rows=(), prompt0=None):
     """ASG-1, ASG-3: record a hand-over (inside update_state). A text already queued for that session (the queue keeps
     it once) is the same assignment: it learns the new rows. rows: more rows it stands for (ASG-10: a task sent again
     or elsewhere keeps the rows of the one it replaces); src: the source its text came from (ASG-10: a retry asks the
@@ -163,7 +164,7 @@ def make(st, sid, agent, path, text, row=None, now=None, title=None, src=None, r
     a = {"id": uuid.uuid4().hex[:12], "sid": sid, "agent": agent, "path": path, "text": h, "rows": list(dict.fromkeys(rows)),
          "at": now, "handed": {r: now for r in rows}, "state": state, "history": [[state, now]], "title": (title or "")[:120],  # ASG-9: what it is about
          **({"src": src} if src and src != [] else {}), **({"prompt0": _ts(prompt0)} if prompt0 else {}),
-         **({"t0": t0} if t0 and state == SENT else {})}  # ASG-15: a direct send: when it started
+         "pk": core.prompt_key(text)}  # ASG-19: its prompt, known in the session's log by its text
     st["assignments"] = _prune(st, lst + [a], now)
     return a
 
@@ -225,12 +226,10 @@ def advance(st, live, now=None):
             continue
         e, status = s.get("entry") or {}, s.get("status")
         if a["state"] != WORKING:
-            p = _ts(e.get("last_prompt_ts") or 0)
             taken = {x.get("prompt_at") for x in lst if x is not a and x["sid"] == a["sid"]}
-            lo = min(since, a.get("t0", since)) if a["state"] == SENT else since  # ASG-15: a slow send's own prompt
-            own = p and p > a.get("prompt0", 0) and p >= lo - GRACE and p not in taken
-            if own or (a["path"] == "app" and a["state"] == DELIVERED and status == "busy"):
-                a["prompt_at"] = p if own else now
+            p = prompt_of(a, e, taken, since)
+            if p or (a["path"] == "app" and a["state"] == DELIVERED and status == "busy"):
+                a["prompt_at"] = p or now
                 _to(a, WORKING, now)
                 moved = True
         elif status == "busy":
@@ -249,6 +248,39 @@ def advance(st, live, now=None):
                 _to(a, DONE, now)
                 moved = True
     return moved
+
+
+def prompt_of(a, e, taken=(), since=None):
+    """ASG-19 (#719): the time of the assignment's own prompt in its session's log (e: the session's entry), else None:
+    the oldest prompt with its text's key that came after the hand-over (newer than the session's last prompt then,
+    prompt0) and that no other assignment of the session took (the same text handed twice: one prompt each, in order).
+    No window of time: a prompt of the user's own right after the hand-over is not it, a slow send's is. An assignment
+    from before ASG-19 (no key) goes by time as it did."""
+    if "pk" not in a:
+        p = _ts(e.get("last_prompt_ts") or 0)
+        since = a["history"][-1][1] if since is None else since
+        lo = min(since, a.get("t0", since)) if a["state"] == SENT else since
+        return p if p and p > a.get("prompt0", 0) and p >= lo - GRACE and p not in taken else None
+    for ts, key in reversed(e.get("prompts") or []):
+        p = _ts(ts or 0)
+        if key == a["pk"] and p and p > a.get("prompt0", 0) and p not in taken:
+            return p
+    return None
+
+
+def unseen(st, sid, live_entry, now=None):
+    """ASG-19: a task typed into or sent to the session whose prompt its log does not show yet: the session is not free
+    (Close all waits). It gives up once the session's log has a newer prompt that is not it (it went on) or after HOLD
+    (its prompt will not show: a limit, not a guess at whose prompt is whose)."""
+    now, e = now or time.time(), live_entry or {}
+    for a in st.get("assignments", []):
+        if a["sid"] != sid or a["state"] not in (DELIVERED, SENT) or a["path"] == "app":
+            continue
+        if now - a["history"][-1][1] >= HOLD:
+            continue
+        if not prompt_of(a, e) and not any(_ts(ts or 0) > a.get("prompt0", 0) for ts, _ in (e.get("prompts") or [])):
+            return True
+    return False
 
 
 def stranded_item(st, a):

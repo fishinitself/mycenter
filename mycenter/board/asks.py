@@ -153,7 +153,7 @@ def _assigned(r, text, row, path=None, meta=None, enqueue=False):
 
         def put(st):  # ASG-15: one write: the assignment, its queue's text, the moved task's release
             a = assignments.make(st, r["sid"], ag.name, path, text, row, title=m.get("title"),
-                                 src=m.get("src"), rows=m.get("rows") or (), prompt0=p0, t0=m.get("t0"))
+                                 src=m.get("src"), rows=m.get("rows") or (), prompt0=p0)
             queued[:] = [enqueue and ag.queue_in(st, r["sid"], [text], asg=a["id"])]  # ASG-16: its entry names it
             if m.get("then") and r["result"] != "in_app" and m["then"](st) is False:
                 raise Lost()  # ASG-18: the moved task is no longer this move's (recovered): nothing of it is written
@@ -195,7 +195,6 @@ def ask_route(sessions, text, sid=None, about=None, row=None, title=None, rows=(
         for src in [about, *more]:
             textgate.mark(s["sid"], src)
         meta["prompt0"] = _last_prompt(s["sid"])  # ASG-14: before the send: the task's own prompt is newer
-        meta["t0"] = time.time()  # ASG-15: and from when it is sent (a slow send's prompt may come before its answer)
     if lv and not {"send", "send_later"} & agents.of(lv).capabilities(lv.get("host")):  # AG-3
         raise i18n.UserError("agent_cannot", agent=agents.of(lv).label)
     if lv and agents.of(lv) is not agents.claude:  # CX-8: another agent takes the text its own way (Codex's queue)
