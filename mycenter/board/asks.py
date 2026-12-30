@@ -272,12 +272,8 @@ def assignment_act(b):
     to = b.get("to") if act == "move" else a and a["sid"]
     if not n or act not in ("send", "drop", "move") or (act == "send" and n != "failed") or not to or (act == "move" and to == a["sid"]):
         raise i18n.UserError("strand_gone")
-    token = uuid.uuid4().hex
-    assignments.OWNED.add(token)  # ASG-14: this claim is in hand: never recovered while it is
-    try:
-        return _act(act, aid, n, a["sid"], to, token)
-    finally:
-        assignments.OWNED.discard(token)
+    token = uuid.uuid4().hex  # ASG-14: this claim's own (its lease, ASG-17, keeps it from being recovered meanwhile)
+    return _act(act, aid, n, a["sid"], to, token)
 
 
 def _act(act, aid, n, sid, to, token):
@@ -300,8 +296,9 @@ def _act(act, aid, n, sid, to, token):
         return {"result": "dropped"}
     srcs = assignments.srcs_of(a)
     try:
-        r = ask_route(_items(to), text, to, about=srcs[0] if srcs else None, title=a.get("title"), rows=a.get("rows") or (),
-                      paste=n == "failed", more=srcs[1:], then=gone_on)  # ASG-15: let go in the write that hands it on
+        with actions.holding("claim", (aid, token)):  # ASG-17: renewed while it moves (a resume may be slow)
+            r = ask_route(_items(to), text, to, about=srcs[0] if srcs else None, title=a.get("title"),
+                          rows=a.get("rows") or (), paste=n == "failed", more=srcs[1:], then=gone_on)  # ASG-15: let go in the write that hands it on
     except Exception:
         actions.update_state(back)
         raise

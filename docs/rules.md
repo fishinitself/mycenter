@@ -2412,25 +2412,24 @@ ASG-12. **Second review's corrections** (#705). An approval waited for is not qu
         refuses to make is not tried again.
 ASG-13. **A task in flight is never in two places, nor in none** (#707). A queued task is taken off the queue before it
         is typed (back at its head if it could not be), so no move can take it while it is typed. A task claimed by a
-        button is kept on its assignment in state.json until it has gone on or is given back; a claim older than five
-        minutes (the board stopped in between) is given back, and a text the board stopped typing is taken as typed.
+        button is kept on its assignment in state.json until it has gone on or is given back; a claim no one holds any more
+        (ASG-17) is given back, and a text no one types any more is taken as typed.
         A claimed one is claimed once, and the same text queued again meanwhile is a new assignment. A session that
         goes away strands only what is still queued when the card is written. Whether the board can only copy a task
         is decided by the routing itself, not by a look before it.
 ASG-14. **Third review's corrections** (#709). However typing ends, an error too, the task reserved is settled or back at
         the queue's head; a session has one reservation at a time; a task typed is settled by its reservation only, so
         the same text queued again meanwhile is still to be typed. Close all waits for a task being typed. A claim
-        carries a token: one the board is still in the middle of (a slow resume, a laptop asleep) is never recovered,
-        and only its own token releases or gives it back. A closed Codex session resumed in its app gets the text in
+        carries a token: one the board is still in the middle of (a slow resume, a laptop asleep) is not recovered
+        (ASG-17: its lease), and only its own token releases or gives it back. A closed Codex session resumed in its app gets the text in
         its queue (sent, not copied). The session's last prompt is taken before the send. A move keeps every source,
         asks each one's rule of the agent it goes to and marks the session with each. Each row keeps its own last
         hand-over. Codex's daemon must answer initialize with a result object (CX-2a). (Its known limit, the same text
         handed again during a move of it, is gone with ASG-16.)
 ASG-15. **Fourth review's corrections** (#711). A hand-over to a queue the board keeps (a tab's, the Claude app's) is
         recorded with its queue's text in one write, through the agent (`queue_in`), and a move lets its task go in that
-        same write: a board stopped at any point has the task once. A typing is never left owned: its marker is dropped
-        however its write ends, and its outcome is kept so the next look settles it as it went (typed, or back on the
-        queue). Close all does not close a session a task was typed into less than `TYPED_WAIT` ago (the look before
+        same write: a board stopped at any point has the task once. A typing is never left owned: its lease runs out however its write ends (ASG-17),
+        and its outcome is kept so the next look settles it as it went (typed, or back on the queue). Close all does not close a session a task was typed into less than `TYPED_WAIT` ago (the look before
         typing still says idle). A reservation is bound to its assignment: the same text handed again while it is typed
         is a new assignment, the typed one is settled alone, and a failed typing puts its own entry back on the queue
         (ASG-16: the hand-over made meanwhile has an entry of its own, so two tasks are queued).
@@ -2451,6 +2450,18 @@ ASG-16. **A queue entry knows its task** (#716, #717, epic #722). A session's qu
         Invariant, checked after every write in the tests: a queued assignment's task is in exactly one place (a queue
         entry, a typing, a claim), an entry's assignment is a queued one of its session, a failed one is at most once
         on its card.
+ASG-17. **A task in flight is held by a lease** (#718, epic #722). A claim (a move, a drop) and a typing carry a lease
+        in state.json: the run of the board that holds it (an id made at start), its process, and until when. Its holder
+        renews it every ten seconds while the work runs (a slow resume keeps it), and stops when the work ends. A lease
+        no one holds any more is recovered (ASG-13): this board's own once it was not renewed for 30 seconds by the
+        board's own clock (a laptop asleep keeps it); another run's at once when that run's process is gone (the board
+        restarted), else once it was not renewed in time (another board process, hung). A holder that comes back after
+        its lease was recovered touches nothing: a typing is settled, put back or renewed only by its own entry, a claim
+        only by its own token. How a typing ended is kept by its entry until it is written, so a failed write is settled
+        as it went at the next look; with nothing known (the board restarted), a typing whose lease ran out is taken as
+        typed. A claim or a typing from before leases (0.9.29) is recovered after five minutes. Nothing about who holds a
+        task lives only in the board's memory any more. (`TYPED_WAIT`, Close all's wait after a typing, is a window,
+        not a hold: it goes with facts, #719.)
 
 ## Notifications
 

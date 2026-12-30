@@ -6,8 +6,11 @@ It is changed only inside the board's state updates (actions.update_state), wher
 or taken: the page draws what it says and decides nothing."""
 import datetime
 import hashlib
+import os
 import time
 import uuid
+
+from . import core
 
 # ASG-2: the states. queued: in the board's queue for a tab or the app; delivered: typed in, or taken by the app's Stop
 # hook; sent: given on with no word back yet (Codex's own queue, a closed session resumed with it); copied: the page
@@ -290,9 +293,48 @@ def recent(st, now=None):
             if a["state"] in OPEN + (WORKING,) or now - a["history"][-1][1] < RECENT or needs(st, a, now)]
 
 
-CLAIM_AGE = 300  # ASG-13: a claim older than this outlived the hand-over that made it (the board stopped): given back
-OWNED = set()  # ASG-14: claims (their tokens) and typings ("typing:" + sid) this board is in the middle of: never recovered
-TYPED = {}  # ASG-15: sid -> how a typing ended, kept until it is written (a failed write is recovered with it at once)
+CLAIM_AGE = 300  # ASG-13: a claim from before leases (ASG-17) older than this outlived its hand-over: given back
+TTL = 30  # ASG-17: a lease's time; its holder renews it every TTL / 3 while it works (a slow resume keeps it)
+RUN = uuid.uuid4().hex[:12]  # ASG-17: this run of the board: its leases are its own
+TYPED = {}  # ASG-15: entry id -> how its typing ended, kept until written (a failed write is recovered with it at once)
+
+
+def lease(now=None):
+    """ASG-17 (#718): a hold on a task in flight (a claim, a typing), kept in state.json: which run of the board holds
+    it, in which process, and until when, by the wall clock and by this process's own clock (which a sleep of the
+    computer does not move)."""
+    return {"run": RUN, "pid": os.getpid(), "until": (now or time.time()) + TTL, "mono": time.monotonic() + TTL}
+
+
+def expired(hold, at, now):
+    """ASG-17: a lease no one holds any more: this board's own once its holder stopped renewing it, by its own clock (a
+    sleeping laptop keeps it); another run's at once when that run's process is gone (the board was restarted), else
+    once it was not renewed in time by the wall clock (another board, hung or still running). One from before leases
+    (0.9.29 and older): after CLAIM_AGE."""
+    if not hold:
+        return now - at > CLAIM_AGE
+    if hold.get("run") == RUN:
+        return time.monotonic() > hold["mono"]
+    if hold.get("pid") == os.getpid() or not core.alive(hold.get("pid")):
+        return True
+    return now > hold["until"]
+
+
+def held(st, kind, key):
+    """ASG-17: the lease of a claim (kind "claim", key (assignment id, token)) or a typing ("typing", (sid, entry id))
+    while it is this one's: the dict that holds it, else None (given back or recovered meanwhile)."""
+    if kind == "claim":
+        a = next((a for a in st.get("assignments", []) if a["id"] == key[0]), None)
+        return a["claim"] if _mine(a, key[1]) else None
+    t = (st.get("typing") or {}).get(key[0])
+    return t if t and t["entry"]["id"] == key[1] else None
+
+
+def renew(st, kind, key, now=None):
+    """ASG-17 (inside update_state): the holder renews its lease while it works."""
+    h = held(st, kind, key)
+    if h:
+        h["lease"] = lease(now)
 
 
 def claim(st, aid, now=None, token=None):
@@ -315,7 +357,7 @@ def claim(st, aid, now=None, token=None):
     if not lst:
         st[where].pop(a["sid"], None)
     a["claim"] = {"item": x, "where": where, "i": i, "prev": lst[i - 1] if i else None, "next": lst[i] if i < len(lst) else None,
-                  "at": now or time.time(), "token": token}
+                  "at": now or time.time(), "token": token, "lease": lease(now)}
     return x["text"]
 
 
@@ -352,12 +394,15 @@ def recover(st, now=None):
     to be typed is taken as typed (typing is a moment: it most likely went in). Returns whether anything changed."""
     now, moved = now or time.time(), False
     for a in st.get("assignments", []):
-        if a.get("claim") and a["claim"].get("token") not in OWNED and now - a["claim"]["at"] > CLAIM_AGE:
+        c = a.get("claim")
+        if c and expired(c.get("lease"), c["at"], now):  # ASG-17: its board gone, or its time up
             give_back(st, a["id"])
             moved = True
     for sid in list(st.get("typing") or {}):
-        if "typing:" + sid not in OWNED and (sid in TYPED or now - st["typing"][sid]["at"] > CLAIM_AGE):
-            done_typing(st, sid, TYPED.get(sid, True), now)
+        t = st["typing"][sid]
+        eid = t["entry"]["id"]
+        if eid in TYPED or expired(t.get("lease"), t["at"], now):
+            done_typing(st, sid, TYPED.get(eid, True), now, eid)
             moved = True
     if st.get("typing") == {}:
         st.pop("typing")
@@ -366,32 +411,36 @@ def recover(st, now=None):
 
 def reserve(st, sid, text, now=None):
     """ASG-13 (inside update_state): a queued text taken off the queue to be typed now, so no move can take it while it
-    is typed: True when it was still queued. done_typing() says how it went."""
+    is typed: its entry's id when it was still queued (ASG-17: the typing's key), else None. done_typing() says how it
+    went."""
     normalize(st)
     q = st.get("pending", {}).get(sid) or []
     e = next((x for x in q if x["text"] == text), None)  # ASG-16: the first entry of that text, with its assignment
     if e is None or sid in (st.get("typing") or {}):  # ASG-14: one at a time: none is written over
-        return False
+        return None
     q.remove(e)
     if not q:
         st["pending"].pop(sid, None)
-    st.setdefault("typing", {})[sid] = {"entry": e, "text": text, "at": now or time.time(), **({"asg": e["asg"]} if e.get("asg") else {})}
-    return True
+    st.setdefault("typing", {})[sid] = {"entry": e, "text": text, "at": now or time.time(), "lease": lease(now),
+                                        **({"asg": e["asg"]} if e.get("asg") else {})}
+    return e["id"]
 
 
-def done_typing(st, sid, ok, now=None):
+def done_typing(st, sid, ok, now=None, eid=None):
     """ASG-13, ASG-15: the text reserved was typed (its own assignment settled), or it was not (back at the queue's
-    head, once: the same text queued again meanwhile is there already)."""
-    TYPED.pop(sid, None)
-    t = (st.get("typing") or {}).pop(sid, None)
-    if not st.get("typing"):
-        st.pop("typing", None)
-    if not t:
+    head, once: the same text queued again meanwhile is there already). ASG-17: only the typing of that entry (eid): one
+    recovered meanwhile and another reserved since is not this one's."""
+    TYPED.pop(eid, None)
+    t = (st.get("typing") or {}).get(sid)
+    if not t or (eid and t["entry"]["id"] != eid):
         return
+    st["typing"].pop(sid)
+    if not st["typing"]:
+        st.pop("typing")
     e = t.get("entry") or entry(t["text"], t.get("asg"))
     if ok:
         settle(st, sid, [e], "typed", now)  # ASG-16: its own assignment alone
     else:  # the same entry back at the queue's head (ASG-16: a hand-over made meanwhile has an entry of its own)
         q = st.setdefault("pending", {}).setdefault(sid, [])
-        if not any(x.get("id") == e["id"] for x in q):
+        if not any(x["id"] == e["id"] for x in q):
             q.insert(0, e)

@@ -1,5 +1,5 @@
 """Side effects: terminal tabs (focus, new tab, /exit; terminals.py), the Claude app, Jira lookups, launching claude."""
-import json, os, re, shlex, subprocess, sys, threading, time, urllib.parse, urllib.request, uuid
+import contextlib, json, os, re, shlex, subprocess, sys, threading, time, urllib.parse, urllib.request, uuid
 
 from ..settings import config as cfgmod
 from ..settings import i18n
@@ -93,6 +93,27 @@ def remember_prefix_dir(st, prefix, d):
 
 
 # ---- slash commands typed into a session: now if idle, else queued until it is ----
+
+@contextlib.contextmanager
+def holding(kind, key):
+    """ASG-17: while the work inside runs, its lease (a claim's, a typing's) is renewed every TTL / 3, so it outlives
+    any slow step; once the work ends, or the board stops, renewing stops and the lease runs out."""
+    stop = threading.Event()
+
+    def beat():
+        while not stop.wait(assignments.TTL / 3):
+            try:
+                update_state(lambda st: assignments.renew(st, kind, key))
+            except Exception:  # a failed write is tried again at the next beat
+                pass
+    t = threading.Thread(target=beat, daemon=True, name="lease")
+    t.start()
+    try:
+        yield
+    finally:
+        stop.set()
+        t.join()
+
 
 def enqueue(st, sid, cmds, asg=None):
     """Queue commands for the session (inside update_state); same-kind commands (/model, /color, ...) replace older
@@ -267,20 +288,18 @@ def run_pending(live):
                 task = not c.startswith("/")
                 # ASG-10, ASG-13: a task is taken off the queue before it is typed: one taken meanwhile (cleared, sent
                 # elsewhere) is not typed here, and none can be taken while it is typed
-                if task and not update_state(lambda st: assignments.reserve(st, sid, c)):
+                eid = task and update_state(lambda st: assignments.reserve(st, sid, c))
+                if task and not eid:
                     continue
                 ok = False
-                assignments.OWNED.add("typing:" + sid)
                 try:
-                    try:
+                    with holding("typing", (sid, eid)) if task else contextlib.nullcontext():
                         ok = type_line(s["tty"], c) == "ok"
-                    finally:  # ASG-14: however typing ended (an error too), the reservation is settled or given back
-                        if task:
-                            _typed[sid] = time.time() if ok else _typed.get(sid, 0)
-                            assignments.TYPED[sid] = ok  # ASG-15: kept for recover() if this write fails
-                            update_state(lambda st: assignments.done_typing(st, sid, ok))
-                finally:  # ASG-15: a failed write above does not leave the typing owned for ever
-                    assignments.OWNED.discard("typing:" + sid)
+                finally:  # ASG-14: however typing ended (an error too), the reservation is settled or given back
+                    if task:  # ASG-17: a write that fails leaves the typing's lease, which runs out
+                        _typed[sid] = time.time() if ok else _typed.get(sid, 0)
+                        assignments.TYPED[eid] = ok  # ASG-15: kept for recover() if this write fails
+                        update_state(lambda st: assignments.done_typing(st, sid, ok, eid=eid))
                 if not ok:
                     break
                 if c.startswith("/rename "):
