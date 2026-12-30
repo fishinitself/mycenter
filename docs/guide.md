@@ -459,6 +459,8 @@ know about each other:
   the key, Claude tells you, with that session's state, branch and pull requests, and offers to go there before it
   does any of the work. With none live, it names the last closed session that did.
 - **go_to_session**: brings that session's tab (or its app's window: Claude's, Codex's) forward, when you agree.
+- **tell_session**: when you ask a session to pass something to another one (Claude to Codex, or back), the board
+  types it into that session and submits it, marked as coming from the first session, and shows it as a handed task.
 - **what_waits_for_me**: when you ask a session what waits for you, it gets the sessions that wait for you and what
   what waits on the Radar's strip (meetings, PRs, mail, Jira questions, lists), without what you marked seen.
 - **take_key**: the session tells the board it works on the key; its card shows the key as its own, and you unlink

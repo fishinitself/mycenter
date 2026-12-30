@@ -612,6 +612,14 @@ MCP-9. **Set focus** (#320). Claude or Codex can call `set_focus` when work star
        oversized goals. It keeps 1–60 characters of plain text in memory until a new request, closure or restart.
        An object-free continuation carries the goal or last substantive request forward (CARD-38). Focus changes
        neither the session name nor its task links.
+MCP-10. **Tell another session** (#714). A session passes a text to another live session with `tell_session`, only
+       when the user asks it to. The text goes the board's way of handing a task over (S-10, ASG-1): typed into that
+       session's tab and then submitted by an Enter of its own (Claude Code takes fast input as a paste, where a
+       newline stays in the text, unsent), or given to its agent's queue (Codex's), or, in the Claude app, to its Stop
+       hook; it is kept as an assignment titled after the sender. It is prefixed with which session it comes from and
+       that it is not the user's words. Refused: an unknown caller, an unknown session, the caller itself, an empty
+       text or one over 4000 characters, and an idle Claude app session (nothing can be typed there). The server's
+       instructions tell agents to use it and never to type into another session's terminal themselves.
 
 ### How today's verdicts map to the turn
 

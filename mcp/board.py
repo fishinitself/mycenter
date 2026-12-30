@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The plugin's MCP tool server (MCP-1..MCP-9): gives a Claude Code session the board's tools.
+"""The plugin's MCP tool server (MCP-1..MCP-10): gives a Claude Code session the board's tools.
 
 A thin client over stdio (JSON-RPC, one message a line): it answers the handshake by itself, and sends each tool call
 to the running board with the session's parent processes, so the board knows which session asks. Its list of tools is
@@ -19,7 +19,8 @@ INSTRUCTIONS = ("MY CENTER is the user's board of all their coding agents' sessi
                 "gives you an issue to work on (a key like ABC-123), call who_works_on once for that key before you start, "
                 "not for every key you merely see. If another live session works on it, tell the user and offer to go "
                 "there (go_to_session) before doing any of the work. When you go on with the key here, call take_key. "
-                "When you start work or the goal changes, call set_focus with a short goal in the user’s language. Omit secrets.")
+                "When you start work or the goal changes, call set_focus with a short goal in the user’s language. To pass something to another session, "
+                "use tell_session; never type into its terminal yourself. Omit secrets.")
 SLOW = {"teams_reply": 150, "teams_message": 150}  # TEAMS-12: the system's dialog waits two minutes for the user's click
 KEY = {"type": "object", "properties": {"key": {"type": "string", "description": "The issue key, like ABC-123"}}, "required": ["key"]}
 TOOLS = [
@@ -38,6 +39,13 @@ TOOLS = [
         "properties": {"focus": {"type": "string", "minLength": 1, "maxLength": 60}}, "required": ["focus"]},
      "description": "Set this session’s current goal on the board when starting work or changing goals, even without an issue. "
                     "Use a short phrase in the user's language. Omit secrets and individual tool steps."},
+    {"name": "tell_session", "inputSchema": {"type": "object", "additionalProperties": False, "properties": {
+        "session": {"type": "string", "description": "The session id who_works_on gave"},
+        "text": {"type": "string", "minLength": 1, "maxLength": 4000, "description": "What to pass, plain text"}}, "required": ["session", "text"]},
+     "description": "Pass a text to another live session (Claude Code or Codex) through the board, only when the user asks you "
+                    "to. The board types it into that session's tab and submits it, or gives it to its agent's queue, and "
+                    "says it comes from this session. Never type into another session's terminal yourself (osascript, tmux, "
+                    "keystrokes): the text would stay there unsent."},
     {"name": "teams_reply", "inputSchema": {"type": "object", "additionalProperties": False, "properties": {
         "item": {"type": "string", "description": "The Teams item id the task or what_waits_for_me gave"},
         "text": {"type": "string", "minLength": 1, "maxLength": 4000, "description": "The reply, plain text"}}, "required": ["item", "text"]},

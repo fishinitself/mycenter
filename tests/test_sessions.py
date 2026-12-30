@@ -217,6 +217,18 @@ class FastFocus(unittest.TestCase):
             self.assertEqual(it.focus("/dev/a"), "ok")
 
 
+class ITermDriver(unittest.TestCase):
+    def test_a_long_text_is_submitted_by_an_enter_of_its_own(self):
+        """S-10, MCP-10 (#714): iTerm2 gets the text with no newline, then, a moment later, an Enter of its own: Claude
+        Code takes fast input as a paste, and a newline inside a paste stays in the text, unsent."""
+        sent = []
+        with mock.patch.object(terminals, "osa", side_effect=lambda sc: sent.append(sc) or "ok"), mock.patch.object(terminals.time, "sleep"):
+            self.assertEqual(terminals.ITerm().type_line("/dev/ttys3", "line one\nline two " * 20), "ok")
+        self.assertEqual(len(sent), 2)
+        self.assertIn("newline no", sent[0])
+        self.assertIn('write text ""', sent[1])
+
+
 @unittest.skipUnless(terminals.Tmux()._bin(), "tmux is not installed")
 class TmuxDriver(unittest.TestCase):
     """The tmux driver against a real tmux server of its own (TMUX_TMPDIR), never the user's."""
