@@ -1162,7 +1162,7 @@ class Assignments(unittest.TestCase):
         self.assertEqual(len(st["assignments"]), 300)
 
     def fresh(self):
-        actions.update_state(lambda st: [st.pop(k, None) for k in ("assignments", "pending", "stranded")])
+        actions.update_state(lambda st: [st.pop(k, None) for k in ("assignments", "pending", "stranded", "typing")])
 
     def mine(self):
         return [(a["sid"], a["path"], a["rows"], a["state"]) for a in actions.load_state().get("assignments", [])]
@@ -1468,7 +1468,7 @@ class Assignments(unittest.TestCase):
         with mock.patch.object(actions, "type_line", side_effect=RuntimeError("iTerm2 did not answer")), self.assertRaises(RuntimeError):
             actions.run_pending(live)
         st = actions.load_state()
-        self.assertEqual((Q(st, "q"), "typing" in st, self.asg.OWNED), (["Wait"], False, set()))
+        self.assertEqual((Q(st, "q"), "typing" in st), (["Wait"], False))
         st = {"pending": {"t": ["A", "B"]}}
         self.assertTrue(self.asg.reserve(st, "t", "A"))
         self.assertFalse(self.asg.reserve(st, "t", "B"), "one at a time: A's is not written over")
@@ -1492,19 +1492,32 @@ class Assignments(unittest.TestCase):
             self.assertTrue(close.called)
         actions.update_state(lambda st: st.pop("power_off", None))
 
+    def dead_board(self):
+        """ASG-17: a lease's holder as a board that was stopped: another run, in a process that is gone."""
+        p = subprocess.Popen([sys.executable, "-c", "pass"])
+        p.wait()
+        return {"run": "stopped", "pid": p.pid}
+
     def test_a_live_claim_is_not_recovered(self):
-        """ASG-14: a claim this board is still in the middle of (a slow resume, a laptop asleep) is not given back,
-        however old; one given back is not released, nor given back again, by an older token."""
-        T = 10_000_000
+        """ASG-14, ASG-17: a claim this board is still in the middle of (a slow resume, a laptop asleep: the wall clock
+        jumps, the board's own does not) is not given back until its own time is up; another board still running keeps
+        its claim until its time is up by the wall clock; one given back is not released, nor given back again, by an
+        older token."""
+        T = time.time()
         st = {"pending": {"q": ["Wait"]}}
         a = self.asg.make(st, "q", "claude", "tab", "Wait", None, now=T - 3600)
         self.asg.claim(st, a["id"], now=T, token="t1")
-        self.asg.OWNED.add("t1")
-        try:
-            self.assertFalse(self.asg.recover(st, now=T + 10 * self.asg.CLAIM_AGE))
-        finally:
-            self.asg.OWNED.discard("t1")
-        self.assertTrue(self.asg.recover(st, now=T + 10 * self.asg.CLAIM_AGE))
+        self.assertFalse(self.asg.recover(st, now=T + 10 * self.asg.TTL), "asleep: the wall clock jumped")
+        with mock.patch.object(self.asg.time, "monotonic", return_value=time.monotonic() + self.asg.TTL + 1):
+            self.assertTrue(self.asg.recover(st, now=T + 1), "not renewed: its holder stopped")
+        self.asg.claim(st, a["id"], now=T, token="t0")
+        a["claim"]["lease"].update(run="other", pid=os.getppid())  # another board, still running
+        self.assertFalse(self.asg.recover(st, now=T + 10))
+        self.assertTrue(self.asg.recover(st, now=T + self.asg.TTL + 1), "the other board did not renew it")
+        self.asg.claim(st, a["id"], now=T, token="t1")
+        del a["claim"]["lease"]  # a claim from before leases (0.9.29)
+        self.assertFalse(self.asg.recover(st, now=T + 10))
+        self.assertTrue(self.asg.recover(st, now=T + self.asg.CLAIM_AGE + 1))
         self.asg.claim(st, a["id"], now=T, token="t2")
         self.asg.give_back(st, a["id"], "t1")
         self.asg.release(st, a["id"], "t1")
@@ -1591,6 +1604,89 @@ class Assignments(unittest.TestCase):
             self.assertEqual(asks.queue_for_app("p", "Do")["result"], "queued_app")
         self.assertEqual([(len(w.get("assignments", [])), Q(w, "p")) for w in writes], [(1, ["Do"])])
 
+    def hand(self, sid, text):
+        from mycenter.board import asks
+        with mock.patch.object(asks.actions, "focus"), mock.patch.object(asks.base, "find_live", return_value=None):
+            asks.ask_route([{"sid": sid, "live": True, "tty": "/dev/ttys6"}], text, sid, row="r-" + text)
+
+    def test_a_lease_is_renewed_while_its_work_runs(self):
+        """ASG-17: a move or a typing slower than a lease's time keeps its lease: its holder renews it; once the work
+        ends, renewing stops."""
+        self.fresh()
+        self.hand("q", "Slow")
+        with mock.patch.object(self.asg, "TTL", 0.3):
+            eid = actions.update_state(lambda st: self.asg.reserve(st, "q", "Slow"))
+            with actions.holding("typing", ("q", eid)):
+                time.sleep(0.6)
+                self.assertFalse(self.asg.recover(actions.load_state(), time.time()), "renewed: not recovered")
+            after = actions.load_state()["typing"]["q"]["lease"]
+            time.sleep(0.3)
+            self.assertEqual(actions.load_state()["typing"]["q"]["lease"], after, "the work over: renewing stopped")
+            self.assertTrue(self.asg.recover(actions.load_state(), time.time()), "not renewed: recovered")
+
+    def test_a_late_holder_touches_only_its_own(self):
+        """ASG-17: a holder that comes back after its lease was recovered (its typing settled, another reserved since;
+        its claim given back and made again) touches neither: the task stays in one place."""
+        self.fresh()
+        self.hand("q", "One")
+        self.hand("q", "Two")
+        e1 = actions.update_state(lambda st: self.asg.reserve(st, "q", "One"))
+        late = mock.patch.object(self.asg.time, "monotonic", return_value=time.monotonic() + self.asg.TTL + 1)
+        with late:
+            actions.update_state(lambda st: self.asg.recover(st, time.time()))
+        e2 = actions.update_state(lambda st: self.asg.reserve(st, "q", "Two"))
+        actions.update_state(lambda st: self.asg.done_typing(st, "q", False, eid=e1))  # One's holder, late
+        st = actions.load_state()
+        self.assertEqual((st["typing"]["q"]["entry"]["id"], [a["state"] for a in st["assignments"]]), (e2, ["delivered", "queued"]))
+        actions.update_state(lambda st: self.asg.renew(st, "typing", ("q", e1)))
+        self.assertEqual(actions.load_state()["typing"]["q"]["lease"], st["typing"]["q"]["lease"], "nor renews another's")
+        actions.update_state(lambda st: self.asg.done_typing(st, "q", True, eid=e2))
+        _, aid = self.failed_and_stuck()
+        actions.update_state(lambda st: self.asg.claim(st, aid, token="old"))
+        with late:
+            actions.update_state(lambda st: self.asg.recover(st, time.time()))
+        actions.update_state(lambda st: self.asg.claim(st, aid, token="new"))
+        old = actions.load_state()["assignments"][1]["claim"]
+        actions.update_state(lambda st: (self.asg.renew(st, "claim", (aid, "old")), self.asg.release(st, aid, "old"), self.asg.give_back(st, aid, "old")))
+        st = actions.load_state()
+        self.assertEqual((Q(st, "q"), st["assignments"][1]["claim"]), (None, old))
+
+    def test_a_slow_move_keeps_its_claim(self):
+        """ASG-17: a move whose resume takes longer than a lease's time keeps its claim: renewed while it moves, nothing
+        recovers it meanwhile."""
+        from mycenter.board import asks
+        _, aid = self.failed_and_stuck()
+        seen = []
+
+        def slow(*a, **kw):
+            time.sleep(0.6)
+            seen.append(self.asg.recover(actions.load_state(), time.time()))
+            return None
+        with mock.patch.object(self.asg, "TTL", 0.3), mock.patch.object(asks, "ask_route", side_effect=slow), \
+                mock.patch.object(asks, "_items", return_value=[]), self.assertRaises(asks.i18n.UserError):
+            asks.assignment_act({"id": aid, "act": "move", "to": "o"})
+        self.assertEqual((seen, Q(actions.load_state(), "q")), ([False], ["Wait"]))
+
+    def test_two_board_processes(self):
+        """ASG-17: a claim made by another board process is not taken from it while that process runs (and renews it);
+        once that process is gone (the board restarted), it is given back at once."""
+        _, aid = self.failed_and_stuck()
+        code = ("import sys,time; sys.path.insert(0, sys.argv[1]); from mycenter.sessions import actions, assignments as g; "
+                "actions.update_state(lambda st: g.claim(st, sys.argv[2], token='other')); print('held', flush=True); time.sleep(60)")
+        p = subprocess.Popen([sys.executable, "-c", code, os.path.dirname(os.path.dirname(os.path.abspath(__file__))), aid],
+                             stdout=subprocess.PIPE, text=True, env=os.environ.copy())
+        try:
+            self.assertEqual(p.stdout.readline().strip(), "held")
+            st = actions.load_state()
+            self.assertEqual((Q(st, "q"), st["assignments"][1]["claim"]["lease"]["pid"]), (None, p.pid))
+            self.assertFalse(actions.update_state(lambda st: self.asg.recover(st, time.time())), "its process runs")
+        finally:
+            p.kill()
+            p.wait()
+            p.stdout.close()
+        self.assertTrue(actions.update_state(lambda st: self.asg.recover(st, time.time())), "its process gone")
+        self.assertEqual(Q(actions.load_state(), "q"), ["Wait"])
+
     def test_a_failed_typing_write_is_recovered(self):
         """ASG-15: a typing whose outcome could not be written is not owned for ever: the next look settles it as it
         went (typed, or back on the queue), and the session takes tasks again."""
@@ -1602,13 +1698,19 @@ class Assignments(unittest.TestCase):
             if getattr(fn, "__qualname__", "").startswith("run_pending") and "typing" in actions.load_state():
                 raise OSError("disk full")
             return real(fn)
-        for ok, after in (("notfound", (["Wait"], "queued")), ("ok", (None, "delivered"))):
+        for ok, after, known in (("notfound", (["Wait"], "queued"), True), ("notfound", (None, "delivered"), False)):
             with mock.patch.object(actions, "type_line", return_value=ok), mock.patch.object(actions, "update_state", side_effect=broken), \
                     self.assertRaises(OSError):
                 actions.run_pending(live)
-            self.assertEqual((self.asg.OWNED, self.asg.TYPED), (set(), {"q": ok == "ok"}))
             st = actions.load_state()
-            self.assertTrue(self.asg.recover(st, time.time()), "at once: how it went is known")
+            self.assertEqual(self.asg.TYPED, {st["typing"]["q"]["entry"]["id"]: ok == "ok"})
+            if known:
+                self.assertTrue(self.asg.recover(st, time.time()), "at once: how it went is known")
+            else:  # ASG-17: nothing known of how it went (the board restarted): once its lease runs out, taken as typed
+                self.asg.TYPED.clear()
+                self.assertFalse(self.asg.recover(st, time.time()))
+                with mock.patch.object(self.asg.time, "monotonic", return_value=time.monotonic() + self.asg.TTL + 1):
+                    self.assertTrue(self.asg.recover(st, time.time()))
             self.assertEqual((Q(st, "q"), st["assignments"][1]["state"], "typing" in st), (*after, False))
             actions.update_state(lambda s: s.update(pending=st["pending"], assignments=st["assignments"], typing={}) or s.pop("typing"))
 
@@ -1797,13 +1899,17 @@ class Assignments(unittest.TestCase):
         st["pending"]["q"].remove("Wait")
         self.assertEqual((Q(st, "q"), json.loads(json.dumps(st))["assignments"][0]["claim"]["item"]["text"]), (["A", "B"], "Wait"))
         self.assertFalse(self.asg.recover(st, now=T + 10))
-        self.assertTrue(self.asg.recover(st, now=T + self.asg.CLAIM_AGE + 1))
+        gone = self.dead_board()
+        a["claim"]["lease"].update(gone)  # ASG-17: the board that claimed it was stopped: given back at once
+        self.assertTrue(self.asg.recover(st, now=T + 10))
         self.assertEqual((Q(st, "q"), "claim" in a), (["A", "Wait", "B"], False))
         b = self.asg.make(st, "t", "claude", "tab", "Go", None, now=T)
         st["pending"]["t"] = ["Go"]
         self.assertTrue(self.asg.reserve(st, "t", "Go", now=T))
         self.assertFalse(self.asg.reserve(st, "t", "Go", now=T), "taken once")
-        self.assertTrue(self.asg.recover(st, now=T + self.asg.CLAIM_AGE + 1))
+        self.assertFalse(self.asg.recover(st, now=T + 10))
+        st["typing"]["t"]["lease"].update(gone)
+        self.assertTrue(self.asg.recover(st, now=T + 10))
         self.assertEqual((b["state"], "typing" in st, "t" in st["pending"]), ("delivered", False, False))
 
     def test_a_claimed_task_is_not_stranded(self):
