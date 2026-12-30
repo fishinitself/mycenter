@@ -877,7 +877,7 @@ function fieldEl(f, obj) {
         if (PREVIEW && PREVIEW.title === title()) boardPreview(null); return; }
       if (r.feed && pv.offsetParent) {  // the board shows the draft: the moved items blink once when what moves changes
         const moved = new Set(r.items.filter(x => x.from !== x.to).map(x => x.rid)), was = PREVIEW && PREVIEW.title === title() ? PREVIEW.moved : new Set();
-        boardPreview({feed: r.feed, gid: r.feed.draft, ts: FEEDS.lists && FEEDS.lists.ts, title: title(), moved, again: ask});
+        boardPreview({feed: r.feed, gid: r.feed.draft, ts: Radar.feed("lists") && Radar.feed("lists").ts, title: title(), moved, again: ask});
         if ([...moved].some(x => !was.has(x))) pvBlink();
         $("dSettings").classList.add("pv-live");
       }

@@ -861,7 +861,7 @@ async function refresh() {
       if (d.cfg_version && !$("dSettings").open) CFGVER = d.cfg_version;
     }
     loadSuggest();  // CFG-27: at most once a minute
-    if (d.dismissed && JSON.stringify(d.dismissed) !== JSON.stringify(DISMISSED)) { DISMISSED = d.dismissed; setTimeout(renderInbox); }
+    if (Radar.fromState(d.dismissed)) setTimeout(renderInbox);  // M-9, G57: the Radar module holds what is seen
     if (!refresh.local && JSON.stringify(d.radar) !== refresh.radar) { refresh.radar = JSON.stringify(d.radar); setTimeout(renderInbox); }  // RAD-14
     const lanes = {me: [], busy: [], wait: [], others: [], done: [], snoozed: []}, own = ownersIndex();  // SPD-6: one pass over the sources, not one per card
     for (const s0 of d.live) {  // a copy: LAST is re-rendered on local refreshes

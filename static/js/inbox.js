@@ -1,6 +1,4 @@
 // ---- pull requests ----
-let PRS = null;
-const PR_BY_URL = new Map();
 function whoList(w) { return (w || []).join(", "); }
 function prReason(r) {
   const k = "r_" + r.code;
@@ -101,17 +99,12 @@ function prShort(pr) {  // "#298: Needs Work, 1 thread"
   return prName(pr, true) + (say ? ": " + say : "");  // M-0i
 }
 const liveOwner = pr => pr.card_of || null;  // the live session whose card shows it: the server decides (turn.card_of)
-// RAD-14: what is seen is the server's word (seen); a mark just made shows at once (PENDING)
-const seenNow = (o, did) => PENDING.has(did) ? PENDING.get(did) : !!o.seen;
-function sessionPrs(sid) { return [...PRS.mine, ...PRS.reviews].filter(p => liveOwner(p) === sid && !seenNow(p, prD(p).did)); }
-function renderPrs() {
-  if (!PRS) return;
-  PR_BY_URL.clear();
-  for (const p of [...PRS.mine, ...PRS.reviews]) PR_BY_URL.set(p.url, p);
-  renderInbox();
-}
+// RAD-14: what is seen is the server's word (seen); a mark just made shows at once (the Radar module, G57)
+const seenNow = (o, did) => Radar.seenNow(o, did);
+function sessionPrs(sid) { return Radar.allPrs().filter(p => liveOwner(p) === sid && !seenNow(p, prD(p).did)); }
+function renderPrs() { if (Radar.getPrs()) renderInbox(); }
 async function loadPrs() {
-  try { PRS = await api("/api/prs"); renderPrs(); refresh.local = true; await refresh(); refresh.local = false; } catch (_) {}
+  try { Radar.setPrs(await api("/api/prs")); renderPrs(); refresh.local = true; await refresh(); refresh.local = false; } catch (_) {}
 }
 
 // ---- questions in Jira (like PRs) ----
@@ -125,12 +118,11 @@ function sessionWaits(sid) {
 }
 
 // ---- calendar: a strip of the day under the header, the next meeting, meeting cards in "Radar" ----
-let CAL = null;
 function hhmm(d) { return d.toLocaleTimeString(LANG, {hour: "2-digit", minute: "2-digit"}); }
 function dur(min) { min = Math.max(0, Math.round(min)); return min < 60 ? min + " " + t("min") : Math.floor(min / 60) + " " + t("h") + (min % 60 ? " " + (min % 60) + " " + t("min") : ""); }
 function calEvents() {
-  if (!CAL) return [];
-  return CAL.events.filter(e => !e.all_day && e.busy !== "Free").map(e => ({...e, s: new Date(e.start), e: new Date(e.end)}));
+  if (!Radar.getCal()) return [];
+  return Radar.getCal().events.filter(e => !e.all_day && e.busy !== "Free").map(e => ({...e, s: new Date(e.start), e: new Date(e.end)}));
 }
 function sameDay(a, b) { return a.toDateString() === b.toDateString(); }
 // #96: a meeting's details: when, who, my answer; Join and its calendar as their own items
@@ -156,8 +148,8 @@ function stripSpan(now, workday, events) {
 }
 function renderStrip() {
   const box = $("dayStrip");
-  if (!CAL || !CAL.enabled) { box.style.display = "none"; return; }
-  const now = new Date(), evs = calEvents(), {ws, we, from, to, meetings, today} = stripSpan(now, CAL.workday, evs);
+  if (!Radar.getCal() || !Radar.getCal().enabled) { box.style.display = "none"; return; }
+  const now = new Date(), evs = calEvents(), {ws, we, from, to, meetings, today} = stripSpan(now, Radar.getCal().workday, evs);
   const span = to - from, pos = d => Math.max(0, Math.min(100, (d - from) / span * 100));
   const bar = el("div", {class: "dbar"});
   for (let h = new Date(from); h <= to; h = new Date(h.getTime() + 3600e3)) {
@@ -171,7 +163,7 @@ function renderStrip() {
     if (e.e > cur) cur = new Date(e.e);
   }
   // the next meeting is outlined only while none runs: during one, that one is what matters
-  const upcoming = meetings.some(e => e.s <= now && now < e.e) ? null : meetings.find(e => e.s > now), nearNext = upcoming && (upcoming.s - now) / 60e3 <= CAL.remind;
+  const upcoming = meetings.some(e => e.s <= now && now < e.e) ? null : meetings.find(e => e.s > now), nearNext = upcoming && (upcoming.s - now) / 60e3 <= Radar.getCal().remind;
   for (const e of today) {
     const past = e.e < now, live = e.s <= now && now < e.e;
     // #96: the title opens the meeting's details (Join is one of them, and the phone button by it); it never joins
@@ -180,7 +172,7 @@ function renderStrip() {
       title: `${hhmm(e.s)}–${hhmm(e.e)} ${e.subject}`}, e.subject));
   }
   for (const e of today) {
-    if (!e.join || now >= e.e || e.s - now > CAL.remind * 60e3) continue;
+    if (!e.join || now >= e.e || e.s - now > Radar.getCal().remind * 60e3) continue;
     const right = pos(e.e) < 93;  // after the meeting, or before it near the right edge
     bar.append(el("a", {class: "djoin" + (right ? "" : " before"), href: e.join, target: "_blank", title: t("calJoin") + ": " + e.subject,
       style: right ? `left:${pos(e.e)}%` : `left:${pos(e.s)}%`}, icon("phone")));
@@ -193,7 +185,7 @@ function renderStrip() {
   const live = evs.find(e => e.s <= now && now < e.e), next = evs.find(e => e.s > now);
   let info = null;
   if (live) info = el("span", {class: "dnext live"}, el("b", {text: live.subject}), " · " + t("calNow", dur((live.e - now) / 60e3)) + " ", calJoinBtn(live, true));
-  else if (next) { const near = (next.s - now) / 60e3 <= CAL.remind;  // joining makes sense only shortly before the start
+  else if (next) { const near = (next.s - now) / 60e3 <= Radar.getCal().remind;  // joining makes sense only shortly before the start
     if (near || !sameDay(next.s, now))
       info = el("span", {class: "dnext" + (near ? " soon" : "")}, (sameDay(next.s, now) ? t("calIn", dur((next.s - now) / 60e3)) : t("calTomorrow") + " " + hhmm(next.s)) + " · ", el("b", {text: next.subject}), near ? " " : null, near ? calJoinBtn(next, true) : null); }
   box.replaceChildren(el("div", {class: "dwrap"}, bar), ...(info ? [info] : []));
@@ -201,11 +193,10 @@ function renderStrip() {
   // a free window shows its label only where it fits; the tooltip keeps it
   requestAnimationFrame(() => bar.querySelectorAll(".dfree").forEach(f => { if (f.scrollWidth > f.clientWidth + 1) f.textContent = ""; }));
 }
-async function loadCal() { try { CAL = await api("/api/calendar"); renderStrip(); renderInbox(); refresh.local = true; await refresh(); refresh.local = false; } catch (_) {} }
+async function loadCal() { try { Radar.setCal(await api("/api/calendar")); renderStrip(); renderInbox(); refresh.local = true; await refresh(); refresh.local = false; } catch (_) {} }
 every(() => { renderStrip(); renderInbox(); }, 30000);
 
 // ---- mail: never marked read; delete (to Deleted Items) and flag only on request ----
-let MAIL = null;
 function mailWhen(m) { return ago(Date.now() / 1000 - tsSec(m.received)); }
 const mailOwner = m => m.card_of || null;
 // SPD-6 (#244): each session's PRs, mails and list items, found in one pass over the sources (the same choice as
@@ -215,12 +206,12 @@ function ownersIndex() {
   // TURN-5, TURN-9 (#457): an object put off with its own Later (the Radar's list: until its time or a new revision)
   // does not make its session wait, as one Seen does not
   const later = new Set(((LAST && LAST.radar && LAST.radar.later) || []).map(e => e.ref)), off = (o, did) => seenNow(o, did) || later.has(did);
-  if (PRS) for (const p of [...PRS.mine, ...PRS.reviews]) if (!off(p, prD(p).did)) add(prs, liveOwner(p), p);
-  if (MAIL) for (const m of MAIL.items) if (!off(m, mD(m).did)) add(mails, mailOwner(m), m);
+  if (Radar.getPrs()) for (const p of Radar.allPrs()) if (!off(p, prD(p).did)) add(prs, liveOwner(p), p);
+  if (Radar.getMail()) for (const m of Radar.getMail().items) if (!off(m, mD(m).did)) add(mails, mailOwner(m), m);
   for (const [name, f] of feedsOn()) for (const it of f.items) if (!off(it, "f:" + name + ":" + it.id)) add(waits, feedOwner(it), [name, it]);
   return {prs, mails, waits};
 }
-function sessionMails(sid) { return MAIL ? MAIL.items.filter(m => mailOwner(m) === sid && !seenNow(m, mD(m).did)) : []; }
+function sessionMails(sid) { return Radar.getMail() ? Radar.getMail().items.filter(m => mailOwner(m) === sid && !seenNow(m, mD(m).did)) : []; }
 function whyBtn(kind, query, label) {  // "?": why is this here, or "this is not right": Claude makes a rule for items like it
   return el("button", {class: "mini-btn why-btn", text: "?", title: t("whyTip"), onclick: ev => { ev.stopPropagation(); attnMenu(ev.currentTarget, kind, query, label); }});
 }
@@ -269,8 +260,8 @@ function mailAsk(m, sid, row) {  // sid: the session picked (W-1), "new", or non
       return true;
     }).catch(x => { toast(x.message); return false; });
 }
-function renderMail() { if (MAIL) renderInbox(); }
-async function loadMail() { try { MAIL = await api("/api/mail"); renderMail(); refresh.local = true; await refresh(); refresh.local = false; } catch (_) {} }
+function renderMail() { if (Radar.getMail()) renderInbox(); }
+async function loadMail() { try { Radar.setMail(await api("/api/mail")); renderMail(); refresh.local = true; await refresh(); refresh.local = false; } catch (_) {} }
 
 // ---- inbox: everything that is not a session, as two-line rows, with tabs ----
 // a row's reasons: the platform's merge check is left out when "Waiting for" names the same people already
@@ -284,7 +275,7 @@ const prRowReasons = pr => { const rs = rowReasons(pr), split = pr.role !== "rev
 const prRed = pr => { const said = new Set((pr.reasons || []).flatMap(r => r.who || []));  // a required one is named already
   return (pr.builds || []).filter(b => b.state === "failed" && !said.has(b.conf_name)); };
 // CI-11: the PR's failed builds that the builds feed folded into its row (CI-9) offer Fix it from the row's menu
-const prFixes = pr => ((FEEDS.builds && FEEDS.builds.items) || []).filter(it => it.in_pr === pr.key && it.state === "failed")
+const prFixes = pr => ((Radar.feed("builds") && Radar.feed("builds").items) || []).filter(it => it.in_pr === pr.key && it.state === "failed")
   .map(it => [t("fixItOf", it.conf || it.title), () => feedAsk("builds", it)]);
 function ibPr(pr) {
   return {kind: pr.role === "reviewer" ? "review" : "pr", ...prD(pr), icon: pr.role === "reviewer" ? "search" : "pr",
@@ -298,7 +289,7 @@ function ibPr(pr) {
     m: {open: objectOf({type: "pr"}).open, fixes: prFixes(pr), links: (pr.builds || []).filter(b => b.state === "failed" && b.url).slice(0, 5).map(b => [t("prOpenCheck", b.conf_name), b.url]), sessions: pr.sessions, ask: (sid, ctx) => prAsk(pr, undefined, sid, ctx && ctx.again, ctx && ctx.row), fresh: ctx => prNewSession(pr, undefined, undefined, ctx && ctx.again)}, why: () => whyBtn("pr", pr.key, `${prRef(pr)} ${pr.title}`), attn: ["pr", pr.key, `${prRef(pr)} ${pr.title}`, "prs"]};
 }
 // with mail from several boxes, a message names its box (Gmail: the address)
-const mailBox = m => MAIL && new Set(MAIL.items.map(x => x.box || "exchange")).size > 1 ? ((m.box || "exchange").startsWith("gmail:") ? m.box.slice(6) : "Exchange") + " · " : "";
+const mailBox = m => Radar.getMail() && new Set(Radar.getMail().items.map(x => x.box || "exchange")).size > 1 ? ((m.box || "exchange").startsWith("gmail:") ? m.box.slice(6) : "Exchange") + " · " : "";
 function ibMail(m) {
   return {kind: "mail", ...mD(m), rk: "mail:" + m.id, icon: "mail", key: null, url: m.web, title: m.subject || "—", age: mailWhen(m), urgent: waitsForMe(m), who: m.from || null,
     sub: mailBox(m) + m.from + (m.preview ? ": " + m.preview : ""),
@@ -314,7 +305,6 @@ function ibCal(e) {
     sub: [hhmm(e.s) + "–" + hhmm(e.e), e.organizer && t("calOrg", e.organizer), e.unanswered && t("calAnswer")].filter(Boolean).join(" · "),
     actions: [calJoinBtn(e, true), calWebBtn(e)], m: {join: e.join, web: e.web}};
 }
-let DISMISSED = {};  // id -> signature: hidden from "Radar" and session cards until the item changes
 const prD = pr => ({did: "pr:" + pr.key, dsig: String(pr.updated)});
 const mD = m => ({did: "m:" + m.id, dsig: ""});
 function hideRef(sid, ref, off) {
@@ -324,35 +314,31 @@ function showRef(sid, ref) {  // CARD-12: one hidden object shown again
   api("/api/hide_ref", {sid, ref, show: true}).then(() => refresh()).catch(x => toast(x.message));
 }
 function allDismissed() {  // every item marked seen, wherever it was shown, for the "removed" pill: the server's list
-  const top = radarTop(), out = radarSeen().filter(o => PENDING.get(o.did) !== false);
-  return [...out, ...top.filter(o => PENDING.get(o.did) === true && !out.some(x => x.did === o.did))];
+  const top = radarTop(), out = radarSeen().filter(o => Radar.pendingOf(o.did) !== false);
+  return [...out, ...top.filter(o => Radar.pendingOf(o.did) === true && !out.some(x => x.did === o.did))];
 }
-// alt: the same item as an older part of the board signed it (a Jira news question, "q:KEY"): a ✕ made there still holds
-const isDismissed = o => (o.did in DISMISSED && DISMISSED[o.did] === o.dsig) || !!(o.alt && o.alt.did in DISMISSED && DISMISSED[o.alt.did] === o.alt.dsig);
-// what the user just marked (true) or unmarked (false), shown so at once until the next state has it from the server
-const PENDING = new Map();
+// M-9: hidden from the Radar and the session cards until the item changes (the Radar module decides, G57)
+const isDismissed = o => Radar.isDismissed(o);
 function dismiss(o, off) {
-  if (off) delete DISMISSED[o.did]; else DISMISSED[o.did] = o.dsig;
-  PENDING.set(o.did, !off);
+  Radar.mark(o, off);  // RAD-14: shown so at once, until the server has it
   renderInbox(); refresh.local = true; refresh().finally(() => refresh.local = false);
-  api("/api/dismiss", {id: o.did, sig: o.dsig, off: !!off, ...(o.attn ? {source: o.attn[3], attn_id: o.attn[1]} : {})}).then(() => refresh()).catch(x => toast(x.message)).finally(() => { PENDING.delete(o.did); renderInbox(); });
+  api("/api/dismiss", {id: o.did, sig: o.dsig, off: !!off, ...(o.attn ? {source: o.attn[3], attn_id: o.attn[1]} : {})}).then(() => refresh()).catch(x => toast(x.message)).finally(() => { Radar.settled(o.did); renderInbox(); });
 }
 // ---- feeds in the common item format (GET /api/feed/<name>), drawn from their items alone ----
-const FEEDS = {};
 async function loadFeeds() {
-  for (const n of (CFG && CFG.feeds) || []) { try { FEEDS[n] = await api("/api/feed/" + n); } catch (_) {} }
-  if (PREVIEW && FEEDS.lists && FEEDS.lists.ts !== PREVIEW.ts) {  // the lists were read again
-    if (PREVIEW.until) { if (FEEDS.lists.ts > PREVIEW.until) return boardPreview(null); }  // saved: the board places it now
-    else if (PREVIEW.again) { PREVIEW.ts = FEEDS.lists.ts; PREVIEW.again(); }  // the draft of the new read
+  for (const n of (CFG && CFG.feeds) || []) { try { Radar.setFeed(n, await api("/api/feed/" + n)); } catch (_) {} }
+  if (PREVIEW && Radar.feed("lists") && Radar.feed("lists").ts !== PREVIEW.ts) {  // the lists were read again
+    if (PREVIEW.until) { if (Radar.feed("lists").ts > PREVIEW.until) return boardPreview(null); }  // saved: the board places it now
+    else if (PREVIEW.again) { PREVIEW.ts = Radar.feed("lists").ts; PREVIEW.again(); }  // the draft of the new read
   }
   renderInbox();
 }
-const feedsOn = () => Object.entries(PREVIEW && FEEDS.lists ? {...FEEDS, lists: pvLists()} : FEEDS).filter(([, f]) => f && f.enabled);
+const feedsOn = () => Object.entries(PREVIEW && Radar.feed("lists") ? {...Radar.allFeeds(), lists: pvLists()} : Radar.allFeeds()).filter(([, f]) => f && f.enabled);
 // ---- the rules editor's preview on the board: the lists as the edited rules would place them, and what it points at ----
 let PREVIEW = null;  // {feed, gid, title, moved: Set of item keys (rid, or mail:<id>), again, until} while Settings shows a list's draft here
 const pvMine = g => !!(PREVIEW && g && (g === PREVIEW.gid || g.startsWith(PREVIEW.gid + ":")));  // a pill of the list being edited
 function pvLists() {  // the lists as they are, but the edited one as its draft places it (the other lists stay live)
-  const real = FEEDS.lists, d = PREVIEW.feed, mine = pvMine;
+  const real = Radar.feed("lists"), d = PREVIEW.feed, mine = pvMine;
   const at = real.groups.indexOf(PREVIEW.gid), groups = real.groups.filter(g => !mine(g));
   groups.splice(at < 0 ? groups.length : at, 0, ...d.groups.filter(mine));
   return {...real, groups, items: [...real.items.filter(x => !mine(x.group)), ...d.items.filter(x => mine(x.group))],
@@ -424,7 +410,7 @@ function teamsReply(it) {
 // TEAMS-13 (#509): a message to a person, with or without a chat between us: found in the directory, sent only when the
 // user clicks Send in the system's dialog that names the person (the server asks it)
 function teamsWrite() {
-  const w = (FEEDS.teams && FEEDS.teams.write) || [];
+  const w = (Radar.feed("teams") && Radar.feed("teams").write) || [];
   if (!w.length) return;
   const d = $("dTeamsWrite"), inst = w[0].inst;
   let who = null, seq = 0, timer = null;
@@ -494,16 +480,16 @@ function ibFeed(name, it) {
 }
 function inboxNeeds(withHidden) {  // what waits for me and is not inside a live session's card (RAD-14: the server's top)
   if (withHidden) return allDismissed();
-  return [...pvTop(radarTop()).filter(o => PENDING.get(o.did) !== true), ...radarSeen().filter(o => PENDING.get(o.did) === false)];
+  return [...pvTop(radarTop()).filter(o => Radar.pendingOf(o.did) !== true), ...radarSeen().filter(o => Radar.pendingOf(o.did) === false)];
 }
 // RAD-14: the server decides the top and what of it is seen; the page finds each ref among the objects it loaded
 function radarObj(e) {
   const ref = e.ref, kind = ref.slice(0, ref.indexOf(":"));
   if (e.kind === "cal") { const ev = calEvents().find(x => "c:" + (x.id || x.subject) + "|" + x.start === ref); return ev ? ibCal({...ev, soon: e.soon}) : null; }
-  if (kind === "pr") { const p = PRS && [...PRS.mine, ...PRS.reviews].find(x => "pr:" + x.key === ref); return p ? ibPr(p) : null; }
-  if (kind === "m") { const m = MAIL && MAIL.items.find(x => "m:" + x.id === ref); return m ? ibMail(m) : null; }
+  if (kind === "pr") { const p = Radar.getPrs() && Radar.allPrs().find(x => "pr:" + x.key === ref); return p ? ibPr(p) : null; }
+  if (kind === "m") { const m = Radar.getMail() && Radar.getMail().items.find(x => "m:" + x.id === ref); return m ? ibMail(m) : null; }
   if (kind === "f") {
-    const rest = ref.slice(2), name = rest.slice(0, rest.indexOf(":")), id = rest.slice(name.length + 1), f = FEEDS[name];
+    const rest = ref.slice(2), name = rest.slice(0, rest.indexOf(":")), id = rest.slice(name.length + 1), f = Radar.feed(name);
     const it = f && f.enabled && f.items.find(x => String(x.id) === id);
     return it ? ibFeed(name, it) : null;
   }
@@ -515,7 +501,7 @@ const radarTop = () => radarList("top"), radarSeen = () => radarList("seen");
 // the one place the page places items on the top itself: Settings shows a list's draft, which the server does not know;
 // the draft's items take the place of the list's (and the mail it lists)
 function pvTop(top) {
-  if (!PREVIEW || !FEEDS.lists) return top;
+  if (!PREVIEW || !Radar.feed("lists")) return top;
   const out = top.filter(o => !o.did.startsWith("f:lists:"));
   for (const it of pvLists().items) {
     if (!waitsForMe(it) || feedOwner(it)) continue;
@@ -539,7 +525,7 @@ function approveMenu(o, row) {
     const r = await api("/api/builds/approve", {id: it.id, sig: it.sig}).catch(x => ({error: x.message}));
     if (r.error) return toast(r.error);
     toast(t(input ? "rsProceeded" : "rsApproved", it.conf || it.title));
-    try { FEEDS[o.decide.feed] = await api("/api/feed/" + o.decide.feed); } catch (_) {}  // the row goes at once
+    try { Radar.setFeed(o.decide.feed, await api("/api/feed/" + o.decide.feed)); } catch (_) {}  // the row goes at once
     renderInbox(); refresh();
   }], [t("rsApproveNo"), () => {}]]);
   if (CHIP_MENU) CHIP_MENU.menu.classList.add("rs-menu");
@@ -919,7 +905,7 @@ function rsBuiltin(k, label, xs, found, pills) {
   return rsTail(k, label, rows, found, opt);
 }
 function rsLists(hit, how, q) {
-  const L = FEEDS.lists && FEEDS.lists.enabled ? (PREVIEW ? pvLists() : FEEDS.lists) : null;
+  const L = Radar.feed("lists") && Radar.feed("lists").enabled ? (PREVIEW ? pvLists() : Radar.feed("lists")) : null;
   const out = []; out.n = 0; out.byTitle = {};
   if (!L) return out;
   const order = (a, b) => (a.quiet - b.quiet) || (b.at - a.at);  // news first, then by time
@@ -951,7 +937,7 @@ function radarSetup(showHelp) {
 }
 function renderInbox() {
   const refocus = holdFocus();  // RAD-11h
-  $("bTeamsWrite").hidden = !((FEEDS.teams && FEEDS.teams.enabled && FEEDS.teams.write) || []).length;  // TEAMS-13
+  $("bTeamsWrite").hidden = !((Radar.feed("teams") && Radar.feed("teams").enabled && Radar.feed("teams").write) || []).length;  // TEAMS-13
   // the top search box filters the Radar too: key, title, author, link
   const q = $("q").value.trim().toLowerCase();
   const how = o => qHit([o.key, o.url].join(" "), [o.title, o.sub].join(" ")), hit = o => how(o) > 0;
@@ -1008,8 +994,8 @@ function renderInbox() {
   SEARCH.inbox = needs.length + (q ? tails.reduce((n, [, , xs]) => n + xs.length, 0) + lists.n : 0);
   $("rsTails").replaceChildren(...rsUnder(tails, lists, how, q).filter(Boolean));
   const errs = [CFGPROB.length && t("cfgProblems", CFGPROB.map(p => (p.path ? p.path + ": " : "") + p.problem).join("; ")),
-    PRS && PRS.errors.length && PRS.errors.join("; "), MAIL && MAIL.errors.length && MAIL.errors.join("; "),
-    CAL && CAL.errors && CAL.errors.length && CAL.errors.join("; "),
+    Radar.getPrs() && Radar.getPrs().errors.length && Radar.getPrs().errors.join("; "), Radar.getMail() && Radar.getMail().errors.length && Radar.getMail().errors.join("; "),
+    Radar.getCal() && Radar.getCal().errors && Radar.getCal().errors.length && Radar.getCal().errors.join("; "),
     ...feedsOn().map(([, f]) => f.errors.length && f.errors.join("; "))].filter(Boolean);
   const checkedAt = !inactive && !unread && !failed && !errs.length ? Math.min(...sources.map(s => s.ts)) : 0;
   const at = new Date(checkedAt * 1000), today = at.toDateString() === new Date().toDateString();  // the time, and the day only when not today

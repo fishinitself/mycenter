@@ -385,7 +385,7 @@ function taskChip(o, sid, extra) {  // extra: more menu items (the map's "focus"
   return chipWrap(c, (mine ? "mine " : "") + (own ? "owned" : ""), items);
 }
 function prChip(o, sid, extra) {
-  const live = PR_BY_URL.get(o.ref), mine = o.role === "own", own = o.owner;
+  const live = Radar.prByUrl(o.ref), mine = o.role === "own", own = o.owner;
   const a = link(o.ref, prName(o) + (!live && o.state ? " · " + o.state.toLowerCase() : ""),
     live ? prCatLabel(live) + "\n" + live.reasons.map(prReason).join("\n") : "pull request", o.state && !live ? "color:" + PR_ST[o.state] : null);
   a.prepend(gi("pr"), " ");
@@ -501,7 +501,7 @@ function keepTree(tree, liveIds) { return Object.fromEntries(Object.entries(tree
 const treeSig = sid => Object.entries(TREE).filter(([k]) => k.startsWith(sid + "|"));
 function sumLine(s, embedded, tid = s.entry.id) {
   const sm = summary(s.tree || {roots: [], groups: {}}, embedded);
-  const dot = u => { const p = PR_BY_URL.get(u); return p ? catDot(p) : null; };
+  const dot = u => { const p = Radar.prByUrl(u); return p ? catDot(p) : null; };
   const rootEl = r => {
     const nd = nodeOf(r, true), head = nd.label, url = nd.url;  // M-0m
     const hi = () => gi(nd.icon || "pr");  // #529

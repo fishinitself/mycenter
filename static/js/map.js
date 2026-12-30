@@ -69,7 +69,7 @@ function mapLongest(sessions) {
 // CARD-29 (#514): what is wrong at a session, from what the board already knows: its pull requests whose builds
 // failed (✗ CI; seen or not: a red build stays red), and the Radar's items that wait for it (💬)
 function mapBadges(sid) {
-  const prs = typeof PRS !== "undefined" && PRS ? [...PRS.mine, ...PRS.reviews] : [];
+  const prs = typeof Radar !== "undefined" ? Radar.allPrs() : [];
   const red = prs.filter(p => liveOwner(p) === sid && prRed(p).length).length;
   const asks = typeof sessionWaits === "function" ? sessionWaits(sid).length : 0;
   return {red, asks};
@@ -289,7 +289,7 @@ function mapAsks(sessions, o) {
 }
 // CARD-43 (#552): the board's record of a part's pull request, for its meaning
 function mapLive(p) {
-  const pr = p.kind === "pr" && typeof PR_BY_URL !== "undefined" ? PR_BY_URL.get(p.node.ref) : null;
+  const pr = p.kind === "pr" && typeof Radar !== "undefined" ? Radar.prByUrl(p.node.ref) : null;
   return pr ? {role: pr.role, category: pr.category, red: typeof prRed === "function" ? prRed(pr).length : 0} : null;
 }
 // CARD-43 (#552): "Blocks 2 · Waiting for you 1 · In progress 2 · Done 2": the meanings that have parts
@@ -758,10 +758,10 @@ const mapNs = n => n >= 2 ? el("span", {class: "mn-bd ask mo-ns", text: t("mapNS
 // CARD-43 (#554): the board's own Fix it for a part that blocks: a pull request's failed checks (CI-11) or a failed
 // build of mine in the builds feed (the same build: its link). [label, run] or null
 function mapFixOf(p) {
-  if (p.kind === "pr" && typeof PR_BY_URL !== "undefined" && typeof prFixes === "function") { const pr = PR_BY_URL.get(p.node.ref); return pr ? prFixes(pr)[0] || null : null; }
-  if (p.kind !== "build" || typeof FEEDS === "undefined" || !FEEDS.builds) return null;
+  if (p.kind === "pr" && typeof Radar !== "undefined" && typeof prFixes === "function") { const pr = Radar.prByUrl(p.node.ref); return pr ? prFixes(pr)[0] || null : null; }
+  if (p.kind !== "build" || typeof Radar === "undefined" || !Radar.feed("builds")) return null;
   const g = p.node.tc || {}, url = g.root ? g.root.url : g.chain_url;
-  const it = url && (FEEDS.builds.items || []).find(x => objectOf(x).fix && x.url === url);  // M-0o
+  const it = url && (Radar.feed("builds").items || []).find(x => objectOf(x).fix && x.url === url);  // M-0o
   return it ? [t("fixIt"), () => feedAsk("builds", it)] : null;
 }
 // CARD-43 (#554): what a row of a task in focus offers: Answer (its waiting session), Fix it (what blocks), and the way
@@ -827,7 +827,7 @@ function mapView(sessions) {
   let parts = [];
   if (center && center.startsWith("o:")) {
     const o = every.objs.find(x => "o:" + x.ref === center);
-    if (o) parts.push(...mapParts(sessions, o, typeof PRS !== "undefined" && PRS ? [...PRS.mine, ...PRS.reviews] : [], typeof sesKey === "function" ? sesKey : null), ...(o.kind === "task" && typeof feedsOn === "function" ? mapMsgs(o.ref, feedsOn()) : []));
+    if (o) parts.push(...mapParts(sessions, o, typeof Radar !== "undefined" ? Radar.allPrs() : [], typeof sesKey === "function" ? sesKey : null), ...(o.kind === "task" && typeof feedsOn === "function" ? mapMsgs(o.ref, feedsOn()) : []));
   }
   // CARD-43 (#552): a task in focus counts its parts by what they mean for it, and its sessions that wait for me
   const cobj = center && center.startsWith("o:") ? every.objs.find(x => "o:" + x.ref === center) : null;
@@ -853,7 +853,7 @@ function mapView(sessions) {
   const leaves = fold.shown;
   // CARD-28: an object is as wide as its text really is: one line up to 400px, else two balanced lines
   for (const o of m.objs) {
-    const n = o.node, live = typeof PR_BY_URL !== "undefined" && PR_BY_URL.get(o.ref);
+    const n = o.node, live = typeof Radar !== "undefined" && Radar.prByUrl(o.ref);
     const chip = o.kind === "task" ? "T " + o.ref + (n.owner ? " ^" : "") : o.kind === "branch" ? "B " + n.ref + " TC o"  // what the box holds, for its size's cache
       : "P " + prName({label: n.label, ref: o.ref}) + (!live && n.state ? " · " + n.state.toLowerCase() : "");
     const home = (o.links.find(l => l.role === "own" && !l.closed) || o.links[0]).sid;
