@@ -30,6 +30,77 @@ def digest(text):
     return hashlib.sha256(str(text).encode("utf-8", "replace")).hexdigest()[:16]
 
 
+def is_cmd(text):
+    """A slash command for the session (/color, /model, ...), not a task."""
+    return str(text).startswith("/")
+
+
+def entry(text, asg=None, eid=None):
+    """ASG-16 (#716): an entry of a session's queue: its own id, its text and, for a task, the assignment it is."""
+    return {"id": eid or uuid.uuid4().hex[:12], "text": text, **({"asg": asg} if asg else {})}
+
+
+def _old_id(sid, text, n):
+    """The id of an entry from before ASG-16 (a bare string): the same at every load, so a read outside the state's
+    lock and the update that follows agree on it."""
+    return "s" + hashlib.sha256(f"{sid}\0{text}\0{n}".encode("utf-8", "replace")).hexdigest()[:11]
+
+
+def normalize(st):
+    """ASG-16: the queue's bare strings from before ASG-16 as entries, each task bound once to its session's open
+    assignment of that text (by its hash: the last time a hash decides); a typing and a claim holding a bare string
+    too. Called on every load; changes nothing in a state already made of entries."""
+    pend = st.get("pending") or {}
+    if not any(isinstance(x, str) for q in pend.values() for x in q) and \
+            all("entry" in t for t in (st.get("typing") or {}).values()) and \
+            not any(isinstance((a.get("claim") or {}).get("item"), str) for a in st.get("assignments", [])):
+        return st
+    lst = st.get("assignments", [])
+    bound = {x.get("asg") for q in pend.values() for x in q if isinstance(x, dict)} | \
+        {t.get("asg") for t in (st.get("typing") or {}).values()}
+    for sid, q in pend.items():
+        seen = {}
+        for i, x in enumerate(q):
+            if not isinstance(x, str):
+                continue
+            seen[x] = seen.get(x, -1) + 1
+            e = entry(x, eid=_old_id(sid, x, seen[x]))
+            if not is_cmd(x):
+                a = next((a for a in lst if a["sid"] == sid and a["state"] in OPEN and a["text"] == digest(x)
+                          and not a.get("claim") and a["id"] not in bound), None)
+                if a:
+                    e["asg"] = a["id"]
+                    bound.add(a["id"])
+            q[i] = e
+    for sid, t in (st.get("typing") or {}).items():
+        if "entry" not in t:
+            t["entry"] = entry(t["text"], t.get("asg"), _old_id(sid, t["text"], "typing"))
+    for a in lst:
+        c = a.get("claim")
+        if c and c["where"] == "pending" and isinstance(c.get("item"), str):
+            c["item"] = entry(c["item"], a["id"], _old_id(a["sid"], c["item"], "claim"))
+            for k in ("prev", "next"):  # neighbours of before: found again by their text
+                if isinstance(c.get(k), str):
+                    c[k] = {"id": None, "text": c[k]}
+    return st
+
+
+def queued(st, sid):
+    """ASG-16: the texts queued for a session, in order (what the page shows)."""
+    return [x["text"] for x in normalize(st).get("pending", {}).get(sid, [])]
+
+
+def take_queue(st, sid):
+    """ASG-16 (inside update_state): a session's whole queue taken off it, as its entries."""
+    return normalize(st).get("pending", {}).pop(sid, None) or []
+
+
+def entry_of(st, a):
+    """ASG-16: the queue entry that is this assignment's task, else None."""
+    normalize(st)
+    return next((x for x in st.get("pending", {}).get(a["sid"], []) if x.get("asg") == a["id"]), None)
+
+
 def _prune(st, lst, now):
     """ASG-5, ASG-11, ASG-12: the limits apply to the history that is settled, aged and ordered by when it settled; an
     assignment still open, working, watched (handed over or sent, not yet confirmed), claimed or needing the user is
@@ -77,13 +148,15 @@ def make(st, sid, agent, path, text, row=None, now=None, title=None, src=None, r
     return a
 
 
-def settle(st, sid, texts, how, now=None):
-    """ASG-4: what became of the queued texts of a session (inside update_state): each open assignment of that session
-    with that text moves on, by its identity, never by count."""
+def settle(st, sid, items, how, now=None):
+    """ASG-4, ASG-16: what became of queue entries of a session (inside update_state): the open assignment each entry
+    names moves on, by its id; an entry with no assignment moves none. A bare text (an assignment made with no entry,
+    as from before ASG-16) is matched by its hash."""
     now, to = now or time.time(), SETTLE[how]
-    hs, moved = {digest(t) for t in texts}, []
+    ids = {x.get("asg") for x in items if isinstance(x, dict)} - {None}
+    hs, moved = {digest(t) for t in items if isinstance(t, str)}, []
     for a in st.get("assignments", []):
-        if a["sid"] == sid and a["state"] in OPEN and a["text"] in hs:
+        if a["sid"] == sid and a["state"] in OPEN and (a["id"] in ids or a["text"] in hs):
             a["state"] = to
             a["history"].append([to, now])
             moved.append(a)
@@ -168,10 +241,8 @@ def stranded_item(st, a):
 
 def text_of(st, a, where):
     """The text of an assignment where the board still holds it (where: "stranded" or "pending"), else None."""
-    if where == "stranded":
-        x = stranded_item(st, a)
-        return x["text"] if x else None
-    return next((t for t in st.get(where, {}).get(a["sid"], []) if digest(t) == a["text"]), None)
+    x = stranded_item(st, a) if where == "stranded" else entry_of(st, a)  # ASG-16: the queue's entry that is its own
+    return x["text"] if x else None
 
 
 def needs(st, a, now=None):
@@ -218,7 +289,7 @@ def claim(st, aid, now=None, token=None):
         lst, x = st["stranded"][a["sid"]], stranded_item(st, a)
         where = "stranded"
     elif n == "stuck":
-        lst, x = st["pending"][a["sid"]], text_of(st, a, "pending")
+        lst, x = st["pending"][a["sid"]], entry_of(st, a)
         where = "pending"
     else:
         return None
@@ -228,7 +299,7 @@ def claim(st, aid, now=None, token=None):
         st[where].pop(a["sid"], None)
     a["claim"] = {"item": x, "where": where, "i": i, "prev": lst[i - 1] if i else None, "next": lst[i] if i < len(lst) else None,
                   "at": now or time.time(), "token": token}
-    return x["text"] if where == "stranded" else x
+    return x["text"]
 
 
 def _mine(a, token):
@@ -252,7 +323,10 @@ def give_back(st, aid, token=None):
         return
     c = a.pop("claim")
     lst, prev, nxt = st.setdefault(c["where"], {}).setdefault(a["sid"], []), c["prev"], c["next"]
-    j = lst.index(nxt) if nxt is not None and nxt in lst else lst.index(prev) + 1 if prev is not None and prev in lst else min(c["i"], len(lst))
+    at = lambda y: next((k for k, x in enumerate(lst) if y is not None and (x == y or y.get("id") is None and isinstance(x, dict)
+                                                                    and x.get("text") == y.get("text"))), None)  # ASG-16: by its id
+    n, p = at(nxt), at(prev)
+    j = n if n is not None else p + 1 if p is not None else min(c["i"], len(lst))
     lst.insert(j, c["item"])
 
 
@@ -276,16 +350,15 @@ def recover(st, now=None):
 def reserve(st, sid, text, now=None):
     """ASG-13 (inside update_state): a queued text taken off the queue to be typed now, so no move can take it while it
     is typed: True when it was still queued. done_typing() says how it went."""
+    normalize(st)
     q = st.get("pending", {}).get(sid) or []
-    if text not in q or sid in (st.get("typing") or {}):  # ASG-14: one at a time: none is written over
+    e = next((x for x in q if x["text"] == text), None)  # ASG-16: the first entry of that text, with its assignment
+    if e is None or sid in (st.get("typing") or {}):  # ASG-14: one at a time: none is written over
         return False
-    q.remove(text)
+    q.remove(e)
     if not q:
         st["pending"].pop(sid, None)
-    h = digest(text)  # ASG-15: the assignment it is: settled alone, and no hand-over meanwhile is merged into it
-    a = next((a for a in st.get("assignments", []) if a["sid"] == sid and a["text"] == h and a["state"] in OPEN
-              and not a.get("claim")), None)
-    st.setdefault("typing", {})[sid] = {"text": text, "at": now or time.time(), **({"asg": a["id"]} if a else {})}
+    st.setdefault("typing", {})[sid] = {"entry": e, "text": text, "at": now or time.time(), **({"asg": e["asg"]} if e.get("asg") else {})}
     return True
 
 
@@ -298,13 +371,10 @@ def done_typing(st, sid, ok, now=None):
         st.pop("typing", None)
     if not t:
         return
+    e = t.get("entry") or entry(t["text"], t.get("asg"))
     if ok:
-        a = next((a for a in st.get("assignments", []) if a["id"] == t.get("asg")), None)
-        if a and a["state"] in OPEN:
-            _to(a, DELIVERED, now or time.time())
-        elif "asg" not in t:  # a reservation from before ASG-15
-            settle(st, sid, [t["text"]], "typed", now)
-    else:
+        settle(st, sid, [e], "typed", now)  # ASG-16: its own assignment alone
+    else:  # the same entry back at the queue's head (ASG-16: a hand-over made meanwhile has an entry of its own)
         q = st.setdefault("pending", {}).setdefault(sid, [])
-        if t["text"] not in q:
-            q.insert(0, t["text"])
+        if not any(x.get("id") == e["id"] for x in q):
+            q.insert(0, e)

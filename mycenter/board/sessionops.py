@@ -269,10 +269,8 @@ def forget_prefix(b):
 def pending_clear(b):
     """Drop the commands queued for a session."""
     def f(st):
-        q = st.get("pending", {}).pop(b["sid"], None) or []
-        texts = [c for c in q if not c.startswith("/")]
-        if texts:
-            assignments.settle(st, b["sid"], texts, "cleared")  # ASG-4: not "typed in"
+        q = assignments.take_queue(st, b["sid"])
+        assignments.settle(st, b["sid"], q, "cleared")  # ASG-4: not "typed in"; ASG-16: each entry's own
     actions.update_state(f)
     return {"ok": True}
 
