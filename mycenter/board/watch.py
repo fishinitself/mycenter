@@ -122,6 +122,9 @@ def watch_assignments(live):
     if assignments.recover(copy.deepcopy(st), now):  # ASG-13: a claim or a typing the board stopped in the middle of
         actions.update_state(lambda s: assignments.recover(s, now))
         assignments.forget_typed(actions.load_state())  # ASG-18: only after the write
+    entry_of = lambda sid: (live.get(sid) or {}).get("entry")  # ASG-20: a send the board stopped in: by the target's log
+    if assignments.reconcile(copy.deepcopy(st), entry_of, now):
+        actions.update_state(lambda s: assignments.reconcile(s, entry_of, now))
 
 
 _pr_links = {"n": None}

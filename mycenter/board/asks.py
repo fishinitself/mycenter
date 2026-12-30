@@ -152,6 +152,8 @@ def _assigned(r, text, row, path=None, meta=None, enqueue=False):
         ag, queued = base.agent_of(r["sid"]), []
 
         def put(st):  # ASG-15: one write: the assignment, its queue's text, the moved task's release
+            if m.get("transfer") and not assignments.sent_out(st, m["transfer"]):
+                raise Lost()  # ASG-20: settled meanwhile by reconcile (its holder stalled): it wrote the record
             a = assignments.make(st, r["sid"], ag.name, path, text, row, title=m.get("title"),
                                  src=m.get("src"), rows=m.get("rows") or (), prompt0=p0)
             queued[:] = [enqueue and ag.queue_in(st, r["sid"], [text], asg=a["id"])]  # ASG-16: its entry names it
@@ -172,7 +174,21 @@ def _last_prompt(sid):
     return ((lv or {}).get("entry") or {}).get("last_prompt_ts") or (e and getattr(e, "last_prompt_ts", None))
 
 
-def ask_route(sessions, text, sid=None, about=None, row=None, title=None, rows=(), paste=True, more=(), then=None):
+def _out(sid, text, path, agent, meta, deliver):
+    """ASG-20: a send to another agent through the outbox: written down, sent under its lease, and its record (the
+    assignment, in _assigned) takes it off in the same write. A send that raises took nothing: written off."""
+    tid = actions.update_state(lambda st: assignments.outbox(st, sid, text, path, agent, meta, meta.get("claim")))
+    try:
+        with actions.holding("transfer", tid):
+            deliver()
+    except Exception:
+        actions.update_state(lambda st: assignments.unsend(st, tid))
+        raise
+    meta["transfer"] = tid
+
+
+def ask_route(sessions, text, sid=None, about=None, row=None, title=None, rows=(), paste=True, more=(), then=None,
+              claim=None):
     """Send text to the session picked (sid), else the best of an item's sessions: typed into a live one (queued in the
     Claude app), or a finished one resumed with it. None when there is no session to send it to, or "new" was picked
     (the caller makes one). about: where the text came from (an item, a source): its rule may refuse the session's
@@ -183,7 +199,8 @@ def ask_route(sessions, text, sid=None, about=None, row=None, title=None, rows=(
     each one's rule asked of the session's agent, each marks it, all kept on the assignment)."""
     src0 = textgate.src_of(about)
     srcs = [x for x in [src0, *more] if x]
-    meta = {"title": title, "src": list(dict.fromkeys(srcs)) if more else src0, "rows": rows, "then": then}
+    meta = {"title": title, "src": list(dict.fromkeys(srcs)) if more else src0, "rows": rows, "then": then, "row": row,
+            "claim": claim}  # claim: a moved task's (aid, token, stuck): the outbox settles it if the board stops (ASG-20)
     s = _pick(sessions, sid)
     lv = s and s.get("live") and base.find_live(s["sid"])
     if s:
@@ -198,7 +215,7 @@ def ask_route(sessions, text, sid=None, about=None, row=None, title=None, rows=(
     if lv and not {"send", "send_later"} & agents.of(lv).capabilities(lv.get("host")):  # AG-3
         raise i18n.UserError("agent_cannot", agent=agents.of(lv).label)
     if lv and agents.of(lv) is not agents.claude:  # CX-8: another agent takes the text its own way (Codex's queue)
-        agents.of(lv).send(s["sid"], [text])
+        _out(s["sid"], text, "codex", agents.of(lv).name, meta, lambda: agents.of(lv).send(s["sid"], [text]))  # ASG-20
         return _assigned({"result": "queued", "sid": s["sid"]}, text, row, "codex", meta=meta)  # ASG-2: sent, no word back
     if s and s["live"] and not s.get("tty"):  # in the Claude app: queued for its Stop hook, or the page copies the text
         r = queue_for_app(s["sid"], text, row, meta=meta)
@@ -219,7 +236,11 @@ def ask_route(sessions, text, sid=None, about=None, row=None, title=None, rows=(
             copies = a.in_app() and a is agents.claude  # ASG-14: Codex's app gets the text in its queue (CX-9)
             if copies and not paste:
                 _no_paste()
-            a.launch(e.cwd, resume=s["sid"], prompt=text)
+            if copies:  # nothing goes to the session: the page copies the text
+                a.launch(e.cwd, resume=s["sid"], prompt=text)
+            else:  # ASG-20: the text goes with the resume: through the outbox
+                _out(s["sid"], text, "codex" if a.in_app() else "resume", a.name, meta,
+                     lambda: a.launch(e.cwd, resume=s["sid"], prompt=text))
             if copies:  # the app opens the session; the page copies the text to paste
                 return _assigned({**in_app(text, a), "sid": s["sid"]}, text, row, meta=meta)
             if a.in_app():
@@ -287,8 +308,9 @@ def _act(act, aid, n, sid, to, token):
         raise i18n.UserError("strand_gone")
     a = next(x for x in actions.load_state()["assignments"] if x["id"] == aid)  # as claimed (ASG-14: its sources now)
 
-    def back(s):
-        assignments.give_back(s, aid, token)
+    def back(s):  # ASG-20: not while its send is still on the outbox (it may have gone): reconcile settles that one
+        if not any((t.get("claim") or {}).get("aid") == aid for t in (s.get("outbox") or {}).values()):
+            assignments.give_back(s, aid, token)
 
     def gone_on(s):  # once: in the write that hands it on (ASG-15), or after a way that records nothing
         if not assignments._mine(next((x for x in s.get("assignments", []) if x["id"] == aid), None), token):
@@ -304,7 +326,8 @@ def _act(act, aid, n, sid, to, token):
     try:
         with actions.holding("claim", (aid, token)):  # ASG-17: renewed while it moves (a resume may be slow)
             r = ask_route(_items(to), text, to, about=srcs[0] if srcs else None, title=a.get("title"),
-                          rows=a.get("rows") or (), paste=n == "failed", more=srcs[1:], then=gone_on)  # ASG-15: let go in the write that hands it on
+                          rows=a.get("rows") or (), paste=n == "failed", more=srcs[1:], then=gone_on,
+                          claim={"aid": aid, "token": token, "stuck": n == "stuck"})  # ASG-15: let go in the write that hands it on
     except Exception:
         actions.update_state(back)
         raise
