@@ -1,6 +1,7 @@
 // The map in a real browser, fast (seconds, not the whole smoke run): its boxes in every theme and language, wide and
 // narrow (#522). Run: node tests/browser_map.mjs   (Node 22+; Chrome from $CHROME, else the usual install paths; none: skipped)
 import { spawn } from "node:child_process";
+import { launch, own } from "../bin/chrome.mjs";
 import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
@@ -17,15 +18,15 @@ if (!chrome) { console.log("skipped: no Chrome found (set $CHROME)"); process.ex
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const freePort = () => new Promise(r => { const s = createServer().listen(0, "127.0.0.1", () => { const p = s.address().port; s.close(() => r(p)); }); });
 const home = mkdtempSync(join(tmpdir(), "mycenter-map-"));
+own(() => rmSync(home, {recursive: true, force: true}));  // DEMO-15: removed however the run ends
 const port = await freePort(), cdp = await freePort();
 const env = {...process.env, HOME: home, USERPROFILE: home, MYCENTER_HOME: join(home, "data"), MYCENTER_PORT: String(port),
   MYCENTER_CLAUDE_CLI: join(home, "no-claude")};  // #462: the real claude is not asked for its models
 for (const k of Object.keys(env)) if (k.startsWith("CLAUDE")) delete env[k];
 const py = process.platform === "win32" ? "python" : "python3";
-const server = spawn(py, [join(ROOT, "server.py")], {cwd: ROOT, env, stdio: ["ignore", "pipe", "pipe"]});
+const server = own(spawn(py, [join(ROOT, "server.py")], {cwd: ROOT, env, stdio: ["ignore", "pipe", "pipe"]}));
 let serverLog = ""; server.stdout.on("data", d => serverLog += d); server.stderr.on("data", d => serverLog += d);
-const browser = spawn(chrome, ["--headless=new", "--no-sandbox", "--disable-gpu", `--remote-debugging-port=${cdp}`,
-  `--user-data-dir=${mkdtempSync(join(tmpdir(), "mycenter-chrome-"))}`, "about:blank"], {stdio: "ignore"});
+const chromeRun = launch(chrome, cdp);  // DEMO-15 (#631): cleaned up however the run ends
 
 const errors = [];
 let code = 1;
@@ -160,7 +161,7 @@ try {
 } catch (e) {
   errors.push(String(e && e.stack || e));
 } finally {
-  browser.kill(); server.kill();
+  chromeRun.close(); server.kill();
   await sleep(300);
   if (errors.length) console.error(errors.join("\n") + "\n--- server ---\n" + serverLog.slice(-3000));
   try { rmSync(home, {recursive: true, force: true}); } catch (_) {}

@@ -2648,6 +2648,17 @@ DEMO-14. The README's GIF tells one story on the demo board and is recorded by a
         tasks, and its task with the other sessions that share it. It is recorded again before each release, so it shows the board as it is.
         The guide's pictures are taken the same way (`node bin/shots.mjs`): the map, Your turn and the Radar, the Board's
         rows, Codex's rows among Claude's, all on the demo.
+DEMO-15. The headless Chrome that the board's scripts start (the browser tests, `bin/shots.mjs`, `bin/tour.mjs`) is
+        started in one place (`bin/chrome.mjs`) and never outlives its run (#631: orphans of killed runs, holding their
+        debugging port, took the links that macOS opened in the default Chrome). Each run's Chrome has its own profile
+        folder (`mycenter-chrome-*`) with an owner file (the run's pid, Chrome's). However the run ends (done, an
+        error, Ctrl-C, a timeout's SIGTERM, SIGHUP), its Chrome is stopped and its folder removed, along with the run's
+        server and temporary home. A run killed outright (SIGKILL) cannot do that: the next run does it first, and it
+        stops only a Chrome that it has verified as such an orphan: its folder's owner is gone and its command line names that
+        folder. A run still going on (a concurrent job) and any other browser are never touched. A folder from before
+        owner files is removed only once it is an hour old and no Chrome uses it, unless that Chrome's run is gone (its
+        parent is init). A backlog of folders is removed in the background. Checked by `tests/chrome_lifecycle.mjs`
+        with a stand-in Chrome; there is no `ps` on Windows, so it is skipped there.
 
 ## Gaps
 

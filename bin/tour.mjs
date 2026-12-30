@@ -9,6 +9,7 @@
 // Needs Chrome and ffmpeg. It starts bin/demo.py on free ports, drives headless Chrome through the story (a drawn
 // cursor, real mouse events, captions over the page), takes a frame every ~80 ms and has ffmpeg make the GIF.
 import { spawn, spawnSync } from "node:child_process";
+import { launch, own } from "./chrome.mjs";
 import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
@@ -26,16 +27,16 @@ if (spawnSync("ffmpeg", ["-version"]).status !== 0) { console.error("ffmpeg is n
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const freePort = () => new Promise(r => { const s = createServer().listen(0, "127.0.0.1", () => { const p = s.address().port; s.close(() => r(p)); }); });
 const work = mkdtempSync(join(tmpdir(), "mycenter-tour-")), frames = join(work, "frames");
+own(() => rmSync(work, {recursive: true, force: true}));  // DEMO-15: removed however the run ends
 mkdirSync(frames);
 const port = await freePort();
 let cdp = await freePort();
 while (cdp === port + 1) cdp = await freePort();  // the demo takes the next port for its sources
 const env = {...process.env};
 for (const k of Object.keys(env)) if (k.startsWith("CLAUDE") || k.startsWith("CODEX") || k.startsWith("MYCENTER_")) delete env[k];
-const demo = spawn("python3", [join(ROOT, "bin", "demo.py"), "--port", String(port), "--dir", join(work, "world")],
-  {cwd: ROOT, env, stdio: "ignore", detached: true});
-const browser = spawn(CHROME, ["--headless=new", "--no-sandbox", "--disable-gpu", "--hide-scrollbars", `--remote-debugging-port=${cdp}`,
-  `--user-data-dir=${join(work, "chrome")}`, "about:blank"], {stdio: "ignore"});
+const demo = own(spawn("python3", [join(ROOT, "bin", "demo.py"), "--port", String(port), "--dir", join(work, "world")],
+  {cwd: ROOT, env, stdio: "ignore", detached: true}));
+const chromeRun = launch(CHROME, cdp, ["--hide-scrollbars"]);  // DEMO-15 (#631): cleaned up however the run ends
 
 let code = 1;
 try {
@@ -213,7 +214,7 @@ try {
 } catch (x) {
   console.error("tour failed: " + (x.stack || x));
 } finally {
-  browser.kill();
+  chromeRun.close();
   try { process.kill(-demo.pid, "SIGTERM"); } catch (_) { demo.kill(); }
   await sleep(500);
   rmSync(work, {recursive: true, force: true});

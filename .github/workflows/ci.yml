@@ -78,6 +78,8 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
+      - name: Headless Chrome cleaned up however a run ends (DEMO-15)
+        run: node tests/chrome_lifecycle.mjs
       - name: Browser smoke test
         run: node tests/browser_smoke.mjs
       - name: The demo board in a browser (DEMO-3, CX-22)
