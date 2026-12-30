@@ -2424,17 +2424,29 @@ ASG-14. **Third review's corrections** (#709). However typing ends, an error too
         and only its own token releases or gives it back. A closed Codex session resumed in its app gets the text in
         its queue (sent, not copied). The session's last prompt is taken before the send. A move keeps every source,
         asks each one's rule of the agent it goes to and marks the session with each. Each row keeps its own last
-        hand-over. Codex's daemon must answer initialize with a result object (CX-2a). Known limits, accepted: the same
-        text handed again to the same session while a move of it is under way can be cancelled with the moved one, or
-        be queued twice if the move fails (queue entries carry no assignment of their own).
+        hand-over. Codex's daemon must answer initialize with a result object (CX-2a). (Its known limit, the same text
+        handed again during a move of it, is gone with ASG-16.)
 ASG-15. **Fourth review's corrections** (#711). A hand-over to a queue the board keeps (a tab's, the Claude app's) is
         recorded with its queue's text in one write, through the agent (`queue_in`), and a move lets its task go in that
         same write: a board stopped at any point has the task once. A typing is never left owned: its marker is dropped
         however its write ends, and its outcome is kept so the next look settles it as it went (typed, or back on the
         queue). Close all does not close a session a task was typed into less than `TYPED_WAIT` ago (the look before
         typing still says idle). A reservation is bound to its assignment: the same text handed again while it is typed
-        is a new assignment, the typed one is settled alone, and a failed typing puts the text back on the queue once.
+        is a new assignment, the typed one is settled alone, and a failed typing puts its own entry back on the queue
+        (ASG-16: the hand-over made meanwhile has an entry of its own, so two tasks are queued).
         A direct send (Codex's queue) counts its own prompt from when the send started (`t0`), not from its answer.
+ASG-16. **A queue entry knows its task** (#716, #717, epic #722). A session's queue holds entries `{id, text, asg}`:
+        each has its own id, and a task's names its assignment. Whether a hand-over is the same task as one still
+        queued is decided once, by the assignment (ASG-3: it joins it while it waits in the queue); a hand-over made
+        while the first is out of the queue (typed, moved) is a task of its own, with an entry of its own. Settling,
+        typing, claiming, giving back and stranding go by the entry and its assignment, never by the text's hash or a
+        count: the same text handed again while a move of it is under way is given back or cleared alone (ASG-14's
+        limit gone). A state from before (bare strings) is read as entries with the same ids at every load, each task
+        bound once to its open assignment; a typing and a claim holding a bare string are read the same way. Only the
+        model (`assignments.py`, `actions.py`) touches the queue; the rest asks it, and the page still gets texts.
+        Invariant, checked after every write in the tests: a queued assignment's task is in exactly one place (a queue
+        entry, a typing, a claim), an entry's assignment is a queued one of its session, a failed one is at most once
+        on its card.
 
 ## Notifications
 

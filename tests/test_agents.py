@@ -93,7 +93,7 @@ class ClaudeActions(unittest.TestCase):
             r = asks.queue_for_app("c2", "go on")
             self.assertEqual((r.pop("assignment")["state"], r), ("queued", {"result": "queued_app", "sid": "c2"}))  # ASG-1
         self.assertEqual(q.call_args_list[0].args, ("c1", ["/rename Fix", "/color red", "/model opus"]))
-        self.assertEqual(e.call_args.args[1:], ("c2", ["go on"]))  # ASG-15: in the write that records it
+        self.assertEqual(e.call_args.args[1:3], ("c2", ["go on"]))  # ASG-15: in the write that records it
         foc.assert_called_once_with("/dev/ttys001")
         with mock.patch.object(actions, "launch", return_value="sid-2") as la:
             agents.claude.launch(TMP, resume="c1", fork=True)

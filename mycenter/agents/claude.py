@@ -74,8 +74,8 @@ class Claude(Agent):
     def send(self, sid, texts):
         actions.queue_commands(sid, texts)
 
-    def queue_in(self, st, sid, texts):  # ASG-15: its queue is the board's: typed into its tab, taken by its Stop hook
-        actions.enqueue(st, sid, texts)
+    def queue_in(self, st, sid, texts, asg=None):  # ASG-15: its queue is the board's: typed into its tab, taken by its Stop hook
+        actions.enqueue(st, sid, texts, asg)
         return True
 
     def change(self, sid, name=None, color=None, model=None, effort=None, compact=False):

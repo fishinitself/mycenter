@@ -15,7 +15,7 @@ STATE_PATH = os.path.join(DATA, "state.json")
 def load_state():
     try:
         with open(STATE_PATH) as f:
-            return json.load(f)
+            return assignments.normalize(json.load(f))  # ASG-16: queue entries from before it, read as entries
     except Exception:
         return {"notes": {}, "tasks": {}, "dir_by_prefix": {}}
 
@@ -94,17 +94,18 @@ def remember_prefix_dir(st, prefix, d):
 
 # ---- slash commands typed into a session: now if idle, else queued until it is ----
 
-def enqueue(st, sid, cmds):
+def enqueue(st, sid, cmds, asg=None):
     """Queue commands for the session (inside update_state); same-kind commands (/model, /color, ...) replace older
-    ones."""
+    ones. asg: the assignment these texts are (ASG-16): its entry is queued once; whether a hand-over is the same task
+    as one queued is the assignment's decision (assignments.make), never the queue's."""
     q = st.setdefault("pending", {}).setdefault(sid, [])
     for c in cmds:
         head = c.split()[0]
         if head.startswith("/") and head != "/compact":  # a newer /model, /color, ... replaces the older one
-            q[:] = [x for x in q if x.split()[0] != head]
-        elif c in q:  # the same prompt twice
+            q[:] = [x for x in q if x["text"].split()[0] != head]
+        elif any(x.get("asg") == asg and (asg or x["text"] == c) for x in q):  # that task's entry, or a text with none
             continue
-        q.append(c)
+        q.append(assignments.entry(c, asg))
 
 
 def queue_commands(sid, cmds):
@@ -121,37 +122,38 @@ def strand_gone(live, now=None):
     are safe to apply when it comes back) move to its "stranded" list, shown on its card; they are never typed into it
     on their own when it is resumed, maybe for other work. live: {sid: session}. Returns {sid: [texts moved]}."""
     now = now or time.time()
-    queued = pending()
+    queued = load_state().get("pending", {})
     for sid in list(_gone):
         if sid in live or sid not in queued:
             _gone.pop(sid, None)
     moved = {}
-    for sid, cmds in queued.items():
-        texts = [c for c in cmds if not c.startswith("/")]
-        if sid in live or not texts:
+    for sid, q in queued.items():
+        ids = [x["id"] for x in q if not assignments.is_cmd(x["text"])]
+        if sid in live or not ids:
             continue
         if now - _gone.setdefault(sid, now) >= STRAND_AFTER:
-            moved[sid] = texts
+            moved[sid] = ids
+    out = {}
     if moved:
         def f(st):
-            for sid, texts in moved.items():
+            for sid, ids in moved.items():
                 q = st.get("pending", {}).get(sid, [])
-                texts = [c for c in texts if c in q]  # ASG-13: still queued now (one claimed meanwhile is not)
-                q[:] = [c for c in q if c not in texts]
+                gone = [x for x in q if x["id"] in ids]  # ASG-13: still queued now (one claimed meanwhile is not)
+                q[:] = [x for x in q if x["id"] not in ids]
                 if not q:
                     st.get("pending", {}).pop(sid, None)
-                lst = st.setdefault("stranded", {}).setdefault(sid, [])
-                if not texts:
+                if not gone:
                     continue
-                lst += [{"text": c, "at": now} for c in texts if c not in {x["text"] for x in lst}]
-                for a in assignments.settle(st, sid, texts, "stranded"):  # ASG-4
-                    for x in lst:  # ASG-10: the card's entry names the failure that is its own now
-                        if assignments.digest(x["text"]) == a["text"]:
-                            x["asg"] = a["id"]
+                lst = st.setdefault("stranded", {}).setdefault(sid, [])
+                for x in gone:  # ASG-10, ASG-16: the card's entry carries the assignment that failed, from its queue entry
+                    if not any(y["text"] == x["text"] and y.get("asg") == x.get("asg") for y in lst):
+                        lst.append({"text": x["text"], "at": now, **({"asg": x["asg"]} if x.get("asg") else {})})
+                assignments.settle(st, sid, gone, "stranded")  # ASG-4
+                out[sid] = [x["text"] for x in gone]
         update_state(f)
         for sid in moved:
             _gone.pop(sid, None)
-    return moved
+    return out
 
 
 def stranded(sid=None):
@@ -172,7 +174,8 @@ def unstrand(sid, text):
 
 
 def pending(sid=None):
-    p = load_state().get("pending", {})
+    """The texts queued for each session (or one session's), in order (ASG-16: the entries' texts)."""
+    p = {k: [x["text"] for x in q] for k, q in load_state().get("pending", {}).items()}
     return p.get(sid, []) if sid else p
 
 
@@ -291,16 +294,11 @@ def run_pending(live):
                     time.sleep(1.5)
                     _settings_restore(snap)
 
-        def drop_done(st):  # only what was typed: more may have been queued meanwhile
+        def drop_done(st):  # only the commands typed (a task is settled by its reservation): more may be queued meanwhile
             q = st.get("pending", {}).get(sid, [])
-            typed = [c for c in done if c in q and not c.startswith("/")]
-            for c in done:
-                if c in q:
-                    q.remove(c)
+            q[:] = [x for x in q if x["text"] not in done or not assignments.is_cmd(x["text"])]
             if not q:
                 st.get("pending", {}).pop(sid, None)
-            if typed:
-                assignments.settle(st, sid, typed, "typed")  # ASG-4
         if done:
             update_state(drop_done)
             for c in done:

@@ -69,7 +69,7 @@ class Agent(abc.ABC):
     def send(self, sid, texts):
         """Give a live session texts, one after the other, when it can take them."""
 
-    def queue_in(self, st, sid, texts):
+    def queue_in(self, st, sid, texts, asg=None):
         """ASG-15: queue the texts in the board's own state (inside update_state), so a hand-over is recorded with them
         in one write: True when this agent's queue is the board's; else False, and send() gives them."""
         return False

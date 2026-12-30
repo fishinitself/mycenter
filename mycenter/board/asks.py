@@ -148,7 +148,7 @@ def _assigned(r, text, row, path=None, meta=None, enqueue=False):
         def put(st):  # ASG-15: one write: the assignment, its queue's text, the moved task's release
             a = assignments.make(st, r["sid"], ag.name, path, text, row, title=m.get("title"),
                                  src=m.get("src"), rows=m.get("rows") or (), prompt0=p0, t0=m.get("t0"))
-            queued[:] = [enqueue and ag.queue_in(st, r["sid"], [text])]
+            queued[:] = [enqueue and ag.queue_in(st, r["sid"], [text], asg=a["id"])]  # ASG-16: its entry names it
             if m.get("then") and r["result"] != "in_app":
                 m["then"](st)
             return a
@@ -291,8 +291,8 @@ def _act(act, aid, n, sid, to, token):
     def gone_on(s):  # once: in the write that hands it on (ASG-15), or after a way that records nothing
         if not assignments._mine(next((x for x in s.get("assignments", []) if x["id"] == aid), None), token):
             return
-        if n == "stuck":
-            assignments.settle(s, sid, [text], "cleared")
+        if n == "stuck":  # ASG-16: this assignment, not every queued one of the same text
+            assignments.settle(s, sid, [{"asg": aid}], "cleared")
         assignments.release(s, aid, token)
     if act == "drop":
         actions.update_state(gone_on)
@@ -525,8 +525,7 @@ def take_for_app(sid):
         return []
 
     def take(st):
-        q = st.get("pending", {}).pop(sid, [])
-        texts = [c for c in q if not c.startswith("/")]  # slash commands cannot be passed this way
-        assignments.settle(st, sid, texts, "taken")  # ASG-4
-        return texts
+        q = [x for x in assignments.take_queue(st, sid) if not assignments.is_cmd(x["text"])]  # no slash commands this way
+        assignments.settle(st, sid, q, "taken")  # ASG-4
+        return [x["text"] for x in q]
     return actions.update_state(take)

@@ -212,7 +212,7 @@ def live_snooze(sz, e, now):
 
 def state():
     st = actions.load_state()
-    links_by_sid, snooze, pend = base.linked_keys(st), st.get("snooze", {}), st.get("pending", {})
+    links_by_sid, snooze = base.linked_keys(st), st.get("snooze", {})
     hidden = st.get("hidden_refs", {})
     live, now, ended = [], time.time(), []
     all_live = agents.live_sessions(base.INDEX)
@@ -233,7 +233,7 @@ def state():
         live.append({**s, "caps": sorted(agents.of(s).capabilities(s.get("host"))),  # AG-3: what the page may offer
                      "power": power.how(s),  # S-19: what Close all does with it, as the power switch decides
                      "lane": lane, "label": label, "short": base._short(cwd), "links": lk, "quiet": fit.quiet(e.get("last_ts")),
-                     "linked": mine, "snooze": sz, "pending": pend.get(sid, []), "stranded": st.get("stranded", {}).get(sid, []),
+                     "linked": mine, "snooze": sz, "pending": assignments.queued(st, sid), "stranded": st.get("stranded", {}).get(sid, []),
                      "config": configure.is_config_session(e, st),
                      "tree": _titled(fit.tree(fit.roles(sid, list(dict.fromkeys((e.get("wrote") or []) + (e.get("keys") or []))), mine, hidden.get(sid, []), own,
                                                         fit.made_prs((lk or {}).get("prs"), e.get("pr_links"), set(e.get("prs") or []) | set(by_url)),

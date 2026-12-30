@@ -206,17 +206,18 @@ class Lists(unittest.TestCase):
 
     def test_rename_stays_queued_until_it_takes_effect(self):  # iTerm2 taking the text is not Claude taking the command
         from unittest import mock
+        from mycenter.sessions import assignments
         typed, queue = [], {"pending": {"s1": ["/rename A long name", "/color red"]}}
         def upd(f):
-            f(queue)
+            f(assignments.normalize(queue))
         with mock.patch.object(actions, "type_line", side_effect=lambda tty, c: typed.append(c) or "ok"), \
-                mock.patch.object(actions, "pending", side_effect=lambda sid=None: dict(queue.get("pending", {}))), \
+                mock.patch.object(actions, "pending", side_effect=lambda sid=None: {k: [x["text"] for x in assignments.normalize(queue)["pending"][k]] for k in queue.get("pending", {})}), \
                 mock.patch.object(actions, "update_state", side_effect=upd), mock.patch.object(actions.time, "sleep"), \
                 mock.patch.dict(actions._sent, {}, clear=True):
             s = {"tty": "/dev/ttys001", "status": "idle", "name": "old"}
             actions.run_pending({"s1": s})
             self.assertEqual(typed, ["/rename A long name", "/color red"])
-            self.assertEqual(queue["pending"]["s1"], ["/rename A long name"])  # /color is done; the rename waits to be seen
+            self.assertEqual([x["text"] for x in queue["pending"]["s1"]], ["/rename A long name"])  # /color is done; the rename waits to be seen
             actions.run_pending({"s1": s})
             self.assertEqual(len(typed), 2)  # typed a moment ago: not again yet
             k = ("s1", "/rename A long name")
