@@ -891,7 +891,7 @@ for (const lang of langs) {
     if (!re.test(css)) fail("PANE-19 (#587): " + name);
 }
 
-// M-0a (#602): a session's state becomes words and signs in stateOf only; the views (Board row, map, card) call it
+// ARCH-7, M-0a (#602): a session's state becomes words and signs in stateOf only; the views (Board row, map, card) call it
 {
   const sess = fs.readFileSync(path.join(STATIC, "js", "sessions.js"), "utf8"), map = fs.readFileSync(path.join(STATIC, "js", "map.js"), "utf8");
   const body = sess.slice(sess.indexOf("function stateOf("), sess.indexOf("\n}\n", sess.indexOf("function stateOf(")));
@@ -910,7 +910,7 @@ for (const lang of langs) {
     fail("M-0a (#616): stateOf's word is the status's word (STATE_WORD), never an offer, an activity or a qualifier");
 }
 
-// M-0d (#626): a row's open word comes from objectOf (the model's type), never from the row's own fields
+// ARCH-7, M-0d (#626): a row's open word comes from objectOf (the model's type), never from the row's own fields
 {
   const ib = fs.readFileSync(path.join(__dirname, "..", "static", "js", "inbox.js"), "utf8");
   const at = ib.indexOf("function objectOf"), body = ib.slice(at, ib.indexOf("\n}\n", at)), rest = ib.replace(body, "");
@@ -996,7 +996,7 @@ for (const lang of langs) {
       if (src.includes(w)) fail("M-0m (#627 I): " + f + " decides a node's look itself: " + w);
   }
 }
-{  // M-0o (#627 M): what can be done with an object (an issue session, Fix it, Reply) is objectOf's, in every view
+{  // ARCH-7, M-0o (#627 M): what can be done with an object (an issue session, Fix it, Reply) is objectOf's, in every view
   const objectOf = new Function("t", "const keyUrl = () => '';" + (fs.readFileSync(path.join(STATIC, "js", "inbox.js"), "utf8").match(/^const OBJ_OPEN = .*$/m) || [""])[0] + "\n" + fnSrc("inbox.js", "objectOf") + "; return objectOf;")(k => k);
   const a = o => { const x = objectOf(o); return [x.issue, x.fix, x.reply].map(Number).join(""); };
   const got = [a({type: "issue", src: "jira", key: "ABC-1"}), a({type: "issue", src: "github", key: "o/r#1"}), a({type: "issue", key: "ABC-2"}),
@@ -1089,19 +1089,72 @@ for (const f of modules) {
   fs.unlinkSync(tmp);
   if (r.status !== 0) fail(`static/js/state/${f}: ${r.stderr}`);
 }
-for (const f of files) {
-  const src = fs.readFileSync(path.join(STATIC, "js", f), "utf8");
-  if (/\bASSIGNED\b|\bASSIGN_MINE\b|\bASSIGN_FRESH\b|\bassignPut\b/.test(src)) fail("ASG-21: " + f + " keeps the page's assignments; their module does");
-  const reads = (src.match(/\.assignments\b/g) || []).length, allowed = f === "board.js" ? 1 : 0;  // board.js hands a state's list to it
-  if (reads !== allowed) fail(`ASG-21: ${f} reads the server's assignments ${reads} time(s); only their module does (board.js hands each state's to it)`);
+// ARCH-12: each module owns its subject: its name on globalThis, the server's field it is handed (once, by `ingest`),
+// and the names it once had in the classic scripts, which none of them may hold again. A new module gets a row here.
+const MODULE = {
+  "assignments.js": {name: "Assignments", snapshot: "assignments", ingest: "board.js", gone: ["ASSIGNED", "ASSIGN_MINE", "ASSIGN_FRESH", "assignPut"]},
+};
+for (const f of modules) if (!MODULE[f]) fail(`ARCH-12: static/js/state/${f} has no row in check_page's MODULE (its name, field, who hands it, old names)`);
+const classic = Object.fromEntries(files.map(f => [f, fs.readFileSync(path.join(STATIC, "js", f), "utf8")]));
+for (const [m, own] of Object.entries(MODULE)) {
+  for (const [f, src] of Object.entries(classic)) {
+    for (const g of own.gone) if (new RegExp("\\b" + g + "\\b").test(src)) fail(`ASG-21, ARCH-12: ${f} holds ${g}; the module ${m} does`);
+    const reads = (src.match(new RegExp("\\." + own.snapshot + "\\b", "g")) || []).length, allowed = f === own.ingest ? 1 : 0;
+    if (reads !== allowed) fail(`ASG-21, ARCH-12: ${f} reads the server's ${own.snapshot} ${reads} time(s); only ${m} does (${own.ingest} hands it over once)`);
+  }
 }
-{  // ASG-22: the page's first state load and its polling start once its modules have run, never before
+// ARCH-10, ARCH-11: a module depends only on other modules (static imports of ./x.js), never on the classic scripts,
+// and holds no DOM, no words, no network, no storage and no timers (its own clock is the caller's `now`, or Date.now())
+const code = src => src.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:])\/\/.*$/gm, "$1").replace(/(["'`])(?:\\.|(?!\1)[^\\])*\1/g, '""');
+for (const f of modules) {
+  const raw = fs.readFileSync(path.join(MODS, f), "utf8"), src = code(raw);
+  for (const m of raw.matchAll(/^\s*import\b[^;]*?from\s*["']([^"']+)["']/gm))
+    if (!/^\.\/[\w-]+\.js$/.test(m[1]) || !modules.includes(m[1].slice(2))) fail(`ARCH-10: static/js/state/${f} imports ${m[1]}: only another module of static/js/state`);
+  if (/\bimport\s*\(/.test(src)) fail(`ARCH-10: static/js/state/${f} imports at run time`);
+  const ui = src.match(/\b(document|window|localStorage|sessionStorage|fetch|api|t|I18N|toast|setTimeout|setInterval|requestAnimationFrame|el|\$)\s*[(.\[]/);
+  if (ui) fail(`ARCH-11: static/js/state/${f} uses ${ui[1]}: a module holds no DOM, words, network, storage or timers`);
+  const mine = new Set([...src.matchAll(/\b(?:const|let|var|function)\s+([\w$]+)/g)].map(x => x[1]));  // its own names hide the scripts'
+  for (const [cf, csrc] of Object.entries(classic)) for (const name of [...csrc.matchAll(/^(?:const|let|var|function|async function)\s+([\w$]+)/gm)].map(x => x[1]))
+    if (name.length > 2 && !mine.has(name) && new RegExp("(^|[^\\w$.])" + name.replace("$", "\\$") + "\\b").test(src)) fail(`ARCH-10: static/js/state/${f} uses ${name} of ${cf}`);
+}
+// ARCH-14: the classic scripts run in this order, plain (no async, no defer); the modules are the only type="module"
+// scripts; the page's first loads and its polling wait for every module (dialogs.js, mcModule)
+const ORDER = ["i18n.js", "util.js", "sessions.js", "map.js", "inbox.js", "board.js", "settings.js", "dialogs.js", "search.js", "summary.js"];
+if (files.join() !== ORDER.join()) fail("ARCH-14: the scripts' order is " + files.join() + "; check_page's ORDER says " + ORDER.join());
+for (const m of html.matchAll(/<script\b([^>]*)>/g)) {
+  if (/\b(async|defer)\b/.test(m[1])) fail("ARCH-14: a script loads async or deferred: " + m[0]);
+  if (/type="module"/.test(m[1]) && !/src="\/js\/state\/[\w.-]+"/.test(m[1])) fail("ARCH-14: a module outside static/js/state: " + m[0]);
+}
+{
+  const start = classic["dialogs.js"].split("\n").find(l => /^mcModule\(/.test(l)) || "";
+  for (const f of modules) if (!start.includes(`mcModule("${MODULE[f] && MODULE[f].name}")`)) fail(`ARCH-14: the page's first loads do not wait for ${f}`);
+}
+// ARCH-15: the page's transport and texts have one owner each: util.js calls fetch (api(), boardVersion()); api,
+// I18N and t are defined once
+for (const [f, src] of Object.entries(classic)) if (f !== "util.js" && src.split("\n").some(l => !/^\s*\/\//.test(l) && /(^|[^\w.])fetch\(/.test(l))) fail(`ARCH-15: ${f} calls fetch; ask util.js (api, boardVersion)`);
+for (const [name, re] of [["api", /^async function api\(/m], ["I18N", /^const I18N\b/m], ["t", /^function t\(/m]]) {
+  const n = Object.values(classic).filter(src => re.test(src)).length;
+  if (n !== 1) fail(`ARCH-15: ${name} is defined ${n} time(s)`);
+}
+{  // ARCH-14, ASG-22: the page's first state load and its polling start once its modules have run, never before
   const calls = files.flatMap(f => fs.readFileSync(path.join(STATIC, "js", f), "utf8").split("\n").filter(l => /(^|[^\w.])paceLoop\(\)/.test(l) && !/function paceLoop/.test(l)));
   if (calls.length !== 1 || !/mcModule\("Assignments"\)\.then\(/.test(calls[0])) fail("ASG-22: paceLoop() starts outside the modules' wait: " + JSON.stringify(calls));
 }
 const done = `ok: ${files.length} scripts, ${modules.length} module(s); ${langs.join(", ")}, ${all.size} keys each; ${new Set(fields).size} Settings fields in the reference`;
+// ARCH-9, ARCH-13: each module, imported as the page imports it, adds exactly its own name to globalThis: its default
+// export, frozen, put there before its one "mc:<Name>" event
+const bridged = modules.reduce((p, f) => p.then(async () => {
+  const name = MODULE[f].name, before = new Set(Object.keys(globalThis)), events = [];
+  globalThis.dispatchEvent = e => events.push([e.type, globalThis[name]]);
+  const mod = await import(require("url").pathToFileURL(path.join(MODS, f)).href);
+  delete globalThis.dispatchEvent;
+  const added = Object.keys(globalThis).filter(k => !before.has(k));
+  if (added.join() !== name) fail(`ARCH-13: static/js/state/${f} adds ${JSON.stringify(added)} to globalThis; only ${name}`);
+  if (!mod.default || globalThis[name] !== mod.default || !Object.isFrozen(mod.default)) fail(`ARCH-9, ARCH-13: static/js/state/${f}: globalThis.${name} is its default export, frozen`);
+  if (events.length !== 1 || events[0][0] !== "mc:" + name || events[0][1] !== mod.default) fail(`ARCH-13: static/js/state/${f} says "mc:${name}" once, after ${name} is there: ${JSON.stringify(events.map(e => e[0]))}`);
+}), Promise.resolve());
 // the assignments module's model, run here as the page runs it (ASG-6, ASG-12, ASG-14, #703)
-import(require("url").pathToFileURL(path.join(MODS, "assignments.js")).href).then(({default: A}) => {
+bridged.then(() => import(require("url").pathToFileURL(path.join(MODS, "assignments.js")).href)).then(({default: A}) => {
   const ok = (c, m) => { if (!c) fail("assignments module: " + m); };
   const a = (id, sid, rows, state, at = 1, more = {}) => ({id, sid, rows, state, at, ...more});
   ok(globalThis.Assignments === A && Object.isFrozen(A), "its API on globalThis, frozen");
@@ -1112,6 +1165,7 @@ import(require("url").pathToFileURL(path.join(MODS, "assignments.js")).href).the
   let r = A.fromState([a("m1", "s1", ["row:a"], "delivered"), a("m2", "s2", ["row:b"], "cancelled"), a("o3", "s3", ["row:c"], "failed"),
     a("s4", "s4", ["row:d"], "sent", 1, {needs: "failed"})], 2000);
   ok(r.changed && JSON.stringify(r.say) === JSON.stringify([["askTyped", "One"], ["askCleared", "Two"]]), "told of its own, not another tab's: " + JSON.stringify(r.say));
+  ok(["askTyped", "askCleared", "askStranded"].every(k => all.has(k)), "ARCH-11: what it says is a message key the views translate");
   ok(["row:a", "row:b", "row:c", "row:d"].map(k => (A.rowHanded(k) || {}).state || "-").join() === "delivered,-,-,sent", "a row's state");
   ok(A.needing().map(x => x.id).join() === "s4" && A.forSession("s1").map(x => x.id).join() === "m1", "needing, forSession");
   r = A.fromState([a("m1", "s1", ["row:a"], "delivered")], 3000);

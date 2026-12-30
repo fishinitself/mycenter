@@ -1,4 +1,4 @@
-"""AG-7 (#332): every feature for every agent. The rows come from the code (the server's routes, the agents'
+"""AG-7 (#332), ARCH-5: every feature for every agent. The rows come from the code (the server's routes, the agents'
 capabilities, the stages of a session's life), the columns from the agents' registry; each cell is a test, an
 exception AG-0 names, or a gap of the spec's Gaps. A route, a capability, a stage or an agent with no cell fails."""
 import ast, importlib, inspect, os, re, unittest

@@ -55,13 +55,14 @@ A local board of coding agents' sessions (Claude Code and Codex, AG-0), and of e
 
 ## How the code is organized
 
+The architecture's rules are ARCH-1..ARCH-16 in `docs/rules.md`, "Architecture"; what follows is how to work by them.
 Each rule here has a test that fails when the code breaks it. The rules of `docs/rules.md` are cited by the tests
 that check them ("PR-5: …"); a rule without a test is listed in `tests/test_spec.py` with why, and `test_spec` fails on
 a rule with neither. A feature is checked for every agent too: `tests/test_matrix.py` (AG-7) has a cell for each
 session route, action and stage per agent, a test, an AG-0 exception or a gap; a new one without its cells fails. To break a rule, change the rule and its test in the same PR, after the user agrees; never work
 around a test.
 
-- **Layers.** `mycenter/` is six packages and the `board` package above them. A module imports from its own package
+- **Layers (ARCH-1).** `mycenter/` is six packages and the `board` package above them. A module imports from its own package
   and from what its line allows; nothing imports the board or `server.py` (`tests/test_layers.py`, `MAY`):
 
   ```
@@ -78,12 +79,12 @@ around a test.
   settings/   config, config gate, texts
   ```
 
-- **A lower layer that needs something from a higher one gets it by registration**, not by an import (an import
+- **A lower layer that needs something from a higher one gets it by registration** (ARCH-1), not by an import (an import
   inside a function counts too): feeds `feed.register`, the parts of the config `@confgate.check` and
   `@confgate.conversion` (`test_layers.ConfigChecks`).
-- **`server.py` is HTTP only:** it reads a request, calls the board or a module, and sends the answer. Logic goes in
+- **`server.py` is HTTP only (ARCH-2):** it reads a request, calls the board or a module, and sends the answer. Logic goes in
   the board or below; a route answers with one call to the board (`test_layers.Server`).
-- **The board is a package of modules, one per part of the page** (`mycenter/board/__init__.py` lists them):
+- **The board is a package of modules, one per part of the page** (ARCH-3) (`mycenter/board/__init__.py` lists them):
   `base` (the index, a live session, colors, notes; imports no other board module), `views` (what the page shows),
   `asks` (work for a session: Ask Claude, new sessions for objects), `sessionops` (what the page does to a session),
   `repos` (clones, worktrees, directories), `power`, `watch` (the background threads), `configure` (the settings).
@@ -92,15 +93,15 @@ around a test.
 - **Every feature is for each agent (AG-0).** Before building one, answer: which agent does the work, which helper
   reads the text, what the page names (AG-5: `{A}`, `{C}`, `{H}`), what the docs say for each agent. A thing one agent
   cannot do is not offered for it (a capability, AG-3) and goes into AG-0's exceptions with its reason.
-- **The board reaches sessions through `mycenter/agents`** (AG-1..AG-4): `agents.live_sessions`, `agents.default()`
+- **The board reaches sessions through `mycenter/agents`** (ARCH-5, AG-1..AG-4): `agents.live_sessions`, `agents.default()`
   / `agents.of(session)` and their `launch`, `send`, `in_app`, `wait_open`, `leave`, `capabilities`. Only the agents'
   providers and `sessions/` call Claude Code's own mechanics (`tests/test_agents.py`); the helper model is
   `connections.helper`.
-- **Only `services/` calls a service:** HTTP, IMAP, the `gh` and `teamcity` CLIs, `claude -p` (`tests/test_sources.py`,
+- **Only `services/` calls a service (ARCH-4):** HTTP, IMAP, the `gh` and `teamcity` CLIs, `claude -p` (`tests/test_sources.py`,
   `OneClient`). No function only passes a call on to a connection: call the connection.
 - **Objects are found through `sources/objects.py`:** issues of Jira, GitHub and Linear in one form, the PR searches
   (`tests/test_objects.py`).
-- **Verdicts are made once, in `rules/turn.py`:** whether a conversation waits for me, which column a PR goes in.
+- **Verdicts are made once, in `rules/turn.py` (ARCH-6):** whether a conversation waits for me, which column a PR goes in.
   Sources gather facts. A new source with conversations gets an adapter in `tests/test_conformance.py`, which runs
   the same scenarios on every source.
 - **Where an object goes on the page is the server's decision too** (`turn.card_of`, `turn.needs_me`): every PR,
@@ -112,6 +113,17 @@ around a test.
   `openSession()`, a fork aside (a small scanner that skips comments and strings).
 - **Interfaces are abstract base classes** (`abc.ABC`): a new service is a `Connection`, a mailbox a `Box`, an issue
   source an `IssueSource` (`test_sources.Interfaces`). `mypy` checks the calls.
+- **Meaning is decided in the model, never in a view (ARCH-7):** a session's state in `stateOf`, an object's type,
+  open word and actions in `objectOf` and the server's fields. A bug seen in one view is fixed in the model, every view
+  moves onto it, and a check forbids working it out elsewhere.
+- **What the board keeps has one owner (ARCH-8):** a data file is named by one module; `state.json` only through
+  `actions.load_state` / `actions.update_state(fn)`; the hand-over records only through `sessions/assignments.py`
+  (`test_layers.Data`).
+- **The page's state goes into ES modules (ARCH-9..ARCH-15):** a subject the page shares moves to one file under
+  `static/js/state/`, loaded with `type="module"`: its state private, its API the default export, frozen, on
+  `globalThis.<Name>` with one "mc:<Name>" event; no DOM, words, network, storage or timers in it; it imports only its
+  siblings; one place hands it the server's field; it gets a row in check_page's `MODULE`. Only `util.js` calls the
+  network. The classic scripts keep their order (`ORDER` in check_page); the first loads wait for every module.
 - **Where new code goes:** a call to a service → `services/`; a decision → `rules/`; reading a source →
   `sources/`; Claude sessions and terminals → `sessions/`; a config key → `settings/` (see Conventions); a page
   endpoint → the board module of that part of the page plus one route in `server.py`.

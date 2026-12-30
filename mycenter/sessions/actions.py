@@ -570,16 +570,23 @@ def open_url(url):
         subprocess.run(["xdg-open", url], capture_output=True, timeout=15)
 
 
+def prompt_file(name, text):
+    """SEC-5, ARCH-8: a prompt written to a private file under the board's data (its "prompts" folder, this module's), so
+    no command line shows it: the file's path."""
+    pdir = os.path.join(DATA, "prompts")
+    cfgmod.private_dir(pdir)
+    pf = os.path.join(pdir, name + ".md")
+    with cfgmod.private_open(pf) as f:
+        f.write(text)
+    return pf
+
+
 def app_new(cwd, prompt=None):
     """A new session in the Claude app, in cwd, with the prompt in its input box (the user sends it)."""
     q = {"folder": cwd}
     if prompt:
         if len(prompt) > APP_PROMPT_MAX:
-            pdir = os.path.join(DATA, "prompts")
-            cfgmod.private_dir(pdir)
-            pf = os.path.join(pdir, "app-" + uuid.uuid4().hex[:12] + ".md")
-            with cfgmod.private_open(pf) as f:
-                f.write(prompt)
+            pf = prompt_file("app-" + uuid.uuid4().hex[:12], prompt)
             prompt = i18n.text("app_prompt_file", config().get("language") or "en", path=pf)
         q["q"] = prompt
     open_url("claude://code/new?" + urllib.parse.urlencode(q, quote_via=urllib.parse.quote))
@@ -683,11 +690,7 @@ def _launch(cwd, name, prompt, resume, fork, session_id, model, effort, color):
         cmd += ["--permission-mode", ns["permission_mode"]]
     line = "cd " + shlex.quote(cwd) + " && " + " ".join(shlex.quote(c) for c in cmd)
     if prompt:
-        pdir = os.path.join(DATA, "prompts")
-        cfgmod.private_dir(pdir)
-        pf = os.path.join(pdir, (session_id or resume) + ".md")
-        with cfgmod.private_open(pf) as f:
-            f.write(prompt)
+        pf = prompt_file(session_id or resume, prompt)
         line += ' "$(cat ' + shlex.quote(pf) + ')"'
     if (session_id or resume) and not fork and os.name != "nt":  # a POSIX shell only
         line = starting.prefix(session_id or resume) + line  # S-21: the board can read the tab while it starts

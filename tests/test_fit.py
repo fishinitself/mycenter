@@ -108,6 +108,7 @@ def resume_calls(src):
 
 
 class OnePlace(unittest.TestCase):
+    """ARCH-6: which sessions work on an object is decided in sessions/fit.py only; the page resumes in openSession()."""
     def test_nobody_else_builds_session_items(self):
         # a session item for an object is {"sid": ..., "live": ...}; only fit.py makes them
         bad = [(f, session_items(open(path, encoding="utf-8").read())) for f, path in code_files() if f != "fit.py"]

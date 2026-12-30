@@ -1,4 +1,4 @@
-"""rules.md, Sources: object sources (SRC-3, SRC-7, SRC-9). The Tasks window and the lists ask the same query of one
+"""rules.md, Sources: object sources (SRC-3, SRC-7, SRC-9; ARCH-6: objects are found in one place). The Tasks window and the lists ask the same query of one
 object source and get objects in one form; gap G12 shrinks as kinds move to mycenter/sources/objects.py."""
 import os, re, sys, tempfile, unittest
 from unittest import mock

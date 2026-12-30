@@ -1714,7 +1714,7 @@ class Assignments(unittest.TestCase):
         self.assertEqual((Q(st, "q"), Q(st, "o"), [a["sid"] for a in st["assignments"]]), (["Wait"], None, ["f", "q"]))
 
     def test_two_processes_write_the_state_one_at_a_time(self):
-        """ASG-18: two processes writing state.json at once (a second board, the MCP server) lose none of each other's
+        """ARCH-8, ASG-18: two processes writing state.json at once (a second board, the MCP server) lose none of each other's
         changes."""
         self.fresh()
         actions.update_state(lambda st: st.update(race=0))
@@ -2020,6 +2020,10 @@ class Assignments(unittest.TestCase):
         one = {"prompts": [["2999-01-01T00:00:00Z", key("Go")]]}
         self.assertEqual(tick(one), [], "one prompt for two tasks")
         self.assertEqual(tick({"prompts": one["prompts"] + [["2999-01-01T00:00:01Z", key("Go")]]}), ["z"], "both shown")
+        st = actions.load_state()  # the first already working on that prompt: the second is still not seen
+        p = self.asg._ts("2999-01-01T00:00:00Z")
+        st["assignments"][0].update(state="working", prompt_at=p)
+        self.assertTrue(self.asg.unseen(st, "z", one, time.time()), "a prompt another assignment took is not this one's")
         self.fresh()
         self.assertEqual(tick({}, closing=("a", "z"), close=lambda x: (x["entry"]["id"] == "a" and self.hand("z", "Late")) or "ok"), ["a"])
 
@@ -2159,7 +2163,7 @@ class Assignments(unittest.TestCase):
             self.assertEqual(self.asg.needs(st, a), "failed", "the one not picked still waits on its card")
 
     def test_only_the_model_touches_the_queue(self):
-        """ASG-16 (#717): the board's queue (state's "pending") is read and changed only by the model (assignments.py,
+        """ARCH-8, ASG-16 (#717): the board's queue (state's "pending") is read and changed only by the model (assignments.py,
         actions.py); the rest asks it (queued, take_queue, pending), so no one reads an entry as a bare string."""
         import re as _re
         root = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "mycenter")

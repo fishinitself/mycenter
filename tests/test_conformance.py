@@ -1,4 +1,4 @@
-"""rules.md, Conversations (CONV-1..CONV-8): the same scenarios for every source that decides "waits for me".
+"""rules.md, Conversations (CONV-1..CONV-8; ARCH-6: the verdict is made once, in rules/turn.py): the same scenarios for every source that decides "waits for me".
 
 A scenario is a conversation written once, neutrally; each source has a small adapter that writes it in the source's
 own format (its mentions, its bots, its closed state), runs the source's own code on it and says whether it waits.

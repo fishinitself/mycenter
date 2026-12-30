@@ -7,7 +7,13 @@ import re
 from collections import defaultdict
 from pathlib import Path
 
+from ..settings import config as cfgmod
 from . import core, codexlog, history, marks
+
+
+def db_path():
+    """ARCH-8: the journal's file; this module owns it."""
+    return os.path.join(cfgmod.DATA, "activity.db")
 
 
 def answer(text, instructed):
