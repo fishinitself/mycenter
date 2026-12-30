@@ -132,6 +132,12 @@ def _pick(sessions, sid):
     return fit.item(e, live.get(sid))
 
 
+class Lost(i18n.UserError):
+    """ASG-18: a move whose claim was recovered meanwhile: its hand-over is not written (the task is back where it was)."""
+    def __init__(self):
+        super().__init__("strand_gone")
+
+
 def _assigned(r, text, row, path=None, meta=None, enqueue=False):
     """ASG-1 (#693): the hand-over recorded as an assignment (for a queue, before the text can be typed: the queue settles
     it); the answer carries its id, so the page knows its own. meta: {title, src, rows} (ASG-9, ASG-10). A slash
@@ -149,8 +155,8 @@ def _assigned(r, text, row, path=None, meta=None, enqueue=False):
             a = assignments.make(st, r["sid"], ag.name, path, text, row, title=m.get("title"),
                                  src=m.get("src"), rows=m.get("rows") or (), prompt0=p0, t0=m.get("t0"))
             queued[:] = [enqueue and ag.queue_in(st, r["sid"], [text], asg=a["id"])]  # ASG-16: its entry names it
-            if m.get("then") and r["result"] != "in_app":
-                m["then"](st)
+            if m.get("then") and r["result"] != "in_app" and m["then"](st) is False:
+                raise Lost()  # ASG-18: the moved task is no longer this move's (recovered): nothing of it is written
             return a
         r["assignment"] = assignments.public(actions.update_state(put))
         if enqueue and not queued[0]:
@@ -287,10 +293,11 @@ def _act(act, aid, n, sid, to, token):
 
     def gone_on(s):  # once: in the write that hands it on (ASG-15), or after a way that records nothing
         if not assignments._mine(next((x for x in s.get("assignments", []) if x["id"] == aid), None), token):
-            return
+            return False
         if n == "stuck":  # ASG-16: this assignment, not every queued one of the same text
             assignments.settle(s, sid, [{"asg": aid}], "cleared")
         assignments.release(s, aid, token)
+        return True
     if act == "drop":
         actions.update_state(gone_on)
         return {"result": "dropped"}
