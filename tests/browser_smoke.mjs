@@ -1761,16 +1761,16 @@ try {
   const asgTurn = await ev(`(async () => {
     const a0 = api, t0 = toast, r0 = refresh, calls = []; toast = () => {}; refresh = () => Promise.resolve();
     api = (url, body) => { calls.push(url + " " + body.id + " " + body.act); return Promise.resolve({result: body.act === "send" ? "resumed" : "dropped"}); };
-    const now = Date.now() / 1000, A = (id, sid, needs) => ({id, sid, rows: [], state: needs === "stuck" ? "queued" : "failed", at: now - 7200, history: [], needs, needs_at: needs ? now - 60 : undefined});
-    const d = {assignments: [A("f1", "s1", "failed"), A("q1", "s2", "stuck"), A("n1", "s3", undefined)], live: [{entry: {id: "s2"}, name: "Two", tty: "/dev/ttys5"}]};
+    const now = Date.now() / 1000, A = (id, sid, needs) => ({id, sid, rows: [], state: needs === "stuck" ? "queued" : needs === "unsure" ? "unsure" : "failed", at: now - 7200, history: [], needs, needs_at: needs ? now - 60 : undefined});
+    const d = {assignments: [A("f1", "s1", "failed"), A("q1", "s2", "stuck"), A("u1", "s4", "unsure"), A("n1", "s3", undefined)], live: [{entry: {id: "s2"}, name: "Two", tty: "/dev/ttys5"}]};
     Assignments.fromState(d.assignments); const rows = assignTurn(d);
     renderTurn(rows);
     const shown = [...document.querySelectorAll("#lTurn .tr-row")].map(r => r.querySelector(".tr-q").textContent + "=" + [...r.querySelectorAll(".rs-hand")].map(b => b.textContent).join("+"));
-    const want = [t("asgNeed_failed") + "=" + t("asgAgain") + "+" + t("asgElse") + "+" + t("asgDrop"), t("asgNeed_stuck") + "=" + t("asgElse") + "+" + t("asgUnqueue")].join("|");
+    const want = [t("asgNeed_failed") + "=" + t("asgAgain") + "+" + t("asgElse") + "+" + t("asgDrop"), t("asgNeed_stuck") + "=" + t("asgElse") + "+" + t("asgUnqueue"), t("asgNeed_unsure") + "=" + t("asgAgain") + "+" + t("asgElse") + "+" + t("asgDrop")].join("|");  // ASG-22
     document.querySelectorAll("#lTurn .rs-hand").forEach(b => { b.click(); closeChipMenu(); }); await new Promise(r => setTimeout(r, 30));
     api = a0; toast = t0; refresh = r0; renderTurn([]);
     return [rows.length, rows[1].tty, shown.join("|") === want, calls.join(",")].join(); })()`, "assignments in Your turn");
-  if (asgTurn !== "2,/dev/ttys5,true,/api/assignments/act f1 send,/api/assignments/act f1 drop,/api/assignments/act q1 drop")
+  if (asgTurn !== "3,/dev/ttys5,true,/api/assignments/act f1 send,/api/assignments/act f1 drop,/api/assignments/act q1 drop,/api/assignments/act u1 send,/api/assignments/act u1 drop")
     errors.push("assignments that need you in Your turn (ASG-7): " + asgTurn);
   // ASG-8, ASG-9 (#697): working and done words (done by its mark); the card's mark lists its session's assignments;
   // "Another session…" lists the other live sessions and moves the task to the one picked

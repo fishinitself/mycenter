@@ -2483,8 +2483,7 @@ ASG-20. **A send to another agent goes through an outbox** (#720, epic #722). Be
         assignment takes it off. A send that fails is written off and a moved task goes back. A send no one holds any
         more (the board stopped, or the record's write failed) is settled by the target session's log: its text there
         as a prompt newer than the one before the send means it went (its assignment is recorded, a moved task let go);
-        none after two minutes means it did not (a moved task goes back where it was, a new one waits on the session's
-        card as failed). While a send is on the outbox, its moved task is neither recovered nor given back, and a
+        none after two minutes proves nothing, so the assignment is unsure (ASG-22). While a send is on the outbox, its moved task is neither recovered nor given back, and a
         holder that comes back after it was settled writes nothing. (ASG-12's limit is gone.) A text the page copies
         goes through no outbox: nothing is sent.
 ASG-21. **The page's assignments are an ES module** (#721, epic #722). What the page knows of assignments (the server's
@@ -2496,6 +2495,18 @@ ASG-21. **The page's assignments are an ES module** (#721, epic #722). What the 
         state's to it); check_page parses each module as one and runs this module's model. The pattern for the next
         modules (notifications, the Radar's state): one file under `static/js/state/`, loaded as a module, state private,
         API frozen on `globalThis`, an "mc:<Name>" event once it runs, pure (no DOM, no words), tested in check_page.
+        The page's first loads and its state polling start once its modules have run (check_page: no `paceLoop()`
+        outside that wait).
+ASG-22. **A task whose arrival cannot be proven is not sent again by itself** (#732, epic #722). Where the board cannot
+        tell whether a send arrived (Codex took longer than its answer's time; an unheld send with no prompt in the
+        target's log two minutes after its last renewal: a busy Codex keeps a queued text, a log may be missing), the
+        assignment is *unsure*: its task waits on the session's card in Your turn ("Whether the task arrived is not
+        known") with Send again, Another session and Drop, and a moved task is let go from its source (it is on that
+        card now). Its prompt showing up later makes it working and takes it off the card. A send that Codex refused is
+        failed as before. Evidence is never shared: a prompt one assignment or send took is no other's, for a send's
+        settling and for Close all alike (the same text handed twice needs two prompts). A closed target's log is read
+        from the index. A move whose task was recovered before its send sends nothing. A command (a text starting with
+        `/`) is no task: it goes without an outbox or an assignment.
 
 ## Notifications
 

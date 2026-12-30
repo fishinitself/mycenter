@@ -4,6 +4,13 @@ checks and hand-offs (services/connections.helper). What an agent can do depends
 action only where the session's agent and host can do it (CAPABILITIES)."""
 import abc, threading, time
 
+from ..settings import i18n
+
+
+class Unsure(i18n.UserError):
+    """ASG-22: a send that may have gone (a timeout, a lost answer): neither delivered nor refused, as far as the board
+    can tell."""
+
 # AG-3: the actions the board may offer for a session
 CAPABILITIES = frozenset({
     "focus",       # bring the session forward (its tab, its app)

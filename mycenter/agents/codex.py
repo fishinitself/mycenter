@@ -3,12 +3,13 @@ giving them texts (Codex's queue), starting and resuming them. Its threads come 
 command line when that runs (live statuses), else through a child of the board's own; what each says from its rollout
 file (sessions.codexlog)."""
 import json
-import os, pathlib, re, shlex, threading, time, uuid
+import os, pathlib, re, shlex, subprocess, threading, time, uuid
 import urllib.parse
 
 from ..services import connections
 from ..settings import config, i18n
 from ..sessions import actions, codexlog, history, ops, tails
+from . import base
 from .base import Agent
 
 LIST_TTL = 5          # the thread list and the terminals, asked at most this often
@@ -360,6 +361,8 @@ class Codex(Agent):
         for text in texts:
             try:
                 connections.codex.queue(sid, text)
+            except subprocess.TimeoutExpired:  # ASG-22: Codex may have taken it and not answered in time
+                raise base.Unsure("codex_unsure")
             except (connections.CodexError, OSError) as x:
                 raise i18n.UserError("codex_queue", why=str(x)[:200])
 
