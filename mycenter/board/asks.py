@@ -228,18 +228,19 @@ def stranded(b):
     session is resumed with it) or "drop". One whose failure is an assignment's goes its way (ASG-10: its source's rule,
     its rows); one from before assignments as it is."""
     sid, text, act = b.get("sid") or "", b.get("text") or "", b.get("act")
-    x = next((x for x in actions.stranded(sid) if x["text"] == text), None)
+    card = actions.stranded(sid)  # ASG-16: the one the user picked, by its id (a page from before sends its text)
+    x = next((x for x in card if x["id"] == b["id"]), None) if b.get("id") else next((x for x in card if x["text"] == text), None)
     if not x:
         raise i18n.UserError("strand_gone")
     if x.get("asg") and any(a["id"] == x["asg"] for a in actions.load_state().get("assignments", [])):
         return assignment_act({"id": x["asg"], "act": act})
     if act == "drop":
-        actions.unstrand(sid, text)
+        actions.unstrand(sid, x["id"])
         return {"result": "dropped"}
-    r = ask_route(_items(sid), text, sid)
+    r = ask_route(_items(sid), x["text"], sid)
     if not r:
         raise i18n.UserError("not_live")
-    actions.unstrand(sid, text)
+    actions.unstrand(sid, x["id"])
     return r
 
 

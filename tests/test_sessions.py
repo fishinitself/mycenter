@@ -170,7 +170,7 @@ class Stranded(unittest.TestCase):
         self.assertEqual(actions.strand_gone({}, now=136), {"s1": ["fix the login"]})
         self.assertEqual(actions.pending("s1"), ["/rename x"])  # the slash command stays for its return
         self.assertEqual([x["text"] for x in actions.stranded("s1")], ["fix the login"])
-        actions.unstrand("s1", "fix the login")
+        actions.unstrand("s1", actions.stranded("s1")[0]["id"])  # ASG-16: by its id
         self.assertEqual(actions.stranded("s1"), [])
 
 
@@ -1056,6 +1056,9 @@ def invariant(st):
     by = {a["id"]: a for a in lst}
     places = {}
     for sid, q in (st.get("pending") or {}).items():
+        ids = [x.get("id") for x in q if isinstance(x, dict)]
+        if len(ids) != len(set(ids)):
+            bad.append(f"two entries of {sid} with one id")
         for x in q:
             if not isinstance(x, dict) or not x.get("id"):
                 bad.append(f"entry with no id: {x!r}")
@@ -1723,6 +1726,46 @@ class Assignments(unittest.TestCase):
         st = actions.load_state()
         self.assertEqual(self.asg.queued(st, "s"), ["Do", "/color red", "Do"])
         self.assertEqual([x.get("asg") for x in st["pending"]["s"]], [None, None, st["assignments"][0]["id"]])
+
+    def test_a_state_from_before_with_two_tasks_for_one_string(self):
+        """ASG-16 (H1 review): before ASG-16 a failed typing beside a hand-over of the same text left one string for two
+        queued assignments, and a typing from before ASG-15 named no assignment: read now, each queued assignment has a
+        place of its own, and a typing recovered settles its own."""
+        T = time.time()
+        mk = lambda i, sid="q", t="Do": {"id": i, "sid": sid, "agent": "claude", "path": "tab", "text": self.asg.digest(t), "rows": [i],
+                                         "at": T, "state": "queued", "history": [["queued", T]]}
+        old = {"pending": {"q": ["Do"]}, "assignments": [mk("a1"), mk("a2"), mk("a4"), mk("a3", "z", "Typed")],
+               "typing": {"z": {"text": "Typed", "at": T - 3600}}, "stranded": {"y": [{"text": "X", "at": 1}, {"text": "X", "at": 2}]}}
+        st = self.asg.normalize(json.loads(json.dumps(old)))
+        self.assertEqual(invariant(st), [])
+        self.assertEqual(sorted(x["asg"] for x in st["pending"]["q"]), ["a1", "a2", "a4"])
+        self.assertEqual(self.asg.normalize(json.loads(json.dumps(old)))["stranded"], st["stranded"], "a card's ids the same at every load")
+        self.assertEqual((st["typing"]["z"]["asg"], st["typing"]["z"]["entry"]["asg"]), ("a3", "a3"))
+        self.assertEqual(self.asg.normalize(json.loads(json.dumps(old)))["pending"], st["pending"], "the same entries at every load")
+        self.asg.recover(st, T)
+        self.assertEqual(([a["state"] for a in st["assignments"]], invariant(st)), (["queued", "queued", "queued", "delivered"], []))
+
+    def test_a_card_task_is_picked_by_its_id(self):
+        """ASG-16 (H1 review): two tasks of the same text on a card (two failures, or one from before assignments beside
+        one): sent or dropped, only the one picked goes; the other and its assignment stay."""
+        from mycenter.board import asks
+        for first in ("asg", "bare"):
+            self.fresh()
+            for row in ("r1", "r2"):  # handed, the session gone, handed again, gone again
+                with mock.patch.object(asks.actions, "focus"), mock.patch.object(asks.base, "find_live", return_value=None):
+                    asks.ask_route([{"sid": "f", "live": True, "tty": "/dev/ttys7"}], "Lost", "f", row=row)
+                if first == "bare" and row == "r1":  # a task from before assignments
+                    actions.update_state(lambda st: (st["pending"]["f"][0].pop("asg"), st["assignments"].pop()))
+                actions._gone["f"] = time.time() - 60
+                actions.strand_gone({})
+            card = actions.stranded("f")
+            self.assertEqual([x["text"] for x in card], ["Lost", "Lost"], first)
+            pick, keep = (card[1], card[0]) if first == "asg" else (card[0], card[1])  # the bare one: dropped off the card itself
+            asks.stranded({"sid": "f", "id": pick["id"], "text": "Lost", "act": "drop"})
+            self.assertEqual([x["id"] for x in actions.stranded("f")], [keep["id"]], first)
+            st = actions.load_state()
+            a = next(a for a in st["assignments"] if a["id"] == keep.get("asg", st["assignments"][0]["id"]))
+            self.assertEqual(self.asg.needs(st, a), "failed", "the one not picked still waits on its card")
 
     def test_only_the_model_touches_the_queue(self):
         """ASG-16 (#717): the board's queue (state's "pending") is read and changed only by the model (assignments.py,
