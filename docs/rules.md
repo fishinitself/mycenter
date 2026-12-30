@@ -2372,7 +2372,7 @@ ASG-7. **The ones that need you come to Your turn** (#695). The board decides wh
        resumed with it) or Drop for one not delivered, Take off the queue for a stuck one. A task the user cleared
        needs nothing. Such a row is sent to the page however old it is, and notifies like any new row (NOTE-1).
 ASG-8. **Then its session's turn** (#697). Handed over or sent, an assignment is working once its session's log has
-       its prompt from the hand-over on (an app's session: once it works on after its Stop hook took it; so a task
+       its prompt from the hand-over on (ASG-19: known by its text) (an app's session: once it works on after its Stop hook took it; so a task
        given to Codex's queue or a resumed session is confirmed too). Working, it is done once the session is not
        busy and that turn has a mark of its own (kept with it: ✅ 💡 👉 ⏳ 👥), or after 20 s with none; a session
        that went away ends it. The row says "Working", and done says how the turn ended: "Done", "Waits for you",
@@ -2392,8 +2392,8 @@ ASG-10. **A task is never lost or doubled on its way again** (#699). An assignme
         text for, a failed task goes and stays on its card (nothing says the paste happened), and a stuck one is
         refused. "Another session…" reaches a live session of any agent. A slash command is a command, never an
         assignment.
-ASG-11. **Working and done are said only on evidence** (#701). A prompt is a task's own only when it is newer than the
-        session's last prompt at the hand-over, and no other assignment of the session took it (the older takes it
+ASG-11. **Working and done are said only on evidence** (#701). A prompt is a task's own only when it is the task's
+        text (ASG-19), newer than the session's last prompt at the hand-over, and no other assignment of the session took it (the older takes it
         first): a task given to a session already in a turn is not confirmed, nor ended, by that turn. A turn with no
         mark of its own ends after 20 s of continuous quiet: a busy moment starts the quiet again, and waiting for an
         approval is not quiet. One handed over or sent with no word back for a day is no longer watched. The board's
@@ -2429,11 +2429,11 @@ ASG-14. **Third review's corrections** (#709). However typing ends, an error too
 ASG-15. **Fourth review's corrections** (#711). A hand-over to a queue the board keeps (a tab's, the Claude app's) is
         recorded with its queue's text in one write, through the agent (`queue_in`), and a move lets its task go in that
         same write: a board stopped at any point has the task once. A typing is never left owned: its lease runs out however its write ends (ASG-17),
-        and its outcome is kept so the next look settles it as it went (typed, or back on the queue). Close all does not close a session a task was typed into less than `TYPED_WAIT` ago (the look before
-        typing still says idle). A reservation is bound to its assignment: the same text handed again while it is typed
+        and its outcome is kept so the next look settles it as it went (typed, or back on the queue). Close all does not close a session a task was typed into while its log does not show the task's
+        prompt yet (ASG-19; the look before typing still says idle). A reservation is bound to its assignment: the same text handed again while it is typed
         is a new assignment, the typed one is settled alone, and a failed typing puts its own entry back on the queue
         (ASG-16: the hand-over made meanwhile has an entry of its own, so two tasks are queued).
-        A direct send (Codex's queue) counts its own prompt from when the send started (`t0`), not from its answer.
+        A direct send (Codex's queue) knows its own prompt by its text, whenever the send's answer came (ASG-19).
 ASG-16. **A queue entry knows its task** (#716, #717, epic #722). A session's queue holds entries `{id, text, asg}`:
         each has its own id, and a task's names its assignment. Whether a hand-over is the same task as one still
         queued is decided once, by the assignment (ASG-3: it joins it while it waits in the queue); a hand-over made
@@ -2460,14 +2460,24 @@ ASG-17. **A task in flight is held by a lease** (#718, epic #722). A claim (a mo
         only by its own token. How a typing ended is kept by its entry until it is written, so a failed write is settled
         as it went at the next look; with nothing known (the board restarted), a typing whose lease ran out is taken as
         typed. A claim or a typing from before leases (0.9.29) is recovered after five minutes. Nothing about who holds a
-        task lives only in the board's memory any more. (`TYPED_WAIT`, Close all's wait after a typing, is a window,
-        not a hold: it goes with facts, #719.)
+        task lives only in the board's memory any more. (Close all's wait after a typing: ASG-19.)
 ASG-18. **Fifth review's corrections** (#727). A read-modify-write of state.json is one at a time across processes
         too (a second board, the MCP server): a lock on `state.json.lock` from the read to the replace, taken once
         however deep the calls. How a typing ended is forgotten only once its write is done (a try on a copy, or a
         write that fails, keeps it), so a typing that failed and whose write failed goes back on the queue, never
         delivered. A move whose claim was recovered while it routed writes nothing of its hand-over: the hand-over's
         write checks the claim is still its own, else the whole write is dropped and the task stays where it was.
+ASG-19. **A task's prompt is known by its text** (#719, epic #722). A session's entry keeps its last eight prompts by
+        the key of their whole text (before the card's cut to 500 characters; a paste's wrapper dropped, white space as
+        one space); an assignment keeps its text's key. Its prompt is the oldest one of its key that is newer than the
+        session's last prompt at the hand-over and that no other assignment of the session took: no window of time, so
+        the user's own prompt right after a hand-over is not it, a slow send's is, and the same text handed twice takes
+        one prompt each, in order. An app's session (its Stop hook takes the task) is still confirmed when it works on.
+        An assignment from before (no key) goes by time as it did. Close all does not close a session while a task typed
+        into it or sent to it does not show its prompt in the log yet, and reads the queue, the typing and the
+        assignments for each session just before closing it; it gives up waiting once the log has a newer prompt that
+        is not the task's (the session went on) or after two minutes (the prompt will not show: a limit, not a guess).
+        Only slash commands and the note to a resumed session are queued without an assignment.
 
 ## Notifications
 

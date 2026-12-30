@@ -1,7 +1,7 @@
 """The power switch: close every idle session, and open them again."""
 from .. import agents
 import threading, time, traceback
-from ..sessions import actions, core
+from ..sessions import actions, assignments, core
 from ..settings import i18n
 from . import base, sessionops
 
@@ -53,16 +53,19 @@ def power_tick(live):
         po = actions.load_state().get("power_off")
         if not po or not po.get("closing"):
             return
-        queued, done, cut = actions.pending(), [], {}
-        typing = actions.load_state().get("typing") or {}  # ASG-14: a task being typed is work still to do
+        done, cut = [], {}
         wait_procs = po.get("procs", "wait") == "wait"
         for sid in po["closing"]:
             s = live.get(sid)
             if not s:
                 done.append(sid)
-            elif s.get("status") == "shell" and wait_procs:
+                continue
+            if s.get("status") == "shell" and wait_procs:
                 continue  # S-19a (#599): its background shells still run: it closes when they end
-            elif s.get("status") in ("idle", "shell") and not queued.get(sid) and sid not in typing and not actions.just_typed(sid):
+            st = actions.load_state()  # ASG-19: read for each session just before closing it (closing one takes a while)
+            # ASG-14, ASG-19: work still to do: a task queued, being typed, or typed whose prompt its log does not show yet
+            busy = assignments.queued(st, sid) or sid in (st.get("typing") or {}) or assignments.unseen(st, sid, s.get("entry"))
+            if s.get("status") in ("idle", "shell") and not busy:
                 what = core.waits_on(s)  # a wake-up not come, or shells stopped on the user's word
                 if _close(s).startswith("ok"):
                     done.append(sid)

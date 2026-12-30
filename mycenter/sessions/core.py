@@ -1,5 +1,5 @@
 """Claude Code sessions: the live registry (~/.claude/sessions) and an incremental transcript index."""
-import glob, json, os, re, subprocess, threading, time, traceback
+import glob, hashlib, json, os, re, subprocess, threading, time, traceback
 from typing import Any
 
 from ..settings import config as cfgmod
@@ -27,7 +27,7 @@ def key_re():
 def index_version():
     """The index is rebuilt when the extraction rules change (version bump or the config they depend on)."""
     c = config()
-    return json.dumps([18, issuekeys.effective_prefixes(), sorted(issuekeys.ignored()), (cfgmod.source("bitbucket", c) or {}).get("url"), [tc.get("url") for tc in cfgmod.sources("teamcity", c)]])
+    return json.dumps([19, issuekeys.effective_prefixes(), sorted(issuekeys.ignored()), (cfgmod.source("bitbucket", c) or {}).get("url"), [tc.get("url") for tc in cfgmod.sources("teamcity", c)]])
 
 
 TURNS, TURN_HEAD, TURN_TAIL = 16, 300, 300  # CARD-34: the dialogue's tail on a card: its last lines, each cut short
@@ -36,6 +36,14 @@ SEARCH_CAP = 40_000  # chars of user prompts kept per session for search
 # M-1: a write to an issue in a tracker's REST API (Jira, Service Desk): the issue itself, or its comments, transitions, ...
 _ISSUE_URL = re.compile(r"/rest/api/(?:2|3|latest)/issue(?:/([A-Z][A-Z0-9]+-\d+))?(/[a-z]+)?")
 _KEY = re.compile(r"[A-Z][A-Z0-9]+-\d+")
+_PASTE_TAG = re.compile(r"</?pasted_content\b[^>]*>")
+PROMPTS_KEEP = 8  # ASG-19: the last prompts an entry knows by their text's key
+
+
+def prompt_key(text):
+    """ASG-19 (#719): a prompt's key, alike for the text handed to a session and the prompt its log holds: the whole
+    text (before any cut), a paste's wrapper dropped, white space as one space."""
+    return hashlib.sha256(" ".join(_PASTE_TAG.sub(" ", str(text)).split()).encode("utf-8", "replace")).hexdigest()[:16]
 
 
 def tool_brief(inp):
@@ -105,7 +113,8 @@ class Entry:
               "first_prompt", "last_prompt", "last_text", "last_text_ts", "away", "away_ts",
               "pending_tool", "last_ts", "started_ts", "keys", "prs", "tc", "search", "n_prompts",
               "model", "effort", "perm_mode", "ctx", "version", "pr_links", "first_cmd", "wrote", "pending_input",
-              "last_prompt_ts", "turns", "agent", "subject", "subject_at", "visible_reply", "marks", "bg_waits", "wake")
+              "last_prompt_ts", "turns", "agent", "subject", "subject_at", "visible_reply", "marks", "bg_waits", "wake",
+              "prompts")
     # the fields, for the type checker (__init__ sets them in a loop)
     id: Any; path: Any; offset: Any; size: Any; mtime: Any; cwd: Any; branch: Any; title: Any; ai_title: Any; color: Any
     first_prompt: Any; last_prompt: Any; last_text: Any; last_text_ts: Any; away: Any; away_ts: Any; pending_tool: Any
@@ -116,6 +125,7 @@ class Entry:
     agent: Any  # None for the default agent's transcripts, else its name (AG-1)
     bg_waits: Any  # M-0b (#581): the background tasks it started and that have not ended, [{id, what, ts}], newest first
     wake: Any  # M-0b (#581): the wake-up it scheduled for itself, {what, until} (epoch seconds), or None
+    prompts: Any  # ASG-19 (#719): its last prompts as [[ts, key]], newest first: an assignment knows its own by the key
 
     def __init__(self, **kw):
         for f in self.FIELDS:
@@ -136,6 +146,7 @@ class Entry:
 
     def record_prompt(self, text, ts, limit=None):
         self.n_prompts += 1
+        self.prompts = ([[ts, prompt_key(text)]] + (self.prompts or []))[:PROMPTS_KEEP]  # ASG-19: the whole text's key
         self.last_prompt, self.last_prompt_ts = text[:limit], ts
         self.visible_reply = False
         if not focus.follows(text):

@@ -1277,24 +1277,29 @@ class Assignments(unittest.TestCase):
         iso = lambda t: datetime.fromtimestamp(t, timezone.utc).isoformat().replace("+00:00", "Z")
         T = 10_000_000
         st = {}
-        tab = self.asg.make(st, "tab", "claude", "tab", "A", "r1", now=T)
+        tab = self.asg.make(st, "tab", "claude", "tab", "A", "r1", now=T, prompt0=T - 600)
         app = self.asg.make(st, "app", "claude", "app", "B", "r2", now=T)
-        cx = self.asg.make(st, "cx", "codex", "codex", "C", "r3", now=T)
-        quiet = self.asg.make(st, "q", "claude", "tab", "D", "r4", now=T)
-        gone = self.asg.make(st, "g", "claude", "tab", "E", "r5", now=T)
+        cx = self.asg.make(st, "cx", "codex", "codex", "C", "r3", now=T, prompt0=T - 600)
+        quiet = self.asg.make(st, "q", "claude", "tab", "D", "r4", now=T, prompt0=T - 600)
+        gone = self.asg.make(st, "g", "claude", "tab", "E", "r5", now=T, prompt0=T - 600)
         for sid, h in (("tab", "A"), ("app", "B"), ("q", "D"), ("g", "E")):
             self.asg.settle(st, sid, [h], "taken" if sid == "app" else "typed", now=T + 1)
-        S = lambda status, prompt=None, mark=None, since=None: {"status": status, "entry": {"last_prompt_ts": prompt and iso(prompt),
-                                                               "turn_mark": mark and {"mark": mark, "since": iso(since)}}}
-        live = {"tab": S("idle", T - 600), "app": S("idle"), "cx": S("idle", T - 600), "q": S("idle", T - 600), "g": S("idle", T - 600)}
+        said = {"tab": "A", "cx": "C", "q": "D", "g": "E"}
+        S = lambda status, prompt=None, mark=None, since=None, sid=None: {"status": status, "entry": {
+            "last_prompt_ts": prompt and iso(prompt), "prompts": [[iso(prompt), core.prompt_key(said[sid])]] if prompt and sid else [],
+            "turn_mark": mark and {"mark": mark, "since": iso(since)}}}
+        # ASG-19: the same text, logged before the hand-over (older than its prompt0), is not its prompt
+        live = {"tab": S("idle", T - 600, sid="tab"), "app": S("idle"), "cx": S("idle", T - 600, sid="cx"), "q": S("idle", T - 600, sid="q"),
+                "g": S("idle", T - 600, sid="g")}
         self.asg.advance(st, live, now=T + 3)
         self.assertEqual([a["state"] for a in (tab, app, cx, quiet, gone)], ["delivered", "delivered", "sent", "delivered", "delivered"],
                          "an older prompt is not its own")
-        live = {"tab": S("busy", T + 2), "app": S("busy"), "cx": S("busy", T + 2), "q": S("busy", T + 2), "g": S("busy", T + 2)}
+        live = {"tab": S("busy", T + 2, sid="tab"), "app": S("busy"), "cx": S("busy", T + 2, sid="cx"), "q": S("busy", T + 2, sid="q"),
+                "g": S("busy", T + 2, sid="g")}
         self.asg.advance(st, live, now=T + 6)
         self.assertEqual({a["state"] for a in (tab, app, cx, quiet, gone)}, {"working"})
-        live = {"tab": S("idle", T + 2, "👉", T + 10), "app": S("waiting", None, "✅", T + 10), "cx": S("busy", T + 2),
-                "q": S("idle", T + 2, "💡", T - 100)}  # q's mark is of an older turn; g went away
+        live = {"tab": S("idle", T + 2, "👉", T + 10, "tab"), "app": S("waiting", None, "✅", T + 10), "cx": S("busy", T + 2, sid="cx"),
+                "q": S("idle", T + 2, "💡", T - 100, "q")}  # q's mark is of an older turn; g went away
         self.asg.advance(st, live, now=T + 11)  # within QUIET of its start
         self.assertEqual([(a["state"], a.get("mark")) for a in (tab, app, cx, quiet, gone)],
                          [("done", "👉"), ("done", "✅"), ("working", None), ("working", None), ("done", None)])
@@ -1482,6 +1487,7 @@ class Assignments(unittest.TestCase):
     def test_close_all_waits_for_the_typing(self):
         """ASG-14: a session whose task is being typed has work still to do: Close all does not close it yet."""
         from mycenter.board import power
+        self.fresh()
         actions.update_state(lambda st: st.update(power_off={"closing": ["z"]}, typing={"z": {"text": "Go", "at": time.time()}}))
         s = {"tty": "/dev/ttys4", "status": "idle", "entry": {"id": "z"}, "bg": []}
         with mock.patch.object(power, "_close", return_value="ok") as close:
@@ -1541,7 +1547,6 @@ class Assignments(unittest.TestCase):
         new = actions.load_state()["assignments"][-1]
         self.assertEqual((new["sid"], self.asg.srcs_of(new), new["prompt0"]), ("o", ["mail", "teams"], self.asg._ts("2026-12-29T10:00:00Z")))
         self.assertEqual(marks, ["mail", "teams"])
-        self.assertLessEqual(new["t0"], new["at"], "ASG-15: sent from when the send started")
 
     def test_a_closed_codex_app_session_gets_it(self):
         """ASG-14: a closed Codex session resumed in its app gets the text in its queue: sent, not copied; a failed task
@@ -1769,23 +1774,32 @@ class Assignments(unittest.TestCase):
             actions.update_state(lambda s: s.update(pending=st["pending"], assignments=st["assignments"], typing={}) or s.pop("typing"))
 
     def test_close_all_waits_for_a_task_just_typed(self):
-        """ASG-15: Close all does not close a session a task was just typed into, though the look taken before typing
-        still says idle: it waits for a fresh one."""
+        """ASG-15, ASG-19: Close all does not close a session a task was typed into while its log does not show the
+        task's prompt yet (the look still says idle): it closes once the prompt shows; it gives up waiting once the log
+        has a newer prompt that is not it, or after HOLD. A task queued for a session while an earlier one closes keeps
+        it open (read for each session just before closing it)."""
         from mycenter.board import power
+        key = core.prompt_key
+
+        def tick(entry, closing=("z",), now=None, close=None):
+            actions.update_state(lambda st: st.update(power_off={"closing": list(closing)}))
+            s = {"tty": "/dev/ttys4", "status": "idle", "entry": {"id": "z", **entry}, "bg": []}
+            with mock.patch.object(power, "_close", side_effect=close or (lambda x: "ok")) as c, \
+                    mock.patch.object(power.assignments.time, "time", return_value=now or time.time()):
+                power.power_tick({sid: {**s, "entry": {**s["entry"], "id": sid}} for sid in closing})
+            actions.update_state(lambda st: st.pop("power_off", None))
+            return [x.args[0]["entry"]["id"] for x in c.call_args_list]
+        for later, closed in (({}, []), ({"prompts": [["2999-01-01T00:00:00Z", key("Go")]]}, ["z"]),
+                              ({"prompts": [["2999-01-01T00:00:00Z", key("something else")]]}, ["z"])):
+            self.fresh()
+            self.hand("z", "Go")
+            with mock.patch.object(actions, "type_line", return_value="ok"), mock.patch.object(actions.time, "sleep"):
+                actions.run_pending({"z": {"tty": "/dev/ttys4", "status": "idle", "entry": {"id": "z"}}})
+            self.assertEqual(tick({}), [], "typed, its prompt not in the log yet")
+            self.assertEqual(tick(later), closed, later)
+        self.assertEqual(tick({}, now=time.time() + self.asg.HOLD + 1), ["z"], "given up after HOLD")
         self.fresh()
-        actions.queue_commands("z", ["Go"])
-        actions.update_state(lambda st: st.update(power_off={"closing": ["z"]}))
-        s = {"tty": "/dev/ttys4", "status": "idle", "entry": {"id": "z"}, "bg": []}
-        with mock.patch.object(actions, "type_line", return_value="ok"), mock.patch.object(actions.time, "sleep"), \
-                mock.patch.object(power, "_close", return_value="ok") as close:
-            actions.run_pending({"z": s})
-            power.power_tick({"z": s})
-            self.assertFalse(close.called, "typed a moment ago")
-            with mock.patch.object(actions.time, "time", return_value=time.time() + actions.TYPED_WAIT + 1):
-                power.power_tick({"z": s})
-            self.assertTrue(close.called)
-        actions.update_state(lambda st: st.pop("power_off", None))
-        actions._typed.clear()
+        self.assertEqual(tick({}, closing=("a", "z"), close=lambda x: (x["entry"]["id"] == "a" and self.hand("z", "Late")) or "ok"), ["a"])
 
     def test_the_same_task_handed_while_it_is_typed(self):
         """ASG-15, ASG-16: the same text handed to the session again while it is typed is a second assignment with its own
@@ -1813,11 +1827,10 @@ class Assignments(unittest.TestCase):
         """ASG-15: sent straight (Codex's queue), the task's own prompt logged while the send still waited for its answer
         is its own: the time it was sent from is when the send started."""
         st, T = {}, 10_000_000
-        a = self.asg.make(st, "c", "codex", "codex", "Do", "r", now=T + 20, prompt0=T - 100, t0=T)
-        self.asg.advance(st, {"c": self.S("busy", T + 2)}, now=T + 21)
-        self.assertEqual(a["state"], "working")
-        b = self.asg.make(st, "d", "claude", "tab", "Do", "r", now=T + 20, prompt0=T - 100, t0=T)
-        self.assertNotIn("t0", b, "a queue's task: its time is when it is typed")
+        a = self.asg.make(st, "c", "codex", "codex", "Do", "r", now=T + 20, prompt0=T - 100)
+        self.asg.advance(st, {"c": self.S("busy", T + 2, said="Do")}, now=T + 21)
+        self.assertEqual(a["state"], "working", "ASG-19: known by its text, whenever the send's answer came")
+        self.assertNotIn("t0", a)
 
     def test_a_queue_from_before_entries_is_read_the_same_every_time(self):
         """ASG-16: a state.json from before queue entries (bare strings): each load reads the same entries, with the same
@@ -2053,10 +2066,14 @@ class Assignments(unittest.TestCase):
         self.assertEqual((r["result"], "assignment" in r, self.mine()), ("queued", False, []))
 
     @staticmethod
-    def S(status, prompt=None, mark=None, since=None):
+    def S(status, prompt=None, mark=None, since=None, said="A", before=()):
+        """A session as the board sees it: its last prompt at `prompt` with the text `said` (ASG-19: known by its key),
+        after the prompts `before` [(ts, text)]."""
         from datetime import datetime, timezone
         iso = lambda t: datetime.fromtimestamp(t, timezone.utc).isoformat().replace("+00:00", "Z")
-        return {"status": status, "entry": {"last_prompt_ts": prompt and iso(prompt), "turn_mark": mark and {"mark": mark, "since": iso(since)}}}
+        prompts = [[iso(t), core.prompt_key(x)] for t, x in ([(prompt, said)] if prompt else []) + list(reversed(before))]
+        return {"status": status, "entry": {"last_prompt_ts": prompt and iso(prompt), "prompts": prompts,
+                                            "turn_mark": mark and {"mark": mark, "since": iso(since)}}}
 
     def working(self, T, sid="w"):
         st = {}
@@ -2173,14 +2190,15 @@ class Assignments(unittest.TestCase):
         st, S = {}, self.S
         a = self.asg.make(st, "cx", "codex", "codex", "A", "r1", now=T + 2, prompt0=T)
         b = self.asg.make(st, "cx", "codex", "codex", "B", "r2", now=T + 3, prompt0=T)
-        self.asg.advance(st, {"cx": S("busy", T)}, now=T + 4)
-        self.assertEqual((a["state"], b["state"]), ("sent", "sent"))
-        self.asg.advance(st, {"cx": S("idle", T, "✅", T + 10)}, now=T + 11)
+        self.asg.advance(st, {"cx": S("busy", T, said="A")}, now=T + 4)
+        self.assertEqual((a["state"], b["state"]), ("sent", "sent"), "the turn before, though of the same text")
+        self.asg.advance(st, {"cx": S("idle", T, "✅", T + 10, said="A")}, now=T + 11)
         self.assertEqual((a["state"], b["state"]), ("sent", "sent"), "the earlier turn's mark ends nothing of theirs")
-        self.asg.advance(st, {"cx": S("busy", T + 20)}, now=T + 21)
-        self.assertEqual((a["state"], b["state"], a["prompt_at"]), ("working", "sent", T + 20))
-        self.asg.advance(st, {"cx": S("busy", T + 40)}, now=T + 41)
-        self.assertEqual(b["state"], "working")
+        self.asg.advance(st, {"cx": S("busy", T + 15, said="mine", before=[(T, "A")])}, now=T + 16)
+        self.assertEqual((a["state"], b["state"]), ("sent", "sent"), "ASG-19: the user's own prompt after the hand-over is not theirs")
+        both = [(T, "A"), (T + 15, "mine"), (T + 20, "A")]  # ASG-19: two prompts between two looks: each its own
+        self.asg.advance(st, {"cx": S("busy", T + 40, said="B", before=both)}, now=T + 41)
+        self.assertEqual((a["state"], b["state"], a["prompt_at"], b["prompt_at"]), ("working", "working", T + 20, T + 40))
 
     def test_the_hand_over_knows_the_last_prompt(self):
         """ASG-11: ask_route keeps the session's last prompt at the hand-over as the assignment's prompt0."""
@@ -2196,7 +2214,7 @@ class Assignments(unittest.TestCase):
         """ASG-11: the loop writes state.json only when an assignment moves; one with no word back for a day is no longer
         watched."""
         from mycenter.board import watch
-        T = time.time()
+        T = int(time.time())  # whole seconds: a prompt's time read back from its ISO text is the same number
         st = {}
         a = self.asg.make(st, "cx", "codex", "codex", "A", "r", now=T - 60, prompt0=T - 100)
         old = self.asg.make(st, "cy", "codex", "codex", "B", "r", now=T - 2 * 86400)
@@ -2206,7 +2224,7 @@ class Assignments(unittest.TestCase):
             for _ in range(3):
                 watch.watch_assignments(live)
             self.assertEqual(writes, [], "nothing moved: nothing written")
-            watch.watch_assignments({"cx": self.S("busy", T - 1)})
+            watch.watch_assignments({"cx": self.S("busy", T - 1, said="A")})
             self.assertEqual((len(writes), a["state"]), (1, "working"))
         self.assertFalse(self.asg.watchable(old, T))
         self.assertEqual(old["state"], "sent")

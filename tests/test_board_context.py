@@ -4,7 +4,7 @@ import unittest
 from unittest import mock
 
 from home import TMP  # noqa: F401
-from mycenter.sessions import core, codexlog, focus
+from mycenter.sessions import assignments, core, codexlog, focus
 
 
 class BoardContext(unittest.TestCase):
@@ -28,6 +28,49 @@ class BoardContext(unittest.TestCase):
         row = {"entry": e.to_dict(), "lane": lane, "label": {"code": code, **flags}}
         focus.headlines([row], {})
         return row
+
+    def test_a_handed_task_is_known_by_its_prompt(self):
+        """ASG-19 (#719): through both readers, the prompt a handed task became in the log is known by the task's text:
+        one line, several lines, longer than the 500 the card keeps, typed as a paste (its wrapper, its white space);
+        another text is not it, and a prompt logged before the hand-over is not it."""
+        long = "Fix the flaky test in the parser module. " * 20
+        texts = ["Look at ABC-12 please", "Line one\nLine two\n\n  indented", long,
+                 "Check this:\n<pasted_content id=\"ab12\">\nsome   pasted\ttext\n</pasted_content>"]
+        logged = texts[:3] + ["Check this: some pasted text"]
+        for agent in ("claude", "codex"):
+            for n, (text, said) in enumerate(zip(texts, logged)):
+                with self.subTest(agent=agent, n=n):
+                    e = core.Entry(id=agent)
+                    ts = "2026-12-30T10:00:%02dZ" % n
+                    if agent == "claude":  # a record as Claude Code writes a prompt typed in its terminal
+                        e.feed({"type": "user", "userType": "external", "isSidechain": False, "timestamp": ts,
+                                "message": {"role": "user", "content": said}}, self.rx)
+                    else:
+                        log = codexlog.Log()
+                        log.state[e.id] = {}
+                        log._feed(e, json.dumps({"timestamp": ts, "type": "response_item", "payload": {
+                            "type": "message", "role": "user", "content": [{"type": "input_text", "text": said}]}}), self.rx)
+                    a = {"pk": core.prompt_key(text), "state": "sent", "history": [["sent", 0]], "prompt0": assignments._ts("2026-12-30T09:00:00Z")}
+                    self.assertEqual(assignments.prompt_of(a, e.to_dict()), assignments._ts(ts))
+                    self.assertIsNone(assignments.prompt_of({**a, "pk": core.prompt_key("another")}, e.to_dict()))
+                    self.assertIsNone(assignments.prompt_of({**a, "prompt0": assignments._ts(ts)}, e.to_dict()), "logged before")
+                    self.assertEqual(len(e.last_prompt), min(len(said.strip()), 500) if agent == "claude" else len(said.strip()))
+
+    def test_two_prompts_between_two_looks(self):
+        """ASG-19: two tasks typed one after the other, both logged before the board looks again: each finds its own."""
+        e = core.Entry(id="claude")
+        for n, text in enumerate(("First task", "Second task")):
+            e.feed({"type": "user", "timestamp": "2026-12-30T10:00:%02dZ" % n, "message": {"role": "user", "content": text}}, self.rx)
+        mk = lambda text: {"pk": core.prompt_key(text), "state": "delivered", "history": [["delivered", 0]], "prompt0": 1}
+        self.assertEqual([assignments.prompt_of(mk(t), e.to_dict()) for t in ("First task", "Second task")],
+                         [assignments._ts("2026-12-30T10:00:00Z"), assignments._ts("2026-12-30T10:00:01Z")])
+        e = core.Entry(id="claude")  # the same text handed twice, both logged: the older takes the older prompt
+        for n in range(2):
+            e.feed({"type": "user", "timestamp": "2026-12-30T10:00:%02dZ" % n, "message": {"role": "user", "content": "Again"}}, self.rx)
+        st = {"assignments": [{**mk("Again"), "id": i, "sid": "s", "path": "tab", "text": "x", "rows": [], "at": 0} for i in ("a", "b")]}
+        assignments.advance(st, {"s": {"status": "busy", "entry": e.to_dict()}}, now=10)
+        self.assertEqual([a["prompt_at"] for a in st["assignments"]],
+                         [assignments._ts("2026-12-30T10:00:00Z"), assignments._ts("2026-12-30T10:00:01Z")])
 
     def test_choice_is_not_a_title(self):
         for agent in ("claude", "codex"):
