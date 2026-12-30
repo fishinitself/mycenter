@@ -13,7 +13,8 @@ def read(path):
 
 
 def js_files():
-    return {os.path.relpath(f, ROOT): read(f) for f in sorted(glob.glob(os.path.join(STATIC, "js", "*.js")))}
+    return {os.path.relpath(f, ROOT): read(f) for f in sorted(glob.glob(os.path.join(STATIC, "js", "*.js")) +
+                                                               glob.glob(os.path.join(STATIC, "js", "state", "*.js")))}  # ASG-21: the modules
 
 
 HTML = read(os.path.join(STATIC, "index.html"))

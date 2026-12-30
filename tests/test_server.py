@@ -81,7 +81,8 @@ class Server(unittest.TestCase):
         self.assertIn("MY CENTER", self.get("/"))
         self.assertIn("const I18N", self.get("/js/i18n.js"))
         self.assertIn("--bg", self.get("/css/board.css"))
-        for bad in ("/js/nope.js", "/js/../server.py", "/css/board.txt"):
+        self.assertIn("export function fromState", self.get("/js/state/assignments.js"))  # ASG-21: the page's ES modules
+        for bad in ("/js/nope.js", "/js/../server.py", "/css/board.txt", "/js/state/../../server.py", "/js/other/x.js"):
             with self.assertRaises(urllib.error.HTTPError):
                 self.get(bad)
 

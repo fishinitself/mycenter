@@ -42,7 +42,7 @@ function strandMark(sid, list) {
 // ASG-9 (#697): the card lists its session's assignments of the last day (as the server sends them), newest first: what
 // each is about and what became of it; a mark with their count, its menu the list
 function asgMark(sid) {
-  const list = ((LAST && LAST.assignments) || []).filter(a => a.sid === sid).sort((a, b) => b.at - a.at);
+  const list = Assignments.forSession(sid);  // ASG-21
   if (!list.length) return null;
   return el("span", {class: "al al-asg", role: "button", tabindex: "0", title: t("asgHead"), onclick: ev => {
     ev.stopPropagation();
@@ -106,7 +106,7 @@ function nowBlock(s, lines, lastPara) {  // lastPara: only Claude's last paragra
 function replyTo(s) {
   const e = s.entry || {};
   askText(t("replyTo", sesName(s)), "", text => api("/api/reply", {sid: e.id, text}).then(r => {
-    assignMine(r, sesName(s) || t("session"));  // ASG-6
+    Assignments.mine(r, sesName(s) || t("session"));  // ASG-6, ASG-21
     if (r.result === "in_app") return askInApp(r);
     toast(r.result === "queued" ? t(s.lane === "busy" ? "askBusyFor" : "askQueuedFor", sesName(s) || t("session")) : t("saved"));
   }));

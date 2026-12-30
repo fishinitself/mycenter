@@ -65,51 +65,13 @@ function prAskBtn(pr, primary) {
 function askDone(r, sessions, sid) {
   const s = sid ? (sessions || []).find(x => x.sid === sid) : (sessions || [])[0];
   const name = sesName(s) || t("session");
-  assignMine(r, name);
+  Assignments.mine(r, name);  // ASG-21
   if (r.result === "in_app") return askInApp(r);
   toast(r.result === "queued_app" ? t("askQueuedApp") : r.result === "queued" ? t(s && s.lane === "busy" ? "askBusyFor" : "askQueuedFor", name)
     : r.result === "resumed" ? t("askResumed") : openingMsg());
 }
-// ASG-6 (#693): a hand-over is an assignment of the board (state.assignments): a row's is the newest that names it, and
-// the row shows its state; the page keeps none of its own. This tab tells what becomes of the ones it made (typed in,
-// cleared, not delivered), never of another tab's, and never of one made before it loaded.
-let ASSIGNED = new Map();       // the row -> its assignment
-const ASSIGN_MINE = new Map();  // an assignment this tab made -> {name, state}
-const ASSIGN_SAY = {delivered: "askTyped", cancelled: "askCleared", failed: "askStranded"};
-const ASSIGN_ON = ["queued", "delivered", "sent", "copied", "working", "done"];  // handed over; cancelled and failed are not
-// a row's assignment is the one it was handed to last (ASG-12: an older one the task joined, in a queue, counts from then)
-// ASG-14: each row by its own last hand-over (an older state.json has one time for all)
-const handedAt = (a, r) => (a.handed && typeof a.handed === "object" ? a.handed[r] : a.handed) || a.at;
-function assignPut(a) { for (const r of a.rows || []) { const o = ASSIGNED.get(r); if (!o || handedAt(o, r) <= handedAt(a, r)) ASSIGNED.set(r, a); } }
-const ASSIGN_FRESH = new Map();  // ASG-6: one this tab made a moment ago, until a state has it (apart from its toasts)
-function assignMine(r, name) {
-  if (!r || !r.assignment) return;
-  assignPut(r.assignment);
-  ASSIGN_MINE.set(r.assignment.id, {name, state: r.assignment.state, t: Date.now()});
-  ASSIGN_FRESH.set(r.assignment.id, {a: r.assignment, t: Date.now()});
-}
-function assignmentsFrom(list, now = Date.now()) {
-  const was = JSON.stringify([...ASSIGNED].map(([k, a]) => [k, a.sid, a.state]));
-  ASSIGNED = new Map();
-  for (const a of list || []) assignPut(a);
-  // one this tab made a moment ago that a state asked for before it does not have yet stays as its answer said
-  const ids = new Set((list || []).map(a => a.id));
-  for (const [id, f] of ASSIGN_FRESH) if (ids.has(id) || now - f.t >= 60000) ASSIGN_FRESH.delete(id); else assignPut(f.a);
-  // #703: by its history, so a step taken between two polls (queued, typed in, working) is still told; told once; a
-  // watch ends once there is nothing more to tell (not queued any more), or after a day
-  for (const a of list || []) {
-    const m = ASSIGN_MINE.get(a.id);
-    if (!m) continue;
-    const say = (a.history || []).map(h => h[0]).find(s => ASSIGN_SAY[s]) || (ASSIGN_SAY[a.state] && a.state);
-    if (say && !m.said) { toast(t(ASSIGN_SAY[say], m.name)); m.said = true; }
-    m.state = a.state;
-    if (a.state !== "queued") ASSIGN_MINE.delete(a.id);
-  }
-  // one still queued is watched until its outcome is known (ASG-12), however long; another one gone from the states
-  for (const [id, m] of ASSIGN_MINE) if (m.state !== "queued" && !ids.has(id) && now - m.t > 86400e3) ASSIGN_MINE.delete(id);
-  return was !== JSON.stringify([...ASSIGNED].map(([k, a]) => [k, a.sid, a.state]));
-}
-const rowHanded = k => { const a = ASSIGNED.get(k); return a && ASSIGN_ON.includes(a.state) ? a : null; };
+// ASG-6, ASG-21: the page's assignments live in their ES module (static/js/state/assignments.js); here, their words
+const rowHanded = k => Assignments.rowHanded(k);
 const ASSIGN_WORD = {queued: "asgQueued", delivered: "rsHanded", sent: "asgSent", copied: "asgCopied", working: "asgWorking", cancelled: "asgCancelled", failed: "asgFailed"};
 // ASG-8: done says how its turn ended: the session's mark of it, worded as the Board words a state
 const ASSIGN_DONE = {"👉": "asgDoneMe", "⏳": "asgDoneProc", "👥": "asgDoneOthers"};

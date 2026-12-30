@@ -406,7 +406,7 @@ function themePreview(th, doc) {  // a scaled copy of the board in the theme
 $("sSave").onclick = saveSettings;
 $("bCheck").onclick = () => checkSources();  // RAD-19: every source is read now; the button spins until they are
 { const q0 = new URLSearchParams(location.search).get("q"); if (q0) $("q").value = q0; }  // ?q=... opens the board with a search
-refresh(); loadArchive(); loadProjects(); loadPrs(); loadCal(); loadMail(); setTimeout(loadFeeds, 1500);
+mcModule("Assignments").then(() => { refresh(); loadArchive(); loadProjects(); loadPrs(); loadCal(); loadMail(); setTimeout(loadFeeds, 1500); });
 if ($("q").value.trim()) setTimeout(runSearch, 1500);
 every(loadMail, 30000);
 every(loadCal, 120000);

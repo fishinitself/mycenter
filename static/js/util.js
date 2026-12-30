@@ -770,3 +770,7 @@ function every(fn, ms) {
   setInterval(tick, Math.min(ms, 5000));
   addEventListener("visibilitychange", () => { if (!document.hidden) tick(); });
 }
+// ASG-21: the page's ES modules run after its classic scripts; the page's first loads wait for them once (a module puts
+// its API on globalThis and says "mc:<name>")
+const mcModule = name => globalThis[name] ? Promise.resolve(globalThis[name])
+  : new Promise(r => addEventListener("mc:" + name, () => r(globalThis[name]), {once: true}));
