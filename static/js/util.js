@@ -139,6 +139,9 @@ function toast(msg) {  // a message at the bottom: it rises in, stays 4 s and fa
   clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.remove("show"), 4000);
 }
 let API_WAIT = 30000;   // SPD-6a (#612): a call the server does not answer in 30 s fails, so a hung server shows
+// ARCH-15: the board's version, asked without the page's token (a board started again has another one); null when it
+// does not answer
+const boardVersion = () => fetch("/api/version").then(r => r.json()).then(d => d.version || null, () => null);
 async function api(path, body) {
   const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), API_WAIT);
   let r;

@@ -12,7 +12,7 @@ from . import base, power, sessionops
 
 
 def sync_activity(now=None):
-    path = os.path.join(config.DATA, "activity.db")
+    path = activity_log.db_path()
     days = config.get().get("activity_days", 90)
     if not isinstance(days, int) or isinstance(days, bool) or days < 0:
         days = 90

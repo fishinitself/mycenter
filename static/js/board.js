@@ -690,7 +690,7 @@ async function updRestart(path = "/api/update/restart") {  // the board starts a
   toast(t("updRestarting", r.version));
   for (let i = 0; i < 60; i++) {
     await new Promise(res => setTimeout(res, 1000));
-    try { const v = await (await fetch("/api/version")).json(); if (v.version === r.version) return location.reload(); } catch (_) {}
+    if (await boardVersion() === r.version) return location.reload();
   }
 }
 // CFG-17: the page follows the board: when the board answers with another version than the one this page came from
@@ -703,7 +703,7 @@ function pageBusy() {
     || !!(a && (a.tagName === "TEXTAREA" || a.tagName === "INPUT" && a.value));
 }
 async function verCheck() {
-  let v; try { v = (await (await fetch("/api/version")).json()).version; } catch (_) { return; }
+  const v = await boardVersion();
   if (!v) return;
   if (!PAGE_VER) { PAGE_VER = v; return; }
   if (v !== PAGE_VER && !pageBusy()) pageReload();

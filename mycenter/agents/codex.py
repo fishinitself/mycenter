@@ -347,11 +347,7 @@ class Codex(Agent):
         cmd = ["codex"] + (["fork", resume] if resume and fork else ["resume", resume] if resume else ["-C", cwd] + self.new_flags(model, effort))
         line = "cd " + shlex.quote(cwd) + " && " + " ".join(shlex.quote(c) for c in cmd)
         if prompt and not fork:  # SEC-5: the prompt from a private file, not on the command line the shell shows
-            pdir = os.path.join(config.DATA, "prompts")
-            config.private_dir(pdir)
-            pf = os.path.join(pdir, "codex-" + uuid.uuid4().hex[:12] + ".md")
-            with config.private_open(pf) as f:
-                f.write(prompt)
+            pf = actions.prompt_file("codex-" + uuid.uuid4().hex[:12], prompt)
             line += ' "$(cat ' + shlex.quote(pf) + ')"'
         actions.new_tab(line, self.open_in())  # AG-6: the terminal Codex's own setting names
         return resume if resume and not fork else None

@@ -36,7 +36,7 @@ def callers():
 
 
 class OneClient(unittest.TestCase):
-    """SRC-2: only connections call a service; SEC-1: so what leaves the computer goes through one module."""
+    """ARCH-4, SRC-2: only connections call a service; SEC-1: so what leaves the computer goes through one module."""
 
     def test_no_new_callers(self):
         self.assertEqual(callers() - NOT_YET, set(), "call the service through mycenter.services.connections")
@@ -101,7 +101,7 @@ class Registry(unittest.TestCase):
 
 
 class Interfaces(unittest.TestCase):
-    """A kind that leaves out a method of its base cannot be made (the bases are abc.ABC)."""
+    """ARCH-4: a kind that leaves out a method of its base cannot be made (the bases are abc.ABC)."""
 
     def test_a_kind_without_its_methods_cannot_be_made(self):
         from mycenter.services import connections

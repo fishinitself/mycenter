@@ -63,7 +63,7 @@ def view(bounds, cut=None, with_tasks=True):
     SUM-6 (#568): with cut, the days end there (the previous period up to the hour this one has reached): a day that
     starts after it is left out, the day it falls in ends at it."""
     days = config.get().get("activity_days", 90)
-    path = os.path.join(config.DATA, "activity.db")
+    path = activity.db_path()
     if days == 0 or not os.path.exists(path):
         return {"off": days == 0, "days": [], "tasks": []}
     if cut is not None:

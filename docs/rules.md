@@ -5,7 +5,7 @@ What the board decides, written once for every source. Each rule has an ID that 
 reference to a rule that does not exist. What works for one agent is checked for each (AG-7, `tests/test_matrix.py`). Scenarios (Given / When / Then) are given where the behaviour needs examples. A source may not do what a rule does not allow, and a rule a source cannot follow is
 listed under **Gaps** until it is fixed or the rule changes.
 
-This file grows piece by piece. Written so far: the model, sessions, taking into work, sources, conversations, pull requests, builds, configuration, versions and releases, mail, session cards, the Radar, recaps, the panes, security and privacy, the demo board. Session cards say what a card holds and does; how the page draws it is not part of it.
+This file grows piece by piece. Written so far: the model, the architecture, sessions, taking into work, sources, conversations, pull requests, builds, configuration, versions and releases, mail, session cards, the Radar, recaps, the panes, security and privacy, the demo board. Session cards say what a card holds and does; how the page draws it is not part of it.
 
 ## Model
 
@@ -2740,6 +2740,67 @@ DEMO-15. The headless Chrome that the board's scripts start (the browser tests, 
         parent is init). A backlog of folders is removed in the background. Checked by `tests/chrome_lifecycle.mjs`
         with a stand-in Chrome; there is no `ps` on Windows, so it is skipped there.
 
+## Architecture
+
+How the code is built, as rules: each is true of the code now and has a test that fails when the code breaks it
+(#734). Where the code is not yet where the architecture goes, the Gaps table says so, with its issue. `CLAUDE.md`
+says how to work by these rules; `docs/architecture.md` describes the parts and how data flows through them.
+
+ARCH-1. **The packages are layers.** `mycenter/` is six packages and the `board` package above them; a module imports
+        from its own package and the layers below it (`tests/test_layers.py`, `MAY`): `settings` at the bottom;
+        `services`, `rules` and `sessions` above it; `sources` and `agents` above those; `board` on top. Nothing imports
+        the board or `server.py`, by any form of import. A lower layer that needs something of a higher one gets it by
+        registration (`feed.register`, `@confgate.check`, `@confgate.conversion`), never by an import, inside a function
+        or not.
+ARCH-2. **`server.py` is HTTP only.** It reads a request, calls the board or a module, and sends the answer; its own
+        functions are the token, the version and `main()`, and a route is a few lines that call the board. What the board
+        does is in `mycenter/board/`, which knows nothing of HTTP.
+ARCH-3. **The board is a package of modules, one per part of the page,** and a function has one name: the package
+        re-exports nothing, modules call each other by the module's name (`views.pr_view()`), and `base` (the index, a
+        live session) imports no other board module.
+ARCH-4. **Only `services/` calls a service** (SRC-2): HTTP, IMAP, the `gh` and `teamcity` command lines, a helper
+        model; no function only passes a call on to a connection. A service is a `Connection`, a mailbox a `Box`, an
+        issue source an `IssueSource`: abstract bases, so a kind without a method of its base cannot be made.
+ARCH-5. **The board reaches sessions through `mycenter/agents`** (AG-1..AG-4): only an agent's provider and the
+        sessions' own code call an agent's own mechanics, and every feature is offered for every agent or names its
+        exception (AG-0, AG-3, AG-7).
+ARCH-6. **A decision is made in one place:** whether a conversation or a PR waits for me in `rules/turn.py` (every
+        source with conversations runs the same scenarios), objects are found through `sources/objects.py`, which
+        sessions work on an object in `sessions/fit.py` (and the page resumes a session only in `openSession()`), and
+        where an object goes on the page (`card_of`, `needs_me`) on the server.
+ARCH-7. **Meaning is decided once, in the model; the views draw it** (M-0a, M-0d, M-0o). A session's status word and
+        sign come from `stateOf`, an object's type, open word and actions from `objectOf` and the server's fields; no
+        view works them out again. A bug seen in one view is fixed in the model, and every view moves onto it.
+ARCH-8. **What the board keeps has one owner.** Each file and folder under the board's data is named by one module,
+        and the others ask it. `state.json` is read and written only by `sessions/actions.py`: read with `load_state`,
+        changed with `update_state(fn)` under its lock (ASG-18: across processes too). Its records of hand-overs (the
+        queue, assignments, the outbox, typings, stranded tasks) are changed only by their model,
+        `sessions/assignments.py` and `sessions/actions.py` (ASG-16); the rest reads them or asks the model.
+ARCH-9. **The page's shared state is in native ES modules,** one per subject, under `static/js/state/`, with no build
+        step: its state private, its operations named and exported, its API the default export, frozen. A subject
+        moved there is held nowhere else (ASG-21).
+ARCH-10. **A page module depends only on other page modules:** it imports `./<name>.js` of `static/js/state/`
+        statically, never at run time, and uses nothing of the classic scripts.
+ARCH-11. **A page module holds data and decisions, not the page:** no DOM, no words (it returns a message's key and
+        its arguments, and the view translates them), no network, no storage, no timers; the time is the caller's or
+        the clock's.
+ARCH-12. **One owner per subject on the page.** The server's field of a subject is handed to its module in one place
+        (for assignments, `board.js`'s refresh), and the classic scripts use the module's operations, never its
+        indexes, its caches or the raw field; the names the subject had in the classic scripts are not used again.
+        Every module is listed in check_page with what it owns.
+ARCH-13. **The classic scripts reach a module through one bridge:** the module puts its API, and only that, on
+        `globalThis.<Name>`, then says "mc:<Name>" once. The bridges go when the last classic script has moved.
+ARCH-14. **The page starts in a known order.** The classic scripts run in their order (`i18n`, `util`, `sessions`,
+        `map`, `inbox`, `board`, `settings`, `dialogs`, `search`, `summary`), none async or deferred, and only the page's
+        modules are `type="module"`. Modules run after the classic scripts, so the page's first loads and its polling
+        wait for every module (`mcModule`, in `dialogs.js`); a script uses a later one only inside functions.
+ARCH-15. **The page's transport and texts have one owner each:** only `util.js` calls the network (`api()`, and
+        `boardVersion()` without the page's token), and `api`, `I18N` and `t` are defined once.
+ARCH-16. **Each document has one job.** `docs/rules.md` says what the board does now, every rule tied to a test
+        (`tests/test_spec.py`); `docs/architecture.md` describes how it is built and how data flows; Issues hold defects
+        and work to do; `CLAUDE.md` says how to work on the code and points to these rules. What comes next and in which
+        order is the plan's.
+
 ## Gaps
 
 Where sources differ today; each is a candidate for the next piece of work.
@@ -2754,3 +2815,8 @@ G1–G40, G42 (the security rules, epic #207), G44 (the agent layer: the page by
 | G48 | AG-6, CX-9 | Codex sessions in Terminal and tmux are tested up to the driver's call (the command line it gets), not in a real terminal; iTerm2 was checked by hand (#379) | #622 |
 | G50 | SRC-13 | Gitea and Teams are not list sources yet: Gitea's issues and pull requests, Teams' message search (#468) | #468 |
 | G51 | SRC-13 | A list judges what waits for me only in Jira's and GitHub's items and in the pull requests the board reads (SRC-14): Slack's and Linear's items, GitLab's issues and the pull requests the board does not read have no judgment yet; only Jira, GitHub, Slack, Linear and GitLab offer ready-made choices (Bitbucket's projects and repositories not yet) | #623 |
+| G56 | ARCH-9 | Your turn's notifications keep their state (what was seen and shown) in `board.js`, not in a module | #736 |
+| G57 | ARCH-9 | The Radar's state (its snapshot, what was dismissed, its indexes) is in `inbox.js` and its readers, not in a module | #737 |
+| G58 | ARCH-13, ARCH-14 | The page is still mostly classic scripts sharing globals: the end state is native ES modules with explicit imports and one entry point, without the bridges | #735 |
+| G59 | ARCH-4 | `services/connections.py` holds every service kind in one module: the end state is shared contracts and a registry there, one module per service kind | #738 |
+| G60 | ARCH-16 | The plan is `docs/PLAN.md`, partly out of date: the end state is `docs/ROADMAP.md`, with work items only in Issues | #739 |

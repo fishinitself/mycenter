@@ -64,7 +64,7 @@ class Layer(unittest.TestCase):
         self.assertFalse(isinstance(connections.helper, base.Agent))
 
     def test_the_board_reaches_agents_only_through_the_layer(self):
-        """AG-4: no Claude-specific call outside mycenter/agents and mycenter/sessions (main: 38 of them)."""
+        """ARCH-5, AG-4: no Claude-specific call outside mycenter/agents and mycenter/sessions (main: 38 of them)."""
         bad = []
         for d in ("mycenter/board", "mycenter/sources", "mycenter/rules", "mycenter/settings"):
             for f in sorted(os.listdir(os.path.join(ROOT, d))):

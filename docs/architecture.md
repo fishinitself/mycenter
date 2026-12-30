@@ -42,7 +42,7 @@ Nothing leaves the machine except the board's own calls to the user's sources: J
 
 ## Modules (`mycenter/`)
 
-The modules sit in six packages, by what they are for, and the `board` package above them. The rules that keep them so, each with the test that guards it, are in `CLAUDE.md`, "How the code is organized".
+The modules sit in six packages, by what they are for, and the `board` package above them. The rules that keep them so are ARCH-1..ARCH-8 in `docs/rules.md`, "Architecture", each with the test that guards it; `CLAUDE.md` says how to work by them.
 
 - `settings/`: the config, the one way Claude changes it (`confgate.py`), the server's texts (`i18n.py`), the rules of where a source's text goes and the Claude account they are checked against (`textrules.py`, SRC-12, TEAMS-7).
 - `services/`: one connection per service kind (`connections.py`); the only code that calls a service.
@@ -89,7 +89,7 @@ The packages are layers: `settings` at the bottom; `services`, `rules` and `sess
 
 ## The page (`static/`)
 
-`index.html` holds the markup, the theme set before the first paint and the token. `css/board.css` holds the styles, themes included. The scripts in `js/` are plain scripts sharing one global scope, loaded in this order:
+`index.html` holds the markup, the theme set before the first paint and the token. `css/board.css` holds the styles, themes included. The page is moving to native ES modules (ARCH-9..ARCH-15, gap G58): a subject's state goes into a module under `js/state/` (so far `assignments.js`, ASG-21), which the classic scripts reach through `globalThis.<Name>`. The classic scripts in `js/` share one global scope and are loaded in this order (ARCH-14):
 
 | Script | What it holds |
 |---|---|

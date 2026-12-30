@@ -1,4 +1,4 @@
-"""docs/architecture.md, Modules: who may import whom. The packages are layers; a module imports only from its own
+"""ARCH-1..ARCH-3, ARCH-8 (docs/rules.md, Architecture): who may import whom. The packages are layers; a module imports only from its own
 package and the layers below it, never the board (the package mycenter/board/) or server.py. An import against the layers fails; a part of the config
 another module owns registers its check with confgate instead of confgate importing it."""
 import ast, os, unittest
@@ -14,29 +14,43 @@ MAY = {
     "agents": {"settings", "services", "sessions"},       # AG-1: the agents, over the sessions' own code
     "board": {"settings", "services", "rules", "sessions", "sources", "agents"},
 }
+def import_targets(src, rel):
+    """{packages (or "server") a module's source imports}, apart from its own package; rel: its path inside mycenter/."""
+    me = rel.split("/")[0] if "/" in rel else rel[:-3]  # a package (the board is one), or "__init__"
+    out = set()
+    for n in ast.walk(ast.parse(src)):
+        if isinstance(n, ast.Import):  # ARCH-1: "import mycenter.board", "import server" count as well
+            out |= {"server" if x.name.split(".")[0] == "server" else x.name.split(".")[1] for x in n.names
+                    if x.name.split(".")[0] == "server" or x.name.startswith("mycenter.")}
+            continue
+        if not isinstance(n, ast.ImportFrom):
+            continue
+        if n.level == 0:
+            if (n.module or "").split(".")[0] == "server":
+                out.add("server")
+                continue
+            if not (n.module or "").startswith("mycenter"):
+                continue
+            parts = n.module.split(".")[1:]
+            targets = parts[:1] or [x.name for x in n.names]
+        elif n.level == 1 and "/" in rel:
+            targets = [me]
+        else:  # ".x" from mycenter/ itself, "..x" from a package
+            targets = [n.module.split(".")[0]] if n.module else [x.name for x in n.names]
+        out |= set(targets)
+    return out - {me}
+
+
 def imports():
     """{(module, package it imports)} for every module in mycenter/, the module as a path inside mycenter/."""
     out = set()
     base = os.path.join(ROOT, "mycenter")
     for d, _, fs in os.walk(base):
         for f in fs:
-            if not f.endswith(".py"):
-                continue
-            rel = os.path.relpath(os.path.join(d, f), base).replace(os.sep, "/")
-            me = rel.split("/")[0] if "/" in rel else rel[:-3]  # a package (the board is one), or "__init__"
-            for n in ast.walk(ast.parse(open(os.path.join(d, f), encoding="utf-8").read())):
-                if not isinstance(n, ast.ImportFrom):
-                    continue
-                if n.level == 0:
-                    if not (n.module or "").startswith("mycenter"):
-                        continue
-                    parts = n.module.split(".")[1:]
-                    targets = parts[:1] or [a.name for a in n.names]
-                elif n.level == 1 and "/" in rel:
-                    targets = [me]
-                else:  # ".x" from mycenter/ itself, "..x" from a package
-                    targets = [n.module.split(".")[0]] if n.module else [a.name for a in n.names]
-                out |= {(rel, t) for t in targets if t != me}
+            if f.endswith(".py"):
+                rel = os.path.relpath(os.path.join(d, f), base).replace(os.sep, "/")
+                with open(os.path.join(d, f), encoding="utf-8") as fh:
+                    out |= {(rel, t) for t in import_targets(fh.read(), rel)}
     return out
 
 
@@ -59,7 +73,17 @@ class Layers(unittest.TestCase):
     def test_nobody_imports_the_board_or_the_server(self):
         self.assertEqual({m for m, t in imports() if t in ("board", "server")}, set())
 
-    def test_the_board_package_defines_nothing_itself(self):
+    def test_the_scan_sees_every_kind_of_import(self):  # ARCH-1: a plain import of the board or the server counts
+        src = "import server\nimport mycenter.board.views\nfrom server import H\nfrom ..board import base\nimport os\n"
+        self.assertEqual(import_targets(src, "sources/x.py"), {"server", "board"})
+        self.assertEqual(import_targets("from . import y\nfrom ..settings import config\n", "sources/x.py"), {"settings"})
+
+    def test_base_imports_no_other_board_module(self):  # ARCH-3: base is under the board's other modules
+        with open(os.path.join(ROOT, "mycenter", "board", "base.py"), encoding="utf-8") as f:
+            tree = ast.parse(f.read())
+        self.assertEqual([ast.unparse(n) for n in ast.walk(tree) if isinstance(n, ast.ImportFrom) and n.level == 1], [])
+
+    def test_the_board_package_defines_nothing_itself(self):  # ARCH-3
         # no names re-exported from mycenter/board/__init__.py: a function has one name, the module that owns it
         tree = ast.parse(open(os.path.join(ROOT, "mycenter", "board", "__init__.py"), encoding="utf-8").read())
         self.assertTrue(all(isinstance(n, ast.Expr) and isinstance(n.value, ast.Constant) for n in tree.body))
@@ -67,7 +91,7 @@ class Layers(unittest.TestCase):
 
 
 class Server(unittest.TestCase):
-    """server.py is HTTP only: its own functions are the token, the version and main(); the handler calls the board."""
+    """ARCH-2: server.py is HTTP only: its own functions are the token, the version and main(); the handler calls the board."""
 
     def test_holds_no_logic(self):
         tree = ast.parse(open(os.path.join(ROOT, "server.py"), encoding="utf-8").read())
@@ -87,7 +111,7 @@ class Server(unittest.TestCase):
 
 
 class ConfigChecks(unittest.TestCase):
-    """The modules that own a part of the config register its check and the conversion of its old form; a board
+    """ARCH-1: a lower layer gets what a higher one has by registration. The modules that own a part of the config register its check and the conversion of its old form; a board
     started as server.py starts it has them all."""
 
     def test_the_board_registers_them(self):
@@ -105,3 +129,67 @@ class ConfigChecks(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+def py_files():
+    """(module as a path inside mycenter/, its source) for every module."""
+    base = os.path.join(ROOT, "mycenter")
+    for d, _, fs in os.walk(base):
+        for f in sorted(fs):
+            if f.endswith(".py"):
+                with open(os.path.join(d, f), encoding="utf-8") as fh:
+                    yield os.path.relpath(os.path.join(d, f), base).replace(os.sep, "/"), fh.read()
+
+
+def data_files():
+    """{name: {modules}}: the files and folders under the board's data that each module names (a join of DATA and a
+    literal), the module as a path inside mycenter/."""
+    out = {}
+    for rel, src in py_files():
+        for n in ast.walk(ast.parse(src)):
+            if isinstance(n, ast.Call) and ast.unparse(n.func) == "os.path.join" and len(n.args) >= 2 \
+                    and ast.unparse(n.args[0]).split(".")[-1] == "DATA" and isinstance(n.args[1], ast.Constant):
+                out.setdefault(n.args[1].value, set()).add(rel)
+    return out
+
+
+class Data(unittest.TestCase):
+    """ARCH-8: one truth for what the board keeps: each file under its data has one module that owns it; state.json is
+    read and written only by sessions/actions.py (a change through update_state, under its lock, ASG-18); its records of
+    hand-overs are changed only by their model."""
+
+    def test_each_file_has_one_owner(self):
+        files = data_files()
+        self.assertTrue({"state.json", "config.json", "activity.db", "prompts"} <= set(files), files)  # the scan sees them
+        self.assertEqual({k: sorted(v) for k, v in files.items() if len(v) > 1}, {}, "ask the module that owns the file")
+
+    def test_only_actions_touches_state_json(self):
+        import re
+        bad = [rel + ": " + m for rel, src in py_files() if rel != "sessions/actions.py"
+               for m in re.findall(r"\bsave_state\(|actions\.STATE_PATH|\"state\.json\"", src)]
+        self.assertEqual(bad, [], "read with actions.load_state(), change with actions.update_state(fn)")
+
+    def test_only_the_model_changes_the_hand_over_records(self):
+        import re
+        rec = r'"(?:assignments|outbox|typing|stranded|pending)"'
+        write = re.compile(r"\b(?:st|s|state)\[" + rec + r"\]\s*(?:=[^=]|\.(?:append|pop|remove|insert|update|clear|extend|setdefault)\(|\[[^\]]+\]\s*=[^=])"
+                           r"|\.(?:setdefault|pop)\(" + rec + r"|\.update\((?:assignments|outbox|typing|stranded|pending)=")
+        own = ("sessions/assignments.py", "sessions/actions.py", "board/demo.py")  # demo: its scenario's own "pending"
+        bad = [f"{rel}:{i}" for rel, src in py_files() if rel not in own
+               for i, line in enumerate(src.splitlines(), 1) if write.search(line)]
+        self.assertEqual(bad, [], "change them through sessions/assignments.py (ASG-16, ASG-20)")
+
+
+class Docs(unittest.TestCase):
+    """ARCH-16: each document has one job: the spec's Architecture holds the rules, CLAUDE.md and docs/architecture.md
+    point to them instead of holding them."""
+
+    def test_the_rules_are_in_the_spec_and_the_others_point_there(self):
+        def read(*p):
+            with open(os.path.join(ROOT, *p), encoding="utf-8") as f:
+                return f.read()
+        rules = read("docs", "rules.md")
+        self.assertIn("\n## Architecture\n", rules)
+        for doc in (("CLAUDE.md",), ("docs", "architecture.md")):
+            self.assertIn("ARCH-1..ARCH-", read(*doc), doc)
+        self.assertNotIn('are in `CLAUDE.md`, "How the code is organized"', read("docs", "architecture.md"))

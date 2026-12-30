@@ -7,7 +7,7 @@ import glob, os, re, unittest
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 RULES = os.path.join(ROOT, "docs", "rules.md")
-ID = r"(?:M|S|W|SRC|CONV|PR|CFG|CARD|MCP|RAD|MAIL|REC|DEMO|PANE|REL|CI|SEC|SPD|TEAMS|AG|CX|ACT|SUM|TURN|NOTE|ASG)-\d+[a-z]?"
+ID = r"(?:M|S|W|SRC|CONV|PR|CFG|CARD|MCP|RAD|MAIL|REC|DEMO|PANE|REL|CI|SEC|SPD|TEAMS|AG|CX|ACT|SUM|TURN|NOTE|ASG|ARCH)-\d+[a-z]?"
 
 # Rules no test checks yet, and why. This list only shrinks: a rule gets a test, or the rule changes.
 NOT_COVERED = {
@@ -56,7 +56,7 @@ class Spec(unittest.TestCase):
         self.rules = rules()
         self.tests = texts("tests/*.py", "tests/*.js", "tests/*.mjs")
         self.tests.pop(os.path.relpath(__file__, ROOT), None)  # its own list of rules without a test cites nothing
-        self.code = texts("mycenter/**/*.py", "static/js/*.js", "static/css/*.css", "static/index.html", "skills/*/SKILL.md",
+        self.code = texts("mycenter/**/*.py", "static/js/*.js", "static/js/state/*.js", "static/css/*.css", "static/index.html", "skills/*/SKILL.md",
                           "server.py", "bin/*", "hooks/*", "demo/**/*.json", "CLAUDE.md", "README.md", "CHANGELOG.md", "docs/*.md")
         self.code.pop(os.path.join("docs", "rules.md"), None)  # the spec itself: its rules name each other
 
