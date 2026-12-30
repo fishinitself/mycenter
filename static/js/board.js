@@ -547,57 +547,41 @@ function renderTurn(ss) {
     q ? el("span", {class: "tr-q", text: q}) : null))
     : [el("div", {class: "tr-empty", text: t("turnEmpty")})]));
 }
-// NOTE-1 (#672): what deserves a notification, decided once: a row new to Your turn (a session or a starting tab whose
-// wait began anew: its own since), never what waited when the page opened, never one I see (the board in front, or the
-// session's own terminal tab in front). seen: Map id → since, or null at the first look (it only learns then).
-function turnNews(ss, seen, ctx) {
-  const next = new Map(ss.map(s => [s.entry.id, sinceOf(s) || s.status_since || 0]));
-  if (!seen) return {news: [], seen: next};
-  const mine = s => ctx.visible || (s.tty && ctx.front && ctx.front.front && ctx.front.tty === s.tty);
-  return {news: ss.filter(s => seen.get(s.entry.id) !== next.get(s.entry.id) && !mine(s)), seen: next};
-}
-// NOTE-2 (#672): the notification itself: one for one session (its name and what it asks), one for several at once
-// (how many, their names); a click brings the board up and, for one, goes to that session (as a click on its row)
-let TURN_SEEN = null, TURN_NOTES = new Map();  // #680: the notification shown for each session, and "*" for a burst
+// NOTE-1, NOTE-2, NOTE-4 (#672, #690): Your turn's notifications. What is news, which tab tells it and the notification's
+// tag are the Notifications module's (static/js/state/notifications.js, G56); here, the browser's side: what is in front,
+// the tabs' shared record (localStorage, under the lock all the board's tabs share: Web Locks, #703), and showing and
+// closing the browser's notifications (one for one session, its name and what it asks; one for several, how many and
+// their names; a click brings the board up and, for one, goes to that session as a click on its row)
+const NOTE_SHOWN = new Map();  // #680: the browser's notification shown for each session, and "*" for several
 const notifyOn = () => { try { return localStorage.getItem("mc.notify") === "1" && "Notification" in window && Notification.permission === "granted"; } catch (_) { return false; } };
-// NOTE-4 (#690): several board tabs are one board: a tab in front says so to the others (mc.noteFocus, a time it
-// renews while in front), so a tab behind does not tell what the user sees in another; and each wait is told once, by
-// the first tab to claim it (mc.noteTags: a session and when its wait began), however many tabs saw it, in whatever
-// batches (#703): claims are made under a lock all the board's tabs share (Web Locks), so two cannot both take one
-const NOTE_FRESH = 20000;
 function tabInFront() { return document.visibilityState === "visible" && document.hasFocus(); }
-function boardInFront(now = Date.now()) {
+function boardInFront(now = Date.now()) {  // NOTE-4: a tab in front says so to the others (mc.noteFocus), renewing it
   if (tabInFront()) { try { localStorage.setItem("mc.noteFocus", String(now)); } catch (_) {} return true; }
-  try { return now - Number(localStorage.getItem("mc.noteFocus") || 0) < NOTE_FRESH; } catch (_) { return false; }
+  try { return Notifications.inFront(localStorage.getItem("mc.noteFocus"), now); } catch (_) { return false; }
 }
-function noteClaim(keys, now = Date.now()) {  // -> the keys this tab claims: those no tab claimed before
+function noteClaim(keys, now = Date.now()) {  // -> the waits this tab tells: no tab claimed them before (mc.noteTags)
   let tags = {}; try { tags = JSON.parse(localStorage.getItem("mc.noteTags") || "{}") || {}; } catch (_) {}
-  for (const k of Object.keys(tags)) if (now - tags[k] > 3600e3) delete tags[k];
-  const mine = keys.filter(k => !tags[k]);
-  for (const k of mine) tags[k] = now;
-  try { localStorage.setItem("mc.noteTags", JSON.stringify(tags)); } catch (_) {}
-  return mine;
+  const r = Notifications.claim(keys, tags, now);
+  try { localStorage.setItem("mc.noteTags", JSON.stringify(r.tags)); } catch (_) {}
+  return r.mine;
 }
 const noteLocked = fn => navigator.locks ? navigator.locks.request("mc.noteTags", fn) : Promise.resolve(fn());
 addEventListener("blur", () => { try { localStorage.removeItem("mc.noteFocus"); } catch (_) {} });
 function notifyTurn(ss) {  // -> a promise, settled once the notification (if any) is shown
-  const r = turnNews(ss, TURN_SEEN, {visible: boardInFront(), front: FRONT});
-  TURN_SEEN = r.seen;
+  const byId = new Map(ss.map(s => [s.entry.id, s]));
+  const r = Notifications.look(ss.map(s => ({id: s.entry.id, since: sinceOf(s) || s.status_since || 0, tty: s.tty})), {visible: boardInFront(), front: FRONT});
   notifyBell();
   if (!r.news.length || !notifyOn()) return Promise.resolve();
-  const wait = s => s.entry.id + "@" + r.seen.get(s.entry.id);
-  return noteLocked(() => { const mine = new Set(noteClaim(r.news.map(wait))); notifyShow(r.news.filter(s => mine.has(wait(s))), wait); });
+  return noteLocked(() => { const mine = new Set(noteClaim(r.news.map(id => r.waits[id]))); notifyShow(r.news.filter(id => mine.has(r.waits[id])).map(id => byId.get(id)), r.waits); });
 }
-function notifyShow(news, wait) {
-  if (!news.length) return;
-  const one = news.length === 1 && news[0], key = one ? one.entry.id : "*";
-  // #680: each wait its own tag (macOS shows no banner for a notification that only replaces one it holds, whatever
-  // renotify says); the one shown before for that session (or burst) is closed, so they never pile up
-  const tag = "turn:" + key + ":" + news.map(wait).sort().join(",");
-  const old = TURN_NOTES.get(key); if (old) old.close();
+function notifyShow(news, waits) {
+  const p = Notifications.plan(news.map(s => s.entry.id), waits);
+  if (!p) return;
+  const one = p.one && news[0];
+  const old = NOTE_SHOWN.get(p.key); if (old) old.close();  // #680: the one shown before for it is closed: none pile up
   const n = new Notification(one ? t("noteOne", waitName(one)) : t("noteMany", news.length),
-    {body: one ? cutTo(askFirst(waitAsk(one)) || meWhy(one.label) || "", 180) : news.map(waitName).join(", "), tag, icon: "/images/icon-192.png", silent: false});  // NOTE-3
-  TURN_NOTES.set(key, n);
+    {body: one ? cutTo(askFirst(waitAsk(one)) || meWhy(one.label) || "", 180) : news.map(waitName).join(", "), tag: p.tag, icon: "/images/icon-192.png", silent: false});  // NOTE-3
+  NOTE_SHOWN.set(p.key, n);
   n.onclick = () => { window.focus(); n.close(); if (one) goTo(one); };
 }
 function notifyBell() {  // NOTE-2: the switch, beside Your turn's count; the browser asks its permission on the first click

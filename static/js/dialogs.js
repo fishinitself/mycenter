@@ -407,7 +407,7 @@ $("sSave").onclick = saveSettings;
 $("bCheck").onclick = () => checkSources();  // RAD-19: every source is read now; the button spins until they are
 { const q0 = new URLSearchParams(location.search).get("q"); if (q0) $("q").value = q0; }  // ?q=... opens the board with a search
 // ASG-21, ASG-22: every first load and the state's polling wait for the page's modules once
-mcModule("Assignments").then(() => { loadArchive(); loadProjects(); loadPrs(); loadCal(); loadMail(); setTimeout(loadFeeds, 1500); paceLoop(); });
+Promise.all([mcModule("Assignments"), mcModule("Notifications")]).then(() => { loadArchive(); loadProjects(); loadPrs(); loadCal(); loadMail(); setTimeout(loadFeeds, 1500); paceLoop(); });
 if ($("q").value.trim()) setTimeout(runSearch, 1500);
 every(loadMail, 30000);
 every(loadCal, 120000);

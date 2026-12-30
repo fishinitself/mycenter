@@ -639,7 +639,7 @@ try {
     window.Notification.permission = "granted"; localStorage.setItem("mc.notify", "1"); goTo = s => gone.push(s.entry.id);
     const S = (id, since) => ({entry: {id, last_text: "Merge #12 now?"}, name: "S" + id, lane: "me", status_since: since, label: null});
     const hf = document.hasFocus; document.hasFocus = () => false;
-    TURN_SEEN = null; await notifyTurn([S("a", 10)]); await notifyTurn([S("a", 10), S("b", 20)]);
+    Notifications.reset(); await notifyTurn([S("a", 10)]); await notifyTurn([S("a", 10), S("b", 20)]);
     const one = made.length === 1 && made[0].title === t("noteOne", waitName(S("b", 20))) && made[0].body.includes("Merge") && made[0].icon === "/images/icon-192.png";  // NOTE-3
     made[0] && made[0].onclick(); await notifyTurn([S("a", 10), S("b", 20), S("c", 30), S("d", 40)]);
     const many = made.length === 2 && made[1].title === t("noteMany", 2);
@@ -650,8 +650,8 @@ try {
     const cssCol = v => { const d = el("span", {style: "color:var(" + v + ")"}); document.body.append(d); const c = getComputedStyle(d).color; d.remove(); return c; };
     const bell = !$("bNotify").hidden && $("bNotify").classList.contains("on") && onCol === cssCol("--fg") && onCol !== cssCol("--me");  // #676: calm, not red
     window.Notification.permission = "denied"; notifyBell(); const offd = !$("bNotify").classList.contains("on") && col() !== onCol;
-    window.Notification = N; goTo = g0; document.hasFocus = hf; localStorage.removeItem("mc.notify"); TURN_SEEN = null; notifyBell();
-    TURN_NOTES = new Map(); return [one, gone.join(), many, bell, offd, again].join(); })()`, "notify");
+    window.Notification = N; goTo = g0; document.hasFocus = hf; localStorage.removeItem("mc.notify"); Notifications.reset(); notifyBell();
+    NOTE_SHOWN.clear(); return [one, gone.join(), many, bell, offd, again].join(); })()`, "notify");
   if (note !== "true,b,true,true,true,true") errors.push("Your turn notifications (NOTE-2): " + note);
   // NOTE-4 (#690): several tabs are one board: one in front silences the others; a tag shown by one is not shown again
   const noteTabs = await ev(`(async () => { const N = window.Notification, made = [], hf = document.hasFocus;
@@ -659,18 +659,18 @@ try {
     window.Notification.permission = "granted"; localStorage.setItem("mc.notify", "1"); document.hasFocus = () => false;
     const S = (id, since) => ({entry: {id, last_text: "Go on?"}, name: "T" + id, lane: "me", status_since: since, label: null});
     localStorage.removeItem("mc.noteTags");
-    TURN_SEEN = null; await notifyTurn([]);
+    Notifications.reset(); await notifyTurn([]);
     localStorage.setItem("mc.noteFocus", String(Date.now()));  // another board tab is in front
     await notifyTurn([S("x", 10)]); const quiet = made.length === 0;
     localStorage.setItem("mc.noteFocus", String(Date.now() - 60000));  // it was, a minute ago
-    TURN_SEEN = new Map(); await notifyTurn([S("y", 20)]); const told = made.length === 1;
-    TURN_SEEN = new Map(); await notifyTurn([S("y", 20)]); const once = made.length === 1;  // the same news in another tab
+    Notifications.reset(true); await notifyTurn([S("y", 20)]); const told = made.length === 1;
+    Notifications.reset(true); await notifyTurn([S("y", 20)]); const once = made.length === 1;  // the same news in another tab
     // #703: tab A told y; tab B sees y and z together: only z is told, alone; two tabs at once take each wait once
-    TURN_SEEN = new Map(); await notifyTurn([S("y", 20), S("z", 30)]);
+    Notifications.reset(true); await notifyTurn([S("y", 20), S("z", 30)]);
     const onlyNew = made.length === 2 && made[1].title === t("noteOne", waitName(S("z", 30)));
-    TURN_SEEN = new Map(); const p1 = notifyTurn([S("v", 40), S("u", 50)]); TURN_SEEN = new Map(); const p2 = notifyTurn([S("v", 40), S("u", 50)]);
+    Notifications.reset(true); const p1 = notifyTurn([S("v", 40), S("u", 50)]); Notifications.reset(true); const p2 = notifyTurn([S("v", 40), S("u", 50)]);
     await Promise.all([p1, p2]); const both = made.length === 3;
-    window.Notification = N; document.hasFocus = hf; localStorage.removeItem("mc.notify"); localStorage.removeItem("mc.noteFocus"); TURN_SEEN = null; TURN_NOTES = new Map();
+    window.Notification = N; document.hasFocus = hf; localStorage.removeItem("mc.notify"); localStorage.removeItem("mc.noteFocus"); Notifications.reset(); NOTE_SHOWN.clear();
     localStorage.removeItem("mc.noteTags"); return [quiet, told, once, onlyNew, both].join(); })()`, "notify tabs");
   if (noteTabs !== "true,true,true,true,true") errors.push("notifications across tabs (NOTE-4): " + noteTabs);
   // PANE-3: an empty Your turn keeps the height it was given, and its handle
@@ -1693,6 +1693,9 @@ try {
   const mod = await ev(`[Object.isFrozen(Assignments), typeof Assignments.fromState, typeof ASSIGNED, typeof ASSIGN_MINE,
     !!document.querySelector('script[type=module][src="/js/state/assignments.js"]')].join()`, "assignments module");
   if (mod !== "true,function,undefined,undefined,true") errors.push("the assignments module (ASG-21): " + mod);
+  // G56 (#736): the notifications' module runs on the real page; their old globals are gone
+  const nmod = await ev(`[Object.isFrozen(Notifications), typeof Notifications.look, typeof TURN_SEEN, typeof TURN_NOTES].join()`, "notifications module");
+  if (nmod !== "true,function,undefined,undefined") errors.push("the notifications module (G56, ARCH-13): " + nmod);
   const asked = await ev(`(() => {
     const said = [], t0 = toast; toast = m => said.push(m); Assignments.reset();
     const A = (id, sid, rows, state, at = 1) => ({id, sid, rows, state, at});
