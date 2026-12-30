@@ -2462,6 +2462,12 @@ ASG-17. **A task in flight is held by a lease** (#718, epic #722). A claim (a mo
         typed. A claim or a typing from before leases (0.9.29) is recovered after five minutes. Nothing about who holds a
         task lives only in the board's memory any more. (`TYPED_WAIT`, Close all's wait after a typing, is a window,
         not a hold: it goes with facts, #719.)
+ASG-18. **Fifth review's corrections** (#727). A read-modify-write of state.json is one at a time across processes
+        too (a second board, the MCP server): a lock on `state.json.lock` from the read to the replace, taken once
+        however deep the calls. How a typing ended is forgotten only once its write is done (a try on a copy, or a
+        write that fails, keeps it), so a typing that failed and whose write failed goes back on the queue, never
+        delivered. A move whose claim was recovered while it routed writes nothing of its hand-over: the hand-over's
+        write checks the claim is still its own, else the whole write is dropped and the task stays where it was.
 
 ## Notifications
 

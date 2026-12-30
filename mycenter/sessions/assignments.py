@@ -409,6 +409,13 @@ def recover(st, now=None):
     return moved
 
 
+def forget_typed(st):
+    """ASG-18: how typings ended, forgotten once state.json (st, as written) holds none of them any more."""
+    live = {t["entry"]["id"] for t in (st.get("typing") or {}).values()}
+    for eid in [e for e in TYPED if e not in live]:
+        TYPED.pop(eid, None)
+
+
 def reserve(st, sid, text, now=None):
     """ASG-13 (inside update_state): a queued text taken off the queue to be typed now, so no move can take it while it
     is typed: its entry's id when it was still queued (ASG-17: the typing's key), else None. done_typing() says how it
@@ -429,8 +436,8 @@ def reserve(st, sid, text, now=None):
 def done_typing(st, sid, ok, now=None, eid=None):
     """ASG-13, ASG-15: the text reserved was typed (its own assignment settled), or it was not (back at the queue's
     head, once: the same text queued again meanwhile is there already). ASG-17: only the typing of that entry (eid): one
-    recovered meanwhile and another reserved since is not this one's."""
-    TYPED.pop(eid, None)
+    recovered meanwhile and another reserved since is not this one's. ASG-18: TYPED is not touched here (this may be a
+    try on a copy, or a write that fails): it is forgotten once written (forget_typed)."""
     t = (st.get("typing") or {}).get(sid)
     if not t or (eid and t["entry"]["id"] != eid):
         return

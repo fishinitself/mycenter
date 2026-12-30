@@ -1667,6 +1667,60 @@ class Assignments(unittest.TestCase):
             asks.assignment_act({"id": aid, "act": "move", "to": "o"})
         self.assertEqual((seen, Q(actions.load_state(), "q")), ([False], ["Wait"]))
 
+    def test_a_typing_outcome_outlives_a_failed_save(self):
+        """ASG-18: a typing that failed, whose write then failed in saving: its outcome is kept until written (a try on a
+        copy does not spend it), so the next look puts the task back on the queue, not delivered."""
+        from mycenter.board import watch
+        self.fresh()
+        self.hand("q", "Back")
+        live = {"q": {"tty": "/dev/ttys6", "status": "idle", "entry": {"id": "q"}}}
+        real = actions.save_state
+
+        def full(st):
+            if "typing" in st or "q" not in st.get("pending", {}):
+                return real(st)
+            raise OSError("disk full")  # the write that settles the typing
+        with mock.patch.object(actions, "type_line", return_value="notfound"), mock.patch.object(actions, "save_state", side_effect=full), \
+                self.assertRaises(OSError):
+            actions.run_pending(live)
+        self.assertEqual(len(self.asg.TYPED), 1)
+        watch.watch_assignments({})
+        st = actions.load_state()
+        self.assertEqual((Q(st, "q"), st["assignments"][0]["state"], "typing" in st, self.asg.TYPED), (["Back"], "queued", False, {}))
+        self.asg.TYPED.update(live1=True, gone=False)
+        self.asg.forget_typed({"typing": {"x": {"entry": {"id": "live1"}}}})
+        self.assertEqual(self.asg.TYPED, {"live1": True}, "a typing still in state.json keeps its outcome")
+        self.asg.TYPED.clear()
+
+    def test_a_move_recovered_meanwhile_writes_nothing(self):
+        """ASG-18: a move whose claim was recovered while it routed (its holder stalled) hands nothing over: the task is
+        back where it was, once, and the destination's queue has nothing of it."""
+        from mycenter.board import asks
+        _, aid = self.failed_and_stuck()
+
+        def stalled(to):
+            with mock.patch.object(self.asg.time, "monotonic", return_value=time.monotonic() + self.asg.TTL + 1):
+                actions.update_state(lambda st: self.asg.recover(st, time.time()))
+            return [{"sid": to, "live": True, "tty": "/dev/ttys5"}]
+        with mock.patch.object(asks, "_items", side_effect=stalled), mock.patch.object(asks.actions, "focus"), \
+                mock.patch.object(asks.base, "find_live", return_value=None), self.assertRaises(asks.i18n.UserError):
+            asks.assignment_act({"id": aid, "act": "move", "to": "o"})
+        st = actions.load_state()
+        self.assertEqual((Q(st, "q"), Q(st, "o"), [a["sid"] for a in st["assignments"]]), (["Wait"], None, ["f", "q"]))
+
+    def test_two_processes_write_the_state_one_at_a_time(self):
+        """ASG-18: two processes writing state.json at once (a second board, the MCP server) lose none of each other's
+        changes."""
+        self.fresh()
+        actions.update_state(lambda st: st.update(race=0))
+        code = ("import sys; sys.path.insert(0, sys.argv[1]); from mycenter.sessions import actions; "
+                "[actions.update_state(lambda st: st.update(race=st['race'] + 1)) for _ in range(150)]")
+        p = subprocess.Popen([sys.executable, "-c", code, os.path.dirname(os.path.dirname(os.path.abspath(__file__)))], env=os.environ.copy())
+        for _ in range(150):
+            actions.update_state(lambda st: st.update(race=st["race"] + 1))
+        p.wait()
+        self.assertEqual(actions.update_state(lambda st: st.pop("race")), 300)
+
     def test_two_board_processes(self):
         """ASG-17: a claim made by another board process is not taken from it while that process runs (and renews it);
         once that process is gone (the board restarted), it is given back at once."""

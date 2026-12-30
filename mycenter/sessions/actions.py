@@ -21,6 +21,7 @@ def load_state():
 
 
 def save_state(st):
+    """Only inside the state's lock (update_state, flush_links: ASG-18), so its .tmp is no one else's."""
     tmp = STATE_PATH + ".tmp"
     with cfgmod.private_open(tmp) as f:
         json.dump(st, f, ensure_ascii=False, indent=1)
@@ -28,6 +29,48 @@ def save_state(st):
 
 
 _state_lock = threading.RLock()
+_held = {"n": 0, "f": None}  # ASG-18: how deep this process is in the state's lock, and the open lock file
+
+
+@contextlib.contextmanager
+def _locked():
+    """ASG-18 (#727): a read-modify-write of state.json is one at a time across processes too (a second board, the
+    MCP server, a hook): a lock on state.json.lock from the read to the replace, taken once however deep the calls."""
+    with _state_lock:
+        if _held["n"] == 0:
+            os.makedirs(DATA, exist_ok=True)
+            f = cfgmod.private_open(STATE_PATH + ".lock", "a")
+            try:
+                if os.name == "nt":
+                    import msvcrt
+                    f.seek(0)
+                    while True:
+                        try:
+                            msvcrt.locking(f.fileno(), msvcrt.LK_LOCK, 1)  # type: ignore[attr-defined]
+                            break
+                        except OSError:  # LK_LOCK gives up after ten tries a second apart: wait on
+                            pass
+                else:
+                    import fcntl
+                    fcntl.flock(f.fileno(), fcntl.LOCK_EX)  # type: ignore[attr-defined]
+            except BaseException:
+                f.close()
+                raise
+            _held["f"] = f
+        _held["n"] += 1
+        try:
+            yield
+        finally:
+            _held["n"] -= 1
+            if _held["n"] == 0:
+                f, _held["f"] = _held["f"], None
+                try:
+                    if os.name == "nt":
+                        import msvcrt
+                        f.seek(0)
+                        msvcrt.locking(f.fileno(), msvcrt.LK_UNLCK, 1)  # type: ignore[attr-defined]
+                finally:
+                    f.close()  # closing it lets an flock go
 
 
 def task_links(st):
@@ -40,7 +83,7 @@ def task_links(st):
 
 def flush_links(store):
     """Commit pending task changes before acknowledging them. A retry writes the same keys."""
-    with _state_lock:
+    with _locked():
         st = load_state()
         pending = st.pop("activity_links", [])
         if store is not None:  # None: no journal (ACT-13), the changes are dropped
@@ -50,8 +93,9 @@ def flush_links(store):
 
 
 def update_state(fn):
-    """Read-modify-write of state.json under a lock; fn(state) mutates it and may return a value."""
-    with _state_lock:
+    """Read-modify-write of state.json under a lock (ASG-18: across processes too); fn(state) mutates it and may return
+    a value; an exception in it writes nothing."""
+    with _locked():
         st = load_state()
         before = task_links(st)
         r = fn(st)
@@ -300,6 +344,7 @@ def run_pending(live):
                         _typed[sid] = time.time() if ok else _typed.get(sid, 0)
                         assignments.TYPED[eid] = ok  # ASG-15: kept for recover() if this write fails
                         update_state(lambda st: assignments.done_typing(st, sid, ok, eid=eid))
+                        assignments.TYPED.pop(eid, None)  # ASG-18: forgotten only once written
                 if not ok:
                     break
                 if c.startswith("/rename "):

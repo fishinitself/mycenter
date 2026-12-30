@@ -121,6 +121,7 @@ def watch_assignments(live):
         actions.update_state(lambda s: assignments.advance(s, live, now))
     if assignments.recover(copy.deepcopy(st), now):  # ASG-13: a claim or a typing the board stopped in the middle of
         actions.update_state(lambda s: assignments.recover(s, now))
+        assignments.forget_typed(actions.load_state())  # ASG-18: only after the write
 
 
 _pr_links = {"n": None}
