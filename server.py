@@ -91,8 +91,8 @@ class H(BaseHTTPRequestHandler):
             if u.path == "/manifest.webmanifest":  # NOTE-3 (#682): the board can be installed as an app of the browser
                 with open(os.path.join(ROOT, "static", "manifest.webmanifest"), "rb") as f:
                     return self._send(200, f.read(), "application/manifest+json")
-            m = re.fullmatch(r"/(fonts|css|js|images)/([\w.-]+)", u.path)
-            if m:  # local assets for the board and its themes
+            m = re.fullmatch(r"/(fonts|css|js|js/state|images)/([\w.-]+)", u.path)
+            if m:  # local assets for the board and its themes (ASG-21: js/state, the page's ES modules of its state)
                 folder, name = m[1], m[2]
                 path = os.path.join(ROOT, "static", folder, name)
                 types = {".woff2": "font/woff2", ".css": "text/css; charset=utf-8", ".js": "text/javascript; charset=utf-8",

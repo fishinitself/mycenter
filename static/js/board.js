@@ -499,7 +499,7 @@ function waitingMenu(anchor) {
 // ASG-7 (#695): an assignment that needs the user (the server decides which: not delivered and still on the card, too
 // long in the queue) is a row of Your turn, with what can be done about it there
 function assignTurn(d) {
-  return (d.assignments || []).filter(a => a.needs).map(a => {
+  return Assignments.needing().map(a => {  // ASG-21: as the module has them from this state
     const s = (d.live || []).find(x => x.entry && x.entry.id === a.sid);
     return {entry: {id: "asg:" + a.id}, name: s ? sesName(s) : a.sid.slice(0, 8), tty: s && s.tty, app_id: s && s.app_id, link: s && s.link,
       lane: "me", label: null, asg: a, status_since: a.needs_at};
@@ -852,6 +852,12 @@ async function paceLoop() {
   }
 }
 addEventListener("visibilitychange", () => { if (!document.hidden) paceKick(); });
+// ASG-6, ASG-21: a state's assignments go to their module; what it says of this tab's own hand-overs is told here
+function assignmentsFrom(list, now) {
+  const r = Assignments.fromState(list, now);
+  for (const [key, name] of r.say) toast(t(key, name));
+  return r.changed;
+}
 async function refresh() {
   try {
     const d = LAST && refresh.local ? LAST : await stateGet();

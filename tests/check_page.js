@@ -1076,4 +1076,56 @@ for (const f of fs.readdirSync(path.join(STATIC, "js")).filter(f => f.endsWith("
   const src = fs.readFileSync(path.join(STATIC, "js", f), "utf8");
   if (/\bRS_SENT\b|\brsSent\(|\bASK_WATCH\b|\baskWatch|setItem\("mc\.rsSent"/.test(src)) fail("ASG-6: " + f + " keeps hand-over marks of its own; the server's assignments say");
 }
-console.log(`ok: ${files.length} scripts; ${langs.join(", ")}, ${all.size} keys each; ${new Set(fields).size} Settings fields in the reference`);
+// ASG-21 (#721): the page's ES modules (static/js/state): each is loaded as a module, parses as one, and holds its state
+// alone: the classic scripts reach it only through what it exports (globalThis.<Name>), never its maps or the server's
+// list of what it holds
+const MODS = path.join(STATIC, "js", "state");
+const modules = [...html.matchAll(/<script type="module" src="\/js\/state\/([\w.-]+)"><\/script>/g)].map(m => m[1]);
+for (const f of fs.readdirSync(MODS)) if (f.endsWith(".js") && !modules.includes(f)) fail(`static/js/state/${f} is not loaded by index.html as a module`);
+for (const f of modules) {
+  const tmp = path.join(require("os").tmpdir(), "mc-check-" + process.pid + "-" + f.replace(/\.js$/, ".mjs"));
+  fs.copyFileSync(path.join(MODS, f), tmp);
+  const r = require("child_process").spawnSync(process.execPath, ["--check", tmp], {encoding: "utf8"});
+  fs.unlinkSync(tmp);
+  if (r.status !== 0) fail(`static/js/state/${f}: ${r.stderr}`);
+}
+for (const f of files) {
+  const src = fs.readFileSync(path.join(STATIC, "js", f), "utf8");
+  if (/\bASSIGNED\b|\bASSIGN_MINE\b|\bASSIGN_FRESH\b|\bassignPut\b/.test(src)) fail("ASG-21: " + f + " keeps the page's assignments; their module does");
+  const reads = (src.match(/\.assignments\b/g) || []).length, allowed = f === "board.js" ? 1 : 0;  // board.js hands a state's list to it
+  if (reads !== allowed) fail(`ASG-21: ${f} reads the server's assignments ${reads} time(s); only their module does (board.js hands each state's to it)`);
+}
+const done = `ok: ${files.length} scripts, ${modules.length} module(s); ${langs.join(", ")}, ${all.size} keys each; ${new Set(fields).size} Settings fields in the reference`;
+// the assignments module's model, run here as the page runs it (ASG-6, ASG-12, ASG-14, #703)
+import(require("url").pathToFileURL(path.join(MODS, "assignments.js")).href).then(({default: A}) => {
+  const ok = (c, m) => { if (!c) fail("assignments module: " + m); };
+  const a = (id, sid, rows, state, at = 1, more = {}) => ({id, sid, rows, state, at, ...more});
+  ok(globalThis.Assignments === A && Object.isFrozen(A), "its API on globalThis, frozen");
+  A.reset();
+  A.mine({assignment: a("m1", "s1", ["row:a"], "queued")}, "One", 1000);
+  A.mine({assignment: a("m2", "s2", ["row:b"], "queued")}, "Two", 1000);
+  ok(A.rowHanded("row:a").state === "queued", "its own answer marks the row at once");
+  let r = A.fromState([a("m1", "s1", ["row:a"], "delivered"), a("m2", "s2", ["row:b"], "cancelled"), a("o3", "s3", ["row:c"], "failed"),
+    a("s4", "s4", ["row:d"], "sent", 1, {needs: "failed"})], 2000);
+  ok(r.changed && JSON.stringify(r.say) === JSON.stringify([["askTyped", "One"], ["askCleared", "Two"]]), "told of its own, not another tab's: " + JSON.stringify(r.say));
+  ok(["row:a", "row:b", "row:c", "row:d"].map(k => (A.rowHanded(k) || {}).state || "-").join() === "delivered,-,-,sent", "a row's state");
+  ok(A.needing().map(x => x.id).join() === "s4" && A.forSession("s1").map(x => x.id).join() === "m1", "needing, forSession");
+  r = A.fromState([a("m1", "s1", ["row:a"], "delivered")], 3000);
+  ok(!r.say.length && !A.watching("m1") && !A.fromState([a("m1", "s1", ["row:a"], "delivered")], 3001).changed, "told once, then no longer watched");
+  A.mine({assignment: a("m3", "s3", ["row:e"], "queued")}, "Three", 4000);
+  A.fromState([], 4001);
+  ok((A.rowHanded("row:e") || {}).sid === "s3", "its fresh one kept until a state has it");
+  A.fromState([], 4000 + 60000);
+  ok(!A.rowHanded("row:e") && A.watching("m3"), "a fresh one forgotten after a minute, still watched while queued");
+  A.mine({assignment: a("m8", "s8", ["row:m"], "queued")}, "Eight", 5000);  // back on its queue after a failed try: told once
+  const back = a("m8", "s8", ["row:m"], "queued", 1, {history: [["queued", 1], ["failed", 2], ["queued", 3]]});
+  ok(A.fromState([back], 5001).say.length === 1 && A.fromState([back], 5002).say.length === 0, "told once while it stays queued");
+  A.reset();
+  A.fromState([a("q0", "s7", ["row:i"], "queued", 100, {handed: 300}), a("q1", "s8", ["row:i"], "cancelled", 200)]);
+  ok(A.rowHanded("row:i").id === "q0", "a row is the one it was handed to last, not the newest made (ASG-12)");
+  A.reset();
+  A.fromState([a("q2", "s9", ["row:j", "row:k"], "queued", 100, {handed: {"row:j": 100, "row:k": 300}}), a("q3", "s10", ["row:j"], "queued", 200)]);
+  ok(A.rowHanded("row:j").id === "q3" && A.rowHanded("row:k").id === "q2", "each row by its own last hand-over (ASG-14)");
+  A.reset();
+  console.log(done);
+}).catch(e => { console.error(e); process.exit(1); });

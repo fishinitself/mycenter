@@ -2487,6 +2487,15 @@ ASG-20. **A send to another agent goes through an outbox** (#720, epic #722). Be
         card as failed). While a send is on the outbox, its moved task is neither recovered nor given back, and a
         holder that comes back after it was settled writes nothing. (ASG-12's limit is gone.) A text the page copies
         goes through no outbox: nothing is sent.
+ASG-21. **The page's assignments are an ES module** (#721, epic #722). What the page knows of assignments (the server's
+        list, the row each belongs to, the hand-overs this tab made and still tells about) lives in one ES module,
+        `static/js/state/assignments.js`, with no build step: it has no DOM and no words, it says which message to tell
+        and the views say it and draw. The classic scripts reach it only through its API (`globalThis.Assignments`:
+        `mine`, `fromState`, `rowHanded`, `forSession`, `needing`, `watching`), and the page's first loads wait for it
+        (`mcModule`). A check forbids the classic scripts its maps and the server's list (board.js only hands each
+        state's to it); check_page parses each module as one and runs this module's model. The pattern for the next
+        modules (notifications, the Radar's state): one file under `static/js/state/`, loaded as a module, state private,
+        API frozen on `globalThis`, an "mc:<Name>" event once it runs, pure (no DOM, no words), tested in check_page.
 
 ## Notifications
 

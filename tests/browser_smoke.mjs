@@ -447,7 +447,7 @@ try {
     const calls = [], os = openSession, wo = window.open;
     openSession = s => { calls.push("go " + s.sid); return Promise.resolve(true); };
     window.open = u => calls.push("join " + u);
-    const m = ses => ({open: "rsOpenPr", sessions: ses, ask: (sid, c) => (calls.push("ask " + sid + " " + !!(c && c.again)), assignMine({assignment: {id: String(Math.random()), sid, rows: [c && c.row], state: "queued", at: 1}}, sid), true), fresh: c => calls.push("new " + !!(c && c.again))});
+    const m = ses => ({open: "rsOpenPr", sessions: ses, ask: (sid, c) => (calls.push("ask " + sid + " " + !!(c && c.again)), Assignments.mine({assignment: {id: String(Math.random()), sid, rows: [c && c.row], state: "queued", at: 1}}, sid), true), fresh: c => calls.push("new " + !!(c && c.again))});
     const row = o => { const r = rsRow({kind: "review", action: "review", key: "r#1", title: "T", url: "u", at: 5, rk: "k" + Math.random(), ...o}); document.body.append(r); return r; };
     const click = (r, metaKey) => r.querySelector(".rs-title").dispatchEvent(new MouseEvent("click", {bubbles: true, metaKey}));
     const live = row({again: true, rk: "kk", m: m([{sid: "a", live: true}, {sid: "b", live: false}])});
@@ -463,7 +463,7 @@ try {
     const menuKey = (() => { const r = row({m: m([{sid: "f", live: true, name: "F"}])}); rsMenu({kind: "review", action: "review", key: "r#1", title: "T", url: "u", at: 5, rk: "mk", m: m([{sid: "f", live: true, name: "F"}])}, r);
       const k = [...document.querySelectorAll(".cm-menu .cm-ses")].filter(b => b.querySelector(".cm-key")).map(b => b.querySelector(".cm-item").textContent + "=" + b.querySelector(".cm-key").textContent.trim()); closeChipMenu(); return k.join(); })();
     document.querySelectorAll(".rs-row").forEach(r => r.isConnected && r.parentNode === document.body && r.remove());
-    return new Promise(res => setTimeout(() => { openSession = os; window.open = wo; ASSIGNED.delete("kk:5"); res(calls.join(", ") + " | " + menu + " | " + menuKey); }, 50)); })()`, "radar clicks");
+    return new Promise(res => setTimeout(() => { openSession = os; window.open = wo; Assignments.forget("kk:5"); res(calls.join(", ") + " | " + menu + " | " + menuKey); }, 50)); })()`, "radar clicks");
   const wantClicks = "go a, hand, ask a true, go a, handed, go a, go e, go c, ask c false | true | " + await ev(`"→ F=" + t("cmdClick", CMD)`, "menu key");
   if (rsClicks !== wantClicks) errors.push("radar clicks (RAD-11g): " + rsClicks + ", expected " + wantClicks);
   // #189: where no session is sure, "New session" stands where "Hand over" would, and an ⌥-click does it; a plain click
@@ -554,14 +554,14 @@ try {
   // #88: the keyboard: a row takes the focus and shows where it goes; Enter goes, ⌘+Enter hands over, Shift+F10 its menu
   const keys = await ev(`(async () => {
     const calls = [], os = openSession; openSession = s => { calls.push("go " + s.sid); return Promise.resolve(true); };
-    const o = {kind: "review", action: "review", again: true, key: "k#1", title: "T", url: "u", at: 9, rk: "kb", m: {open: "rsOpenPr", sessions: [{sid: "a", live: true, name: "A"}], ask: (sid, c) => (calls.push("ask " + sid), assignMine({assignment: {id: String(Math.random()), sid, rows: [c && c.row], state: "queued", at: 1}}, sid), true)}};
+    const o = {kind: "review", action: "review", again: true, key: "k#1", title: "T", url: "u", at: 9, rk: "kb", m: {open: "rsOpenPr", sessions: [{sid: "a", live: true, name: "A"}], ask: (sid, c) => (calls.push("ask " + sid), Assignments.mine({assignment: {id: String(Math.random()), sid, rows: [c && c.row], state: "queued", at: 1}}, sid), true)}};
     const r = rsRow(o); $("lNeeds").prepend(r); r.focus();
     // the focus shows what the pointer would (a script's focus is not :focus-visible: the rule itself is looked for)
     const rule = [...document.styleSheets].flatMap(s => { try { return [...s.cssRules]; } catch (_) { return []; } }).some(x => (x.selectorText || "").includes(".rs-row:focus-visible .rs-hover"));
     const shows = (rule ? "flex" : "no rule") + "/" + !r.querySelector(".rs-again");
     const k = (key, x = {}) => r.dispatchEvent(new KeyboardEvent("keydown", {key, bubbles: true, ...x}));
     k("Enter"); k("Enter", {metaKey: true}); await new Promise(res => setTimeout(res, 30)); k("F10", {shiftKey: true});
-    const menu = !!document.querySelector(".rs-menu"); closeChipMenu(); r.remove(); ASSIGNED.delete("kb:9"); openSession = os;
+    const menu = !!document.querySelector(".rs-menu"); closeChipMenu(); r.remove(); Assignments.forget("kb:9"); openSession = os;
     return [document.activeElement === document.body || !r.isConnected, shows, calls.join(","), menu].join("|"); })()`, "keyboard");
   const wantKeys = await ev(`"true|flex/true|go a,ask a,go a|true"`, "k");
   if (keys !== wantKeys) errors.push("keyboard (#88, RAD-11g): " + keys + ", expected " + wantKeys);
@@ -688,13 +688,13 @@ try {
   // ranks first; with that one gone, the best one is handed the task
   const rsTo = await ev(`(async () => {
     const calls = [], os = openSession; openSession = s => { calls.push("go " + s.sid); return Promise.resolve(true); };
-    const ask = (sid, c) => (calls.push("ask " + sid), assignMine({assignment: {id: String(Math.random()), sid, rows: [c && c.row], state: "queued", at: 1}}, sid), true), o = ses => ({kind: "review", action: "review", key: "q#1", title: "T", url: "u", at: 7, rk: "to-test",
+    const ask = (sid, c) => (calls.push("ask " + sid), Assignments.mine({assignment: {id: String(Math.random()), sid, rows: [c && c.row], state: "queued", at: 1}}, sid), true), o = ses => ({kind: "review", action: "review", key: "q#1", title: "T", url: "u", at: 7, rk: "to-test",
       m: {open: "rsOpenPr", sessions: ses, ask}});
     const tick = () => new Promise(r => setTimeout(r, 20));
     await rsGo(o([{sid: "a", live: true, rank: 2}]), null, true); await tick();
     await rsGo(o([{sid: "z", live: true, rank: 3}, {sid: "a", live: true, rank: 2}]), null, true); await tick();
     await rsGo(o([{sid: "z", live: true, rank: 3}]), null, true); await tick();
-    openSession = os; ASSIGNED.delete("to-test:7"); return calls.join(", "); })()`, "radar recipient");
+    openSession = os; Assignments.forget("to-test:7"); return calls.join(", "); })()`, "radar recipient");
   if (rsTo !== "ask a, go a, go a, ask z, go z") errors.push("radar recipient (RAD-11g): " + rsTo);
   await ev(`setView("board")`, "view board"); await sleep(150);
   // CARD-22, CARD-26, CARD-27: the map in the page, changed in place: a session's new state moves no node, the zoom
@@ -1689,11 +1689,15 @@ try {
   // ASG-6 (#693), S-10a, S-10b: a row's hand-over is the server's assignment, its state on the row; this tab tells what
   // becomes of the assignments it made, never of another tab's or of one made before it loaded; cancelled or not
   // delivered, the row offers Hand over again
+  // ASG-21 (#721): the page runs its assignments module, the classic scripts reach it only through its API
+  const mod = await ev(`[Object.isFrozen(Assignments), typeof Assignments.fromState, typeof ASSIGNED, typeof ASSIGN_MINE,
+    !!document.querySelector('script[type=module][src="/js/state/assignments.js"]')].join()`, "assignments module");
+  if (mod !== "true,function,undefined,undefined,true") errors.push("the assignments module (ASG-21): " + mod);
   const asked = await ev(`(() => {
-    const said = [], t0 = toast; toast = m => said.push(m); ASSIGNED = new Map(); ASSIGN_MINE.clear(); ASSIGN_FRESH.clear();
+    const said = [], t0 = toast; toast = m => said.push(m); Assignments.reset();
     const A = (id, sid, rows, state, at = 1) => ({id, sid, rows, state, at});
-    assignMine({assignment: A("m1", "s1", ["row:a"], "queued")}, "One");
-    assignMine({assignment: A("m2", "s2", ["row:b"], "queued")}, "Two");
+    Assignments.mine({assignment: A("m1", "s1", ["row:a"], "queued")}, "One");
+    Assignments.mine({assignment: A("m2", "s2", ["row:b"], "queued")}, "Two");
     const word = (rowHanded("row:a") || {}).state + "/" + handedMark(rowHanded("row:a"), "One").textContent;
     // the server: m1 typed in, m2 cleared, o3 (another tab's) not delivered, s4 sent with no word back
     const changed = assignmentsFrom([A("m1", "s1", ["row:a"], "delivered"), A("m2", "s2", ["row:b"], "cancelled"),
@@ -1701,39 +1705,40 @@ try {
     const told = said.join("|") === [t("askTyped", "One"), t("askCleared", "Two")].join("|");
     const rows = ["row:a", "row:b", "row:c", "row:d"].map(k => rowHanded(k) ? rowHanded(k).state : "-").join();
     // a state asked for before this tab's hand-over came back: its own fresh one stays; an old one of its own does not
-    assignMine({assignment: A("m3", "s3", ["row:e"], "queued")}, "Three"); assignmentsFrom([]);
+    Assignments.mine({assignment: A("m3", "s3", ["row:e"], "queued")}, "Three"); assignmentsFrom([]);
     const kept = (rowHanded("row:e") || {}).sid === "s3";
-    ASSIGN_FRESH.get("m3").t -= 120000; assignmentsFrom([]);
-    const old = !rowHanded("row:e"); ASSIGN_MINE.delete("m3");
+    assignmentsFrom([], Date.now() + 120000);
+    const old = !rowHanded("row:e");
     said.length = 0; assignmentsFrom([A("m1", "s1", ["row:a"], "delivered")]);
     const once = said.length === 0 && !assignmentsFrom([A("m1", "s1", ["row:a"], "delivered")]);
     // #703: typed in and working between two polls: still told, once; a watch ends once nothing more can be told
-    said.length = 0; assignMine({assignment: A("m4", "s4", ["row:f"], "queued")}, "Four"); assignMine({assignment: A("m5", "s5", ["row:g"], "sent")}, "Five");
+    said.length = 0; Assignments.mine({assignment: A("m4", "s4", ["row:f"], "queued")}, "Four"); Assignments.mine({assignment: A("m5", "s5", ["row:g"], "sent")}, "Five");
     const H = (id, sid, row, hist) => ({...A(id, sid, [row], hist[hist.length - 1]), history: hist.map(h => [h, 1])});
     assignmentsFrom([H("m4", "s4", "row:f", ["queued", "delivered", "working"]), H("m5", "s5", "row:g", ["sent"])]);
     assignmentsFrom([H("m4", "s4", "row:f", ["queued", "delivered", "working", "done"])]);
-    const skipped = said.join("|") === t("askTyped", "Four") && !ASSIGN_MINE.has("m4") && !ASSIGN_MINE.has("m5");
+    const skipped = said.join("|") === t("askTyped", "Four") && !Assignments.watching("m4") && !Assignments.watching("m5");
     // ASG-12: one queued for two days is still watched, its outcome still told; its freshness is not its watch
-    said.length = 0; assignMine({assignment: A("m6", "s6", ["row:h"], "queued")}, "Six"); ASSIGN_MINE.get("m6").t -= 2 * 86400e3; ASSIGN_FRESH.delete("m6");
-    assignmentsFrom([A("m6", "s6", ["row:h"], "queued")]); assignmentsFrom([]);
-    assignmentsFrom([H("m6", "s6", "row:h", ["queued", "delivered"])]);
+    said.length = 0; Assignments.mine({assignment: A("m6", "s6", ["row:h"], "queued")}, "Six");
+    const later = Date.now() + 2 * 86400e3;
+    assignmentsFrom([A("m6", "s6", ["row:h"], "queued")], later); assignmentsFrom([], later);
+    assignmentsFrom([H("m6", "s6", "row:h", ["queued", "delivered"])], later);
     const late = said.join("|") === t("askTyped", "Six");
     // ASG-12: a row moved onto a queue that held the same task already is that one's (it was handed to it last)
-    ASSIGNED = new Map();
+    Assignments.reset();
     assignmentsFrom([{...A("q0", "s7", ["row:i"], "queued"), at: 100, handed: 300}, {...A("q1", "s8", ["row:i"], "cancelled"), at: 200}]);
     const joined = (rowHanded("row:i") || {}).id === "q0";
     // ASG-14: each row by its own hand-over: row:k joining q2 does not take row:j back from q3, where it went since
-    ASSIGNED = new Map();
+    Assignments.reset();
     assignmentsFrom([{...A("q2", "s9", ["row:j", "row:k"], "queued"), at: 100, handed: {"row:j": 100, "row:k": 300}}, {...A("q3", "s10", ["row:j"], "queued"), at: 200}]);
     const perRow = rowHanded("row:j").id === "q3" && rowHanded("row:k").id === "q2";
-    toast = t0; ASSIGNED = new Map(); ASSIGN_MINE.clear(); ASSIGN_FRESH.clear();
+    toast = t0; Assignments.reset();
     return [word, changed, told, rows, once, kept, old, skipped, late, joined, perRow].join(); })()`, "assignments");
   const wantAsked = await ev(`["queued/" + t("asgQueued"), true, true, "delivered,-,-,sent", true, true, true, true, true, true, true].join()`, "assignments want");
   if (asked !== wantAsked) errors.push("a row's hand-over is the server's assignment (ASG-6, S-10a, S-10b): " + asked + ", expected " + wantAsked);
   // ASG-1, ASG-6 end to end on the page: the real mailAsk sends the row's key, the server's answer marks the row, the
   // next state with it cancelled gives Hand over back; Your turn's row the same way
   const asgE2E = await ev(`(async () => {
-    const a0 = api, t0 = toast, os = openSession, bodies = []; toast = () => {}; openSession = () => Promise.resolve(true); ASSIGNED = new Map(); ASSIGN_MINE.clear();
+    const a0 = api, t0 = toast, os = openSession, bodies = []; toast = () => {}; openSession = () => Promise.resolve(true); Assignments.reset();
     api = (url, body) => { bodies.push(url + " " + body.row); return Promise.resolve({result: "queued", sid: "a", assignment: {id: "e1", sid: "a", rows: [body.row], state: "queued", at: 1}}); };
     const mail = {id: "m9", subject: "S", sessions: [{sid: "a", live: true, name: "A"}]};
     const o = {kind: "mail", action: "reply", key: null, title: "S", url: null, at: 42, rk: "mail:m9", m: {open: "rsOpenMail", sessions: mail.sessions, ask: (sid, c) => mailAsk(mail, sid, c && c.row)}};
@@ -1748,7 +1753,7 @@ try {
     const g0 = goTo; goTo = () => Promise.resolve(); bodies.length = 0;
     renderTurn([mk]); $("lTurn").querySelector(".rs-hand").click(); await new Promise(r => setTimeout(r, 30));
     const turn = bodies.join() + "|" + !!$("lTurn").querySelector(".rs-handed");
-    api = a0; toast = t0; openSession = os; goTo = g0; ASSIGNED = new Map(); ASSIGN_MINE.clear(); renderTurn([]);
+    api = a0; toast = t0; openSession = os; goTo = g0; Assignments.reset(); renderTurn([]);
     return [before, sent, handed, back, turn].join(); })()`, "assignments end to end");
   if (asgE2E !== "rs-hand,true,rs-handed,rs-hand,/api/mail/ask t:m:m9|true") errors.push("assignments end to end (ASG-1, ASG-6): " + asgE2E);
   // ASG-7 (#695): an assignment the server says needs the user is a row of Your turn with its buttons; one that needs
@@ -1758,7 +1763,7 @@ try {
     api = (url, body) => { calls.push(url + " " + body.id + " " + body.act); return Promise.resolve({result: body.act === "send" ? "resumed" : "dropped"}); };
     const now = Date.now() / 1000, A = (id, sid, needs) => ({id, sid, rows: [], state: needs === "stuck" ? "queued" : "failed", at: now - 7200, history: [], needs, needs_at: needs ? now - 60 : undefined});
     const d = {assignments: [A("f1", "s1", "failed"), A("q1", "s2", "stuck"), A("n1", "s3", undefined)], live: [{entry: {id: "s2"}, name: "Two", tty: "/dev/ttys5"}]};
-    const rows = assignTurn(d);
+    Assignments.fromState(d.assignments); const rows = assignTurn(d);
     renderTurn(rows);
     const shown = [...document.querySelectorAll("#lTurn .tr-row")].map(r => r.querySelector(".tr-q").textContent + "=" + [...r.querySelectorAll(".rs-hand")].map(b => b.textContent).join("+"));
     const want = [t("asgNeed_failed") + "=" + t("asgAgain") + "+" + t("asgElse") + "+" + t("asgDrop"), t("asgNeed_stuck") + "=" + t("asgElse") + "+" + t("asgUnqueue")].join("|");
@@ -1775,8 +1780,8 @@ try {
     const want = [t("asgWorking"), "✅ " + t("asgDone"), "👉 " + t("asgDoneMe"), "⏳ " + t("asgDoneProc"), "👥 " + t("asgDoneOthers"), t("asgDone")].join("|");
     const L0 = LAST, a0 = api, t0 = toast, r0 = refresh, calls = []; toast = () => {}; refresh = () => Promise.resolve();
     api = (url, body) => { calls.push(url + " " + body.id + " " + body.act + " " + body.to); return Promise.resolve({result: "queued", sid: body.to}); };
-    LAST = {...L0, assignments: [{...A("done", "👉"), at: 100}, {...A("working"), at: 200, title: ""}, {...A("queued"), sid: "s9"}],
-      live: [{entry: {id: "s1"}, name: "One"}, {entry: {id: "s2"}, name: "Two"}, {entry: {id: "s3"}, name: "Three"}]};
+    LAST = {...L0, live: [{entry: {id: "s1"}, name: "One"}, {entry: {id: "s2"}, name: "Two"}, {entry: {id: "s3"}, name: "Three"}]};
+    Assignments.fromState([{...A("done", "👉"), at: 100}, {...A("working"), at: 200, title: ""}, {...A("queued"), sid: "s9"}]);  // ASG-21
     const none = asgMark("s0") === null, m = asgMark("s1"), n = m.textContent;
     document.body.append(m); m.click();
     const items = [...document.querySelectorAll(".cm-menu .wm-q")].map(x => x.textContent).join("|"), first = (document.querySelector(".cm-menu .wm-n") || {}).textContent || "";
@@ -1786,7 +1791,7 @@ try {
     const offered = [...document.querySelectorAll(".cm-menu .cm-item")].map(x => x.textContent).join(",");
     const pick = [...document.querySelectorAll(".cm-menu .cm-item")].find(x => x.textContent === "Three"); if (pick) pick.click();
     await new Promise(r => setTimeout(r, 30)); closeChipMenu(); anchor.remove();
-    LAST = L0; api = a0; toast = t0; refresh = r0;
+    LAST = L0; api = a0; toast = t0; refresh = r0; Assignments.reset();
     return [words === want, none, n, items === t("asgWorking") + "|👉 " + t("asgDoneMe"), first.endsWith(" · " + t("task")), offered, calls.join()].join(); })()`, "assignments' life");
   if (asgLife !== "true,true,2,true,true,Two,Three,/api/assignments/act f1 move s3")
     errors.push("assignments: working, done, the card's list, another session (ASG-8, ASG-9): " + asgLife);
@@ -2091,11 +2096,11 @@ try {
     const n = $("nTurn").textContent;
     // a session that waits for an object's news: "Hand over" gives it, once a state; a plain click only goes
     const sent = [], g0 = goTo; goTo = s => { sent.push("go " + s.entry.id); return Promise.resolve(); };
-    const obj = {...mk("obj", pr, 30, ""), via: {sig: "pr:x:1", ask: (sid, row) => (sent.push("ask " + sid), assignMine({assignment: {id: String(Math.random()), sid, rows: [row], state: "queued", at: 1}}, sid), true)}};
+    const obj = {...mk("obj", pr, 30, ""), via: {sig: "pr:x:1", ask: (sid, row) => (sent.push("ask " + sid), Assignments.mine({assignment: {id: String(Math.random()), sid, rows: [row], state: "queued", at: 1}}, sid), true)}};
     renderTurn([obj]); const r0 = () => $("lTurn").querySelector(".tr-row");
     r0().click(); r0().querySelector(".rs-hand").click();
     await new Promise(r => setTimeout(r, 30)); sent.push(r0().querySelector(".rs-handed") ? "handed" : "not");
-    r0().dispatchEvent(new MouseEvent("click", {bubbles: true, metaKey: true})); goTo = g0; ASSIGNED.delete("t:pr:x:1");
+    r0().dispatchEvent(new MouseEvent("click", {bubbles: true, metaKey: true})); goTo = g0; Assignments.forget("t:pr:x:1");
     renderTurn([mk("own", {code: "question"}, 30, "Which?")]); sent.push($("lTurn").querySelector(".rs-hand") ? "button on a question" : "no button");
     renderTurn([]); const empty = $("lTurn").textContent === t("turnEmpty");
     renderTurn(WAITING);
