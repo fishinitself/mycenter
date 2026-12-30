@@ -1050,18 +1050,7 @@ for (const lang of langs) {
     const off = stripSpan(now, ["09:00", "18:00"], [ev(at(28, 22), at(30, 22))]);
     if (off.today.length !== 1 || off.to.getHours() !== 18) fail("#663: an absence over the day is drawn where it overlaps, stretching nothing");
   }
-  {  // NOTE-1 (#672): a row new to Your turn is news; what waited at the first look, one I see, a wait not new, is not
-    const sinceOf = s => s.status_since || 0;
-    const turnNews = new Function("sinceOf", fnSrc("board.js", "turnNews") + "; return turnNews;")(sinceOf);
-    const S = (id, since, tty) => ({entry: {id}, status_since: since, tty});
-    const off = {visible: false, front: {}};
-    let r = turnNews([S("a", 10)], null, off);
-    if (r.news.length) fail("NOTE-1: what waits when the page opens is news");
-    r = turnNews([S("a", 10), S("b", 20, "t2"), S("c", 30, "t3")], r.seen, {visible: false, front: {tty: "t3", front: true}});
-    if (r.news.map(s => s.entry.id).join() !== "b") fail("NOTE-1: news should be b alone (a waited before, c's tab is in front): " + r.news.map(s => s.entry.id));
-    if (turnNews([S("a", 10), S("b", 20)], r.seen, off).news.length) fail("NOTE-1: the same wait is news again");
-    if (turnNews([S("a", 40)], r.seen, off).news.length !== 1) fail("NOTE-1: a new wait of the same session is not news");
-    if (turnNews([S("d", 50)], r.seen, {visible: true, front: {}}).news.length) fail("NOTE-1: news while the board is in front");
+  {  // NOTE-2 (#672): only board.js shows a notification (notifyShow), on the Notifications module's plan
     for (const f of ["sessions.js", "map.js", "inbox.js", "summary.js", "dialogs.js"])
       if (/new Notification\(/.test(fs.readFileSync(path.join(STATIC, "js", f), "utf8"))) fail("NOTE-2: " + f + " notifies by itself; notifyTurn decides");
   }
@@ -1093,12 +1082,14 @@ for (const f of modules) {
 // and the names it once had in the classic scripts, which none of them may hold again. A new module gets a row here.
 const MODULE = {
   "assignments.js": {name: "Assignments", snapshot: "assignments", ingest: "board.js", gone: ["ASSIGNED", "ASSIGN_MINE", "ASSIGN_FRESH", "assignPut"]},
+  "notifications.js": {name: "Notifications", snapshot: null, ingest: null, gone: ["TURN_SEEN", "TURN_NOTES", "turnNews", "NOTE_FRESH"]},  // G56
 };
 for (const f of modules) if (!MODULE[f]) fail(`ARCH-12: static/js/state/${f} has no row in check_page's MODULE (its name, field, who hands it, old names)`);
 const classic = Object.fromEntries(files.map(f => [f, fs.readFileSync(path.join(STATIC, "js", f), "utf8")]));
 for (const [m, own] of Object.entries(MODULE)) {
   for (const [f, src] of Object.entries(classic)) {
     for (const g of own.gone) if (new RegExp("\\b" + g + "\\b").test(src)) fail(`ASG-21, ARCH-12: ${f} holds ${g}; the module ${m} does`);
+    if (!own.snapshot) continue;  // a subject of the page's own, no field of the server
     const reads = (src.match(new RegExp("\\." + own.snapshot + "\\b", "g")) || []).length, allowed = f === own.ingest ? 1 : 0;
     if (reads !== allowed) fail(`ASG-21, ARCH-12: ${f} reads the server's ${own.snapshot} ${reads} time(s); only ${m} does (${own.ingest} hands it over once)`);
   }
@@ -1126,7 +1117,7 @@ for (const m of html.matchAll(/<script\b([^>]*)>/g)) {
   if (/type="module"/.test(m[1]) && !/src="\/js\/state\/[\w.-]+"/.test(m[1])) fail("ARCH-14: a module outside static/js/state: " + m[0]);
 }
 {
-  const start = classic["dialogs.js"].split("\n").find(l => /^mcModule\(/.test(l)) || "";
+  const start = classic["dialogs.js"].split("\n").find(l => /^(Promise\.all\(\[)?mcModule\(/.test(l)) || "";
   for (const f of modules) if (!start.includes(`mcModule("${MODULE[f] && MODULE[f].name}")`)) fail(`ARCH-14: the page's first loads do not wait for ${f}`);
 }
 // ARCH-15: the page's transport and texts have one owner each: util.js calls fetch (api(), boardVersion()); api,
@@ -1138,7 +1129,7 @@ for (const [name, re] of [["api", /^async function api\(/m], ["I18N", /^const I1
 }
 {  // ARCH-14, ASG-22: the page's first state load and its polling start once its modules have run, never before
   const calls = files.flatMap(f => fs.readFileSync(path.join(STATIC, "js", f), "utf8").split("\n").filter(l => /(^|[^\w.])paceLoop\(\)/.test(l) && !/function paceLoop/.test(l)));
-  if (calls.length !== 1 || !/mcModule\("Assignments"\)\.then\(/.test(calls[0])) fail("ASG-22: paceLoop() starts outside the modules' wait: " + JSON.stringify(calls));
+  if (calls.length !== 1 || !/^(Promise\.all\(\[)?mcModule\(/.test(calls[0])) fail("ASG-22: paceLoop() starts outside the modules' wait: " + JSON.stringify(calls));
 }
 const done = `ok: ${files.length} scripts, ${modules.length} module(s); ${langs.join(", ")}, ${all.size} keys each; ${new Set(fields).size} Settings fields in the reference`;
 // ARCH-9, ARCH-13: each module, imported as the page imports it, adds exactly its own name to globalThis: its default
@@ -1185,5 +1176,27 @@ bridged.then(() => import(require("url").pathToFileURL(path.join(MODS, "assignme
   A.fromState([a("q2", "s9", ["row:j", "row:k"], "queued", 100, {handed: {"row:j": 100, "row:k": 300}}), a("q3", "s10", ["row:j"], "queued", 200)]);
   ok(A.rowHanded("row:j").id === "q3" && A.rowHanded("row:k").id === "q2", "each row by its own last hand-over (ASG-14)");
   A.reset();
+  return import(require("url").pathToFileURL(path.join(MODS, "notifications.js")).href);
+}).then(({default: N}) => {  // G56: the notifications' model (NOTE-1, NOTE-2, NOTE-4), run as the page runs it
+  const ok = (c, m) => { if (!c) fail("notifications module: " + m); };
+  const R = (id, since, tty) => ({id, since, tty}), off = {visible: false, front: {}};
+  N.reset();
+  ok(!N.look([R("a", 10)], off).news.length, "NOTE-1: what waits when the page opens is not news");
+  let r = N.look([R("a", 10), R("b", 20, "t2"), R("c", 30, "t3")], {visible: false, front: {tty: "t3", front: true}});
+  ok(r.news.join() === "b" && r.waits.b === "b@20", "NOTE-1: b alone is news (a waited before, c's tab is in front): " + JSON.stringify(r));
+  ok(!N.look([R("a", 10), R("b", 20)], off).news.length, "NOTE-1: the same wait is not news again");
+  ok(N.look([R("a", 40)], off).news.join() === "a", "NOTE-1: a new wait of the same session is news");
+  ok(!N.look([R("d", 50)], {visible: true, front: {}}).news.length, "NOTE-1: nothing is news while the board is in front");
+  ok(N.inFront(1000, 1000 + 19999) && !N.inFront(1000, 1000 + 20000) && !N.inFront(null, 1.7e12), "NOTE-4: another tab is in front for 20 s after it said so");
+  const c = N.claim(["x@1", "y@2"], {"y@2": 100, "old": 0}, 3600e3 + 50);
+  ok(c.mine.join() === "x@1" && c.tags["x@1"] === 3600e3 + 50 && c.tags["y@2"] === 100 && !("old" in c.tags), "NOTE-4: a wait claimed by a tab is not told again; old claims go: " + JSON.stringify(c));
+  ok(N.plan([], {}) === null, "NOTE-2: nothing to tell");
+  const one = N.plan(["b"], {b: "b@20"}), many = N.plan(["d", "c"], {c: "c@3", d: "d@4"});
+  ok(one.key === "b" && one.one === "b" && one.tag === "turn:b:b@20", "NOTE-2: one session's notification: " + JSON.stringify(one));
+  ok(many.key === "*" && many.one === null && many.tag === "turn:*:c@3,d@4", "NOTE-2: one for several, its tag by its waits: " + JSON.stringify(many));
+  ok(N.plan(["b"], {b: "b@50"}).tag !== one.tag, "#680: a new wait of the same session has a tag of its own");
+  N.reset(true);
+  ok(N.look([R("z", 1)], off).news.join() === "z", "a tab that has looked once tells a new wait");
+  N.reset();
   console.log(done);
 }).catch(e => { console.error(e); process.exit(1); });
