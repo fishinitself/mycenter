@@ -358,6 +358,8 @@ def held(st, kind, key):
     if kind == "claim":
         a = next((a for a in st.get("assignments", []) if a["id"] == key[0]), None)
         return a["claim"] if _mine(a, key[1]) else None
+    if kind == "transfer":  # ASG-20: a send to another agent under way
+        return (st.get("outbox") or {}).get(key)
     t = (st.get("typing") or {}).get(key[0])
     return t if t and t["entry"]["id"] == key[1] else None
 
@@ -425,9 +427,11 @@ def recover(st, now=None):
     """ASG-13: claims and typings the board was stopped in the middle of: a claim goes back where it was; a text taken
     to be typed is taken as typed (typing is a moment: it most likely went in). Returns whether anything changed."""
     now, moved = now or time.time(), False
+    sending = {(t.get("claim") or {}).get("aid") for t in (st.get("outbox") or {}).values()}
     for a in st.get("assignments", []):
         c = a.get("claim")
-        if c and expired(c.get("lease"), c["at"], now):  # ASG-17: its board gone, or its time up
+        if c and a["id"] not in sending and expired(c.get("lease"), c["at"], now):  # ASG-17: its board gone, or its time up
+            # (ASG-20: a claim whose task is being sent elsewhere is the outbox's to settle: reconcile)
             give_back(st, a["id"])
             moved = True
     for sid in list(st.get("typing") or {}):
@@ -438,6 +442,79 @@ def recover(st, now=None):
             moved = True
     if st.get("typing") == {}:
         st.pop("typing")
+    return moved
+
+
+def outbox(st, sid, text, path, agent, meta, claim=None, now=None):
+    """ASG-20 (#720, inside update_state): a send to another agent (Codex's queue, a session resumed with the text) is
+    written down before it goes: to whom, the text, what its assignment will be (meta: title, src, rows, row, prompt0),
+    and the claim of a moved task (aid, token, stuck). Held by a lease while it goes. Returns its id."""
+    now = now or time.time()
+    t = {"id": uuid.uuid4().hex[:12], "sid": sid, "text": text, "path": path, "agent": agent, "at": now, "lease": lease(now),
+         "meta": {k: meta.get(k) for k in ("title", "src", "rows", "row", "prompt0") if meta.get(k)},
+         **({"claim": claim} if claim else {})}
+    st.setdefault("outbox", {})[t["id"]] = t
+    return t["id"]
+
+
+def unsend(st, tid):
+    """ASG-20: a send that failed (nothing went): written off the outbox; a moved task's claim is its caller's to give
+    back."""
+    (st.get("outbox") or {}).pop(tid, None)
+    if st.get("outbox") == {}:
+        st.pop("outbox")
+
+
+def sent_out(st, tid):
+    """ASG-20 (inside the write that records its assignment): the send is done. False when the outbox no longer has it
+    (reconcile settled it meanwhile): then nothing more is written."""
+    if tid not in (st.get("outbox") or {}):
+        return False
+    unsend(st, tid)
+    return True
+
+
+def _let_go(st, c, now):
+    """ASG-20: a moved task that reached its new session: its claim released (a stuck one's assignment cleared), as the
+    move's own write does (asks._act's gone_on)."""
+    a = next((x for x in st.get("assignments", []) if x["id"] == c["aid"]), None)
+    if not _mine(a, c["token"]):
+        return
+    if c.get("stuck"):
+        settle(st, a["sid"], [{"asg": a["id"]}], "cleared", now)
+    release(st, a["id"], c["token"])
+
+
+def reconcile(st, entry_of, now=None):
+    """ASG-20 (#720): a send no one holds any more (the board stopped between the send and its record) is settled by
+    the target session's log (entry_of(sid): its entry): its text there as a prompt newer than the one before the send
+    means it went: its assignment is recorded (sent) and a moved task let go; none after HOLD means it did not: a moved
+    task goes back where it was, a new one waits on the session's card as failed (ASG-7: the user sends it again or
+    drops it). Returns whether anything changed."""
+    now, moved = now or time.time(), False
+    for tid, t in list((st.get("outbox") or {}).items()):
+        if not expired(t.get("lease"), t["at"], now):
+            continue
+        m, c = t["meta"], t.get("claim")
+        probe = {"pk": core.prompt_key(t["text"]), "prompt0": _ts(m["prompt0"]) if m.get("prompt0") else 0}
+        taken = {x.get("prompt_at") for x in st.get("assignments", []) if x["sid"] == t["sid"]}
+        went = prompt_of(probe, entry_of(t["sid"]) or {}, taken)
+        if not went and now - t["at"] < HOLD:
+            continue
+        a = make(st, t["sid"], t["agent"], t["path"], t["text"], m.get("row"), now, title=m.get("title"), src=m.get("src"),
+                 rows=m.get("rows") or (), prompt0=m.get("prompt0"))
+        if went:
+            if c:
+                _let_go(st, c, now)
+        elif c:
+            give_back(st, c["aid"], c["token"])
+            st["assignments"].remove(a)
+        else:
+            _to(a, FAILED, now)
+            st.setdefault("stranded", {}).setdefault(t["sid"], []).append(
+                {"id": uuid.uuid4().hex[:12], "text": t["text"], "at": now, "asg": a["id"]})
+        unsend(st, tid)
+        moved = True
     return moved
 
 

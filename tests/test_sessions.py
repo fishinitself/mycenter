@@ -1726,6 +1726,137 @@ class Assignments(unittest.TestCase):
         p.wait()
         self.assertEqual(actions.update_state(lambda st: st.pop("race")), 300)
 
+    def outbox_move(self, send, prompt=None):
+        """A stuck task moved to a live Codex session "o" whose send does `send`; the board is "stopped" by SystemExit.
+        Returns the target's live entry (its log)."""
+        from mycenter.board import asks
+        from mycenter.agents import textgate
+        _, q = self.failed_and_stuck()
+        cx = {"agent": "codex", "host": "term", "tty": "/dev/ttys5", "status": "idle", "bg": [],
+              "entry": {"id": "o", "cwd": TMP, "last_prompt_ts": "2026-12-29T10:00:00Z", "prompts": []}}
+        with mock.patch.object(asks.base, "find_live", side_effect=lambda sid: cx if sid == "o" else None), \
+                mock.patch.object(asks.agents.codex, "send", side_effect=lambda sid, texts: send(cx)), \
+                mock.patch.object(textgate, "why_not", return_value=None), mock.patch.object(textgate, "mark"), \
+                mock.patch.object(asks.agents.codex, "capabilities", return_value={"send"}):
+            try:
+                asks.assignment_act({"id": q, "act": "move", "to": "o"})
+            except SystemExit:
+                pass
+        return cx, q
+
+    @staticmethod
+    def logged(cx, text="Wait"):
+        cx["entry"]["prompts"] = [["2026-12-29T10:05:00Z", core.prompt_key(text)]] + cx["entry"]["prompts"]
+
+    def stopped(self):
+        """The board that held the outbox's sends was stopped: their leases are a dead process's."""
+        gone = self.dead_board()
+        actions.update_state(lambda st: [t["lease"].update(gone) for t in (st.get("outbox") or {}).values()])
+
+    def test_a_send_stopped_between_every_two_steps(self):
+        """ASG-20: a move to Codex stopped before the send, after the send before its record, or after the record: the
+        task ends in one place: recorded where it went (the source let go), or back at its source after HOLD."""
+        from mycenter.board import watch
+
+        def stop_before(cx):
+            raise SystemExit
+        cx, q = self.outbox_move(stop_before)
+        st = actions.load_state()
+        self.assertEqual((len(st["outbox"]), Q(st, "q"), "claim" in st["assignments"][1]), (1, None, True), "written down first")
+        self.stopped()
+        self.asg.recover(st, time.time())
+        watch.watch_assignments({"o": cx})
+        st = actions.load_state()
+        self.assertEqual((len(st["outbox"]), "claim" in st["assignments"][1]), (1, True), "not recovered: the outbox's, waiting")
+        with mock.patch.object(self.asg.time, "time", return_value=time.time() + self.asg.HOLD + 1):
+            watch.watch_assignments({"o": cx})
+        st = actions.load_state()
+        self.assertEqual(("outbox" in st, Q(st, "q"), [a["sid"] for a in st["assignments"]]), (False, ["Wait"], ["f", "q"]),
+                         "not in its log: back at its source")
+
+        def stop_after(cx):
+            self.logged(cx)
+            raise SystemExit  # sent, then the board stopped before writing it down
+        cx, q = self.outbox_move(stop_after)
+        self.stopped()
+        watch.watch_assignments({"o": cx})
+        st = actions.load_state()
+        self.assertEqual(("outbox" in st, Q(st, "q"), [(a["sid"], a["state"]) for a in st["assignments"]]),
+                         (False, None, [("f", "failed"), ("q", "cancelled"), ("o", "sent")]), "in its log: recorded where it went")
+        cx, q = self.outbox_move(lambda cx: self.logged(cx))
+        st = actions.load_state()
+        self.assertEqual(("outbox" in st, [a["sid"] for a in st["assignments"]]), (False, ["f", "q", "o"]), "recorded: off the outbox")
+
+    def test_a_send_that_fails_or_whose_record_fails(self):
+        """ASG-20: a send that raises took nothing: off the outbox, the task back. A send whose record's write fails is
+        not given back (it went): the outbox settles it by the log; a holder that comes back after that writes nothing."""
+        from mycenter.board import asks, watch
+
+        def broken(cx):
+            raise RuntimeError("daemon down")
+        with self.assertRaises(RuntimeError):
+            self.outbox_move(broken)
+        st = actions.load_state()
+        self.assertEqual(("outbox" in st, Q(st, "q")), (False, ["Wait"]))
+        real = actions.update_state
+
+        def no_record(fn):
+            if getattr(fn, "__qualname__", "").startswith("_assigned") and "outbox" in actions.load_state():
+                raise OSError("disk full")  # the record of the send
+            return real(fn)
+        with mock.patch.object(actions, "update_state", side_effect=no_record), self.assertRaises(OSError):
+            cx, q = self.outbox_move(lambda cx: self.logged(cx))
+        st = actions.load_state()
+        self.assertEqual((len(st["outbox"]), Q(st, "q")), (1, None), "not given back: it may have gone")
+        cx = {"entry": {"prompts": [["2026-12-29T10:05:00Z", core.prompt_key("Wait")]], "last_prompt_ts": "2026-12-29T10:05:00Z"}}
+        with mock.patch.object(self.asg.time, "monotonic", return_value=time.monotonic() + self.asg.TTL + 1):
+            watch.watch_assignments({"o": cx})
+        st = actions.load_state()
+        self.assertEqual(("outbox" in st, Q(st, "q"), [a["sid"] for a in st["assignments"]]), (False, None, ["f", "q", "o"]))
+        with self.assertRaises(asks.Lost):  # its holder, late: the record is written already
+            actions.update_state(lambda st: (_ for _ in ()).throw(asks.Lost()) if not self.asg.sent_out(st, "gone") else None)
+
+    def test_a_slow_send_is_not_settled_while_it_goes(self):
+        """ASG-20: a send slower than a lease's time, its holder alive: its lease is renewed, and nothing settles it
+        meanwhile, however long its prompt takes to show."""
+        seen = []
+
+        def slow(cx):
+            time.sleep(0.6)
+            st = actions.load_state()
+            seen.append(self.asg.reconcile(st, lambda sid: {}, time.time() + self.asg.HOLD + 1))
+            self.logged(cx)
+        with mock.patch.object(self.asg, "TTL", 0.3):
+            self.outbox_move(slow)
+        st = actions.load_state()
+        self.assertEqual((seen, "outbox" in st, [a["sid"] for a in st["assignments"]]), ([False], False, ["f", "q", "o"]))
+
+    def test_a_new_send_that_never_arrived_waits_on_the_card(self):
+        """ASG-20: a hand-over (no moved task) whose resume the board was stopped in, with no prompt in the session's log
+        after HOLD: its assignment is failed and its task waits on the session's card (the user sends it again or drops
+        it); one whose prompt is there is recorded, sent."""
+        from mycenter.board import asks, watch
+        for arrived in (False, True):
+            self.fresh()
+            e = core.Entry(id="z", cwd=TMP)
+            agent = mock.Mock(**{"in_app.return_value": False})
+            agent.name = "claude"
+            agent.launch.side_effect = SystemExit
+            with mock.patch.dict(asks.base.INDEX.entries, {"z": e}), mock.patch.object(asks.base, "agent_of", return_value=agent), \
+                    mock.patch.object(asks.base, "find_live", return_value=None), self.assertRaises(SystemExit):
+                asks.ask_route([{"sid": "z", "live": False}], "Go on", "z", row="row:z")
+            self.assertEqual(list(actions.load_state()["outbox"].values())[0]["path"], "resume")
+            self.stopped()
+            log = {"prompts": [["2999-01-01T00:00:00Z", core.prompt_key("Go on")]]} if arrived else {}
+            with mock.patch.object(self.asg.time, "time", return_value=time.time() + self.asg.HOLD + 1):
+                watch.watch_assignments({"z": {"status": "busy", "entry": log}})
+            st = actions.load_state()
+            a = st["assignments"][-1]
+            self.assertEqual((a["sid"], a["rows"], a["state"], "outbox" in st), ("z", ["row:z"], "sent" if arrived else "failed", False))
+            self.assertEqual([x["text"] for x in st.get("stranded", {}).get("z", [])], [] if arrived else ["Go on"])
+            if not arrived:
+                self.assertEqual(self.asg.needs(st, a), "failed")
+
     def test_two_board_processes(self):
         """ASG-17: a claim made by another board process is not taken from it while that process runs (and renews it);
         once that process is gone (the board restarted), it is given back at once."""

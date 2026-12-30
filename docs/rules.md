@@ -2407,8 +2407,7 @@ ASG-12. **Second review's corrections** (#705). An approval waited for is not qu
         task given back goes before the entry that came after it, else after the one before it, else to its place. A
         tab watches its own queued one until its outcome is told, however long; the minute a fresh one stands for the
         row is kept apart from that watch. A garbled answer from Codex's daemon to initialize is no answer (CX-2a).
-        Known limits, accepted: a failure to write state.json right after a task went to Codex may give it back to be
-        sent again; a browser without Web Locks claims notifications without a lock; a notification the browser
+        Known limits, accepted: a browser without Web Locks claims notifications without a lock; a notification the browser
         refuses to make is not tried again.
 ASG-13. **A task in flight is never in two places, nor in none** (#707). A queued task is taken off the queue before it
         is typed (back at its head if it could not be), so no move can take it while it is typed. A task claimed by a
@@ -2478,6 +2477,16 @@ ASG-19. **A task's prompt is known by its text** (#719, epic #722). A session's 
         assignments for each session just before closing it; it gives up waiting once the log has a newer prompt that
         is not the task's (the session went on) or after two minutes (the prompt will not show: a limit, not a guess).
         Only slash commands and the note to a resumed session are queued without an assignment.
+ASG-20. **A send to another agent goes through an outbox** (#720, epic #722). Before the board sends a task to Codex's
+        queue or resumes a closed session with it, it writes the send down in state.json (to whom, the text, what its
+        assignment will be, and a moved task's claim), held by a lease while it goes; the write that records the
+        assignment takes it off. A send that fails is written off and a moved task goes back. A send no one holds any
+        more (the board stopped, or the record's write failed) is settled by the target session's log: its text there
+        as a prompt newer than the one before the send means it went (its assignment is recorded, a moved task let go);
+        none after two minutes means it did not (a moved task goes back where it was, a new one waits on the session's
+        card as failed). While a send is on the outbox, its moved task is neither recovered nor given back, and a
+        holder that comes back after it was settled writes nothing. (ASG-12's limit is gone.) A text the page copies
+        goes through no outbox: nothing is sent.
 
 ## Notifications
 
