@@ -24,8 +24,10 @@ class ToolServer(unittest.TestCase):
         self.assertIn("tools", r["capabilities"])
         self.assertTrue(re.search(r"\bonce\b", r["instructions"]) and "before" in r["instructions"] and "not for every key" in r["instructions"])
         names = [x["name"] for x in client.handle({"jsonrpc": "2.0", "id": 2, "method": "tools/list"})["result"]["tools"]]
-        self.assertEqual(names[:7], ["who_works_on", "go_to_session", "what_waits_for_me", "take_key", "set_focus", "teams_reply", "teams_message"])
-        self.assertEqual(names[7:], [t["name"] for t in client.config_tools(lambda n, a: "")])  # MCP-8: the copy, the board away
+        self.assertEqual(names[:8], ["who_works_on", "go_to_session", "what_waits_for_me", "take_key", "set_focus", "tell_session",
+                                     "teams_reply", "teams_message"])
+        self.assertIn("tell_session; never type into its terminal", r["instructions"])  # MCP-10
+        self.assertEqual(names[8:], [t["name"] for t in client.config_tools(lambda n, a: "")])  # MCP-8: the copy, the board away
         self.assertIsNone(client.handle({"jsonrpc": "2.0", "method": "notifications/initialized"}))
         self.assertIn("error", client.handle({"jsonrpc": "2.0", "id": 3, "method": "nope"}))
 
@@ -598,6 +600,26 @@ class Answers(unittest.TestCase):
             self.call("go_to_session", {"session": "s4"})
         o.assert_called_once_with("claude://code/continue?session=app-4")
         self.assertIn("No live session", self.call("go_to_session", {"session": "zzz"}))
+
+    def test_tell_another_session(self):  # MCP-10: through the board's hand-over, saying whom it is from
+        from mycenter.board import asks
+        got = []
+        route = lambda items, text, sid, **kw: got.append((text, sid, kw)) or {"result": "queued", "sid": sid}
+        with mock.patch.object(asks, "ask_route", side_effect=route), mock.patch.object(asks, "_items", return_value=["item"]):
+            self.assertIn("submitted", self.call("tell_session", {"session": "s2", "text": "Review is done"}))
+            text, sid, kw = got[0]
+            self.assertEqual((sid, kw["paste"], kw["title"]), ("s2", False, "From Mine"))
+            self.assertTrue(text.startswith('[From the session "Mine" (Claude) through MY CENTER, not from the user] '), text)
+            self.assertTrue(text.endswith("Review is done"))
+            for args, pids, says in (({"session": "zzz", "text": "x"}, (999, 100), "No live session"),
+                                     ({"session": "s1", "text": "x"}, (999, 100), "this session"),
+                                     ({"session": "s2", "text": "  "}, (999, 100), "1 to 4000"),
+                                     ({"session": "s2", "text": "x" * 4001}, (999, 100), "1 to 4000"),
+                                     ({"session": "s2", "text": "x"}, (5, 6), "cannot tell which session")):
+                self.assertIn(says, self.call("tell_session", args, pids))
+            self.assertEqual(len(got), 1, "refused ones go nowhere")
+        with mock.patch.object(asks, "ask_route", side_effect=asks.i18n.UserError("asg_paste")), mock.patch.object(asks, "_items", return_value=[]):
+            self.assertIn("Not sent", self.call("tell_session", {"session": "s2", "text": "x"}))
 
     def test_focus_only_changes_the_caller(self):  # MCP-9
         from mycenter.sessions import focus
