@@ -147,7 +147,7 @@ def strand_gone(live, now=None):
                 lst = st.setdefault("stranded", {}).setdefault(sid, [])
                 for x in gone:  # ASG-10, ASG-16: the card's entry carries the assignment that failed, from its queue entry
                     if not any(y["text"] == x["text"] and y.get("asg") == x.get("asg") for y in lst):
-                        lst.append({"text": x["text"], "at": now, **({"asg": x["asg"]} if x.get("asg") else {})})
+                        lst.append({"id": x["id"], "text": x["text"], "at": now, **({"asg": x["asg"]} if x.get("asg") else {})})
                 assignments.settle(st, sid, gone, "stranded")  # ASG-4
                 out[sid] = [x["text"] for x in gone]
         update_state(f)
@@ -162,10 +162,11 @@ def stranded(sid=None):
     return s.get(sid, []) if sid else s
 
 
-def unstrand(sid, text):
-    """Take a stranded task off its session's list (sent now, or dropped)."""
+def unstrand(sid, iid):
+    """Take one stranded task off its session's list (sent now, or dropped): by its id (ASG-16), never every one of the
+    same text."""
     def f(st):
-        lst = [x for x in st.get("stranded", {}).get(sid, []) if x["text"] != text]
+        lst = [x for x in st.get("stranded", {}).get(sid, []) if x["id"] != iid]
         if lst:
             st["stranded"][sid] = lst
         else:

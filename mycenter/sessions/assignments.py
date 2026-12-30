@@ -53,11 +53,20 @@ def normalize(st):
     pend = st.get("pending") or {}
     if not any(isinstance(x, str) for q in pend.values() for x in q) and \
             all("entry" in t for t in (st.get("typing") or {}).values()) and \
-            not any(isinstance((a.get("claim") or {}).get("item"), str) for a in st.get("assignments", [])):
+            not any(isinstance((a.get("claim") or {}).get("item"), str) for a in st.get("assignments", [])) and \
+            all("id" in x for c in (st.get("stranded") or {}).values() for x in c):
         return st
     lst = st.get("assignments", [])
     bound = {x.get("asg") for q in pend.values() for x in q if isinstance(x, dict)} | \
-        {t.get("asg") for t in (st.get("typing") or {}).values()}
+        {t.get("asg") for t in (st.get("typing") or {}).values()} | {a["id"] for a in lst if a.get("claim")}
+    free = lambda sid, text: next((a for a in lst if a["sid"] == sid and a["state"] in OPEN and a["text"] == digest(text)
+                                   and a["id"] not in bound), None)
+    for sid, t in (st.get("typing") or {}).items():  # a typing from before ASG-15 names no assignment: its own is found
+        if "entry" not in t and not t.get("asg") and not is_cmd(t["text"]):
+            a = free(sid, t["text"])
+            if a:
+                t["asg"] = a["id"]
+                bound.add(a["id"])
     for sid, q in pend.items():
         seen = {}
         for i, x in enumerate(q):
@@ -65,16 +74,24 @@ def normalize(st):
                 continue
             seen[x] = seen.get(x, -1) + 1
             e = entry(x, eid=_old_id(sid, x, seen[x]))
-            if not is_cmd(x):
-                a = next((a for a in lst if a["sid"] == sid and a["state"] in OPEN and a["text"] == digest(x)
-                          and not a.get("claim") and a["id"] not in bound), None)
-                if a:
-                    e["asg"] = a["id"]
-                    bound.add(a["id"])
+            a = None if is_cmd(x) else free(sid, x)
+            if a:
+                e["asg"] = a["id"]
+                bound.add(a["id"])
             q[i] = e
+        for a in [a for a in lst if a["sid"] == sid and a["state"] in OPEN and a["id"] not in bound]:
+            # before ASG-16 one string could stand for two assignments (a hand-over while the first was typed, then a
+            # failed typing): each gets an entry of its own, its text taken from the string of the same hash
+            text = next((x["text"] for x in q if not is_cmd(x["text"]) and digest(x["text"]) == a["text"]), None)
+            if text is not None:
+                q.append(entry(text, a["id"], _old_id(sid, text, "asg:" + a["id"])))
+                bound.add(a["id"])
     for sid, t in (st.get("typing") or {}).items():
         if "entry" not in t:
             t["entry"] = entry(t["text"], t.get("asg"), _old_id(sid, t["text"], "typing"))
+    for sid, card in (st.get("stranded") or {}).items():  # ASG-16: each task on a card has its own id too
+        for n, x in enumerate(card):
+            x.setdefault("id", _old_id(sid, x["text"], f"card{n}"))
     for a in lst:
         c = a.get("claim")
         if c and c["where"] == "pending" and isinstance(c.get("item"), str):

@@ -27,7 +27,7 @@ function nameEl(x, tip = true) {
 // if it lives, else it is resumed with it), copy (to give it to another session) or drop
 function strandMark(sid, list) {
   const short = x => x.text.replace(/\s+/g, " ").slice(0, 60) + (x.text.length > 60 ? "…" : "");
-  const act = (x, a) => api("/api/stranded", {sid, text: x.text, act: a}).then(r => {
+  const act = (x, a) => api("/api/stranded", {sid, id: x.id, text: x.text, act: a}).then(r => {
     if (a === "send") askDone(r, [], sid); else toast(t("strandDropped"));
     refresh(); loadArchive();
   }).catch(e => toast(e.message));

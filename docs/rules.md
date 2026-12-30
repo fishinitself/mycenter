@@ -2444,6 +2444,10 @@ ASG-16. **A queue entry knows its task** (#716, #717, epic #722). A session's qu
         limit gone). A state from before (bare strings) is read as entries with the same ids at every load, each task
         bound once to its open assignment; a typing and a claim holding a bare string are read the same way. Only the
         model (`assignments.py`, `actions.py`) touches the queue; the rest asks it, and the page still gets texts.
+        Read from before, one string standing for two queued assignments (a failed typing beside a hand-over of the
+        same text) gives each its own entry, and a typing that names no assignment is bound to its own (#724). A task
+        on a card has an id too (its queue entry's): the card's send and drop act on the one picked, never on every
+        one of the same text.
         Invariant, checked after every write in the tests: a queued assignment's task is in exactly one place (a queue
         entry, a typing, a claim), an entry's assignment is a queued one of its session, a failed one is at most once
         on its card.
