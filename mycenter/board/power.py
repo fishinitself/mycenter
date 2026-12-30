@@ -62,7 +62,7 @@ def power_tick(live):
                 done.append(sid)
             elif s.get("status") == "shell" and wait_procs:
                 continue  # S-19a (#599): its background shells still run: it closes when they end
-            elif s.get("status") in ("idle", "shell") and not queued.get(sid) and sid not in typing:
+            elif s.get("status") in ("idle", "shell") and not queued.get(sid) and sid not in typing and not actions.just_typed(sid):
                 what = core.waits_on(s)  # a wake-up not come, or shells stopped on the user's word
                 if _close(s).startswith("ok"):
                     done.append(sid)

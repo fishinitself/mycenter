@@ -294,12 +294,12 @@ class AskRoute(unittest.TestCase):
     S = [{"sid": "a", "live": True, "tty": "/dev/ttys1"}, {"sid": "b", "live": True, "tty": "/dev/ttys2"}]
 
     def route(self, sid):
-        with mock.patch.object(asks.actions, "queue_commands") as q, mock.patch.object(asks.actions, "focus"):
+        with mock.patch.object(asks.actions, "enqueue") as q, mock.patch.object(asks.actions, "focus"):
             r = asks.ask_route(self.S, "text", sid, row="row:1")
         if r:  # ASG-1: the hand-over is an assignment of the row, queued until it is typed in
             a = r.pop("assignment")
             self.assertEqual((a["sid"], a["rows"], a["state"], a["path"]), (r["sid"], ["row:1"], "queued", "tab"))
-        return r, q.call_args[0][0] if q.called else None
+        return r, q.call_args[0][1] if q.called else None
 
     def test_best_without_a_pick(self):
         self.assertEqual(self.route(None), ({"result": "queued", "sid": "a"}, "a"))
