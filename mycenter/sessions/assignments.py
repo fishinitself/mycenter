@@ -22,8 +22,9 @@ WORKING, DONE = "working", "done"
 # ASG-22 (#732): unsure: sent, and the board cannot tell whether it arrived (no evidence either way): its task waits on
 # the session's card for the user (send again, another session, drop); its prompt showing up makes it working
 UNSURE = "unsure"
+COPYING = "copying"  # ASG-23 (#772): the page is putting its text on the clipboard; copied only once the page says so
 OPEN = (QUEUED,)
-WATCH = (DELIVERED, SENT, WORKING, UNSURE)  # ASG-8: moved on by the session's turns
+WATCH = (DELIVERED, SENT, WORKING, UNSURE, COPYING)  # ASG-8: moved on by the session's turns
 GRACE = 5      # ASG-8: for an assignment from before ASG-19 only: a prompt this much before the hand-over is its own
 HOLD = 120     # ASG-19: Close all gives up waiting for a task's prompt to show in its log after this (it never will)
 QUIET = 20     # ASG-8: a turn with no mark of its own ends once its session has been not busy this long
@@ -151,7 +152,7 @@ def make(st, sid, agent, path, text, row=None, now=None, title=None, src=None, r
     now = now or time.time()
     st.pop("outcomes", None)  # #693: what the queue's outcomes were before assignments
     lst = st.setdefault("assignments", [])
-    h, state = digest(text), (QUEUED if path in ("tab", "app") else COPIED if path == "paste" else SENT)
+    h, state = digest(text), (QUEUED if path in ("tab", "app") else COPYING if path == "paste" else SENT)
     typing = {t.get("asg") for t in (st.get("typing") or {}).values()}  # ASG-15: the one being typed is not open to more
     same = next((a for a in lst if a["sid"] == sid and a["text"] == h and a["state"] in OPEN and not a.get("claim")
                  and a["id"] not in typing), None) if state == QUEUED else None
@@ -169,7 +170,38 @@ def make(st, sid, agent, path, text, row=None, now=None, title=None, src=None, r
          **({"src": src} if src and src != [] else {}), **({"prompt0": _ts(prompt0)} if prompt0 else {}),
          "pk": core.prompt_key(text)}  # ASG-19: its prompt, known in the session's log by its text
     st["assignments"] = _prune(st, lst + [a], now)
+    if state == COPYING:  # ASG-23: its text, until the page says whether it is on the clipboard
+        st.setdefault("copying", {})[a["id"]] = text
     return a
+
+
+def copied(st, aid, ok, now=None):
+    """ASG-23 (#772, inside update_state): the page says whether the text is on the clipboard. Yes: copied. No: the
+    text waits on its session's card (failed: Send again copies it again), unless the card holds it already (a task
+    sent again from its card stays there): cancelled. True when it moved."""
+    a = next((x for x in st.get("assignments", []) if x["id"] == aid), None)
+    if not a or a["state"] != COPYING:
+        return False
+    text, now = (st.get("copying") or {}).pop(aid, None), now or time.time()
+    if not st.get("copying"):
+        st.pop("copying", None)
+    if ok:
+        _to(a, COPIED, now)
+    else:
+        _strand(st, a, text, FAILED, now)
+    return True
+
+
+def _strand(st, a, text, state, now):
+    """ASG-23: a text the page could not copy (or never said it did) on its session's card, once."""
+    card = st.setdefault("stranded", {}).setdefault(a["sid"], [])
+    if text is None or any(x.get("text") == text for x in card):
+        _to(a, CANCELLED, now)
+    else:
+        _to(a, state, now)
+        card.append({"id": uuid.uuid4().hex[:12], "text": text, "at": now, "asg": a["id"]})
+    if not card:
+        st["stranded"].pop(a["sid"], None)
 
 
 def settle(st, sid, items, how, now=None):
@@ -225,6 +257,14 @@ def advance(st, live, now=None, blind=frozenset(), closed=None):
         if not watchable(a, now):
             continue
         s, since = live.get(a["sid"]), a["history"][-1][1]
+        if a["state"] == COPYING:  # ASG-23: no word from the page in HOLD: whether it was copied is not known
+            if now - since >= HOLD:
+                text = (st.get("copying") or {}).pop(a["id"], None)
+                if not st.get("copying"):
+                    st.pop("copying", None)
+                _strand(st, a, text, UNSURE, now)
+                moved = True
+            continue
         if not s:
             if (a.get("agent") or "claude") in blind:
                 continue  # AG-10 (#766): its agent did not answer: it may still work; the next answer says

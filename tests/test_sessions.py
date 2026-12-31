@@ -1144,7 +1144,7 @@ class Assignments(unittest.TestCase):
         for path in ("codex", "resume", "paste"):
             self.asg.make(st, path, "x", path, "T", path)
             self.asg.settle(st, path, ["T"], "typed")
-        self.assertEqual([a["state"] for a in st["assignments"]], ["sent", "sent", "copied"])
+        self.assertEqual([a["state"] for a in st["assignments"]], ["sent", "sent", "copying"])  # ASG-23: until the page says
 
     def test_kept_and_sent(self):
         """ASG-5: the last 300 of 30 days are kept; the page gets the open ones and the others of the last day, no text."""
@@ -1159,7 +1159,7 @@ class Assignments(unittest.TestCase):
         self.assertEqual([a["sid"] for a in got], ["q", "n"])
         self.assertNotIn("text", got[0])
         for i in range(310):
-            self.asg.make(st, f"s{i}", "claude", "paste", "T", None, now=now)  # copied: settled
+            self.asg.copied(st, self.asg.make(st, f"s{i}", "claude", "paste", "T", None, now=now)["id"], True, now=now)  # copied: settled
         self.assertEqual(len(st["assignments"]), 300)
 
     def fresh(self):
@@ -1197,7 +1197,7 @@ class Assignments(unittest.TestCase):
             self.assertEqual(asks.ask_route([{"sid": "z", "live": False}], "Go on", "z", row="row:z")["result"], "resumed")
         agent.launch.assert_called_once_with(TMP, resume="z", prompt="Go on")
         self.assertEqual(self.mine(), [("t", "tab", ["row:t"], "delivered"), ("c", "app", ["row:c"], "delivered"),
-                                       ("p", "paste", ["row:p"], "copied"), ("z", "resume", ["row:z"], "sent")])
+                                       ("p", "paste", ["row:p"], "copying"), ("z", "resume", ["row:z"], "sent")])
 
     def test_a_stranded_task_sent_again(self):
         """S-15 with ASG-1: a task that did not reach its session failed; sent again, it is a new assignment of its own,
@@ -1473,6 +1473,38 @@ class Assignments(unittest.TestCase):
         st = actions.load_state()
         self.assertEqual(Q(st, "o"), ["Wait"])
 
+    def test_copied_only_when_the_clipboard_took_it(self):
+        """ASG-23 (#772): a text the board can only copy for the user is copying until the page says: copied when the
+        clipboard took it; refused, it waits on the session's card (failed: Send again copies it again), once (a task
+        sent again from its card stays there alone: cancelled); no word in HOLD: unsure, on the card."""
+        from mycenter.board import asks
+        T = 10_000_000
+        st: dict = {}
+        ok = self.asg.make(st, "p", "claude", "paste", "Look", "r1", now=T)
+        no = self.asg.make(st, "p", "claude", "paste", "Fix", "r2", now=T)
+        silent = self.asg.make(st, "p", "claude", "paste", "Wait", "r3", now=T)
+        self.assertEqual([a["state"] for a in (ok, no, silent)], ["copying"] * 3)
+        self.assertEqual(sorted(st["copying"].values()), ["Fix", "Look", "Wait"])
+        self.assertTrue(self.asg.copied(st, ok["id"], True, now=T + 1))
+        self.assertTrue(self.asg.copied(st, no["id"], False, now=T + 1))
+        self.assertFalse(self.asg.copied(st, ok["id"], False, now=T + 2), "said once")
+        self.assertEqual((ok["state"], no["state"]), ("copied", "failed"))
+        self.assertEqual([x["text"] for x in st["stranded"]["p"]], ["Fix"])
+        self.assertEqual(self.asg.needs(st, no), "failed")
+        again = self.asg.make(st, "p", "claude", "paste", "Fix", "r2", now=T + 5)  # sent again from its card: refused again
+        self.asg.copied(st, again["id"], False, now=T + 6)
+        self.assertEqual((again["state"], [x["text"] for x in st["stranded"]["p"]]), ("cancelled", ["Fix"]))
+        self.asg.advance(st, {}, now=T + 10)
+        self.assertEqual(silent["state"], "copying", "within HOLD")
+        self.asg.advance(st, {}, now=T + self.asg.HOLD + 1)
+        self.assertEqual((silent["state"], [x["text"] for x in st["stranded"]["p"]]), ("unsure", ["Fix", "Wait"]))
+        self.assertNotIn("copying", st)
+        self.fresh()
+        actions.update_state(lambda s: self.asg.make(s, "q", "claude", "paste", "Go", "r", now=T))
+        aid = actions.load_state()["assignments"][-1]["id"]
+        self.assertEqual(asks.assignment_copied({"id": aid, "ok": True}), {"ok": True})
+        self.assertEqual(actions.load_state()["assignments"][-1]["state"], "copied")
+
     def test_a_paste_keeps_the_task(self):
         """ASG-10: to a session the board can only copy a text for, a failed one goes (copied) and stays on its card
         (nothing says the paste happened), a stuck one is refused and stays queued."""
@@ -1487,7 +1519,7 @@ class Assignments(unittest.TestCase):
         self.assertEqual(e.exception.code, "asg_paste")
         st = actions.load_state()
         self.assertEqual(([x["text"] for x in actions.stranded("f")], Q(st, "q")), (["Lost"], ["Wait"]))
-        self.assertEqual([(x["sid"], x["state"], x["rows"]) for x in st["assignments"]][2], ("o", "copied", ["rf"]))
+        self.assertEqual([(x["sid"], x["state"], x["rows"]) for x in st["assignments"]][2], ("o", "copying", ["rf"]))
 
     def test_no_move_while_it_is_typed(self):
         """ASG-13: a queued task is taken off the queue before it is typed: a move while it is typed finds nothing; one
@@ -2553,7 +2585,7 @@ class Assignments(unittest.TestCase):
         st["stranded"]["f"][0]["asg"] = f["id"]
         q = self.asg.make(st, "q", "claude", "tab", "Wait", None, now=T - 40 * 86400)
         for i in range(400):
-            self.asg.make(st, f"s{i}", "claude", "paste", "T", None, now=T)
+            self.asg.copied(st, self.asg.make(st, f"s{i}", "claude", "paste", "T", None, now=T)["id"], True, now=T)
         ids = [x["id"] for x in st["assignments"]]
         self.assertIn(f["id"], ids)
         self.assertIn(q["id"], ids)

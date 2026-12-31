@@ -2688,6 +2688,24 @@ try {
       .concat(!fresh.classList.contains("stale")).join();
   })()`, "a stale card");
   if (staleCard !== "true,true,true") errors.push("a stale card (AG-10, #766): " + staleCard);
+  // ASG-23 (#772): the page says whether the clipboard took a hand-over's text: refused is not copied; Codex's text
+  // waits in its app's input box (nothing to copy)
+  const copyCheck = await ev(`(async () => {
+    const a0 = api, c0 = Object.getOwnPropertyDescriptor(Navigator.prototype, "clipboard"), said = [], wrote = [];
+    let refuse = true;
+    try {
+      Object.defineProperty(navigator, "clipboard", {configurable: true, value: {writeText: async x => { wrote.push(x); if (refuse) throw new Error("denied"); }}});
+      api = async (p, b) => p === "/api/assignments/copied" ? (said.push(b), {ok: true}) : a0(p, b);
+      await askInApp({result: "in_app", text: "Fix", agent: "claude", assignment: {id: "a1"}});
+      refuse = false;
+      await askInApp({result: "in_app", text: "Look", agent: "claude", assignment: {id: "a2"}});
+      await askInApp({result: "in_app", text: "Go", agent: "codex", assignment: {id: "a3"}});
+      await new Promise(r => setTimeout(r, 30));
+      return JSON.stringify([said, wrote]);
+    } finally { api = a0; delete navigator.clipboard; if (c0) Object.defineProperty(Navigator.prototype, "clipboard", c0); }
+  })()`, "the clipboard's word");
+  if (copyCheck !== JSON.stringify([[{id: "a1", ok: false}, {id: "a2", ok: true}, {id: "a3", ok: true}], ["Fix", "Look"]]))
+    errors.push("the clipboard's word (ASG-23, #772): " + copyCheck);
   // PANE-19 (#587): narrow windows: Settings (the agents' table, the last tab in sight), Summary's head, the picker, Search
   for (const width of [390, 740]) {
     await cmd("Emulation.setDeviceMetricsOverride", {width, height: 800, deviceScaleFactor: 1, mobile: false});

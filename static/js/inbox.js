@@ -80,7 +80,7 @@ function askDone(r, sessions, sid) {
 }
 // ASG-6, ASG-21: the page's assignments live in their ES module (static/js/state/assignments.js); here, their words
 const rowHanded = k => Assignments.rowHanded(k);
-const ASSIGN_WORD = {queued: "asgQueued", delivered: "rsHanded", sent: "asgSent", copied: "asgCopied", working: "asgWorking", cancelled: "asgCancelled", failed: "asgFailed", unsure: "asgUnsure"};
+const ASSIGN_WORD = {queued: "asgQueued", delivered: "rsHanded", sent: "asgSent", copying: "asgCopying", copied: "asgCopied", working: "asgWorking", cancelled: "asgCancelled", failed: "asgFailed", unsure: "asgUnsure"};
 // ASG-8: done says how its turn ended: the session's mark of it, worded as the Board words a state
 const ASSIGN_DONE = {"👉": "asgDoneMe", "⏳": "asgDoneProc", "👥": "asgDoneOthers"};
 const assignWord = a => a.state === "done" ? (a.mark ? a.mark + " " : "") + t(ASSIGN_DONE[a.mark] || "asgDone") : t(ASSIGN_WORD[a.state]);

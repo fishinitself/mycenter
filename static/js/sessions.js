@@ -400,10 +400,12 @@ function openLabels() { for (const id of ["nGo", "jGo"]) { $(id).dataset.i18n = 
 const inApp = () => CFG.open_in === "app";  // new and reopened sessions open in the Claude app
 const openingMsg = () => t(inApp() ? "openingApp" : CFG.open_in === "terminal" ? "openingTerm" : CFG.open_in === "tmux" ? "openingTmux" : "opening");
 async function askInApp(r) {  // the session is in the Claude app: the text goes to the clipboard, the app opens the session
-  let copied = false;
-  try { await navigator.clipboard.writeText(r.text); copied = true; } catch (_) {}
+  let copied = r.agent === "codex";  // CX-9: Codex's text waits in the ChatGPT app's input box: nothing to copy
+  if (!copied) try { await navigator.clipboard.writeText(r.text); copied = true; } catch (_) {}
+  // ASG-23 (#772): copied only once the clipboard took it; refused, the task waits on the session's card to copy again
+  if (r.assignment) api("/api/assignments/copied", {id: r.assignment.id, ok: copied}).then(() => refresh()).catch(() => {});
   if (r.app_id) goTo({app_id: r.app_id});  // a reopened session: the server already asked the app to open it
-  if (r.agent === "codex") return toast(t("askInCodex"));  // CX-9: the text waits in the ChatGPT app's input box
+  if (r.agent === "codex") return toast(t("askInCodex"));
   toast(copied ? t("askInApp") : t("askInAppNoCopy"));
 }
 function noteBtn(id, after) {
