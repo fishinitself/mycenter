@@ -2812,14 +2812,14 @@ ARCH-17. **A page script declares; `main.js` starts (#743).** A script's top lev
         check_page reads the scripts with a tokenizer (`tests/jstok.js`).
 ARCH-16. **Each document has one job.** `docs/rules.md` says what the board does now, every rule tied to a test
         (`tests/test_spec.py`); `docs/architecture.md` describes how it is built and how data flows; Issues hold defects
-        and work to do; `CLAUDE.md` says how to work on the code and points to these rules. What comes next and in which
-        order is the plan's.
+        and work to do; `CLAUDE.md` says how to work on the code and points to these rules; `docs/ROADMAP.md` says what
+        comes next and in which order, and names the issues that track it instead of holding work items (#739).
 
 ## Gaps
 
 Where sources differ today; each is a candidate for the next piece of work.
 
-G1–G40, G42 (the security rules, epic #207), G44 (the agent layer: the page by the server's answers, #329; every agent's closed sessions, #333), G45 (a source's text in the new-session dialog, SRC-12), G47 (the plugin in a real Codex, checked by hand on Codex 0.178–0.179 with the plugin updated from 0.6.12 to 0.6.24: its hooks fire from Codex's copy and stay trusted after the update, its MCP tools are offered and answer, a closed thread resumes from the board, #379), G49 (Your turn as one decision: the mark decides, #453, #455; a recap decides nothing, #457; the permission's tool, a recap's cutoff, a turn with no answer, a question's age, #459), G56, G57 (the notifications' and the Radar's state as page modules, #736, #737), G58 (the page as native ES modules, one entry, no globals, #735), G59 (one module per service kind behind the registry, #738) and G52–G55 (Codex's Advanced while Codex is off, #491; another agent's threads on closed cards, #492; a removed place on its sessions' card, #493; a quiet first session and its object's turn, #494) are closed: the code does what the rules say. A new gap gets a row here, with the open issue that tracks it; a row whose issue is closed fails the check (`bin/check_gaps.py`, run in CI, #614):
+G1–G40, G42 (the security rules, epic #207), G44 (the agent layer: the page by the server's answers, #329; every agent's closed sessions, #333), G45 (a source's text in the new-session dialog, SRC-12), G47 (the plugin in a real Codex, checked by hand on Codex 0.178–0.179 with the plugin updated from 0.6.12 to 0.6.24: its hooks fire from Codex's copy and stay trusted after the update, its MCP tools are offered and answer, a closed thread resumes from the board, #379), G49 (Your turn as one decision: the mark decides, #453, #455; a recap decides nothing, #457; the permission's tool, a recap's cutoff, a turn with no answer, a question's age, #459), G56, G57 (the notifications' and the Radar's state as page modules, #736, #737), G58 (the page as native ES modules, one entry, no globals, #735), G59 (one module per service kind behind the registry, #738), G60 (`docs/ROADMAP.md` instead of the plan, #739) and G52–G55 (Codex's Advanced while Codex is off, #491; another agent's threads on closed cards, #492; a removed place on its sessions' card, #493; a quiet first session and its object's turn, #494) are closed: the code does what the rules say. A new gap gets a row here, with the open issue that tracks it; a row whose issue is closed fails the check (`bin/check_gaps.py`, run in CI, #614):
 
 | # | Rule | Gap | Issue |
 |---|------|-----|-------|
@@ -2829,5 +2829,4 @@ G1–G40, G42 (the security rules, epic #207), G44 (the agent layer: the page by
 | G48 | AG-6, CX-9 | Codex sessions in Terminal and tmux are tested up to the driver's call (the command line it gets), not in a real terminal; iTerm2 was checked by hand (#379) | #622 |
 | G50 | SRC-13 | Gitea and Teams are not list sources yet: Gitea's issues and pull requests, Teams' message search (#468) | #468 |
 | G51 | SRC-13 | A list judges what waits for me only in Jira's and GitHub's items and in the pull requests the board reads (SRC-14): Slack's and Linear's items, GitLab's issues and the pull requests the board does not read have no judgment yet; only Jira, GitHub, Slack, Linear and GitLab offer ready-made choices (Bitbucket's projects and repositories not yet) | #623 |
-| G60 | ARCH-16 | The plan is `docs/PLAN.md`, partly out of date: the end state is `docs/ROADMAP.md`, with work items only in Issues | #739 |
 | G61 | ARCH-9, ARCH-11 | The session's and the object's presentation models (`sesKey`, `sesName`, `stateOf`, `objectOf`, …) still sit in the views' scripts: the end state is state modules with no DOM and no words | #745 |

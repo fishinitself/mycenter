@@ -193,3 +193,18 @@ class Docs(unittest.TestCase):
         for doc in (("CLAUDE.md",), ("docs", "architecture.md")):
             self.assertIn("ARCH-1..ARCH-", read(*doc), doc)
         self.assertNotIn('are in `CLAUDE.md`, "How the code is organized"', read("docs", "architecture.md"))
+
+    def test_what_comes_next_is_the_roadmap_and_its_items_are_issues(self):
+        """ARCH-16 (#739): one page for the direction, docs/ROADMAP.md; no second plan; no work items or history in it
+        (those are Issues and git): no checkboxes, no "Done" list, and every step it tracks names its issue."""
+        self.assertFalse(os.path.exists(os.path.join(ROOT, "docs", "PLAN.md")), "the plan is docs/ROADMAP.md")
+        with open(os.path.join(ROOT, "docs", "ROADMAP.md"), encoding="utf-8") as f:
+            roadmap = f.read()
+        self.assertNotRegex(roadmap, r"(?m)^\s*[-*] \[[ xX]\]", "a work item goes to Issues")
+        self.assertNotRegex(roadmap, r"(?mi)^(#+ *)?done\b|^\s*done:", "what was done is in git and the CHANGELOG")
+        self.assertRegex(roadmap, r"#\d+", "the steps it tracks name their issues")
+        for doc in (("CLAUDE.md",), ("README.md",), ("docs", "rules.md")):
+            with open(os.path.join(ROOT, *doc), encoding="utf-8") as f:
+                text = f.read()
+            self.assertIn("ROADMAP.md", text, doc)
+            self.assertNotIn("PLAN.md", text, doc)

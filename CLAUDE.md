@@ -2,7 +2,7 @@
 
 A local board of coding agents' sessions (Claude Code and Codex, AG-0), and of everything else that waits for the user: PRs, issues and their news (Jira, GitHub, Linear), Slack, mail, the calendar and the user's own lists. It is one Python server and one HTML page, and it ships as a plugin for Claude Code and for Codex.
 - Read `docs/architecture.md` before larger changes.
-- `README.md` is the short front page; `docs/guide.md` is the user's guide; `docs/configuration.md` is the reference for config keys (its table).
+- `README.md` is the short front page; `docs/guide.md` is the user's guide; `docs/configuration.md` is the reference for config keys (its table); `docs/ROADMAP.md` is what comes next and in which order (the work items are Issues).
 
 ## Ground rules
 
