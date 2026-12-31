@@ -537,6 +537,8 @@ function sessCard(s, kids, color, isFront, cls, open) {
     oncontextmenu: cardClick(ev => { ev.preventDefault(); cardMenu(s, atPointer(ev)); })}, kids,
     dotsBtn("card-dots", b => cardMenu(s, b)));
   if (s.lane === "busy" && cls !== "v-board") { const pr = el("div", {class: "progress"}); pr.style.setProperty("--phase", phase(1800)); card.prepend(pr); }
+  // AG-10 (#766): its agent did not answer: the card is the last known state, dimmed, and says so
+  if (s.stale) { card.classList.add("stale"); card.title = t("staleTip", AGENT_NAMES[s.agent] || s.agent); }
   if (s.config) { card.title = t("cfgTagTip"); card.append(el("span", {class: "cfg-mark", "aria-hidden": "true"}, icon("gear"))); }  // a setup session: a big faint gear behind it
   return card;
 }

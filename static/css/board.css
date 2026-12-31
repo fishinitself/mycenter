@@ -2109,3 +2109,5 @@ dialog button:disabled, dialog button:disabled:hover { opacity: .5; cursor: defa
 /* #674, #676: on is seen at a glance and calm: the text's own colour and a filled bell (never an alarm's red), over the
    panes' header buttons' grey */
 .ibhead .note-bell.on, .ibhead .note-bell.on:hover { color: var(--fg); opacity: 1; } .note-bell.on .ic path:first-child { fill: currentColor; }
+/* AG-10 (#766): a session its agent did not answer about: the last known state, quieter */
+.card.stale { opacity: .6; border-left-style: dashed; }
