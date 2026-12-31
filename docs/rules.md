@@ -2201,6 +2201,13 @@ order ("21–27 декабря", "December 21 – 27", #571). It is set in the t
 one frame in every theme (no theme's button border inside it, #571). The page sends its local midnights, so a day with a
 clock change is 23 or 25 hours. With no journal (`activity_days` 0) the page says so.
 
+SUM-5a. **While it loads** (#762) the page keeps its shape, never a word on an empty page. The first time it shows its
+outline in quiet bars: the lede, the four numbers, a strip per day, three task rows. A switch to another day or week
+keeps what was there, dimmed, until the new answer comes. Both appear only after a moment, so a quick answer never
+flickers. Only the latest request's answer is drawn: an older one that comes last is dropped. The page says its state
+(`data-state`: loading, ready, empty, off, error; `aria-busy` while loading), and tests wait for that state, not for a
+class or a fixed time.
+
 SUM-6. **Against the period before** (#568). Under each of the four numbers, its value in the period before ("The week
 before: ×5.2", "The day before: …"; the wait share for *waited for me*), green when it went the good way (leverage,
 parallel and on their own up, the wait share down), red when the bad way, nothing when that period had no work. While

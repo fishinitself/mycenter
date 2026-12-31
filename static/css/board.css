@@ -1972,6 +1972,21 @@ dialog button:disabled, dialog button:disabled:hover { opacity: .5; cursor: defa
 .sum-arrow[disabled] { opacity: .3; cursor: default; }
 .sum-close .ic { width: 18px; height: 18px; }
 .sum-empty { color: var(--muted); padding: 60px 0; text-align: center; font-size: 16px; }
+/* SUM-5a (#762): loading keeps the page's shape: an earlier period's page dims, the first open shows its outline; both
+   only after a moment, so a quick answer never flickers */
+#sumPage[data-state="loading"] > :not(.sum-head) { opacity: .45; transition: opacity .2s .15s; pointer-events: none; }
+#sumPage[data-state="loading"] > .sum-skel { opacity: 0; animation: sum-skel-in .25s .15s forwards; }
+@keyframes sum-skel-in { to { opacity: 1; } }
+.sum-skel .sum-task { cursor: default; } .sum-skel .sum-task:hover { background: none; }
+.sum-bone { display: block; height: .9em; margin: .35em 0; border-radius: 4px; background: var(--chip); }
+.sum-fig .sum-bone:first-child { height: 30px; }
+.sum-bone.strip { height: 46px; margin: 0; } .sum-chart.big .sum-bone.strip { height: 130px; }
+@media (prefers-reduced-motion: no-preference) {
+  .sum-bone { background: linear-gradient(90deg, var(--chip) 30%, color-mix(in srgb, var(--chip) 55%, var(--line)) 50%, var(--chip) 70%) 0 0 / 300% 100%;
+    animation: sum-bone 1.4s linear infinite; }
+  @keyframes sum-bone { from { background-position: 100% 0; } to { background-position: 0 0; } }
+}
+@media (prefers-reduced-motion: reduce) { #sumPage[data-state="loading"] > .sum-skel { animation: none; opacity: 1; } }
 .sum-kicker { font-size: 11px; letter-spacing: .14em; text-transform: uppercase; color: var(--muted); opacity: .8; margin-bottom: 12px; }
 .sum-lede { font-size: 17px; line-height: 1.55; max-width: 860px; margin: 0 0 26px; color: var(--fg); }
 .sum-figs { display: grid; grid-template-columns: repeat(4, 1fr); border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
