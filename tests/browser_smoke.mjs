@@ -2608,8 +2608,8 @@ try {
   // a week of data draws one strip per day, seven task rows and a fold; a row puts its task in focus and closes
   const summ = await ev(`(async () => {
     const out = [];
-    $("bSummary").click(); for (let i = 0; i < 50 && !document.querySelector("#sumPage .sum-empty:not(:empty)") ; i++) await new Promise(r => setTimeout(r, 100));
-    await new Promise(r => setTimeout(r, 300));
+    // #762: it waits for the page's end state, not for a class the loading page may share, nor for a fixed time
+    $("bSummary").click(); for (let i = 0; i < 100 && $("sumPage").dataset.state !== "empty"; i++) await new Promise(r => setTimeout(r, 100));
     out.push($("dSummary").open, document.querySelector("#sumPage .sum-empty").textContent === t("sumEmpty"),
       SUM.mode === "day" && document.querySelector("#sumPage .sum-seg button.on")?.textContent === t("sumDay"));  // SUM-5 (#634): on today
     const a0 = api, f0 = mapSetFocus; let focus = null;
@@ -2640,6 +2640,38 @@ try {
     return out.join();
   })()`, "the Summary");
   if (summ !== Array(16).fill(true).join()) errors.push("the Summary (SUM-2, SUM-3, SUM-5, SUM-6, SUM-7): " + summ);
+  // SUM-5a (#762): while it loads, the page keeps its shape: the first time its outline (no word on an empty page);
+  // a period switch keeps the earlier page, dimmed; an older answer that comes last never paints over the newer one
+  const sumLoad = await ev(`(async () => {
+    const out = [], a0 = api, later = [], wait = ms => new Promise(r => setTimeout(r, ms));
+    const bk = () => Array.from({length: 144}, () => [0, 0, 0]);
+    const day = n => ({start: 0, agent: n, you: 60, wait: 0, resp: null, peak: 1, alone: 0, in_day: 60, waited: 0, busy: n, buckets: bk()});
+    const answer = n => ({days: Array.from({length: n}, () => day(3600 * n)), tasks: []});
+    try {
+      api = (p, ...x) => !String(p).startsWith("/api/summary") ? a0(p, ...x)
+        : new Promise(r => later.push(() => r(p.includes("t=0") ? null : answer(p.split("b=")[1].split("&")[0].split(",").length - 1))));
+      $("sumPage").replaceChildren(); delete $("sumPage").dataset.state;
+      const first = openSummary("week", new Date()); await wait(20);
+      const skel = document.querySelector("#sumPage .sum-skel");
+      out.push($("sumPage").dataset.state === "loading", $("sumPage").getAttribute("aria-busy") === "true", !!skel,
+        skel?.querySelectorAll(".sum-fig").length === 4, skel?.querySelectorAll(".sum-row").length === 7,
+        !document.querySelector("#sumPage .sum-empty"), !$("sumPage").textContent.includes(t("loading")));
+      later.splice(0).forEach(f => f()); await first;
+      out.push($("sumPage").dataset.state === "ready", $("sumPage").getAttribute("aria-busy") === "false", !document.querySelector("#sumPage .sum-skel"));
+      // the switch: Day asked first and answers last; Week asked after it answers first
+      const lede = document.querySelector("#sumPage .sum-lede");
+      const d = openSummary("day", new Date()); await wait(20);
+      out.push($("sumPage").dataset.state === "loading", document.querySelector("#sumPage .sum-lede") === lede, !document.querySelector("#sumPage .sum-skel"));
+      const dayAnswers = later.splice(0);
+      const w = openSummary("week", new Date()); await wait(20);
+      later.splice(0).forEach(f => f()); await w;
+      dayAnswers.forEach(f => f()); await d; await wait(20);
+      out.push(SUM.mode === "week", SUM.data.days.length === 7, document.querySelectorAll("#sumPage .sum-chart .sum-row").length === 7,
+        !document.querySelector("#sumPage .sum-chart.big"));
+    } catch (x) { out.push("ERR " + x.message); } finally { api = a0; $("dSummary").close(); }
+    return out.join();
+  })()`, "the Summary loading");
+  if (sumLoad !== Array(17).fill(true).join()) errors.push("the Summary loading (SUM-5a, #762): " + sumLoad);
   // PANE-19 (#587): narrow windows: Settings (the agents' table, the last tab in sight), Summary's head, the picker, Search
   for (const width of [390, 740]) {
     await cmd("Emulation.setDeviceMetricsOverride", {width, height: 800, deviceScaleFactor: 1, mobile: false});

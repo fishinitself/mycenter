@@ -2,7 +2,7 @@ import {LANG, t} from "./i18n.js";
 import {$, api, el, gi, sesName} from "./util.js";
 import {mapSetFocus} from "./map.js";
 // SUM-1..SUM-5 (#561): the Summary: how I worked with the agents over a day or a week, and on which tasks
-let SUM = {mode: "day", at: null, data: null, all: false};  // SUM-5 (#634): it opens on today
+let SUM = {mode: "day", at: null, data: null, all: false, ask: 0};  // SUM-5 (#634): it opens on today; ask: the latest request (#762)
 
 function sumMidnight(d) { const x = new Date(d); x.setHours(0, 0, 0, 0); return x; }
 function sumAdd(d, n) { const x = new Date(d); x.setDate(x.getDate() + n); return sumMidnight(x); }
@@ -43,10 +43,11 @@ async function openSummary(mode, at) {
   const dlg = $("dSummary");
   if (!dlg.open) dlg.showModal();
   const b = sumBounds(SUM.mode, SUM.at), ep = xs => xs.map(d => Math.round(d.getTime() / 1000)).join(",");
-  const pv = sumPrevBounds(SUM.mode, SUM.at, new Date());
+  const pv = sumPrevBounds(SUM.mode, SUM.at, new Date()), ask = ++SUM.ask;
   sumDraw(b, null);
   const [data, prev] = await Promise.all([api("/api/summary?b=" + ep(b)).catch(x => ({error: x.message})),
     api("/api/summary?t=0&b=" + ep(pv.b) + (pv.cut ? "&c=" + Math.round(pv.cut.getTime() / 1000) : "")).catch(() => null)]);
+  if (ask !== SUM.ask) return;  // SUM-5a (#762): a later switch asked again; an older answer never paints over it
   SUM.data = data; SUM.prev = prev && prev.days ? Object.assign(prev, {part: !!pv.cut}) : null;
   sumDraw(b, SUM.data);
 }
@@ -147,11 +148,17 @@ function sumDraw(b, d) {
         el("b", {text: sumTitle(b)}),
         el("button", {class: "sum-arrow", title: t("sumNext"), "aria-label": t("sumNext"), disabled: b[b.length - 1] > today ? "" : null, onclick: step(1)}, gi("right")))),
     el("button", {class: "sum-close", title: t("close"), "aria-label": t("close"), onclick: () => $("dSummary").close()}, gi("x")));
-  const page = $("sumPage");
-  if (!d) return page.replaceChildren(head, el("div", {class: "sum-empty", text: t("loading")}));
-  if (d.error || d.off) return page.replaceChildren(head, el("div", {class: "sum-empty", text: d.off ? t("sumOff") : d.error}));
+  const page = $("sumPage"), state = (st, ...kids) => { page.dataset.state = st; page.setAttribute("aria-busy", String(st === "loading")); page.replaceChildren(head, ...kids); };
+  // SUM-5a (#762): while it loads, the page keeps its shape: what an earlier period drew stays, dimmed; the first time,
+  // the page's outline (the four numbers, the strips, the task rows) in quiet bars; never a word on an empty page
+  if (!d) {
+    const shown = page.dataset.state === "ready" || page.dataset.state === "loading" ? [...page.children].slice(1) : null;
+    if (shown && shown.length) return state("loading", ...shown);
+    return state("loading", sumSkeleton());
+  }
+  if (d.error || d.off) return state(d.off ? "off" : "error", el("div", {class: "sum-empty", text: d.off ? t("sumOff") : d.error}));
   const days = (d.days || []).map((x, i) => x && {...x, date: b[i]}).filter(Boolean);
-  if (!days.length) return page.replaceChildren(head, el("div", {class: "sum-empty", text: t("sumEmpty")}));
+  if (!days.length) return state("empty", el("div", {class: "sum-empty", text: t("sumEmpty")}));
   const S = sumTotals(days), worst = sumWorst(days), hours = sumHours(days), scale = sumScale(days, hours, SUM.mode === "day");
   const at = worst && new Date((worst.d.start + worst.j * 600) * 1000), hh = x => String(x.getHours()).padStart(2, "0") + ":" + String(x.getMinutes()).padStart(2, "0");
   const when = worst && (SUM.mode === "week" ? sumFmtDay(worst.d.date, {weekday: "long"}) + ", " : "") + hh(at) + "–" + hh(new Date(at.getTime() + 2 * 3600e3));
@@ -186,8 +193,21 @@ function sumDraw(b, d) {
     ...shown.map(r => sumTask(r, max)),
     rows.length > shown.length ? el("div", {class: "sum-more"}, el("span", {text: t("sumMore", rows.length - shown.length, sumDur(rows.slice(shown.length).reduce((s, r) => s + r.agent, 0)))}),
       el("button", {class: "mini-btn", text: t("sumAll"), onclick: () => { SUM.all = true; sumDraw(b, d); }})) : null);
-  page.replaceChildren(head, el("section", {}, el("div", {class: "sum-kicker", text: t("sumHow")}), lede, figs, chart, legend), tasks,
+  state("ready", el("section", {}, el("div", {class: "sum-kicker", text: t("sumHow")}), lede, figs, chart, legend), tasks,
     el("div", {class: "sum-foot", text: t("sumFoot")}));
+}
+
+// SUM-5a (#762): the page's outline while the first answer comes: the lede, the four numbers, the strips, three task rows
+function sumSkeleton() {
+  const bone = w => el("span", {class: "sum-bone", style: `width:${w}`});
+  const rows = SUM.mode === "day" ? 1 : 7;
+  return el("div", {class: "sum-skel", "aria-hidden": "true"},
+    el("div", {class: "sum-kicker", text: t("sumHow")}),
+    el("p", {class: "sum-lede"}, bone("92%"), bone("64%")),
+    el("div", {class: "sum-figs"}, ...[0, 1, 2, 3].map(() => el("div", {class: "sum-fig"}, bone("46%"), bone("72%"), bone("58%")))),
+    el("div", {class: "sum-chart" + (rows === 1 ? " big" : "")}, ...Array.from({length: rows}, () => el("div", {class: "sum-row"}, el("div"), el("div", {class: "sum-bone strip"}), el("div")))),
+    el("h2", {class: "sum-h2", text: t("sumTasks")}),
+    ...[0, 1, 2].map(() => el("div", {class: "sum-task"}, bone("70%"), bone("80%"), bone("90%"), bone("60%"))));
 }
 
 // G58 (#735): what this script does once at the page's start, called by main.js once every module has run
