@@ -349,6 +349,12 @@ def _act(act, aid, n, sid, to, token):
     return r
 
 
+def assignment_copied(b):
+    """ASG-23 (#772): the page says whether it put a hand-over's text on the clipboard."""
+    actions.update_state(lambda st: assignments.copied(st, str(b.get("id") or ""), bool(b.get("ok"))))
+    return {"ok": True}
+
+
 def reply(b):
     """CARD-6: the reply box of a waiting session's card: the text goes the way "Ask Claude" goes (ask_route): typed
     into the session's tab once its input box is empty (S-10), queued while it is busy; for a session in the Claude app

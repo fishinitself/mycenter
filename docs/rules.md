@@ -2535,6 +2535,12 @@ ASG-22a. **An unsure task is settled however late and wherever** (#768). It is w
         task went and its turn is over (done, with that turn's own mark), off the card. Send again reads the session's
         log once more first: the prompt there means it arrived, nothing is sent ("the task arrived after all").
 
+ASG-23. **Copied only when the clipboard took it** (#772). A task the board can only copy for the user (a session in
+        the Claude app) is *copying* until the page says whether the clipboard took its text: then copied. Refused, it
+        is failed and waits on the session's card, where Copy and Send again copy it again; a task sent again from its
+        card that is refused again stays there alone (the new one is cancelled). No word from the page in two minutes:
+        unsure, on the card. Codex's text waits in its app's input box: nothing to copy, it is copied.
+
 ## Notifications
 
 NOTE-1. **What is news** (#672; decided in the page's Notifications module, ARCH-9, #736). A notification is due when a row comes into Your turn: a session, or a tab the board

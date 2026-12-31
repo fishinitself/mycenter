@@ -11,7 +11,7 @@ let byRow = new Map();          // the row -> its assignment
 const mineMap = new Map();      // an assignment this tab made -> {name, state, t, said}
 const fresh = new Map();        // one this tab made a moment ago, until a state has it -> {a, t}
 const SAY = {delivered: "askTyped", cancelled: "askCleared", failed: "askStranded"};
-const ON = ["queued", "delivered", "sent", "copied", "working", "done"];  // handed over; cancelled and failed are not
+const ON = ["queued", "delivered", "sent", "copying", "copied", "working", "done"];  // handed over; cancelled and failed are not
 const FRESH_MS = 60000, WATCH_MS = 86400e3;
 
 // a row's assignment is the one it was handed to last (ASG-12: an older one the task joined, in a queue, counts from
