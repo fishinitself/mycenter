@@ -2798,18 +2798,21 @@ ARCH-12. **One owner per subject on the page.** The server's field of a subject 
         indexes, its caches or the raw field; the names the subject had in the scripts are not used again.
         Every module is listed in check_page with what it owns.
 ARCH-13. **The page has no globals of its own** (G58, #746). Every page script is a native ES module: it imports
-        exactly the names it uses from the script that declares them (a state module: its default export, by its
-        name), with `import {a, b} from "./x.js";`, never at run time; it exports, in one `export {…};` at its end,
+        exactly the names it uses from the script that declares them, with `import {a, b} from "./x.js";` (a state
+        module: its default export, `import Radar from "./state/radar.js";`, never the other form, which does not link
+        and stops the whole page, #754), never at run time; it exports, in one `export {…};` at its end,
         only what another script imports; nothing of the page's goes on `window` or `globalThis`, and no event says
         that a module is there. A name of neither the page nor the browser is a slip (check_page, with the scopes
-        `tests/jstok.js` reads). The browser tests reach the page's names through a seam of their own
+        `tests/jstok.js` reads: a computed key or a default in a pattern is a use, a destructuring assignment writes its
+        targets). The browser tests reach the page's names through a seam of their own
         (`tests/page_seam.mjs`).
 ARCH-14. **The page starts in a known order.** `index.html` loads one script file, the entry module `main.js` (beside
         it only its inline scripts: the theme before the first paint, the token), none async, deferred or nomodule.
         Once every module has run, `main.js` calls the scripts' start functions in their order (`inbox`, `board`,
         `settings`, `dialogs`, `search`, `summary`); the page's first loads and its polling start in `startDialogs`.
-ARCH-15. **The page's transport and texts have one owner each:** only `util.js` calls the network (`api()`, and
-        `boardVersion()` without the page's token), and `api`, `I18N` and `t` are defined once.
+ARCH-15. **The page's transport and texts have one owner each:** only `util.js` reaches the network (`api()`, and
+        `boardVersion()` without the page's token): no other script names `fetch`, `window.fetch` or `globalThis["fetch"]`
+        (#754), and `api`, `I18N` and `t` are defined once.
 ARCH-17. **A page script declares; `main.js` starts (#743).** A script's top level only declares its names and sets up its
         own data; what it does once at the start with page functions or another script's names (wiring the page, the
         first loads) is in its one `start<Name>()` (`board.js`: `startBoard`), which `main.js` calls, and only those, in

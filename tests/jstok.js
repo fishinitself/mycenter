@@ -229,16 +229,32 @@ function refs(src) {
   const stack = [top], ranges = [];
   const cur = () => stack[stack.length - 1];
   const leaveAfter = (j, sc) => { if (!popAt.has(j)) popAt.set(j, []); popAt.get(j).push(sc); };
-  // the names a binding pattern from k to e declares, into scope sc: a, {a, b: c, ...d}, [a, , b = 1]
+  // the names a pattern from k to e binds: a, {a, b: c, ...d, [key]: f}, [a, , b = g(h)]. A default's value and a
+  // computed key are code (uses), never names. Into scope sc as declarations; with no sc, the indexes are returned (the
+  // targets of a destructuring assignment)
   const pattern = (k, e, sc) => {
+    const hit = [];
     for (let m = k; m <= e; m++) {
-      const x = ts[m];
+      const x = ts[m], p = ts[m - 1];
+      if (m > k && P(x, "=")) {  // a default: its value runs to the next "," or bracket at its depth
+        let d = 0;
+        for (m++; m <= e; m++) {
+          const v = ts[m].t === "punct" ? ts[m].v : null;
+          if (v === "(" || v === "[" || v === "{") d++;
+          else if (v === ")" || v === "]" || v === "}") { if (!d) break; d--; }
+          else if (!d && v === ",") break;
+        }
+        m--; continue;
+      }
+      if (P(x, "[") && (P(p, "{") || P(p, ",")) && P(ts[close(m) + 1], ":")) { m = close(m); continue; }  // {[key]: name}
       if (x.t !== "id" || KEYWORD.test(x.v)) continue;
-      const p = ts[m - 1], n = ts[m + 1];
+      const n = ts[m + 1];
       if (P(n, ":") && !P(p, "?")) continue;           // a key: {key: name}
-      if (P(p, "=") && m !== k) { continue; }          // a default's value
-      if (m === k || P(p, "{") || P(p, ",") || P(p, "[") || P(p, "(") || P(p, "...") || P(p, ":")) { sc.decl.add(x.v); binding.add(m); }
+      if (m === k || P(p, "{") || P(p, ",") || P(p, "[") || P(p, "(") || P(p, "...") || P(p, ":")) {
+        if (sc) { sc.decl.add(x.v); binding.add(m); } else hit.push(m);
+      }
     }
+    return hit;
   };
   // a parameter list ( … ) at k..j: a new scope with its names
   const params = (k, j) => {
@@ -314,6 +330,16 @@ function refs(src) {
     for (const sc of popAt.get(k) || []) { const i = stack.lastIndexOf(sc); if (i > 0) stack.splice(i, 1); }
   }
   for (const [k, j, sc] of ranges) for (let m = k; m <= j; m++) if (scopeAt[m] === sc.parent) scopeAt[m] = sc;
+  // a destructuring assignment, ({a, b: c} = o) or [a, b] = arr: its targets are written
+  const written = new Set();
+  for (let k = 0; k < ts.length; k++) {
+    const x = ts[k], p = ts[k - 1];
+    if (!(P(x, "{") || (P(x, "[") && !(p && (p.t === "id" || p.t === "str" || P(p, ")") || P(p, "]")))))) continue;
+    const j = close(k);
+    if (!P(ts[j + 1], "=") || P(ts[j + 2], ">")) continue;
+    if (P(x, "{") && !(P(p, "(") || P(p, ",") || P(p, "=") || P(p, "["))) continue;  // a block, not an object
+    for (const m of pattern(k + 1, j - 1)) if (!binding.has(m)) written.add(m);
+  }
   const out = [];
   for (let k = 0; k < ts.length; k++) {
     const x = ts[k];
@@ -327,7 +353,7 @@ function refs(src) {
     let sc = scopeAt[k], where = "free";
     for (; sc; sc = sc.parent) if (sc.decl.has(x.v)) { where = sc === top ? "top" : "local"; break; }
     const assign = (P(n, "=") || /^(\+=|-=|\*=|\/=|%=|\*\*=|<<=|>>=|&&=|\|\|=|\?\?=|\+\+|--)$/.test(n && n.t === "punct" ? n.v : "")) || P(p, "++") || P(p, "--");
-    out.push({name: x.v, line: x.line, where, assign: !!assign && !(P(n, "=") && P(ts[k + 2], ">"))});
+    out.push({name: x.v, line: x.line, where, assign: (!!assign && !(P(n, "=") && P(ts[k + 2], ">"))) || written.has(k)});
   }
   return out;
 }
