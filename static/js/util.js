@@ -1,3 +1,9 @@
+import Radar from "./state/radar.js";
+import {LANG, t} from "./i18n.js";
+import {CHAINS, cardResize, openOwn, splitKey, splitPr, toggleChain} from "./sessions.js";
+import {catDot, dismiss, feedAsk, hideRef, ibFeed, mD, mailAsk, mailWhen, prAsk, prCatLabel, prD, prReason, prSeen,
+  showRef} from "./inbox.js";
+import {refresh} from "./board.js";
 const COLORS = {red:"#d6452f",blue:"#3a6fc4",green:"#2f9d57",yellow:"#d4a514",purple:"#8a4fd0",orange:"#e07b22",pink:"#e0529c",cyan:"#1fa6b8"};
 // S-3 (#437): a session with no color of its own (Codex has no /color) gets one from its id, so its card's edge is never empty
 function colorOf(e) {
@@ -86,7 +92,7 @@ function el(tag, props = {}, ...kids) {
   const e = document.createElement(tag);
   for (const [k, v] of Object.entries(props)) {
     if (k === "title" && v != null) e.setAttribute("title", v === "" ? "" : tipOf(v));  // "": no tooltip, not the parent's
-    else if (k === "text") { const g = LEAD_ICON[String(v)[0]]; if (g && String(v)[1] === " " && typeof ICONS !== "undefined") e.append(gi(g), String(v).slice(1)); else e.textContent = v; }
+    else if (k === "text") { const g = LEAD_ICON[String(v)[0]]; if (g && String(v)[1] === " ") e.append(gi(g), String(v).slice(1)); else e.textContent = v; }
     else if (k === "class") e.className = v;
     else if (k.startsWith("on")) e.addEventListener(k.slice(2), v);
     else if (v != null) e.setAttribute(k, v);
@@ -495,7 +501,7 @@ const treeOpen = (sid, key) => { const v = TREE[sid + "|" + key]; return v === u
 function saveTree() { try { localStorage.setItem("mc.tree", JSON.stringify(TREE)); } catch (_) {} }
 function treeSet(sid, key, open) {
   TREE[sid + "|" + key] = open; saveTree();
-  if (typeof cardResize === "function") cardResize(sid);  // CARD-17: the user opened or folded a node: the card may grow
+  cardResize(sid);  // CARD-17: the user opened or folded a node: the card may grow
   refresh.local = true; refresh().finally(() => refresh.local = false);
 }
 // a gone session's choices go with it
@@ -775,7 +781,8 @@ function every(fn, ms) {
   setInterval(tick, Math.min(ms, 5000));
   addEventListener("visibilitychange", () => { if (!document.hidden) tick(); });
 }
-// ASG-21: the page's ES modules run after its classic scripts; the page's first loads wait for them once (a module puts
-// its API on globalThis and says "mc:<name>")
-const mcModule = name => globalThis[name] ? Promise.resolve(globalThis[name])
-  : new Promise(r => addEventListener("mc:" + name, () => r(globalThis[name]), {once: true}));
+export {$, BUILD_LOOK, CFG, CHIP_MENU, COLORS, TREE, actToast, ago, api, askText, boardVersion, branchChip,
+  buildState, buildsState, carriedTree, chipMenu, closeChipMenu, colorOf, dotsBtn, el, every, gi, holdFocus, icon,
+  keepMenu, keepTree, keyUrl, legendPick, md, menuRow, nodeOf, objTree, placeChipMenu, popMenu, prChip, prLabel,
+  prName, prRef, recapFresh, renameBtn, saveTree, sesKey, sesName, sesParts, sesTitle, setCfg, setTree, sinceOf,
+  sumLine, taskChip, titleOf, toast, treeSig, tsSec, waitsForMe, xBtn};

@@ -89,7 +89,7 @@ The packages are layers: `settings` at the bottom; `services`, `rules` and `sess
 
 ## The page (`static/`)
 
-`index.html` holds the markup, the theme set before the first paint and the token. `css/board.css` holds the styles, themes included. The page is moving to native ES modules (ARCH-9..ARCH-15, gap G58): a subject's state goes into a module under `js/state/` (so far `assignments.js`, ASG-21, `notifications.js`, #736, and `radar.js`: the Radar's sources and what is seen, #737), which the classic scripts reach through `globalThis.<Name>`. The classic scripts in `js/` share one global scope and are loaded in this order (ARCH-14):
+`index.html` holds the markup, the theme set before the first paint and the token. `css/board.css` holds the styles, themes included. The page is native ES modules with no build step (ARCH-9..ARCH-15, G58): `index.html` loads the entry `main.js`, and each script imports from the others exactly the names it uses and exports what they import; nothing of the page's is global. A subject's state goes into a module under `js/state/` (so far `assignments.js`, ASG-21, `notifications.js`, #736, and `radar.js`: the Radar's sources and what is seen, #737), which the scripts import by its name; the session's and the object's presentation models are to follow (G61). The scripts in `js/`, in the order `main.js` starts them (ARCH-14):
 
 | Script | What it holds |
 |---|---|
@@ -105,7 +105,7 @@ The packages are layers: `settings` at the bottom; `services`, `rules` and `sess
 | `summary.js` | the Summary page (Day and Week) |
 | `main.js` | the start: each script's `start<Name>()`, in this order (ARCH-17) |
 
-A script's top level only declares and sets up its own data; its start-up work is its `start<Name>()`, called by `main.js` once every script is read, and another script's variable changes only through its owner's setter (ARCH-17, checked by check_page with `tests/jstok.js`).
+A script's top level only declares and sets up its own data; its start-up work is its `start<Name>()`, called by `main.js` once every module has run, and another script's variable changes only through its owner's setter (ARCH-17). check_page reads the scripts' scopes with `tests/jstok.js` and checks the imports, the exports and the start; the browser tests reach the page's names through `tests/page_seam.mjs`.
 - **Data:** state comes from polling `/api/state` and the per-source snapshots; local re-renders use `refresh.local`.
 - **`SCHEMA`** (in `settings.js`) declares the Settings tabs and their fields; `fieldEl` draws them by type.
 - **`I18N`** holds the texts of the four languages.

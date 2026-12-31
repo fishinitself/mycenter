@@ -1,3 +1,9 @@
+import {AGENT_NAMES, LANG, t} from "./i18n.js";
+import {$, api, el, md, sesName, sesTitle} from "./util.js";
+import {goTo, openSession, resumeOrHand} from "./sessions.js";
+import {radarList, radarRows, rsGo} from "./inbox.js";
+import {LAST, qHit} from "./board.js";
+import {taskId, taskRow} from "./dialogs.js";
 // PANE-11: search and its filters never write to the board filter.
 const FIND = {filters: {}, scope: "all", rev: 0, selected: 0, timer: null, tasks: null, offset: 0};
 const FIND_GROUPS = {all: "findAll", live: "sessions", tasks: "tasks", radar: "pane_radar", recaps: "pane_recaps", archived: "laneArch"};
@@ -275,7 +281,7 @@ function historyPager(pager, data, offset, change) {
 }
 
 
-// G58 (#735): what this script does once at the page's start, called by main.js after every script is read
+// G58 (#735): what this script does once at the page's start, called by main.js once every module has run
 function startSearch() {
   $("openFind").onclick = () => openFind();
   $("findClose").onclick = () => $("dFind").close();
@@ -351,3 +357,4 @@ function startSearch() {
     language(); toggle();
   })();
 }
+export {openFind, startSearch};

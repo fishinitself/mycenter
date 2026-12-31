@@ -1,3 +1,16 @@
+import Assignments from "./state/assignments.js";
+import Notifications from "./state/notifications.js";
+import Radar from "./state/radar.js";
+import {AGENT_NAMES, LANG, agentWords, t} from "./i18n.js";
+import {$, CFG, CHIP_MENU, TREE, ago, api, boardVersion, chipMenu, el, every, gi, icon, keepMenu, keepTree, prRef,
+  recapFresh, saveTree, sesName, sesTitle, setTree, sinceOf, toast, treeSig, tsSec, waitsForMe} from "./util.js";
+import {CHAINS, OPEN, OPS, RECAPS, cardHeights, cardResize, goTo, keepOpen, liveCard, meWhy, nowText, opNode,
+  opsCheck, opsPaint, saveOpen, setChains, setOpen, setRecaps} from "./sessions.js";
+import {mapApply, mapView} from "./map.js";
+import {CMD, RS_ACTIONS, RS_FLIGHT, actionOf, askDone, feedAsk, handedMark, inboxNeeds, isCmd, loadCal, loadFeeds,
+  loadMail, loadPrs, loadSuggest, mailAsk, ownersIndex, prAsk, prShort, renderInbox, renderRecaps, rowHanded} from "./inbox.js";
+import {CFGPROB, CFGVER, applyConfig, renderArchive, setCfgNews, setCfgProb, setCfgVer, setLiveIds} from "./settings.js";
+import {openCreate, renderPower, taskId, taskRow} from "./dialogs.js";
 // re-render a card only when its data changed, so animations and expanded "+N TC" stay put
 const NODES = new Map();
 let VIEW = document.documentElement.dataset.view === "map" ? "map" : "board";  // PANE-7: two views, the Board and the Map
@@ -460,7 +473,7 @@ function waitAsk(s) {
   // TURN-7 (#459): a permission names its tool; a recap words a question only when it read the session's last words
   // (its cutoff): a slow recap of question A that arrives after the session asked B does not word B
   if (s.label && s.label.code === "permission" && s.label.arg) return meWhy(s.label);  // M-0h (#627 G): one wording
-  const rc = typeof RECAPS === "undefined" ? null : RECAPS.get(s.entry.id);
+  const rc = RECAPS.get(s.entry.id);
   if (rc && rc.waits === "user" && rc.next && (!s.label || s.label.code === "question") && rc.cutoff && recapFresh(s, rc)) return rc.next;
   const p = (nowText(s.entry, "me") || "").split(/\n\s*\n/).filter(x => x.trim()).pop() || "";
   return p.replace(/[*_`#>]/g, "").replace(/\s+/g, " ").trim();
@@ -804,7 +817,7 @@ function stateGet() {
 // waits, 30 s in a background tab; a tab that comes back refreshes at once
 function statePace() {
   if (document.hidden) return 30000;
-  if (typeof OPS !== "undefined" && OPS.size) return 1000;
+  if (OPS.size) return 1000;
   return LAST && (LAST.live || []).some(s => s.lane === "busy") ? 3000 : 6000;
 }
 let PACE_WAKE = null;
@@ -1008,6 +1021,7 @@ async function searchTasks() {
 }
 const openKey = key => openCreate(key);
 let Q_BACK = "";  // PANE-9: the search that took the user somewhere: one click brings it back
+function setQBack(q) { Q_BACK = q; }
 function searchInfo() {
   const on = qWords().length > 0;
   $("q").parentNode.classList.toggle("on", on);
@@ -1057,7 +1071,7 @@ document.querySelectorAll("h2.sec").forEach(h => h.addEventListener("click", ev 
   if (h.dataset.sec === "arch") loadArchive();
 }));
 
-// G58 (#735): what this script does once at the page's start, called by main.js after every script is read
+// G58 (#735): what this script does once at the page's start, called by main.js once every module has run
 function startBoard() {
   (function ibwLoad() {  // an older board's one width of the right column: the default width of a stack beside the sessions
     try { const w = +localStorage.getItem("mc.ibw"); if (w) document.documentElement.style.setProperty("--ibw", ibwClamp(w) + "px"); } catch (_) {}
@@ -1080,3 +1094,7 @@ function startBoard() {
   applyLayout();
   verCheck(); every(verCheck, 15000);
 }
+export {ARCH, ARCH_READ, ARCH_TOTAL, FRONT, LAST, MATCH, NODES, SEARCH, VIEW, applySections, archiveMore, askFirst,
+  checkSources, cutTo, fitViewSw, loadArchive, paceKick, paceLoop, paintViewBtns, pickView, qHit, qWords, refresh,
+  resetPanels, runSearch, sessHit, setArch, setFront, setPanelCount, setQBack, setSide, srcName, startBoard,
+  updBanner, updGet, updRestart, viewMenu, waitAsk};

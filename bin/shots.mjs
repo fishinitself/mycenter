@@ -8,6 +8,7 @@
 // codex.png at twice the CSS size. Nothing of yours is touched (the demo has its own data and Claude home).
 import { spawn } from "node:child_process";
 import { launch, own } from "./chrome.mjs";
+import { SEAM_PATTERNS, seamAnswer } from "../tests/page_seam.mjs";  // G58: the page's names for the script
 import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
@@ -47,10 +48,11 @@ try {
   }
   const sock = new WebSocket(ws); await new Promise((r, j) => { sock.onopen = r; sock.onerror = j; });
   let id = 0; const pend = new Map();
-  sock.onmessage = m => { const d = JSON.parse(m.data); if (pend.has(d.id)) { pend.get(d.id)(d); pend.delete(d.id); } };
+  sock.onmessage = m => { const d = JSON.parse(m.data); if (d.method === "Fetch.requestPaused") { const [mm, pp] = seamAnswer(d.params); sock.send(JSON.stringify({id: ++id, method: mm, params: pp})); return; } if (pend.has(d.id)) { pend.get(d.id)(d); pend.delete(d.id); } };
   const cmd = (method, params = {}) => new Promise(r => { const i = ++id; pend.set(i, r); sock.send(JSON.stringify({id: i, method, params})); });
   const ev = async expr => (await cmd("Runtime.evaluate", {expression: expr, awaitPromise: true, returnByValue: true})).result?.result?.value;
   await cmd("Emulation.setDeviceMetricsOverride", {width: W, height: H, deviceScaleFactor: SCALE, mobile: false});
+  await cmd("Fetch.enable", {patterns: SEAM_PATTERNS});
   await cmd("Page.navigate", {url: `http://127.0.0.1:${port}/`});
   await sleep(7000);
 

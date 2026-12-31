@@ -1,7 +1,7 @@
 // ASG-21 (#721): the page's assignments, the first of its ES modules. This module alone holds what the page knows of
 // them (the server's list, the row each belongs to, the ones this tab made and still tells about); other scripts ask
 // it through what it exports and draw. No DOM and no words here: it says what to tell (message keys), the views say
-// it. The classic scripts reach it as globalThis.Assignments, once the page has run it ("mc:Assignments").
+// it. The page's scripts import it as Assignments (its default export).
 //
 // ASG-6 (#693): a hand-over is an assignment of the board (state.assignments): a row's is the newest that names it, and
 // the row shows its state; the page keeps none of its own. This tab tells what becomes of the ones it made (typed in,
@@ -65,6 +65,4 @@ export function forget(row) { byRow.delete(row); }
 export function reset() { list = []; byRow = new Map(); mineMap.clear(); fresh.clear(); }
 
 const api = Object.freeze({mine, fromState, rowHanded, forSession, needing, watching, forget, reset});
-globalThis.Assignments = api;
-if (typeof dispatchEvent === "function") dispatchEvent(new Event("mc:Assignments"));
 export default api;

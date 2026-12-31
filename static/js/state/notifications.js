@@ -1,8 +1,8 @@
 // G56 (#736): what Your turn's notifications know, as a page module (ARCH-9..ARCH-13): the waits seen so far, which of
 // them are news (NOTE-1), which this tab may tell among the board's tabs (NOTE-4) and what the one notification is
 // (NOTE-2, #680). No DOM, no words, no storage: the view shows and closes the browser's notifications and keeps the
-// tabs' shared record (localStorage, under their lock); this module decides. The classic scripts reach it as
-// globalThis.Notifications, once the page has run it ("mc:Notifications").
+// tabs' shared record (localStorage, under their lock); this module decides. The page's scripts import
+// it as Notifications (its default export).
 let seen = null;          // a session's id -> when its wait began, as the last look saw it; null before the first look
 const FRONT_MS = 20000;   // NOTE-4: a tab that said it was in front less than this ago still is
 const CLAIM_MS = 3600e3;  // NOTE-4: a claim older than this is forgotten
@@ -45,6 +45,4 @@ export function plan(ids, waits) {
 export function reset(looked = false) { seen = looked ? new Map() : null; }
 
 const api = Object.freeze({look, inFront, claim, plan, reset});
-globalThis.Notifications = api;
-if (typeof dispatchEvent === "function") dispatchEvent(new Event("mc:Notifications"));
 export default api;

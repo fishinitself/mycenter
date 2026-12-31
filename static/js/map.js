@@ -1,3 +1,10 @@
+import Radar from "./state/radar.js";
+import {LANG, t} from "./i18n.js";
+import {BUILD_LOOK, CHIP_MENU, branchChip, buildState, buildsState, colorOf, dotsBtn, el, gi, icon, legendPick,
+  nodeOf, prChip, prName, sesKey, sesName, sesTitle, sinceOf, taskChip, titleOf, waitsForMe} from "./util.js";
+import {atPointer, cardMenu, goTo, since, stateOf} from "./sessions.js";
+import {feedAsk, feedsOn, liveOwner, objectOf, prFixes, prRed, sessionWaits} from "./inbox.js";
+import {FRONT, LAST, VIEW, askFirst, cutTo, refresh, waitAsk} from "./board.js";
 // ---- the map: the sessions as a tree, the focus open (CARD-21, CARD-22, CARD-26..CARD-32) ----
 // Every live session is a leaf of a tree (a root, a branch for each state; a branch the user folded keeps only the
 // leaves the focus needs, CARD-31); the session in focus (CARD-28) is open to
@@ -69,9 +76,9 @@ function mapLongest(sessions) {
 // CARD-29 (#514): what is wrong at a session, from what the board already knows: its pull requests whose builds
 // failed (✗ CI; seen or not: a red build stays red), and the Radar's items that wait for it (💬)
 function mapBadges(sid) {
-  const prs = typeof Radar !== "undefined" ? Radar.allPrs() : [];
+  const prs = Radar.allPrs();
   const red = prs.filter(p => liveOwner(p) === sid && prRed(p).length).length;
-  const asks = typeof sessionWaits === "function" ? sessionWaits(sid).length : 0;
+  const asks = sessionWaits(sid).length;
   return {red, asks};
 }
 // CARD-28 (#514): n: the next session that waits for the user after the one in focus, in the cards' order (as the
@@ -289,8 +296,8 @@ function mapAsks(sessions, o) {
 }
 // CARD-43 (#552): the board's record of a part's pull request, for its meaning
 function mapLive(p) {
-  const pr = p.kind === "pr" && typeof Radar !== "undefined" ? Radar.prByUrl(p.node.ref) : null;
-  return pr ? {role: pr.role, category: pr.category, red: typeof prRed === "function" ? prRed(pr).length : 0} : null;
+  const pr = p.kind === "pr" ? Radar.prByUrl(p.node.ref) : null;
+  return pr ? {role: pr.role, category: pr.category, red: prRed(pr).length} : null;
 }
 // CARD-43 (#552): "Blocks 2 · Waiting for you 1 · In progress 2 · Done 2": the meanings that have parts
 const mapSum = n => n && MAP_MEAN.some(x => n[x]) ? el("div", {class: "mo-sum"}, ...MAP_MEAN.filter(x => n[x]).flatMap((x, i) =>
@@ -758,8 +765,8 @@ const mapNs = n => n >= 2 ? el("span", {class: "mn-bd ask mo-ns", text: t("mapNS
 // CARD-43 (#554): the board's own Fix it for a part that blocks: a pull request's failed checks (CI-11) or a failed
 // build of mine in the builds feed (the same build: its link). [label, run] or null
 function mapFixOf(p) {
-  if (p.kind === "pr" && typeof Radar !== "undefined" && typeof prFixes === "function") { const pr = Radar.prByUrl(p.node.ref); return pr ? prFixes(pr)[0] || null : null; }
-  if (p.kind !== "build" || typeof Radar === "undefined" || !Radar.feed("builds")) return null;
+  if (p.kind === "pr") { const pr = Radar.prByUrl(p.node.ref); return pr ? prFixes(pr)[0] || null : null; }
+  if (p.kind !== "build" || !Radar.feed("builds")) return null;
   const g = p.node.tc || {}, url = g.root ? g.root.url : g.chain_url;
   const it = url && (Radar.feed("builds").items || []).find(x => objectOf(x).fix && x.url === url);  // M-0o
   return it ? [t("fixIt"), () => feedAsk("builds", it)] : null;
@@ -767,7 +774,7 @@ function mapFixOf(p) {
 // CARD-43 (#554): what a row of a task in focus offers: Answer (its waiting session), Fix it (what blocks), and the way
 // to the part's session
 function mapActs(p) {
-  const live = typeof LAST !== "undefined" && LAST && LAST.live || [], s = p.kind === "ask" ? p.s : live.find(x => x.entry.id === p.sid);
+  const live = LAST && LAST.live || [], s = p.kind === "ask" ? p.s : live.find(x => x.entry.id === p.sid);
   const fix = mapFixOf(p), btn = (cls, text, title, run) => el("button", {class: "mini-btn mo-act " + cls, text, title,
     onclick: ev => { ev.stopPropagation(); ev.preventDefault(); run(); }});
   return [p.kind === "ask" ? btn("primary", t("mapAnswer"), t("goTo") + " " + sesName(s), () => goTo(s)) : null,
@@ -781,7 +788,7 @@ function mapPartBody(p, acts) {
 function mapPartWords(p) {
   // CARD-43 (#553): a session of the task that waits for me: its name, and its question first
   if (p.kind === "ask") return [el("span", {class: "chip mo-ask"}, el("span", {class: "dot"}), " " + cutTo(sesTitle(p.s, true), 40)),  // S-22 (#628): the short headline
-    el("span", {class: "tn-t", text: cutTo(typeof askFirst === "function" && typeof waitAsk === "function" ? askFirst(waitAsk(p.s)) : "", 140)})];
+    el("span", {class: "tn-t", text: cutTo(askFirst(waitAsk(p.s)), 140)})];
   if (p.kind === "pr" || p.kind === "branch") return [mapObjChip(p.node, p.sid), mapObjTitle(p.node)];
   if (p.kind === "build") {
     const g = p.node.tc || {}, bs = buildState(g);  // M-0j
@@ -794,9 +801,9 @@ function mapPartWords(p) {
     el("span", {class: "tn-t", text: it.title || ""})];
 }
 function mapPartSig(p, acts) {
-  if (acts) { const live = typeof LAST !== "undefined" && LAST && LAST.live || [];
+  if (acts) { const live = LAST && LAST.live || [];
     return [mapPartSig(p), !!mapFixOf(p), p.kind !== "ask" && live.some(x => x.entry.id === p.sid)]; }
-  if (p.kind === "ask") return [p.sid, sesName(p.s), typeof waitAsk === "function" ? waitAsk(p.s) : ""];
+  if (p.kind === "ask") return [p.sid, sesName(p.s), waitAsk(p.s)];
   if (p.kind === "build") { const g = p.node.tc || {}; return [g.state, g.status, g.root && g.root.name, g.title]; }
   if (p.kind === "msg") return [p.feed, p.item.where, p.item.who, p.item.title];
   return [p.node.ref, p.node.title, p.node.label, p.node.state, p.sid];
@@ -808,8 +815,8 @@ function mapView(sessions) {
   const valid = new Set([...sessions.map(s => "s:" + s.entry.id), ...every.objs.map(o => "o:" + o.ref)]);
   // CARD-26 (#515): the view on the screen now, kept when the focus changes so the tree stays where the eye left it
   const before = MAPV.root && MAPV.root.isConnected && MAPV.b ? mapCurView() : null;
-  const nx = mapNextFocus(MAPF, {tty: (typeof FRONT !== "undefined" && FRONT.tty) || null, follow: MAPF.follow, valid,
-    busy: !!(typeof CHIP_MENU !== "undefined" && CHIP_MENU), sessions: sessions.map(s => ({id: s.entry.id, tty: s.tty, lane: s.lane}))});
+  const nx = mapNextFocus(MAPF, {tty: FRONT.tty || null, follow: MAPF.follow, valid,
+    busy: !!CHIP_MENU, sessions: sessions.map(s => ({id: s.entry.id, tty: s.tty, lane: s.lane}))});
   Object.assign(MAPF, nx);
   if (MAPF.key !== MAPF.shown) {
     if (MAPF.shown && before) MAPF.views.set(MAPF.shown, before);
@@ -827,7 +834,7 @@ function mapView(sessions) {
   let parts = [];
   if (center && center.startsWith("o:")) {
     const o = every.objs.find(x => "o:" + x.ref === center);
-    if (o) parts.push(...mapParts(sessions, o, typeof Radar !== "undefined" ? Radar.allPrs() : [], typeof sesKey === "function" ? sesKey : null), ...(o.kind === "task" && typeof feedsOn === "function" ? mapMsgs(o.ref, feedsOn()) : []));
+    if (o) parts.push(...mapParts(sessions, o, Radar.allPrs(), sesKey), ...(o.kind === "task" ? mapMsgs(o.ref, feedsOn()) : []));
   }
   // CARD-43 (#552): a task in focus counts its parts by what they mean for it, and its sessions that wait for me
   const cobj = center && center.startsWith("o:") ? every.objs.find(x => "o:" + x.ref === center) : null;
@@ -848,12 +855,12 @@ function mapView(sessions) {
   }
   const lit = new Set(m.sessions.map(s => "s:" + s.entry.id).filter(k => k !== center));
   // CARD-31 (#514): a folded branch keeps the focus, the leaves linked to it and the terminal's session
-  const termS = typeof FRONT !== "undefined" && FRONT.tty ? sessions.find(s => s.tty === FRONT.tty) : null, term = termS ? "s:" + termS.entry.id : null;
+  const termS = FRONT.tty ? sessions.find(s => s.tty === FRONT.tty) : null, term = termS ? "s:" + termS.entry.id : null;
   const fold = mapFolded(sessions, MAP_FOLD, new Set([center, term, ...lit]));
   const leaves = fold.shown;
   // CARD-28: an object is as wide as its text really is: one line up to 400px, else two balanced lines
   for (const o of m.objs) {
-    const n = o.node, live = typeof Radar !== "undefined" && Radar.prByUrl(o.ref);
+    const n = o.node, live = Radar.prByUrl(o.ref);
     const chip = o.kind === "task" ? "T " + o.ref + (n.owner ? " ^" : "") : o.kind === "branch" ? "B " + n.ref + " TC o"  // what the box holds, for its size's cache
       : "P " + prName({label: n.label, ref: o.ref}) + (!live && n.state ? " · " + n.state.toLowerCase() : "");
     const home = (o.links.find(l => l.role === "own" && !l.closed) || o.links[0]).sid;
@@ -1090,3 +1097,4 @@ addEventListener("keydown", ev => {
   else if (ev.key === "-" || ev.key === "−") { ev.preventDefault(); mapZoomBy(1 / 1.25); }
 });
 addEventListener("resize", () => { if (VIEW === "map") mapApply(); });
+export {mapApply, mapSetFocus, mapView};

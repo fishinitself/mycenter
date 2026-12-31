@@ -2489,14 +2489,13 @@ ASG-20. **A send to another agent goes through an outbox** (#720, epic #722). Be
 ASG-21. **The page's assignments are an ES module** (#721, epic #722). What the page knows of assignments (the server's
         list, the row each belongs to, the hand-overs this tab made and still tells about) lives in one ES module,
         `static/js/state/assignments.js`, with no build step: it has no DOM and no words, it says which message to tell
-        and the views say it and draw. The classic scripts reach it only through its API (`globalThis.Assignments`:
-        `mine`, `fromState`, `rowHanded`, `forSession`, `needing`, `watching`), and the page's first loads wait for it
-        (`mcModule`). A check forbids the classic scripts its maps and the server's list (board.js only hands each
-        state's to it); check_page parses each module as one and runs this module's model. The pattern for the next
-        modules (notifications, the Radar's state): one file under `static/js/state/`, loaded as a module, state private,
-        API frozen on `globalThis`, an "mc:<Name>" event once it runs, pure (no DOM, no words), tested in check_page.
-        The page's first loads and its state polling start once its modules have run (check_page: no `paceLoop()`
-        outside that wait).
+        and the views say it and draw. The page's scripts reach it only through its API, its default export imported as
+        `Assignments` (`mine`, `fromState`, `rowHanded`, `forSession`, `needing`, `watching`). A check forbids the
+        scripts its maps and the server's list (board.js only hands each state's to it); check_page parses each module
+        as one and runs this module's model. The pattern for the next modules (notifications, the Radar's state): one
+        file under `static/js/state/`, state private, API frozen and its default export, pure (no DOM, no words),
+        tested in check_page. The page's first loads and its state polling start once every module has run (check_page:
+        `paceLoop()` only in `startDialogs`, which `main.js` calls).
 ASG-22. **A task whose arrival cannot be proven is not sent again by itself** (#732, epic #722). Where the board cannot
         tell whether a send arrived (Codex took longer than its answer's time; an unheld send with no prompt in the
         target's log two minutes after its last renewal: a busy Codex keeps a queued text, a log may be missing), the
@@ -2779,29 +2778,34 @@ ARCH-8. **What the board keeps has one owner.** Each file and folder under the b
 ARCH-9. **The page's shared state is in native ES modules,** one per subject, under `static/js/state/`, with no build
         step: its state private, its operations named and exported, its API the default export, frozen. A subject
         moved there is held nowhere else (ASG-21).
-ARCH-10. **A page module depends only on other page modules:** it imports `./<name>.js` of `static/js/state/`
-        statically, never at run time, and uses nothing of the classic scripts.
+ARCH-10. **A state module depends only on other state modules:** it imports `./<name>.js` of `static/js/state/`
+        statically, never at run time, and uses nothing of the page's scripts.
 ARCH-11. **A page module holds data and decisions, not the page:** no DOM, no words (it returns a message's key and
         its arguments, and the view translates them), no network, no storage, no timers; the time is the caller's or
         the clock's.
 ARCH-12. **One owner per subject on the page.** The server's field of a subject is handed to its module in one place
-        (for assignments, `board.js`'s refresh), and the classic scripts use the module's operations, never its
-        indexes, its caches or the raw field; the names the subject had in the classic scripts are not used again.
+        (for assignments, `board.js`'s refresh), and the page's scripts use the module's operations, never its
+        indexes, its caches or the raw field; the names the subject had in the scripts are not used again.
         Every module is listed in check_page with what it owns.
-ARCH-13. **The classic scripts reach a module through one bridge:** the module puts its API, and only that, on
-        `globalThis.<Name>`, then says "mc:<Name>" once. The bridges go when the last classic script has moved.
-ARCH-14. **The page starts in a known order.** The classic scripts run in their order (`i18n`, `util`, `sessions`,
-        `map`, `inbox`, `board`, `settings`, `dialogs`, `search`, `summary`, `main`), none async or deferred, and only the page's
-        modules are `type="module"`. Modules run after the classic scripts, so the page's first loads and its polling
-        wait for every module (`mcModule`, in `dialogs.js`); a script uses a later one only inside functions.
+ARCH-13. **The page has no globals of its own** (G58, #746). Every page script is a native ES module: it imports
+        exactly the names it uses from the script that declares them (a state module: its default export, by its
+        name), with `import {a, b} from "./x.js";`, never at run time; it exports, in one `export {…};` at its end,
+        only what another script imports; nothing of the page's goes on `window` or `globalThis`, and no event says
+        that a module is there. A name of neither the page nor the browser is a slip (check_page, with the scopes
+        `tests/jstok.js` reads). The browser tests reach the page's names through a seam of their own
+        (`tests/page_seam.mjs`).
+ARCH-14. **The page starts in a known order.** `index.html` loads one script file, the entry module `main.js` (beside
+        it only its inline scripts: the theme before the first paint, the token), none async, deferred or nomodule.
+        Once every module has run, `main.js` calls the scripts' start functions in their order (`inbox`, `board`,
+        `settings`, `dialogs`, `search`, `summary`); the page's first loads and its polling start in `startDialogs`.
 ARCH-15. **The page's transport and texts have one owner each:** only `util.js` calls the network (`api()`, and
         `boardVersion()` without the page's token), and `api`, `I18N` and `t` are defined once.
 ARCH-17. **A page script declares; `main.js` starts (#743).** A script's top level only declares its names and sets up its
         own data; what it does once at the start with page functions or another script's names (wiring the page, the
         first loads) is in its one `start<Name>()` (`board.js`: `startBoard`), which `main.js` calls, and only those, in
-        the scripts' order. No script assigns another's variable: it calls the owner's setter (`setCfg`, `setLang`,
-        `setOpen`, ...). So the scripts can become modules (G58), whose order of running is their own and whose
-        imported names cannot be assigned. check_page reads the scripts with a tokenizer (`tests/jstok.js`).
+        the scripts' order: modules that import each other run in an order of their own. No script assigns another's
+        variable (an imported name cannot be): it calls the owner's setter (`setCfg`, `setLang`, `setOpen`, ...).
+        check_page reads the scripts with a tokenizer (`tests/jstok.js`).
 ARCH-16. **Each document has one job.** `docs/rules.md` says what the board does now, every rule tied to a test
         (`tests/test_spec.py`); `docs/architecture.md` describes how it is built and how data flows; Issues hold defects
         and work to do; `CLAUDE.md` says how to work on the code and points to these rules. What comes next and in which
@@ -2811,7 +2815,7 @@ ARCH-16. **Each document has one job.** `docs/rules.md` says what the board does
 
 Where sources differ today; each is a candidate for the next piece of work.
 
-G1–G40, G42 (the security rules, epic #207), G44 (the agent layer: the page by the server's answers, #329; every agent's closed sessions, #333), G45 (a source's text in the new-session dialog, SRC-12), G47 (the plugin in a real Codex, checked by hand on Codex 0.178–0.179 with the plugin updated from 0.6.12 to 0.6.24: its hooks fire from Codex's copy and stay trusted after the update, its MCP tools are offered and answer, a closed thread resumes from the board, #379), G49 (Your turn as one decision: the mark decides, #453, #455; a recap decides nothing, #457; the permission's tool, a recap's cutoff, a turn with no answer, a question's age, #459), G56, G57 (the notifications' and the Radar's state as page modules, #736, #737) and G52–G55 (Codex's Advanced while Codex is off, #491; another agent's threads on closed cards, #492; a removed place on its sessions' card, #493; a quiet first session and its object's turn, #494) are closed: the code does what the rules say. A new gap gets a row here, with the open issue that tracks it; a row whose issue is closed fails the check (`bin/check_gaps.py`, run in CI, #614):
+G1–G40, G42 (the security rules, epic #207), G44 (the agent layer: the page by the server's answers, #329; every agent's closed sessions, #333), G45 (a source's text in the new-session dialog, SRC-12), G47 (the plugin in a real Codex, checked by hand on Codex 0.178–0.179 with the plugin updated from 0.6.12 to 0.6.24: its hooks fire from Codex's copy and stay trusted after the update, its MCP tools are offered and answer, a closed thread resumes from the board, #379), G49 (Your turn as one decision: the mark decides, #453, #455; a recap decides nothing, #457; the permission's tool, a recap's cutoff, a turn with no answer, a question's age, #459), G56, G57 (the notifications' and the Radar's state as page modules, #736, #737), G58 (the page as native ES modules, one entry, no globals, #735) and G52–G55 (Codex's Advanced while Codex is off, #491; another agent's threads on closed cards, #492; a removed place on its sessions' card, #493; a quiet first session and its object's turn, #494) are closed: the code does what the rules say. A new gap gets a row here, with the open issue that tracks it; a row whose issue is closed fails the check (`bin/check_gaps.py`, run in CI, #614):
 
 | # | Rule | Gap | Issue |
 |---|------|-----|-------|
@@ -2821,6 +2825,6 @@ G1–G40, G42 (the security rules, epic #207), G44 (the agent layer: the page by
 | G48 | AG-6, CX-9 | Codex sessions in Terminal and tmux are tested up to the driver's call (the command line it gets), not in a real terminal; iTerm2 was checked by hand (#379) | #622 |
 | G50 | SRC-13 | Gitea and Teams are not list sources yet: Gitea's issues and pull requests, Teams' message search (#468) | #468 |
 | G51 | SRC-13 | A list judges what waits for me only in Jira's and GitHub's items and in the pull requests the board reads (SRC-14): Slack's and Linear's items, GitLab's issues and the pull requests the board does not read have no judgment yet; only Jira, GitHub, Slack, Linear and GitLab offer ready-made choices (Bitbucket's projects and repositories not yet) | #623 |
-| G58 | ARCH-13, ARCH-14 | The page is still mostly classic scripts sharing globals: the end state is native ES modules with explicit imports and one entry point, without the bridges | #735 |
 | G59 | ARCH-4 | `services/connections.py` holds every service kind in one module: the end state is shared contracts and a registry there, one module per service kind | #738 |
 | G60 | ARCH-16 | The plan is `docs/PLAN.md`, partly out of date: the end state is `docs/ROADMAP.md`, with work items only in Issues | #739 |
+| G61 | ARCH-9, ARCH-11 | The session's and the object's presentation models (`sesKey`, `sesName`, `stateOf`, `objectOf`, …) still sit in the views' scripts: the end state is state modules with no DOM and no words | #745 |

@@ -1,3 +1,4 @@
+import {CFG} from "./util.js";
 // ---- i18n: ru / en, choice remembered in this browser ----
 const I18N = {
   ru: {handOverNew: "Передать в новую сессию", handOverTitle: "Передать работу «{0}» новой сессии", 
@@ -572,3 +573,4 @@ function labelText(l) {
   s = agentWords(s, l.agent);
   return l.snoozed ? t("snoozed") + " · " + s : s;
 }
+export {AGENT_NAMES, I18N, LANG, agentWords, applyStatic, setLang, t};

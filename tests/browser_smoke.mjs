@@ -3,6 +3,7 @@
 // Run: node tests/browser_smoke.mjs   (Node 22+; Chrome from $CHROME, else the usual install paths; no Chrome: skipped)
 import { spawn } from "node:child_process";
 import { launch, own } from "../bin/chrome.mjs";
+import { SEAM_PATTERNS, seamAnswer } from "./page_seam.mjs";
 import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
@@ -46,6 +47,7 @@ try {
   let id = 0; const pend = new Map();
   sock.onmessage = m => {
     const d = JSON.parse(m.data);
+    if (d.method === "Fetch.requestPaused") { const [mm, pp] = seamAnswer(d.params); sock.send(JSON.stringify({id: ++id, method: mm, params: pp})); return; }  // G58: tests/page_seam.mjs
     if (pend.has(d.id)) { pend.get(d.id)(d); pend.delete(d.id); return; }
     if (d.method === "Page.javascriptDialogOpening") {  // #594: an alert or confirm would stop the page: say so, dismiss it
       errors.push("a dialog opened: " + d.params.type + " " + d.params.message);
@@ -83,6 +85,14 @@ try {
     window.fetch = function (u, o) { const k = (++n) + " " + String(u && u.url || u) + " " + String(o && o.body || "").slice(0, 80); window.__pending.set(k, performance.now());
       return f0.apply(this, arguments).finally(() => window.__pending.delete(k)); }; }`});
   await cmd("Emulation.setDeviceMetricsOverride", {width: 1400, height: 900, deviceScaleFactor: 1, mobile: false});
+  // G58 (#735): the page as the board serves it, with nothing of the tests' in it: its modules run, the board draws its
+  // panes and asks for the state, and nothing fails; then the same page again with the tests' seam (page_seam.mjs)
+  await cmd("Page.navigate", {url: `http://127.0.0.1:${port}/`});
+  let plain = false;
+  for (let i = 0; i < 300 && !(plain = await ev("document.readyState === 'complete' && !!document.querySelector('#panelTools button') && performance.getEntriesByType('resource').some(e => /\\/api\\/state/.test(e.name))", "page ready")); i++) await sleep(100);
+  if (!plain) errors.push("the page as served did not start: no pane buttons or no state asked for");
+  if (await ev("typeof LAST + typeof api + typeof Radar", "page ready") !== "undefinedundefinedundefined") errors.push("the page's names are globals without the tests' seam: the scripts are not modules");
+  await cmd("Fetch.enable", {patterns: SEAM_PATTERNS});
   await cmd("Page.navigate", {url: `http://127.0.0.1:${port}/`});
   for (let i = 0; i < 300 && !(await ev("typeof LAST !== 'undefined' && !!LAST && document.readyState === 'complete'", "page ready")); i++) await sleep(100);
   const title = await ev("document.querySelector('h1') && document.querySelector('h1').textContent", "title");
@@ -1689,16 +1699,11 @@ try {
   // ASG-6 (#693), S-10a, S-10b: a row's hand-over is the server's assignment, its state on the row; this tab tells what
   // becomes of the assignments it made, never of another tab's or of one made before it loaded; cancelled or not
   // delivered, the row offers Hand over again
-  // ASG-21 (#721): the page runs its assignments module, the classic scripts reach it only through its API
-  const mod = await ev(`[Object.isFrozen(Assignments), typeof Assignments.fromState, typeof ASSIGNED, typeof ASSIGN_MINE,
-    !!document.querySelector('script[type=module][src="/js/state/assignments.js"]')].join()`, "assignments module");
-  if (mod !== "true,function,undefined,undefined,true") errors.push("the assignments module (ASG-21): " + mod);
-  // G56 (#736): the notifications' module runs on the real page; their old globals are gone
-  const nmod = await ev(`[Object.isFrozen(Notifications), typeof Notifications.look, typeof TURN_SEEN, typeof TURN_NOTES].join()`, "notifications module");
-  if (nmod !== "true,function,undefined,undefined") errors.push("the notifications module (G56, ARCH-13): " + nmod);
-  // G57 (#737): the Radar's module runs on the real page and has its sources; their old globals are gone
-  const rmod = await ev(`[Object.isFrozen(Radar), typeof Radar.allPrs, typeof PRS, typeof FEEDS, typeof DISMISSED, typeof PENDING].join()`, "radar module");
-  if (rmod !== "true,function,undefined,undefined,undefined,undefined") errors.push("the Radar's module (G57, ARCH-13): " + rmod);
+  // ASG-21 (#721), G56 (#736), G57 (#737): the page's state modules run on the real page, their APIs frozen (their
+  // old names are gone: check_page's MODULE table)
+  const mod = await ev(`[Object.isFrozen(Assignments), typeof Assignments.fromState, Object.isFrozen(Notifications), typeof Notifications.look,
+    Object.isFrozen(Radar), typeof Radar.allPrs].join()`, "state modules");
+  if (mod !== "true,function,true,function,true,function") errors.push("the state modules (ASG-21, G56, G57): " + mod);
   const asked = await ev(`(() => {
     const said = [], t0 = toast; toast = m => said.push(m); Assignments.reset();
     const A = (id, sid, rows, state, at = 1) => ({id, sid, rows, state, at});

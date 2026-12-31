@@ -1,7 +1,7 @@
-// ARCH-10, G58 (#735): a small tokenizer for the page's scripts, without a parser to install: it knows strings,
+// ARCH-13, ARCH-17, G58 (#735): a small tokenizer for the page's scripts, without a parser to install: it knows strings,
 // template literals (their ${…} read as code, nested), comments and regular expressions, and gives the code's
 // identifiers with what comes before and after them. check_page uses it to find the names a script uses of another
-// (what it must import) and its top-level statements.
+// (what it must import: refs), what it declares (topNames) and what runs at its load (eagerRefs).
 "use strict";
 
 const ID0 = /[A-Za-z_$\u00c0-\uffff]/, IDN = /[\w$\u00c0-\uffff]/;
@@ -74,32 +74,6 @@ function tokens(src) {
   }
   if (stack.length) throw new Error("unbalanced braces: " + stack.join(""));
   return out;
-}
-
-// the names a script uses that are not a property (after "." or "?."), an object's key ({key: …}) or a label: what it
-// may need of another script
-function usedNames(src) {
-  const ts = tokens(src), out = new Set();
-  for (let k = 0; k < ts.length; k++) {
-    const x = ts[k];
-    if (x.t !== "id") continue;
-    const p = ts[k - 1], n = ts[k + 1];
-    if (p && p.t === "punct" && (p.v === "." || p.v === "?.")) continue;
-    if (n && n.t === "punct" && n.v === ":" && p && p.t === "punct" && (p.v === "{" || p.v === ",") && !isTernary(ts, k)) continue;
-    out.add(x.v);
-  }
-  return out;
-}
-// whether the ":" after ts[k] closes a "? …" (a ternary), not an object's key
-function isTernary(ts, k) {
-  let depth = 0;
-  for (let j = k - 1; j >= 0; j--) {
-    const v = ts[j].t === "punct" ? ts[j].v : null;
-    if (v === ")" || v === "]" || v === "}") depth++;
-    else if (v === "(" || v === "[" || v === "{") { if (!depth) return false; depth--; }
-    else if (v === "?" && !depth) return true;
-  }
-  return false;
 }
 
 // the names a script declares at its top level (functions, classes, const/let/var, a destructured const's names)
@@ -197,43 +171,165 @@ function eagerRefs(src, names) {
       if (p && p.t === "id" && /^(function|class|const|let|var)$/.test(p.v)) continue;  // the name declared, not used
       if (p && p.t === "punct" && p.v === "*" && ts[k - 2] && ts[k - 2].v === "function") continue;
       if (p && p.t === "punct" && (p.v === "." || p.v === "?.")) continue;
-      if (n && n.t === "punct" && n.v === ":" && p && p.t === "punct" && (p.v === "{" || p.v === ",") && !isTernary(ts, k)) continue;
+      if (n && n.t === "punct" && n.v === ":" && p && p.t === "punct" && (p.v === "{" || p.v === ",")) continue;
       out.push([x.line, x.v]);
     }
   }
   return out;
 }
 
-// every name a script declares anywhere (in a function too): const/let/var (each name of a list), functions, and the
-// parameters of functions and arrows; coarse, so a check that looks for another script's variable skips a name the
-// script has of its own
-function declaredNames(src) {
-  const ts = tokens(src), out = new Set();
-  const isPunct = (x, v) => x && x.t === "punct" && x.v === v;
-  for (let k = 0; k < ts.length; k++) {
-    const x = ts[k];
-    if (x.t === "id" && (x.v === "function" || x.v === "class") && ts[k + 1] && ts[k + 1].t === "id") out.add(ts[k + 1].v);
-    if (x.t === "id" && /^(const|let|var)$/.test(x.v)) {
-      let d = 0;
-      for (let j = k + 1; j < ts.length; j++) {
-        const y = ts[j];
-        if (y.t === "punct" && "{([".includes(y.v)) d++;
-        else if (y.t === "punct" && "})]".includes(y.v)) { if (!d) break; d--; }
-        else if (!d && (isPunct(y, ";"))) break;
-        else if (!d && j > k + 1 && y.line !== ts[j - 1].line && y.t === "id" && /^(const|let|var|function|class|if|for|return)$/.test(y.v)) break;
-        if (y.t === "id" && (j === k + 1 || isPunct(ts[j - 1], ",") || isPunct(ts[j - 1], "{") || isPunct(ts[j - 1], "[")) && !isPunct(ts[j + 1], ":")) out.add(y.v);
+// G58: the names a script uses and what each one is: a local of some function or block, one of the script's own
+// top-level names, or free (another script's, or the browser's). Scopes are blocks and functions; a declaration counts
+// in its whole block (hoisting, roughly). -> [{name, line, where: "local" | "top" | "free", assign}]
+function refs(src) {
+  const ts = tokens(src);
+  const P = (x, v) => x && x.t === "punct" && x.v === v;
+  const close = k => { let d = 0; for (let j = k; j < ts.length; j++) { const v = ts[j].t === "punct" ? ts[j].v : null;
+    if (v === "(" || v === "[" || v === "{") d++; else if (v === ")" || v === "]" || v === "}") { d--; if (!d) return j; } } return ts.length - 1; };
+  const exprEnd = k => {  // the end of an expression starting at k (a concise arrow's body)
+    let d = 0, j = k;
+    for (; j < ts.length; j++) {
+      const v = ts[j].t === "punct" ? ts[j].v : null;
+      if (v === "(" || v === "[" || v === "{") d++;
+      else if (v === ")" || v === "]" || v === "}") { if (!d) return j - 1; d--; }
+      else if (!d && (v === "," || v === ";")) return j - 1;
+      else if (!d && j > k && ts[j].line !== ts[j - 1].line && ts[j].t === "id" && /^(const|let|var|function|class|if|for|return|while|try)$/.test(ts[j].v)) return j - 1;
+    }
+    return j - 1;
+  };
+  const stmtEnd = j => {  // the last token of the statement starting at j (a loop's body without braces)
+    const x = ts[j], id = v => x && x.t === "id" && x.v === v;
+    if (P(x, "{")) return close(j);
+    if (id("if")) { const e = stmtEnd(close(j + 1) + 1); return ts[e + 1] && ts[e + 1].t === "id" && ts[e + 1].v === "else" ? stmtEnd(e + 2) : e; }
+    if (id("for") || id("while")) return stmtEnd(close(j + 1) + 1);
+    let d = 0;
+    for (let m = j; m < ts.length; m++) {
+      const v = ts[m].t === "punct" ? ts[m].v : null;
+      if (v === "(" || v === "[" || v === "{") d++;
+      else if (v === ")" || v === "]" || v === "}") { if (!d) return m - 1; d--; }
+      else if (!d && v === ";") return m;
+      else if (!d && m > j && ts[m].line !== ts[m - 1].line && ts[m].t === "id" && /^(const|let|var|function|class|if|for|return|while|try|else)$/.test(ts[m].v)) return m - 1;
+    }
+    return ts.length - 1;
+  };
+  const KEYWORD = /^(if|for|while|switch|catch|with|function|return|typeof|new|delete|void|in|of|instanceof|await|yield|async|do|else|try|finally|throw|case|default|break|continue|this|null|true|false|undefined|const|let|var|class|extends|super|import|export|from|as|get|set|static)$/;
+  const isFnBrace = k => {  // ts[k] is "{": a function's or method's body
+    const p = ts[k - 1];
+    if (P(p, "=>")) return true;
+    if (!P(p, ")")) return false;
+    let d = 0, j = k - 1;
+    for (; j >= 0; j--) { const v = ts[j].t === "punct" ? ts[j].v : null; if (v === ")") d++; else if (v === "(") { d--; if (!d) break; } }
+    const b = ts[j - 1];
+    return !(b && b.t === "id" && /^(if|for|while|switch|catch|with)$/.test(b.v));
+  };
+  const top = {parent: null, decl: new Set()}, scopeAt = new Array(ts.length);
+  const binding = new Set();  // token indexes that declare a name
+  const pending = new Map();  // index of a "{" -> the scope made for it beforehand (a function's parameters, a catch's)
+  const popAt = new Map();    // index -> scopes to leave after it
+  const stack = [top], ranges = [];
+  const cur = () => stack[stack.length - 1];
+  const leaveAfter = (j, sc) => { if (!popAt.has(j)) popAt.set(j, []); popAt.get(j).push(sc); };
+  // the names a binding pattern from k to e declares, into scope sc: a, {a, b: c, ...d}, [a, , b = 1]
+  const pattern = (k, e, sc) => {
+    for (let m = k; m <= e; m++) {
+      const x = ts[m];
+      if (x.t !== "id" || KEYWORD.test(x.v)) continue;
+      const p = ts[m - 1], n = ts[m + 1];
+      if (P(n, ":") && !P(p, "?")) continue;           // a key: {key: name}
+      if (P(p, "=") && m !== k) { continue; }          // a default's value
+      if (m === k || P(p, "{") || P(p, ",") || P(p, "[") || P(p, "(") || P(p, "...") || P(p, ":")) { sc.decl.add(x.v); binding.add(m); }
+    }
+  };
+  // a parameter list ( … ) at k..j: a new scope with its names
+  const params = (k, j) => {
+    const sc = {parent: cur(), decl: new Set()};
+    let d = 0, start = k + 1;
+    for (let m = k + 1; m <= j; m++) {  // each parameter: its pattern up to "=" (its default is a use)
+      const v = ts[m].t === "punct" ? ts[m].v : null;
+      if (v === "(" || v === "[" || v === "{") d++;
+      if (v === ")" || v === "]" || v === "}") d--;
+      if ((d === 0 && v === ",") || m === j) {
+        let e = m - 1, dd = 0;
+        for (let q = start; q < m; q++) { const w = ts[q].t === "punct" ? ts[q].v : null; if (w === "(" || w === "[" || w === "{") dd++; if (w === ")" || w === "]" || w === "}") dd--; if (!dd && w === "=") { e = q - 1; break; } }
+        pattern(start, e, sc);
+        start = m + 1;
       }
     }
-    if (isPunct(x, "(")) {  // parameters: ( a, b = 1, {c} ) followed by => or a function's body
-      let d = 0, j = k;
-      for (; j < ts.length; j++) { const v = ts[j].t === "punct" ? ts[j].v : null; if (v === "(" || v === "[" || v === "{") d++; else if (v === ")" || v === "]" || v === "}") { d--; if (!d) break; } }
-      const after = ts[j + 1];
-      if (after && (isPunct(after, "=>") || (isPunct(after, "{") && ts[k - 1] && !(ts[k - 1].t === "id" && /^(if|for|while|switch|catch|with)$/.test(ts[k - 1].v)))))
-        for (let m = k + 1; m < j; m++) if (ts[m].t === "id" && (isPunct(ts[m - 1], "(") || isPunct(ts[m - 1], ",") || isPunct(ts[m - 1], "{") || isPunct(ts[m - 1], "[") || isPunct(ts[m - 1], "...")) && !isPunct(ts[m + 1], ":")) out.add(ts[m].v);
+    return sc;
+  };
+  for (let k = 0; k < ts.length; k++) {
+    const x = ts[k];
+    scopeAt[k] = cur();
+    if (P(x, "{")) {
+      const sc = pending.get(k) || {parent: cur(), decl: new Set()};
+      if (sc.parent !== cur() && !pending.has(k)) sc.parent = cur();
+      stack.push(sc); leaveAfter(close(k), sc);
+    } else if (P(x, "(")) {
+      const j = close(k), after = ts[j + 1];
+      if (P(after, "=>") || (P(after, "{") && isFnBrace(j + 1))) {
+        const sc = params(k, j);
+        ranges.push([k, j, sc]);  // a default may use an earlier parameter: f(s, id = s.id)
+        if (P(after, "{")) pending.set(j + 1, sc);
+        else if (P(ts[j + 2], "{")) pending.set(j + 2, sc);
+        else { stack.push(sc); leaveAfter(exprEnd(j + 2), sc); }
+      } else if (ts[k - 1] && ts[k - 1].t === "id" && ts[k - 1].v === "catch") {
+        const sc = {parent: cur(), decl: new Set()}; pattern(k + 1, j - 1, sc); if (P(after, "{")) pending.set(j + 1, sc);
+      } else if (ts[k - 1] && ts[k - 1].t === "id" && ts[k - 1].v === "for") {
+        const sc = {parent: cur(), decl: new Set()};
+        stack.push(sc);
+        const body = ts[j + 1];
+        leaveAfter(P(body, "{") ? close(j + 1) : stmtEnd(j + 1), sc);
+      }
+    } else if (x.t === "id" && P(ts[k + 1], "=>") && !P(ts[k - 1], ".")) {  // a => …
+      const sc = {parent: cur(), decl: new Set([x.v])}; binding.add(k);
+      if (P(ts[k + 2], "{")) pending.set(k + 2, sc);
+      else { stack.push(sc); scopeAt[k] = sc; leaveAfter(exprEnd(k + 2), sc); }
+    } else if (x.t === "id" && (x.v === "function" || x.v === "class")) {
+      let n = ts[k + 1]; if (P(n, "*")) n = ts[k + 2];
+      if (n && n.t === "id" && !KEYWORD.test(n.v)) { cur().decl.add(n.v); binding.add(ts.indexOf(n, k)); }
+    } else if (x.t === "id" && x.v === "import" && stack.length === 1) {  // import X from …; import {a, b as c} from …
+      for (let m = k + 1; m < ts.length && !(ts[m].t === "id" && ts[m].v === "from"); m++)
+        if (ts[m].t === "id" && !KEYWORD.test(ts[m].v)) { binding.add(m); if (!(ts[m + 1] && ts[m + 1].t === "id" && ts[m + 1].v === "as")) top.decl.add(ts[m].v); }
+    } else if (x.t === "id" && /^(const|let|var)$/.test(x.v)) {
+      // each declarator: its pattern, then its value (uses), to the next "," at this depth
+      let m = k + 1;
+      while (m < ts.length) {
+        const e = P(ts[m], "{") || P(ts[m], "[") ? close(m) : m;
+        pattern(m, e, cur());
+        m = e + 1;
+        if (P(ts[m], "=")) {
+          let d = 0;
+          for (m++; m < ts.length; m++) {
+            const v = ts[m].t === "punct" ? ts[m].v : null;
+            if (v === "(" || v === "[" || v === "{") d++;
+            else if (v === ")" || v === "]" || v === "}") { if (!d) break; d--; }
+            else if (!d && (v === "," || v === ";")) break;
+            else if (!d && ts[m].line !== ts[m - 1].line && ts[m].t === "id" && /^(const|let|var|function|class|if|for|return|while|try)$/.test(ts[m].v)) break;
+          }
+        }
+        if (P(ts[m], ",")) { m++; continue; }
+        break;
+      }
     }
-    if (x.t === "id" && isPunct(ts[k + 1], "=>")) out.add(x.v);  // ev => …
+    for (const sc of popAt.get(k) || []) { const i = stack.lastIndexOf(sc); if (i > 0) stack.splice(i, 1); }
+  }
+  for (const [k, j, sc] of ranges) for (let m = k; m <= j; m++) if (scopeAt[m] === sc.parent) scopeAt[m] = sc;
+  const out = [];
+  for (let k = 0; k < ts.length; k++) {
+    const x = ts[k];
+    if (x.t !== "id" || binding.has(k) || KEYWORD.test(x.v)) continue;
+    const p = ts[k - 1], n = ts[k + 1];
+    if (P(p, ".") || P(p, "?.")) continue;
+    if (P(n, ":") && (P(p, "{") || P(p, ","))) continue;   // an object's key
+    if (P(n, "(") && (P(p, "{") || P(p, ",") || P(p, "}") || P(p, ";") || (p && p.t === "id" && /^(get|set|static|async)$/.test(p.v)))) {  // a method: name(…) {
+      const j = close(k + 1); if (P(ts[j + 1], "{") && isFnBrace(j + 1)) continue;
+    }
+    let sc = scopeAt[k], where = "free";
+    for (; sc; sc = sc.parent) if (sc.decl.has(x.v)) { where = sc === top ? "top" : "local"; break; }
+    const assign = (P(n, "=") || /^(\+=|-=|\*=|\/=|%=|\*\*=|<<=|>>=|&&=|\|\|=|\?\?=|\+\+|--)$/.test(n && n.t === "punct" ? n.v : "")) || P(p, "++") || P(p, "--");
+    out.push({name: x.v, line: x.line, where, assign: !!assign && !(P(n, "=") && P(ts[k + 2], ">"))});
   }
   return out;
 }
 
-module.exports = {tokens, usedNames, topNames, eagerRefs, declaredNames};
+module.exports = {tokens, topNames, eagerRefs, refs};

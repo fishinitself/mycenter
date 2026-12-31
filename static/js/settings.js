@@ -1,3 +1,11 @@
+import Radar from "./state/radar.js";
+import {AGENT_NAMES, I18N, LANG, applyStatic, setLang, t} from "./i18n.js";
+import {$, CFG, COLORS, api, el, gi, icon, setCfg, toast, xBtn} from "./util.js";
+import {archCard, openLabels, placeLostText} from "./sessions.js";
+import {PREVIEW, boardPreview, loadCal, loadFeeds, loadMail, loadPrs, pvHighlight, renderPrs, tailName} from "./inbox.js";
+import {ARCH, ARCH_READ, ARCH_TOTAL, NODES, applySections, archiveMore, refresh, resetPanels, setArch, updBanner,
+  updGet, updRestart} from "./board.js";
+import {applyTheme, homeShort, loadProjects, paintAgentSw, themeDoc, themePreview} from "./dialogs.js";
 // ---- settings window: edits ~/.mycenter/config.json; fields come from this schema ----
 const W = (key, label, type, extra = {}) => ({key, label, type, ...extra});
 // Sources the board reads, one row per instance in Settings → Sources. many: several instances (a list in the
@@ -173,7 +181,7 @@ function sourcesCtx(obj) {  // the Sources tab is no setting of its own: say whi
 }
 // AG-9 (#462): an agent's models as it tells them (Settings' info: catalog): its main ones, the user's own names, then
 // "More" with the rest; with no catalog, the given list as before. The value is what starts the session (--model, -m)
-const catalogOf = n => (((typeof SINFO !== "undefined" && SINFO.agents) || {})[n] || {}).catalog || null;
+const catalogOf = n => ((SINFO.agents || {})[n] || {}).catalog || null;
 function modelSel(n, list, cur, none, onch) {
   const cat = catalogOf(n), s2 = el("select", {}, el("option", {value: "", text: none})), opt1 = x => el("option", {value: x.value || x, text: x.name || x});
   if (cat && cat.models.length) {
@@ -1316,7 +1324,7 @@ function renderArchive() {
   applySections();
 }
 
-// G58 (#735): what this script does once at the page's start, called by main.js after every script is read
+// G58 (#735): what this script does once at the page's start, called by main.js once every module has run
 function startSettings() {
   $("dSettings").addEventListener("close", () => {
     diffHide();
@@ -1326,3 +1334,5 @@ function startSettings() {
     else boardPreview(null);  // saved: the draft stays until the board places the items so itself (no flash of the old places)
   });
 }
+export {CFGPROB, CFGVER, LIVE_IDS, applyConfig, ccLaunch, drawSettings, openSettings, renderArchive, saveSettings,
+  setCfgNews, setCfgProb, setCfgVer, setLiveIds, setSettingsTab, startSettings};

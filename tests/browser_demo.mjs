@@ -6,6 +6,7 @@
 // Run: node tests/browser_smoke.mjs   (Node 22+; Chrome from $CHROME, else the usual install paths; no Chrome: skipped)
 import { spawn } from "node:child_process";
 import { launch, own } from "../bin/chrome.mjs";
+import { SEAM_PATTERNS, seamAnswer } from "./page_seam.mjs";
 import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
@@ -51,6 +52,7 @@ try {
   let id = 0; const pend = new Map();
   sock.onmessage = m => {
     const d = JSON.parse(m.data);
+    if (d.method === "Fetch.requestPaused") { const [mm, pp] = seamAnswer(d.params); sock.send(JSON.stringify({id: ++id, method: mm, params: pp})); return; }  // G58: tests/page_seam.mjs
     if (pend.has(d.id)) { pend.get(d.id)(d); pend.delete(d.id); return; }
     if (d.method === "Page.javascriptDialogOpening") {  // #594: an alert or confirm would stop the page: say so, dismiss it
       errors.push("a dialog opened: " + d.params.type + " " + d.params.message);
@@ -77,6 +79,7 @@ try {
   };
   await cmd("Runtime.enable"); await cmd("Log.enable"); await cmd("Page.enable");
   await cmd("Emulation.setDeviceMetricsOverride", {width: 1400, height: 900, deviceScaleFactor: 1, mobile: false});
+  await cmd("Fetch.enable", {patterns: SEAM_PATTERNS});
   await cmd("Page.navigate", {url: `http://127.0.0.1:${port}/`});
   const codex = () => ev(`(typeof LAST !== "undefined" && LAST && LAST.live || []).filter(s => s.agent === "codex").map(s => s.entry.id + "|" + s.host + "|" + s.status + "|" + (s.name || "")).sort().join(" ; ")`, "codex cards");
   let cards = "";

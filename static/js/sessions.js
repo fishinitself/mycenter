@@ -1,3 +1,13 @@
+import Assignments from "./state/assignments.js";
+import {AGENT_NAMES, LANG, agentWords, t} from "./i18n.js";
+import {$, CFG, COLORS, ago, api, askText, carriedTree, chipMenu, closeChipMenu, colorOf, dotsBtn, el, gi, icon,
+  keyUrl, md, menuRow, objTree, prLabel, prName, recapFresh, renameBtn, sesKey, sesName, sesParts, sesTitle, sinceOf,
+  sumLine, toast, tsSec} from "./util.js";
+import {mapSetFocus} from "./map.js";
+import {askDone, assignWord, prNewSession, renderPrs} from "./inbox.js";
+import {FRONT, LAST, NODES, VIEW, loadArchive, paceKick, pickView, refresh} from "./board.js";
+import {LIVE_IDS, renderArchive} from "./settings.js";
+import {handOver, openClose, openCreate, openPicker, otherAgent, searchDone} from "./dialogs.js";
 // ---- session properties ----
 function modelShort(m) { return (m || "").replace(/^claude-/, "").replace(/-(\d+)-(\d+)$/, " $1.$2").replace(/-(\d+)$/, " $1"); }
 function ctxWindow(m) {
@@ -708,3 +718,7 @@ function opsPaint() {  // the texts in place: the cards are not drawn again for 
   }
 }
 setInterval(() => { if (OPS.size || document.querySelector("#lSess > .card.closing")) opsPaint(); }, 1000);
+export {CHAINS, OPEN, OPS, PROPS, RECAPS, applyProps, archCard, askInApp, atPointer, cardHeights, cardMenu,
+  cardResize, collapseAll, goTo, inApp, keepOpen, liveCard, meWhy, nowText, opApi, opNode, openLabels, openOwn,
+  openProps, openSession, openingMsg, opsCheck, opsPaint, placeLostText, queued, recapMark, resumeOrHand, saveOpen,
+  setChains, setOpen, setRecaps, since, snoozeUntil, splitKey, splitPr, stateOf, toggleChain};
